@@ -486,10 +486,11 @@ final class Gift_Subscriptions {
 
 	/**
 	 * Whether a product can be bought as a gift: a published subscription that
-	 * is not a donation, with no synced renewal date, seats, subscription limit
-	 * or name-your-price amount, so one payment buys exactly one billing period
-	 * at a set price, and that the gifting extension lets readers give. A plan's
-	 * free trial doesn't apply to a gift of it.
+	 * is not a donation, with no synced renewal date, subscription limit or
+	 * name-your-price amount, so one payment buys exactly one billing period at
+	 * a set price, and that the gifting extension lets readers give. A plan's
+	 * free trial doesn't apply to a gift of it. A group plan qualifies only
+	 * where its recipient can manage the group.
 	 *
 	 * @param \WC_Product|int $product Product or product ID.
 	 * @return bool
@@ -512,7 +513,7 @@ final class Gift_Subscriptions {
 		if ( class_exists( 'WC_Subscriptions_Synchroniser' ) && \WC_Subscriptions_Synchroniser::is_product_synced( $product ) ) {
 			return false;
 		}
-		if ( Group_Subscription_Settings::get_product_settings( $parent )['enabled'] ) {
+		if ( Group_Subscription_Settings::get_product_settings( $parent )['enabled'] && ! Gift_Group_Subscriptions::is_available() ) {
 			return false;
 		}
 		if ( function_exists( 'wcs_get_product_limitation' ) && ( 'no' !== \wcs_get_product_limitation( $product ) || 'no' !== \wcs_get_product_limitation( $parent ) ) ) {
@@ -859,15 +860,16 @@ final class Gift_Subscriptions {
 	 * @return string
 	 */
 	public static function get_giver_name( \WC_Subscription $subscription ): string {
-		$name = trim( $subscription->get_billing_first_name() . ' ' . $subscription->get_billing_last_name() );
-		$user = self::is_buyer_deleted( $subscription ) ? false : \get_userdata( (int) $subscription->get_customer_id() );
+		$record = Gift_Group_Subscriptions::get_giver_record( $subscription );
+		$name   = $record ? trim( $record->get_billing_first_name() . ' ' . $record->get_billing_last_name() ) : '';
+		$user   = self::is_buyer_deleted( $subscription ) ? false : \get_userdata( Gift_Group_Subscriptions::get_giver_id( $subscription ) );
 		if ( '' === $name && $user ) {
 			$name = trim( (string) $user->display_name );
 		}
 		if ( '' !== $name ) {
 			return $name;
 		}
-		return self::is_buyer_deleted( $subscription ) ? _x( 'someone', 'name of a gift giver whose account no longer exists', 'newspack-plugin' ) : (string) $subscription->get_billing_email();
+		return self::is_buyer_deleted( $subscription ) || ! $record ? _x( 'someone', 'name of a gift giver whose account no longer exists', 'newspack-plugin' ) : (string) $record->get_billing_email();
 	}
 
 	/**
@@ -877,7 +879,7 @@ final class Gift_Subscriptions {
 	 * @return bool
 	 */
 	public static function is_buyer_deleted( \WC_Subscription $subscription ): bool {
-		$customer_id = (int) $subscription->get_customer_id();
+		$customer_id = Gift_Group_Subscriptions::get_giver_id( $subscription );
 		return (bool) $subscription->get_meta( self::META_BUYER_DELETED ) || ( $customer_id && ! \get_userdata( $customer_id ) );
 	}
 
@@ -909,7 +911,7 @@ final class Gift_Subscriptions {
 		if ( isset( self::$gifts_cache[ $cache_key ] ) ) {
 			return self::$gifts_cache[ $cache_key ];
 		}
-		$gifts = \wcs_get_subscriptions(
+		$gifts = (array) \wcs_get_subscriptions(
 			[
 				'customer_id'            => $user_id,
 				'subscriptions_per_page' => -1,
@@ -922,6 +924,11 @@ final class Gift_Subscriptions {
 				],
 			]
 		);
+		$handed_over = Gift_Group_Subscriptions::get_handed_over_gifts( $user_id );
+		if ( $handed_over ) {
+			$gifts += $handed_over;
+			krsort( $gifts );
+		}
 		self::$gifts_cache[ $cache_key ] = array_values(
 			array_filter(
 				$gifts,
@@ -1012,7 +1019,7 @@ final class Gift_Subscriptions {
 	 * @return bool
 	 */
 	public static function is_giver( \WC_Subscription $subscription, int $user_id ): bool {
-		return $user_id && self::is_gift( $subscription ) && (int) $subscription->get_customer_id() === $user_id && ! self::is_recipient( $subscription, $user_id );
+		return $user_id && self::is_gift( $subscription ) && Gift_Group_Subscriptions::get_giver_id( $subscription ) === $user_id && ! self::is_recipient( $subscription, $user_id );
 	}
 
 	/**
@@ -1363,6 +1370,16 @@ final class Gift_Subscriptions {
 		if ( 1 < count( \WC()->cart->get_cart() ) ) {
 			\wc_add_notice( __( 'Buy a gift on its own. Remove the other items from your cart, then try again.', 'newspack-plugin' ), 'error' );
 		}
+		if ( ! Gift_Group_Subscriptions::has_enough_seats( $item ) ) {
+			\wc_add_notice(
+				sprintf(
+					/* translators: %d: fewest seats the gift can have, including the recipient's. */
+					_n( 'Choose at least %d seat, including one for the person you’re giving it to.', 'Choose at least %d seats, including one for the person you’re giving it to.', Group_Subscription_Settings::MIN_SEATS, 'newspack-plugin' ),
+					Group_Subscription_Settings::MIN_SEATS
+				),
+				'error'
+			);
+		}
 		if ( self::is_store_api_checkout_request() ) {
 			self::check_store_api_gift( $item_key );
 		}
@@ -1697,6 +1714,7 @@ final class Gift_Subscriptions {
 		}
 		$subscription->save();
 		self::flush_cache();
+		Gift_Group_Subscriptions::hand_over( $subscription );
 		self::schedule_ending_email( $subscription );
 		/* translators: %s: date the gift ends. */
 		$subscription->add_order_note( sprintf( __( 'Gift started by someone other than the recipient. It runs until %s.', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $end ) ) );
@@ -2025,6 +2043,7 @@ final class Gift_Subscriptions {
 		$subscription->set_requires_manual_renewal( true );
 		$subscription->save();
 		self::flush_cache();
+		Gift_Group_Subscriptions::hand_over( $subscription );
 		self::schedule_ending_email( $subscription );
 		self::send_opened_email( $subscription );
 
@@ -2113,8 +2132,9 @@ final class Gift_Subscriptions {
 		if ( self::is_buyer_deleted( $subscription ) ) {
 			return false;
 		}
-		$giver = \get_userdata( (int) $subscription->get_customer_id() );
-		$to    = $giver ? $giver->user_email : $subscription->get_billing_email();
+		$giver  = \get_userdata( Gift_Group_Subscriptions::get_giver_id( $subscription ) );
+		$record = Gift_Group_Subscriptions::get_giver_record( $subscription );
+		$to     = $giver ? $giver->user_email : ( $record ? $record->get_billing_email() : '' );
 		if ( ! $to ) {
 			return false;
 		}
@@ -2198,7 +2218,7 @@ final class Gift_Subscriptions {
 				self::NOTICE_QUERY_ARG => $started ? 'started' : 'start-failed',
 				'gift'                 => $subscription->get_id(),
 			],
-			$account_url
+			$started ? Gift_Group_Subscriptions::get_started_url( $subscription, $account_url ) : $account_url
 		);
 	}
 
@@ -2558,7 +2578,7 @@ final class Gift_Subscriptions {
 				$removed  = $removed || $erase;
 				return $erase;
 			}
-			if ( ! $erase ) {
+			if ( ! $erase || Gift_Group_Subscriptions::is_handed_over( $subscription ) ) {
 				$retained = true;
 				return false;
 			}
@@ -2959,8 +2979,8 @@ final class Gift_Subscriptions {
 		if ( ! $subscription || ! self::is_recipient( $subscription, $user_id ) ) {
 			return;
 		}
-		self::start_gift( $subscription, $user_id );
-		\wp_safe_redirect( \wc_get_account_endpoint_url( 'subscriptions' ) );
+		$account_url = \wc_get_account_endpoint_url( 'subscriptions' );
+		\wp_safe_redirect( self::start_gift( $subscription, $user_id ) ? Gift_Group_Subscriptions::get_started_url( $subscription, $account_url ) : $account_url );
 		exit;
 	}
 

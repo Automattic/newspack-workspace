@@ -1,0 +1,467 @@
+<?php
+/**
+ * Tests group plans given as gifts.
+ *
+ * @package Newspack\Tests
+ */
+
+use Newspack\Emails;
+use Newspack\Gift_Group_Subscriptions;
+use Newspack\Gift_Subscriptions;
+use Newspack\Group_Subscription;
+use Newspack\Group_Subscription_MyAccount;
+use Newspack\Group_Subscription_Settings;
+use Newspack\My_Account_Donations;
+
+require_once NEWSPACK_ABSPATH . 'tests/mocks/wc-mocks.php';
+require_once NEWSPACK_ABSPATH . 'tests/mocks/wcs-gifting-mock.php';
+require_once NEWSPACK_ABSPATH . 'tests/mocks/newsletters-mocks.php';
+
+/**
+ * Group gifts: the giver pays for the seats, the recipient owns the group once they start it.
+ *
+ * @group Gift_Subscriptions
+ * @group Gift_Group_Subscriptions
+ */
+class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
+
+	/**
+	 * Per-seat group plan.
+	 */
+	const PER_SEAT = 9711;
+
+	/**
+	 * Plan for one reader.
+	 */
+	const SINGLE = 9712;
+
+	/**
+	 * Next mock subscription ID.
+	 *
+	 * @var int
+	 */
+	private $next_id = 9900;
+
+	/**
+	 * Reader who buys the gift.
+	 *
+	 * @var int
+	 */
+	private $giver_id;
+
+	/**
+	 * Reader who receives it.
+	 *
+	 * @var int
+	 */
+	private $recipient_id;
+
+	/**
+	 * Published email posts.
+	 *
+	 * @var int[]
+	 */
+	private $email_posts = [];
+
+	/**
+	 * Set up plans, readers and the gift emails.
+	 */
+	public function set_up() {
+		parent::set_up();
+		global $subscriptions_database, $products_database, $orders_database;
+		$subscriptions_database  = [];
+		$products_database       = [];
+		$orders_database         = [];
+		WCS_Gifting::$recipients = [];
+		Gift_Subscriptions::flush_cache();
+		Group_Subscription::reset_cache();
+		reset_phpmailer_instance();
+
+		wc_create_mock_product(
+			[
+				'id'   => self::PER_SEAT,
+				'name' => 'Family plan',
+				'type' => 'subscription',
+				'meta' => [
+					'_subscription_period'                 => 'year',
+					'_newspack_group_subscription_enabled' => 'yes',
+					'_newspack_group_subscription_pricing_mode' => Group_Subscription_Settings::PRICING_MODE_PER_SEAT,
+					'_newspack_group_subscription_min_seats' => '1',
+					'_newspack_group_subscription_max_seats' => '6',
+				],
+			]
+		);
+		wc_create_mock_product(
+			[
+				'id'   => self::SINGLE,
+				'name' => 'Digital access',
+				'type' => 'subscription',
+			]
+		);
+
+		$this->giver_id     = self::factory()->user->create(
+			[
+				'user_email'   => 'maya.chen@yourgroovydomain.com',
+				'display_name' => 'Maya Chen',
+			]
+		);
+		$this->recipient_id = self::factory()->user->create(
+			[
+				'user_email'   => 'sam.okafor@yourgroovydomain.com',
+				'display_name' => 'Sam Okafor',
+				'first_name'   => 'Sam',
+				'last_name'    => 'Okafor',
+			]
+		);
+
+		add_filter( 'newspack_gift_subscriptions_available', '__return_true' );
+		add_filter( 'newspack_reader_activation_enabled', '__return_true' );
+		Emails::reset_email_configs_cache();
+		foreach ( [ Gift_Subscriptions::EMAIL_RECEIVED, Gift_Subscriptions::EMAIL_OPENED, Gift_Subscriptions::EMAIL_ENDING ] as $type ) {
+			$this->email_posts[] = wp_insert_post(
+				[
+					'post_type'   => Emails::POST_TYPE,
+					'post_status' => 'publish',
+					'post_title'  => $type,
+					'meta_input'  => [
+						Emails::EMAIL_CONFIG_NAME_META => $type,
+						\Newspack_Newsletters::EMAIL_HTML_META => '<p>*GIFT_DESCRIPTION*</p>',
+					],
+				]
+			);
+		}
+	}
+
+	/**
+	 * Reset the stores and filters.
+	 */
+	public function tear_down() {
+		global $subscriptions_database;
+		$subscriptions_database  = [];
+		WCS_Gifting::$recipients = [];
+		$GLOBALS['wc_mock_notices'] = [];
+		$_GET     = [];
+		$_REQUEST = [];
+		wp_set_current_user( 0 );
+		remove_filter( 'newspack_gift_subscriptions_available', '__return_true' );
+		remove_filter( 'newspack_reader_activation_enabled', '__return_true' );
+		foreach ( $this->email_posts as $post_id ) {
+			wp_delete_post( $post_id, true );
+		}
+		$this->email_posts = [];
+		Emails::reset_email_configs_cache();
+		delete_option( Gift_Subscriptions::ENABLE_OPTION );
+		delete_option( Gift_Subscriptions::DEFAULT_OPTION );
+		Group_Subscription::reset_cache();
+		Gift_Subscriptions::flush_cache();
+		reset_phpmailer_instance();
+		parent::tear_down();
+	}
+
+	/**
+	 * A paid gift waiting for Sam: a group of four, unless it is a plan for one.
+	 *
+	 * @param bool $group Whether the gift is a group plan.
+	 * @return WC_Subscription
+	 */
+	private function create_waiting_gift( bool $group = true ): WC_Subscription {
+		$order = wc_create_order(
+			[
+				'status'             => 'processing',
+				'customer_id'        => $this->giver_id,
+				'total'              => 48,
+				'billing_first_name' => 'Maya',
+				'billing_last_name'  => 'Chen',
+				'billing_email'      => 'maya.chen@yourgroovydomain.com',
+			]
+		);
+		$meta  = [
+			Gift_Subscriptions::META_GIFT           => '1',
+			Gift_Subscriptions::META_PAID           => time() - HOUR_IN_SECONDS,
+			Gift_Subscriptions::META_RECIPIENT_NAME => 'Sam Okafor',
+			'_recipient_user'                       => (string) $this->recipient_id,
+			'_recipient_user_email_address'         => 'sam.okafor@yourgroovydomain.com',
+		];
+		if ( $group ) {
+			$meta[ Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled' ] = 'yes';
+			$meta[ Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'limit' ]   = 4;
+		}
+		$gift = wcs_create_subscription(
+			[
+				'id'                      => $this->next_id++,
+				'customer_id'             => $this->giver_id,
+				'status'                  => 'pending',
+				'billing_period'          => 'year',
+				'billing_interval'        => 1,
+				'billing_first_name'      => 'Maya',
+				'billing_last_name'       => 'Chen',
+				'billing_email'           => 'maya.chen@yourgroovydomain.com',
+				'billing_address_1'       => '1 Giver Street',
+				'payment_method'          => 'stripe',
+				'requires_manual_renewal' => true,
+				'parent_order'            => $order,
+				'parent_id'               => $order->get_id(),
+				'items'                   => [ new WC_Order_Item_Product( [ 'product_id' => self::SINGLE ] ) ],
+				'meta'                    => $meta,
+			]
+		);
+		WCS_Gifting::$recipients[ $gift->get_id() ] = $this->recipient_id;
+		Gift_Subscriptions::flush_cache();
+		return $gift;
+	}
+
+	/**
+	 * Addresses the last email went to.
+	 *
+	 * @return string[]
+	 */
+	private function get_last_email_recipients(): array {
+		$sent = tests_retrieve_phpmailer_instance()->get_sent();
+		return $sent ? array_map( fn( $to ) => $to[0], $sent->to ) : [];
+	}
+
+	/**
+	 * A group plan can be given where its recipient can manage the group.
+	 */
+	public function test_group_plan_is_giftable_with_its_group_page() {
+		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
+			define( 'NEWSPACK_CONTENT_GATES', true );
+		}
+		update_option( Gift_Subscriptions::DEFAULT_OPTION, 'enabled' );
+
+		$this->assertTrue( Gift_Group_Subscriptions::is_available() );
+		$this->assertTrue( Gift_Subscriptions::is_giftable_product( self::PER_SEAT ) );
+	}
+
+	/**
+	 * A group plan with a free trial can be given, and the gift in the cart drops the
+	 * trial, so the giver pays for the seats once.
+	 */
+	public function test_group_plan_with_a_trial_is_given_without_its_trial() {
+		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
+			define( 'NEWSPACK_CONTENT_GATES', true );
+		}
+		update_option( Gift_Subscriptions::DEFAULT_OPTION, 'enabled' );
+		$plan = wc_create_mock_product(
+			[
+				'id'   => 9713,
+				'name' => 'Family plan with a trial',
+				'type' => 'subscription',
+				'meta' => [
+					'_subscription_period'                 => 'year',
+					'_subscription_trial_length'           => 7,
+					'_subscription_trial_period'           => 'day',
+					'_newspack_group_subscription_enabled' => 'yes',
+					'_newspack_group_subscription_pricing_mode' => Group_Subscription_Settings::PRICING_MODE_PER_SEAT,
+					'_newspack_group_subscription_min_seats' => '1',
+					'_newspack_group_subscription_max_seats' => '6',
+				],
+			]
+		);
+
+		$this->assertTrue( Gift_Subscriptions::is_giftable_product( 9713 ) );
+
+		$gift = Gift_Subscriptions::drop_gift_trial(
+			[
+				'product_id'                      => 9713,
+				'variation_id'                    => 0,
+				'quantity'                        => 3,
+				Gift_Subscriptions::CART_ITEM_KEY => 1,
+				'data'                            => clone $plan,
+			]
+		);
+		$this->assertSame( 0, WC_Subscriptions_Product::get_trial_length( $gift['data'] ) );
+		$this->assertSame( 7, WC_Subscriptions_Product::get_trial_length( $plan ) );
+	}
+
+	/**
+	 * A started group gift is one of the recipient's subscriptions, counted once for the
+	 * Subscriptions menu item, and not the giver's.
+	 */
+	public function test_started_group_gift_is_named_once_in_the_menu() {
+		update_option( Gift_Subscriptions::ENABLE_OPTION, 'yes' );
+		$gift = $this->create_waiting_gift();
+		Gift_Subscriptions::activate( $gift );
+
+		$label = function ( int $user_id ) {
+			wp_set_current_user( $user_id );
+			My_Account_Donations::reset_cache();
+			Gift_Subscriptions::flush_cache();
+			Group_Subscription::reset_cache();
+			return \Newspack\My_Account_UI_V1::my_account_menu_items( [ 'subscriptions' => 'Subscriptions' ] )['subscriptions'] ?? null;
+		};
+
+		$this->assertSame( 'Subscription', $label( $this->recipient_id ) );
+		$this->assertSame( 'Subscriptions', $label( $this->giver_id ) );
+		wp_set_current_user( 0 );
+	}
+
+	/**
+	 * Until the recipient starts it, nobody manages a group gift: not the giver, who
+	 * bought it, and not the recipient, who doesn't own it yet.
+	 */
+	public function test_nobody_manages_a_group_gift_before_it_starts() {
+		$gift = $this->create_waiting_gift();
+
+		$this->assertTrue( Group_Subscription::is_group( $gift ) );
+		$this->assertSame( [], Group_Subscription::get_managers( $gift ) );
+		$this->assertSame( [], Group_Subscription::get_managed_subscriptions_for_user( $this->giver_id ) );
+		$this->assertTrue( Gift_Subscriptions::is_giver( $gift, $this->giver_id ) );
+	}
+
+	/**
+	 * Starting a group gift makes its recipient the owner, with their own billing
+	 * details and no payment method on record, and leaves the giver out of the group.
+	 */
+	public function test_starting_a_group_gift_hands_the_group_to_its_recipient() {
+		$gift = $this->create_waiting_gift();
+
+		$this->assertTrue( Gift_Subscriptions::activate( $gift ) );
+
+		$this->assertTrue( Gift_Group_Subscriptions::is_handed_over( $gift ) );
+		$this->assertSame( $this->recipient_id, (int) $gift->get_customer_id() );
+		$this->assertSame( 'sam.okafor@yourgroovydomain.com', $gift->get_billing_email() );
+		$this->assertSame( 'Sam', $gift->get_billing_first_name() );
+		$this->assertSame( '', $gift->get_billing_address_1(), 'The giver’s address doesn’t stay with the group.' );
+		$this->assertSame( '', $gift->get_payment_method() );
+		$this->assertSame( [ $this->recipient_id ], Group_Subscription::get_managers( $gift ) );
+		$this->assertFalse( (bool) Group_Subscription::user_is_member( $this->giver_id, $gift ), 'The giver takes no seat.' );
+		$this->assertSame( [ $gift->get_id() ], Group_Subscription::get_managed_subscriptions_for_user( $this->recipient_id, true ) );
+		$this->assertSame( [], Group_Subscription::get_managed_subscriptions_for_user( $this->giver_id ) );
+	}
+
+	/**
+	 * The giver keeps their view of a handed-over gift: it stays among their gifts, names
+	 * them from the order they paid with, and they are the one told it was opened.
+	 */
+	public function test_giver_keeps_their_view_of_a_handed_over_gift() {
+		$gift = $this->create_waiting_gift();
+
+		Gift_Subscriptions::activate( $gift );
+
+		$this->assertSame( [ 'maya.chen@yourgroovydomain.com' ], $this->get_last_email_recipients() );
+		$this->assertTrue( Gift_Subscriptions::is_giver( $gift, $this->giver_id ) );
+		$this->assertFalse( Gift_Subscriptions::is_giver( $gift, $this->recipient_id ) );
+		$this->assertTrue( Gift_Subscriptions::is_recipient( $gift, $this->recipient_id ) );
+		$this->assertSame( 'Maya Chen', Gift_Subscriptions::get_giver_name( $gift ) );
+		$this->assertFalse( Gift_Subscriptions::is_buyer_deleted( $gift ) );
+		$this->assertSame( [ $gift->get_id() ], array_map( fn( $s ) => $s->get_id(), Gift_Subscriptions::get_given_gifts( $this->giver_id ) ) );
+		$this->assertSame( [], Gift_Subscriptions::get_given_gifts( $this->recipient_id ) );
+		$this->assertTrue( user_can( $this->giver_id, 'view_order', $gift->get_id() ) ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's own capability.
+	}
+
+	/**
+	 * A group gift started by someone else, an admin say, is handed over too.
+	 */
+	public function test_group_gift_started_elsewhere_is_handed_over() {
+		$gift = $this->create_waiting_gift();
+		$gift->set_status( 'active' );
+
+		Gift_Subscriptions::start_unopened_gift( $gift );
+
+		$this->assertSame( $this->recipient_id, (int) $gift->get_customer_id() );
+		$this->assertSame( $this->giver_id, Gift_Group_Subscriptions::get_giver_id( $gift ) );
+	}
+
+	/**
+	 * A gift of a plan for one reader keeps its giver as its customer.
+	 */
+	public function test_gift_for_one_reader_is_not_handed_over() {
+		$gift = $this->create_waiting_gift( false );
+
+		Gift_Subscriptions::activate( $gift );
+
+		$this->assertFalse( Gift_Group_Subscriptions::is_handed_over( $gift ) );
+		$this->assertSame( $this->giver_id, (int) $gift->get_customer_id() );
+		$fallback = 'https://example.com/my-account/subscriptions';
+		$this->assertSame( $fallback, Gift_Group_Subscriptions::get_started_url( $gift, $fallback ) );
+	}
+
+	/**
+	 * Once started, the recipient lands on the group page.
+	 */
+	public function test_recipient_lands_on_the_group_page() {
+		$gift = $this->create_waiting_gift();
+
+		Gift_Subscriptions::activate( $gift );
+
+		$this->assertSame( Group_Subscription_MyAccount::get_group_url( $gift ), Gift_Group_Subscriptions::get_started_url( $gift, 'https://example.com/my-account/subscriptions' ) );
+	}
+
+	/**
+	 * The dialogs that start a group gift say how many people the recipient can invite.
+	 */
+	public function test_start_text_counts_the_seats_to_share() {
+		$this->assertSame( 'You can invite up to 3 people to join your group.', Gift_Group_Subscriptions::get_start_text( $this->create_waiting_gift() ) );
+		$this->assertSame( '', Gift_Group_Subscriptions::get_start_text( $this->create_waiting_gift( false ) ) );
+	}
+
+	/**
+	 * The giver chooses the seats at checkout, never fewer than a group needs, and the
+	 * gift stays a gift when the seat count changes.
+	 */
+	public function test_gift_checkout_asks_for_the_seats_of_a_group() {
+		$this->assertFalse(
+			Gift_Group_Subscriptions::has_enough_seats(
+				[
+					'product_id' => self::PER_SEAT,
+					'quantity'   => 1,
+				] 
+			) 
+		);
+		$this->assertTrue(
+			Gift_Group_Subscriptions::has_enough_seats(
+				[
+					'product_id' => self::PER_SEAT,
+					'quantity'   => 2,
+				] 
+			) 
+		);
+		$this->assertTrue(
+			Gift_Group_Subscriptions::has_enough_seats(
+				[
+					'product_id' => self::SINGLE,
+					'quantity'   => 1,
+				] 
+			) 
+		);
+
+		$field = [
+			'label' => 'Number of group seats',
+			'min'   => 1,
+			'max'   => 6,
+			'help'  => 'Seats include the group owner.',
+		];
+		$this->assertSame( $field, Gift_Group_Subscriptions::filter_seat_field( $field, null, [ 'quantity' => 1 ] ), 'A purchase for oneself is left alone.' );
+		$gift_field = Gift_Group_Subscriptions::filter_seat_field( $field, null, [ Gift_Subscriptions::CART_ITEM_KEY => 1 ] );
+		$this->assertSame( 2, $gift_field['min'] );
+		$this->assertStringContainsString( 'the person you’re giving it to', $gift_field['help'] );
+
+		update_option( Gift_Subscriptions::ENABLE_OPTION, 'yes' );
+		$this->assertSame( 1, Gift_Group_Subscriptions::filter_seat_quantity( 1, self::PER_SEAT, 1 ) );
+		$_REQUEST[ Gift_Subscriptions::CART_ITEM_KEY ] = '1';
+		$this->assertSame( 2, Gift_Group_Subscriptions::filter_seat_quantity( 1, self::PER_SEAT, 1 ) );
+		$this->assertSame( 4, Gift_Group_Subscriptions::filter_seat_quantity( 4, self::PER_SEAT, 4 ) );
+		$this->assertNull( Gift_Group_Subscriptions::filter_seat_quantity( null, self::SINGLE, 3 ), 'A plan without seats stays at one.' );
+
+		$this->assertContains( Gift_Subscriptions::CART_ITEM_KEY, Gift_Group_Subscriptions::preserve_cart_item_keys( [ 'nyp' ] ) );
+	}
+
+	/**
+	 * When the gift ends, its members lose the group, as when any group ends.
+	 */
+	public function test_members_lose_the_group_when_the_gift_ends() {
+		$gift      = $this->create_waiting_gift();
+		$member_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		Gift_Subscriptions::activate( $gift );
+		add_user_meta( $member_id, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $gift->get_id() );
+		Group_Subscription::reset_cache();
+
+		$this->assertSame( [ $gift->get_id() ], Group_Subscription::get_group_ids_for_user( $member_id ) );
+
+		$gift->set_status( 'expired' );
+		Group_Subscription::reset_cache();
+
+		$this->assertSame( [], Group_Subscription::get_group_ids_for_user( $member_id ) );
+	}
+}
