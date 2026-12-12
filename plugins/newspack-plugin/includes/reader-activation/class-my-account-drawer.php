@@ -31,6 +31,17 @@ final class My_Account_Drawer {
 	const MARKUP_ROUTE = '/my-account/drawer';
 
 	/**
+	 * Query argument on the markup route naming the page Sign out returns to.
+	 */
+	const RETURN_ARG = 'return_to';
+
+	/**
+	 * Query arguments that open the modal checkout, dropped from the Sign out return
+	 * URL when `checkout` is among them.
+	 */
+	const CHECKOUT_TRIGGER_PARAMS = [ 'checkout', 'type', 'layout', 'frequency', 'amount', 'other', 'product_id', 'variation_id' ];
+
+	/**
 	 * Object cache group for a reader's My Account pages.
 	 */
 	const CACHE_GROUP = 'newspack';
@@ -99,6 +110,14 @@ final class My_Account_Drawer {
 				'methods'             => \WP_REST_Server::READABLE,
 				'callback'            => [ __CLASS__, 'api_get_markup' ],
 				'permission_callback' => 'is_user_logged_in',
+				'args'                => [
+					self::RETURN_ARG => [
+						'type'              => 'string',
+						'required'          => false,
+						'validate_callback' => 'rest_validate_request_arg',
+						'sanitize_callback' => 'esc_url_raw',
+					],
+				],
 			]
 		);
 	}
@@ -107,15 +126,17 @@ final class My_Account_Drawer {
 	 * The drawer's markup, for a reader who signed in without leaving the page, so
 	 * the account link opens the drawer rather than the My Account page. Empty when
 	 * the drawer is off for them. Never cached, as it carries the reader's own
-	 * details and nonces.
+	 * details and nonces. Sign out returns to the page that asked, when it is on this site.
 	 *
+	 * @param \WP_REST_Request $request The request.
 	 * @return \WP_REST_Response
 	 */
-	public static function api_get_markup(): \WP_REST_Response {
+	public static function api_get_markup( \WP_REST_Request $request ): \WP_REST_Response {
 		$html = '';
 		if ( self::is_available() ) {
+			$return_url = (string) $request->get_param( self::RETURN_ARG );
 			ob_start();
-			self::print_markup();
+			self::print_markup( '' === $return_url ? \home_url( '/' ) : $return_url );
 			$html = (string) ob_get_clean();
 		}
 		$response = new \WP_REST_Response( [ 'html' => $html ] );
@@ -370,15 +391,37 @@ final class My_Account_Drawer {
 	}
 
 	/**
-	 * Where signing out goes, as on the My Account page.
+	 * Where signing out goes: back to the page the reader is on, signed out, less
+	 * the one-shot arguments that page was reached with.
 	 *
+	 * Core logout is used rather than WooCommerce's customer-logout endpoint, which
+	 * always sends the reader away from that page.
+	 *
+	 * @param string $return_url The page to return to. Defaults to the current request, or the homepage when that is a REST request.
 	 * @return string
 	 */
-	public static function get_sign_out_url(): string {
-		if ( My_Account::woocommerce_owns_shell() && function_exists( 'wc_get_account_endpoint_url' ) ) {
-			return \wp_logout_url( \wc_get_account_endpoint_url( 'customer-logout' ) );
+	public static function get_sign_out_url( string $return_url = '' ): string {
+		$serving_rest = \wp_is_serving_rest_request();
+		if ( '' === $return_url && ! $serving_rest && isset( $_SERVER['REQUEST_URI'] ) ) {
+			$return_url = \esc_url_raw( \wp_unslash( $_SERVER['REQUEST_URI'] ) );
 		}
-		return \wp_logout_url( \home_url( '/' ) );
+		$home       = \home_url( '/' );
+		$return_url = \wp_validate_redirect( $return_url, $home );
+		if ( '' === $return_url ) {
+			$return_url = $home;
+		}
+		$params = [
+			Renewal_Payment_Link::ORDER_PARAM,
+			Renewal_Payment_Link::KEY_PARAM,
+			Magic_Link::AUTH_ACTION_RESULT,
+			Group_Subscription_Invite::RESULT_QUERY_ARG,
+		];
+		\wp_parse_str( (string) \wp_parse_url( $return_url, PHP_URL_QUERY ), $query );
+		if ( isset( $query['checkout'] ) ) {
+			$params = array_merge( $params, self::CHECKOUT_TRIGGER_PARAMS );
+		}
+		$return_url = \remove_query_arg( $params, $return_url );
+		return \wp_logout_url( $return_url );
 	}
 
 	/**
@@ -402,8 +445,10 @@ final class My_Account_Drawer {
 
 	/**
 	 * Print the drawer's markup for the signed-in user.
+	 *
+	 * @param string $return_url The page Sign out returns to. Defaults to the current request.
 	 */
-	private static function print_markup(): void {
+	private static function print_markup( string $return_url = '' ): void {
 		?>
 		<dialog id="<?php echo \esc_attr( self::ELEMENT_ID ); ?>" class="newspack-ui newspack-ui__modal-container newspack-ui__modal-container--drawer newspack-reader-account-drawer" data-state="closed" aria-label="<?php \esc_attr_e( 'My Account', 'newspack-plugin' ); ?>">
 			<div class="newspack-ui__modal-container__overlay"></div>
@@ -448,7 +493,7 @@ final class My_Account_Drawer {
 				</section>
 				<footer class="newspack-reader-account-drawer__footer">
 					<?php
-					$sign_out_url   = self::get_sign_out_url();
+					$sign_out_url   = self::get_sign_out_url( $return_url );
 					$sign_out_label = \__( 'Sign out', 'newspack-plugin' );
 					include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/navigation-footer.php';
 					?>

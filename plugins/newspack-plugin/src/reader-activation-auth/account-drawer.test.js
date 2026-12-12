@@ -457,7 +457,7 @@ describe( 'drawer for a reader who signs in on the page', () => {
 
 		expect( global.fetch ).toHaveBeenCalledTimes( 2 );
 		expect( global.fetch.mock.calls[ 0 ][ 0 ] ).toBe( NONCE_URL );
-		expect( global.fetch.mock.calls[ 1 ][ 0 ] ).toBe( DRAWER_URL );
+		expect( global.fetch.mock.calls[ 1 ][ 0 ].startsWith( DRAWER_URL ) ).toBe( true );
 		expect( global.fetch.mock.calls[ 1 ][ 1 ].headers[ 'X-WP-Nonce' ] ).toBe( 'fresh-nonce' );
 		expect( window.newspack_reader_data.nonce ).toBe( 'fresh-nonce' );
 		expect( drawer ).toBe( getDrawer() );
@@ -466,6 +466,19 @@ describe( 'drawer for a reader who signs in on the page', () => {
 		const event = click( document.querySelector( '.newspack-reader__account-link' ) );
 		expect( event.defaultPrevented ).toBe( true );
 		expect( drawer.dataset.state ).toBe( 'open' );
+	} );
+
+	it.each( [
+		[ 'pretty', DRAWER_URL, '/wp-json/newspack/v1/my-account/drawer', null ],
+		[ 'plain', 'https://example.test/?rest_route=/newspack/v1/my-account/drawer', '/', '/newspack/v1/my-account/drawer' ],
+	] )( 'tells the %s markup route which page to return to after sign out', async ( _, drawerUrl, path, restRoute ) => {
+		mockRequests();
+		await loadAccountDrawer( drawerUrl, ACCOUNT_URL );
+
+		const requested = new URL( global.fetch.mock.calls[ 1 ][ 0 ] );
+		expect( requested.pathname ).toBe( path );
+		expect( requested.searchParams.get( 'return_to' ) ).toBe( window.location.href );
+		expect( requested.searchParams.get( 'rest_route' ) ).toBe( restRoute );
 	} );
 
 	it( 'asks once while a request is out, and not at all once the page has the drawer', async () => {
