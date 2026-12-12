@@ -1954,6 +1954,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		remove_all_actions( 'wp_footer' );
 
 		$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );
+		remove_filter( 'newspack_reader_activation_should_render_auth', '__return_false' );
 		ob_start();
 		do_action( 'wp_footer' );
 		$footer = (string) ob_get_clean();
