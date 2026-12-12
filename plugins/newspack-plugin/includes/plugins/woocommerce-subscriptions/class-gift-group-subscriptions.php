@@ -138,6 +138,7 @@ final class Gift_Group_Subscriptions {
 	/**
 	 * Erase what a handed-over gift holds about the reader who bought it: their note,
 	 * and the link to their account, so they no longer see the gift or hear about it.
+	 * Handing it over already cleared their shipping address, IP address and browser.
 	 * The recipient keeps the group, its billing details and the gift's dates. The order
 	 * the giver paid with is theirs, and WooCommerce erases it with their orders.
 	 *
@@ -147,7 +148,6 @@ final class Gift_Group_Subscriptions {
 		if ( ! self::is_handed_over( $subscription ) ) {
 			return;
 		}
-		self::clear_customer_details( $subscription );
 		$subscription->update_meta_data( self::META_GIVER, 0 );
 		$subscription->update_meta_data( Gift_Subscriptions::META_BUYER_DELETED, time() );
 		$subscription->delete_meta_data( Gift_Subscriptions::META_NOTE );
