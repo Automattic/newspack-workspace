@@ -26,6 +26,8 @@ class Newspack_Test_My_Account_Flash_Notice extends WP_UnitTestCase {
 
 	/**
 	 * Point the request at the account page.
+	 *
+	 * @param array $query Query args to add to the page URL.
 	 */
 	private function go_to_account_page( $query = [] ) {
 		$page_id = self::factory()->post->create( [ 'post_type' => 'page' ] );

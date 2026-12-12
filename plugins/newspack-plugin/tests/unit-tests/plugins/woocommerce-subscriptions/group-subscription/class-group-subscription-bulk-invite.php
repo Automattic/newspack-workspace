@@ -5,11 +5,15 @@
  * @package Newspack\Tests
  */
 
+use Newspack\Emails;
 use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_API;
 use Newspack\Group_Subscription_Bulk_Invite;
 use Newspack\Group_Subscription_Invite;
 use Newspack\Group_Subscription_Settings;
+use Newspack\My_Account_Flash_Notice;
+
+require_once dirname( __DIR__, 3 ) . '/../mocks/newsletters-mocks.php';
 
 /**
  * Bulk invitations: how a pasted list or a CSV becomes addresses, which of them
@@ -465,9 +469,9 @@ class Test_Group_Subscription_Bulk_Invite extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A clean send hands the page a notice token; one that leaves something to act on
-	 * (an invalid address, an email that didn't go out) keeps its outcome in the modal
-	 * and creates none.
+	 * A clean send hands the page a notice token that reads back to the outcome; one that
+	 * leaves something to act on (an invalid address, an email that didn't go out) keeps
+	 * its outcome in the modal and creates none.
 	 */
 	public function test_route_send_creates_a_notice_only_for_a_clean_send() {
 		$subscription = $this->create_group( 5 );
@@ -483,13 +487,47 @@ class Test_Group_Subscription_Bulk_Invite extends WP_UnitTestCase {
 			return rest_get_server()->dispatch( $request )->get_data();
 		};
 
+		$add_config = [ Group_Subscription_Invite::class, 'add_email_config' ];
+		add_filter( 'newspack_email_configs', $add_config );
+		$email_post_id = wp_insert_post(
+			[
+				'post_type'   => Emails::POST_TYPE,
+				'post_status' => 'publish',
+				'post_title'  => 'Group invite (test)',
+				'meta_input'  => [
+					Emails::EMAIL_CONFIG_NAME_META         => Group_Subscription_Invite::EMAIL_TYPE,
+					\Newspack_Newsletters::EMAIL_HTML_META => '<p>test</p>',
+				],
+			]
+		);
+		Emails::reset_email_configs_cache();
+
+		add_filter( 'pre_wp_mail', '__return_false' );
+		$unsent = $dispatch( 'u@example.test' );
+		remove_filter( 'pre_wp_mail', '__return_false' );
+		$this->assertSame( [ 'u@example.test' ], $unsent['not_sent'] );
+		$this->assertSame( '', $unsent['notice'], 'An email that did not go out keeps the outcome in the modal.' );
+
+		add_filter( 'pre_wp_mail', '__return_true' );
+
 		$this->assertSame( '', $dispatch( 'c@example.test nope' )['notice'], 'An invalid address keeps the outcome in the modal.' );
 
 		$clean = $dispatch( 'a@example.test b@example.test' );
-		if ( ! empty( $clean['not_sent'] ) ) {
-			$this->assertSame( '', $clean['notice'], 'An email that did not go out keeps the outcome in the modal.' );
-			$this->markTestIncomplete( 'Invitation emails cannot be sent in this environment, so the clean-send token is not exercised.' );
-		}
+		$this->assertSame( [], $clean['not_sent'] );
 		$this->assertMatchesRegularExpression( '/^[a-f0-9]{20}$/', $clean['notice'] );
+		$_GET = [ My_Account_Flash_Notice::QUERY_ARG => $clean['notice'] ];
+		$this->assertSame(
+			[
+				'message' => $clean['outcome'],
+				'type'    => 'success',
+			],
+			My_Account_Flash_Notice::get_current()
+		);
+		$_GET = [];
+
+		remove_filter( 'pre_wp_mail', '__return_true' );
+		remove_filter( 'newspack_email_configs', $add_config );
+		wp_delete_post( $email_post_id, true );
+		Emails::reset_email_configs_cache();
 	}
 }
