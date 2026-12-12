@@ -370,15 +370,16 @@ final class My_Account_Drawer {
 	}
 
 	/**
-	 * Where signing out goes, as on the My Account page.
+	 * Where signing out goes: back to the page the reader is on, signed out.
+	 *
+	 * Core logout is used rather than WooCommerce's customer-logout endpoint,
+	 * which always redirects to the My Account page.
 	 *
 	 * @return string
 	 */
 	public static function get_sign_out_url(): string {
-		if ( My_Account::woocommerce_owns_shell() && function_exists( 'wc_get_account_endpoint_url' ) ) {
-			return \wp_logout_url( \wc_get_account_endpoint_url( 'customer-logout' ) );
-		}
-		return \wp_logout_url( \home_url( '/' ) );
+		$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? \esc_url_raw( \wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
+		return \wp_logout_url( '' !== $request_uri ? $request_uri : \home_url( '/' ) );
 	}
 
 	/**

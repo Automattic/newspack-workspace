@@ -191,7 +191,19 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$items = My_Account_Drawer::get_menu_items();
 		$this->assertSame( [ 'edit-account', 'subscriptions' ], array_keys( $items ) );
 		$this->assertSame( 'https://example.test/my-account/subscriptions/', $items['subscriptions']['url'] );
-		$this->assertStringContainsString( rawurlencode( 'https://example.test/my-account/customer-logout/' ), My_Account_Drawer::get_sign_out_url() );
+		$this->assertStringNotContainsString( 'customer-logout', My_Account_Drawer::get_sign_out_url() );
+	}
+
+	/**
+	 * Signing out from the drawer returns the reader to the page they were on.
+	 */
+	public function test_sign_out_url_returns_to_current_page() {
+		$_SERVER['REQUEST_URI'] = '/news/some-story/?utm=1';
+		$url                    = My_Account_Drawer::get_sign_out_url();
+		unset( $_SERVER['REQUEST_URI'] );
+
+		$this->assertStringContainsString( 'action=logout', $url );
+		$this->assertStringContainsString( rawurlencode( '/news/some-story/?utm=1' ), $url );
 	}
 
 	/**
