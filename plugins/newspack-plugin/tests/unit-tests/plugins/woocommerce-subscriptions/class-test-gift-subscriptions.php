@@ -2876,9 +2876,48 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( $account_url, $this->get_redirect( [ Gift_Subscriptions::class, 'process_homepage_link_visit' ] ), 'Signed in.' );
 
 		wp_set_current_user( 0 );
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':wrong-key'; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		$this->assertSame( $account_url, $this->get_redirect( [ Gift_Subscriptions::class, 'process_homepage_link_visit' ] ), 'With the gift\'s own ID but a wrong key.' );
+		$this->assertFalse( has_filter( 'newspack_popups_assess_has_disabled_popups', '__return_true' ) );
+
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		$gift->delete_meta_data( Gift_Subscriptions::META_CREATED_ACCOUNT );
 		$this->assertSame( $account_url, $this->get_redirect( [ Gift_Subscriptions::class, 'process_homepage_link_visit' ] ), 'For an account the link can\'t sign in.' );
+		$this->assertFalse( has_filter( 'newspack_popups_assess_has_disabled_popups', '__return_true' ) );
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+	}
+
+	/**
+	 * The homepage dialog turns campaign prompts off for its request, and shows even when a
+	 * site's filter hides the sign-in modal on the homepage only, which would otherwise loop
+	 * between the homepage and My Account.
+	 */
+	public function test_homepage_dialog_turns_prompts_off_and_ignores_the_modal_on_the_homepage() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		$this->go_to( Gift_Subscriptions::get_open_dialog_url( $gift ) );
+		$this->assertTrue( is_front_page() );
+
+		$hide = function ( $render ) {
+			return is_front_page() ? false : $render;
+		};
+		add_filter( 'newspack_reader_activation_should_render_auth', $hide );
+		try {
+			remove_all_actions( 'wp_footer' );
+			Gift_Subscriptions::process_homepage_link_visit();
+			$footer = $this->capture(
+				function () {
+					do_action( 'wp_footer' );
+				}
+			);
+		} finally {
+			remove_filter( 'newspack_reader_activation_should_render_auth', $hide );
+		}
+
+		$this->assertStringContainsString( 'value="' . Gift_Subscriptions::OPEN_ACTION . '"', $footer );
+		$this->assertTrue( apply_filters( 'newspack_popups_assess_has_disabled_popups', false ) );
+		remove_filter( 'newspack_popups_assess_has_disabled_popups', '__return_true' );
 	}
 
 	/**

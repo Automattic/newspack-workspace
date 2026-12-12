@@ -71,7 +71,7 @@ final class Gift_Subscriptions {
 	const CUSTOMER_ERASER       = 'woocommerce-subscriptions-data';
 
 	/**
-	 * Whether the gift link is signing its recipient in on this request.
+	 * Whether the "Start gift" form is signing the recipient in on this request.
 	 *
 	 * @var bool
 	 */
@@ -1830,9 +1830,8 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * How the gift email's link signs its recipient in: by itself, to an
-	 * account the gift created, or by asking them to sign in to the account
-	 * they already had.
+	 * How the recipient signs in from the gift email: by starting the gift, for an
+	 * account the gift created, or by signing in to the account they already had.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @param string           $email        Address the email goes to.
@@ -2728,10 +2727,12 @@ final class Gift_Subscriptions {
 		self::prevent_caching();
 		$link         = self::get_link();
 		$subscription = \wcs_get_subscription( $subscription_id );
-		if ( \is_user_logged_in() || $link['gift'] !== $subscription_id || ! self::is_valid_key( $subscription, $link['key'] ) || ! self::opens_over_homepage( $subscription ) ) {
+		$recipient    = $subscription ? \get_userdata( WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) ) : false;
+		if ( \is_user_logged_in() || $link['gift'] !== $subscription_id || ! self::is_valid_key( $subscription, $link['key'] ) || ! $recipient || ! self::can_sign_in_from_link( $subscription, $recipient ) ) {
 			\wp_safe_redirect( \add_query_arg( self::LINK_GIFT_ARG, $subscription_id, \wc_get_account_endpoint_url( 'subscriptions' ) ) );
 			exit;
 		}
+		\add_filter( 'newspack_popups_assess_has_disabled_popups', '__return_true' );
 		\add_action(
 			'wp_footer',
 			function () use ( $subscription ) {
