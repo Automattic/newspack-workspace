@@ -223,28 +223,14 @@ final class My_Account_Gift_Subscriptions {
 	}
 
 	/**
-	 * Whether the Subscriptions page offers a way to give a subscription: gifts are
-	 * on and at least one plan can be given.
-	 *
-	 * @param array|null $plans Plans offered as gifts, when the caller has them.
-	 * @return bool
-	 */
-	public static function can_give( ?array $plans = null ): bool {
-		if ( ! Gift_Subscriptions::is_enabled() || ! class_exists( '\Newspack_Blocks\Modal_Checkout' ) ) {
-			return false;
-		}
-		return ! empty( $plans ?? Gift_Subscriptions::get_plans() );
-	}
-
-	/**
 	 * The way to give a subscription, with its plan picker, followed by the gifts the
 	 * reader gave. With gifts off, the gifts already given keep a section of their own.
 	 *
 	 * @param \WC_Subscription[] $given Gifts the reader gave.
 	 */
 	public static function render_give_section( array $given = [] ): void {
-		$plans    = Gift_Subscriptions::is_enabled() ? Gift_Subscriptions::get_plans() : [];
-		$can_give = self::can_give( $plans );
+		$plans    = Gift_Subscriptions::get_plans();
+		$can_give = Gift_Subscriptions::is_enabled() && ! empty( $plans ) && class_exists( '\Newspack_Blocks\Modal_Checkout' );
 		if ( ! $can_give && empty( $given ) ) {
 			return;
 		}
