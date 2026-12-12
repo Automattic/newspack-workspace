@@ -23,7 +23,6 @@ $is_giver     = Gift_Subscriptions::is_giver( $subscription, $user_id );
 $state        = Gift_Subscriptions::get_giver_state( $subscription );
 $end          = (int) $subscription->get_time( 'end' );
 $started      = (int) $subscription->get_meta( Gift_Subscriptions::META_OPENED );
-$note         = (string) $subscription->get_meta( Gift_Subscriptions::META_NOTE );
 $rows         = [];
 $parent       = null;
 $until        = 'ended' === $state && ! $end ? (int) $subscription->get_time( 'cancelled' ) : $end;
@@ -61,9 +60,6 @@ if ( $is_giver ) {
 	$gift_title = My_Account_Subscriptions::get_name( $subscription );
 	$rows[] = [ __( 'From', 'newspack-plugin' ), Gift_Subscriptions::get_giver_name( $subscription ) ];
 	$rows = array_merge( $rows, $date_rows );
-	if ( '' !== $note ) {
-		$rows[] = [ __( 'Note', 'newspack-plugin' ), $note ];
-	}
 }
 
 $group_line = Gift_Group_Subscriptions::get_details_line( $subscription, $user_id );

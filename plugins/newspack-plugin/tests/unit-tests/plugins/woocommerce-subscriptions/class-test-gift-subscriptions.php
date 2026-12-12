@@ -3736,6 +3736,21 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The giver's note stays in the email the recipient gets, not on the gift's page.
+	 */
+	public function test_recipient_page_has_no_note() {
+		$gift = $this->create_opened_gift( strtotime( '2027-01-11 12:00:00' ) );
+		$gift->update_meta_data( Gift_Subscriptions::META_NOTE, 'Happy birthday!' );
+		wp_set_current_user( $this->recipient_id );
+
+		$html = $this->capture( fn() => load_template( NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/gift-subscription.php', false, [ 'subscription' => $gift ] ) );
+
+		$this->assertStringContainsString( '<td>From</td>', $html );
+		$this->assertStringNotContainsString( '<td>Note</td>', $html );
+		$this->assertStringNotContainsString( 'Happy birthday!', $html );
+	}
+
+	/**
 	 * An unpaid gift whose order still asks to be paid shows no "We'll email…" line, since
 	 * the alert above already says to pay; one waiting on a manual payment keeps it.
 	 */
