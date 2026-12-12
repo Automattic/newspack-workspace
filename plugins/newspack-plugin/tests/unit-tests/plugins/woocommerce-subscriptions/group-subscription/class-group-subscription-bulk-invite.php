@@ -463,4 +463,33 @@ class Test_Group_Subscription_Bulk_Invite extends WP_UnitTestCase {
 		$this->assertStringEndsWith( "1 address isn't valid: nope.", $sent->get_data()['outcome'] );
 		$this->assertSame( [ 'a@example.test', 'b@example.test' ], $this->pending_invite_emails( $subscription ) );
 	}
+
+	/**
+	 * A clean send hands the page a notice token; one that leaves something to act on
+	 * (an invalid address, an email that didn't go out) keeps its outcome in the modal
+	 * and creates none.
+	 */
+	public function test_route_send_creates_a_notice_only_for_a_clean_send() {
+		$subscription = $this->create_group( 5 );
+		$dispatch     = function ( string $emails ) use ( $subscription ) {
+			$request = new WP_REST_Request( 'POST', '/' . Group_Subscription_API::NAMESPACE . '/invite-bulk' );
+			$request->set_body_params(
+				[
+					'subscription_id' => $subscription->get_id(),
+					'emails'          => $emails,
+					'confirm'         => true,
+				]
+			);
+			return rest_get_server()->dispatch( $request )->get_data();
+		};
+
+		$this->assertSame( '', $dispatch( 'c@example.test nope' )['notice'], 'An invalid address keeps the outcome in the modal.' );
+
+		$clean = $dispatch( 'a@example.test b@example.test' );
+		if ( ! empty( $clean['not_sent'] ) ) {
+			$this->assertSame( '', $clean['notice'], 'An email that did not go out keeps the outcome in the modal.' );
+			$this->markTestIncomplete( 'Invitation emails cannot be sent in this environment, so the clean-send token is not exercised.' );
+		}
+		$this->assertMatchesRegularExpression( '/^[a-f0-9]{20}$/', $clean['notice'] );
+	}
 }

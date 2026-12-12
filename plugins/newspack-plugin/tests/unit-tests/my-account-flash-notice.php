@@ -83,7 +83,7 @@ class Newspack_Test_My_Account_Flash_Notice extends WP_UnitTestCase {
 	 */
 	public function test_unknown_token_shows_nothing() {
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
-		foreach ( [ 'abcdefghijklmnopqrst', 'Anything you like', [ 'a' ], '' ] as $token ) {
+		foreach ( [ 'abcdef0123456789abcd', 'Anything you like', [ 'a' ], '' ] as $token ) {
 			$_GET = [ My_Account_Flash_Notice::QUERY_ARG => $token ];
 			$this->assertNull( My_Account_Flash_Notice::get_current() );
 		}

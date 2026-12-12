@@ -325,7 +325,15 @@ class Test_Group_Management_Nav extends \WP_UnitTestCase {
 				$this->assertStringContainsString( 'redirect_intercepted', $e->getMessage() );
 			}
 			$this->assertNotNull( $redirect_to );
-			$this->assertStringContainsString( 'is_error=1', $redirect_to );
+			parse_str( (string) wp_parse_url( $redirect_to, PHP_URL_QUERY ), $query );
+			$_GET = $query;
+			$reflection = new \ReflectionProperty( \Newspack\My_Account_Flash_Notice::class, 'read' );
+			$reflection->setAccessible( true );
+			$reflection->setValue( null, [] );
+			$notice = \Newspack\My_Account_Flash_Notice::get_current();
+			$_GET   = [];
+			$this->assertSame( 'error', $notice['type'] ?? '' );
+			$this->assertNotEmpty( $notice['message'] ?? '' );
 		} finally {
 			remove_filter( 'wp_redirect', $capture, 1 );
 			remove_filter( 'allowed_redirect_hosts', $allow_host );
