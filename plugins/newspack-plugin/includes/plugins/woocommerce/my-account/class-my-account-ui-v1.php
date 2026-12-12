@@ -410,7 +410,7 @@ class My_Account_UI_V1 {
 		if ( isset( $items['subscriptions'] ) ) {
 			if ( ! My_Account_Donations::current_user_has_subscriptions_page() ) {
 				unset( $items['subscriptions'] );
-			} elseif ( My_Account_Donations::get_single_subscription( \get_current_user_id() ) ) {
+			} elseif ( self::lists_one_subscription() ) {
 				$items['subscriptions'] = __( 'Subscription', 'newspack-plugin' );
 			}
 		}
@@ -563,13 +563,24 @@ class My_Account_UI_V1 {
 		}
 		$labels = [
 			My_Account_Donations::get_host_endpoint() => __( 'Back to donations', 'newspack-plugin' ),
-			'subscriptions'                           => My_Account_Donations::get_single_subscription( \get_current_user_id() ) ? __( 'Back to subscription', 'newspack-plugin' ) : __( 'Back to subscriptions', 'newspack-plugin' ),
+			'subscriptions'                           => self::lists_one_subscription() ? __( 'Back to subscription', 'newspack-plugin' ) : __( 'Back to subscriptions', 'newspack-plugin' ),
 			'orders'                                  => __( 'Back to orders', 'newspack-plugin' ),
 		];
 		return [
 			'url'   => \wc_get_account_endpoint_url( $section ),
 			'label' => $labels[ $section ],
 		];
+	}
+
+	/**
+	 * Whether the reader has one subscription to list, so the Subscriptions page is named
+	 * for it.
+	 *
+	 * @return bool
+	 */
+	private static function lists_one_subscription(): bool {
+		$user_id = \get_current_user_id();
+		return (bool) My_Account_Donations::get_single_subscription( $user_id ) || My_Account_Gift_Subscriptions::lists_one_subscription( $user_id );
 	}
 
 	/**

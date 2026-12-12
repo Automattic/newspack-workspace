@@ -28,10 +28,7 @@ final class My_Account_Gift_Subscriptions {
 	 */
 	public static function split( array $listed, int $user_id ): array {
 		$keep = function ( $subscription ) use ( $user_id ) {
-			if ( ! $subscription instanceof \WC_Subscription ) {
-				return true;
-			}
-			return ! Gift_Subscriptions::is_giver( $subscription, $user_id ) && ! ( Gift_Subscriptions::is_recipient( $subscription, $user_id ) && $subscription->has_status( 'pending' ) );
+			return ! $subscription instanceof \WC_Subscription || self::is_listed( $subscription, $user_id );
 		};
 		return [
 			'current'  => array_values( array_filter( $listed['current'], $keep ) ),
@@ -39,6 +36,38 @@ final class My_Account_Gift_Subscriptions {
 			'waiting'  => Gift_Subscriptions::get_waiting_gifts( $user_id ),
 			'given'    => Gift_Subscriptions::get_given_gifts( $user_id ),
 		];
+	}
+
+	/**
+	 * Whether the Subscriptions page lists a subscription as one of the reader's: a gift
+	 * they gave is listed apart, and one waiting for them to start it isn't theirs yet.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param int              $user_id      Reader.
+	 * @return bool
+	 */
+	public static function is_listed( \WC_Subscription $subscription, int $user_id ): bool {
+		return ! Gift_Subscriptions::is_giver( $subscription, $user_id ) && ! ( Gift_Subscriptions::is_recipient( $subscription, $user_id ) && $subscription->has_status( 'pending' ) );
+	}
+
+	/**
+	 * Whether the Subscriptions page lists exactly one subscription for the reader, a gift
+	 * they received included, and nothing else beside it. It stays a list while gifts are
+	 * on, so this, rather than whether it opens that subscription, says whether its menu
+	 * item is named for one.
+	 *
+	 * @param int $user_id Reader.
+	 * @return bool
+	 */
+	public static function lists_one_subscription( int $user_id ): bool {
+		$listed = array_filter(
+			My_Account_Donations::get_user_subscriptions( $user_id )['subscriptions'],
+			fn( $subscription ) => self::is_listed( $subscription, $user_id )
+		);
+		if ( 1 !== count( $listed ) || My_Account_One_Time_Access::user_has_entries( $user_id ) || My_Account_Institution_Access::user_has_entries( $user_id ) ) {
+			return false;
+		}
+		return ! Memberships::get_show_on_subscription_tab_setting() || empty( WooCommerce_My_Account::get_memberships_without_subs() );
 	}
 
 	/**

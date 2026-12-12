@@ -3887,6 +3887,40 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The Subscriptions menu item is named for one subscription when the page lists one, a
+	 * gift the reader received included, though the page stays a list while gifts are on.
+	 * Gifts the reader gave, and a gift waiting to be started, aren't listed as theirs.
+	 */
+	public function test_subscriptions_menu_item_is_named_for_one_listed_subscription() {
+		Gift_Subscriptions::update_setting( true );
+		$label = function ( int $user_id ) {
+			wp_set_current_user( $user_id );
+			My_Account_Donations::reset_cache();
+			Gift_Subscriptions::flush_cache();
+			return \Newspack\My_Account_UI_V1::my_account_menu_items( [ 'subscriptions' => 'Subscriptions' ] )['subscriptions'] ?? null;
+		};
+
+		$this->create_opened_gift( time() + MONTH_IN_SECONDS );
+		$this->assertSame( 'Subscription', $label( $this->recipient_id ), 'A gift the reader received.' );
+
+		$this->create_waiting_gift();
+		$this->assertSame( 'Subscription', $label( $this->recipient_id ), 'A gift waiting to be started doesn’t count.' );
+
+		$this->assertSame( 'Subscriptions', $label( $this->giver_id ), 'Gifts the reader gave aren’t theirs.' );
+		$this->create_subscription( [ 'status' => 'active' ] );
+		$this->assertSame( 'Subscription', $label( $this->giver_id ), 'Their own subscription, beside the gifts they gave.' );
+
+		$this->create_subscription(
+			[
+				'customer_id' => $this->recipient_id,
+				'status'      => 'active',
+			]
+		);
+		$this->assertSame( 'Subscriptions', $label( $this->recipient_id ), 'A gift and a subscription of their own.' );
+		wp_set_current_user( 0 );
+	}
+
+	/**
 	 * When the ending email for a gift is scheduled to go out.
 	 *
 	 * @param WC_Subscription $gift Gift.
