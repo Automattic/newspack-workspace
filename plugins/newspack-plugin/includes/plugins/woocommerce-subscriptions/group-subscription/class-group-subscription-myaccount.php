@@ -172,14 +172,14 @@ class Group_Subscription_MyAccount {
 			if ( ! $subscription || ! Group_Subscription::user_is_manager( $user_id, $subscription ) ) {
 				wp_safe_redirect(
 					add_query_arg(
-						[
-							'message'  => sprintf(
+						My_Account_Flash_Notice::query_args(
+							sprintf(
 								/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
 								__( 'You do not have permission to manage this %s.', 'newspack-plugin' ),
 								Group_Subscription::get_label_lower( 'singular' )
 							),
-							'is_error' => true,
-						],
+							'error'
+						),
 						wc_get_account_endpoint_url( 'dashboard' )
 					)
 				);
@@ -790,18 +790,11 @@ class Group_Subscription_MyAccount {
 	 * @param string          $success_message Success message to display.
 	 */
 	private static function redirect( $result, $redirect_url, $active_tab, $success_message ): never {
-		// add_query_arg() doesn't encode values, and an unencoded `+`, as in a plus address,
-		// would read back as a space.
-		$query_args = [
-			'activeTab' => $active_tab,
-			'message'   => rawurlencode( $success_message ),
-		];
-		if ( is_wp_error( $result ) ) {
-			$query_args['is_error'] = true;
-			$query_args['message']  = rawurlencode( $result->get_error_message() );
-		} else {
-			$query_args['is_success'] = true;
-		}
+		$query_args = My_Account_Flash_Notice::query_args(
+			is_wp_error( $result ) ? $result->get_error_message() : $success_message,
+			is_wp_error( $result ) ? 'error' : 'success'
+		);
+		$query_args['activeTab'] = $active_tab;
 		wp_safe_redirect(
 			add_query_arg( $query_args, $redirect_url )
 		);

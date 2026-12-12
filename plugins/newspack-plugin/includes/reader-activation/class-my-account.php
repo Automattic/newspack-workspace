@@ -449,12 +449,9 @@ class My_Account {
 			return;
 		}
 
-		// Native equivalent of WooCommerce_My_Account::handle_messages(): show the
-		// `?message=...&is_error=...` feedback used by the verify-account buttons.
-		$message = filter_input( INPUT_GET, 'message', FILTER_SANITIZE_FULL_SPECIAL_CHARS );
-		if ( $message ) {
-			$is_error = (bool) filter_input( INPUT_GET, 'is_error', FILTER_VALIDATE_BOOLEAN );
-			self::add_notice( $message, $is_error ? 'error' : 'success' );
+		$flash = My_Account_Flash_Notice::get_current();
+		if ( $flash ) {
+			self::add_notice( \esc_html( $flash['message'] ), 'error' === $flash['type'] ? 'error' : 'success' );
 		}
 
 		$key    = self::NOTICE_TRANSIENT_PREFIX . \get_current_user_id();

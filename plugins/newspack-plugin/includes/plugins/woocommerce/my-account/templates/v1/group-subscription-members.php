@@ -502,7 +502,7 @@ if ( $is_completely_empty ) :
 							<?php Newspack_UI::print_notice_icon( 'warning' ); ?>
 							<p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--0"></p>
 						</div>
-						<a href="<?php echo esc_url( add_query_arg( 'activeTab', 'invites', remove_query_arg( [ 'message', 'is_success', 'is_error' ] ) ) ); ?>" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide newspack-my-account__group_subscription__invite__done"><?php esc_html_e( 'Done', 'newspack-plugin' ); ?></a>
+						<a href="<?php echo esc_url( add_query_arg( 'activeTab', 'invites', remove_query_arg( My_Account_Flash_Notice::QUERY_ARG ) ) ); ?>" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide newspack-my-account__group_subscription__invite__done"><?php esc_html_e( 'Done', 'newspack-plugin' ); ?></a>
 					</div>
 				<?php endif; ?>
 			</section>
