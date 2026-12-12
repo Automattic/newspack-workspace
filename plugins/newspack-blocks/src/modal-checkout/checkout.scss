@@ -323,6 +323,10 @@
 			display: none;
 		}
 
+		&--summary-note {
+			margin: var(--newspack-ui-spacer-3, 16px) 0 0;
+		}
+
 		&--gift-toggle {
 			align-items: center;
 			display: flex;
