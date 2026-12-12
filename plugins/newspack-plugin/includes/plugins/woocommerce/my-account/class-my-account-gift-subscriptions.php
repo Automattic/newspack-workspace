@@ -346,8 +346,7 @@ final class My_Account_Gift_Subscriptions {
 			'active' => 'published',
 			'ended'  => 'notAllowed',
 		];
-		$modifier = 'ended' === $state ? My_Account_UI_V1::get_status_modifier( 'expired' ) : Gift_Subscriptions::get_state_modifier( $state );
-		My_Account_UI_V1::print_status( $modifier, $icons[ $state ] ?? $icons['ended'], Gift_Subscriptions::get_state_label( $state ) );
+		My_Account_UI_V1::print_status( Gift_Subscriptions::get_state_modifier( $state ), $icons[ $state ] ?? $icons['ended'], Gift_Subscriptions::get_state_label( $state ) );
 	}
 
 	/**

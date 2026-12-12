@@ -71,7 +71,7 @@ if ( $is_giver && $parent && '' !== My_Account_Invoices::get_row_invoice_url( $p
 	$invoice_action = My_Account_Invoices::add_invoice_action( [], $parent )[ My_Account_Invoices::INVOICE_ENDPOINT ] ?? null;
 }
 
-$badge_modifier = Gift_Subscriptions::get_state_modifier( $state );
+$badge_modifier = Gift_Subscriptions::get_state_modifier( $state, $is_giver );
 $badge_modifier = $badge_modifier ? $badge_modifier : 'secondary';
 ?>
 <header class="newspack-my-account__subscription--header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--justify-between newspack-ui__stack--align-start newspack-ui__stack--gap-4">

@@ -631,16 +631,22 @@ final class Gift_Subscriptions {
 
 	/**
 	 * Color of a gift's state, as a `newspack-ui__status` or `newspack-ui__badge` modifier:
-	 * an opened gift reads as success, an unpaid one as a warning, anything else as neutral.
+	 * an opened gift reads as success, an unpaid one as a warning, and, for the giver, an
+	 * ended one as an error, as other ended subscriptions do. Anything else, an ended gift
+	 * the recipient reads included, is neutral.
 	 *
-	 * @param string $state State from get_giver_state().
+	 * @param string $state     State from get_giver_state().
+	 * @param bool   $for_giver Whether the giver is the one reading it.
 	 * @return string Modifier, or an empty string for neutral.
 	 */
-	public static function get_state_modifier( string $state ): string {
+	public static function get_state_modifier( string $state, bool $for_giver = true ): string {
 		$modifiers = [
 			'active' => 'success',
 			'unpaid' => 'warning',
 		];
+		if ( $for_giver ) {
+			$modifiers['ended'] = 'error';
+		}
 		return $modifiers[ $state ] ?? '';
 	}
 

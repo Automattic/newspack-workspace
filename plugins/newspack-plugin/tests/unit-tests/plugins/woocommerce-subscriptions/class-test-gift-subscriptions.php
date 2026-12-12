@@ -3273,7 +3273,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 	/**
 	 * Each row of the gifts a reader gave shows its state as a status indicator, an icon and
-	 * a label, in the four states a giver cares about, colored as the gift page's badge.
+	 * a label, in the four states a giver cares about, colored as the gift page's badge. An
+	 * ended gift is an error for the giver only.
 	 */
 	public function test_given_gifts_show_status_indicators_colored_like_the_gift_page() {
 		$sent = $this->create_waiting_gift();
@@ -3304,10 +3305,13 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 			wp_set_current_user( $this->giver_id );
 			$page = $this->capture( fn() => load_template( NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/gift-subscription.php', false, [ 'subscription' => $gift ] ) );
-			$page_modifier = 'error' === $modifier ? '' : $modifier;
-			$this->assertStringContainsString( 'newspack-ui__badge--' . ( $page_modifier ? $page_modifier : 'secondary' ) . '">' . $label . '</span>', $page, 'The gift page badge takes the same color, except an ended gift, which only the table marks as an error.' );
+			$this->assertStringContainsString( 'newspack-ui__badge--' . ( $modifier ? $modifier : 'secondary' ) . '">' . $label . '</span>', $page, 'The gift page badge takes the same color.' );
 			$this->assertSame( 1, substr_count( $page, '>' . $label . '<' ), 'The gift page shows its state once.' );
 		}
+
+		wp_set_current_user( $this->recipient_id );
+		$page = $this->capture( fn() => load_template( NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/gift-subscription.php', false, [ 'subscription' => $ended ] ) );
+		$this->assertStringContainsString( 'newspack-ui__badge--secondary">Ended</span>', $page, 'The recipient reads their ended gift as neutral, as on its card.' );
 	}
 
 	/**
