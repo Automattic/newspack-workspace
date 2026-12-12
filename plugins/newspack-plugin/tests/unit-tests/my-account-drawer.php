@@ -232,6 +232,40 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The modal checkout's trigger arguments only go when `checkout` is among them,
+	 * as they are generic names otherwise.
+	 *
+	 * @dataProvider checkout_trigger_pages
+	 *
+	 * @param string $query    Query string of the page the reader is on.
+	 * @param string $expected Query string the sign-out link returns to.
+	 */
+	public function test_sign_out_url_drops_checkout_trigger_args( $query, $expected ) {
+		$page = home_url( '/news/some-story/' ) . '?' . $query;
+
+		$this->go_to( $page );
+		$from_request = My_Account_Drawer::get_sign_out_url();
+		$from_route   = My_Account_Drawer::get_sign_out_url( $page );
+
+		foreach ( [ $from_request, $from_route ] as $url ) {
+			$this->assertSame( 1, preg_match( '/redirect_to=([^&"\']+)/', $url, $matches ) );
+			$this->assertStringEndsWith( '/news/some-story/' . $expected, urldecode( $matches[1] ) );
+		}
+	}
+
+	/**
+	 * Query strings and what the sign-out link keeps of them.
+	 *
+	 * @return array<string, array{string, string}>
+	 */
+	public function checkout_trigger_pages() {
+		return [
+			'checkout present' => [ 'checkout=1&type=donation&layout=tiers&frequency=month&amount=5&other=1&product_id=7&variation_id=8&utm=1', '?utm=1' ],
+			'checkout absent'  => [ 'type=news&amount=5&utm=1', '?type=news&amount=5&utm=1' ],
+		];
+	}
+
+	/**
 	 * One-shot query arguments.
 	 *
 	 * @return array<string, array{string}>
@@ -259,11 +293,11 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$this->sign_in_reader();
 		$this->go_to( rest_url( NEWSPACK_API_NAMESPACE . My_Account_Drawer::MARKUP_ROUTE ) );
 
-		$params   = null === $return_to ? [] : [ My_Account_Drawer::RETURN_ARG => $return_to ];
-		$html     = $this->request_markup( $params )->get_data()['html'];
+		$params = null === $return_to ? [] : [ My_Account_Drawer::RETURN_ARG => $return_to ];
+		$html   = $this->request_markup( $params )->get_data()['html'];
 
 		$this->assertSame( 1, preg_match( '/redirect_to=([^&"\']+)/', $html, $matches ) );
-		$this->assertSame( rawurlencode( home_url( $expected ) ), $matches[1] );
+		$this->assertSame( home_url( $expected ), urldecode( $matches[1] ) );
 	}
 
 	/**
@@ -464,6 +498,15 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$request = new WP_REST_Request( 'GET', '/' . NEWSPACK_API_NAMESPACE . My_Account_Drawer::MARKUP_ROUTE );
 		$request->set_query_params( $params );
 		return rest_get_server()->dispatch( $request );
+	}
+
+	/**
+	 * A non-string return argument is rejected rather than reaching the markup.
+	 */
+	public function test_markup_route_rejects_an_array_return_argument() {
+		$this->sign_in_reader();
+		$response = $this->request_markup( [ My_Account_Drawer::RETURN_ARG => [ 'x' ] ] );
+		$this->assertSame( 400, $response->get_status() );
 	}
 
 	/**

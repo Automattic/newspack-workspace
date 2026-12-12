@@ -36,6 +36,12 @@ final class My_Account_Drawer {
 	const RETURN_ARG = 'return_to';
 
 	/**
+	 * Query arguments that open the modal checkout, dropped from the Sign out return
+	 * URL when `checkout` is among them.
+	 */
+	const CHECKOUT_TRIGGER_PARAMS = [ 'checkout', 'type', 'layout', 'frequency', 'amount', 'other', 'product_id', 'variation_id' ];
+
+	/**
 	 * Object cache group for a reader's My Account pages.
 	 */
 	const CACHE_GROUP = 'newspack';
@@ -108,6 +114,7 @@ final class My_Account_Drawer {
 					self::RETURN_ARG => [
 						'type'              => 'string',
 						'required'          => false,
+						'validate_callback' => 'rest_validate_request_arg',
 						'sanitize_callback' => 'esc_url_raw',
 					],
 				],
@@ -127,13 +134,9 @@ final class My_Account_Drawer {
 	public static function api_get_markup( \WP_REST_Request $request ): \WP_REST_Response {
 		$html = '';
 		if ( self::is_available() ) {
-			$home       = \home_url( '/' );
-			$return_url = \wp_validate_redirect( (string) $request->get_param( self::RETURN_ARG ), $home );
-			if ( '' === $return_url ) {
-				$return_url = $home;
-			}
+			$return_url = (string) $request->get_param( self::RETURN_ARG );
 			ob_start();
-			self::print_markup( $return_url );
+			self::print_markup( '' === $return_url ? \home_url( '/' ) : $return_url );
 			$html = (string) ob_get_clean();
 		}
 		$response = new \WP_REST_Response( [ 'html' => $html ] );
@@ -398,22 +401,26 @@ final class My_Account_Drawer {
 	 * @return string
 	 */
 	public static function get_sign_out_url( string $return_url = '' ): string {
-		$serving_rest = ( \function_exists( 'wp_is_serving_rest_request' ) && \wp_is_serving_rest_request() ) || ( \defined( 'REST_REQUEST' ) && REST_REQUEST );
+		$serving_rest = \wp_is_serving_rest_request();
 		if ( '' === $return_url && ! $serving_rest && isset( $_SERVER['REQUEST_URI'] ) ) {
 			$return_url = \esc_url_raw( \wp_unslash( $_SERVER['REQUEST_URI'] ) );
 		}
+		$home       = \home_url( '/' );
+		$return_url = \wp_validate_redirect( $return_url, $home );
 		if ( '' === $return_url ) {
-			$return_url = \home_url( '/' );
+			$return_url = $home;
 		}
-		$return_url = \remove_query_arg(
-			[
-				Renewal_Payment_Link::ORDER_PARAM,
-				Renewal_Payment_Link::KEY_PARAM,
-				Magic_Link::AUTH_ACTION_RESULT,
-				Group_Subscription_Invite::RESULT_QUERY_ARG,
-			],
-			$return_url
-		);
+		$params = [
+			Renewal_Payment_Link::ORDER_PARAM,
+			Renewal_Payment_Link::KEY_PARAM,
+			Magic_Link::AUTH_ACTION_RESULT,
+			Group_Subscription_Invite::RESULT_QUERY_ARG,
+		];
+		\wp_parse_str( (string) \wp_parse_url( $return_url, PHP_URL_QUERY ), $query );
+		if ( isset( $query['checkout'] ) ) {
+			$params = array_merge( $params, self::CHECKOUT_TRIGGER_PARAMS );
+		}
+		$return_url = \remove_query_arg( $params, $return_url );
 		return \wp_logout_url( $return_url );
 	}
 
