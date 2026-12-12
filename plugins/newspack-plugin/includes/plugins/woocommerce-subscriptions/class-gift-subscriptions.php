@@ -21,6 +21,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Gift_Subscriptions {
 	const ENABLE_OPTION         = 'woocommerce_subscriptions_gifting_enable_gifting';
+	const DEFAULT_OPTION        = 'woocommerce_subscriptions_gifting_default_option';
 	const META_GIFT             = '_newspack_gift';
 	const META_RECIPIENT_NAME   = '_newspack_gift_recipient_name';
 	const META_RECIPIENT_FIRST  = '_newspack_gift_recipient_first_name';
@@ -388,9 +389,15 @@ final class Gift_Subscriptions {
 	/**
 	 * Turn gifting on or off.
 	 *
+	 * Turning it on also makes every product giftable by default, since the
+	 * plans readers pick from are the site's subscription products.
+	 *
 	 * @param bool $enabled Whether gifting is on.
 	 */
 	public static function update_setting( bool $enabled ): void {
+		if ( $enabled && ! self::get_setting() ) {
+			\update_option( self::DEFAULT_OPTION, 'enabled' );
+		}
 		\update_option( self::ENABLE_OPTION, $enabled ? 'yes' : 'no' );
 	}
 
@@ -484,12 +491,11 @@ final class Gift_Subscriptions {
 	 * Whether a product can be bought as a gift: a published subscription that
 	 * is not a donation, with no synced renewal date, subscription limit or
 	 * name-your-price amount, so one payment buys exactly one billing period at
-	 * a set price. The gifting extension's per-product and store-wide gifting
-	 * options don't apply, so every plan the publisher sells that passes these
-	 * checks can be given. A plan's free trial doesn't apply to a gift of it. A
-	 * group plan qualifies only when the product sets its number of seats,
-	 * never unlimited or chosen by the buyer as with per-seat pricing, and
-	 * where its recipient can manage the group.
+	 * a set price, and that the gifting extension lets readers give. A plan's
+	 * free trial doesn't apply to a gift of it. A group plan qualifies only
+	 * when the product sets its number of seats, never unlimited or chosen by
+	 * the buyer as with per-seat pricing, and where its recipient can manage
+	 * the group.
 	 *
 	 * @param \WC_Product|int $product Product or product ID.
 	 * @return bool
@@ -519,7 +525,16 @@ final class Gift_Subscriptions {
 		if ( function_exists( 'wcs_get_product_limitation' ) && ( 'no' !== \wcs_get_product_limitation( $product ) || 'no' !== \wcs_get_product_limitation( $parent ) ) ) {
 			return false;
 		}
-		return ! self::is_name_your_price( $product );
+		if ( self::is_name_your_price( $product ) ) {
+			return false;
+		}
+		$gifting = self::get_product_gifting( $product, $parent );
+		if ( '' !== $gifting ) {
+			return 'enabled' === $gifting;
+		}
+		return method_exists( 'WCSG_Admin', 'is_gifting_enabled_for_all_products' )
+			? (bool) \WCSG_Admin::is_gifting_enabled_for_all_products()
+			: 'enabled' === \get_option( self::DEFAULT_OPTION, 'disabled' );
 	}
 
 	/**
@@ -532,6 +547,26 @@ final class Gift_Subscriptions {
 		return class_exists( '\WC_Name_Your_Price_Helpers' )
 			? (bool) \WC_Name_Your_Price_Helpers::is_nyp( $product )
 			: 'yes' === $product->get_meta( '_nyp' );
+	}
+
+	/**
+	 * The gifting option a product sets for itself, or its parent does:
+	 * `enabled`, `disabled`, or empty when it follows the store default.
+	 *
+	 * @param \WC_Product $product Product.
+	 * @param \WC_Product $parent  Its parent, or itself.
+	 * @return string
+	 */
+	private static function get_product_gifting( \WC_Product $product, \WC_Product $parent ): string {
+		foreach ( $product === $parent ? [ $product ] : [ $product, $parent ] as $candidate ) {
+			$gifting = method_exists( 'WC_Subscriptions_Product', 'get_gifting' )
+				? (string) \WC_Subscriptions_Product::get_gifting( $candidate )
+				: (string) $candidate->get_meta( '_subscription_gifting' );
+			if ( '' !== $gifting ) {
+				return $gifting;
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -3082,18 +3117,17 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * While gifts are on, the gifting extension's "This is a gift" checkbox shows on
-	 * exactly the plans the gift plan picker offers, whatever the extension's own
-	 * gifting options say, and ticking it makes one of our gifts. A variable plan
-	 * keeps it while any of its variations can be given; each variation is checked
-	 * on its own. With gifts off, the extension decides as before.
+	 * While gifts are on, the gifting extension's "This is a gift" checkbox shows only
+	 * on plans that can be given, and ticking it makes one of our gifts. A variable
+	 * plan keeps it while any of its variations can be given; each variation is
+	 * checked on its own. With gifts off, the extension decides as before.
 	 *
 	 * @param bool        $is_giftable Whether the product is giftable.
 	 * @param \WC_Product $product     Product.
 	 * @return bool
 	 */
 	public static function filter_giftable_product( $is_giftable, $product ) {
-		if ( ! self::is_enabled() || ! $product instanceof \WC_Product ) {
+		if ( ! $is_giftable || ! self::is_enabled() || ! $product instanceof \WC_Product ) {
 			return $is_giftable;
 		}
 		if ( $product->is_type( 'variable-subscription' ) ) {

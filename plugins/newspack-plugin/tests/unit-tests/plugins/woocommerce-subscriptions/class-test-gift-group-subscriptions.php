@@ -169,6 +169,7 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 		$this->email_posts = [];
 		Emails::reset_email_configs_cache();
 		delete_option( Gift_Subscriptions::ENABLE_OPTION );
+		delete_option( Gift_Subscriptions::DEFAULT_OPTION );
 		Group_Subscription::reset_cache();
 		Gift_Subscriptions::flush_cache();
 		My_Account_Donations::reset_cache();
@@ -298,6 +299,7 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
 			define( 'NEWSPACK_CONTENT_GATES', true );
 		}
+		update_option( Gift_Subscriptions::DEFAULT_OPTION, 'enabled' );
 
 		$this->assertTrue( Gift_Group_Subscriptions::is_available() );
 		$this->assertTrue( Gift_Subscriptions::is_giftable_product( self::FIXED ) );
@@ -312,6 +314,7 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
 			define( 'NEWSPACK_CONTENT_GATES', true );
 		}
+		update_option( Gift_Subscriptions::DEFAULT_OPTION, 'enabled' );
 		wc_create_mock_product(
 			[
 				'id'   => 9715,
@@ -336,6 +339,7 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
 			define( 'NEWSPACK_CONTENT_GATES', true );
 		}
+		update_option( Gift_Subscriptions::DEFAULT_OPTION, 'enabled' );
 		$plan = wc_create_mock_product(
 			[
 				'id'   => 9713,
