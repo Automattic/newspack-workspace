@@ -715,6 +715,9 @@ class Group_Subscription {
 	 * it. Invite links the previous owner minted are re-attributed so they keep
 	 * working, and both people's ESP contacts are re-synced.
 	 *
+	 * A group gift that started but wasn't handed to its recipient goes to its
+	 * recipient alone, and is handed over as starting it would have.
+	 *
 	 * The caller authorises the actor and checks the subscription's state.
 	 *
 	 * @param \WC_Subscription|int $subscription The subscription object or ID.
@@ -732,6 +735,9 @@ class Group_Subscription {
 				sprintf( __( 'That %s could not be found.', 'newspack-plugin' ), $label ),
 				[ 'status' => 404 ]
 			);
+		}
+		if ( Gift_Group_Subscriptions::can_hand_over( $subscription ) ) {
+			return Gift_Group_Subscriptions::hand_over_to_new_owner( $subscription, $new_owner_id );
 		}
 		if ( self::renews_automatically( $subscription ) ) {
 			return new \WP_Error(

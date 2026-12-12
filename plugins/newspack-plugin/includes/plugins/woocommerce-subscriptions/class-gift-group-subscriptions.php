@@ -26,6 +26,12 @@ final class Gift_Group_Subscriptions {
 	const META_GIVER = '_newspack_gift_giver';
 
 	/**
+	 * Key of the entry in the "Subscription actions" dropdown that hands a group gift to
+	 * its recipient.
+	 */
+	const ORDER_ACTION = 'newspack_hand_over_gift';
+
+	/**
 	 * Hooks.
 	 */
 	public static function init(): void {
@@ -34,6 +40,8 @@ final class Gift_Group_Subscriptions {
 		\add_filter( 'newspack_group_subscription_name_from_billing', [ __CLASS__, 'skip_name_from_billing' ], 10, 2 );
 		\add_filter( 'user_has_cap', [ __CLASS__, 'let_giver_view_gift' ], 20, 3 );
 		\add_filter( 'wp_privacy_personal_data_exporters', [ __CLASS__, 'register_giver_exporter' ] );
+		\add_filter( 'woocommerce_order_actions', [ __CLASS__, 'add_order_action' ], 10, 2 );
+		\add_action( 'woocommerce_order_action_' . self::ORDER_ACTION, [ __CLASS__, 'hand_over_from_admin' ] );
 	}
 
 	/**
@@ -286,8 +294,88 @@ final class Gift_Group_Subscriptions {
 	}
 
 	/**
+	 * Whether an admin can hand a group gift to its recipient: it has started, but it
+	 * wasn't handed over.
+	 *
+	 * @param mixed $subscription The object to check.
+	 * @return bool
+	 */
+	public static function can_hand_over( $subscription ): bool {
+		return $subscription instanceof \WC_Subscription
+			&& Gift_Subscriptions::is_gift( $subscription )
+			&& Group_Subscription::is_group( $subscription )
+			&& (bool) $subscription->get_meta( Gift_Subscriptions::META_OPENED )
+			&& ! self::is_handed_over( $subscription );
+	}
+
+	/**
+	 * Offer the hand-over in the "Subscription actions" dropdown of a started group gift
+	 * that wasn't handed over.
+	 *
+	 * @param array          $actions Order actions, keyed by action.
+	 * @param \WC_Order|null $order   The order or subscription being edited.
+	 * @return array
+	 */
+	public static function add_order_action( $actions, $order = null ) {
+		if ( is_array( $actions ) && self::can_hand_over( $order ) ) {
+			$actions[ self::ORDER_ACTION ] = __( 'Hand the Gift to Its Recipient', 'newspack-plugin' );
+		}
+		return $actions;
+	}
+
+	/**
+	 * Hand a started group gift to its recipient from the "Subscription actions" dropdown.
+	 *
+	 * @param \WC_Order $subscription The order or subscription being edited.
+	 */
+	public static function hand_over_from_admin( $subscription ): void {
+		// The dropdown hides the action, but the form can still submit it.
+		if ( ! self::can_hand_over( $subscription ) ) {
+			return;
+		}
+		$handed_over = self::hand_over( $subscription );
+		$subscription->add_order_note(
+			$handed_over
+				? __( 'Gift handed to its recipient by admin action.', 'newspack-plugin' )
+				: __( 'Admin action couldn’t hand the gift to its recipient.', 'newspack-plugin' ),
+			0,
+			true
+		);
+	}
+
+	/**
+	 * Give a started group gift that wasn't handed over a new owner: only its recipient
+	 * can take it, by having it handed to them, so the giver doesn't stay on as a member.
+	 *
+	 * @param \WC_Subscription $subscription Started group gift, not handed over.
+	 * @param int              $new_owner_id The user taking over the group.
+	 * @return true|\WP_Error True on success.
+	 */
+	public static function hand_over_to_new_owner( \WC_Subscription $subscription, int $new_owner_id ): bool|\WP_Error {
+		$label = Group_Subscription::get_label_lower( 'singular' );
+		if ( WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) !== $new_owner_id ) {
+			return new \WP_Error(
+				'newspack_group_subscription_change_owner',
+				/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
+				sprintf( __( 'This %s is a gift, so only its recipient can become its owner.', 'newspack-plugin' ), $label ),
+				[ 'status' => 409 ]
+			);
+		}
+		if ( ! self::hand_over( $subscription ) ) {
+			return new \WP_Error(
+				'newspack_group_subscription_change_owner',
+				/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
+				sprintf( __( 'The %s couldn’t be handed to the gift’s recipient.', 'newspack-plugin' ), $label ),
+				[ 'status' => 500 ]
+			);
+		}
+		return true;
+	}
+
+	/**
 	 * Record that a started group gift couldn't be handed to its recipient, which leaves
-	 * the group with nobody to manage it until an admin changes its owner.
+	 * the group with nobody to manage it until an admin hands it over from the
+	 * "Subscription actions" dropdown.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @param string           $reason       Why, for the log.
@@ -296,7 +384,7 @@ final class Gift_Group_Subscriptions {
 		$subscription->add_order_note(
 			sprintf(
 				/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
-				__( 'The gift started, but its recipient couldn’t be made the owner of the %s, so nobody manages it yet. Change its owner to the recipient.', 'newspack-plugin' ),
+				__( 'The gift started, but its recipient couldn’t be made the owner of the %s, so nobody manages it yet. To try again, choose “Hand the Gift to Its Recipient” in the subscription actions.', 'newspack-plugin' ),
 				Group_Subscription::get_label_lower( 'singular' )
 			)
 		);

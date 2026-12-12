@@ -642,27 +642,86 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A group gift that can't be handed over says so in its notes, and an admin who makes
-	 * the recipient its owner gives them the group to manage.
+	 * A group gift that can't be handed over says so in its notes, and the admin action
+	 * it points to hands it to the recipient as starting it would have.
 	 */
-	public function test_failed_hand_over_is_noted_and_an_admin_can_recover_it() {
+	public function test_failed_hand_over_is_noted_and_an_admin_can_hand_it_over() {
 		$gift = $this->create_waiting_gift();
+		$this->assertSame( [], apply_filters( 'woocommerce_order_actions', [], $gift ), 'Nothing to hand over before the gift starts.' );
 		WCS_Gifting::$recipients[ $gift->get_id() ] = PHP_INT_MAX;
 
 		Gift_Subscriptions::activate( $gift );
 
 		$this->assertFalse( Gift_Group_Subscriptions::is_handed_over( $gift ) );
-		$this->assertStringContainsString( 'nobody manages it yet', implode( "\n", $gift->data['order_notes'] ?? [] ) );
+		$notes = implode( "\n", $gift->data['order_notes'] ?? [] );
+		$this->assertStringContainsString( 'nobody manages it yet', $notes );
+		$this->assertStringContainsString( 'Hand the Gift to Its Recipient', $notes );
+		$this->assertStringNotContainsString( 'Change its owner', $notes );
 		$this->assertSame( [], Group_Subscription::get_managers( $gift ) );
+		$this->assertArrayHasKey( Gift_Group_Subscriptions::ORDER_ACTION, apply_filters( 'woocommerce_order_actions', [], $gift ) );
 
 		WCS_Gifting::$recipients[ $gift->get_id() ] = $this->recipient_id;
-		$changed = Group_Subscription::change_owner( $gift, $this->recipient_id );
+		do_action( 'woocommerce_order_action_' . Gift_Group_Subscriptions::ORDER_ACTION, $gift );
 		Group_Subscription::reset_cache();
 
-		$this->assertTrue( $changed );
+		$this->assertTrue( Gift_Group_Subscriptions::is_handed_over( $gift ) );
 		$this->assertSame( $this->recipient_id, (int) $gift->get_customer_id() );
+		$this->assertSame( $this->giver_id, Gift_Group_Subscriptions::get_giver_id( $gift ) );
+		$this->assertFalse( (bool) Group_Subscription::user_is_member( $this->giver_id, $gift ), 'The giver takes no seat.' );
 		$this->assertSame( [ $this->recipient_id ], Group_Subscription::get_managers( $gift ) );
-		$this->assertTrue( Group_Subscription::user_is_manager( $this->recipient_id, $gift ) );
+		$this->assertSame( [ $gift->get_id() ], Group_Subscription::get_managed_subscriptions_for_user( $this->recipient_id, true ) );
+		$this->assertTrue( \Newspack\My_Account_Subscriptions::hides_billing( $gift, $this->recipient_id ) );
+		$this->assertStringContainsString( 'by admin action', implode( "\n", $gift->data['order_notes'] ) );
+		$this->assertSame( [], apply_filters( 'woocommerce_order_actions', [], $gift ), 'A handed-over gift has nothing left to hand over.' );
+	}
+
+	/**
+	 * Making the recipient the owner of a group gift that wasn't handed over hands it to
+	 * them, rather than leaving the giver in the group.
+	 */
+	public function test_changing_the_owner_to_the_recipient_hands_the_gift_over() {
+		$gift = $this->create_waiting_gift();
+		WCS_Gifting::$recipients[ $gift->get_id() ] = PHP_INT_MAX;
+		Gift_Subscriptions::activate( $gift );
+		WCS_Gifting::$recipients[ $gift->get_id() ] = $this->recipient_id;
+
+		$this->assertTrue( Group_Subscription::change_owner( $gift, $this->recipient_id ) );
+		Group_Subscription::reset_cache();
+
+		$this->assertTrue( Gift_Group_Subscriptions::is_handed_over( $gift ) );
+		$this->assertSame( $this->recipient_id, (int) $gift->get_customer_id() );
+		$this->assertSame( $this->giver_id, Gift_Group_Subscriptions::get_giver_id( $gift ) );
+		$this->assertFalse( (bool) Group_Subscription::user_is_member( $this->giver_id, $gift ), 'The giver takes no seat.' );
+		$this->assertSame( [ $this->recipient_id ], Group_Subscription::get_managers( $gift ) );
+		$this->assertTrue( \Newspack\My_Account_Subscriptions::hides_billing( $gift, $this->recipient_id ) );
+	}
+
+	/**
+	 * A group gift that wasn't handed over can't go to anyone but its recipient.
+	 */
+	public function test_changing_the_owner_to_someone_else_is_refused() {
+		$gift = $this->create_waiting_gift();
+		WCS_Gifting::$recipients[ $gift->get_id() ] = PHP_INT_MAX;
+		Gift_Subscriptions::activate( $gift );
+		WCS_Gifting::$recipients[ $gift->get_id() ] = $this->recipient_id;
+		$someone_else = self::factory()->user->create();
+
+		$result = Group_Subscription::change_owner( $gift, $someone_else );
+
+		$this->assertWPError( $result );
+		$this->assertFalse( Gift_Group_Subscriptions::is_handed_over( $gift ) );
+		$this->assertSame( $this->giver_id, (int) $gift->get_customer_id() );
+	}
+
+	/**
+	 * The hand-over action isn't offered for a gift of a plan for one reader.
+	 */
+	public function test_hand_over_action_is_only_for_group_gifts() {
+		$gift = $this->create_waiting_gift( false );
+
+		Gift_Subscriptions::activate( $gift );
+
+		$this->assertSame( [], apply_filters( 'woocommerce_order_actions', [], $gift ) );
 	}
 
 	/**
