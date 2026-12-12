@@ -3921,6 +3921,33 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The browser tab names the Subscriptions page as its menu item does. Later pages of the
+	 * list keep their own title.
+	 */
+	public function test_subscriptions_page_title_follows_the_menu_item() {
+		Gift_Subscriptions::update_setting( true );
+		$title = function ( int $user_id, string $endpoint_title = 'Subscriptions' ) {
+			wp_set_current_user( $user_id );
+			My_Account_Donations::reset_cache();
+			Gift_Subscriptions::flush_cache();
+			return \Newspack\My_Account_UI_V1::subscriptions_endpoint_title( $endpoint_title );
+		};
+
+		$this->create_opened_gift( time() + MONTH_IN_SECONDS );
+		$this->assertSame( 'Subscription', $title( $this->recipient_id ) );
+		$this->assertSame( 'Subscriptions (page 2)', $title( $this->recipient_id, 'Subscriptions (page 2)' ) );
+
+		$this->create_subscription(
+			[
+				'customer_id' => $this->recipient_id,
+				'status'      => 'active',
+			]
+		);
+		$this->assertSame( 'Subscriptions', $title( $this->recipient_id ) );
+		wp_set_current_user( 0 );
+	}
+
+	/**
 	 * When the ending email for a gift is scheduled to go out.
 	 *
 	 * @param WC_Subscription $gift Gift.

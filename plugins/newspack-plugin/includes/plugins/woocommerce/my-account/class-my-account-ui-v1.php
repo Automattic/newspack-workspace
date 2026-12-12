@@ -35,6 +35,7 @@ class My_Account_UI_V1 {
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_notice_template' ], 11, 2 );
 		\add_action( 'wp', [ __CLASS__, 'remove_related_subscriptions' ] );
 		\add_filter( 'woocommerce_account_menu_items', [ __CLASS__, 'my_account_menu_items' ], 1001 );
+		\add_filter( 'woocommerce_endpoint_subscriptions_title', [ __CLASS__, 'subscriptions_endpoint_title' ], 20 );
 		\add_filter( 'woocommerce_account_menu_item_classes', [ __CLASS__, 'menu_item_classes' ], 11, 2 );
 		\add_filter( 'newspack_myaccount_required_fields', [ __CLASS__, 'account_settings_required_fields' ] );
 		\add_action( 'newspack_woocommerce_after_edit_account_form', [ __CLASS__, 'delete_account_modal' ] );
@@ -570,6 +571,20 @@ class My_Account_UI_V1 {
 			'url'   => \wc_get_account_endpoint_url( $section ),
 			'label' => $labels[ $section ],
 		];
+	}
+
+	/**
+	 * Name the Subscriptions page in the browser tab as its menu item and heading are: for
+	 * one subscription when the page lists one.
+	 *
+	 * @param string $title Endpoint title.
+	 * @return string
+	 */
+	public static function subscriptions_endpoint_title( $title ) {
+		if ( __( 'Subscriptions', 'woocommerce-subscriptions' ) === $title && self::lists_one_subscription() ) {
+			return __( 'Subscription', 'newspack-plugin' );
+		}
+		return $title;
 	}
 
 	/**
