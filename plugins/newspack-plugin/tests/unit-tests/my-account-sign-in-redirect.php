@@ -416,6 +416,26 @@ class Newspack_Test_My_Account_Sign_In_Redirect extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Text written into the link is never shown in the auth form.
+	 */
+	public function test_crafted_message_in_url_is_not_shown_in_the_auth_form() {
+		$this->go_to(
+			add_query_arg(
+				[
+					'reader_authenticated' => '1',
+					'message'              => 'Your account is locked. Call 555-0100.',
+				],
+				home_url( '/' )
+			)
+		);
+		ob_start();
+		Reader_Activation::render_auth_form( false );
+		$html = ob_get_clean();
+		$this->assertNotSame( '', $html );
+		$this->assertStringNotContainsString( 'Call 555-0100', $html );
+	}
+
+	/**
 	 * Render the auth form and return its Continue link.
 	 *
 	 * @return string The auth-callback href.

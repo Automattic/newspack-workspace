@@ -183,7 +183,15 @@ describe( 'invite by email', () => {
 	};
 	const sentResponse = ( body = {} ) => ( {
 		ok: true,
-		json: () => Promise.resolve( { to_invite: [ 'a', 'b', 'c' ], not_sent: [], failed: [], outcome: '3 people invited.', ...body } ),
+		json: () =>
+			Promise.resolve( {
+				to_invite: [ 'a', 'b', 'c' ],
+				not_sent: [],
+				failed: [],
+				outcome: '3 people invited.',
+				notice: 'Zk3p9QwX7LmN2aVb8cDe',
+				...body,
+			} ),
 	} );
 	const shownOutcome = result => result.querySelector( '.newspack-my-account__group_subscription__invite__outcome' );
 	// jsdom can't navigate, so the page's location is swapped for a plain object to read back.
@@ -203,8 +211,8 @@ describe( 'invite by email', () => {
 		const url = new URL( window.location.href );
 		return {
 			activeTab: url.searchParams.get( 'activeTab' ),
+			notice: url.searchParams.get( 'newspack_notice' ),
 			message: url.searchParams.get( 'message' ),
-			isSuccess: url.searchParams.get( 'is_success' ),
 		};
 	};
 
@@ -261,13 +269,13 @@ describe( 'invite by email', () => {
 
 		expect( submit.textContent ).toBe( 'Send invitations' );
 		form.requestSubmit( submit );
-		await waitFor( () => window.location.href.includes( 'is_success' ) );
+		await waitFor( () => window.location.href.includes( 'newspack_notice' ) );
 
 		expect( submitted ).toEqual( [ false ] );
 		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
 		expect( global.fetch.mock.calls[ 0 ][ 0 ] ).toBe( 'https://example.test/wp-json/newspack/v1/group/invite-bulk' );
 		expect( JSON.parse( global.fetch.mock.calls[ 0 ][ 1 ].body ) ).toEqual( { subscription_id: 12, emails, csv: '', confirm: true } );
-		expect( reloadedWith() ).toEqual( { activeTab: 'invites', message: '3 people invited.', isSuccess: '1' } );
+		expect( reloadedWith() ).toEqual( { activeTab: 'invites', notice: 'Zk3p9QwX7LmN2aVb8cDe', message: null } );
 		expect( result.classList.contains( 'hidden' ) ).toBe( true );
 		expect( submit.getAttribute( 'aria-busy' ) ).toBe( 'true' );
 		expect( global.newspackUI.notices.createNotice ).not.toHaveBeenCalled();
@@ -287,9 +295,10 @@ describe( 'invite by email', () => {
 		type( textarea, 'a@example.test b@example.test' );
 
 		form.requestSubmit( submit );
-		await waitFor( () => window.location.href.includes( 'is_success' ) );
+		await waitFor( () => window.location.href.includes( 'newspack_notice' ) );
 
-		expect( reloadedWith().message ).toBe( "1 person invited. 1 address already had an invitation, so it wasn't sent again." );
+		expect( reloadedWith().notice ).toBe( 'Zk3p9QwX7LmN2aVb8cDe' );
+		expect( window.location.href ).not.toContain( 'invited' );
 		expect( result.classList.contains( 'hidden' ) ).toBe( true );
 	} );
 
@@ -305,11 +314,12 @@ describe( 'invite by email', () => {
 		expect( document.querySelector( '.newspack-my-account__group_subscription__invite__upload' ).classList.contains( 'hidden' ) ).toBe( true );
 		expect( document.querySelector( '.newspack-my-account__group_subscription__invite__file-status' ).textContent ).toBe( 'team.csv attached.' );
 		form.requestSubmit( submit );
-		await waitFor( () => window.location.href.includes( 'is_success' ) );
+		await waitFor( () => window.location.href.includes( 'newspack_notice' ) );
 
 		expect( submitted ).toEqual( [ false ] );
 		expect( JSON.parse( global.fetch.mock.calls[ 0 ][ 1 ].body ) ).toEqual( { subscription_id: 12, emails: '', csv, confirm: true } );
-		expect( reloadedWith().message ).toBe( '2 people invited.' );
+		expect( window.location.href ).not.toContain( 'invited' );
+		expect( reloadedWith().notice ).toBe( 'Zk3p9QwX7LmN2aVb8cDe' );
 	} );
 
 	it( 'shows the seat shortfall under the field and stays on the form', async () => {
@@ -443,8 +453,8 @@ describe( 'invite by email', () => {
 describe( 'message after a redirect', () => {
 	afterEach( () => window.history.replaceState( null, '', '/' ) );
 
-	it.each( [ 'is_success', 'is_error' ] )( 'drops the message and %s from the address, keeping the tab', flag => {
-		window.history.replaceState( null, '', `/group/12/?activeTab=invites&message=maya%2Bnews%40example.test+has+been+invited.&${ flag }=1` );
+	it( 'drops the notice from the address, keeping the tab', () => {
+		window.history.replaceState( null, '', '/group/12/?activeTab=invites&newspack_notice=Zk3p9QwX7LmN2aVb8cDe' );
 
 		renderRenameModal();
 

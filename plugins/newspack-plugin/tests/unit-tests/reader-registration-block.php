@@ -125,4 +125,31 @@ class Newspack_Test_Reader_Registration_Block extends WP_Ajax_UnitTestCase {
 		$this->assertInstanceOf( \WP_User::class, $user );
 		wp_delete_user( $user->ID );
 	}
+
+	/**
+	 * Render the block for a request that carries the given query args.
+	 *
+	 * @param array $query Query args.
+	 * @return string Block HTML.
+	 */
+	private function render_with_query( $query ) {
+		$this->go_to( add_query_arg( $query, home_url( '/' ) ) );
+		return \Newspack\Blocks\ReaderRegistration\render_block( [], '' );
+	}
+
+	/**
+	 * Text written into the link is never shown.
+	 */
+	public function test_crafted_message_in_url_is_not_shown() {
+		add_filter( 'newspack_reader_activation_enabled', '__return_true' );
+		$html = $this->render_with_query(
+			[
+				'newspack_reader' => '0',
+				'message'         => 'Your account is locked. Call 555-0100.',
+			]
+		);
+		$this->assertNotSame( '', $html );
+		$this->assertStringNotContainsString( 'Call 555-0100', $html );
+		remove_filter( 'newspack_reader_activation_enabled', '__return_true' );
+	}
 }

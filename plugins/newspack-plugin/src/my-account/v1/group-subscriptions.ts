@@ -11,6 +11,7 @@ import { initGroupMemberSearch } from './group-member-search';
 interface BulkInviteResponse {
 	message?: string;
 	outcome?: string;
+	notice?: string;
 	to_invite?: unknown[];
 	not_sent?: unknown[];
 	failed?: unknown[];
@@ -44,12 +45,10 @@ domReady( function () {
 
 	initGroupMemberSearch( content );
 
-	// The redirect after an action carries its message for the snackbar, which a reload
-	// would otherwise show again.
+	// The token is single-use, so removing it only tidies the address.
 	const pageUrl = new URL( window.location.href );
-	const messageArgs = [ 'message', 'is_success', 'is_error' ].filter( arg => pageUrl.searchParams.has( arg ) );
-	if ( messageArgs.length ) {
-		messageArgs.forEach( arg => pageUrl.searchParams.delete( arg ) );
+	if ( pageUrl.searchParams.has( 'newspack_notice' ) ) {
+		pageUrl.searchParams.delete( 'newspack_notice' );
 		window.history.replaceState( window.history.state, '', pageUrl.href );
 	}
 
@@ -262,8 +261,9 @@ domReady( function () {
 						return;
 					}
 					const next = new URL( doneLink.href );
-					next.searchParams.set( 'message', data.outcome || '' );
-					next.searchParams.set( 'is_success', '1' );
+					if ( data.notice ) {
+						next.searchParams.set( 'newspack_notice', data.notice );
+					}
 					window.location.href = next.href;
 					// The button stays busy until the page unloads, so the list can't go twice.
 					await new Promise( () => {} );

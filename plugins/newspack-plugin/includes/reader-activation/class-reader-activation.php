@@ -1524,13 +1524,6 @@ final class Reader_Activation {
 			return;
 		}
 
-		$message = '';
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended
-		if ( isset( $_GET['reader_authenticated'] ) && isset( $_GET['message'] ) ) {
-			$message = \sanitize_text_field( $_GET['message'] );
-		}
-		// phpcs:enable
-
 		$referer           = \wp_parse_url( \wp_get_referer() );
 		$labels            = self::get_reader_activation_labels( 'signin' );
 		$sign_in_return_url = My_Account_Sign_In_Redirect::get_sign_in_return_url();
@@ -1639,9 +1632,6 @@ final class Reader_Activation {
 				</div>
 				<div class="response-container">
 					<div class="response">
-						<?php if ( ! empty( $message ) ) : ?>
-							<p><?php echo \esc_html( $message ); ?></p>
-						<?php endif; ?>
 					</div>
 				</div>
 				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-ui__spacing-top--5" data-action="signin pwd otp">

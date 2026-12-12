@@ -549,14 +549,33 @@ class Test_Group_Subscription_Managers extends WP_UnitTestCase {
 		Group_Subscription::add_manager( $subscription, $manager_id );
 		wp_set_current_user( $owner_id );
 
-		$notice_without_link = rawurldecode( $this->invoke_set_manager_role_handler( $subscription->get_id(), $manager_id, 'member' ) );
-		$this->assertStringNotContainsString( 'regenerate', $notice_without_link, 'With no link to stop, the notice does not send the owner after one.' );
+		$notice_without_link = $this->redirect_notice( $this->invoke_set_manager_role_handler( $subscription->get_id(), $manager_id, 'member' ) );
+		$this->assertNotEmpty( $notice_without_link['message'] ?? '', 'The demotion is confirmed.' );
+		$this->assertStringNotContainsString( 'regenerate', $notice_without_link['message'], 'With no link to stop, the notice does not send the owner after one.' );
 
 		Group_Subscription::add_manager( $subscription, $manager_id );
 		Group_Subscription_Invite::generate_link_invite( $subscription, $owner_id );
 
-		$notice_with_link = rawurldecode( $this->invoke_set_manager_role_handler( $subscription->get_id(), $manager_id, 'member' ) );
-		$this->assertStringContainsString( 'regenerate', $notice_with_link, 'The notice names the control that stops the still-working link.' );
+		$notice_with_link = $this->redirect_notice( $this->invoke_set_manager_role_handler( $subscription->get_id(), $manager_id, 'member' ) );
+		$this->assertStringContainsString( 'regenerate', $notice_with_link['message'] ?? '', 'The notice names the control that stops the still-working link.' );
+	}
+
+	/**
+	 * The notice a redirect URL points at, read back as the next request would.
+	 *
+	 * @param string $location The redirect URL.
+	 *
+	 * @return array{message: string, type: string}|null
+	 */
+	private function redirect_notice( string $location ): ?array {
+		parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $query );
+		$reflection = new \ReflectionProperty( \Newspack\My_Account_Flash_Notice::class, 'read' );
+		$reflection->setAccessible( true );
+		$reflection->setValue( null, [] );
+		$_GET = $query;
+		$notice = \Newspack\My_Account_Flash_Notice::get_current();
+		$_GET = [];
+		return $notice;
 	}
 
 	// ---- My Account remove-member handler enforces the peer-removal rule ----

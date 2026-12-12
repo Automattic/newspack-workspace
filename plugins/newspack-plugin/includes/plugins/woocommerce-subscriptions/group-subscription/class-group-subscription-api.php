@@ -911,6 +911,10 @@ class Group_Subscription_API {
 			if ( ! \is_wp_error( $result ) ) {
 				$result['summary'] = Group_Subscription_Bulk_Invite::describe( $result );
 				$result['outcome'] = Group_Subscription_Bulk_Invite::outcome( $result );
+				$result['notice']  = '';
+				if ( empty( $result['not_sent'] ) && empty( $result['failed'] ) && empty( $result['invalid'] ) && empty( $result['not_eligible'] ) ) {
+					$result['notice'] = My_Account_Flash_Notice::query_args( $result['outcome'], 'success' )[ My_Account_Flash_Notice::QUERY_ARG ] ?? '';
+				}
 			} elseif ( 'newspack_group_subscription_bulk_invite_over_limit' === $result->get_error_code() ) {
 				$data = $result->get_error_data();
 				$result->add_data( array_merge( $data, [ 'shortfall' => Group_Subscription_Bulk_Invite::seat_shortfall( $data['requested'], $data['seats_available'] ) ] ) );

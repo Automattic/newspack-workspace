@@ -239,10 +239,7 @@ class Guest_Contributor_Role {
 		if ( user_can( $user_id, self::ASSIGNABLE_TO_POSTS_CAPABILITY_NAME ) ) {
 			\wp_safe_redirect(
 				\add_query_arg(
-					[
-						'message'  => __( 'It looks like you are an author on this site. Please contact a site adminstrator to get your account deactivated.', 'newspack-plugin' ),
-						'is_error' => true,
-					],
+					My_Account_Flash_Notice::query_args( __( 'It looks like you are an author on this site. Please contact a site adminstrator to get your account deactivated.', 'newspack-plugin' ), 'error' ),
 					\remove_query_arg( WooCommerce_My_Account::DELETE_ACCOUNT_URL_PARAM )
 				)
 			);
