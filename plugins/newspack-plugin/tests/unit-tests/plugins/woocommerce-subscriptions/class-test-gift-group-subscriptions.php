@@ -171,6 +171,11 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 		delete_option( Gift_Subscriptions::DEFAULT_OPTION );
 		Group_Subscription::reset_cache();
 		Gift_Subscriptions::flush_cache();
+		My_Account_Donations::reset_cache();
+		delete_option( 'woocommerce_erasure_request_removes_subscription_data' );
+		$customer_eraser = new ReflectionProperty( Gift_Subscriptions::class, 'customer_eraser' );
+		$customer_eraser->setAccessible( true );
+		$customer_eraser->setValue( null, null );
 		reset_phpmailer_instance();
 		parent::tear_down();
 	}
@@ -190,6 +195,7 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 				'billing_first_name' => 'Maya',
 				'billing_last_name'  => 'Chen',
 				'billing_email'      => 'maya.chen@yourgroovydomain.com',
+				'date_paid'          => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ),
 			]
 		);
 		$meta  = [
@@ -216,8 +222,10 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 				'billing_address_1'       => '1 Giver Street',
 				'payment_method'          => 'stripe',
 				'requires_manual_renewal' => true,
+				'total'                   => 48,
 				'parent_order'            => $order,
 				'parent_id'               => $order->get_id(),
+				'related_orders'          => [ 'parent' => [ $order ] ],
 				'items'                   => [ new WC_Order_Item_Product( [ 'product_id' => self::SINGLE ] ) ],
 				'meta'                    => $meta,
 			]
@@ -225,6 +233,51 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 		WCS_Gifting::$recipients[ $gift->get_id() ] = $this->recipient_id;
 		Gift_Subscriptions::flush_cache();
 		return $gift;
+	}
+
+	/**
+	 * Register a stand-in for WooCommerce Subscriptions' eraser for the subscriptions a person
+	 * bought, which finds subscriptions by their customer, cancels and blanks what it is let
+	 * erase, and return the wrapped callback.
+	 *
+	 * @return callable
+	 */
+	private function wrap_fake_customer_eraser() {
+		$fake     = function ( $email_address, $page ) {
+			global $subscriptions_database;
+			$user     = get_user_by( 'email', $email_address );
+			$response = [
+				'items_removed'  => false,
+				'items_retained' => false,
+				'messages'       => [],
+				'done'           => true,
+			];
+			foreach ( $subscriptions_database as $subscription ) {
+				if ( ! $user || (int) $subscription->get_customer_id() !== (int) $user->ID ) {
+					continue;
+				}
+				if ( apply_filters( 'woocommerce_privacy_erase_subscription_personal_data', true, $subscription ) ) {
+					$subscription->update_status( 'cancelled' );
+					$response['messages'][]    = sprintf( 'Removed personal data from subscription %s.', $subscription->get_order_number() );
+					$response['items_removed'] = true;
+				} else {
+					$response['messages'][]     = sprintf( 'Personal data within subscription %s has been retained.', $subscription->get_order_number() );
+					$response['items_retained'] = true;
+				}
+			}
+			return $response;
+		};
+		$register = function ( $erasers ) use ( $fake ) {
+			$erasers[ Gift_Subscriptions::CUSTOMER_ERASER ] = [
+				'eraser_friendly_name' => 'Subscriptions Data',
+				'callback'             => $fake,
+			];
+			return $erasers;
+		};
+		add_filter( 'wp_privacy_personal_data_erasers', $register );
+		$erasers = apply_filters( 'wp_privacy_personal_data_erasers', [] );
+		remove_filter( 'wp_privacy_personal_data_erasers', $register );
+		return $erasers[ Gift_Subscriptions::CUSTOMER_ERASER ]['callback'];
 	}
 
 	/**
@@ -365,6 +418,147 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( [ $gift->get_id() ], array_map( fn( $s ) => $s->get_id(), Gift_Subscriptions::get_given_gifts( $this->giver_id ) ) );
 		$this->assertSame( [], Gift_Subscriptions::get_given_gifts( $this->recipient_id ) );
 		$this->assertTrue( user_can( $this->giver_id, 'view_order', $gift->get_id() ) ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's own capability.
+	}
+
+	/**
+	 * Once a group gift is handed over, its recipient is its customer but never sees what
+	 * the giver paid: not in their Previous subscriptions table once it ends, nor as their
+	 * first payment. The giver still sees it on the gift's page.
+	 */
+	public function test_recipient_never_sees_what_the_giver_paid() {
+		update_option( Gift_Subscriptions::ENABLE_OPTION, 'yes' );
+		$gift = $this->create_waiting_gift();
+		Gift_Subscriptions::activate( $gift );
+
+		$this->assertTrue( \Newspack\My_Account_Subscriptions::hides_billing( $gift, $this->recipient_id ) );
+		$this->assertFalse( \Newspack\My_Account_Subscriptions::hides_billing( $gift, $this->giver_id ) );
+
+		$first_payment = new ReflectionMethod( \Newspack\My_Account_Overview::class, 'get_first_subscription_payment' );
+		$first_payment->setAccessible( true );
+		My_Account_Donations::reset_cache();
+		$this->assertSame( 0, $first_payment->invoke( null, $this->recipient_id ), 'The giver’s payment isn’t the recipient’s first.' );
+
+		$gift->update_status( 'expired' );
+		$gift->update_dates( [ 'end' => gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) ] );
+		wcs_create_subscription(
+			[
+				'id'          => $this->next_id++,
+				'customer_id' => $this->recipient_id,
+				'status'      => 'active',
+				'total'       => 5,
+				'items'       => [ new WC_Order_Item_Product( [ 'product_id' => self::SINGLE ] ) ],
+			]
+		);
+		$page = function ( int $user_id, string $template ) use ( $gift ): string {
+			wp_set_current_user( $user_id );
+			My_Account_Donations::reset_cache();
+			Gift_Subscriptions::flush_cache();
+			Group_Subscription::reset_cache();
+			ob_start();
+			load_template( NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/' . $template, false, [ 'subscription' => $gift ] );
+			return (string) ob_get_clean();
+		};
+		$subscriptions = $page( $this->recipient_id, 'my-subscriptions.php' );
+		$this->assertStringContainsString( 'woocommerce-orders-table__cell-order-total newspack-my-account__cell--empty', $subscriptions, 'The ended gift is in the Previous subscriptions table.' );
+		$this->assertStringNotContainsString( '48.00', $subscriptions );
+		$this->assertStringContainsString( '48', $page( $this->giver_id, 'gift-subscription.php' ) );
+		wp_set_current_user( 0 );
+	}
+
+	/**
+	 * Handing a group gift over drops what described the giver as its customer.
+	 */
+	public function test_hand_over_drops_the_givers_customer_details() {
+		$gift = $this->create_waiting_gift();
+		$gift->set_shipping_city( 'Leeds' );
+		$gift->set_shipping_last_name( 'Chen' );
+		$gift->set_customer_ip_address( '203.0.113.7' );
+		$gift->set_customer_user_agent( 'Mozilla/5.0' );
+
+		Gift_Subscriptions::activate( $gift );
+
+		$this->assertSame( '', $gift->get_shipping_city() );
+		$this->assertSame( '', $gift->get_shipping_last_name() );
+		$this->assertSame( '', $gift->get_customer_ip_address() );
+		$this->assertSame( '', $gift->get_customer_user_agent() );
+	}
+
+	/**
+	 * The giver's erasure reaches a group gift handed to its recipient, which isn't theirs
+	 * any more: their note and their link to it go, and the recipient keeps the group.
+	 */
+	public function test_giver_erasure_reaches_a_handed_over_gift() {
+		update_option( 'woocommerce_erasure_request_removes_subscription_data', 'yes' );
+		$gift = $this->create_waiting_gift();
+		$gift->update_meta_data( Gift_Subscriptions::META_NOTE, 'Enjoy!' );
+		Gift_Subscriptions::activate( $gift );
+
+		$response = call_user_func( $this->wrap_fake_customer_eraser(), 'maya.chen@yourgroovydomain.com', 1 );
+
+		$this->assertTrue( $gift->has_status( 'active' ), 'The gift isn’t canceled.' );
+		$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_NOTE ) );
+		$this->assertSame( 0, Gift_Group_Subscriptions::get_giver_id( $gift ) );
+		$this->assertTrue( Gift_Group_Subscriptions::is_handed_over( $gift ) );
+		$this->assertSame( $this->recipient_id, (int) $gift->get_customer_id() );
+		$this->assertSame( 'sam.okafor@yourgroovydomain.com', $gift->get_billing_email() );
+		$this->assertSame( [ $this->recipient_id ], Group_Subscription::get_managers( $gift ) );
+		$this->assertSame( 'someone', Gift_Subscriptions::get_giver_name( $gift ) );
+		$this->assertSame( [], Gift_Subscriptions::get_given_gifts( $this->giver_id ) );
+		$this->assertTrue( \Newspack\My_Account_Subscriptions::hides_billing( $gift, $this->recipient_id ) );
+		$this->assertTrue( $response['items_removed'] );
+		$this->assertContains( sprintf( 'Removed the giver’s personal data from gift subscription %s. The gift keeps running.', $gift->get_order_number() ), $response['messages'] );
+	}
+
+	/**
+	 * With the store's setting off, the giver's erasure keeps a handed-over gift as is.
+	 */
+	public function test_giver_erasure_with_the_setting_off_keeps_a_handed_over_gift() {
+		$gift = $this->create_waiting_gift();
+		$gift->update_meta_data( Gift_Subscriptions::META_NOTE, 'Enjoy!' );
+		Gift_Subscriptions::activate( $gift );
+
+		$response = call_user_func( $this->wrap_fake_customer_eraser(), 'maya.chen@yourgroovydomain.com', 1 );
+
+		$this->assertSame( 'Enjoy!', $gift->get_meta( Gift_Subscriptions::META_NOTE ) );
+		$this->assertSame( $this->giver_id, Gift_Group_Subscriptions::get_giver_id( $gift ) );
+		$this->assertTrue( $response['items_retained'] );
+	}
+
+	/**
+	 * The recipient's erasure clears the billing details a handed-over gift took from them,
+	 * and the group keeps running with them as its owner.
+	 */
+	public function test_recipient_erasure_clears_the_owner_billing_and_keeps_the_group() {
+		$gift = $this->create_waiting_gift();
+		Gift_Subscriptions::activate( $gift );
+
+		$response = call_user_func( $this->wrap_fake_customer_eraser(), 'sam.okafor@yourgroovydomain.com', 1 );
+
+		$this->assertTrue( $gift->has_status( 'active' ), 'The gift isn’t canceled.' );
+		$this->assertSame( '', $gift->get_billing_email() );
+		$this->assertSame( '', $gift->get_billing_first_name() );
+		$this->assertSame( $this->recipient_id, (int) $gift->get_customer_id() );
+		$this->assertSame( [ $this->recipient_id ], Group_Subscription::get_managers( $gift ) );
+		$this->assertTrue( $response['items_removed'] );
+		$this->assertNotContains( sprintf( 'Personal data within subscription %s has been retained.', $gift->get_order_number() ), $response['messages'] );
+	}
+
+	/**
+	 * The giver's export lists the group gifts they gave once handed over, with their note.
+	 */
+	public function test_giver_export_lists_handed_over_gifts() {
+		$gift = $this->create_waiting_gift();
+		$gift->update_meta_data( Gift_Subscriptions::META_NOTE, 'Enjoy!' );
+		Gift_Subscriptions::activate( $gift );
+
+		$exporters = apply_filters( 'wp_privacy_personal_data_exporters', [] );
+		$this->assertArrayHasKey( 'newspack-gift-group-subscriptions-given', $exporters );
+		$export = call_user_func( $exporters['newspack-gift-group-subscriptions-given']['callback'], 'maya.chen@yourgroovydomain.com', 1 );
+
+		$this->assertCount( 1, $export['data'] );
+		$this->assertSame( 'subscription-' . $gift->get_id(), $export['data'][0]['item_id'] );
+		$this->assertContains( 'Enjoy!', wp_list_pluck( $export['data'][0]['data'], 'value' ) );
+		$this->assertSame( [], call_user_func( $exporters['newspack-gift-group-subscriptions-given']['callback'], 'sam.okafor@yourgroovydomain.com', 1 )['data'] );
 	}
 
 	/**

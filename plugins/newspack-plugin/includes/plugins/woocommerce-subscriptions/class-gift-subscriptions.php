@@ -2563,6 +2563,10 @@ final class Gift_Subscriptions {
 	 * eraser would cancel it, which would take it from the recipient. When the store erases
 	 * subscription data, the giver's own details on a gift are removed instead (see
 	 * erase_giver_data()) and reported here. A gift that can still be paid for keeps them.
+	 * A group gift handed to its recipient is no longer the giver's subscription, so it
+	 * is looked up by its giver here: their details go (see
+	 * Gift_Group_Subscriptions::erase_giver_data()), and the recipient keeps the group.
+	 * The recipient's own erasure clears their details from it, and it keeps running.
 	 *
 	 * @param string $email_address Email address of the person to erase.
 	 * @param int    $page          Page of results.
@@ -2577,22 +2581,30 @@ final class Gift_Subscriptions {
 				'done'           => true,
 			];
 		}
-		$skipped  = [];
-		$messages = [];
-		$retained = false;
-		$removed  = false;
-		$handle   = function ( $erase, $subscription ) use ( &$skipped, &$messages, &$retained, &$removed ) {
+		$skipped         = [];
+		$messages        = [];
+		$retained        = false;
+		$removed         = false;
+		$erasure_enabled = function_exists( 'wc_string_to_bool' ) && \wc_string_to_bool( \get_option( 'woocommerce_erasure_request_removes_subscription_data', 'no' ) );
+		$handle          = function ( $erase, $subscription ) use ( &$skipped, &$messages, &$retained, &$removed ) {
 			if ( ! self::is_gift( $subscription ) ) {
 				$retained = $retained || ! $erase;
 				$removed  = $removed || $erase;
 				return $erase;
 			}
-			if ( ! $erase || Gift_Group_Subscriptions::is_handed_over( $subscription ) ) {
+			if ( ! $erase ) {
 				$retained = true;
 				return false;
 			}
 			/* translators: %s: subscription number. */
 			$skipped[] = sprintf( __( 'Personal data within subscription %s has been retained.', 'woocommerce-subscriptions' ), $subscription->get_order_number() ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- Matches the extension's own message, to leave it out.
+			if ( Gift_Group_Subscriptions::is_handed_over( $subscription ) ) {
+				Gift_Group_Subscriptions::erase_owner_data( $subscription );
+				/* translators: %s: subscription number. */
+				$messages[] = sprintf( __( 'Removed the owner’s personal data from gift subscription %s. The gift keeps running.', 'newspack-plugin' ), $subscription->get_order_number() );
+				$removed    = true;
+				return false;
+			}
 			if ( ! $subscription->get_meta( self::META_PAID ) && 'unpaid' === self::get_giver_state( $subscription ) && $subscription->get_parent() ) {
 				/* translators: %s: subscription number. */
 				$messages[] = sprintf( __( 'Kept the giver’s personal data in gift subscription %s, which isn’t paid for yet.', 'newspack-plugin' ), $subscription->get_order_number() );
@@ -2610,6 +2622,22 @@ final class Gift_Subscriptions {
 			$response = call_user_func( self::$customer_eraser, $email_address, $page );
 		} finally {
 			\remove_filter( 'woocommerce_privacy_erase_subscription_personal_data', $handle, PHP_INT_MAX );
+		}
+		if ( 1 === (int) $page ) {
+			$user = \get_user_by( 'email', (string) $email_address );
+			foreach ( $user ? Gift_Group_Subscriptions::get_handed_over_gifts( (int) $user->ID ) : [] as $gift ) {
+				/** This filter is documented in WooCommerce Subscriptions' WCS_Privacy_Erasers. */
+				if ( \apply_filters( 'woocommerce_privacy_erase_subscription_personal_data', $erasure_enabled, $gift ) ) {
+					Gift_Group_Subscriptions::erase_giver_data( $gift );
+					/* translators: %s: subscription number. */
+					$messages[] = sprintf( __( 'Removed the giver’s personal data from gift subscription %s. The gift keeps running.', 'newspack-plugin' ), $gift->get_order_number() );
+					$removed    = true;
+				} else {
+					/* translators: %s: subscription number. */
+					$messages[] = sprintf( __( 'Kept the giver’s personal data in gift subscription %s.', 'newspack-plugin' ), $gift->get_order_number() );
+					$retained   = true;
+				}
+			}
 		}
 		if ( is_array( $response ) ) {
 			$response['messages']       = array_values( array_merge( array_diff( (array) ( $response['messages'] ?? [] ), $skipped ), $messages ) );

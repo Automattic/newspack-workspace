@@ -33,6 +33,7 @@ final class Gift_Group_Subscriptions {
 		\add_filter( 'newspack_group_subscriptions_managed_for_user', [ __CLASS__, 'leave_out_unstarted' ], 10, 2 );
 		\add_filter( 'newspack_group_subscription_name_from_billing', [ __CLASS__, 'skip_name_from_billing' ], 10, 2 );
 		\add_filter( 'user_has_cap', [ __CLASS__, 'let_giver_view_gift' ], 20, 3 );
+		\add_filter( 'wp_privacy_personal_data_exporters', [ __CLASS__, 'register_giver_exporter' ] );
 	}
 
 	/**
@@ -67,14 +68,18 @@ final class Gift_Group_Subscriptions {
 
 	/**
 	 * The record holding the giver's billing details: the gift itself, or once it is
-	 * handed over, the order the giver paid with. Null when that order is gone.
+	 * handed over, the order the giver paid with. Null when that order is gone, or when
+	 * the giver's data was erased from a handed-over gift.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @return \WC_Subscription|\WC_Order|null
 	 */
-	public static function get_giver_record( \WC_Subscription $subscription ) {
+	public static function get_giver_record( \WC_Subscription $subscription ): \WC_Subscription|\WC_Order|null {
 		if ( ! self::is_handed_over( $subscription ) ) {
 			return $subscription;
+		}
+		if ( ! self::get_giver_id( $subscription ) ) {
+			return null;
 		}
 		$order = $subscription->get_parent();
 		return $order ? $order : null;
@@ -109,9 +114,125 @@ final class Gift_Group_Subscriptions {
 	}
 
 	/**
+	 * Clear what a subscription holds about its customer beyond their billing details:
+	 * the shipping address, IP address and browser.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 */
+	private static function clear_customer_details( \WC_Subscription $subscription ): void {
+		foreach ( [ 'first_name', 'last_name', 'company', 'address_1', 'address_2', 'city', 'postcode', 'state', 'country', 'phone' ] as $field ) {
+			$subscription->{ 'set_shipping_' . $field }( '' );
+		}
+		$subscription->set_customer_ip_address( '' );
+		$subscription->set_customer_user_agent( '' );
+	}
+
+	/**
+	 * Erase what a handed-over gift holds about the reader who bought it: their note,
+	 * and the link to their account, so they no longer see the gift or hear about it.
+	 * The recipient keeps the group, its billing details and the gift's dates. The order
+	 * the giver paid with is theirs, and WooCommerce erases it with their orders.
+	 *
+	 * @param \WC_Subscription $subscription Handed-over gift.
+	 */
+	public static function erase_giver_data( \WC_Subscription $subscription ): void {
+		if ( ! self::is_handed_over( $subscription ) ) {
+			return;
+		}
+		self::clear_customer_details( $subscription );
+		$subscription->update_meta_data( self::META_GIVER, 0 );
+		$subscription->update_meta_data( Gift_Subscriptions::META_BUYER_DELETED, time() );
+		$subscription->delete_meta_data( Gift_Subscriptions::META_NOTE );
+		$subscription->save();
+		Gift_Subscriptions::flush_cache();
+	}
+
+	/**
+	 * Erase the owner's details from a handed-over gift: their billing and shipping
+	 * details, IP address and browser. They stay its customer, so the group keeps running
+	 * and they can still manage it, as the gift was paid for by someone else.
+	 *
+	 * @param \WC_Subscription $subscription Handed-over gift.
+	 */
+	public static function erase_owner_data( \WC_Subscription $subscription ): void {
+		if ( ! self::is_handed_over( $subscription ) ) {
+			return;
+		}
+		foreach ( [ 'first_name', 'last_name', 'company', 'address_1', 'address_2', 'city', 'postcode', 'state', 'country', 'phone', 'email' ] as $field ) {
+			$subscription->{ 'set_billing_' . $field }( '' );
+		}
+		self::clear_customer_details( $subscription );
+		$subscription->save();
+	}
+
+	/**
+	 * Add the exporter for group gifts a reader gave that were handed to their recipients.
+	 * WooCommerce Subscriptions' own exporter finds subscriptions by their customer, who
+	 * is the recipient once a group gift is handed over, and its query can't be filtered.
+	 *
+	 * @param array $exporters Personal data exporters.
+	 * @return array
+	 */
+	public static function register_giver_exporter( $exporters ) {
+		if ( ! is_array( $exporters ) ) {
+			return $exporters;
+		}
+		$exporters['newspack-gift-group-subscriptions-given'] = [
+			'exporter_friendly_name' => __( 'Group gift subscriptions given', 'newspack-plugin' ),
+			'callback'               => [ __CLASS__, 'export_giver_data' ],
+		];
+		return $exporters;
+	}
+
+	/**
+	 * Export what the group gifts a reader gave, once handed over, hold about them.
+	 *
+	 * @param string $email_address Email address of the person to export.
+	 * @param int    $page          Page of results, unused: every gift is exported at once.
+	 * @return array Exporter response.
+	 */
+	public static function export_giver_data( $email_address, $page = 1 ): array {
+		$user = \get_user_by( 'email', (string) $email_address );
+		$data = [];
+		foreach ( $user ? self::get_handed_over_gifts( (int) $user->ID ) : [] as $gift ) {
+			$items = [];
+			foreach ( $gift->get_items() as $item ) {
+				$items[] = $item->get_name() . ' x ' . $item->get_quantity();
+			}
+			$created = $gift->get_date_created();
+			$fields  = [
+				[ __( 'Subscription Number', 'newspack-plugin' ), (string) $gift->get_order_number() ],
+				[ __( 'Created Date', 'newspack-plugin' ), $created ? \wc_format_datetime( $created, \get_option( 'date_format' ) . ', ' . \get_option( 'time_format' ) ) : '' ],
+				[ __( 'Subscription Items', 'newspack-plugin' ), implode( ', ', $items ) ],
+				[ __( 'Gift note', 'newspack-plugin' ), (string) $gift->get_meta( Gift_Subscriptions::META_NOTE ) ],
+			];
+			$values  = [];
+			foreach ( $fields as [ $name, $value ] ) {
+				if ( '' !== $value ) {
+					$values[] = [
+						'name'  => $name,
+						'value' => $value,
+					];
+				}
+			}
+			$data[] = [
+				'group_id'    => 'newspack_gift_group_subscriptions_given',
+				'group_label' => __( 'Group gift subscriptions given', 'newspack-plugin' ),
+				'item_id'     => 'subscription-' . $gift->get_id(),
+				'data'        => $values,
+			];
+		}
+		return [
+			'data' => $data,
+			'done' => true,
+		];
+	}
+
+	/**
 	 * Make the recipient of a group gift its owner: the customer, with their own billing
-	 * details, and no payment method on record. Nothing else in the group changes, since
-	 * nobody could manage it before.
+	 * details, and no payment method on record. What described the giver as its customer,
+	 * the shipping address, IP address and browser, goes. Nothing else in the group
+	 * changes, since nobody could manage it before.
 	 *
 	 * @param \WC_Subscription $subscription Gift, just started.
 	 * @return bool Whether it was handed over.
@@ -141,6 +262,7 @@ final class Gift_Group_Subscriptions {
 			Logger::error( 'Gift group subscription could not be handed to its recipient: ' . $e->getMessage() );
 			return false;
 		}
+		self::clear_customer_details( $subscription );
 		$subscription->set_customer_id( $recipient->ID );
 		if ( '' !== (string) $subscription->get_payment_method() ) {
 			$subscription->set_payment_method( '' );
