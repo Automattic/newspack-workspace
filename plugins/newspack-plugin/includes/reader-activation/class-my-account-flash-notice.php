@@ -4,7 +4,9 @@
  *
  * The URL carries an opaque token, never the text, so a crafted link can't make the
  * page show a message its author chose. The text lives in a short-lived transient
- * that only the server writes.
+ * that only the server writes. A token is used instead of My_Account::set_notice() because it
+ * scopes the notice to one redirect rather than the next account page load, works on both
+ * My Account shells and the v0 template, and lets the REST bulk invite hand it to JS.
  *
  * @package Newspack
  */
@@ -35,9 +37,9 @@ final class My_Account_Flash_Notice {
 	/**
 	 * Notices read in this request, by token, so a second reader sees the same one.
 	 *
-	 * @var array
+	 * @var array<string, array{message: string, type: string}|null>
 	 */
-	private static $read = [];
+	private static array $read = [];
 
 	/**
 	 * Store a notice for the current user and return the query args that point at it.
@@ -49,11 +51,11 @@ final class My_Account_Flash_Notice {
 	 */
 	public static function query_args( string $message, string $type = 'notice' ): array {
 		$user_id = \get_current_user_id();
-		$message = \wp_strip_all_tags( \wp_unslash( $message ) );
+		$message = \wp_strip_all_tags( $message );
 		if ( ! $user_id || '' === $message ) {
 			return [];
 		}
-		$token = \wp_generate_password( 20, false );
+		$token = bin2hex( random_bytes( 10 ) );
 		\set_transient(
 			self::TRANSIENT_PREFIX . $user_id . '_' . $token,
 			[
@@ -75,7 +77,7 @@ final class My_Account_Flash_Notice {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		$token = isset( $_GET[ self::QUERY_ARG ] ) && is_string( $_GET[ self::QUERY_ARG ] ) ? \wp_unslash( $_GET[ self::QUERY_ARG ] ) : '';
 		// phpcs:enable
-		if ( ! $user_id || ! preg_match( '/^[A-Za-z0-9]{20}$/', $token ) ) {
+		if ( ! $user_id || ! preg_match( '/^[a-f0-9]{20}$/', $token ) ) {
 			return null;
 		}
 		$cache_key = $user_id . '_' . $token;

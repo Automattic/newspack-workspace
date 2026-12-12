@@ -45,12 +45,10 @@ domReady( function () {
 
 	initGroupMemberSearch( content );
 
-	// The redirect after an action carries its message for the snackbar, which a reload
-	// would otherwise show again.
+	// The token is single-use, so removing it only tidies the address.
 	const pageUrl = new URL( window.location.href );
-	const messageArgs = [ 'newspack_notice' ].filter( arg => pageUrl.searchParams.has( arg ) );
-	if ( messageArgs.length ) {
-		messageArgs.forEach( arg => pageUrl.searchParams.delete( arg ) );
+	if ( pageUrl.searchParams.has( 'newspack_notice' ) ) {
+		pageUrl.searchParams.delete( 'newspack_notice' );
 		window.history.replaceState( window.history.state, '', pageUrl.href );
 	}
 
