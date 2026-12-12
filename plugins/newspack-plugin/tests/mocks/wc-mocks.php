@@ -775,6 +775,9 @@ class WC_Product {
 	public function get_status() {
 		return $this->data['status'] ?? 'publish';
 	}
+	public function is_purchasable() {
+		return $this->data['purchasable'] ?? true;
+	}
 	public function get_type() {
 		return $this->data['type'] ?? 'simple';
 	}
@@ -1646,19 +1649,40 @@ class WC_Subscription {
 	/**
 	 * Stageable stand-in for WC_Subscription::can_be_updated_to(): pass a
 	 * `can_update_to` array of allowed target statuses to restrict transitions;
-	 * without it every transition is allowed (real gating lives in WCS).
+	 * without it every transition is allowed, except that, as in WCS, a
+	 * subscription holding a product that is no longer published can't become
+	 * active. The result runs through WCS's per-status filter.
 	 *
 	 * @param string $status Target status.
 	 */
 	public function can_be_updated_to( $status ) {
 		if ( isset( $this->data['can_update_to'] ) ) {
-			return in_array( $status, (array) $this->data['can_update_to'], true );
+			$can = in_array( $status, (array) $this->data['can_update_to'], true );
+		} else {
+			$can = 'active' !== $status || ! $this->contains_unavailable_product();
 		}
-		return true;
+		return apply_filters( 'woocommerce_can_subscription_be_updated_to_' . $status, $can, $this );
+	}
+	/**
+	 * Mirror of WC_Subscription::contains_unavailable_product(), for products the
+	 * mock store holds: true when one of them, or a variation's parent, isn't published.
+	 */
+	public function contains_unavailable_product() {
+		foreach ( $this->get_items() as $item ) {
+			$product = is_object( $item ) && method_exists( $item, 'get_product_id' ) ? wc_get_product( $item->get_product_id() ) : null;
+			if ( $product && $product->get_parent_id() ) {
+				$product = wc_get_product( $product->get_parent_id() );
+			}
+			if ( $product && 'publish' !== $product->get_status() ) {
+				return true;
+			}
+		}
+		return false;
 	}
 	/**
 	 * Recording stand-in for WC_Subscription::update_status(): applies the
-	 * status and records the transition with its note on `status_updates`.
+	 * status, records the transition with its note on `status_updates`, and
+	 * fires `woocommerce_subscription_status_{$status}` as the real method does.
 	 * Faithful to the real method's refusal: when `can_update_to` is staged and
 	 * disallows the target, it throws instead of applying.
 	 *
@@ -1676,6 +1700,7 @@ class WC_Subscription {
 			'status' => $status,
 			'note'   => $note,
 		];
+		do_action( 'woocommerce_subscription_status_' . $status, $this );
 	}
 	public function add_order_note( $note ) {
 		$this->data['order_notes'][] = $note;
@@ -1823,6 +1848,7 @@ class WC_Subscription {
 	public function update_dates( $dates ) {
 		foreach ( $dates as $type => $date ) {
 			$this->data['dates'][ $type ] = $date;
+			$this->data['times'][ $type ] = $date ? strtotime( $date . ' UTC' ) : 0;
 		}
 	}
 	public function delete_date( $type ) {
@@ -1919,6 +1945,9 @@ class WC_Subscription {
 	public function get_requires_manual_renewal() {
 		return ! empty( $this->data['requires_manual_renewal'] );
 	}
+	public function set_requires_manual_renewal( $value ) {
+		$this->data['requires_manual_renewal'] = (bool) $value;
+	}
 	public function get_cancelled_email_sent() {
 		return $this->data['cancelled_email_sent'] ?? '';
 	}
@@ -1929,10 +1958,10 @@ class WC_Subscription {
 		// Address getters: get_billing_first_name(), get_shipping_city(), etc.
 		// resolve to flat data keys ('billing_first_name'), matching how the
 		// fixtures stage address data.
-		if ( 0 === strpos( $name, 'get_billing_' ) || 0 === strpos( $name, 'get_shipping_' ) ) {
+		if ( 0 === strpos( $name, 'get_billing_' ) || 0 === strpos( $name, 'get_shipping_' ) || in_array( $name, [ 'get_customer_ip_address', 'get_customer_user_agent' ], true ) ) {
 			return $this->data[ substr( $name, 4 ) ] ?? '';
 		}
-		if ( 0 === strpos( $name, 'set_billing_' ) || 0 === strpos( $name, 'set_shipping_' ) ) {
+		if ( 0 === strpos( $name, 'set_billing_' ) || 0 === strpos( $name, 'set_shipping_' ) || in_array( $name, [ 'set_customer_ip_address', 'set_customer_user_agent' ], true ) ) {
 			$this->data[ substr( $name, 4 ) ] = $arguments[0] ?? '';
 			return;
 		}
@@ -2799,6 +2828,18 @@ function wcs_price_string( $args = [] ) {
 		? sprintf( '%s / %s', $amount, $period )
 		: sprintf( '%s every %d %ss', $amount, $interval, $period );
 }
+if ( ! function_exists( 'wcs_add_time' ) ) {
+	/**
+	 * Mirror of wcs_add_time(): a number of periods added to a timestamp.
+	 *
+	 * @param int    $number_of_periods Number of periods.
+	 * @param string $period            day, week, month or year.
+	 * @param int    $from_timestamp    Timestamp to count from.
+	 */
+	function wcs_add_time( $number_of_periods, $period, $from_timestamp ) {
+		return strtotime( sprintf( '+%d %s', $number_of_periods, $period ), $from_timestamp );
+	}
+}
 function wcs_get_canonical_product_id( $item ) {
 	if ( is_object( $item ) && method_exists( $item, 'get_product_id' ) ) {
 		// Real WCS: the variation ID is the canonical ID when present.
@@ -3150,6 +3191,9 @@ function wc_get_order( $order_id ) {
 }
 function wc_get_product( $product_id ) {
 	global $products_database;
+	if ( $product_id instanceof WC_Product ) {
+		return $product_id;
+	}
 	return $products_database[ $product_id ] ?? false;
 }
 if ( ! function_exists( 'get_woocommerce_currency' ) ) {
@@ -3650,6 +3694,7 @@ function wc_get_template( $template_name, $args = [] ) {
 		'myaccount/group.php'                      => $templates_dir . 'group.php',
 		'myaccount/my-donations.php'               => $templates_dir . 'my-donations.php',
 		'myaccount/my-subscriptions.php'           => $templates_dir . 'my-subscriptions.php',
+		'myaccount/related-orders.php'             => $templates_dir . 'related-orders.php',
 	];
 	if ( isset( $map[ $template_name ] ) && file_exists( $map[ $template_name ] ) ) {
 		// phpcs:ignore WordPress.PHP.DontExtract.extract_extract

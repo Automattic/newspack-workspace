@@ -11,14 +11,22 @@ import { manageCheckoutAttempt, manageCheckoutSuccess, manageLoaded, managePagin
 import {
 	afterDeferredScripts,
 	domReady,
+	getFieldErrors,
+	getFirstField,
+	getGiftModeUrl,
 	getPaymentFocus,
 	getTabbableElements,
 	isPaymentChallengeShown,
 	isSameDocumentRedirect,
+	keepHelperTextDescribed,
 	onCheckoutPlaceOrderProcessing,
 	placeOrderSummary,
+	requestGiftMode,
+	restoreCheckoutFields,
 	restorePaymentFocus,
+	setExpressCheckoutHidden,
 	setReadableBackground,
+	stashCheckoutFields,
 } from './utils';
 import { initGroupSetup } from './group-setup';
 
@@ -131,6 +139,15 @@ import { initGroupSetup } from './group-setup';
 				const $customer_details = $( '#customer_details' );
 				const $after_customer_details = $( '#after_customer_details' );
 				const $gift_options = $( '.newspack-wcsg--wrapper' );
+				const $gift_recipient = $customer_details.children( '.newspack-wcsg--gift-mode' );
+				const hasGiftSteps = Boolean( $gift_recipient.length && $( '#checkout_gift_continue' ).length );
+				const GIFT_RECIPIENT_FIELDS = [
+					'newspack_gift_recipient_first_name',
+					'newspack_gift_recipient_last_name',
+					'wcsg_gift_recipients_email',
+					'newspack_gift_note',
+				];
+				let giftStep = 'recipient';
 
 				/**
 				 * Handle styling update for selected payment method.
@@ -472,11 +489,81 @@ import { initGroupSetup } from './group-setup';
 					const $gift_toggle = $gift_options.find( '.newspack-wcsg--gift-toggle input' );
 					const $gift_email = $gift_options.find( '.newspack-wcsg--gift-email' );
 					$gift_toggle.on( 'change', function () {
+						if ( $gift_toggle.is( '[data-gift-mode]' ) ) {
+							switchGiftMode( $gift_toggle.is( ':checked' ) );
+							return;
+						}
 						if ( $gift_toggle.is( ':checked' ) ) {
 							$gift_email.addClass( 'visible' );
 						} else {
 							$gift_email.removeClass( 'visible' );
 						}
+					} );
+
+					/**
+					 * Switch the checkout to gift mode, or back, and reload it so it renders as that mode.
+					 *
+					 * @param {boolean} gift Whether the checkout becomes a gift.
+					 */
+					function switchGiftMode( gift ) {
+						if ( ! blockForm( $form ) ) {
+							$gift_toggle.prop( 'checked', ! gift );
+							return;
+						}
+						const expressHidden = document.body.classList.contains( 'newspack-gift-no-express' );
+						if ( gift ) {
+							setExpressCheckoutHidden( document.body, true );
+						}
+						requestGiftMode( newspackBlocksModalCheckout.ajax_url, newspackBlocksModalCheckout.gift_mode_nonce, gift ).then( switched => {
+							if ( switched ) {
+								stashCheckoutFields( $customer_details[ 0 ] );
+								window.location.replace( getGiftModeUrl( window.location.href, gift ) );
+								return;
+							}
+							unblockForm( $form );
+							$gift_toggle.prop( 'checked', ! gift );
+							setExpressCheckoutHidden( document.body, expressHidden );
+							handleFormError(
+								`<div class="${ CLASS_PREFIX }__inline-error">${ ERROR_ICON }` + wc_checkout_params.i18n_checkout_error + '</div>',
+								false
+							);
+						} );
+					}
+				}
+
+				/**
+				 * Fill the recipient's first name into the gift summary note.
+				 */
+				const $giftSummaryNote = $( '.newspack-wcsg--summary-note' );
+				const $giftNameInput = $( '#newspack_gift_recipient_first_name' );
+				if ( $giftSummaryNote.length && $giftNameInput.length ) {
+					const syncGiftSummaryNote = () => {
+						const firstName = String( $giftNameInput.val() || '' ).trim();
+						const template = String( $giftSummaryNote.data( 'template' ) || '' );
+						const unnamed = String( $giftSummaryNote.data( 'unnamed' ) || '' );
+						$giftSummaryNote.text( firstName ? template.replace( '{name}', firstName ) : unnamed );
+					};
+					$giftNameInput.on( 'input', syncGiftSummaryNote );
+					syncGiftSummaryNote();
+				}
+
+				keepHelperTextDescribed( document.body );
+
+				const switchedGiftMode = $customer_details.length > 0 && restoreCheckoutFields( $customer_details[ 0 ] );
+
+				// Express checkout never sends the recipient's details, so it waits until the recipient step has passed.
+				if ( $gift_recipient.length ) {
+					setExpressCheckoutHidden( document.body, true );
+				}
+
+				/**
+				 * A gift checkout asks who the gift is for before the billing details.
+				 */
+				if ( hasGiftSteps ) {
+					$( '#checkout_gift_continue, #checkout_edit_gift_actions' ).prop( 'hidden', false );
+					$form.on( 'click', '#checkout_edit_gift', function ( ev ) {
+						ev.preventDefault();
+						showGiftStep( 'recipient' );
 					} );
 				}
 
@@ -495,13 +582,22 @@ import { initGroupSetup } from './group-setup';
 					setReady();
 				}
 
+				// A gift checkout opens on its checkbox, where there is one, and stays on it after the switch.
+				if ( switchedGiftMode || ( hasGiftSteps && $( '#newspack_wcsg_is_gift' ).length ) ) {
+					$( '#newspack_wcsg_is_gift' ).trigger( 'focus' );
+				}
+
 				/**
 				 * Handle form errors while editing billing/shipping fields.
 				 *
-				 * @param {string} error_message
+				 * @param {string}  error_message
+				 * @param {boolean} validate      Whether to check the fields too. A failed gift mode switch
+				 *                                leaves them untouched, so marking them would be noise.
 				 */
-				function handleFormError( error_message ) {
-					$form.find( '.input-text, select, input:checkbox' ).trigger( 'validate' ).trigger( 'blur' );
+				function handleFormError( error_message, validate = true ) {
+					if ( validate ) {
+						getStepFields().trigger( 'validate' ).trigger( 'blur' );
+					}
 
 					let $fieldToFocus = false;
 
@@ -813,8 +909,84 @@ import { initGroupSetup } from './group-setup';
 					if ( $form.is( '.modal-processing' ) ) {
 						return;
 					}
+					if ( hasGiftSteps && 'recipient' === giftStep ) {
+						const recipientErrors = getGiftRecipientErrors();
+						if ( recipientErrors ) {
+							handleFormError( recipientErrors );
+						} else {
+							validateForm();
+						}
+						return;
+					}
 					validateForm();
 					managePagination( 'continue' ); // TODOGA4: this is firing whether or not the form validates.
+				}
+
+				/**
+				 * Show one step of the gift details: who the gift is for, or the billing details.
+				 *
+				 * @param {string} step The step to show: 'recipient' or 'billing'.
+				 */
+				function showGiftStep( step ) {
+					giftStep = step;
+					clearNotices();
+					setExpressCheckoutHidden( document.body, 'recipient' === step );
+					$customer_details.attr( 'data-gift-step', step );
+					const root = 'recipient' === step ? $gift_recipient[ 0 ] : $customer_details[ 0 ];
+					// Both steps start with "First name", so the step's heading is what tells a screen reader it changed.
+					const heading = [ ...root.querySelectorAll( 'h3' ) ].find( element => element.getClientRects().length > 0 );
+					heading?.setAttribute( 'tabindex', '-1' );
+					( heading || getFirstField( root ) )?.focus( { preventScroll: true } );
+					window.scroll( { top: 0, left: 0, behavior: getScrollBehavior() } );
+				}
+
+				/**
+				 * The checkout fields to check for errors. With gift steps, the step that isn't
+				 * showing is left out, so its fields aren't marked and announced as invalid.
+				 *
+				 * @return {jQuery} The fields.
+				 */
+				function getStepFields() {
+					const $fields = $form.find( '.input-text, select, input:checkbox' );
+					if ( ! hasGiftSteps ) {
+						return $fields;
+					}
+					const $hiddenStep =
+						'recipient' === giftStep
+							? $customer_details.children().filter( ( i, element ) => element !== $gift_recipient[ 0 ] )
+							: $gift_recipient;
+					const hidden = $hiddenStep.find( '.input-text, select, input:checkbox' ).get();
+					return $fields.filter( ( i, element ) => ! hidden.includes( element ) );
+				}
+
+				/**
+				 * Check the recipient fields before asking the server, so a missing or malformed
+				 * value shows its error without a round trip.
+				 *
+				 * @return {string} An error list for the recipient fields, or '' when they look valid.
+				 */
+				function getGiftRecipientErrors() {
+					const { labels } = newspackBlocksModalCheckout;
+					const errors = [];
+					const isEmpty = id => ! String( $( '#' + id ).val() || '' ).trim();
+					if ( isEmpty( 'newspack_gift_recipient_first_name' ) ) {
+						errors.push( [ 'newspack_gift_recipient_first_name', labels.gift_first_name_required ] );
+					}
+					if ( isEmpty( 'newspack_gift_recipient_last_name' ) ) {
+						errors.push( [ 'newspack_gift_recipient_last_name', labels.gift_last_name_required ] );
+					}
+					const email = document.getElementById( 'wcsg_gift_recipients_email' );
+					if ( isEmpty( 'wcsg_gift_recipients_email' ) ) {
+						errors.push( [ 'wcsg_gift_recipients_email', labels.gift_email_required ] );
+					} else if ( email?.validity.typeMismatch ) {
+						errors.push( [ 'wcsg_gift_recipients_email', labels.gift_email_invalid ] );
+					}
+					if ( ! errors.length ) {
+						return '';
+					}
+					const $list = $( '<ul class="woocommerce-error" role="alert" />' );
+					errors.forEach( ( [ id, message ] ) => $list.append( $( '<li />' ).attr( 'data-id', id ).text( message ) ) );
+					return String( $list.prop( 'outerHTML' ) );
 				}
 
 				/**
@@ -845,7 +1017,11 @@ import { initGroupSetup } from './group-setup';
 						}
 						$customer_details.show();
 						$after_customer_details.hide();
-						$customer_details.find( 'input' ).first().focus();
+						if ( hasGiftSteps ) {
+							showGiftStep( giftStep );
+						} else {
+							$customer_details.find( 'input' ).first().focus();
+						}
 						// Remove default form event handlers.
 						originalFormHandlers = getEventHandlers( $form[ 0 ], 'submit' ).slice( 0 );
 						originalFormHandlers.forEach( handler => {
@@ -986,7 +1162,17 @@ import { initGroupSetup } from './group-setup';
 					if ( data.hasOwnProperty( 'newspack_wcsg_is_gift' ) && data.hasOwnProperty( 'wcsg_gift_recipients_email' ) ) {
 						if ( !! data.newspack_wcsg_is_gift && !! data.wcsg_gift_recipients_email ) {
 							const $gift = $( '<div class="gift-details" />' ).appendTo( $details );
-							$( '<h3 />' ).text( newspackBlocksModalCheckout.labels.gift_recipient ).appendTo( $gift );
+							const giftName = [ data.newspack_gift_recipient_first_name, data.newspack_gift_recipient_last_name ]
+								.map( part => ( part || '' ).trim() )
+								.filter( Boolean )
+								.join( ' ' );
+							$( '<h3 />' )
+								.text(
+									giftName
+										? newspackBlocksModalCheckout.labels.gift_for.replace( '%s', giftName )
+										: newspackBlocksModalCheckout.labels.gift_recipient
+								)
+								.appendTo( $gift );
 							$gift.append( makeParagraph( [ data.wcsg_gift_recipients_email ] ) );
 						}
 					}
@@ -1048,6 +1234,25 @@ import { initGroupSetup } from './group-setup';
 							}
 
 							unblockForm( $form );
+
+							if ( hasGiftSteps && ! silent ) {
+								// A recipient error, such as their email being the reader's own, is fixed on the recipient step.
+								const recipientErrors = getFieldErrors( result.messages, GIFT_RECIPIENT_FIELDS );
+								if ( recipientErrors ) {
+									if ( 'recipient' !== giftStep ) {
+										showGiftStep( 'recipient' );
+									}
+									handleFormError( recipientErrors );
+									cb( result );
+									return;
+								}
+								// The billing fields' errors wait for the billing step's own Continue.
+								if ( 'recipient' === giftStep ) {
+									showGiftStep( 'billing' );
+									cb( result );
+									return;
+								}
+							}
 
 							// Result will always be 'failure' from the server. We'll check for
 							// 'messages' in the response to see if it was successful.

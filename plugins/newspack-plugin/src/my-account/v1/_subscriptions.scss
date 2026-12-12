@@ -233,4 +233,36 @@
 		font-weight: inherit;
 		line-height: inherit;
 	}
+
+	.newspack-my-account__gift-callout + table.woocommerce-orders-table--gifts {
+		margin-top: var(--newspack-ui-spacer-5);
+	}
+
+	table.woocommerce-orders-table--gifts {
+		th,
+		td {
+			overflow-wrap: break-word;
+			word-break: normal;
+		}
+
+		tbody .woocommerce-orders-table__cell-order-plan {
+			@include mixins.media-below( tablet ) {
+				color: var(--newspack-ui-color-text-muted);
+				flex-basis: 100%;
+				font-size: var(--newspack-ui-font-size-small);
+				line-height: var(--newspack-ui-line-height-small);
+				order: 4;
+			}
+		}
+	}
+}
+
+.newspack-my-account__gift-callout > .newspack-ui__stack {
+	@include mixins.media-below( mobile ) {
+		align-items: stretch;
+
+		> form .newspack-ui__button {
+			width: 100%;
+		}
+	}
 }

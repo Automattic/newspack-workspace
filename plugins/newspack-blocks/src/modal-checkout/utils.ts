@@ -744,3 +744,160 @@ export function afterModalExit( el: HTMLElement, callback: () => void ): () => v
 	Promise.allSettled( animations.map( animation => animation.finished ) ).then( finish );
 	return finish;
 }
+
+/**
+ * Keep every field with a `data-helper-text` attribute described by that helper text.
+ * WooCommerce's checkout validation sets a field's `aria-describedby` to its error alone
+ * and removes it once the field is valid, which would drop the helper text.
+ *
+ * @param root Element holding the fields.
+ */
+export function keepHelperTextDescribed( root: HTMLElement ): void {
+	const describe = ( field: Element ) => {
+		const helperId = field.getAttribute( 'data-helper-text' );
+		if ( ! helperId ) {
+			return;
+		}
+		const ids = ( field.getAttribute( 'aria-describedby' ) || '' ).split( /\s+/ ).filter( Boolean );
+		if ( ! ids.includes( helperId ) ) {
+			field.setAttribute( 'aria-describedby', [ ...ids, helperId ].join( ' ' ) );
+		}
+	};
+	root.querySelectorAll( '[data-helper-text]' ).forEach( describe );
+	new MutationObserver( records => records.forEach( record => describe( record.target as Element ) ) ).observe( root, {
+		subtree: true,
+		attributes: true,
+		attributeFilter: [ 'aria-describedby' ],
+	} );
+}
+
+/**
+ * Pick the errors about some fields out of WooCommerce's checkout error notices.
+ *
+ * @param messages HTML of the error notices.
+ * @param fieldIds Ids of the fields whose errors to keep.
+ *
+ * @return An error list holding only those fields' errors, or '' when there are none.
+ */
+export function getFieldErrors( messages: string, fieldIds: string[] ): string {
+	if ( ! messages ) {
+		return '';
+	}
+	// An inert document, so parsing the notices runs nothing in them.
+	const wrapper = document.implementation.createHTMLDocument( '' ).createElement( 'div' );
+	wrapper.innerHTML = messages;
+	const items = [ ...wrapper.querySelectorAll( 'li[data-id]' ) ].filter( item => fieldIds.includes( item.getAttribute( 'data-id' ) || '' ) );
+	if ( ! items.length ) {
+		return '';
+	}
+	return '<ul class="woocommerce-error" role="alert">' + items.map( item => item.outerHTML ).join( '' ) + '</ul>';
+}
+
+const GIFT_MODE_STASH_KEY = 'newspack-modal-checkout-gift-mode';
+const GIFT_MODE_STASH_TTL = 60 * 1000;
+const STASHED_FIELD_NAME = /^(billing|shipping)_/;
+const STASHED_FIELDS =
+	'input[name]:not([type="hidden"], [type="password"], [type="checkbox"], [type="radio"], [type="file"], [type="submit"], [type="button"]), select[name], textarea[name]';
+
+/**
+ * Ask the server to turn the checkout's item into a gift, or back.
+ *
+ * @param ajaxUrl The admin-ajax URL.
+ * @param nonce   The gift mode nonce.
+ * @param gift    Whether the item becomes a gift.
+ *
+ * @return Whether the cart changed as asked.
+ */
+export function requestGiftMode( ajaxUrl: string, nonce: string, gift: boolean ): Promise< boolean > {
+	const body = new URLSearchParams( {
+		action: 'newspack_modal_checkout_gift_mode',
+		_ajax_nonce: nonce,
+		gift: gift ? '1' : '0',
+	} );
+	return fetch( ajaxUrl, { method: 'POST', credentials: 'same-origin', body } )
+		.then( response => ( response.ok ? response.json() : null ) )
+		.then( data => Boolean( data?.success ) )
+		.catch( () => false );
+}
+
+/**
+ * The checkout's URL after switching gift mode. It differs from the current one, so the
+ * modal treats the reload as a new checkout screen and shows its loading state.
+ *
+ * @param href The checkout's current URL.
+ * @param gift Whether the checkout becomes a gift.
+ *
+ * @return The URL to load.
+ */
+export function getGiftModeUrl( href: string, gift: boolean ): string {
+	const url = new URL( href );
+	url.searchParams.set( 'newspack_gift_mode', gift ? '1' : '0' );
+	return url.toString();
+}
+
+/**
+ * Keep what the reader typed in the billing and shipping fields across the reload that
+ * switches gift mode. The recipient's details are left out: they shouldn't outlive the gift.
+ *
+ * @param root    The element holding the fields.
+ * @param storage Where to keep them for the reload.
+ */
+export function stashCheckoutFields( root: HTMLElement, storage: Storage = window.sessionStorage ): void {
+	const fields: Record< string, string > = {};
+	root.querySelectorAll< HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement >( STASHED_FIELDS ).forEach( field => {
+		if ( STASHED_FIELD_NAME.test( field.name ) ) {
+			fields[ field.name ] = field.value;
+		}
+	} );
+	try {
+		storage.setItem( GIFT_MODE_STASH_KEY, JSON.stringify( { time: Date.now(), fields } ) );
+	} catch ( e ) {
+		// Without storage, the reload keeps only what the server prefills.
+	}
+}
+
+/**
+ * Put back the fields kept across a gift mode switch, and forget them.
+ *
+ * @param root    The element holding the fields.
+ * @param storage Where they were kept.
+ * @param now     The current time, in milliseconds.
+ *
+ * @return Whether the checkout just switched gift mode.
+ */
+export function restoreCheckoutFields( root: HTMLElement, storage: Storage = window.sessionStorage, now: number = Date.now() ): boolean {
+	let stash: { time?: number; fields?: Record< string, string > } | null = null;
+	try {
+		stash = JSON.parse( storage.getItem( GIFT_MODE_STASH_KEY ) || 'null' );
+		storage.removeItem( GIFT_MODE_STASH_KEY );
+	} catch ( e ) {
+		return false;
+	}
+	if ( ! stash?.fields || ! stash.time || now - stash.time > GIFT_MODE_STASH_TTL ) {
+		return false;
+	}
+	const { fields } = stash;
+	root.querySelectorAll< HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement >( STASHED_FIELDS ).forEach( field => {
+		if (
+			STASHED_FIELD_NAME.test( field.name ) &&
+			Object.prototype.hasOwnProperty.call( fields, field.name ) &&
+			field.value !== fields[ field.name ]
+		) {
+			field.value = fields[ field.name ];
+			field.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+		}
+	} );
+	return true;
+}
+
+/**
+ * Hide the express checkout buttons, or show them again. A gift checkout hides them until
+ * its recipient step has passed, since express checkout never sends the recipient's details.
+ * A class rather than inline styles, so a gateway showing its buttons later can't undo it.
+ *
+ * @param body   The checkout's body element.
+ * @param hidden Whether to hide them.
+ */
+export function setExpressCheckoutHidden( body: HTMLElement, hidden: boolean ): void {
+	body.classList.toggle( 'newspack-gift-no-express', hidden );
+}

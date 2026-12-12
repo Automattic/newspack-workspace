@@ -394,9 +394,16 @@ class My_Account_Invoices {
 			if ( (int) $subscription->get_customer_id() !== (int) $order->get_customer_id() || ! \current_user_can( 'view_order', $subscription->get_id() ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-subscription endpoint.
 				continue;
 			}
+			if ( Gift_Subscriptions::is_gift( $subscription ) ) {
+				$label = __( 'Back to gift', 'newspack-plugin' );
+			} elseif ( My_Account_Donations::is_donation_subscription( $subscription ) ) {
+				$label = __( 'Back to donation', 'newspack-plugin' );
+			} else {
+				$label = __( 'Back to subscription', 'newspack-plugin' );
+			}
 			return [
 				'url'   => $subscription->get_view_order_url(),
-				'label' => My_Account_Donations::is_donation_subscription( $subscription ) ? __( 'Back to donation', 'newspack-plugin' ) : __( 'Back to subscription', 'newspack-plugin' ),
+				'label' => $label,
 			];
 		}
 		$list = My_Account_UI_V1::get_back_link( $order );
@@ -1577,6 +1584,28 @@ class My_Account_Invoices {
 			unset( $totals['cart_subtotal'] );
 		}
 		return $totals;
+	}
+
+	/**
+	 * The lines an invoice shows for a line item: its name, and any details below it.
+	 *
+	 * @param \WC_Order      $order The order.
+	 * @param \WC_Order_Item $item  The line item.
+	 * @return string[] Plain text; the first line names the item.
+	 */
+	public static function get_item_lines( \WC_Order $order, $item ): array {
+		/**
+		 * Filters the lines an invoice shows for a line item. The first line names the
+		 * item, and any others show below it.
+		 *
+		 * @param string[]       $lines Plain text lines, the item's name by default.
+		 * @param \WC_Order_Item $item  The line item.
+		 * @param \WC_Order      $order The order.
+		 */
+		$name  = self::get_item_name( $order, $item );
+		$lines = (array) \apply_filters( 'newspack_my_account_invoice_item_lines', [ $name ], $item, $order );
+		$lines = array_values( array_filter( array_map( 'strval', $lines ), 'strlen' ) );
+		return $lines ? $lines : [ $name ];
 	}
 
 	/**

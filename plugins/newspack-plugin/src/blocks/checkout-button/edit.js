@@ -29,13 +29,15 @@ import {
 	Button,
 	Notice,
 	Spinner,
+	ToggleControl,
 	// eslint-disable-next-line @wordpress/no-unsafe-wp-apis
 	__experimentalToggleGroupControl as ToggleGroupControl,
 	// eslint-disable-next-line @wordpress/no-unsafe-wp-apis
 	__experimentalToggleGroupControlOption as ToggleGroupControlOption,
 } from '@wordpress/components';
-import { useState, useEffect } from '@wordpress/element';
+import { useState, useEffect, useRef } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
+import { speak } from '@wordpress/a11y';
 
 /**
  * Internal dependencies
@@ -43,6 +45,7 @@ import apiFetch from '@wordpress/api-fetch';
 import './edit.scss';
 import RedirectAfterSuccess from '../../components/redirect-after-success';
 import CouponControl from './coupon-control';
+import { getGiftAvailability, getGiftSubscriptionsData } from './gift';
 
 function getVariationName( variation ) {
 	const attributes = [];
@@ -97,11 +100,14 @@ function ProductControl( props ) {
 		return apiFetch( {
 			// The search query is wrapped in quotes to ensure that the search is for
 			// the exact phrase, matching the behavior of the FormTokenField component.
-			path: `/wc/v2/products?search=${ encodeURIComponent( '"' + search + '"' ) }`,
+			path: `/wc/v2/products?search=${ encodeURIComponent( '"' + search + '"' ) }${ props.giftOnly ? '&per_page=100' : '' }`,
 		} )
 			.then( products => {
 				const _suggestions = {};
 				products.forEach( product => {
+					if ( props.giftOnly && ! product.newspack_is_giftable ) {
+						return;
+					}
 					if ( '' !== product.price || getNYP( product ).isNYP ) {
 						// Variable products will populate price with one of the variations prices.
 						_suggestions[ product.id ] = `${ product.id }: ${ product.name }`;
@@ -207,7 +213,7 @@ function ProductControl( props ) {
 
 function CheckoutButtonEdit( props ) {
 	const { attributes, setAttributes, className } = props;
-	const { placeholder, style, text, product, price, variation, width, coupon, quantity } = attributes;
+	const { placeholder, style, text, product, price, variation, width, coupon, quantity, gift } = attributes;
 
 	const [ productData, setProductData ] = useState( {} );
 	const [ variations, setVariations ] = useState( [] );
@@ -217,12 +223,58 @@ function CheckoutButtonEdit( props ) {
 	// invite a number that is discarded at checkout. Per-seat meta lives on the
 	// variation for a tiered plan, hence the separate state for the chosen one.
 	const [ variationHasSeats, setVariationHasSeats ] = useState( false );
+	const [ variationIsGiftable, setVariationIsGiftable ] = useState( undefined );
 	const hasSeats = variation ? variationHasSeats : !! productData?.newspack_has_seats;
 
 	// Resolved server-side, since a donation is not always identifiable from the
 	// product meta. Variations inherit it from their parent, which is the product
 	// fetched here, so the selected variation needs no separate check.
 	const isDonation = !! productData?.newspack_is_donation;
+
+	const giftData = getGiftSubscriptionsData();
+	const giftAvailability = getGiftAvailability( giftData );
+	const showGiftControl = !! giftData && ( 'unavailable' !== giftAvailability || !! gift );
+	const giftOnly = !! gift && 'enabled' === giftAvailability;
+	let isProductGiftable;
+	if ( product && productData?.id ) {
+		isProductGiftable = variation ? variationIsGiftable : !! productData.newspack_is_giftable;
+	}
+	const someVariationsNotGiftable =
+		giftOnly && ! variation && !! productData?.variations?.length && variations.some( item => ! item.newspack_is_giftable );
+	let giftWarning = '';
+	if ( giftOnly && false === isProductGiftable ) {
+		giftWarning = __( "Readers can't buy this product as a gift. Choose another product, or they'll get a regular checkout.", 'newspack-plugin' );
+	} else if ( someVariationsNotGiftable ) {
+		giftWarning = __(
+			"Some variations of this product can't be bought as a gift, so this button opens a regular checkout. Choose one variation to sell it as a gift.",
+			'newspack-plugin'
+		);
+	}
+	const announceGiftWarning = useRef( false );
+	useEffect( () => {
+		if ( announceGiftWarning.current && giftWarning ) {
+			speak( giftWarning );
+		}
+		announceGiftWarning.current = false;
+	}, [ gift ] );
+	let giftHelp = gift
+		? __( 'Readers pay once for one billing period, and it doesn’t renew. Only products that can be gifted are listed.', 'newspack-plugin' )
+		: __( "Readers pay once for one billing period, and it doesn't renew.", 'newspack-plugin' );
+	if ( 'unavailable' === giftAvailability ) {
+		giftHelp = __( "This site can't offer gift subscriptions, so this button opens a regular checkout.", 'newspack-plugin' );
+	} else if ( 'disabled' === giftAvailability ) {
+		giftHelp = (
+			<>
+				{ __( 'Gift subscriptions are off, so this button opens a regular checkout.', 'newspack-plugin' ) }{ ' ' }
+				{ giftData?.settings_url ? (
+					<a href={ giftData.settings_url }>{ __( 'Turn on gift subscriptions', 'newspack-plugin' ) }</a>
+				) : (
+					__( 'Ask an administrator to turn them on.', 'newspack-plugin' )
+				) }
+			</>
+		);
+	}
+	const giftableVariations = giftOnly ? variations.filter( item => item.newspack_is_giftable || item.id.toString() === variation ) : variations;
 
 	function handleProduct( data ) {
 		setProductData( data );
@@ -258,14 +310,17 @@ function CheckoutButtonEdit( props ) {
 				.then( res => {
 					setNYP( getNYP( res ) );
 					setVariationHasSeats( !! res?.newspack_has_seats );
+					setVariationIsGiftable( !! res?.newspack_is_giftable );
 				} )
 				.catch( () => {
 					setNYP( {} );
 					setVariationHasSeats( false );
+					setVariationIsGiftable( undefined );
 				} );
 		} else {
 			setNYP( getNYP( productData ) );
 			setVariationHasSeats( false );
+			setVariationIsGiftable( undefined );
 		}
 	}, [ variation ] );
 
@@ -322,9 +377,30 @@ function CheckoutButtonEdit( props ) {
 			</div>
 			<InspectorControls>
 				<PanelBody title={ __( 'Settings', 'newspack-plugin' ) }>
+					{ showGiftControl && (
+						<div className="newspack-checkout-button__gift-field">
+							<ToggleControl
+								__nextHasNoMarginBottom
+								label={ __( 'Sell as a gift', 'newspack-plugin' ) }
+								help={ giftHelp }
+								checked={ !! gift }
+								disabled={ 'enabled' !== giftAvailability && ! gift }
+								onChange={ value => {
+									announceGiftWarning.current = value;
+									setAttributes( { gift: value } );
+								} }
+							/>
+							{ giftWarning && (
+								<Notice status="warning" isDismissible={ false } spokenMessage="">
+									{ giftWarning }
+								</Notice>
+							) }
+						</div>
+					) }
 					<ProductControl
 						value={ product }
 						price={ price }
+						giftOnly={ giftOnly }
 						onChange={ value => setAttributes( { product: value, variation: '', price: '', quantity: undefined } ) }
 						onProduct={ handleProduct }
 					>
@@ -335,7 +411,7 @@ function CheckoutButtonEdit( props ) {
 									checked={ ! variation }
 									onChange={ value =>
 										setAttributes( {
-											variation: value ? '' : variations[ 0 ].id.toString(),
+											variation: value ? '' : ( giftableVariations[ 0 ] ?? variations[ 0 ] ).id.toString(),
 											price: '',
 											quantity: undefined,
 										} )
@@ -349,7 +425,7 @@ function CheckoutButtonEdit( props ) {
 										disabled={ ! variation }
 										options={ [
 											{ label: '--', value: '' },
-											...variations.map( item => ( {
+											...giftableVariations.map( item => ( {
 												label: getVariationName( item ),
 												value: item.id,
 											} ) ),

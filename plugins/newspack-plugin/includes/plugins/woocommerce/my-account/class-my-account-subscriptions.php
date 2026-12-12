@@ -326,6 +326,9 @@ class My_Account_Subscriptions {
 		if ( ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
 			return false;
 		}
+		if ( Gift_Subscriptions::is_giver( $subscription, \get_current_user_id() ) ) {
+			return false;
+		}
 		global $wp;
 		$query_vars = $wp->query_vars ?? [];
 		if ( isset( $query_vars['view-subscription'] ) ) {

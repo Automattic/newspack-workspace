@@ -128,6 +128,13 @@ final class My_Account_Alerts {
 		$payments = [];
 		$cards    = [];
 		foreach ( $live as $subscription ) {
+			if ( Gift_Subscriptions::is_gift( $subscription ) ) {
+				$gift_alert = Gift_Subscriptions::is_giver( $subscription, $user_id ) ? self::get_gift_alert( $subscription ) : null;
+				if ( $gift_alert ) {
+					$payments[] = $gift_alert;
+				}
+				continue;
+			}
 			$payment = My_Account_Subscriptions::get_failed_payment( $subscription, $user_id );
 			if ( $payment ) {
 				$payments[] = self::get_payment_alert( $subscription, $payment );
@@ -176,6 +183,40 @@ final class My_Account_Alerts {
 				'context'    => self::get_subscription_title( $subscription ),
 				'attributes' => [
 					'data-action'          => $is_donation ? 'donation_renewal' : 'subscription_renewal',
+					'data-subscription-id' => (string) $subscription->get_id(),
+				],
+			],
+		];
+	}
+
+	/**
+	 * The alert for a gift its giver ordered and hasn't paid for, with a button to pay the
+	 * order. A gift never renews, so no other payment problem applies to it.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return array|null Null when the gift isn't waiting for payment.
+	 */
+	private static function get_gift_alert( \WC_Subscription $subscription ): ?array {
+		$order = $subscription->get_parent();
+		if ( 'unpaid' !== Gift_Subscriptions::get_giver_state( $subscription ) || ! is_a( $order, 'WC_Order' ) || ! $order->needs_payment() ) {
+			return null;
+		}
+		$amount = html_entity_decode( \wp_strip_all_tags( \wc_price( $order->get_total(), [ 'currency' => $order->get_currency() ] ) ), ENT_QUOTES, 'UTF-8' );
+		return [
+			'kind'         => 'payment',
+			'subscription' => $subscription,
+			'order_id'     => (int) $order->get_id(),
+			'type'         => 'warning',
+			/* translators: %s: name or email of the person the gift is for. */
+			'message'      => sprintf( __( 'Your gift for %s isn’t paid yet. We’ll send it once you pay.', 'newspack-plugin' ), html_entity_decode( Gift_Subscriptions::get_recipient_name( $subscription ), ENT_QUOTES, 'UTF-8' ) ),
+			'button'       => [
+				'url'        => $order->get_checkout_payment_url(),
+				/* translators: %s: the amount due. */
+				'label'      => sprintf( __( 'Pay %s', 'newspack-plugin' ), $amount ),
+				'action'     => 'pay',
+				'context'    => Gift_Subscriptions::get_title( $subscription ),
+				'attributes' => [
+					'data-action'          => 'subscription_renewal',
 					'data-subscription-id' => (string) $subscription->get_id(),
 				],
 			],

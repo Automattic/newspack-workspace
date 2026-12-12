@@ -1640,7 +1640,7 @@ class Premium_Newsletters {
 	 *                          may omit this for an untagged enqueue.
 	 */
 	public static function maybe_enqueue_access_check( $timestamp, $data, $client_id, $source = '' ) {
-		if ( empty( $data['user_id'] ) ) {
+		if ( empty( $data['user_id'] ) && empty( $data['subscription_id'] ) ) {
 			return;
 		}
 		// A move between two statuses that both grant access, Active to Pending
@@ -1650,7 +1650,9 @@ class Premium_Newsletters {
 		// they no longer have access to.
 		$changes_access = self::event_changes_access( $data );
 		$check_source   = $changes_access ? $source : self::SOURCE_ACCESS_KEPT;
-		self::add_user_to_queue( (int) $data['user_id'], $check_source );
+		if ( ! empty( $data['user_id'] ) ) {
+			self::add_user_to_queue( (int) $data['user_id'], $check_source );
+		}
 		// A gift's status decides its recipient's access, so the recipient is checked
 		// on every event like the owner, not skipped like a group member when the
 		// status keeps access.

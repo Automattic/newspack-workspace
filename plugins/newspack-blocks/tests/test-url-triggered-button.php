@@ -268,4 +268,22 @@ class Newspack_Blocks_Test_Url_Triggered_Button extends WP_UnitTestCase {
 		$this->assertSame( '22', $attrs['variation'] );
 		$this->assertTrue( $attrs['is_variable'] );
 	}
+
+	/**
+	 * A link that asks for a gift, on a page with no gift button, gets a synthesized
+	 * gift button; a plain link never does.
+	 */
+	public function test_request_attrs_carry_the_gift_flag() {
+		$GLOBALS['newspack_blocks_test_products'] = [
+			11 => new WC_Product( 11, 'subscription', [], '10', 'Monthly', 0, 'publish' ),
+		];
+		$_GET = [
+			'product_id'    => '11',
+			'newspack_gift' => '1',
+		];
+		$this->assertTrue( Modal_Checkout::build_url_triggered_button_attrs_from_request()['gift'] );
+
+		$_GET = [ 'product_id' => '11' ];
+		$this->assertArrayNotHasKey( 'gift', Modal_Checkout::build_url_triggered_button_attrs_from_request() );
+	}
 }

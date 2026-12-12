@@ -169,8 +169,11 @@ final class My_Account_Overview {
 	 * @return array[]
 	 */
 	private static function get_subscription_cards( int $user_id, string $menu_label ): array {
-		$current = My_Account_Subscriptions::get_listed_subscriptions( $user_id )['current'];
-		if ( empty( $current ) ) {
+		$listed  = My_Account_Subscriptions::get_listed_subscriptions( $user_id );
+		$split   = My_Account_Gift_Subscriptions::split( $listed, $user_id );
+		$current = $split['current'];
+		$waiting = $split['waiting'];
+		if ( empty( $current ) && empty( $waiting ) ) {
 			return [
 				[
 					'key'     => 'subscription',
@@ -186,9 +189,13 @@ final class My_Account_Overview {
 				],
 			];
 		}
-		$cards        = [];
+		$cards        = array_map( [ __CLASS__, 'get_waiting_gift_card' ], $waiting );
 		$gifts_listed = false;
 		foreach ( $current as $subscription ) {
+			if ( Gift_Subscriptions::is_recipient( $subscription, $user_id ) ) {
+				$cards[] = self::get_received_gift_card( $subscription );
+				continue;
+			}
 			$name  = My_Account_Subscriptions::get_name( $subscription, $user_id );
 			$lines = self::get_billing_lines(
 				$subscription,
@@ -219,6 +226,63 @@ final class My_Account_Overview {
 			];
 		}
 		return $cards;
+	}
+
+	/**
+	 * A card for a gift waiting for the reader to start it, which leads to the gift's page,
+	 * where they start it.
+	 *
+	 * @param \WC_Subscription $subscription The gift.
+	 * @return array
+	 */
+	private static function get_waiting_gift_card( \WC_Subscription $subscription ): array {
+		return [
+			'key'           => 'subscription',
+			'wide'          => true,
+			'subscription'  => $subscription,
+			'title'         => \esc_html( My_Account_Subscriptions::get_name( $subscription ) ),
+			'badge'         => __( 'Gift', 'newspack-plugin' ),
+			'badge_variant' => 'outline',
+			'status'        => 'sent',
+			'status_label'  => Gift_Subscriptions::get_state_label( 'sent', false ),
+			/* translators: %s: name of the reader who gave the gift. */
+			'lines'         => [ \esc_html( sprintf( __( 'From %s', 'newspack-plugin' ), Gift_Subscriptions::get_giver_name( $subscription ) ) ) ],
+			'actions'       => [
+				[
+					'url'   => $subscription->get_view_order_url(),
+					'label' => __( 'View gift', 'newspack-plugin' ),
+				],
+			],
+		];
+	}
+
+	/**
+	 * A card for a gift the reader received, as the Subscriptions page shows it: who it is
+	 * from and when it ends, with no billing.
+	 *
+	 * @param \WC_Subscription $subscription The gift.
+	 * @return array
+	 */
+	private static function get_received_gift_card( \WC_Subscription $subscription ): array {
+		$card = My_Account_Gift_Subscriptions::get_received_card( $subscription );
+		return [
+			'key'           => 'subscription',
+			'wide'          => true,
+			'subscription'  => $subscription,
+			'title'         => $card['title'],
+			'badge'         => $card['badge'],
+			'badge_variant' => $card['badge_variant'],
+			'status'        => $card['status'],
+			'status_label'  => $card['status_label'],
+			'lines'         => $card['lines'],
+			'notice'        => $card['notice'],
+			'actions'       => [
+				[
+					'url'   => $subscription->get_view_order_url(),
+					'label' => $card['action_label'],
+				],
+			],
+		];
 	}
 
 	/**

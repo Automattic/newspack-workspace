@@ -58,8 +58,8 @@ const OPENS_OWN_DIALOGS = 'newspack-ui' !== CLASS_PREFIX;
 // Track the checkout intent to avoid multiple analytics events.
 let inCheckoutIntent = false;
 
-// Checkout title.
-let checkoutTitle = newspackBlocksModal.labels.checkout_modal_title;
+// The title the checkout was opened with. A checkout screen can show its own title instead.
+let triggerTitle = newspackBlocksModal.labels.checkout_modal_title;
 
 // Last-submitted checkout form.
 let activeCheckoutForm = null;
@@ -274,7 +274,7 @@ domReady( () => {
 
 			// Revert modal title and width default value.
 			setModalSize();
-			setModalTitle( checkoutTitle );
+			setModalTitle( container.dataset.modalTitle || triggerTitle );
 			setModalHeaderHidden( false );
 			if ( iframe.contentWindow?.newspackBlocksModalCheckout?.checkout_nonce ) {
 				// Store the checkout nonce for later use.
@@ -295,13 +295,23 @@ domReady( () => {
 			}
 
 			// Update the modal title and width to reflect the transaction's result.
-			const isSuccess = !! container.querySelector( '.modal-checkout-thankyou' );
+			const thankyou = container.querySelector( '.modal-checkout-thankyou' );
+			const isSuccess = !! thankyou;
+			const giftTitle = thankyou?.dataset.modalTitle || '';
 			setModalSize( 'small' );
-			setModalTitle( isSuccess ? newspackBlocksModal.labels.thankyou_modal_title : checkoutTitle );
-			setModalHeaderHidden( isSuccess );
+			setModalTitle(
+				giftTitle || ( isSuccess ? newspackBlocksModal.labels.thankyou_modal_title : container.dataset.modalTitle || triggerTitle )
+			);
+			setModalHeaderHidden( isSuccess && ! giftTitle );
 			setModalReady( container );
 			hideProcessingPaymentScreen();
-			focusCheckout( container.querySelector( 'h2#modal-checkout-product-details' ) );
+			if ( giftTitle ) {
+				const header = modalCheckout.querySelector( `.${ MODAL_CLASS_PREFIX }__header h2` );
+				header?.setAttribute( 'tabindex', '-1' );
+				focusCheckout( header );
+			} else {
+				focusCheckout( container.querySelector( 'h2#modal-checkout-product-details' ) );
+			}
 		} );
 
 		// Resubmit modal checkout form if an unrecoverable error is encountered.
@@ -717,7 +727,7 @@ domReady( () => {
 			document.dispatchEvent( checkoutClosedEvent );
 
 			if ( resetsTitle ) {
-				checkoutTitle = newspackBlocksModal.labels.checkout_modal_title;
+				triggerTitle = newspackBlocksModal.labels.checkout_modal_title;
 			}
 
 			const resetCheckout = () => {
@@ -736,7 +746,7 @@ domReady( () => {
 				}
 				if ( resetsTitle ) {
 					setModalSize();
-					setModalTitle( checkoutTitle );
+					setModalTitle( triggerTitle );
 					setModalHeaderHidden( false );
 				}
 			};
@@ -965,6 +975,9 @@ domReady( () => {
 					form.prepend( modalCheckoutHiddenInput.cloneNode() );
 				}
 				form.target = IFRAME_NAME;
+				form.addEventListener( 'submit', () => {
+					triggerTitle = newspackBlocksModal.labels.checkout_modal_title;
+				} );
 				form.addEventListener( 'submit', handleCheckoutFormSubmit );
 			} );
 		} );
@@ -975,7 +988,7 @@ domReady( () => {
 	 * trigger — unrelated params (UTMs, plain-permalink ids) and the hash
 	 * survive.
 	 */
-	const CHECKOUT_TRIGGER_PARAMS = [ 'checkout', 'type', 'layout', 'frequency', 'amount', 'other', 'product_id', 'variation_id' ];
+	const CHECKOUT_TRIGGER_PARAMS = [ 'checkout', 'type', 'layout', 'frequency', 'amount', 'other', 'product_id', 'variation_id', 'newspack_gift' ];
 
 	/**
 	 * Remove the modal checkout trigger params from the address bar.
@@ -1100,6 +1113,7 @@ domReady( () => {
 		const form = resolveCheckoutButtonForm( document, productId, variationId, {
 			variationModalClassPrefix: VARIATON_MODAL_CLASS_PREFIX,
 			iframeName: IFRAME_NAME,
+			gift: '1' === new URLSearchParams( window.location.search ).get( 'newspack_gift' ),
 		} );
 		if ( form ) {
 			// A page-authored form wins with its own context; say so when that
@@ -1217,9 +1231,9 @@ domReady( () => {
 		/**
 		 * Title configuration.
 		 */
-		checkoutTitle = title || newspackBlocksModal.labels.checkout_modal_title;
+		triggerTitle = title || newspackBlocksModal.labels.checkout_modal_title;
 		// Set the modal title early, even though it may be overridden by the modal content.
-		setModalTitle( checkoutTitle );
+		setModalTitle( triggerTitle );
 		setModalHeaderHidden( false );
 
 		/**
