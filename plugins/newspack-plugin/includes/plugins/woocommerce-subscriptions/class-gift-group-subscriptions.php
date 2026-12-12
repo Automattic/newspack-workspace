@@ -32,9 +32,6 @@ final class Gift_Group_Subscriptions {
 		\add_filter( 'newspack_group_subscription_managers', [ __CLASS__, 'keep_giver_out' ], 10, 2 );
 		\add_filter( 'newspack_group_subscriptions_managed_for_user', [ __CLASS__, 'leave_out_unstarted' ], 10, 2 );
 		\add_filter( 'newspack_group_subscription_name_from_billing', [ __CLASS__, 'skip_name_from_billing' ], 10, 2 );
-		\add_filter( 'newspack_blocks_modal_checkout_preserved_cart_item_keys', [ __CLASS__, 'preserve_cart_item_keys' ] );
-		\add_filter( 'newspack_blocks_modal_checkout_quantity_field', [ __CLASS__, 'filter_seat_field' ], 20, 3 );
-		\add_filter( 'newspack_blocks_modal_checkout_quantity', [ __CLASS__, 'filter_seat_quantity' ], 20, 3 );
 		\add_filter( 'user_has_cap', [ __CLASS__, 'let_giver_view_gift' ], 20, 3 );
 	}
 
@@ -246,91 +243,6 @@ final class Gift_Group_Subscriptions {
 	 */
 	public static function skip_name_from_billing( $enabled, $subscription ) {
 		return Gift_Subscriptions::is_gift( $subscription ) ? false : $enabled;
-	}
-
-	/**
-	 * Keep a gift a gift when the modal checkout rebuilds the cart at a new seat count.
-	 *
-	 * @param string[] $keys Cart item keys carried over.
-	 * @return string[]
-	 */
-	public static function preserve_cart_item_keys( $keys ) {
-		return array_merge( (array) $keys, [ Gift_Subscriptions::CART_ITEM_KEY, Gift_Subscriptions::CART_ITEM_CHECKBOX ] );
-	}
-
-	/**
-	 * The seat field of a group gift: at least the seats a group needs, one of them for
-	 * the recipient.
-	 *
-	 * @param null|array  $args      Field args, or null when the product sells no seats.
-	 * @param \WC_Product $product   Product in the cart.
-	 * @param array       $cart_item Cart item.
-	 * @return null|array
-	 */
-	public static function filter_seat_field( $args, $product = null, $cart_item = [] ) {
-		if ( empty( $args ) || ! is_array( $args ) || empty( $cart_item[ Gift_Subscriptions::CART_ITEM_KEY ] ) ) {
-			return $args;
-		}
-		$min         = max( (int) ( $args['min'] ?? 1 ), Group_Subscription_Settings::MIN_SEATS );
-		$args['min'] = $min;
-		if ( ! empty( $args['max'] ) && (int) $args['max'] < $min ) {
-			$args['max'] = $min;
-		}
-		$args['help'] = sprintf(
-			/* translators: %d: fewest seats the gift can have, including the recipient's. */
-			_n(
-				'This plan starts at %d seat, including one for the person you’re giving it to. You pay the plan price once for each seat.',
-				'This plan starts at %d seats, including one for the person you’re giving it to. You pay the plan price once for each seat.',
-				$min,
-				'newspack-plugin'
-			),
-			$min
-		);
-		return $args;
-	}
-
-	/**
-	 * Open a group gift's checkout at no fewer seats than a group needs.
-	 *
-	 * @param null|int $vouched    Seat count vouched for, or null when the product sells no seats.
-	 * @param int      $product_id Product.
-	 * @param int      $requested  Requested seat count.
-	 * @return null|int
-	 */
-	public static function filter_seat_quantity( $vouched, $product_id = 0, $requested = 1 ) {
-		if ( null === $vouched || ! self::is_gift_request( (int) $product_id ) ) {
-			return $vouched;
-		}
-		return max( (int) $vouched, Group_Subscription_Settings::MIN_SEATS );
-	}
-
-	/**
-	 * Whether a product is being added to the cart as a gift, from the gift plan picker,
-	 * or is the gift the cart already holds.
-	 *
-	 * @param int $product_id Product or variation.
-	 * @return bool
-	 */
-	private static function is_gift_request( int $product_id ): bool {
-		if ( ! empty( $_REQUEST[ Gift_Subscriptions::CART_ITEM_KEY ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only raises a seat count to the minimum.
-			return Gift_Subscriptions::is_enabled();
-		}
-		$item = Gift_Subscriptions::is_gift_cart() ? Gift_Subscriptions::get_cart_gift_item() : null;
-		return $item && in_array( $product_id, [ (int) ( $item['product_id'] ?? 0 ), (int) ( $item['variation_id'] ?? 0 ) ], true );
-	}
-
-	/**
-	 * Whether a gift cart item has enough seats: a plan sold per seat needs the seats of a group.
-	 *
-	 * @param array $cart_item Cart item.
-	 * @return bool
-	 */
-	public static function has_enough_seats( array $cart_item ): bool {
-		$product_id = ! empty( $cart_item['variation_id'] ) ? (int) $cart_item['variation_id'] : (int) ( $cart_item['product_id'] ?? 0 );
-		if ( ! $product_id || ! Group_Subscription_Settings::is_per_seat( $product_id ) ) {
-			return true;
-		}
-		return (int) ( $cart_item['quantity'] ?? 1 ) >= Group_Subscription_Settings::MIN_SEATS;
 	}
 
 	/**

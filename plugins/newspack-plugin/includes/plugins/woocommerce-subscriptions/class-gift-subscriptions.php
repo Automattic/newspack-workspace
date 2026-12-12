@@ -490,7 +490,8 @@ final class Gift_Subscriptions {
 	 * name-your-price amount, so one payment buys exactly one billing period at
 	 * a set price, and that the gifting extension lets readers give. A plan's
 	 * free trial doesn't apply to a gift of it. A group plan qualifies only
-	 * where its recipient can manage the group.
+	 * when its seat count is fixed by the product, never chosen by the buyer
+	 * as with per-seat pricing, and where its recipient can manage the group.
 	 *
 	 * @param \WC_Product|int $product Product or product ID.
 	 * @return bool
@@ -513,7 +514,7 @@ final class Gift_Subscriptions {
 		if ( class_exists( 'WC_Subscriptions_Synchroniser' ) && \WC_Subscriptions_Synchroniser::is_product_synced( $product ) ) {
 			return false;
 		}
-		if ( Group_Subscription_Settings::get_product_settings( $parent )['enabled'] && ! Gift_Group_Subscriptions::is_available() ) {
+		if ( Group_Subscription_Settings::get_product_settings( $parent )['enabled'] && ( Group_Subscription_Settings::is_per_seat( $parent ) || ! Gift_Group_Subscriptions::is_available() ) ) {
 			return false;
 		}
 		if ( function_exists( 'wcs_get_product_limitation' ) && ( 'no' !== \wcs_get_product_limitation( $product ) || 'no' !== \wcs_get_product_limitation( $parent ) ) ) {
@@ -1369,16 +1370,6 @@ final class Gift_Subscriptions {
 		}
 		if ( 1 < count( \WC()->cart->get_cart() ) ) {
 			\wc_add_notice( __( 'Buy a gift on its own. Remove the other items from your cart, then try again.', 'newspack-plugin' ), 'error' );
-		}
-		if ( ! Gift_Group_Subscriptions::has_enough_seats( $item ) ) {
-			\wc_add_notice(
-				sprintf(
-					/* translators: %d: fewest seats the gift can have, including the recipient's. */
-					_n( 'Choose at least %d seat, including one for the person you’re giving it to.', 'Choose at least %d seats, including one for the person you’re giving it to.', Group_Subscription_Settings::MIN_SEATS, 'newspack-plugin' ),
-					Group_Subscription_Settings::MIN_SEATS
-				),
-				'error'
-			);
 		}
 		if ( self::is_store_api_checkout_request() ) {
 			self::check_store_api_gift( $item_key );

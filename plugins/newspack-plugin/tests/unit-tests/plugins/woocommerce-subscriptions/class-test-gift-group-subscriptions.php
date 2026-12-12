@@ -31,6 +31,11 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 	const PER_SEAT = 9711;
 
 	/**
+	 * Group plan with a set number of seats.
+	 */
+	const FIXED = 9714;
+
+	/**
 	 * Plan for one reader.
 	 */
 	const SINGLE = 9712;
@@ -88,6 +93,18 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 					'_newspack_group_subscription_pricing_mode' => Group_Subscription_Settings::PRICING_MODE_PER_SEAT,
 					'_newspack_group_subscription_min_seats' => '1',
 					'_newspack_group_subscription_max_seats' => '6',
+				],
+			]
+		);
+		wc_create_mock_product(
+			[
+				'id'   => self::FIXED,
+				'name' => 'Household plan',
+				'type' => 'subscription',
+				'meta' => [
+					'_subscription_period'                 => 'year',
+					'_newspack_group_subscription_enabled' => 'yes',
+					'_newspack_group_subscription_limit'   => '4',
 				],
 			]
 		);
@@ -221,21 +238,23 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A group plan can be given where its recipient can manage the group.
+	 * A group plan with a set number of seats can be given where its recipient can
+	 * manage the group. A plan priced per seat can't, since the giver would choose the seats.
 	 */
-	public function test_group_plan_is_giftable_with_its_group_page() {
+	public function test_only_fixed_seat_group_plans_are_giftable() {
 		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
 			define( 'NEWSPACK_CONTENT_GATES', true );
 		}
 		update_option( Gift_Subscriptions::DEFAULT_OPTION, 'enabled' );
 
 		$this->assertTrue( Gift_Group_Subscriptions::is_available() );
-		$this->assertTrue( Gift_Subscriptions::is_giftable_product( self::PER_SEAT ) );
+		$this->assertTrue( Gift_Subscriptions::is_giftable_product( self::FIXED ) );
+		$this->assertFalse( Gift_Subscriptions::is_giftable_product( self::PER_SEAT ) );
 	}
 
 	/**
 	 * A group plan with a free trial can be given, and the gift in the cart drops the
-	 * trial, so the giver pays for the seats once.
+	 * trial.
 	 */
 	public function test_group_plan_with_a_trial_is_given_without_its_trial() {
 		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
@@ -252,9 +271,7 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 					'_subscription_trial_length'           => 7,
 					'_subscription_trial_period'           => 'day',
 					'_newspack_group_subscription_enabled' => 'yes',
-					'_newspack_group_subscription_pricing_mode' => Group_Subscription_Settings::PRICING_MODE_PER_SEAT,
-					'_newspack_group_subscription_min_seats' => '1',
-					'_newspack_group_subscription_max_seats' => '6',
+					'_newspack_group_subscription_limit'   => '4',
 				],
 			]
 		);
@@ -265,7 +282,7 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 			[
 				'product_id'                      => 9713,
 				'variation_id'                    => 0,
-				'quantity'                        => 3,
+				'quantity'                        => 1,
 				Gift_Subscriptions::CART_ITEM_KEY => 1,
 				'data'                            => clone $plan,
 			]
@@ -394,57 +411,6 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 	public function test_start_text_counts_the_seats_to_share() {
 		$this->assertSame( 'You can invite up to 3 people to join your group.', Gift_Group_Subscriptions::get_start_text( $this->create_waiting_gift() ) );
 		$this->assertSame( '', Gift_Group_Subscriptions::get_start_text( $this->create_waiting_gift( false ) ) );
-	}
-
-	/**
-	 * The giver chooses the seats at checkout, never fewer than a group needs, and the
-	 * gift stays a gift when the seat count changes.
-	 */
-	public function test_gift_checkout_asks_for_the_seats_of_a_group() {
-		$this->assertFalse(
-			Gift_Group_Subscriptions::has_enough_seats(
-				[
-					'product_id' => self::PER_SEAT,
-					'quantity'   => 1,
-				] 
-			) 
-		);
-		$this->assertTrue(
-			Gift_Group_Subscriptions::has_enough_seats(
-				[
-					'product_id' => self::PER_SEAT,
-					'quantity'   => 2,
-				] 
-			) 
-		);
-		$this->assertTrue(
-			Gift_Group_Subscriptions::has_enough_seats(
-				[
-					'product_id' => self::SINGLE,
-					'quantity'   => 1,
-				] 
-			) 
-		);
-
-		$field = [
-			'label' => 'Number of group seats',
-			'min'   => 1,
-			'max'   => 6,
-			'help'  => 'Seats include the group owner.',
-		];
-		$this->assertSame( $field, Gift_Group_Subscriptions::filter_seat_field( $field, null, [ 'quantity' => 1 ] ), 'A purchase for oneself is left alone.' );
-		$gift_field = Gift_Group_Subscriptions::filter_seat_field( $field, null, [ Gift_Subscriptions::CART_ITEM_KEY => 1 ] );
-		$this->assertSame( 2, $gift_field['min'] );
-		$this->assertStringContainsString( 'the person you’re giving it to', $gift_field['help'] );
-
-		update_option( Gift_Subscriptions::ENABLE_OPTION, 'yes' );
-		$this->assertSame( 1, Gift_Group_Subscriptions::filter_seat_quantity( 1, self::PER_SEAT, 1 ) );
-		$_REQUEST[ Gift_Subscriptions::CART_ITEM_KEY ] = '1';
-		$this->assertSame( 2, Gift_Group_Subscriptions::filter_seat_quantity( 1, self::PER_SEAT, 1 ) );
-		$this->assertSame( 4, Gift_Group_Subscriptions::filter_seat_quantity( 4, self::PER_SEAT, 4 ) );
-		$this->assertNull( Gift_Group_Subscriptions::filter_seat_quantity( null, self::SINGLE, 3 ), 'A plan without seats stays at one.' );
-
-		$this->assertContains( Gift_Subscriptions::CART_ITEM_KEY, Gift_Group_Subscriptions::preserve_cart_item_keys( [ 'nyp' ] ) );
 	}
 
 	/**
