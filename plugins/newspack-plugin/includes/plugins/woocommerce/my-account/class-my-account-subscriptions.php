@@ -170,8 +170,8 @@ class My_Account_Subscriptions {
 
 	/**
 	 * Whether the reader sees a subscription without its billing: a group member sees
-	 * the owner's subscription, a gift recipient the buyer's, and a complimentary
-	 * subscription has no payments.
+	 * the owner's subscription, a gift recipient the buyer's, even once a group gift
+	 * makes them its customer, and a complimentary subscription has no payments.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @param int              $user_id      User ID.
@@ -184,7 +184,7 @@ class My_Account_Subscriptions {
 		if ( Complimentary_Access::is_complimentary_order( $subscription ) ) {
 			return true;
 		}
-		return (int) $subscription->get_customer_id() !== $user_id && WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) === $user_id;
+		return WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) === $user_id && Gift_Group_Subscriptions::get_giver_id( $subscription ) !== $user_id;
 	}
 
 	/**

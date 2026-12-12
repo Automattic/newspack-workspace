@@ -343,7 +343,7 @@ Data_Events::register_listener(
 		$user_id = $subscription->get_customer_id();
 		$email   = $subscription->get_billing_email();
 		// Consumers find the recipient from the subscription ID, so the event still fires for a gift whose buyer is gone, without the buyer's details.
-		if ( \Newspack\Gift_Subscriptions::is_gift( $subscription ) && \Newspack\Gift_Subscriptions::is_buyer_deleted( $subscription ) ) {
+		if ( \Newspack\Gift_Subscriptions::is_gift( $subscription ) && \Newspack\Gift_Subscriptions::is_buyer_deleted( $subscription ) && ! \Newspack\Gift_Group_Subscriptions::is_handed_over( $subscription ) ) {
 			$user_id = 0;
 			$email   = '';
 		}

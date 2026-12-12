@@ -435,6 +435,7 @@ final class My_Account_Gift_Subscriptions {
 					/* translators: %s: date the gift would end. */
 					: sprintf( __( 'If you start it today, it ends on %s.', 'newspack-plugin' ), $end_date )
 			);
+			self::print_start_text( $subscription );
 			?>
 		</p>
 		<input type="hidden" name="<?php echo esc_attr( Gift_Subscriptions::FORM_ACTION_FIELD ); ?>" value="start">
@@ -451,6 +452,18 @@ final class My_Account_Gift_Subscriptions {
 				'form_action' => \wc_get_account_endpoint_url( 'subscriptions' ),
 			]
 		);
+	}
+
+	/**
+	 * What starting a group gift lets its recipient do, after the dialog's other sentences.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	private static function print_start_text( \WC_Subscription $subscription ): void {
+		$text = Gift_Group_Subscriptions::get_start_text( $subscription );
+		if ( '' !== $text ) {
+			echo ' ' . esc_html( $text );
+		}
 	}
 
 	/**
@@ -486,6 +499,7 @@ final class My_Account_Gift_Subscriptions {
 			<?php
 			/* translators: 1: what the gift is, such as "1 month of Digital access", 2: name of the reader who gave the gift, 3: date the gift would end. */
 			echo esc_html( sprintf( __( 'It’s %1$s, from %2$s. If you start it today, it runs until %3$s.', 'newspack-plugin' ), Gift_Subscriptions::get_description( $subscription ), Gift_Subscriptions::get_giver_name( $subscription ), My_Account_Donations::format_timestamp( Gift_Subscriptions::get_end_time( $subscription, time() ) ) ) );
+			self::print_start_text( $subscription );
 			?>
 		</p>
 		<input type="hidden" name="action" value="<?php echo esc_attr( Gift_Subscriptions::OPEN_ACTION ); ?>">

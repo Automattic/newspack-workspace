@@ -12,6 +12,8 @@
  * @group subscribers-wizard
  */
 
+use Newspack\Gift_Group_Subscriptions;
+use Newspack\Gift_Subscriptions;
 use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Invite;
 use Newspack\Group_Subscription_Settings;
@@ -396,6 +398,23 @@ class Test_Subscribers_Wizard_Group_Endpoint extends WP_UnitTestCase {
 		$this->assertSame( '2026-08-15', $billing['nextBillingDate'], 'Dates travel as bare Y-m-d calendar days.' );
 		$this->assertSame( '2026-07-15', $billing['lastPayment'] );
 		$this->assertNull( $billing['endDate'], 'A live subscription has neither a cancellation nor an end date.' );
+	}
+
+	/**
+	 * A started group gift waiting to be handed to its recipient offers no change of
+	 * owner: the subscription's actions hand it over instead.
+	 */
+	public function test_group_gift_waiting_for_hand_over_has_no_owner_change() {
+		wp_set_current_user( $this->create_reader_user( 'administrator' ) );
+		$group = $this->create_group_subscription( $this->create_reader_user(), 4 );
+		$this->assertTrue( $this->dispatch( $group->get_id() )->get_data()['ownerChangeable'] );
+
+		$group->update_meta_data( Gift_Subscriptions::META_GIFT, '1' );
+		$group->update_meta_data( Gift_Subscriptions::META_OPENED, time() );
+		$this->assertFalse( $this->dispatch( $group->get_id() )->get_data()['ownerChangeable'] );
+
+		$group->update_meta_data( Gift_Group_Subscriptions::META_GIVER, $this->create_reader_user() );
+		$this->assertTrue( $this->dispatch( $group->get_id() )->get_data()['ownerChangeable'], 'A handed-over gift changes owner like any group.' );
 	}
 
 	/**

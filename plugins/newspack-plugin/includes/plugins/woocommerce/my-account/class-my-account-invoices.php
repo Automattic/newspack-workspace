@@ -391,7 +391,8 @@ class My_Account_Invoices {
 			}
 		);
 		foreach ( $subscriptions as $subscription ) {
-			if ( (int) $subscription->get_customer_id() !== (int) $order->get_customer_id() || ! \current_user_can( 'view_order', $subscription->get_id() ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-subscription endpoint.
+			$owns = (int) $subscription->get_customer_id() === (int) $order->get_customer_id() || Gift_Subscriptions::is_giver( $subscription, (int) $order->get_customer_id() );
+			if ( ! $owns || ! \current_user_can( 'view_order', $subscription->get_id() ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-subscription endpoint.
 				continue;
 			}
 			if ( Gift_Subscriptions::is_gift( $subscription ) ) {

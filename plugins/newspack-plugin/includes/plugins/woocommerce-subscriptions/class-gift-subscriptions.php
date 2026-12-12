@@ -43,6 +43,7 @@ final class Gift_Subscriptions {
 	const FIELD_NOTE            = 'newspack_gift_note';
 	const NOTE_MAX_LENGTH       = 500;
 	const NOTE_PARAGRAPH_CLASS  = 'newspack-gift-note';
+	const GROUP_PARAGRAPH_CLASS = 'newspack-gift-group-line';
 	const RESEND_INTERVAL       = 5 * MINUTE_IN_SECONDS;
 	const RESEND_LIMIT          = 5;
 	const EMAIL_RECEIVED        = 'gift-subscription-received';
@@ -256,7 +257,9 @@ final class Gift_Subscriptions {
 				'*GIFT_DESCRIPTION*' => self::get_description( $subscription ),
 				'*END_DATE*'         => My_Account_Donations::format_timestamp( $end ),
 				'*SUBSCRIBE_URL*'    => \add_query_arg( My_Account_Gift_Subscriptions::SUBSCRIBE_QUERY_ARG, 1, $subscription->get_view_order_url() ),
-			]
+				'*GROUP_LABEL*'      => Group_Subscription::get_label_lower( 'singular' ),
+			],
+			Group_Subscription::is_group( $subscription )
 		);
 		if ( ! $sent ) {
 			$subscription->delete_meta_data( self::META_ENDING_SENT );
@@ -486,10 +489,13 @@ final class Gift_Subscriptions {
 
 	/**
 	 * Whether a product can be bought as a gift: a published subscription that
-	 * is not a donation, with no synced renewal date, seats, subscription limit
-	 * or name-your-price amount, so one payment buys exactly one billing period
-	 * at a set price, and that the gifting extension lets readers give. A plan's
-	 * free trial doesn't apply to a gift of it.
+	 * is not a donation, with no synced renewal date, subscription limit or
+	 * name-your-price amount, so one payment buys exactly one billing period at
+	 * a set price, and that the gifting extension lets readers give. A plan's
+	 * free trial doesn't apply to a gift of it. A group plan qualifies only
+	 * when the product sets its number of seats, never unlimited or chosen by
+	 * the buyer as with per-seat pricing, and where its recipient can manage
+	 * the group.
 	 *
 	 * @param \WC_Product|int $product Product or product ID.
 	 * @return bool
@@ -512,7 +518,8 @@ final class Gift_Subscriptions {
 		if ( class_exists( 'WC_Subscriptions_Synchroniser' ) && \WC_Subscriptions_Synchroniser::is_product_synced( $product ) ) {
 			return false;
 		}
-		if ( Group_Subscription_Settings::get_product_settings( $parent )['enabled'] ) {
+		$group = Group_Subscription_Settings::get_product_settings( $parent );
+		if ( $group['enabled'] && ( (int) $group['limit'] <= 0 || Group_Subscription_Settings::is_per_seat( $parent ) || ! Gift_Group_Subscriptions::is_available() ) ) {
 			return false;
 		}
 		if ( function_exists( 'wcs_get_product_limitation' ) && ( 'no' !== \wcs_get_product_limitation( $product ) || 'no' !== \wcs_get_product_limitation( $parent ) ) ) {
@@ -859,15 +866,16 @@ final class Gift_Subscriptions {
 	 * @return string
 	 */
 	public static function get_giver_name( \WC_Subscription $subscription ): string {
-		$name = trim( $subscription->get_billing_first_name() . ' ' . $subscription->get_billing_last_name() );
-		$user = self::is_buyer_deleted( $subscription ) ? false : \get_userdata( (int) $subscription->get_customer_id() );
+		$record = Gift_Group_Subscriptions::get_giver_record( $subscription );
+		$name   = $record ? trim( $record->get_billing_first_name() . ' ' . $record->get_billing_last_name() ) : '';
+		$user   = self::is_buyer_deleted( $subscription ) ? false : \get_userdata( Gift_Group_Subscriptions::get_giver_id( $subscription ) );
 		if ( '' === $name && $user ) {
 			$name = trim( (string) $user->display_name );
 		}
 		if ( '' !== $name ) {
 			return $name;
 		}
-		return self::is_buyer_deleted( $subscription ) ? _x( 'someone', 'name of a gift giver whose account no longer exists', 'newspack-plugin' ) : (string) $subscription->get_billing_email();
+		return self::is_buyer_deleted( $subscription ) || ! $record ? _x( 'someone', 'name of a gift giver whose account no longer exists', 'newspack-plugin' ) : (string) $record->get_billing_email();
 	}
 
 	/**
@@ -877,7 +885,7 @@ final class Gift_Subscriptions {
 	 * @return bool
 	 */
 	public static function is_buyer_deleted( \WC_Subscription $subscription ): bool {
-		$customer_id = (int) $subscription->get_customer_id();
+		$customer_id = Gift_Group_Subscriptions::get_giver_id( $subscription );
 		return (bool) $subscription->get_meta( self::META_BUYER_DELETED ) || ( $customer_id && ! \get_userdata( $customer_id ) );
 	}
 
@@ -909,7 +917,7 @@ final class Gift_Subscriptions {
 		if ( isset( self::$gifts_cache[ $cache_key ] ) ) {
 			return self::$gifts_cache[ $cache_key ];
 		}
-		$gifts = \wcs_get_subscriptions(
+		$gifts = (array) \wcs_get_subscriptions(
 			[
 				'customer_id'            => $user_id,
 				'subscriptions_per_page' => -1,
@@ -922,6 +930,11 @@ final class Gift_Subscriptions {
 				],
 			]
 		);
+		$handed_over = Gift_Group_Subscriptions::get_handed_over_gifts( $user_id );
+		if ( $handed_over ) {
+			$gifts += $handed_over;
+			krsort( $gifts );
+		}
 		self::$gifts_cache[ $cache_key ] = array_values(
 			array_filter(
 				$gifts,
@@ -1012,7 +1025,7 @@ final class Gift_Subscriptions {
 	 * @return bool
 	 */
 	public static function is_giver( \WC_Subscription $subscription, int $user_id ): bool {
-		return $user_id && self::is_gift( $subscription ) && (int) $subscription->get_customer_id() === $user_id && ! self::is_recipient( $subscription, $user_id );
+		return $user_id && self::is_gift( $subscription ) && Gift_Group_Subscriptions::get_giver_id( $subscription ) === $user_id && ! self::is_recipient( $subscription, $user_id );
 	}
 
 	/**
@@ -1697,6 +1710,7 @@ final class Gift_Subscriptions {
 		}
 		$subscription->save();
 		self::flush_cache();
+		Gift_Group_Subscriptions::hand_over( $subscription );
 		self::schedule_ending_email( $subscription );
 		/* translators: %s: date the gift ends. */
 		$subscription->add_order_note( sprintf( __( 'Gift started by someone other than the recipient. It runs until %s.', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $end ) ) );
@@ -1917,17 +1931,22 @@ final class Gift_Subscriptions {
 	/**
 	 * Send a gift email. Values are plain text, since names and notes come from readers:
 	 * they're escaped here, and the note keeps the giver's line breaks. A note paragraph
-	 * left empty is taken out of the message.
+	 * left empty is taken out of the message, and so is the group paragraph unless the
+	 * gift is a group.
 	 *
 	 * @param string $type         Email type.
 	 * @param string $to           Recipient.
 	 * @param array  $placeholders Plain-text values keyed by placeholder.
+	 * @param bool   $is_group     Whether the gift is a group plan.
 	 * @return bool
 	 */
-	private static function send_email( string $type, string $to, array $placeholders ): bool {
-		$remove_empty_note = function ( $args ) {
+	private static function send_email( string $type, string $to, array $placeholders, bool $is_group = false ): bool {
+		$tidy_message = function ( $args ) use ( $is_group ) {
 			if ( isset( $args['message'] ) && is_string( $args['message'] ) ) {
 				$args['message'] = self::remove_empty_note( $args['message'] );
+				if ( ! $is_group ) {
+					$args['message'] = self::remove_group_line( $args['message'] );
+				}
 			}
 			return $args;
 		};
@@ -1945,11 +1964,11 @@ final class Gift_Subscriptions {
 				'value'    => $value,
 			];
 		}
-		\add_filter( 'wp_mail', $remove_empty_note );
+		\add_filter( 'wp_mail', $tidy_message );
 		try {
 			return (bool) Emails::send_email( $type, $to, $values );
 		} finally {
-			\remove_filter( 'wp_mail', $remove_empty_note );
+			\remove_filter( 'wp_mail', $tidy_message );
 		}
 	}
 
@@ -1962,6 +1981,17 @@ final class Gift_Subscriptions {
 	 */
 	public static function remove_empty_note( string $html ): string {
 		$pattern = '#<p\b[^>]*\bclass="[^"]*\b' . preg_quote( self::NOTE_PARAGRAPH_CLASS, '#' ) . '\b[^"]*"[^>]*>\s*</p>#';
+		return (string) preg_replace( $pattern, '', $html );
+	}
+
+	/**
+	 * Take the group paragraph out of an email sent for a gift that isn't a group.
+	 *
+	 * @param string $html Email body.
+	 * @return string
+	 */
+	public static function remove_group_line( string $html ): string {
+		$pattern = '#<p\b[^>]*\bclass="[^"]*\b' . preg_quote( self::GROUP_PARAGRAPH_CLASS, '#' ) . '\b[^"]*"[^>]*>.*?</p>\s*#s';
 		return (string) preg_replace( $pattern, '', $html );
 	}
 
@@ -2025,6 +2055,7 @@ final class Gift_Subscriptions {
 		$subscription->set_requires_manual_renewal( true );
 		$subscription->save();
 		self::flush_cache();
+		Gift_Group_Subscriptions::hand_over( $subscription );
 		self::schedule_ending_email( $subscription );
 		self::send_opened_email( $subscription );
 
@@ -2113,8 +2144,9 @@ final class Gift_Subscriptions {
 		if ( self::is_buyer_deleted( $subscription ) ) {
 			return false;
 		}
-		$giver = \get_userdata( (int) $subscription->get_customer_id() );
-		$to    = $giver ? $giver->user_email : $subscription->get_billing_email();
+		$giver  = \get_userdata( Gift_Group_Subscriptions::get_giver_id( $subscription ) );
+		$record = Gift_Group_Subscriptions::get_giver_record( $subscription );
+		$to     = $giver ? $giver->user_email : ( $record ? $record->get_billing_email() : '' );
 		if ( ! $to ) {
 			return false;
 		}
@@ -2198,7 +2230,7 @@ final class Gift_Subscriptions {
 				self::NOTICE_QUERY_ARG => $started ? 'started' : 'start-failed',
 				'gift'                 => $subscription->get_id(),
 			],
-			$account_url
+			$started ? Gift_Group_Subscriptions::get_started_url( $subscription, $account_url ) : $account_url
 		);
 	}
 
@@ -2534,6 +2566,10 @@ final class Gift_Subscriptions {
 	 * eraser would cancel it, which would take it from the recipient. When the store erases
 	 * subscription data, the giver's own details on a gift are removed instead (see
 	 * erase_giver_data()) and reported here. A gift that can still be paid for keeps them.
+	 * A group gift handed to its recipient is no longer the giver's subscription, so it
+	 * is looked up by its giver here: their details go (see
+	 * Gift_Group_Subscriptions::erase_giver_data()), and the recipient keeps the group.
+	 * The recipient's own erasure clears their details from it, and it keeps running.
 	 *
 	 * @param string $email_address Email address of the person to erase.
 	 * @param int    $page          Page of results.
@@ -2548,11 +2584,12 @@ final class Gift_Subscriptions {
 				'done'           => true,
 			];
 		}
-		$skipped  = [];
-		$messages = [];
-		$retained = false;
-		$removed  = false;
-		$handle   = function ( $erase, $subscription ) use ( &$skipped, &$messages, &$retained, &$removed ) {
+		$skipped         = [];
+		$messages        = [];
+		$retained        = false;
+		$removed         = false;
+		$erasure_enabled = function_exists( 'wc_string_to_bool' ) && \wc_string_to_bool( \get_option( 'woocommerce_erasure_request_removes_subscription_data', 'no' ) );
+		$handle          = function ( $erase, $subscription ) use ( &$skipped, &$messages, &$retained, &$removed ) {
 			if ( ! self::is_gift( $subscription ) ) {
 				$retained = $retained || ! $erase;
 				$removed  = $removed || $erase;
@@ -2564,6 +2601,13 @@ final class Gift_Subscriptions {
 			}
 			/* translators: %s: subscription number. */
 			$skipped[] = sprintf( __( 'Personal data within subscription %s has been retained.', 'woocommerce-subscriptions' ), $subscription->get_order_number() ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- Matches the extension's own message, to leave it out.
+			if ( Gift_Group_Subscriptions::is_handed_over( $subscription ) ) {
+				Gift_Group_Subscriptions::erase_owner_data( $subscription );
+				/* translators: %s: subscription number. */
+				$messages[] = sprintf( __( 'Removed the owner’s personal data from gift subscription %s. The gift keeps running.', 'newspack-plugin' ), $subscription->get_order_number() );
+				$removed    = true;
+				return false;
+			}
 			if ( ! $subscription->get_meta( self::META_PAID ) && 'unpaid' === self::get_giver_state( $subscription ) && $subscription->get_parent() ) {
 				/* translators: %s: subscription number. */
 				$messages[] = sprintf( __( 'Kept the giver’s personal data in gift subscription %s, which isn’t paid for yet.', 'newspack-plugin' ), $subscription->get_order_number() );
@@ -2581,6 +2625,22 @@ final class Gift_Subscriptions {
 			$response = call_user_func( self::$customer_eraser, $email_address, $page );
 		} finally {
 			\remove_filter( 'woocommerce_privacy_erase_subscription_personal_data', $handle, PHP_INT_MAX );
+		}
+		if ( 1 === (int) $page ) {
+			$user = \get_user_by( 'email', (string) $email_address );
+			foreach ( $user ? Gift_Group_Subscriptions::get_handed_over_gifts( (int) $user->ID ) : [] as $gift ) {
+				/** This filter is documented in WooCommerce Subscriptions' WCS_Privacy_Erasers. */
+				if ( \apply_filters( 'woocommerce_privacy_erase_subscription_personal_data', $erasure_enabled, $gift ) ) {
+					Gift_Group_Subscriptions::erase_giver_data( $gift );
+					/* translators: %s: subscription number. */
+					$messages[] = sprintf( __( 'Removed the giver’s personal data from gift subscription %s. The gift keeps running.', 'newspack-plugin' ), $gift->get_order_number() );
+					$removed    = true;
+				} else {
+					/* translators: %s: subscription number. */
+					$messages[] = sprintf( __( 'Kept the giver’s personal data in gift subscription %s.', 'newspack-plugin' ), $gift->get_order_number() );
+					$retained   = true;
+				}
+			}
 		}
 		if ( is_array( $response ) ) {
 			$response['messages']       = array_values( array_merge( array_diff( (array) ( $response['messages'] ?? [] ), $skipped ), $messages ) );
@@ -2959,8 +3019,8 @@ final class Gift_Subscriptions {
 		if ( ! $subscription || ! self::is_recipient( $subscription, $user_id ) ) {
 			return;
 		}
-		self::start_gift( $subscription, $user_id );
-		\wp_safe_redirect( \wc_get_account_endpoint_url( 'subscriptions' ) );
+		$account_url = \wc_get_account_endpoint_url( 'subscriptions' );
+		\wp_safe_redirect( self::start_gift( $subscription, $user_id ) ? Gift_Group_Subscriptions::get_started_url( $subscription, $account_url ) : $account_url );
 		exit;
 	}
 
@@ -3285,7 +3345,7 @@ final class Gift_Subscriptions {
 			'label'                  => __( 'Gift Subscription Ending', 'newspack-plugin' ),
 			'description'            => __( 'Sent to the person who received a gift subscription a week before it ends, with a link to subscribe.', 'newspack-plugin' ),
 			'template'               => $templates . 'gift-subscription-ending.php',
-			'editor_notice'          => __( 'This email is sent once, a week before a gift subscription ends. It isn’t sent to a recipient who already pays for the plan.', 'newspack-plugin' ),
+			'editor_notice'          => __( 'This email is sent once, a week before a gift subscription ends. It isn’t sent to a recipient who already pays for the plan. The paragraph about the people the recipient added is sent only for a group plan.', 'newspack-plugin' ),
 			'trigger_description'    => __( 'Sent a week before a gift subscription ends.', 'newspack-plugin' ),
 			'available_placeholders' => array_merge(
 				$common,
@@ -3306,6 +3366,7 @@ final class Gift_Subscriptions {
 						'label'    => __( 'the link to subscribe to the plan', 'newspack-plugin' ),
 						'template' => '*SUBSCRIBE_URL*',
 					],
+					Group_Subscription::get_label_placeholder(),
 				]
 			),
 		];
