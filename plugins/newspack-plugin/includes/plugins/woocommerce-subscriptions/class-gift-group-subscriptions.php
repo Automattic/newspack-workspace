@@ -417,16 +417,20 @@ final class Gift_Group_Subscriptions {
 	}
 
 	/**
-	 * Let the giver of a group gift keep seeing it once it is handed over, as they could
-	 * while they were its customer.
+	 * Let the giver of a group gift keep seeing it in My Account once it is handed over,
+	 * as they could while they were its customer. Only where the gift's own page shows
+	 * it, since the stock WooCommerce page would show them the recipient's billing.
 	 *
 	 * @param array $allcaps The user's capabilities.
 	 * @param array $caps    Capabilities asked for.
 	 * @param array $args    Capability, user ID, object ID.
 	 * @return array
 	 */
-	public static function let_giver_view_gift( $allcaps, $caps, $args ) {
+	public static function let_giver_view_gift( array $allcaps, array $caps, array $args ): array {
 		if ( 'view_order' !== ( $caps[0] ?? '' ) || empty( $args[1] ) || empty( $args[2] ) || ! function_exists( 'wcs_is_subscription' ) || ! \wcs_is_subscription( $args[2] ) ) {
+			return $allcaps;
+		}
+		if ( ! function_exists( 'is_account_page' ) || ! \is_account_page() || ! Group_Subscription_MyAccount::is_v1_my_account_active() ) {
 			return $allcaps;
 		}
 		$subscription = \wcs_get_subscription( $args[2] );

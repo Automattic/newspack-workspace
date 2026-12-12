@@ -16,6 +16,7 @@ use Newspack\My_Account_Donations;
 require_once NEWSPACK_ABSPATH . 'tests/mocks/wc-mocks.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/wcs-gifting-mock.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/newsletters-mocks.php';
+require_once NEWSPACK_ABSPATH . 'tests/mocks/wc-my-account.php';
 
 /**
  * Group gifts: the giver pays for the seats, the recipient owns the group once they start it.
@@ -417,7 +418,29 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 		$this->assertFalse( Gift_Subscriptions::is_buyer_deleted( $gift ) );
 		$this->assertSame( [ $gift->get_id() ], array_map( fn( $s ) => $s->get_id(), Gift_Subscriptions::get_given_gifts( $this->giver_id ) ) );
 		$this->assertSame( [], Gift_Subscriptions::get_given_gifts( $this->recipient_id ) );
-		$this->assertTrue( user_can( $this->giver_id, 'view_order', $gift->get_id() ) ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's own capability.
+	}
+
+	/**
+	 * In My Account, the giver of a handed-over group gift can open its page. Nobody else
+	 * gets that, nor does the giver anywhere else, nor for a gift not handed over.
+	 */
+	public function test_only_the_giver_views_a_handed_over_gift_in_my_account() {
+		$gift    = $this->create_waiting_gift();
+		$waiting = $this->create_waiting_gift();
+		$other   = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		Gift_Subscriptions::activate( $gift );
+		$can = fn( int $user_id, WC_Subscription $subscription ) => user_can( $user_id, 'view_order', $subscription->get_id() ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's own capability.
+
+		$this->assertFalse( $can( $this->giver_id, $gift ), 'Not outside My Account.' );
+
+		$GLOBALS['newspack_test_is_account_page'] = true;
+		try {
+			$this->assertTrue( $can( $this->giver_id, $gift ) );
+			$this->assertFalse( $can( $other, $gift ) );
+			$this->assertFalse( $can( $this->giver_id, $waiting ), 'Not for a gift that wasn’t handed over.' );
+		} finally {
+			unset( $GLOBALS['newspack_test_is_account_page'] );
+		}
 	}
 
 	/**

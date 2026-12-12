@@ -876,7 +876,7 @@ class Group_Subscription_MyAccount {
 	 *
 	 * @return bool
 	 */
-	private static function is_v1_my_account_active(): bool {
+	public static function is_v1_my_account_active(): bool {
 		return Reader_Activation::is_enabled()
 			&& version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '>=' );
 	}
