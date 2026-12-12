@@ -444,7 +444,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		}
 
 		$labels = array_map( [ Gift_Subscriptions::class, 'get_state_label' ], [ 'sent', 'active', 'ended', 'on-hold', 'expired' ] );
-		$this->assertSame( [ 'Waiting to be opened', 'Opened', 'Ended', 'Ended', 'Ended' ], $labels );
+		$this->assertSame( [ 'Unopened', 'Opened', 'Ended', 'Ended', 'Ended' ], $labels );
 		$this->assertSame( 'Not started', Gift_Subscriptions::get_state_label( 'sent', false ), 'The recipient didn’t send the gift.' );
 	}
 
@@ -1948,7 +1948,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 */
 	public function test_open_dialog_carries_no_key() {
 		$gift = $this->create_waiting_gift();
-		$this->email_key( $gift, true );
+		$this->email_key( $gift );
+		add_filter( 'newspack_reader_activation_should_render_auth', '__return_false' );
 		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		remove_all_actions( 'wp_footer' );
 
@@ -2740,10 +2741,12 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 */
 	public function test_following_the_link_opens_nothing_by_itself() {
 		$gift = $this->create_waiting_gift();
-		$this->email_key( $gift, true );
+		$this->email_key( $gift );
+		add_filter( 'newspack_reader_activation_should_render_auth', '__return_false' );
 		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 
 		$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );
+		remove_filter( 'newspack_reader_activation_should_render_auth', '__return_false' );
 
 		$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
@@ -2803,10 +2806,9 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 	/**
 	 * Without the sign-in modal, a signed-out reader who follows the gift link gets the
-	 * "Start gift" dialog on My Account, as before. So does one the link can sign in, to an
-	 * account the gift created: one click there signs them in and starts the gift.
+	 * "Start gift" dialog on My Account.
 	 */
-	public function test_link_visit_keeps_the_dialog_without_the_modal_or_for_the_account_the_gift_created() {
+	public function test_link_visit_keeps_the_dialog_without_the_modal() {
 		$gift = $this->create_waiting_gift();
 		$this->email_key( $gift );
 		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
@@ -2815,13 +2817,35 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$footer = $this->visit_link_without_redirect( $gift );
 		remove_filter( 'newspack_reader_activation_should_render_auth', '__return_false' );
 
-		$this->assertStringContainsString( 'value="' . Gift_Subscriptions::OPEN_ACTION . '"', $footer, 'Without the modal.' );
-
-		$this->email_key( $gift, true );
-		$footer = $this->visit_link_without_redirect( $gift );
-
-		$this->assertStringContainsString( 'value="' . Gift_Subscriptions::OPEN_ACTION . '"', $footer, 'For the account the gift created.' );
+		$this->assertStringContainsString( 'value="' . Gift_Subscriptions::OPEN_ACTION . '"', $footer );
 		$this->assertSame( 0, get_current_user_id() );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+	}
+
+	/**
+	 * A signed-out reader who follows the link to the account the gift created is signed in
+	 * and sent to the gift with its "Start gift" confirmation open, so the confirmation sits
+	 * over their Subscriptions page rather than over a sign-in page. Nothing starts, and no
+	 * "Start gift" dialog shows on the signed-out page.
+	 */
+	public function test_link_visit_signs_in_the_account_the_gift_created_without_starting() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		remove_all_actions( 'wp_footer' );
+
+		$url = $this->get_redirect(
+			function () use ( $gift ) {
+				$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );
+			}
+		);
+
+		$this->assertSame( $this->get_start_url( $gift ), $url );
+		$this->assertFalse( has_action( 'wp_footer' ), 'No "Start gift" dialog.' );
+		$this->assertSame( $this->recipient_id, get_current_user_id() );
+		$this->assertTrue( Reader_Activation::is_reader_verified( get_userdata( $this->recipient_id ) ) );
+		$this->assertEmpty( get_user_meta( $this->recipient_id, Gift_Subscriptions::USER_META_SIGNED_IN, true ), 'Signing in from the link is not the account being used another way.' );
+		$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
 	}
 
@@ -3138,9 +3162,9 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$expected = [
 			[ $unpaid, 'warning', 'Unpaid' ],
-			[ $sent, '', 'Waiting to be opened' ],
+			[ $sent, '', 'Unopened' ],
 			[ $opened, 'success', 'Opened' ],
-			[ $ended, '', 'Ended' ],
+			[ $ended, 'error', 'Ended' ],
 		];
 		foreach ( $expected as [ $gift, $modifier, $label ] ) {
 			$html = $this->capture( fn() => My_Account_Gift_Subscriptions::render_given_row( $gift ) );
@@ -3150,7 +3174,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 			wp_set_current_user( $this->giver_id );
 			$page = $this->capture( fn() => load_template( NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/gift-subscription.php', false, [ 'subscription' => $gift ] ) );
-			$this->assertStringContainsString( 'newspack-ui__badge--' . ( $modifier ? $modifier : 'secondary' ) . '">' . $label . '</span>', $page, 'The gift page badge takes the same color.' );
+			$page_modifier = 'error' === $modifier ? '' : $modifier;
+			$this->assertStringContainsString( 'newspack-ui__badge--' . ( $page_modifier ? $page_modifier : 'secondary' ) . '">' . $label . '</span>', $page, 'The gift page badge takes the same color, except an ended gift, which only the table marks as an error.' );
 			$this->assertSame( 1, substr_count( $page, '>' . $label . '<' ), 'The gift page shows its state once.' );
 		}
 	}
@@ -3161,7 +3186,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	public function test_giver_labels_leave_out_active() {
 		$labels = array_map( [ Gift_Subscriptions::class, 'get_state_label' ], [ 'unpaid', 'sent', 'active', 'ended' ] );
 
-		$this->assertSame( [ 'Unpaid', 'Waiting to be opened', 'Opened', 'Ended' ], $labels );
+		$this->assertSame( [ 'Unpaid', 'Unopened', 'Opened', 'Ended' ], $labels );
 		$this->assertSame( 'Active', Gift_Subscriptions::get_state_label( 'active', false ), 'The recipient still sees their gift as active.' );
 	}
 

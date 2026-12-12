@@ -743,14 +743,14 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->assertStringContainsString( '>Gifts you’ve given</h2>', $html );
 		$this->assertStringContainsString( 'woocommerce-orders-table--subscriptions woocommerce-orders-table--gifts', $html );
 		preg_match_all( '/<th class="[^"]*">(?:<span class="[^"]*">)?([^<]+)/', $html, $headings );
-		$this->assertSame( [ 'Recipient', 'Plan', 'Status', 'Given', 'Gift page' ], array_map( 'trim', $headings[1] ) );
+		$this->assertSame( [ 'Recipient', 'Plan', 'Status', 'Given' ], array_map( 'trim', $headings[1] ) );
 		foreach ( [ 'Recipient', 'Plan', 'Status', 'Given' ] as $label ) {
 			$this->assertStringContainsString( 'data-title="' . $label . '"', $html );
 		}
 		$this->assertStringContainsString( 'Ben &amp; Co', $html );
 		$this->assertStringContainsString( 'Product 9302, 1 month', $html );
 		$this->assertMatchesRegularExpression( '/<span class="newspack-ui__status newspack-ui__status--warning"><svg.*?<\/svg>Unpaid<\/span>/s', $html );
-		$this->assertMatchesRegularExpression( '/<a href="[^"]+" class="newspack-ui__link">\s*View\s*<span class="screen-reader-text">\s*gift for Ben &amp; Co\s*<\/span>/', $html );
+		$this->assertMatchesRegularExpression( '/<a href="[^"]+" aria-label="View gift for Ben &amp; Co">\s*Ben &amp; Co\s*<svg[^>]*chevron-right/s', $html );
 		$this->assertStringNotContainsString( 'Pay ', $html );
 		$this->assertStringNotContainsString( 'newspack-ui__button', $html );
 

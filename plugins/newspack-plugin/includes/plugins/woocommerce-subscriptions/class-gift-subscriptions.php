@@ -644,8 +644,8 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Label of a gift's state. The giver sees whether the gift is paid for, waiting to be
-	 * opened, opened or ended; an opened gift reads as opened rather than active, and its
+	 * Label of a gift's state. The giver sees whether the gift is paid for, unopened,
+	 * opened or ended; an opened gift reads as opened rather than active, and its
 	 * page gives the dates it runs between. The recipient sees whether it has started,
 	 * runs or has ended.
 	 *
@@ -657,7 +657,7 @@ final class Gift_Subscriptions {
 		$labels = $for_giver
 			? [
 				'unpaid' => __( 'Unpaid', 'newspack-plugin' ),
-				'sent'   => __( 'Waiting to be opened', 'newspack-plugin' ),
+				'sent'   => __( 'Unopened', 'newspack-plugin' ),
 				'active' => __( 'Opened', 'newspack-plugin' ),
 				'ended'  => __( 'Ended', 'newspack-plugin' ),
 			]
@@ -2150,12 +2150,7 @@ final class Gift_Subscriptions {
 		$started = self::activate( $subscription );
 		self::forget_link();
 		if ( ! $current_id ) {
-			self::$signing_in_from_link = true;
-			try {
-				Reader_Activation::set_current_reader( $recipient );
-			} finally {
-				self::$signing_in_from_link = false;
-			}
+			self::sign_in_from_link( $recipient );
 		}
 		return \add_query_arg(
 			[
@@ -2272,6 +2267,21 @@ final class Gift_Subscriptions {
 	private static function signs_in_with_modal( \WC_Subscription $subscription ): bool {
 		$recipient = \get_userdata( WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) );
 		return $recipient && ! self::can_sign_in_from_link( $subscription, $recipient ) && self::is_sign_in_modal_available();
+	}
+
+	/**
+	 * Sign in the recipient the gift link was made for, without counting it as the account
+	 * being used another way.
+	 *
+	 * @param \WP_User $recipient Recipient.
+	 */
+	private static function sign_in_from_link( \WP_User $recipient ): void {
+		self::$signing_in_from_link = true;
+		try {
+			Reader_Activation::set_current_reader( $recipient );
+		} finally {
+			self::$signing_in_from_link = false;
+		}
 	}
 
 	/**
@@ -2611,10 +2621,10 @@ final class Gift_Subscriptions {
 	 * Show what the gift link leads to. The recipient sees their gift, waiting for them to
 	 * start it, or, while their account still has to verify its email address, is asked to
 	 * verify, and the gift link cookie stays so that verifying brings them back. Anyone
-	 * signed out whom the link can sign in, to an account the gift created, gets the
-	 * "Start gift" dialog, since following a link must not start the gift by itself.
-	 * Anyone else signed out goes straight to the sign-in modal on the homepage, when the
-	 * site has it, and comes back to the gift. Anyone signed in to another account is
+	 * signed out whom the link can sign in, to an account the gift created, is signed in
+	 * and lands on the gift with its "Start gift" confirmation open, since following a
+	 * link must not start the gift by itself. Anyone else signed out goes straight to the
+	 * sign-in modal on the homepage, when the site has it, and comes back to the gift. Anyone signed in to another account is
 	 * asked to sign out. Without the gift link cookie, which lasts an hour, the reader is
 	 * asked to follow the link in the email again.
 	 *
@@ -2626,8 +2636,9 @@ final class Gift_Subscriptions {
 			return;
 		}
 		self::prevent_caching();
-		$link         = self::get_link();
-		$subscription = \wcs_get_subscription( $subscription_id );
+		$link           = self::get_link();
+		$subscription   = \wcs_get_subscription( $subscription_id );
+		$link_recipient = $subscription && self::is_gift( $subscription ) ? \get_userdata( WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) ) : null;
 		if ( $subscription && self::is_recipient( $subscription, $user_id ) ) {
 			if ( self::must_verify( $user_id ) && $link['gift'] === $subscription_id && self::is_valid_key( $subscription, $link['key'] ) ) {
 				// The key only ever reaches the recipient's inbox, so it proves access to their address.
@@ -2652,6 +2663,11 @@ final class Gift_Subscriptions {
 			\wc_add_notice( self::get_link_notice( 'link-used', (bool) $user_id ), 'notice' );
 		} elseif ( $user_id ) {
 			\wc_add_notice( self::get_link_notice( 'signed-in' ), 'notice' );
+		} elseif ( $link_recipient instanceof \WP_User && self::can_sign_in_from_link( $subscription, $link_recipient ) ) {
+			Reader_Activation::set_reader_verified( $link_recipient );
+			self::sign_in_from_link( $link_recipient );
+			\wp_safe_redirect( self::get_start_url( $subscription ) );
+			exit;
 		} elseif ( self::signs_in_with_modal( $subscription ) ) {
 			\wp_safe_redirect( self::get_sign_in_url( $subscription ) );
 			exit;

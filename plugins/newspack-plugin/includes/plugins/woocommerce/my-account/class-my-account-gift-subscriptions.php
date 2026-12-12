@@ -320,7 +320,6 @@ final class My_Account_Gift_Subscriptions {
 					<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-plan"><span class="nobr"><?php esc_html_e( 'Plan', 'newspack-plugin' ); ?></span></th>
 					<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-status"><span class="nobr"><?php esc_html_e( 'Status', 'newspack-plugin' ); ?></span></th>
 					<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-date"><span class="nobr"><?php echo esc_html_x( 'Given', 'table heading', 'newspack-plugin' ); ?></span></th>
-					<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-actions"><span class="screen-reader-text"><?php esc_html_e( 'Gift page', 'newspack-plugin' ); ?></span></th>
 				</tr>
 			</thead>
 			<tbody>
@@ -347,12 +346,13 @@ final class My_Account_Gift_Subscriptions {
 			'active' => 'published',
 			'ended'  => 'notAllowed',
 		];
-		My_Account_UI_V1::print_status( Gift_Subscriptions::get_state_modifier( $state ), $icons[ $state ] ?? $icons['ended'], Gift_Subscriptions::get_state_label( $state ) );
+		$modifier = 'ended' === $state ? My_Account_UI_V1::get_status_modifier( 'expired' ) : Gift_Subscriptions::get_state_modifier( $state );
+		My_Account_UI_V1::print_status( $modifier, $icons[ $state ] ?? $icons['ended'], Gift_Subscriptions::get_state_label( $state ) );
 	}
 
 	/**
 	 * A row of the table of gifts a reader gave. It shows only whether the gift is
-	 * paid for, waiting to be opened, opened or ended.
+	 * paid for, unopened, opened or ended.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 */
@@ -360,10 +360,15 @@ final class My_Account_Gift_Subscriptions {
 		$state     = Gift_Subscriptions::get_giver_state( $subscription );
 		$recipient = html_entity_decode( Gift_Subscriptions::get_recipient_name( $subscription ), ENT_QUOTES, 'UTF-8' );
 		$given_on  = My_Account_Donations::format_timestamp( (int) $subscription->get_time( 'date_created' ) );
+		/* translators: %s: name or email of the person the gift is for. */
+		$link_label = sprintf( __( 'View gift for %s', 'newspack-plugin' ), $recipient );
 		?>
 		<tr class="order woocommerce-orders-table__row woocommerce-orders-table__row--status-<?php echo esc_attr( $state ); ?>">
 			<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-product-name" data-title="<?php esc_attr_e( 'Recipient', 'newspack-plugin' ); ?>">
-				<?php echo esc_html( $recipient ); ?>
+				<a href="<?php echo esc_url( $subscription->get_view_order_url() ); ?>" aria-label="<?php echo esc_attr( $link_label ); ?>">
+					<?php echo esc_html( $recipient ); ?>
+					<?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?>
+				</a>
 			</td>
 			<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-plan" data-title="<?php esc_attr_e( 'Plan', 'newspack-plugin' ); ?>">
 				<?php echo esc_html( Gift_Subscriptions::get_title( $subscription ) ); ?>
@@ -373,17 +378,6 @@ final class My_Account_Gift_Subscriptions {
 			</td>
 			<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-date<?php echo $given_on ? '' : ' newspack-my-account__cell--empty'; ?>" data-title="<?php echo esc_attr_x( 'Given', 'table heading', 'newspack-plugin' ); ?>">
 				<?php echo esc_html( $given_on ); ?>
-			</td>
-			<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-actions">
-				<a href="<?php echo esc_url( $subscription->get_view_order_url() ); ?>" class="newspack-ui__link">
-					<?php esc_html_e( 'View', 'newspack-plugin' ); ?>
-					<span class="screen-reader-text">
-						<?php
-						/* translators: %s: name or email of the person the gift is for. */
-						echo esc_html( sprintf( __( 'gift for %s', 'newspack-plugin' ), $recipient ) );
-						?>
-					</span>
-				</a>
 			</td>
 		</tr>
 		<?php
