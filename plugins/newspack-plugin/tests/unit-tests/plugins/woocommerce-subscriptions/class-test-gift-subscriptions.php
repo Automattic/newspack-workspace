@@ -172,7 +172,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->email_posts = [];
 		Emails::reset_email_configs_cache();
 		delete_option( Gift_Subscriptions::ENABLE_OPTION );
-		delete_option( Gift_Subscriptions::DEFAULT_OPTION );
+		delete_option( 'woocommerce_subscriptions_gifting_default_option' );
 		reset_phpmailer_instance();
 		parent::tear_down();
 	}
@@ -482,7 +482,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		Reader_Activation::update_setting( Gift_Subscriptions::SETTING, true );
 
 		$this->assertSame( 'yes', get_option( Gift_Subscriptions::ENABLE_OPTION ) );
-		$this->assertSame( 'enabled', get_option( Gift_Subscriptions::DEFAULT_OPTION ) );
+		$this->assertFalse( get_option( 'woocommerce_subscriptions_gifting_default_option' ), 'The gifting extension\'s own default is left alone.' );
 		$this->assertTrue( Gift_Subscriptions::is_enabled() );
 		$this->assertTrue( Reader_Activation::get_setting( Gift_Subscriptions::SETTING ) );
 
@@ -1176,11 +1176,13 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 	/**
 	 * A plan can be given only when nothing about it changes what one payment
-	 * buys, and the gifting extension lets readers give it.
+	 * buys. The gifting extension's own gifting options don't apply, so a plan
+	 * the publisher never opted in to gifting can be given.
 	 */
-	public function test_limited_plans_and_plans_with_gifting_off_are_not_giftable() {
+	public function test_limited_plans_are_not_giftable_and_gifting_options_do_not_apply() {
 		Gift_Subscriptions::update_setting( true );
-		$this->assertTrue( Gift_Subscriptions::is_giftable_product( self::MONTHLY ) );
+		update_option( 'woocommerce_subscriptions_gifting_default_option', 'disabled' );
+		$this->assertTrue( Gift_Subscriptions::is_giftable_product( self::MONTHLY ), 'A plan with no gifting option of its own can be given.' );
 
 		wc_create_mock_product(
 			[
@@ -1196,9 +1198,19 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 				'meta' => [ '_subscription_gifting' => 'disabled' ],
 			]
 		);
+		wc_create_mock_product(
+			[
+				'id'   => 9716,
+				'type' => 'subscription',
+				'meta' => [ '_subscription_gifting' => '' ],
+			]
+		);
 
 		$this->assertFalse( Gift_Subscriptions::is_giftable_product( 9703 ), 'A limit would block the recipient, or the giver, from subscribing.' );
-		$this->assertFalse( Gift_Subscriptions::is_giftable_product( 9704 ) );
+		$this->assertTrue( Gift_Subscriptions::is_giftable_product( 9704 ), 'A plan with gifting turned off can still be given.' );
+		$this->assertTrue( Gift_Subscriptions::is_giftable_product( 9716 ), 'A plan with an empty gifting option can be given.' );
+		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( false, wc_get_product( 9704 ) ), 'The checkbox shows on it too.' );
+		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( false, wc_get_product( 9716 ) ) );
 	}
 
 	/**
@@ -1502,7 +1514,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 				'id'        => 9707,
 				'type'      => 'subscription_variation',
 				'parent_id' => self::MONTHLY,
-				'meta'      => [ '_subscription_gifting' => 'disabled' ],
+				'meta'      => [ '_nyp' => 'yes' ],
 			]
 		);
 		wc_create_mock_product(
@@ -1522,13 +1534,13 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A plan with no gifting option of its own follows the gifting
-	 * extension's own default, not the stored option the default reads.
+	 * A plan with no gifting option of its own can be given even when the
+	 * gifting extension's default leaves products out of gifting.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_plans_follow_the_gifting_extension_default() {
+	public function test_plans_ignore_the_gifting_extension_default() {
 		$gifting_admin = new class() {
 			/**
 			 * Whether every product can be given by default: no, in the gifting extension's settings.
@@ -1541,9 +1553,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		};
 		class_alias( get_class( $gifting_admin ), 'WCSG_Admin' );
 		Gift_Subscriptions::update_setting( true );
-		update_option( Gift_Subscriptions::DEFAULT_OPTION, 'enabled' );
 
-		$this->assertFalse( Gift_Subscriptions::is_giftable_product( self::MONTHLY ) );
+		$this->assertTrue( Gift_Subscriptions::is_giftable_product( self::MONTHLY ) );
 	}
 
 	/**
@@ -1695,7 +1706,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	/**
 	 * While gifts are on, the gifting extension's checkbox follows the gift plan
 	 * picker's rules, so it can't make a gift of a plan the picker leaves out, such as
-	 * one with a subscription limit. With gifts off, the extension decides as before.
+	 * one with a subscription limit, and shows on every plan the picker offers. With
+	 * gifts off, the extension decides as before.
 	 */
 	public function test_gift_checkbox_follows_the_gift_rules_while_gifts_are_on() {
 		Gift_Subscriptions::update_setting( true );
@@ -1711,10 +1723,11 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertFalse( Gift_Subscriptions::is_giftable_product( 9707 ), 'The gift picker leaves a limited plan out.' );
 		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( true, $limited ) );
 		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, $plan ) );
-		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( false, $plan ), 'The extension can still turn gifting off.' );
+		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( false, $plan ), 'The extension\'s own gifting options don\'t decide.' );
 
 		Gift_Subscriptions::update_setting( false );
 		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, $limited ), 'With gifts off, the extension decides.' );
+		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( false, $plan ), 'With gifts off, the extension decides.' );
 	}
 
 	/**
