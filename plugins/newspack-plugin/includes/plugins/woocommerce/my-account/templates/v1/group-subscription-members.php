@@ -52,12 +52,16 @@ $owner_id            = (int) $subscription->get_user_id();
  * of a few hundred filters without a request.
  *
  * @param string $list            'members' or 'invites'; keys the element IDs.
+ * @param int    $row_count       Rows in the table; the field is left out when there are too few to search.
  * @param string $label           Accessible label; says what the field matches on.
  * @param string $button_label    Accessible name of the search button.
  * @param string $status_template Result count announced to screen readers, with %1$d
  *                                (matching rows) and %2$d (all rows) placeholders.
  */
-$render_search_field = static function ( string $list, string $label, string $button_label, string $status_template ): void {
+$render_search_field = static function ( string $list, int $row_count, string $label, string $button_label, string $status_template ): void {
+	if ( ! Group_Subscription_MyAccount::has_search( $row_count ) ) {
+		return;
+	}
 	$input_id = 'newspack-my-account__group_subscription__search-' . $list;
 	?>
 	<form class="newspack-my-account__group_subscription__search" role="search" data-status-template="<?php echo esc_attr( $status_template ); ?>">
@@ -185,6 +189,7 @@ if ( $is_completely_empty ) :
 	<?php
 	$render_search_field(
 		'members',
+		count( $members_by_id ),
 		__( 'Search by name or email', 'newspack-plugin' ),
 		__( 'Search members', 'newspack-plugin' ),
 		/* translators: 1: number of members matching the search, 2: total number of members. */
@@ -321,6 +326,7 @@ if ( $is_completely_empty ) :
 		<?php
 		$render_search_field(
 			'invites',
+			count( $all_invites ),
 			__( 'Search by email', 'newspack-plugin' ),
 			__( 'Search invitations', 'newspack-plugin' ),
 			/* translators: 1: number of invitations matching the search, 2: total number of invitations. */

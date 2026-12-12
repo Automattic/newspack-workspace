@@ -49,6 +49,13 @@ class Group_Subscription_MyAccount {
 	const SET_MANAGER_ROLE_NONCE_ACTION = 'newspack_group_subscription_set_manager_role';
 
 	/**
+	 * Rows a members or invitations table needs before its search field is worth showing.
+	 *
+	 * @var int
+	 */
+	const SEARCH_MIN_ROWS = 11;
+
+	/**
 	 * Register hooks for the My Account group subscription UI.
 	 */
 	public static function init() {
@@ -356,6 +363,17 @@ class Group_Subscription_MyAccount {
 			'members'  => count( Group_Subscription::get_members( $subscription ) ),
 			'pending'  => $pending,
 		];
+	}
+
+	/**
+	 * Whether a table of this many rows gets a search field.
+	 *
+	 * @param int $row_count Rows in the members or invitations table.
+	 *
+	 * @return bool
+	 */
+	public static function has_search( int $row_count ): bool {
+		return $row_count >= self::SEARCH_MIN_ROWS;
 	}
 
 	/**
