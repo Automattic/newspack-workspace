@@ -234,12 +234,49 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A reader who has not verified their email gets the verify card and Sign out, with no account pages to load, and a verified reader gets the pages.
+	 */
+	public function test_drawer_has_only_the_verify_card_for_an_unverified_reader() {
+		$this->set_permalink_structure( '/%postname%/' );
+		$reader = $this->sign_in_reader();
+		update_user_meta( $reader->ID, Reader_Activation::EMAIL_VERIFIED, false );
+		$html = $this->render();
+		$this->assertStringContainsString( 'newspack-my-account__verify-card', $html );
+		$this->assertStringContainsString( '#verify_modal', $html );
+		$this->assertStringContainsString( 'newspack-my-account__sign-out-link', $html );
+		$this->assertStringNotContainsString( 'newspack-reader-account-drawer__nav', $html );
+		$this->assertStringNotContainsString( 'data-items-url', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__spinner', $html );
+		$this->assertStringNotContainsString( 'newspack-reader-account-drawer__alert', $html );
+		$this->assertStringNotContainsString( 'newspack-reader-account-drawer__list-template', $html );
+
+		update_user_meta( $reader->ID, Reader_Activation::EMAIL_VERIFIED, true );
+		$html = $this->render();
+		$this->assertStringNotContainsString( 'newspack-my-account__verify-card', $html );
+		$this->assertStringContainsString( 'newspack-reader-account-drawer__nav', $html );
+		$this->assertStringContainsString( 'data-items-url', $html );
+	}
+
+	/**
+	 * The markup the drawer's route gives a reader who signed in on the page matches the unverified drawer.
+	 */
+	public function test_markup_route_gives_an_unverified_reader_only_the_verify_card() {
+		$this->set_permalink_structure( '/%postname%/' );
+		$reader = $this->sign_in_reader();
+		update_user_meta( $reader->ID, Reader_Activation::EMAIL_VERIFIED, false );
+		$html = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/' . NEWSPACK_API_NAMESPACE . My_Account_Drawer::MARKUP_ROUTE ) )->get_data()['html'];
+		$this->assertStringContainsString( 'newspack-my-account__verify-card', $html );
+		$this->assertStringNotContainsString( 'data-items-url', $html );
+	}
+
+	/**
 	 * A signed-in reader gets a labelled drawer dialog with sign out,
 	 * and a place to load their account pages into. Building those pages is costly, so
 	 * rendering the page never does it.
 	 */
 	public function test_drawer_renders_without_building_the_account_pages() {
-		$this->sign_in_reader( [ 'first_name' => 'Avery' ] );
+		$reader = $this->sign_in_reader( [ 'first_name' => 'Avery' ] );
+		update_user_meta( $reader->ID, Reader_Activation::EMAIL_VERIFIED, true );
 		$tab_builds = $this->count_tab_builds();
 		$html       = $this->render();
 
@@ -287,6 +324,82 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	 */
 	private function request_items() {
 		return rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/' . NEWSPACK_API_NAMESPACE . My_Account_Drawer::REST_ROUTE ) );
+	}
+
+	/**
+	 * A signed-out visitor's page says where to fetch the drawer once they sign in on
+	 * it, unless the drawer is off.
+	 */
+	public function test_signed_out_page_points_to_the_drawer_markup() {
+		$url = rest_url( NEWSPACK_API_NAMESPACE . My_Account_Drawer::MARKUP_ROUTE );
+		$this->assertSame( $url, My_Account_Drawer::get_markup_url() );
+
+		add_filter( 'newspack_my_account_drawer_enabled', '__return_false' );
+		$this->assertSame( '', My_Account_Drawer::get_markup_url() );
+		remove_filter( 'newspack_my_account_drawer_enabled', '__return_false' );
+
+		Reader_Activation::update_setting( My_Account_Drawer::SETTING, false );
+		$this->assertSame( '', My_Account_Drawer::get_markup_url() );
+		Reader_Activation::update_setting( My_Account_Drawer::SETTING, true );
+
+		$this->sign_in_reader();
+		$this->assertSame( '', My_Account_Drawer::get_markup_url() );
+	}
+
+	/**
+	 * A page without the sign-in modal has no way to sign in on it, so it never
+	 * fetches the drawer.
+	 */
+	public function test_page_without_the_sign_in_modal_does_not_point_to_the_drawer_markup() {
+		add_filter( 'newspack_reader_activation_should_render_auth', '__return_false' );
+		$this->assertSame( '', My_Account_Drawer::get_markup_url() );
+		remove_filter( 'newspack_reader_activation_should_render_auth', '__return_false' );
+		$this->assertNotSame( '', My_Account_Drawer::get_markup_url() );
+	}
+
+	/**
+	 * The My Account page has no drawer, so it never fetches one.
+	 */
+	public function test_account_page_does_not_point_to_the_drawer_markup() {
+		if ( My_Account::woocommerce_owns_shell() ) {
+			$this->markTestSkipped( 'WooCommerce is active; native path not exercised.' );
+		}
+		$this->go_to( get_permalink( $this->account_page_id ) );
+		$this->assertSame( '', My_Account_Drawer::get_markup_url() );
+	}
+
+	/**
+	 * Request the drawer's markup.
+	 *
+	 * @return WP_REST_Response
+	 */
+	private function request_markup() {
+		return rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/' . NEWSPACK_API_NAMESPACE . My_Account_Drawer::MARKUP_ROUTE ) );
+	}
+
+	/**
+	 * Only a signed-in visitor gets the drawer's markup.
+	 */
+	public function test_markup_route_requires_sign_in() {
+		$this->assertSame( 401, $this->request_markup()->get_status() );
+	}
+
+	/**
+	 * A reader who signed in on the page gets the drawer the next page would render
+	 * for them, never stored by a cache, and none when the drawer is off for them.
+	 */
+	public function test_markup_route_gives_the_readers_drawer() {
+		$this->sign_in_reader();
+		$response = $this->request_markup();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'no-store, private', $response->get_headers()['Cache-Control'] );
+		$this->assertSame( $this->render(), $response->get_data()['html'] );
+		$this->assertStringContainsString( 'id="' . My_Account_Drawer::ELEMENT_ID . '"', $response->get_data()['html'] );
+
+		add_filter( 'newspack_my_account_drawer_enabled', '__return_false' );
+		$this->assertSame( '', $this->request_markup()->get_data()['html'] );
+		remove_filter( 'newspack_my_account_drawer_enabled', '__return_false' );
 	}
 
 	/**

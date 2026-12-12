@@ -2,9 +2,10 @@
 /**
  * Internal dependencies
  */
-import { SIGN_IN_MODAL_HASHES, getModalContainer, openAuthModal } from './auth-modal';
+import { SIGN_IN_MODAL_HASHES, VERIFY_MODAL_HASH, getModalContainer, openAuthModal } from './auth-modal';
+import { openAccountVerification } from './account-verification';
 import { openVerificationModal as openVerificationModalImpl } from './verification-modal';
-import { getAccountDrawer, initAccountDrawer } from './account-drawer';
+import { getAccountDrawer, initAccountDrawer, loadAccountDrawer } from './account-drawer';
 
 import { domReady } from '../utils';
 
@@ -39,6 +40,13 @@ window.newspackRAS.push( readerActivation => {
 			}
 
 			const currentHash = window.location.hash.replace( '#', '' );
+			if ( VERIFY_MODAL_HASH === currentHash ) {
+				if ( ev ) {
+					ev.preventDefault();
+				}
+				openAccountVerification( readerActivation as Parameters< typeof openAccountVerification >[ 0 ] );
+				return;
+			}
 			// Both #signin_modal and #register_modal open the unified form. The form decides
 			// signin vs register server-side based on whether the submitted email already
 			// belongs to an account, so the two hashes are functionally equivalent here.
@@ -119,6 +127,9 @@ window.newspackRAS.push( readerActivation => {
 		 */
 		function handleReaderChanges() {
 			const reader = ( window.newspackReaderActivation as NewspackReaderActivation ).getReader();
+			if ( reader?.authenticated && newspack_ras_config.account_drawer_url ) {
+				loadAccountDrawer( newspack_ras_config.account_drawer_url as string, newspack_ras_config.account_url as string );
+			}
 			const accountLinks = document.querySelectorAll( '.newspack-reader__account-link' );
 			if ( accountLinks?.length ) {
 				accountLinks.forEach( link => {

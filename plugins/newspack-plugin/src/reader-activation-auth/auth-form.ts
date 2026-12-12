@@ -262,7 +262,9 @@ window.newspackRAS.push( function ( readerActivation ) {
 					// verification step. Resolving the flow here would report success to the
 					// opener while the verification modal is up, and modal checkout answers
 					// that by opening the checkout over it.
-					if ( reader?.authenticated && formAction !== 'success' && ! form.isVerifying ) {
+					// A modal opened for a reader who is already signed in, to verify their email, has
+					// nothing to resolve until they enter the code.
+					if ( reader?.authenticated && formAction !== 'success' && ! form.isVerifying && ! container.config?.verifyingAccount ) {
 						form.endLoginFlow( null, 200 );
 					}
 				}, 1000 );
@@ -528,9 +530,10 @@ window.newspackRAS.push( function ( readerActivation ) {
 							callback( message, data );
 						}
 					} else {
-						let labels = newspack_reader_activation_labels.signin;
+						let labels: Record< string, string > = ( container.config?.labels?.signin ||
+							newspack_reader_activation_labels.signin ) as Record< string, string >;
 						if ( data?.registered ) {
-							labels = newspack_reader_activation_labels.register;
+							labels = newspack_reader_activation_labels.register as Record< string, string >;
 						}
 						container.setFormAction( 'success' );
 						( container.querySelector( '.success-title' ) as HTMLElement ).innerHTML = labels.success_title || '';

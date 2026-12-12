@@ -414,3 +414,109 @@ describe( 'account pages', () => {
 		expect( payment.style.display ).toBe( hides ? 'none' : '' );
 	} );
 } );
+
+describe( 'drawer for a reader who signs in on the page', () => {
+	const DRAWER_URL = 'https://example.test/wp-json/newspack/v1/my-account/drawer';
+	const NONCE_URL = 'https://example.test/wp-admin/admin-ajax.php?action=newspack_reader_nonce';
+	const DRAWER_HTML = `<dialog id="newspack-reader-account-drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed"><div class="newspack-ui__modal"></div></dialog>`;
+
+	/**
+	 * Answer the nonce request, then the drawer request.
+	 *
+	 * @param {Object} drawer The drawer response: its body, or a failing status.
+	 */
+	function mockRequests( drawer = { body: { html: DRAWER_HTML } } ) {
+		global.fetch = jest.fn( url =>
+			Promise.resolve(
+				url === NONCE_URL
+					? { ok: true, status: 200, json: () => Promise.resolve( { nonce: 'fresh-nonce', user_id: 7 } ) }
+					: { ok: ! drawer.status, status: drawer.status || 200, json: () => Promise.resolve( drawer.body || {} ) }
+			)
+		);
+	}
+
+	let loadAccountDrawer;
+
+	beforeEach( () => {
+		jest.isolateModules( () => {
+			( { loadAccountDrawer } = require( './account-drawer' ) );
+		} );
+		window.newspack_reader_data = { nonce_url: NONCE_URL, nonce: 'signed-out-nonce' };
+		window.newspackUI.setupModal = jest.fn( modal => modal.setAttribute( 'data-drawer-ready', '' ) );
+		document.body.innerHTML = `<a class="newspack-reader__account-link" href="${ ACCOUNT_URL }">My Account</a>`;
+	} );
+
+	afterEach( () => {
+		delete window.newspackUI.setupModal;
+		delete window.newspack_reader_data;
+	} );
+
+	it( 'adds the drawer with the reader’s nonce, sets it up, and opens it from the account link', async () => {
+		mockRequests();
+		const drawer = await loadAccountDrawer( DRAWER_URL, ACCOUNT_URL );
+
+		expect( global.fetch ).toHaveBeenCalledTimes( 2 );
+		expect( global.fetch.mock.calls[ 0 ][ 0 ] ).toBe( NONCE_URL );
+		expect( global.fetch.mock.calls[ 1 ][ 0 ] ).toBe( DRAWER_URL );
+		expect( global.fetch.mock.calls[ 1 ][ 1 ].headers[ 'X-WP-Nonce' ] ).toBe( 'fresh-nonce' );
+		expect( window.newspack_reader_data.nonce ).toBe( 'fresh-nonce' );
+		expect( drawer ).toBe( getDrawer() );
+		expect( window.newspackUI.setupModal ).toHaveBeenCalledWith( drawer );
+
+		const event = click( document.querySelector( '.newspack-reader__account-link' ) );
+		expect( event.defaultPrevented ).toBe( true );
+		expect( drawer.dataset.state ).toBe( 'open' );
+	} );
+
+	it( 'asks once while a request is out, and not at all once the page has the drawer', async () => {
+		mockRequests();
+		const first = loadAccountDrawer( DRAWER_URL, ACCOUNT_URL );
+		const second = loadAccountDrawer( DRAWER_URL, ACCOUNT_URL );
+		expect( second ).toBe( first );
+		await first;
+		await loadAccountDrawer( DRAWER_URL, ACCOUNT_URL );
+
+		expect( global.fetch ).toHaveBeenCalledTimes( 2 );
+		expect( document.querySelectorAll( '#newspack-reader-account-drawer' ) ).toHaveLength( 1 );
+	} );
+
+	it( 'leaves the account link going to the page when the drawer is off for the reader, and asks once', async () => {
+		mockRequests( { body: { html: '' } } );
+		expect( await loadAccountDrawer( DRAWER_URL, ACCOUNT_URL ) ).toBeNull();
+
+		expect( getDrawer() ).toBeNull();
+		expect( click( document.querySelector( '.newspack-reader__account-link' ) ).defaultPrevented ).toBe( false );
+
+		global.fetch.mockClear();
+		expect( await loadAccountDrawer( DRAWER_URL, ACCOUNT_URL ) ).toBeNull();
+		expect( global.fetch ).not.toHaveBeenCalled();
+	} );
+
+	it( 'tries again after a failed request', async () => {
+		mockRequests( { status: 403 } );
+		expect( await loadAccountDrawer( DRAWER_URL, ACCOUNT_URL ) ).toBeNull();
+		expect( getDrawer() ).toBeNull();
+
+		mockRequests();
+		expect( await loadAccountDrawer( DRAWER_URL, ACCOUNT_URL ) ).toBe( getDrawer() );
+	} );
+
+	it.each( [
+		[ 'without a nonce', () => Promise.resolve( { user_id: 7 } ) ],
+		[ 'as something other than JSON', () => Promise.reject( new SyntaxError( 'Unexpected token' ) ) ],
+	] )( 'keeps the account link going to the page when the nonce response comes %s', async ( _, json ) => {
+		global.fetch = jest.fn( () => Promise.resolve( { ok: true, status: 200, json } ) );
+		expect( await loadAccountDrawer( DRAWER_URL, ACCOUNT_URL ) ).toBeNull();
+
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+		expect( getDrawer() ).toBeNull();
+		expect( click( document.querySelector( '.newspack-reader__account-link' ) ).defaultPrevented ).toBe( false );
+	} );
+
+	it( 'asks for nothing without the newspack-ui script to set the drawer up', async () => {
+		delete window.newspackUI.setupModal;
+		mockRequests();
+		expect( await loadAccountDrawer( DRAWER_URL, ACCOUNT_URL ) ).toBeNull();
+		expect( global.fetch ).not.toHaveBeenCalled();
+	} );
+} );

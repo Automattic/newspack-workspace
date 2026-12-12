@@ -596,6 +596,40 @@ class Test_Subscribers_Wizard_Subscriber_Detail_Endpoint extends WP_UnitTestCase
 	}
 
 	/**
+	 * A one-seat subscription is not a group for its reader, but it is still the
+	 * reader's paid plan, so their row and profile show it exactly once, among the
+	 * groups, where admins find every subscription with group features on.
+	 */
+	public function test_one_seat_subscription_is_listed_once() {
+		$this->login_admin();
+		$owner_id = $this->create_reader( 'One seat owner' );
+		$group    = $this->create_group_subscription( $owner_id );
+		$one_seat = static function ( $settings ) {
+			$settings['pricing_mode'] = Group_Subscription_Settings::PRICING_MODE_PER_SEAT;
+			$settings['limit']        = 1;
+			return $settings;
+		};
+		add_filter( 'newspack_group_subscription_settings', $one_seat );
+
+		$request = new WP_REST_Request( 'GET', '/newspack/v1/wizard/newspack-subscribers/subscribers' );
+		$request->set_param( 'search', 'One seat owner' );
+		$row     = rest_get_server()->dispatch( $request )->get_data()['items'][0];
+		$profile = $this->dispatch( $owner_id )->get_data();
+		$is_group = Group_Subscription::is_group( $group );
+
+		remove_filter( 'newspack_group_subscription_settings', $one_seat );
+
+		$this->assertFalse( $is_group, 'Precondition: one seat is not a group.' );
+		foreach ( [
+			'row'     => $row,
+			'profile' => $profile,
+		] as $where => $subscriber ) {
+			$ids = array_merge( array_column( $subscriber['subscriptions'], 'id' ), array_column( $subscriber['groups'], 'id' ) );
+			$this->assertSame( [ $group->get_id() ], $ids, "The $where should list the one-seat subscription once." );
+		}
+	}
+
+	/**
 	 * The counterpart to the lean-list pin: the single-profile read DOES hydrate
 	 * the billing keys the cards need, on both arrays. Together the two tests pin
 	 * the exact boundary the $detailed flag draws.

@@ -178,6 +178,7 @@ final class Reader_Activation {
 			'account_url'                => My_Account::get_endpoint_url(),
 			'exit_link_page_role'        => My_Account::get_exit_link_page_role(),
 			'exit_link_story_url'        => My_Account::get_exit_link_story_url(),
+			'account_drawer_url'         => My_Account_Drawer::get_markup_url(),
 			'is_ras_enabled'             => self::is_enabled(),
 			'verify_new_reader_accounts' => self::show_post_registration_verification(),
 			'verification_url'           => \admin_url( 'admin-ajax.php' ),
@@ -185,6 +186,14 @@ final class Reader_Activation {
 		];
 
 		$script_data = array_merge( $script_data, Reader_Registration::get_script_data() );
+
+		$account_return_url = My_Account_Sign_In_Redirect::get_sign_in_return_url();
+		if ( \is_user_logged_in() && '' !== $account_return_url ) {
+			$script_data['account_return_url'] = $account_return_url;
+			if ( My_Account_Sign_In_Redirect::reader_must_verify() ) {
+				$script_data['account_verification_nonce'] = \wp_create_nonce( 'newspack_reader_registration_verification' );
+			}
+		}
 
 		if ( Recaptcha::can_use_captcha() ) {
 			$recaptcha_version                = Recaptcha::get_setting( 'version' );
@@ -331,12 +340,16 @@ final class Reader_Activation {
 					'create_account'  => __( 'Create an account', 'newspack-plugin' ),
 					'register'        => __( 'Sign in to an existing account', 'newspack-plugin' ),
 					'go_back'         => __( 'Go back', 'newspack-plugin' ),
-					'set_password'    => __( 'Set a password (optional)', 'newspack-plugin' ),
+					'set_password'    => __( 'Add a password (optional)', 'newspack-plugin' ),
+				],
+				'verify_modal'             => [
+					'title'         => __( 'Verify your email address', 'newspack-plugin' ),
+					'success_title' => __( 'Your email address is verified.', 'newspack-plugin' ),
 				],
 				'register'                 => [
 					'title'               => __( 'Create an account', 'newspack-plugin' ),
 					'success_title'       => __( 'Success! Your account was created and you’re signed in.', 'newspack-plugin' ),
-					'success_description' => __( 'In the future, you’ll sign in with a magic link, or a code sent to your email. If you’d rather use a password, you can set one below.', 'newspack-plugin' ),
+					'success_description' => __( 'In the future, you’ll sign in with a magic link, or a code sent to your email. If you’d rather use a password, you can add one below.', 'newspack-plugin' ),
 				],
 				'verify'                   => __( 'Thank you for verifying your account!', 'newspack-plugin' ),
 				'magic_link'               => __( 'Please check your inbox for an authentication link.', 'newspack-plugin' ),

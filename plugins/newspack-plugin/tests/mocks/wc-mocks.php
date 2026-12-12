@@ -3169,14 +3169,19 @@ if ( ! function_exists( 'get_woocommerce_currency' ) ) {
  */
 function woocommerce_wp_text_input( $field ) {
 	global $post;
-	$value = $field['value'] ?? ( $post ? get_post_meta( $post->ID, $field['id'] ?? '', true ) : '' );
+	$value      = $field['value'] ?? ( $post ? get_post_meta( $post->ID, $field['id'] ?? '', true ) : '' );
+	$attributes = '';
+	foreach ( (array) ( $field['custom_attributes'] ?? [] ) as $attribute => $attribute_value ) {
+		$attributes .= ' ' . esc_attr( $attribute ) . '="' . esc_attr( $attribute_value ) . '"';
+	}
 	printf(
-		'<p class="form-field %1$s"><label for="%2$s">%3$s</label><input type="text" id="%2$s" name="%4$s" value="%5$s" /></p>',
+		'<p class="form-field %1$s"><label for="%2$s">%3$s</label><input type="text" id="%2$s" name="%4$s" value="%5$s"%6$s /></p>',
 		esc_attr( $field['wrapper_class'] ?? '' ),
 		esc_attr( $field['id'] ?? '' ),
 		esc_html( $field['label'] ?? '' ),
 		esc_attr( $field['name'] ?? ( $field['id'] ?? '' ) ),
-		esc_attr( $value )
+		esc_attr( $value ),
+		$attributes // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
 	);
 }
 /**

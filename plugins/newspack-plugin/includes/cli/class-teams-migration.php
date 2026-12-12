@@ -2294,7 +2294,7 @@ class Teams_Migration {
 		$raw_sub_id = (int) \get_post_meta( $team_id, '_subscription_id', true );
 		if ( $raw_sub_id ) {
 			$subscription = \wcs_get_subscription( $raw_sub_id );
-			if ( $subscription && 'active' === $subscription->get_status() && Group_Subscription::is_group_subscription( $subscription ) ) {
+			if ( $subscription && 'active' === $subscription->get_status() && ! empty( Group_Subscription_Settings::get_subscription_settings( $subscription )['enabled'] ) ) {
 				return array_merge( self::NO_REUSE, [ 'subscription' => $subscription ] );
 			}
 		}
@@ -2376,7 +2376,8 @@ class Teams_Migration {
 			// subscriptions on it, and the caller has to hear about it rather than pass
 			// over it and duplicate the team's group.
 			$marked_team_id = (int) $subscription->get_meta( self::MIGRATED_TEAM_ID_META_KEY );
-			$is_group_sub   = Group_Subscription::is_group_subscription( $subscription );
+			// The setting, not is_group(): a one-seat group is still the team's to reuse and resize.
+			$is_group_sub = ! empty( Group_Subscription_Settings::get_subscription_settings( $subscription )['enabled'] );
 			if ( ! $is_group_sub && $marked_team_id !== $team_id ) {
 				continue;
 			}

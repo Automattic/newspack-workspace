@@ -67,6 +67,7 @@ class Group_Subscription_MyAccount {
 		add_filter( 'woocommerce_get_query_vars', [ __CLASS__, 'add_group_endpoint' ] );
 		add_action( 'woocommerce_account_' . self::GROUP_ENDPOINT . '_endpoint', [ __CLASS__, 'resolve_group_landing' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'redirect_legacy_manage_members' ] );
+		add_action( 'template_redirect', [ __CLASS__, 'redirect_one_seat_group_page' ] );
 		add_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'inject_member_group_subscriptions' ], 15, 2 );
 		add_filter( 'map_meta_cap', [ __CLASS__, 'grant_group_member_view_order_cap' ], 15, 4 );
 		// Remove a departing user from their group memberships before WooCommerce
@@ -220,6 +221,28 @@ class Group_Subscription_MyAccount {
 	 */
 	public static function render_group_picker( $managed ) {
 		\wc_get_template( 'myaccount/group-picker.php', [ 'managed' => $managed ] );
+	}
+
+	/**
+	 * Send the owner of a one-seat subscription from its group page to the subscription
+	 * itself, since one seat is not a group and has no group page. Anyone else falls
+	 * through to resolve_group_landing()'s own handling.
+	 *
+	 * Runs on template_redirect, before any output, for the same reason as
+	 * redirect_legacy_manage_members().
+	 */
+	public static function redirect_one_seat_group_page() {
+		global $wp;
+		$subscription_id = absint( $wp->query_vars[ self::GROUP_ENDPOINT ] ?? 0 );
+		if ( ! $subscription_id || ! is_user_logged_in() ) {
+			return;
+		}
+		$subscription = WooCommerce_Subscriptions::sanitize_subscription( $subscription_id );
+		if ( ! $subscription || get_current_user_id() !== (int) $subscription->get_user_id() || Group_Subscription::is_group( $subscription ) ) {
+			return;
+		}
+		wp_safe_redirect( $subscription->get_view_order_url() );
+		exit;
 	}
 
 	/**
@@ -474,28 +497,17 @@ class Group_Subscription_MyAccount {
 	 * The heading and line of a group page that has no members and no invitations yet. Capacity
 	 * goes in the line, so the page shows no seats meter while the group is empty.
 	 *
-	 * @param array{used: int, capacity: int|null, free: int|null, people: int, members: int, pending: int} $seats            Seats, from get_seats().
-	 * @param bool                                                                                          $is_active        Whether the group's subscription is active.
-	 * @param bool                                                                                          $can_change_seats Whether the reader can add seats, from can_change_seats().
+	 * @param array{used: int, capacity: int|null, free: int|null, people: int, members: int, pending: int} $seats     Seats, from get_seats().
+	 * @param bool                                                                                          $is_active Whether the group's subscription is active.
 	 *
 	 * @return array{heading: string, text: string} Unescaped text; `text` is empty only for an inactive group.
 	 */
-	public static function get_empty_group_copy( array $seats, bool $is_active, bool $can_change_seats = false ): array {
+	public static function get_empty_group_copy( array $seats, bool $is_active ): array {
 		$group_label_lower = Group_Subscription::get_label_lower( 'singular' );
 		if ( ! $is_active ) {
 			return [
 				'heading' => __( "You haven't added anyone yet", 'newspack-plugin' ),
 				'text'    => '',
-			];
-		}
-		if ( self::is_full( $seats ) ) {
-			return [
-				'heading' => sprintf(
-					/* translators: %s: lowercase singular group label, such as "group" or "team". */
-					__( 'Your %s has no free seats', 'newspack-plugin' ),
-					$group_label_lower
-				),
-				'text'    => trim( __( 'Your subscription only covers you.', 'newspack-plugin' ) . ' ' . self::get_free_seat_advice( $seats, $can_change_seats ) ),
 			];
 		}
 		$heading = sprintf(
@@ -778,13 +790,15 @@ class Group_Subscription_MyAccount {
 	 * @param string          $success_message Success message to display.
 	 */
 	private static function redirect( $result, $redirect_url, $active_tab, $success_message ): never {
+		// add_query_arg() doesn't encode values, and an unencoded `+`, as in a plus address,
+		// would read back as a space.
 		$query_args = [
 			'activeTab' => $active_tab,
-			'message'   => $success_message,
+			'message'   => rawurlencode( $success_message ),
 		];
 		if ( is_wp_error( $result ) ) {
 			$query_args['is_error'] = true;
-			$query_args['message'] = $result->get_error_message();
+			$query_args['message']  = rawurlencode( $result->get_error_message() );
 		} else {
 			$query_args['is_success'] = true;
 		}
@@ -797,14 +811,23 @@ class Group_Subscription_MyAccount {
 	/**
 	 * Handle the invite member form submission.
 	 */
-	public static function handle_invite_member() {
+	public static function handle_invite_member(): never {
 		check_admin_referer( self::INVITE_NONCE_ACTION );
 		[ $subscription_id, $redirect_url ] = self::get_subscription_context();
 		self::verify_permission( $subscription_id, $redirect_url, 'invites' );
 		self::verify_active( $subscription_id, $redirect_url, 'invites' );
 
-		$email  = filter_input( INPUT_POST, 'newspack-group-subscription-invite-email', FILTER_SANITIZE_EMAIL ) ?? '';
-		$invite = Group_Subscription_Invite::generate_invite( $subscription_id, $email, true, Group_Subscription_Invite::SOURCE_MY_ACCOUNT );
+		// The invite field takes a list, which the page's script sends to the review step
+		// instead. A list that reaches this handler anyway would lose its separators, or a
+		// `Name <address>` its brackets, to the email filter and could fuse into one
+		// valid-looking address, so it is refused. Separators around a single address are
+		// only trimmed.
+		$typed  = isset( $_POST['newspack-group-subscription-invite-email'] ) ? wp_unslash( $_POST['newspack-group-subscription-invite-email'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only checked for separators here; FILTER_SANITIZE_EMAIL and is_email() clean the address that is used.
+		$typed  = trim( (string) $typed, " \t\n\r\0\x0B,;" );
+		$email  = (string) filter_var( $typed, FILTER_SANITIZE_EMAIL );
+		$invite = preg_match( '/[\s,;<>]/', $typed )
+			? new \WP_Error( 'newspack_group_subscription_invite_several_emails', __( 'Enter one email address at a time.', 'newspack-plugin' ) )
+			: Group_Subscription_Invite::generate_invite( $subscription_id, $email, true, Group_Subscription_Invite::SOURCE_MY_ACCOUNT );
 
 		self::redirect(
 			$invite,

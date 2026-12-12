@@ -1,5 +1,6 @@
 /* globals newspack_reader_activation_labels */
 export const SIGN_IN_MODAL_HASHES = [ 'signin_modal', 'register_modal' ];
+export const VERIFY_MODAL_HASH = 'verify_modal';
 import { getInitialFocus, isVisible } from '../newspack-ui/js/focus';
 import type { AuthContainerElement, AuthModalElement, ActionItemElement } from './types';
 
@@ -205,7 +206,7 @@ export function openAuthModal( config: NewspackAuthModalConfig = {} ) {
 	}
 
 	/** Remove the modal hash from the URL if any. */
-	if ( SIGN_IN_MODAL_HASHES.includes( window.location.hash.replace( '#', '' ) ) ) {
+	if ( [ ...SIGN_IN_MODAL_HASHES, VERIFY_MODAL_HASH ].includes( window.location.hash.replace( '#', '' ) ) ) {
 		history.pushState( '', document.title, window.location.pathname + window.location.search );
 	}
 }

@@ -25,6 +25,12 @@ final class My_Account_Drawer {
 	const REST_ROUTE = '/my-account/drawer-items';
 
 	/**
+	 * REST route, under NEWSPACK_API_NAMESPACE, that gives the drawer's markup to a
+	 * reader who signed in on a page that was rendered for them signed out.
+	 */
+	const MARKUP_ROUTE = '/my-account/drawer';
+
+	/**
 	 * Object cache group for a reader's My Account pages.
 	 */
 	const CACHE_GROUP = 'newspack';
@@ -86,6 +92,35 @@ final class My_Account_Drawer {
 				'permission_callback' => 'is_user_logged_in',
 			]
 		);
+		\register_rest_route(
+			NEWSPACK_API_NAMESPACE,
+			self::MARKUP_ROUTE,
+			[
+				'methods'             => \WP_REST_Server::READABLE,
+				'callback'            => [ __CLASS__, 'api_get_markup' ],
+				'permission_callback' => 'is_user_logged_in',
+			]
+		);
+	}
+
+	/**
+	 * The drawer's markup, for a reader who signed in without leaving the page, so
+	 * the account link opens the drawer rather than the My Account page. Empty when
+	 * the drawer is off for them. Never cached, as it carries the reader's own
+	 * details and nonces.
+	 *
+	 * @return \WP_REST_Response
+	 */
+	public static function api_get_markup(): \WP_REST_Response {
+		$html = '';
+		if ( self::is_available() ) {
+			ob_start();
+			self::print_markup();
+			$html = (string) ob_get_clean();
+		}
+		$response = new \WP_REST_Response( [ 'html' => $html ] );
+		$response->header( 'Cache-Control', 'no-store, private' );
+		return $response;
 	}
 
 	/**
@@ -132,12 +167,11 @@ final class My_Account_Drawer {
 	}
 
 	/**
-	 * The signed-in reader's My Account pages and alerts, from the object cache when they
-	 * were built for this reader in this language and sign-in session, with alerts and the
-	 * Overview on or off as now, within the last five minutes. The session matters because an alert's
-	 * button can carry a nonce that only works in the session that built it. Changes the busting hooks don't catch, like joining a group
-	 * subscription or a card coming within reach of its expiry, show after that. Only
-	 * ever for the signed-in user, as the account menu filters read the current user.
+	 * The signed-in reader's My Account pages and alerts, cached per reader and sign-in
+	 * session because an alert's button can carry a nonce that only works in the session
+	 * that built it. Rebuilt after five minutes or when a busting hook fires, so changes
+	 * those hooks don't catch show up after that. Only ever for the signed-in user, as the
+	 * account menu filters read the current user.
 	 *
 	 * @return array{items: array<string, array{label: string, url: string}>, sign_out: ?string, alert: ?array}
 	 */
@@ -238,19 +272,54 @@ final class My_Account_Drawer {
 	 * @return bool
 	 */
 	public static function should_render(): bool {
-		if ( \is_admin() || ! \is_user_logged_in() || ! Reader_Activation::is_enabled() ) {
+		return \is_user_logged_in() && self::is_available_on_page();
+	}
+
+	/**
+	 * Where a signed-out visitor's page can fetch the drawer from once they sign in
+	 * without leaving it, or an empty string when the page would have no drawer for
+	 * them. The page is the same for every signed-out visitor, so it can be cached.
+	 *
+	 * @return string
+	 */
+	public static function get_markup_url(): string {
+		if ( \is_user_logged_in() || ! self::is_available_on_page() ) {
+			return '';
+		}
+		return \rest_url( NEWSPACK_API_NAMESPACE . self::MARKUP_ROUTE );
+	}
+
+	/**
+	 * Whether the current page gets the drawer once someone is signed in.
+	 *
+	 * @return bool
+	 */
+	private static function is_available_on_page(): bool {
+		if ( \is_admin() || ! Reader_Activation::should_render_auth_modal() || My_Account::is_account_page() ) {
 			return false;
 		}
-		if ( ! Reader_Activation::should_render_auth_modal() ) {
-			return false;
-		}
-		if ( My_Account::is_account_page() || empty( My_Account::get_endpoint_url() ) ) {
+		return self::is_available();
+	}
+
+	/**
+	 * Whether Audience Management, the My Account page and the setting give the
+	 * drawer, whatever the page.
+	 *
+	 * @return bool
+	 */
+	private static function is_available(): bool {
+		if ( ! Reader_Activation::is_enabled() || empty( My_Account::get_endpoint_url() ) ) {
 			return false;
 		}
 		/**
 		 * Filters whether signed-in readers get the My Account drawer. It starts as the
 		 * My Account Side Panel setting, and has the final say. When false, the account
 		 * link and the My Account button go to the My Account page.
+		 *
+		 * It also runs with no one signed in, to decide whether a page can load the
+		 * drawer once a visitor signs in on it. A callback that decides per reader
+		 * should return true then; the drawer's route runs it again for the reader
+		 * who signed in.
 		 *
 		 * @param bool $should_render Whether to render the drawer.
 		 */
@@ -328,6 +397,13 @@ final class My_Account_Drawer {
 		if ( function_exists( 'batcache_cancel' ) ) {
 			\batcache_cancel();
 		}
+		self::print_markup();
+	}
+
+	/**
+	 * Print the drawer's markup for the signed-in user.
+	 */
+	private static function print_markup(): void {
 		?>
 		<dialog id="<?php echo \esc_attr( self::ELEMENT_ID ); ?>" class="newspack-ui newspack-ui__modal-container newspack-ui__modal-container--drawer newspack-reader-account-drawer" data-state="closed" aria-label="<?php \esc_attr_e( 'My Account', 'newspack-plugin' ); ?>">
 			<div class="newspack-ui__modal-container__overlay"></div>
@@ -339,34 +415,36 @@ final class My_Account_Drawer {
 					</button>
 				</header>
 				<section class="newspack-ui__modal__content">
-					<div class="newspack-reader-account-drawer__alert" hidden></div>
-					<nav
-						class="newspack-reader-account-drawer__nav"
-						aria-label="<?php \esc_attr_e( 'Account pages', 'newspack-plugin' ); ?>"
-						data-items-url="<?php echo \esc_url( \rest_url( NEWSPACK_API_NAMESPACE . self::REST_ROUTE ) ); ?>"
-						data-nonce="<?php echo \esc_attr( \wp_create_nonce( 'wp_rest' ) ); ?>"
-						data-account-url="<?php echo \esc_url( My_Account::get_endpoint_url() ); ?>"
-						data-account-label="<?php \esc_attr_e( 'My Account', 'newspack-plugin' ); ?>"
-					>
-						<div class="newspack-ui__spinner">
-							<span></span>
-							<p class="screen-reader-text"><?php \esc_html_e( 'Loading…', 'newspack-plugin' ); ?></p>
-						</div>
-					</nav>
-					<template class="newspack-reader-account-drawer__list-template">
-						<?php
-						$nav_items = [
-							[
-								'url'        => '',
-								'label'      => '',
-								'classes'    => 'woocommerce-MyAccount-navigation-link',
-								'is_current' => false,
-							],
-						];
-						include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/navigation-list.php';
-						?>
-					</template>
-					<?php My_Account_Alerts::print_drawer_templates(); ?>
+					<?php if ( ! My_Account_Sign_In_Redirect::print_verify_card() ) : ?>
+						<div class="newspack-reader-account-drawer__alert" hidden></div>
+						<nav
+							class="newspack-reader-account-drawer__nav"
+							aria-label="<?php \esc_attr_e( 'Account pages', 'newspack-plugin' ); ?>"
+							data-items-url="<?php echo \esc_url( \rest_url( NEWSPACK_API_NAMESPACE . self::REST_ROUTE ) ); ?>"
+							data-nonce="<?php echo \esc_attr( \wp_create_nonce( 'wp_rest' ) ); ?>"
+							data-account-url="<?php echo \esc_url( My_Account::get_endpoint_url() ); ?>"
+							data-account-label="<?php \esc_attr_e( 'My Account', 'newspack-plugin' ); ?>"
+						>
+							<div class="newspack-ui__spinner">
+								<span></span>
+								<p class="screen-reader-text"><?php \esc_html_e( 'Loading…', 'newspack-plugin' ); ?></p>
+							</div>
+						</nav>
+						<template class="newspack-reader-account-drawer__list-template">
+							<?php
+							$nav_items = [
+								[
+									'url'        => '',
+									'label'      => '',
+									'classes'    => 'woocommerce-MyAccount-navigation-link',
+									'is_current' => false,
+								],
+							];
+							include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/navigation-list.php';
+							?>
+						</template>
+						<?php My_Account_Alerts::print_drawer_templates(); ?>
+					<?php endif; ?>
 				</section>
 				<footer class="newspack-reader-account-drawer__footer">
 					<?php

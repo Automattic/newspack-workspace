@@ -484,114 +484,126 @@ function keepSelect2InDialogs() {
 	} );
 }
 
-domReady( function () {
-	keepSelect2InDialogs();
+const modalsSetUp = new WeakSet< HTMLElement >();
 
-	const modals = [ ...document.querySelectorAll< NewspackModalElement >( '.newspack-ui__modal-container' ) ];
+/**
+ * Set a newspack-ui modal up. The page's modals are set up once the page is ready;
+ * a script that adds one later sets it up through window.newspackUI.setupModal().
+ *
+ * @param modal The modal container.
+ */
+export function setupModal( modal: NewspackModalElement ) {
+	if ( modalsSetUp.has( modal ) ) {
+		return;
+	}
+	modalsSetUp.add( modal );
 
-	modals.forEach( modal => {
-		// Assumed present in every modal container; the fetch-button handlers below rely on it.
-		const content = modal.querySelector( '.newspack-ui__modal__content' ) as Element;
-		const closeButtons = [ ...modal.querySelectorAll( '.newspack-ui__modal__close' ) ];
+	// Assumed present in every modal container; the fetch-button handlers below rely on it.
+	const content = modal.querySelector( '.newspack-ui__modal__content' ) as Element;
+	const closeButtons = [ ...modal.querySelectorAll( '.newspack-ui__modal__close' ) ];
 
-		if ( isDrawer( modal ) ) {
-			setupDrawer( modal );
-		} else {
-			setupSheetDrag( modal );
-		}
-		// Set up mutation observer for automatic overlay management
-		setupModalObserver( modal );
+	if ( isDrawer( modal ) ) {
+		setupDrawer( modal );
+	} else {
+		setupSheetDrag( modal );
+	}
+	// Set up mutation observer for automatic overlay management
+	setupModalObserver( modal );
 
-		modal
-			.querySelectorAll< HTMLElement >( '.newspack-ui__modal, .newspack-ui__modal__steps' )
-			.forEach( scroller => observeScrollEdges( scroller, 'y' ) );
+	modal
+		.querySelectorAll< HTMLElement >( '.newspack-ui__modal, .newspack-ui__modal__steps' )
+		.forEach( scroller => observeScrollEdges( scroller, 'y' ) );
 
-		closeButtons.forEach( closeButton => {
-			closeButton.addEventListener( 'click', e => {
-				e.preventDefault();
-				modal.setAttribute( 'data-state', 'closed' );
-			} );
+	closeButtons.forEach( closeButton => {
+		closeButton.addEventListener( 'click', e => {
+			e.preventDefault();
+			modal.setAttribute( 'data-state', 'closed' );
 		} );
+	} );
 
-		// Form-submit modals: show the loading state on the submit button while the
-		// form submits. A form that intercepts its own submit owns its button, so this
-		// only marks submits that go ahead, once every listener has had its say. A form
-		// that keeps the page, like one posting into an iframe, is released when its
-		// modal opens again. Covers both shapes: form IS the modal content, or form
-		// lives inside a content section.
-		modal.querySelectorAll( 'form.newspack-ui__modal__content, .newspack-ui__modal__content form' ).forEach( modalForm => {
-			modalForm.addEventListener( 'submit', event => {
-				const submitButton = modalForm.querySelector< HTMLElement >( 'button[type="submit"]' );
-				setTimeout( () => {
-					if ( submitButton && ! event.defaultPrevented ) {
-						setButtonLoading( submitButton, true );
-						handedOffButtons.add( submitButton );
-					}
-				} );
-			} );
-		} );
-
-		const fetchButtons = [ ...modal.querySelectorAll( '[data-fetch]' ) ];
-		fetchButtons.forEach( fetchButton => {
-			fetchButton.addEventListener( 'click', e => {
-				if ( isButtonLoading( fetchButton ) ) {
-					e.preventDefault();
-					return;
-				}
-				const fetchData: ModalFetchPayload = JSON.parse( fetchButton.getAttribute( 'data-fetch' ) as string );
-				if ( fetchData.url && fetchData.nonce ) {
-					const fetchContent = fetchButton.closest( '.newspack-ui__modal__content' ) || content;
-					const errors = fetchContent.querySelector( '.newspack-ui__notice--error' );
-					if ( errors ) {
-						errors.parentElement!.removeChild( errors );
-					}
-					e.preventDefault();
-					setButtonLoading( fetchButton, true );
-					fetch( fetchData.url, {
-						method: fetchData.method,
-						body: JSON.stringify( fetchData.body || {} ),
-						headers: {
-							'X-WP-Nonce': fetchData.nonce,
-						},
-					} )
-						.then( async response => {
-							const json: { error?: string; message?: string } = await response.json();
-							if ( ! response.ok || json.error ) {
-								throw new Error( json.message || json.error || 'An error occurred. Please try again.' );
-							}
-							return json;
-						} )
-						.then( () => {
-							if ( fetchData.snackbar ) {
-								modal.setAttribute( 'data-state', 'closed' );
-								const message = fetchData.snackbar;
-								requestAnimationFrame( () => notices.createNotice( message ) );
-								return;
-							}
-							if ( fetchData.next && ! showStep( modal, fetchData.next ) ) {
-								const nextModal = document.getElementById( `newspack-my-account__${ fetchData.next }` );
-								if ( nextModal ) {
-									modal.setAttribute( 'data-state', 'closed' );
-									nextModal.setAttribute( 'data-state', 'open' );
-								}
-							}
-						} )
-						.catch( error => {
-							const errorsDiv = document.createElement( 'div' );
-							errorsDiv.textContent = error?.message || 'An error occurred.';
-							errorsDiv.classList.add( 'newspack-ui__notice', 'newspack-ui__notice--error' );
-							const errorIcon = getNoticeIcon( 'error' );
-							if ( errorIcon ) {
-								errorsDiv.prepend( errorIcon );
-							}
-							errorsDiv.setAttribute( 'role', 'alert' );
-							fetchContent.insertBefore( errorsDiv, fetchContent.firstChild );
-						} )
-						.finally( () => {
-							setButtonLoading( fetchButton, false );
-						} );
+	// Form-submit modals: show the loading state on the submit button while the
+	// form submits. A form that intercepts its own submit owns its button, so this
+	// only marks submits that go ahead, once every listener has had its say. A form
+	// that keeps the page, like one posting into an iframe, is released when its
+	// modal opens again. Covers both shapes: form IS the modal content, or form
+	// lives inside a content section.
+	modal.querySelectorAll( 'form.newspack-ui__modal__content, .newspack-ui__modal__content form' ).forEach( modalForm => {
+		modalForm.addEventListener( 'submit', event => {
+			const submitButton = modalForm.querySelector< HTMLElement >( 'button[type="submit"]' );
+			setTimeout( () => {
+				if ( submitButton && ! event.defaultPrevented ) {
+					setButtonLoading( submitButton, true );
+					handedOffButtons.add( submitButton );
 				}
 			} );
 		} );
 	} );
+
+	const fetchButtons = [ ...modal.querySelectorAll( '[data-fetch]' ) ];
+	fetchButtons.forEach( fetchButton => {
+		fetchButton.addEventListener( 'click', e => {
+			if ( isButtonLoading( fetchButton ) ) {
+				e.preventDefault();
+				return;
+			}
+			const fetchData: ModalFetchPayload = JSON.parse( fetchButton.getAttribute( 'data-fetch' ) as string );
+			if ( fetchData.url && fetchData.nonce ) {
+				const fetchContent = fetchButton.closest( '.newspack-ui__modal__content' ) || content;
+				const errors = fetchContent.querySelector( '.newspack-ui__notice--error' );
+				if ( errors ) {
+					errors.parentElement!.removeChild( errors );
+				}
+				e.preventDefault();
+				setButtonLoading( fetchButton, true );
+				fetch( fetchData.url, {
+					method: fetchData.method,
+					body: JSON.stringify( fetchData.body || {} ),
+					headers: {
+						'X-WP-Nonce': fetchData.nonce,
+					},
+				} )
+					.then( async response => {
+						const json: { error?: string; message?: string } = await response.json();
+						if ( ! response.ok || json.error ) {
+							throw new Error( json.message || json.error || 'An error occurred. Please try again.' );
+						}
+						return json;
+					} )
+					.then( () => {
+						if ( fetchData.snackbar ) {
+							modal.setAttribute( 'data-state', 'closed' );
+							const message = fetchData.snackbar;
+							requestAnimationFrame( () => notices.createNotice( message ) );
+							return;
+						}
+						if ( fetchData.next && ! showStep( modal, fetchData.next ) ) {
+							const nextModal = document.getElementById( `newspack-my-account__${ fetchData.next }` );
+							if ( nextModal ) {
+								modal.setAttribute( 'data-state', 'closed' );
+								nextModal.setAttribute( 'data-state', 'open' );
+							}
+						}
+					} )
+					.catch( error => {
+						const errorsDiv = document.createElement( 'div' );
+						errorsDiv.textContent = error?.message || 'An error occurred.';
+						errorsDiv.classList.add( 'newspack-ui__notice', 'newspack-ui__notice--error' );
+						const errorIcon = getNoticeIcon( 'error' );
+						if ( errorIcon ) {
+							errorsDiv.prepend( errorIcon );
+						}
+						errorsDiv.setAttribute( 'role', 'alert' );
+						fetchContent.insertBefore( errorsDiv, fetchContent.firstChild );
+					} )
+					.finally( () => {
+						setButtonLoading( fetchButton, false );
+					} );
+			}
+		} );
+	} );
+}
+
+domReady( function () {
+	keepSelect2InDialogs();
+	document.querySelectorAll< NewspackModalElement >( '.newspack-ui__modal-container' ).forEach( setupModal );
 } );

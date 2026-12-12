@@ -781,8 +781,9 @@ class Subscriptions_Tiers {
 	 * @param bool        $current                   Whether the product should have the "current" badge.
 	 * @param bool        $selected                  Whether the product should be checked.
 	 * @param int         $seats_ceiling             Seats the current plan already holds, so its radio advertises the same widened maximum as the seats field. 0 for every card but the current one.
+	 * @param int         $seats_kept                Seats a switching one-seat subscription pays for, which every tier's minimum gives way to. 0 otherwise.
 	 */
-	private static function render_product_card( $product, $show_variation_attributes = false, $current = false, $selected = false, $seats_ceiling = 0 ) {
+	private static function render_product_card( $product, $show_variation_attributes = false, $current = false, $selected = false, $seats_ceiling = 0, $seats_kept = 0 ) {
 		// A name-your-price product has no fixed price to print — get_price() is
 		// empty, so wcs_price_string() would render a bare "/ month" — and the
 		// amount is carried by the form's own input instead.
@@ -836,6 +837,9 @@ class Subscriptions_Tiers {
 		// on plan), and only a per-seat, bounded tier has a maximum to raise.
 		if ( $seats && $current && $seats_ceiling > 0 && $seats['max'] > 0 ) {
 			$seats['max'] = max( $seats['max'], $seats_ceiling );
+		}
+		if ( $seats && $seats_kept > 0 ) {
+			$seats['min'] = min( $seats['min'], $seats_kept );
 		}
 
 		?>
@@ -1106,6 +1110,9 @@ class Subscriptions_Tiers {
 		$line_product_id  = $line_product ? $line_product->get_id() : 0;
 		$staying_on_plan  = $line_product_id && $selected_product && $line_product_id === $selected_product->get_id();
 		$seats_ceiling    = $staying_on_plan && $line_seats && $line_quantity ? $line_quantity : 0;
+		// A one-seat subscription keeps its seat on a switch, even below a tier's minimum
+		// (see Group_Subscription_Seats::get_kept_seats()).
+		$seats_kept = $switch_data ? Group_Subscription_Seats::get_kept_seats( $switch_data['subscription'] ) : 0;
 
 		// Start from the seats the reader already pays for when that line sells
 		// seats, otherwise from the tier's own minimum — then hold it inside the
@@ -1113,6 +1120,9 @@ class Subscriptions_Tiers {
 		$seats_original = $line_seats && $line_quantity ? $line_quantity : '';
 		$seats_value    = null;
 		if ( $seats_field ) {
+			if ( $seats_kept > 0 ) {
+				$seats_field['min'] = min( $seats_field['min'], $seats_kept );
+			}
 			$seats_field['min'] = max( $seats_field['min'], $seats_floor );
 			if ( $seats_field['max'] > 0 ) {
 				$seats_field['max'] = max( $seats_field['max'], $seats_ceiling, $seats_field['min'] );
@@ -1173,7 +1183,7 @@ class Subscriptions_Tiers {
 									self::render_nyp_product_card( $products[0], $products[0] === $current_product, $switch_data );
 								} else {
 									foreach ( $products as $product ) {
-										self::render_product_card( $product, false, $switch_data && $product === $current_product, $product === $selected_product, $seats_ceiling );
+										self::render_product_card( $product, false, $switch_data && $product === $current_product, $product === $selected_product, $seats_ceiling, $seats_kept );
 									}
 								}
 								?>
@@ -1186,7 +1196,7 @@ class Subscriptions_Tiers {
 			if ( ! $should_render_tabs ) {
 				foreach ( $tiers as $products ) {
 					foreach ( $products as $product ) {
-						self::render_product_card( $product, true, $switch_data && $product === $current_product, $product === $selected_product, $seats_ceiling );
+						self::render_product_card( $product, true, $switch_data && $product === $current_product, $product === $selected_product, $seats_ceiling, $seats_kept );
 					}
 				}
 			}

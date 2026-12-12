@@ -163,7 +163,9 @@ function process_verification_request() {
 		\wp_send_json_error( __( 'User is not a reader or is already verified', 'newspack-plugin' ) );
 	}
 
-	$otp_sent = \Newspack\Magic_Link::send_email( $current_user );
+	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The nonce is checked above.
+	$redirect_to = \Newspack\My_Account_Sign_In_Redirect::get_return_url_from_query( \wp_unslash( $_POST ) );
+	$otp_sent    = \Newspack\Magic_Link::send_email( $current_user, $redirect_to );
 	if ( \is_wp_error( $otp_sent ) ) {
 		\wp_send_json_error( $otp_sent->get_error_message() );
 	}
