@@ -833,7 +833,7 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A group gift's page shows its seats to the giver and to the recipient, and the link
+	 * A group gift's page shows its size to the giver and its usage to the recipient, and the link
 	 * to the group page only to the recipient once the gift is started.
 	 */
 	public function test_group_gift_page_shows_group_details_by_viewer() {
@@ -852,7 +852,8 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 		$group_url = Group_Subscription_MyAccount::get_group_url( $gift );
 
 		$giver = $page( $this->giver_id );
-		$this->assertStringContainsString( '1 of 4 seats used', $giver );
+		$this->assertStringContainsString( '4 seats', $giver );
+		$this->assertStringNotContainsString( 'seats used', $giver, 'The giver sees the plan’s size, not its usage.' );
 		$this->assertStringNotContainsString( $group_url, $giver );
 
 		$before = $page( $this->recipient_id );

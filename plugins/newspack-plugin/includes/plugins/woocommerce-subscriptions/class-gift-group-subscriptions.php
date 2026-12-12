@@ -448,10 +448,11 @@ final class Gift_Group_Subscriptions {
 
 	/**
 	 * The group details a group gift's page shows a reader, as a group subscription's page
-	 * shows them: the seats, and for its manager once it is handed over, the link to the
+	 * shows them: the seats used, and for its manager once it is handed over, the link to the
 	 * group page, after the group's name when it has one of its own, since the plan's name
-	 * is already the page's title. Everyone else, the giver included, sees the seats alone. Until the gift is
-	 * handed over, one seat is counted as taken, since it is the recipient's.
+	 * is already the page's title. The giver sees only the plan's size, since how many
+	 * seats are used is the recipient's business. Until the gift is handed over, one seat is
+	 * counted as taken, since it is the recipient's.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @param int              $user_id      The reader looking at it.
@@ -482,10 +483,23 @@ final class Gift_Group_Subscriptions {
 			return implode( ' <span aria-hidden="true">&middot;</span> ', $parts );
 		}
 		$seats = Group_Subscription_MyAccount::get_seats( $subscription );
-		if ( ! self::is_handed_over( $subscription ) ) {
-			$seats['used'] = max( 1, $seats['used'] );
+		if ( ! Gift_Subscriptions::is_giver( $subscription, $user_id ) ) {
+			if ( ! self::is_handed_over( $subscription ) ) {
+				$seats['used'] = max( 1, $seats['used'] );
+			}
+			return \esc_html( Group_Subscription_MyAccount::get_seats_label( $seats ) );
 		}
-		return \esc_html( Group_Subscription_MyAccount::get_seats_label( $seats ) );
+		$capacity = $seats['capacity'];
+		if ( null === $capacity ) {
+			return \esc_html__( 'Unlimited seats', 'newspack-plugin' );
+		}
+		return \esc_html(
+			sprintf(
+				/* translators: %s: number of seats in the group */
+				_n( '%s seat', '%s seats', $capacity, 'newspack-plugin' ),
+				number_format_i18n( $capacity )
+			)
+		);
 	}
 
 	/**
