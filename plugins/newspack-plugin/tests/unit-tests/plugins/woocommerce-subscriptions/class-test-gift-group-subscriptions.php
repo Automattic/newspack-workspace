@@ -676,6 +676,53 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An admin saving a handed-over gift keeps its recipient, though the recipient is also
+	 * its customer, which WooCommerce Subscriptions' recipient save refuses. Other
+	 * subscriptions still go through that save.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_admin_save_keeps_a_handed_over_gifts_recipient() {
+		$gifting_admin = new class() {
+			/**
+			 * IDs of the subscriptions the recipient save ran for.
+			 *
+			 * @var int[]
+			 */
+			public static $saved = [];
+
+			/**
+			 * Remove the recipient of a subscription whose recipient is its customer, as the
+			 * gifting extension's recipient save does.
+			 *
+			 * @param int $post_id Subscription ID.
+			 */
+			public static function save_subscription_recipient_meta( $post_id ) {
+				self::$saved[] = $post_id;
+				$subscription  = wcs_get_subscription( $post_id );
+				if ( (int) $subscription->get_meta( '_recipient_user' ) === (int) $subscription->get_customer_id() ) {
+					$subscription->delete_meta_data( '_recipient_user' );
+					unset( WCS_Gifting::$recipients[ $post_id ] );
+				}
+			}
+		};
+		class_alias( get_class( $gifting_admin ), 'WCSG_Admin' );
+		add_action( 'woocommerce_process_shop_order_meta', 'WCSG_Admin::save_subscription_recipient_meta', 50, 2 );
+		$waiting = $this->create_waiting_gift();
+		$gift    = $this->create_waiting_gift();
+		Gift_Subscriptions::activate( $gift );
+		$this->assertTrue( Gift_Group_Subscriptions::is_handed_over( $gift ) );
+
+		do_action( 'woocommerce_process_shop_order_meta', $waiting->get_id(), $waiting );
+		do_action( 'woocommerce_process_shop_order_meta', $gift->get_id(), $gift );
+
+		$this->assertSame( [ $waiting->get_id() ], WCSG_Admin::$saved );
+		$this->assertSame( (string) $this->recipient_id, (string) $gift->get_meta( '_recipient_user' ) );
+		$this->assertSame( $this->recipient_id, WCS_Gifting::get_recipient_user( $gift ) );
+	}
+
+	/**
 	 * Making the recipient the owner of a group gift that wasn't handed over hands it to
 	 * them, rather than leaving the giver in the group.
 	 */

@@ -42,6 +42,7 @@ final class Gift_Group_Subscriptions {
 		\add_filter( 'wp_privacy_personal_data_exporters', [ __CLASS__, 'register_giver_exporter' ] );
 		\add_filter( 'woocommerce_order_actions', [ __CLASS__, 'add_order_action' ], 10, 2 );
 		\add_action( 'woocommerce_order_action_' . self::ORDER_ACTION, [ __CLASS__, 'hand_over_from_admin' ] );
+		\add_action( 'woocommerce_process_shop_order_meta', [ __CLASS__, 'keep_recipient_on_admin_save' ], 49 );
 	}
 
 	/**
@@ -341,6 +342,20 @@ final class Gift_Group_Subscriptions {
 			0,
 			true
 		);
+	}
+
+	/**
+	 * Keep the recipient of a handed-over gift when an admin saves it. Its recipient is
+	 * also its customer, which WooCommerce Subscriptions' recipient save refuses: it would
+	 * remove the recipient and report an error.
+	 *
+	 * @param int $order_id ID of the order or subscription being saved.
+	 */
+	public static function keep_recipient_on_admin_save( $order_id ): void {
+		$subscription = function_exists( 'wcs_get_subscription' ) ? \wcs_get_subscription( $order_id ) : null;
+		if ( $subscription instanceof \WC_Subscription && self::is_handed_over( $subscription ) ) {
+			\remove_action( 'woocommerce_process_shop_order_meta', 'WCSG_Admin::save_subscription_recipient_meta', 50 );
+		}
 	}
 
 	/**
