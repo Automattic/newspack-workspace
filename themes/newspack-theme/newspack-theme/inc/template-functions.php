@@ -332,7 +332,7 @@ function newspack_body_classes( $classes ) {
 add_filter( 'body_class', 'newspack_body_classes' );
 
 /**
- * Adds custom class to the array of posts classes.
+ * Adds the 'entry' class to posts, and drops 'hentry' from the post being viewed on single views.
  *
  * @param string[] $classes An array of post class names.
  * @param string[] $css_class An array of additional class names added to the post.
@@ -344,7 +344,8 @@ function newspack_post_classes( $classes, $css_class = [], $post_id = 0 ) {
 	// On single posts and pages the title, byline and date print outside the element
 	// that gets post_class(), so 'hentry' would point microformat readers at the wrong
 	// title (or none). Drop it for the post being viewed; other loops keep it.
-	if ( is_singular() && (int) $post_id === get_queried_object_id() ) {
+	// image.php prints its title inside the article, so image attachments keep it.
+	if ( is_singular() && (int) $post_id === get_queried_object_id() && ! wp_attachment_is_image( $post_id ) ) {
 		$classes = array_values( array_diff( $classes, [ 'hentry' ] ) );
 	}
 
