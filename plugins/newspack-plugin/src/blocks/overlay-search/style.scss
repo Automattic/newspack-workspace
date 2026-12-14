@@ -50,7 +50,7 @@
 
 	.newspack-overlay-search__content {
 		width: 100%;
-		max-width: var(--wp--style--global--content-size, 632px);
+		max-width: var(--wp--style--global--content-size, 800px);
 		margin: 0 auto;
 		transform: translateY(calc(-1 * var(--wp--preset--spacing--30, 1rem)));
 		transition: transform motion.$duration-modal motion.$ease-out;

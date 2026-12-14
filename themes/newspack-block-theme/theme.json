@@ -377,11 +377,11 @@
 				"85": "4rem"
 			},
 			"width": {
-				"x-small": "300px",
-				"small": "410px",
-				"medium": "632px",
-				"large": "964px",
-				"x-large": "1296px"
+				"x-small": "280px",
+				"small": "384px",
+				"medium": "592px",
+				"large": "800px",
+				"x-large": "1216px"
 			}
 		}
 	},
