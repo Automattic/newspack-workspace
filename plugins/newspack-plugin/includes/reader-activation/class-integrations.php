@@ -105,6 +105,9 @@ class Integrations {
 		require_once __DIR__ . '/integrations/class-form-capture.php';
 		require_once __DIR__ . '/integrations/class-gravity-forms.php';
 		require_once __DIR__ . '/integrations/class-push-log.php';
+		require_once __DIR__ . '/integrations/class-webhook-log.php';
+		require_once __DIR__ . '/integrations/class-webhook-result.php';
+		require_once __DIR__ . '/integrations/class-webhooks.php';
 
 		add_action( 'init', [ __CLASS__, 'register_integrations' ], 5 );
 		add_action( 'init', [ __CLASS__, 'register_my_account_endpoints' ], 6 );
@@ -122,9 +125,12 @@ class Integrations {
 		add_action( self::HEALTH_CHECK_CRON_HOOK, [ __CLASS__, 'run_health_checks' ] );
 		add_filter( 'newspack_data_events_handler_action_group', [ __CLASS__, 'filter_handler_action_group' ], 10, 3 );
 		add_filter( 'newspack_action_scheduler_group_labels', [ __CLASS__, 'register_group_labels' ] );
+		add_filter( 'newspack_email_configs', [ __CLASS__, 'add_reader_created_email_configs' ], 20 );
 
 		Integrations\Contact_Cron::init();
 		Integrations\Push_Log::init();
+		Integrations\Webhook_Log::init();
+		Integrations\Webhooks::init();
 	}
 
 	/**
@@ -335,13 +341,56 @@ class Integrations {
 			$gravity_forms->maybe_enable_on_upgrade();
 		}
 
-		// Let each integration register its data event handlers.
+		// Let each integration register its data event handlers, and declare
+		// its webhook endpoints. Endpoints are declared by disabled integrations
+		// too: the route answers and logs a request either way.
 		foreach ( self::$integrations as $integration ) {
 			$integration->register_handlers();
+			$integration->register_webhooks();
 		}
 
 		// Mark integrations as registered.
 		self::$integrations_registered = true;
+	}
+
+	/**
+	 * Register the email of each enabled integration that asked for its own
+	 * email for the readers its webhooks create.
+	 *
+	 * Each is the Verification email under another name: the same default
+	 * content and the same placeholders, so the publisher can word it for the
+	 * integration and either can be sent in place of the other.
+	 *
+	 * @param array $configs Email configs.
+	 * @return array
+	 */
+	public static function add_reader_created_email_configs( $configs ) {
+		$verification = is_array( $configs ) ? ( $configs[ \Newspack\Reader_Activation_Emails::EMAIL_TYPES['VERIFICATION'] ] ?? null ) : null;
+		if ( ! is_array( $verification ) ) {
+			return $configs;
+		}
+		foreach ( self::$integrations as $integration ) {
+			$type = $integration->get_reader_created_email_type();
+			if ( '' === $type || ! self::is_enabled( $integration->get_id() ) ) {
+				continue;
+			}
+			$name             = $integration->get_name();
+			$configs[ $type ] = array_merge(
+				$verification,
+				[
+					'name'                => $type,
+					/* translators: %s: integration name. */
+					'label'               => sprintf( __( 'Account created by %s', 'newspack-plugin' ), $name ),
+					/* translators: %s: integration name. */
+					'description'         => sprintf( __( 'Email sent to a reader whose account was created by a webhook from %s.', 'newspack-plugin' ), $name ),
+					/* translators: %s: integration name. */
+					'editor_notice'       => sprintf( __( 'This email will be sent to a reader when a webhook from %s creates their account.', 'newspack-plugin' ), $name ),
+					/* translators: %s: integration name. */
+					'trigger_description' => sprintf( __( 'Sent when a webhook from %s creates a reader account.', 'newspack-plugin' ), $name ),
+				]
+			);
+		}
+		return $configs;
 	}
 
 	/**
@@ -541,6 +590,7 @@ class Integrations {
 				'settings'                 => $integration->get_settings_config(),
 				'required_plugins'         => $integration->get_required_plugins(),
 				'guide'                    => $guide,
+				'webhooks'                 => self::get_integration_webhooks( $id ),
 			];
 		}
 
@@ -554,6 +604,42 @@ class Integrations {
 		 * @param array $result Keyed array of integration settings.
 		 */
 		return apply_filters( 'newspack_reader_activation_integration_settings', $result );
+	}
+
+	/**
+	 * Get the webhook endpoints an integration declared, as the settings
+	 * screen shows them: the URL a publisher gives the platform, and what the
+	 * integration says about the endpoint.
+	 *
+	 * @param string $integration_id The integration ID.
+	 * @return array[] {
+	 *     One entry per endpoint; empty when the integration has none.
+	 *
+	 *     @type string   $endpoint    The endpoint slug.
+	 *     @type string   $url         The endpoint's URL.
+	 *     @type string[] $methods     The HTTP methods it accepts.
+	 *     @type string   $description What it is for.
+	 *     @type string   $example     An example request body, as text. A declared array is
+	 *                                 encoded as indented JSON.
+	 * }
+	 */
+	public static function get_integration_webhooks( $integration_id ) {
+		$integration = self::get_integration( $integration_id );
+		if ( ! $integration ) {
+			return [];
+		}
+		$webhooks = [];
+		foreach ( $integration->get_webhooks() as $endpoint => $webhook ) {
+			$example    = $webhook['example'];
+			$webhooks[] = [
+				'endpoint'    => (string) $endpoint,
+				'url'         => $integration->get_webhook_url( (string) $endpoint ),
+				'methods'     => array_values( array_filter( array_map( 'trim', explode( ',', strtoupper( $webhook['methods'] ) ) ) ) ),
+				'description' => $webhook['description'],
+				'example'     => is_array( $example ) ? (string) wp_json_encode( $example, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) : $example,
+			];
+		}
+		return $webhooks;
 	}
 
 	/**
