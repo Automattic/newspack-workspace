@@ -20,6 +20,34 @@ import './editor.scss';
 
 const { addToolbarBackButton } = utils;
 
+const CANVAS_SELECTOR = 'iframe[name="editor-canvas"]';
+
+const getCanvasWrapper = (): Element | null => {
+	const iframe = document.querySelector< HTMLIFrameElement >( CANVAS_SELECTOR );
+	return ( iframe?.contentDocument ?? document ).querySelector( '.editor-styles-wrapper' );
+};
+
+/**
+ * Runs `callback` once the editor canvas wrapper exists. On WordPress 7.0+ it lives in the
+ * canvas iframe, which loads after this effect first runs.
+ *
+ * @param callback Applies attributes to the canvas wrapper.
+ * @return Cleanup for useEffect.
+ */
+const whenCanvasReady = ( callback: () => void ): ( () => void ) => {
+	if ( getCanvasWrapper() ) {
+		callback();
+		return () => {};
+	}
+	const interval = window.setInterval( () => {
+		if ( getCanvasWrapper() ) {
+			window.clearInterval( interval );
+			callback();
+		}
+	}, 100 );
+	return () => window.clearInterval( interval );
+};
+
 const styles = [
 	{ value: 'inline', label: __( 'Inline', 'newspack-plugin' ) },
 	{ value: 'overlay', label: __( 'Overlay', 'newspack-plugin' ) },
@@ -63,16 +91,19 @@ function GateEdit() {
 		addToolbarBackButton( 'admin.php?page=newspack-audience-access-control#/' );
 	}, [] );
 	useEffect( () => {
-		const wrapper = document.querySelector( '.editor-styles-wrapper' );
-		if ( ! wrapper ) {
-			return;
-		}
-		wrapper.toggleAttribute( 'data-block-theme', Boolean( newspack_content_gate.is_block_theme ) );
-		if ( meta.style === 'overlay' ) {
-			wrapper.setAttribute( 'data-overlay-size', meta.overlay_size );
-		} else {
-			wrapper.removeAttribute( 'data-overlay-size' );
-		}
+		const apply = () => {
+			const wrapper = getCanvasWrapper();
+			if ( ! wrapper ) {
+				return;
+			}
+			wrapper.toggleAttribute( 'data-block-theme', Boolean( newspack_content_gate.is_block_theme ) );
+			if ( meta.style === 'overlay' ) {
+				wrapper.setAttribute( 'data-overlay-size', meta.overlay_size );
+			} else {
+				wrapper.removeAttribute( 'data-overlay-size' );
+			}
+		};
+		return whenCanvasReady( apply );
 	}, [ meta.style, meta.overlay_size ] );
 	return (
 		<Fragment>
