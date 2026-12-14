@@ -35,7 +35,8 @@ final class Patterns {
 
 		// Clean up any remaining unwanted patterns.
 		\add_filter( 'rest_dispatch_request', [ __CLASS__, 'restrict_patterns' ], 12, 3 );
-		\add_action( 'init', [ __CLASS__, 'remove_registered_patterns' ], 999 );
+		\add_action( 'admin_init', [ __CLASS__, 'remove_registered_patterns' ], 999 );
+		\add_action( 'rest_api_init', [ __CLASS__, 'remove_registered_patterns' ], 999 );
 	}
 
 	/**
@@ -69,6 +70,26 @@ final class Patterns {
 		}
 
 		return $changes;
+	}
+
+	/**
+	 * Outputs the markup of one of the theme's template files, so a pattern can offer a
+	 * template's design without a second copy of it. Template Types patterns use this to
+	 * appear when a template is created in the Site Editor.
+	 *
+	 * @param string $name Template path under templates/, without the extension, such as `single/large-image`.
+	 */
+	public static function render_template( string $name ): void {
+		if ( ! preg_match( '#^[a-z0-9-]+(/[a-z0-9-]+)?$#', $name ) ) {
+			return;
+		}
+
+		$file = \get_theme_file_path( 'templates/' . $name . '.html' );
+		if ( ! is_readable( $file ) ) {
+			return;
+		}
+
+		echo file_get_contents( $file ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped, WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
 	}
 
 	/**
@@ -184,7 +205,9 @@ final class Patterns {
 	}
 
 	/**
-	 * Remove any registered patterns that match our blacklist.
+	 * Remove any registered patterns that match our blacklist. Reading the registry loads
+	 * every pattern file, so this only runs where patterns are listed: wp-admin and the
+	 * REST API. The front end renders only the theme's own patterns.
 	 *
 	 * @since Newspack Block Theme 1.0
 	 */
