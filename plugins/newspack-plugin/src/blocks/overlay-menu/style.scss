@@ -158,9 +158,10 @@
 
 	// ─── Panel width ──────────────────────────────────────────────────────────
 	// Sets the panel to a specific width; the 90vw cap on --left/--right takes over on narrow screens.
-	// Each size adds horizontal padding to the content-size variable so the inner content area matches.
 
 	@mixin panel-width( $var, $fallback ) {
+		--wp--style--global--content-size: var( #{$var}, #{$fallback} );
+
 		width: calc( var( --wp--preset--spacing--30, 1rem ) + var( #{$var}, #{$fallback} ) + var( --wp--preset--spacing--30, 1rem ) );
 
 		@media ( min-width: breakpoints.$tablet_width ) {
