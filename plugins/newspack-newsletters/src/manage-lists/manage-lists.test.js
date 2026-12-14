@@ -19,7 +19,7 @@ function renderList( { subscribed = false } = {} ) {
 			<input type="hidden" name="newspack_newsletters_list_action" value="${ subscribed ? 'unsubscribe' : 'subscribe' }" />
 			<button
 				type="submit"
-				class="newspack-ui__button ${ subscribed ? 'newspack-ui__button--secondary' : 'newspack-ui__button--primary' }"
+				class="newspack-ui__button ${ subscribed ? 'newspack-ui__button--secondary' : 'newspack-ui__button--outline' }"
 				aria-label="${ subscribed ? 'Unsubscribe from The Evening' : 'Sign up for The Evening' }"
 				data-subscribe-label="Sign up"
 				data-subscribe-name="Sign up for The Evening"
@@ -57,10 +57,23 @@ describe( 'submitListForm', () => {
 		expect( button.textContent ).toBe( 'Unsubscribe' );
 		expect( button.getAttribute( 'aria-label' ) ).toBe( 'Unsubscribe from The Evening' );
 		expect( button.classList.contains( 'newspack-ui__button--secondary' ) ).toBe( true );
+		expect( button.classList.contains( 'newspack-ui__button--outline' ) ).toBe( false );
 		expect( button.classList.contains( 'newspack-ui__button--loading' ) ).toBe( false );
 		expect( action.value ).toBe( 'unsubscribe' );
 		expect( createNotice ).toHaveBeenCalledWith( "You're signed up for The Evening.", 'success' );
 		expect( window.newspackRAS ).toHaveLength( 1 );
+	} );
+
+	it( 'flips the button back to Sign up after an unsubscribe', async () => {
+		const { form, button, action } = renderList( { subscribed: true } );
+		respondWith( { success: true, data: { subscribed: false, message: "You've unsubscribed from The Evening." } } );
+
+		await submitListForm( form );
+
+		expect( button.textContent ).toBe( 'Sign up' );
+		expect( button.classList.contains( 'newspack-ui__button--outline' ) ).toBe( true );
+		expect( button.classList.contains( 'newspack-ui__button--secondary' ) ).toBe( false );
+		expect( action.value ).toBe( 'subscribe' );
 	} );
 
 	it( 'keeps the button as it was and shows the error when the server refuses', async () => {

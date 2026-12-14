@@ -48,7 +48,7 @@ export const initDropdowns = ( root: Document | HTMLElement = document ) => {
 
 domReady( () => initDropdowns() );
 
-const setOpen = ( dropdown: HTMLElement, open: boolean ) => {
+export const setOpen = ( dropdown: HTMLElement, open: boolean ) => {
 	dropdown.classList.toggle( 'active', open );
 	const toggle = dropdown.querySelector( '.newspack-ui__dropdown__toggle' );
 	if ( toggle ) {

@@ -137,6 +137,15 @@ final class Newspack_Popups_AB_Dashboard {
 	const CACHE_TTL = HOUR_IN_SECONDS;
 
 	/**
+	 * How old cached counts must be before a refresh asks the provider again.
+	 * A stats source can have an hourly quota shared with other tools on the
+	 * site (Google Analytics shares one with Site Kit's dashboard), and a fetch
+	 * over a test that has run for months costs more of it than a short one.
+	 * The A/B tab's refresh message says "15 minutes" and mirrors this value.
+	 */
+	const MIN_REFRESH_AGE = 15 * MINUTE_IN_SECONDS;
+
+	/**
 	 * Days a test runs before its results stop being flagged as early.
 	 */
 	const YOUNG_TEST_DAYS = 14;
@@ -170,7 +179,7 @@ final class Newspack_Popups_AB_Dashboard {
 	 * and the flags the page shows beside them.
 	 *
 	 * @param string $test_id Test ID.
-	 * @param bool   $refresh Ask the provider again even when counts are cached.
+	 * @param bool   $refresh Ask the provider again when the cached counts are MIN_REFRESH_AGE old.
 	 * @return array|WP_Error The response array, or a 404 error for an unknown test.
 	 */
 	public static function get_stats( $test_id, $refresh = false ) {
@@ -234,7 +243,7 @@ final class Newspack_Popups_AB_Dashboard {
 			$settled_copy = true;
 			if ( $ended && self::has_settled( $test ) && ! is_wp_error( $result )
 				&& strtotime( $result['fetched_at'] ) < strtotime( $test['ended_at'] ) + self::SETTLE_SECONDS ) {
-				$fresh        = self::fetch_counts( $provider, $test, $window, true );
+				$fresh        = self::fetch_counts( $provider, $test, $window, true, true );
 				$settled_copy = ! is_wp_error( $fresh );
 				$result       = $settled_copy ? $fresh : $result;
 			}
@@ -267,7 +276,7 @@ final class Newspack_Popups_AB_Dashboard {
 			'source'      => $source,
 			'window'      => $window,
 			'variants'    => $variants,
-			'comparisons' => self::compare( $variants ),
+			'comparisons' => self::compare( $variants, $ended ? null : $window ),
 			'flags'       => self::compute_flags( $test, $variants ),
 		];
 	}
@@ -352,16 +361,16 @@ final class Newspack_Popups_AB_Dashboard {
 	 * @param Newspack_Popups_AB_Stats_Provider $provider Provider.
 	 * @param array                             $test     Test.
 	 * @param array                             $window   Window.
-	 * @param bool                              $refresh  Skip the cached copy.
+	 * @param bool                              $refresh  Skip the cached copy once it is MIN_REFRESH_AGE old.
+	 * @param bool                              $force    Skip the cached copy however recent, for the
+	 *                                                    one fetch an ended test needs before freezing.
 	 * @return array|WP_Error `[ 'counts', 'fetched_at', 'cached' ]`.
 	 */
-	private static function fetch_counts( $provider, $test, $window, $refresh ) {
-		$key = self::cache_key( $test, (string) self::provider_slug( $provider ) );
-		if ( ! $refresh ) {
-			$cached = self::read_cached_counts( $key );
-			if ( $cached ) {
-				return $cached + [ 'cached' => true ];
-			}
+	private static function fetch_counts( $provider, $test, $window, $refresh, $force = false ) {
+		$key    = self::cache_key( $test, (string) self::provider_slug( $provider ) );
+		$cached = $force ? null : self::read_cached_counts( $key );
+		if ( $cached && ( ! $refresh || ! self::is_old_enough_to_refresh( $cached['fetched_at'] ) ) ) {
+			return $cached + [ 'cached' => true ];
 		}
 		try {
 			$counts = $provider->get_counts( $test, $test['goal'], $window['start'], $window['end'] );
@@ -391,6 +400,19 @@ final class Newspack_Popups_AB_Dashboard {
 			'fetched_at' => $fetched_at,
 			'cached'     => false,
 		];
+	}
+
+	/**
+	 * Whether counts fetched at a time are old enough for a refresh to ask the
+	 * provider again. A time that can't be read counts as old enough, so a bad
+	 * cache entry can't block refreshes for the rest of its hour.
+	 *
+	 * @param mixed $fetched_at When the counts were fetched, as stored.
+	 * @return bool
+	 */
+	private static function is_old_enough_to_refresh( $fetched_at ) {
+		$time = is_string( $fetched_at ) ? strtotime( $fetched_at ) : false;
+		return false === $time || time() - $time >= self::MIN_REFRESH_AGE;
 	}
 
 	/**
@@ -431,7 +453,7 @@ final class Newspack_Popups_AB_Dashboard {
 		$variants = self::merge_counts( $test['variants'], $cached['counts']['variants'] ?? [] );
 		return [
 			'variants'    => $variants,
-			'comparisons' => self::compare( $variants ),
+			'comparisons' => self::compare( $variants, self::get_window( $test ) ),
 			'flags'       => self::compute_flags( $test, $variants ),
 		];
 	}
@@ -504,10 +526,13 @@ final class Newspack_Popups_AB_Dashboard {
 	/**
 	 * Each challenger against the control.
 	 *
-	 * @param array $variants Merged variants.
-	 * @return array Per challenger letter: `confidence`, `label`. Empty without a control.
+	 * @param array      $variants Merged variants.
+	 * @param array|null $window   The counted window of a running test, for the
+	 *                             estimate's pace; null for an ended test.
+	 * @return array Per challenger letter: `confidence`, `label`, and `estimate`
+	 *               (see estimate()). Empty without a control.
 	 */
-	private static function compare( $variants ) {
+	private static function compare( $variants, $window = null ) {
 		if ( ! isset( $variants['a'] ) ) {
 			return [];
 		}
@@ -521,9 +546,40 @@ final class Newspack_Popups_AB_Dashboard {
 			$comparisons[ $letter ] = [
 				'confidence' => $confidence,
 				'label'      => Newspack_Popups_AB_Stats::label( $confidence ),
+				'estimate'   => null === $window ? null : self::estimate( $control, $variant, $window ),
 			];
 		}
 		return $comparisons;
+	}
+
+	/**
+	 * How much longer a running comparison needs to reach each label, in
+	 * readers across both arms and in days at the pair's pace so far.
+	 *
+	 * The pace divides by every day in the window, including the newest ones
+	 * whose counts are still settling, which lengthens the days. Distinct
+	 * readers grow more slowly than days, since returning readers count once,
+	 * which shortens them. Which wins depends on the site, so the days are a
+	 * rough guide in either direction.
+	 *
+	 * @param array $control    Merged control variant.
+	 * @param array $challenger Merged challenger variant.
+	 * @param array $window     `[ 'start', 'end' ]` as Y-m-d.
+	 * @return array `directional` and `reliable`, each `[ 'readers', 'days' ]`
+	 *               or null when it can't be estimated or is already reached.
+	 */
+	private static function estimate( $control, $challenger, $window ) {
+		$days_counted = (int) round( ( strtotime( $window['end'] ) - strtotime( $window['start'] ) ) / DAY_IN_SECONDS ) + 1;
+		$pace         = ( $control['readers'] + $challenger['readers'] ) / max( 1, $days_counted );
+		$estimate     = [];
+		foreach ( [ 'directional', 'reliable' ] as $label ) {
+			$readers            = Newspack_Popups_AB_Stats::readers_to( $label, $control['readers'], $control['conversions'], $challenger['readers'], $challenger['conversions'] );
+			$estimate[ $label ] = null === $readers ? null : [
+				'readers' => $readers,
+				'days'    => $pace > 0 ? (int) max( 1, ceil( $readers / $pace ) ) : null,
+			];
+		}
+		return $estimate;
 	}
 
 	/**

@@ -7,6 +7,7 @@
  */
 import './global';
 import './account-settings';
+import './avatar';
 import './subscriptions';
 import './payment-information';
 import './orders';

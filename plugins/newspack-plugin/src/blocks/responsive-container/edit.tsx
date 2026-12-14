@@ -8,12 +8,9 @@ import { InnerBlocks, useBlockProps } from '@wordpress/block-editor';
  */
 import ViewToggle from './view-toggle';
 import { useView } from './view-state';
+import { getLegacyTemplateProps } from '../legacy-template-props';
 
 const ALLOWED_BLOCKS = [ 'newspack/responsive-container-breakpoint' ];
-const BLOCKS_TEMPLATE = [
-	[ 'newspack/responsive-container-breakpoint', { view: 'desktop' } ],
-	[ 'newspack/responsive-container-breakpoint', { view: 'mobile' } ],
-];
 
 /**
  * Edit component for the Responsive Container block.
@@ -27,10 +24,11 @@ const BLOCKS_TEMPLATE = [
  *
  * @param props          Block props.
  * @param props.clientId Block client ID.
+ * @param props.name     Block name.
  *
  * @return The block editor UI.
  */
-export default function ResponsiveContainerEdit( { clientId }: { clientId: string } ) {
+export default function ResponsiveContainerEdit( { clientId, name }: { clientId: string; name: string } ) {
 	const [ view, setView ] = useView( clientId );
 
 	const blockProps = useBlockProps( {
@@ -41,7 +39,7 @@ export default function ResponsiveContainerEdit( { clientId }: { clientId: strin
 		<>
 			<ViewToggle value={ view } onChange={ setView } />
 			<div { ...blockProps }>
-				<InnerBlocks template={ BLOCKS_TEMPLATE } templateLock="all" allowedBlocks={ ALLOWED_BLOCKS } />
+				<InnerBlocks { ...getLegacyTemplateProps( name ) } templateLock="all" allowedBlocks={ ALLOWED_BLOCKS } />
 			</div>
 		</>
 	);

@@ -263,3 +263,40 @@ declare module 'newspack-components/dist/esm/image-upload' {
 
 	export default function ImageUpload( props: ImageUploadProps ): import( 'react' ).JSX.Element;
 }
+
+/**
+ * Mirrors `packages/components/src/card-sortable-list`'s props and `CardListItem`.
+ */
+declare module 'newspack-components/dist/esm/card-sortable-list' {
+	type BadgeIntent = 'high' | 'medium' | 'low' | 'stable' | 'informational' | 'draft' | 'none';
+
+	interface CardListItemAction {
+		label: string;
+		icon?: unknown;
+		action: () => void;
+		disabled?: boolean;
+		destructive?: boolean;
+	}
+
+	interface CardListItem {
+		id: string | number;
+		title: string;
+		href?: string;
+		description?: import( 'react' ).ReactNode;
+		badge?: { label: string; intent?: BadgeIntent };
+		secondaryBadge?: { label: string; intent?: BadgeIntent; tooltip?: string };
+		toggleChecked?: boolean;
+		onToggleChange?: () => void;
+		actions?: CardListItemAction[];
+		actionsLabel?: string;
+	}
+
+	interface CardSortableListProps {
+		disabled?: boolean;
+		headingLevel?: 2 | 3 | 4 | 5 | 6;
+		items?: CardListItem[];
+		onDragCallback?: ( index: number, targetIndex: number ) => void;
+	}
+
+	export default function CardSortableList( props: CardSortableListProps ): import( 'react' ).JSX.Element;
+}

@@ -2,6 +2,15 @@
  * Components
  */
 
+.newspack-my-account__subscription-list.newspack-ui__stack,
+.newspack-my-account__overview.newspack-ui__stack,
+.newspack-my-account__overview-grid.newspack-ui__grid,
+.newspack-my-account__payment-methods.newspack-ui__grid,
+.newspack-my-account__addresses.newspack-ui__grid,
+.newspack-my-account__group-picker > .newspack-ui__grid {
+	gap: var(--newspack--my-account--card-gap);
+}
+
 .newspack-my-account {
 	.woocommerce-buttons-card {
 		clear: both;
@@ -10,4 +19,21 @@
 		gap: 0.8em;
 		margin: var(--newspack-ui-spacer-5) 0 0;
 	}
+}
+
+.newspack-my-account__title-badges {
+	align-items: center;
+	display: inline-flex;
+	gap: var(--newspack-ui-spacer-1);
+	vertical-align: middle;
+	word-spacing: normal;
+
+	> * {
+		display: flex;
+	}
+}
+
+.newspack-ui .newspack-my-account__title-badges .newspack-ui__badge.newspack-ui__badge {
+	float: none;
+	margin: 0;
 }

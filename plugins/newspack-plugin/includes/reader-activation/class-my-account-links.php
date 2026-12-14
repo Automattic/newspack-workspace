@@ -301,8 +301,20 @@ final class My_Account_Links {
 	 * @return array<int,array{label:string,url:string}>
 	 */
 	private static function get_nav_menu_items( int $id ): array {
-		$items      = [];
-		$menu_items = \wp_get_nav_menu_items( $id );
+		$items = [];
+
+		// WooCommerce rewrites the first `the_title` it sees on an account endpoint, and a classic menu item's title goes through that filter.
+		$endpoint_title_filter = false !== \has_filter( 'the_title', 'wc_page_endpoint_title' );
+		if ( $endpoint_title_filter ) {
+			\remove_filter( 'the_title', 'wc_page_endpoint_title' );
+		}
+		try {
+			$menu_items = \wp_get_nav_menu_items( $id );
+		} finally {
+			if ( $endpoint_title_filter ) {
+				\add_filter( 'the_title', 'wc_page_endpoint_title', 10, 2 );
+			}
+		}
 		foreach ( is_array( $menu_items ) ? $menu_items : [] as $menu_item ) {
 			$item = self::make_item( $menu_item->title ?? '', $menu_item->url ?? '' );
 			if ( $item ) {

@@ -176,6 +176,9 @@ final class Reader_Activation {
 			'otp_rate_interval'          => Magic_Link::RATE_INTERVAL,
 			'auth_action_result'         => Magic_Link::AUTH_ACTION_RESULT,
 			'account_url'                => My_Account::get_endpoint_url(),
+			'exit_link_page_role'        => My_Account::get_exit_link_page_role(),
+			'exit_link_story_url'        => My_Account::get_exit_link_story_url(),
+			'account_drawer_url'         => My_Account_Drawer::get_markup_url(),
 			'is_ras_enabled'             => self::is_enabled(),
 			'verify_new_reader_accounts' => self::show_post_registration_verification(),
 			'verification_url'           => \admin_url( 'admin-ajax.php' ),
@@ -183,6 +186,14 @@ final class Reader_Activation {
 		];
 
 		$script_data = array_merge( $script_data, Reader_Registration::get_script_data() );
+
+		$account_return_url = My_Account_Sign_In_Redirect::get_sign_in_return_url();
+		if ( \is_user_logged_in() && '' !== $account_return_url ) {
+			$script_data['account_return_url'] = $account_return_url;
+			if ( My_Account_Sign_In_Redirect::reader_must_verify() ) {
+				$script_data['account_verification_nonce'] = \wp_create_nonce( 'newspack_reader_registration_verification' );
+			}
+		}
 
 		if ( Recaptcha::can_use_captcha() ) {
 			$recaptcha_version                = Recaptcha::get_setting( 'version' );
@@ -226,7 +237,7 @@ final class Reader_Activation {
 			\wp_enqueue_script(
 				self::AUTH_SCRIPT_HANDLE,
 				Newspack::plugin_url() . '/dist/reader-auth.js',
-				[ self::SCRIPT_HANDLE ],
+				\wp_script_is( 'newspack-ui', 'registered' ) ? [ self::SCRIPT_HANDLE, 'newspack-ui' ] : [ self::SCRIPT_HANDLE ],
 				Newspack::asset_version( 'reader-auth' ),
 				[
 					'strategy'  => 'defer',
@@ -239,7 +250,7 @@ final class Reader_Activation {
 			\wp_enqueue_style(
 				self::AUTH_SCRIPT_HANDLE,
 				Newspack::plugin_url() . '/dist/reader-auth.css',
-				[],
+				\wp_style_is( 'newspack-ui', 'registered' ) ? [ 'newspack-ui' ] : [],
 				Newspack::asset_version( 'reader-auth' )
 			);
 		}
@@ -329,12 +340,16 @@ final class Reader_Activation {
 					'create_account'  => __( 'Create an account', 'newspack-plugin' ),
 					'register'        => __( 'Sign in to an existing account', 'newspack-plugin' ),
 					'go_back'         => __( 'Go back', 'newspack-plugin' ),
-					'set_password'    => __( 'Set a password (optional)', 'newspack-plugin' ),
+					'set_password'    => __( 'Add a password (optional)', 'newspack-plugin' ),
+				],
+				'verify_modal'             => [
+					'title'         => __( 'Verify your email address', 'newspack-plugin' ),
+					'success_title' => __( 'Your email address is verified.', 'newspack-plugin' ),
 				],
 				'register'                 => [
 					'title'               => __( 'Create an account', 'newspack-plugin' ),
 					'success_title'       => __( 'Success! Your account was created and you’re signed in.', 'newspack-plugin' ),
-					'success_description' => __( 'In the future, you’ll sign in with a magic link, or a code sent to your email. If you’d rather use a password, you can set one below.', 'newspack-plugin' ),
+					'success_description' => __( 'In the future, you’ll sign in with a magic link, or a code sent to your email. If you’d rather use a password, you can add one below.', 'newspack-plugin' ),
 				],
 				'verify'                   => __( 'Thank you for verifying your account!', 'newspack-plugin' ),
 				'magic_link'               => __( 'Please check your inbox for an authentication link.', 'newspack-plugin' ),
@@ -432,6 +447,10 @@ final class Reader_Activation {
 			'oauth_redirect_to_ras'                        => false,
 			'verify_new_reader_accounts'                   => true,
 			'my_account_links_menu'                        => '',
+			'my_account_drawer'                            => false,
+			'my_account_avatar_upload'                     => false,
+			'my_account_alerts'                            => true,
+			'my_account_overview'                          => false,
 		];
 
 		/**
@@ -1505,18 +1524,18 @@ final class Reader_Activation {
 			return;
 		}
 
-		$message = '';
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended
-		if ( isset( $_GET['reader_authenticated'] ) && isset( $_GET['message'] ) ) {
-			$message = \sanitize_text_field( $_GET['message'] );
-		}
-		// phpcs:enable
-
 		$referer           = \wp_parse_url( \wp_get_referer() );
 		$labels            = self::get_reader_activation_labels( 'signin' );
-		// If there is a redirect parameter, use it as the auth callback URL.
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$auth_callback_url = isset( $_GET['redirect'] ) ? \esc_url_raw( \wp_unslash( $_GET['redirect'] ) ) : '#';
+		$sign_in_return_url = My_Account_Sign_In_Redirect::get_sign_in_return_url();
+		if ( '' !== $sign_in_return_url ) {
+			$auth_callback_url = $sign_in_return_url;
+		} elseif ( \is_front_page() && ! My_Account::is_account_page() ) {
+			$auth_callback_url = '#';
+		} else {
+			// If there is a redirect parameter, use it as the auth callback URL.
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$auth_callback_url = isset( $_GET['redirect'] ) ? \esc_url_raw( \wp_unslash( $_GET['redirect'] ) ) : '#';
+		}
 		if ( '#' === $auth_callback_url ) {
 			if ( Renewal::is_subscriptions_page() ) {
 				// If we are on the subscriptions page, set the auth callback URL to the subscriptions page.
@@ -1613,9 +1632,6 @@ final class Reader_Activation {
 				</div>
 				<div class="response-container">
 					<div class="response">
-						<?php if ( ! empty( $message ) ) : ?>
-							<p><?php echo \esc_html( $message ); ?></p>
-						<?php endif; ?>
 					</div>
 				</div>
 				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-ui__spacing-top--5" data-action="signin pwd otp">
@@ -2219,8 +2235,8 @@ final class Reader_Activation {
 
 		// Capture UTM params before reconstructing the URL (which drops query params).
 		$registration_utm = [];
+		$query_params     = [];
 		if ( ! empty( $current_page_url['query'] ) ) {
-			$query_params = [];
 			\wp_parse_str( $current_page_url['query'], $query_params );
 			foreach ( [ 'utm_source', 'utm_medium', 'utm_campaign' ] as $utm_param ) {
 				if ( ! empty( $query_params[ $utm_param ] ) ) {
@@ -2232,8 +2248,23 @@ final class Reader_Activation {
 		if ( ! empty( $current_page_url['path'] ) ) {
 			$current_page_url = \esc_url( \home_url( $current_page_url['path'] ) );
 		}
+		$sign_in_return_url = My_Account_Sign_In_Redirect::get_return_url_from_query( $query_params );
+		if ( '' !== $sign_in_return_url ) {
+			$current_page_url = \esc_url( $sign_in_return_url );
+		}
 
 		$redirect = ! empty( $redirect_url ) ? $redirect_url : $current_page_url;
+		if ( empty( $redirect_url ) && \is_string( $current_page_url ) ) {
+			$redirect = \add_query_arg( Renewal_Payment_Link::get_link_args( $query_params ), $current_page_url );
+		}
+		if ( ! empty( $redirect_url ) ) {
+			$redirect_url_query = [];
+			\wp_parse_str( (string) \wp_parse_url( $redirect_url, PHP_URL_QUERY ), $redirect_url_query );
+			$redirect_return_url = My_Account_Sign_In_Redirect::get_return_url_from_query( $redirect_url_query );
+			if ( '' !== $redirect_return_url && ! isset( $redirect_url_query['checkout'] ) ) {
+				$redirect = $redirect_return_url;
+			}
+		}
 
 		// Honeypot trap.
 		if ( ! empty( $honeypot ) ) {
@@ -3044,6 +3075,29 @@ final class Reader_Activation {
 		}
 		return self::generate_user_nicename( $email ) === $display_name // Current construction (URL-sanitized version of the email address minus domain).
 			|| self::strip_email_domain( $email ) === $display_name;   // Legacy construction (just the email address minus domain).
+	}
+
+	/**
+	 * Whether a reader's display name is a placeholder made from their email address.
+	 *
+	 * An empty name or email counts as one. A name the reader saved on purpose does
+	 * not. Unlike reader_has_generic_display_name(), the opt-out constant does not
+	 * apply, since it only decides whether to prompt readers for a real name.
+	 *
+	 * @param \WP_User $user Reader.
+	 *
+	 * @return bool
+	 */
+	public static function has_email_derived_display_name( \WP_User $user ): bool {
+		$display_name = (string) $user->display_name;
+		$email        = (string) $user->user_email;
+		if ( '' === $display_name || '' === $email ) {
+			return true;
+		}
+		if ( \get_user_meta( $user->ID, self::READER_SAVED_GENERIC_DISPLAY_NAME, true ) ) {
+			return false;
+		}
+		return self::is_display_name_derived_from_email( $display_name, $email );
 	}
 
 	/**

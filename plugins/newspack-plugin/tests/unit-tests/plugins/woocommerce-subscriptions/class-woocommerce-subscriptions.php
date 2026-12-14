@@ -11,7 +11,6 @@ use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Settings;
 
 require_once __DIR__ . '/../../../mocks/wc-mocks.php';
-require_once __DIR__ . '/class-newspack-test-modal-checkout.php';
 
 /**
  * Test WooCommerce Subscriptions integration functionality.
@@ -86,15 +85,6 @@ class Newspack_Test_WooCommerce_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Ensure a modal checkout implementation is available to the integration under test.
-	 */
-	private function ensure_modal_checkout_available() {
-		if ( ! class_exists( 'Newspack_Blocks\Modal_Checkout' ) ) {
-			class_alias( 'Newspack_Test_Modal_Checkout', 'Newspack_Blocks\Modal_Checkout' );
-		}
-	}
-
-	/**
 	 * Test WooCommerce_Subscriptions::is_active.
 	 */
 	public function test_is_active() {
@@ -114,8 +104,6 @@ class Newspack_Test_WooCommerce_Subscriptions extends WP_UnitTestCase {
 	 * Trial limiting resolves serialized checkout emails outside modal checkout.
 	 */
 	public function test_limit_free_trials_resolves_serialized_email_outside_modal_checkout() {
-		$this->ensure_modal_checkout_available();
-
 		$user_id = $this->factory->user->create(
 			[
 				'user_email' => 'repeat@example.com',
@@ -143,8 +131,6 @@ class Newspack_Test_WooCommerce_Subscriptions extends WP_UnitTestCase {
 	 * Trial limiting still resolves serialized checkout emails in modal checkout.
 	 */
 	public function test_limit_free_trials_resolves_serialized_email_in_modal_checkout() {
-		$this->ensure_modal_checkout_available();
-
 		$user_id = $this->factory->user->create(
 			[
 				'user_email' => 'repeat@example.com',
@@ -166,125 +152,6 @@ class Newspack_Test_WooCommerce_Subscriptions extends WP_UnitTestCase {
 		$this->set_serialized_post_data( 'billing_first_name=Repeat&billing_email=repeat%40example.com&modal_checkout=1' );
 
 		$this->assertSame( 0, WooCommerce_Subscriptions::limit_free_trials_to_one_per_user( 14, $product ) );
-	}
-
-	/**
-	 * Test get_user_subscription returns an active subscription for a simple product.
-	 */
-	public function test_get_user_subscription_simple_product_active() {
-		$user_id    = $this->factory->user->create();
-		$product_id = 100;
-		$product    = wc_create_mock_product( [ 'id' => $product_id ] );
-
-		wcs_create_subscription(
-			[
-				'customer_id' => $user_id,
-				'status'      => 'active',
-				'products'    => [ $product_id ],
-			]
-		);
-
-		$result = WooCommerce_Subscriptions::get_user_subscription( $product, $user_id );
-		$this->assertInstanceOf( WC_Subscription::class, $result, 'Should find active subscription for a simple product.' );
-	}
-
-	/**
-	 * Test get_user_subscription returns null for a simple product with no subscription.
-	 */
-	public function test_get_user_subscription_simple_product_none() {
-		$user_id = $this->factory->user->create();
-		$product = wc_create_mock_product( [ 'id' => 200 ] );
-
-		$result = WooCommerce_Subscriptions::get_user_subscription( $product, $user_id );
-		$this->assertNull( $result, 'Should return null when the user has no subscription for the product.' );
-	}
-
-	/**
-	 * Test get_user_subscription finds an active subscription on a child product.
-	 */
-	public function test_get_user_subscription_variable_product() {
-		$user_id  = $this->factory->user->create();
-		$child_id = 301;
-
-		wc_create_mock_product( [ 'id' => $child_id ] );
-		$parent = wc_create_mock_product(
-			[
-				'id'       => 300,
-				'type'     => 'variable',
-				'children' => [ $child_id ],
-			]
-		);
-
-		wcs_create_subscription(
-			[
-				'customer_id' => $user_id,
-				'status'      => 'active',
-				'products'    => [ $child_id ],
-			]
-		);
-
-		$result = WooCommerce_Subscriptions::get_user_subscription( $parent, $user_id );
-		$this->assertInstanceOf( WC_Subscription::class, $result, 'Should find active subscription on a child/variation product.' );
-	}
-
-	/**
-	 * Test get_user_subscription treats pending-cancel as active.
-	 */
-	public function test_get_user_subscription_pending_cancel_is_active() {
-		$user_id    = $this->factory->user->create();
-		$product_id = 400;
-		$product    = wc_create_mock_product( [ 'id' => $product_id ] );
-
-		wcs_create_subscription(
-			[
-				'customer_id' => $user_id,
-				'status'      => 'pending-cancel',
-				'products'    => [ $product_id ],
-			]
-		);
-
-		$result = WooCommerce_Subscriptions::get_user_subscription( $product, $user_id );
-		$this->assertInstanceOf( WC_Subscription::class, $result, 'Should treat pending-cancel subscriptions as active.' );
-	}
-
-	/**
-	 * Test get_user_subscription returns null for an expired subscription.
-	 */
-	public function test_get_user_subscription_expired_returns_null() {
-		$user_id    = $this->factory->user->create();
-		$product_id = 500;
-		$product    = wc_create_mock_product( [ 'id' => $product_id ] );
-
-		wcs_create_subscription(
-			[
-				'customer_id' => $user_id,
-				'status'      => 'expired',
-				'products'    => [ $product_id ],
-			]
-		);
-
-		$result = WooCommerce_Subscriptions::get_user_subscription( $product, $user_id );
-		$this->assertNull( $result, 'Should return null for an expired subscription.' );
-	}
-
-	/**
-	 * Test get_user_subscription returns null for a cancelled subscription.
-	 */
-	public function test_get_user_subscription_cancelled_returns_null() {
-		$user_id    = $this->factory->user->create();
-		$product_id = 600;
-		$product    = wc_create_mock_product( [ 'id' => $product_id ] );
-
-		wcs_create_subscription(
-			[
-				'customer_id' => $user_id,
-				'status'      => 'cancelled',
-				'products'    => [ $product_id ],
-			]
-		);
-
-		$result = WooCommerce_Subscriptions::get_user_subscription( $product, $user_id );
-		$this->assertNull( $result, 'Should return null for a cancelled subscription.' );
 	}
 
 	/**

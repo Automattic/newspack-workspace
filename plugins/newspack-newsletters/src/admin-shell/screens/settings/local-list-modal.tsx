@@ -16,10 +16,11 @@ import { __ } from '@wordpress/i18n';
 import { notifyError } from '../../notices';
 import { errorMessage } from '../../utils/errors';
 import { getLocalListModalExtensions } from '../../../wizard-bridge/extensions';
+import { fetchSections } from './sections-api';
 import ImageUpload from 'newspack-components/dist/esm/image-upload';
 
 import type { ReactNode } from 'react';
-import type { ListKind, SubscriptionListRow } from './types';
+import type { ListKind, ListSection, SubscriptionListRow } from './types';
 
 const LOCAL_PATH = '/newspack-newsletters/v1/lists/local';
 const LISTS_PATH = '/newspack-newsletters/v1/lists';
@@ -70,8 +71,11 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 	const [ title, setTitle ] = useState( list?.title || '' );
 	const [ description, setDescription ] = useState( list?.description || '' );
 	const [ audience, setAudience ] = useState( list?.audience || '' );
+	const [ category, setCategory ] = useState( list?.category || '' );
 	const [ frequency, setFrequency ] = useState( list?.frequency || '' );
-	const [ section, setSection ] = useState( list?.section || '' );
+	const [ sectionId, setSectionId ] = useState( list?.section_id || 0 );
+	const [ sections, setSections ] = useState< ListSection[] >( [] );
+	const [ sectionsStatus, setSectionsStatus ] = useState< 'loading' | 'ready' | 'error' >( 'loading' );
 	const [ imageId, setImageId ] = useState( list?.image_id || 0 );
 	const [ imageUrl, setImageUrl ] = useState( list?.image_url || '' );
 	const [ audiences, setAudiences ] = useState< AudienceOption[] >( [] );
@@ -115,6 +119,38 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 		};
 	}, [ isEsp ] );
 
+	useEffect( () => {
+		let cancelled = false;
+		fetchSections()
+			.then( response => {
+				if ( ! cancelled ) {
+					setSections( Array.isArray( response ) ? response : [] );
+					setSectionsStatus( 'ready' );
+				}
+			} )
+			.catch( () => {
+				if ( ! cancelled ) {
+					setSectionsStatus( 'error' );
+				}
+			} );
+		return () => {
+			cancelled = true;
+		};
+	}, [] );
+
+	const sectionOptions = useMemo( () => {
+		if ( 'loading' === sectionsStatus ) {
+			return [ { label: __( 'Loading sections…', 'newspack-newsletters' ), value: String( sectionId ) } ];
+		}
+		if ( 'error' === sectionsStatus ) {
+			return [ { label: __( 'Couldn’t load the sections', 'newspack-newsletters' ), value: String( sectionId ) } ];
+		}
+		return [
+			{ label: __( 'No section', 'newspack-newsletters' ), value: '0' },
+			...sections.map( item => ( { label: item.name, value: String( item.id ) } ) ),
+		];
+	}, [ sections, sectionsStatus, sectionId ] );
+
 	const audienceOptions = useMemo( () => {
 		const options = audiences.map( a => ( { label: a.name, value: String( a.id ) } ) );
 		// Empty audience means "leave wiring untouched" server-side, so only offer it when there's no wiring to leave.
@@ -141,7 +177,7 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 		setIsBusy( true );
 		setError( '' );
 
-		const display = { frequency: frequency.trim(), section: section.trim(), image_id: imageId };
+		const display = { category: category.trim(), frequency: frequency.trim(), section_id: sectionId, image_id: imageId };
 
 		let path;
 		let method;
@@ -251,6 +287,17 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 							/>
 						) }
 						<TextControl
+							label={ __( 'Category', 'newspack-newsletters' ) }
+							help={ __(
+								'A short label shown above the list name in subscription forms, for example "Local".',
+								'newspack-newsletters'
+							) }
+							value={ category }
+							onChange={ setCategory }
+							__nextHasNoMarginBottom
+							__next40pxDefaultSize
+						/>
+						<TextControl
 							label={ __( 'Frequency', 'newspack-newsletters' ) }
 							help={ __( 'Tells readers how often to expect it, for example "Weekly".', 'newspack-newsletters' ) }
 							value={ frequency }
@@ -258,14 +305,16 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 							__nextHasNoMarginBottom
 							__next40pxDefaultSize
 						/>
-						<TextControl
-							label={ __( 'Section Heading', 'newspack-newsletters' ) }
+						<SelectControl
+							label={ __( 'Section', 'newspack-newsletters' ) }
 							help={ __(
-								'Lists with the same heading appear together on the Newsletters page in My Account. Leave empty to show this list at the top.',
+								'Puts this list under a section heading on the Newsletters page in My Account. Lists without a section appear first.',
 								'newspack-newsletters'
 							) }
-							value={ section }
-							onChange={ setSection }
+							value={ String( sectionId ) }
+							options={ sectionOptions }
+							onChange={ ( value: string ) => setSectionId( Number( value ) ) }
+							disabled={ 'ready' !== sectionsStatus }
 							__nextHasNoMarginBottom
 							__next40pxDefaultSize
 						/>
@@ -273,7 +322,7 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 							className="newspack-newsletters-local-list-modal__image-upload"
 							withMargin={ false }
 							label={ __( 'Image', 'newspack-newsletters' ) }
-							help={ __( 'Shown as a square next to the list on larger screens.', 'newspack-newsletters' ) }
+							help={ __( 'Readers see this as a square on their Newsletters page in My Account.', 'newspack-newsletters' ) }
 							image={ imageId > 0 && imageUrl ? { id: imageId, url: imageUrl } : null }
 							buttonLabel={ __( 'Upload Image', 'newspack-newsletters' ) }
 							actionLabels={ {

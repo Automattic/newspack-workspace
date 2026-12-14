@@ -38,3 +38,7 @@ li.service.share-republish .options-left svg {
 .jetpack-sharing-button__button.style-icon.share-republish {
 	background: #000;
 }
+
+svg.social-logo[data-republication-tracker-tool-icon] > :not(svg) {
+	display: none;
+}

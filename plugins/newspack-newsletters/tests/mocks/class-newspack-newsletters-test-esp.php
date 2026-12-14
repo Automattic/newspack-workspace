@@ -57,6 +57,13 @@ class Newspack_Newsletters_Test_ESP extends Newspack_Newsletters_Service_Provide
 	private static $next_read_empty = false;
 
 	/**
+	 * When set, contact-list reads fail with this error.
+	 *
+	 * @var WP_Error|null
+	 */
+	public static $read_error = null;
+
+	/**
 	 * Constructor.
 	 */
 	public function __construct() {
@@ -253,6 +260,9 @@ class Newspack_Newsletters_Test_ESP extends Newspack_Newsletters_Service_Provide
 	 * @return string[]
 	 */
 	public function get_contact_lists( $email ) {
+		if ( self::$read_error ) {
+			return self::$read_error;
+		}
 		$contacts = $this->contacts();
 		$lists    = isset( $contacts[ $email ] ) ? $contacts[ $email ] : [];
 		if ( self::$next_read_empty ) {

@@ -58,6 +58,7 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 		remove_filter( 'newspack_newsletters_subscription_list_gates', [ $this, 'report_premium_lists' ] );
 		$this->hidden_list_ids    = [];
 		$this->premium_public_ids = [];
+		unset( $_REQUEST['newspack_newsletters_subscribed'], $_REQUEST['message'], $_REQUEST['npe'] );
 		parent::tear_down();
 	}
 
@@ -718,6 +719,110 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The wrapper's classes and inline style for a Modern Grid block of two lists.
+	 *
+	 * @param array $overrides Attributes to set.
+	 * @param bool  $all_gated Whether the reader can join none of the lists.
+	 *
+	 * @return array The class list, and the style attribute or null when absent.
+	 */
+	private function render_wrapper( $overrides, $all_gated = false ) {
+		$first  = $this->get_list( 'only_mailchimp' );
+		$second = $this->get_list( 'two_settings' );
+		if ( $all_gated ) {
+			$this->hidden_list_ids = [ $first->get_id(), $second->get_id() ];
+			$overrides            += [ 'showPremium' => true ];
+		}
+		$html = $this->render(
+			$this->get_attrs(
+				$overrides + [
+					'lists'     => [ $first->get_public_id(), $second->get_public_id() ],
+					'className' => 'is-style-modern--grid',
+				]
+			)
+		);
+		preg_match( '/<div\s+class="([^"]*wp-block-newspack-newsletters-subscribe[^"]*)"[^>]*>/', $html, $wrapper );
+		preg_match( '/\sstyle="([^"]*)"/', $wrapper[0], $style );
+		return [ preg_split( '/\s+/', trim( $wrapper[1] ) ), $style[1] ?? null ];
+	}
+
+	/**
+	 * Only a count from 2 to 4 on the Modern Grid style caps the grid's columns.
+	 * Anything else, including other styles, leaves it on Auto.
+	 *
+	 * @dataProvider list_columns_provider
+	 *
+	 * @param array $overrides Block attribute overrides.
+	 * @param int   $expected  Expected columns, 0 for Auto.
+	 */
+	public function test_list_columns( $overrides, $expected ) {
+		list( $classes, $style ) = $this->render_wrapper( $overrides );
+		if ( $expected ) {
+			$this->assertContains( 'has-list-columns', $classes );
+			$this->assertSame( '--newspack-newsletters-grid-columns: ' . $expected, $style );
+		} else {
+			$this->assertNotContains( 'has-list-columns', $classes );
+			$this->assertNull( $style );
+		}
+	}
+
+	/**
+	 * Rows of [ attribute overrides, expected columns ].
+	 *
+	 * @return array
+	 */
+	public function list_columns_provider() {
+		return [
+			'unset'          => [ [], 0 ],
+			'auto'           => [ [ 'listColumns' => 0 ], 0 ],
+			'two'            => [ [ 'listColumns' => 2 ], 2 ],
+			'three'          => [ [ 'listColumns' => 3 ], 3 ],
+			'four'           => [ [ 'listColumns' => 4 ], 4 ],
+			'numeric string' => [ [ 'listColumns' => '4' ], 4 ],
+			'one'            => [ [ 'listColumns' => 1 ], 0 ],
+			'five'           => [ [ 'listColumns' => 5 ], 0 ],
+			'six'            => [ [ 'listColumns' => 6 ], 0 ],
+			'negative'       => [ [ 'listColumns' => -4 ], 0 ],
+			'float'          => [ [ 'listColumns' => 2.5 ], 0 ],
+			'large'          => [ [ 'listColumns' => 99 ], 0 ],
+			'text'           => [ [ 'listColumns' => 'abc' ], 0 ],
+			'injected css'   => [ [ 'listColumns' => '4; color: red' ], 0 ],
+			'array'          => [ [ 'listColumns' => [ 4 ] ], 0 ],
+			'null'           => [ [ 'listColumns' => null ], 0 ],
+			'modern style'   => [
+				[
+					'listColumns' => 4,
+					'className'   => 'is-style-modern',
+				],
+				0,
+			],
+			'legacy style'   => [
+				[
+					'listColumns' => 4,
+					'className'   => 'is-style-legacy',
+				],
+				0,
+			],
+			'no style'       => [
+				[
+					'listColumns' => 4,
+					'className'   => '',
+				],
+				0,
+			],
+		];
+	}
+
+	/**
+	 * The lists a reader can't join still take the count when there is no form.
+	 */
+	public function test_list_columns_applies_when_every_list_is_gated() {
+		list( $classes, $style ) = $this->render_wrapper( [ 'listColumns' => 3 ], true );
+		$this->assertContains( 'has-list-columns', $classes );
+		$this->assertSame( '--newspack-newsletters-grid-columns: 3', $style );
+	}
+
+	/**
 	 * Modern is the default style, Legacy is registered, and lists default to before.
 	 */
 	public function test_block_registers_modern_as_the_default_style() {
@@ -729,6 +834,7 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'isDefault', $styles['modern--grid'] );
 		$this->assertArrayNotHasKey( 'isDefault', $styles['legacy'] );
 		$this->assertSame( 'before', $block_type->attributes['listsPosition']['default'] );
+		$this->assertSame( 0, $block_type->attributes['listColumns']['default'] );
 	}
 
 	/**
@@ -841,5 +947,301 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 		);
 		$this->assertStringContainsString( 'has-background-color', $both );
 		$this->assertStringContainsString( 'has-text-color', $both );
+	}
+
+	/**
+	 * Error codes a no-JS submit can redirect back with, and what the reader sees.
+	 *
+	 * @return array
+	 */
+	public static function no_js_error_provider() {
+		return [
+			'invalid email'      => [ 'invalid_email', 'You must enter a valid email address.' ],
+			'no list'            => [ 'no_lists', 'You must select a list.' ],
+			'provider error'     => [ 'newspack_newsletters_mailchimp_error', 'Sorry, an error has occurred. Please try again later or contact us for support.' ],
+			'text from the link' => [ 'Your subscription has been cancelled', 'Sorry, an error has occurred. Please try again later or contact us for support.' ],
+		];
+	}
+
+	/**
+	 * After a no-JS submit fails, the block shows a message for the error code,
+	 * never the code or any other text taken from the URL.
+	 *
+	 * @dataProvider no_js_error_provider
+	 *
+	 * @param string $code     The `message` query value.
+	 * @param string $expected The message the reader should see.
+	 */
+	public function test_no_js_error_shows_a_message_for_the_code( $code, $expected ) {
+		$_REQUEST['newspack_newsletters_subscribed'] = '0';
+		$_REQUEST['message']                         = $code;
+
+		$html = $this->render( $this->get_attrs( [ 'lists' => [ $this->get_list( 'only_mailchimp' )->get_public_id() ] ] ) );
+
+		$this->assertStringContainsString( 'class="message status-400" role="alert">' . $expected . '</p>', $html );
+		$this->assertStringNotContainsString( '>' . $code . '</p>', $html );
+		$this->assertStringContainsString( 'data-status="400"', $html );
+		if ( 'invalid_email' !== $code ) {
+			$this->assertStringNotContainsString( 'aria-invalid', $html );
+		}
+	}
+
+	/**
+	 * A no-JS provider error uses the site's own reader error message, as the
+	 * JS path does.
+	 */
+	public function test_no_js_provider_error_follows_the_reader_error_filter() {
+		$_REQUEST['newspack_newsletters_subscribed'] = '0';
+		$_REQUEST['message']                         = 'newspack_newsletters_mailchimp_error';
+		$custom = function () {
+			return 'Signups are paused. <a href="/help">Get help</a><script>alert(1)</script>';
+		};
+		add_filter( 'newspack_newsletters_add_contact_reader_error_message', $custom );
+
+		$html = $this->render( $this->get_attrs( [ 'lists' => [ $this->get_list( 'only_mailchimp' )->get_public_id() ] ] ) );
+
+		remove_filter( 'newspack_newsletters_add_contact_reader_error_message', $custom );
+		$this->assertStringContainsString( '>Signups are paused. <a href="/help">Get help</a>', $html );
+		$this->assertStringNotContainsString( '<script', $html );
+	}
+
+	/**
+	 * The address a reader typed comes back into the field as typed.
+	 */
+	public function test_no_js_error_keeps_the_typed_address() {
+		$_REQUEST['newspack_newsletters_subscribed'] = '0';
+		$_REQUEST['message']                         = 'no_lists';
+		$_REQUEST['npe']                             = wp_slash( "o'brien@example.test" );
+
+		$html = $this->render( $this->get_attrs( [ 'lists' => [ $this->get_list( 'only_mailchimp' )->get_public_id() ] ] ) );
+
+		$this->assertStringContainsString( 'value="o&#039;brien@example.test"', $html );
+	}
+
+	/**
+	 * A no-JS invalid email marks the field invalid, as the JS path does.
+	 */
+	public function test_no_js_invalid_email_marks_the_field() {
+		$_REQUEST['newspack_newsletters_subscribed'] = '0';
+		$_REQUEST['message']                         = 'invalid_email';
+
+		$html = $this->render( $this->get_attrs( [ 'lists' => [ $this->get_list( 'only_mailchimp' )->get_public_id() ] ] ) );
+
+		$this->assertMatchesRegularExpression( '/<input[^>]*name="npe"[^>]*aria-invalid="true"/s', $html );
+		$this->assertMatchesRegularExpression( '/<input[^>]*name="npe"[^>]*aria-describedby="([^"]+)".*<p id="\\1"/s', $html );
+	}
+
+	/**
+	 * Both lists' public IDs, for the picker tests.
+	 *
+	 * @return string[]
+	 */
+	private function picker_lists() {
+		return [ $this->get_list( 'only_mailchimp' )->get_public_id(), $this->get_list( 'two_settings' )->get_public_id() ];
+	}
+
+	/**
+	 * With the details setting on, each card shows its category above the title
+	 * and its frequency beside the title. Off, and in Legacy, neither shows.
+	 */
+	public function test_list_details_render_only_when_enabled() {
+		$list = $this->get_list( 'only_mailchimp' );
+		$list->update(
+			[
+				'category'  => 'Statewide',
+				'frequency' => 'Monday–Friday',
+			]
+		);
+
+		$html = $this->render( $this->get_attrs( [ 'lists' => $this->picker_lists() ] ) );
+		$this->assertStringNotContainsString( 'list-category', $html );
+		$this->assertStringNotContainsString( 'list-frequency', $html );
+
+		$html = $this->render(
+			$this->get_attrs(
+				[
+					'lists'              => $this->picker_lists(),
+					'displayListDetails' => true,
+					'className'          => 'is-style-modern--grid',
+				]
+			)
+		);
+		$row  = $this->get_checkbox_row( $list->get_public_id(), $html );
+		$this->assertMatchesRegularExpression( '#<span class="list-category">Statewide</span>\s*<span class="list-title">#', $row );
+		$title = preg_quote( esc_html( $list->get_title() ), '#' );
+		$this->assertMatchesRegularExpression( '#<span class="list-title">\s*' . $title . '\s*<span class="list-frequency"><span class="newspack-ui__badge newspack-ui__badge--outline">Monday–Friday</span></span>\s*</span>\s*<span class="list-description">#s', $row );
+		$this->assertSame( 1, substr_count( $html, 'list-category' ), 'A list without a category gets no label.' );
+
+		$gated                 = $this->get_list( 'two_settings' );
+		$this->hidden_list_ids = [ $gated->get_id() ];
+		$gated->update( [ 'frequency' => 'Fridays' ] );
+		$html = $this->render(
+			$this->get_attrs(
+				[
+					'lists'              => $this->picker_lists(),
+					'showPremium'        => true,
+					'displayListDetails' => true,
+					'className'          => 'is-style-modern--grid',
+				]
+			)
+		);
+		preg_match( '#<span class="list-title">(?:(?!</span>\s*</span>\s*(?:<span class="list-description">|</label>)).)*Fridays.*?newspack-ui__badge--secondary.*?</span>#s', $html, $title_markup );
+		$this->assertNotEmpty( $title_markup, 'A gated row shows its frequency before the premium badge.' );
+		$this->assertLessThan( strpos( $title_markup[0], 'newspack-ui__badge--secondary' ), strpos( $title_markup[0], 'list-frequency' ) );
+
+		$html = $this->render(
+			$this->get_attrs(
+				[
+					'lists'              => $this->picker_lists(),
+					'displayListDetails' => true,
+					'className'          => 'is-style-legacy',
+				]
+			)
+		);
+		$this->assertStringNotContainsString( 'list-category', $html );
+		$this->assertStringNotContainsString( 'list-frequency', $html );
+	}
+
+	/**
+	 * "Select all" renders only when it is on and the reader can pick two or more
+	 * lists, and reads "Clear all" when every list starts selected.
+	 */
+	public function test_select_all_renders_only_when_enabled_with_two_lists() {
+		$this->assertStringNotContainsString( 'newspack-newsletters-lists__select-all', $this->render( $this->get_attrs( [ 'lists' => $this->picker_lists() ] ) ) );
+		$this->assertStringNotContainsString( 'newspack-newsletters-lists__toolbar', $this->render( $this->get_attrs( [ 'lists' => $this->picker_lists() ] ) ) );
+
+		$single = $this->render(
+			$this->get_attrs(
+				[
+					'lists'         => [ $this->picker_lists()[0] ],
+					'showSelectAll' => true,
+				]
+			)
+		);
+		$this->assertStringNotContainsString( 'newspack-newsletters-lists__select-all', $single );
+
+		$html = $this->render(
+			$this->get_attrs(
+				[
+					'lists'         => $this->picker_lists(),
+					'showSelectAll' => true,
+				]
+			)
+		);
+		$this->assertMatchesRegularExpression( '#<button\s+type="button"\s+class="newspack-newsletters-lists__select-all newspack-newsletters-lists__select-all--pending"\s+aria-controls="([^"]+)"[^>]*data-select-label="Select all"\s+data-clear-label="Clear all"\s*>Clear all</button>.*<ul id="\1">#s', $html );
+		$this->assertMatchesRegularExpression( '#class="newspack-newsletters-lists__status newspack-newsletters-lists__status--hidden"\s+role="status"#', $html, 'Without the count, the status line is only announced.' );
+
+		$html = $this->render(
+			$this->get_attrs(
+				[
+					'lists'           => $this->picker_lists(),
+					'listsCheckboxes' => [ $this->picker_lists()[1] => false ],
+					'showSelectAll'   => true,
+				]
+			)
+		);
+		$this->assertStringContainsString( '>Select all</button>', $html );
+	}
+
+	/**
+	 * A premium list the reader can't join doesn't count as one they can select.
+	 */
+	public function test_select_all_ignores_gated_lists() {
+		$this->hidden_list_ids = [ $this->get_list( 'two_settings' )->get_id() ];
+		$html                  = $this->render(
+			$this->get_attrs(
+				[
+					'lists'             => $this->picker_lists(),
+					'showPremium'       => true,
+					'showSelectAll'     => true,
+					'showSelectedCount' => true,
+				]
+			)
+		);
+
+		$this->assertStringNotContainsString( 'newspack-newsletters-lists__select-all', $html );
+		$this->assertStringContainsString( '>1 newsletter selected</p>', $html );
+	}
+
+	/**
+	 * The button keeps its label with the count off. With it on, it adds the
+	 * number of selected lists, and carries every label the view script needs.
+	 */
+	public function test_button_label_counts_selected_lists() {
+		$html = $this->render( $this->get_attrs( [ 'lists' => $this->picker_lists() ] ) );
+		$this->assertStringContainsString( '<span class="submit">Sign up</span>', $html );
+		$this->assertStringNotContainsString( 'data-labels', $html );
+
+		$html = $this->render(
+			$this->get_attrs(
+				[
+					'lists'             => $this->picker_lists(),
+					'label'             => 'Subscribe',
+					'showSelectedCount' => true,
+				]
+			)
+		);
+		$this->assertStringContainsString( '<span class="submit">Subscribe to 2</span>', $html );
+		$this->assertStringContainsString( 'data-labels="' . esc_attr( wp_json_encode( [ 'Subscribe', 'Subscribe to 1', 'Subscribe to 2' ] ) ) . '"', $html );
+		$this->assertMatchesRegularExpression( '#<p\s+class="newspack-newsletters-lists__status"\s+role="status"\s+data-labels="[^"]+"\s*>2 newsletters selected</p>#', $html );
+		$this->assertStringContainsString( esc_attr( wp_json_encode( [ 'No newsletters selected', '1 newsletter selected', '2 newsletters selected' ] ) ), $html );
+		$this->assertStringNotContainsString( 'newspack-newsletters-lists__select-all', $html );
+
+		$html = $this->render(
+			$this->get_attrs(
+				[
+					'lists'             => $this->picker_lists(),
+					'label'             => 'Subscribe',
+					'listsCheckboxes'   => array_fill_keys( $this->picker_lists(), false ),
+					'showSelectedCount' => true,
+				]
+			)
+		);
+		$this->assertStringContainsString( '<span class="submit">Subscribe</span>', $html );
+		$this->assertStringContainsString( '>No newsletters selected</p>', $html );
+	}
+
+	/**
+	 * A label with quotes and an ampersand reads the same in the server-rendered
+	 * button and in the labels the view script swaps in, once the browser decodes
+	 * the attribute.
+	 */
+	public function test_button_label_with_quotes_and_ampersand_is_escaped_once() {
+		$label = 'Get "News" &amp; more';
+		$html  = $this->render(
+			$this->get_attrs(
+				[
+					'lists'             => $this->picker_lists(),
+					'label'             => $label,
+					'showSelectedCount' => true,
+				]
+			)
+		);
+
+		$this->assertStringContainsString( '<span class="submit">Get &quot;News&quot; &amp; more to 2</span>', $html );
+		$this->assertSame( 1, preg_match( '#<button\s[^>]*type="submit"[^>]*data-labels="([^"]+)"#', $html, $matches ) );
+		$this->assertSame(
+			[ 'Get "News" & more', 'Get "News" & more to 1', 'Get "News" & more to 2' ],
+			json_decode( html_entity_decode( $matches[1], ENT_QUOTES ), true )
+		);
+	}
+
+	/**
+	 * With the count on, an empty label falls back to "Sign up" rather than
+	 * leaving the button reading " to 2".
+	 */
+	public function test_empty_button_label_falls_back_with_the_count() {
+		$html = $this->render(
+			$this->get_attrs(
+				[
+					'lists'             => $this->picker_lists(),
+					'label'             => '',
+					'showSelectedCount' => true,
+				]
+			)
+		);
+
+		$this->assertStringContainsString( '<span class="submit">Sign up to 2</span>', $html );
+		$this->assertStringContainsString( 'data-labels="' . esc_attr( wp_json_encode( [ 'Sign up', 'Sign up to 1', 'Sign up to 2' ] ) ) . '"', $html );
 	}
 }

@@ -149,3 +149,28 @@ describe( 'gate summary sign-up and visibility', () => {
 		expect( signUpAndVisibilityText( gate, { isNewsletter: false } ) ).toBeNull();
 	} );
 } );
+
+describe( 'gate summary archive pages', () => {
+	beforeEach( () => {
+		window.newspackAudienceContentGates = {
+			available_access_rules: {},
+			available_archive_rules: {
+				post_type_archives: { name: 'Archive pages', default: [], options: [ { value: 'newspack_collection', label: 'Collections' } ] },
+			},
+		};
+	} );
+
+	it( 'lists archive pages under the content rules', () => {
+		const gate = { ...buildGate(), archive_rules: [ { slug: 'post_type_archives', value: [ 'newspack_collection' ] } ] };
+		const { getGateSummarySections } = require( './gate-summary' );
+
+		expect( summarise( gate, 'content_rules' ) ).toBe( 'Archive pages include: Collections' );
+		expect( getGateSummarySections( gate, false, SPLIT_METER ).map( entry => entry.key ) ).not.toContain( 'archive_rules' );
+	} );
+
+	it( 'leaves out archive pages the site no longer offers', () => {
+		const gate = { ...buildGate(), archive_rules: [ { slug: 'post_type_archives', value: [ 'newspack_listing' ] } ] };
+
+		expect( summarise( gate, 'content_rules' ) ).toBe( '—' );
+	} );
+} );

@@ -3,8 +3,14 @@
  */
 
 import { domReady } from '../../utils';
+import { setupChangePasswordModal } from './change-password-modal';
 
 domReady( function () {
+	const passwordSection = document.getElementById( 'account-password' );
+	if ( passwordSection ) {
+		setupChangePasswordModal( passwordSection );
+	}
+
 	// Reset password modal.
 	const resetPasswordButton = document.getElementById( 'newspack-my-account__reset-password' );
 	if ( resetPasswordButton ) {

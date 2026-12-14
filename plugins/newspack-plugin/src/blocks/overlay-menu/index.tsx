@@ -17,6 +17,8 @@ export const title = __( 'Overlay Menu', 'newspack-plugin' );
 
 const { name } = metadata;
 
+const CHILD_LOCK = { move: true, remove: true };
+
 export { metadata, name };
 
 export const settings = {
@@ -33,6 +35,10 @@ export const settings = {
 		__( 'hamburger', 'newspack-plugin' ),
 	],
 	description: __( 'A trigger button that opens an overlay drawer panel with customizable content.', 'newspack-plugin' ),
+	template: [
+		[ 'newspack/overlay-menu-trigger', { lock: CHILD_LOCK } ],
+		[ 'newspack/overlay-menu-panel', { lock: CHILD_LOCK } ],
+	],
 	edit: Edit,
 	save: () => (
 		<div { ...useBlockProps.save() }>

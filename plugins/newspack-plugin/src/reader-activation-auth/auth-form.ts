@@ -88,6 +88,26 @@ window.newspackRAS.push( function ( readerActivation ) {
 			};
 
 			/**
+			 * The page to return the reader to after authenticating, when the server
+			 * needs telling: a pending checkout, or a `redirect` query parameter.
+			 *
+			 * @return {string|null} The URL, or null to let the server use the current page.
+			 */
+			const getRedirectUrl = (): string | null => {
+				const pendingCheckout = getPendingCheckout();
+				if ( ! pendingCheckout && ! hasRedirectInUrl() ) {
+					return null;
+				}
+				const url = new URL( window.location.href );
+				// A fragment such as #signin_modal would reopen the sign-in modal from the emailed link.
+				url.hash = '';
+				if ( pendingCheckout ) {
+					url.searchParams.set( 'checkout', '1' );
+				}
+				return url.toString();
+			};
+
+			/**
 			 * Set action listener on the given item.
 			 */
 			const setActionListener = ( item: HTMLElement ) => {
@@ -242,7 +262,9 @@ window.newspackRAS.push( function ( readerActivation ) {
 					// verification step. Resolving the flow here would report success to the
 					// opener while the verification modal is up, and modal checkout answers
 					// that by opening the checkout over it.
-					if ( reader?.authenticated && formAction !== 'success' && ! form.isVerifying ) {
+					// A modal opened for a reader who is already signed in, to verify their email, has
+					// nothing to resolve until they enter the code.
+					if ( reader?.authenticated && formAction !== 'success' && ! form.isVerifying && ! container.config?.verifyingAccount ) {
 						form.endLoginFlow( null, 200 );
 					}
 				}, 1000 );
@@ -317,13 +339,9 @@ window.newspackRAS.push( function ( readerActivation ) {
 						body.set( 'reader-activation-auth-form', '1' );
 						body.set( 'npe', emailInput.value );
 						body.set( 'action', 'link' );
-						const pendingCheckout = getPendingCheckout();
-						if ( pendingCheckout || hasRedirectInUrl() ) {
-							const url = new URL( window.location.href );
-							if ( pendingCheckout ) {
-								url.searchParams.set( 'checkout', '1' );
-							}
-							body.set( 'redirect_url', url.toString() );
+						const redirectUrl = getRedirectUrl();
+						if ( redirectUrl ) {
+							body.set( 'redirect_url', redirectUrl );
 						}
 						fetch( form.getAttribute( 'action' ) || window.location.pathname, {
 							method: 'POST',
@@ -512,9 +530,10 @@ window.newspackRAS.push( function ( readerActivation ) {
 							callback( message, data );
 						}
 					} else {
-						let labels = newspack_reader_activation_labels.signin;
+						let labels: Record< string, string > = ( container.config?.labels?.signin ||
+							newspack_reader_activation_labels.signin ) as Record< string, string >;
 						if ( data?.registered ) {
-							labels = newspack_reader_activation_labels.register;
+							labels = newspack_reader_activation_labels.register as Record< string, string >;
 						}
 						container.setFormAction( 'success' );
 						( container.querySelector( '.success-title' ) as HTMLElement ).innerHTML = labels.success_title || '';
@@ -597,13 +616,9 @@ window.newspackRAS.push( function ( readerActivation ) {
 				if ( ! body.has( 'npe' ) || ! body.get( 'npe' ) ) {
 					return form.endLoginFlow( newspack_reader_activation_labels.invalid_email, 400 );
 				}
-				const pendingCheckout = getPendingCheckout();
-				if ( pendingCheckout || hasRedirectInUrl() ) {
-					const url = new URL( window.location.href );
-					if ( pendingCheckout ) {
-						url.searchParams.set( 'checkout', '1' );
-					}
-					body.set( 'redirect_url', url.toString() );
+				const redirectUrl = getRedirectUrl();
+				if ( redirectUrl ) {
+					body.set( 'redirect_url', redirectUrl );
 				}
 
 				if ( 'otp' === action ) {

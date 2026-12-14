@@ -15,9 +15,9 @@ domReady( () => {
 	/**
 	 * Resubscribe.
 	 */
-	const resubscribe = document.querySelectorAll( '.resubscribe' );
+	const resubscribe = document.querySelectorAll< HTMLElement >( '.resubscribe' );
 	resubscribe.forEach( button => {
-		registerModalCheckoutButton( button, newspackMyAccountV1.labels.resubscribe_title, 'resubscribe', data => {
+		registerModalCheckoutButton( button, button.dataset?.title || newspackMyAccountV1.labels.resubscribe_title, 'resubscribe', data => {
 			// Track the subscription reactivation.
 			window.newspackRAS.push( [
 				'subscription_reactivated',

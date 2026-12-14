@@ -109,25 +109,30 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 	public function test_former_donor_is_not_warned_about_recurring_payments() {
 		Reader_Data::set_is_donor( time(), [ 'user_id' => $this->reader_id ] );
 		$donor_modal = $this->render_delete_account_modal();
-		$this->assertStringContainsString( 'recurring payments will be cancelled', $donor_modal );
+		$this->assertStringNotContainsString( 'recurring payments will be canceled', $donor_modal );
 
 		Reader_Data::set_is_former_donor( time(), [ 'user_id' => $this->reader_id ] );
 		$former_donor_modal = $this->render_delete_account_modal();
-		$this->assertStringNotContainsString( 'recurring payments will be cancelled', $former_donor_modal );
+		$this->assertStringNotContainsString( 'recurring payments will be canceled', $former_donor_modal );
 		$this->assertStringNotContainsString( 'Manage subscriptions', $former_donor_modal );
 	}
 
 	/**
-	 * The request and the email-sent result are steps of one dialog, so the request
-	 * can turn into its result.
+	 * A successful request closes the modal and shows a snackbar naming the email address.
 	 */
-	public function test_request_and_email_sent_are_steps_of_one_dialog() {
+	public function test_request_shows_a_snackbar_naming_the_email() {
 		$modal = $this->render_delete_account_modal();
+		$email = get_userdata( $this->reader_id )->user_email;
 
-		$this->assertSame( 1, substr_count( $modal, '<dialog' ) );
-		$this->assertStringContainsString( 'data-step="request"', $modal );
-		$this->assertMatchesRegularExpression( '/class="newspack-ui__modal__step[^"]*" data-step="email-sent" inert>/', $modal );
-		$this->assertStringContainsString( '&quot;next&quot;:&quot;email-sent&quot;', $modal );
+		$this->assertStringContainsString( 'data-fetch="{', $modal );
+		$this->assertStringContainsString( esc_attr( wp_json_encode( 'Check ' . $email . ' for a link to delete your account.' ) ), $modal );
+	}
+
+	/**
+	 * The modal says the button emails a link, since the snackbar hides itself.
+	 */
+	public function test_modal_explains_that_a_link_is_emailed() {
+		$this->assertStringContainsString( 'email you a link', $this->render_delete_account_modal() );
 	}
 
 	/**
@@ -135,46 +140,36 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 	 * Cancel and nothing claims focus over the alternatives.
 	 */
 	public function test_request_leads_with_cancel_and_outline_delete() {
-		$modal   = $this->render_delete_account_modal();
-		$request = substr( $modal, 0, strpos( $modal, 'data-step="email-sent"' ) );
+		$modal = $this->render_delete_account_modal();
 
 		$this->assertStringNotContainsString( 'data-autofocus', $modal );
-		$this->assertStringContainsString( 'newspack-ui__button--destructive newspack-ui__button--outline', $request );
-		$this->assertLessThan( strpos( $request, '<span>Delete account</span>' ), strpos( $request, '<span>Cancel</span>' ) );
+		$this->assertStringContainsString( 'newspack-ui__button--destructive newspack-ui__button--outline', $modal );
+		$this->assertLessThan( strpos( $modal, '<span>Delete account</span>' ), strpos( $modal, '<span>Cancel</span>' ) );
 	}
 
 	/**
-	 * The request lays its actions out in a row when it is medium, while the small
-	 * email-sent step keeps its Continue button full width.
+	 * The modal lays its actions out in a row when it is medium and stacks them when
+	 * it is small.
 	 */
-	public function test_actions_follow_each_step_size() {
-		$continue = '/class="newspack-ui__button newspack-ui__button--wide newspack-ui__button--primary newspack-ui__modal__close"/';
-
+	public function test_actions_follow_the_modal_size() {
 		Reader_Data::set_is_donor( time(), [ 'user_id' => $this->reader_id ] );
-		$modal      = $this->render_delete_account_modal();
-		$split      = strpos( $modal, 'data-step="email-sent"' );
-		$request    = substr( $modal, 0, $split );
-		$email_sent = substr( $modal, $split );
-		$this->assertStringContainsString( 'newspack-ui__modal--medium" data-step="request"', $modal );
-		$this->assertStringContainsString( 'newspack-ui__stack--justify-end', $request );
-		$this->assertStringContainsString( 'newspack-ui__modal--small" data-step="email-sent"', $modal );
-		$this->assertStringNotContainsString( 'newspack-ui__stack--justify-end', $email_sent );
-		$this->assertMatchesRegularExpression( $continue, $email_sent );
+		$modal = $this->render_delete_account_modal();
+		$this->assertStringContainsString( 'newspack-ui__modal--medium', $modal );
+		$this->assertStringContainsString( 'newspack-ui__stack--justify-end', $modal );
 
 		Reader_Data::set_is_former_donor( time(), [ 'user_id' => $this->reader_id ] );
-		$modal   = $this->render_delete_account_modal();
-		$request = substr( $modal, 0, strpos( $modal, 'data-step="email-sent"' ) );
-		$this->assertStringContainsString( 'newspack-ui__modal--small" data-step="request"', $modal );
-		$this->assertStringNotContainsString( 'newspack-ui__stack--justify-end', $request );
+		$modal = $this->render_delete_account_modal();
+		$this->assertStringContainsString( 'newspack-ui__modal--small', $modal );
+		$this->assertStringNotContainsString( 'newspack-ui__stack--justify-end', $modal );
 	}
 
 	/**
 	 * A reader who bought a gift pays for it but doesn't hold it, which leaves
-	 * their `active_subscriptions` item empty. Deleting their account still
-	 * changes the gift, because WooCommerce Subscriptions removes its recipient,
-	 * so they are warned. The warning has to come from what the buyer pays for.
+	 * their `active_subscriptions` item empty. Deleting their account doesn't
+	 * cancel the gift, so they are not warned about recurring payments, matching
+	 * the Delete account row.
 	 */
-	public function test_gift_buyer_is_warned_about_recurring_payments() {
+	public function test_gift_buyer_is_not_warned_about_recurring_payments() {
 		$recipient_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
 		$gift         = $this->create_subscription( $this->reader_id );
 		\WCS_Gifting::$recipients[ $gift->get_id() ] = $recipient_id;
@@ -194,8 +189,8 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 
 		$modal = $this->render_delete_account_modal();
 
-		$this->assertStringContainsString( 'recurring payments will be cancelled', $modal );
-		$this->assertStringContainsString( 'Manage subscriptions', $modal );
+		$this->assertStringNotContainsString( 'recurring payments will be canceled', $modal );
+		$this->assertStringNotContainsString( 'Manage subscriptions', $modal );
 	}
 
 	/**
@@ -223,7 +218,7 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 
 		$modal = $this->render_delete_account_modal();
 
-		$this->assertStringNotContainsString( 'recurring payments will be cancelled', $modal );
+		$this->assertStringNotContainsString( 'recurring payments will be canceled', $modal );
 		$this->assertStringNotContainsString( 'Manage subscriptions', $modal );
 	}
 
@@ -243,7 +238,7 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 
 		$modal = $this->render_delete_account_modal();
 
-		$this->assertStringNotContainsString( 'recurring payments will be cancelled', $modal );
+		$this->assertStringNotContainsString( 'recurring payments will be canceled', $modal );
 		$this->assertStringNotContainsString( 'Manage subscriptions', $modal );
 	}
 
@@ -293,6 +288,7 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'Manage donations', $donor_modal );
 		$this->assertStringNotContainsString( 'Manage subscriptions', $donor_modal );
+		$this->assertStringContainsString( 'recurring payments will be canceled', $donor_modal );
 		$this->assertStringContainsString( 'Manage subscriptions', $mixed_modal );
 		$this->assertStringContainsString( 'Manage donations', $mixed_modal );
 	}
@@ -317,6 +313,7 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 		$modal = $this->render_delete_account_modal();
 
 		$this->assertTrue( My_Account_Donations::user_has_donations( $this->reader_id ) );
+		$this->assertStringNotContainsString( 'recurring payments will be canceled', $modal );
 		$this->assertStringNotContainsString( 'Manage donations', $modal );
 		$this->assertStringNotContainsString( 'cancel recurring donations', $modal );
 		$this->assertStringNotContainsString( 'Manage subscriptions', $modal );
@@ -329,12 +326,24 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 	public function test_subscriber_is_warned_until_their_subscription_is_cancelled() {
 		$subscription = $this->create_subscription( $this->reader_id );
 		$modal        = $this->render_delete_account_modal();
-		$this->assertStringContainsString( 'recurring payments will be cancelled', $modal );
+		$this->assertStringContainsString( 'recurring payments will be canceled', $modal );
 		$this->assertStringContainsString( 'Manage subscriptions', $modal );
 
 		$subscription->update_status( 'cancelled' );
 		$modal = $this->render_delete_account_modal();
-		$this->assertStringNotContainsString( 'recurring payments will be cancelled', $modal );
+		$this->assertStringNotContainsString( 'recurring payments will be canceled', $modal );
 		$this->assertStringNotContainsString( 'Manage subscriptions', $modal );
+	}
+
+	/**
+	 * A subscription on hold after a failed payment still bills the reader once
+	 * the payment goes through, so deleting cancels it and the reader is warned.
+	 */
+	public function test_on_hold_subscriber_is_warned_about_recurring_payments() {
+		$this->create_subscription( $this->reader_id, 'on-hold' );
+		$modal = $this->render_delete_account_modal();
+
+		$this->assertStringContainsString( 'recurring payments will be canceled', $modal );
+		$this->assertStringContainsString( 'Manage subscriptions', $modal );
 	}
 }

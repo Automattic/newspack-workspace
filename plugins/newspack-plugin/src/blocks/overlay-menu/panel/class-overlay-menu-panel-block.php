@@ -60,7 +60,7 @@ final class Overlay_Menu_Panel_Block {
 			$direction = 'left';
 		}
 
-		$valid_widths = [ 'x-small', 'small', 'medium', 'large', 'x-large' ];
+		$valid_widths = [ 'x-small', 'small', 'medium', 'large', 'x-large', 'xx-large' ];
 		if ( ! in_array( $panel_width, $valid_widths, true ) ) {
 			$panel_width = 'small';
 		}

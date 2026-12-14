@@ -109,7 +109,8 @@ function renderV2Widget( form: HTMLFormElement, onSuccess: ( () => void ) | null
 		}
 	};
 	// Refresh reCAPTCHA widgets on Woo checkout update and error.
-	if ( jQuery ) {
+	// Woo's classic checkout fires these events through jQuery, so a page without jQuery has none to listen for.
+	if ( typeof jQuery !== 'undefined' ) {
 		jQuery( document ).on( 'updated_checkout', () => renderV2Widget( form, onSuccess, onError ) );
 		jQuery( document.body ).on( 'checkout_error', () => renderV2Widget( form, onSuccess, onError ) );
 	}

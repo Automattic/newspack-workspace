@@ -196,7 +196,7 @@ class Metering_Countdown {
 			if ( ! $product ) {
 				return;
 			}
-			echo Content_Gate::get_modal_checkout_button( $product, $button_label, 'newspack-ui__button ' . $button_class ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			echo Content_Gate::get_modal_checkout_button( $product, (string) $button_label, 'newspack-ui__button ' . $button_class ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		}
 	}
 

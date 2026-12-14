@@ -326,6 +326,7 @@ class Newspack_UI {
 				'id'             => uniqid(),
 				'autohide'       => true, // If false, the notice will have a close button. Errors never hide on their own.
 				'active_on_load' => true, // Whether the notice should be visible on page load.
+				'group'          => '', // Optional. Names the kind of notice, so scripts can find it.
 			]
 		);
 		if ( 'error' === $notice['type'] ) {
@@ -354,6 +355,9 @@ class Newspack_UI {
 						data-nonce="<?php echo esc_attr( wp_create_nonce( 'newspack_ui_notice_dismissed' ) ); ?>"
 						data-autohide="<?php echo $notice['autohide'] ? 'true' : 'false'; ?>"
 						data-active-on-load="<?php echo $notice['active_on_load'] ? 'true' : 'false'; ?>"
+						<?php if ( ! empty( $notice['group'] ) ) : ?>
+							data-notice-group="<?php echo esc_attr( $notice['group'] ); ?>"
+						<?php endif; ?>
 					>
 						<?php $type_icons = self::get_type_icons(); ?>
 						<?php if ( isset( $type_icons[ $notice['type'] ] ) ) : ?>
@@ -469,6 +473,7 @@ class Newspack_UI {
 	 *               @type array $body The body to send with a POST request.
 	 *               @type array $params Parameters to send with a GET request.
 	 *               @type string $next The step to show, or the ID for another modal to open, after the action is completed.
+	 *               @type string $snackbar Message to show in a snackbar once the request succeeds. The modal closes, and this takes precedence over `next`.
 	 *         }
 	 *     }
 	 *     @type string $actions_layout Optional. A medium or larger modal or step prints its actions in a right-aligned
@@ -632,14 +637,14 @@ class Newspack_UI {
 								if ( ! empty( $action['action'] ) ) {
 									$classes[] = 'newspack-ui__modal__' . $action['action'];
 								}
-								$fetch_data = ! empty( $action['fetch'] ) ? 'data-fetch=' . \wp_json_encode( $action['fetch'] ) : '';
+								$fetch_data = ! empty( $action['fetch'] ) ? \wp_json_encode( $action['fetch'] ) : '';
 								?>
 								<?php if ( isset( $action['url'] ) ) : ?>
-								<a href="<?php echo esc_url( $action['url'] ); ?>" class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>" <?php echo esc_attr( $fetch_data ); ?><?php echo ! empty( $action['autofocus'] ) ? ' data-autofocus' : ''; ?>>
+								<a href="<?php echo esc_url( $action['url'] ); ?>" class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>" <?php echo $fetch_data ? 'data-fetch="' . esc_attr( $fetch_data ) . '"' : ''; ?><?php echo ! empty( $action['autofocus'] ) ? ' data-autofocus' : ''; ?>>
 									<span><?php echo wp_kses_post( $action['label'] ); ?></span>
 								</a>
 							<?php else : ?>
-								<button type="submit" class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>" <?php echo esc_attr( $fetch_data ); ?><?php echo ! empty( $action['autofocus'] ) ? ' data-autofocus' : ''; ?>>
+								<button type="<?php echo 'close' === ( $action['action'] ?? '' ) ? 'button' : 'submit'; ?>" class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>" <?php echo $fetch_data ? 'data-fetch="' . esc_attr( $fetch_data ) . '"' : ''; ?><?php echo ! empty( $action['autofocus'] ) ? ' data-autofocus' : ''; ?>>
 									<span><?php echo wp_kses_post( $action['label'] ); ?></span>
 								</button>
 								<?php
@@ -681,7 +686,7 @@ class Newspack_UI {
 			[
 				'id'      => 'ui-demo-confirm',
 				'title'   => 'Cancel subscription',
-				'content' => '<p>If you cancel now, your subscription will remain active until <strong>November 8, 2026</strong>.</p><p class="newspack-ui__color-text-gray">After this, your subscription access will end unless you choose to renew.</p>',
+				'content' => '<p>If you cancel now, your subscription stays active until <strong>November 8, 2026</strong>.</p><p class="newspack-ui__color-text-gray">After that, your access ends unless you renew.</p>',
 				'actions' => [
 					'confirm' => [
 						'label'  => 'Cancel subscription',
@@ -718,6 +723,7 @@ class Newspack_UI {
 					<a class="newspack-ui__link" href="#form-elements">Inputs and select</a>
 					<a class="newspack-ui__link" href="#choices">Checkboxes, radios and choice cards</a>
 					<a class="newspack-ui__link" href="#badges">Badge and status</a>
+					<a class="newspack-ui__link" href="#meters">Meter</a>
 					<a class="newspack-ui__link" href="#notices">Notices and snackbar</a>
 					<a class="newspack-ui__link" href="#boxes">Boxes</a>
 					<a class="newspack-ui__link" href="#tabs">Tabs and segmented control</a>
@@ -1017,11 +1023,73 @@ class Newspack_UI {
 					<span class="newspack-ui__status newspack-ui__status--warning"><?php Newspack_UI_Icons::print_svg( 'pending' ); ?>On hold</span>
 					<span class="newspack-ui__status newspack-ui__status--warning"><?php Newspack_UI_Icons::print_svg( 'caution' ); ?>Payment failed</span>
 					<span class="newspack-ui__status newspack-ui__status--warning"><?php Newspack_UI_Icons::print_svg( 'pending' ); ?>Pending payment</span>
-					<span class="newspack-ui__status"><?php Newspack_UI_Icons::print_svg( 'scheduled' ); ?>Pending cancel</span>
-					<span class="newspack-ui__status newspack-ui__status--error"><?php Newspack_UI_Icons::print_svg( 'notAllowed' ); ?>Cancelled</span>
+					<span class="newspack-ui__status"><?php Newspack_UI_Icons::print_svg( 'scheduled' ); ?>Pending cancellation</span>
+					<span class="newspack-ui__status newspack-ui__status--error"><?php Newspack_UI_Icons::print_svg( 'notAllowed' ); ?>Canceled</span>
 					<span class="newspack-ui__status newspack-ui__status--warning"><?php Newspack_UI_Icons::print_svg( 'caution' ); ?>Failed</span>
 					<span class="newspack-ui__status newspack-ui__status--error"><?php Newspack_UI_Icons::print_svg( 'notAllowed' ); ?>Expired</span>
 					<span class="newspack-ui__status newspack-ui__status--live">Live</span>
+				</div>
+			</section>
+
+			<section id="meters" class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-5">
+				<h2>Meter</h2>
+				<p>A thin bar for an amount out of a known total, always shown with its value as text. When that text reads as the value, the bar is hidden from assistive technology; when the text beside it is only a name, the bar is a meter that carries the value.</p>
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2">
+					<p class="newspack-ui__font--2xs newspack-ui__color-text-gray">Default, <code>newspack-ui__meter</code></p>
+					<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+						<p class="newspack-ui__font--bold">7 of 10 left</p>
+						<div class="newspack-ui__meter" aria-hidden="true">
+							<span class="newspack-ui__meter__fill" style="width: 70%"></span>
+						</div>
+					</div>
+				</div>
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2">
+					<p class="newspack-ui__font--2xs newspack-ui__color-text-gray">Primary, <code>newspack-ui__meter--primary</code></p>
+					<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+						<p class="newspack-ui__font--bold">7 of 10 left</p>
+						<div class="newspack-ui__meter newspack-ui__meter--primary" aria-hidden="true">
+							<span class="newspack-ui__meter__fill" style="width: 70%"></span>
+						</div>
+					</div>
+				</div>
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2">
+					<p class="newspack-ui__font--2xs newspack-ui__color-text-gray">Success, <code>newspack-ui__meter--success</code></p>
+					<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+						<p class="newspack-ui__font--bold">10 of 10 left</p>
+						<div class="newspack-ui__meter newspack-ui__meter--success" aria-hidden="true">
+							<span class="newspack-ui__meter__fill" style="width: 100%"></span>
+						</div>
+					</div>
+				</div>
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2">
+					<p class="newspack-ui__font--2xs newspack-ui__color-text-gray">Warning, <code>newspack-ui__meter--warning</code></p>
+					<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+						<p class="newspack-ui__font--bold">2 of 10 left</p>
+						<div class="newspack-ui__meter newspack-ui__meter--warning" aria-hidden="true">
+							<span class="newspack-ui__meter__fill" style="width: 20%"></span>
+						</div>
+					</div>
+				</div>
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2">
+					<p class="newspack-ui__font--2xs newspack-ui__color-text-gray">Error, <code>newspack-ui__meter--error</code></p>
+					<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+						<p class="newspack-ui__font--bold">1 of 10 left</p>
+						<div class="newspack-ui__meter newspack-ui__meter--error" aria-hidden="true">
+							<span class="newspack-ui__meter__fill" style="width: 10%"></span>
+						</div>
+					</div>
+				</div>
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2">
+					<p class="newspack-ui__font--2xs newspack-ui__color-text-gray">Named meter, <code>role="meter"</code></p>
+					<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+						<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-between newspack-ui__stack--align-baseline newspack-ui__stack--gap-1">
+							<p id="ui-demo-meter-label" class="newspack-ui__font--bold">Free articles read</p>
+							<p class="newspack-ui__font--xs newspack-ui__color-text-gray" aria-hidden="true">3 of 5</p>
+						</div>
+						<div class="newspack-ui__meter newspack-ui__meter--primary" role="meter" aria-labelledby="ui-demo-meter-label" aria-valuemin="0" aria-valuemax="5" aria-valuenow="3" aria-valuetext="3 of 5 read">
+							<span class="newspack-ui__meter__fill" style="width: 60%"></span>
+						</div>
+					</div>
 				</div>
 			</section>
 
