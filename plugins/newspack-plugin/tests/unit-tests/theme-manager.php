@@ -85,8 +85,12 @@ class Newspack_Test_Theme_Manager extends WP_UnitTestCase {
 	 * Saving Theme and Brand on a site whose installed theme isn't a Newspack one keeps working.
 	 */
 	public function test_update_theme_saves_mods_for_installed_theme() {
+		$stylesheet = get_option( 'stylesheet' );
+		$this->assertTrue( wp_get_theme( $stylesheet )->exists() );
+		$this->assertNotContains( $stylesheet, Theme_Manager::$theme_slugs );
+
 		$request = new WP_REST_Request( 'POST' );
-		$request->set_param( 'theme', get_option( 'stylesheet' ) );
+		$request->set_param( 'theme', $stylesheet );
 		$request->set_param( 'theme_mods', [ 'header_color_hex' => '#123456' ] );
 
 		$result = $this->run_install( fn() => ( new Setup_Wizard() )->api_update_theme_with_mods( $request ) );
