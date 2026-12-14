@@ -39,7 +39,7 @@ $vip_features = [
 	</p>
 	<!-- /wp:paragraph -->
 
-	<!-- wp:group {"align":"wide","layout":{"type":"constrained","wideSize":"800px"}} -->
+	<!-- wp:group {"align":"wide","layout":{"type":"constrained"}} -->
 	<div class="wp-block-group alignwide">
 		<!-- wp:columns {"metadata":{"name":"<?php esc_html_e( 'Tiers', 'newspack-plugin' ); ?>"},"align":"wide","className":"is-style-borders"} -->
 		<div class="wp-block-columns alignwide is-style-borders">
