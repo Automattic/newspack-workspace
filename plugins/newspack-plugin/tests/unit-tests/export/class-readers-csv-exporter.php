@@ -524,6 +524,69 @@ class Newspack_Test_Readers_CSV_Exporter extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A filter set no bigger than the screen's cap goes to step 1's user query
+	 * as `include`, as the screen passes it; a bigger one is applied in PHP.
+	 * Either way the same readers are listed.
+	 */
+	public function test_small_filter_set_is_passed_to_the_query_as_include() {
+		$users        = $this->seed_export_fixtures()['users'];
+		$params       = [ 'status' => [ 'on-hold' ] ];
+		$id_query_args = [];
+		add_action(
+			'pre_user_query',
+			function ( $query ) use ( &$id_query_args ) {
+				if ( 'ID' === $query->query_vars['fields'] ) {
+					$id_query_args[] = $query->query_vars;
+				}
+			}
+		);
+
+		$small = $this->run_step( CSV_Exports::generate_export_filename( 'readers' ), $params, 1, 100 );
+		$this->assertCount( 1, $id_query_args );
+		$this->assertSame( [ $users['carol'] ], array_map( 'intval', $id_query_args[0]['include'] ), 'The set goes to the query.' );
+		$this->assertSame( [ $users['carol'] ], $this->sidecar_ids( $small ) );
+
+		$over_limit    = get_class(
+			new class() extends Readers_CSV_Exporter {
+				const READER_ID_INCLUDE_LIMIT = 0;
+			}
+		);
+		$id_query_args = [];
+		$large         = $this->run_step( CSV_Exports::generate_export_filename( 'readers' ), $params, 1, 100, $over_limit );
+		$this->assertSame( [], $id_query_args[0]['include'], 'Past the limit, the query reads every reader.' );
+		$this->assertSame( [ $users['carol'] ], $this->sidecar_ids( $large ), 'And PHP narrows them to the same set.' );
+	}
+
+	/**
+	 * A reader who registers while step 1 pages through readers shifts the
+	 * later chunks by one. The reader that shift would repeat is listed once.
+	 */
+	public function test_signup_between_chunks_lists_no_reader_twice() {
+		$this->seed_export_fixtures();
+		$chunked = get_class(
+			new class() extends Readers_CSV_Exporter {
+				const READER_ID_CHUNK = 2;
+			}
+		);
+		$signed_up = false;
+		add_action(
+			'pre_user_query',
+			function ( $query ) use ( &$signed_up ) {
+				// Just before the second chunk's query: the newest reader sorts first.
+				if ( ! $signed_up && 'ID' === $query->query_vars['fields'] && 2 === (int) $query->query_vars['paged'] ) {
+					$signed_up = true;
+					self::factory()->user->create( [ 'user_login' => 'midrun' ] );
+				}
+			}
+		);
+
+		$reader_ids = $this->sidecar_ids( $this->run_step( CSV_Exports::generate_export_filename( 'readers' ), [], 1, 100, $chunked ) );
+
+		$this->assertTrue( $signed_up );
+		$this->assertSame( array_values( array_unique( $reader_ids ) ), $reader_ids, 'No reader is listed twice.' );
+	}
+
+	/**
 	 * The readers are fixed at step 1 and paged from there: a reader who
 	 * registers mid-run is not added, and progress counts readers.
 	 */

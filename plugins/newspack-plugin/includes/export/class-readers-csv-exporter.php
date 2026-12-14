@@ -26,6 +26,11 @@ require_once __DIR__ . '/class-subscription-rows-exporter.php';
  * beside the CSV (see get_reader_ids_file_path()); each step then takes its
  * slice of that list.
  *
+ * Step 1's chunks page by offset, so readers who register or are deleted
+ * while it runs shift the later chunks. A chunk drops readers the one before
+ * it returned, so a signup can't list a reader twice. A deletion shifts the
+ * other way, and can still skip one reader at a chunk boundary.
+ *
  * Known limit, shared with the screen: subscriptions managed on other network
  * sites come from an index capped at Subscribers_Wizard::FILTER_INCLUDE_CAP
  * readers, whatever cap the filters run at (see Subscribers_Filters::
@@ -50,6 +55,13 @@ class Readers_CSV_Exporter extends Subscription_Rows_Exporter {
 	 * lower it.
 	 */
 	const READER_ID_CHUNK = 10000;
+
+	/**
+	 * Most readers a filter can resolve to and still be passed to step 1's
+	 * user query as its `include` set, as the screen passes it (see
+	 * resolve_reader_ids()). Read through `static::`, so a subclass can lower it.
+	 */
+	const READER_ID_INCLUDE_LIMIT = Subscribers_Wizard::FILTER_INCLUDE_CAP;
 
 	/**
 	 * Type of export, used in WC filter names.
@@ -138,10 +150,18 @@ class Readers_CSV_Exporter extends Subscription_Rows_Exporter {
 	 * request out of memory well before a million. For the same reason the
 	 * queries stay out of the object cache.
 	 *
-	 * The filters' include and exclude sets are applied here in PHP rather
-	 * than passed to the user query: uncapped, they can hold every reader on
-	 * a large site, and an `IN()` or `NOT IN()` clause that size is slow to
-	 * build and can pass the database's packet limit.
+	 * A filter that resolves to no more readers than the screen's cap
+	 * (READER_ID_INCLUDE_LIMIT) passes its set to the user query as `include`,
+	 * as the screen does, so the query reads only those readers. A larger set,
+	 * and the exclude set, are applied here in PHP instead: uncapped, they can
+	 * hold every reader on a large site, and an `IN()` or `NOT IN()` clause
+	 * that size is slow to build and can pass the database's packet limit.
+	 *
+	 * A chunk drops the readers the previous chunk returned. Offset paging
+	 * shifts when a reader registers mid-run, which would otherwise return the
+	 * last reader of one chunk again at the start of the next. Only the
+	 * previous chunk is kept, not every ID so far, so memory stays at one
+	 * chunk; a shift of a whole chunk or more could still repeat a reader.
 	 *
 	 * @return \Generator<int,int[]> Lists of reader IDs, in export order.
 	 */
@@ -172,9 +192,17 @@ class Readers_CSV_Exporter extends Subscription_Rows_Exporter {
 			];
 		}
 
-		$included            = null === $include ? null : array_flip( $include );
-		$excluded            = array_flip( $exclude );
+		// resolve() has already taken the exclude set out of the include set.
+		$included = null;
+		$excluded = [];
+		if ( null !== $include && count( $include ) <= static::READER_ID_INCLUDE_LIMIT ) {
+			$query_args['include'] = $include;
+		} else {
+			$included = null === $include ? null : array_flip( $include );
+			$excluded = array_flip( $exclude );
+		}
 		$order_by_shown_name = [ Subscribers_Filters::class, 'order_by_shown_name' ];
+		$previous            = [];
 		$page                = 0;
 		do {
 			++$page;
@@ -182,16 +210,17 @@ class Readers_CSV_Exporter extends Subscription_Rows_Exporter {
 			if ( $sort_by_name ) {
 				\add_action( 'pre_user_query', $order_by_shown_name );
 			}
-			$user_ids = ( new \WP_User_Query( [ 'paged' => $page ] + $query_args ) )->get_results();
+			$user_ids = array_map( 'intval', ( new \WP_User_Query( [ 'paged' => $page ] + $query_args ) )->get_results() );
 			\remove_action( 'pre_user_query', $order_by_shown_name );
 			$fetched = count( $user_ids );
 
 			yield array_values(
 				array_filter(
-					array_map( 'intval', $user_ids ),
-					fn( $user_id ) => ( null === $included || isset( $included[ $user_id ] ) ) && ! isset( $excluded[ $user_id ] )
+					$user_ids,
+					fn( $user_id ) => ! isset( $previous[ $user_id ] ) && ( null === $included || isset( $included[ $user_id ] ) ) && ! isset( $excluded[ $user_id ] )
 				)
 			);
+			$previous = array_flip( $user_ids );
 		} while ( $fetched >= static::READER_ID_CHUNK );
 	}
 
