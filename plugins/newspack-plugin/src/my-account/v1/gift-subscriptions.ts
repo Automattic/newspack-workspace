@@ -12,18 +12,73 @@ import { registerModalCheckoutButton } from './utils';
 
 const SUBSCRIBE_QUERY_ARG = 'newspack_gift_subscribe';
 const START_QUERY_ARG = 'newspack_gift_start';
+const CHECKOUT_IFRAME_NAME = 'newspack_modal_checkout_iframe';
+const CHECKOUT_CONTAINER_ID = 'newspack_modal_checkout_container';
+const GIVE_SECTION_SELECTOR = '.newspack-my-account__subscriptions--give';
+
+const watched = new WeakSet< Element >();
+
+const refreshGiveSection = async () => {
+	try {
+		const response = await fetch( window.location.href, { credentials: 'same-origin', cache: 'no-store' } );
+		if ( ! response.ok ) {
+			return;
+		}
+		const fetched = new DOMParser().parseFromString( await response.text(), 'text/html' ).querySelector( GIVE_SECTION_SELECTOR );
+		const current = document.querySelector( GIVE_SECTION_SELECTOR );
+		if ( fetched && current ) {
+			current.replaceWith( document.importNode( fetched, true ) );
+		}
+	} catch {
+		// Done still reloads the page.
+	}
+};
+
+const watchCheckout = ( frame: HTMLIFrameElement ) => {
+	if ( ! document.querySelector( GIVE_SECTION_SELECTOR ) ) {
+		return;
+	}
+	let container: ( HTMLElement & { checkoutComplete?: boolean } ) | null = null;
+	try {
+		container = frame.contentDocument?.getElementById( CHECKOUT_CONTAINER_ID ) ?? null;
+	} catch {
+		return;
+	}
+	if ( ! container || watched.has( container ) ) {
+		return;
+	}
+	watched.add( container );
+	if ( container.checkoutComplete ) {
+		refreshGiveSection();
+		return;
+	}
+	container.addEventListener( 'checkout-complete', refreshGiveSection, { once: true } );
+};
 
 domReady( () => {
-	document.querySelectorAll< HTMLElement >( '[data-newspack-gift-modal]' ).forEach( trigger => {
+	document.addEventListener( 'click', event => {
+		const trigger = ( event.target as Element | null )?.closest< HTMLElement >( '[data-newspack-gift-modal]' );
+		if ( ! trigger ) {
+			return;
+		}
 		const modal = document.getElementById( `newspack-my-account__${ trigger.dataset.newspackGiftModal }` );
 		if ( ! modal ) {
 			return;
 		}
-		trigger.addEventListener( 'click', event => {
-			event.preventDefault();
-			modal.setAttribute( 'data-state', 'open' );
-		} );
+		event.preventDefault();
+		modal.setAttribute( 'data-state', 'open' );
 	} );
+
+	document.addEventListener(
+		'load',
+		event => {
+			const frame = event.target;
+			if ( frame instanceof HTMLIFrameElement && frame.name === CHECKOUT_IFRAME_NAME ) {
+				watchCheckout( frame );
+			}
+		},
+		true
+	);
 
 	const subscribeButtons = document.querySelectorAll< HTMLElement >( '.newspack-my-account__gift-subscribe' );
 	subscribeButtons.forEach( button => {
