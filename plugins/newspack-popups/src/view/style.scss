@@ -19,6 +19,8 @@ $block-theme-size__x-small: 280px;
 $block-theme-size__small: 384px;
 $block-theme-size__medium: 592px;
 $block-theme-size__large: 800px;
+$block-theme-size__x-large: 904px;
+$block-theme-size__xx-large: 1216px;
 $block-theme-size__full-width: 1216px;
 
 // Widths
@@ -334,6 +336,8 @@ $width__tablet: 782px;
 	&.newspack-lightbox-size-small,
 	&.newspack-lightbox-size-medium,
 	&.newspack-lightbox-size-large,
+	&.newspack-lightbox-size-x-large,
+	&.newspack-lightbox-size-xx-large,
 	&.newspack-lightbox-size-full-width {
 		.newspack-popup-wrapper {
 			min-width: calc(100% - #{$overlay__gap});
@@ -377,7 +381,9 @@ $width__tablet: 782px;
 		}
 	}
 
-	&.newspack-lightbox-size-large {
+	&.newspack-lightbox-size-large,
+	&.newspack-lightbox-size-x-large,
+	&.newspack-lightbox-size-xx-large {
 		.newspack-popup-wrapper {
 			@media only screen and ( min-width: #{$size__large + $overlay__gap} ) {
 				min-width: $size__large;
@@ -577,10 +583,20 @@ $width__tablet: 782px;
 			--newspack-popup-content-width: var(--wp--custom--width--large, #{$block-theme-size__large});
 		}
 
+		&.newspack-lightbox-size-x-large {
+			--newspack-popup-content-width: var(--wp--custom--width--x-large, #{$block-theme-size__x-large});
+		}
+
+		&.newspack-lightbox-size-xx-large {
+			--newspack-popup-content-width: var(--wp--custom--width--xx-large, #{$block-theme-size__xx-large});
+		}
+
 		&.newspack-lightbox-size-x-small,
 		&.newspack-lightbox-size-small,
 		&.newspack-lightbox-size-medium,
-		&.newspack-lightbox-size-large {
+		&.newspack-lightbox-size-large,
+		&.newspack-lightbox-size-x-large,
+		&.newspack-lightbox-size-xx-large {
 			.newspack-popup-wrapper {
 				min-width: min(calc(100% - #{$overlay__gap}), calc(var(--newspack-popup-content-width) + var(--newspack-popup-padding-inline-total)));
 				width: min(calc(100% - #{$overlay__gap}), calc(var(--newspack-popup-content-width) + var(--newspack-popup-padding-inline-total)));
@@ -607,6 +623,14 @@ $width__tablet: 782px;
 
 			&.newspack-lightbox-size-large {
 				--newspack-lightbox-slide-duration: #{motion.travel-duration($block-theme-size__large + 4 * $overlay__gap)};
+			}
+
+			&.newspack-lightbox-size-x-large {
+				--newspack-lightbox-slide-duration: #{motion.travel-duration($block-theme-size__x-large + 4 * $overlay__gap)};
+			}
+
+			&.newspack-lightbox-size-xx-large {
+				--newspack-lightbox-slide-duration: #{motion.travel-duration($block-theme-size__xx-large + 4 * $overlay__gap)};
 			}
 		}
 

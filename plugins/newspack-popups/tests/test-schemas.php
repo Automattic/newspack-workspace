@@ -242,6 +242,23 @@ class SchemasTest extends WP_UnitTestCase {
 				],
 				false,
 			],
+			'extra large size'   => [
+				[
+					'title'   => 'Test Campaign',
+					'content' => 'Test content',
+					'status'  => 'publish',
+					'options' => [
+						'background_color' => '#FFFFFF',
+						'hide_border'      => false,
+						'large_border'     => false,
+						'no_padding'       => false,
+						'frequency'        => 'once',
+						'placement'        => 'center',
+						'overlay_size'     => 'xx-large',
+					],
+				],
+				true,
+			],
 			'additional prop'    => [
 				[
 					'title'   => 'Test Campaign',
