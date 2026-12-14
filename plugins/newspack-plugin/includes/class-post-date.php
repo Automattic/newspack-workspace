@@ -46,6 +46,7 @@ class Post_Date {
 	 */
 	public static function init() {
 		add_action( 'init', [ __CLASS__, 'register_meta' ] );
+		add_filter( 'is_protected_meta', [ __CLASS__, 'protect_toggle_meta' ], 10, 3 );
 		add_action( 'after_switch_theme', [ __CLASS__, 'migrate_date_settings' ], 10, 2 );
 		add_filter( 'render_block_core/post-date', [ __CLASS__, 'filter_post_date_block' ], 10, 2 );
 		add_filter( 'get_the_date', [ __CLASS__, 'filter_get_the_date' ], 10, 3 );
@@ -485,6 +486,27 @@ class Post_Date {
 	 */
 	public static function auth_callback( $allowed, $meta_key, $post_id ) {
 		return current_user_can( 'edit_post', $post_id );
+	}
+
+	/**
+	 * Keep the updated-date toggles out of the block editor's Custom Fields panel.
+	 *
+	 * The panel posts the value each field had when the editor loaded, after the
+	 * post itself saves. Left unprotected, that stale value overwrites whatever a
+	 * toggle just saved. Protected meta is neither listed in the panel nor written
+	 * from its form, while the toggles' REST saves still answer to the
+	 * auth_callback registered in register_meta().
+	 *
+	 * @param bool   $is_protected Whether the key is protected.
+	 * @param string $meta_key     Meta key.
+	 * @param string $meta_type    Object type the meta belongs to.
+	 * @return bool
+	 */
+	public static function protect_toggle_meta( $is_protected, $meta_key, $meta_type ) {
+		if ( 'post' === $meta_type && in_array( $meta_key, [ 'newspack_hide_updated_date', 'newspack_show_updated_date' ], true ) ) {
+			return true;
+		}
+		return $is_protected;
 	}
 
 	/**
