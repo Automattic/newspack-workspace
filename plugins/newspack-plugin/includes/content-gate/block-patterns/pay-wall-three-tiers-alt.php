@@ -41,8 +41,8 @@ $vip_features = [
 
 	<!-- wp:group {"align":"wide","layout":{"type":"constrained"}} -->
 	<div class="wp-block-group alignwide">
-		<!-- wp:columns {"metadata":{"name":"<?php esc_html_e( 'Tiers', 'newspack-plugin' ); ?>"},"style":{"spacing":{"blockGap":{"top":"0.75rem","left":"0.75rem"}}}} -->
-		<div class="wp-block-columns">
+		<!-- wp:columns {"metadata":{"name":"<?php esc_html_e( 'Tiers', 'newspack-plugin' ); ?>"},"align":"wide","style":{"spacing":{"blockGap":{"top":"0.75rem","left":"0.75rem"}}}} -->
+		<div class="wp-block-columns alignwide">
 
 			<!-- wp:column {"style":{"border":{"width":"1px"},"spacing":{"padding":{"top":"var:preset|spacing|40","bottom":"var:preset|spacing|40","left":"var:preset|spacing|40","right":"var:preset|spacing|40"}}},"borderColor":"base-3","className":"is-style-rounded"} -->
 			<div class="wp-block-column is-style-rounded has-border-color has-base-3-border-color" style="border-width:1px;padding-top:var(--wp--preset--spacing--40);padding-right:var(--wp--preset--spacing--40);padding-bottom:var(--wp--preset--spacing--40);padding-left:var(--wp--preset--spacing--40)">
