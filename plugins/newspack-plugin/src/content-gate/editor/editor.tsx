@@ -67,6 +67,7 @@ function GateEdit() {
 		if ( ! wrapper ) {
 			return;
 		}
+		wrapper.toggleAttribute( 'data-block-theme', Boolean( newspack_content_gate.is_block_theme ) );
 		if ( meta.style === 'overlay' ) {
 			wrapper.setAttribute( 'data-overlay-size', meta.overlay_size );
 		} else {

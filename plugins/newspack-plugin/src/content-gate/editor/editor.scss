@@ -27,6 +27,21 @@
 	.editor-styles-wrapper[data-overlay-size="full-width"] & {
 		max-width: gate.$size__large;
 	}
+	.editor-styles-wrapper[data-block-theme][data-overlay-size="x-small"] & {
+		max-width: gate.$block-theme-size__x-small;
+	}
+	.editor-styles-wrapper[data-block-theme][data-overlay-size="small"] & {
+		max-width: gate.$block-theme-size__small;
+	}
+	.editor-styles-wrapper[data-block-theme][data-overlay-size="medium"] & {
+		max-width: gate.$block-theme-size__medium;
+	}
+	.editor-styles-wrapper[data-block-theme][data-overlay-size="large"] & {
+		max-width: gate.$block-theme-size__large;
+	}
+	.editor-styles-wrapper[data-block-theme][data-overlay-size="full-width"] & {
+		max-width: gate.$block-theme-size__full-width;
+	}
 }
 
 .newspack-content-gate-style-selector {
