@@ -219,6 +219,79 @@
 			color: wp-colors.$gray-700;
 			margin: 0;
 		}
+
+		.list-category {
+			color: var(--newspack-ui-color-text-muted, #5d5d5d);
+			display: block;
+			font-size: var(--newspack-ui-font-size-2xs, 12px);
+			font-weight: var(--newspack-ui-font-weight-strong, 600);
+			line-height: var(--newspack-ui-line-height-2xs, 1.3333);
+			margin-bottom: var(--newspack-ui-spacer-half, 4px);
+		}
+
+		.list-frequency {
+			display: block;
+			padding-top: var(--newspack-ui-spacer-base, 8px);
+		}
+
+		&__toolbar {
+			align-items: center;
+			display: flex;
+			flex-wrap: wrap;
+			gap: var(--newspack-ui-spacer-base, 8px) var(--newspack-ui-spacer-3, 16px);
+			justify-content: space-between;
+			margin-bottom: var(--newspack-ui-spacer-3, 16px);
+		}
+
+		&__status {
+			color: var(--newspack-ui-color-text-muted, #5d5d5d);
+			font-size: var(--newspack-ui-font-size-xs, 14px);
+			line-height: var(--newspack-ui-line-height-xs, 1.4286);
+			margin: 0;
+		}
+
+		&__status--hidden {
+			clip-path: inset(50%);
+			height: 1px;
+			overflow: hidden;
+			position: absolute;
+			white-space: nowrap;
+			width: 1px;
+		}
+
+		&__select-all {
+			background: none;
+			border: 0;
+			border-radius: var(--newspack-ui-radius-control, 8px);
+			color: var(--newspack-ui-color-text, #1e1e1e);
+			cursor: pointer;
+			font-family: inherit;
+			font-size: var(--newspack-ui-font-size-xs, 14px);
+			font-weight: var(--newspack-ui-font-weight-strong, 600);
+			line-height: var(--newspack-ui-line-height-xs, 1.4286);
+			margin: 0 0 0 auto;
+			min-height: var(--newspack-ui-spacer-6, 32px);
+			padding: 0 var(--newspack-ui-spacer-base, 8px);
+			text-decoration: underline;
+			text-decoration-thickness: 1px;
+			text-underline-offset: 0.2em;
+
+			&:hover,
+			&:focus {
+				background: none;
+				color: var(--newspack-ui-color-text, #1e1e1e);
+				text-decoration-thickness: 2px;
+			}
+
+			&:focus {
+				outline: none;
+			}
+
+			&:focus-visible {
+				outline: 2px solid var(--newspack-ui-color-focus, #1e1e1e);
+				outline-offset: 0;
+			}
+		}
 	}
 
 	&__response {

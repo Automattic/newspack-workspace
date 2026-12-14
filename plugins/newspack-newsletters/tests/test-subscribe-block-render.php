@@ -925,4 +925,189 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/<input[^>]*name="npe"[^>]*aria-invalid="true"/s', $html );
 		$this->assertMatchesRegularExpression( '/<input[^>]*name="npe"[^>]*aria-describedby="([^"]+)".*<p id="\\1"/s', $html );
 	}
+
+	/**
+	 * Both lists' public IDs, for the picker tests.
+	 *
+	 * @return string[]
+	 */
+	private function picker_lists() {
+		return [ $this->get_list( 'only_mailchimp' )->get_public_id(), $this->get_list( 'two_settings' )->get_public_id() ];
+	}
+
+	/**
+	 * Category and frequency are saved on the list, exposed in its configuration,
+	 * accepted by the list endpoint, and cleared by an empty value.
+	 */
+	public function test_category_and_frequency_are_stored() {
+		$list = $this->get_list( 'only_mailchimp' );
+
+		$this->assertTrue(
+			$list->update(
+				[
+					'category'  => ' Local ',
+					'frequency' => 'Weekly',
+				]
+			)
+		);
+		$this->assertSame( 'Local', $list->get_category() );
+		$config = Newspack_Newsletters_Subscription::get_lists_config()[ $list->get_public_id() ];
+		$this->assertSame( 'Local', $config['category'] );
+		$this->assertSame( 'Weekly', $config['frequency'] );
+
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$request = new WP_REST_Request( 'PATCH', '/newspack-newsletters/v1/lists/' . $list->get_id() );
+		$request->set_body_params( [ 'category' => '<b>Politics</b>' ] );
+		$response = rest_do_request( $request );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'Politics', $response->get_data()['category'] );
+
+		$list = $this->get_list( 'only_mailchimp' );
+		$list->update( [ 'category' => '' ] );
+		$this->assertSame( '', $list->get_category() );
+		$this->assertSame( '', get_post_meta( $list->get_id(), Subscription_List::CATEGORY_META, true ) );
+	}
+
+	/**
+	 * With the details setting on, each card shows its category above the title
+	 * and its frequency after the description. Off, and in Legacy, neither shows.
+	 */
+	public function test_list_details_render_only_when_enabled() {
+		$list = $this->get_list( 'only_mailchimp' );
+		$list->update(
+			[
+				'category'  => 'Statewide',
+				'frequency' => 'Monday–Friday',
+			]
+		);
+
+		$html = $this->render( $this->get_attrs( [ 'lists' => $this->picker_lists() ] ) );
+		$this->assertStringNotContainsString( 'list-category', $html );
+		$this->assertStringNotContainsString( 'list-frequency', $html );
+
+		$html = $this->render(
+			$this->get_attrs(
+				[
+					'lists'              => $this->picker_lists(),
+					'displayListDetails' => true,
+					'className'          => 'is-style-modern--grid',
+				]
+			)
+		);
+		$row  = $this->get_checkbox_row( $list->get_public_id(), $html );
+		$this->assertMatchesRegularExpression( '#<span class="list-category">Statewide</span>\s*<span class="list-title">#', $row );
+		$this->assertMatchesRegularExpression( '#<span class="list-description">.*</span>\s*<span class="list-frequency"><span class="newspack-ui__badge newspack-ui__badge--outline">Monday–Friday</span></span>#s', $row );
+		$this->assertSame( 1, substr_count( $html, 'list-category' ), 'A list without a category gets no label.' );
+
+		$html = $this->render(
+			$this->get_attrs(
+				[
+					'lists'              => $this->picker_lists(),
+					'displayListDetails' => true,
+					'className'          => 'is-style-legacy',
+				]
+			)
+		);
+		$this->assertStringNotContainsString( 'list-category', $html );
+		$this->assertStringNotContainsString( 'list-frequency', $html );
+	}
+
+	/**
+	 * "Select all" renders only when it is on and the reader can pick two or more
+	 * lists, and reads "Clear all" when every list starts selected.
+	 */
+	public function test_select_all_renders_only_when_enabled_with_two_lists() {
+		$this->assertStringNotContainsString( 'newspack-newsletters-lists__select-all', $this->render( $this->get_attrs( [ 'lists' => $this->picker_lists() ] ) ) );
+		$this->assertStringNotContainsString( 'newspack-newsletters-lists__toolbar', $this->render( $this->get_attrs( [ 'lists' => $this->picker_lists() ] ) ) );
+
+		$single = $this->render(
+			$this->get_attrs(
+				[
+					'lists'         => [ $this->picker_lists()[0] ],
+					'showSelectAll' => true,
+				]
+			)
+		);
+		$this->assertStringNotContainsString( 'newspack-newsletters-lists__select-all', $single );
+
+		$html = $this->render(
+			$this->get_attrs(
+				[
+					'lists'         => $this->picker_lists(),
+					'showSelectAll' => true,
+				]
+			)
+		);
+		$this->assertMatchesRegularExpression( '#<button\s+type="button"\s+class="newspack-newsletters-lists__select-all"\s+aria-controls="([^"]+)"[^>]*data-select-label="Select all"\s+data-clear-label="Clear all"\s*>Clear all</button>.*<ul id="\1">#s', $html );
+		$this->assertMatchesRegularExpression( '#class="newspack-newsletters-lists__status newspack-newsletters-lists__status--hidden"\s+role="status"#', $html, 'Without the count, the status line is only announced.' );
+
+		$html = $this->render(
+			$this->get_attrs(
+				[
+					'lists'           => $this->picker_lists(),
+					'listsCheckboxes' => [ $this->picker_lists()[1] => false ],
+					'showSelectAll'   => true,
+				]
+			)
+		);
+		$this->assertStringContainsString( '>Select all</button>', $html );
+	}
+
+	/**
+	 * A premium list the reader can't join doesn't count as one they can select.
+	 */
+	public function test_select_all_ignores_gated_lists() {
+		$this->hidden_list_ids = [ $this->get_list( 'two_settings' )->get_id() ];
+		$html                  = $this->render(
+			$this->get_attrs(
+				[
+					'lists'             => $this->picker_lists(),
+					'showPremium'       => true,
+					'showSelectAll'     => true,
+					'showSelectedCount' => true,
+				]
+			)
+		);
+
+		$this->assertStringNotContainsString( 'newspack-newsletters-lists__select-all', $html );
+		$this->assertStringContainsString( '>1 newsletter selected</p>', $html );
+	}
+
+	/**
+	 * The button keeps its label with the count off. With it on, it adds the
+	 * number of selected lists, and carries every label the view script needs.
+	 */
+	public function test_button_label_counts_selected_lists() {
+		$html = $this->render( $this->get_attrs( [ 'lists' => $this->picker_lists() ] ) );
+		$this->assertStringContainsString( '<span class="submit">Sign up</span>', $html );
+		$this->assertStringNotContainsString( 'data-labels', $html );
+
+		$html = $this->render(
+			$this->get_attrs(
+				[
+					'lists'             => $this->picker_lists(),
+					'label'             => 'Subscribe',
+					'showSelectedCount' => true,
+				]
+			)
+		);
+		$this->assertStringContainsString( '<span class="submit">Subscribe to 2</span>', $html );
+		$this->assertStringContainsString( 'data-labels="' . esc_attr( wp_json_encode( [ 'Subscribe', 'Subscribe to 1', 'Subscribe to 2' ] ) ) . '"', $html );
+		$this->assertMatchesRegularExpression( '#<p\s+class="newspack-newsletters-lists__status"\s+role="status"\s+data-labels="[^"]+"\s*>2 newsletters selected</p>#', $html );
+		$this->assertStringContainsString( esc_attr( wp_json_encode( [ 'No newsletters selected', '1 newsletter selected', '2 newsletters selected' ] ) ), $html );
+		$this->assertStringNotContainsString( 'newspack-newsletters-lists__select-all', $html );
+
+		$html = $this->render(
+			$this->get_attrs(
+				[
+					'lists'             => $this->picker_lists(),
+					'label'             => 'Subscribe',
+					'listsCheckboxes'   => array_fill_keys( $this->picker_lists(), false ),
+					'showSelectedCount' => true,
+				]
+			)
+		);
+		$this->assertStringContainsString( '<span class="submit">Subscribe</span>', $html );
+		$this->assertStringContainsString( '>No newsletters selected</p>', $html );
+	}
 }

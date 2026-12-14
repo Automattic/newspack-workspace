@@ -51,6 +51,18 @@
 			"type": "boolean",
 			"default": true
 		},
+		"displayListDetails": {
+			"type": "boolean",
+			"default": false
+		},
+		"showSelectAll": {
+			"type": "boolean",
+			"default": false
+		},
+		"showSelectedCount": {
+			"type": "boolean",
+			"default": false
+		},
 		"showPremium": {
 			"type": "boolean",
 			"default": false
