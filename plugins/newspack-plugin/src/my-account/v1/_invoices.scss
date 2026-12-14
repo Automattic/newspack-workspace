@@ -55,7 +55,7 @@
 	font-size: var(--newspack-ui-font-size-xs);
 	line-height: var(--newspack-ui-line-height-xs);
 	margin: 0 auto;
-	max-width: var(--newspack-ui-width-l);
+	max-width: calc(var(--newspack-ui-width-l) + 2 * var(--newspack-ui-spacer-9));
 	padding: var(--newspack-ui-spacer-5) var(--newspack-ui-spacer-3) var(--newspack-ui-spacer-9);
 
 	@include mixins.media( tablet ) {

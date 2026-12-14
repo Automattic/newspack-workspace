@@ -1,6 +1,6 @@
 :root {
 	--site-header-height: var(--newspack-ui-spacer-10);
-	--site-wide-width: calc(var(--newspack-ui-width-l) + var(--newspack-ui-width-sidebar));
+	--site-wide-width: var(--newspack-ui-width-xl);
 	--site-nav-underline: calc(var(--newspack-ui-spacer-half) / 2);
 }
 

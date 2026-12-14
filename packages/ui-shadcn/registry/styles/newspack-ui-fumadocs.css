@@ -50,7 +50,7 @@
 	--animate-fd-sidebar-in: fd-sidebar-in var(--newspack-ui-duration-sheet) var(--newspack-ui-ease-drawer);
 	--animate-fd-sidebar-out: fd-sidebar-out var(--newspack-ui-duration-sheet) var(--newspack-ui-ease-drawer);
 	z-index: 50;
-	inline-size: min(var(--newspack-ui-width-s), calc(100vw - var(--newspack-ui-spacer-6)));
+	inline-size: min(calc(var(--newspack-ui-width-s) + 2 * var(--newspack-ui-spacer-5)), calc(100vw - var(--newspack-ui-spacer-6)));
 	max-inline-size: none;
 	border-width: 0;
 	border-radius: 0;

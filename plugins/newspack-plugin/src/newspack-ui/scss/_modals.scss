@@ -148,6 +148,8 @@
 
 	&__modal {
 		--newspack-ui-modal-width: var(--newspack-ui-width-m);
+		--newspack-ui-modal-padding-inline: var(--newspack-ui-spacer-5);
+		--newspack-ui-modal-outer-width: calc(var(--newspack-ui-modal-width) + 2 * var(--newspack-ui-modal-padding-inline));
 
 		background: var(--newspack-ui-color-surface);
 		border-radius: var(--newspack-ui-radius-surface);
@@ -155,13 +157,13 @@
 		display: flex;
 		flex-direction: column;
 		max-height: var(--newspack-ui-modal-max-height, 90%);
-		max-width: var(--newspack-ui-modal-width);
+		max-width: var(--newspack-ui-modal-outer-width);
 		overflow: auto;
 		overscroll-behavior: contain;
 
 		&__header,
 		&__footer {
-			padding: var(--newspack-ui-spacer-4) var(--newspack-ui-spacer-5) 0;
+			padding: var(--newspack-ui-spacer-4) var(--newspack-ui-modal-padding-inline) 0;
 		}
 
 		&__header {
@@ -230,7 +232,7 @@
 		&__content {
 			backface-visibility: visible;
 			color: var(--newspack-ui-color-text);
-			padding: var(--newspack-ui-spacer-4) var(--newspack-ui-spacer-5) var(--newspack-ui-spacer-5);
+			padding: var(--newspack-ui-spacer-4) var(--newspack-ui-modal-padding-inline) var(--newspack-ui-spacer-5);
 
 			.newspack-ui__button:not(:first-child, a.newspack-ui__button, .newspack-ui__button--icon):first-of-type {
 				margin-top: var(--newspack-ui-spacer-5);
@@ -342,7 +344,7 @@
 	display: flex;
 	flex-direction: column;
 	grid-area: 1 / 1;
-	width: var(--newspack-ui-modal-width);
+	width: var(--newspack-ui-modal-outer-width);
 
 	@include mixins.media( mobile ) {
 		--newspack-ui-modal-step-delay: 100ms;
@@ -351,7 +353,7 @@
 		transition:
 			opacity var(--newspack-ui-duration-reveal) var(--newspack-ui-ease-out) var(--newspack-ui-modal-step-delay),
 			visibility 0s;
-		width: min(var(--newspack-ui-modal-width), calc(100vw - var(--newspack-ui-spacer-6)));
+		width: min(var(--newspack-ui-modal-outer-width), calc(100vw - var(--newspack-ui-spacer-6)));
 
 		&[inert] {
 			opacity: 0;
@@ -372,6 +374,7 @@
 
 	@include mixins.media-below( mobile ) {
 		transition: opacity var(--newspack-ui-duration-reveal) var(--newspack-ui-ease-out);
+		width: 100%;
 
 		@starting-style {
 			opacity: 0;

@@ -271,3 +271,7 @@ Gaps found moving the product site (newspack-ui-theme-site) onto the kit, where 
 202. **Tabs follow newspack-ui's gap spacing.** The tab list has a 24px column gap (`--tabs-gap`, `--newspack-ui-spacer-5`) and the trigger has no inline padding, so the label and the active marker span the same width. A `::before` on the trigger extends the hit area half the gap each way, and the focus ring is drawn on it, so it keeps clear of the text. The small, stretch and scroll variants are not modeled (see `gaps.md`).
 
 203. **Checked.** Against newspack-ui's `_tabs.scss`: the gap, `px-0`, the hit-area extension, the ring on the `::before` with its resting radius, fade-out and transparent outline, the suppressed outline on the trigger, and the forced-colors marker match. `pnpm build` and `pnpm test` pass.
+
+## Width scale
+
+204. **Widths are content widths.** newspack-ui's container widths are xs 280px, s 384px, m 592px, l 800px, a new xl 1216px, and content 800px. Each one is the width of the content inside a surface, so a padded surface adds its own inline padding: the Dialog is `--newspack-ui-width-m` plus spacer-5 on each side (640px), and the Sheet and the docs drawer are `--newspack-ui-width-s` plus spacer-5 on each side (432px), still capped at the viewport less spacer-6. `--site-wide-width` is now `--newspack-ui-width-xl` on its own, without the sidebar width added. Toasts keep `--newspack-ui-width-s` as their outer width, because a toast has no padding of its own, only around its icon and text.
