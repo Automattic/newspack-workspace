@@ -136,11 +136,13 @@ final class Print_Products {
 	 * Whether any line item of a subscription is a print product.
 	 *
 	 * @param \WC_Subscription $subscription The subscription.
+	 * @param int[]|null       $print_ids    The print product IDs to check against, such as the set an
+	 *                                       export run pinned. Null reads the live set.
 	 *
 	 * @return bool
 	 */
-	public static function is_print_subscription( \WC_Subscription $subscription ): bool {
-		$print_ids = array_flip( self::get_print_product_ids() );
+	public static function is_print_subscription( \WC_Subscription $subscription, ?array $print_ids = null ): bool {
+		$print_ids = array_flip( $print_ids ?? self::get_print_product_ids() );
 		if ( empty( $print_ids ) ) {
 			return false;
 		}

@@ -159,23 +159,13 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 
 	/**
 	 * Whether any line item of a subscription is one of the run's print
-	 * products. Print_Products::is_print_subscription() reads the live set,
-	 * which can change mid-run.
+	 * products, rather than the live set, which can change mid-run.
 	 *
 	 * @param \WC_Subscription $subscription The subscription.
 	 * @return bool
 	 */
 	protected function is_run_print_subscription( \WC_Subscription $subscription ): bool {
-		$print_ids = array_flip( $this->get_run_print_product_ids() );
-		if ( empty( $print_ids ) ) {
-			return false;
-		}
-		foreach ( $subscription->get_items() as $item ) {
-			if ( isset( $print_ids[ (int) \wcs_get_canonical_product_id( $item ) ] ) ) {
-				return true;
-			}
-		}
-		return false;
+		return Print_Products::is_print_subscription( $subscription, $this->get_run_print_product_ids() );
 	}
 
 	/**

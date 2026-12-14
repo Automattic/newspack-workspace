@@ -178,6 +178,24 @@ class Test_Print_Products extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Given a set of print product IDs, a subscription is checked against that
+	 * set rather than the live one, as an export run checks against the set it
+	 * pinned at step 1. Without one, the live set is read.
+	 */
+	public function test_print_subscription_against_a_given_set() {
+		$this->make_product( 351 );
+		$this->make_product( 352 );
+		$this->mark_print( 352 );
+		$on_351 = $this->make_subscription( 404, [ 351 ] );
+		$on_352 = $this->make_subscription( 405, [ 352 ] );
+
+		$this->assertTrue( Print_Products::is_print_subscription( $on_351, [ 351 ] ) );
+		$this->assertFalse( Print_Products::is_print_subscription( $on_352, [ 351 ] ) );
+		$this->assertFalse( Print_Products::is_print_subscription( $on_352, [] ) );
+		$this->assertTrue( Print_Products::is_print_subscription( $on_352 ) );
+	}
+
+	/**
 	 * Only subscription products are evaluated; a marked simple product is ignored.
 	 */
 	public function test_only_subscription_types_are_evaluated() {

@@ -1409,4 +1409,41 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 			$this->assertFalse( get_transient( $transient ), "The $type run drops it when it ends." );
 		}
 	}
+
+	/**
+	 * The download reads the header row the run wrote. It builds no columns,
+	 * so it neither looks the print products up again nor pins them again
+	 * for a run that has ended.
+	 */
+	public function test_download_serves_the_run_header_row_without_repinning_print() {
+		$this->seed_export_fixtures();
+		$this->mark_export_fixture_print( 12 );
+
+		foreach ( [ 'subscriptions', 'readers' ] as $type ) {
+			$run = CSV_Exports::get_exporter( $type );
+			$run->set_filename( CSV_Exports::generate_export_filename( $type ) );
+			$run->set_export_config( [] );
+			$run->ensure_headers_row_file();
+			$run->clear_pinned_total();
+			$header_row = file_get_contents( $run->get_headers_row_file_path_public() ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+			$this->assertStringContainsString( 'Print', $header_row, "The $type run wrote a Print column." );
+
+			$print_lookups = 0;
+			$count         = function ( $is_print ) use ( &$print_lookups ) {
+				++$print_lookups;
+				return $is_print;
+			};
+			add_filter( 'newspack_is_print_product', $count );
+			Print_Products::reset_cache();
+			// What download_export_file() does before it streams.
+			$download = CSV_Exports::get_exporter( $type );
+			$download->set_filename( $run->get_filename() );
+			$served = $download->get_headers_row_file();
+			remove_filter( 'newspack_is_print_product', $count );
+
+			$this->assertSame( $header_row, $served, "The $type download serves the run's header row." );
+			$this->assertSame( 0, $print_lookups, "The $type download looks up no print products." );
+			$this->assertFalse( get_transient( 'newspack_export_print_ids_' . md5( $run->get_filename() ) ), "The $type download pins no print set." );
+		}
+	}
 }
