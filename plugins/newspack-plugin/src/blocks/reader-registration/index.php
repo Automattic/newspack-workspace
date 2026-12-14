@@ -357,23 +357,23 @@ function render_block( $attrs, $content ) {
 						</div>
 					</div>
 				</div>
+				<?php
+				$terms_text = empty( $attrs['privacyLabel'] ) ? Reader_Activation::get_setting( 'terms_text' ) : $attrs['privacyLabel'];
+				if ( ! empty( trim( wp_strip_all_tags( (string) $terms_text ) ) ) ) :
+					$terms_url = wp_http_validate_url( Reader_Activation::get_setting( 'terms_url' ) );
+					?>
 				<div class="newspack-registration__help-text">
 					<p>
-						<?php
-						$terms_url = wp_http_validate_url( Reader_Activation::get_setting( 'terms_url' ) );
-						if ( $terms_url ) :
-							?>
+						<?php if ( $terms_url ) : ?>
 							<a href="<?php echo esc_url( $terms_url ); ?>">
-							<?php
-						endif;
-						$terms_text = empty( $attrs['privacyLabel'] ) ? Reader_Activation::get_setting( 'terms_text' ) : $attrs['privacyLabel'];
-						echo \wp_kses_post( $terms_text );
-						?>
+						<?php endif; ?>
+						<?php echo \wp_kses_post( $terms_text ); ?>
 						<?php if ( $terms_url ) : ?>
 						</a>
 						<?php endif; ?>
 					</p>
 				</div>
+				<?php endif; ?>
 			</form>
 			<div class="newspack-registration__registration-success newspack-registration--hidden newspack-ui__box newspack-ui__box--x-large newspack-ui__box--success newspack-ui__box--text-center">
 				<?php echo $success_registration_markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>

@@ -348,6 +348,12 @@ class Test_Gate_Preview extends \WP_UnitTestCase {
 		$this->assertSame( 'bottom', $overrides['overlay_position'] );
 		$this->assertSame( 'large', $overrides['overlay_size'] );
 
+		foreach ( [ 'x-large', 'xx-large' ] as $size ) {
+			$_GET['ngp_os'] = $size;
+			$overrides      = Gate_Preview::get_preview_meta_overrides();
+			$this->assertSame( $size, $overrides['overlay_size'], 'The extra large sizes are accepted.' );
+		}
+
 		// Invalid enum values, non-numeric counts, and malformed booleans are
 		// dropped entirely (a malformed boolean must not coerce to false and
 		// silently override stored meta).

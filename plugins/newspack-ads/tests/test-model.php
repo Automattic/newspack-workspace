@@ -194,8 +194,8 @@ class ModelTest extends WP_UnitTestCase {
 	public function template_targeting_cases() {
 		return [
 			'classic theme template'          => [ 'single-feature.php', 'single-feature' ],
-			'block theme template'            => [ 'single/large-image', 'large-image' ],
-			'its no featured image twin'      => [ 'single/large-image--no-featured-image', 'large-image' ],
+			'block theme template'            => [ 'single/wide-image', 'wide-image' ],
+			'its no featured image twin'      => [ 'single/wide-image--no-featured-image', 'wide-image' ],
 			'twin of the default template'    => [ 'single/no-featured-image', null ],
 			'twin of the newsletter template' => [ 'single/newsletter--no-featured-image', null ],
 		];
