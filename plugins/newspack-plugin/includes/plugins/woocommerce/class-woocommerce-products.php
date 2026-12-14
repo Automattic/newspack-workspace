@@ -153,7 +153,7 @@ class WooCommerce_Products {
 				'label'         => __( 'Includes print delivery', 'newspack-plugin' ),
 				'description'   => __( 'Readers of this product get a printed copy. Used by the subscriptions and readers exports.', 'newspack-plugin' ),
 				'default'       => 'no',
-				'product_types' => [ 'subscription', 'subscription_variation' ],
+				'product_types' => [ 'simple', 'variation', 'subscription', 'subscription_variation' ],
 				'type'          => 'boolean',
 			],
 		];

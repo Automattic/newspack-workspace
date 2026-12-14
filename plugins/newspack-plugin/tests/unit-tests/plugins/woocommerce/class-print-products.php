@@ -6,6 +6,7 @@
  */
 
 use Newspack\Print_Products;
+use Newspack\WooCommerce_Products;
 
 require_once dirname( __DIR__, 3 ) . '/mocks/wc-mocks.php';
 
@@ -222,5 +223,86 @@ class Test_Print_Products extends WP_UnitTestCase {
 		$result = Print_Products::get_unmarked_shipping_products();
 		$this->assertSame( 1, $result['total'] );
 		$this->assertStringContainsString( 'post=530', $result['items'][0]['editUrl'] );
+	}
+
+	/**
+	 * The product types the print checkbox is offered and saved for.
+	 *
+	 * @return array[]
+	 */
+	public function offered_types_provider() {
+		return [
+			'simple'                 => [ 'simple' ],
+			'subscription'           => [ 'subscription' ],
+			'variation'              => [ 'variation' ],
+			'subscription_variation' => [ 'subscription_variation' ],
+		];
+	}
+
+	/**
+	 * The option lists exactly the four shippable types, not the variable parents.
+	 */
+	public function test_option_is_offered_for_exactly_the_shippable_types() {
+		$config = WooCommerce_Products::get_custom_option_config( Print_Products::OPTION );
+		$this->assertSame( [ 'simple', 'variation', 'subscription', 'subscription_variation' ], $config['product_types'] );
+	}
+
+	/**
+	 * Product-level types get the checkbox in the product editor.
+	 *
+	 * @dataProvider offered_types_provider
+	 * @param string $type Product type.
+	 */
+	public function test_checkbox_is_shown_and_saved_for_product_types( $type ) {
+		if ( in_array( $type, [ 'variation', 'subscription_variation' ], true ) ) {
+			$this->make_product( 700, [ 'type' => 'variable-subscription' ] );
+			$product = $this->make_product(
+				701,
+				[
+					'type'      => $type,
+					'parent_id' => 700,
+				]
+			);
+			// The variation editor echoes the checkbox, with WooCommerce's hide class.
+			ob_start();
+			WooCommerce_Products::show_custom_variation_options( 2, [], (object) [ 'ID' => 701 ] );
+			$html = ob_get_clean();
+			$this->assertStringContainsString( 'name="' . Print_Products::META_KEY . '[2]"', $html );
+			$this->assertStringContainsString( 'hide_if_variation_virtual', $html );
+
+			// phpcs:disable WordPress.Security.NonceVerification.Missing
+			$_POST = [ Print_Products::META_KEY => [ 2 => 'on' ] ];
+			WooCommerce_Products::save_custom_variation_options( $product, 2 );
+			$_POST = [];
+			// phpcs:enable
+		} else {
+			$product = $this->make_product( 701, [ 'type' => $type ] );
+			// A published product isn't "new", so the type list decides.
+			$GLOBALS['post'] = (object) [ 'ID' => 701 ]; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+			$options = WooCommerce_Products::show_custom_product_options( [] );
+			unset( $GLOBALS['post'] );
+			$this->assertArrayHasKey( Print_Products::OPTION, $options );
+
+			// phpcs:disable WordPress.Security.NonceVerification.Missing
+			$_POST = [
+				'product-type'           => $type,
+				Print_Products::META_KEY => 'on',
+			];
+			WooCommerce_Products::save_custom_product_options( 701 );
+			$_POST = [];
+			// phpcs:enable
+		}
+		$this->assertSame( 'yes', $product->get_meta( Print_Products::META_KEY ) );
+	}
+
+	/**
+	 * Variable parents don't carry the mark, so they don't get the checkbox.
+	 */
+	public function test_checkbox_is_not_shown_for_variable_parents() {
+		$this->make_product( 710, [ 'type' => 'variable-subscription' ] );
+		$GLOBALS['post'] = (object) [ 'ID' => 710 ]; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$options = WooCommerce_Products::show_custom_product_options( [] );
+		unset( $GLOBALS['post'] );
+		$this->assertArrayNotHasKey( Print_Products::OPTION, $options );
 	}
 }
