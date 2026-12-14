@@ -616,11 +616,10 @@ function render_form( $attrs, $lists ) {
 								<?php if ( $use_select_all ) : ?>
 									<button
 										type="button"
-										class="newspack-newsletters-lists__select-all"
+										class="newspack-newsletters-lists__select-all newspack-newsletters-lists__select-all--pending"
 										aria-controls="<?php echo \esc_attr( $list_ui_id ); ?>"
 										data-select-label="<?php echo \esc_attr__( 'Select all', 'newspack-newsletters' ); ?>"
 										data-clear-label="<?php echo \esc_attr__( 'Clear all', 'newspack-newsletters' ); ?>"
-										hidden
 									><?php echo count( $selectable_ids ) === $selected_count ? \esc_html__( 'Clear all', 'newspack-newsletters' ) : \esc_html__( 'Select all', 'newspack-newsletters' ); ?></button>
 								<?php endif; ?>
 							</div>

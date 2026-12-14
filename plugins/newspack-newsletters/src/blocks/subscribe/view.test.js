@@ -79,7 +79,7 @@ const renderPicker = ( { checked = [ true, false, false ], selectAll = true } = 
 						<p class="newspack-newsletters-lists__status" role="status" data-labels='${ statusLabels }'>Server text</p>
 						${
 							selectAll
-								? '<button type="button" class="newspack-newsletters-lists__select-all" data-select-label="Select all" data-clear-label="Clear all" hidden>Select all</button>'
+								? '<button type="button" class="newspack-newsletters-lists__select-all newspack-newsletters-lists__select-all--pending" data-select-label="Select all" data-clear-label="Clear all">Select all</button>'
 								: ''
 						}
 					</div>
@@ -111,7 +111,7 @@ describe( 'subscribe block list picker', () => {
 	it( 'reveals the select all button once the script wires it up', () => {
 		const { selectAll } = renderPicker();
 
-		expect( selectAll.hidden ).toBe( false );
+		expect( selectAll.classList.contains( 'newspack-newsletters-lists__select-all--pending' ) ).toBe( false );
 	} );
 
 	it( 'selects every list the reader can join, then clears them', () => {

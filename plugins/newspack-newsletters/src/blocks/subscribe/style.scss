@@ -283,6 +283,10 @@
 				text-decoration-thickness: 2px;
 			}
 
+			&--pending {
+				visibility: hidden;
+			}
+
 			&:focus {
 				outline: none;
 			}

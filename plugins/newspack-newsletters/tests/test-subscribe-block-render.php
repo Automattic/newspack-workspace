@@ -1005,7 +1005,7 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 				]
 			)
 		);
-		$this->assertMatchesRegularExpression( '#<button\s+type="button"\s+class="newspack-newsletters-lists__select-all"\s+aria-controls="([^"]+)"[^>]*data-select-label="Select all"\s+data-clear-label="Clear all"\s+hidden\s*>Clear all</button>.*<ul id="\1">#s', $html );
+		$this->assertMatchesRegularExpression( '#<button\s+type="button"\s+class="newspack-newsletters-lists__select-all newspack-newsletters-lists__select-all--pending"\s+aria-controls="([^"]+)"[^>]*data-select-label="Select all"\s+data-clear-label="Clear all"\s*>Clear all</button>.*<ul id="\1">#s', $html );
 		$this->assertMatchesRegularExpression( '#class="newspack-newsletters-lists__status newspack-newsletters-lists__status--hidden"\s+role="status"#', $html, 'Without the count, the status line is only announced.' );
 
 		$html = $this->render(
