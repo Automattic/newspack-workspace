@@ -636,7 +636,7 @@ $width__tablet: 782px;
 		}
 
 		&.newspack-lightbox-no-padding {
-			--newspack-popup-padding-inline-total: 0;
+			--newspack-popup-padding-inline-total: #{0 * $overlay__gap};
 		}
 
 		&.newspack-lightbox-featured-image {
