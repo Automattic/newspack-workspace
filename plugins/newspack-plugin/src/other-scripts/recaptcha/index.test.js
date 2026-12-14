@@ -88,7 +88,7 @@ describe( 'reCAPTCHA client before the Google API script has loaded', () => {
 	} );
 
 	/**
-	 * Simulate Google's API finishing loading: define grecaptcha, then run every queued callback.
+	 * Simulate Google's API finishing loading.
 	 */
 	const loadGoogleApi = () => {
 		global.grecaptcha = createGrecaptchaStub();
@@ -118,10 +118,14 @@ describe( 'reCAPTCHA client before the Google API script has loaded', () => {
 		jest.isolateModules( () => {
 			require( './index' );
 		} );
+		// Without data-newspack-recaptcha the startup pass skips this form, so only
+		// render()'s own wait can protect it.
 		const form = document.createElement( 'form' );
 		document.body.append( form );
 
 		expect( () => window.newspack_grecaptcha.render( [ form ] ) ).not.toThrow();
+		// The form is on screen before the API arrives: render() must still be waiting.
+		expect( () => jest.advanceTimersByTime( 250 ) ).not.toThrow();
 
 		loadGoogleApi();
 		jest.advanceTimersByTime( 250 );
