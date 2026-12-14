@@ -899,3 +899,29 @@ describe( 'the Support, Subscription and Donation columns', () => {
 		expect( field( 'plans' ).elements.map( ( { value } ) => value ) ).toEqual( values );
 	} );
 } );
+
+describe( 'the Export header action', () => {
+	beforeEach( () => {
+		headerCalls = [];
+		apiFetch.mockReset();
+		apiFetch.mockResolvedValue( page( 2 ) );
+	} );
+	afterEach( () => {
+		delete window.newspackSubscribers;
+	} );
+
+	it( 'offers Export only when canExport', async () => {
+		window.newspackSubscribers = { canExport: true };
+		await act( async () => {
+			render( <SubscriberList /> );
+		} );
+		expect( lastHeaderCall().actions.map( a => a.label ) ).toEqual( [ 'Export' ] );
+
+		headerCalls = [];
+		delete window.newspackSubscribers;
+		await act( async () => {
+			render( <SubscriberList /> );
+		} );
+		expect( lastHeaderCall().actions ).toBeUndefined();
+	} );
+} );
