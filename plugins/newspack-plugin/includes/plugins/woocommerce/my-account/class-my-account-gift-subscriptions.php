@@ -113,7 +113,8 @@ final class My_Account_Gift_Subscriptions {
 
 	/**
 	 * What a received gift's card shows, on the Subscriptions page and the Overview: when
-	 * it ends, its state, and the offer to subscribe.
+	 * it ends, its state, and the offer to subscribe. A suspended gift leaves the status to
+	 * the card, which shows it as it shows any on-hold subscription.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @return array{title: string, badge: string, badge_variant: string, status: string, status_label: string, lines: string[], notice: string, action_label: string} Escaped title and lines.
@@ -136,8 +137,8 @@ final class My_Account_Gift_Subscriptions {
 			'title'         => esc_html( My_Account_Subscriptions::get_name( $subscription ) ),
 			'badge'         => __( 'Gift', 'newspack-plugin' ),
 			'badge_variant' => 'outline',
-			'status'        => $state,
-			'status_label'  => Gift_Subscriptions::get_state_label( $state, false ),
+			'status'        => 'suspended' === $state ? '' : $state,
+			'status_label'  => 'suspended' === $state ? '' : Gift_Subscriptions::get_state_label( $state, false ),
 			'lines'         => $lines,
 			'notice'        => self::get_subscribe_offer_markup( $subscription, 'card' ),
 			'action_label'  => __( 'View details', 'newspack-plugin' ),
@@ -393,10 +394,11 @@ final class My_Account_Gift_Subscriptions {
 	 */
 	public static function render_giver_status( string $state ): void {
 		$icons = [
-			'unpaid' => Newspack_UI::get_notice_icons()['warning'],
-			'sent'   => 'pending',
-			'active' => 'published',
-			'ended'  => 'notAllowed',
+			'unpaid'    => Newspack_UI::get_notice_icons()['warning'],
+			'sent'      => 'pending',
+			'active'    => 'published',
+			'suspended' => 'published',
+			'ended'     => 'notAllowed',
 		];
 		My_Account_UI_V1::print_status( Gift_Subscriptions::get_state_modifier( $state, true ), $icons[ $state ] ?? $icons['ended'], Gift_Subscriptions::get_state_label( $state ) );
 	}

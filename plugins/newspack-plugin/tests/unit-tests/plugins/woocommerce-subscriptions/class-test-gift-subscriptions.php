@@ -442,7 +442,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The giver only ever sees a gift waiting to be opened, opened or ended.
+	 * The giver only ever sees a gift waiting to be opened, opened or ended: a suspended
+	 * gift reads as opened.
 	 */
 	public function test_giver_sees_only_sent_active_or_ended() {
 		$gift = $this->create_waiting_gift();
@@ -451,7 +452,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$expected = [
 			'active'         => 'active',
 			'pending-cancel' => 'active',
-			'on-hold'        => 'active',
+			'on-hold'        => 'suspended',
 			'expired'        => 'ended',
 			'cancelled'      => 'ended',
 			'pending'        => 'ended',
@@ -464,6 +465,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$labels = array_map( [ Gift_Subscriptions::class, 'get_state_label' ], [ 'sent', 'active', 'ended', 'on-hold', 'expired' ] );
 		$this->assertSame( [ 'Unopened', 'Opened', 'Ended', 'Ended', 'Ended' ], $labels );
+		$this->assertSame( 'Opened', Gift_Subscriptions::get_state_label( 'suspended' ) );
+		$this->assertSame( 'success', Gift_Subscriptions::get_state_modifier( 'suspended' ) );
 		$this->assertSame( 'Not started', Gift_Subscriptions::get_state_label( 'sent', false ), 'The recipient didn’t send the gift.' );
 	}
 
@@ -3742,7 +3745,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$end = strtotime( '2027-01-11 12:00:00' );
 		foreach ( [ 'active', 'pending-cancel', 'on-hold' ] as $status ) {
 			$gift = $this->create_opened_gift( $end, $status );
-			$this->assertSame( 'active', Gift_Subscriptions::get_giver_state( $gift ), $status );
+			$this->assertSame( 'on-hold' === $status ? 'suspended' : 'active', Gift_Subscriptions::get_giver_state( $gift ), $status );
 
 			$rows = $this->get_giver_rows( $gift );
 
@@ -3945,6 +3948,24 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Ended ' . My_Account_Donations::format_timestamp( $gift->get_time( 'end' ) ), $card, 'The date reads as when it ended, as on the gift page.' );
 		$this->assertStringNotContainsString( 'Until ', $card );
 		$this->assertStringNotContainsString( 'From ', $card, 'The card doesn’t say who it’s from; the gift’s page does.' );
+	}
+
+	/**
+	 * A suspended gift has cut its recipient's access, so it reads as on hold, a warning,
+	 * as their own on-hold subscriptions do, on its card and on its page.
+	 */
+	public function test_suspended_gift_reads_as_on_hold_for_its_recipient() {
+		$gift    = $this->create_opened_gift( time() + MONTH_IN_SECONDS, 'on-hold' );
+		$on_hold = 'newspack-ui__badge--warning">' . wcs_get_subscription_status_name( 'on-hold' ) . '</span>';
+		wp_set_current_user( $this->recipient_id );
+
+		$card = $this->capture( fn() => My_Account_Gift_Subscriptions::render_received_card( $gift ) );
+		$page = $this->capture( fn() => load_template( NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/gift-subscription.php', false, [ 'subscription' => $gift ] ) );
+
+		$this->assertStringContainsString( $on_hold, $card );
+		$this->assertStringNotContainsString( '>Active<', $card );
+		$this->assertStringContainsString( $on_hold, $page );
+		$this->assertStringNotContainsString( 'newspack-ui__badge--success', $page );
 	}
 
 	/**

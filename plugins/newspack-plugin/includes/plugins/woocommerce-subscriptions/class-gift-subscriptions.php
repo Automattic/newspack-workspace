@@ -614,9 +614,10 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * The state of a gift as its giver sees it: `unpaid`, `sent`, `active` (opened) or
-	 * `ended`. Besides the state, the giver sees only when an opened gift started and
-	 * when it ends or ended, never anything else about the recipient's account.
+	 * The state of a gift as its giver sees it: `unpaid`, `sent`, `active` (opened),
+	 * `suspended` (opened, then put on hold) or `ended`. Besides the state, the giver sees
+	 * only when an opened gift started and when it ends or ended, never anything else
+	 * about the recipient's account.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @return string
@@ -629,7 +630,10 @@ final class Gift_Subscriptions {
 			}
 			return $order && $subscription->get_meta( self::META_PAID ) && $order->has_status( \wc_get_is_paid_statuses() ) ? 'sent' : 'unpaid';
 		}
-		if ( $subscription->has_status( [ 'active', 'pending-cancel', 'on-hold' ] ) ) {
+		if ( $subscription->has_status( 'on-hold' ) ) {
+			return 'suspended';
+		}
+		if ( $subscription->has_status( [ 'active', 'pending-cancel' ] ) ) {
 			return 'active';
 		}
 		return 'ended';
@@ -638,8 +642,10 @@ final class Gift_Subscriptions {
 	/**
 	 * Color of a gift's state, as a `newspack-ui__status` or `newspack-ui__badge` modifier:
 	 * an opened gift reads as success, an unpaid one as a warning, and, for the giver, an
-	 * ended one as an error, as other ended subscriptions do. Anything else, an ended gift
-	 * the recipient reads included, is neutral.
+	 * ended one as an error, as other ended subscriptions do. A suspended gift is a warning
+	 * for the recipient, who has lost access, as their own on-hold subscriptions are; for
+	 * the giver it is still opened. Anything else, an ended gift the recipient reads
+	 * included, is neutral.
 	 *
 	 * @param string $state     State from get_giver_state().
 	 * @param bool   $for_giver Whether the giver is the one reading it.
@@ -647,20 +653,23 @@ final class Gift_Subscriptions {
 	 */
 	public static function get_state_modifier( string $state, bool $for_giver = true ): string {
 		$modifiers = [
-			'active' => 'success',
-			'unpaid' => 'warning',
+			'active'    => 'success',
+			'unpaid'    => 'warning',
+			'suspended' => 'warning',
 		];
 		if ( $for_giver ) {
-			$modifiers['ended'] = 'error';
+			$modifiers['ended']     = 'error';
+			$modifiers['suspended'] = 'success';
 		}
 		return $modifiers[ $state ] ?? '';
 	}
 
 	/**
 	 * Label of a gift's state. The giver sees whether the gift is paid for, unopened,
-	 * opened or ended; an opened gift reads as opened rather than active, and its
-	 * page gives the dates it runs between. The recipient sees whether it has started,
-	 * runs or has ended.
+	 * opened or ended; an opened gift reads as opened rather than active, suspended or
+	 * not, and its page gives the dates it runs between. The recipient sees whether it
+	 * has started, runs, is on hold or has ended, with the on-hold label of their own
+	 * subscriptions.
 	 *
 	 * @param string $state     State from get_giver_state().
 	 * @param bool   $for_giver Whether the giver is the one reading it.
@@ -669,15 +678,17 @@ final class Gift_Subscriptions {
 	public static function get_state_label( string $state, bool $for_giver = true ): string {
 		$labels = $for_giver
 			? [
-				'unpaid' => __( 'Unpaid', 'newspack-plugin' ),
-				'sent'   => __( 'Unopened', 'newspack-plugin' ),
-				'active' => __( 'Opened', 'newspack-plugin' ),
-				'ended'  => __( 'Ended', 'newspack-plugin' ),
+				'unpaid'    => __( 'Unpaid', 'newspack-plugin' ),
+				'sent'      => __( 'Unopened', 'newspack-plugin' ),
+				'active'    => __( 'Opened', 'newspack-plugin' ),
+				'suspended' => __( 'Opened', 'newspack-plugin' ),
+				'ended'     => __( 'Ended', 'newspack-plugin' ),
 			]
 			: [
-				'sent'   => __( 'Not started', 'newspack-plugin' ),
-				'active' => __( 'Active', 'newspack-plugin' ),
-				'ended'  => __( 'Ended', 'newspack-plugin' ),
+				'sent'      => __( 'Not started', 'newspack-plugin' ),
+				'active'    => __( 'Active', 'newspack-plugin' ),
+				'suspended' => \wcs_get_subscription_status_name( 'on-hold' ),
+				'ended'     => __( 'Ended', 'newspack-plugin' ),
 			];
 		return $labels[ $state ] ?? $labels['ended'];
 	}
