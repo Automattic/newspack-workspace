@@ -344,8 +344,7 @@ function newspack_post_classes( $classes, $css_class = [], $post_id = 0 ) {
 	// On single posts and pages the title, byline and date print outside the element
 	// that gets post_class(), so 'hentry' would point microformat readers at the wrong
 	// title (or none). Drop it for the post being viewed; other loops keep it.
-	// image.php prints its title inside the article, so image attachments keep it.
-	if ( is_singular() && (int) $post_id === get_queried_object_id() && ! wp_attachment_is_image( $post_id ) ) {
+	if ( is_singular() && (int) $post_id === get_queried_object_id() ) {
 		$classes = array_values( array_diff( $classes, [ 'hentry' ] ) );
 	}
 
