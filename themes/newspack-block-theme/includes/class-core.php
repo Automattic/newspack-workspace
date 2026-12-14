@@ -92,6 +92,8 @@ final class Core {
 		}
 		// Enqueue editor JavaScript.
 		wp_enqueue_script( 'editor-script', get_parent_theme_file_uri( 'dist/editor.js' ), array( 'wp-blocks', 'wp-dom' ), wp_get_theme( get_template() )->get( 'Version' ), true );
+		// Enqueue editor styles for the editor UI.
+		wp_enqueue_style( 'editor-style', get_parent_theme_file_uri( 'dist/editor.css' ), array(), wp_get_theme( get_template() )->get( 'Version' ) );
 	}
 
 	/**

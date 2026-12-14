@@ -1,3 +1,4 @@
+import './pattern-labels.scss';
 import '../shared/_shared-module';
 import './block-styles/column';
 import './block-styles/group';
