@@ -2449,6 +2449,7 @@ class Newspack_Newsletters_Subscription {
 			]
 		);
 		$title     = (string) $list['title'];
+		$category  = isset( $list['category'] ) ? trim( (string) $list['category'] ) : '';
 		$frequency = isset( $list['frequency'] ) ? trim( (string) $list['frequency'] ) : '';
 		$image_id  = isset( $list['image_id'] ) ? (int) $list['image_id'] : 0;
 		$labels    = [
@@ -2488,6 +2489,9 @@ class Newspack_Newsletters_Subscription {
 		<li class="newspack-newsletters__manage-list<?php echo $image ? ' newspack-newsletters__manage-list--has-image' : ''; ?>">
 			<?php echo $image; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 			<div class="newspack-newsletters__manage-list-details">
+				<?php if ( '' !== $category ) : ?>
+					<p class="newspack-newsletters__manage-list-category newspack-ui__font--2xs"><?php echo esc_html( $category ); ?></p>
+				<?php endif; ?>
 				<p class="newspack-newsletters__manage-list-heading">
 					<span class="newspack-newsletters__manage-list-title"><?php echo esc_html( $title ); ?></span>
 					<?php if ( '' !== $frequency ) : ?>
