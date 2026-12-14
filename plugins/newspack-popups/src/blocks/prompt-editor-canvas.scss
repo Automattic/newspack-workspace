@@ -13,7 +13,12 @@ $overlay__gap: 16px;
 $size__x-small: 380px;
 $size__small: 544px;
 $size__medium: 784px;
-$size__large: 1216px;
+$size__large: 1264px;
+$block-theme-size__x-small: 280px;
+$block-theme-size__small: 384px;
+$block-theme-size__medium: 592px;
+$block-theme-size__large: 800px;
+$block-theme-size__full-width: 1216px;
 
 .post-type-newspack_popups_cpt {
 	.editor-post-title__input::placeholder {
@@ -38,6 +43,27 @@ $size__large: 1216px;
 
 		&.is-size-medium {
 			max-width: $size__medium;
+		}
+
+		&.is-block-theme[class*="is-size-"] {
+			box-sizing: border-box;
+			max-width: #{$block-theme-size__full-width + 4 * $overlay__gap};
+
+			&.is-size-x-small {
+				max-width: #{$block-theme-size__x-small + 4 * $overlay__gap};
+			}
+
+			&.is-size-small {
+				max-width: #{$block-theme-size__small + 4 * $overlay__gap};
+			}
+
+			&.is-size-medium {
+				max-width: #{$block-theme-size__medium + 4 * $overlay__gap};
+			}
+
+			&.is-size-large {
+				max-width: #{$block-theme-size__large + 4 * $overlay__gap};
+			}
 		}
 	}
 

@@ -86,6 +86,8 @@ interface NewspackPopupsData {
 	/** Custom placement slug to label, always including the built-in `custom1`-`custom3`. */
 	custom_placements: Record< string, string >;
 	overlay_placements: string[];
+	/** Whether the active theme is a block theme. */
+	is_block_theme?: boolean;
 	popup_size_options: NewspackPopupsSizeOption[];
 	available_archive_page_types: NewspackPopupsArchivePageType[];
 	taxonomy: string;
