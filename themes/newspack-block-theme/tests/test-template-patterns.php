@@ -95,8 +95,6 @@ class Test_Template_Patterns extends WP_UnitTestCase {
 			'template-page-no-title-wide'                  => [ 'page/no-title--wide', $page ],
 			'template-single-default'                      => [ 'single', $post ],
 			'template-single-no-featured-image'            => [ 'single/no-featured-image', $post ],
-			'template-single-large-image'                  => [ 'single/large-image', $post ],
-			'template-single-large-image-no-featured-image' => [ 'single/large-image--no-featured-image', $post ],
 			'template-single-wide-image'                   => [ 'single/wide-image', $post ],
 			'template-single-wide-image-no-featured-image' => [ 'single/wide-image--no-featured-image', $post ],
 			'template-single-full-width-image'             => [ 'single/full-width-image', $post ],

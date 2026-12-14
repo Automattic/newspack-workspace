@@ -77,7 +77,7 @@ final class Patterns {
 	 * template's design without a second copy of it. Template Types patterns use this to
 	 * appear when a template is created in the Site Editor.
 	 *
-	 * @param string $name Template path under templates/, without the extension, such as `single/large-image`.
+	 * @param string $name Template path under templates/, without the extension, such as `single/wide-image`.
 	 */
 	public static function render_template( string $name ): void {
 		if ( ! preg_match( '#^[a-z0-9-]+(/[a-z0-9-]+)?$#', $name ) ) {
