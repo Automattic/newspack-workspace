@@ -1,0 +1,226 @@
+<?php
+/**
+ * Tests the print product marker and the Print_Products lookups.
+ *
+ * @package Newspack\Tests
+ */
+
+use Newspack\Print_Products;
+
+require_once dirname( __DIR__, 3 ) . '/mocks/wc-mocks.php';
+
+/**
+ * A product counts as print only when a publisher marks it and it ships.
+ *
+ * @group WooCommerce_Subscriptions_Integration
+ * @group print-products
+ */
+class Test_Print_Products extends WP_UnitTestCase {
+
+	/**
+	 * Start each test with an empty mock product store and a cold cache.
+	 */
+	public function set_up() {
+		parent::set_up();
+		global $products_database, $subscriptions_database;
+		$products_database      = [];
+		$subscriptions_database = [];
+		Print_Products::reset_cache();
+	}
+
+	/**
+	 * Drop the filter and the cache a test may have set.
+	 */
+	public function tear_down() {
+		remove_all_filters( 'newspack_is_print_product' );
+		Print_Products::reset_cache();
+		parent::tear_down();
+	}
+
+	/**
+	 * Register a mock subscription product.
+	 *
+	 * @param int   $id   Product ID.
+	 * @param array $data Overrides for the mock product data.
+	 * @return WC_Product
+	 */
+	private function make_product( int $id, array $data = [] ): WC_Product {
+		return wc_create_mock_product(
+			array_merge(
+				[
+					'id'      => $id,
+					'name'    => 'Product ' . $id,
+					'type'    => 'subscription',
+					'status'  => 'publish',
+					'virtual' => false,
+				],
+				$data
+			)
+		);
+	}
+
+	/**
+	 * Mark a product as print the way the editor saves it.
+	 *
+	 * @param int $id Product ID.
+	 */
+	private function mark_print( int $id ): void {
+		wc_get_product( $id )->update_meta_data( Print_Products::META_KEY, 'yes' );
+	}
+
+	/**
+	 * A product nobody marked is not print, even though it ships (D10).
+	 */
+	public function test_unmarked_product_is_not_print() {
+		$product = $this->make_product( 301 );
+		$this->assertFalse( Print_Products::is_print_product( $product ) );
+	}
+
+	/**
+	 * A virtual product never ships, so a stale mark doesn't make it print.
+	 */
+	public function test_marked_virtual_product_is_not_print() {
+		$product = $this->make_product( 302, [ 'virtual' => true ] );
+		$this->mark_print( 302 );
+		$this->assertFalse( Print_Products::is_print_product( $product ) );
+	}
+
+	/**
+	 * A marked product that ships is print.
+	 */
+	public function test_marked_shipping_product_is_print() {
+		$product = $this->make_product( 303 );
+		$this->mark_print( 303 );
+		$this->assertTrue( Print_Products::is_print_product( $product ) );
+	}
+
+	/**
+	 * A site's own print logic can override the answer.
+	 */
+	public function test_filter_can_override() {
+		$product = $this->make_product( 304 );
+		add_filter( 'newspack_is_print_product', '__return_true' );
+		$this->assertTrue( Print_Products::is_print_product( $product ) );
+	}
+
+	/**
+	 * A variation reads its own mark, not its parent's.
+	 */
+	public function test_variation_uses_its_own_meta() {
+		$this->make_product( 310, [ 'type' => 'variable-subscription' ] );
+		$marked   = $this->make_product(
+			311,
+			[
+				'type'      => 'subscription_variation',
+				'parent_id' => 310,
+			]
+		);
+		$unmarked = $this->make_product(
+			312,
+			[
+				'type'      => 'subscription_variation',
+				'parent_id' => 310,
+			]
+		);
+		$this->mark_print( 311 );
+		$this->assertTrue( Print_Products::is_print_product( $marked ) );
+		$this->assertFalse( Print_Products::is_print_product( $unmarked ) );
+		$this->assertSame( [ 311 ], Print_Products::get_print_product_ids() );
+	}
+
+	/**
+	 * Build a subscription holding the given products.
+	 *
+	 * @param int   $id          Subscription ID.
+	 * @param int[] $product_ids Line item product IDs.
+	 * @return WC_Subscription
+	 */
+	private function make_subscription( int $id, array $product_ids ) {
+		return wcs_create_subscription(
+			[
+				'id'          => $id,
+				'customer_id' => 1,
+				'status'      => 'active',
+				'items'       => array_map(
+					fn( $product_id ) => new WC_Order_Item_Product(
+						[
+							'name'       => 'Item',
+							'product_id' => $product_id,
+							'quantity'   => 1,
+						]
+					),
+					$product_ids
+				),
+			]
+		);
+	}
+
+	/**
+	 * One print line item makes the whole subscription print.
+	 */
+	public function test_print_subscription_when_any_item_is_print() {
+		$this->make_product( 321 );
+		$this->make_product( 322 );
+		$this->mark_print( 322 );
+		$this->assertFalse( Print_Products::is_print_subscription( $this->make_subscription( 401, [ 321 ] ) ) );
+		$this->assertTrue( Print_Products::is_print_subscription( $this->make_subscription( 402, [ 321, 322 ] ) ) );
+	}
+
+	/**
+	 * Readers keep subscriptions to products that were later trashed, so those still count.
+	 */
+	public function test_trashed_print_product_still_counts() {
+		$this->make_product( 331, [ 'status' => 'trash' ] );
+		$this->mark_print( 331 );
+		$this->assertSame( [ 331 ], Print_Products::get_print_product_ids() );
+		$this->assertTrue( Print_Products::is_print_subscription( $this->make_subscription( 403, [ 331 ] ) ) );
+	}
+
+	/**
+	 * Only subscription products are evaluated; a marked simple product is ignored.
+	 */
+	public function test_only_subscription_types_are_evaluated() {
+		$this->make_product( 341, [ 'type' => 'simple' ] );
+		$this->mark_print( 341 );
+		$this->make_product( 342, [ 'type' => 'variable-subscription' ] );
+		$this->mark_print( 342 );
+		$this->assertSame( [], Print_Products::get_print_product_ids() );
+	}
+
+	/**
+	 * The unmarked list stops at the limit but still counts every candidate.
+	 */
+	public function test_unmarked_shipping_products_lists_ten_and_counts_the_rest() {
+		for ( $id = 501; $id <= 512; $id++ ) {
+			$this->make_product( $id );
+		}
+		// A marked product, a virtual one and a trashed unmarked one stay off the list or count.
+		$this->make_product( 520 );
+		$this->mark_print( 520 );
+		$this->make_product( 521, [ 'virtual' => true ] );
+
+		$result = Print_Products::get_unmarked_shipping_products();
+		$this->assertCount( 10, $result['items'] );
+		$this->assertSame( 12, $result['total'] );
+		$this->assertSame( 501, $result['items'][0]['id'] );
+		$this->assertSame( 'Product 501', $result['items'][0]['name'] );
+		$this->assertStringContainsString( 'post=501', $result['items'][0]['editUrl'] );
+	}
+
+	/**
+	 * A variation's edit link opens its parent, the only screen that edits it.
+	 */
+	public function test_unmarked_variation_links_to_its_parent() {
+		$this->make_product( 530, [ 'type' => 'variable-subscription' ] );
+		$this->make_product(
+			531,
+			[
+				'type'      => 'subscription_variation',
+				'parent_id' => 530,
+			]
+		);
+		$result = Print_Products::get_unmarked_shipping_products();
+		$this->assertSame( 1, $result['total'] );
+		$this->assertStringContainsString( 'post=530', $result['items'][0]['editUrl'] );
+	}
+}
