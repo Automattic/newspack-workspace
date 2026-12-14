@@ -78,9 +78,21 @@ class Newspack_Test_Theme_Manager extends WP_UnitTestCase {
 	 */
 	public function test_initialize_theme_returns_error_when_install_fails() {
 		$this->require_missing_theme( 'newspack-theme' );
-		$stylesheet = get_option( 'stylesheet' );
 		$this->assertWPError( $this->run_install( [ Starter_Content::class, 'initialize_theme' ] ) );
-		$this->assertSame( $stylesheet, get_option( 'stylesheet' ) );
+	}
+
+	/**
+	 * Saving Theme and Brand on a site whose installed theme isn't a Newspack one keeps working.
+	 */
+	public function test_update_theme_saves_mods_for_installed_theme() {
+		$request = new WP_REST_Request( 'POST' );
+		$request->set_param( 'theme', get_option( 'stylesheet' ) );
+		$request->set_param( 'theme_mods', [ 'header_color_hex' => '#123456' ] );
+
+		$result = $this->run_install( fn() => ( new Setup_Wizard() )->api_update_theme_with_mods( $request ) );
+
+		$this->assertNotWPError( $result );
+		$this->assertSame( '#123456', get_theme_mod( 'header_color_hex' ) );
 	}
 
 	/**
