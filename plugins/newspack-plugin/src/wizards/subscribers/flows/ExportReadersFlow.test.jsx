@@ -68,22 +68,29 @@ describe( 'ExportReadersFlow', () => {
 		expect( exportConfig ).toContain( 'delimiter=comma' );
 		expect( exportConfig ).toContain( 'date_format=Y-m-d' );
 		expect( exportConfig ).not.toContain( 'print_only' );
-		expect( screen.queryByText( /Includes print delivery' yet/ ) ).not.toBeInTheDocument();
+		expect( screen.queryByText( /Includes print delivery” yet/ ) ).not.toBeInTheDocument();
 	} );
 
 	it( 'sends print_only and shows the unmarked-products notice', async () => {
 		window.newspackSubscribers.export.printProducts = {
 			hasAny: false,
 			unmarked: {
-				items: [ { id: 12, name: 'Print Weekly', editUrl: 'http://x/wp-admin/post.php?post=12&action=edit' } ],
+				// Product names reach the client as WordPress stores them, entities and all.
+				items: [ { id: 12, name: 'Print &amp; Digital', editUrl: 'http://x/wp-admin/post.php?post=12&action=edit' } ],
 				total: 3,
 			},
 		};
 		runExport.mockResolvedValue( { url: 'http://x/file.csv', notice: '' } );
 		renderFlow();
-		expect( screen.getByText( /Includes print delivery' yet/ ) ).toBeInTheDocument();
-		expect( screen.getByRole( 'link', { name: 'Print Weekly' } ) ).toHaveAttribute( 'href', 'http://x/wp-admin/post.php?post=12&action=edit' );
+		expect(
+			screen.getByText(
+				'No subscription product is marked “Includes print delivery” yet, so “Print subscriptions only” exports an empty file.'
+			)
+		).toBeInTheDocument();
+		expect( screen.getByText( 'These subscription products ship but aren’t marked:' ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'link', { name: 'Print & Digital' } ) ).toHaveAttribute( 'href', 'http://x/wp-admin/post.php?post=12&action=edit' );
 		expect( screen.getByText( 'and 2 more' ) ).toBeInTheDocument();
+		expect( screen.getByText( 'Print rows come from subscription products marked “Includes print delivery”.' ) ).toBeInTheDocument();
 
 		fireEvent.click( screen.getByRole( 'checkbox', { name: 'Print subscriptions only' } ) );
 		exportClick();
@@ -205,6 +212,7 @@ describe( 'ExportReadersFlow', () => {
 	it( 'sends the custom date format', async () => {
 		runExport.mockResolvedValue( { url: 'http://x/file.csv', notice: '' } );
 		renderFlow();
+		expect( screen.getByRole( 'option', { name: 'Custom…' } ) ).toHaveValue( 'custom' );
 		fireEvent.change( screen.getByLabelText( 'Date format' ), { target: { value: 'custom' } } );
 		fireEvent.change( screen.getByLabelText( 'Custom date format' ), { target: { value: 'd.m.Y' } } );
 		exportClick();

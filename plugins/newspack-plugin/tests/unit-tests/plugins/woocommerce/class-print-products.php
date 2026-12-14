@@ -217,6 +217,8 @@ class Test_Print_Products extends WP_UnitTestCase {
 		$this->make_product( 520 );
 		$this->mark_print( 520 );
 		$this->make_product( 521, [ 'virtual' => true ] );
+		// Its edit link would open a trashed post.
+		$this->make_product( 522, [ 'status' => 'trash' ] );
 
 		$result = Print_Products::get_unmarked_shipping_products();
 		$this->assertCount( 10, $result['items'] );
@@ -263,6 +265,7 @@ class Test_Print_Products extends WP_UnitTestCase {
 	public function test_option_is_offered_for_exactly_the_shippable_types() {
 		$config = WooCommerce_Products::get_custom_option_config( Print_Products::OPTION );
 		$this->assertSame( [ 'simple', 'variation', 'subscription', 'subscription_variation' ], $config['product_types'] );
+		$this->assertSame( 'Readers of this product get a printed copy. Subscription and reader exports use this to find print subscribers.', $config['description'] );
 	}
 
 	/**

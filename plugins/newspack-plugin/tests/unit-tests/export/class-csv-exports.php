@@ -396,6 +396,9 @@ class Newspack_Test_CSV_Exports extends WP_UnitTestCase {
 		$modal = $this->render_subscriptions_modal();
 		$this->assertStringContainsString( 'name="print_only"', $modal );
 		$this->assertStringContainsString( 'Print subscriptions only', $modal );
+		$this->assertStringContainsString( 'Print rows come from subscription products marked “Includes print delivery”.', $modal );
+		$this->assertStringContainsString( 'No subscription product is marked “Includes print delivery” yet, so “Print subscriptions only” exports an empty file.', $modal );
+		$this->assertStringContainsString( 'These subscription products ship but aren’t marked:', $modal );
 		$this->assertStringContainsString( 'Print Weekly', $modal );
 		$this->assertStringContainsString( 'href="' . esc_url( admin_url( 'post.php?post=12&action=edit' ) ) . '"', $modal );
 

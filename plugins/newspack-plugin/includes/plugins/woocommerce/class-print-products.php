@@ -166,7 +166,9 @@ final class Print_Products {
 		$items     = [];
 		$total     = 0;
 		foreach ( self::get_evaluated_products() as $id => $product ) {
-			if ( $product->is_virtual() || isset( $print_ids[ $id ] ) ) {
+			// A trashed product still counts as print, for the readers who hold it,
+			// but there is nothing to review: its edit link opens a trashed post.
+			if ( $product->is_virtual() || isset( $print_ids[ $id ] ) || 'trash' === $product->get_status() ) {
 				continue;
 			}
 			$total++;

@@ -8,6 +8,7 @@
  */
 import { speak } from '@wordpress/a11y';
 import { useRef, useState } from '@wordpress/element';
+import { decodeEntities } from '@wordpress/html-entities';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { buildQueryString } from '@wordpress/url';
 import {
@@ -60,17 +61,17 @@ function UnmarkedPrintProductsNotice( { unmarked }: { unmarked: NewspackPrintPro
 		<Notice className="newspack-subscribers__print-notice" status="warning" isDismissible={ false } spokenMessage="">
 			<p>
 				{ __(
-					"No product is marked 'Includes print delivery' yet, so 'Print subscriptions only' exports an empty file.",
+					'No subscription product is marked “Includes print delivery” yet, so “Print subscriptions only” exports an empty file.',
 					'newspack-plugin'
 				) }
 			</p>
 			{ unmarked.items.length > 0 && (
 				<>
-					<p>{ __( "These products ship but aren't marked:", 'newspack-plugin' ) }</p>
+					<p>{ __( 'These subscription products ship but aren’t marked:', 'newspack-plugin' ) }</p>
 					<ul>
 						{ unmarked.items.map( product => (
 							<li key={ product.id }>
-								<a href={ product.editUrl }>{ product.name }</a>
+								<a href={ product.editUrl }>{ decodeEntities( product.name ) }</a>
 							</li>
 						) ) }
 					</ul>
@@ -207,7 +208,7 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 							__next40pxDefaultSize
 							label={ __( 'Date format', 'newspack-plugin' ) }
 							value={ dateFormat }
-							options={ [ ...toOptions( dateFormats ), { value: 'custom', label: __( 'Custom', 'newspack-plugin' ) } ] }
+							options={ [ ...toOptions( dateFormats ), { value: 'custom', label: __( 'Custom…', 'newspack-plugin' ) } ] }
 							onChange={ setDateFormat }
 							disabled={ running }
 						/>
@@ -226,7 +227,7 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 						<CheckboxControl
 							__nextHasNoMarginBottom
 							label={ __( 'Print subscriptions only', 'newspack-plugin' ) }
-							help={ __( "Print rows come from products marked 'Includes print delivery'.", 'newspack-plugin' ) }
+							help={ __( 'Print rows come from subscription products marked “Includes print delivery”.', 'newspack-plugin' ) }
 							checked={ printOnly }
 							onChange={ setPrintOnly }
 							disabled={ running }

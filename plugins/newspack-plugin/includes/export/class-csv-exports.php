@@ -675,7 +675,7 @@ final class CSV_Exports {
 							<?php \esc_html_e( 'Print subscriptions only', 'newspack-plugin' ); ?>
 						</label>
 						<p class="description" id="<?php echo \esc_attr( $id ); ?>-print-only-desc">
-							<?php \esc_html_e( 'Print rows come from products marked \'Includes print delivery\'.', 'newspack-plugin' ); ?>
+							<?php \esc_html_e( 'Print rows come from subscription products marked “Includes print delivery”.', 'newspack-plugin' ); ?>
 						</p>
 						<?php
 						if ( ! $modal_options['printProducts']['hasAny'] ) {
@@ -738,9 +738,9 @@ final class CSV_Exports {
 		$more = $unmarked['total'] - count( $unmarked['items'] );
 		?>
 		<div class="notice notice-warning inline newspack-csv-export-modal__print-notice">
-			<p><?php \esc_html_e( 'No product is marked \'Includes print delivery\' yet, so \'Print subscriptions only\' exports an empty file.', 'newspack-plugin' ); ?></p>
+			<p><?php \esc_html_e( 'No subscription product is marked “Includes print delivery” yet, so “Print subscriptions only” exports an empty file.', 'newspack-plugin' ); ?></p>
 			<?php if ( ! empty( $unmarked['items'] ) ) : ?>
-				<p><?php \esc_html_e( 'These products ship but aren\'t marked:', 'newspack-plugin' ); ?></p>
+				<p><?php \esc_html_e( 'These subscription products ship but aren’t marked:', 'newspack-plugin' ); ?></p>
 				<ul>
 					<?php foreach ( $unmarked['items'] as $product ) : ?>
 						<li><a href="<?php echo \esc_url( $product['editUrl'] ); ?>"><?php echo \esc_html( $product['name'] ); ?></a></li>

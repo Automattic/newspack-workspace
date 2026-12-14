@@ -151,7 +151,7 @@ class WooCommerce_Products {
 				'id'            => Print_Products::META_KEY,
 				'wrapper_class' => 'hide_if_virtual',
 				'label'         => __( 'Includes print delivery', 'newspack-plugin' ),
-				'description'   => __( 'Readers of this product get a printed copy. Used by the subscriptions and readers exports.', 'newspack-plugin' ),
+				'description'   => __( 'Readers of this product get a printed copy. Subscription and reader exports use this to find print subscribers.', 'newspack-plugin' ),
 				'default'       => 'no',
 				'product_types' => [ 'simple', 'variation', 'subscription', 'subscription_variation' ],
 				'type'          => 'boolean',
