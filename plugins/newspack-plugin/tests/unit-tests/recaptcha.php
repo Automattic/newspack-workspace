@@ -109,15 +109,14 @@ class Test_Recaptcha extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A form that arrives without a token never ran reCAPTCHA, most often because a cookie
-	 * consent tool or a content blocker kept Google's script off the page. The reader is told
-	 * how to get past it instead of being asked to retry or to complete a challenge they never saw.
+	 * A form that arrives without a token asks the reader to retry, and to allow reCAPTCHA
+	 * if a cookie consent tool or a content blocker is holding it back.
 	 *
 	 * @dataProvider provide_versions
 	 *
 	 * @param string $version reCAPTCHA version.
 	 */
-	public function test_missing_token_says_recaptcha_did_not_load( $version ) {
+	public function test_missing_token_asks_for_retry_and_consent( $version ) {
 		$this->enable_recaptcha();
 		update_option( 'newspack_recaptcha_version', $version );
 		update_option(
@@ -136,13 +135,13 @@ class Test_Recaptcha extends WP_UnitTestCase {
 		$this->assertWPError( $captcha_error );
 		$this->assertSame( 'newspack_recaptcha_invalid_token', $captcha_error->get_error_code() );
 		$this->assertSame(
-			"We couldn't load reCAPTCHA to verify this request. If you've declined cookies or use a content blocker, allow reCAPTCHA and try again.",
+			"We couldn't complete the reCAPTCHA check. Please try again. If you haven't accepted cookies or you use a content blocker, allow reCAPTCHA first.",
 			$captcha_error->get_error_message()
 		);
 	}
 
 	/**
-	 * A v3 token that Google scores below the threshold still gets the generic message:
+	 * A v3 token that Google scores below the threshold gets the generic message:
 	 * only the missing-token case names cookies and blockers.
 	 */
 	public function test_low_v3_score_keeps_generic_error() {
