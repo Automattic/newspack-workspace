@@ -585,7 +585,8 @@ class Public_Page_Access {
 		}
 
 		// An attachment's `link` is built from its parent's permalink, which is why
-		// `restrict_item_reads()` walks the parent too.
+		// `restrict_item_reads()` walks the parent too. One hop: core does not nest
+		// attachments, and nothing here creates such a chain.
 		$subject = $queried;
 		if ( 'attachment' === $queried->post_type ) {
 			$parent_id = (int) wp_get_post_parent_id( $queried );
@@ -620,14 +621,35 @@ class Public_Page_Access {
 		$wp_query->comment_count     = 0;
 		$wp_query->queried_object    = null;
 		$wp_query->queried_object_id = 0;
+		$wp_query->found_posts       = 0;
+		$wp_query->max_num_pages     = 0;
 
-		// Core answers a 404 by guessing a permalink from the slug, and for a feed request
-		// `redirect_guess_404_permalink()` finds this newsletter by `post_name` and 301s to a
-		// comment-feed URL built from it. A reader who guesses a slug would then learn from the
-		// redirect alone that a gated newsletter holds it, which is what answering 404 instead
-		// of 401 is here to avoid. The answer below is fixed, so there is nothing to
-		// canonicalize. `redirect_canonical` runs at priority 10, behind this handler.
+		// `WP::register_globals()` aliases `$GLOBALS['posts']` by reference and copies
+		// `$GLOBALS['post']` by value, so emptying the query's own `post` leaves the global
+		// holding the newsletter while `rss_tag_pre`, `rss2_comments_ns` and
+		// `commentsrss2_head` fire.
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Deliberate: the point is to drop the newsletter this response withholds, and core assigns this global itself inside the comment loop.
+		$GLOBALS['post'] = null;
+
+		// Setting `is_404` arms core's redirect handlers, which both run at priority 10, behind
+		// this one, and both would answer 301 and discard the refusal.
+		//
+		// `redirect_canonical()` redirects to the permalink of whatever `p`, `page_id` or
+		// `attachment_id` resolves to, and failing that guesses one from `post_name` through
+		// `redirect_guess_404_permalink()`. Filtering `do_redirect_guess_404_permalink` would
+		// only close the guess, and the first branch is the one an ID-bearing request takes.
+		// Its publicly-viewable test does not exclude a gated newsletter, which is still at
+		// `publish`.
+		//
+		// `wp_old_slug_redirect()` fires on `is_404()` with a non-empty `name`, which a pretty
+		// permalink populates, and redirects to the post that shed this slug into
+		// `_wp_old_slug`, naming that post's current slug.
+		//
+		// Either redirect tells a reader who guesses a slug that a post holds it, which is the
+		// disclosure a 404 answer exists to prevent here. The answer below is fixed, so there
+		// is nothing to canonicalize.
 		remove_action( 'template_redirect', 'redirect_canonical' );
+		remove_action( 'template_redirect', 'wp_old_slug_redirect' );
 
 		status_header( 404 );
 		nocache_headers();

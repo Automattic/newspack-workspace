@@ -858,6 +858,74 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A gated newsletter holding a slug another post once held does not redirect to it.
+	 *
+	 * Setting `is_404` arms every redirect handler keyed on it. `wp_old_slug_redirect()` runs
+	 * on `template_redirect` at the default priority 10, behind this handler, and fires on
+	 * `is_404() && '' !== get_query_var( 'name' )`, which a pretty permalink populates. It
+	 * would answer 301 with the permalink of whichever post recorded the slug in
+	 * `_wp_old_slug`, discarding the refusal and naming that post's current slug.
+	 */
+	public function test_a_gated_newsletter_on_a_freed_slug_does_not_redirect_to_its_old_holder() {
+		$this->set_permalink_structure( '/%postname%/' );
+		// The CPT adds its permastruct only when permalinks are already on, and the harness
+		// registers it at init while they are plain, so re-register to get pretty feed URLs.
+		\Newspack_Newsletters::register_cpt();
+		// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules -- A test needs the CPT's pretty rules in place.
+		flush_rewrite_rules( false );
+
+		// Publish under the slug, then rename, which records it in `_wp_old_slug`.
+		$old = $this->make_newsletter( 'Quarterly results', true );
+		wp_update_post(
+			[
+				'ID'        => $old,
+				'post_name' => 'shared-slug',
+			] 
+		);
+		wp_update_post(
+			[
+				'ID'        => $old,
+				'post_name' => 'quarterly-results-final',
+			] 
+		);
+
+		$gated = $this->make_newsletter( 'Embargoed merger talks', false );
+		wp_update_post(
+			[
+				'ID'        => $gated,
+				'post_name' => 'shared-slug',
+			] 
+		);
+
+		// `_wp_old_slug` holds every slug the post has shed, the first auto-slug included.
+		$this->assertContains(
+			'shared-slug',
+			get_post_meta( $old, '_wp_old_slug', false ),
+			'the freed slug should be recorded, or this test proves nothing'
+		);
+
+		// Capture through `old_slug_redirect_url`, which core checks before it redirects, and
+		// return empty so core returns instead. Filtering `wp_redirect` is not enough: core
+		// calls `exit` on the next line, which ends the PHPUnit process with no report.
+		$attempts = [];
+		add_filter(
+			'old_slug_redirect_url',
+			function ( $link ) use ( &$attempts ) {
+				$attempts[] = $link;
+				return '';
+			}
+		);
+
+		wp_set_current_user( 0 );
+		$this->go_to( '/newsletter/shared-slug/feed/' );
+		remove_action( 'template_redirect', 'redirect_canonical' );
+		do_action( 'template_redirect' );
+
+		$this->assertSame( [], $attempts, 'the refusal should stand, with no redirect to the old holder' );
+		$this->assertRefusedCommentFeed();
+	}
+
+	/**
 	 * Refusing a gated comment feed drops core's canonical redirect.
 	 *
 	 * `redirect_guess_404_permalink()` matches a 404 by `post_name`, so left in place it 301s
