@@ -12,7 +12,7 @@ jest.mock( '../../newspack-ui/js/utils', () => ( { getTransitionTime: () => 0 } 
 const POST_PATH = '/2026/01/01/example-post/';
 
 const panelMarkup = link => `
-	<div id="newspack-comments-panel" class="comments-panel__panel" data-permalink="http://localhost${ POST_PATH }">
+	<div id="newspack-comments-panel" class="comments-panel__panel">
 		<div class="wp-block-comments"><p class="original">Comments</p>
 			<div class="wp-block-comments-pagination"><a href="${ link }">Older comments</a></div>
 		</div>
@@ -24,9 +24,11 @@ const panelMarkup = link => `
  * @param {string} link        Pagination link inside the template's panel.
  * @param {string} postContent Markup placed inside the post content wrapper.
  * @param {string} pageUrl     Address the reader is on.
+ * @param {string} permalink   Permalink the panel's render callback prints.
  */
-function renderPage( link, postContent = '', pageUrl = POST_PATH ) {
+function renderPage( link, postContent = '', pageUrl = POST_PATH, permalink = `http://localhost${ POST_PATH }` ) {
 	window.history.replaceState( {}, '', pageUrl );
+	window.newspackCommentsPanel = { permalink };
 	document.body.innerHTML = `
 		<div class="entry-content wp-block-post-content">${ postContent }</div>
 		<button class="comments-panel__trigger" type="button"></button>
@@ -44,6 +46,7 @@ describe( 'Comments Panel view script', () => {
 
 	afterEach( () => {
 		document.body.innerHTML = '';
+		delete window.newspackCommentsPanel;
 		jest.restoreAllMocks();
 	} );
 
@@ -57,6 +60,47 @@ describe( 'Comments Panel view script', () => {
 
 		expect( fetch ).not.toHaveBeenCalled();
 		expect( document.querySelector( '.from-post-content' ).closest( '.entry-content' ) ).not.toBeNull();
+	} );
+
+	it( 'takes the permalink from the server, not from panel markup', () => {
+		window.history.replaceState( {}, '', POST_PATH );
+		window.newspackCommentsPanel = { permalink: `http://localhost${ POST_PATH }` };
+		// A panel that has escaped the post content wrapper comes first in the page.
+		document.body.innerHTML = `
+			<button class="comments-panel__trigger" type="button"></button>
+			${ panelMarkup( '/2026/01/01/another-post/comment-page-2/' ).replace(
+				'class="comments-panel__panel"',
+				'class="escaped" data-permalink="/2026/01/01/another-post/"'
+			) }
+			${ panelMarkup( `${ POST_PATH }comment-page-2/` ) }`;
+		jest.isolateModules( () => require( './view' ) );
+
+		document.querySelector( '.escaped .wp-block-comments-pagination a' ).click();
+
+		expect( fetch ).not.toHaveBeenCalled();
+	} );
+
+	it( 'does not fetch from another site, even when the permalink uses another hostname', () => {
+		renderPage( `https://example.test${ POST_PATH }comment-page-2/`, '', POST_PATH, `https://example.test${ POST_PATH }` );
+
+		document.querySelector( '.wp-block-comments-pagination a' ).click();
+
+		expect( fetch ).not.toHaveBeenCalled();
+	} );
+
+	// Plain permalinks: the post is identified by `p`, which must match exactly.
+	it.each( [
+		[ 'loads', '/?p=123&cpage=2', true ],
+		[ 'does not load', '/?cpage=2', false ],
+		[ 'does not load', '/?p=999&cpage=2', false ],
+		[ 'does not load', '/?p=123&p=999&cpage=2', false ],
+	] )( '%s %s inline on a plain-permalink site', ( _, link, inline ) => {
+		fetch.mockReturnValue( new Promise( () => {} ) );
+		renderPage( link, '', '/?p=123', 'http://localhost/?p=123' );
+
+		document.querySelector( '.wp-block-comments-pagination a' ).click();
+
+		expect( fetch.mock.calls.length > 0 ).toBe( inline );
 	} );
 
 	it.each( [
@@ -170,18 +214,20 @@ describe( 'Comments Panel view script', () => {
 	} );
 
 	it( 'follows the redirect, without an error, when a saved comment lands on a page that is not HTML', async () => {
+		const text = jest.fn();
 		fetch.mockResolvedValue( {
 			ok: true,
 			redirected: true,
 			status: 200,
 			url: 'http://localhost/thank-you.json',
 			headers: new Headers( { 'content-type': 'application/json' } ),
-			text: jest.fn(),
+			text,
 		} );
 
 		submitForm( '/wp-comments-post.php' );
 		await flush();
 
+		expect( text ).not.toHaveBeenCalled();
 		expect( document.querySelector( '#commentform .newspack-ui__notice--error' ) ).toBeNull();
 	} );
 } );

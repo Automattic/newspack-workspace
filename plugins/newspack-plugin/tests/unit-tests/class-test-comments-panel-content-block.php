@@ -164,4 +164,23 @@ class Newspack_Test_Comments_Panel_Content_Block extends WP_UnitTestCase {
 		$this->assertSame( '', $from_content );
 		$this->assertStringContainsString( 'newspack-comments-panel', $this->render() );
 	}
+
+	/**
+	 * The post's permalink reaches the view script through an inline script, which
+	 * post content can't write, and not through panel markup, which it can.
+	 */
+	public function test_prints_permalink_in_inline_script_not_markup() {
+		$handle = 'newspack-comments-panel-view-script';
+		if ( ! wp_script_is( $handle, 'registered' ) ) {
+			wp_register_script( $handle, 'https://example.test/view.js', [], '1', true );
+		}
+		$post_id         = self::factory()->post->create();
+		$GLOBALS['post'] = get_post( $post_id );
+
+		$panel_html     = $this->render();
+		$inline_scripts = implode( '', (array) wp_scripts()->get_data( $handle, 'before' ) );
+
+		$this->assertStringContainsString( 'window.newspackCommentsPanel = {"permalink":' . wp_json_encode( get_permalink( $post_id ) ) . '}', $inline_scripts );
+		$this->assertStringNotContainsString( 'data-permalink', $panel_html );
+	}
 }

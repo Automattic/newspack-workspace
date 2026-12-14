@@ -40,41 +40,45 @@ const isOutsidePostContent = ( el: Element ) => ! el.closest( POST_CONTENT_SELEC
 const findPanel = ( root: Document ): HTMLElement | undefined =>
 	Array.from( root.querySelectorAll< HTMLElement >( `[id="${ PANEL_ID }"]` ) ).find( isOutsidePostContent );
 
+const isSameOrigin = ( href: string ): boolean => new URL( href, window.location.href ).origin === window.location.origin;
+
+const sameValues = ( a: string[], b: string[] ) => a.length === b.length && a.every( ( value, i ) => value === b[ i ] );
+
 /**
- * Whether a URL is one of the post's comment pages: the post's permalink, as
- * printed by the server, plus a comment page number. Core's numbered page links
- * carry over the reader's own query parameters (a `utm_source`, say) while its
- * next/previous links don't, so a parameter is allowed when the permalink has
- * it or the reader's address already has it with the same value. A link can't
- * add a parameter of its own.
+ * Whether a URL is one of the post's comment pages: the post's permalink plus a
+ * comment page number. Core's numbered page links carry over the reader's own
+ * query parameters (a `utm_source`, say) while its next/previous links don't,
+ * so a link may also carry parameters from the reader's address, but only for
+ * keys the permalink doesn't use. Keys the permalink does use (`p` on plain
+ * permalinks) must match it exactly, every value included.
  *
- * @param href      URL to check.
- * @param permalink The post's permalink.
+ * @param href URL to check.
  * @return Whether the URL can be loaded into the panel.
  */
-const isOwnCommentPage = ( href: string, permalink: string | undefined ): boolean => {
-	if ( ! permalink ) {
+const isOwnCommentPage = ( href: string ): boolean => {
+	// Printed by the panel's render callback in an inline script, which post
+	// content can't write; panel markup can be faked from post content.
+	const permalink = window.newspackCommentsPanel?.permalink;
+	if ( typeof permalink !== 'string' || ! permalink ) {
 		return false;
 	}
 	const link = new URL( href, window.location.href );
 	const post = new URL( permalink, window.location.href );
 	const basePath = ( url: URL ) => url.pathname.replace( /\/comment-page-\d+\/?$/i, '' ).replace( /\/+$/, '' );
-	if ( link.origin !== post.origin || basePath( link ) !== basePath( post ) ) {
+	if ( ! isSameOrigin( link.href ) || link.origin !== post.origin || basePath( link ) !== basePath( post ) ) {
 		return false;
 	}
 	const current = new URLSearchParams( window.location.search );
 	const linkParams = new URLSearchParams( link.search );
-	linkParams.delete( 'cpage' );
 	const postParams = new URLSearchParams( post.search );
-	for ( const [ key, value ] of postParams ) {
-		if ( linkParams.get( key ) !== value ) {
-			return false;
-		}
-	}
-	return Array.from( linkParams ).every( ( [ key, value ] ) => postParams.get( key ) === value || current.getAll( key ).includes( value ) );
+	const keys = new Set( [ ...linkParams.keys(), ...postParams.keys() ] );
+	keys.delete( 'cpage' );
+	return Array.from( keys ).every( key =>
+		postParams.has( key )
+			? sameValues( linkParams.getAll( key ), postParams.getAll( key ) )
+			: sameValues( linkParams.getAll( key ), current.getAll( key ) )
+	);
 };
-
-const isSameOrigin = ( href: string ): boolean => new URL( href, window.location.href ).origin === window.location.origin;
 
 /**
  * Whether a form action is this site's comment handler.
@@ -420,9 +424,11 @@ const createCommentsPanel = ( panel: HTMLElement, triggers: HTMLElement[] ) => {
 					showError( panel.dataset.rateLimitMessage );
 					return;
 				}
+				// Core only redirects once the comment is saved, so a redirect is followed
+				// rather than reported as a failure. A redirect to another site usually
+				// never gets here: the browser blocks reading it and the request fails.
 				if ( ! isHtmlResponse( response ) || ! isSameOrigin( response.url ) ) {
-					// Core only redirects once the comment is saved, so follow the redirect
-					// rather than report a failure; never parse a body from here.
+					// Never parse a body from here.
 					if ( response.ok && response.redirected ) {
 						window.location.href = response.url;
 						return;
@@ -441,8 +447,8 @@ const createCommentsPanel = ( panel: HTMLElement, triggers: HTMLElement[] ) => {
 							isSubmitting = false;
 							return;
 						}
-						// Core only redirects once the comment is saved; if the destination has
-						// no comments to swap in (e.g. a filtered thank-you page), go there.
+						// The destination has no comments to swap in (e.g. a filtered thank-you
+						// page), so go there.
 						if ( response.ok && response.redirected ) {
 							window.location.href = response.url;
 							return;
@@ -463,7 +469,7 @@ const createCommentsPanel = ( panel: HTMLElement, triggers: HTMLElement[] ) => {
 	// Load this post's comment pages inline; any other link navigates normally.
 	panel.addEventListener( 'click', event => {
 		const link = ( event.target as Element ).closest< HTMLAnchorElement >( '.wp-block-comments-pagination a' );
-		if ( ! link || ! isOwnCommentPage( link.href, panel.dataset.permalink ) ) {
+		if ( ! link || ! isOwnCommentPage( link.href ) ) {
 			return;
 		}
 		event.preventDefault();

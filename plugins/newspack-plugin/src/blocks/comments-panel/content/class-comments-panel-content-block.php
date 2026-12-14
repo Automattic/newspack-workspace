@@ -62,6 +62,15 @@ final class Comments_Panel_Content_Block {
 		}
 		self::$rendered = true;
 
+		// The view script only loads this post's own comment pages into the panel.
+		// The permalink goes in an inline script, which post content can't write,
+		// rather than an attribute on the panel, which it can.
+		wp_add_inline_script(
+			generate_block_asset_handle( 'newspack/comments-panel', 'viewScript' ),
+			'window.newspackCommentsPanel = ' . wp_json_encode( [ 'permalink' => (string) get_permalink() ] ) . ';',
+			'before'
+		);
+
 		$overlay_color = $attributes['overlayColor'] ?? '';
 
 		$panel_class = 'comments-panel__panel is-layout-constrained comments-panel__panel--right';
@@ -70,7 +79,6 @@ final class Comments_Panel_Content_Block {
 			'id'                      => 'newspack-comments-panel',
 			'class'                   => $panel_class,
 			'data-overlay-color'      => $overlay_color,
-			'data-permalink'          => (string) get_permalink(),
 			'data-rate-limit-message' => __( 'You are posting comments too quickly. Please wait a moment before trying again.', 'newspack-plugin' ),
 			'data-error-message'      => __( 'Your comment could not be posted. Please try again.', 'newspack-plugin' ),
 			'aria-hidden'             => 'true',
