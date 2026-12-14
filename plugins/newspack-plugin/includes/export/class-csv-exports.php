@@ -15,7 +15,8 @@ require_once __DIR__ . '/class-user-meta-columns.php';
 
 /**
  * Batched CSV exports of WooCommerce Subscriptions and WP users, triggered
- * from the admin list tables and exporting the current filtered view.
+ * from the admin list tables and exporting the current filtered view, and of
+ * the readers Audience > Readers lists, triggered from that screen.
  *
  * The export is AJAX-stepped (WooCommerce product-exporter style): the
  * browser drives one page per request against wp_ajax_newspack_csv_export,
@@ -135,10 +136,15 @@ final class CSV_Exports {
 	 * CSV carries WooCommerce billing PII (addresses, phone numbers) that
 	 * list_users alone does not imply access to.
 	 *
-	 * @param string $type Export type: 'subscriptions' or 'users'.
+	 * The readers export needs both the Readers screen's capability and the
+	 * store's, since it carries what each guards: who the readers are, and
+	 * their billing details. It also needs the content gates feature, which
+	 * the Readers screen itself depends on.
+	 *
+	 * @param string $type Export type: 'subscriptions', 'users' or 'readers'.
 	 * @return bool
 	 */
-	private static function current_user_can_export( string $type ): bool {
+	public static function current_user_can_export( string $type ): bool {
 		if ( 'subscriptions' === $type ) {
 			return \current_user_can( 'manage_woocommerce' ) && function_exists( 'wcs_get_subscriptions' );
 		}
@@ -147,6 +153,13 @@ final class CSV_Exports {
 			// manage_woocommerce persists on the administrator role after WC is
 			// deactivated, which would otherwise render a dead button.
 			return class_exists( 'WooCommerce' ) && \current_user_can( 'list_users' ) && \current_user_can( 'manage_woocommerce' );
+		}
+		if ( 'readers' === $type ) {
+			return class_exists( 'WooCommerce' )
+				&& function_exists( 'wcs_get_subscriptions' )
+				&& Content_Gate::is_newspack_feature_enabled()
+				&& \current_user_can( 'manage_woocommerce' )
+				&& \current_user_can( Capabilities::MANAGE_ACCESS_CONTROL );
 		}
 		return false;
 	}
@@ -158,8 +171,11 @@ final class CSV_Exports {
 	 * value that fails validation is dropped rather than reaching a query or a
 	 * date() call.
 	 *
+	 * The readers export keeps only the delimiter and the date format: the
+	 * Readers screen's own filters choose its rows.
+	 *
 	 * @param array  $raw  Raw config params.
-	 * @param string $type Export type: 'subscriptions' or 'users'.
+	 * @param string $type Export type: 'subscriptions', 'users' or 'readers'.
 	 * @return array Sanitized config.
 	 */
 	public static function sanitize_export_config( array $raw, string $type ): array {
@@ -189,6 +205,9 @@ final class CSV_Exports {
 
 		$config['date_format'] = self::sanitize_date_format( $raw );
 
+		if ( 'readers' === $type ) {
+			return array_intersect_key( $config, array_flip( [ 'delimiter', 'date_format' ] ) );
+		}
 		if ( 'users' === $type ) {
 			$config['meta_keys'] = User_Meta_Columns::sanitize_keys( self::collect_meta_keys( $raw ) );
 			$config['roles']     = self::sanitize_roles( $raw['roles'] ?? [] );
@@ -301,7 +320,7 @@ final class CSV_Exports {
 	 * in-progress file path unguessable; the type prefix binds the filename to
 	 * its export type (see validate_export_filename()).
 	 *
-	 * @param string $type Export type: 'subscriptions' or 'users'.
+	 * @param string $type Export type: 'subscriptions', 'users' or 'readers'.
 	 * @return string
 	 */
 	public static function generate_export_filename( string $type ): string {
@@ -316,7 +335,7 @@ final class CSV_Exports {
 	 * filename through the subscriptions download path).
 	 *
 	 * @param string $filename Sanitized filename.
-	 * @param string $type     Export type: 'subscriptions' or 'users'.
+	 * @param string $type     Export type: 'subscriptions', 'users' or 'readers'.
 	 * @return bool
 	 */
 	public static function validate_export_filename( string $filename, string $type ): bool {
@@ -345,6 +364,7 @@ final class CSV_Exports {
 		}
 		require_once __DIR__ . '/class-subscription-rows-exporter.php';
 		require_once __DIR__ . '/class-subscriptions-csv-exporter.php';
+		require_once __DIR__ . '/class-readers-csv-exporter.php';
 		require_once __DIR__ . '/class-users-csv-exporter.php';
 		return true;
 	}
@@ -352,7 +372,7 @@ final class CSV_Exports {
 	/**
 	 * Get an exporter instance for a type.
 	 *
-	 * @param string $type Export type: 'subscriptions' or 'users'.
+	 * @param string $type Export type: 'subscriptions', 'users' or 'readers'.
 	 * @return CSV_Batch_Exporter|null
 	 */
 	public static function get_exporter( string $type ): ?CSV_Batch_Exporter {
@@ -364,6 +384,9 @@ final class CSV_Exports {
 		}
 		if ( 'users' === $type ) {
 			return new Users_CSV_Exporter();
+		}
+		if ( 'readers' === $type ) {
+			return new Readers_CSV_Exporter();
 		}
 		return null;
 	}

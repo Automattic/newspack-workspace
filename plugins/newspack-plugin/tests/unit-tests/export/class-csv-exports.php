@@ -170,6 +170,34 @@ class Newspack_Test_CSV_Exports extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The Readers screen's own filters choose the readers export's rows, so its
+	 * config keeps only how the file is written: the delimiter and the date format.
+	 */
+	public function test_sanitize_export_config_readers_keeps_only_file_format() {
+		$config = CSV_Exports::sanitize_export_config(
+			[
+				'selection_submitted'   => '1',
+				'date_from'             => '2026-01-01',
+				'delimiter'             => 'semicolon',
+				'date_format'           => 'd/m/Y',
+				'roles'                 => [ 'subscriber' ],
+				'statuses'              => [ 'active' ],
+				'per_member'            => '1',
+				'include_complimentary' => '1',
+			],
+			'readers'
+		);
+
+		$this->assertSame(
+			[
+				'delimiter'   => ';',
+				'date_format' => 'd/m/Y',
+			],
+			$config
+		);
+	}
+
+	/**
 	 * The dialog's list of meta keys stops at MAX_KEYS, so above that it also
 	 * offers a field for typing the keys it cannot show. What is typed is a
 	 * way to name a key, not a way past the boundary: it is split, trimmed and
