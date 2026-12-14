@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Newspack 6.56.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-plugin\n"
-"POT-Creation-Date: 2026-12-10T21:54:44+00:00\n"
+"POT-Creation-Date: 2026-12-10T22:21:12+00:00\n"
 "PO-Revision-Date: 2026-11-12 12:00+0000\n"
 "Last-Translator: \n"
 "Language-Team: German (Formal)\n"
@@ -717,21 +717,21 @@ msgstr "Newspack-E-Mails"
 msgid "Newspack Subscribe"
 msgstr "Newspack"
 
-#: includes/class-newspack-blocks.php:552
+#: includes/class-newspack-blocks.php:554
 msgid "Jetpack donations is disabled in favour of Newspack donations."
 msgstr ""
 
 #. Translators: %s is the %s is the frequency.
-#: includes/class-newspack-blocks.php:743 dist/editor.js:42
+#: includes/class-newspack-blocks.php:745 dist/editor.js:42
 #, php-format
 msgid "per %s"
 msgstr "pro %s"
 
-#: includes/class-newspack-blocks.php:774
+#: includes/class-newspack-blocks.php:776
 msgid " once"
 msgstr ""
 
-#: includes/class-newspack-blocks.php:777
+#: includes/class-newspack-blocks.php:779
 msgid " per "
 msgstr " pro "
 
