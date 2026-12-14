@@ -18,8 +18,8 @@ defined( 'ABSPATH' ) || exit;
  * correction comes too late and these gates run first. Covered: the item, collection,
  * search, oEmbed, media, comments and comment-feed routes, the core sitemap, and the
  * Homepage Posts and Carousel blocks with their `articles` route. A gated newsletter's own
- * comment feed answers 404, since the document names its subject line even with the
- * comments withheld.
+ * comment feed answers 404 carrying an empty comment feed, since the document names its
+ * subject line even with the comments withheld.
  *
  * `show_in_rest` stays on because the block editor loads and saves over these routes.
  */
@@ -85,7 +85,9 @@ class Public_Page_Access {
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'restrict_comment_reads' ], 10, 3 );
 		add_filter( 'rest_comment_query', [ __CLASS__, 'restrict_comment_collection_reads' ], 10, 2 );
 		add_filter( 'comment_feed_where', [ __CLASS__, 'restrict_comment_feed_reads' ], 10, 1 );
-		add_action( 'template_redirect', [ __CLASS__, 'restrict_comment_feed_document' ], 0 );
+		// Priority 1, behind `Editor_Bootstrap::enforce_public_status_gate()` at 0: this
+		// handler clears `is_singular`, which that one guards on, and a test pins it to 0.
+		add_action( 'template_redirect', [ __CLASS__, 'restrict_comment_feed_document' ], 1 );
 		add_action( 'added_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
 		add_action( 'updated_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
 		add_action( 'deleted_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
@@ -560,22 +562,65 @@ class Public_Page_Access {
 	 * feed naming its current one.
 	 *
 	 * This matches `restrict_embeds()`, which refuses oEmbed on the same ground, that a
-	 * document can describe a post while withholding its contents. `set_404()` clears the
-	 * feed flags with the rest, so the request falls through to the 404 template.
+	 * document can describe a post while withholding its contents.
 	 *
 	 * The sitewide comment feed is left as it is. Its queried object is no post, and
 	 * `restrict_comment_feed_reads()` already keeps gated newsletters out of its comments.
+	 *
+	 * An attachment's own comment feed is covered through its parent, so a gated
+	 * newsletter's image cannot answer with a document whose `<link>` carries the
+	 * newsletter's slug.
 	 */
 	public static function restrict_comment_feed_document(): void {
 		if ( ! is_comment_feed() || ! is_singular() ) {
 			return;
 		}
-		if ( ! self::is_gated_newsletter( get_queried_object() ) || self::can_read_every_newsletter() ) {
+
+		// `get_queried_object()` is the authority here. `is_singular()` only reads a flag, and
+		// `get_post()` falls back to the global post for a null or 0 argument, so neither can
+		// stand in for it.
+		$queried = get_queried_object();
+		if ( ! $queried instanceof \WP_Post ) {
+			return;
+		}
+
+		// An attachment's `link` is built from its parent's permalink, which is why
+		// `restrict_item_reads()` walks the parent too.
+		$subject = $queried;
+		if ( 'attachment' === $queried->post_type ) {
+			$parent_id = (int) wp_get_post_parent_id( $queried );
+			if ( ! $parent_id ) {
+				return;
+			}
+			$subject = get_post( $parent_id );
+		}
+
+		if ( ! $subject instanceof \WP_Post || ! self::is_gated_newsletter( $subject ) || self::can_read_every_newsletter() ) {
 			return;
 		}
 
 		global $wp_query;
+
+		// `set_404()` keeps `is_feed` and clears the rest, `is_comment_feed` among them, and
+		// `template-loader.php` tests `is_feed()` ahead of the 404 hierarchy. Left cleared,
+		// `do_feed()` would route this to the posts feed template, which loops the posts
+		// `set_404()` does not empty and would print the subject line and the body. Putting
+		// the flag back keeps core on the comments template, whose channel title falls to the
+		// sitewide wording now that `is_singular` is clear, which is what core itself answers
+		// for the comment feed of a post that does not exist.
 		$wp_query->set_404();
+		$wp_query->is_comment_feed = true;
+
+		// `set_404()` leaves the loop loaded. Empty it, so the answer does not depend on a
+		// template choosing to ignore rows that are still sitting there.
+		$wp_query->posts             = [];
+		$wp_query->post_count        = 0;
+		$wp_query->post              = null;
+		$wp_query->comments          = [];
+		$wp_query->comment_count     = 0;
+		$wp_query->queried_object    = null;
+		$wp_query->queried_object_id = 0;
+
 		status_header( 404 );
 		nocache_headers();
 	}

@@ -765,14 +765,20 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	 * `feed-rss2-comments.php` never calls `the_post()`.
 	 */
 	public function test_a_gated_newsletters_comment_feed_answers_404() {
-		$cpt      = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
-		$embargo  = $this->make_newsletter( 'Embargoed merger talks', false );
+		$cpt     = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		$embargo = $this->make_newsletter( 'Embargoed merger talks', false );
+		wp_update_post(
+			[
+				'ID'           => $embargo,
+				'post_content' => 'SECRETBODYMARKER the merger closes on Friday.',
+			]
+		);
 		wp_set_current_user( 0 );
 		$document = $this->request_comment_feed( '/?p=' . $embargo . '&post_type=' . $cpt . '&feed=rss2' );
 
 		$this->assertStringNotContainsString( 'Embargoed merger talks', $document, 'the feed document must not name the subject line' );
-		$this->assertTrue( $GLOBALS['wp_query']->is_404, 'the request should answer 404' );
-		$this->assertFalse( $GLOBALS['wp_query']->is_singular, 'the 404 should clear the singular flag the channel title reads' );
+		$this->assertStringNotContainsString( 'SECRETBODYMARKER', $document, 'and must not carry the body' );
+		$this->assertRefusedCommentFeed();
 	}
 
 	/**
@@ -800,7 +806,8 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		$document = $this->request_comment_feed( '/?p=' . $id . '&post_type=' . $cpt . '&feed=rss2' );
 
 		$this->assertStringNotContainsString( 'Layoffs announced Friday', $document, 'the feed must not name the current subject' );
-		$this->assertTrue( $GLOBALS['wp_query']->is_404, 'the request should answer 404' );
+		$this->assertStringNotContainsString( $slug, $document, 'nor the slug naming the old one' );
+		$this->assertRefusedCommentFeed();
 	}
 
 	/**
@@ -814,6 +821,7 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 
 		$this->assertFalse( $GLOBALS['wp_query']->is_404, 'a public newsletter keeps its comment feed' );
 		$this->assertStringContainsString( 'Public Newsletter', $document, 'and the document still names it' );
+		$this->assertStringContainsString( 'Public comment', $document, 'and carries its comments' );
 	}
 
 	/**
@@ -826,9 +834,10 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		$cpt = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
 		wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
 
-		$this->request_comment_feed( '/?p=' . $this->gated_id . '&post_type=' . $cpt . '&feed=rss2' );
+		$document = $this->request_comment_feed( '/?p=' . $this->gated_id . '&post_type=' . $cpt . '&feed=rss2' );
 
 		$this->assertFalse( $GLOBALS['wp_query']->is_404, $role . ' should reach the feed' );
+		$this->assertStringContainsString( 'Gated Newsletter', $document, $role . ' should get the newsletter named' );
 	}
 
 	/**
@@ -839,11 +848,32 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	 */
 	public function test_the_sitewide_comment_feed_is_not_turned_into_a_404() {
 		$this->make_comment( $this->gated_id, 'Gated comment' );
+		$this->make_comment( $this->public_id, 'Public comment' );
 		wp_set_current_user( 0 );
 		$document = $this->request_comment_feed( '/?feed=comments-rss2' );
 
 		$this->assertFalse( $GLOBALS['wp_query']->is_404, 'the sitewide comment feed still answers' );
+		$this->assertStringContainsString( 'Public comment', $document, 'the feed carries comments it should' );
 		$this->assertStringNotContainsString( 'Gated comment', $document, 'and still leaves out gated comments' );
+	}
+
+	/**
+	 * An attachment of a gated newsletter has no comment feed of its own.
+	 *
+	 * The attachment's `link` is built from its parent's permalink, so the document would
+	 * carry the newsletter's slug, which is its subject line. `restrict_item_reads()` walks
+	 * the parent for the same reason.
+	 */
+	public function test_an_attachment_of_a_gated_newsletter_has_no_comment_feed() {
+		update_option( 'wp_attachment_pages_enabled', 1 );
+		$image = $this->make_attachment( $this->gated_id, 'Embargo chart' );
+		wp_set_current_user( 0 );
+
+		$document = $this->request_comment_feed( '/?attachment_id=' . $image . '&feed=rss2' );
+
+		$this->assertStringNotContainsString( 'Embargo chart', $document, 'the document must not name the attachment' );
+		$this->assertStringNotContainsString( 'Gated Newsletter', $document, 'nor its parent newsletter' );
+		$this->assertRefusedCommentFeed();
 	}
 
 	/**
@@ -853,10 +883,16 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	 * the 404 is decided, so this fires it. `redirect_canonical` comes off first: it calls
 	 * `wp_redirect()`, which sends headers unguarded and errors under the CLI harness.
 	 *
-	 * The template is loaded with `$load_once` off on purpose. `do_feed_rss2()` leaves it on,
-	 * which is `require_once`, so only the first feed rendered in a PHP process produces a
-	 * document and every later one comes back empty. An empty document would pass every
-	 * assertion about what a feed does not say, so the caller asserts it rendered.
+	 * The template is chosen the way `do_feed()` chooses it, from `$wp_query->is_comment_feed`,
+	 * which it passes to `do_feed_rss2()`. Naming a template here instead would test a
+	 * document the request cannot produce: a 404 that drops that flag sends the request to
+	 * the posts feed, whose loop core does not empty.
+	 *
+	 * `do_feed()` itself cannot be called more than once in a run. It loads the template
+	 * through `load_template()` with `$load_once` left on, which is `require_once`, so only
+	 * the first feed rendered in a PHP process emits anything and every later one comes back
+	 * empty. An empty document satisfies every assertion about what a feed does not say, so
+	 * this loads the template directly with `$load_once` off and asserts it rendered.
 	 *
 	 * @param string $url Request URL.
 	 *
@@ -867,14 +903,32 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		remove_action( 'template_redirect', 'redirect_canonical' );
 		do_action( 'template_redirect' );
 
+		$template = $GLOBALS['wp_query']->is_comment_feed ? 'feed-rss2-comments.php' : 'feed-rss2.php';
+
 		ob_start();
 		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- The feed template calls header() unguarded, which warns under the CLI harness.
-		@load_template( ABSPATH . WPINC . '/feed-rss2-comments.php', false );
+		@load_template( ABSPATH . WPINC . '/' . $template, false );
 		$document = (string) ob_get_clean();
 
 		$this->assertNotSame( '', $document, 'the feed template rendered a document' );
 
 		return $document;
+	}
+
+	/**
+	 * Assert a refused comment feed is a 404 that can disclose nothing.
+	 *
+	 * The flags are the load-bearing part. `set_404()` keeps `is_feed` and drops
+	 * `is_comment_feed`, and `template-loader.php` branches on `is_feed()` before the 404
+	 * hierarchy, so a handler that leaves the flag dropped hands the request to the posts
+	 * feed template over a loop core never emptied.
+	 */
+	private function assertRefusedCommentFeed() {
+		$query = $GLOBALS['wp_query'];
+		$this->assertTrue( $query->is_404, 'the request should answer 404' );
+		$this->assertTrue( $query->is_comment_feed, 'the request must stay on the comments template' );
+		$this->assertFalse( $query->is_singular, 'the 404 should clear the singular flag the channel title reads' );
+		$this->assertSame( 0, (int) $query->post_count, 'the loop must be empty, so no template can print the newsletter' );
 	}
 
 	/**
