@@ -341,9 +341,8 @@ add_filter( 'body_class', 'newspack_body_classes' );
 function newspack_post_classes( $classes, $css_class = [], $post_id = 0 ) {
 	$classes[] = 'entry';
 
-	// On single posts and pages the title, byline and date print outside the element
-	// that gets post_class(), so 'hentry' would point microformat readers at the wrong
-	// title (or none). Drop it for the post being viewed; other loops keep it.
+	// On single views the title, byline and date aren't all inside the post_class()
+	// element, so 'hentry' there would be wrong or incomplete. Other loops keep it.
 	if ( is_singular() && (int) $post_id === get_queried_object_id() ) {
 		$classes = array_values( array_diff( $classes, [ 'hentry' ] ) );
 	}
