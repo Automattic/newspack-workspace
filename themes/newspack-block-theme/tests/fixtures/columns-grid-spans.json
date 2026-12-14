@@ -29,5 +29,8 @@
 	{ "name": "em width", "widths": [ "20em", "50%" ], "spans": null },
 	{ "name": "vw width", "widths": [ "25vw", "75%" ], "spans": null },
 	{ "name": "bare numeric string", "widths": [ "50", "50" ], "spans": null },
-	{ "name": "no columns", "widths": [], "spans": null }
+	{ "name": "no columns", "widths": [], "spans": null },
+	{ "name": "visible columns", "widths": [ "50%", "50%" ], "visibility": [ true, true ], "spans": [ 6, 6 ] },
+	{ "name": "hidden middle column", "widths": [ "25%", "50%", "25%" ], "visibility": [ null, false, null ], "spans": null },
+	{ "name": "column hidden on one viewport", "widths": [ "25%", "50%", "25%" ], "visibility": [ null, { "viewport": { "mobile": false } }, null ], "spans": null }
 ]

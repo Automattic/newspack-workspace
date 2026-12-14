@@ -46,7 +46,7 @@
 	&.is-newspack-grid {
 		@include sass-utils.media(large) {
 			display: grid;
-			grid-template-columns: repeat(12, 1fr);
+			grid-template-columns: repeat(12, minmax(0, 1fr));
 
 			> * {
 				grid-column: 1 / -1;

@@ -13,7 +13,19 @@ type ColumnWidth = string | number | null | undefined;
 
 type BlockLike = {
 	name: string;
-	attributes?: { width?: ColumnWidth };
+	attributes?: {
+		width?: ColumnWidth;
+		metadata?: { blockVisibility?: unknown };
+	};
+};
+
+/**
+ * Whether a block is hidden on any viewport: its visibility is set to
+ * anything other than true.
+ */
+const isHidden = ( block: BlockLike ): boolean => {
+	const visibility = block.attributes?.metadata?.blockVisibility;
+	return visibility !== undefined && visibility !== null && visibility !== true;
 };
 
 /**
@@ -83,10 +95,11 @@ export const getGridSpans = ( widths: ColumnWidth[] ): number[] | null => {
 
 /**
  * The grid spans for a Columns block's inner blocks, or null when any of them
- * is not a Column.
+ * is not a Column or is hidden, since the remaining columns would no longer
+ * fill the row.
  */
 export const getBlockGridSpans = ( blocks: BlockLike[] ): number[] | null => {
-	if ( ! blocks.length || blocks.some( block => block.name !== 'core/column' ) ) {
+	if ( ! blocks.length || blocks.some( block => block.name !== 'core/column' || isHidden( block ) ) ) {
 		return null;
 	}
 	return getGridSpans( blocks.map( block => block.attributes?.width ) );

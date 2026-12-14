@@ -23,11 +23,17 @@ final class Columns_Grid {
 
 	const SPAN_CLASS_PREFIX = 'newspack-grid-span-';
 
+	const GRID_ATTR = 'newspackGrid';
+
+	const SPAN_ATTR = 'newspackGridSpan';
+
 	/**
 	 * Initializer.
 	 */
 	public static function init(): void {
+		\add_filter( 'render_block_data', [ __CLASS__, 'mark_columns' ] );
 		\add_filter( 'render_block_core/columns', [ __CLASS__, 'render_columns' ], 10, 2 );
+		\add_filter( 'render_block_core/column', [ __CLASS__, 'render_column' ], 10, 2 );
 	}
 
 	/**
@@ -114,7 +120,20 @@ final class Columns_Grid {
 	}
 
 	/**
-	 * The grid spans for a parsed Columns block, from its direct children.
+	 * Whether a parsed block is hidden on any viewport.
+	 *
+	 * @param array $block The parsed block.
+	 * @return bool
+	 */
+	private static function is_hidden( array $block ): bool {
+		$visibility = $block['attrs']['metadata']['blockVisibility'] ?? null;
+		return null !== $visibility && true !== $visibility;
+	}
+
+	/**
+	 * The grid spans for a parsed Columns block, from its direct children. A
+	 * hidden column keeps the block off the grid, since the remaining columns
+	 * would no longer fill the row.
 	 *
 	 * @param array $block The parsed block.
 	 * @return int[] One span per column, or an empty array.
@@ -126,7 +145,7 @@ final class Columns_Grid {
 		}
 		$widths = [];
 		foreach ( $inner_blocks as $inner_block ) {
-			if ( 'core/column' !== ( $inner_block['blockName'] ?? null ) ) {
+			if ( 'core/column' !== ( $inner_block['blockName'] ?? null ) || self::is_hidden( $inner_block ) ) {
 				return [];
 			}
 			$widths[] = $inner_block['attrs']['width'] ?? null;
@@ -135,55 +154,112 @@ final class Columns_Grid {
 	}
 
 	/**
-	 * Add the grid classes to a rendered Columns block.
+	 * Store the grid decision on a Columns block and each of its columns
+	 * before they render, so each one tags only its own wrapper.
+	 *
+	 * These attributes exist only at render time and are never saved. Any
+	 * copy already in the content is dropped first, so only this decision
+	 * reaches the markup.
+	 *
+	 * @param array $parsed_block The parsed block.
+	 * @return array
+	 */
+	public static function mark_columns( $parsed_block ) {
+		if ( ! is_array( $parsed_block ) || 'core/columns' !== ( $parsed_block['blockName'] ?? null ) ) {
+			return $parsed_block;
+		}
+		unset( $parsed_block['attrs'][ self::GRID_ATTR ] );
+		foreach ( array_keys( $parsed_block['innerBlocks'] ?? [] ) as $index ) {
+			unset( $parsed_block['innerBlocks'][ $index ]['attrs'][ self::SPAN_ATTR ] );
+		}
+		/**
+		 * Filters the grid spans of a Columns block before it renders.
+		 *
+		 * @param int[] $spans        One span per column, in twelfths, or an
+		 *                            empty array when the block stays on flex.
+		 * @param array $parsed_block The parsed Columns block.
+		 * @return int[] One span from 1 to 12 per column, or an empty array to
+		 *               keep the block on flex. Any other value also keeps it
+		 *               on flex.
+		 */
+		$spans = \apply_filters( 'newspack_block_theme_columns_grid_spans', self::get_block_spans( $parsed_block ), $parsed_block );
+		if ( ! self::is_valid_spans( $spans, count( $parsed_block['innerBlocks'] ?? [] ) ) ) {
+			return $parsed_block;
+		}
+		$parsed_block['attrs'][ self::GRID_ATTR ] = true;
+		foreach ( $spans as $index => $span ) {
+			$parsed_block['innerBlocks'][ $index ]['attrs'][ self::SPAN_ATTR ] = $span;
+		}
+		return $parsed_block;
+	}
+
+	/**
+	 * Whether filtered spans can be applied: one span from 1 to 12 per column.
+	 *
+	 * @param mixed $spans The filtered spans.
+	 * @param int   $count The number of columns.
+	 * @return bool
+	 */
+	private static function is_valid_spans( $spans, int $count ): bool {
+		if ( ! is_array( $spans ) || empty( $spans ) || count( $spans ) !== $count || ! array_is_list( $spans ) ) {
+			return false;
+		}
+		foreach ( $spans as $span ) {
+			if ( ! is_int( $span ) || $span < 1 || $span > self::COLUMNS ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Mark a rendered Columns block as a grid.
 	 *
 	 * @param string $block_content The rendered block.
 	 * @param array  $block         The parsed block.
 	 * @return string
 	 */
 	public static function render_columns( $block_content, $block ) {
-		if ( ! is_string( $block_content ) || '' === $block_content || ! is_array( $block ) ) {
+		if ( true !== ( $block['attrs'][ self::GRID_ATTR ] ?? null ) ) {
 			return $block_content;
 		}
-		$spans = self::get_block_spans( $block );
-		if ( empty( $spans ) ) {
-			return $block_content;
-		}
-		return self::add_classes( $block_content, $spans );
+		return self::add_class( $block_content, 'wp-block-columns', self::GRID_CLASS );
 	}
 
 	/**
-	 * Mark the Columns wrapper as a grid and give each direct child column its
-	 * span. Nested Columns blocks are left alone: each one runs through this
-	 * filter with its own columns.
+	 * Give a rendered Column block its grid span.
 	 *
-	 * @param string $html  The rendered Columns block.
-	 * @param int[]  $spans One span per column.
-	 * @return string The updated markup, or the original when the columns
-	 *                cannot all be found.
+	 * @param string $block_content The rendered block.
+	 * @param array  $block         The parsed block.
+	 * @return string
 	 */
-	private static function add_classes( string $html, array $spans ): string {
-		$processor = \WP_HTML_Processor::create_fragment( $html );
-		if ( ! $processor || ! $processor->next_tag() || ! $processor->has_class( 'wp-block-columns' ) ) {
+	public static function render_column( $block_content, $block ) {
+		$span = $block['attrs'][ self::SPAN_ATTR ] ?? null;
+		if ( ! is_int( $span ) || $span < 1 || $span > self::COLUMNS ) {
+			return $block_content;
+		}
+		return self::add_class( $block_content, 'wp-block-column', self::SPAN_CLASS_PREFIX . $span );
+	}
+
+	/**
+	 * Add a class to the first tag of a block's markup when that tag is the
+	 * block's wrapper.
+	 *
+	 * @param mixed  $html          The rendered block.
+	 * @param string $wrapper_class The class that identifies the wrapper.
+	 * @param string $class_name    The class to add.
+	 * @return mixed
+	 */
+	private static function add_class( $html, string $wrapper_class, string $class_name ) {
+		if ( ! is_string( $html ) || '' === $html ) {
 			return $html;
 		}
-		$processor->add_class( self::GRID_CLASS );
-		$depth = $processor->get_current_depth();
-
-		$count = count( $spans );
-		$index = 0;
-		while ( $index < $count && $processor->next_tag() ) {
-			$current_depth = $processor->get_current_depth();
-			if ( $current_depth <= $depth ) {
-				break;
-			}
-			if ( $depth + 1 === $current_depth && $processor->has_class( 'wp-block-column' ) ) {
-				$processor->add_class( self::SPAN_CLASS_PREFIX . $spans[ $index ] );
-				++$index;
-			}
+		$processor = new \WP_HTML_Tag_Processor( $html );
+		if ( ! $processor->next_tag() || ! $processor->has_class( $wrapper_class ) ) {
+			return $html;
 		}
-
-		return $index === $count ? $processor->get_updated_html() : $html;
+		$processor->add_class( $class_name );
+		return $processor->get_updated_html();
 	}
 }
 

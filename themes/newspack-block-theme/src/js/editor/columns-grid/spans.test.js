@@ -1,27 +1,28 @@
 /**
  * Internal dependencies
  */
-import { getBlockGridSpans, getGridSpans } from './spans';
+import { getBlockGridSpans } from './spans';
 import cases from '../../../../tests/fixtures/columns-grid-spans.json';
 
-describe( 'getGridSpans', () => {
-	it.each( cases.map( ( { name, widths, spans } ) => [ name, widths, spans ] ) )( '%s', ( _name, widths, spans ) => {
-		expect( getGridSpans( widths ) ).toEqual( spans );
+const toBlocks = ( widths, visibility = [] ) =>
+	widths.map( ( width, index ) => {
+		const attributes = { width };
+		if ( visibility[ index ] !== undefined && visibility[ index ] !== null ) {
+			attributes.metadata = { blockVisibility: visibility[ index ] };
+		}
+		return { name: 'core/column', attributes };
 	} );
-} );
 
 describe( 'getBlockGridSpans', () => {
-	it( 'reads each column width', () => {
-		const blocks = [
-			{ name: 'core/column', attributes: { width: '72%' } },
-			{ name: 'core/column', attributes: { width: '28%' } },
-		];
-		expect( getBlockGridSpans( blocks ) ).toEqual( [ 9, 3 ] );
-	} );
+	it.each( cases.map( ( { name, widths, visibility, spans } ) => [ name, widths, visibility, spans ] ) )(
+		'%s',
+		( _name, widths, visibility, spans ) => {
+			expect( getBlockGridSpans( toBlocks( widths, visibility ) ) ).toEqual( spans );
+		}
+	);
 
-	it( 'treats a column without a width as auto', () => {
-		const blocks = [ { name: 'core/column', attributes: {} }, { name: 'core/column' } ];
-		expect( getBlockGridSpans( blocks ) ).toEqual( [ 6, 6 ] );
+	it( 'treats a column without attributes as auto', () => {
+		expect( getBlockGridSpans( [ { name: 'core/column' }, { name: 'core/column' } ] ) ).toEqual( [ 6, 6 ] );
 	} );
 
 	it( 'leaves blocks with a non-column child off the grid', () => {
@@ -30,9 +31,5 @@ describe( 'getBlockGridSpans', () => {
 			{ name: 'core/paragraph', attributes: {} },
 		];
 		expect( getBlockGridSpans( blocks ) ).toBeNull();
-	} );
-
-	it( 'leaves a block without children off the grid', () => {
-		expect( getBlockGridSpans( [] ) ).toBeNull();
 	} );
 } );
