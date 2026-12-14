@@ -17,7 +17,9 @@ defined( 'ABSPATH' ) || exit;
  * that on `the_post`, but a REST response is built from the post already loaded, so the
  * correction comes too late and these gates run first. Covered: the item, collection,
  * search, oEmbed, media, comments and comment-feed routes, the core sitemap, and the
- * Homepage Posts and Carousel blocks with their `articles` route.
+ * Homepage Posts and Carousel blocks with their `articles` route. A gated newsletter's own
+ * comment feed answers 404, since the document names its subject line even with the
+ * comments withheld.
  *
  * `show_in_rest` stays on because the block editor loads and saves over these routes.
  */
@@ -83,6 +85,7 @@ class Public_Page_Access {
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'restrict_comment_reads' ], 10, 3 );
 		add_filter( 'rest_comment_query', [ __CLASS__, 'restrict_comment_collection_reads' ], 10, 2 );
 		add_filter( 'comment_feed_where', [ __CLASS__, 'restrict_comment_feed_reads' ], 10, 1 );
+		add_action( 'template_redirect', [ __CLASS__, 'restrict_comment_feed_document' ], 0 );
 		add_action( 'added_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
 		add_action( 'updated_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
 		add_action( 'deleted_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
@@ -541,6 +544,40 @@ class Public_Page_Access {
 		}
 
 		return $cwhere . ' AND ' . self::gated_comment_exclusion_sql();
+	}
+
+	/**
+	 * Answer 404 for the comment feed of a newsletter with no public page.
+	 *
+	 * `restrict_comment_feed_reads()` empties that feed of comments, and the document still
+	 * renders around them: its channel title is `Comments on: <subject line>` and its
+	 * `<link>` is the permalink. `feed-rss2-comments.php` never calls `the_post()`, so this
+	 * is the one comment surface the front end's `the_post` correction cannot reach.
+	 *
+	 * Reaching it needs the slug, which bounds the disclosure. It does not close it:
+	 * WordPress fixes `post_name` at first publish and leaves it alone when the title
+	 * changes afterward, so a renamed newsletter has a slug naming its old subject and a
+	 * feed naming its current one.
+	 *
+	 * This matches `restrict_embeds()`, which refuses oEmbed on the same ground, that a
+	 * document can describe a post while withholding its contents. `set_404()` clears the
+	 * feed flags with the rest, so the request falls through to the 404 template.
+	 *
+	 * The sitewide comment feed is left as it is. Its queried object is no post, and
+	 * `restrict_comment_feed_reads()` already keeps gated newsletters out of its comments.
+	 */
+	public static function restrict_comment_feed_document(): void {
+		if ( ! is_comment_feed() || ! is_singular() ) {
+			return;
+		}
+		if ( ! self::is_gated_newsletter( get_queried_object() ) || self::can_read_every_newsletter() ) {
+			return;
+		}
+
+		global $wp_query;
+		$wp_query->set_404();
+		status_header( 404 );
+		nocache_headers();
 	}
 
 	/**

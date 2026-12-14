@@ -757,6 +757,127 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A gated newsletter's own comment feed answers 404 and names nothing.
+	 *
+	 * The clause filter above empties the feed of comments, and the document used to render
+	 * around them: its channel title was `Comments on: <subject line>`. This is the surface
+	 * the front end's `the_post` correction cannot reach, because
+	 * `feed-rss2-comments.php` never calls `the_post()`.
+	 */
+	public function test_a_gated_newsletters_comment_feed_answers_404() {
+		$cpt      = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		$embargo  = $this->make_newsletter( 'Embargoed merger talks', false );
+		wp_set_current_user( 0 );
+		$document = $this->request_comment_feed( '/?p=' . $embargo . '&post_type=' . $cpt . '&feed=rss2' );
+
+		$this->assertStringNotContainsString( 'Embargoed merger talks', $document, 'the feed document must not name the subject line' );
+		$this->assertTrue( $GLOBALS['wp_query']->is_404, 'the request should answer 404' );
+		$this->assertFalse( $GLOBALS['wp_query']->is_singular, 'the 404 should clear the singular flag the channel title reads' );
+	}
+
+	/**
+	 * A renamed gated newsletter leaks neither subject through its feed.
+	 *
+	 * WordPress fixes `post_name` at first publish and leaves it when the title changes, so
+	 * the slug names the old subject and the feed used to name the current one. The slug is
+	 * what bounds the disclosure, so this is the case where that bound is weakest.
+	 */
+	public function test_a_renamed_gated_newsletters_comment_feed_answers_404() {
+		$cpt   = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		$id    = $this->make_newsletter( 'Routine board update', false );
+		wp_set_current_user( 0 );
+		$slug = get_post_field( 'post_name', $id );
+
+		wp_update_post(
+			[
+				'ID'         => $id,
+				'post_title' => 'Layoffs announced Friday',
+			]
+		);
+
+		$this->assertSame( $slug, get_post_field( 'post_name', $id ), 'the slug should keep its first-publish value' );
+
+		$document = $this->request_comment_feed( '/?p=' . $id . '&post_type=' . $cpt . '&feed=rss2' );
+
+		$this->assertStringNotContainsString( 'Layoffs announced Friday', $document, 'the feed must not name the current subject' );
+		$this->assertTrue( $GLOBALS['wp_query']->is_404, 'the request should answer 404' );
+	}
+
+	/**
+	 * A public newsletter keeps its comment feed.
+	 */
+	public function test_a_public_newsletters_comment_feed_still_answers() {
+		$cpt = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		$this->make_comment( $this->public_id, 'Public comment' );
+		wp_set_current_user( 0 );
+		$document = $this->request_comment_feed( '/?p=' . $this->public_id . '&post_type=' . $cpt . '&feed=rss2' );
+
+		$this->assertFalse( $GLOBALS['wp_query']->is_404, 'a public newsletter keeps its comment feed' );
+		$this->assertStringContainsString( 'Public Newsletter', $document, 'and the document still names it' );
+	}
+
+	/**
+	 * Anyone who can edit newsletters reaches a gated newsletter's comment feed.
+	 *
+	 * @dataProvider editor_provider
+	 * @param string $role Role.
+	 */
+	public function test_users_who_can_edit_newsletters_reach_a_gated_comment_feed( $role ) {
+		$cpt = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
+
+		$this->request_comment_feed( '/?p=' . $this->gated_id . '&post_type=' . $cpt . '&feed=rss2' );
+
+		$this->assertFalse( $GLOBALS['wp_query']->is_404, $role . ' should reach the feed' );
+	}
+
+	/**
+	 * The sitewide comment feed is left as it is.
+	 *
+	 * Its queried object is no post, so the 404 never applies to it; the clause filter
+	 * already keeps gated newsletters' comments out of it.
+	 */
+	public function test_the_sitewide_comment_feed_is_not_turned_into_a_404() {
+		$this->make_comment( $this->gated_id, 'Gated comment' );
+		wp_set_current_user( 0 );
+		$document = $this->request_comment_feed( '/?feed=comments-rss2' );
+
+		$this->assertFalse( $GLOBALS['wp_query']->is_404, 'the sitewide comment feed still answers' );
+		$this->assertStringNotContainsString( 'Gated comment', $document, 'and still leaves out gated comments' );
+	}
+
+	/**
+	 * Request a comment feed the way a browser would, and return the rendered document.
+	 *
+	 * `go_to()` resolves the query but stops short of `template_redirect`, which is where
+	 * the 404 is decided, so this fires it. `redirect_canonical` comes off first: it calls
+	 * `wp_redirect()`, which sends headers unguarded and errors under the CLI harness.
+	 *
+	 * The template is loaded with `$load_once` off on purpose. `do_feed_rss2()` leaves it on,
+	 * which is `require_once`, so only the first feed rendered in a PHP process produces a
+	 * document and every later one comes back empty. An empty document would pass every
+	 * assertion about what a feed does not say, so the caller asserts it rendered.
+	 *
+	 * @param string $url Request URL.
+	 *
+	 * @return string The feed document.
+	 */
+	private function request_comment_feed( $url ) {
+		$this->go_to( $url );
+		remove_action( 'template_redirect', 'redirect_canonical' );
+		do_action( 'template_redirect' );
+
+		ob_start();
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- The feed template calls header() unguarded, which warns under the CLI harness.
+		@load_template( ABSPATH . WPINC . '/feed-rss2-comments.php', false );
+		$document = (string) ob_get_clean();
+
+		$this->assertNotSame( '', $document, 'the feed template rendered a document' );
+
+		return $document;
+	}
+
+	/**
 	 * Create an image attached to a post.
 	 *
 	 * @param int    $parent_id Post the image is attached to.
