@@ -48,6 +48,15 @@ final class Subscribers_Filters {
 	private ?array $network_index_cache = null;
 
 	/**
+	 * Memo, for this instance's life, of product IDs by the sorted plan names they were
+	 * resolved for, so a loop over subscriptions runs each product query once.
+	 * See subscription_matches().
+	 *
+	 * @var array<string,int[]>
+	 */
+	private array $plan_product_ids_cache = [];
+
+	/**
 	 * Constructor.
 	 *
 	 * @param int $cap The most holder IDs a filter resolves to:
@@ -815,5 +824,168 @@ final class Subscribers_Filters {
 	public static function group_plan_name( \WC_Subscription $subscription, array $settings ): string {
 		$product_name = trim( self::individual_plan_name( $subscription ) );
 		return '' !== $product_name ? $product_name : trim( (string) $settings['name'] );
+	}
+
+	/**
+	 * The subscriptions a reader holds, one row each, for a Readers export.
+	 *
+	 * Candidates come from two places: the reader's own and gifted subscriptions
+	 * (wcs_get_users_subscriptions()), and the subscriptions named in their group
+	 * member and group manager user meta. Reading both keys finds every
+	 * subscription the reader might touch. A candidate is then kept only if
+	 * Subscription_Readers lists this reader as a holder, so a manager who is not
+	 * also the owner or a member gets nothing. That keeps these rows identical
+	 * to the per-member subscriptions export, which uses the same rule, and it
+	 * means a gift shows under its recipient, not its buyer.
+	 *
+	 * Unlisted statuses and abandoned checkouts are dropped, as on the screen.
+	 *
+	 * @param int $user_id The reader's user ID.
+	 *
+	 * @return array<int,array{subscription:\WC_Subscription,access_through:string,group_name:string}> In subscription-ID order.
+	 *               access_through is 'owner', 'gift recipient' or 'group member'; group_name is '' for a non-group subscription.
+	 */
+	public function reader_subscriptions( int $user_id ): array {
+		if ( ! function_exists( 'wcs_get_users_subscriptions' ) || ! function_exists( 'wcs_get_subscription' ) ) {
+			return [];
+		}
+		$candidates = [];
+		foreach ( (array) \wcs_get_users_subscriptions( $user_id ) as $subscription ) {
+			if ( $subscription instanceof \WC_Subscription ) {
+				$candidates[ $subscription->get_id() ] = $subscription;
+			}
+		}
+		foreach ( [ Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, Group_Subscription::GROUP_SUBSCRIPTION_MANAGER_USER_META_KEY ] as $meta_key ) {
+			foreach ( array_unique( array_map( 'absint', (array) \get_user_meta( $user_id, $meta_key, false ) ) ) as $subscription_id ) {
+				if ( ! $subscription_id || isset( $candidates[ $subscription_id ] ) ) {
+					continue;
+				}
+				$subscription = \wcs_get_subscription( $subscription_id );
+				if ( $subscription instanceof \WC_Subscription ) {
+					$candidates[ $subscription_id ] = $subscription;
+				}
+			}
+		}
+		ksort( $candidates );
+
+		$rows = [];
+		foreach ( $candidates as $subscription ) {
+			if ( ! self::is_listed( $subscription ) || self::ended_unpaid( $subscription ) ) {
+				continue;
+			}
+			$group   = Subscription_Readers::group( $subscription );
+			$readers = Subscription_Readers::readers( $subscription, $group );
+			if ( ! isset( $readers[ $user_id ] ) ) {
+				continue;
+			}
+			$rows[] = [
+				'subscription'   => $subscription,
+				'access_through' => $readers[ $user_id ],
+				'group_name'     => $group ? $group['name'] : '',
+			];
+		}
+		return $rows;
+	}
+
+	/**
+	 * Whether one subscription passes the row-level filters.
+	 *
+	 * The screen filters readers with resolve(); this picks which of a reader's subscriptions
+	 * become rows. Every active filter must pass. `status`, `plan`, `plan_exclude`,
+	 * `access` and `managed_on` apply here; `search`, `support*`, `donation*`,
+	 * the sort and unknown keys describe the reader, not the subscription, and
+	 * are ignored.
+	 *
+	 * A donation is no plan, so a named plan never matches one. Choosing "never
+	 * subscribed" keeps donations, since a donor has no plan on the screen.
+	 * Group subscriptions match by the product name their members see, as on the screen.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @param array            $params       The request's params.
+	 *
+	 * @return bool
+	 */
+	public function subscription_matches( \WC_Subscription $subscription, array $params ): bool {
+		$values = fn( string $key ) => array_values( array_filter( array_map( 'sanitize_text_field', array_map( 'strval', (array) ( $params[ $key ] ?? null ) ) ) ) );
+
+		$statuses = $values( 'status' );
+		if ( $statuses && ! in_array( self::map_subscription_status( $subscription->get_status() ), $statuses, true ) ) {
+			return false;
+		}
+
+		$donation = Donations::is_platform_wc() && Donations::is_donation_order( $subscription );
+
+		$plans = $values( 'plan' );
+		if ( $plans ) {
+			$never = in_array( Subscribers_Wizard::NEVER_SUBSCRIBED, $plans, true );
+			$named = array_values( array_diff( $plans, [ Subscribers_Wizard::NEVER_SUBSCRIBED ] ) );
+			if ( ! ( $never && $donation ) && ! ( ! $donation && $named && $this->on_named_plan( $subscription, $named ) ) ) {
+				return false;
+			}
+		}
+
+		$excluded = array_values( array_diff( $values( 'plan_exclude' ), [ Subscribers_Wizard::NEVER_SUBSCRIBED ] ) );
+		if ( $excluded && ! $donation && $this->on_named_plan( $subscription, $excluded ) ) {
+			return false;
+		}
+
+		if ( in_array( 'complimentary', $values( 'access' ), true ) && ! Complimentary_Access::is_complimentary_order( $subscription ) ) {
+			return false;
+		}
+
+		$managed_on = $values( 'managed_on' );
+		if ( $managed_on && ! in_array( Subscribers_Wizard::MANAGED_ON_THIS_SITE, $managed_on, true ) ) {
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Whether any row filter would cut a reader's subscriptions down.
+	 *
+	 * A filter that only widens or describes the reader doesn't count: the
+	 * "never subscribed" plan choice, `plan_exclude`, the support and donation
+	 * filters, search and sort. The caller uses this to decide whether a reader
+	 * with no matching subscription still gets a row.
+	 *
+	 * @param array $params The request's params.
+	 *
+	 * @return bool
+	 */
+	public static function has_inclusion_filter( array $params ): bool {
+		$values = fn( string $key ) => array_filter( array_map( 'sanitize_text_field', array_map( 'strval', (array) ( $params[ $key ] ?? null ) ) ) );
+
+		return ! empty( $values( 'status' ) )
+			|| ! empty( array_diff( $values( 'plan' ), [ Subscribers_Wizard::NEVER_SUBSCRIBED ] ) )
+			|| in_array( 'complimentary', $values( 'access' ), true )
+			|| ! empty( $values( 'managed_on' ) );
+	}
+
+	/**
+	 * Whether a subscription is on any of the named plans.
+	 *
+	 * A group matches by sanitized plan name, like customer_ids_for_plans(). An
+	 * individual subscription matches when any line item's canonical product is
+	 * one of the products carrying a name.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @param string[]         $names        Sanitized plan names.
+	 *
+	 * @return bool
+	 */
+	private function on_named_plan( \WC_Subscription $subscription, array $names ): bool {
+		if ( Subscription_Readers::group( $subscription ) ) {
+			$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
+			return in_array( sanitize_text_field( self::group_plan_name( $subscription, $settings ) ), $names, true );
+		}
+		sort( $names );
+		$key                               = implode( "\n", $names );
+		$this->plan_product_ids_cache[ $key ] ??= $this->product_ids_for_names( $names );
+		foreach ( $subscription->get_items() as $item ) {
+			if ( in_array( (int) \wcs_get_canonical_product_id( $item ), $this->plan_product_ids_cache[ $key ], true ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 }
