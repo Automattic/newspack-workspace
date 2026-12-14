@@ -5,10 +5,6 @@
 
 export const GRID_COLUMNS = 12;
 
-export const GRID_CLASS = 'is-newspack-grid';
-
-export const SPAN_CLASS_PREFIX = 'newspack-grid-span-';
-
 type ColumnWidth = string | number | null | undefined;
 
 type BlockLike = {
@@ -104,3 +100,17 @@ export const getBlockGridSpans = ( blocks: BlockLike[] ): number[] | null => {
 	}
 	return getGridSpans( blocks.map( block => block.attributes?.width ) );
 };
+
+type WrapperProps = {
+	style?: Record< string, unknown >;
+	[ key: string ]: unknown;
+};
+
+/**
+ * A block's wrapper props with a grid span added to its inline style, keeping
+ * any props and styles already set.
+ */
+export const withGridSpan = ( wrapperProps: WrapperProps | undefined, span: number ): WrapperProps => ( {
+	...wrapperProps,
+	style: { ...wrapperProps?.style, gridColumn: `span ${ span }` },
+} );

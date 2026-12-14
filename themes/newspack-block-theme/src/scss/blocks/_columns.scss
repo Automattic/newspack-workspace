@@ -43,7 +43,7 @@
 		}
 	}
 
-	&.is-newspack-grid {
+	&:has(> .wp-block-column[style*="grid-column:span"], > .wp-block-column[style*="grid-column: span"]) {
 		@include sass-utils.media(large) {
 			display: grid;
 			grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -51,12 +51,6 @@
 			> * {
 				grid-column: 1 / -1;
 				margin: 0 !important;
-			}
-
-			@for $span from 1 through 12 {
-				> .newspack-grid-span-#{$span} {
-					grid-column: auto / span $span;
-				}
 			}
 		}
 	}

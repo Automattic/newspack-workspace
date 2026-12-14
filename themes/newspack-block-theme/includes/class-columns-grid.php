@@ -15,15 +15,11 @@ defined( 'ABSPATH' ) || exit;
  *
  * The span rule is mirrored in src/js/editor/columns-grid/spans.ts so the
  * editor canvas shows the same layout; both sides share the same test cases.
+ * Defining NEWSPACK_BLOCK_THEME_GRID_SNAP as false in wp-config.php turns
+ * snapping off on the front end and in the editor.
  */
 final class Columns_Grid {
 	const COLUMNS = 12;
-
-	const GRID_CLASS = 'is-newspack-grid';
-
-	const SPAN_CLASS_PREFIX = 'newspack-grid-span-';
-
-	const GRID_ATTR = 'newspackGrid';
 
 	const SPAN_ATTR = 'newspackGridSpan';
 
@@ -32,8 +28,48 @@ final class Columns_Grid {
 	 */
 	public static function init(): void {
 		\add_filter( 'render_block_data', [ __CLASS__, 'mark_columns' ] );
-		\add_filter( 'render_block_core/columns', [ __CLASS__, 'render_columns' ], 10, 2 );
 		\add_filter( 'render_block_core/column', [ __CLASS__, 'render_column' ], 10, 2 );
+		\add_action( 'enqueue_block_assets', [ __CLASS__, 'disable_in_editor' ], 11 );
+	}
+
+	/**
+	 * Whether Columns blocks snap to the grid.
+	 *
+	 * @return bool
+	 */
+	public static function is_enabled(): bool {
+		/**
+		 * Set to false to stop Columns blocks snapping to the theme's
+		 * 12-column grid, on the front end and in the editor. Changing it does
+		 * not purge cached pages: they keep snapping until they expire, so
+		 * flush the page cache after changing it.
+		 *
+		 * @constant NEWSPACK_BLOCK_THEME_GRID_SNAP
+		 * @type     bool
+		 * @default  true
+		 * @status   draft
+		 *
+		 * @example define( 'NEWSPACK_BLOCK_THEME_GRID_SNAP', false );
+		 */
+		$enabled = defined( 'NEWSPACK_BLOCK_THEME_GRID_SNAP' ) ? (bool) NEWSPACK_BLOCK_THEME_GRID_SNAP : true;
+		/**
+		 * Filters whether Columns blocks snap to the 12-column grid, on the
+		 * front end and in the editor.
+		 *
+		 * @param bool $enabled False when NEWSPACK_BLOCK_THEME_GRID_SNAP is
+		 *                      defined as false, true otherwise.
+		 */
+		return (bool) \apply_filters( 'newspack_block_theme_columns_grid_enabled', $enabled );
+	}
+
+	/**
+	 * Tell the editor script not to snap when snapping is off.
+	 */
+	public static function disable_in_editor(): void {
+		if ( ! \wp_script_is( 'editor-script', 'enqueued' ) || self::is_enabled() ) {
+			return;
+		}
+		\wp_add_inline_script( 'editor-script', 'window.newspackBlockThemeColumnsGrid = { enabled: false };', 'before' );
 	}
 
 	/**
@@ -154,10 +190,10 @@ final class Columns_Grid {
 	}
 
 	/**
-	 * Store the grid decision on a Columns block and each of its columns
-	 * before they render, so each one tags only its own wrapper.
+	 * Store the grid span on each column of a Columns block before they
+	 * render, so each one sets only its own wrapper.
 	 *
-	 * These attributes exist only at render time and are never saved. Any
+	 * This attribute exists only at render time and is never saved. Any
 	 * copy already in the content is dropped first, so only this decision
 	 * reaches the markup.
 	 *
@@ -168,9 +204,11 @@ final class Columns_Grid {
 		if ( ! is_array( $parsed_block ) || 'core/columns' !== ( $parsed_block['blockName'] ?? null ) ) {
 			return $parsed_block;
 		}
-		unset( $parsed_block['attrs'][ self::GRID_ATTR ] );
 		foreach ( array_keys( $parsed_block['innerBlocks'] ?? [] ) as $index ) {
 			unset( $parsed_block['innerBlocks'][ $index ]['attrs'][ self::SPAN_ATTR ] );
+		}
+		if ( ! self::is_enabled() ) {
+			return $parsed_block;
 		}
 		/**
 		 * Filters the grid spans of a Columns block before it renders.
@@ -188,7 +226,6 @@ final class Columns_Grid {
 		if ( ! self::is_valid_spans( $spans, count( $parsed_block['innerBlocks'] ?? [] ) ) ) {
 			return $parsed_block;
 		}
-		$parsed_block['attrs'][ self::GRID_ATTR ] = true;
 		foreach ( $spans as $index => $span ) {
 			$parsed_block['innerBlocks'][ $index ]['attrs'][ self::SPAN_ATTR ] = $span;
 		}
@@ -215,20 +252,6 @@ final class Columns_Grid {
 	}
 
 	/**
-	 * Mark a rendered Columns block as a grid.
-	 *
-	 * @param string $block_content The rendered block.
-	 * @param array  $block         The parsed block.
-	 * @return string
-	 */
-	public static function render_columns( $block_content, $block ) {
-		if ( true !== ( $block['attrs'][ self::GRID_ATTR ] ?? null ) ) {
-			return $block_content;
-		}
-		return self::add_class( $block_content, 'wp-block-columns', self::GRID_CLASS );
-	}
-
-	/**
 	 * Give a rendered Column block its grid span.
 	 *
 	 * @param string $block_content The rendered block.
@@ -240,27 +263,29 @@ final class Columns_Grid {
 		if ( ! is_int( $span ) || $span < 1 || $span > self::COLUMNS ) {
 			return $block_content;
 		}
-		return self::add_class( $block_content, 'wp-block-column', self::SPAN_CLASS_PREFIX . $span );
+		return self::add_span_style( $block_content, $span );
 	}
 
 	/**
-	 * Add a class to the first tag of a block's markup when that tag is the
-	 * block's wrapper.
+	 * Append a grid span to the inline style of the first tag of a block's
+	 * markup when that tag is a Column wrapper. The stylesheet turns a
+	 * Columns block into the grid when its columns carry a span.
 	 *
-	 * @param mixed  $html          The rendered block.
-	 * @param string $wrapper_class The class that identifies the wrapper.
-	 * @param string $class_name    The class to add.
+	 * @param mixed $html The rendered block.
+	 * @param int   $span The column's span.
 	 * @return mixed
 	 */
-	private static function add_class( $html, string $wrapper_class, string $class_name ) {
+	private static function add_span_style( $html, int $span ) {
 		if ( ! is_string( $html ) || '' === $html ) {
 			return $html;
 		}
 		$processor = new \WP_HTML_Tag_Processor( $html );
-		if ( ! $processor->next_tag() || ! $processor->has_class( $wrapper_class ) ) {
+		if ( ! $processor->next_tag() || ! $processor->has_class( 'wp-block-column' ) ) {
 			return $html;
 		}
-		$processor->add_class( $class_name );
+		$style = $processor->get_attribute( 'style' );
+		$style = is_string( $style ) ? rtrim( trim( $style ), "; \t\n\r" ) : '';
+		$processor->set_attribute( 'style', ( '' === $style ? '' : $style . ';' ) . 'grid-column:span ' . $span );
 		return $processor->get_updated_html();
 	}
 }
