@@ -793,7 +793,7 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 
 		$this->assertSame(
 			array_merge(
-				[ 'member_id', 'member_username', 'member_email', 'member_first_name', 'member_last_name', 'last_active', 'access_through', 'group_name' ],
+				[ 'member_id', 'member_username', 'member_email', 'member_first_name', 'member_last_name', 'last_active', 'access_through', 'group_name', 'member_since' ],
 				array_values( array_diff( $default_columns, [ 'last_active' ] ) )
 			),
 			array_keys( $exporter->get_column_names() )
@@ -888,6 +888,66 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 				$unseen  => '',
 			],
 			array_column( $rows, 'last_active', 'member_id' )
+		);
+	}
+
+	/**
+	 * Member Since is when the row's reader got access through the
+	 * subscription: when a group member joined the group, and the
+	 * subscription's start for its owner or gift recipient, both in UTC
+	 * whatever the site's time zone. A member with no recorded join date gets
+	 * an empty cell, not the subscription's start.
+	 */
+	public function test_per_member_member_since_is_when_the_reader_got_access() {
+		update_option( 'timezone_string', 'Pacific/Auckland' );
+		$owner = $this->create_reader( 'owner' );
+		$group = $this->create_full_subscription(
+			[
+				'id'          => 1,
+				'customer_id' => $owner,
+			]
+		);
+		$group->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		$joined    = $this->create_reader( 'amy' );
+		$no_record = $this->create_reader( 'ben' );
+		foreach ( [ $joined, $no_record ] as $member_id ) {
+			add_user_meta( $member_id, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $group->get_id() );
+		}
+		update_user_meta( $joined, Group_Subscription::get_member_joined_meta_key( $group->get_id() ), strtotime( '2026-03-04 05:06:07 UTC' ) );
+		$recipient = $this->create_reader( 'giftee' );
+		$this->create_full_subscription(
+			[
+				'id'          => 2,
+				'customer_id' => $this->create_reader( 'buyer' ),
+			]
+		);
+		WCS_Gifting::$recipients[2] = $recipient;
+
+		$rows = $this->export_per_member_page()->get_prepared_row_data();
+
+		$this->assertSame(
+			[
+				$owner     => '2026-01-15 10:00:00',
+				$joined    => '2026-03-04 05:06:07',
+				$no_record => '',
+				$recipient => '2026-01-15 10:00:00',
+			],
+			array_column( $rows, 'member_since', 'member_id' )
+		);
+
+		// The export's date format applies to Member Since like the other dates.
+		$exporter = new Subscriptions_CSV_Exporter();
+		$exporter->set_filename( 'newspack-subscriptions-export-per-member-dmy.csv' );
+		$exporter->set_export_config(
+			[
+				'per_member'  => true,
+				'date_format' => 'd/m/Y',
+			]
+		);
+		$exporter->generate_file();
+		$this->assertSame(
+			[ '15/01/2026', '04/03/2026' ],
+			array_slice( array_column( $exporter->get_prepared_row_data(), 'member_since' ), 0, 2 )
 		);
 	}
 

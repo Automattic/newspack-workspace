@@ -46,6 +46,15 @@ class Teams_Migration {
 	const TEAM_ROLE_META_KEY_TEMPLATE = '_wc_memberships_for_teams_team_%d_role';
 
 	/**
+	 * The WooCommerce Memberships for Teams user meta holding when a member was
+	 * added to a team, as a UTC `Y-m-d H:i:s` string. Interpolated with the team
+	 * post ID: `_wc_memberships_for_teams_team_{id}_added_date`.
+	 *
+	 * @var string
+	 */
+	const TEAM_ADDED_DATE_META_KEY_TEMPLATE = '_wc_memberships_for_teams_team_%d_added_date';
+
+	/**
 	 * Subscription statuses that count as "live" for the
 	 * --only-without-live-subscription member filter. Dead statuses deliberately
 	 * do not count — an active membership over a lapsed subscription is the
@@ -782,6 +791,7 @@ class Teams_Migration {
 					$errors[] = sprintf( 'add member %d: %s', $member_id, $status->get_error_message() );
 				} elseif ( 'added' === $status ) {
 					++$members_added;
+					self::carry_team_join_date( $subscription, $member_id, $team_id );
 				} elseif ( 'not_eligible' === $status ) {
 					++$not_eligible_skips;
 				}
@@ -1665,6 +1675,7 @@ class Teams_Migration {
 						// only ever 'added' or 'already'.
 						if ( 'added' === $status ) {
 							$granted_user_ids[ $user_id ] = true;
+							self::carry_join_date( $group_subscription, $user_id, (string) \get_post_meta( $membership_id, '_start_date', true ), sprintf( 'Membership %d', $membership_id ) );
 							WP_CLI::line( sprintf( '  Membership %d → user %d (%s) added as group member.', $membership_id, $user_id, $user->user_email ) );
 						} else {
 							WP_CLI::line( sprintf( '  Membership %d → user %d (%s): skipped (%s).', $membership_id, $user_id, $user->user_email, $status ) );
@@ -2055,6 +2066,46 @@ class Teams_Migration {
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Date a member's group access from when Teams added them to the team.
+	 *
+	 * Adding a member records the migration time as their join date, which the
+	 * members export shows as Member Since. A member Teams recorded no valid
+	 * date for keeps the migration time.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 * @param int              $member_id    The member just added.
+	 * @param int              $team_id      The team they came from.
+	 */
+	private static function carry_team_join_date( \WC_Subscription $subscription, int $member_id, int $team_id ): void {
+		$added_date = (string) \get_user_meta( $member_id, sprintf( self::TEAM_ADDED_DATE_META_KEY_TEMPLATE, $team_id ), true );
+		self::carry_join_date( $subscription, $member_id, $added_date, sprintf( 'Team %d', $team_id ) );
+	}
+
+	/**
+	 * Record a member's group join date from the UTC `Y-m-d H:i:s` date their
+	 * WooCommerce Memberships access began, in place of the migration time.
+	 * An empty date leaves the migration time; an unreadable one does too, with
+	 * a warning.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 * @param int              $member_id    The member just added.
+	 * @param string           $utc_date     When their access began, UTC.
+	 * @param string           $source       What the date came from, for the warning.
+	 */
+	private static function carry_join_date( \WC_Subscription $subscription, int $member_id, string $utc_date, string $source ): void {
+		if ( '' === $utc_date ) {
+			return;
+		}
+		$joined = \DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', $utc_date, new \DateTimeZone( 'UTC' ) );
+		// A round trip rejects dates PHP would roll over, such as 2025-02-30.
+		if ( ! $joined || $joined->format( 'Y-m-d H:i:s' ) !== $utc_date || $joined->getTimestamp() <= 0 ) {
+			WP_CLI::warning( sprintf( '%s: member %d has an unreadable start date "%s"; dating their group access from the migration.', $source, $member_id, $utc_date ) );
+			return;
+		}
+		\update_user_meta( $member_id, Group_Subscription::get_member_joined_meta_key( $subscription->get_id() ), $joined->getTimestamp() );
 	}
 
 	/**
