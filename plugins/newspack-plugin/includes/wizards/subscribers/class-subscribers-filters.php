@@ -900,6 +900,9 @@ final class Subscribers_Filters {
 	 * subscribed" keeps donations, since a donor has no plan on the screen.
 	 * Group subscriptions match by the product name their members see, as on the screen.
 	 *
+	 * A donation also fails `managed_on`: the screen's local Managed on set is built
+	 * from plans only, so a recurring donation is not what that filter selects.
+	 *
 	 * @param \WC_Subscription $subscription The subscription.
 	 * @param array            $params       The request's params.
 	 *
@@ -934,7 +937,7 @@ final class Subscribers_Filters {
 		}
 
 		$managed_on = $values( 'managed_on' );
-		if ( $managed_on && ! in_array( Subscribers_Wizard::MANAGED_ON_THIS_SITE, $managed_on, true ) ) {
+		if ( $managed_on && ( $donation || ! in_array( Subscribers_Wizard::MANAGED_ON_THIS_SITE, $managed_on, true ) ) ) {
 			return false;
 		}
 		return true;

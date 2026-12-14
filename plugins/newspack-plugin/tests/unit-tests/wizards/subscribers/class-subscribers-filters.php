@@ -355,6 +355,16 @@ class Test_Subscribers_Filters extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The screen's Managed on set holds plans only, so a donation fails it.
+	 */
+	public function test_matches_managed_on_drops_donations() {
+		$this->seed_export_fixtures();
+
+		$this->assertFalse( $this->passes( 209, [ 'managed_on' => [ Subscribers_Wizard::MANAGED_ON_THIS_SITE ] ] ) );
+		$this->assertTrue( $this->passes( 201, [ 'managed_on' => [ Subscribers_Wizard::MANAGED_ON_THIS_SITE ] ] ) );
+	}
+
+	/**
 	 * A lone string works, and keys that don't apply to a subscription are ignored.
 	 */
 	public function test_matches_accepts_scalar_params_and_ignores_unknown_keys() {
