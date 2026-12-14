@@ -5,9 +5,12 @@
  * @package Newspack\Tests
  */
 
+use Newspack\Group_Subscription_Invite;
+use Newspack\Magic_Link;
 use Newspack\My_Account;
 use Newspack\My_Account_Drawer;
 use Newspack\Reader_Activation;
+use Newspack\Renewal_Payment_Link;
 
 /**
  * The drawer renders only for a signed-in user, with a place to load
@@ -125,7 +128,8 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 
 	/**
 	 * On WooCommerce sites the drawer lists WooCommerce's account menu, leaving its
-	 * sign-out item to the footer, and signs out through WooCommerce's endpoint.
+	 * sign-out item to the footer, and signs out through core logout rather than
+	 * WooCommerce's endpoint.
 	 *
 	 * Runs in a separate process so the stubbed WooCommerce class and wc_* helpers
 	 * don't leak into the rest of the suite.
@@ -191,7 +195,123 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$items = My_Account_Drawer::get_menu_items();
 		$this->assertSame( [ 'edit-account', 'subscriptions' ], array_keys( $items ) );
 		$this->assertSame( 'https://example.test/my-account/subscriptions/', $items['subscriptions']['url'] );
-		$this->assertStringContainsString( rawurlencode( 'https://example.test/my-account/customer-logout/' ), My_Account_Drawer::get_sign_out_url() );
+		$this->assertStringNotContainsString( 'customer-logout', My_Account_Drawer::get_sign_out_url() );
+	}
+
+	/**
+	 * Signing out from the drawer returns the reader to the page they were on.
+	 */
+	public function test_sign_out_url_returns_to_current_page() {
+		$this->go_to( home_url( '/news/some-story/?utm=1' ) );
+		$url = My_Account_Drawer::get_sign_out_url();
+
+		$this->assertStringContainsString( 'action=logout', $url );
+		$this->assertStringContainsString( rawurlencode( '/news/some-story/?utm=1' ), $url );
+	}
+
+	/**
+	 * Arguments that only meant something to the visit that carried them are not
+	 * returned with the reader, whether the page came from the request or the REST
+	 * route; ordinary arguments stay.
+	 *
+	 * @dataProvider one_shot_args
+	 *
+	 * @param string $arg A one-shot query argument.
+	 */
+	public function test_sign_out_url_drops_one_shot_args( $arg ) {
+		$page = home_url( '/news/some-story/' ) . '?' . $arg . '=1&utm=1';
+
+		$this->go_to( $page );
+		$from_request = My_Account_Drawer::get_sign_out_url();
+		$from_route   = My_Account_Drawer::get_sign_out_url( $page );
+
+		foreach ( [ $from_request, $from_route ] as $url ) {
+			$this->assertStringNotContainsString( $arg, $url );
+			$this->assertStringContainsString( rawurlencode( '/news/some-story/?utm=1' ), $url );
+		}
+	}
+
+	/**
+	 * The modal checkout's trigger arguments only go when `checkout` is among them,
+	 * as they are generic names otherwise.
+	 *
+	 * @dataProvider checkout_trigger_pages
+	 *
+	 * @param string $query    Query string of the page the reader is on.
+	 * @param string $expected Query string the sign-out link returns to.
+	 */
+	public function test_sign_out_url_drops_checkout_trigger_args( $query, $expected ) {
+		$page = home_url( '/news/some-story/' ) . '?' . $query;
+
+		$this->go_to( $page );
+		$from_request = My_Account_Drawer::get_sign_out_url();
+		$from_route   = My_Account_Drawer::get_sign_out_url( $page );
+
+		foreach ( [ $from_request, $from_route ] as $url ) {
+			$this->assertSame( 1, preg_match( '/redirect_to=([^&"\']+)/', $url, $matches ) );
+			$this->assertStringEndsWith( '/news/some-story/' . $expected, urldecode( $matches[1] ) );
+		}
+	}
+
+	/**
+	 * Query strings and what the sign-out link keeps of them.
+	 *
+	 * @return array<string, array{string, string}>
+	 */
+	public function checkout_trigger_pages() {
+		return [
+			'checkout present' => [ 'checkout=1&type=donation&layout=tiers&frequency=month&amount=5&other=1&product_id=7&variation_id=8&utm=1', '?utm=1' ],
+			'checkout absent'  => [ 'type=news&amount=5&utm=1', '?type=news&amount=5&utm=1' ],
+		];
+	}
+
+	/**
+	 * One-shot query arguments.
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public function one_shot_args() {
+		return [
+			'renewal order' => [ Renewal_Payment_Link::ORDER_PARAM ],
+			'renewal key'   => [ Renewal_Payment_Link::KEY_PARAM ],
+			'magic link'    => [ Magic_Link::AUTH_ACTION_RESULT ],
+			'group invite'  => [ Group_Subscription_Invite::RESULT_QUERY_ARG ],
+		];
+	}
+
+	/**
+	 * The markup route is not a page the reader can return to: Sign out in the
+	 * drawer it prints returns to the page that asked, and to the homepage when that
+	 * is missing or on another site.
+	 *
+	 * @dataProvider markup_route_return_pages
+	 *
+	 * @param string|null $return_to Value for the return argument, null to leave it out.
+	 * @param string      $expected  The path the sign-out link returns to.
+	 */
+	public function test_markup_route_sign_out_returns_to_the_asking_page( $return_to, $expected ) {
+		$this->sign_in_reader();
+		$this->go_to( rest_url( NEWSPACK_API_NAMESPACE . My_Account_Drawer::MARKUP_ROUTE ) );
+
+		$params = null === $return_to ? [] : [ My_Account_Drawer::RETURN_ARG => $return_to ];
+		$html   = $this->request_markup( $params )->get_data()['html'];
+
+		$this->assertSame( 1, preg_match( '/redirect_to=([^&"\']+)/', $html, $matches ) );
+		$this->assertSame( home_url( $expected ), urldecode( $matches[1] ) );
+	}
+
+	/**
+	 * Return arguments and where the sign-out link goes for each.
+	 *
+	 * @return array<string, array{string|null, string}>
+	 */
+	public function markup_route_return_pages() {
+		return [
+			'same-site page' => [ home_url( '/news/some-story/?utm=1' ), '/news/some-story/?utm=1' ],
+			'one-shot args'  => [ home_url( '/news/?np_pay_order=1&np_order_key=abc&utm=1' ), '/news/?utm=1' ],
+			'no argument'    => [ null, '/' ],
+			'another site'   => [ 'https://evil.example/', '/' ],
+		];
 	}
 
 	/**
@@ -371,10 +491,22 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	/**
 	 * Request the drawer's markup.
 	 *
+	 * @param array $params Query parameters.
 	 * @return WP_REST_Response
 	 */
-	private function request_markup() {
-		return rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/' . NEWSPACK_API_NAMESPACE . My_Account_Drawer::MARKUP_ROUTE ) );
+	private function request_markup( $params = [] ) {
+		$request = new WP_REST_Request( 'GET', '/' . NEWSPACK_API_NAMESPACE . My_Account_Drawer::MARKUP_ROUTE );
+		$request->set_query_params( $params );
+		return rest_get_server()->dispatch( $request );
+	}
+
+	/**
+	 * A non-string return argument is rejected rather than reaching the markup.
+	 */
+	public function test_markup_route_rejects_an_array_return_argument() {
+		$this->sign_in_reader();
+		$response = $this->request_markup( [ My_Account_Drawer::RETURN_ARG => [ 'x' ] ] );
+		$this->assertSame( 400, $response->get_status() );
 	}
 
 	/**
@@ -390,7 +522,7 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	 */
 	public function test_markup_route_gives_the_readers_drawer() {
 		$this->sign_in_reader();
-		$response = $this->request_markup();
+		$response = $this->request_markup( [ My_Account_Drawer::RETURN_ARG => '/' ] );
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( 'no-store, private', $response->get_headers()['Cache-Control'] );

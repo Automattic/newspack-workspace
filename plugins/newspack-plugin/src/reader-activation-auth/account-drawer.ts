@@ -349,7 +349,9 @@ export function loadAccountDrawer( drawerUrl: string, accountUrl?: string ): Pro
 			if ( typeof nonce !== 'string' ) {
 				throw new Error( 'No nonce' );
 			}
-			return fetch( drawerUrl, {
+			const url = new URL( drawerUrl, window.location.href );
+			url.searchParams.set( 'return_to', window.location.href );
+			return fetch( url.toString(), {
 				credentials: 'same-origin',
 				headers: { 'X-WP-Nonce': nonce },
 			} );

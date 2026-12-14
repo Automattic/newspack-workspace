@@ -120,6 +120,7 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/class-action-scheduler.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-integrations.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account.php';
+		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-flash-notice.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-sign-in-redirect.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-drawer.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-links.php';

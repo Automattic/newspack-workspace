@@ -245,10 +245,6 @@ function render_block( $attrs, $content ) {
 		}
 	}
 
-	if ( isset( $_GET['newspack_reader'] ) && isset( $_GET['message'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$message = \sanitize_text_field( $_GET['message'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-	}
-
 	$success_registration_markup = $content;
 	if ( empty( \wp_strip_all_tags( $content ) ) ) {
 		$success_registration_markup = '<p>' . $success_message . '</p>';
@@ -434,7 +430,6 @@ function send_form_response( $data, $message = '' ) {
 			\add_query_arg(
 				[
 					'newspack_reader' => $is_error ? '0' : '1',
-					'message'         => $message,
 					'existing_user'   => $is_existing_user,
 				],
 				\remove_query_arg( $args_to_remove )

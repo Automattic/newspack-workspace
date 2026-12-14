@@ -639,4 +639,71 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( 'Back to subscriptions', $back_link['label'] ?? null );
 		$this->assertSame( wc_get_account_endpoint_url( 'subscriptions' ), $back_link['url'] );
 	}
+
+	/**
+	 * The member search only appears once the members table has 11 rows, the owner's included.
+	 *
+	 * @dataProvider member_counts
+	 *
+	 * @param int  $people      People in the group, the owner included.
+	 * @param bool $has_search  Whether the members search is shown.
+	 */
+	public function test_member_search_needs_eleven_people( int $people, bool $has_search ) {
+		$owner_id     = $this->create_reader( 'Olivia Grant' );
+		$subscription = $this->create_group( $owner_id, 40 );
+		for ( $i = 1; $i < $people; $i++ ) {
+			$this->add_member( $subscription, 'Reader Number ' . chr( 96 + $i ) );
+		}
+
+		$html = $this->render_group_page( $subscription, $owner_id );
+
+		$this->assertSame( $has_search, false !== strpos( $html, 'group_subscription__search-members' ) );
+	}
+
+	/**
+	 * Member counts either side of the search threshold.
+	 *
+	 * @return array
+	 */
+	public function member_counts(): array {
+		return [
+			'owner and one member' => [ 2, false ],
+			'ten people'           => [ 10, false ],
+			'eleven people'        => [ 11, true ],
+		];
+	}
+
+	/**
+	 * The invitations search follows the invitations table the same way.
+	 *
+	 * @dataProvider invitation_counts
+	 *
+	 * @param int  $invites    Invitations stored on the group.
+	 * @param int  $expired    How many of them have expired.
+	 * @param bool $has_search Whether the invitations search is shown.
+	 */
+	public function test_invitation_search_needs_eleven_invitations( int $invites, int $expired, bool $has_search ) {
+		$owner_id     = $this->create_reader( 'Olivia Grant' );
+		$subscription = $this->create_group( $owner_id, 40 );
+		for ( $i = 1; $i <= $invites; $i++ ) {
+			$this->add_invite( $subscription, 'invitee.' . $i . '@example.test', $i <= $expired );
+		}
+
+		$html = $this->render_group_page( $subscription, $owner_id );
+
+		$this->assertSame( $has_search, false !== strpos( $html, 'group_subscription__search-invites' ) );
+		$this->assertFalse( strpos( $html, 'group_subscription__search-members' ) );
+	}
+
+	/**
+	 * Invitation counts either side of the search threshold.
+	 *
+	 * @return array
+	 */
+	public function invitation_counts(): array {
+		return [
+			'ten invitations'                 => [ 10, 0, false ],
+			'eleven invitations, one expired' => [ 11, 1, true ],
+		];
+	}
 }

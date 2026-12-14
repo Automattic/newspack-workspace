@@ -364,12 +364,12 @@ class Test_Group_Subscription_Invite_Created_Action extends WP_UnitTestCase {
 		$subscription = $this->create_group_subscription( $owner_id );
 		wp_set_current_user( $owner_id );
 
-		$query = $this->redirect_query( $this->submit_my_account_invite_form( $subscription->get_id(), $emails ) );
+		$notice = $this->redirect_notice( $this->submit_my_account_invite_form( $subscription->get_id(), $emails ) );
 
 		$this->assertCount( 0, $this->fired );
 		$this->assertSame( [], Group_Subscription_Invite::get_invites( $subscription ) );
-		$this->assertSame( 'Enter one email address at a time.', $query['message'] ?? '' );
-		$this->assertNotEmpty( $query['is_error'] ?? '' );
+		$this->assertSame( 'Enter one email address at a time.', $notice['message'] ?? '' );
+		$this->assertSame( 'error', $notice['type'] ?? '' );
 	}
 
 	/**
@@ -381,12 +381,13 @@ class Test_Group_Subscription_Invite_Created_Action extends WP_UnitTestCase {
 		$subscription = $this->create_group_subscription( $owner_id );
 		wp_set_current_user( $owner_id );
 
-		$query = $this->redirect_query( $this->submit_my_account_invite_form( $subscription->get_id(), 'form-invitee@example.test' ) );
+		$location = $this->submit_my_account_invite_form( $subscription->get_id(), 'form-invitee@example.test' );
+		$query    = $this->redirect_query( $location );
+		$notice   = $this->redirect_notice( $location );
 
 		$this->assertSame( 'invites', $query['activeTab'] ?? '' );
-		$this->assertNotEmpty( $query['is_success'] ?? '' );
-		$this->assertArrayNotHasKey( 'is_error', $query );
-		$this->assertSame( 'form-invitee@example.test has been invited to become a member of this group.', $query['message'] ?? '' );
+		$this->assertSame( 'success', $notice['type'] ?? '' );
+		$this->assertSame( 'form-invitee@example.test has been invited to become a member of this group.', $notice['message'] ?? '' );
 	}
 
 	/**
@@ -446,10 +447,10 @@ class Test_Group_Subscription_Invite_Created_Action extends WP_UnitTestCase {
 		$subscription = $this->create_group_subscription( $owner_id );
 		wp_set_current_user( $owner_id );
 
-		$query = $this->redirect_query( $this->submit_my_account_invite_form( $subscription->get_id(), 'maya+news@example.test' ) );
+		$notice = $this->redirect_notice( $this->submit_my_account_invite_form( $subscription->get_id(), 'maya+news@example.test' ) );
 
 		$this->assertSame( 'maya+news@example.test', $this->fired[0]['args'][1] );
-		$this->assertStringStartsWith( 'maya+news@example.test has been invited', $query['message'] ?? '' );
+		$this->assertStringStartsWith( 'maya+news@example.test has been invited', $notice['message'] ?? '' );
 	}
 
 	/**
@@ -462,6 +463,24 @@ class Test_Group_Subscription_Invite_Created_Action extends WP_UnitTestCase {
 	private function redirect_query( string $location ): array {
 		parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $query );
 		return $query;
+	}
+
+	/**
+	 * The notice a redirect URL points at, read back as the next request would.
+	 *
+	 * @param string $location The redirect URL.
+	 *
+	 * @return array{message: string, type: string}|null
+	 */
+	private function redirect_notice( string $location ): ?array {
+		parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $query );
+		$reflection = new \ReflectionProperty( \Newspack\My_Account_Flash_Notice::class, 'read' );
+		$reflection->setAccessible( true );
+		$reflection->setValue( null, [] );
+		$_GET = $query;
+		$notice = \Newspack\My_Account_Flash_Notice::get_current();
+		$_GET = [];
+		return $notice;
 	}
 
 	/**
