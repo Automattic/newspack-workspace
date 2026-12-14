@@ -36,7 +36,7 @@ interface TemplatePickerModalProps {
 
 const makeInert = ( element: HTMLDivElement | null ) => {
 	if ( element ) {
-		element.inert = true;
+		element.setAttribute( 'inert', '' );
 	}
 };
 
@@ -116,7 +116,7 @@ export default function TemplatePickerModal( { options, postType, defaultTemplat
 
 	const selectOnFocusMove = ( event: FocusEvent< HTMLElement >, id: string ) => {
 		const from = event.relatedTarget;
-		if ( event.target === event.currentTarget && from instanceof Node && from !== event.currentTarget && gridRef.current?.contains( from ) ) {
+		if ( event.target === event.currentTarget && from instanceof Node && gridRef.current?.contains( from ) ) {
 			setSelection( id );
 		}
 	};

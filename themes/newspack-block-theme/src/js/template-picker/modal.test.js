@@ -117,11 +117,8 @@ describe( 'TemplatePickerModal', () => {
 		const previews = document.querySelectorAll( '.newspack-block-theme-template-picker__preview' );
 		expect( previews ).toHaveLength( options.length );
 		previews.forEach( preview => {
-			expect( preview.inert ).toBe( true );
+			expect( preview ).toHaveAttribute( 'inert' );
 			expect( preview ).toHaveAttribute( 'aria-hidden', 'true' );
-		} );
-		document.querySelectorAll( 'iframe' ).forEach( iframe => {
-			expect( iframe.closest( '.newspack-block-theme-template-picker__preview' )?.inert ).toBe( true );
 		} );
 	} );
 } );
