@@ -33,12 +33,25 @@ defined( 'ABSPATH' ) || exit;
  * The site's own page is left alone. There the block asked for the full file, core's CSS
  * draws it to fit, and the browser has the bandwidth story in hand.
  *
- * Reaches an image whose markup still names its attachment, which today means
- * `core/media-text` alone: the package's gallery renderer drops the `wp-image-<id>` class, so a
- * gallery image arrives with no attachment to resolve. A gallery image block records a size
- * slug of its own, so its markup usually carries a rendition already;
- * Test_WC_Renderer_Image_Renditions pins the dropped class, so a package version that starts
- * carrying it fails there and says this path has opened up.
+ * Reaches any image in the block whose markup still names its attachment. That is the media
+ * image, and also a `core/image` block an author placed in the text half, which the package
+ * renders into the same table. An image block records a size slug, so its markup already
+ * carries a rendition, and the pass never serves a file wider than the one it finds: a
+ * narrower file is the point, and widening one would spend bytes in the name of saving them.
+ * The package's gallery renderer drops the `wp-image-<id>` class, so a gallery image arrives
+ * with no attachment to resolve; Test_WC_Renderer_Image_Renditions pins that, so a package
+ * version that starts carrying it fails there and says the path has opened up.
+ *
+ * Runs inside the block override. A pass over the finished document would also meet the
+ * masthead logo that `Logo_Plate` repoints at a generated plate, and the two would write the
+ * same `src` over each other.
+ *
+ * One package behavior this rests on: core adds `srcset` and `sizes` to these images after
+ * this pass has run, because `wp_filter_content_tags()` is hooked to `the_content` behind
+ * `do_blocks`. A client that honors them would read the whole candidate list, the full file
+ * included, and the saving would be gone. The package strips both in
+ * `Post_Content::remove_web_only_image_attributes()`, too late in the pipeline for this pass
+ * to do it itself, so a test asserts the rendered email carries neither.
  */
 final class Image_Renditions {
 
@@ -83,7 +96,9 @@ final class Image_Renditions {
 	 * left as it stands. The height then keeps whatever `Image_Sizing` made of the image's
 	 * own attributes, which is that pass's answer to give: markup can declare dimensions the
 	 * file does not bear out, and correcting those is a separate question from which file to
-	 * fetch.
+	 * fetch. The two branches hold different policies on purpose. A declared height survives a
+	 * render that swaps no file, and gives way to the file's own proportions when one is
+	 * swapped, because past a swap the declared height describes a file that is gone.
 	 *
 	 * @param string $html Rendered block HTML, after `Image_Sizing::size_cells()`.
 	 * @return string
@@ -95,22 +110,29 @@ final class Image_Renditions {
 
 		$processor = new \WP_HTML_Tag_Processor( $html );
 		$picked    = [];
+
+		// One read for the whole document. No context is passed, so the answer cannot vary per
+		// image, and reading it inside the walk would leave room for a filter that disagrees
+		// with itself between two images of one block.
+		$density = self::density();
+
 		while ( $processor->next_tag( [ 'tag_name' => 'img' ] ) ) {
 			$width = self::pixels( $processor->get_attribute( 'width' ) );
 			$id    = self::attachment_id( $processor );
-			if ( null === $width || null === $id ) {
+			$src   = $processor->get_attribute( 'src' );
+			if ( null === $width || null === $id || ! is_string( $src ) ) {
 				continue;
 			}
 
-			$target = (int) max( 1, round( $width * self::density() ) );
-			$key    = $id . ':' . $target;
+			$target = (int) max( 1, round( $width * $density ) );
+			$key    = $id . ':' . $target . ':' . $src;
 			if ( ! array_key_exists( $key, $picked ) ) {
-				// A gallery can carry one attachment several times over, and the walk reaches
-				// each copy; the metadata read and the pick are the same answer every time.
-				$picked[ $key ] = self::rendition( $id, $target );
+				// One attachment can appear more than once in a block, the text half's own
+				// image blocks included; the pick is the same answer for each copy of it.
+				$picked[ $key ] = self::rendition( $id, $target, $src );
 			}
 			$rendition = $picked[ $key ];
-			if ( null === $rendition || $rendition['url'] === $processor->get_attribute( 'src' ) ) {
+			if ( null === $rendition || $rendition['url'] === $src ) {
 				// Already serving the file this pass would choose, so there is nothing to
 				// swap and no new proportions to describe. Leaving the height alone keeps
 				// `Image_Sizing`'s reading of the image's own attributes, which is the answer
@@ -129,7 +151,9 @@ final class Image_Renditions {
 	 * Pixels fetched per pixel drawn.
 	 *
 	 * A value under 1 would fetch a file smaller than the image is drawn at, which is the
-	 * blur this exists to avoid, so anything below 1 is read as 1.
+	 * blur this exists to avoid, so anything below 1 is read as 1. A value that is not a
+	 * finite number is read as the default: `INF` would otherwise cast to a target of 0, which
+	 * every rendition covers, and infinite sharpness would fetch the blurriest file on hand.
 	 *
 	 * @return float
 	 */
@@ -137,9 +161,16 @@ final class Image_Renditions {
 		/**
 		 * Filters the pixels an email fetches per pixel an image is drawn at.
 		 *
+		 * Default 2, for the high-density screens most mail is read on. Values below 1 are
+		 * read as 1, so a filter cannot ask for a file smaller than the image is drawn at.
+		 *
 		 * @param float $density Pixels fetched per pixel drawn.
 		 */
 		$density = (float) \apply_filters( 'newspack_newsletters_email_image_density', (float) self::DENSITY );
+
+		if ( ! is_finite( $density ) ) {
+			$density = (float) self::DENSITY;
+		}
 
 		return max( 1.0, $density );
 	}
@@ -169,17 +200,26 @@ final class Image_Renditions {
 	 * The narrowest rendition of an attachment that still covers a width.
 	 *
 	 * Reads the attachment's own metadata, so the sizes considered are the ones this site has
-	 * on disk, and keeps to those whose proportions match the full file, leaving the hard
-	 * crops out. Where no rendition is wide enough the full file is the answer, which is what
-	 * the markup already carries for the blocks this runs on; it comes back all the same, so
-	 * the caller can write a height from proportions the markup may not have carried.
+	 * on disk. Four things keep a size out. A size the registry marks hard-cropped is a
+	 * different picture, so it is passed over whatever its proportions; where the registry has
+	 * forgotten a size, proportions are all there is to go on, and a drift wider than the
+	 * rounding says the same thing. A size in another file format than the one the markup
+	 * carries is passed over too: mail clients differ on which formats they render, and a send
+	 * is never re-rendered, so this is no place to change format. And no size wider than the
+	 * file the markup already carries is considered, so the pass only ever narrows.
 	 *
-	 * @param int $attachment_id Attachment ID.
-	 * @param int $target        Width in px the file has to cover.
+	 * Where nothing covers the target the widest remaining size is the answer, which for the
+	 * blocks this runs on is the file the markup already carries; it comes back all the same,
+	 * so the caller can write a height from proportions the markup may not have carried.
+	 *
+	 * @param int    $attachment_id Attachment ID.
+	 * @param int    $target        Width in px the file has to cover.
+	 * @param string $current_src   The `src` the markup carries, which bounds the pick.
 	 * @return array{url:string,width:int,height:int}|null The rendition, or null when the
-	 *                                                     attachment carries no usable image.
+	 *                                                     attachment carries no usable image
+	 *                                                     or the pick is not on disk.
 	 */
-	private static function rendition( int $attachment_id, int $target ): ?array {
+	private static function rendition( int $attachment_id, int $target, string $current_src ): ?array {
 		$meta = \wp_get_attachment_metadata( $attachment_id );
 		if ( ! is_array( $meta ) ) {
 			return null;
@@ -194,25 +234,46 @@ final class Image_Renditions {
 		}
 
 		$ratio      = $full_width / $full_height;
+		$format     = self::format( $current_src );
+		$registered = \wp_get_registered_image_subsizes();
+
 		$candidates = [ 'full' => $full_width ];
+		$files      = [ 'full' => self::basename( (string) ( $meta['file'] ?? '' ) ) ];
 		foreach ( (array) ( $meta['sizes'] ?? [] ) as $slug => $size ) {
 			$width  = (int) ( $size['width'] ?? 0 );
 			$height = (int) ( $size['height'] ?? 0 );
-			if ( $width < 1 || $height < 1 || ! is_string( $slug ) ) {
+			$file   = self::basename( (string) ( $size['file'] ?? '' ) );
+			if ( ! is_string( $slug ) || $width < 1 || $height < 1 || '' === $file ) {
 				continue;
 			}
-			if ( abs( ( $width / $height ) - $ratio ) > $ratio * self::RATIO_TOLERANCE ) {
+			if ( isset( $registered[ $slug ] ) ) {
+				if ( ! empty( $registered[ $slug ]['crop'] ) ) {
+					continue;
+				}
+			} elseif ( abs( ( $width / $height ) - $ratio ) > $ratio * self::RATIO_TOLERANCE ) {
+				// The registry has forgotten this size, so its proportions are all there is to
+				// judge it by, and a drift wider than the rounding says the frame was cut.
+				continue;
+			}
+			if ( '' !== $format && self::format( $file ) !== $format ) {
 				continue;
 			}
 			$candidates[ $slug ] = $width;
+			$files[ $slug ]      = $file;
 		}
 
-		// Narrowest first, so the first one that covers the target is the one to serve.
+		$candidates = self::no_wider_than_current( $candidates, $files, $current_src );
+		if ( [] === $candidates ) {
+			return null;
+		}
+
+		// Narrowest first, so the first one that covers the target is the one to serve, and
+		// the last is the widest to fall back on when none of them does.
 		asort( $candidates );
-		$chosen = 'full';
+		$chosen = (string) array_key_last( $candidates );
 		foreach ( $candidates as $slug => $width ) {
 			if ( $width >= $target ) {
-				$chosen = $slug;
+				$chosen = (string) $slug;
 				break;
 			}
 		}
@@ -221,12 +282,103 @@ final class Image_Renditions {
 		if ( ! is_array( $src ) || ! is_string( $src[0] ?? null ) || (int) ( $src[1] ?? 0 ) < 1 || (int) ( $src[2] ?? 0 ) < 1 ) {
 			return null;
 		}
+		if ( self::missing_locally( $src[0] ) ) {
+			// Metadata records a size this site no longer has on disk, which a pruned media
+			// library or a half-finished regenerate leaves behind. The file the markup carries
+			// is the one known to be served, so the image is left on it.
+			return null;
+		}
 
 		return [
 			'url'    => $src[0],
 			'width'  => (int) $src[1],
 			'height' => (int) $src[2],
 		];
+	}
+
+	/**
+	 * Drop every candidate wider than the file the markup already carries.
+	 *
+	 * The width that bounds the pick is read off the markup's own `src`, by finding it among
+	 * the candidates' file names. A `src` that matches none of them, which is what an image
+	 * CDN rewriting the URL leaves behind, bounds nothing: there is no width to read, and the
+	 * target is a better guide than a guess.
+	 *
+	 * @param array<string,int>    $candidates Width in px, by size slug.
+	 * @param array<string,string> $files      File name, by size slug.
+	 * @param string               $current_src The `src` the markup carries.
+	 * @return array<string,int> The candidates that are no wider.
+	 */
+	private static function no_wider_than_current( array $candidates, array $files, string $current_src ): array {
+		$current = self::basename( $current_src );
+		if ( '' === $current ) {
+			return $candidates;
+		}
+
+		$ceiling = null;
+		foreach ( $files as $slug => $file ) {
+			if ( $file === $current && isset( $candidates[ $slug ] ) ) {
+				$ceiling = $candidates[ $slug ];
+				break;
+			}
+		}
+		if ( null === $ceiling ) {
+			return $candidates;
+		}
+
+		return array_filter(
+			$candidates,
+			static function ( $width ) use ( $ceiling ) {
+				return $width <= $ceiling;
+			}
+		);
+	}
+
+	/**
+	 * The file name at the end of a URL or a path, without its query or fragment.
+	 *
+	 * @param string $path URL or path.
+	 * @return string File name, or an empty string when there is none to read.
+	 */
+	private static function basename( string $path ): string {
+		$path = (string) preg_replace( '/[?#].*$/', '', $path );
+
+		return basename( $path );
+	}
+
+	/**
+	 * A file's format, read off its extension.
+	 *
+	 * @param string $path URL, path or file name.
+	 * @return string Lowercase extension, or an empty string when there is none.
+	 */
+	private static function format( string $path ): string {
+		$name = self::basename( $path );
+		$dot  = strrpos( $name, '.' );
+
+		return false === $dot ? '' : strtolower( substr( $name, $dot + 1 ) );
+	}
+
+	/**
+	 * Whether a URL points inside this site's uploads and the file is not there.
+	 *
+	 * A URL somewhere else is somebody else's to serve, an offload plugin's or a CDN's, and
+	 * nothing local says whether it resolves, so it is taken at its word.
+	 *
+	 * @param string $url Candidate URL.
+	 * @return bool
+	 */
+	private static function missing_locally( string $url ): bool {
+		$uploads = \wp_get_upload_dir();
+		$baseurl = (string) ( $uploads['baseurl'] ?? '' );
+		$basedir = (string) ( $uploads['basedir'] ?? '' );
+		if ( '' === $baseurl || '' === $basedir || ! str_starts_with( $url, $baseurl ) ) {
+			return false;
+		}
+
+		$relative = (string) preg_replace( '/[?#].*$/', '', substr( $url, strlen( $baseurl ) ) );
+
+		return ! file_exists( $basedir . $relative );
 	}
 
 	/**

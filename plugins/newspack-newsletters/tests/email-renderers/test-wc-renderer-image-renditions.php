@@ -41,6 +41,8 @@ class Test_WC_Renderer_Image_Renditions extends WP_UnitTestCase {
 	public function tear_down() {
 		$this->remove_added_uploads();
 		remove_all_filters( 'newspack_newsletters_email_image_density' );
+		remove_all_filters( 'big_image_size_threshold' );
+		remove_all_filters( 'wp_get_attachment_metadata' );
 		parent::tear_down();
 	}
 
@@ -212,6 +214,7 @@ class Test_WC_Renderer_Image_Renditions extends WP_UnitTestCase {
 			'id of a missing row' => [ '<img width="286" src="https://example.test/a.jpg" class="wp-image-999999">' ],
 			'zero id'             => [ '<img width="286" src="https://example.test/a.jpg" class="wp-image-0">' ],
 			'id inside a word'    => [ '<img width="286" src="https://example.test/a.jpg" class="not-wp-image-4">' ],
+			'percentage width'    => [ '<img width="100%" src="https://example.test/a.jpg" class="wp-image-4">' ],
 		];
 	}
 
@@ -287,6 +290,147 @@ class Test_WC_Renderer_Image_Renditions extends WP_UnitTestCase {
 		$this->assertNotNull( $image, 'The newsletter rendered a gallery image: ' . $html );
 		$this->assertStringNotContainsString( 'wp-image-', $image, 'The package dropped the attachment class: ' . $image );
 		$this->assertStringContainsString( '/33772.jpg', $image, 'So the gallery image keeps the file its markup carried: ' . $image );
+	}
+
+	/**
+	 * An image already on a narrower rendition is never widened.
+	 *
+	 * A `core/image` block records a size slug, so an author who placed one in the text half
+	 * of a media-text block arrives here already on a rendition. The pass reaches it, because
+	 * the package renders the text half into the same table. Serving it a wider file would add
+	 * weight in a pass whose purpose is to remove it, so the file the markup carries bounds
+	 * the pick.
+	 */
+	public function test_image_already_on_a_narrower_rendition_is_not_widened() {
+		$id   = $this->upload();
+		$meta = wp_get_attachment_metadata( $id );
+		$src  = esc_url( (string) wp_get_attachment_image_url( $id, 'medium' ) );
+
+		$this->assertStringContainsString( '-300x169.jpg', $src, 'The markup starts on the 300px rendition.' );
+
+		$html = '<img width="' . self::DRAWN_WIDTH . '" src="' . $src . '" class="wp-image-' . $id . ' size-medium">';
+
+		$this->assertSame( $html, Image_Renditions::downsize( $html ), 'An image on a narrower rendition is left exactly as it stands.' );
+		$this->assertSame( 1920, (int) $meta['width'], 'The attachment does hold wider files to be tempted by.' );
+	}
+
+	/**
+	 * The rendered email carries neither `srcset` nor `sizes` on its media image.
+	 *
+	 * Core adds both after this pass runs, listing every rendition including the full file,
+	 * and a client that honors them fetches whichever it likes. The package strips them
+	 * further down the pipeline, too late for this pass to do it itself, so the saving rests
+	 * on that cleanup. This pins it: a package version that stops stripping them fails here.
+	 */
+	public function test_rendered_email_carries_no_srcset_or_sizes() {
+		$id    = $this->upload();
+		$html  = $this->render_media_text( $id );
+		$image = $this->content_image( $html );
+
+		$this->assertNotNull( $image, 'The newsletter rendered a media image: ' . $html );
+		$this->assertStringNotContainsString( 'srcset', $image, 'The media image carries no srcset: ' . $image );
+		$this->assertStringNotContainsString( 'sizes=', $image, 'The media image carries no sizes attribute: ' . $image );
+	}
+
+	/**
+	 * An upload over the big-image threshold is served from a rendition.
+	 *
+	 * Past the threshold WordPress holds the upload back and treats a `-scaled` derivative as
+	 * the full file, which is the shape a publisher photo off a camera has. Both the markup's
+	 * `src` and the full-size lookup resolve to that derivative, so the proportions and the
+	 * comparison stay consistent, and the held-back original stays out of the email.
+	 */
+	public function test_scaled_original_is_served_from_a_rendition() {
+		add_filter(
+			'big_image_size_threshold',
+			static function () {
+				return 1200;
+			}
+		);
+
+		$id   = $this->upload();
+		$meta = wp_get_attachment_metadata( $id );
+
+		$this->assertArrayHasKey( 'original_image', $meta, 'The upload was scaled, so an original is held back.' );
+		$this->assertStringContainsString( '-scaled.jpg', (string) wp_get_attachment_url( $id ), 'The full file is the scaled derivative.' );
+
+		$src  = esc_url( (string) wp_get_attachment_url( $id ) );
+		$html = Image_Renditions::downsize( '<img width="' . self::DRAWN_WIDTH . '" src="' . $src . '" class="wp-image-' . $id . ' size-full">' );
+
+		$this->assertStringContainsString( '-768x432.jpg', $html, 'The image fetches the 768px rendition: ' . $html );
+		$this->assertStringNotContainsString( '-scaled.jpg', $html, 'The image no longer fetches the scaled file: ' . $html );
+	}
+
+	/**
+	 * A density of infinity is read as the default.
+	 *
+	 * Cast to an integer target, `INF` becomes 0, which every rendition covers, so a filter
+	 * asking for limitless sharpness would otherwise be served the narrowest file on hand.
+	 */
+	public function test_infinite_density_is_read_as_the_default() {
+		add_filter(
+			'newspack_newsletters_email_image_density',
+			static function () {
+				return INF;
+			}
+		);
+
+		$id   = $this->upload();
+		$src  = esc_url( (string) wp_get_attachment_url( $id ) );
+		$html = Image_Renditions::downsize( '<img width="' . self::DRAWN_WIDTH . '" src="' . $src . '" class="wp-image-' . $id . ' size-full">' );
+
+		$this->assertStringContainsString( '-768x432.jpg', $html, 'An infinite density falls back to the default: ' . $html );
+	}
+
+	/**
+	 * A rendition recorded in metadata but absent from disk is passed over.
+	 *
+	 * Nothing in the lookup checks the file is there, and a pruned media library or a
+	 * half-finished regenerate leaves entries behind. The file the markup carries is the one
+	 * known to be served, so swapping to a missing one would turn a working image into a
+	 * broken one in every inbox it reached.
+	 */
+	public function test_rendition_missing_from_disk_is_left_alone() {
+		$id        = $this->upload();
+		$meta      = wp_get_attachment_metadata( $id );
+		$directory = dirname( (string) get_attached_file( $id ) );
+		$pruned    = $directory . '/' . $meta['sizes']['medium_large']['file'];
+
+		$this->assertFileExists( $pruned, 'The rendition this pass would choose starts out on disk.' );
+		// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_unlink -- Removes one rendition of this test's own upload, under wp-content/uploads.
+		unlink( $pruned );
+
+		$src  = esc_url( (string) wp_get_attachment_url( $id ) );
+		$html = '<img width="' . self::DRAWN_WIDTH . '" src="' . $src . '" class="wp-image-' . $id . ' size-full">';
+
+		$this->assertSame( $html, Image_Renditions::downsize( $html ), 'The image stays on the file that is there.' );
+	}
+
+	/**
+	 * A rendition in another file format than the markup carries is passed over.
+	 *
+	 * A site can be set up to write its sub-sizes in a format the original is not in. Mail
+	 * clients differ on which formats they render, Outlook's engine most of all, and a sent
+	 * newsletter is never rendered again, so a swap is no place to change format.
+	 */
+	public function test_rendition_in_another_format_is_passed_over() {
+		$id = $this->upload();
+
+		add_filter(
+			'wp_get_attachment_metadata',
+			static function ( $meta ) {
+				if ( isset( $meta['sizes']['medium_large']['file'] ) ) {
+					$meta['sizes']['medium_large']['file'] = str_replace( '.jpg', '.webp', $meta['sizes']['medium_large']['file'] );
+				}
+				return $meta;
+			}
+		);
+
+		$src  = esc_url( (string) wp_get_attachment_url( $id ) );
+		$html = Image_Renditions::downsize( '<img width="' . self::DRAWN_WIDTH . '" src="' . $src . '" class="wp-image-' . $id . ' size-full">' );
+
+		$this->assertStringNotContainsString( '.webp', $html, 'The email does not change the image format: ' . $html );
+		$this->assertStringContainsString( '-1024x576.jpg', $html, 'The next rendition in the original format is served: ' . $html );
 	}
 
 	/**
