@@ -416,7 +416,7 @@ final class My_Account_Gift_Subscriptions {
 		/* translators: %s: name or email of the person the gift is for. */
 		$link_label = sprintf( __( 'View gift for %s', 'newspack-plugin' ), $recipient );
 		?>
-		<tr class="order woocommerce-orders-table__row woocommerce-orders-table__row--status-<?php echo esc_attr( $state ); ?>">
+		<tr class="order woocommerce-orders-table__row woocommerce-orders-table__row--status-<?php echo esc_attr( 'suspended' === $state ? 'active' : $state ); ?>">
 			<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-product-name" data-title="<?php esc_attr_e( 'Recipient', 'newspack-plugin' ); ?>">
 				<a href="<?php echo esc_url( $subscription->get_view_order_url() ); ?>" aria-label="<?php echo esc_attr( $link_label ); ?>">
 					<?php echo esc_html( $recipient ); ?>

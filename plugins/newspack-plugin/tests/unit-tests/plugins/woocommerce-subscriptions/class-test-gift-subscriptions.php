@@ -3952,7 +3952,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 	/**
 	 * A suspended gift has cut its recipient's access, so it reads as on hold, a warning,
-	 * as their own on-hold subscriptions do, on its card and on its page.
+	 * as their own on-hold subscriptions do, on its card and on its page. Its giver still
+	 * sees it as opened, down to the row's markup.
 	 */
 	public function test_suspended_gift_reads_as_on_hold_for_its_recipient() {
 		$gift    = $this->create_opened_gift( time() + MONTH_IN_SECONDS, 'on-hold' );
@@ -3966,6 +3967,10 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '>Active<', $card );
 		$this->assertStringContainsString( $on_hold, $page );
 		$this->assertStringNotContainsString( 'newspack-ui__badge--success', $page );
+
+		$row = $this->capture( fn() => My_Account_Gift_Subscriptions::render_given_row( $gift ) );
+		$this->assertStringContainsString( 'row--status-active', $row, 'The giver sees an opened gift, not that it is on hold.' );
+		$this->assertStringNotContainsString( 'suspended', $row );
 	}
 
 	/**
