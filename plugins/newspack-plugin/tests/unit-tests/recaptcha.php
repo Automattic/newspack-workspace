@@ -95,4 +95,83 @@ class Test_Recaptcha extends WP_UnitTestCase {
 			'reCAPTCHA api.js should not be enqueued when reCAPTCHA is disabled.'
 		);
 	}
+
+	/**
+	 * Versions a form can be protected with.
+	 *
+	 * @return array[]
+	 */
+	public function provide_versions() {
+		return [
+			'v3'           => [ 'v3' ],
+			'v2 invisible' => [ 'v2_invisible' ],
+		];
+	}
+
+	/**
+	 * A form that arrives without a token never ran reCAPTCHA, most often because a cookie
+	 * consent tool or a content blocker kept Google's script off the page. The reader is told
+	 * how to get past it instead of being asked to retry or to complete a challenge they never saw.
+	 *
+	 * @dataProvider provide_versions
+	 *
+	 * @param string $version reCAPTCHA version.
+	 */
+	public function test_missing_token_says_recaptcha_did_not_load( $version ) {
+		$this->enable_recaptcha();
+		update_option( 'newspack_recaptcha_version', $version );
+		update_option(
+			'newspack_recaptcha_credentials',
+			[
+				$version => [
+					'site_key'    => 'test_key',
+					'site_secret' => 'test_secret',
+				],
+			]
+		);
+		unset( $_POST['g-recaptcha-response'] );
+
+		$captcha_error = Recaptcha::verify_captcha();
+
+		$this->assertWPError( $captcha_error );
+		$this->assertSame( 'newspack_recaptcha_invalid_token', $captcha_error->get_error_code() );
+		$this->assertSame(
+			"We couldn't load reCAPTCHA to verify this request. If you've declined cookies or use a content blocker, allow reCAPTCHA and try again.",
+			$captcha_error->get_error_message()
+		);
+	}
+
+	/**
+	 * A v3 token that Google scores below the threshold still gets the generic message:
+	 * only the missing-token case names cookies and blockers.
+	 */
+	public function test_low_v3_score_keeps_generic_error() {
+		$this->enable_recaptcha();
+		$_POST['g-recaptcha-response'] = 'test-token';
+		$mock_siteverify               = function () {
+			return [
+				'headers'  => [],
+				'body'     => wp_json_encode(
+					[
+						'success' => true,
+						'score'   => 0.1,
+					]
+				),
+				'response' => [
+					'code'    => 200,
+					'message' => 'OK',
+				],
+				'cookies'  => [],
+			];
+		};
+		add_filter( 'pre_http_request', $mock_siteverify );
+
+		$captcha_error = Recaptcha::verify_captcha();
+
+		remove_filter( 'pre_http_request', $mock_siteverify );
+		unset( $_POST['g-recaptcha-response'] );
+		$this->assertWPError( $captcha_error );
+		$this->assertSame( 'newspack_recaptcha_failure', $captcha_error->get_error_code() );
+		$this->assertSame( 'Could not complete this request. Please try again later.', $captcha_error->get_error_message() );
+	}
 }

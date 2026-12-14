@@ -421,10 +421,13 @@ final class Recaptcha {
 		$version = self::get_setting( 'version' );
 		$generic_error = 'v3' === $version ? __( 'Could not complete this request. Please try again later.', 'newspack-plugin' ) : __( 'Please complete the challenge to continue.', 'newspack-plugin' );
 		$token         = isset( $_POST['g-recaptcha-response'] ) ? sanitize_text_field( wp_unslash( $_POST['g-recaptcha-response'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		// No token means reCAPTCHA never ran in the reader's browser, most often because a cookie
+		// consent tool or a content blocker kept Google's script off the page. Say how to get past
+		// it: the generic message asks the reader to retry or to complete a challenge they never saw.
 		if ( empty( $token ) ) {
 			return new \WP_Error(
 				'newspack_recaptcha_invalid_token',
-				$generic_error
+				__( "We couldn't load reCAPTCHA to verify this request. If you've declined cookies or use a content blocker, allow reCAPTCHA and try again.", 'newspack-plugin' )
 			);
 		}
 
