@@ -8,7 +8,7 @@
  * License:         GPL2
  * Text Domain:     newspack-content-blocks
  * Domain Path:     /languages
- * Version:         1.0.1
+ * Version:         1.0.2
  * Requires PHP:    8.1
  *
  * @package         Newspack_Content_Blocks
@@ -16,7 +16,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'NEWSPACK_CONTENT_BLOCKS_VERSION', '1.0.1' );
+define( 'NEWSPACK_CONTENT_BLOCKS_VERSION', '1.0.2' );
 define( 'NEWSPACK_CONTENT_BLOCKS_PLUGIN_FILE', __FILE__ );
 define( 'NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 
