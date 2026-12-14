@@ -64,16 +64,18 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	 *
 	 * @param string $title     Post title, which for a newsletter is its subject line.
 	 * @param bool   $is_public Whether the newsletter has a public page.
+	 * @param int    $author_id Author id, 0 for none.
 	 *
 	 * @return int Newsletter post ID.
 	 */
-	private function make_newsletter( $title, $is_public ) {
+	private function make_newsletter( $title, $is_public, $author_id = 0 ) {
 		$post_id = self::factory()->post->create(
 			[
 				'post_type'    => \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
 				'post_status'  => 'publish',
 				'post_title'   => $title,
 				'post_content' => $title . ' Body',
+				'post_author'  => $author_id,
 			]
 		);
 		if ( $is_public ) {
@@ -292,7 +294,7 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	 * The filter runs last, so this is what it sees whenever another filter has added a
 	 * clause first.
 	 */
-	public function test_an_existing_meta_query_is_kept_and_narrowed() {
+	public function test_an_existing_meta_query_is_kept_and_the_query_is_marked() {
 		wp_set_current_user( 0 );
 
 		$incoming = [
@@ -312,9 +314,16 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 			new WP_REST_Request( 'GET', '/wp/v2/' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT )
 		);
 
-		$this->assertSame( 'AND', $args['meta_query']['relation'], 'The flag is required on top of what was asked for.' );
-		$this->assertSame( $incoming, $args['meta_query'][0], 'The incoming clause is nested whole, so its own relation survives.' );
-		$this->assertSame( 'is_public', $args['meta_query'][1]['key'] );
+		$this->assertSame(
+			$incoming,
+			$args['meta_query'],
+			'The request keeps its own meta query: the gate clause is SQL, because it has to name post_author.'
+		);
+		$this->assertSame(
+			\Newspack\Newsletters\Public_Page_Access::MARKER_NEWSLETTER_ROWS,
+			$args[ \Newspack\Newsletters\Public_Page_Access::QUERY_MARKER_KEY ],
+			'The query is marked, so `filter_marked_queries()` adds the clause in `posts_where`.'
+		);
 	}
 
 	/**
@@ -411,11 +420,23 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	/**
 	 * Roles that can edit newsletters, down to the lowest the editor serves.
 	 */
-	public function editor_provider() {
+	public function reads_every_newsletter_provider() {
+		return [
+			'editor'        => [ 'editor' ],
+			'administrator' => [ 'administrator' ],
+		];
+	}
+
+	/**
+	 * Roles that can author a newsletter but cannot read everyone else's.
+	 *
+	 * @return array[]
+	 */
+	public function below_the_bar_provider() {
 		return [
 			'contributor' => [ 'contributor' ],
 			'author'      => [ 'author' ],
-			'editor'      => [ 'editor' ],
+			'subscriber'  => [ 'subscriber' ],
 		];
 	}
 
@@ -424,10 +445,10 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	 * loads and saves this post type over REST, so a gate that reached authenticated
 	 * reads would break authoring to close a public read.
 	 *
-	 * @dataProvider editor_provider
+	 * @dataProvider reads_every_newsletter_provider
 	 * @param string $role Role.
 	 */
-	public function test_users_who_can_edit_newsletters_read_every_newsletter( $role ) {
+	public function test_users_who_can_edit_others_newsletters_read_every_newsletter( $role ) {
 		wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
 
 		$response = rest_do_request( new WP_REST_Request( 'GET', $this->item_route( $this->gated_id ) ) );
@@ -577,10 +598,10 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	/**
 	 * Users who can edit newsletters read their comments on every route.
 	 *
-	 * @dataProvider editor_provider
+	 * @dataProvider reads_every_newsletter_provider
 	 * @param string $role Role that can edit newsletters.
 	 */
-	public function test_users_who_can_edit_newsletters_read_every_comment( $role ) {
+	public function test_users_who_can_edit_others_newsletters_read_every_comment( $role ) {
 		$comment_id = $this->make_comment( $this->gated_id, 'Gated comment' );
 		wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
 
@@ -671,10 +692,10 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	/**
 	 * Anyone who can edit newsletters still sees every comment in the feed.
 	 *
-	 * @dataProvider editor_provider
+	 * @dataProvider reads_every_newsletter_provider
 	 * @param string $role Role.
 	 */
-	public function test_users_who_can_edit_newsletters_see_every_comment_in_the_feed( $role ) {
+	public function test_users_who_can_edit_others_newsletters_see_every_comment_in_the_feed( $role ) {
 		$this->make_comment( $this->gated_id, 'Gated comment' );
 		wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
 
@@ -1121,5 +1142,145 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
 
 		$this->assertTrue( comments_open( $post ), 'an ordinary post should be untouched' );
+	}
+
+	/**
+	 * An author reads their own newsletter with no public page, and no one else's.
+	 *
+	 * This is the half of core's `read_post` check that the capability alone cannot
+	 * express: authorship.
+	 */
+	public function test_an_author_reads_their_own_gated_newsletter() {
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$mine      = $this->make_newsletter( 'My embargoed draft', false, $author_id );
+		$theirs    = $this->make_newsletter( 'Someone elses embargo', false );
+
+		wp_set_current_user( $author_id );
+
+		$this->assertSame(
+			200,
+			rest_do_request( new WP_REST_Request( 'GET', $this->item_route( $mine ) ) )->get_status(),
+			'an author should read their own gated newsletter'
+		);
+		$this->assertSame(
+			403,
+			rest_do_request( new WP_REST_Request( 'GET', $this->item_route( $theirs ) ) )->get_status(),
+			'and should still be refused someone elses'
+		);
+	}
+
+	/**
+	 * The collection gives an author the public newsletters plus their own gated ones, and
+	 * leaves everyone elses out.
+	 */
+	public function test_the_collection_gives_an_author_only_their_own_gated_newsletters() {
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$mine      = $this->make_newsletter( 'My embargoed draft', false, $author_id );
+		$theirs    = $this->make_newsletter( 'Someone elses embargo', false );
+		$public_id = $this->make_newsletter( 'Public weekly roundup', true );
+
+		wp_set_current_user( $author_id );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) );
+		$this->assertSame( 200, $response->get_status() );
+
+		$ids = wp_list_pluck( (array) $response->get_data(), 'id' );
+
+		$this->assertContains( $mine, $ids, 'their own gated newsletter should come back' );
+		$this->assertContains( $public_id, $ids, 'and so should a public one' );
+		$this->assertNotContains( $theirs, $ids, 'someone elses gated newsletter should not' );
+
+		// The count has to match the rows, or paging and `X-WP-Total` disagree with the body.
+		$this->assertSame(
+			count( $ids ),
+			(int) $response->get_headers()['X-WP-Total'],
+			'the total should count the same rows the body carries'
+		);
+	}
+
+	/**
+	 * An author reads the comments on their own gated newsletter, through the route and the
+	 * collection alike.
+	 */
+	public function test_an_author_reads_comments_on_their_own_gated_newsletter() {
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$mine      = $this->make_newsletter( 'My embargoed draft', false, $author_id );
+		$theirs    = $this->make_newsletter( 'Someone elses embargo', false );
+
+		$on_mine   = self::factory()->comment->create(
+			[
+				'comment_post_ID' => $mine,
+				'comment_content' => 'Comment on mine',
+			]
+		);
+		$on_theirs = self::factory()->comment->create(
+			[
+				'comment_post_ID' => $theirs,
+				'comment_content' => 'Comment on theirs',
+			]
+		);
+
+		wp_set_current_user( $author_id );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/comments' );
+		$request->set_param( 'post', $mine );
+		$this->assertSame(
+			200,
+			rest_do_request( $request )->get_status(),
+			'an author should read comments on their own gated newsletter'
+		);
+
+		$refused = new WP_REST_Request( 'GET', '/wp/v2/comments' );
+		$refused->set_param( 'post', $theirs );
+		$this->assertSame(
+			403,
+			rest_do_request( $refused )->get_status(),
+			'and should still be refused comments on someone elses'
+		);
+
+		// The unscoped collection: theirs is filtered out, mine stays.
+		$all      = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+		$comments = wp_list_pluck( (array) $all->get_data(), 'id' );
+		$this->assertContains( $on_mine, $comments, 'their own newsletters comment should be listed' );
+		$this->assertNotContains( $on_theirs, $comments, 'someone elses should not' );
+	}
+
+	/**
+	 * Everyone below the bar is refused a newsletter they did not write.
+	 *
+	 * @dataProvider below_the_bar_provider
+	 *
+	 * @param string $role Role to test.
+	 */
+	public function test_roles_below_the_bar_are_refused_someone_elses_gated_newsletter( $role ) {
+		$user = self::factory()->user->create( [ 'role' => $role ] );
+		wp_set_current_user( $user );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', $this->item_route( $this->gated_id ) ) );
+
+		$this->assertSame( 403, $response->get_status(), 'the item route should refuse' );
+
+		$body = (string) wp_json_encode( $response->get_data() );
+		$this->assertStringNotContainsString( 'Gated', $body, 'the refusal must not carry the subject line' );
+	}
+
+
+	/**
+	 * A logged-out request owns nothing, including a newsletter whose `post_author` is 0.
+	 *
+	 * The author comparison in the clauses has to use a value no row can carry. Comparing
+	 * against a plain 0 would make an unattributed newsletter read as the requester's own
+	 * and hand it to everyone.
+	 */
+	public function test_a_logged_out_request_owns_no_unattributed_newsletter() {
+		$orphan = $this->make_newsletter( 'Unattributed embargo', false, 0 );
+		$this->assertSame( 0, (int) get_post_field( 'post_author', $orphan ), 'the fixture should have no author' );
+
+		wp_set_current_user( 0 );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) );
+		$ids      = wp_list_pluck( (array) $response->get_data(), 'id' );
+
+		$this->assertNotContains( $orphan, $ids, 'an unattributed gated newsletter must stay out of the collection' );
 	}
 }

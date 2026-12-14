@@ -105,13 +105,63 @@ class Public_Page_Access {
 		}
 
 		/**
-		 * Filters the capability that allows reading a newsletter with no public page.
+		 * Filters the capability that allows reading every newsletter with no public page.
+		 *
+		 * `edit_others_posts` stands in for the `read_private_posts` core would ask for on
+		 * the `private` row this gate replaces. Whoever falls below it reads their own
+		 * newsletters through `can_read_newsletter()` and the author exception the query
+		 * clauses carry.
 		 *
 		 * @param string $capability Capability name.
 		 */
-		$capability = apply_filters( 'newspack_newsletters_non_public_read_capability', $post_type->cap->edit_posts );
+		$capability = apply_filters( 'newspack_newsletters_non_public_read_capability', $post_type->cap->edit_others_posts );
 
 		return current_user_can( $capability );
+	}
+
+	/**
+	 * Whether the current user may read one newsletter with no public page.
+	 *
+	 * Core asks for `read_post` on a `private` row, which an author passes on their own
+	 * post and fails on everyone else's. This is that check: the capability above, or
+	 * authorship of this newsletter.
+	 *
+	 * @param int|\WP_Post $post Newsletter ID or object.
+	 *
+	 * @return bool Whether the current user may read it.
+	 */
+	private static function can_read_newsletter( $post ): bool {
+		if ( self::can_read_every_newsletter() ) {
+			return true;
+		}
+
+		$post = get_post( $post );
+		if ( ! $post instanceof \WP_Post ) {
+			return false;
+		}
+
+		$user_id = get_current_user_id();
+
+		return $user_id && (int) $post->post_author === $user_id;
+	}
+
+	/**
+	 * The current user id for an author comparison in a gate clause.
+	 *
+	 * Returns -1 for a logged-out request, which wrote nothing: no row carries that
+	 * author, so the comparison never matches and the clause reduces to the public-flag
+	 * test. A plain 0 would be wrong, because a row with `post_author` 0 would match it
+	 * and read as the requester's own.
+	 *
+	 * Every clause below passes this as a placeholder, which keeps each one a single
+	 * prepared statement.
+	 *
+	 * @return int User id, or -1 when logged out.
+	 */
+	private static function author_id_for_clause(): int {
+		$user_id = (int) get_current_user_id();
+
+		return $user_id ? $user_id : -1;
 	}
 
 	/**
@@ -175,7 +225,7 @@ class Public_Page_Access {
 			return $response;
 		}
 
-		if ( self::can_read_every_newsletter() ) {
+		if ( self::can_read_newsletter( $post_id ) ) {
 			return $response;
 		}
 
@@ -214,19 +264,10 @@ class Public_Page_Access {
 			return $args;
 		}
 
-		$public_only = self::public_only_meta_clause();
-
-		if ( empty( $args['meta_query'] ) ) {
-			$args['meta_query'] = [ $public_only ]; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-			return $args;
-		}
-
-		// Keep the request's own meta query and require the flag on top.
-		$args['meta_query'] = [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-			'relation' => 'AND',
-			$args['meta_query'],
-			$public_only,
-		];
+		// The clause has to say "public, or mine", and a meta query cannot: `post_author`
+		// is not meta. `filter_marked_queries()` adds it in `posts_where` instead, which
+		// also leaves the request's own meta query untouched.
+		$args[ self::QUERY_MARKER_KEY ] = self::MARKER_NEWSLETTER_ROWS;
 
 		return $args;
 	}
@@ -266,9 +307,10 @@ class Public_Page_Access {
 	private static function public_newsletter_rows_sql(): string {
 		global $wpdb;
 		return $wpdb->prepare(
-			"( {$wpdb->posts}.post_type != %s OR EXISTS ( SELECT 1 FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = %s AND meta_value NOT IN ( '', '0' ) ) )",
+			"( {$wpdb->posts}.post_type != %s OR EXISTS ( SELECT 1 FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = %s AND meta_value NOT IN ( '', '0' ) ) OR {$wpdb->posts}.post_author = %d )",
 			\Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
-			'is_public'
+			'is_public',
+			self::author_id_for_clause()
 		);
 	}
 
@@ -346,8 +388,9 @@ class Public_Page_Access {
 	private static function public_attachments_sql(): string {
 		global $wpdb;
 		return $wpdb->prepare(
-			"NOT EXISTS ( SELECT 1 FROM {$wpdb->posts} nl WHERE nl.ID = {$wpdb->posts}.post_parent AND nl.post_type = %s AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} nlm WHERE nlm.post_id = nl.ID AND nlm.meta_key = %s AND nlm.meta_value NOT IN ( '', '0' ) ) )",
+			"NOT EXISTS ( SELECT 1 FROM {$wpdb->posts} nl WHERE nl.ID = {$wpdb->posts}.post_parent AND nl.post_type = %s AND nl.post_author != %d AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} nlm WHERE nlm.post_id = nl.ID AND nlm.meta_key = %s AND nlm.meta_value NOT IN ( '', '0' ) ) )",
 			\Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+			self::author_id_for_clause(),
 			'is_public'
 		);
 	}
@@ -395,7 +438,7 @@ class Public_Page_Access {
 			return (bool) $is_embeddable;
 		}
 
-		return self::can_read_every_newsletter();
+		return self::can_read_newsletter( $post );
 	}
 
 	/**
@@ -435,19 +478,16 @@ class Public_Page_Access {
 				break;
 		}
 
-		$names_gated_newsletter = false;
+		$names_unreadable_newsletter = false;
 		foreach ( $post_ids as $post_id ) {
-			if ( self::is_gated_newsletter( (int) $post_id ) ) {
-				$names_gated_newsletter = true;
+			$post_id = (int) $post_id;
+			if ( self::is_gated_newsletter( $post_id ) && ! self::can_read_newsletter( $post_id ) ) {
+				$names_unreadable_newsletter = true;
 				break;
 			}
 		}
 
-		if ( ! $names_gated_newsletter ) {
-			return $response;
-		}
-
-		if ( self::can_read_every_newsletter() ) {
+		if ( ! $names_unreadable_newsletter ) {
 			return $response;
 		}
 
@@ -522,8 +562,9 @@ class Public_Page_Access {
 		global $wpdb;
 
 		return $wpdb->prepare(
-			"NOT EXISTS ( SELECT 1 FROM {$wpdb->posts} nl WHERE nl.ID = {$wpdb->comments}.comment_post_ID AND nl.post_type = %s AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} nlm WHERE nlm.post_id = nl.ID AND nlm.meta_key = %s AND nlm.meta_value NOT IN ( '', '0' ) ) )",
+			"NOT EXISTS ( SELECT 1 FROM {$wpdb->posts} nl WHERE nl.ID = {$wpdb->comments}.comment_post_ID AND nl.post_type = %s AND nl.post_author != %d AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} nlm WHERE nlm.post_id = nl.ID AND nlm.meta_key = %s AND nlm.meta_value NOT IN ( '', '0' ) ) )",
 			\Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+			self::author_id_for_clause(),
 			'is_public'
 		);
 	}
@@ -574,9 +615,9 @@ class Public_Page_Access {
 			return (bool) $open;
 		}
 
-		// Whoever may read every newsletter keeps them open, so an editor can still
-		// moderate and reply.
-		return self::can_read_every_newsletter() ? (bool) $open : false;
+		// Whoever may read this newsletter keeps its comments open, so an editor can still
+		// moderate and reply, and so can its author.
+		return self::can_read_newsletter( $subject ) ? (bool) $open : false;
 	}
 
 	/**
