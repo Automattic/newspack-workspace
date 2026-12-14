@@ -411,8 +411,13 @@
 				margin: 0;
 				padding: var(--newspack-ui-spacer-4, 24px);
 				transition:
+					background-color var(--newspack-ui-duration-color, 150ms) var(--newspack-ui-ease-color, ease),
 					border-color var(--newspack-ui-duration-color, 150ms) var(--newspack-ui-ease-color, ease),
 					box-shadow var(--newspack-ui-duration-color, 150ms) var(--newspack-ui-ease-color, ease);
+			}
+
+			ul li:has(input[type="checkbox"]:checked) {
+				background: var(--newspack-ui-color-surface-subtle, color-mix(in oklab, #1e1e1e 4%, #fff));
 			}
 
 			.list-details {

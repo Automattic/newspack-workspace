@@ -12,7 +12,7 @@ import ReorderModal from 'newspack-components/dist/esm/reorder-modal';
  * WordPress dependencies
  */
 import apiFetch from '@wordpress/api-fetch';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { Fragment, useState, useEffect, useMemo, useCallback } from '@wordpress/element';
 import {
 	BaseControl,
@@ -61,6 +61,9 @@ interface SubscribeAttributes {
 	listsPosition: string;
 	listsCheckboxes: Record< string, boolean >;
 	displayDescription: boolean;
+	displayListDetails: boolean;
+	showSelectAll: boolean;
+	showSelectedCount: boolean;
 	showPremium: boolean;
 	showPremiumLabel: string;
 	className?: string;
@@ -80,6 +83,8 @@ interface SubscribeEditProps {
 interface ListConfigEntry {
 	title?: string;
 	description?: string;
+	category?: string;
+	frequency?: string;
 	[ key: string ]: unknown;
 }
 type ListConfig = Record< string, ListConfigEntry >;
@@ -145,6 +150,9 @@ export default function SubscribeEdit( {
 		listsPosition,
 		listsCheckboxes,
 		displayDescription,
+		displayListDetails,
+		showSelectAll,
+		showSelectedCount,
 		showPremium,
 		showPremiumLabel,
 		className,
@@ -269,6 +277,31 @@ export default function SubscribeEdit( {
 	// matters with two or more.
 	const showListPosition = lists.length > 1;
 
+	const showDetails = displayListDetails && ! isLegacyStyle;
+	const selectableLists = lists.filter( listId => ! showsPremiumRow( listId ) );
+	const selectedCount = selectableLists.filter( isListSelected ).length;
+	const previewSelectAll = showSelectAll && selectableLists.length > 1;
+	const previewCount = showSelectedCount && showListUi && selectableLists.length > 0;
+	const selectedStatus =
+		selectedCount < 1
+			? __( 'No newsletters selected', 'newspack-newsletters' )
+			: sprintf(
+					/* translators: %s: how many newsletters the reader has selected. */
+					_n( '%s newsletter selected', '%s newsletters selected', selectedCount, 'newspack-newsletters' ),
+					selectedCount.toLocaleString()
+			  );
+	// Splits the translated string around the label, so the label stays editable wherever translators put it.
+	const labelPlaceholder = '\u0000';
+	const [ labelBefore, labelAfter ] =
+		previewCount && selectedCount > 0
+			? sprintf(
+					/* translators: 1: the form's button label, such as "Sign up". 2: how many newsletters the reader has selected. Reads as "Sign up to 3". */
+					_n( '%1$s to %2$s', '%1$s to %2$s', selectedCount, 'newspack-newsletters' ),
+					labelPlaceholder,
+					selectedCount.toLocaleString()
+			  ).split( labelPlaceholder )
+			: [ '', '' ];
+
 	return (
 		<>
 			<InspectorControls>
@@ -349,6 +382,34 @@ export default function SubscribeEdit( {
 							checked={ displayDescription }
 							onChange={ () => setAttributes( { displayDescription: ! displayDescription } ) }
 						/>
+					) }
+					{ showListUi && (
+						<>
+							<ToggleControl
+								label={ __( 'Display list category and frequency', 'newspack-newsletters' ) }
+								help={
+									isLegacyStyle
+										? __( 'Not shown in the Legacy style.', 'newspack-newsletters' )
+										: __( 'Set for each list in your subscription lists.', 'newspack-newsletters' )
+								}
+								checked={ displayListDetails }
+								onChange={ value => setAttributes( { displayListDetails: value } ) }
+							/>
+							{ lists.length > 1 && (
+								<ToggleControl
+									label={ __( 'Display "Select all"', 'newspack-newsletters' ) }
+									help={ __( 'Lets readers select or clear every list at once.', 'newspack-newsletters' ) }
+									checked={ showSelectAll }
+									onChange={ value => setAttributes( { showSelectAll: value } ) }
+								/>
+							) }
+							<ToggleControl
+								label={ __( 'Display selected count', 'newspack-newsletters' ) }
+								help={ __( 'Shows how many lists are selected, above the lists and in the button.', 'newspack-newsletters' ) }
+								checked={ showSelectedCount }
+								onChange={ value => setAttributes( { showSelectedCount: value } ) }
+							/>
+						</>
 					) }
 					{ hasGatedLists( listGates ) && (
 						<>
@@ -530,6 +591,24 @@ export default function SubscribeEdit( {
 								) }
 								{ showListUi && (
 									<div className="newspack-newsletters-lists">
+										{ ( previewSelectAll || previewCount ) && (
+											<div className="newspack-newsletters-lists__toolbar">
+												<p
+													className={ classnames( 'newspack-newsletters-lists__status', {
+														'newspack-newsletters-lists__status--hidden': ! previewCount,
+													} ) }
+												>
+													{ selectedStatus }
+												</p>
+												{ previewSelectAll && (
+													<span className="newspack-newsletters-lists__select-all">
+														{ selectedCount === selectableLists.length
+															? __( 'Clear all', 'newspack-newsletters' )
+															: __( 'Select all', 'newspack-newsletters' ) }
+													</span>
+												) }
+											</div>
+										) }
 										<ul>
 											{ lists.map( listId => (
 												<li key={ listId }>
@@ -548,6 +627,9 @@ export default function SubscribeEdit( {
 													</span>
 													<span className="list-details">
 														<label htmlFor={ getListCheckboxId( listId ) }>
+															{ showDetails && listConfig[ listId ]?.category && (
+																<span className="list-category">{ listConfig[ listId ]?.category }</span>
+															) }
 															<span className="list-title">
 																{ listConfig[ listId ]?.title }
 																{ premiumLabel &&
@@ -569,6 +651,13 @@ export default function SubscribeEdit( {
 															</span>
 															{ displayDescription && (
 																<ListDescription description={ listConfig[ listId ]?.description } />
+															) }
+															{ showDetails && listConfig[ listId ]?.frequency && (
+																<span className="list-frequency">
+																	<span className="newspack-ui__badge newspack-ui__badge--outline">
+																		{ listConfig[ listId ]?.frequency }
+																	</span>
+																</span>
 															) }
 														</label>
 													</span>
@@ -625,12 +714,16 @@ export default function SubscribeEdit( {
 									</label>
 									<input type="email" placeholder={ placeholder || __( 'Your email address', 'newspack-newsletters' ) } />
 									<div className={ classnames( 'submit-button', { 'wp-element-button': isBlockTheme } ) } style={ buttonStyle }>
-										<RichText
-											onChange={ ( value: string ) => setAttributes( { label: value } ) }
-											placeholder={ __( 'Sign up', 'newspack-newsletters' ) }
-											value={ label }
-											tagName="span"
-										/>
+										<span>
+											{ labelBefore }
+											<RichText
+												onChange={ ( value: string ) => setAttributes( { label: value } ) }
+												placeholder={ __( 'Sign up', 'newspack-newsletters' ) }
+												value={ label }
+												tagName="span"
+											/>
+											{ labelAfter }
+										</span>
 									</div>
 								</div>
 							</form>
