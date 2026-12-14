@@ -175,6 +175,8 @@ final class Columns_Grid {
 		/**
 		 * Filters the grid spans of a Columns block before it renders.
 		 *
+		 * Front end only: the editor preview does not apply this filter.
+		 *
 		 * @param int[] $spans        One span per column, in twelfths, or an
 		 *                            empty array when the block stays on flex.
 		 * @param array $parsed_block The parsed Columns block.

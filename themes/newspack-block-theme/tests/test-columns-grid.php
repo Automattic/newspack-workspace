@@ -137,7 +137,7 @@ class Test_Columns_Grid extends WP_UnitTestCase {
 	 * @param array $widths The column widths.
 	 * @param array $spans  The expected spans.
 	 */
-	public function test_render_adds_grid_and_span_classes_only_when_columns_fit( array $widths, array $spans ) {
+	public function test_render_adds_grid_and_span_classes_when_columns_fit( array $widths, array $spans ) {
 		$html = do_blocks( $this->columns_markup( $widths ) );
 		$grid = $this->elements_with_class( $html, 'wp-block-columns' );
 
@@ -204,12 +204,17 @@ class Test_Columns_Grid extends WP_UnitTestCase {
 		$markup = $this->columns_markup( [ '72%', '28%' ] );
 		do_blocks( $markup );
 
-		$forged = str_replace( '<!-- wp:column {"width":"72%"}', '<!-- wp:column {"width":"72%","newspackGridSpan":1}', $this->columns_markup( [ '72%', '28px' ] ) );
+		$forged = str_replace(
+			[ '<!-- wp:columns -->', '<!-- wp:column {"width":"72%"}' ],
+			[ '<!-- wp:columns {"newspackGrid":true} -->', '<!-- wp:column {"width":"72%","newspackGridSpan":1}' ],
+			$this->columns_markup( [ '72%', '28px' ] )
+		);
 		$html   = do_blocks( $forged );
 		remove_filter( 'render_block_core/column', $spy, 5 );
 
 		$this->assertSame( [ 9, 3, null, null ], $seen );
 		$this->assertStringNotContainsString( 'newspack-grid-span-', $html );
+		$this->assertStringNotContainsString( 'is-newspack-grid', $html );
 	}
 
 	/**
@@ -276,5 +281,21 @@ class Test_Columns_Grid extends WP_UnitTestCase {
 			[ 'newspack-grid-span-8', 'newspack-grid-span-9', 'newspack-grid-span-3', null, null, 'newspack-grid-span-4' ],
 			$spans
 		);
+	}
+
+	/**
+	 * A grid block inside an off-grid block still snaps from its own render.
+	 */
+	public function test_nested_grid_inside_off_grid_columns() {
+		$inner = $this->columns_markup( [ '50%', '50%' ], 'inner' );
+		$outer = $this->columns_markup( [ '400px', null ], 'outer', [ 1 => $inner ] );
+		$html  = do_blocks( $outer );
+
+		$outer_wrapper = $this->elements_with_class( $html, 'outer' );
+		$this->assertNotContains( 'is-newspack-grid', $outer_wrapper[0]['classes'] );
+
+		$inner_wrapper = $this->elements_with_class( $html, 'inner' );
+		$this->assertContains( 'is-newspack-grid', $inner_wrapper[0]['classes'] );
+		$this->assertSame( 2, substr_count( $html, 'newspack-grid-span-6' ) );
 	}
 }
