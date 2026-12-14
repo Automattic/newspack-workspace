@@ -368,26 +368,31 @@
 		container: lists / inline-size;
 
 		form {
-			gap: var(--newspack-ui-spacer-6, 32px);
+			--newspack-newsletters-grid-gap: var(--newspack-ui-spacer-3, 16px);
+
+			gap: var(--newspack-newsletters-grid-gap);
+
+			@container lists (min-width: 748px) {
+				--newspack-newsletters-grid-gap: var(--newspack-ui-spacer-4, 24px);
+			}
+
+			@container lists (min-width: 928px) {
+				--newspack-newsletters-grid-gap: var(--newspack-ui-spacer-6, 32px);
+			}
 		}
 
 		.newspack-newsletters-lists {
 			ul,
 			&__container {
 				display: grid;
-				gap: var(--newspack-ui-spacer-3, 16px);
+				gap: var(--newspack-newsletters-grid-gap);
 
 				@container lists (min-width: 448px) {
 					grid-template-columns: repeat(2, 1fr);
 				}
 
 				@container lists (min-width: 748px) {
-					gap: var(--newspack-ui-spacer-4, 24px);
 					grid-template-columns: repeat(3, 1fr);
-				}
-
-				@container lists (min-width: 928px) {
-					gap: var(--newspack-ui-spacer-6, 32px);
 				}
 
 				@container lists (min-width: 1248px) {
