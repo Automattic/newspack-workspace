@@ -136,7 +136,7 @@ function renderV2Widget( form: HTMLFormElement, onSuccess: ( () => void ) | null
  * Run a callback once the reCAPTCHA API is ready.
  *
  * A consent tool can hold back Google's API script and add it to the page after this one has run,
- * so grecaptcha may not exist yet. Then queue the callback through Google's documented pre-load
+ * so grecaptcha may not exist yet. In that case, queue the callback through Google's documented pre-load
  * hook: the API script runs every callback in window.___grecaptcha_cfg.fns once it loads.
  *
  * @see https://developers.google.com/recaptcha/docs/loading

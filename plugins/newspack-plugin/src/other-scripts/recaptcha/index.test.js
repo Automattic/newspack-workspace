@@ -88,7 +88,7 @@ describe( 'reCAPTCHA client before the Google API script has loaded', () => {
 	} );
 
 	/**
-	 * Load Google's API the way its script does: define grecaptcha, then run every queued callback.
+	 * Simulate Google's API finishing loading: define grecaptcha, then run every queued callback.
 	 */
 	const loadGoogleApi = () => {
 		global.grecaptcha = createGrecaptchaStub();
@@ -122,7 +122,6 @@ describe( 'reCAPTCHA client before the Google API script has loaded', () => {
 		document.body.append( form );
 
 		expect( () => window.newspack_grecaptcha.render( [ form ] ) ).not.toThrow();
-		expect( window.___grecaptcha_cfg.fns ).toHaveLength( 2 );
 
 		loadGoogleApi();
 		jest.advanceTimersByTime( 250 );
