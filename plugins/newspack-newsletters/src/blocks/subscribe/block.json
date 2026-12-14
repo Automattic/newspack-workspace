@@ -72,7 +72,8 @@
 			"default": "Premium"
 		},
 		"listColumns": {
-			"type": "number",
+			"type": "integer",
+			"enum": [ 0, 2, 3, 4, 5 ],
 			"default": 0
 		},
 		"listsPosition": {

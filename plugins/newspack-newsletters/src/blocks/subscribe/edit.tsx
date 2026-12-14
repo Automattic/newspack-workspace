@@ -35,7 +35,7 @@ import { select } from '@wordpress/data';
 /**
  * Internal dependencies
  */
-import { getListColumns, hasGatedLists, isListGated, listsToKeep, syncListOrder, usesSiteButtonStyle } from './utils';
+import { getListColumns, hasGatedLists, isGridStyle, isListGated, listsToKeep, syncListOrder, usesSiteButtonStyle } from './utils';
 import './editor.scss';
 
 /**
@@ -283,7 +283,7 @@ export default function SubscribeEdit( {
 	// a hidden input, and one who can't gets no form. So where the lists go only
 	// matters with two or more.
 	const showListPosition = lists.length > 1;
-	const isGridStyle = /(^|\s)is-style-modern--grid(\s|$)/.test( className || '' );
+	const showColumns = isGridStyle( className );
 
 	const showDetails = displayListDetails && ! isLegacyStyle;
 	const selectableLists = lists.filter( listId => ! showsPremiumRow( listId ) );
@@ -345,7 +345,7 @@ export default function SubscribeEdit( {
 							<ToggleGroupControlOption value="after" label={ __( 'After', 'newspack-newsletters' ) } />
 						</ToggleGroupControl>
 					) }
-					{ isGridStyle && showListUi && (
+					{ showColumns && showListUi && (
 						<ToggleGroupControl
 							__next40pxDefaultSize
 							__nextHasNoMarginBottom
@@ -357,7 +357,7 @@ export default function SubscribeEdit( {
 						>
 							<ToggleGroupControlOption value="0" label={ __( 'Auto', 'newspack-newsletters' ) } />
 							{ [ 2, 3, 4, 5 ].map( count => (
-								<ToggleGroupControlOption key={ count } value={ String( count ) } label={ count.toLocaleString() } />
+								<ToggleGroupControlOption key={ count } value={ String( count ) } label={ String( count ) } />
 							) ) }
 						</ToggleGroupControl>
 					) }

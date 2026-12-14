@@ -7,7 +7,6 @@
 
 use Newspack\Newsletters\Subscription_List;
 use function Newspack_Newsletters\Blocks\Subscribe\get_block_lists;
-use function Newspack_Newsletters\Blocks\Subscribe\get_list_columns;
 use function Newspack_Newsletters\Blocks\Subscribe\render_form;
 
 /**
@@ -748,64 +747,70 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Auto, the default, leaves the column count to the grid's own breakpoints.
+	 * Only a count from 2 to 5 on the Modern Grid style caps the grid's columns.
+	 * Anything else, including other styles, leaves it on Auto.
+	 *
+	 * @dataProvider list_columns_provider
+	 *
+	 * @param array $overrides Block attribute overrides.
+	 * @param int   $expected  Expected columns, 0 for Auto.
 	 */
-	public function test_list_columns_auto_adds_no_style() {
-		list( $classes, $style ) = $this->render_wrapper( [] );
-		$this->assertNotContains( 'has-list-columns', $classes );
-		$this->assertNull( $style );
-
-		list( $classes, $style ) = $this->render_wrapper( [ 'listColumns' => 0 ] );
-		$this->assertNotContains( 'has-list-columns', $classes );
-		$this->assertNull( $style );
-	}
-
-	/**
-	 * A count from 2 to 5 caps the grid's columns through a custom property.
-	 */
-	public function test_list_columns_sets_the_custom_property() {
-		foreach ( [ 2, 3, 4, 5, '4' ] as $columns ) {
-			list( $classes, $style ) = $this->render_wrapper( [ 'listColumns' => $columns ] );
+	public function test_list_columns( $overrides, $expected ) {
+		list( $classes, $style ) = $this->render_wrapper( $overrides );
+		if ( $expected ) {
 			$this->assertContains( 'has-list-columns', $classes );
-			$this->assertSame( '--newspack-newsletters-grid-columns: ' . (int) $columns, $style );
+			$this->assertSame( '--newspack-newsletters-grid-columns: ' . $expected, $style );
+		} else {
+			$this->assertNotContains( 'has-list-columns', $classes );
+			$this->assertNull( $style );
 		}
 	}
 
 	/**
-	 * A count outside 2 to 5, or one that is not a number, falls back to Auto.
+	 * Rows of [ attribute overrides, expected columns ].
+	 *
+	 * @return array
 	 */
-	public function test_list_columns_ignores_invalid_values() {
-		foreach ( [ 1, 6, -4, 2.5, 99, 'abc', '4; color: red', [ 4 ], null ] as $columns ) {
-			list( $classes, $style ) = $this->render_wrapper( [ 'listColumns' => $columns ] );
-			$this->assertNotContains( 'has-list-columns', $classes, wp_json_encode( $columns ) );
-			$this->assertNull( $style, wp_json_encode( $columns ) );
-			$this->assertSame(
-				0,
-				get_list_columns(
-					[
-						'className'   => 'is-style-modern--grid',
-						'listColumns' => $columns,
-					]
-				),
-				wp_json_encode( $columns )
-			);
-		}
-	}
-
-	/**
-	 * Only the Modern Grid style has columns to set.
-	 */
-	public function test_list_columns_needs_the_grid_style() {
-		foreach ( [ 'is-style-modern', 'is-style-legacy', '' ] as $class_name ) {
-			list( $classes, $style ) = $this->render_wrapper(
+	public function list_columns_provider() {
+		return [
+			'unset'          => [ [], 0 ],
+			'auto'           => [ [ 'listColumns' => 0 ], 0 ],
+			'two'            => [ [ 'listColumns' => 2 ], 2 ],
+			'three'          => [ [ 'listColumns' => 3 ], 3 ],
+			'four'           => [ [ 'listColumns' => 4 ], 4 ],
+			'five'           => [ [ 'listColumns' => 5 ], 5 ],
+			'numeric string' => [ [ 'listColumns' => '4' ], 4 ],
+			'one'            => [ [ 'listColumns' => 1 ], 0 ],
+			'six'            => [ [ 'listColumns' => 6 ], 0 ],
+			'negative'       => [ [ 'listColumns' => -4 ], 0 ],
+			'float'          => [ [ 'listColumns' => 2.5 ], 0 ],
+			'large'          => [ [ 'listColumns' => 99 ], 0 ],
+			'text'           => [ [ 'listColumns' => 'abc' ], 0 ],
+			'injected css'   => [ [ 'listColumns' => '4; color: red' ], 0 ],
+			'array'          => [ [ 'listColumns' => [ 4 ] ], 0 ],
+			'null'           => [ [ 'listColumns' => null ], 0 ],
+			'modern style'   => [
 				[
 					'listColumns' => 4,
-					'className'   => $class_name,
-				]
-			);
-			$this->assertNotContains( 'has-list-columns', $classes, $class_name );
-			$this->assertNull( $style, $class_name );
-		}
+					'className'   => 'is-style-modern',
+				],
+				0,
+			],
+			'legacy style'   => [
+				[
+					'listColumns' => 4,
+					'className'   => 'is-style-legacy',
+				],
+				0,
+			],
+			'no style'       => [
+				[
+					'listColumns' => 4,
+					'className'   => '',
+				],
+				0,
+			],
+		];
 	}
 
 	/**

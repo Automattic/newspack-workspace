@@ -1,7 +1,16 @@
 /**
  * Internal dependencies
  */
-import { getListColumns, hasGatedLists, isListGated, listsToKeep, shouldOfferVerification, syncListOrder, usesSiteButtonStyle } from './utils';
+import {
+	getListColumns,
+	hasGatedLists,
+	isGridStyle,
+	isListGated,
+	listsToKeep,
+	shouldOfferVerification,
+	syncListOrder,
+	usesSiteButtonStyle,
+} from './utils';
 
 describe( 'syncListOrder', () => {
 	it( 'builds the order on first load: lists that are on first, in form order, then the rest', () => {
@@ -145,5 +154,20 @@ describe( 'getListColumns', () => {
 		[ 0, 1, 6, -3, 2.5, 'abc', null, undefined, NaN ].forEach( value => {
 			expect( getListColumns( 'is-style-modern--grid', value ) ).toBe( 0 );
 		} );
+	} );
+} );
+
+describe( 'isGridStyle', () => {
+	it( 'is true when the grid style class is present', () => {
+		expect( isGridStyle( 'is-style-modern--grid' ) ).toBe( true );
+		expect( isGridStyle( 'foo is-style-modern--grid bar' ) ).toBe( true );
+	} );
+
+	it( 'is false for other styles, partial matches and no class', () => {
+		expect( isGridStyle( 'is-style-modern' ) ).toBe( false );
+		expect( isGridStyle( 'is-style-legacy' ) ).toBe( false );
+		expect( isGridStyle( 'is-style-modern--grid-x' ) ).toBe( false );
+		expect( isGridStyle( '' ) ).toBe( false );
+		expect( isGridStyle( undefined ) ).toBe( false );
 	} );
 } );

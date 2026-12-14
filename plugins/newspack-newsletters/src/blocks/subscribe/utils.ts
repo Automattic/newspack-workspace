@@ -95,6 +95,14 @@ export const shouldOfferVerification = ( status: number, response: VerificationR
 	pageHasGate && 200 === status && !! response?.registered && true !== response?.verified && !! response?.verification_nonce;
 
 /**
+ * Whether the block uses the Modern Grid style.
+ *
+ * @param className The block's classes.
+ * @return True when the grid style class is present.
+ */
+export const isGridStyle = ( className: string | undefined ): boolean => /(^|\s)is-style-modern--grid(\s|$)/.test( className || '' );
+
+/**
  * The most columns the Modern Grid style may show its lists in. Mirrors
  * get_list_columns() in index.php.
  *
@@ -103,7 +111,7 @@ export const shouldOfferVerification = ( status: number, response: VerificationR
  * @return 2 to 5, or 0 for Auto, when the grid picks the count from its width.
  */
 export const getListColumns = ( className: string | undefined, listColumns: unknown ): number => {
-	if ( ! /(^|\s)is-style-modern--grid(\s|$)/.test( className || '' ) ) {
+	if ( ! isGridStyle( className ) ) {
 		return 0;
 	}
 	const columns = Number( listColumns );
