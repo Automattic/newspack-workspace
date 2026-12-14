@@ -357,25 +357,34 @@ class Editor_Bootstrap {
 	 * @return mixed The document with the gate's assets in it.
 	 */
 	public static function add_gate_assets( $html ) {
-		if ( ! is_string( $html ) || false === stripos( $html, '</head>' ) ) {
+		if ( ! is_string( $html ) ) {
 			return $html;
 		}
-		// The gate ships in newspack-plugin; `::class` resolves without autoloading.
-		if ( ! method_exists( \Newspack\Content_Gate::class, 'get_gate_style_tags' ) ) {
+		// The gate ships in newspack-plugin, which this plugin has to work without;
+		// `::class` resolves without autoloading. All three getters arrived together,
+		// so they are guarded as the one unit they are.
+		if (
+			! method_exists( \Newspack\Content_Gate::class, 'get_gate_style_tags' )
+			|| ! method_exists( \Newspack\Content_Gate::class, 'get_gate_script_tags' )
+			|| ! method_exists( \Newspack\Content_Gate::class, 'get_gate_footer_markup' )
+		) {
 			return $html;
 		}
 
-		$styles = \Newspack\Content_Gate::get_gate_style_tags();
+		// The footer markup comes first because asking for it runs two renderers: a
+		// style either of them grows an enqueue for still reaches the register while
+		// the styles below are being collected, and would miss a register already
+		// printed.
+		$footer  = \Newspack\Content_Gate::get_gate_footer_markup();
+		$styles  = \Newspack\Content_Gate::get_gate_style_tags();
+		$scripts = \Newspack\Content_Gate::get_gate_script_tags();
+
 		if ( '' !== trim( $styles ) ) {
-			$html = self::splice_before( $html, '</head>', self::get_global_style_variables() . $styles );
+			$html = self::splice_before( $html, '</head>', self::get_global_style_variables() . $styles, true );
 		}
 
 		// Where the page would have run `wp_footer`: the markup the gate's render
 		// left for it, then the scripts that act on that markup.
-		$footer = method_exists( \Newspack\Content_Gate::class, 'get_gate_footer_markup' )
-			? \Newspack\Content_Gate::get_gate_footer_markup()
-			: '';
-		$scripts = \Newspack\Content_Gate::get_gate_script_tags();
 		if ( '' !== trim( $footer . $scripts ) ) {
 			$html = self::splice_before( $html, '</body>', $footer . $scripts );
 		}
@@ -394,9 +403,11 @@ class Editor_Bootstrap {
 	 * those sequences would come out of a regex replacement missing it, with
 	 * nothing to say so.
 	 *
-	 * The last occurrence of the tag, because a newsletter can hold a Custom HTML
-	 * block: a literal `</body>` in the body copy would otherwise take the
-	 * scripts with it, into the middle of the document.
+	 * Which occurrence to take depends on the tag, so the caller says. A newsletter
+	 * can hold a Custom HTML block, and a literal closing tag in the body copy falls
+	 * after the document's real `</head>` and before its real `</body>`. The last
+	 * `</body>` is therefore the document's own, and the first `</head>` is; either
+	 * other choice drops the markup into the middle of the document.
 	 *
 	 * A document with no such tag gets the markup at the end. For the scripts that
 	 * is the difference between a form a reader can submit and one whose
@@ -406,14 +417,15 @@ class Editor_Bootstrap {
 	 * @param string $html   The document.
 	 * @param string $needle The closing tag to insert before.
 	 * @param string $insert The markup to insert.
+	 * @param bool   $first  Take the first occurrence; default the last.
 	 *
 	 * @return string The document, with the markup in it.
 	 */
-	public static function splice_before( string $html, string $needle, string $insert ): string {
+	public static function splice_before( string $html, string $needle, string $insert, bool $first = false ): string {
 		if ( '' === $insert ) {
 			return $html;
 		}
-		$at = strripos( $html, $needle );
+		$at = $first ? stripos( $html, $needle ) : strripos( $html, $needle );
 		if ( false === $at ) {
 			return $html . $insert;
 		}
@@ -442,7 +454,18 @@ class Editor_Bootstrap {
 	 */
 	private static function get_global_style_variables(): string {
 		$variables = trim( (string) \wp_get_global_stylesheet( [ 'variables' ] ) );
-		return '' === $variables ? '' : '<style id="newspack-newsletters-canvas-variables">' . $variables . '</style>';
+		if ( '' === $variables ) {
+			return '';
+		}
+		// The same string core's wp_add_inline_style() refuses, for the same reason:
+		// this goes into the document as markup, and a closing tag inside it would end
+		// the element early and spill the rest of the stylesheet onto the page as
+		// text. A theme's own files feed this, so the content is a publisher's to
+		// shape.
+		if ( false !== stripos( $variables, '</style' ) ) {
+			return '';
+		}
+		return '<style id="newspack-newsletters-canvas-variables">' . $variables . '</style>';
 	}
 
 	/**

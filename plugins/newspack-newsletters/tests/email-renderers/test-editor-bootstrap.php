@@ -94,13 +94,20 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Head is where a stylesheet has to go, so a document without one is left
-	 * alone: anywhere else in it the tags would go unread.
+	 * The document's own `</head>` is the first one, which is the opposite of the
+	 * answer for `</body>` below.
+	 *
+	 * A newsletter can hold a Custom HTML block, and a literal closing tag in the
+	 * body copy falls after the real `</head>`. Taking the last would put the
+	 * stylesheets in the middle of the document, where the `<!-- Forced Styles -->`
+	 * marker the placement is reasoned about is nowhere near them.
 	 */
-	public function test_gate_assets_leave_a_document_with_no_head_alone() {
-		$fragment = '<div class="newspack-content-gate__gate">Continue reading</div>';
+	public function test_splice_targets_the_first_head_tag() {
+		$document = '<html><head><title>N</title></head><body>Copy saying &lt;/head&gt; as text: </head></body></html>';
 
-		$this->assertSame( $fragment, Editor_Bootstrap::add_gate_assets( $fragment ) );
+		$spliced = Editor_Bootstrap::splice_before( $document, '</head>', '<link rel="stylesheet">', true );
+
+		$this->assertSame( '<html><head><title>N</title><link rel="stylesheet"></head><body>Copy saying &lt;/head&gt; as text: </head></body></html>', $spliced );
 	}
 
 	/**
