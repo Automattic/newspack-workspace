@@ -288,15 +288,18 @@ class Contact_Cron {
 
 		Logger::log( 'Batch pull started for ' . count( $queue ) . ' user(s).', self::LOGGER_HEADER );
 
-		$pending_retries = Contact_Pull::get_pending_retry_user_ids();
+		$pending_retries = Contact_Pull::get_pending_retry_integration_ids();
 
 		foreach ( $queue as $user_id ) {
 			delete_user_meta( $user_id, self::PULL_PENDING_META );
-			if ( isset( $pending_retries[ $user_id ] ) ) {
-				Logger::log( 'Batch pull skipping user ' . $user_id . ': pending pull retries.', self::LOGGER_HEADER );
-				continue;
+			// A pending retry fetches its own integration and no other. The
+			// rest are pulled now: skipping the reader would lose whatever
+			// another integration staged them for.
+			$retrying = array_map( 'strval', $pending_retries[ $user_id ] ?? [] );
+			if ( ! empty( $retrying ) ) {
+				Logger::log( 'Batch pull for user ' . $user_id . ' leaves out integrations with pending pull retries: ' . implode( ', ', $retrying ) . '.', self::LOGGER_HEADER );
 			}
-			$result = Contact_Pull::pull_all( $user_id );
+			$result = Contact_Pull::pull_all( $user_id, $retrying );
 			if ( is_wp_error( $result ) ) {
 				Logger::error( 'Batch pull failed for user ' . $user_id . ': ' . $result->get_error_message(), self::LOGGER_HEADER );
 			}

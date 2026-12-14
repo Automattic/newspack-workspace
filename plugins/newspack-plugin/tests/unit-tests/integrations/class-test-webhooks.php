@@ -102,6 +102,19 @@ class Test_Webhooks extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Enable a second incoming field, so one write can pass and another fail.
+	 */
+	private function enable_level_and_plan() {
+		update_option(
+			'newspack_integration_incoming_fields_hooks',
+			[
+				'level' => [ 'name' => 'Level' ],
+				'plan'  => [ 'name' => 'Plan' ],
+			]
+		);
+	}
+
+	/**
 	 * Send a request to an endpoint.
 	 *
 	 * @param string $route  The route.
@@ -713,6 +726,35 @@ class Test_Webhooks extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A store refused on one field may have written another first. The row is
+	 * a failure and still names what changed, which may include access.
+	 */
+	public function test_store_refused_on_one_field_still_logs_the_fields_that_changed() {
+		$this->enable_level_and_plan();
+		Reader_Data::update_item( $this->user_id, 'level', '"silver"' );
+		// Reader_Data refuses a new key for a reader at the item cap, and
+		// still updates a key the reader has.
+		add_filter( 'newspack_reader_data_max_items', '__return_zero' );
+		\Webhook_Sample_Integration::$next_result = Webhook_Result::store(
+			'reader@example.com',
+			[
+				'level' => 'gold',
+				'plan'  => 'pro',
+			]
+		);
+
+		$response = $this->send();
+		remove_filter( 'newspack_reader_data_max_items', '__return_zero' );
+
+		$this->assertSame( 500, $response->get_status() );
+		$this->assertSame( '"gold"', Reader_Data::get_data( $this->user_id, 'level' ) );
+		$row = $this->last_row();
+		$this->assertSame( Webhook_Log::STATUS_FAILED, $row['status'] );
+		$this->assertSame( 'reader_data_write_failed', $row['error_code'] );
+		$this->assertSame( [ 'level' ], $row['fields'] );
+	}
+
+	/**
 	 * With incoming sync off, or no incoming field enabled, nothing is stored.
 	 *
 	 * @dataProvider single_reader_results
@@ -859,6 +901,60 @@ class Test_Webhooks extends \WP_UnitTestCase {
 		$this->assertSame( Webhook_Log::STATUS_FAILED, $row['status'] );
 		$this->assertSame( 'invalid_pull_payload', $row['error_code'] );
 		$this->assertFalse( $this->is_staged( $this->user_id ) );
+	}
+
+	/**
+	 * A pull refused on one field may have written another first, like a store.
+	 */
+	public function test_pull_refused_on_one_field_still_logs_the_fields_that_changed() {
+		$this->enable_level_and_plan();
+		Reader_Data::update_item( $this->user_id, 'level', '"silver"' );
+		add_filter( 'newspack_reader_data_max_items', '__return_zero' );
+		\Webhook_Sample_Integration::$pull_data   = [
+			'level' => 'gold',
+			'plan'  => 'pro',
+		];
+		\Webhook_Sample_Integration::$next_result = Webhook_Result::pull( 'reader@example.com' );
+
+		$response = $this->send();
+		remove_filter( 'newspack_reader_data_max_items', '__return_zero' );
+
+		$this->assertSame( 500, $response->get_status() );
+		$this->assertSame( '"gold"', Reader_Data::get_data( $this->user_id, 'level' ) );
+		$row = $this->last_row();
+		$this->assertSame( Webhook_Log::STATUS_FAILED, $row['status'] );
+		$this->assertSame( 'reader_data_write_failed', $row['error_code'] );
+		$this->assertSame( [ 'level' ], $row['fields'] );
+	}
+
+	/**
+	 * An exception during a pull is logged like one thrown in a handler: its
+	 * message can quote a reader's values, so it is not kept.
+	 */
+	public function test_an_exception_during_a_pull_is_logged_without_its_message() {
+		\Webhook_Sample_Integration::$pull_data   = [ 'level' => 'gold' ];
+		\Webhook_Sample_Integration::$next_result = Webhook_Result::pull( 'reader@example.com' );
+		$throw                                    = function () {
+			throw new \RuntimeException( 'Could not handle level "gold" of the reader.' );
+		};
+		add_action( 'newspack_integration_contact_data_before_change', $throw );
+
+		$response = $this->send();
+		remove_action( 'newspack_integration_contact_data_before_change', $throw );
+
+		$this->assert_response(
+			$response,
+			200,
+			[
+				'status' => 'queued',
+				'code'   => 'pull_exception',
+			]
+		);
+		$row = $this->last_row();
+		$this->assertSame( 'pull_exception', $row['error_code'] );
+		$this->assertStringContainsString( 'RuntimeException thrown at', $row['error_message'] );
+		$this->assertStringNotContainsString( 'gold', $row['error_message'] );
+		$this->assertTrue( $this->is_staged( $this->user_id ) );
 	}
 
 	/**

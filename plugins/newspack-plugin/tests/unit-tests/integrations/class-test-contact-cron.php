@@ -7,6 +7,7 @@
 
 use Newspack\Reader_Activation\Integrations;
 use Newspack\Reader_Activation\Integrations\Contact_Cron;
+use Newspack\Reader_Activation\Integrations\Contact_Pull;
 use Newspack\Reader_Data;
 
 require_once __DIR__ . '/class-failing-sample-integration.php';
@@ -69,6 +70,21 @@ class Test_Contact_Cron extends WP_UnitTestCase {
 		return '"gold"' === Reader_Data::get_data( $user_id, 'field_a' );
 	}
 
+	private function schedule_retry( $user_id, $integration_id ) {
+		as_schedule_single_action(
+			time() + HOUR_IN_SECONDS,
+			Contact_Pull::RETRY_HOOK,
+			[
+				[
+					'integration_id' => $integration_id,
+					'user_id'        => $user_id,
+					'retry_count'    => 1,
+				],
+			],
+			Integrations::get_action_group( $integration_id )
+		);
+	}
+
 	private function set_batch_size( $size ) {
 		add_filter(
 			'newspack_contact_cron_pull_batch_size',
@@ -106,6 +122,31 @@ class Test_Contact_Cron extends WP_UnitTestCase {
 		$this->assertFalse( $this->is_staged( $oldest ) );
 		$this->assertFalse( $this->is_staged( $middle ) );
 		$this->assertTrue( $this->is_staged( $newest ) );
+	}
+
+	/**
+	 * A retry fetches its own integration only. A reader waiting on one for
+	 * another integration is still pulled from this one, or whatever staged
+	 * them, such as a webhook, would be lost.
+	 */
+	public function test_a_pending_retry_for_another_integration_does_not_hold_the_reader_back() {
+		$user_id = $this->stage( 100 );
+		$this->schedule_retry( $user_id, 'another_integration' );
+
+		Contact_Cron::handle_batch();
+
+		$this->assertTrue( $this->was_pulled( $user_id ) );
+		$this->assertFalse( $this->is_staged( $user_id ) );
+	}
+
+	public function test_an_integration_with_a_pending_retry_is_left_to_its_retry() {
+		$user_id = $this->stage( 100 );
+		$this->schedule_retry( $user_id, 'cron_mock' );
+
+		Contact_Cron::handle_batch();
+
+		$this->assertSame( 0, Failing_Sample_Integration::$pull_count );
+		$this->assertFalse( $this->is_staged( $user_id ) );
 	}
 
 	public function test_restaging_keeps_the_original_timestamp() {

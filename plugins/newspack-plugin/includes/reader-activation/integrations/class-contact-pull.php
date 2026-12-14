@@ -179,14 +179,19 @@ class Contact_Pull {
 	/**
 	 * Pull all active integrations for a user.
 	 *
-	 * @param int $user_id WordPress user ID.
+	 * @param int      $user_id              WordPress user ID.
+	 * @param string[] $skip_integration_ids Optional. IDs of integrations to leave out, such as
+	 *                                       those a pending retry will fetch for this reader.
 	 * @return true|\WP_Error True if all succeeded or had no contact for the reader, WP_Error with combined messages.
 	 */
-	public static function pull_all( $user_id ) {
+	public static function pull_all( $user_id, array $skip_integration_ids = [] ) {
 		$active_integrations = Integrations::get_active_configured_integrations();
 		$errors              = [];
 
 		foreach ( $active_integrations as $integration ) {
+			if ( in_array( $integration->get_id(), $skip_integration_ids, true ) ) {
+				continue;
+			}
 			if ( ! $integration->is_pull_enabled() ) {
 				continue;
 			}
@@ -363,7 +368,9 @@ class Contact_Pull {
 			return is_wp_error( $stored ) ? $stored : true;
 		} catch ( \Throwable $e ) {
 			Logger::log( 'Pull exception from ' . $integration->get_id() . ': ' . $e->getMessage(), self::LOGGER_HEADER );
-			return new \WP_Error( 'pull_exception', $e->getMessage() );
+			// The exception rides along so a caller that keeps a record can
+			// describe it without the message, which may quote reader data.
+			return new \WP_Error( 'pull_exception', $e->getMessage(), [ 'exception' => $e ] );
 		}
 	}
 
@@ -395,6 +402,8 @@ class Contact_Pull {
 	 * }
 	 * @param string[]    $pending_keys Optional. Dry-run only, by reference. See pull_single_integration().
 	 * @return string[]|\WP_Error The keys whose stored value changed (none on a dry run), WP_Error on failure.
+	 *                            A `reader_data_write_failed` error carries, as `changed_keys` in its
+	 *                            data, the keys that were stored before another write was refused.
 	 */
 	public static function store_contact_data( $user_id, $integration, array $data, array $args = [], &$pending_keys = [] ) {
 		Webhooks::note_direct_store();
@@ -567,7 +576,9 @@ class Contact_Pull {
 					$user_id,
 					$integration->get_id(),
 					implode( '; ', $write_errors )
-				)
+				),
+				// The writes that did go through still changed the reader.
+				[ 'changed_keys' => $changed_keys ]
 			);
 		}
 
@@ -647,7 +658,7 @@ class Contact_Pull {
 	 * @return array|\WP_Error {
 	 *     The outcome, or the WP_Error from resolve_reader(), from the
 	 *     registration, or from store_contact_data(). A store error carries
-	 *     `user_id` and `created` as error data.
+	 *     `user_id`, `created` and `changed_keys` as error data.
 	 *
 	 *     @type int      $user_id      The reader's user ID.
 	 *     @type bool     $created      Whether this call created the reader.
@@ -681,10 +692,12 @@ class Contact_Pull {
 
 		$changed_keys = self::store_contact_data( $user_id, $integration, $data );
 		if ( \is_wp_error( $changed_keys ) ) {
+			$store_data = $changed_keys->get_error_data();
 			$changed_keys->add_data(
 				[
-					'user_id' => $user_id,
-					'created' => $created,
+					'user_id'      => $user_id,
+					'created'      => $created,
+					'changed_keys' => is_array( $store_data ) ? (array) ( $store_data['changed_keys'] ?? [] ) : [],
 				]
 			);
 			return $changed_keys;
@@ -783,6 +796,18 @@ class Contact_Pull {
 	 * @return array<int, bool> Map keyed by user ID for O(1) lookup.
 	 */
 	public static function get_pending_retry_user_ids() {
+		return array_fill_keys( array_keys( self::get_pending_retry_integration_ids() ), true );
+	}
+
+	/**
+	 * Get the integrations each user has a pending pull retry for.
+	 *
+	 * A retry fetches its own integration and no other, so a caller pulling a
+	 * reader in the meantime leaves those out and still pulls the rest.
+	 *
+	 * @return array<int, string[]> Integration IDs keyed by user ID. Only users with a pending retry are listed.
+	 */
+	public static function get_pending_retry_integration_ids() {
 		if ( ! function_exists( 'as_get_scheduled_actions' ) ) {
 			return [];
 		}
@@ -793,14 +818,19 @@ class Contact_Pull {
 				'per_page' => -1,
 			]
 		);
-		$user_ids = [];
+		$pending = [];
 		foreach ( $actions as $action ) {
 			$args = $action->get_args();
-			if ( ! empty( $args[0]['user_id'] ) ) {
-				$user_ids[ (int) $args[0]['user_id'] ] = true;
+			if ( empty( $args[0]['user_id'] ) ) {
+				continue;
+			}
+			$user_id             = (int) $args[0]['user_id'];
+			$pending[ $user_id ] = $pending[ $user_id ] ?? [];
+			if ( ! empty( $args[0]['integration_id'] ) ) {
+				$pending[ $user_id ][ (string) $args[0]['integration_id'] ] = true;
 			}
 		}
-		return $user_ids;
+		return array_map( 'array_keys', $pending );
 	}
 
 	/**

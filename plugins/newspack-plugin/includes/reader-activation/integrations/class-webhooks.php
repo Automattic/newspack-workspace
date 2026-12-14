@@ -174,9 +174,7 @@ final class Webhooks {
 		try {
 			$row = array_merge( $row, self::process( $request, $row['integration_id'], $row['endpoint'] ) );
 		} catch ( \Throwable $e ) {
-			// The message can quote the payload, so only the kind of error
-			// and where it was thrown are kept.
-			$thrown = sprintf( '%s thrown at %s:%d.', get_class( $e ), basename( $e->getFile() ), $e->getLine() );
+			$thrown = self::describe_throwable( $e );
 			// Before authentication passed, nothing vouches for the sender: an
 			// authenticator that throws on a request it did not expect, such as
 			// one missing its signature header, has refused it. Logged as a
@@ -276,10 +274,14 @@ final class Webhooks {
 			if ( self::is_unusable_reader( $stored ) ) {
 				return self::outcome( Webhook_Log::STATUS_IGNORED, 200, (string) $stored->get_error_code() );
 			}
+			// A store that failed on one field may have written others first.
 			$reader = (array) $stored->get_error_data();
 			return self::outcome( Webhook_Log::STATUS_FAILED, 500, (string) $stored->get_error_code(), $stored->get_error_message() )
 				+ self::reader_columns( (int) ( $reader['user_id'] ?? 0 ) )
-				+ [ 'reader_created' => ! empty( $reader['created'] ) ];
+				+ [
+					'reader_created' => ! empty( $reader['created'] ),
+					'fields'         => (array) ( $reader['changed_keys'] ?? [] ),
+				];
 		}
 
 		return self::outcome( Webhook_Log::STATUS_SUCCESS, 200 )
@@ -324,15 +326,19 @@ final class Webhooks {
 			remove_action( 'newspack_integration_contact_data_changed', $note_changes, 10 );
 		}
 
+		// On every outcome: a pull that failed on one field may have written
+		// others first.
+		$reader['fields'] = array_values( array_unique( $changed_keys ) );
+
 		if ( true === $pulled ) {
-			return self::outcome( Webhook_Log::STATUS_SUCCESS, 200 ) + $reader + [ 'fields' => array_values( array_unique( $changed_keys ) ) ];
+			return self::outcome( Webhook_Log::STATUS_SUCCESS, 200 ) + $reader;
 		}
 		if ( Contact_Pull::is_contact_not_found( $pulled ) ) {
 			return self::outcome( Webhook_Log::STATUS_IGNORED, 200, 'contact_not_found' ) + $reader;
 		}
 
 		$code    = \is_wp_error( $pulled ) ? (string) $pulled->get_error_code() : 'pull_failed';
-		$message = \is_wp_error( $pulled ) ? $pulled->get_error_message() : '';
+		$message = \is_wp_error( $pulled ) ? self::pull_error_message( $pulled ) : '';
 		if ( Contact_Pull::is_permanent_pull_error( $pulled ) ) {
 			return self::outcome( Webhook_Log::STATUS_FAILED, 500, $code, $message ) + $reader;
 		}
@@ -460,6 +466,38 @@ final class Webhooks {
 			'error_code'    => $code,
 			'error_message' => self::without_addresses( $message ),
 		];
+	}
+
+	/**
+	 * Describe an exception for the log: its class and where it was thrown.
+	 *
+	 * The message is left out because it can quote the payload or a reader's
+	 * stored values.
+	 *
+	 * @param \Throwable $e The exception.
+	 * @return string
+	 */
+	private static function describe_throwable( \Throwable $e ): string {
+		return sprintf( '%s thrown at %s:%d.', get_class( $e ), basename( $e->getFile() ), $e->getLine() );
+	}
+
+	/**
+	 * The message to log for a failed pull.
+	 *
+	 * An integration's own error is logged as given. An exception caught
+	 * during the pull is described like one thrown in a handler.
+	 *
+	 * @param \WP_Error $error The pull's error.
+	 * @return string
+	 */
+	private static function pull_error_message( \WP_Error $error ): string {
+		if ( 'pull_exception' !== $error->get_error_code() ) {
+			return $error->get_error_message();
+		}
+		$data = $error->get_error_data();
+		return is_array( $data ) && ( $data['exception'] ?? null ) instanceof \Throwable
+			? self::describe_throwable( $data['exception'] )
+			: 'An exception was thrown during the pull.';
 	}
 
 	/**
