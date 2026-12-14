@@ -71,6 +71,10 @@
 			"type": "string",
 			"default": "Premium"
 		},
+		"listColumns": {
+			"type": "number",
+			"default": 0
+		},
 		"listsPosition": {
 			"type": "string",
 			"enum": [ "before", "after" ],

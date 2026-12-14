@@ -7,6 +7,7 @@
 
 use Newspack\Newsletters\Subscription_List;
 use function Newspack_Newsletters\Blocks\Subscribe\get_block_lists;
+use function Newspack_Newsletters\Blocks\Subscribe\get_list_columns;
 use function Newspack_Newsletters\Blocks\Subscribe\render_form;
 
 /**
@@ -719,6 +720,104 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The wrapper's classes and inline style for a Modern Grid block of two lists.
+	 *
+	 * @param array $overrides Attributes to set.
+	 * @param bool  $all_gated Whether the reader can join none of the lists.
+	 *
+	 * @return array The class list, and the style attribute or null when absent.
+	 */
+	private function render_wrapper( $overrides, $all_gated = false ) {
+		$first  = $this->get_list( 'only_mailchimp' );
+		$second = $this->get_list( 'two_settings' );
+		if ( $all_gated ) {
+			$this->hidden_list_ids = [ $first->get_id(), $second->get_id() ];
+			$overrides            += [ 'showPremium' => true ];
+		}
+		$html = $this->render(
+			$this->get_attrs(
+				$overrides + [
+					'lists'     => [ $first->get_public_id(), $second->get_public_id() ],
+					'className' => 'is-style-modern--grid',
+				]
+			)
+		);
+		preg_match( '/<div\s+class="([^"]*wp-block-newspack-newsletters-subscribe[^"]*)"[^>]*>/', $html, $wrapper );
+		preg_match( '/\sstyle="([^"]*)"/', $wrapper[0], $style );
+		return [ preg_split( '/\s+/', trim( $wrapper[1] ) ), $style[1] ?? null ];
+	}
+
+	/**
+	 * Auto, the default, leaves the column count to the grid's own breakpoints.
+	 */
+	public function test_list_columns_auto_adds_no_style() {
+		list( $classes, $style ) = $this->render_wrapper( [] );
+		$this->assertNotContains( 'has-list-columns', $classes );
+		$this->assertNull( $style );
+
+		list( $classes, $style ) = $this->render_wrapper( [ 'listColumns' => 0 ] );
+		$this->assertNotContains( 'has-list-columns', $classes );
+		$this->assertNull( $style );
+	}
+
+	/**
+	 * A count from 2 to 5 caps the grid's columns through a custom property.
+	 */
+	public function test_list_columns_sets_the_custom_property() {
+		foreach ( [ 2, 3, 4, 5, '4' ] as $columns ) {
+			list( $classes, $style ) = $this->render_wrapper( [ 'listColumns' => $columns ] );
+			$this->assertContains( 'has-list-columns', $classes );
+			$this->assertSame( '--newspack-newsletters-grid-columns: ' . (int) $columns, $style );
+		}
+	}
+
+	/**
+	 * A count outside 2 to 5, or one that is not a number, falls back to Auto.
+	 */
+	public function test_list_columns_ignores_invalid_values() {
+		foreach ( [ 1, 6, -4, 2.5, 99, 'abc', '4; color: red', [ 4 ], null ] as $columns ) {
+			list( $classes, $style ) = $this->render_wrapper( [ 'listColumns' => $columns ] );
+			$this->assertNotContains( 'has-list-columns', $classes, wp_json_encode( $columns ) );
+			$this->assertNull( $style, wp_json_encode( $columns ) );
+			$this->assertSame(
+				0,
+				get_list_columns(
+					[
+						'className'   => 'is-style-modern--grid',
+						'listColumns' => $columns,
+					]
+				),
+				wp_json_encode( $columns )
+			);
+		}
+	}
+
+	/**
+	 * Only the Modern Grid style has columns to set.
+	 */
+	public function test_list_columns_needs_the_grid_style() {
+		foreach ( [ 'is-style-modern', 'is-style-legacy', '' ] as $class_name ) {
+			list( $classes, $style ) = $this->render_wrapper(
+				[
+					'listColumns' => 4,
+					'className'   => $class_name,
+				]
+			);
+			$this->assertNotContains( 'has-list-columns', $classes, $class_name );
+			$this->assertNull( $style, $class_name );
+		}
+	}
+
+	/**
+	 * The lists a reader can't join still take the count when there is no form.
+	 */
+	public function test_list_columns_applies_when_every_list_is_gated() {
+		list( $classes, $style ) = $this->render_wrapper( [ 'listColumns' => 3 ], true );
+		$this->assertContains( 'has-list-columns', $classes );
+		$this->assertSame( '--newspack-newsletters-grid-columns: 3', $style );
+	}
+
+	/**
 	 * Modern is the default style, Legacy is registered, and lists default to before.
 	 */
 	public function test_block_registers_modern_as_the_default_style() {
@@ -730,6 +829,7 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'isDefault', $styles['modern--grid'] );
 		$this->assertArrayNotHasKey( 'isDefault', $styles['legacy'] );
 		$this->assertSame( 'before', $block_type->attributes['listsPosition']['default'] );
+		$this->assertSame( 0, $block_type->attributes['listColumns']['default'] );
 	}
 
 	/**

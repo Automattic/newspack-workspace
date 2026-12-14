@@ -155,6 +155,21 @@ function render_honeypot_field( $placeholder = '' ) {
 }
 
 /**
+ * The most columns the Modern Grid style may show its lists in.
+ *
+ * @param array $attrs Block attributes.
+ *
+ * @return int 2 to 5, or 0 for Auto, when the grid picks the count from its width.
+ */
+function get_list_columns( $attrs ) {
+	if ( empty( $attrs['className'] ) || ! preg_match( '/(^|\s)is-style-modern--grid(\s|$)/', (string) $attrs['className'] ) ) {
+		return 0;
+	}
+	$columns = isset( $attrs['listColumns'] ) && is_scalar( $attrs['listColumns'] ) ? filter_var( $attrs['listColumns'], FILTER_VALIDATE_INT ) : false;
+	return is_int( $columns ) && 2 <= $columns && 5 >= $columns ? $columns : 0;
+}
+
+/**
  * Whether the block uses the Legacy style.
  *
  * @param array $attrs Block attributes.
@@ -563,12 +578,16 @@ function render_form( $attrs, $lists ) {
 	$after_success_behavior = $attrs['afterSuccessBehavior'] ?? '';
 	$after_success_url      = $attrs['afterSuccessURL'] ?? '';
 	$after_success_label    = $attrs['afterSuccessButtonLabel'] ?? '';
+	$list_columns           = get_list_columns( $attrs );
 	// phpcs:enable
 	ob_start();
 	?>
 	<div
 		class="wp-block-newspack-newsletters-subscribe newspack-newsletters-subscribe <?php echo esc_attr( get_block_classes( $attrs ) ); ?>"
 		data-success-message="<?php echo \esc_attr( $attrs['successMessage'] ); ?>"
+		<?php if ( $list_columns ) : ?>
+			style="<?php echo \esc_attr( '--newspack-newsletters-grid-columns: ' . $list_columns ); ?>"
+		<?php endif; ?>
 		<?php if ( $after_success_behavior ) : ?>
 			data-after-success-behavior="<?php echo \esc_attr( $after_success_behavior ); ?>"
 			<?php // The redirect URL is escaped with esc_url() rather than the Checkout Button's esc_attr(): it strips javascript:/data: schemes and only ever feeds window.location.href. This intentionally diverges from strict parity — esc_url() rewrites a schemeless relative path without a leading slash (e.g. "foo/bar" → "http://foo/bar"), so publishers should use a leading slash ("/foo/bar") or an absolute URL for a same-site destination. ?>
@@ -778,6 +797,9 @@ function get_block_classes( $attrs = [] ) {
 	// The lists sit before the email field unless the block asks otherwise.
 	if ( 'after' === ( $attrs['listsPosition'] ?? 'before' ) ) {
 		$classes[] = 'has-lists-after';
+	}
+	if ( get_list_columns( $attrs ) ) {
+		$classes[] = 'has-list-columns';
 	}
 	return implode( ' ', $classes );
 }

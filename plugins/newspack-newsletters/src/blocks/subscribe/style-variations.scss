@@ -473,5 +473,14 @@
 				width: 1px;
 			}
 		}
+
+		&.has-list-columns .newspack-newsletters-lists {
+			ul,
+			&__container {
+				@container lists (min-width: 448px) {
+					grid-template-columns: repeat(auto-fill, minmax(max(180px, calc((100% - (var(--newspack-newsletters-grid-columns) - 1) * var(--newspack-newsletters-grid-gap)) / var(--newspack-newsletters-grid-columns))), 1fr));
+				}
+			}
+		}
 	}
 }

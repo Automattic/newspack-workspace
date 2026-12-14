@@ -93,3 +93,19 @@ type VerificationResponse = { registered?: boolean; verified?: boolean; verifica
  */
 export const shouldOfferVerification = ( status: number, response: VerificationResponse | undefined, pageHasGate: boolean ): boolean =>
 	pageHasGate && 200 === status && !! response?.registered && true !== response?.verified && !! response?.verification_nonce;
+
+/**
+ * The most columns the Modern Grid style may show its lists in. Mirrors
+ * get_list_columns() in index.php.
+ *
+ * @param className   The block's classes.
+ * @param listColumns The block's listColumns attribute.
+ * @return 2 to 5, or 0 for Auto, when the grid picks the count from its width.
+ */
+export const getListColumns = ( className: string | undefined, listColumns: unknown ): number => {
+	if ( ! /(^|\s)is-style-modern--grid(\s|$)/.test( className || '' ) ) {
+		return 0;
+	}
+	const columns = Number( listColumns );
+	return Number.isInteger( columns ) && columns >= 2 && columns <= 5 ? columns : 0;
+};

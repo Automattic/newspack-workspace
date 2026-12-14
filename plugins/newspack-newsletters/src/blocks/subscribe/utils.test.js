@@ -1,7 +1,7 @@
 /**
  * Internal dependencies
  */
-import { hasGatedLists, isListGated, listsToKeep, shouldOfferVerification, syncListOrder, usesSiteButtonStyle } from './utils';
+import { getListColumns, hasGatedLists, isListGated, listsToKeep, shouldOfferVerification, syncListOrder, usesSiteButtonStyle } from './utils';
 
 describe( 'syncListOrder', () => {
 	it( 'builds the order on first load: lists that are on first, in form order, then the rest', () => {
@@ -125,5 +125,25 @@ describe( 'shouldOfferVerification', () => {
 	it( 'does not offer it to a verified reader or when the site sends no nonce', () => {
 		expect( shouldOfferVerification( 200, { ...unverified, verified: true }, true ) ).toBe( false );
 		expect( shouldOfferVerification( 200, { ...unverified, verification_nonce: '' }, true ) ).toBe( false );
+	} );
+} );
+
+describe( 'getListColumns', () => {
+	it( 'returns the chosen count on the Modern Grid style', () => {
+		expect( getListColumns( 'is-style-modern--grid', 4 ) ).toBe( 4 );
+		expect( getListColumns( 'foo is-style-modern--grid bar', 2 ) ).toBe( 2 );
+		expect( getListColumns( 'is-style-modern--grid', 5 ) ).toBe( 5 );
+	} );
+
+	it( 'is Auto on any other style', () => {
+		expect( getListColumns( 'is-style-modern', 4 ) ).toBe( 0 );
+		expect( getListColumns( 'is-style-legacy', 4 ) ).toBe( 0 );
+		expect( getListColumns( undefined, 4 ) ).toBe( 0 );
+	} );
+
+	it( 'is Auto for a count outside 2 to 5', () => {
+		[ 0, 1, 6, -3, 2.5, 'abc', null, undefined, NaN ].forEach( value => {
+			expect( getListColumns( 'is-style-modern--grid', value ) ).toBe( 0 );
+		} );
 	} );
 } );
