@@ -101,3 +101,9 @@
 	gap: 8px;
 	justify-content: flex-end;
 }
+
+/* wp-admin strips list bullets; the unmarked products read better as a list. */
+.newspack-csv-export-modal__print-notice ul {
+	list-style: disc;
+	margin-left: 24px;
+}

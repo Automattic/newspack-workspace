@@ -14,7 +14,8 @@ require_once __DIR__ . '/class-subscription-rows-exporter.php';
 /**
  * Exports WooCommerce Subscriptions to CSV in pages, honoring the
  * subscriptions admin list filters (status, product, customer, payment
- * method, group, search, month).
+ * method, group, search, month), and narrowing them to print subscriptions
+ * when the dialog asks.
  *
  * Extensibility contract (used by the group-subscription export, NPPD-1719,
  * the same way Memberships-for-Teams extended the WC Memberships export):
@@ -110,6 +111,19 @@ class Subscriptions_CSV_Exporter extends Subscription_Rows_Exporter {
 		if ( ! empty( $params['_wcs_product'] ) ) {
 			$product_subscription_ids = self::get_product_subscription_ids( absint( $params['_wcs_product'] ), $cache_key );
 			$args                     = \WCS_Admin_Post_Types::set_post__in_query_var( $args, $product_subscription_ids );
+		}
+
+		// Print only: the subscriptions holding any print product, resolved like
+		// the product filter and intersected with the other ID restrictions. With
+		// no print product the set is empty, which matches nothing, so the file
+		// holds the headers alone. Per-member rows are cut to the holder's in
+		// get_member_rows() (D11).
+		if ( ! empty( $config['print_only'] ) ) {
+			$print_subscription_ids = [];
+			foreach ( Print_Products::get_print_product_ids() as $print_product_id ) {
+				array_push( $print_subscription_ids, ...self::get_product_subscription_ids( $print_product_id, $cache_key ) );
+			}
+			$args = \WCS_Admin_Post_Types::set_post__in_query_var( $args, array_values( array_unique( $print_subscription_ids ) ) );
 		}
 
 		// Customer filter.

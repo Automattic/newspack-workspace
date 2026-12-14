@@ -23,6 +23,10 @@ require_once __DIR__ . '/class-csv-batch-exporter.php';
  *   on each reader's row. `last_active` is in both column sets, and the
  *   reader's value replaces the subscription's, so per-member changes to it
  *   belong in the member row filter.
+ * - Once any product is print, a Print column ends the core columns. It joins
+ *   them before `newspack_subscriptions_export_headers` and
+ *   `newspack_subscriptions_export_row` run, so an extension can move or drop
+ *   it, and the columns an extension appends stay after it (C5).
  *
  * This class must only be loaded after WooCommerce's WC_CSV_Batch_Exporter
  * abstract (see CSV_Exports::load_exporter_dependencies()).
@@ -36,6 +40,34 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 	 * @return bool
 	 */
 	abstract protected function uses_member_rows(): bool;
+
+	/**
+	 * Whether the export carries the Print column.
+	 *
+	 * Only once at least one product is print, after the
+	 * `newspack_is_print_product` filter. Every other site keeps both files
+	 * exactly as they were, CLI output included (D12).
+	 *
+	 * @return bool
+	 */
+	protected function has_print_column(): bool {
+		return ! empty( Print_Products::get_print_product_ids() );
+	}
+
+	/**
+	 * Whether the export keeps only print subscriptions ("Print subscriptions
+	 * only" in the dialog).
+	 *
+	 * Such an export lists who gets the copies, so each print subscription gives
+	 * one row, its holder's: the owner, or the gift recipient. A group's members
+	 * get none, since the group's copies go to the holder; the Quantities column
+	 * carries how many (D11).
+	 *
+	 * @return bool
+	 */
+	protected function is_print_only(): bool {
+		return ! empty( $this->export_config['print_only'] );
+	}
 
 	/**
 	 * Default column id => label map.
@@ -96,7 +128,8 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 					'last_active'         => __( 'Last Active', 'newspack-plugin' ),
 					'parent_order_id'     => __( 'Parent Order ID', 'newspack-plugin' ),
 				],
-				self::get_address_column_labels()
+				self::get_address_column_labels(),
+				$this->has_print_column() ? [ 'print' => __( 'Print', 'newspack-plugin' ) ] : []
 			)
 		);
 	}
@@ -203,6 +236,11 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 			'shipping_postcode'   => $subscription->get_shipping_postcode(),
 			'shipping_country'    => $subscription->get_shipping_country(),
 		];
+		if ( $this->has_print_column() ) {
+			// A fixed English value, like Access Through's, so a mailing list
+			// built on it reads the same whatever the site's language.
+			$row['print'] = Print_Products::is_print_subscription( $subscription ) ? 'Yes' : '';
+		}
 
 		/**
 		 * Filters a subscriptions export row.
@@ -231,6 +269,12 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 		$group_name       = $group ? $group['name'] : '';
 		$rows             = [];
 		foreach ( Subscription_Readers::readers( $subscription, $group ) as $user_id => $access_through ) {
+			// A print-only export lists the holder alone (D11). The member rows
+			// are skipped before they're built, so the member row filter never
+			// sees a row the file won't hold.
+			if ( 'group member' === $access_through && $this->is_print_only() ) {
+				continue;
+			}
 			$rows[] = $this->build_member_row( $subscription, $subscription_row, $user_id, $access_through, $group_name );
 		}
 		return $rows;
@@ -238,6 +282,9 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 
 	/**
 	 * Build one reader's row from the subscription's row.
+	 *
+	 * Print says Yes only on the holder's row: a group's copies go to its
+	 * holder, so a member's row leaves it blank (D11).
 	 *
 	 * @param \WC_Subscription $subscription     The subscription granting access.
 	 * @param array            $subscription_row The subscription's row, from get_row_data().
@@ -247,6 +294,12 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 	 * @return array Row keyed by column id.
 	 */
 	protected function build_member_row( \WC_Subscription $subscription, array $subscription_row, int $user_id, string $access_through, string $group_name ): array {
+		$row = array_merge( $subscription_row, $this->get_member_columns( $user_id, $access_through, $group_name, $subscription ) );
+		// Only where the row still has the cell: an extension's row filter may have dropped it.
+		if ( 'group member' === $access_through && array_key_exists( 'print', $row ) ) {
+			$row['print'] = '';
+		}
+
 		/**
 		 * Filters a per-member subscriptions export row.
 		 *
@@ -258,12 +311,7 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 		 * @param \WC_Subscription $subscription The subscription granting access.
 		 * @param int              $user_id      The reader's user ID.
 		 */
-		return apply_filters(
-			'newspack_subscriptions_export_member_row',
-			array_merge( $subscription_row, $this->get_member_columns( $user_id, $access_through, $group_name, $subscription ) ),
-			$subscription,
-			$user_id
-		);
+		return apply_filters( 'newspack_subscriptions_export_member_row', $row, $subscription, $user_id );
 	}
 
 

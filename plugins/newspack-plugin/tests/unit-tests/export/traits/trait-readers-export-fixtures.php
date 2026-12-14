@@ -8,6 +8,7 @@
 use Newspack\Complimentary_Access;
 use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Settings;
+use Newspack\Print_Products;
 use Newspack\WooCommerce_Products;
 
 /**
@@ -25,8 +26,9 @@ trait Readers_Export_Fixtures {
 	/**
 	 * Seed the fixture readers, products and subscriptions.
 	 *
-	 * Resets the mock subscription store first, so it doesn't depend on what
-	 * an earlier test left behind.
+	 * Resets the mock subscription and product stores first, and the print
+	 * lookups with them, so it doesn't depend on what an earlier test left
+	 * behind. A product another test marked print would add a Print column.
 	 *
 	 * @return array {
 	 *     The IDs that were seeded.
@@ -36,8 +38,10 @@ trait Readers_Export_Fixtures {
 	 * }
 	 */
 	protected function seed_export_fixtures(): array {
-		global $subscriptions_database;
+		global $subscriptions_database, $products_database;
 		$subscriptions_database = [];
+		$products_database      = [];
+		Print_Products::reset_cache();
 		WCS_Gifting::$recipients = [];
 		delete_transient( Group_Subscription_Settings::GROUP_SUBSCRIPTION_IDS_TRANSIENT );
 
@@ -212,6 +216,20 @@ trait Readers_Export_Fixtures {
 			);
 		}
 		return $this->seed_export_subscription( 220, $owner_id, 'active', [ 15, 'Digital Plus - Monthly', 16 ] );
+	}
+
+	/**
+	 * Mark fixture products as print, the way the product editor saves the mark.
+	 *
+	 * The print lookups are memoized per request, so they are reset too.
+	 *
+	 * @param int ...$product_ids Product IDs.
+	 */
+	protected function mark_export_fixture_print( int ...$product_ids ): void {
+		foreach ( $product_ids as $product_id ) {
+			wc_get_product( $product_id )->update_meta_data( Print_Products::META_KEY, 'yes' );
+		}
+		Print_Products::reset_cache();
 	}
 
 	/**

@@ -5,14 +5,17 @@
  * @package Newspack\Tests
  */
 
+use Newspack\CSV_Exports;
 use Newspack\Subscriptions_CSV_Exporter;
 use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Invite;
 use Newspack\Group_Subscription_Settings;
+use Newspack\Print_Products;
 
 require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
 require_once dirname( __DIR__, 2 ) . '/mocks/wcs-gifting-mock.php';
 require_once dirname( __DIR__, 3 ) . '/includes/export/class-subscriptions-csv-exporter.php';
+require_once __DIR__ . '/traits/trait-readers-export-fixtures.php';
 
 /**
  * Test the subscriptions CSV exporter: row building, list-param → query-arg
@@ -21,6 +24,8 @@ require_once dirname( __DIR__, 3 ) . '/includes/export/class-subscriptions-csv-e
  * @group csv-export
  */
 class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
+
+	use Readers_Export_Fixtures;
 
 	/**
 	 * Reset mock fixtures between tests.
@@ -45,6 +50,7 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 	public function tear_down() {
 		newspack_test_remove_export_files();
 		WCS_Gifting::$recipients = [];
+		Print_Products::reset_cache();
 		parent::tear_down();
 	}
 
@@ -1160,5 +1166,103 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 
 		$this->assertSame( 100, $exporter->get_percent_complete() );
 		$this->assertFalse( $exporter->expects_written_rows() );
+	}
+
+	/**
+	 * The Print column joins the core columns before the headers filter runs,
+	 * so an extension sees it and can move or drop it, and the columns an
+	 * extension appends come after it (C5).
+	 */
+	public function test_print_column_follows_extension_columns_order() {
+		$this->seed_export_fixtures();
+		$this->mark_export_fixture_print( 12 );
+		$last_core_column = null;
+		$add_header       = function ( $columns ) use ( &$last_core_column ) {
+			$last_core_column         = array_key_last( $columns );
+			$columns['extension_col'] = 'Extension';
+			return $columns;
+		};
+		add_filter( 'newspack_subscriptions_export_headers', $add_header );
+
+		$exporter = new Subscriptions_CSV_Exporter();
+
+		$this->assertSame( 'print', $last_core_column, 'The filter sees Print as the last core column.' );
+		$this->assertSame( [ 'shipping_country', 'print', 'extension_col' ], array_slice( array_keys( $exporter->get_column_names() ), -3 ) );
+		$this->assertSame( 'Print', $exporter->get_column_names()['print'] );
+		remove_filter( 'newspack_subscriptions_export_headers', $add_header );
+	}
+
+	/**
+	 * "Print only" restricts the query to the subscriptions holding a print
+	 * product, and leaves it alone otherwise.
+	 */
+	public function test_subscriptions_print_only_limits_query() {
+		$this->seed_export_fixtures();
+		$this->mark_export_fixture_print( 12 );
+
+		$print_only = Subscriptions_CSV_Exporter::build_query_args( [], '', [ 'print_only' => true ] );
+		$this->assertSame( [ 202, 205, 206 ], array_values( $print_only['post__in'] ) );
+
+		$every = Subscriptions_CSV_Exporter::build_query_args( [], '', [ 'print_only' => false ] );
+		$this->assertArrayNotHasKey( 'post__in', $every );
+	}
+
+	/**
+	 * With no print product, "Print only" matches nothing: the run completes
+	 * with no rows, and the empty file is a correct result rather than a
+	 * write failure.
+	 */
+	public function test_subscriptions_print_only_with_no_print_products_exports_nothing() {
+		$this->seed_export_fixtures();
+
+		foreach ( [ [], [ 'per_member' => true ] ] as $mode ) {
+			$exporter = new Subscriptions_CSV_Exporter();
+			$exporter->set_filename( CSV_Exports::generate_export_filename( 'subscriptions' ) );
+			$exporter->set_export_config( $mode + [ 'print_only' => true ] );
+			$exporter->set_limit( 100 );
+			$exporter->set_page( 1 );
+			$exporter->generate_file();
+
+			$this->assertSame( [], $exporter->get_prepared_row_data() );
+			$this->assertSame( 100, $exporter->get_percent_complete() );
+			$this->assertFalse( $exporter->expects_written_rows() );
+			$this->assertFalse( $exporter->ended_short() );
+		}
+	}
+
+	/**
+	 * In per-member mode, "Print only" writes one row per print subscription,
+	 * its holder's: the owner, or the gift recipient. A group's members get
+	 * none, since the copies go to the holder (D11).
+	 */
+	public function test_per_member_print_only_keeps_holder_rows() {
+		$users = $this->seed_export_fixtures()['users'];
+		$this->mark_export_fixture_print( 12, 13 );
+
+		$exporter = new Subscriptions_CSV_Exporter();
+		$exporter->set_filename( CSV_Exports::generate_export_filename( 'subscriptions' ) );
+		$exporter->set_export_config(
+			[
+				'per_member' => true,
+				'print_only' => true,
+			]
+		);
+		$exporter->set_limit( 100 );
+		$exporter->set_page( 1 );
+		$exporter->generate_file();
+
+		$logins = array_flip( $users );
+		$this->assertSame(
+			[
+				[ 'bob', 202, 'owner', 'Yes' ],
+				[ 'erin', 205, 'owner', 'Yes' ],
+				[ 'grace', 206, 'gift recipient', 'Yes' ],
+				[ 'heidi', 207, 'owner', 'Yes' ],
+			],
+			array_map(
+				fn( $row ) => [ $logins[ $row['member_id'] ], $row['subscription_id'], $row['access_through'], $row['print'] ],
+				$exporter->get_prepared_row_data()
+			)
+		);
 	}
 }

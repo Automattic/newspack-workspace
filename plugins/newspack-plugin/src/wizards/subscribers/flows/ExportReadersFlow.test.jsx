@@ -39,6 +39,7 @@ describe( 'ExportReadersFlow', () => {
 				maxCustomDateFormatLength: 20,
 				delimiters: { comma: 'Comma', tab: 'Tab' },
 				dateFormats: { 'Y-m-d': '2026-01-02 (Y-m-d)' },
+				printProducts: { hasAny: true, unmarked: { items: [], total: 0 } },
 			},
 		};
 		delete window.location;
@@ -66,6 +67,28 @@ describe( 'ExportReadersFlow', () => {
 		expect( listArgs ).not.toContain( 'per_page' );
 		expect( exportConfig ).toContain( 'delimiter=comma' );
 		expect( exportConfig ).toContain( 'date_format=Y-m-d' );
+		expect( exportConfig ).not.toContain( 'print_only' );
+		expect( screen.queryByText( /Includes print delivery' yet/ ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'sends print_only and shows the unmarked-products notice', async () => {
+		window.newspackSubscribers.export.printProducts = {
+			hasAny: false,
+			unmarked: {
+				items: [ { id: 12, name: 'Print Weekly', editUrl: 'http://x/wp-admin/post.php?post=12&action=edit' } ],
+				total: 3,
+			},
+		};
+		runExport.mockResolvedValue( { url: 'http://x/file.csv', notice: '' } );
+		renderFlow();
+		expect( screen.getByText( /Includes print delivery' yet/ ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'link', { name: 'Print Weekly' } ) ).toHaveAttribute( 'href', 'http://x/wp-admin/post.php?post=12&action=edit' );
+		expect( screen.getByText( 'and 2 more' ) ).toBeInTheDocument();
+
+		fireEvent.click( screen.getByRole( 'checkbox', { name: 'Print subscriptions only' } ) );
+		exportClick();
+		await waitFor( () => expect( runExport ).toHaveBeenCalled() );
+		expect( runExport.mock.calls[ 0 ][ 0 ].exportConfig ).toContain( 'print_only=1' );
 	} );
 
 	it( 'shows the server error', async () => {

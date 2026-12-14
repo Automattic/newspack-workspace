@@ -3615,8 +3615,12 @@ function wcs_get_orders_with_meta_query( $args ) {
 	// Default: page the mock subscriptions database honoring limit/offset,
 	// mirroring wc_get_orders' paginate => true return shape. Meta query clauses
 	// comparing with `=` (the default) are honored; other compares are ignored.
+	// `post__in` is honored too, [ 0 ] (WCS's "no results" sentinel) included.
 	$ids = [];
 	foreach ( $subscriptions_database as $id => $subscription ) {
+		if ( isset( $args['post__in'] ) && ! in_array( (int) $id, array_map( 'intval', (array) $args['post__in'] ), true ) ) {
+			continue;
+		}
 		foreach ( $args['meta_query'] ?? [] as $clause ) {
 			if ( is_array( $clause ) && isset( $clause['key'], $clause['value'] ) && '=' === ( $clause['compare'] ?? '=' )
 				&& (string) $subscription->get_meta( $clause['key'], true ) !== (string) $clause['value'] ) {

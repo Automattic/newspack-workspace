@@ -953,11 +953,16 @@ final class Subscribers_Filters {
 	 * donation filters, search and sort. The caller uses this to decide whether
 	 * a reader with no matching subscription still gets a row.
 	 *
+	 * The export's "Print subscriptions only" counts too: it lives in the
+	 * export's options rather than the screen's filters, but it also asks for a
+	 * kind of subscription.
+	 *
 	 * @param array $params The request's params.
+	 * @param array $config The export's options, from CSV_Exports::sanitize_export_config().
 	 *
 	 * @return bool
 	 */
-	public static function has_inclusion_filter( array $params ): bool {
+	public static function has_inclusion_filter( array $params, array $config = [] ): bool {
 		$values = fn( string $key ) => array_filter( array_map( 'sanitize_text_field', array_map( 'strval', (array) ( $params[ $key ] ?? null ) ) ) );
 
 		return ! empty( $values( 'status' ) )
@@ -965,7 +970,8 @@ final class Subscribers_Filters {
 			// held a plan, so a plan filter narrows only without it.
 			|| ( ! empty( $values( 'plan' ) ) && ! in_array( Subscribers_Wizard::NEVER_SUBSCRIBED, $values( 'plan' ), true ) )
 			|| in_array( 'complimentary', $values( 'access' ), true )
-			|| ! empty( $values( 'managed_on' ) );
+			|| ! empty( $values( 'managed_on' ) )
+			|| ! empty( $config['print_only'] );
 	}
 
 	/**

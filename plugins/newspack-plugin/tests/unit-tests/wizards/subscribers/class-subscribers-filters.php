@@ -414,4 +414,14 @@ class Test_Subscribers_Filters extends WP_UnitTestCase {
 		$this->assertTrue( Subscribers_Filters::has_inclusion_filter( [ 'access' => [ 'complimentary' ] ] ) );
 		$this->assertTrue( Subscribers_Filters::has_inclusion_filter( [ 'managed_on' => [ Subscribers_Wizard::MANAGED_ON_THIS_SITE ] ] ) );
 	}
+
+	/**
+	 * The export's "Print only" option asks for a kind of subscription, as a
+	 * plan does, so it counts as an inclusion filter on its own.
+	 */
+	public function test_print_only_is_an_inclusion_filter() {
+		$this->assertTrue( Subscribers_Filters::has_inclusion_filter( [], [ 'print_only' => true ] ) );
+		$this->assertFalse( Subscribers_Filters::has_inclusion_filter( [], [ 'print_only' => false ] ) );
+		$this->assertFalse( Subscribers_Filters::has_inclusion_filter( [ 'search' => 'a' ], [ 'delimiter' => ',' ] ) );
+	}
 }

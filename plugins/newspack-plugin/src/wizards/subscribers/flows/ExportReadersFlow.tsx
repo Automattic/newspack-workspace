@@ -8,9 +8,10 @@
  */
 import { speak } from '@wordpress/a11y';
 import { useRef, useState } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { buildQueryString } from '@wordpress/url';
 import {
+	CheckboxControl,
 	Notice,
 	SelectControl,
 	TextControl,
@@ -46,6 +47,48 @@ const progressText = ( percentage: number ) =>
 		percentage
 	);
 
+/**
+ * Standing state: no product is marked print, so "Print subscriptions only"
+ * exports an empty file. Lists the shipping products nobody marked, each
+ * linked to its editor, as the PHP subscriptions dialog does
+ * (CSV_Exports::render_print_products_notice()). Silent, since it describes
+ * how the site is set up rather than reporting an action.
+ */
+function UnmarkedPrintProductsNotice( { unmarked }: { unmarked: NewspackPrintProducts[ 'unmarked' ] } ) {
+	const more = unmarked.total - unmarked.items.length;
+	return (
+		<Notice className="newspack-subscribers__print-notice" status="warning" isDismissible={ false } spokenMessage="">
+			<p>
+				{ __(
+					"No product is marked 'Includes print delivery' yet, so 'Print subscriptions only' exports an empty file.",
+					'newspack-plugin'
+				) }
+			</p>
+			{ unmarked.items.length > 0 && (
+				<>
+					<p>{ __( "These products ship but aren't marked:", 'newspack-plugin' ) }</p>
+					<ul>
+						{ unmarked.items.map( product => (
+							<li key={ product.id }>
+								<a href={ product.editUrl }>{ product.name }</a>
+							</li>
+						) ) }
+					</ul>
+					{ more > 0 && (
+						<p>
+							{ sprintf(
+								/* translators: %s: how many more products aren't marked, past the ones listed. */
+								_n( 'and %s more', 'and %s more', more, 'newspack-plugin' ),
+								formatCount( more )
+							) }
+						</p>
+					) }
+				</>
+			) }
+		</Notice>
+	);
+}
+
 export default function ExportReadersFlow( { view, total, onClose }: ExportReadersFlowProps ) {
 	const config = window.newspackSubscribers?.export;
 	const delimiters = config?.delimiters || {};
@@ -53,6 +96,7 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 	const [ delimiter, setDelimiter ] = useState( Object.keys( delimiters )[ 0 ] || 'comma' );
 	const [ dateFormat, setDateFormat ] = useState( Object.keys( dateFormats )[ 0 ] || 'custom' );
 	const [ customFormat, setCustomFormat ] = useState( '' );
+	const [ printOnly, setPrintOnly ] = useState( false );
 	const [ running, setRunning ] = useState( false );
 	const [ percentage, setPercentage ] = useState( 0 );
 	const [ error, setError ] = useState( '' );
@@ -101,6 +145,7 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 					delimiter,
 					date_format: dateFormat,
 					date_format_custom: customFormat,
+					...( printOnly ? { print_only: 1 } : {} ),
 				} ),
 				onProgress,
 			} );
@@ -177,6 +222,17 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 								disabled={ running }
 								required
 							/>
+						) }
+						<CheckboxControl
+							__nextHasNoMarginBottom
+							label={ __( 'Print subscriptions only', 'newspack-plugin' ) }
+							help={ __( "Print rows come from products marked 'Includes print delivery'.", 'newspack-plugin' ) }
+							checked={ printOnly }
+							onChange={ setPrintOnly }
+							disabled={ running }
+						/>
+						{ config?.printProducts && ! config.printProducts.hasAny && (
+							<UnmarkedPrintProductsNotice unmarked={ config.printProducts.unmarked } />
 						) }
 					</>
 				) }
