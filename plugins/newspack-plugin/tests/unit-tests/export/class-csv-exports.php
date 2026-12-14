@@ -302,4 +302,17 @@ class Newspack_Test_CSV_Exports extends WP_UnitTestCase {
 		$exporter->set_export_config( CSV_Exports::sanitize_export_config( [ 'delimiter' => 'semicolon' ], 'users' ) );
 		$this->assertSame( ';', $exporter->get_delimiter() );
 	}
+
+	/**
+	 * The modal options the PHP dialog and the Readers modal share list exactly
+	 * the delimiters and date formats the sanitizer accepts, in the same order.
+	 */
+	public function test_modal_options_match_constants() {
+		$options = CSV_Exports::get_modal_options();
+
+		$this->assertSame( array_keys( CSV_Exports::DELIMITERS ), array_keys( $options['delimiters'] ) );
+		$this->assertSame( CSV_Exports::DATE_FORMATS, array_keys( $options['dateFormats'] ) );
+		$this->assertSame( 'Comma', $options['delimiters']['comma'] );
+		$this->assertSame( gmdate( 'Y-m-d', CSV_Exports::DATE_FORMAT_SAMPLE ) . ' (Y-m-d)', $options['dateFormats']['Y-m-d'] );
+	}
 }
