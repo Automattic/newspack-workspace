@@ -277,7 +277,7 @@ class Gate_Preview {
 			case 'overlay_position':
 				return in_array( $raw, [ 'center', 'bottom' ], true ) ? $raw : null;
 			case 'overlay_size':
-				return in_array( $raw, [ 'x-small', 'small', 'medium', 'large', 'full-width' ], true ) ? $raw : null;
+				return in_array( $raw, [ 'x-small', 'small', 'medium', 'large', 'x-large', 'xx-large', 'full-width' ], true ) ? $raw : null;
 			default:
 				return null;
 		}

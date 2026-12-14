@@ -64,6 +64,8 @@ const overlaySizes = [
 	{ value: 'small', label: __( 'Small', 'newspack-plugin' ) },
 	{ value: 'medium', label: __( 'Medium', 'newspack-plugin' ) },
 	{ value: 'large', label: __( 'Large', 'newspack-plugin' ) },
+	{ value: 'x-large', label: __( 'Extra Large', 'newspack-plugin' ), blockThemeOnly: true },
+	{ value: 'xx-large', label: __( 'Extra Extra Large', 'newspack-plugin' ), blockThemeOnly: true },
 	{ value: 'full-width', label: __( 'Full Width', 'newspack-plugin' ) },
 ];
 
@@ -143,7 +145,9 @@ function GateEdit() {
 						<SelectControl
 							label={ __( 'Size', 'newspack-plugin' ) }
 							value={ meta.overlay_size }
-							options={ overlaySizes }
+							options={ overlaySizes
+								.filter( size => ! size.blockThemeOnly || newspack_content_gate.is_block_theme || size.value === meta.overlay_size )
+								.map( ( { value, label } ) => ( { value, label } ) ) }
 							onChange={ value => editPost( { meta: { overlay_size: value } } ) }
 						/>
 						<PositionControl
