@@ -14,7 +14,7 @@
 	</h3>
 	<!-- /wp:heading -->
 
-	<!-- wp:group {"metadata":{"name":"<?php esc_html_e( 'Content', 'newspack-plugin' ); ?>"},"layout":{"type":"constrained","contentSize":"384px"}} -->
+	<!-- wp:group {"metadata":{"name":"<?php esc_html_e( 'Content', 'newspack-plugin' ); ?>"},"layout":{"type":"constrained","contentSize":"592px"}} -->
 	<div class="wp-block-group">
 		<!-- wp:paragraph {"align":"center"} -->
 		<p class="has-text-align-center">
@@ -24,7 +24,7 @@
 	</div>
 	<!-- /wp:group -->
 
-	<!-- wp:group {"metadata":{"name":"<?php esc_html_e( 'Form', 'newspack-plugin' ); ?>"},"layout":{"type":"constrained","contentSize":"384px"}} -->
+	<!-- wp:group {"metadata":{"name":"<?php esc_html_e( 'Form', 'newspack-plugin' ); ?>"},"layout":{"type":"constrained","contentSize":"592px"}} -->
 	<div class="wp-block-group">
 		<!-- wp:newspack/reader-registration {"newsletterSubscription":false} -->
 		<div class="wp-block-newspack-reader-registration"></div>

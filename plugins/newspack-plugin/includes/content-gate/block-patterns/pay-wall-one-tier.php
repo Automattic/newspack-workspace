@@ -25,7 +25,7 @@ if ( $product_id ) {
 	</h3>
 	<!-- /wp:heading -->
 
-	<!-- wp:group {"metadata":{"name":"<?php esc_html_e( 'Content', 'newspack-plugin' ); ?>"},"layout":{"type":"constrained","contentSize":"384px"}} -->
+	<!-- wp:group {"metadata":{"name":"<?php esc_html_e( 'Content', 'newspack-plugin' ); ?>"},"layout":{"type":"constrained","contentSize":"592px"}} -->
 	<div class="wp-block-group">
 		<!-- wp:paragraph {"align":"center"} -->
 		<p class="has-text-align-center">
@@ -35,7 +35,7 @@ if ( $product_id ) {
 	</div>
 	<!-- /wp:group -->
 
-	<!-- wp:group {"metadata":{"name":"<?php esc_html_e( 'Buttons', 'newspack-plugin' ); ?>"},"style":{"spacing":{"blockGap":"12px"}},"layout":{"type":"constrained","contentSize":"384px"}} -->
+	<!-- wp:group {"metadata":{"name":"<?php esc_html_e( 'Buttons', 'newspack-plugin' ); ?>"},"style":{"spacing":{"blockGap":"12px"}},"layout":{"type":"constrained","contentSize":"592px"}} -->
 	<div class="wp-block-group">
 		<!-- wp:newspack-blocks/checkout-button <?php echo wp_json_encode( $checkout_attrs ); ?> /-->
 
