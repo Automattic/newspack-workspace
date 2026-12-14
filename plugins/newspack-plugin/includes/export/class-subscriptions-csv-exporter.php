@@ -63,15 +63,19 @@ class Subscriptions_CSV_Exporter extends Subscription_Rows_Exporter {
 	 * stable key keeps offset pagination consistent when subscriptions are
 	 * created mid-export — both order datastores map 'ID' to the primary key).
 	 *
-	 * @param array  $params    Parsed query-string params from the admin list.
-	 * @param string $cache_key Per-run cache key (the export filename) used to
-	 *                          memoize the product-filter ID set across the
-	 *                          run's pages; '' disables caching (the default,
-	 *                          keeping the method pure for direct callers).
-	 * @param array  $config    Export options chosen in the export dialog.
+	 * @param array      $params            Parsed query-string params from the admin list.
+	 * @param string     $cache_key         Per-run cache key (the export filename) used to
+	 *                                      memoize the product-filter ID set across the
+	 *                                      run's pages; '' disables caching (the default,
+	 *                                      keeping the method pure for direct callers).
+	 * @param array      $config            Export options chosen in the export dialog.
+	 * @param int[]|null $print_product_ids The run's print product IDs, for "Print only"
+	 *                                      (see Subscription_Rows_Exporter::
+	 *                                      get_run_print_product_ids()); null reads the
+	 *                                      live set.
 	 * @return array Query args.
 	 */
-	public static function build_query_args( array $params, string $cache_key = '', array $config = [] ): array {
+	public static function build_query_args( array $params, string $cache_key = '', array $config = [], ?array $print_product_ids = null ): array {
 		// Array-shaped params (a mangled ?m[]=... URL) would TypeError in the
 		// string handling below; degrade to "filter ignored" instead.
 		$params = array_filter( \wc_clean( $params ), 'is_scalar' );
@@ -120,7 +124,7 @@ class Subscriptions_CSV_Exporter extends Subscription_Rows_Exporter {
 		// get_member_rows() (D11).
 		if ( ! empty( $config['print_only'] ) ) {
 			$print_subscription_ids = [];
-			foreach ( Print_Products::get_print_product_ids() as $print_product_id ) {
+			foreach ( $print_product_ids ?? Print_Products::get_print_product_ids() as $print_product_id ) {
 				array_push( $print_subscription_ids, ...self::get_product_subscription_ids( $print_product_id, $cache_key ) );
 			}
 			$args = \WCS_Admin_Post_Types::set_post__in_query_var( $args, array_values( array_unique( $print_subscription_ids ) ) );
@@ -255,8 +259,9 @@ class Subscriptions_CSV_Exporter extends Subscription_Rows_Exporter {
 	 */
 	public function prepare_data_to_export(): void {
 		// Pass the run's filename so a product filter's ID set is resolved once
-		// per run rather than re-queried on every page.
-		$args             = self::build_query_args( $this->list_params, $this->get_filename(), $this->export_config );
+		// per run rather than re-queried on every page, and the run's pinned
+		// print set so "Print only" pages over the same subscriptions throughout.
+		$args             = self::build_query_args( $this->list_params, $this->get_filename(), $this->export_config, $this->get_run_print_product_ids() );
 		$args['limit']    = $this->get_limit();
 		$args['offset']   = ( $this->get_page() - 1 ) * $this->get_limit();
 		$args['paginate'] = true;

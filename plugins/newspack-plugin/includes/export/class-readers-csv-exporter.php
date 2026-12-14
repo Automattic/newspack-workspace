@@ -278,7 +278,7 @@ class Readers_CSV_Exporter extends Subscription_Rows_Exporter {
 				array_filter(
 					$filters->reader_subscriptions( $user_id ),
 					fn( $held ) => $filters->subscription_matches( $held['subscription'], $this->list_params )
-						&& ( ! $print_only || ( 'group member' !== $held['access_through'] && Print_Products::is_print_subscription( $held['subscription'] ) ) )
+						&& ( ! $print_only || ( 'group member' !== $held['access_through'] && $this->is_run_print_subscription( $held['subscription'] ) ) )
 				)
 			);
 		}
