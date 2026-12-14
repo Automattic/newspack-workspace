@@ -276,7 +276,7 @@ class Newspack_Newsletters_Subscription {
 	}
 
 	/**
-	 * REST args for the list fields shown on the reader's Newsletters page.
+	 * REST args for the list fields shown to readers.
 	 *
 	 * @return array[]
 	 */
@@ -293,6 +293,11 @@ class Newspack_Newsletters_Subscription {
 					}
 					return 0 === (int) $value || wp_attachment_is_image( (int) $value );
 				},
+			],
+			'category'   => [
+				'type'              => 'string',
+				'required'          => false,
+				'sanitize_callback' => 'sanitize_text_field',
 			],
 			'frequency'  => [
 				'type'              => 'string',
