@@ -249,7 +249,13 @@ function render_list_frequency( $list, $attrs ) {
  */
 function get_button_label( $attrs, $count ) {
 	$label = (string) $attrs['label'];
-	if ( $count < 1 || empty( $attrs['showSelectedCount'] ) ) {
+	if ( empty( $attrs['showSelectedCount'] ) ) {
+		return $label;
+	}
+	if ( '' === trim( $label ) ) {
+		$label = __( 'Sign up', 'newspack-newsletters' );
+	}
+	if ( $count < 1 ) {
 		return $label;
 	}
 	return sprintf(
@@ -614,6 +620,7 @@ function render_form( $attrs, $lists ) {
 										aria-controls="<?php echo \esc_attr( $list_ui_id ); ?>"
 										data-select-label="<?php echo \esc_attr__( 'Select all', 'newspack-newsletters' ); ?>"
 										data-clear-label="<?php echo \esc_attr__( 'Clear all', 'newspack-newsletters' ); ?>"
+										hidden
 									><?php echo count( $selectable_ids ) === $selected_count ? \esc_html__( 'Clear all', 'newspack-newsletters' ) : \esc_html__( 'Select all', 'newspack-newsletters' ); ?></button>
 								<?php endif; ?>
 							</div>

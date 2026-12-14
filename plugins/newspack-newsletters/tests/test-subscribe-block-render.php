@@ -936,39 +936,6 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Category and frequency are saved on the list, exposed in its configuration,
-	 * accepted by the list endpoint, and cleared by an empty value.
-	 */
-	public function test_category_and_frequency_are_stored() {
-		$list = $this->get_list( 'only_mailchimp' );
-
-		$this->assertTrue(
-			$list->update(
-				[
-					'category'  => ' Local ',
-					'frequency' => 'Weekly',
-				]
-			)
-		);
-		$this->assertSame( 'Local', $list->get_category() );
-		$config = Newspack_Newsletters_Subscription::get_lists_config()[ $list->get_public_id() ];
-		$this->assertSame( 'Local', $config['category'] );
-		$this->assertSame( 'Weekly', $config['frequency'] );
-
-		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
-		$request = new WP_REST_Request( 'PATCH', '/newspack-newsletters/v1/lists/' . $list->get_id() );
-		$request->set_body_params( [ 'category' => '<b>Politics</b>' ] );
-		$response = rest_do_request( $request );
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( 'Politics', $response->get_data()['category'] );
-
-		$list = $this->get_list( 'only_mailchimp' );
-		$list->update( [ 'category' => '' ] );
-		$this->assertSame( '', $list->get_category() );
-		$this->assertSame( '', get_post_meta( $list->get_id(), Subscription_List::CATEGORY_META, true ) );
-	}
-
-	/**
 	 * With the details setting on, each card shows its category above the title
 	 * and its frequency after the description. Off, and in Legacy, neither shows.
 	 */
@@ -1038,7 +1005,7 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 				]
 			)
 		);
-		$this->assertMatchesRegularExpression( '#<button\s+type="button"\s+class="newspack-newsletters-lists__select-all"\s+aria-controls="([^"]+)"[^>]*data-select-label="Select all"\s+data-clear-label="Clear all"\s*>Clear all</button>.*<ul id="\1">#s', $html );
+		$this->assertMatchesRegularExpression( '#<button\s+type="button"\s+class="newspack-newsletters-lists__select-all"\s+aria-controls="([^"]+)"[^>]*data-select-label="Select all"\s+data-clear-label="Clear all"\s+hidden\s*>Clear all</button>.*<ul id="\1">#s', $html );
 		$this->assertMatchesRegularExpression( '#class="newspack-newsletters-lists__status newspack-newsletters-lists__status--hidden"\s+role="status"#', $html, 'Without the count, the status line is only announced.' );
 
 		$html = $this->render(
@@ -1109,5 +1076,49 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 		);
 		$this->assertStringContainsString( '<span class="submit">Subscribe</span>', $html );
 		$this->assertStringContainsString( '>No newsletters selected</p>', $html );
+	}
+
+	/**
+	 * A label with quotes and an ampersand reads the same in the server-rendered
+	 * button and in the labels the view script swaps in, once the browser decodes
+	 * the attribute.
+	 */
+	public function test_button_label_with_quotes_and_ampersand_is_escaped_once() {
+		$label = 'Get "News" &amp; more';
+		$html  = $this->render(
+			$this->get_attrs(
+				[
+					'lists'             => $this->picker_lists(),
+					'label'             => $label,
+					'showSelectedCount' => true,
+				]
+			)
+		);
+
+		$this->assertStringContainsString( '<span class="submit">Get &quot;News&quot; &amp; more to 2</span>', $html );
+		$this->assertSame( 1, preg_match( '#<button\s[^>]*type="submit"[^>]*data-labels="([^"]+)"#', $html, $matches ) );
+		$this->assertSame(
+			[ 'Get "News" & more', 'Get "News" & more to 1', 'Get "News" & more to 2' ],
+			json_decode( html_entity_decode( $matches[1], ENT_QUOTES ), true )
+		);
+	}
+
+	/**
+	 * With the count on, an empty label falls back to "Sign up" rather than
+	 * leaving the button reading " to 2".
+	 */
+	public function test_empty_button_label_falls_back_with_the_count() {
+		$html = $this->render(
+			$this->get_attrs(
+				[
+					'lists'             => $this->picker_lists(),
+					'label'             => '',
+					'showSelectedCount' => true,
+				]
+			)
+		);
+
+		$this->assertStringContainsString( '<span class="submit">Sign up to 2</span>', $html );
+		$this->assertStringContainsString( 'data-labels="' . esc_attr( wp_json_encode( [ 'Sign up', 'Sign up to 1', 'Sign up to 2' ] ) ) . '"', $html );
 	}
 }

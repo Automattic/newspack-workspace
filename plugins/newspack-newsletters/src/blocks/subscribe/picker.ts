@@ -57,6 +57,7 @@ export function initListPicker( container: HTMLElement ): void {
 	};
 
 	checkboxes.forEach( checkbox => checkbox.addEventListener( 'change', update ) );
+	selectAll?.removeAttribute( 'hidden' );
 	selectAll?.addEventListener( 'click', () => {
 		const check = checkboxes.some( checkbox => ! checkbox.checked );
 		checkboxes.forEach( checkbox => {

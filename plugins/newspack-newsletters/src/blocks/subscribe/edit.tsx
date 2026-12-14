@@ -278,9 +278,10 @@ export default function SubscribeEdit( {
 	const showListPosition = lists.length > 1;
 
 	const showDetails = displayListDetails && ! isLegacyStyle;
-	const selectedCount = lists.filter( isListSelected ).length;
-	const previewSelectAll = showSelectAll && lists.length > 1;
-	const previewCount = showSelectedCount && showListUi;
+	const selectableLists = lists.filter( listId => ! showsPremiumRow( listId ) );
+	const selectedCount = selectableLists.filter( isListSelected ).length;
+	const previewSelectAll = showSelectAll && selectableLists.length > 1;
+	const previewCount = showSelectedCount && showListUi && selectableLists.length > 0;
 	const selectedStatus =
 		selectedCount < 1
 			? __( 'No newsletters selected', 'newspack-newsletters' )
@@ -289,6 +290,7 @@ export default function SubscribeEdit( {
 					_n( '%s newsletter selected', '%s newsletters selected', selectedCount, 'newspack-newsletters' ),
 					selectedCount.toLocaleString()
 			  );
+	// Splits the translated string around the label, so the label stays editable wherever translators put it.
 	const labelPlaceholder = '\u0000';
 	const [ labelBefore, labelAfter ] =
 		previewCount && selectedCount > 0
@@ -600,7 +602,7 @@ export default function SubscribeEdit( {
 												</p>
 												{ previewSelectAll && (
 													<span className="newspack-newsletters-lists__select-all">
-														{ selectedCount === lists.length
+														{ selectedCount === selectableLists.length
 															? __( 'Clear all', 'newspack-newsletters' )
 															: __( 'Select all', 'newspack-newsletters' ) }
 													</span>
