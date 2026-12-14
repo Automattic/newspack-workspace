@@ -93,10 +93,11 @@ describe( 'Comments Panel view script', () => {
 		[ 'loads', '/?p=123&cpage=2', true ],
 		[ 'does not load', '/?cpage=2', false ],
 		[ 'does not load', '/?p=999&cpage=2', false ],
-		[ 'does not load', '/?p=123&p=999&cpage=2', false ],
-	] )( '%s %s inline on a plain-permalink site', ( _, link, inline ) => {
+		// The first `p` matches, but WordPress reads the last one.
+		[ 'does not load', '/?p=999&p=123&cpage=2', false, '/?p=123&p=999', 'http://localhost/?p=999' ],
+	] )( '%s %s inline on a plain-permalink site', ( _, link, inline, pageUrl = '/?p=123', permalink = 'http://localhost/?p=123' ) => {
 		fetch.mockReturnValue( new Promise( () => {} ) );
-		renderPage( link, '', '/?p=123', 'http://localhost/?p=123' );
+		renderPage( link, '', pageUrl, permalink );
 
 		document.querySelector( '.wp-block-comments-pagination a' ).click();
 

@@ -39,6 +39,8 @@ class Newspack_Test_Comments_Panel_Content_Block extends WP_UnitTestCase {
 	 */
 	public function tear_down(): void {
 		$this->reset_rendered_guard();
+		$GLOBALS['wp_scripts'] = null;
+		unset( $GLOBALS['post'] );
 
 		if ( \WP_Block_Type_Registry::get_instance()->is_registered( self::BLOCK_NAME ) ) {
 			unregister_block_type( self::BLOCK_NAME );
@@ -171,6 +173,7 @@ class Newspack_Test_Comments_Panel_Content_Block extends WP_UnitTestCase {
 	 */
 	public function test_prints_permalink_in_inline_script_not_markup() {
 		$handle = 'newspack-comments-panel-view-script';
+		// The parent block, which registers this handle, isn't loaded in the test run.
 		if ( ! wp_script_is( $handle, 'registered' ) ) {
 			wp_register_script( $handle, 'https://example.test/view.js', [], '1', true );
 		}
