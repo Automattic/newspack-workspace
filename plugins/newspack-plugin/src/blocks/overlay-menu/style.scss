@@ -170,8 +170,7 @@
 
 	&--width--x-small { @include panel-width( --wp--custom--width--x-small, 280px ); }
 	&--width--small   { @include panel-width( --wp--custom--width--small, 384px ); }
-	// Medium intentionally maps to the theme's content size (from theme.json), not the --wp--custom--width-- family used by the other sizes.
-	&--width--medium  { @include panel-width( --wp--style--global--content-size, 800px ); }
+	&--width--medium  { @include panel-width( --wp--custom--width--medium, 592px ); }
 	&--width--large   { @include panel-width( --wp--custom--width--large, 800px ); }
 	&--width--x-large { @include panel-width( --wp--custom--width--x-large, 1216px ); }
 }
