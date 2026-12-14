@@ -52,20 +52,15 @@ class Test_Gate_Asset_Tags extends \WP_UnitTestCase {
 	];
 
 	/**
-	 * Give each test an unstaged request.
+	 * Give each test registers that hold none of the gate's handles.
+	 *
+	 * The staging flag and Modal_Checkout's footer state are reset for every test in
+	 * the suite by Newspack_Request_Memo_Reset, which is where a per-request memo
+	 * belongs: a class that resets its own leaves the flag set for every class that
+	 * runs after it.
 	 */
 	public function set_up() {
 		parent::set_up();
-
-		$staged = new \ReflectionProperty( Content_Gate::class, 'gate_assets_staged' );
-		$staged->setAccessible( true );
-		$staged->setValue( null, false );
-
-		// A checkout button's render sets this, and it outlives the request it was
-		// set in when the suite shares one.
-		$modal = new \ReflectionProperty( \Newspack_Blocks\Modal_Checkout::class, 'has_modal' );
-		$modal->setAccessible( true );
-		$modal->setValue( null, false );
 
 		foreach ( self::STAGED_HANDLES as $handle ) {
 			wp_dequeue_script( $handle );
@@ -304,10 +299,41 @@ class Test_Gate_Asset_Tags extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * The padding, gaps and flex direction core writes per container while a
+	 * layout's blocks render. Core collects those in the style engine's store and
+	 * flushes them into a handle from `wp_head` and `wp_footer`, neither of which a
+	 * canvas document fires, so without the flush in staging the gate's markup
+	 * arrives carrying a `wp-container-*` class that nothing defines and a columns
+	 * layout stacks.
+	 */
+	public function test_style_tags_carry_the_layouts_block_support_css() {
+		wp_style_engine_get_styles(
+			[ 'spacing' => [ 'padding' => [ 'top' => '37px' ] ] ],
+			[
+				'context'  => 'block-supports',
+				'selector' => '.wp-container-gate-asset-tags-test',
+			]
+		);
+
+		$tags = Content_Gate::get_gate_style_tags();
+
+		$this->assertStringContainsString( '.wp-container-gate-asset-tags-test', $tags );
+		$this->assertStringContainsString( '37px', $tags );
+	}
+
+	/**
 	 * A gate layout holding no checkout has nothing for the footer, so the
 	 * document the canvas assembles is left as it was.
+	 *
+	 * What this pins is `render_modal_markup()`'s own guard: it emits nothing until
+	 * a checkout button's render sets the flag. The other renderer this getter
+	 * calls, `render_variation_selection()`, returns at `function_exists( 'WC' )`,
+	 * and WooCommerce is mocked only in the separate process this suite runs the
+	 * cart mock in. So its half is unexercised here, and an empty string alone
+	 * would pass whether or not the guard it is named for works.
 	 */
 	public function test_footer_markup_is_empty_without_a_checkout() {
+		$this->assertFalse( function_exists( 'WC' ), 'WooCommerce in this process would make the assertion below prove nothing.' );
 		$this->assertSame( '', Content_Gate::get_gate_footer_markup() );
 	}
 
@@ -333,7 +359,8 @@ class Test_Gate_Asset_Tags extends \WP_UnitTestCase {
 	 * Stand in for a checkout button's render, which is what asks the modal
 	 * checkout for its markup. `Modal_Checkout::enqueue_modal()` sets this flag
 	 * and needs WooCommerce loaded to reach it; the flag is what the renderer
-	 * reads. set_up() puts it back.
+	 * reads. Newspack_Request_Memo_Reset puts it back before every test in the
+	 * suite, this class's and every other's.
 	 */
 	private function with_a_modal_checkout() {
 		$flag = new \ReflectionProperty( \Newspack_Blocks\Modal_Checkout::class, 'has_modal' );

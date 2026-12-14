@@ -89,6 +89,20 @@ class Newspack_Request_Memo_Reset implements BeforeTestHook {
 		$article_restriction->setAccessible( true );
 		$article_restriction->setValue( null, [] );
 
+		// Whether the gate's assets have been staged onto the registers. Staging is
+		// once per request by design, so a test that stages would leave every later
+		// test asking an unstaged register for the gate's tags.
+		( new \ReflectionProperty( Content_Gate::class, 'gate_assets_staged' ) )->setValue( null, false );
+
+		// What a checkout button's render leaves behind for the footer. These outlive
+		// the test that set them, and Modal_Checkout's footer renderers read them to
+		// decide whether they emit a dialog at all, so a later test gets a checkout
+		// no block on its page asked for.
+		if ( class_exists( \Newspack_Blocks\Modal_Checkout::class ) ) {
+			( new \ReflectionProperty( \Newspack_Blocks\Modal_Checkout::class, 'has_modal' ) )->setValue( null, false );
+			( new \ReflectionProperty( \Newspack_Blocks\Modal_Checkout::class, 'products' ) )->setValue( null, [] );
+		}
+
 		// Every full or filtered run has these stores. A run scoped to files that don't
 		// create them at file scope may lack them; leave them absent there rather than
 		// adding mock globals to a run that isn't using the mocks.

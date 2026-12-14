@@ -2256,6 +2256,42 @@ class Content_Gate {
 		Recaptcha::register_scripts();
 		Reader_Activation::enqueue_scripts();
 		Blocks\ReaderRegistration\enqueue_scripts();
+
+		// The layout's block-support CSS: the padding, gaps and flex direction core
+		// writes per container as the blocks render, which it collects in the style
+		// engine's store, which is no register at all. `wp_enqueue_stored_styles()`
+		// compiles that store into the `core-block-supports` handle and enqueues it, so
+		// printing the queue takes it too. Staged last, once the layout has rendered,
+		// because that is when the store holds the gate's rules; without it a columns
+		// layout arrives carrying its `wp-container-*` class with no rule behind it
+		// and the gate's columns stack. Core returns early from this only while
+		// `wp_footer` runs on a block theme, or `wp_enqueue_scripts` on a classic
+		// one, and a document assembled this way fires neither.
+		\wp_enqueue_stored_styles();
+	}
+
+	/**
+	 * Whether this request has already printed its assets the ordinary way.
+	 *
+	 * The getters below empty a register's `done` list to ask it for every handle,
+	 * which holds only for a document that prints nothing else. On a request that
+	 * fired `wp_head`, asking would print the head's handles a second time, and,
+	 * because `do_items()` also drains `to_do`, leave the footer's to print twice
+	 * after it: `wp_localize_script` payloads would arrive twice along with them.
+	 * An empty string is the better answer than a document that declares
+	 * `newspack_ras_config` twice.
+	 *
+	 * Admin requests are a related case left alone deliberately. Under
+	 * `CONCATENATE_SCRIPTS` `do_items()` accumulates into the register's
+	 * concatenation buffer and returns no tags at all, so a caller there gets ''
+	 * and a drained register. No caller asks from admin today, and gating on
+	 * `is_admin()` risks the canvas itself. So this names the hazard and leaves it
+	 * unguarded.
+	 *
+	 * @return bool
+	 */
+	private static function has_printed_assets(): bool {
+		return \did_action( 'wp_head' ) > 0;
 	}
 
 	/**
@@ -2276,22 +2312,33 @@ class Content_Gate {
 	 *
 	 * The register and the buffer are put back whatever happens, because
 	 * `do_items()` runs other people's `style_loader_tag` and `script_loader_tag`
-	 * callbacks: one of those throwing would otherwise leave every handle looking
-	 * unprinted for the rest of the request, and a buffer open.
+	 * callbacks, and one of those throwing would otherwise leave the register
+	 * holding an emptied `done` list and a buffer open for whatever still handles
+	 * the exception.
+	 *
+	 * Those same callbacks are why the buffer is unwound before it is read. One
+	 * that opens a buffer without closing it leaves this method's own buffer
+	 * underneath it, where a bare `ob_get_clean()` would read the callback's and
+	 * the restore would then discard the tags.
 	 *
 	 * @param \WP_Dependencies $register The style or script register.
-	 * @param string[]|false   $handles  Handles to print, or false for the queue.
 	 *
 	 * @return string The tags.
 	 */
-	private static function print_from_register( \WP_Dependencies $register, $handles = false ): string {
+	private static function print_from_register( \WP_Dependencies $register ): string {
 		$done           = $register->done;
 		$register->done = [];
 		$level          = ob_get_level();
 		ob_start();
 		try {
-			$register->do_items( $handles );
-			return (string) ob_get_clean();
+			$register->do_items( false );
+			while ( ob_get_level() > $level + 1 ) {
+				ob_end_clean();
+			}
+			// A callback that closed more buffers than it opened took this one with
+			// it, and the tags with that; reading on would consume a buffer belonging
+			// to whatever called this.
+			return ob_get_level() === $level + 1 ? (string) ob_get_clean() : '';
 		} finally {
 			$register->done = $done;
 			while ( ob_get_level() > $level ) {
@@ -2321,7 +2368,7 @@ class Content_Gate {
 	 * @return string The tags, or '' when gating enforces nothing.
 	 */
 	public static function get_gate_style_tags(): string {
-		if ( ! self::is_gating_active() ) {
+		if ( ! self::is_gating_active() || self::has_printed_assets() ) {
 			return '';
 		}
 
@@ -2340,10 +2387,9 @@ class Content_Gate {
 	 * checkout button enqueues the modal checkout as it renders, and a list
 	 * written here would leave that button with nothing behind it. The script is
 	 * half of what that button needs; get_gate_footer_markup() carries the rest.
-	 * What the gate
-	 * stages carries a chain of its own, the registration block's script depending
-	 * on the reader activation library, which depends on the shared modules and,
-	 * where a site has a captcha configured, on the reCAPTCHA client.
+	 * What the gate stages carries a chain of its own: the registration block's
+	 * script depends on the reader activation library, which depends on the shared
+	 * modules and, where a site has a captcha configured, on the reCAPTCHA client.
 	 *
 	 * That captcha is why these travel with the gate. `process_form()` in the
 	 * registration block verifies the token before it reads the email address, and
@@ -2355,7 +2401,7 @@ class Content_Gate {
 	 * @return string The tags, or '' when gating enforces nothing.
 	 */
 	public static function get_gate_script_tags(): string {
-		if ( ! self::is_gating_active() ) {
+		if ( ! self::is_gating_active() || self::has_printed_assets() ) {
 			return '';
 		}
 
@@ -2378,10 +2424,19 @@ class Content_Gate {
 	 * back to the page the reader is already on, and `process_checkout_request()`
 	 * returns at its missing-product guard. The reader gets the gate again.
 	 *
-	 * Both renderers decide for themselves whether they have anything to say.
+	 * Both renderers decide for themselves whether they have any markup to emit.
 	 * `render_modal_markup()` returns unless a checkout button asked for the
 	 * modal, and `render_variation_selection()` emits a dialog only for a product
 	 * with variations to pick, so a gate holding no checkout produces ''.
+	 *
+	 * `render_variation_selection()` does add two WooCommerce price filters before
+	 * it looks at whether it has products, so calling it here registers them on a
+	 * document whose gate holds no checkout. That is the behavior of every page
+	 * view already: `Modal_Checkout::init()` hooks both renderers to `wp_footer`
+	 * unconditionally, so an ordinary article registers the same pair at the same
+	 * point. Fixing that order belongs with that method, and
+	 * `add_filter` is idempotent for one callback at one priority, so this adds no
+	 * second copy.
 	 *
 	 * @return string The markup, or '' when the gate's render asked for none.
 	 */
@@ -2401,7 +2456,14 @@ class Content_Gate {
 		try {
 			\Newspack_Blocks\Modal_Checkout::render_modal_markup();
 			\Newspack_Blocks\Modal_Checkout::render_variation_selection();
-			return (string) ob_get_clean();
+			// Unwound before it is read, for the reason given on
+			// print_from_register(): either renderer could grow a filter that leaves
+			// a buffer open, and reading the innermost one would hand back that
+			// buffer's contents while the restore discarded the markup.
+			while ( ob_get_level() > $level + 1 ) {
+				ob_end_clean();
+			}
+			return ob_get_level() === $level + 1 ? (string) ob_get_clean() : '';
 		} finally {
 			while ( ob_get_level() > $level ) {
 				ob_end_clean();
