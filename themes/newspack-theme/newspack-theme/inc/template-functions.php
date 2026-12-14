@@ -335,13 +335,22 @@ add_filter( 'body_class', 'newspack_body_classes' );
  * Adds custom class to the array of posts classes.
  *
  * @param string[] $classes An array of post class names.
+ * @param string[] $css_class An array of additional class names added to the post.
+ * @param int      $post_id The post ID.
  */
-function newspack_post_classes( $classes ) {
+function newspack_post_classes( $classes, $css_class = [], $post_id = 0 ) {
 	$classes[] = 'entry';
+
+	// On single posts and pages the title, byline and date print outside the element
+	// that gets post_class(), so 'hentry' would point microformat readers at the wrong
+	// title (or none). Drop it for the post being viewed; other loops keep it.
+	if ( is_singular() && (int) $post_id === get_queried_object_id() ) {
+		$classes = array_values( array_diff( $classes, [ 'hentry' ] ) );
+	}
 
 	return $classes;
 }
-add_filter( 'post_class', 'newspack_post_classes' );
+add_filter( 'post_class', 'newspack_post_classes', 10, 3 );
 
 /**
  * Gets the category and tag classes from the post.
