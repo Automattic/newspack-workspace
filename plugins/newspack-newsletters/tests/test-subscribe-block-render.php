@@ -778,7 +778,7 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 			'two'            => [ [ 'listColumns' => 2 ], 2 ],
 			'three'          => [ [ 'listColumns' => 3 ], 3 ],
 			'four'           => [ [ 'listColumns' => 4 ], 4 ],
-			'five'           => [ [ 'listColumns' => 5 ], 5 ],
+			'five'           => [ [ 'listColumns' => 5 ], 0 ],
 			'numeric string' => [ [ 'listColumns' => '4' ], 4 ],
 			'one'            => [ [ 'listColumns' => 1 ], 0 ],
 			'six'            => [ [ 'listColumns' => 6 ], 0 ],

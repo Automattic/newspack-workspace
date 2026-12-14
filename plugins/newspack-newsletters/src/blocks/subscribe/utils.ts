@@ -108,12 +108,12 @@ export const isGridStyle = ( className: string | undefined ): boolean => /(^|\s)
  *
  * @param className   The block's classes.
  * @param listColumns The block's listColumns attribute.
- * @return 2 to 5, or 0 for Auto, when the grid picks the count from its width.
+ * @return 2 to 4, or 0 for Auto, when the grid picks the count from its width.
  */
 export const getListColumns = ( className: string | undefined, listColumns: unknown ): number => {
 	if ( ! isGridStyle( className ) ) {
 		return 0;
 	}
 	const columns = Number( listColumns );
-	return Number.isInteger( columns ) && columns >= 2 && columns <= 5 ? columns : 0;
+	return Number.isInteger( columns ) && columns >= 2 && columns <= 4 ? columns : 0;
 };

@@ -356,7 +356,7 @@ export default function SubscribeEdit( {
 							onChange={ value => setAttributes( { listColumns: Number( value ) } ) }
 						>
 							<ToggleGroupControlOption value="0" label={ __( 'Auto', 'newspack-newsletters' ) } />
-							{ [ 2, 3, 4, 5 ].map( count => (
+							{ [ 2, 3, 4 ].map( count => (
 								<ToggleGroupControlOption key={ count } value={ String( count ) } label={ String( count ) } />
 							) ) }
 						</ToggleGroupControl>

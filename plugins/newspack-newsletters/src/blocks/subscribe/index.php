@@ -166,7 +166,7 @@ function get_list_columns( $attrs ) {
 		return 0;
 	}
 	$columns = isset( $attrs['listColumns'] ) && is_scalar( $attrs['listColumns'] ) ? filter_var( $attrs['listColumns'], FILTER_VALIDATE_INT ) : false;
-	return is_int( $columns ) && 2 <= $columns && 5 >= $columns ? $columns : 0;
+	return is_int( $columns ) && 2 <= $columns && 4 >= $columns ? $columns : 0;
 }
 
 /**

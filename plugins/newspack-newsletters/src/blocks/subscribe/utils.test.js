@@ -141,7 +141,7 @@ describe( 'getListColumns', () => {
 	it( 'returns the chosen count on the Modern Grid style', () => {
 		expect( getListColumns( 'is-style-modern--grid', 4 ) ).toBe( 4 );
 		expect( getListColumns( 'foo is-style-modern--grid bar', 2 ) ).toBe( 2 );
-		expect( getListColumns( 'is-style-modern--grid', 5 ) ).toBe( 5 );
+		expect( getListColumns( 'is-style-modern--grid', 3 ) ).toBe( 3 );
 	} );
 
 	it( 'is Auto on any other style', () => {
@@ -150,8 +150,8 @@ describe( 'getListColumns', () => {
 		expect( getListColumns( undefined, 4 ) ).toBe( 0 );
 	} );
 
-	it( 'is Auto for a count outside 2 to 5', () => {
-		[ 0, 1, 6, -3, 2.5, 'abc', null, undefined, NaN ].forEach( value => {
+	it( 'is Auto for a count outside 2 to 4', () => {
+		[ 0, 1, 5, 6, -3, 2.5, 'abc', null, undefined, NaN ].forEach( value => {
 			expect( getListColumns( 'is-style-modern--grid', value ) ).toBe( 0 );
 		} );
 	} );
