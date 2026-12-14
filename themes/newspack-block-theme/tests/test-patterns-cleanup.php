@@ -22,11 +22,19 @@ class Test_Patterns_Cleanup extends WP_UnitTestCase {
 	];
 
 	/**
+	 * Whether the theme supported core block patterns before the test.
+	 *
+	 * @var bool
+	 */
+	private $had_core_block_patterns;
+
+	/**
 	 * Logs in an administrator and starts each test without a REST server, so `rest_api_init`
 	 * fires inside the test.
 	 */
 	public function set_up() {
 		parent::set_up();
+		$this->had_core_block_patterns = current_theme_supports( 'core-block-patterns' );
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 		$GLOBALS['wp_rest_server'] = null;
 	}
@@ -42,7 +50,10 @@ class Test_Patterns_Cleanup extends WP_UnitTestCase {
 			}
 		}
 		$GLOBALS['wp_rest_server'] = null;
-		$GLOBALS['current_screen'] = null;
+		set_current_screen( 'front' );
+		if ( $this->had_core_block_patterns ) {
+			add_theme_support( 'core-block-patterns' );
+		}
 		parent::tear_down();
 	}
 

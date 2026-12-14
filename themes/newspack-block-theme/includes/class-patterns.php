@@ -213,7 +213,7 @@ final class Patterns {
 	 *
 	 * @param WP_Screen $screen The current admin screen.
 	 */
-	public static function remove_patterns_in_block_editor( $screen ) {
+	public static function remove_patterns_in_block_editor( \WP_Screen $screen ): void {
 		if ( $screen->is_block_editor() || 'site-editor' === $screen->id ) {
 			self::remove_registered_patterns();
 		}
