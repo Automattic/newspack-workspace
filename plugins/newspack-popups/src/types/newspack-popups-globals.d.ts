@@ -51,6 +51,7 @@ interface NewspackPopupsArchivePageType {
 interface NewspackPopupsSizeOption {
 	value: string;
 	label: string;
+	block_theme_only?: boolean;
 }
 
 /** A public, REST-exposed custom post type, as returned by `get_post_types( [...], 'objects' )`. */

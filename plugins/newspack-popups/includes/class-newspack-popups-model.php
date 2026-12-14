@@ -595,8 +595,9 @@ final class Newspack_Popups_Model {
 	/**
 	 * Generates the possible sizes for a popup.
 	 *
-	 * The extra large sizes are offered on block themes only. Saved values
-	 * still validate on classic themes, which render them like Large.
+	 * The extra large sizes are offered on block themes only, and are flagged
+	 * with `block_theme_only`. Saved values still validate on classic themes,
+	 * which render them like Large.
 	 *
 	 * @param bool $include_all Whether to include the block-theme-only sizes on any theme.
 	 *
@@ -623,12 +624,14 @@ final class Newspack_Popups_Model {
 		];
 		if ( $include_all || self::is_block_theme() ) {
 			$sizes[] = [
-				'value' => 'x-large',
-				'label' => __( 'Extra Large', 'newspack-popups' ),
+				'value'            => 'x-large',
+				'label'            => __( 'Extra Large', 'newspack-popups' ),
+				'block_theme_only' => true,
 			];
 			$sizes[] = [
-				'value' => 'xx-large',
-				'label' => __( 'Extra Extra Large', 'newspack-popups' ),
+				'value'            => 'xx-large',
+				'label'            => __( 'Extra Extra Large', 'newspack-popups' ),
+				'block_theme_only' => true,
 			];
 		}
 		$sizes[] = [
@@ -639,15 +642,18 @@ final class Newspack_Popups_Model {
 		/**
 		 * Filters the list of possible popup sizes.
 		 *
-		 * @param array Array of possible popup sizes.
+		 * @param array $sizes Array of possible popup sizes.
 		 *     $params = [
-		 *          'value' => (string) size value.
-		 *          'label' => (string) size label to be displayed.
+		 *          'value'            => (string) size value.
+		 *          'label'            => (string) size label to be displayed.
+		 *          'block_theme_only' => (bool) Optional. Whether the size is offered on block themes only.
 		 *     ]
+		 * @param bool  $include_all Whether the block-theme-only sizes were included on any theme.
 		 */
 		return apply_filters(
 			'newspack_popups_size_options',
-			$sizes
+			$sizes,
+			$include_all
 		);
 	}
 
