@@ -1329,14 +1329,14 @@
 			"postTypes": [
 				"post"
 			],
-			"title": "Single - Wide Image (1216px)"
+			"title": "Single - Wide Image"
 		},
 		{
 			"name": "single/wide-image--no-featured-image",
 			"postTypes": [
 				"post"
 			],
-			"title": "Single - Wide Image (1216px) (No featured image)"
+			"title": "Single - Wide Image (No featured image)"
 		},
 		{
 			"name": "single/full-width-image",

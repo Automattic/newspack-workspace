@@ -1,6 +1,6 @@
 <?php
 /**
- * Title: Single - Wide Image (1216px) (No featured image)
+ * Title: Single - Wide Image (No featured image)
  * Slug: newspack-block-theme/template-single-wide-image-no-featured-image
  * Template Types: single-post
  * Viewport Width: 1400
