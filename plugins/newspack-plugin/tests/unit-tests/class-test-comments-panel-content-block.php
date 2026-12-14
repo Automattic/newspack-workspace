@@ -146,4 +146,22 @@ class Newspack_Test_Comments_Panel_Content_Block extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'newspack-comments-panel', $first );
 		$this->assertSame( '', $second );
 	}
+
+	/**
+	 * A panel in post content renders nothing and leaves the page's one panel for
+	 * the template.
+	 */
+	public function test_post_content_copy_does_not_take_the_template_slot() {
+		$from_content = null;
+		$capture      = function ( $content ) use ( &$from_content ) {
+			$from_content = $this->render();
+			return $content;
+		};
+		add_filter( 'the_content', $capture );
+		apply_filters( 'the_content', '' );
+		remove_filter( 'the_content', $capture );
+
+		$this->assertSame( '', $from_content );
+		$this->assertStringContainsString( 'newspack-comments-panel', $this->render() );
+	}
 }

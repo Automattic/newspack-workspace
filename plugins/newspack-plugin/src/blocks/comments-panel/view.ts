@@ -24,6 +24,52 @@ import { getTransitionTime } from '../../newspack-ui/js/utils';
 const PANEL_ID = 'newspack-comments-panel';
 const BODY_OPEN_CLASS = 'comments-panel-open';
 
+// Authors can type any id or class into post content, so markup found there is
+// never treated as the panel or its triggers.
+const POST_CONTENT_SELECTOR = '.wp-block-post-content, .entry-content';
+const isOutsidePostContent = ( el: Element ) => ! el.closest( POST_CONTENT_SELECTOR );
+
+/**
+ * Returns the server-rendered panel in a document, skipping copies in post content.
+ *
+ * @param root Document to search.
+ * @return The panel element, or undefined.
+ */
+const findPanel = ( root: Document ): HTMLElement | undefined =>
+	Array.from( root.querySelectorAll< HTMLElement >( `[id="${ PANEL_ID }"]` ) ).find( isOutsidePostContent );
+
+/**
+ * Whether a URL is one of the current post's comment pages: same origin, path
+ * and query as this page, apart from the comment page number.
+ *
+ * @param href URL to check.
+ * @return Whether the URL can be loaded into the panel.
+ */
+const isOwnCommentPage = ( href: string ): boolean => {
+	const normalize = ( url: URL ) => {
+		const params = new URLSearchParams( url.search );
+		params.delete( 'cpage' );
+		params.sort();
+		return url.origin + url.pathname.replace( /\/comment-page-\d+\/?$/i, '' ).replace( /\/+$/, '' ) + '?' + params.toString();
+	};
+	return normalize( new URL( href, window.location.href ) ) === normalize( new URL( window.location.href ) );
+};
+
+/**
+ * Whether a form action is this site's comment handler.
+ *
+ * @param action Form action URL.
+ * @return Whether the form can be submitted inline.
+ */
+const isCommentHandler = ( action: string ): boolean => {
+	const url = new URL( action, window.location.href );
+	return url.origin === window.location.origin && url.pathname.endsWith( '/wp-comments-post.php' );
+};
+
+// Only HTML pages are parsed and swapped in; any other response type could carry
+// markup that becomes live once parsed as HTML.
+const isHtmlResponse = ( response: Response ): boolean => ( response.headers.get( 'content-type' ) || '' ).toLowerCase().startsWith( 'text/html' );
+
 const getScrollBehavior = () => ( window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches ? 'auto' : 'smooth' );
 
 // Focusable element selector.
@@ -232,7 +278,7 @@ const createCommentsPanel = ( panel: HTMLElement, triggers: HTMLElement[] ) => {
 		if ( ! commentsBlock ) {
 			return false;
 		}
-		const newBlock = doc.querySelector( '#newspack-comments-panel .wp-block-comments' ) || doc.querySelector( '.wp-block-comments' );
+		const newBlock = findPanel( doc )?.querySelector( '.wp-block-comments' );
 		if ( ! newBlock ) {
 			return false;
 		}
@@ -291,7 +337,7 @@ const createCommentsPanel = ( panel: HTMLElement, triggers: HTMLElement[] ) => {
 		setLoading( commentsBlock, true );
 		fetch( url )
 			.then( response => {
-				if ( ! response.ok ) {
+				if ( ! response.ok || ! isHtmlResponse( response ) ) {
 					throw new Error( response.statusText );
 				}
 				const finalUrl = response.url;
@@ -353,6 +399,10 @@ const createCommentsPanel = ( panel: HTMLElement, triggers: HTMLElement[] ) => {
 					showError( panel.dataset.rateLimitMessage );
 					return;
 				}
+				if ( ! isHtmlResponse( response ) ) {
+					showError();
+					return;
+				}
 				// The server has handled the comment from here on, so never re-submit it:
 				// that would post it twice or replay the same error. Validation and
 				// duplicate errors come back as a wp_die() page, so surface its message.
@@ -383,26 +433,20 @@ const createCommentsPanel = ( panel: HTMLElement, triggers: HTMLElement[] ) => {
 		);
 	};
 
-	// Intercept pagination clicks (same-origin) and load inline.
+	// Load this post's comment pages inline; any other link navigates normally.
 	panel.addEventListener( 'click', event => {
 		const link = ( event.target as Element ).closest< HTMLAnchorElement >( '.wp-block-comments-pagination a' );
-		if ( ! link ) {
-			return;
-		}
-		if ( new URL( link.href ).origin !== window.location.origin ) {
+		if ( ! link || ! isOwnCommentPage( link.href ) ) {
 			return;
 		}
 		event.preventDefault();
 		loadCommentPage( link.href );
 	} );
 
-	// Intercept comment form submission (same-origin) to keep the panel open.
+	// Submit comments inline to keep the panel open; any other form submits normally.
 	panel.addEventListener( 'submit', event => {
 		const form = ( event.target as Element ).closest< HTMLFormElement >( '#commentform' );
-		if ( ! form ) {
-			return;
-		}
-		if ( new URL( form.action ).origin !== window.location.origin ) {
+		if ( ! form || ! isCommentHandler( form.action ) ) {
 			return;
 		}
 		event.preventDefault();
@@ -435,8 +479,8 @@ const createCommentsPanel = ( panel: HTMLElement, triggers: HTMLElement[] ) => {
 
 // Initialization.
 domReady( () => {
-	const panel = document.getElementById( PANEL_ID );
-	const triggers = Array.from( document.querySelectorAll< HTMLElement >( '.comments-panel__trigger' ) );
+	const panel = findPanel( document );
+	const triggers = Array.from( document.querySelectorAll< HTMLElement >( '.comments-panel__trigger' ) ).filter( isOutsidePostContent );
 	if ( ! panel || ! triggers.length ) {
 		return;
 	}

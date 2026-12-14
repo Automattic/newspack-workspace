@@ -55,7 +55,9 @@ final class Comments_Panel_Content_Block {
 	 * @return string Block HTML.
 	 */
 	public static function render_block( array $attributes, string $content ) {
-		if ( self::$rendered ) {
+		// Checked before the once-per-page guard, so a copy in post content can't
+		// take the slot meant for the template's panel.
+		if ( self::$rendered || doing_filter( 'the_content' ) ) {
 			return '';
 		}
 		self::$rendered = true;
