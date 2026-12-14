@@ -6,28 +6,13 @@ import { store as coreStore } from '@wordpress/core-data';
 import { useSelect } from '@wordpress/data';
 import { store as editorStore } from '@wordpress/editor';
 import { useMemo } from '@wordpress/element';
-import { decodeEntities } from '@wordpress/html-entities';
 import { store as preferencesStore } from '@wordpress/preferences';
-import type { Block } from '@wordpress/blocks';
 
 /**
  * Internal dependencies
  */
-import { getPreviewBlocks } from './preview-blocks';
-
-export interface TemplateOption {
-	/** Template slug, or an empty string for the post type's default template. */
-	id: string;
-	title: string;
-	blocks: Block[];
-}
-
-interface TemplateRecord {
-	slug: string;
-	is_custom?: boolean;
-	title?: { rendered?: string; raw?: string };
-	content?: { raw?: string } | string;
-}
+import { buildTemplateOptions } from './template-options';
+import type { TemplateOption, TemplateRecord } from './template-options';
 
 interface PatternRecord {
 	postTypes?: string[];
@@ -69,10 +54,6 @@ export const selectCore = ( select: ( store: unknown ) => unknown ) => select( c
 const selectBlockEditor = ( select: ( store: unknown ) => unknown ) => select( blockEditorStore ) as BlockEditorSelectors;
 export const selectEditor = ( select: ( store: unknown ) => unknown ) => select( editorStore ) as EditorSelectors;
 
-const getContent = ( template: TemplateRecord ) => ( typeof template.content === 'string' ? template.content : template.content?.raw || '' );
-
-const getTitle = ( template: TemplateRecord ) => decodeEntities( template.title?.rendered || template.title?.raw || template.slug );
-
 /**
  * The post type's default template followed by its custom templates.
  *
@@ -104,22 +85,10 @@ export function useTemplateOptions( postType: string, isEnabled: boolean ): Temp
 		[ postType, isEnabled ]
 	);
 
-	return useMemo( () => {
-		if ( ! isResolved || ! templates ) {
-			return null;
-		}
-		const partsBySlug = Object.fromEntries( ( parts || [] ).map( part => [ part.slug, getContent( part ) ] ) );
-		const toOption = ( id: string, template: TemplateRecord ) => ( {
-			id,
-			title: getTitle( template ),
-			blocks: getPreviewBlocks( getContent( template ), partsBySlug ),
-		} );
-		const custom = templates
-			.filter( template => template.is_custom && getContent( template ) )
-			.map( template => toOption( template.slug, template ) )
-			.sort( ( a, b ) => a.title.localeCompare( b.title ) );
-		return defaultTemplate ? [ toOption( '', defaultTemplate ), ...custom ] : custom;
-	}, [ isResolved, templates, parts, defaultTemplate ] );
+	return useMemo(
+		() => ( isResolved && templates ? buildTemplateOptions( templates, parts || [], defaultTemplate ) : null ),
+		[ isResolved, templates, parts, defaultTemplate ]
+	);
 }
 
 /**

@@ -78,16 +78,17 @@ class Test_Template_Picker extends WP_UnitTestCase {
 	/**
 	 * Create a site template that applies to every post type.
 	 *
-	 * @param string $slug Template slug.
+	 * @param string $slug    Template slug.
+	 * @param string $content Template content.
 	 */
-	private function create_site_template( string $slug ) {
+	private function create_site_template( string $slug, string $content = '<!-- wp:post-content /-->' ) {
 		$template_id = self::factory()->post->create(
 			[
 				'post_type'    => 'wp_template',
 				'post_name'    => $slug,
 				'post_title'   => 'Site template',
 				'post_status'  => 'publish',
-				'post_content' => '<!-- wp:post-content /-->',
+				'post_content' => $content,
 			]
 		);
 		wp_set_post_terms( $template_id, get_stylesheet(), 'wp_theme' );
@@ -301,5 +302,44 @@ class Test_Template_Picker extends WP_UnitTestCase {
 		$data = Template_Picker::get_script_data( 'page' );
 		$this->assertFalse( $data['canSetDefault'] );
 		$this->assertSame( 'page/blank', $data['defaultTemplate'] );
+	}
+
+	/**
+	 * A custom template made in the Site Editor has no content until it is
+	 * edited, and still works as the default for posts and pages.
+	 */
+	public function test_site_editor_template_without_content_works_as_default() {
+		$slug = 'wp-custom-template-zz-custom-wide';
+		$this->create_site_template( $slug, '' );
+		wp_set_current_user( self::$admin_id );
+
+		foreach ( [ 'post', 'page' ] as $post_type ) {
+			$response = $this->save_default( $post_type, $slug );
+			$this->assertSame( 200, $response->get_status() );
+			$this->assertSame( $slug, get_theme_mod( $post_type . '_template_default' ) );
+			$this->assertSame( $slug, Template_Picker::get_script_data( $post_type )['defaultTemplate'] );
+
+			$post_id = $this->create_auto_draft( $post_type );
+			$this->assertSame( $slug, get_post_meta( $post_id, '_wp_page_template', true ) );
+		}
+	}
+
+	/**
+	 * Every template Newspack's Default Template setting lists can be saved as
+	 * the default here, and is stored under the same slug.
+	 */
+	public function test_accepts_every_template_newspack_lists() {
+		$this->create_site_template( 'wp-custom-template-zz-listed', '' );
+		wp_set_current_user( self::$admin_id );
+
+		foreach ( [ 'post', 'page' ] as $post_type ) {
+			$slugs = wp_list_pluck( get_block_templates( [ 'post_type' => $post_type ], 'wp_template' ), 'slug' );
+			$this->assertContains( 'wp-custom-template-zz-listed', $slugs );
+			foreach ( $slugs as $slug ) {
+				$response = $this->save_default( $post_type, $slug );
+				$this->assertSame( 200, $response->get_status(), $slug );
+				$this->assertSame( $slug, $response->get_data()['template'] );
+			}
+		}
 	}
 }

@@ -1,4 +1,9 @@
 /**
+ * External dependencies
+ */
+import type { FocusEvent } from 'react';
+
+/**
  * WordPress dependencies
  */
 import apiFetch from '@wordpress/api-fetch';
@@ -8,7 +13,7 @@ import { Composite, Modal } from '@wordpress/components';
 import { useInstanceId } from '@wordpress/compose';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { store as editorStore } from '@wordpress/editor';
-import { useState } from '@wordpress/element';
+import { useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { store as noticesStore } from '@wordpress/notices';
 import { store as preferencesStore } from '@wordpress/preferences';
@@ -18,7 +23,7 @@ import { Badge, Button, CheckboxControl, Skeleton, Stack } from '@wordpress/ui';
  * Internal dependencies
  */
 import { PREFERENCE_SCOPE, SHOW_ON_NEW_POSTS, selectEditor, useShowOnNewPosts } from './hooks';
-import type { TemplateOption } from './hooks';
+import type { TemplateOption } from './template-options';
 import './style.scss';
 
 interface TemplatePickerModalProps {
@@ -90,18 +95,25 @@ function getSavedDefaultMessage( postType: string, title: string ) {
 
 export default function TemplatePickerModal( { options, postType, defaultTemplate, canSetDefault, onClose }: TemplatePickerModalProps ) {
 	const currentTemplate = useSelect( select => ( selectEditor( select ).getEditedPostAttribute( 'template' ) as string ) || '', [] );
-	const [ selection, setSelection ] = useState< string >( () =>
-		options.some( option => option.id === currentTemplate ) ? currentTemplate : ''
-	);
+	const [ selection, setSelection ] = useState< string >( currentTemplate );
+	const gridRef = useRef< HTMLDivElement >( null );
 	const [ makeDefault, setMakeDefault ] = useState( false );
 	const showOnNewPosts = useShowOnNewPosts();
 	const [ keepShowing, setKeepShowing ] = useState( showOnNewPosts );
 	const { set: setPreference } = useDispatch( preferencesStore );
 	const { editPost } = useDispatch( editorStore );
 	const { createSuccessNotice, createErrorNotice } = useDispatch( noticesStore );
-	const canMakeDefault = canSetDefault && selection !== defaultTemplate;
+	const canMakeDefault = canSetDefault && selection !== defaultTemplate && options.some( option => option.id === selection );
 	const instanceId = useInstanceId( TemplatePickerModal, 'newspack-block-theme-template-picker' );
 	const getItemId = ( index: number ) => `${ instanceId }-${ index }`;
+	const selectedIndex = options.findIndex( option => option.id === selection );
+
+	const selectOnFocusMove = ( event: FocusEvent< HTMLElement >, id: string ) => {
+		const from = event.relatedTarget;
+		if ( event.target === event.currentTarget && from instanceof Node && from !== event.currentTarget && gridRef.current?.contains( from ) ) {
+			setSelection( id );
+		}
+	};
 
 	const close = () => {
 		if ( keepShowing !== showOnNewPosts ) {
@@ -139,10 +151,11 @@ export default function TemplatePickerModal( { options, postType, defaultTemplat
 			onRequestClose={ close }
 		>
 			<Composite
+				ref={ gridRef }
 				role="radiogroup"
 				aria-label={ __( 'Templates', 'newspack-block-theme' ) }
 				className="newspack-block-theme-template-picker__grid"
-				defaultActiveId={ getItemId( options.findIndex( option => option.id === selection ) ) }
+				defaultActiveId={ selectedIndex === -1 ? undefined : getItemId( selectedIndex ) }
 			>
 				{ options.map( ( option, index ) => {
 					const isSelected = option.id === selection;
@@ -154,7 +167,7 @@ export default function TemplatePickerModal( { options, postType, defaultTemplat
 							role="radio"
 							aria-checked={ isSelected }
 							className={ `newspack-block-theme-template-picker__option${ isSelected ? ' is-selected' : '' }` }
-							onFocus={ () => setSelection( option.id ) }
+							onFocus={ ( event: FocusEvent< HTMLElement > ) => selectOnFocusMove( event, option.id ) }
 							onClick={ () => setSelection( option.id ) }
 						>
 							<TemplatePreview blocks={ option.blocks } />

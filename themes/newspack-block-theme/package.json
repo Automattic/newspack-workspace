@@ -29,6 +29,7 @@
 		"build": "npm run clean && newspack-scripts wp-scripts build",
 		"watch": "npm run clean && newspack-scripts wp-scripts start",
 		"lint": "npm run lint:scss && npm run lint:js",
+		"test": "newspack-scripts test",
 		"lint:js": "newspack-scripts wp-scripts lint-js '**/{src,includes}/**/*.{js,jsx,ts,tsx}'",
 		"lint:js:staged": "newspack-scripts wp-scripts lint-js --ext .js,.jsx,.ts,.tsx",
 		"fix:js": "newspack-scripts wp-scripts lint-js --fix '**/{src,includes}/**/*.{js,jsx,ts,tsx}'",
