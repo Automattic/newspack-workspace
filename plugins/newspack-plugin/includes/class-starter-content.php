@@ -293,9 +293,14 @@ class Starter_Content {
 
 	/**
 	 * Set up theme.
+	 *
+	 * @return true|\WP_Error True on success, or an error if the theme is missing and could not be installed.
 	 */
 	public static function initialize_theme() {
-		Theme_Manager::install_activate_theme();
+		$result = Theme_Manager::install_activate_theme();
+		if ( is_wp_error( $result ) && ! wp_get_theme( 'newspack-theme' )->exists() ) {
+			return $result;
+		}
 		set_theme_mod( 'header_solid_background', false );
 		set_theme_mod( 'header_simplified', false );
 		return true;
