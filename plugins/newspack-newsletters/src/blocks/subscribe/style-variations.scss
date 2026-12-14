@@ -367,10 +367,9 @@
 	&.is-style-modern--grid {
 		container: lists / inline-size;
 
-		form {
+		form,
+		> .newspack-newsletters-lists {
 			--newspack-newsletters-grid-gap: var(--newspack-ui-spacer-3, 16px);
-
-			gap: var(--newspack-newsletters-grid-gap);
 
 			@container lists (min-width: 748px) {
 				--newspack-newsletters-grid-gap: var(--newspack-ui-spacer-4, 24px);
@@ -379,6 +378,10 @@
 			@container lists (min-width: 928px) {
 				--newspack-newsletters-grid-gap: var(--newspack-ui-spacer-6, 32px);
 			}
+		}
+
+		form {
+			gap: var(--newspack-newsletters-grid-gap);
 		}
 
 		.newspack-newsletters-lists {

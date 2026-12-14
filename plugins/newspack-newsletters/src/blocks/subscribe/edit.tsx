@@ -627,12 +627,12 @@ export default function SubscribeEdit( {
 													</span>
 													<span className="list-details">
 														<label htmlFor={ getListCheckboxId( listId ) }>
-															{ showDetails && listConfig[ listId ]?.category && (
+															{ showDetails && listConfig[ listId ]?.category?.trim() && (
 																<span className="list-category">{ listConfig[ listId ]?.category }</span>
 															) }
 															<span className="list-title">
 																{ listConfig[ listId ]?.title }
-																{ showDetails && listConfig[ listId ]?.frequency && (
+																{ showDetails && listConfig[ listId ]?.frequency?.trim() && (
 																	<span className="list-frequency">
 																		<span className="newspack-ui__badge newspack-ui__badge--outline">
 																			{ listConfig[ listId ]?.frequency }

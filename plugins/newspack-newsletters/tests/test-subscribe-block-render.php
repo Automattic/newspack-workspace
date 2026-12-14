@@ -963,8 +963,26 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 		);
 		$row  = $this->get_checkbox_row( $list->get_public_id(), $html );
 		$this->assertMatchesRegularExpression( '#<span class="list-category">Statewide</span>\s*<span class="list-title">#', $row );
-		$this->assertMatchesRegularExpression( '#<span class="list-title">\s*[^<]*\s*<span class="list-frequency"><span class="newspack-ui__badge newspack-ui__badge--outline">Monday–Friday</span></span>\s*</span>\s*<span class="list-description">#s', $row );
+		$title = preg_quote( esc_html( $list->get_title() ), '#' );
+		$this->assertMatchesRegularExpression( '#<span class="list-title">\s*' . $title . '\s*<span class="list-frequency"><span class="newspack-ui__badge newspack-ui__badge--outline">Monday–Friday</span></span>\s*</span>\s*<span class="list-description">#s', $row );
 		$this->assertSame( 1, substr_count( $html, 'list-category' ), 'A list without a category gets no label.' );
+
+		$gated                 = $this->get_list( 'two_settings' );
+		$this->hidden_list_ids = [ $gated->get_id() ];
+		$gated->update( [ 'frequency' => 'Fridays' ] );
+		$html = $this->render(
+			$this->get_attrs(
+				[
+					'lists'              => $this->picker_lists(),
+					'showPremium'        => true,
+					'displayListDetails' => true,
+					'className'          => 'is-style-modern--grid',
+				]
+			)
+		);
+		preg_match( '#<span class="list-title">(?:(?!</span>\s*</span>\s*(?:<span class="list-description">|</label>)).)*Fridays.*?newspack-ui__badge--secondary.*?</span>#s', $html, $title_markup );
+		$this->assertNotEmpty( $title_markup, 'A gated row shows its frequency before the premium badge.' );
+		$this->assertLessThan( strpos( $title_markup[0], 'newspack-ui__badge--secondary' ), strpos( $title_markup[0], 'list-frequency' ) );
 
 		$html = $this->render(
 			$this->get_attrs(

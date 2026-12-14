@@ -210,6 +210,7 @@
 			column-gap: 0.5em;
 			display: flex;
 			flex-wrap: wrap;
+			row-gap: var(--newspack-ui-spacer-half, 4px);
 			justify-content: space-between;
 		}
 
