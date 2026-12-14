@@ -230,8 +230,8 @@
 		}
 
 		.list-frequency {
-			display: block;
-			padding-top: var(--newspack-ui-spacer-base, 8px);
+			display: inline-flex;
+			margin-inline-end: auto;
 		}
 
 		&__toolbar {

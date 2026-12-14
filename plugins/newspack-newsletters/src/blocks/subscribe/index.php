@@ -224,7 +224,7 @@ function render_list_category( $list, $attrs ) {
 }
 
 /**
- * Print how often a list is sent, after its description.
+ * Print how often a list is sent, as a badge beside its title.
  *
  * @param array $list  List configuration, as in the lists config.
  * @param array $attrs Block attributes.
@@ -320,12 +320,12 @@ function render_gated_list_item( $list, $attrs, $checkbox_id ) {
 				<?php render_list_category( $list, $attrs ); ?>
 				<span class="list-title">
 					<?php echo \esc_html( $list['title'] ); ?>
+					<?php render_list_frequency( $list, $attrs ); ?>
 					<?php render_premium_badge( $attrs ); ?>
 				</span>
 				<?php if ( $attrs['displayDescription'] ) : ?>
 					<span class="list-description"><?php echo nl2br( \esc_html( $list['description'] ) ); ?></span>
 				<?php endif; ?>
-				<?php render_list_frequency( $list, $attrs ); ?>
 			</label>
 		</span>
 	</li>
@@ -661,6 +661,7 @@ function render_form( $attrs, $lists ) {
 										<span class="list-title">
 											<?php echo \esc_html( $list['title'] ); ?>
 											<?php
+											render_list_frequency( $list, $attrs );
 											if ( isset( $premium_lists[ $list_id ] ) ) {
 												render_premium_badge( $attrs );
 											}
@@ -669,7 +670,6 @@ function render_form( $attrs, $lists ) {
 										<?php if ( $attrs['displayDescription'] ) : ?>
 											<span class="list-description"><?php echo nl2br( \esc_html( $list['description'] ) ); ?></span>
 										<?php endif; ?>
-										<?php render_list_frequency( $list, $attrs ); ?>
 									</label>
 								</span>
 							</li>

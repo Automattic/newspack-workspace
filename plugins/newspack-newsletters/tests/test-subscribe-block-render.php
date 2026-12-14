@@ -937,7 +937,7 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 
 	/**
 	 * With the details setting on, each card shows its category above the title
-	 * and its frequency after the description. Off, and in Legacy, neither shows.
+	 * and its frequency beside the title. Off, and in Legacy, neither shows.
 	 */
 	public function test_list_details_render_only_when_enabled() {
 		$list = $this->get_list( 'only_mailchimp' );
@@ -963,7 +963,7 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 		);
 		$row  = $this->get_checkbox_row( $list->get_public_id(), $html );
 		$this->assertMatchesRegularExpression( '#<span class="list-category">Statewide</span>\s*<span class="list-title">#', $row );
-		$this->assertMatchesRegularExpression( '#<span class="list-description">.*</span>\s*<span class="list-frequency"><span class="newspack-ui__badge newspack-ui__badge--outline">Monday–Friday</span></span>#s', $row );
+		$this->assertMatchesRegularExpression( '#<span class="list-title">\s*[^<]*\s*<span class="list-frequency"><span class="newspack-ui__badge newspack-ui__badge--outline">Monday–Friday</span></span>\s*</span>\s*<span class="list-description">#s', $row );
 		$this->assertSame( 1, substr_count( $html, 'list-category' ), 'A list without a category gets no label.' );
 
 		$html = $this->render(

@@ -632,6 +632,13 @@ export default function SubscribeEdit( {
 															) }
 															<span className="list-title">
 																{ listConfig[ listId ]?.title }
+																{ showDetails && listConfig[ listId ]?.frequency && (
+																	<span className="list-frequency">
+																		<span className="newspack-ui__badge newspack-ui__badge--outline">
+																			{ listConfig[ listId ]?.frequency }
+																		</span>
+																	</span>
+																) }
 																{ premiumLabel &&
 																	isListGated( listGates, listId ) &&
 																	( isLegacyStyle ? (
@@ -651,13 +658,6 @@ export default function SubscribeEdit( {
 															</span>
 															{ displayDescription && (
 																<ListDescription description={ listConfig[ listId ]?.description } />
-															) }
-															{ showDetails && listConfig[ listId ]?.frequency && (
-																<span className="list-frequency">
-																	<span className="newspack-ui__badge newspack-ui__badge--outline">
-																		{ listConfig[ listId ]?.frequency }
-																	</span>
-																</span>
 															) }
 														</label>
 													</span>
