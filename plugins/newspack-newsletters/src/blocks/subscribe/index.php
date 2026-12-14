@@ -159,7 +159,7 @@ function render_honeypot_field( $placeholder = '' ) {
  *
  * @param array $attrs Block attributes.
  *
- * @return int 2 to 5, or 0 for Auto, when the grid picks the count from its width.
+ * @return int 2 to 4, or 0 for Auto, when the grid picks the count from its width.
  */
 function get_list_columns( $attrs ) {
 	if ( empty( $attrs['className'] ) || ! preg_match( '/(^|\s)is-style-modern--grid(\s|$)/', (string) $attrs['className'] ) ) {

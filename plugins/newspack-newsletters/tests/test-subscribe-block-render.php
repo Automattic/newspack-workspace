@@ -747,7 +747,7 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Only a count from 2 to 5 on the Modern Grid style caps the grid's columns.
+	 * Only a count from 2 to 4 on the Modern Grid style caps the grid's columns.
 	 * Anything else, including other styles, leaves it on Auto.
 	 *
 	 * @dataProvider list_columns_provider
@@ -778,9 +778,9 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 			'two'            => [ [ 'listColumns' => 2 ], 2 ],
 			'three'          => [ [ 'listColumns' => 3 ], 3 ],
 			'four'           => [ [ 'listColumns' => 4 ], 4 ],
-			'five'           => [ [ 'listColumns' => 5 ], 0 ],
 			'numeric string' => [ [ 'listColumns' => '4' ], 4 ],
 			'one'            => [ [ 'listColumns' => 1 ], 0 ],
+			'five'           => [ [ 'listColumns' => 5 ], 0 ],
 			'six'            => [ [ 'listColumns' => 6 ], 0 ],
 			'negative'       => [ [ 'listColumns' => -4 ], 0 ],
 			'float'          => [ [ 'listColumns' => 2.5 ], 0 ],
