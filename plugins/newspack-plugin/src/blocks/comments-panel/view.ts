@@ -24,8 +24,10 @@ import { getTransitionTime } from '../../newspack-ui/js/utils';
 const PANEL_ID = 'newspack-comments-panel';
 const BODY_OPEN_CLASS = 'comments-panel-open';
 
-// Authors can type any id or class into post content, so markup found there is
-// never treated as the panel or its triggers.
+// Authors can type any id or class into post content, so panel and trigger
+// markup found inside it is skipped. This narrows what the script picks up but
+// isn't a boundary: stray closing tags can move markup out of the wrapper. The
+// URL and response-type checks below are what limit what the panel can load.
 const POST_CONTENT_SELECTOR = '.wp-block-post-content, .entry-content';
 const isOutsidePostContent = ( el: Element ) => ! el.closest( POST_CONTENT_SELECTOR );
 
@@ -39,21 +41,40 @@ const findPanel = ( root: Document ): HTMLElement | undefined =>
 	Array.from( root.querySelectorAll< HTMLElement >( `[id="${ PANEL_ID }"]` ) ).find( isOutsidePostContent );
 
 /**
- * Whether a URL is one of the current post's comment pages: same origin, path
- * and query as this page, apart from the comment page number.
+ * Whether a URL is one of the post's comment pages: the post's permalink, as
+ * printed by the server, plus a comment page number. Core's numbered page links
+ * carry over the reader's own query parameters (a `utm_source`, say) while its
+ * next/previous links don't, so a parameter is allowed when the permalink has
+ * it or the reader's address already has it with the same value. A link can't
+ * add a parameter of its own.
  *
- * @param href URL to check.
+ * @param href      URL to check.
+ * @param permalink The post's permalink.
  * @return Whether the URL can be loaded into the panel.
  */
-const isOwnCommentPage = ( href: string ): boolean => {
-	const normalize = ( url: URL ) => {
-		const params = new URLSearchParams( url.search );
-		params.delete( 'cpage' );
-		params.sort();
-		return url.origin + url.pathname.replace( /\/comment-page-\d+\/?$/i, '' ).replace( /\/+$/, '' ) + '?' + params.toString();
-	};
-	return normalize( new URL( href, window.location.href ) ) === normalize( new URL( window.location.href ) );
+const isOwnCommentPage = ( href: string, permalink: string | undefined ): boolean => {
+	if ( ! permalink ) {
+		return false;
+	}
+	const link = new URL( href, window.location.href );
+	const post = new URL( permalink, window.location.href );
+	const basePath = ( url: URL ) => url.pathname.replace( /\/comment-page-\d+\/?$/i, '' ).replace( /\/+$/, '' );
+	if ( link.origin !== post.origin || basePath( link ) !== basePath( post ) ) {
+		return false;
+	}
+	const current = new URLSearchParams( window.location.search );
+	const linkParams = new URLSearchParams( link.search );
+	linkParams.delete( 'cpage' );
+	const postParams = new URLSearchParams( post.search );
+	for ( const [ key, value ] of postParams ) {
+		if ( linkParams.get( key ) !== value ) {
+			return false;
+		}
+	}
+	return Array.from( linkParams ).every( ( [ key, value ] ) => postParams.get( key ) === value || current.getAll( key ).includes( value ) );
 };
+
+const isSameOrigin = ( href: string ): boolean => new URL( href, window.location.href ).origin === window.location.origin;
 
 /**
  * Whether a form action is this site's comment handler.
@@ -62,8 +83,7 @@ const isOwnCommentPage = ( href: string ): boolean => {
  * @return Whether the form can be submitted inline.
  */
 const isCommentHandler = ( action: string ): boolean => {
-	const url = new URL( action, window.location.href );
-	return url.origin === window.location.origin && url.pathname.endsWith( '/wp-comments-post.php' );
+	return isSameOrigin( action ) && new URL( action, window.location.href ).pathname.endsWith( '/wp-comments-post.php' );
 };
 
 // Only HTML pages are parsed and swapped in; any other response type could carry
@@ -337,7 +357,8 @@ const createCommentsPanel = ( panel: HTMLElement, triggers: HTMLElement[] ) => {
 		setLoading( commentsBlock, true );
 		fetch( url )
 			.then( response => {
-				if ( ! response.ok || ! isHtmlResponse( response ) ) {
+				// A redirect can land elsewhere, so check where the response came from too.
+				if ( ! response.ok || ! isHtmlResponse( response ) || ! isSameOrigin( response.url ) ) {
 					throw new Error( response.statusText );
 				}
 				const finalUrl = response.url;
@@ -399,7 +420,13 @@ const createCommentsPanel = ( panel: HTMLElement, triggers: HTMLElement[] ) => {
 					showError( panel.dataset.rateLimitMessage );
 					return;
 				}
-				if ( ! isHtmlResponse( response ) ) {
+				if ( ! isHtmlResponse( response ) || ! isSameOrigin( response.url ) ) {
+					// Core only redirects once the comment is saved, so follow the redirect
+					// rather than report a failure; never parse a body from here.
+					if ( response.ok && response.redirected ) {
+						window.location.href = response.url;
+						return;
+					}
 					showError();
 					return;
 				}
@@ -436,7 +463,7 @@ const createCommentsPanel = ( panel: HTMLElement, triggers: HTMLElement[] ) => {
 	// Load this post's comment pages inline; any other link navigates normally.
 	panel.addEventListener( 'click', event => {
 		const link = ( event.target as Element ).closest< HTMLAnchorElement >( '.wp-block-comments-pagination a' );
-		if ( ! link || ! isOwnCommentPage( link.href ) ) {
+		if ( ! link || ! isOwnCommentPage( link.href, panel.dataset.permalink ) ) {
 			return;
 		}
 		event.preventDefault();

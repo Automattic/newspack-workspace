@@ -12,7 +12,7 @@ jest.mock( '../../newspack-ui/js/utils', () => ( { getTransitionTime: () => 0 } 
 const POST_PATH = '/2026/01/01/example-post/';
 
 const panelMarkup = link => `
-	<div id="newspack-comments-panel" class="comments-panel__panel">
+	<div id="newspack-comments-panel" class="comments-panel__panel" data-permalink="http://localhost${ POST_PATH }">
 		<div class="wp-block-comments"><p class="original">Comments</p>
 			<div class="wp-block-comments-pagination"><a href="${ link }">Older comments</a></div>
 		</div>
@@ -23,9 +23,10 @@ const panelMarkup = link => `
  *
  * @param {string} link        Pagination link inside the template's panel.
  * @param {string} postContent Markup placed inside the post content wrapper.
+ * @param {string} pageUrl     Address the reader is on.
  */
-function renderPage( link, postContent = '' ) {
-	window.history.replaceState( {}, '', POST_PATH );
+function renderPage( link, postContent = '', pageUrl = POST_PATH ) {
+	window.history.replaceState( {}, '', pageUrl );
 	document.body.innerHTML = `
 		<div class="entry-content wp-block-post-content">${ postContent }</div>
 		<button class="comments-panel__trigger" type="button"></button>
@@ -61,7 +62,7 @@ describe( 'Comments Panel view script', () => {
 	it.each( [
 		[ 'a REST API route', '/?rest_route=/wp/v2/posts' ],
 		[ 'another post', '/2026/01/01/another-post/comment-page-2/' ],
-		[ 'another site', 'https://example.test/2026/01/01/example-post/comment-page-2/' ],
+		[ 'the post with an extra query', `${ POST_PATH }comment-page-2/?rest_route=/wp/v2/posts` ],
 	] )( 'does not load %s into the panel', ( _, link ) => {
 		renderPage( link );
 
@@ -70,8 +71,12 @@ describe( 'Comments Panel view script', () => {
 		expect( fetch ).not.toHaveBeenCalled();
 	} );
 
-	it( "loads the post's own comment pages inline", async () => {
-		renderPage( `${ POST_PATH }comment-page-2/` );
+	// Core's next/previous links drop the reader's query parameters; its numbered links keep them.
+	it.each( [
+		[ 'without', `${ POST_PATH }comment-page-2/#comments` ],
+		[ 'with', `${ POST_PATH }comment-page-2/?utm_source=example#comments` ],
+	] )( "loads the post's own comment pages inline when the link is %s the reader's extra parameters", async ( _, link ) => {
+		renderPage( link, '', `${ POST_PATH }?utm_source=example` );
 		fetch.mockResolvedValue( {
 			ok: true,
 			url: `http://localhost${ POST_PATH }comment-page-2/`,
@@ -82,8 +87,23 @@ describe( 'Comments Panel view script', () => {
 		document.querySelector( '.wp-block-comments-pagination a' ).click();
 		await flush();
 
-		expect( fetch ).toHaveBeenCalledWith( `http://localhost${ POST_PATH }comment-page-2/` );
+		expect( fetch ).toHaveBeenCalledWith( `http://localhost${ link }` );
 		expect( document.querySelector( '#newspack-comments-panel .page-two' ) ).not.toBeNull();
+	} );
+
+	it( 'never swaps in a page that a redirect took to another site', async () => {
+		renderPage( `${ POST_PATH }comment-page-2/` );
+		fetch.mockResolvedValue( {
+			ok: true,
+			url: `https://example.test${ POST_PATH }comment-page-2/`,
+			headers: new Headers( { 'content-type': 'text/html' } ),
+			text: () => Promise.resolve( panelMarkup( POST_PATH ).replace( 'class="original"', 'class="off-site"' ) ),
+		} );
+
+		document.querySelector( '.wp-block-comments-pagination a' ).click();
+		await flush();
+
+		expect( document.querySelector( '.off-site' ) ).toBeNull();
 	} );
 
 	it( 'never swaps in a response that is not HTML', async () => {
@@ -92,7 +112,7 @@ describe( 'Comments Panel view script', () => {
 			ok: true,
 			url: `http://localhost${ POST_PATH }comment-page-2/`,
 			headers: new Headers( { 'content-type': 'application/json' } ),
-			text: () => Promise.resolve( '<div class="wp-block-comments"><p class="from-json">x</p></div>' ),
+			text: () => Promise.resolve( panelMarkup( POST_PATH ).replace( 'class="original"', 'class="from-json"' ) ),
 		} );
 
 		document.querySelector( '.wp-block-comments-pagination a' ).click();
@@ -102,15 +122,66 @@ describe( 'Comments Panel view script', () => {
 		expect( document.querySelector( '#newspack-comments-panel .original' ) ).not.toBeNull();
 	} );
 
-	it( 'submits inline only to the comment handler', () => {
+	/**
+	 * Add a comment form with the given action to the template's panel and submit it.
+	 *
+	 * @param {string} action Form action.
+	 */
+	function submitForm( action ) {
 		renderPage( `${ POST_PATH }comment-page-2/` );
 		const form = document.createElement( 'form' );
 		form.id = 'commentform';
-		form.action = '/?rest_route=/wp/v2/comments';
+		form.action = action;
 		document.querySelector( '#newspack-comments-panel' ).appendChild( form );
-
 		form.dispatchEvent( new Event( 'submit', { bubbles: true, cancelable: true } ) );
+	}
+
+	it( 'submits a comment inline to the comment handler', () => {
+		fetch.mockReturnValue( new Promise( () => {} ) );
+
+		submitForm( '/wp-comments-post.php' );
+
+		expect( fetch ).toHaveBeenCalledWith( 'http://localhost/wp-comments-post.php', expect.objectContaining( { method: 'POST' } ) );
+	} );
+
+	it( 'does not submit inline to any other address', () => {
+		submitForm( '/?rest_route=/wp/v2/comments' );
 
 		expect( fetch ).not.toHaveBeenCalled();
+	} );
+
+	it( 'shows an error, and swaps nothing in, when a comment response is not HTML', async () => {
+		const text = jest.fn( () => Promise.resolve( panelMarkup( POST_PATH ).replace( 'class="original"', 'class="from-json"' ) ) );
+		fetch.mockResolvedValue( {
+			ok: true,
+			redirected: false,
+			status: 200,
+			url: 'http://localhost/wp-comments-post.php',
+			headers: new Headers( { 'content-type': 'application/json' } ),
+			text,
+		} );
+
+		submitForm( '/wp-comments-post.php' );
+		await flush();
+
+		expect( text ).not.toHaveBeenCalled();
+		expect( document.querySelector( '.from-json' ) ).toBeNull();
+		expect( document.querySelector( '#commentform .newspack-ui__notice--error' ) ).not.toBeNull();
+	} );
+
+	it( 'follows the redirect, without an error, when a saved comment lands on a page that is not HTML', async () => {
+		fetch.mockResolvedValue( {
+			ok: true,
+			redirected: true,
+			status: 200,
+			url: 'http://localhost/thank-you.json',
+			headers: new Headers( { 'content-type': 'application/json' } ),
+			text: jest.fn(),
+		} );
+
+		submitForm( '/wp-comments-post.php' );
+		await flush();
+
+		expect( document.querySelector( '#commentform .newspack-ui__notice--error' ) ).toBeNull();
 	} );
 } );

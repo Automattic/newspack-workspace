@@ -55,8 +55,8 @@ final class Comments_Panel_Content_Block {
 	 * @return string Block HTML.
 	 */
 	public static function render_block( array $attributes, string $content ) {
-		// Checked before the once-per-page guard, so a copy in post content can't
-		// take the slot meant for the template's panel.
+		// Return before taking the page's one panel slot, so a copy in post content
+		// can't claim it.
 		if ( self::$rendered || doing_filter( 'the_content' ) ) {
 			return '';
 		}
@@ -70,6 +70,7 @@ final class Comments_Panel_Content_Block {
 			'id'                      => 'newspack-comments-panel',
 			'class'                   => $panel_class,
 			'data-overlay-color'      => $overlay_color,
+			'data-permalink'          => (string) get_permalink(),
 			'data-rate-limit-message' => __( 'You are posting comments too quickly. Please wait a moment before trying again.', 'newspack-plugin' ),
 			'data-error-message'      => __( 'Your comment could not be posted. Please try again.', 'newspack-plugin' ),
 			'aria-hidden'             => 'true',
