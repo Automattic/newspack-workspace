@@ -1,3 +1,10 @@
+## newspack [6.61.6](https://github.com/Automattic/newspack-workspace/compare/newspack@6.61.5...newspack@6.61.6) (2026-12-14)
+
+
+### Bug Fixes
+
+* **setup:** install themes from newspack.com/downloads ([#1917](https://github.com/Automattic/newspack-workspace/issues/1917)) ([c4af69d](https://github.com/Automattic/newspack-workspace/commit/c4af69de6a1f8871a807449f656b9e6c8b5b2218))
+
 ## newspack [6.61.5](https://github.com/Automattic/newspack-workspace/compare/newspack@6.61.4...newspack@6.61.5) (2026-12-10)
 
 
