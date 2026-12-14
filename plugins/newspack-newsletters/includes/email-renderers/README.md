@@ -131,6 +131,15 @@ Pixel `width` and `height` attributes for the images in a rendered email. The pa
 
 Pure string and array work, so it is testable on fixture strings; the email theme's variable values, which `var:preset|spacing|*` resolves against, are passed in by the callers. Both methods read the package's own output, so they belong in the smoke test after a package bump (see [Package version](#package-version)).
 
+### `Image_Renditions` — `class-image-renditions.php`
+Which image file the email fetches for each image `Image_Sizing` has sized. `Image_Sizing` settles how wide an image is drawn; this settles which file is fetched to draw it. The editor answers that second question for some blocks only: a `core/image` block records a size slug, so its markup carries the rendition's own URL, while a `core/media-text` block records no slug, so core renders it `size-full` and the markup carries the original upload however narrow the cell it lands in. Measured on a newsletter the NPPD-1975 client review sent, a media image drawn at 286px fetched 208,568 bytes where the `large` rendition of the same photo is 142,952 (NPPD-2789).
+
+- **`downsize( string $html ): string`** — walks the rendered HTML and points each image at the narrowest rendition of its attachment that still covers the width it is drawn at. An image qualifies when it carries a pixel `width`, which `size_cells()` writes for the images it sizes, and a `wp-image-<id>` class naming an attachment on this site. Hard-cropped sizes are passed over, so the email shows the picture the site shows. Where the markup already carries the file this would choose, the image is left as it stands, which keeps `Image_Sizing`'s reading of the image's own `height` wherever no file changed.
+
+The rendition covers twice the drawn width, for high-density screens; `newspack_newsletters_email_image_density` moves that, with 1 as the floor.
+
+Runs after `size_cells()` in the `core/media-text` override, which is the one block whose rendered markup still names its attachment. The package's gallery renderer drops the `wp-image-<id>` class, so a gallery image carries nothing to resolve; `Test_WC_Renderer_Image_Renditions` pins that dropped class, so a package bump that starts carrying it fails there and says the gallery path has opened up.
+
 ### `Logo_Plate` — `class-logo-plate.php`
 A `finalize_html()` pass that composites a transparent masthead logo onto an opaque plate in the band's own background color, and points the logo `<img>` at that derivative.
 

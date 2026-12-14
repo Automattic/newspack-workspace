@@ -21,6 +21,7 @@ use Automattic\WooCommerce\EmailEditor\Engine\Renderer\ContentRenderer\Rendering
 use Automattic\WooCommerce\EmailEditor\Integrations\Core\Renderer\Blocks\Media_Text as Package_Media_Text;
 use Automattic\WooCommerce\EmailEditor\Integrations\Utils\Styles_Helper;
 use Newspack\Newsletters\Email_Renderers\Block_Normalizer;
+use Newspack\Newsletters\Email_Renderers\Image_Renditions;
 use Newspack\Newsletters\Email_Renderers\Image_Sizing;
 use Newspack\Newsletters\Email_Renderers\Nested_Blocks;
 
@@ -74,6 +75,11 @@ class Media_Text extends Package_Media_Text {
 			Nested_Blocks::variables_map()
 		);
 		$html        = Image_Sizing::size_cells( $html, $block_width );
+
+		// The block records no image size, so core renders it `size-full` and the markup
+		// carries the whole upload however narrow the cell. Serve the rendition that covers
+		// the width the sizing pass just wrote.
+		$html = Image_Renditions::downsize( $html );
 
 		if ( ! self::should_stack( $parsed_block ) ) {
 			return $html;

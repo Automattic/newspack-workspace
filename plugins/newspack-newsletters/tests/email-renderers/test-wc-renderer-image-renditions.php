@@ -1,0 +1,372 @@
+<?php
+/**
+ * Tests for the image file an email fetches for each sized image (NPPD-2789).
+ *
+ * @package Newspack_Newsletters
+ */
+
+use Newspack\Newsletters\Email_Renderers\Editor_Bootstrap;
+use Newspack\Newsletters\Email_Renderers\Image_Renditions;
+use Newspack\Newsletters\Email_Renderers\Renderer_Controller;
+
+/**
+ * A sized email image is served from a rendition that fits the cell holding it.
+ */
+class Test_WC_Renderer_Image_Renditions extends WP_UnitTestCase {
+
+	/**
+	 * The width a half-width media-text image is drawn at in a 612px column.
+	 *
+	 * Asserted by Test_WC_Renderer_Image_Sizing; repeated here because the rendition
+	 * follows from it.
+	 */
+	const DRAWN_WIDTH = 286;
+
+	/**
+	 * A 1920x1080 upload, whose renditions this suite picks between.
+	 */
+	const WIDE_IMAGE = '/images/33772.jpg';
+
+	/**
+	 * Boot the WC editor package so render_wc() can render newsletters.
+	 */
+	public function set_up() {
+		parent::set_up();
+		Editor_Bootstrap::init();
+	}
+
+	/**
+	 * Remove uploaded images; the database rollback leaves files.
+	 */
+	public function tear_down() {
+		$this->remove_added_uploads();
+		remove_all_filters( 'newspack_newsletters_email_image_density' );
+		parent::tear_down();
+	}
+
+	/**
+	 * A media-text image fetches a rendition of the upload.
+	 *
+	 * The block records no image size, so its markup carries the original file. This is the
+	 * symptom NPPD-2789 was raised for, measured end to end through the renderer.
+	 */
+	public function test_media_text_image_is_served_from_a_rendition() {
+		$id   = $this->upload();
+		$html = $this->render_media_text( $id );
+
+		$image = $this->content_image( $html );
+		$this->assertNotNull( $image, 'The newsletter rendered a media image: ' . $html );
+		$this->assertStringContainsString( '-768x432.jpg', $image, 'The media image fetches the 768px rendition: ' . $image );
+		$this->assertStringNotContainsString( '/33772.jpg', $image, 'The media image does not fetch the 1920px original: ' . $image );
+	}
+
+	/**
+	 * The drawn width is unchanged, and the height describes the same image.
+	 *
+	 * The width attribute is what the image is drawn at, so a rendition swap must not move
+	 * it; the height is that width scaled by the rendition's own proportions. The sizing pass
+	 * drops a height it cannot work out, and a `size-full` media image is that case, so this
+	 * also covers the height arriving where there was none.
+	 */
+	public function test_drawn_size_describes_the_chosen_rendition() {
+		$id    = $this->upload();
+		$image = $this->content_image( $this->render_media_text( $id ) );
+
+		$this->assertNotNull( $image, 'The newsletter rendered a media image.' );
+		$this->assertSame( self::DRAWN_WIDTH, $this->attribute( $image, 'width' ), 'The drawn width is unchanged: ' . $image );
+		// 286 * 432 / 768, rounded.
+		$this->assertSame( 161, $this->attribute( $image, 'height' ), 'The height follows the rendition: ' . $image );
+	}
+
+	/**
+	 * The rendition covers twice the drawn width, for a high-density screen.
+	 */
+	public function test_rendition_covers_twice_the_drawn_width() {
+		$id    = $this->upload();
+		$image = $this->content_image( $this->render_media_text( $id ) );
+
+		$this->assertNotNull( $image, 'The newsletter rendered a media image.' );
+		preg_match( '/-(\d+)x\d+\.jpg/', (string) $image, $matches );
+		$this->assertNotEmpty( $matches, 'The src names a rendition: ' . $image );
+		$this->assertGreaterThanOrEqual(
+			self::DRAWN_WIDTH * 2,
+			(int) $matches[1],
+			'The rendition is at least twice the drawn width: ' . $image
+		);
+	}
+
+	/**
+	 * A site can trade the sharpness for the bytes.
+	 *
+	 * At one pixel per pixel drawn the narrowest rendition covering 286px is `medium`.
+	 */
+	public function test_density_filter_picks_a_narrower_rendition() {
+		add_filter( 'newspack_newsletters_email_image_density', fn() => 1 );
+
+		$id    = $this->upload();
+		$image = $this->content_image( $this->render_media_text( $id ) );
+
+		$this->assertNotNull( $image, 'The newsletter rendered a media image.' );
+		$this->assertStringContainsString( '-300x169.jpg', $image, 'A density of 1 picks the 300px rendition: ' . $image );
+	}
+
+	/**
+	 * A density below one pixel per pixel drawn is read as one.
+	 *
+	 * Fetching a file narrower than the image is drawn at is the blur the pass exists to
+	 * avoid, so a filter cannot ask for it.
+	 */
+	public function test_density_below_one_is_read_as_one() {
+		add_filter( 'newspack_newsletters_email_image_density', fn() => 0.25 );
+
+		$id    = $this->upload();
+		$image = $this->content_image( $this->render_media_text( $id ) );
+
+		$this->assertNotNull( $image, 'The newsletter rendered a media image.' );
+		$this->assertStringContainsString( '-300x169.jpg', $image, 'The narrowest rendition still covers the drawn width: ' . $image );
+	}
+
+	/**
+	 * A hard-cropped rendition is never chosen, however well it fits.
+	 *
+	 * A crop holds the middle of the frame and loses the rest, so choosing one would show a
+	 * different picture in the email than on the site. The registered 600x600 crop covers
+	 * twice the drawn width and is passed over for the uncropped 768px rendition.
+	 */
+	public function test_cropped_rendition_is_passed_over() {
+		add_image_size( 'newspack-test-square', 600, 600, true );
+		$id = $this->upload();
+		remove_image_size( 'newspack-test-square' );
+
+		$meta = wp_get_attachment_metadata( $id );
+		$this->assertArrayHasKey( 'newspack-test-square', $meta['sizes'], 'The square crop was generated.' );
+
+		$sized = '<img width="' . self::DRAWN_WIDTH . '" src="' . esc_url( wp_get_attachment_url( $id ) ) . '" class="wp-image-' . $id . '">';
+		$html  = Image_Renditions::downsize( $sized );
+
+		$this->assertStringContainsString( '-768x432.jpg', $html, 'The uncropped rendition is chosen: ' . $html );
+		$this->assertStringNotContainsString( '-600x600.jpg', $html, 'The square crop is passed over: ' . $html );
+	}
+
+	/**
+	 * An image no rendition is wide enough for is left exactly as it stands.
+	 *
+	 * The full file is already the best answer, so there is no file to swap, and with no swap
+	 * the height stays whatever the sizing pass made of the image's own attributes.
+	 */
+	public function test_image_no_rendition_covers_is_left_alone() {
+		$id  = $this->upload();
+		$src = esc_url( wp_get_attachment_url( $id ) );
+
+		// 1200px drawn asks for 2400, past the 1920px original.
+		$html = '<img width="1200" height="9999" src="' . $src . '" class="wp-image-' . $id . '">';
+
+		$this->assertSame( $html, Image_Renditions::downsize( $html ) );
+	}
+
+	/**
+	 * An image already serving the chosen rendition is left exactly as it stands.
+	 *
+	 * A declared height the file does not bear out belongs to the sizing pass, so it
+	 * survives a render that changes no file.
+	 */
+	public function test_image_already_on_the_chosen_rendition_is_left_alone() {
+		$id  = $this->upload();
+		$src = esc_url( (string) wp_get_attachment_image_url( $id, 'medium_large' ) );
+
+		$html = '<img width="' . self::DRAWN_WIDTH . '" height="9999" src="' . $src . '" class="wp-image-' . $id . '">';
+
+		$this->assertSame( $html, Image_Renditions::downsize( $html ) );
+	}
+
+	/**
+	 * An image the sizing pass measured no width for is left alone.
+	 */
+	public function test_image_without_a_drawn_width_is_left_alone() {
+		$id   = $this->upload();
+		$src  = esc_url( wp_get_attachment_url( $id ) );
+		$html = '<img src="' . $src . '" class="wp-image-' . $id . '">';
+
+		$this->assertSame( $html, Image_Renditions::downsize( $html ) );
+	}
+
+	/**
+	 * An image whose classes name no attachment on this site is left alone.
+	 *
+	 * @param string $img Image tag.
+	 * @dataProvider unresolvable_images
+	 */
+	public function test_image_naming_no_attachment_is_left_alone( string $img ) {
+		$this->assertSame( $img, Image_Renditions::downsize( $img ) );
+	}
+
+	/**
+	 * Image tags carrying no attachment this pass can resolve.
+	 *
+	 * @return array<string,array{0:string}>
+	 */
+	public function unresolvable_images(): array {
+		return [
+			'no class at all'     => [ '<img width="286" src="https://example.test/a.jpg">' ],
+			'no wp-image class'   => [ '<img width="286" src="https://example.test/a.jpg" class="is-style-rounded">' ],
+			'id of a missing row' => [ '<img width="286" src="https://example.test/a.jpg" class="wp-image-999999">' ],
+			'zero id'             => [ '<img width="286" src="https://example.test/a.jpg" class="wp-image-0">' ],
+			'id inside a word'    => [ '<img width="286" src="https://example.test/a.jpg" class="not-wp-image-4">' ],
+		];
+	}
+
+	/**
+	 * An attachment that is not an image is left alone.
+	 *
+	 * An SVG records no dimensions, so there is nothing to scale a height by and no
+	 * renditions to choose between.
+	 */
+	public function test_attachment_without_dimensions_is_left_alone() {
+		$id = self::factory()->attachment->create_object(
+			[
+				'file'           => 'logo.svg',
+				'post_mime_type' => 'image/svg+xml',
+			]
+		);
+		wp_update_attachment_metadata( $id, [] );
+
+		$html = '<img width="286" src="https://example.test/logo.svg" class="wp-image-' . $id . '">';
+		$this->assertSame( $html, Image_Renditions::downsize( $html ) );
+	}
+
+	/**
+	 * Markup carrying no image is handed back untouched.
+	 */
+	public function test_markup_without_an_image_is_untouched() {
+		$html = '<table><tr><td style="width: 50%;">No image here.</td></tr></table>';
+		$this->assertSame( $html, Image_Renditions::downsize( $html ) );
+	}
+
+	/**
+	 * One attachment used twice over is resolved for both copies.
+	 *
+	 * A gallery can carry the same image more than once, and the per-attachment pick is
+	 * cached, so this covers the cached answer reaching every copy.
+	 */
+	public function test_repeated_attachment_is_resolved_every_time() {
+		$id   = $this->upload();
+		$src  = esc_url( wp_get_attachment_url( $id ) );
+		$img  = '<img width="' . self::DRAWN_WIDTH . '" src="' . $src . '" class="wp-image-' . $id . '">';
+		$html = Image_Renditions::downsize( $img . $img );
+
+		$this->assertSame( 2, substr_count( $html, '-768x432.jpg' ), 'Both copies fetch the rendition: ' . $html );
+	}
+
+	/**
+	 * A gallery image arrives with no attachment to resolve, so it keeps its file.
+	 *
+	 * The package's gallery renderer drops the `wp-image-<id>` class core writes, which is
+	 * the only place the markup names the attachment, so this pass cannot reach a gallery
+	 * image at all. Pinned here on purpose: a package version that starts
+	 * carrying the class fails this test, which is the signal that the gallery path has
+	 * opened up and can be wired.
+	 *
+	 * A gallery image block records a size slug of its own, so its markup usually carries a
+	 * rendition already; this forces `full` to show what the gap is.
+	 */
+	public function test_gallery_image_carries_no_attachment_class() {
+		$id  = $this->upload();
+		$src = esc_url( (string) wp_get_attachment_url( $id ) );
+
+		$html = $this->render(
+			'<!-- wp:gallery {"columns":1,"linkTo":"none"} -->'
+			. '<figure class="wp-block-gallery has-nested-images columns-1">'
+			. '<!-- wp:image {"id":' . $id . ',"sizeSlug":"full"} -->'
+			. '<figure class="wp-block-image size-full"><img src="' . $src . '" alt="" class="wp-image-' . $id . '"/></figure>'
+			. '<!-- /wp:image -->'
+			. '</figure><!-- /wp:gallery -->'
+		);
+
+		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
+		$image = $this->content_image( $html );
+		$this->assertNotNull( $image, 'The newsletter rendered a gallery image: ' . $html );
+		$this->assertStringNotContainsString( 'wp-image-', $image, 'The package dropped the attachment class: ' . $image );
+		$this->assertStringContainsString( '/33772.jpg', $image, 'So the gallery image keeps the file its markup carried: ' . $image );
+	}
+
+	/**
+	 * Upload the wide test image.
+	 *
+	 * @return int Attachment ID.
+	 */
+	private function upload(): int {
+		return self::factory()->attachment->create_upload_object( DIR_TESTDATA . self::WIDE_IMAGE );
+	}
+
+	/**
+	 * Render a half-width media-text newsletter over an attachment.
+	 *
+	 * The markup is what the editor saves for the block: a `mediaId`, no size slug, and the
+	 * full file in the `src`.
+	 *
+	 * @param int $id Attachment ID.
+	 * @return string Rendered email HTML.
+	 */
+	private function render_media_text( int $id ): string {
+		$src = esc_url( (string) wp_get_attachment_url( $id ) );
+
+		return $this->render(
+			'<!-- wp:media-text {"mediaId":' . $id . ',"mediaType":"image","mediaWidth":50} -->'
+			. '<div class="wp-block-media-text is-stacked-on-mobile">'
+			. '<figure class="wp-block-media-text__media"><img src="' . $src . '" alt="" class="wp-image-' . $id . ' size-full"/></figure>'
+			. '<div class="wp-block-media-text__content"><!-- wp:paragraph --><p>Beside the image.</p><!-- /wp:paragraph --></div>'
+			. '</div><!-- /wp:media-text -->'
+		);
+	}
+
+	/**
+	 * Render newsletter content through the WC engine.
+	 *
+	 * @param string $content Block markup.
+	 * @return string Rendered email HTML.
+	 */
+	private function render( string $content ): string {
+		$post_id = self::factory()->post->create(
+			[
+				'post_type'    => \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+				'post_status'  => 'draft',
+				'post_title'   => 'Image rendition newsletter',
+				'post_content' => wp_slash( $content ),
+			]
+		);
+
+		return Renderer_Controller::render_wc( get_post( $post_id ) );
+	}
+
+	/**
+	 * The first block image tag in the HTML.
+	 *
+	 * Picked out by the responsive style the package normalizes every block image with,
+	 * which the open-tracking pixel does not carry.
+	 *
+	 * @param string $html HTML.
+	 * @return string|null
+	 */
+	private function content_image( string $html ): ?string {
+		if ( ! preg_match( '/<img\b(?![^>]*\bclass="[^"]*custom-logo)[^>]*max-width: 100%[^>]*>/i', $html, $tag ) ) {
+			return null;
+		}
+
+		return $tag[0];
+	}
+
+	/**
+	 * Read a pixel dimension attribute off an image tag.
+	 *
+	 * @param string $img  Image tag.
+	 * @param string $name Attribute name.
+	 * @return int|null
+	 */
+	private function attribute( string $img, string $name ): ?int {
+		if ( ! preg_match( '/\b' . preg_quote( $name, '/' ) . '="(\d+)"/', $img, $value ) ) {
+			return null;
+		}
+
+		return (int) $value[1];
+	}
+}
