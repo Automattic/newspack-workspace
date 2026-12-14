@@ -588,7 +588,7 @@ $width__tablet: 782px;
 		}
 
 		&.newspack-lightbox-size-full-width:not(.newspack-lightbox-no-padding) .newspack-popup__content-wrapper {
-			max-width: calc(var(--wp--custom--width--x-large, #{$block-theme-size__full-width}) + var(--newspack-popup-padding-inline-total));
+			max-width: calc(var(--wp--custom--width--xx-large, #{$block-theme-size__full-width}) + var(--newspack-popup-padding-inline-total));
 		}
 
 		&.newspack-lightbox-placement-center_left,

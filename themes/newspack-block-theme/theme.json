@@ -381,7 +381,8 @@
 				"small": "384px",
 				"medium": "592px",
 				"large": "800px",
-				"x-large": "1216px"
+				"x-large": "904px",
+				"xx-large": "1216px"
 			}
 		}
 	},

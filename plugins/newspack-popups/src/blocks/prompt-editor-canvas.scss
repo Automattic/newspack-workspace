@@ -47,7 +47,7 @@ $block-theme-size__full-width: 1216px;
 
 		&.is-block-theme[class*="is-size-"] {
 			box-sizing: border-box;
-			max-width: calc(var(--wp--custom--width--x-large, #{$block-theme-size__full-width}) + #{4 * $overlay__gap});
+			max-width: calc(var(--wp--custom--width--xx-large, #{$block-theme-size__full-width}) + #{4 * $overlay__gap});
 
 			&.is-size-x-small {
 				max-width: calc(var(--wp--custom--width--x-small, #{$block-theme-size__x-small}) + #{4 * $overlay__gap});

@@ -40,7 +40,7 @@
 		max-width: var(--wp--custom--width--large, #{gate.$block-theme-size__large});
 	}
 	.editor-styles-wrapper[data-block-theme][data-overlay-size="full-width"] & {
-		max-width: var(--wp--custom--width--x-large, #{gate.$block-theme-size__full-width});
+		max-width: var(--wp--custom--width--xx-large, #{gate.$block-theme-size__full-width});
 	}
 }
 
