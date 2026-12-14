@@ -170,20 +170,29 @@ class Test_Contact_Pull_Store extends WP_UnitTestCase {
 		$this->assertSame( [], $this->events );
 	}
 
-	public function test_write_failure_returns_wp_error_reader_data_write_failed() {
+	/**
+	 * Fill the reader to the data-key cap and enable an incoming field the
+	 * cap can still refuse. Read-only incoming fields are exempt from the cap,
+	 * so the field is one whose key the browser also writes, which is not
+	 * read-only.
+	 */
+	private function fill_reader_to_cap() {
+		update_option( 'newspack_integration_incoming_fields_store_mock', [ 'referrer' => [ 'name' => 'Referrer' ] ] );
 		for ( $i = 0; $i < Reader_Data::MAX_ITEMS; $i++ ) {
 			Reader_Data::update_item( $this->user_id, "filler_{$i}", '"x"' );
 		}
-		$result = Contact_Pull::store_contact_data( $this->user_id, $this->integration, [ 'field_a' => 'gold' ] );
+	}
+
+	public function test_write_failure_returns_wp_error_reader_data_write_failed() {
+		$this->fill_reader_to_cap();
+		$result = Contact_Pull::store_contact_data( $this->user_id, $this->integration, [ 'referrer' => 'gold' ] );
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'reader_data_write_failed', $result->get_error_code() );
 	}
 
 	public function test_a_change_that_could_not_be_written_is_not_announced_as_changed() {
-		for ( $i = 0; $i < Reader_Data::MAX_ITEMS; $i++ ) {
-			Reader_Data::update_item( $this->user_id, "filler_{$i}", '"x"' );
-		}
-		Contact_Pull::store_contact_data( $this->user_id, $this->integration, [ 'field_a' => 'gold' ] );
+		$this->fill_reader_to_cap();
+		Contact_Pull::store_contact_data( $this->user_id, $this->integration, [ 'referrer' => 'gold' ] );
 		$changed = array_values(
 			array_filter(
 				$this->events,
