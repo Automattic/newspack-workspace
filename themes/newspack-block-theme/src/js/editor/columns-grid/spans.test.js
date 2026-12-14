@@ -1,7 +1,7 @@
 /**
  * Internal dependencies
  */
-import { getBlockGridSpans } from './spans';
+import { getBlockGridSpans, withGridSpan } from './spans';
 import cases from '../../../../tests/fixtures/columns-grid-spans.json';
 
 const toBlocks = ( widths, visibility = [] ) =>
@@ -31,5 +31,17 @@ describe( 'getBlockGridSpans', () => {
 			{ name: 'core/paragraph', attributes: {} },
 		];
 		expect( getBlockGridSpans( blocks ) ).toBeNull();
+	} );
+} );
+
+describe( 'withGridSpan', () => {
+	it( 'adds the span to wrapper props that have none', () => {
+		expect( withGridSpan( undefined, 9 ) ).toEqual( { style: { gridColumn: 'span 9' } } );
+	} );
+
+	it( 'keeps existing props and styles', () => {
+		const wrapperProps = { 'data-align': 'wide', style: { flexBasis: '72%' } };
+		expect( withGridSpan( wrapperProps, 9 ) ).toEqual( { 'data-align': 'wide', style: { flexBasis: '72%', gridColumn: 'span 9' } } );
+		expect( wrapperProps ).toEqual( { 'data-align': 'wide', style: { flexBasis: '72%' } } );
 	} );
 } );

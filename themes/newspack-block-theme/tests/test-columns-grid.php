@@ -75,19 +75,22 @@ class Test_Columns_Grid extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The classes on each element matching a selector class, in document order.
+	 * The class list, inline style and depth of each element with a class,
+	 * in document order.
 	 *
 	 * @param string $html  Rendered markup.
 	 * @param string $class The class to find elements by.
-	 * @return array[] Each element's class list and depth.
+	 * @return array[] Each element's class list, style and depth.
 	 */
 	private function elements_with_class( string $html, string $class ): array {
 		$processor = WP_HTML_Processor::create_fragment( $html );
 		$found     = [];
 		while ( $processor->next_tag() ) {
 			if ( $processor->has_class( $class ) ) {
+				$style   = $processor->get_attribute( 'style' );
 				$found[] = [
 					'classes' => iterator_to_array( $processor->class_list() ),
+					'style'   => is_string( $style ) ? $style : null,
 					'depth'   => $processor->get_current_depth(),
 				];
 			}
@@ -96,7 +99,17 @@ class Test_Columns_Grid extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Span classes on each column of the first (outermost) Columns block.
+	 * The grid span in an element's inline style, or null without one.
+	 *
+	 * @param array $element An element from elements_with_class().
+	 * @return int|null
+	 */
+	private function span_of( array $element ) {
+		return preg_match( '/grid-column:span (\d+)/', (string) $element['style'], $matches ) ? (int) $matches[1] : null;
+	}
+
+	/**
+	 * Inline spans on each column of the first (outermost) Columns block.
 	 *
 	 * @param string $html Rendered markup.
 	 * @return array
@@ -106,56 +119,80 @@ class Test_Columns_Grid extends WP_UnitTestCase {
 		$depth   = min( array_column( $columns, 'depth' ) );
 		$spans   = [];
 		foreach ( $columns as $column ) {
-			if ( $depth !== $column['depth'] ) {
-				continue;
+			if ( $depth === $column['depth'] ) {
+				$spans[] = $this->span_of( $column );
 			}
-			$span = array_values( preg_grep( '/^newspack-grid-span-/', $column['classes'] ) );
-			$spans[] = $span[0] ?? null;
 		}
 		return $spans;
 	}
 
 	/**
-	 * Render cases the render path decides: widths and expected outer span
-	 * classes.
+	 * Render markup without the grid filters.
+	 *
+	 * @param string $markup Block markup.
+	 * @return string
+	 */
+	private function render_untouched( string $markup ): string {
+		remove_filter( 'render_block_data', [ Columns_Grid::class, 'mark_columns' ] );
+		remove_filter( 'render_block_core/column', [ Columns_Grid::class, 'render_column' ], 10 );
+		$html = do_blocks( $markup );
+		add_filter( 'render_block_data', [ Columns_Grid::class, 'mark_columns' ] );
+		add_filter( 'render_block_core/column', [ Columns_Grid::class, 'render_column' ], 10, 2 );
+		return $html;
+	}
+
+	/**
+	 * Render cases the render path decides: widths, expected outer spans and
+	 * expected column styles.
 	 *
 	 * @return array
 	 */
 	public function on_grid_render_cases(): array {
 		return [
-			'72/28'       => [ [ '72%', '28%' ], [ 9, 3 ] ],
-			'three equal' => [ [ null, null, null ], [ 4, 4, 4 ] ],
+			'72/28'       => [ [ '72%', '28%' ], [ 9, 3 ], [ 'flex-basis:72%;grid-column:span 9', 'flex-basis:28%;grid-column:span 3' ] ],
+			'three equal' => [ [ null, null, null ], [ 4, 4, 4 ], [ 'grid-column:span 4', 'grid-column:span 4', 'grid-column:span 4' ] ],
 		];
 	}
 
 	/**
-	 * Columns that fit the grid get the grid class on the wrapper and a span
-	 * class on each of their own columns.
+	 * Columns that fit the grid get their span in each column's inline style,
+	 * after any style already there, and no classes anywhere.
 	 *
 	 * @dataProvider on_grid_render_cases
 	 *
 	 * @param array $widths The column widths.
 	 * @param array $spans  The expected spans.
+	 * @param array $styles The expected column styles.
 	 */
-	public function test_render_adds_grid_and_span_classes_when_columns_fit( array $widths, array $spans ) {
-		$html = do_blocks( $this->columns_markup( $widths ) );
-		$grid = $this->elements_with_class( $html, 'wp-block-columns' );
+	public function test_render_adds_inline_span_when_columns_fit( array $widths, array $spans, array $styles ) {
+		$markup    = $this->columns_markup( $widths );
+		$html      = do_blocks( $markup );
+		$untouched = $this->render_untouched( $markup );
 
-		$this->assertContains( 'is-newspack-grid', $grid[0]['classes'] );
+		$this->assertSame( $spans, $this->outer_spans( $html ) );
+		$this->assertSame( $styles, array_column( $this->elements_with_class( $html, 'wp-block-column' ), 'style' ) );
+		$this->assertSame( $this->elements_with_class( $untouched, 'wp-block-columns' ), $this->elements_with_class( $html, 'wp-block-columns' ) );
 		$this->assertSame(
-			array_map(
-				function ( $span ) {
-					return 'newspack-grid-span-' . $span;
-				},
-				$spans
-			),
-			$this->outer_spans( $html )
+			array_column( $this->elements_with_class( $untouched, 'wp-block-column' ), 'classes' ),
+			array_column( $this->elements_with_class( $html, 'wp-block-column' ), 'classes' )
 		);
 	}
 
 	/**
-	 * Render cases that stay off the grid: markup and the same markup rendered
-	 * with the grid filters removed.
+	 * A trailing semicolon in a column's style is not doubled.
+	 */
+	public function test_render_joins_an_existing_style_once() {
+		$markup = str_replace( 'style="flex-basis:50%"', 'style="flex-basis:50%; "', $this->columns_markup( [ '50%', '50%' ] ) );
+		$html   = do_blocks( $markup );
+
+		$this->assertSame(
+			[ 'flex-basis:50%;grid-column:span 6', 'flex-basis:50%;grid-column:span 6' ],
+			array_column( $this->elements_with_class( $html, 'wp-block-column' ), 'style' )
+		);
+	}
+
+	/**
+	 * Render cases that stay off the grid.
 	 *
 	 * @return array
 	 */
@@ -179,15 +216,8 @@ class Test_Columns_Grid extends WP_UnitTestCase {
 		$markup = $this->columns_markup( $widths, '', [], $visibility );
 		$html   = do_blocks( $markup );
 
-		remove_filter( 'render_block_data', [ Columns_Grid::class, 'mark_columns' ] );
-		remove_filter( 'render_block_core/columns', [ Columns_Grid::class, 'render_columns' ], 10 );
-		remove_filter( 'render_block_core/column', [ Columns_Grid::class, 'render_column' ], 10 );
-		$untouched = do_blocks( $markup );
-		Columns_Grid::init();
-
-		$this->assertSame( $untouched, $html );
-		$this->assertStringNotContainsString( 'is-newspack-grid', $html );
-		$this->assertStringNotContainsString( 'newspack-grid-span-', $html );
+		$this->assertSame( $this->render_untouched( $markup ), $html );
+		$this->assertStringNotContainsString( 'grid-column', $html );
 	}
 
 	/**
@@ -213,8 +243,7 @@ class Test_Columns_Grid extends WP_UnitTestCase {
 		remove_filter( 'render_block_core/column', $spy, 5 );
 
 		$this->assertSame( [ 9, 3, null, null ], $seen );
-		$this->assertStringNotContainsString( 'newspack-grid-span-', $html );
-		$this->assertStringNotContainsString( 'is-newspack-grid', $html );
+		$this->assertStringNotContainsString( 'grid-column', $html );
 	}
 
 	/**
@@ -227,9 +256,65 @@ class Test_Columns_Grid extends WP_UnitTestCase {
 		$html = do_blocks( $markup );
 		remove_filter( 'newspack_block_theme_columns_grid_spans', '__return_empty_array' );
 
-		$this->assertStringNotContainsString( 'is-newspack-grid', $html );
-		$this->assertStringNotContainsString( 'newspack-grid-span-', $html );
-		$this->assertStringContainsString( 'newspack-grid-span-4', do_blocks( $markup ) );
+		$this->assertStringNotContainsString( 'grid-column', $html );
+		$this->assertSame( [ 4, 8 ], $this->outer_spans( do_blocks( $markup ) ) );
+	}
+
+	/**
+	 * Snapping is on unless the constant turns it off.
+	 */
+	public function test_snapping_is_enabled_by_default() {
+		$this->assertFalse( defined( 'NEWSPACK_BLOCK_THEME_GRID_SNAP' ) );
+		$this->assertTrue( Columns_Grid::is_enabled() );
+	}
+
+	/**
+	 * With snapping off, no Columns block gets spans, a forged span is still
+	 * dropped, and the spans filter is not consulted.
+	 */
+	public function test_switched_off_renders_untouched() {
+		$markup  = $this->columns_markup( [ '72%', '28%' ] );
+		$forged  = str_replace( '<!-- wp:column {"width":"72%"}', '<!-- wp:column {"width":"72%","newspackGridSpan":9}', $markup );
+		$queried = 0;
+		$count   = function ( $spans ) use ( &$queried ) {
+			++$queried;
+			return $spans;
+		};
+
+		add_filter( 'newspack_block_theme_columns_grid_enabled', '__return_false' );
+		add_filter( 'newspack_block_theme_columns_grid_spans', $count );
+		$html        = do_blocks( $markup );
+		$forged_html = do_blocks( $forged );
+		$enabled     = Columns_Grid::is_enabled();
+		remove_filter( 'newspack_block_theme_columns_grid_spans', $count );
+		remove_filter( 'newspack_block_theme_columns_grid_enabled', '__return_false' );
+
+		$this->assertFalse( $enabled );
+		$this->assertSame( 0, $queried );
+		$this->assertSame( $this->render_untouched( $markup ), $html );
+		$this->assertStringNotContainsString( 'grid-column', $forged_html );
+	}
+
+	/**
+	 * With snapping off, the editor script is told not to snap.
+	 */
+	public function test_switched_off_flags_the_editor_script() {
+		wp_register_script( 'editor-script', 'https://example.org/editor.js', [], '1', true );
+		wp_enqueue_script( 'editor-script' );
+
+		Columns_Grid::disable_in_editor();
+		$on = wp_scripts()->get_inline_script_data( 'editor-script', 'before' );
+
+		add_filter( 'newspack_block_theme_columns_grid_enabled', '__return_false' );
+		Columns_Grid::disable_in_editor();
+		remove_filter( 'newspack_block_theme_columns_grid_enabled', '__return_false' );
+		$off = wp_scripts()->get_inline_script_data( 'editor-script', 'before' );
+
+		wp_dequeue_script( 'editor-script' );
+		wp_deregister_script( 'editor-script' );
+
+		$this->assertSame( '', $on );
+		$this->assertStringContainsString( 'window.newspackBlockThemeColumnsGrid = { enabled: false };', $off );
 	}
 
 	/**
@@ -252,35 +337,21 @@ class Test_Columns_Grid extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Each nested Columns block decides for itself, and an outer block's span
-	 * classes only go on its own columns.
+	 * Each nested Columns block decides for itself, and an outer block's spans
+	 * only go on its own columns.
 	 */
-	public function test_nested_columns_each_tag_only_their_own_columns() {
+	public function test_nested_columns_each_set_only_their_own_columns() {
 		$inner_grid = $this->columns_markup( [ '72%', '28%' ], 'inner-grid' );
 		$inner_flex = $this->columns_markup( [ '40%', '40%' ], 'inner-flex' );
 		$outer      = $this->columns_markup( [ '66.66%', '33.33%' ], 'outer', [ 0 => $inner_grid . $inner_flex ] );
 		$html       = do_blocks( $outer );
 
-		$this->assertSame( [ 'newspack-grid-span-8', 'newspack-grid-span-4' ], $this->outer_spans( $html ) );
-
-		$inner_grid_wrapper = $this->elements_with_class( $html, 'inner-grid' );
-		$this->assertContains( 'is-newspack-grid', $inner_grid_wrapper[0]['classes'] );
-
-		$inner_flex_wrapper = $this->elements_with_class( $html, 'inner-flex' );
-		$this->assertNotContains( 'is-newspack-grid', $inner_flex_wrapper[0]['classes'] );
-
-		$columns = $this->elements_with_class( $html, 'wp-block-column' );
-		$spans   = array_map(
-			function ( $column ) {
-				$span = array_values( preg_grep( '/^newspack-grid-span-/', $column['classes'] ) );
-				return $span[0] ?? null;
-			},
-			$columns
-		);
+		$this->assertSame( [ 8, 4 ], $this->outer_spans( $html ) );
 		$this->assertSame(
-			[ 'newspack-grid-span-8', 'newspack-grid-span-9', 'newspack-grid-span-3', null, null, 'newspack-grid-span-4' ],
-			$spans
+			[ 8, 9, 3, null, null, 4 ],
+			array_map( [ $this, 'span_of' ], $this->elements_with_class( $html, 'wp-block-column' ) )
 		);
+		$this->assertNull( $this->elements_with_class( $html, 'inner-grid' )[0]['style'] );
 	}
 
 	/**
@@ -291,11 +362,7 @@ class Test_Columns_Grid extends WP_UnitTestCase {
 		$outer = $this->columns_markup( [ '400px', null ], 'outer', [ 1 => $inner ] );
 		$html  = do_blocks( $outer );
 
-		$outer_wrapper = $this->elements_with_class( $html, 'outer' );
-		$this->assertNotContains( 'is-newspack-grid', $outer_wrapper[0]['classes'] );
-
-		$inner_wrapper = $this->elements_with_class( $html, 'inner' );
-		$this->assertContains( 'is-newspack-grid', $inner_wrapper[0]['classes'] );
-		$this->assertSame( 2, substr_count( $html, 'newspack-grid-span-6' ) );
+		$this->assertSame( [ null, null, 6, 6 ], array_map( [ $this, 'span_of' ], $this->elements_with_class( $html, 'wp-block-column' ) ) );
+		$this->assertSame( 2, substr_count( $html, 'grid-column' ) );
 	}
 }
