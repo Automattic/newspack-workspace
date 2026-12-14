@@ -343,6 +343,21 @@ class Test_Subscribers_Filters extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A subscription on a variation matches its parent's name and its own, as
+	 * the screen's plan filter does: it matches a line item whose product or
+	 * variation carries the name.
+	 */
+	public function test_matches_variation_by_parent_or_own_name() {
+		$users        = $this->seed_export_fixtures()['users'];
+		$subscription = $this->seed_export_variation_fixture( $users['leo'] );
+
+		$this->assertTrue( $this->passes( $subscription, [ 'plan' => [ 'Digital Plus' ] ] ), 'The parent name matches.' );
+		$this->assertTrue( $this->passes( $subscription, [ 'plan' => [ 'Digital Plus - Monthly' ] ] ), 'The variation name matches.' );
+		$this->assertFalse( $this->passes( $subscription, [ 'plan' => [ 'Digital Plus - Annual' ] ] ), "A sibling variation's name does not." );
+		$this->assertFalse( $this->passes( $subscription, [ 'plan_exclude' => [ 'Digital Plus' ] ] ), 'Excluding the parent excludes it.' );
+	}
+
+	/**
 	 * Complimentary and managed-on filters.
 	 */
 	public function test_matches_access_and_managed_on() {

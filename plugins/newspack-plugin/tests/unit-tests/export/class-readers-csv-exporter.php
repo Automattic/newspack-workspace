@@ -336,6 +336,68 @@ class Newspack_Test_Readers_CSV_Exporter extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Filter sets the screen and the export must agree on.
+	 *
+	 * Left out on purpose, as the spec's D4 accepts the export differing there:
+	 * combined subscription filters (the screen matches each filter against the
+	 * reader as a whole, the export against each subscription, so a reader can
+	 * be listed with no rows), and readers listed only through a subscription
+	 * another network site manages (rows only come from this site).
+	 *
+	 * @return array<string,array{0:array}>
+	 */
+	public function data_single_filters(): array {
+		return [
+			'no filters'             => [ [] ],
+			'status active'          => [ [ 'status' => [ 'active' ] ] ],
+			'status cancelled'       => [ [ 'status' => [ 'cancelled' ] ] ],
+			'plan, parent name'      => [ [ 'plan' => [ 'Digital Plus' ] ] ],
+			'plan, variation name'   => [ [ 'plan' => [ 'Digital Plus - Monthly' ] ] ],
+			'plan, group plan'       => [ [ 'plan' => [ 'Team Plan' ] ] ],
+			'plan, never subscribed' => [ [ 'plan' => [ Subscribers_Wizard::NEVER_SUBSCRIBED ] ] ],
+			'plan_exclude'           => [ [ 'plan_exclude' => [ 'Digital Monthly' ] ] ],
+			'complimentary'          => [ [ 'access' => [ 'complimentary' ] ] ],
+			'managed on this site'   => [ [ 'managed_on' => [ Subscribers_Wizard::MANAGED_ON_THIS_SITE ] ] ],
+			'search'                 => [ [ 'search' => 'an' ] ],
+			'name sort'              => [
+				[
+					'orderby' => 'name',
+					'order'   => 'asc',
+				],
+			],
+		];
+	}
+
+	/**
+	 * For one filter at a time, the export lists the readers the screen lists,
+	 * in the screen's order.
+	 *
+	 * @dataProvider data_single_filters
+	 *
+	 * @param array $list_params The Readers screen's params.
+	 */
+	public function test_export_lists_the_readers_the_screen_lists( array $list_params ) {
+		global $wpdb;
+		$users = $this->seed_export_fixtures()['users'];
+		$this->publish_fixture_products();
+		$this->seed_export_variation_fixture( $users['leo'] );
+		// Distinct registration times, so the default sort has one right answer.
+		foreach ( array_values( $users ) as $index => $user_id ) {
+			$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->users, // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.user_meta__wpdb__users -- Sets registration times, which the user API won't.
+				[ 'user_registered' => gmdate( 'Y-m-d H:i:s', strtotime( '2026-01-01 00:00:00 UTC' ) + ( $index * 5 % 13 ) * HOUR_IN_SECONDS ) ],
+				[ 'ID' => $user_id ]
+			);
+		}
+		array_map( 'clean_user_cache', array_values( $users ) );
+
+		$screen_readers = $this->screen_readers( $list_params );
+
+		$this->assertNotEmpty( $screen_readers, 'The screen lists someone, so the comparison means something.' );
+		$this->assertSame( $screen_readers, $this->listed_readers( $this->export_readers( $list_params, 2 ) ) );
+	}
+
+	/**
 	 * The "never subscribed" plan choice keeps a donor's donation rows.
 	 */
 	public function test_never_subscribed_keeps_donation_rows() {

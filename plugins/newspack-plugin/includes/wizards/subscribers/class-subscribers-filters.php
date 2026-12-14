@@ -968,8 +968,10 @@ final class Subscribers_Filters {
 	 * Whether a subscription is on any of the named plans.
 	 *
 	 * A group matches by sanitized plan name, like customer_ids_for_plans(). An
-	 * individual subscription matches when any line item's canonical product is
-	 * one of the products carrying a name.
+	 * individual subscription matches when any line item's product or variation
+	 * is one of the products carrying a name, as the screen's SQL matches
+	 * (Subscribers_Index::line_item_sql()). So a subscription on a variation
+	 * matches its parent's name and its own.
 	 *
 	 * @param \WC_Subscription $subscription The subscription.
 	 * @param string[]         $names        Sanitized plan names.
@@ -985,7 +987,7 @@ final class Subscribers_Filters {
 		$key                               = implode( "\n", $names );
 		$this->plan_product_ids_cache[ $key ] ??= $this->product_ids_for_names( $names );
 		foreach ( $subscription->get_items() as $item ) {
-			if ( in_array( (int) \wcs_get_canonical_product_id( $item ), $this->plan_product_ids_cache[ $key ], true ) ) {
+			if ( array_intersect( [ (int) $item->get_product_id(), (int) $item->get_variation_id() ], $this->plan_product_ids_cache[ $key ] ) ) {
 				return true;
 			}
 		}
