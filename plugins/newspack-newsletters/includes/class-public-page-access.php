@@ -621,6 +621,14 @@ class Public_Page_Access {
 		$wp_query->queried_object    = null;
 		$wp_query->queried_object_id = 0;
 
+		// Core answers a 404 by guessing a permalink from the slug, and for a feed request
+		// `redirect_guess_404_permalink()` finds this newsletter by `post_name` and 301s to a
+		// comment-feed URL built from it. A reader who guesses a slug would then learn from the
+		// redirect alone that a gated newsletter holds it, which is what answering 404 instead
+		// of 401 is here to avoid. The answer below is fixed, so there is nothing to
+		// canonicalize. `redirect_canonical` runs at priority 10, behind this handler.
+		remove_action( 'template_redirect', 'redirect_canonical' );
+
 		status_header( 404 );
 		nocache_headers();
 	}

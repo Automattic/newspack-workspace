@@ -858,6 +858,29 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Refusing a gated comment feed drops core's canonical redirect.
+	 *
+	 * `redirect_guess_404_permalink()` matches a 404 by `post_name`, so left in place it 301s
+	 * to a feed URL built from the gated newsletter's slug. Core answers 200 for a slug that
+	 * belongs to no post, so that redirect would single the gated one out.
+	 *
+	 * `request_comment_feed()` removes `redirect_canonical` itself. This test leaves it
+	 * hooked, since what it checks is that the handler removes it before priority 10.
+	 */
+	public function test_refusing_a_gated_comment_feed_drops_the_canonical_redirect() {
+		$cpt = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		wp_set_current_user( 0 );
+		$this->go_to( '/?p=' . $this->gated_id . '&post_type=' . $cpt . '&feed=rss2' );
+		do_action( 'template_redirect' );
+
+		$this->assertFalse(
+			(bool) has_action( 'template_redirect', 'redirect_canonical' ),
+			'the canonical redirect should be off, so the 404 does not 301 to a slug-built URL'
+		);
+		$this->assertRefusedCommentFeed();
+	}
+
+	/**
 	 * An attachment of a gated newsletter has no comment feed of its own.
 	 *
 	 * The attachment's `link` is built from its parent's permalink, so the document would
