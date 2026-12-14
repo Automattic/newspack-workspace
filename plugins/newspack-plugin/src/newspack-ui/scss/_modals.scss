@@ -339,6 +339,7 @@
 
 .newspack-ui__modal-container .newspack-ui__modal__step {
 	--newspack-ui-modal-step-delay: 0ms;
+	--newspack-ui-modal-outer-width: calc(var(--newspack-ui-modal-width) + 2 * var(--newspack-ui-modal-padding-inline));
 	--newspack-ui-follow-on-delay: calc(var(--newspack-ui-modal-step-delay) + var(--newspack-ui-duration-reveal) / 2);
 
 	display: flex;
