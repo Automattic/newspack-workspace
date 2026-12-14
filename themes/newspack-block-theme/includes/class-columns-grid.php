@@ -40,13 +40,12 @@ final class Columns_Grid {
 	public static function is_enabled(): bool {
 		/**
 		 * Set to false to stop Columns blocks snapping to the theme's
-		 * 12-column grid, on the front end and in the editor.
+		 * 12-column grid, on the front end and in the editor. Changing it does
+		 * not purge cached pages: they keep snapping until they expire, so
+		 * flush the page cache after changing it.
 		 *
 		 * @constant NEWSPACK_BLOCK_THEME_GRID_SNAP
 		 * @type     bool
-		 * Changing it does not purge cached pages: they keep snapping until
-		 * they expire, so flush the page cache after changing it.
-		 *
 		 * @default  true
 		 * @status   draft
 		 *
