@@ -859,6 +859,27 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Group Name is the name the group was given. A group without one gets an
+	 * empty cell, not the product name that other screens show in its place,
+	 * so the column never mixes group names with product names.
+	 */
+	public function test_per_member_unnamed_group_has_no_group_name() {
+		$unnamed_group_owner = $this->create_reader( 'unnamed' );
+		$unnamed_group       = $this->create_full_subscription(
+			[
+				'id'          => 1,
+				'customer_id' => $unnamed_group_owner,
+			]
+		);
+		$unnamed_group->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		$this->assertNotSame( '', Group_Subscription_Settings::get_subscription_settings( $unnamed_group )['name'] );
+
+		$rows = $this->export_per_member_page()->get_prepared_row_data();
+
+		$this->assertSame( [ [ $unnamed_group_owner, 'owner', '' ] ], array_map( fn( $row ) => [ $row['member_id'], $row['access_through'], $row['group_name'] ], $rows ) );
+	}
+
+	/**
 	 * Each per-member row carries its own reader's Last Active. A member with
 	 * no record gets an empty cell, not the owner's date.
 	 */
