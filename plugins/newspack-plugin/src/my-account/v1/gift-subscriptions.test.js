@@ -57,7 +57,13 @@ describe( 'give section after a completed gift checkout', () => {
 	`;
 	const flush = () => new Promise( resolve => setTimeout( resolve, 0 ) );
 
-	const setup = () => {
+	const GIFT = '<div class="modal-checkout-thankyou modal-checkout-thankyou--gift"></div>';
+	const response = rows => ( {
+		ok: true,
+		text: () => Promise.resolve( `<html><body>${ section( rows ) }</body></html>` ),
+	} );
+
+	const setup = ( { complete = true, thankYou = GIFT } = {} ) => {
 		window.history.replaceState( null, '', '/my-account/subscriptions/' );
 		document.body.innerHTML = `${ section(
 			'<tr><td>Old gift</td></tr>'
@@ -68,51 +74,63 @@ describe( 'give section after a completed gift checkout', () => {
 		const frame = document.querySelector( 'iframe' );
 		const container = frame.contentDocument.createElement( 'div' );
 		container.id = 'newspack_modal_checkout_container';
+		container.checkoutComplete = complete;
+		container.innerHTML = thankYou;
 		frame.contentDocument.body.appendChild( container );
 		frame.dispatchEvent( new Event( 'load' ) );
 		return container;
 	};
+	const giveText = () => document.querySelector( '.newspack-my-account__subscriptions--give' ).textContent;
 
 	afterEach( () => {
 		delete global.fetch;
 	} );
 
-	it( 'replaces the section with the fetched markup when the checkout completes', async () => {
-		global.fetch = jest.fn().mockResolvedValue( {
-			ok: true,
-			text: () => Promise.resolve( `<html><body>${ section( '<tr><td>New gift</td></tr>' ) }</body></html>` ),
-		} );
-		const container = setup();
-
-		container.dispatchEvent( new CustomEvent( 'checkout-complete' ) );
+	it( 'replaces the section when the page loads with a completed gift checkout', async () => {
+		global.fetch = jest.fn().mockResolvedValue( response( '<tr><td>New gift</td></tr>' ) );
+		setup();
 		await flush();
 
 		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
-		expect( document.querySelector( '.newspack-my-account__subscriptions--give' ).textContent ).toContain( 'New gift' );
-		expect( document.querySelector( '.newspack-my-account__subscriptions--give' ).textContent ).not.toContain( 'Old gift' );
+		expect( giveText() ).toContain( 'New gift' );
+		expect( giveText() ).not.toContain( 'Old gift' );
+	} );
+
+	it( 'replaces the section when the gift thank-you appears and the checkout completes later', async () => {
+		global.fetch = jest.fn().mockResolvedValue( response( '<tr><td>New gift</td></tr>' ) );
+		const container = setup( { complete: false, thankYou: '' } );
+		container.innerHTML = GIFT;
+		container.dispatchEvent( new CustomEvent( 'checkout-complete' ) );
+		await flush();
+
+		expect( giveText() ).toContain( 'New gift' );
+	} );
+
+	it( 'does not fetch after a completed checkout that is not a gift', async () => {
+		global.fetch = jest.fn();
+		const container = setup( { thankYou: '<div class="modal-checkout-thankyou"></div>' } );
+		container.dispatchEvent( new CustomEvent( 'checkout-complete' ) );
+		await flush();
+
+		expect( global.fetch ).not.toHaveBeenCalled();
 	} );
 
 	it( 'still opens the plan picker from a trigger in the replaced markup', async () => {
-		global.fetch = jest.fn().mockResolvedValue( {
-			ok: true,
-			text: () => Promise.resolve( `<html><body>${ section( '<tr><td>New gift</td></tr>' ) }</body></html>` ),
-		} );
-		const container = setup();
-
-		container.dispatchEvent( new CustomEvent( 'checkout-complete' ) );
+		global.fetch = jest.fn().mockResolvedValue( response( '<tr><td>New gift</td></tr>' ) );
+		setup();
 		await flush();
 		document.querySelector( '[data-newspack-gift-modal]' ).click();
 
 		expect( document.getElementById( 'newspack-my-account__gift-picker' ).getAttribute( 'data-state' ) ).toBe( 'open' );
 	} );
 
-	it( 'leaves the section as it was when the fetch fails', async () => {
-		global.fetch = jest.fn().mockRejectedValue( new Error( 'offline' ) );
-		const container = setup();
-
-		container.dispatchEvent( new CustomEvent( 'checkout-complete' ) );
+	it( 'leaves the section as it was when the response is not ok', async () => {
+		global.fetch = jest.fn().mockResolvedValue( { ...response( '<tr><td>New gift</td></tr>' ), ok: false } );
+		setup();
 		await flush();
 
-		expect( document.querySelector( '.newspack-my-account__subscriptions--give' ).textContent ).toContain( 'Old gift' );
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+		expect( giveText() ).toContain( 'Old gift' );
+		expect( giveText() ).not.toContain( 'New gift' );
 	} );
 } );

@@ -1,7 +1,8 @@
 /**
  * Open the gift plan picker and the "Start gift" confirmation, and the checkout behind a
  * gift recipient's Subscribe button, which the link in the gift's ending email opens. A
- * recipient sent to sign in from the gift link lands with that confirmation open.
+ * recipient sent to sign in from the gift link lands with that confirmation open. Also
+ * refreshes the Give section behind the gift confirmation once a gift checkout completes.
  */
 
 /**
@@ -16,7 +17,7 @@ const CHECKOUT_IFRAME_NAME = 'newspack_modal_checkout_iframe';
 const CHECKOUT_CONTAINER_ID = 'newspack_modal_checkout_container';
 const GIVE_SECTION_SELECTOR = '.newspack-my-account__subscriptions--give';
 
-const watched = new WeakSet< Element >();
+const GIFT_THANK_YOU_SELECTOR = '.modal-checkout-thankyou--gift';
 
 const refreshGiveSection = async () => {
 	try {
@@ -30,7 +31,7 @@ const refreshGiveSection = async () => {
 			current.replaceWith( document.importNode( fetched, true ) );
 		}
 	} catch {
-		// Done still reloads the page.
+		// Closing the completed checkout reloads the page.
 	}
 };
 
@@ -44,15 +45,20 @@ const watchCheckout = ( frame: HTMLIFrameElement ) => {
 	} catch {
 		return;
 	}
-	if ( ! container || watched.has( container ) ) {
+	if ( ! container ) {
 		return;
 	}
-	watched.add( container );
-	if ( container.checkoutComplete ) {
-		refreshGiveSection();
+	const target = container;
+	const refreshAfterGift = () => {
+		if ( target.querySelector( GIFT_THANK_YOU_SELECTOR ) ) {
+			refreshGiveSection();
+		}
+	};
+	if ( target.checkoutComplete ) {
+		refreshAfterGift();
 		return;
 	}
-	container.addEventListener( 'checkout-complete', refreshGiveSection, { once: true } );
+	target.addEventListener( 'checkout-complete', refreshAfterGift, { once: true } );
 };
 
 domReady( () => {
