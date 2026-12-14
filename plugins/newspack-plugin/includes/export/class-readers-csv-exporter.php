@@ -12,8 +12,8 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/class-subscription-rows-exporter.php';
 
 /**
- * Exports the readers Audience > Readers lists, one row per reader per
- * subscription, in the per-member row shape of the subscriptions export.
+ * Exports the readers the Audience > Readers screen lists, one row per reader
+ * per subscription, in the per-member row shape of the subscriptions export.
  *
  * The screen's filters decide which readers are listed (Subscribers_Filters::
  * resolve()), and the filters that describe a subscription decide which of a

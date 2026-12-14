@@ -2563,6 +2563,9 @@ class Subscribers_Wizard extends Wizard {
 	/**
 	 * The data the Readers screen reads as window.newspackSubscribers.
 	 *
+	 * Call it only on the wizard page: it creates a nonce and, for a user who
+	 * may export, reads the export options.
+	 *
 	 * @return array
 	 */
 	public function get_script_data(): array {

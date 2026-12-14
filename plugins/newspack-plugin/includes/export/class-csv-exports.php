@@ -16,7 +16,7 @@ require_once __DIR__ . '/class-user-meta-columns.php';
 /**
  * Batched CSV exports of WooCommerce Subscriptions and WP users, triggered
  * from the admin list tables and exporting the current filtered view, and of
- * the readers Audience > Readers lists, triggered from that screen.
+ * the readers the Audience > Readers screen lists, triggered from that screen.
  *
  * The export is AJAX-stepped (WooCommerce product-exporter style): the
  * browser drives one page per request against wp_ajax_newspack_csv_export,
