@@ -41,6 +41,13 @@ describe( 'runExport', () => {
 		expect( result ).toEqual( { url: 'https://x/dl', notice: '' } );
 	} );
 
+	it( 'rejects with an empty message when a finished run has no download url', async () => {
+		global.fetch.mockResolvedValueOnce( reply( { success: true, data: { step: 'done', url: '' } } ) );
+		await expect( runExport( options ) ).rejects.toThrow( new Error( '' ) );
+		global.fetch.mockResolvedValueOnce( reply( { success: true, data: { step: 'done' } } ) );
+		await expect( runExport( options ) ).rejects.toThrow( new Error( '' ) );
+	} );
+
 	it( 'rejects with the server message', async () => {
 		global.fetch.mockResolvedValueOnce( reply( { success: false, data: { message: 'Nope' } } ) );
 		await expect( runExport( options ) ).rejects.toThrow( 'Nope' );

@@ -6,7 +6,8 @@
 /**
  * WordPress dependencies.
  */
-import { useState } from '@wordpress/element';
+import { speak } from '@wordpress/a11y';
+import { useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { buildQueryString } from '@wordpress/url';
 import {
@@ -34,6 +35,16 @@ interface ExportReadersFlowProps {
 
 const toOptions = ( map: Record< string, string > ) => Object.entries( map ).map( ( [ value, label ] ) => ( { value, label } ) );
 
+/** Screen readers hear progress at the start, then at most once per this many percent. */
+const ANNOUNCE_EVERY = 25;
+
+const progressText = ( percentage: number ) =>
+	sprintf(
+		/* translators: %d: export progress, as a percentage. */
+		__( 'Exporting… %d%%', 'newspack-plugin' ),
+		percentage
+	);
+
 export default function ExportReadersFlow( { view, total, onClose }: ExportReadersFlowProps ) {
 	const config = window.newspackSubscribers?.export;
 	const delimiters = config?.delimiters || {};
@@ -45,6 +56,16 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 	const [ percentage, setPercentage ] = useState( 0 );
 	const [ error, setError ] = useState( '' );
 	const [ notice, setNotice ] = useState( '' );
+	// The last progress step read out, so each step updates the text but not every one is spoken.
+	const announced = useRef( 0 );
+
+	const onProgress = ( value: number ) => {
+		setPercentage( value );
+		if ( value >= announced.current + ANNOUNCE_EVERY ) {
+			announced.current = value - ( value % ANNOUNCE_EVERY );
+			speak( progressText( value ) );
+		}
+	};
 
 	const start = async () => {
 		if ( ! config ) {
@@ -53,6 +74,8 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 		setRunning( true );
 		setPercentage( 0 );
 		setError( '' );
+		announced.current = 0;
+		speak( progressText( 0 ) );
 		const failure = __( 'Export failed. Please try again.', 'newspack-plugin' );
 		try {
 			// The server parses the filters with wp_parse_str, so they must stay array-shaped.
@@ -68,17 +91,16 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 					date_format: dateFormat,
 					date_format_custom: customFormat,
 				} ),
-				onProgress: setPercentage,
+				onProgress,
 			} );
-			if ( ! result.url ) {
-				throw new Error( '' );
-			}
 			// The response is a file attachment, so the page stays put.
 			window.location.href = result.url;
 			if ( result.notice ) {
+				// The notice announces itself.
 				setNotice( result.notice );
 				setRunning( false );
 			} else {
+				speak( __( 'Export complete, downloading…', 'newspack-plugin' ) );
 				onClose();
 			}
 		} catch ( e ) {
@@ -137,21 +159,13 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 						) }
 					</>
 				) }
-				{ running && (
-					<p role="status">
-						{ sprintf(
-							/* translators: %d: export progress, as a percentage. */
-							__( 'Exporting… %d%%', 'newspack-plugin' ),
-							percentage
-						) }
-					</p>
-				) }
+				{ running && <p>{ progressText( percentage ) }</p> }
 				<HStack spacing={ 2 } justify="flex-end">
 					<Button variant={ notice ? 'primary' : 'tertiary' } size="compact" disabled={ running } onClick={ onClose }>
 						{ notice ? __( 'Close', 'newspack-plugin' ) : __( 'Cancel', 'newspack-plugin' ) }
 					</Button>
 					{ ! notice && (
-						<Button variant="primary" size="compact" isBusy={ running } disabled={ running } onClick={ start }>
+						<Button variant="primary" size="compact" isBusy={ running } disabled={ running } accessibleWhenDisabled onClick={ start }>
 							{ __( 'Export', 'newspack-plugin' ) }
 						</Button>
 					) }

@@ -27,8 +27,8 @@ export type RunExportOptions = {
  * the exported set shrank mid-run).
  *
  * Rejects with an Error carrying the server's message. The message is empty
- * when the server sent none or the request itself failed, so callers can fall
- * back to their own localized text.
+ * when the server sent none, the request itself failed, or the run finished
+ * without a download URL, so callers can fall back to their own localized text.
  */
 export async function runExport( options: RunExportOptions ): Promise< { url: string; notice: string } > {
 	const { ajaxUrl, action, nonce, type, listArgs, exportConfig, onProgress } = options;
@@ -59,7 +59,11 @@ export async function runExport( options: RunExportOptions ): Promise< { url: st
 		}
 		const { data } = response;
 		if ( 'done' === data.step ) {
-			return { url: data.url as string, notice: data.notice || '' };
+			// A run with no file to download failed, whatever the server said.
+			if ( ! data.url ) {
+				throw new Error( '' );
+			}
+			return { url: data.url, notice: data.notice || '' };
 		}
 		if ( onProgress && undefined !== data.percentage ) {
 			onProgress( Number( data.percentage ) );

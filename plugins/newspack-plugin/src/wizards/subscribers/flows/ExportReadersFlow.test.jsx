@@ -2,11 +2,13 @@
  * ExportReadersFlow: the filters sent to the export, error and completion handling.
  */
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { speak } from '@wordpress/a11y';
 
 import ExportReadersFlow from './ExportReadersFlow';
 import { runExport } from '../../../csv-export/run-export';
 
 jest.mock( '../../../csv-export/run-export', () => ( { runExport: jest.fn() } ) );
+jest.mock( '@wordpress/a11y', () => ( { speak: jest.fn() } ) );
 
 const VIEW = {
 	type: 'table',
@@ -27,6 +29,7 @@ describe( 'ExportReadersFlow', () => {
 	const originalLocation = window.location;
 	beforeEach( () => {
 		runExport.mockReset();
+		speak.mockClear();
 		window.newspackSubscribers = {
 			canExport: true,
 			export: {
@@ -79,27 +82,20 @@ describe( 'ExportReadersFlow', () => {
 		expect( ( await screen.findAllByText( 'Export failed. Please try again.' ) ).length ).toBeGreaterThan( 0 );
 	} );
 
-	it( 'treats a missing url as a failure', async () => {
-		runExport.mockResolvedValue( { url: '', notice: '' } );
-		renderFlow();
-		exportClick();
-		expect( ( await screen.findAllByText( 'Export failed. Please try again.' ) ).length ).toBeGreaterThan( 0 );
-		expect( window.location.href ).toBe( '' );
-	} );
-
 	it( 'redirects to the download url when done', async () => {
 		runExport.mockResolvedValue( { url: 'http://x/file.csv', notice: '' } );
 		const onClose = renderFlow();
 		exportClick();
 		await waitFor( () => expect( window.location.href ).toBe( 'http://x/file.csv' ) );
 		expect( onClose ).toHaveBeenCalled();
+		expect( speak ).toHaveBeenLastCalledWith( 'Export complete, downloading…' );
 	} );
 
 	it( 'downloads and keeps the warning open when the server sends a notice', async () => {
 		runExport.mockResolvedValue( { url: 'http://x/file.csv', notice: 'Fewer readers than expected.' } );
 		const onClose = renderFlow();
 		exportClick();
-		// The notice also lands in the screen-reader live region, so the text appears twice.
+		// The notice can also land in a screen-reader live region, so look for every copy.
 		expect( ( await screen.findAllByText( 'Fewer readers than expected.' ) ).length ).toBeGreaterThan( 0 );
 		expect( window.location.href ).toBe( 'http://x/file.csv' );
 		expect( onClose ).not.toHaveBeenCalled();
@@ -114,12 +110,34 @@ describe( 'ExportReadersFlow', () => {
 			return new Promise( () => {} );
 		} );
 		renderFlow();
+		const exportButton = screen.getByRole( 'button', { name: 'Export' } );
+		exportButton.focus();
 		exportClick();
 		await waitFor( () => expect( runExport ).toHaveBeenCalled() );
-		expect( screen.getByRole( 'button', { name: 'Export' } ) ).toBeDisabled();
+		// Still focusable, so focus stays on the button while it can't be used.
+		expect( exportButton ).toHaveAttribute( 'aria-disabled', 'true' );
+		expect( exportButton ).not.toHaveAttribute( 'disabled' );
+		expect( exportButton ).toHaveFocus();
+		exportClick();
+		expect( runExport ).toHaveBeenCalledTimes( 1 );
 		expect( screen.getByRole( 'button', { name: 'Cancel' } ) ).toBeDisabled();
 		act( () => onProgress( 40 ) );
 		expect( screen.getByText( 'Exporting… 40%' ) ).toBeInTheDocument();
+	} );
+
+	it( 'announces progress at the start and every quarter, not every step', async () => {
+		let onProgress;
+		runExport.mockImplementation( options => {
+			onProgress = options.onProgress;
+			return new Promise( () => {} );
+		} );
+		renderFlow();
+		exportClick();
+		await waitFor( () => expect( runExport ).toHaveBeenCalled() );
+		[ 10, 20, 30, 45, 55, 60 ].forEach( value => act( () => onProgress( value ) ) );
+		expect( screen.getByText( 'Exporting… 60%' ) ).toBeInTheDocument();
+		const spoken = speak.mock.calls.map( ( [ message ] ) => message );
+		expect( spoken ).toEqual( [ 'Exporting… 0%', 'Exporting… 30%', 'Exporting… 55%' ] );
 	} );
 
 	it( 'cannot be closed while exporting', async () => {
