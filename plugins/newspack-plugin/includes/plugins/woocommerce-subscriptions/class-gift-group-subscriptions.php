@@ -504,8 +504,7 @@ final class Gift_Group_Subscriptions {
 
 	/**
 	 * Keep the giver from managing a group they gave until it is handed over, after which
-	 * they are no longer its customer. Only while the customer is still the one who paid
-	 * for it: an owner an admin sets with Group_Subscription::change_owner() manages it.
+	 * they are no longer its customer.
 	 *
 	 * @param int[]                  $managers     Manager user IDs.
 	 * @param \WC_Subscription|mixed $subscription Group subscription.
@@ -515,12 +514,7 @@ final class Gift_Group_Subscriptions {
 		if ( ! $subscription instanceof \WC_Subscription || ! Gift_Subscriptions::is_gift( $subscription ) || self::is_handed_over( $subscription ) ) {
 			return (array) $managers;
 		}
-		$customer_id = (int) $subscription->get_customer_id();
-		$parent      = $subscription->get_parent();
-		if ( $parent && (int) $parent->get_customer_id() !== $customer_id ) {
-			return (array) $managers;
-		}
-		return array_values( array_diff( array_map( 'intval', (array) $managers ), [ $customer_id ] ) );
+		return array_values( array_diff( array_map( 'intval', (array) $managers ), [ (int) $subscription->get_customer_id() ] ) );
 	}
 
 	/**

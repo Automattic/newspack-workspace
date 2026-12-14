@@ -401,20 +401,23 @@ class Test_Subscribers_Wizard_Group_Endpoint extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A started group gift waiting to be handed to its recipient offers no change of
-	 * owner: the subscription's actions hand it over instead.
+	 * A group gift offers no change of owner, before it starts, once it has started and
+	 * waits to be handed to its recipient, or after: its giver and recipient are recorded
+	 * against its owner.
 	 */
-	public function test_group_gift_waiting_for_hand_over_has_no_owner_change() {
+	public function test_group_gift_has_no_owner_change() {
 		wp_set_current_user( $this->create_reader_user( 'administrator' ) );
 		$group = $this->create_group_subscription( $this->create_reader_user(), 4 );
 		$this->assertTrue( $this->dispatch( $group->get_id() )->get_data()['ownerChangeable'] );
 
 		$group->update_meta_data( Gift_Subscriptions::META_GIFT, '1' );
+		$this->assertFalse( $this->dispatch( $group->get_id() )->get_data()['ownerChangeable'], 'Not started.' );
+
 		$group->update_meta_data( Gift_Subscriptions::META_OPENED, time() );
-		$this->assertFalse( $this->dispatch( $group->get_id() )->get_data()['ownerChangeable'] );
+		$this->assertFalse( $this->dispatch( $group->get_id() )->get_data()['ownerChangeable'], 'Started, waiting to be handed over.' );
 
 		$group->update_meta_data( Gift_Group_Subscriptions::META_GIVER, $this->create_reader_user() );
-		$this->assertTrue( $this->dispatch( $group->get_id() )->get_data()['ownerChangeable'], 'A handed-over gift changes owner like any group.' );
+		$this->assertFalse( $this->dispatch( $group->get_id() )->get_data()['ownerChangeable'], 'Handed over.' );
 	}
 
 	/**

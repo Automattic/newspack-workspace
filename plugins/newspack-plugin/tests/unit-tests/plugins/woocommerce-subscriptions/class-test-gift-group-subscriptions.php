@@ -761,6 +761,35 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A group gift nobody has started can't change owner: the hand-over would record the
+	 * new owner as its giver.
+	 */
+	public function test_changing_the_owner_of_an_unstarted_gift_is_refused() {
+		$gift         = $this->create_waiting_gift();
+		$someone_else = self::factory()->user->create();
+
+		$this->assertWPError( Group_Subscription::change_owner( $gift, $someone_else ) );
+		$this->assertSame( $this->giver_id, (int) $gift->get_customer_id() );
+	}
+
+	/**
+	 * A group gift handed to its recipient can't change owner again: the gift would stay
+	 * the previous recipient's, and the new owner would get no access from it.
+	 */
+	public function test_changing_the_owner_of_a_handed_over_gift_is_refused() {
+		$gift = $this->create_waiting_gift();
+		WCS_Gifting::$recipients[ $gift->get_id() ] = PHP_INT_MAX;
+		Gift_Subscriptions::activate( $gift );
+		WCS_Gifting::$recipients[ $gift->get_id() ] = $this->recipient_id;
+		$this->assertTrue( Group_Subscription::change_owner( $gift, $this->recipient_id ) );
+		$someone_else = self::factory()->user->create();
+
+		$this->assertWPError( Group_Subscription::change_owner( $gift, $someone_else ) );
+		$this->assertSame( $this->recipient_id, (int) $gift->get_customer_id() );
+		$this->assertSame( [ $this->recipient_id ], Group_Subscription::get_managers( $gift ) );
+	}
+
+	/**
 	 * The hand-over action isn't offered for a gift of a plan for one reader.
 	 */
 	public function test_hand_over_action_is_only_for_group_gifts() {

@@ -911,9 +911,10 @@ class Subscribers_Wizard extends Wizard {
 					'canManage'          => current_user_can( 'manage_woocommerce' ),
 					// The owner holds billing, so a group renewing from their payment
 					// method can't change hands here (Group_Subscription::change_owner()).
-					// A started group gift goes to its recipient from the subscription's
-					// actions instead, which removes the giver rather than keeping them.
-					'ownerChangeable'    => ! Group_Subscription::renews_automatically( $subscription ) && ! Gift_Group_Subscriptions::can_hand_over( $subscription ),
+					// Nor can a group gift: its giver and recipient are recorded against
+					// the owner, and a started one goes to its recipient from the
+					// subscription's actions instead.
+					'ownerChangeable'    => ! Group_Subscription::renews_automatically( $subscription ) && ! Gift_Subscriptions::is_gift( $subscription ),
 					// Whether a change of owner keeps the current owner in the group as a
 					// member. An owner who can't be a member (staff) leaves it instead.
 					'ownerStaysAsMember' => (bool) $subscription->get_user_id() && Group_Subscription::is_eligible_member( (int) $subscription->get_user_id() ),

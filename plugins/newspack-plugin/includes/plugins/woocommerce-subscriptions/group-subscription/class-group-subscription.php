@@ -739,6 +739,17 @@ class Group_Subscription {
 		if ( Gift_Group_Subscriptions::can_hand_over( $subscription ) ) {
 			return Gift_Group_Subscriptions::hand_over_to_new_owner( $subscription, $new_owner_id );
 		}
+		if ( Gift_Subscriptions::is_gift( $subscription ) ) {
+			return new \WP_Error(
+				'newspack_group_subscription_change_owner',
+				sprintf(
+					/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
+					__( 'This %s was given as a gift, so its owner can\'t be changed here.', 'newspack-plugin' ),
+					$label
+				),
+				[ 'status' => 409 ]
+			);
+		}
 		if ( self::renews_automatically( $subscription ) ) {
 			return new \WP_Error(
 				'newspack_group_subscription_change_owner',
