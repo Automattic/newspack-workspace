@@ -73,11 +73,12 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 			if ( ! result.url ) {
 				throw new Error( '' );
 			}
+			// The response is a file attachment, so the page stays put.
+			window.location.href = result.url;
 			if ( result.notice ) {
 				setNotice( result.notice );
 				setRunning( false );
 			} else {
-				window.location.href = result.url;
 				onClose();
 			}
 		} catch ( e ) {

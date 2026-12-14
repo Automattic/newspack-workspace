@@ -1,7 +1,7 @@
 /**
  * ExportReadersFlow: the filters sent to the export, error and completion handling.
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 
 import ExportReadersFlow from './ExportReadersFlow';
 import { runExport } from '../../../csv-export/run-export';
@@ -95,14 +95,51 @@ describe( 'ExportReadersFlow', () => {
 		expect( onClose ).toHaveBeenCalled();
 	} );
 
-	it( 'keeps the modal open with the warning when the server sends a notice', async () => {
+	it( 'downloads and keeps the warning open when the server sends a notice', async () => {
 		runExport.mockResolvedValue( { url: 'http://x/file.csv', notice: 'Fewer readers than expected.' } );
 		const onClose = renderFlow();
 		exportClick();
 		// The notice also lands in the screen-reader live region, so the text appears twice.
 		expect( ( await screen.findAllByText( 'Fewer readers than expected.' ) ).length ).toBeGreaterThan( 0 );
+		expect( window.location.href ).toBe( 'http://x/file.csv' );
 		expect( onClose ).not.toHaveBeenCalled();
 		// The modal's own X button shares the name, so the footer Close makes two.
 		expect( screen.getAllByRole( 'button', { name: 'Close' } ) ).toHaveLength( 2 );
+	} );
+
+	it( 'disables the form and shows progress while exporting', async () => {
+		let onProgress;
+		runExport.mockImplementation( options => {
+			onProgress = options.onProgress;
+			return new Promise( () => {} );
+		} );
+		renderFlow();
+		exportClick();
+		await waitFor( () => expect( runExport ).toHaveBeenCalled() );
+		expect( screen.getByRole( 'button', { name: 'Export' } ) ).toBeDisabled();
+		expect( screen.getByRole( 'button', { name: 'Cancel' } ) ).toBeDisabled();
+		act( () => onProgress( 40 ) );
+		expect( screen.getByText( 'Exporting… 40%' ) ).toBeInTheDocument();
+	} );
+
+	it( 'cannot be closed while exporting', async () => {
+		runExport.mockReturnValue( new Promise( () => {} ) );
+		const onClose = renderFlow();
+		exportClick();
+		await waitFor( () => expect( runExport ).toHaveBeenCalled() );
+		fireEvent.keyDown( screen.getByRole( 'dialog' ), { key: 'Escape', code: 'Escape' } );
+		expect( onClose ).not.toHaveBeenCalled();
+	} );
+
+	it( 'sends the custom date format', async () => {
+		runExport.mockResolvedValue( { url: 'http://x/file.csv', notice: '' } );
+		renderFlow();
+		fireEvent.change( screen.getByLabelText( 'Date format' ), { target: { value: 'custom' } } );
+		fireEvent.change( screen.getByLabelText( 'Custom date format' ), { target: { value: 'd.m.Y' } } );
+		exportClick();
+		await waitFor( () => expect( runExport ).toHaveBeenCalled() );
+		const { exportConfig } = runExport.mock.calls[ 0 ][ 0 ];
+		expect( exportConfig ).toContain( 'date_format=custom' );
+		expect( exportConfig ).toContain( 'date_format_custom=d.m.Y' );
 	} );
 } );
