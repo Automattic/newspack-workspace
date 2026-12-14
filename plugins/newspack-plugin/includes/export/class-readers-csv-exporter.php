@@ -22,8 +22,9 @@ require_once __DIR__ . '/class-subscription-rows-exporter.php';
  * filter asks for a kind of subscription; otherwise they get none.
  *
  * Paging is over readers, not rows. Step 1 resolves every matching reader ID,
- * in the screen's order, and writes the list to a file beside the CSV (see
- * get_reader_ids_file_path()); each step then takes its slice of that list.
+ * in the screen's order, a chunk at a time, and writes the list to a file
+ * beside the CSV (see get_reader_ids_file_path()); each step then takes its
+ * slice of that list.
  *
  * Known limit, shared with the screen: subscriptions managed on other network
  * sites come from an index capped at Subscribers_Wizard::FILTER_INCLUDE_CAP
@@ -42,6 +43,13 @@ class Readers_CSV_Exporter extends Subscription_Rows_Exporter {
 	 * user ID, so every line is the same length (see read_reader_ids()).
 	 */
 	const READER_ID_DIGITS = 20;
+
+	/**
+	 * Most reader IDs one user query fetches while step 1 resolves the list
+	 * (see resolve_reader_ids()). Read through `static::`, so a subclass can
+	 * lower it.
+	 */
+	const READER_ID_CHUNK = 10000;
 
 	/**
 	 * Type of export, used in WC filter names.
@@ -121,44 +129,70 @@ class Readers_CSV_Exporter extends Subscription_Rows_Exporter {
 
 	/**
 	 * The IDs of the readers the screen lists for this run's params, in the
-	 * screen's order, with no cap.
+	 * screen's order, with no cap, one chunk at a time.
+	 *
+	 * Each user query fetches READER_ID_CHUNK IDs, and the caller writes each
+	 * chunk out before the next is fetched, so a large site's list is never in
+	 * memory whole. One unpaged query would be: the database layer keeps every
+	 * row as an object, about 100 MB per 200,000 readers, which runs a 256 MB
+	 * request out of memory well before a million. For the same reason the
+	 * queries stay out of the object cache.
 	 *
 	 * The filters' include and exclude sets are applied here in PHP rather
 	 * than passed to the user query: uncapped, they can hold every reader on
 	 * a large site, and an `IN()` or `NOT IN()` clause that size is slow to
 	 * build and can pass the database's packet limit.
 	 *
-	 * @return int[]
+	 * @return \Generator<int,int[]> Lists of reader IDs, in export order.
 	 */
-	protected function resolve_reader_ids(): array {
+	protected function resolve_reader_ids(): \Generator {
 		// The index memoizes per request, as the screen's endpoints reset it.
 		Subscribers_Index::reset();
 		[ $include, $exclude ] = $this->filters()->resolve( $this->list_params );
 		if ( [] === $include ) {
-			return [];
+			return;
 		}
 
-		$query_args = Subscribers_Filters::reader_query_args( $this->list_params ) + [
-			'fields'      => 'ID',
-			'number'      => -1,
-			'count_total' => false,
+		$query_args   = Subscribers_Filters::reader_query_args( $this->list_params ) + [
+			'fields'        => 'ID',
+			'number'        => static::READER_ID_CHUNK,
+			'count_total'   => false,
+			'cache_results' => false,
 		];
-		// Hooked around this one query, as the screen does.
-		$order_by_shown_name = [ Subscribers_Filters::class, 'order_by_shown_name' ];
-		if ( ! empty( $query_args['newspack_order_by_shown_name'] ) ) {
-			\add_action( 'pre_user_query', $order_by_shown_name );
+		$sort_by_name = ! empty( $query_args['newspack_order_by_shown_name'] );
+		// Chunks page by offset, which needs a total order, or a reader can land
+		// in two chunks or in none. The screen sorts on one column, so readers
+		// who registered in the same second come back in no set order; the ID
+		// settles it, in the same direction. The name sort already breaks ties
+		// by ID (Subscribers_Filters::order_by_shown_name()).
+		if ( ! $sort_by_name ) {
+			$query_args['orderby'] = [
+				$query_args['orderby'] => $query_args['order'],
+				'ID'                   => $query_args['order'],
+			];
 		}
-		$user_ids = array_map( 'intval', ( new \WP_User_Query( $query_args ) )->get_results() );
-		\remove_action( 'pre_user_query', $order_by_shown_name );
 
-		$included = null === $include ? null : array_flip( $include );
-		$excluded = array_flip( $exclude );
-		return array_values(
-			array_filter(
-				$user_ids,
-				fn( $user_id ) => ( null === $included || isset( $included[ $user_id ] ) ) && ! isset( $excluded[ $user_id ] )
-			)
-		);
+		$included            = null === $include ? null : array_flip( $include );
+		$excluded            = array_flip( $exclude );
+		$order_by_shown_name = [ Subscribers_Filters::class, 'order_by_shown_name' ];
+		$page                = 0;
+		do {
+			++$page;
+			// Hooked around each chunk's one query, as the screen does around its one.
+			if ( $sort_by_name ) {
+				\add_action( 'pre_user_query', $order_by_shown_name );
+			}
+			$user_ids = ( new \WP_User_Query( [ 'paged' => $page ] + $query_args ) )->get_results();
+			\remove_action( 'pre_user_query', $order_by_shown_name );
+			$fetched = count( $user_ids );
+
+			yield array_values(
+				array_filter(
+					array_map( 'intval', $user_ids ),
+					fn( $user_id ) => ( null === $included || isset( $included[ $user_id ] ) ) && ! isset( $excluded[ $user_id ] )
+				)
+			);
+		} while ( $fetched >= static::READER_ID_CHUNK );
 	}
 
 	/**
@@ -174,15 +208,14 @@ class Readers_CSV_Exporter extends Subscription_Rows_Exporter {
 		$this->total_rows        = 0;
 
 		if ( 1 === $this->get_page() ) {
-			$reader_ids = $this->resolve_reader_ids();
-			if ( ! $this->write_reader_ids( $reader_ids ) ) {
+			$page = $this->write_reader_ids( $this->resolve_reader_ids() );
+			if ( null === $page ) {
 				// No list, no run: write nothing and let expects_written_rows()
 				// report the file as unwritable.
 				$this->reader_ids_unwritable = true;
 				return;
 			}
-			$total = count( $reader_ids );
-			$slice = array_slice( $reader_ids, 0, $this->get_limit() );
+			[ $total, $slice ] = $page;
 		} else {
 			$page = $this->read_reader_ids( ( $this->get_page() - 1 ) * $this->get_limit(), $this->get_limit() );
 			if ( null === $page ) {
@@ -243,19 +276,45 @@ class Readers_CSV_Exporter extends Subscription_Rows_Exporter {
 	}
 
 	/**
-	 * Write the run's reader IDs, one per line, zero-padded to one length.
+	 * Write the run's reader IDs as they are resolved, one per line,
+	 * zero-padded to one length, and keep step 1's slice.
 	 *
-	 * @param int[] $reader_ids Reader IDs, in export order.
-	 * @return bool Whether the file was written.
+	 * Each chunk is written before the next is fetched, so only one chunk is
+	 * in memory at a time. A failed write at any chunk removes the partial
+	 * file and fails the whole list.
+	 *
+	 * @param iterable $chunks Lists of reader IDs (int[]), in export order.
+	 * @return array{0:int,1:int[]}|null The reader count and step 1's slice, or null when the file could not be written.
 	 */
-	private function write_reader_ids( array $reader_ids ): bool {
-		$lines = '';
-		foreach ( $reader_ids as $reader_id ) {
-			$lines .= str_pad( (string) $reader_id, self::READER_ID_DIGITS, '0', STR_PAD_LEFT ) . "\n";
-		}
+	private function write_reader_ids( iterable $chunks ): ?array {
+		$path = $this->get_reader_ids_file_path();
 		// Direct file ops are fine here: the path is under uploads.
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_file_put_contents
-		return false !== file_put_contents( $this->get_reader_ids_file_path(), $lines );
+		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fwrite, WordPress.WP.AlternativeFunctions.file_system_operations_fclose, WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_fwrite, WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_unlink
+		$handle = fopen( $path, 'w' );
+		if ( ! $handle ) {
+			return null;
+		}
+		$total = 0;
+		$slice = [];
+		$limit = $this->get_limit();
+		foreach ( $chunks as $reader_ids ) {
+			$lines = '';
+			foreach ( $reader_ids as $reader_id ) {
+				$lines .= str_pad( (string) $reader_id, self::READER_ID_DIGITS, '0', STR_PAD_LEFT ) . "\n";
+			}
+			if ( strlen( $lines ) !== fwrite( $handle, $lines ) ) {
+				fclose( $handle );
+				unlink( $path );
+				return null;
+			}
+			$total += count( $reader_ids );
+			if ( count( $slice ) < $limit ) {
+				$slice = array_merge( $slice, array_slice( $reader_ids, 0, $limit - count( $slice ) ) );
+			}
+		}
+		fclose( $handle );
+		// phpcs:enable
+		return [ $total, $slice ];
 	}
 
 	/**

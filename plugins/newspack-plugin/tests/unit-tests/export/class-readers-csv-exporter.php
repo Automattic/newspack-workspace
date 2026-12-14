@@ -73,14 +73,15 @@ class Newspack_Test_Readers_CSV_Exporter extends WP_UnitTestCase {
 	/**
 	 * Run one export step with a new exporter, as each AJAX request does.
 	 *
-	 * @param string $filename    The run's filename.
-	 * @param array  $list_params The Readers screen's params.
-	 * @param int    $step        Step number.
-	 * @param int    $limit       Readers per step.
+	 * @param string $filename       The run's filename.
+	 * @param array  $list_params    The Readers screen's params.
+	 * @param int    $step           Step number.
+	 * @param int    $limit          Readers per step.
+	 * @param string $exporter_class The exporter class, or a subclass with a smaller chunk size.
 	 * @return Readers_CSV_Exporter The exporter, after the step.
 	 */
-	private function run_step( string $filename, array $list_params, int $step, int $limit ): Readers_CSV_Exporter {
-		$exporter = new Readers_CSV_Exporter();
+	private function run_step( string $filename, array $list_params, int $step, int $limit, string $exporter_class = Readers_CSV_Exporter::class ): Readers_CSV_Exporter {
+		$exporter = new $exporter_class();
 		$exporter->set_filename( $filename );
 		$exporter->set_list_params( $list_params );
 		$exporter->set_export_config( [] );
@@ -387,6 +388,77 @@ class Newspack_Test_Readers_CSV_Exporter extends WP_UnitTestCase {
 
 		$this->assertSame( [ $users['grace'] ], $this->screen_readers( [ 'search' => 'gr' ] ) );
 		$this->assertSame( [ $users['grace'] ], $this->listed_readers( $this->export_readers( [ 'search' => 'gr' ] ) ) );
+	}
+
+	/**
+	 * Step 1 fetches reader IDs a chunk at a time, so a large site's list is
+	 * never in memory whole, and the chunks join up in the screen's order.
+	 */
+	public function test_ids_fetched_in_chunks_keep_list_order() {
+		global $wpdb;
+		$users = $this->seed_export_fixtures()['users'];
+		// Registration times in an order unlike creation order, so the default sort has one right answer.
+		foreach ( array_values( $users ) as $index => $user_id ) {
+			$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->users, // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.user_meta__wpdb__users -- Sets registration times, which the user API won't.
+				[ 'user_registered' => gmdate( 'Y-m-d H:i:s', strtotime( '2026-01-01 00:00:00 UTC' ) + ( $index * 5 % 13 ) * HOUR_IN_SECONDS ) ],
+				[ 'ID' => $user_id ]
+			);
+		}
+		// With no display name the screen shows the email, so erin sorts last by name, where display_name alone would put her first.
+		$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->users, // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.user_meta__wpdb__users -- Clears a display name, which the user API won't.
+			[
+				'display_name' => '',
+				'user_email'   => 'zed@example.test',
+			],
+			[ 'ID' => $users['erin'] ]
+		);
+		array_map( 'clean_user_cache', array_values( $users ) );
+
+		$chunked = get_class(
+			new class() extends Readers_CSV_Exporter {
+				const READER_ID_CHUNK = 2;
+			}
+		);
+		$chunk_queries = [];
+		add_action(
+			'pre_user_query',
+			function ( $query ) use ( &$chunk_queries ) {
+				if ( 2 === $query->query_vars['number'] ) {
+					$chunk_queries[] = $query->query_vars;
+				}
+			}
+		);
+
+		foreach ( [
+			'default sort' => [],
+			'name sort'    => [
+				'orderby' => 'name',
+				'order'   => 'asc',
+			],
+		] as $sort => $params ) {
+			$chunk_queries = [];
+			$first         = $this->run_step( CSV_Exports::generate_export_filename( 'readers' ), $params, 1, 100, $chunked );
+			$total         = $first->get_mock_total_rows();
+			$reader_ids    = $this->sidecar_ids( $first );
+
+			$this->assertCount( intdiv( $total, 2 ) + 1, $chunk_queries, "$sort: two at a time, until a chunk comes back short." );
+			$this->assertSame( [ false ], array_values( array_unique( array_column( $chunk_queries, 'cache_results' ) ) ), "$sort: the list stays out of the object cache." );
+			$this->assertCount( $total, $reader_ids, "$sort: the file holds one line per reader." );
+			$this->assertSame( $this->screen_readers( $params ), $reader_ids, "$sort: the chunks join up in the screen's order." );
+			$this->assertSame( $reader_ids, $this->listed_readers( $this->read_rows( $first ) ) );
+		}
+
+		// Readers who registered in the same second have no order on the screen, so the export settles it by ID, newest first like the sort.
+		foreach ( array_values( $users ) as $user_id ) {
+			$wpdb->update( $wpdb->users, [ 'user_registered' => '2026-01-01 00:00:00' ], [ 'ID' => $user_id ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPressVIPMinimum.Variables.RestrictedVariables.user_meta__wpdb__users
+		}
+		$tied = $this->sidecar_ids( $this->run_step( CSV_Exports::generate_export_filename( 'readers' ), [], 1, 100, $chunked ) );
+		$this->assertEqualsCanonicalizing( $this->screen_readers( [] ), $tied, 'Every reader once, none lost between chunks.' );
+		$by_id_desc = $tied;
+		rsort( $by_id_desc );
+		$this->assertSame( $by_id_desc, $tied );
 	}
 
 	/**
