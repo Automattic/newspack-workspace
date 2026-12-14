@@ -298,6 +298,7 @@ class Starter_Content {
 	 */
 	public static function initialize_theme() {
 		$result = Theme_Manager::install_activate_theme();
+		// The install also errors when file mods are disallowed, which is fine if the theme is already there.
 		if ( is_wp_error( $result ) && ! wp_get_theme( 'newspack-theme' )->exists() ) {
 			return $result;
 		}
