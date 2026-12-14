@@ -121,7 +121,7 @@ const PromptSettingsDrawer = ( { isOpen, prompt, disabled, onClose, updatePopup 
 						onChange={ value => {
 							setPromptConfig( { options: { overlay_size: value } } );
 						} }
-						options={ overlaySizesForPopups() }
+						options={ overlaySizesForPopups( promptConfig.options.overlay_size ) }
 						value={ promptConfig.options.overlay_size }
 					/>
 				) }
