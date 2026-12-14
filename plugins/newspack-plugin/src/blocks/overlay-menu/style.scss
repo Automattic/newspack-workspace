@@ -98,6 +98,8 @@
 
 	// Full-screen panel fades in without a directional slide.
 	&--full-screen {
+		--wp--style--global--content-size: var( --wp--custom--width--xx-large, 1216px );
+
 		left: 0;
 		max-width: 100%;
 		opacity: 0;
@@ -174,6 +176,7 @@
 	&--width--medium  { @include panel-width( --wp--custom--width--medium, 592px ); }
 	&--width--large   { @include panel-width( --wp--custom--width--large, 800px ); }
 	&--width--x-large { @include panel-width( --wp--custom--width--x-large, 904px ); }
+	&--width--xx-large { @include panel-width( --wp--custom--width--xx-large, 1216px ); }
 }
 
 // ─── Scrim ────────────────────────────────────────────────────────────────────
