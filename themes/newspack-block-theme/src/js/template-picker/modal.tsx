@@ -34,9 +34,15 @@ interface TemplatePickerModalProps {
 	onClose: () => void;
 }
 
+const makeInert = ( element: HTMLDivElement | null ) => {
+	if ( element ) {
+		element.inert = true;
+	}
+};
+
 function TemplatePreview( { blocks }: { blocks: Block[] } ) {
 	return (
-		<div className="newspack-block-theme-template-picker__preview" aria-hidden="true">
+		<div className="newspack-block-theme-template-picker__preview" aria-hidden="true" ref={ makeInert }>
 			<BlockPreview.Async placeholder={ <Skeleton className="newspack-block-theme-template-picker__placeholder" /> }>
 				<BlockPreview blocks={ blocks } viewportWidth={ 1200 } />
 			</BlockPreview.Async>

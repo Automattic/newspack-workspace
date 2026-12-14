@@ -110,4 +110,18 @@ describe( 'TemplatePickerModal', () => {
 		fireEvent.click( screen.getByRole( 'button', { name: 'Use Template' } ) );
 		expect( mockEditPost ).toHaveBeenCalledWith( { template: 'zz-custom-wide' } );
 	} );
+
+	it( 'keeps previews out of the tab order and the accessibility tree', async () => {
+		renderModal();
+		await act( () => Promise.resolve() );
+		const previews = document.querySelectorAll( '.newspack-block-theme-template-picker__preview' );
+		expect( previews ).toHaveLength( options.length );
+		previews.forEach( preview => {
+			expect( preview.inert ).toBe( true );
+			expect( preview ).toHaveAttribute( 'aria-hidden', 'true' );
+		} );
+		document.querySelectorAll( 'iframe' ).forEach( iframe => {
+			expect( iframe.closest( '.newspack-block-theme-template-picker__preview' )?.inert ).toBe( true );
+		} );
+	} );
 } );
