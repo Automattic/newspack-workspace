@@ -83,6 +83,7 @@ class Public_Page_Access {
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'restrict_comment_reads' ], 10, 3 );
 		add_filter( 'rest_comment_query', [ __CLASS__, 'restrict_comment_collection_reads' ], 10, 2 );
 		add_filter( 'comment_feed_where', [ __CLASS__, 'restrict_comment_feed_reads' ], 10, 1 );
+		add_filter( 'comments_open', [ __CLASS__, 'close_comments_on_gated_newsletter' ], 10, 2 );
 		add_action( 'added_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
 		add_action( 'updated_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
 		add_action( 'deleted_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
@@ -525,6 +526,57 @@ class Public_Page_Access {
 			\Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
 			'is_public'
 		);
+	}
+
+	/**
+	 * Closes comments on a newsletter with no public page.
+	 *
+	 * Creation is what this closes, and it closes both doors that make a comment, because
+	 * core consults `comments_open()` on each: `wp_handle_comment_submission()` refuses
+	 * with `comment_closed`, and `WP_REST_Comments_Controller::create_item_permissions_check()`
+	 * with `rest_comment_closed`. Gating the REST route alone would leave the form door
+	 * open, and a comment made through either one carries a `link` built from the
+	 * permalink, which holds the slug, which is the subject line.
+	 *
+	 * The setting that turns comments on reads "Allow comments to be enabled for public
+	 * Newsletters", so closed comments on a newsletter with no public page is what
+	 * publishers have already been told.
+	 *
+	 * @param bool $open    Whether the post is open for comments.
+	 * @param int  $post_id Post ID.
+	 *
+	 * @return bool Whether the post is open for comments.
+	 */
+	public static function close_comments_on_gated_newsletter( $open, $post_id ): bool {
+		// Already closed: there is nothing to take away, and this keeps the meta read off
+		// every post in a loop.
+		if ( ! $open ) {
+			return (bool) $open;
+		}
+
+		$subject = get_post( $post_id );
+		if ( ! $subject instanceof \WP_Post ) {
+			return (bool) $open;
+		}
+
+		// An attachment's `link` is built from its parent's permalink, which is why
+		// `restrict_item_reads()` walks the parent too. One hop: core does not nest
+		// attachments, and nothing here creates such a chain.
+		if ( 'attachment' === $subject->post_type ) {
+			$parent_id = (int) wp_get_post_parent_id( $subject );
+			if ( ! $parent_id ) {
+				return (bool) $open;
+			}
+			$subject = get_post( $parent_id );
+		}
+
+		if ( ! $subject instanceof \WP_Post || ! self::is_gated_newsletter( $subject ) ) {
+			return (bool) $open;
+		}
+
+		// Whoever may read every newsletter keeps them open, so an editor can still
+		// moderate and reply.
+		return self::can_read_every_newsletter() ? (bool) $open : false;
 	}
 
 	/**

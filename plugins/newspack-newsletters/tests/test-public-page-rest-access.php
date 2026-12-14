@@ -972,4 +972,154 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 			'comment-queries caching is not live here, so the cache assertions in this test prove nothing'
 		);
 	}
+
+	/**
+	 * Opens comments on a post, which `make_newsletter()` leaves at the site default.
+	 *
+	 * @param int $post_id Post ID.
+	 */
+	private function open_comments( $post_id ) {
+		wp_update_post(
+			[
+				'ID'             => $post_id,
+				'comment_status' => 'open',
+			]
+		);
+		$this->assertTrue(
+			comments_open( $post_id ) || ! current_user_can( 'edit_posts' ),
+			'the fixture should start with comments open'
+		);
+	}
+
+	/**
+	 * A reader cannot create a comment on a newsletter with no public page, through
+	 * either of the two doors that make one.
+	 */
+	public function test_a_reader_cannot_comment_on_a_gated_newsletter() {
+		$gated = $this->make_newsletter( 'Embargoed merger talks', false );
+		$this->open_comments( $gated );
+
+		$subscriber = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		wp_set_current_user( $subscriber );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/comments' );
+		$request->set_param( 'post', $gated );
+		$request->set_param( 'content', 'Is this true?' );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 403, $response->get_status(), 'the REST route should refuse' );
+		$this->assertSame( 'rest_comment_closed', $response->as_error()->get_error_code() );
+		$this->assertStringNotContainsString(
+			'embargoed-merger-talks',
+			(string) wp_json_encode( $response->get_data() ),
+			'the refusal must not carry the slug, which is the subject line'
+		);
+
+		// The form door, which `wp-comments-post.php` runs and no REST gate covers.
+		$submitted = wp_handle_comment_submission(
+			[
+				'comment_post_ID' => $gated,
+				'comment'         => 'Is this true?',
+			]
+		);
+		$this->assertWPError( $submitted, 'the form door should refuse too' );
+		$this->assertSame( 'comment_closed', $submitted->get_error_code() );
+
+		$this->assertSame(
+			0,
+			(int) get_comments(
+				[
+					'post_id' => $gated,
+					'count'   => true,
+				]
+			),
+			'neither door should have left a comment behind'
+		);
+	}
+
+	/**
+	 * A public newsletter still takes comments.
+	 */
+	public function test_a_public_newsletter_still_takes_comments() {
+		$public = $this->make_newsletter( 'Public weekly roundup', true );
+		$this->open_comments( $public );
+
+		$subscriber = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		wp_set_current_user( $subscriber );
+
+		$this->assertTrue( comments_open( $public ), 'comments should stay open on a public newsletter' );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/comments' );
+		$request->set_param( 'post', $public );
+		$request->set_param( 'content', 'Good issue.' );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 201, $response->get_status(), 'the gate should leave a public newsletter alone' );
+	}
+
+	/**
+	 * Whoever can read every newsletter keeps comments open on a gated one, so an editor
+	 * can still moderate and reply.
+	 */
+	public function test_an_editor_can_still_comment_on_a_gated_newsletter() {
+		$gated = $this->make_newsletter( 'Embargoed merger talks', false );
+		$this->open_comments( $gated );
+
+		$editor = self::factory()->user->create( [ 'role' => 'editor' ] );
+		wp_set_current_user( $editor );
+
+		$this->assertTrue( comments_open( $gated ), 'an editor should still see comments as open' );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/comments' );
+		$request->set_param( 'post', $gated );
+		$request->set_param( 'content', 'Noting the embargo date.' );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 201, $response->get_status(), 'an editor should still be able to comment' );
+	}
+
+	/**
+	 * An attachment of a gated newsletter takes no comments either: its own permalink is
+	 * built from the parent's, so a comment on it would carry the newsletter's slug.
+	 */
+	public function test_an_attachment_of_a_gated_newsletter_takes_no_comments() {
+		$gated      = $this->make_newsletter( 'Embargoed merger talks', false );
+		$attachment = self::factory()->attachment->create(
+			[
+				'post_parent'    => $gated,
+				'post_title'     => 'Embargo chart',
+				'comment_status' => 'open',
+			]
+		);
+
+		$subscriber = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		wp_set_current_user( $subscriber );
+
+		$this->assertFalse( comments_open( $attachment ), 'the attachment should take no comments' );
+
+		$submitted = wp_handle_comment_submission(
+			[
+				'comment_post_ID' => $attachment,
+				'comment'         => 'Which quarter is this?',
+			]
+		);
+		$this->assertWPError( $submitted, 'the attachment door should refuse' );
+	}
+
+	/**
+	 * The gate leaves every other post type alone.
+	 */
+	public function test_an_ordinary_post_still_takes_comments() {
+		$post = self::factory()->post->create(
+			[
+				'post_status'    => 'publish',
+				'post_title'     => 'An ordinary article',
+				'comment_status' => 'open',
+			]
+		);
+
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
+
+		$this->assertTrue( comments_open( $post ), 'an ordinary post should be untouched' );
+	}
 }
