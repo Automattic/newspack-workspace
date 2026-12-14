@@ -42,6 +42,14 @@
 	.editor-styles-wrapper[data-block-theme][data-overlay-size="full-width"] & {
 		max-width: var(--wp--custom--width--xx-large, #{gate.$block-theme-size__full-width});
 	}
+	.editor-styles-wrapper[data-block-theme][data-overlay-size="large"] &:not(.alignwide, .alignfull),
+	.editor-styles-wrapper[data-block-theme][data-overlay-size="full-width"] &:not(.alignwide, .alignfull) {
+		max-width: var(--wp--custom--width--medium, #{gate.$block-theme-size__medium});
+	}
+}
+
+.editor-styles-wrapper[data-block-theme] {
+	--wp--style--global--content-size: var(--wp--custom--width--medium, #{gate.$block-theme-size__medium});
 }
 
 .newspack-content-gate-style-selector {
