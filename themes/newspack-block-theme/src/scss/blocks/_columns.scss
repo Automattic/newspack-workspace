@@ -43,7 +43,7 @@
 		}
 	}
 
-	&:has(> .wp-block-column[style*="grid-column"]) {
+	&:has(> .wp-block-column[style*="grid-column:span"], > .wp-block-column[style*="grid-column: span"]) {
 		@include sass-utils.media(large) {
 			display: grid;
 			grid-template-columns: repeat(12, minmax(0, 1fr));

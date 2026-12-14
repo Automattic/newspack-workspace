@@ -44,6 +44,9 @@ final class Columns_Grid {
 		 *
 		 * @constant NEWSPACK_BLOCK_THEME_GRID_SNAP
 		 * @type     bool
+		 * Changing it does not purge cached pages: they keep snapping until
+		 * they expire, so flush the page cache after changing it.
+		 *
 		 * @default  true
 		 * @status   draft
 		 *
@@ -64,7 +67,7 @@ final class Columns_Grid {
 	 * Tell the editor script not to snap when snapping is off.
 	 */
 	public static function disable_in_editor(): void {
-		if ( self::is_enabled() || ! \wp_script_is( 'editor-script', 'enqueued' ) ) {
+		if ( ! \wp_script_is( 'editor-script', 'enqueued' ) || self::is_enabled() ) {
 			return;
 		}
 		\wp_add_inline_script( 'editor-script', 'window.newspackBlockThemeColumnsGrid = { enabled: false };', 'before' );

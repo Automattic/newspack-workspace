@@ -235,8 +235,8 @@ class Test_Columns_Grid extends WP_UnitTestCase {
 		do_blocks( $markup );
 
 		$forged = str_replace(
-			[ '<!-- wp:columns -->', '<!-- wp:column {"width":"72%"}' ],
-			[ '<!-- wp:columns {"newspackGrid":true} -->', '<!-- wp:column {"width":"72%","newspackGridSpan":1}' ],
+			'<!-- wp:column {"width":"72%"}',
+			'<!-- wp:column {"width":"72%","newspackGridSpan":1}',
 			$this->columns_markup( [ '72%', '28px' ] )
 		);
 		$html   = do_blocks( $forged );
@@ -247,7 +247,7 @@ class Test_Columns_Grid extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A site can opt out of snapping, and the block renders as flex.
+	 * Emptying the spans filter keeps that Columns block on flex.
 	 */
 	public function test_spans_filter_can_keep_columns_on_flex() {
 		$markup = $this->columns_markup( [ '33.33%', '66.66%' ] );
@@ -264,8 +264,25 @@ class Test_Columns_Grid extends WP_UnitTestCase {
 	 * Snapping is on unless the constant turns it off.
 	 */
 	public function test_snapping_is_enabled_by_default() {
-		$this->assertFalse( defined( 'NEWSPACK_BLOCK_THEME_GRID_SNAP' ) );
+		if ( defined( 'NEWSPACK_BLOCK_THEME_GRID_SNAP' ) ) {
+			$this->markTestSkipped( 'NEWSPACK_BLOCK_THEME_GRID_SNAP is already defined.' );
+		}
 		$this->assertTrue( Columns_Grid::is_enabled() );
+	}
+
+	/**
+	 * Defining the constant as false turns snapping off.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_constant_switches_snapping_off() {
+		define( 'NEWSPACK_BLOCK_THEME_GRID_SNAP', false );
+
+		$html = do_blocks( $this->columns_markup( [ '72%', '28%' ] ) );
+
+		$this->assertFalse( Columns_Grid::is_enabled() );
+		$this->assertStringNotContainsString( 'grid-column', $html );
 	}
 
 	/**
