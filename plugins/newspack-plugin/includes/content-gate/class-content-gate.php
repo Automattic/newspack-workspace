@@ -2338,7 +2338,9 @@ class Content_Gate {
 	 *
 	 * Everything the register holds, for the same reason: a paywall layout's
 	 * checkout button enqueues the modal checkout as it renders, and a list
-	 * written here would leave that button with nothing behind it. What the gate
+	 * written here would leave that button with nothing behind it. The script is
+	 * half of what that button needs; get_gate_footer_markup() carries the rest.
+	 * What the gate
 	 * stages carries a chain of its own, the registration block's script depending
 	 * on the reader activation library, which depends on the shared modules and,
 	 * where a site has a captcha configured, on the reCAPTCHA client.
@@ -2360,6 +2362,51 @@ class Content_Gate {
 		self::stage_gate_assets();
 
 		return self::print_from_register( \wp_scripts() );
+	}
+
+	/**
+	 * The markup the gate's own render left for the page footer.
+	 *
+	 * The companion to get_gate_script_tags(), spliced into the same place and
+	 * ahead of it. A paywall layout's checkout button enqueues the modal checkout
+	 * as it renders, and `Modal_Checkout` prints the dialog that modal is built
+	 * around on `wp_footer`. On a document assembled without that hook the script
+	 * arrives, looks for the dialog, finds nothing and returns before it binds
+	 * anything, which leaves the button's form to submit on its own: the form
+	 * carries no `action` and no `method`, and the product id travels in a
+	 * `data-checkout` attribute that only the script reads, so a press is a GET
+	 * back to the page the reader is already on, and `process_checkout_request()`
+	 * returns at its missing-product guard. The reader gets the gate again.
+	 *
+	 * Both renderers decide for themselves whether they have anything to say.
+	 * `render_modal_markup()` returns unless a checkout button asked for the
+	 * modal, and `render_variation_selection()` emits a dialog only for a product
+	 * with variations to pick, so a gate holding no checkout produces ''.
+	 *
+	 * @return string The markup, or '' when the gate's render asked for none.
+	 */
+	public static function get_gate_footer_markup(): string {
+		if ( ! self::is_gating_active() ) {
+			return '';
+		}
+
+		// Ships in this plugin, so the guard is about load order: this is called
+		// from another plugin's filter, partway through a render.
+		if ( ! class_exists( 'Newspack_Blocks\Modal_Checkout' ) ) {
+			return '';
+		}
+
+		$level = ob_get_level();
+		ob_start();
+		try {
+			\Newspack_Blocks\Modal_Checkout::render_modal_markup();
+			\Newspack_Blocks\Modal_Checkout::render_variation_selection();
+			return (string) ob_get_clean();
+		} finally {
+			while ( ob_get_level() > $level ) {
+				ob_end_clean();
+			}
+		}
 	}
 
 	/**

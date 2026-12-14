@@ -370,9 +370,14 @@ class Editor_Bootstrap {
 			$html = self::splice_before( $html, '</head>', self::get_global_style_variables() . $styles );
 		}
 
+		// Where the page would have run `wp_footer`: the markup the gate's render
+		// left for it, then the scripts that act on that markup.
+		$footer = method_exists( \Newspack\Content_Gate::class, 'get_gate_footer_markup' )
+			? \Newspack\Content_Gate::get_gate_footer_markup()
+			: '';
 		$scripts = \Newspack\Content_Gate::get_gate_script_tags();
-		if ( '' !== trim( $scripts ) ) {
-			$html = self::splice_before( $html, '</body>', $scripts );
+		if ( '' !== trim( $footer . $scripts ) ) {
+			$html = self::splice_before( $html, '</body>', $footer . $scripts );
 		}
 
 		return $html;

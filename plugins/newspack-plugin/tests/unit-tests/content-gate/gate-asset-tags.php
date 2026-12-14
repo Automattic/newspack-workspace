@@ -61,6 +61,12 @@ class Test_Gate_Asset_Tags extends \WP_UnitTestCase {
 		$staged->setAccessible( true );
 		$staged->setValue( null, false );
 
+		// A checkout button's render sets this, and it outlives the request it was
+		// set in when the suite shares one.
+		$modal = new \ReflectionProperty( \Newspack_Blocks\Modal_Checkout::class, 'has_modal' );
+		$modal->setAccessible( true );
+		$modal->setValue( null, false );
+
 		foreach ( self::STAGED_HANDLES as $handle ) {
 			wp_dequeue_script( $handle );
 			wp_deregister_script( $handle );
@@ -291,8 +297,47 @@ class Test_Gate_Asset_Tags extends \WP_UnitTestCase {
 		try {
 			$this->assertSame( '', Content_Gate::get_gate_style_tags() );
 			$this->assertSame( '', Content_Gate::get_gate_script_tags() );
+			$this->assertSame( '', Content_Gate::get_gate_footer_markup() );
 		} finally {
 			remove_filter( 'newspack_reader_activation_enabled', '__return_false' );
 		}
+	}
+
+	/**
+	 * A gate layout holding no checkout has nothing for the footer, so the
+	 * document the canvas assembles is left as it was.
+	 */
+	public function test_footer_markup_is_empty_without_a_checkout() {
+		$this->assertSame( '', Content_Gate::get_gate_footer_markup() );
+	}
+
+	/**
+	 * The dialog the modal checkout is built around, with every selector the
+	 * script reads as it initializes. `modal.js` returns where the dialog is
+	 * missing, and reads the content element and the spinner inside it on the
+	 * next lines, so markup without those leaves a checkout button whose press
+	 * submits a form that has no action.
+	 */
+	public function test_footer_markup_carries_the_modal_checkout_dialog() {
+		$this->with_a_modal_checkout();
+
+		$markup = Content_Gate::get_gate_footer_markup();
+
+		$this->assertStringContainsString( 'id="newspack_modal_checkout"', $markup );
+		$this->assertStringContainsString( 'newspack-ui__modal__content', $markup );
+		$this->assertStringContainsString( 'newspack-ui__spinner', $markup );
+		$this->assertStringContainsString( 'newspack-ui__modal__close', $markup );
+	}
+
+	/**
+	 * Stand in for a checkout button's render, which is what asks the modal
+	 * checkout for its markup. `Modal_Checkout::enqueue_modal()` sets this flag
+	 * and needs WooCommerce loaded to reach it; the flag is what the renderer
+	 * reads. set_up() puts it back.
+	 */
+	private function with_a_modal_checkout() {
+		$flag = new \ReflectionProperty( \Newspack_Blocks\Modal_Checkout::class, 'has_modal' );
+		$flag->setAccessible( true );
+		$flag->setValue( null, true );
 	}
 }
