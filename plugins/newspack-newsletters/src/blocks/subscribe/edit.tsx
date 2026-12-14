@@ -4,6 +4,7 @@
  * External dependencies.
  */
 import classnames from 'classnames';
+import type { CSSProperties } from 'react';
 // Imported by path, not from the package root: the root pulls the whole
 // component library and its global `:root` styles into every editor screen.
 import ReorderModal from 'newspack-components/dist/esm/reorder-modal';
@@ -34,7 +35,7 @@ import { select } from '@wordpress/data';
 /**
  * Internal dependencies
  */
-import { hasGatedLists, isListGated, listsToKeep, syncListOrder, usesSiteButtonStyle } from './utils';
+import { getListColumns, hasGatedLists, isGridStyle, isListGated, listsToKeep, syncListOrder, usesSiteButtonStyle } from './utils';
 import './editor.scss';
 
 /**
@@ -59,6 +60,7 @@ interface SubscribeAttributes {
 	afterSuccessURL?: string;
 	lists: string[];
 	listsPosition: string;
+	listColumns: number;
 	listsCheckboxes: Record< string, boolean >;
 	displayDescription: boolean;
 	displayListDetails: boolean;
@@ -148,6 +150,7 @@ export default function SubscribeEdit( {
 		afterSuccessURL,
 		lists,
 		listsPosition,
+		listColumns,
 		listsCheckboxes,
 		displayDescription,
 		displayListDetails,
@@ -161,7 +164,11 @@ export default function SubscribeEdit( {
 		backgroundColor,
 	},
 }: SubscribeEditProps ) {
-	const blockProps = useBlockProps();
+	const columns = getListColumns( className, listColumns );
+	const blockProps = useBlockProps( {
+		className: classnames( { 'has-list-columns': columns > 0 } ),
+		style: columns > 0 ? ( { '--newspack-newsletters-grid-columns': columns } as CSSProperties ) : undefined,
+	} );
 	const useSiteStyle = usesSiteButtonStyle( backgroundColor, textColor );
 	const isBlockTheme = !! window.newspackIsBlockTheme;
 	const buttonStyle = useSiteStyle ? undefined : { backgroundColor: backgroundColor ?? '#dd3333', color: textColor ?? '#ffffff' };
@@ -276,6 +283,7 @@ export default function SubscribeEdit( {
 	// a hidden input, and one who can't gets no form. So where the lists go only
 	// matters with two or more.
 	const showListPosition = lists.length > 1;
+	const showColumns = isGridStyle( className );
 
 	const showDetails = displayListDetails && ! isLegacyStyle;
 	const selectableLists = lists.filter( listId => ! showsPremiumRow( listId ) );
@@ -335,6 +343,22 @@ export default function SubscribeEdit( {
 						>
 							<ToggleGroupControlOption value="before" label={ __( 'Before', 'newspack-newsletters' ) } />
 							<ToggleGroupControlOption value="after" label={ __( 'After', 'newspack-newsletters' ) } />
+						</ToggleGroupControl>
+					) }
+					{ showColumns && showListUi && (
+						<ToggleGroupControl
+							__next40pxDefaultSize
+							__nextHasNoMarginBottom
+							isBlock
+							label={ __( 'Columns', 'newspack-newsletters' ) }
+							help={ __( 'Narrower screens show fewer columns.', 'newspack-newsletters' ) }
+							value={ String( columns ) }
+							onChange={ value => setAttributes( { listColumns: Number( value ) } ) }
+						>
+							<ToggleGroupControlOption value="0" label={ __( 'Auto', 'newspack-newsletters' ) } />
+							{ [ 2, 3, 4 ].map( count => (
+								<ToggleGroupControlOption key={ count } value={ String( count ) } label={ String( count ) } />
+							) ) }
 						</ToggleGroupControl>
 					) }
 					<ToggleControl
@@ -627,11 +651,18 @@ export default function SubscribeEdit( {
 													</span>
 													<span className="list-details">
 														<label htmlFor={ getListCheckboxId( listId ) }>
-															{ showDetails && listConfig[ listId ]?.category && (
+															{ showDetails && listConfig[ listId ]?.category?.trim() && (
 																<span className="list-category">{ listConfig[ listId ]?.category }</span>
 															) }
 															<span className="list-title">
 																{ listConfig[ listId ]?.title }
+																{ showDetails && listConfig[ listId ]?.frequency?.trim() && (
+																	<span className="list-frequency">
+																		<span className="newspack-ui__badge newspack-ui__badge--outline">
+																			{ listConfig[ listId ]?.frequency }
+																		</span>
+																	</span>
+																) }
 																{ premiumLabel &&
 																	isListGated( listGates, listId ) &&
 																	( isLegacyStyle ? (
@@ -651,13 +682,6 @@ export default function SubscribeEdit( {
 															</span>
 															{ displayDescription && (
 																<ListDescription description={ listConfig[ listId ]?.description } />
-															) }
-															{ showDetails && listConfig[ listId ]?.frequency && (
-																<span className="list-frequency">
-																	<span className="newspack-ui__badge newspack-ui__badge--outline">
-																		{ listConfig[ listId ]?.frequency }
-																	</span>
-																</span>
 															) }
 														</label>
 													</span>

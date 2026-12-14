@@ -719,6 +719,110 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The wrapper's classes and inline style for a Modern Grid block of two lists.
+	 *
+	 * @param array $overrides Attributes to set.
+	 * @param bool  $all_gated Whether the reader can join none of the lists.
+	 *
+	 * @return array The class list, and the style attribute or null when absent.
+	 */
+	private function render_wrapper( $overrides, $all_gated = false ) {
+		$first  = $this->get_list( 'only_mailchimp' );
+		$second = $this->get_list( 'two_settings' );
+		if ( $all_gated ) {
+			$this->hidden_list_ids = [ $first->get_id(), $second->get_id() ];
+			$overrides            += [ 'showPremium' => true ];
+		}
+		$html = $this->render(
+			$this->get_attrs(
+				$overrides + [
+					'lists'     => [ $first->get_public_id(), $second->get_public_id() ],
+					'className' => 'is-style-modern--grid',
+				]
+			)
+		);
+		preg_match( '/<div\s+class="([^"]*wp-block-newspack-newsletters-subscribe[^"]*)"[^>]*>/', $html, $wrapper );
+		preg_match( '/\sstyle="([^"]*)"/', $wrapper[0], $style );
+		return [ preg_split( '/\s+/', trim( $wrapper[1] ) ), $style[1] ?? null ];
+	}
+
+	/**
+	 * Only a count from 2 to 4 on the Modern Grid style caps the grid's columns.
+	 * Anything else, including other styles, leaves it on Auto.
+	 *
+	 * @dataProvider list_columns_provider
+	 *
+	 * @param array $overrides Block attribute overrides.
+	 * @param int   $expected  Expected columns, 0 for Auto.
+	 */
+	public function test_list_columns( $overrides, $expected ) {
+		list( $classes, $style ) = $this->render_wrapper( $overrides );
+		if ( $expected ) {
+			$this->assertContains( 'has-list-columns', $classes );
+			$this->assertSame( '--newspack-newsletters-grid-columns: ' . $expected, $style );
+		} else {
+			$this->assertNotContains( 'has-list-columns', $classes );
+			$this->assertNull( $style );
+		}
+	}
+
+	/**
+	 * Rows of [ attribute overrides, expected columns ].
+	 *
+	 * @return array
+	 */
+	public function list_columns_provider() {
+		return [
+			'unset'          => [ [], 0 ],
+			'auto'           => [ [ 'listColumns' => 0 ], 0 ],
+			'two'            => [ [ 'listColumns' => 2 ], 2 ],
+			'three'          => [ [ 'listColumns' => 3 ], 3 ],
+			'four'           => [ [ 'listColumns' => 4 ], 4 ],
+			'numeric string' => [ [ 'listColumns' => '4' ], 4 ],
+			'one'            => [ [ 'listColumns' => 1 ], 0 ],
+			'five'           => [ [ 'listColumns' => 5 ], 0 ],
+			'six'            => [ [ 'listColumns' => 6 ], 0 ],
+			'negative'       => [ [ 'listColumns' => -4 ], 0 ],
+			'float'          => [ [ 'listColumns' => 2.5 ], 0 ],
+			'large'          => [ [ 'listColumns' => 99 ], 0 ],
+			'text'           => [ [ 'listColumns' => 'abc' ], 0 ],
+			'injected css'   => [ [ 'listColumns' => '4; color: red' ], 0 ],
+			'array'          => [ [ 'listColumns' => [ 4 ] ], 0 ],
+			'null'           => [ [ 'listColumns' => null ], 0 ],
+			'modern style'   => [
+				[
+					'listColumns' => 4,
+					'className'   => 'is-style-modern',
+				],
+				0,
+			],
+			'legacy style'   => [
+				[
+					'listColumns' => 4,
+					'className'   => 'is-style-legacy',
+				],
+				0,
+			],
+			'no style'       => [
+				[
+					'listColumns' => 4,
+					'className'   => '',
+				],
+				0,
+			],
+		];
+	}
+
+	/**
+	 * The lists a reader can't join still take the count when there is no form.
+	 */
+	public function test_list_columns_applies_when_every_list_is_gated() {
+		list( $classes, $style ) = $this->render_wrapper( [ 'listColumns' => 3 ], true );
+		$this->assertContains( 'has-list-columns', $classes );
+		$this->assertSame( '--newspack-newsletters-grid-columns: 3', $style );
+	}
+
+	/**
 	 * Modern is the default style, Legacy is registered, and lists default to before.
 	 */
 	public function test_block_registers_modern_as_the_default_style() {
@@ -730,6 +834,7 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'isDefault', $styles['modern--grid'] );
 		$this->assertArrayNotHasKey( 'isDefault', $styles['legacy'] );
 		$this->assertSame( 'before', $block_type->attributes['listsPosition']['default'] );
+		$this->assertSame( 0, $block_type->attributes['listColumns']['default'] );
 	}
 
 	/**
@@ -937,7 +1042,7 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 
 	/**
 	 * With the details setting on, each card shows its category above the title
-	 * and its frequency after the description. Off, and in Legacy, neither shows.
+	 * and its frequency beside the title. Off, and in Legacy, neither shows.
 	 */
 	public function test_list_details_render_only_when_enabled() {
 		$list = $this->get_list( 'only_mailchimp' );
@@ -963,8 +1068,26 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 		);
 		$row  = $this->get_checkbox_row( $list->get_public_id(), $html );
 		$this->assertMatchesRegularExpression( '#<span class="list-category">Statewide</span>\s*<span class="list-title">#', $row );
-		$this->assertMatchesRegularExpression( '#<span class="list-description">.*</span>\s*<span class="list-frequency"><span class="newspack-ui__badge newspack-ui__badge--outline">Monday–Friday</span></span>#s', $row );
+		$title = preg_quote( esc_html( $list->get_title() ), '#' );
+		$this->assertMatchesRegularExpression( '#<span class="list-title">\s*' . $title . '\s*<span class="list-frequency"><span class="newspack-ui__badge newspack-ui__badge--outline">Monday–Friday</span></span>\s*</span>\s*<span class="list-description">#s', $row );
 		$this->assertSame( 1, substr_count( $html, 'list-category' ), 'A list without a category gets no label.' );
+
+		$gated                 = $this->get_list( 'two_settings' );
+		$this->hidden_list_ids = [ $gated->get_id() ];
+		$gated->update( [ 'frequency' => 'Fridays' ] );
+		$html = $this->render(
+			$this->get_attrs(
+				[
+					'lists'              => $this->picker_lists(),
+					'showPremium'        => true,
+					'displayListDetails' => true,
+					'className'          => 'is-style-modern--grid',
+				]
+			)
+		);
+		preg_match( '#<span class="list-title">(?:(?!</span>\s*</span>\s*(?:<span class="list-description">|</label>)).)*Fridays.*?newspack-ui__badge--secondary.*?</span>#s', $html, $title_markup );
+		$this->assertNotEmpty( $title_markup, 'A gated row shows its frequency before the premium badge.' );
+		$this->assertLessThan( strpos( $title_markup[0], 'newspack-ui__badge--secondary' ), strpos( $title_markup[0], 'list-frequency' ) );
 
 		$html = $this->render(
 			$this->get_attrs(
