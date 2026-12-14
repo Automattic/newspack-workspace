@@ -165,27 +165,37 @@ class Woocommerce_Memberships_List_Gates_Test extends WP_UnitTestCase {
 		$this->register_plan( 101, 'Digital', [ $digital, $both ] );
 		$this->register_plan( 102, 'Print', [ $both ] );
 
-		$this->assertSame(
-			[
-				$digital->get_public_id() => [
-					[
-						'id'    => 101,
-						'title' => 'Digital',
-					],
-				],
-				$both->get_public_id()    => [
-					[
-						'id'    => 101,
-						'title' => 'Digital',
-					],
-					[
-						'id'    => 102,
-						'title' => 'Print',
-					],
+		$expected = [
+			$digital->get_public_id() => [
+				[
+					'id'    => 101,
+					'title' => 'Digital',
 				],
 			],
-			Newspack_Newsletters_Blocks::get_list_gates()
-		);
+			$both->get_public_id()    => [
+				[
+					'id'    => 101,
+					'title' => 'Digital',
+				],
+				[
+					'id'    => 102,
+					'title' => 'Print',
+				],
+			],
+		];
+		$actual   = Newspack_Newsletters_Blocks::get_list_gates();
+
+		// Both sides keyed the same way before the comparison, because the map's own
+		// order carries no meaning and is not stable. It follows Subscription_Lists::
+		// get_all(), which orders by menu_order, then date descending, then ID. These
+		// lists are created one after another in a single test, so their dates tie
+		// while creation stays inside one second and the ID decides the order; when
+		// creation crosses a second, date descending puts the newer list first and a
+		// strict comparison of the whole map fails on nothing but the key order.
+		ksort( $expected );
+		ksort( $actual );
+
+		$this->assertSame( $expected, $actual );
 	}
 
 	/**
