@@ -879,13 +879,13 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		$access = \Newspack\Newsletters\Public_Page_Access::class;
 		$base   = [ 'post_type' => [ \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT, 'post' ] ];
 		$reads  = [
-			$access::MARKER_NEWSLETTER_ROWS => static function () use ( $base ) {
+			$access::MARKER_NEWSLETTER_ROWS_PUBLIC_ONLY => static function () use ( $base ) {
 				return apply_filters( 'newspack_blocks_build_articles_query', $base, [], 'newspack-blocks/homepage-articles' );
 			},
-			$access::MARKER_ATTACHMENTS     => static function () use ( $access ) {
+			$access::MARKER_ATTACHMENTS                 => static function () use ( $access ) {
 				return $access::restrict_attachment_collection_reads( [], null );
 			},
-			'search'                        => static function () use ( $access, $base ) {
+			'search'                                    => static function () use ( $access, $base ) {
 				return $access::restrict_search_reads( $base, null );
 			},
 		];
@@ -1282,5 +1282,93 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		$ids      = wp_list_pluck( (array) $response->get_data(), 'id' );
 
 		$this->assertNotContains( $orphan, $ids, 'an unattributed gated newsletter must stay out of the collection' );
+	}
+
+	/**
+	 * An author's own comment read does not prime the shared cache for everyone else.
+	 *
+	 * The comment query's cache key is an md5 of the registered query vars, and no SQL
+	 * enters it, so the gate partitions by `cache_domain`. The clause names the current
+	 * user, which makes the author a second axis that the domain has to carry.
+	 */
+	public function test_an_authors_read_does_not_prime_the_cache_for_everyone_else() {
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$mine      = $this->make_newsletter( 'My embargoed draft', false, $author_id );
+
+		$this->make_comment( $mine, 'Comment on my own newsletter' );
+		$this->make_comment( $this->public_id, 'Public comment' );
+
+		$this->assert_comment_query_cache_is_live();
+
+		wp_set_current_user( $author_id );
+		$primed = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+		$this->assertSame(
+			'2',
+			(string) $primed->get_headers()['X-WP-Total'],
+			'the author should see their own newsletters comment and the public one'
+		);
+
+		wp_set_current_user( 0 );
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+		$bodies   = array_map(
+			static function ( $comment ) {
+				return wp_strip_all_tags( $comment['content']['rendered'] );
+			},
+			$response->get_data()
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNotContains( 'Comment on my own newsletter', $bodies, 'the authors own newsletter must not reach a logged-out reader' );
+		$this->assertContains( 'Public comment', $bodies );
+		$this->assertSame( '1', (string) $response->get_headers()['X-WP-Total'] );
+	}
+
+	/**
+	 * The other direction: an anonymous read does not hide an author's own comments from
+	 * them on the next request.
+	 */
+	public function test_an_anonymous_read_does_not_prime_the_cache_for_an_author() {
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$mine      = $this->make_newsletter( 'My embargoed draft', false, $author_id );
+
+		$this->make_comment( $mine, 'Comment on my own newsletter' );
+		$this->make_comment( $this->public_id, 'Public comment' );
+
+		$this->assert_comment_query_cache_is_live();
+
+		wp_set_current_user( 0 );
+		rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+
+		wp_set_current_user( $author_id );
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+		$bodies   = array_map(
+			static function ( $comment ) {
+				return wp_strip_all_tags( $comment['content']['rendered'] );
+			},
+			$response->get_data()
+		);
+
+		$this->assertContains( 'Comment on my own newsletter', $bodies, 'the author should still get their own newsletters comment' );
+		$this->assertSame( '2', (string) $response->get_headers()['X-WP-Total'] );
+	}
+
+
+	/**
+	 * The posts blocks stay strictly public, so an author does not meet their own
+	 * newsletter with no public page on the front end.
+	 *
+	 * The blocks render for readers, so the gate there takes no author exception. This
+	 * also keeps the author id out of the homepage query's cache key.
+	 */
+	public function test_the_posts_blocks_do_not_give_an_author_their_own_gated_newsletter() {
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$mine      = $this->make_newsletter( 'My embargoed draft', false, $author_id );
+
+		wp_set_current_user( $author_id );
+
+		$ids = $this->block_article_ids();
+
+		$this->assertNotContains( $mine, $ids, 'a block should not carry the authors own gated newsletter' );
+		$this->assertContains( $this->public_id, $ids, 'a public newsletter should still be carried' );
 	}
 }
