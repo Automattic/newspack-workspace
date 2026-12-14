@@ -1416,4 +1416,39 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		self::assertStringContainsString( 'class="entry-date published" datetime="' . wp_date( DATE_W3C, $published ) . '"', $html, 'The card shows the publish date.' );
 		self::assertStringNotContainsString( 'updated-date', $html, 'The card has no updated date.' );
 	}
+
+	/**
+	 * A card's sponsor logo and byline links are marked as paid links, so
+	 * search engines do not read them as editorial endorsements.
+	 */
+	public function test_card_sponsor_links_are_marked_sponsored() {
+		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+
+		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = [
+			[
+				'sponsor_flag'   => 'Sponsored',
+				'sponsor_name'   => 'Example Sponsor',
+				'sponsor_url'    => 'https://example.com/sponsor',
+				'sponsor_byline' => 'Sponsored by',
+				'sponsor_id'     => 1001,
+				'sponsor_scope'  => 'native',
+				'sponsor_logo'   => [
+					'src'        => 'https://example.com/logo.png',
+					'img_width'  => 80,
+					'img_height' => 40,
+				],
+			],
+		];
+		try {
+			$html = $this->render_card( $post_id );
+		} finally {
+			\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = null;
+		}
+
+		preg_match_all( '#<a\b[^>]*href="https://example\.com/sponsor"[^>]*>#', $html, $matches );
+		self::assertCount( 2, $matches[0], 'The card links the sponsor logo and the sponsor byline.' );
+		foreach ( $matches[0] as $anchor ) {
+			self::assertStringContainsString( 'rel="sponsored nofollow"', $anchor, 'Each sponsor link is marked as a paid link.' );
+		}
+	}
 }
