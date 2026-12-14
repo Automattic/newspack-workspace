@@ -47,22 +47,22 @@ $block-theme-size__full-width: 1216px;
 
 		&.is-block-theme[class*="is-size-"] {
 			box-sizing: border-box;
-			max-width: #{$block-theme-size__full-width + 4 * $overlay__gap};
+			max-width: calc(var(--wp--custom--width--x-large, #{$block-theme-size__full-width}) + #{4 * $overlay__gap});
 
 			&.is-size-x-small {
-				max-width: #{$block-theme-size__x-small + 4 * $overlay__gap};
+				max-width: calc(var(--wp--custom--width--x-small, #{$block-theme-size__x-small}) + #{4 * $overlay__gap});
 			}
 
 			&.is-size-small {
-				max-width: #{$block-theme-size__small + 4 * $overlay__gap};
+				max-width: calc(var(--wp--custom--width--small, #{$block-theme-size__small}) + #{4 * $overlay__gap});
 			}
 
 			&.is-size-medium {
-				max-width: #{$block-theme-size__medium + 4 * $overlay__gap};
+				max-width: calc(var(--wp--custom--width--medium, #{$block-theme-size__medium}) + #{4 * $overlay__gap});
 			}
 
 			&.is-size-large {
-				max-width: #{$block-theme-size__large + 4 * $overlay__gap};
+				max-width: calc(var(--wp--custom--width--large, #{$block-theme-size__large}) + #{4 * $overlay__gap});
 			}
 		}
 	}
