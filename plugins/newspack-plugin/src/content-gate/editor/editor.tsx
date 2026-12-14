@@ -28,23 +28,24 @@ const getCanvasWrapper = (): Element | null => {
 };
 
 /**
- * Runs `callback` once the editor canvas wrapper exists. On WordPress 7.0+ it lives in the
- * canvas iframe, which loads after this effect first runs.
+ * Runs `callback` for each editor canvas wrapper. On WordPress 7.0+ the wrapper lives in the
+ * canvas iframe, which loads after this effect first runs and is rebuilt when the editor
+ * switches back from the code editor.
  *
  * @param callback Applies attributes to the canvas wrapper.
  * @return Cleanup for useEffect.
  */
-const whenCanvasReady = ( callback: () => void ): ( () => void ) => {
-	if ( getCanvasWrapper() ) {
-		callback();
-		return () => {};
-	}
-	const interval = window.setInterval( () => {
-		if ( getCanvasWrapper() ) {
-			window.clearInterval( interval );
-			callback();
+const onCanvasWrapper = ( callback: ( wrapper: Element ) => void ): ( () => void ) => {
+	let current: Element | null = null;
+	const check = () => {
+		const wrapper = getCanvasWrapper();
+		if ( wrapper && wrapper !== current ) {
+			current = wrapper;
+			callback( wrapper );
 		}
-	}, 100 );
+	};
+	check();
+	const interval = window.setInterval( check, 250 );
 	return () => window.clearInterval( interval );
 };
 
@@ -91,11 +92,7 @@ function GateEdit() {
 		addToolbarBackButton( 'admin.php?page=newspack-audience-access-control#/' );
 	}, [] );
 	useEffect( () => {
-		const apply = () => {
-			const wrapper = getCanvasWrapper();
-			if ( ! wrapper ) {
-				return;
-			}
+		const apply = ( wrapper: Element ) => {
 			wrapper.toggleAttribute( 'data-block-theme', Boolean( newspack_content_gate.is_block_theme ) );
 			if ( meta.style === 'overlay' ) {
 				wrapper.setAttribute( 'data-overlay-size', meta.overlay_size );
@@ -103,7 +100,7 @@ function GateEdit() {
 				wrapper.removeAttribute( 'data-overlay-size' );
 			}
 		};
-		return whenCanvasReady( apply );
+		return onCanvasWrapper( apply );
 	}, [ meta.style, meta.overlay_size ] );
 	return (
 		<Fragment>
