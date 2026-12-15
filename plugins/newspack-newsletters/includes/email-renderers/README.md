@@ -8,7 +8,7 @@ Everything here is in the `Newspack\Newsletters\Email_Renderers` namespace, auto
 
 ### Package version
 
-This code targets `woocommerce/email-editor` **`2.20.1`** (pinned in `composer.json`). It depends on the exact rendered markup and renderer APIs of that release. `Full_Bleed_Sections` and the `blocks/` overrides parse the package's canvas output; `Image_Sizing` reads the percentage widths and padding the package writes onto the cells it lays a row out with, and the per-block width the engine stores under `email_attrs`. On a WooCommerce site the same package is also shipped by Woo core through its own jetpack-autoloader, which loads the single highest version site-wide, so the classes that load may be **newer** than the pin.
+This code targets `woocommerce/email-editor` **`3.2.0`** (pinned in `composer.json`). It depends on the exact rendered markup and renderer APIs of that release. `Full_Bleed_Sections` and the `blocks/` overrides parse the package's canvas output; `Image_Sizing` reads the percentage widths and padding the package writes onto the cells it lays a row out with, and the per-block width the engine stores under `email_attrs`. On a WooCommerce site the same package is also shipped by Woo core through its own jetpack-autoloader, which loads the single highest version site-wide, so the classes that load may be **newer** than the pin.
 
 What drift costs depends on where it lands:
 
@@ -185,19 +185,21 @@ protected function render_content( string $block_content, array $parsed_block, R
 
 > **Note:** `blocks/` files are classmapped like everything in `includes/`, but the registry also loads them **eagerly** via `glob()` so their bottom-of-file `add()` runs without anything referencing the class — a manual `require_once` is therefore redundant. The flip side: a file that doesn't match `class-*.php`, or one that omits the `add()` call, is silently skipped rather than failing loudly. If an override "isn't taking", check the filename and that the `add()` line is present.
 
-### Worked example: `core/column` percentage widths
+### Worked example: `core/column` vertical alignment
 
-The canonical override (`blocks/class-column.php`). The package strips column width units (`Styles_Helper::parse_value( '70%' )` → `width="70"` = 70px), collapsing multi-column layouts. Vanilla WP keeps the percentage, so we override:
+The canonical override (`blocks/class-column.php`). The package writes a centered column's `verticalAlignment` straight into CSS as `vertical-align: center`, which isn't a valid value, so Firefox and some email clients align the cell on its baseline. The override maps the value first, in essence:
 
 ```php
 class Column extends Package_Column {
 	protected function render_content( string $block_content, array $parsed_block, Rendering_Context $rendering_context ): string {
-		return self::preserve_percentage_width(
-			parent::render_content( $block_content, $parsed_block, $rendering_context ),
-			(string) ( $parsed_block['attrs']['width'] ?? '' )
-		);
+		$valign = self::VERTICAL_ALIGN[ $parsed_block['attrs']['verticalAlignment'] ?? '' ] ?? null;
+		if ( null !== $valign ) {
+			$parsed_block['attrs']['verticalAlignment'] = $valign;
+		}
+		$html = parent::render_content( $block_content, $parsed_block, $rendering_context );
+		return null === $valign ? $html : self::add_valign( $html, $valign );
 	}
-	// preserve_percentage_width(): pure string helper, unit-tested in isolation.
+	// add_valign(): string helper that sets the `valign` attribute on the cell.
 }
 ```
 
@@ -214,7 +216,7 @@ Tests mirror the source under `tests/email-renderers/`:
 | `test-editor-bootstrap.php` | Template registration + CPT targeting |
 | `test-bootstrap-flag-gate.php` | Flag gating of the CPT opt-in + the public-status gate |
 | `test-theme-json-builder.php` | Color/font/preset mapping + palette omission |
-| `test-block-renderer-overrides.php` | Width helper + override wiring |
+| `test-block-renderer-overrides.php` | Override wiring |
 | `test-wc-renderer-image-sizing.php` | Image width/height sizing for gallery and media-text |
 | `test-rest-post-html.php` | `post-html` endpoint |
 | `test-stamp-on-send.php` | Send-time stamping |

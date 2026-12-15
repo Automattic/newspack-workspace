@@ -2,13 +2,8 @@
 /**
  * Newspack override of the WC email-editor core/separator renderer.
  *
- * The package has no dedicated separator renderer — `core/separator` falls
- * through to Fallback, which wraps the bare `<hr>` in a table cell but adds no
- * email-safe dimensions. Without the `.wp-block-separator` stylesheet (not loaded
- * in email clients), color, width, and alignment all vanish.
- *
- * This override replaces the bare `<hr>` with a table-based rule whose color,
- * width, and alignment are set inline.
+ * The package draws a 2px rule in the text color. The newsletter editor shows a 1px
+ * light-gray one (see `src/editor/style.scss`), so this override draws that instead.
  *
  * @package Newspack
  */
