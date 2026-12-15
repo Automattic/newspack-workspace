@@ -68,8 +68,9 @@ final class Subscribers_Filters {
 	 * bounded on large stores. Above that ceiling the extras are dropped, so the
 	 * reported total/pages under-count — an accepted trade-off at a scale (10k+
 	 * filtered subscribers) where pixel-accurate paging matters less than not
-	 * OOMing. Built with PHP_INT_MAX, it drops nothing short of the network
-	 * index's own limit.
+	 * OOMing. Built with PHP_INT_MAX, the include set loses readers only past the
+	 * network index's own limit.
+	 *
 	 * The `exclude` set isn't capped, or the list would show readers it must not. It still can, past the network index's own limit.
 	 *
 	 * @param array $params The request's params. Reads `status`, `plan`, `plan_exclude`,
