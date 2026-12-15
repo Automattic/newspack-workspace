@@ -922,7 +922,8 @@ final class Subscribers_Filters {
 		if ( $plans ) {
 			$never = in_array( Subscribers_Wizard::NEVER_SUBSCRIBED, $plans, true );
 			$named = array_values( array_diff( $plans, [ Subscribers_Wizard::NEVER_SUBSCRIBED ] ) );
-			if ( ! ( $never && $donation ) && ! ( ! $donation && $named && $this->on_named_plan( $subscription, $named ) ) ) {
+			$on_plan = $donation ? $never : ( $named && $this->on_named_plan( $subscription, $named ) );
+			if ( ! $on_plan ) {
 				return false;
 			}
 		}
