@@ -34,7 +34,6 @@ import { createPortal, useEffect, useMemo, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { useDispatch } from '@wordpress/data';
 import {
-	Notice,
 	Snackbar,
 	__experimentalHStack as HStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 	__experimentalVStack as VStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
@@ -44,7 +43,7 @@ import { Stack } from '@wordpress/ui';
 /**
  * Internal dependencies.
  */
-import { Button, Card, Divider, Router, SectionHeader, SplitSection, StatusBadge, TableCard, Waiting } from '../../../../packages/components/src';
+import { Button, Divider, Router, SectionHeader, SplitSection, StatusBadge, TableCard, Waiting } from '../../../../packages/components/src';
 import './style.scss';
 import LoadFailureNotice from '../components/LoadFailureNotice';
 import { useRetryFocus } from '../use-retry-focus';
@@ -59,6 +58,8 @@ import RefundFlow from '../flows/RefundFlow';
 import ReactivateFlow from '../flows/ReactivateFlow';
 import ChangeEmailFlow, { type ReaderRef } from '../flows/ChangeEmailFlow';
 import MoveSubscriptionFlow from '../flows/MoveSubscriptionFlow';
+import { AccountDialogRoot } from '../flows/AccountDialog';
+import PossibleDuplicates from '../components/PossibleDuplicates';
 import { useAccountActions } from '../data/use-account-actions';
 import { useSubscriber } from '../data/use-subscriber';
 import { usePaymentActions, canChangePaymentMethod } from '../data/use-payments';
@@ -273,59 +274,6 @@ const viewSubscriptionAction = ( name: string, href?: string ) => ( {
 	href,
 } );
 
-/**
- * On an empty account: the accounts it most likely duplicates, each with a
- * shortcut that moves this account's email onto it. Readers who subscribed
- * with one email and signed in with another end up here, and the reader's
- * request to support usually names the email of this, the empty, account.
- */
-function LikelyAccountsNotice( { accounts, onUseEmail }: { accounts: LikelyAccount[]; onUseEmail: ( account: LikelyAccount ) => void } ) {
-	const reasons: Record< LikelyAccount[ 'reason' ], string > = {
-		'billing-email': __( 'Billing email matches', 'newspack-plugin' ),
-		name: __( 'Name matches', 'newspack-plugin' ),
-		'email-prefix': __( 'Email starts the same', 'newspack-plugin' ),
-	};
-	return (
-		<Notice status="info" isDismissible={ false } spokenMessage="" className="newspack-subscribers__likely-accounts">
-			<Stack direction="column" gap="md">
-				<p>{ __( 'This account has no subscriptions. It may belong to a reader who subscribed with another email:', 'newspack-plugin' ) }</p>
-				{ accounts.map( account => (
-					<Stack key={ account.id } align="center" justify="space-between" gap="lg" className="newspack-subscribers__account-summary">
-						<div>
-							<strong>
-								<Button variant="link" href={ `#/subscribers/${ account.id }` }>
-									{ account.name || account.email }
-								</Button>
-							</strong>
-							<div className="newspack-subscribers__muted">
-								{ [
-									account.email,
-									account.plan
-										? // translators: %s: the account's subscription plan.
-										  sprintf( __( 'Subscription: %s', 'newspack-plugin' ), account.plan )
-										: '',
-								]
-									.filter( Boolean )
-									.join( ' · ' ) }
-							</div>
-							<div className="newspack-subscribers__muted">{ reasons[ account.reason ] }</div>
-						</div>
-						<Button
-							variant="secondary"
-							size="compact"
-							onClick={ () => onUseEmail( account ) }
-							// translators: %s: the name or email of the account the email moves to.
-							aria-label={ sprintf( __( 'Use this email on that account: %s', 'newspack-plugin' ), account.name || account.email ) }
-						>
-							{ __( 'Use this email on that account', 'newspack-plugin' ) }
-						</Button>
-					</Stack>
-				) ) }
-			</Stack>
-		</Notice>
-	);
-}
-
 export default function PersonProfile() {
 	const { id } = useParams< { id: string } >();
 	const location = useLocation();
@@ -366,13 +314,20 @@ export default function PersonProfile() {
 	const subscriptionActions = useSubscriptionActions() as SubscriptionActions;
 	const accountActions = useAccountActions();
 
-	// The account fixes. Change email can act on another reader than the one on
-	// screen: an empty account's likely-account shortcut changes the email of the
-	// account it duplicates, and that deletes the account on screen, so the
-	// profile then follows the reader to `followTo`.
+	// The account fixes. A merge acts on another reader than the one on screen:
+	// it gives this empty account's email to the account it duplicates and
+	// deletes this one, so the profile then follows the reader to `followTo`.
 	const [ accountModal, setAccountModal ] = useState<
 		| { kind: 'email'; reader: ReaderRef; initialEmail?: string; followTo?: number }
-		| { kind: 'move'; subscription: { id: number; plan: string }; from: ReaderRef; target?: ReaderRef; cardLabel?: string }
+		| {
+				kind: 'move';
+				subscription: { id: number; plan: string };
+				from: ReaderRef;
+				target?: ReaderRef;
+				cardLabel?: string;
+				// The email Change email was checking, when the move continues from it.
+				fromEmail?: string;
+		  }
 		| null
 	>( null );
 	// A dialog belongs to the profile it was opened on.
@@ -485,7 +440,7 @@ export default function PersonProfile() {
 					? [
 							{
 								type: 'more',
-								label: __( 'Change email…', 'newspack-plugin' ),
+								label: __( 'Change Email…', 'newspack-plugin' ),
 								onClick: () =>
 									setAccountModal( {
 										kind: 'email',
@@ -667,7 +622,7 @@ export default function PersonProfile() {
 			if ( subscription.canMove ) {
 				menuActions.push( {
 					key: 'move',
-					label: __( 'Move to another reader…', 'newspack-plugin' ),
+					label: __( 'Move to Another Reader…', 'newspack-plugin' ),
 					// translators: %s is a subscription/plan name.
 					ariaLabel: sprintf( __( 'Move to another reader: %s', 'newspack-plugin' ), name ),
 					onClick: () => openMove( subscription ),
@@ -743,8 +698,11 @@ export default function PersonProfile() {
 	const hiddenCount = cards.length - collapsedCards.length;
 	const visibleCards = showCancelled ? cards : collapsedCards;
 	const hasOneTime = ( subscriber?.donations || [] ).length > 0;
-	// Readers who never donated see no Donations section at all.
+	// A section with nothing in it is left out, so an empty account shows only what
+	// support can act on.
 	const hasDonations = recurringCards.length > 0 || hasOneTime;
+	const hasSubscriptions = cards.length > 0;
+	const hasPaymentMethods = shouldShowPaymentMethods( subscriber ) && ( subscriber?.paymentMethods || [] ).length > 0;
 
 	if ( loading ) {
 		return (
@@ -803,68 +761,76 @@ export default function PersonProfile() {
 					headerNode
 				) }
 
-			<Row title={ __( 'Subscriptions', 'newspack-plugin' ) } showDivider={ hasDonations || shouldShowPaymentMethods( subscriber ) }>
-				<VStack spacing={ 4 }>
-					{ ( subscriber.likelyAccounts || [] ).length > 0 && (
-						<LikelyAccountsNotice
-							accounts={ subscriber.likelyAccounts as LikelyAccount[] }
-							onUseEmail={ account =>
-								setAccountModal( {
-									kind: 'email',
-									reader: { id: account.id, name: account.name || account.email, email: account.email },
-									initialEmail: subscriber.email,
-									followTo: account.id,
-								} )
-							}
-						/>
+			{ ( subscriber.likelyAccounts || [] ).length > 0 && (
+				<Row
+					title={ __( 'Possible duplicate', 'newspack-plugin' ) }
+					showDivider={ hasSubscriptions || hasDonations || hasPaymentMethods }
+					description={ __(
+						'This account has no orders, subscriptions or saved cards. A reader who subscribed with another email may have created it by signing in.',
+						'newspack-plugin'
 					) }
-					{ 0 === cards.length && ! ( subscriber.likelyAccounts || [] ).length && (
-						<Card __experimentalCoreCard className="newspack-subscribers__card">
-							<p>{ __( 'No subscriptions on file.', 'newspack-plugin' ) }</p>
-						</Card>
-					) }
-					{ visibleCards.map( card => card.node ) }
-					{ hiddenCount > 0 && (
-						<HStack justify="flex-start">
-							<Button
-								variant="link"
-								onClick={ () => setShowCancelled( value => ! value ) }
-								aria-expanded={ showCancelled }
-								// When collapsed, the accessible name extends the visible
-								// "Show N more" with what it reveals (WCAG 2.5.3 wants the
-								// visible label to be a substring of the accessible name).
-								// When expanded, the visible "Show less" is unambiguous on
-								// its own, so no override — the visible text is the name.
-								aria-label={
-									showCancelled
-										? undefined
+				>
+					<PossibleDuplicates
+						accounts={ subscriber.likelyAccounts as LikelyAccount[] }
+						canMerge={ !! subscriber.canMerge }
+						onMerge={ account =>
+							setAccountModal( {
+								kind: 'email',
+								reader: { id: account.id, name: account.name || account.email, email: account.email },
+								initialEmail: subscriber.email,
+								followTo: account.id,
+							} )
+						}
+					/>
+				</Row>
+			) }
+
+			{ hasSubscriptions && (
+				<Row title={ __( 'Subscriptions', 'newspack-plugin' ) } showDivider={ hasDonations || hasPaymentMethods }>
+					<VStack spacing={ 4 }>
+						{ visibleCards.map( card => card.node ) }
+						{ hiddenCount > 0 && (
+							<HStack justify="flex-start">
+								<Button
+									variant="link"
+									onClick={ () => setShowCancelled( value => ! value ) }
+									aria-expanded={ showCancelled }
+									// When collapsed, the accessible name extends the visible
+									// "Show N more" with what it reveals (WCAG 2.5.3 wants the
+									// visible label to be a substring of the accessible name).
+									// When expanded, the visible "Show less" is unambiguous on
+									// its own, so no override — the visible text is the name.
+									aria-label={
+										showCancelled
+											? undefined
+											: sprintf(
+													// translators: %d is the number of hidden canceled subscriptions.
+													_n(
+														'Show %d more canceled subscription',
+														'Show %d more canceled subscriptions',
+														hiddenCount,
+														'newspack-plugin'
+													),
+													hiddenCount
+											  )
+									}
+								>
+									{ showCancelled
+										? __( 'Show less', 'newspack-plugin' )
 										: sprintf(
 												// translators: %d is the number of hidden canceled subscriptions.
-												_n(
-													'Show %d more canceled subscription',
-													'Show %d more canceled subscriptions',
-													hiddenCount,
-													'newspack-plugin'
-												),
+												_n( 'Show %d more', 'Show %d more', hiddenCount, 'newspack-plugin' ),
 												hiddenCount
-										  )
-								}
-							>
-								{ showCancelled
-									? __( 'Show less', 'newspack-plugin' )
-									: sprintf(
-											// translators: %d is the number of hidden canceled subscriptions.
-											_n( 'Show %d more', 'Show %d more', hiddenCount, 'newspack-plugin' ),
-											hiddenCount
-									  ) }
-							</Button>
-						</HStack>
-					) }
-				</VStack>
-			</Row>
+										  ) }
+								</Button>
+							</HStack>
+						) }
+					</VStack>
+				</Row>
+			) }
 
 			{ hasDonations && (
-				<Row title={ __( 'Donations', 'newspack-plugin' ) } showDivider={ shouldShowPaymentMethods( subscriber ) }>
+				<Row title={ __( 'Donations', 'newspack-plugin' ) } showDivider={ hasPaymentMethods }>
 					{ recurringCards.length > 0 && (
 						<VStack spacing={ 4 }>
 							<SectionHeader heading={ 3 } size="small" title={ __( 'Recurring', 'newspack-plugin' ) } noMargin />
@@ -929,7 +895,7 @@ export default function PersonProfile() {
 				</Row>
 			) }
 
-			{ shouldShowPaymentMethods( subscriber ) && (
+			{ hasPaymentMethods && (
 				<Row
 					title={ __( 'Payment methods', 'newspack-plugin' ) }
 					description={ __(
@@ -990,50 +956,60 @@ export default function PersonProfile() {
 				/>
 			) }
 
-			{ 'email' === accountModal?.kind && (
-				<ChangeEmailFlow
-					reader={ accountModal.reader }
-					initialEmail={ accountModal.initialEmail }
-					actions={ accountActions }
-					onMove={ ( movable, target ) => {
-						const own = ( subscriber.subscriptions || [] ).find( entry => entry.id === movable.id );
-						setAccountModal( {
-							kind: 'move',
-							subscription: movable,
-							from: accountModal.reader,
-							target,
-							cardLabel: own ? subscriptionCardLabel( own ) : undefined,
-						} );
-					} }
-					onClose={ () => setAccountModal( null ) }
-					onDone={ message => {
-						const { followTo } = accountModal;
-						setAccountModal( null );
-						showSnackbar( message );
-						if ( followTo ) {
-							// The account on screen was the empty one, and it is gone.
-							window.location.hash = `#/subscribers/${ followTo }`;
-						} else {
-							reload();
+			<AccountDialogRoot open={ !! accountModal } onClose={ () => setAccountModal( null ) }>
+				{ 'email' === accountModal?.kind && (
+					<ChangeEmailFlow
+						key={ `email-${ accountModal.initialEmail || '' }` }
+						reader={ accountModal.reader }
+						initialEmail={ accountModal.initialEmail }
+						isMerge={ !! accountModal.followTo }
+						billingPlans={ accountModal.reader.id === subscriber.id ? subscriber.billingPlans : [] }
+						actions={ accountActions }
+						onMove={ ( movable, target, email ) => {
+							const own = ( subscriber.subscriptions || [] ).find( entry => entry.id === movable.id );
+							setAccountModal( {
+								kind: 'move',
+								subscription: movable,
+								from: accountModal.reader,
+								target,
+								cardLabel: own ? subscriptionCardLabel( own ) : undefined,
+								fromEmail: email,
+							} );
+						} }
+						onClose={ () => setAccountModal( null ) }
+						onDone={ message => {
+							const { followTo } = accountModal;
+							setAccountModal( null );
+							showSnackbar( message );
+							if ( followTo ) {
+								window.location.hash = `#/subscribers/${ followTo }`;
+							} else {
+								reload();
+							}
+						} }
+					/>
+				) }
+				{ 'move' === accountModal?.kind && (
+					<MoveSubscriptionFlow
+						subscription={ accountModal.subscription }
+						from={ accountModal.from }
+						target={ accountModal.target }
+						cardLabel={ accountModal.cardLabel }
+						actions={ accountActions }
+						onBack={
+							accountModal.fromEmail
+								? () => setAccountModal( { kind: 'email', reader: accountModal.from, initialEmail: accountModal.fromEmail } )
+								: undefined
 						}
-					} }
-				/>
-			) }
-			{ 'move' === accountModal?.kind && (
-				<MoveSubscriptionFlow
-					subscription={ accountModal.subscription }
-					from={ accountModal.from }
-					target={ accountModal.target }
-					cardLabel={ accountModal.cardLabel }
-					actions={ accountActions }
-					onChangeEmailInstead={ email => setAccountModal( { kind: 'email', reader: accountModal.from, initialEmail: email } ) }
-					onClose={ () => setAccountModal( null ) }
-					onDone={ message => {
-						setAccountModal( null );
-						completeFlow( message );
-					} }
-				/>
-			) }
+						onMergeInstead={ email => setAccountModal( { kind: 'email', reader: accountModal.from, initialEmail: email } ) }
+						onClose={ () => setAccountModal( null ) }
+						onDone={ message => {
+							setAccountModal( null );
+							completeFlow( message );
+						} }
+					/>
+				) }
+			</AccountDialogRoot>
 
 			{ snackbar && (
 				<div className={ `newspack-subscribers__snackbar${ snackbar.isError ? ' newspack-subscribers__snackbar--error' : '' }` }>

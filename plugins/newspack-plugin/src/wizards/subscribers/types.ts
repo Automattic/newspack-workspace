@@ -228,6 +228,10 @@ export interface Subscriber {
 	likelyAccounts?: LikelyAccount[];
 	// Whether the current admin may change this reader's email from the profile.
 	canChangeEmail?: boolean;
+	// On an empty account only: whether the current admin may delete it to merge it into a likely account.
+	canMerge?: boolean;
+	// With canChangeEmail: the plans whose billing email follows the reader's.
+	billingPlans?: string[];
 }
 
 /** An account an empty account most likely duplicates, and why it matched. */
@@ -248,6 +252,10 @@ export interface AccountSummary {
 	orders: number;
 	subscriptions: number;
 	cards: number;
+	/** The plan of the account's first live subscription, or an empty string. */
+	plan: string;
+	/** The saved card the account pays with: its default card, else its first. */
+	card: { brand: string; last4: string } | null;
 }
 
 /** What changing a reader's email to an address would do. */
@@ -258,7 +266,11 @@ export interface EmailCheck {
 	// On `empty`: whether the current admin may delete that account, and why not.
 	canDelete?: boolean;
 	deleteRefusal?: string;
+	// permission: the admin may not delete users; unavailable: deleting isn't possible here, e.g. on multisite.
+	deleteRefusalReason?: 'permission' | 'unavailable';
 	billingSubscriptions: number;
+	// The reader whose email changes.
+	reader: AccountSummary;
 	account?: AccountSummary;
 	movableSubscriptions?: Array< { id: number; plan: string } >;
 }

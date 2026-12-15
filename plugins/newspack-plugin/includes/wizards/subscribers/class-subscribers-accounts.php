@@ -164,6 +164,7 @@ class Subscribers_Accounts {
 		$response = [
 			'state'                => 'unused',
 			'billingSubscriptions' => count( self::paid_live_subscriptions( (int) $reader->ID ) ),
+			'reader'               => self::account_summary( $reader ),
 		];
 		if ( $holder ) {
 			$is_empty            = self::is_empty_account( $holder );
@@ -173,7 +174,8 @@ class Subscribers_Accounts {
 				$refusal               = self::delete_refusal( $holder );
 				$response['canDelete'] = ! $refusal;
 				if ( $refusal ) {
-					$response['deleteRefusal'] = $refusal->get_error_message();
+					$response['deleteRefusal']       = $refusal->get_error_message();
+					$response['deleteRefusalReason'] = 'newspack_subscribers_cannot_delete' === $refusal->get_error_code() ? 'permission' : 'unavailable';
 				}
 			} else {
 				$response['movableSubscriptions'] = array_values(
@@ -612,6 +614,28 @@ class Subscribers_Accounts {
 	}
 
 	/**
+	 * The plans whose billing email follows the reader's when their email changes.
+	 *
+	 * @param \WP_User $reader The reader.
+	 *
+	 * @return string[] Plan names.
+	 */
+	public static function billing_plans( \WP_User $reader ): array {
+		return array_values( array_filter( array_map( static fn( $subscription ) => self::plan_name( $subscription ), self::paid_live_subscriptions( (int) $reader->ID ) ) ) );
+	}
+
+	/**
+	 * Whether the current admin may delete this account to give its email to another reader.
+	 *
+	 * @param \WP_User $account The account.
+	 *
+	 * @return bool
+	 */
+	public static function can_delete_account( \WP_User $account ): bool {
+		return ! self::delete_refusal( $account );
+	}
+
+	/**
 	 * Why an empty account can't be deleted from here, or null when it can.
 	 *
 	 * @param \WP_User $account The empty account.
@@ -756,7 +780,7 @@ class Subscribers_Accounts {
 	 *
 	 * @param \WP_User $user The account.
 	 *
-	 * @return array { id, name, email, registered, orders, subscriptions, cards }.
+	 * @return array { id, name, email, registered, orders, subscriptions, cards, plan, card }.
 	 */
 	private static function account_summary( \WP_User $user ): array {
 		$user_id    = (int) $user->ID;
@@ -770,6 +794,7 @@ class Subscribers_Accounts {
 				'return'      => 'ids',
 			] 
 		) : null;
+		$live       = self::paid_live_subscriptions( $user_id );
 		return [
 			'id'            => $user_id,
 			'name'          => self::person_name( $user ),
@@ -778,6 +803,36 @@ class Subscribers_Accounts {
 			'orders'        => $orders ? (int) $orders->total : 0,
 			'subscriptions' => function_exists( 'wcs_get_users_subscriptions' ) ? count( \wcs_get_users_subscriptions( $user_id ) ) : 0,
 			'cards'         => class_exists( 'WC_Payment_Tokens' ) ? count( \WC_Payment_Tokens::get_customer_tokens( $user_id ) ) : 0,
+			'plan'          => $live ? self::plan_name( reset( $live ) ) : '',
+			'card'          => self::saved_card( $user_id ),
+		];
+	}
+
+	/**
+	 * The saved card an account pays with: its default card, else its first one.
+	 *
+	 * @param int $user_id The account's user ID.
+	 *
+	 * @return array|null { brand, last4 }, or null when the account has no saved card.
+	 */
+	private static function saved_card( int $user_id ): ?array {
+		if ( ! class_exists( 'WC_Payment_Tokens' ) ) {
+			return null;
+		}
+		$cards = array_values(
+			array_filter(
+				\WC_Payment_Tokens::get_customer_tokens( $user_id ),
+				static fn( $token ) => $token instanceof \WC_Payment_Token_CC
+			)
+		);
+		if ( ! $cards ) {
+			return null;
+		}
+		$defaults = array_values( array_filter( $cards, static fn( $token ) => $token->is_default() ) );
+		$card     = $defaults ? $defaults[0] : $cards[0];
+		return [
+			'brand' => (string) $card->get_card_type(),
+			'last4' => (string) $card->get_last4(),
 		];
 	}
 

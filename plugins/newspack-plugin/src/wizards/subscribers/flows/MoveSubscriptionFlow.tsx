@@ -3,11 +3,11 @@
  *
  * For the rare case where the subscription is on the wrong account and both
  * accounts have history, so neither can be deleted to free an email. The admin
- * picks the reader (or arrives with one picked, from the change-email flow) and
- * confirms. The confirmation says what does not move: past orders and the saved
- * card stay on the previous account. When the picked account turns out to be
- * empty, the flow points to Change email instead, which keeps the reader's
- * orders and cards together.
+ * picks the reader (or arrives with one picked, from Change email), and the same
+ * screen shows both accounts with the subscription moving between them: past
+ * orders and the saved card stay on the previous account. When the picked account turns out to be empty, the flow
+ * points to merging the accounts instead, which keeps the reader's orders and
+ * cards together.
  *
  * The screen offers this only on an active or on-hold individual subscription
  * that is not a gift. The server enforces the same rules.
@@ -16,60 +16,61 @@
 /**
  * WordPress dependencies.
  */
-import { createInterpolateElement, useEffect, useMemo, useState } from '@wordpress/element';
+import { useEffect, useMemo, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { useDebounce } from '@wordpress/compose';
-import { ComboboxControl, Notice } from '@wordpress/components';
-import { Stack } from '@wordpress/ui';
+import { Button, Notice, SearchableSelectControl } from '@wordpress/ui';
 
 /**
  * Internal dependencies.
  */
-import { Button, Modal } from '../../../../packages/components/src';
-import { StepButtons } from './steps';
+import { AccountCard, AccountCompare, AccountDialog, accountContents } from './AccountDialog';
 import type { ReaderRef } from './ChangeEmailFlow';
-import type { AccountActions, ApiError, ReaderOption } from '../types';
+import type { AccountActions, ApiError, EmailCheck } from '../types';
+import type { ReactNode } from 'react';
 
 // The shortest search the picker sends.
 const MIN_SEARCH_LENGTH = 2;
 
-/** A picker option that remembers the reader's email. */
-type TargetOption = ReaderOption & { email: string };
+type TargetItem = { value: string; label: string; description: string; name: string; email: string };
+
+const toItem = ( reader: ReaderRef ): TargetItem => ( {
+	value: String( reader.id ),
+	label: reader.name || reader.email,
+	description: reader.email,
+	name: reader.name || reader.email,
+	email: reader.email,
+} );
 
 export default function MoveSubscriptionFlow( {
 	subscription,
 	from,
-	target: presetTarget,
+	target,
 	cardLabel,
 	actions,
-	onChangeEmailInstead,
+	onBack,
+	onMergeInstead,
 	onClose,
 	onDone,
 }: {
 	subscription: { id: number; plan: string };
 	from: ReaderRef;
-	// A reader already picked; the flow opens on the confirmation.
+	// A reader already picked, when the flow continues from Change email.
 	target?: ReaderRef;
 	// The saved card the subscription charges, e.g. "Visa ending in 4242".
 	cardLabel?: string;
 	actions: AccountActions;
+	// Returns to the step that opened this one.
+	onBack?: () => void;
 	// Opens Change email for `from`, pre-filled with the picked reader's email.
-	onChangeEmailInstead: ( email: string ) => void;
+	onMergeInstead: ( email: string ) => void;
 	onClose: () => void;
 	onDone: ( message: string ) => void;
 } ) {
-	const toOption = ( reader: ReaderRef ): TargetOption => ( {
-		value: String( reader.id ),
-		label: reader.name && reader.name !== reader.email ? `${ reader.name } (${ reader.email })` : reader.email,
-		name: reader.name || reader.email,
-		email: reader.email,
-	} );
-	const [ chosen, setChosen ] = useState< TargetOption | null >( presetTarget ? toOption( presetTarget ) : null );
-	const [ confirming, setConfirming ] = useState( !! presetTarget );
+	const [ chosen, setChosen ] = useState< TargetItem | null >( target ? toItem( target ) : null );
 	const [ search, setSearch ] = useState( '' );
-	const [ readers, setReaders ] = useState< TargetOption[] >( [] );
-	const [ searching, setSearching ] = useState( false );
-	const [ chosenIsEmpty, setChosenIsEmpty ] = useState( false );
+	const [ readers, setReaders ] = useState< TargetItem[] >( [] );
+	const [ check, setCheck ] = useState< EmailCheck | null >( null );
 	const [ busy, setBusy ] = useState( false );
 	const [ error, setError ] = useState( '' );
 	const setSearchDebounced = useDebounce( setSearch, 300 );
@@ -77,11 +78,9 @@ export default function MoveSubscriptionFlow( {
 	useEffect( () => {
 		if ( search.trim().length < MIN_SEARCH_LENGTH ) {
 			setReaders( [] );
-			setSearching( false );
 			return;
 		}
 		let cancelled = false;
-		setSearching( true );
 		actions
 			.searchReaders( search.trim() )
 			.then( matches => {
@@ -89,176 +88,176 @@ export default function MoveSubscriptionFlow( {
 					setReaders(
 						matches
 							.filter( match => match.id !== from.id && match.email )
-							.map( match => toOption( { id: match.id, name: match.name || '', email: match.email as string } ) )
+							.map( match => toItem( { id: match.id, name: match.name || '', email: match.email as string } ) )
 					);
 				}
 			} )
-			.catch( e => ! cancelled && setError( ( e as ApiError )?.message || __( 'Something went wrong.', 'newspack-plugin' ) ) )
-			.finally( () => ! cancelled && setSearching( false ) );
+			.catch(
+				e => ! cancelled && setError( ( e as ApiError )?.message || __( 'Readers couldn’t be searched. Try again.', 'newspack-plugin' ) )
+			);
 		return () => {
 			cancelled = true;
 		};
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [ search, actions, from.id ] );
 
-	// An empty picked account means Change email is the better fix. The email
-	// check from the current reader's side answers exactly that.
+	// The email check from the current reader's side says whether the picked
+	// account is empty, and how many orders stay behind.
 	useEffect( () => {
-		setChosenIsEmpty( false );
+		setCheck( null );
 		if ( ! chosen ) {
 			return;
 		}
 		let cancelled = false;
 		actions
 			.checkEmail( from.id, chosen.email )
-			.then( check => ! cancelled && setChosenIsEmpty( 'empty' === check.state ) )
+			.then( result => ! cancelled && setCheck( result ) )
 			.catch( () => {} );
 		return () => {
 			cancelled = true;
 		};
 	}, [ chosen, actions, from.id ] );
 
-	const options = useMemo(
-		() => ( chosen && ! readers.some( option => option.value === chosen.value ) ? [ ...readers, chosen ] : readers ),
+	const items = useMemo(
+		() => ( chosen && ! readers.some( item => item.value === chosen.value ) ? [ chosen, ...readers ] : readers ),
 		[ readers, chosen ]
 	);
 
-	const title = __( 'Move subscription', 'newspack-plugin' );
-	const errorNotice = error && (
-		<Notice status="error" isDismissible={ false }>
-			{ error }
-		</Notice>
-	);
-	// Names are tokens, never part of a format string: a "<" in a name would otherwise be parsed as markup.
-	const tokens = {
-		plan: <strong>{ subscription.plan }</strong>,
-		from: <>{ from.name }</>,
-		to: <strong>{ chosen?.name }</strong>,
-		fromEmail: <>{ from.email }</>,
-		toEmail: <>{ chosen?.email }</>,
+	const isEmpty = 'empty' === check?.state;
+	const move = () => {
+		if ( ! chosen ) {
+			return;
+		}
+		setBusy( true );
+		setError( '' );
+		actions
+			.moveSubscription( subscription.id, from.id, Number( chosen.value ) )
+			.then( () =>
+				// translators: 1: plan name, 2: the reader it moved to.
+				onDone( sprintf( __( '%1$s moved to %2$s.', 'newspack-plugin' ), subscription.plan, chosen.name ) )
+			)
+			.catch( e => {
+				setError( ( e as ApiError )?.message || __( 'The subscription couldn’t be moved. Try again.', 'newspack-plugin' ) );
+				setBusy( false );
+			} );
 	};
 
-	if ( confirming && chosen ) {
-		const move = () => {
-			setBusy( true );
-			setError( '' );
-			actions
-				.moveSubscription( subscription.id, from.id, Number( chosen.value ) )
-				.then( () =>
-					// translators: 1: plan name, 2: the reader it moved to.
-					onDone( sprintf( __( '%1$s now belongs to %2$s.', 'newspack-plugin' ), subscription.plan, chosen.name ) )
-				)
-				.catch( e => {
-					setError( ( e as ApiError )?.message || __( 'Something went wrong.', 'newspack-plugin' ) );
-					setBusy( false );
-				} );
-		};
-		return (
-			<Modal title={ title } onRequestClose={ busy ? () => {} : onClose } size="small">
-				<Stack direction="column" gap="lg">
-					{ errorNotice }
-					<p className="newspack-subscribers__modal-text">
-						{ createInterpolateElement( __( '<plan/> moves from <from/> to <to/>.', 'newspack-plugin' ), tokens ) }
-					</p>
-					<ul className="newspack-subscribers__modal-text newspack-subscribers__modal-list">
-						<li>
-							{ createInterpolateElement(
-								__( '<to/> gets access straight away. <from/> loses the access this subscription gave them.', 'newspack-plugin' ),
-								tokens
-							) }
-						</li>
-						<li>
-							{ createInterpolateElement(
-								__(
-									'Past orders stay on the account of <from/>. Future renewal orders, and a renewal still waiting for payment, are on the account of <to/>.',
-									'newspack-plugin'
-								),
-								tokens
-							) }
-						</li>
-						{ cardLabel && (
-							<li>
-								{ createInterpolateElement(
-									__(
-										'Renewals keep charging the saved <card/>, which stays on the account of <from/>. If it is removed there, renewals stop. <to/> can add their own card in My Account.',
-										'newspack-plugin'
-									),
-									{ ...tokens, card: <>{ cardLabel }</> }
-								) }
-							</li>
-						) }
-						<li>
-							{ createInterpolateElement(
-								__(
-									'Receipts and renewal emails go to <toEmail/>. The billing name and address stay as they are.',
-									'newspack-plugin'
-								),
-								tokens
-							) }
-						</li>
-						<li>
-							{ createInterpolateElement(
-								__( '<from/> can still sign in with <fromEmail/>, without this subscription.', 'newspack-plugin' ),
-								tokens
-							) }
-						</li>
-					</ul>
-					<StepButtons
-						leftLabel={ __( 'Back', 'newspack-plugin' ) }
-						onLeft={ () => setConfirming( false ) }
-						rightLabel={ title }
-						onRight={ move }
-						busy={ busy }
-						disabled={ busy }
-					/>
-				</Stack>
-			</Modal>
-		);
-	}
+	const withPlan = ( plan: ReactNode, rest: string ) => (
+		<>
+			{ plan }
+			{ rest ? `, ${ rest }` : '' }
+		</>
+	);
+	const holder = check?.account;
 
 	return (
-		<Modal title={ title } onRequestClose={ onClose } size="small">
-			<Stack direction="column" gap="lg">
-				{ errorNotice }
-				<p className="newspack-subscribers__modal-text">
-					{ createInterpolateElement(
-						__( 'Move <plan/> from <from/> to another reader. Search by name or email.', 'newspack-plugin' ),
-						tokens
-					) }
-				</p>
-				<ComboboxControl
-					label={ __( 'Move to', 'newspack-plugin' ) }
-					value={ chosen?.value ?? null }
-					options={ options }
-					onChange={ value => setChosen( options.find( option => option.value === value ) || null ) }
-					onFilterValueChange={ setSearchDebounced }
-					isLoading={ searching }
-					__next40pxDefaultSize
-					__nextHasNoMarginBottom
-				/>
-				{ chosen && chosenIsEmpty && (
-					<Notice
-						status="warning"
-						isDismissible={ false }
-						spokenMessage={ __( 'This account has no orders or subscriptions. Change the email instead.', 'newspack-plugin' ) }
-					>
-						{ createInterpolateElement(
+		<AccountDialog
+			title={ __( 'Move subscription', 'newspack-plugin' ) }
+			size={ chosen && ! isEmpty ? 'large' : 'small' }
+			dismissible={ ! busy }
+			footer={
+				<>
+					<Button variant="minimal" size="compact" disabled={ busy } onClick={ onBack || onClose }>
+						{ onBack ? __( 'Back', 'newspack-plugin' ) : __( 'Cancel', 'newspack-plugin' ) }
+					</Button>
+					<Button size="compact" loading={ busy } disabled={ busy || ! check || isEmpty } onClick={ move }>
+						{ __( 'Move Subscription', 'newspack-plugin' ) }
+					</Button>
+				</>
+			}
+		>
+			{ error && (
+				<Notice.Root intent="error">
+					<Notice.Description>{ error }</Notice.Description>
+				</Notice.Root>
+			) }
+			<SearchableSelectControl
+				label={
+					// translators: %s: a subscription's plan name.
+					sprintf( __( 'Move %s to', 'newspack-plugin' ), subscription.plan )
+				}
+				placeholder={ __( 'Search by name or email', 'newspack-plugin' ) }
+				searchPlaceholder={ __( 'Search by name or email', 'newspack-plugin' ) }
+				items={ items }
+				filter={ null }
+				value={ chosen }
+				onValueChange={ value => setChosen( ( value as TargetItem | null ) || null ) }
+				onInputValueChange={ setSearchDebounced }
+				popupWidth="anchor"
+			/>
+			{ chosen && isEmpty && (
+				<Notice.Root intent="warning">
+					<Notice.Description>
+						{ sprintf(
+							// translators: 1: the picked account's name, 2: the current reader's name.
 							__(
-								'This account has no orders or subscriptions. <link>Change the email of <from/></link> instead: it keeps their orders and saved cards together.',
+								'%1$s has no orders or subscriptions. Merge it into %2$s instead, so their orders and saved card stay on one account.',
 								'newspack-plugin'
 							),
-							{ ...tokens, link: <Button variant="link" onClick={ () => onChangeEmailInstead( chosen.email ) } /> }
+							chosen.name,
+							from.name
 						) }
-					</Notice>
-				) }
-				<StepButtons
-					leftLabel={ __( 'Cancel', 'newspack-plugin' ) }
-					onLeft={ onClose }
-					rightLabel={ __( 'Continue', 'newspack-plugin' ) }
-					onRight={ () => setConfirming( true ) }
-					primaryDisabled={ ! chosen }
-				/>
-			</Stack>
-		</Modal>
+					</Notice.Description>
+					<Notice.Actions>
+						<Notice.ActionButton onClick={ () => onMergeInstead( chosen.email ) }>
+							{ __( 'Merge Accounts Instead', 'newspack-plugin' ) }
+						</Notice.ActionButton>
+					</Notice.Actions>
+				</Notice.Root>
+			) }
+			{ chosen && check && holder && ! isEmpty && (
+				<>
+					<AccountCompare
+						receiver="second"
+						first={
+							<AccountCard
+								label={ __( 'From', 'newspack-plugin' ) }
+								account={ check.reader }
+								isCurrent
+								rows={ [
+									{ term: __( 'Sign-in email', 'newspack-plugin' ), value: from.email },
+									{
+										term: __( 'On the account', 'newspack-plugin' ),
+										value: withPlan(
+											<del className="newspack-subscribers__email-old">{ subscription.plan }</del>,
+											accountContents( check.reader, { skipPlan: true } )
+										),
+									},
+								] }
+							/>
+						}
+						second={
+							<AccountCard
+								label={ __( 'To', 'newspack-plugin' ) }
+								account={ holder }
+								rows={ [
+									{ term: __( 'Sign-in email', 'newspack-plugin' ), value: holder.email },
+									{
+										term: __( 'On the account', 'newspack-plugin' ),
+										value: withPlan(
+											<ins className="newspack-subscribers__email-new">{ subscription.plan }</ins>,
+											[ holder.plan, accountContents( holder, { skipPlan: true } ) ].filter( Boolean ).join( ', ' )
+										),
+									},
+								] }
+							/>
+						}
+					/>
+					<p className="newspack-subscribers__muted newspack-subscribers__modal-text">
+						{ cardLabel
+							? sprintf(
+									// translators: 1: a saved card, e.g. "Visa ending in 4242", 2: the reader it moves from, 3: the reader it moves to.
+									__(
+										'Access, future renewals and receipts move with the subscription. Renewals keep charging the %1$s. If %2$s removes it, renewals stop until %3$s adds a card in My Account.',
+										'newspack-plugin'
+									),
+									cardLabel,
+									from.name,
+									chosen.name
+							  )
+							: __( 'Access, future renewals and receipts move with the subscription.', 'newspack-plugin' ) }
+					</p>
+				</>
+			) }
+		</AccountDialog>
 	);
 }

@@ -669,9 +669,16 @@ describe( 'a subscription on this site', () => {
 	} );
 
 	it( 'keeps the Payment methods section', async () => {
-		await renderCards( reader( { subscriptions: [ localSubscription ] } ) );
+		await renderCards( reader( { subscriptions: [ localSubscription ], paymentMethods: [ { id: 7, brand: 'visa', last4: '4242' } ] } ) );
 
 		expect( screen.getByRole( 'heading', { name: 'Payment methods' } ) ).toBeInTheDocument();
+	} );
+
+	it( 'leaves out sections with nothing in them', async () => {
+		await renderCards( reader( { subscriptions: [], paymentMethods: [] } ) );
+
+		expect( screen.queryByRole( 'heading', { name: 'Subscriptions' } ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'heading', { name: 'Payment methods' } ) ).not.toBeInTheDocument();
 	} );
 } );
 
@@ -855,7 +862,7 @@ describe( 'support and donations on the profile', () => {
 	it( 'keeps a recurring donation its actions, beside no plan', async () => {
 		await renderCards( profile( { subscriptions: [ recurring() ] } ) );
 
-		expect( section( 'Subscriptions' ).getByText( 'No subscriptions on file.' ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'heading', { name: 'Subscriptions' } ) ).not.toBeInTheDocument();
 		const labels = ( await openCardMenu( 'Subscription actions: Monthly gift' ) ).map( item => item.textContent );
 		expect( labels ).toEqual( [ 'View subscription', 'Change payment method', 'Refund or cancel' ] );
 	} );

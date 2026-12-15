@@ -1197,8 +1197,12 @@ class Subscribers_Wizard extends Wizard {
 		// profile names the accounts it most likely duplicates.
 		if ( Subscribers_Accounts::is_empty_account( $user ) ) {
 			$subscriber['likelyAccounts'] = Subscribers_Accounts::likely_accounts( $user );
+			$subscriber['canMerge']       = Subscribers_Accounts::can_delete_account( $user );
 		}
 		$subscriber['canChangeEmail'] = Subscribers_Accounts::can_change_email( $user );
+		if ( $subscriber['canChangeEmail'] ) {
+			$subscriber['billingPlans'] = Subscribers_Accounts::billing_plans( $user );
+		}
 		return rest_ensure_response( $subscriber );
 	}
 

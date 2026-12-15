@@ -302,26 +302,82 @@
 	margin: 0;
 }
 
-.newspack-subscribers__modal-list {
-	list-style: disc;
-	margin: wp-vars.$grid-unit-10 0 0;
-	padding-left: wp-vars.$grid-unit-30;
+.newspack-subscribers__duplicates-card {
+	--wp-ui-card-padding: calc(var(--wpds-dimension-padding-lg, #{wp-vars.$grid-unit-20}) - var(--wpds-border-width-xs, #{wp-vars.$border-width}));
+}
+
+.newspack-subscribers__duplicates {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+
+	li {
+		margin: 0;
+	}
 
 	li + li {
-		margin-top: wp-vars.$grid-unit-05;
+		border-top: var(--wpds-border-width-xs, #{wp-vars.$border-width}) solid var(--wpds-color-stroke-surface-neutral, #{wp-colors.$gray-300});
+		margin-top: var(--wpds-dimension-padding-lg, #{wp-vars.$grid-unit-20});
+		padding-top: var(--wpds-dimension-padding-lg, #{wp-vars.$grid-unit-20});
 	}
 }
 
-// Another reader's account inside a dialog or a notice: who it is on the left,
-// one action on the right.
-.newspack-subscribers__account-summary {
-	border: var(--wpds-border-width-xs, #{wp-vars.$border-width}) solid var(--wpds-color-stroke-surface-neutral, #{wp-colors.$gray-300});
-	border-radius: var(--wpds-border-radius-xs, #{wp-vars.$radius-small});
-	padding: var(--wpds-dimension-padding-md, #{wp-vars.$grid-unit-15}) var(--wpds-dimension-padding-lg, #{wp-vars.$grid-unit-20});
+.newspack-subscribers__account-compare {
+	align-items: stretch;
+	display: grid;
+	gap: var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10});
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 }
 
-.newspack-subscribers__likely-accounts p {
+.newspack-subscribers__account-compare-arrow {
+	align-self: center;
+	color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
+	display: flex;
+}
+
+.newspack-subscribers__account-card-label {
+	color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
+	font-size: var(--wpds-typography-font-size-sm, #{wp-vars.$helptext-font-size});
+	font-weight: var(--wpds-typography-font-weight-emphasis, #{wp-vars.$font-weight-medium});
+}
+
+.newspack-subscribers__account-card-name {
+	overflow-wrap: anywhere;
+}
+
+.newspack-subscribers__account-card-rows {
+	display: grid;
+	gap: var(--wpds-dimension-gap-md, #{wp-vars.$grid-unit-15});
 	margin: 0;
+
+	div {
+		display: grid;
+		gap: var(--wpds-dimension-gap-xs, #{wp-vars.$grid-unit-05});
+	}
+
+	dt {
+		color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
+		font-size: var(--wpds-typography-font-size-sm, #{wp-vars.$helptext-font-size});
+	}
+
+	dt,
+	dd {
+		line-height: var(--wpds-typography-line-height-sm, #{wp-vars.$default-line-height});
+	}
+
+	dd {
+		margin: 0;
+		overflow-wrap: break-word;
+	}
+}
+
+.newspack-subscribers__email-old {
+	color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
+}
+
+.newspack-subscribers__email-new {
+	font-weight: var(--wpds-typography-font-weight-emphasis, #{wp-vars.$font-weight-medium});
+	text-decoration: none;
 }
 
 .newspack-subscribers__nowrap {

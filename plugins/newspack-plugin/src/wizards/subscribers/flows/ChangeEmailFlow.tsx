@@ -1,15 +1,19 @@
 /**
- * Flow — change the email a reader signs in with.
+ * Flow — change the email a reader signs in with, or merge an empty account into them.
  *
  * Built for the reader whose subscription is on an account with an older email:
  * they signed in with the email they use now, and the sign-in created a second,
- * empty account that holds it. The admin enters the email, the server checks
- * who holds it, and the dialog confirms one of three outcomes:
+ * empty account that holds it. The server checks who holds the email, and the
+ * dialog shows one of four outcomes:
  *
- * - nobody holds it: a plain email change;
- * - an empty account holds it: that account is deleted and the email moves here;
+ * - nobody holds it: the email changes straight away, with no confirm step;
+ * - an empty account holds it: the two accounts side by side, the empty one deleted;
+ * - an empty account holds it, and the admin may not delete accounts: who can;
  * - an account with history holds it: nothing can be deleted, so the dialog
  *   offers to move this reader's subscription to that account instead.
+ *
+ * Opened from an empty account's "Possible duplicate" row, the flow is a merge:
+ * it starts at the check, and the account on screen is the one deleted.
  *
  * The server re-checks everything on submit, so a stale dialog can't delete an
  * account that gained an order in the meantime.
@@ -18,17 +22,14 @@
 /**
  * WordPress dependencies.
  */
-import { createInterpolateElement, useEffect, useState } from '@wordpress/element';
-import { __, _n, sprintf } from '@wordpress/i18n';
-import { Notice, TextControl } from '@wordpress/components';
-import { Stack } from '@wordpress/ui';
+import { useEffect, useState } from '@wordpress/element';
+import { __, sprintf } from '@wordpress/i18n';
+import { Button, InputControl, Notice, Spinner, Stack } from '@wordpress/ui';
 
 /**
  * Internal dependencies.
  */
-import { Button, Modal } from '../../../../packages/components/src';
-import AccountSummaryCard from './AccountSummaryCard';
-import { StepButtons } from './steps';
+import { AccountCard, AccountCompare, AccountDialog, EmailChange, accountContents, accountContentsWithDate } from './AccountDialog';
 import type { AccountActions, ApiError, EmailCheck } from '../types';
 
 /** The reader whose email changes. */
@@ -41,17 +42,23 @@ export interface ReaderRef {
 export default function ChangeEmailFlow( {
 	reader,
 	initialEmail = '',
+	isMerge = false,
+	billingPlans = [],
 	actions,
 	onMove,
 	onClose,
 	onDone,
 }: {
 	reader: ReaderRef;
-	// Pre-fills the email and skips straight to the check.
+	// Pre-fills the email and goes straight to the check.
 	initialEmail?: string;
+	// Opened from the empty account that holds `initialEmail`.
+	isMerge?: boolean;
+	// The plans whose billing email follows the reader's.
+	billingPlans?: string[];
 	actions: AccountActions;
 	// Opens the move flow for one of the reader's subscriptions, towards the account holding the email.
-	onMove: ( subscription: { id: number; plan: string }, target: ReaderRef ) => void;
+	onMove: ( subscription: { id: number; plan: string }, target: ReaderRef, email: string ) => void;
 	onClose: () => void;
 	onDone: ( message: string ) => void;
 } ) {
@@ -60,9 +67,9 @@ export default function ChangeEmailFlow( {
 	const [ busy, setBusy ] = useState( false );
 	const [ error, setError ] = useState( '' );
 
-	const fail = ( e: unknown ) => {
+	const fail = ( fallback: string ) => ( e: unknown ) => {
 		// The server's message is written for a publisher; show it as-is.
-		setError( ( e as ApiError )?.message || __( 'Something went wrong.', 'newspack-plugin' ) );
+		setError( ( e as ApiError )?.message || fallback );
 		setBusy( false );
 	};
 
@@ -72,13 +79,16 @@ export default function ChangeEmailFlow( {
 		actions
 			.checkEmail( reader.id, value.trim() )
 			.then( result => {
+				if ( 'unused' === result.state ) {
+					change( value.trim(), 0 );
+					return;
+				}
 				setCheck( result );
 				setBusy( false );
 			} )
-			.catch( fail );
+			.catch( fail( __( 'The email couldn’t be checked. Try again.', 'newspack-plugin' ) ) );
 	};
 
-	// A pre-filled email comes from a shortcut that already knows the answer it wants.
 	useEffect( () => {
 		if ( initialEmail ) {
 			runCheck( initialEmail );
@@ -86,224 +96,300 @@ export default function ChangeEmailFlow( {
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [] );
 
-	const change = () => {
-		const newEmail = email.trim();
+	const newEmail = email.trim();
+	function change( value: string, replaceUserId: number ) {
 		setBusy( true );
 		setError( '' );
 		actions
-			.changeEmail( reader.id, newEmail, 'empty' === check?.state ? check.account?.id : 0 )
+			.changeEmail( reader.id, value, replaceUserId )
 			.then( result =>
 				onDone(
 					result.deletedUserId
 						? // translators: 1: reader's name, 2: new email.
-						  sprintf( __( '%1$s now signs in with %2$s. The empty account was deleted.', 'newspack-plugin' ), reader.name, result.email )
+						  sprintf( __( 'Accounts merged. %1$s now signs in with %2$s.', 'newspack-plugin' ), reader.name, result.email )
 						: // translators: 1: reader's name, 2: new email.
 						  sprintf( __( '%1$s now signs in with %2$s.', 'newspack-plugin' ), reader.name, result.email )
 				)
 			)
-			.catch( fail );
-	};
-
-	const title = __( 'Change email', 'newspack-plugin' );
-	const errorNotice = error && (
-		<Notice status="error" isDismissible={ false }>
-			{ error }
-		</Notice>
-	);
+			.catch( fail( __( 'The email couldn’t be changed. Try again.', 'newspack-plugin' ) ) );
+	}
 	const back = () => {
 		setCheck( null );
 		setError( '' );
 	};
-	// Names are tokens, never part of a format string: a "<" in a name would otherwise be parsed as markup.
-	const tokens = { email: <strong>{ email.trim() }</strong>, current: <strong>{ reader.email }</strong>, name: <>{ reader.name }</> };
-	const billingLine = check?.billingSubscriptions
-		? sprintf(
-				// translators: %d: number of subscriptions whose billing email changes.
-				_n(
-					'Receipts and renewal emails go to the new email. The billing email changes on the account and on %d active subscription.',
-					'Receipts and renewal emails go to the new email. The billing email changes on the account and on %d active subscriptions.',
-					check.billingSubscriptions,
-					'newspack-plugin'
-				),
-				check.billingSubscriptions
-		  )
-		: __( 'Receipts go to the new email too.', 'newspack-plugin' );
-	const syncLine = __( 'The email is also updated in Stripe and in the newsletter service.', 'newspack-plugin' );
+
+	const title = isMerge ? __( 'Merge accounts', 'newspack-plugin' ) : __( 'Change email', 'newspack-plugin' );
+	const errorNotice = error && (
+		<Notice.Root intent="error">
+			<Notice.Description>{ error }</Notice.Description>
+		</Notice.Root>
+	);
+	const cancelOrBack = isMerge ? (
+		<Button variant="minimal" size="compact" disabled={ busy } onClick={ onClose }>
+			{ __( 'Cancel', 'newspack-plugin' ) }
+		</Button>
+	) : (
+		<Button variant="minimal" size="compact" disabled={ busy } onClick={ back }>
+			{ __( 'Back', 'newspack-plugin' ) }
+		</Button>
+	);
+	const closeButton = (
+		<Button variant="outline" size="compact" onClick={ onClose }>
+			{ __( 'Close', 'newspack-plugin' ) }
+		</Button>
+	);
+
+	let alsoUpdates: string = __( 'Also updates the email in Stripe and in your newsletter service.', 'newspack-plugin' );
+	if ( 1 === billingPlans.length ) {
+		alsoUpdates = sprintf(
+			// translators: %s: a subscription's plan name.
+			__( 'Also updates the billing email on %s, in Stripe and in your newsletter service.', 'newspack-plugin' ),
+			billingPlans[ 0 ]
+		);
+	} else if ( billingPlans.length ) {
+		alsoUpdates = __( 'Also updates the billing email on their subscriptions, in Stripe and in your newsletter service.', 'newspack-plugin' );
+	}
 
 	if ( ! check ) {
+		if ( isMerge && ! error ) {
+			return (
+				<AccountDialog title={ title } footer={ cancelOrBack }>
+					<Stack justify="center">
+						<Spinner />
+					</Stack>
+				</AccountDialog>
+			);
+		}
 		return (
-			<Modal title={ title } onRequestClose={ onClose } size="small">
-				<Stack direction="column" gap="lg">
-					{ errorNotice }
-					<p className="newspack-subscribers__modal-text">
-						{ createInterpolateElement(
-							__( '<name/> signs in with <current/>. Enter the email they want to use instead.', 'newspack-plugin' ),
-							tokens
-						) }
-					</p>
-					<TextControl
+			<AccountDialog
+				title={ title }
+				dismissible={ ! busy }
+				footer={
+					<>
+						<Button variant="minimal" size="compact" disabled={ busy } onClick={ onClose }>
+							{ __( 'Cancel', 'newspack-plugin' ) }
+						</Button>
+						<Button size="compact" loading={ busy } disabled={ busy || ! newEmail } onClick={ () => runCheck( email ) }>
+							{ __( 'Change Email', 'newspack-plugin' ) }
+						</Button>
+					</>
+				}
+			>
+				{ errorNotice }
+				{ ! isMerge && (
+					<InputControl
 						label={ __( 'New email', 'newspack-plugin' ) }
 						type="email"
 						value={ email }
-						onChange={ setEmail }
-						help={ __( 'The email changes straight away, without a confirmation step.', 'newspack-plugin' ) }
-						__next40pxDefaultSize
-						__nextHasNoMarginBottom
+						onValueChange={ setEmail }
+						description={ alsoUpdates }
 					/>
-					<StepButtons
-						leftLabel={ __( 'Cancel', 'newspack-plugin' ) }
-						onLeft={ onClose }
-						rightLabel={ __( 'Continue', 'newspack-plugin' ) }
-						onRight={ () => runCheck( email ) }
-						busy={ busy }
-						disabled={ busy }
-						primaryDisabled={ ! email.trim() }
-					/>
-				</Stack>
-			</Modal>
+				) }
+			</AccountDialog>
 		);
 	}
 
-	if ( 'unused' === check.state ) {
-		return (
-			<Modal title={ title } onRequestClose={ busy ? () => {} : onClose } size="small">
-				<Stack direction="column" gap="lg">
-					{ errorNotice }
-					<p className="newspack-subscribers__modal-text">
-						{ createInterpolateElement( __( '<name/> will sign in with <email/> instead of <current/>.', 'newspack-plugin' ), tokens ) }
-					</p>
-					<p className="newspack-subscribers__modal-text">{ `${ billingLine } ${ syncLine }` }</p>
-					<StepButtons
-						leftLabel={ __( 'Back', 'newspack-plugin' ) }
-						onLeft={ back }
-						rightLabel={ title }
-						onRight={ change }
-						busy={ busy }
-						disabled={ busy }
-					/>
-				</Stack>
-			</Modal>
-		);
-	}
-
+	const plan = check.reader.plan;
 	const account = check.account!;
 	const target = { id: account.id, name: account.name || account.email, email: account.email };
+	const keptCard = ( heading: { label?: string; badge?: { text: string; intent: 'stable' } }, showsNewEmail: boolean ) => (
+		<AccountCard
+			{ ...heading }
+			account={ check.reader }
+			isCurrent={ ! isMerge }
+			rows={ [
+				...( showsNewEmail
+					? [ { term: __( 'Sign-in email', 'newspack-plugin' ), value: <EmailChange from={ reader.email } to={ newEmail } /> } ]
+					: [] ),
+				{ term: __( 'On the account', 'newspack-plugin' ), value: accountContents( check.reader ) },
+			] }
+		/>
+	);
+
+	if ( 'empty' === check.state && check.canDelete ) {
+		let footnote: string = __( 'Stripe and your newsletter service are updated too. You can’t undo the deletion.', 'newspack-plugin' );
+		if ( 1 === check.billingSubscriptions && plan ) {
+			footnote = sprintf(
+				// translators: %s: a subscription's plan name.
+				__(
+					'Receipts for %s go to the new email, and Stripe and your newsletter service are updated. You can’t undo the deletion.',
+					'newspack-plugin'
+				),
+				plan
+			);
+		} else if ( check.billingSubscriptions ) {
+			footnote = __(
+				'Receipts go to the new email, and Stripe and your newsletter service are updated. You can’t undo the deletion.',
+				'newspack-plugin'
+			);
+		}
+		let lead: string = sprintf(
+			// translators: 1: an email, 2: reader's name.
+			__( 'An empty account already uses %1$s. Merging deletes that account and moves the email to %2$s.', 'newspack-plugin' ),
+			newEmail,
+			reader.name
+		);
+		if ( isMerge ) {
+			lead = plan
+				? sprintf(
+						// translators: 1: reader's name, 2: their plan, 3: an email.
+						__( '%1$s keeps %2$s and signs in with %3$s from now on. This empty account is deleted.', 'newspack-plugin' ),
+						reader.name,
+						plan,
+						newEmail
+				  )
+				: sprintf(
+						// translators: 1: reader's name, 2: an email.
+						__( '%1$s signs in with %2$s from now on. This empty account is deleted.', 'newspack-plugin' ),
+						reader.name,
+						newEmail
+				  );
+		}
+		return (
+			<AccountDialog
+				title={ title }
+				size="large"
+				dismissible={ false }
+				footer={
+					<>
+						{ cancelOrBack }
+						<Button size="compact" loading={ busy } disabled={ busy } onClick={ () => change( newEmail, check.account?.id || 0 ) }>
+							{ __( 'Merge Accounts', 'newspack-plugin' ) }
+						</Button>
+					</>
+				}
+			>
+				{ errorNotice }
+				<p className="newspack-subscribers__modal-text">{ lead }</p>
+				<AccountCompare
+					first={ keptCard( { badge: { text: __( 'Keep', 'newspack-plugin' ), intent: 'stable' } }, true ) }
+					second={
+						<AccountCard
+							badge={ { text: __( 'Delete', 'newspack-plugin' ), intent: 'high' } }
+							account={ account }
+							isCurrent={ isMerge }
+							rows={ [
+								{ term: __( 'Sign-in email', 'newspack-plugin' ), value: account.email },
+								{ term: __( 'On the account', 'newspack-plugin' ), value: accountContentsWithDate( account ) },
+							] }
+						/>
+					}
+				/>
+				<p className="newspack-subscribers__muted newspack-subscribers__modal-text">{ footnote }</p>
+			</AccountDialog>
+		);
+	}
 
 	if ( 'empty' === check.state ) {
 		return (
-			<Modal title={ title } onRequestClose={ busy ? () => {} : onClose } size="small">
-				<Stack direction="column" gap="lg">
-					{ errorNotice }
-					<p className="newspack-subscribers__modal-text">
-						{ createInterpolateElement(
-							__(
-								'<email/> already belongs to another account. Nothing is on it: it was probably created when the reader signed in with this email.',
-								'newspack-plugin'
-							),
-							tokens
-						) }
-					</p>
-					<AccountSummaryCard account={ account } isEmpty />
-					{ check.canDelete && (
-						<Stack direction="column" gap="sm">
-							<p className="newspack-subscribers__modal-text">{ __( 'When you confirm:', 'newspack-plugin' ) }</p>
-							<ul className="newspack-subscribers__modal-list">
-								<li>{ __( 'The empty account is deleted.', 'newspack-plugin' ) }</li>
-								<li>
-									{ createInterpolateElement(
-										__(
-											'<name/> signs in with <email/>. Their subscriptions, orders and saved cards stay as they are.',
-											'newspack-plugin'
-										),
-										tokens
-									) }
-								</li>
-								<li>{ billingLine }</li>
-								<li>{ syncLine }</li>
-							</ul>
-						</Stack>
-					) }
-					{ check.canDelete ? (
-						<StepButtons
-							leftLabel={ __( 'Back', 'newspack-plugin' ) }
-							onLeft={ back }
-							rightLabel={ __( 'Delete empty account and change email', 'newspack-plugin' ) }
-							onRight={ change }
-							busy={ busy }
-							disabled={ busy }
-							isDestructive
+			<AccountDialog title={ title } footer={ closeButton }>
+				{ 'permission' === check.deleteRefusalReason ? (
+					<>
+						<p className="newspack-subscribers__modal-text">
+							{ sprintf(
+								// translators: %s: an email.
+								__(
+									'An empty account already uses %s. Moving the email here deletes that account, and only an administrator can delete accounts.',
+									'newspack-plugin'
+								),
+								newEmail
+							) }
+						</p>
+						<AccountCard
+							label={ __( 'Uses the email', 'newspack-plugin' ) }
+							account={ account }
+							isCurrent={ isMerge }
+							rows={ [ { term: __( 'On the account', 'newspack-plugin' ), value: accountContentsWithDate( account ) } ] }
 						/>
-					) : (
-						<>
-							<Notice status="warning" isDismissible={ false }>
-								{ check.deleteRefusal }
-							</Notice>
-							<StepButtons
-								leftLabel={ __( 'Back', 'newspack-plugin' ) }
-								onLeft={ back }
-								rightLabel={ __( 'Close', 'newspack-plugin' ) }
-								onRight={ onClose }
-							/>
-						</>
-					) }
-				</Stack>
-			</Modal>
+						<p className="newspack-subscribers__muted newspack-subscribers__modal-text">
+							{ sprintf(
+								// translators: %s: the empty account's name.
+								__( 'Ask an administrator to open %s and select Merge Accounts.', 'newspack-plugin' ),
+								account.name || account.email
+							) }
+						</p>
+					</>
+				) : (
+					<Notice.Root intent="warning">
+						<Notice.Description>{ check.deleteRefusal }</Notice.Description>
+					</Notice.Root>
+				) }
+			</AccountDialog>
 		);
 	}
 
 	// The email belongs to an account with history: offer to move a subscription there instead.
 	const movable = check.movableSubscriptions || [];
+	let offer: string = sprintf(
+		// translators: %s: reader's name.
+		__( '%s has no subscription that can move to another account.', 'newspack-plugin' ),
+		reader.name
+	);
+	if ( 1 === movable.length ) {
+		offer = sprintf(
+			// translators: 1: a plan name, 2: the other account's name, 3: reader's name, 4: the other account's email.
+			__( 'Instead, move %1$s to %2$s. %3$s then signs in with %4$s to keep their access.', 'newspack-plugin' ),
+			movable[ 0 ].plan,
+			target.name,
+			reader.name,
+			account.email
+		);
+	} else if ( movable.length > 1 ) {
+		offer = sprintf(
+			// translators: %s: the other account's name.
+			__( 'Instead, move one of this reader’s subscriptions to %s.', 'newspack-plugin' ),
+			target.name
+		);
+	}
 	return (
-		<Modal title={ title } onRequestClose={ onClose } size="small">
-			<Stack direction="column" gap="lg">
-				<p className="newspack-subscribers__modal-text">
-					{ createInterpolateElement(
-						__(
-							"<email/> belongs to another account that has history of its own, so the email can't move to <name/>.",
-							'newspack-plugin'
-						),
-						tokens
+		<AccountDialog
+			title={ title }
+			size="large"
+			footer={
+				<>
+					{ cancelOrBack }
+					{ 1 === movable.length ? (
+						<Button size="compact" onClick={ () => onMove( movable[ 0 ], target, newEmail ) }>
+							{ __( 'Move Subscription Instead', 'newspack-plugin' ) }
+						</Button>
+					) : (
+						closeButton
 					) }
-				</p>
-				<AccountSummaryCard account={ account } isEmpty={ false } />
-				{ 1 === movable.length && (
-					<p className="newspack-subscribers__modal-text">
-						{ createInterpolateElement(
-							__(
-								"Move <plan/> to that account instead? The reader then signs in with <email/> and keeps that account's order history.",
-								'newspack-plugin'
-							),
-							{ ...tokens, plan: <strong>{ movable[ 0 ].plan }</strong> }
-						) }
-					</p>
+				</>
+			}
+		>
+			<p className="newspack-subscribers__modal-text">
+				{ sprintf(
+					// translators: 1: an email, 2: the name of the account that holds it.
+					__( '%1$s belongs to %2$s, an account with its own orders. Accounts with orders can’t be merged.', 'newspack-plugin' ),
+					newEmail,
+					target.name
 				) }
-				{ movable.length > 1 && (
-					<Stack direction="column" gap="sm">
-						<p className="newspack-subscribers__modal-text">
-							{ __( 'Move one of these subscriptions to that account instead:', 'newspack-plugin' ) }
-						</p>
-						{ movable.map( subscription => (
-							<Button key={ subscription.id } variant="secondary" size="compact" onClick={ () => onMove( subscription, target ) }>
-								{
-									// translators: %s: a subscription's plan name.
-									sprintf( __( 'Move %s…', 'newspack-plugin' ), subscription.plan )
-								}
-							</Button>
-						) ) }
-					</Stack>
-				) }
-				{ 0 === movable.length && (
-					<p className="newspack-subscribers__modal-text">
-						{ __( 'This reader has no active subscription that can move to another account.', 'newspack-plugin' ) }
-					</p>
-				) }
-				<StepButtons
-					leftLabel={ __( 'Back', 'newspack-plugin' ) }
-					onLeft={ back }
-					rightLabel={ 1 === movable.length ? __( 'Move subscription…', 'newspack-plugin' ) : __( 'Close', 'newspack-plugin' ) }
-					onRight={ 1 === movable.length ? () => onMove( movable[ 0 ], target ) : onClose }
-				/>
-			</Stack>
-		</Modal>
+			</p>
+			<AccountCompare
+				receiver="none"
+				first={ keptCard( { label: __( 'This reader', 'newspack-plugin' ) }, false ) }
+				second={
+					<AccountCard
+						label={ __( 'Uses the email', 'newspack-plugin' ) }
+						account={ account }
+						rows={ [ { term: __( 'On the account', 'newspack-plugin' ), value: accountContentsWithDate( account ) } ] }
+					/>
+				}
+			/>
+			<p className="newspack-subscribers__modal-text">{ offer }</p>
+			{ movable.length > 1 && (
+				<Stack direction="row" gap="sm" wrap="wrap">
+					{ movable.map( subscription => (
+						<Button key={ subscription.id } variant="outline" size="compact" onClick={ () => onMove( subscription, target, newEmail ) }>
+							{
+								// translators: %s: a subscription's plan name.
+								sprintf( __( 'Move %s…', 'newspack-plugin' ), subscription.plan )
+							}
+						</Button>
+					) ) }
+				</Stack>
+			) }
+		</AccountDialog>
 	);
 }

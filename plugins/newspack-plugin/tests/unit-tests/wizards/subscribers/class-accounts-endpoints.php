@@ -150,6 +150,49 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The dialog shows the reader who keeps the email beside the account that
+	 * holds it, so the check describes both: what each has, and the card the
+	 * reader pays with (the default one when there are several).
+	 */
+	public function test_email_check_describes_the_reader_and_their_saved_card() {
+		global $products_database;
+		$products_database[9101] = new \WC_Product(
+			[
+				'id'   => 9101,
+				'name' => 'Digital Monthly',
+				'type' => 'subscription',
+			]
+		);
+		$subscriber = $this->reader( 'kept@example.test' );
+		$this->subscription( $subscriber, [ 'items' => [ new \WC_Order_Item_Product( [ 'product_id' => 9101 ] ) ] ] );
+		$other = new \WC_Payment_Token_CC( 'mastercard', '4444', 'tok_other', $subscriber, 'stripe' );
+		$other->save();
+		$default = new \WC_Payment_Token_CC( 'visa', '4242', 'tok_default', $subscriber, 'stripe' );
+		$default->set_default( true );
+		$default->save();
+		$empty = $this->reader( 'stray@example.test' );
+
+		$check = $this->call( 'GET', "/subscribers/$subscriber/email-check", [ 'email' => 'stray@example.test' ] )->get_data();
+
+		$this->assertSame( $subscriber, $check['reader']['id'] );
+		$this->assertSame( 1, $check['reader']['subscriptions'] );
+		$this->assertSame(
+			[
+				'brand' => 'visa',
+				'last4' => '4242',
+			],
+			$check['reader']['card']
+		);
+		$this->assertSame( $empty, $check['account']['id'] );
+		$this->assertNull( $check['account']['card'] );
+		$this->assertSame( 'Digital Monthly', $check['reader']['plan'] );
+		$this->assertSame( [ 'Digital Monthly' ], Subscribers_Accounts::billing_plans( get_userdata( $subscriber ) ) );
+		$this->assertSame( [], Subscribers_Accounts::billing_plans( get_userdata( $empty ) ) );
+		unset( $products_database[9101] );
+		$this->assertSame( '', $check['account']['plan'] );
+	}
+
+	/**
 	 * The default fix: the empty account is deleted, and the subscription
 	 * account takes its email, on the account and as the billing email of the
 	 * subscriptions the reader pays for. A gift the reader received keeps the
@@ -428,6 +471,8 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 		$check = $this->call( 'GET', "/subscribers/$subscriber/email-check", [ 'email' => 'new.address@example.test' ] )->get_data();
 		$this->assertSame( 'empty', $check['state'] );
 		$this->assertFalse( $check['canDelete'] );
+		$this->assertSame( 'permission', $check['deleteRefusalReason'] );
+		$this->assertFalse( Subscribers_Accounts::can_delete_account( get_userdata( $empty ) ) );
 		$response = $this->call(
 			'POST',
 			"/subscribers/$subscriber/email",
