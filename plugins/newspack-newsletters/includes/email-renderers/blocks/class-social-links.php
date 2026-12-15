@@ -2,13 +2,12 @@
 /**
  * Newspack override of the WC email-editor core/social-links renderer.
  *
- * The package renders icons as `display: inline-table` pills concatenated with
- * no spacing — unlike the editor canvas, which spaces them with the block's gap.
- * The block's `spacing` attribute only affects the wrapper, never between icons,
- * so spacing must be injected into the rendered markup.
+ * The package renders icons as `display: inline-table` pills with a fixed 16px start
+ * margin on each one after the first. The block's `spacing` attribute only affects
+ * the wrapper, never the space between icons.
  *
  * This override defers to the package for the markup, then adjusts each icon pill:
- * a horizontal margin so the icons are spaced like the canvas, padding in px (the
+ * a horizontal margin on both sides, padding in px (the
  * package's `0.25em` resolves against a small font size), Newspack's style variants
  * (filled/circle, black/white), and black icons for a dark custom icon color.
  *
@@ -32,8 +31,8 @@ defined( 'ABSPATH' ) || exit;
 class Social_Links extends Package_Social_Links {
 
 	/**
-	 * Horizontal margin applied to each side of an icon pill. 6px per side
-	 * yields a 12px gap between adjacent icons, matching the canvas block gap.
+	 * Horizontal margin applied to each side of an icon pill. It adds to the package's
+	 * own 16px start margin, so adjacent icons sit 22px apart.
 	 */
 	const ICON_SIDE_MARGIN = '6px';
 

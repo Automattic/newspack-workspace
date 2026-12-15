@@ -42,7 +42,7 @@ class Separator extends Abstract_Block_Renderer {
 	const DEFAULT_COLOR = '#dddddd';
 
 	/**
-	 * CSS named-color whitelist. Safety net to reject unresolved palette slugs
+	 * CSS named-color whitelist. Safety net to reject slug-like values
 	 * (e.g. `primary`) that happen to be letters-only but aren't valid colors.
 	 * The block editor emits hex, never bare color names, so this path is rare.
 	 *
@@ -132,8 +132,8 @@ class Separator extends Abstract_Block_Renderer {
 		// 1. Arbitrary inline color (style.color.background).
 		$candidate = $attrs['style']['color']['background'] ?? '';
 
-		// 2. Named preset slug. translate_slug_to_color() returns the slug unchanged
-		// when not in the email palette — an unresolved slug is rejected below.
+		// 2. Named preset slug. One missing from the email palette resolves to an empty
+		// string, which is rejected below.
 		if ( '' === $candidate ) {
 			$bg_slug = $attrs['backgroundColor'] ?? '';
 			if ( $bg_slug ) {
@@ -141,7 +141,7 @@ class Separator extends Abstract_Block_Renderer {
 			}
 		}
 
-		// 3. Reject unresolved slugs and unexpected values to prevent an invalid
+		// 3. Reject empty and unexpected values to prevent an invalid
 		// color (email clients drop it, leaving no rule) or style injection.
 		return $this->is_css_color( $candidate ) ? $candidate : self::DEFAULT_COLOR;
 	}
@@ -150,7 +150,7 @@ class Separator extends Abstract_Block_Renderer {
 	 * Whether a value is a CSS color safe to interpolate into an inline style.
 	 *
 	 * Accepts hex, rgb/rgba/hsl/hsla with numeric components, and whitelisted named
-	 * colors. Rejects unresolved slugs (hyphenated) and CSS-structural characters.
+	 * colors. Rejects slug-like values and CSS-structural characters.
 	 *
 	 * @param string $value Candidate color value.
 	 * @return bool
@@ -168,7 +168,7 @@ class Separator extends Abstract_Block_Renderer {
 		if ( preg_match( '/^(?:rgb|rgba|hsl|hsla)\(\s*[0-9.,%\s\/]+\)$/i', $value ) ) {
 			return true;
 		}
-		// Named color from the whitelist — letters-only unresolved slugs (e.g.
+		// Named color from the whitelist — other letters-only values (e.g.
 		// `primary`) are rejected here and fall back to DEFAULT_COLOR.
 		return in_array( strtolower( $value ), self::NAMED_COLORS, true );
 	}

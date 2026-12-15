@@ -3,9 +3,9 @@
  * Newspack override of the WC email-editor core/media-text renderer.
  *
  * Tags the block so the email's phone styles stack its media and text, which the
- * package's fixed two-cell table never does, and sizes its images to their cells
- * for Outlook Windows (classic), which would otherwise render them at their
- * intrinsic width.
+ * package's fixed two-cell table never does, and gives its images the pixel width
+ * and height of their cells, which Outlook Windows (classic) needs. The package
+ * leaves the height off when the block saved no dimensions.
  *
  * The sizing leans on the package declaring the image cell's width as a percentage
  * in a `style` attribute. The end-to-end tests in
