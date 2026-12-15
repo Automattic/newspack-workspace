@@ -18,7 +18,7 @@
  */
 import { useEffect, useMemo, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import { useDebounce, useInstanceId } from '@wordpress/compose';
+import { useDebounce } from '@wordpress/compose';
 import { Button, Notice, SearchableSelectControl, VisuallyHidden } from '@wordpress/ui';
 
 /**
@@ -75,7 +75,6 @@ export default function MoveSubscriptionFlow( {
 	const [ busy, setBusy ] = useState( false );
 	const [ error, setError ] = useState( '' );
 	const setSearchDebounced = useDebounce( setSearch, 300 );
-	const emptyNoteId = useInstanceId( MoveSubscriptionFlow, 'newspack-subscribers-move-empty' );
 
 	useEffect( () => {
 		if ( search.trim().length < MIN_SEARCH_LENGTH ) {
@@ -176,23 +175,18 @@ export default function MoveSubscriptionFlow( {
 						</Notice.Root>
 					) }
 					{ chosen && isEmpty && (
-						<Notice.Root id={ emptyNoteId } intent="warning">
+						<Notice.Root intent="warning">
 							<Notice.Description>
 								{ sprintf(
 									// translators: 1: the picked account's name, 2: the current reader's name.
 									__(
-										'%1$s has no orders or subscriptions. Merge it into %2$s instead, so their orders and saved card stay on one account.',
+										'%1$s has no orders, subscriptions or saved cards. Merge it into %2$s instead, so their orders and saved card stay on one account.',
 										'newspack-plugin'
 									),
 									chosen.name,
 									from.name
 								) }
 							</Notice.Description>
-							<Notice.Actions>
-								<Notice.ActionButton onClick={ () => onMergeInstead( chosen.email ) }>
-									{ __( 'Merge Accounts Instead', 'newspack-plugin' ) }
-								</Notice.ActionButton>
-							</Notice.Actions>
 						</Notice.Root>
 					) }
 				</>
@@ -202,16 +196,15 @@ export default function MoveSubscriptionFlow( {
 					<Button variant="minimal" size="compact" disabled={ busy } onClick={ onBack || onClose }>
 						{ onBack ? __( 'Back', 'newspack-plugin' ) : __( 'Cancel', 'newspack-plugin' ) }
 					</Button>
-					<Button
-						size="compact"
-						loading={ busy }
-						disabled={ busy || ! chosen || isEmpty }
-						focusableWhenDisabled={ isEmpty }
-						aria-describedby={ chosen && isEmpty ? emptyNoteId : undefined }
-						onClick={ move }
-					>
-						{ __( 'Move Subscription', 'newspack-plugin' ) }
-					</Button>
+					{ chosen && isEmpty ? (
+						<Button key="merge-instead" size="compact" onClick={ () => onMergeInstead( chosen.email ) }>
+							{ __( 'Merge Accounts Instead', 'newspack-plugin' ) }
+						</Button>
+					) : (
+						<Button key="move" size="compact" loading={ busy } disabled={ busy || ! chosen } onClick={ move }>
+							{ __( 'Move Subscription', 'newspack-plugin' ) }
+						</Button>
+					) }
 				</>
 			}
 		>
