@@ -359,7 +359,7 @@ class Readers_CSV_Exporter extends Subscription_Rows_Exporter {
 	 *
 	 * @param int $offset Readers to skip.
 	 * @param int $limit  Readers to read.
-	 * @return array{0:int,1:int[]}|null The reader count and the slice, or null when the file is gone or damaged.
+	 * @return array{0:int,1:int[]}|null The reader count and the slice, or null when the file is gone, damaged or can't be read.
 	 */
 	private function read_reader_ids( int $offset, int $limit ): ?array {
 		$path = $this->get_reader_ids_file_path();
@@ -381,9 +381,16 @@ class Readers_CSV_Exporter extends Subscription_Rows_Exporter {
 		}
 		$total = intdiv( $size, $line_length );
 		$slice = [];
-		if ( $offset < $total && $limit > 0 && 0 === fseek( $handle, $offset * $line_length ) ) {
-			$bytes = fread( $handle, min( $limit, $total - $offset ) * $line_length );
-			$slice = array_map( 'intval', array_filter( explode( "\n", (string) $bytes ), 'strlen' ) );
+		if ( $offset < $total && $limit > 0 ) {
+			// A slice that can't be read whole fails the step, so its readers
+			// aren't skipped without the notice.
+			$length = min( $limit, $total - $offset ) * $line_length;
+			$bytes  = 0 === fseek( $handle, $offset * $line_length ) ? fread( $handle, $length ) : false;
+			if ( false === $bytes || strlen( $bytes ) !== $length ) {
+				fclose( $handle );
+				return null;
+			}
+			$slice = array_map( 'intval', array_filter( explode( "\n", $bytes ), 'strlen' ) );
 		}
 		fclose( $handle );
 		touch( $path );
