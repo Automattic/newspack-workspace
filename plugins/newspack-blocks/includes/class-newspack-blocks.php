@@ -1039,8 +1039,8 @@ class Newspack_Blocks {
 			$args['posts_per_page'] = $posts_to_show;
 			$args['no_found_rows']  = empty( $attributes['moreButton'] ) && empty( $attributes['showPageNumbers'] );
 
+			// Exclusions must be the same on every page or offsets drift; only a single post's Static picks are.
 			if ( ! $has_context_param && self::should_deduplicate_block( $attributes ) && is_singular() ) {
-				// Only exclusions that are the same on every page, or offsets drift between pages.
 				$args['post__not_in'] = array_values( // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
 					array_unique( array_merge( $args['post__not_in'] ?? [], $newspack_blocks_all_specific_posts_ids ) )
 				);

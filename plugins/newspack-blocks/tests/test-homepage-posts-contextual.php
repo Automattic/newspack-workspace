@@ -507,6 +507,7 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 		$this->assertStringContainsString( 'wp-block-query-pagination-next', $markup );
 		$this->assertStringContainsString( 'aria-current="page"', $markup );
 		$this->assertSame( '', Newspack_Blocks_Contextual_Query::render_page_numbers( 1 ) );
+		$this->assertStringContainsString( 'aria-label="Local news pagination"', Newspack_Blocks_Contextual_Query::render_page_numbers( 3, 'Local news' ) );
 	}
 
 	/**

@@ -41,7 +41,7 @@ class Newspack_Blocks_Contextual_Query {
 	 *
 	 * @return bool
 	 */
-	public static function has_shown_contextual_posts() {
+	public static function has_shown_contextual_posts(): bool {
 		global $newspack_blocks_post_id;
 		return is_array( $newspack_blocks_post_id ) && in_array( self::DEDUP_MARKER, $newspack_blocks_post_id, true );
 	}
@@ -51,19 +51,19 @@ class Newspack_Blocks_Contextual_Query {
 	 *
 	 * @var int
 	 */
-	private static $rendered_count = 0;
+	private static int $rendered_count = 0;
 
 	/**
 	 * Contextual blocks found in the current template, keyed by a hash of its content.
 	 *
 	 * @var array<string, array>
 	 */
-	private static $template_blocks_cache = [];
+	private static array $template_blocks_cache = [];
 
 	/**
 	 * Add hooks.
 	 */
-	public static function init() {
+	public static function init(): void {
 		add_filter( 'pre_handle_404', [ __CLASS__, 'handle_404' ], 10, 2 );
 		foreach ( [ 'save_post_wp_template', 'save_post_wp_template_part', 'save_post_wp_block', 'deleted_post', 'switch_theme', 'upgrader_process_complete' ] as $hook ) {
 			add_action( $hook, [ __CLASS__, 'forget_page_numbers_flag' ] );
@@ -77,7 +77,7 @@ class Newspack_Blocks_Contextual_Query {
 	 *
 	 * @return bool
 	 */
-	public static function site_has_page_numbers() {
+	public static function site_has_page_numbers(): bool {
 		$cached = get_transient( self::PAGE_NUMBERS_FLAG );
 		if ( is_array( $cached ) && ( $cached['theme'] ?? '' ) === get_stylesheet() ) {
 			return (bool) $cached['value'];
@@ -129,7 +129,7 @@ class Newspack_Blocks_Contextual_Query {
 	/**
 	 * Drop the cached answer of self::site_has_page_numbers().
 	 */
-	public static function forget_page_numbers_flag() {
+	public static function forget_page_numbers_flag(): void {
 		delete_transient( self::PAGE_NUMBERS_FLAG );
 	}
 
@@ -139,7 +139,7 @@ class Newspack_Blocks_Contextual_Query {
 	 * @param array $attributes Block attributes.
 	 * @return bool
 	 */
-	public static function is_contextual( $attributes ) {
+	public static function is_contextual( array $attributes ): bool {
 		return ! empty( $attributes['contextualMode'] ) && empty( $attributes['specificMode'] );
 	}
 
@@ -148,7 +148,7 @@ class Newspack_Blocks_Contextual_Query {
 	 *
 	 * @return bool
 	 */
-	private static function is_co_authors_plus_active() {
+	private static function is_co_authors_plus_active(): bool {
 		global $coauthors_plus;
 		return is_object( $coauthors_plus ) && method_exists( $coauthors_plus, 'get_author_term' ) && taxonomy_exists( 'author' );
 	}
@@ -163,7 +163,7 @@ class Newspack_Blocks_Contextual_Query {
 	 *
 	 * @return array Sanitized context, see self::sanitize_context().
 	 */
-	public static function get_request_context() {
+	public static function get_request_context(): array {
 		global $wp_query;
 		if ( ! $wp_query instanceof WP_Query || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 			return [];
@@ -245,7 +245,7 @@ class Newspack_Blocks_Contextual_Query {
 	 * @param WP_Query $wp_query Main query.
 	 * @return string[]
 	 */
-	private static function get_archive_post_types( $wp_query ) {
+	private static function get_archive_post_types( WP_Query $wp_query ): array {
 		$post_type = $wp_query->get( 'post_type' );
 		if ( ! empty( $post_type ) && 'any' !== $post_type ) {
 			return (array) $post_type;
@@ -287,7 +287,7 @@ class Newspack_Blocks_Contextual_Query {
 	 *     @type bool     $match_none       Whether the page has no posts to match, such as a guest author with none.
 	 * }
 	 */
-	public static function sanitize_context( $context ) {
+	public static function sanitize_context( mixed $context ): array {
 		if ( ! is_array( $context ) ) {
 			return [];
 		}
@@ -368,7 +368,7 @@ class Newspack_Blocks_Contextual_Query {
 	 * @param mixed $value IDs.
 	 * @return int[] Positive integers.
 	 */
-	private static function int_list( $value ) {
+	private static function int_list( mixed $value ): array {
 		if ( is_string( $value ) || is_int( $value ) ) {
 			$value = explode( ',', (string) $value );
 		}
@@ -398,7 +398,7 @@ class Newspack_Blocks_Contextual_Query {
 	 * @param array $context Sanitized context.
 	 * @return array WP_Query arguments.
 	 */
-	public static function query_args_from_context( $context ) {
+	public static function query_args_from_context( array $context ): array {
 		$args = [
 			'tax_query' => [], // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
 		];
@@ -436,7 +436,7 @@ class Newspack_Blocks_Contextual_Query {
 	 *
 	 * @return int
 	 */
-	public static function get_current_page() {
+	public static function get_current_page(): int {
 		if ( is_singular() ) {
 			return 1;
 		}
@@ -444,15 +444,12 @@ class Newspack_Blocks_Contextual_Query {
 	}
 
 	/**
-	 * Whether the request is page 2 or later of an archive, or of a static
-	 * front page split into pages.
+	 * Whether the request is page 2 or later of an archive. A single post or
+	 * page never is, as it has no page numbers either.
 	 *
 	 * @return bool
 	 */
-	public static function is_paged_view() {
-		if ( is_front_page() && is_page() ) {
-			return (int) get_query_var( 'page' ) > 1;
-		}
+	public static function is_paged_view(): bool {
 		return self::get_current_page() > 1;
 	}
 
@@ -463,7 +460,7 @@ class Newspack_Blocks_Contextual_Query {
 	 * @param array $attributes Block attributes.
 	 * @return bool
 	 */
-	public static function hides_on_paged( $attributes ) {
+	public static function hides_on_paged( array $attributes ): bool {
 		return ! empty( $attributes['hideOnPaged'] ) && ! self::shows_page_numbers( $attributes );
 	}
 
@@ -473,7 +470,7 @@ class Newspack_Blocks_Contextual_Query {
 	 * @param array $attributes Block attributes.
 	 * @return bool
 	 */
-	public static function shows_page_numbers( $attributes ) {
+	public static function shows_page_numbers( array $attributes ): bool {
 		return self::is_contextual( $attributes ) && ! empty( $attributes['showPageNumbers'] );
 	}
 
@@ -491,7 +488,7 @@ class Newspack_Blocks_Contextual_Query {
 	 * @param array|null $blocks     Contextual blocks of the template; defaults to the current one.
 	 * @return array{first: int, later: int}
 	 */
-	public static function get_page_shares( $attributes = null, $blocks = null ) {
+	public static function get_page_shares( ?array $attributes = null, ?array $blocks = null ): array {
 		$blocks = $blocks ?? self::get_template_blocks();
 		$first  = 0;
 		$later  = 0;
@@ -536,7 +533,7 @@ class Newspack_Blocks_Contextual_Query {
 	 * @param array $shares Page shares, see self::get_page_shares().
 	 * @return int
 	 */
-	public static function get_page_start( $page, $shares ) {
+	public static function get_page_start( int $page, array $shares ): int {
 		if ( $page <= 1 ) {
 			return 0;
 		}
@@ -550,7 +547,7 @@ class Newspack_Blocks_Contextual_Query {
 	 * @param array $shares Page shares, see self::get_page_shares().
 	 * @return int
 	 */
-	public static function count_pages( $found, $shares ) {
+	public static function count_pages( int $found, array $shares ): int {
 		if ( $found <= 0 ) {
 			return 0;
 		}
@@ -628,7 +625,7 @@ class Newspack_Blocks_Contextual_Query {
 	 * @param array $attributes Block attributes.
 	 * @return array{shares: array, page_start: int, page_end: int, offset: int}
 	 */
-	public static function get_block_paging( $attributes ) {
+	public static function get_block_paging( array $attributes ): array {
 		$page   = self::get_current_page();
 		$shares = self::get_paging_shares( $attributes );
 		$start  = self::get_page_start( $page, $shares );
@@ -649,7 +646,7 @@ class Newspack_Blocks_Contextual_Query {
 	 * @param array $attributes Block attributes.
 	 * @return int
 	 */
-	public static function get_offset( $attributes ) {
+	public static function get_offset( array $attributes ): int {
 		return self::get_block_paging( $attributes )['offset'];
 	}
 
@@ -658,7 +655,7 @@ class Newspack_Blocks_Contextual_Query {
 	 *
 	 * @param array $attributes Block attributes.
 	 */
-	public static function mark_rendered( $attributes ) {
+	public static function mark_rendered( array $attributes ): void {
 		if ( Newspack_Blocks::should_deduplicate_block( $attributes ) ) {
 			self::$rendered_count += max( 1, (int) ( $attributes['postsToShow'] ?? 3 ) );
 		}
@@ -667,7 +664,7 @@ class Newspack_Blocks_Contextual_Query {
 	/**
 	 * Forget the contextual blocks rendered so far.
 	 */
-	public static function reset() {
+	public static function reset(): void {
 		self::$rendered_count        = 0;
 		self::$template_blocks_cache = [];
 	}
@@ -678,7 +675,7 @@ class Newspack_Blocks_Contextual_Query {
 	 * @return array[] Each with `postsToShow` (int), `deduplicate` (bool), `hideOnPaged` (bool),
 	 *                 `showPageNumbers` (bool) and the block's `attributes`.
 	 */
-	public static function get_template_blocks() {
+	public static function get_template_blocks(): array {
 		global $_wp_current_template_content;
 		if ( empty( $_wp_current_template_content ) || ! is_string( $_wp_current_template_content ) ) {
 			return [];
@@ -700,7 +697,7 @@ class Newspack_Blocks_Contextual_Query {
 	 * @param int    $depth      Nesting depth of referenced content.
 	 * @return array[]
 	 */
-	private static function find_contextual_blocks( $blocks, $block_name, $depth = 0 ) {
+	private static function find_contextual_blocks( array $blocks, string $block_name, int $depth = 0 ): array {
 		$found = [];
 		if ( $depth > 10 ) {
 			return $found;
@@ -733,7 +730,7 @@ class Newspack_Blocks_Contextual_Query {
 	 * @param array $block Parsed block.
 	 * @return string
 	 */
-	private static function get_referenced_content( $block ) {
+	private static function get_referenced_content( array $block ): string {
 		$attrs = $block['attrs'] ?? [];
 		switch ( $block['blockName'] ) {
 			case 'core/template-part':
@@ -763,7 +760,7 @@ class Newspack_Blocks_Contextual_Query {
 	 *
 	 * @return array[] Contextual blocks of that template.
 	 */
-	private static function resolve_template_blocks() {
+	private static function resolve_template_blocks(): array {
 		if ( ! function_exists( 'wp_is_block_theme' ) || ! wp_is_block_theme() ) {
 			return [];
 		}
@@ -817,10 +814,9 @@ class Newspack_Blocks_Contextual_Query {
 	 * @param WP_Query $wp_query Main query.
 	 * @return bool
 	 */
-	public static function handle_404( $preempt, $wp_query ) {
+	public static function handle_404( $preempt, WP_Query $wp_query ) {
 		if (
 			$preempt
-			|| ! $wp_query instanceof WP_Query
 			|| ! $wp_query->is_main_query()
 			|| ! $wp_query->is_paged()
 			|| $wp_query->is_feed()
@@ -860,10 +856,11 @@ class Newspack_Blocks_Contextual_Query {
 	/**
 	 * Page number links for the archive, as `<nav>` markup.
 	 *
-	 * @param int $total_pages Number of pages.
+	 * @param int    $total_pages Number of pages.
+	 * @param string $label       Heading of the block, to name the navigation by.
 	 * @return string
 	 */
-	public static function render_page_numbers( $total_pages ) {
+	public static function render_page_numbers( int $total_pages, string $label = '' ): string {
 		if ( $total_pages < 2 ) {
 			return '';
 		}
@@ -893,9 +890,15 @@ class Newspack_Blocks_Contextual_Query {
 			}
 		}
 
+		$aria_label = __( 'Pagination', 'newspack-blocks' );
+		if ( '' !== $label ) {
+			/* translators: %s: heading of the block the page numbers belong to. */
+			$aria_label = sprintf( __( '%s pagination', 'newspack-blocks' ), $label );
+		}
+
 		return sprintf(
 			'<nav class="wpnbha__pagination wp-block-query-pagination" aria-label="%1$s">%2$s<div class="wp-block-query-pagination-numbers">%3$s</div>%4$s</nav>',
-			esc_attr__( 'Pagination', 'newspack-blocks' ),
+			esc_attr( $aria_label ),
 			$previous,
 			implode( '', $numbers ),
 			$next

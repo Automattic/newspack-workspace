@@ -343,7 +343,8 @@ function newspack_blocks_render_block_homepage_articles( $attributes ) {
 	if ( ! $article_query->have_posts() ) {
 		if ( Newspack_Blocks_Contextual_Query::shows_page_numbers( $attributes ) && ! is_singular() ) {
 			$page_numbers = Newspack_Blocks_Contextual_Query::render_page_numbers(
-				Newspack_Blocks_Contextual_Query::count_pages( Newspack_Blocks_Contextual_Query::count_matching_posts( $attributes ), $contextual_paging['shares'] )
+				Newspack_Blocks_Contextual_Query::count_pages( Newspack_Blocks_Contextual_Query::count_matching_posts( $attributes ), $contextual_paging['shares'] ),
+				trim( wp_strip_all_tags( (string) $attributes['sectionHeader'] ) )
 			);
 			if ( '' !== $page_numbers ) {
 				Newspack_Blocks::enqueue_view_assets( 'homepage-articles', 'defer' );
@@ -444,7 +445,10 @@ function newspack_blocks_render_block_homepage_articles( $attributes ) {
 		$has_more_pages = $found_posts > max( $offset + $article_query->post_count, $contextual_paging['page_end'] );
 
 		if ( Newspack_Blocks_Contextual_Query::shows_page_numbers( $attributes ) && ! is_singular() ) {
-			$page_numbers = Newspack_Blocks_Contextual_Query::render_page_numbers( Newspack_Blocks_Contextual_Query::count_pages( $found_posts, $contextual_paging['shares'] ) );
+			$page_numbers = Newspack_Blocks_Contextual_Query::render_page_numbers(
+				Newspack_Blocks_Contextual_Query::count_pages( $found_posts, $contextual_paging['shares'] ),
+				trim( wp_strip_all_tags( (string) $attributes['sectionHeader'] ) )
+			);
 		}
 	} else {
 		$page = $article_query->paged ?? 1;
