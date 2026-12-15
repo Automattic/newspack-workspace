@@ -1230,8 +1230,13 @@ class Newspack_Blocks {
 		$offset   = '' !== $query->get( 'offset' ) ? max( 0, (int) $query->get( 'offset' ) ) : ( max( 1, (int) $query->get( 'paged' ) ) - 1 ) * $per_page;
 		unset( $base['offset'], $base['paged'] );
 
-		// WP_Query ignores post__not_in once post__in is set, so apply it here.
-		$candidates = array_values( array_diff( array_map( 'intval', $sticky_ids ), array_map( 'intval', (array) ( $base['post__not_in'] ?? [] ) ) ) );
+		// WP_Query drops post__not_in once post__in is set, so both limits apply to the candidates here.
+		$post__in   = array_map( 'intval', (array) $query->get( 'post__in' ) );
+		$candidates = array_diff( array_map( 'intval', $sticky_ids ), array_map( 'intval', (array) $query->get( 'post__not_in' ) ) );
+		if ( ! empty( $post__in ) ) {
+			$candidates = array_intersect( $candidates, $post__in );
+		}
+		$candidates = array_values( array_filter( $candidates ) );
 		$sticky     = [];
 		if ( ! empty( $candidates ) ) {
 			$sticky = ( new WP_Query(
@@ -1250,17 +1255,17 @@ class Newspack_Blocks {
 
 		$shown     = array_slice( $sticky, $offset, $per_page );
 		$remaining = $per_page - count( $shown );
-		$rest      = new WP_Query(
-			array_merge(
-				$base,
-				[
-					'post__not_in'   => array_merge( (array) ( $base['post__not_in'] ?? [] ), $sticky ), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
-					'offset'         => max( 0, $offset - count( $sticky ) ),
-					'posts_per_page' => max( 1, $remaining ),
-					'fields'         => 'ids',
-				]
-			)
-		);
+		$rest_args = [
+			'post__not_in'   => array_merge( array_map( 'intval', (array) $query->get( 'post__not_in' ) ), $sticky ), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+			'offset'         => max( 0, $offset - count( $sticky ) ),
+			'posts_per_page' => max( 1, $remaining ),
+			'fields'         => 'ids',
+		];
+		if ( ! empty( $post__in ) ) {
+			$rest_in               = array_values( array_diff( $post__in, $sticky ) );
+			$rest_args['post__in'] = empty( $rest_in ) ? [ 0 ] : $rest_in;
+		}
+		$rest = new WP_Query( array_merge( $base, $rest_args ) );
 		$ids = array_merge( $shown, $remaining > 0 ? array_map( 'intval', $rest->posts ) : [] );
 
 		$found = (int) $rest->found_posts + count( $sticky );

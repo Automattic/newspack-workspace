@@ -391,6 +391,44 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * Sticky posts only lead a sticky-first query when the query matches them.
+	 */
+	public function test_sticky_first_keeps_the_query_limits() {
+		$posts = self::factory()->post->create_many( 3 );
+		stick_post( $posts[0] );
+		stick_post( $posts[1] );
+		$exclude_second = function ( $query ) use ( $posts ) {
+			if ( $query->get( 'newspack_sticky_first' ) ) {
+				$query->set( 'post__not_in', [ $posts[1] ] );
+			}
+		};
+		add_action( 'pre_get_posts', $exclude_second );
+
+		$match_nothing = new WP_Query(
+			[
+				'post__in'              => [ 0 ],
+				'ignore_sticky_posts'   => true,
+				'newspack_sticky_first' => [ $posts[0] ],
+			]
+		);
+		$excluded      = new WP_Query(
+			[
+				'posts_per_page'        => 10,
+				'ignore_sticky_posts'   => true,
+				'newspack_sticky_first' => [ $posts[0], $posts[1] ],
+			]
+		);
+
+		remove_action( 'pre_get_posts', $exclude_second );
+		unstick_post( $posts[0] );
+		unstick_post( $posts[1] );
+
+		$this->assertSame( [], $match_nothing->posts );
+		$this->assertNotContains( $posts[1], wp_list_pluck( $excluded->posts, 'ID' ) );
+		$this->assertSame( $posts[0], $excluded->posts[0]->ID );
+	}
+
+	/**
 	 * Blocks whose posts depend on the archive and page stay out of the block cache.
 	 */
 	public function test_page_dependent_blocks_skip_the_block_cache() {
