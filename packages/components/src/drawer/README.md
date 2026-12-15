@@ -11,7 +11,7 @@ the one part with no counterpart there.
 The parts hang off one exported object rather than the flat named exports the
 rest of this package uses. That is deliberate, to keep them recognisable against
 `@wordpress/ui`'s own `Drawer`. It is also the shape compound components in this
-package follow, `EmptyState` included.
+package follow, `StatCard` included.
 
 ```jsx
 import { Drawer } from 'newspack-components';
@@ -255,6 +255,7 @@ work as they do elsewhere. Children are the visible label.
 | `className` | `string` | — | Additional CSS class. |
 | `closes` | `boolean` | `false` | Requests the drawer close through the Root's funnel after `onClick`, so the unsaved-changes confirmation applies. |
 | `disabled` | `boolean` | — | Disables the button. |
+| `accessibleWhenDisabled` | `boolean` | — | Keeps a disabled button focusable, with `aria-disabled` and its click suppressed (`closes` included). Use it for a primary action that is disabled until the form is valid. |
 | `href` | `string` | — | Renders a link instead of a button. Cannot be combined with `onClick` or `closes`. |
 | `isBusy` | `boolean` | — | Busy styling, for a save in flight. |
 | `isDestructive` | `boolean` | — | Destructive styling. |

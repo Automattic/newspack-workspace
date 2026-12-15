@@ -7,6 +7,8 @@
  * @package  Newspack
  */
 
+namespace Newspack;
+
 defined( 'ABSPATH' ) || exit;
 
 $wp_button_class = 'newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile order-again';
@@ -17,10 +19,15 @@ if ( $contains_subscription ) {
 	if ( empty( $subscriptions ) ) {
 		return;
 	}
+	$all_donations = true;
 	foreach ( $subscriptions as $subscription ) {
 		if ( ! wcs_can_user_resubscribe_to( $subscription, get_current_user_id() ) ) {
 			return;
 		}
+		$all_donations = $all_donations && WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription );
+	}
+	if ( $all_donations ) {
+		$button_text = __( 'Restart donation', 'newspack-plugin' );
 	}
 }
 ?>

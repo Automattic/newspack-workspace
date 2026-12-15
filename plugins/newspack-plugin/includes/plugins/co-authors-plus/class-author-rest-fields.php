@@ -104,8 +104,22 @@ class Author_Rest_Fields {
 		$is_guest = isset( $coauthor->type ) && 'guest-author' === $coauthor->type;
 
 		// Pass the numeric ID so CAP's pre_get_avatar_data filter fires,
-		// resolving guest author avatars from their featured image.
-		$avatar_urls = rest_get_avatar_urls( $coauthor->ID );
+		// resolving guest author avatars from their featured image. A guest
+		// author's post ID can match a user ID, so guests are flagged as such.
+		if ( $is_guest ) {
+			$avatar_urls = [];
+			foreach ( rest_get_avatar_sizes() as $size ) {
+				$avatar_urls[ $size ] = get_avatar_url(
+					$coauthor->ID,
+					[
+						'size'      => $size,
+						'user_type' => 'guest-user',
+					]
+				);
+			}
+		} else {
+			$avatar_urls = rest_get_avatar_urls( $coauthor->ID );
+		}
 
 		return [
 			'id'            => (int) $coauthor->ID,

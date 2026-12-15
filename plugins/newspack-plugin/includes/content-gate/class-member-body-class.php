@@ -37,6 +37,8 @@ final class Member_Body_Class {
 		add_filter( 'body_class', [ __CLASS__, 'filter_body_class' ] );
 		add_action( 'woocommerce_subscription_status_updated', [ __CLASS__, 'clear_cache_for_subscription' ] );
 		add_action( 'woocommerce_order_status_changed', [ __CLASS__, 'clear_cache_for_order' ], 10, 4 );
+		add_action( 'newspack_group_subscription_memberships_changed', [ __CLASS__, 'clear_cache_for_readers' ] );
+		add_action( 'newspack_subscription_readers_changed', [ __CLASS__, 'clear_cache_for_readers' ] );
 	}
 
 	/**
@@ -63,13 +65,25 @@ final class Member_Body_Class {
 	}
 
 	/**
-	 * Re-check a reader as soon as their subscription changes status, rather than waiting
-	 * out the cache, so a new subscriber gets the class and a lapsed one loses it.
+	 * Re-check readers as soon as a subscription changes status, rather than waiting out
+	 * the cache, so a new subscriber gets the class and a lapsed one loses it. That covers
+	 * its customer, a gift's recipient and a group's members.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 */
 	public static function clear_cache_for_subscription( $subscription ) {
+		$readers = WooCommerce_Subscriptions::get_subscription_readers( $subscription );
+		self::clear_cache_for_readers( array_merge( [ $readers['recipient'] ], $readers['members'] ) );
 		self::clear_cache_for_customer_of( $subscription );
+	}
+
+	/**
+	 * Re-check readers, such as those a gift or group moved to or from.
+	 *
+	 * @param int|int[] $user_ids User ID or IDs.
+	 */
+	public static function clear_cache_for_readers( $user_ids ) {
+		wp_cache_delete_multiple( array_filter( array_map( 'intval', (array) $user_ids ) ), self::CACHE_GROUP );
 	}
 
 	/**
@@ -112,10 +126,9 @@ final class Member_Body_Class {
 		}
 		$has_access = Content_Gate::should_skip_access_checks( $user_id ) || self::passes_any_gate( $user_id );
 		// The hooks above don't catch every change, so this TTL caps how long the rest take
-		// to reach the class, such as gate edits, gift recipients and group members (whose
-		// access follows someone else's subscription), a one-time purchase's access window
-		// closing, email verification, reader data synced from an ESP, and institution grants
-		// that depend on the reader's network.
+		// to reach the class, such as gate edits, a product's group setting, a one-time
+		// purchase's access window closing, email verification, reader data synced from an
+		// ESP, and institution grants that depend on the reader's network.
 		wp_cache_set( $user_id, $has_access ? 'yes' : 'no', self::CACHE_GROUP, 10 * MINUTE_IN_SECONDS );
 		return $has_access;
 	}

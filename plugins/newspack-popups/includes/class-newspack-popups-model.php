@@ -198,7 +198,22 @@ final class Newspack_Popups_Model {
 				]
 			);
 		}
+		// Ahead of the loop, which writes each option as it goes, so a refused move
+		// leaves every option as it was.
+		$placement_error = Newspack_Popups_AB_Tests::get_placement_change_error( $id, array_intersect_key( $options, array_flip( [ 'placement', 'manual_only' ] ) ) );
+		if ( $placement_error ) {
+			// The wizard renders error messages as HTML. The editor shows the same
+			// message as text, so the shared helper leaves it unescaped.
+			return new \WP_Error( $placement_error->get_error_code(), esc_html( $placement_error->get_error_message() ), $placement_error->get_error_data() );
+		}
 		foreach ( $options as $key => $value ) {
+			// A test's setup is written only by the A/B routes and the editor's
+			// REST save, which enforce its locks; this shared save never writes it.
+			// The default branch below writes any unknown key, so the keys are
+			// skipped here, for prompts in a test and out of one.
+			if ( in_array( $key, Newspack_Popups_AB_Tests::META_KEYS, true ) || Newspack_Popups_AB_Tests::META_REVISION === $key ) {
+				continue;
+			}
 			switch ( $key ) {
 				case 'frequency':
 					if ( ! in_array( $value, [ 'once', 'weekly', 'daily', 'always', 'custom' ] ) ) {
@@ -547,7 +562,7 @@ final class Newspack_Popups_Model {
 				'close_button_background_color'  => '#00000000',
 				'enable_close_button_background' => false,
 				'overlay_color'                  => '#000000',
-				'overlay_opacity'                => 30,
+				'overlay_opacity'                => 50,
 				'overlay_size'                   => 'medium',
 				'no_overlay_background'          => false,
 				'manual_only'                    => false,
@@ -580,42 +595,65 @@ final class Newspack_Popups_Model {
 	/**
 	 * Generates the possible sizes for a popup.
 	 *
+	 * The extra large sizes are offered on block themes only, and are flagged
+	 * with `block_theme_only`. Saved values still validate on classic themes,
+	 * which render them like Large.
+	 *
+	 * @param bool $include_all Whether to include the block-theme-only sizes on any theme.
+	 *
 	 * @return array popup possible sizes
 	 */
-	public static function get_popup_size_options() {
+	public static function get_popup_size_options( $include_all = false ) {
+		$sizes = [
+			[
+				'value' => 'x-small',
+				'label' => __( 'Extra Small', 'newspack-popups' ),
+			],
+			[
+				'value' => 'small',
+				'label' => __( 'Small', 'newspack-popups' ),
+			],
+			[
+				'value' => 'medium',
+				'label' => __( 'Medium', 'newspack-popups' ),
+			],
+			[
+				'value' => 'large',
+				'label' => __( 'Large', 'newspack-popups' ),
+			],
+		];
+		if ( $include_all || self::is_block_theme() ) {
+			$sizes[] = [
+				'value'            => 'x-large',
+				'label'            => __( 'Extra Large', 'newspack-popups' ),
+				'block_theme_only' => true,
+			];
+			$sizes[] = [
+				'value'            => 'xx-large',
+				'label'            => __( 'Extra Extra Large', 'newspack-popups' ),
+				'block_theme_only' => true,
+			];
+		}
+		$sizes[] = [
+			'value' => 'full-width',
+			'label' => __( 'Full-Width', 'newspack-popups' ),
+		];
+
 		/**
 		 * Filters the list of possible popup sizes.
 		 *
-		 * @param array Array of possible popup sizes.
+		 * @param array $sizes Array of possible popup sizes.
 		 *     $params = [
-		 *          'value' => (string) size value.
-		 *          'label' => (string) size label to be displayed.
+		 *          'value'            => (string) size value.
+		 *          'label'            => (string) size label to be displayed.
+		 *          'block_theme_only' => (bool) Optional. Whether the size is offered on block themes only.
 		 *     ]
+		 * @param bool  $include_all Whether the block-theme-only sizes were included on any theme.
 		 */
 		return apply_filters(
 			'newspack_popups_size_options',
-			[
-				[
-					'value' => 'x-small',
-					'label' => __( 'Extra Small', 'newspack-popups' ),
-				],
-				[
-					'value' => 'small',
-					'label' => __( 'Small', 'newspack-popups' ),
-				],
-				[
-					'value' => 'medium',
-					'label' => __( 'Medium', 'newspack-popups' ),
-				],
-				[
-					'value' => 'large',
-					'label' => __( 'Large', 'newspack-popups' ),
-				],
-				[
-					'value' => 'full-width',
-					'label' => __( 'Full-Width', 'newspack-popups' ),
-				],
-			]
+			$sizes,
+			$include_all
 		);
 	}
 
@@ -1363,7 +1401,14 @@ final class Newspack_Popups_Model {
 		$has_featured_image             = has_post_thumbnail( $popup['id'] ) || ! empty( $popup['options']['featured_image_id'] );
 		$enable_close_button_background = $popup['options']['enable_close_button_background'];
 		$close_button_background_color  = $enable_close_button_background ? $popup['options']['close_button_background_color'] : '';
-		$close_button_color             = $enable_close_button_background ? self::close_button_icon_color( $popup['options']['close_button_background_color'], $popup['options']['background_color'] ) : self::foreground_color_for_background( $popup['options']['background_color'] );
+		$close_follows_site             = self::uses_site_background( $popup ) && ( ! $enable_close_button_background || self::is_translucent_color( $popup['options']['close_button_background_color'] ) );
+		if ( $close_follows_site ) {
+			$close_button_color = 'var(--wp--preset--color--contrast, #000)';
+		} elseif ( $enable_close_button_background ) {
+			$close_button_color = self::close_button_icon_color( $popup['options']['close_button_background_color'], $popup['options']['background_color'] );
+		} else {
+			$close_button_color = self::foreground_color_for_background( $popup['options']['background_color'] );
+		}
 		$hidden_fields                  = self::get_hidden_fields( $popup );
 		$is_newsletter_prompt           = self::has_newsletter_prompt( $popup );
 		$classes                        = [ 'newspack-popup-container', 'newspack-lightbox', 'newspack-popup', 'hidden', 'newspack-lightbox-placement-' . $popup['options']['placement'], 'newspack-lightbox-size-' . $overlay_size ];
@@ -1386,7 +1431,7 @@ final class Newspack_Popups_Model {
 		$close_button_styles = 'color: ' . $close_button_color . ';';
 		if ( $enable_close_button_background ) {
 			$close_button_styles .= '--newspack-lightbox-close-bg: ' . $close_button_background_color . ';';
-			$state_colors = self::close_button_state_colors( $popup['options']['close_button_background_color'], $popup['options']['background_color'] );
+			$state_colors = $close_follows_site ? self::close_button_currentcolor_states() : self::close_button_state_colors( $popup['options']['close_button_background_color'], $popup['options']['background_color'] );
 			if ( null !== $state_colors ) {
 				$close_button_styles .= '--newspack-lightbox-close-bg-hover: ' . $state_colors['hover'] . '; --newspack-lightbox-close-bg-pressed: ' . $state_colors['pressed'] . ';';
 			}
@@ -1508,10 +1553,7 @@ final class Newspack_Popups_Model {
 			if ( ! $near_black ) {
 				return null;
 			}
-			return [
-				'hover'   => sprintf( 'color-mix(in oklab, currentcolor %d%%, var(--newspack-lightbox-close-bg))', round( 100 * ( 1 - self::CLOSE_BUTTON_LIGHTEN_FLOORS[0] ) ) ),
-				'pressed' => sprintf( 'color-mix(in oklab, currentcolor %d%%, var(--newspack-lightbox-close-bg))', round( 100 * ( 1 - self::CLOSE_BUTTON_LIGHTEN_FLOORS[1] ) ) ),
-			];
+			return self::close_button_currentcolor_states();
 		}
 		$fill = self::composited_close_button_fill( $fill_color, $background_color );
 		if ( null === $fill ) {
@@ -1531,6 +1573,31 @@ final class Newspack_Popups_Model {
 			'hover'   => sprintf( '#%02x%02x%02x', ...$hover ),
 			'pressed' => sprintf( '#%02x%02x%02x', ...$pressed ),
 		];
+	}
+
+	/**
+	 * Hover and pressed fills that mix the icon color into a translucent close button fill.
+	 *
+	 * Resolved by the browser, so they hold on any backdrop, including a site background PHP can't see.
+	 *
+	 * @return array{hover: string, pressed: string}
+	 */
+	private static function close_button_currentcolor_states(): array {
+		return [
+			'hover'   => sprintf( 'color-mix(in oklab, currentcolor %d%%, var(--newspack-lightbox-close-bg))', round( 100 * ( 1 - self::CLOSE_BUTTON_LIGHTEN_FLOORS[0] ) ) ),
+			'pressed' => sprintf( 'color-mix(in oklab, currentcolor %d%%, var(--newspack-lightbox-close-bg))', round( 100 * ( 1 - self::CLOSE_BUTTON_LIGHTEN_FLOORS[1] ) ) ),
+		];
+	}
+
+	/**
+	 * Whether a hex color has an alpha below 1.
+	 *
+	 * @param string $color Hex color, with optional alpha.
+	 * @return bool False for opaque or unparseable colors.
+	 */
+	private static function is_translucent_color( $color ): bool {
+		$rgba = self::hex_to_rgba( $color );
+		return null !== $rgba && $rgba[3] < 1;
 	}
 
 	/**
@@ -1780,13 +1847,47 @@ final class Newspack_Popups_Model {
 	}
 
 	/**
+	 * Whether the site can supply the background and text colors of an overlay prompt.
+	 *
+	 * Needs a block theme, and the newspack-ui Theme style when newspack-plugin provides it, so the content inside follows the same colors.
+	 *
+	 * @return bool
+	 */
+	public static function site_background_available(): bool {
+		if ( ! self::is_block_theme() ) {
+			return false;
+		}
+		if ( class_exists( '\\Newspack\\Newspack_UI_Theme_Style' ) ) {
+			return \Newspack\Newspack_UI_Theme_Style::is_active();
+		}
+		return true;
+	}
+
+	/**
+	 * Whether an overlay prompt takes the site's background and text colors.
+	 *
+	 * On block themes, an overlay left on the default white background follows the
+	 * theme's base and contrast colors. Any other background the publisher picks wins.
+	 *
+	 * @param array $popup A Pop-up object.
+	 * @return bool
+	 */
+	public static function uses_site_background( array $popup ): bool {
+		return self::site_background_available()
+			&& self::is_overlay( $popup )
+			&& [ 255, 255, 255 ] === self::parse_hex_channels( $popup['options']['background_color'] ?? '' );
+	}
+
+	/**
 	 * Generate inline styles for Popup element.
 	 *
 	 * @param  object $popup A Pop-up object.
 	 * @return string Inline styles attribute.
 	 */
 	public static function container_style( $popup ) {
-		$hide_border      = $popup['options']['hide_border'];
+		if ( self::uses_site_background( $popup ) ) {
+			return 'background-color:var(--wp--preset--color--base, #fff);color:var(--wp--preset--color--contrast, #000)';
+		}
 		$background_color = $popup['options']['background_color'];
 		$foreground_color = self::foreground_color_for_background( $background_color );
 		return 'background-color:' . $background_color . ';color:' . $foreground_color;

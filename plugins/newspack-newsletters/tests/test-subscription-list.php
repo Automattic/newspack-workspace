@@ -677,4 +677,38 @@ class Subscription_List_Test extends WP_UnitTestCase {
 		$this->assertSame( $original_title, $list->get_title() );
 		$this->assertSame( $original_description, $list->get_description() );
 	}
+
+	/**
+	 * Category and frequency are saved on the list, exposed in its configuration,
+	 * accepted by the list endpoint, and cleared by an empty value.
+	 */
+	public function test_category_and_frequency_are_stored() {
+		Newspack_Newsletters::set_service_provider( 'mailchimp' );
+		$list = new Subscription_List( self::$posts['only_mailchimp'] );
+
+		$this->assertTrue(
+			$list->update(
+				[
+					'category'  => ' Local ',
+					'frequency' => 'Weekly',
+				]
+			)
+		);
+		$this->assertSame( 'Local', $list->get_category() );
+		$config = Newspack_Newsletters_Subscription::get_lists_config()[ $list->get_public_id() ];
+		$this->assertSame( 'Local', $config['category'] );
+		$this->assertSame( 'Weekly', $config['frequency'] );
+
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$request = new WP_REST_Request( 'PATCH', '/newspack-newsletters/v1/lists/' . $list->get_id() );
+		$request->set_body_params( [ 'category' => '<b>Politics</b>' ] );
+		$response = rest_do_request( $request );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'Politics', $response->get_data()['category'] );
+
+		$list = new Subscription_List( self::$posts['only_mailchimp'] );
+		$list->update( [ 'category' => '' ] );
+		$this->assertSame( '', $list->get_category() );
+		$this->assertSame( '', get_post_meta( $list->get_id(), Subscription_List::CATEGORY_META, true ) );
+	}
 }

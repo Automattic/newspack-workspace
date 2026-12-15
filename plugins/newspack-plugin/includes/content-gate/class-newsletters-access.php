@@ -345,8 +345,8 @@ class Newsletters_Access {
 	 * Base64url decode. Returns false on malformed input.
 	 *
 	 * Re-pads to a multiple of 4 before calling base64_decode in strict mode,
-	 * because base64url_encode strips padding ("=") and strict-mode
-	 * base64_decode returns false for unpadded input.
+	 * because base64url_encode strips padding ("="). PHP's strict mode accepts
+	 * unpadded input as well, so the re-padding is defensive.
 	 *
 	 * @param string $data URL-safe base64 string.
 	 *

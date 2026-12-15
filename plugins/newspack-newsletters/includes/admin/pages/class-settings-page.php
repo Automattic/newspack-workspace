@@ -60,4 +60,14 @@ class Settings_Page extends Admin_Page {
 			[ 'label' => __( 'Settings', 'newspack-newsletters' ) ],
 		];
 	}
+
+	/**
+	 * Load the media library for the list image field.
+	 *
+	 * @param string $handle Admin-shell script handle.
+	 */
+	public function enqueue_extras( string $handle ): void {
+		unset( $handle );
+		wp_enqueue_media();
+	}
 }

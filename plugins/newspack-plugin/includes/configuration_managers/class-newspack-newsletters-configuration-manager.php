@@ -50,6 +50,9 @@ class Newspack_Newsletters_Configuration_Manager extends Configuration_Manager {
 		if ( ! $this->is_configured() ) {
 			return [];
 		}
+		if ( method_exists( 'Newspack_Newsletters_Settings', 'get_settings_list_with_options' ) ) {
+			return \Newspack_Newsletters_Settings::get_settings_list_with_options();
+		}
 		return \Newspack_Newsletters_Settings::get_settings_list();
 	}
 
@@ -138,6 +141,9 @@ class Newspack_Newsletters_Configuration_Manager extends Configuration_Manager {
 	 */
 	public function update_settings( $update ) {
 		if ( $this->is_configured() ) {
+			if ( method_exists( 'Newspack_Newsletters_Settings', 'sanitize_settings' ) ) {
+				$update = \Newspack_Newsletters_Settings::sanitize_settings( $update );
+			}
 			return \Newspack_Newsletters_Settings::update_settings( $update );
 		}
 	}

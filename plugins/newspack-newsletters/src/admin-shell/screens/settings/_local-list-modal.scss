@@ -1,0 +1,14 @@
+@use "~@wordpress/base-styles/variables" as wp-vars;
+
+.newspack-newsletters-local-list-modal__image-upload {
+	.newspack-image-upload__image {
+		aspect-ratio: 1;
+		width: wp-vars.$grid-unit * 16;
+	}
+
+	.newspack-image-upload__image--has-image img {
+		height: 100%;
+		object-fit: cover;
+		width: 100%;
+	}
+}

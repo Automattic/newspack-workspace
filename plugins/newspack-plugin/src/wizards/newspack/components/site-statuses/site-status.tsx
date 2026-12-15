@@ -42,7 +42,8 @@ const StatusPill = forwardRef<
 StatusPill.displayName = 'StatusPill';
 
 const SiteStatus = ( { label = '', isPreflightValid = true, dependencies: dependenciesProp, statuses, endpoint, configLink, then }: Status ) => {
-	const parsedStatusLabels: Record< StatusLabels, string > = {
+	// Labels without default text stay undefined.
+	const parsedStatusLabels: Record< StatusLabels, string | undefined > = {
 		...defaultStatuses,
 		...statuses,
 	};

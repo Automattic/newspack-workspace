@@ -218,10 +218,26 @@ function newspack_body_classes( $classes ) {
 		$classes[] = 'af-widget';
 	}
 
-	// Add a class for each category assigned to a single post.
+	// Add classes for each category assigned to a single post.
 	if ( is_single() ) {
+		// Legacy `cat-<slug>` classes that would match a class the theme styles, such
+		// as the category list's `cat-links`, which a category slugged "links" would put
+		// on `body` and so restyle the whole post. These categories get only the
+		// `newspack-cat-<slug>` class. No test covers this list: keep it when refactoring,
+		// and add to it when adding a theme class of the form `cat-<word>`.
+		$reserved_category_classes = array( 'cat-links' );
+
 		foreach ( ( get_the_category( $page_id ) ) as $category ) {
-			$classes[] = 'cat-' . $category->category_nicename;
+			$category_class = sanitize_html_class( $category->category_nicename, $category->term_id );
+			if ( is_numeric( $category_class ) || ! trim( $category_class, '-' ) ) {
+				$category_class = $category->term_id;
+			}
+			$classes[] = 'newspack-cat-' . $category_class;
+
+			$legacy_class = 'cat-' . $category->category_nicename;
+			if ( ! in_array( $legacy_class, $reserved_category_classes, true ) ) {
+				$classes[] = $legacy_class;
+			}
 		}
 	}
 
@@ -316,16 +332,24 @@ function newspack_body_classes( $classes ) {
 add_filter( 'body_class', 'newspack_body_classes' );
 
 /**
- * Adds custom class to the array of posts classes.
+ * Adds the 'entry' class to posts, and drops 'hentry' from the post being viewed on single views.
  *
  * @param string[] $classes An array of post class names.
+ * @param string[] $css_class An array of additional class names added to the post.
+ * @param int      $post_id The post ID.
  */
-function newspack_post_classes( $classes ) {
+function newspack_post_classes( $classes, $css_class = [], $post_id = 0 ) {
 	$classes[] = 'entry';
+
+	// On single views the title, byline and date aren't all inside the post_class()
+	// element, so 'hentry' there would be wrong or incomplete. Other loops keep it.
+	if ( is_singular() && (int) $post_id === get_queried_object_id() ) {
+		$classes = array_values( array_diff( $classes, [ 'hentry' ] ) );
+	}
 
 	return $classes;
 }
-add_filter( 'post_class', 'newspack_post_classes' );
+add_filter( 'post_class', 'newspack_post_classes', 10, 3 );
 
 /**
  * Gets the category and tag classes from the post.
@@ -539,7 +563,7 @@ function newspack_get_primary_color() {
  * @return string the default hexidecimal color.
  */
 function newspack_get_secondary_color() {
-	return '#666666';
+	return '#555555';
 }
 
 /**

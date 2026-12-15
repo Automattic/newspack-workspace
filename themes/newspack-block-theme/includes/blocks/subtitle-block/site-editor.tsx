@@ -1,0 +1,36 @@
+/* globals newspack_block_theme_subtitle_block */
+
+/**
+ * WordPress dependencies
+ */
+import { registerBlockType } from '@wordpress/blocks';
+import { useBlockProps } from '@wordpress/block-editor';
+import { __ } from '@wordpress/i18n';
+import { Icon, listView } from '@wordpress/icons';
+import { useEntityProp } from '@wordpress/core-data';
+
+import metadata from './block.json';
+
+const EditComponent = ( { context: { postType, postId } = {} }: { context?: { postType?: string; postId?: number } } ) => {
+	const blockProps = useBlockProps();
+	// `postType` is cast to `string`: `useEntityProp()` requires it, and this block's `usesContext`
+	// (block.json) means the block editor always provides it once the block is actually rendered
+	// in a post/template context -- the `= {}` default above only covers the (context-less) case
+	// where this Edit component is instantiated outside that flow.
+	const [ postMeta = {} ] = useEntityProp( 'postType', postType as string, 'meta', postId );
+	const subtitle = postMeta[ newspack_block_theme_subtitle_block.post_meta_name ] || __( 'Article subtitle', 'newspack-block-theme' );
+	return <p { ...blockProps }>{ subtitle }</p>;
+};
+
+const blockData = {
+	// block.json's untranslated title comes first so the translated one below wins.
+	...metadata,
+	title: __( 'Article Subtitle', 'newspack-block-theme' ),
+	icon: {
+		src: <Icon icon={ listView } />,
+		foreground: '#36f',
+	},
+	edit: EditComponent,
+};
+
+registerBlockType( metadata.name, blockData );

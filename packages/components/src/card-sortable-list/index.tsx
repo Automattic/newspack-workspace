@@ -21,6 +21,7 @@ import { Icon, IconButton, Stack } from '@wordpress/ui';
  * Internal dependencies
  */
 import CardListRow, { type CardListItem } from './card-list-row';
+import type { HeadingLevel } from '../types';
 import './style.scss';
 
 const DROP_ANIMATION_DURATION = 400; // ms — must match $drop-duration in style.scss
@@ -39,10 +40,12 @@ const CardSortableList = ( {
 	disabled = false,
 	items = [],
 	onDragCallback = () => {},
+	headingLevel = 3,
 }: {
 	disabled?: boolean;
 	items?: CardListItem[];
 	onDragCallback?: ( index: number, targetIndex: number ) => void;
+	headingLevel?: HeadingLevel;
 } ) => {
 	const [ sortedItems, setSortedItems ] = useState( items );
 	const [ draggingIndex, setDraggingIndex ] = useState< number | null >( null );
@@ -411,6 +414,7 @@ const CardSortableList = ( {
 								{ ( { onDraggableStart, onDraggableEnd } ) => (
 									<CardListRow
 										item={ item }
+										headingLevel={ headingLevel }
 										draggable
 										onDragStart={ onDraggableStart }
 										onDragEnd={ onDraggableEnd }
