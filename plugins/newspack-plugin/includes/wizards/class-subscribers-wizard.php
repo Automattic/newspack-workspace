@@ -585,13 +585,15 @@ class Subscribers_Wizard extends Wizard {
 	 * route's rules, for a caller that takes them some other way.
 	 *
 	 * Runs them through a REST request carrying the route's args, so each
-	 * param meets exactly the checks and gets exactly the shape the route
-	 * gives it: a comma-separated list becomes an array, for one.
+	 * param meets the checks and gets the shape the route gives it. A list
+	 * sent as one string is split on commas and spaces, as the route splits
+	 * it, so names that hold spaces must come as arrays. The route's defaults
+	 * aren't added.
 	 *
 	 * @param array $params The screen's params.
 	 * @return array|\WP_Error The params as the route would see them, or the error naming those that break a rule.
 	 */
-	public static function prepare_list_params( array $params ) {
+	public static function prepare_list_params( array $params ): array|\WP_Error {
 		$request = new \WP_REST_Request( 'GET' );
 		$request->set_attributes( [ 'args' => self::subscribers_route_args() ] );
 		$request->set_query_params( $params );
