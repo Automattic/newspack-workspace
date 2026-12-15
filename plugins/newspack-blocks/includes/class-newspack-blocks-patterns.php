@@ -14,6 +14,90 @@ class Newspack_Blocks_Patterns {
 	 */
 	public static function init() {
 		add_action( 'admin_init', [ __CLASS__, 'register_block_patterns_and_categories' ] );
+		add_action( 'admin_init', [ __CLASS__, 'register_archive_patterns' ] );
+		add_action( 'rest_api_init', [ __CLASS__, 'register_archive_patterns' ] );
+	}
+
+	/**
+	 * Slugs of the archive patterns, without the `newspack/` prefix.
+	 *
+	 * @return string[]
+	 */
+	public static function get_archive_pattern_slugs() {
+		return [
+			'archive-section-front',
+			'archive-front-with-rail',
+			'archive-topic-hub',
+			'archive-magazine-grid',
+			'archive-briefing',
+			'archive-headline-list',
+			'archive-opinion',
+			'archive-author',
+			'archive-search-results',
+			'archive-photo-led',
+		];
+	}
+
+	/**
+	 * Markup of a labeled placeholder for an ad, for the publisher to replace.
+	 *
+	 * @param bool $wide Whether the placeholder spans the wide width, as a banner.
+	 * @return string
+	 */
+	public static function get_ad_placeholder( $wide = true ) {
+		$label    = esc_html__( 'Advertisement', 'newspack-blocks' );
+		$padding  = $wide ? '50' : '80';
+		$align    = $wide ? ',"align":"wide"' : '';
+		$class    = $wide ? ' alignwide' : '';
+		$style    = sprintf(
+			'padding-top:var(--wp--preset--spacing--%1$s);padding-right:var(--wp--preset--spacing--30);padding-bottom:var(--wp--preset--spacing--%1$s);padding-left:var(--wp--preset--spacing--30)',
+			$padding
+		);
+		$template = '<!-- wp:group {"metadata":{"name":"%1$s"}%2$s,"backgroundColor":"base-2","style":{"spacing":{"padding":{"top":"var:preset|spacing|%3$s","bottom":"var:preset|spacing|%3$s","left":"var:preset|spacing|30","right":"var:preset|spacing|30"}}},"layout":{"type":"flex","orientation":"vertical","justifyContent":"center"}} -->
+<div class="wp-block-group%4$s has-base-2-background-color has-background" style="%5$s"><!-- wp:paragraph {"textColor":"contrast-2","fontSize":"xx-small","style":{"typography":{"textTransform":"uppercase"}}} -->
+<p class="has-contrast-2-color has-text-color has-xx-small-font-size" style="text-transform:uppercase">%1$s</p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group -->';
+		return sprintf( $template, $label, $align, $padding, $class, $style );
+	}
+
+	/**
+	 * Registers the archive patterns, which the Site Editor offers when a
+	 * template is created for a category, tag, author, search or other archive.
+	 *
+	 * They are registered for REST requests too, since the Site Editor reads
+	 * template patterns from the block patterns endpoint, where admin_init does
+	 * not run.
+	 */
+	public static function register_archive_patterns() {
+		if ( ! function_exists( 'register_block_pattern' ) || ! current_user_can( 'edit_theme_options' ) ) {
+			return;
+		}
+		if ( ! WP_Block_Type_Registry::get_instance()->is_registered( 'newspack-blocks/homepage-articles' ) ) {
+			return;
+		}
+		$post_type = isset( $_REQUEST['post_type'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['post_type'] ) ) : null; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( null !== $post_type && 'wp_template' !== $post_type ) {
+			return;
+		}
+
+		if ( function_exists( 'register_block_pattern_category' ) ) {
+			register_block_pattern_category(
+				'newspack-archives',
+				[ 'label' => __( 'Newspack Archives', 'newspack-blocks' ) ]
+			);
+		}
+
+		$registry = WP_Block_Patterns_Registry::get_instance();
+		foreach ( self::get_archive_pattern_slugs() as $slug ) {
+			if ( $registry->is_registered( 'newspack/' . $slug ) ) {
+				continue;
+			}
+			register_block_pattern(
+				'newspack/' . $slug,
+				require NEWSPACK_BLOCKS__PLUGIN_DIR . 'src/block-patterns/' . $slug . '.php'
+			);
+		}
 	}
 
 	/**
