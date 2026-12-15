@@ -65,7 +65,8 @@ class Newspack_Blocks {
 		add_filter( 'admin_body_class', [ __CLASS__, 'add_body_classes' ] );
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'push_rest_route' ], 10, 3 );
 		add_filter( 'rest_request_after_callbacks', [ __CLASS__, 'pop_rest_route' ], 10, 3 );
-		add_filter( 'posts_orderby', [ __CLASS__, 'order_sticky_posts_first' ], 10, 2 );
+		add_filter( 'posts_pre_query', [ __CLASS__, 'query_sticky_posts_first' ], 10, 2 );
+		add_filter( 'found_posts', [ __CLASS__, 'sticky_first_found_posts' ], 10, 2 );
 
 		/**
 		 * Disable NextGEN's `C_NextGen_Shortcode_Manager`.
@@ -1204,25 +1205,87 @@ class Newspack_Blocks {
 	}
 
 	/**
-	 * Order sticky posts ahead of the rest in a Content Loop query that asks for it.
+	 * Run a Content Loop query that asks for sticky posts first.
 	 *
-	 * Sorting, rather than WP_Query's sticky prepend, keeps sticky posts part of
-	 * one ordered list, so offsets and Load More page through them like any
-	 * other post: they lead the first page and never repeat.
+	 * The posts are one ordered list: the matching sticky posts, newest first,
+	 * then every other match in the query's own order. A small query finds the
+	 * sticky posts and a second one reads the rest with the offset moved past
+	 * them, so offsets and Load More page through sticky posts like any other
+	 * post: they lead the first page and never repeat. Sorting the whole result
+	 * by stickiness instead would sort every matched row.
 	 *
-	 * @param string   $orderby ORDER BY clause.
-	 * @param WP_Query $query   The query.
-	 * @return string
+	 * @param array|null $posts Posts supplied by an earlier filter, or null.
+	 * @param WP_Query   $query The query.
+	 * @return array|null
 	 */
-	public static function order_sticky_posts_first( $orderby, $query ) {
+	public static function query_sticky_posts_first( $posts, $query ) {
 		$sticky_ids = $query->get( 'newspack_sticky_first' );
-		if ( empty( $sticky_ids ) || ! is_array( $sticky_ids ) ) {
-			return $orderby;
+		if ( null !== $posts || empty( $sticky_ids ) || ! is_array( $sticky_ids ) ) {
+			return $posts;
 		}
-		global $wpdb;
-		$ids    = implode( ',', array_map( 'absint', $sticky_ids ) );
-		$sticky = "{$wpdb->posts}.ID IN ({$ids}) DESC";
-		return '' === trim( (string) $orderby ) ? $sticky : $sticky . ', ' . $orderby;
+
+		$base = (array) $query->query;
+		unset( $base['newspack_sticky_first'] );
+		$per_page = max( 1, (int) $query->get( 'posts_per_page' ) );
+		$offset   = '' !== $query->get( 'offset' ) ? max( 0, (int) $query->get( 'offset' ) ) : ( max( 1, (int) $query->get( 'paged' ) ) - 1 ) * $per_page;
+		unset( $base['offset'], $base['paged'] );
+
+		// WP_Query ignores post__not_in once post__in is set, so apply it here.
+		$candidates = array_values( array_diff( array_map( 'intval', $sticky_ids ), array_map( 'intval', (array) ( $base['post__not_in'] ?? [] ) ) ) );
+		$sticky     = [];
+		if ( ! empty( $candidates ) ) {
+			$sticky = ( new WP_Query(
+				array_merge(
+					$base,
+					[
+						'post__in'       => $candidates,
+						'posts_per_page' => count( $candidates ),
+						'fields'         => 'ids',
+						'no_found_rows'  => true,
+					]
+				)
+			) )->posts;
+			$sticky = array_map( 'intval', $sticky );
+		}
+
+		$shown     = array_slice( $sticky, $offset, $per_page );
+		$remaining = $per_page - count( $shown );
+		$rest      = new WP_Query(
+			array_merge(
+				$base,
+				[
+					'post__not_in'   => array_merge( (array) ( $base['post__not_in'] ?? [] ), $sticky ), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+					'offset'         => max( 0, $offset - count( $sticky ) ),
+					'posts_per_page' => max( 1, $remaining ),
+					'fields'         => 'ids',
+				]
+			)
+		);
+		$ids = array_merge( $shown, $remaining > 0 ? array_map( 'intval', $rest->posts ) : [] );
+
+		$found = (int) $rest->found_posts + count( $sticky );
+		$query->set( 'newspack_sticky_first_found', $found );
+		$query->found_posts   = $found;
+		$query->max_num_pages = (int) ceil( $found / $per_page );
+
+		if ( 'ids' === $query->get( 'fields' ) ) {
+			return $ids;
+		}
+		_prime_post_caches( $ids, $query->get( 'update_post_term_cache' ), $query->get( 'update_post_meta_cache' ) );
+		return array_values( array_filter( array_map( 'get_post', $ids ) ) );
+	}
+
+	/**
+	 * Keep the total a sticky-first query worked out, which WordPress would
+	 * otherwise read from the last database query it ran.
+	 *
+	 * @param int      $found_posts Number of matched posts.
+	 * @param WP_Query $query       The query.
+	 * @return int
+	 */
+	public static function sticky_first_found_posts( $found_posts, $query ) {
+		$found = $query->get( 'newspack_sticky_first_found' );
+		return '' === $found ? $found_posts : (int) $found;
 	}
 
 	/**

@@ -328,6 +328,22 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 		$this->assertSame( [ $sticky_id, $posts[0], $posts[1] ], $page_one );
 		$this->assertSame( [ $posts[2], $posts[3], $posts[5] ], $page_two );
 
+		$request = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_query_params(
+			[
+				'contextualMode'  => 1,
+				'stickyFirst'     => 1,
+				'postsToShow'     => 3,
+				'moreButton'      => 1,
+				'contextualQuery' => [
+					'taxonomy' => 'category',
+					'terms'    => [ $category_id ],
+				],
+				'exclude_ids'     => implode( ',', $page_one ),
+			]
+		);
+		$this->assertSame( $page_two, rest_do_request( $request )->get_data()['ids'], 'Load More continues after the sticky post without repeating it.' );
+
 		unstick_post( $sticky_id );
 	}
 
