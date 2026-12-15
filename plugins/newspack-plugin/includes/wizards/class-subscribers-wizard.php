@@ -1328,7 +1328,11 @@ class Subscribers_Wizard extends Wizard {
 			// way and reports what the state actually says.
 			if ( class_exists( 'WC_Subscriptions_Payment_Gateways' ) ) {
 				try {
-					\WC_Subscriptions_Payment_Gateways::gateway_scheduled_subscription_payment( $subscription->get_id() );
+					Reader_Lifecycle_Emails::run_as_admin_action(
+						function () use ( $subscription ) {
+							\WC_Subscriptions_Payment_Gateways::gateway_scheduled_subscription_payment( $subscription->get_id() );
+						}
+					);
 				} catch ( \Throwable $e ) {
 					$renewal_order->add_order_note(
 						sprintf(
@@ -1339,7 +1343,11 @@ class Subscribers_Wizard extends Wizard {
 					);
 				}
 			} else {
-				do_action( 'woocommerce_scheduled_subscription_payment', $subscription->get_id() );
+				Reader_Lifecycle_Emails::run_as_admin_action(
+					function () use ( $subscription ) {
+						do_action( 'woocommerce_scheduled_subscription_payment', $subscription->get_id() );
+					}
+				);
 			}
 
 			$subscription  = function_exists( 'wcs_get_subscription' ) ? \wcs_get_subscription( $subscription->get_id() ) : $subscription;
@@ -2399,6 +2407,13 @@ class Subscribers_Wizard extends Wizard {
 			foreach ( Group_Subscription::get_managed_subscriptions_for_user( $user_id ) as $subscription ) {
 				$subscriptions[ (int) $subscription->get_id() ] = $subscription;
 			}
+			// get_managed_subscriptions_for_user() leaves out one-seat subscriptions, which the
+			// list path below keeps, so the profile reads the owned ones the same way.
+			foreach ( $owned_subscriptions as $subscription ) {
+				if ( $subscription instanceof \WC_Subscription && (int) $subscription->get_customer_id() === $user_id ) {
+					$subscriptions[ (int) $subscription->get_id() ] = $subscription;
+				}
+			}
 			foreach ( Group_Subscription::get_group_subscriptions_for_user( $user_id ) as $subscription ) {
 				$subscriptions[ (int) $subscription->get_id() ] = $subscription;
 			}
@@ -2428,6 +2443,8 @@ class Subscribers_Wizard extends Wizard {
 		$out = [];
 		foreach ( $subscriptions as $subscription ) {
 			$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
+			// The setting rather than is_group(): get_individual_subscriptions() skips every
+			// group-enabled subscription, one-seat ones included, so this is where admins find them.
 			if ( empty( $settings['enabled'] ) || ( ! $detailed && self::ended_unpaid( $subscription ) ) ) {
 				continue;
 			}

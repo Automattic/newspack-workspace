@@ -12,6 +12,7 @@ import initAnalytics from './analytics';
 import setupArticleViewsAggregates from './article-view';
 import setupEngagement from './engagement';
 import initSubscriptionTiersForm from './subscription-tiers-form';
+import setupExitLink, { STORY_STORAGE_KEY } from './exit-link';
 import { openAuthModal as _openAuthModal } from '../reader-activation-auth/auth-modal';
 import { getApiNonce, hydrateSession } from './session';
 
@@ -447,7 +448,8 @@ function checkNewsletterSubscription() {
 			}
 			const items: Record< string, unknown > = {};
 			for ( const [ key, value ] of Object.entries( body?.items || {} ) ) {
-				// rehydrate() cannot store a null, and a key the server omitted stays as it was.
+				// A null here means the server has no answer, so the key stays as it was.
+				// rehydrate() would read it as a blank value and remove the key.
 				if ( null !== value && undefined !== value ) {
 					items[ key ] = value;
 				}
@@ -598,7 +600,7 @@ function acquireV2InvisibleToken( siteKey: string ) {
  * @param {string}  email                  Reader email address.
  * @param {string}  integrationId          Registered integration ID.
  * @param {Object}  profileFields          Optional profile fields: { first_name, last_name, metadata }.
- * @param {Object}  profileFields.metadata Optional arbitrary key-value pairs to store as user meta.
+ * @param {Object}  profileFields.metadata Optional key-value pairs to store as user meta. The server stores only the keys the integration declares.
  * @param {Object}  options                Optional transport options.
  * @param {boolean} options.keepalive      Keep the request alive through page navigation.
  * @param {string}  options.captchaToken   Pre-acquired reCAPTCHA token, skips acquisition.
@@ -704,6 +706,16 @@ export function register(
 			} );
 		} )
 		.then( function ( data ) {
+			// The server stores only the metadata keys the integration declares, and
+			// the request succeeds either way. This is where an integration author
+			// sees that a key was left out.
+			if ( Array.isArray( data.skipped_metadata_keys ) && data.skipped_metadata_keys.length ) {
+				// eslint-disable-next-line no-console
+				console.warn(
+					`[Newspack] The server did not store these registration metadata keys for the "${ integrationId }" integration. It stores only keys the integration declares, and never reserved ones:`,
+					data.skipped_metadata_keys
+				);
+			}
 			const readerEmail = data.email || email;
 			const reader = {
 				...( store.get( 'reader' ) || {} ),
@@ -903,6 +915,9 @@ function init() {
 		// clear() reassigns the property rather than mutating the object (NPPM-2899).
 		const serverReaderItems = newspack_reader_data?.items;
 		clearReaderStore();
+		try {
+			window.sessionStorage.removeItem( STORY_STORAGE_KEY );
+		} catch {}
 		// Re-read so currentReader reflects the post-clear reseed ({ authenticated:
 		// false }, no email); otherwise the reader object built below would pick the
 		// stale email back up via `initialEmail || currentReader?.email`.
@@ -930,6 +945,7 @@ function init() {
 	emit( EVENTS.reader, reader );
 	initAnalytics( readerActivation );
 	initSubscriptionTiersForm();
+	setupExitLink( data?.exit_link_page_role, data?.exit_link_story_url );
 	fixClientID();
 	setupArticleViewsAggregates( readerActivation );
 	setupEngagement( readerActivation );

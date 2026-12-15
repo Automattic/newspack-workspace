@@ -12,7 +12,7 @@
 
 // Subscription double that makes the follow-through's branches reachable. The
 // shared WC_Subscription mock cannot return `0` from calculate_date(), throws on
-// can_date_be_updated() / get_date_to_display(), and never fails update_dates() —
+// can_date_be_updated(), and never fails update_dates() —
 // so the guard, the unschedulable-date branch and the catch path would all be
 // dead without these overrides. Each reads a staged value from $data, defaulting
 // to the success path.

@@ -16,6 +16,7 @@ type AvatarResponse = {
 	success: boolean;
 	message: string;
 	has_avatar: boolean;
+	has_gravatar?: boolean;
 	avatar_urls?: Record< string, string >;
 };
 
@@ -53,15 +54,21 @@ export function enhanceAvatarForm( form: HTMLFormElement ): void {
 	form.classList.add( 'is-enhanced' );
 	input.tabIndex = -1;
 	input.setAttribute( 'aria-hidden', 'true' );
-	const hintId = input.getAttribute( 'aria-describedby' ) || '';
-	if ( hintId ) {
-		button.setAttribute( 'aria-describedby', hintId );
-	}
+	const gravatarItems = form.querySelectorAll< HTMLElement >( '.newspack-my-account__avatar-gravatar' );
+	const gravatarNoteId = `${ input.id || input.name }_gravatar`;
+	const hintId = ( input.getAttribute( 'aria-describedby' ) || '' )
+		.split( ' ' )
+		.filter( id => id && id !== gravatarNoteId )
+		.join( ' ' );
 	const errorId = `${ input.id || input.name }_error`;
 	const errorParent = form.querySelector( '.newspack-my-account__avatar-control' ) || form;
 
+	const isGravatarShown = () => Boolean( form.querySelector( `#${ gravatarNoteId }:not([hidden])` ) );
+
 	const describe = ( target: HTMLButtonElement, withError: boolean ) => {
-		const ids = [ target === button ? hintId : '', withError ? errorId : '' ].filter( Boolean ).join( ' ' );
+		const ids = [ target === button && isGravatarShown() ? gravatarNoteId : '', target === button ? hintId : '', withError ? errorId : '' ]
+			.filter( Boolean )
+			.join( ' ' );
 		if ( ids ) {
 			target.setAttribute( 'aria-describedby', ids );
 		} else {
@@ -92,6 +99,8 @@ export function enhanceAvatarForm( form: HTMLFormElement ): void {
 		announce( message, true );
 	};
 
+	describe( button, false );
+
 	const isBusy = () => form.getAttribute( 'aria-busy' ) === 'true';
 
 	const setBusy = ( acting: HTMLButtonElement, busy: boolean ) => {
@@ -106,7 +115,7 @@ export function enhanceAvatarForm( form: HTMLFormElement ): void {
 		}
 	};
 
-	const setHasAvatar = ( hasAvatar: boolean ) => {
+	const setHasAvatar = ( hasAvatar: boolean, hasGravatar: boolean ) => {
 		const label = hasAvatar ? form.dataset.labelChange : form.dataset.labelUpload;
 		if ( label ) {
 			button.textContent = label;
@@ -115,6 +124,12 @@ export function enhanceAvatarForm( form: HTMLFormElement ): void {
 			removeButton.hidden = ! hasAvatar;
 			removeButton.classList.toggle( 'hidden', ! hasAvatar );
 		}
+		const showGravatar = hasGravatar && ! hasAvatar;
+		gravatarItems.forEach( item => {
+			item.hidden = ! showGravatar;
+			item.classList.toggle( 'hidden', ! showGravatar );
+		} );
+		describe( button, false );
 	};
 
 	const send = async ( operation: 'upload' | 'remove', acting: HTMLButtonElement ) => {
@@ -148,7 +163,7 @@ export function enhanceAvatarForm( form: HTMLFormElement ): void {
 			return;
 		}
 		updateAvatars( result.avatar_urls || {} );
-		setHasAvatar( Boolean( result.has_avatar ) );
+		setHasAvatar( Boolean( result.has_avatar ), Boolean( result.has_gravatar ) );
 		window.newspackUI?.notices?.createNotice( result.message );
 		button.focus();
 	};

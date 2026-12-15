@@ -159,6 +159,7 @@ class My_Integration extends Integration {
 | `configure_incoming_field( $field )` | `protected`. Enrich an `Incoming_Field` with display metadata and promotion flags (access rule / segment criteria). The framework calls it on each stored field when it rebuilds the enabled selection. Call it yourself on each field `get_available_incoming_fields()` returns, as `ESP` does, or the live list is never configured. |
 | `register_handlers()` | Register data event handlers (see [Data Event Handlers](#data-event-handlers)) and any WordPress hooks the integration needs. Called once per *accepted* instance after all integrations have been registered — hook here, not in the constructor, so a rejected duplicate registration never leaves live callbacks behind. |
 | `supports_frontend_registration()` | Return `true` to expose this integration's registration key to the page and accept it on the frontend registration endpoint. Defaults to `false`. The capture built-ins (`form-capture`, `gravity-forms`) gate this on their enabled state so key, endpoint and script share one switch. |
+| `get_registration_meta_keys()` | Return the user meta keys a registration request may set through its `metadata` param. The endpoint stores those keys and no others. Defaults to none. |
 | `get_registration_key()` / `validate_registration_request()` | Override to implement custom registration key schemes. Default is timing-safe HMAC-SHA256 of the integration ID and a stored per-integration seed with the site's auth salt; `rotate_registration_key()` regenerates the seed without touching `AUTH_SALT`. The default validator still accepts the key from before the seed existed, so rotation does not fully revoke a key yet (see [Frontend Reader Registration](#frontend-reader-registration)). |
 | `handle_logged_in_user_registration( $user, $request )` | Called when a logged-in user attempts to register again via the frontend. Use to update user data, link the account, record a new event, etc. Default is a no-op. Runs only after every gate ahead of the logged-in branch has passed, including the integration's own `validate_registration_request()`. |
 | `get_my_account_menu_item()` | Return `[ 'slug' => ..., 'label' => ..., 'position' => ..., 'section' => ... ]` to add a tab to the My Account page: WooCommerce's, or Newspack's own when WooCommerce is inactive. Default returns `null` (no tab). `position` and `section` are optional; `section` hosts a Newspack section on the page (see [Hosting a section](#hosting-a-section)). See [My Account Endpoints](#my-account-endpoints). |
@@ -658,6 +659,8 @@ While an integration is broken, its contact-sync failures don't page either: ret
 
 To disable the schedule on a specific site, add `'newspack_integration_health_check'` to the `NEWSPACK_CRON_DISABLE` constant array. An ESP account that is disabled, unpaid or rejects the site's credentials is reported from contact sync at most once an hour per integration, at warning severity while the check runs. Without the check, that hourly report pages instead, as it also does when the check's cron has stopped running for longer than `Alert_Manager::HEALTH_STREAK_MAX_GAP`.
 
+The check only reads from the account, so an account that refuses contact writes but still answers that read passes it. A push refused while the integration has no current health record is therefore also held for the integration's next check: a failure leaves the account problem to the health record, and a pass pages for the refused pushes, once. Later refusals from the same account problem reach the log only. The record is kept in the `newspack_alert_sync_refusals` option and ends after `Alert_Manager::SYNC_REFUSAL_MAX_GAP` without a refused push, so a new problem pages again.
+
 ---
 
 ## My Account Endpoints
@@ -703,6 +706,8 @@ Newspack then adds no Donations tab of its own, lists the reader's WooCommerce d
 
 `donations` is the only section (`Integrations::MY_ACCOUNT_SECTIONS`). An unknown section is ignored with a `_doing_it_wrong()` notice, and so is a section declared under the `donations` slug or a WooCommerce account endpoint's slug, such as `subscriptions`, since the page would then host itself.
 
+A host can leave the appended donations off by returning `false` from the `newspack_my_account_append_donations` filter (`$append`, `$endpoint`, `$user_id`), such as while its page asks the reader to confirm their email. `appends_donations_to()` then returns `false` too. Add the filter before Newspack's `render_host_endpoint()` runs, at priority 20 on the endpoint's `woocommerce_account_{slug}_endpoint` action, and before any `appends_donations_to()` call: hooking it on `init` covers both.
+
 The appended donations are paginated, so the host's `render_my_account_page( $value )` also receives Newspack's page number, such as `2` on `/partner-donations/2/`. A host that doesn't paginate can ignore it.
 
 The page should read as one list of donations, whichever system took them. Before printing an empty state, check whether Newspack will list donations below it:
@@ -727,6 +732,7 @@ To allow an integration to drive frontend reader registration (e.g. a third-part
 1. Override `supports_frontend_registration()` to return `true`. The framework will output the integration's registration key on the page and accept it on the registration endpoint. Prefer returning the integration's *enabled* state, plus any runtime prerequisite the integration has (as the built-in `form-capture` does, which also refuses when the site is on reCAPTCHA v2), so the key, the endpoint and any frontend script share a single off switch. Checking a prerequisite only when the integration is enabled leaves a site that changes the prerequisite afterwards emitting a key nothing can use.
 2. Optionally override `get_registration_key()` and `validate_registration_request()` to implement a custom key scheme (asymmetric keys, time-bounded tokens, etc.). The default is HMAC-SHA256 of the integration ID and a stored per-integration seed with the site's auth salt, compared in constant time; `rotate_registration_key()` regenerates the seed to revoke a key that is being abused (PHP-only — gate any admin surface for it on a capability check and a nonce). While an integration stays on this default scheme, its validator also accepts the key from before the seed was added, so pages cached before the upgrade keep validating. That allowance has no cutoff yet (its removal is a `@todo` on `get_legacy_registration_key()`), and while it lasts, rotation stops the seeded key but not that one. An integration with a custom key scheme never gets the allowance.
 3. Optionally override `handle_logged_in_user_registration( $user, $request )` to react when an already-logged-in reader submits a registration request — record a new donation, link an account, fire an analytics event, etc. It runs only after the request has passed every gate ahead of the logged-in branch in `Reader_Registration::api_frontend_register_reader()`, including the integration's own `validate_registration_request()`. That validator also guards anonymous registration, so keep it as strict as that path needs, and make it accept what the integration's client sends for a logged-in reader. None of those gates ties the request to `$user`: `npe` and `metadata` are caller-supplied on this path, not read from the session, and the email check comes after this branch, so `npe` can even be empty. Anything the handler attaches to `$user` needs its own check that it belongs to that account.
+4. If the client sends `metadata`, override `get_registration_meta_keys()` to return the user meta keys it sends. The endpoint stores those keys on the new reader and skips every other key in the request. It lists the skipped ones in the response's `skipped_metadata_keys`, and `register()` logs them as a console warning. Request keys are stored under their `sanitize_key()` form, so send and declare them in lowercase, using only `a-z`, `0-9`, `_` and `-`. The endpoint takes requests from visitors with no account, so declare a key only when nothing reads its value as verified, or when `validate_registration_request()` rejects a request whose value it cannot confirm. Keys on the reserved list (`Reader_Registration::is_reserved_meta_key()`) are never stored, declared or not. An integration registered only through the `newspack_frontend_registration_integrations` filter declares its keys with the `newspack_frontend_registration_meta_keys` filter, matching on the integration ID the filter passes as its second argument.
 
 Each integration's registration traffic is rate-limited per IP in its own bucket (see `Reader_Registration::get_rate_limit_bucket_for()`); integrations expecting more than the default 10/hour should size their bucket via the `newspack_frontend_registration_rate_limit` filter, as `form-capture` does.
 
@@ -804,6 +810,15 @@ class My_Integration extends Integration {
      */
     public function supports_frontend_registration(): bool {
         return Integrations::is_enabled( $this->get_id() );
+    }
+
+    /**
+     * The contact ID is the only metadata the client sends. Storing it on a new
+     * reader is safe because validate_registration_request() rejects a request
+     * whose contact ID belongs to another email.
+     */
+    public function get_registration_meta_keys(): array {
+        return [ 'my_integration_contact_id' ];
     }
 
     /**

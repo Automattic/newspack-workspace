@@ -172,7 +172,7 @@ const PlanNote = ( { status, ended }: PlanEntry ) => {
 				? /* translators: %s: the date a subscription expired. */
 				  sprintf( __( 'Lapsed %s', 'newspack-plugin' ), fmtDate( ended.date ) )
 				: /* translators: %s: the date a subscription was cancelled. */
-				  sprintf( __( 'Cancelled %s', 'newspack-plugin' ), fmtDate( ended.date ) );
+				  sprintf( __( 'Canceled %s', 'newspack-plugin' ), fmtDate( ended.date ) );
 	}
 	return note && 'active' !== status ? <div className="newspack-subscribers__muted">{ note }</div> : null;
 };

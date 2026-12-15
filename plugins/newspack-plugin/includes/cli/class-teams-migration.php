@@ -457,6 +457,7 @@ class Teams_Migration {
 			$errors         = [];
 			$members_added  = 0;
 			$recovering_sub = null;
+			$existing_sub   = null;
 
 			// Attempt to reuse the team's linked subscription if it still grants
 			// access. That is active *or* pending-cancel: a team riding out a period
@@ -552,6 +553,7 @@ class Teams_Migration {
 			// once it is active again or gone. Checked here rather than at the reuse
 			// lookup so a team that already has a group to re-update is unaffected.
 			if ( ! $subscription && $recovering_sub ) {
+				self::name_skipped_team_subscription( $recovering_sub, $team, $dry_run );
 				$errors[]  = sprintf( 'linked subscription %d is a paid subscription in payment recovery ("on-hold") and no migrated group exists for this team — skipped so the migration does not mint a free parallel subscription', $recovering_sub->get_id() );
 				$summary[] = self::summary_row( $team_id, 'ERROR', 0, 0, $group_limit, false, $errors );
 				WP_CLI::warning(
@@ -601,6 +603,7 @@ class Teams_Migration {
 					$skip_reason = 'nobody in the team has access today';
 				}
 				$no_access_reasons[ $team_id ] = $skip_reason;
+				self::name_skipped_team_subscription( $existing_sub instanceof \WC_Subscription ? $existing_sub : null, $team, $dry_run );
 				WP_CLI::line( sprintf( 'Team %d: nothing to reuse, and %s — skipping. Pass --team-ids=%d --include-ended-teams to create one anyway.', $team_id, $skip_reason, $team_id ) );
 				\WP_CLI\Utils\wp_clear_object_cache();
 				continue;
@@ -711,8 +714,8 @@ class Teams_Migration {
 			}
 
 			if ( ! $dry_run ) {
-				$subscription->update_meta_data( '_newspack_group_subscription_enabled', 'yes' );
-				$subscription->update_meta_data( '_newspack_group_subscription_name', $team->post_title );
+				$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+				$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', trim( (string) $team->post_title ) );
 				// Stamp the source team so re-runs reuse this subscription by team (see
 				// find_reusable_group_subscription() for the reuse rules and the dry-run
 				// caveat).
@@ -2109,6 +2112,42 @@ class Teams_Migration {
 	}
 
 	/**
+	 * Give a skipped team's linked subscription the team's name.
+	 *
+	 * The team is not migrated, either because nobody has access or because its
+	 * paid subscription is on hold in payment recovery. When that subscription's
+	 * product has group subscriptions enabled, it still counts as a group and
+	 * lists in the members export under its Group Name, so it carries the team's
+	 * name there. Only the name is written, and only when the subscription has
+	 * none, so a name the publisher set survives. A dry run reports the write.
+	 * A run without --product-id stops a no-access team at an error before its
+	 * skip, so that team is named on the re-run the error asks for.
+	 *
+	 * @param \WC_Subscription|null $subscription The team's linked subscription, null for none.
+	 * @param \WP_Post              $team         The Teams team.
+	 * @param bool                  $dry_run      Whether to only report the write.
+	 */
+	private static function name_skipped_team_subscription( ?\WC_Subscription $subscription, \WP_Post $team, bool $dry_run ): void {
+		$team_name = trim( (string) $team->post_title );
+		$name_key  = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name';
+		if (
+			! $subscription
+			|| '' === $team_name
+			|| '' !== (string) $subscription->get_meta( $name_key, true )
+			|| empty( Group_Subscription_Settings::get_subscription_settings( $subscription )['enabled'] )
+		) {
+			return;
+		}
+		if ( $dry_run ) {
+			WP_CLI::line( sprintf( 'Team %d: a live run names subscription %d "%s" for the members export.', $team->ID, $subscription->get_id(), $team_name ) );
+			return;
+		}
+		$subscription->update_meta_data( $name_key, $team_name );
+		$subscription->save();
+		WP_CLI::line( sprintf( 'Team %d: named subscription %d "%s" for the members export.', $team->ID, $subscription->get_id(), $team_name ) );
+	}
+
+	/**
 	 * Add a user as a group member via the Group_Subscription data layer.
 	 *
 	 * Routing through update_members() (rather than a raw user-meta write) records
@@ -2345,7 +2384,7 @@ class Teams_Migration {
 		$raw_sub_id = (int) \get_post_meta( $team_id, '_subscription_id', true );
 		if ( $raw_sub_id ) {
 			$subscription = \wcs_get_subscription( $raw_sub_id );
-			if ( $subscription && 'active' === $subscription->get_status() && Group_Subscription::is_group_subscription( $subscription ) ) {
+			if ( $subscription && 'active' === $subscription->get_status() && ! empty( Group_Subscription_Settings::get_subscription_settings( $subscription )['enabled'] ) ) {
 				return array_merge( self::NO_REUSE, [ 'subscription' => $subscription ] );
 			}
 		}
@@ -2427,7 +2466,8 @@ class Teams_Migration {
 			// subscriptions on it, and the caller has to hear about it rather than pass
 			// over it and duplicate the team's group.
 			$marked_team_id = (int) $subscription->get_meta( self::MIGRATED_TEAM_ID_META_KEY );
-			$is_group_sub   = Group_Subscription::is_group_subscription( $subscription );
+			// The setting, not is_group(): a one-seat group is still the team's to reuse and resize.
+			$is_group_sub = ! empty( Group_Subscription_Settings::get_subscription_settings( $subscription )['enabled'] );
 			if ( ! $is_group_sub && $marked_team_id !== $team_id ) {
 				continue;
 			}

@@ -831,13 +831,13 @@ describe( 'support and donations on the profile', () => {
 
 	it.each( [
 		[ 'plan', 'Lapsed', 'medium', { subscriptions: [ subscription( ended( '2026-02-05', 'lapsed' ) ) ] } ],
-		[ 'plan', 'Cancelled', 'high', { subscriptions: [ cancelledPlan ] } ],
+		[ 'plan', 'Canceled', 'high', { subscriptions: [ cancelledPlan ] } ],
 		[ 'network plan', 'Lapsed', 'medium', { subscriptions: [ { ...networkSubscription, ...ended( null, 'lapsed' ) } ] } ],
 		[ 'team', 'Lapsed', 'medium', { groups: [ { ...team, ...ended( '2026-02-05', 'lapsed' ) } ], subscriptions: [] } ],
 	] )( 'badges an ended %s %s', async ( name, label, intent, overrides ) => {
 		await renderCards( profile( overrides ) );
 
-		expect( screen.getByText( /^(Cancelled|Lapsed)$/ ) ).toHaveTextContent( label );
+		expect( screen.getByText( /^(Canceled|Lapsed)$/ ) ).toHaveTextContent( label );
 		expect( screen.getByText( label ).className ).toContain( `is-${ intent }-intent` );
 	} );
 
@@ -880,7 +880,7 @@ describe( 'support and donations on the profile', () => {
 		const network = { ...networkSubscription, startDate: '2025-02-01', ...ended( '2026-06-01' ) };
 		const groups = [ { ...team, createdAt: '2025-03-01', ...ended( '2026-05-01' ) } ];
 		await renderCards( profile( { subscriptions: [ ...plans, network ], groups } ) );
-		fireEvent.click( screen.getByRole( 'button', { name: 'Show 4 more cancelled subscriptions' } ) );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Show 4 more canceled subscriptions' } ) );
 
 		const ordered = [ 'Newer', 'Older', 'On hold', 'Pending', 'Ended last', 'Fan Membership', 'Team plan\u00a0(Group)', 'Ended first' ];
 		expect( titles( 'Subscriptions' ) ).toEqual( ordered );

@@ -17,8 +17,6 @@ use Newspack\Group_Subscription_Settings;
 use Newspack\Premium_Newsletters;
 use Newspack\Reader_Activation;
 
-require_once dirname( __DIR__, 2 ) . '/mocks/newspack-blocks-mocks.php';
-
 /**
  * Tests for the Premium_Newsletters class.
  *

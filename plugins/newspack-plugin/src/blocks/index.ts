@@ -96,7 +96,6 @@ const blockThemeBlocks = [
 	'newspack/responsive-container',
 	'newspack/responsive-container-breakpoint',
 ];
-const siteEditorOnlyBlocks = [ 'newspack/responsive-container', 'newspack/responsive-container-breakpoint' ];
 
 /**
  * Function to register an individual block.
@@ -129,10 +128,6 @@ const registerBlock = ( block: BlockModule ) => {
 	}
 	/** Do not register block theme blocks if not using a block theme. */
 	if ( blockThemeBlocks.includes( name ) && ! newspack_blocks.is_block_theme ) {
-		return;
-	}
-	/** Do not register Site Editor-only blocks outside the Site Editor. */
-	if ( siteEditorOnlyBlocks.includes( name ) && window.pagenow !== 'site-editor' ) {
 		return;
 	}
 

@@ -1,3 +1,37 @@
+# newspack-block-theme [1.34.0](https://github.com/Automattic/newspack-workspace/compare/newspack-block-theme@1.33.3...newspack-block-theme@1.34.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* align the remaining front-end states with newspack-ui ([#1483](https://github.com/Automattic/newspack-workspace/issues/1483)) ([5dcd2fc](https://github.com/Automattic/newspack-workspace/commit/5dcd2fccc5da8389d286dbc2de69eec22396611b))
+* **block-theme:** even out the sharing icons optically ([#1481](https://github.com/Automattic/newspack-workspace/issues/1481)) ([4933d6e](https://github.com/Automattic/newspack-workspace/commit/4933d6ed32a2cdec9565a819d18f414e6d9122a3))
+* **block-theme:** keep sticky and fixed blocks below the admin bar ([#1654](https://github.com/Automattic/newspack-workspace/issues/1654)) ([9efdc35](https://github.com/Automattic/newspack-workspace/commit/9efdc35439aead823685eb3e06638aa8b18b68bc))
+* **block-theme:** make child themes work with the theme (NPPM-3777) ([#1510](https://github.com/Automattic/newspack-workspace/issues/1510)) ([c14f472](https://github.com/Automattic/newspack-workspace/commit/c14f472e14cad3a227eb0fcb19dfbbfb9d84e11a))
+* **block-theme:** show a focus ring on icon-only share buttons (DSGNEWS-276) ([#1497](https://github.com/Automattic/newspack-workspace/issues/1497)) ([537ba6a](https://github.com/Automattic/newspack-workspace/commit/537ba6a515a939c571febf40376aa20459cfc948))
+* **block-theme:** show Jetpack share buttons again on Jetpack 16 ([#1493](https://github.com/Automattic/newspack-workspace/issues/1493)) ([b569b74](https://github.com/Automattic/newspack-workspace/commit/b569b7438c017972e45d509b2bd7b523b7ec0f2b))
+* finish the shared interaction states (DSGNEWS-268) ([#1480](https://github.com/Automattic/newspack-workspace/issues/1480)) ([5d02939](https://github.com/Automattic/newspack-workspace/commit/5d02939d11f6c823e1f107677b6dca32c7608d43))
+* **overlay-menu:** smoother drawers, search and submenus (DSGNEWS-260) ([#1475](https://github.com/Automattic/newspack-workspace/issues/1475)) ([fc6341e](https://github.com/Automattic/newspack-workspace/commit/fc6341ebfb01b594a54a12ead86236e812730ebb))
+* pick text on brand colors by APCA (DSGNEWS-270) ([#1486](https://github.com/Automattic/newspack-workspace/issues/1486)) ([9757cb1](https://github.com/Automattic/newspack-workspace/commit/9757cb16dc543539816106d917b4fc099216e835))
+
+
+### Features
+
+* **block-theme:** add Republish and Gift share buttons (DSGNEWS-275) ([#1496](https://github.com/Automattic/newspack-workspace/issues/1496)) ([0bbe756](https://github.com/Automattic/newspack-workspace/commit/0bbe756e70fb8ace7cdd6ce5f4eb71a1034b83ae))
+* **block-theme:** header/footer template part starter content ([#1419](https://github.com/Automattic/newspack-workspace/issues/1419)) ([9c73564](https://github.com/Automattic/newspack-workspace/commit/9c735646bbc6fe5837c6b8a38ce8ff8bb451f282))
+* **block-theme:** match fields and buttons to newspack-ui (DSGNEWS-248) ([#1508](https://github.com/Automattic/newspack-workspace/issues/1508)) ([c394de2](https://github.com/Automattic/newspack-workspace/commit/c394de2f006dd48c21b9bfa24095312338ebf466))
+* **block-theme:** move the theme onto the shared motion (DSGNEWS-262) ([#1472](https://github.com/Automattic/newspack-workspace/issues/1472)) ([d866a53](https://github.com/Automattic/newspack-workspace/commit/d866a5319dcd0b5ce466851902c6a675fd719d58))
+* **multibranded-site:** block theme colors, menus and template parts ([#1600](https://github.com/Automattic/newspack-workspace/issues/1600)) ([7f3a690](https://github.com/Automattic/newspack-workspace/commit/7f3a690832e4a8e4fc6321b743c23ef327d2b44d))
+* **newspack-ui:** follow the block theme's Global Styles (DSGNEWS-248) ([#1556](https://github.com/Automattic/newspack-workspace/issues/1556)) ([1deb884](https://github.com/Automattic/newspack-workspace/commit/1deb88404548b1dc5fa32813372917d2f8d5aa44))
+* **newspack-ui:** restyle reader surfaces in a neutral style ([#1424](https://github.com/Automattic/newspack-workspace/issues/1424)) ([55b47a5](https://github.com/Automattic/newspack-workspace/commit/55b47a5809a5b16837552001ed932aeca1617e35))
+* **newspack-ui:** use one focus style across every control ([#1450](https://github.com/Automattic/newspack-workspace/issues/1450)) ([2960d04](https://github.com/Automattic/newspack-workspace/commit/2960d049105c0d5a6f1c23a2388649f3b25ce684))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.1
+* **newspack-motion:** upgraded to 1.0.0
+* **newspack-scripts:** upgraded to 5.13.0
+
 ## newspack-block-theme [1.33.3](https://github.com/Automattic/newspack-workspace/compare/newspack-block-theme@1.33.2...newspack-block-theme@1.33.3) (2026-11-23)
 
 

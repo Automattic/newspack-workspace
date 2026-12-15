@@ -96,6 +96,8 @@ type ABTestStatsSource = {
 	final?: boolean;
 	reason?: string;
 	fetched_at?: string;
+	// Whether the counts came from the server's cache rather than a new fetch.
+	cached?: boolean;
 	unit?: string;
 };
 

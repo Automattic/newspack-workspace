@@ -80,6 +80,8 @@ type Config = {
 	my_account_links_menu?: string;
 	my_account_drawer?: boolean;
 	my_account_avatar_upload?: boolean;
+	my_account_alerts?: boolean;
+	my_account_overview?: boolean;
 	metadata_fields?: string[];
 	// WooCommerce checkout / registration copy managed on the Setup screen.
 	woocommerce_registration_required?: boolean;

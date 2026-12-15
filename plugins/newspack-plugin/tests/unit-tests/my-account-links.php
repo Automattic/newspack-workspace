@@ -354,6 +354,52 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A classic menu link keeps its own label when WooCommerce is set to rewrite the
+	 * next title on an account page, and the page still gets its rewritten title.
+	 */
+	public function test_classic_menu_labels_skip_the_account_endpoint_title() {
+		if ( ! function_exists( 'wc_page_endpoint_title' ) ) {
+			/**
+			 * Stand-in for WooCommerce's one-shot account endpoint title filter.
+			 *
+			 * @param string $title Title.
+			 * @return string
+			 */
+			function wc_page_endpoint_title( $title ) {
+				remove_filter( 'the_title', 'wc_page_endpoint_title' );
+				return 'Subscription #485';
+			}
+		}
+		$menu_id = wp_create_nav_menu( 'Reader Help ' . wp_generate_password( 6, false ) );
+		$help_id = self::factory()->post->create(
+			[
+				'post_type'  => 'page',
+				'post_title' => 'Help',
+			]
+		);
+		wp_update_nav_menu_item(
+			$menu_id,
+			0,
+			[
+				'menu-item-title'     => '',
+				'menu-item-object'    => 'page',
+				'menu-item-object-id' => $help_id,
+				'menu-item-type'      => 'post_type',
+				'menu-item-status'    => 'publish',
+			]
+		);
+		wp_update_nav_menu_item( $menu_id, 0, $this->menu_item( 'Contact', 'https://example.test/contact/' ) );
+		$this->choose( 'nav_menu:' . $menu_id );
+		add_filter( 'the_title', 'wc_page_endpoint_title', 10, 2 );
+
+		$labels = array_column( My_Account_Links::get_items(), 'label' );
+
+		$this->assertSame( [ 'Help', 'Contact' ], $labels );
+		$this->assertSame( 'Subscription #485', apply_filters( 'the_title', 'Account', 0 ) );
+		remove_filter( 'the_title', 'wc_page_endpoint_title' );
+	}
+
+	/**
 	 * A classic menu is read for each request, so a plugin that filters its items
 	 * per reader (by role, say) shows each reader their own links.
 	 */
@@ -551,6 +597,7 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 	public function test_footer_landmarks_are_siblings_without_duplicates() {
 		$this->choose( 'nav_menu:' . $this->create_nav_menu() );
 		$this->sign_in_reader();
+		update_user_meta( get_current_user_id(), Reader_Activation::EMAIL_VERIFIED, true );
 
 		$sidebar = $this->render_sidebar();
 		$drawer  = $this->render_drawer();
@@ -562,5 +609,27 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 		preg_match_all( '/<nav\b[^>]*aria-label="([^"]+)"/', $drawer, $labels );
 		$this->assertSame( [ 'Account pages', 'Site links' ], $labels[1] );
 		$this->assertDoesNotMatchRegularExpression( '/<nav\b(?:(?!<\/nav>).)*<nav\b/s', $drawer );
+	}
+
+	/**
+	 * An unverified reader's sidebar keeps the homepage link and Sign out but lists no account pages, and a verified reader's lists them.
+	 */
+	public function test_sidebar_lists_no_account_pages_for_an_unverified_reader() {
+		$this->sign_in_reader();
+		$user_id = get_current_user_id();
+
+		update_user_meta( $user_id, Reader_Activation::EMAIL_VERIFIED, false );
+		$html = $this->render_sidebar();
+		$this->assertStringNotContainsString( 'newspack-my-account__navigation-list', $html );
+		$this->assertStringNotContainsString( 'newspack-my-account__navigation-tabs', $html );
+		$this->assertStringContainsString( 'newspack-my-account__home-link', $html );
+		$this->assertStringContainsString( 'newspack-my-account__sign-out-link', $html );
+		$this->assertStringContainsString( 'newspack-my-account__navigation--verify', $html );
+
+		update_user_meta( $user_id, Reader_Activation::EMAIL_VERIFIED, true );
+		$html = $this->render_sidebar();
+		$this->assertStringContainsString( 'newspack-my-account__navigation-list', $html );
+		$this->assertStringContainsString( 'newspack-my-account__navigation-tabs', $html );
+		$this->assertStringNotContainsString( 'newspack-my-account__navigation--verify', $html );
 	}
 }

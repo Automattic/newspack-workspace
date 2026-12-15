@@ -612,6 +612,30 @@ class Test_Subscribers_Wizard_Reactivate_Endpoints extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The charge runs as an admin action, so a renewal it fails sends the reader no
+	 * "Payment failed" email.
+	 */
+	public function test_charge_runs_as_an_admin_action() {
+		$this->login_admin();
+		$reader_id    = $this->create_reader();
+		$subscription = $this->create_chargeable_subscription( $reader_id );
+
+		$during   = null;
+		$listener = function () use ( &$during ) {
+			$during = \Newspack\Reader_Lifecycle_Emails::is_admin_action();
+		};
+		add_action( 'woocommerce_scheduled_subscription_payment', $listener );
+		try {
+			$this->dispatch( $subscription->get_id(), 'reactivate', [ 'mode' => 'charge' ] );
+		} finally {
+			remove_action( 'woocommerce_scheduled_subscription_payment', $listener );
+		}
+
+		$this->assertTrue( $during );
+		$this->assertFalse( \Newspack\Reader_Lifecycle_Emails::is_admin_action() );
+	}
+
+	/**
 	 * The charge reuses the newest unpaid renewal order rather than stacking a
 	 * second one — the common on-hold case is a failed renewal whose order is
 	 * still awaiting payment.

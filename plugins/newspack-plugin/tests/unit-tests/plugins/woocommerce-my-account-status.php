@@ -32,6 +32,19 @@ if ( ! function_exists( 'wc_set_notices' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wc_get_order_status_name' ) ) {
+	/**
+	 * Stub for WooCommerce wc_get_order_status_name().
+	 *
+	 * @param string $status Status, without the `wc-` prefix.
+	 * @return string
+	 */
+	function wc_get_order_status_name( $status ) {
+		$name = ucfirst( str_replace( 'wc-', '', $status ) );
+		return 'Cancelled' === $name ? _x( 'Cancelled', 'Order status', 'woocommerce' ) : $name;
+	}
+}
+
 if ( ! function_exists( 'wc_get_notice_data_attr' ) ) {
 	/**
 	 * Stub for WooCommerce wc_get_notice_data_attr().
@@ -56,26 +69,6 @@ if ( ! function_exists( 'wc_kses_notice' ) ) {
 	}
 }
 
-if ( ! function_exists( 'wc_get_account_orders_actions' ) ) {
-	/**
-	 * Stub for WooCommerce wc_get_account_orders_actions(): Pay for an order awaiting
-	 * payment, then the same filter plugins use to drop it.
-	 *
-	 * @param WC_Order $order Order.
-	 * @return array[]
-	 */
-	function wc_get_account_orders_actions( $order ) {
-		$actions = [];
-		if ( $order->needs_payment() ) {
-			$actions['pay'] = [
-				'url'  => $order->get_checkout_payment_url(),
-				'name' => 'Pay',
-			];
-		}
-		return apply_filters( 'woocommerce_my_account_my_orders_actions', $actions, $order );
-	}
-}
-
 /**
  * Test which status modifier each order and subscription status gets.
  */
@@ -92,6 +85,7 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 		$this->assertSame( 'warning', My_Account_UI_V1::get_status_modifier( 'failed' ) );
 		$this->assertSame( 'error', My_Account_UI_V1::get_status_modifier( 'expired' ) );
 		$this->assertSame( '', My_Account_UI_V1::get_status_modifier( 'on-hold' ) );
+		$this->assertSame( '', My_Account_UI_V1::get_status_modifier( 'refunded' ) );
 		$this->assertSame( '', My_Account_UI_V1::get_status_modifier( 'pending-cancel' ) );
 		$this->assertSame( 'warning', My_Account_UI_V1::get_status_modifier( 'pending' ) );
 	}
@@ -139,6 +133,7 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 			'failed'         => 'error',
 			'pending-cancel' => 'scheduled',
 			'pending'        => 'pending',
+			'refunded'       => 'published',
 			'unknown-status' => 'pending',
 		];
 		foreach ( $icons as $status => $icon ) {
@@ -187,21 +182,80 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An on-hold subscription whose renewal payment failed reads "Payment failed", as a warning.
+	 * An on-hold subscription whose renewal charge was declined reads "Payment failed",
+	 * and one whose renewal fell due without a charge reads "Payment due", both as warnings.
 	 */
 	public function test_subscription_on_hold_after_failed_renewal() {
-		foreach ( [ 'failed', 'pending' ] as $renewal_status ) {
+		$labels = [
+			'failed'  => 'Payment failed',
+			'pending' => 'Payment due',
+		];
+		foreach ( $labels as $renewal_status => $label ) {
 			$subscription = $this->make_on_hold_subscription( $renewal_status );
 
 			$this->assertTrue( My_Account_UI_V1::subscription_payment_failed( $subscription ), $renewal_status );
-			$this->assertSame( 'Payment failed', My_Account_UI_V1::get_subscription_status_label( $subscription ), $renewal_status );
+			$this->assertSame( $label, My_Account_UI_V1::get_subscription_status_label( $subscription ), $renewal_status );
 			$this->assertSame( 'warning', My_Account_UI_V1::get_subscription_status_modifier( $subscription ), $renewal_status );
 
 			$html = $this->render_subscription_status( $subscription );
 			$this->assertStringContainsString( 'class="newspack-ui__badge newspack-ui__badge--warning"', $html, $renewal_status );
 			$this->assertStringNotContainsString( 'newspack-ui__status', $html, $renewal_status );
-			$this->assertMatchesRegularExpression( '/>Payment failed<\/span>/', $html, $renewal_status );
+			$this->assertMatchesRegularExpression( '/>' . $label . '<\/span>/', $html, $renewal_status );
 		}
+	}
+
+	/**
+	 * Subscriptions in each state a table can show, as [ renewal status, subscription status, expected modifier, expected label, expected icon class ].
+	 *
+	 * @return array[]
+	 */
+	public function inline_status_cases(): array {
+		return [
+			'active'                => [ null, 'active', 'success', 'Active', 'published' ],
+			'on hold, no renewal'   => [ null, 'on-hold', 'warning', 'On-hold', 'pending' ],
+			'on hold, paid renewal' => [ 'completed', 'on-hold', 'warning', 'On-hold', 'pending' ],
+			'payment due'           => [ 'pending', 'on-hold', 'warning', 'Payment due', 'error' ],
+			'payment failed'        => [ 'failed', 'on-hold', 'warning', 'Payment failed', 'error' ],
+			'pending'               => [ null, 'pending', 'warning', 'Pending', 'pending' ],
+			'pending cancellation'  => [ null, 'pending-cancel', '', 'Pending cancellation', 'scheduled' ],
+			'cancelled'             => [ null, 'cancelled', 'error', 'Canceled', 'not-allowed' ],
+			'expired'               => [ null, 'expired', 'error', 'Expired', 'not-allowed' ],
+		];
+	}
+
+	/**
+	 * In a table a subscription's status is an icon and its label, with the severity and wording of the card's badge.
+	 *
+	 * @dataProvider inline_status_cases
+	 *
+	 * @param string|null $renewal_status Latest renewal order status, or null for none.
+	 * @param string      $status         Subscription status.
+	 * @param string      $modifier       Expected modifier, empty for neutral.
+	 * @param string      $label          Expected label.
+	 * @param string      $icon           Expected icon class suffix.
+	 */
+	public function test_subscription_status_inline_matches_the_badge( ?string $renewal_status, string $status, string $modifier, string $label, string $icon ) {
+		$subscription = 'on-hold' === $status
+			? $this->make_on_hold_subscription( $renewal_status )
+			: new WC_Subscription(
+				[
+					'id'     => 367,
+					'status' => $status,
+				]
+			);
+
+		ob_start();
+		My_Account_UI_V1::render_subscription_status_inline( $subscription );
+		$inline = ob_get_clean();
+		$badge  = $this->render_subscription_status( $subscription );
+
+		$class = 'class="newspack-ui__status' . ( $modifier ? ' newspack-ui__status--' . $modifier : '' ) . '"';
+		$this->assertStringContainsString( $class, $inline );
+		$this->assertStringContainsString( 'class="newspack-ui__badge newspack-ui__badge--' . ( $modifier ? $modifier : 'secondary' ) . '"', $badge );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--' . $icon . '"', $inline );
+		$this->assertMatchesRegularExpression( '/<\/svg>' . preg_quote( $label, '/' ) . '<\/span>/', $inline );
+		$this->assertMatchesRegularExpression( '/>' . preg_quote( $label, '/' ) . '<\/span>/', $badge );
+		$this->assertStringNotContainsString( 'newspack-ui__badge', $inline );
 	}
 
 	/**
@@ -280,7 +334,7 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The "Pay now" link prints on its own, so a donation's badge can carry it.
+	 * The "Pay now" link can be printed after a status that something else renders, such as a donation's.
 	 */
 	public function test_render_order_pay_link_without_status() {
 		$order = new WC_Order(
@@ -478,5 +532,79 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 
 		$this->assertSame( '', trim( $inline ) );
 		$this->assertMatchesRegularExpression( '/<div id="newspack-ui__notices" class="newspack-ui">.*data-type="error".*Invalid username or email\./s', $snackbars );
+	}
+
+	/**
+	 * Order status labels read as paid and canceled, and other statuses fall through to WooCommerce's name.
+	 *
+	 * @dataProvider order_status_label_cases
+	 *
+	 * @param string $status   The order status.
+	 * @param string $expected The expected label.
+	 */
+	public function test_order_status_label( $status, $expected ) {
+		$order = $this->createMock( WC_Order::class );
+		$order->method( 'get_status' )->willReturn( $status );
+		$this->assertSame( $expected, My_Account_UI_V1::get_order_status_label( $order ) );
+	}
+
+	/**
+	 * Order statuses and their expected labels.
+	 *
+	 * @return array[]
+	 */
+	public function order_status_label_cases(): array {
+		return [
+			'completed' => [ 'completed', 'Paid' ],
+			'cancelled' => [ 'cancelled', 'Canceled' ],
+			'other'     => [ 'processing', 'Processing' ],
+		];
+	}
+
+	/**
+	 * A translated upstream label is kept instead of Newspack's English wording.
+	 *
+	 * @dataProvider translated_status_label_cases
+	 *
+	 * @param string $kind       Which label: subscription or order.
+	 * @param string $status     The status.
+	 * @param string $source     The upstream English source.
+	 * @param string $domain     The upstream text domain.
+	 * @param string $translated The translated upstream label.
+	 */
+	public function test_translated_status_label_is_kept( $kind, $status, $source, $domain, $translated ) {
+		$filter = function( $translation, $text, $context, $text_domain ) use ( $source, $domain, $translated ) {
+			return $domain === $text_domain && $source === $text ? $translated : $translation;
+		};
+		add_filter( 'gettext_with_context', $filter, 10, 4 );
+		if ( 'order' === $kind ) {
+			$order = $this->createMock( WC_Order::class );
+			$order->method( 'get_status' )->willReturn( $status );
+			$label = My_Account_UI_V1::get_order_status_label( $order );
+		} else {
+			$label = My_Account_UI_V1::get_subscription_status_label(
+				new WC_Subscription(
+					[
+						'id'     => 367,
+						'status' => $status,
+					]
+				)
+			);
+		}
+		remove_filter( 'gettext_with_context', $filter, 10 );
+		$this->assertSame( $translated, $label );
+	}
+
+	/**
+	 * Translated upstream labels.
+	 *
+	 * @return array[]
+	 */
+	public function translated_status_label_cases(): array {
+		return [
+			'cancelled subscription'      => [ 'subscription', 'cancelled', 'Cancelled', 'woocommerce-subscriptions', 'Annulé' ],
+			'pending cancel subscription' => [ 'subscription', 'pending-cancel', 'Pending Cancellation', 'woocommerce-subscriptions', 'Annulation en attente' ],
+			'cancelled order'             => [ 'order', 'cancelled', 'Cancelled', 'woocommerce', 'Annulée' ],
+		];
 	}
 }

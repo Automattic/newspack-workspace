@@ -568,7 +568,7 @@ class Subscribers_Payments {
 		if ( $do_cancel && ! $subscription->has_status( [ 'cancelled' ] ) && ! $subscription->can_be_updated_to( 'cancelled' ) ) {
 			return new \WP_Error(
 				'newspack_payments_cannot_cancel',
-				__( 'This subscription cannot be cancelled in its current state.', 'newspack-plugin' ),
+				__( 'This subscription cannot be canceled in its current state.', 'newspack-plugin' ),
 				[ 'status' => 400 ]
 			);
 		}
@@ -685,9 +685,9 @@ class Subscribers_Payments {
 				$subscription->update_status(
 					'cancelled',
 					null === $actor_label
-						? __( 'Cancelled via the Subscribers wizard.', 'newspack-plugin' )
+						? __( 'Canceled via the Subscribers wizard.', 'newspack-plugin' )
 						/* translators: %s: who cancelled. */
-						: sprintf( __( 'Cancelled via Newspack by %s.', 'newspack-plugin' ), $actor_label )
+						: sprintf( __( 'Canceled via Newspack by %s.', 'newspack-plugin' ), $actor_label )
 				);
 			} catch ( \Exception $e ) {
 				// Attach what already happened (the refund half) so the client can

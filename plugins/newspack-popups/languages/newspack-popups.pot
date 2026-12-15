@@ -2,14 +2,14 @@
 # This file is distributed under the same license as the Newspack Campaigns plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: Newspack Campaigns 3.21.2\n"
+"Project-Id-Version: Newspack Campaigns 3.22.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-popups\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-02T15:40:00+00:00\n"
+"POT-Creation-Date: 2026-12-07T18:55:04+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: newspack-popups\n"
@@ -35,15 +35,151 @@ msgstr ""
 msgid "Automattic"
 msgstr ""
 
-#: includes/class-newspack-popups-ab-tests.php:312
-msgid "You don't have permission to change this prompt's A/B test settings. If someone changed its test while you were editing, reload the editor and try again."
+#: includes/class-newspack-popups-ab-dashboard.php:127
+msgid "Too early"
 msgstr ""
 
-#: includes/class-newspack-popups-api.php:275
+#: includes/class-newspack-popups-ab-dashboard.php:128
+msgid "Early signal"
+msgstr ""
+
+#: includes/class-newspack-popups-ab-dashboard.php:129
+msgid "Reliable"
+msgstr ""
+
+#: includes/class-newspack-popups-ab-dashboard.php:163
+msgid "Most readers in this test aren't logged in, so some may see both versions on different devices. Treat close results with caution."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-dashboard.php:164
+msgid "Too early to call a winner. Keep the test running until more readers have seen each version."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-dashboard.php:196
+msgid "No A/B test has that ID."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-dashboard.php:287
+msgid "Results will show here once a stats source is connected."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-dashboard.php:297
+msgid "The stats source is not available on this site."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-dashboard.php:378
+msgid "The stats source returned an unexpected answer."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:660
+msgid "You can't change this prompt's test settings. If someone else just edited it, reload and try again."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:969
+#: includes/class-newspack-popups-ab-tests.php:1516
+msgid "Could not end the test. Try again."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:1163
+msgid "Could not create the test. Try again."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:1176
+msgid "Enter a test name."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:1184
+msgid "Use a shorter test name."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:1286
+#: includes/class-newspack-popups-ab-tests.php:1443
+#: includes/class-newspack-popups-ab-tests.php:1535
+msgid "This test no longer exists."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:1306
+msgid "Could not rename the test. Try again."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:1449
+msgid "Choose a version this test has."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:1544
+msgid "This test has already ended."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:1687
+msgid "This prompt no longer exists."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:1695
+msgid "Choose a goal."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:1715
+msgid "You can’t rename this test."
+msgstr ""
+
+#. translators: %s: title of the prompt being tested, which is version A.
+#: includes/class-newspack-popups-ab-tests.php:1730
+#, php-format
+msgid "%s (B)"
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:1737
+#: dist/editor.js:45
+#: src/ab-tests/components/StartTestModal.js:80
+msgid "Could not create version B. Try again."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:1856
+msgid "This prompt is already in an A/B test."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:2002
+#: dist/editor.js:64
+#: src/editor/ABTestPanel.js:171
+msgid "Overlays set to Manual only can’t be A/B tested."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:2003
+#: dist/editor.js:64
+#: src/editor/ABTestPanel.js:172
+msgid "Prompts on manual or custom placements can’t be A/B tested."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:2048
+msgid "A/B tests only work on prompts that Newspack places for you. Turn off Manual only."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:2049
+msgid "A/B tests only work on prompts that Newspack places for you. Choose another placement."
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:2108
+msgid "Form submission"
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:2109
+msgid "Link or button click"
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:2110
+#: src/criteria/default/index.php:136
+msgid "Donation"
+msgstr ""
+
+#: includes/class-newspack-popups-ab-tests.php:2111
+msgid "Subscription"
+msgstr ""
+
+#: includes/class-newspack-popups-api.php:528
 msgid "The design could not be reset. Try again."
 msgstr ""
 
-#: includes/class-newspack-popups-api.php:334
+#: includes/class-newspack-popups-api.php:587
 msgid "Contextual Prompts is not enabled for this site."
 msgstr ""
 
@@ -101,96 +237,96 @@ msgstr ""
 msgid "resetting every %s"
 msgstr ""
 
-#: includes/class-newspack-popups-inserter.php:1112
-#: includes/class-newspack-popups-inserter.php:1448
+#: includes/class-newspack-popups-inserter.php:1145
+#: includes/class-newspack-popups-inserter.php:1466
 msgid "Prompts Visible"
 msgstr ""
 
-#: includes/class-newspack-popups-inserter.php:1113
+#: includes/class-newspack-popups-inserter.php:1146
 msgid "Prompts Hidden"
 msgstr ""
 
-#: includes/class-newspack-popups-model.php:132
-#: includes/class-newspack-popups-model.php:173
+#: includes/class-newspack-popups-model.php:153
+#: includes/class-newspack-popups-model.php:194
 msgid "The prompt specified does not exist."
 msgstr ""
 
-#: includes/class-newspack-popups-model.php:142
+#: includes/class-newspack-popups-model.php:163
 msgid "Invalid taxonomy."
 msgstr ""
 
-#: includes/class-newspack-popups-model.php:186
+#: includes/class-newspack-popups-model.php:215
 msgid "Invalid frequency value."
 msgstr ""
 
-#: includes/class-newspack-popups-model.php:205
+#: includes/class-newspack-popups-model.php:234
 msgid "Invalid placement value."
 msgstr ""
 
-#: includes/class-newspack-popups-model.php:579
+#: includes/class-newspack-popups-model.php:608
 msgid "Extra Small"
 msgstr ""
 
-#: includes/class-newspack-popups-model.php:583
+#: includes/class-newspack-popups-model.php:612
 msgid "Small"
 msgstr ""
 
-#: includes/class-newspack-popups-model.php:587
+#: includes/class-newspack-popups-model.php:616
 msgid "Medium"
 msgstr ""
 
-#: includes/class-newspack-popups-model.php:591
+#: includes/class-newspack-popups-model.php:620
 msgid "Large"
 msgstr ""
 
-#: includes/class-newspack-popups-model.php:595
+#: includes/class-newspack-popups-model.php:624
 msgid "Full-Width"
 msgstr ""
 
 #. translators: archive page
-#: includes/class-newspack-popups-model.php:609
+#: includes/class-newspack-popups-model.php:638
 msgid "Categories"
 msgstr ""
 
 #. translators: archive page
-#: includes/class-newspack-popups-model.php:614
+#: includes/class-newspack-popups-model.php:643
 msgid "Tags"
 msgstr ""
 
 #. translators: archive page
-#: includes/class-newspack-popups-model.php:619
+#: includes/class-newspack-popups-model.php:648
 msgid "Authors"
 msgstr ""
 
 #. translators: archive page
-#: includes/class-newspack-popups-model.php:624
+#: includes/class-newspack-popups-model.php:653
 msgid "Date"
 msgstr ""
 
 #. translators: archive page
-#: includes/class-newspack-popups-model.php:629
+#: includes/class-newspack-popups-model.php:658
 msgid "Custom Post Types"
 msgstr ""
 
 #. translators: archive page
-#: includes/class-newspack-popups-model.php:634
+#: includes/class-newspack-popups-model.php:663
 msgid "Taxonomies"
 msgstr ""
 
 #. translators: the "Posts page" configured under Settings > Reading when a static front page is set.
-#: includes/class-newspack-popups-model.php:639
+#: includes/class-newspack-popups-model.php:668
 msgid "Posts Page"
 msgstr ""
 
-#: includes/class-newspack-popups-model.php:1057
+#: includes/class-newspack-popups-model.php:1086
 msgid "scheduled"
 msgstr ""
 
-#: includes/class-newspack-popups-model.php:1058
+#: includes/class-newspack-popups-model.php:1087
 msgid "draft"
 msgstr ""
 
-#: includes/class-newspack-popups-model.php:1407
+#: includes/class-newspack-popups-model.php:1445
 msgid "Close Pop-up"
 msgstr ""
 
@@ -331,9 +467,9 @@ msgid "Campaigns Settings"
 msgstr ""
 
 #: includes/class-newspack-popups-settings.php:519
-#: dist/editor.js:62
-#: dist/settings.js:16
-#: src/editor/index.js:84
+#: dist/editor.js:103
+#: dist/settings.js:15
+#: src/editor/index.js:86
 #: src/settings/index.js:103
 msgid "Settings"
 msgstr ""
@@ -383,103 +519,103 @@ msgstr ""
 msgid "If enabled, readers can dismiss overlay prompts by tapping on the colored overlay background underneath the prompt content. This will make it easier for readers to dismiss prompts, but potentially result in less reader engagement."
 msgstr ""
 
-#: includes/class-newspack-popups.php:174
-#: dist/blocks.js:31
+#: includes/class-newspack-popups.php:177
+#: dist/blocks.js:30
 #: dist/documentSettings.js:1
 #: src/blocks/contextual-prompt/candidates.js:23
 msgid "post"
 msgstr ""
 
-#: includes/class-newspack-popups.php:199
-#: dist/blocks.js:31
+#: includes/class-newspack-popups.php:202
+#: dist/blocks.js:30
 #: dist/documentSettings.js:1
 #: src/blocks/contextual-prompt/candidates.js:30
 msgid "Post"
 msgstr ""
 
-#: includes/class-newspack-popups.php:235
+#: includes/class-newspack-popups.php:238
 msgctxt "post type general name"
 msgid "Prompts"
 msgstr ""
 
-#: includes/class-newspack-popups.php:236
+#: includes/class-newspack-popups.php:239
 msgctxt "post type singular name"
 msgid "Prompt"
 msgstr ""
 
-#: includes/class-newspack-popups.php:237
+#: includes/class-newspack-popups.php:240
 msgctxt "admin menu"
 msgid "Prompts"
 msgstr ""
 
-#: includes/class-newspack-popups.php:238
+#: includes/class-newspack-popups.php:241
 msgctxt "add new on admin bar"
 msgid "Prompt"
 msgstr ""
 
-#: includes/class-newspack-popups.php:239
+#: includes/class-newspack-popups.php:242
 msgctxt "popup"
 msgid "Add New"
 msgstr ""
 
-#: includes/class-newspack-popups.php:240
+#: includes/class-newspack-popups.php:243
 msgid "Add New Prompt"
 msgstr ""
 
-#: includes/class-newspack-popups.php:241
+#: includes/class-newspack-popups.php:244
 msgid "New Prompt"
 msgstr ""
 
-#: includes/class-newspack-popups.php:242
+#: includes/class-newspack-popups.php:245
 msgid "Edit Prompt"
 msgstr ""
 
-#: includes/class-newspack-popups.php:243
+#: includes/class-newspack-popups.php:246
 msgid "View Prompt"
 msgstr ""
 
-#: includes/class-newspack-popups.php:244
+#: includes/class-newspack-popups.php:247
 msgid "All Prompts"
 msgstr ""
 
-#: includes/class-newspack-popups.php:245
+#: includes/class-newspack-popups.php:248
 msgid "Search Prompts"
 msgstr ""
 
-#: includes/class-newspack-popups.php:246
+#: includes/class-newspack-popups.php:249
 msgid "Parent Prompts:"
 msgstr ""
 
-#: includes/class-newspack-popups.php:247
+#: includes/class-newspack-popups.php:250
 msgid "No Prompts found."
 msgstr ""
 
-#: includes/class-newspack-popups.php:248
+#: includes/class-newspack-popups.php:251
 msgid "No Prompts found in Trash."
 msgstr ""
 
-#: includes/class-newspack-popups.php:739
+#: includes/class-newspack-popups.php:742
 msgid "Campaigns"
 msgstr ""
 
-#: includes/class-newspack-popups.php:740
+#: includes/class-newspack-popups.php:743
 msgid "Campaign"
 msgstr ""
 
-#: includes/class-newspack-popups.php:741
+#: includes/class-newspack-popups.php:744
 msgid "Add Campaign"
 msgstr ""
 
-#: includes/class-newspack-popups.php:1050
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:86
+#: includes/class-newspack-popups.php:1067
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:111
 msgid "Inline"
 msgstr ""
 
 #. translators: %s: Duplicate prompt title
-#: includes/class-newspack-popups.php:1531
-#: includes/class-newspack-popups.php:1537
-#: includes/class-newspack-popups.php:1564
+#: includes/class-newspack-popups.php:1548
+#: includes/class-newspack-popups.php:1554
+#: includes/class-newspack-popups.php:1581
 #, php-format
 msgid "%s copy"
 msgstr ""
@@ -761,7 +897,7 @@ msgid "Articles read"
 msgstr ""
 
 #: src/criteria/default/index.php:18
-msgid "Number of articles read in the last 30 day period."
+msgid "Articles read in the last 30 days."
 msgstr ""
 
 #: src/criteria/default/index.php:23
@@ -769,7 +905,7 @@ msgid "Articles read in session"
 msgstr ""
 
 #: src/criteria/default/index.php:24
-msgid "Number of articles recently read before 30 minutes of inactivity."
+msgid "Articles read in one visit. A visit ends after 30 minutes of inactivity."
 msgstr ""
 
 #: src/criteria/default/index.php:29
@@ -777,164 +913,153 @@ msgid "Favorite Categories"
 msgstr ""
 
 #: src/criteria/default/index.php:30
-msgid "Most read categories of reader."
+msgid "The categories this reader reads most."
 msgstr ""
 
 #: src/criteria/default/index.php:36
 msgid "Devices"
 msgstr ""
 
-#: src/criteria/default/index.php:37
-msgid "The device the user is viewing the site on – e.g. mobile, tablet, etc."
-msgstr ""
-
-#: src/criteria/default/index.php:41
+#: src/criteria/default/index.php:40
 msgid "Desktop - 1280 px and above"
 msgstr ""
 
-#: src/criteria/default/index.php:49
+#: src/criteria/default/index.php:48
 msgid "Laptop - between 1024 and 1280 px wide"
 msgstr ""
 
-#: src/criteria/default/index.php:57
+#: src/criteria/default/index.php:56
 msgid "Tablet - between 768 and 1024 px wide"
 msgstr ""
 
-#: src/criteria/default/index.php:65
-msgid "Mobile (large phones) - between 480 and 786 px wide"
+#: src/criteria/default/index.php:64
+msgid "Mobile (large phones) - between 480 and 768 px wide"
 msgstr ""
 
-#: src/criteria/default/index.php:73
+#: src/criteria/default/index.php:72
 msgid "Mobile (small phones) - 480 px and below wide"
 msgstr ""
 
-#: src/criteria/default/index.php:86
+#: src/criteria/default/index.php:85
 msgid "User Account"
 msgstr ""
 
-#: src/criteria/default/index.php:90
+#: src/criteria/default/index.php:89
 msgid "All users"
 msgstr ""
 
-#: src/criteria/default/index.php:94
+#: src/criteria/default/index.php:93
 msgid "Has user account"
 msgstr ""
 
-#: src/criteria/default/index.php:98
+#: src/criteria/default/index.php:97
 msgid "Does not have user account"
 msgstr ""
 
-#: src/criteria/default/index.php:104
+#: src/criteria/default/index.php:103
 msgid "Newsletter"
 msgstr ""
 
-#: src/criteria/default/index.php:105
+#: src/criteria/default/index.php:104
 msgid "Subscriber status based on any newsletter list. Readers arriving via a newsletter email link are also matched as subscribers for the current browsing session."
 msgstr ""
 
-#: src/criteria/default/index.php:109
-msgid "Subscribers and non-subscribers"
+#: src/criteria/default/index.php:108
+#: src/criteria/default/index.php:141
+msgid "Any reader"
 msgstr ""
 
-#: src/criteria/default/index.php:113
+#: src/criteria/default/index.php:112
 msgid "Subscribers"
 msgstr ""
 
-#: src/criteria/default/index.php:117
+#: src/criteria/default/index.php:116
 msgid "Non-subscribers"
 msgstr ""
 
-#: src/criteria/default/index.php:123
+#: src/criteria/default/index.php:122
 msgid "Subscribed to newsletter lists"
 msgstr ""
 
-#: src/criteria/default/index.php:124
-msgid "If the reader is subscribed to any of the selected newsletter lists."
+#: src/criteria/default/index.php:123
+msgid "Readers subscribed to any of the selected lists."
 msgstr ""
 
-#: src/criteria/default/index.php:130
+#: src/criteria/default/index.php:129
 msgid "Not subscribed to newsletter lists"
 msgstr ""
 
-#: src/criteria/default/index.php:131
-msgid "If the reader is NOT subscribed to any of the selected newsletter lists."
+#: src/criteria/default/index.php:130
+msgid "Readers subscribed to none of the selected lists."
 msgstr ""
 
 #: src/criteria/default/index.php:137
-msgid "Donation"
-msgstr ""
-
-#: src/criteria/default/index.php:138
 msgid "If the reader has completed an onsite donation. Readers arriving from a newsletter email flagged as a donor are also matched as donors, for the rest of their browsing session."
 msgstr ""
 
-#: src/criteria/default/index.php:142
-msgid "Donors and non-donors"
-msgstr ""
-
-#: src/criteria/default/index.php:146
+#: src/criteria/default/index.php:145
 msgid "Donors"
 msgstr ""
 
-#: src/criteria/default/index.php:150
+#: src/criteria/default/index.php:149
 msgid "Non-donors"
 msgstr ""
 
-#: src/criteria/default/index.php:154
+#: src/criteria/default/index.php:153
 msgid "Former donors (who cancelled a recurring donation)"
 msgstr ""
 
-#: src/criteria/default/index.php:160
+#: src/criteria/default/index.php:159
 msgid "Has active subscription(s)"
 msgstr ""
 
-#: src/criteria/default/index.php:161
-msgid "If the reader is an active subscriber to non-donation products."
+#: src/criteria/default/index.php:160
+msgid "If the reader is an active subscriber to non-donation products (gift recipients and group members count as subscribers; buying a gift for someone else does not)."
 msgstr ""
 
-#: src/criteria/default/index.php:167
+#: src/criteria/default/index.php:166
 msgid "Does not have active subscription(s)"
 msgstr ""
 
-#: src/criteria/default/index.php:168
-msgid "If the reader is NOT an active subscriber to non-donation products."
+#: src/criteria/default/index.php:167
+msgid "If the reader is NOT an active subscriber to non-donation products (gift recipients and group members count as subscribers; buying a gift for someone else does not)."
 msgstr ""
 
-#: src/criteria/default/index.php:174
+#: src/criteria/default/index.php:173
 msgid "Has active membership(s)"
 msgstr ""
 
-#: src/criteria/default/index.php:175
+#: src/criteria/default/index.php:174
 msgid "If the reader is a member of membership plans."
 msgstr ""
 
-#: src/criteria/default/index.php:181
+#: src/criteria/default/index.php:180
 msgid "Does not have active membership(s)"
 msgstr ""
 
-#: src/criteria/default/index.php:182
+#: src/criteria/default/index.php:181
 msgid "If the reader is NOT a member of membership plans."
 msgstr ""
 
-#: src/criteria/default/index.php:191
+#: src/criteria/default/index.php:190
 msgid "Sources to match"
 msgstr ""
 
-#: src/criteria/default/index.php:192
-msgid "Segment based on traffic source"
+#: src/criteria/default/index.php:191
+msgid "Readers arriving from these sites."
 msgstr ""
 
-#: src/criteria/default/index.php:193
-#: src/criteria/default/index.php:202
+#: src/criteria/default/index.php:192
+#: src/criteria/default/index.php:201
 msgid "A comma-separated list of domains."
 msgstr ""
 
-#: src/criteria/default/index.php:200
+#: src/criteria/default/index.php:199
 msgid "Sources to exclude"
 msgstr ""
 
-#: src/criteria/default/index.php:201
-msgid "Segment based on traffic source - hide campaigns for visitors coming from specific sources."
+#: src/criteria/default/index.php:200
+msgid "Readers arriving from these sites are left out."
 msgstr ""
 
 #: dist/blocks.js:1
@@ -982,48 +1107,48 @@ msgid "else"
 msgstr ""
 
 #. translators: %s: an id of a popup.
-#: dist/blocks.js:25
+#: dist/blocks.js:24
 #: src/blocks/single-prompt/edit.js:41
 #, js-format
 msgid "No active prompts found with ID %s. Try choosing another prompt."
 msgstr ""
 
 #. translators: %s: an id of a popup.
-#: dist/blocks.js:28
+#: dist/blocks.js:27
 #: src/blocks/single-prompt/edit.js:55
 #, js-format
 msgid "There was an error fetching prompt with ID %s."
 msgstr ""
 
-#: dist/blocks.js:28
+#: dist/blocks.js:27
 #: src/blocks/single-prompt/edit.js:78
 msgid "Single Prompt"
 msgstr ""
 
 #. translators: %s: an id of a popup.
-#: dist/blocks.js:31
+#: dist/blocks.js:30
 #: src/blocks/single-prompt/edit.js:85
 #, js-format
 msgid "Loading prompt with ID %s…"
 msgstr ""
 
-#: dist/blocks.js:31
+#: dist/blocks.js:30
 #: src/blocks/single-prompt/edit.js:101
 msgid "Begin typing prompt title, click autocomplete result to select. Overlays appear here when set to \"Manual only\"."
 msgstr ""
 
-#: dist/blocks.js:31
+#: dist/blocks.js:30
 #: src/blocks/single-prompt/edit.js:152
 msgid "(no title)"
 msgstr ""
 
-#: dist/blocks.js:31
+#: dist/blocks.js:30
 #: src/blocks/single-prompt/edit.js:153
 msgid "edit"
 msgstr ""
 
 #. translators: %s: the edited content's post type label, e.g. "Post", "Page".
-#: dist/blocks.js:33
+#: dist/blocks.js:32
 #: dist/documentSettings.js:3
 #: src/blocks/contextual-prompt/candidates.js:34
 #, js-format
@@ -1031,7 +1156,7 @@ msgid "Top of %s"
 msgstr ""
 
 #. translators: %s: the edited content's post type label, e.g. "Post", "Page".
-#: dist/blocks.js:35
+#: dist/blocks.js:34
 #: dist/documentSettings.js:5
 #: src/blocks/contextual-prompt/candidates.js:36
 #, js-format
@@ -1039,27 +1164,27 @@ msgid "Mid-%s"
 msgstr ""
 
 #. translators: %s: the edited content's post type label, e.g. "Post", "Page".
-#: dist/blocks.js:37
+#: dist/blocks.js:36
 #: dist/documentSettings.js:7
 #: src/blocks/contextual-prompt/candidates.js:38
 #, js-format
 msgid "End of %s"
 msgstr ""
 
-#: dist/blocks.js:37
+#: dist/blocks.js:36
 #: dist/documentSettings.js:7
 #: src/blocks/contextual-prompt/candidates.js:121
 msgid "Generating…"
 msgstr ""
 
-#: dist/blocks.js:37
+#: dist/blocks.js:36
 #: dist/documentSettings.js:7
 #: src/blocks/contextual-prompt/candidates.js:201
 msgid "Suggestions"
 msgstr ""
 
 #. translators: %1$s: the suggestion's framing label, e.g. "Top of Post". %2$s: the suggested copy.
-#: dist/blocks.js:38
+#: dist/blocks.js:37
 #: dist/documentSettings.js:8
 #: src/blocks/contextual-prompt/candidates.js:219
 #, js-format
@@ -1067,52 +1192,52 @@ msgid "Suggestion (%1$s): %2$s"
 msgstr ""
 
 #. translators: %s: the suggested copy.
-#: dist/blocks.js:39
+#: dist/blocks.js:38
 #: dist/documentSettings.js:9
 #: src/blocks/contextual-prompt/candidates.js:225
 #, js-format
 msgid "Suggestion: %s"
 msgstr ""
 
-#: dist/blocks.js:39
+#: dist/blocks.js:38
 #: dist/documentSettings.js:9
 #: src/blocks/contextual-prompt/candidates.js:168
 msgid "Suggestion applied."
 msgstr ""
 
 #. translators: %s: the selected suggestion's framing label, e.g. "Top of Post".
-#: dist/blocks.js:40
+#: dist/blocks.js:39
 #: dist/documentSettings.js:10
 #: src/blocks/contextual-prompt/candidates.js:253
 #, js-format
 msgid "Apply suggestion: %s"
 msgstr ""
 
-#: dist/blocks.js:40
+#: dist/blocks.js:39
 #: dist/documentSettings.js:10
 #: src/blocks/contextual-prompt/candidates.js:256
 msgid "Apply the selected suggestion"
 msgstr ""
 
-#: dist/blocks.js:40
+#: dist/blocks.js:39
 #: dist/documentSettings.js:10
 #: src/blocks/contextual-prompt/candidates.js:259
 msgid "Apply"
 msgstr ""
 
-#: dist/blocks.js:40
+#: dist/blocks.js:39
 #: dist/documentSettings.js:10
 #: src/blocks/contextual-prompt/condition-notice.js:35
 msgid "This prompt is currently showing control test copy to readers. Configure test settings in <a>Contextual Prompts</a>."
 msgstr ""
 
-#: dist/blocks.js:40
+#: dist/blocks.js:39
 #: dist/documentSettings.js:10
 #: src/blocks/contextual-prompt/condition-notice.js:40
 msgid "The site-wide override is currently replacing this prompt for all readers. Manage it in <a>Contextual Prompts</a>."
 msgstr ""
 
-#: dist/blocks.js:40
+#: dist/blocks.js:39
 #: dist/documentSettings.js:7
 #: dist/documentSettings.js:10
 #: dist/documentSettings.js:14
@@ -1122,8 +1247,8 @@ msgstr ""
 msgid "Could not generate suggestions."
 msgstr ""
 
-#: dist/blocks.js:40
-#: dist/blocks.js:42
+#: dist/blocks.js:39
+#: dist/blocks.js:41
 #: dist/documentSettings.js:10
 #: dist/documentSettings.js:12
 #: dist/documentSettings.js:14
@@ -1133,14 +1258,14 @@ msgstr ""
 msgid "No suggestions were returned. Try generating again."
 msgstr ""
 
-#: dist/blocks.js:40
+#: dist/blocks.js:39
 #: dist/documentSettings.js:10
 #: src/blocks/contextual-prompt/instance.js:366
 msgid "Prompt Copy"
 msgstr ""
 
 #. translators: %1$s: the edited content's post type label. %2$s: the prompt's position.
-#: dist/blocks.js:41
+#: dist/blocks.js:40
 #: dist/documentSettings.js:11
 #: src/blocks/contextual-prompt/instance.js:378
 #, js-format
@@ -1148,14 +1273,14 @@ msgid "Copy is generated from this %1$s, framed for its position (%2$s). Review 
 msgstr ""
 
 #. translators: %s: the edited content's post type label.
-#: dist/blocks.js:42
+#: dist/blocks.js:41
 #: dist/documentSettings.js:12
 #: src/blocks/contextual-prompt/instance.js:387
 #, js-format
 msgid "Copy is generated from this %s. Review a suggestion and apply it to replace the current copy."
 msgstr ""
 
-#: dist/blocks.js:42
+#: dist/blocks.js:41
 #: dist/documentSettings.js:12
 #: dist/documentSettings.js:14
 #: src/blocks/contextual-prompt/instance.js:396
@@ -1163,75 +1288,75 @@ msgstr ""
 msgid "The Contextual Prompt pattern has no editable copy field, so generated copy cannot be applied."
 msgstr ""
 
-#: dist/blocks.js:42
+#: dist/blocks.js:41
 #: dist/documentSettings.js:12
 #: src/blocks/contextual-prompt/instance.js:413
 #: src/document-settings/contextual-prompt-panel.js:221
 msgid "Regenerate Suggestions"
 msgstr ""
 
-#: dist/blocks.js:42
+#: dist/blocks.js:41
 #: src/blocks/contextual-prompt/card-guard.js:198
 msgid "Only one Contextual Prompt can be added per post."
 msgstr ""
 
-#: dist/blocks.js:42
+#: dist/blocks.js:41
 #: src/blocks/contextual-prompt/button-link.js:65
 msgid "Link"
 msgstr ""
 
-#: dist/blocks.js:42
+#: dist/blocks.js:41
 #: src/blocks/contextual-prompt/button-link.js:69
 msgid "Button link"
 msgstr ""
 
 #. translators: %s: an example on-page link.
-#: dist/blocks.js:43
+#: dist/blocks.js:42
 #: src/blocks/contextual-prompt/button-link.js:72
 #, js-format
 msgid "Also accepts on-page links that the toolbar rejects, such as %s"
 msgstr ""
 
-#: dist/blocks.js:43
+#: dist/blocks.js:42
 #: src/blocks/custom-placement/index.js:33
 #: src/blocks/single-prompt/index.js:33
 msgid "newspack"
 msgstr ""
 
-#: dist/blocks.js:43
+#: dist/blocks.js:42
 #: src/blocks/custom-placement/index.js:34
 #: src/blocks/single-prompt/index.js:34
 msgid "campaigns"
 msgstr ""
 
-#: dist/blocks.js:43
+#: dist/blocks.js:42
 #: src/blocks/custom-placement/index.js:35
 #: src/blocks/single-prompt/index.js:35
 msgid "campaign"
 msgstr ""
 
-#: dist/blocks.js:43
+#: dist/blocks.js:42
 #: src/blocks/custom-placement/index.js:36
 #: src/blocks/single-prompt/index.js:37
 msgid "prompt"
 msgstr ""
 
-#: dist/blocks.js:43
+#: dist/blocks.js:42
 #: src/blocks/custom-placement/index.js:37
 msgid "custom"
 msgstr ""
 
-#: dist/blocks.js:43
+#: dist/blocks.js:42
 #: src/blocks/custom-placement/index.js:38
 msgid "placement"
 msgstr ""
 
-#: dist/blocks.js:43
+#: dist/blocks.js:42
 #: src/blocks/single-prompt/index.js:26
 msgid "Campaigns: Single Prompt"
 msgstr ""
 
-#: dist/blocks.js:43
+#: dist/blocks.js:42
 #: src/blocks/single-prompt/index.js:36
 msgid "single"
 msgstr ""
@@ -1271,243 +1396,360 @@ msgid "Disable prompts on this post or page"
 msgstr ""
 
 #. translators: Overlay Prompt Position
-#: dist/editor.js:3
+#: dist/editor.js:17
 #: src/editor/PositionPlacementControl.js:22
 msgid "Top"
 msgstr ""
 
 #. translators: Overlay Prompt Position
-#: dist/editor.js:5
-#: dist/editor.js:17
+#: dist/editor.js:19
+#: dist/editor.js:31
 #: src/editor/PositionPlacementControl.js:27
 #: src/editor/PositionPlacementControl.js:59
 msgid "Center"
 msgstr ""
 
 #. translators: Overlay Prompt Position
-#: dist/editor.js:7
+#: dist/editor.js:21
 #: src/editor/PositionPlacementControl.js:32
 msgid "Bottom"
 msgstr ""
 
 #. translators: Overlay Prompt Position
-#: dist/editor.js:9
+#: dist/editor.js:23
 #: src/editor/PositionPlacementControl.js:39
 msgid "Top Left"
 msgstr ""
 
 #. translators: Overlay Prompt Position
-#: dist/editor.js:11
+#: dist/editor.js:25
 #: src/editor/PositionPlacementControl.js:44
 msgid "Top Center"
 msgstr ""
 
 #. translators: Overlay Prompt Position
-#: dist/editor.js:13
+#: dist/editor.js:27
 #: src/editor/PositionPlacementControl.js:49
 msgid "Top Right"
 msgstr ""
 
 #. translators: Overlay Prompt Position
-#: dist/editor.js:15
+#: dist/editor.js:29
 #: src/editor/PositionPlacementControl.js:54
 msgid "Center Left"
 msgstr ""
 
 #. translators: Overlay Prompt Position
-#: dist/editor.js:19
+#: dist/editor.js:33
 #: src/editor/PositionPlacementControl.js:64
 msgid "Center Right"
 msgstr ""
 
 #. translators: Overlay Prompt Position
-#: dist/editor.js:21
+#: dist/editor.js:35
 #: src/editor/PositionPlacementControl.js:69
 msgid "Bottom Left"
 msgstr ""
 
 #. translators: Overlay Prompt Position
-#: dist/editor.js:23
+#: dist/editor.js:37
 #: src/editor/PositionPlacementControl.js:74
 msgid "Bottom Center"
 msgstr ""
 
 #. translators: Overlay Prompt Position
-#: dist/editor.js:25
+#: dist/editor.js:39
 #: src/editor/PositionPlacementControl.js:79
 msgid "Bottom Right"
 msgstr ""
 
-#: dist/editor.js:25
+#: dist/editor.js:39
 #: src/editor/PositionPlacementControl.js:85
 msgid "Select Position"
 msgstr ""
 
-#: dist/editor.js:25
+#: dist/editor.js:39
 #: src/editor/FrequencySidebar.js:19
 msgid "Once a month"
 msgstr ""
 
-#: dist/editor.js:25
+#: dist/editor.js:39
 #: src/editor/FrequencySidebar.js:20
 msgid "Once a week"
 msgstr ""
 
-#: dist/editor.js:25
+#: dist/editor.js:39
 #: src/editor/FrequencySidebar.js:21
 msgid "Once a day"
 msgstr ""
 
-#: dist/editor.js:25
+#: dist/editor.js:39
 #: src/editor/FrequencySidebar.js:24
 msgid "Every pageview"
 msgstr ""
 
-#: dist/editor.js:25
+#: dist/editor.js:39
 #: src/editor/FrequencySidebar.js:26
 msgid "Custom"
 msgstr ""
 
-#. translators: %s: the drawer's title.
-#: dist/editor.js:40
+#: dist/editor.js:39
 #: src/editor/Preview.js:49
 msgid "Preview"
 msgstr ""
 
-#: dist/editor.js:40
-#: dist/editor.js:43
+#: dist/editor.js:39
+#: dist/editor.js:42
 #: src/editor/Duplicate.js:39
 #: src/editor/Duplicate.js:132
 msgid "copy"
 msgstr ""
 
-#: dist/editor.js:40
-#: dist/editor.js:43
+#: dist/editor.js:39
+#: dist/editor.js:42
 #: src/editor/Duplicate.js:67
 #: src/editor/Duplicate.js:136
 msgid "Duplicate"
 msgstr ""
 
 #. translators: %s: title of the duplicated popup.
-#: dist/editor.js:40
+#: dist/editor.js:39
 #: src/editor/Duplicate.js:73
 #, js-format
 msgid "Duplicate “%s”"
 msgstr ""
 
 #. translators: %s: title of the duplicated popup.
-#: dist/editor.js:43
+#: dist/editor.js:42
 #: src/editor/Duplicate.js:86
 #, js-format
 msgid "Duplicate of “%s” created as a draft."
 msgstr ""
 
-#: dist/editor.js:43
+#: dist/editor.js:42
 #: src/editor/Duplicate.js:92
 msgid "This prompt is currently not assigned to any campaign."
 msgstr ""
 
-#: dist/editor.js:43
+#: dist/editor.js:42
 #: src/editor/Duplicate.js:97
 msgid "Close"
 msgstr ""
 
-#: dist/editor.js:43
+#: dist/editor.js:42
 #: src/editor/Duplicate.js:100
 msgid "Edit"
 msgstr ""
 
-#: dist/editor.js:43
+#: dist/editor.js:42
 #: src/editor/Duplicate.js:108
 msgid "This prompt will not be assigned to any campaign."
 msgstr ""
 
-#: dist/editor.js:43
+#: dist/editor.js:42
 #: src/editor/Duplicate.js:113
 msgid "Title"
 msgstr ""
 
-#: dist/editor.js:43
+#: dist/editor.js:42
+#: dist/editor.js:45
+#: src/ab-tests/components/StartTestModal.js:125
 #: src/editor/Duplicate.js:125
 msgid "Cancel"
 msgstr ""
 
-#: dist/editor.js:43
+#: dist/editor.js:42
 #: src/editor/Duplicate.js:54
 #: src/editor/Duplicate.js:60
 msgid "Error duplicating prompt."
 msgstr ""
 
-#: dist/editor.js:43
+#. Translators: %1$d is the share of readers who see version A, %2$d the share who see version B.
+#: dist/editor.js:45
+#: src/editor/ab-utils.js:89
+#, js-format
+msgid "%1$d%% see A, %2$d%% see B"
+msgstr ""
+
+#: dist/editor.js:45
+#: src/editor/ab-utils.js:117
+msgid "Readers can't donate from this prompt. Add a Donate block, or change the goal on version A."
+msgstr ""
+
+#: dist/editor.js:45
+#: src/editor/ab-utils.js:118
+msgid "Readers can't donate from this prompt. Add a Donate block, or choose another goal."
+msgstr ""
+
+#: dist/editor.js:45
+#: src/editor/ab-utils.js:121
+msgid "Readers can't subscribe from this prompt. Add a Checkout Button block, or change the goal on version A."
+msgstr ""
+
+#: dist/editor.js:45
+#: src/editor/ab-utils.js:122
+msgid "Readers can't subscribe from this prompt. Add a Checkout Button block, or choose another goal."
+msgstr ""
+
+#: dist/editor.js:45
+#: src/editor/ab-utils.js:125
+msgid "Readers can't fill in a form from this prompt. Add a Newsletter Subscription Form, Reader Registration, Donate or Checkout Button block, or change the goal on version A."
+msgstr ""
+
+#: dist/editor.js:45
+#: src/editor/ab-utils.js:129
+msgid "Readers can't fill in a form from this prompt. Add a Newsletter Subscription Form, Reader Registration, Donate or Checkout Button block, or choose another goal."
+msgstr ""
+
+#: dist/editor.js:45
+#: src/ab-tests/components/SplitControls.js:25
+msgid "Readers who see A"
+msgstr ""
+
+#: dist/editor.js:45
+#: src/ab-tests/components/SplitControls.js:36
+msgid "Readers who see B"
+msgstr ""
+
+#: dist/editor.js:45
+#: src/editor/ab-utils.js:56
+msgid "What a reader does that counts as a success. Suggested from the Checkout Button in this prompt."
+msgstr ""
+
+#: dist/editor.js:45
+#: src/editor/ab-utils.js:62
+msgid "What a reader does that counts as a success. Suggested from the Donate block in this prompt."
+msgstr ""
+
+#: dist/editor.js:45
+#: src/editor/ab-utils.js:68
+msgid "What a reader does that counts as a success. Suggested from the sign-up form in this prompt."
+msgstr ""
+
+#: dist/editor.js:45
+#: src/editor/ab-utils.js:74
+msgid "What a reader does that counts as a success. Suggested from the link in this prompt."
+msgstr ""
+
+#: dist/editor.js:45
+#: dist/editor.js:70
+#: src/ab-tests/components/StartTestModal.js:86
+#: src/editor/ABTestPanel.js:215
+msgid "Select a goal"
+msgstr ""
+
+#: dist/editor.js:45
+#: dist/editor.js:64
+#: src/ab-tests/components/StartTestModal.js:91
+#: src/editor/ABTestPanel.js:184
+msgid "Start A/B Test"
+msgstr ""
+
+#: dist/editor.js:45
+#: src/ab-tests/components/StartTestModal.js:100
+msgid "Test name"
+msgstr ""
+
+#: dist/editor.js:45
+#: src/ab-tests/components/StartTestModal.js:101
+msgid "Shown on the A/B Tests tab. Version B joins this test automatically."
+msgstr ""
+
+#: dist/editor.js:45
+#: dist/editor.js:82
+#: dist/editor.js:91
+#: src/ab-tests/components/StartTestModal.js:109
+#: src/editor/ABTestPanel.js:269
+#: src/editor/ABTestPanel.js:329
+msgid "Goal"
+msgstr ""
+
+#: dist/editor.js:45
+#: dist/editor.js:82
+#: dist/editor.js:91
+#: src/ab-tests/components/StartTestModal.js:113
+#: src/editor/ABTestPanel.js:270
+#: src/editor/ABTestPanel.js:330
+msgid "What a reader does that counts as a success."
+msgstr ""
+
+#: dist/editor.js:45
+#: dist/editor.js:82
+#: src/ab-tests/components/StartTestModal.js:135
+#: src/editor/ABTestPanel.js:290
+msgid "Create Version B"
+msgstr ""
+
+#: dist/editor.js:45
 #: src/editor/MergeTagsBlockControl.js:34
 msgid "Merge tags"
 msgstr ""
 
 #. translators: %s: custom placement name.
-#: dist/editor.js:46
-#: src/editor/utils.js:268
+#: dist/editor.js:48
+#: src/editor/utils.js:278
 #, js-format
 msgid "The prompt will appear where %s is inserted using the Custom Placement block."
 msgstr ""
 
-#: dist/editor.js:46
-#: src/editor/utils.js:269
+#: dist/editor.js:48
+#: src/editor/utils.js:279
 msgid "this custom placement"
 msgstr ""
 
-#: dist/editor.js:46
-#: src/editor/utils.js:275
+#: dist/editor.js:48
+#: src/editor/utils.js:285
 msgid "The prompt will be displayed as an overlay at the center of the viewport."
 msgstr ""
 
-#: dist/editor.js:46
-#: src/editor/utils.js:277
+#: dist/editor.js:48
+#: src/editor/utils.js:287
 msgid "The prompt will be displayed as an overlay at the center left of the viewport."
 msgstr ""
 
-#: dist/editor.js:46
-#: src/editor/utils.js:279
+#: dist/editor.js:48
+#: src/editor/utils.js:289
 msgid "The prompt will be displayed as an overlay at the center right of the viewport."
 msgstr ""
 
-#: dist/editor.js:46
-#: src/editor/utils.js:281
+#: dist/editor.js:48
+#: src/editor/utils.js:291
 msgid "The prompt will be displayed as an overlay at the top of the viewport."
 msgstr ""
 
-#: dist/editor.js:46
-#: src/editor/utils.js:283
+#: dist/editor.js:48
+#: src/editor/utils.js:293
 msgid "The prompt will be displayed as an overlay at the top left of the viewport."
 msgstr ""
 
-#: dist/editor.js:46
-#: src/editor/utils.js:285
+#: dist/editor.js:48
+#: src/editor/utils.js:295
 msgid "The prompt will be displayed as an overlay at the top right of the viewport."
 msgstr ""
 
-#: dist/editor.js:46
-#: src/editor/utils.js:287
+#: dist/editor.js:48
+#: src/editor/utils.js:297
 msgid "The prompt will be displayed as an overlay at the bottom of the viewport."
 msgstr ""
 
-#: dist/editor.js:46
-#: src/editor/utils.js:289
+#: dist/editor.js:48
+#: src/editor/utils.js:299
 msgid "The prompt will be displayed as an overlay at the bottom left of the viewport."
 msgstr ""
 
-#: dist/editor.js:46
-#: src/editor/utils.js:291
+#: dist/editor.js:48
+#: src/editor/utils.js:301
 msgid "The prompt will be displayed as an overlay at the bottom right of the viewport."
 msgstr ""
 
-#: dist/editor.js:46
-#: src/editor/utils.js:293
+#: dist/editor.js:48
+#: src/editor/utils.js:303
 msgid "The prompt will be automatically inserted at the very top of the page, above the header."
 msgstr ""
 
 #. translators: %s: blocks count until insertion.
-#: dist/editor.js:49
-#: src/editor/utils.js:298
+#: dist/editor.js:51
+#: src/editor/utils.js:308
 #, js-format
 msgid "The prompt will be automatically inserted after %s block of content."
 msgid_plural "The prompt will be automatically inserted after %s blocks of content."
@@ -1515,358 +1757,533 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: article percentage count until insertion.
-#: dist/editor.js:52
-#: src/editor/utils.js:308
+#: dist/editor.js:54
+#: src/editor/utils.js:318
 #, js-format
 msgid "The prompt will be automatically inserted about %s into article content."
 msgstr ""
 
 #. translators: %d: insertion period.
-#: dist/editor.js:55
-#: src/editor/utils.js:315
+#: dist/editor.js:57
+#: src/editor/utils.js:325
 #, js-format
 msgid "The prompt will be automatically inserted every %d articles in the archive pages."
 msgstr ""
 
 #. translators: %d: insertion period articles count.
-#: dist/editor.js:58
-#: src/editor/utils.js:320
+#: dist/editor.js:60
+#: src/editor/utils.js:330
 #, js-format
 msgid "The prompt will be automatically inserted after %d articles in the archive pages."
 msgstr ""
 
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:109
-#: src/editor/utils.js:324
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:140
+#: src/editor/utils.js:334
 msgid "The prompt will appear only where inserted using the Single Prompt block or a shortcode."
 msgstr ""
 
-#: dist/editor.js:58
-#: src/editor/utils.js:326
+#: dist/editor.js:60
+#: src/editor/utils.js:336
 msgid "The placement where the prompt can appear."
 msgstr ""
 
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:83
-msgid "Prompt type"
-msgstr ""
-
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:87
-msgid "Overlay"
-msgstr ""
-
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:94
-msgid "Size"
-msgstr ""
-
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:101
-msgid "Position"
-msgstr ""
-
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:108
-#: src/editor/Sidebar.js:124
-msgid "Manual only"
-msgstr ""
-
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:121
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:85
 msgid "In article content"
 msgstr ""
 
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:123
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:87
 msgid "Above site header"
 msgstr ""
 
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:137
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:88
+#: src/editor/Sidebar.js:133
+msgid "Manual only"
+msgstr ""
+
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:99
+msgid "Manual and custom placements aren’t available while this prompt is in an A/B test."
+msgstr ""
+
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:108
+msgid "Prompt type"
+msgstr ""
+
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:112
+msgid "Overlay"
+msgstr ""
+
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:119
+msgid "Size"
+msgstr ""
+
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:126
+msgid "Position"
+msgstr ""
+
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:136
+msgid "The prompt will appear only where inserted using the Single Prompt block or a shortcode. Manual only isn’t available while this prompt is in an A/B test."
+msgstr ""
+
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:161
 msgid "Trigger"
 msgstr ""
 
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:138
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:162
 msgid "The event to trigger the prompt."
 msgstr ""
 
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:141
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:165
 msgid "Timer"
 msgstr ""
 
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:142
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:166
 msgid "Scroll Progress"
 msgstr ""
 
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:148
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:172
 msgid "Scroll Progress (percent)"
 msgstr ""
 
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:156
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:180
 msgid "Delay (seconds)"
 msgstr ""
 
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:168
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:192
 msgid "Insertion position"
 msgstr ""
 
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:169
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:193
 msgid "The position at which to insert the prompt."
 msgstr ""
 
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:172
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:196
 msgid "Percentage"
 msgstr ""
 
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:173
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:197
 msgid "Blocks Count"
 msgstr ""
 
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:179
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:203
 msgid "Number of blocks before the prompt"
 msgstr ""
 
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:186
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:210
 msgid "Approximate Position (in percent)"
 msgstr ""
 
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:198
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:222
 msgid "Number of articles before prompt"
 msgstr ""
 
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:206
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:230
 msgid "Archive Page Types"
 msgstr ""
 
-#: dist/editor.js:58
-#: src/editor/Sidebar.js:222
+#: dist/editor.js:60
+#: src/editor/Sidebar.js:246
 msgid "Repeat prompt"
 msgstr ""
 
-#: dist/editor.js:58
+#: dist/editor.js:60
 #: src/editor/StylesSidebar.js:29
 msgid "Default"
 msgstr ""
 
-#: dist/editor.js:58
+#: dist/editor.js:60
 #: src/editor/StylesSidebar.js:37
 msgid "Small Padding"
 msgstr ""
 
-#: dist/editor.js:58
+#: dist/editor.js:60
 #: src/editor/StylesSidebar.js:37
 msgid "Hide Border"
 msgstr ""
 
 #. Translators: %s is "padding" if the prompt is inline, or "border" if not
-#: dist/editor.js:61
+#: dist/editor.js:63
 #: src/editor/StylesSidebar.js:47
 #, js-format
 msgid "Large %s"
 msgstr ""
 
-#: dist/editor.js:61
+#: dist/editor.js:63
 #: src/editor/StylesSidebar.js:48
 msgid "Padding"
 msgstr ""
 
-#: dist/editor.js:61
+#: dist/editor.js:63
 #: src/editor/StylesSidebar.js:48
 msgid "Border"
 msgstr ""
 
-#: dist/editor.js:61
+#: dist/editor.js:63
 #: src/editor/StylesSidebar.js:58
 msgid "No Padding"
 msgstr ""
 
-#: dist/editor.js:61
+#: dist/editor.js:63
 #: src/editor/FrequencySidebar.js:85
 msgid "Start at pageview"
 msgstr ""
 
-#: dist/editor.js:61
+#: dist/editor.js:63
 #: src/editor/FrequencySidebar.js:93
 msgid "Display every n pageviews"
 msgstr ""
 
-#: dist/editor.js:61
+#: dist/editor.js:63
 #: src/editor/FrequencySidebar.js:99
 msgid "Limit number of displays"
 msgstr ""
 
-#: dist/editor.js:61
+#: dist/editor.js:63
 #: src/editor/FrequencySidebar.js:108
 msgid "Max number of displays"
 msgstr ""
 
-#: dist/editor.js:61
+#: dist/editor.js:63
 #: src/editor/FrequencySidebar.js:115
 msgid "Reset counter per:"
 msgstr ""
 
-#: dist/editor.js:61
+#: dist/editor.js:63
 #: src/editor/FrequencySidebar.js:118
 msgid "Month"
 msgstr ""
 
-#: dist/editor.js:61
+#: dist/editor.js:63
 #: src/editor/FrequencySidebar.js:119
 msgid "Week"
 msgstr ""
 
-#: dist/editor.js:61
+#: dist/editor.js:63
 #: src/editor/FrequencySidebar.js:120
 msgid "Day"
 msgstr ""
 
-#: dist/editor.js:61
+#: dist/editor.js:63
 #: src/editor/ColorsSidebar.js:27
 msgid "Content Background Color"
 msgstr ""
 
-#: dist/editor.js:61
+#: dist/editor.js:63
 #: src/editor/ColorsSidebar.js:33
 msgid "Customize close button background"
 msgstr ""
 
-#: dist/editor.js:61
+#: dist/editor.js:63
 #: src/editor/ColorsSidebar.js:42
 msgid "Close Button Background Color"
 msgstr ""
 
-#: dist/editor.js:61
+#: dist/editor.js:63
 #: src/editor/ColorsSidebar.js:49
 msgid "Display overlay background"
 msgstr ""
 
-#: dist/editor.js:61
+#: dist/editor.js:63
 #: src/editor/ColorsSidebar.js:59
 msgid "Overlay Background Color"
 msgstr ""
 
-#: dist/editor.js:61
+#: dist/editor.js:63
 #: src/editor/ColorsSidebar.js:62
 msgid "Overlay Background Opacity"
 msgstr ""
 
 #. translators: %s is the expiration date
-#: dist/editor.js:62
+#: dist/editor.js:64
 #: src/editor/ExpirationPanel.js:67
 msgid "If set, the prompt will be automatically unpublished at midnight on this date."
 msgstr ""
 
-#: dist/editor.js:62
+#: dist/editor.js:64
 #: src/editor/AdvancedSidebar.js:22
 msgid "Additional CSS class(es)"
 msgstr ""
 
-#: dist/editor.js:62
+#: dist/editor.js:64
 #: src/editor/AdvancedSidebar.js:23
 msgid "Separate multiple classes with spaces."
 msgstr ""
 
-#: dist/editor.js:62
+#: dist/editor.js:64
 #: src/editor/AdvancedSidebar.js:33
 msgid "Excluded Categories"
 msgstr ""
 
-#: dist/editor.js:62
+#: dist/editor.js:64
 #: src/editor/AdvancedSidebar.js:34
 msgid "The prompt will not be shown on posts that have any these categories."
 msgstr ""
 
-#: dist/editor.js:62
+#: dist/editor.js:64
 #: src/editor/AdvancedSidebar.js:44
 msgid "Excluded Tags"
 msgstr ""
 
-#: dist/editor.js:62
+#: dist/editor.js:64
 #: src/editor/AdvancedSidebar.js:45
 msgid "The prompt will not be shown on posts that have any these tags."
 msgstr ""
 
-#: dist/editor.js:62
-#: src/editor/index.js:72
+#: dist/editor.js:64
+#: src/editor/ABTestPanel.js:144
+msgid "Version B starts as a draft copy of this prompt with the same placement. Change what you want to compare, then publish it to start the test."
+msgstr ""
+
+#: dist/editor.js:64
+#: src/editor/ABTestPanel.js:118
+msgid "Save your changes to this prompt first, so version B starts from what readers see."
+msgstr ""
+
+#: dist/editor.js:64
+#: src/editor/ABTestPanel.js:123
+msgid "Save this prompt, then try again."
+msgstr ""
+
+#: dist/editor.js:64
+#: src/editor/ABTestPanel.js:161
+msgid "Compare this prompt with a second version to see which gets more readers to act."
+msgstr ""
+
+#: dist/editor.js:64
+#: src/editor/ABTestPanel.js:165
+msgid "You don't have permission to start a test on this prompt."
+msgstr ""
+
+#. Translators: %s is the version letter.
+#: dist/editor.js:67
+#: src/editor/ab-utils.js:158
+#, js-format
+msgid "Another prompt in this test is already version %s. Unpublish one of them."
+msgstr ""
+
+#. Translators: %s is the version letter.
+#: dist/editor.js:70
+#: src/editor/ab-utils.js:163
+#, js-format
+msgid "Another prompt in this test is already version %s. Move the unpublished one to the trash."
+msgstr ""
+
+#: dist/editor.js:70
+#: dist/editor.js:79
+#: dist/editor.js:82
+#: src/editor/ABTestPanel.js:208
+#: src/editor/ABTestPanel.js:249
+#: src/editor/ABTestPanel.js:257
+msgid "this prompt"
+msgstr ""
+
+#: dist/editor.js:70
+#: src/editor/ABTestPanel.js:213
+msgid "none"
+msgstr ""
+
+#. Translators: %1$s is the version letter, %2$s the test's name.
+#: dist/editor.js:73
+#: src/editor/ABTestPanel.js:225
+#, js-format
+msgid "Version %1$s in the %2$s test."
+msgstr ""
+
+#. Translators: %s is the test's name.
+#: dist/editor.js:76
+#: src/editor/ABTestPanel.js:231
+#, js-format
+msgid "This prompt is in the %s test."
+msgstr ""
+
+#: dist/editor.js:76
+#: src/editor/ABTestPanel.js:237
+msgid "You can see this test's settings but can't change them."
+msgstr ""
+
+#. Translators: %s is a version letter such as "A", or the phrase "this prompt".
+#: dist/editor.js:79
+#: src/editor/ABTestPanel.js:245
+#, js-format
+msgid "Overlays set to Manual only can’t be A/B tested. Turn off Manual only to count %s’s results."
+msgstr ""
+
+#. Translators: %s is a version letter such as "A", or the phrase "this prompt".
+#: dist/editor.js:82
+#: src/editor/ABTestPanel.js:253
+#, js-format
+msgid "Prompts on manual or custom placements can’t be A/B tested. Choose another placement to count %s’s results."
+msgstr ""
+
+#. Translators: %1$s is the test's goal, %2$s the traffic split, such as "60% see A, 40% see B".
+#: dist/editor.js:85
+#: src/editor/ABTestPanel.js:300
+#, js-format
+msgid "Goal: %1$s. %2$s."
+msgstr ""
+
+#: dist/editor.js:85
+#: src/editor/ABTestPanel.js:305
+msgid "End the test to change the goal or split."
+msgstr ""
+
+#. Translators: %1$s is the test's goal, %2$s the traffic split, such as "60% see A, 40% see B".
+#: dist/editor.js:88
+#: src/editor/ABTestPanel.js:315
+#, js-format
+msgid "Goal: %1$s. %2$s. Set on version A."
+msgstr ""
+
+#. Translators: %s is the traffic split, such as "60% see A, 40% see B".
+#: dist/editor.js:91
+#: src/editor/ABTestPanel.js:321
+#, js-format
+msgid "No goal set on version A. %s."
+msgstr ""
+
+#: dist/editor.js:91
+#: src/editor/ABTestPanel.js:342
+msgid "Change these on version A"
+msgstr ""
+
+#. Translators: %1$s is the version letter "A"; %2$s is a version letter such as "B", or the phrase "this prompt".
+#: dist/editor.js:94
+#: src/editor/ABTestPanel.js:356
+#, js-format
+msgid "Publish %1$s and %2$s to start the test."
+msgstr ""
+
+#. Translators: %s is a version letter such as "A", or the phrase "this prompt".
+#: dist/editor.js:97
+#: src/editor/ABTestPanel.js:361
+#, js-format
+msgid "Publish %s to start the test."
+msgstr ""
+
+#: dist/editor.js:97
+#: src/editor/ABTestPanel.js:369
+msgid "Other versions in this test"
+msgstr ""
+
+#. Translators: %1$s is the prompt's version, such as "Version B", %2$s its post status label.
+#: dist/editor.js:100
+#: src/editor/ABTestPanel.js:375
+#, js-format
+msgid "%1$s · %2$s"
+msgstr ""
+
+#. Translators: %s is the version letter.
+#: dist/editor.js:103
+#: src/editor/ABTestPanel.js:379
+#, js-format
+msgid "Version %s"
+msgstr ""
+
+#: dist/editor.js:103
+#: src/editor/ABTestPanel.js:382
+msgid "No version"
+msgstr ""
+
+#: dist/editor.js:103
+#: src/editor/ABTestPanel.js:396
+msgid "View results"
+msgstr ""
+
+#: dist/editor.js:103
+#: src/editor/index.js:74
 msgid "Styles"
 msgstr ""
 
-#: dist/editor.js:62
-#: src/editor/index.js:98
+#: dist/editor.js:103
+#: src/editor/index.js:100
 msgid "Frequency"
 msgstr ""
 
-#: dist/editor.js:62
-#: src/editor/index.js:109
+#: dist/editor.js:103
+#: src/editor/index.js:166
+msgid "A/B test"
+msgstr ""
+
+#: dist/editor.js:103
+#: src/editor/index.js:179
 msgid "Color"
 msgstr ""
 
-#: dist/editor.js:62
-#: src/editor/index.js:118
+#: dist/editor.js:103
+#: src/editor/index.js:188
 msgid "Post Types"
 msgstr ""
 
-#: dist/editor.js:62
-#: src/editor/index.js:130
+#: dist/editor.js:103
+#: src/editor/index.js:200
 msgid "Expiration"
 msgstr ""
 
-#: dist/editor.js:62
-#: src/editor/index.js:155
+#: dist/editor.js:103
+#: src/editor/index.js:225
 msgid "Advanced Settings"
 msgstr ""
 
-#: dist/editor.js:62
-#: src/editor/index.js:177
+#: dist/editor.js:103
+#: src/editor/index.js:247
 msgid "Above-header prompts appear at the very top of the page and push the rest of the content down as they load, which can lower your Cumulative Layout Shift (CLS) score. To reduce the impact, keep the prompt short, or use an overlay placement instead."
 msgstr ""
 
-#: dist/editor.js:62
-#: src/editor/index.js:254
+#: dist/editor.js:103
+#: src/editor/index.js:324
 msgid "The prompt will be shown to all readers."
 msgstr ""
 
-#: dist/editor.js:62
-#: src/editor/index.js:256
+#: dist/editor.js:103
+#: src/editor/index.js:326
 msgid "The prompt will be shown only to readers who match the selected segment."
 msgstr ""
 
-#: dist/editor.js:62
-#: src/editor/index.js:259
+#: dist/editor.js:103
+#: src/editor/index.js:329
 msgid "The prompt will be shown only to readers who match the selected segments."
 msgstr ""
 
-#: dist/editor.js:62
-#: src/editor/index.js:264
+#: dist/editor.js:103
+#: src/editor/index.js:334
 msgid "Manage segments"
 msgstr ""
 
 #. translators: %s: the drawer's title.
-#: dist/settings.js:16
+#: dist/settings.js:15
 #: src/settings/index.js:103
 msgid "Prompts"
 msgstr ""
 
-#: dist/settings.js:16
+#: dist/settings.js:15
 #: src/settings/index.js:45
 msgid "Error updating settings."
 msgstr ""
 
-#: dist/settings.js:16
+#: dist/settings.js:15
 #: src/settings/index.js:114
 msgid "Save"
 msgstr ""

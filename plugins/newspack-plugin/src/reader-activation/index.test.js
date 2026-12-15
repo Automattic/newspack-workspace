@@ -597,7 +597,7 @@ describe( 'register() transport options', () => {
 		global.fetch = jest.fn( () =>
 			Promise.resolve( {
 				ok: true,
-				json: () => Promise.resolve( { success: true, status: 'created', email: 'a@b.co' } ),
+				json: () => Promise.resolve( { success: true, status: 'created', email: 'a@b.co', skipped_metadata_keys: [] } ),
 			} )
 		);
 	} );
@@ -621,6 +621,35 @@ describe( 'register() transport options', () => {
 		await register( 'a@b.co', 'form-capture', {}, { captchaToken: 'warm-token' } );
 		const body = JSON.parse( global.fetch.mock.calls[ 0 ][ 1 ].body );
 		expect( body[ 'g-recaptcha-response' ] ).toBe( 'warm-token' );
+	} );
+	describe( 'metadata the server did not store', () => {
+		let warn;
+		beforeEach( () => {
+			warn = jest.spyOn( console, 'warn' ).mockImplementation( () => {} );
+		} );
+		afterEach( () => {
+			warn.mockRestore();
+		} );
+		it( 'warns with the skipped keys, since the request still succeeds', async () => {
+			global.fetch = jest.fn( () =>
+				Promise.resolve( {
+					ok: true,
+					json: () =>
+						Promise.resolve( {
+							success: true,
+							status: 'created',
+							email: 'a@b.co',
+							skipped_metadata_keys: [ 'favorite_color' ],
+						} ),
+				} )
+			);
+			await register( 'a@b.co', 'form-capture', { metadata: { favorite_color: 'blue' } } );
+			expect( warn ).toHaveBeenCalledWith( expect.stringContaining( 'form-capture' ), [ 'favorite_color' ] );
+		} );
+		it( 'stays quiet when nothing was skipped', async () => {
+			await register( 'a@b.co', 'form-capture' );
+			expect( warn ).not.toHaveBeenCalled();
+		} );
 	} );
 	it( 'treats an existing-reader 409 as a successful capture client-side', async () => {
 		global.fetch = jest.fn( () =>

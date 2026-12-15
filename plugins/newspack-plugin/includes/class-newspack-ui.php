@@ -326,6 +326,7 @@ class Newspack_UI {
 				'id'             => uniqid(),
 				'autohide'       => true, // If false, the notice will have a close button. Errors never hide on their own.
 				'active_on_load' => true, // Whether the notice should be visible on page load.
+				'group'          => '', // Optional. Names the kind of notice, so scripts can find it.
 			]
 		);
 		if ( 'error' === $notice['type'] ) {
@@ -354,6 +355,9 @@ class Newspack_UI {
 						data-nonce="<?php echo esc_attr( wp_create_nonce( 'newspack_ui_notice_dismissed' ) ); ?>"
 						data-autohide="<?php echo $notice['autohide'] ? 'true' : 'false'; ?>"
 						data-active-on-load="<?php echo $notice['active_on_load'] ? 'true' : 'false'; ?>"
+						<?php if ( ! empty( $notice['group'] ) ) : ?>
+							data-notice-group="<?php echo esc_attr( $notice['group'] ); ?>"
+						<?php endif; ?>
 					>
 						<?php $type_icons = self::get_type_icons(); ?>
 						<?php if ( isset( $type_icons[ $notice['type'] ] ) ) : ?>
@@ -640,7 +644,7 @@ class Newspack_UI {
 									<span><?php echo wp_kses_post( $action['label'] ); ?></span>
 								</a>
 							<?php else : ?>
-								<button type="submit" class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>" <?php echo $fetch_data ? 'data-fetch="' . esc_attr( $fetch_data ) . '"' : ''; ?><?php echo ! empty( $action['autofocus'] ) ? ' data-autofocus' : ''; ?>>
+								<button type="<?php echo 'close' === ( $action['action'] ?? '' ) ? 'button' : 'submit'; ?>" class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>" <?php echo $fetch_data ? 'data-fetch="' . esc_attr( $fetch_data ) . '"' : ''; ?><?php echo ! empty( $action['autofocus'] ) ? ' data-autofocus' : ''; ?>>
 									<span><?php echo wp_kses_post( $action['label'] ); ?></span>
 								</button>
 								<?php
@@ -682,7 +686,7 @@ class Newspack_UI {
 			[
 				'id'      => 'ui-demo-confirm',
 				'title'   => 'Cancel subscription',
-				'content' => '<p>If you cancel now, your subscription will remain active until <strong>November 8, 2026</strong>.</p><p class="newspack-ui__color-text-gray">After this, your subscription access will end unless you choose to renew.</p>',
+				'content' => '<p>If you cancel now, your subscription stays active until <strong>November 8, 2026</strong>.</p><p class="newspack-ui__color-text-gray">After that, your access ends unless you renew.</p>',
 				'actions' => [
 					'confirm' => [
 						'label'  => 'Cancel subscription',
@@ -1019,8 +1023,8 @@ class Newspack_UI {
 					<span class="newspack-ui__status newspack-ui__status--warning"><?php Newspack_UI_Icons::print_svg( 'pending' ); ?>On hold</span>
 					<span class="newspack-ui__status newspack-ui__status--warning"><?php Newspack_UI_Icons::print_svg( 'caution' ); ?>Payment failed</span>
 					<span class="newspack-ui__status newspack-ui__status--warning"><?php Newspack_UI_Icons::print_svg( 'pending' ); ?>Pending payment</span>
-					<span class="newspack-ui__status"><?php Newspack_UI_Icons::print_svg( 'scheduled' ); ?>Pending cancel</span>
-					<span class="newspack-ui__status newspack-ui__status--error"><?php Newspack_UI_Icons::print_svg( 'notAllowed' ); ?>Cancelled</span>
+					<span class="newspack-ui__status"><?php Newspack_UI_Icons::print_svg( 'scheduled' ); ?>Pending cancellation</span>
+					<span class="newspack-ui__status newspack-ui__status--error"><?php Newspack_UI_Icons::print_svg( 'notAllowed' ); ?>Canceled</span>
 					<span class="newspack-ui__status newspack-ui__status--warning"><?php Newspack_UI_Icons::print_svg( 'caution' ); ?>Failed</span>
 					<span class="newspack-ui__status newspack-ui__status--error"><?php Newspack_UI_Icons::print_svg( 'notAllowed' ); ?>Expired</span>
 					<span class="newspack-ui__status newspack-ui__status--live">Live</span>

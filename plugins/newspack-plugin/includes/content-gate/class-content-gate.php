@@ -1061,6 +1061,95 @@ class Content_Gate {
 	}
 
 	/**
+	 * Stage a restriction for a post whose page is produced without a loop.
+	 *
+	 * {@see self::restrict_post()} stages on `the_post`, which a template that
+	 * renders the article by itself never fires. The WooCommerce email editor's
+	 * front-end canvas is the case this exists for: it takes over `single_template`
+	 * and echoes a rendered email, so a gated public newsletter was served its
+	 * whole body (NPPD-2754). The canvas does apply `the_content`, so staging here
+	 * is enough for the gate's own filters to substitute the teaser and append the
+	 * gate.
+	 *
+	 * The caller asserts that $post is the post this request renders as the
+	 * article. That is what the query-context guards in restrict_post() establish
+	 * for a loop, and it is the one thing this method cannot check for itself: the
+	 * queried object may be another post entirely, which is how the canvas is
+	 * reached with `?post=<id>` on any singular URL.
+	 *
+	 * Claims the once-per-request render lock, so a loop that does run later in the
+	 * same request finds the gate staged and adds nothing.
+	 * The lock is request-wide, not per post. So a caller has to stage only when
+	 * the loopless render is certain to follow: a lock claimed for one post leaves
+	 * a different post that the theme renders later in the request ungated, served
+	 * whole.
+	 *
+	 * The caller also has to set the post up as the global before it applies
+	 * 'the_content', because the gate's filters resolve the staged entry from
+	 * get_the_ID(). The canvas does, which is what makes the `?post=<id>` route
+	 * work while the queried object is another post.
+	 *
+	 * Does not assign $post->post_content, which restrict_post() does for the other
+	 * readers of the global post object. A loopless renderer reads post_content as
+	 * the source it hands to 'the_content', the email canvas included, so a teaser
+	 * written there would go through the substitution a second time.
+	 *
+	 * @param \WP_Post $post The post being rendered as the article. Anything else
+	 *                       returns false, so a caller in another plugin working
+	 *                       from a stale signature cannot fatal a page view.
+	 * @return bool Whether a restriction was staged.
+	 */
+	public static function restrict_rendered_post( $post ): bool {
+		if ( ! $post instanceof \WP_Post ) {
+			return false;
+		}
+		// REST evaluates entitlement per requester in self::filter_rest_response()
+		// and must never claim the render lock. See get_restriction_for_post().
+		if ( self::is_dispatching_rest() ) {
+			return false;
+		}
+		// Feeds answer to Content_Gate_Advanced_Settings, as in restrict_post().
+		if ( is_feed() ) {
+			return false;
+		}
+		// Never restrict a post for the person authoring it, as in restrict_post().
+		if ( is_admin() && current_user_can( 'edit_post', $post->ID ) ) {
+			return false;
+		}
+		if ( self::has_rendered() ) {
+			return false;
+		}
+
+		if ( ! self::should_restrict_post( $post ) ) {
+			// A caller that stages mid-render can find the anonymous teaser already
+			// in the slot, left by a listing that showed this post. This reader is
+			// entitled to the body, so the slot is this render's to clear, as in
+			// restrict_post(). Nothing has rendered yet on the canvas path.
+			unset( self::$restricted_content[ $post->ID ] );
+			self::$article_restriction[ $post->ID ] = false;
+			return false;
+		}
+
+		self::$is_gated          = true;
+		self::$is_content_locked = true;
+
+		// Claimed before the renders below, for the re-entrancy reason given in
+		// restrict_post(): the gate layout runs through the block pipeline, and a
+		// block ending a secondary loop re-fires `the_post` for the main post.
+		self::mark_gate_as_rendered();
+
+		$restriction = self::build_restriction( $post );
+
+		self::$restricted_content[ $post->ID ] = [
+			'teaser' => $restriction['teaser'],
+			'gate'   => $restriction['gate'],
+			'source' => self::STAGED_BY_ARTICLE,
+		];
+		self::$article_restriction[ $post->ID ] = true;
+		return true;
+	}
+
+	/**
 	 * Withhold a restricted post's body everywhere but its own article page.
 	 *
 	 * The gate belongs to the article render alone, so this stages the teaser and

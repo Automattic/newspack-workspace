@@ -27,8 +27,9 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 	 */
 	public function set_up() {
 		parent::set_up();
-		global $subscriptions_database, $wcs_mock_subscription_search_results, $wcs_mock_hpos_enabled, $wcs_mock_orders_with_meta_query_args, $wcs_mock_orders_with_meta_query_result;
+		global $subscriptions_database, $products_database, $wcs_mock_subscription_search_results, $wcs_mock_hpos_enabled, $wcs_mock_orders_with_meta_query_args, $wcs_mock_orders_with_meta_query_result;
 		$subscriptions_database                 = [];
+		$products_database                      = [];
 		$wcs_mock_subscription_search_results   = [];
 		$wcs_mock_hpos_enabled                  = false;
 		$wcs_mock_orders_with_meta_query_args   = null;
@@ -112,6 +113,76 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 				$overrides
 			)
 		);
+	}
+
+	/**
+	 * Product Names shows each product's current name (a variation's own
+	 * title for a variation), not the name saved on the order. A deleted
+	 * variation keeps its product's name in front of the saved one, and only
+	 * a product that no longer exists keeps the saved name alone.
+	 */
+	public function test_row_data_product_names_are_current_full_names() {
+		wc_create_mock_product(
+			[
+				'id'   => 31,
+				'name' => 'Newsroom Pro - Monthly',
+			]
+		);
+		wc_create_mock_product(
+			[
+				'id'   => 33,
+				'name' => 'Special Offers - Climate Campaign Annual Special Offer',
+			]
+		);
+		$variation_saved_as_its_attribute = new WC_Order_Item_Product(
+			[
+				'name'         => 'Monthly',
+				'product_id'   => 30,
+				'variation_id' => 31,
+				'quantity'     => 1,
+			]
+		);
+		$product_renamed_since_purchase   = new WC_Order_Item_Product(
+			[
+				'name'       => 'Climate Campaign Annual Special Offer',
+				'product_id' => 33,
+				'quantity'   => 1,
+			]
+		);
+		wc_create_mock_product(
+			[
+				'id'   => 40,
+				'name' => 'Newsroom Pro',
+				'type' => 'variable-subscription',
+			]
+		);
+		// WooCommerce drops the variation ID of an item whose variation was deleted.
+		$deleted_variation                = new WC_Order_Item_Product(
+			[
+				'name'       => 'Annual',
+				'product_id' => 40,
+				'quantity'   => 1,
+			]
+		);
+		$deleted_variation_saved_in_full  = new WC_Order_Item_Product(
+			[
+				'name'       => 'Newsroom Pro - Monthly',
+				'product_id' => 40,
+				'quantity'   => 1,
+			]
+		);
+		$deleted_product                  = new WC_Order_Item_Product(
+			[
+				'name'       => 'Retired Plan',
+				'product_id' => 34,
+				'quantity'   => 1,
+			]
+		);
+		$subscription = $this->create_full_subscription( [ 'items' => [ $variation_saved_as_its_attribute, $product_renamed_since_purchase, $deleted_variation, $deleted_variation_saved_in_full, $deleted_product ] ] );
+
+		$row = ( new Subscriptions_CSV_Exporter() )->get_row_data( $subscription );
+
+		$this->assertSame( 'Newsroom Pro - Monthly, Special Offers - Climate Campaign Annual Special Offer, Newsroom Pro - Annual, Newsroom Pro - Monthly, Retired Plan', $row['product_names'] );
 	}
 
 	/**
@@ -856,6 +927,27 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 		// The subscription's own columns still describe the subscription and its owner.
 		$this->assertSame( 'owner@example.test', $rows[2]['customer_email'] );
 		$this->assertNotContains( 'invitee@example.test', array_column( $rows, 'member_email' ) );
+	}
+
+	/**
+	 * Group Name is the name the group was given. A group without one gets an
+	 * empty cell, not the product name that other screens show in its place,
+	 * so the column never mixes group names with product names.
+	 */
+	public function test_per_member_unnamed_group_has_no_group_name() {
+		$unnamed_group_owner = $this->create_reader( 'unnamed' );
+		$unnamed_group       = $this->create_full_subscription(
+			[
+				'id'          => 1,
+				'customer_id' => $unnamed_group_owner,
+			]
+		);
+		$unnamed_group->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		$this->assertNotSame( '', Group_Subscription_Settings::get_subscription_settings( $unnamed_group )['name'] );
+
+		$rows = $this->export_per_member_page()->get_prepared_row_data();
+
+		$this->assertSame( [ [ $unnamed_group_owner, 'owner', '' ] ], array_map( fn( $row ) => [ $row['member_id'], $row['access_through'], $row['group_name'] ], $rows ) );
 	}
 
 	/**

@@ -106,3 +106,17 @@ export function onOverlaysClose( callback: () => void ): void {
 export function queuePageReload(): void {
 	onOverlaysClose( () => window.location.reload() );
 }
+
+/**
+ * The My Account page that returns a reader to what they paid for once a checkout
+ * started from My Account is done, with the order added.
+ *
+ * @param baseUrl The return URL My Account gives, without an order.
+ * @param orderId The order paid for.
+ * @return The URL.
+ */
+export function getPaymentReturnUrl( baseUrl: string, orderId: number | string ): string {
+	const url = new URL( baseUrl, window.location.href );
+	url.searchParams.set( 'newspack_payment_return', String( orderId ) );
+	return url.toString();
+}

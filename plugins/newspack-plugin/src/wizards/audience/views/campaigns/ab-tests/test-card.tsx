@@ -14,7 +14,7 @@ import { Badge, Stack } from '@wordpress/ui';
  * Internal dependencies
  */
 import { Card } from '../../../../../../packages/components/src';
-import { formatSiteDate, formatSiteDateTime } from '../../../../../../packages/components/src/dataviews/format-date';
+import { formatSiteDate, formatSiteDateTime, formatSiteTime } from '../../../../../../packages/components/src/dataviews/format-date';
 import ResultsTable from './results-table';
 import ResultSection from './result-section';
 import RenameModal from './rename-modal';
@@ -41,6 +41,12 @@ const MenuItemLink = MenuItem as React.ComponentType< React.ComponentProps< type
 // How long after a test ends its results become final: the server's
 // SETTLE_SECONDS, which the footer copy also names as two days.
 const SETTLE_MS = 2 * 24 * 60 * 60 * 1000;
+
+// How old cached results must be before a refresh asks the stats source again:
+// the server's MIN_REFRESH_AGE. A refresh sooner gets the cached results back,
+// and the card says when the next one will fetch new counts. The spoken
+// message names the value as 15 minutes too.
+const MIN_REFRESH_AGE_MS = 15 * 60 * 1000;
 
 /**
  * @param {Object} variants Variants keyed by letter.
@@ -76,6 +82,7 @@ const TestCard = ( { test, data, onRenamed, onEnded, isTarget = false, enqueue =
 	const [ loading, setLoading ] = useState( false );
 	const [ error, setError ] = useState< string | null >( null );
 	const [ wasRefresh, setWasRefresh ] = useState( false );
+	const [ heldBack, setHeldBack ] = useState( false );
 	const [ modal, setModal ] = useState< string | null >( null );
 	const [ focusHeading, setFocusHeading ] = useState( false );
 	const headingId = useId();
@@ -91,6 +98,8 @@ const TestCard = ( { test, data, onRenamed, onEnded, isTarget = false, enqueue =
 	// whether or not the stats source is connected now.
 	const canLoadStats = hasStarted && ( isEnded || !! data.provider?.available );
 	const hasStats = hasStarted && stats && stats.source.state !== 'unavailable';
+	const nextRefresh =
+		heldBack && stats?.source.fetched_at ? formatSiteTime( new Date( new Date( stats.source.fetched_at ).getTime() + MIN_REFRESH_AGE_MS ) ) : '';
 	const ineligible = letters.filter( letter => false === test.variants[ letter ].eligible );
 	// Scheduled counts as live: readers see it once the date comes.
 	const publishedDuplicate = duplicates.some( duplicate => [ 'publish', 'future' ].includes( duplicate.status ) );
@@ -126,12 +135,26 @@ const TestCard = ( { test, data, onRenamed, onEnded, isTarget = false, enqueue =
 				formatDay( test.ended_at )
 			);
 		}
+	} else if ( hasStats && stats?.source.state === 'collecting' && nextRefresh ) {
+		footer = sprintf(
+			// Translators: %1$s is a date, %2$s a time.
+			__( 'Started %1$s. You can refresh again at %2$s.', 'newspack-plugin' ),
+			formatSiteDate( test.started_at ),
+			nextRefresh
+		);
 	} else if ( hasStats && stats?.source.state === 'collecting' ) {
 		// Until a reader is counted, the start date tells more than the fetch time.
 		footer = sprintf(
 			// Translators: %s is a date.
 			__( 'Started %s. Results refresh every hour.', 'newspack-plugin' ),
 			formatSiteDate( test.started_at )
+		);
+	} else if ( stats?.source?.fetched_at && nextRefresh ) {
+		footer = sprintf(
+			// Translators: %1$s is a date and time, %2$s a time.
+			__( 'Updated %1$s. You can refresh again at %2$s.', 'newspack-plugin' ),
+			formatSiteDateTime( stats.source.fetched_at ),
+			nextRefresh
 		);
 	} else if ( stats?.source?.fetched_at ) {
 		footer = sprintf(
@@ -184,7 +207,13 @@ const TestCard = ( { test, data, onRenamed, onEnded, isTarget = false, enqueue =
 						return;
 					}
 					setStats( response );
-					if ( refresh ) {
+					// Final counts never change, so a refresh that returns them has
+					// nothing to wait for, however old they are.
+					const isHeldBack = refresh && !! response.source?.cached && ! response.source?.final;
+					setHeldBack( isHeldBack );
+					if ( isHeldBack ) {
+						speak( __( 'These results are less than 15 minutes old, so they weren’t refreshed.', 'newspack-plugin' ) );
+					} else if ( refresh ) {
 						speak( __( 'Results loaded.', 'newspack-plugin' ) );
 					}
 				} )

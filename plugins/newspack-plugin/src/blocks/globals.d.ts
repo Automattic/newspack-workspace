@@ -106,10 +106,6 @@ interface NewspackAuthorProfileData {
 interface Window {
 	newspack_blocks: NewspackBlocksScriptData;
 	/**
-	 * WP admin global identifying the current screen (e.g. 'site-editor').
-	 */
-	pagenow?: string;
-	/**
 	 * Editor data localized by Contribution_Meter_Block::enqueue_editor_assets().
 	 * All values pass through wp_localize_script() as strings.
 	 */
@@ -121,5 +117,11 @@ interface Window {
 		decimals?: number | string;
 		minStartDate?: string;
 		maxEndDate?: string;
+	};
+	/**
+	 * Printed by Comments_Panel_Content_Block::render_block() as an inline script.
+	 */
+	newspackCommentsPanel?: {
+		permalink?: string;
 	};
 }

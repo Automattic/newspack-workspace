@@ -1,8 +1,23 @@
 import { domReady } from '../utils';
-import { queuePageReload } from './utils';
+import { getPaymentReturnUrl, onOverlaysClose, queuePageReload } from './utils';
 
-function handleCheckoutClose( completed: boolean ) {
+/**
+ * After a completed checkout, return through My Account when the form came from there,
+ * else reload the page.
+ *
+ * @param completed        Whether the checkout completed.
+ * @param paymentReturnUrl The return URL My Account gave the form, if any.
+ * @param orderId          The order the checkout created.
+ */
+function handleCheckoutClose( completed: boolean, paymentReturnUrl?: string, orderId?: number ) {
 	if ( ! completed ) {
+		return;
+	}
+	if ( paymentReturnUrl && orderId ) {
+		const url = getPaymentReturnUrl( paymentReturnUrl, orderId );
+		onOverlaysClose( () => {
+			window.location.href = url;
+		} );
 		return;
 	}
 	queuePageReload();
@@ -202,6 +217,7 @@ export default function init() {
 				}
 				ev.preventDefault();
 				let completed = false;
+				let orderId: number | undefined;
 				const formData = new FormData( form );
 				modal?.setAttribute( 'data-state', 'closed' );
 				const url = new URL( form.action );
@@ -211,10 +227,11 @@ export default function init() {
 				window.newspackOpenModalCheckout( {
 					url: url.toString(),
 					title: form.dataset.title,
-					onCheckoutComplete: () => {
+					onCheckoutComplete: ( data?: unknown ) => {
 						completed = true;
+						orderId = ( data as { order_id?: number } | undefined )?.order_id;
 					},
-					onClose: () => handleCheckoutClose( completed ),
+					onClose: () => handleCheckoutClose( completed, form.dataset.paymentReturnUrl, orderId ),
 				} );
 			} );
 

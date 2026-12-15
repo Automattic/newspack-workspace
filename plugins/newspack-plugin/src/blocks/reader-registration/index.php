@@ -163,7 +163,9 @@ function process_verification_request() {
 		\wp_send_json_error( __( 'User is not a reader or is already verified', 'newspack-plugin' ) );
 	}
 
-	$otp_sent = \Newspack\Magic_Link::send_email( $current_user );
+	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The nonce is checked above.
+	$redirect_to = \Newspack\My_Account_Sign_In_Redirect::get_return_url_from_query( \wp_unslash( $_POST ) );
+	$otp_sent    = \Newspack\Magic_Link::send_email( $current_user, $redirect_to );
 	if ( \is_wp_error( $otp_sent ) ) {
 		\wp_send_json_error( $otp_sent->get_error_message() );
 	}
@@ -241,10 +243,6 @@ function render_block( $attrs, $content ) {
 		if ( \is_user_logged_in() && ! Reader_Activation::is_reader_verified( \wp_get_current_user() ) && Reader_Activation::show_post_registration_verification() ) {
 			$show_pending_verification = true;
 		}
-	}
-
-	if ( isset( $_GET['newspack_reader'] ) && isset( $_GET['message'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$message = \sanitize_text_field( $_GET['message'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	}
 
 	$success_registration_markup = $content;
@@ -359,23 +357,23 @@ function render_block( $attrs, $content ) {
 						</div>
 					</div>
 				</div>
+				<?php
+				$terms_text = empty( $attrs['privacyLabel'] ) ? Reader_Activation::get_setting( 'terms_text' ) : $attrs['privacyLabel'];
+				if ( ! empty( trim( wp_strip_all_tags( (string) $terms_text ) ) ) ) :
+					$terms_url = wp_http_validate_url( Reader_Activation::get_setting( 'terms_url' ) );
+					?>
 				<div class="newspack-registration__help-text">
 					<p>
-						<?php
-						$terms_url = wp_http_validate_url( Reader_Activation::get_setting( 'terms_url' ) );
-						if ( $terms_url ) :
-							?>
+						<?php if ( $terms_url ) : ?>
 							<a href="<?php echo esc_url( $terms_url ); ?>">
-							<?php
-						endif;
-						$terms_text = empty( $attrs['privacyLabel'] ) ? Reader_Activation::get_setting( 'terms_text' ) : $attrs['privacyLabel'];
-						echo \wp_kses_post( $terms_text );
-						?>
+						<?php endif; ?>
+						<?php echo \wp_kses_post( $terms_text ); ?>
 						<?php if ( $terms_url ) : ?>
 						</a>
 						<?php endif; ?>
 					</p>
 				</div>
+				<?php endif; ?>
 			</form>
 			<div class="newspack-registration__registration-success newspack-registration--hidden newspack-ui__box newspack-ui__box--x-large newspack-ui__box--success newspack-ui__box--text-center">
 				<?php echo $success_registration_markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
@@ -432,7 +430,6 @@ function send_form_response( $data, $message = '' ) {
 			\add_query_arg(
 				[
 					'newspack_reader' => $is_error ? '0' : '1',
-					'message'         => $message,
 					'existing_user'   => $is_existing_user,
 				],
 				\remove_query_arg( $args_to_remove )
