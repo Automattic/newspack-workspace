@@ -5061,7 +5061,17 @@ final class Gift_Subscriptions {
 			return false;
 		}
 		require_once ABSPATH . 'wp-admin/includes/user.php';
-		if ( ! \wp_delete_user( $user_id ) ) {
+		// Nobody ever used the account, so its email's ESP contact and its accounts on other
+		// network sites aren't this deletion's to remove.
+		\add_filter( 'newspack_reader_delete_sync', '__return_false' );
+		\add_filter( 'newspack_network_process_user_deleted', '__return_false' );
+		try {
+			$deleted = \wp_delete_user( $user_id );
+		} finally {
+			\remove_filter( 'newspack_reader_delete_sync', '__return_false' );
+			\remove_filter( 'newspack_network_process_user_deleted', '__return_false' );
+		}
+		if ( ! $deleted ) {
 			return false;
 		}
 		self::flush_cache();

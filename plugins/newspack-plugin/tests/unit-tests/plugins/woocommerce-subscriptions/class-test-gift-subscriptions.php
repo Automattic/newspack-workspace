@@ -6109,6 +6109,39 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Deleting an unused account a gift made stays on this site: the ESP contact for its
+	 * email and the network's accounts with that email are left alone. Deleting any other
+	 * reader still syncs both.
+	 */
+	public function test_unused_account_deletion_stays_local() {
+		$network = [];
+		\Newspack\Data_Events::register_listener(
+			'delete_user',
+			'zz_network_user_deleted_probe',
+			function ( $id, $reassign, $user ) use ( &$network ) {
+				$network[] = (bool) apply_filters( 'newspack_network_process_user_deleted', true, $user->user_email );
+			}
+		);
+		$synced = [];
+		$record = function ( $timestamp, $data ) use ( &$synced ) {
+			$synced[] = $data['email'];
+		};
+		add_action( 'newspack_data_event_dispatch_reader_delete_sync', $record, 10, 2 );
+
+		$unused = $this->create_unused_gift_account( 'zz.unused@yourgroovydomain.com' );
+		$this->assertTrue( Gift_Subscriptions::maybe_remove_unused_recipient_account( $unused, $unused, $this->create_waiting_gift() ) );
+		$this->assertSame( [], $synced, 'No ESP deletion sync for the pruned account.' );
+		$this->assertSame( [ false ], $network, 'No network deletion for the pruned account.' );
+
+		$reader = $this->create_unused_gift_account( 'zz.reader@yourgroovydomain.com' );
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+		wp_delete_user( $reader );
+		remove_action( 'newspack_data_event_dispatch_reader_delete_sync', $record, 10 );
+		$this->assertSame( [ 'zz.reader@yourgroovydomain.com' ], $synced, 'A normal reader deletion still syncs.' );
+		$this->assertSame( [ false, true ], $network, 'A normal reader deletion still reaches the network.' );
+	}
+
+	/**
 	 * A new address must be valid and new, and can be set only a few times, minutes apart.
 	 * Whether it has an account never changes what the giver is told.
 	 */
