@@ -409,7 +409,8 @@ class Test_Subscribers_Filters extends WP_UnitTestCase {
 		$this->assertFalse( Subscribers_Filters::has_inclusion_filter( [ 'plan' => [ $never ] ] ) );
 		$this->assertFalse( Subscribers_Filters::has_inclusion_filter( [ 'plan_exclude' => [ 'Digital Monthly' ] ] ) );
 		$this->assertTrue( Subscribers_Filters::has_inclusion_filter( [ 'status' => [ 'active' ] ] ) );
-		$this->assertTrue( Subscribers_Filters::has_inclusion_filter( [ 'plan' => [ $never, 'Digital Monthly' ] ] ) );
+		$this->assertTrue( Subscribers_Filters::has_inclusion_filter( [ 'plan' => [ 'Digital Monthly' ] ] ) );
+		$this->assertFalse( Subscribers_Filters::has_inclusion_filter( [ 'plan' => [ $never, 'Digital Monthly' ] ] ), 'Beside "never subscribed", a named plan no longer narrows.' );
 		$this->assertTrue( Subscribers_Filters::has_inclusion_filter( [ 'access' => [ 'complimentary' ] ] ) );
 		$this->assertTrue( Subscribers_Filters::has_inclusion_filter( [ 'managed_on' => [ Subscribers_Wizard::MANAGED_ON_THIS_SITE ] ] ) );
 	}

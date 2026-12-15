@@ -355,6 +355,7 @@ class Newspack_Test_Readers_CSV_Exporter extends WP_UnitTestCase {
 			'plan, variation name'   => [ [ 'plan' => [ 'Digital Plus - Monthly' ] ] ],
 			'plan, group plan'       => [ [ 'plan' => [ 'Team Plan' ] ] ],
 			'plan, never subscribed' => [ [ 'plan' => [ Subscribers_Wizard::NEVER_SUBSCRIBED ] ] ],
+			'plan, never or named'   => [ [ 'plan' => [ Subscribers_Wizard::NEVER_SUBSCRIBED, 'Digital Monthly' ] ] ],
 			'plan_exclude'           => [ [ 'plan_exclude' => [ 'Digital Monthly' ] ] ],
 			'complimentary'          => [ [ 'access' => [ 'complimentary' ] ] ],
 			'managed on this site'   => [ [ 'managed_on' => [ Subscribers_Wizard::MANAGED_ON_THIS_SITE ] ] ],

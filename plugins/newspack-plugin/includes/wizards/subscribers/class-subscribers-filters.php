@@ -959,7 +959,9 @@ final class Subscribers_Filters {
 		$values = fn( string $key ) => array_filter( array_map( 'sanitize_text_field', array_map( 'strval', (array) ( $params[ $key ] ?? null ) ) ) );
 
 		return ! empty( $values( 'status' ) )
-			|| ! empty( array_diff( $values( 'plan' ), [ Subscribers_Wizard::NEVER_SUBSCRIBED ] ) )
+			// With "never subscribed" chosen, the screen also lists readers who hold
+			// no plan, so a plan filter narrows only without it.
+			|| ( ! empty( $values( 'plan' ) ) && ! in_array( Subscribers_Wizard::NEVER_SUBSCRIBED, $values( 'plan' ), true ) )
 			|| in_array( 'complimentary', $values( 'access' ), true )
 			|| ! empty( $values( 'managed_on' ) );
 	}
