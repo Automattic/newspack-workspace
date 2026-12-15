@@ -778,16 +778,20 @@ class Subscribers_Accounts {
 	 * The live subscriptions a reader pays for: they are the customer, gifts they
 	 * bought for someone else included, and the subscription still renews.
 	 *
-	 * @param int $user_id The reader's user ID.
+	 * @param int        $user_id       The reader's user ID.
+	 * @param array|null $subscriptions The reader's subscriptions, when the caller already has them.
 	 *
 	 * @return \WC_Subscription[]
 	 */
-	private static function paid_live_subscriptions( int $user_id ): array {
-		if ( ! function_exists( 'wcs_get_users_subscriptions' ) ) {
-			return [];
+	private static function paid_live_subscriptions( int $user_id, ?array $subscriptions = null ): array {
+		if ( null === $subscriptions ) {
+			if ( ! function_exists( 'wcs_get_users_subscriptions' ) ) {
+				return [];
+			}
+			$subscriptions = \wcs_get_users_subscriptions( $user_id );
 		}
 		return array_filter(
-			\wcs_get_users_subscriptions( $user_id ),
+			$subscriptions,
 			static fn( $subscription ) => $subscription instanceof \WC_Subscription
 				&& (int) $subscription->get_customer_id() === $user_id
 				&& in_array( $subscription->get_status(), self::LIVE_STATUSES, true )
@@ -813,34 +817,33 @@ class Subscribers_Accounts {
 				'return'      => 'ids',
 			] 
 		) : null;
-		$live       = self::paid_live_subscriptions( $user_id );
+		$all        = function_exists( 'wcs_get_users_subscriptions' ) ? \wcs_get_users_subscriptions( $user_id ) : [];
+		$live       = self::paid_live_subscriptions( $user_id, $all );
+		$tokens     = class_exists( 'WC_Payment_Tokens' ) ? \WC_Payment_Tokens::get_customer_tokens( $user_id ) : [];
 		return [
 			'id'            => $user_id,
 			'name'          => self::person_name( $user ),
 			'email'         => $user->user_email,
 			'registered'    => $registered ? \wp_date( 'Y-m-d', $registered ) : null,
 			'orders'        => $orders ? (int) $orders->total : 0,
-			'subscriptions' => function_exists( 'wcs_get_users_subscriptions' ) ? count( \wcs_get_users_subscriptions( $user_id ) ) : 0,
-			'cards'         => class_exists( 'WC_Payment_Tokens' ) ? count( \WC_Payment_Tokens::get_customer_tokens( $user_id ) ) : 0,
+			'subscriptions' => count( $all ),
+			'cards'         => count( $tokens ),
 			'plan'          => $live ? self::plan_name( reset( $live ) ) : '',
-			'card'          => self::saved_card( $user_id ),
+			'card'          => self::saved_card( $tokens ),
 		];
 	}
 
 	/**
-	 * The saved card an account pays with: its default card, else its first one.
+	 * An account's default saved card, else its first one.
 	 *
-	 * @param int $user_id The account's user ID.
+	 * @param \WC_Payment_Token[] $tokens The account's payment tokens.
 	 *
 	 * @return array|null { brand, last4 }, or null when the account has no saved card.
 	 */
-	private static function saved_card( int $user_id ): ?array {
-		if ( ! class_exists( 'WC_Payment_Tokens' ) ) {
-			return null;
-		}
+	private static function saved_card( array $tokens ): ?array {
 		$cards = array_values(
 			array_filter(
-				\WC_Payment_Tokens::get_customer_tokens( $user_id ),
+				$tokens,
 				static fn( $token ) => $token instanceof \WC_Payment_Token_CC
 			)
 		);
