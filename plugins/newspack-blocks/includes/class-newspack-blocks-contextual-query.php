@@ -90,7 +90,7 @@ class Newspack_Blocks_Contextual_Query {
 				get_template(),
 				$theme->get( 'Version' ),
 				$theme->parent() ? $theme->parent()->get( 'Version' ) : '',
-				defined( 'NEWSPACK_BLOCKS__VERSION' ) ? NEWSPACK_BLOCKS__VERSION : '',
+				NEWSPACK_BLOCKS__VERSION,
 			]
 		);
 		$cached    = get_transient( self::PAGE_NUMBERS_FLAG );
