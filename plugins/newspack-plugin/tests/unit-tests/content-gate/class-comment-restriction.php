@@ -588,15 +588,35 @@ class Test_Comment_Restriction extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Replace a reader's email-derived display name with a real one.
+	 *
+	 * @param int $user_id Reader.
+	 */
+	private function give_real_name( $user_id ) {
+		wp_update_user(
+			[
+				'ID'           => $user_id,
+				'display_name' => 'Rae Reader',
+			]
+		);
+	}
+
+	/**
 	 * REST copies a `type` it sees as empty, such as an empty array, into the
 	 * comment unchecked. That is a plain comment, not a fatal, whether or not
 	 * commenting is restricted.
 	 */
 	public function test_a_rest_comment_type_of_an_empty_array_is_not_a_fatal() {
-		$this->assertSame( 201, $this->rest_create_comment_as( $this->create_reader(), [] ), 'Unrestricted.' );
+		// A reader whose name still comes from their email is refused over REST for
+		// that reason alone, so each reader here gets a real one.
+		$reader_id = $this->create_reader();
+		$this->give_real_name( $reader_id );
+		$this->assertSame( 201, $this->rest_create_comment_as( $reader_id, [] ), 'Unrestricted.' );
 
 		$this->restrict_comments_to_gate();
-		$this->assertSame( 201, $this->rest_create_comment_as( $this->create_subscriber()['owner'], [] ), 'Subscriber the gate admits.' );
+		$subscriber_id = $this->create_subscriber()['owner'];
+		$this->give_real_name( $subscriber_id );
+		$this->assertSame( 201, $this->rest_create_comment_as( $subscriber_id, [] ), 'Subscriber the gate admits.' );
 	}
 
 	/**
