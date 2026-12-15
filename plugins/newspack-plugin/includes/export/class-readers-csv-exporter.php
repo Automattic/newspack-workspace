@@ -303,7 +303,7 @@ class Readers_CSV_Exporter extends Subscription_Rows_Exporter {
 	private function get_blank_row( int $user_id ): array {
 		return array_merge(
 			array_fill_keys( array_keys( $this->get_column_names() ), '' ),
-			$this->get_member_columns( $user_id, '', '' )
+			$this->get_member_columns( $user_id, '', '', null )
 		);
 	}
 

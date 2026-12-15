@@ -246,6 +246,11 @@ class Newspack_Test_Readers_CSV_Exporter extends WP_UnitTestCase {
 		$this->assertSame( '', $blank['access_through'] );
 		$this->assertSame( '', $blank['customer_id'] );
 		$this->assertSame( '', $blank['billing_email'], 'Address columns belong to a subscription, so a blank row leaves them empty.' );
+		$this->assertSame( '', $blank['member_since'], 'Member Since dates access through a subscription, so a blank row leaves it empty.' );
+
+		$owned = $this->rows_for( $rows, $users['alice'] )[0];
+		$this->assertNotSame( '', $owned['member_since'] );
+		$this->assertSame( $owned['start_date'], $owned['member_since'], "An owner's Member Since is their subscription's start." );
 	}
 
 	/**
