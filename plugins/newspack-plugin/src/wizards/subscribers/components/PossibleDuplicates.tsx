@@ -20,10 +20,15 @@ import type { LikelyAccount } from '../types';
 export default function PossibleDuplicates( {
 	accounts,
 	canMerge,
+	refusalReason,
+	refusal,
 	onMerge,
 }: {
 	accounts: LikelyAccount[];
 	canMerge: boolean;
+	refusalReason?: 'permission' | 'unavailable';
+	// The server's explanation, shown when merging isn't available to anyone here.
+	refusal?: string;
 	onMerge: ( account: LikelyAccount ) => void;
 } ) {
 	const noteId = useInstanceId( PossibleDuplicates, 'newspack-subscribers-merge-note' );
@@ -72,7 +77,9 @@ export default function PossibleDuplicates( {
 			</Card.Root>
 			{ ! canMerge && (
 				<p id={ noteId } className="newspack-subscribers__muted newspack-subscribers__modal-text">
-					{ __( 'Ask an administrator to merge these accounts.', 'newspack-plugin' ) }
+					{ 'unavailable' === refusalReason && refusal
+						? refusal
+						: __( 'Ask an administrator to merge these accounts.', 'newspack-plugin' ) }
 				</p>
 			) }
 		</Stack>

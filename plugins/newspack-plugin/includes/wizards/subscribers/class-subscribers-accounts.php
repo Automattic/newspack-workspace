@@ -171,11 +171,11 @@ class Subscribers_Accounts {
 			$response['state']   = $is_empty ? 'empty' : 'has-history';
 			$response['account'] = self::account_summary( $holder );
 			if ( $is_empty ) {
-				$refusal               = self::delete_refusal( $holder );
+				$refusal               = self::delete_refusal_summary( $holder );
 				$response['canDelete'] = ! $refusal;
 				if ( $refusal ) {
-					$response['deleteRefusal']       = $refusal->get_error_message();
-					$response['deleteRefusalReason'] = 'newspack_subscribers_cannot_delete' === $refusal->get_error_code() ? 'permission' : 'unavailable';
+					$response['deleteRefusal']       = $refusal['message'];
+					$response['deleteRefusalReason'] = $refusal['reason'];
 				}
 			} else {
 				$response['movableSubscriptions'] = array_values(
@@ -633,6 +633,25 @@ class Subscribers_Accounts {
 	 */
 	public static function can_delete_account( \WP_User $account ): bool {
 		return ! self::delete_refusal( $account );
+	}
+
+	/**
+	 * Why an empty account can't be deleted from here, as the dialogs show it, or null when it can.
+	 *
+	 * @param \WP_User $account The empty account.
+	 *
+	 * @return array|null { reason: 'permission'|'unavailable', message }. `permission`: the admin
+	 *                    may not delete users; `unavailable`: nobody can from here, e.g. on multisite.
+	 */
+	public static function delete_refusal_summary( \WP_User $account ): ?array {
+		$refusal = self::delete_refusal( $account );
+		if ( ! $refusal ) {
+			return null;
+		}
+		return [
+			'reason'  => 'newspack_subscribers_cannot_delete' === $refusal->get_error_code() ? 'permission' : 'unavailable',
+			'message' => $refusal->get_error_message(),
+		];
 	}
 
 	/**

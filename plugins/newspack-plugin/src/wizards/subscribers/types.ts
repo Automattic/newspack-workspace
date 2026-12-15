@@ -230,6 +230,9 @@ export interface Subscriber {
 	canChangeEmail?: boolean;
 	// On an empty account only: whether the current admin may delete it to merge it into a likely account.
 	canMerge?: boolean;
+	// Without canMerge: why not, as EmailCheck's deleteRefusalReason and deleteRefusal say it.
+	mergeRefusalReason?: 'permission' | 'unavailable';
+	mergeRefusal?: string;
 	// With canChangeEmail: the plans whose billing email follows the reader's.
 	billingPlans?: string[];
 }

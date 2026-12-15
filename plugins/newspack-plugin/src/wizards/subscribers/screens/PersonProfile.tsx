@@ -773,6 +773,8 @@ export default function PersonProfile() {
 					<PossibleDuplicates
 						accounts={ subscriber.likelyAccounts as LikelyAccount[] }
 						canMerge={ !! subscriber.canMerge }
+						refusalReason={ subscriber.mergeRefusalReason }
+						refusal={ subscriber.mergeRefusal }
 						onMerge={ account =>
 							setAccountModal( {
 								kind: 'email',
