@@ -29,10 +29,17 @@ if ( ! $checkout->is_registration_enabled() && $checkout->is_registration_requir
 	<?php if ( $checkout->get_checkout_fields() ) : ?>
 		<?php do_action( 'woocommerce_checkout_before_customer_details' ); ?>
 		<div id="customer_details">
+			<?php \Newspack_Blocks\Modal_Checkout::maybe_show_wcs_gifting_fields( true ); ?>
+			<?php \Newspack_Blocks\Modal_Checkout::maybe_show_gift_mode_fields(); ?>
 			<?php do_action( 'woocommerce_checkout_billing' ); ?>
 			<?php do_action( 'woocommerce_checkout_shipping' ); ?>
 			<?php \Newspack_Blocks\Modal_Checkout::maybe_show_wcs_gifting_fields(); ?>
 			<button class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide" id="checkout_continue" type="submit"><?php esc_html_e( 'Continue', 'newspack-blocks' ); ?></button>
+			<?php if ( Modal_Checkout::is_modal_checkout() && Modal_Checkout::is_gift_mode() ) : ?>
+				<div id="checkout_edit_gift_actions" class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-center newspack-ui__spacing-top--3 newspack-wcsg--step-action" hidden>
+					<button class="newspack-ui__link" id="checkout_edit_gift" type="button"><?php echo esc_html( Modal_Checkout::get_modal_checkout_labels( 'checkout_edit_gift' ) ); ?></button>
+				</div>
+			<?php endif; ?>
 		</div>
 		<div id="after_customer_details">
 			<?php
@@ -52,6 +59,11 @@ if ( ! $checkout->is_registration_enabled() && $checkout->is_registration_requir
 					}
 					?>
 				</div>
+				<?php $gift_summary_note = \Newspack_Blocks\Modal_Checkout::get_gift_summary_note(); ?>
+				<?php if ( $gift_summary_note ) : ?>
+					<?php $gift_summary_unnamed = \Newspack_Blocks\Modal_Checkout::get_gift_summary_note( false ); ?>
+					<p class="newspack-ui__helper-text newspack-wcsg--summary-note" data-template="<?php echo esc_attr( $gift_summary_note ); ?>" data-unnamed="<?php echo esc_attr( $gift_summary_unnamed ); ?>"><?php echo esc_html( $gift_summary_unnamed ); ?></p>
+				<?php endif; ?>
 				<?php do_action( 'woocommerce_checkout_after_order_review' ); ?>
 			</div>
 			<?php do_action( 'woocommerce_checkout_after_customer_details' ); ?>

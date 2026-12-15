@@ -4,7 +4,7 @@
  */
 import { __, _x, sprintf } from '@wordpress/i18n';
 import { createPortal, Fragment, useEffect, useState } from '@wordpress/element';
-import { CheckboxControl, Notice, SelectControl, Snackbar, TextareaControl } from '@wordpress/components';
+import { CheckboxControl, Notice, SelectControl, Snackbar, TextControl, TextareaControl } from '@wordpress/components';
 import { Stack } from '@wordpress/ui';
 
 /**
@@ -26,6 +26,8 @@ type ReaderActivationValues = {
 	my_account_drawer: boolean;
 	my_account_avatar_upload: boolean;
 	my_account_links_menu: string;
+	gift_subscriptions: boolean;
+	gift_subscriptions_description: string;
 	my_account_alerts: boolean;
 	my_account_overview: boolean;
 };
@@ -53,6 +55,8 @@ const FIELD_SECTIONS: Record< string, SectionKey > = {
 	my_account_alerts: 'navigation',
 	my_account_overview: 'navigation',
 	my_account_avatar_upload: 'profile',
+	gift_subscriptions: 'subscriptions',
+	gift_subscriptions_description: 'subscriptions',
 	cancel_message: 'donations',
 	giving_summary: 'donations',
 	statements: 'donations',
@@ -71,6 +75,8 @@ const toReaderActivationValues = ( config: Config ): ReaderActivationValues => (
 	my_account_drawer: Boolean( config.my_account_drawer ),
 	my_account_avatar_upload: Boolean( config.my_account_avatar_upload ),
 	my_account_links_menu: config.my_account_links_menu || '',
+	gift_subscriptions: Boolean( config.gift_subscriptions ),
+	gift_subscriptions_description: config.gift_subscriptions_description || '',
 	my_account_alerts: Boolean( config.my_account_alerts ?? true ),
 	my_account_overview: Boolean( config.my_account_overview ),
 } );
@@ -107,6 +113,8 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	const showAvatars = Boolean( newspackAudience.show_avatars );
 	const linksMenus = newspackAudience.my_account_links_menus || [];
 	const hasMemberships = Boolean( newspackAudience.has_memberships );
+	const canUseGiftSubscriptions = Boolean( newspackAudience.can_use_gift_subscriptions );
+	const giftDescriptionDefault = newspackAudience.gift_description_default || '';
 	const canUseBillingDocuments = Boolean( newspackAudience.can_use_billing_documents );
 	const hasNewsletters = Boolean( newspackAudience.emails?.dependencies?.newspackNewsletters );
 
@@ -397,7 +405,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 		} );
 	}
 
-	if ( memberships ) {
+	if ( memberships || ( canUseGiftSubscriptions && ! configFailed ) ) {
 		sections.push( {
 			key: 'subscriptions',
 			content: (
@@ -407,17 +415,47 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						description={ __( 'Readers manage their subscriptions on the Subscriptions page in My Account.', 'newspack-plugin' ) }
 					/>
 					<SplitSection.Content>
-						<CheckboxControl
-							__nextHasNoMarginBottom
-							label={ __( 'Show Memberships Without a Subscription', 'newspack-plugin' ) }
-							help={ __(
-								'Lists memberships with no active subscription, so readers can still see details such as expiration dates.',
-								'newspack-plugin'
-							) }
-							checked={ memberships.show_on_subscription_tab }
-							onChange={ value => setMembershipsDraft( { show_on_subscription_tab: value } ) }
-							disabled={ isBusy }
-						/>
+						{ canUseGiftSubscriptions && ! configFailed && (
+							<CheckboxControl
+								__nextHasNoMarginBottom
+								label={ __( 'Gift Subscriptions', 'newspack-plugin' ) }
+								help={ __(
+									'Let readers buy one billing period of a plan for someone else. They pay once, and the gift doesn’t renew.',
+									'newspack-plugin'
+								) }
+								checked={ readerActivation.gift_subscriptions }
+								onChange={ value => setReaderActivationDraft( draft => ( { ...draft, gift_subscriptions: value } ) ) }
+								disabled={ isBusy }
+							/>
+						) }
+						{ canUseGiftSubscriptions && ! configFailed && readerActivation.gift_subscriptions && (
+							<TextControl
+								__next40pxDefaultSize
+								__nextHasNoMarginBottom
+								label={ __( 'Gift Invitation', 'newspack-plugin' ) }
+								help={ __(
+									'Shown to readers under “Give a subscription” in My Account. Plain text only. Leave empty to use the default.',
+									'newspack-plugin'
+								) }
+								placeholder={ giftDescriptionDefault }
+								value={ readerActivation.gift_subscriptions_description }
+								onChange={ value => setReaderActivationDraft( draft => ( { ...draft, gift_subscriptions_description: value } ) ) }
+								disabled={ isBusy }
+							/>
+						) }
+						{ memberships && (
+							<CheckboxControl
+								__nextHasNoMarginBottom
+								label={ __( 'Show Memberships Without a Subscription', 'newspack-plugin' ) }
+								help={ __(
+									'Lists memberships with no active subscription, so readers can still see details such as expiration dates.',
+									'newspack-plugin'
+								) }
+								checked={ memberships.show_on_subscription_tab }
+								onChange={ value => setMembershipsDraft( { show_on_subscription_tab: value } ) }
+								disabled={ isBusy }
+							/>
+						) }
 					</SplitSection.Content>
 				</SplitSection.Root>
 			),

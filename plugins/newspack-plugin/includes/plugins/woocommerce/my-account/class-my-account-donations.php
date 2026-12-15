@@ -338,15 +338,15 @@ class My_Account_Donations {
 
 	/**
 	 * Whether the Subscriptions page has anything for the current reader: a subscription
-	 * other than a recurring donation, access from a one-time purchase or an institution,
-	 * or a membership that no subscription granted, which the page lists when the site
-	 * shows those memberships there.
+	 * other than a recurring donation, a gift they gave, access from a one-time purchase
+	 * or an institution, or a membership that no subscription granted, which the page
+	 * lists when the site shows those memberships there.
 	 *
 	 * @return bool
 	 */
 	public static function current_user_has_subscriptions_page(): bool {
 		$user_id = \get_current_user_id();
-		if ( self::user_has_subscriptions( $user_id ) || My_Account_One_Time_Access::user_has_entries( $user_id ) || My_Account_Institution_Access::user_has_entries( $user_id ) ) {
+		if ( self::user_has_subscriptions( $user_id ) || Gift_Subscriptions::get_given_gifts( $user_id ) || My_Account_One_Time_Access::user_has_entries( $user_id ) || My_Account_Institution_Access::user_has_entries( $user_id ) ) {
 			return true;
 		}
 		return Memberships::get_show_on_subscription_tab_setting() && ! empty( WooCommerce_My_Account::get_memberships_without_subs() );
@@ -907,7 +907,8 @@ class My_Account_Donations {
 	 * Send readers away from My Account pages whose tab is hidden: the Donations page to
 	 * the integration page that hosts donations, or, when none does, to My Account for a
 	 * reader who has no donation to list; and the Subscriptions page to Donations when their
-	 * only subscriptions are recurring donations and it lists no memberships.
+	 * only subscriptions are recurring donations and it lists no memberships, or else to
+	 * My Account when it has nothing for the reader.
 	 */
 	public static function redirect_hidden_endpoints() {
 		if ( ! \is_user_logged_in() || ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
@@ -930,6 +931,10 @@ class My_Account_Donations {
 			&& self::sends_subscriptions_to_donations( $user_id )
 		) {
 			\wp_safe_redirect( \wc_get_account_endpoint_url( self::get_host_endpoint() ) );
+			exit;
+		}
+		if ( isset( $wp->query_vars['subscriptions'] ) && ! self::current_user_has_subscriptions_page() ) {
+			\wp_safe_redirect( \wc_get_page_permalink( 'myaccount' ) );
 			exit;
 		}
 	}

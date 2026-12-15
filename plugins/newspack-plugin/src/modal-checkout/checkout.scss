@@ -24,10 +24,10 @@
 		opacity: 1;
 	}
 
-	a,
-	a:hover {
-	  text-decoration: none;
-    }
+	a:not(.newspack-ui__link),
+	a:not(.newspack-ui__link):hover {
+		text-decoration: none;
+	}
 
 	form p {
 		margin: 0 0 var(--newspack-ui-spacer-5, 24px);
@@ -131,7 +131,8 @@
 		}
 
 		.woocommerce-billing-fields__field-wrapper,
-		.woocommerce-shipping-fields__field-wrapper {
+		.woocommerce-shipping-fields__field-wrapper,
+		.newspack-wcsg--gift-fields {
 			display: flex;
 			flex-wrap: wrap;
 			gap: var(--newspack-ui-spacer-5, 24px);
@@ -274,10 +275,56 @@
 		margin-top: var(--newspack-ui-spacer-5, 24px);
 	}
 
+	[data-gift-step="recipient"] > :not(.newspack-wcsg--gift-mode),
+	[data-gift-step="billing"] > .newspack-wcsg--gift-mode {
+		display: none;
+	}
+
+	[data-gift-step="recipient"] > .newspack-wcsg--gift-mode {
+		margin-bottom: 0;
+	}
+
+	[data-gift-step] h3[tabindex="-1"]:focus {
+		outline: none;
+	}
+
+	&.newspack-gift-no-express {
+		#wc-stripe-express-checkout-element,
+		#wc-stripe-payment-request-wrapper,
+		.wcpay-express-checkout-wrapper,
+		.wcpay-payment-request-wrapper,
+		#wcpay-payment-request-wrapper,
+		#wcpay-payment-request-button-separator,
+		:is(#wc-stripe-express-checkout-button-separator, #wcpay-express-checkout-button-separator, #wc-stripe-payment-request-button-separator) + .newspack-ui__word-divider {
+			display: none !important;
+		}
+	}
+
+	.newspack-ui__button--wide:has(+ .newspack-wcsg--step-action) {
+		margin-bottom: 0;
+	}
+
 	// Gift Subscriptions
 	.newspack-wcsg {
 		&--wrapper {
 			margin: var(--newspack-ui-spacer-5, 24px) 0 0;
+		}
+
+		&--gift-mode,
+		&--before-billing {
+			margin: 0 0 var(--newspack-ui-spacer-5, 24px);
+		}
+
+		&--gift-mode .newspack-wcsg--gift-toggle {
+			margin-bottom: var(--newspack-ui-spacer-5, 24px);
+		}
+
+		&--step-action[hidden] {
+			display: none;
+		}
+
+		&--summary-note {
+			margin: var(--newspack-ui-spacer-3, 16px) 0 0;
 		}
 
 		&--gift-toggle {
@@ -1120,13 +1167,18 @@
 }
 
 // stylelint-disable-next-line selector-id-pattern
-#newspack_modal_checkout_container:has(.modal-checkout-thankyou) {
+#newspack_modal_checkout_container:has(.modal-checkout-thankyou:not(.modal-checkout-thankyou--gift)) {
 	padding-top: 0;
 }
 
 .modal-checkout-thankyou {
 	text-align: center;
 	text-wrap: balance;
+
+	&--gift {
+		text-align: start;
+		text-wrap: pretty;
+	}
 
 	h2[tabindex="-1"]:focus {
 		outline: none;

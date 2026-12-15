@@ -721,6 +721,34 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The invoice of a gift's payment reads "Back to gift", and a regular subscription's
+	 * keeps "Back to subscription".
+	 */
+	public function test_back_link_of_a_gift_invoice_reads_back_to_gift() {
+		global $products_database;
+		$products_database[ $this->other_product_id ] = new WC_Product( [ 'id' => $this->other_product_id ] );
+		wp_set_current_user( $this->reader_id );
+		$args = [
+			'customer_id'      => $this->reader_id,
+			'status'           => 'active',
+			'billing_period'   => 'month',
+			'billing_interval' => 1,
+			'items'            => [ new WC_Order_Item_Product( [ 'product_id' => $this->other_product_id ] ) ],
+		];
+
+		$gift = wcs_create_subscription( $args );
+		$gift->update_meta_data( \Newspack\Gift_Subscriptions::META_GIFT, '1' );
+		$gift->save();
+		$link = My_Account_Invoices::get_back_link( $this->create_order( [ 'meta' => [ '_subscription_renewal' => $gift->get_id() ] ] ) );
+		$this->assertSame( 'Back to gift', $link['label'] );
+		$this->assertSame( $gift->get_view_order_url(), $link['url'] );
+
+		$regular = wcs_create_subscription( $args );
+		$link    = My_Account_Invoices::get_back_link( $this->create_order( [ 'meta' => [ '_subscription_renewal' => $regular->get_id() ] ] ) );
+		$this->assertSame( 'Back to subscription', $link['label'] );
+	}
+
+	/**
 	 * A subscription that now belongs to another customer, such as a group handed to a
 	 * new owner, is never linked, even when the reader may view it: the invoice falls back
 	 * to the subscriptions list.

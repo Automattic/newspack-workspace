@@ -13,6 +13,11 @@ declare global {
 			tier_amounts_template: string;
 			currency: string;
 			coupons_enabled?: boolean;
+			gift_subscriptions?: {
+				available: boolean;
+				enabled: boolean;
+				settings_url: string;
+			};
 			posts_rest_url: string;
 			posts_batch_rest_url: string;
 			posts_batch_max_queries: string;

@@ -35,6 +35,7 @@ class My_Account_UI_V1 {
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_notice_template' ], 11, 2 );
 		\add_action( 'wp', [ __CLASS__, 'remove_related_subscriptions' ] );
 		\add_filter( 'woocommerce_account_menu_items', [ __CLASS__, 'my_account_menu_items' ], 1001 );
+		\add_filter( 'woocommerce_endpoint_subscriptions_title', [ __CLASS__, 'subscriptions_endpoint_title' ], 20 );
 		\add_filter( 'woocommerce_account_menu_item_classes', [ __CLASS__, 'menu_item_classes' ], 11, 2 );
 		\add_filter( 'newspack_myaccount_required_fields', [ __CLASS__, 'account_settings_required_fields' ] );
 		\add_action( 'newspack_woocommerce_after_edit_account_form', [ __CLASS__, 'delete_account_modal' ] );
@@ -410,7 +411,7 @@ class My_Account_UI_V1 {
 		if ( isset( $items['subscriptions'] ) ) {
 			if ( ! My_Account_Donations::current_user_has_subscriptions_page() ) {
 				unset( $items['subscriptions'] );
-			} elseif ( My_Account_Donations::get_single_subscription( \get_current_user_id() ) ) {
+			} elseif ( self::lists_one_subscription() ) {
 				$items['subscriptions'] = __( 'Subscription', 'newspack-plugin' );
 			}
 		}
@@ -563,13 +564,38 @@ class My_Account_UI_V1 {
 		}
 		$labels = [
 			My_Account_Donations::get_host_endpoint() => __( 'Back to donations', 'newspack-plugin' ),
-			'subscriptions'                           => My_Account_Donations::get_single_subscription( \get_current_user_id() ) ? __( 'Back to subscription', 'newspack-plugin' ) : __( 'Back to subscriptions', 'newspack-plugin' ),
+			'subscriptions'                           => self::lists_one_subscription() ? __( 'Back to subscription', 'newspack-plugin' ) : __( 'Back to subscriptions', 'newspack-plugin' ),
 			'orders'                                  => __( 'Back to orders', 'newspack-plugin' ),
 		];
 		return [
 			'url'   => \wc_get_account_endpoint_url( $section ),
 			'label' => $labels[ $section ],
 		];
+	}
+
+	/**
+	 * Name the Subscriptions page in the browser tab as its menu item and heading are: for
+	 * one subscription when the page lists one.
+	 *
+	 * @param string $title Endpoint title.
+	 * @return string
+	 */
+	public static function subscriptions_endpoint_title( $title ) {
+		if ( __( 'Subscriptions', 'woocommerce-subscriptions' ) === $title && self::lists_one_subscription() ) {
+			return __( 'Subscription', 'newspack-plugin' );
+		}
+		return $title;
+	}
+
+	/**
+	 * Whether the reader has one subscription to list, so the Subscriptions page is named
+	 * for it.
+	 *
+	 * @return bool
+	 */
+	private static function lists_one_subscription(): bool {
+		$user_id = \get_current_user_id();
+		return (bool) My_Account_Donations::get_single_subscription( $user_id ) || My_Account_Gift_Subscriptions::lists_one_subscription( $user_id );
 	}
 
 	/**
@@ -1810,6 +1836,7 @@ class My_Account_UI_V1 {
 			'completed'      => 'published',
 			'cancelled'      => 'notAllowed',
 			'expired'        => 'notAllowed',
+			'ended'          => 'notAllowed',
 			'failed'         => Newspack_UI::get_notice_icons()['warning'],
 			'pending-cancel' => 'scheduled',
 			'refunded'       => 'published',
@@ -1843,7 +1870,7 @@ class My_Account_UI_V1 {
 	 * @param string $icon     A `Newspack_UI_Icons` icon name.
 	 * @param string $label    Label to show.
 	 */
-	private static function print_status( string $modifier, string $icon, string $label ): void {
+	public static function print_status( string $modifier, string $icon, string $label ): void {
 		?>
 		<span class="newspack-ui__status<?php echo $modifier ? ' newspack-ui__status--' . esc_attr( $modifier ) : ''; ?>"><?php Newspack_UI_Icons::print_svg( $icon ); ?><?php echo esc_html( $label ); ?></span>
 		<?php

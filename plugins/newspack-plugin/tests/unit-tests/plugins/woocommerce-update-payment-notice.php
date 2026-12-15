@@ -5,6 +5,7 @@
  * @package Newspack\Tests
  */
 
+use Newspack\Gift_Subscriptions;
 use Newspack\My_Account_Alerts;
 use Newspack\My_Account_Donations;
 use Newspack\Reader_Activation;
@@ -1129,6 +1130,49 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 		$wp->query_vars                           = $query_vars;
 		$GLOBALS['newspack_test_is_account_page'] = false;
 		return $wc_mock_notices;
+	}
+
+	/**
+	 * A gift its giver hasn't paid for is raised by the payment alert, so the queued
+	 * notice about an inactive subscription never repeats it, even when another alert
+	 * leads the page.
+	 */
+	public function test_unpaid_gift_leaves_its_alert_to_the_alerts() {
+		global $wc_mock_notices;
+		$customer_id = $this->make_current_customer();
+		$product     = wc_create_mock_product(
+			[
+				'id'   => 4243,
+				'name' => 'Newsroom Pro',
+			]
+		);
+		$this->make_failed_renewal_subscription( $customer_id, $product->get_id() );
+		$order = new WC_Order(
+			[
+				'status'      => 'pending',
+				'total'       => 8,
+				'customer_id' => $customer_id,
+			]
+		);
+		$gift  = wcs_create_subscription(
+			[
+				'customer_id'      => $customer_id,
+				'status'           => 'pending',
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'needs_payment'    => true,
+				'products'         => [ $product->get_id() ],
+				'items'            => [ $this->make_line_item( $product->get_id() ) ],
+				'parent_order'     => $order,
+				'parent_id'        => $order->get_id(),
+				'meta'             => [ Gift_Subscriptions::META_GIFT => '1' ],
+			]
+		);
+		\WCS_Gifting::$recipients[ $gift->get_id() ] = $customer_id + 1000;
+		Gift_Subscriptions::flush_cache();
+
+		$wc_mock_notices = [];
+		$this->assertSame( [], $this->queued_notices_at( 'edit-account', '' ), 'The alerts carry both payments.' );
 	}
 
 	/**

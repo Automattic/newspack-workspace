@@ -189,10 +189,13 @@ class WooCommerce_Update_Payment_Notice {
 			if ( ! $subscription->has_status( self::NOTICE_RECOVERABLE_STATUSES ) ) {
 				continue;
 			}
-			if ( ! $subscription->needs_payment() ) {
+			if ( ! $subscription->needs_payment() || Gift_Subscriptions::is_waiting( $subscription ) ) {
 				continue;
 			}
 			if ( My_Account_Subscriptions::shows_payment_notice_on_current_page( $subscription ) || My_Account_Alerts::page_shows_payment( $subscription ) ) {
+				continue;
+			}
+			if ( Gift_Subscriptions::is_giver( $subscription, (int) wp_get_current_user()->ID ) && My_Account_Alerts::is_enabled() && My_Account_Alerts::is_available() ) {
 				continue;
 			}
 
