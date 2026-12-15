@@ -49,7 +49,8 @@ const progressText = ( percentage: number ) =>
 	);
 
 // CheckboxControl gives its help text the ID `${ id }__help`, and an aria-describedby
-// passed to it replaces that reference, so the checkbox gets one only with the notice.
+// passed to it replaces that reference. So the checkbox gets its own aria-describedby
+// only while the notice shows, naming the help text again beside the warning.
 const PRINT_ONLY_ID = 'newspack-export-readers-print-only';
 const PRINT_ONLY_WARNING_ID = `${ PRINT_ONLY_ID }__warning`;
 

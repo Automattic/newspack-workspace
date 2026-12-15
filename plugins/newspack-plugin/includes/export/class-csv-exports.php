@@ -171,9 +171,9 @@ final class CSV_Exports {
 	 * Both the PHP subscriptions dialog and the Readers screen's React dialog
 	 * read this, so the two can't drift apart.
 	 *
-	 * `printProducts` says whether any product is print, and, while none is,
+	 * `printProducts` says whether any product is print. While none is, it also
 	 * lists the shipping products nobody marked, for the notice both dialogs
-	 * show then.
+	 * show in that state.
 	 * It costs a query over the store's products, so it is computed only when
 	 * this is called, and only the screens that render one of those dialogs
 	 * call it: the subscriptions list, and the Readers screen for a user who
