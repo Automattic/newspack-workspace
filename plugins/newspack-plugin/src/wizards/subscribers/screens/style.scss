@@ -331,12 +331,29 @@
 	display: grid;
 	gap: var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10});
 	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+
+	@media ( max-width: wp-breakpoints.$break-small ) {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }
 
 .newspack-subscribers__account-compare-arrow {
 	align-self: center;
 	color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
-	display: flex;
+	display: grid;
+	justify-self: center;
+
+	@media ( max-width: wp-breakpoints.$break-small ) {
+		transform: rotate(90deg);
+
+		[dir="rtl"] & {
+			transform: rotate(-90deg);
+		}
+
+		&:empty {
+			display: none;
+		}
+	}
 }
 
 .newspack-subscribers__account-card-label {
