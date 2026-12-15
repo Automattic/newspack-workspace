@@ -890,9 +890,9 @@ final class CSV_Exports {
 		if ( 'readers' === $type ) {
 			// The Readers screen's route bounds and checks these filters, and the
 			// export takes the same ones, so it holds them to the same rules.
-			$valid = Subscribers_Wizard::validate_list_params( $list_params );
-			if ( \is_wp_error( $valid ) ) {
-				\wp_send_json_error( [ 'message' => $valid->get_error_message() ], 400 );
+			$list_params = Subscribers_Wizard::prepare_list_params( $list_params );
+			if ( \is_wp_error( $list_params ) ) {
+				\wp_send_json_error( [ 'message' => $list_params->get_error_message() ], 400 );
 			}
 		}
 		$exporter->set_list_params( $list_params );

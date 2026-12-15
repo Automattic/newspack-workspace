@@ -8,6 +8,7 @@
 use Newspack\Capabilities;
 use Newspack\CSV_Exports;
 use Newspack\Readers_CSV_Exporter;
+use Newspack\Subscribers_Wizard;
 
 require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
 
@@ -520,6 +521,25 @@ class Newspack_Test_CSV_Export_Handlers extends WP_UnitTestCase {
 			]
 		);
 		$this->assertTrue( $within_rules['success'], 'Filters within the rules still export.' );
+	}
+
+	/**
+	 * The export reads the filters in the shape the screen's route gives them,
+	 * so a comma-separated list filters by each name in it rather than by one
+	 * name that holds the commas.
+	 */
+	public function test_readers_export_filters_take_the_route_shape() {
+		$prepared = Subscribers_Wizard::prepare_list_params(
+			[
+				'plan'    => 'Gold,Silver',
+				'support' => 'active',
+			]
+		);
+		$this->assertSame( [ 'Gold', 'Silver' ], $prepared['plan'] );
+		$this->assertSame( [ 'active' ], $prepared['support'] );
+
+		$refused = Subscribers_Wizard::prepare_list_params( [ 'support' => 'active,no-such-support' ] );
+		$this->assertWPError( $refused, 'Each name in a comma-separated list meets the rules.' );
 	}
 
 	/**

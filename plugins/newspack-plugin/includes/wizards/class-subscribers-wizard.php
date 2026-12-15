@@ -486,7 +486,7 @@ class Subscribers_Wizard extends Wizard {
 	 * paging, with the bounds and allowed values each must meet.
 	 *
 	 * The Readers export takes the same filters through admin-ajax, so it holds
-	 * them to these rules too (see validate_list_params()).
+	 * them to these rules too (see prepare_list_params()).
 	 *
 	 * @return array<string,array> Arg definitions keyed by param.
 	 */
@@ -581,23 +581,30 @@ class Subscribers_Wizard extends Wizard {
 	}
 
 	/**
-	 * Check the Readers screen's params against the /subscribers route's rules,
-	 * for a caller that takes them some other way.
+	 * Validate and sanitize the Readers screen's params by the /subscribers
+	 * route's rules, for a caller that takes them some other way.
+	 *
+	 * Runs them through a REST request carrying the route's args, so each
+	 * param meets exactly the checks and gets exactly the shape the route
+	 * gives it: a comma-separated list becomes an array, for one.
 	 *
 	 * @param array $params The screen's params.
-	 * @return true|\WP_Error True, or the error for the first param that breaks a rule.
+	 * @return array|\WP_Error The params as the route would see them, or the error naming those that break a rule.
 	 */
-	public static function validate_list_params( array $params ) {
-		foreach ( self::subscribers_route_args() as $param => $arg ) {
-			if ( ! array_key_exists( $param, $params ) ) {
-				continue;
-			}
-			$valid = rest_validate_value_from_schema( $params[ $param ], $arg, $param );
-			if ( is_wp_error( $valid ) ) {
-				return $valid;
-			}
+	public static function prepare_list_params( array $params ) {
+		$request = new \WP_REST_Request( 'GET' );
+		$request->set_attributes( [ 'args' => self::subscribers_route_args() ] );
+		$request->set_query_params( $params );
+
+		$valid = $request->has_valid_params();
+		if ( is_wp_error( $valid ) ) {
+			return $valid;
 		}
-		return true;
+		$sanitized = $request->sanitize_params();
+		if ( is_wp_error( $sanitized ) ) {
+			return $sanitized;
+		}
+		return $request->get_query_params();
 	}
 
 	/**
