@@ -410,7 +410,7 @@ class Newspack_Test_CSV_Exports extends WP_UnitTestCase {
 		$modal = $this->render_subscriptions_modal();
 		$this->assertStringContainsString( 'name="print_only"', $modal );
 		$this->assertStringContainsString( 'aria-describedby="newspack-csv-export-modal-subscriptions-print-only-desc"', $modal );
-		$this->assertStringNotContainsString( 'Print Weekly', $modal );
+		$this->assertStringNotContainsString( 'newspack-csv-export-modal__print-notice', $modal );
 	}
 
 	/**
