@@ -376,6 +376,7 @@ class Edit extends Component< HomepageArticlesProps > {
 						! specificMode && (
 							<SelectControl
 								label={ __( 'Pagination', 'newspack-blocks' ) }
+								help={ isPagedByTemplate ? __( 'Ignored when the template has a Pagination block.', 'newspack-blocks' ) : undefined }
 								value={ pagination }
 								options={ paginationOptions }
 								onChange={ ( value: string ) =>
