@@ -60,7 +60,7 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 	// The last progress step read out, so each step updates the text but not every one is spoken.
 	const announced = useRef( 0 );
 	// The notice replaces the focused Export button, so focus moves to the notice itself,
-	// which reads it out as content.
+	// which reads it out as content. If focus has gone elsewhere by then, it's spoken instead.
 	const {
 		wrapperProps: noticeWrapperProps,
 		registerSubmit,
