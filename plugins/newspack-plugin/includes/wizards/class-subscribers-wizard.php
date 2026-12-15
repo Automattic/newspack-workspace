@@ -576,8 +576,9 @@ class Subscribers_Wizard extends Wizard {
 	 *
 	 * Names, not IDs: the `plan` filter on /subscribers matches display names, the
 	 * names the Subscription column shows. Group and individual plans alike show
-	 * their product's name (see Subscribers_Filters::group_plan_name()). Names are deduplicated, so the
-	 * groups sold on one product are one option matching the members of all of them.
+	 * their product's name (see Subscribers_Filters::group_plan_name()). Names are
+	 * deduplicated, so the groups sold on one product are one option matching the
+	 * members of all of them.
 	 *
 	 * The contract every option has to meet — pinned by a round-trip test — is that
 	 * filtering on it returns the readers whose Subscription column shows it. It is
@@ -585,12 +586,12 @@ class Subscribers_Wizard extends Wizard {
 	 *
 	 * Scope: the plans the site currently offers, plus the plan of every group,
 	 * plus the plans readers hold on other network sites. Those come from the
-	 * network index (see Subscribers_Filters::network_subscription_index()), which every request to
-	 * this endpoint reads again. A reader can still hold a plan that isn't listed —
-	 * one whose product has since been unpublished or deleted — because the
-	 * alternative, deriving the list from the subscriptions themselves, means
-	 * scanning every subscription on the site on each load of the list. Tracked as
-	 * a follow-up rather than solved here.
+	 * network index (see Subscribers_Filters::network_subscription_index()), which
+	 * every request to this endpoint reads again. A reader can still hold a plan
+	 * that isn't listed — one whose product has since been unpublished or deleted —
+	 * because the alternative, deriving the list from the subscriptions themselves,
+	 * means scanning every subscription on the site on each load of the list.
+	 * Tracked as a follow-up rather than solved here.
 	 * Donation products are left out when WooCommerce takes the donations: those
 	 * subscriptions show in the Donation column instead.
 	 *
@@ -638,13 +639,15 @@ class Subscribers_Wizard extends Wizard {
 	 * The names of the site's published subscription products, variations included.
 	 *
 	 * Variations are listed alongside their parent because a subscription bought on
-	 * a variation resolves to that variation (see Subscribers_Filters::individual_plan_name(), via
+	 * a variation resolves to that variation (see
+	 * Subscribers_Filters::individual_plan_name(), via
 	 * wcs_get_canonical_product_id) and so displays the variation's name — listing
 	 * only the parent would leave that plan visible in the list but unfilterable.
 	 *
 	 * Restricted to published products to match the filter's other half:
-	 * Subscribers_Filters::product_ids_for_names() resolves a name back to `publish` products only, so an
-	 * unpublished product's name would be an option that matches nobody.
+	 * Subscribers_Filters::product_ids_for_names() resolves a name back to
+	 * `publish` products only, so an unpublished product's name would be an option
+	 * that matches nobody.
 	 *
 	 * @return string[] Product names, in no particular order and possibly duplicated.
 	 */
@@ -667,13 +670,13 @@ class Subscribers_Wizard extends Wizard {
 		);
 		foreach ( $products as $product ) {
 			// A variable subscription's own name is never what a row displays:
-			// Subscribers_Filters::individual_plan_name() resolves through wcs_get_canonical_product_id() to
-			// the variation, so a subscription on "Digital - Annual" shows that, not
-			// "Digital". Offering the parent name would match those subscriptions
-			// (WooCommerce's product filter matches a variation line item's parent
-			// _product_id) and return rows whose Subscription column shows something
-			// else — the round-trip this endpoint promises. Only its variations are
-			// listed, below.
+			// Subscribers_Filters::individual_plan_name() resolves through
+			// wcs_get_canonical_product_id() to the variation, so a subscription on
+			// "Digital - Annual" shows that, not "Digital". Offering the parent name
+			// would match those subscriptions (WooCommerce's product filter matches
+			// a variation line item's parent _product_id) and return rows whose
+			// Subscription column shows something else — the round-trip this
+			// endpoint promises. Only its variations are listed, below.
 			if ( ! $product->is_type( 'variable-subscription' ) ) {
 				$names[] = (string) $product->get_name();
 				continue;
@@ -692,10 +695,11 @@ class Subscribers_Wizard extends Wizard {
 				}
 				// get_children() returns private variations as well as published ones,
 				// and unchecking "Enabled" on a variation is how a publisher retires a
-				// tier while existing subscribers keep it. Subscribers_Filters::product_ids_for_names()
-				// resolves names against published products only, so listing a retired
-				// variation here would offer the admin a plan they can see in the rows
-				// below and then tell them nobody holds it.
+				// tier while existing subscribers keep it.
+				// Subscribers_Filters::product_ids_for_names() resolves names against
+				// published products only, so listing a retired variation here would
+				// offer the admin a plan they can see in the rows below and then tell
+				// them nobody holds it.
 				if ( 'publish' !== $variation->get_status() ) {
 					continue;
 				}
@@ -2117,7 +2121,8 @@ class Subscribers_Wizard extends Wizard {
 	/**
 	 * A reader's group memberships: the groups they own, manage or belong to.
 	 * Each entry carries `plan`, the group's own name, and `planName`, the plan its
-	 * members subscribe to (Subscribers_Filters::group_plan_name()), which the Subscription column shows.
+	 * members subscribe to (Subscribers_Filters::group_plan_name()), which the
+	 * Subscription column shows.
 	 *
 	 * Resolves only this user's groups, never the site's: a site can hold
 	 * thousands of them.
@@ -2250,16 +2255,18 @@ class Subscribers_Wizard extends Wizard {
 	 *
 	 * It is re-encoded in these places, each of which must be changed in step or
 	 * the endpoint's filters will contradict the badge and column they filter on:
-	 *   - Subscribers_Filters::customer_ids_for_statuses() — the endpoint's `status` filter.
-	 *   - Subscribers_Filters::customer_ids_for_plans() and customer_ids_for_complimentary() —
-	 *     the `plan` and `access` filters, which drop a cancelled plan the same way, donations aside.
+	 *   - Subscribers_Filters::customer_ids_for_statuses() — the endpoint's
+	 *     `status` filter.
+	 *   - Subscribers_Filters::customer_ids_for_plans() and
+	 *     customer_ids_for_complimentary() — the `plan` and `access` filters,
+	 *     which drop a cancelled plan the same way, donations aside.
 	 *   - displayStatuses() in src/wizards/subscribers/status.js — the row's
 	 *     status badges.
 	 *   - visiblePlanEntries in src/wizards/subscribers/screens/SubscriberList.jsx
 	 *     — the Subscription column, donations aside.
 	 *
-	 * Network subscriptions feed the rule too; Subscribers_Filters' customer_ids_for_*() mirror them
-	 * through the network index.
+	 * Network subscriptions feed the rule too; Subscribers_Filters'
+	 * customer_ids_for_*() mirror them through the network index.
 	 *
 	 * @param array $subscriptions Individual subscription entries.
 	 * @param array $groups        Group membership entries.
