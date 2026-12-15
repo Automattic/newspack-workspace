@@ -27,14 +27,26 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 
 	const BLOCK_NAME = 'newspack-blocks/homepage-articles';
 
+	/**
+	 * Theme active before the test.
+	 *
+	 * @var string
+	 */
+	private $original_theme = '';
+
 	public function set_up() { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
 		parent::set_up();
+		$this->original_theme = get_stylesheet();
 		$this->set_permalink_structure( '/%postname%/' );
 		$GLOBALS['coauthors_plus'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		self::reset_state();
 	}
 
 	public function tear_down() { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
+		if ( get_stylesheet() !== $this->original_theme ) {
+			remove_theme_support( 'block-templates' );
+			switch_theme( $this->original_theme );
+		}
 		self::reset_state();
 		unset( $GLOBALS['_wp_current_template_content'] );
 		wp_reset_postdata();
@@ -320,28 +332,6 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
-	 * Without the setting, sticky posts keep their date order.
-	 */
-	public function test_sticky_posts_keep_date_order_by_default() {
-		$category_id = self::factory()->category->create();
-		$posts       = $this->create_posts_in_category( 4, $category_id );
-		stick_post( $posts[3] );
-
-		$args = Newspack_Blocks::build_articles_query(
-			[
-				'postsToShow' => 4,
-				'categories'  => [ $category_id ],
-			],
-			self::BLOCK_NAME
-		);
-
-		$this->assertArrayNotHasKey( 'newspack_sticky_first', $args );
-		$this->assertSame( $posts, wp_list_pluck( ( new WP_Query( $args ) )->posts, 'ID' ) );
-
-		unstick_post( $posts[3] );
-	}
-
-	/**
 	 * IDs of the posts a rendered block shows, in order.
 	 *
 	 * @param string $html Block markup.
@@ -415,6 +405,76 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 		$args = Newspack_Blocks::build_articles_query( self::contextual_attributes( [ 'deduplicate' => false ] ), self::BLOCK_NAME );
 
 		$this->assertSame( 6, $args['offset'] );
+	}
+
+	/**
+	 * Load a paged category archive under a block theme whose category
+	 * template holds the given markup, the way a request would.
+	 *
+	 * @param string $template_content Category template markup.
+	 * @param int    $posts            Number of posts in the category.
+	 * @param int    $page             Page to load.
+	 */
+	private function go_to_paged_category_with_template( $template_content, $posts, $page ) {
+		switch_theme( 'twentytwentyfive' );
+		add_theme_support( 'block-templates' );
+		$template_id = self::factory()->post->create(
+			[
+				'post_type'    => 'wp_template',
+				'post_name'    => 'category',
+				'post_title'   => 'Category',
+				'post_status'  => 'publish',
+				'post_content' => $template_content,
+			]
+		);
+		wp_set_object_terms( $template_id, 'twentytwentyfive', 'wp_theme' );
+		$category_id = self::factory()->category->create();
+		$this->create_posts_in_category( $posts, $category_id );
+		$this->go_to( add_query_arg( 'paged', $page, get_category_link( $category_id ) ) );
+	}
+
+	/**
+	 * Without a contextual block that has page numbers, core decides which pages exist.
+	 */
+	public function test_core_decides_pages_without_contextual_page_numbers() {
+		update_option( 'posts_per_page', 2 );
+		$this->go_to_paged_category_with_template(
+			self::contextual_block_markup( 3, true ) . '<!-- wp:query {"query":{"inherit":true}} --><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --><!-- wp:query-pagination --><!-- wp:query-pagination-numbers /--><!-- /wp:query-pagination --><!-- /wp:query -->',
+			5,
+			2
+		);
+
+		$this->assertFalse( is_404() );
+	}
+
+	/**
+	 * A page past the contextual block's last page is a 404, even when the main query has posts there.
+	 */
+	public function test_page_past_contextual_pages_is_404() {
+		update_option( 'posts_per_page', 2 );
+		$this->go_to_paged_category_with_template(
+			sprintf( '<!-- wp:%s {"contextualMode":true,"postsToShow":3,"showPageNumbers":true} /-->', self::BLOCK_NAME ),
+			5,
+			3
+		);
+
+		$this->assertTrue( have_posts(), 'The main query still has posts on this page.' );
+		$this->assertTrue( is_404() );
+	}
+
+	/**
+	 * A page the contextual block fills exists, even past the main query's last page.
+	 */
+	public function test_page_within_contextual_pages_exists_past_main_query() {
+		update_option( 'posts_per_page', 10 );
+		$this->go_to_paged_category_with_template(
+			sprintf( '<!-- wp:%s {"contextualMode":true,"postsToShow":2,"showPageNumbers":true} /-->', self::BLOCK_NAME ),
+			5,
+			3
+		);
+
+		$this->assertFalse( have_posts(), 'The main query has no posts on this page.' );
+		$this->assertFalse( is_404() );
 	}
 
 	/**

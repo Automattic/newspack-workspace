@@ -32,6 +32,11 @@ class Newspack_Blocks_Contextual_Query {
 	const DEDUP_MARKER = 'contextual';
 
 	/**
+	 * Transient that caches whether the site uses contextual page numbers.
+	 */
+	const PAGE_NUMBERS_FLAG = 'newspack_blocks_contextual_page_numbers';
+
+	/**
 	 * Whether a contextual block has shown posts in this request.
 	 *
 	 * @return bool
@@ -60,6 +65,72 @@ class Newspack_Blocks_Contextual_Query {
 	 */
 	public static function init() {
 		add_filter( 'pre_handle_404', [ __CLASS__, 'handle_404' ], 10, 2 );
+		foreach ( [ 'save_post_wp_template', 'save_post_wp_template_part', 'save_post_wp_block', 'deleted_post', 'switch_theme', 'upgrader_process_complete' ] as $hook ) {
+			add_action( $hook, [ __CLASS__, 'forget_page_numbers_flag' ] );
+		}
+	}
+
+	/**
+	 * Whether any template, template part or synced pattern of the site holds a
+	 * contextual block with page numbers. A cheap check that lets paged
+	 * requests skip resolving their template.
+	 *
+	 * @return bool
+	 */
+	public static function site_has_page_numbers() {
+		$cached = get_transient( self::PAGE_NUMBERS_FLAG );
+		if ( is_array( $cached ) && ( $cached['theme'] ?? '' ) === get_stylesheet() ) {
+			return (bool) $cached['value'];
+		}
+
+		$found = false;
+		if ( function_exists( 'get_block_templates' ) ) {
+			foreach ( [ 'wp_template', 'wp_template_part' ] as $type ) {
+				foreach ( get_block_templates( [], $type ) as $template ) {
+					if ( self::content_has_page_numbers( (string) $template->content ) ) {
+						$found = true;
+						break 2;
+					}
+				}
+			}
+		}
+		if ( ! $found ) {
+			global $wpdb;
+			$found = (bool) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->prepare(
+					"SELECT ID FROM {$wpdb->posts} WHERE post_type = 'wp_block' AND post_status = 'publish' AND post_content LIKE %s AND post_content LIKE %s LIMIT 1",
+					'%' . $wpdb->esc_like( '"contextualMode":true' ) . '%',
+					'%' . $wpdb->esc_like( '"showPageNumbers":true' ) . '%'
+				)
+			);
+		}
+
+		set_transient(
+			self::PAGE_NUMBERS_FLAG,
+			[
+				'theme' => get_stylesheet(),
+				'value' => $found,
+			],
+			DAY_IN_SECONDS
+		);
+		return $found;
+	}
+
+	/**
+	 * Whether block markup may hold a contextual block with page numbers.
+	 *
+	 * @param string $content Block markup.
+	 * @return bool
+	 */
+	private static function content_has_page_numbers( string $content ): bool {
+		return false !== strpos( $content, '"contextualMode":true' ) && false !== strpos( $content, '"showPageNumbers":true' );
+	}
+
+	/**
+	 * Drop the cached answer of self::site_has_page_numbers().
+	 */
+	public static function forget_page_numbers_flag() {
+		delete_transient( self::PAGE_NUMBERS_FLAG );
 	}
 
 	/**
@@ -490,6 +561,65 @@ class Newspack_Blocks_Contextual_Query {
 	}
 
 	/**
+	 * Page shares a contextual block pages by: those of every deduplicating
+	 * contextual block, or its own number of posts when it allows duplicates.
+	 *
+	 * @param array      $attributes Block attributes.
+	 * @param array|null $blocks     Contextual blocks of the template; defaults to the current one.
+	 * @return array{first: int, later: int}
+	 */
+	public static function get_paging_shares( array $attributes, ?array $blocks = null ): array {
+		if ( Newspack_Blocks::should_deduplicate_block( $attributes ) ) {
+			return self::get_page_shares( $attributes, $blocks );
+		}
+		$own = max( 1, (int) ( $attributes['postsToShow'] ?? 3 ) );
+		return [
+			'first' => $own,
+			'later' => $own,
+		];
+	}
+
+	/**
+	 * Number of posts a contextual block's query matches, through the same
+	 * query builder and filters as the block itself.
+	 *
+	 * @param array $attributes Block attributes, with defaults.
+	 * @return int
+	 */
+	public static function count_matching_posts( array $attributes ): int {
+		global $newspack_blocks_all_specific_posts_ids;
+		$specific_posts_ids = $newspack_blocks_all_specific_posts_ids;
+
+		$block_name = apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' );
+		$args       = array_merge(
+			Newspack_Blocks::build_articles_query( $attributes, $block_name ),
+			[
+				'offset'         => 0,
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+				'no_found_rows'  => false,
+			]
+		);
+		unset( $args['newspack_sticky_first'] );
+		$count = new WP_Query( $args );
+
+		$newspack_blocks_all_specific_posts_ids = $specific_posts_ids; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		return (int) $count->found_posts;
+	}
+
+	/**
+	 * Attributes of a parsed block, with the block's defaults filled in.
+	 *
+	 * @param array $attributes Parsed attributes.
+	 * @return array
+	 */
+	private static function with_default_attributes( array $attributes ): array {
+		$block_name = apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' );
+		$block_type = WP_Block_Type_Registry::get_instance()->get_registered( $block_name );
+		return $block_type ? $block_type->prepare_attributes_for_render( $attributes ) : $attributes;
+	}
+
+	/**
 	 * Paging of a contextual block on the current page.
 	 *
 	 * A deduplicating block pages with the others; a block that allows
@@ -499,22 +629,11 @@ class Newspack_Blocks_Contextual_Query {
 	 * @return array{shares: array, page_start: int, page_end: int, offset: int}
 	 */
 	public static function get_block_paging( $attributes ) {
-		$page = self::get_current_page();
-		if ( Newspack_Blocks::should_deduplicate_block( $attributes ) ) {
-			$shares = self::get_page_shares( $attributes );
-			$start  = self::get_page_start( $page, $shares );
-			$offset = $start + self::$rendered_count;
-			$end    = $start + ( $page > 1 ? $shares['later'] : $shares['first'] );
-		} else {
-			$own    = max( 1, (int) ( $attributes['postsToShow'] ?? 3 ) );
-			$shares = [
-				'first' => $own,
-				'later' => $own,
-			];
-			$start  = ( $page - 1 ) * $own;
-			$offset = $start;
-			$end    = $start + $own;
-		}
+		$page   = self::get_current_page();
+		$shares = self::get_paging_shares( $attributes );
+		$start  = self::get_page_start( $page, $shares );
+		$offset = $start + ( Newspack_Blocks::should_deduplicate_block( $attributes ) ? self::$rendered_count : 0 );
+		$end    = $start + ( $page > 1 ? $shares['later'] : $shares['first'] );
 		return [
 			'shares'     => $shares,
 			'page_start' => $start,
@@ -556,7 +675,8 @@ class Newspack_Blocks_Contextual_Query {
 	/**
 	 * Contextual Content Loop blocks of the current block template, in document order.
 	 *
-	 * @return array[] Each with `postsToShow` (int), `deduplicate` (bool) and `hideOnPaged` (bool).
+	 * @return array[] Each with `postsToShow` (int), `deduplicate` (bool), `hideOnPaged` (bool),
+	 *                 `showPageNumbers` (bool) and the block's `attributes`.
 	 */
 	public static function get_template_blocks() {
 		global $_wp_current_template_content;
@@ -589,9 +709,11 @@ class Newspack_Blocks_Contextual_Query {
 			$attrs = $block['attrs'] ?? [];
 			if ( $block_name === $block['blockName'] && self::is_contextual( $attrs ) ) {
 				$found[] = [
-					'postsToShow' => max( 1, (int) ( $attrs['postsToShow'] ?? 3 ) ),
-					'deduplicate' => (bool) Newspack_Blocks::should_deduplicate_block( $attrs ),
-					'hideOnPaged' => self::hides_on_paged( $attrs ),
+					'postsToShow'     => max( 1, (int) ( $attrs['postsToShow'] ?? 3 ) ),
+					'deduplicate'     => (bool) Newspack_Blocks::should_deduplicate_block( $attrs ),
+					'hideOnPaged'     => self::hides_on_paged( $attrs ),
+					'showPageNumbers' => self::shows_page_numbers( $attrs ),
+					'attributes'      => $attrs,
 				];
 			}
 			$referenced = self::get_referenced_content( $block );
@@ -686,10 +808,10 @@ class Newspack_Blocks_Contextual_Query {
 	 * Decide whether a paged archive URL is a 404 from its contextual blocks.
 	 *
 	 * Core decides from the main query, which pages by the Reading setting. When
-	 * the template holds contextual Content Loop blocks, its pages are made of
-	 * those blocks' posts instead: /page/N/ exists while they still have posts
-	 * to show there, whatever the main query holds, and is a 404 once they run
-	 * out.
+	 * the template holds a contextual Content Loop block with page numbers, its
+	 * pages are made of the contextual blocks' posts instead: /page/N/ exists
+	 * while that block still has a page N, whatever the main query holds, and
+	 * is a 404 once it runs out. Any other template is left to core.
 	 *
 	 * @param bool     $preempt  Whether to short-circuit core's 404 handling.
 	 * @param WP_Query $wp_query Main query.
@@ -708,31 +830,24 @@ class Newspack_Blocks_Contextual_Query {
 			return $preempt;
 		}
 
-		$blocks = self::resolve_template_blocks();
-		if ( empty( $blocks ) ) {
+		if ( ! self::site_has_page_numbers() ) {
 			return $preempt;
 		}
 
-		$shares = self::get_page_shares( null, $blocks );
+		$blocks       = self::resolve_template_blocks();
+		$paging_block = null;
+		foreach ( $blocks as $block ) {
+			if ( $block['showPageNumbers'] ) {
+				$paging_block = $block;
+			}
+		}
+		if ( ! $paging_block ) {
+			return $preempt;
+		}
 
-		$context = self::get_request_context();
-		$count   = new WP_Query(
-			array_merge(
-				self::query_args_from_context( $context ),
-				[
-					'post_type'           => Newspack_Blocks::filter_viewable_post_types( $context['post_type'] ?? [ 'post' ] ),
-					'post_status'         => 'publish',
-					'posts_per_page'      => 1,
-					'fields'              => 'ids',
-					'ignore_sticky_posts' => true,
-					'has_password'        => false,
-					'suppress_filters'    => false,
-				]
-			)
-		);
-
-		$page = max( 1, (int) $wp_query->get( 'paged' ) );
-		if ( $page <= self::count_pages( (int) $count->found_posts, $shares ) ) {
+		$attributes = self::with_default_attributes( $paging_block['attributes'] );
+		$page       = max( 1, (int) $wp_query->get( 'paged' ) );
+		if ( $page <= self::count_pages( self::count_matching_posts( $attributes ), self::get_paging_shares( $attributes, $blocks ) ) ) {
 			return $wp_query->have_posts() ? $preempt : true;
 		}
 
