@@ -140,6 +140,11 @@ class Newspack_Blocks_Caching {
 	 * @return bool True if block should be cached. False otherwise.
 	 */
 	protected static function should_cache_block( $block_data ) {
+		$attributes = $block_data['attrs'] ?? [];
+		// The cache is keyed by attributes alone, but these blocks change with the page being viewed.
+		if ( Newspack_Blocks_Contextual_Query::is_contextual( $attributes ) || Newspack_Blocks_Contextual_Query::hides_on_paged( $attributes ) ) {
+			return false;
+		}
 		return in_array( $block_data['blockName'], self::get_cacheable_blocks_names(), true );
 	}
 

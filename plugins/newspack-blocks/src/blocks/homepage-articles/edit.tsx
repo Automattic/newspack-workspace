@@ -27,6 +27,7 @@ import {
 	PanelBody,
 	Placeholder,
 	RangeControl,
+	SelectControl,
 	Spinner,
 	Toolbar,
 	ToggleControl,
@@ -211,7 +212,7 @@ class Edit extends Component< HomepageArticlesProps > {
 	};
 
 	renderInspectorControls = () => {
-		const { attributes, setAttributes } = this.props;
+		const { attributes, setAttributes, isTemplateEditor } = this.props;
 
 		const {
 			authors,
@@ -245,6 +246,10 @@ class Edit extends Component< HomepageArticlesProps > {
 			postLayout,
 			mediaPosition,
 			specificMode,
+			contextualMode,
+			showPageNumbers,
+			hideOnPaged,
+			stickyFirst,
 			tags,
 			tagExclusions,
 			categoryExclusions,
@@ -276,6 +281,21 @@ class Edit extends Component< HomepageArticlesProps > {
 
 		const handleAttributeChange = ( key: HomepageArticlesAttributesKey ) => ( value: unknown ) => setAttributes( { [ key ]: value } );
 
+		const isContextual = ! specificMode && contextualMode;
+
+		let pagination = 'none';
+		if ( isContextual && showPageNumbers ) {
+			pagination = 'page-numbers';
+		} else if ( moreButton ) {
+			pagination = infiniteScroll ? 'infinite-scroll' : 'load-more';
+		}
+		const paginationOptions = [
+			{ label: __( 'None', 'newspack-blocks' ), value: 'none' },
+			{ label: __( 'Load more button', 'newspack-blocks' ), value: 'load-more' },
+			{ label: __( 'Infinite scroll', 'newspack-blocks' ), value: 'infinite-scroll' },
+			...( isContextual ? [ { label: __( 'Page numbers', 'newspack-blocks' ), value: 'page-numbers' } ] : [] ),
+		];
+
 		return (
 			<Fragment>
 				{ postLayout === 'grid' && (
@@ -296,8 +316,11 @@ class Edit extends Component< HomepageArticlesProps > {
 						numberOfItems={ postsToShow }
 						onNumberOfItemsChange={ ( _postsToShow?: number ) => setAttributes( { postsToShow: _postsToShow || 1 } ) }
 						specificMode={ specificMode }
-						onSpecificModeChange={ () => setAttributes( { specificMode: true } ) }
-						onLoopModeChange={ () => setAttributes( { specificMode: false } ) }
+						onSpecificModeChange={ () => setAttributes( { specificMode: true, contextualMode: false } ) }
+						onLoopModeChange={ () => setAttributes( { specificMode: false, contextualMode: false } ) }
+						contextualMode={ contextualMode }
+						onContextualModeChange={ () => setAttributes( { specificMode: false, contextualMode: true, hideOnPaged: true } ) }
+						enableContextual={ isTemplateEditor }
 						specificPosts={ specificPosts }
 						onSpecificPostsChange={ handleAttributeChange( 'specificPosts' ) }
 						authors={ authors }
@@ -331,28 +354,60 @@ class Edit extends Component< HomepageArticlesProps > {
 						 * which is not provided in the current implementation.
 						 * See https://github.com/Automattic/newspack-blocks/issues/306.
 						 */
-						<ToggleControl
-							label={ __( 'Show "Load more posts" button', 'newspack-blocks' ) }
+						<SelectControl
+							label={ __( 'Pagination', 'newspack-blocks' ) }
 							help={ __( 'This site is private, therefore this feature is not active.', 'newspack-blocks' ) }
+							value="none"
+							options={ [ { label: __( 'None', 'newspack-blocks' ), value: 'none' } ] }
 							disabled={ true }
+							__next40pxDefaultSize
+							__nextHasNoMarginBottom
 						/>
 					) : (
 						! specificMode && (
-							<>
-								<ToggleControl
-									label={ __( 'Show "Load more posts" button', 'newspack-blocks' ) }
-									checked={ moreButton }
-									onChange={ () => setAttributes( { moreButton: ! moreButton } ) }
-								/>
-								<ToggleControl
-									label={ __( 'Infinite scroll', 'newspack-blocks' ) }
-									checked={ infiniteScroll }
-									disabled={ ! moreButton }
-									onChange={ () => setAttributes( { infiniteScroll: ! infiniteScroll } ) }
-								/>
-							</>
+							<SelectControl
+								label={ __( 'Pagination', 'newspack-blocks' ) }
+								help={
+									'page-numbers' === pagination
+										? __(
+												'Links to the next pages of the archive. Turn this on for the last Contextual block on the page.',
+												'newspack-blocks'
+										  )
+										: undefined
+								}
+								value={ pagination }
+								options={ paginationOptions }
+								onChange={ ( value: string ) =>
+									setAttributes( {
+										moreButton: 'load-more' === value || 'infinite-scroll' === value,
+										infiniteScroll: 'infinite-scroll' === value,
+										showPageNumbers: 'page-numbers' === value,
+										...( 'page-numbers' === value ? { hideOnPaged: false } : {} ),
+									} )
+								}
+								__next40pxDefaultSize
+								__nextHasNoMarginBottom
+							/>
 						)
 					) }
+					{ ! specificMode && (
+						<ToggleControl
+							label={ __( 'Show sticky posts first', 'newspack-blocks' ) }
+							checked={ stickyFirst }
+							onChange={ () => setAttributes( { stickyFirst: ! stickyFirst } ) }
+						/>
+					) }
+					<ToggleControl
+						label={ __( 'Hide on page 2 and later', 'newspack-blocks' ) }
+						help={
+							'page-numbers' === pagination
+								? __( 'A block with page numbers shows on every page.', 'newspack-blocks' )
+								: __( 'Shows this block only on the first page of an archive.', 'newspack-blocks' )
+						}
+						checked={ hideOnPaged && 'page-numbers' !== pagination }
+						disabled={ 'page-numbers' === pagination }
+						onChange={ () => setAttributes( { hideOnPaged: ! hideOnPaged } ) }
+					/>
 				</PanelBody>
 				<PanelBody title={ __( 'Display', 'newspack-blocks' ) } className="newspack-block__panel">
 					<ToggleGroupControl
@@ -509,8 +564,12 @@ class Edit extends Component< HomepageArticlesProps > {
 						onChange={ () => setAttributes( { showDate: ! showDate } ) }
 					/>
 				</PanelBody>
-				<PostTypesPanel attributes={ attributes } setAttributes={ setAttributes } />
-				<PostStatusesPanel attributes={ attributes } setAttributes={ setAttributes } />
+				{ ! isContextual && (
+					<>
+						<PostTypesPanel attributes={ attributes } setAttributes={ setAttributes } />
+						<PostStatusesPanel attributes={ attributes } setAttributes={ setAttributes } />
+					</>
+				) }
 			</Fragment>
 		);
 	};
@@ -603,8 +662,12 @@ class Edit extends Component< HomepageArticlesProps > {
 			showCaption,
 			showCategory,
 			specificMode,
+			contextualMode,
+			showPageNumbers,
 			textAlign,
 		} = attributes;
+
+		const showPageNumbersPreview = ! specificMode && contextualMode && showPageNumbers;
 
 		const classes = classNames( blockProps.className, {
 			'is-grid': postLayout === 'grid',
@@ -738,7 +801,19 @@ class Edit extends Component< HomepageArticlesProps > {
 						{ latestPosts && latestPosts.map( post => this.renderPost( post ) ) }
 					</div>
 
-					{ ! specificMode && latestPosts && moreButton && ! isBlogPrivate() && (
+					{ showPageNumbersPreview && latestPosts && latestPosts.length > 0 && (
+						<nav className="wpnbha__pagination wp-block-query-pagination" aria-label={ __( 'Pagination', 'newspack-blocks' ) }>
+							<div className="wp-block-query-pagination-numbers">
+								<span aria-current="page" className="page-numbers current">
+									1
+								</span>
+								<span className="page-numbers">2</span>
+								<span className="page-numbers">3</span>
+							</div>
+							<span className="wp-block-query-pagination-next">{ __( 'Next', 'newspack-blocks' ) }</span>
+						</nav>
+					) }
+					{ ! specificMode && ! showPageNumbersPreview && latestPosts && moreButton && ! isBlogPrivate() && (
 						/*
 						 * The "More" button option is hidden for private sites, so we should
 						 * also hide the button in case it was previously enabled.
@@ -774,6 +849,10 @@ type DispatcherArgs = Parameters< typeof postsBlockDispatch >;
 // dispatcher keep their precise parameter types.
 export default compose(
 	withColors( { textColor: 'color' } ),
+	withSelect( select => {
+		const postType = ( select( 'core/editor' ) as { getCurrentPostType?: () => string | null } )?.getCurrentPostType?.();
+		return { isTemplateEditor: 'wp_template' === postType || 'wp_template_part' === postType };
+	} ),
 	withSelect( ( select, ownProps ) => postsBlockSelector( namespace => select( namespace ), ownProps as SelectorArgs[ 1 ] ) ),
 	withDispatch( ( dispatch, ownProps ) =>
 		postsBlockDispatch( namespace => dispatch( namespace ) as ReturnType< DispatcherArgs[ 0 ] >, ownProps as DispatcherArgs[ 1 ] )

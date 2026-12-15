@@ -100,6 +100,8 @@ declare global {
 		showExcerpt?: boolean;
 		showCaption?: boolean,
 		showCredit?: boolean,
+		contextualMode?: boolean;
+		stickyFirst?: boolean;
 	};
 
 	type Block = {
@@ -169,6 +171,10 @@ declare global {
 		customTaxonomies: Taxonomy;
 		specificPosts: string[];
 		specificMode: boolean;
+		contextualMode: boolean;
+		showPageNumbers: boolean;
+		hideOnPaged: boolean;
+		stickyFirst: boolean;
 		tagExclusions: TagId[];
 		categoryExclusions: CategoryId[];
 		customTaxonomyExclusions: Taxonomy;
@@ -225,6 +231,7 @@ declare global {
 		triggerReflow: () => void;
 		className: string;
 		isSelected: boolean;
+		isTemplateEditor?: boolean;
 		// Injected by the EditWithBlockProps wrapper via useBlockProps().
 		blockProps: { className?: string; [key: string]: unknown };
 	};

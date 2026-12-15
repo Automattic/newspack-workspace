@@ -442,6 +442,29 @@
 		}
 	}
 
+	.wpnbha__pagination {
+		align-items: center;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5em 1em;
+		justify-content: space-between;
+		margin-top: 1.5em;
+
+		.wp-block-query-pagination-numbers {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 0.5em;
+		}
+
+		.wp-block-query-pagination-next {
+			margin-inline-start: auto;
+		}
+
+		.current {
+			font-weight: bold;
+		}
+	}
+
 	// Make sure Jetpack Content Options don't affect the block.
 	.posted-on,
 	.cat-links,

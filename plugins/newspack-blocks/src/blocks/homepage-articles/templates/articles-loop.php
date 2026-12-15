@@ -18,10 +18,12 @@ call_user_func(
 
 		Newspack_Blocks::filter_excerpt( $attributes );
 
+		$dedup_source = Newspack_Blocks_Contextual_Query::is_contextual( $attributes ) ? 'contextual' : true;
+
 		while ( $article_query->have_posts() ) {
 			$article_query->the_post();
 			if ( Newspack_Blocks::should_deduplicate_block( $attributes ) ) {
-				$newspack_blocks_post_id[ get_the_ID() ] = true;
+				$newspack_blocks_post_id[ get_the_ID() ] = $dedup_source;
 			}
 			echo Newspack_Blocks::template_inc( __DIR__ . '/article.php', array( 'attributes' => $attributes ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		}

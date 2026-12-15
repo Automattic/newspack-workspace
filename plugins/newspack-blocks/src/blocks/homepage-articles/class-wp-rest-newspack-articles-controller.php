@@ -192,20 +192,32 @@ class WP_REST_Newspack_Articles_Controller extends WP_REST_Controller {
 
 		$article_query_args = Newspack_Blocks::build_articles_query( $attributes, apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' ) );
 
+		$is_contextual = Newspack_Blocks_Contextual_Query::is_contextual( $attributes );
+		$offset        = $is_contextual ? absint( $attributes['contextualOffset'] ?? 0 ) : 0;
+
 		// If using exclude_ids, don't worry about pagination. Just get the next postsToShow number of results without the excluded posts. Otherwise, use standard WP pagination.
-		$query = ! empty( $exclude_ids ) ?
-			array_merge(
+		if ( ! empty( $exclude_ids ) ) {
+			$query = array_merge(
 				$article_query_args,
 				[
-					'post__not_in' => $exclude_ids, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+					'post__not_in' => $is_contextual ? array_merge( $article_query_args['post__not_in'] ?? [], array_map( 'intval', $exclude_ids ) ) : $exclude_ids, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
 				]
-			) :
-			array_merge(
+			);
+		} elseif ( $is_contextual ) {
+			$offset += ( $page - 1 ) * max( 1, (int) $attributes['postsToShow'] );
+			$query   = $article_query_args;
+		} else {
+			$query = array_merge(
 				$article_query_args,
 				[
 					'paged' => $page,
 				]
 			);
+		}
+		if ( $is_contextual ) {
+			$query['offset']        = $offset;
+			$query['no_found_rows'] = false;
+		}
 
 		// Run Query.
 		$article_query = new WP_Query( $query );
@@ -235,7 +247,11 @@ class WP_REST_Newspack_Articles_Controller extends WP_REST_Controller {
 
 		// Provide next URL if posts remain after this response. With exclude_ids the query holds only
 		// unseen posts, so a second page means more remain; otherwise this response is page $page.
-		$show_next_button = ! empty( $exclude_ids ) ? $article_query->max_num_pages > 1 : $article_query->max_num_pages > $page;
+		if ( $is_contextual ) {
+			$show_next_button = $article_query->found_posts > $offset + $article_query->post_count;
+		} else {
+			$show_next_button = ! empty( $exclude_ids ) ? $article_query->max_num_pages > 1 : $article_query->max_num_pages > $page;
+		}
 		if ( $show_next_button ) {
 			$next_url = add_query_arg(
 				array_merge(
@@ -246,8 +262,9 @@ class WP_REST_Newspack_Articles_Controller extends WP_REST_Controller {
 						$attributes
 					),
 					[
-						'exclude_ids' => false,
-						'page'        => $next_page,
+						'exclude_ids'     => false,
+						'page'            => $next_page,
+						'contextualQuery' => $is_contextual && ! empty( $attributes['contextualQuery'] ) ? map_deep( $attributes['contextualQuery'], 'rawurlencode' ) : false,
 					]
 				),
 				rest_url( '/newspack-blocks/v1/articles' )
@@ -290,12 +307,22 @@ class WP_REST_Newspack_Articles_Controller extends WP_REST_Controller {
 			$this->attribute_schema = array_merge(
 				$block_json['attributes'],
 				[
-					'exclude_ids' => [
+					'exclude_ids'      => [
 						'type'    => 'array',
 						'default' => [],
 						'items'   => [
 							'type' => 'integer',
 						],
+					],
+					'contextualQuery'  => [
+						'type'              => 'object',
+						'default'           => [],
+						'sanitize_callback' => [ 'Newspack_Blocks_Contextual_Query', 'sanitize_context' ],
+					],
+					'contextualOffset' => [
+						'type'    => 'integer',
+						'minimum' => 0,
+						'default' => 0,
 					],
 				]
 			);

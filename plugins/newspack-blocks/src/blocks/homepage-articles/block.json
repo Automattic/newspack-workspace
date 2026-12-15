@@ -218,6 +218,22 @@
 			"type": "boolean",
 			"default": false
 		},
+		"contextualMode": {
+			"type": "boolean",
+			"default": false
+		},
+		"showPageNumbers": {
+			"type": "boolean",
+			"default": false
+		},
+		"hideOnPaged": {
+			"type": "boolean",
+			"default": false
+		},
+		"stickyFirst": {
+			"type": "boolean",
+			"default": false
+		},
 		"textColor": {
 			"type": "string",
 			"default": ""

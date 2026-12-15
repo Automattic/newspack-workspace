@@ -1,0 +1,743 @@
+<?php
+/**
+ * Contextual query mode for the Content Loop block.
+ *
+ * @package Newspack_Blocks
+ */
+
+/**
+ * Builds Content Loop queries from the page being viewed, and keeps stacked
+ * contextual blocks and the archive's /page/N/ URLs in step.
+ */
+class Newspack_Blocks_Contextual_Query {
+
+	/**
+	 * Most terms a context may carry.
+	 */
+	const MAX_TERMS = 50;
+
+	/**
+	 * Most characters kept from a search string.
+	 */
+	const MAX_SEARCH_LENGTH = 200;
+
+	/**
+	 * Posts shown so far by deduplicating contextual blocks in this request.
+	 *
+	 * @var int
+	 */
+	private static $rendered_count = 0;
+
+	/**
+	 * Contextual blocks found in the current template, keyed by a hash of its content.
+	 *
+	 * @var array<string, array>
+	 */
+	private static $template_blocks_cache = [];
+
+	/**
+	 * Add hooks.
+	 */
+	public static function init() {
+		add_filter( 'pre_handle_404', [ __CLASS__, 'handle_404' ], 10, 2 );
+	}
+
+	/**
+	 * Whether the block attributes ask for contextual mode.
+	 *
+	 * @param array $attributes Block attributes.
+	 * @return bool
+	 */
+	public static function is_contextual( $attributes ) {
+		return ! empty( $attributes['contextualMode'] ) && empty( $attributes['specificMode'] );
+	}
+
+	/**
+	 * Whether the Co-Authors Plus author taxonomy can be queried.
+	 *
+	 * @return bool
+	 */
+	private static function is_co_authors_plus_active() {
+		global $coauthors_plus;
+		return is_object( $coauthors_plus ) && method_exists( $coauthors_plus, 'get_author_term' ) && taxonomy_exists( 'author' );
+	}
+
+	/**
+	 * Context of the current request, read from the main query.
+	 *
+	 * Archives and search results give their term, author, date, search string
+	 * and post type. A single post or page gives the categories of that post and
+	 * excludes it. Anything else, including REST requests, gives an empty
+	 * context, which queries the latest posts.
+	 *
+	 * @return array Sanitized context, see self::sanitize_context().
+	 */
+	public static function get_request_context() {
+		global $wp_query;
+		if ( ! $wp_query instanceof WP_Query || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+			return [];
+		}
+
+		$context = [];
+
+		if ( $wp_query->is_singular() ) {
+			$post = $wp_query->get_queried_object();
+			if ( ! $post instanceof WP_Post ) {
+				return [];
+			}
+			$context['exclude_id'] = $post->ID;
+			if ( is_object_in_taxonomy( $post->post_type, 'category' ) ) {
+				$context['post_type'] = [ $post->post_type ];
+				$categories           = wp_get_post_categories( $post->ID );
+				if ( ! empty( $categories ) ) {
+					$context['taxonomy'] = 'category';
+					$context['terms']    = $categories;
+				}
+			}
+			return self::sanitize_context( $context );
+		}
+
+		if ( ! $wp_query->is_archive() && ! $wp_query->is_search() && ! $wp_query->is_home() ) {
+			return [];
+		}
+
+		if ( $wp_query->is_category() || $wp_query->is_tag() || $wp_query->is_tax() ) {
+			$term = $wp_query->get_queried_object();
+			if ( $term instanceof WP_Term ) {
+				$context['taxonomy']         = $term->taxonomy;
+				$context['terms']            = [ $term->term_id ];
+				$context['include_children'] = is_taxonomy_hierarchical( $term->taxonomy );
+			}
+		}
+
+		if ( $wp_query->is_author() ) {
+			$author = $wp_query->get_queried_object();
+			if ( self::is_co_authors_plus_active() && is_object( $author ) ) {
+				global $coauthors_plus;
+				$term = $coauthors_plus->get_author_term( $author );
+				if ( $term instanceof WP_Term ) {
+					$context['taxonomy'] = 'author';
+					$context['terms']    = [ $term->term_id ];
+				}
+			}
+			if ( empty( $context['taxonomy'] ) && $author instanceof WP_User ) {
+				$context['author'] = $author->ID;
+			}
+		}
+
+		if ( $wp_query->is_date() ) {
+			foreach ( [ 'year', 'monthnum', 'day' ] as $var ) {
+				$context[ $var ] = $wp_query->get( $var );
+			}
+			if ( ! empty( $wp_query->get( 'm' ) ) ) {
+				$m                   = preg_replace( '|[^0-9]|', '', (string) $wp_query->get( 'm' ) );
+				$context['year']     = substr( $m, 0, 4 );
+				$context['monthnum'] = strlen( $m ) > 5 ? substr( $m, 4, 2 ) : 0;
+				$context['day']      = strlen( $m ) > 7 ? substr( $m, 6, 2 ) : 0;
+			}
+		}
+
+		if ( $wp_query->is_search() ) {
+			$context['s'] = $wp_query->get( 's' );
+		}
+
+		$context['post_type'] = self::get_archive_post_types( $wp_query );
+
+		return self::sanitize_context( $context );
+	}
+
+	/**
+	 * Post types the main query of an archive lists.
+	 *
+	 * @param WP_Query $wp_query Main query.
+	 * @return string[]
+	 */
+	private static function get_archive_post_types( $wp_query ) {
+		$post_type = $wp_query->get( 'post_type' );
+		if ( ! empty( $post_type ) && 'any' !== $post_type ) {
+			return (array) $post_type;
+		}
+		if ( $wp_query->is_search() ) {
+			return array_values( get_post_types( [ 'exclude_from_search' => false ] ) );
+		}
+		if ( $wp_query->is_tax() ) {
+			$term     = $wp_query->get_queried_object();
+			$taxonomy = $term instanceof WP_Term ? get_taxonomy( $term->taxonomy ) : null;
+			if ( $taxonomy ) {
+				return (array) $taxonomy->object_type;
+			}
+		}
+		return [ 'post' ];
+	}
+
+	/**
+	 * Keep only the context values a Content Loop query may use.
+	 *
+	 * The context of a Load More request comes from its URL, so everything is
+	 * cast and checked here: taxonomies must be publicly viewable (or the
+	 * Co-Authors Plus author taxonomy), post types must exist, and every ID is
+	 * a positive integer.
+	 *
+	 * @param mixed $context Raw context.
+	 * @return array {
+	 *     @type string   $taxonomy         Taxonomy of the terms.
+	 *     @type int[]    $terms            Term IDs.
+	 *     @type bool     $include_children Whether child terms match too.
+	 *     @type int      $author           Author user ID.
+	 *     @type int      $year             Year.
+	 *     @type int      $monthnum         Month.
+	 *     @type int      $day              Day.
+	 *     @type string   $s                Search string.
+	 *     @type string[] $post_type        Post types.
+	 *     @type int      $exclude_id       Post ID to leave out.
+	 * }
+	 */
+	public static function sanitize_context( $context ) {
+		if ( ! is_array( $context ) ) {
+			return [];
+		}
+		$clean = [];
+
+		$taxonomy = isset( $context['taxonomy'] ) && is_string( $context['taxonomy'] ) ? sanitize_key( $context['taxonomy'] ) : '';
+		if ( $taxonomy && taxonomy_exists( $taxonomy ) ) {
+			$is_allowed = is_taxonomy_viewable( $taxonomy ) || ( 'author' === $taxonomy && self::is_co_authors_plus_active() );
+			$terms      = self::int_list( $context['terms'] ?? [] );
+			if ( $is_allowed && ! empty( $terms ) ) {
+				$clean['taxonomy'] = $taxonomy;
+				$clean['terms']    = array_slice( $terms, 0, self::MAX_TERMS );
+				if ( ! empty( $context['include_children'] ) && is_taxonomy_hierarchical( $taxonomy ) ) {
+					$clean['include_children'] = true;
+				}
+			}
+		}
+
+		$ranges = [
+			'author'     => [ 1, PHP_INT_MAX ],
+			'year'       => [ 1, 9999 ],
+			'monthnum'   => [ 1, 12 ],
+			'day'        => [ 1, 31 ],
+			'exclude_id' => [ 1, PHP_INT_MAX ],
+		];
+		foreach ( $ranges as $key => $range ) {
+			if ( ! isset( $context[ $key ] ) || ! is_scalar( $context[ $key ] ) ) {
+				continue;
+			}
+			$value = intval( $context[ $key ] );
+			if ( $value >= $range[0] && $value <= $range[1] ) {
+				$clean[ $key ] = $value;
+			}
+		}
+
+		if ( isset( $context['s'] ) && is_scalar( $context['s'] ) ) {
+			$search = trim( wp_strip_all_tags( (string) $context['s'] ) );
+			if ( '' !== $search ) {
+				$clean['s'] = mb_substr( $search, 0, self::MAX_SEARCH_LENGTH );
+			}
+		}
+
+		if ( isset( $context['post_type'] ) ) {
+			$post_types = is_string( $context['post_type'] ) ? explode( ',', $context['post_type'] ) : (array) $context['post_type'];
+			$post_types = array_values(
+				array_unique(
+					array_filter(
+						array_map(
+							function ( $type ) {
+								return is_string( $type ) ? sanitize_key( $type ) : '';
+							},
+							$post_types
+						),
+						'post_type_exists'
+					)
+				)
+			);
+			if ( ! empty( $post_types ) ) {
+				$clean['post_type'] = $post_types;
+			}
+		}
+
+		return $clean;
+	}
+
+	/**
+	 * Cast a list of IDs, given as an array or a comma-separated string.
+	 *
+	 * @param mixed $value IDs.
+	 * @return int[] Positive integers.
+	 */
+	private static function int_list( $value ) {
+		if ( is_string( $value ) || is_int( $value ) ) {
+			$value = explode( ',', (string) $value );
+		}
+		if ( ! is_array( $value ) ) {
+			return [];
+		}
+		return array_values(
+			array_unique(
+				array_filter(
+					array_map(
+						function ( $id ) {
+							return is_scalar( $id ) ? max( 0, intval( $id ) ) : 0;
+						},
+						$value
+					)
+				)
+			)
+		);
+	}
+
+	/**
+	 * WP_Query arguments for a sanitized context.
+	 *
+	 * The post type is left to the caller, which restricts it to the types a
+	 * Content Loop may read.
+	 *
+	 * @param array $context Sanitized context.
+	 * @return array WP_Query arguments.
+	 */
+	public static function query_args_from_context( $context ) {
+		$args = [
+			'tax_query' => [], // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+		];
+		if ( ! empty( $context['taxonomy'] ) && ! empty( $context['terms'] ) ) {
+			$args['tax_query'][] = [
+				'taxonomy'         => $context['taxonomy'],
+				'field'            => 'term_id',
+				'terms'            => $context['terms'],
+				'include_children' => ! empty( $context['include_children'] ),
+			];
+		}
+		if ( ! empty( $context['author'] ) ) {
+			$args['author'] = $context['author'];
+		}
+		foreach ( [ 'year', 'monthnum', 'day' ] as $var ) {
+			if ( ! empty( $context[ $var ] ) ) {
+				$args[ $var ] = $context[ $var ];
+			}
+		}
+		if ( ! empty( $context['s'] ) ) {
+			$args['s'] = $context['s'];
+		}
+		if ( ! empty( $context['exclude_id'] ) ) {
+			$args['post__not_in'] = [ $context['exclude_id'] ]; // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+		}
+		return $args;
+	}
+
+	/**
+	 * Page of the archive being viewed. A single post or page is always page one.
+	 *
+	 * @return int
+	 */
+	public static function get_current_page() {
+		if ( is_singular() ) {
+			return 1;
+		}
+		return max( 1, (int) get_query_var( 'paged' ) );
+	}
+
+	/**
+	 * Whether the request is page 2 or later of an archive, or of a static
+	 * front page split into pages.
+	 *
+	 * @return bool
+	 */
+	public static function is_paged_view() {
+		if ( is_front_page() && is_page() ) {
+			return (int) get_query_var( 'page' ) > 1;
+		}
+		return self::get_current_page() > 1;
+	}
+
+	/**
+	 * Whether a block is left out of page 2 and later. A block with page
+	 * numbers always shows, so readers can move between pages.
+	 *
+	 * @param array $attributes Block attributes.
+	 * @return bool
+	 */
+	public static function hides_on_paged( $attributes ) {
+		return ! empty( $attributes['hideOnPaged'] ) && empty( $attributes['showPageNumbers'] );
+	}
+
+	/**
+	 * Posts per page of the archive, for the first page and for later pages.
+	 *
+	 * Deduplicating contextual blocks split each page between them. A block
+	 * hidden on later pages takes its share of the first page only. Read from
+	 * the template being rendered, so it is known before the first block
+	 * renders; a block outside the template (in post content, say) is still
+	 * counted once it renders. Without deduplicating blocks, pages follow the
+	 * largest block.
+	 *
+	 * @param array|null $attributes Attributes of the block being rendered, if any.
+	 * @param array|null $blocks     Contextual blocks of the template; defaults to the current one.
+	 * @return array{first: int, later: int}
+	 */
+	public static function get_page_shares( $attributes = null, $blocks = null ) {
+		$blocks = $blocks ?? self::get_template_blocks();
+		$first  = 0;
+		$later  = 0;
+		foreach ( $blocks as $block ) {
+			if ( $block['deduplicate'] ) {
+				$first += $block['postsToShow'];
+				if ( ! $block['hideOnPaged'] ) {
+					$later += $block['postsToShow'];
+				}
+			}
+		}
+
+		if ( $attributes && Newspack_Blocks::should_deduplicate_block( $attributes ) ) {
+			$needed = self::$rendered_count + max( 1, (int) ( $attributes['postsToShow'] ?? 3 ) );
+			if ( self::get_current_page() > 1 ) {
+				$later = max( $later, $needed );
+				$first = max( $first, $later );
+			} else {
+				$first = max( $first, $needed );
+			}
+		}
+
+		if ( 0 === $first ) {
+			foreach ( $blocks as $block ) {
+				$first = max( $first, $block['postsToShow'] );
+				if ( ! $block['hideOnPaged'] ) {
+					$later = max( $later, $block['postsToShow'] );
+				}
+			}
+		}
+
+		return [
+			'first' => $first,
+			'later' => $later,
+		];
+	}
+
+	/**
+	 * Position of a page's first post in the sequence of posts the context matches.
+	 *
+	 * @param int   $page   Page number.
+	 * @param array $shares Page shares, see self::get_page_shares().
+	 * @return int
+	 */
+	public static function get_page_start( $page, $shares ) {
+		if ( $page <= 1 ) {
+			return 0;
+		}
+		return $shares['first'] + ( $page - 2 ) * $shares['later'];
+	}
+
+	/**
+	 * Number of pages the matched posts fill.
+	 *
+	 * @param int   $found  Number of matched posts.
+	 * @param array $shares Page shares, see self::get_page_shares().
+	 * @return int
+	 */
+	public static function count_pages( $found, $shares ) {
+		if ( $found <= 0 ) {
+			return 0;
+		}
+		if ( $found <= $shares['first'] || $shares['later'] < 1 ) {
+			return 1;
+		}
+		return 1 + (int) ceil( ( $found - $shares['first'] ) / $shares['later'] );
+	}
+
+	/**
+	 * Paging of a contextual block on the current page.
+	 *
+	 * A deduplicating block pages with the others; a block that allows
+	 * duplicates pages through the posts on its own.
+	 *
+	 * @param array $attributes Block attributes.
+	 * @return array{shares: array, page_start: int, page_end: int, offset: int}
+	 */
+	public static function get_block_paging( $attributes ) {
+		$page = self::get_current_page();
+		if ( Newspack_Blocks::should_deduplicate_block( $attributes ) ) {
+			$shares = self::get_page_shares( $attributes );
+			$start  = self::get_page_start( $page, $shares );
+			$offset = $start + self::$rendered_count;
+			$end    = $start + ( $page > 1 ? $shares['later'] : $shares['first'] );
+		} else {
+			$own    = max( 1, (int) ( $attributes['postsToShow'] ?? 3 ) );
+			$shares = [
+				'first' => $own,
+				'later' => $own,
+			];
+			$start  = ( $page - 1 ) * $own;
+			$offset = $start;
+			$end    = $start + $own;
+		}
+		return [
+			'shares'     => $shares,
+			'page_start' => $start,
+			'page_end'   => $end,
+			'offset'     => $offset,
+		];
+	}
+
+	/**
+	 * Offset of a contextual block's first post in the sequence of posts the
+	 * context matches: after the earlier pages and the blocks before it on this page.
+	 *
+	 * @param array $attributes Block attributes.
+	 * @return int
+	 */
+	public static function get_offset( $attributes ) {
+		return self::get_block_paging( $attributes )['offset'];
+	}
+
+	/**
+	 * Record that a contextual block has rendered, so the next one starts after it.
+	 *
+	 * @param array $attributes Block attributes.
+	 */
+	public static function mark_rendered( $attributes ) {
+		if ( Newspack_Blocks::should_deduplicate_block( $attributes ) ) {
+			self::$rendered_count += max( 1, (int) ( $attributes['postsToShow'] ?? 3 ) );
+		}
+	}
+
+	/**
+	 * Forget the contextual blocks rendered so far.
+	 */
+	public static function reset() {
+		self::$rendered_count        = 0;
+		self::$template_blocks_cache = [];
+	}
+
+	/**
+	 * Contextual Content Loop blocks of the current block template, in document order.
+	 *
+	 * @return array[] Each with `postsToShow` (int), `deduplicate` (bool) and `hideOnPaged` (bool).
+	 */
+	public static function get_template_blocks() {
+		global $_wp_current_template_content;
+		if ( empty( $_wp_current_template_content ) || ! is_string( $_wp_current_template_content ) ) {
+			return [];
+		}
+		$key = md5( $_wp_current_template_content );
+		if ( ! isset( self::$template_blocks_cache[ $key ] ) ) {
+			$block_name                          = apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' );
+			self::$template_blocks_cache[ $key ] = self::find_contextual_blocks( parse_blocks( $_wp_current_template_content ), $block_name );
+		}
+		return self::$template_blocks_cache[ $key ];
+	}
+
+	/**
+	 * Walk blocks, following template parts, synced patterns and patterns, to
+	 * find contextual Content Loop blocks.
+	 *
+	 * @param array  $blocks     Parsed blocks.
+	 * @param string $block_name Content Loop block name.
+	 * @param int    $depth      Nesting depth of referenced content.
+	 * @return array[]
+	 */
+	private static function find_contextual_blocks( $blocks, $block_name, $depth = 0 ) {
+		$found = [];
+		if ( $depth > 10 ) {
+			return $found;
+		}
+		foreach ( $blocks as $block ) {
+			$attrs = $block['attrs'] ?? [];
+			if ( $block_name === $block['blockName'] && self::is_contextual( $attrs ) ) {
+				$found[] = [
+					'postsToShow' => max( 1, (int) ( $attrs['postsToShow'] ?? 3 ) ),
+					'deduplicate' => (bool) Newspack_Blocks::should_deduplicate_block( $attrs ),
+					'hideOnPaged' => self::hides_on_paged( $attrs ),
+				];
+			}
+			$referenced = self::get_referenced_content( $block );
+			if ( '' !== $referenced ) {
+				$found = array_merge( $found, self::find_contextual_blocks( parse_blocks( $referenced ), $block_name, $depth + 1 ) );
+			}
+			if ( ! empty( $block['innerBlocks'] ) ) {
+				$found = array_merge( $found, self::find_contextual_blocks( $block['innerBlocks'], $block_name, $depth ) );
+			}
+		}
+		return $found;
+	}
+
+	/**
+	 * Markup a template part, synced pattern or pattern block renders.
+	 *
+	 * @param array $block Parsed block.
+	 * @return string
+	 */
+	private static function get_referenced_content( $block ) {
+		$attrs = $block['attrs'] ?? [];
+		switch ( $block['blockName'] ) {
+			case 'core/template-part':
+				if ( empty( $attrs['slug'] ) ) {
+					return '';
+				}
+				$theme    = ! empty( $attrs['theme'] ) ? $attrs['theme'] : get_stylesheet();
+				$template = get_block_template( $theme . '//' . $attrs['slug'], 'wp_template_part' );
+				return $template && is_string( $template->content ) ? $template->content : '';
+			case 'core/block':
+				$post = empty( $attrs['ref'] ) ? null : get_post( (int) $attrs['ref'] );
+				return $post && 'wp_block' === $post->post_type && 'publish' === $post->post_status ? $post->post_content : '';
+			case 'core/pattern':
+				if ( empty( $attrs['slug'] ) || ! class_exists( 'WP_Block_Patterns_Registry' ) ) {
+					return '';
+				}
+				$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( $attrs['slug'] );
+				return $pattern['content'] ?? '';
+		}
+		return '';
+	}
+
+	/**
+	 * Load the block template the current request would render, without
+	 * rendering it, so its contextual blocks can be read before the template
+	 * loader runs.
+	 *
+	 * @return array[] Contextual blocks of that template.
+	 */
+	private static function resolve_template_blocks() {
+		if ( ! function_exists( 'wp_is_block_theme' ) || ! wp_is_block_theme() ) {
+			return [];
+		}
+		global $_wp_current_template_content, $_wp_current_template_id;
+		$previous_content = $_wp_current_template_content;
+		$previous_id      = $_wp_current_template_id;
+
+		$tag_templates = [
+			'is_search'            => 'get_search_template',
+			'is_front_page'        => 'get_front_page_template',
+			'is_home'              => 'get_home_template',
+			'is_post_type_archive' => 'get_post_type_archive_template',
+			'is_tax'               => 'get_taxonomy_template',
+			'is_category'          => 'get_category_template',
+			'is_tag'               => 'get_tag_template',
+			'is_author'            => 'get_author_template',
+			'is_date'              => 'get_date_template',
+			'is_archive'           => 'get_archive_template',
+		];
+		$template      = false;
+		foreach ( $tag_templates as $tag => $getter ) {
+			if ( call_user_func( $tag ) ) {
+				$template = call_user_func( $getter );
+				if ( $template ) {
+					break;
+				}
+			}
+		}
+		if ( ! $template ) {
+			get_index_template();
+		}
+
+		$blocks = self::get_template_blocks();
+
+		$_wp_current_template_content = $previous_content; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$_wp_current_template_id      = $previous_id; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		return $blocks;
+	}
+
+	/**
+	 * Decide whether a paged archive URL is a 404 from its contextual blocks.
+	 *
+	 * Core decides from the main query, which pages by the Reading setting. When
+	 * the template holds contextual Content Loop blocks, its pages are made of
+	 * those blocks' posts instead: /page/N/ exists while they still have posts
+	 * to show there, whatever the main query holds, and is a 404 once they run
+	 * out.
+	 *
+	 * @param bool     $preempt  Whether to short-circuit core's 404 handling.
+	 * @param WP_Query $wp_query Main query.
+	 * @return bool
+	 */
+	public static function handle_404( $preempt, $wp_query ) {
+		if (
+			$preempt
+			|| ! $wp_query instanceof WP_Query
+			|| ! $wp_query->is_main_query()
+			|| ! $wp_query->is_paged()
+			|| $wp_query->is_feed()
+			|| $wp_query->is_singular()
+			|| ! ( $wp_query->is_archive() || $wp_query->is_search() || $wp_query->is_home() )
+		) {
+			return $preempt;
+		}
+
+		$blocks = self::resolve_template_blocks();
+		if ( empty( $blocks ) ) {
+			return $preempt;
+		}
+
+		$shares = self::get_page_shares( null, $blocks );
+
+		$context = self::get_request_context();
+		$count   = new WP_Query(
+			array_merge(
+				self::query_args_from_context( $context ),
+				[
+					'post_type'           => Newspack_Blocks::filter_viewable_post_types( $context['post_type'] ?? [ 'post' ] ),
+					'post_status'         => 'publish',
+					'posts_per_page'      => 1,
+					'fields'              => 'ids',
+					'ignore_sticky_posts' => true,
+					'has_password'        => false,
+					'suppress_filters'    => false,
+				]
+			)
+		);
+
+		$page = max( 1, (int) $wp_query->get( 'paged' ) );
+		if ( $page <= self::count_pages( (int) $count->found_posts, $shares ) ) {
+			return $wp_query->have_posts() ? $preempt : true;
+		}
+
+		$wp_query->set_404();
+		status_header( 404 );
+		nocache_headers();
+		return true;
+	}
+
+	/**
+	 * Page number links for the archive, as `<nav>` markup.
+	 *
+	 * @param int $total_pages Number of pages.
+	 * @return string
+	 */
+	public static function render_page_numbers( $total_pages ) {
+		if ( $total_pages < 2 ) {
+			return '';
+		}
+		$links = paginate_links(
+			[
+				'total'     => $total_pages,
+				'current'   => self::get_current_page(),
+				'type'      => 'array',
+				'prev_text' => esc_html__( 'Previous', 'newspack-blocks' ),
+				'next_text' => esc_html__( 'Next', 'newspack-blocks' ),
+			]
+		);
+		if ( empty( $links ) ) {
+			return '';
+		}
+
+		$previous = '';
+		$next     = '';
+		$numbers  = [];
+		foreach ( $links as $link ) {
+			if ( false !== strpos( $link, 'prev page-numbers' ) ) {
+				$previous = str_replace( 'class="prev page-numbers"', 'class="wp-block-query-pagination-previous"', $link );
+			} elseif ( false !== strpos( $link, 'next page-numbers' ) ) {
+				$next = str_replace( 'class="next page-numbers"', 'class="wp-block-query-pagination-next"', $link );
+			} else {
+				$numbers[] = $link;
+			}
+		}
+
+		return sprintf(
+			'<nav class="wpnbha__pagination wp-block-query-pagination" aria-label="%1$s">%2$s<div class="wp-block-query-pagination-numbers">%3$s</div>%4$s</nav>',
+			esc_attr__( 'Pagination', 'newspack-blocks' ),
+			$previous,
+			implode( '', $numbers ),
+			$next
+		);
+	}
+}
+Newspack_Blocks_Contextual_Query::init();

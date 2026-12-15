@@ -326,9 +326,39 @@ function newspack_blocks_render_block_homepage_articles( $attributes ) {
 		return '';
 	}
 
+	if ( Newspack_Blocks_Contextual_Query::hides_on_paged( $attributes ) && Newspack_Blocks_Contextual_Query::is_paged_view() ) {
+		return '';
+	}
+
 	$block_name = apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' );
-	$article_query = new WP_Query( Newspack_Blocks::build_articles_query( $attributes, $block_name ) );
+	$is_contextual = Newspack_Blocks_Contextual_Query::is_contextual( $attributes );
+	if ( $is_contextual ) {
+		$contextual_paging = Newspack_Blocks_Contextual_Query::get_block_paging( $attributes );
+	}
+	$query_args    = Newspack_Blocks::build_articles_query( $attributes, $block_name );
+	$article_query = new WP_Query( $query_args );
+	if ( $is_contextual ) {
+		Newspack_Blocks_Contextual_Query::mark_rendered( $attributes );
+	}
 	if ( ! $article_query->have_posts() ) {
+		if ( $is_contextual && ! empty( $attributes['showPageNumbers'] ) && ! is_singular() ) {
+			$count_query  = new WP_Query(
+				array_merge(
+					$query_args,
+					[
+						'offset'         => 0,
+						'posts_per_page' => 1,
+						'fields'         => 'ids',
+						'no_found_rows'  => false,
+					]
+				)
+			);
+			$page_numbers = Newspack_Blocks_Contextual_Query::render_page_numbers( Newspack_Blocks_Contextual_Query::count_pages( (int) $count_query->found_posts, $contextual_paging['shares'] ) );
+			if ( '' !== $page_numbers ) {
+				Newspack_Blocks::enqueue_view_assets( 'homepage-articles', 'defer' );
+				return '<div class="' . esc_attr( Newspack_Blocks::block_classes( 'homepage-articles', $attributes, [ 'wpnbha' ] ) ) . '">' . $page_numbers . '</div>';
+			}
+		}
 		return;
 	}
 
@@ -404,6 +434,29 @@ function newspack_blocks_render_block_homepage_articles( $attributes ) {
 		$styles = 'color: ' . $attributes['customTextColor'] . ';';
 	}
 
+	$rest_params = [
+		'page' => 2,
+	];
+	$page_numbers = '';
+	if ( $is_contextual ) {
+		$offset       = (int) ( $query_args['offset'] ?? 0 );
+		$found_posts  = (int) $article_query->found_posts;
+		$deduplicate  = Newspack_Blocks::should_deduplicate_block( $attributes );
+
+		$rest_params['contextualQuery']  = Newspack_Blocks_Contextual_Query::get_request_context();
+		$rest_params['contextualOffset'] = $deduplicate ? $contextual_paging['page_start'] : $offset;
+
+		$has_more_pages = $found_posts > max( $offset + $article_query->post_count, $contextual_paging['page_end'] );
+
+		if ( ! empty( $attributes['showPageNumbers'] ) && ! is_singular() ) {
+			$page_numbers = Newspack_Blocks_Contextual_Query::render_page_numbers( Newspack_Blocks_Contextual_Query::count_pages( $found_posts, $contextual_paging['shares'] ) );
+		}
+	} else {
+		$page = $article_query->paged ?? 1;
+
+		$has_more_pages = ( ++$page ) <= $article_query->max_num_pages;
+	}
+
 	$articles_rest_url = add_query_arg(
 		array_merge(
 			map_deep(
@@ -412,16 +465,10 @@ function newspack_blocks_render_block_homepage_articles( $attributes ) {
 					return false === $attribute ? '0' : rawurlencode( $attribute );
 				}
 			),
-			[
-				'page' => 2,
-			]
+			map_deep( $rest_params, 'rawurlencode' )
 		),
 		rest_url( '/newspack-blocks/v1/articles' )
 	);
-
-	$page = $article_query->paged ?? 1;
-
-	$has_more_pages = ( ++$page ) <= $article_query->max_num_pages;
 
 	/**
 	 * Hide the "More" button on private sites.
@@ -432,7 +479,7 @@ function newspack_blocks_render_block_homepage_articles( $attributes ) {
 	 */
 	$is_blog_private = (int) get_option( 'blog_public' ) === -1;
 
-	$has_more_button = ! $is_blog_private && $has_more_pages && (bool) $attributes['moreButton'];
+	$has_more_button = ! $is_blog_private && $has_more_pages && (bool) $attributes['moreButton'] && '' === $page_numbers;
 
 	if ( $has_more_button ) {
 		$classes .= ' has-more-button';
@@ -445,7 +492,7 @@ function newspack_blocks_render_block_homepage_articles( $attributes ) {
 		class="<?php echo esc_attr( $classes ); ?>"
 		style="<?php echo esc_attr( $styles ); ?>"
 		>
-		<div data-posts data-current-post-id="<?php the_ID(); ?>">
+		<div data-posts data-current-post-id="<?php echo esc_attr( is_singular() ? get_the_ID() : 0 ); ?>">
 			<?php if ( '' !== $attributes['sectionHeader'] ) : ?>
 				<h2 class="article-section-title">
 					<span><?php echo wp_kses_post( $attributes['sectionHeader'] ); ?></span>
@@ -487,6 +534,8 @@ function newspack_blocks_render_block_homepage_articles( $attributes ) {
 			</p>
 
 		<?php endif; ?>
+
+		<?php echo $page_numbers; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 
 	</div>
 	<?php

@@ -31,6 +31,8 @@ const POST_QUERY_ATTRIBUTES = [
 	'showExcerpt',
 	'specificPosts',
 	'specificMode',
+	'contextualMode',
+	'stickyFirst',
 	'tagExclusions',
 	'categoryExclusions',
 	'customTaxonomyExclusions',
@@ -71,6 +73,8 @@ export const queryCriteriaFromAttributes = ( attributes: HomepageArticlesAttribu
 		customTaxonomies,
 		specificPosts = [],
 		specificMode,
+		contextualMode,
+		stickyFirst,
 		tagExclusions,
 		categoryExclusions,
 		customTaxonomyExclusions,
@@ -79,30 +83,35 @@ export const queryCriteriaFromAttributes = ( attributes: HomepageArticlesAttribu
 
 	const cleanPosts = sanitizePostList( specificPosts );
 	const isSpecificPostModeActive = specificMode && cleanPosts && cleanPosts.length;
-	const criteria: PostsQuery = pickBy(
-		isSpecificPostModeActive
-			? {
-					include: cleanPosts,
-					postsToShow: specificPosts.length,
-					postType,
-					includedPostStatuses,
-			  }
-			: {
-					postsToShow,
-					categories: validateAttributeCollection( categories ),
-					includeSubcategories,
-					categoryJoinType,
-					authors: validateAttributeCollection( authors ),
-					tags: validateAttributeCollection( tags ),
-					tagExclusions: validateAttributeCollection( tagExclusions ),
-					categoryExclusions: validateAttributeCollection( categoryExclusions ),
-					customTaxonomyExclusions,
-					customTaxonomies,
-					postType,
-					includedPostStatuses,
-			  },
-		( value: unknown ) => ! isUndefined( value )
-	);
+	const isContextualModeActive = ! specificMode && contextualMode;
+	let query: Record< string, unknown >;
+	if ( isSpecificPostModeActive ) {
+		query = {
+			include: cleanPosts,
+			postsToShow: specificPosts.length,
+			postType,
+			includedPostStatuses,
+		};
+	} else if ( isContextualModeActive ) {
+		query = { postsToShow, contextualMode: true, stickyFirst };
+	} else {
+		query = {
+			postsToShow,
+			categories: validateAttributeCollection( categories ),
+			includeSubcategories,
+			categoryJoinType,
+			authors: validateAttributeCollection( authors ),
+			tags: validateAttributeCollection( tags ),
+			tagExclusions: validateAttributeCollection( tagExclusions ),
+			categoryExclusions: validateAttributeCollection( categoryExclusions ),
+			customTaxonomyExclusions,
+			customTaxonomies,
+			postType,
+			includedPostStatuses,
+			stickyFirst,
+		};
+	}
+	const criteria: PostsQuery = pickBy( query, ( value: unknown ) => ! isUndefined( value ) );
 	criteria.excerptLength = excerptLength;
 	criteria.showExcerpt = showExcerpt;
 	criteria.showCaption = showCaption;

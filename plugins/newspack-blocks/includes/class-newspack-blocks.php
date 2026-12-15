@@ -65,6 +65,7 @@ class Newspack_Blocks {
 		add_filter( 'admin_body_class', [ __CLASS__, 'add_body_classes' ] );
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'push_rest_route' ], 10, 3 );
 		add_filter( 'rest_request_after_callbacks', [ __CLASS__, 'pop_rest_route' ], 10, 3 );
+		add_filter( 'posts_orderby', [ __CLASS__, 'order_sticky_posts_first' ], 10, 2 );
 
 		/**
 		 * Disable NextGEN's `C_NextGen_Shortcode_Manager`.
@@ -877,6 +878,7 @@ class Newspack_Blocks {
 	public static function reset_deduplication() {
 		global $newspack_blocks_post_id;
 		$newspack_blocks_post_id = [];
+		Newspack_Blocks_Contextual_Query::reset();
 	}
 
 	/**
@@ -1022,7 +1024,39 @@ class Newspack_Blocks {
 			// The total is only needed to decide whether a More button has a next page.
 			'no_found_rows'       => empty( $attributes['moreButton'] ),
 		);
-		if ( $specific_mode && $specific_posts ) {
+		if ( ! $specific_mode && Newspack_Blocks_Contextual_Query::is_contextual( $attributes ) ) {
+			$has_context_param = isset( $attributes['contextualQuery'] );
+			$context           = $has_context_param
+				? Newspack_Blocks_Contextual_Query::sanitize_context( $attributes['contextualQuery'] )
+				: Newspack_Blocks_Contextual_Query::get_request_context();
+			$post_type         = self::filter_viewable_post_types( $context['post_type'] ?? [ 'post' ] );
+
+			$args = array_merge( $args, Newspack_Blocks_Contextual_Query::query_args_from_context( $context ) );
+
+			$args['post_type']      = $post_type;
+			$args['post_status']    = [ 'publish' ];
+			$args['posts_per_page'] = $posts_to_show;
+			$args['no_found_rows']  = empty( $attributes['moreButton'] ) && empty( $attributes['showPageNumbers'] );
+
+			if ( self::should_deduplicate_block( $attributes ) ) {
+				$current_post_id = get_the_ID();
+				// Posts from other contextual blocks are skipped by offset, not excluded, so pages stay aligned.
+				$args['post__not_in'] = array_values( // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+					array_unique(
+						array_merge(
+							$args['post__not_in'] ?? [],
+							$newspack_blocks_all_specific_posts_ids,
+							array_keys( array_filter( $newspack_blocks_post_id, fn( $source ) => true === $source ) ),
+							is_singular() && $current_post_id ? [ $current_post_id ] : []
+						)
+					)
+				);
+			}
+
+			if ( ! $has_context_param && ! ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+				$args['offset'] = Newspack_Blocks_Contextual_Query::get_offset( $attributes );
+			}
+		} elseif ( $specific_mode && $specific_posts ) {
 			$args['posts_per_page'] = count( $specific_posts );
 			$args['post__in']       = $specific_posts;
 			$args['orderby']        = 'post__in';
@@ -1149,6 +1183,13 @@ class Newspack_Blocks {
 			}
 		}
 
+		if ( ! empty( $attributes['stickyFirst'] ) && empty( $args['post__in'] ) ) {
+			$sticky_ids = array_values( array_filter( array_map( 'intval', (array) get_option( 'sticky_posts', [] ) ) ) );
+			if ( ! empty( $sticky_ids ) ) {
+				$args['newspack_sticky_first'] = $sticky_ids;
+			}
+		}
+
 		if ( empty( $post_type ) ) {
 			// Every requested post type was disallowed. Match nothing rather than let
 			// WP_Query fall back to its default post type.
@@ -1168,6 +1209,28 @@ class Newspack_Blocks {
 		 * @param string    $block_name The name of the requesting block to create the query args for
 		 */
 		return apply_filters( 'newspack_blocks_build_articles_query', $args, $attributes, $block_name );
+	}
+
+	/**
+	 * Order sticky posts ahead of the rest in a Content Loop query that asks for it.
+	 *
+	 * Sorting, rather than WP_Query's sticky prepend, keeps sticky posts part of
+	 * one ordered list, so offsets and Load More page through them like any
+	 * other post: they lead the first page and never repeat.
+	 *
+	 * @param string   $orderby ORDER BY clause.
+	 * @param WP_Query $query   The query.
+	 * @return string
+	 */
+	public static function order_sticky_posts_first( $orderby, $query ) {
+		$sticky_ids = $query->get( 'newspack_sticky_first' );
+		if ( empty( $sticky_ids ) || ! is_array( $sticky_ids ) ) {
+			return $orderby;
+		}
+		global $wpdb;
+		$ids    = implode( ',', array_map( 'absint', $sticky_ids ) );
+		$sticky = "{$wpdb->posts}.ID IN ({$ids}) DESC";
+		return '' === trim( (string) $orderby ) ? $sticky : $sticky . ', ' . $orderby;
 	}
 
 	/**

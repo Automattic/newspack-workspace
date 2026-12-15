@@ -32,6 +32,9 @@ type QueryControlsProps = {
 	specificMode?: boolean;
 	onSpecificModeChange: () => void;
 	onLoopModeChange: () => void;
+	contextualMode?: boolean;
+	onContextualModeChange?: () => void;
+	enableContextual?: boolean;
 	specificPosts?: string[];
 	includedPostStatuses?: string[];
 	onSpecificPostsChange: ( value: TokenValue[] ) => void;
@@ -315,6 +318,11 @@ class QueryControls extends Component< QueryControlsProps > {
 			specificMode,
 			onSpecificModeChange,
 			onLoopModeChange,
+			contextualMode,
+			onContextualModeChange,
+			enableContextual,
+			numberOfItems,
+			onNumberOfItemsChange,
 			specificPosts,
 			includedPostStatuses = [],
 			onSpecificPostsChange,
@@ -359,32 +367,48 @@ class QueryControls extends Component< QueryControlsProps > {
 			return tax ? tax.terms : [];
 		};
 
+		const isContextual = Boolean( ! specificMode && contextualMode && onContextualModeChange );
+		const showContextualOption = Boolean( onContextualModeChange && ( enableContextual || isContextual ) );
+		let mode = 'dynamic';
+		if ( specificMode ) {
+			mode = 'specific';
+		} else if ( isContextual ) {
+			mode = 'contextual';
+		}
+		const modeHelp = {
+			dynamic: __( 'The block will display content based on the filtering settings below.', 'newspack-blocks' ),
+			specific: __( 'The block will display only the specifically selected content.', 'newspack-blocks' ),
+			contextual: __( 'The block will display content from the page being viewed, such as the current category or author.', 'newspack-blocks' ),
+		}[ mode ];
+
 		return (
 			<>
 				{ enableSpecific && (
 					<ToggleGroupControl
 						label={ __( 'Mode', 'newspack-blocks' ) }
-						value={ specificMode ? 'specific' : 'dynamic' }
+						value={ mode }
 						onChange={ ( value: string ) => {
 							if ( value === 'specific' ) {
 								onSpecificModeChange();
+							} else if ( value === 'contextual' && onContextualModeChange ) {
+								onContextualModeChange();
 							} else {
 								onLoopModeChange();
 							}
 						} }
 						isBlock
-						help={
-							specificMode
-								? __( 'The block will display only the specifically selected content.', 'newspack-blocks' )
-								: __( 'The block will display content based on the filtering settings below.', 'newspack-blocks' )
-						}
+						help={ modeHelp }
 						__next40pxDefaultSize
 					>
 						<ToggleGroupControlOption label={ __( 'Dynamic', 'newspack-blocks' ) } value="dynamic" />
 						<ToggleGroupControlOption label={ __( 'Static', 'newspack-blocks' ) } value="specific" />
+						{ showContextualOption && <ToggleGroupControlOption label={ __( 'Contextual', 'newspack-blocks' ) } value="contextual" /> }
 					</ToggleGroupControl>
 				) }
-				{ specificMode ? (
+				{ isContextual && (
+					<BasicQueryControls numberOfItems={ numberOfItems } onNumberOfItemsChange={ onNumberOfItemsChange } maxItems={ 30 } />
+				) }
+				{ ! isContextual && specificMode && (
 					<SpecificPostsControl
 						// The statuses decide which saved posts resolve, and the token field only fetches on mount.
 						key={ includedPostStatuses.join() }
@@ -393,7 +417,8 @@ class QueryControls extends Component< QueryControlsProps > {
 						fetchSuggestions={ this.fetchPostSuggestions }
 						fetchSavedInfo={ this.fetchSavedPosts }
 					/>
-				) : (
+				) }
+				{ ! isContextual && ! specificMode && (
 					<>
 						<BasicQueryControls { ...this.props } maxItems={ 30 } />
 						{ onCategoriesChange && (

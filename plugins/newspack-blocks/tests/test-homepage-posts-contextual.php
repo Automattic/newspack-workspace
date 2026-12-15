@@ -1,0 +1,398 @@
+<?php // phpcs:ignore WordPress.Files.FileName.InvalidClassFileName
+/**
+ * Class HomepagePostsContextualTest
+ *
+ * @package Newspack_Blocks
+ */
+
+/**
+ * Contextual query mode of the Content Loop block.
+ */
+class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
+
+	const BLOCK_NAME = 'newspack-blocks/homepage-articles';
+
+	public function set_up() { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
+		parent::set_up();
+		$this->set_permalink_structure( '/%postname%/' );
+		$GLOBALS['coauthors_plus'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		self::reset_state();
+	}
+
+	public function tear_down() { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
+		self::reset_state();
+		unset( $GLOBALS['_wp_current_template_content'] );
+		wp_reset_postdata();
+		parent::tear_down();
+	}
+
+	/**
+	 * Clear request-scoped deduplication state.
+	 */
+	private static function reset_state() {
+		unset( $GLOBALS['newspack_blocks_post_id'], $GLOBALS['newspack_blocks_all_specific_posts_ids'] );
+		Newspack_Blocks_Contextual_Query::reset();
+	}
+
+	/**
+	 * Create published posts in a category, newest last.
+	 *
+	 * @param int $count       Number of posts.
+	 * @param int $category_id Category ID.
+	 * @return int[] Post IDs, newest first.
+	 */
+	private function create_posts_in_category( $count, $category_id ) {
+		$ids = [];
+		for ( $i = 0; $i < $count; $i++ ) {
+			$ids[] = self::factory()->post->create(
+				[
+					'post_status'   => 'publish',
+					'post_category' => [ $category_id ],
+					'post_date'     => gmdate( 'Y-m-d H:i:s', strtotime( '2026-01-01' ) + $i * HOUR_IN_SECONDS ),
+				]
+			);
+		}
+		return array_reverse( $ids );
+	}
+
+	/**
+	 * Block attributes for a contextual block.
+	 *
+	 * @param array $attributes Attributes to override.
+	 * @return array
+	 */
+	private static function contextual_attributes( $attributes = [] ) {
+		return array_merge(
+			[
+				'contextualMode' => true,
+				'postsToShow'    => 3,
+				'deduplicate'    => true,
+			],
+			$attributes
+		);
+	}
+
+	/**
+	 * Full attributes of a block render, with block.json defaults.
+	 *
+	 * @param array $attributes Attributes to override.
+	 * @return array
+	 */
+	private static function render_attributes( $attributes = [] ) {
+		$block = WP_Block_Type_Registry::get_instance()->get_registered( self::BLOCK_NAME );
+		return $block->prepare_attributes_for_render( $attributes );
+	}
+
+	/**
+	 * Markup of a contextual block, for a template.
+	 *
+	 * @param int  $posts_to_show Number of posts.
+	 * @param bool $hide_on_paged Whether the block hides on page 2 and later.
+	 * @return string
+	 */
+	private static function contextual_block_markup( $posts_to_show, $hide_on_paged = false ) {
+		return sprintf(
+			'<!-- wp:%s {"contextualMode":true,"postsToShow":%d,"hideOnPaged":%s} /-->',
+			self::BLOCK_NAME,
+			$posts_to_show,
+			$hide_on_paged ? 'true' : 'false'
+		);
+	}
+
+	/**
+	 * A category archive queries that category, children included.
+	 */
+	public function test_category_archive_context() {
+		$category_id = self::factory()->category->create();
+		$this->go_to( get_category_link( $category_id ) );
+
+		$args = Newspack_Blocks::build_articles_query( self::contextual_attributes(), self::BLOCK_NAME );
+
+		$this->assertSame(
+			[
+				[
+					'taxonomy'         => 'category',
+					'field'            => 'term_id',
+					'terms'            => [ $category_id ],
+					'include_children' => true,
+				],
+			],
+			$args['tax_query']
+		);
+		$this->assertSame( [ 'post' ], $args['post_type'] );
+		$this->assertSame( [ 'publish' ], $args['post_status'] );
+		$this->assertSame( 3, $args['posts_per_page'] );
+		$this->assertSame( 0, $args['offset'] );
+	}
+
+	/**
+	 * An author archive queries that author's posts.
+	 */
+	public function test_author_archive_context() {
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		self::factory()->post->create( [ 'post_author' => $author_id ] );
+		$this->go_to( get_author_posts_url( $author_id ) );
+
+		$args = Newspack_Blocks::build_articles_query( self::contextual_attributes(), self::BLOCK_NAME );
+
+		$this->assertSame( $author_id, $args['author'] );
+		$this->assertSame( [], $args['tax_query'] );
+	}
+
+	/**
+	 * A single post shows posts that share its categories, without itself.
+	 */
+	public function test_singular_context_is_related_by_category() {
+		$category_id = self::factory()->category->create();
+		$other_id    = self::factory()->category->create();
+		$related     = $this->create_posts_in_category( 2, $category_id );
+		$unrelated   = $this->create_posts_in_category( 2, $other_id );
+		$current     = self::factory()->post->create(
+			[
+				'post_category' => [ $category_id ],
+				'post_date'     => '2026-02-01 00:00:00',
+			]
+		);
+		$this->go_to( get_permalink( $current ) );
+
+		$args  = Newspack_Blocks::build_articles_query( self::contextual_attributes(), self::BLOCK_NAME );
+		$query = new WP_Query( $args );
+
+		$this->assertContains( $current, $args['post__not_in'] );
+		$this->assertEqualsCanonicalizing( $related, wp_list_pluck( $query->posts, 'ID' ) );
+		$this->assertEmpty( array_intersect( $unrelated, wp_list_pluck( $query->posts, 'ID' ) ) );
+	}
+
+	/**
+	 * Two stacked deduplicating blocks split each page between them by offset.
+	 */
+	public function test_stacked_blocks_offsets_on_page_two() {
+		$category_id = self::factory()->category->create();
+		$posts       = $this->create_posts_in_category( 14, $category_id );
+		$GLOBALS['_wp_current_template_content'] = self::contextual_block_markup( 3 ) . self::contextual_block_markup( 4 ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$this->go_to( add_query_arg( 'paged', 2, get_category_link( $category_id ) ) );
+		$this->assertSame( 2, Newspack_Blocks_Contextual_Query::get_current_page() );
+
+		$first_attributes = self::contextual_attributes( [ 'postsToShow' => 3 ] );
+		$first_args       = Newspack_Blocks::build_articles_query( $first_attributes, self::BLOCK_NAME );
+		$first            = wp_list_pluck( ( new WP_Query( $first_args ) )->posts, 'ID' );
+		Newspack_Blocks_Contextual_Query::mark_rendered( $first_attributes );
+
+		$second_attributes = self::contextual_attributes( [ 'postsToShow' => 4 ] );
+		$second_args       = Newspack_Blocks::build_articles_query( $second_attributes, self::BLOCK_NAME );
+		$second            = wp_list_pluck( ( new WP_Query( $second_args ) )->posts, 'ID' );
+
+		$this->assertSame( 7, $first_args['offset'] );
+		$this->assertSame( 10, $second_args['offset'] );
+		$this->assertSame( array_slice( $posts, 7, 3 ), $first );
+		$this->assertSame( array_slice( $posts, 10, 4 ), $second );
+		$this->assertSame(
+			[
+				'first' => 7,
+				'later' => 7,
+			],
+			Newspack_Blocks_Contextual_Query::get_page_shares( $second_attributes )
+		);
+	}
+
+	/**
+	 * A block hidden on later pages takes its share of the first page only.
+	 */
+	public function test_hidden_on_paged_block_counts_on_first_page_only() {
+		$category_id = self::factory()->category->create();
+		$posts       = $this->create_posts_in_category( 20, $category_id );
+		$GLOBALS['_wp_current_template_content'] = self::contextual_block_markup( 3, true ) . self::contextual_block_markup( 4 ) . self::contextual_block_markup( 2 ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$this->go_to( add_query_arg( 'paged', 3, get_category_link( $category_id ) ) );
+		$this->assertTrue( Newspack_Blocks_Contextual_Query::is_paged_view() );
+
+		$second_attributes = self::contextual_attributes( [ 'postsToShow' => 4 ] );
+		$second_args       = Newspack_Blocks::build_articles_query( $second_attributes, self::BLOCK_NAME );
+		Newspack_Blocks_Contextual_Query::mark_rendered( $second_attributes );
+		$third_args = Newspack_Blocks::build_articles_query( self::contextual_attributes( [ 'postsToShow' => 2 ] ), self::BLOCK_NAME );
+
+		// Page 1 shows 9 posts, page 2 the next 6, so page 3 starts at 15.
+		$this->assertSame( 15, $second_args['offset'] );
+		$this->assertSame( 19, $third_args['offset'] );
+		$this->assertSame( array_slice( $posts, 15, 4 ), wp_list_pluck( ( new WP_Query( $second_args ) )->posts, 'ID' ) );
+
+		$shares = Newspack_Blocks_Contextual_Query::get_page_shares();
+		$this->assertSame( 1, Newspack_Blocks_Contextual_Query::count_pages( 9, $shares ) );
+		$this->assertSame( 2, Newspack_Blocks_Contextual_Query::count_pages( 15, $shares ) );
+		$this->assertSame( 3, Newspack_Blocks_Contextual_Query::count_pages( 20, $shares ) );
+	}
+
+	/**
+	 * When every contextual block hides on later pages, the archive has one page.
+	 */
+	public function test_all_blocks_hidden_on_paged_gives_one_page() {
+		$GLOBALS['_wp_current_template_content'] = self::contextual_block_markup( 3, true ) . self::contextual_block_markup( 4, true ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$this->assertSame( 1, Newspack_Blocks_Contextual_Query::count_pages( 50, Newspack_Blocks_Contextual_Query::get_page_shares() ) );
+	}
+
+	/**
+	 * A block with page numbers never hides, whatever its hide setting says.
+	 */
+	public function test_block_with_page_numbers_never_hides_on_paged() {
+		$category_id = self::factory()->category->create();
+		$this->create_posts_in_category( 2, $category_id );
+		$this->go_to( add_query_arg( 'paged', 2, get_category_link( $category_id ) ) );
+
+		$hidden = newspack_blocks_render_block_homepage_articles( self::render_attributes( [ 'hideOnPaged' => true ] ) );
+		$kept   = Newspack_Blocks_Contextual_Query::hides_on_paged(
+			[
+				'hideOnPaged'     => true,
+				'showPageNumbers' => true,
+			]
+		);
+
+		$this->assertSame( '', $hidden );
+		$this->assertFalse( $kept );
+	}
+
+	/**
+	 * Sticky posts lead the ordered list once and never repeat on later pages.
+	 */
+	public function test_sticky_posts_come_first_and_page_with_the_rest() {
+		$category_id = self::factory()->category->create();
+		$posts       = $this->create_posts_in_category( 6, $category_id );
+		$sticky_id   = $posts[4];
+		stick_post( $sticky_id );
+		$this->go_to( get_category_link( $category_id ) );
+
+		$page_one = wp_list_pluck( ( new WP_Query( Newspack_Blocks::build_articles_query( self::contextual_attributes( [ 'stickyFirst' => true ] ), self::BLOCK_NAME ) ) )->posts, 'ID' );
+		$this->go_to( add_query_arg( 'paged', 2, get_category_link( $category_id ) ) );
+		$page_two = wp_list_pluck( ( new WP_Query( Newspack_Blocks::build_articles_query( self::contextual_attributes( [ 'stickyFirst' => true ] ), self::BLOCK_NAME ) ) )->posts, 'ID' );
+
+		$this->assertSame( [ $sticky_id, $posts[0], $posts[1] ], $page_one );
+		$this->assertSame( [ $posts[2], $posts[3], $posts[5] ], $page_two );
+
+		unstick_post( $sticky_id );
+	}
+
+	/**
+	 * Without the setting, sticky posts keep their date order.
+	 */
+	public function test_sticky_posts_keep_date_order_by_default() {
+		$category_id = self::factory()->category->create();
+		$posts       = $this->create_posts_in_category( 4, $category_id );
+		stick_post( $posts[3] );
+
+		$args = Newspack_Blocks::build_articles_query(
+			[
+				'postsToShow' => 4,
+				'categories'  => [ $category_id ],
+			],
+			self::BLOCK_NAME
+		);
+
+		$this->assertArrayNotHasKey( 'newspack_sticky_first', $args );
+		$this->assertSame( $posts, wp_list_pluck( ( new WP_Query( $args ) )->posts, 'ID' ) );
+
+		unstick_post( $posts[3] );
+	}
+
+	/**
+	 * A block that allows duplicates pages through the posts on its own.
+	 */
+	public function test_non_deduplicating_block_pages_on_its_own() {
+		$category_id = self::factory()->category->create();
+		$GLOBALS['_wp_current_template_content'] = self::contextual_block_markup( 3 ) . self::contextual_block_markup( 4 ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$this->go_to( add_query_arg( 'paged', 3, get_category_link( $category_id ) ) );
+
+		$args = Newspack_Blocks::build_articles_query( self::contextual_attributes( [ 'deduplicate' => false ] ), self::BLOCK_NAME );
+
+		$this->assertSame( 6, $args['offset'] );
+	}
+
+	/**
+	 * Page numbers link the archive's pages.
+	 */
+	public function test_page_numbers_markup() {
+		$category_id = self::factory()->category->create();
+		$this->go_to( add_query_arg( 'paged', 2, get_category_link( $category_id ) ) );
+
+		$markup = Newspack_Blocks_Contextual_Query::render_page_numbers( 3 );
+
+		$this->assertStringContainsString( '<nav class="wpnbha__pagination wp-block-query-pagination" aria-label="Pagination">', $markup );
+		$this->assertStringContainsString( 'wp-block-query-pagination-previous', $markup );
+		$this->assertStringContainsString( 'wp-block-query-pagination-next', $markup );
+		$this->assertStringContainsString( 'aria-current="page"', $markup );
+		$this->assertSame( '', Newspack_Blocks_Contextual_Query::render_page_numbers( 1 ) );
+	}
+
+	/**
+	 * The context of a Load More request is cast and checked.
+	 */
+	public function test_sanitize_context() {
+		register_taxonomy( 'np_private_tax', 'post', [ 'public' => false ] );
+		$category_id = self::factory()->category->create();
+
+		$this->assertSame(
+			[
+				'taxonomy' => 'category',
+				'terms'    => [ $category_id, 7 ],
+				'year'     => 2026,
+				's'         => 'local news',
+				'post_type' => [ 'post' ],
+			],
+			Newspack_Blocks_Contextual_Query::sanitize_context(
+				[
+					'taxonomy'  => 'category',
+					'terms'     => $category_id . ',abc,7,-3',
+					'year'      => '2026',
+					'monthnum'  => '13',
+					'author'    => 'x',
+					's'         => '<b>local</b> news',
+					'post_type' => [ 'post', 'not_a_type', [ 'nested' ] ],
+					'tax_query' => [ 'anything' ],
+				]
+			)
+		);
+		$this->assertSame( [], Newspack_Blocks_Contextual_Query::sanitize_context( [ 'taxonomy' => 'np_private_tax', 'terms' => [ 1 ] ] ) );
+		$this->assertSame( [], Newspack_Blocks_Contextual_Query::sanitize_context( 'category' ) );
+
+		unregister_taxonomy( 'np_private_tax' );
+	}
+
+	/**
+	 * Load More continues a contextual block from the posts the page has not shown,
+	 * and drops context it cannot trust.
+	 */
+	public function test_articles_endpoint_continues_contextual_block() {
+		$category_id = self::factory()->category->create();
+		$posts       = $this->create_posts_in_category( 10, $category_id );
+		$private_id  = self::factory()->post->create(
+			[
+				'post_status'   => 'private',
+				'post_category' => [ $category_id ],
+			]
+		);
+		self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		wp_set_current_user( 0 );
+
+		// Page 2 of an archive with two 2-post blocks has shown posts 4 to 7.
+		$request = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_query_params(
+			[
+				'contextualMode'   => 1,
+				'postsToShow'      => 2,
+				'moreButton'       => 1,
+				'contextualOffset' => 4,
+				'contextualQuery'  => [
+					'taxonomy'  => 'category',
+					'terms'     => [ $category_id ],
+					'post_type' => [ 'post', 'attachment_x' ],
+				],
+				'exclude_ids'      => implode( ',', array_slice( $posts, 4, 4 ) ),
+			]
+		);
+		$data = rest_do_request( $request )->get_data();
+
+		$this->assertSame( array_slice( $posts, 8, 2 ), $data['ids'] );
+		$this->assertNotContains( $private_id, $data['ids'] );
+		$this->assertSame( '', $data['next'] );
+	}
+}
