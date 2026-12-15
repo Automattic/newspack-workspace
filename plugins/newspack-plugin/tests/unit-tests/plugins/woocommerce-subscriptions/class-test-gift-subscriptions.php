@@ -2512,6 +2512,239 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A gift sent on a date needs a date from tomorrow to a year from today, in the site's
+	 * time zone; the recipient step keeps the choice only once it passes. Other choices
+	 * ignore any date sent with them.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_send_date_is_checked_and_kept_with_the_recipient() {
+		update_option( 'timezone_string', 'America/New_York' );
+		Gift_Subscriptions::update_setting( true );
+		$this->stub_checkout( [ 'gift-key' => $this->gift_cart_item() + [ 'key' => 'gift-key' ] ], false );
+		$range = Gift_Subscriptions::get_send_date_range();
+		$today = new DateTimeImmutable( 'today', wp_timezone() );
+		$this->assertSame( $today->modify( '+1 day' )->format( 'Y-m-d' ), $range['min'] );
+		$this->assertSame( $today->modify( '+1 year' )->format( 'Y-m-d' ), $range['max'] );
+
+		$refused = [
+			''                        => 'Choose a date to send it.',
+			$today->format( 'Y-m-d' ) => 'Choose a date between tomorrow and ',
+			$today->modify( '+1 year +1 day' )->format( 'Y-m-d' ) => 'Choose a date between tomorrow and ',
+			'2027-02-30'              => 'Choose a date between tomorrow and ',
+			'soon'                    => 'Choose a date between tomorrow and ',
+		];
+		foreach ( $refused as $date => $message ) {
+			$this->post_recipient(
+				[
+					Gift_Subscriptions::FIELD_DELIVERY  => 'date',
+					Gift_Subscriptions::FIELD_SEND_DATE => $date,
+				]
+			);
+			$errors = new WP_Error();
+			Gift_Subscriptions::validate_checkout( [], $errors );
+			$this->assertStringStartsWith( $message, (string) $errors->get_error_message( 'newspack_gift_send_date' ), "Date “{$date}” is refused." );
+			Gift_Subscriptions::save_checkout_recipient( [], $errors );
+			$this->assertNull( Gift_Subscriptions::get_saved_recipient() );
+		}
+
+		$this->post_recipient(
+			[
+				Gift_Subscriptions::FIELD_DELIVERY  => 'date',
+				Gift_Subscriptions::FIELD_SEND_DATE => $range['max'],
+			]
+		);
+		$errors = new WP_Error();
+		Gift_Subscriptions::validate_checkout( [], $errors );
+		$this->assertSame( [], $errors->get_error_codes() );
+		Gift_Subscriptions::save_checkout_recipient( [], $errors );
+		$saved = Gift_Subscriptions::get_saved_recipient();
+		$this->assertSame( [ 'date', $range['max'] ], [ $saved['delivery'], $saved['send_date'] ] );
+
+		$this->post_recipient(
+			[
+				Gift_Subscriptions::FIELD_DELIVERY  => 'self',
+				Gift_Subscriptions::FIELD_SEND_DATE => 'soon',
+			]
+		);
+		$errors = new WP_Error();
+		Gift_Subscriptions::validate_checkout( [], $errors );
+		$this->assertSame( [], $errors->get_error_codes() );
+		Gift_Subscriptions::save_checkout_recipient( [], $errors );
+		$saved = Gift_Subscriptions::get_saved_recipient();
+		$this->assertSame( [ 'self', '' ], [ $saved['delivery'], $saved['send_date'] ] );
+	}
+
+	/**
+	 * A gift that ships starts with an empty delivery address, and keeps the one typed on
+	 * its own step, so express checkout, whose wallet sends an address of its own, ships
+	 * it there; without one, the Store API refuses it.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_store_api_gift_ships_to_the_typed_address() {
+		Gift_Subscriptions::update_setting( true );
+		$this->stub_checkout( [ 'gift-key' => $this->gift_cart_item() + [ 'key' => 'gift-key' ] ], false );
+		$GLOBALS['newspack_test_wc']->cart->needs_shipping_address = true;
+		$this->assertSame( '', Gift_Subscriptions::blank_gift_shipping_field( null, 'shipping_address_1' ), 'The giver’s own address isn’t filled in.' );
+		$this->assertNull( Gift_Subscriptions::blank_gift_shipping_field( null, 'shipping_country' ) );
+		$this->assertNull( Gift_Subscriptions::blank_gift_shipping_field( null, 'billing_address_1' ) );
+		$this->post_recipient( [ Gift_Subscriptions::FIELD_DELIVERY => 'self' ] );
+		$typed = [
+			'first_name' => 'Sam',
+			'last_name'  => 'Okafor',
+			'address_1'  => '12 Harbour Road',
+			'city'       => 'Portland',
+			'state'      => 'ME',
+			'postcode'   => '04101',
+			'country'    => 'US',
+		];
+		Gift_Subscriptions::save_checkout_recipient( array_combine( array_map( fn( $key ) => 'shipping_' . $key, array_keys( $typed ) ), $typed ), new WP_Error() );
+		$this->assertSame( $typed, Gift_Subscriptions::get_saved_recipient()['shipping'] );
+
+		$_POST = [];
+		$GLOBALS['newspack_test_wc']->store_api = true;
+		$this->serve_route( 'POST', '/wc/store/v1/checkout' );
+		Gift_Subscriptions::check_cart_items();
+		$this->assertSame( [], $this->get_notices() );
+
+		$order = wc_create_order( [ 'status' => 'pending' ] );
+		$order->set_shipping_address_1( '1 Wallet Way' );
+		$order->set_shipping_city( 'Cupertino' );
+		Gift_Subscriptions::apply_saved_shipping( $order );
+		$this->assertSame( array_merge( array_fill_keys( Gift_Subscriptions::SHIPPING_FIELDS, '' ), $typed ), $order->get_address( 'shipping' ) );
+
+		$GLOBALS['newspack_test_wc']->store_api = false;
+		$this->post_recipient();
+		Gift_Subscriptions::save_checkout_recipient( [], new WP_Error() );
+		$_POST = [];
+		$GLOBALS['newspack_test_wc']->store_api = true;
+		Gift_Subscriptions::check_cart_items();
+		$this->assertSame( [ 'Fill in the delivery address first, then try again.' ], array_keys( $this->get_notices() ) );
+	}
+
+	/**
+	 * A gift keeps how it reaches its recipient. One sent on a date goes out at 8:00 that
+	 * morning in the site's time zone.
+	 */
+	public function test_checkout_keeps_how_the_gift_is_delivered() {
+		update_option( 'timezone_string', 'America/New_York' );
+		Gift_Subscriptions::update_setting( true );
+		$this->assertSame( gmmktime( 13, 0, 0, 12, 24, 2026 ), Gift_Subscriptions::get_send_time( '2026-12-24' ) );
+		$this->assertSame( gmmktime( 12, 0, 0, 7, 4, 2027 ), Gift_Subscriptions::get_send_time( '2027-07-04' ), 'Daylight saving time moves it.' );
+
+		$expected = [
+			'now'  => [ Gift_Subscriptions::DELIVERY_EMAIL, '' ],
+			'self' => [ Gift_Subscriptions::DELIVERY_SELF, '' ],
+			'date' => [ Gift_Subscriptions::DELIVERY_SCHEDULED, gmmktime( 13, 0, 0, 12, 24, 2026 ) ],
+			'junk' => [ Gift_Subscriptions::DELIVERY_EMAIL, '' ],
+		];
+		foreach ( $expected as $choice => [ $delivery, $send_at ] ) {
+			$_POST        = [
+				Gift_Subscriptions::FIELD_DELIVERY  => $choice,
+				Gift_Subscriptions::FIELD_SEND_DATE => '2026-12-24',
+			];
+			$subscription = $this->create_checkout_subscription( true );
+			Gift_Subscriptions::mark_gift( $subscription );
+			$this->assertSame( $delivery, $subscription->get_meta( Gift_Subscriptions::META_DELIVERY ), $choice );
+			$this->assertSame( $send_at, $subscription->get_meta( Gift_Subscriptions::META_SEND_AT ), $choice );
+		}
+		delete_option( 'timezone_string' );
+	}
+
+	/**
+	 * Once paid, a gift's recipient gets the delivery address only in the empty fields of
+	 * their account's shipping address, and the gift keeps the address the giver typed even
+	 * after the gifting extension copies the account's own address onto it.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_paid_gift_ships_to_the_typed_address() {
+		if ( ! function_exists( 'wc_create_new_customer' ) ) {
+			/**
+			 * Stand-in for WooCommerce's customer creation, isolated to this process.
+			 *
+			 * @param string $email    Email.
+			 * @param string $username Username.
+			 * @param string $password Password.
+			 * @return int|WP_Error
+			 */
+			function wc_create_new_customer( $email, $username = '', $password = '' ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Mock WooCommerce function, isolated to a separate test process.
+				return wp_insert_user(
+					[
+						'user_login' => $username ? $username : $email,
+						'user_email' => $email,
+						'user_pass'  => $password ? $password : wp_generate_password(),
+					]
+				);
+			}
+		}
+		Gift_Subscriptions::update_setting( true );
+		$typed = [
+			'first_name' => 'Sam',
+			'last_name'  => 'Okafor',
+			'address_1'  => '12 Harbour Road',
+			'city'       => 'Portland',
+			'state'      => 'ME',
+			'postcode'   => '04101',
+			'country'    => 'US',
+		];
+		$order = wc_create_order(
+			[
+				'status'      => 'processing',
+				'customer_id' => $this->giver_id,
+				'total'       => 8,
+			]
+		);
+		foreach ( $typed as $field => $value ) {
+			$order->{'set_shipping_' . $field}( $value );
+		}
+		update_user_meta( $this->recipient_id, 'shipping_city', 'Bangor' );
+		update_user_meta( $this->recipient_id, 'shipping_phone', '555-0100' );
+		$gifts = [];
+		foreach ( [ 'sam.okafor@yourgroovydomain.com', 'lee.park@yourgroovydomain.com' ] as $email ) {
+			$gifts[] = $this->create_subscription(
+				[
+					'parent_order' => $order,
+					'parent_id'    => $order->get_id(),
+					'meta'         => [
+						Gift_Subscriptions::META_GIFT   => '1',
+						'_recipient_user_email_address' => $email,
+					],
+				]
+			);
+		}
+
+		Gift_Subscriptions::prepare_paid_gifts( $order->get_id() );
+
+		$account = fn( int $user_id ) => array_filter( array_combine( Gift_Subscriptions::SHIPPING_FIELDS, array_map( fn( $field ) => (string) get_user_meta( $user_id, 'shipping_' . $field, true ), Gift_Subscriptions::SHIPPING_FIELDS ) ) );
+		$this->assertSame(
+			array_merge(
+				$typed,
+				[
+					'city'  => 'Bangor',
+					'phone' => '555-0100',
+				] 
+			),
+			$account( $this->recipient_id ),
+			'An existing account keeps what it had.' 
+		);
+		$this->assertSame( $typed, $account( (int) email_exists( 'lee.park@yourgroovydomain.com' ) ), 'A new account gets the whole address.' );
+
+		foreach ( $gifts as $gift ) {
+			$gift->set_shipping_address_1( '' );
+			$gift->set_shipping_city( 'Bangor' );
+		}
+		Gift_Subscriptions::restore_gift_shipping( $order->get_id() );
+		foreach ( $gifts as $gift ) {
+			$this->assertSame( [ '12 Harbour Road', 'Portland', 'ME' ], [ $gift->get_shipping_address_1(), $gift->get_shipping_city(), $gift->get_shipping_state() ] );
+		}
+	}
+
+	/**
 	 * Only a POST to the Store API's checkout route runs the gift's order checks, whether it
 	 * comes on its own or inside a batch; cart updates and the checkout's totals don't.
 	 *
@@ -2673,6 +2906,9 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			'last_name'  => 'Okafor',
 			'note'       => 'Enjoy!',
 			'email'      => 'sam.okafor@yourgroovydomain.com',
+			'delivery'   => 'now',
+			'send_date'  => '',
+			'shipping'   => [],
 		];
 	}
 

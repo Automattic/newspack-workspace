@@ -17,7 +17,8 @@ if ( ! class_exists( __NAMESPACE__ . '\Gift_Subscriptions' ) ) {
 	 * Minimal stub of the plugin's Gift_Subscriptions class.
 	 */
 	class Gift_Subscriptions {
-		const CART_ITEM_KEY = 'newspack_gift';
+		const CART_ITEM_KEY   = 'newspack_gift';
+		const NOTE_MAX_LENGTH = 500;
 
 		/**
 		 * Whether the site can offer gifts. Set by the test.
@@ -143,6 +144,18 @@ if ( ! class_exists( __NAMESPACE__ . '\Gift_Subscriptions' ) ) {
 		 */
 		public static function get_gift_price_label( $product ) {
 			return 'Gift price of ' . $product->get_id();
+		}
+
+		/**
+		 * The dates a gift can be sent on.
+		 *
+		 * @return array
+		 */
+		public static function get_send_date_range() {
+			return [
+				'min' => '2026-12-16',
+				'max' => '2027-12-15',
+			];
 		}
 
 		/**

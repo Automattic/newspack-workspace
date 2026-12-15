@@ -968,8 +968,12 @@ if ( ! function_exists( 'wc_format_decimal' ) ) {
 
 class WC_Cart {
 	public $cart_contents = [];
+	public $needs_shipping_address = false;
 	public function __construct( $cart_contents = [] ) {
 		$this->cart_contents = $cart_contents;
+	}
+	public function needs_shipping_address() {
+		return $this->needs_shipping_address;
 	}
 	public function get_cart() {
 		return $this->cart_contents;
@@ -1186,11 +1190,27 @@ class WC_Order {
 	 * @throws BadMethodCallException For any other undefined method.
 	 */
 	public function __call( $name, $arguments ) {
-		if ( 0 === strpos( $name, 'set_billing_' ) ) {
+		if ( 0 === strpos( $name, 'set_billing_' ) || 0 === strpos( $name, 'set_shipping_' ) ) {
 			$this->data[ substr( $name, 4 ) ] = $arguments[0] ?? '';
 			return;
 		}
+		if ( 0 === strpos( $name, 'get_shipping_' ) ) {
+			return $this->data[ substr( $name, 4 ) ] ?? '';
+		}
 		throw new BadMethodCallException( sprintf( 'Call to undefined method %s::%s()', __CLASS__, $name ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+	}
+	/**
+	 * An address, from the flat data keys the setters write.
+	 *
+	 * @param string $type 'billing' or 'shipping'.
+	 * @return array
+	 */
+	public function get_address( $type = 'billing' ) {
+		$address = [];
+		foreach ( [ 'first_name', 'last_name', 'company', 'address_1', 'address_2', 'city', 'state', 'postcode', 'country', 'phone' ] as $field ) {
+			$address[ $field ] = (string) ( $this->data[ $type . '_' . $field ] ?? '' );
+		}
+		return $address;
 	}
 	public function get_user() {
 		return $this->get_customer_id() ? get_user_by( 'id', $this->get_customer_id() ) : false;

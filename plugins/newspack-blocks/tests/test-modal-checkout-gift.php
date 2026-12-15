@@ -140,7 +140,7 @@ class ModalCheckoutGiftTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * The recipient's name errors point at their fields, so the checkout can show each
+	 * The recipient's name and send date errors point at their fields, so the checkout can show each
 	 * on its field and send the reader back to the step that holds it. Other errors,
 	 * and data a field already has, are left alone.
 	 */
@@ -148,6 +148,7 @@ class ModalCheckoutGiftTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$errors = new WP_Error();
 		$errors->add( 'newspack_gift_first_name', 'Enter their first name.' );
 		$errors->add( 'newspack_gift_last_name', 'Enter their last name.' );
+		$errors->add( 'newspack_gift_send_date', 'Choose a date to send it.' );
 		$errors->add( 'newspack_gift_free', 'A gift can’t be free.' );
 		$errors->add( 'billing_email', 'Enter your email address.', [ 'id' => 'billing_email' ] );
 
@@ -155,12 +156,62 @@ class ModalCheckoutGiftTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
 		$this->assertSame( [ 'id' => 'newspack_gift_recipient_first_name' ], $errors->get_error_data( 'newspack_gift_first_name' ) );
 		$this->assertSame( [ 'id' => 'newspack_gift_recipient_last_name' ], $errors->get_error_data( 'newspack_gift_last_name' ) );
+		$this->assertSame( [ 'id' => 'newspack_gift_send_date' ], $errors->get_error_data( 'newspack_gift_send_date' ) );
 		$this->assertNull( $errors->get_error_data( 'newspack_gift_free' ) );
 		$this->assertSame( [ 'id' => 'billing_email' ], $errors->get_error_data( 'billing_email' ) );
 
 		$tagged = new WP_Error( 'newspack_gift_first_name', 'Enter their first name.', [ 'id' => 'somewhere_else' ] );
 		Modal_Checkout::tag_gift_recipient_errors( [], $tagged );
 		$this->assertSame( [ 'id' => 'somewhere_else' ], $tagged->get_error_data( 'newspack_gift_first_name' ) );
+	}
+
+	/**
+	 * In gift mode, the shipping fields are headed as the gift's delivery address, in place
+	 * of the gifting extension's notice about them. Outside gift mode they're left alone.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_gift_mode_heads_the_shipping_fields_as_the_delivery_address() {
+		$this->use_cart_with_one_plan();
+		$_REQUEST['modal_checkout'] = '1';
+		add_action( 'woocommerce_before_checkout_shipping_form', 'WCSG_Checkout::maybe_display_recipient_shipping_notice', 10 );
+
+		ob_start();
+		Modal_Checkout::render_gift_delivery_heading();
+		$this->assertSame( '', ob_get_clean() );
+		$this->assertSame( 10, has_action( 'woocommerce_before_checkout_shipping_form', 'WCSG_Checkout::maybe_display_recipient_shipping_notice' ) );
+
+		Gift_Subscriptions::$stub_gift_cart = true;
+		ob_start();
+		Modal_Checkout::render_gift_delivery_heading();
+		$html = ob_get_clean();
+		$this->assertStringContainsString( '<h3>Delivery address</h3>', $html );
+		$this->assertFalse( has_action( 'woocommerce_before_checkout_shipping_form', 'WCSG_Checkout::maybe_display_recipient_shipping_notice' ) );
+	}
+
+	/**
+	 * Gift mode asks how the gift reaches its recipient, now by default, with a date field
+	 * bound to the dates a gift can be sent on.
+	 */
+	public function test_gift_mode_asks_how_the_gift_is_delivered() {
+		$render = function ( $is_gift_mode ) {
+			$email            = '';
+			$is_renewal       = false;
+			$gift_mode_toggle = false;
+			ob_start();
+			include dirname( __DIR__ ) . '/src/modal-checkout/templates/form-gift-subscription.php';
+			return ob_get_clean();
+		};
+
+		$html = $render( true );
+		$this->assertMatchesRegularExpression( '/name="newspack_gift_delivery" value="now" checked/', $html );
+		$this->assertStringContainsString( 'value="date"', $html );
+		$this->assertStringContainsString( 'value="self"', $html );
+		$this->assertMatchesRegularExpression( '/type="date"[^>]*min="2026-12-16" max="2027-12-15"[^>]*disabled/', $html );
+		$this->assertStringContainsString( 'data-self="We use this to set up their gift."', $html );
+
+		$this->assertStringNotContainsString( 'newspack_gift_delivery', $render( false ) );
 	}
 
 	/**

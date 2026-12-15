@@ -75,8 +75,16 @@ if (
 ) {
 	$gift = \Newspack\Gift_Subscriptions::get_order_gift( $order );
 }
-$gift_paid  = $gift && $order->is_paid();
-$gift_title = $gift_paid ? __( 'Gift sent', 'newspack-blocks' ) : __( 'Gift ordered', 'newspack-blocks' );
+$gift_paid     = $gift && $order->is_paid();
+$gift_delivery = $gift && class_exists( '\Newspack\Gift_Subscriptions' ) && defined( '\Newspack\Gift_Subscriptions::META_DELIVERY' ) ? (string) $gift->get_meta( \Newspack\Gift_Subscriptions::META_DELIVERY ) : '';
+$gift_send_at  = 'scheduled' === $gift_delivery ? (int) $gift->get_meta( \Newspack\Gift_Subscriptions::META_SEND_AT ) : 0;
+if ( $gift_paid && $gift_send_at ) {
+	$gift_title = __( 'Gift scheduled', 'newspack-blocks' );
+} elseif ( $gift_paid && 'self' === $gift_delivery ) {
+	$gift_title = __( 'Gift ready', 'newspack-blocks' );
+} else {
+	$gift_title = $gift_paid ? __( 'Gift sent', 'newspack-blocks' ) : __( 'Gift ordered', 'newspack-blocks' );
+}
 ?>
 <div class="woocommerce-order">
 <?php if ( $gift ) : ?>
@@ -87,16 +95,36 @@ $gift_title = $gift_paid ? __( 'Gift sent', 'newspack-blocks' ) : __( 'Gift orde
 			</h2>
 			<p>
 				<?php
-				echo esc_html(
-					sprintf(
-						$gift_paid
-							/* translators: %s: recipient email address. */
-							? __( 'We’ve emailed %s a link to their gift.', 'newspack-blocks' )
-							/* translators: %s: recipient email address. */
-							: __( 'We’ll email %s a link to their gift once your payment goes through.', 'newspack-blocks' ),
-						\Newspack\Gift_Subscriptions::get_gift_email( $gift )
-					)
-				);
+				if ( $gift_paid && $gift_send_at ) {
+					echo esc_html(
+						sprintf(
+							/* translators: 1: recipient email address, 2: date the gift is emailed. */
+							__( 'We’ll email %1$s on %2$s.', 'newspack-blocks' ),
+							\Newspack\Gift_Subscriptions::get_gift_email( $gift ),
+							wp_date( (string) get_option( 'date_format' ), $gift_send_at )
+						)
+					);
+				} elseif ( $gift_paid && 'self' === $gift_delivery ) {
+					$gift_recipient = \Newspack\Gift_Subscriptions::get_recipient_first_name( $gift );
+					echo esc_html(
+						sprintf(
+							/* translators: %s: recipient first name, or email address. */
+							__( 'Copy the gift link from your gift in My Account, then give it to %s.', 'newspack-blocks' ),
+							$gift_recipient ? $gift_recipient : \Newspack\Gift_Subscriptions::get_gift_email( $gift )
+						)
+					);
+				} else {
+					echo esc_html(
+						sprintf(
+							$gift_paid
+								/* translators: %s: recipient email address. */
+								? __( 'We’ve emailed %s a link to their gift.', 'newspack-blocks' )
+								/* translators: %s: recipient email address. */
+								: __( 'We’ll email %s a link to their gift once your payment goes through.', 'newspack-blocks' ),
+							\Newspack\Gift_Subscriptions::get_gift_email( $gift )
+						)
+					);
+				}
 				?>
 			</p>
 			<p class="newspack-ui__color-text-gray">

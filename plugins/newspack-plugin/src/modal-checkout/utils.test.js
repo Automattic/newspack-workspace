@@ -10,6 +10,7 @@ import {
 	getFirstField,
 	getGiftModeUrl,
 	getInitialFocus,
+	getNextGiftStep,
 	getPaymentFocus,
 	hasFrameProcessingScreen,
 	isPaymentChallengeShown,
@@ -25,6 +26,7 @@ import {
 	setExpressCheckoutHidden,
 	setReadableBackground,
 	stashCheckoutFields,
+	syncGiftDelivery,
 } from './utils';
 
 afterEach( () => {
@@ -800,5 +802,55 @@ describe( 'setExpressCheckoutHidden', () => {
 		setExpressCheckoutHidden( document.body, true );
 		setExpressCheckoutHidden( document.body, false );
 		expect( document.body.classList.contains( 'newspack-gift-no-express' ) ).toBe( false );
+	} );
+} );
+
+describe( 'getNextGiftStep', () => {
+	it( 'goes from the recipient to the delivery address only when the gift ships', () => {
+		expect( getNextGiftStep( 'recipient', true ) ).toBe( 'delivery' );
+		expect( getNextGiftStep( 'delivery', true ) ).toBe( 'billing' );
+		expect( getNextGiftStep( 'recipient', false ) ).toBe( 'billing' );
+	} );
+} );
+
+describe( 'syncGiftDelivery', () => {
+	const render = () => {
+		document.body.innerHTML = `
+			<div id="root">
+				<span id="wcsg_gift_recipients_email_help" data-self="We use this to set up their gift.">We’ll email them a link to their gift.</span>
+				<input type="radio" name="newspack_gift_delivery" value="now" checked />
+				<input type="radio" name="newspack_gift_delivery" value="date" />
+				<input type="radio" name="newspack_gift_delivery" value="self" />
+				<p id="newspack_gift_send_date_field" hidden><input type="date" id="newspack_gift_send_date" disabled /></p>
+			</div>`;
+		return document.getElementById( 'root' );
+	};
+	const choose = ( root, value ) => {
+		root.querySelector( `input[value="${ value }"]` ).checked = true;
+		syncGiftDelivery( root );
+	};
+
+	it( 'shows and sends the date only for a gift sent on a date', () => {
+		const root = render();
+		const field = root.querySelector( '#newspack_gift_send_date_field' );
+		const input = root.querySelector( '#newspack_gift_send_date' );
+		syncGiftDelivery( root );
+		expect( field.hidden ).toBe( true );
+		expect( input.disabled ).toBe( true );
+		choose( root, 'date' );
+		expect( field.hidden ).toBe( false );
+		expect( input.disabled ).toBe( false );
+		choose( root, 'self' );
+		expect( field.hidden ).toBe( true );
+		expect( input.disabled ).toBe( true );
+	} );
+
+	it( 'says what the email address is for', () => {
+		const root = render();
+		const help = root.querySelector( '#wcsg_gift_recipients_email_help' );
+		choose( root, 'self' );
+		expect( help.textContent ).toBe( 'We use this to set up their gift.' );
+		choose( root, 'date' );
+		expect( help.textContent ).toBe( 'We’ll email them a link to their gift.' );
 	} );
 } );

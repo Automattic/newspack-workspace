@@ -294,6 +294,7 @@ final class Modal_Checkout {
 		add_filter( 'woocommerce_enable_order_notes_field', [ __CLASS__, 'enable_order_notes_field' ] );
 		add_action( 'woocommerce_checkout_process', [ __CLASS__, 'wcsg_apply_gift_subscription' ] );
 		add_action( 'woocommerce_after_checkout_validation', [ __CLASS__, 'tag_gift_recipient_errors' ], 20, 2 );
+		add_action( 'woocommerce_before_checkout_shipping_form', [ __CLASS__, 'render_gift_delivery_heading' ], 5 );
 		add_filter( 'woocommerce_subscriptions_display_recurring_totals', [ __CLASS__, 'gift_hide_recurring_totals' ] );
 		add_filter( 'woocommerce_cart_item_subtotal', [ __CLASS__, 'gift_cart_item_subtotal' ], 99, 3 );
 		add_filter( 'wcs_cart_totals_order_total_html', [ __CLASS__, 'gift_order_total_html' ], 99, 2 );
@@ -1723,6 +1724,8 @@ final class Modal_Checkout {
 					'gift_last_name_required'  => self::get_modal_checkout_labels( 'gift_last_name_required' ),
 					'gift_email_required'      => self::get_modal_checkout_labels( 'gift_email_required' ),
 					'gift_email_invalid'       => self::get_modal_checkout_labels( 'gift_email_invalid' ),
+					'gift_send_date_required'  => self::get_modal_checkout_labels( 'gift_send_date_required' ),
+					'gift_delivery_address'    => self::get_modal_checkout_labels( 'gift_delivery_address' ),
 					'critical_error'           => self::get_modal_checkout_labels( 'checkout_critical_error' ),
 					'complete_button'          => self::order_button_text_with_price(),
 				],
@@ -2960,6 +2963,23 @@ final class Modal_Checkout {
 	}
 
 	/**
+	 * Head the shipping fields as the gift's delivery address in gift mode, where they're a
+	 * step of their own, in place of the gifting extension's notice about them.
+	 */
+	public static function render_gift_delivery_heading() {
+		if ( ! self::is_modal_checkout() || ! self::is_gift_mode() ) {
+			return;
+		}
+		remove_action( 'woocommerce_before_checkout_shipping_form', 'WCSG_Checkout::maybe_display_recipient_shipping_notice', 10 );
+		?>
+		<div class="newspack-wcsg--delivery-heading">
+			<h3><?php echo esc_html( self::get_modal_checkout_labels( 'gift_delivery_address' ) ); ?></h3>
+			<p class="newspack-ui__helper-text"><?php esc_html_e( 'We’ll ship the gift here and won’t use it for anything else.', 'newspack-plugin' ); ?></p>
+		</div>
+		<?php
+	}
+
+	/**
 	 * Render the recipient fields ahead of the billing fields in gift mode.
 	 */
 	public static function maybe_show_gift_mode_fields() {
@@ -3152,6 +3172,7 @@ final class Modal_Checkout {
 		$fields = [
 			'newspack_gift_first_name' => 'newspack_gift_recipient_first_name',
 			'newspack_gift_last_name'  => 'newspack_gift_recipient_last_name',
+			'newspack_gift_send_date'  => 'newspack_gift_send_date',
 		];
 		foreach ( $fields as $code => $field_id ) {
 			if ( $errors->get_error_message( $code ) && null === $errors->get_error_data( $code ) ) {
@@ -4108,6 +4129,8 @@ final class Modal_Checkout {
 				'gift_last_name_required'    => __( 'Enter their last name.', 'newspack-plugin' ),
 				'gift_email_required'        => __( 'Enter their email address.', 'newspack-plugin' ),
 				'gift_email_invalid'         => __( 'Enter a valid email address for them.', 'newspack-plugin' ),
+				'gift_send_date_required'    => __( 'Choose a date to send it.', 'newspack-plugin' ),
+				'gift_delivery_address'      => __( 'Delivery address', 'newspack-plugin' ),
 				'checkout_modal_title'       => __( 'Complete your transaction', 'newspack-plugin' ),
 				'variation_modal_title'      => __( 'Complete your transaction', 'newspack-plugin' ),
 				'auth_modal_title'           => __( 'Complete your transaction', 'newspack-plugin' ),

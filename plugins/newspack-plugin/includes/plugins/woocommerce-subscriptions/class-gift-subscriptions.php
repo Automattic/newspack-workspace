@@ -80,6 +80,20 @@ final class Gift_Subscriptions {
 	const LENGTH_MAX            = 24;
 	const EMAIL_MESSAGE_MAX     = 1000;
 	const LENGTH_PERIODS        = [ 'day', 'week', 'month', 'year' ];
+	const FIELD_DELIVERY        = 'newspack_gift_delivery';
+	const FIELD_SEND_DATE       = 'newspack_gift_send_date';
+	const META_DELIVERY         = '_newspack_gift_delivery';
+	const META_SEND_AT          = '_newspack_gift_send_at';
+	const DELIVERY_EMAIL        = 'email';
+	const DELIVERY_SCHEDULED    = 'scheduled';
+	const DELIVERY_SELF         = 'self';
+	const DELIVERY_CHOICES      = [
+		'now'  => self::DELIVERY_EMAIL,
+		'date' => self::DELIVERY_SCHEDULED,
+		'self' => self::DELIVERY_SELF,
+	];
+	const SEND_TIME             = '08:00';
+	const SHIPPING_FIELDS       = [ 'first_name', 'last_name', 'company', 'address_1', 'address_2', 'city', 'state', 'postcode', 'country', 'phone' ];
 
 	/**
 	 * Whether the "Start gift" form is signing the recipient in on this request.
@@ -164,6 +178,13 @@ final class Gift_Subscriptions {
 		\add_action( 'woocommerce_subscription_status_active', [ __CLASS__, 'start_unopened_gift' ] );
 		\add_action( 'woocommerce_order_status_processing', [ __CLASS__, 'prepare_paid_gifts' ], 7 );
 		\add_action( 'woocommerce_order_status_completed', [ __CLASS__, 'prepare_paid_gifts' ], 7 );
+		\add_action( 'woocommerce_order_status_processing', [ __CLASS__, 'restore_gift_shipping' ], 9 );
+		\add_action( 'woocommerce_order_status_completed', [ __CLASS__, 'restore_gift_shipping' ], 9 );
+		\add_filter( 'woocommerce_ship_to_different_address_checked', [ __CLASS__, 'ship_gift_to_recipient' ], 110 );
+		\add_action( 'woocommerce_checkout_process', [ __CLASS__, 'post_gift_shipping' ], 1 );
+		\add_filter( 'woocommerce_checkout_get_value', [ __CLASS__, 'blank_gift_shipping_field' ], 10, 2 );
+		\add_action( 'woocommerce_checkout_update_customer', [ __CLASS__, 'keep_giver_shipping' ] );
+		\add_action( 'woocommerce_store_api_checkout_update_order_from_request', [ __CLASS__, 'apply_saved_shipping' ], 20 );
 		\add_action( 'woocommerce_order_status_processing', [ __CLASS__, 'send_paid_gift_emails' ], 20 );
 		\add_action( 'woocommerce_order_status_completed', [ __CLASS__, 'send_paid_gift_emails' ], 20 );
 		\add_filter( 'wcsg_is_giftable_product', [ __CLASS__, 'filter_giftable_product' ], 20, 2 );
@@ -2007,7 +2028,7 @@ final class Gift_Subscriptions {
 	/**
 	 * The checks the classic checkout runs on a gift, for one bought through the Store API,
 	 * which only has what the recipient step kept: who it's for, that it isn't the buyer's
-	 * own address, and that it isn't free.
+	 * own address, that it isn't free, and where a plan that ships goes.
 	 *
 	 * @param string $item_key Cart item key of the gift.
 	 */
@@ -2024,6 +2045,10 @@ final class Gift_Subscriptions {
 		}
 		if ( 0 >= (float) \WC()->cart->get_total( 'edit' ) ) {
 			\wc_add_notice( __( 'A gift can’t be free. Remove the coupon, or choose another plan.', 'newspack-plugin' ), 'error' );
+			return;
+		}
+		if ( \WC()->cart->needs_shipping_address() && empty( $recipient['shipping'] ) ) {
+			\wc_add_notice( __( 'Fill in the delivery address first, then try again.', 'newspack-plugin' ), 'error' );
 			return;
 		}
 		\WC()->cart->cart_contents[ $item_key ]['wcsg_gift_recipients_email'] = $recipient['email'];
@@ -2071,6 +2096,10 @@ final class Gift_Subscriptions {
 		if ( '' === $fields['last_name'] ) {
 			$errors->add( 'newspack_gift_last_name', __( 'Enter their last name.', 'newspack-plugin' ) );
 		}
+		$send_date_error = self::get_send_date_error( $fields );
+		if ( '' !== $send_date_error ) {
+			$errors->add( 'newspack_gift_send_date', $send_date_error );
+		}
 		if ( 0 >= (float) \WC()->cart->get_total( 'edit' ) ) {
 			$errors->add( 'newspack_gift_free', __( 'A gift can’t be free. Remove the coupon, or choose another plan.', 'newspack-plugin' ) );
 		}
@@ -2109,21 +2138,174 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * The recipient's name and the note the giver entered at checkout.
+	 * The recipient's name, the note and how the gift reaches them, as the giver entered
+	 * them at checkout. `delivery` is `now`, `date` or `self`; `send_date` is only kept for
+	 * `date`.
 	 *
-	 * @return array{first_name: string, last_name: string, note: string}
+	 * @return array{first_name: string, last_name: string, note: string, delivery: string, send_date: string}
 	 */
 	public static function get_posted_fields(): array {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Read during WooCommerce checkout, which checks its own nonce.
 		$first_name = isset( $_POST[ self::FIELD_FIRST_NAME ] ) ? \sanitize_text_field( \wp_unslash( $_POST[ self::FIELD_FIRST_NAME ] ) ) : '';
 		$last_name  = isset( $_POST[ self::FIELD_LAST_NAME ] ) ? \sanitize_text_field( \wp_unslash( $_POST[ self::FIELD_LAST_NAME ] ) ) : '';
 		$note       = isset( $_POST[ self::FIELD_NOTE ] ) ? \sanitize_textarea_field( \wp_unslash( $_POST[ self::FIELD_NOTE ] ) ) : '';
+		$delivery   = isset( $_POST[ self::FIELD_DELIVERY ] ) ? \sanitize_key( \wp_unslash( $_POST[ self::FIELD_DELIVERY ] ) ) : '';
+		$send_date  = isset( $_POST[ self::FIELD_SEND_DATE ] ) ? \sanitize_text_field( \wp_unslash( $_POST[ self::FIELD_SEND_DATE ] ) ) : '';
 		// phpcs:enable
+		$delivery = isset( self::DELIVERY_CHOICES[ $delivery ] ) ? $delivery : 'now';
 		return [
 			'first_name' => trim( $first_name ),
 			'last_name'  => trim( $last_name ),
 			'note'       => trim( mb_substr( $note, 0, self::NOTE_MAX_LENGTH ) ),
+			'delivery'   => $delivery,
+			'send_date'  => 'date' === $delivery ? trim( $send_date ) : '',
 		];
+	}
+
+	/**
+	 * The dates a gift can be sent on, in the site's time zone: from tomorrow to a year
+	 * from today.
+	 *
+	 * @return array{min: string, max: string} Dates as Y-m-d.
+	 */
+	public static function get_send_date_range(): array {
+		$today = new \DateTimeImmutable( 'today', \wp_timezone() );
+		return [
+			'min' => $today->modify( '+1 day' )->format( 'Y-m-d' ),
+			'max' => $today->modify( '+1 year' )->format( 'Y-m-d' ),
+		];
+	}
+
+	/**
+	 * What's wrong with the date a gift is to be sent on, if anything.
+	 *
+	 * @param array $fields Gift fields, as get_posted_fields() returns them.
+	 * @return string Error message, or '' when the date is fine or none is needed.
+	 */
+	private static function get_send_date_error( array $fields ): string {
+		if ( 'date' !== ( $fields['delivery'] ?? '' ) ) {
+			return '';
+		}
+		$date = (string) ( $fields['send_date'] ?? '' );
+		if ( '' === $date ) {
+			return __( 'Choose a date to send it.', 'newspack-plugin' );
+		}
+		$range  = self::get_send_date_range();
+		$parsed = \DateTimeImmutable::createFromFormat( '!Y-m-d', $date, \wp_timezone() );
+		if ( ! $parsed || $parsed->format( 'Y-m-d' ) !== $date || $date < $range['min'] || $date > $range['max'] ) {
+			$max = \DateTimeImmutable::createFromFormat( '!Y-m-d', $range['max'], \wp_timezone() );
+			/* translators: %s: the last date a gift can be sent on. */
+			return sprintf( __( 'Choose a date between tomorrow and %s.', 'newspack-plugin' ), \wp_date( (string) \get_option( 'date_format' ), $max->getTimestamp() ) );
+		}
+		return '';
+	}
+
+	/**
+	 * When a gift sent on a date goes out: that morning in the site's time zone.
+	 *
+	 * @param string $date Date, Y-m-d.
+	 * @return int Timestamp.
+	 */
+	public static function get_send_time( string $date ): int {
+		return ( new \DateTimeImmutable( $date . ' ' . self::SEND_TIME, \wp_timezone() ) )->getTimestamp();
+	}
+
+	/**
+	 * The delivery address the giver typed, from the posted checkout data, when the gift
+	 * ships.
+	 *
+	 * @param array $data Posted checkout data.
+	 * @return array<string, string> Shipping fields without their prefix, or [] when there's none.
+	 */
+	private static function get_posted_shipping( array $data ): array {
+		if ( ! \WC()->cart || ! \WC()->cart->needs_shipping_address() ) {
+			return [];
+		}
+		$shipping = [];
+		foreach ( self::SHIPPING_FIELDS as $field ) {
+			if ( isset( $data[ 'shipping_' . $field ] ) && '' !== (string) $data[ 'shipping_' . $field ] ) {
+				$shipping[ $field ] = (string) $data[ 'shipping_' . $field ];
+			}
+		}
+		return empty( $shipping['address_1'] ) ? [] : $shipping;
+	}
+
+	/**
+	 * A gift that ships always goes to the address the giver types for its recipient.
+	 *
+	 * @param bool $checked Whether the checkout ships to a different address.
+	 * @return bool
+	 */
+	public static function ship_gift_to_recipient( $checked ) {
+		return self::is_gift_cart() ? true : $checked;
+	}
+
+	/**
+	 * Read the delivery address for a gift that ships, whatever the checkbox the checkout
+	 * hides in gift mode sends: without it, WooCommerce ships to the billing address.
+	 */
+	public static function post_gift_shipping(): void {
+		if ( self::is_gift_cart() && \WC()->cart->needs_shipping_address() ) {
+			$_POST['ship_to_different_address'] = '1';
+		}
+	}
+
+	/**
+	 * Start a gift's delivery address empty rather than filled with the giver's own, so the
+	 * giver doesn't send it to themselves by mistake. The country stays, as the store's or
+	 * the giver's, since most gifts ship within it.
+	 *
+	 * @param mixed  $value Value, or null to let WooCommerce fill it in.
+	 * @param string $input Field name.
+	 * @return mixed
+	 */
+	public static function blank_gift_shipping_field( $value, $input ) {
+		if ( null !== $value || ! is_string( $input ) || 0 !== strpos( $input, 'shipping_' ) || 'shipping_country' === $input || ! self::is_gift_cart() ) {
+			return $value;
+		}
+		return '';
+	}
+
+	/**
+	 * Keep the giver's own shipping address on their account when they buy a gift that
+	 * ships: the address they typed is the recipient's.
+	 *
+	 * @param \WC_Customer $customer Giver's account, about to be saved.
+	 */
+	public static function keep_giver_shipping( $customer ): void {
+		if ( ! $customer instanceof \WC_Customer || ! $customer->get_id() || ! self::is_gift_cart() ) {
+			return;
+		}
+		$stored = new \WC_Customer( $customer->get_id() );
+		foreach ( self::SHIPPING_FIELDS as $field ) {
+			$getter = 'get_shipping_' . $field;
+			$setter = 'set_shipping_' . $field;
+			if ( is_callable( [ $stored, $getter ] ) && is_callable( [ $customer, $setter ] ) ) {
+				$customer->$setter( $stored->$getter() );
+			}
+		}
+	}
+
+	/**
+	 * Ship a gift bought through the Store API, which express checkout uses, to the
+	 * address the giver typed, rather than to the one a wallet sends.
+	 *
+	 * @param \WC_Order $order Order being placed.
+	 */
+	public static function apply_saved_shipping( $order ): void {
+		if ( ! $order instanceof \WC_Order || ! \WC()->cart || ! \WC()->cart->needs_shipping_address() ) {
+			return;
+		}
+		$recipient = self::get_saved_recipient( false );
+		if ( empty( $recipient['shipping'] ) ) {
+			return;
+		}
+		foreach ( self::SHIPPING_FIELDS as $field ) {
+			$setter = 'set_shipping_' . $field;
+			if ( is_callable( [ $order, $setter ] ) ) {
+				$order->$setter( (string) ( $recipient['shipping'][ $field ] ?? '' ) );
+			}
+		}
 	}
 
 	/**
@@ -2139,8 +2321,14 @@ final class Gift_Subscriptions {
 			return;
 		}
 		$email     = isset( $_POST['wcsg_gift_recipients_email'] ) ? \sanitize_email( \wp_unslash( $_POST['wcsg_gift_recipients_email'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- WooCommerce checks the checkout nonce; sanitize_email() sanitizes it.
-		$recipient = array_merge( self::get_posted_fields(), [ 'email' => $email ] );
-		$failed    = $errors instanceof \WP_Error && ( $errors->get_error_message( 'newspack_gift_first_name' ) || $errors->get_error_message( 'newspack_gift_last_name' ) );
+		$recipient = array_merge(
+			self::get_posted_fields(),
+			[
+				'email'    => $email,
+				'shipping' => self::get_posted_shipping( is_array( $data ) ? $data : [] ),
+			]
+		);
+		$failed    = $errors instanceof \WP_Error && ( $errors->get_error_message( 'newspack_gift_first_name' ) || $errors->get_error_message( 'newspack_gift_last_name' ) || $errors->get_error_message( 'newspack_gift_send_date' ) );
 		if ( $failed || ! self::is_valid_recipient( $recipient ) ) {
 			self::clear_saved_recipient();
 			return;
@@ -2155,7 +2343,7 @@ final class Gift_Subscriptions {
 	 * @param bool $check Whether to check it again. Once the order exists, the buyer may be
 	 *                    signed in to a new account, so a check could disagree with the one
 	 *                    that let the order through.
-	 * @return array{first_name: string, last_name: string, note: string, email: string}|null Null when nothing valid was kept for this cart's gift.
+	 * @return array{first_name: string, last_name: string, note: string, email: string, delivery: string, send_date: string, shipping: array}|null Null when nothing valid was kept for this cart's gift.
 	 */
 	public static function get_saved_recipient( bool $check = true ): ?array {
 		if ( ! function_exists( 'WC' ) || empty( \WC()->session ) || ! self::is_gift_cart() ) {
@@ -2171,6 +2359,9 @@ final class Gift_Subscriptions {
 			'last_name'  => (string) ( $saved['last_name'] ?? '' ),
 			'note'       => (string) ( $saved['note'] ?? '' ),
 			'email'      => (string) ( $saved['email'] ?? '' ),
+			'delivery'   => isset( self::DELIVERY_CHOICES[ $saved['delivery'] ?? '' ] ) ? (string) $saved['delivery'] : 'now',
+			'send_date'  => (string) ( $saved['send_date'] ?? '' ),
+			'shipping'   => is_array( $saved['shipping'] ?? null ) ? $saved['shipping'] : [],
 		];
 		if ( ! $check ) {
 			return '' !== $recipient['email'] ? $recipient : null;
@@ -2188,15 +2379,15 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Whether a recipient passes the checkout's checks: both names, and a valid email
-	 * address that isn't the giver's own.
+	 * Whether a recipient passes the checkout's checks: both names, a valid email address
+	 * that isn't the giver's own, and a date to send it on that can be used.
 	 *
 	 * @param array $recipient Recipient fields.
 	 * @return bool
 	 */
 	private static function is_valid_recipient( array $recipient ): bool {
 		$email = (string) ( $recipient['email'] ?? '' );
-		if ( '' === (string) ( $recipient['first_name'] ?? '' ) || '' === (string) ( $recipient['last_name'] ?? '' ) || ! \is_email( $email ) ) {
+		if ( '' === (string) ( $recipient['first_name'] ?? '' ) || '' === (string) ( $recipient['last_name'] ?? '' ) || ! \is_email( $email ) || '' !== self::get_send_date_error( $recipient ) ) {
 			return false;
 		}
 		return ! ( method_exists( 'WCS_Gifting', 'email_belongs_to_current_user' ) && \WCS_Gifting::email_belongs_to_current_user( $email ) );
@@ -2235,6 +2426,11 @@ final class Gift_Subscriptions {
 		}
 		if ( '' !== $fields['note'] ) {
 			$subscription->update_meta_data( self::META_NOTE, $fields['note'] );
+		}
+		$delivery = self::DELIVERY_CHOICES[ $fields['delivery'] ?? 'now' ] ?? self::DELIVERY_EMAIL;
+		$subscription->update_meta_data( self::META_DELIVERY, $delivery );
+		if ( self::DELIVERY_SCHEDULED === $delivery && '' !== ( $fields['send_date'] ?? '' ) ) {
+			$subscription->update_meta_data( self::META_SEND_AT, self::get_send_time( $fields['send_date'] ) );
 		}
 		$product = \wc_get_product( $product_id );
 		$subscription->update_meta_data(
@@ -2346,14 +2542,67 @@ final class Gift_Subscriptions {
 				$subscription->update_meta_data( self::META_PAID, time() );
 				$subscription->save();
 			}
-			$email = (string) $subscription->get_meta( '_recipient_user_email_address' );
-			if ( $email && ! \email_exists( $email ) ) {
+			$email   = (string) $subscription->get_meta( '_recipient_user_email_address' );
+			$user_id = $email ? (int) \email_exists( $email ) : 0;
+			if ( $email && ! $user_id ) {
 				$user_id = self::create_recipient_account( $email );
 				if ( $user_id ) {
 					$subscription->update_meta_data( self::META_CREATED_ACCOUNT, $user_id );
 					$subscription->save();
 				}
 			}
+			if ( $user_id && $order ) {
+				self::fill_recipient_shipping( $user_id, $order );
+			}
+		}
+	}
+
+	/**
+	 * Give a gift's recipient the delivery address the giver typed, only in the fields of
+	 * their account's shipping address that are empty, so an address they keep themselves
+	 * is never overwritten.
+	 *
+	 * @param int       $user_id Recipient.
+	 * @param \WC_Order $order   Order of the gift.
+	 */
+	private static function fill_recipient_shipping( int $user_id, \WC_Order $order ): void {
+		$shipping = $order->get_address( 'shipping' );
+		if ( empty( $shipping['address_1'] ) ) {
+			return;
+		}
+		foreach ( self::SHIPPING_FIELDS as $field ) {
+			$value = (string) ( $shipping[ $field ] ?? '' );
+			if ( '' !== $value && '' === (string) \get_user_meta( $user_id, 'shipping_' . $field, true ) ) {
+				\update_user_meta( $user_id, 'shipping_' . $field, $value );
+			}
+		}
+	}
+
+	/**
+	 * Put the delivery address the giver typed back on each gift once it's paid. The gifting
+	 * extension, just before, copies the recipient account's own shipping address onto the
+	 * subscription, which is empty for a new account and may be another address for an
+	 * existing one.
+	 *
+	 * @param int $order_id Order ID.
+	 */
+	public static function restore_gift_shipping( $order_id ): void {
+		$order = \wc_get_order( $order_id );
+		if ( ! $order ) {
+			return;
+		}
+		$shipping = $order->get_address( 'shipping' );
+		if ( empty( $shipping['address_1'] ) ) {
+			return;
+		}
+		foreach ( self::get_unopened_order_gifts( (int) $order_id ) as $subscription ) {
+			foreach ( self::SHIPPING_FIELDS as $field ) {
+				$setter = 'set_shipping_' . $field;
+				if ( is_callable( [ $subscription, $setter ] ) ) {
+					$subscription->$setter( (string) ( $shipping[ $field ] ?? '' ) );
+				}
+			}
+			$subscription->save();
 		}
 	}
 
