@@ -948,10 +948,10 @@ final class Subscribers_Filters {
 	 * Whether any filter asks for a kind of subscription, so that a listed reader
 	 * holding none of it gets no row.
 	 *
-	 * A filter that only widens or describes the reader doesn't count: the
-	 * "never subscribed" plan choice, even beside named plans, `plan_exclude`,
-	 * the support and donation filters, search and sort. The caller uses this to
-	 * decide whether a reader with no matching subscription still gets a row.
+	 * A filter that only widens or describes the reader doesn't count: a plan
+	 * filter that includes "never subscribed", `plan_exclude`, the support and
+	 * donation filters, search and sort. The caller uses this to decide whether
+	 * a reader with no matching subscription still gets a row.
 	 *
 	 * @param array $params The request's params.
 	 *

@@ -18,11 +18,11 @@ require_once __DIR__ . '/class-subscription-rows-exporter.php';
  * The screen's filters decide which readers are listed (Subscribers_Filters::
  * resolve()), and the filters that describe a subscription decide which of a
  * reader's subscriptions become rows (Subscribers_Filters::subscription_matches()).
- * A listed reader left with no subscription gets one blank row only while no
- * filter asks for a kind of subscription; otherwise they get none. A plan
- * filter that includes "never subscribed" doesn't ask: under it, every listed
- * reader left with no row gets a blank one, even one listed through a named
- * plan they hold only on another network site.
+ * A listed reader left with no matching subscription gets one blank row only
+ * while no filter asks for a kind of subscription; otherwise they get none. A
+ * plan filter that includes "never subscribed" doesn't ask, so unless another
+ * filter does, every such reader gets a blank row, even one listed through a
+ * named plan they hold only on another network site.
  *
  * Paging is over readers, not rows. Step 1 resolves every matching reader ID,
  * in the screen's order, a chunk at a time, and writes the list to a file
