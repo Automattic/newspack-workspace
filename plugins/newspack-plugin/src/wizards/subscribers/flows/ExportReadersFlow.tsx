@@ -38,6 +38,9 @@ const toOptions = ( map: Record< string, string > ) => Object.entries( map ).map
 /** Screen readers hear progress at the start, then at most once per this many percent. */
 const ANNOUNCE_EVERY = 25;
 
+/** The server's notice, which describes the Close button that takes focus when it appears. */
+const NOTICE_ID = 'newspack-export-readers-notice';
+
 const progressText = ( percentage: number ) =>
 	sprintf(
 		/* translators: %d: export progress, as a percentage. */
@@ -62,12 +65,14 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 	// The PHP dialog requires a custom format; an empty one would quietly export the default.
 	const customFormatMissing = 'custom' === dateFormat && ! customFormat.trim();
 
-	// A notice replaces the focused Export button, so keep focus inside the dialog.
+	// A notice replaces the focused Export button, so focus moves to Close, which reads the
+	// notice out. It waits for the run to end: the Readers screen's legacy root commits the
+	// notice first, while Close is still disabled.
 	useEffect( () => {
-		if ( notice ) {
+		if ( notice && ! running ) {
 			closeButton.current?.focus();
 		}
-	}, [ notice ] );
+	}, [ notice, running ] );
 
 	const onProgress = ( value: number ) => {
 		setPercentage( value );
@@ -106,7 +111,6 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 			// The response is a file attachment, so the page stays put.
 			window.location.href = result.url;
 			if ( result.notice ) {
-				// The notice announces itself.
 				setNotice( result.notice );
 				setRunning( false );
 			} else {
@@ -124,6 +128,8 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 			title={ __( 'Export readers', 'newspack-plugin' ) }
 			onRequestClose={ running ? () => {} : onClose }
 			isDismissible={ ! running }
+			shouldCloseOnEsc={ ! running }
+			shouldCloseOnClickOutside={ ! running }
 			size="small"
 		>
 			<VStack spacing={ 4 }>
@@ -133,9 +139,12 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 					</Notice>
 				) }
 				{ notice && (
-					<Notice status="warning" isDismissible={ false }>
-						{ notice }
-					</Notice>
+					// Silent: focus lands on Close, which the notice describes.
+					<div id={ NOTICE_ID }>
+						<Notice status="warning" isDismissible={ false } spokenMessage="">
+							{ notice }
+						</Notice>
+					</div>
 				) }
 				<p className="newspack-subscribers__modal-text">
 					{ sprintf(
@@ -167,16 +176,25 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 								__next40pxDefaultSize
 								label={ __( 'Custom date format', 'newspack-plugin' ) }
 								value={ customFormat }
+								help={ __( 'PHP date format, e.g. d/m/Y', 'newspack-plugin' ) }
 								maxLength={ config?.maxCustomDateFormatLength }
 								onChange={ setCustomFormat }
 								disabled={ running }
+								required
 							/>
 						) }
 					</>
 				) }
 				{ running && <p>{ progressText( percentage ) }</p> }
 				<HStack spacing={ 2 } justify="flex-end">
-					<Button ref={ closeButton } variant={ notice ? 'primary' : 'tertiary' } size="compact" disabled={ running } onClick={ onClose }>
+					<Button
+						ref={ closeButton }
+						variant={ notice ? 'primary' : 'tertiary' }
+						size="compact"
+						disabled={ running }
+						aria-describedby={ notice ? NOTICE_ID : undefined }
+						onClick={ onClose }
+					>
 						{ notice ? __( 'Close', 'newspack-plugin' ) : __( 'Cancel', 'newspack-plugin' ) }
 					</Button>
 					{ ! notice && (

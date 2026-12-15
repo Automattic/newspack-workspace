@@ -100,10 +100,18 @@ describe( 'ExportReadersFlow', () => {
 		expect( window.location.href ).toBe( 'http://x/file.csv' );
 		expect( onClose ).not.toHaveBeenCalled();
 		// The modal's own X button shares the name, so the footer Close makes two.
-		const closeButtons = screen.getAllByRole( 'button', { name: 'Close' } );
-		expect( closeButtons ).toHaveLength( 2 );
-		// The focused Export button is gone, so focus moves to the footer Close rather than leaving the dialog.
-		await waitFor( () => expect( closeButtons[ 1 ] ).toHaveFocus() );
+		expect( screen.getAllByRole( 'button', { name: 'Close' } ) ).toHaveLength( 2 );
+	} );
+
+	it( 'moves focus to Close, described by the notice, when the notice replaces Export', async () => {
+		runExport.mockResolvedValue( { url: 'http://x/file.csv', notice: 'Fewer readers than expected.' } );
+		// As the Readers screen mounts it: a legacy root commits the notice and the run's end separately.
+		render( <ExportReadersFlow view={ VIEW } total={ 1234 } onClose={ jest.fn() } />, { legacyRoot: true } );
+		screen.getByRole( 'button', { name: 'Export' } ).focus();
+		exportClick();
+		const close = await screen.findByText( 'Close', { selector: 'button' } );
+		await waitFor( () => expect( close ).toHaveFocus() );
+		expect( document.getElementById( close.getAttribute( 'aria-describedby' ) ) ).toHaveTextContent( 'Fewer readers than expected.' );
 	} );
 
 	it( 'disables the form and shows progress while exporting', async () => {
@@ -158,6 +166,7 @@ describe( 'ExportReadersFlow', () => {
 	it( 'keeps Export disabled until a custom date format is typed', () => {
 		renderFlow();
 		fireEvent.change( screen.getByLabelText( 'Date format' ), { target: { value: 'custom' } } );
+		expect( screen.getByLabelText( 'Custom date format' ) ).toBeRequired();
 		expect( screen.getByRole( 'button', { name: 'Export' } ) ).toHaveAttribute( 'aria-disabled', 'true' );
 		exportClick();
 		expect( runExport ).not.toHaveBeenCalled();
