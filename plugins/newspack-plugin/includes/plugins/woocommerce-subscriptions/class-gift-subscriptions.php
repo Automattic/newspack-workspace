@@ -1088,7 +1088,7 @@ final class Gift_Subscriptions {
 			'default'                 => '',
 			'product_types'           => [ 'subscription', 'subscription_variation' ],
 		];
-		$options['newspack_gift_price']         = $common + [
+		$options['newspack_gift_price']         = [ 'desc_tip' => false ] + $common + [
 			'id'                => self::PRODUCT_PRICE,
 			'label'             => function_exists( 'get_woocommerce_currency_symbol' ) ? __( 'Gift Price', 'newspack-plugin' ) . ' (' . \get_woocommerce_currency_symbol() . ')' : __( 'Gift Price', 'newspack-plugin' ),
 			'description'       => __( 'Leave empty to charge the plan’s price. A gift price replaces any sign-up fee.', 'newspack-plugin' ),
@@ -1096,7 +1096,7 @@ final class Gift_Subscriptions {
 			'data_type'         => 'price',
 			'sanitize_callback' => [ __CLASS__, 'sanitize_gift_price' ],
 		];
-		$options['newspack_gift_length']        = $common + [
+		$options['newspack_gift_length']        = [ 'desc_tip' => false ] + $common + [
 			'id'                => self::PRODUCT_LENGTH,
 			'label'             => __( 'Gift Length', 'newspack-plugin' ),
 			'description'       => __( 'Leave empty for one billing period. Any other length needs a Gift Price.', 'newspack-plugin' ),
