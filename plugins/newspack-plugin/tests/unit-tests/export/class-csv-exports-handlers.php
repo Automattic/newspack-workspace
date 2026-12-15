@@ -8,7 +8,6 @@
 use Newspack\Capabilities;
 use Newspack\CSV_Exports;
 use Newspack\Readers_CSV_Exporter;
-use Newspack\Subscribers_Wizard;
 
 require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
 
@@ -525,21 +524,33 @@ class Newspack_Test_CSV_Export_Handlers extends WP_UnitTestCase {
 
 	/**
 	 * The export reads the filters in the shape the screen's route gives them,
-	 * so a comma-separated list filters by each name in it rather than by one
-	 * name that holds the commas.
+	 * so a list sent as one string filters by each value in it rather than by
+	 * one value that holds the commas.
+	 *
+	 * Separate process because the Readers export's requirements can't be
+	 * undone (see stub_readers_export_requirements()).
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
 	public function test_readers_export_filters_take_the_route_shape() {
-		$prepared = Subscribers_Wizard::prepare_list_params(
-			[
-				'plan'    => 'Gold,Silver',
-				'support' => 'active',
-			]
-		);
-		$this->assertSame( [ 'Gold', 'Silver' ], $prepared['plan'] );
-		$this->assertSame( [ 'active' ], $prepared['support'] );
+		$this->stub_readers_export_requirements();
+		$this->login_as_export_capable_admin();
+		self::factory()->user->create( [ 'user_email' => 'never-subscribed@example.test' ] );
 
-		$refused = Subscribers_Wizard::prepare_list_params( [ 'support' => 'active,no-such-support' ] );
-		$this->assertWPError( $refused, 'Each name in a comma-separated list meets the rules.' );
+		// "never" lists the reader, who has never held a subscription, only once
+		// the string is split; whole, it names no support value at all.
+		$this->seed_ajax_request( 1, '', 'readers' );
+		$_POST['list_args'] = 'support=never,active';
+		$_REQUEST           = $_POST; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$response           = $this->run_ajax_export();
+		$this->assertTrue( $response['success'] );
+		$this->assertSame( 'done', $response['data']['step'] );
+
+		wp_parse_str( (string) wp_parse_url( $response['data']['url'], PHP_URL_QUERY ), $download );
+		$exporter = new Readers_CSV_Exporter();
+		$exporter->set_filename( $download['filename'] );
+		$this->assertStringContainsString( 'never-subscribed@example.test', file_get_contents( $exporter->get_export_file_path() ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
 	}
 
 	/**
