@@ -115,6 +115,7 @@ class User_Update_Watcher {
 		add_action( 'update_user_meta', [ __CLASS__, 'update_user_meta' ], 10, 4 );
 		add_action( 'deleted_user_meta', [ __CLASS__, 'deleted_user_meta' ], 10, 3 );
 		add_action( 'profile_update', [ __CLASS__, 'profile_update' ], 10, 3 );
+		add_action( 'deleted_user', [ __CLASS__, 'forget_deleted_user' ], 10, 1 );
 		add_action( 'shutdown', [ __CLASS__, 'maybe_trigger_event' ] );
 	}
 
@@ -241,6 +242,28 @@ class User_Update_Watcher {
 				self::add_change( $user_id, 'prop', $prop, $user_data[ $prop ], $old_email );
 			}
 		}
+	}
+
+	/**
+	 * Drops the changes recorded for a user that was just deleted.
+	 *
+	 * Deleting a user removes its meta row by row, which the meta hooks above
+	 * record as blanked fields. A deletion sent to the network disables the
+	 * watcher first, but one that is not sent (an empty account deleted so
+	 * another reader can take its email) would still send those blanks, and
+	 * other sites would apply them to whichever account holds that email there.
+	 *
+	 * On multisite the hook also fires when a user is only removed from one
+	 * site. That user still exists, so their recorded changes are kept.
+	 *
+	 * @param int $deleted_id The deleted user's ID.
+	 * @return void
+	 */
+	public static function forget_deleted_user( int $deleted_id ): void {
+		if ( get_userdata( $deleted_id ) ) {
+			return;
+		}
+		unset( self::$updated_users[ $deleted_id ] );
 	}
 
 	/**

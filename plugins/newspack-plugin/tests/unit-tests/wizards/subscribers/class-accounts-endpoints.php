@@ -534,4 +534,28 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 
 		$this->assertSame( [], Subscribers_Accounts::likely_accounts( get_userdata( $empty ) ) );
 	}
+
+	/**
+	 * Newspack Network frees an email on another site with free_email(), when a
+	 * reader's email change arrives and that site has its own copy of the
+	 * empty account. The copy is deleted only when it is empty on that site
+	 * too, and through the same deletion as the wizard's, so the network does
+	 * not delete the reader who now holds the email.
+	 */
+	public function test_free_email_deletes_only_an_empty_account() {
+		$empty = $this->reader( 'network-copy@example.test' );
+		$kept  = $this->reader( 'network-buyer@example.test' );
+		$this->subscription( $kept );
+		$network_deletes = null;
+		$ask_network     = static function ( $deleted_id, $reassign, $user ) use ( &$network_deletes ) {
+			$network_deletes = apply_filters( 'newspack_network_process_user_deleted', true, $user->user_email );
+		};
+		add_action( 'delete_user', $ask_network, 10, 3 );
+
+		$this->assertFalse( Subscribers_Accounts::free_email( get_userdata( $kept ) ) );
+		$this->assertInstanceOf( WP_User::class, get_userdata( $kept ) );
+		$this->assertTrue( Subscribers_Accounts::free_email( get_userdata( $empty ) ) );
+		$this->assertFalse( get_userdata( $empty ) );
+		$this->assertFalse( $network_deletes, 'The Network must not delete the reader who now holds the email on other sites.' );
+	}
 }
