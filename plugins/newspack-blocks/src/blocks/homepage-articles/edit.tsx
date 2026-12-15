@@ -458,7 +458,7 @@ class Edit extends Component< HomepageArticlesProps > {
 						<ToggleControl
 							label={ sprintf(
 								// translators: %s is the read more label'.
-								__( 'Show "%s" link', 'newspack-block' ),
+								__( 'Show "%s" link', 'newspack-blocks' ),
 								readMoreLabel ? readMoreLabel : __( 'Keep reading', 'newspack-blocks' )
 							) }
 							checked={ showReadMore }
@@ -469,7 +469,7 @@ class Edit extends Component< HomepageArticlesProps > {
 						<TextControl
 							label={ sprintf(
 								// translators: %s is the read more label'.
-								__( '"%s" link text', 'newspack-block' ),
+								__( '"%s" link text', 'newspack-blocks' ),
 								readMoreLabel ? readMoreLabel : __( 'Keep reading', 'newspack-blocks' )
 							) }
 							hideLabelFromVision={ true }
