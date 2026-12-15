@@ -322,6 +322,11 @@
 	}
 }
 
+.newspack-subscribers__duplicate-text {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
 .newspack-subscribers__account-dialog .newspack-subscribers__account-dialog-notices {
 	display: contents;
 }

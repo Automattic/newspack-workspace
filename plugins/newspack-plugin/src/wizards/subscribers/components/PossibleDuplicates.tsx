@@ -47,7 +47,7 @@ export default function PossibleDuplicates( {
 							return (
 								<li key={ account.id }>
 									<Stack direction="row" align="center" justify="space-between" gap="lg">
-										<div>
+										<div className="newspack-subscribers__duplicate-text">
 											<strong>
 												<Link href={ `#/subscribers/${ account.id }` }>{ name }</Link>
 											</strong>
