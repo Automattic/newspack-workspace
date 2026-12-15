@@ -3147,11 +3147,13 @@ final class Gift_Subscriptions {
 		}
 		$subscription->update_meta_data( self::META_UNPAID_CANCELLED, time() );
 		$subscription->save();
-		$order->update_status( 'cancelled', __( 'Gift order canceled: not paid within 7 days.', 'newspack-plugin' ) );
+		/* translators: %d: number of days the giver has to pay. */
+		$order->update_status( 'cancelled', sprintf( __( 'Gift order canceled: not paid within %d days.', 'newspack-plugin' ), self::UNPAID_DAYS ) );
 		$subscription = \wcs_get_subscription( (int) $subscription_id );
 		if ( $subscription && ! $subscription->has_status( 'cancelled' ) ) {
 			try {
-				$subscription->update_status( 'cancelled', __( 'Gift canceled: its order wasn’t paid within 7 days.', 'newspack-plugin' ) );
+				/* translators: %d: number of days the giver has to pay. */
+				$subscription->update_status( 'cancelled', sprintf( __( 'Gift canceled: its order wasn’t paid within %d days.', 'newspack-plugin' ), self::UNPAID_DAYS ) );
 			} catch ( \Exception $e ) {
 				Logger::error( 'Unpaid gift subscription could not be canceled: ' . $e->getMessage() );
 			}
