@@ -81,6 +81,9 @@ describe( 'newsletters list actions', () => {
 		// Private rows are admin-only even when is_public is momentarily true.
 		expect( action.isEligible( { ...sentPublicRow, status: 'private' } ) ).toBe( false );
 
+		// Email-only rows have no public page; Preview covers them.
+		expect( action.isEligible( { ...sentPublicRow, meta: { is_public: false } } ) ).toBe( false );
+
 		// Scheduled rows haven't published yet.
 		expect( action.isEligible( { ...sentPublicRow, status: 'future' } ) ).toBe( false );
 
@@ -91,6 +94,8 @@ describe( 'newsletters list actions', () => {
 	describe( 'Preview', () => {
 		const link = 'https://example.test/?post_type=newspack_nl_cpt&p=1';
 
+		afterEach( () => jest.restoreAllMocks() );
+
 		it.each( [ 'draft', 'pending', 'future' ] )( 'opens the link with preview=true for %s rows', status => {
 			const open = jest.spyOn( window, 'open' ).mockImplementation( () => null );
 			const row = { ...draftRow, status, link };
@@ -98,7 +103,6 @@ describe( 'newsletters list actions', () => {
 			expect( action.isEligible( row ) ).toBe( true );
 			action.callback( [ row ] );
 			expect( open ).toHaveBeenCalledWith( `${ link }&preview=true`, '_blank', 'noopener' );
-			open.mockRestore();
 		} );
 
 		it( 'opens the permalink for Email-only sent rows', () => {
@@ -110,7 +114,6 @@ describe( 'newsletters list actions', () => {
 			expect( action.isEligible( publishEmailOnlyRow ) ).toBe( true );
 			action.callback( [ privateRow ] );
 			expect( open ).toHaveBeenCalledWith( sentPublicRow.link, '_blank', 'noopener' );
-			open.mockRestore();
 		} );
 
 		it( 'is not eligible on public published, trashed, or link-less rows', () => {

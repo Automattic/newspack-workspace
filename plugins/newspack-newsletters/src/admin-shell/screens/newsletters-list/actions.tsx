@@ -157,7 +157,7 @@ export function getActions( { refresh, openQuickEdit }: GetActionsArgs ): ListAc
 		// private rows can carry both but have no live public-facing page.
 		// Only `publish` posts are publicly viewable; private rows are
 		// admin-only even with `is_public` momentarily out of sync.
-		isEligible: item => 'publish' === item?.status && !! item?.link,
+		isEligible: item => 'publish' === item?.status && !! item?.meta?.is_public && !! item?.link,
 		callback: items => {
 			const item = items[ 0 ];
 			if ( item?.link ) {
