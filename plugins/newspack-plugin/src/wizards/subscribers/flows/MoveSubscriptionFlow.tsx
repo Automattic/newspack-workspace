@@ -6,8 +6,8 @@
  * picks the reader (or arrives with one picked, from Change email), and the same
  * screen shows both accounts with the subscription moving between them: past
  * orders and the saved card stay on the previous account. When the picked
- * account turns out to be empty, the flow offers to merge the accounts instead,
- * which keeps the reader's orders and cards together.
+ * account turns out to be empty and the admin may delete it, the flow offers to
+ * merge the accounts instead, which keeps the reader's orders and cards together.
  *
  * The screen offers this only on an active or on-hold individual subscription
  * that is not a gift. The server enforces the same rules.
@@ -162,7 +162,33 @@ export default function MoveSubscriptionFlow( {
 	const holder = check?.account;
 	const fromAccount = check?.reader;
 	const checking = !! chosen && ! check && ! checkFailed;
-	const showsSummary = !! chosen && ! isEmpty && ( !! holder || checkFailed );
+	const offersMerge = isEmpty && !! check?.canDelete;
+	const showsSummary = !! chosen && ! offersMerge && ( !! holder || checkFailed );
+	let emptyWarning = '';
+	if ( chosen && offersMerge ) {
+		emptyWarning = sprintf(
+			// translators: 1: the picked account's name, 2: the current reader's name.
+			__(
+				'%1$s has no orders, subscriptions or saved cards. Merge it into %2$s instead, so their orders and saved card stay on one account.',
+				'newspack-plugin'
+			),
+			chosen.name,
+			from.name
+		);
+	} else if ( chosen && isEmpty && 'permission' === check?.deleteRefusalReason ) {
+		emptyWarning = sprintf(
+			// translators: 1: the picked account's name, 2: the current reader's name.
+			__(
+				'%1$s has no orders, subscriptions or saved cards. An administrator can merge it into %2$s instead, so their orders and saved card stay on one account.',
+				'newspack-plugin'
+			),
+			chosen.name,
+			from.name
+		);
+	} else if ( chosen && isEmpty ) {
+		// translators: %s: the picked account's name.
+		emptyWarning = sprintf( __( '%s has no orders, subscriptions or saved cards.', 'newspack-plugin' ), chosen.name );
+	}
 
 	return (
 		<AccountDialog
@@ -180,7 +206,7 @@ export default function MoveSubscriptionFlow( {
 					<Button variant="minimal" size="compact" disabled={ busy } onClick={ onBack || onClose }>
 						{ onBack ? __( 'Back', 'newspack-plugin' ) : __( 'Cancel', 'newspack-plugin' ) }
 					</Button>
-					{ chosen && isEmpty ? (
+					{ chosen && offersMerge ? (
 						<Button key="merge-instead" size="compact" onClick={ () => onMergeInstead( chosen.email ) }>
 							{ __( 'Merge Accounts Instead', 'newspack-plugin' ) }
 						</Button>
@@ -207,19 +233,9 @@ export default function MoveSubscriptionFlow( {
 				popupWidth="anchor"
 			/>
 			<Notice.List className="newspack-subscribers__account-dialog-notices">
-				{ chosen && isEmpty && (
+				{ emptyWarning && (
 					<Notice.Root intent="warning">
-						<Notice.Description>
-							{ sprintf(
-								// translators: 1: the picked account's name, 2: the current reader's name.
-								__(
-									'%1$s has no orders, subscriptions or saved cards. Merge it into %2$s instead, so their orders and saved card stay on one account.',
-									'newspack-plugin'
-								),
-								chosen.name,
-								from.name
-							) }
-						</Notice.Description>
+						<Notice.Description>{ emptyWarning }</Notice.Description>
 					</Notice.Root>
 				) }
 			</Notice.List>
