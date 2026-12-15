@@ -6,7 +6,9 @@
  * empty account that holds it. The server checks who holds the email, and the
  * dialog shows one of four outcomes:
  *
- * - nobody holds it: the email changes straight away, with no confirm step;
+ * - nobody holds it: the email changes straight away, with no confirm step,
+ *   when the admin pressed Change Email (a check that ran on open shows the
+ *   email filled in instead);
  * - an empty account holds it: the two accounts side by side, the empty one deleted;
  * - an empty account holds it, and the admin may not delete accounts: who can;
  * - an account with history holds it: nothing can be deleted, so the dialog
@@ -66,6 +68,9 @@ export default function ChangeEmailFlow( {
 	const [ check, setCheck ] = useState< EmailCheck | null >( null );
 	const [ busy, setBusy ] = useState( false );
 	const [ error, setError ] = useState( '' );
+	// An opening check that found nobody holding the email: the field step shows
+	// it filled in, and Change Email commits it.
+	const [ unusedOnOpen, setUnusedOnOpen ] = useState( false );
 
 	const fail = ( fallback: string ) => ( e: unknown ) => {
 		// The server's message is written for a publisher; show it as-is.
@@ -73,14 +78,20 @@ export default function ChangeEmailFlow( {
 		setBusy( false );
 	};
 
-	const runCheck = ( value: string ) => {
+	// Only the admin pressing Change Email commits; a check that runs on its own never does.
+	const runCheck = ( value: string, commitIfUnused: boolean ) => {
 		setBusy( true );
 		setError( '' );
 		actions
 			.checkEmail( reader.id, value.trim() )
 			.then( result => {
 				if ( 'unused' === result.state ) {
-					change( value.trim(), 0 );
+					if ( commitIfUnused ) {
+						change( value.trim(), 0 );
+						return;
+					}
+					setUnusedOnOpen( true );
+					setBusy( false );
 					return;
 				}
 				setCheck( result );
@@ -91,7 +102,7 @@ export default function ChangeEmailFlow( {
 
 	useEffect( () => {
 		if ( initialEmail ) {
-			runCheck( initialEmail );
+			runCheck( initialEmail, false );
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [] );
@@ -125,16 +136,16 @@ export default function ChangeEmailFlow( {
 		</Notice.Root>
 	);
 	const cancelOrBack = isMerge ? (
-		<Button variant="minimal" size="compact" disabled={ busy } onClick={ onClose }>
+		<Button key="cancel" variant="minimal" size="compact" disabled={ busy } onClick={ onClose }>
 			{ __( 'Cancel', 'newspack-plugin' ) }
 		</Button>
 	) : (
-		<Button variant="minimal" size="compact" disabled={ busy } onClick={ back }>
+		<Button key="back" variant="minimal" size="compact" disabled={ busy } onClick={ back }>
 			{ __( 'Back', 'newspack-plugin' ) }
 		</Button>
 	);
 	const closeButton = (
-		<Button variant="outline" size="compact" onClick={ onClose }>
+		<Button key="close" variant="outline" size="compact" onClick={ onClose }>
 			{ __( 'Close', 'newspack-plugin' ) }
 		</Button>
 	);
@@ -151,40 +162,65 @@ export default function ChangeEmailFlow( {
 	}
 
 	if ( ! check ) {
-		if ( isMerge && ! error ) {
+		const showsField = ! isMerge || unusedOnOpen;
+		if ( ! showsField && ! error ) {
 			return (
-				<AccountDialog title={ title } footer={ cancelOrBack }>
+				<AccountDialog title={ title } step="checking" notices={ errorNotice } footer={ cancelOrBack }>
 					<Stack justify="center">
 						<Spinner />
 					</Stack>
 				</AccountDialog>
 			);
 		}
+		if ( ! showsField ) {
+			return (
+				<AccountDialog
+					title={ title }
+					step="check-failed"
+					notices={ errorNotice }
+					footer={
+						<>
+							<Button key="check-failed-close" variant="minimal" size="compact" onClick={ onClose }>
+								{ __( 'Close', 'newspack-plugin' ) }
+							</Button>
+							<Button key="check-failed-retry" size="compact" onClick={ () => runCheck( initialEmail, false ) }>
+								{ __( 'Try Again', 'newspack-plugin' ) }
+							</Button>
+						</>
+					}
+				/>
+			);
+		}
 		return (
 			<AccountDialog
 				title={ title }
+				step="form"
 				dismissible={ ! busy }
 				notices={ errorNotice }
 				footer={
 					<>
-						<Button variant="minimal" size="compact" disabled={ busy } onClick={ onClose }>
+						<Button key="form-cancel" variant="minimal" size="compact" disabled={ busy } onClick={ onClose }>
 							{ __( 'Cancel', 'newspack-plugin' ) }
 						</Button>
-						<Button size="compact" loading={ busy } disabled={ busy || ! newEmail } onClick={ () => runCheck( email ) }>
+						<Button
+							key="form-submit"
+							size="compact"
+							loading={ busy }
+							disabled={ busy || ! newEmail }
+							onClick={ () => runCheck( email, true ) }
+						>
 							{ __( 'Change Email', 'newspack-plugin' ) }
 						</Button>
 					</>
 				}
 			>
-				{ ! isMerge && (
-					<InputControl
-						label={ __( 'New email', 'newspack-plugin' ) }
-						type="email"
-						value={ email }
-						onValueChange={ setEmail }
-						description={ alsoUpdates }
-					/>
-				) }
+				<InputControl
+					label={ __( 'New email', 'newspack-plugin' ) }
+					type="email"
+					value={ email }
+					onValueChange={ setEmail }
+					description={ alsoUpdates }
+				/>
 			</AccountDialog>
 		);
 	}
@@ -248,13 +284,20 @@ export default function ChangeEmailFlow( {
 		return (
 			<AccountDialog
 				title={ title }
+				step="merge"
 				size="large"
 				dismissible={ false }
 				notices={ errorNotice }
 				footer={
 					<>
 						{ cancelOrBack }
-						<Button size="compact" loading={ busy } disabled={ busy } onClick={ () => change( newEmail, check.account?.id || 0 ) }>
+						<Button
+							key="merge-submit"
+							size="compact"
+							loading={ busy }
+							disabled={ busy }
+							onClick={ () => change( newEmail, check.account?.id || 0 ) }
+						>
 							{ __( 'Merge Accounts', 'newspack-plugin' ) }
 						</Button>
 					</>
@@ -285,6 +328,7 @@ export default function ChangeEmailFlow( {
 		return (
 			<AccountDialog
 				title={ title }
+				step="refused"
 				footer={ closeButton }
 				notices={
 					! isPermission && (
@@ -351,12 +395,13 @@ export default function ChangeEmailFlow( {
 	return (
 		<AccountDialog
 			title={ title }
+			step="has-history"
 			size="large"
 			footer={
 				<>
 					{ cancelOrBack }
 					{ 1 === movable.length ? (
-						<Button size="compact" onClick={ () => onMove( movable[ 0 ], target, newEmail ) }>
+						<Button key="move-instead" size="compact" onClick={ () => onMove( movable[ 0 ], target, newEmail ) }>
 							{ __( 'Move Subscription Instead', 'newspack-plugin' ) }
 						</Button>
 					) : (

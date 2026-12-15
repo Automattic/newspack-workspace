@@ -6,12 +6,15 @@
  * closing one dialog and opening another. Each step renders an `AccountDialog`
  * and says whether it may be dismissed: a step that deletes an account must be
  * answered with one of its buttons.
+ *
+ * When the content changes under an open dialog, focus moves to the new step's
+ * first field, else its title, so it never stays on a button whose meaning changed.
  */
 
 /**
  * WordPress dependencies.
  */
-import { createContext, useContext, useEffect, useState } from '@wordpress/element';
+import { createContext, useContext, useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, isRTL, sprintf } from '@wordpress/i18n';
 import { arrowLeft, arrowRight } from '@wordpress/icons';
 import { Badge, Card, Dialog, Icon, Link, Notice, Stack } from '@wordpress/ui';
@@ -25,28 +28,38 @@ import type { AccountSummary, PaymentMethod } from '../types';
 import type { ReactNode } from 'react';
 
 const DismissibleContext = createContext< ( dismissible: boolean ) => void >( () => {} );
+const StepShownContext = createContext< { current: boolean } >( { current: false } );
 
 export function AccountDialogRoot( { open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode } ) {
 	const [ dismissible, setDismissible ] = useState( true );
+	const stepShown = useRef( false );
+	useEffect( () => {
+		if ( ! open ) {
+			stepShown.current = false;
+		}
+	}, [ open ] );
 	return (
-		<DismissibleContext.Provider value={ setDismissible }>
-			<Dialog.Root
-				open={ open }
-				disablePointerDismissal
-				onOpenChange={ isOpen => {
-					if ( ! isOpen && dismissible ) {
-						onClose();
-					}
-				} }
-			>
-				{ children }
-			</Dialog.Root>
-		</DismissibleContext.Provider>
+		<StepShownContext.Provider value={ stepShown }>
+			<DismissibleContext.Provider value={ setDismissible }>
+				<Dialog.Root
+					open={ open }
+					disablePointerDismissal
+					onOpenChange={ isOpen => {
+						if ( ! isOpen && dismissible ) {
+							onClose();
+						}
+					} }
+				>
+					{ children }
+				</Dialog.Root>
+			</DismissibleContext.Provider>
+		</StepShownContext.Provider>
 	);
 }
 
 export function AccountDialog( {
 	title,
+	step = '',
 	size = 'small',
 	dismissible = true,
 	notices,
@@ -54,23 +67,39 @@ export function AccountDialog( {
 	children,
 }: {
 	title: string;
+	// Names the step on screen; a new value moves focus as a new dialog would.
+	step?: string;
 	size?: 'small' | 'medium' | 'large';
 	dismissible?: boolean;
 	// Notices announce only when they appear inside a list that is already mounted.
 	notices?: ReactNode;
 	footer: ReactNode;
-	children: ReactNode;
+	children?: ReactNode;
 } ) {
 	const setDismissible = useContext( DismissibleContext );
 	useEffect( () => setDismissible( dismissible ), [ dismissible, setDismissible ] );
+	const stepShown = useContext( StepShownContext );
+	const titleRef = useRef< HTMLHeadingElement >( null );
+	const contentRef = useRef< HTMLDivElement >( null );
+	useEffect( () => {
+		// The first step gets the dialog's own initial focus.
+		if ( ! stepShown.current ) {
+			stepShown.current = true;
+			return;
+		}
+		const field = contentRef.current?.querySelector< HTMLElement >( 'input:not([type="hidden"]):not(:disabled), textarea:not(:disabled)' );
+		( field || titleRef.current )?.focus();
+	}, [ step, stepShown ] );
 	return (
 		<Dialog.Popup size={ size } className="newspack-subscribers__account-dialog">
 			<Dialog.Header>
-				<Dialog.Title>{ title }</Dialog.Title>
+				<Dialog.Title ref={ titleRef } tabIndex={ -1 }>
+					{ title }
+				</Dialog.Title>
 				{ dismissible && <Dialog.CloseIconButton /> }
 			</Dialog.Header>
 			<Dialog.Content>
-				<Stack direction="column" gap="lg">
+				<Stack ref={ contentRef } direction="column" gap="lg">
 					<Notice.List className="newspack-subscribers__account-dialog-notices">{ notices }</Notice.List>
 					{ children }
 				</Stack>
