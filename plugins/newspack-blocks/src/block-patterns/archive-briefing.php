@@ -10,7 +10,7 @@ ob_start();
 <!-- wp:template-part {"slug":"header","tagName":"header"} /-->
 
 <!-- wp:group {"tagName":"main","style":{"spacing":{"padding":{"top":"var:preset|spacing|60","bottom":"var:preset|spacing|80"},"blockGap":"var:preset|spacing|60"}},"layout":{"type":"constrained"}} -->
-<main class="wp-block-group" style="padding-top:var(--wp--preset--spacing--60);padding-bottom:var(--wp--preset--spacing--80)"><!-- wp:group {"metadata":{"name":"<?php esc_html_e( 'Archive header', 'newspack-blocks' ); ?>"},"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"constrained"}} -->
+<main class="wp-block-group" style="padding-top:var(--wp--preset--spacing--60);padding-bottom:var(--wp--preset--spacing--80)"><!-- wp:group {"metadata":{"name":"<?php echo Newspack_Blocks_Patterns::attr_text( __( 'Archive header', 'newspack-blocks' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>"},"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"constrained"}} -->
 <div class="wp-block-group"><!-- wp:query-title {"type":"archive","showPrefix":false} /-->
 
 <!-- wp:term-description {"textColor":"contrast-2"} /--></div>
@@ -38,7 +38,7 @@ return [
 	'description'   => __( 'No images, one reading column. Good for briefings and sections that rarely run photos.', 'newspack-blocks' ),
 	'content'       => $content,
 	'categories'    => [ 'newspack-archives' ],
-	'templateTypes' => [ 'archive', 'category', 'tag', 'taxonomy', 'date', 'home' ],
+	'templateTypes' => [ 'archive', 'category', 'tag', 'taxonomy', 'date' ],
 	'viewportWidth' => 1000,
 	'inserter'      => false,
 ];

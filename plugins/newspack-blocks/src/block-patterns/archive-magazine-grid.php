@@ -10,7 +10,7 @@ ob_start();
 <!-- wp:template-part {"slug":"header","tagName":"header"} /-->
 
 <!-- wp:group {"tagName":"main","style":{"spacing":{"padding":{"top":"var:preset|spacing|60","bottom":"var:preset|spacing|80"},"blockGap":"var:preset|spacing|60"}},"layout":{"type":"constrained"}} -->
-<main class="wp-block-group" style="padding-top:var(--wp--preset--spacing--60);padding-bottom:var(--wp--preset--spacing--80)"><!-- wp:group {"metadata":{"name":"<?php esc_html_e( 'Archive header', 'newspack-blocks' ); ?>"},"align":"wide","style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"constrained","justifyContent":"left"}} -->
+<main class="wp-block-group" style="padding-top:var(--wp--preset--spacing--60);padding-bottom:var(--wp--preset--spacing--80)"><!-- wp:group {"metadata":{"name":"<?php echo Newspack_Blocks_Patterns::attr_text( __( 'Archive header', 'newspack-blocks' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>"},"align":"wide","style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"constrained","justifyContent":"left"}} -->
 <div class="wp-block-group alignwide"><!-- wp:query-title {"type":"archive","showPrefix":false} /-->
 
 <!-- wp:term-description {"textColor":"contrast-2"} /--></div>
@@ -33,10 +33,10 @@ $content = ob_get_clean();
 
 return [
 	'title'         => __( 'Magazine grid', 'newspack-blocks' ),
-	'description'   => __( 'Every story gets a card: two large ones on top, then rows of four and three. Looks best when most stories have a featured image.', 'newspack-blocks' ),
+	'description'   => __( 'Every story gets a card: two large ones on top, then rows of four and three. Looks best when most stories have a featured image.', 'newspack-blocks' ) . ' ' . Newspack_Blocks_Patterns::get_ad_slot_note(),
 	'content'       => $content,
 	'categories'    => [ 'newspack-archives' ],
-	'templateTypes' => [ 'archive', 'category', 'tag', 'taxonomy', 'home' ],
+	'templateTypes' => [ 'archive', 'category', 'tag', 'taxonomy' ],
 	'viewportWidth' => 1400,
 	'inserter'      => false,
 ];

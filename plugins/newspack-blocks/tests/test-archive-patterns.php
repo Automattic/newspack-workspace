@@ -11,18 +11,68 @@
 class ArchivePatternsTest extends WP_UnitTestCase { // phpcs:ignore
 
 	/**
-	 * Unregister the archive patterns, so each test registers them afresh.
+	 * Block types the author pattern needs, which newspack-plugin registers.
+	 */
+	const AUTHOR_BLOCK_TYPES = [ 'newspack/avatar', 'newspack/author-profile-social' ];
+
+	/**
+	 * Block types this test case registered, to unregister afterwards.
+	 *
+	 * @var string[]
+	 */
+	private $registered_block_types = [];
+
+	/**
+	 * Run as an administrator on the Newspack block theme, with the blocks the
+	 * author pattern needs, and register the archive patterns afresh.
 	 */
 	public function set_up() { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
 		parent::set_up();
 		$this->unregister_archive_patterns();
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		add_filter( 'template', [ __CLASS__, 'newspack_block_theme' ] );
+		foreach ( self::AUTHOR_BLOCK_TYPES as $block_type ) {
+			if ( ! WP_Block_Type_Registry::get_instance()->is_registered( $block_type ) ) {
+				register_block_type( $block_type );
+				$this->registered_block_types[] = $block_type;
+			}
+		}
 	}
 
 	public function tear_down() { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
-		unset( $_REQUEST['post_type'] );
+		remove_filter( 'template', [ __CLASS__, 'newspack_block_theme' ] );
+		foreach ( $this->registered_block_types as $block_type ) {
+			unregister_block_type( $block_type );
+		}
+		$this->registered_block_types = [];
 		$this->unregister_archive_patterns();
 		parent::tear_down();
+	}
+
+	/**
+	 * Template filter that makes the Newspack block theme the active theme.
+	 *
+	 * @return string
+	 */
+	public static function newspack_block_theme() {
+		return 'newspack-block-theme';
+	}
+
+	/**
+	 * Every parsed block of a block list, depth first.
+	 *
+	 * @param array $blocks Parsed blocks.
+	 * @return array[]
+	 */
+	private function flatten_blocks( array $blocks ) {
+		$flat = [];
+		foreach ( $blocks as $block ) {
+			$flat[] = $block;
+			if ( ! empty( $block['innerBlocks'] ) ) {
+				$flat = array_merge( $flat, $this->flatten_blocks( $block['innerBlocks'] ) );
+			}
+		}
+		return $flat;
 	}
 
 	/**
@@ -108,11 +158,17 @@ class ArchivePatternsTest extends WP_UnitTestCase { // phpcs:ignore
 		$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/' . $slug );
 		$this->assertNotNull( $pattern, "$slug is registered." );
 		$this->assertNotEmpty( $pattern['templateTypes'] ?? [], "$slug has template types." );
+		$this->assertSame( [], array_diff( $pattern['templateTypes'], array_keys( get_default_block_template_types() ) ), "$slug only names template types WordPress knows." );
 		$this->assertNotEmpty( $pattern['title'], "$slug has a title." );
 		$this->assertNotEmpty( $pattern['description'] ?? '', "$slug has a description." );
 
 		$blocks = parse_blocks( $pattern['content'] );
 		$this->assertNotEmpty( array_filter( array_column( $blocks, 'blockName' ) ), "$slug parses into blocks." );
+		foreach ( $this->flatten_blocks( $blocks ) as $block ) {
+			if ( null !== $block['blockName'] ) {
+				$this->assertIsArray( $block['attrs'], "$slug has valid attribute JSON on {$block['blockName']}." );
+			}
+		}
 
 		$loops      = $this->find_content_loops( $blocks );
 		$contextual = array_values(
@@ -145,16 +201,63 @@ class ArchivePatternsTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
-	 * Archive patterns are left out of the editor of other post types.
+	 * The archive patterns register for the Site Editor's page load and for
+	 * its REST requests, where admin_init doesn't run.
 	 */
-	public function test_archive_patterns_only_register_for_templates() {
-		$_REQUEST['post_type'] = 'post';
+	public function test_archive_patterns_register_on_admin_and_rest_requests() {
+		$this->assertNotFalse( has_action( 'admin_init', [ 'Newspack_Blocks_Patterns', 'register_archive_patterns' ] ) );
+		$this->assertNotFalse( has_action( 'rest_api_init', [ 'Newspack_Blocks_Patterns', 'register_archive_patterns' ] ) );
+	}
+
+	/**
+	 * Other themes don't get the archive patterns, which use the Newspack block
+	 * theme's presets and template parts.
+	 */
+	public function test_archive_patterns_need_the_newspack_block_theme() {
+		remove_filter( 'template', [ __CLASS__, 'newspack_block_theme' ] );
 		Newspack_Blocks_Patterns::register_archive_patterns();
 		$this->assertFalse( WP_Block_Patterns_Registry::get_instance()->is_registered( 'newspack/archive-section-front' ) );
+	}
 
-		$_REQUEST['post_type'] = 'wp_template';
+	/**
+	 * The author pattern needs the avatar and social links blocks of newspack-plugin.
+	 */
+	public function test_author_pattern_needs_the_author_profile_blocks() {
+		$avatar = WP_Block_Type_Registry::get_instance()->get_registered( 'newspack/avatar' );
+		unregister_block_type( 'newspack/avatar' );
 		Newspack_Blocks_Patterns::register_archive_patterns();
+		register_block_type( $avatar );
+
+		$this->assertFalse( WP_Block_Patterns_Registry::get_instance()->is_registered( 'newspack/archive-author' ) );
 		$this->assertTrue( WP_Block_Patterns_Registry::get_instance()->is_registered( 'newspack/archive-section-front' ) );
+	}
+
+	/**
+	 * Translated text inside a block comment stays valid attribute JSON.
+	 */
+	public function test_attr_text_encodes_for_block_attributes() {
+		$text   = 'Ads "here" -- <b>&</b>';
+		$blocks = parse_blocks( '<!-- wp:group {"metadata":{"name":"' . Newspack_Blocks_Patterns::attr_text( $text ) . '"}} --><div class="wp-block-group"></div><!-- /wp:group -->' );
+		$this->assertSame( $text, $blocks[0]['attrs']['metadata']['name'] );
+	}
+
+	/**
+	 * Ad slots use the Newspack Ads ad unit block when it's registered, and a
+	 * named placeholder otherwise.
+	 */
+	public function test_ad_slot_uses_the_ad_unit_block_when_available() {
+		$registered = WP_Block_Type_Registry::get_instance()->is_registered( 'newspack-ads/ad-unit' );
+		if ( ! $registered ) {
+			$placeholder = parse_blocks( Newspack_Blocks_Patterns::get_ad_placeholder() )[0];
+			$this->assertSame( 'core/group', $placeholder['blockName'] );
+			$this->assertSame( 'Ad slot: replace with an ad unit', $placeholder['attrs']['metadata']['name'] );
+			register_block_type( 'newspack-ads/ad-unit' );
+		}
+		$ad_unit = parse_blocks( Newspack_Blocks_Patterns::get_ad_placeholder() )[0];
+		if ( ! $registered ) {
+			unregister_block_type( 'newspack-ads/ad-unit' );
+		}
+		$this->assertSame( 'newspack-ads/ad-unit', $ad_unit['blockName'] );
 	}
 
 	/**
