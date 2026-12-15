@@ -100,7 +100,10 @@ describe( 'ExportReadersFlow', () => {
 		expect( window.location.href ).toBe( 'http://x/file.csv' );
 		expect( onClose ).not.toHaveBeenCalled();
 		// The modal's own X button shares the name, so the footer Close makes two.
-		expect( screen.getAllByRole( 'button', { name: 'Close' } ) ).toHaveLength( 2 );
+		const closeButtons = screen.getAllByRole( 'button', { name: 'Close' } );
+		expect( closeButtons ).toHaveLength( 2 );
+		// The focused Export button is gone, so focus moves to the footer Close rather than leaving the dialog.
+		await waitFor( () => expect( closeButtons[ 1 ] ).toHaveFocus() );
 	} );
 
 	it( 'disables the form and shows progress while exporting', async () => {
@@ -143,10 +146,25 @@ describe( 'ExportReadersFlow', () => {
 	it( 'cannot be closed while exporting', async () => {
 		runExport.mockReturnValue( new Promise( () => {} ) );
 		const onClose = renderFlow();
+		expect( screen.getByRole( 'button', { name: 'Close' } ) ).toBeInTheDocument();
 		exportClick();
 		await waitFor( () => expect( runExport ).toHaveBeenCalled() );
 		fireEvent.keyDown( screen.getByRole( 'dialog' ), { key: 'Escape', code: 'Escape' } );
 		expect( onClose ).not.toHaveBeenCalled();
+		// No X button that would do nothing.
+		expect( screen.queryByRole( 'button', { name: 'Close' } ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'keeps Export disabled until a custom date format is typed', () => {
+		renderFlow();
+		fireEvent.change( screen.getByLabelText( 'Date format' ), { target: { value: 'custom' } } );
+		expect( screen.getByRole( 'button', { name: 'Export' } ) ).toHaveAttribute( 'aria-disabled', 'true' );
+		exportClick();
+		expect( runExport ).not.toHaveBeenCalled();
+		fireEvent.change( screen.getByLabelText( 'Custom date format' ), { target: { value: '   ' } } );
+		expect( screen.getByRole( 'button', { name: 'Export' } ) ).toHaveAttribute( 'aria-disabled', 'true' );
+		fireEvent.change( screen.getByLabelText( 'Custom date format' ), { target: { value: 'd.m.Y' } } );
+		expect( screen.getByRole( 'button', { name: 'Export' } ) ).not.toHaveAttribute( 'aria-disabled' );
 	} );
 
 	it( 'sends the custom date format', async () => {

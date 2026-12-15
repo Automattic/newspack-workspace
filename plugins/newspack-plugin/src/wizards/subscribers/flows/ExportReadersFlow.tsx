@@ -7,7 +7,7 @@
  * WordPress dependencies.
  */
 import { speak } from '@wordpress/a11y';
-import { useRef, useState } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { buildQueryString } from '@wordpress/url';
 import {
@@ -58,6 +58,16 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 	const [ notice, setNotice ] = useState( '' );
 	// The last progress step read out, so each step updates the text but not every one is spoken.
 	const announced = useRef( 0 );
+	const closeButton = useRef< HTMLElement >( null );
+	// The PHP dialog requires a custom format; an empty one would quietly export the default.
+	const customFormatMissing = 'custom' === dateFormat && ! customFormat.trim();
+
+	// A notice replaces the focused Export button, so keep focus inside the dialog.
+	useEffect( () => {
+		if ( notice ) {
+			closeButton.current?.focus();
+		}
+	}, [ notice ] );
 
 	const onProgress = ( value: number ) => {
 		setPercentage( value );
@@ -110,7 +120,12 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 	};
 
 	return (
-		<Modal title={ __( 'Export readers', 'newspack-plugin' ) } onRequestClose={ running ? () => {} : onClose } size="small">
+		<Modal
+			title={ __( 'Export readers', 'newspack-plugin' ) }
+			onRequestClose={ running ? () => {} : onClose }
+			isDismissible={ ! running }
+			size="small"
+		>
 			<VStack spacing={ 4 }>
 				{ error && (
 					<Notice status="error" isDismissible={ false }>
@@ -161,11 +176,18 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 				) }
 				{ running && <p>{ progressText( percentage ) }</p> }
 				<HStack spacing={ 2 } justify="flex-end">
-					<Button variant={ notice ? 'primary' : 'tertiary' } size="compact" disabled={ running } onClick={ onClose }>
+					<Button ref={ closeButton } variant={ notice ? 'primary' : 'tertiary' } size="compact" disabled={ running } onClick={ onClose }>
 						{ notice ? __( 'Close', 'newspack-plugin' ) : __( 'Cancel', 'newspack-plugin' ) }
 					</Button>
 					{ ! notice && (
-						<Button variant="primary" size="compact" isBusy={ running } disabled={ running } accessibleWhenDisabled onClick={ start }>
+						<Button
+							variant="primary"
+							size="compact"
+							isBusy={ running }
+							disabled={ running || customFormatMissing }
+							accessibleWhenDisabled
+							onClick={ start }
+						>
 							{ __( 'Export', 'newspack-plugin' ) }
 						</Button>
 					) }
