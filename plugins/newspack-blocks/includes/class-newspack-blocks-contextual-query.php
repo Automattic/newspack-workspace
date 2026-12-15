@@ -123,6 +123,8 @@ class Newspack_Blocks_Contextual_Query {
 				if ( $term instanceof WP_Term ) {
 					$context['taxonomy'] = 'author';
 					$context['terms']    = [ $term->term_id ];
+				} elseif ( ! $author instanceof WP_User ) {
+					$context['match_none'] = true;
 				}
 			}
 			if ( empty( $context['taxonomy'] ) && $author instanceof WP_User ) {
@@ -196,6 +198,7 @@ class Newspack_Blocks_Contextual_Query {
 	 *     @type string[] $post_type        Post types.
 	 *     @type int      $exclude_id       Post ID to leave out.
 	 *     @type int[]    $skip_ids         Further post IDs to leave out, such as those Static blocks pick.
+	 *     @type bool     $match_none       Whether the page has no posts to match, such as a guest author with none.
 	 * }
 	 */
 	public static function sanitize_context( $context ) {
@@ -203,6 +206,10 @@ class Newspack_Blocks_Contextual_Query {
 			return [];
 		}
 		$clean = [];
+
+		if ( ! empty( $context['match_none'] ) ) {
+			$clean['match_none'] = true;
+		}
 
 		$taxonomy = isset( $context['taxonomy'] ) && is_string( $context['taxonomy'] ) ? sanitize_key( $context['taxonomy'] ) : '';
 		if ( $taxonomy && taxonomy_exists( $taxonomy ) ) {
@@ -327,6 +334,9 @@ class Newspack_Blocks_Contextual_Query {
 		}
 		if ( ! empty( $context['s'] ) ) {
 			$args['s'] = $context['s'];
+		}
+		if ( ! empty( $context['match_none'] ) ) {
+			$args['post__in'] = [ 0 ];
 		}
 		$not_in = array_merge( empty( $context['exclude_id'] ) ? [] : [ $context['exclude_id'] ], $context['skip_ids'] ?? [] );
 		if ( ! empty( $not_in ) ) {

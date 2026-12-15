@@ -140,6 +140,29 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * A Co-Authors Plus guest author with no author term matches no posts,
+	 * rather than every post on the site.
+	 */
+	public function test_guest_author_without_term_matches_nothing() {
+		self::factory()->post->create();
+		$GLOBALS['coauthors_plus'] = new CoAuthors_Plus_Mock(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$GLOBALS['wp_query']       = new WP_Query(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$GLOBALS['wp_query']->is_archive     = true;
+		$GLOBALS['wp_query']->is_author      = true;
+		$GLOBALS['wp_query']->queried_object = (object) [
+			'type'          => 'guest-author',
+			'user_nicename' => 'guest-without-term',
+		];
+
+		$context = Newspack_Blocks_Contextual_Query::get_request_context();
+		$args    = Newspack_Blocks::build_articles_query( self::contextual_attributes(), self::BLOCK_NAME );
+
+		$this->assertTrue( $context['match_none'] );
+		$this->assertSame( [ 0 ], $args['post__in'] );
+		$this->assertSame( [], ( new WP_Query( $args ) )->posts );
+	}
+
+	/**
 	 * A single post shows posts that share its categories, without itself.
 	 */
 	public function test_singular_context_is_related_by_category() {
