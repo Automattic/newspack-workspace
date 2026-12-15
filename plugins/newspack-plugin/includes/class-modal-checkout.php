@@ -1601,7 +1601,8 @@ final class Modal_Checkout {
 
 	/**
 	 * Render the modal a reader picks a product's variation in. A gift button's own
-	 * modal shows each variation's gift price and length.
+	 * modal shows each variation's gift price and length, grouped as the gift picker
+	 * groups them.
 	 *
 	 * @param \WC_Product $product Variable or grouped product.
 	 * @param bool        $gift    Whether the modal is for a gift button.
@@ -1619,6 +1620,11 @@ final class Modal_Checkout {
 		$gift_price   = $gift && method_exists( '\Newspack\Gift_Subscriptions', 'get_gift_price_label' )
 			? function ( $price_html, $card_product ) {
 				return \Newspack\Gift_Subscriptions::get_gift_price_label( $card_product );
+			}
+			: null;
+		$gift_tiers   = $gift && method_exists( '\Newspack\Gift_Subscriptions', 'get_gift_form_tiers' )
+			? function ( $tiers, $form_product ) {
+				return \Newspack\Gift_Subscriptions::get_gift_form_tiers( $form_product );
 			}
 			: null;
 		?>
@@ -1644,7 +1650,13 @@ final class Modal_Checkout {
 					if ( $gift_price ) {
 						add_filter( 'newspack_subscriptions_tiers_card_price_html', $gift_price, 10, 2 );
 					}
+					if ( $gift_tiers ) {
+						add_filter( 'newspack_subscriptions_tiers_form_tiers', $gift_tiers, 10, 2 );
+					}
 					\Newspack\Subscriptions_Tiers::render_form( $product );
+					if ( $gift_tiers ) {
+						remove_filter( 'newspack_subscriptions_tiers_form_tiers', $gift_tiers, 10 );
+					}
 					if ( $gift_price ) {
 						remove_filter( 'newspack_subscriptions_tiers_card_price_html', $gift_price, 10 );
 					}

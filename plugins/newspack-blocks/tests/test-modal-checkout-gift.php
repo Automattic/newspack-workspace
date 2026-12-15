@@ -277,7 +277,8 @@ class ModalCheckoutGiftTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
 	/**
 	 * A gift button gets a variation picker of its own, which shows each variation's gift
-	 * price, beside the regular picker other buttons for the product use.
+	 * price and groups them by gift length, beside the regular picker other buttons for
+	 * the product use.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -353,6 +354,8 @@ class ModalCheckoutGiftTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			 * @param object $product Product.
 			 */
 			public static function render_form( $product ) {
+				$tiers = apply_filters( 'newspack_subscriptions_tiers_form_tiers', [ 'month_1' => [ 'Plan tiers' ] ], $product );
+				echo '<span class="tiers">' . esc_html( implode( ',', array_keys( $tiers ) ) . ':' . $tiers[ array_key_first( $tiers ) ][0] ) . '</span>';
 				echo '<span class="price">' . esc_html( wp_strip_all_tags( apply_filters( 'newspack_subscriptions_tiers_card_price_html', null, $product ) ?? 'Plan price' ) ) . '</span>';
 			}
 		};
@@ -373,15 +376,16 @@ class ModalCheckoutGiftTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		Modal_Checkout::render_variation_selection();
 		$html = ob_get_clean();
 
-		preg_match_all( '/<dialog[^>]*data-product-id="(\d+)"\s*(data-gift="1")?.*?<span class="price">([^<]*)<\/span>/s', $html, $matches, PREG_SET_ORDER );
+		preg_match_all( '/<dialog[^>]*data-product-id="(\d+)"\s*(data-gift="1")?.*?<span class="tiers">([^<]*)<\/span><span class="price">([^<]*)<\/span>/s', $html, $matches, PREG_SET_ORDER );
 		$this->assertSame(
 			[
-				[ '10', '', 'Plan price' ],
-				[ '10', 'data-gift="1"', 'Gift price of 10' ],
-				[ '20', 'data-gift="1"', 'Gift price of 20' ],
+				[ '10', '', 'month_1:Plan tiers', 'Plan price' ],
+				[ '10', 'data-gift="1"', 'all:Gift tiers of 10', 'Gift price of 10' ],
+				[ '20', 'data-gift="1"', 'all:Gift tiers of 20', 'Gift price of 20' ],
 			],
 			array_map( fn( $match ) => array_slice( $match, 1 ), $matches )
 		);
 		$this->assertNull( apply_filters( 'newspack_subscriptions_tiers_card_price_html', null, $product( 10 ) ), 'Gift prices stay inside the gift picker.' );
+		$this->assertSame( [], apply_filters( 'newspack_subscriptions_tiers_form_tiers', [], $product( 10 ) ), 'Gift tiers stay inside the gift picker.' );
 	}
 }

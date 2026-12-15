@@ -11,6 +11,7 @@ use Newspack\My_Account_Donations;
 use Newspack\My_Account_Gift_Subscriptions;
 use Newspack\My_Account_Invoices;
 use Newspack\Reader_Activation;
+use Newspack\Subscriptions_Tiers;
 use Newspack\WooCommerce_Connection;
 
 require_once NEWSPACK_ABSPATH . 'tests/mocks/wc-mocks.php';
@@ -5198,6 +5199,51 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$plans = Gift_Subscriptions::get_plans();
 		$this->assertSame( 'list', $plans['layout'] );
 		$this->assertSame( [ 'all' => [ self::MONTHLY, 9733, self::YEARLY, 9732 ] ], $this->get_picker_ids( $plans ) );
+	}
+
+	/**
+	 * A gift button's picker groups a product's plans by gift length like the gift picker:
+	 * Monthly and Yearly tabs only while every gift lasts one month or one year, so a
+	 * 3-month gift of a monthly plan never sits under Monthly. Plans sold only as a gift
+	 * stay in it.
+	 */
+	public function test_gift_button_picker_groups_plans_by_gift_length() {
+		Gift_Subscriptions::update_setting( true );
+		$group = function ( array $children ) {
+			return wc_create_mock_product(
+				[
+					'id'       => 9740,
+					'type'     => 'grouped',
+					'children' => $children,
+				]
+			);
+		};
+		$ids   = fn( array $tiers ) => array_map( fn( $products ) => array_map( fn( $product ) => $product->get_id(), $products ), $tiers );
+		$this->create_plan_with_gift_terms( 9741, [ Gift_Subscriptions::PRODUCT_GIFT_ONLY => 'yes' ] );
+
+		$this->assertSame(
+			[
+				'month_1' => [ self::MONTHLY ],
+				'year_1'  => [ self::YEARLY ],
+			],
+			$ids( Gift_Subscriptions::get_gift_form_tiers( $group( [ self::MONTHLY, self::YEARLY ] ) ) )
+		);
+		$this->assertSame(
+			[ 'all' => [ self::MONTHLY, 9741, self::YEARLY ] ],
+			$ids( Gift_Subscriptions::get_gift_form_tiers( $group( [ self::YEARLY, 9741, self::MONTHLY ] ) ) ),
+			'A 3-month gift puts every plan in one list, the gift-only plan included.'
+		);
+		$this->assertSame( [], Gift_Subscriptions::get_gift_form_tiers( null ) );
+
+		$form_product = $group( [ self::MONTHLY, 9741 ] );
+		$filter       = fn( $tiers, $product ) => Gift_Subscriptions::get_gift_form_tiers( $product );
+		add_filter( 'newspack_subscriptions_tiers_form_tiers', $filter, 10, 2 );
+		ob_start();
+		Subscriptions_Tiers::render_form( $form_product );
+		$html = ob_get_clean();
+		remove_filter( 'newspack_subscriptions_tiers_form_tiers', $filter, 10 );
+		$this->assertStringNotContainsString( 'newspack-ui__segmented-control__tabs', $html );
+		$this->assertStringContainsString( 'value="9741"', $html, 'The form offers the gift-only plan.' );
 	}
 
 	/**

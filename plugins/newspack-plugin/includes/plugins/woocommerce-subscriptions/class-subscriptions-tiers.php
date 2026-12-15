@@ -1031,7 +1031,14 @@ class Subscriptions_Tiers {
 	 * @param array|null  $switch_data  Switch subscription data or null.
 	 */
 	public static function render_form( $product = null, $title = null, $button_label = null, $switch_data = null ) {
-		$tiers = self::get_tiers_by_frequency( $product );
+		/**
+		 * Filters the tiers a form offers, by tab, such as a gift button's picker grouping
+		 * them by how long each gift lasts.
+		 *
+		 * @param array<string, \WC_Product[]> $tiers   Tier products by frequency.
+		 * @param \WC_Product|null             $product Product the form sells, if any.
+		 */
+		$tiers = apply_filters( 'newspack_subscriptions_tiers_form_tiers', self::get_tiers_by_frequency( $product ), $product );
 		if ( empty( $tiers ) ) {
 			return;
 		}

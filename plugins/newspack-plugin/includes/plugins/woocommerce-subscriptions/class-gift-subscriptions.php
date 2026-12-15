@@ -662,19 +662,58 @@ final class Gift_Subscriptions {
 	 * @return array{layout: string, groups: array<string, \WC_Product[]>}
 	 */
 	public static function get_plans(): array {
-		$plans = [];
-		foreach ( Subscriptions_Tiers::get_tiers_by_frequency( null, null, true ) as $products ) {
-			foreach ( $products as $product ) {
+		$products = [];
+		foreach ( Subscriptions_Tiers::get_tiers_by_frequency( null, null, true ) as $tier_products ) {
+			foreach ( $tier_products as $product ) {
 				if ( self::is_giftable_product( $product ) && self::is_offered_in_gift_picker( $product ) ) {
-					$terms   = self::get_gift_terms( $product );
-					$plans[] = [
-						'product' => $product,
-						'length'  => $terms['period'] . '_' . $terms['interval'],
-						'days'    => self::get_length_in_days( $terms['period'], $terms['interval'] ),
-						'price'   => (float) ( $terms['price'] ?? $product->get_price() ),
-					];
+					$products[] = $product;
 				}
 			}
+		}
+		return self::group_plans( $products );
+	}
+
+	/**
+	 * Tiers a gift button's variation picker offers for a product, laid out like the gift
+	 * picker: by gift length rather than billing frequency, so a 3-month gift of a monthly
+	 * plan never sits under a Monthly tab. Plans sold only as a gift are kept.
+	 *
+	 * @param \WC_Product|null $product Variable or grouped product the button sells.
+	 * @return array<string, \WC_Product[]>
+	 */
+	public static function get_gift_form_tiers( $product ): array {
+		if ( ! $product instanceof \WC_Product ) {
+			return [];
+		}
+		$products = [];
+		foreach ( Subscriptions_Tiers::get_tiers_by_frequency( $product, null, true ) as $tier_products ) {
+			foreach ( $tier_products as $tier_product ) {
+				if ( self::is_giftable_product( $tier_product ) ) {
+					$products[] = $tier_product;
+				}
+			}
+		}
+		return self::group_plans( $products )['groups'];
+	}
+
+	/**
+	 * Lay out plans as a gift picker shows them. When every gift lasts one month or one
+	 * year, `tabs` grouped under `month_1` and `year_1`; otherwise `list`, one group with
+	 * the shortest gift first, then the cheapest.
+	 *
+	 * @param \WC_Product[] $products Plans.
+	 * @return array{layout: string, groups: array<string, \WC_Product[]>}
+	 */
+	private static function group_plans( array $products ): array {
+		$plans = [];
+		foreach ( $products as $product ) {
+			$terms   = self::get_gift_terms( $product );
+			$plans[] = [
+				'product' => $product,
+				'length'  => $terms['period'] . '_' . $terms['interval'],
+				'days'    => self::get_length_in_days( $terms['period'], $terms['interval'] ),
+				'price'   => (float) ( $terms['price'] ?? $product->get_price() ),
+			];
 		}
 		usort( $plans, fn( $a, $b ) => [ $a['days'], $a['price'] ] <=> [ $b['days'], $b['price'] ] );
 		$tabbed = ! array_diff( array_column( $plans, 'length' ), [ 'month_1', 'year_1' ] );

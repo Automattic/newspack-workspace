@@ -144,5 +144,15 @@ if ( ! class_exists( __NAMESPACE__ . '\Gift_Subscriptions' ) ) {
 		public static function get_gift_price_label( $product ) {
 			return 'Gift price of ' . $product->get_id();
 		}
+
+		/**
+		 * Tiers a gift button's picker offers, by gift length.
+		 *
+		 * @param object $product Product.
+		 * @return array
+		 */
+		public static function get_gift_form_tiers( $product ) {
+			return [ 'all' => [ 'Gift tiers of ' . $product->get_id() ] ];
+		}
 	}
 }
