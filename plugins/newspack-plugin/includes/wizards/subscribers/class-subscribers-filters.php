@@ -479,7 +479,7 @@ final class Subscribers_Filters {
 	 *
 	 * @return int[] Matching product IDs.
 	 */
-	public function product_ids_for_names( array $names ): array {
+	private function product_ids_for_names( array $names ): array {
 		$ids = [];
 		foreach ( array_unique( $names ) as $name ) {
 			// Product titles aren't unique, so collect every published product that
@@ -513,7 +513,7 @@ final class Subscribers_Filters {
 	 *
 	 * @return string[] Distinct WCS status slugs.
 	 */
-	public static function wcs_statuses_for( array $prototype_statuses ): array {
+	private static function wcs_statuses_for( array $prototype_statuses ): array {
 		// on-hold is the catch-all display bucket in map_subscription_status(), so its
 		// inverse carries every other registered WCS status that also renders as
 		// on-hold (a mid-switch 'switched' subscription, a plugin's custom status) to
