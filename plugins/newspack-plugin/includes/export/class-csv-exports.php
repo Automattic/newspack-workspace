@@ -171,8 +171,9 @@ final class CSV_Exports {
 	 * Both the PHP subscriptions dialog and the Readers screen's React dialog
 	 * read this, so the two can't drift apart.
 	 *
-	 * `printProducts` says whether any product is print, and lists the shipping
-	 * products nobody marked, for the notice both dialogs show while none is.
+	 * `printProducts` says whether any product is print, and, while none is,
+	 * lists the shipping products nobody marked, for the notice both dialogs
+	 * show then.
 	 * It costs a query over the store's products, so it is computed only when
 	 * this is called, and only the screens that render one of those dialogs
 	 * call it: the subscriptions list, and the Readers screen for a user who
@@ -182,10 +183,16 @@ final class CSV_Exports {
 	 * @return array{delimiters: array<string,string>, dateFormats: array<string,string>, printProducts: array{hasAny: bool, unmarked: array{items: array<int, array{id: int, name: string, editUrl: string}>, total: int}}}
 	 */
 	public static function get_modal_options(): array {
+		$has_any = ! empty( Print_Products::get_print_product_ids() );
 		return self::get_file_format_options() + [
 			'printProducts' => [
-				'hasAny'   => ! empty( Print_Products::get_print_product_ids() ),
-				'unmarked' => Print_Products::get_unmarked_shipping_products(),
+				'hasAny'   => $has_any,
+				'unmarked' => $has_any
+					? [
+						'items' => [],
+						'total' => 0,
+					]
+					: Print_Products::get_unmarked_shipping_products(),
 			],
 		];
 	}
