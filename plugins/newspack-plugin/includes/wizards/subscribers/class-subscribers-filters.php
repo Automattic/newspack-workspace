@@ -922,8 +922,8 @@ final class Subscribers_Filters {
 		if ( $plans ) {
 			$never = in_array( Subscribers_Wizard::NEVER_SUBSCRIBED, $plans, true );
 			$named = array_values( array_diff( $plans, [ Subscribers_Wizard::NEVER_SUBSCRIBED ] ) );
-			$on_plan = $donation ? $never : ( $named && $this->on_named_plan( $subscription, $named ) );
-			if ( ! $on_plan ) {
+			$plan_matches = $donation ? $never : ( $named && $this->on_named_plan( $subscription, $named ) );
+			if ( ! $plan_matches ) {
 				return false;
 			}
 		}
@@ -945,12 +945,13 @@ final class Subscribers_Filters {
 	}
 
 	/**
-	 * Whether any row filter would cut a reader's subscriptions down.
+	 * Whether any filter asks for a kind of subscription, so that a listed reader
+	 * holding none of it gets no row.
 	 *
 	 * A filter that only widens or describes the reader doesn't count: the
-	 * "never subscribed" plan choice, `plan_exclude`, the support and donation
-	 * filters, search and sort. The caller uses this to decide whether a reader
-	 * with no matching subscription still gets a row.
+	 * "never subscribed" plan choice, even beside named plans, `plan_exclude`,
+	 * the support and donation filters, search and sort. The caller uses this to
+	 * decide whether a reader with no matching subscription still gets a row.
 	 *
 	 * @param array $params The request's params.
 	 *
@@ -960,8 +961,8 @@ final class Subscribers_Filters {
 		$values = fn( string $key ) => array_filter( array_map( 'sanitize_text_field', array_map( 'strval', (array) ( $params[ $key ] ?? null ) ) ) );
 
 		return ! empty( $values( 'status' ) )
-			// With "never subscribed" chosen, the screen also lists readers who hold
-			// no plan, so a plan filter narrows only without it.
+			// With "never subscribed" chosen, the screen also lists readers who never
+			// held a plan, so a plan filter narrows only without it.
 			|| ( ! empty( $values( 'plan' ) ) && ! in_array( Subscribers_Wizard::NEVER_SUBSCRIBED, $values( 'plan' ), true ) )
 			|| in_array( 'complimentary', $values( 'access' ), true )
 			|| ! empty( $values( 'managed_on' ) );
