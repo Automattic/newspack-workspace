@@ -523,7 +523,12 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 	 */
 	public function test_likely_accounts_ignore_wildcards_in_the_display_name() {
 		$empty = $this->reader( 'wildcard.empty@example.test' );
-		wp_update_user( [ 'ID' => $empty, 'display_name' => '*' ] );
+		wp_update_user(
+			[
+				'ID'           => $empty,
+				'display_name' => '*',
+			] 
+		);
 		$unrelated = $this->reader( 'someone.else@example.test' );
 		$this->subscription( $unrelated );
 
