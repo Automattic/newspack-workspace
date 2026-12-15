@@ -441,7 +441,7 @@ final class My_Account_Gift_Subscriptions {
 	 * @param array  $attrs   Extra attributes.
 	 * @return string
 	 */
-	private static function get_button( string $label, string $variant, array $attrs = [] ): string {
+	public static function get_button( string $label, string $variant, array $attrs = [] ): string {
 		$attributes = '';
 		foreach ( $attrs as $name => $value ) {
 			$attributes .= ' ' . esc_attr( $name ) . '="' . esc_attr( $value ) . '"';

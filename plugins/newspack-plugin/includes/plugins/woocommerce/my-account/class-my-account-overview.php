@@ -174,16 +174,20 @@ final class My_Account_Overview {
 		$current = $split['current'];
 		$waiting = $split['waiting'];
 		if ( empty( $current ) && empty( $waiting ) ) {
+			$has_none = empty( $split['previous'] )
+				&& ! My_Account_One_Time_Access::user_has_entries( $user_id )
+				&& ! My_Account_Institution_Access::user_has_entries( $user_id )
+				&& ! empty( My_Account_Subscriptions::get_subscribe_tiers() );
 			return [
 				[
 					'key'     => 'subscription',
 					'wide'    => true,
 					'title'   => \esc_html( $menu_label ),
-					'lines'   => [],
+					'lines'   => $has_none ? [ \esc_html__( 'You don’t have a subscription yet.', 'newspack-plugin' ) ] : [],
 					'actions' => [
 						[
 							'url'   => \wc_get_account_endpoint_url( 'subscriptions' ),
-							'label' => __( 'View subscriptions', 'newspack-plugin' ),
+							'label' => $has_none ? __( 'See plans', 'newspack-plugin' ) : __( 'View subscriptions', 'newspack-plugin' ),
 						],
 					],
 				],

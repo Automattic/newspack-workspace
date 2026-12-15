@@ -29,6 +29,7 @@ const BILLING_SETTINGS = {
 	cancel_message_default: 'Thanks for your support.',
 	giving_summary: true,
 	statements: true,
+	donations_for_everyone: false,
 };
 const NEWSLETTERS_SETTINGS = {
 	settings: {
@@ -353,6 +354,20 @@ describe( 'Audience > My Account tab', () => {
 		expect( posts[ 0 ][ 0 ] ).toEqual( expect.objectContaining( { path: BILLING, data: { giving_summary: false } } ) );
 		expect( await screen.findByText( 'Settings saved.', VISIBLE ) ).toBeInTheDocument();
 		expect( screen.getByRole( 'checkbox', { name: 'Show Giving Summary' } ) ).not.toBeChecked();
+	} );
+
+	it( 'shows Donations to every reader, saved off by default, with the tab’s single save', async () => {
+		const { wizardApiFetch } = renderTab();
+		const checkbox = await screen.findByRole( 'checkbox', { name: 'Show Donations to Every Reader' } );
+		expect( checkbox ).not.toBeChecked();
+
+		fireEvent.click( checkbox );
+		await save();
+
+		const posts = wizardApiFetch.mock.calls.filter( ( [ args ] ) => args.method === 'POST' );
+		expect( posts ).toHaveLength( 1 );
+		expect( posts[ 0 ][ 0 ] ).toEqual( expect.objectContaining( { path: BILLING, data: { donations_for_everyone: true } } ) );
+		expect( await screen.findByText( 'Settings saved.', VISIBLE ) ).toBeInTheDocument();
 	} );
 
 	it( 'turns donation statements off with the tab’s single save', async () => {

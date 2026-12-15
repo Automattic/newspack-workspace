@@ -1201,7 +1201,7 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 
 	/**
 	 * A failed donation's notice stays off the Donations page, which shows it on the
-	 * donation's card, and off the Subscriptions page that sends a donor there.
+	 * donation's card. The Subscriptions page doesn't list donations, so it shows the notice.
 	 */
 	public function test_failed_donation_notice_stays_off_the_pages_that_show_it_inline() {
 		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
@@ -1209,7 +1209,7 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 		$this->make_failed_renewal_subscription( $customer_id, $this->make_donation_product() );
 
 		$this->assertSame( [], $this->queued_notices_at( 'donations', '' ) );
-		$this->assertSame( [], $this->queued_notices_at( 'subscriptions', '' ) );
+		$this->assertCount( 1, $this->queued_notices_at( 'subscriptions', '' ) );
 		$this->assertCount( 1, $this->queued_notices_at( 'edit-account', '' ) );
 	}
 

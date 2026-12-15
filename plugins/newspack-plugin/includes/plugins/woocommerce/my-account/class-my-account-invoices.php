@@ -1425,13 +1425,14 @@ class My_Account_Invoices {
 			'cancel_message_default' => self::get_default_cancel_message(),
 			'giving_summary'         => self::shows_giving_summary(),
 			'statements'             => self::offers_statements(),
+			'donations_for_everyone' => My_Account_Donations::shows_to_every_reader(),
 		];
 	}
 
 	/**
 	 * Save the invoice and statement settings. Missing keys are left as they are.
 	 *
-	 * @param array $settings Settings: `footer` HTML, `cancel_message` text, `giving_summary` and `statements`.
+	 * @param array $settings Settings: `footer` HTML, `cancel_message` text, `giving_summary`, `statements` and `donations_for_everyone`.
 	 * @return array The saved settings.
 	 */
 	public static function update_settings( array $settings ): array {
@@ -1446,6 +1447,9 @@ class My_Account_Invoices {
 		}
 		if ( array_key_exists( 'statements', $settings ) ) {
 			\update_option( self::STATEMENTS_OPTION, self::sanitize_toggle( $settings['statements'] ), false );
+		}
+		if ( array_key_exists( 'donations_for_everyone', $settings ) ) {
+			\update_option( My_Account_Donations::EVERY_READER_OPTION, self::sanitize_toggle( $settings['donations_for_everyone'] ), false );
 		}
 		return self::get_settings();
 	}

@@ -1282,11 +1282,12 @@ class Subscriptions_Tiers {
 	 * @param string|null      $button_label  Optional button label.
 	 * @param array|null       $switch_data   Switch subscription data or null.
 	 * @param string           $initial_state Optional initial state.
+	 * @param string           $id            Optional ID of the modal, for a button that opens it.
 	 */
-	public static function render_modal( $product = null, $title = null, $button_label = null, $switch_data = null, $initial_state = 'closed' ) {
+	public static function render_modal( $product = null, $title = null, $button_label = null, $switch_data = null, $initial_state = 'closed', string $id = '' ) {
 		$default_title = $switch_data ? __( 'Change subscription', 'newspack-plugin' ) : __( 'Complete your transaction', 'newspack-plugin' );
 		?>
-		<dialog class="newspack-ui newspack-ui__modal-container newspack__subscription-tiers" data-state="<?php echo esc_attr( $initial_state ); ?>" data-product-id="<?php echo esc_attr( $product ? $product->get_id() : '' ); ?>" data-subscription-id="<?php echo esc_attr( $switch_data ? $switch_data['subscription']->get_id() : '' ); ?>">
+		<dialog<?php echo $id ? ' id="' . esc_attr( $id ) . '"' : ''; ?> class="newspack-ui newspack-ui__modal-container newspack__subscription-tiers" data-state="<?php echo esc_attr( $initial_state ); ?>" data-product-id="<?php echo esc_attr( $product ? $product->get_id() : '' ); ?>" data-subscription-id="<?php echo esc_attr( $switch_data ? $switch_data['subscription']->get_id() : '' ); ?>">
 			<div class="newspack-ui__modal-container__overlay"></div>
 			<div class="newspack-ui__modal newspack-ui__modal--small">
 				<header class="newspack-ui__modal__header">

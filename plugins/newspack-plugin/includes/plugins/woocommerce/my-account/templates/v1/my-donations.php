@@ -221,7 +221,11 @@ if ( $giving_summary ) :
 </section>
 <?php endif; ?>
 
-<?php if ( empty( $recurring_donations ) && empty( $previous_donations ) && ! $lead_ended ) : ?>
+<?php
+if ( empty( $recurring_donations ) && empty( $previous_donations ) && ! $lead_ended && 1 === (int) ( $current_page ?? 1 ) && ! $is_hosted ) :
+	My_Account_Donations::render_donate_callout();
+elseif ( empty( $recurring_donations ) && empty( $previous_donations ) && ! $lead_ended ) :
+	?>
 <p class="woocommerce-message woocommerce-message--info woocommerce-Message woocommerce-Message--info woocommerce-info">
 	<?php
 	printf(

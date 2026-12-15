@@ -11,6 +11,7 @@ use Newspack\Gift_Subscriptions;
 use Newspack\My_Account_Donations;
 use Newspack\My_Account_Gift_Subscriptions;
 use Newspack\My_Account_Invoices;
+use Newspack\My_Account_Subscriptions;
 use Newspack\Reader_Activation;
 use Newspack\Reader_Activation\Sync\Contact_Metadata\Subscription as Subscription_Metadata;
 use Newspack\Subscriptions_Tiers;
@@ -4014,14 +4015,18 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 	/**
 	 * Nobody gets a way to give while gifts are off, or when signed out. A reader with
-	 * nothing else then has no Subscriptions page.
+	 * nothing else then has no Subscriptions page, unless the site has plans to offer them.
 	 */
 	public function test_nobody_can_give_while_gifts_are_off() {
 		$reader = self::factory()->user->create( [ 'role' => 'subscriber' ] );
 		wp_set_current_user( $reader );
 
 		$this->assertFalse( My_Account_Gift_Subscriptions::can_give( $reader ) );
+		$this->assertTrue( My_Account_Donations::current_user_has_subscriptions_page() );
+		add_filter( 'newspack_my_account_subscribe_tiers', '__return_empty_array' );
+		My_Account_Donations::reset_cache();
 		$this->assertFalse( My_Account_Donations::current_user_has_subscriptions_page() );
+		remove_filter( 'newspack_my_account_subscribe_tiers', '__return_empty_array' );
 
 		Gift_Subscriptions::update_setting( true );
 		$this->assertFalse( My_Account_Gift_Subscriptions::can_give( 0 ) );
@@ -4041,7 +4046,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<h2 id="newspack-my-account__gifts-given-heading">Gifts you’ve given</h2>', $page );
 		$this->assertStringContainsString( 'woocommerce-orders-table--gifts', $page );
 		$this->assertStringNotContainsString( 'Give a subscription', $page );
-		$this->assertFalse( has_action( 'wp_footer' ), 'No plan picker.' );
+		$this->assertStringNotContainsString( 'newspack-my-account__' . My_Account_Gift_Subscriptions::PICKER_ID, $this->capture( fn() => do_action( 'wp_footer' ) ), 'No gift plan picker.' );
 	}
 
 	/**
@@ -4080,7 +4085,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$html = $this->capture( fn() => wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] ) );
 
 		$this->assertStringNotContainsString( 'Give a subscription', $html );
-		$this->assertStringNotContainsString( 'newspack-my-account__gift-callout', $html );
+		$this->assertStringNotContainsString( 'data-newspack-gift-modal="' . My_Account_Gift_Subscriptions::PICKER_ID . '"', $html );
 		$this->assertStringContainsString( '<h2 id="newspack-my-account__gifts-given-heading">Gifts you’ve given</h2>', $html );
 		$this->assertStringContainsString( 'aria-labelledby="newspack-my-account__gifts-given-heading"', $html );
 		$this->assertStringNotContainsString( '<caption', $html );
@@ -6876,5 +6881,61 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		remove_filter( 'newspack_reader_activation_is_syncing_allowed', '__return_true' );
 		remove_filter( 'newspack_esp_sync_contact', $keep );
+	}
+
+	/**
+	 * A reader with nothing sees a way to subscribe above the way to give. Its picker offers
+	 * the site's plans, leaving out plans sold only as a gift and plans hidden from the shop,
+	 * and buys them for the reader, not as a gift.
+	 */
+	public function test_reader_with_nothing_is_offered_plans_to_subscribe() {
+		Gift_Subscriptions::update_setting( true );
+		$this->create_plan_with_gift_terms( 9720, [ Gift_Subscriptions::PRODUCT_GIFT_ONLY => 'yes' ] );
+		wc_create_mock_product(
+			[
+				'id'                 => 9730,
+				'name'               => 'Hidden plan',
+				'type'               => 'subscription',
+				'price'              => '9',
+				'catalog_visibility' => 'hidden',
+				'meta'               => [
+					'_subscription_price'           => '9',
+					'_subscription_period'          => 'month',
+					'_subscription_period_interval' => 1,
+				],
+			]
+		);
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
+
+		$page = $this->render_subscriptions_page();
+
+		$this->assertStringContainsString( '<h2>Subscribe</h2>', $page );
+		$this->assertStringContainsString( 'You don’t have a subscription yet.', $page );
+		$this->assertStringContainsString( 'data-newspack-gift-modal="' . My_Account_Subscriptions::SUBSCRIBE_PICKER_ID . '"', $page );
+		$this->assertLessThan( strpos( $page, '<h2>Give a subscription</h2>' ), strpos( $page, '<h2>Subscribe</h2>' ) );
+		$this->assertStringNotContainsString( 'Browse products', $page );
+
+		$ids = [];
+		foreach ( My_Account_Subscriptions::get_subscribe_tiers() as $products ) {
+			foreach ( $products as $product ) {
+				$ids[] = $product->get_id();
+			}
+		}
+		$this->assertContains( self::MONTHLY, $ids );
+		$this->assertNotContains( 9720, $ids );
+		$this->assertNotContains( 9730, $ids );
+
+		$picker = $this->capture( [ My_Account_Subscriptions::class, 'render_subscribe_picker' ] );
+		$this->assertStringContainsString( 'id="newspack-my-account__' . My_Account_Subscriptions::SUBSCRIBE_PICKER_ID . '"', $picker );
+		$this->assertStringNotContainsString( 'name="' . Gift_Subscriptions::CART_ITEM_KEY . '"', $picker );
+	}
+
+	/**
+	 * A reader with a subscription of their own isn't offered plans to subscribe to.
+	 */
+	public function test_subscriber_is_not_offered_plans_to_subscribe() {
+		$this->create_own_subscription( $this->recipient_id );
+		wp_set_current_user( $this->recipient_id );
+		$this->assertStringNotContainsString( '<h2>Subscribe</h2>', $this->render_subscriptions_page() );
 	}
 }

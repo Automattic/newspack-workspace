@@ -6,7 +6,9 @@
  * @package Newspack\Tests
  */
 
+use Newspack\Donations;
 use Newspack\My_Account_Donations;
+use Newspack\My_Account_Invoices;
 use Newspack\My_Account_UI_V1;
 use Newspack\Reader_Activation;
 use Newspack\Reader_Activation\Integrations;
@@ -118,6 +120,8 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		}
 		remove_filter( 'newspack_test_wc_account_url', [ $this, 'account_endpoint_url' ], 10 );
 		remove_all_filters( 'newspack_test_wc_account_menu_items' );
+		remove_all_filters( 'newspack_my_account_subscribe_tiers' );
+		delete_option( My_Account_Donations::EVERY_READER_OPTION );
 		global $wc_memberships_active_memberships;
 		$wc_memberships_active_memberships = [];
 		delete_option( 'newspack_memberships_show_on_subscription_tab' );
@@ -436,19 +440,103 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The Subscriptions page sends a reader whose only subscriptions are recurring
-	 * donations to Donations, any later page of it to My Account, and keeps a subscriber.
+	 * Offer plans to subscribe to on the Subscriptions page.
 	 */
-	public function test_subscriptions_page_redirects_recurring_donor_to_donations() {
+	private function offer_plans() {
+		add_filter( 'newspack_my_account_subscribe_tiers', fn() => [ 'month_1' => [ wc_get_product( self::DIGITAL ) ] ] );
+		My_Account_Donations::reset_cache();
+	}
+
+	/**
+	 * A recurring donor isn't sent from Subscriptions to Donations. While the site has plans
+	 * to subscribe to, the page shows for them as for any reader; without plans it has
+	 * nothing for them, and sends them to My Account.
+	 */
+	public function test_subscriptions_page_offers_a_recurring_donor_the_plans() {
 		$user_id = $this->sign_in_reader();
 		$this->make_subscription( $user_id, self::DONATION_MONTHLY );
+		$this->assertSame( wc_get_page_permalink( 'myaccount' ), $this->redirect_target( 'my-account/subscriptions', [ 'subscriptions' => '' ] ) );
 
-		$this->assertSame( wc_get_account_endpoint_url( My_Account_Donations::ENDPOINT ), $this->redirect_target( 'my-account/subscriptions', [ 'subscriptions' => '' ] ) );
-		$this->assertSame( wc_get_page_permalink( 'myaccount' ), $this->redirect_target( 'my-account/subscriptions/2', [ 'subscriptions' => '2' ] ) );
-
-		My_Account_Donations::reset_cache();
-		$this->make_subscription( $user_id, self::DIGITAL );
+		$this->offer_plans();
 		$this->assertNull( $this->redirect_target( 'my-account/subscriptions', [ 'subscriptions' => '' ] ) );
+		$this->assertSame( [ 'edit-account', 'donations', 'subscriptions', 'payment-methods' ], $this->menu_keys() );
+	}
+
+	/**
+	 * Every signed-in reader sees Subscriptions while the site has plans to subscribe to,
+	 * even with nothing of their own.
+	 */
+	public function test_reader_with_nothing_sees_subscriptions_when_there_are_plans() {
+		$this->sign_in_reader();
+		$this->assertNotContains( 'subscriptions', $this->menu_keys() );
+
+		$this->offer_plans();
+		$this->assertContains( 'subscriptions', $this->menu_keys() );
+		$this->assertTrue( My_Account_Donations::current_user_has_subscriptions_page() );
+
+		wp_set_current_user( 0 );
+		$this->assertFalse( My_Account_Donations::current_user_has_subscriptions_page() );
+	}
+
+	/**
+	 * With Show Donations to Every Reader on, a reader who hasn't donated sees the
+	 * Donations page and isn't sent away from it. Off, only donors do.
+	 */
+	public function test_donations_page_for_every_reader() {
+		$user_id = $this->sign_in_reader();
+		$this->make_order( $user_id, self::TOTE );
+		$this->assertNotContains( 'donations', $this->menu_keys() );
+		$this->assertSame( wc_get_page_permalink( 'myaccount' ), $this->redirect_target( 'my-account/donations' ) );
+
+		update_option( My_Account_Donations::EVERY_READER_OPTION, 1 );
+		$this->assertTrue( My_Account_Donations::shows_to_every_reader() );
+		$this->assertContains( 'donations', $this->menu_keys() );
+		$this->assertNull( $this->redirect_target( 'my-account/donations' ) );
+	}
+
+	/**
+	 * A reader who hasn't donated sees that on the Donations page, with a Donate button to
+	 * the site's donation page, or to the checkout when it has none.
+	 */
+	public function test_empty_donations_page_offers_a_way_to_donate() {
+		$this->sign_in_reader();
+		update_option( My_Account_Donations::EVERY_READER_OPTION, 1 );
+		$page_id = self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+			]
+		);
+		update_option( Donations::DONATION_PAGE_ID_OPTION, $page_id );
+
+		ob_start();
+		My_Account_Donations::render_endpoint( '' );
+		$page = ob_get_clean();
+
+		$this->assertStringContainsString( 'You haven’t made a donation yet.', $page );
+		$this->assertStringContainsString( 'href="' . esc_url( get_permalink( $page_id ) ) . '"', $page );
+		$this->assertStringNotContainsString( 'newspack-my-account__donate', $page );
+		$this->assertStringNotContainsString( 'reached the end', $page );
+
+		wp_update_post(
+			[
+				'ID'          => $page_id,
+				'post_status' => 'draft',
+			]
+		);
+		$link = My_Account_Donations::get_donate_link();
+		$this->assertTrue( null === $link || $link['checkout'], 'An unpublished donation page isn\'t linked.' );
+		delete_option( Donations::DONATION_PAGE_ID_OPTION );
+	}
+
+	/**
+	 * The setting saves through the billing settings.
+	 */
+	public function test_every_reader_setting_round_trips() {
+		$this->assertFalse( My_Account_Invoices::get_settings()['donations_for_everyone'] );
+		$this->assertTrue( My_Account_Invoices::update_settings( [ 'donations_for_everyone' => true ] )['donations_for_everyone'] );
+		$this->assertSame( 1, (int) get_option( My_Account_Donations::EVERY_READER_OPTION ) );
+		$this->assertFalse( My_Account_Invoices::update_settings( [ 'donations_for_everyone' => false ] )['donations_for_everyone'] );
 	}
 
 	/**
@@ -1236,8 +1324,8 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	}
 
 	/**
-	 * When an integration hosts donations, the Donations page and a recurring donor's
-	 * Subscriptions page both send the reader to its page.
+	 * When an integration hosts donations, the Donations page sends the reader to its
+	 * page. A recurring donor's Subscriptions page, with nothing for them, goes to My Account.
 	 */
 	public function test_hosted_donations_redirects() {
 		$host    = $this->host_donations_on_integration();
@@ -1248,7 +1336,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		$this->assertNull( $this->redirect_target( 'my-account/' . $host, [ $host => '' ] ) );
 
 		$this->make_subscription( $user_id, self::DONATION_MONTHLY );
-		$this->assertSame( wc_get_account_endpoint_url( $host ), $this->redirect_target( 'my-account/subscriptions', [ 'subscriptions' => '' ] ) );
+		$this->assertSame( wc_get_page_permalink( 'myaccount' ), $this->redirect_target( 'my-account/subscriptions', [ 'subscriptions' => '' ] ) );
 	}
 
 	/**

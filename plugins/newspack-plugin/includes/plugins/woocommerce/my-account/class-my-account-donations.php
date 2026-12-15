@@ -24,6 +24,16 @@ class My_Account_Donations {
 	const LIVE_STATUSES = [ 'active', 'on-hold', 'pending-cancel', 'pending' ];
 
 	/**
+	 * Option: whether readers who haven't donated see the Donations page too.
+	 */
+	const EVERY_READER_OPTION = 'newspack_my_account_donations_for_everyone';
+
+	/**
+	 * Donation frequencies the Donate button offers, in order of preference.
+	 */
+	const DONATE_FREQUENCIES = [ 'month', 'once', 'year' ];
+
+	/**
 	 * Per-request memo of each reader's subscriptions, split by type.
 	 *
 	 * @var array<int, array{donations: \WC_Subscription[], subscriptions: \WC_Subscription[]}>
@@ -62,6 +72,7 @@ class My_Account_Donations {
 	 * Initialize hooks.
 	 */
 	public static function init() {
+		\add_filter( 'sanitize_option_' . self::EVERY_READER_OPTION, [ My_Account_Invoices::class, 'sanitize_toggle' ] );
 		if ( ! Reader_Activation::is_enabled() ) {
 			return;
 		}
@@ -157,8 +168,88 @@ class My_Account_Donations {
 	}
 
 	/**
-	 * Add "Donations" for a reader who has a donation to list, unless an integration's
-	 * page hosts donations. Runs before Newspack's base menu filter, so the
+	 * Whether the publisher shows the Donations page to readers who haven't donated, with
+	 * a way to donate. Off by default, so only donors see it.
+	 *
+	 * @return bool
+	 */
+	public static function shows_to_every_reader(): bool {
+		return Donations::is_platform_wc() && \wp_validate_boolean( \get_option( self::EVERY_READER_OPTION, false ) );
+	}
+
+	/**
+	 * Whether the current reader sees the Donations page: they have a donation to list,
+	 * or the publisher shows the page to every reader.
+	 *
+	 * @return bool
+	 */
+	public static function current_user_has_donations_page(): bool {
+		return self::shows_to_every_reader() || self::user_has_donations( \get_current_user_id() );
+	}
+
+	/**
+	 * Where the Donate button on an empty Donations page goes: the site's donation page
+	 * when it has a published one, where the reader picks an amount, or else the modal
+	 * checkout for the first donation frequency the site offers.
+	 *
+	 * @return array{url: string, checkout: bool}|null Null when there's nowhere to donate.
+	 */
+	public static function get_donate_link(): ?array {
+		$page_id = (int) \get_option( Donations::DONATION_PAGE_ID_OPTION, 0 );
+		if ( $page_id && 'page' === \get_post_type( $page_id ) && 'publish' === \get_post_status( $page_id ) ) {
+			return [
+				'url'      => (string) \get_permalink( $page_id ),
+				'checkout' => false,
+			];
+		}
+		$settings = \get_option( Donations::DONATION_SETTINGS_OPTION, [] );
+		$disabled = is_array( $settings ) ? (array) ( $settings['disabledFrequencies'] ?? [] ) : [];
+		$products = Donations::get_donation_product_child_products_ids();
+		foreach ( self::DONATE_FREQUENCIES as $frequency ) {
+			$product = empty( $disabled[ $frequency ] ) && ! empty( $products[ $frequency ] ) ? \wc_get_product( $products[ $frequency ] ) : null;
+			if ( $product && 'publish' === $product->get_status() ) {
+				return [
+					'url'      => \add_query_arg(
+						[
+							'newspack_checkout' => 1,
+							'product_id'        => $product->get_id(),
+						],
+						\home_url( '/' )
+					),
+					'checkout' => true,
+				];
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * For a reader who hasn't donated: a line saying so, and a Donate button when the site
+	 * has somewhere to donate.
+	 */
+	public static function render_donate_callout(): void {
+		$link   = self::get_donate_link();
+		$action = '';
+		if ( $link ) {
+			if ( $link['checkout'] && class_exists( '\Newspack_Blocks\Modal_Checkout' ) ) {
+				\Newspack_Blocks\Modal_Checkout::enqueue_modal();
+			}
+			$action = sprintf(
+				'<a href="%1$s" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--small newspack-ui__button--medium-on-mobile%2$s" data-title="%3$s">%4$s</a>',
+				esc_url( $link['url'] ),
+				$link['checkout'] ? ' newspack-my-account__donate' : '',
+				esc_attr__( 'Donate', 'newspack-plugin' ),
+				esc_html__( 'Donate', 'newspack-plugin' )
+			);
+		}
+		echo '<section class="newspack-my-account__donations newspack-my-account__donations--empty">';
+		My_Account_Gift_Subscriptions::render_callout( '', __( 'You haven’t made a donation yet.', 'newspack-plugin' ), $action );
+		echo '</section>';
+	}
+
+	/**
+	 * Add "Donations" for a reader who has a donation to list, or for every reader when the
+	 * publisher shows the page to everyone, unless an integration's page hosts donations. Runs before Newspack's base menu filter, so the
 	 * verification gate and `newspack_my_account_disabled_pages` apply to it like any
 	 * other item; the v1 menu filter then places it.
 	 *
@@ -166,7 +257,7 @@ class My_Account_Donations {
 	 * @return array
 	 */
 	public static function add_menu_item( $items ) {
-		if ( ! self::is_hosted_by_integration() && self::user_has_donations( \get_current_user_id() ) ) {
+		if ( ! self::is_hosted_by_integration() && self::current_user_has_donations_page() ) {
 			$items[ self::ENDPOINT ] = __( 'Donations', 'newspack-plugin' );
 		}
 		return $items;
@@ -337,14 +428,29 @@ class My_Account_Donations {
 	}
 
 	/**
-	 * Whether the Subscriptions page has anything for the current reader: a subscription
+	 * Whether the Subscriptions page shows the current reader: every signed-in reader
+	 * while the site has plans to subscribe to, which the page offers a reader who has
+	 * nothing there yet. Without plans, only a reader the page has something for.
+	 *
+	 * @return bool
+	 */
+	public static function current_user_has_subscriptions_page(): bool {
+		$user_id = \get_current_user_id();
+		if ( ! $user_id ) {
+			return false;
+		}
+		return self::current_user_has_subscriptions_listed() || ! empty( My_Account_Subscriptions::get_subscribe_tiers() );
+	}
+
+	/**
+	 * Whether the Subscriptions page lists anything for the current reader: a subscription
 	 * other than a recurring donation, a gift they gave or a way to give one, access from
 	 * a one-time purchase or an institution, or a membership that no subscription granted,
 	 * which the page lists when the site shows those memberships there.
 	 *
 	 * @return bool
 	 */
-	public static function current_user_has_subscriptions_page(): bool {
+	public static function current_user_has_subscriptions_listed(): bool {
 		$user_id = \get_current_user_id();
 		if ( self::user_has_subscriptions( $user_id ) || Gift_Subscriptions::get_given_gifts( $user_id ) || My_Account_Gift_Subscriptions::can_give( $user_id ) || My_Account_One_Time_Access::user_has_entries( $user_id ) || My_Account_Institution_Access::user_has_entries( $user_id ) ) {
 			return true;
@@ -893,22 +999,10 @@ class My_Account_Donations {
 	}
 
 	/**
-	 * Whether the Subscriptions page sends the current reader to their donations: their
-	 * only subscriptions are recurring donations and it lists no memberships.
-	 *
-	 * @param int $user_id User ID, the current reader.
-	 * @return bool
-	 */
-	public static function sends_subscriptions_to_donations( int $user_id ): bool {
-		return ! self::current_user_has_subscriptions_page() && ! empty( self::get_user_subscriptions( $user_id )['donations'] );
-	}
-
-	/**
 	 * Send readers away from My Account pages whose tab is hidden: the Donations page to
 	 * the integration page that hosts donations, or, when none does, to My Account for a
-	 * reader who has no donation to list; and the Subscriptions page to Donations when their
-	 * only subscriptions are recurring donations and it lists no memberships, or else to
-	 * My Account when it has nothing for the reader.
+	 * reader who doesn't see it; and the Subscriptions page to My Account when it has
+	 * nothing for the reader.
 	 */
 	public static function redirect_hidden_endpoints() {
 		if ( ! \is_user_logged_in() || ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
@@ -916,21 +1010,12 @@ class My_Account_Donations {
 		}
 		global $wp;
 		$current_url = \trailingslashit( \home_url( $wp->request ) );
-		$user_id     = \get_current_user_id();
 		if ( isset( $wp->query_vars[ self::ENDPOINT ] ) && self::is_hosted_by_integration() ) {
 			\wp_safe_redirect( \wc_get_account_endpoint_url( self::get_host_endpoint() ) );
 			exit;
 		}
-		if ( \trailingslashit( \wc_get_account_endpoint_url( self::ENDPOINT ) ) === $current_url && ! self::user_has_donations( $user_id ) ) {
+		if ( \trailingslashit( \wc_get_account_endpoint_url( self::ENDPOINT ) ) === $current_url && ! self::current_user_has_donations_page() ) {
 			\wp_safe_redirect( \wc_get_page_permalink( 'myaccount' ) );
-			exit;
-		}
-		if (
-			isset( $wp->query_vars['subscriptions'] )
-			&& '' === (string) $wp->query_vars['subscriptions']
-			&& self::sends_subscriptions_to_donations( $user_id )
-		) {
-			\wp_safe_redirect( \wc_get_account_endpoint_url( self::get_host_endpoint() ) );
 			exit;
 		}
 		if ( isset( $wp->query_vars['subscriptions'] ) && ! self::current_user_has_subscriptions_page() ) {

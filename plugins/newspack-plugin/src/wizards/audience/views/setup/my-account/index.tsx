@@ -42,6 +42,7 @@ type BillingValues = {
 	cancel_message: string;
 	giving_summary: boolean;
 	statements: boolean;
+	donations_for_everyone: boolean;
 };
 
 type NewslettersValues = Record< string, string >;
@@ -62,6 +63,7 @@ const FIELD_SECTIONS: Record< string, SectionKey > = {
 	cancel_message: 'donations',
 	giving_summary: 'donations',
 	statements: 'donations',
+	donations_for_everyone: 'donations',
 	footer: 'invoices',
 };
 
@@ -149,6 +151,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 			cancel_message: data.cancel_message || '',
 			giving_summary: data.giving_summary !== false,
 			statements: data.statements !== false,
+			donations_for_everyone: Boolean( data.donations_for_everyone ),
 		} );
 		setCancelMessageDefault( data.cancel_message_default || '' );
 	};
@@ -503,6 +506,17 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 							) }
 						/>
 						<SplitSection.Content>
+							<CheckboxControl
+								__nextHasNoMarginBottom
+								label={ __( 'Show Donations to Every Reader', 'newspack-plugin' ) }
+								help={ __(
+									'Readers who haven’t donated yet see the Donations page with a Donate button. When this is off, only donors see the page.',
+									'newspack-plugin'
+								) }
+								checked={ billing.donations_for_everyone }
+								onChange={ value => setBillingDraft( draft => ( { ...draft, donations_for_everyone: value } ) ) }
+								disabled={ isBusy }
+							/>
 							<CheckboxControl
 								__nextHasNoMarginBottom
 								label={ __( 'Show Giving Summary', 'newspack-plugin' ) }
