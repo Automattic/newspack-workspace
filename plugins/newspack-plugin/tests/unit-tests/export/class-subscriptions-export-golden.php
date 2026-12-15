@@ -80,8 +80,10 @@ class Newspack_Test_Subscriptions_Export_Golden extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A site with no print product gets no Print column, in either file (D12).
-	 * The two golden files above pin the rest: the fixtures mark nothing print.
+	 * A site with no print product gets no Print column, in either file, even
+	 * outside an export run. The two golden files above pin the run path (they
+	 * name a run, so the exporter reads its pinned print set); this exporter
+	 * names none, so it reads the live set.
 	 */
 	public function test_no_print_column_without_print_products() {
 		$this->seed_export_fixtures();
@@ -95,7 +97,7 @@ class Newspack_Test_Subscriptions_Export_Golden extends WP_UnitTestCase {
 	/**
 	 * Once a product is print, the per-member export ends its core columns with
 	 * Print. It says Yes on the row of each print subscription's holder, the
-	 * owner or the gift recipient, and stays blank on a group member's row (D11).
+	 * owner or the gift recipient, and stays blank on a group member's row.
 	 */
 	public function test_per_member_print_matches_golden() {
 		$fixtures = $this->seed_export_fixtures();

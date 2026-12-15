@@ -20,8 +20,9 @@ declare global {
 	}
 
 	/**
-	 * From Print_Products::get_unmarked_shipping_products(): up to ten
-	 * products, and how many there are in all.
+	 * CSV_Exports::get_modal_options()'s printProducts. `unmarked` comes from
+	 * Print_Products::get_unmarked_shipping_products(): up to ten products, and
+	 * how many there are in all. It's empty once any product is print.
 	 */
 	interface NewspackPrintProducts {
 		hasAny: boolean;

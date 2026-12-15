@@ -26,7 +26,7 @@ require_once __DIR__ . '/class-csv-batch-exporter.php';
  * - Once any product is print, a Print column ends the core columns. It joins
  *   them before `newspack_subscriptions_export_headers` and
  *   `newspack_subscriptions_export_row` run, so an extension can move or drop
- *   it, and the columns an extension appends stay after it (C5). Which
+ *   it, and the columns an extension appends stay after it. Which
  *   products are print is decided once per run (see get_run_print_product_ids()).
  *
  * This class must only be loaded after WooCommerce's WC_CSV_Batch_Exporter
@@ -172,8 +172,8 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 	 * Whether the export carries the Print column.
 	 *
 	 * Only once at least one of the run's products is print, after the
-	 * `newspack_is_print_product` filter. Every other site keeps both files
-	 * exactly as they were, CLI output included (D12).
+	 * `newspack_is_print_product` filter. Every other site gets no Print
+	 * column in either file, CLI output included.
 	 *
 	 * @return bool
 	 */
@@ -188,7 +188,7 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 	 * Such an export lists who gets the copies, so each print subscription gives
 	 * one row, its holder's: the owner, or the gift recipient. A group's members
 	 * get none, since the group's copies go to the holder; the Quantities column
-	 * carries how many (D11).
+	 * carries how many.
 	 *
 	 * @return bool
 	 */
@@ -396,7 +396,7 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 		$group_name       = $group ? $group['name'] : '';
 		$rows             = [];
 		foreach ( Subscription_Readers::readers( $subscription, $group ) as $user_id => $access_through ) {
-			// A print-only export lists the holder alone (D11). The member rows
+			// A print-only export lists the holder alone. The member rows
 			// are skipped before they're built, so the member row filter never
 			// sees a row the file won't hold.
 			if ( 'group member' === $access_through && $this->is_print_only() ) {
@@ -411,7 +411,7 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 	 * Build one reader's row from the subscription's row.
 	 *
 	 * Print says Yes only on the holder's row: a group's copies go to its
-	 * holder, so a member's row leaves it blank (D11).
+	 * holder, so a member's row leaves it blank.
 	 *
 	 * @param \WC_Subscription $subscription     The subscription granting access.
 	 * @param array            $subscription_row The subscription's row, from get_row_data().

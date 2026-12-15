@@ -70,7 +70,7 @@ class Test_Print_Products extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A product nobody marked is not print, even though it ships (D10).
+	 * A product nobody marked is not print, even though it ships.
 	 */
 	public function test_unmarked_product_is_not_print() {
 		$product = $this->make_product( 301 );

@@ -260,7 +260,7 @@ class Newspack_Test_Readers_CSV_Exporter extends WP_UnitTestCase {
 
 	/**
 	 * "Print only" keeps each print subscription's holder row. A group's members
-	 * get none (D11), and a reader left with no print subscription gets no blank
+	 * get none, and a reader left with no print subscription gets no blank
 	 * row either, since the option asks for a kind of subscription.
 	 */
 	public function test_readers_print_only_drops_members_and_blank_rows() {

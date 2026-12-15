@@ -1173,7 +1173,7 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 	/**
 	 * The Print column joins the core columns before the headers filter runs,
 	 * so an extension sees it and can move or drop it, and the columns an
-	 * extension appends come after it (C5).
+	 * extension appends come after it.
 	 */
 	public function test_print_column_follows_extension_columns_order() {
 		$this->seed_export_fixtures();
@@ -1240,7 +1240,7 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 	/**
 	 * In per-member mode, "Print only" writes one row per print subscription,
 	 * its holder's: the owner, or the gift recipient. A group's members get
-	 * none, since the copies go to the holder (D11).
+	 * none, since the copies go to the holder.
 	 */
 	public function test_per_member_print_only_keeps_holder_rows() {
 		$users = $this->seed_export_fixtures()['users'];

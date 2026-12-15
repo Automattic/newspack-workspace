@@ -26,7 +26,7 @@ require_once __DIR__ . '/class-subscription-rows-exporter.php';
  *
  * The dialog's "Print subscriptions only" asks for a kind too: it keeps each
  * print subscription's holder row, the owner's or the gift recipient's, and
- * drops a group's members, whose copies go to the holder (D11).
+ * drops a group's members, whose copies go to the holder.
  *
  * Paging is over readers, not rows. Step 1 resolves every matching reader ID,
  * in the screen's order, a chunk at a time, and writes the list to a file
