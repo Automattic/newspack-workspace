@@ -326,6 +326,7 @@ class Edit extends Component< HomepageArticlesProps > {
 							setAttributes( { specificMode: false, contextualMode: true, ...( isArchiveContext ? { hideOnPaged: true } : {} ) } )
 						}
 						contextualHelp={ isArchiveContext ? undefined : __( 'Shows related content from the same categories.', 'newspack-blocks' ) }
+						isPaginated={ ! specificMode && 'none' !== pagination && ! isBlogPrivate() }
 						specificPosts={ specificPosts }
 						onSpecificPostsChange={ handleAttributeChange( 'specificPosts' ) }
 						authors={ authors }

@@ -3,7 +3,7 @@
  */
 import { __, sprintf } from '@wordpress/i18n';
 import { Component } from '@wordpress/element';
-import { BaseControl, CheckboxControl, SelectControl, QueryControls as BasicQueryControls, ToggleControl } from '@wordpress/components';
+import { BaseControl, CheckboxControl, RangeControl, SelectControl, ToggleControl } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
 import { addQueryArgs } from '@wordpress/url';
 import { decodeEntities } from '@wordpress/html-entities';
@@ -25,6 +25,7 @@ type QueryControlsProps = {
 	contextualMode?: boolean;
 	onContextualModeChange?: () => void;
 	contextualHelp?: string;
+	isPaginated?: boolean;
 	specificPosts?: string[];
 	includedPostStatuses?: string[];
 	onSpecificPostsChange: ( value: TokenValue[] ) => void;
@@ -311,6 +312,7 @@ class QueryControls extends Component< QueryControlsProps > {
 			contextualMode,
 			onContextualModeChange,
 			contextualHelp,
+			isPaginated,
 			numberOfItems,
 			onNumberOfItemsChange,
 			specificPosts,
@@ -371,6 +373,19 @@ class QueryControls extends Component< QueryControlsProps > {
 			contextual: contextualHelp || __( 'Shows content from the page being viewed, such as its category or author.', 'newspack-blocks' ),
 		}[ mode ];
 
+		const countControl = onNumberOfItemsChange ? (
+			<RangeControl
+				label={ isPaginated ? __( 'Items per page', 'newspack-blocks' ) : __( 'Number of items', 'newspack-blocks' ) }
+				value={ numberOfItems }
+				onChange={ onNumberOfItemsChange }
+				min={ 1 }
+				max={ 30 }
+				required
+				__next40pxDefaultSize
+				__nextHasNoMarginBottom
+			/>
+		) : null;
+
 		return (
 			<>
 				{ enableSpecific && (
@@ -396,9 +411,7 @@ class QueryControls extends Component< QueryControlsProps > {
 						__nextHasNoMarginBottom
 					/>
 				) }
-				{ isContextual && (
-					<BasicQueryControls numberOfItems={ numberOfItems } onNumberOfItemsChange={ onNumberOfItemsChange } maxItems={ 30 } />
-				) }
+				{ isContextual && countControl }
 				{ ! isContextual && specificMode && (
 					<SpecificPostsControl
 						// The statuses decide which saved posts resolve, and the token field only fetches on mount.
@@ -411,7 +424,7 @@ class QueryControls extends Component< QueryControlsProps > {
 				) }
 				{ ! isContextual && ! specificMode && (
 					<>
-						<BasicQueryControls { ...this.props } maxItems={ 30 } />
+						{ countControl }
 						{ onCategoriesChange && (
 							<BaseControl id="newspack-block__category-control">
 								<div className="components-base-control__label-dropdown">
