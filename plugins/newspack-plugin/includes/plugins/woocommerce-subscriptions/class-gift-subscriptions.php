@@ -67,6 +67,12 @@ final class Gift_Subscriptions {
 	const SETTING               = 'gift_subscriptions';
 	const DESCRIPTION_SETTING   = 'gift_subscriptions_description';
 	const DESCRIPTION_OPTION    = 'newspack_reader_activation_gift_subscriptions_description';
+	const OFFER_SETTING         = 'gift_subscriptions_offer_coupon';
+	const OFFER_OPTION          = 'newspack_reader_activation_gift_subscriptions_offer_coupon';
+	const OFFER_PARAGRAPH_CLASS = 'newspack-gift-offer';
+	const OFFER_COUPON_LIMIT    = 200;
+	const OFFER_PERCENT_TYPES   = [ 'percent', 'recurring_percent' ];
+	const OFFER_FIXED_TYPES     = [ 'fixed_cart', 'fixed_product', 'recurring_fee' ];
 	const OFFER_DAYS            = 14;
 	const EXTENSION_ERASER      = 'woocommerce-gifted-subscriptions-data';
 	const CUSTOMER_ERASER       = 'woocommerce-subscriptions-data';
@@ -185,6 +191,7 @@ final class Gift_Subscriptions {
 		\add_filter( 'newspack_reader_activation_setting', [ __CLASS__, 'filter_setting_value' ], 10, 2 );
 		\add_action( 'newspack_reader_activation_update_setting', [ __CLASS__, 'save_setting' ], 10, 2 );
 		\add_filter( 'sanitize_option_' . self::DESCRIPTION_OPTION, [ __CLASS__, 'sanitize_description' ] );
+		\add_filter( 'sanitize_option_' . self::OFFER_OPTION, [ __CLASS__, 'sanitize_offer_code' ] );
 		\add_filter( 'woocommerce_add_cart_item_data', [ __CLASS__, 'add_cart_item_data' ], 10, 3 );
 		\add_filter( 'newspack_custom_product_options', [ __CLASS__, 'add_product_options' ] );
 		\add_filter( 'newspack_custom_product_pricing_options', [ __CLASS__, 'add_product_pricing_options' ] );
@@ -346,8 +353,9 @@ final class Gift_Subscriptions {
 
 		$subscription->update_meta_data( self::META_ENDING_SENT, $end );
 		$subscription->save();
-		$giver = self::get_giver_name( $subscription );
-		$sent  = self::send_email(
+		$giver  = self::get_giver_name( $subscription );
+		$coupon = self::get_offer_coupon( $product, $recipient_id );
+		$sent   = self::send_email(
 			self::EMAIL_ENDING,
 			$email,
 			[
@@ -357,6 +365,8 @@ final class Gift_Subscriptions {
 				'*END_DATE*'         => My_Account_Donations::format_timestamp( $end ),
 				'*SUBSCRIBE_URL*'    => \add_query_arg( My_Account_Gift_Subscriptions::SUBSCRIBE_QUERY_ARG, 1, $subscription->get_view_order_url() ),
 				'*GROUP_LABEL*'      => Group_Subscription::get_label_lower( 'singular' ),
+				/* translators: %s: discount, such as "20% off". */
+				'*GIFT_OFFER*'       => $coupon ? sprintf( __( 'Subscribe before it ends and you’ll get %s.', 'newspack-plugin' ), self::get_offer_label( $coupon ) ) : '',
 			],
 			Group_Subscription::is_group( $subscription )
 		);
@@ -567,7 +577,150 @@ final class Gift_Subscriptions {
 	public static function add_setting_config( $config ) {
 		$config[ self::SETTING ]             = false;
 		$config[ self::DESCRIPTION_SETTING ] = '';
+		$config[ self::OFFER_SETTING ]       = '';
 		return $config;
+	}
+
+	/**
+	 * Keep the offer setting to a coupon code.
+	 *
+	 * @param mixed $value Value to save.
+	 * @return string
+	 */
+	public static function sanitize_offer_code( $value ): string {
+		if ( ! is_string( $value ) ) {
+			return '';
+		}
+		$code = \sanitize_text_field( $value );
+		return function_exists( 'wc_format_coupon_code' ) ? \wc_format_coupon_code( $code ) : trim( $code );
+	}
+
+	/**
+	 * The coupons a publisher can offer gift recipients: published coupons that take money
+	 * off a plan's price, as options for the settings screen.
+	 *
+	 * @return array<int, array{value: string, label: string}>
+	 */
+	public static function get_offer_coupon_options(): array {
+		if ( ! class_exists( 'WC_Coupon' ) ) {
+			return [];
+		}
+		$posts   = \get_posts(
+			[
+				'post_type'      => 'shop_coupon',
+				'post_status'    => 'publish',
+				'posts_per_page' => self::OFFER_COUPON_LIMIT,
+				'orderby'        => 'title',
+				'order'          => 'ASC',
+			]
+		);
+		$options = [];
+		foreach ( $posts as $post ) {
+			$coupon = new \WC_Coupon( $post->ID );
+			$label  = self::get_offer_label( $coupon );
+			if ( '' === $label ) {
+				continue;
+			}
+			$options[] = [
+				'value' => $coupon->get_code(),
+				/* translators: 1: coupon code, 2: its discount, such as "20% off". */
+				'label' => sprintf( __( '%1$s (%2$s)', 'newspack-plugin' ), $coupon->get_code(), $label ),
+			];
+		}
+		return $options;
+	}
+
+	/**
+	 * The coupon offered to a gift's recipient when they subscribe to a plan: the one the
+	 * publisher chose, while it can still be used on the plan, and by the reader when given.
+	 *
+	 * @param \WC_Product $product Plan.
+	 * @param int         $user_id Reader, or 0 to skip their own limits.
+	 * @return \WC_Coupon|null
+	 */
+	public static function get_offer_coupon( \WC_Product $product, int $user_id = 0 ): ?\WC_Coupon {
+		$code = self::sanitize_offer_code( \get_option( self::OFFER_OPTION, '' ) );
+		if ( '' === $code || ! class_exists( 'WC_Coupon' ) ) {
+			return null;
+		}
+		$coupon = new \WC_Coupon( $code );
+		if ( ! $coupon->get_id() || 'publish' !== $coupon->get_status() || '' === self::get_offer_label( $coupon ) ) {
+			return null;
+		}
+		$expires = $coupon->get_date_expires();
+		if ( $expires && $expires->getTimestamp() <= time() ) {
+			return null;
+		}
+		if ( $coupon->get_usage_limit() && $coupon->get_usage_count() >= $coupon->get_usage_limit() ) {
+			return null;
+		}
+		$ids     = array_filter( [ (int) $product->get_id(), (int) $product->get_parent_id() ] );
+		$allowed = array_map( 'intval', (array) $coupon->get_product_ids() );
+		if ( ( $allowed && ! array_intersect( $ids, $allowed ) ) || array_intersect( $ids, array_map( 'intval', (array) $coupon->get_excluded_product_ids() ) ) ) {
+			return null;
+		}
+		$categories = function_exists( 'wc_get_product_cat_ids' ) ? array_map( 'intval', \wc_get_product_cat_ids( $product->get_parent_id() ? $product->get_parent_id() : $product->get_id() ) ) : [];
+		$included   = array_map( 'intval', (array) $coupon->get_product_categories() );
+		if ( ( $included && ! array_intersect( $categories, $included ) ) || array_intersect( $categories, array_map( 'intval', (array) $coupon->get_excluded_product_categories() ) ) ) {
+			return null;
+		}
+		$user = $user_id ? \get_userdata( $user_id ) : null;
+		if ( $user ) {
+			$per_user = (int) $coupon->get_usage_limit_per_user();
+			if ( $per_user && count( array_keys( array_map( 'strval', (array) $coupon->get_used_by() ), (string) $user_id, true ) ) >= $per_user ) {
+				return null;
+			}
+			$restrictions = array_filter( (array) $coupon->get_email_restrictions() );
+			if ( $restrictions && ! self::email_matches( (string) $user->user_email, $restrictions ) ) {
+				return null;
+			}
+		}
+		return $coupon;
+	}
+
+	/**
+	 * Whether an email address matches one of a coupon's allowed addresses, which can hold
+	 * a `*` wildcard.
+	 *
+	 * @param string   $email   Address.
+	 * @param string[] $allowed Allowed addresses.
+	 * @return bool
+	 */
+	private static function email_matches( string $email, array $allowed ): bool {
+		$email = strtolower( $email );
+		foreach ( $allowed as $pattern ) {
+			$regex = '/^' . str_replace( '\\*', '.*', preg_quote( strtolower( trim( (string) $pattern ) ), '/' ) ) . '$/';
+			if ( preg_match( $regex, $email ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * What a coupon takes off, such as "20% off" or "$5 off", or an empty string for a
+	 * coupon that doesn't take money off a plan's price, such as one for a sign-up fee.
+	 *
+	 * @param \WC_Coupon $coupon Coupon.
+	 * @return string Plain text.
+	 */
+	public static function get_offer_label( \WC_Coupon $coupon ): string {
+		$amount = (float) $coupon->get_amount();
+		if ( 0 >= $amount ) {
+			return '';
+		}
+		$type     = $coupon->get_discount_type();
+		$decimals = floor( $amount ) === $amount ? 0 : 2;
+		if ( in_array( $type, self::OFFER_PERCENT_TYPES, true ) ) {
+			/* translators: %s: percentage taken off, such as "20". */
+			return sprintf( __( '%s%% off', 'newspack-plugin' ), \number_format_i18n( $amount, $decimals ) );
+		}
+		if ( in_array( $type, self::OFFER_FIXED_TYPES, true ) ) {
+			$price = html_entity_decode( \wp_strip_all_tags( \wc_price( $amount, [ 'decimals' => $decimals ] ) ), ENT_QUOTES, 'UTF-8' );
+			/* translators: %s: amount taken off, such as "$5". */
+			return sprintf( __( '%s off', 'newspack-plugin' ), $price );
+		}
+		return '';
 	}
 
 	/**
@@ -1730,7 +1883,7 @@ final class Gift_Subscriptions {
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @param int              $user_id      Reader.
-	 * @return array{product: \WC_Product, end: int, ended: bool}|null
+	 * @return array{product: \WC_Product, end: int, ended: bool, coupon: \WC_Coupon|null}|null
 	 */
 	public static function get_subscribe_offer( \WC_Subscription $subscription, int $user_id ): ?array {
 		if ( ! self::is_recipient( $subscription, $user_id ) || ! $subscription->get_meta( self::META_OPENED ) ) {
@@ -1754,6 +1907,7 @@ final class Gift_Subscriptions {
 			'product' => $product,
 			'end'     => $end,
 			'ended'   => $ended,
+			'coupon'  => self::get_offer_coupon( $product, $user_id ),
 		];
 	}
 
@@ -1830,19 +1984,21 @@ final class Gift_Subscriptions {
 
 	/**
 	 * Where the button that offers a gift's recipient a subscription goes: the modal
-	 * checkout for the product.
+	 * checkout for the product, with the offer's coupon when there is one.
 	 *
-	 * @param \WC_Product $product Product.
+	 * @param \WC_Product     $product Product.
+	 * @param \WC_Coupon|null $coupon  Coupon to apply.
 	 * @return string
 	 */
-	public static function get_subscribe_url( \WC_Product $product ): string {
-		return \add_query_arg(
-			[
-				'newspack_checkout' => 1,
-				'product_id'        => $product->get_id(),
-			],
-			\home_url( '/' )
-		);
+	public static function get_subscribe_url( \WC_Product $product, ?\WC_Coupon $coupon = null ): string {
+		$args = [
+			'newspack_checkout' => 1,
+			'product_id'        => $product->get_id(),
+		];
+		if ( $coupon ) {
+			$args['coupon'] = rawurlencode( $coupon->get_code() );
+		}
+		return \add_query_arg( $args, \home_url( '/' ) );
 	}
 
 	/**
@@ -3443,6 +3599,7 @@ final class Gift_Subscriptions {
 			if ( isset( $args['message'] ) && is_string( $args['message'] ) ) {
 				$args['message'] = self::remove_empty_paragraph( $args['message'], self::NOTE_PARAGRAPH_CLASS );
 				$args['message'] = self::remove_empty_paragraph( $args['message'], self::MESSAGE_CLASS );
+				$args['message'] = self::remove_empty_paragraph( $args['message'], self::OFFER_PARAGRAPH_CLASS );
 				if ( ! $is_group ) {
 					$args['message'] = self::remove_group_line( $args['message'] );
 				}
@@ -5343,7 +5500,7 @@ final class Gift_Subscriptions {
 			'label'                  => __( 'Gift Subscription Ending', 'newspack-plugin' ),
 			'description'            => __( 'Sent to the person who received a gift subscription a week before it ends, with a link to subscribe.', 'newspack-plugin' ),
 			'template'               => $templates . 'gift-subscription-ending.php',
-			'editor_notice'          => __( 'This email is sent once, a week before a gift subscription ends. It isn’t sent to a recipient who already pays for the plan. The paragraph about the people the recipient added is sent only for a group plan.', 'newspack-plugin' ),
+			'editor_notice'          => __( 'This email is sent once, a week before a gift subscription ends. It isn’t sent to a recipient who already pays for the plan. The paragraph about the people the recipient added is sent only for a group plan, and the offer only when one is set in the My Account settings.', 'newspack-plugin' ),
 			'trigger_description'    => __( 'Sent a week before a gift subscription ends.', 'newspack-plugin' ),
 			'available_placeholders' => array_merge(
 				$common,
@@ -5363,6 +5520,10 @@ final class Gift_Subscriptions {
 					[
 						'label'    => __( 'the link to subscribe to the plan', 'newspack-plugin' ),
 						'template' => '*SUBSCRIBE_URL*',
+					],
+					[
+						'label'    => __( 'the offer for subscribing, when there is one', 'newspack-plugin' ),
+						'template' => '*GIFT_OFFER*',
 					],
 					Group_Subscription::get_label_placeholder(),
 				]

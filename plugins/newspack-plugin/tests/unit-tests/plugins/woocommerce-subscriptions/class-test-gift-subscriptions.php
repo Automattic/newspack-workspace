@@ -5,12 +5,14 @@
  * @package Newspack\Tests
  */
 
+use Newspack\Data_Events\Connectors\Contact_Sync_Connector;
 use Newspack\Emails;
 use Newspack\Gift_Subscriptions;
 use Newspack\My_Account_Donations;
 use Newspack\My_Account_Gift_Subscriptions;
 use Newspack\My_Account_Invoices;
 use Newspack\Reader_Activation;
+use Newspack\Reader_Activation\Sync\Contact_Metadata\Subscription as Subscription_Metadata;
 use Newspack\Subscriptions_Tiers;
 use Newspack\WooCommerce_Connection;
 
@@ -19,6 +21,7 @@ require_once NEWSPACK_ABSPATH . 'tests/mocks/wcs-gifting-mock.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/newsletters-mocks.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/wc-my-account.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/payment-tokens-mocks.php';
+require_once NEWSPACK_ABSPATH . 'tests/mocks/class-wc-coupon.php';
 
 // phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Test file mixes a WooCommerce stub with the test class.
 if ( ! function_exists( 'is_account_page' ) ) {
@@ -184,6 +187,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->email_posts = [];
 		Emails::reset_email_configs_cache();
 		delete_option( Gift_Subscriptions::ENABLE_OPTION );
+		delete_option( Gift_Subscriptions::OFFER_OPTION );
+		unset( $GLOBALS['newspack_test_coupons'] );
 		delete_option( self::EXTENSION_ENABLE_OPTION );
 		delete_option( self::EXTENSION_DEFAULT_OPTION );
 		reset_phpmailer_instance();
@@ -6518,5 +6523,251 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->stub_cart( [ [ 'product_id' => self::MONTHLY ] ], 0 );
 		$this->assertTrue( apply_filters( 'woocommerce_cart_needs_payment', true, $GLOBALS['newspack_test_wc']->cart ) );
+	}
+	/**
+	 * Offer the gift's recipient a coupon. Usable unless a test changes it.
+	 *
+	 * @param array $data Coupon data to change.
+	 */
+	private function set_offer_coupon( array $data = [] ): void {
+		$GLOBALS['newspack_test_coupons'] = [
+			'save20' => array_merge(
+				[
+					'id'            => 9901,
+					'discount_type' => 'percent',
+					'amount'        => 20,
+				],
+				$data
+			),
+		];
+		update_option( Gift_Subscriptions::OFFER_OPTION, 'save20' );
+	}
+
+	/**
+	 * With an offer set, the notice names the discount and its Subscribe button carries the
+	 * coupon to the checkout, before and after the gift ends.
+	 */
+	public function test_subscribe_offer_carries_the_offer_coupon() {
+		$this->set_offer_coupon();
+		$ending = $this->create_opened_gift( time() + 3 * DAY_IN_SECONDS );
+		$ended  = $this->create_opened_gift( time() - DAY_IN_SECONDS, 'expired' );
+		wp_set_current_user( $this->recipient_id );
+
+		$markup = My_Account_Gift_Subscriptions::get_subscribe_offer_markup( $ending );
+		$this->assertStringContainsString( 'Subscribe to keep reading and get 20% off.', $markup );
+		$this->assertMatchesRegularExpression( '/href="[^"]*product_id=' . self::MONTHLY . '[^"]*coupon=save20/', $markup );
+		$this->assertStringContainsString( 'Your gift ended on', My_Account_Gift_Subscriptions::get_subscribe_offer_markup( $ended ) );
+		$this->assertStringContainsString( 'and get 20% off.', My_Account_Gift_Subscriptions::get_subscribe_offer_markup( $ended ) );
+
+		delete_option( Gift_Subscriptions::OFFER_OPTION );
+		$markup = My_Account_Gift_Subscriptions::get_subscribe_offer_markup( $ending );
+		$this->assertStringContainsString( 'Subscribe to keep reading.', $markup );
+		$this->assertStringNotContainsString( 'coupon=', $markup );
+	}
+
+	/**
+	 * A coupon that couldn't be used on the plan, or by the recipient, isn't offered.
+	 *
+	 * @dataProvider unusable_offer_coupons
+	 *
+	 * @param array $data Coupon data.
+	 */
+	public function test_unusable_offer_coupon_is_not_offered( array $data ) {
+		$this->set_offer_coupon();
+		$plan = wc_get_product( self::MONTHLY );
+		$this->assertInstanceOf( WC_Coupon::class, Gift_Subscriptions::get_offer_coupon( $plan, $this->recipient_id ) );
+
+		if ( isset( $data['used_by'] ) ) {
+			$data['used_by'] = [ (string) $this->recipient_id ];
+		}
+		$this->set_offer_coupon( $data );
+		$this->assertNull( Gift_Subscriptions::get_offer_coupon( $plan, $this->recipient_id ) );
+	}
+
+	/**
+	 * Coupons that can't be offered.
+	 *
+	 * @return array
+	 */
+	public function unusable_offer_coupons(): array {
+		return [
+			'expired'                => [ [ 'date_expires' => time() - HOUR_IN_SECONDS ] ],
+			'used up'                => [
+				[
+					'usage_limit' => 10,
+					'usage_count' => 10,
+				],
+			],
+			'unpublished'            => [ [ 'status' => 'draft' ] ],
+			'for other plans'        => [ [ 'product_ids' => [ self::YEARLY ] ] ],
+			'not for this plan'      => [ [ 'excluded_product_ids' => [ self::MONTHLY ] ] ],
+			'only for a sign-up fee' => [ [ 'discount_type' => 'sign_up_fee' ] ],
+			'for other addresses'    => [ [ 'email_restrictions' => [ '*@example.com' ] ] ],
+			'used by the reader'     => [
+				[
+					'usage_limit_per_user' => 1,
+					'used_by'              => [ 'RECIPIENT' ],
+				],
+			],
+		];
+	}
+
+	/**
+	 * A coupon limited to the plan, or to the recipient's address, is offered.
+	 */
+	public function test_restricted_offer_coupon_is_offered_where_it_applies() {
+		$this->set_offer_coupon(
+			[
+				'product_ids'        => [ self::MONTHLY ],
+				'email_restrictions' => [ '*@yourgroovydomain.com' ],
+			]
+		);
+		$this->assertInstanceOf( WC_Coupon::class, Gift_Subscriptions::get_offer_coupon( wc_get_product( self::MONTHLY ), $this->recipient_id ) );
+		$url = Gift_Subscriptions::get_subscribe_url( wc_get_product( self::MONTHLY ), Gift_Subscriptions::get_offer_coupon( wc_get_product( self::MONTHLY ) ) );
+		$this->assertSame( 'save20', wp_parse_args( (string) wp_parse_url( $url, PHP_URL_QUERY ) )['coupon'] ?? '' );
+	}
+
+	/**
+	 * The offer names its discount: a percentage, or an amount in the store's currency.
+	 */
+	public function test_offer_label_names_the_discount() {
+		$this->set_offer_coupon( [ 'amount' => 12.5 ] );
+		$this->assertSame( '12.50% off', Gift_Subscriptions::get_offer_label( new WC_Coupon( 'save20' ) ) );
+		$this->set_offer_coupon(
+			[
+				'discount_type' => 'recurring_fee',
+				'amount'        => 5,
+			]
+		);
+		$this->assertSame( '$5.00 off', Gift_Subscriptions::get_offer_label( new WC_Coupon( 'save20' ) ) );
+		$this->set_offer_coupon( [ 'amount' => 0 ] );
+		$this->assertSame( '', Gift_Subscriptions::get_offer_label( new WC_Coupon( 'save20' ) ) );
+	}
+
+	/**
+	 * The ending email carries the offer in its own paragraph, and drops the paragraph when
+	 * there's no offer.
+	 */
+	public function test_ending_email_carries_the_offer() {
+		foreach ( $this->email_posts as $post_id ) {
+			update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, '<p>*GIFT_DESCRIPTION*</p><p class="' . Gift_Subscriptions::OFFER_PARAGRAPH_CLASS . '">*GIFT_OFFER*</p>' );
+		}
+		Emails::reset_email_configs_cache();
+		$this->set_offer_coupon();
+
+		$this->assertTrue( Gift_Subscriptions::send_ending_email( $this->create_opened_gift( time() + WEEK_IN_SECONDS )->get_id() ) );
+		$this->assertStringContainsString( 'Subscribe before it ends and you’ll get 20% off.', $this->get_last_email_body() );
+
+		reset_phpmailer_instance();
+		delete_option( Gift_Subscriptions::OFFER_OPTION );
+		$this->assertTrue( Gift_Subscriptions::send_ending_email( $this->create_opened_gift( time() + WEEK_IN_SECONDS )->get_id() ) );
+		$this->assertStringNotContainsString( Gift_Subscriptions::OFFER_PARAGRAPH_CLASS, $this->get_last_email_body() );
+
+		$template = require NEWSPACK_ABSPATH . 'includes/templates/reader-activation-emails/gift-subscription-ending.php';
+		foreach ( [ 'post_content', 'email_html' ] as $part ) {
+			$this->assertMatchesRegularExpression( '#<p class="' . Gift_Subscriptions::OFFER_PARAGRAPH_CLASS . '" style="[^"]*">\*GIFT_OFFER\*</p>#', $template[ $part ] );
+		}
+	}
+
+	/**
+	 * The offer setting keeps a coupon code.
+	 */
+	public function test_offer_setting_is_saved_as_a_coupon_code() {
+		$this->assertArrayHasKey( Gift_Subscriptions::OFFER_SETTING, Gift_Subscriptions::add_setting_config( [] ) );
+		update_option( Gift_Subscriptions::OFFER_OPTION, ' <b>Save20</b> ' );
+		$this->assertSame( 'Save20', get_option( Gift_Subscriptions::OFFER_OPTION ) );
+	}
+
+	/**
+	 * A recipient's contact carries the end date of the latest gift they started, and none
+	 * for a gift they haven't started.
+	 */
+	public function test_gift_end_date_is_synced_for_started_gifts() {
+		$this->create_waiting_gift();
+		$this->assertSame( '', ( new Subscription_Metadata( $this->recipient_id ) )->get_metadata()['Gift_End_Date'] );
+
+		$end = strtotime( '+20 days 10:00:00' );
+		$this->create_opened_gift( $end - 10 * DAY_IN_SECONDS, 'expired' );
+		$this->create_opened_gift( $end );
+		Gift_Subscriptions::flush_cache();
+		$this->assertSame( gmdate( 'Y-m-d H:i:s', $end ), ( new Subscription_Metadata( $this->recipient_id ) )->get_metadata()['Gift_End_Date'] );
+		$this->assertArrayHasKey( 'Gift_End_Date', Subscription_Metadata::get_fields() );
+	}
+
+	/**
+	 * A giver's subscriber status comes from their own subscriptions, not from gifts they
+	 * gave. A gift canceled before it was paid for counts for no one.
+	 */
+	public function test_given_and_unpaid_gifts_stay_out_of_the_subscriber_status() {
+		$this->create_opened_gift( time() + MONTH_IN_SECONDS );
+		$giver = ( new Subscription_Metadata( $this->giver_id ) )->get_metadata();
+		$this->assertSame( '', $giver['Subscriber_Status'] );
+		$this->assertSame( 0, $giver['Active_Subscription_Count'] );
+		$this->assertSame( 'active', ( new Subscription_Metadata( $this->recipient_id ) )->get_metadata()['Subscriber_Status'] );
+
+		$this->create_own_subscription( $this->giver_id );
+		$this->assertSame( 'active', ( new Subscription_Metadata( $this->giver_id ) )->get_metadata()['Subscriber_Status'] );
+
+		$other = self::factory()->user->create( [ 'user_email' => 'ada.lowe@yourgroovydomain.com' ] );
+		$gift  = $this->create_waiting_gift(
+			[
+				'status' => 'cancelled',
+				'meta'   => [
+					Gift_Subscriptions::META_GIFT => '1',
+					Gift_Subscriptions::META_UNPAID_CANCELLED => time(),
+					'_recipient_user'             => (string) $other,
+				],
+			]
+		);
+		WCS_Gifting::$recipients[ $gift->get_id() ] = $other;
+		$this->assertTrue( Gift_Subscriptions::is_canceled_unpaid( $gift ) );
+		$this->assertSame( '', ( new Subscription_Metadata( $other ) )->get_metadata()['Subscriber_Status'] );
+	}
+
+	/**
+	 * When a gift starts or ends, its recipient's contact syncs along with the giver's. A
+	 * gift canceled before it was paid for never reached its recipient, so they don't sync.
+	 */
+	public function test_recipient_syncs_when_a_gift_starts_or_ends() {
+		$synced = [];
+		$keep   = function ( $contact ) use ( &$synced ) {
+			$synced[] = $contact['email'];
+			return $contact;
+		};
+		add_filter( 'newspack_reader_activation_is_syncing_allowed', '__return_true' );
+		add_filter( 'newspack_esp_sync_contact', $keep );
+		$update = function ( WC_Subscription $gift, string $from, string $to ) {
+			Contact_Sync_Connector::subscription_updated(
+				time(),
+				[
+					'subscription_id' => $gift->get_id(),
+					'status_before'   => $from,
+					'status_after'    => $to,
+				],
+				null
+			);
+		};
+
+		$gift = $this->create_opened_gift( time() + MONTH_IN_SECONDS );
+		$update( $gift, 'pending', 'active' );
+		$update( $gift, 'active', 'expired' );
+		$this->assertSame( 2, count( array_keys( $synced, 'sam.okafor@yourgroovydomain.com', true ) ), 'The recipient syncs at the start and the end.' );
+
+		$synced = [];
+		$unpaid = $this->create_waiting_gift(
+			[
+				'status' => 'cancelled',
+				'meta'   => [
+					Gift_Subscriptions::META_GIFT => '1',
+					Gift_Subscriptions::META_UNPAID_CANCELLED => time(),
+					'_recipient_user'             => (string) $this->recipient_id,
+				],
+			]
+		);
+		$update( $unpaid, 'pending', 'cancelled' );
+		$this->assertNotContains( 'sam.okafor@yourgroovydomain.com', $synced );
+
+		remove_filter( 'newspack_reader_activation_is_syncing_allowed', '__return_true' );
+		remove_filter( 'newspack_esp_sync_contact', $keep );
 	}
 }

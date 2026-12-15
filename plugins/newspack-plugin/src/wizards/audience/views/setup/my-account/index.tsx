@@ -28,6 +28,7 @@ type ReaderActivationValues = {
 	my_account_links_menu: string;
 	gift_subscriptions: boolean;
 	gift_subscriptions_description: string;
+	gift_subscriptions_offer_coupon: string;
 	my_account_alerts: boolean;
 	my_account_overview: boolean;
 };
@@ -57,6 +58,7 @@ const FIELD_SECTIONS: Record< string, SectionKey > = {
 	my_account_avatar_upload: 'profile',
 	gift_subscriptions: 'subscriptions',
 	gift_subscriptions_description: 'subscriptions',
+	gift_subscriptions_offer_coupon: 'subscriptions',
 	cancel_message: 'donations',
 	giving_summary: 'donations',
 	statements: 'donations',
@@ -77,6 +79,7 @@ const toReaderActivationValues = ( config: Config ): ReaderActivationValues => (
 	my_account_links_menu: config.my_account_links_menu || '',
 	gift_subscriptions: Boolean( config.gift_subscriptions ),
 	gift_subscriptions_description: config.gift_subscriptions_description || '',
+	gift_subscriptions_offer_coupon: config.gift_subscriptions_offer_coupon || '',
 	my_account_alerts: Boolean( config.my_account_alerts ?? true ),
 	my_account_overview: Boolean( config.my_account_overview ),
 } );
@@ -116,6 +119,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	const showGiftSubscriptions = Boolean( newspackAudience.is_platform_wc );
 	const giftUnavailableReason = newspackAudience.gift_unavailable_reason || '';
 	const giftDescriptionDefault = newspackAudience.gift_description_default || '';
+	const giftOfferCoupons = newspackAudience.gift_offer_coupons || [];
 	const canUseBillingDocuments = Boolean( newspackAudience.can_use_billing_documents );
 	const hasNewsletters = Boolean( newspackAudience.emails?.dependencies?.newspackNewsletters );
 
@@ -444,6 +448,25 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 								placeholder={ giftDescriptionDefault }
 								value={ readerActivation.gift_subscriptions_description }
 								onChange={ value => setReaderActivationDraft( draft => ( { ...draft, gift_subscriptions_description: value } ) ) }
+								disabled={ isBusy }
+							/>
+						) }
+						{ showGiftSubscriptions && ! configFailed && ! giftUnavailableReason && readerActivation.gift_subscriptions && (
+							<SelectControl
+								__next40pxDefaultSize
+								__nextHasNoMarginBottom
+								label={ __( 'Gift Ending Offer', 'newspack-plugin' ) }
+								help={ __(
+									'A coupon that helps recipients keep reading. They see its discount as their gift ends, and it applies when they subscribe.',
+									'newspack-plugin'
+								) }
+								options={ [ { value: '', label: __( 'None', 'newspack-plugin' ) }, ...giftOfferCoupons ] }
+								value={
+									giftOfferCoupons.some( coupon => coupon.value === readerActivation.gift_subscriptions_offer_coupon )
+										? readerActivation.gift_subscriptions_offer_coupon
+										: ''
+								}
+								onChange={ value => setReaderActivationDraft( draft => ( { ...draft, gift_subscriptions_offer_coupon: value } ) ) }
 								disabled={ isBusy }
 							/>
 						) }

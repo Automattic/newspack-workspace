@@ -159,12 +159,21 @@ final class My_Account_Gift_Subscriptions {
 		if ( ! $offer ) {
 			return '';
 		}
-		$date    = My_Account_Donations::format_timestamp( $offer['end'] );
-		$message = $offer['ended']
-			/* translators: %s: date the gift ended. */
-			? sprintf( __( 'Your gift ended on %s. Subscribe to keep reading.', 'newspack-plugin' ), $date )
-			/* translators: %s: date the gift ends. */
-			: sprintf( __( 'Your gift ends on %s. Subscribe to keep reading.', 'newspack-plugin' ), $date );
+		$date     = My_Account_Donations::format_timestamp( $offer['end'] );
+		$discount = $offer['coupon'] ? Gift_Subscriptions::get_offer_label( $offer['coupon'] ) : '';
+		if ( '' !== $discount ) {
+			$message = $offer['ended']
+				/* translators: 1: date the gift ended, 2: discount, such as "20% off". */
+				? sprintf( __( 'Your gift ended on %1$s. Subscribe to keep reading and get %2$s.', 'newspack-plugin' ), $date, $discount )
+				/* translators: 1: date the gift ends, 2: discount, such as "20% off". */
+				: sprintf( __( 'Your gift ends on %1$s. Subscribe to keep reading and get %2$s.', 'newspack-plugin' ), $date, $discount );
+		} else {
+			$message = $offer['ended']
+				/* translators: %s: date the gift ended. */
+				? sprintf( __( 'Your gift ended on %s. Subscribe to keep reading.', 'newspack-plugin' ), $date )
+				/* translators: %s: date the gift ends. */
+				: sprintf( __( 'Your gift ends on %s. Subscribe to keep reading.', 'newspack-plugin' ), $date );
+		}
 		$label = __( 'Subscribe', 'newspack-plugin' );
 		ob_start();
 		My_Account_Subscriptions::print_notice(
@@ -172,7 +181,7 @@ final class My_Account_Gift_Subscriptions {
 			$message,
 			[
 				[
-					'url'        => Gift_Subscriptions::get_subscribe_url( $offer['product'] ),
+					'url'        => Gift_Subscriptions::get_subscribe_url( $offer['product'], $offer['coupon'] ),
 					'label'      => $label,
 					'action'     => 'newspack-my-account__gift-subscribe',
 					'primary'    => true,

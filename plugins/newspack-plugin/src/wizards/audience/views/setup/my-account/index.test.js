@@ -187,6 +187,28 @@ describe( 'Audience > My Account tab', () => {
 		expect( screen.getByLabelText( 'Gift Invitation' ) ).toBeInTheDocument();
 	} );
 
+	it( 'offers a coupon to gift recipients, saved with the Audience Management settings', async () => {
+		setGlobals( {
+			has_memberships: false,
+			is_platform_wc: true,
+			gift_unavailable_reason: '',
+			can_use_billing_documents: false,
+			emails: { dependencies: { newspackNewsletters: false } },
+			gift_offer_coupons: [ { value: 'save20', label: 'save20 (20% off)' } ],
+		} );
+		const { wizardApiFetch } = renderTab( { config: { enabled: true, gift_subscriptions: true, gift_subscriptions_offer_coupon: '' } } );
+		const offer = await screen.findByRole( 'combobox', { name: 'Gift Ending Offer' } );
+		expect( offer ).toHaveValue( '' );
+		expect( screen.getByRole( 'option', { name: 'save20 (20% off)' } ) ).toBeInTheDocument();
+
+		fireEvent.change( offer, { target: { value: 'save20' } } );
+		await save();
+
+		expect( wizardApiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( { path: AUDIENCE_MANAGEMENT, method: 'POST', data: { gift_subscriptions_offer_coupon: 'save20' } } )
+		);
+	} );
+
 	it( 'disables gift subscriptions with the reason when the site can’t offer them', async () => {
 		setGlobals( {
 			has_memberships: false,

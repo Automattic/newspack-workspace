@@ -9,6 +9,7 @@ namespace Newspack\Data_Events\Connectors;
 
 use Newspack\Access_Rules;
 use Newspack\Data_Events;
+use Newspack\Gift_Subscriptions;
 use Newspack\Reader_Activation\Contact_Sync;
 use Newspack\WooCommerce_Connection;
 use Newspack\WooCommerce_Subscriptions;
@@ -177,11 +178,12 @@ class Contact_Sync_Connector {
 			return;
 		}
 
-		// A gift's recipient holds it like the customer does. A group's members can
-		// only gain or lose Content Access, and a group can be large.
+		// A gift's recipient holds it like the customer does, unless it was canceled before it
+		// was paid for and so never reached them. A group's members can only gain or lose
+		// Content Access, and a group can be large.
 		$subscription_id = (int) $data['subscription_id'];
 		$readers         = WooCommerce_Subscriptions::get_subscription_readers( $subscription_id );
-		if ( $readers['recipient'] && $readers['recipient'] !== $readers['purchaser'] ) {
+		if ( $readers['recipient'] && $readers['recipient'] !== $readers['purchaser'] && ! Gift_Subscriptions::is_canceled_unpaid( \wcs_get_subscription( $subscription_id ) ) ) {
 			Contact_Sync::sync_contact(
 				$readers['recipient'],
 				sprintf( 'RAS Gift subscription %d updated. Status changed from %s to %s', $subscription_id, $data['status_before'], $data['status_after'] )
