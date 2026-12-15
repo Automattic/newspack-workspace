@@ -17,8 +17,9 @@ defined( 'ABSPATH' ) || exit;
  * Lists what each active integration has stored on a reader.
  *
  * Reads the values already stored here and never asks the provider for the
- * reader's current ones: what Newspack holds is what access rules and segments
- * are evaluated against, so it is what someone troubleshooting a reader needs.
+ * reader's current ones: someone troubleshooting a reader needs to see what
+ * Newspack holds. Every stored value is listed, including one that access rules
+ * would not count (see Reader_Data_Trust).
  */
 final class Subscribers_Integrations {
 
@@ -26,11 +27,12 @@ final class Subscribers_Integrations {
 	 * Every active integration's enabled incoming fields, with the reader's values.
 	 *
 	 * An integration with no enabled incoming field is left out. One that is no
-	 * longer syncing is kept, because the values it stored are still in use.
+	 * longer syncing is kept, because the values it stored are still there. One whose
+	 * fields can't be read is kept too, marked as failed, rather than silently missing.
 	 *
 	 * @param int $user_id The reader's user ID.
 	 *
-	 * @return array[] { id: string, name: string, syncing: bool, fields: { key: string, name: string, value: ?string }[] }
+	 * @return array[] { id: string, name: string, syncing: bool, failed: bool, fields: { key: string, name: string, value: ?string }[] }
 	 */
 	public static function for_user( int $user_id ): array {
 		$items = [];
@@ -41,7 +43,13 @@ final class Subscribers_Integrations {
 				// Integrations can come from other plugins. One that breaks must not
 				// take down the profile, which is also where subscriptions are managed.
 				Logger::error( sprintf( 'Could not read the incoming fields of integration "%s": %s', $integration->get_id(), $e->getMessage() ) );
-				continue;
+				$item = [
+					'id'      => $integration->get_id(),
+					'name'    => $integration->get_name(),
+					'syncing' => false,
+					'failed'  => true,
+					'fields'  => [],
+				];
 			}
 			if ( $item ) {
 				$items[] = $item;
@@ -77,6 +85,7 @@ final class Subscribers_Integrations {
 			'id'      => $integration->get_id(),
 			'name'    => $integration->get_name(),
 			'syncing' => $integration->is_set_up() && $integration->is_pull_enabled(),
+			'failed'  => false,
 			'fields'  => $fields,
 		];
 	}
@@ -96,7 +105,8 @@ final class Subscribers_Integrations {
 		$value = json_decode( $stored, true );
 		if ( null === $value && 'null' !== $stored ) {
 			// Storing strips backslashes, so a value with a quote in it no longer
-			// decodes. Show it as it is, without the quotes JSON put around it.
+			// decodes. Show it as it is, without the quotes JSON put around it. Access
+			// rules compare the stored form, quotes included.
 			$value = preg_replace( '/^"(.*)"$/s', '$1', $stored );
 		}
 		if ( is_string( $value ) && preg_match( '/^\|\|.*\|\|$/s', $value ) ) {

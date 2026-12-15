@@ -941,6 +941,13 @@ describe( 'the integration data on the profile', () => {
 		expect( screen.getByText( '1 of 2 fields have a value. Not syncing, so values may be out of date.' ) ).toBeInTheDocument();
 	} );
 
+	it( 'says when an integration could not be read', async () => {
+		await renderCards( profile( { integrations: [ integration( { syncing: false, failed: true, fields: [] } ) ] } ) );
+
+		expect( screen.getByRole( 'heading', { level: 3, name: 'Newsletters' } ) ).toBeInTheDocument();
+		expect( screen.getByText( 'This integration’s data could not be read.' ) ).toBeInTheDocument();
+	} );
+
 	it.each( [ [ undefined ], [ [] ] ] )( 'leaves the section out when no integration has fields: %p', async integrations => {
 		await renderCards( profile( { integrations } ) );
 

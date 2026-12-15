@@ -132,6 +132,25 @@ class Test_Subscribers_Integrations extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The profile endpoint carries the integrations.
+	 */
+	public function test_profile_endpoint_returns_integrations() {
+		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
+			define( 'NEWSPACK_CONTENT_GATES', true );
+		}
+		do_action( 'rest_api_init' );
+		$this->enable_fields( [ 'city' => [ 'name' => 'City' ] ] );
+		Contact_Pull::store_contact_data( $this->user_id, $this->integration, [ 'city' => 'Lisbon' ] );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
+		$request  = new WP_REST_Request( 'GET', '/newspack/v1/wizard/newspack-subscribers/subscribers/' . $this->user_id );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'Lisbon', $response->get_data()['integrations'][0]['fields'][0]['value'] );
+	}
+
+	/**
 	 * Nothing to list means no entry.
 	 */
 	public function test_leaves_out_integrations_without_fields_or_disabled() {
@@ -207,9 +226,9 @@ class Test_Subscribers_Integrations extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An integration that throws is skipped, and the others are still listed.
+	 * An integration that throws is marked as failed, and the others are still listed.
 	 */
-	public function test_skips_an_integration_that_throws() {
+	public function test_marks_an_integration_that_throws() {
 		$this->enable_fields( [ 'city' => [ 'name' => 'City' ] ] );
 		$this->add_integration(
 			new class( 'profile_broken', 'Broken' ) extends Sample_Integration {
@@ -224,6 +243,10 @@ class Test_Subscribers_Integrations extends WP_UnitTestCase {
 			}
 		);
 
-		$this->assertSame( [ 'profile_mock' ], wp_list_pluck( Subscribers_Integrations::for_user( $this->user_id ), 'id' ) );
+		$items = Subscribers_Integrations::for_user( $this->user_id );
+
+		$this->assertSame( [ 'profile_mock', 'profile_broken' ], wp_list_pluck( $items, 'id' ) );
+		$this->assertSame( [ false, true ], wp_list_pluck( $items, 'failed' ) );
+		$this->assertSame( [], $items[1]['fields'] );
 	}
 }
