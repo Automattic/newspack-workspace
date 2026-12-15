@@ -115,10 +115,11 @@ class Address extends Contact_Metadata {
 	 * Get the metadata for the given user, customer or order.
 	 *
 	 * An address with nothing saved is omitted, so it can't blank an address the
-	 * contact already has at the provider, such as one that came from a list
-	 * import. Once any part is saved the whole address is sent, empty parts
-	 * included: otherwise the apartment of a previous address would stay next to
-	 * the new street.
+	 * contact already has at the provider. A country and state alone count as
+	 * nothing saved, because checkout fills them in with the store's own when its
+	 * form doesn't ask for them. Otherwise the whole address is sent, empty parts
+	 * included: without them, the apartment of a previous address would stay next
+	 * to the new street.
 	 *
 	 * @return array
 	 */
@@ -134,14 +135,16 @@ class Address extends Contact_Metadata {
 
 		$metadata = [];
 		foreach ( $addresses as $type => $address ) {
-			$values = [];
+			$values   = [];
+			$is_saved = false;
 			foreach ( array_keys( self::get_fields() ) as $raw_key ) {
 				if ( 0 === strpos( $raw_key, $type . '_' ) ) {
 					$part               = strtolower( substr( $raw_key, strlen( $type ) + 1 ) );
 					$values[ $raw_key ] = (string) ( $address[ $part ] ?? '' );
+					$is_saved           = $is_saved || ( '' !== $values[ $raw_key ] && ! in_array( $part, [ 'country', 'state' ], true ) );
 				}
 			}
-			if ( '' !== implode( '', $values ) ) {
+			if ( $is_saved ) {
 				$metadata = array_merge( $metadata, $values );
 			}
 		}

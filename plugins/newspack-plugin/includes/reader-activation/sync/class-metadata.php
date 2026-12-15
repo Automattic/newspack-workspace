@@ -715,7 +715,7 @@ class Metadata {
 	 * scoping, prepare_contact() per integration), and each rebuild re-fires
 	 * the public `newspack_ras_metadata_keys` filter — a per-sync hot path
 	 * on bulk backfills. The availability probe kept in the key is cheap
-	 * (class_exists plus option reads); the eight-class merge and the filter
+	 * (class_exists plus option reads); the merge of every class and the filter
 	 * dispatch are what this memo avoids.
 	 *
 	 * @var array<string, array>

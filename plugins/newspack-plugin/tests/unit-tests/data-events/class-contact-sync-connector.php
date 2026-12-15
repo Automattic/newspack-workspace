@@ -445,22 +445,41 @@ class Newspack_Test_Contact_Sync_Connector extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Saving every part of an address schedules one sync, and saving it again
-	 * unchanged schedules none.
+	 * The wp-admin profile screen stores blank parts for a user who has no address,
+	 * which syncs nobody. Blanking a saved part is a change.
 	 */
-	public function test_address_change_schedules_one_sync_per_save() {
-		$this->register_connector( [ 'Billing City', 'Billing Postcode' ] );
+	public function test_blank_address_schedules_a_sync_only_when_it_replaces_one() {
+		$this->register_connector( [ 'Billing City' ] );
 		$user_id = self::factory()->user->create();
 
-		update_user_meta( $user_id, 'billing_city', 'Boston' );
-		update_user_meta( $user_id, 'billing_postcode', '02134' );
-		Contact_Sync_Connector::sync_address_changes();
-		$this->assertCount( 1, $this->get_scheduled_syncs() );
-
-		as_unschedule_all_actions( 'newspack_scheduled_esp_sync' );
-		update_user_meta( $user_id, 'billing_city', 'Boston' );
+		update_user_meta( $user_id, 'billing_city', '' );
 		Contact_Sync_Connector::sync_address_changes();
 		$this->assertSame( [], $this->get_scheduled_syncs() );
+
+		update_user_meta( $user_id, 'billing_city', 'Boston' );
+		Contact_Sync_Connector::sync_address_changes();
+		as_unschedule_all_actions( 'newspack_scheduled_esp_sync' );
+		update_user_meta( $user_id, 'billing_city', '' );
+		Contact_Sync_Connector::sync_address_changes();
+		$this->assertCount( 1, $this->get_scheduled_syncs() );
+	}
+
+	/**
+	 * A sync that is already running may have read the previous address, so a change
+	 * made meanwhile gets its own.
+	 */
+	public function test_address_change_during_a_running_sync_schedules_another() {
+		$this->register_connector( [ 'Billing City' ] );
+		$user_id = self::factory()->user->create();
+		update_user_meta( $user_id, 'billing_city', 'Boston' );
+		Contact_Sync_Connector::sync_address_changes();
+		$action_ids = as_get_scheduled_actions( [ 'hook' => 'newspack_scheduled_esp_sync' ], 'ids' );
+		\ActionScheduler_Store::instance()->log_execution( reset( $action_ids ) );
+
+		update_user_meta( $user_id, 'billing_city', 'Chicago' );
+		Contact_Sync_Connector::sync_address_changes();
+
+		$this->assertCount( 1, $this->get_scheduled_syncs() );
 	}
 
 	/**

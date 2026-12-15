@@ -58,6 +58,17 @@ class Test_Address_Metadata extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A country and state alone can be the store's own, filled in at checkout, so
+	 * they are not sent as the reader's address.
+	 */
+	public function test_country_and_state_alone_send_nothing() {
+		$user_id = self::factory()->user->create();
+		update_user_meta( $user_id, 'billing_state', 'MA' );
+		update_user_meta( $user_id, 'billing_country', 'US' );
+		$this->assertSame( [], ( new Address( $user_id ) )->get_metadata() );
+	}
+
+	/**
 	 * Addresses can be selected, but no site sends them by default.
 	 */
 	public function test_address_fields_are_available_but_off_by_default() {

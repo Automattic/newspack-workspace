@@ -71,7 +71,7 @@ class Contact_Sync_Connector {
 		// miss the wp-admin profile screen or fire when nothing changed; the meta
 		// hooks cover every way an address is saved, and only real changes.
 		if ( Address_Metadata::is_available() ) {
-			add_action( 'added_user_meta', [ __CLASS__, 'user_meta_changed' ], 10, 3 );
+			add_action( 'added_user_meta', [ __CLASS__, 'user_meta_added' ], 10, 4 );
 			add_action( 'updated_user_meta', [ __CLASS__, 'user_meta_changed' ], 10, 3 );
 			add_action( 'deleted_user_meta', [ __CLASS__, 'user_meta_changed' ], 10, 3 );
 			add_action( 'shutdown', [ __CLASS__, 'sync_address_changes' ] );
@@ -300,6 +300,22 @@ class Contact_Sync_Connector {
 	}
 
 	/**
+	 * Note a reader whose first address was saved. The wp-admin profile screen
+	 * stores every address part, blank ones included, the first time any user is
+	 * saved there, which is not an address to sync.
+	 *
+	 * @param int    $meta_id  Meta ID.
+	 * @param int    $user_id  The reader.
+	 * @param string $meta_key Meta key.
+	 * @param mixed  $value    Meta value.
+	 */
+	public static function user_meta_added( $meta_id, $user_id, $meta_key, $value ) {
+		if ( '' !== $value ) {
+			self::user_meta_changed( $meta_id, $user_id, $meta_key );
+		}
+	}
+
+	/**
 	 * Note a reader whose address changed, when an integration sends the part that
 	 * did. An address is saved one part at a time, so the sync waits for the end of
 	 * the request.
@@ -341,7 +357,8 @@ class Contact_Sync_Connector {
 	/**
 	 * Schedule a background ESP sync per reader on Contact_Sync's own hook, unless
 	 * an identical one is pending. A context naming only the subscription lets a
-	 * renewal's on-hold and active events share one.
+	 * renewal's on-hold and active events share one. A sync already running doesn't
+	 * count: it may have read the reader's data before this change.
 	 *
 	 * @param int[]  $user_ids Readers to sync.
 	 * @param string $context  Why they need syncing.
@@ -350,7 +367,17 @@ class Contact_Sync_Connector {
 		foreach ( array_unique( array_filter( array_map( 'intval', $user_ids ) ) ) as $user_id ) {
 			$args = [ $user_id, $context ];
 			// Not AS's $unique flag, which ignores the arguments and would keep only the first reader.
-			if ( ! \as_has_scheduled_action( 'newspack_scheduled_esp_sync', $args, 'newspack' ) ) {
+			$pending = \as_get_scheduled_actions(
+				[
+					'hook'     => 'newspack_scheduled_esp_sync',
+					'args'     => $args,
+					'group'    => 'newspack',
+					'status'   => \ActionScheduler_Store::STATUS_PENDING,
+					'per_page' => 1,
+				],
+				'ids'
+			);
+			if ( empty( $pending ) ) {
 				\as_enqueue_async_action( 'newspack_scheduled_esp_sync', $args, 'newspack' );
 			}
 		}
