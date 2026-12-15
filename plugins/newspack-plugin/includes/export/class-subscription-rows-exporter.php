@@ -441,7 +441,6 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 		return apply_filters( 'newspack_subscriptions_export_member_row', $row, $subscription, $user_id );
 	}
 
-
 	/**
 	 * The reader columns of a per-member row.
 	 *
