@@ -283,7 +283,8 @@ class Subscriptions_Tiers {
 	}
 
 	/**
-	 * Get all subscription products that are eligible for tier configuration.
+	 * Get all subscription products that are eligible for tier configuration: neither
+	 * donations nor plans sold only as a gift.
 	 *
 	 * @param array $types Product types to filter by.
 	 *
@@ -328,11 +329,11 @@ class Subscriptions_Tiers {
 			}
 		}
 
-		// Filter out donation products.
+		// Filter out donation products and plans sold only as a gift.
 		$products = array_filter(
 			$products,
 			function( $product ) {
-				return ! Donations::is_donation_product( $product->get_id() );
+				return ! Donations::is_donation_product( $product->get_id() ) && ! Gift_Subscriptions::is_gift_only( $product );
 			}
 		);
 
@@ -402,12 +403,16 @@ class Subscriptions_Tiers {
 	 * (`month_1_2`), and a plan never shares a bucket with a legacy product: every
 	 * bucket is bought on a single plan field, or on none.
 	 *
-	 * @param \WC_Product|null $product       Optional product.
-	 * @param bool|null        $sort_by_price Whether to sort by price.
+	 * Plans sold only as a gift are left out unless $include_gift_only asks for them, since
+	 * every other caller sells the tiers to the reader for themselves.
+	 *
+	 * @param \WC_Product|null $product           Optional product.
+	 * @param bool|null        $sort_by_price     Whether to sort by price.
+	 * @param bool             $include_gift_only Whether to keep plans sold only as a gift.
 	 *
 	 * @return array<string, \WC_Product[]> Product tiers by frequency.
 	 */
-	public static function get_tiers_by_frequency( $product = null, $sort_by_price = null ) {
+	public static function get_tiers_by_frequency( $product = null, $sort_by_price = null, $include_gift_only = false ) {
 		if ( ! function_exists( 'wc_get_products' ) || ! function_exists( 'wcs_user_has_subscription' ) ) {
 			return [];
 		}
@@ -454,6 +459,10 @@ class Subscriptions_Tiers {
 			}
 
 			if ( $candidate->get_status() === 'private' || Complimentary_Access::is_complimentary_product( $candidate ) ) {
+				continue;
+			}
+
+			if ( ! $include_gift_only && Gift_Subscriptions::is_gift_only( $candidate ) ) {
 				continue;
 			}
 

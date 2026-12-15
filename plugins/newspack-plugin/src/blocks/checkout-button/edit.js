@@ -108,6 +108,9 @@ function ProductControl( props ) {
 					if ( props.giftOnly && ! product.newspack_is_giftable ) {
 						return;
 					}
+					if ( ! props.giftOnly && product.newspack_is_gift_only ) {
+						return;
+					}
 					if ( '' !== product.price || getNYP( product ).isNYP ) {
 						// Variable products will populate price with one of the variations prices.
 						_suggestions[ product.id ] = `${ product.id }: ${ product.name }`;

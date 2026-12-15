@@ -59,6 +59,7 @@ type WooProduct = {
 	newspack_has_seats?: boolean;
 	newspack_is_donation?: boolean;
 	newspack_is_giftable?: boolean;
+	newspack_is_gift_only?: boolean;
 };
 
 type WooVariation = {
@@ -168,6 +169,9 @@ function ProductControl( props: ProductControlProps ) {
 				const _suggestions: Record< string, string > = {};
 				products.forEach( product => {
 					if ( props.giftOnly && ! product.newspack_is_giftable ) {
+						return;
+					}
+					if ( ! props.giftOnly && product.newspack_is_gift_only ) {
 						return;
 					}
 					if ( '' !== product.price || getNYP( product ).isNYP ) {

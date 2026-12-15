@@ -356,7 +356,7 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertTrue( Gift_Subscriptions::is_giftable_product( 9713 ) );
 
-		$gift = Gift_Subscriptions::drop_gift_trial(
+		$gift = Gift_Subscriptions::apply_gift_terms(
 			[
 				'product_id'                      => 9713,
 				'variation_id'                    => 0,

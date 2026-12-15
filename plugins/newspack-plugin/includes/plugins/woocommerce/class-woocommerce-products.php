@@ -181,14 +181,20 @@ class WooCommerce_Products {
 	 * only while the value is left as stored, and only for a product the option's
 	 * `keeps_legacy` callback accepts; anything else meets the current minimum.
 	 *
+	 * An option with `allow_empty` keeps a blank value blank, for a field whose blank means
+	 * "not set" rather than its default.
+	 *
 	 * @param mixed $value         The stored or submitted value.
 	 * @param array $option_config The option's config.
 	 * @param mixed $stored        The value the product already stores, when it may be kept. Null otherwise.
 	 *
-	 * @return int The value, no lower than the field's minimum unless it is the stored legacy value.
+	 * @return int|string The value, no lower than the field's minimum unless it is the stored legacy value, or '' for a blank `allow_empty` field.
 	 */
 	private static function get_number_option_value( $value, $option_config, $stored = null ) {
 		if ( null === $value || '' === $value ) {
+			if ( ! empty( $option_config['allow_empty'] ) ) {
+				return '';
+			}
 			$value = $option_config['default'] ?? 0;
 		}
 		$value = intval( $value );
@@ -256,6 +262,37 @@ class WooCommerce_Products {
 			$option_config['custom_attributes']['min'] = $legacy;
 		}
 		return $option_config;
+	}
+
+	/**
+	 * A textarea option's submitted value as plain text, cut to the field's `maxlength`
+	 * when it declares one.
+	 *
+	 * @param mixed $value         The submitted value, unslashed.
+	 * @param array $option_config The option's config.
+	 *
+	 * @return string
+	 */
+	private static function get_textarea_option_value( $value, $option_config ) {
+		$value = \sanitize_textarea_field( is_string( $value ) ? $value : '' );
+		$max   = (int) ( $option_config['custom_attributes']['maxlength'] ?? 0 );
+		return $max > 0 ? mb_substr( $value, 0, $max ) : $value;
+	}
+
+	/**
+	 * Run an option's own `sanitize_callback` over the value about to be saved, for a rule
+	 * its type can't express, such as a price that must be above zero.
+	 *
+	 * @param mixed $value         The value.
+	 * @param array $option_config The option's config.
+	 *
+	 * @return mixed
+	 */
+	private static function apply_sanitize_callback( $value, $option_config ) {
+		if ( isset( $option_config['sanitize_callback'] ) && is_callable( $option_config['sanitize_callback'] ) ) {
+			return call_user_func( $option_config['sanitize_callback'], $value );
+		}
+		return $value;
 	}
 
 	/**
@@ -398,6 +435,9 @@ class WooCommerce_Products {
 			if ( $option_type === 'number' || $option_type === 'text' ) {
 				\woocommerce_wp_text_input( $option_config );
 			}
+			if ( $option_type === 'textarea' ) {
+				\woocommerce_wp_textarea_input( $option_config );
+			}
 		}
 	}
 
@@ -432,13 +472,17 @@ class WooCommerce_Products {
 			}
 
 			// Add form-row class for variations.
-			$option_config['wrapper_class'] = isset( $option_config['wrapper_class'] ) ? $option_config['wrapper_class'] . ' form-row' : 'form-row';
+			$wrapper_class                  = $option_config['variation_wrapper_class'] ?? ( $option_config['wrapper_class'] ?? '' );
+			$option_config['wrapper_class'] = trim( $wrapper_class . ' form-row' );
 
 			if ( $option_type === 'select' && isset( $option_config['options'] ) ) {
 				\woocommerce_wp_select( $option_config );
 			}
 			if ( $option_type === 'number' || $option_type === 'text' ) {
 				\woocommerce_wp_text_input( $option_config );
+			}
+			if ( $option_type === 'textarea' ) {
+				\woocommerce_wp_textarea_input( $option_config );
 			}
 		}
 	}
@@ -481,10 +525,12 @@ class WooCommerce_Products {
 				$option_value = isset( $_POST[ $meta_key ] ) ? \wc_bool_to_string( true ) : \wc_bool_to_string( false ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			} elseif ( $value_type === 'number' ) {
 				$option_value = self::get_number_option_value( isset( $_POST[ $meta_key ] ) ? sanitize_text_field( wp_unslash( $_POST[ $meta_key ] ) ) : null, $option_config, $keepable[ $option_key ] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			} elseif ( $value_type === 'textarea' ) {
+				$option_value = self::get_textarea_option_value( isset( $_POST[ $meta_key ] ) ? wp_unslash( $_POST[ $meta_key ] ) : '', $option_config ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 			} else {
 				$option_value = isset( $_POST[ $meta_key ] ) ? sanitize_text_field( $_POST[ $meta_key ] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			}
-			$product->update_meta_data( $option_config['id'], $option_value );
+			$product->update_meta_data( $option_config['id'], self::apply_sanitize_callback( $option_value, $option_config ) );
 		}
 
 		$product->save();
@@ -520,10 +566,12 @@ class WooCommerce_Products {
 				$option_value = isset( $_POST[ $meta_key ][ $i ] ) && ( $_POST[ $meta_key ][ $i ] === 'yes' || $_POST[ $meta_key ][ $i ] === 'on' ) ? \wc_bool_to_string( true ) : \wc_bool_to_string( false ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			} elseif ( $value_type === 'number' ) {
 				$option_value = self::get_number_option_value( isset( $_POST[ $meta_key ][ $i ] ) ? sanitize_text_field( wp_unslash( $_POST[ $meta_key ][ $i ] ) ) : null, $option_config, $keepable[ $option_key ] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			} elseif ( $value_type === 'textarea' ) {
+				$option_value = self::get_textarea_option_value( isset( $_POST[ $meta_key ][ $i ] ) ? wp_unslash( $_POST[ $meta_key ][ $i ] ) : '', $option_config ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 			} else {
 				$option_value = isset( $_POST[ $meta_key ][ $i ] ) ? sanitize_text_field( $_POST[ $meta_key ][ $i ] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			}
-			$variation->update_meta_data( $meta_key, $option_value );
+			$variation->update_meta_data( $meta_key, self::apply_sanitize_callback( $option_value, $option_config ) );
 		}
 
 		// Save the meta on WC<3.8.

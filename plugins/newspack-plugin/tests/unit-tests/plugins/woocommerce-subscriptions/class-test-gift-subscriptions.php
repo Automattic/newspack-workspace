@@ -2881,11 +2881,11 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertTrue( Gift_Subscriptions::is_giftable_product( 9714 ) );
 		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, $plan ) );
 
-		$gift = Gift_Subscriptions::drop_gift_trial( $this->gift_cart_item( 9714 ) + [ 'data' => clone $plan ] );
+		$gift = Gift_Subscriptions::apply_gift_terms( $this->gift_cart_item( 9714 ) + [ 'data' => clone $plan ] );
 		$this->assertSame( 0, WC_Subscriptions_Product::get_trial_length( $gift['data'] ), 'The gift has no trial.' );
 		$this->assertSame( 7, WC_Subscriptions_Product::get_trial_length( $plan ), 'The plan keeps its trial.' );
 
-		$own = Gift_Subscriptions::drop_gift_trial(
+		$own = Gift_Subscriptions::apply_gift_terms(
 			[
 				'product_id'   => 9714,
 				'variation_id' => 0,
@@ -2894,8 +2894,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		);
 		$this->assertSame( 7, WC_Subscriptions_Product::get_trial_length( $own['data'] ), 'A plan bought for oneself keeps its trial.' );
 
-		$this->assertSame( 10, has_filter( 'woocommerce_add_cart_item', [ Gift_Subscriptions::class, 'drop_gift_trial' ] ), 'A gift added to the cart has no trial.' );
-		$this->assertSame( 20, has_filter( 'woocommerce_get_cart_item_from_session', [ Gift_Subscriptions::class, 'drop_gift_trial' ] ), 'Nor once the cart is loaded again.' );
+		$this->assertSame( 10, has_filter( 'woocommerce_add_cart_item', [ Gift_Subscriptions::class, 'apply_gift_terms' ] ), 'A gift added to the cart has no trial.' );
+		$this->assertSame( 20, has_filter( 'woocommerce_get_cart_item_from_session', [ Gift_Subscriptions::class, 'apply_gift_terms' ] ), 'Nor once the cart is loaded again.' );
 	}
 
 	/**
@@ -4620,5 +4620,378 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$user = get_userdata( $user_id );
 		$this->assertSame( [ 'Danny', 'Brookes', 'Danny Brookes' ], [ $user->first_name, $user->last_name, $user->display_name ] );
+	}
+
+	/**
+	 * A plan with gift terms: $45 for 3 months on a $10 monthly plan with a sign-up fee.
+	 *
+	 * @param int   $id   Product ID.
+	 * @param array $meta Extra meta.
+	 * @return WC_Product
+	 */
+	private function create_plan_with_gift_terms( int $id = 9720, array $meta = [] ): WC_Product {
+		return wc_create_mock_product(
+			[
+				'id'    => $id,
+				'name'  => 'Digital access',
+				'type'  => 'subscription',
+				'price' => '10',
+				'meta'  => array_merge(
+					[
+						'_subscription_price'              => '10',
+						'_subscription_sign_up_fee'        => '5',
+						'_subscription_trial_length'       => 7,
+						Gift_Subscriptions::PRODUCT_PRICE  => '45',
+						Gift_Subscriptions::PRODUCT_LENGTH => '3',
+						Gift_Subscriptions::PRODUCT_LENGTH_PERIOD => 'month',
+					],
+					$meta
+				),
+			]
+		);
+	}
+
+	/**
+	 * Gift terms fall back to the plan: no price of their own, and one billing period.
+	 * A variation inherits its plan's terms and overrides them field by field, and a
+	 * length without a period it can use is ignored.
+	 */
+	public function test_gift_terms_fall_back_to_the_plan() {
+		$yearly = wc_get_product( self::YEARLY );
+		$this->assertSame(
+			[
+				'price'     => null,
+				'interval'  => 1,
+				'period'    => 'year',
+				'message'   => '',
+				'gift_only' => false,
+			],
+			Gift_Subscriptions::get_gift_terms( $yearly )
+		);
+
+		$plan      = $this->create_plan_with_gift_terms( 9720, [ Gift_Subscriptions::PRODUCT_EMAIL_MESSAGE => 'Includes the print edition.' ] );
+		$inherits  = wc_create_mock_product(
+			[
+				'id'        => 9721,
+				'type'      => 'subscription_variation',
+				'parent_id' => 9720,
+			]
+		);
+		$overrides = wc_create_mock_product(
+			[
+				'id'        => 9722,
+				'type'      => 'subscription_variation',
+				'parent_id' => 9720,
+				'meta'      => [
+					Gift_Subscriptions::PRODUCT_PRICE  => '80',
+					Gift_Subscriptions::PRODUCT_LENGTH => '1',
+					Gift_Subscriptions::PRODUCT_LENGTH_PERIOD => 'year',
+				],
+			]
+		);
+		$terms = Gift_Subscriptions::get_gift_terms( $inherits );
+		$this->assertSame( [ 45.0, 3, 'month', 'Includes the print edition.' ], [ $terms['price'], $terms['interval'], $terms['period'], $terms['message'] ] );
+		$terms = Gift_Subscriptions::get_gift_terms( $overrides );
+		$this->assertSame( [ 80.0, 1, 'year', 'Includes the print edition.' ], [ $terms['price'], $terms['interval'], $terms['period'], $terms['message'] ] );
+
+		$no_period = wc_create_mock_product(
+			[
+				'id'   => 9723,
+				'type' => 'subscription',
+				'meta' => [
+					'_subscription_period'             => 'week',
+					'_subscription_period_interval'    => 2,
+					Gift_Subscriptions::PRODUCT_LENGTH => '6',
+				],
+			]
+		);
+		$terms = Gift_Subscriptions::get_gift_terms( $no_period );
+		$this->assertSame( [ 2, 'week' ], [ $terms['interval'], $terms['period'] ], 'A length without a period is ignored.' );
+		$this->assertSame( '2 weeks', Gift_Subscriptions::get_product_length_label( $no_period ) );
+		$this->assertSame( '3 months', Gift_Subscriptions::get_product_length_label( $plan ) );
+	}
+
+	/**
+	 * A gift in the cart sells on its plan's gift terms: the gift price replaces the price
+	 * and the sign-up fee, and the gift length is its billing period. The plan itself, and
+	 * the same plan bought for oneself, keep their own terms.
+	 */
+	public function test_gift_in_the_cart_sells_on_its_gift_terms() {
+		$plan = $this->create_plan_with_gift_terms();
+
+		$gift    = Gift_Subscriptions::apply_gift_terms( $this->gift_cart_item( 9720 ) + [ 'data' => clone $plan ] );
+		$product = $gift['data'];
+		$this->assertSame( 45.0, (float) $product->get_price() );
+		$this->assertSame( 45.0, (float) $product->get_meta( '_subscription_price' ) );
+		$this->assertSame( 0.0, WC_Subscriptions_Product::get_sign_up_fee( $product ) );
+		$this->assertSame( 0, WC_Subscriptions_Product::get_trial_length( $product ) );
+		$this->assertSame( [ 'month', 3 ], [ WC_Subscriptions_Product::get_period( $product ), WC_Subscriptions_Product::get_interval( $product ) ] );
+
+		$again = Gift_Subscriptions::apply_gift_terms( $gift );
+		$this->assertSame( [ 45.0, 'month', 3 ], [ (float) $again['data']->get_price(), WC_Subscriptions_Product::get_period( $again['data'] ), WC_Subscriptions_Product::get_interval( $again['data'] ) ], 'Loading the cart again changes nothing.' );
+
+		$this->assertSame( 10.0, (float) $plan->get_price() );
+		$this->assertSame( 5.0, WC_Subscriptions_Product::get_sign_up_fee( $plan ) );
+		$this->assertSame( 1, WC_Subscriptions_Product::get_interval( $plan ) );
+
+		$own = Gift_Subscriptions::apply_gift_terms(
+			[
+				'product_id'   => 9720,
+				'variation_id' => 0,
+				'data'         => clone $plan,
+			]
+		);
+		$this->assertSame( 10.0, (float) $own['data']->get_price(), 'A plan bought for oneself keeps its price.' );
+		$this->assertSame( 1, WC_Subscriptions_Product::get_interval( $own['data'] ) );
+
+		$length_only = wc_create_mock_product(
+			[
+				'id'    => 9724,
+				'type'  => 'subscription',
+				'price' => '100',
+				'meta'  => [
+					'_subscription_period'             => 'year',
+					'_subscription_sign_up_fee'        => '5',
+					Gift_Subscriptions::PRODUCT_LENGTH => '2',
+					Gift_Subscriptions::PRODUCT_LENGTH_PERIOD => 'year',
+				],
+			]
+		);
+		$gift = Gift_Subscriptions::apply_gift_terms( $this->gift_cart_item( 9724 ) + [ 'data' => clone $length_only ] );
+		$this->assertSame( 100.0, (float) $gift['data']->get_price(), 'Without a gift price, the plan’s price stays.' );
+		$this->assertSame( 5.0, WC_Subscriptions_Product::get_sign_up_fee( $gift['data'] ), 'And so does its sign-up fee.' );
+		$this->assertSame( 2, WC_Subscriptions_Product::get_interval( $gift['data'] ) );
+	}
+
+	/**
+	 * Unticking "This is a gift" puts the plan's own price, sign-up fee, billing period
+	 * and trial back.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_unticking_the_gift_checkbox_restores_the_plan_terms() {
+		Gift_Subscriptions::update_setting( true );
+		$plan = $this->create_plan_with_gift_terms();
+		$this->stub_cart(
+			[
+				'item' => [
+					'product_id'   => 9720,
+					'variation_id' => 0,
+					'data'         => clone $plan,
+				],
+			]
+		);
+
+		$this->assertTrue( Gift_Subscriptions::set_cart_gift( true ) );
+		$product = WC()->cart->cart_contents['item']['data'];
+		$this->assertSame( [ 45.0, 3 ], [ (float) $product->get_price(), WC_Subscriptions_Product::get_interval( $product ) ] );
+
+		$this->assertTrue( Gift_Subscriptions::set_cart_gift( false ) );
+		$product = WC()->cart->cart_contents['item']['data'];
+		$this->assertSame( 10.0, (float) $product->get_price() );
+		$this->assertSame( 10.0, (float) $product->get_meta( '_subscription_price' ) );
+		$this->assertSame( 5.0, WC_Subscriptions_Product::get_sign_up_fee( $product ) );
+		$this->assertSame( [ 'month', 1 ], [ WC_Subscriptions_Product::get_period( $product ), WC_Subscriptions_Product::get_interval( $product ) ] );
+		$this->assertSame( 7, WC_Subscriptions_Product::get_trial_length( $product ) );
+	}
+
+	/**
+	 * A gift sold on a gift length runs that long once started, and records the terms it
+	 * was sold on.
+	 */
+	public function test_gift_runs_for_its_gift_length() {
+		Gift_Subscriptions::update_setting( true );
+		$this->create_plan_with_gift_terms();
+		$lengths = [
+			[ 3, 'month', '+3 months' ],
+			[ 12, 'month', '+12 months' ],
+			[ 2, 'week', '+2 weeks' ],
+		];
+		foreach ( $lengths as [ $interval, $period, $expected ] ) {
+			$gift   = $this->create_waiting_gift(
+				[
+					'product_id'       => 9720,
+					'billing_interval' => $interval,
+					'billing_period'   => $period,
+				]
+			);
+			$before = time();
+			$this->assertTrue( Gift_Subscriptions::activate( $gift ) );
+			$this->assertEqualsWithDelta( strtotime( $expected, $before ), $gift->get_time( 'end' ), 5, $expected );
+			$this->assertEqualsWithDelta( strtotime( $expected, $before ), Gift_Subscriptions::get_end_time( $gift, $before ), 5 );
+		}
+
+		$checkout = $this->create_subscription(
+			[
+				'product_id'       => 9720,
+				'billing_interval' => 3,
+				'meta'             => [ '_recipient_user_email_address' => 'sam.okafor@yourgroovydomain.com' ],
+				'items'            => [
+					new WC_Order_Item_Product(
+						[
+							'product_id' => 9720,
+							'meta'       => [ Gift_Subscriptions::META_GIFT => '1' ],
+						]
+					),
+				],
+			]
+		);
+		Gift_Subscriptions::mark_gift( $checkout );
+		$this->assertSame(
+			[
+				'price'    => 45.0,
+				'interval' => 3,
+				'period'   => 'month',
+			],
+			$checkout->get_meta( Gift_Subscriptions::META_TERMS )
+		);
+		$this->assertSame( '3 months', Gift_Subscriptions::get_subscription_length_label( $checkout ) );
+	}
+
+	/**
+	 * A plan sold only as a gift is hidden from the shop and left out of every tier and
+	 * subscribe offer, while the gift plan picker still offers it.
+	 */
+	public function test_gift_only_plan_is_offered_only_as_a_gift() {
+		Gift_Subscriptions::update_setting( true );
+		$plan      = $this->create_plan_with_gift_terms( 9720, [ Gift_Subscriptions::PRODUCT_GIFT_ONLY => 'yes' ] );
+		$variation = wc_create_mock_product(
+			[
+				'id'        => 9721,
+				'type'      => 'subscription_variation',
+				'parent_id' => 9720,
+			]
+		);
+
+		$this->assertTrue( Gift_Subscriptions::is_gift_only( $plan ) );
+		$this->assertTrue( Gift_Subscriptions::is_gift_only( $variation ), 'A variation follows its plan.' );
+		$this->assertFalse( Gift_Subscriptions::is_gift_only( self::MONTHLY ) );
+		$this->assertTrue( Gift_Subscriptions::get_gift_terms( $variation )['gift_only'] );
+
+		$this->assertFalse( Gift_Subscriptions::hide_gift_only_product( true, 9720 ) );
+		$this->assertFalse( Gift_Subscriptions::hide_gift_only_product( true, 9721 ) );
+		$this->assertTrue( Gift_Subscriptions::hide_gift_only_product( true, self::MONTHLY ) );
+
+		$tier_ids = function ( array $tiers ): array {
+			$ids = [];
+			foreach ( $tiers as $products ) {
+				foreach ( $products as $product ) {
+					$ids[] = $product->get_id();
+				}
+			}
+			return $ids;
+		};
+		$this->assertNotContains( 9720, $tier_ids( \Newspack\Subscriptions_Tiers::get_tiers_by_frequency() ) );
+		$this->assertContains( self::MONTHLY, $tier_ids( \Newspack\Subscriptions_Tiers::get_tiers_by_frequency() ) );
+		$this->assertContains( 9720, $tier_ids( \Newspack\Subscriptions_Tiers::get_tiers_by_frequency( null, null, true ) ) );
+		$this->assertNotContains( 9720, array_map( fn( $product ) => $product->get_id(), \Newspack\Subscriptions_Tiers::get_tier_eligible_products( [ 'subscription' ] ) ) );
+		$this->assertContains( 9720, $tier_ids( Gift_Subscriptions::get_plans() ), 'The gift plan picker offers it.' );
+
+		$gift = $this->create_waiting_gift( [ 'product_id' => 9720 ] );
+		$this->assertNull( Gift_Subscriptions::get_subscribe_product( $gift ), 'Its recipient isn’t offered it to subscribe to.' );
+	}
+
+	/**
+	 * A plan sold only as a gift can't be added to the cart from the shop, checked out
+	 * for oneself, or turned back from a gift with the checkbox. As a gift it checks out,
+	 * and an earlier subscription to it still renews.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_gift_only_plan_is_refused_for_oneself() {
+		Gift_Subscriptions::update_setting( true );
+		$this->create_plan_with_gift_terms( 9720, [ Gift_Subscriptions::PRODUCT_GIFT_ONLY => 'yes' ] );
+		$own = [
+			'product_id'   => 9720,
+			'variation_id' => 0,
+		];
+
+		$this->stub_cart( [] );
+		$this->assertFalse( Gift_Subscriptions::refuse_gift_only_purchase( true, 9720, 1 ) );
+		$this->assertSame( [ 'error' ], array_values( $this->get_notices() ) );
+		$this->assertTrue( Gift_Subscriptions::refuse_gift_only_purchase( true, self::MONTHLY, 1 ), 'Other plans add as before.' );
+		$_GET[ Gift_Subscriptions::CART_ITEM_KEY ] = '1';
+		$this->assertTrue( Gift_Subscriptions::refuse_gift_only_purchase( true, 9720, 1 ), 'Added as a gift, it goes in.' );
+		$_GET = [];
+
+		$this->stub_cart( [ 'item' => $own ] );
+		Gift_Subscriptions::check_cart_items();
+		$this->assertSame( [ 'This plan can only be given as a gift. Remove it from your cart to continue.' => 'error' ], $this->get_notices() );
+
+		$this->stub_cart( [ 'item' => $own + [ 'subscription_renewal' => [ 'subscription_id' => 1 ] ] ] );
+		Gift_Subscriptions::check_cart_items();
+		$this->assertSame( [], $this->get_notices(), 'An earlier subscription to it renews.' );
+
+		$this->stub_cart( [ 'item' => $this->gift_cart_item( 9720 ) ] );
+		Gift_Subscriptions::check_cart_items();
+		$this->assertSame( [], $this->get_notices(), 'As a gift it checks out.' );
+
+		$this->stub_cart( [ 'item' => $own ] );
+		$this->assertTrue( Gift_Subscriptions::set_cart_gift( true ) );
+		$this->assertFalse( Gift_Subscriptions::set_cart_gift( false ), 'Unticking the checkbox can’t make it a plan for oneself.' );
+		$this->assertTrue( Gift_Subscriptions::is_gift_cart() );
+	}
+
+	/**
+	 * The gift fields save through the product options: a price above zero or nothing, a
+	 * length within bounds or nothing, and a plain-text email message cut to its maximum,
+	 * on a plan and on a variation.
+	 */
+	public function test_gift_fields_render_and_save() {
+		Gift_Subscriptions::update_setting( true );
+		$plan      = wc_create_mock_product(
+			[
+				'id'   => 9725,
+				'type' => 'subscription',
+			]
+		);
+		$variation = wc_create_mock_product(
+			[
+				'id'        => 9726,
+				'type'      => 'subscription_variation',
+				'parent_id' => 9725,
+			]
+		);
+
+		$_POST = [
+			'product-type'                            => 'subscription',
+			Gift_Subscriptions::PRODUCT_PRICE         => '0',
+			Gift_Subscriptions::PRODUCT_LENGTH        => '',
+			Gift_Subscriptions::PRODUCT_LENGTH_PERIOD => 'month',
+			Gift_Subscriptions::PRODUCT_EMAIL_MESSAGE => "Includes the <b>print</b> edition.\nEnjoy.",
+			Gift_Subscriptions::PRODUCT_GIFT_ONLY     => 'on',
+		];
+		\Newspack\WooCommerce_Products::save_custom_product_options( 9725 );
+		$this->assertSame( '', $plan->get_meta( Gift_Subscriptions::PRODUCT_PRICE ), 'A gift price of 0 is no gift price.' );
+		$this->assertSame( '', $plan->get_meta( Gift_Subscriptions::PRODUCT_LENGTH ), 'An empty length stays empty.' );
+		$this->assertSame( "Includes the print edition.\nEnjoy.", $plan->get_meta( Gift_Subscriptions::PRODUCT_EMAIL_MESSAGE ) );
+		$this->assertSame( 'yes', $plan->get_meta( Gift_Subscriptions::PRODUCT_GIFT_ONLY ) );
+
+		$_POST = [
+			Gift_Subscriptions::PRODUCT_PRICE         => [ 2 => '45.50' ],
+			Gift_Subscriptions::PRODUCT_LENGTH        => [ 2 => '30' ],
+			Gift_Subscriptions::PRODUCT_LENGTH_PERIOD => [ 2 => 'week' ],
+			Gift_Subscriptions::PRODUCT_EMAIL_MESSAGE => [ 2 => str_repeat( 'a', Gift_Subscriptions::EMAIL_MESSAGE_MAX + 50 ) ],
+		];
+		\Newspack\WooCommerce_Products::save_custom_variation_options( $variation, 2 );
+		$_POST = [];
+		$this->assertSame( '45.5', $variation->get_meta( Gift_Subscriptions::PRODUCT_PRICE ) );
+		$this->assertSame( Gift_Subscriptions::LENGTH_MAX, $variation->get_meta( Gift_Subscriptions::PRODUCT_LENGTH ) );
+		$this->assertSame( 'week', $variation->get_meta( Gift_Subscriptions::PRODUCT_LENGTH_PERIOD ) );
+		$this->assertSame( Gift_Subscriptions::EMAIL_MESSAGE_MAX, mb_strlen( $variation->get_meta( Gift_Subscriptions::PRODUCT_EMAIL_MESSAGE ) ) );
+		$this->assertSame( '', $variation->get_meta( Gift_Subscriptions::PRODUCT_GIFT_ONLY ), 'Gift Only is set on the plan, not a variation.' );
+
+		ob_start();
+		\Newspack\WooCommerce_Products::show_custom_variation_pricing_options(
+			2,
+			[ Gift_Subscriptions::PRODUCT_EMAIL_MESSAGE => [ 'Includes the print edition.' ] ],
+			(object) [ 'ID' => 9726 ]
+		);
+		$form = ob_get_clean();
+		$this->assertStringContainsString( '<textarea id="' . Gift_Subscriptions::PRODUCT_EMAIL_MESSAGE . '_2" name="' . Gift_Subscriptions::PRODUCT_EMAIL_MESSAGE . '[2]">Includes the print edition.</textarea>', $form );
+		$this->assertStringContainsString( 'name="' . Gift_Subscriptions::PRODUCT_LENGTH . '[2]" value=""', $form, 'An empty length shows empty.' );
+		$this->assertStringNotContainsString( 'show_if_subscription', $form, 'Variation fields stay visible on a variable plan.' );
 	}
 }

@@ -211,6 +211,32 @@ function register_giftable_rest_field(): void {
 add_action( 'rest_api_init', __NAMESPACE__ . '\\register_giftable_rest_field' );
 
 /**
+ * Expose whether a product is sold only as a gift on the products REST response, so
+ * the block editor can leave it out of a button that isn't a gift button.
+ */
+function register_gift_only_rest_field(): void {
+	if ( ! has_gift_subscriptions() || ! method_exists( '\Newspack\Gift_Subscriptions', 'is_gift_only' ) ) {
+		return;
+	}
+	register_rest_field(
+		[ 'product', 'product_variation' ],
+		'newspack_is_gift_only',
+		[
+			'get_callback' => function ( $product ) {
+				return \Newspack\Gift_Subscriptions::is_gift_only( (int) $product['id'] );
+			},
+			'schema'       => [
+				'description' => __( 'Whether the product is sold only as a gift subscription.', 'newspack-plugin' ),
+				'type'        => 'boolean',
+				'context'     => [ 'view', 'edit' ],
+				'readonly'    => true,
+			],
+		]
+	);
+}
+add_action( 'rest_api_init', __NAMESPACE__ . '\\register_gift_only_rest_field' );
+
+/**
  * Render the block.
  *
  * @param array $attributes Block attributes.

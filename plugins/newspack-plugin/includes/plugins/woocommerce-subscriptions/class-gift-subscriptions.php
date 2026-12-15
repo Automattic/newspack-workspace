@@ -1,7 +1,8 @@
 <?php
 /**
- * Gift subscriptions: one billing period of a plan, paid once by the giver,
- * that starts when the recipient opens it and never renews.
+ * Gift subscriptions: a plan for one billing period, or the gift length the
+ * publisher sets on it, paid once by the giver, that starts when the recipient
+ * opens it and never renews.
  *
  * Built on the gifting that WooCommerce Subscriptions bundles, which records
  * the recipient on the subscription. A gift stays `pending`, with its parent
@@ -69,6 +70,15 @@ final class Gift_Subscriptions {
 	const OFFER_DAYS            = 14;
 	const EXTENSION_ERASER      = 'woocommerce-gifted-subscriptions-data';
 	const CUSTOMER_ERASER       = 'woocommerce-subscriptions-data';
+	const META_TERMS            = '_newspack_gift_terms';
+	const PRODUCT_PRICE         = '_newspack_gift_price';
+	const PRODUCT_LENGTH        = '_newspack_gift_length';
+	const PRODUCT_LENGTH_PERIOD = '_newspack_gift_length_period';
+	const PRODUCT_EMAIL_MESSAGE = '_newspack_gift_email_message';
+	const PRODUCT_GIFT_ONLY     = '_newspack_gift_only';
+	const LENGTH_MAX            = 24;
+	const EMAIL_MESSAGE_MAX     = 1000;
+	const LENGTH_PERIODS        = [ 'day', 'week', 'month', 'year' ];
 
 	/**
 	 * Whether the "Start gift" form is signing the recipient in on this request.
@@ -122,8 +132,12 @@ final class Gift_Subscriptions {
 		\add_action( 'newspack_reader_activation_update_setting', [ __CLASS__, 'save_setting' ], 10, 2 );
 		\add_filter( 'sanitize_option_' . self::DESCRIPTION_OPTION, [ __CLASS__, 'sanitize_description' ] );
 		\add_filter( 'woocommerce_add_cart_item_data', [ __CLASS__, 'add_cart_item_data' ], 10, 3 );
-		\add_filter( 'woocommerce_add_cart_item', [ __CLASS__, 'drop_gift_trial' ] );
-		\add_filter( 'woocommerce_get_cart_item_from_session', [ __CLASS__, 'drop_gift_trial' ], 20 );
+		\add_filter( 'newspack_custom_product_options', [ __CLASS__, 'add_product_options' ] );
+		\add_filter( 'newspack_custom_product_pricing_options', [ __CLASS__, 'add_product_pricing_options' ] );
+		\add_filter( 'woocommerce_add_cart_item', [ __CLASS__, 'apply_gift_terms' ] );
+		\add_filter( 'woocommerce_get_cart_item_from_session', [ __CLASS__, 'apply_gift_terms' ], 20 );
+		\add_filter( 'woocommerce_product_is_visible', [ __CLASS__, 'hide_gift_only_product' ], 10, 2 );
+		\add_filter( 'woocommerce_add_to_cart_validation', [ __CLASS__, 'refuse_gift_only_purchase' ], 10, 4 );
 		\add_action( 'woocommerce_check_cart_items', [ __CLASS__, 'check_cart_items' ] );
 		\add_action( 'woocommerce_after_checkout_validation', [ __CLASS__, 'validate_checkout' ], 10, 2 );
 		\add_action( 'woocommerce_after_checkout_validation', [ __CLASS__, 'save_checkout_recipient' ], 100, 2 );
@@ -631,13 +645,222 @@ final class Gift_Subscriptions {
 	 */
 	public static function get_plans(): array {
 		$plans = [];
-		foreach ( Subscriptions_Tiers::get_tiers_by_frequency() as $frequency => $products ) {
+		foreach ( Subscriptions_Tiers::get_tiers_by_frequency( null, null, true ) as $frequency => $products ) {
 			$products = array_values( array_filter( $products, [ __CLASS__, 'is_giftable_product' ] ) );
 			if ( $products ) {
 				$plans[ $frequency ] = $products;
 			}
 		}
 		return $plans;
+	}
+
+	/**
+	 * The publisher's gift fields on a subscription product: Gift Only on the plan, and
+	 * on each plan or variation its gift price, length and email message.
+	 *
+	 * @param array $options Keyed array of custom product options.
+	 * @return array
+	 */
+	public static function add_product_options( $options ) {
+		if ( ! self::is_available() ) {
+			return $options;
+		}
+		$options['newspack_gift_only'] = [
+			'id'            => self::PRODUCT_GIFT_ONLY,
+			'wrapper_class' => 'show_if_subscription show_if_variable-subscription',
+			'label'         => __( 'Gift Only', 'newspack-plugin' ),
+			'description'   => __( 'Hides this plan from the shop and sells it only as a gift.', 'newspack-plugin' ),
+			'default'       => 'no',
+			'product_types' => [ 'subscription', 'variable-subscription' ],
+			'type'          => 'boolean',
+		];
+		return $options;
+	}
+
+	/**
+	 * The gift price, length and email message fields, beside a plan's own pricing.
+	 *
+	 * @param array $options Keyed array of custom product pricing options.
+	 * @return array
+	 */
+	public static function add_product_pricing_options( $options ) {
+		if ( ! self::is_available() ) {
+			return $options;
+		}
+		$common = [
+			'wrapper_class'           => 'show_if_subscription',
+			'variation_wrapper_class' => '',
+			'desc_tip'                => true,
+			'default'                 => '',
+			'product_types'           => [ 'subscription', 'subscription_variation' ],
+		];
+		$options['newspack_gift_price']         = $common + [
+			'id'                => self::PRODUCT_PRICE,
+			'label'             => function_exists( 'get_woocommerce_currency_symbol' ) ? __( 'Gift Price', 'newspack-plugin' ) . ' (' . \get_woocommerce_currency_symbol() . ')' : __( 'Gift Price', 'newspack-plugin' ),
+			'description'       => __( 'Leave empty to charge the plan’s price. A gift price replaces any sign-up fee.', 'newspack-plugin' ),
+			'type'              => 'text',
+			'data_type'         => 'price',
+			'sanitize_callback' => [ __CLASS__, 'sanitize_gift_price' ],
+		];
+		$options['newspack_gift_length']        = $common + [
+			'id'                => self::PRODUCT_LENGTH,
+			'label'             => __( 'Gift Length', 'newspack-plugin' ),
+			'description'       => __( 'Leave empty for one billing period. Without a Gift Price, a longer gift still costs the plan’s price.', 'newspack-plugin' ),
+			'type'              => 'number',
+			'allow_empty'       => true,
+			'custom_attributes' => [
+				'step' => 1,
+				'min'  => 1,
+				'max'  => self::LENGTH_MAX,
+			],
+			'sanitize_callback' => [ __CLASS__, 'sanitize_gift_length' ],
+		];
+		$options['newspack_gift_length_period'] = $common + [
+			'id'      => self::PRODUCT_LENGTH_PERIOD,
+			'label'   => __( 'Gift Length Period', 'newspack-plugin' ),
+			'type'    => 'select',
+			'default' => 'month',
+			'options' => [
+				'day'   => __( 'Days', 'newspack-plugin' ),
+				'week'  => __( 'Weeks', 'newspack-plugin' ),
+				'month' => __( 'Months', 'newspack-plugin' ),
+				'year'  => __( 'Years', 'newspack-plugin' ),
+			],
+		];
+		$options['newspack_gift_email_message'] = $common + [
+			'id'                => self::PRODUCT_EMAIL_MESSAGE,
+			'label'             => __( 'Gift Email Message', 'newspack-plugin' ),
+			'description'       => __( 'Shown to the recipient in their gift email, such as what the plan includes. Leave empty to add nothing.', 'newspack-plugin' ),
+			'type'              => 'textarea',
+			'custom_attributes' => [ 'maxlength' => self::EMAIL_MESSAGE_MAX ],
+		];
+		return $options;
+	}
+
+	/**
+	 * A gift price as saved: a decimal above zero, or empty for the plan's own price. A
+	 * free gift goes through a coupon instead.
+	 *
+	 * @param mixed $value Submitted value.
+	 * @return string
+	 */
+	public static function sanitize_gift_price( $value ): string {
+		$price = \wc_format_decimal( is_scalar( $value ) ? (string) $value : '' );
+		return is_numeric( $price ) && (float) $price > 0 ? (string) $price : '';
+	}
+
+	/**
+	 * A gift length as saved: from 1 to the most a gift can last, or empty for one
+	 * billing period.
+	 *
+	 * @param mixed $value Submitted value.
+	 * @return int|string
+	 */
+	public static function sanitize_gift_length( $value ) {
+		if ( '' === $value || null === $value || (int) $value <= 0 ) {
+			return '';
+		}
+		return min( self::LENGTH_MAX, (int) $value );
+	}
+
+	/**
+	 * What a gift of a product sells for and how long it lasts, as the publisher set them
+	 * on the variation or else its plan. A null price is the plan's own price; without a
+	 * gift length, the gift lasts one billing period.
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 * @return array{price: ?float, interval: int, period: string, message: string, gift_only: bool}
+	 */
+	public static function get_gift_terms( \WC_Product $product ): array {
+		$parent     = $product->get_parent_id() ? \wc_get_product( $product->get_parent_id() ) : null;
+		$candidates = array_filter( [ $product, $parent ] );
+		$terms      = [
+			'price'     => null,
+			'interval'  => 0,
+			'period'    => '',
+			'message'   => '',
+			'gift_only' => self::is_gift_only( $product ),
+		];
+		foreach ( $candidates as $candidate ) {
+			$price = $candidate->get_meta( self::PRODUCT_PRICE );
+			if ( null === $terms['price'] && is_numeric( $price ) && (float) $price > 0 ) {
+				$terms['price'] = (float) $price;
+			}
+			$length = (int) $candidate->get_meta( self::PRODUCT_LENGTH );
+			$period = (string) $candidate->get_meta( self::PRODUCT_LENGTH_PERIOD );
+			if ( ! $terms['interval'] && $length > 0 && in_array( $period, self::LENGTH_PERIODS, true ) ) {
+				$terms['interval'] = min( self::LENGTH_MAX, $length );
+				$terms['period']   = $period;
+			}
+			$message = trim( (string) $candidate->get_meta( self::PRODUCT_EMAIL_MESSAGE ) );
+			if ( '' === $terms['message'] && '' !== $message ) {
+				$terms['message'] = $message;
+			}
+		}
+		if ( ! $terms['interval'] ) {
+			$terms['interval'] = class_exists( 'WC_Subscriptions_Product' ) ? max( 1, (int) \WC_Subscriptions_Product::get_interval( $product ) ) : 1;
+			$terms['period']   = class_exists( 'WC_Subscriptions_Product' ) ? (string) \WC_Subscriptions_Product::get_period( $product ) : 'month';
+		}
+		return $terms;
+	}
+
+	/**
+	 * Whether a plan is sold only as a gift. A variation follows its plan.
+	 *
+	 * @param \WC_Product|int $product Product, variation or ID.
+	 * @return bool
+	 */
+	public static function is_gift_only( $product ): bool {
+		$product = $product instanceof \WC_Product ? $product : \wc_get_product( $product );
+		if ( ! $product instanceof \WC_Product ) {
+			return false;
+		}
+		$parent = $product->get_parent_id() ? \wc_get_product( $product->get_parent_id() ) : $product;
+		return $parent instanceof \WC_Product && 'yes' === $parent->get_meta( self::PRODUCT_GIFT_ONLY );
+	}
+
+	/**
+	 * Keep a gift-only plan out of the shop, search results and related products, whatever
+	 * its catalog visibility.
+	 *
+	 * @param bool $visible    Whether the product is visible.
+	 * @param int  $product_id Product ID.
+	 * @return bool
+	 */
+	public static function hide_gift_only_product( $visible, $product_id ) {
+		return $visible && self::is_gift_only( (int) $product_id ) ? false : $visible;
+	}
+
+	/**
+	 * Refuse a gift-only plan added to the cart from the shop, unless it is added as a gift.
+	 *
+	 * @param bool $passed       Whether the product can be added.
+	 * @param int  $product_id   Product ID.
+	 * @param int  $quantity     Quantity.
+	 * @param int  $variation_id Variation ID, or 0.
+	 * @return bool
+	 */
+	public static function refuse_gift_only_purchase( $passed, $product_id, $quantity = 1, $variation_id = 0 ) {
+		if ( ! $passed || ! self::is_gift_only( (int) $product_id ) ) {
+			return $passed;
+		}
+		$requested = isset( $_GET[ self::CART_ITEM_KEY ] ) && absint( $_GET[ self::CART_ITEM_KEY ] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only decides whether a gift was asked for; checkout checks the gift.
+		if ( $requested && self::is_enabled() && self::is_giftable_product( $variation_id ? (int) $variation_id : (int) $product_id ) ) {
+			return $passed;
+		}
+		if ( function_exists( 'wc_add_notice' ) ) {
+			\wc_add_notice( self::get_gift_only_notice(), 'error' );
+		}
+		return false;
+	}
+
+	/**
+	 * What a reader is told when they try to buy a gift-only plan for themselves.
+	 *
+	 * @return string
+	 */
+	private static function get_gift_only_notice(): string {
+		return __( 'This plan can only be given as a gift. Remove it from your cart to continue.', 'newspack-plugin' );
 	}
 
 	/**
@@ -781,10 +1004,8 @@ final class Gift_Subscriptions {
 	 * @return string
 	 */
 	public static function get_product_length_label( \WC_Product $product ): string {
-		return self::get_length_label(
-			(string) \WC_Subscriptions_Product::get_period( $product ),
-			(int) \WC_Subscriptions_Product::get_interval( $product )
-		);
+		$terms = self::get_gift_terms( $product );
+		return self::get_length_label( $terms['period'], $terms['interval'] );
 	}
 
 	/**
@@ -1169,7 +1390,7 @@ final class Gift_Subscriptions {
 
 	/**
 	 * Whether a reader can buy a product as their own subscription: a published, purchasable
-	 * subscription that isn't a donation.
+	 * subscription that isn't a donation or sold only as a gift.
 	 *
 	 * @param \WC_Product $product Product.
 	 * @return bool
@@ -1182,6 +1403,7 @@ final class Gift_Subscriptions {
 		return $parent
 			&& 'publish' === $parent->get_status()
 			&& ! Donations::is_donation_product( $parent->get_id() )
+			&& ! self::is_gift_only( $product )
 			&& $product->is_purchasable();
 	}
 
@@ -1253,32 +1475,54 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Take the plan's free trial off a cart item bought as a gift, so the giver pays for
-	 * the one billing period the gift covers, and the gift starts with no trial. Only the
-	 * cart's copy of the plan changes.
+	 * Sell a cart item bought as a gift on the plan's gift terms. The gift has no free
+	 * trial, its billing period is the gift length, so the subscription carries how long
+	 * the gift lasts, and a gift price replaces the plan's price and any sign-up fee. Only
+	 * the cart's copy of the plan changes.
 	 *
 	 * @param array $cart_item Cart item.
 	 * @return array
 	 */
-	public static function drop_gift_trial( $cart_item ) {
-		if ( is_array( $cart_item ) && ! empty( $cart_item[ self::CART_ITEM_KEY ] ) && ( $cart_item['data'] ?? null ) instanceof \WC_Product ) {
-			$cart_item['data']->update_meta_data( '_subscription_trial_length', 0 );
+	public static function apply_gift_terms( $cart_item ) {
+		if ( ! is_array( $cart_item ) || empty( $cart_item[ self::CART_ITEM_KEY ] ) || ! ( $cart_item['data'] ?? null ) instanceof \WC_Product ) {
+			return $cart_item;
+		}
+		$product = $cart_item['data'];
+		$terms   = self::get_gift_terms( $product );
+		$product->update_meta_data( '_subscription_trial_length', 0 );
+		$product->update_meta_data( '_subscription_period', $terms['period'] );
+		$product->update_meta_data( '_subscription_period_interval', $terms['interval'] );
+		if ( null !== $terms['price'] ) {
+			$product->set_price( $terms['price'] );
+			$product->update_meta_data( '_subscription_price', $terms['price'] );
+			$product->update_meta_data( '_subscription_sign_up_fee', 0 );
 		}
 		return $cart_item;
 	}
 
 	/**
-	 * The plan's own free trial, back on a cart item that is no longer a gift.
+	 * The plan's own terms, back on a cart item that is no longer a gift.
 	 *
 	 * @param array $cart_item Cart item.
 	 */
-	private static function restore_trial( array $cart_item ): void {
+	private static function restore_plan_terms( array $cart_item ): void {
 		$product = $cart_item['data'] ?? null;
 		if ( ! $product instanceof \WC_Product || ! class_exists( 'WC_Subscriptions_Product' ) ) {
 			return;
 		}
 		$plan = \wc_get_product( $product->get_id() );
-		$product->update_meta_data( '_subscription_trial_length', $plan ? \WC_Subscriptions_Product::get_trial_length( $plan ) : 0 );
+		if ( ! $plan instanceof \WC_Product ) {
+			$product->update_meta_data( '_subscription_trial_length', 0 );
+			return;
+		}
+		$product->update_meta_data( '_subscription_trial_length', \WC_Subscriptions_Product::get_trial_length( $plan ) );
+		$product->update_meta_data( '_subscription_period', \WC_Subscriptions_Product::get_period( $plan ) );
+		$product->update_meta_data( '_subscription_period_interval', \WC_Subscriptions_Product::get_interval( $plan ) );
+		if ( null !== self::get_gift_terms( $plan )['price'] ) {
+			$product->set_price( $plan->get_price( 'edit' ) );
+			$product->update_meta_data( '_subscription_price', $plan->get_meta( '_subscription_price' ) );
+			$product->update_meta_data( '_subscription_sign_up_fee', $plan->get_meta( '_subscription_sign_up_fee' ) );
+		}
 	}
 
 	/**
@@ -1323,7 +1567,8 @@ final class Gift_Subscriptions {
 	/**
 	 * Turn the cart's one item into a gift, or back, from the "This is a gift" checkbox.
 	 * Only a plan that can be given becomes a gift, and only a gift made with the
-	 * checkbox can be turned back, so a gift from the plan picker stays one.
+	 * checkbox can be turned back, so a gift from the plan picker, or of a plan sold
+	 * only as a gift, stays one.
 	 *
 	 * @param bool $gift Whether the item becomes a gift.
 	 * @return bool Whether the cart now matches the request.
@@ -1348,9 +1593,12 @@ final class Gift_Subscriptions {
 			}
 			\WC()->cart->cart_contents[ $key ][ self::CART_ITEM_KEY ]      = 1;
 			\WC()->cart->cart_contents[ $key ][ self::CART_ITEM_CHECKBOX ] = 1;
-			self::drop_gift_trial( \WC()->cart->cart_contents[ $key ] );
+			self::apply_gift_terms( \WC()->cart->cart_contents[ $key ] );
 		} else {
 			if ( ! empty( $item[ self::CART_ITEM_KEY ] ) && empty( $item[ self::CART_ITEM_CHECKBOX ] ) ) {
+				return false;
+			}
+			if ( self::is_gift_only( ! empty( $item['variation_id'] ) ? (int) $item['variation_id'] : (int) ( $item['product_id'] ?? 0 ) ) ) {
 				return false;
 			}
 			unset(
@@ -1358,7 +1606,7 @@ final class Gift_Subscriptions {
 				\WC()->cart->cart_contents[ $key ][ self::CART_ITEM_CHECKBOX ],
 				\WC()->cart->cart_contents[ $key ]['wcsg_gift_recipients_email']
 			);
-			self::restore_trial( \WC()->cart->cart_contents[ $key ] );
+			self::restore_plan_terms( \WC()->cart->cart_contents[ $key ] );
 		}
 		if ( method_exists( \WC()->cart, 'set_session' ) ) {
 			\WC()->cart->set_session();
@@ -1411,7 +1659,8 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * A gift is bought on its own, and only while its plan can still be given. Through the
+	 * A gift is bought on its own, and only while its plan can still be given. A plan sold
+	 * only as a gift is bought as nothing else, though an earlier subscription to it renews. Through the
 	 * Store API, which express checkout uses, only once the checkout's recipient step has
 	 * passed, since that request never sends who the gift is for. Runs for the classic and
 	 * the block checkout.
@@ -1422,6 +1671,12 @@ final class Gift_Subscriptions {
 		}
 		if ( self::has_extension_gift_in_cart() ) {
 			\wc_add_notice( __( 'This gift can’t be bought this way. Remove it from your cart, then add it again.', 'newspack-plugin' ), 'error' );
+		}
+		foreach ( \WC()->cart->get_cart() as $cart_item ) {
+			if ( empty( $cart_item[ self::CART_ITEM_KEY ] ) && ! isset( $cart_item['subscription_renewal'] ) && self::is_gift_only( ! empty( $cart_item['variation_id'] ) ? (int) $cart_item['variation_id'] : (int) ( $cart_item['product_id'] ?? 0 ) ) ) {
+				\wc_add_notice( self::get_gift_only_notice(), 'error' );
+				break;
+			}
 		}
 		$item     = null;
 		$item_key = '';
@@ -1718,6 +1973,15 @@ final class Gift_Subscriptions {
 		if ( '' !== $fields['note'] ) {
 			$subscription->update_meta_data( self::META_NOTE, $fields['note'] );
 		}
+		$product = \wc_get_product( $product_id );
+		$subscription->update_meta_data(
+			self::META_TERMS,
+			[
+				'price'    => $product ? self::get_gift_terms( $product )['price'] : null,
+				'interval' => (int) $subscription->get_billing_interval(),
+				'period'   => (string) $subscription->get_billing_period(),
+			]
+		);
 		$subscription->set_requires_manual_renewal( true );
 		$subscription->save();
 		$subscription->delete_date( 'next_payment' );
