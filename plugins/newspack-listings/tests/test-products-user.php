@@ -316,6 +316,7 @@ class ProductsUserTest extends WP_UnitTestCase {
 		( new WP_User( $customer_id ) )->add_cap( 'publish_posts' );
 
 		$this->assertFalse( user_can( $customer_id, 'edit_post', $post_id ) );
+		$this->assertFalse( user_can( $customer_id, 'edit_page', $post_id ) );
 		$this->assertFalse( user_can( $customer_id, 'publish_post', $post_id ) );
 		wp_set_current_user( $customer_id );
 		$this->assertSame( 403, $this->rest_status( 'POST', "/wp/v2/posts/$post_id", [ 'title' => 'Changed' ] ) );
@@ -369,6 +370,7 @@ class ProductsUserTest extends WP_UnitTestCase {
 		foreach ( $this->listing_types as $type ) {
 			$listing_id = $this->create_listing( $customer_id, $type );
 			$this->assertTrue( user_can( $customer_id, 'edit_post', $listing_id ), $type );
+			$this->assertTrue( user_can( $customer_id, 'edit_page', $listing_id ), $type . ' as edit_page' );
 
 			$revision_id = _wp_put_post_revision( get_post( $listing_id ) );
 			$this->assertTrue( user_can( $customer_id, 'edit_post', $revision_id ), $type . ' revision' );

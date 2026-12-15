@@ -114,7 +114,7 @@ final class Products_User extends Products {
 	 * @return string[] The capabilities unchanged, or `do_not_allow` to refuse.
 	 */
 	public static function limit_customer_post_caps( $caps, $cap, $user_id, $args ) {
-		if ( ! in_array( $cap, [ 'edit_post', 'publish_post' ], true ) || ! $user_id || empty( $args[0] ) ) {
+		if ( ! in_array( $cap, [ 'edit_post', 'edit_page', 'publish_post' ], true ) || ! $user_id || empty( $args[0] ) ) {
 			return $caps;
 		}
 		if ( ! self::is_listing_customer( $user_id ) || self::may_edit_post( $user_id, $args[0] ) ) {
