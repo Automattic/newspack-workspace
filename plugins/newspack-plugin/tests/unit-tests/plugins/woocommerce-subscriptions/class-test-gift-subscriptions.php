@@ -5077,4 +5077,42 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertCount( 1, $wc_mock_meta_box_errors );
 		$this->assertStringContainsString( 'All access - Print', $wc_mock_meta_box_errors[0] );
 	}
+
+	/**
+	 * A gift-only plan carries the visibility terms of a hidden product, so catalogs that
+	 * query products, such as the product blocks and the Store API, leave it out. Its
+	 * terms come back after WooCommerce replaces them, and a plan that stops being
+	 * gift-only gets the terms of its own catalog visibility back.
+	 */
+	public function test_gift_only_plan_is_left_out_of_product_queries() {
+		if ( ! taxonomy_exists( 'product_visibility' ) ) {
+			register_taxonomy( 'product_visibility', 'product' );
+		}
+		$id    = self::factory()->post->create();
+		$plan  = wc_create_mock_product(
+			[
+				'id'                 => $id,
+				'type'               => 'subscription',
+				'catalog_visibility' => 'catalog',
+				'meta'               => [ Gift_Subscriptions::PRODUCT_GIFT_ONLY => 'yes' ],
+			]
+		);
+		$terms = function () use ( $id ): array {
+			$slugs = wp_get_object_terms( $id, 'product_visibility', [ 'fields' => 'slugs' ] );
+			sort( $slugs );
+			return $slugs;
+		};
+		wp_set_object_terms( $id, [ 'featured', 'exclude-from-search' ], 'product_visibility' );
+
+		do_action( 'woocommerce_after_product_object_save', $plan, null );
+		$this->assertSame( [ 'exclude-from-catalog', 'exclude-from-search', 'featured' ], $terms() );
+
+		wp_set_object_terms( $id, [ 'featured', 'exclude-from-search' ], 'product_visibility' );
+		do_action( 'woocommerce_product_set_visibility', $id, 'catalog' );
+		$this->assertSame( [ 'exclude-from-catalog', 'exclude-from-search', 'featured' ], $terms(), 'WooCommerce resetting the terms doesn’t put it back in the catalog.' );
+
+		$plan->update_meta_data( Gift_Subscriptions::PRODUCT_GIFT_ONLY, 'no' );
+		do_action( 'woocommerce_after_product_object_save', $plan, null );
+		$this->assertSame( [ 'exclude-from-search', 'featured' ], $terms(), 'No longer gift-only, it follows its own catalog visibility.' );
+	}
 }

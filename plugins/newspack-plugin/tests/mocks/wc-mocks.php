@@ -942,6 +942,9 @@ class WC_Product {
 	public function set_catalog_visibility( $value ) {
 		$this->data['catalog_visibility'] = $value;
 	}
+	public function get_catalog_visibility( $context = 'view' ) {
+		return $this->data['catalog_visibility'] ?? 'visible';
+	}
 	public function set_sold_individually( $value ) {
 		$this->data['sold_individually'] = $value;
 	}
