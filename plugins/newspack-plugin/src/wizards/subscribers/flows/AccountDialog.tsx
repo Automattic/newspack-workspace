@@ -87,7 +87,9 @@ export function AccountDialog( {
 			stepShown.current = true;
 			return;
 		}
-		const field = contentRef.current?.querySelector< HTMLElement >( 'input:not([type="hidden"]):not(:disabled), textarea:not(:disabled)' );
+		const field = contentRef.current?.querySelector< HTMLElement >(
+			'input:not([type="hidden"]):not(:disabled):not([aria-hidden="true"]):not([tabindex="-1"]), textarea:not(:disabled):not([aria-hidden="true"]):not([tabindex="-1"])'
+		);
 		( field || titleRef.current )?.focus();
 	}, [ step, stepShown ] );
 	return (
