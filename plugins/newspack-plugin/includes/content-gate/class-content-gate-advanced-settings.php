@@ -417,9 +417,9 @@ class Content_Gate_Advanced_Settings {
 		// While WooCommerce Memberships is active, Access Control's restriction
 		// strategy already stands down site-wide — see
 		// Content_Restriction_Control::is_post_restricted() — and WCM applies its
-		// own feed handling. Acting here would add a second layer on top of it,
-		// driven by Access Control defaults the publisher never chose.
-		// See NPPM-3204.
+		// own feed handling. Acting here would add a second layer on top of it.
+		// The saved mode takes effect once Memberships is deactivated, like the
+		// gates themselves. See NPPM-3204.
 		if ( Memberships::is_active() ) {
 			return self::FEED_MODE_OFF;
 		}

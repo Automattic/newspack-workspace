@@ -484,9 +484,6 @@ class Premium_Newsletters_Migration {
 	 * without it, and Premium_Newsletters::check_access() — the half that adds and
 	 * removes list members at the ESP — bails on the same predicate.
 	 *
-	 * The condition is taken as an argument rather than read here, so it can be
-	 * tested without changing the site's settings.
-	 *
 	 * @param bool $reader_activation_active Whether Reader_Activation::is_enabled().
 	 *
 	 * @return string|null The warning to print, or null when gating is active.
