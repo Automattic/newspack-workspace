@@ -838,6 +838,11 @@ class Newsletters_Renderer_Test extends WP_UnitTestCase {
 			'<a href="//newspack.com?value=1&utm_medium=email">linky<a>',
 			'Appends utm_medium=email to links with params'
 		);
+		$this->assertEquals(
+			Newspack_Newsletters_Renderer::process_links( '<a href="//newspack.com?v=1&#038;t=30s">linky<a>' ),
+			'<a href="//newspack.com?v=1&amp;t=30s&utm_medium=email">linky<a>',
+			'Keeps every param of a link whose ampersands are numeric entities'
+		);
 	}
 
 	/**
