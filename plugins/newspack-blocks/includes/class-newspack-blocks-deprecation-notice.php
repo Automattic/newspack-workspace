@@ -17,6 +17,7 @@ class Newspack_Blocks_Deprecation_Notice {
 	const STATE_READY = 'ready';
 
 	const CONTENT_BLOCKS_PLUGIN       = 'newspack-content-blocks/newspack-content-blocks.php';
+	const NEWSPACK_PLUGIN             = 'newspack-plugin/newspack.php';
 	const CONTENT_BLOCKS_DOWNLOAD_URL = 'https://newspack.com/downloads/newspack-content-blocks/latest';
 	const NEWSPACK_PLUGIN_DOWNLOAD_URL = 'https://newspack.com/downloads/newspack-plugin/latest';
 
@@ -56,6 +57,23 @@ class Newspack_Blocks_Deprecation_Notice {
 	}
 
 	/**
+	 * Whether a plugin is active everywhere the current admin screen manages.
+	 *
+	 * Network Admin runs as the main site, so a plugin active on that site alone looks
+	 * active there. Only network activation covers every site.
+	 *
+	 * @param string $plugin Plugin basename.
+	 *
+	 * @return bool
+	 */
+	private static function is_active_in_scope( $plugin ) {
+		if ( ! function_exists( 'is_plugin_active' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php'; // phpcs:ignore WordPressVIPMinimum.Files.IncludingFile.UsingCustomConstant
+		}
+		return is_network_admin() ? is_plugin_active_for_network( $plugin ) : is_plugin_active( $plugin );
+	}
+
+	/**
 	 * Whether the Newspack plugin, with the copy of these blocks it bundles, is installed.
 	 *
 	 * @return bool
@@ -66,7 +84,8 @@ class Newspack_Blocks_Deprecation_Notice {
 		 *
 		 * @param bool $has_bundled_copy Whether the Newspack\Bundled_Blocks class exists.
 		 */
-		return (bool) apply_filters( 'newspack_blocks_deprecation_notice_has_bundled_copy', class_exists( 'Newspack\Bundled_Blocks' ) );
+		$has_bundled_copy = (bool) apply_filters( 'newspack_blocks_deprecation_notice_has_bundled_copy', class_exists( 'Newspack\Bundled_Blocks' ) );
+		return $has_bundled_copy && ( ! is_network_admin() || self::is_active_in_scope( self::NEWSPACK_PLUGIN ) );
 	}
 
 	/**
@@ -80,7 +99,8 @@ class Newspack_Blocks_Deprecation_Notice {
 		 *
 		 * @param bool $has_newspack_plugin Whether NEWSPACK_PLUGIN_VERSION is defined.
 		 */
-		return (bool) apply_filters( 'newspack_blocks_deprecation_notice_has_newspack_plugin', defined( 'NEWSPACK_PLUGIN_VERSION' ) ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing -- the Newspack plugin's own constant, not a site setting.
+		$has_newspack_plugin = (bool) apply_filters( 'newspack_blocks_deprecation_notice_has_newspack_plugin', defined( 'NEWSPACK_PLUGIN_VERSION' ) ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing -- the Newspack plugin's own constant, not a site setting.
+		return $has_newspack_plugin && ( ! is_network_admin() || self::is_active_in_scope( self::NEWSPACK_PLUGIN ) );
 	}
 
 	/**
@@ -90,13 +110,11 @@ class Newspack_Blocks_Deprecation_Notice {
 	 */
 	public static function get_state() {
 		// Manager installed means a Newspack platform site, connected recently or not.
-		if ( ! current_user_can( 'install_plugins' ) || self::is_manager_installed() || self::is_manager_connected() ) {
+		// `activate_plugins` and not `install_plugins`, which core denies to everyone under DISALLOW_FILE_MODS.
+		if ( ! current_user_can( 'activate_plugins' ) || self::is_manager_installed() || self::is_manager_connected() ) {
 			return null;
 		}
-		if ( ! function_exists( 'is_plugin_active' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/plugin.php'; // phpcs:ignore WordPressVIPMinimum.Files.IncludingFile.UsingCustomConstant
-		}
-		if ( is_plugin_active( self::CONTENT_BLOCKS_PLUGIN ) && self::has_bundled_copy() ) {
+		if ( self::is_active_in_scope( self::CONTENT_BLOCKS_PLUGIN ) && self::has_bundled_copy() ) {
 			return self::STATE_READY;
 		}
 		return self::STATE_MOVE;
@@ -197,7 +215,7 @@ class Newspack_Blocks_Deprecation_Notice {
 	 */
 	public static function handle_dismiss() {
 		check_ajax_referer( self::DISMISS_ACTION, 'nonce' );
-		if ( ! current_user_can( 'install_plugins' ) ) {
+		if ( ! current_user_can( 'activate_plugins' ) ) {
 			wp_send_json_error( null, 403 );
 		}
 		$state = isset( $_POST['state'] ) ? sanitize_key( wp_unslash( $_POST['state'] ) ) : '';

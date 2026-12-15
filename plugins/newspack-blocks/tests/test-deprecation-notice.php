@@ -40,6 +40,9 @@ class Newspack_Blocks_Test_Deprecation_Notice extends WP_UnitTestCase {
 		parent::set_up();
 		Newspack_Manager::$connected = false;
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		if ( is_multisite() ) {
+			grant_super_admin( get_current_user_id() );
+		}
 		set_current_screen( 'dashboard' );
 		update_option( 'active_plugins', [] );
 		add_filter( 'newspack_blocks_deprecation_notice_has_bundled_copy', '__return_false' );
@@ -143,6 +146,40 @@ class Newspack_Blocks_Test_Deprecation_Notice extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Network Admin doesn't call the site ready when the replacements are active on the main site alone.
+	 */
+	public function test_network_admin_needs_network_activation() {
+		$this->activate_replacements();
+		remove_filter( 'newspack_blocks_deprecation_notice_has_newspack_plugin', '__return_false' );
+		add_filter( 'newspack_blocks_deprecation_notice_has_newspack_plugin', '__return_true' );
+		set_current_screen( 'plugins-network' );
+		$this->assertSame( 'move', Newspack_Blocks_Deprecation_Notice::get_state() );
+		$html = $this->render();
+		$this->assertStringContainsString( Newspack_Blocks_Deprecation_Notice::CONTENT_BLOCKS_DOWNLOAD_URL, $html );
+		$this->assertStringContainsString( Newspack_Blocks_Deprecation_Notice::NEWSPACK_PLUGIN_DOWNLOAD_URL, $html );
+	}
+
+	/**
+	 * Network Admin is ready once both replacements are network-active.
+	 */
+	public function test_network_admin_ready_when_network_active() {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Network activation needs multisite (WP_MULTISITE=1).' );
+		}
+		$this->activate_replacements();
+		update_option( 'active_plugins', [] );
+		update_site_option(
+			'active_sitewide_plugins',
+			[
+				Newspack_Blocks_Deprecation_Notice::CONTENT_BLOCKS_PLUGIN => time(),
+				Newspack_Blocks_Deprecation_Notice::NEWSPACK_PLUGIN       => time(),
+			]
+		);
+		set_current_screen( 'plugins-network' );
+		$this->assertSame( 'ready', Newspack_Blocks_Deprecation_Notice::get_state() );
+	}
+
+	/**
 	 * The move notice asks only for what's missing when the Newspack plugin is active.
 	 */
 	public function test_move_copy_with_newspack_plugin() {
@@ -187,9 +224,18 @@ class Newspack_Blocks_Test_Deprecation_Notice extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Users who can't install plugins see nothing.
+	 * Sites that block file changes deny `install_plugins` to everyone, and still get the notice.
 	 */
-	public function test_hidden_for_users_without_install_plugins() {
+	public function test_shown_when_file_mods_disallowed() {
+		add_filter( 'file_mod_allowed', '__return_false' );
+		$this->assertFalse( current_user_can( 'install_plugins' ) );
+		$this->assertSame( 'move', Newspack_Blocks_Deprecation_Notice::get_state() );
+	}
+
+	/**
+	 * Users who can't activate plugins see nothing.
+	 */
+	public function test_hidden_for_users_without_activate_plugins() {
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
 		$this->assertNull( Newspack_Blocks_Deprecation_Notice::get_state() );
 		$this->assertSame( '', $this->render() );
