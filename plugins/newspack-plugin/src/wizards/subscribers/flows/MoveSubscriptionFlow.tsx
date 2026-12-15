@@ -169,28 +169,11 @@ export default function MoveSubscriptionFlow( {
 			title={ __( 'Move subscription', 'newspack-plugin' ) }
 			dismissible={ ! busy }
 			notices={
-				<>
-					{ error && (
-						<Notice.Root intent="error" politeness="assertive">
-							<Notice.Description>{ error }</Notice.Description>
-						</Notice.Root>
-					) }
-					{ chosen && isEmpty && (
-						<Notice.Root intent="warning">
-							<Notice.Description>
-								{ sprintf(
-									// translators: 1: the picked account's name, 2: the current reader's name.
-									__(
-										'%1$s has no orders, subscriptions or saved cards. Merge it into %2$s instead, so their orders and saved card stay on one account.',
-										'newspack-plugin'
-									),
-									chosen.name,
-									from.name
-								) }
-							</Notice.Description>
-						</Notice.Root>
-					) }
-				</>
+				error && (
+					<Notice.Root intent="error" politeness="assertive">
+						<Notice.Description>{ error }</Notice.Description>
+					</Notice.Root>
+				)
 			}
 			footer={
 				<>
@@ -223,6 +206,23 @@ export default function MoveSubscriptionFlow( {
 				onInputValueChange={ setSearchDebounced }
 				popupWidth="anchor"
 			/>
+			<Notice.List className="newspack-subscribers__account-dialog-notices">
+				{ chosen && isEmpty && (
+					<Notice.Root intent="warning">
+						<Notice.Description>
+							{ sprintf(
+								// translators: 1: the picked account's name, 2: the current reader's name.
+								__(
+									'%1$s has no orders, subscriptions or saved cards. Merge it into %2$s instead, so their orders and saved card stay on one account.',
+									'newspack-plugin'
+								),
+								chosen.name,
+								from.name
+							) }
+						</Notice.Description>
+					</Notice.Root>
+				) }
+			</Notice.List>
 			{ chosen && showsSummary && (
 				<>
 					<AccountCompare
