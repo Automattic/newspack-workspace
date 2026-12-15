@@ -1170,6 +1170,82 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An author sees media on their own gated newsletter, and comments on it.
+	 *
+	 * The author exception runs in two more places: `public_attachments_sql()`, which
+	 * admits media whose parent is the author's own newsletter, and the comment gate,
+	 * which leaves comments open on it. Removing the exception from either one leaves this
+	 * test red, which is what the rest of the suite did not ask of them.
+	 */
+	public function test_an_author_sees_their_own_gated_media_and_may_comment() {
+		$author_id   = self::factory()->user->create( [ 'role' => 'author' ] );
+		$mine        = $this->make_newsletter( 'My embargoed draft', false, $author_id );
+		$theirs      = $this->make_newsletter( 'Someone elses embargo', false );
+		$my_media    = $this->make_attachment( $mine, 'Chart of my own' );
+		$their_media = $this->make_attachment( $theirs, 'Chart of theirs' );
+
+		$this->open_comments( $mine );
+
+		wp_set_current_user( $author_id );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/media' ) );
+		$this->assertSame( 200, $response->get_status() );
+
+		$listed = wp_list_pluck( $response->get_data(), 'id' );
+		$this->assertContains( $my_media, $listed, 'an author should see media on their own gated newsletter' );
+		$this->assertNotContains( $their_media, $listed, 'and should not see media on someone elses' );
+
+		$this->assertTrue( comments_open( $mine ), 'comments should stay open for the author' );
+
+		$submitted = wp_handle_comment_submission(
+			[
+				'comment_post_ID' => $mine,
+				'comment'         => 'Noting this for the next draft.',
+			]
+		);
+		$this->assertNotWPError( $submitted, 'the author should be able to comment on their own newsletter' );
+	}
+
+	/**
+	 * Someone allowed to edit a gated newsletter reads it, whoever `post_author` names.
+	 *
+	 * Co-Authors Plus records a co-author outside `post_author`, so a co-author below
+	 * `edit_others_posts` passes neither the capability nor the authorship test, and was
+	 * refused a newsletter they are allowed to edit. The filter here stands in for the
+	 * plugin, which keeps it out of this suite.
+	 */
+	public function test_a_user_who_may_edit_a_gated_newsletter_reads_it() {
+		$co_author = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		$theirs    = $this->make_newsletter( 'Someone elses embargo', false );
+		$other     = $this->make_newsletter( 'A second embargo', false );
+
+		add_filter(
+			'map_meta_cap',
+			static function ( $caps, $cap, $user_id, $args ) use ( $co_author, $theirs ) {
+				if ( 'edit_post' === $cap && (int) $user_id === $co_author && (int) ( $args[0] ?? 0 ) === $theirs ) {
+					return [ 'exist' ];
+				}
+				return $caps;
+			},
+			10,
+			4
+		);
+
+		wp_set_current_user( $co_author );
+
+		$this->assertSame(
+			200,
+			rest_do_request( new WP_REST_Request( 'GET', $this->item_route( $theirs ) ) )->get_status(),
+			'a co-author should read the newsletter they may edit'
+		);
+		$this->assertSame(
+			403,
+			rest_do_request( new WP_REST_Request( 'GET', $this->item_route( $other ) ) )->get_status(),
+			'and should still be refused one they may not edit'
+		);
+	}
+
+	/**
 	 * The collection gives an author the public newsletters plus their own gated ones, and
 	 * leaves everyone elses out.
 	 */

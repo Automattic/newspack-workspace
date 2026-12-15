@@ -159,8 +159,15 @@ class Public_Page_Access {
 	 * Whether the current user may read one newsletter with no public page.
 	 *
 	 * Core asks for `read_post` on a `private` row, which an author passes on their own
-	 * post and fails on everyone else's. This is that check: the capability above, or
-	 * authorship of this newsletter.
+	 * post and fails on everyone else's. This is that check: the capability above,
+	 * authorship of this newsletter, or the right to edit it.
+	 *
+	 * The collection and search clauses cannot follow the edit test. They run in SQL so
+	 * `X-WP-Total` and paging stay accurate, and `edit_post` is a per-row capability call
+	 * no clause can make, so they admit a newsletter on `post_author` alone. A co-author
+	 * below `edit_others_posts` therefore opens their newsletter from its own route and
+	 * is still left out of a listing. Closing that gap means teaching the clause how
+	 * Co-Authors Plus records a co-author, which is its own change.
 	 *
 	 * @param int|\WP_Post $post Newsletter ID or object.
 	 *
@@ -177,8 +184,18 @@ class Public_Page_Access {
 		}
 
 		$user_id = get_current_user_id();
+		if ( $user_id && (int) $post->post_author === $user_id ) {
+			return true;
+		}
 
-		return $user_id && (int) $post->post_author === $user_id;
+		// A co-author below `edit_others_posts` passes neither test above. Co-Authors Plus
+		// records them outside `post_author`, so the authorship test misses them, and the
+		// capability is out of their reach, which left them a 403 on a newsletter they are
+		// allowed to edit and no block editor to open it with. `edit_post` is the test that
+		// answers for them, and for anyone else this site lets edit the newsletter. It sits
+		// beside the authorship test and not in its place, because a contributor loses
+		// `edit_post` on their own newsletter once it is published.
+		return current_user_can( 'edit_post', $post->ID );
 	}
 
 	/**
