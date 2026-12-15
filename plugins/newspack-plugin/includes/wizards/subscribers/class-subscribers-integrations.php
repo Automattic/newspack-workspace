@@ -27,30 +27,16 @@ final class Subscribers_Integrations {
 	 * Every active integration's enabled incoming fields, with the reader's values.
 	 *
 	 * An integration with no enabled incoming field is left out. One that is no
-	 * longer syncing is kept, because the values it stored are still there. One whose
-	 * fields can't be read is kept too, marked as failed, rather than silently missing.
+	 * longer syncing is kept, because the values it stored are still there.
 	 *
 	 * @param int $user_id The reader's user ID.
 	 *
-	 * @return array[] { id: string, name: string, syncing: bool, failed: bool, fields: { key: string, name: string, value: ?string }[] }
+	 * @return array[] { id: string, name: string, syncing: bool, fields: { key: string, name: string, value: ?string }[] }
 	 */
 	public static function for_user( int $user_id ): array {
 		$items = [];
 		foreach ( Integrations::get_active_integrations() as $integration ) {
-			try {
-				$item = self::prepare_integration( $integration, $user_id );
-			} catch ( \Throwable $e ) {
-				// Integrations can come from other plugins. One that breaks must not
-				// take down the profile, which is also where subscriptions are managed.
-				Logger::error( sprintf( 'Could not read the incoming fields of integration "%s": %s', $integration->get_id(), $e->getMessage() ) );
-				$item = [
-					'id'      => $integration->get_id(),
-					'name'    => $integration->get_name(),
-					'syncing' => false,
-					'failed'  => true,
-					'fields'  => [],
-				];
-			}
+			$item = self::prepare_integration( $integration, $user_id );
 			if ( $item ) {
 				$items[] = $item;
 			}
@@ -85,7 +71,6 @@ final class Subscribers_Integrations {
 			'id'      => $integration->get_id(),
 			'name'    => $integration->get_name(),
 			'syncing' => $integration->is_set_up() && $integration->is_pull_enabled(),
-			'failed'  => false,
 			'fields'  => $fields,
 		];
 	}

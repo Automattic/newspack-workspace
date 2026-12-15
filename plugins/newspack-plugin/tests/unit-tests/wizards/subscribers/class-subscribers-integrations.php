@@ -62,7 +62,6 @@ class Test_Subscribers_Integrations extends WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		Integrations::disable( 'profile_mock' );
-		Integrations::disable( 'profile_broken' );
 		Sample_Integration::reset();
 		parent::tear_down();
 	}
@@ -223,30 +222,5 @@ class Test_Subscribers_Integrations extends WP_UnitTestCase {
 			'keyed array'            => [ [ 'a' => 1 ], '{"a":1}' ],
 			'quotes'                 => [ 'The "big" one', 'The "big" one' ],
 		];
-	}
-
-	/**
-	 * An integration that throws is marked as failed, and the others are still listed.
-	 */
-	public function test_marks_an_integration_that_throws() {
-		$this->enable_fields( [ 'city' => [ 'name' => 'City' ] ] );
-		$this->add_integration(
-			new class( 'profile_broken', 'Broken' ) extends Sample_Integration {
-				/**
-				 * Break.
-				 *
-				 * @throws \RuntimeException Always.
-				 */
-				public function get_enabled_incoming_fields() {
-					throw new \RuntimeException( 'Broken.' );
-				}
-			}
-		);
-
-		$items = Subscribers_Integrations::for_user( $this->user_id );
-
-		$this->assertSame( [ 'profile_mock', 'profile_broken' ], wp_list_pluck( $items, 'id' ) );
-		$this->assertSame( [ false, true ], wp_list_pluck( $items, 'failed' ) );
-		$this->assertSame( [], $items[1]['fields'] );
 	}
 }

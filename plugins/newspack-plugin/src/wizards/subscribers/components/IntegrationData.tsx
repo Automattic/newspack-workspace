@@ -17,10 +17,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { CollapsibleGroup } from '../../../../packages/components/src';
 import type { ReaderIntegration } from '../types';
 
-const summary = ( { fields, syncing, failed }: ReaderIntegration ): string => {
-	if ( failed ) {
-		return __( 'This integration’s data could not be read.', 'newspack-plugin' );
-	}
+const summary = ( { fields, syncing }: ReaderIntegration ): string => {
 	const filled = fields.filter( ( { value } ) => null !== value ).length;
 	const count = sprintf(
 		// translators: 1: number of fields with a value. 2: total number of fields.

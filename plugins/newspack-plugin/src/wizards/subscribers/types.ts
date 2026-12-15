@@ -231,8 +231,6 @@ export interface ReaderIntegration {
 	name: string;
 	// Off when incoming sync is paused or the integration isn't fully set up.
 	syncing: boolean;
-	// Reading its fields threw an error, so `fields` is empty.
-	failed?: boolean;
 	// Every enabled incoming field; `value` is null when the reader has none.
 	fields: Array< { key: string; name: string; value: string | null } >;
 }
