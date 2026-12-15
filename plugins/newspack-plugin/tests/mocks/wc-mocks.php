@@ -388,10 +388,21 @@ class WC_Customer {
 		$this->data['billing_email'] = $email;
 	}
 	public function get_billing() {
-		return [];
+		return $this->get_address( 'billing' );
 	}
 	public function get_shipping() {
-		return [];
+		return $this->get_address( 'shipping' );
+	}
+	private function get_address( $type ) {
+		// Like real WC, an address is stored one user meta per part.
+		$address = [];
+		foreach ( [ 'address_1', 'address_2', 'city', 'state', 'postcode', 'country' ] as $part ) {
+			$value = get_user_meta( $this->get_id(), $type . '_' . $part, true );
+			if ( '' !== $value ) {
+				$address[ $part ] = $value;
+			}
+		}
+		return $address;
 	}
 	public function get_is_paying_customer() {
 		return false;

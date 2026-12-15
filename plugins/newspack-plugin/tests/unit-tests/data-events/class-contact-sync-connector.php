@@ -414,6 +414,72 @@ class Newspack_Test_Contact_Sync_Connector extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Address changes, as [ meta key, whether synced ], with only Billing City sent.
+	 *
+	 * @return array[]
+	 */
+	public function data_address_changes() {
+		return [
+			'part that is sent'     => [ 'billing_city', true ],
+			'part that is not sent' => [ 'shipping_city', false ],
+			'unrelated meta'        => [ 'nickname', false ],
+		];
+	}
+
+	/**
+	 * A reader whose address changes is synced when an integration sends that part.
+	 *
+	 * @dataProvider data_address_changes
+	 *
+	 * @param string $meta_key Meta key saved.
+	 * @param bool   $synced   Whether the reader is synced.
+	 */
+	public function test_address_change_schedules_a_sync( $meta_key, $synced ) {
+		$this->register_connector( [ 'Billing City' ] );
+		$user_id = self::factory()->user->create();
+
+		update_user_meta( $user_id, $meta_key, 'Boston' );
+		Contact_Sync_Connector::sync_address_changes();
+
+		$this->assertSame( $synced ? [ [ $user_id, 'RAS Reader address changed' ] ] : [], $this->get_scheduled_syncs() );
+	}
+
+	/**
+	 * Saving every part of an address schedules one sync, and saving it again
+	 * unchanged schedules none.
+	 */
+	public function test_address_change_schedules_one_sync_per_save() {
+		$this->register_connector( [ 'Billing City', 'Billing Postcode' ] );
+		$user_id = self::factory()->user->create();
+
+		update_user_meta( $user_id, 'billing_city', 'Boston' );
+		update_user_meta( $user_id, 'billing_postcode', '02134' );
+		Contact_Sync_Connector::sync_address_changes();
+		$this->assertCount( 1, $this->get_scheduled_syncs() );
+
+		as_unschedule_all_actions( 'newspack_scheduled_esp_sync' );
+		update_user_meta( $user_id, 'billing_city', 'Boston' );
+		Contact_Sync_Connector::sync_address_changes();
+		$this->assertSame( [], $this->get_scheduled_syncs() );
+	}
+
+	/**
+	 * Deleting an account removes its address, which must not sync it back.
+	 */
+	public function test_deleted_account_is_not_synced_for_its_address() {
+		$this->register_connector( [ 'Billing City' ] );
+		$user_id = self::factory()->user->create();
+		update_user_meta( $user_id, 'billing_city', 'Boston' );
+		Contact_Sync_Connector::sync_address_changes();
+		as_unschedule_all_actions( 'newspack_scheduled_esp_sync' );
+
+		wp_delete_user( $user_id );
+		Contact_Sync_Connector::sync_address_changes();
+
+		$this->assertSame( [], $this->get_scheduled_syncs() );
+	}
+
+	/**
 	 * Login syncs a reader without orders who holds a group seat, and still skips
 	 * one who holds nothing.
 	 */

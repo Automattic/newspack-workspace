@@ -994,4 +994,43 @@ class Newsletters_Contacts_Test extends WP_UnitTestCase {
 		$this->assertNotWPError( $result );
 		$this->assertSame( [ 'NP_Account_Deleted', 'NP_Membership_Status', 'origin_newspack' ], $result['unsynced_fields'] ?? null );
 	}
+
+	/**
+	 * A merge field's guessed type can be overridden before the field is created.
+	 */
+	public function test_merge_field_type_is_filterable() {
+		$created = [];
+		$spy     = function ( $response, $endpoint, $args = [] ) use ( &$created ) {
+			if ( str_ends_with( $endpoint, '/merge-fields' ) ) {
+				$created[ $args['name'] ] = $args['type'];
+			}
+			return $response;
+		};
+		$as_text = function ( $type, $field_name ) {
+			return 'NP_Billing Postcode' === $field_name ? 'text' : $type;
+		};
+		add_filter( 'mailchimp_mock_post', $spy, 20, 3 );
+		add_filter( 'newspack_newsletters_mailchimp_merge_field_type', $as_text, 10, 2 );
+
+		Newspack_Newsletters_Contacts::upsert(
+			[
+				'email'    => 'postcode@example.com',
+				'metadata' => [
+					'NP_Billing Postcode' => '02134',
+					'NP_Total Paid'       => '10',
+				],
+			],
+			'list1'
+		);
+
+		remove_filter( 'mailchimp_mock_post', $spy, 20 );
+		remove_filter( 'newspack_newsletters_mailchimp_merge_field_type', $as_text );
+		$this->assertSame(
+			[
+				'NP_Billing Postcode' => 'text',
+				'NP_Total Paid'       => 'number',
+			],
+			array_diff_key( $created, [ 'origin_newspack' => true ] )
+		);
+	}
 }

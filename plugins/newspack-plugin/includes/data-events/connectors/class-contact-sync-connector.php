@@ -15,6 +15,7 @@ use Newspack\WooCommerce_Connection;
 use Newspack\WooCommerce_Subscriptions;
 use Newspack\Reader_Activation\Sync\WooCommerce as Sync_WooCommerce;
 use Newspack\Reader_Activation\Sync\Metadata as Sync_Metadata;
+use Newspack\Reader_Activation\Sync\Contact_Metadata\Address as Address_Metadata;
 use Newspack\Reader_Activation\Sync\Contact_Metadata\Content_Gate as Content_Access_Metadata;
 
 defined( 'ABSPATH' ) || exit;
@@ -23,6 +24,13 @@ defined( 'ABSPATH' ) || exit;
  * Contact Sync Connector Class.
  */
 class Contact_Sync_Connector {
+	/**
+	 * Readers whose address changed in this request, as user ID => true.
+	 *
+	 * @var array<int, bool>
+	 */
+	private static $address_changes = [];
+
 	/**
 	 * Initialize hooks.
 	 */
@@ -58,6 +66,16 @@ class Contact_Sync_Connector {
 		// Changes to who holds a gift or a group seat that no data event reports.
 		add_action( 'newspack_subscription_readers_changed', [ __CLASS__, 'subscription_readers_changed' ], 10, 3 );
 		add_action( 'newspack_group_subscription_memberships_changed', [ __CLASS__, 'group_memberships_changed' ] );
+
+		// Address edits, which no data event reports. WooCommerce's own hooks either
+		// miss the wp-admin profile screen or fire when nothing changed; the meta
+		// hooks cover every way an address is saved, and only real changes.
+		if ( Address_Metadata::is_available() ) {
+			add_action( 'added_user_meta', [ __CLASS__, 'user_meta_changed' ], 10, 3 );
+			add_action( 'updated_user_meta', [ __CLASS__, 'user_meta_changed' ], 10, 3 );
+			add_action( 'deleted_user_meta', [ __CLASS__, 'user_meta_changed' ], 10, 3 );
+			add_action( 'shutdown', [ __CLASS__, 'sync_address_changes' ] );
+		}
 	}
 
 	/**
@@ -279,6 +297,36 @@ class Contact_Sync_Connector {
 		if ( self::is_content_access_pushed() ) {
 			self::schedule_syncs( [ $user_id ], 'RAS Group subscription membership changed' );
 		}
+	}
+
+	/**
+	 * Note a reader whose address changed, when an integration sends the part that
+	 * did. An address is saved one part at a time, so the sync waits for the end of
+	 * the request.
+	 *
+	 * @param int|int[] $meta_id  Meta ID, or IDs on deletion.
+	 * @param int       $user_id  The reader.
+	 * @param string    $meta_key Meta key.
+	 */
+	public static function user_meta_changed( $meta_id, $user_id, $meta_key ) {
+		$user_id = (int) $user_id;
+		if ( ! $user_id || isset( self::$address_changes[ $user_id ] ) ) {
+			return;
+		}
+		$raw_key = Address_Metadata::get_raw_key_for_meta( (string) $meta_key );
+		if ( $raw_key && Sync_Metadata::is_field_push_enabled( $raw_key ) ) {
+			self::$address_changes[ $user_id ] = true;
+		}
+	}
+
+	/**
+	 * Schedule one background sync per reader whose address changed. An account
+	 * deleted in this request is skipped: its meta goes with it.
+	 */
+	public static function sync_address_changes() {
+		$user_ids              = array_filter( array_keys( self::$address_changes ), 'get_userdata' );
+		self::$address_changes = [];
+		self::schedule_syncs( $user_ids, 'RAS Reader address changed' );
 	}
 
 	/**
