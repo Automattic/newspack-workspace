@@ -5,9 +5,9 @@
  * accounts have history, so neither can be deleted to free an email. The admin
  * picks the reader (or arrives with one picked, from Change email), and the same
  * screen shows both accounts with the subscription moving between them: past
- * orders and the saved card stay on the previous account. When the picked account turns out to be empty, the flow
- * points to merging the accounts instead, which keeps the reader's orders and
- * cards together.
+ * orders and the saved card stay on the previous account. When the picked
+ * account turns out to be empty, the flow offers to merge the accounts instead,
+ * which keeps the reader's orders and cards together.
  *
  * The screen offers this only on an active or on-hold individual subscription
  * that is not a gift. The server enforces the same rules.
