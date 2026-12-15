@@ -112,6 +112,7 @@ class Plugin_Manager {
 				'PluginURI'   => \esc_url( 'https://newspack.com' ),
 				'AuthorURI'   => \esc_url( 'https://automattic.com' ),
 				'Download'    => 'https://newspack.com/downloads/newspack-blocks/latest',
+				'Quiet'       => true, // Retired: don't offer it on the Plugins screen.
 			],
 			'newspack-content-blocks'     => [
 				'Name'        => \esc_html__( 'Newspack Content Blocks', 'newspack-plugin' ),
