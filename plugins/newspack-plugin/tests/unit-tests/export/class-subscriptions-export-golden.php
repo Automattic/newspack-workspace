@@ -16,8 +16,13 @@ require_once __DIR__ . '/traits/trait-readers-export-fixtures.php';
  * Exports the fixture subscriptions and compares the CSV with the files in
  * tests/fixtures/csv-export. Any change to the export's output fails here.
  *
- * To rewrite the files after an intended change, run with
- * NEWSPACK_REGENERATE_GOLDEN=1, then review the diff.
+ * To rewrite the files after an intended change, set NEWSPACK_REGENERATE_GOLDEN=1
+ * where PHPUnit runs, then review the diff. `n test-php` doesn't pass it into
+ * the container, so call the container's test script directly (an isolated
+ * env's container is newspack_env_<name>):
+ *
+ *     docker exec -e NEWSPACK_REGENERATE_GOLDEN=1 newspack_dev \
+ *         /var/scripts/test-php.sh newspack-plugin --group csv-export
  *
  * @group csv-export
  */
@@ -94,7 +99,7 @@ class Newspack_Test_Subscriptions_Export_Golden extends WP_UnitTestCase {
 			$this->markTestIncomplete( "Wrote $golden." );
 		}
 
-		$this->assertFileExists( $path, "Missing $golden. Run with NEWSPACK_REGENERATE_GOLDEN=1 to create it." );
+		$this->assertFileExists( $path, "Missing $golden. Set NEWSPACK_REGENERATE_GOLDEN=1 to create it; see the class docblock." );
 		$this->assertSame( file_get_contents( $path ), $actual ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
 	}
 
