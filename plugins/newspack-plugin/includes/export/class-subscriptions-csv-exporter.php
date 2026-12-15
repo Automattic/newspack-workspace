@@ -405,6 +405,36 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 	}
 
 	/**
+	 * A line item's product name as WooCommerce gives it now.
+	 *
+	 * The name saved on the order can hold only the variation ("Monthly") or a
+	 * name the product has since dropped, so the export reads the product. For
+	 * a variation, that is WooCommerce's variation title, which carries the
+	 * attributes except where WooCommerce leaves them out (three or more).
+	 *
+	 * An item whose variation was deleted resolves to the variable product
+	 * itself, whose name says nothing about the plan, so that product's name
+	 * leads the saved one. The saved name stands alone only when the product
+	 * no longer exists.
+	 *
+	 * @param \WC_Order_Item_Product $item The line item.
+	 * @return string
+	 */
+	private static function get_product_name( \WC_Order_Item_Product $item ): string {
+		$saved_name = (string) $item->get_name();
+		$product    = $item->get_product();
+		if ( ! $product ) {
+			return $saved_name;
+		}
+		$product_name = (string) $product->get_name();
+		if ( ! $product->is_type( [ 'variable', 'variable-subscription' ] ) ) {
+			return $product_name;
+		}
+		$saved_name_has_product = $saved_name === $product_name || str_starts_with( $saved_name, $product_name . ' - ' );
+		return $saved_name_has_product ? $saved_name : $product_name . ' - ' . $saved_name;
+	}
+
+	/**
 	 * A group subscription's name and members, or null for a subscription
 	 * that is not a group.
 	 *
@@ -534,7 +564,7 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 		$quantities    = [];
 		foreach ( $subscription->get_items() as $item ) {
 			$product_ids[]   = \wcs_get_canonical_product_id( $item );
-			$product_names[] = $item->get_name();
+			$product_names[] = self::get_product_name( $item );
 			$quantities[]    = $item->get_quantity();
 		}
 
