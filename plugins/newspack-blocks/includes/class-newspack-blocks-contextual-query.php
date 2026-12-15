@@ -704,11 +704,33 @@ class Newspack_Blocks_Contextual_Query {
 	}
 
 	/**
+	 * Whether a contextual block has already said that a search found nothing.
+	 *
+	 * @var bool
+	 */
+	private static bool $no_results_shown = false;
+
+	/**
+	 * Whether a contextual block with no posts should say that the search found
+	 * nothing: on the first page of a search, and only once.
+	 *
+	 * @return bool
+	 */
+	public static function claim_no_results_message(): bool {
+		if ( self::$no_results_shown || ! is_search() || self::is_paged_view() ) {
+			return false;
+		}
+		self::$no_results_shown = true;
+		return true;
+	}
+
+	/**
 	 * Forget the contextual blocks rendered so far.
 	 */
 	public static function reset(): void {
 		self::$rendered_count        = 0;
 		self::$template_blocks_cache = [];
+		self::$no_results_shown      = false;
 	}
 
 	/**

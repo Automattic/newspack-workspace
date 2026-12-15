@@ -543,6 +543,36 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * A search with no results says so once, from the first contextual block,
+	 * and only on its first page.
+	 */
+	public function test_empty_search_says_so_once() {
+		$this->create_posts_in_category( 2, self::factory()->category->create() );
+		$attributes = self::render_attributes( self::contextual_attributes() );
+
+		$this->go_to( home_url( '/?s=zzqxnomatch' ) );
+		$first  = newspack_blocks_render_block_homepage_articles( $attributes );
+		$second = newspack_blocks_render_block_homepage_articles( $attributes );
+		self::reset_state();
+		$this->go_to( home_url( '/?s=zzqxnomatch&paged=2' ) );
+		$paged = newspack_blocks_render_block_homepage_articles( $attributes );
+
+		$this->assertStringContainsString( 'Nothing matched your search.', $first );
+		$this->assertEmpty( $second );
+		$this->assertEmpty( $paged );
+	}
+
+	/**
+	 * Outside a search, a contextual block with no posts renders nothing.
+	 */
+	public function test_empty_archive_renders_nothing() {
+		$category_id = self::factory()->category->create();
+		$this->go_to( get_category_link( $category_id ) );
+
+		$this->assertEmpty( newspack_blocks_render_block_homepage_articles( self::render_attributes( self::contextual_attributes() ) ) );
+	}
+
+	/**
 	 * With a Pagination block only inside a Query Loop, core decides which pages exist.
 	 */
 	public function test_core_decides_pages_without_standalone_pagination() {

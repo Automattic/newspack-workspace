@@ -341,6 +341,13 @@ function newspack_blocks_render_block_homepage_articles( $attributes ) {
 		Newspack_Blocks_Contextual_Query::mark_rendered( $attributes );
 	}
 	if ( ! $article_query->have_posts() ) {
+		if ( $is_contextual && Newspack_Blocks_Contextual_Query::claim_no_results_message() ) {
+			return sprintf(
+				'<div class="%1$s"><p class="wpnbha__no-results">%2$s</p></div>',
+				esc_attr( Newspack_Blocks::block_classes( 'homepage-articles', $attributes, [ 'wpnbha', 'is-empty' ] ) ),
+				esc_html__( 'Nothing matched your search. Try different or fewer words.', 'newspack-blocks' )
+			);
+		}
 		return;
 	}
 
