@@ -19,6 +19,7 @@ function renderModal() {
 	document.body.innerHTML = `
 		<div id="${ MODAL_ID }" class="newspack-ui__modal-container" data-state="closed">
 			<p>We'll send a verification code to <strong class="email-address"></strong>.</p>
+			<p data-new-account-note hidden>This is a new account.</p>
 			<p data-error-target role="status" hidden></p>
 			<button type="button" data-send-otp>Send code</button>
 		</div>
@@ -62,5 +63,24 @@ describe( 'openVerificationModal() dismissal', () => {
 
 		expect( firstDismiss ).toHaveBeenCalledTimes( 1 );
 		expect( secondDismiss ).toHaveBeenCalledTimes( 1 );
+	} );
+} );
+
+/**
+ * One modal element serves every opener. Only the email-first sign-in form opens it
+ * for an email that has just become a new account, so the note telling the reader the
+ * account is new has to show for that open and be gone again for the next one.
+ */
+describe( 'openVerificationModal() new-account note', () => {
+	it( 'shows the note only for an open that says the account is new', () => {
+		const modal = renderModal();
+		const newAccountNote = modal.querySelector( '[data-new-account-note]' );
+
+		openVerificationModal( { email: 'reader@example.test', verificationNonce: 'nonce-123', newAccount: true } );
+		expect( newAccountNote.hidden ).toBe( false );
+		closeModal( modal );
+
+		openVerificationModal( { email: 'reader@example.test', verificationNonce: 'nonce-456' } );
+		expect( newAccountNote.hidden ).toBe( true );
 	} );
 } );

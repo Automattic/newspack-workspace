@@ -30,6 +30,8 @@ let currentController: AbortController | null = null;
  * @param {Object}   config
  * @param {string}   config.email             Email to display in the modal copy.
  * @param {string}   config.verificationNonce Nonce authorizing the OTP request (typically the fresh nonce returned by the register response).
+ * @param {boolean}  [config.newAccount]      Whether the email has just become a new account. Shows the note that tells a
+ *                                            reader who already subscribes with another email to sign in with that one.
  * @param {Function} [config.setOTPTimer]     Called when the OTP send succeeds, to mark the OTP timer. Typically `readerActivation.setOTPTimer`. When omitted the helper is a no-op for timing.
  * @param {Function} [config.onSendCode]      Called once the OTP request succeeds, after the modal closes.
  * @param {Function} [config.onDismiss]       Called when the modal closes without a successful OTP request.
@@ -59,6 +61,12 @@ export function openVerificationModal( config: NewspackVerificationModalConfig =
 	const emailNode = modal.querySelector( '.email-address' );
 	if ( emailNode && config.email ) {
 		emailNode.textContent = config.email;
+	}
+
+	// Every opener shares this element, so each open sets the note.
+	const newAccountNote = modal.querySelector< HTMLElement >( '[data-new-account-note]' );
+	if ( newAccountNote ) {
+		newAccountNote.hidden = ! config.newAccount;
 	}
 
 	let codeSent = false;

@@ -1739,6 +1739,19 @@ final class Reader_Activation {
 				);
 				?>
 			</p>
+			<?php // Shown by the email-first sign-in form when the email it was given has just become a new account. ?>
+			<p class="newspack-ui__font--xs newspack-ui__color-text-gray" data-new-account-note hidden>
+				<?php
+				echo wp_kses(
+					sprintf(
+						// translators: %s is "This is a new account.", in bold.
+						__( '%s If you already subscribe with a different email, check your inbox for our emails and sign in with that address instead.', 'newspack-plugin' ),
+						'<strong>' . esc_html__( 'This is a new account.', 'newspack-plugin' ) . '</strong>'
+					),
+					[ 'strong' => [] ]
+				);
+				?>
+			</p>
 			<?php // Errors land in their own paragraph, so the line naming the reader's address survives a failed send and still orients them on the retry. ?>
 			<p data-error-target role="status" hidden></p>
 		</div>
