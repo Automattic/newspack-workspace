@@ -539,7 +539,7 @@ class Newspack_Test_CSV_Export_Handlers extends WP_UnitTestCase {
 		self::factory()->user->create( [ 'user_email' => 'never-subscribed@example.test' ] );
 
 		// "never" lists the reader, who has never held a subscription, only once
-		// the string is split; whole, it names no support value at all.
+		// the string is split; whole, it matches no reader, so the export lists no one.
 		$this->seed_ajax_request( 1, '', 'readers' );
 		$_POST['list_args'] = 'support=never,active';
 		$_REQUEST           = $_POST; // phpcs:ignore WordPress.Security.NonceVerification.Missing
