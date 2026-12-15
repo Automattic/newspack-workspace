@@ -1,3 +1,10 @@
+## newspack [6.61.7](https://github.com/Automattic/newspack-workspace/compare/newspack@6.61.6...newspack@6.61.7) (2026-12-14)
+
+
+### Bug Fixes
+
+* **recaptcha:** wait for Google's script and explain a missing token ([#1918](https://github.com/Automattic/newspack-workspace/issues/1918)) ([326ab19](https://github.com/Automattic/newspack-workspace/commit/326ab19eed752c253e8c90bc30c9ca652150b2d6))
+
 ## newspack [6.61.6](https://github.com/Automattic/newspack-workspace/compare/newspack@6.61.5...newspack@6.61.6) (2026-12-14)
 
 
