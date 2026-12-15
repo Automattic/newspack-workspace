@@ -95,23 +95,24 @@ describe( 'ExportReadersFlow', () => {
 		runExport.mockResolvedValue( { url: 'http://x/file.csv', notice: 'Fewer readers than expected.' } );
 		const onClose = renderFlow();
 		exportClick();
-		// The notice can also land in a screen-reader live region, so look for every copy.
-		expect( ( await screen.findAllByText( 'Fewer readers than expected.' ) ).length ).toBeGreaterThan( 0 );
+		expect( await screen.findByText( 'Fewer readers than expected.' ) ).toBeInTheDocument();
 		expect( window.location.href ).toBe( 'http://x/file.csv' );
 		expect( onClose ).not.toHaveBeenCalled();
 		// The modal's own X button shares the name, so the footer Close makes two.
 		expect( screen.getAllByRole( 'button', { name: 'Close' } ) ).toHaveLength( 2 );
 	} );
 
-	it( 'moves focus to Close, described by the notice, when the notice replaces Export', async () => {
+	it( 'moves focus to the notice, which stays silent, when it replaces Export', async () => {
 		runExport.mockResolvedValue( { url: 'http://x/file.csv', notice: 'Fewer readers than expected.' } );
 		// As the Readers screen mounts it: a legacy root commits the notice and the run's end separately.
 		render( <ExportReadersFlow view={ VIEW } total={ 1234 } onClose={ jest.fn() } />, { legacyRoot: true } );
 		screen.getByRole( 'button', { name: 'Export' } ).focus();
 		exportClick();
-		const close = await screen.findByText( 'Close', { selector: 'button' } );
-		await waitFor( () => expect( close ).toHaveFocus() );
-		expect( document.getElementById( close.getAttribute( 'aria-describedby' ) ) ).toHaveTextContent( 'Fewer readers than expected.' );
+		const notice = await screen.findByRole( 'group', { name: 'Export notice' } );
+		await waitFor( () => expect( notice ).toHaveFocus() );
+		expect( notice ).toHaveTextContent( 'Fewer readers than expected.' );
+		// Focus reads it out, so a spoken copy would only cut across it.
+		expect( speak.mock.calls.map( ( [ message ] ) => message ) ).not.toContain( 'Fewer readers than expected.' );
 	} );
 
 	it( 'disables the form and shows progress while exporting', async () => {
@@ -159,6 +160,8 @@ describe( 'ExportReadersFlow', () => {
 		await waitFor( () => expect( runExport ).toHaveBeenCalled() );
 		fireEvent.keyDown( screen.getByRole( 'dialog' ), { key: 'Escape', code: 'Escape' } );
 		expect( onClose ).not.toHaveBeenCalled();
+		// Nor does Escape start the modal's exit animation, only for it to snap back.
+		expect( document.querySelector( '.components-modal__screen-overlay' ) ).not.toHaveClass( 'is-animating-out' );
 		// No X button that would do nothing.
 		expect( screen.queryByRole( 'button', { name: 'Close' } ) ).not.toBeInTheDocument();
 	} );

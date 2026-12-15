@@ -7,7 +7,7 @@
  * WordPress dependencies.
  */
 import { speak } from '@wordpress/a11y';
-import { useEffect, useRef, useState } from '@wordpress/element';
+import { useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { buildQueryString } from '@wordpress/url';
 import {
@@ -25,6 +25,7 @@ import { Button, Modal } from '../../../../packages/components/src';
 import { formatCount } from '../../../../packages/components/src/breadcrumbs/format-count';
 import type { View } from '../../../../packages/components/src/dataviews';
 import { runExport } from '../../../csv-export/run-export';
+import { useErrorNoticeFocus } from '../../hooks/use-error-notice-focus';
 import { viewToParams } from '../data/use-subscribers';
 
 interface ExportReadersFlowProps {
@@ -37,9 +38,6 @@ const toOptions = ( map: Record< string, string > ) => Object.entries( map ).map
 
 /** Screen readers hear progress at the start, then at most once per this many percent. */
 const ANNOUNCE_EVERY = 25;
-
-/** The server's notice, which describes the Close button that takes focus when it appears. */
-const NOTICE_ID = 'newspack-export-readers-notice';
 
 const progressText = ( percentage: number ) =>
 	sprintf(
@@ -61,18 +59,15 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 	const [ notice, setNotice ] = useState( '' );
 	// The last progress step read out, so each step updates the text but not every one is spoken.
 	const announced = useRef( 0 );
-	const closeButton = useRef< HTMLElement >( null );
+	// The notice replaces the focused Export button, so focus moves to the notice itself,
+	// which reads it out as content.
+	const {
+		wrapperProps: noticeWrapperProps,
+		registerSubmit,
+		spokenMessage,
+	} = useErrorNoticeFocus( notice, __( 'Export notice', 'newspack-plugin' ) );
 	// The PHP dialog requires a custom format; an empty one would quietly export the default.
 	const customFormatMissing = 'custom' === dateFormat && ! customFormat.trim();
-
-	// A notice replaces the focused Export button, so focus moves to Close, which reads the
-	// notice out. It waits for the run to end: the Readers screen's legacy root commits the
-	// notice first, while Close is still disabled.
-	useEffect( () => {
-		if ( notice && ! running ) {
-			closeButton.current?.focus();
-		}
-	}, [ notice, running ] );
 
 	const onProgress = ( value: number ) => {
 		setPercentage( value );
@@ -82,10 +77,11 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 		}
 	};
 
-	const start = async () => {
+	const start = async ( event?: { currentTarget: Element | null } ) => {
 		if ( ! config ) {
 			return;
 		}
+		registerSubmit( event );
 		setRunning( true );
 		setPercentage( 0 );
 		setError( '' );
@@ -139,9 +135,8 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 					</Notice>
 				) }
 				{ notice && (
-					// Silent: focus lands on Close, which the notice describes.
-					<div id={ NOTICE_ID }>
-						<Notice status="warning" isDismissible={ false } spokenMessage="">
+					<div { ...noticeWrapperProps }>
+						<Notice status="warning" isDismissible={ false } spokenMessage={ spokenMessage }>
 							{ notice }
 						</Notice>
 					</div>
@@ -187,14 +182,7 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 				) }
 				{ running && <p>{ progressText( percentage ) }</p> }
 				<HStack spacing={ 2 } justify="flex-end">
-					<Button
-						ref={ closeButton }
-						variant={ notice ? 'primary' : 'tertiary' }
-						size="compact"
-						disabled={ running }
-						aria-describedby={ notice ? NOTICE_ID : undefined }
-						onClick={ onClose }
-					>
+					<Button variant={ notice ? 'primary' : 'tertiary' } size="compact" disabled={ running } onClick={ onClose }>
 						{ notice ? __( 'Close', 'newspack-plugin' ) : __( 'Cancel', 'newspack-plugin' ) }
 					</Button>
 					{ ! notice && (
