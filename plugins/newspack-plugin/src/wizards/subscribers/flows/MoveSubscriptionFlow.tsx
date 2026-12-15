@@ -26,7 +26,7 @@ import { Button, Notice, SearchableSelectControl } from '@wordpress/ui';
  */
 import { AccountCard, AccountCompare, AccountDialog, accountContents } from './AccountDialog';
 import type { ReaderRef } from './ChangeEmailFlow';
-import type { AccountActions, ApiError, EmailCheck } from '../types';
+import type { AccountActions, AccountSummary, ApiError, EmailCheck } from '../types';
 import type { ReactNode } from 'react';
 
 // The shortest search the picker sends.
@@ -71,6 +71,7 @@ export default function MoveSubscriptionFlow( {
 	const [ search, setSearch ] = useState( '' );
 	const [ readers, setReaders ] = useState< TargetItem[] >( [] );
 	const [ check, setCheck ] = useState< EmailCheck | null >( null );
+	const [ checkFailed, setCheckFailed ] = useState( false );
 	const [ busy, setBusy ] = useState( false );
 	const [ error, setError ] = useState( '' );
 	const setSearchDebounced = useDebounce( setSearch, 300 );
@@ -101,9 +102,12 @@ export default function MoveSubscriptionFlow( {
 	}, [ search, actions, from.id ] );
 
 	// The email check from the current reader's side says whether the picked
-	// account is empty, and how many orders stay behind.
+	// account is empty, and how many orders stay behind. The move doesn't need
+	// it: the check refuses staff and some emails that a move accepts, so a
+	// failed check falls back to what the dialog already knows.
 	useEffect( () => {
 		setCheck( null );
+		setCheckFailed( false );
 		if ( ! chosen ) {
 			return;
 		}
@@ -111,7 +115,7 @@ export default function MoveSubscriptionFlow( {
 		actions
 			.checkEmail( from.id, chosen.email )
 			.then( result => ! cancelled && setCheck( result ) )
-			.catch( () => {} );
+			.catch( () => ! cancelled && setCheckFailed( true ) );
 		return () => {
 			cancelled = true;
 		};
@@ -147,7 +151,17 @@ export default function MoveSubscriptionFlow( {
 			{ rest ? `, ${ rest }` : '' }
 		</>
 	);
+	const known = ( reader: ReaderRef ): AccountSummary => ( {
+		...reader,
+		orders: 0,
+		subscriptions: 0,
+		cards: 0,
+		plan: '',
+		card: null,
+	} );
 	const holder = check?.account;
+	const fromAccount = check?.reader;
+	const showsSummary = !! chosen && ! isEmpty && ( !! holder || checkFailed );
 
 	return (
 		<AccountDialog
@@ -188,7 +202,7 @@ export default function MoveSubscriptionFlow( {
 					<Button variant="minimal" size="compact" disabled={ busy } onClick={ onBack || onClose }>
 						{ onBack ? __( 'Back', 'newspack-plugin' ) : __( 'Cancel', 'newspack-plugin' ) }
 					</Button>
-					<Button size="compact" loading={ busy } disabled={ busy || ! check || isEmpty } onClick={ move }>
+					<Button size="compact" loading={ busy } disabled={ busy || ! chosen || isEmpty } onClick={ move }>
 						{ __( 'Move Subscription', 'newspack-plugin' ) }
 					</Button>
 				</>
@@ -208,14 +222,14 @@ export default function MoveSubscriptionFlow( {
 				onInputValueChange={ setSearchDebounced }
 				popupWidth="anchor"
 			/>
-			{ chosen && check && holder && ! isEmpty && (
+			{ chosen && showsSummary && (
 				<>
 					<AccountCompare
 						receiver="second"
 						first={
 							<AccountCard
 								label={ __( 'From', 'newspack-plugin' ) }
-								account={ check.reader }
+								account={ fromAccount || known( from ) }
 								isCurrent
 								rows={ [
 									{ term: __( 'Sign-in email', 'newspack-plugin' ), value: from.email },
@@ -223,7 +237,7 @@ export default function MoveSubscriptionFlow( {
 										term: __( 'On the account', 'newspack-plugin' ),
 										value: withPlan(
 											<del className="newspack-subscribers__email-old">{ subscription.plan }</del>,
-											accountContents( check.reader, { skipPlan: true } )
+											fromAccount ? accountContents( fromAccount, { skipPlan: true } ) : ''
 										),
 									},
 								] }
@@ -232,14 +246,16 @@ export default function MoveSubscriptionFlow( {
 						second={
 							<AccountCard
 								label={ __( 'To', 'newspack-plugin' ) }
-								account={ holder }
+								account={ holder || known( { id: Number( chosen.value ), name: chosen.name, email: chosen.email } ) }
 								rows={ [
-									{ term: __( 'Sign-in email', 'newspack-plugin' ), value: holder.email },
+									{ term: __( 'Sign-in email', 'newspack-plugin' ), value: holder?.email || chosen.email },
 									{
 										term: __( 'On the account', 'newspack-plugin' ),
 										value: withPlan(
 											<ins className="newspack-subscribers__email-new">{ subscription.plan }</ins>,
-											[ holder.plan, accountContents( holder, { skipPlan: true } ) ].filter( Boolean ).join( ', ' )
+											holder
+												? [ holder.plan, accountContents( holder, { skipPlan: true } ) ].filter( Boolean ).join( ', ' )
+												: ''
 										),
 									},
 								] }
