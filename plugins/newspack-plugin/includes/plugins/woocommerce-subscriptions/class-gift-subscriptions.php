@@ -50,7 +50,7 @@ final class Gift_Subscriptions {
 	const EMAIL_OPENED          = 'gift-subscription-opened';
 	const EMAIL_ENDING          = 'gift-subscription-ending';
 	const ENDING_ACTION         = 'newspack_gift_subscription_ending';
-	const ENDING_ACTION_GROUP   = 'newspack';
+	const ACTION_GROUP          = 'newspack';
 	const ENDING_EMAIL_DAYS     = 7;
 	const ENDING_RETRY_DELAY    = 6 * HOUR_IN_SECONDS;
 	const META_ENDING_SENT      = '_newspack_gift_ending_sent';
@@ -300,8 +300,8 @@ final class Gift_Subscriptions {
 			return 0;
 		}
 		$args = [ (int) $subscription->get_id() ];
-		\as_unschedule_all_actions( self::ENDING_ACTION, $args, self::ENDING_ACTION_GROUP );
-		\as_unschedule_all_actions( self::ENDING_ACTION, array_merge( $args, [ true ] ), self::ENDING_ACTION_GROUP );
+		\as_unschedule_all_actions( self::ENDING_ACTION, $args, self::ACTION_GROUP );
+		\as_unschedule_all_actions( self::ENDING_ACTION, array_merge( $args, [ true ] ), self::ACTION_GROUP );
 		$end = (int) $subscription->get_time( 'end' );
 		if ( ! self::is_gift( $subscription ) || ! $end ) {
 			return 0;
@@ -310,7 +310,7 @@ final class Gift_Subscriptions {
 		if ( $send_time <= time() ) {
 			return 0;
 		}
-		\as_schedule_single_action( $send_time, self::ENDING_ACTION, $args, self::ENDING_ACTION_GROUP );
+		\as_schedule_single_action( $send_time, self::ENDING_ACTION, $args, self::ACTION_GROUP );
 		return $send_time;
 	}
 
@@ -376,7 +376,7 @@ final class Gift_Subscriptions {
 			$subscription->delete_meta_data( self::META_ENDING_SENT );
 			$subscription->save();
 			if ( ! $is_retry && function_exists( 'as_schedule_single_action' ) ) {
-				\as_schedule_single_action( time() + self::ENDING_RETRY_DELAY, self::ENDING_ACTION, [ (int) $subscription->get_id(), true ], self::ENDING_ACTION_GROUP );
+				\as_schedule_single_action( time() + self::ENDING_RETRY_DELAY, self::ENDING_ACTION, [ (int) $subscription->get_id(), true ], self::ACTION_GROUP );
 			}
 			return false;
 		}
@@ -3042,7 +3042,7 @@ final class Gift_Subscriptions {
 	public static function prepare_paid_gifts( $order_id ): void {
 		foreach ( self::get_unopened_order_gifts( (int) $order_id ) as $subscription ) {
 			if ( function_exists( 'as_unschedule_all_actions' ) ) {
-				\as_unschedule_all_actions( self::UNPAID_ACTION, [ (int) $subscription->get_id() ], self::ENDING_ACTION_GROUP );
+				\as_unschedule_all_actions( self::UNPAID_ACTION, [ (int) $subscription->get_id() ], self::ACTION_GROUP );
 			}
 			if ( ! $subscription->get_meta( self::META_PAID ) ) {
 				$subscription->update_meta_data( self::META_PAID, time() );
@@ -3120,8 +3120,8 @@ final class Gift_Subscriptions {
 		$created = $order->get_date_created();
 		$from    = $created ? $created->getTimestamp() : time();
 		$args    = [ (int) $subscription->get_id() ];
-		\as_unschedule_all_actions( self::UNPAID_ACTION, $args, self::ENDING_ACTION_GROUP );
-		\as_schedule_single_action( $from + self::UNPAID_DAYS * DAY_IN_SECONDS, self::UNPAID_ACTION, $args, self::ENDING_ACTION_GROUP );
+		\as_unschedule_all_actions( self::UNPAID_ACTION, $args, self::ACTION_GROUP );
+		\as_schedule_single_action( $from + self::UNPAID_DAYS * DAY_IN_SECONDS, self::UNPAID_ACTION, $args, self::ACTION_GROUP );
 	}
 
 	/**
@@ -3248,8 +3248,8 @@ final class Gift_Subscriptions {
 		$send_at = (int) $subscription->get_meta( self::META_SEND_AT );
 		if ( self::DELIVERY_SCHEDULED === $delivery && $send_at > time() && function_exists( 'as_schedule_single_action' ) ) {
 			$args = [ (int) $subscription->get_id() ];
-			if ( ! \as_next_scheduled_action( self::SEND_ACTION, $args, self::ENDING_ACTION_GROUP ) ) {
-				\as_schedule_single_action( $send_at, self::SEND_ACTION, $args, self::ENDING_ACTION_GROUP );
+			if ( ! \as_next_scheduled_action( self::SEND_ACTION, $args, self::ACTION_GROUP ) ) {
+				\as_schedule_single_action( $send_at, self::SEND_ACTION, $args, self::ACTION_GROUP );
 			}
 			return true;
 		}
@@ -3316,7 +3316,7 @@ final class Gift_Subscriptions {
 			return true;
 		}
 		if ( (int) $attempt < self::SEND_RETRY_LIMIT && function_exists( 'as_schedule_single_action' ) ) {
-			\as_schedule_single_action( time() + self::SEND_RETRY_DELAY, self::SEND_ACTION, [ (int) $subscription->get_id(), (int) $attempt + 1 ], self::ENDING_ACTION_GROUP );
+			\as_schedule_single_action( time() + self::SEND_RETRY_DELAY, self::SEND_ACTION, [ (int) $subscription->get_id(), (int) $attempt + 1 ], self::ACTION_GROUP );
 		}
 		return false;
 	}
@@ -3356,8 +3356,8 @@ final class Gift_Subscriptions {
 		}
 		foreach ( self::REMINDER_DAYS as $days ) {
 			$args = [ (int) $subscription->get_id(), $days ];
-			\as_unschedule_all_actions( self::REMINDER_ACTION, $args, self::ENDING_ACTION_GROUP );
-			\as_schedule_single_action( $from + $days * DAY_IN_SECONDS, self::REMINDER_ACTION, $args, self::ENDING_ACTION_GROUP );
+			\as_unschedule_all_actions( self::REMINDER_ACTION, $args, self::ACTION_GROUP );
+			\as_schedule_single_action( $from + $days * DAY_IN_SECONDS, self::REMINDER_ACTION, $args, self::ACTION_GROUP );
 		}
 	}
 
@@ -3387,12 +3387,12 @@ final class Gift_Subscriptions {
 			return;
 		}
 		$id = (int) $subscription->get_id();
-		\as_unschedule_all_actions( self::SEND_ACTION, [ $id ], self::ENDING_ACTION_GROUP );
+		\as_unschedule_all_actions( self::SEND_ACTION, [ $id ], self::ACTION_GROUP );
 		for ( $attempt = 1; $attempt <= self::SEND_RETRY_LIMIT; $attempt++ ) {
-			\as_unschedule_all_actions( self::SEND_ACTION, [ $id, $attempt ], self::ENDING_ACTION_GROUP );
+			\as_unschedule_all_actions( self::SEND_ACTION, [ $id, $attempt ], self::ACTION_GROUP );
 		}
 		foreach ( self::REMINDER_DAYS as $days ) {
-			\as_unschedule_all_actions( self::REMINDER_ACTION, [ $id, $days ], self::ENDING_ACTION_GROUP );
+			\as_unschedule_all_actions( self::REMINDER_ACTION, [ $id, $days ], self::ACTION_GROUP );
 		}
 	}
 

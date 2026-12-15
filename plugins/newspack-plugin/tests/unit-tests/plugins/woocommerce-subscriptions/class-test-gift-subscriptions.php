@@ -4540,7 +4540,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 * @return int|false
 	 */
 	private function get_ending_email_time( WC_Subscription $gift ) {
-		return as_next_scheduled_action( Gift_Subscriptions::ENDING_ACTION, [ $gift->get_id() ], Gift_Subscriptions::ENDING_ACTION_GROUP );
+		return as_next_scheduled_action( Gift_Subscriptions::ENDING_ACTION, [ $gift->get_id() ], Gift_Subscriptions::ACTION_GROUP );
 	}
 
 	/**
@@ -4592,11 +4592,11 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertFalse( Gift_Subscriptions::send_ending_email( $gift->get_id() ) );
 		$retry = [ $gift->get_id(), true ];
-		$this->assertEqualsWithDelta( time() + 6 * HOUR_IN_SECONDS, as_next_scheduled_action( Gift_Subscriptions::ENDING_ACTION, $retry, Gift_Subscriptions::ENDING_ACTION_GROUP ), 5 );
+		$this->assertEqualsWithDelta( time() + 6 * HOUR_IN_SECONDS, as_next_scheduled_action( Gift_Subscriptions::ENDING_ACTION, $retry, Gift_Subscriptions::ACTION_GROUP ), 5 );
 
-		as_unschedule_all_actions( Gift_Subscriptions::ENDING_ACTION, $retry, Gift_Subscriptions::ENDING_ACTION_GROUP );
+		as_unschedule_all_actions( Gift_Subscriptions::ENDING_ACTION, $retry, Gift_Subscriptions::ACTION_GROUP );
 		$this->assertFalse( Gift_Subscriptions::send_ending_email( $gift->get_id(), true ) );
-		$this->assertFalse( as_next_scheduled_action( Gift_Subscriptions::ENDING_ACTION, $retry, Gift_Subscriptions::ENDING_ACTION_GROUP ), 'Only once.' );
+		$this->assertFalse( as_next_scheduled_action( Gift_Subscriptions::ENDING_ACTION, $retry, Gift_Subscriptions::ACTION_GROUP ), 'Only once.' );
 		remove_filter( 'pre_wp_mail', '__return_false' );
 
 		$this->assertTrue( Gift_Subscriptions::send_ending_email( $gift->get_id(), true ) );
@@ -5630,7 +5630,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 * @return int|false
 	 */
 	private function next_action( string $hook, array $args ) {
-		return as_next_scheduled_action( $hook, $args, Gift_Subscriptions::ENDING_ACTION_GROUP );
+		return as_next_scheduled_action( $hook, $args, Gift_Subscriptions::ACTION_GROUP );
 	}
 
 	/**
@@ -6551,10 +6551,10 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertTrue( $young->get_parent()->has_status( 'pending' ) );
 		$this->assertEqualsWithDelta(
 			$young->get_parent()->get_date_created()->getTimestamp() + 7 * DAY_IN_SECONDS,
-			as_next_scheduled_action( Gift_Subscriptions::UNPAID_ACTION, [ $young->get_id() ], Gift_Subscriptions::ENDING_ACTION_GROUP ),
+			as_next_scheduled_action( Gift_Subscriptions::UNPAID_ACTION, [ $young->get_id() ], Gift_Subscriptions::ACTION_GROUP ),
 			5
 		);
-		as_unschedule_all_actions( Gift_Subscriptions::UNPAID_ACTION, [ $young->get_id() ], Gift_Subscriptions::ENDING_ACTION_GROUP );
+		as_unschedule_all_actions( Gift_Subscriptions::UNPAID_ACTION, [ $young->get_id() ], Gift_Subscriptions::ACTION_GROUP );
 	}
 
 	/**
@@ -6587,11 +6587,11 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		);
 		Gift_Subscriptions::mark_gift( $subscription );
 		$args = [ $subscription->get_id() ];
-		$this->assertEqualsWithDelta( $order->get_date_created()->getTimestamp() + 7 * DAY_IN_SECONDS, as_next_scheduled_action( Gift_Subscriptions::UNPAID_ACTION, $args, Gift_Subscriptions::ENDING_ACTION_GROUP ), 5 );
+		$this->assertEqualsWithDelta( $order->get_date_created()->getTimestamp() + 7 * DAY_IN_SECONDS, as_next_scheduled_action( Gift_Subscriptions::UNPAID_ACTION, $args, Gift_Subscriptions::ACTION_GROUP ), 5 );
 
 		$order->data['status'] = 'processing';
 		Gift_Subscriptions::prepare_paid_gifts( $order->get_id() );
-		$this->assertFalse( as_next_scheduled_action( Gift_Subscriptions::UNPAID_ACTION, $args, Gift_Subscriptions::ENDING_ACTION_GROUP ) );
+		$this->assertFalse( as_next_scheduled_action( Gift_Subscriptions::UNPAID_ACTION, $args, Gift_Subscriptions::ACTION_GROUP ) );
 	}
 
 	/**
