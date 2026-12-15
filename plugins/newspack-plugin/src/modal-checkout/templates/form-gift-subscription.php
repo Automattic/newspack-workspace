@@ -94,12 +94,12 @@ $allowed_tags = [
 						<strong><?php esc_html_e( 'Send now', 'newspack-plugin' ); ?></strong>
 					</label>
 					<label class="newspack-ui__input-card">
-						<input type="radio" name="newspack_gift_delivery" value="date" aria-describedby="newspack_gift_delivery_date_help" />
+						<input type="radio" name="newspack_gift_delivery" value="date" />
 						<strong><?php esc_html_e( 'Send on a date', 'newspack-plugin' ); ?></strong>
 						<span id="newspack_gift_delivery_date_help" class="newspack-ui__helper-text"><?php esc_html_e( 'We’ll email them that morning.', 'newspack-plugin' ); ?></span>
 					</label>
 					<label class="newspack-ui__input-card">
-						<input type="radio" name="newspack_gift_delivery" value="self" aria-describedby="newspack_gift_delivery_self_help" />
+						<input type="radio" name="newspack_gift_delivery" value="self" />
 						<strong><?php esc_html_e( 'I’ll give it myself', 'newspack-plugin' ); ?></strong>
 						<span id="newspack_gift_delivery_self_help" class="newspack-ui__helper-text"><?php esc_html_e( 'We won’t email them. You’ll get a link to give them yourself.', 'newspack-plugin' ); ?></span>
 					</label>
