@@ -14,6 +14,7 @@ import { render, act, screen, fireEvent, waitFor } from '@testing-library/react'
  * WordPress dependencies
  */
 import { createReduxStore, register } from '@wordpress/data';
+import { SearchableSelectControl } from '@wordpress/ui';
 import apiFetch from '@wordpress/api-fetch';
 
 /**
@@ -22,7 +23,7 @@ import apiFetch from '@wordpress/api-fetch';
 import PersonProfile from '../screens/PersonProfile';
 import MoveSubscriptionFlow from './MoveSubscriptionFlow';
 import ChangeEmailFlow from './ChangeEmailFlow';
-import { AccountDialogRoot } from './AccountDialog';
+import { AccountDialog, AccountDialogRoot } from './AccountDialog';
 
 jest.mock( '@wordpress/api-fetch', () => jest.fn() );
 jest.mock( '@wordpress/a11y', () => ( { speak: jest.fn() } ) );
@@ -159,6 +160,7 @@ describe( 'merging from a Possible duplicate row', () => {
 describe( 'moving a subscription', () => {
 	const FROM = { id: 3, name: 'Robin Old', email: 'robin@old.test' };
 	const TO = { id: 4, name: 'Robin Staff', email: 'robin@staff.test' };
+	const PERMISSION_WARNING = `${ TO.name } has no orders, subscriptions or saved cards. An administrator can merge it into ${ FROM.name } instead, so their orders and saved card stay on one account.`;
 
 	const renderMove = actions => {
 		const onMergeInstead = jest.fn();
@@ -230,6 +232,7 @@ describe( 'moving a subscription', () => {
 		await waitFor( () => expect( checkEmail ).toHaveBeenCalled() );
 
 		expect( screen.queryByRole( 'button', { name: 'Merge Accounts Instead' } ) ).not.toBeInTheDocument();
+		expect( screen.getAllByText( PERMISSION_WARNING )[ 0 ] ).toBeInTheDocument();
 		const move = screen.getByRole( 'button', { name: 'Move Subscription' } );
 		expect( move ).toBeEnabled();
 		await act( async () => {
@@ -408,7 +411,7 @@ describe( 'changing an email', () => {
 		[ 'unused', { state: 'unused', billingSubscriptions: 0, reader: summary( READER ) }, 'No other account uses this email.' ],
 		[ 'empty', emptyCheck(), 'An empty account already uses this email.' ],
 		[ 'has-history', historyCheck(), 'This email belongs to another account with its own history.' ],
-	] )( 'announces a %s check while focus stays in the field', async ( _, result, outcome ) => {
+	] )( 'announces the %s result while focus stays in the field', async ( _, result, outcome ) => {
 		const checkEmail = jest.fn().mockResolvedValue( result );
 		await act( async () => {
 			renderChange( {}, { checkEmail, changeEmail: jest.fn() } );
@@ -439,6 +442,25 @@ describe( 'changing an email', () => {
 		} );
 		expect( changeEmail ).toHaveBeenCalled();
 		expect( field ).toBeDisabled();
+	} );
+
+	it( 'commits a free email on Enter after a failed check, without waiting for the next check', async () => {
+		const checkEmail = jest
+			.fn()
+			.mockRejectedValueOnce( { message: 'The email couldn’t be checked. Try again.' } )
+			.mockResolvedValueOnce( { state: 'unused', billingSubscriptions: 0, reader: summary( READER ) } );
+		const changeEmail = jest.fn().mockResolvedValue( { email: 'casey@free.test', deletedUserId: 0 } );
+		await act( async () => {
+			renderChange( {}, { checkEmail, changeEmail } );
+		} );
+
+		const field = await typeEmail( 'casey@free.test' );
+		expect( await screen.findByText( 'The email couldn’t be checked. Try again.' ) ).toBeInTheDocument();
+		await act( async () => {
+			fireEvent.submit( field.closest( 'form' ) );
+		} );
+		expect( checkEmail ).toHaveBeenCalledTimes( 2 );
+		expect( changeEmail ).toHaveBeenCalledWith( READER.id, 'casey@free.test', 0 );
 	} );
 
 	it( 'keeps the close button under an empty account’s comparison, and drops it while the merge runs', async () => {
@@ -485,5 +507,27 @@ describe( 'changing an email', () => {
 		expect( merge ).toHaveAttribute( 'aria-disabled', 'true' );
 		expect( merge ).not.toBeDisabled();
 		expect( merge ).toHaveFocus();
+	} );
+} );
+
+describe( 'a new step in the account dialog', () => {
+	it( 'takes focus to the title, not to a picker’s hidden input', async () => {
+		const reader = { value: 4, label: 'Robin Staff' };
+		const Step = ( { step } ) => (
+			<AccountDialogRoot open onClose={ () => {} }>
+				<AccountDialog title="Move subscription" step={ step } footer={ null }>
+					{ 'pick' === step && (
+						<SearchableSelectControl label="Move to" items={ [ reader ] } value={ reader } onValueChange={ () => {} } />
+					) }
+				</AccountDialog>
+			</AccountDialogRoot>
+		);
+		const { rerender } = render( <Step step="check" /> );
+		await act( async () => {
+			rerender( <Step step="pick" /> );
+		} );
+
+		expect( document.querySelector( 'input[aria-hidden="true"]' ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'heading', { name: 'Move subscription' } ) ).toHaveFocus();
 	} );
 } );
