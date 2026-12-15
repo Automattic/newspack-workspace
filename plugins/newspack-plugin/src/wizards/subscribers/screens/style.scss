@@ -351,10 +351,6 @@
 	@media ( max-width: wp-breakpoints.$break-small ) {
 		transform: rotate(90deg);
 
-		[dir="rtl"] & {
-			transform: rotate(-90deg);
-		}
-
 		&:empty {
 			display: none;
 		}
