@@ -316,8 +316,8 @@ class Edit extends Component< HomepageArticlesProps > {
 						numberOfItems={ postsToShow }
 						onNumberOfItemsChange={ ( _postsToShow?: number ) => setAttributes( { postsToShow: _postsToShow || 1 } ) }
 						specificMode={ specificMode }
-						onSpecificModeChange={ () => setAttributes( { specificMode: true, contextualMode: false } ) }
-						onLoopModeChange={ () => setAttributes( { specificMode: false, contextualMode: false } ) }
+						onSpecificModeChange={ () => setAttributes( { specificMode: true, contextualMode: false, showPageNumbers: false } ) }
+						onLoopModeChange={ () => setAttributes( { specificMode: false, contextualMode: false, showPageNumbers: false } ) }
 						contextualMode={ contextualMode }
 						onContextualModeChange={ () => setAttributes( { specificMode: false, contextualMode: true, hideOnPaged: true } ) }
 						enableContextual={ isTemplateEditor }

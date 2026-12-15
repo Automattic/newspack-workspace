@@ -242,6 +242,14 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 
 		$hidden = newspack_blocks_render_block_homepage_articles( self::render_attributes( [ 'hideOnPaged' => true ] ) );
 		$kept   = Newspack_Blocks_Contextual_Query::hides_on_paged(
+			self::contextual_attributes(
+				[
+					'hideOnPaged'     => true,
+					'showPageNumbers' => true,
+				]
+			)
+		);
+		$stale  = Newspack_Blocks_Contextual_Query::hides_on_paged(
 			[
 				'hideOnPaged'     => true,
 				'showPageNumbers' => true,
@@ -250,6 +258,7 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 
 		$this->assertSame( '', $hidden );
 		$this->assertFalse( $kept );
+		$this->assertTrue( $stale, 'A page numbers flag left from Contextual mode does not stop a Dynamic block hiding.' );
 	}
 
 	/**

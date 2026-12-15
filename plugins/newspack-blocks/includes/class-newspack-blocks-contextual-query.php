@@ -361,14 +361,24 @@ class Newspack_Blocks_Contextual_Query {
 	}
 
 	/**
-	 * Whether a block is left out of page 2 and later. A block with page
-	 * numbers always shows, so readers can move between pages.
+	 * Whether a block is left out of page 2 and later. A contextual block with
+	 * page numbers always shows, so readers can move between pages.
 	 *
 	 * @param array $attributes Block attributes.
 	 * @return bool
 	 */
 	public static function hides_on_paged( $attributes ) {
-		return ! empty( $attributes['hideOnPaged'] ) && empty( $attributes['showPageNumbers'] );
+		return ! empty( $attributes['hideOnPaged'] ) && ! self::shows_page_numbers( $attributes );
+	}
+
+	/**
+	 * Whether a block renders page numbers, which only contextual blocks do.
+	 *
+	 * @param array $attributes Block attributes.
+	 * @return bool
+	 */
+	public static function shows_page_numbers( $attributes ) {
+		return self::is_contextual( $attributes ) && ! empty( $attributes['showPageNumbers'] );
 	}
 
 	/**
