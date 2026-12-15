@@ -266,8 +266,10 @@ class Readers_CSV_Exporter extends Subscription_Rows_Exporter {
 
 		$this->prime_users( $slice );
 		$filters       = $this->filters();
-		$has_inclusion = Subscribers_Filters::has_inclusion_filter( $this->list_params, $this->export_config );
-		$print_only    = $this->is_print_only();
+		$print_only = $this->is_print_only();
+		// "Print subscriptions only" asks for a kind of subscription too, though
+		// it's an export option rather than one of the screen's filters.
+		$has_inclusion = Subscribers_Filters::has_inclusion_filter( $this->list_params ) || $print_only;
 		$holdings      = [];
 		foreach ( $slice as $user_id ) {
 			// Deleted since step 1.
