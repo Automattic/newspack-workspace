@@ -199,14 +199,27 @@ final class Image_Renditions {
 	/**
 	 * The narrowest rendition of an attachment that still covers a width.
 	 *
-	 * Reads the attachment's own metadata, so the sizes considered are the ones this site has
-	 * on disk. Four things keep a size out. A size the registry marks hard-cropped is a
+	 * Reads the attachment's own metadata, so the sizes considered are the ones this site
+	 * records. Two things stop the pick before any size is weighed: a `src` naming none of the
+	 * attachment's files, which means the class and the file describe different pictures, and a
+	 * full-size GIF, whose renditions are all stills.
+	 *
+	 * Four things keep a size out. A size the registry marks hard-cropped is a
 	 * different picture, so it is passed over whatever its proportions; where the registry has
 	 * forgotten a size, proportions are all there is to go on, and a drift wider than the
 	 * rounding says the same thing. A size in another file format than the one the markup
 	 * carries is passed over too: mail clients differ on which formats they render, and a send
 	 * is never re-rendered, so this is no place to change format. And no size wider than the
 	 * file the markup already carries is considered, so the pass only ever narrows.
+	 *
+	 * The URL is built from the markup's own `src`, by swapping in the chosen size's file name,
+	 * and its dimensions are read from the metadata. `wp_get_attachment_image_src()` would be
+	 * the obvious way to ask, and it is the wrong one here, because sites filter it: Jetpack's
+	 * image CDN answers with a CDN URL that it then leaves alone, which on a tested render sent
+	 * a heavier file than no pass at all, and `Newspack_Image_Credits` answers with a
+	 * placeholder for an uncredited image, which sends a different picture. Swapping the file
+	 * name keeps whatever host the page was rendered with, an offload plugin's included, and
+	 * leaves a CDN to resize a local URL the way it already does in `the_content`.
 	 *
 	 * Where nothing covers the target the widest remaining size is the answer, which for the
 	 * blocks this runs on is the file the markup already carries; it comes back all the same,
@@ -216,12 +229,24 @@ final class Image_Renditions {
 	 * @param int    $target        Width in px the file has to cover.
 	 * @param string $current_src   The `src` the markup carries, which bounds the pick.
 	 * @return array{url:string,width:int,height:int}|null The rendition, or null when the
-	 *                                                     attachment carries no usable image
-	 *                                                     or the pick is not on disk.
+	 *                                                     attachment carries no usable image,
+	 *                                                     the `src` names none of its files,
+	 *                                                     or the pick has no file behind it.
 	 */
 	private static function rendition( int $attachment_id, int $target, string $current_src ): ?array {
 		$meta = \wp_get_attachment_metadata( $attachment_id );
 		if ( ! is_array( $meta ) ) {
+			return null;
+		}
+
+		if ( ! \wp_image_file_matches_image_meta( $current_src, $meta, $attachment_id ) ) {
+			// The `src` names none of this attachment's files, so the id in the class and the
+			// file on the page describe different pictures. That happens when an image is
+			// cropped in the media library after it was inserted, which leaves the newsletter
+			// naming the file it was saved with, and when markup carrying a `wp-image-<id>`
+			// class is pasted in from another site, where the id resolves to whatever this
+			// site holds at that number. Swapping a file on either would send a photo the
+			// editor never showed, so the pick is refused and the markup keeps its own file.
 			return null;
 		}
 
@@ -239,6 +264,19 @@ final class Image_Renditions {
 
 		$candidates = [ 'full' => $full_width ];
 		$files      = [ 'full' => self::basename( (string) ( $meta['file'] ?? '' ) ) ];
+		$heights    = [ 'full' => $full_height ];
+		$virtual    = [ 'full' => ! empty( $meta['virtual'] ) ];
+
+		if ( 'gif' === $format && $files['full'] === self::basename( $current_src ) ) {
+			// WordPress flattens an animated GIF into one frame when it generates the
+			// intermediate sizes, so every rendition of this file holds a still. Core makes the
+			// same trade in `wp_calculate_image_srcset()`, which generates no `srcset` at all
+			// for a full-size GIF. The extension is all there is to read here, so this gives up
+			// the saving on static GIFs too, and an animation surviving the send is worth more
+			// than the bytes.
+			return null;
+		}
+
 		foreach ( (array) ( $meta['sizes'] ?? [] ) as $slug => $size ) {
 			$width  = (int) ( $size['width'] ?? 0 );
 			$height = (int) ( $size['height'] ?? 0 );
@@ -260,6 +298,8 @@ final class Image_Renditions {
 			}
 			$candidates[ $slug ] = $width;
 			$files[ $slug ]      = $file;
+			$heights[ $slug ]    = $height;
+			$virtual[ $slug ]    = ! empty( $size['virtual'] );
 		}
 
 		$candidates = self::no_wider_than_current( $candidates, $files, $current_src );
@@ -278,21 +318,25 @@ final class Image_Renditions {
 			}
 		}
 
-		$src = \wp_get_attachment_image_src( $attachment_id, $chosen );
-		if ( ! is_array( $src ) || ! is_string( $src[0] ?? null ) || (int) ( $src[1] ?? 0 ) < 1 || (int) ( $src[2] ?? 0 ) < 1 ) {
+		$url    = self::swap_basename( $current_src, $files[ $chosen ] );
+		$height = (int) ( $heights[ $chosen ] ?? 0 );
+		if ( '' === $url || $height < 1 ) {
 			return null;
 		}
-		if ( self::missing_locally( $src[0] ) ) {
-			// Metadata records a size this site no longer has on disk, which a pruned media
-			// library or a half-finished regenerate leaves behind. The file the markup carries
-			// is the one known to be served, so the image is left on it.
+		if ( empty( $virtual[ $chosen ] ) && self::missing_locally( $url ) ) {
+			// Metadata records a size this site has no file for, which a pruned media library
+			// or a half-finished regenerate leaves behind. The file the markup carries is the
+			// one known to be served, so the image is left on it. A size the metadata marks
+			// `virtual` is exempt: WP Cloud lists its sub-sizes without writing them to disk
+			// and serves them on request, so a disk test there rejects every pick and turns
+			// this pass off on the whole site.
 			return null;
 		}
 
 		return [
-			'url'    => $src[0],
-			'width'  => (int) $src[1],
-			'height' => (int) $src[2],
+			'url'    => $url,
+			'width'  => $candidates[ $chosen ],
+			'height' => $height,
 		];
 	}
 
@@ -332,6 +376,29 @@ final class Image_Renditions {
 				return $width <= $ceiling;
 			}
 		);
+	}
+
+	/**
+	 * A URL pointing at a different file in the same directory.
+	 *
+	 * The query and the fragment are dropped with the old file name, because they described
+	 * the file being replaced: an image CDN's `?fit=768,432` carries the dimensions of the
+	 * rendition it was asked for, and carrying it onto another file would ask for a size that
+	 * file is not.
+	 *
+	 * @param string $url  The URL to rebase.
+	 * @param string $file The file name to put in place of the one it carries.
+	 * @return string The rebased URL, or an empty string when there is no file name to use.
+	 */
+	private static function swap_basename( string $url, string $file ): string {
+		if ( '' === $file ) {
+			return '';
+		}
+
+		$path  = (string) preg_replace( '/[?#].*$/', '', $url );
+		$slash = strrpos( $path, '/' );
+
+		return false === $slash ? $file : substr( $path, 0, $slash + 1 ) . $file;
 	}
 
 	/**

@@ -121,11 +121,18 @@ class Test_WC_Renderer_Image_Renditions extends WP_UnitTestCase {
 	public function test_density_below_one_is_read_as_one() {
 		add_filter( 'newspack_newsletters_email_image_density', fn() => 0.25 );
 
-		$id    = $this->upload();
-		$image = $this->content_image( $this->render_media_text( $id ) );
+		$id = $this->upload();
+		// Drawn at 400px the floor decides the pick. Read as 1 the target is 400 and the
+		// narrowest rendition covering it is the 768px one; honored as 0.25 the target would be
+		// 100 and the pick the 300px one, which is the blur the floor exists to refuse. At the
+		// 286px this suite draws at elsewhere, `medium` is the narrowest candidate either way,
+		// so the floor would not be the thing under test.
+		$html = Image_Renditions::downsize(
+			'<img width="400" src="' . esc_url( (string) wp_get_attachment_url( $id ) ) . '" class="wp-image-' . $id . ' size-full">'
+		);
 
-		$this->assertNotNull( $image, 'The newsletter rendered a media image.' );
-		$this->assertStringContainsString( '-300x169.jpg', $image, 'The narrowest rendition still covers the drawn width: ' . $image );
+		$this->assertStringContainsString( '-768x432.jpg', $html, 'The floor holds the pick at the drawn width: ' . $html );
+		$this->assertStringNotContainsString( '-300x169.jpg', $html, 'A density below one fetches no narrower file: ' . $html );
 	}
 
 	/**
@@ -136,18 +143,23 @@ class Test_WC_Renderer_Image_Renditions extends WP_UnitTestCase {
 	 * twice the drawn width and is passed over for the uncropped 768px rendition.
 	 */
 	public function test_cropped_rendition_is_passed_over() {
-		add_image_size( 'newspack-test-square', 600, 600, true );
+		// 640x360 holds the upload's own proportions and covers the 572px target, so it would
+		// be chosen on width alone and the proportions fallback has nothing to say about it.
+		// The size stays registered through the pass, leaving the registry's crop flag as the
+		// only thing that can keep it out.
+		add_image_size( 'newspack-test-wide-crop', 640, 360, true );
 		$id = $this->upload();
-		remove_image_size( 'newspack-test-square' );
 
 		$meta = wp_get_attachment_metadata( $id );
-		$this->assertArrayHasKey( 'newspack-test-square', $meta['sizes'], 'The square crop was generated.' );
+		$this->assertArrayHasKey( 'newspack-test-wide-crop', $meta['sizes'], 'The cropped size was generated.' );
 
 		$sized = '<img width="' . self::DRAWN_WIDTH . '" src="' . esc_url( wp_get_attachment_url( $id ) ) . '" class="wp-image-' . $id . '">';
 		$html  = Image_Renditions::downsize( $sized );
 
+		remove_image_size( 'newspack-test-wide-crop' );
+
 		$this->assertStringContainsString( '-768x432.jpg', $html, 'The uncropped rendition is chosen: ' . $html );
-		$this->assertStringNotContainsString( '-600x600.jpg', $html, 'The square crop is passed over: ' . $html );
+		$this->assertStringNotContainsString( '-640x360.jpg', $html, 'The crop is passed over: ' . $html );
 	}
 
 	/**
@@ -431,6 +443,133 @@ class Test_WC_Renderer_Image_Renditions extends WP_UnitTestCase {
 
 		$this->assertStringNotContainsString( '.webp', $html, 'The email does not change the image format: ' . $html );
 		$this->assertStringContainsString( '-1024x576.jpg', $html, 'The next rendition in the original format is served: ' . $html );
+	}
+
+	/**
+	 * A full-size animated GIF keeps its own file.
+	 *
+	 * WordPress flattens an animated GIF into one frame when it generates the intermediate
+	 * sizes, so every rendition of one holds a still and a swap would send the animation away.
+	 * The extension is all the markup carries, so this gives up the saving on static GIFs too,
+	 * which is the trade core makes in `wp_calculate_image_srcset()`.
+	 *
+	 * The fixtures carry no GIF wide enough to have renditions, so the upload's own files are
+	 * copied to GIF names and the metadata is pointed at them. The copies are what make this a
+	 * test of the guard: without a file behind the pick, the disk test would refuse it and pass
+	 * this for a reason that has nothing to do with the format.
+	 */
+	public function test_full_size_gif_is_left_alone() {
+		$id        = $this->upload();
+		$meta      = wp_get_attachment_metadata( $id );
+		$directory = dirname( (string) get_attached_file( $id ) );
+		$full      = basename( (string) $meta['file'] );
+		$copies    = [];
+
+		foreach ( [ $full, (string) $meta['sizes']['medium_large']['file'] ] as $file ) {
+			$gif = $directory . '/' . str_replace( '.jpg', '.gif', $file );
+			// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_copy -- Copies this test's own upload, under wp-content/uploads.
+			copy( $directory . '/' . $file, $gif );
+			$copies[] = $gif;
+		}
+
+		add_filter(
+			'wp_get_attachment_metadata',
+			static function ( $meta ) {
+				$meta['file'] = str_replace( '.jpg', '.gif', (string) ( $meta['file'] ?? '' ) );
+				foreach ( (array) ( $meta['sizes'] ?? [] ) as $slug => $size ) {
+					$meta['sizes'][ $slug ]['file'] = str_replace( '.jpg', '.gif', (string) ( $size['file'] ?? '' ) );
+				}
+				return $meta;
+			}
+		);
+
+		$src  = esc_url( dirname( (string) wp_get_attachment_url( $id ) ) . '/' . str_replace( '.jpg', '.gif', $full ) );
+		$html = '<img width="' . self::DRAWN_WIDTH . '" src="' . $src . '" class="wp-image-' . $id . ' size-full">';
+		$ran  = Image_Renditions::downsize( $html );
+
+		foreach ( $copies as $gif ) {
+			// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_unlink -- Removes a copy this test made, under wp-content/uploads.
+			unlink( $gif );
+		}
+
+		$this->assertSame( $html, $ran, 'The animated original is the file the email fetches.' );
+	}
+
+	/**
+	 * An image whose `src` names none of the attachment's files is left alone.
+	 *
+	 * The id in the class and the file on the page then describe different pictures, which is
+	 * what a crop made in the media library after the newsletter was saved leaves behind, and
+	 * what markup pasted in from another site carries when its `wp-image-<id>` class resolves
+	 * to an unrelated attachment here. Swapping on either would send a photo the editor never
+	 * showed.
+	 */
+	public function test_src_naming_none_of_the_attachments_files_is_left_alone() {
+		$id   = $this->upload();
+		$src  = esc_url( dirname( (string) wp_get_attachment_url( $id ) ) . '/a-different-photo.jpg' );
+		$html = '<img width="' . self::DRAWN_WIDTH . '" src="' . $src . '" class="wp-image-' . $id . ' size-full">';
+
+		$this->assertSame( $html, Image_Renditions::downsize( $html ), 'The markup keeps the file it names.' );
+	}
+
+	/**
+	 * A rendition the metadata marks `virtual` is served without a file behind it.
+	 *
+	 * WP Cloud lists an attachment's sub-sizes in the metadata without writing them to disk and
+	 * serves them on request. A disk test there rejects every pick, which turns this pass off
+	 * across the whole site, so a size carrying that flag is taken at its word and the disk
+	 * test is kept for the rest.
+	 */
+	public function test_virtual_rendition_with_no_file_is_served() {
+		$id        = $this->upload();
+		$meta      = wp_get_attachment_metadata( $id );
+		$directory = dirname( (string) get_attached_file( $id ) );
+		$absent    = $directory . '/' . $meta['sizes']['medium_large']['file'];
+
+		add_filter(
+			'wp_get_attachment_metadata',
+			static function ( $meta ) {
+				foreach ( (array) ( $meta['sizes'] ?? [] ) as $slug => $size ) {
+					$meta['sizes'][ $slug ]['virtual'] = true;
+				}
+				return $meta;
+			}
+		);
+
+		$this->assertFileExists( $absent, 'The rendition starts out on disk.' );
+		// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_unlink -- Removes one rendition of this test's own upload, under wp-content/uploads.
+		unlink( $absent );
+
+		$src  = esc_url( (string) wp_get_attachment_url( $id ) );
+		$html = Image_Renditions::downsize( '<img width="' . self::DRAWN_WIDTH . '" src="' . $src . '" class="wp-image-' . $id . ' size-full">' );
+
+		$this->assertStringContainsString( '-768x432.jpg', $html, 'The virtual rendition is served: ' . $html );
+	}
+
+	/**
+	 * The served URL is built from the markup's own `src`, not from the attachment lookup.
+	 *
+	 * Sites filter `wp_get_attachment_image_src()`. Jetpack's image CDN answers with a CDN URL
+	 * it then leaves alone, which sent a heavier file than no pass at all, and
+	 * `Newspack_Image_Credits` answers with a placeholder for an uncredited image, which sends
+	 * a different picture. Swapping the file name into the `src` keeps whatever host the page
+	 * was rendered with and leaves a CDN to resize a local URL the way it already does.
+	 */
+	public function test_rendition_url_is_not_taken_from_the_filtered_lookup() {
+		$id = $this->upload();
+
+		add_filter(
+			'wp_get_attachment_image_src',
+			static function () {
+				return [ 'https://cdn.example.org/a-filtered-answer.jpg', 768, 432 ];
+			}
+		);
+
+		$src  = esc_url( (string) wp_get_attachment_url( $id ) );
+		$html = Image_Renditions::downsize( '<img width="' . self::DRAWN_WIDTH . '" src="' . $src . '" class="wp-image-' . $id . ' size-full">' );
+
+		$this->assertStringNotContainsString( 'a-filtered-answer.jpg', $html, 'The filtered answer is not what the email fetches: ' . $html );
+		$this->assertStringContainsString( '-768x432.jpg', $html, 'The rendition is built from the markup it was given: ' . $html );
 	}
 
 	/**
