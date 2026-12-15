@@ -147,9 +147,11 @@ class WooCommerce_Products {
 				'type'          => 'boolean',
 			],
 			// Defaults to "no" on purpose: a shipping product may be merch, so print is never guessed from shipping.
+			// A new product shows every option whatever its type, so the box hides on the types it isn't saved for;
+			// otherwise a tick on a variable parent would vanish on save, while the variations carry the mark.
 			Print_Products::OPTION         => [
 				'id'            => Print_Products::META_KEY,
-				'wrapper_class' => 'hide_if_virtual',
+				'wrapper_class' => 'hide_if_virtual hide_if_variable hide_if_variable-subscription hide_if_grouped hide_if_external',
 				'label'         => __( 'Includes print delivery', 'newspack-plugin' ),
 				'description'   => __( 'Readers of this product get a printed copy. Subscription and reader exports use this to find print subscribers.', 'newspack-plugin' ),
 				'default'       => 'no',

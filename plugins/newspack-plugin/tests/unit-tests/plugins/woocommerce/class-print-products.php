@@ -260,12 +260,18 @@ class Test_Print_Products extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The option lists exactly the four shippable types, not the variable parents.
+	 * The option lists exactly the four shippable types, not the variable parents,
+	 * and the editor hides it on every type it isn't saved for. A new product shows
+	 * every option, so without the hide classes a tick on a variable parent would be
+	 * dropped on save.
 	 */
 	public function test_option_is_offered_for_exactly_the_shippable_types() {
 		$config = WooCommerce_Products::get_custom_option_config( Print_Products::OPTION );
 		$this->assertSame( [ 'simple', 'variation', 'subscription', 'subscription_variation' ], $config['product_types'] );
-		$this->assertSame( 'Readers of this product get a printed copy. Subscription and reader exports use this to find print subscribers.', $config['description'] );
+		$classes = explode( ' ', $config['wrapper_class'] );
+		foreach ( [ 'virtual', 'variable', 'variable-subscription', 'grouped', 'external' ] as $hidden_on ) {
+			$this->assertContains( 'hide_if_' . $hidden_on, $classes );
+		}
 	}
 
 	/**
