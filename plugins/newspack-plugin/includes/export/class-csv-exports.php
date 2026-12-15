@@ -669,9 +669,13 @@ final class CSV_Exports {
 							<?php \esc_html_e( 'Complimentary subscriptions grant access an admin gave for free. They are left out unless this is checked or the list is filtered to show them.', 'newspack-plugin' ); ?>
 						</p>
 					</div>
+					<?php
+					// While nothing is marked, the checkbox is also described by the warning that it exports an empty file.
+					$print_only_described_by = $id . '-print-only-desc' . ( $modal_options['printProducts']['hasAny'] ? '' : ' ' . $id . '-print-only-warning' );
+					?>
 					<div class="newspack-csv-export-modal__field">
 						<label>
-							<input type="checkbox" name="print_only" value="1" aria-describedby="<?php echo \esc_attr( $id ); ?>-print-only-desc">
+							<input type="checkbox" name="print_only" value="1" aria-describedby="<?php echo \esc_attr( $print_only_described_by ); ?>">
 							<?php \esc_html_e( 'Print subscriptions only', 'newspack-plugin' ); ?>
 						</label>
 						<p class="description" id="<?php echo \esc_attr( $id ); ?>-print-only-desc">
@@ -679,7 +683,7 @@ final class CSV_Exports {
 						</p>
 						<?php
 						if ( ! $modal_options['printProducts']['hasAny'] ) {
-							self::render_print_products_notice( $modal_options['printProducts']['unmarked'] );
+							self::render_print_products_notice( $modal_options['printProducts']['unmarked'], $id . '-print-only-warning' );
 						}
 						?>
 					</div>
@@ -732,13 +736,15 @@ final class CSV_Exports {
 	 * shipping products nobody marked, each linked to its editor. The Readers
 	 * screen's dialog shows the same notice (ExportReadersFlow).
 	 *
-	 * @param array $unmarked From Print_Products::get_unmarked_shipping_products().
+	 * @param array  $unmarked   From Print_Products::get_unmarked_shipping_products().
+	 * @param string $warning_id ID for the warning sentence, which the "Print
+	 *                           subscriptions only" checkbox names as a description.
 	 */
-	private static function render_print_products_notice( array $unmarked ): void {
+	private static function render_print_products_notice( array $unmarked, string $warning_id ): void {
 		$more = $unmarked['total'] - count( $unmarked['items'] );
 		?>
 		<div class="notice notice-warning inline newspack-csv-export-modal__print-notice">
-			<p><?php \esc_html_e( 'No subscription product is marked “Includes print delivery” yet, so “Print subscriptions only” exports an empty file.', 'newspack-plugin' ); ?></p>
+			<p id="<?php echo \esc_attr( $warning_id ); ?>"><?php \esc_html_e( 'No subscription product is marked “Includes print delivery” yet, so “Print subscriptions only” exports an empty file.', 'newspack-plugin' ); ?></p>
 			<?php if ( ! empty( $unmarked['items'] ) ) : ?>
 				<p><?php \esc_html_e( 'These subscription products ship but aren’t marked:', 'newspack-plugin' ); ?></p>
 				<ul>

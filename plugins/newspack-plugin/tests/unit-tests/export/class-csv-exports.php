@@ -401,11 +401,15 @@ class Newspack_Test_CSV_Exports extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'These subscription products ship but aren’t marked:', $modal );
 		$this->assertStringContainsString( 'Print Weekly', $modal );
 		$this->assertStringContainsString( 'href="' . esc_url( admin_url( 'post.php?post=12&action=edit' ) ) . '"', $modal );
+		// The checkbox names the warning as a description, so a screen reader hears it with the option.
+		$this->assertStringContainsString( 'aria-describedby="newspack-csv-export-modal-subscriptions-print-only-desc newspack-csv-export-modal-subscriptions-print-only-warning"', $modal );
+		$this->assertStringContainsString( '<p id="newspack-csv-export-modal-subscriptions-print-only-warning">No subscription product is marked', $modal );
 
 		wc_get_product( 12 )->update_meta_data( Print_Products::META_KEY, 'yes' );
 		Print_Products::reset_cache();
 		$modal = $this->render_subscriptions_modal();
 		$this->assertStringContainsString( 'name="print_only"', $modal );
+		$this->assertStringContainsString( 'aria-describedby="newspack-csv-export-modal-subscriptions-print-only-desc"', $modal );
 		$this->assertStringNotContainsString( 'Print Weekly', $modal );
 	}
 

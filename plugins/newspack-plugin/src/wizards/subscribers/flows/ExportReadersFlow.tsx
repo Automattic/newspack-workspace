@@ -48,6 +48,11 @@ const progressText = ( percentage: number ) =>
 		percentage
 	);
 
+// CheckboxControl gives its help text the ID `${ id }__help`, and an aria-describedby
+// passed to it replaces that reference, so the checkbox gets one only with the notice.
+const PRINT_ONLY_ID = 'newspack-export-readers-print-only';
+const PRINT_ONLY_WARNING_ID = `${ PRINT_ONLY_ID }__warning`;
+
 /**
  * Standing state: no product is marked print, so "Print subscriptions only"
  * exports an empty file. Lists the shipping products nobody marked, each
@@ -55,11 +60,11 @@ const progressText = ( percentage: number ) =>
  * (CSV_Exports::render_print_products_notice()). Silent, since it describes
  * how the site is set up rather than reporting an action.
  */
-function UnmarkedPrintProductsNotice( { unmarked }: { unmarked: NewspackPrintProducts[ 'unmarked' ] } ) {
+function UnmarkedPrintProductsNotice( { unmarked, warningId }: { unmarked: NewspackPrintProducts[ 'unmarked' ]; warningId: string } ) {
 	const more = unmarked.total - unmarked.items.length;
 	return (
 		<Notice className="newspack-subscribers__print-notice" status="warning" isDismissible={ false } spokenMessage="">
-			<p>
+			<p id={ warningId }>
 				{ __(
 					'No subscription product is marked “Includes print delivery” yet, so “Print subscriptions only” exports an empty file.',
 					'newspack-plugin'
@@ -98,6 +103,8 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 	const [ dateFormat, setDateFormat ] = useState( Object.keys( dateFormats )[ 0 ] || 'custom' );
 	const [ customFormat, setCustomFormat ] = useState( '' );
 	const [ printOnly, setPrintOnly ] = useState( false );
+	// While nothing is marked, the checkbox is also described by the warning that it exports an empty file.
+	const showPrintNotice = !! config?.printProducts && ! config.printProducts.hasAny;
 	const [ running, setRunning ] = useState( false );
 	const [ percentage, setPercentage ] = useState( 0 );
 	const [ error, setError ] = useState( '' );
@@ -226,14 +233,16 @@ export default function ExportReadersFlow( { view, total, onClose }: ExportReade
 						) }
 						<CheckboxControl
 							__nextHasNoMarginBottom
+							id={ PRINT_ONLY_ID }
 							label={ __( 'Print subscriptions only', 'newspack-plugin' ) }
 							help={ __( 'Print rows come from subscription products marked “Includes print delivery”.', 'newspack-plugin' ) }
 							checked={ printOnly }
 							onChange={ setPrintOnly }
 							disabled={ running }
+							{ ...( showPrintNotice ? { 'aria-describedby': `${ PRINT_ONLY_ID }__help ${ PRINT_ONLY_WARNING_ID }` } : {} ) }
 						/>
-						{ config?.printProducts && ! config.printProducts.hasAny && (
-							<UnmarkedPrintProductsNotice unmarked={ config.printProducts.unmarked } />
+						{ showPrintNotice && config?.printProducts && (
+							<UnmarkedPrintProductsNotice unmarked={ config.printProducts.unmarked } warningId={ PRINT_ONLY_WARNING_ID } />
 						) }
 					</>
 				) }

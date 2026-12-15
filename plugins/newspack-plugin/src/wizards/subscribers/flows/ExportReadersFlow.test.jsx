@@ -69,6 +69,9 @@ describe( 'ExportReadersFlow', () => {
 		expect( exportConfig ).toContain( 'date_format=Y-m-d' );
 		expect( exportConfig ).not.toContain( 'print_only' );
 		expect( screen.queryByText( /Includes print delivery” yet/ ) ).not.toBeInTheDocument();
+		expect( screen.getByRole( 'checkbox', { name: 'Print subscriptions only' } ) ).toHaveAccessibleDescription(
+			'Print rows come from subscription products marked “Includes print delivery”.'
+		);
 	} );
 
 	it( 'sends print_only and shows the unmarked-products notice', async () => {
@@ -91,6 +94,10 @@ describe( 'ExportReadersFlow', () => {
 		expect( screen.getByRole( 'link', { name: 'Print & Digital' } ) ).toHaveAttribute( 'href', 'http://x/wp-admin/post.php?post=12&action=edit' );
 		expect( screen.getByText( 'and 2 more' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Print rows come from subscription products marked “Includes print delivery”.' ) ).toBeInTheDocument();
+		// A screen reader hears the warning with the option, not only on reaching the notice.
+		expect( screen.getByRole( 'checkbox', { name: 'Print subscriptions only' } ) ).toHaveAccessibleDescription(
+			'Print rows come from subscription products marked “Includes print delivery”. No subscription product is marked “Includes print delivery” yet, so “Print subscriptions only” exports an empty file.'
+		);
 
 		fireEvent.click( screen.getByRole( 'checkbox', { name: 'Print subscriptions only' } ) );
 		exportClick();
