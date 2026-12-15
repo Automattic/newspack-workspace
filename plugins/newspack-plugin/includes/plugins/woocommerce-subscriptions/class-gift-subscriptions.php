@@ -645,7 +645,11 @@ final class Gift_Subscriptions {
 		if ( '' === $code || ! class_exists( 'WC_Coupon' ) ) {
 			return null;
 		}
-		$coupon = new \WC_Coupon( $code );
+		try {
+			$coupon = new \WC_Coupon( $code );
+		} catch ( \Exception $e ) {
+			return null;
+		}
 		if ( ! $coupon->get_id() || 'publish' !== $coupon->get_status() || '' === self::get_offer_label( $coupon ) ) {
 			return null;
 		}

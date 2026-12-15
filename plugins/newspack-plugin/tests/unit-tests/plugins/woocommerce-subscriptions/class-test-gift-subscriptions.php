@@ -6618,6 +6618,45 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An offer set to a coupon that was deleted is no offer, whether the coupon is gone or
+	 * WooCommerce can no longer load it, and the notice still offers to subscribe.
+	 *
+	 * @dataProvider deleted_offer_coupons
+	 *
+	 * @param array $coupons Coupons left behind.
+	 */
+	public function test_deleted_offer_coupon_is_no_offer( array $coupons ) {
+		$this->set_offer_coupon();
+		$GLOBALS['newspack_test_coupons'] = $coupons;
+		$ending                           = $this->create_opened_gift( time() + 3 * DAY_IN_SECONDS );
+		wp_set_current_user( $this->recipient_id );
+
+		$this->assertNull( Gift_Subscriptions::get_offer_coupon( wc_get_product( self::MONTHLY ), $this->recipient_id ) );
+		$markup = My_Account_Gift_Subscriptions::get_subscribe_offer_markup( $ending );
+		$this->assertStringContainsString( 'Subscribe to keep reading.', $markup );
+		$this->assertStringNotContainsString( 'coupon=', $markup );
+	}
+
+	/**
+	 * What a deleted offer coupon leaves behind.
+	 *
+	 * @return array
+	 */
+	public function deleted_offer_coupons(): array {
+		return [
+			'gone'                => [ [] ],
+			'cached but unloaded' => [
+				[
+					'save20' => [
+						'id'    => 9901,
+						'stale' => true,
+					],
+				],
+			],
+		];
+	}
+
+	/**
 	 * A coupon limited to the plan, or to the recipient's address, is offered.
 	 */
 	public function test_restricted_offer_coupon_is_offered_where_it_applies() {

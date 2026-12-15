@@ -22,10 +22,14 @@ if ( ! class_exists( 'WC_Coupon' ) ) {
 		 * Load a coupon by code or ID.
 		 *
 		 * @param string|int $code_or_id Code or ID.
+		 * @throws Exception For a coupon marked `stale`, as WooCommerce does when a cached code points at a deleted post.
 		 */
 		public function __construct( $code_or_id = '' ) {
 			foreach ( (array) ( $GLOBALS['newspack_test_coupons'] ?? [] ) as $code => $data ) {
 				if ( (string) $code === (string) $code_or_id || (int) ( $data['id'] ?? 0 ) === (int) $code_or_id ) {
+					if ( ! empty( $data['stale'] ) ) {
+						throw new Exception( 'Invalid coupon.' );
+					}
 					$this->data = array_merge(
 						[
 							'code'                        => (string) $code,
