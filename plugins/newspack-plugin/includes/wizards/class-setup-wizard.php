@@ -316,10 +316,13 @@ class Setup_Wizard extends Wizard {
 	/**
 	 * Set up initial theme mods
 	 *
-	 * @return WP_REST_Response containing info.
+	 * @return WP_REST_Response|WP_Error containing info, or an error if the theme could not be installed.
 	 */
 	public function api_starter_content_theme() {
 		$status = Starter_Content::initialize_theme();
+		if ( is_wp_error( $status ) ) {
+			return $status;
+		}
 		return rest_ensure_response( [ 'status' => $status ] );
 	}
 
@@ -461,12 +464,16 @@ class Setup_Wizard extends Wizard {
 	 * Update theme
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
-	 * @return WP_REST_Response containing info.
+	 * @return WP_REST_Response|WP_Error containing info, or an error if the theme could not be installed.
 	 */
 	public function api_update_theme_with_mods( $request ) {
 		// Set theme before updating theme mods, since a theme might be setting theme mod defaults.
-		$theme = $request['theme'];
-		Theme_Manager::install_activate_theme( $theme );
+		$theme  = $request['theme'];
+		$result = Theme_Manager::install_activate_theme( $theme );
+		// Don't switch to a theme that isn't installed, or the site is left without a working theme.
+		if ( is_wp_error( $result ) && ! empty( $theme ) && ! wp_get_theme( $theme )->exists() ) {
+			return $result;
+		}
 		// If the theme has to be installed, the set_theme_mod calls below will – for some reason – have no effect
 		// If there's a switch_theme call here, even though it's already called in Theme_Manager::install_activate_theme,
 		// correct mods will be saved.
