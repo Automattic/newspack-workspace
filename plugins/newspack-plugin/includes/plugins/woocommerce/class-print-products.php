@@ -74,7 +74,8 @@ final class Print_Products {
 	 *
 	 * Only subscription products and subscription variations are evaluated: the exports
 	 * are about subscriptions, and a variable product's variations carry the mark, not
-	 * the parent. Donation products are left out.
+	 * the parent. Donation products are left out, and so are a variable donation
+	 * product's variations, which take the donation flag from their parent.
 	 *
 	 * @return \WC_Product[]
 	 */
@@ -108,7 +109,7 @@ final class Print_Products {
 		);
 		$excluded = array_flip( Subscribers_Index::donation_product_ids() );
 		foreach ( $products as $product ) {
-			if ( ! isset( $excluded[ $product->get_id() ] ) ) {
+			if ( ! isset( $excluded[ $product->get_id() ] ) && ! isset( $excluded[ $product->get_parent_id() ] ) ) {
 				self::$evaluated[ $product->get_id() ] = $product;
 			}
 		}

@@ -207,6 +207,28 @@ class Test_Print_Products extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A variable donation product carries its donation flag on the parent, so its
+	 * variations are left out too: never print, and never on the unmarked list.
+	 */
+	public function test_variations_of_a_donation_product_are_left_out() {
+		$this->make_product( 360, [ 'type' => 'variable-subscription' ] );
+		update_post_meta( 360, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
+		foreach ( [ 361, 362 ] as $variation_id ) {
+			$this->make_product(
+				$variation_id,
+				[
+					'type'      => 'subscription_variation',
+					'parent_id' => 360,
+				]
+			);
+		}
+		$this->mark_print( 361 );
+
+		$this->assertSame( [], Print_Products::get_print_product_ids() );
+		$this->assertSame( 0, Print_Products::get_unmarked_shipping_products()['total'] );
+	}
+
+	/**
 	 * The unmarked list stops at the limit but still counts every candidate.
 	 */
 	public function test_unmarked_shipping_products_lists_ten_and_counts_the_rest() {
