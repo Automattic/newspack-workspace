@@ -629,7 +629,7 @@ class Agent_Access_Admin {
 		$routes_id = wp_unique_id( 'agent-access-custom-routes-' );
 		// Preserve grants for post types whose plugins are temporarily inactive.
 		foreach ( $scope as $slug ) {
-			if ( is_string( $slug ) && '' !== $slug && '/' !== $slug[0] && ! in_array( $slug, array( '*', '__read_only__', Agent_Access_Yoast_SEO::SCOPE, Agent_Access_Yoast_SEO::LEGACY_SCOPE, Agent_Access_Authors::SCOPE, Agent_Access_User_Directory::SCOPE, Agent_Access_Scope::ALL_CUSTOM_ENDPOINTS ), true ) && ! in_array( $slug, $known_types, true ) ) {
+			if ( is_string( $slug ) && '' !== $slug && '/' !== $slug[0] && ! in_array( $slug, array( '*', '__read_only__', Agent_Access_Yoast_SEO::SCOPE, Agent_Access_Yoast_SEO::LEGACY_SCOPE, Agent_Access_Authors::SCOPE, Agent_Access_User_Directory::SCOPE, Agent_Access_Scope::ALL_CUSTOM_ENDPOINTS ), true ) && ! in_array( $slug, Agent_Access_Woo_Read::GRANTS, true ) && ! in_array( $slug, $known_types, true ) ) {
 				$types[] = array(
 					'slug'  => $slug,
 					'label' => $slug,
@@ -727,6 +727,27 @@ class Agent_Access_Admin {
 		<?php elseif ( in_array( Agent_Access_Authors::SCOPE, $scope, true ) ) : ?>
 		<p><?php esc_html_e( 'Author assignment — managed by an administrator.', 'botcreds-agent-access' ); ?></p>
 		<?php endif; ?>
+			<?php if ( class_exists( 'WooCommerce' ) && Agent_Access_User_Directory::can_assign( $user_id ) ) : ?>
+				<fieldset>
+					<legend><?php esc_html_e( 'WooCommerce read access', 'botcreds-agent-access' ); ?></legend>
+					<p class="agent-access-brief"><?php esc_html_e( 'Requires Read only. Grants the selected resource reads to this credential only.', 'botcreds-agent-access' ); ?></p>
+					<p class="agent-access-brief"><?php esc_html_e( 'Agent Access does not redact personally identifiable information (PII) from WooCommerce API responses. Enable only the access the agent needs, and configure the connecting agent to minimize what it collects and redact personal data before logging, storing, or sharing it.', 'botcreds-agent-access' ); ?></p>
+					<?php
+					$woo_labels = array(
+						'customers'     => __( 'Customers', 'botcreds-agent-access' ),
+						'orders'        => __( 'Orders', 'botcreds-agent-access' ),
+						'subscriptions' => __( 'Subscriptions', 'botcreds-agent-access' ),
+						'products'      => __( 'Products', 'botcreds-agent-access' ),
+					);
+					foreach ( Agent_Access_Woo_Read::GRANTS as $kind => $marker ) :
+						?>
+						<div class="agent-access-control-row"><label>
+							<input type="checkbox" class="agent-access-woo-read" name="<?php echo esc_attr( 'scope_woo_read_' . $kind ); ?>" value="1" <?php checked( in_array( $marker, $scope, true ) ); ?>>
+							<?php echo esc_html( $woo_labels[ $kind ] ); ?>
+						</label></div>
+					<?php endforeach; ?>
+				</fieldset>
+			<?php endif; ?>
 			<?php $this->render_site_management_control( $user_id, false ); ?>
 		</details>
 		<?php endif; ?>
@@ -760,8 +781,24 @@ class Agent_Access_Admin {
 				$read_grants[] = Agent_Access_User_Directory::SCOPE;
 			}
 		}
+		$woo_grants = array();
+		$existing = $user_id ? ( new Agent_Access_API() )->get_existing_password( $user_id ) : null;
+		$old_scope = $existing ? Agent_Access_Scope::get( $user_id, $existing['uuid'] ) : array();
+		foreach ( Agent_Access_Woo_Read::GRANTS as $kind => $marker ) {
+			$field = 'scope_woo_read_' . $kind;
+			if ( isset( $_POST[ $field ] ) ) {
+				if ( ! is_string( $_POST[ $field ] ) || ! in_array( $_POST[ $field ], array( '0', '1' ), true ) || ! Agent_Access_User_Directory::can_assign( $user_id ) ) {
+					return new WP_Error( 'woo_read_grant_forbidden', __( 'Only a signed-in user-managing administrator may change WooCommerce read grants for another credential.', 'botcreds-agent-access' ) );
+				}
+				if ( '1' === $_POST[ $field ] ) {
+					$woo_grants[] = $marker;
+				}
+			} elseif ( in_array( $marker, $old_scope, true ) ) {
+				$woo_grants[] = $marker;
+			}
+		}
 		if ( ! empty( $_POST['scope_read_only'] ) ) {
-			return array_merge( array( '__read_only__' ), $read_grants );
+			return array_merge( array( '__read_only__' ), $read_grants, $woo_grants );
 		}
 		if ( ! empty( $_POST['scope_seo_only'] ) ) {
 			if ( ! Agent_Access_Yoast_SEO::can_assign( $user_id ) ) {
@@ -795,7 +832,7 @@ class Agent_Access_Admin {
 				if ( ! Agent_Access_Scope::is_valid_custom_pattern( $slug ) ) {
 					return new WP_Error( 'invalid_scope', __( 'Use custom route prefixes such as /newspack-workflows/v1/*; core WordPress routes belong in the content scope.', 'botcreds-agent-access' ) );
 				}
-			} elseif ( '*' !== $slug && ( sanitize_key( $slug ) !== $slug || '__read_only__' === $slug || Agent_Access_User_Directory::SCOPE === $slug || Agent_Access_Authors::SCOPE === $slug || Agent_Access_Yoast_SEO::SCOPE === $slug || Agent_Access_Yoast_SEO::LEGACY_SCOPE === $slug || Agent_Access_Scope::ALL_CUSTOM_ENDPOINTS === $slug ) ) {
+			} elseif ( '*' !== $slug && ( sanitize_key( $slug ) !== $slug || '__read_only__' === $slug || in_array( $slug, Agent_Access_Woo_Read::GRANTS, true ) || Agent_Access_User_Directory::SCOPE === $slug || Agent_Access_Authors::SCOPE === $slug || Agent_Access_Yoast_SEO::SCOPE === $slug || Agent_Access_Yoast_SEO::LEGACY_SCOPE === $slug || Agent_Access_Scope::ALL_CUSTOM_ENDPOINTS === $slug ) ) {
 				return new WP_Error( 'invalid_scope', __( 'Invalid scope settings.', 'botcreds-agent-access' ) );
 			}
 			$clean[] = $slug;

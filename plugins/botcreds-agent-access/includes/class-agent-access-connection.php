@@ -98,6 +98,7 @@ class Agent_Access_Connection {
 				'additional_permissions' => array(
 					'list_users'                   => in_array( Agent_Access_User_Directory::SCOPE, $scope, true ),
 					'assign_authors'               => in_array( Agent_Access_Authors::SCOPE, $scope, true ),
+					'woocommerce_read'             => Agent_Access_Woo_Read::configured( $scope ),
 					'site_management_account_wide' => Agent_Access_Site_Management::is_enabled( $user->ID ),
 				),
 				'dependencies'           => array(

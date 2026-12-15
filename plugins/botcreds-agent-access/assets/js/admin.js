@@ -126,10 +126,13 @@
 
 	/** Collect only effective controls; disabled fieldsets must not submit grants. */
 	function collectScopeFromChecklist(container) {
-		var data = { scope_list_users: '', scope_assign_authors: '', scope_read_only: '', scope_seo_only: '', scope_full: '', scope_all_custom: '', scope_types: [], scope_custom_routes: '' };
+		var data = { scope_list_users: '', woo_reads: [], scope_assign_authors: '', scope_read_only: '', scope_seo_only: '', scope_full: '', scope_all_custom: '', scope_types: [], scope_custom_routes: '' };
 		if (!container) return data;
 		var listUsers = container.querySelector('.agent-access-scope-list-users');
 		if (listUsers) data.scope_list_users = listUsers.checked ? '1' : '0';
+		container.querySelectorAll('.agent-access-woo-read').forEach(function (cb) {
+			data.woo_reads.push([cb.name, cb.checked ? '1' : '0']);
+		});
 		if (container.querySelector('.agent-access-scope-read-only:checked')) {
 			data.scope_read_only = '1';
 			return data;
@@ -155,6 +158,9 @@
 
 	function encodeScopeParams(data) {
 		var parts = [];
+		(data.woo_reads || []).forEach(function (field) {
+			parts.push(encodeURIComponent(field[0]) + '=' + field[1]);
+		});
 		['scope_list_users', 'scope_assign_authors', 'scope_read_only', 'scope_seo_only', 'scope_full', 'scope_all_custom', 'scope_custom_routes'].forEach(function (key) {
 			if (data[key]) parts.push(key + '=' + encodeURIComponent(data[key]));
 		});
