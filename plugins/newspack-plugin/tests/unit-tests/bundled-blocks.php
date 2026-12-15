@@ -154,21 +154,25 @@ class Newspack_Test_Bundled_Blocks extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Activating newspack-blocks while the bundled copy is loaded doesn't fatal.
+	 * The bundled copy doesn't declare the functions in newspack-blocks' main file.
 	 *
-	 * WordPress includes a plugin's main file in the request that activates it,
-	 * after the bundled copy has already declared the same functions and classes.
+	 * The retired plugin can still be installed. WordPress includes a plugin's main file
+	 * in the request that activates it, and PHP declares that file's functions before its
+	 * early return runs, so one with the same name here would be fatal. The list is from
+	 * newspack-blocks 4.38.0, its last release.
 	 */
-	public function test_activating_legacy_plugin_with_bundled_copy_loaded_does_not_fatal() {
-		$legacy_plugin_file = dirname( NEWSPACK_ABSPATH ) . '/newspack-blocks/newspack-blocks.php';
-		if ( ! file_exists( $legacy_plugin_file ) ) {
-			$this->markTestSkipped( 'The newspack-blocks plugin is not checked out next to this plugin.' );
-		}
+	public function test_no_functions_from_legacy_main_file() {
 		$this->assertTrue( Bundled_Blocks::is_loaded() );
-
-		include $legacy_plugin_file;
-
-		$this->assertSame( NEWSPACK_ABSPATH, NEWSPACK_BLOCKS__PLUGIN_DIR );
+		$legacy_functions = [
+			'newspack_articles_block_register_rest_routes',
+			'newspack_authors_block_register_rest_routes',
+			'newspack_author_list_block_register_rest_routes',
+			'newspack_iframe_block_register_rest_routes',
+			'newspack_blocks_plugin_textdomain',
+		];
+		foreach ( $legacy_functions as $legacy_function ) {
+			$this->assertFalse( function_exists( $legacy_function ), "$legacy_function() clashes with newspack-blocks." );
+		}
 	}
 
 	/**

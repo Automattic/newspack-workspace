@@ -2,9 +2,8 @@ name: i18n
 
 # On-demand regeneration of WordPress translation files: every unit's .pot
 # template, plus the derived .po/.mo/.json files where a unit ships
-# translations (newspack-plugin, newspack-blocks and the classic
-# newspack-theme). Changes land
-# via a PR to the dispatched branch.
+# translations (newspack-plugin, newspack-content-blocks and the classic
+# newspack-theme). Changes land via a PR to the dispatched branch.
 #
 # This is the manual half of the i18n setup. The automatic half lives in
 # release.yml, which runs the same script (.github/scripts/update-translations.sh)
@@ -120,8 +119,7 @@ jobs:
           # before the plugin/theme builds).
           pnpm run build:packages
           # The workspace package name is not always the directory name
-          # (@automattic/newspack-blocks, newspack for newspack-plugin), so
-          # resolve it from the unit's package.json. $UNIT is validated above.
+          # (newspack for newspack-plugin), so resolve it from the unit's package.json. $UNIT is validated above.
           PKG=$(node -p "require('./$UNIT/package.json').name")
           pnpm --filter "$PKG" run --if-present build
       # Checksum-verified, not just version-pinned: release assets can be deleted

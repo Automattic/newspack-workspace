@@ -37,7 +37,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 # Plugins the e2e suite needs, checked out on the target branch as worktrees.
 E2E_PLUGINS=(
     newspack-plugin
-    newspack-blocks
+    newspack-content-blocks
     newspack-popups
     newspack-newsletters
     newspack-ads

@@ -121,16 +121,47 @@ class Newspack_Content_Blocks_Test_Guard extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Activating newspack-blocks includes its main file in a request where this plugin
-	 * is already loaded. That must not fatal.
+	 * This plugin declares no function or class outside its own namespace, and no
+	 * newspack-blocks constant.
+	 *
+	 * The retired newspack-blocks plugin can still be installed. Activating it includes
+	 * its files in a request where this plugin is already loaded, so a shared name would
+	 * be fatal.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_legacy_plugin_loads_after_plugin_without_fatal() {
+	public function test_declares_nothing_newspack_blocks_could_clash_with() {
 		$this->assertTrue( Plugin::is_loaded() );
-		require_once dirname( __DIR__, 2 ) . '/newspack-blocks/newspack-blocks.php';
-		$this->assertTrue( class_exists( 'Newspack_Blocks' ) );
-		$this->assertTrue( Plugin::is_loaded() );
+		$plugin_dir = dirname( __DIR__ ) . '/';
+		$is_own     = function ( $reflection ) use ( $plugin_dir ) {
+			$file = (string) $reflection->getFileName();
+			return 0 === strpos( $file, $plugin_dir . 'includes/' ) || 0 === strpos( $file, $plugin_dir . 'src/' ) || $plugin_dir . 'newspack-content-blocks.php' === $file;
+		};
+
+		$declared = [];
+		foreach ( get_defined_functions()['user'] as $function ) {
+			$reflection = new ReflectionFunction( $function );
+			if ( $is_own( $reflection ) ) {
+				$declared[] = $reflection->getName();
+			}
+		}
+		foreach ( array_merge( get_declared_classes(), get_declared_interfaces(), get_declared_traits() ) as $class ) {
+			$reflection = new ReflectionClass( $class );
+			if ( $is_own( $reflection ) ) {
+				$declared[] = $reflection->getName();
+			}
+		}
+		$this->assertNotEmpty( $declared );
+
+		$outside_namespace = array_filter(
+			$declared,
+			function ( $name ) {
+				// Closures are named after the namespace they're declared in.
+				return 0 !== strpos( $name, 'Newspack_Content_Blocks\\' );
+			}
+		);
+		$this->assertSame( [], array_values( $outside_namespace ) );
+		$this->assertFalse( defined( 'NEWSPACK_BLOCKS__VERSION' ) );
 	}
 }

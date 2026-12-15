@@ -275,6 +275,16 @@ npm run tsc              # TypeScript type checking (watch mode, no emit)
 4. If the block needs a PHP render callback, register it in `includes/class-blocks.php`.
 5. If the block needs a frontend script, add a `view.js` and a hardcoded webpack entry in `webpack.config.js`.
 
+### Change a block or modal checkout that came from newspack-blocks
+
+Author List, Author Profile, Checkout Button, Donate, Iframe, Video Playlist, the block patterns and modal checkout came from the retired newspack-blocks plugin. `includes/class-bundled-blocks.php` loads them, unless a site still has newspack-blocks active. They don't follow the recipe above:
+
+- Each `src/blocks/<block-name>/view.php` registers its block and renders it. The editor scripts all compile into `dist/editor.js`, and `BUNDLED_BLOCKS` in `webpack.config.js` lists the blocks.
+- New PHP classes need a `require_once` in `Bundled_Blocks::load()`. REST controllers sit next to their block in `src/blocks/`.
+- Video Playlist registers as `newspack-blocks/youtube-video-playlist`, not under its directory name.
+- Keep the `newspack_blocks_*` hooks, `newspack-blocks/*` block names, `newspack-blocks/v1` routes and `wp-block-newspack-blocks-*` classes. Published content and custom code depend on them.
+- Content Loop and Carousel are in `plugins/newspack-content-blocks/`.
+
 ### Add a new plugin integration
 
 1. Create `includes/plugins/class-{plugin-name}.php` using the root `Newspack` namespace.
