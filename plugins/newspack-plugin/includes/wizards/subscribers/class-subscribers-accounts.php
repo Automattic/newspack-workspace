@@ -456,7 +456,9 @@ class Subscribers_Accounts {
 			}
 		}
 
-		$name = trim( (string) $user->display_name );
+		// WP_User_Query reads a leading or trailing '*' as a wildcard, which would
+		// turn a reader-chosen name like '*' into a match on every account.
+		$name = trim( (string) $user->display_name, "* \t\n\r\0\x0B" );
 		if ( '' !== $name && false === strpos( $name, '@' ) && $name !== strstr( $user->user_email, '@', true ) ) {
 			$by_name = new \WP_User_Query(
 				[
@@ -472,8 +474,8 @@ class Subscribers_Accounts {
 			}
 		}
 
-		$local_part = strstr( $user->user_email, '@', true );
-		if ( false !== $local_part && strlen( $local_part ) >= self::MIN_LOCAL_PART_LENGTH ) {
+		$local_part = trim( (string) strstr( $user->user_email, '@', true ), '*' );
+		if ( strlen( $local_part ) >= self::MIN_LOCAL_PART_LENGTH ) {
 			$by_local_part = new \WP_User_Query(
 				[
 					'search'         => $local_part . '@*',
