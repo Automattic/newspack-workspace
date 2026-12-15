@@ -125,8 +125,14 @@ export const accountCardLabel = ( account: AccountSummary ) =>
  * @return The line.
  */
 export const accountContents = ( account: AccountSummary, { skipPlan = false } = {} ) => {
+	// `plan` names only a subscription the account pays for, so a received gift or an ended subscription is counted instead.
+	const subscriptions =
+		! account.plan && account.subscriptions
+			? // translators: %d: number of subscriptions.
+			  sprintf( _n( '%d subscription', '%d subscriptions', account.subscriptions, 'newspack-plugin' ), account.subscriptions )
+			: '';
 	const parts = [
-		skipPlan ? '' : account.plan,
+		skipPlan ? '' : account.plan || subscriptions,
 		// translators: %d: number of orders.
 		account.orders ? sprintf( _n( '%d order', '%d orders', account.orders, 'newspack-plugin' ), account.orders ) : '',
 		accountCardLabel( account ),

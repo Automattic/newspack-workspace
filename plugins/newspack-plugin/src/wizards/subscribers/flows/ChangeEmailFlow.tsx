@@ -413,7 +413,7 @@ export default function ChangeEmailFlow( {
 			<p className="newspack-subscribers__modal-text">
 				{ sprintf(
 					// translators: 1: an email, 2: the name of the account that holds it.
-					__( '%1$s belongs to %2$s, an account with its own orders. Accounts with orders can’t be merged.', 'newspack-plugin' ),
+					__( '%1$s belongs to %2$s, which has its own history, so the accounts can’t be merged.', 'newspack-plugin' ),
 					newEmail,
 					target.name
 				) }
