@@ -103,8 +103,8 @@ class Newspack_Blocks_Contextual_Query {
 	/**
 	 * Whether the templates, template parts, synced patterns and registered
 	 * patterns of the site hold both a contextual block and a Pagination
-	 * block. A cheap check that lets archive requests skip resolving their
-	 * template.
+	 * block outside a Query Loop. A cheap check that lets archive requests
+	 * skip resolving their template.
 	 *
 	 * The answer is cached against the active theme and its version, so a
 	 * theme update starts afresh, and dropped whenever a template, template
@@ -152,11 +152,16 @@ class Newspack_Blocks_Contextual_Query {
 		);
 		$contents = array_merge( $contents, array_map( 'strval', $synced ) );
 
+		$block_name     = apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' );
 		$has_contextual = false;
 		$has_pagination = false;
 		foreach ( $contents as $content ) {
-			$has_contextual = $has_contextual || (bool) preg_match( '/"contextualMode"\s*:\s*true/', $content );
-			$has_pagination = $has_pagination || false !== strpos( $content, '<!-- wp:query-pagination' );
+			if ( false === strpos( $content, 'contextualMode' ) && false === strpos( $content, '<!-- wp:query-pagination' ) ) {
+				continue;
+			}
+			$scan           = self::scan_blocks( parse_blocks( $content ), $block_name );
+			$has_contextual = $has_contextual || ! empty( $scan['blocks'] );
+			$has_pagination = $has_pagination || $scan['pagination'];
 			if ( $has_contextual && $has_pagination ) {
 				break;
 			}

@@ -484,6 +484,47 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * A Pagination block inside a Query Loop doesn't page contextual blocks, so
+	 * it doesn't count towards the site's cached answer.
+	 */
+	public function test_pagination_inside_query_loop_not_counted_for_site() {
+		register_block_pattern(
+			'newspack-blocks-test/archive-with-query-loop',
+			[
+				'title'   => 'Archive with a Query Loop',
+				'content' => self::contextual_block_markup( 3 ) . '<!-- wp:query {"query":{"inherit":true}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template -->' . self::PAGINATION_MARKUP . '</div><!-- /wp:query -->',
+			]
+		);
+		Newspack_Blocks_Contextual_Query::forget_pagination_flag();
+		$found = Newspack_Blocks_Contextual_Query::site_has_contextual_pagination();
+		unregister_block_pattern( 'newspack-blocks-test/archive-with-query-loop' );
+		Newspack_Blocks_Contextual_Query::forget_pagination_flag();
+
+		$this->assertFalse( $found );
+	}
+
+	/**
+	 * A contextual block drops its Load more button when the template's
+	 * Pagination block pages the archive, and keeps it otherwise.
+	 */
+	public function test_load_more_hidden_when_template_has_pagination() {
+		$category_id = self::factory()->category->create();
+		$this->create_posts_in_category( 8, $category_id );
+		$this->go_to( get_category_link( $category_id ) );
+		$attributes = self::render_attributes( self::contextual_attributes( [ 'moreButton' => true ] ) );
+
+		$GLOBALS['_wp_current_template_content'] = self::contextual_block_markup( 3 ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$without_pagination                      = newspack_blocks_render_block_homepage_articles( $attributes );
+		self::reset_state();
+		$GLOBALS['_wp_current_template_content'] = self::contextual_block_markup( 3 ) . self::PAGINATION_MARKUP; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$with_pagination                         = newspack_blocks_render_block_homepage_articles( $attributes );
+
+		$this->assertStringContainsString( 'data-next=', $without_pagination );
+		$this->assertStringNotContainsString( 'data-next=', $with_pagination );
+		$this->assertStringNotContainsString( 'has-more-button', $with_pagination );
+	}
+
+	/**
 	 * With a Pagination block only inside a Query Loop, core decides which pages exist.
 	 */
 	public function test_core_decides_pages_without_standalone_pagination() {
