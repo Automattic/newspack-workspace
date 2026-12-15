@@ -730,10 +730,26 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * A card's sponsor logo and byline links are marked as paid links, so
-	 * search engines do not read them as editorial endorsements.
+	 * Blocks that link a post's sponsor logo and byline, each from its own template.
+	 *
+	 * @return array[] Block name.
 	 */
-	public function test_card_sponsor_links_are_marked_sponsored() {
+	public function blocks_with_sponsor_links() {
+		return [
+			'Content Loop' => [ 'newspack-blocks/homepage-articles' ],
+			'Carousel'     => [ 'newspack-blocks/carousel' ],
+		];
+	}
+
+	/**
+	 * A post's sponsor logo and byline links are marked as paid links, so
+	 * search engines do not read them as editorial endorsements.
+	 *
+	 * @dataProvider blocks_with_sponsor_links
+	 *
+	 * @param string $block_name Block that shows the post.
+	 */
+	public function test_sponsor_links_are_marked_sponsored( $block_name ) {
 		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
 
 		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = [
@@ -752,15 +768,29 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			],
 		];
 		try {
-			$html = $this->render_card( $post_id );
+			$block_html = render_block(
+				[
+					'blockName'    => $block_name,
+					'attrs'        => [
+						'specificMode'  => true,
+						'specificPosts' => [ $post_id ],
+					],
+					'innerBlocks'  => [],
+					'innerHTML'    => '',
+					'innerContent' => [],
+				]
+			);
 		} finally {
 			\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = null;
 		}
 
-		preg_match_all( '#<a\b[^>]*href="https://example\.com/sponsor"[^>]*>#', $html, $matches );
-		self::assertCount( 2, $matches[0], 'The card links the sponsor logo and the sponsor byline.' );
-		foreach ( $matches[0] as $anchor ) {
-			self::assertStringContainsString( 'rel="sponsored nofollow"', $anchor, 'Each sponsor link is marked as a paid link.' );
+		preg_match_all( '#<a\b[^>]*href="https://example\.com/sponsor"[^>]*>#', $block_html, $sponsor_anchors );
+		self::assertCount( 2, $sponsor_anchors[0], 'The block links the sponsor logo and the sponsor byline.' );
+		foreach ( $sponsor_anchors[0] as $anchor ) {
+			preg_match( '#\brel="([^"]*)"#', $anchor, $rel );
+			$rel_tokens = preg_split( '/\s+/', $rel[1] ?? '', -1, PREG_SPLIT_NO_EMPTY );
+			self::assertContains( 'sponsored', $rel_tokens, 'Each sponsor link is marked as a paid link.' );
+			self::assertContains( 'nofollow', $rel_tokens, 'Each sponsor link asks search engines not to follow it.' );
 		}
 	}
 
