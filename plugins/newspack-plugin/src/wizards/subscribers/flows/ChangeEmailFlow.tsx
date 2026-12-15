@@ -385,14 +385,14 @@ export default function ChangeEmailFlow( {
 					) }
 				</p>
 				<AccountCompare
-					first={
+					first={ keptCard( { label: __( 'This reader', 'newspack-plugin' ) }, false ) }
+					second={
 						<AccountCard
 							label={ __( 'Uses the email', 'newspack-plugin' ) }
 							account={ account }
 							rows={ [ { term: __( 'On the account', 'newspack-plugin' ), value: accountContentsWithDate( account ) } ] }
 						/>
 					}
-					second={ keptCard( { label: __( 'This reader', 'newspack-plugin' ) }, false ) }
 				/>
 				<p className="newspack-subscribers__modal-text">{ offer }</p>
 				{ movable.length > 1 && (

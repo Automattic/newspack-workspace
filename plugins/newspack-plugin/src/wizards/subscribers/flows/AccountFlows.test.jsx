@@ -382,6 +382,18 @@ describe( 'changing an email', () => {
 		expect( changeEmail ).toHaveBeenCalledWith( READER.id, 'casey@free.test', 0 );
 	} );
 
+	it( 'compares this reader with the account that uses the email, towards that account', async () => {
+		const checkEmail = jest.fn().mockResolvedValue( historyCheck() );
+		await act( async () => {
+			renderChange( { initialEmail: HOLDER.email }, { checkEmail, changeEmail: jest.fn() } );
+		} );
+
+		await screen.findByRole( 'button', { name: 'Move Subscription Instead' } );
+		expect( screen.getByText( 'This reader' ).compareDocumentPosition( screen.getByText( 'Uses the email' ) ) ).toBe(
+			Node.DOCUMENT_POSITION_FOLLOWING
+		);
+	} );
+
 	it( 'keeps Merge Accounts focusable while the merge runs', async () => {
 		const checkEmail = jest.fn().mockResolvedValue( emptyCheck() );
 		const changeEmail = jest.fn( () => new Promise( () => {} ) );
