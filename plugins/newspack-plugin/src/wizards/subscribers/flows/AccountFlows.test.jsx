@@ -423,25 +423,40 @@ describe( 'changing an email', () => {
 		expect( field ).toHaveFocus();
 	} );
 
-	it.each( [
-		[ 'change', { state: 'unused', billingSubscriptions: 0, reader: summary( READER ) }, 'Change Email' ],
-		[ 'merge', emptyCheck(), 'Merge Accounts' ],
-	] )( 'locks the email field while the %s runs', async ( _, result, action ) => {
-		const checkEmail = jest.fn().mockResolvedValue( result );
+	it( 'keeps the email field focused but read-only while Enter commits it', async () => {
+		const checkEmail = jest.fn().mockResolvedValue( { state: 'unused', billingSubscriptions: 0, reader: summary( READER ) } );
+		const changeEmail = jest.fn( () => new Promise( () => {} ) );
+		await act( async () => {
+			renderChange( {}, { checkEmail, changeEmail } );
+		} );
+
+		const field = await typeEmail( 'casey@free.test' );
+		await waitFor( () => expect( screen.getByRole( 'button', { name: 'Change Email' } ) ).not.toHaveAttribute( 'aria-disabled', 'true' ) );
+		expect( field ).not.toHaveAttribute( 'readonly' );
+		await act( async () => {
+			fireEvent.submit( field.closest( 'form' ) );
+		} );
+		expect( changeEmail ).toHaveBeenCalledWith( READER.id, 'casey@free.test', 0 );
+		expect( field ).toHaveAttribute( 'readonly' );
+		expect( field ).toBeEnabled();
+		expect( field ).toHaveFocus();
+	} );
+
+	it( 'makes the email field read-only while a merge runs', async () => {
+		const checkEmail = jest.fn().mockResolvedValue( emptyCheck() );
 		const changeEmail = jest.fn( () => new Promise( () => {} ) );
 		await act( async () => {
 			renderChange( {}, { checkEmail, changeEmail } );
 		} );
 
 		const field = await typeEmail( HOLDER.email );
-		await waitFor( () => expect( screen.getByRole( 'button', { name: action } ) ).not.toHaveAttribute( 'aria-disabled', 'true' ) );
-		const button = screen.getByRole( 'button', { name: action } );
-		expect( field ).toBeEnabled();
+		const merge = await screen.findByRole( 'button', { name: 'Merge Accounts' } );
+		expect( field ).not.toHaveAttribute( 'readonly' );
 		await act( async () => {
-			fireEvent.click( button );
+			fireEvent.click( merge );
 		} );
 		expect( changeEmail ).toHaveBeenCalled();
-		expect( field ).toBeDisabled();
+		expect( field ).toHaveAttribute( 'readonly' );
 	} );
 
 	it( 'commits a free email on Enter after a failed check, without waiting for the next check', async () => {
