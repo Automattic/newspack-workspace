@@ -1,3 +1,17 @@
+## newspack [6.61.7](https://github.com/Automattic/newspack-workspace/compare/newspack@6.61.6...newspack@6.61.7) (2026-12-14)
+
+
+### Bug Fixes
+
+* **recaptcha:** wait for Google's script and explain a missing token ([#1918](https://github.com/Automattic/newspack-workspace/issues/1918)) ([326ab19](https://github.com/Automattic/newspack-workspace/commit/326ab19eed752c253e8c90bc30c9ca652150b2d6))
+
+## newspack [6.61.6](https://github.com/Automattic/newspack-workspace/compare/newspack@6.61.5...newspack@6.61.6) (2026-12-14)
+
+
+### Bug Fixes
+
+* **setup:** install themes from newspack.com/downloads ([#1917](https://github.com/Automattic/newspack-workspace/issues/1917)) ([c4af69d](https://github.com/Automattic/newspack-workspace/commit/c4af69de6a1f8871a807449f656b9e6c8b5b2218))
+
 ## newspack [6.61.5](https://github.com/Automattic/newspack-workspace/compare/newspack@6.61.4...newspack@6.61.5) (2026-12-10)
 
 

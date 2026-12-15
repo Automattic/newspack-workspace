@@ -486,10 +486,14 @@ final class Recaptcha {
 		if ( null === $token ) {
 			$token = isset( $_POST['g-recaptcha-response'] ) ? sanitize_text_field( wp_unslash( $_POST['g-recaptcha-response'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing
 		}
+		// No token usually means Google's script never ran in the reader's browser, held back by a
+		// cookie consent tool or a content blocker (NPPM-4091), or that the form went out before a
+		// token arrived. The message covers both: a retry fixes the second, and only allowing
+		// reCAPTCHA fixes the first.
 		if ( empty( $token ) ) {
 			return new \WP_Error(
 				'newspack_recaptcha_invalid_token',
-				$generic_error
+				__( "We couldn't complete the reCAPTCHA check. Please try again. If you haven't accepted cookies or you use a content blocker, allow reCAPTCHA first.", 'newspack-plugin' )
 			);
 		}
 
