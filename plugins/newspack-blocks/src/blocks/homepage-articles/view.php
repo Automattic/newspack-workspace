@@ -341,16 +341,6 @@ function newspack_blocks_render_block_homepage_articles( $attributes ) {
 		Newspack_Blocks_Contextual_Query::mark_rendered( $attributes );
 	}
 	if ( ! $article_query->have_posts() ) {
-		if ( Newspack_Blocks_Contextual_Query::shows_page_numbers( $attributes ) && ! is_singular() ) {
-			$page_numbers = Newspack_Blocks_Contextual_Query::render_page_numbers(
-				Newspack_Blocks_Contextual_Query::count_pages( Newspack_Blocks_Contextual_Query::count_matching_posts( $attributes ), $contextual_paging['shares'] ),
-				trim( wp_strip_all_tags( (string) $attributes['sectionHeader'] ) )
-			);
-			if ( '' !== $page_numbers ) {
-				Newspack_Blocks::enqueue_view_assets( 'homepage-articles', 'defer' );
-				return '<div class="' . esc_attr( Newspack_Blocks::block_classes( 'homepage-articles', $attributes, [ 'wpnbha' ] ) ) . '">' . $page_numbers . '</div>';
-			}
-		}
 		return;
 	}
 
@@ -429,7 +419,6 @@ function newspack_blocks_render_block_homepage_articles( $attributes ) {
 	$rest_params = [
 		'page' => 2,
 	];
-	$page_numbers = '';
 	if ( $is_contextual ) {
 		$offset       = (int) ( $query_args['offset'] ?? 0 );
 		$found_posts  = (int) $article_query->found_posts;
@@ -443,13 +432,6 @@ function newspack_blocks_render_block_homepage_articles( $attributes ) {
 		$rest_params['contextualOffset'] = $deduplicate ? $contextual_paging['page_start'] : $offset;
 
 		$has_more_pages = $found_posts > max( $offset + $article_query->post_count, $contextual_paging['page_end'] );
-
-		if ( Newspack_Blocks_Contextual_Query::shows_page_numbers( $attributes ) && ! is_singular() ) {
-			$page_numbers = Newspack_Blocks_Contextual_Query::render_page_numbers(
-				Newspack_Blocks_Contextual_Query::count_pages( $found_posts, $contextual_paging['shares'] ),
-				trim( wp_strip_all_tags( (string) $attributes['sectionHeader'] ) )
-			);
-		}
 	} else {
 		$page = $article_query->paged ?? 1;
 
@@ -478,7 +460,7 @@ function newspack_blocks_render_block_homepage_articles( $attributes ) {
 	 */
 	$is_blog_private = (int) get_option( 'blog_public' ) === -1;
 
-	$has_more_button = ! $is_blog_private && $has_more_pages && (bool) $attributes['moreButton'] && '' === $page_numbers;
+	$has_more_button = ! $is_blog_private && $has_more_pages && (bool) $attributes['moreButton'];
 
 	if ( $has_more_button ) {
 		$classes .= ' has-more-button';
@@ -533,8 +515,6 @@ function newspack_blocks_render_block_homepage_articles( $attributes ) {
 			</p>
 
 		<?php endif; ?>
-
-		<?php echo $page_numbers; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 
 	</div>
 	<?php

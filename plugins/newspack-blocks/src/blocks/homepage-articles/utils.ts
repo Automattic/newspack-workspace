@@ -59,17 +59,18 @@ const ARCHIVE_EDITOR_POST_TYPES = [ 'wp_template', 'wp_template_part', 'wp_block
 
 /**
  * Which archive-only contextual settings an editor offers. Templates, template parts
- * and synced patterns can render on archives; widgets too, but without a block
- * template the archive's pages can't be numbered; posts and pages never page.
+ * and synced patterns can render on archives, where a Pagination block in the template
+ * pages their contextual blocks; widgets can render on archives too, but without a
+ * block template to hold a Pagination block; posts and pages never page.
  */
 export const getContextualEditorSupport = ( postType: string | null | undefined ): ContextualEditorSupport => {
 	if ( postType && ARCHIVE_EDITOR_POST_TYPES.includes( postType ) ) {
-		return { isArchiveContext: true, allowsPageNumbers: true };
+		return { isArchiveContext: true, isTemplateContext: true };
 	}
 	if ( ! postType ) {
-		return { isArchiveContext: true, allowsPageNumbers: false };
+		return { isArchiveContext: true, isTemplateContext: false };
 	}
-	return { isArchiveContext: false, allowsPageNumbers: false };
+	return { isArchiveContext: false, isTemplateContext: false };
 };
 
 /**

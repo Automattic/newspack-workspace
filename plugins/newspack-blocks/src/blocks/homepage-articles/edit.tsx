@@ -213,7 +213,7 @@ class Edit extends Component< HomepageArticlesProps > {
 
 	renderInspectorControls = () => {
 		const { attributes, setAttributes, contextualSupport } = this.props;
-		const { isArchiveContext = false, allowsPageNumbers = false } = contextualSupport || {};
+		const { isArchiveContext = false, isTemplateContext = false } = contextualSupport || {};
 
 		const {
 			authors,
@@ -248,7 +248,6 @@ class Edit extends Component< HomepageArticlesProps > {
 			mediaPosition,
 			specificMode,
 			contextualMode,
-			showPageNumbers,
 			hideOnPaged,
 			stickyFirst,
 			tags,
@@ -285,19 +284,15 @@ class Edit extends Component< HomepageArticlesProps > {
 		const isContextual = ! specificMode && contextualMode;
 
 		let pagination = 'none';
-		if ( isContextual && showPageNumbers ) {
-			pagination = 'page-numbers';
-		} else if ( moreButton ) {
+		if ( moreButton ) {
 			pagination = infiniteScroll ? 'infinite-scroll' : 'load-more';
 		}
 		const paginationOptions = [
 			{ label: __( 'None', 'newspack-blocks' ), value: 'none' },
 			{ label: __( 'Load more button', 'newspack-blocks' ), value: 'load-more' },
 			{ label: __( 'Infinite scroll', 'newspack-blocks' ), value: 'infinite-scroll' },
-			...( isContextual && ( allowsPageNumbers || showPageNumbers )
-				? [ { label: __( 'Page numbers', 'newspack-blocks' ), value: 'page-numbers' } ]
-				: [] ),
 		];
+		const isPagedByTemplate = isContextual && isTemplateContext;
 
 		return (
 			<Fragment>
@@ -319,14 +314,22 @@ class Edit extends Component< HomepageArticlesProps > {
 						numberOfItems={ postsToShow }
 						onNumberOfItemsChange={ ( _postsToShow?: number ) => setAttributes( { postsToShow: _postsToShow || 1 } ) }
 						specificMode={ specificMode }
-						onSpecificModeChange={ () => setAttributes( { specificMode: true, contextualMode: false, showPageNumbers: false } ) }
-						onLoopModeChange={ () => setAttributes( { specificMode: false, contextualMode: false, showPageNumbers: false } ) }
+						onSpecificModeChange={ () => setAttributes( { specificMode: true, contextualMode: false } ) }
+						onLoopModeChange={ () => setAttributes( { specificMode: false, contextualMode: false } ) }
 						contextualMode={ contextualMode }
 						onContextualModeChange={ () =>
 							setAttributes( { specificMode: false, contextualMode: true, ...( isArchiveContext ? { hideOnPaged: true } : {} ) } )
 						}
-						contextualHelp={ isArchiveContext ? undefined : __( 'Shows related content from the same categories.', 'newspack-blocks' ) }
-						isPaginated={ ! specificMode && 'none' !== pagination && ! isBlogPrivate() }
+						contextualHelp={ ( () => {
+							if ( isTemplateContext ) {
+								return __(
+									'Shows content from the page being viewed, such as its category or author. Add a Pagination block to the template so readers can reach older content.',
+									'newspack-blocks'
+								);
+							}
+							return isArchiveContext ? undefined : __( 'Shows related content from the same categories.', 'newspack-blocks' );
+						} )() }
+						isPaginated={ isPagedByTemplate || ( ! specificMode && 'none' !== pagination && ! isBlogPrivate() ) }
 						specificPosts={ specificPosts }
 						onSpecificPostsChange={ handleAttributeChange( 'specificPosts' ) }
 						authors={ authors }
@@ -373,22 +376,12 @@ class Edit extends Component< HomepageArticlesProps > {
 						! specificMode && (
 							<SelectControl
 								label={ __( 'Pagination', 'newspack-blocks' ) }
-								help={
-									'page-numbers' === pagination
-										? __(
-												'Links to the next pages of the archive. Use it on the last Contextual block on the page.',
-												'newspack-blocks'
-										  )
-										: undefined
-								}
 								value={ pagination }
 								options={ paginationOptions }
 								onChange={ ( value: string ) =>
 									setAttributes( {
 										moreButton: 'load-more' === value || 'infinite-scroll' === value,
 										infiniteScroll: 'infinite-scroll' === value,
-										showPageNumbers: 'page-numbers' === value,
-										...( 'page-numbers' === value ? { hideOnPaged: false } : {} ),
 									} )
 								}
 								__next40pxDefaultSize
@@ -406,13 +399,8 @@ class Edit extends Component< HomepageArticlesProps > {
 					{ ( isArchiveContext || hideOnPaged ) && (
 						<ToggleControl
 							label={ __( 'Hide on page 2 and later', 'newspack-blocks' ) }
-							help={
-								'page-numbers' === pagination
-									? __( 'Always shown when Pagination is set to Page numbers.', 'newspack-blocks' )
-									: __( 'Shows this block only on page 1 of an archive.', 'newspack-blocks' )
-							}
-							checked={ hideOnPaged && 'page-numbers' !== pagination }
-							disabled={ 'page-numbers' === pagination }
+							help={ __( 'Shows this block only on page 1 of an archive.', 'newspack-blocks' ) }
+							checked={ hideOnPaged }
 							onChange={ () => setAttributes( { hideOnPaged: ! hideOnPaged } ) }
 						/>
 					) }
@@ -663,12 +651,8 @@ class Edit extends Component< HomepageArticlesProps > {
 			showCaption,
 			showCategory,
 			specificMode,
-			contextualMode,
-			showPageNumbers,
 			textAlign,
 		} = attributes;
-
-		const showPageNumbersPreview = ! specificMode && contextualMode && showPageNumbers;
 
 		const classes = classNames( blockProps.className, {
 			'is-grid': postLayout === 'grid',
@@ -802,19 +786,7 @@ class Edit extends Component< HomepageArticlesProps > {
 						{ latestPosts && latestPosts.map( post => this.renderPost( post ) ) }
 					</div>
 
-					{ showPageNumbersPreview && latestPosts && latestPosts.length > 0 && (
-						<nav className="wpnbha__pagination wp-block-query-pagination" aria-label={ __( 'Pagination', 'newspack-blocks' ) }>
-							<div className="wp-block-query-pagination-numbers">
-								<span aria-current="page" className="page-numbers current">
-									1
-								</span>
-								<span className="page-numbers">2</span>
-								<span className="page-numbers">3</span>
-							</div>
-							<span className="wp-block-query-pagination-next">{ __( 'Next', 'newspack-blocks' ) }</span>
-						</nav>
-					) }
-					{ ! specificMode && ! showPageNumbersPreview && latestPosts && moreButton && ! isBlogPrivate() && (
+					{ ! specificMode && latestPosts && moreButton && ! isBlogPrivate() && (
 						/*
 						 * The "More" button option is hidden for private sites, so we should
 						 * also hide the button in case it was previously enabled.

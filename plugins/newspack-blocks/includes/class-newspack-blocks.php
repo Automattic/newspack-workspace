@@ -1037,7 +1037,7 @@ class Newspack_Blocks {
 			$args['post_type']      = $post_type;
 			$args['post_status']    = [ 'publish' ];
 			$args['posts_per_page'] = $posts_to_show;
-			$args['no_found_rows']  = empty( $attributes['moreButton'] ) && empty( $attributes['showPageNumbers'] );
+			$args['no_found_rows']  = empty( $attributes['moreButton'] );
 
 			// Exclusions must be the same on every page or offsets drift; only a single post's Static picks are.
 			if ( ! $has_context_param && self::should_deduplicate_block( $attributes ) && is_singular() ) {

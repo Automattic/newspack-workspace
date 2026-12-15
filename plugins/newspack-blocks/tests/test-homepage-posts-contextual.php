@@ -27,6 +27,8 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 
 	const BLOCK_NAME = 'newspack-blocks/homepage-articles';
 
+	const PAGINATION_MARKUP = '<!-- wp:query-pagination --><!-- wp:query-pagination-previous /--><!-- wp:query-pagination-numbers /--><!-- wp:query-pagination-next /--><!-- /wp:query-pagination -->';
+
 	/**
 	 * Theme active before the test.
 	 *
@@ -283,35 +285,6 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
-	 * A block with page numbers never hides, whatever its hide setting says.
-	 */
-	public function test_block_with_page_numbers_never_hides_on_paged() {
-		$category_id = self::factory()->category->create();
-		$this->create_posts_in_category( 2, $category_id );
-		$this->go_to( add_query_arg( 'paged', 2, get_category_link( $category_id ) ) );
-
-		$hidden = newspack_blocks_render_block_homepage_articles( self::render_attributes( [ 'hideOnPaged' => true ] ) );
-		$kept   = Newspack_Blocks_Contextual_Query::hides_on_paged(
-			self::contextual_attributes(
-				[
-					'hideOnPaged'     => true,
-					'showPageNumbers' => true,
-				]
-			)
-		);
-		$stale  = Newspack_Blocks_Contextual_Query::hides_on_paged(
-			[
-				'hideOnPaged'     => true,
-				'showPageNumbers' => true,
-			]
-		);
-
-		$this->assertSame( '', $hidden );
-		$this->assertFalse( $kept );
-		$this->assertTrue( $stale, 'A page numbers flag left from Contextual mode does not stop a Dynamic block hiding.' );
-	}
-
-	/**
 	 * Sticky posts lead the ordered list once and never repeat on later pages.
 	 */
 	public function test_sticky_posts_come_first_and_page_with_the_rest() {
@@ -488,68 +461,76 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
-	 * A contextual block with page numbers inside a registered pattern counts,
-	 * however its attributes are spaced.
+	 * A registered pattern holding a contextual block and a Pagination block
+	 * counts, however the block's attributes are spaced.
 	 */
-	public function test_page_numbers_found_in_registered_pattern() {
-		Newspack_Blocks_Contextual_Query::forget_page_numbers_flag();
-		$this->assertFalse( Newspack_Blocks_Contextual_Query::site_has_page_numbers() );
+	public function test_contextual_pagination_found_in_registered_pattern() {
+		Newspack_Blocks_Contextual_Query::forget_pagination_flag();
+		$this->assertFalse( Newspack_Blocks_Contextual_Query::site_has_contextual_pagination() );
 
 		register_block_pattern(
 			'newspack-blocks-test/contextual-archive',
 			[
 				'title'   => 'Contextual archive',
-				'content' => sprintf( '<!-- wp:%s { "contextualMode": true, "showPageNumbers" : true } /-->', self::BLOCK_NAME ),
+				'content' => sprintf( '<!-- wp:%s { "contextualMode": true } /-->', self::BLOCK_NAME ) . self::PAGINATION_MARKUP,
 			]
 		);
-		Newspack_Blocks_Contextual_Query::forget_page_numbers_flag();
-		$found = Newspack_Blocks_Contextual_Query::site_has_page_numbers();
+		Newspack_Blocks_Contextual_Query::forget_pagination_flag();
+		$found = Newspack_Blocks_Contextual_Query::site_has_contextual_pagination();
 		unregister_block_pattern( 'newspack-blocks-test/contextual-archive' );
-		Newspack_Blocks_Contextual_Query::forget_page_numbers_flag();
+		Newspack_Blocks_Contextual_Query::forget_pagination_flag();
 
 		$this->assertTrue( $found );
 	}
 
 	/**
-	 * Without a contextual block that has page numbers, core decides which pages exist.
+	 * With a Pagination block only inside a Query Loop, core decides which pages exist.
 	 */
-	public function test_core_decides_pages_without_contextual_page_numbers() {
+	public function test_core_decides_pages_without_standalone_pagination() {
 		update_option( 'posts_per_page', 2 );
 		$this->go_to_paged_category_with_template(
-			self::contextual_block_markup( 3, true ) . '<!-- wp:query {"query":{"inherit":true}} --><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --><!-- wp:query-pagination --><!-- wp:query-pagination-numbers /--><!-- /wp:query-pagination --><!-- /wp:query -->',
+			self::contextual_block_markup( 3, true ) . '<!-- wp:query {"query":{"inherit":true}} --><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template -->' . self::PAGINATION_MARKUP . '<!-- /wp:query -->',
 			5,
 			2
 		);
 
 		$this->assertFalse( is_404() );
+		$this->assertSame( 3, $GLOBALS['wp_query']->max_num_pages, 'The main query keeps the Reading setting\'s page count.' );
 	}
 
 	/**
-	 * A page past the contextual block's last page is a 404, even when the main query has posts there.
+	 * Without a Pagination block, core decides which pages exist.
+	 */
+	public function test_core_decides_pages_without_any_pagination() {
+		update_option( 'posts_per_page', 2 );
+		$this->go_to_paged_category_with_template( self::contextual_block_markup( 3 ), 5, 3 );
+
+		$this->assertFalse( is_404() );
+		$this->assertSame( 3, $GLOBALS['wp_query']->max_num_pages );
+	}
+
+	/**
+	 * A page past the contextual blocks' last page is a 404, even when the main query has posts there.
 	 */
 	public function test_page_past_contextual_pages_is_404() {
 		update_option( 'posts_per_page', 2 );
 		$this->go_to_paged_category_with_template(
-			sprintf( '<!-- wp:%s {"contextualMode":true,"postsToShow":3,"showPageNumbers":true} /-->', self::BLOCK_NAME ),
+			'<!-- wp:group --><div class="wp-block-group">' . self::contextual_block_markup( 3 ) . '</div><!-- /wp:group -->' . self::PAGINATION_MARKUP,
 			5,
 			3
 		);
 
 		$this->assertTrue( have_posts(), 'The main query still has posts on this page.' );
 		$this->assertTrue( is_404() );
-		$this->assertSame( 2, $GLOBALS['wp_query']->max_num_pages, 'The main query reports the page numbers\' count, not the Reading setting\'s.' );
+		$this->assertSame( 2, $GLOBALS['wp_query']->max_num_pages, 'The main query reports the contextual page count, not the Reading setting\'s.' );
 	}
 
 	/**
-	 * A page the contextual block fills exists, even past the main query's last page.
+	 * A page the contextual blocks fill exists, even past the main query's last page.
 	 */
 	public function test_page_within_contextual_pages_exists_past_main_query() {
 		update_option( 'posts_per_page', 10 );
-		$this->go_to_paged_category_with_template(
-			sprintf( '<!-- wp:%s {"contextualMode":true,"postsToShow":2,"showPageNumbers":true} /-->', self::BLOCK_NAME ),
-			5,
-			3
-		);
+		$this->go_to_paged_category_with_template( self::contextual_block_markup( 2 ) . self::PAGINATION_MARKUP, 5, 3 );
 
 		$this->assertFalse( have_posts(), 'The main query has no posts on this page.' );
 		$this->assertFalse( is_404() );
@@ -557,35 +538,62 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
-	 * The first page reports the page numbers' count too, for next-page links.
+	 * When every contextual block hides on later pages, the archive has one page.
 	 */
-	public function test_first_page_reports_contextual_page_count() {
-		update_option( 'posts_per_page', 10 );
+	public function test_template_of_first_page_only_blocks_has_one_page() {
+		update_option( 'posts_per_page', 2 );
 		$this->go_to_paged_category_with_template(
-			sprintf( '<!-- wp:%s {"contextualMode":true,"postsToShow":2,"showPageNumbers":true} /-->', self::BLOCK_NAME ),
-			5,
-			1
+			self::contextual_block_markup( 3, true ) . self::contextual_block_markup( 2, true ) . self::PAGINATION_MARKUP,
+			10,
+			2
 		);
 
-		$this->assertFalse( is_404() );
-		$this->assertSame( 3, $GLOBALS['wp_query']->max_num_pages );
+		$this->assertTrue( is_404() );
+		$this->assertSame( 1, $GLOBALS['wp_query']->max_num_pages );
 	}
 
 	/**
-	 * Page numbers link the archive's pages.
+	 * A Pagination block outside a Query Loop links the pages two stacked
+	 * contextual blocks fill, on the first page and on later ones.
 	 */
-	public function test_page_numbers_markup() {
+	public function test_standalone_pagination_links_contextual_pages() {
+		update_option( 'posts_per_page', 10 );
+		$template = self::contextual_block_markup( 2 ) . self::contextual_block_markup( 3 ) . self::PAGINATION_MARKUP;
+
+		$this->go_to_paged_category_with_template( $template, 12, 1 );
+		$this->assertSame( 3, $GLOBALS['wp_query']->max_num_pages, 'Five items a page over twelve items make three pages.' );
+		$first_page = do_blocks( self::PAGINATION_MARKUP );
+
+		$this->assertStringContainsString( '/page/2/', $first_page );
+		$this->assertStringContainsString( '/page/3/', $first_page );
+		$this->assertStringContainsString( 'class="wp-block-query-pagination-next"', $first_page );
+		$this->assertStringNotContainsString( 'wp-block-query-pagination-previous', $first_page );
+		$this->assertStringNotContainsString( 'query-page', $first_page );
+
+		$category_link = get_category_link( get_queried_object_id() );
+		$this->go_to( add_query_arg( 'paged', 2, $category_link ) );
+		$second_page = do_blocks( self::PAGINATION_MARKUP );
+
+		$this->assertFalse( is_404() );
+		$this->assertMatchesRegularExpression( '#<span aria-current="page" class="page-numbers current">2</span>#', $second_page );
+		$this->assertMatchesRegularExpression( '#<a href="[^"]*/page/3/[^"]*" class="wp-block-query-pagination-next"#', $second_page );
+		$this->assertStringContainsString( 'wp-block-query-pagination-previous', $second_page );
+	}
+
+	/**
+	 * A Pagination block inside a Query Loop keeps paging that Query Loop.
+	 */
+	public function test_pagination_inside_query_loop_keeps_its_query() {
 		$category_id = self::factory()->category->create();
-		$this->go_to( add_query_arg( 'paged', 2, get_category_link( $category_id ) ) );
+		$this->create_posts_in_category( 3, $category_id );
+		$this->go_to( get_category_link( $category_id ) );
 
-		$markup = Newspack_Blocks_Contextual_Query::render_page_numbers( 3 );
+		$markup = do_blocks(
+			'<!-- wp:query {"queryId":7,"query":{"perPage":1,"postType":"post","inherit":false}} --><div class="wp-block-query">' . self::PAGINATION_MARKUP . '</div><!-- /wp:query -->'
+		);
 
-		$this->assertStringContainsString( '<nav class="wpnbha__pagination wp-block-query-pagination" aria-label="Pagination">', $markup );
-		$this->assertStringContainsString( 'wp-block-query-pagination-previous', $markup );
-		$this->assertStringContainsString( 'wp-block-query-pagination-next', $markup );
-		$this->assertStringContainsString( 'aria-current="page"', $markup );
-		$this->assertSame( '', Newspack_Blocks_Contextual_Query::render_page_numbers( 1 ) );
-		$this->assertStringContainsString( 'aria-label="Pagination: Local news"', Newspack_Blocks_Contextual_Query::render_page_numbers( 3, 'Local news' ) );
+		$this->assertStringContainsString( 'query-7-page=2', $markup );
+		$this->assertStringNotContainsString( '/page/2/', $markup );
 	}
 
 	/**

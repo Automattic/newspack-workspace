@@ -10,6 +10,7 @@ import type { BlockConfiguration } from '@wordpress/blocks';
 import { settings, name } from '.';
 import { name as carouselBlockName } from '../carousel';
 import { registerQueryStore } from './store';
+import './standalone-pagination';
 
 const BLOCK_NAME = `newspack-blocks/${ name }`;
 

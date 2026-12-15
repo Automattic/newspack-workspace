@@ -38,17 +38,17 @@ describe( 'getContextualPreviewQuery', () => {
 
 describe( 'getContextualEditorSupport', () => {
 	it( 'offers archive settings where a block can render on archives', () => {
-		const archive = { isArchiveContext: true, allowsPageNumbers: true };
+		const archive = { isArchiveContext: true, isTemplateContext: true };
 		expect( getContextualEditorSupport( 'wp_template' ) ).toEqual( archive );
 		expect( getContextualEditorSupport( 'wp_template_part' ) ).toEqual( archive );
 		expect( getContextualEditorSupport( 'wp_block' ) ).toEqual( archive );
 	} );
 
-	it( 'leaves page numbers out of the widgets editor, which has no block template', () => {
-		expect( getContextualEditorSupport( null ) ).toEqual( { isArchiveContext: true, allowsPageNumbers: false } );
+	it( 'treats the widgets editor as an archive without a block template', () => {
+		expect( getContextualEditorSupport( null ) ).toEqual( { isArchiveContext: true, isTemplateContext: false } );
 	} );
 
 	it( 'offers neither in posts and pages', () => {
-		expect( getContextualEditorSupport( 'post' ) ).toEqual( { isArchiveContext: false, allowsPageNumbers: false } );
+		expect( getContextualEditorSupport( 'post' ) ).toEqual( { isArchiveContext: false, isTemplateContext: false } );
 	} );
 } );

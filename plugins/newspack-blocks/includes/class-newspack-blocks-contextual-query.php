@@ -32,9 +32,19 @@ class Newspack_Blocks_Contextual_Query {
 	const DEDUP_MARKER = 'contextual';
 
 	/**
-	 * Transient that caches whether the site uses contextual page numbers.
+	 * Transient that caches whether the site may page contextual blocks with a Pagination block.
 	 */
-	const PAGE_NUMBERS_FLAG = 'newspack_blocks_contextual_page_numbers';
+	const PAGINATION_FLAG = 'newspack_blocks_contextual_pagination';
+
+	/**
+	 * Blocks of core's Pagination block family.
+	 */
+	const PAGINATION_BLOCKS = [
+		'core/query-pagination',
+		'core/query-pagination-previous',
+		'core/query-pagination-numbers',
+		'core/query-pagination-next',
+	];
 
 	/**
 	 * Whether a contextual block has shown posts in this request.
@@ -54,9 +64,10 @@ class Newspack_Blocks_Contextual_Query {
 	private static int $rendered_count = 0;
 
 	/**
-	 * Contextual blocks found in the current template, keyed by a hash of its content.
+	 * Scans of templates, keyed by a hash of their content: their contextual
+	 * blocks and whether a Pagination block outside a Query Loop pages them.
 	 *
-	 * @var array<string, array>
+	 * @var array<string, array{blocks: array[], pagination: bool}>
 	 */
 	private static array $template_blocks_cache = [];
 
@@ -65,15 +76,35 @@ class Newspack_Blocks_Contextual_Query {
 	 */
 	public static function init(): void {
 		add_filter( 'pre_handle_404', [ __CLASS__, 'handle_404' ], 10, 2 );
+		add_filter( 'render_block_context', [ __CLASS__, 'provide_pagination_context' ], 10, 2 );
 		foreach ( [ 'save_post_wp_template', 'save_post_wp_template_part', 'save_post_wp_block', 'deleted_post', 'switch_theme', 'upgrader_process_complete' ] as $hook ) {
-			add_action( $hook, [ __CLASS__, 'forget_page_numbers_flag' ] );
+			add_action( $hook, [ __CLASS__, 'forget_pagination_flag' ] );
 		}
 	}
 
 	/**
-	 * Whether any template, template part, synced pattern or registered
-	 * pattern of the site holds a contextual block with page numbers. A cheap
-	 * check that lets paged requests skip resolving their template.
+	 * Give a Pagination block placed outside a Query Loop the context of the
+	 * main query, so it pages the archive like one that inherits the query.
+	 * The contextual blocks keep in step with the archive's pages, and
+	 * self::handle_404() sets the main query's page count from them.
+	 *
+	 * @param array $context      Block context.
+	 * @param array $parsed_block Parsed block.
+	 * @return array
+	 */
+	public static function provide_pagination_context( $context, $parsed_block ) {
+		if ( ! is_array( $context ) || ! in_array( $parsed_block['blockName'] ?? '', self::PAGINATION_BLOCKS, true ) || isset( $context['query'] ) ) {
+			return $context;
+		}
+		$context['query'] = [ 'inherit' => true ];
+		return $context;
+	}
+
+	/**
+	 * Whether the templates, template parts, synced patterns and registered
+	 * patterns of the site hold both a contextual block and a Pagination
+	 * block. A cheap check that lets archive requests skip resolving their
+	 * template.
 	 *
 	 * The answer is cached against the active theme and its version, so a
 	 * theme update starts afresh, and dropped whenever a template, template
@@ -81,7 +112,7 @@ class Newspack_Blocks_Contextual_Query {
 	 *
 	 * @return bool
 	 */
-	public static function site_has_page_numbers(): bool {
+	public static function site_has_contextual_pagination(): bool {
 		$theme     = wp_get_theme();
 		$cache_key = implode(
 			'|',
@@ -93,49 +124,47 @@ class Newspack_Blocks_Contextual_Query {
 				NEWSPACK_BLOCKS__VERSION,
 			]
 		);
-		$cached    = get_transient( self::PAGE_NUMBERS_FLAG );
+		$cached    = get_transient( self::PAGINATION_FLAG );
 		if ( is_array( $cached ) && ( $cached['key'] ?? '' ) === $cache_key ) {
 			return (bool) $cached['value'];
 		}
 
-		$found = false;
+		$contents = [];
 		if ( function_exists( 'get_block_templates' ) ) {
 			foreach ( [ 'wp_template', 'wp_template_part' ] as $type ) {
 				foreach ( get_block_templates( [], $type ) as $template ) {
-					if ( self::content_has_page_numbers( (string) $template->content ) ) {
-						$found = true;
-						break 2;
-					}
+					$contents[] = (string) $template->content;
 				}
 			}
 		}
-		if ( ! $found && class_exists( 'WP_Block_Patterns_Registry' ) ) {
+		if ( class_exists( 'WP_Block_Patterns_Registry' ) ) {
 			foreach ( WP_Block_Patterns_Registry::get_instance()->get_all_registered() as $pattern ) {
-				if ( self::content_has_page_numbers( (string) ( $pattern['content'] ?? '' ) ) ) {
-					$found = true;
-					break;
-				}
+				$contents[] = (string) ( $pattern['content'] ?? '' );
 			}
 		}
-		if ( ! $found ) {
-			global $wpdb;
-			$candidates = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-				$wpdb->prepare(
-					"SELECT post_content FROM {$wpdb->posts} WHERE post_type = 'wp_block' AND post_status = 'publish' AND post_content LIKE %s AND post_content LIKE %s LIMIT 50",
-					'%' . $wpdb->esc_like( 'contextualMode' ) . '%',
-					'%' . $wpdb->esc_like( 'showPageNumbers' ) . '%'
-				)
-			);
-			foreach ( $candidates as $content ) {
-				if ( self::content_has_page_numbers( (string) $content ) ) {
-					$found = true;
-					break;
-				}
+		global $wpdb;
+		$synced = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->prepare(
+				"SELECT post_content FROM {$wpdb->posts} WHERE post_type = 'wp_block' AND post_status = 'publish' AND ( post_content LIKE %s OR post_content LIKE %s ) LIMIT 100",
+				'%' . $wpdb->esc_like( 'contextualMode' ) . '%',
+				'%' . $wpdb->esc_like( '<!-- wp:query-pagination' ) . '%'
+			)
+		);
+		$contents = array_merge( $contents, array_map( 'strval', $synced ) );
+
+		$has_contextual = false;
+		$has_pagination = false;
+		foreach ( $contents as $content ) {
+			$has_contextual = $has_contextual || (bool) preg_match( '/"contextualMode"\s*:\s*true/', $content );
+			$has_pagination = $has_pagination || false !== strpos( $content, '<!-- wp:query-pagination' );
+			if ( $has_contextual && $has_pagination ) {
+				break;
 			}
 		}
+		$found = $has_contextual && $has_pagination;
 
 		set_transient(
-			self::PAGE_NUMBERS_FLAG,
+			self::PAGINATION_FLAG,
 			[
 				'key'   => $cache_key,
 				'value' => $found,
@@ -146,20 +175,10 @@ class Newspack_Blocks_Contextual_Query {
 	}
 
 	/**
-	 * Whether block markup may hold a contextual block with page numbers.
-	 *
-	 * @param string $content Block markup.
-	 * @return bool
+	 * Drop the cached answer of self::site_has_contextual_pagination().
 	 */
-	private static function content_has_page_numbers( string $content ): bool {
-		return (bool) preg_match( '/"contextualMode"\s*:\s*true/', $content ) && (bool) preg_match( '/"showPageNumbers"\s*:\s*true/', $content );
-	}
-
-	/**
-	 * Drop the cached answer of self::site_has_page_numbers().
-	 */
-	public static function forget_page_numbers_flag(): void {
-		delete_transient( self::PAGE_NUMBERS_FLAG );
+	public static function forget_pagination_flag(): void {
+		delete_transient( self::PAGINATION_FLAG );
 	}
 
 	/**
@@ -483,24 +502,13 @@ class Newspack_Blocks_Contextual_Query {
 	}
 
 	/**
-	 * Whether a block is left out of page 2 and later. A contextual block with
-	 * page numbers always shows, so readers can move between pages.
+	 * Whether a block is left out of page 2 and later.
 	 *
 	 * @param array $attributes Block attributes.
 	 * @return bool
 	 */
 	public static function hides_on_paged( array $attributes ): bool {
-		return ! empty( $attributes['hideOnPaged'] ) && ! self::shows_page_numbers( $attributes );
-	}
-
-	/**
-	 * Whether a block renders page numbers, which only contextual blocks do.
-	 *
-	 * @param array $attributes Block attributes.
-	 * @return bool
-	 */
-	public static function shows_page_numbers( array $attributes ): bool {
-		return self::is_contextual( $attributes ) && ! empty( $attributes['showPageNumbers'] );
+		return ! empty( $attributes['hideOnPaged'] );
 	}
 
 	/**
@@ -701,53 +709,87 @@ class Newspack_Blocks_Contextual_Query {
 	/**
 	 * Contextual Content Loop blocks of the current block template, in document order.
 	 *
-	 * @return array[] Each with `postsToShow` (int), `deduplicate` (bool), `hideOnPaged` (bool),
-	 *                 `showPageNumbers` (bool) and the block's `attributes`.
+	 * @return array[] Each with `postsToShow` (int), `deduplicate` (bool), `hideOnPaged` (bool)
+	 *                 and the block's `attributes`.
 	 */
 	public static function get_template_blocks(): array {
+		return self::scan_current_template()['blocks'];
+	}
+
+	/**
+	 * Whether the current block template holds a Pagination block outside a
+	 * Query Loop, which pages its contextual blocks.
+	 *
+	 * @return bool
+	 */
+	public static function template_has_pagination(): bool {
+		return self::scan_current_template()['pagination'];
+	}
+
+	/**
+	 * Contextual blocks and Pagination blocks of the current block template.
+	 *
+	 * @return array{blocks: array[], pagination: bool}
+	 */
+	private static function scan_current_template(): array {
 		global $_wp_current_template_content;
 		if ( empty( $_wp_current_template_content ) || ! is_string( $_wp_current_template_content ) ) {
-			return [];
+			return [
+				'blocks'     => [],
+				'pagination' => false,
+			];
 		}
 		$key = md5( $_wp_current_template_content );
 		if ( ! isset( self::$template_blocks_cache[ $key ] ) ) {
 			$block_name                          = apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' );
-			self::$template_blocks_cache[ $key ] = self::find_contextual_blocks( parse_blocks( $_wp_current_template_content ), $block_name );
+			self::$template_blocks_cache[ $key ] = self::scan_blocks( parse_blocks( $_wp_current_template_content ), $block_name );
 		}
 		return self::$template_blocks_cache[ $key ];
 	}
 
 	/**
 	 * Walk blocks, following template parts, synced patterns and patterns, to
-	 * find contextual Content Loop blocks.
+	 * find contextual Content Loop blocks and Pagination blocks outside a Query Loop.
 	 *
 	 * @param array  $blocks     Parsed blocks.
 	 * @param string $block_name Content Loop block name.
 	 * @param int    $depth      Nesting depth of referenced content.
-	 * @return array[]
+	 * @param bool   $in_query   Whether the blocks are inside a Query Loop.
+	 * @return array{blocks: array[], pagination: bool}
 	 */
-	private static function find_contextual_blocks( array $blocks, string $block_name, int $depth = 0 ): array {
-		$found = [];
+	private static function scan_blocks( array $blocks, string $block_name, int $depth = 0, bool $in_query = false ): array {
+		$found = [
+			'blocks'     => [],
+			'pagination' => false,
+		];
 		if ( $depth > 10 ) {
 			return $found;
 		}
 		foreach ( $blocks as $block ) {
 			$attrs = $block['attrs'] ?? [];
 			if ( $block_name === $block['blockName'] && self::is_contextual( $attrs ) ) {
-				$found[] = [
-					'postsToShow'     => max( 1, (int) ( $attrs['postsToShow'] ?? 3 ) ),
-					'deduplicate'     => (bool) Newspack_Blocks::should_deduplicate_block( $attrs ),
-					'hideOnPaged'     => self::hides_on_paged( $attrs ),
-					'showPageNumbers' => self::shows_page_numbers( $attrs ),
-					'attributes'      => $attrs,
+				$found['blocks'][] = [
+					'postsToShow' => max( 1, (int) ( $attrs['postsToShow'] ?? 3 ) ),
+					'deduplicate' => (bool) Newspack_Blocks::should_deduplicate_block( $attrs ),
+					'hideOnPaged' => self::hides_on_paged( $attrs ),
+					'attributes'  => $attrs,
 				];
 			}
-			$referenced = self::get_referenced_content( $block );
+			if ( 'core/query-pagination' === $block['blockName'] && ! $in_query ) {
+				$found['pagination'] = true;
+			}
+			$inner_in_query = $in_query || 'core/query' === $block['blockName'];
+			$nested         = [];
+			$referenced     = self::get_referenced_content( $block );
 			if ( '' !== $referenced ) {
-				$found = array_merge( $found, self::find_contextual_blocks( parse_blocks( $referenced ), $block_name, $depth + 1 ) );
+				$nested[] = self::scan_blocks( parse_blocks( $referenced ), $block_name, $depth + 1, $inner_in_query );
 			}
 			if ( ! empty( $block['innerBlocks'] ) ) {
-				$found = array_merge( $found, self::find_contextual_blocks( $block['innerBlocks'], $block_name, $depth ) );
+				$nested[] = self::scan_blocks( $block['innerBlocks'], $block_name, $depth, $inner_in_query );
+			}
+			foreach ( $nested as $scan ) {
+				$found['blocks']     = array_merge( $found['blocks'], $scan['blocks'] );
+				$found['pagination'] = $found['pagination'] || $scan['pagination'];
 			}
 		}
 		return $found;
@@ -787,11 +829,14 @@ class Newspack_Blocks_Contextual_Query {
 	 * rendering it, so its contextual blocks can be read before the template
 	 * loader runs.
 	 *
-	 * @return array[] Contextual blocks of that template.
+	 * @return array{blocks: array[], pagination: bool} See self::scan_current_template().
 	 */
-	private static function resolve_template_blocks(): array {
+	private static function resolve_template(): array {
 		if ( ! function_exists( 'wp_is_block_theme' ) || ! wp_is_block_theme() ) {
-			return [];
+			return [
+				'blocks'     => [],
+				'pagination' => false,
+			];
 		}
 		global $_wp_current_template_content, $_wp_current_template_id;
 		$previous_content = $_wp_current_template_content;
@@ -822,23 +867,29 @@ class Newspack_Blocks_Contextual_Query {
 			get_index_template();
 		}
 
-		$blocks = self::get_template_blocks();
+		$scan = self::scan_current_template();
 
 		$_wp_current_template_content = $previous_content; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		$_wp_current_template_id      = $previous_id; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 
-		return $blocks;
+		return $scan;
 	}
 
 	/**
 	 * Decide whether a paged archive URL is a 404 from its contextual blocks.
 	 *
 	 * Core decides from the main query, which pages by the Reading setting. When
-	 * the template holds a contextual Content Loop block with page numbers, its
-	 * pages are made of the contextual blocks' posts instead: /page/N/ exists
-	 * while that block still has a page N, whatever the main query holds, and
-	 * is a 404 once it runs out. The main query's page count follows the page
-	 * numbers too, on every page. Any other template is left to core.
+	 * the template holds contextual Content Loop blocks and a Pagination block
+	 * outside a Query Loop, the archive's pages are made of the contextual
+	 * blocks' posts instead: /page/N/ exists while they still have a page N,
+	 * whatever the main query holds, and is a 404 once they run out. The main
+	 * query's page count follows them too, on every page, so the Pagination
+	 * block links the right pages. Any other template is left to core.
+	 *
+	 * Deduplicating contextual blocks share each page: all of them on the
+	 * first page, those not hidden on later pages after it. Blocks that allow
+	 * duplicates page through the posts on their own and only set the count
+	 * when no block deduplicates, by the largest of them.
 	 *
 	 * @param bool     $preempt  Whether to short-circuit core's 404 handling.
 	 * @param WP_Query $wp_query Main query.
@@ -855,26 +906,28 @@ class Newspack_Blocks_Contextual_Query {
 			return $preempt;
 		}
 
-		if ( ! self::site_has_page_numbers() ) {
+		if ( ! self::site_has_contextual_pagination() ) {
 			return $preempt;
 		}
 
-		$blocks       = self::resolve_template_blocks();
-		$paging_block = null;
+		$scan   = self::resolve_template();
+		$blocks = $scan['blocks'];
+		if ( empty( $blocks ) || ! $scan['pagination'] ) {
+			return $preempt;
+		}
+
+		$counted = $blocks[0];
 		foreach ( $blocks as $block ) {
-			if ( $block['showPageNumbers'] ) {
-				$paging_block = $block;
+			if ( $block['deduplicate'] ) {
+				$counted = $block;
+				break;
 			}
 		}
-		if ( ! $paging_block ) {
-			return $preempt;
-		}
 
-		$attributes = self::with_default_attributes( $paging_block['attributes'] );
+		$attributes = self::with_default_attributes( $counted['attributes'] );
 		$page       = max( 1, (int) $wp_query->get( 'paged' ) );
-		$pages      = self::count_pages( self::count_matching_posts( $attributes ), self::get_paging_shares( $attributes, $blocks ) );
+		$pages      = self::count_pages( self::count_matching_posts( $attributes ), self::get_page_shares( null, $blocks ) );
 
-		// Titles and next/previous links read the main query's page count, so it follows the page numbers.
 		$wp_query->max_num_pages = $pages;
 		if ( $page <= max( 1, $pages ) ) {
 			return $wp_query->have_posts() || 1 === $page ? $preempt : true;
@@ -884,58 +937,6 @@ class Newspack_Blocks_Contextual_Query {
 		status_header( 404 );
 		nocache_headers();
 		return true;
-	}
-
-	/**
-	 * Page number links for the archive, as `<nav>` markup.
-	 *
-	 * @param int    $total_pages Number of pages.
-	 * @param string $label       Heading of the block, to name the navigation by.
-	 * @return string
-	 */
-	public static function render_page_numbers( int $total_pages, string $label = '' ): string {
-		if ( $total_pages < 2 ) {
-			return '';
-		}
-		$links = paginate_links(
-			[
-				'total'     => $total_pages,
-				'current'   => self::get_current_page(),
-				'type'      => 'array',
-				'prev_text' => esc_html__( 'Previous', 'newspack-blocks' ),
-				'next_text' => esc_html__( 'Next', 'newspack-blocks' ),
-			]
-		);
-		if ( empty( $links ) ) {
-			return '';
-		}
-
-		$previous = '';
-		$next     = '';
-		$numbers  = [];
-		foreach ( $links as $link ) {
-			if ( false !== strpos( $link, 'prev page-numbers' ) ) {
-				$previous = str_replace( 'class="prev page-numbers"', 'class="wp-block-query-pagination-previous"', $link );
-			} elseif ( false !== strpos( $link, 'next page-numbers' ) ) {
-				$next = str_replace( 'class="next page-numbers"', 'class="wp-block-query-pagination-next"', $link );
-			} else {
-				$numbers[] = $link;
-			}
-		}
-
-		$aria_label = __( 'Pagination', 'newspack-blocks' );
-		if ( '' !== $label ) {
-			/* translators: %s: heading of the block the page numbers belong to. */
-			$aria_label = sprintf( __( 'Pagination: %s', 'newspack-blocks' ), $label );
-		}
-
-		return sprintf(
-			'<nav class="wpnbha__pagination wp-block-query-pagination" aria-label="%1$s">%2$s<div class="wp-block-query-pagination-numbers">%3$s</div>%4$s</nav>',
-			esc_attr( $aria_label ),
-			$previous,
-			implode( '', $numbers ),
-			$next
-		);
 	}
 }
 Newspack_Blocks_Contextual_Query::init();

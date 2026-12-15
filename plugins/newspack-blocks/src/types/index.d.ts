@@ -107,7 +107,7 @@ declare global {
 
 	type ContextualEditorSupport = {
 		isArchiveContext: boolean;
-		allowsPageNumbers: boolean;
+		isTemplateContext: boolean;
 	};
 
 	// As sanitized by Newspack_Blocks_Contextual_Query::sanitize_context().
@@ -186,7 +186,6 @@ declare global {
 		specificPosts: string[];
 		specificMode: boolean;
 		contextualMode: boolean;
-		showPageNumbers: boolean;
 		hideOnPaged: boolean;
 		stickyFirst: boolean;
 		tagExclusions: TagId[];
