@@ -62,6 +62,33 @@ class Newspack_Blocks_Patterns {
 	}
 
 	/**
+	 * Markup of a Pagination block that pages the archive's contextual Content
+	 * Loop blocks, laid out like the pagination of the theme's own archives.
+	 *
+	 * @param bool $wide Whether it spans the wide width, under a wide list.
+	 * @return string
+	 */
+	public static function get_pagination( $wide = false ) {
+		$label    = esc_html__( 'Pagination', 'newspack-blocks' );
+		$align    = $wide ? ',"align":"wide"' : '';
+		$class    = $wide ? ' alignwide' : '';
+		$template = '<!-- wp:group {"metadata":{"name":"%1$s"}%2$s,"className":"wp-block-query-pagination__container","style":{"spacing":{"margin":{"top":"var:preset|spacing|80"},"blockGap":"var:preset|spacing|30"}},"layout":{"type":"default"}} -->
+<div class="wp-block-group%3$s wp-block-query-pagination__container" style="margin-top:var(--wp--preset--spacing--80)"><!-- wp:separator {"className":"is-style-wide","style":{"spacing":{"margin":{"bottom":"var:preset|spacing|30"}}}} -->
+<hr class="wp-block-separator has-alpha-channel-opacity is-style-wide" style="margin-bottom:var(--wp--preset--spacing--30)"/>
+<!-- /wp:separator -->
+
+<!-- wp:query-pagination {"paginationArrow":"arrow","showLabel":false,"layout":{"type":"flex","justifyContent":"space-between"}} -->
+<!-- wp:query-pagination-previous /-->
+
+<!-- wp:query-pagination-numbers {"midSize":1} /-->
+
+<!-- wp:query-pagination-next /-->
+<!-- /wp:query-pagination --></div>
+<!-- /wp:group -->';
+		return sprintf( $template, $label, $align, $class );
+	}
+
+	/**
 	 * Registers the archive patterns, which the Site Editor offers when a
 	 * template is created for a category, tag, author, search or other archive.
 	 *

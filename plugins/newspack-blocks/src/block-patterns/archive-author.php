@@ -40,7 +40,9 @@ ob_start();
 
 <!-- wp:newspack-blocks/homepage-articles {"align":"wide","excerptLength":30,"disableImageLazyLoad":true,"showAuthor":false,"showAvatar":false,"postLayout":"grid","columns":2,"colGap":4,"postsToShow":2,"imageScale":4,"typeScale":5,"contextualMode":true,"hideOnPaged":true,"stickyFirst":true} /-->
 
-<!-- wp:newspack-blocks/homepage-articles {"align":"wide","excerptLength":25,"showAuthor":false,"showAvatar":false,"showCategory":true,"postsToShow":10,"mediaPosition":"left","imageScale":1,"typeScale":3,"sectionHeader":"<?php esc_html_e( 'All stories', 'newspack-blocks' ); ?>","contextualMode":true,"showPageNumbers":true,"stickyFirst":true} /--></main>
+<!-- wp:newspack-blocks/homepage-articles {"align":"wide","excerptLength":25,"showAuthor":false,"showAvatar":false,"showCategory":true,"postsToShow":10,"mediaPosition":"left","imageScale":1,"typeScale":3,"sectionHeader":"<?php esc_html_e( 'All stories', 'newspack-blocks' ); ?>","contextualMode":true,"stickyFirst":true} /-->
+
+<?php echo Newspack_Blocks_Patterns::get_pagination( true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></main>
 <!-- /wp:group -->
 
 <!-- wp:template-part {"slug":"footer","tagName":"footer"} /-->

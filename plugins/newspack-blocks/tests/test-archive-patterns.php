@@ -57,6 +57,31 @@ class ArchivePatternsTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
+	 * Count the Pagination blocks of a block list, outside and inside a Query Loop.
+	 *
+	 * @param array $blocks   Parsed blocks.
+	 * @param bool  $in_query Whether the blocks are inside a Query Loop.
+	 * @return array{outside: int, inside: int} Pagination blocks outside and inside a Query Loop.
+	 */
+	private function count_paginations( array $blocks, $in_query = false ) {
+		$count = [
+			'outside' => 0,
+			'inside'  => 0,
+		];
+		foreach ( $blocks as $block ) {
+			if ( 'core/query-pagination' === $block['blockName'] ) {
+				++$count[ $in_query ? 'inside' : 'outside' ];
+			}
+			if ( ! empty( $block['innerBlocks'] ) ) {
+				$nested            = $this->count_paginations( $block['innerBlocks'], $in_query || 'core/query' === $block['blockName'] );
+				$count['outside'] += $nested['outside'];
+				$count['inside']  += $nested['inside'];
+			}
+		}
+		return $count;
+	}
+
+	/**
 	 * Archive patterns provider.
 	 *
 	 * @return array
@@ -77,7 +102,7 @@ class ArchivePatternsTest extends WP_UnitTestCase { // phpcs:ignore
 	 *
 	 * @param string $slug Pattern slug.
 	 */
-	public function test_archive_pattern_registers_for_templates_and_pages_through_its_last_contextual_block( $slug ) {
+	public function test_archive_pattern_registers_for_templates_and_pages_with_the_pagination_block( $slug ) {
 		Newspack_Blocks_Patterns::register_archive_patterns();
 
 		$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/' . $slug );
@@ -100,20 +125,23 @@ class ArchivePatternsTest extends WP_UnitTestCase { // phpcs:ignore
 		);
 		$this->assertNotEmpty( $contextual, "$slug has a contextual Content Loop." );
 
-		$with_page_numbers = array_keys(
-			array_filter(
-				$loops,
-				function ( $attrs ) {
-					return ! empty( $attrs['showPageNumbers'] );
-				}
-			)
+		$on_every_page = array_filter(
+			$contextual,
+			function ( $attrs ) {
+				return empty( $attrs['hideOnPaged'] );
+			}
 		);
-		$this->assertCount( 1, $with_page_numbers, "$slug has exactly one block with page numbers." );
+		$this->assertNotEmpty( $on_every_page, "$slug has a contextual Content Loop on later pages." );
 
-		$paginating = $loops[ $with_page_numbers[0] ];
-		$this->assertTrue( ! empty( $paginating['contextualMode'] ), "$slug shows page numbers on a contextual block." );
-		$this->assertTrue( empty( $paginating['hideOnPaged'] ), "$slug shows page numbers on every page." );
-		$this->assertSame( end( $contextual ), $paginating, "$slug shows page numbers on its last contextual block." );
+		$paginations = $this->count_paginations( $blocks );
+		$this->assertSame( 1, $paginations['outside'], "$slug has exactly one Pagination block outside a Query Loop." );
+		$this->assertSame( 0, $paginations['inside'], "$slug has no Pagination block inside a Query Loop." );
+
+		global $_wp_current_template_content;
+		$previous_template            = $_wp_current_template_content;
+		$_wp_current_template_content = $pattern['content']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$this->assertTrue( Newspack_Blocks_Contextual_Query::template_has_pagination(), "$slug pages its contextual blocks once used as a template." );
+		$_wp_current_template_content = $previous_template; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 	}
 
 	/**

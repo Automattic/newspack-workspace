@@ -22,7 +22,9 @@ ob_start();
 
 <?php echo Newspack_Blocks_Patterns::get_ad_placeholder(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 
-<!-- wp:newspack-blocks/homepage-articles {"align":"wide","showExcerpt":false,"showAvatar":false,"postLayout":"grid","columns":3,"postsToShow":9,"typeScale":3,"contextualMode":true,"showPageNumbers":true,"stickyFirst":true} /--></main>
+<!-- wp:newspack-blocks/homepage-articles {"align":"wide","showExcerpt":false,"showAvatar":false,"postLayout":"grid","columns":3,"postsToShow":9,"typeScale":3,"contextualMode":true,"stickyFirst":true} /-->
+
+<?php echo Newspack_Blocks_Patterns::get_pagination( true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></main>
 <!-- /wp:group -->
 
 <!-- wp:template-part {"slug":"footer","tagName":"footer"} /-->

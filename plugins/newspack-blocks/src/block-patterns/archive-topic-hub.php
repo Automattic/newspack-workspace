@@ -20,7 +20,9 @@ ob_start();
 <!-- wp:newspack-blocks/homepage-articles {"excerptLength":40,"disableImageLazyLoad":true,"fetchPriority":"high","showAvatar":false,"postsToShow":1,"mediaPosition":"left","imageScale":3,"typeScale":6,"mobileStack":true,"contextualMode":true,"hideOnPaged":true,"stickyFirst":true} /--></div>
 <!-- /wp:group -->
 
-<!-- wp:newspack-blocks/homepage-articles {"align":"wide","excerptLength":20,"showAvatar":false,"postLayout":"grid","columns":3,"postsToShow":9,"typeScale":3,"contextualMode":true,"showPageNumbers":true,"stickyFirst":true} /--></main>
+<!-- wp:newspack-blocks/homepage-articles {"align":"wide","excerptLength":20,"showAvatar":false,"postLayout":"grid","columns":3,"postsToShow":9,"typeScale":3,"contextualMode":true,"stickyFirst":true} /-->
+
+<?php echo Newspack_Blocks_Patterns::get_pagination( true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></main>
 <!-- /wp:group -->
 
 <!-- wp:template-part {"slug":"footer","tagName":"footer"} /-->

@@ -20,7 +20,9 @@ ob_start();
 <div class="wp-block-columns alignwide"><!-- wp:column {"width":"66.66%","style":{"spacing":{"blockGap":"var:preset|spacing|50"}}} -->
 <div class="wp-block-column" style="flex-basis:66.66%"><!-- wp:newspack-blocks/homepage-articles {"excerptLength":40,"disableImageLazyLoad":true,"fetchPriority":"high","showAvatar":false,"postsToShow":1,"imageScale":4,"typeScale":6,"contextualMode":true,"hideOnPaged":true,"stickyFirst":true} /-->
 
-<!-- wp:newspack-blocks/homepage-articles {"excerptLength":25,"showAvatar":false,"postsToShow":10,"mediaPosition":"left","imageScale":1,"typeScale":3,"contextualMode":true,"showPageNumbers":true,"stickyFirst":true} /--></div>
+<!-- wp:newspack-blocks/homepage-articles {"excerptLength":25,"showAvatar":false,"postsToShow":10,"mediaPosition":"left","imageScale":1,"typeScale":3,"contextualMode":true,"stickyFirst":true} /-->
+
+<?php echo Newspack_Blocks_Patterns::get_pagination(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></div>
 <!-- /wp:column -->
 
 <!-- wp:column {"width":"33.33%","style":{"spacing":{"blockGap":"var:preset|spacing|60"}}} -->

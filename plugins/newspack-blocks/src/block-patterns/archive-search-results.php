@@ -16,7 +16,9 @@ ob_start();
 <!-- wp:search {"label":"<?php esc_html_e( 'Search', 'newspack-blocks' ); ?>","showLabel":false,"buttonText":"<?php esc_html_e( 'Search', 'newspack-blocks' ); ?>"} /--></div>
 <!-- /wp:group -->
 
-<!-- wp:newspack-blocks/homepage-articles {"excerptLength":30,"showAvatar":false,"showCategory":true,"postsToShow":10,"mediaPosition":"right","imageScale":1,"typeScale":3,"contextualMode":true,"showPageNumbers":true} /--></main>
+<!-- wp:newspack-blocks/homepage-articles {"excerptLength":30,"showAvatar":false,"showCategory":true,"postsToShow":10,"mediaPosition":"right","imageScale":1,"typeScale":3,"contextualMode":true} /-->
+
+<?php echo Newspack_Blocks_Patterns::get_pagination(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></main>
 <!-- /wp:group -->
 
 <!-- wp:template-part {"slug":"footer","tagName":"footer"} /-->
