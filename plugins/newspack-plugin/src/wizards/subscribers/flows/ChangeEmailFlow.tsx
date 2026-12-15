@@ -358,9 +358,9 @@ export default function ChangeEmailFlow( {
 						/>
 						<p className="newspack-subscribers__muted newspack-subscribers__modal-text">
 							{ sprintf(
-								// translators: %s: the empty account's name.
-								__( 'Ask an administrator to open %s and select Merge Accounts.', 'newspack-plugin' ),
-								account.name || account.email
+								// translators: %s: the name of the reader whose email changes.
+								__( 'Ask an administrator to open %s and select Change Email.', 'newspack-plugin' ),
+								reader.name || reader.email
 							) }
 						</p>
 					</>
