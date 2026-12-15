@@ -154,6 +154,35 @@ export default function MoveSubscriptionFlow( {
 			title={ __( 'Move subscription', 'newspack-plugin' ) }
 			size={ chosen && ! isEmpty ? 'large' : 'small' }
 			dismissible={ ! busy }
+			notices={
+				<>
+					{ error && (
+						<Notice.Root intent="error" politeness="assertive">
+							<Notice.Description>{ error }</Notice.Description>
+						</Notice.Root>
+					) }
+					{ chosen && isEmpty && (
+						<Notice.Root intent="warning">
+							<Notice.Description>
+								{ sprintf(
+									// translators: 1: the picked account's name, 2: the current reader's name.
+									__(
+										'%1$s has no orders or subscriptions. Merge it into %2$s instead, so their orders and saved card stay on one account.',
+										'newspack-plugin'
+									),
+									chosen.name,
+									from.name
+								) }
+							</Notice.Description>
+							<Notice.Actions>
+								<Notice.ActionButton onClick={ () => onMergeInstead( chosen.email ) }>
+									{ __( 'Merge Accounts Instead', 'newspack-plugin' ) }
+								</Notice.ActionButton>
+							</Notice.Actions>
+						</Notice.Root>
+					) }
+				</>
+			}
 			footer={
 				<>
 					<Button variant="minimal" size="compact" disabled={ busy } onClick={ onBack || onClose }>
@@ -165,11 +194,6 @@ export default function MoveSubscriptionFlow( {
 				</>
 			}
 		>
-			{ error && (
-				<Notice.Root intent="error">
-					<Notice.Description>{ error }</Notice.Description>
-				</Notice.Root>
-			) }
 			<SearchableSelectControl
 				label={
 					// translators: %s: a subscription's plan name.
@@ -184,26 +208,6 @@ export default function MoveSubscriptionFlow( {
 				onInputValueChange={ setSearchDebounced }
 				popupWidth="anchor"
 			/>
-			{ chosen && isEmpty && (
-				<Notice.Root intent="warning">
-					<Notice.Description>
-						{ sprintf(
-							// translators: 1: the picked account's name, 2: the current reader's name.
-							__(
-								'%1$s has no orders or subscriptions. Merge it into %2$s instead, so their orders and saved card stay on one account.',
-								'newspack-plugin'
-							),
-							chosen.name,
-							from.name
-						) }
-					</Notice.Description>
-					<Notice.Actions>
-						<Notice.ActionButton onClick={ () => onMergeInstead( chosen.email ) }>
-							{ __( 'Merge Accounts Instead', 'newspack-plugin' ) }
-						</Notice.ActionButton>
-					</Notice.Actions>
-				</Notice.Root>
-			) }
 			{ chosen && check && holder && ! isEmpty && (
 				<>
 					<AccountCompare

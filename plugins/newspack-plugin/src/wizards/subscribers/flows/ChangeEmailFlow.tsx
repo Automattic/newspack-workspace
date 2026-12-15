@@ -120,7 +120,7 @@ export default function ChangeEmailFlow( {
 
 	const title = isMerge ? __( 'Merge accounts', 'newspack-plugin' ) : __( 'Change email', 'newspack-plugin' );
 	const errorNotice = error && (
-		<Notice.Root intent="error">
+		<Notice.Root intent="error" politeness="assertive">
 			<Notice.Description>{ error }</Notice.Description>
 		</Notice.Root>
 	);
@@ -164,6 +164,7 @@ export default function ChangeEmailFlow( {
 			<AccountDialog
 				title={ title }
 				dismissible={ ! busy }
+				notices={ errorNotice }
 				footer={
 					<>
 						<Button variant="minimal" size="compact" disabled={ busy } onClick={ onClose }>
@@ -175,7 +176,6 @@ export default function ChangeEmailFlow( {
 					</>
 				}
 			>
-				{ errorNotice }
 				{ ! isMerge && (
 					<InputControl
 						label={ __( 'New email', 'newspack-plugin' ) }
@@ -250,6 +250,7 @@ export default function ChangeEmailFlow( {
 				title={ title }
 				size="large"
 				dismissible={ false }
+				notices={ errorNotice }
 				footer={
 					<>
 						{ cancelOrBack }
@@ -259,7 +260,6 @@ export default function ChangeEmailFlow( {
 					</>
 				}
 			>
-				{ errorNotice }
 				<p className="newspack-subscribers__modal-text">{ lead }</p>
 				<AccountCompare
 					first={ keptCard( { badge: { text: __( 'Keep', 'newspack-plugin' ), intent: 'stable' } }, true ) }
@@ -281,9 +281,20 @@ export default function ChangeEmailFlow( {
 	}
 
 	if ( 'empty' === check.state ) {
+		const isPermission = 'permission' === check.deleteRefusalReason;
 		return (
-			<AccountDialog title={ title } footer={ closeButton }>
-				{ 'permission' === check.deleteRefusalReason ? (
+			<AccountDialog
+				title={ title }
+				footer={ closeButton }
+				notices={
+					! isPermission && (
+						<Notice.Root intent="warning">
+							<Notice.Description>{ check.deleteRefusal }</Notice.Description>
+						</Notice.Root>
+					)
+				}
+			>
+				{ isPermission && (
 					<>
 						<p className="newspack-subscribers__modal-text">
 							{ sprintf(
@@ -309,10 +320,6 @@ export default function ChangeEmailFlow( {
 							) }
 						</p>
 					</>
-				) : (
-					<Notice.Root intent="warning">
-						<Notice.Description>{ check.deleteRefusal }</Notice.Description>
-					</Notice.Root>
 				) }
 			</AccountDialog>
 		);

@@ -322,6 +322,10 @@
 	}
 }
 
+.newspack-subscribers__account-dialog .newspack-subscribers__account-dialog-notices {
+	display: contents;
+}
+
 .newspack-subscribers__account-compare {
 	align-items: stretch;
 	display: grid;

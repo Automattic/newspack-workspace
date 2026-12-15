@@ -14,7 +14,7 @@
 import { createContext, useContext, useEffect, useState } from '@wordpress/element';
 import { __, _n, isRTL, sprintf } from '@wordpress/i18n';
 import { arrowLeft, arrowRight } from '@wordpress/icons';
-import { Badge, Card, Dialog, Icon, Link, Stack } from '@wordpress/ui';
+import { Badge, Card, Dialog, Icon, Link, Notice, Stack } from '@wordpress/ui';
 
 /**
  * Internal dependencies.
@@ -49,12 +49,15 @@ export function AccountDialog( {
 	title,
 	size = 'small',
 	dismissible = true,
+	notices,
 	footer,
 	children,
 }: {
 	title: string;
 	size?: 'small' | 'medium' | 'large';
 	dismissible?: boolean;
+	// Notices announce only when they appear inside a list that is already mounted.
+	notices?: ReactNode;
 	footer: ReactNode;
 	children: ReactNode;
 } ) {
@@ -68,6 +71,7 @@ export function AccountDialog( {
 			</Dialog.Header>
 			<Dialog.Content>
 				<Stack direction="column" gap="lg">
+					<Notice.List className="newspack-subscribers__account-dialog-notices">{ notices }</Notice.List>
 					{ children }
 				</Stack>
 			</Dialog.Content>
