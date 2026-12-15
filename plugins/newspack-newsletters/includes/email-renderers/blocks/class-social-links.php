@@ -31,15 +31,16 @@ defined( 'ABSPATH' ) || exit;
 class Social_Links extends Package_Social_Links {
 
 	/**
-	 * Horizontal margin applied to each side of an icon pill. It adds to the package's
-	 * own 16px start margin, so adjacent icons sit 22px apart.
+	 * Horizontal margin applied to each side of an icon pill. The package's 16px start
+	 * margin overrides it on every icon after the first, so adjacent icons sit 22px
+	 * apart: that 16px plus the previous icon's 6px.
 	 */
 	const ICON_SIDE_MARGIN = '6px';
 
 	/**
-	 * Pattern matching each icon pill's style marker. The package ends each pill
-	 * style with `display:inline-table;float:none;` — a margin is appended to
-	 * this marker to space the icons. Whitespace-tolerant in case of formatting changes.
+	 * Pattern matching each icon pill's style marker, `display:inline-table;float:none;`.
+	 * Our margin goes right after it, ahead of the package's own start margin.
+	 * Whitespace-tolerant in case of formatting changes.
 	 *
 	 * Couples to package-internal markup; `test_social_links_icons_are_spaced`
 	 * pins it and fails loudly if the marker changes.
@@ -293,7 +294,7 @@ class Social_Links extends Package_Social_Links {
 	}
 
 	/**
-	 * Add a horizontal margin to each icon pill so icons are spaced like the editor.
+	 * Add ICON_SIDE_MARGIN to both sides of each icon pill.
 	 *
 	 * Returns HTML unchanged if the package marker is absent (no breakage).
 	 * Coalesces to input on PCRE error — a null return would violate the `: string`

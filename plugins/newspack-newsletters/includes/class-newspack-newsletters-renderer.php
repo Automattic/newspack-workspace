@@ -503,8 +503,8 @@ final class Newspack_Newsletters_Renderer {
 				'newspack_newsletters_process_link',
 				add_query_arg(
 					$utm_params,
-					// esc_url() writes `&` as `&#038;`, whose `#` add_query_arg() takes for a fragment.
-					str_replace( '&#038;', '&amp;', $url )
+					// esc_url() writes `&` and `'` as numeric entities, whose `#` add_query_arg() takes for a fragment.
+					str_replace( [ '&#038;', '&#039;' ], [ '&amp;', '%27' ], $url )
 				),
 				$url,
 				$post

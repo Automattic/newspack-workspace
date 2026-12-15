@@ -843,6 +843,11 @@ class Newsletters_Renderer_Test extends WP_UnitTestCase {
 			'<a href="//newspack.com?v=1&amp;t=30s&utm_medium=email">linky<a>',
 			'Keeps every param of a link whose ampersands are numeric entities'
 		);
+		$this->assertEquals(
+			Newspack_Newsletters_Renderer::process_links( '<a href="//newspack.com/it&#039;s-here?v=1">linky<a>' ),
+			'<a href="//newspack.com/it%27s-here?v=1&utm_medium=email">linky<a>',
+			'Keeps the whole address of a link with an escaped apostrophe'
+		);
 	}
 
 	/**
