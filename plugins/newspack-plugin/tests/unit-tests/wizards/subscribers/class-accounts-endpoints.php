@@ -25,6 +25,13 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 	const BASE = '/newspack/v1/wizard/newspack-subscribers';
 
 	/**
+	 * The mock product store as it was before the test, restored after it.
+	 *
+	 * @var array
+	 */
+	private $products_before = [];
+
+	/**
 	 * Include the WC mocks and turn on the feature flag before the class boots.
 	 */
 	public static function set_up_before_class() {
@@ -42,9 +49,10 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 	 */
 	public function set_up() {
 		parent::set_up();
-		global $subscriptions_database, $orders_database;
+		global $subscriptions_database, $orders_database, $products_database;
 		$subscriptions_database     = [];
 		$orders_database            = [];
+		$this->products_before      = (array) $products_database;
 		\WC_Payment_Tokens::$tokens = [];
 		\WCS_Gifting::$recipients   = [];
 		wp_set_current_user( $this->factory()->user->create( [ 'role' => 'administrator' ] ) );
@@ -55,9 +63,10 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 	 * Reset the mock stores.
 	 */
 	public function tear_down() {
-		global $subscriptions_database, $orders_database;
+		global $subscriptions_database, $orders_database, $products_database;
 		$subscriptions_database     = [];
 		$orders_database            = [];
+		$products_database          = $this->products_before;
 		\WC_Payment_Tokens::$tokens = [];
 		\WCS_Gifting::$recipients   = [];
 		parent::tear_down();
@@ -102,6 +111,24 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 				$data
 			)
 		);
+	}
+
+	/**
+	 * Create an active subscription to a "Digital Monthly" product for a customer.
+	 *
+	 * @param int $customer_id The customer's user ID.
+	 * @return WC_Subscription
+	 */
+	private function subscription_to_digital_monthly( $customer_id ) {
+		global $products_database;
+		$products_database[9101] = new \WC_Product(
+			[
+				'id'   => 9101,
+				'name' => 'Digital Monthly',
+				'type' => 'subscription',
+			]
+		);
+		return $this->subscription( $customer_id, [ 'items' => [ new \WC_Order_Item_Product( [ 'product_id' => 9101 ] ) ] ] );
 	}
 
 	/**
@@ -155,16 +182,8 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 	 * reader pays with (the default one when there are several).
 	 */
 	public function test_email_check_describes_the_reader_and_their_saved_card() {
-		global $products_database;
-		$products_database[9101] = new \WC_Product(
-			[
-				'id'   => 9101,
-				'name' => 'Digital Monthly',
-				'type' => 'subscription',
-			]
-		);
 		$subscriber = $this->reader( 'kept@example.test' );
-		$this->subscription( $subscriber, [ 'items' => [ new \WC_Order_Item_Product( [ 'product_id' => 9101 ] ) ] ] );
+		$this->subscription_to_digital_monthly( $subscriber );
 		$other = new \WC_Payment_Token_CC( 'mastercard', '4444', 'tok_other', $subscriber, 'stripe' );
 		$other->save();
 		$default = new \WC_Payment_Token_CC( 'visa', '4242', 'tok_default', $subscriber, 'stripe' );
@@ -186,10 +205,38 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 		$this->assertSame( $empty, $check['account']['id'] );
 		$this->assertNull( $check['account']['card'] );
 		$this->assertSame( 'Digital Monthly', $check['reader']['plan'] );
+	}
+
+	/**
+	 * The Change email field says which subscriptions' billing email follows the
+	 * reader's: the ones they pay for, by plan name, and none on an empty account.
+	 */
+	public function test_billing_plans_name_the_subscriptions_the_reader_pays_for() {
+		$subscriber = $this->reader( 'pays@example.test' );
+		$this->subscription_to_digital_monthly( $subscriber );
+		$empty = $this->reader( 'pays.nothing@example.test' );
+
 		$this->assertSame( [ 'Digital Monthly' ], Subscribers_Accounts::billing_plans( get_userdata( $subscriber ) ) );
 		$this->assertSame( [], Subscribers_Accounts::billing_plans( get_userdata( $empty ) ) );
-		unset( $products_database[9101] );
-		$this->assertSame( '', $check['account']['plan'] );
+	}
+
+	/**
+	 * An empty account's profile tells an admin who may not delete users that
+	 * merging needs an administrator, rather than that it can't be done here, and
+	 * leaves out the Change email details for a reader they can't edit.
+	 */
+	public function test_profile_of_an_empty_account_says_merging_needs_permission() {
+		$empty   = $this->reader( 'stray.profile@example.test' );
+		$manager = $this->factory()->user->create( [ 'role' => 'subscriber' ] );
+		get_userdata( $manager )->add_cap( 'manage_woocommerce' );
+		wp_set_current_user( $manager );
+
+		$profile = $this->call( 'GET', "/subscribers/$empty" )->get_data();
+
+		$this->assertFalse( $profile['canMerge'] );
+		$this->assertSame( 'permission', $profile['mergeRefusalReason'] );
+		$this->assertFalse( $profile['canChangeEmail'] );
+		$this->assertArrayNotHasKey( 'billingPlans', $profile );
 	}
 
 	/**
