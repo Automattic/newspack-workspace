@@ -11,7 +11,7 @@ use Newspack\Subscribers_Filters;
 use Newspack\Subscribers_Index;
 
 /**
- * The filters resolve the same way at any cap.
+ * Only the cap differs between callers; the rules don't.
  *
  * @group WooCommerce_Subscriptions_Integration
  * @group subscribers-wizard
@@ -82,27 +82,32 @@ class Test_Subscribers_Filters extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The include set stops at the cap the filters were built with.
+	 * Caps the filters can be built with, and how many of three holders each lets through.
+	 *
+	 * @return array[]
 	 */
-	public function test_resolve_caps_include_at_the_given_cap() {
-		$holders = $this->create_active_holders( 3 );
-
-		[ $include ] = ( new Subscribers_Filters( 2 ) )->resolve( [ 'status' => [ 'active' ] ] );
-
-		$this->assertCount( 2, $include );
-		$this->assertEmpty( array_diff( $include, $holders ) );
+	public function data_include_caps(): array {
+		return [
+			'below the holder count' => [ 2, 2 ],
+			'the export cap'         => [ PHP_INT_MAX, 3 ],
+		];
 	}
 
 	/**
-	 * Without a cap, the include set holds every matching reader.
+	 * The include set stops at the cap the filters were built with.
+	 *
+	 * @dataProvider data_include_caps
+	 *
+	 * @param int $cap      The cap the filters are built with.
+	 * @param int $expected How many of the three holders the include set holds.
 	 */
-	public function test_resolve_uncapped_returns_every_holder() {
+	public function test_resolve_caps_include_at_the_given_cap( int $cap, int $expected ) {
 		$holders = $this->create_active_holders( 3 );
 
-		[ $include ] = ( new Subscribers_Filters( PHP_INT_MAX ) )->resolve( [ 'status' => [ 'active' ] ] );
+		[ $include ] = ( new Subscribers_Filters( $cap ) )->resolve( [ 'status' => [ 'active' ] ] );
 
-		$this->assertCount( 3, $include );
-		$this->assertEqualsCanonicalizing( $holders, $include );
+		$this->assertCount( $expected, $include );
+		$this->assertEmpty( array_diff( $include, $holders ) );
 	}
 
 	/**
