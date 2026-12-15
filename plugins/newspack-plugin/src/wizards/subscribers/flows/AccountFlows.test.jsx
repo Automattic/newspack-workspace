@@ -1,7 +1,8 @@
 /**
  * The account fixes: a merge started from an empty account's Possible duplicate
  * row deletes that empty account and nothing else, a merge the admin can't run
- * says who can, and a subscription move never waits on the account check.
+ * says who can, a check that runs on open never changes an email, and a
+ * subscription move waits for the account check but never fails on it.
  */
 
 /**
@@ -20,6 +21,7 @@ import apiFetch from '@wordpress/api-fetch';
  */
 import PersonProfile from '../screens/PersonProfile';
 import MoveSubscriptionFlow from './MoveSubscriptionFlow';
+import ChangeEmailFlow from './ChangeEmailFlow';
 import { AccountDialogRoot } from './AccountDialog';
 
 jest.mock( '@wordpress/api-fetch', () => jest.fn() );
@@ -210,5 +212,112 @@ describe( 'moving a subscription', () => {
 		expect( screen.queryByRole( 'button', { name: 'Move Subscription' } ) ).not.toBeInTheDocument();
 		fireEvent.click( merge );
 		expect( onMergeInstead ).toHaveBeenCalledWith( TO.email );
+	} );
+
+	it( 'keeps Move Subscription when the picked account is empty but can’t be deleted', async () => {
+		const moveSubscription = jest.fn().mockResolvedValue( {} );
+		const checkEmail = jest.fn().mockResolvedValue( {
+			state: 'empty',
+			canDelete: false,
+			deleteRefusalReason: 'permission',
+			billingSubscriptions: 1,
+			reader: summary( { ...FROM, plan: 'Digital Monthly', subscriptions: 1 } ),
+			account: summary( TO ),
+		} );
+		await act( async () => {
+			renderMove( { checkEmail, moveSubscription } );
+		} );
+		await waitFor( () => expect( checkEmail ).toHaveBeenCalled() );
+
+		expect( screen.queryByRole( 'button', { name: 'Merge Accounts Instead' } ) ).not.toBeInTheDocument();
+		const move = screen.getByRole( 'button', { name: 'Move Subscription' } );
+		expect( move ).toBeEnabled();
+		await act( async () => {
+			fireEvent.click( move );
+		} );
+		expect( moveSubscription ).toHaveBeenCalledWith( 40, FROM.id, TO.id );
+	} );
+
+	it( 'waits for the account check before Move Subscription can be pressed', async () => {
+		const moveSubscription = jest.fn();
+		const checkEmail = jest.fn( () => new Promise( () => {} ) );
+		await act( async () => {
+			renderMove( { checkEmail, moveSubscription } );
+		} );
+
+		const move = screen.getByRole( 'button', { name: 'Move Subscription' } );
+		expect( move ).toHaveAttribute( 'aria-disabled', 'true' );
+		fireEvent.click( move );
+		expect( moveSubscription ).not.toHaveBeenCalled();
+	} );
+} );
+
+describe( 'changing an email', () => {
+	const READER = { id: 12, name: 'Casey Reader', email: 'casey@old.test' };
+	const HOLDER = { id: 7, name: 'Casey New', email: 'casey@new.test' };
+
+	const renderChange = ( props, actions ) =>
+		render(
+			<AccountDialogRoot open onClose={ () => {} }>
+				<ChangeEmailFlow reader={ READER } onMove={ () => {} } onClose={ () => {} } onDone={ () => {} } { ...props } actions={ actions } />
+			</AccountDialogRoot>
+		);
+
+	it.each( [
+		[ 'from the reader', false ],
+		[ 'as a merge', true ],
+	] )( 'shows an unused email filled in, without changing it, when the check runs on open %s', async ( _, isMerge ) => {
+		const checkEmail = jest.fn().mockResolvedValue( { state: 'unused', billingSubscriptions: 0, reader: summary( READER ) } );
+		const changeEmail = jest.fn().mockResolvedValue( { email: HOLDER.email, deletedUserId: 0 } );
+		await act( async () => {
+			renderChange( { initialEmail: HOLDER.email, isMerge }, { checkEmail, changeEmail } );
+		} );
+
+		await waitFor( () => expect( checkEmail ).toHaveBeenCalledWith( READER.id, HOLDER.email ) );
+		expect( await screen.findByLabelText( 'New email' ) ).toHaveValue( HOLDER.email );
+		expect( changeEmail ).not.toHaveBeenCalled();
+	} );
+
+	const emptyCheck = overrides => ( {
+		state: 'empty',
+		canDelete: true,
+		billingSubscriptions: 1,
+		reader: summary( { ...READER, plan: 'Digital Monthly', subscriptions: 1, orders: 3 } ),
+		account: summary( HOLDER ),
+		...overrides,
+	} );
+
+	it( 'shows both accounts with Merge Accounts disabled and explained when the admin may not delete accounts', async () => {
+		const checkEmail = jest.fn().mockResolvedValue( emptyCheck( { canDelete: false, deleteRefusalReason: 'permission' } ) );
+		await act( async () => {
+			renderChange( { initialEmail: HOLDER.email, isMerge: true }, { checkEmail, changeEmail: jest.fn() } );
+		} );
+
+		const merge = await screen.findByRole( 'button', { name: 'Merge Accounts' } );
+		expect( screen.getByRole( 'link', { name: new RegExp( READER.name ) } ) ).toBeInTheDocument();
+		expect( screen.getByText( '(this account)' ).parentElement ).toHaveTextContent( HOLDER.name );
+		expect( merge ).toHaveAttribute( 'aria-disabled', 'true' );
+		expect( merge ).toHaveAccessibleDescription(
+			`Only an administrator can delete accounts. Ask one to open ${ READER.name } and select Change Email.`
+		);
+	} );
+
+	it( 'keeps Merge Accounts focusable while the merge runs', async () => {
+		const checkEmail = jest.fn().mockResolvedValue( emptyCheck() );
+		const changeEmail = jest.fn( () => new Promise( () => {} ) );
+		await act( async () => {
+			renderChange( { initialEmail: HOLDER.email, isMerge: true }, { checkEmail, changeEmail } );
+		} );
+
+		const merge = await screen.findByRole( 'button', { name: 'Merge Accounts' } );
+		merge.focus();
+		await act( async () => {
+			fireEvent.click( merge );
+		} );
+
+		expect( changeEmail ).toHaveBeenCalled();
+		expect( merge ).toHaveAttribute( 'aria-disabled', 'true' );
+		expect( merge ).not.toBeDisabled();
+		expect( merge ).toHaveFocus();
 	} );
 } );
