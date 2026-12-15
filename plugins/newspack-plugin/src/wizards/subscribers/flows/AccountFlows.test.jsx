@@ -420,6 +420,27 @@ describe( 'changing an email', () => {
 		expect( field ).toHaveFocus();
 	} );
 
+	it.each( [
+		[ 'change', { state: 'unused', billingSubscriptions: 0, reader: summary( READER ) }, 'Change Email' ],
+		[ 'merge', emptyCheck(), 'Merge Accounts' ],
+	] )( 'locks the email field while the %s runs', async ( _, result, action ) => {
+		const checkEmail = jest.fn().mockResolvedValue( result );
+		const changeEmail = jest.fn( () => new Promise( () => {} ) );
+		await act( async () => {
+			renderChange( {}, { checkEmail, changeEmail } );
+		} );
+
+		const field = await typeEmail( HOLDER.email );
+		await waitFor( () => expect( screen.getByRole( 'button', { name: action } ) ).not.toHaveAttribute( 'aria-disabled', 'true' ) );
+		const button = screen.getByRole( 'button', { name: action } );
+		expect( field ).toBeEnabled();
+		await act( async () => {
+			fireEvent.click( button );
+		} );
+		expect( changeEmail ).toHaveBeenCalled();
+		expect( field ).toBeDisabled();
+	} );
+
 	it( 'keeps the close button under an empty account’s comparison, and drops it while the merge runs', async () => {
 		const checkEmail = jest.fn().mockResolvedValue( emptyCheck() );
 		const changeEmail = jest.fn( () => new Promise( () => {} ) );

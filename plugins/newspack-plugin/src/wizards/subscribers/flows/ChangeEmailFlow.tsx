@@ -473,6 +473,7 @@ export default function ChangeEmailFlow( {
 					label={ __( 'New email', 'newspack-plugin' ) }
 					type="email"
 					value={ email }
+					disabled={ busy }
 					onValueChange={ setEmail }
 					description={ ! check || 'unused' === check.state ? alsoUpdates : undefined }
 				/>
