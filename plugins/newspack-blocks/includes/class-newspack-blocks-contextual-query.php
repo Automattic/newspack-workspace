@@ -837,7 +837,8 @@ class Newspack_Blocks_Contextual_Query {
 	 * the template holds a contextual Content Loop block with page numbers, its
 	 * pages are made of the contextual blocks' posts instead: /page/N/ exists
 	 * while that block still has a page N, whatever the main query holds, and
-	 * is a 404 once it runs out. Any other template is left to core.
+	 * is a 404 once it runs out. The main query's page count follows the page
+	 * numbers too, on every page. Any other template is left to core.
 	 *
 	 * @param bool     $preempt  Whether to short-circuit core's 404 handling.
 	 * @param WP_Query $wp_query Main query.
@@ -847,7 +848,6 @@ class Newspack_Blocks_Contextual_Query {
 		if (
 			$preempt
 			|| ! $wp_query->is_main_query()
-			|| ! $wp_query->is_paged()
 			|| $wp_query->is_feed()
 			|| $wp_query->is_singular()
 			|| ! ( $wp_query->is_archive() || $wp_query->is_search() || $wp_query->is_home() )
@@ -872,8 +872,12 @@ class Newspack_Blocks_Contextual_Query {
 
 		$attributes = self::with_default_attributes( $paging_block['attributes'] );
 		$page       = max( 1, (int) $wp_query->get( 'paged' ) );
-		if ( $page <= self::count_pages( self::count_matching_posts( $attributes ), self::get_paging_shares( $attributes, $blocks ) ) ) {
-			return $wp_query->have_posts() ? $preempt : true;
+		$pages      = self::count_pages( self::count_matching_posts( $attributes ), self::get_paging_shares( $attributes, $blocks ) );
+
+		// Titles and next/previous links read the main query's page count, so it follows the page numbers.
+		$wp_query->max_num_pages = $pages;
+		if ( $page <= max( 1, $pages ) ) {
+			return $wp_query->have_posts() || 1 === $page ? $preempt : true;
 		}
 
 		$wp_query->set_404();

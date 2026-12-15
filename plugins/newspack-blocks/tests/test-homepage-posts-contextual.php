@@ -537,6 +537,7 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 
 		$this->assertTrue( have_posts(), 'The main query still has posts on this page.' );
 		$this->assertTrue( is_404() );
+		$this->assertSame( 2, $GLOBALS['wp_query']->max_num_pages, 'The main query reports the page numbers\' count, not the Reading setting\'s.' );
 	}
 
 	/**
@@ -552,6 +553,22 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 
 		$this->assertFalse( have_posts(), 'The main query has no posts on this page.' );
 		$this->assertFalse( is_404() );
+		$this->assertSame( 3, $GLOBALS['wp_query']->max_num_pages );
+	}
+
+	/**
+	 * The first page reports the page numbers' count too, for next-page links.
+	 */
+	public function test_first_page_reports_contextual_page_count() {
+		update_option( 'posts_per_page', 10 );
+		$this->go_to_paged_category_with_template(
+			sprintf( '<!-- wp:%s {"contextualMode":true,"postsToShow":2,"showPageNumbers":true} /-->', self::BLOCK_NAME ),
+			5,
+			1
+		);
+
+		$this->assertFalse( is_404() );
+		$this->assertSame( 3, $GLOBALS['wp_query']->max_num_pages );
 	}
 
 	/**
