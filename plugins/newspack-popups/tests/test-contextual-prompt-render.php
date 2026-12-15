@@ -777,9 +777,9 @@ class ContextualPromptRenderTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Newspack Blocks deactivated is not a change of donation platform: the render
+	 * A missing donate block is not a change of donation platform: the render
 	 * falls back to a button, but nothing about the publisher's donate CTA is
-	 * rewritten, so reactivating restores it intact.
+	 * rewritten, so it's intact once the block is registered again.
 	 */
 	public function test_a_missing_donate_block_does_not_rewrite_the_pattern() {
 		$this->set_platform( true );

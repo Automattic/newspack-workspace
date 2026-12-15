@@ -77,7 +77,7 @@ declare const newspack_metering_settings: {
 
 /**
  * A social/contact entry in the author profile data shared by the
- * newspack-blocks Author Profile block (via block or React context).
+ * Author Profile block (via block or React context).
  */
 interface NewspackAuthorSocialData {
 	url?: string;

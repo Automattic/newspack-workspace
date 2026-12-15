@@ -13,7 +13,7 @@ if ( class_exists( 'Newspack\Bundled_Blocks', false ) && Newspack\Bundled_Blocks
 	return;
 }
 
-throw new RuntimeException( 'newspack-blocks did not stop for the bundled copy, so it would declare the same classes again.' );
+throw new RuntimeException( 'newspack-blocks did not stop for the bundled copy, so activating it would be fatal.' );
 
 // PHP declares these when it compiles the file, before the early return runs.
 function newspack_articles_block_register_rest_routes() {}

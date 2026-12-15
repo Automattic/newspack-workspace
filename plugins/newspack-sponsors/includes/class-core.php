@@ -58,11 +58,11 @@ final class Core {
 	}
 
 	/**
-	 * Opt the Sponsors CPT into the newspack-blocks public /articles endpoint, so
-	 * Homepage Posts / Carousel load-more works for Sponsors-only blocks.
+	 * Opt the Sponsors CPT into newspack-content-blocks' public /articles endpoint,
+	 * so Content Loop / Carousel load-more works for Sponsors-only blocks.
 	 *
-	 * The CPT is public=false (no standalone URLs), so newspack-blocks otherwise
-	 * drops it from that unauthenticated endpoint. Its published data is already
+	 * The CPT is public=false (no standalone URLs), so that unauthenticated
+	 * endpoint otherwise drops it. Its published data is already
 	 * surfaced publicly as sponsor labels/bylines, so this is a deliberate,
 	 * low-sensitivity opt-in of published sponsors only.
 	 *

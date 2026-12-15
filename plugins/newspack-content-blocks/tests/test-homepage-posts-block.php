@@ -272,7 +272,7 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
 	/**
 	 * The linked guest author lookup used by the author filter works without
-	 * newspack-blocks' authors controller.
+	 * the Author Profile block's authors controller in newspack-plugin.
 	 */
 	public function test_linked_guest_author_lookup() {
 		$method = new ReflectionMethod( \Newspack_Content_Blocks\Blocks::class, 'get_linked_guest_author' );
