@@ -121,13 +121,10 @@ class Subscriptions_CSV_Exporter extends Subscription_Rows_Exporter {
 		// the product filter and intersected with the other ID restrictions. With
 		// no print product the set is empty, which matches nothing, so the file
 		// holds the headers alone. Per-member rows are cut to the holder's in
-		// get_member_rows() (D11).
+		// get_member_rows().
 		if ( ! empty( $config['print_only'] ) ) {
-			$print_subscription_ids = [];
-			foreach ( $print_product_ids ?? Print_Products::get_print_product_ids() as $print_product_id ) {
-				array_push( $print_subscription_ids, ...self::get_product_subscription_ids( $print_product_id, $cache_key ) );
-			}
-			$args = \WCS_Admin_Post_Types::set_post__in_query_var( $args, array_values( array_unique( $print_subscription_ids ) ) );
+			$print_subscription_ids = self::get_print_subscription_ids( $print_product_ids ?? Print_Products::get_print_product_ids(), $cache_key );
+			$args                   = \WCS_Admin_Post_Types::set_post__in_query_var( $args, $print_subscription_ids );
 		}
 
 		// Customer filter.
@@ -248,6 +245,41 @@ class Subscriptions_CSV_Exporter extends Subscription_Rows_Exporter {
 			}
 		}
 		$ids = array_map( 'intval', array_keys( \wcs_get_subscriptions_for_product( $product_id ) ) );
+		if ( '' !== $transient ) {
+			\set_transient( $transient, $ids, HOUR_IN_SECONDS );
+		}
+		return $ids;
+	}
+
+	/**
+	 * Get the IDs of the subscriptions holding any of the given print products.
+	 *
+	 * One query covers the whole set, however many variations a print offer has:
+	 * wcs_get_subscriptions_for_product() takes a list of product and variation
+	 * IDs. The result is cached for the run as get_product_subscription_ids()
+	 * caches its own, keyed by the set as well, so a print set re-resolved mid-run
+	 * (see Subscription_Rows_Exporter::get_run_print_product_ids()) doesn't read
+	 * a stale result.
+	 *
+	 * @param int[]  $print_product_ids Print product and variation IDs.
+	 * @param string $cache_key         Per-run cache key, or '' to skip caching.
+	 * @return int[] Subscription IDs.
+	 */
+	private static function get_print_subscription_ids( array $print_product_ids, string $cache_key ): array {
+		if ( empty( $print_product_ids ) ) {
+			return [];
+		}
+		sort( $print_product_ids );
+		$transient = '' !== $cache_key
+			? 'newspack_export_print_subs_' . md5( $cache_key . ':' . implode( ',', $print_product_ids ) )
+			: '';
+		if ( '' !== $transient ) {
+			$cached = \get_transient( $transient );
+			if ( is_array( $cached ) ) {
+				return $cached;
+			}
+		}
+		$ids = array_map( 'intval', array_keys( \wcs_get_subscriptions_for_product( $print_product_ids ) ) );
 		if ( '' !== $transient ) {
 			\set_transient( $transient, $ids, HOUR_IN_SECONDS );
 		}
