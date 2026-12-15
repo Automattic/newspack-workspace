@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Newspack\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-plugin\n"
-"POT-Creation-Date: 2026-12-10T22:21:12+00:00\n"
+"POT-Creation-Date: 2026-12-14T23:43:42+00:00\n"
 "PO-Revision-Date: 2024-08-30 08:46-0700\n"
 "Last-Translator: \n"
 "Language-Team: \n"
@@ -1253,8 +1253,14 @@ msgstr ""
 msgid "Please complete the challenge to continue."
 msgstr ""
 
+#: includes/class-recaptcha.php:431
+msgid ""
+"We couldn't complete the reCAPTCHA check. Please try again. If you haven't "
+"accepted cookies or you use a content blocker, allow reCAPTCHA first."
+msgstr ""
+
 #. Translators: error message for reCaptcha.
-#: includes/class-recaptcha.php:480
+#: includes/class-recaptcha.php:484
 #, php-format
 msgid "Error: %s"
 msgstr ""
