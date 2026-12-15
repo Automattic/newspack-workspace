@@ -2238,11 +2238,34 @@ class Content_Gate {
 		// `--newspack-ui-*` custom properties the rest read. Its theme-derived color
 		// properties are an inline addition to that handle, so they print with it.
 		Newspack_UI::enqueue_assets();
+		// The theme-derived color properties on a block theme. These normally arrive on
+		// `wp_enqueue_scripts` or `enqueue_block_assets`, and a canvas document fires
+		// neither, which left the gate's buttons on newspack-ui's near-black default
+		// where the same gate on a post carries the site's accent color. It tests theme
+		// support itself and skips a rule already attached to the handle, so it needs no
+		// condition here. `colors_css_wrap()` below returns early where this one answers,
+		// so the two do not both supply the properties.
+		Newspack_UI_Theme_Style::print_css();
 		if ( \wp_theme_has_theme_json() ) {
 			// Mirrors the condition Newspack_UI::init() hooks this on.
 			Newspack_UI::colors_css_wrap();
 		}
 		self::enqueue_gate_style();
+		// A Responsive Container's show and hide rules. Printing the queue picks up what
+		// blocks enqueue as they render, and these are enqueued on `wp_enqueue_scripts`,
+		// so without this a layout holding that block shows its desktop and its mobile
+		// content at once. Only layouts using the block are touched, and no stock gate
+		// pattern uses one. `Blocks::init()` requires the class behind
+		// `wp_is_block_theme()`, so on a classic theme it is never loaded and the block
+		// cannot appear in a layout either.
+		if ( class_exists( 'Newspack\\Blocks\\Responsive_Container\\Responsive_Container_Block' ) ) {
+			Blocks\Responsive_Container\Responsive_Container_Block::enqueue_visibility_style();
+		}
+		// The gate patterns' own stylesheet, hooked the same way and missing for the same
+		// reason. Most of its rules want a `.newspack-content-gate` ancestor the inline
+		// gate has no equivalent of, so what this restores in practice is the badge style
+		// under `.newspack-content-gate__gate`.
+		Content_Gate\Block_Patterns::enqueue_styles();
 		// The gate's own script, with the payload it reads as it evaluates. It
 		// stamps the gate's post ID into the layout's forms, wires the email
 		// verification prompt, and reloads the page once a reader registers so the
@@ -2255,6 +2278,15 @@ class Content_Gate {
 		// decides whether any script prints at all.
 		Recaptcha::register_scripts();
 		Reader_Activation::enqueue_scripts();
+		// The library's second payload, which `Reader_Data` hooks separately on
+		// `wp_enqueue_scripts`. Without it `store.ts` falls back to the prefix
+		// `np_reader_` while every other page uses `np_reader_<blog id>_`, so this page
+		// read and wrote reader data in its own set of keys. The short prefix is also a
+		// prefix of the long one, and `clear()` removes every key that starts with it, so
+		// this page could take the site's real data with it. It carries the API URL, the
+		// session URL, the nonce and the read-only keys too, which is what syncs any of
+		// it to the server. Staged after the library, whose handle it localizes onto.
+		Reader_Data::config_script();
 		Blocks\ReaderRegistration\enqueue_scripts();
 
 		// The layout's block-support CSS: the padding, gaps and flex direction core

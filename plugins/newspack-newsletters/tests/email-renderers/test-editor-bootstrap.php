@@ -67,6 +67,63 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 	}
 
 	/**
+	 * With the gate present, the styles reach the head and the footer markup and
+	 * the scripts reach the body, in that order.
+	 *
+	 * The getters and `splice_before()` are each covered on their own, and this is
+	 * the step that joins them: the filter has to be attached, and
+	 * `add_gate_assets()` has to ask for all three and place each one. Without
+	 * this, dropping the `add_filter()` on the restricted path, or reducing
+	 * `add_gate_assets()` to `return $html`, left every test green while the gate
+	 * reached the reader with no scripts, which on a site with a captcha refuses
+	 * every submission.
+	 *
+	 * The order of the two body insertions is the point of the second assertion:
+	 * the scripts act on the markup the footer carries.
+	 *
+	 * A process of its own, because the rest of this suite pins the no-op path and
+	 * needs the gate absent.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_the_gates_assets_land_where_the_document_wants_them() {
+		require_once __DIR__ . '/../mocks/class-content-gate.php';
+
+		$document = '<html><head><!-- Forced Styles --></head><body>Newsletter</body></html>';
+
+		$spliced = Editor_Bootstrap::add_gate_assets( $document );
+
+		$this->assertStringContainsString( '<!--gate-styles--></head>', $spliced, 'the stylesheets belong in the head' );
+		$this->assertStringContainsString( '<!--gate-footer--><!--gate-scripts--></body>', $spliced, 'the scripts act on the markup the footer carries, so they follow it' );
+
+		// Placing the assets is only half of it: nothing calls `add_gate_assets()`
+		// unless staging attaches it to the canvas's own filter, on the restricted
+		// path, at a priority that sees the finished document.
+		$newsletter_id = self::factory()->post->create(
+			[
+				'post_type'   => \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+				'post_status' => 'publish',
+			]
+		);
+		$_GET['post']  = (string) $newsletter_id;
+
+		add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+		try {
+			Editor_Bootstrap::stage_content_gate( '/vendor/Templates/' . Editor_Bootstrap::CANVAS_TEMPLATE );
+		} finally {
+			remove_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+			unset( $_GET['post'] );
+		}
+
+		$this->assertSame(
+			11,
+			has_filter( 'woocommerce_email_editor_preview_post_template_html', [ Editor_Bootstrap::class, 'add_gate_assets' ] ),
+			'staging a restricted newsletter must attach the asset filter after the callback that renders the document'
+		);
+	}
+
+	/**
 	 * The gate's stylesheets and scripts come from newspack-plugin, which this
 	 * plugin works without and which this suite runs without. So on the request
 	 * shape that would otherwise carry them, the document comes back as it went

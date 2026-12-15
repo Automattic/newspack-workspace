@@ -47,6 +47,7 @@ class Test_Gate_Asset_Tags extends \WP_UnitTestCase {
 		'newspack_commons',
 		'newspack-reader-activation',
 		'newspack-reader-registration-block',
+		'newspack-content_gate-block-patterns',
 		'newspack-recaptcha',
 		'newspack-recaptcha-api',
 	];
@@ -112,6 +113,14 @@ class Test_Gate_Asset_Tags extends \WP_UnitTestCase {
 	 * A reader who can see the honeypot fills in a second email field and has
 	 * the submission refused as a bot; a reader who can see the success box is
 	 * told about an account nobody created.
+	 *
+	 * Two of the stylesheets staged beside these are not asserted, and removing
+	 * either leaves this suite green. `Newspack_UI_Theme_Style::print_css()`, which
+	 * carries a block theme's accent color onto the gate's buttons, answers only on
+	 * a theme that declares support and with global styles behind it. The
+	 * Responsive Container's visibility rules come from a class `Blocks::init()`
+	 * loads behind `wp_is_block_theme()`, so it is absent here, and the staging
+	 * call is guarded on that.
 	 */
 	public function test_style_tags_carry_the_stylesheets_the_gate_reads() {
 		$tags = Content_Gate::get_gate_style_tags();
@@ -123,6 +132,9 @@ class Test_Gate_Asset_Tags extends \WP_UnitTestCase {
 		// By handle, because core prints this one as a link or inlines it into the
 		// document depending on what else the request has asked for.
 		$this->assertStringContainsString( 'wp-block-library', $tags );
+		// The gate patterns' own stylesheet. Hooked on `wp_enqueue_scripts`, which a
+		// canvas document never fires, so it has to be staged by name.
+		$this->assertStringContainsString( 'content-gate-block-patterns.css', $tags );
 	}
 
 	/**
@@ -277,6 +289,10 @@ class Test_Gate_Asset_Tags extends \WP_UnitTestCase {
 
 		$this->assertSame( 1, substr_count( $first, 'var newspack_ras_config' ) );
 		$this->assertSame( 1, substr_count( $first, 'var newspack_content_gate' ) );
+		// The reader-data payload decides the `localStorage` prefix this page reads and
+		// writes under. Without it `store.ts` falls back to a shorter prefix that is also
+		// a prefix of the real one, which a clear would take with it.
+		$this->assertSame( 1, substr_count( $first, 'var newspack_reader_data' ) );
 		// Asked twice, answered the same: neither call consumes the other's tags.
 		$this->assertSame( $first, Content_Gate::get_gate_script_tags() );
 		$this->assertNotSame( '', trim( $first ) );
