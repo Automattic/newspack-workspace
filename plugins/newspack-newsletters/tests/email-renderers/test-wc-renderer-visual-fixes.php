@@ -168,6 +168,23 @@ class Test_WC_Renderer_Visual_Fixes extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Ad columns saved at slightly over 100% overflow the full email but fit, after
+	 * rounding, in a narrow host. The pixel widths the engine shrinks them to for the
+	 * email must not survive into the narrower layout.
+	 */
+	public function test_ad_columns_over_full_width_fit_a_narrow_host() {
+		$ad_column = '<!-- wp:column {"width":"50.2%"} --><div class="wp-block-column" style="flex-basis:50.2%"><!-- wp:paragraph --><p>A</p><!-- /wp:paragraph --></div><!-- /wp:column -->';
+		$html      = $this->render(
+			'<!-- wp:columns --><div class="wp-block-columns"><!-- wp:column {"width":"33.33%"} --><div class="wp-block-column" style="flex-basis:33.33%">'
+			. $this->ad_block( '<!-- wp:columns --><div class="wp-block-columns">' . $ad_column . $ad_column . '</div><!-- /wp:columns -->' )
+			. '</div><!-- /wp:column --><!-- wp:column {"width":"66.66%"} --><div class="wp-block-column" style="flex-basis:66.66%"><!-- wp:paragraph --><p>Side</p><!-- /wp:paragraph --></div><!-- /wp:column --></div><!-- /wp:columns -->'
+		);
+
+		$this->assertStringNotContainsString( 'width="306"', $html, 'Expected no ad column to keep half of the full email width.' );
+		$this->assertSame( 2, substr_count( $html, 'width="50.2%"' ), 'Expected both ad columns to keep their share of the ad.' );
+	}
+
+	/**
 	 * Preset side padding inside an ad (`var:preset|spacing|50`, 32px) narrows the
 	 * content within it, as it does at the top level.
 	 */
