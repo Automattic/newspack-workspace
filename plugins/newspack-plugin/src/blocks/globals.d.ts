@@ -85,8 +85,7 @@ interface NewspackAuthorSocialData {
 }
 
 /**
- * Author profile data provided by a parent Author Profile block, as exposed
- * by the newspack-blocks plugin.
+ * Author profile data provided by a parent Author Profile block.
  */
 interface NewspackAuthorProfileData {
 	name?: string;

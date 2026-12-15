@@ -157,11 +157,17 @@ class Newspack_Content_Blocks_Test_Guard extends WP_UnitTestCase {
 		$outside_namespace = array_filter(
 			$declared,
 			function ( $name ) {
-				// Closures are named after the namespace they're declared in.
 				return 0 !== strpos( $name, 'Newspack_Content_Blocks\\' );
 			}
 		);
 		$this->assertSame( [], array_values( $outside_namespace ) );
-		$this->assertFalse( defined( 'NEWSPACK_BLOCKS__VERSION' ) );
+
+		$legacy_constants = array_filter(
+			array_keys( get_defined_constants( true )['user'] ),
+			function ( $name ) {
+				return 0 === strpos( $name, 'NEWSPACK_BLOCKS__' );
+			}
+		);
+		$this->assertSame( [], array_values( $legacy_constants ) );
 	}
 }

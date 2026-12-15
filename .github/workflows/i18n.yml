@@ -119,7 +119,8 @@ jobs:
           # before the plugin/theme builds).
           pnpm run build:packages
           # The workspace package name is not always the directory name
-          # (newspack for newspack-plugin), so resolve it from the unit's package.json. $UNIT is validated above.
+          # (newspack for newspack-plugin), so resolve it from the unit's
+          # package.json. $UNIT is validated above.
           PKG=$(node -p "require('./$UNIT/package.json').name")
           pnpm --filter "$PKG" run --if-present build
       # Checksum-verified, not just version-pinned: release assets can be deleted
