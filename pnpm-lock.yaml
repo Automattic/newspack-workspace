@@ -179,47 +179,53 @@ importers:
       '@babel/runtime':
         specifier: ^7.29.7
         version: 7.29.7
+      '@wordpress/a11y':
+        specifier: ^4.48.0 || ^5.0.0
+        version: 4.48.0
       '@wordpress/admin-ui':
         specifier: 3.1.0
         version: 3.1.0(@date-fns/tz@1.5.0)(@emotion/is-prop-valid@1.4.0)(@types/react-dom@19.2.3(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@wordpress/api-fetch':
-        specifier: ^7.48.0
+        specifier: ^7.48.0 || ^8.0.0
         version: 7.48.0
       '@wordpress/base-styles':
-        specifier: ^6.9.0
+        specifier: ^6.9.0 || ^15.0.0
         version: 6.20.0
       '@wordpress/components':
-        specifier: ^30.6.0
+        specifier: ^30.6.0 || ^45.0.0
         version: 30.9.0(@emotion/is-prop-valid@1.4.0)(@types/react-dom@19.2.3(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@wordpress/compose':
-        specifier: ^7.33.0
+        specifier: ^7.33.0 || ^9.0.0
         version: 7.46.0(react@18.3.1)
       '@wordpress/data':
-        specifier: ^10.48.0
+        specifier: ^10.48.0 || ^11.0.0
         version: 10.48.0(@types/react-dom@19.2.3(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@wordpress/dataviews':
         specifier: ^22.0.0
         version: 22.0.0(@emotion/is-prop-valid@1.4.0)(@types/react-dom@19.2.3(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@wordpress/date':
+        specifier: ^5.48.0 || ^6.0.0
+        version: 5.48.0
       '@wordpress/dom-ready':
-        specifier: ^4.48.0
+        specifier: ^4.48.0 || ^5.0.0
         version: 4.48.0
       '@wordpress/element':
-        specifier: ^6.33.0
+        specifier: ^6.33.0 || ^10.0.0
         version: 6.46.0
       '@wordpress/hooks':
-        specifier: ^4.48.0
+        specifier: ^4.48.0 || ^5.0.0
         version: 4.48.0
       '@wordpress/html-entities':
-        specifier: ^4.48.0
+        specifier: ^4.48.0 || ^5.0.0
         version: 4.48.0
       '@wordpress/i18n':
-        specifier: ^6.21.0
+        specifier: ^6.21.0 || ^7.0.0
         version: 6.21.0
       '@wordpress/icons':
         specifier: ^21.0.0
         version: 21.0.0(@types/react-dom@19.2.3(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@wordpress/keycodes':
-        specifier: ^4.48.0
+        specifier: ^4.48.0 || ^5.0.0
         version: 4.48.0
       '@wordpress/style-runtime':
         specifier: ^0.15.0
@@ -231,7 +237,7 @@ importers:
         specifier: ^0.26.0
         version: 0.26.0(@date-fns/tz@1.5.0)(@types/react-dom@19.2.3(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@wordpress/url':
-        specifier: ^4.48.0
+        specifier: ^4.48.0 || ^5.0.0
         version: 4.48.0
       classnames:
         specifier: ^2.3.1
@@ -239,9 +245,6 @@ importers:
       lodash:
         specifier: ^4.17.21
         version: 4.18.1
-      moment-range:
-        specifier: ^3.1.1
-        version: 3.1.1(moment@2.31.0)
       newspack-icons:
         specifier: workspace:*
         version: link:../icons
@@ -251,6 +254,9 @@ importers:
       qs:
         specifier: ^6.15.2
         version: 6.15.2
+      react:
+        specifier: 18.3.1
+        version: 18.3.1
       react-router-dom:
         specifier: ^5.3.4
         version: 5.3.4(react@18.3.1)
