@@ -326,15 +326,15 @@ export function getActions( { refresh, openQuickEdit }: GetActionsArgs ): ListAc
 	};
 
 	return [
+		renameAction,
 		quickEditAction,
-		trashAction,
 		makePublicAction,
 		makeNonPublicAction,
 		editAction,
-		renameAction,
 		previewAction,
 		viewAction,
 		restoreAction,
 		deleteAction,
+		trashAction,
 	];
 }

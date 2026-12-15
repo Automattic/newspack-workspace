@@ -27,16 +27,16 @@ describe( 'newsletters list actions', () => {
 	it( 'exposes the expected action ids in order', () => {
 		const ids = getActions( { refresh, openQuickEdit } ).map( action => action.id );
 		expect( ids ).toEqual( [
+			'rename',
 			'quick-edit',
-			'trash',
 			'make-public',
 			'make-non-public',
 			'edit',
-			'rename',
 			'preview',
 			'view-public-page',
 			'restore',
 			'delete-permanently',
+			'trash',
 		] );
 	} );
 
