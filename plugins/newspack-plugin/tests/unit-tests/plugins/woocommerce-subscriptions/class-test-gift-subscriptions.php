@@ -4994,4 +4994,87 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'name="' . Gift_Subscriptions::PRODUCT_LENGTH . '[2]" value=""', $form, 'An empty length shows empty.' );
 		$this->assertStringNotContainsString( 'show_if_subscription', $form, 'Variation fields stay visible on a variable plan.' );
 	}
+
+	/**
+	 * A gift length other than one billing period of the plan saves only with a gift
+	 * price. Without one, the length goes back to what it was, or to one billing period
+	 * when that needs a gift price too, and the publisher is told why.
+	 */
+	public function test_custom_gift_length_needs_a_gift_price() {
+		global $wc_mock_meta_box_errors;
+		wc_mocks_reset_meta_box_errors();
+		Gift_Subscriptions::update_setting( true );
+		$plan = wc_create_mock_product(
+			[
+				'id'   => 9727,
+				'name' => 'All access',
+				'type' => 'subscription',
+				'meta' => [
+					'_subscription_period'             => 'year',
+					Gift_Subscriptions::PRODUCT_LENGTH => 12,
+					Gift_Subscriptions::PRODUCT_LENGTH_PERIOD => 'month',
+				],
+			]
+		);
+		$save_plan = function ( array $fields ) {
+			$_POST = $fields + [ 'product-type' => 'subscription' ];
+			do_action( 'woocommerce_process_product_meta', 9727 );
+			$_POST = [];
+		};
+
+		$save_plan(
+			[
+				Gift_Subscriptions::PRODUCT_LENGTH        => '6',
+				Gift_Subscriptions::PRODUCT_LENGTH_PERIOD => 'month',
+			]
+		);
+		$this->assertSame( [ 12, 'month' ], [ $plan->get_meta( Gift_Subscriptions::PRODUCT_LENGTH ), $plan->get_meta( Gift_Subscriptions::PRODUCT_LENGTH_PERIOD ) ], 'The length it had stays.' );
+		$this->assertSame( [ 'Gift Length wasn’t saved for All access. Add a Gift Price to sell a gift that’s longer or shorter than one billing period.' ], $wc_mock_meta_box_errors );
+
+		wc_mocks_reset_meta_box_errors();
+		$save_plan(
+			[
+				Gift_Subscriptions::PRODUCT_LENGTH        => '1',
+				Gift_Subscriptions::PRODUCT_LENGTH_PERIOD => 'year',
+			]
+		);
+		$this->assertSame( [ 1, 'year' ], [ $plan->get_meta( Gift_Subscriptions::PRODUCT_LENGTH ), $plan->get_meta( Gift_Subscriptions::PRODUCT_LENGTH_PERIOD ) ], 'One billing period needs no gift price.' );
+		$this->assertSame( [], $wc_mock_meta_box_errors );
+
+		$save_plan(
+			[
+				Gift_Subscriptions::PRODUCT_PRICE         => '150',
+				Gift_Subscriptions::PRODUCT_LENGTH        => '2',
+				Gift_Subscriptions::PRODUCT_LENGTH_PERIOD => 'year',
+			]
+		);
+		$this->assertSame( [ 2, 'year' ], [ $plan->get_meta( Gift_Subscriptions::PRODUCT_LENGTH ), $plan->get_meta( Gift_Subscriptions::PRODUCT_LENGTH_PERIOD ) ], 'With a gift price, any length saves.' );
+		$this->assertSame( [], $wc_mock_meta_box_errors );
+
+		$variation = wc_create_mock_product(
+			[
+				'id'        => 9728,
+				'name'      => 'All access - Print',
+				'type'      => 'subscription_variation',
+				'parent_id' => 9729,
+				'meta'      => [
+					Gift_Subscriptions::PRODUCT_PRICE  => '45',
+					Gift_Subscriptions::PRODUCT_LENGTH => 3,
+					Gift_Subscriptions::PRODUCT_LENGTH_PERIOD => 'month',
+				],
+			]
+		);
+		$_POST = [
+			Gift_Subscriptions::PRODUCT_PRICE         => [ 1 => '' ],
+			Gift_Subscriptions::PRODUCT_LENGTH        => [ 1 => '3' ],
+			Gift_Subscriptions::PRODUCT_LENGTH_PERIOD => [ 1 => 'month' ],
+		];
+		do_action( 'woocommerce_admin_process_variation_object', $variation, 1 );
+		do_action( 'woocommerce_save_product_variation', 9728, 1 );
+		$_POST = [];
+		$this->assertSame( '', $variation->get_meta( Gift_Subscriptions::PRODUCT_LENGTH ), 'With the gift price gone, the length it had needs one too, so the gift lasts one billing period.' );
+		$this->assertSame( 1, Gift_Subscriptions::get_gift_terms( $variation )['interval'] );
+		$this->assertCount( 1, $wc_mock_meta_box_errors );
+		$this->assertStringContainsString( 'All access - Print', $wc_mock_meta_box_errors[0] );
+	}
 }

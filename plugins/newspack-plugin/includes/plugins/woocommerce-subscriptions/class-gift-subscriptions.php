@@ -123,6 +123,13 @@ final class Gift_Subscriptions {
 	private static bool $placing_store_api_order = false;
 
 	/**
+	 * Gift length and period each product or variation stored before the request saving it.
+	 *
+	 * @var array<int, array{0: mixed, 1: mixed}>
+	 */
+	private static array $saved_gift_lengths = [];
+
+	/**
 	 * Hooks.
 	 */
 	public static function init(): void {
@@ -134,6 +141,10 @@ final class Gift_Subscriptions {
 		\add_filter( 'woocommerce_add_cart_item_data', [ __CLASS__, 'add_cart_item_data' ], 10, 3 );
 		\add_filter( 'newspack_custom_product_options', [ __CLASS__, 'add_product_options' ] );
 		\add_filter( 'newspack_custom_product_pricing_options', [ __CLASS__, 'add_product_pricing_options' ] );
+		\add_action( 'woocommerce_process_product_meta', [ __CLASS__, 'remember_gift_length' ], 5 );
+		\add_action( 'woocommerce_process_product_meta', [ __CLASS__, 'require_gift_price' ], 30 );
+		\add_action( 'woocommerce_admin_process_variation_object', [ __CLASS__, 'remember_gift_length' ], 25 );
+		\add_action( 'woocommerce_save_product_variation', [ __CLASS__, 'require_gift_price' ], 30 );
 		\add_filter( 'woocommerce_add_cart_item', [ __CLASS__, 'apply_gift_terms' ] );
 		\add_filter( 'woocommerce_get_cart_item_from_session', [ __CLASS__, 'apply_gift_terms' ], 20 );
 		\add_filter( 'woocommerce_product_is_visible', [ __CLASS__, 'hide_gift_only_product' ], 10, 2 );
@@ -705,7 +716,7 @@ final class Gift_Subscriptions {
 		$options['newspack_gift_length']        = $common + [
 			'id'                => self::PRODUCT_LENGTH,
 			'label'             => __( 'Gift Length', 'newspack-plugin' ),
-			'description'       => __( 'Leave empty for one billing period. Without a Gift Price, a longer gift still costs the plan’s price.', 'newspack-plugin' ),
+			'description'       => __( 'Leave empty for one billing period. Any other length needs a Gift Price.', 'newspack-plugin' ),
 			'type'              => 'number',
 			'allow_empty'       => true,
 			'custom_attributes' => [
@@ -761,6 +772,89 @@ final class Gift_Subscriptions {
 			return '';
 		}
 		return min( self::LENGTH_MAX, (int) $value );
+	}
+
+	/**
+	 * Note the gift length a product or variation stores before its save request changes
+	 * it, so a length that can't be saved goes back to it.
+	 *
+	 * @param \WC_Product|int $product Product, variation or ID.
+	 */
+	public static function remember_gift_length( $product ): void {
+		$product = $product instanceof \WC_Product ? $product : \wc_get_product( $product );
+		if ( ! $product instanceof \WC_Product ) {
+			return;
+		}
+		self::$saved_gift_lengths[ $product->get_id() ] = [ $product->get_meta( self::PRODUCT_LENGTH ), $product->get_meta( self::PRODUCT_LENGTH_PERIOD ) ];
+	}
+
+	/**
+	 * Refuse a gift length other than one billing period of the plan when the plan has no
+	 * gift price, since the gift would sell at the price of one billing period. The length
+	 * goes back to what it was, or to one billing period when that needs a gift price too,
+	 * and the publisher is told why.
+	 *
+	 * @param int $product_id Product or variation ID, once every field of it is saved.
+	 */
+	public static function require_gift_price( $product_id ): void {
+		$product = \wc_get_product( $product_id );
+		if ( ! $product instanceof \WC_Product || ! self::needs_gift_price( $product ) ) {
+			return;
+		}
+		[ $length, $period ] = self::$saved_gift_lengths[ $product->get_id() ] ?? [ '', '' ];
+		if ( self::needs_gift_price( $product, $length, $period ) ) {
+			$length = '';
+		}
+		$product->update_meta_data( self::PRODUCT_LENGTH, $length );
+		$product->update_meta_data( self::PRODUCT_LENGTH_PERIOD, '' === $length ? ( $period ? $period : 'month' ) : $period );
+		$product->save();
+		if ( class_exists( 'WC_Admin_Meta_Boxes' ) ) {
+			\WC_Admin_Meta_Boxes::add_error(
+				sprintf(
+					/* translators: %s: product or variation name. */
+					__( 'Gift Length wasn’t saved for %s. Add a Gift Price to sell a gift that’s longer or shorter than one billing period.', 'newspack-plugin' ),
+					esc_html( $product->get_name() )
+				)
+			);
+		}
+	}
+
+	/**
+	 * Whether a product's own gift length, or the one given, is something other than one
+	 * billing period of its plan while it has no gift price.
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 * @param mixed       $length  Gift length, or null for the product's own.
+	 * @param mixed       $period  Gift length period, or null for the product's own.
+	 * @return bool
+	 */
+	private static function needs_gift_price( \WC_Product $product, $length = null, $period = null ): bool {
+		if ( ! class_exists( 'WC_Subscriptions_Product' ) || null !== self::get_gift_terms( $product )['price'] ) {
+			return false;
+		}
+		$length = (int) ( $length ?? $product->get_meta( self::PRODUCT_LENGTH ) );
+		$period = (string) ( $period ?? $product->get_meta( self::PRODUCT_LENGTH_PERIOD ) );
+		if ( $length <= 0 || ! in_array( $period, self::LENGTH_PERIODS, true ) ) {
+			return false;
+		}
+		$plan_period   = (string) \WC_Subscriptions_Product::get_period( $product );
+		$plan_interval = max( 1, (int) \WC_Subscriptions_Product::get_interval( $product ) );
+		return self::get_length_in_months( $period, $length ) !== self::get_length_in_months( $plan_period, $plan_interval )
+			|| ( null === self::get_length_in_months( $period, $length ) && [ $period, $length ] !== [ $plan_period, $plan_interval ] );
+	}
+
+	/**
+	 * A length in months, so 12 months and 1 year compare equal, or null for days and weeks.
+	 *
+	 * @param string $period   Period.
+	 * @param int    $interval Number of periods.
+	 * @return int|null
+	 */
+	private static function get_length_in_months( string $period, int $interval ): ?int {
+		if ( 'year' === $period ) {
+			return 12 * $interval;
+		}
+		return 'month' === $period ? $interval : null;
 	}
 
 	/**
