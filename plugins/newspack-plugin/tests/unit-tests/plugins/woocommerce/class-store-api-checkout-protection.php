@@ -359,6 +359,37 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 	}
 
 	/**
+	 * Load modal checkout and put it in its validation-only state, as a request
+	 * carrying its validation fields does on `wp_loaded`.
+	 */
+	private function modal_validation_only() {
+		if ( ! class_exists( 'Newspack_Blocks\Modal_Checkout' ) ) {
+			require_once __DIR__ . '/../../../../includes/class-modal-checkout.php';
+		}
+		$flag = new ReflectionProperty( 'Newspack_Blocks\Modal_Checkout', 'is_validation_only_request' );
+		$flag->setAccessible( true );
+		$flag->setValue( null, true );
+	}
+
+	/**
+	 * Modal checkout's validation pass skips reCAPTCHA on the classic checkout. The
+	 * counterpart of the REST case below, showing the state it sets up does exempt.
+	 */
+	public function test_modal_validation_pass_exempts_outside_rest() {
+		$this->modal_validation_only();
+		$this->assertSame( '', $this->code( $this->request() ) );
+	}
+
+	/**
+	 * A Store API request carrying modal checkout's validation fields still needs a token.
+	 */
+	public function test_modal_validation_pass_does_not_exempt_rest() {
+		define( 'REST_REQUEST', true );
+		$this->modal_validation_only();
+		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->request() ) );
+	}
+
+	/**
 	 * Paying for an existing order needs no token, but counts towards the limit.
 	 */
 	public function test_pay_for_order_needs_no_token_but_counts() {
