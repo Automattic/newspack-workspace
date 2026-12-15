@@ -256,7 +256,7 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 					'parent_order_id'     => __( 'Parent Order ID', 'newspack-plugin' ),
 				],
 				self::get_address_column_labels(),
-				! $this->columns_provisional && $this->has_print_column() ? [ 'print' => __( 'Print', 'newspack-plugin' ) ] : []
+				! $this->columns_provisional && $this->has_print_column() ? [ 'print' => _x( 'Print', 'CSV column: whether the subscription includes print delivery', 'newspack-plugin' ) ] : []
 			)
 		);
 	}
