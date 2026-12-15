@@ -320,8 +320,7 @@ export default function ChangeEmailFlow( {
 			<>
 				<p className="newspack-subscribers__modal-text">{ lead }</p>
 				<AccountCompare
-					first={ keptCard( { badge: { text: __( 'Keep', 'newspack-plugin' ), intent: 'stable' } }, true ) }
-					second={
+					first={
 						<AccountCard
 							badge={ { text: __( 'Delete', 'newspack-plugin' ), intent: 'high' } }
 							account={ account }
@@ -332,6 +331,7 @@ export default function ChangeEmailFlow( {
 							] }
 						/>
 					}
+					second={ keptCard( { badge: { text: __( 'Keep', 'newspack-plugin' ), intent: 'stable' } }, true ) }
 				/>
 				<p id={ canMerge ? undefined : refusalNoteId } className="newspack-subscribers__muted newspack-subscribers__modal-text">
 					{ footnote }
@@ -385,15 +385,14 @@ export default function ChangeEmailFlow( {
 					) }
 				</p>
 				<AccountCompare
-					receiver="none"
-					first={ keptCard( { label: __( 'This reader', 'newspack-plugin' ) }, false ) }
-					second={
+					first={
 						<AccountCard
 							label={ __( 'Uses the email', 'newspack-plugin' ) }
 							account={ account }
 							rows={ [ { term: __( 'On the account', 'newspack-plugin' ), value: accountContentsWithDate( account ) } ] }
 						/>
 					}
+					second={ keptCard( { label: __( 'This reader', 'newspack-plugin' ) }, false ) }
 				/>
 				<p className="newspack-subscribers__modal-text">{ offer }</p>
 				{ movable.length > 1 && (

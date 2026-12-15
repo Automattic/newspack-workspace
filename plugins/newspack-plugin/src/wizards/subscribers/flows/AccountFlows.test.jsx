@@ -333,7 +333,7 @@ describe( 'changing an email', () => {
 		expect( await screen.findByRole( 'button', { name: 'Merge Accounts' } ) ).not.toHaveAttribute( 'aria-disabled', 'true' );
 		expect( checkEmail ).toHaveBeenCalledTimes( 1 );
 		expect( checkEmail ).toHaveBeenCalledWith( READER.id, HOLDER.email );
-		expect( screen.getByText( 'Delete' ) ).toBeInTheDocument();
+		expect( screen.getByText( 'Delete' ).compareDocumentPosition( screen.getByText( 'Keep' ) ) ).toBe( Node.DOCUMENT_POSITION_FOLLOWING );
 		expect( screen.getByLabelText( 'New email' ) ).toBe( field );
 		expect( field ).toHaveFocus();
 		expect( screen.getByRole( 'button', { name: 'Cancel' } ) ).toBeInTheDocument();

@@ -226,24 +226,15 @@ export function AccountCard( {
 }
 
 /**
- * Two accounts side by side, with an arrow pointing at the one that receives
- * what moves: the first for an email, the second for a subscription.
+ * Two accounts side by side, with an arrow pointing at the second, which
+ * receives what moves: an email, or a subscription.
  */
-export function AccountCompare( {
-	first,
-	second,
-	receiver = 'first',
-}: {
-	first: ReactNode;
-	second: ReactNode;
-	receiver?: 'first' | 'second' | 'none';
-} ) {
-	const pointsLeft = 'first' === receiver ? ! isRTL() : isRTL();
+export function AccountCompare( { first, second }: { first: ReactNode; second: ReactNode } ) {
 	return (
 		<div className="newspack-subscribers__account-compare">
 			{ first }
 			<span className="newspack-subscribers__account-compare-arrow" aria-hidden="true">
-				{ 'none' !== receiver && <Icon icon={ pointsLeft ? arrowLeft : arrowRight } /> }
+				<Icon icon={ isRTL() ? arrowLeft : arrowRight } />
 			</span>
 			{ second }
 		</div>

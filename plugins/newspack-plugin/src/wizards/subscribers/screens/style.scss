@@ -354,10 +354,6 @@
 
 	@media ( max-width: wp-breakpoints.$break-small ) {
 		transform: rotate(90deg);
-
-		&:empty {
-			display: none;
-		}
 	}
 }
 

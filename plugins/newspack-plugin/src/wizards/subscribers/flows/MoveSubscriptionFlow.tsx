@@ -242,7 +242,6 @@ export default function MoveSubscriptionFlow( {
 			{ chosen && showsSummary && (
 				<>
 					<AccountCompare
-						receiver="second"
 						first={
 							<AccountCard
 								label={ __( 'From', 'newspack-plugin' ) }
