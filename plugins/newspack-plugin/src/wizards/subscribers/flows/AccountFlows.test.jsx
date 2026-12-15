@@ -382,6 +382,21 @@ describe( 'changing an email', () => {
 		expect( changeEmail ).toHaveBeenCalledWith( READER.id, 'casey@free.test', 0 );
 	} );
 
+	it( 'keeps the close button under an empty account’s comparison, and drops it while the merge runs', async () => {
+		const checkEmail = jest.fn().mockResolvedValue( emptyCheck() );
+		const changeEmail = jest.fn( () => new Promise( () => {} ) );
+		await act( async () => {
+			renderChange( { initialEmail: HOLDER.email, isMerge: true }, { checkEmail, changeEmail } );
+		} );
+
+		const merge = await screen.findByRole( 'button', { name: 'Merge Accounts' } );
+		expect( screen.getByRole( 'button', { name: 'Close' } ) ).toBeInTheDocument();
+		await act( async () => {
+			fireEvent.click( merge );
+		} );
+		expect( screen.queryByRole( 'button', { name: 'Close' } ) ).not.toBeInTheDocument();
+	} );
+
 	it( 'compares this reader with the account that uses the email, towards that account', async () => {
 		const checkEmail = jest.fn().mockResolvedValue( historyCheck() );
 		await act( async () => {

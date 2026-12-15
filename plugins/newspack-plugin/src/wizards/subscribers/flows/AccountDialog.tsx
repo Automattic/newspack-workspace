@@ -4,8 +4,8 @@
  * One `AccountDialogRoot` stays open while a fix runs, so moving from Change
  * email to Move subscription swaps the dialog's content in place instead of
  * closing one dialog and opening another. Each step renders an `AccountDialog`
- * and says whether it may be dismissed: a step that deletes an account must be
- * answered with one of its buttons.
+ * and says whether it may be dismissed: a step can be closed unless it is busy
+ * applying a change.
  *
  * Every step keeps the width the account comparison needs, so the dialog
  * never changes size between steps. When the content changes under an open

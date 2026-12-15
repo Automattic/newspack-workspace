@@ -416,7 +416,6 @@ export default function ChangeEmailFlow( {
 		);
 	}
 
-	const deletes = 'empty' === check?.state && canMerge;
 	const footer = (
 		<>
 			{ cancel }
@@ -429,7 +428,7 @@ export default function ChangeEmailFlow( {
 			<AccountDialog
 				title={ title }
 				step={ check?.state || 'checking' }
-				dismissible={ ! busy && ! deletes }
+				dismissible={ ! busy }
 				notices={ errorNotice }
 				footer={
 					'has-history' === check?.state && 1 !== ( check.movableSubscriptions || [] ).length ? (
@@ -462,7 +461,7 @@ export default function ChangeEmailFlow( {
 	};
 
 	return (
-		<AccountDialog title={ title } step="form" dismissible={ ! busy && ! deletes } notices={ errorNotice } footer={ footer }>
+		<AccountDialog title={ title } step="form" dismissible={ ! busy } notices={ errorNotice } footer={ footer }>
 			<form onSubmit={ submit }>
 				<InputControl
 					label={ __( 'New email', 'newspack-plugin' ) }
