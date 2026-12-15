@@ -32,14 +32,19 @@ const fakeEndpoints = ( { url, data } ) => {
 		return Promise.resolve( findPosts( Number( postsToShow ), exclude.map( Number ) ).map( id => ( { id } ) ) );
 	}
 	let exclude = [ ...data.exclude ];
+	let contextualExclude = [ ...( data.contextual_exclude ?? data.exclude ) ];
 	return Promise.resolve(
 		data.queries.map( ( { clientId, postsQuery, deduplicate } ) => {
 			if ( postsQuery.fail ) {
 				return { clientId, error: 'Invalid parameter(s): postsToShow' };
 			}
-			const ids = findPosts( postsQuery.postsToShow, deduplicate ? exclude : [] );
+			const queryExclude = postsQuery.contextualMode ? contextualExclude : exclude;
+			const ids = findPosts( postsQuery.postsToShow, deduplicate ? queryExclude : [] );
 			if ( deduplicate ) {
 				exclude = [ ...exclude, ...ids ];
+				if ( postsQuery.contextualMode ) {
+					contextualExclude = [ ...contextualExclude, ...ids ];
+				}
 			}
 			return { clientId, posts: ids.map( id => ( { id } ) ) };
 		} )
@@ -173,6 +178,24 @@ describe( 'fetchPostsForBlocks', () => {
 		expect( postsByBlock ).toEqual( { a: [ 1 ], b: [ 2 ] } );
 		expect( errorsByBlock ).toEqual( { c: 'Service unavailable', d: 'Service unavailable', e: 'Service unavailable' } );
 		expect( apiFetch ).toHaveBeenCalledTimes( 2 );
+	} );
+
+	// On the front end a contextual block skips earlier contextual blocks by offset, and
+	// leaves out only the starting list, not the posts of other blocks above it.
+	it( 'previews contextual blocks against the starting list and each other only', async () => {
+		const contextual = { contextualMode: true };
+		const { postsByBlock } = await run( [ block( 'a', 2 ), block( 'b', 2, contextual ), block( 'c', 1 ), block( 'd', 2, contextual ) ], [ 20 ] );
+
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toMatchObject( { exclude: [ 20 ], contextual_exclude: [ 20 ] } );
+		expect( postsByBlock ).toEqual( { a: [ 1, 2 ], b: [ 1, 2 ], c: [ 3 ], d: [ 3, 4 ] } );
+	} );
+
+	it( 'sends a contextual block on its own only the contextual exclusions', async () => {
+		await run( [ block( 'a', 2 ), block( 'b', 2, { contextualMode: true } ) ], [ 20 ] );
+		const { postsByBlock } = await run( [ block( 'a', 2 ), block( 'b', 3, { contextualMode: true } ) ], [ 20 ] );
+
+		expect( getQueryArgs( apiFetch.mock.calls[ 1 ][ 0 ].url ).exclude ).toEqual( [ '20' ] );
+		expect( postsByBlock.b ).toEqual( [ 1, 2, 3 ] );
 	} );
 
 	it( 'splits a page larger than the batch limit and carries deduplication across batches', async () => {

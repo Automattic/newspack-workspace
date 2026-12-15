@@ -2,7 +2,7 @@
  * Internal dependencies
  */
 import QueryControls from '../../components/query-controls';
-import { postsBlockSelector, postsBlockDispatch, isBlogPrivate, shouldReflow } from './utils';
+import { postsBlockSelector, postsBlockDispatch, isBlogPrivate, shouldReflow, getContextualEditorSupport } from './utils';
 import { getBylineHTML, formatSponsorLogos, formatSponsorByline, getPostStatusLabel } from '../../shared/js/utils';
 import { preventPreviewNavigation } from '../../shared/js/inert-preview';
 import { PostTypesPanel, PostStatusesPanel } from '../../components/editor-panels';
@@ -212,7 +212,8 @@ class Edit extends Component< HomepageArticlesProps > {
 	};
 
 	renderInspectorControls = () => {
-		const { attributes, setAttributes, isTemplateEditor } = this.props;
+		const { attributes, setAttributes, contextualSupport } = this.props;
+		const { isArchiveContext = false, allowsPageNumbers = false } = contextualSupport || {};
 
 		const {
 			authors,
@@ -293,7 +294,7 @@ class Edit extends Component< HomepageArticlesProps > {
 			{ label: __( 'None', 'newspack-blocks' ), value: 'none' },
 			{ label: __( 'Load more button', 'newspack-blocks' ), value: 'load-more' },
 			{ label: __( 'Infinite scroll', 'newspack-blocks' ), value: 'infinite-scroll' },
-			...( isContextual && ( isTemplateEditor || showPageNumbers )
+			...( isContextual && ( allowsPageNumbers || showPageNumbers )
 				? [ { label: __( 'Page numbers', 'newspack-blocks' ), value: 'page-numbers' } ]
 				: [] ),
 		];
@@ -322,9 +323,9 @@ class Edit extends Component< HomepageArticlesProps > {
 						onLoopModeChange={ () => setAttributes( { specificMode: false, contextualMode: false, showPageNumbers: false } ) }
 						contextualMode={ contextualMode }
 						onContextualModeChange={ () =>
-							setAttributes( { specificMode: false, contextualMode: true, ...( isTemplateEditor ? { hideOnPaged: true } : {} ) } )
+							setAttributes( { specificMode: false, contextualMode: true, ...( isArchiveContext ? { hideOnPaged: true } : {} ) } )
 						}
-						contextualHelp={ isTemplateEditor ? undefined : __( 'Shows related content from the same categories.', 'newspack-blocks' ) }
+						contextualHelp={ isArchiveContext ? undefined : __( 'Shows related content from the same categories.', 'newspack-blocks' ) }
 						specificPosts={ specificPosts }
 						onSpecificPostsChange={ handleAttributeChange( 'specificPosts' ) }
 						authors={ authors }
@@ -401,7 +402,7 @@ class Edit extends Component< HomepageArticlesProps > {
 							onChange={ () => setAttributes( { stickyFirst: ! stickyFirst } ) }
 						/>
 					) }
-					{ ( isTemplateEditor || hideOnPaged ) && (
+					{ ( isArchiveContext || hideOnPaged ) && (
 						<ToggleControl
 							label={ __( 'Hide on page 2 and later', 'newspack-blocks' ) }
 							help={
@@ -849,8 +850,8 @@ type DispatcherArgs = Parameters< typeof postsBlockDispatch >;
 export default compose(
 	withColors( { textColor: 'color' } ),
 	withSelect( select => {
-		const postType = ( select( 'core/editor' ) as { getCurrentPostType?: () => string | null } )?.getCurrentPostType?.();
-		return { isTemplateEditor: 'wp_template' === postType || 'wp_template_part' === postType };
+		const postType = ( select( 'core/editor' ) as { getCurrentPostType?: () => string | null } | undefined )?.getCurrentPostType?.();
+		return { contextualSupport: getContextualEditorSupport( postType ) };
 	} ),
 	withSelect( ( select, ownProps ) => postsBlockSelector( namespace => select( namespace ), ownProps as SelectorArgs[ 1 ] ) ),
 	withDispatch( ( dispatch, ownProps ) =>

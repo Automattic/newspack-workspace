@@ -249,8 +249,9 @@ class Newspack_Blocks_API {
 	 * @return WP_REST_Response List of { clientId, posts } or { clientId, error }, in request order.
 	 */
 	public static function posts_batch_endpoint( $request ) {
-		$exclude = array_map( 'intval', (array) $request->get_param( 'exclude' ) );
-		$results = [];
+		$exclude            = array_map( 'intval', (array) $request->get_param( 'exclude' ) );
+		$contextual_exclude = null === $request->get_param( 'contextual_exclude' ) ? $exclude : array_map( 'intval', (array) $request->get_param( 'contextual_exclude' ) );
+		$results            = [];
 		// Each query must start from the state a standalone request would, because two pieces of
 		// per-request state outlive one: the global post, which posts_endpoint() leaves on the last
 		// post it formatted, and the deduplication list, which a Homepage Posts or Carousel block
@@ -262,8 +263,10 @@ class Newspack_Blocks_API {
 			$client_id   = $query['clientId'];
 			$deduplicate = ! empty( $query['deduplicate'] );
 			$params      = (array) ( $query['postsQuery'] ?? [] );
+			// As on the front end, contextual blocks only leave out the starting list and other contextual blocks' posts.
+			$is_contextual = Newspack_Blocks_Contextual_Query::is_contextual( $params );
 			if ( $deduplicate ) {
-				$params['exclude'] = $exclude; // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude
+				$params['exclude'] = $is_contextual ? $contextual_exclude : $exclude; // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude
 			}
 
 			$single = new WP_REST_Request( 'GET', '/newspack-blocks/v1/newspack-blocks-posts' );
@@ -296,7 +299,11 @@ class Newspack_Blocks_API {
 
 			$posts = $response->get_data();
 			if ( $deduplicate ) {
-				$exclude = array_merge( $exclude, array_map( 'intval', wp_list_pluck( $posts, 'id' ) ) );
+				$ids     = array_map( 'intval', wp_list_pluck( $posts, 'id' ) );
+				$exclude = array_merge( $exclude, $ids );
+				if ( $is_contextual ) {
+					$contextual_exclude = array_merge( $contextual_exclude, $ids );
+				}
 			}
 			$results[] = [
 				'clientId' => $client_id,

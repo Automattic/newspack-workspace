@@ -88,7 +88,7 @@ class WP_REST_Newspack_Articles_Controller extends WP_REST_Controller {
 				'methods'             => \WP_REST_Server::CREATABLE,
 				'callback'            => [ 'Newspack_Blocks_API', 'posts_batch_endpoint' ],
 				'args'                => [
-					'queries' => [
+					'queries'            => [
 						'type'     => 'array',
 						'required' => true,
 						'maxItems' => Newspack_Blocks_API::POSTS_BATCH_MAX_QUERIES,
@@ -110,7 +110,7 @@ class WP_REST_Newspack_Articles_Controller extends WP_REST_Controller {
 							],
 						],
 					],
-					'exclude' => [ // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude
+					'exclude'            => [ // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude
 						'type'     => 'array',
 						'items'    => [
 							'type' => 'integer',
@@ -119,6 +119,13 @@ class WP_REST_Newspack_Articles_Controller extends WP_REST_Controller {
 						// matched so far, so an unbounded list here is work every query pays for.
 						'maxItems' => Newspack_Blocks_API::POSTS_BATCH_MAX_EXCLUDE,
 						'default'  => [],
+					],
+					'contextual_exclude' => [
+						'type'     => 'array',
+						'items'    => [
+							'type' => 'integer',
+						],
+						'maxItems' => Newspack_Blocks_API::POSTS_BATCH_MAX_EXCLUDE,
 					],
 				],
 				'permission_callback' => function() {

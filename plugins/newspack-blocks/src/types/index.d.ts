@@ -105,6 +105,11 @@ declare global {
 		contextualQuery?: ContextualQuery;
 	};
 
+	type ContextualEditorSupport = {
+		isArchiveContext: boolean;
+		allowsPageNumbers: boolean;
+	};
+
 	// As sanitized by Newspack_Blocks_Contextual_Query::sanitize_context().
 	type ContextualQuery = {
 		taxonomy?: string;
@@ -241,7 +246,7 @@ declare global {
 		triggerReflow: () => void;
 		className: string;
 		isSelected: boolean;
-		isTemplateEditor?: boolean;
+		contextualSupport?: ContextualEditorSupport;
 		// Injected by the EditWithBlockProps wrapper via useBlockProps().
 		blockProps: { className?: string; [key: string]: unknown };
 	};

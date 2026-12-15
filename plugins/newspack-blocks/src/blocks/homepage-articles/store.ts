@@ -123,7 +123,8 @@ const effectiveQuery = ( block: DedupBlock, exclude: PostId[] ): PostsQueryWithE
 
 /**
  * Fetch posts for blocks in document order, carrying the exclusion list from each
- * deduplicating block to the next.
+ * deduplicating block to the next. Contextual blocks, as on the front end, leave out
+ * only the starting list and the posts of contextual blocks above them.
  *
  * Blocks answered from the cache are dispatched without a request. From the first block
  * that isn't cached, the rest go to the batch endpoint, which applies the exclusion list
@@ -139,17 +140,23 @@ export function* fetchPostsForBlocks( blockQueries: DedupBlock[], exclude: PostI
 	// Localized as a string, and the server enforces its own limit either way.
 	const maxQueries = Number( window.newspack_blocks_data.posts_batch_max_queries );
 	const pending = [ ...blockQueries ];
+	let contextualExclude = exclude;
+	const excludeFor = ( block: DedupBlock ) => ( block.postsQuery.contextualMode ? contextualExclude : exclude );
 
 	const showPosts = function* ( block: DedupBlock, posts: Post[] ) {
-		POSTS_QUERIES_CACHE[ createCacheKey( effectiveQuery( block, exclude ) ) ] = posts;
+		POSTS_QUERIES_CACHE[ createCacheKey( effectiveQuery( block, excludeFor( block ) ) ) ] = posts;
 		yield put( { type: 'UPDATE_BLOCK_POSTS', clientId: block.clientId, posts } );
 		if ( block.deduplicate ) {
-			exclude = [ ...exclude, ...posts.map( post => post.id ) ];
+			const ids = posts.map( post => post.id );
+			exclude = [ ...exclude, ...ids ];
+			if ( block.postsQuery.contextualMode ) {
+				contextualExclude = [ ...contextualExclude, ...ids ];
+			}
 		}
 	};
 
 	while ( pending.length ) {
-		const cached = POSTS_QUERIES_CACHE[ createCacheKey( effectiveQuery( pending[ 0 ], exclude ) ) ];
+		const cached = POSTS_QUERIES_CACHE[ createCacheKey( effectiveQuery( pending[ 0 ], excludeFor( pending[ 0 ] ) ) ) ];
 		if ( cached !== undefined ) {
 			// The while guard keeps pending non-empty, so shift() returns a block.
 			yield* showPosts( pending.shift()!, cached );
@@ -163,7 +170,7 @@ export function* fetchPostsForBlocks( blockQueries: DedupBlock[], exclude: PostI
 			try {
 				const posts = ( yield call( apiFetch, {
 					// `context=edit` is needed, so that custom REST fields are returned.
-					url: addQueryArgs( singleUrl, { ...effectiveQuery( block, exclude ), context: 'edit' } ),
+					url: addQueryArgs( singleUrl, { ...effectiveQuery( block, excludeFor( block ) ), context: 'edit' } ),
 				} ) ) as Post[];
 				yield* showPosts( block, posts );
 			} catch ( e ) {
@@ -180,6 +187,7 @@ export function* fetchPostsForBlocks( blockQueries: DedupBlock[], exclude: PostI
 				method: 'POST',
 				data: {
 					exclude,
+					contextual_exclude: contextualExclude,
 					queries: batch.map( ( { clientId, postsQuery, deduplicate } ) => ( {
 						clientId,
 						// `context=edit` is needed, so that custom REST fields are returned.

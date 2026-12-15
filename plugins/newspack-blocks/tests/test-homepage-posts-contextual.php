@@ -657,6 +657,63 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * In the editor, a contextual block is deduplicated like on the front end: against
+	 * the starting list and other contextual blocks, not the Dynamic blocks above it.
+	 */
+	public function test_editor_batch_dedupes_contextual_blocks_like_the_front_end() {
+		$category_id = self::factory()->category->create();
+		$posts       = $this->create_posts_in_category( 6, $category_id );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+		$context = [
+			'taxonomy' => 'category',
+			'terms'    => [ $category_id ],
+		];
+		$query   = function ( $client_id, $posts_query ) {
+			return [
+				'clientId'    => $client_id,
+				'deduplicate' => true,
+				'postsQuery'  => array_merge( [ 'postsToShow' => 2 ], $posts_query ),
+			];
+		};
+
+		$request = new WP_REST_Request( 'POST', '/newspack-blocks/v1/newspack-blocks-posts-batch' );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_body(
+			wp_json_encode(
+				[
+					'exclude'            => [ $posts[5] ],
+					'contextual_exclude' => [ $posts[5] ],
+					'queries'            => [
+						$query( 'dynamic', [ 'categories' => [ $category_id ] ] ),
+						$query(
+							'first',
+							[
+								'contextualMode'  => true,
+								'contextualQuery' => $context,
+							]
+						),
+						$query(
+							'second',
+							[
+								'contextualMode'  => true,
+								'contextualQuery' => $context,
+							]
+						),
+					],
+				]
+			)
+		);
+		$ids = [];
+		foreach ( rest_do_request( $request )->get_data() as $result ) {
+			$ids[ $result['clientId'] ] = wp_list_pluck( $result['posts'], 'id' );
+		}
+
+		$this->assertSame( array_slice( $posts, 0, 2 ), $ids['dynamic'] );
+		$this->assertSame( array_slice( $posts, 0, 2 ), $ids['first'] );
+		$this->assertSame( array_slice( $posts, 2, 2 ), $ids['second'] );
+	}
+
+	/**
 	 * Load More finds where a deep page starts without loading every post before it.
 	 */
 	public function test_articles_endpoint_offset_correction_stays_bounded() {

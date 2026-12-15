@@ -55,6 +55,23 @@ export const shouldReflow = ( prevProps: HomepageArticlesProps, props: HomepageA
 	! isEqual( prevProps.topBlocksClientIdsInOrder, props.topBlocksClientIdsInOrder ) ||
 	( Boolean( props.attributes.contextualMode ) && ! isEqual( prevProps.editedCategories, props.editedCategories ) );
 
+const ARCHIVE_EDITOR_POST_TYPES = [ 'wp_template', 'wp_template_part', 'wp_block' ];
+
+/**
+ * Which archive-only contextual settings an editor offers. Templates, template parts
+ * and synced patterns can render on archives; widgets too, but without a block
+ * template the archive's pages can't be numbered; posts and pages never page.
+ */
+export const getContextualEditorSupport = ( postType: string | null | undefined ): ContextualEditorSupport => {
+	if ( postType && ARCHIVE_EDITOR_POST_TYPES.includes( postType ) ) {
+		return { isArchiveContext: true, allowsPageNumbers: true };
+	}
+	if ( ! postType ) {
+		return { isArchiveContext: true, allowsPageNumbers: false };
+	}
+	return { isArchiveContext: false, allowsPageNumbers: false };
+};
+
 /**
  * Context a contextual block previews in the editor: in a post or page, posts that
  * share the categories picked for it, leaving it out; in a template, the latest posts.
@@ -64,17 +81,19 @@ export const getContextualPreviewQuery = (
 	postId: number | null | undefined,
 	categories: number[] | null | undefined
 ): ContextualQuery | undefined => {
-	if ( ! postType || 'wp_template' === postType || 'wp_template_part' === postType ) {
+	if ( ! postType || getContextualEditorSupport( postType ).isArchiveContext ) {
 		return undefined;
 	}
 	const context: ContextualQuery = {};
 	if ( postId ) {
 		context.exclude_id = postId;
 	}
-	if ( Array.isArray( categories ) && categories.length ) {
-		context.taxonomy = 'category';
-		context.terms = categories;
+	if ( Array.isArray( categories ) ) {
 		context.post_type = [ postType ];
+		if ( categories.length ) {
+			context.taxonomy = 'category';
+			context.terms = categories;
+		}
 	}
 	return context;
 };
