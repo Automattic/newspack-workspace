@@ -41,6 +41,13 @@ if ( ! class_exists( __NAMESPACE__ . '\Gift_Subscriptions' ) ) {
 		public static $stub_giftable_product_ids = [];
 
 		/**
+		 * Product IDs the stub reports as sold only as a gift. Set by the test.
+		 *
+		 * @var int[]
+		 */
+		public static $stub_gift_only_product_ids = [];
+
+		/**
 		 * Whether the cart holds a gift. Set by the test.
 		 *
 		 * @var bool
@@ -116,6 +123,26 @@ if ( ! class_exists( __NAMESPACE__ . '\Gift_Subscriptions' ) ) {
 		 */
 		public static function is_giftable_product( $product ) {
 			return in_array( (int) $product, self::$stub_giftable_product_ids, true );
+		}
+
+		/**
+		 * Whether a product is sold only as a gift.
+		 *
+		 * @param int $product Product ID.
+		 * @return bool
+		 */
+		public static function is_gift_only( $product ) {
+			return in_array( (int) $product, self::$stub_gift_only_product_ids, true );
+		}
+
+		/**
+		 * Price line of a product bought as a gift.
+		 *
+		 * @param object $product Product.
+		 * @return string
+		 */
+		public static function get_gift_price_label( $product ) {
+			return 'Gift price of ' . $product->get_id();
 		}
 	}
 }

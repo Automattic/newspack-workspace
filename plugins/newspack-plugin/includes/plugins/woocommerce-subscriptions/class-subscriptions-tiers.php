@@ -800,7 +800,15 @@ class Subscriptions_Tiers {
 		$is_nyp = class_exists( '\WC_Name_Your_Price_Helpers' )
 			? \WC_Name_Your_Price_Helpers::is_nyp( $product->get_id() )
 			: 'yes' === $product->get_meta( '_nyp' );
-		$price  = '';
+		/**
+		 * Filters the price line of a tier card, such as a gift button's picker showing gift
+		 * prices. Null keeps the card's own price.
+		 *
+		 * @param string|null $price_html Price line, escaped, or null.
+		 * @param \WC_Product $product    Product the card sells.
+		 */
+		$price_html = apply_filters( 'newspack_subscriptions_tiers_card_price_html', $price_html, $product );
+		$price      = '';
 		if ( null !== $price_html ) {
 			$price = $price_html;
 		} elseif ( ! $is_nyp ) {

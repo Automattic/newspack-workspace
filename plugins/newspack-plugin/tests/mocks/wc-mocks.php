@@ -2899,6 +2899,11 @@ function wc_clean( $var ) {
 function wc_price( $price, $args = [] ) {
 	return '<span class="woocommerce-Price-amount amount"><bdi><span class="woocommerce-Price-currencySymbol">&#36;</span>' . number_format( (float) $price, 2 ) . '</bdi></span>';
 }
+if ( ! function_exists( 'wc_get_price_to_display' ) ) {
+	function wc_get_price_to_display( $product, $args = [] ) {
+		return (float) ( $args['price'] ?? $product->get_price() );
+	}
+}
 function wc_prices_include_tax() {
 	global $wcs_mock_prices_include_tax;
 	return ! empty( $wcs_mock_prices_include_tax );

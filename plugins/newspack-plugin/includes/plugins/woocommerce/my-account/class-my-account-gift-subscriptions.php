@@ -244,7 +244,7 @@ final class My_Account_Gift_Subscriptions {
 	 */
 	public static function render_give_section( array $given = [] ): void {
 		$plans    = self::can_give( \get_current_user_id() ) ? Gift_Subscriptions::get_plans() : [];
-		$can_give = ! empty( $plans );
+		$can_give = ! empty( $plans['groups'] );
 		if ( ! $can_give && empty( $given ) ) {
 			return;
 		}
@@ -273,13 +273,14 @@ final class My_Account_Gift_Subscriptions {
 	/**
 	 * A modal to pick the plan to give, which opens the gift checkout for it.
 	 *
-	 * @param array $plans Products by billing frequency.
+	 * @param array $plans Plans as Gift_Subscriptions::get_plans() groups them.
 	 */
 	public static function render_plan_picker( array $plans ): void {
 		$id          = self::PICKER_ID;
 		$title       = Gift_Subscriptions::get_checkout_title();
-		$description = __( 'The gift covers one billing period of the plan you choose.', 'newspack-plugin' );
-		$frequencies = array_keys( $plans );
+		$description = __( 'Each plan shows how long the gift lasts.', 'newspack-plugin' );
+		$groups      = $plans['groups'] ?? [];
+		$frequencies = array_keys( $groups );
 		?>
 		<dialog id="newspack-my-account__<?php echo esc_attr( $id ); ?>" class="newspack-ui newspack-ui__modal-container" data-state="closed">
 			<div class="newspack-ui__modal-container__overlay"></div>
@@ -296,16 +297,16 @@ final class My_Account_Gift_Subscriptions {
 					<form class="newspack__subscription-tiers__form" target="newspack_modal_checkout_iframe" data-title="<?php echo esc_attr( $title ); ?>">
 						<div class="newspack-ui__segmented-control">
 							<?php
-							if ( 1 < count( $frequencies ) ) {
+							if ( 'tabs' === ( $plans['layout'] ?? '' ) && 1 < count( $frequencies ) ) {
 								Subscriptions_Tiers::render_frequency_control( $frequencies, $frequencies[0] );
 							}
 							?>
 							<div class="newspack-ui__segmented-control__content">
-								<?php foreach ( $plans as $frequency => $products ) : ?>
+								<?php foreach ( $groups as $frequency => $products ) : ?>
 									<div class="newspack-ui__segmented-control__panel">
 										<?php
 										foreach ( $products as $index => $product ) {
-											Subscriptions_Tiers::render_product_card( $product, selected: $frequency === $frequencies[0] && 0 === $index, price_html: self::get_gift_price_label( $product ) );
+											Subscriptions_Tiers::render_product_card( $product, selected: $frequency === $frequencies[0] && 0 === $index, price_html: Gift_Subscriptions::get_gift_price_label( $product ) );
 										}
 										?>
 									</div>
@@ -321,17 +322,6 @@ final class My_Account_Gift_Subscriptions {
 			</div>
 		</dialog>
 		<?php
-	}
-
-	/**
-	 * Price line of a plan bought as a gift, such as "1 month for $8.00".
-	 *
-	 * @param \WC_Product $product Product.
-	 * @return string Escaped.
-	 */
-	private static function get_gift_price_label( \WC_Product $product ): string {
-		/* translators: 1: how long the gift lasts, such as "1 month", 2: price. */
-		return wp_kses_post( sprintf( __( '%1$s for %2$s', 'newspack-plugin' ), esc_html( Gift_Subscriptions::get_product_length_label( $product ) ), \wc_price( \wc_get_price_to_display( $product ) ) ) );
 	}
 
 	/**

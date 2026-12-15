@@ -45,7 +45,7 @@ import { speak } from '@wordpress/a11y';
 import './edit.scss';
 import RedirectAfterSuccess from '../../components/redirect-after-success';
 import CouponControl from './coupon-control';
-import { getGiftAvailability, getGiftSubscriptionsData } from './gift';
+import { getGiftAvailability, getGiftSubscriptionsData, getGiftSummaryLine } from './gift';
 
 function getVariationName( variation ) {
 	const attributes = [];
@@ -227,6 +227,7 @@ function CheckoutButtonEdit( props ) {
 	// variation for a tiered plan, hence the separate state for the chosen one.
 	const [ variationHasSeats, setVariationHasSeats ] = useState( false );
 	const [ variationIsGiftable, setVariationIsGiftable ] = useState( undefined );
+	const [ variationGiftSummary, setVariationGiftSummary ] = useState( undefined );
 	const hasSeats = variation ? variationHasSeats : !! productData?.newspack_has_seats;
 
 	// Resolved server-side, since a donation is not always identifiable from the
@@ -261,8 +262,8 @@ function CheckoutButtonEdit( props ) {
 		announceGiftWarning.current = false;
 	}, [ gift ] );
 	let giftHelp = gift
-		? __( 'Readers pay once for one billing period, and it doesn’t renew. Only products that can be gifted are listed.', 'newspack-plugin' )
-		: __( "Readers pay once for one billing period, and it doesn't renew.", 'newspack-plugin' );
+		? __( 'Readers pay once, and it doesn’t renew. Only products that can be gifted are listed.', 'newspack-plugin' )
+		: __( "Readers pay once, and it doesn't renew.", 'newspack-plugin' );
 	if ( 'unavailable' === giftAvailability ) {
 		giftHelp = __( "This site can't offer gift subscriptions, so this button opens a regular checkout.", 'newspack-plugin' );
 	} else if ( 'disabled' === giftAvailability ) {
@@ -277,6 +278,7 @@ function CheckoutButtonEdit( props ) {
 			</>
 		);
 	}
+	const giftSummary = giftOnly ? getGiftSummaryLine( variation ? variationGiftSummary : productData?.newspack_gift_summary ) : '';
 	const giftableVariations = giftOnly ? variations.filter( item => item.newspack_is_giftable || item.id.toString() === variation ) : variations;
 
 	function handleProduct( data ) {
@@ -314,16 +316,19 @@ function CheckoutButtonEdit( props ) {
 					setNYP( getNYP( res ) );
 					setVariationHasSeats( !! res?.newspack_has_seats );
 					setVariationIsGiftable( !! res?.newspack_is_giftable );
+					setVariationGiftSummary( res?.newspack_gift_summary );
 				} )
 				.catch( () => {
 					setNYP( {} );
 					setVariationHasSeats( false );
 					setVariationIsGiftable( undefined );
+					setVariationGiftSummary( undefined );
 				} );
 		} else {
 			setNYP( getNYP( productData ) );
 			setVariationHasSeats( false );
 			setVariationIsGiftable( undefined );
+			setVariationGiftSummary( undefined );
 		}
 	}, [ variation ] );
 
@@ -441,6 +446,7 @@ function CheckoutButtonEdit( props ) {
 							</>
 						) }
 					</ProductControl>
+					{ giftSummary && <p className="newspack-checkout-button__gift-summary">{ giftSummary }</p> }
 					{ newspack_blocks_data?.coupons_enabled && (
 						<>
 							{ /*

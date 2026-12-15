@@ -4886,7 +4886,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertContains( self::MONTHLY, $tier_ids( \Newspack\Subscriptions_Tiers::get_tiers_by_frequency() ) );
 		$this->assertContains( 9720, $tier_ids( \Newspack\Subscriptions_Tiers::get_tiers_by_frequency( null, null, true ) ) );
 		$this->assertNotContains( 9720, array_map( fn( $product ) => $product->get_id(), \Newspack\Subscriptions_Tiers::get_tier_eligible_products( [ 'subscription' ] ) ) );
-		$this->assertContains( 9720, $tier_ids( Gift_Subscriptions::get_plans() ), 'The gift plan picker offers it.' );
+		$this->assertContains( 9720, $tier_ids( Gift_Subscriptions::get_plans()['groups'] ), 'The gift plan picker offers it.' );
 
 		$gift = $this->create_waiting_gift( [ 'product_id' => 9720 ] );
 		$this->assertNull( Gift_Subscriptions::get_subscribe_product( $gift ), 'Its recipient isn’t offered it to subscribe to.' );
@@ -5120,5 +5120,123 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( [ 'exclude-from-search', 'featured' ], $terms(), 'No longer gift-only, it gets back the visibility it had.' );
 		$this->assertSame( 'catalog', $plan->get_catalog_visibility( 'edit' ) );
 		$this->assertSame( '', get_post_meta( $id, Gift_Subscriptions::PRODUCT_KEPT_VISIBILITY, true ) );
+	}
+
+	/**
+	 * Plan IDs in each group of the gift picker.
+	 *
+	 * @param array $plans Plans as get_plans() returns them.
+	 * @return array
+	 */
+	private function get_picker_ids( array $plans ): array {
+		return array_map( fn( $products ) => array_map( fn( $product ) => $product->get_id(), $products ), $plans['groups'] );
+	}
+
+	/**
+	 * The gift picker offers plans the shop shows, and a plan hidden from the shop only
+	 * when it's sold only as a gift. While every gift lasts one month or one year it keeps
+	 * its Monthly and Yearly tabs; any other length puts every plan in one list, the
+	 * shortest gift first, then the cheapest.
+	 */
+	public function test_gift_picker_lays_out_plans_by_gift_length() {
+		Gift_Subscriptions::update_setting( true );
+		$plan = function ( int $id, array $data = [], array $meta = [] ) {
+			return wc_create_mock_product(
+				array_merge(
+					[
+						'id'    => $id,
+						'name'  => 'Plan ' . $id,
+						'type'  => 'subscription',
+						'price' => '20',
+						'meta'  => $meta,
+					],
+					$data
+				)
+			);
+		};
+		wc_get_product( self::MONTHLY )->set_price( '8' );
+		wc_get_product( self::YEARLY )->set_price( '80' );
+		$plan( 9730, [ 'catalog_visibility' => 'hidden' ] );
+		$plan( 9731, [ 'catalog_visibility' => 'search' ] );
+		$plan( 9732, [ 'catalog_visibility' => 'catalog' ] );
+		$plan( 9733, [ 'catalog_visibility' => 'hidden' ], [ Gift_Subscriptions::PRODUCT_GIFT_ONLY => 'yes' ] );
+		$plan( 9734, [ 'status' => 'private' ] );
+
+		$plans = Gift_Subscriptions::get_plans();
+		$this->assertSame( 'tabs', $plans['layout'] );
+		$this->assertSame(
+			[
+				'month_1' => [ self::MONTHLY, 9732, 9733 ],
+				'year_1'  => [ self::YEARLY ],
+			],
+			$this->get_picker_ids( $plans ),
+			'Hidden, search-only and private plans are left out, unless sold only as a gift.'
+		);
+
+		$plan(
+			9732,
+			[ 'catalog_visibility' => 'catalog' ],
+			[
+				Gift_Subscriptions::PRODUCT_PRICE         => '45',
+				Gift_Subscriptions::PRODUCT_LENGTH        => 3,
+				Gift_Subscriptions::PRODUCT_LENGTH_PERIOD => 'month',
+			]
+		);
+		$plans = Gift_Subscriptions::get_plans();
+		$this->assertSame( 'list', $plans['layout'] );
+		$this->assertSame( [ 'all' => [ self::MONTHLY, 9733, 9732, self::YEARLY ] ], $this->get_picker_ids( $plans ) );
+
+		$plan(
+			9732,
+			[ 'catalog_visibility' => 'catalog' ],
+			[
+				Gift_Subscriptions::PRODUCT_PRICE         => '150',
+				Gift_Subscriptions::PRODUCT_LENGTH        => 2,
+				Gift_Subscriptions::PRODUCT_LENGTH_PERIOD => 'year',
+			]
+		);
+		$plans = Gift_Subscriptions::get_plans();
+		$this->assertSame( 'list', $plans['layout'] );
+		$this->assertSame( [ 'all' => [ self::MONTHLY, 9733, self::YEARLY, 9732 ] ], $this->get_picker_ids( $plans ) );
+	}
+
+	/**
+	 * The picker shows each plan's gift price and length, with the Monthly and Yearly tabs
+	 * only while every gift fits them.
+	 */
+	public function test_gift_picker_renders_its_layout() {
+		Gift_Subscriptions::update_setting( true );
+		$render = function () {
+			ob_start();
+			My_Account_Gift_Subscriptions::render_plan_picker( Gift_Subscriptions::get_plans() );
+			return ob_get_clean();
+		};
+
+		$tabs = $render();
+		$this->assertStringContainsString( 'newspack-ui__segmented-control__tabs', $tabs );
+		$this->assertStringContainsString( 'Each plan shows how long the gift lasts.', $tabs );
+
+		$this->create_plan_with_gift_terms();
+		$list = $render();
+		$this->assertStringNotContainsString( 'newspack-ui__segmented-control__tabs', $list );
+		$this->assertSame( 1, substr_count( $list, 'newspack-ui__segmented-control__panel' ), 'Every plan is in one list.' );
+		$this->assertMatchesRegularExpression( '/3 months for <span class="woocommerce-Price-amount amount">.*45\.00/', $list, 'A plan shows its gift price and length.' );
+	}
+
+	/**
+	 * The gift button's editor summary says what a gift sells for, only for a product
+	 * that sets gift terms of its own.
+	 */
+	public function test_gift_summary_names_the_gift_terms() {
+		$this->assertNull( Gift_Subscriptions::get_gift_summary( wc_get_product( self::MONTHLY ) ) );
+		$this->assertSame( '3 months for $45.00', Gift_Subscriptions::get_gift_summary( $this->create_plan_with_gift_terms() ) );
+		$variation = wc_create_mock_product(
+			[
+				'id'        => 9721,
+				'type'      => 'subscription_variation',
+				'parent_id' => 9720,
+			]
+		);
+		$this->assertSame( '3 months for $45.00', Gift_Subscriptions::get_gift_summary( $variation ), 'A variation shows its plan’s gift terms.' );
 	}
 }

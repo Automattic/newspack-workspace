@@ -274,4 +274,114 @@ class ModalCheckoutGiftTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$this->assertSame( '-1', $died );
 		$this->assertSame( [], Gift_Subscriptions::$stub_set_cart_gift_calls );
 	}
+
+	/**
+	 * A gift button gets a variation picker of its own, which shows each variation's gift
+	 * price, beside the regular picker other buttons for the product use.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_gift_button_gets_a_variation_picker_with_gift_prices() {
+		if ( ! function_exists( 'WC' ) ) {
+			/**
+			 * Stand-in for WooCommerce's WC(), isolated to this process.
+			 *
+			 * @return object
+			 */
+			function WC() { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Mock WooCommerce global, isolated to a separate test process.
+				return (object) [];
+			}
+		}
+		if ( ! function_exists( 'wc_get_product' ) ) {
+			/**
+			 * Stand-in for WooCommerce's wc_get_product(), isolated to this process.
+			 *
+			 * @param int $product_id Product ID.
+			 * @return object|null
+			 */
+			function wc_get_product( $product_id ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Mock WooCommerce function, isolated to a separate test process.
+				return $GLOBALS['newspack_blocks_test_products'][ $product_id ] ?? null;
+			}
+		}
+		$product = function ( $id ) {
+			return new class( $id ) {
+				/**
+				 * Product ID.
+				 *
+				 * @var int
+				 */
+				private $id;
+
+				/**
+				 * Constructor.
+				 *
+				 * @param int $id Product ID.
+				 */
+				public function __construct( $id ) {
+					$this->id = $id;
+				}
+
+				/**
+				 * Product ID.
+				 *
+				 * @return int
+				 */
+				public function get_id() {
+					return $this->id;
+				}
+
+				/**
+				 * Whether the product is of a type: always a variable subscription.
+				 *
+				 * @param string|string[] $type Type or types.
+				 * @return bool
+				 */
+				public function is_type( $type ) {
+					return in_array( 'variable-subscription', (array) $type, true );
+				}
+			};
+		};
+		$GLOBALS['newspack_blocks_test_products'] = [
+			10 => $product( 10 ),
+			20 => $product( 20 ),
+		];
+		$tiers = new class() {
+			/**
+			 * Print one card's price line, as the tiers form does.
+			 *
+			 * @param object $product Product.
+			 */
+			public static function render_form( $product ) {
+				echo '<span class="price">' . esc_html( wp_strip_all_tags( apply_filters( 'newspack_subscriptions_tiers_card_price_html', null, $product ) ?? 'Plan price' ) ) . '</span>';
+			}
+		};
+		class_alias( get_class( $tiers ), 'Newspack\Subscriptions_Tiers' );
+		foreach ( [
+			'products'      => [ 10 => true ],
+			'gift_products' => [
+				10 => true,
+				20 => true,
+			],
+		] as $property => $value ) {
+			$reflection = new ReflectionProperty( Modal_Checkout::class, $property );
+			$reflection->setAccessible( true );
+			$reflection->setValue( null, $value );
+		}
+
+		ob_start();
+		Modal_Checkout::render_variation_selection();
+		$html = ob_get_clean();
+
+		preg_match_all( '/<dialog[^>]*data-product-id="(\d+)"\s*(data-gift="1")?.*?<span class="price">([^<]*)<\/span>/s', $html, $matches, PREG_SET_ORDER );
+		$this->assertSame(
+			[
+				[ '10', '', 'Plan price' ],
+				[ '10', 'data-gift="1"', 'Gift price of 10' ],
+				[ '20', 'data-gift="1"', 'Gift price of 20' ],
+			],
+			array_map( fn( $match ) => array_slice( $match, 1 ), $matches )
+		);
+		$this->assertNull( apply_filters( 'newspack_subscriptions_tiers_card_price_html', null, $product( 10 ) ), 'Gift prices stay inside the gift picker.' );
+	}
 }

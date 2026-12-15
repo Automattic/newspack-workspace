@@ -44,7 +44,7 @@ import { speak } from '@wordpress/a11y';
 import './edit.scss';
 import RedirectAfterSuccess from '../../components/redirect-after-success';
 import CouponControl from './coupon-control';
-import { getGiftAvailability, getGiftSubscriptionsData } from './gift';
+import { getGiftAvailability, getGiftSubscriptionsData, getGiftSummaryLine } from './gift';
 
 declare const newspack_blocks_data: Window[ 'newspack_blocks_data' ];
 
@@ -60,6 +60,7 @@ type WooProduct = {
 	newspack_is_donation?: boolean;
 	newspack_is_giftable?: boolean;
 	newspack_is_gift_only?: boolean;
+	newspack_gift_summary?: string | null;
 };
 
 type WooVariation = {
@@ -69,6 +70,7 @@ type WooVariation = {
 	attributes: Array< { name: string; option: string } >;
 	newspack_has_seats?: boolean;
 	newspack_is_giftable?: boolean;
+	newspack_gift_summary?: string | null;
 };
 
 type NYPInfo = {
@@ -291,6 +293,7 @@ function CheckoutButtonEdit( props: { attributes: CheckoutButtonAttributes; setA
 	// variation for a tiered plan, hence the separate state for the chosen one.
 	const [ variationHasSeats, setVariationHasSeats ] = useState( false );
 	const [ variationIsGiftable, setVariationIsGiftable ] = useState< boolean | undefined >( undefined );
+	const [ variationGiftSummary, setVariationGiftSummary ] = useState< string | null | undefined >( undefined );
 	const hasSeats = variation ? variationHasSeats : !! productData?.newspack_has_seats;
 
 	// Resolved server-side, since a donation is not always identifiable from the
@@ -325,8 +328,8 @@ function CheckoutButtonEdit( props: { attributes: CheckoutButtonAttributes; setA
 		announceGiftWarning.current = false;
 	}, [ gift ] );
 	let giftHelp: import('react').ReactNode = gift
-		? __( 'Readers pay once for one billing period, and it doesn’t renew. Only products that can be gifted are listed.', 'newspack-blocks' )
-		: __( "Readers pay once for one billing period, and it doesn't renew.", 'newspack-blocks' );
+		? __( 'Readers pay once, and it doesn’t renew. Only products that can be gifted are listed.', 'newspack-blocks' )
+		: __( "Readers pay once, and it doesn't renew.", 'newspack-blocks' );
 	if ( 'unavailable' === giftAvailability ) {
 		giftHelp = __( "This site can't offer gift subscriptions, so this button opens a regular checkout.", 'newspack-blocks' );
 	} else if ( 'disabled' === giftAvailability ) {
@@ -341,6 +344,7 @@ function CheckoutButtonEdit( props: { attributes: CheckoutButtonAttributes; setA
 			</>
 		);
 	}
+	const giftSummary = giftOnly ? getGiftSummaryLine( variation ? variationGiftSummary : productData?.newspack_gift_summary ) : '';
 	const giftableVariations = giftOnly ? variations.filter( item => item.newspack_is_giftable || item.id.toString() === variation ) : variations;
 
 	function handleProduct( data: Partial< WooProduct > ) {
@@ -378,16 +382,19 @@ function CheckoutButtonEdit( props: { attributes: CheckoutButtonAttributes; setA
 					setNYP( getNYP( res ) );
 					setVariationHasSeats( !! res?.newspack_has_seats );
 					setVariationIsGiftable( !! res?.newspack_is_giftable );
+					setVariationGiftSummary( res?.newspack_gift_summary );
 				} )
 				.catch( () => {
 					setNYP( {} );
 					setVariationHasSeats( false );
 					setVariationIsGiftable( undefined );
+					setVariationGiftSummary( undefined );
 				} );
 		} else {
 			setNYP( getNYP( productData ) );
 			setVariationHasSeats( false );
 			setVariationIsGiftable( undefined );
+			setVariationGiftSummary( undefined );
 		}
 	}, [ variation ] );
 
@@ -507,6 +514,7 @@ function CheckoutButtonEdit( props: { attributes: CheckoutButtonAttributes; setA
 							</>
 						) }
 					</ProductControl>
+					{ giftSummary && <p className="newspack-checkout-button__gift-summary">{ giftSummary }</p> }
 					{ newspack_blocks_data?.coupons_enabled && (
 						<>
 							{ /*

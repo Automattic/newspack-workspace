@@ -653,19 +653,104 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Plans offered as gifts, grouped by billing frequency.
+	 * Plans offered as gifts, as the gift picker lays them out. When every gift lasts one
+	 * month or one year, the picker keeps its Monthly and Yearly tabs (`tabs`, grouped
+	 * under `month_1` and `year_1`); otherwise every plan is in one list (`list`), the
+	 * shortest gift first, then the cheapest. A plan hidden from the shop is offered only
+	 * when it's sold only as a gift.
 	 *
-	 * @return array<string, \WC_Product[]>
+	 * @return array{layout: string, groups: array<string, \WC_Product[]>}
 	 */
 	public static function get_plans(): array {
 		$plans = [];
-		foreach ( Subscriptions_Tiers::get_tiers_by_frequency( null, null, true ) as $frequency => $products ) {
-			$products = array_values( array_filter( $products, [ __CLASS__, 'is_giftable_product' ] ) );
-			if ( $products ) {
-				$plans[ $frequency ] = $products;
+		foreach ( Subscriptions_Tiers::get_tiers_by_frequency( null, null, true ) as $products ) {
+			foreach ( $products as $product ) {
+				if ( self::is_giftable_product( $product ) && self::is_offered_in_gift_picker( $product ) ) {
+					$terms   = self::get_gift_terms( $product );
+					$plans[] = [
+						'product' => $product,
+						'length'  => $terms['period'] . '_' . $terms['interval'],
+						'days'    => self::get_length_in_days( $terms['period'], $terms['interval'] ),
+						'price'   => (float) ( $terms['price'] ?? $product->get_price() ),
+					];
+				}
 			}
 		}
-		return $plans;
+		usort( $plans, fn( $a, $b ) => [ $a['days'], $a['price'] ] <=> [ $b['days'], $b['price'] ] );
+		$tabbed = ! array_diff( array_column( $plans, 'length' ), [ 'month_1', 'year_1' ] );
+		$groups = [];
+		foreach ( $plans as $plan ) {
+			$groups[ $tabbed ? $plan['length'] : 'all' ][] = $plan['product'];
+		}
+		return [
+			'layout' => $tabbed ? 'tabs' : 'list',
+			'groups' => $groups,
+		];
+	}
+
+	/**
+	 * Whether the gift picker offers a plan: one the shop shows, or one sold only as a gift.
+	 * A variation follows its plan.
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 * @return bool
+	 */
+	private static function is_offered_in_gift_picker( \WC_Product $product ): bool {
+		if ( self::is_gift_only( $product ) ) {
+			return true;
+		}
+		$parent = $product->get_parent_id() ? \wc_get_product( $product->get_parent_id() ) : $product;
+		return $parent instanceof \WC_Product && in_array( $parent->get_catalog_visibility( 'edit' ), [ 'visible', 'catalog' ], true );
+	}
+
+	/**
+	 * Roughly how many days a length lasts, to put gifts in order.
+	 *
+	 * @param string $period   Period.
+	 * @param int    $interval Number of periods.
+	 * @return int
+	 */
+	private static function get_length_in_days( string $period, int $interval ): int {
+		$days = [
+			'day'   => 1,
+			'week'  => 7,
+			'month' => 30,
+			'year'  => 365,
+		];
+		return ( $days[ $period ] ?? 30 ) * max( 1, $interval );
+	}
+
+	/**
+	 * Price line of a plan bought as a gift, such as "3 months for $45.00": the gift price
+	 * and length the publisher set, or else the plan's price and one billing period.
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 * @return string Escaped.
+	 */
+	public static function get_gift_price_label( \WC_Product $product ): string {
+		$terms = self::get_gift_terms( $product );
+		$price = null === $terms['price'] ? \wc_get_price_to_display( $product ) : \wc_get_price_to_display( $product, [ 'price' => $terms['price'] ] );
+		/* translators: 1: how long the gift lasts, such as "1 month", 2: price. */
+		return wp_kses_post( sprintf( __( '%1$s for %2$s', 'newspack-plugin' ), esc_html( self::get_length_label( $terms['period'], $terms['interval'] ) ), \wc_price( $price ) ) );
+	}
+
+	/**
+	 * What a gift of a product sells for and how long it lasts, as plain text, when the
+	 * product or its plan sets a gift price or length. Null otherwise.
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 * @return string|null
+	 */
+	public static function get_gift_summary( \WC_Product $product ): ?string {
+		$parent     = $product->get_parent_id() ? \wc_get_product( $product->get_parent_id() ) : null;
+		$has_length = false;
+		foreach ( array_filter( [ $product, $parent ] ) as $candidate ) {
+			$has_length = $has_length || ( (int) $candidate->get_meta( self::PRODUCT_LENGTH ) > 0 && in_array( $candidate->get_meta( self::PRODUCT_LENGTH_PERIOD ), self::LENGTH_PERIODS, true ) );
+		}
+		if ( ! $has_length && null === self::get_gift_terms( $product )['price'] ) {
+			return null;
+		}
+		return html_entity_decode( wp_strip_all_tags( self::get_gift_price_label( $product ) ), ENT_QUOTES, get_bloginfo( 'charset' ) );
 	}
 
 	/**
