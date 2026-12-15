@@ -20,10 +20,10 @@ final class Subscription_Readers {
 	 * that is not a group.
 	 *
 	 * The name is the one stored on the group, or '' when it has none. Other
-	 * screens show the product name in its place, but here that would mix
-	 * product names into a column of group names. For the same reason a name
-	 * supplied through the newspack_group_subscription_settings filter does not
-	 * reach the export.
+	 * screens show the product name in its place, but in an export's Group Name
+	 * column that would mix product names with group names. For the same reason,
+	 * a name supplied through the newspack_group_subscription_settings filter is
+	 * not used.
 	 *
 	 * Members exclude the owner and come in ID order. Pending invites are not
 	 * members: an invitee joins only by accepting.
