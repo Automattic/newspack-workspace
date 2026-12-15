@@ -2992,6 +2992,7 @@ final class Gift_Subscriptions {
 		}
 		$subscription->save();
 		self::flush_cache();
+		self::fill_recipient_shipping( $subscription );
 		Gift_Group_Subscriptions::hand_over( $subscription );
 		self::unschedule_delivery( $subscription );
 		self::schedule_ending_email( $subscription );
@@ -3026,7 +3027,6 @@ final class Gift_Subscriptions {
 	 * @param int $order_id Order ID.
 	 */
 	public static function prepare_paid_gifts( $order_id ): void {
-		$order = \wc_get_order( $order_id );
 		foreach ( self::get_unopened_order_gifts( (int) $order_id ) as $subscription ) {
 			if ( function_exists( 'as_unschedule_all_actions' ) ) {
 				\as_unschedule_all_actions( self::UNPAID_ACTION, [ (int) $subscription->get_id() ], self::ENDING_ACTION_GROUP );
@@ -3044,30 +3044,25 @@ final class Gift_Subscriptions {
 					$subscription->save();
 				}
 			}
-			if ( $user_id && $order ) {
-				self::fill_recipient_shipping( $user_id, $order );
-			}
 		}
 	}
 
 	/**
-	 * Give a gift's recipient the delivery address the giver typed, only in the fields of
-	 * their account's shipping address that are empty, so an address they keep themselves
-	 * is never overwritten.
+	 * Give a started gift's recipient the delivery address the giver typed, as a whole and
+	 * only when their account has no shipping address yet, so an address they keep
+	 * themselves is never overwritten or mixed with another. It waits for the start because
+	 * only then is the account proven to be the recipient's.
 	 *
-	 * @param int       $user_id Recipient.
-	 * @param \WC_Order $order   Order of the gift.
+	 * @param \WC_Subscription $subscription Gift.
 	 */
-	private static function fill_recipient_shipping( int $user_id, \WC_Order $order ): void {
-		$shipping = $order->get_address( 'shipping' );
-		if ( empty( $shipping['address_1'] ) ) {
+	private static function fill_recipient_shipping( \WC_Subscription $subscription ): void {
+		$user_id  = WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription );
+		$shipping = $subscription->get_address( 'shipping' );
+		if ( ! $user_id || empty( $shipping['address_1'] ) || '' !== (string) \get_user_meta( $user_id, 'shipping_address_1', true ) ) {
 			return;
 		}
 		foreach ( self::SHIPPING_FIELDS as $field ) {
-			$value = (string) ( $shipping[ $field ] ?? '' );
-			if ( '' !== $value && '' === (string) \get_user_meta( $user_id, 'shipping_' . $field, true ) ) {
-				\update_user_meta( $user_id, 'shipping_' . $field, $value );
-			}
+			\update_user_meta( $user_id, 'shipping_' . $field, (string) ( $shipping[ $field ] ?? '' ) );
 		}
 	}
 
@@ -3759,6 +3754,7 @@ final class Gift_Subscriptions {
 		$subscription->set_requires_manual_renewal( true );
 		$subscription->save();
 		self::flush_cache();
+		self::fill_recipient_shipping( $subscription );
 		Gift_Group_Subscriptions::hand_over( $subscription );
 		self::unschedule_delivery( $subscription );
 		self::schedule_ending_email( $subscription );
@@ -4998,10 +4994,6 @@ final class Gift_Subscriptions {
 		$subscription->save();
 		\WCS_Gifting::set_recipient_user( $subscription, $new_id );
 		self::flush_cache();
-		$order = $subscription->get_parent();
-		if ( $order ) {
-			self::fill_recipient_shipping( $new_id, $order );
-		}
 		/* translators: 1: email address the gift was for, 2: email address it is for now. */
 		$subscription->add_order_note( sprintf( __( 'Gift recipient changed from %1$s to %2$s by the giver.', 'newspack-plugin' ), $old_email, $email ) );
 		if ( $old_id && $old_id !== $new_id ) {

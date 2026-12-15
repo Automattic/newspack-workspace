@@ -2649,9 +2649,9 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Once paid, a gift's recipient gets the delivery address only in the empty fields of
-	 * their account's shipping address, and the gift keeps the address the giver typed even
-	 * after the gifting extension copies the account's own address onto it.
+	 * Paying for a gift leaves the recipient's account without the delivery address, since
+	 * the email may be mistyped, and the gift keeps the address the giver typed even after
+	 * the gifting extension copies the account's own address onto it.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -2716,17 +2716,14 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$account = fn( int $user_id ) => array_filter( array_combine( Gift_Subscriptions::SHIPPING_FIELDS, array_map( fn( $field ) => (string) get_user_meta( $user_id, 'shipping_' . $field, true ), Gift_Subscriptions::SHIPPING_FIELDS ) ) );
 		$this->assertSame(
-			array_merge(
-				$typed,
-				[
-					'city'  => 'Bangor',
-					'phone' => '555-0100',
-				] 
-			),
+			[
+				'city'  => 'Bangor',
+				'phone' => '555-0100',
+			],
 			$account( $this->recipient_id ),
-			'An existing account keeps what it had.' 
+			'An existing account matched by email is left as it was.'
 		);
-		$this->assertSame( $typed, $account( (int) email_exists( 'lee.park@yourgroovydomain.com' ) ), 'A new account gets the whole address.' );
+		$this->assertSame( [], $account( (int) email_exists( 'lee.park@yourgroovydomain.com' ) ), 'A new account gets no address yet.' );
 
 		foreach ( $gifts as $gift ) {
 			$gift->set_shipping_address_1( '' );
@@ -2735,6 +2732,67 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		Gift_Subscriptions::restore_gift_shipping( $order->get_id() );
 		foreach ( $gifts as $gift ) {
 			$this->assertSame( [ '12 Harbour Road', 'Portland', 'ME' ], [ $gift->get_shipping_address_1(), $gift->get_shipping_city(), $gift->get_shipping_state() ] );
+		}
+	}
+
+	/**
+	 * Starting a gift gives the recipient's account the delivery address as a whole, when
+	 * the account has no shipping address yet; a country on its own doesn't count as one.
+	 * An account that has an address keeps it, untouched.
+	 */
+	public function test_started_gift_fills_an_empty_shipping_address() {
+		$typed   = [
+			'first_name' => 'Sam',
+			'last_name'  => 'Okafor',
+			'address_1'  => '12 Harbour Road',
+			'city'       => 'Portland',
+			'state'      => 'ME',
+			'postcode'   => '04101',
+			'country'    => 'US',
+		];
+		$account = fn( int $user_id ) => array_filter( array_combine( Gift_Subscriptions::SHIPPING_FIELDS, array_map( fn( $field ) => (string) get_user_meta( $user_id, 'shipping_' . $field, true ), Gift_Subscriptions::SHIPPING_FIELDS ) ) );
+		$start   = function () use ( $typed ) {
+			$gift = $this->create_waiting_gift();
+			foreach ( $typed as $field => $value ) {
+				$gift->{'set_shipping_' . $field}( $value );
+			}
+			$this->assertTrue( Gift_Subscriptions::activate( $gift ) );
+		};
+
+		update_user_meta( $this->recipient_id, 'shipping_country', 'GB' );
+		update_user_meta( $this->recipient_id, 'shipping_phone', '555-0100' );
+		$start();
+		$this->assertSame( $typed, $account( $this->recipient_id ), 'The whole address replaces a lone country.' );
+
+		$kept = [
+			'address_1' => '3 Mill Lane',
+			'city'      => 'Bangor',
+		];
+		foreach ( Gift_Subscriptions::SHIPPING_FIELDS as $field ) {
+			delete_user_meta( $this->recipient_id, 'shipping_' . $field );
+		}
+		foreach ( $kept as $field => $value ) {
+			update_user_meta( $this->recipient_id, 'shipping_' . $field, $value );
+		}
+		$start();
+		$this->assertSame( $kept, $account( $this->recipient_id ), 'An address the reader has is left alone.' );
+	}
+
+	/**
+	 * A giver correcting a gift's email address gives neither account the delivery address:
+	 * only starting the gift does.
+	 */
+	public function test_changed_recipient_gets_no_shipping_address() {
+		$other = self::factory()->user->create( [ 'user_email' => 'zz.other@yourgroovydomain.com' ] );
+		$gift  = $this->create_waiting_gift();
+		$gift->set_shipping_address_1( '12 Harbour Road' );
+		$gift->set_shipping_city( 'Portland' );
+		$gift->get_parent()->set_shipping_address_1( '12 Harbour Road' );
+
+		$this->assertTrue( Gift_Subscriptions::change_recipient( $gift, 'zz.other@yourgroovydomain.com', $this->giver_id ) );
+
+		foreach ( [ $this->recipient_id, $other ] as $user_id ) {
+			$this->assertSame( '', (string) get_user_meta( $user_id, 'shipping_address_1', true ) );
 		}
 	}
 

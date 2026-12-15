@@ -1929,6 +1929,19 @@ class WC_Subscription {
 		unset( $this->data['items'][ $item_id ] );
 	}
 	/**
+	 * An address, from the flat data keys the setters write.
+	 *
+	 * @param string $type 'billing' or 'shipping'.
+	 * @return array
+	 */
+	public function get_address( $type = 'billing' ) {
+		$address = [];
+		foreach ( [ 'first_name', 'last_name', 'company', 'address_1', 'address_2', 'city', 'state', 'postcode', 'country', 'phone' ] as $field ) {
+			$address[ $field ] = (string) ( $this->data[ $type . '_' . $field ] ?? '' );
+		}
+		return $address;
+	}
+	/**
 	 * Address setter. The mock stores address fields flat, matching how the
 	 * address getters in __call() read them.
 	 *
