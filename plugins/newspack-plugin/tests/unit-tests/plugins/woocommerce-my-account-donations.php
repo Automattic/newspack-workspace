@@ -660,7 +660,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		$this->assertEqualsCanonicalizing( $expected_excluded, $args['exclude'] );
 		$this->assertNotContains( $tote->get_id(), $args['exclude'] );
 		$this->assertSame( [], array_intersect( $other_order_ids, $args['exclude'] ) );
-		$this->assertSame( [ $tote->get_id() ], wc_get_orders( array_merge( $args, [ 'return' => 'ids' ] ) ) );
+		$this->assertSame( [ $tote->get_id() ], wc_get_orders( array_merge( $args, [ 'return' => 'ids' ] ) )->orders );
 
 		$subscriptions = My_Account_Donations::get_user_subscriptions( $user_id );
 		$this->assertSame( [ $donation->get_id() ], array_keys( $subscriptions['donations'] ) );
