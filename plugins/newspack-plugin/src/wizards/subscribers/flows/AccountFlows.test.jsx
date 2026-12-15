@@ -382,6 +382,28 @@ describe( 'changing an email', () => {
 		expect( changeEmail ).toHaveBeenCalledWith( READER.id, 'casey@free.test', 0 );
 	} );
 
+	it.each( [
+		[ 'no other account uses the email', { state: 'unused', billingSubscriptions: 0, reader: summary( READER ) }, true ],
+		[ 'an empty account uses the email', emptyCheck(), false ],
+		[ 'an account with history uses the email', historyCheck(), false ],
+	] )( 'says what else changes under the field only when %s', async ( _, result, shown ) => {
+		const checkEmail = jest.fn().mockResolvedValue( result );
+		await act( async () => {
+			renderChange( {}, { checkEmail, changeEmail: jest.fn() } );
+		} );
+
+		const help = 'Also updates the email in Stripe and in your newsletter service.';
+		expect( screen.getByText( help ) ).toBeInTheDocument();
+		await typeEmail( HOLDER.email );
+		await waitFor( () => expect( screen.queryByText( 'Checking for an account that uses this email…' ) ).not.toBeInTheDocument() );
+		expect( checkEmail ).toHaveBeenCalled();
+		if ( shown ) {
+			expect( screen.getByText( help ) ).toBeInTheDocument();
+		} else {
+			expect( screen.queryByText( help ) ).not.toBeInTheDocument();
+		}
+	} );
+
 	it( 'keeps the close button under an empty account’s comparison, and drops it while the merge runs', async () => {
 		const checkEmail = jest.fn().mockResolvedValue( emptyCheck() );
 		const changeEmail = jest.fn( () => new Promise( () => {} ) );

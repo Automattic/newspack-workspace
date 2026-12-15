@@ -468,7 +468,7 @@ export default function ChangeEmailFlow( {
 					type="email"
 					value={ email }
 					onValueChange={ setEmail }
-					description={ alsoUpdates }
+					description={ ! check || 'unused' === check.state ? alsoUpdates : undefined }
 				/>
 				<div role="status">
 					{ checking && (
