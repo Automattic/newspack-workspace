@@ -3,17 +3,7 @@
  */
 import { __, sprintf } from '@wordpress/i18n';
 import { Component } from '@wordpress/element';
-import {
-	BaseControl,
-	CheckboxControl,
-	SelectControl,
-	QueryControls as BasicQueryControls,
-	ToggleControl,
-	// eslint-disable-next-line @wordpress/no-unsafe-wp-apis
-	__experimentalToggleGroupControl as ToggleGroupControl,
-	// eslint-disable-next-line @wordpress/no-unsafe-wp-apis
-	__experimentalToggleGroupControlOption as ToggleGroupControlOption,
-} from '@wordpress/components';
+import { BaseControl, CheckboxControl, SelectControl, QueryControls as BasicQueryControls, ToggleControl } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
 import { addQueryArgs } from '@wordpress/url';
 import { decodeEntities } from '@wordpress/html-entities';
@@ -384,9 +374,14 @@ class QueryControls extends Component< QueryControlsProps > {
 		return (
 			<>
 				{ enableSpecific && (
-					<ToggleGroupControl
+					<SelectControl
 						label={ __( 'Mode', 'newspack-blocks' ) }
 						value={ mode }
+						options={ [
+							{ label: __( 'Dynamic', 'newspack-blocks' ), value: 'dynamic' },
+							{ label: __( 'Static', 'newspack-blocks' ), value: 'specific' },
+							...( showContextualOption ? [ { label: __( 'Contextual', 'newspack-blocks' ), value: 'contextual' } ] : [] ),
+						] }
 						onChange={ ( value: string ) => {
 							if ( value === 'specific' ) {
 								onSpecificModeChange();
@@ -396,14 +391,10 @@ class QueryControls extends Component< QueryControlsProps > {
 								onLoopModeChange();
 							}
 						} }
-						isBlock
 						help={ modeHelp }
 						__next40pxDefaultSize
-					>
-						<ToggleGroupControlOption label={ __( 'Dynamic', 'newspack-blocks' ) } value="dynamic" />
-						<ToggleGroupControlOption label={ __( 'Static', 'newspack-blocks' ) } value="specific" />
-						{ showContextualOption && <ToggleGroupControlOption label={ __( 'Contextual', 'newspack-blocks' ) } value="contextual" /> }
-					</ToggleGroupControl>
+						__nextHasNoMarginBottom
+					/>
 				) }
 				{ isContextual && (
 					<BasicQueryControls numberOfItems={ numberOfItems } onNumberOfItemsChange={ onNumberOfItemsChange } maxItems={ 30 } />
