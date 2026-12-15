@@ -299,19 +299,6 @@ class Subscribers_Wizard extends Wizard {
 			]
 		);
 
-		$list_arg    = [
-			'type'              => 'array',
-			'items'             => [ 'type' => 'string' ],
-			'maxItems'          => 100,
-			'sanitize_callback' => 'rest_sanitize_request_arg',
-			'validate_callback' => 'rest_validate_request_arg',
-		];
-		$filter_args = [ 'plan_exclude' => $list_arg ];
-		foreach ( Subscribers_Support::FILTERS as $param => $values ) {
-			$list_arg['items']['enum'] = $values;
-			$filter_args              += array_fill_keys( [ $param, $param . '_exclude' ], $list_arg );
-		}
-
 		register_rest_route(
 			NEWSPACK_API_NAMESPACE,
 			'/wizard/' . $this->slug . '/subscribers',
@@ -319,80 +306,7 @@ class Subscribers_Wizard extends Wizard {
 				'methods'             => \WP_REST_Server::READABLE,
 				'callback'            => [ $this, 'api_get_subscribers' ],
 				'permission_callback' => [ $this, 'api_permissions_check' ],
-				'args'                => $filter_args + [
-					'page'       => [
-						'type'              => 'integer',
-						'default'           => 1,
-						'minimum'           => 1,
-						'sanitize_callback' => 'absint',
-						'validate_callback' => 'rest_validate_request_arg',
-					],
-					'per_page'   => [
-						'type'              => 'integer',
-						'default'           => 20,
-						'minimum'           => 1,
-						'maximum'           => 100,
-						'sanitize_callback' => 'absint',
-						'validate_callback' => 'rest_validate_request_arg',
-					],
-					'search'     => [
-						'type'              => 'string',
-						'sanitize_callback' => 'sanitize_text_field',
-						'validate_callback' => 'rest_validate_request_arg',
-					],
-					'orderby'    => [
-						'type'              => 'string',
-						'enum'              => [ 'name', 'memberSince' ],
-						'default'           => 'memberSince',
-						'validate_callback' => 'rest_validate_request_arg',
-					],
-					'order'      => [
-						'type'              => 'string',
-						'enum'              => [ 'asc', 'desc' ],
-						'default'           => 'desc',
-						'validate_callback' => 'rest_validate_request_arg',
-					],
-					'status'     => [
-						'type'              => 'array',
-						'items'             => [
-							'type' => 'string',
-							'enum' => [ 'active', 'pending', 'on-hold', 'cancelled' ],
-						],
-						'sanitize_callback' => 'rest_sanitize_request_arg',
-						'validate_callback' => 'rest_validate_request_arg',
-					],
-					'access'     => [
-						'type'              => 'array',
-						'items'             => [
-							'type' => 'string',
-							'enum' => [ 'complimentary' ],
-						],
-						'sanitize_callback' => 'rest_sanitize_request_arg',
-						'validate_callback' => 'rest_validate_request_arg',
-					],
-					'plan'       => [
-						'type'              => 'array',
-						'items'             => [ 'type' => 'string' ],
-						// Each name costs an unindexed post_title lookup plus a
-						// subscription scan, so the list is bounded. No real filter
-						// selects more plans than a site sells. /plans deliberately
-						// returns every name uncapped — the two are not a matched
-						// pair, and a site selling more than this many plans would
-						// offer options that a full selection cannot submit.
-						'maxItems'          => 100,
-						'sanitize_callback' => 'rest_sanitize_request_arg',
-						'validate_callback' => 'rest_validate_request_arg',
-					],
-					// Where a reader's subscriptions are managed: this site, or other
-					// network sites by name.
-					'managed_on' => [
-						'type'              => 'array',
-						'items'             => [ 'type' => 'string' ],
-						'maxItems'          => 100,
-						'sanitize_callback' => 'rest_sanitize_request_arg',
-						'validate_callback' => 'rest_validate_request_arg',
-					],
-				],
+				'args'                => self::subscribers_route_args(),
 			]
 		);
 
@@ -565,6 +479,125 @@ class Subscribers_Wizard extends Wizard {
 				'products' => $products,
 			]
 		);
+	}
+
+	/**
+	 * The /subscribers route's params: the Readers screen's filters, sort and
+	 * paging, with the bounds and allowed values each must meet.
+	 *
+	 * The Readers export takes the same filters through admin-ajax, so it holds
+	 * them to these rules too (see validate_list_params()).
+	 *
+	 * @return array<string,array> Arg definitions keyed by param.
+	 */
+	public static function subscribers_route_args(): array {
+		$list_arg    = [
+			'type'              => 'array',
+			'items'             => [ 'type' => 'string' ],
+			'maxItems'          => 100,
+			'sanitize_callback' => 'rest_sanitize_request_arg',
+			'validate_callback' => 'rest_validate_request_arg',
+		];
+		$filter_args = [ 'plan_exclude' => $list_arg ];
+		foreach ( Subscribers_Support::FILTERS as $param => $values ) {
+			$list_arg['items']['enum'] = $values;
+			$filter_args              += array_fill_keys( [ $param, $param . '_exclude' ], $list_arg );
+		}
+
+		return $filter_args + [
+			'page'       => [
+				'type'              => 'integer',
+				'default'           => 1,
+				'minimum'           => 1,
+				'sanitize_callback' => 'absint',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			'per_page'   => [
+				'type'              => 'integer',
+				'default'           => 20,
+				'minimum'           => 1,
+				'maximum'           => 100,
+				'sanitize_callback' => 'absint',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			'search'     => [
+				'type'              => 'string',
+				'sanitize_callback' => 'sanitize_text_field',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			'orderby'    => [
+				'type'              => 'string',
+				'enum'              => [ 'name', 'memberSince' ],
+				'default'           => 'memberSince',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			'order'      => [
+				'type'              => 'string',
+				'enum'              => [ 'asc', 'desc' ],
+				'default'           => 'desc',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			'status'     => [
+				'type'              => 'array',
+				'items'             => [
+					'type' => 'string',
+					'enum' => [ 'active', 'pending', 'on-hold', 'cancelled' ],
+				],
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			'access'     => [
+				'type'              => 'array',
+				'items'             => [
+					'type' => 'string',
+					'enum' => [ 'complimentary' ],
+				],
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			'plan'       => [
+				'type'              => 'array',
+				'items'             => [ 'type' => 'string' ],
+				// Each name costs an unindexed post_title lookup plus a
+				// subscription scan, so the list is bounded. No real filter
+				// selects more plans than a site sells. /plans deliberately
+				// returns every name uncapped — the two are not a matched
+				// pair, and a site selling more than this many plans would
+				// offer options that a full selection cannot submit.
+				'maxItems'          => 100,
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			// Where a reader's subscriptions are managed: this site, or other
+			// network sites by name.
+			'managed_on' => [
+				'type'              => 'array',
+				'items'             => [ 'type' => 'string' ],
+				'maxItems'          => 100,
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+		];
+	}
+
+	/**
+	 * Check the Readers screen's params against the /subscribers route's rules,
+	 * for a caller that takes them some other way.
+	 *
+	 * @param array $params The screen's params.
+	 * @return true|\WP_Error True, or the error for the first param that breaks a rule.
+	 */
+	public static function validate_list_params( array $params ) {
+		foreach ( self::subscribers_route_args() as $param => $arg ) {
+			if ( ! array_key_exists( $param, $params ) ) {
+				continue;
+			}
+			$valid = rest_validate_value_from_schema( $params[ $param ], $arg, $param );
+			if ( is_wp_error( $valid ) ) {
+				return $valid;
+			}
+		}
+		return true;
 	}
 
 	/**

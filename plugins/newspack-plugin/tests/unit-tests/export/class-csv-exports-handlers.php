@@ -485,6 +485,44 @@ class Newspack_Test_CSV_Export_Handlers extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The Readers export holds the screen's filters to the screen's route rules,
+	 * so a value or a list the screen refuses is refused here too, rather than
+	 * exporting an empty file or running an unbounded plan lookup.
+	 *
+	 * Separate process because its requirements can't be undone (see
+	 * stub_readers_export_requirements()).
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_readers_export_refuses_filters_the_screen_refuses() {
+		$this->stub_readers_export_requirements();
+		$this->login_as_export_capable_admin();
+		$step_one_with = function ( array $list_params ) {
+			$this->seed_ajax_request( 1, '', 'readers' );
+			$_POST['list_args'] = http_build_query( $list_params );
+			$_REQUEST           = $_POST; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			return $this->run_ajax_export();
+		};
+
+		$unknown_support = $step_one_with( [ 'support' => [ 'no-such-support' ] ] );
+		$this->assertFalse( $unknown_support['success'], 'An unknown support value is refused.' );
+		$this->assertStringContainsString( 'support', $unknown_support['data']['message'] );
+
+		$too_many_plans = $step_one_with( [ 'plan' => array_map( fn( $n ) => 'Plan ' . $n, range( 1, 101 ) ) ] );
+		$this->assertFalse( $too_many_plans['success'], 'More plans than the screen accepts are refused.' );
+		$this->assertStringContainsString( 'plan', $too_many_plans['data']['message'] );
+
+		$within_rules = $step_one_with(
+			[
+				'plan'    => array_map( fn( $n ) => 'Plan ' . $n, range( 1, 100 ) ),
+				'support' => [ 'active' ],
+			]
+		);
+		$this->assertTrue( $within_rules['success'], 'Filters within the rules still export.' );
+	}
+
+	/**
 	 * The Readers screen exists only with the content gates feature on, so its
 	 * export does too.
 	 *

@@ -887,6 +887,14 @@ final class CSV_Exports {
 			\wp_parse_str( ltrim( \wp_unslash( $_POST['list_args'] ), '?' ), $list_params ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 			$list_params = \wc_clean( $list_params );
 		}
+		if ( 'readers' === $type ) {
+			// The Readers screen's route bounds and checks these filters, and the
+			// export takes the same ones, so it holds them to the same rules.
+			$valid = Subscribers_Wizard::validate_list_params( $list_params );
+			if ( \is_wp_error( $valid ) ) {
+				\wp_send_json_error( [ 'message' => $valid->get_error_message() ], 400 );
+			}
+		}
 		$exporter->set_list_params( $list_params );
 
 		// The options chosen in the export dialog, posted on every step so the
