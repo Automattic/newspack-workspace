@@ -6,6 +6,21 @@
  */
 
 /**
+ * Exposes the block cache's eligibility check.
+ */
+class Newspack_Blocks_Caching_Probe extends Newspack_Blocks_Caching { // phpcs:ignore Generic.Files.OneObjectStructurePerFile.MultipleFound
+	/**
+	 * Whether the block cache would store a block.
+	 *
+	 * @param array $block_data Parsed block.
+	 * @return bool
+	 */
+	public static function can_cache( $block_data ) {
+		return self::should_cache_block( $block_data );
+	}
+}
+
+/**
  * Contextual query mode of the Content Loop block.
  */
 class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
@@ -367,6 +382,26 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 
 		$this->assertSame( array_slice( $posts, 0, 3 ), $page_one );
 		$this->assertSame( array_slice( $posts, 3, 3 ), $page_two );
+	}
+
+	/**
+	 * Blocks whose posts depend on the archive and page stay out of the block cache.
+	 */
+	public function test_page_dependent_blocks_skip_the_block_cache() {
+		$block = function ( $attrs ) {
+			return [
+				'blockName' => self::BLOCK_NAME,
+				'attrs'     => $attrs,
+			];
+		};
+
+		$this->assertTrue( Newspack_Blocks_Caching_Probe::can_cache( $block( [] ) ) );
+		$this->assertFalse( Newspack_Blocks_Caching_Probe::can_cache( $block( [ 'contextualMode' => true ] ) ) );
+		$this->assertFalse( Newspack_Blocks_Caching_Probe::can_cache( $block( [ 'hideOnPaged' => true ] ) ) );
+
+		$GLOBALS['newspack_blocks_post_id'] = [ 123 => Newspack_Blocks_Contextual_Query::DEDUP_MARKER ]; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$this->assertFalse( Newspack_Blocks_Caching_Probe::can_cache( $block( [] ) ), 'A deduplicating block after a contextual one depends on the page.' );
+		$this->assertTrue( Newspack_Blocks_Caching_Probe::can_cache( $block( [ 'deduplicate' => false ] ) ) );
 	}
 
 	/**

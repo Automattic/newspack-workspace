@@ -18,7 +18,7 @@ call_user_func(
 
 		Newspack_Blocks::filter_excerpt( $attributes );
 
-		$dedup_source = Newspack_Blocks_Contextual_Query::is_contextual( $attributes ) ? 'contextual' : true;
+		$dedup_source = Newspack_Blocks_Contextual_Query::is_contextual( $attributes ) ? Newspack_Blocks_Contextual_Query::DEDUP_MARKER : true;
 
 		while ( $article_query->have_posts() ) {
 			$article_query->the_post();

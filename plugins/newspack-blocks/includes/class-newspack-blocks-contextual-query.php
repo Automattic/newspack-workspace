@@ -27,6 +27,21 @@ class Newspack_Blocks_Contextual_Query {
 	const MAX_SKIP_IDS = 100;
 
 	/**
+	 * Value that marks a post shown by a contextual block in the deduplication list.
+	 */
+	const DEDUP_MARKER = 'contextual';
+
+	/**
+	 * Whether a contextual block has shown posts in this request.
+	 *
+	 * @return bool
+	 */
+	public static function has_shown_contextual_posts() {
+		global $newspack_blocks_post_id;
+		return is_array( $newspack_blocks_post_id ) && in_array( self::DEDUP_MARKER, $newspack_blocks_post_id, true );
+	}
+
+	/**
 	 * Posts shown so far by deduplicating contextual blocks in this request.
 	 *
 	 * @var int

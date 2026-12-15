@@ -145,6 +145,10 @@ class Newspack_Blocks_Caching {
 		if ( Newspack_Blocks_Contextual_Query::is_contextual( $attributes ) || Newspack_Blocks_Contextual_Query::hides_on_paged( $attributes ) ) {
 			return false;
 		}
+		// Posts excluded after a contextual block depend on the archive and page too.
+		if ( Newspack_Blocks::should_deduplicate_block( $attributes ) && Newspack_Blocks_Contextual_Query::has_shown_contextual_posts() ) {
+			return false;
+		}
 		return in_array( $block_data['blockName'], self::get_cacheable_blocks_names(), true );
 	}
 
