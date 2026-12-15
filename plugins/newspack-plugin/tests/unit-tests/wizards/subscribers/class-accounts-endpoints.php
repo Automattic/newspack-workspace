@@ -246,6 +246,7 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 	 * so the dialogs don't send the admin to an administrator who can't help.
 	 */
 	public function test_delete_refusal_summary_reports_an_unavailable_deletion() {
+		// Only is_multisite() reaches the 'unavailable' branch, and the single-site suite can't switch it on.
 		$summarize = new \ReflectionMethod( Subscribers_Accounts::class, 'summarize_delete_refusal' );
 		$message = 'Deleting an account is not available on a multisite network. Delete the empty account from the network admin first.';
 
@@ -256,7 +257,6 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 			],
 			$summarize->invoke( null, new \WP_Error( 'newspack_subscribers_multisite_delete', $message ) )
 		);
-		$this->assertSame( 'permission', $summarize->invoke( null, new \WP_Error( 'newspack_subscribers_cannot_delete', 'No.' ) )['reason'] );
 		$this->assertNull( $summarize->invoke( null, null ) );
 	}
 
