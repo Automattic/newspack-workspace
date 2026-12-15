@@ -329,7 +329,6 @@ class Subscriptions_Tiers {
 			}
 		}
 
-		// Filter out donation products and plans sold only as a gift.
 		$products = array_filter(
 			$products,
 			function( $product ) {
