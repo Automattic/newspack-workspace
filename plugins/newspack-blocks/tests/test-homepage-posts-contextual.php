@@ -295,6 +295,49 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * IDs of the posts a rendered block shows, in order.
+	 *
+	 * @param string $html Block markup.
+	 * @return int[]
+	 */
+	private static function rendered_ids( $html ) {
+		preg_match_all( '/data-post-id="(\d+)"/', (string) $html, $matches );
+		return array_values( array_unique( array_map( 'intval', $matches[1] ) ) );
+	}
+
+	/**
+	 * A block above the contextual ones that only shows on page 1 does not
+	 * shift where page 2 starts.
+	 */
+	public function test_page_two_starts_after_page_one_despite_a_first_page_only_block() {
+		$category_id = self::factory()->category->create();
+		$posts       = $this->create_posts_in_category( 12, $category_id );
+		$GLOBALS['_wp_current_template_content'] = self::contextual_block_markup( 3 ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$lead_block = self::render_attributes(
+			[
+				'categories'  => [ $category_id ],
+				'postsToShow' => 2,
+				'hideOnPaged' => true,
+			]
+		);
+		$contextual = self::render_attributes( self::contextual_attributes() );
+
+		$this->go_to( get_category_link( $category_id ) );
+		$GLOBALS['newspack_blocks_all_specific_posts_ids'] = []; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		newspack_blocks_render_block_homepage_articles( $lead_block );
+		$page_one = self::rendered_ids( newspack_blocks_render_block_homepage_articles( $contextual ) );
+
+		self::reset_state();
+		$this->go_to( add_query_arg( 'paged', 2, get_category_link( $category_id ) ) );
+		$GLOBALS['newspack_blocks_all_specific_posts_ids'] = []; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$this->assertSame( '', newspack_blocks_render_block_homepage_articles( $lead_block ) );
+		$page_two = self::rendered_ids( newspack_blocks_render_block_homepage_articles( $contextual ) );
+
+		$this->assertSame( array_slice( $posts, 0, 3 ), $page_one );
+		$this->assertSame( array_slice( $posts, 3, 3 ), $page_two );
+	}
+
+	/**
 	 * A block that allows duplicates pages through the posts on its own.
 	 */
 	public function test_non_deduplicating_block_pages_on_its_own() {
@@ -394,5 +437,11 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 		$this->assertSame( array_slice( $posts, 8, 2 ), $data['ids'] );
 		$this->assertNotContains( $private_id, $data['ids'] );
 		$this->assertSame( '', $data['next'] );
+
+		// A post from page 1 shown elsewhere on this page does not shift the offset.
+		$params                = $request->get_query_params();
+		$params['exclude_ids'] = implode( ',', array_merge( [ $posts[0] ], array_slice( $posts, 4, 4 ) ) );
+		$request->set_query_params( $params );
+		$this->assertSame( array_slice( $posts, 8, 2 ), rest_do_request( $request )->get_data()['ids'] );
 	}
 }

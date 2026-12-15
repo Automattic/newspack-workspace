@@ -443,7 +443,11 @@ function newspack_blocks_render_block_homepage_articles( $attributes ) {
 		$found_posts  = (int) $article_query->found_posts;
 		$deduplicate  = Newspack_Blocks::should_deduplicate_block( $attributes );
 
-		$rest_params['contextualQuery']  = Newspack_Blocks_Contextual_Query::get_request_context();
+		$rest_params['contextualQuery'] = Newspack_Blocks_Contextual_Query::get_request_context();
+		if ( $deduplicate && is_singular() ) {
+			global $newspack_blocks_all_specific_posts_ids;
+			$rest_params['contextualQuery']['skip_ids'] = array_values( array_map( 'intval', (array) $newspack_blocks_all_specific_posts_ids ) );
+		}
 		$rest_params['contextualOffset'] = $deduplicate ? $contextual_paging['page_start'] : $offset;
 
 		$has_more_pages = $found_posts > max( $offset + $article_query->post_count, $contextual_paging['page_end'] );

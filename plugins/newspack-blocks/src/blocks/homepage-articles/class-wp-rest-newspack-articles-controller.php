@@ -197,10 +197,26 @@ class WP_REST_Newspack_Articles_Controller extends WP_REST_Controller {
 
 		// If using exclude_ids, don't worry about pagination. Just get the next postsToShow number of results without the excluded posts. Otherwise, use standard WP pagination.
 		if ( ! empty( $exclude_ids ) ) {
+			$exclude_ids = array_map( 'intval', $exclude_ids );
+			if ( $is_contextual && $offset > 0 ) {
+				// Shown posts that sit before the offset would otherwise shift it.
+				$before  = new WP_Query(
+					array_merge(
+						$article_query_args,
+						[
+							'fields'         => 'ids',
+							'posts_per_page' => $offset,
+							'offset'         => 0,
+							'no_found_rows'  => true,
+						]
+					)
+				);
+				$offset -= count( array_intersect( array_map( 'intval', $before->posts ), $exclude_ids ) );
+			}
 			$query = array_merge(
 				$article_query_args,
 				[
-					'post__not_in' => $is_contextual ? array_merge( $article_query_args['post__not_in'] ?? [], array_map( 'intval', $exclude_ids ) ) : $exclude_ids, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+					'post__not_in' => $is_contextual ? array_merge( $article_query_args['post__not_in'] ?? [], $exclude_ids ) : $exclude_ids, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
 				]
 			);
 		} elseif ( $is_contextual ) {

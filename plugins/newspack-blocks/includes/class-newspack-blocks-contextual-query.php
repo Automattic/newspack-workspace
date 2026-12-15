@@ -22,6 +22,11 @@ class Newspack_Blocks_Contextual_Query {
 	const MAX_SEARCH_LENGTH = 200;
 
 	/**
+	 * Most extra post IDs a context may leave out.
+	 */
+	const MAX_SKIP_IDS = 100;
+
+	/**
 	 * Posts shown so far by deduplicating contextual blocks in this request.
 	 *
 	 * @var int
@@ -190,6 +195,7 @@ class Newspack_Blocks_Contextual_Query {
 	 *     @type string   $s                Search string.
 	 *     @type string[] $post_type        Post types.
 	 *     @type int      $exclude_id       Post ID to leave out.
+	 *     @type int[]    $skip_ids         Further post IDs to leave out, such as those Static blocks pick.
 	 * }
 	 */
 	public static function sanitize_context( $context ) {
@@ -226,6 +232,11 @@ class Newspack_Blocks_Contextual_Query {
 			if ( $value >= $range[0] && $value <= $range[1] ) {
 				$clean[ $key ] = $value;
 			}
+		}
+
+		$skip_ids = self::int_list( $context['skip_ids'] ?? [] );
+		if ( ! empty( $skip_ids ) ) {
+			$clean['skip_ids'] = array_slice( $skip_ids, 0, self::MAX_SKIP_IDS );
 		}
 
 		if ( isset( $context['s'] ) && is_scalar( $context['s'] ) ) {
@@ -317,8 +328,9 @@ class Newspack_Blocks_Contextual_Query {
 		if ( ! empty( $context['s'] ) ) {
 			$args['s'] = $context['s'];
 		}
-		if ( ! empty( $context['exclude_id'] ) ) {
-			$args['post__not_in'] = [ $context['exclude_id'] ]; // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+		$not_in = array_merge( empty( $context['exclude_id'] ) ? [] : [ $context['exclude_id'] ], $context['skip_ids'] ?? [] );
+		if ( ! empty( $not_in ) ) {
+			$args['post__not_in'] = array_values( array_unique( $not_in ) ); // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
 		}
 		return $args;
 	}
