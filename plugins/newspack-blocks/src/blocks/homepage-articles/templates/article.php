@@ -194,7 +194,7 @@ call_user_func(
 									<?php
 									foreach ( $logos as $logo ) {
 										if ( '' !== $logo['url'] ) {
-											echo '<a href="' . esc_url( $logo['url'] ) . '" target="_blank" rel="sponsored nofollow">';
+											echo '<a href="' . esc_url( $logo['url'] ) . '" target="_blank">';
 										}
 										echo '<img src="' . esc_url( $logo['src'] ) . '" alt="' . esc_attr( $logo['alt'] ) . '" width="' . esc_attr( $logo['width'] ) . '" height="' . esc_attr( $logo['height'] ) . '">';
 										if ( '' !== $logo['url'] ) {
@@ -211,7 +211,7 @@ call_user_func(
 								foreach ( $bylines as $byline ) {
 									echo '<span class="author">';
 									if ( '' !== $byline['url'] ) {
-										echo '<a target="_blank" rel="sponsored nofollow" href="' . esc_url( $byline['url'] ) . '">';
+										echo '<a target="_blank" href="' . esc_url( $byline['url'] ) . '">';
 									}
 									echo esc_html( $byline['name'] );
 									if ( '' !== $byline['url'] ) {
