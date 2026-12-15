@@ -7,6 +7,7 @@ import {
 	afterModalExit,
 	getCheckoutData,
 	getFieldErrors,
+	GIFT_RECIPIENT_ERROR_IDS,
 	getFirstField,
 	getGiftModeUrl,
 	getInitialFocus,
@@ -692,6 +693,19 @@ describe( 'getFieldErrors', () => {
 		expect( items ).toHaveLength( 1 );
 		expect( items[ 0 ].dataset.id ).toBe( 'wcsg_gift_recipients_email' );
 		expect( items[ 0 ].textContent ).toBe( 'Enter someone else’s email address.' );
+	} );
+
+	it( 'keeps the gift limit with the recipient step’s errors', () => {
+		const errors = getFieldErrors(
+			'<ul class="woocommerce-error"><li data-id="newspack_gift_limit">You’ve given as many gifts as you can for now.</li>' +
+				'<li data-id="billing_first_name">Billing First name is a required field.</li></ul>',
+			GIFT_RECIPIENT_ERROR_IDS
+		);
+		const list = document.createElement( 'div' );
+		list.innerHTML = errors;
+		const items = list.querySelectorAll( 'li' );
+		expect( items ).toHaveLength( 1 );
+		expect( items[ 0 ].dataset.id ).toBe( 'newspack_gift_limit' );
 	} );
 
 	it( 'returns nothing when no error is about the given fields', () => {

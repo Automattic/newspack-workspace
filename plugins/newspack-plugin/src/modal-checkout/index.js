@@ -12,6 +12,7 @@ import {
 	afterDeferredScripts,
 	domReady,
 	getFieldErrors,
+	GIFT_RECIPIENT_ERROR_IDS,
 	getFirstField,
 	getGiftModeUrl,
 	getNextGiftStep,
@@ -149,13 +150,6 @@ import { initGiftLink } from './gift-link';
 					.children( '.woocommerce-shipping-fields' )
 					.filter( ( i, element ) => hasGiftSteps && !! element.querySelector( '.newspack-wcsg--delivery-heading' ) );
 				const hasDeliveryStep = $gift_delivery.length > 0;
-				const GIFT_RECIPIENT_FIELDS = [
-					'newspack_gift_recipient_first_name',
-					'newspack_gift_recipient_last_name',
-					'wcsg_gift_recipients_email',
-					'newspack_gift_note',
-					'newspack_gift_send_date',
-				];
 				const GIFT_DELIVERY_FIELDS = $gift_delivery
 					.find( '[name^="shipping_"]' )
 					.get()
@@ -1282,7 +1276,7 @@ import { initGiftLink } from './gift-link';
 
 							if ( hasGiftSteps && ! silent ) {
 								// A recipient error, such as their email being the reader's own, is fixed on the recipient step.
-								const recipientErrors = getFieldErrors( result.messages, GIFT_RECIPIENT_FIELDS );
+								const recipientErrors = getFieldErrors( result.messages, GIFT_RECIPIENT_ERROR_IDS );
 								if ( recipientErrors ) {
 									if ( 'recipient' !== giftStep ) {
 										showGiftStep( 'recipient' );

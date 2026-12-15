@@ -3162,8 +3162,9 @@ final class Modal_Checkout {
 	}
 
 	/**
-	 * Tie the gift recipient's name errors to their fields, so the checkout can show
-	 * each error on its field and send the reader back to the step that holds it.
+	 * Tie the gift recipient's errors to their fields, so the checkout can show each
+	 * error on its field and send the reader back to the step that holds it. The giver's
+	 * gift limit has no field: its id keeps it on the recipient step, as a notice.
 	 *
 	 * @param array     $data   Posted data.
 	 * @param \WP_Error $errors Checkout errors.
@@ -3173,6 +3174,7 @@ final class Modal_Checkout {
 			'newspack_gift_first_name' => 'newspack_gift_recipient_first_name',
 			'newspack_gift_last_name'  => 'newspack_gift_recipient_last_name',
 			'newspack_gift_send_date'  => 'newspack_gift_send_date',
+			'newspack_gift_limit'      => 'newspack_gift_limit',
 		];
 		foreach ( $fields as $code => $field_id ) {
 			if ( $errors->get_error_message( $code ) && null === $errors->get_error_data( $code ) ) {

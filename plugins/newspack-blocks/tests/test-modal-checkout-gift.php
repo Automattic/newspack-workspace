@@ -141,8 +141,9 @@ class ModalCheckoutGiftTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
 	/**
 	 * The recipient's name and send date errors point at their fields, so the checkout can show each
-	 * on its field and send the reader back to the step that holds it. Other errors,
-	 * and data a field already has, are left alone.
+	 * on its field and send the reader back to the step that holds it. The gift limit gets an id
+	 * of its own, so it shows on that step too. Other errors, and data a field already has, are
+	 * left alone.
 	 */
 	public function test_gift_recipient_name_errors_point_at_their_fields() {
 		$errors = new WP_Error();
@@ -157,7 +158,7 @@ class ModalCheckoutGiftTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$this->assertSame( [ 'id' => 'newspack_gift_recipient_first_name' ], $errors->get_error_data( 'newspack_gift_first_name' ) );
 		$this->assertSame( [ 'id' => 'newspack_gift_recipient_last_name' ], $errors->get_error_data( 'newspack_gift_last_name' ) );
 		$this->assertSame( [ 'id' => 'newspack_gift_send_date' ], $errors->get_error_data( 'newspack_gift_send_date' ) );
-		$this->assertNull( $errors->get_error_data( 'newspack_gift_limit' ) );
+		$this->assertSame( [ 'id' => 'newspack_gift_limit' ], $errors->get_error_data( 'newspack_gift_limit' ) );
 		$this->assertSame( [ 'id' => 'billing_email' ], $errors->get_error_data( 'billing_email' ) );
 
 		$tagged = new WP_Error( 'newspack_gift_first_name', 'Enter their first name.', [ 'id' => 'somewhere_else' ] );

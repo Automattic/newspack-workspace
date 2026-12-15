@@ -729,6 +729,19 @@ export function keepHelperTextDescribed( root ) {
 }
 
 /**
+ * Ids of the checkout errors a gift's recipient step shows: its fields' errors, and the
+ * limit on how many gifts a giver can give, which no field fixes.
+ */
+export const GIFT_RECIPIENT_ERROR_IDS = [
+	'newspack_gift_recipient_first_name',
+	'newspack_gift_recipient_last_name',
+	'wcsg_gift_recipients_email',
+	'newspack_gift_note',
+	'newspack_gift_send_date',
+	'newspack_gift_limit',
+];
+
+/**
  * Pick the errors about some fields out of WooCommerce's checkout error notices.
  *
  * @param {string}   messages HTML of the error notices.
