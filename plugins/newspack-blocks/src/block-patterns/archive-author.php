@@ -16,7 +16,7 @@ ob_start();
 <div class="wp-block-column author-profile-avatar-column"><!-- wp:newspack/avatar {"size":128} /--></div>
 <!-- /wp:column -->
 
-<!-- wp:column {"className":"author-profile-content-column","templateLock":false,"allowedBlocks":["core/heading","core/paragraph","core/separator","core/spacer","newspack/author-profile-social"],"style":{"spacing":{"blockGap":"var:preset|spacing|20"},"elements":{"link":{"color":{"text":"var:preset|color|contrast-3"}}}},"textColor":"contrast-3","fontSize":"medium"} -->
+<!-- wp:column {"className":"author-profile-content-column","templateLock":false,"allowedBlocks":["core/heading","core/paragraph","core/separator","core/spacer","newspack/author-profile-social"],"style":{"spacing":{"blockGap":"var:preset|spacing|20"},"elements":{"link":{"color":{"text":"var:preset|color|contrast-3"}}}},"textColor":"contrast-3","fontSize":"medium","layout":{"type":"constrained","justifyContent":"left"}} -->
 <div class="wp-block-column author-profile-content-column has-contrast-3-color has-text-color has-link-color has-medium-font-size"><!-- wp:heading {"level":1,"metadata":{"name":"<?php echo Newspack_Blocks_Patterns::attr_text( __( 'Author Name', 'newspack-blocks' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>","bindings":{"content":{"source":"newspack-blocks/author","args":{"key":"name"}}}},"className":"author-name","textColor":"contrast"} -->
 <h1 class="wp-block-heading author-name has-contrast-color has-text-color"></h1>
 <!-- /wp:heading -->
