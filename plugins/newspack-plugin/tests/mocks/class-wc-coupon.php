@@ -132,6 +132,16 @@ if ( ! class_exists( 'WC_Coupon' ) ) {
 			return (array) $this->get( 'excluded_product_categories', [] );
 		}
 
+		/**
+		 * Meta value.
+		 *
+		 * @param string $key Meta key.
+		 * @return mixed
+		 */
+		public function get_meta( $key ) {
+			return $this->data['meta'][ $key ] ?? '';
+		}
+
 		/** Allowed emails. */
 		public function get_email_restrictions() {
 			return (array) $this->get( 'email_restrictions', [] );

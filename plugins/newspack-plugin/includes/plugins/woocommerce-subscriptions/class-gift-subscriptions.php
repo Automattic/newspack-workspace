@@ -73,6 +73,8 @@ final class Gift_Subscriptions {
 	const OFFER_COUPON_LIMIT    = 200;
 	const OFFER_PERCENT_TYPES   = [ 'percent', 'recurring_percent' ];
 	const OFFER_FIXED_TYPES     = [ 'fixed_cart', 'fixed_product', 'recurring_fee' ];
+	const OFFER_RECURRING_TYPES = [ 'recurring_percent', 'recurring_fee' ];
+	const OFFER_PAYMENTS_META   = '_wcs_number_payments';
 	const OFFER_DAYS            = 14;
 	const EXTENSION_ERASER      = 'woocommerce-gifted-subscriptions-data';
 	const CUSTOMER_ERASER       = 'woocommerce-subscriptions-data';
@@ -365,7 +367,7 @@ final class Gift_Subscriptions {
 				'*END_DATE*'         => My_Account_Donations::format_timestamp( $end ),
 				'*SUBSCRIBE_URL*'    => \add_query_arg( My_Account_Gift_Subscriptions::SUBSCRIBE_QUERY_ARG, 1, $subscription->get_view_order_url() ),
 				'*GROUP_LABEL*'      => Group_Subscription::get_label_lower( 'singular' ),
-				/* translators: %s: discount, such as "20% off". */
+				/* translators: %s: discount, such as "20% off your first payment". */
 				'*GIFT_OFFER*'       => $coupon ? sprintf( __( 'Subscribe before it ends and you’ll get %s.', 'newspack-plugin' ), self::get_offer_label( $coupon ) ) : '',
 			],
 			Group_Subscription::is_group( $subscription )
@@ -698,8 +700,9 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * What a coupon takes off, such as "20% off" or "$5 off", or an empty string for a
-	 * coupon that doesn't take money off a plan's price, such as one for a sign-up fee.
+	 * What a coupon takes off, such as "20% off" or "$5 off your first payment", or an empty
+	 * string for a coupon that doesn't take money off a plan's price, such as one for a
+	 * sign-up fee.
 	 *
 	 * @param \WC_Coupon $coupon Coupon.
 	 * @return string Plain text.
@@ -713,14 +716,41 @@ final class Gift_Subscriptions {
 		$decimals = floor( $amount ) === $amount ? 0 : 2;
 		if ( in_array( $type, self::OFFER_PERCENT_TYPES, true ) ) {
 			/* translators: %s: percentage taken off, such as "20". */
-			return sprintf( __( '%s%% off', 'newspack-plugin' ), \number_format_i18n( $amount, $decimals ) );
+			$discount = sprintf( __( '%s%%', 'newspack-plugin' ), \number_format_i18n( $amount, $decimals ) );
+		} elseif ( in_array( $type, self::OFFER_FIXED_TYPES, true ) ) {
+			$discount = html_entity_decode( \wp_strip_all_tags( \wc_price( $amount, [ 'decimals' => $decimals ] ) ), ENT_QUOTES, 'UTF-8' );
+		} else {
+			return '';
 		}
-		if ( in_array( $type, self::OFFER_FIXED_TYPES, true ) ) {
-			$price = html_entity_decode( \wp_strip_all_tags( \wc_price( $amount, [ 'decimals' => $decimals ] ) ), ENT_QUOTES, 'UTF-8' );
-			/* translators: %s: amount taken off, such as "$5". */
-			return sprintf( __( '%s off', 'newspack-plugin' ), $price );
+		$payments = self::get_offer_payments( $coupon );
+		if ( 0 === $payments ) {
+			/* translators: %s: amount taken off every payment, such as "20%" or "$5". */
+			return sprintf( __( '%s off', 'newspack-plugin' ), $discount );
 		}
-		return '';
+		if ( 1 === $payments ) {
+			/* translators: %s: amount taken off, such as "20%" or "$5". */
+			return sprintf( __( '%s off your first payment', 'newspack-plugin' ), $discount );
+		}
+		return sprintf(
+			/* translators: 1: amount taken off each payment, such as "20%" or "$5", 2: number of payments. */
+			_n( '%1$s off your first %2$d payment', '%1$s off your first %2$d payments', $payments, 'newspack-plugin' ),
+			$discount,
+			$payments
+		);
+	}
+
+	/**
+	 * How many of a subscription's payments a coupon takes money off: a WooCommerce coupon
+	 * only the first, a recurring one each payment up to its limit, and 0 for every payment.
+	 *
+	 * @param \WC_Coupon $coupon Coupon.
+	 * @return int
+	 */
+	public static function get_offer_payments( \WC_Coupon $coupon ): int {
+		if ( ! in_array( $coupon->get_discount_type(), self::OFFER_RECURRING_TYPES, true ) ) {
+			return 1;
+		}
+		return max( 0, (int) $coupon->get_meta( self::OFFER_PAYMENTS_META ) );
 	}
 
 	/**

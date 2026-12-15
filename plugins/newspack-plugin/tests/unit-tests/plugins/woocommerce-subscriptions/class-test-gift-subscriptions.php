@@ -6554,10 +6554,10 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		wp_set_current_user( $this->recipient_id );
 
 		$markup = My_Account_Gift_Subscriptions::get_subscribe_offer_markup( $ending );
-		$this->assertStringContainsString( 'Subscribe to keep reading and get 20% off.', $markup );
+		$this->assertStringContainsString( 'Subscribe to keep reading and get 20% off your first payment.', $markup );
 		$this->assertMatchesRegularExpression( '/href="[^"]*product_id=' . self::MONTHLY . '[^"]*coupon=save20/', $markup );
 		$this->assertStringContainsString( 'Your gift ended on', My_Account_Gift_Subscriptions::get_subscribe_offer_markup( $ended ) );
-		$this->assertStringContainsString( 'and get 20% off.', My_Account_Gift_Subscriptions::get_subscribe_offer_markup( $ended ) );
+		$this->assertStringContainsString( 'and get 20% off your first payment.', My_Account_Gift_Subscriptions::get_subscribe_offer_markup( $ended ) );
 
 		delete_option( Gift_Subscriptions::OFFER_OPTION );
 		$markup = My_Account_Gift_Subscriptions::get_subscribe_offer_markup( $ending );
@@ -6628,20 +6628,54 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The offer names its discount: a percentage, or an amount in the store's currency.
+	 * The offer names its discount, a percentage or an amount in the store's currency, and
+	 * the payments it takes it off: only the first for a WooCommerce coupon, each payment up
+	 * to its limit for a recurring one.
 	 */
-	public function test_offer_label_names_the_discount() {
-		$this->set_offer_coupon( [ 'amount' => 12.5 ] );
-		$this->assertSame( '12.50% off', Gift_Subscriptions::get_offer_label( new WC_Coupon( 'save20' ) ) );
-		$this->set_offer_coupon(
-			[
-				'discount_type' => 'recurring_fee',
-				'amount'        => 5,
-			]
+	public function test_offer_label_names_the_discount_and_its_payments() {
+		$label = function ( array $data ): string {
+			$this->set_offer_coupon( $data );
+			return Gift_Subscriptions::get_offer_label( new WC_Coupon( 'save20' ) );
+		};
+		$this->assertSame( '12.50% off your first payment', $label( [ 'amount' => 12.5 ] ) );
+		$this->assertSame(
+			'$5.00 off your first payment',
+			$label(
+				[
+					'discount_type' => 'fixed_cart',
+					'amount'        => 5,
+				]
+			)
 		);
-		$this->assertSame( '$5.00 off', Gift_Subscriptions::get_offer_label( new WC_Coupon( 'save20' ) ) );
-		$this->set_offer_coupon( [ 'amount' => 0 ] );
-		$this->assertSame( '', Gift_Subscriptions::get_offer_label( new WC_Coupon( 'save20' ) ) );
+		$this->assertSame(
+			'$5.00 off',
+			$label(
+				[
+					'discount_type' => 'recurring_fee',
+					'amount'        => 5,
+				]
+			)
+		);
+		$this->assertSame( '20% off', $label( [ 'discount_type' => 'recurring_percent' ] ) );
+		$this->assertSame(
+			'20% off your first payment',
+			$label(
+				[
+					'discount_type' => 'recurring_percent',
+					'meta'          => [ Gift_Subscriptions::OFFER_PAYMENTS_META => '1' ],
+				]
+			)
+		);
+		$this->assertSame(
+			'20% off your first 3 payments',
+			$label(
+				[
+					'discount_type' => 'recurring_percent',
+					'meta'          => [ Gift_Subscriptions::OFFER_PAYMENTS_META => '3' ],
+				]
+			)
+		);
+		$this->assertSame( '', $label( [ 'amount' => 0 ] ) );
 	}
 
 	/**
@@ -6656,7 +6690,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->set_offer_coupon();
 
 		$this->assertTrue( Gift_Subscriptions::send_ending_email( $this->create_opened_gift( time() + WEEK_IN_SECONDS )->get_id() ) );
-		$this->assertStringContainsString( 'Subscribe before it ends and you’ll get 20% off.', $this->get_last_email_body() );
+		$this->assertStringContainsString( 'Subscribe before it ends and you’ll get 20% off your first payment.', $this->get_last_email_body() );
 
 		reset_phpmailer_instance();
 		delete_option( Gift_Subscriptions::OFFER_OPTION );

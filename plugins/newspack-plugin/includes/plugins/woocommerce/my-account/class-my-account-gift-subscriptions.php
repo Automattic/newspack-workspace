@@ -163,9 +163,9 @@ final class My_Account_Gift_Subscriptions {
 		$discount = $offer['coupon'] ? Gift_Subscriptions::get_offer_label( $offer['coupon'] ) : '';
 		if ( '' !== $discount ) {
 			$message = $offer['ended']
-				/* translators: 1: date the gift ended, 2: discount, such as "20% off". */
+				/* translators: 1: date the gift ended, 2: discount, such as "20% off your first payment". */
 				? sprintf( __( 'Your gift ended on %1$s. Subscribe to keep reading and get %2$s.', 'newspack-plugin' ), $date, $discount )
-				/* translators: 1: date the gift ends, 2: discount, such as "20% off". */
+				/* translators: 1: date the gift ends, 2: discount, such as "20% off your first payment". */
 				: sprintf( __( 'Your gift ends on %1$s. Subscribe to keep reading and get %2$s.', 'newspack-plugin' ), $date, $discount );
 		} else {
 			$message = $offer['ended']
