@@ -4,6 +4,7 @@
  */
 import './style.scss';
 import { shouldOfferVerification } from './utils';
+import { initListPicker } from './picker';
 
 /** Activity metadata echoed back by the subscribe endpoint. */
 interface SubscribeMetadata {
@@ -174,6 +175,7 @@ domReady( function () {
 			// no-form render.
 			return;
 		}
+		initListPicker( container );
 		// These elements are always present inside a rendered form; dereferenced
 		// unconditionally as in the original, so a missing one throws just the same.
 		const responseContainer = container.querySelector< HTMLElement >( '.newspack-newsletters-subscribe__response' )!;

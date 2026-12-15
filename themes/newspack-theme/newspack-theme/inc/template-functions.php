@@ -332,16 +332,24 @@ function newspack_body_classes( $classes ) {
 add_filter( 'body_class', 'newspack_body_classes' );
 
 /**
- * Adds custom class to the array of posts classes.
+ * Adds the 'entry' class to posts, and drops 'hentry' from the post being viewed on single views.
  *
  * @param string[] $classes An array of post class names.
+ * @param string[] $css_class An array of additional class names added to the post.
+ * @param int      $post_id The post ID.
  */
-function newspack_post_classes( $classes ) {
+function newspack_post_classes( $classes, $css_class = [], $post_id = 0 ) {
 	$classes[] = 'entry';
+
+	// On single views the title, byline and date aren't all inside the post_class()
+	// element, so 'hentry' there would be wrong or incomplete. Other loops keep it.
+	if ( is_singular() && (int) $post_id === get_queried_object_id() ) {
+		$classes = array_values( array_diff( $classes, [ 'hentry' ] ) );
+	}
 
 	return $classes;
 }
-add_filter( 'post_class', 'newspack_post_classes' );
+add_filter( 'post_class', 'newspack_post_classes', 10, 3 );
 
 /**
  * Gets the category and tag classes from the post.

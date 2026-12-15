@@ -40,6 +40,7 @@ const PANEL_WIDTH_OPTIONS = [
 	{ value: 'medium', label: __( 'M', 'newspack-plugin' ), ariaLabel: __( 'Medium', 'newspack-plugin' ) },
 	{ value: 'large', label: __( 'L', 'newspack-plugin' ), ariaLabel: __( 'Large', 'newspack-plugin' ) },
 	{ value: 'x-large', label: __( 'XL', 'newspack-plugin' ), ariaLabel: __( 'Extra large', 'newspack-plugin' ) },
+	{ value: 'xx-large', label: __( 'XXL', 'newspack-plugin' ), ariaLabel: __( 'Extra extra large', 'newspack-plugin' ) },
 ];
 
 type OverlayMenuPanelAttributes = {

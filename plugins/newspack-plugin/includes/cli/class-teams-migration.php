@@ -46,6 +46,15 @@ class Teams_Migration {
 	const TEAM_ROLE_META_KEY_TEMPLATE = '_wc_memberships_for_teams_team_%d_role';
 
 	/**
+	 * The WooCommerce Memberships for Teams user meta holding when a member was
+	 * added to a team, as a UTC `Y-m-d H:i:s` string. Interpolated with the team
+	 * post ID: `_wc_memberships_for_teams_team_{id}_added_date`.
+	 *
+	 * @var string
+	 */
+	const TEAM_ADDED_DATE_META_KEY_TEMPLATE = '_wc_memberships_for_teams_team_%d_added_date';
+
+	/**
 	 * Subscription statuses that count as "live" for the
 	 * --only-without-live-subscription member filter. Dead statuses deliberately
 	 * do not count — an active membership over a lapsed subscription is the
@@ -448,6 +457,7 @@ class Teams_Migration {
 			$errors         = [];
 			$members_added  = 0;
 			$recovering_sub = null;
+			$existing_sub   = null;
 
 			// Attempt to reuse the team's linked subscription if it still grants
 			// access. That is active *or* pending-cancel: a team riding out a period
@@ -543,6 +553,7 @@ class Teams_Migration {
 			// once it is active again or gone. Checked here rather than at the reuse
 			// lookup so a team that already has a group to re-update is unaffected.
 			if ( ! $subscription && $recovering_sub ) {
+				self::name_skipped_team_subscription( $recovering_sub, $team, $dry_run );
 				$errors[]  = sprintf( 'linked subscription %d is a paid subscription in payment recovery ("on-hold") and no migrated group exists for this team — skipped so the migration does not mint a free parallel subscription', $recovering_sub->get_id() );
 				$summary[] = self::summary_row( $team_id, 'ERROR', 0, 0, $group_limit, false, $errors );
 				WP_CLI::warning(
@@ -592,6 +603,7 @@ class Teams_Migration {
 					$skip_reason = 'nobody in the team has access today';
 				}
 				$no_access_reasons[ $team_id ] = $skip_reason;
+				self::name_skipped_team_subscription( $existing_sub instanceof \WC_Subscription ? $existing_sub : null, $team, $dry_run );
 				WP_CLI::line( sprintf( 'Team %d: nothing to reuse, and %s — skipping. Pass --team-ids=%d --include-ended-teams to create one anyway.', $team_id, $skip_reason, $team_id ) );
 				\WP_CLI\Utils\wp_clear_object_cache();
 				continue;
@@ -702,8 +714,8 @@ class Teams_Migration {
 			}
 
 			if ( ! $dry_run ) {
-				$subscription->update_meta_data( '_newspack_group_subscription_enabled', 'yes' );
-				$subscription->update_meta_data( '_newspack_group_subscription_name', $team->post_title );
+				$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+				$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', trim( (string) $team->post_title ) );
 				// Stamp the source team so re-runs reuse this subscription by team (see
 				// find_reusable_group_subscription() for the reuse rules and the dry-run
 				// caveat).
@@ -782,6 +794,7 @@ class Teams_Migration {
 					$errors[] = sprintf( 'add member %d: %s', $member_id, $status->get_error_message() );
 				} elseif ( 'added' === $status ) {
 					++$members_added;
+					self::carry_team_join_date( $subscription, $member_id, $team_id );
 				} elseif ( 'not_eligible' === $status ) {
 					++$not_eligible_skips;
 				}
@@ -1665,6 +1678,7 @@ class Teams_Migration {
 						// only ever 'added' or 'already'.
 						if ( 'added' === $status ) {
 							$granted_user_ids[ $user_id ] = true;
+							self::carry_join_date( $group_subscription, $user_id, (string) \get_post_meta( $membership_id, '_start_date', true ), sprintf( 'Membership %d', $membership_id ) );
 							WP_CLI::line( sprintf( '  Membership %d → user %d (%s) added as group member.', $membership_id, $user_id, $user->user_email ) );
 						} else {
 							WP_CLI::line( sprintf( '  Membership %d → user %d (%s): skipped (%s).', $membership_id, $user_id, $user->user_email, $status ) );
@@ -2055,6 +2069,82 @@ class Teams_Migration {
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Date a member's group access from when Teams added them to the team.
+	 *
+	 * Adding a member records the migration time as their join date, which the
+	 * members export shows as Member Since. A member Teams recorded no valid
+	 * date for keeps the migration time.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 * @param int              $member_id    The member just added.
+	 * @param int              $team_id      The team they came from.
+	 */
+	private static function carry_team_join_date( \WC_Subscription $subscription, int $member_id, int $team_id ): void {
+		$added_date = (string) \get_user_meta( $member_id, sprintf( self::TEAM_ADDED_DATE_META_KEY_TEMPLATE, $team_id ), true );
+		self::carry_join_date( $subscription, $member_id, $added_date, sprintf( 'Team %d', $team_id ) );
+	}
+
+	/**
+	 * Record a member's group join date from the UTC `Y-m-d H:i:s` date their
+	 * WooCommerce Memberships access began, in place of the migration time.
+	 * An empty date leaves the migration time; an unreadable one does too, with
+	 * a warning.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 * @param int              $member_id    The member just added.
+	 * @param string           $utc_date     When their access began, UTC.
+	 * @param string           $source       What the date came from, for the warning.
+	 */
+	private static function carry_join_date( \WC_Subscription $subscription, int $member_id, string $utc_date, string $source ): void {
+		if ( '' === $utc_date ) {
+			return;
+		}
+		$joined = \DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', $utc_date, new \DateTimeZone( 'UTC' ) );
+		// A round trip rejects dates PHP would roll over, such as 2025-02-30.
+		if ( ! $joined || $joined->format( 'Y-m-d H:i:s' ) !== $utc_date || $joined->getTimestamp() <= 0 ) {
+			WP_CLI::warning( sprintf( '%s: member %d has an unreadable start date "%s"; dating their group access from the migration.', $source, $member_id, $utc_date ) );
+			return;
+		}
+		\update_user_meta( $member_id, Group_Subscription::get_member_joined_meta_key( $subscription->get_id() ), $joined->getTimestamp() );
+	}
+
+	/**
+	 * Give a skipped team's linked subscription the team's name.
+	 *
+	 * The team is not migrated, either because nobody has access or because its
+	 * paid subscription is on hold in payment recovery. When that subscription's
+	 * product has group subscriptions enabled, it still counts as a group and
+	 * lists in the members export under its Group Name, so it carries the team's
+	 * name there. Only the name is written, and only when the subscription has
+	 * none, so a name the publisher set survives. A dry run reports the write.
+	 * A run without --product-id stops a no-access team at an error before its
+	 * skip, so that team is named on the re-run the error asks for.
+	 *
+	 * @param \WC_Subscription|null $subscription The team's linked subscription, null for none.
+	 * @param \WP_Post              $team         The Teams team.
+	 * @param bool                  $dry_run      Whether to only report the write.
+	 */
+	private static function name_skipped_team_subscription( ?\WC_Subscription $subscription, \WP_Post $team, bool $dry_run ): void {
+		$team_name = trim( (string) $team->post_title );
+		$name_key  = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name';
+		if (
+			! $subscription
+			|| '' === $team_name
+			|| '' !== (string) $subscription->get_meta( $name_key, true )
+			|| empty( Group_Subscription_Settings::get_subscription_settings( $subscription )['enabled'] )
+		) {
+			return;
+		}
+		if ( $dry_run ) {
+			WP_CLI::line( sprintf( 'Team %d: a live run names subscription %d "%s" for the members export.', $team->ID, $subscription->get_id(), $team_name ) );
+			return;
+		}
+		$subscription->update_meta_data( $name_key, $team_name );
+		$subscription->save();
+		WP_CLI::line( sprintf( 'Team %d: named subscription %d "%s" for the members export.', $team->ID, $subscription->get_id(), $team_name ) );
 	}
 
 	/**

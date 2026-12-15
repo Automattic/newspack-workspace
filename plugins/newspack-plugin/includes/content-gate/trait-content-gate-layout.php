@@ -149,11 +149,12 @@ trait Content_Gate_Layout {
 			'newspack-content-gate',
 			'newspack_content_gate',
 			[
-				'has_campaigns' => class_exists( 'Newspack_Popups' ),
+				'has_campaigns'  => class_exists( 'Newspack_Popups' ),
+				'is_block_theme' => self::is_block_theme(),
 				// Preview is only offered for Access Control gate layouts while Access
 				// Control owns the front-end (parity: no Woo Memberships bypass). The
 				// Memberships gate layout CPT and WCM-active sites get no preview data.
-				'preview'       => (
+				'preview'        => (
 					Content_Gate::GATE_LAYOUT_CPT === $post_type
 					&& Content_Gate::is_newspack_feature_enabled()
 					&& ! Memberships::is_active()
