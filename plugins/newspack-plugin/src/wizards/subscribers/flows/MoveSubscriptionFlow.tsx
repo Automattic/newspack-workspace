@@ -19,7 +19,7 @@
 import { useEffect, useMemo, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { useDebounce, useInstanceId } from '@wordpress/compose';
-import { Button, Notice, SearchableSelectControl } from '@wordpress/ui';
+import { Button, Notice, SearchableSelectControl, VisuallyHidden } from '@wordpress/ui';
 
 /**
  * Internal dependencies.
@@ -243,7 +243,10 @@ export default function MoveSubscriptionFlow( {
 									{
 										term: __( 'On the account', 'newspack-plugin' ),
 										value: withPlan(
-											<del className="newspack-subscribers__email-old">{ subscription.plan }</del>,
+											<del className="newspack-subscribers__email-old">
+												<VisuallyHidden>{ __( 'Removed:', 'newspack-plugin' ) } </VisuallyHidden>
+												{ subscription.plan }
+											</del>,
 											fromAccount ? accountContents( fromAccount, { skipPlan: true } ) : ''
 										),
 									},
@@ -259,7 +262,10 @@ export default function MoveSubscriptionFlow( {
 									{
 										term: __( 'On the account', 'newspack-plugin' ),
 										value: withPlan(
-											<ins className="newspack-subscribers__email-new">{ subscription.plan }</ins>,
+											<ins className="newspack-subscribers__email-new">
+												<VisuallyHidden>{ __( 'Added:', 'newspack-plugin' ) } </VisuallyHidden>
+												{ subscription.plan }
+											</ins>,
 											holder
 												? [ holder.plan, accountContents( holder, { skipPlan: true } ) ].filter( Boolean ).join( ', ' )
 												: ''

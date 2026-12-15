@@ -19,7 +19,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, isRTL, sprintf } from '@wordpress/i18n';
 import { arrowLeft, arrowRight } from '@wordpress/icons';
-import { Badge, Card, Dialog, Icon, Link, Notice, Stack } from '@wordpress/ui';
+import { Badge, Card, Dialog, Icon, Link, Notice, Stack, VisuallyHidden } from '@wordpress/ui';
 
 /**
  * Internal dependencies.
@@ -254,9 +254,15 @@ export function AccountCompare( {
 export function EmailChange( { from, to }: { from: string; to: string } ) {
 	return (
 		<>
-			<del className="newspack-subscribers__email-old">{ from }</del>
+			<del className="newspack-subscribers__email-old">
+				<VisuallyHidden>{ __( 'Previous email:', 'newspack-plugin' ) } </VisuallyHidden>
+				{ from }
+			</del>
 			<br />
-			<ins className="newspack-subscribers__email-new">{ to }</ins>
+			<ins className="newspack-subscribers__email-new">
+				<VisuallyHidden>{ __( 'New email:', 'newspack-plugin' ) } </VisuallyHidden>
+				{ to }
+			</ins>
 		</>
 	);
 }
