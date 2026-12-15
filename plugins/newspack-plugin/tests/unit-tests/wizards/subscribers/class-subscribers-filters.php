@@ -89,7 +89,7 @@ class Test_Subscribers_Filters extends WP_UnitTestCase {
 	public function data_include_caps(): array {
 		return [
 			'below the holder count' => [ 2, 2 ],
-			'the export cap'         => [ PHP_INT_MAX, 3 ],
+			'PHP_INT_MAX as the cap' => [ PHP_INT_MAX, 3 ],
 		];
 	}
 
