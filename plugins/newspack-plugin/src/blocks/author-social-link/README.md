@@ -41,7 +41,7 @@ Icons are resolved in order:
 
 ## Supported services
 
-Labels are defined in [utils.js](./utils.js):
+Labels are defined in [utils.ts](./utils.ts):
 
 | Key | Label |
 |-----|-------|

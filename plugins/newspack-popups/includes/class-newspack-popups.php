@@ -203,7 +203,7 @@ final class Newspack_Popups {
 	}
 
 	/**
-	 * Handle deduplication of the Content Loop block from Newspack Content Blocks.
+	 * Handle deduplication of the Content Loop and Carousel blocks.
 	 *
 	 * @param boolean $deduplicate Whether to deduplicate.
 	 * @param array   $attributes  Block attributes.

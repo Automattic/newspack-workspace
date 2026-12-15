@@ -24,7 +24,7 @@ defined( 'ABSPATH' ) || exit;
  *  - Group subscriptions (via the `enabled` group setting, so a one-seat subscription is still excluded).
  *
  * Also bridges the standalone plugin's reader-facing annotation onto the
- * Newspack Blocks Modal Checkout summary line — the modal's JS does
+ * modal checkout summary line — the modal's JS does
  * `textContent = price_summary`, so the plugin's HTML-filter annotations
  * never reach it; we hook the modal's own summary filter and emit plain text
  * built from the surface's public API.
@@ -140,7 +140,7 @@ final class Dynamic_Pricing_Bridges {
 	}
 
 	/**
-	 * Annotate the Newspack Blocks Modal Checkout price summary with the
+	 * Annotate the modal checkout price summary with the
 	 * dynamic-pricing rule (regular-price comparison, rule label, first-cycle
 	 * qualifier when the charged price doesn't recur). Output is plain text —
 	 * the modal's JS assigns it via `textContent`, so HTML would be stripped.

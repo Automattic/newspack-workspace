@@ -3666,7 +3666,7 @@ class Content_Gate {
 	}
 
 	/**
-	 * Render the form that the Checkout Button block's script turns into a modal checkout.
+	 * Render the form that the modal checkout script (`src/modal-checkout/modal.js`) opens in a modal.
 	 *
 	 * @param int    $product_id    Product ID.
 	 * @param array  $checkout_data Checkout data from `Checkout_Data::get_checkout_data()`.

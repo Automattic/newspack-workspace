@@ -35,7 +35,7 @@ The block displays icons for any social service present in the author's profile 
 
 ## Icon size
 
-The icon size is configurable via a dropdown in the inspector panel. Available options are defined in `getIconSizeOptions()` in [utils.js](./utils.js). Values are stored as-is but rounded to the nearest even number for display (e.g., 23 renders as 24px). The size is exposed as a `--icon-size` CSS custom property on the wrapper.
+The icon size is configurable via a dropdown in the inspector panel. Available options are defined in `getIconSizeOptions()` in [utils.ts](./utils.ts). Values are stored as-is but rounded to the nearest even number for display (e.g., 23 renders as 24px). The size is exposed as a `--icon-size` CSS custom property on the wrapper.
 
 ## Rendering
 
@@ -50,7 +50,7 @@ Both modes output a `<ul class="author-profile-social__list">` wrapper.
 
 ### Editor (React)
 
-The [edit.jsx](./edit.jsx) component uses `InnerBlocks` with `allowedBlocks` restricted to `newspack/author-social-link`. Author data is consumed from the shared `AuthorContext` (via `window.NewspackAuthorContext`).
+The [edit.tsx](./edit.tsx) component uses `InnerBlocks` with `allowedBlocks` restricted to `newspack/author-social-link`. Author data is consumed from the shared `AuthorContext` (via `window.NewspackAuthorContext`).
 
 ## Availability
 

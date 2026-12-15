@@ -58,15 +58,15 @@ final class Core {
 	}
 
 	/**
-	 * Opt the Sponsors CPT into newspack-content-blocks' public /articles endpoint,
-	 * so Content Loop / Carousel load-more works for Sponsors-only blocks.
+	 * Allow the Sponsors CPT in Content Loop and Carousel queries, including the
+	 * public /articles endpoint that Content Loop's load-more uses.
 	 *
-	 * The CPT is public=false (no standalone URLs), so that unauthenticated
-	 * endpoint otherwise drops it. Its published data is already
-	 * surfaced publicly as sponsor labels/bylines, so this is a deliberate,
-	 * low-sensitivity opt-in of published sponsors only.
+	 * The CPT is public=false (no standalone URLs), so newspack-content-blocks
+	 * otherwise drops it, and Sponsors-only blocks render empty. Its published data
+	 * is already surfaced publicly as sponsor labels/bylines, so this is a
+	 * deliberate, low-sensitivity opt-in of published sponsors only.
 	 *
-	 * @param string[] $post_types Post type slugs the endpoint may serve.
+	 * @param string[] $post_types Post type slugs the blocks may query.
 	 * @return string[]
 	 */
 	public static function allow_in_articles_endpoint( $post_types ) {

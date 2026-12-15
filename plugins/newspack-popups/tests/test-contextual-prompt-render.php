@@ -5,7 +5,7 @@
  * reconciles the stored pattern with the site's donation platform, and the
  * accent restamp that follows a theme color change.
  *
- * Newspack Blocks is not loaded in this test env, so set_up() registers a stub
+ * This test env does not load newspack-plugin, so set_up() registers a stub
  * donate block type — use_donate_block() requires it, and the stub's render
  * callback is what "the donate form rendered" asserts against.
  *
