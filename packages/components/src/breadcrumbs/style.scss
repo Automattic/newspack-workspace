@@ -25,7 +25,7 @@
 
 .newspack-breadcrumbs__count {
 	color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
-	font-weight: 400;
+	font-weight: var(--wpds-typography-font-weight-default, 400);
 }
 
 .newspack-breadcrumbs__separator {
