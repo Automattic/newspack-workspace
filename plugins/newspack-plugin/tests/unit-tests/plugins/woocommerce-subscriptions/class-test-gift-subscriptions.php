@@ -5082,7 +5082,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 * A gift-only plan carries the visibility terms of a hidden product, so catalogs that
 	 * query products, such as the product blocks and the Store API, leave it out. Its
 	 * terms come back after WooCommerce replaces them, and a plan that stops being
-	 * gift-only gets the terms of its own catalog visibility back.
+	 * gift-only gets back the catalog visibility it had.
 	 */
 	public function test_gift_only_plan_is_left_out_of_product_queries() {
 		if ( ! taxonomy_exists( 'product_visibility' ) ) {
@@ -5111,8 +5111,14 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		do_action( 'woocommerce_product_set_visibility', $id, 'catalog' );
 		$this->assertSame( [ 'exclude-from-catalog', 'exclude-from-search', 'featured' ], $terms(), 'WooCommerce resetting the terms doesn’t put it back in the catalog.' );
 
+		$plan->set_catalog_visibility( 'hidden' );
+		do_action( 'woocommerce_after_product_object_save', $plan, null );
+		$this->assertSame( 'catalog', get_post_meta( $id, Gift_Subscriptions::PRODUCT_KEPT_VISIBILITY, true ), 'Read back from the terms as hidden, it keeps the visibility it had.' );
+
 		$plan->update_meta_data( Gift_Subscriptions::PRODUCT_GIFT_ONLY, 'no' );
 		do_action( 'woocommerce_after_product_object_save', $plan, null );
-		$this->assertSame( [ 'exclude-from-search', 'featured' ], $terms(), 'No longer gift-only, it follows its own catalog visibility.' );
+		$this->assertSame( [ 'exclude-from-search', 'featured' ], $terms(), 'No longer gift-only, it gets back the visibility it had.' );
+		$this->assertSame( 'catalog', $plan->get_catalog_visibility( 'edit' ) );
+		$this->assertSame( '', get_post_meta( $id, Gift_Subscriptions::PRODUCT_KEPT_VISIBILITY, true ) );
 	}
 }

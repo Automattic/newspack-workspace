@@ -76,6 +76,7 @@ final class Gift_Subscriptions {
 	const PRODUCT_LENGTH_PERIOD = '_newspack_gift_length_period';
 	const PRODUCT_EMAIL_MESSAGE = '_newspack_gift_email_message';
 	const PRODUCT_GIFT_ONLY     = '_newspack_gift_only';
+	const PRODUCT_KEPT_VISIBILITY = '_newspack_gift_only_kept_visibility';
 	const LENGTH_MAX            = 24;
 	const EMAIL_MESSAGE_MAX     = 1000;
 	const LENGTH_PERIODS        = [ 'day', 'week', 'month', 'year' ];
@@ -930,8 +931,9 @@ final class Gift_Subscriptions {
 	/**
 	 * Keep a gift-only plan out of every catalog that queries products rather than asking
 	 * each one whether it's visible, such as the product blocks and the Store API: it gets
-	 * the visibility terms of a hidden product. A plan that stops being gift-only gets
-	 * back the terms of its own catalog visibility. Runs after WooCommerce sets a product's
+	 * the visibility terms of a hidden product. WooCommerce reads a product's catalog
+	 * visibility back from those terms, so the visibility the plan had is kept aside and
+	 * put back once it stops being gift-only. Runs after WooCommerce sets a product's
 	 * visibility terms, which replaces them.
 	 *
 	 * @param \WC_Product|int $product Product or ID.
@@ -941,20 +943,25 @@ final class Gift_Subscriptions {
 		if ( ! $product instanceof \WC_Product || $product->get_parent_id() || ! \taxonomy_exists( 'product_visibility' ) ) {
 			return;
 		}
-		$hidden   = [ 'exclude-from-catalog', 'exclude-from-search' ];
-		$required = $hidden;
-		if ( ! self::is_gift_only( $product ) ) {
-			$by_visibility = [
-				'hidden'  => $hidden,
-				'catalog' => [ 'exclude-from-search' ],
-				'search'  => [ 'exclude-from-catalog' ],
-			];
-			$required      = $by_visibility[ $product->get_catalog_visibility( 'edit' ) ] ?? [];
+		$gift_only = self::is_gift_only( $product );
+		$kept      = (string) \get_post_meta( $product->get_id(), self::PRODUCT_KEPT_VISIBILITY, true );
+		if ( $gift_only && '' === $kept ) {
+			\update_post_meta( $product->get_id(), self::PRODUCT_KEPT_VISIBILITY, $product->get_catalog_visibility( 'edit' ) );
+		} elseif ( ! $gift_only && '' !== $kept ) {
+			\delete_post_meta( $product->get_id(), self::PRODUCT_KEPT_VISIBILITY );
+			$product->set_catalog_visibility( $kept );
 		}
-		$current = \wp_get_object_terms( $product->get_id(), 'product_visibility', [ 'fields' => 'slugs' ] );
-		$current = is_array( $current ) ? array_intersect( $hidden, $current ) : [];
-		$add     = array_diff( $required, $current );
-		$remove  = array_diff( $current, $required );
+		$hidden        = [ 'exclude-from-catalog', 'exclude-from-search' ];
+		$by_visibility = [
+			'hidden'  => $hidden,
+			'catalog' => [ 'exclude-from-search' ],
+			'search'  => [ 'exclude-from-catalog' ],
+		];
+		$required      = $gift_only ? $hidden : ( $by_visibility[ $product->get_catalog_visibility( 'edit' ) ] ?? [] );
+		$current       = \wp_get_object_terms( $product->get_id(), 'product_visibility', [ 'fields' => 'slugs' ] );
+		$current       = is_array( $current ) ? array_intersect( $hidden, $current ) : [];
+		$add           = array_diff( $required, $current );
+		$remove        = array_diff( $current, $required );
 		if ( $add ) {
 			\wp_add_object_terms( $product->get_id(), array_values( $add ), 'product_visibility' );
 		}
