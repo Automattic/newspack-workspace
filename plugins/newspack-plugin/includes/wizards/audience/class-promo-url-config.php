@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Config for the promo link generator: which plan children a link may name, and
  * the frequency/amount options a donation link may use. Links work over any
- * page (newspack-blocks renders the block the trigger needs), so nothing here
+ * page (the modal checkout renders the block the trigger needs), so nothing here
  * inspects page content.
  */
 final class Promo_Url_Config {
