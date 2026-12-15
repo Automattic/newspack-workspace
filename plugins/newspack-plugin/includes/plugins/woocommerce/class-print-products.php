@@ -190,7 +190,7 @@ final class Print_Products {
 	}
 
 	/**
-	 * Forget the memoized lookups. Runs when a product or variation is saved.
+	 * Forget the memoized lookups. Runs whenever a product or variation is created or saved.
 	 */
 	public static function reset_cache(): void {
 		self::$evaluated = null;

@@ -94,8 +94,10 @@ class WooCommerce_Products {
 		\add_action( 'woocommerce_process_product_meta', [ __CLASS__, 'save_custom_product_options' ] );
 		\add_action( 'woocommerce_admin_process_variation_object', [ __CLASS__, 'save_custom_variation_options' ], 30, 2 );
 		\add_filter( 'woocommerce_order_item_needs_processing', [ __CLASS__, 'require_order_processing' ], 10, 2 );
-		\add_action( 'woocommerce_update_product', [ Print_Products::class, 'reset_cache' ] );
-		\add_action( 'woocommerce_save_product_variation', [ Print_Products::class, 'reset_cache' ] );
+		// The data store's own hooks, so saves from REST, WP-CLI or code reset it too, not just the editor's.
+		foreach ( [ 'woocommerce_new_product', 'woocommerce_update_product', 'woocommerce_new_product_variation', 'woocommerce_update_product_variation' ] as $product_saved ) {
+			\add_action( $product_saved, [ Print_Products::class, 'reset_cache' ] );
+		}
 		\add_filter( 'woocommerce_product_description_heading', '__return_false', 10, 2 );
 		\add_filter( 'woocommerce_product_additional_information_heading', '__return_false', 10, 2 );
 	}
