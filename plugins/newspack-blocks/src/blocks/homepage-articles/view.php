@@ -529,7 +529,7 @@ function newspack_blocks_render_block_homepage_articles( $attributes ) {
 				<span class="loading"></span>
 			</button>
 			<p class="error">
-				<?php esc_html_e( 'Something went wrong. Please refresh the page and/or try again.', 'newspack-blocks' ); ?>
+				<?php esc_html_e( "Couldn't load more. Try again.", 'newspack-blocks' ); ?>
 			</p>
 
 		<?php endif; ?>

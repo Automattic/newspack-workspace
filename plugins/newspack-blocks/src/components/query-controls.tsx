@@ -366,11 +366,9 @@ class QueryControls extends Component< QueryControlsProps > {
 			mode = 'contextual';
 		}
 		const modeHelp = {
-			dynamic: __( 'The block will display content based on the filtering settings below.', 'newspack-blocks' ),
-			specific: __( 'The block will display only the specifically selected content.', 'newspack-blocks' ),
-			contextual:
-				contextualHelp ||
-				__( 'The block will display content from the page being viewed, such as the current category or author.', 'newspack-blocks' ),
+			dynamic: __( 'Shows content that matches the filters below.', 'newspack-blocks' ),
+			specific: __( 'Shows only the content you pick.', 'newspack-blocks' ),
+			contextual: contextualHelp || __( 'Shows content from the page being viewed, such as its category or author.', 'newspack-blocks' ),
 		}[ mode ];
 
 		return (
@@ -520,8 +518,8 @@ class QueryControls extends Component< QueryControlsProps > {
 				) }
 				{ onAllowDedupeChange && (
 					<ToggleControl
-						label={ __( 'Allow duplicate content', 'newspack-blocks' ) }
-						help={ __( "Exclude this block from the page's deduplication logic.", 'newspack-blocks' ) }
+						label={ __( 'Allow content shown elsewhere on the page', 'newspack-blocks' ) }
+						help={ __( 'Lets this block repeat content that other blocks on the page already show.', 'newspack-blocks' ) }
 						checked={ allowDedupeCurrentValue }
 						onChange={ ( value: boolean ) => onAllowDedupeChange( value ) }
 					/>

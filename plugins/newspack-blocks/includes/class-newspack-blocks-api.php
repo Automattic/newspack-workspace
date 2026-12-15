@@ -280,7 +280,7 @@ class Newspack_Blocks_API {
 				error_log( 'Newspack Blocks batch query failed: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
 				$results[] = [
 					'clientId' => $client_id,
-					'error'    => __( 'The posts for this block could not be loaded.', 'newspack-blocks' ),
+					'error'    => __( "Couldn't load content for this block.", 'newspack-blocks' ),
 				];
 				continue;
 			}

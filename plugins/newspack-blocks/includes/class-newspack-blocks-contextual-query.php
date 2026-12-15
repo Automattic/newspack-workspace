@@ -922,7 +922,7 @@ class Newspack_Blocks_Contextual_Query {
 		$aria_label = __( 'Pagination', 'newspack-blocks' );
 		if ( '' !== $label ) {
 			/* translators: %s: heading of the block the page numbers belong to. */
-			$aria_label = sprintf( __( '%s pagination', 'newspack-blocks' ), $label );
+			$aria_label = sprintf( __( 'Pagination: %s', 'newspack-blocks' ), $label );
 		}
 
 		return sprintf(

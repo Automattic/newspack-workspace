@@ -324,11 +324,7 @@ class Edit extends Component< HomepageArticlesProps > {
 						onContextualModeChange={ () =>
 							setAttributes( { specificMode: false, contextualMode: true, ...( isTemplateEditor ? { hideOnPaged: true } : {} ) } )
 						}
-						contextualHelp={
-							isTemplateEditor
-								? undefined
-								: __( 'The block will display other posts from the same categories as this post.', 'newspack-blocks' )
-						}
+						contextualHelp={ isTemplateEditor ? undefined : __( 'Shows related content from the same categories.', 'newspack-blocks' ) }
 						specificPosts={ specificPosts }
 						onSpecificPostsChange={ handleAttributeChange( 'specificPosts' ) }
 						authors={ authors }
@@ -364,7 +360,7 @@ class Edit extends Component< HomepageArticlesProps > {
 						 */
 						<SelectControl
 							label={ __( 'Pagination', 'newspack-blocks' ) }
-							help={ __( 'This site is private, therefore this feature is not active.', 'newspack-blocks' ) }
+							help={ __( "Pagination isn't available on private sites.", 'newspack-blocks' ) }
 							value="none"
 							options={ [ { label: __( 'None', 'newspack-blocks' ), value: 'none' } ] }
 							disabled={ true }
@@ -378,7 +374,7 @@ class Edit extends Component< HomepageArticlesProps > {
 								help={
 									'page-numbers' === pagination
 										? __(
-												'Links to the next pages of the archive. Turn this on for the last Contextual block on the page.',
+												'Links to the next pages of the archive. Use it on the last Contextual block on the page.',
 												'newspack-blocks'
 										  )
 										: undefined
@@ -410,8 +406,8 @@ class Edit extends Component< HomepageArticlesProps > {
 							label={ __( 'Hide on page 2 and later', 'newspack-blocks' ) }
 							help={
 								'page-numbers' === pagination
-									? __( 'A block with page numbers shows on every page.', 'newspack-blocks' )
-									: __( 'Shows this block only on the first page of an archive.', 'newspack-blocks' )
+									? __( 'Always shown when Pagination is set to Page numbers.', 'newspack-blocks' )
+									: __( 'Shows this block only on page 1 of an archive.', 'newspack-blocks' )
 							}
 							checked={ hideOnPaged && 'page-numbers' !== pagination }
 							disabled={ 'page-numbers' === pagination }
@@ -446,7 +442,7 @@ class Edit extends Component< HomepageArticlesProps > {
 					</ToggleGroupControl>
 					{ showExcerpt && (
 						<RangeControl
-							label={ __( 'Max number of words in excerpt', 'newspack-blocks' ) }
+							label={ __( 'Excerpt length (words)', 'newspack-blocks' ) }
 							value={ excerptLength }
 							onChange={ ( value: number ) => setAttributes( { excerptLength: value } ) }
 							min={ 10 }
@@ -467,11 +463,7 @@ class Edit extends Component< HomepageArticlesProps > {
 					) }
 					{ ! showFullContent && showReadMore && (
 						<TextControl
-							label={ sprintf(
-								// translators: %s is the read more label'.
-								__( '"%s" link text', 'newspack-blocks' ),
-								readMoreLabel ? readMoreLabel : __( 'Keep reading', 'newspack-blocks' )
-							) }
+							label={ __( 'Link text', 'newspack-blocks' ) }
 							hideLabelFromVision={ true }
 							value={ readMoreLabel }
 							placeholder={ readMoreLabel }
@@ -526,10 +518,7 @@ class Edit extends Component< HomepageArticlesProps > {
 					{ showImage && mediaPosition === 'behind' && (
 						<RangeControl
 							label={ __( 'Minimum height', 'newspack-blocks' ) }
-							help={ __(
-								"Sets a minimum height for the block, using a percentage of the screen's current height.",
-								'newspack-blocks'
-							) }
+							help={ __( 'Minimum height as a percentage of the screen height.', 'newspack-blocks' ) }
 							value={ minHeight }
 							onChange={ ( _minHeight: number ) => setAttributes( { minHeight: _minHeight } ) }
 							min={ 0 }
@@ -546,7 +535,7 @@ class Edit extends Component< HomepageArticlesProps > {
 						onChange={ () => setAttributes( { showCategory: ! showCategory } ) }
 					/>
 					<ToggleControl
-						label={ __( 'Show tag labels', 'newspack-blocks' ) }
+						label={ __( 'Show tags', 'newspack-blocks' ) }
 						checked={ showTagLabels }
 						onChange={ () => setAttributes( { showTagLabels: ! showTagLabels } ) }
 					/>
@@ -747,7 +736,7 @@ class Edit extends Component< HomepageArticlesProps > {
 			},
 			{
 				icon: aspectPortrait,
-				title: __( 'portrait image shape', 'newspack-blocks' ),
+				title: __( 'Portrait image shape', 'newspack-blocks' ),
 				isActive: imageShape === 'portrait',
 				onClick: () => setAttributes( { imageShape: 'portrait' } ),
 			},
@@ -794,14 +783,14 @@ class Edit extends Component< HomepageArticlesProps > {
 						{ latestPosts && ( ! RichText.isEmpty( sectionHeader ) || isSelected ) && (
 							<RichText
 								onChange={ ( value: string ) => setAttributes( { sectionHeader: value } ) }
-								placeholder={ __( 'Write header…', 'newspack-blocks' ) }
+								placeholder={ __( 'Add a heading…', 'newspack-blocks' ) }
 								value={ sectionHeader }
 								tagName="h2"
 								className="article-section-title"
 							/>
 						) }
 						{ latestPosts && ! latestPosts.length && (
-							<Placeholder>{ __( 'Sorry, no posts were found.', 'newspack-blocks' ) }</Placeholder>
+							<Placeholder>{ __( 'No content matches these settings.', 'newspack-blocks' ) }</Placeholder>
 						) }
 						{ ! latestPosts && ! error && <Placeholder icon={ <Spinner /> } className="component-placeholder__align-center" /> }
 						{ ! latestPosts && error && (

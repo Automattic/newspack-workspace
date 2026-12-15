@@ -205,7 +205,7 @@ export function* fetchPostsForBlocks( blockQueries: DedupBlock[], exclude: PostI
 				yield put( {
 					type: 'UPDATE_BLOCK_ERROR',
 					clientId: block.clientId,
-					error: result?.error || __( 'The posts for this block could not be loaded.', 'newspack-blocks' ),
+					error: result?.error || __( "Couldn't load content for this block.", 'newspack-blocks' ),
 				} );
 			}
 		}
