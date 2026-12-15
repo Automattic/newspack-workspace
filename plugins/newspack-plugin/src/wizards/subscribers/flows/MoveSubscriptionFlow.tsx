@@ -161,6 +161,7 @@ export default function MoveSubscriptionFlow( {
 	} );
 	const holder = check?.account;
 	const fromAccount = check?.reader;
+	const checking = !! chosen && ! check && ! checkFailed;
 	const showsSummary = !! chosen && ! isEmpty && ( !! holder || checkFailed );
 
 	return (
@@ -201,7 +202,7 @@ export default function MoveSubscriptionFlow( {
 							{ __( 'Merge Accounts Instead', 'newspack-plugin' ) }
 						</Button>
 					) : (
-						<Button key="move" size="compact" loading={ busy } disabled={ busy || ! chosen } onClick={ move }>
+						<Button key="move" size="compact" loading={ busy } disabled={ busy || ! chosen || checking } onClick={ move }>
 							{ __( 'Move Subscription', 'newspack-plugin' ) }
 						</Button>
 					) }
