@@ -478,6 +478,8 @@ class Subscribers_Wizard extends Wizard {
 		// change, default card) live in their own class; they share this wizard's
 		// permission check so the whole surface has one capability gate.
 		Subscribers_Payments::register_routes( [ $this, 'api_permissions_check' ] );
+		// Account fixes (change email, move a subscription) share the same gate.
+		Subscribers_Accounts::register_routes( [ $this, 'api_permissions_check' ] );
 	}
 
 	/**
@@ -1189,7 +1191,15 @@ class Subscribers_Wizard extends Wizard {
 			);
 		}
 
-		return rest_ensure_response( $this->add_support( [ $this->prepare_subscriber( $user, true ) ] )[0] );
+		$subscriber = $this->add_support( [ $this->prepare_subscriber( $user, true ) ] )[0];
+		// An empty account is most often a duplicate a reader created by signing
+		// in with an email that isn't on their subscription account, so its
+		// profile names the accounts it most likely duplicates.
+		if ( Subscribers_Accounts::is_empty_account( $user ) ) {
+			$subscriber['likelyAccounts'] = Subscribers_Accounts::likely_accounts( $user );
+		}
+		$subscriber['canChangeEmail'] = Subscribers_Accounts::can_change_email( $user );
+		return rest_ensure_response( $subscriber );
 	}
 
 	/**
@@ -1857,6 +1867,9 @@ class Subscribers_Wizard extends Wizard {
 						// statuses, and offering an action the server will refuse
 						// with a 409 is worse than not offering it.
 						'canReactivate' => 'on-hold' === $subscription->get_status(),
+						// Whether "Move to another reader" applies, by the same rule
+						// the move endpoint enforces.
+						'canMove'       => Subscribers_Accounts::is_movable( $subscription ),
 						// Who bought this subscription for the reader, when they
 						// were given it rather than paying for it themselves.
 						'giftedBy'      => $this->gifted_by( $subscription, $user_id ),

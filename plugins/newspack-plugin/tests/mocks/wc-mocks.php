@@ -1689,6 +1689,16 @@ class WC_Subscription {
 	public function get_billing_email() {
 		return $this->data['billing_email'] ?? '';
 	}
+	public function set_billing_email( $email ) {
+		$this->data['billing_email'] = (string) $email;
+	}
+	/**
+	 * Like the real WC_Subscription, so wc_get_orders() can tell a subscription
+	 * apart from an order when a test stages one in the order store.
+	 */
+	public function get_type() {
+		return 'shop_subscription';
+	}
 	public function get_currency() {
 		return $this->data['currency'] ?? '';
 	}
@@ -3137,6 +3147,10 @@ if ( ! class_exists( 'WC_Order_Factory' ) ) {
 }
 function wc_get_order( $order_id ) {
 	global $orders_database, $subscriptions_database;
+	// Real WC: an order object passes through as itself.
+	if ( is_object( $order_id ) ) {
+		return $order_id;
+	}
 	foreach ( $orders_database as $order ) {
 		if ( $order->get_id() === $order_id ) {
 			return $order;

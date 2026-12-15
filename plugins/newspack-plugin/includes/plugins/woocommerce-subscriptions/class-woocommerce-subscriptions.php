@@ -1305,17 +1305,20 @@ class WooCommerce_Subscriptions {
 	 *
 	 * @param int[]            $user_ids        User IDs.
 	 * @param \WC_Subscription $subscription    The subscription.
-	 * @param bool             $is_group_toggle Whether a group was turned on or off.
+	 * @param bool             $is_group_toggle Whether a group was turned on or off. False for a
+	 *                                          gift's recipient changing or a subscription moving
+	 *                                          to another customer.
 	 */
-	private static function announce_readers_changed( array $user_ids, $subscription, bool $is_group_toggle = false ): void {
+	public static function announce_readers_changed( array $user_ids, $subscription, bool $is_group_toggle = false ): void {
 		$user_ids = array_values( array_unique( array_filter( array_map( 'intval', $user_ids ), fn( $user_id ) => $user_id > 0 ) ) );
 		if ( empty( $user_ids ) ) {
 			return;
 		}
 		/**
 		 * Fires when who holds a subscription changes in a way no subscription status
-		 * event reports: a gift's recipient changes or is cleared, or a group
-		 * subscription is turned on or off.
+		 * event reports: a gift's recipient changes or is cleared, a group
+		 * subscription is turned on or off, or an admin moves the subscription to
+		 * another customer.
 		 *
 		 * @param int[]            $user_ids        Readers who may have gained or lost the subscription.
 		 * @param \WC_Subscription $subscription    The subscription.

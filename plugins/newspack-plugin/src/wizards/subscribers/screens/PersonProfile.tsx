@@ -34,6 +34,7 @@ import { createPortal, useEffect, useMemo, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { useDispatch } from '@wordpress/data';
 import {
+	Notice,
 	Snackbar,
 	__experimentalHStack as HStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 	__experimentalVStack as VStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
@@ -56,6 +57,9 @@ import ChangePaymentMethodFlow from '../flows/ChangePaymentMethodFlow';
 import PlanChangeFlow from '../flows/PlanChangeFlow';
 import RefundFlow from '../flows/RefundFlow';
 import ReactivateFlow from '../flows/ReactivateFlow';
+import ChangeEmailFlow, { type ReaderRef } from '../flows/ChangeEmailFlow';
+import MoveSubscriptionFlow from '../flows/MoveSubscriptionFlow';
+import { useAccountActions } from '../data/use-account-actions';
 import { useSubscriber } from '../data/use-subscriber';
 import { usePaymentActions, canChangePaymentMethod } from '../data/use-payments';
 import { useSubscriptionActions } from '../data/use-subscription-actions';
@@ -72,6 +76,7 @@ import type {
 	ApiError,
 	Donation,
 	EndedRef,
+	LikelyAccount,
 	NetworkRef,
 	OnDone,
 	OrderRef,
@@ -268,6 +273,59 @@ const viewSubscriptionAction = ( name: string, href?: string ) => ( {
 	href,
 } );
 
+/**
+ * On an empty account: the accounts it most likely duplicates, each with a
+ * shortcut that moves this account's email onto it. Readers who subscribed
+ * with one email and signed in with another end up here, and the reader's
+ * request to support usually names the email of this, the empty, account.
+ */
+function LikelyAccountsNotice( { accounts, onUseEmail }: { accounts: LikelyAccount[]; onUseEmail: ( account: LikelyAccount ) => void } ) {
+	const reasons: Record< LikelyAccount[ 'reason' ], string > = {
+		'billing-email': __( 'Billing email matches', 'newspack-plugin' ),
+		name: __( 'Name matches', 'newspack-plugin' ),
+		'email-prefix': __( 'Email starts the same', 'newspack-plugin' ),
+	};
+	return (
+		<Notice status="info" isDismissible={ false } spokenMessage="" className="newspack-subscribers__likely-accounts">
+			<Stack direction="column" gap="md">
+				<p>{ __( 'This account has no subscriptions. It may belong to a reader who subscribed with another email:', 'newspack-plugin' ) }</p>
+				{ accounts.map( account => (
+					<Stack key={ account.id } align="center" justify="space-between" gap="lg" className="newspack-subscribers__account-summary">
+						<div>
+							<strong>
+								<Button variant="link" href={ `#/subscribers/${ account.id }` }>
+									{ account.name || account.email }
+								</Button>
+							</strong>
+							<div className="newspack-subscribers__muted">
+								{ [
+									account.email,
+									account.plan
+										? // translators: %s: the account's subscription plan.
+										  sprintf( __( 'Subscription: %s', 'newspack-plugin' ), account.plan )
+										: '',
+								]
+									.filter( Boolean )
+									.join( ' · ' ) }
+							</div>
+							<div className="newspack-subscribers__muted">{ reasons[ account.reason ] }</div>
+						</div>
+						<Button
+							variant="secondary"
+							size="compact"
+							onClick={ () => onUseEmail( account ) }
+							// translators: %s: the name or email of the account the email moves to.
+							aria-label={ sprintf( __( 'Use this email on that account: %s', 'newspack-plugin' ), account.name || account.email ) }
+						>
+							{ __( 'Use this email on that account', 'newspack-plugin' ) }
+						</Button>
+					</Stack>
+				) ) }
+			</Stack>
+		</Notice>
+	);
+}
+
 export default function PersonProfile() {
 	const { id } = useParams< { id: string } >();
 	const location = useLocation();
@@ -306,6 +364,19 @@ export default function PersonProfile() {
 	const [ promotedCardId, setPromotedCardId ] = useState( 0 );
 	const paymentActions = usePaymentActions( id ) as PaymentActions;
 	const subscriptionActions = useSubscriptionActions() as SubscriptionActions;
+	const accountActions = useAccountActions();
+
+	// The account fixes. Change email can act on another reader than the one on
+	// screen: an empty account's likely-account shortcut changes the email of the
+	// account it duplicates, and that deletes the account on screen, so the
+	// profile then follows the reader to `followTo`.
+	const [ accountModal, setAccountModal ] = useState<
+		| { kind: 'email'; reader: ReaderRef; initialEmail?: string; followTo?: number }
+		| { kind: 'move'; subscription: { id: number; plan: string }; from: ReaderRef; target?: ReaderRef; cardLabel?: string }
+		| null
+	>( null );
+	// A dialog belongs to the profile it was opened on.
+	useEffect( () => setAccountModal( null ), [ id ] );
 
 	const showSnackbar = ( message?: string, isError = false ) => setSnackbar( { message, isError, id: Date.now() } );
 
@@ -333,6 +404,21 @@ export default function PersonProfile() {
 			showSnackbar( ( e as ApiError )?.message || __( 'Something went wrong.', 'newspack-plugin' ), true );
 		}
 	};
+
+	// The saved card a subscription charges, named as the payment-methods list names it.
+	const subscriptionCardLabel = ( subscription: SubscriptionEntry ) => {
+		const card = ( subscriber?.paymentMethods || [] ).find( pm => pm.id === subscription.paymentTokenId );
+		return card ? cardLabel( card ) : undefined;
+	};
+
+	const openMove = ( subscription: SubscriptionEntry ) =>
+		subscriber &&
+		setAccountModal( {
+			kind: 'move',
+			subscription: { id: subscription.id, plan: subscription.plan || __( '(Subscription)', 'newspack-plugin' ) },
+			from: { id: subscriber.id, name: subscriber.name || subscriber.email || '', email: subscriber.email || '' },
+			cardLabel: subscriptionCardLabel( subscription ),
+		} );
 
 	// A 128px source feeds the 64px header avatar (2x for high-DPR displays),
 	// resolved through the same endpoint the lists use.
@@ -394,7 +480,24 @@ export default function PersonProfile() {
 			// The native user-edit screen stays one click away: this profile does not
 			// yet cover editing the WordPress user, so removing the way there would
 			// strand anyone who needs it.
-			actions: subscriber.editUrl ? [ { type: 'more', label: __( 'Edit WordPress user', 'newspack-plugin' ), href: subscriber.editUrl } ] : [],
+			actions: [
+				...( subscriber.canChangeEmail
+					? [
+							{
+								type: 'more',
+								label: __( 'Change email…', 'newspack-plugin' ),
+								onClick: () =>
+									setAccountModal( {
+										kind: 'email',
+										reader: { id: subscriber.id, name: subscriber.name || subscriber.email || '', email: subscriber.email || '' },
+									} ),
+							},
+					  ]
+					: [] ),
+				...( subscriber.editUrl
+					? [ { type: 'more', label: __( 'Edit WordPress user', 'newspack-plugin' ), href: subscriber.editUrl, separator: true } ]
+					: [] ),
+			],
 		} );
 	}, [ subscriber, backNav, setHeaderData ] );
 
@@ -559,6 +662,17 @@ export default function PersonProfile() {
 					onClick: () => setModal( { kind: 'payment', subscription } ),
 				} );
 			}
+			// The server decides which subscriptions can move: not a gift (bought or
+			// received), not a group, and still live.
+			if ( subscription.canMove ) {
+				menuActions.push( {
+					key: 'move',
+					label: __( 'Move to another reader…', 'newspack-plugin' ),
+					// translators: %s is a subscription/plan name.
+					ariaLabel: sprintf( __( 'Move to another reader: %s', 'newspack-plugin' ), name ),
+					onClick: () => openMove( subscription ),
+				} );
+			}
 			// The refund choice is offered only when there is actually money to give
 			// back (the server's refundableAmount); on hold, free, or fully
 			// refunded, the action is a plain cancel — same rule RefundFlow applies.
@@ -691,7 +805,20 @@ export default function PersonProfile() {
 
 			<Row title={ __( 'Subscriptions', 'newspack-plugin' ) } showDivider={ hasDonations || shouldShowPaymentMethods( subscriber ) }>
 				<VStack spacing={ 4 }>
-					{ 0 === cards.length && (
+					{ ( subscriber.likelyAccounts || [] ).length > 0 && (
+						<LikelyAccountsNotice
+							accounts={ subscriber.likelyAccounts as LikelyAccount[] }
+							onUseEmail={ account =>
+								setAccountModal( {
+									kind: 'email',
+									reader: { id: account.id, name: account.name || account.email, email: account.email },
+									initialEmail: subscriber.email,
+									followTo: account.id,
+								} )
+							}
+						/>
+					) }
+					{ 0 === cards.length && ! ( subscriber.likelyAccounts || [] ).length && (
 						<Card __experimentalCoreCard className="newspack-subscribers__card">
 							<p>{ __( 'No subscriptions on file.', 'newspack-plugin' ) }</p>
 						</Card>
@@ -860,6 +987,51 @@ export default function PersonProfile() {
 					actions={ subscriptionActions }
 					onClose={ () => setModal( null ) }
 					onDone={ completeFlow }
+				/>
+			) }
+
+			{ 'email' === accountModal?.kind && (
+				<ChangeEmailFlow
+					reader={ accountModal.reader }
+					initialEmail={ accountModal.initialEmail }
+					actions={ accountActions }
+					onMove={ ( movable, target ) => {
+						const own = ( subscriber.subscriptions || [] ).find( entry => entry.id === movable.id );
+						setAccountModal( {
+							kind: 'move',
+							subscription: movable,
+							from: accountModal.reader,
+							target,
+							cardLabel: own ? subscriptionCardLabel( own ) : undefined,
+						} );
+					} }
+					onClose={ () => setAccountModal( null ) }
+					onDone={ message => {
+						const { followTo } = accountModal;
+						setAccountModal( null );
+						showSnackbar( message );
+						if ( followTo ) {
+							// The account on screen was the empty one, and it is gone.
+							window.location.hash = `#/subscribers/${ followTo }`;
+						} else {
+							reload();
+						}
+					} }
+				/>
+			) }
+			{ 'move' === accountModal?.kind && (
+				<MoveSubscriptionFlow
+					subscription={ accountModal.subscription }
+					from={ accountModal.from }
+					target={ accountModal.target }
+					cardLabel={ accountModal.cardLabel }
+					actions={ accountActions }
+					onChangeEmailInstead={ email => setAccountModal( { kind: 'email', reader: accountModal.from, initialEmail: email } ) }
+					onClose={ () => setAccountModal( null ) }
+					onDone={ message => {
+						setAccountModal( null );
+						completeFlow( message );
+					} }
 				/>
 			) }
 

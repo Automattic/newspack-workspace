@@ -302,6 +302,28 @@
 	margin: 0;
 }
 
+.newspack-subscribers__modal-list {
+	list-style: disc;
+	margin: wp-vars.$grid-unit-10 0 0;
+	padding-left: wp-vars.$grid-unit-30;
+
+	li + li {
+		margin-top: wp-vars.$grid-unit-05;
+	}
+}
+
+// Another reader's account inside a dialog or a notice: who it is on the left,
+// one action on the right.
+.newspack-subscribers__account-summary {
+	border: var(--wpds-border-width-xs, #{wp-vars.$border-width}) solid var(--wpds-color-stroke-surface-neutral, #{wp-colors.$gray-300});
+	border-radius: var(--wpds-border-radius-xs, #{wp-vars.$radius-small});
+	padding: var(--wpds-dimension-padding-md, #{wp-vars.$grid-unit-15}) var(--wpds-dimension-padding-lg, #{wp-vars.$grid-unit-20});
+}
+
+.newspack-subscribers__likely-accounts p {
+	margin: 0;
+}
+
 .newspack-subscribers__nowrap {
 	white-space: nowrap;
 }

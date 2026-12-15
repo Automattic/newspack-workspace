@@ -112,6 +112,8 @@ export interface ProfileSubscription {
 	canChangePlan?: boolean;
 	canCharge?: boolean;
 	canReactivate?: boolean;
+	/** Whether "Move to another reader" applies: a live individual subscription that is not a gift. */
+	canMove?: boolean;
 	/** The gateway the subscription renews through. */
 	paymentGatewayId?: string;
 	/** The saved card the subscription charges, if any. */
@@ -222,6 +224,43 @@ export interface Subscriber {
 	paymentMethods?: PaymentMethod[];
 	donations?: Donation[];
 	donationsMore?: boolean;
+	// On an empty account only: the accounts with a live subscription it most likely duplicates.
+	likelyAccounts?: LikelyAccount[];
+	// Whether the current admin may change this reader's email from the profile.
+	canChangeEmail?: boolean;
+}
+
+/** An account an empty account most likely duplicates, and why it matched. */
+export interface LikelyAccount {
+	id: number;
+	name: string;
+	email: string;
+	plan: string;
+	reason: 'billing-email' | 'name' | 'email-prefix';
+}
+
+/** Another account, as the change-email dialog shows it. */
+export interface AccountSummary {
+	id: number;
+	name: string;
+	email: string;
+	registered?: string | null;
+	orders: number;
+	subscriptions: number;
+	cards: number;
+}
+
+/** What changing a reader's email to an address would do. */
+export interface EmailCheck {
+	// unused: no account holds it; empty: an empty account holds it and is deleted;
+	// has-history: the change is refused, and a subscription can move there instead.
+	state: 'unused' | 'empty' | 'has-history';
+	// On `empty`: whether the current admin may delete that account, and why not.
+	canDelete?: boolean;
+	deleteRefusal?: string;
+	billingSubscriptions: number;
+	account?: AccountSummary;
+	movableSubscriptions?: Array< { id: number; plan: string } >;
 }
 
 /** Why and when a subscription ended. */
@@ -409,4 +448,12 @@ export interface SubscriptionActions {
 		mode: string
 	) => Promise< { status?: string; nextBillingDate?: string | null; pendingConfirmation?: boolean } >;
 	sendPaymentLink: ( subscriptionId: number | string ) => Promise< { paymentUrl?: string; emailSent?: boolean } >;
+}
+
+/** The account-fix calls (the return of `useAccountActions`). */
+export interface AccountActions {
+	checkEmail: ( readerId: number, email: string ) => Promise< EmailCheck >;
+	changeEmail: ( readerId: number, email: string, replaceUserId?: number ) => Promise< { email: string; deletedUserId: number } >;
+	moveSubscription: ( subscriptionId: number, customerId: number, toUserId: number ) => Promise< unknown >;
+	searchReaders: ( search: string ) => Promise< Array< { id: number; name?: string; email?: string } > >;
 }
