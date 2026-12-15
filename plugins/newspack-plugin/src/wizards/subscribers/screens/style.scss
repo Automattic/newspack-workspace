@@ -331,6 +331,10 @@
 	display: contents;
 }
 
+.newspack-subscribers__email-check {
+	margin-top: var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10});
+}
+
 .newspack-subscribers__account-compare {
 	align-items: stretch;
 	display: grid;

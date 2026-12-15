@@ -302,6 +302,86 @@ describe( 'changing an email', () => {
 		);
 	} );
 
+	const historyCheck = overrides => ( {
+		state: 'has-history',
+		billingSubscriptions: 1,
+		reader: summary( { ...READER, plan: 'Digital Monthly', subscriptions: 1, orders: 3 } ),
+		account: summary( { ...HOLDER, orders: 2 } ),
+		movableSubscriptions: [ { id: 40, plan: 'Digital Monthly' } ],
+		...overrides,
+	} );
+
+	const typeEmail = async value => {
+		const field = screen.getByLabelText( 'New email' );
+		field.focus();
+		await act( async () => {
+			fireEvent.change( field, { target: { value } } );
+		} );
+		return field;
+	};
+
+	it( 'keeps the field and shows the accounts under it once the typed email is checked', async () => {
+		const checkEmail = jest.fn().mockResolvedValue( emptyCheck() );
+		await act( async () => {
+			renderChange( {}, { checkEmail, changeEmail: jest.fn() } );
+		} );
+
+		const field = await typeEmail( HOLDER.email );
+		expect( screen.getByText( 'Checking for an account that uses this email…' ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'button', { name: 'Change Email' } ) ).toHaveAttribute( 'aria-disabled', 'true' );
+
+		expect( await screen.findByRole( 'button', { name: 'Merge Accounts' } ) ).not.toHaveAttribute( 'aria-disabled', 'true' );
+		expect( checkEmail ).toHaveBeenCalledTimes( 1 );
+		expect( checkEmail ).toHaveBeenCalledWith( READER.id, HOLDER.email );
+		expect( screen.getByText( 'Delete' ) ).toBeInTheDocument();
+		expect( screen.getByLabelText( 'New email' ) ).toBe( field );
+		expect( field ).toHaveFocus();
+		expect( screen.getByRole( 'button', { name: 'Cancel' } ) ).toBeInTheDocument();
+	} );
+
+	it( 'clears the accounts when the email is edited, and ignores an answer for an older email', async () => {
+		let answerOld;
+		const checkEmail = jest
+			.fn()
+			.mockImplementationOnce( () => new Promise( resolve => ( answerOld = resolve ) ) )
+			.mockResolvedValueOnce( historyCheck() );
+		await act( async () => {
+			renderChange( {}, { checkEmail, changeEmail: jest.fn() } );
+		} );
+
+		await typeEmail( 'casey@other.test' );
+		await waitFor( () => expect( checkEmail ).toHaveBeenCalledTimes( 1 ) );
+		await typeEmail( HOLDER.email );
+		expect( await screen.findByRole( 'button', { name: 'Move Subscription Instead' } ) ).toBeInTheDocument();
+
+		await act( async () => {
+			answerOld( emptyCheck() );
+		} );
+		expect( screen.queryByRole( 'button', { name: 'Merge Accounts' } ) ).not.toBeInTheDocument();
+		expect( screen.getByRole( 'button', { name: 'Move Subscription Instead' } ) ).toBeInTheDocument();
+
+		await typeEmail( 'casey@' );
+		expect( screen.queryByRole( 'button', { name: 'Move Subscription Instead' } ) ).not.toBeInTheDocument();
+		expect( screen.getByRole( 'button', { name: 'Change Email' } ) ).toHaveAttribute( 'aria-disabled', 'true' );
+	} );
+
+	it( 'changes a free email only when Change Email is pressed', async () => {
+		const checkEmail = jest.fn().mockResolvedValue( { state: 'unused', billingSubscriptions: 0, reader: summary( READER ) } );
+		const changeEmail = jest.fn().mockResolvedValue( { email: 'casey@free.test', deletedUserId: 0 } );
+		await act( async () => {
+			renderChange( {}, { checkEmail, changeEmail } );
+		} );
+
+		await typeEmail( 'casey@free.test' );
+		const button = screen.getByRole( 'button', { name: 'Change Email' } );
+		await waitFor( () => expect( button ).not.toHaveAttribute( 'aria-disabled', 'true' ) );
+		expect( changeEmail ).not.toHaveBeenCalled();
+		await act( async () => {
+			fireEvent.click( button );
+		} );
+		expect( changeEmail ).toHaveBeenCalledWith( READER.id, 'casey@free.test', 0 );
+	} );
+
 	it( 'keeps Merge Accounts focusable while the merge runs', async () => {
 		const checkEmail = jest.fn().mockResolvedValue( emptyCheck() );
 		const changeEmail = jest.fn( () => new Promise( () => {} ) );
