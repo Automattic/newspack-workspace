@@ -10,19 +10,27 @@ import EndTestModal from './end-test-modal';
 
 jest.mock( '@wordpress/api-fetch', () => jest.fn() );
 
+// Pinned so the en-US expectations below hold on a host in any locale.
+beforeEach( () => {
+	document.documentElement.lang = 'en-US';
+} );
+
 const test = {
 	test_id: 'donate',
 	name: 'Donate banner',
 	variants: {
-		a: { id: 1, title: 'Donate banner: one-time ask' },
-		b: { id: 2, title: 'Donate banner: monthly ask' },
+		a: { id: 1, title: 'Donate banner: one-time ask', status: 'publish' },
+		b: { id: 2, title: 'Donate banner: monthly ask', status: 'publish' },
 	},
 };
 
-const stats = ( { label = 'reliable', young = false } = {} ) => ( {
+const stats = ( { label = 'reliable', young = false, rates = { a: 1.9, b: 2.69 }, confidence = 99.1, readers } = {} ) => ( {
 	source: { state: 'ok' },
-	variants: { a: { rate: 1.9, lift: null }, b: { rate: 2.69, lift: 41.6 } },
-	comparisons: { b: { confidence: 99.1, label } },
+	variants: {
+		a: { rate: rates.a, lift: null, readers },
+		b: { rate: rates.b, lift: ( ( rates.b - rates.a ) / rates.a ) * 100, readers },
+	},
+	comparisons: { b: { confidence, label } },
 	flags: { young_test: young },
 } );
 
@@ -50,6 +58,43 @@ describe( 'EndTestModal', () => {
 			"Donate banner: one-time ask. 1.90% converted. There's no reliable winner yet, so keeping the original is the safer choice."
 		);
 		expect( descriptionOf( option( 'Keep B' ) ) ).toBe( 'Donate banner: monthly ask. 2.69% converted.' );
+	} );
+
+	it( 'names an Early signal on the leading version while still recommending A', () => {
+		render(
+			<EndTestModal
+				test={ test }
+				stats={ stats( { label: 'directional', confidence: 88.2, readers: 1000 } ) }
+				onEnded={ jest.fn() }
+				onClose={ jest.fn() }
+			/>
+		);
+		expect( option( 'Keep A (Recommended)' ) ).toBeChecked();
+		expect( descriptionOf( option( 'Keep B' ) ) ).toBe(
+			'Donate banner: monthly ask. 2.69% converted. Early signal: 88.2% confident B is better than A. A reliable winner needs 95% confidence.'
+		);
+		expect( descriptionOf( option( 'Keep A (Recommended)' ) ) ).not.toMatch( /Early signal/ );
+	} );
+
+	it( 'puts the Early signal on A, after the reason, when A leads', () => {
+		render(
+			<EndTestModal
+				test={ test }
+				stats={ stats( { label: 'directional', confidence: 90, readers: 1000, rates: { a: 2.69, b: 1.9 } } ) }
+				onEnded={ jest.fn() }
+				onClose={ jest.fn() }
+			/>
+		);
+		expect( descriptionOf( option( 'Keep A (Recommended)' ) ) ).toBe(
+			"Donate banner: one-time ask. 2.69% converted. There's no reliable winner yet, so keeping the original is the safer choice. Early signal: 90.0% confident A is better than B. A reliable winner needs 95% confidence."
+		);
+	} );
+
+	it( 'says B didn’t beat A, not that A won, when B is reliably worse', () => {
+		render( <EndTestModal test={ test } stats={ stats( { rates: { a: 2.69, b: 1.9 } } ) } onEnded={ jest.fn() } onClose={ jest.fn() } /> );
+		expect( descriptionOf( option( 'Keep A (Recommended)' ) ) ).toBe(
+			"Donate banner: one-time ask. B didn't beat A: 2.69% converted, against 1.90% for B. Keeping the original is the safer choice."
+		);
 	} );
 
 	it( 'describes each version by title alone when there are no results', () => {
@@ -81,6 +126,44 @@ describe( 'EndTestModal', () => {
 		fireEvent.click( screen.getByRole( 'button', { name: 'End Test' } ) );
 		await waitFor( () => expect( onEnded ).toHaveBeenCalledWith( ended ) );
 		expect( apiFetch ).toHaveBeenCalledWith( { path: '/newspack-popups/v1/ab-tests/donate/end', method: 'POST', data: { keep: 'a' } } );
+	} );
+
+	it( 'promises nothing is published when the test is not running', () => {
+		const draft = { ...test, variants: { a: { ...test.variants.a, status: 'publish' }, b: { ...test.variants.b, status: 'draft' } } };
+		render( <EndTestModal test={ draft } stats={ null } onEnded={ jest.fn() } onClose={ jest.fn() } /> );
+		expect(
+			screen.getByText(
+				'“Donate banner” isn’t running. Choose which version to keep. It stays as it is, and the other version moves to draft.'
+			)
+		).toBeInTheDocument();
+		expect( screen.queryByText( /stays published/ ) ).not.toBeInTheDocument();
+		expect( option( 'Keep A (Recommended)' ) ).toBeChecked();
+	} );
+
+	it( 'ends a test with one version without asking which to keep', async () => {
+		apiFetch.mockResolvedValueOnce( { test_id: 'donate', status: 'ended' } );
+		const onEnded = jest.fn();
+		const onlyB = { ...test, variants: { b: { ...test.variants.b, status: 'draft' } } };
+		render( <EndTestModal test={ onlyB } stats={ null } onEnded={ onEnded } onClose={ jest.fn() } /> );
+		expect( screen.getByText( 'Version B stays as it is and leaves “Donate banner”. The test moves to Ended.' ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'radio' ) ).not.toBeInTheDocument();
+		fireEvent.click( screen.getByRole( 'button', { name: 'End Test' } ) );
+		await waitFor( () => expect( onEnded ).toHaveBeenCalled() );
+		expect( apiFetch ).toHaveBeenCalledWith( { path: '/newspack-popups/v1/ab-tests/donate/end', method: 'POST', data: { keep: 'b' } } );
+	} );
+
+	it( 'preselects a version the test has when A was deleted', async () => {
+		apiFetch.mockResolvedValueOnce( { test_id: 'donate', status: 'ended' } );
+		const onEnded = jest.fn();
+		const bAndC = {
+			...test,
+			variants: { b: test.variants.b, c: { id: 3, title: 'Donate banner: annual ask', status: 'publish' } },
+		};
+		render( <EndTestModal test={ bAndC } stats={ null } onEnded={ onEnded } onClose={ jest.fn() } /> );
+		expect( screen.getByRole( 'radio', { checked: true } ) ).toHaveAccessibleName( expect.stringMatching( /^Keep B/ ) );
+		fireEvent.click( screen.getByRole( 'button', { name: 'End Test' } ) );
+		await waitFor( () => expect( onEnded ).toHaveBeenCalled() );
+		expect( apiFetch ).toHaveBeenCalledWith( { path: '/newspack-popups/v1/ab-tests/donate/end', method: 'POST', data: { keep: 'b' } } );
 	} );
 
 	it( 'shows the error and stays open when ending fails', async () => {

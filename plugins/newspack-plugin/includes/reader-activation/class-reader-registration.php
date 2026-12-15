@@ -127,7 +127,55 @@ final class Reader_Registration {
 	}
 
 	/**
-	 * Whether a user meta key is reserved and therefore not caller-writable.
+	 * Get the user meta keys a registration request may set for an integration.
+	 *
+	 * Registration metadata is written to these keys and no others. An Integration
+	 * subclass declares them in get_registration_meta_keys(); an integration
+	 * registered only through `newspack_frontend_registration_integrations` has no
+	 * class to declare them on and uses the filter below.
+	 *
+	 * @param string $integration_id Integration ID.
+	 * @return string[] Sanitized meta keys, none of them reserved.
+	 */
+	public static function get_frontend_registration_meta_keys( string $integration_id ): array {
+		$integration = Integrations::get_integration( $integration_id );
+		// The condition the endpoint uses to run the class's validator, so a
+		// declaration never covers a request that validator did not check.
+		$keys = $integration && $integration->supports_frontend_registration() ? $integration->get_registration_meta_keys() : [];
+
+		/**
+		 * Filters the user meta keys a registration request may set for an integration.
+		 *
+		 * The endpoint takes requests from visitors with no account, and whoever
+		 * sends the request chooses the value. Declare only keys whose value
+		 * nothing reads as verified.
+		 *
+		 * @param string[] $keys           Declared meta keys.
+		 * @param string   $integration_id Integration ID.
+		 */
+		$keys = \apply_filters( 'newspack_frontend_registration_meta_keys', $keys, $integration_id );
+		if ( ! is_array( $keys ) ) {
+			return [];
+		}
+
+		$declared_keys = [];
+		foreach ( $keys as $key ) {
+			if ( ! is_string( $key ) ) {
+				continue;
+			}
+			// Request keys go through sanitize_key() too, so both sides compare alike.
+			$key = \sanitize_key( $key );
+			if ( ! self::is_reserved_meta_key( $key ) ) {
+				$declared_keys[] = $key;
+			}
+		}
+
+		return array_values( array_unique( $declared_keys ) );
+	}
+
+	/**
+	 * Whether a user meta key is reserved, so that no integration can declare it
+	 * as registration metadata.
 	 *
 	 * Covers Newspack reader state and reader data, the identifiers other systems
 	 * resolve records against, and WordPress account state. Other code trusts these
@@ -680,12 +728,17 @@ final class Reader_Registration {
 			);
 		}
 
-		// Save arbitrary user metadata, skipping keys other code trusts.
+		// Save the metadata keys the integration declared. Any other user meta key
+		// may be one another plugin reads as proof of something, so the rest is
+		// skipped rather than checked against a list of known ones.
 		$user_metadata = $request->get_param( 'metadata' );
+		$declared_keys = self::get_frontend_registration_meta_keys( $integration_id );
 		$skipped_keys  = [];
-		if ( ! empty( $user_metadata ) ) {
+		if ( ! empty( $user_metadata ) && is_array( $user_metadata ) ) {
 			foreach ( $user_metadata as $meta_key => $meta_value ) {
-				if ( self::is_reserved_meta_key( $meta_key ) ) {
+				// An all-digit key arrives as an int.
+				$meta_key = (string) $meta_key;
+				if ( ! in_array( $meta_key, $declared_keys, true ) ) {
 					$skipped_keys[] = $meta_key;
 					continue;
 				}
@@ -693,18 +746,43 @@ final class Reader_Registration {
 			}
 		}
 
-		if ( ! empty( $skipped_keys ) ) {
-			// Once per request, not per key: the caller controls how many it sends.
-			// newspack_log() fires regardless of NEWSPACK_LOG_LEVEL.
+		// Each log fires once per request and takes a bounded slice of the keys: the
+		// caller controls how many it sends and how long each one is.
+		// newspack_log() fires regardless of NEWSPACK_LOG_LEVEL.
+		$reserved_keys   = array_values( array_filter( $skipped_keys, [ __CLASS__, 'is_reserved_meta_key' ] ) );
+		$undeclared_keys = array_values( array_diff( $skipped_keys, $reserved_keys ) );
+		$loggable_keys   = static function ( array $keys ): array {
+			return array_map(
+				static function ( string $key ): string {
+					return substr( $key, 0, 64 );
+				},
+				array_slice( $keys, 0, 20 )
+			);
+		};
+		if ( ! empty( $reserved_keys ) ) {
 			Logger::newspack_log(
 				'newspack_frontend_registration_reserved_metadata',
 				'Frontend registration skipped reserved metadata keys.',
 				[
 					'integration_id' => $integration_id,
-					'count'          => count( $skipped_keys ),
-					'keys'           => array_slice( $skipped_keys, 0, 20 ),
+					'count'          => count( $reserved_keys ),
+					'keys'           => $loggable_keys( $reserved_keys ),
 				],
 				'warning'
+			);
+		}
+		if ( ! empty( $undeclared_keys ) ) {
+			// An integration that sends a key it has yet to declare does this on
+			// every registration, so 'debug' (logstash only), not 'warning'.
+			Logger::newspack_log(
+				'newspack_frontend_registration_undeclared_metadata',
+				'Frontend registration skipped metadata keys the integration does not declare.',
+				[
+					'integration_id' => $integration_id,
+					'count'          => count( $undeclared_keys ),
+					'keys'           => $loggable_keys( $undeclared_keys ),
+				],
+				'debug'
 			);
 		}
 
@@ -714,17 +792,10 @@ final class Reader_Registration {
 			'email'   => $email,
 		];
 
-		// Always present, so callers need no isset() guard. Prefixed account keys are
-		// logged but not echoed: only the matching one comes back, which would
-		// disclose the table prefix.
-		$response_data['skipped_metadata_keys'] = array_values(
-			array_filter(
-				$skipped_keys,
-				function ( $key ) {
-					return ! self::is_prefixed_account_key( \sanitize_key( \wp_unslash( (string) $key ) ) );
-				}
-			)
-		);
+		// Always present, so callers need no isset() guard. Every skipped key comes
+		// back, reserved or not. Leaving out the reserved ones would tell the caller
+		// which keys this site treats differently, its table prefix among them.
+		$response_data['skipped_metadata_keys'] = $skipped_keys;
 
 		// Surface verification state so integration callers (via window.newspackReaderActivation.register())
 		// can opt into the post-registration verification modal when their UX warrants it. Callers that

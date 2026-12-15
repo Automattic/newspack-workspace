@@ -51,6 +51,18 @@
 			"type": "boolean",
 			"default": true
 		},
+		"displayListDetails": {
+			"type": "boolean",
+			"default": false
+		},
+		"showSelectAll": {
+			"type": "boolean",
+			"default": false
+		},
+		"showSelectedCount": {
+			"type": "boolean",
+			"default": false
+		},
 		"showPremium": {
 			"type": "boolean",
 			"default": false
@@ -58,6 +70,11 @@
 		"showPremiumLabel": {
 			"type": "string",
 			"default": "Premium"
+		},
+		"listColumns": {
+			"type": "integer",
+			"enum": [ 0, 2, 3, 4 ],
+			"default": 0
 		},
 		"listsPosition": {
 			"type": "string",

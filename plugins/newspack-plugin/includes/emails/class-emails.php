@@ -42,6 +42,7 @@ class Emails {
 	 */
 	public static function init() {
 		add_action( 'init', [ __CLASS__, 'register_cpt' ] );
+		add_action( 'admin_init', [ __CLASS__, 'maybe_shrink_default_heading' ] );
 		add_action( 'init', [ __CLASS__, 'register_meta' ] );
 		add_action( 'init', [ __CLASS__, 'register_sender_settings' ] );
 		add_action( 'rest_api_init', [ __CLASS__, 'register_api_endpoints' ] );
@@ -307,6 +308,7 @@ class Emails {
 		}
 
 		self::maybe_run_ras_acc_template_migration();
+		self::maybe_shrink_default_heading();
 
 		// Switch locale around the FULL send operation, not just
 		// dispatch. get_email_config_by_type's lazy-create path
@@ -396,6 +398,83 @@ class Emails {
 	}
 
 	/**
+	 * Shrink the default 46px heading in email templates.
+	 *
+	 * Only posts that still hold the exact default heading markup are changed,
+	 * in the block content and in the stored HTML, whatever else was edited. A
+	 * heading the publisher customised does not match and is left alone. Both
+	 * writes go straight to the database so no post or meta hooks fire, which
+	 * keeps the Newsletters ESP providers from syncing during the upgrade, and
+	 * the modified date is not changed.
+	 */
+	public static function maybe_shrink_default_heading() {
+		if ( 'v1' === get_option( 'newspack_email_heading_size_migrated', '' ) ) {
+			return;
+		}
+		if ( ! self::supports_emails() ) {
+			return;
+		}
+
+		global $wpdb;
+
+		$old_h2      = '<h2 class="wp-block-heading" style="font-size:46px;font-style:normal;font-weight:500">';
+		$new_h2      = '<h2 class="wp-block-heading" style="font-size:30px;font-style:normal;font-weight:500;letter-spacing:-0.01em;line-height:1.2">';
+		$block_rule  = '/<!-- wp:heading \{"style":\{"typography":\{"fontSize":"46px","fontStyle":"normal","fontWeight":"500"\}\}\} -->(\s*)' . preg_quote( $old_h2, '/' ) . '/';
+		$block_new   = '<!-- wp:heading {"style":{"typography":{"fontSize":"30px","fontStyle":"normal","fontWeight":"500","letterSpacing":"-0.01em","lineHeight":"1.2"}}} -->$1' . $new_h2;
+		$css_rule    = '/(h2 \{\s*)font-size: 1\.95em;(\s*)line-height: 1\.36;/';
+		$css_new     = '$1font-size: 1.875em;$2line-height: 1.2;$2letter-spacing: -0.01em;';
+
+		$templates = get_posts(
+			[
+				'post_type'      => self::POST_TYPE,
+				'posts_per_page' => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- One-time migration over a handful of email templates.
+				'post_status'    => [ 'publish', 'draft', 'pending', 'private', 'future' ],
+			]
+		);
+
+		$migrated = true;
+
+		foreach ( $templates as $template ) {
+			$content = preg_replace( $block_rule, $block_new, $template->post_content );
+			if ( ! is_string( $content ) || $content === $template->post_content ) {
+				continue;
+			}
+
+			// The stored HTML is written first, so a failure leaves the content matching and the next run retries both.
+			$html = get_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, true );
+			if ( is_string( $html ) && false !== strpos( $html, $old_h2 ) ) {
+				$html = preg_replace( $css_rule, $css_new, str_replace( $old_h2, $new_h2, $html ) );
+				if ( ! is_string( $html ) ) {
+					$migrated = false;
+					continue;
+				}
+				$where = [
+					'post_id'  => $template->ID,
+					'meta_key' => \Newspack_Newsletters::EMAIL_HTML_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				];
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Direct write so no meta hooks fire.
+				if ( false === $wpdb->update( $wpdb->postmeta, [ 'meta_value' => $html ], $where ) ) {
+					$migrated = false;
+					continue;
+				}
+			}
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Updating the content directly keeps the modified date untouched.
+			if ( false === $wpdb->update( $wpdb->posts, [ 'post_content' => $content ], [ 'ID' => $template->ID ] ) ) {
+				$migrated = false;
+			}
+
+			clean_post_cache( $template->ID );
+		}
+
+		if ( ! $migrated ) {
+			return;
+		}
+
+		update_option( 'newspack_email_heading_size_migrated', 'v1' );
+	}
+
+	/**
 	 * Send a test email for the given post.
 	 *
 	 * TEST-SEND path — the deliberate admin operation of previewing
@@ -436,6 +515,7 @@ class Emails {
 		}
 
 		self::maybe_run_ras_acc_template_migration();
+		self::maybe_shrink_default_heading();
 
 		$switched_locale = \switch_to_locale( \get_user_locale( \wp_get_current_user() ) );
 		try {
@@ -704,7 +784,7 @@ class Emails {
 		try {
 			$email_send_result = wp_mail( // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.wp_mail_wp_mail
 				$to,
-				$email_config['subject'],
+				self::get_email_subject( $email_config['subject'], $placeholders ),
 				self::get_email_payload( $config_name, $placeholders ),
 				$headers
 			);
@@ -726,6 +806,36 @@ class Emails {
 		}
 
 		return $email_send_result;
+	}
+
+	/**
+	 * An email's subject with its placeholders filled in, as plain text. The site's own
+	 * placeholders are filled first, in the same order as the body.
+	 *
+	 * @param string $subject      Subject, as saved on the email post.
+	 * @param array  $placeholders Dynamic content substitutions.
+	 * @return string
+	 */
+	public static function get_email_subject( $subject, $placeholders = [] ) {
+		$placeholders = array_merge(
+			[
+				[
+					'template' => '*SITE_TITLE*',
+					'value'    => get_bloginfo( 'name' ),
+				],
+				[
+					'template' => '*SITE_URL*',
+					'value'    => get_bloginfo( 'wpurl' ),
+				],
+			],
+			(array) $placeholders
+		);
+		foreach ( $placeholders as $placeholder ) {
+			if ( isset( $placeholder['template'], $placeholder['value'] ) && is_scalar( $placeholder['value'] ) ) {
+				$subject = str_replace( $placeholder['template'], wp_strip_all_tags( (string) $placeholder['value'] ), $subject );
+			}
+		}
+		return html_entity_decode( $subject, ENT_QUOTES, 'UTF-8' );
 	}
 
 	/**

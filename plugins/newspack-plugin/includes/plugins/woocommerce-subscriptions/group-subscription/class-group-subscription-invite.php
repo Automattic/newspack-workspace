@@ -114,6 +114,7 @@ class Group_Subscription_Invite {
 			return;
 		}
 		add_filter( 'newspack_email_configs', [ __CLASS__, 'add_email_config' ] );
+		add_filter( 'newspack_email_preview_substitutions', [ __CLASS__, 'add_preview_substitutions' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'process_invite_request' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'process_link_invite_request' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'render_invite_notice' ] );
@@ -163,9 +164,23 @@ class Group_Subscription_Invite {
 					'label'    => __( 'the recipient email address', 'newspack-plugin' ),
 					'template' => '*RECIPIENT_EMAIL*',
 				],
+				Group_Subscription::get_label_placeholder(),
 			],
 		];
 		return $configs;
+	}
+
+	/**
+	 * The site's own word for a group, for the email previews.
+	 *
+	 * @param array $substitutions Substitutions by bucket.
+	 * @return array
+	 */
+	public static function add_preview_substitutions( $substitutions ) {
+		if ( is_array( $substitutions ) ) {
+			$substitutions['html']['*GROUP_LABEL*'] = Group_Subscription::get_label_lower( 'singular' );
+		}
+		return $substitutions;
 	}
 
 	/**
@@ -451,6 +466,47 @@ class Group_Subscription_Invite {
 	}
 
 	/**
+	 * Re-attribute the invite links one person minted to another, keeping their keys.
+	 *
+	 * A legacy per-manager link validates only while its creator manages the group, so a
+	 * link minted by an owner who steps down would otherwise stop working. Moving it to the
+	 * new owner keeps it live. When the new owner already holds a legacy link of their own,
+	 * the moved key takes the subscription-wide slot instead, if that is free. When both are
+	 * taken, which needs a subscription holding both storage shapes at once, the key stays
+	 * with its creator and stops working once they no longer manage the group. The
+	 * current-shape link already belongs to the subscription, so only its `created_by` changes.
+	 *
+	 * Changes the meta in memory; the caller saves the subscription.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @param int              $from_user_id The user the links are attributed to.
+	 * @param int              $to_user_id   The user to attribute them to.
+	 */
+	public static function reassign_link_invites( \WC_Subscription $subscription, int $from_user_id, int $to_user_id ): void {
+		$stored = $subscription->get_meta( self::LINK_META, true );
+		if ( ! $from_user_id || ! is_array( $stored ) || empty( $stored ) ) {
+			return;
+		}
+		$has_current_link = array_key_exists( 'key', $stored );
+		if ( $has_current_link && (int) ( $stored['created_by'] ?? 0 ) === $from_user_id ) {
+			$stored['created_by'] = $to_user_id;
+		}
+		if ( isset( $stored[ $from_user_id ] ) && is_array( $stored[ $from_user_id ] ) ) {
+			$legacy_entry = $stored[ $from_user_id ];
+			if ( ! isset( $stored[ $to_user_id ] ) ) {
+				unset( $stored[ $from_user_id ] );
+				$stored[ $to_user_id ] = $legacy_entry;
+			} elseif ( ! $has_current_link && ! empty( $legacy_entry['key'] ) ) {
+				unset( $stored[ $from_user_id ] );
+				$stored['key']        = $legacy_entry['key'];
+				$stored['created_at'] = $legacy_entry['created_at'] ?? time();
+				$stored['created_by'] = $to_user_id;
+			}
+		}
+		$subscription->update_meta_data( self::LINK_META, $stored );
+	}
+
+	/**
 	 * Delete a subscription's invite link.
 	 *
 	 * `$is_store_admin` is the one way in without a manager to act as. The link belongs to the
@@ -641,7 +697,10 @@ class Group_Subscription_Invite {
 		);
 		$seat_limit = Group_Subscription::get_member_seat_limit( $subscription );
 		if ( null !== $seat_limit && $pending_invites_count + count( Group_Subscription::get_members( $subscription ) ) >= $seat_limit ) {
-			return new \WP_Error( 'newspack_group_subscription_invite_limit_reached', __( 'You have reached the group member limit for this subscription. Please remove some members or cancel pending invitations before inviting more group members.', 'newspack-plugin' ) );
+			return new \WP_Error(
+				'newspack_group_subscription_invite_limit_reached',
+				Group_Subscription_MyAccount::get_seat_limit_message( $subscription, get_current_user_id() )
+			);
 		}
 
 		// Add the new invite.
@@ -802,6 +861,7 @@ class Group_Subscription_Invite {
 					'template' => '*RECIPIENT_EMAIL*',
 					'value'    => $email,
 				],
+				Group_Subscription::get_label_placeholder(),
 			]
 		);
 	}
@@ -827,6 +887,9 @@ class Group_Subscription_Invite {
 					Group_Subscription::get_label_lower( 'singular' )
 				)
 			);
+		}
+		if ( ! Group_Subscription::is_group( $subscription_obj ) ) {
+			return new \WP_Error( 'newspack_group_subscription_invite_not_found', __( 'Invalid or expired invitation.', 'newspack-plugin' ) );
 		}
 		$invite = self::get_invite_by_key( $subscription, $key );
 		// Case-insensitively, as cancel_invites() already matches below: sanitize_email()
@@ -865,7 +928,7 @@ class Group_Subscription_Invite {
 			return new \WP_Error( 'newspack_group_subscription_invite_no_user', __( 'No user found for this email address.', 'newspack-plugin' ) );
 		}
 
-		$result = Group_Subscription::update_members( $subscription, [ $user->ID ] );
+		$result = Group_Subscription::join( $subscription_obj, (int) $user->ID );
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
@@ -911,7 +974,7 @@ class Group_Subscription_Invite {
 	 */
 	private static function is_valid_invite( $subscription, $key, $email ) {
 		$subscription_obj = WooCommerce_Subscriptions::sanitize_subscription( $subscription );
-		if ( ! $subscription_obj || ! $subscription_obj->has_status( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES ) ) {
+		if ( ! $subscription_obj || ! $subscription_obj->has_status( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES ) || ! Group_Subscription::is_group( $subscription_obj ) ) {
 			return false;
 		}
 		$invite = self::get_invite_by_key( $subscription_obj, $key );
@@ -1194,7 +1257,7 @@ class Group_Subscription_Invite {
 		}
 
 		// Attempt to add the current user as a member.
-		$result = Group_Subscription::update_members( $subscription, [ $current_user->ID ] );
+		$result = Group_Subscription::join( $subscription, (int) $current_user->ID );
 		if ( is_wp_error( $result ) || empty( $result['members_added'][ $current_user->ID ] ) ) {
 			// update_members() returns either a WP_Error (subscription invalid, limit reached) or
 			// an array that can legitimately have an empty members_added (e.g. the current user is

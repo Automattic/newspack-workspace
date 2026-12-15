@@ -12,15 +12,17 @@ It is a **pnpm workspace** (`plugins/*`, `themes/*`, `packages/*`) with one lock
 
 | Path | Contents | In-container path |
 | --- | --- | --- |
-| `plugins/<name>/` | 12 product plugins | `/newspack-plugins/` |
+| `plugins/<name>/` | 13 product plugins | `/newspack-plugins/` |
 | `themes/<name>/` | `newspack-theme` (classic; style variations nested inside it) and `newspack-block-theme` (FSE) | `/newspack-themes/` |
-| `packages/<name>/` | `scripts`, `components`, `colors`, `icons`, `motion` — note the directories are unprefixed, the npm packages are `newspack-<name>` | – |
+| `packages/<name>/` | `scripts`, `components`, `colors`, `icons`, `motion`, and the private, never published `playground` and `ui-shadcn` — note the directories are unprefixed, the npm packages are `newspack-<name>` | – |
 | `repos/plugins/<name>/`, `repos/themes/<name>/` | Checkouts that live outside the monorepo | `/newspack-repos` |
 | `html/` | Main WordPress site | `/var/www/html` |
 | `bin/` | Shell scripts | `/var/scripts/` |
 | `config/` | Apache, PHP, MySQL config | – |
 
 Each plugin/theme directory is standalone and can be zipped and installed on its own.
+
+**`packages/ui-shadcn` feeds a website that is published by hand.** A pull request that touches that package, newspack-ui (`plugins/newspack-plugin/src/newspack-ui`), `packages/colors` or `packages/motion` carries a republish note, and the site needs republishing once it merges; see `packages/ui-shadcn/AGENTS.md`.
 
 **`repos/`** holds private, customer-specific or licensed checkouts (e.g. `newspack-manager`). Drop a real directory in — no registration needed, `n` commands discover them by path — then `n restart`; `bin/link-repos.sh` symlinks them into the active site. If a name also exists in `plugins/`/`themes/`, the tracked copy wins. Contents are gitignored, and a symlink *inside* `repos/` pointing outside the workspace will dangle in the container.
 
@@ -38,6 +40,7 @@ Each plugin/theme directory is standalone and can be zipped and installed on its
 | `newspack-listings` | Directories and listings |
 | `newspack-sponsors` | Sponsored content and labelling |
 | `newspack-story-budget` | Newsroom editorial planning |
+| `newspack-content-blocks` | Content Loop and Carousel blocks; standalone, also used on WordPress.com |
 | `republication-tracker-tool` | Tracks republished content |
 | `super-cool-ad-inserter` | Programmatic ad insertion |
 
@@ -65,6 +68,8 @@ Most cross-plugin coupling runs through `newspack-plugin`. Before changing somet
 **Naming** — PHP classes `class-newspack-<feature>.php` holding `Newspack_<Feature>`; hooks and options `newspack_<plugin>_<name>`.
 
 **Standards** — PHP: WordPress-Extra, WordPress-Docs, WordPress-VIP-Go; short array syntax allowed, Yoda conditions not required. JS/TS: ESLint; SCSS: Stylelint; both via `newspack-scripts`. Formatting uses the `wp-prettier` fork (WordPress style needs `parenSpacing`, e.g. `( value )`), pinned workspace-wide via a pnpm override, config at `packages/scripts/config/prettier.config.js`. See [docs/code-formatting.md](docs/code-formatting.md) for the editor settings that keep IDE formatting and CI lint in agreement.
+
+**TypeScript** — every plugin, theme and package has its source in TypeScript, type-checked per unit by `typescript:check` with `allowJs:false`, so a new source file is `.ts`/`.tsx`, not `.js`. Test files stay `.js`. See [docs/typescript.md](docs/typescript.md) for the conventions, the parts deliberately left as JavaScript, and the `.git-blame-ignore-revs` that keeps blame off the conversion commits.
 
 **Commits** — Conventional commits (`<type>(<scope>): <subject>`), enforced by commitlint. Subject on one line, max 72 chars, no body; `Co-Authored-By` trailers after a blank line. `feat` triggers a minor release and `fix` a patch release via semantic-release, so use those only for publisher-visible change; otherwise `chore`, `ci`, `docs`, `test`, `refactor`, `perf`, `build`, `style`, `revert`. Reference issue numbers in commits and PR descriptions.
 
@@ -100,10 +105,10 @@ n build [name]                # Build current project, or a named one ('newspack
 n ci-build [all]              # npm ci + build
 n watch [name]                # Rebuild on change
 
-n test-php [--group X | --filter Y | --list-groups]
-n test-js
+n test-php [project] [--group X | --filter Y | --list-groups]
+n test-js [project]
 
-n composer <args>             # Composer for the CURRENT project (see below)
+n composer [project] <args>   # Composer for the current or named project
 n wp <command>                # WP-CLI (--allow-root added automatically)
 n sh [env]                    # Shell into a container
 
@@ -112,7 +117,7 @@ n sites-add|sites-list|sites-drop <name>   # Extra sites at <name>.test, sharing
 
 Run any command with `--help` for its full options.
 
-**Of the build/test family, only `build`, `ci-build`, `watch` and `test-js` take a project name.** `test-php` and `composer` resolve the project from your cwd, so `cd` into it first. Passing a name does not error usefully: `n composer <project> install` makes the name a bogus composer subcommand, and `n test-php <project>` forwards it to PHPUnit as a positional path (`Cannot open file "..."`). (`bin/composer.sh`'s own usage example is stale on this point.) `n npm` resolves from cwd the same way. Other commands such as `env` and `worktree` do take names.
+**The build/test family takes an optional project name** (`newspack-` optional); without one, a command resolves the project from your cwd. For `test-php`, `composer` and `npm` the name must come first and match a project exactly. Anything else is forwarded to the tool, so `n test-php tests/test-foo.php` hands PHPUnit a path.
 
 **First-time setup**
 
@@ -136,13 +141,17 @@ The main container is `newspack_dev`; an isolated env is `newspack_env_<name>`, 
 
 **`n test-php`** uses its own database (`wp_tests`, or `wp_tests_<env>` in an isolated env), separate from the site DB. All containers share one MariaDB server, so the per-env name is what stops concurrent test runs truncating each other's tables.
 
+**`n test-php` and `n test-js` refuse to run from a git worktree when the container would read the project under test from a different checkout**, because the result would read as the branch's. The container reads your worktree's copy when an isolated env mounts that project from it, and when the worktree is itself the project's directory under `repos/`. `n` picks an env from your directory, and only for directories under `worktrees/` or `worktrees-repos/`, so run from inside the project's directory, and use the main checkout's `n`, not a worktree's copy. See `n env create --help` for mounting a worktree. `NEWSPACK_TEST_ROOT_OK=1` runs anyway; the summary's `code:` line then names the checkout that ran. `n composer` and `n npm` warn in the same situation instead of refusing, since acting on the main checkout's copy can be what you meant.
+
+**Under a coding agent** (`CLAUDECODE`, `AI_AGENT` or `CODEX_SANDBOX` set), both print a short summary instead of the runner's output (`n test-js` on a `repos/` project keeps its full output): the branch and commit under test, a PASS, FAIL, NO TESTS RAN or NO REPORT verdict, and each failure's message and location. An `n test-php` run that tested nothing exits 1, so a mistyped filter cannot pass a chained command. Full output goes to `logs/test-php/` or `logs/test-js/` in the main checkout. PHPUnit's `--list-*`, `--help` and `--version` modes, and a run with its own `--log-junit`, always print in full. `NEWSPACK_TEST_OUTPUT=full` restores the normal output, and `=compact` forces the summary.
+
 **`n watch`** from inside a project runs that project's incremental webpack watcher — sub-second rebuilds, and the right choice when iterating on one thing. From the root with no argument it starts a global dispatcher that spawns a watcher lazily the first time you touch a unit, so only units you actually edit get one.
 
 **End-to-end tests** live in [`e2e/`](e2e/), a self-contained npm project deliberately outside the pnpm workspace (it needs a live site, so per-package CI must not run it). It runs nightly on TeamCity against a staging site, and can run against a local env. See [`e2e/AGENTS.md`](e2e/AGENTS.md).
 
 ## Local environment
 
-**Services** — `wordpress` (`newspack_dev`, Apache + PHP), `db` (MariaDB 11.8.6), `mailpit` (http://localhost:8025), `adminer` (http://localhost:8088). Memcached object cache and Batcache page cache are enabled. Xdebug is on port 9003 with IDE key `DOCKERDEBUG`, mapping `/newspack-plugins/<project>` to `plugins/<project>`.
+**Services** — `wordpress` (`newspack_dev`, Apache + PHP), `proxy` (`newspack_proxy`, Traefik, the only container that publishes ports 80 and 443), `db` (MariaDB 11.8.6), `mailpit` (http://localhost:8025), `adminer` (http://localhost:8088). Memcached object cache and Batcache page cache are enabled. Xdebug is on port 9003 with IDE key `DOCKERDEBUG`, mapping `/newspack-plugins/<project>` to `plugins/<project>`.
 
 **`custom-redirects.php`**: when present in a site's root it runs before WordPress on every request, as in production. The env wires this via PHP's `auto_prepend_file` (`config/php.ini` → `bin/auto-prepend.php`) for `html/`, additional sites and each env's `html/`, for web requests and for `wp` run from the site root. Baked into the image, so it takes effect after `./build-image.sh`.
 
@@ -158,12 +167,14 @@ n env up <name> [--build]     # or --all
 n setup --env <name> --yes
 n env down|destroy <name>
 n env list [--porcelain]
+n env which [name] [--porcelain]   # Env serving the current worktree
 n env cleanup                 # Interactive bulk cleanup
+n env cleanup --stale[=DAYS] [--yes]   # Only stopped envs: worktrees gone, PR merged, or unused; deletes only merged branches
 ```
 
-- Reachable at `https://<name>.test` (mkcert HTTPS) on its own loopback IP. `n start` pre-creates the aliases so envs can be created without sudo; `./bin/setup-networking.sh` removes the remaining password prompts.
+- Reachable at `https://<name>.test` (mkcert HTTPS). One proxy container (`newspack_proxy`) listens on ports 80 and 443 for every site and routes by hostname, passing TLS through to the env, so any number of envs run next to the main site. An env needs only an `/etc/hosts` entry pointing at `127.0.0.1`; `./bin/setup-networking.sh` lets `n` add it without a password prompt.
 - Own database (`wordpress_<name>`), own `WP_CACHE_KEY_SALT`, own `envs/<name>/html/`.
-- Worktrees override individual plugins while the rest are shared. Monorepo worktrees live in `worktrees/<branch>/`; standalone `repos/` worktrees in `worktrees-repos/<name>/<branch>/`, mounted over just that path so other envs keep the base checkout. Destroying a monorepo worktree deletes its branch; a `repos/` worktree keeps it.
+- Worktrees override individual plugins while the rest are shared. Monorepo worktrees live in `worktrees/<branch>/`; standalone `repos/` worktrees in `worktrees-repos/<name>/<branch>/`, mounted over just that path so other envs keep the base checkout. Destroying a monorepo worktree deletes its branch unless you pass `--keep-branch`; a `repos/` worktree keeps it.
 - All env containers share the `newspack_envs` bridge network with their domain as a DNS alias, so they can reach each other (hub/node setups).
 - `n env destroy` removes the container, DB, html dir, hosts entry and worktrees.
 

@@ -21,9 +21,29 @@ final class Core {
 		\add_action( 'after_setup_theme', [ __CLASS__, 'theme_support' ] );
 		\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'theme_styles' ] );
 		\add_action( 'enqueue_block_assets', [ __CLASS__, 'enqueue_block_assets' ] );
+		\add_action( 'enqueue_block_editor_assets', [ __CLASS__, 'enqueue_block_editor_assets' ] );
 		\add_filter( 'body_class', [ __CLASS__, 'body_class' ] );
 		\add_filter( 'block_type_metadata', [ __CLASS__, 'block_variations' ] );
 		\add_filter( 'default_template_types', [ __CLASS__, 'register_newsletter_template_types' ] );
+		\add_filter( 'default_wp_template_part_areas', [ __CLASS__, 'register_sidebar_area' ] );
+	}
+
+	/**
+	 * Adds a Sidebar template part area, so sidebars are grouped in the Site Editor and
+	 * anything listing template parts by area (such as per-brand sidebars) can offer only sidebars.
+	 *
+	 * @param array $areas Template part areas.
+	 * @return array
+	 */
+	public static function register_sidebar_area( $areas ) {
+		$areas[] = [
+			'area'        => 'sidebar',
+			'label'       => \esc_html__( 'Sidebar', 'newspack-block-theme' ),
+			'description' => \esc_html__( 'Sidebars hold content shown next to a post, such as on the Sidebar Layout post template.', 'newspack-block-theme' ),
+			'icon'        => 'sidebar',
+			'area_tag'    => 'aside',
+		];
+		return $areas;
 	}
 
 	/**
@@ -73,6 +93,14 @@ final class Core {
 		}
 		// Enqueue editor JavaScript.
 		wp_enqueue_script( 'editor-script', get_parent_theme_file_uri( 'dist/editor.js' ), array( 'wp-blocks', 'wp-dom' ), wp_get_theme( get_template() )->get( 'Version' ), true );
+	}
+
+	/**
+	 * Enqueue styles for the editor interface, outside the canvas.
+	 */
+	public static function enqueue_block_editor_assets() {
+		$asset = require get_parent_theme_file_path( 'dist/editor.asset.php' );
+		wp_enqueue_style( 'newspack-block-theme-editor', get_parent_theme_file_uri( 'dist/editor.css' ), [], $asset['version'] );
 	}
 
 	/**

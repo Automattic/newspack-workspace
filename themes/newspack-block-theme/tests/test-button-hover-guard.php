@@ -71,18 +71,12 @@ class Test_Button_Hover_Guard extends WP_UnitTestCase {
 	 */
 	public function guard_vectors(): array {
 		return [
-			'theme.json'                  => [ 'theme.json', 95.4, 86.3, 78.9, null ],
-			'styles/01-theme-alt.json'    => [ 'styles/01-theme-alt.json', 95.4, 86.3, 78.9, null ],
-			'styles/02-arc.json'          => [ 'styles/02-arc.json', 82.2, 72.9, 65.7, null ],
-			'styles/03-arc-alt.json'      => [ 'styles/03-arc-alt.json', 82.2, 72.9, 65.7, null ],
-			'styles/04-bulletin.json'     => [ 'styles/04-bulletin.json', 76.8, 68.3, 61.7, null ],
-			'styles/05-bulletin-alt.json' => [ 'styles/05-bulletin-alt.json', 76.8, 68.3, 61.7, null ],
-			'styles/06-foundry.json'      => [ 'styles/06-foundry.json', 92.2, 82.9, 75.6, null ],
-			'styles/07-foundry-alt.json'  => [ 'styles/07-foundry-alt.json', 92.2, 82.9, 75.6, null ],
-			'styles/08-ledger.json'       => [ 'styles/08-ledger.json', 79.5, 71.6, 65.8, null ],
-			'styles/09-ledger-alt.json'   => [ 'styles/09-ledger-alt.json', 79.5, 71.6, 65.8, null ],
-			'styles/10-nocturne.json'     => [ 'styles/10-nocturne.json', 79.1, 62.8, 52.4, null ],
-			'styles/11-nocturne-alt.json' => [ 'styles/11-nocturne-alt.json', 79.1, 62.8, 52.4, null ],
+			'theme.json'              => [ 'theme.json', 95.4, 86.3, 78.9, null ],
+			'styles/01-arc.json'      => [ 'styles/01-arc.json', 82.2, 72.9, 65.7, null ],
+			'styles/02-bulletin.json' => [ 'styles/02-bulletin.json', 76.8, 68.3, 61.7, null ],
+			'styles/03-foundry.json'  => [ 'styles/03-foundry.json', 92.2, 82.9, 75.6, null ],
+			'styles/04-ledger.json'   => [ 'styles/04-ledger.json', 79.5, 71.6, 65.8, null ],
+			'styles/05-nocturne.json' => [ 'styles/05-nocturne.json', 79.1, 62.8, 52.4, null ],
 		];
 	}
 

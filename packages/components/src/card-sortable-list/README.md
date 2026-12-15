@@ -9,6 +9,7 @@ A drag-and-drop sortable list of cards, built on the `@wordpress/ui` Card. Each 
 | `disabled` | `boolean` | `false` | When `true`, all drag and button controls are disabled via `Disabled`. |
 | `items` | `DraggableItem[]` | `[]` | Array of items to render. See the `DraggableItem` shape below. |
 | `onDragCallback` | `(index: number, targetIndex: number) => void` | `() => {}` | Callback fired after a reorder completes (drag-and-drop or button move). Receives the original index and the new index. |
+| `headingLevel` | `2` \| `3` \| `4` \| `5` \| `6` | `3` | Heading level of each row title. Pass `4` when the list sits under an `h3`. |
 
 ### `DraggableItem`
 

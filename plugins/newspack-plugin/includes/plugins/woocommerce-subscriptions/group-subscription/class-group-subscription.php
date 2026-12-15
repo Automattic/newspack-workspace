@@ -43,6 +43,11 @@ class Group_Subscription {
 	const MIGRATED_TEAM_ID_META_KEY = '_newspack_migrated_team_id';
 
 	/**
+	 * Billing fields copied from the new owner when a group changes hands.
+	 */
+	private const OWNER_BILLING_FIELDS = [ 'first_name', 'last_name', 'company', 'address_1', 'address_2', 'city', 'state', 'postcode', 'country', 'email', 'phone' ];
+
+	/**
 	 * Subscription meta key holding the group's slug: a stable identifier that
 	 * downstream systems (ESP fields, CRM, segments) key readers on, so a rename
 	 * never moves a group's readers to a new identifier. Like a post slug, a
@@ -259,10 +264,20 @@ class Group_Subscription {
 	 * A group with no free seat is skipped: update_members() refuses the add, and the
 	 * reader is left out rather than pushing the group over its limit.
 	 *
+	 * The query loads only the groups whose domain list contains the reader's domain
+	 * as a substring, since this runs on a reader's request and a site can hold
+	 * thousands of groups. The substring match over-includes ("ample.test" inside
+	 * "example.test"), so each candidate is checked exactly below.
+	 *
 	 * @param \WP_User $user The reader who just verified their email address.
 	 */
 	public static function auto_join_by_email_domain( $user ) {
 		if ( ! function_exists( 'wcs_get_subscriptions' ) ) {
+			return;
+		}
+		$email  = (string) $user->user_email;
+		$domain = strtolower( substr( $email, strrpos( $email, '@' ) + 1 ) );
+		if ( '' === $domain || false === strpos( $email, '@' ) ) {
 			return;
 		}
 		$subscriptions = \wcs_get_subscriptions(
@@ -272,8 +287,8 @@ class Group_Subscription {
 				'meta_query'             => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
 					[
 						'key'     => Group_Subscription_Settings::EMAIL_DOMAINS_META_KEY,
-						'value'   => '',
-						'compare' => '!=',
+						'value'   => $domain,
+						'compare' => 'LIKE',
 					],
 				],
 			]
@@ -284,12 +299,40 @@ class Group_Subscription {
 				(int) $subscription->get_user_id() !== $user->ID
 				// Not is_group_subscription(): it reads false on My Account when WC Memberships is
 				// active, and the verification link lands there.
-				&& ! empty( Group_Subscription_Settings::get_subscription_settings( $subscription )['enabled'] )
+				&& self::is_group( $subscription )
 				&& Access_Rules::email_matches_domains( $user->user_email, $domains )
 			) {
-				self::update_members( $subscription, [ $user->ID ] );
+				self::join( $subscription, (int) $user->ID );
 			}
 		}
+	}
+
+	/**
+	 * Add a reader who joined a group themselves: by accepting an invitation, following
+	 * the invite link, or verifying an address on one of the group's email domains.
+	 * Only a reader who wasn't already a member is announced, so a replayed request
+	 * announces nothing. Adds made for a reader, by an admin, the API or a migration,
+	 * go through update_members() and are not announced.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 * @param int              $user_id      The reader joining.
+	 * @return array|\WP_Error The update_members() result.
+	 */
+	public static function join( \WC_Subscription $subscription, int $user_id ) {
+		$result = self::update_members( $subscription, [ $user_id ] );
+		if ( ! is_wp_error( $result ) && ! empty( $result['members_added'][ $user_id ] ) ) {
+			/**
+			 * Fires after a reader joins a group subscription themselves, by accepting an
+			 * invitation, following the invite link, or verifying an address on one of the
+			 * group's email domains. Not fired for members added by an admin, the API or
+			 * a migration.
+			 *
+			 * @param \WC_Subscription $subscription The group subscription joined.
+			 * @param int              $user_id      The reader who joined.
+			 */
+			\do_action( 'newspack_group_subscription_member_joined', $subscription, $user_id );
+		}
+		return $result;
 	}
 
 	/**
@@ -306,7 +349,8 @@ class Group_Subscription {
 	}
 
 	/**
-	 * Check if a subscription is a group subscription.
+	 * Check if a subscription is a group subscription: is_group(), except that it answers
+	 * false on My Account while WooCommerce Memberships is active.
 	 *
 	 * @param \WC_Subscription|int $subscription The subscription object or ID.
 	 *
@@ -317,8 +361,42 @@ class Group_Subscription {
 		if ( Memberships::is_active() && function_exists( 'is_account_page' ) && is_account_page() ) {
 			return false;
 		}
-		$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
-		return $settings['enabled'];
+		return self::is_group( $subscription );
+	}
+
+	/**
+	 * Whether a subscription is a group: group features are on and it has room for
+	 * at least two people, the owner and one more. Unlimited counts as room.
+	 *
+	 * A subscription with a single seat is the owner's own subscription, whatever its
+	 * settings say, unless someone besides the owner already holds a seat in it. That
+	 * can only happen when data reached it around the seat limit, such as a plan moved
+	 * from flat to per-seat pricing after people joined, and those people keep their
+	 * access until the group is sorted out.
+	 *
+	 * Unlike is_group_subscription(), the answer never depends on the page asking.
+	 *
+	 * @param \WC_Subscription|int $subscription The subscription object or ID.
+	 * @param array|null           $settings     The subscription's group settings, when the caller has already read them.
+	 *
+	 * @return bool
+	 */
+	public static function is_group( $subscription, ?array $settings = null ): bool {
+		$subscription = WooCommerce_Subscriptions::sanitize_subscription( $subscription );
+		if ( ! $subscription ) {
+			return false;
+		}
+		if ( null === $settings ) {
+			$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
+		}
+		if ( empty( $settings['enabled'] ) ) {
+			return false;
+		}
+		$limit = (int) ( $settings['limit'] ?? 0 );
+		if ( $limit <= 0 || $limit >= Group_Subscription_Settings::MIN_SEATS ) {
+			return true;
+		}
+		return ! empty( self::get_members( $subscription ) );
 	}
 
 	/**
@@ -386,6 +464,21 @@ class Group_Subscription {
 	public static function get_label_lower( $variant = 'singular' ) {
 		$label = self::get_label( $variant );
 		return function_exists( 'mb_strtolower' ) ? mb_strtolower( $label ) : strtolower( $label );
+	}
+
+	/**
+	 * The *GROUP_LABEL* placeholder of the group emails: its description for the email
+	 * editor, and its value, the site's own lowercase word for a group, escaped for the
+	 * email body.
+	 *
+	 * @return array{label:string,template:string,value:string}
+	 */
+	public static function get_label_placeholder(): array {
+		return [
+			'label'    => __( 'your site\'s word for a group, such as "group" or "team"', 'newspack-plugin' ),
+			'template' => '*GROUP_LABEL*',
+			'value'    => \esc_html( self::get_label_lower( 'singular' ) ),
+		];
 	}
 
 	/**
@@ -591,14 +684,219 @@ class Group_Subscription {
 	}
 
 	/**
+	 * Whether a subscription renews by charging a payment method on file.
+	 *
+	 * That payment method belongs to the owner, so a group renewing this way
+	 * cannot change owner: the new owner's group would go on charging the
+	 * previous owner's card. A manual-renewal subscription only records its
+	 * gateway, so it does not count.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 *
+	 * @return bool
+	 */
+	public static function renews_automatically( \WC_Subscription $subscription ): bool {
+		return '' !== (string) $subscription->get_payment_method() && ! $subscription->get_requires_manual_renewal();
+	}
+
+	/**
+	 * Hand a group to another reader.
+	 *
+	 * The previous owner becomes a plain member, so they keep the group's access,
+	 * unless they could not be a member at all (staff, typically): they leave the
+	 * group instead, and their seat passes to the new owner. A new owner who was a
+	 * member leaves the member list, because ownership is what includes them now.
+	 * Picking a reader from outside the group otherwise needs a free seat, also in
+	 * a group with no owner; an invitation already held by the new owner is
+	 * fulfilled by the change, so it neither counts against that seat nor survives it.
+	 *
+	 * The customer and billing details move to the new owner, on the subscription
+	 * and on any renewal order still awaiting payment, so the new owner can pay
+	 * it. Invite links the previous owner minted are re-attributed so they keep
+	 * working, and both people's ESP contacts are re-synced.
+	 *
+	 * The caller authorises the actor and checks the subscription's state.
+	 *
+	 * @param \WC_Subscription|int $subscription The subscription object or ID.
+	 * @param int                  $new_owner_id The user taking over the group.
+	 *
+	 * @return true|\WP_Error True on success.
+	 */
+	public static function change_owner( \WC_Subscription|int $subscription, int $new_owner_id ): bool|\WP_Error {
+		$subscription = WooCommerce_Subscriptions::sanitize_subscription( $subscription );
+		$label        = self::get_label_lower( 'singular' );
+		if ( ! self::is_group_subscription( $subscription ) ) {
+			return new \WP_Error(
+				'newspack_group_subscription_change_owner',
+				/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
+				sprintf( __( 'That %s could not be found.', 'newspack-plugin' ), $label ),
+				[ 'status' => 404 ]
+			);
+		}
+		if ( self::renews_automatically( $subscription ) ) {
+			return new \WP_Error(
+				'newspack_group_subscription_change_owner',
+				sprintf(
+					/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
+					__( 'This %s renews from the owner\'s payment method, so its owner can\'t be changed here.', 'newspack-plugin' ),
+					$label
+				),
+				[ 'status' => 409 ]
+			);
+		}
+		$previous_owner_id = (int) $subscription->get_user_id();
+		$previous_owner    = $previous_owner_id ? \get_userdata( $previous_owner_id ) : false;
+		$new_owner         = \get_userdata( $new_owner_id );
+		if ( ! $new_owner || $new_owner_id === $previous_owner_id || ! self::is_eligible_member( $new_owner ) ) {
+			return new \WP_Error(
+				'newspack_group_subscription_change_owner',
+				__( 'Only a reader who is not already the owner can become the owner.', 'newspack-plugin' ),
+				[ 'status' => 400 ]
+			);
+		}
+
+		$subscription_id = $subscription->get_id();
+		$members         = array_map( 'intval', self::get_members( $subscription ) );
+		$was_member      = in_array( $new_owner_id, $members, true );
+		$new_owner_email = strtolower( $new_owner->user_email );
+		$has_invite      = (bool) array_filter(
+			Group_Subscription_Invite::get_invites( $subscription, false ),
+			fn( $invite ) => strtolower( (string) ( $invite['email'] ?? '' ) ) === $new_owner_email
+		);
+		$previous_joins  = $previous_owner && self::is_eligible_member( $previous_owner );
+		// The owner's seat passes to the new owner only when a previous owner leaves
+		// it: one who can't be a member, or whose account is gone. A group with no
+		// owner at all has no such seat, so an outsider still needs a free one.
+		$owner_seat_free = $previous_owner_id && ! $previous_joins;
+		$capacity        = self::get_member_capacity( $subscription );
+		if ( ! $owner_seat_free && ! $was_member && ! $has_invite && null !== $capacity && Group_Subscription_API::reserved_seats( $subscription ) >= $capacity ) {
+			return new \WP_Error(
+				'newspack_group_subscription_change_owner',
+				sprintf(
+					/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
+					__( 'This %s has no free seat. Raise the seat limit, or choose a current member as the new owner.', 'newspack-plugin' ),
+					$label
+				),
+				[ 'status' => 409 ]
+			);
+		}
+
+		// Renewal invoices go to the billing contact. The new owner's saved address
+		// replaces the previous owner's, with their account email and name standing
+		// in when they have none. A saved email WooCommerce would refuse counts as
+		// none, so a stale address does not block the change.
+		$fallbacks = [
+			'first_name' => $new_owner->first_name,
+			'last_name'  => $new_owner->last_name,
+			'email'      => $new_owner->user_email,
+		];
+		$billing   = [];
+		foreach ( self::OWNER_BILLING_FIELDS as $field ) {
+			$value = (string) \get_user_meta( $new_owner_id, 'billing_' . $field, true );
+			if ( 'email' === $field && ! \is_email( $value ) ) {
+				$value = '';
+			}
+			$billing[ $field ] = '' !== $value ? $value : (string) ( $fallbacks[ $field ] ?? '' );
+		}
+		// An unpaid renewal order is checked out by its customer, so it moves too.
+		// Paid orders are history and stay with whoever paid them.
+		$unpaid_renewals = array_filter(
+			(array) $subscription->get_related_orders( 'all', 'renewal' ),
+			fn( $order ) => is_object( $order ) && $order->needs_payment()
+		);
+
+		// Everything is changed in memory first: a WooCommerce setter refuses
+		// invalid data by throwing, and nothing may be written by then.
+		try {
+			// A manual-renewal group can still record the previous owner's gateway,
+			// and so can its unpaid renewal orders. Clearing it stops the new owner
+			// switching auto-renewal back on against a payment method that is not
+			// theirs, and stops a pending payment retry, which charges the gateway
+			// named on the order, from billing the previous owner for it.
+			foreach ( array_merge( [ $subscription ], $unpaid_renewals ) as $order ) {
+				$order->set_customer_id( $new_owner_id );
+				foreach ( $billing as $field => $value ) {
+					$order->{ 'set_billing_' . $field }( $value );
+				}
+				if ( '' !== (string) $order->get_payment_method() ) {
+					$order->set_payment_method( '' );
+				}
+			}
+		} catch ( \WC_Data_Exception $e ) {
+			return new \WP_Error( 'newspack_group_subscription_change_owner', $e->getMessage(), [ 'status' => 400 ] );
+		}
+		Group_Subscription_Invite::reassign_link_invites( $subscription, $previous_owner_id, $new_owner_id );
+		$subscription->add_order_note(
+			sprintf(
+				/* translators: 1: singular group label (e.g. "Group", "Team"), 2: previous owner's email address, 3: new owner's email address. */
+				__( '%1$s owner changed from %2$s to %3$s.', 'newspack-plugin' ),
+				self::get_label( 'singular' ),
+				$previous_owner ? $previous_owner->user_email : '—',
+				$new_owner->user_email
+			),
+			0,
+			true
+		);
+		$subscription->save();
+
+		// The previous owner joins as a plain member. An ownerless group, one whose
+		// owner account is gone, or one whose owner can't be a member has nobody to move.
+		// This runs before the renewal orders are saved, so a failing order save
+		// cannot leave the previous owner with no place in the group.
+		$previous_owner_joined = $previous_joins && ! in_array( $previous_owner_id, $members, true );
+		if ( $previous_owner_joined ) {
+			\add_user_meta( $previous_owner_id, self::GROUP_SUBSCRIPTION_USER_META_KEY, $subscription_id );
+			\update_user_meta( $previous_owner_id, self::get_member_joined_meta_key( $subscription_id ), time() );
+		}
+		// The owner is in the group by owning it, not as a member or a manager, so
+		// those records would describe a role they no longer hold.
+		\delete_user_meta( $new_owner_id, self::GROUP_SUBSCRIPTION_USER_META_KEY, $subscription_id );
+		\delete_user_meta( $new_owner_id, self::get_member_joined_meta_key( $subscription_id ) );
+		\delete_user_meta( $new_owner_id, self::GROUP_SUBSCRIPTION_MANAGER_USER_META_KEY, $subscription_id );
+		self::reset_cache();
+		if ( $previous_owner ) {
+			self::announce_memberships_changed( $previous_owner_id, $previous_owner_joined ? [ $subscription_id ] : [], [] );
+		}
+		self::announce_memberships_changed( $new_owner_id, [], $was_member ? [ $subscription_id ] : [] );
+
+		foreach ( $unpaid_renewals as $order ) {
+			$order->save();
+		}
+		if ( $has_invite ) {
+			$cancelled = Group_Subscription_Invite::cancel_invite( $subscription, $new_owner->user_email );
+			if ( \is_wp_error( $cancelled ) ) {
+				// Not fatal, since the owner changed, but the stale invite still holds a seat.
+				\do_action(
+					'newspack_log',
+					'newspack_group_subscription_invite_cancel_failed',
+					$cancelled->get_error_message(),
+					[
+						'type' => 'error',
+						'data' => [
+							'subscription_id' => $subscription_id,
+							'member_ids'      => [ $new_owner_id ],
+						],
+					]
+				);
+			}
+		}
+		// Subscription-derived contact fields read the customer's subscriptions,
+		// which just changed for both people, and no status hook fires to sync them.
+		foreach ( array_filter( [ $previous_owner_id, $new_owner_id ] ) as $user_id ) {
+			Reader_Activation\Contact_Sync::schedule_sync( $user_id, sprintf( 'Group subscription %d changed owner.', $subscription_id ), 0 );
+		}
+		return true;
+	}
+
+	/**
 	 * Get the group subscriptions a user manages.
 	 *
 	 * The reverse of `get_managers()`: a user manages a group either by owning
 	 * its subscription or by having been promoted to manager of a group they're
-	 * a member of. Owned subscriptions are filtered to group-enabled subs the
+	 * a member of. Owned subscriptions are filtered to groups (see is_group()) the
 	 * user actually owns (gifted subs where they're only the recipient are
 	 * excluded); manager-of subscriptions are read from the user's own manager
-	 * meta and filtered to group-enabled subs.
+	 * meta and filtered the same way.
 	 *
 	 * @param int  $user_id  The user ID.
 	 * @param bool $ids_only If true, return only subscription IDs instead of objects.
@@ -626,8 +924,7 @@ class Group_Subscription {
 			if ( (int) $sub->get_customer_id() !== $user_id ) {
 				continue;
 			}
-			$settings = Group_Subscription_Settings::get_subscription_settings( $sub );
-			if ( empty( $settings['enabled'] ) ) {
+			if ( ! self::is_group( $sub ) ) {
 				continue;
 			}
 			$managed[] = $ids_only ? $sub->get_id() : $sub;
@@ -650,8 +947,7 @@ class Group_Subscription {
 			if ( ! $sub instanceof \WC_Subscription ) {
 				continue;
 			}
-			$settings = Group_Subscription_Settings::get_subscription_settings( $sub );
-			if ( empty( $settings['enabled'] ) ) {
+			if ( ! self::is_group( $sub ) ) {
 				continue;
 			}
 			$managed[]  = $ids_only ? $sub->get_id() : $sub;
@@ -980,19 +1276,21 @@ class Group_Subscription {
 	/**
 	 * Announce that a reader joined or left group subscriptions. Every write of the
 	 * membership user meta calls this, so integrations listen here instead of
-	 * watching the meta.
+	 * watching the meta. A change of owner announces both people, with empty ID
+	 * lists for whoever's membership meta did not change, because becoming or
+	 * ceasing to be the owner changes their standing in the group all the same.
 	 *
 	 * @param int   $user_id     The reader.
-	 * @param int[] $added_ids   Subscription IDs of the groups they joined.
-	 * @param int[] $removed_ids Subscription IDs of the groups they left.
+	 * @param int[] $added_ids   Subscription IDs of groups that gained their membership record.
+	 * @param int[] $removed_ids Subscription IDs of groups that lost their membership record. An owner holds no such record, so a member who becomes owner is listed here while staying in the group.
 	 */
 	public static function announce_memberships_changed( int $user_id, array $added_ids, array $removed_ids ): void {
 		/**
 		 * Fires after a reader joins or leaves group subscriptions.
 		 *
 		 * @param int   $user_id     The reader.
-		 * @param int[] $added_ids   Subscription IDs of the groups they joined.
-		 * @param int[] $removed_ids Subscription IDs of the groups they left.
+		 * @param int[] $added_ids   Subscription IDs of groups that gained their membership record.
+		 * @param int[] $removed_ids Subscription IDs of groups that lost their membership record. An owner holds no such record, so a member who becomes owner is listed here while staying in the group.
 		 */
 		\do_action( 'newspack_group_subscription_memberships_changed', $user_id, $added_ids, $removed_ids );
 	}
@@ -1122,11 +1420,10 @@ class Group_Subscription {
 			if ( ! $subscription ) {
 				continue;
 			}
-			// Check the group-enabled meta directly rather than calling self::is_group_subscription(),
-			// which has a context-dependent side effect on the My Account page when WC Memberships
-			// is active. Data-layer callers must always see the canonical state.
-			$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
-			if ( empty( $settings['enabled'] ) ) {
+			// is_group() rather than is_group_subscription(), which has a context-dependent side
+			// effect on the My Account page when WC Memberships is active. Data-layer callers must
+			// always see the canonical state.
+			if ( ! self::is_group( $subscription ) ) {
 				continue;
 			}
 			$subscriptions[] = $ids_only ? $subscription_id : $subscription;
@@ -1267,10 +1564,9 @@ class Group_Subscription {
 
 		$map = [];
 		foreach ( $candidates as $sub_id => $sub ) {
-			// Read settings once: it's the authoritative source for `enabled` and `name`,
-			// and is_group_subscription() would call this internally anyway.
+			// Read settings once: it's the authoritative source for `enabled` and `name`.
 			$settings = Group_Subscription_Settings::get_subscription_settings( $sub );
-			if ( empty( $settings['enabled'] ) ) {
+			if ( ! self::is_group( $sub, $settings ) ) {
 				continue;
 			}
 			$map[ $sub_id ] = html_entity_decode( (string) $settings['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8' );

@@ -307,37 +307,6 @@ if ( ! class_exists( 'WC_Subscriptions_Product' ) ) {
 	}
 }
 
-if ( ! class_exists( 'WC_Subscription' ) ) {
-	/**
-	 * Minimal subscription stub. A subscription created by hand in wp-admin has
-	 * no parent order, so get_parent() returning false is the case under test.
-	 */
-	class WC_Subscription extends WC_Order {
-		/**
-		 * Parent order, or false when there is none.
-		 *
-		 * @var WC_Order|false
-		 */
-		private $parent;
-
-		/**
-		 * Constructor.
-		 *
-		 * @param array          $items  Line items.
-		 * @param WC_Order|false $parent Parent order, or false.
-		 * @param int            $id     Subscription ID.
-		 */
-		public function __construct( $items = [], $parent = false, $id = 901 ) {
-			parent::__construct( $id, '', $items );
-			$this->parent = $parent;
-		}
-
-		public function get_parent() {
-			return $this->parent;
-		}
-	}
-}
-
 if ( ! function_exists( 'wc_get_product' ) ) {
 	/**
 	 * Minimal wc_get_product stub.
@@ -662,8 +631,8 @@ class Newspack_Blocks_Modal_Checkout_Data_Test extends WP_UnitTestCase_Blocks {
 		$this->assertSame( '25', $data['amount'] );
 
 		// The subscription must identify itself as a subscription. Reporting its ID
-		// as order_id sends the modal to /view-order/<subscription id>, which nothing
-		// links to and which renders WCS's read-only receipt.
+		// as order_id would send the modal to /view-order/<subscription id>, which
+		// nothing links to.
 		$this->assertArrayNotHasKey( 'order_id', $data );
 		$this->assertSame( [ 901 ], $data['subscription_ids'] );
 	}
@@ -692,7 +661,7 @@ class Newspack_Blocks_Modal_Checkout_Data_Test extends WP_UnitTestCase_Blocks {
 	 * A subscription that has a parent order keeps that order's identity, even when
 	 * its product type is one the subscription_ids branch skips. A recurring
 	 * donation resolves to `donation`, so widening the parentless fallback would
-	 * silently move those readers from /view-order/ to /view-subscription/.
+	 * silently change where those readers land once checkout finishes.
 	 */
 	public function test_donation_subscription_with_a_parent_keeps_order_identity() {
 		$GLOBALS['newspack_blocks_test_products'] = [

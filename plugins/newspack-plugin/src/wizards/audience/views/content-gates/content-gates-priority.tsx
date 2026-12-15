@@ -80,7 +80,7 @@ const ContentGatesPriority = ( {
 						actions: [ { label: __( 'Undo', 'newspack-plugin' ), onClick: () => updatePriorities.current?.( oldGates ) } ],
 					} );
 				},
-				onError: ( fetchError: WpFetchError ) => {
+				onError: ( fetchError: WizardApiErrorType ) => {
 					addNotice( {
 						message: decodeEntities( fetchError.message ),
 						type: 'error',

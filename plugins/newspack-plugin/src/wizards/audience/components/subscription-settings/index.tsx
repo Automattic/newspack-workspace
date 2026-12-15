@@ -11,18 +11,30 @@ import { ToggleControl, TextareaControl, TextControl } from '@wordpress/componen
 import { Button, Grid } from '../../../../../packages/components/src';
 import { useWizardData } from '../../../../../packages/components/src/wizard/store/utils';
 import { WIZARD_STORE_NAMESPACE } from '../../../../../packages/components/src/wizard/store';
+import type { WizardsStoreSelectors } from '../../../../../packages/components/src/wizard/store';
 import WizardsSection from '../../../wizards-section';
 
 const DATA_STORE_KEY = 'newspack-audience/subscription-settings';
 
+interface SubscriptionSettingsData {
+	woocommerce_enable_subscription_confirmation?: boolean;
+	woocommerce_subscription_confirmation_text: string;
+	woocommerce_enable_terms_confirmation?: boolean;
+	woocommerce_terms_confirmation_text: string;
+	woocommerce_terms_confirmation_url: string;
+}
+
 function SubscriptionSettings() {
-	const config = useWizardData( DATA_STORE_KEY );
+	const config = useWizardData< SubscriptionSettingsData >( DATA_STORE_KEY );
 	const { updateWizardSettings, saveWizardSettings } = useDispatch( WIZARD_STORE_NAMESPACE );
-	const isQuietLoading = useSelect( ( select: any ) => select( WIZARD_STORE_NAMESPACE ).isQuietLoading() ?? false, [] );
+	const isQuietLoading = useSelect(
+		( select: ( store: string ) => WizardsStoreSelectors ) => select( WIZARD_STORE_NAMESPACE ).isQuietLoading() ?? false,
+		[]
+	);
 
 	// Toggle between the Subscription confirmation and Terms & Conditions confirmation.
 	// Only one can be enabled at a time.
-	const onChange = ( value: any, key: string ) => {
+	const onChange = ( value: unknown, key: string ) => {
 		// If enabling Subscription confirmation, disable terms confirmation.
 		if ( key === 'woocommerce_enable_subscription_confirmation' && value ) {
 			updateWizardSettings( {

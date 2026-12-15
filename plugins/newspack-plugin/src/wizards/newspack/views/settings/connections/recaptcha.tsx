@@ -33,7 +33,8 @@ type RecaptchaDependsOn = Partial< Record< keyof RecaptchaData, string > >;
 const fieldValidationMap = new Map<
 	keyof Omit< RecaptchaData, 'use_captcha' >,
 	{
-		callback: ( value: any, version?: RecaptchaVersions ) => string;
+		// Reads the field it validates from the full settings, so each callback sees that field's own type.
+		callback: ( settings: RecaptchaData ) => string;
 		dependsOn?: RecaptchaDependsOn;
 	}
 >( [
@@ -41,7 +42,7 @@ const fieldValidationMap = new Map<
 		'credentials',
 		{
 			dependsOn: { version: 'v3' },
-			callback: ( credentials: RecaptchaData[ 'credentials' ], version = 'v3' ) => {
+			callback: ( { credentials, version = 'v3' } ) => {
 				if ( ! credentials[ version ].site_key ) {
 					return ERROR_MESSAGES.RECAPTCHA.SITE_KEY_EMPTY;
 				}
@@ -56,8 +57,8 @@ const fieldValidationMap = new Map<
 		'threshold',
 		{
 			dependsOn: { version: 'v3' },
-			callback: value => {
-				const threshold = parseFloat( value || '0' );
+			callback: settings => {
+				const threshold = parseFloat( settings.threshold || '0' );
 				if ( threshold < 0.1 ) {
 					return ERROR_MESSAGES.RECAPTCHA.THRESHOLD_INVALID_MIN;
 				}
@@ -110,7 +111,7 @@ function Recaptcha() {
 						continue;
 					}
 				}
-				const validationError = validate.callback( settingsToUpdate[ field ], settingsToUpdate.version );
+				const validationError = validate.callback( settingsToUpdate );
 				if ( validationError ) {
 					setError( new WizardError( validationError, field ) );
 					return;

@@ -4,5 +4,8 @@
 		"src",
 		"includes/blocks",
 		"node_modules/newspack-scripts/types"
-	]
+	],
+	"compilerOptions": {
+		"allowJs": false
+	}
 }

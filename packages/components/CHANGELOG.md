@@ -1,3 +1,89 @@
+## newspack-components [4.14.1](https://github.com/Automattic/newspack-workspace/compare/newspack-components@4.14.0...newspack-components@4.14.1) (2026-12-07)
+
+
+### Dependencies
+
+* **newspack-icons:** upgraded to 1.5.1
+* **newspack-motion:** upgraded to 1.0.0
+* **newspack-scripts:** upgraded to 5.13.0
+
+# newspack-components [4.14.0](https://github.com/Automattic/newspack-workspace/compare/newspack-components@4.13.0...newspack-components@4.14.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* **audience:** tidy plan, pricing and group lists (DSGNEWS-281) ([#1542](https://github.com/Automattic/newspack-workspace/issues/1542)) ([7eab7dc](https://github.com/Automattic/newspack-workspace/commit/7eab7dc1bb896d20ca275b11af209bda000a7f50))
+* **components:** keep wizard links working after lazy load ([#1602](https://github.com/Automattic/newspack-workspace/issues/1602)) ([59b135f](https://github.com/Automattic/newspack-workspace/commit/59b135fb5d15a1eda425277a429c17b361a2ef5f))
+* **components:** name the back arrow for screen readers ([#1457](https://github.com/Automattic/newspack-workspace/issues/1457)) ([0ef4a83](https://github.com/Automattic/newspack-workspace/commit/0ef4a83484f2bc61eea99da9f114cdbd83c38170))
+* **components:** show Pending in neutral grey ([#1524](https://github.com/Automattic/newspack-workspace/issues/1524)) ([fd9397d](https://github.com/Automattic/newspack-workspace/commit/fd9397d0d788ef96c2a415e07bf21187b045a29a))
+* **components:** stop hiding dropdown menus while a modal is open ([#1485](https://github.com/Automattic/newspack-workspace/issues/1485)) ([0ba9390](https://github.com/Automattic/newspack-workspace/commit/0ba9390896457122d6392ba11073652fb754bdda))
+* **components:** tint and weight outline icons in icon badges ([#1578](https://github.com/Automattic/newspack-workspace/issues/1578)) ([e3e2c6f](https://github.com/Automattic/newspack-workspace/commit/e3e2c6fbbd347c50690c5278778b2bcdfb82fca7))
+* follow the site's date and time settings in lists (DSGNEWS-281) ([#1543](https://github.com/Automattic/newspack-workspace/issues/1543)) ([6d9048d](https://github.com/Automattic/newspack-workspace/commit/6d9048dfd1822565ebd7f7bfe03cc73c88ac85a9))
+* **icons:** update @wordpress/icons to 20 (DSGNEWS-286) ([#1583](https://github.com/Automattic/newspack-workspace/issues/1583)) ([26d53ce](https://github.com/Automattic/newspack-workspace/commit/26d53cee56e517dd1a25b235b09407b87a180744))
+* make admin list columns readable and aligned (DSGNEWS-277) ([#1528](https://github.com/Automattic/newspack-workspace/issues/1528)) ([d006970](https://github.com/Automattic/newspack-workspace/commit/d0069702e08c1fe6412fcfe995985633685d11f9))
+* pick text on brand colors by APCA (DSGNEWS-270) ([#1486](https://github.com/Automattic/newspack-workspace/issues/1486)) ([9757cb1](https://github.com/Automattic/newspack-workspace/commit/9757cb16dc543539816106d917b4fc099216e835))
+* polish Audience, Campaigns and Story Budget lists (DSGNEWS-283) ([#1558](https://github.com/Automattic/newspack-workspace/issues/1558)) ([33a8bb4](https://github.com/Automattic/newspack-workspace/commit/33a8bb4c9b0b1da033fbb6f92fe45a7c2bddce4a))
+* polish Audience, Newsletters and Story Budget lists (DSGNEWS-281) ([#1547](https://github.com/Automattic/newspack-workspace/issues/1547)) ([369defc](https://github.com/Automattic/newspack-workspace/commit/369defc86fdc24ae00ae4763b5d54ecdccf7c4a8))
+* restore the Components Demo page without its empty state demo ([#1586](https://github.com/Automattic/newspack-workspace/issues/1586)) ([7bed15b](https://github.com/Automattic/newspack-workspace/commit/7bed15b56fda4c7b605c6f79fe08cac57806ea67))
+* tidy list counts, columns and Story Budget (DSGNEWS-281) ([#1546](https://github.com/Automattic/newspack-workspace/issues/1546)) ([6f096d8](https://github.com/Automattic/newspack-workspace/commit/6f096d832e730b462240e2f82b55938b4d85c402))
+* tidy names, toggles and dates in admin lists (DSGNEWS-281) ([#1544](https://github.com/Automattic/newspack-workspace/issues/1544)) ([7b42b76](https://github.com/Automattic/newspack-workspace/commit/7b42b768dffe0d5b3bcbd5bc8cbb2ba5df1bf008))
+
+
+### Features
+
+* **audience:** link segment and gate titles to their editors ([#1468](https://github.com/Automattic/newspack-workspace/issues/1468)) ([27407f7](https://github.com/Automattic/newspack-workspace/commit/27407f74243a4c2bc9b1a6604ba22a8f5ffad25e))
+* **audience:** open Segment and Gate Priority from the toolbar ([#1467](https://github.com/Automattic/newspack-workspace/issues/1467)) ([11e1aca](https://github.com/Automattic/newspack-workspace/commit/11e1acad57b3143e113b3b82800b57dbc8ac1d03))
+* **audience:** redesign the Segments screens ([#1456](https://github.com/Automattic/newspack-workspace/issues/1456)) ([d12fc80](https://github.com/Automattic/newspack-workspace/commit/d12fc804af6848966dc998c52f4d3a147aef199c))
+* **audience:** state badges and a card layout for groups (DSGNEWS-281) ([#1541](https://github.com/Automattic/newspack-workspace/issues/1541)) ([b56d369](https://github.com/Automattic/newspack-workspace/commit/b56d36935e912bc32b94a6c7a1cc3ac79f86f677))
+* **block-theme:** move the theme onto the shared motion (DSGNEWS-262) ([#1472](https://github.com/Automattic/newspack-workspace/issues/1472)) ([d866a53](https://github.com/Automattic/newspack-workspace/commit/d866a5319dcd0b5ce466851902c6a675fd719d58))
+* **components:** add SplitSection for two-column sections (DSGNEWS-290) ([#1642](https://github.com/Automattic/newspack-workspace/issues/1642)) ([a672bb5](https://github.com/Automattic/newspack-workspace/commit/a672bb5e5650a614134ca9d6c9bcf3fd9589c670))
+* **components:** add StatCard note, description, unit and flat delta ([#1469](https://github.com/Automattic/newspack-workspace/issues/1469)) ([96840f5](https://github.com/Automattic/newspack-workspace/commit/96840f54bcd92b9370f1d2d30464fc69a52a4044))
+* **components:** color-coded statuses and consistent admin list layouts ([#1517](https://github.com/Automattic/newspack-workspace/issues/1517)) ([8bc4be8](https://github.com/Automattic/newspack-workspace/commit/8bc4be82b7e3879e2cd232f85dc6f7d82a2a6e60))
+* **content-gate:** add Theme style to subscribe banners (DSGNEWS-274) ([#1495](https://github.com/Automattic/newspack-workspace/issues/1495)) ([4fe2ef6](https://github.com/Automattic/newspack-workspace/commit/4fe2ef6fd47fc5c785b91cbfb6c7a6e847086172))
+* move every DataViews list to version 22 (DSGNEWS-277) ([#1526](https://github.com/Automattic/newspack-workspace/issues/1526)) ([ace5e85](https://github.com/Automattic/newspack-workspace/commit/ace5e85ac1cfa27b917526fba7df7f5d5c6b069d))
+* **newspack-ui:** follow the block theme's Global Styles (DSGNEWS-248) ([#1556](https://github.com/Automattic/newspack-workspace/issues/1556)) ([1deb884](https://github.com/Automattic/newspack-workspace/commit/1deb88404548b1dc5fa32813372917d2f8d5aa44))
+* **setup:** rework the setup wizard (DSGNEWS-265) ([#1477](https://github.com/Automattic/newspack-workspace/issues/1477)) ([63a0c21](https://github.com/Automattic/newspack-workspace/commit/63a0c21e0a430bdbbec9de326c2ae945bfd31ff3))
+* show list filters as inline chips (DSGNEWS-253) ([#1519](https://github.com/Automattic/newspack-workspace/issues/1519)) ([caf42c1](https://github.com/Automattic/newspack-workspace/commit/caf42c1b3109324886460b0deb39fdb8298f4227))
+
+
+### Dependencies
+
+* **newspack-icons:** upgraded to 1.5.0
+* **newspack-motion:** upgraded to 1.0.0
+* **newspack-scripts:** upgraded to 5.13.0
+
+# newspack-components [4.13.0](https://github.com/Automattic/newspack-workspace/compare/newspack-components@4.12.2...newspack-components@4.13.0) (2026-11-23)
+
+
+### Bug Fixes
+
+* **components:** tighten the gap below the page header on mobile ([#1323](https://github.com/Automattic/newspack-workspace/issues/1323)) ([153e91e](https://github.com/Automattic/newspack-workspace/commit/153e91efb00c49516f2740a8197253c9ebe330ed))
+
+
+### Features
+
+* **components:** fit the mobile page header on one row (DSGNEWS-241) ([#1326](https://github.com/Automattic/newspack-workspace/issues/1326)) ([fc9ac34](https://github.com/Automattic/newspack-workspace/commit/fc9ac349bfe3a2c11636490b9f512ec8c95f1b2d))
+* **subscribers:** show subscriptions held on other network sites ([#1403](https://github.com/Automattic/newspack-workspace/issues/1403)) ([a43fb97](https://github.com/Automattic/newspack-workspace/commit/a43fb97e5e2ae90ec5789dc731824d5941f96792))
+
+
+### Dependencies
+
+* **newspack-icons:** upgraded to 1.4.0
+
+## newspack-components [4.12.2](https://github.com/Automattic/newspack-workspace/compare/newspack-components@4.12.1...newspack-components@4.12.2) (2026-11-19)
+
+
+### Bug Fixes
+
+* **audience:** let store staff use Audience > Subscriptions (NPPD-2619, [#1599](https://github.com/Automattic/newspack-workspace/issues/1599)) ([807e24b](https://github.com/Automattic/newspack-workspace/commit/807e24bebb012f40eeea5b6b3b241fe7792bc6ab))
+
+## newspack-components [4.12.1](https://github.com/Automattic/newspack-workspace/compare/newspack-components@4.12.0...newspack-components@4.12.1) (2026-11-10)
+
+
+### Bug Fixes
+
+* **components:** stop hiding dropdowns while a modal is open ([#1557](https://github.com/Automattic/newspack-workspace/issues/1557)) ([0b71695](https://github.com/Automattic/newspack-workspace/commit/0b716959963723c62ed6cfa12903b1f7c5b2c276))
+
 # newspack-components [4.12.0](https://github.com/Automattic/newspack-workspace/compare/newspack-components@4.11.0...newspack-components@4.12.0) (2026-10-26)
 
 

@@ -5,6 +5,7 @@
  * @package Newspack\Tests
  */
 
+use Newspack\Data_Events\Connectors\Contact_Sync_Connector;
 use Newspack\WooCommerce_Connection;
 use Newspack\WooCommerce_Subscriptions_Gifting;
 
@@ -23,6 +24,13 @@ require_once NEWSPACK_ABSPATH . 'tests/mocks/wcsg-recipient-addresses-mock.php';
 class Newspack_Test_Subscriptions_Gifting extends WP_UnitTestCase {
 
 	/**
+	 * Each newspack_subscription_readers_changed call, as [ user IDs, subscription ID ].
+	 *
+	 * @var array[]
+	 */
+	private $announced = [];
+
+	/**
 	 * Reset the gift and subscription stores so one test's data never leaks into the next.
 	 */
 	public function set_up() {
@@ -30,6 +38,15 @@ class Newspack_Test_Subscriptions_Gifting extends WP_UnitTestCase {
 		global $subscriptions_database;
 		$subscriptions_database  = [];
 		WCS_Gifting::$recipients = [];
+		$this->announced         = [];
+		add_action(
+			'newspack_subscription_readers_changed',
+			function ( $user_ids, $subscription ) {
+				$this->announced[] = [ $user_ids, $subscription->get_id() ];
+			},
+			10,
+			2
+		);
 	}
 
 	/**
@@ -154,5 +171,95 @@ class Newspack_Test_Subscriptions_Gifting extends WP_UnitTestCase {
 
 		$this->assertSame( 0, WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ), 'A missing recipient user is not a recipient.' );
 		$this->assertSame( $purchaser_id, WooCommerce_Subscriptions_Gifting::get_holder_id( $subscription ), 'The purchaser holds the subscription when the recipient is gone.' );
+	}
+
+	/**
+	 * Recipient changes WCS reports, as [ previous recipient, new recipient, readers announced ].
+	 *
+	 * @return array[]
+	 */
+	public function data_recipient_changes() {
+		return [
+			'reassigned'      => [ 'old', 'new', [ 'new', 'old' ] ],
+			'first recipient' => [ '', 'new', [ 'new', 'buyer' ] ],
+			'unchanged'       => [ 'old', 'old', [] ],
+		];
+	}
+
+	/**
+	 * A change of recipient announces the new holder and the previous one, who is the
+	 * buyer when the gift had no recipient. WCS fires its hook on every save of a gift,
+	 * so an unchanged recipient announces nothing.
+	 *
+	 * @dataProvider data_recipient_changes
+	 *
+	 * @param string   $old      Previous recipient's key, '' for none.
+	 * @param string   $new      New recipient's key.
+	 * @param string[] $expected Keys of the readers announced.
+	 */
+	public function test_recipient_change_announces_both_holders( $old, $new, $expected ) {
+		$ids          = [
+			''      => 0,
+			'buyer' => $this->factory()->user->create(),
+			'old'   => $this->factory()->user->create(),
+			'new'   => $this->factory()->user->create(),
+		];
+		$subscription = $this->create_gift( $ids['buyer'], $ids[ $new ] );
+
+		do_action( 'woocommerce_subscriptions_gifting_recipient_changed', $subscription, $ids[ $new ], $ids[ $old ] );
+
+		$announced = array_map( fn( $key ) => $ids[ $key ], $expected );
+		$this->assertSame( $announced ? [ [ $announced, $subscription->get_id() ] ] : [], $this->announced );
+	}
+
+	/**
+	 * Ways WCS removes a gift's recipient without its recipient-changed hook, as
+	 * [ how, whether the recipient is removed ].
+	 *
+	 * @return array[]
+	 */
+	public function data_silent_recipient_clears() {
+		return [
+			'cleared on the edit screen' => [ 'edit', true ],
+			'kept on the edit screen'    => [ 'edit', false ],
+			'recipient deleted'          => [ 'recipient', true ],
+			'buyer deleted'              => [ 'buyer', true ],
+		];
+	}
+
+	/**
+	 * WCS removes a gift's recipient with no hook when an admin clears it on the edit
+	 * screen and when either reader is deleted, so the previous recipient and the buyer
+	 * are announced. A gift without a recipient account has nothing to announce.
+	 *
+	 * @dataProvider data_silent_recipient_clears
+	 *
+	 * @param string $how     The edit screen, or which reader is deleted.
+	 * @param bool   $removed Whether WCS removes the recipient.
+	 */
+	public function test_silent_recipient_clear_announces_previous_recipient_and_buyer( $how, $removed ) {
+		$buyer_id     = $this->factory()->user->create();
+		$recipient_id = $this->factory()->user->create();
+		$gift         = $this->create_gift( $buyer_id, $recipient_id );
+		$this->create_gift( $buyer_id, 0 );
+		// Stands in for WCS's own save (priority 50) or trash_users_subscriptions() (priority 10).
+		$wcs_clear = function () use ( $gift, $removed ) {
+			if ( $removed ) {
+				unset( WCS_Gifting::$recipients[ $gift->get_id() ] );
+			}
+		};
+
+		if ( 'edit' === $how ) {
+			add_action( 'woocommerce_process_shop_order_meta', $wcs_clear, 50 );
+			do_action( 'woocommerce_process_shop_order_meta', $gift->get_id(), $gift );
+		} else {
+			require_once ABSPATH . 'wp-admin/includes/user.php';
+			// The ESP snapshot reads the gift as an order, which the subscription mock can't stand in for.
+			remove_action( 'delete_user', [ Contact_Sync_Connector::class, 'store_user_data_before_deletion' ], 5 );
+			add_action( 'delete_user', $wcs_clear, 10 );
+			wp_delete_user( 'buyer' === $how ? $buyer_id : $recipient_id );
+		}
+
+		$this->assertSame( $removed ? [ [ [ $buyer_id, $recipient_id ], $gift->get_id() ] ] : [], $this->announced );
 	}
 }

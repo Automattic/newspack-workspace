@@ -211,10 +211,10 @@ class Setup_Wizard extends Wizard {
 		$required_plugins_slugs = [
 			'akismet',
 			'jetpack',
-			'pwa',
 			'wordpress-seo',
 			'google-site-kit',
 			'newspack-blocks',
+			// newspack-content-blocks joins this list in the release that removes newspack-blocks.
 			'newspack-newsletters',
 			'newspack-theme',
 		];
@@ -317,10 +317,13 @@ class Setup_Wizard extends Wizard {
 	/**
 	 * Set up initial theme mods
 	 *
-	 * @return WP_REST_Response containing info.
+	 * @return WP_REST_Response|WP_Error containing info, or an error if the theme could not be installed.
 	 */
 	public function api_starter_content_theme() {
 		$status = Starter_Content::initialize_theme();
+		if ( is_wp_error( $status ) ) {
+			return $status;
+		}
 		return rest_ensure_response( [ 'status' => $status ] );
 	}
 
@@ -430,8 +433,8 @@ class Setup_Wizard extends Wizard {
 			}
 		}
 
-		// Append PWA display mode option.
-		$theme_mods['pwa_display_mode'] = get_option( 'newspack_pwa_display_mode', 'minimal-ui' );
+		// Web app display mode is an option, not a theme mod, so the manifest keeps it when the theme changes.
+		$theme_mods['pwa_display_mode'] = Web_App_Manifest::get_display_mode();
 
 		// Append post content fallback image option.
 		$theme_mods['post_content_fallback_image'] = get_option( Default_Image::OPTION_NAME, null );
@@ -452,8 +455,7 @@ class Setup_Wizard extends Wizard {
 				'theme_mods'        => $theme_mods,
 				'homepage_patterns' => Starter_Content::get_homepage_patterns(),
 				'etc'               => [
-					'post_count'     => wp_count_posts()->publish,
-					'has_pwa_plugin' => defined( 'PWA_PLUGIN_FILE' ),
+					'post_count' => wp_count_posts()->publish,
 				],
 			]
 		);
@@ -463,12 +465,16 @@ class Setup_Wizard extends Wizard {
 	 * Update theme
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
-	 * @return WP_REST_Response containing info.
+	 * @return WP_REST_Response|WP_Error containing info, or an error if the theme could not be installed.
 	 */
 	public function api_update_theme_with_mods( $request ) {
 		// Set theme before updating theme mods, since a theme might be setting theme mod defaults.
-		$theme = $request['theme'];
-		Theme_Manager::install_activate_theme( $theme );
+		$theme  = $request['theme'];
+		$result = Theme_Manager::install_activate_theme( $theme );
+		// Don't switch to a theme that isn't installed, or the site is left without a working theme.
+		if ( is_wp_error( $result ) && ! empty( $theme ) && ! wp_get_theme( $theme )->exists() ) {
+			return $result;
+		}
 		// If the theme has to be installed, the set_theme_mod calls below will – for some reason – have no effect
 		// If there's a switch_theme call here, even though it's already called in Theme_Manager::install_activate_theme,
 		// correct mods will be saved.
@@ -515,7 +521,7 @@ class Setup_Wizard extends Wizard {
 				continue;
 			}
 
-			// PWA display mode is an option, not a theme mod.
+			// Web app display mode is an option, not a theme mod.
 			if ( 'pwa_display_mode' === $key ) {
 				update_option( 'newspack_pwa_display_mode', $value );
 				continue;
@@ -722,6 +728,10 @@ class Setup_Wizard extends Wizard {
 	 * @param array $theme_mods An array of theme mods.
 	 */
 	public function sanitize_theme_mods( $theme_mods ) {
+		// PWA passes the stored display mode straight into its manifest, so only a mode a manifest can declare is saved.
+		if ( is_array( $theme_mods ) && array_key_exists( 'pwa_display_mode', $theme_mods ) && ! in_array( $theme_mods['pwa_display_mode'], Web_App_Manifest::DISPLAY_MODES, true ) ) {
+			unset( $theme_mods['pwa_display_mode'] );
+		}
 		return $theme_mods;
 	}
 }

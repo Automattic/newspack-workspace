@@ -117,6 +117,10 @@ class Group_Subscription_API {
 						'required'          => true,
 						'sanitize_callback' => 'sanitize_text_field',
 					],
+					'keep_existing'   => [
+						'type'    => 'boolean',
+						'default' => false,
+					],
 				],
 			]
 		);
@@ -143,6 +147,8 @@ class Group_Subscription_API {
 		);
 		// Invite a pasted list and/or a CSV at once. Without `confirm` it only reports
 		// what would happen, so the caller can show the list before anything is sent.
+		// With it, a list that doesn't fit the free seats is refused whole, and nothing
+		// is sent.
 		\register_rest_route(
 			self::NAMESPACE,
 			'/invite-bulk',
@@ -291,6 +297,30 @@ class Group_Subscription_API {
 				],
 			]
 		);
+		// Hand the group to another reader. Admin-only; see admin_permission_callback().
+		\register_rest_route(
+			self::NAMESPACE,
+			'/owner',
+			[
+				'methods'             => \WP_REST_Server::EDITABLE,
+				'callback'            => [ __CLASS__, 'api_change_owner' ],
+				'permission_callback' => [ __CLASS__, 'admin_permission_callback' ],
+				'args'                => [
+					'subscription_id' => [
+						'type'              => 'integer',
+						'required'          => true,
+						'sanitize_callback' => 'absint',
+						'validate_callback' => 'rest_validate_request_arg',
+					],
+					'user_id'         => [
+						'type'              => 'integer',
+						'required'          => true,
+						'sanitize_callback' => 'absint',
+						'validate_callback' => 'rest_validate_request_arg',
+					],
+				],
+			]
+		);
 	}
 
 	/**
@@ -341,11 +371,11 @@ class Group_Subscription_API {
 	/**
 	 * Permission callback for the admin-only group routes.
 	 *
-	 * Two kinds of route use it. The member search answers about the site's user
-	 * records rather than about the subscription named in the request, and managing a
-	 * group authorizes the caller for that subscription, which is not the same object.
-	 * The seat limit is a publisher decision about what the group was sold, not
-	 * maintenance of who is in it, so neither the owner nor a manager may reach it.
+	 * Owners and managers are refused on all three routes that use it:
+	 * - `/search-users` answers about the site's user records, while managing a
+	 *   group only authorizes the caller for that group's subscription.
+	 * - `/seat-limit` is a publisher decision about what the group was sold.
+	 * - `/owner` moves billing, which belongs to the publisher to reassign.
 	 *
 	 * @param \WP_REST_Request $request The request object.
 	 * @return bool Whether the caller is a store admin acting on a real group.
@@ -520,6 +550,33 @@ class Group_Subscription_API {
 	}
 
 	/**
+	 * Change a group's owner.
+	 *
+	 * @param \WP_REST_Request $request The request object.
+	 *
+	 * @return \WP_REST_Response|\WP_Error The response object.
+	 */
+	public static function api_change_owner( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$subscription_id = $request->get_param( 'subscription_id' );
+		if ( ! Group_Subscription_MyAccount::is_subscription_manageable( $subscription_id ) ) {
+			return new \WP_Error(
+				'newspack_group_subscription_not_manageable',
+				sprintf(
+					/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
+					__( 'This %s is no longer active, so its owner can\'t be changed.', 'newspack-plugin' ),
+					Group_Subscription::get_label_lower( 'singular' )
+				),
+				[ 'status' => 409 ]
+			);
+		}
+		$result = Group_Subscription::change_owner( $subscription_id, (int) $request->get_param( 'user_id' ) );
+		if ( \is_wp_error( $result ) ) {
+			return $result;
+		}
+		return \rest_ensure_response( [ 'ownerId' => (int) $request->get_param( 'user_id' ) ] );
+	}
+
+	/**
 	 * The number of seats a group has already committed: everyone holding one plus
 	 * every outstanding invitation.
 	 *
@@ -594,7 +651,7 @@ class Group_Subscription_API {
 				'newspack_group_subscription_user_query_args',
 				[
 					'number'         => self::SEARCH_USERS_LIMIT,
-					'fields'         => [ 'ID', 'user_email' ],
+					'fields'         => [ 'ID', 'user_email', 'display_name' ],
 					'exclude'        => $exclude,
 					'search'         => "*$search*",
 					'search_columns' => [ 'ID', 'user_login', 'user_url', 'user_email', 'user_nicename', 'display_name' ],
@@ -614,7 +671,7 @@ class Group_Subscription_API {
 				'newspack_group_subscription_user_query_args',
 				[
 					'number'     => self::SEARCH_USERS_LIMIT,
-					'fields'     => [ 'ID', 'user_email' ],
+					'fields'     => [ 'ID', 'user_email', 'display_name' ],
 					'exclude'    => $exclude,
 					'meta_query' => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
 						'relation' => 'OR',
@@ -645,6 +702,9 @@ class Group_Subscription_API {
 				return [
 					'id'   => $user->ID,
 					'text' => $user->user_email . ' (#' . $user->ID . ')',
+					// A picker that filters its options by label needs the name too, or a
+					// reader found by name is hidden again on the client.
+					'name' => $user->display_name,
 				];
 			},
 			array_filter(
@@ -744,10 +804,19 @@ class Group_Subscription_API {
 		// mbstring guard: WP core polyfills it in wp-includes/compat.php. Unlike mb_strtolower(),
 		// which core does not polyfill, hence the guard in Group_Subscription::get_label_lower().
 		$name = mb_substr( trim( (string) $request->get_param( 'name' ) ), 0, Group_Subscription_Settings::GROUP_NAME_MAX_LENGTH );
-		Group_Subscription_Settings::update_subscription_name( $subscription, $name );
+		// Best effort, not a lock: a name set between this check and the write still loses.
+		$kept = (bool) $request->get_param( 'keep_existing' ) && Group_Subscription_Settings::has_name( $subscription );
+		if ( ! $kept ) {
+			Group_Subscription_Settings::update_subscription_name( $subscription, $name );
+		}
 		// Return the resolved name so the client can reflect the fallback when the name was cleared.
 		$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
-		return \rest_ensure_response( [ 'name' => $settings['name'] ] );
+		return \rest_ensure_response(
+			[
+				'name' => $settings['name'],
+				'kept' => $kept,
+			]
+		);
 	}
 
 	/**
@@ -841,6 +910,14 @@ class Group_Subscription_API {
 			$result = Group_Subscription_Bulk_Invite::invite( $subscription_id, $entries, $check_eligibility );
 			if ( ! \is_wp_error( $result ) ) {
 				$result['summary'] = Group_Subscription_Bulk_Invite::describe( $result );
+				$result['outcome'] = Group_Subscription_Bulk_Invite::outcome( $result );
+				$result['notice']  = '';
+				if ( empty( $result['not_sent'] ) && empty( $result['failed'] ) && empty( $result['invalid'] ) && empty( $result['not_eligible'] ) ) {
+					$result['notice'] = My_Account_Flash_Notice::query_args( $result['outcome'], 'success' )[ My_Account_Flash_Notice::QUERY_ARG ] ?? '';
+				}
+			} elseif ( 'newspack_group_subscription_bulk_invite_over_limit' === $result->get_error_code() ) {
+				$data = $result->get_error_data();
+				$result->add_data( array_merge( $data, [ 'shortfall' => Group_Subscription_Bulk_Invite::seat_shortfall( $data['requested'], $data['seats_available'] ) ] ) );
 			}
 			return \rest_ensure_response( $result );
 		}

@@ -339,6 +339,35 @@ class Test_Group_Subscription_API extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The checkout's naming step names a group that has no name yet.
+	 */
+	public function test_update_name_keep_existing_names_an_unnamed_group() {
+		$subscription = $this->create_group_subscription( 'active' );
+		$request      = $this->rename_request_for( $subscription->get_id(), 'Riverbend Desk' );
+		$request->set_param( 'keep_existing', true );
+
+		$result = Group_Subscription_API::api_update_name( $request );
+
+		$this->assertSame( 'Riverbend Desk', $result->get_data()['name'] );
+		$this->assertFalse( $result->get_data()['kept'] );
+	}
+
+	/**
+	 * The checkout's naming step never overwrites a name set in the meantime.
+	 */
+	public function test_update_name_keep_existing_leaves_a_name_already_set() {
+		$subscription = $this->create_group_subscription( 'active' );
+		Group_Subscription_API::api_update_name( $this->rename_request_for( $subscription->get_id(), 'Chosen Earlier' ) );
+		$request = $this->rename_request_for( $subscription->get_id(), 'Typed At Checkout' );
+		$request->set_param( 'keep_existing', true );
+
+		$result = Group_Subscription_API::api_update_name( $request );
+
+		$this->assertSame( 'Chosen Earlier', $result->get_data()['name'] );
+		$this->assertTrue( $result->get_data()['kept'] );
+	}
+
+	/**
 	 * Dispatch through the registered route as a fresh REST server, exercising the
 	 * permission_callback and arg sanitization the direct-call tests bypass.
 	 *
