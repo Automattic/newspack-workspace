@@ -322,19 +322,57 @@ class Test_Gate_Asset_Tags extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * A gate layout holding no checkout has nothing for the footer, so the
-	 * document the canvas assembles is left as it was.
+	 * A gate layout holding no checkout leaves the checkout dialog out of the footer.
 	 *
 	 * What this pins is `render_modal_markup()`'s own guard: it emits nothing until
 	 * a checkout button's render sets the flag. The other renderer this getter
 	 * calls, `render_variation_selection()`, returns at `function_exists( 'WC' )`,
 	 * and WooCommerce is mocked only in the separate process this suite runs the
-	 * cart mock in. So its half is unexercised here, and an empty string alone
-	 * would pass whether or not the guard it is named for works.
+	 * cart mock in, so its half is unexercised here.
+	 *
+	 * The assertion names the dialog, because the getter also prints the reader-auth
+	 * modals, which a registration gate needs with no checkout anywhere in sight. An
+	 * empty string would say nothing about the guard this test is named for.
 	 */
-	public function test_footer_markup_is_empty_without_a_checkout() {
+	public function test_footer_markup_leaves_the_checkout_dialog_out_without_a_checkout() {
 		$this->assertFalse( function_exists( 'WC' ), 'WooCommerce in this process would make the assertion below prove nothing.' );
-		$this->assertSame( '', Content_Gate::get_gate_footer_markup() );
+		$this->assertStringNotContainsString( 'id="newspack_modal_checkout"', Content_Gate::get_gate_footer_markup() );
+	}
+
+	/**
+	 * The footer carries the four reader-auth modals the gate's scripts open.
+	 *
+	 * They print on `wp_footer`, which a canvas document never fires. Without them an
+	 * existing reader who submits the gate's registration form gets no dialog, no
+	 * message and no way to carry on with a password, and a `#signin_modal` link in the
+	 * stock paywall patterns does nothing on the page, which has no site header to sign
+	 * in from either.
+	 *
+	 * The verification and confirmation modals exclude each other on one setting, so the
+	 * markup is read twice: `verify_new_reader_accounts` picks which of the two a reader
+	 * meets. Dropping any of the three calls asserted below leaves this red.
+	 *
+	 * The fourth, `render_newsletters_signup_modal()`, is not pinned here. It returns at
+	 * `use_custom_lists` and again on an empty list, so reaching its markup needs that
+	 * setting on and an ESP with lists behind it, which is more than this suite stands up.
+	 * Its absence from the footer would pass this test.
+	 */
+	public function test_footer_markup_carries_the_reader_auth_modals() {
+		add_filter( 'newspack_reader_activation_enabled', '__return_true' );
+
+		add_filter( 'newspack_show_post_registration_verification', '__return_true' );
+		$verifying = Content_Gate::get_gate_footer_markup();
+		remove_filter( 'newspack_show_post_registration_verification', '__return_true' );
+
+		add_filter( 'newspack_show_post_registration_verification', '__return_false' );
+		$confirming = Content_Gate::get_gate_footer_markup();
+		remove_filter( 'newspack_show_post_registration_verification', '__return_false' );
+
+		remove_filter( 'newspack_reader_activation_enabled', '__return_true' );
+
+		$this->assertStringContainsString( 'newspack-reader-auth-modal', $verifying, 'the sign-in modal an existing reader is shown' );
+		$this->assertStringContainsString( 'data-send-otp', $verifying, 'the verification modal a new account is verified in' );
+		$this->assertStringContainsString( 'data-confirm-register', $confirming, 'the confirmation modal, which stands in where verification is off' );
 	}
 
 	/**

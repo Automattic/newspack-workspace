@@ -2445,17 +2445,31 @@ class Content_Gate {
 			return '';
 		}
 
-		// Ships in this plugin, so the guard is about load order: this is called
-		// from another plugin's filter, partway through a render.
-		if ( ! class_exists( 'Newspack_Blocks\Modal_Checkout' ) ) {
-			return '';
-		}
-
 		$level = ob_get_level();
 		ob_start();
 		try {
-			\Newspack_Blocks\Modal_Checkout::render_modal_markup();
-			\Newspack_Blocks\Modal_Checkout::render_variation_selection();
+			// The gate's own scripts open these, and they print on `wp_footer`, which a
+			// canvas document never fires. Without them an existing reader who submits the
+			// gate's form gets no dialog, no message and no way to carry on with a password,
+			// while the same reader on an ordinary gated post is shown the sign-in modal.
+			// They are what a `#signin_modal` link in the stock paywall patterns needs too,
+			// and the page carries no site header to sign in from. Each one gates itself on
+			// `should_render_auth_modal()`, so this costs nothing where reader activation is
+			// off.
+			Reader_Activation::render_auth_modal();
+			Reader_Activation::render_verification_modal();
+			Reader_Activation::render_confirmation_modal();
+			Reader_Activation::render_newsletters_signup_modal();
+
+			// Ships in another plugin, so the guard is about load order: this is called
+			// from its filter, partway through a render. It guards the checkout markup
+			// alone, because a registration gate needs the modals above whether or not a
+			// checkout is reachable.
+			if ( class_exists( 'Newspack_Blocks\Modal_Checkout' ) ) {
+				\Newspack_Blocks\Modal_Checkout::render_modal_markup();
+				\Newspack_Blocks\Modal_Checkout::render_variation_selection();
+			}
+
 			// Unwound before it is read, for the reason given on
 			// print_from_register(): either renderer could grow a filter that leaves
 			// a buffer open, and reading the innermost one would hand back that
