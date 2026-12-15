@@ -59,7 +59,7 @@ export default function PossibleDuplicates( {
 											aria-describedby={ canMerge ? undefined : noteId }
 											onClick={ () => onMerge( account ) }
 											// translators: %s: the name of the account this one merges into.
-											aria-label={ sprintf( __( 'Merge this account into %s', 'newspack-plugin' ), name ) }
+											aria-label={ sprintf( __( 'Merge Accounts: %s', 'newspack-plugin' ), name ) }
 										>
 											{ __( 'Merge Accounts…', 'newspack-plugin' ) }
 										</Button>
