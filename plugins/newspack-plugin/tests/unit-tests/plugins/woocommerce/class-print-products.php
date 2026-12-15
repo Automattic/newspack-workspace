@@ -354,4 +354,30 @@ class Test_Print_Products extends WP_UnitTestCase {
 		unset( $GLOBALS['post'] );
 		$this->assertArrayNotHasKey( Print_Products::OPTION, $options );
 	}
+
+	/**
+	 * The exports never count a donation product as print, so neither editor offers
+	 * the checkbox on one: not on a flagged product, and not on a variation of one.
+	 */
+	public function test_checkbox_is_not_shown_for_donation_products() {
+		$this->make_product( 720 );
+		update_post_meta( 720, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
+		$GLOBALS['post'] = (object) [ 'ID' => 720 ]; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$options = WooCommerce_Products::show_custom_product_options( [] );
+		unset( $GLOBALS['post'] );
+		$this->assertArrayNotHasKey( Print_Products::OPTION, $options );
+
+		$this->make_product( 730, [ 'type' => 'variable-subscription' ] );
+		update_post_meta( 730, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
+		$this->make_product(
+			731,
+			[
+				'type'      => 'subscription_variation',
+				'parent_id' => 730,
+			]
+		);
+		ob_start();
+		WooCommerce_Products::show_custom_variation_options( 0, [], (object) [ 'ID' => 731 ] );
+		$this->assertStringNotContainsString( Print_Products::META_KEY, ob_get_clean() );
+	}
 }

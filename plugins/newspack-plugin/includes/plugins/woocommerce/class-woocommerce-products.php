@@ -151,6 +151,7 @@ class WooCommerce_Products {
 			// Defaults to "no" on purpose: a shipping product may be merch, so print is never guessed from shipping.
 			// A new product shows every option whatever its type, so the box hides on the types it isn't saved for;
 			// otherwise a tick on a variable parent would vanish on save, while the variations carry the mark.
+			// Donation products never get the box, since the exports never count them as print.
 			Print_Products::OPTION         => [
 				'id'            => Print_Products::META_KEY,
 				'wrapper_class' => 'hide_if_virtual hide_if_variable hide_if_variable-subscription hide_if_grouped hide_if_external',
@@ -342,6 +343,9 @@ class WooCommerce_Products {
 			if ( isset( $option_config['product_types'] ) && ! $is_new_product && ! in_array( $product_type, $option_config['product_types'], true ) ) {
 				continue;
 			}
+			if ( Print_Products::OPTION === $option_key && Donations::is_donation_product( $product->get_id() ) ) {
+				continue;
+			}
 			if ( ! isset( $options[ $option_key ] ) ) {
 				$options[ $option_key ] = $option_config;
 			}
@@ -366,6 +370,10 @@ class WooCommerce_Products {
 
 		foreach ( $custom_options as $option_key => $option_config ) {
 			if ( isset( $option_config['product_types'] ) && ! in_array( $variation->get_type(), $option_config['product_types'], true ) ) {
+				continue;
+			}
+			// A variation takes the donation flag from its parent.
+			if ( Print_Products::OPTION === $option_key && Donations::is_donation_product( $variation->get_id() ) ) {
 				continue;
 			}
 			$meta_key = $option_config['id'];
