@@ -35,14 +35,14 @@ final class Print_Products {
 	 *
 	 * @var \WC_Product[]|null
 	 */
-	private static $evaluated = null;
+	private static ?array $evaluated = null;
 
 	/**
 	 * Print product IDs for this request. Null until first needed.
 	 *
 	 * @var int[]|null
 	 */
-	private static $print_ids = null;
+	private static ?array $print_ids = null;
 
 	/**
 	 * Whether a product includes print delivery.
