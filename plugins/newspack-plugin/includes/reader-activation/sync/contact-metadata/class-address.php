@@ -141,7 +141,7 @@ class Address extends Contact_Metadata {
 			return $contact;
 		}
 		foreach ( self::get_prefixed_names( $prefix ) as $name ) {
-			if ( ! empty( $contact['metadata'][ $name ] ) ) {
+			if ( '' !== (string) ( $contact['metadata'][ $name ] ?? '' ) ) {
 				$contact['metadata'][ $name ] = '[redacted]';
 			}
 		}

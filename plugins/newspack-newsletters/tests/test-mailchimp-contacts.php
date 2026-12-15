@@ -1071,4 +1071,35 @@ class Newsletters_Contacts_Test extends WP_UnitTestCase {
 		$this->assertSame( '[redacted]', $logged );
 		$this->assertSame( 'Boston', $sent );
 	}
+
+	/**
+	 * The provider's record of an existing contact is logged without its field
+	 * values, which the provider keys by its own tags.
+	 */
+	public function test_existing_contact_field_values_are_not_logged() {
+		$members                     = self::$database['members'];
+		self::$database['members'][] = [
+			'id'            => '456',
+			'contact_id'    => '456',
+			'email_address' => 'existing@example.com',
+			'full_name'     => 'Existing Contact',
+			'list_id'       => 'list1',
+			'status'        => 'subscribed',
+			'merge_fields'  => [ 'MMERGE7' => '1 Main St' ],
+		];
+
+		$logged = null;
+		$log    = function ( $code, $message, $params ) use ( &$logged ) {
+			if ( 'newspack_esp_sync_upsert_contact' === $code ) {
+				$logged = $params['data'];
+			}
+		};
+		add_action( 'newspack_log', $log, 10, 3 );
+		Newspack_Newsletters_Contacts::upsert( [ 'email' => 'existing@example.com' ], 'list1', '', [ 'email' => 'existing@example.com' ] );
+		remove_action( 'newspack_log', $log );
+		self::$database['members'] = $members;
+
+		$this->assertSame( 'subscribed', $logged['contact']['existing_contact_data']['lists']['list1']['status'] );
+		$this->assertStringNotContainsString( '1 Main St', wp_json_encode( $logged ) );
+	}
 }
