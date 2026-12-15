@@ -1207,7 +1207,7 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 
 		// A second print product adds its subscriptions to the same set.
 		$this->mark_export_fixture_print( 13 );
-		$two_print_products = Subscriptions_CSV_Exporter::build_query_args( [], '', [ 'print_only' => true ], [ 13, 12 ] );
+		$two_print_products = Subscriptions_CSV_Exporter::build_query_args( [], '', [ 'print_only' => true ] );
 		$this->assertSame( [ 202, 205, 206, 207 ], array_values( $two_print_products['post__in'] ) );
 
 		$every = Subscriptions_CSV_Exporter::build_query_args( [], '', [ 'print_only' => false ] );
