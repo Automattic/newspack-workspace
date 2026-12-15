@@ -7,8 +7,10 @@
  * and says whether it may be dismissed: a step that deletes an account must be
  * answered with one of its buttons.
  *
- * When the content changes under an open dialog, focus moves to the new step's
- * first field, else its title, so it never stays on a button whose meaning changed.
+ * Every step keeps the width the account comparison needs, so the dialog
+ * never changes size between steps. When the content changes under an open
+ * dialog, focus moves to the new step's first field, else its title, so it
+ * never stays on a button whose meaning changed.
  */
 
 /**
@@ -60,7 +62,6 @@ export function AccountDialogRoot( { open, onClose, children }: { open: boolean;
 export function AccountDialog( {
 	title,
 	step = '',
-	size = 'small',
 	dismissible = true,
 	notices,
 	footer,
@@ -69,7 +70,6 @@ export function AccountDialog( {
 	title: string;
 	// Names the step on screen; a new value moves focus as a new dialog would.
 	step?: string;
-	size?: 'small' | 'medium' | 'large';
 	dismissible?: boolean;
 	// Notices announce only when they appear inside a list that is already mounted.
 	notices?: ReactNode;
@@ -91,7 +91,7 @@ export function AccountDialog( {
 		( field || titleRef.current )?.focus();
 	}, [ step, stepShown ] );
 	return (
-		<Dialog.Popup size={ size } className="newspack-subscribers__account-dialog">
+		<Dialog.Popup size="large" className="newspack-subscribers__account-dialog">
 			<Dialog.Header>
 				<Dialog.Title ref={ titleRef } tabIndex={ -1 }>
 					{ title }

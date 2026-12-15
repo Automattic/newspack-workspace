@@ -167,7 +167,6 @@ export default function MoveSubscriptionFlow( {
 	return (
 		<AccountDialog
 			title={ __( 'Move subscription', 'newspack-plugin' ) }
-			size={ chosen && ! isEmpty ? 'large' : 'small' }
 			dismissible={ ! busy }
 			notices={
 				<>

@@ -285,7 +285,6 @@ export default function ChangeEmailFlow( {
 			<AccountDialog
 				title={ title }
 				step="merge"
-				size="large"
 				dismissible={ false }
 				notices={ errorNotice }
 				footer={
@@ -396,7 +395,6 @@ export default function ChangeEmailFlow( {
 		<AccountDialog
 			title={ title }
 			step="has-history"
-			size="large"
 			footer={
 				<>
 					{ cancelOrBack }
