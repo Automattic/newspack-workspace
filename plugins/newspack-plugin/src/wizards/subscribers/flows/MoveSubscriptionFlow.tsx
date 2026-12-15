@@ -244,7 +244,7 @@ export default function MoveSubscriptionFlow( {
 					<AccountCompare
 						first={
 							<AccountCard
-								label={ __( 'From', 'newspack-plugin' ) }
+								badge={ { text: __( 'From', 'newspack-plugin' ), intent: 'none' } }
 								account={ fromAccount || known( from ) }
 								isCurrent
 								rows={ [
@@ -264,7 +264,7 @@ export default function MoveSubscriptionFlow( {
 						}
 						second={
 							<AccountCard
-								label={ __( 'To', 'newspack-plugin' ) }
+								badge={ { text: __( 'To', 'newspack-plugin' ), intent: 'none' } }
 								account={ holder || known( { id: Number( chosen.value ), name: chosen.name, email: chosen.email } ) }
 								rows={ [
 									{ term: __( 'Sign-in email', 'newspack-plugin' ), value: holder?.email || chosen.email },

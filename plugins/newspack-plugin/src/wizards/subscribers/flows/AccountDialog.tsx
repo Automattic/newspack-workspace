@@ -179,14 +179,12 @@ function ProfileLink( { account }: { account: AccountSummary } ) {
  * than linked, since a link would open the same page.
  */
 export function AccountCard( {
-	label,
 	badge,
 	account,
 	isCurrent = false,
 	rows,
 }: {
-	label?: string;
-	badge?: { text: string; intent: 'stable' | 'high' };
+	badge?: { text: string; intent: 'stable' | 'high' | 'none' };
 	account: AccountSummary;
 	isCurrent?: boolean;
 	rows: Array< { term: string; value: ReactNode } >;
@@ -195,7 +193,6 @@ export function AccountCard( {
 		<Card.Root className="newspack-subscribers__account-card">
 			<Card.Content>
 				<Stack direction="column" gap="sm">
-					{ label && <span className="newspack-subscribers__account-card-label">{ label }</span> }
 					{ badge && (
 						<span>
 							<Badge intent={ badge.intent }>{ badge.text }</Badge>

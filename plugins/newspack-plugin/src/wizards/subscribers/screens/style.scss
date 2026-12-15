@@ -357,12 +357,6 @@
 	}
 }
 
-.newspack-subscribers__account-card-label {
-	color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
-	font-size: var(--wpds-typography-font-size-sm, #{wp-vars.$helptext-font-size});
-	font-weight: var(--wpds-typography-font-weight-emphasis, #{wp-vars.$font-weight-medium});
-}
-
 .newspack-subscribers__account-card-name {
 	overflow-wrap: anywhere;
 }

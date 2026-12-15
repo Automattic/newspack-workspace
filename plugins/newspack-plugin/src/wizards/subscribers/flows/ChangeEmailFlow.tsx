@@ -224,7 +224,7 @@ export default function ChangeEmailFlow( {
 
 	const account = check?.account;
 	const target = account ? { id: account.id, name: account.name || account.email, email: account.email } : null;
-	const keptCard = ( heading: { label?: string; badge?: { text: string; intent: 'stable' } }, showsNewEmail: boolean ) =>
+	const keptCard = ( heading: { badge?: { text: string; intent: 'stable' | 'none' } }, showsNewEmail: boolean ) =>
 		check && (
 			<AccountCard
 				{ ...heading }
@@ -385,10 +385,10 @@ export default function ChangeEmailFlow( {
 					) }
 				</p>
 				<AccountCompare
-					first={ keptCard( { label: __( 'This reader', 'newspack-plugin' ) }, false ) }
+					first={ keptCard( { badge: { text: __( 'This reader', 'newspack-plugin' ), intent: 'none' } }, false ) }
 					second={
 						<AccountCard
-							label={ __( 'Uses the email', 'newspack-plugin' ) }
+							badge={ { text: __( 'Uses the email', 'newspack-plugin' ), intent: 'none' } }
 							account={ account }
 							rows={ [ { term: __( 'On the account', 'newspack-plugin' ), value: accountContentsWithDate( account ) } ] }
 						/>
