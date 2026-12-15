@@ -463,7 +463,8 @@ function newspack_blocks_render_block_homepage_articles( $attributes ) {
 	$has_more_button = ! $is_blog_private && $has_more_pages && (bool) $attributes['moreButton'];
 
 	// The template's Pagination block pages contextual blocks, so a Load more button would repeat the next page's posts.
-	if ( $is_contextual && Newspack_Blocks_Contextual_Query::template_has_pagination() ) {
+	// A single post or page has no pages for it to link to, so the button stays there.
+	if ( $is_contextual && ! is_singular() && Newspack_Blocks_Contextual_Query::template_has_pagination() ) {
 		$has_more_button = false;
 	}
 

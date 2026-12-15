@@ -525,6 +525,24 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * On a single page, a template's Pagination block has no pages to link to,
+	 * so a contextual block keeps its Load more button.
+	 */
+	public function test_load_more_kept_on_single_page_with_pagination() {
+		$category_id = self::factory()->category->create();
+		$this->create_posts_in_category( 8, $category_id );
+		$page_id = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		$this->go_to( get_permalink( $page_id ) );
+		$attributes = self::render_attributes( self::contextual_attributes( [ 'moreButton' => true ] ) );
+
+		$GLOBALS['_wp_current_template_content'] = self::contextual_block_markup( 3 ) . self::PAGINATION_MARKUP; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$output                                  = newspack_blocks_render_block_homepage_articles( $attributes );
+
+		$this->assertTrue( is_singular() );
+		$this->assertStringContainsString( 'has-more-button', $output );
+	}
+
+	/**
 	 * With a Pagination block only inside a Query Loop, core decides which pages exist.
 	 */
 	public function test_core_decides_pages_without_standalone_pagination() {
