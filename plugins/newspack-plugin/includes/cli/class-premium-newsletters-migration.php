@@ -169,10 +169,7 @@ class Premium_Newsletters_Migration {
 			WP_CLI::error( 'Newspack Newsletters is not active, so there are no newsletter lists to migrate. Aborting.' );
 		}
 
-		$dormant_gating = self::describe_inactive_gating(
-			\Newspack\Content_Gate::is_newspack_feature_enabled(),
-			\Newspack\Reader_Activation::is_enabled()
-		);
+		$dormant_gating = self::describe_inactive_gating( \Newspack\Reader_Activation::is_enabled() );
 		if ( null !== $dormant_gating ) {
 			WP_CLI::warning( $dormant_gating );
 		}
@@ -482,38 +479,23 @@ class Premium_Newsletters_Migration {
 	/**
 	 * Why gates written by this run would not enforce, or null when they will.
 	 *
-	 * Enforcement asks Content_Gate::is_gating_active(), which is
-	 * is_newspack_feature_enabled() AND Reader_Activation::is_enabled():
-	 * Content_Restriction_Control::is_post_restricted() returns early without both,
-	 * and Premium_Newsletters::check_access() — the half that adds and removes list
-	 * members at the ESP — bails on the same predicate. The feature constant alone is
-	 * therefore not the question a preflight should ask: a site that defines it with
-	 * Audience Management off gets gates that restrict nobody, and no warning.
+	 * Enforcement asks Content_Gate::is_gating_active(), which needs Audience
+	 * Management: Content_Restriction_Control::is_post_restricted() returns early
+	 * without it, and Premium_Newsletters::check_access() — the half that adds and
+	 * removes list members at the ESP — bails on the same predicate.
 	 *
-	 * Both conditions are taken as arguments rather than read here, so the
-	 * composition can be tested without define()ing a constant for the rest of the
-	 * PHPUnit process.
+	 * The condition is taken as an argument rather than read here, so it can be
+	 * tested without changing the site's settings.
 	 *
-	 * @param bool $feature_enabled          Whether Content_Gate::is_newspack_feature_enabled().
 	 * @param bool $reader_activation_active Whether Reader_Activation::is_enabled().
 	 *
 	 * @return string|null The warning to print, or null when gating is active.
 	 */
-	private static function describe_inactive_gating( bool $feature_enabled, bool $reader_activation_active ): ?string {
-		$missing = [];
-		if ( ! $feature_enabled ) {
-			$missing[] = 'the content gates feature (NEWSPACK_CONTENT_GATES) is not enabled';
-		}
-		if ( ! $reader_activation_active ) {
-			$missing[] = 'Audience Management (Reader Activation) is not enabled';
-		}
-		if ( empty( $missing ) ) {
+	private static function describe_inactive_gating( bool $reader_activation_active ): ?string {
+		if ( $reader_activation_active ) {
 			return null;
 		}
-		return sprintf(
-			'Gates will not enforce on this site: %s. Enforcement asks Content_Gate::is_gating_active(), which needs both — so the gates below will be written but stay dormant, restricting nobody and subscribing nobody, until that is fixed.',
-			implode( ', and ', $missing )
-		);
+		return 'Gates will not enforce on this site: Audience Management (Reader Activation) is not enabled. Enforcement asks Content_Gate::is_gating_active(), which needs it — so the gates below will be written but stay dormant, restricting nobody and subscribing nobody, until that is fixed.';
 	}
 
 	/**

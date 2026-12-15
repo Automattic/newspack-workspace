@@ -190,17 +190,9 @@ class Block_Visibility {
 		// while the article around it rendered in full — a hole in the page and no
 		// registration surface to fill it.
 		//
-		// Reader Activation alone, NOT Content_Gate::is_gating_active(): block
-		// visibility is flag-independent by design — this class registers
-		// unconditionally, its editor panel loads without `NEWSPACK_CONTENT_GATES`,
-		// and in `custom` mode a block needs no gate at all, just a registration rule.
-		// So the feature is live on sites that never enabled content gates, and ANDing
-		// in the constant would make blocks they deliberately hid render to everyone.
-		// What this rule actually depends on is a reader's ability to register, which
-		// is Reader Activation. So on a constant-off site with Reader Activation on,
-		// blocks keep hiding while page-level gating is off — that asymmetry is left
-		// in place knowingly, because block visibility predates the flag and is used
-		// without it.
+		// Reader Activation directly: in `custom` mode a block needs no gate at all,
+		// just a registration rule, so what this depends on is a reader's ability to
+		// register.
 		//
 		// Lives in this shared predicate rather than in filter_render_block() so the
 		// excerpt path answers the same way: with Reader Activation off, an excerpt

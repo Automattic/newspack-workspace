@@ -122,8 +122,7 @@ class Content_Gate_Advanced_Settings {
 	 * either, feed restriction is guaranteed to be a no-op, and doing the work
 	 * anyway would make every Newspack site pay for the over-fetch and a
 	 * per-item restriction evaluation on every uncached feed request — including
-	 * sites that have never opened Access Control and have no UI to turn it off
-	 * (the wizard only registers behind the NEWSPACK_CONTENT_GATES constant).
+	 * sites that have never opened Access Control.
 	 *
 	 * The gates half of this (and the `newspack_content_gate_has_restriction_source`
 	 * filter) lives in {@see Content_Gate::has_first_party_restriction_source()},
@@ -418,10 +417,8 @@ class Content_Gate_Advanced_Settings {
 		// While WooCommerce Memberships is active, Access Control's restriction
 		// strategy already stands down site-wide — see
 		// Content_Restriction_Control::is_post_restricted() — and WCM applies its
-		// own feed handling. Acting here would add a second layer the publisher
-		// cannot control: a Memberships-only site inherits the shipped
-		// restrict_feeds/exclude defaults but has no Access Control UI to change
-		// them, because the wizard registers only behind NEWSPACK_CONTENT_GATES.
+		// own feed handling. Acting here would add a second layer on top of it,
+		// driven by Access Control defaults the publisher never chose.
 		// See NPPM-3204.
 		if ( Memberships::is_active() ) {
 			return self::FEED_MODE_OFF;

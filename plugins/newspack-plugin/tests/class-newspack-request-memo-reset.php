@@ -6,6 +6,9 @@
  */
 
 use Newspack\Access_Rules;
+use Newspack\Content_Gate;
+use Newspack\Content_Restriction_Control;
+use Newspack\GoogleSiteKit;
 use Newspack\User_Gate_Access;
 use PHPUnit\Runner\BeforeTestHook;
 
@@ -39,6 +42,17 @@ class Newspack_Request_Memo_Reset implements BeforeTestHook {
 	];
 
 	/**
+	 * Content_Restriction_Control's per-post gate lookups.
+	 *
+	 * @var string[]
+	 */
+	const POST_GATE_MEMOS = [
+		'post_gate_id_map',
+		'post_gate_layout_id_map',
+		'post_gates_map',
+	];
+
+	/**
 	 * Flush every request-scoped memo and mock store before each test.
 	 *
 	 * Runs after a class's set_up_before_class() and before its set_up(), so a class
@@ -52,6 +66,14 @@ class Newspack_Request_Memo_Reset implements BeforeTestHook {
 		Access_Rules::flush_product_options_memos();
 		Access_Rules::flush_one_time_purchase_memo();
 		User_Gate_Access::reset_memo();
+		GoogleSiteKit::reset_access_source_memo();
+		Content_Gate::flush_gates_cache();
+		Content_Restriction_Control::flush_term_descendants_memo();
+		// Keyed by post ID, and IDs repeat across classes. No public reset exists, so
+		// clear them the way the content-gate suites already do in their own set_up().
+		foreach ( self::POST_GATE_MEMOS as $property ) {
+			( new ReflectionProperty( Content_Restriction_Control::class, $property ) )->setValue( null, [] );
+		}
 
 		// Every full or filtered run has these stores. A run scoped to files that don't
 		// create them at file scope may lack them; leave them absent there rather than

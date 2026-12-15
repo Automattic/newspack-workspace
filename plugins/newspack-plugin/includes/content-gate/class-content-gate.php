@@ -314,79 +314,45 @@ class Content_Gate {
 	}
 
 	/**
-	 * Whether the first-party Newspack feature is enabled.
+	 * Whether the first-party Newspack feature is enabled. Always true.
 	 *
-	 * Memoized per request — the underlying constant is immutable for the
-	 * lifetime of a request, and call sites (admin menu, REST registration,
-	 * wizard data, gated callbacks across Group_Subscription_*) consult this
-	 * many times per page. The cache keeps that footprint flat if the check
-	 * grows beyond a constant lookup in the future (license, remote call,
-	 * etc.).
+	 * Access Control used to need a feature flag. It now runs on every site;
+	 * when WooCommerce Memberships is active, Memberships still restricts
+	 * content on the front end, and both systems stay configurable in the
+	 * admin.
 	 *
-	 * Tests under PHPUnit boot the plugin once and `define()` the constant
-	 * later in per-suite `setUp()` calls. To keep those defines effective,
-	 * skip the cache when `IS_TEST_ENV` is on.
+	 * The method stays because code outside this plugin calls it. The checks
+	 * that still call it here no longer change anything.
 	 *
 	 * @return bool
 	 */
 	public static function is_newspack_feature_enabled() {
-		/**
-		 * Enables the content gating feature which allows restricting
-		 * content access based on membership, donations, or other criteria.
-		 *
-		 * @constant NEWSPACK_CONTENT_GATES
-		 * @type     bool
-		 * @default  Content gates disabled
-		 * @status   draft
-		 *
-		 * @example define( 'NEWSPACK_CONTENT_GATES', true );
-		 */
-		if ( defined( 'IS_TEST_ENV' ) && IS_TEST_ENV ) {
-			return defined( 'NEWSPACK_CONTENT_GATES' ) && NEWSPACK_CONTENT_GATES;
-		}
-		static $enabled = null;
-		if ( null === $enabled ) {
-			$enabled = defined( 'NEWSPACK_CONTENT_GATES' ) && NEWSPACK_CONTENT_GATES;
-		}
-		return $enabled;
+		return true;
 	}
 
 	/**
 	 * Whether gating actually enforces anything for readers right now.
 	 *
 	 * The predicate reader-facing enforcement asks, so that "gating is off" means
-	 * the same thing across the surfaces that share both conditions. Surfaces that
-	 * answer the question for themselves drift, which is what this exists to stop.
+	 * the same thing on every surface. Surfaces that answer the question for
+	 * themselves drift, which is what this exists to stop.
 	 *
-	 * ONE DELIBERATE EXCEPTION: {@see Block_Visibility::filter_render_block()} uses
-	 * `Reader_Activation::is_enabled()` alone, not this. Block visibility predates
-	 * the feature constant and is independent of it — the class registers
-	 * unconditionally, its editor panel loads without the constant, and in `custom`
-	 * mode a block needs no gate at all. ANDing the constant in there would unhide
-	 * blocks on sites that never enabled content gates. Don't "fix" it to call this
-	 * method; the asymmetry is the point.
-	 *
-	 * Two conditions, either of which stands gating down:
-	 *
-	 * - The feature constant. Access Control is only on where someone put it.
-	 * - Audience Management (NPPD-1846). Everything a gate hands the reader off
-	 *   to — registration, magic-link sign-in, account emails, session
-	 *   hydration, My Account — is gated on it, so a gate enforced without it
-	 *   locks readers out with no way in. Gates stay configured and go inert
-	 *   instead, which is what lets Audience Management be switched off without
-	 *   stranding a live restriction nobody can reach the screens to lift.
+	 * Gating stands down when Audience Management (NPPD-1846) is off. Everything
+	 * a gate hands the reader off to — registration, magic-link sign-in, account
+	 * emails, session hydration, My Account — is gated on it, so a gate enforced
+	 * without it locks readers out with no way in. Gates stay configured and go
+	 * inert instead, which is what lets Audience Management be switched off
+	 * without stranding a live restriction nobody can reach the screens to lift.
 	 *
 	 * Deliberately NOT the predicate for admin surfaces. The Access Control
-	 * screens stay registered on {@see self::is_newspack_feature_enabled()}
-	 * alone, so the dependency is explained rather than hidden: a publisher
-	 * whose gates are inert can still open the screen and read why. When the
-	 * feature constant retires, the two converge on the reader side and the
-	 * admin side keeps its own predicate.
+	 * screens stay registered while gates are inert, so the dependency is
+	 * explained rather than hidden: a publisher whose gates are inert can still
+	 * open the screen and read why.
 	 *
 	 * @return bool
 	 */
 	public static function is_gating_active(): bool {
-		return self::is_newspack_feature_enabled() && Reader_Activation::is_enabled();
+		return Reader_Activation::is_enabled();
 	}
 
 	/**

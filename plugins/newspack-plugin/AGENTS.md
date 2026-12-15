@@ -114,7 +114,7 @@ Feature flags managed by `includes/optional-modules/class-optional-modules.php`.
 | `wp_options` | Prefixed per subsystem | `newspack_reader_activation_*`, `newspack_donation_*` |
 | Custom Post Types | Short prefix | `newspack_rr_email`, `np_content_gate` |
 | User meta | `np_` prefix | `np_reader`, `np_reader_email_verified` |
-| Feature flag constants | In `wp-config.php` | `NEWSPACK_CONTENT_GATES`, `NEWSPACK_LOG_LEVEL` |
+| Feature flag constants | In `wp-config.php` | `NEWSPACK_LOG_LEVEL` |
 
 ### Logging
 
