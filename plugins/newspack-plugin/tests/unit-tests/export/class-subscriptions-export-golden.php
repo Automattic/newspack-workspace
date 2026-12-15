@@ -18,8 +18,10 @@ require_once __DIR__ . '/traits/trait-readers-export-fixtures.php';
  *
  * To rewrite the files after an intended change, set NEWSPACK_REGENERATE_GOLDEN=1
  * where PHPUnit runs, then review the diff. `n test-php` doesn't pass it into
- * the container, so call the container's test script directly (an isolated
- * env's container is newspack_env_<name>):
+ * the container, so call the container's test script directly. Use the
+ * container that mounts the checkout being changed, since the files are
+ * written there: newspack_dev for the main checkout, or newspack_env_<name>
+ * (dashes in the name become underscores) for an isolated env's worktree.
  *
  *     docker exec -e NEWSPACK_REGENERATE_GOLDEN=1 newspack_dev \
  *         /var/scripts/test-php.sh newspack-plugin --group csv-export
