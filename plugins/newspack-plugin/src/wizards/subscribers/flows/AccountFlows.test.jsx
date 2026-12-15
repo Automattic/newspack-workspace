@@ -404,6 +404,22 @@ describe( 'changing an email', () => {
 		}
 	} );
 
+	it.each( [
+		[ 'unused', { state: 'unused', billingSubscriptions: 0, reader: summary( READER ) }, 'No other account uses this email.' ],
+		[ 'empty', emptyCheck(), 'An empty account already uses this email.' ],
+		[ 'has-history', historyCheck(), 'This email belongs to another account with its own history.' ],
+	] )( 'announces a %s check while focus stays in the field', async ( _, result, outcome ) => {
+		const checkEmail = jest.fn().mockResolvedValue( result );
+		await act( async () => {
+			renderChange( {}, { checkEmail, changeEmail: jest.fn() } );
+		} );
+
+		const field = await typeEmail( HOLDER.email );
+		const status = screen.getAllByRole( 'status' ).find( region => region.closest( 'form' ) );
+		await waitFor( () => expect( status ).toHaveTextContent( outcome ) );
+		expect( field ).toHaveFocus();
+	} );
+
 	it( 'keeps the close button under an empty account’s comparison, and drops it while the merge runs', async () => {
 		const checkEmail = jest.fn().mockResolvedValue( emptyCheck() );
 		const changeEmail = jest.fn( () => new Promise( () => {} ) );

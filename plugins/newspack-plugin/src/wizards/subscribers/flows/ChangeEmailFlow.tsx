@@ -31,7 +31,7 @@
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { useInstanceId } from '@wordpress/compose';
-import { Button, InputControl, Notice, Spinner, Stack } from '@wordpress/ui';
+import { Button, InputControl, Notice, Spinner, Stack, VisuallyHidden } from '@wordpress/ui';
 
 /**
  * Internal dependencies.
@@ -448,6 +448,12 @@ export default function ChangeEmailFlow( {
 		);
 	}
 
+	const outcomes = {
+		unused: __( 'No other account uses this email.', 'newspack-plugin' ),
+		empty: __( 'An empty account already uses this email.', 'newspack-plugin' ),
+		'has-history': __( 'This email belongs to another account with its own history.', 'newspack-plugin' ),
+	};
+
 	const submit = ( event: FormEvent ) => {
 		event.preventDefault();
 		if ( busy || ! isValid ) {
@@ -479,6 +485,7 @@ export default function ChangeEmailFlow( {
 							</span>
 						</Stack>
 					) }
+					{ ! checking && check && <VisuallyHidden>{ outcomes[ check.state ] }</VisuallyHidden> }
 				</div>
 			</form>
 			{ result }
