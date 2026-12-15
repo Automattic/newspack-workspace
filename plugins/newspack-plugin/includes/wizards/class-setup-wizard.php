@@ -213,8 +213,7 @@ class Setup_Wizard extends Wizard {
 			'jetpack',
 			'wordpress-seo',
 			'google-site-kit',
-			'newspack-blocks',
-			// newspack-content-blocks joins this list in the release that removes newspack-blocks.
+			'newspack-content-blocks',
 			'newspack-newsletters',
 			'newspack-theme',
 		];

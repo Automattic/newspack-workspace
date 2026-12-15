@@ -1,3 +1,10 @@
+# newspack [6.62.0](https://github.com/Automattic/newspack-workspace/compare/newspack@6.61.7...newspack@6.62.0) (2026-12-15)
+
+
+### Features
+
+* prepare the platform to retire newspack-blocks ([#1866](https://github.com/Automattic/newspack-workspace/issues/1866)) ([25f9272](https://github.com/Automattic/newspack-workspace/commit/25f9272d35ad9fd637189d423b1d4bb6f75673f9))
+
 ## newspack [6.61.7](https://github.com/Automattic/newspack-workspace/compare/newspack@6.61.6...newspack@6.61.7) (2026-12-14)
 
 
