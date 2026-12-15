@@ -274,7 +274,10 @@ class Inert_Gating_Notice {
 	 * @return bool
 	 */
 	public static function is_inert(): bool {
-		if ( ! Content_Gate::is_newspack_feature_enabled() || Content_Gate::is_gating_active() ) {
+		// Audience Management rather than is_gating_active(): this notice tells the
+		// publisher to turn Audience Management on, which wouldn't help a site whose
+		// gating was switched off through the newspack_content_gate_is_gating_active filter.
+		if ( ! Content_Gate::is_newspack_feature_enabled() || Reader_Activation::is_enabled() ) {
 			return false;
 		}
 		return self::has_surfaces();
@@ -290,10 +293,6 @@ class Inert_Gating_Notice {
 	 * here: `show` is "is content public right now", and is false while Audience
 	 * Management is still on. The confirmation dialog for switching it off needs to
 	 * know what would happen, so it asks whether anything is configured at all.
-	 *
-	 * Unlike `show`, it is not gated on the feature flag. Block-level visibility is
-	 * flag-independent ({@see Block_Visibility}), so a site without the constant can
-	 * still have member-only blocks that go public.
 	 *
 	 * @return array{show: bool, has_surfaces: bool, message: string, urls: array<string, string>}
 	 */

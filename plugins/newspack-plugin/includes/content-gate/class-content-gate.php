@@ -314,15 +314,13 @@ class Content_Gate {
 	}
 
 	/**
-	 * Whether the first-party Newspack feature is enabled. Always true.
+	 * Whether Access Control is available. Always true: it runs on every site,
+	 * and while WooCommerce Memberships is active, Memberships restricts content
+	 * on the front end.
 	 *
-	 * Access Control used to need a feature flag. It now runs on every site;
-	 * when WooCommerce Memberships is active, Memberships still restricts
-	 * content on the front end, and both systems stay configurable in the
-	 * admin.
-	 *
-	 * The method stays because code outside this plugin calls it. The checks
-	 * that still call it here no longer change anything.
+	 * Kept for callers outside this plugin (newspack-manager's Pugpig module).
+	 * The checks against it inside this plugin change nothing; NPPD-2804
+	 * removes them.
 	 *
 	 * @return bool
 	 */
@@ -352,7 +350,19 @@ class Content_Gate {
 	 * @return bool
 	 */
 	public static function is_gating_active(): bool {
-		return Reader_Activation::is_enabled();
+		$is_active = Reader_Activation::is_enabled();
+
+		/**
+		 * Filters whether Access Control enforces anything for readers on this site.
+		 *
+		 * A per-site switch: returning false stands gating down on the front end and
+		 * stops premium newsletter list changes, while Audience Management and the
+		 * Access Control screens stay on. It can only turn gating off, never on, since
+		 * a gate enforced without Audience Management locks readers out.
+		 *
+		 * @param bool $is_active Whether gating is active: whether Audience Management is enabled.
+		 */
+		return $is_active && (bool) apply_filters( 'newspack_content_gate_is_gating_active', $is_active );
 	}
 
 	/**
@@ -1869,11 +1879,7 @@ class Content_Gate {
 	 * Enqueue block editor assets.
 	 */
 	public static function enqueue_block_editor_assets() {
-		// Share the same feature gate as Content_Restriction_Control::register_meta():
-		// with the flag off the exempt key is absent from the REST schema, so the panel
-		// must not render a toggle that could not persist. In practice get_gates() is
-		// already empty when the flag is off, but gating both on the flag keeps them aligned.
-		// Gating rather than the flag alone: with Audience Management off no gate
+		// With Audience Management off no gate
 		// applies to any reader, so this panel would name gates that are doing nothing
 		// and offer an exemption toggle that suppresses nothing. Mirrors the block
 		// visibility panel. The exempt post meta stays registered either way, so a
