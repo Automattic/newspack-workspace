@@ -71,15 +71,30 @@ class Newspack_Blocks_Contextual_Query {
 	}
 
 	/**
-	 * Whether any template, template part or synced pattern of the site holds a
-	 * contextual block with page numbers. A cheap check that lets paged
-	 * requests skip resolving their template.
+	 * Whether any template, template part, synced pattern or registered
+	 * pattern of the site holds a contextual block with page numbers. A cheap
+	 * check that lets paged requests skip resolving their template.
+	 *
+	 * The answer is cached against the active theme and its version, so a
+	 * theme update starts afresh, and dropped whenever a template, template
+	 * part or synced pattern is saved.
 	 *
 	 * @return bool
 	 */
 	public static function site_has_page_numbers(): bool {
-		$cached = get_transient( self::PAGE_NUMBERS_FLAG );
-		if ( is_array( $cached ) && ( $cached['theme'] ?? '' ) === get_stylesheet() ) {
+		$theme     = wp_get_theme();
+		$cache_key = implode(
+			'|',
+			[
+				get_stylesheet(),
+				get_template(),
+				$theme->get( 'Version' ),
+				$theme->parent() ? $theme->parent()->get( 'Version' ) : '',
+				defined( 'NEWSPACK_BLOCKS__VERSION' ) ? NEWSPACK_BLOCKS__VERSION : '',
+			]
+		);
+		$cached    = get_transient( self::PAGE_NUMBERS_FLAG );
+		if ( is_array( $cached ) && ( $cached['key'] ?? '' ) === $cache_key ) {
 			return (bool) $cached['value'];
 		}
 
@@ -94,21 +109,35 @@ class Newspack_Blocks_Contextual_Query {
 				}
 			}
 		}
+		if ( ! $found && class_exists( 'WP_Block_Patterns_Registry' ) ) {
+			foreach ( WP_Block_Patterns_Registry::get_instance()->get_all_registered() as $pattern ) {
+				if ( self::content_has_page_numbers( (string) ( $pattern['content'] ?? '' ) ) ) {
+					$found = true;
+					break;
+				}
+			}
+		}
 		if ( ! $found ) {
 			global $wpdb;
-			$found = (bool) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$candidates = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 				$wpdb->prepare(
-					"SELECT ID FROM {$wpdb->posts} WHERE post_type = 'wp_block' AND post_status = 'publish' AND post_content LIKE %s AND post_content LIKE %s LIMIT 1",
-					'%' . $wpdb->esc_like( '"contextualMode":true' ) . '%',
-					'%' . $wpdb->esc_like( '"showPageNumbers":true' ) . '%'
+					"SELECT post_content FROM {$wpdb->posts} WHERE post_type = 'wp_block' AND post_status = 'publish' AND post_content LIKE %s AND post_content LIKE %s LIMIT 50",
+					'%' . $wpdb->esc_like( 'contextualMode' ) . '%',
+					'%' . $wpdb->esc_like( 'showPageNumbers' ) . '%'
 				)
 			);
+			foreach ( $candidates as $content ) {
+				if ( self::content_has_page_numbers( (string) $content ) ) {
+					$found = true;
+					break;
+				}
+			}
 		}
 
 		set_transient(
 			self::PAGE_NUMBERS_FLAG,
 			[
-				'theme' => get_stylesheet(),
+				'key'   => $cache_key,
 				'value' => $found,
 			],
 			DAY_IN_SECONDS
@@ -123,7 +152,7 @@ class Newspack_Blocks_Contextual_Query {
 	 * @return bool
 	 */
 	private static function content_has_page_numbers( string $content ): bool {
-		return false !== strpos( $content, '"contextualMode":true' ) && false !== strpos( $content, '"showPageNumbers":true' );
+		return (bool) preg_match( '/"contextualMode"\s*:\s*true/', $content ) && (bool) preg_match( '/"showPageNumbers"\s*:\s*true/', $content );
 	}
 
 	/**

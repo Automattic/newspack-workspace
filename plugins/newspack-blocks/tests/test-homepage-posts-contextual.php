@@ -488,6 +488,29 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * A contextual block with page numbers inside a registered pattern counts,
+	 * however its attributes are spaced.
+	 */
+	public function test_page_numbers_found_in_registered_pattern() {
+		Newspack_Blocks_Contextual_Query::forget_page_numbers_flag();
+		$this->assertFalse( Newspack_Blocks_Contextual_Query::site_has_page_numbers() );
+
+		register_block_pattern(
+			'newspack-blocks-test/contextual-archive',
+			[
+				'title'   => 'Contextual archive',
+				'content' => sprintf( '<!-- wp:%s { "contextualMode": true, "showPageNumbers" : true } /-->', self::BLOCK_NAME ),
+			]
+		);
+		Newspack_Blocks_Contextual_Query::forget_page_numbers_flag();
+		$found = Newspack_Blocks_Contextual_Query::site_has_page_numbers();
+		unregister_block_pattern( 'newspack-blocks-test/contextual-archive' );
+		Newspack_Blocks_Contextual_Query::forget_page_numbers_flag();
+
+		$this->assertTrue( $found );
+	}
+
+	/**
 	 * Without a contextual block that has page numbers, core decides which pages exist.
 	 */
 	public function test_core_decides_pages_without_contextual_page_numbers() {
