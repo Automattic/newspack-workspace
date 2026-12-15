@@ -33,6 +33,7 @@ describe( 'newsletters list actions', () => {
 			'make-non-public',
 			'edit',
 			'rename',
+			'preview',
 			'view-public-page',
 			'restore',
 			'delete-permanently',
@@ -85,6 +86,39 @@ describe( 'newsletters list actions', () => {
 
 		// Trash hides everything.
 		expect( action.isEligible( { ...sentPublicRow, status: 'trash' } ) ).toBe( false );
+	} );
+
+	describe( 'Preview', () => {
+		const link = 'https://example.test/?post_type=newspack_nl_cpt&p=1';
+
+		it.each( [ 'draft', 'pending', 'future' ] )( 'opens the link with preview=true for %s rows', status => {
+			const open = jest.spyOn( window, 'open' ).mockImplementation( () => null );
+			const row = { ...draftRow, status, link };
+			const action = byId( 'preview' );
+			expect( action.isEligible( row ) ).toBe( true );
+			action.callback( [ row ] );
+			expect( open ).toHaveBeenCalledWith( `${ link }&preview=true`, '_blank', 'noopener' );
+			open.mockRestore();
+		} );
+
+		it( 'opens the permalink for Email-only sent rows', () => {
+			const open = jest.spyOn( window, 'open' ).mockImplementation( () => null );
+			const action = byId( 'preview' );
+			const privateRow = { ...sentPublicRow, status: 'private', meta: { is_public: false } };
+			const publishEmailOnlyRow = { ...sentPublicRow, meta: { is_public: false } };
+			expect( action.isEligible( privateRow ) ).toBe( true );
+			expect( action.isEligible( publishEmailOnlyRow ) ).toBe( true );
+			action.callback( [ privateRow ] );
+			expect( open ).toHaveBeenCalledWith( sentPublicRow.link, '_blank', 'noopener' );
+			open.mockRestore();
+		} );
+
+		it( 'is not eligible on public published, trashed, or link-less rows', () => {
+			const action = byId( 'preview' );
+			expect( action.isEligible( sentPublicRow ) ).toBe( false );
+			expect( action.isEligible( { ...trashedRow, link } ) ).toBe( false );
+			expect( action.isEligible( draftRow ) ).toBe( false );
+		} );
 	} );
 
 	it( 'Trash is eligible only when the row is not already trashed', () => {
