@@ -287,8 +287,8 @@ class Newspack_Test_GA4_Custom_Dimensions extends WP_UnitTestCase {
 	 * Every name must fit the Admin API before it reaches a property: a bad one
 	 * fails the create with a 4xx that the provisioner records as permanent, and
 	 * only the monthly recheck retries it. Every group is switched on so the
-	 * gated entries are checked too; `access_source` needs the gating constant
-	 * and is not checked here.
+	 * gated entries are checked too, `access_source` included: Audience
+	 * Management is on in tests.
 	 */
 	public function test_dimension_names_fit_the_admin_api_rules() {
 		foreach ( [ 'access_control', 'woocommerce', 'donations', 'ab_testing' ] as $group ) {
@@ -415,11 +415,28 @@ class Newspack_Test_GA4_Custom_Dimensions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Memberships alone is enough for a gate but not for `access_source`, so it
-	 * must not ride along with the gate group. With Audience Management off,
-	 * Access Control enforces nothing, so `access_source` is never sent.
+	 * Memberships alone is enough for a gate but not for `access_source`: while it
+	 * is active, Memberships decides access, so Access Control's answer is never
+	 * sent. Isolated because the Memberships stand-in cannot be undone.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
-	public function test_access_source_is_not_provisioned_for_the_gate_group_alone() {
+	public function test_access_source_is_not_provisioned_while_memberships_is_active() {
+		require dirname( __DIR__ ) . '/mocks/wc-memberships-active-mock.php';
+		$this->assertTrue( Newspack\Content_Gate::is_gating_active(), 'Precondition: Audience Management is on.' );
+
+		$dimensions = GA4_Custom_Dimensions::get_dimensions();
+
+		$this->assertArrayHasKey( 'gate_post_id', $dimensions, 'Memberships renders gates, so the gate parameters are provisioned.' );
+		$this->assertArrayNotHasKey( 'access_source', $dimensions, "'access_source' must not be provisioned while Memberships decides access." );
+	}
+
+	/**
+	 * With Audience Management off, Access Control enforces nothing, so
+	 * `access_source` is never sent, even where the gate group is provisioned.
+	 */
+	public function test_access_source_is_not_provisioned_while_gating_is_inactive() {
 		add_filter( 'newspack_reader_activation_enabled', '__return_false' );
 		$this->assertFalse( Newspack\Content_Gate::is_gating_active(), 'Precondition: gating is inactive.' );
 
@@ -462,11 +479,23 @@ class Newspack_Test_GA4_Custom_Dimensions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Access Control runs on every site, so the gate dimensions are provisioned
-	 * with no filter.
+	 * The gate dimensions wait for a published gate: Access Control is on every
+	 * site, and provisioning on availability alone would spend six of the 50
+	 * slots on sites that never gate content.
 	 */
-	public function test_access_control_predicate_is_on_without_a_filter() {
-		$this->assertTrue( GA4_Custom_Dimensions::is_access_control_enabled(), 'Access Control runs on every site.' );
+	public function test_access_control_predicate_follows_a_published_gate() {
+		Newspack\Content_Gate::flush_gates_cache();
+		$this->assertFalse( GA4_Custom_Dimensions::is_access_control_enabled(), 'No gate and no Memberships means no gate parameters.' );
+		$this->assertArrayNotHasKey( 'gate_post_id', GA4_Custom_Dimensions::get_dimensions() );
+
+		self::factory()->post->create(
+			[
+				'post_type'   => Newspack\Content_Gate::GATE_CPT,
+				'post_status' => 'publish',
+			]
+		);
+
+		$this->assertTrue( GA4_Custom_Dimensions::is_access_control_enabled(), 'A published gate switches the gate parameters on, with no filter.' );
 		$this->assertArrayHasKey( 'gate_post_id', GA4_Custom_Dimensions::get_dimensions(), 'The gate dimensions follow the automatic detection.' );
 	}
 

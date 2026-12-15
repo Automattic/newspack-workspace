@@ -321,8 +321,10 @@ class GoogleSiteKit {
 		// Gating rather than the flag alone: with Audience Management off nothing is
 		// access-controlled, so the dimension would report memberships that grant
 		// nothing — and computing it costs a group-subscription lookup plus an IP-based
-		// institution match on every pageview, including for anonymous readers.
-		if ( Content_Gate::is_gating_active() ) {
+		// institution match on every pageview, including for anonymous readers. Not while
+		// Memberships is active either: Memberships decides access there, so Access
+		// Control's answer would describe a restriction that isn't the one applied.
+		if ( Content_Gate::is_gating_active() && ! Memberships::is_active() ) {
 			$group_labels    = self::get_user_group_labels( $current_user );
 			$params['group'] = empty( $group_labels ) ? 'none' : implode( ', ', $group_labels );
 

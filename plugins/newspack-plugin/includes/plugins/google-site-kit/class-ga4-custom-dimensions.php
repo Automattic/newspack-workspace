@@ -246,14 +246,19 @@ final class GA4_Custom_Dimensions {
 	}
 
 	/**
-	 * Whether this site can render a gate. Covers both routes, the way
-	 * `Content_Gate::get_gate_post_id()` does: Memberships when active, the
-	 * first-party feature otherwise.
+	 * Whether this site can render a gate: through Memberships while it is
+	 * active, or through a published Access Control gate.
+	 *
+	 * Keyed on a gate existing rather than on Access Control being available
+	 * (every site), so a site that never gates content spends none of the
+	 * property's 50 event-scoped dimension slots on gate parameters. Publishing
+	 * the first gate grows get_dimensions(), which provisions the group on the
+	 * next admin page load.
 	 *
 	 * @return bool
 	 */
 	public static function is_access_control_enabled(): bool {
-		$is_enabled = Content_Gate::is_newspack_feature_enabled() || Memberships::is_active();
+		$is_enabled = Memberships::is_active() || ! empty( Content_Gate::get_gates( Content_Gate::GATE_CPT, 'publish' ) );
 
 		/**
 		 * Filters access-control dimension provisioning, for a site the detection
@@ -414,8 +419,9 @@ final class GA4_Custom_Dimensions {
 		}
 
 		// Not $has_access_control: Memberships alone renders a gate, but
-		// GoogleSiteKit sends access_source only under is_gating_active().
-		if ( Content_Gate::is_gating_active() ) {
+		// GoogleSiteKit sends access_source only while Access Control decides
+		// access, the same condition as here.
+		if ( Content_Gate::is_gating_active() && ! Memberships::is_active() ) {
 			$dimensions['access_source'] = 'Access Source';
 		}
 

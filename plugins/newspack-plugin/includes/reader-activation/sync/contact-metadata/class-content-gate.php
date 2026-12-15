@@ -140,6 +140,25 @@ class Content_Gate extends Contact_Metadata {
 	}
 
 	/**
+	 * Whether any published gate has custom access on.
+	 *
+	 * Reads Content_Gate::get_gates(), whose cache every post write clears, rather
+	 * than this class's cache, which only resets at sync batch boundaries: asked
+	 * early in a request, it would otherwise keep answering "no gates" after one
+	 * was published.
+	 *
+	 * @return bool
+	 */
+	public static function has_custom_access_gates(): bool {
+		foreach ( Content_Gate_CPT::get_gates( Content_Gate_CPT::GATE_CPT, 'publish' ) as $gate ) {
+			if ( ! is_wp_error( $gate ) && ! empty( $gate['custom_access']['active'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Get published gates with active custom access, cached for the request.
 	 *
 	 * @return array
