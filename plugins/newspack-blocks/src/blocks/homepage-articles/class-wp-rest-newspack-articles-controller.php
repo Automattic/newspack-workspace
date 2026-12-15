@@ -199,19 +199,7 @@ class WP_REST_Newspack_Articles_Controller extends WP_REST_Controller {
 		if ( ! empty( $exclude_ids ) ) {
 			$exclude_ids = array_map( 'intval', $exclude_ids );
 			if ( $is_contextual && $offset > 0 ) {
-				// Shown posts that sit before the offset would otherwise shift it.
-				$before  = new WP_Query(
-					array_merge(
-						$article_query_args,
-						[
-							'fields'         => 'ids',
-							'posts_per_page' => $offset,
-							'offset'         => 0,
-							'no_found_rows'  => true,
-						]
-					)
-				);
-				$offset -= count( array_intersect( array_map( 'intval', $before->posts ), $exclude_ids ) );
+				$offset -= self::count_shown_before_offset( $article_query_args, $offset, $exclude_ids );
 			}
 			$query = array_merge(
 				$article_query_args,
@@ -291,6 +279,65 @@ class WP_REST_Newspack_Articles_Controller extends WP_REST_Controller {
 	}
 
 	/**
+	 * Count the posts already on the page that a contextual block's sequence
+	 * places before the offset. Each would otherwise shift the offset by one,
+	 * as Load More leaves shown posts out of its query.
+	 *
+	 * Bounded whatever the offset: one query reads the post at the offset's
+	 * edge, and a second orders the shown posts and that edge post the way the
+	 * block does, so only the shown posts are ever loaded.
+	 *
+	 * @param array $args        Query arguments of the block.
+	 * @param int   $offset      Offset into the block's sequence.
+	 * @param int[] $exclude_ids IDs of the posts already on the page.
+	 * @return int
+	 */
+	private static function count_shown_before_offset( array $args, int $offset, array $exclude_ids ): int {
+		$edge = ( new WP_Query(
+			array_merge(
+				$args,
+				[
+					'fields'         => 'ids',
+					'posts_per_page' => 1,
+					'offset'         => $offset - 1,
+					'no_found_rows'  => true,
+				]
+			)
+		) )->posts;
+		if ( empty( $edge ) ) {
+			return 0;
+		}
+		$edge_id = (int) $edge[0];
+
+		$ids = array_diff( array_merge( $exclude_ids, [ $edge_id ] ), array_map( 'intval', (array) ( $args['post__not_in'] ?? [] ) ) );
+		if ( ! empty( $args['post__in'] ) ) {
+			$ids = array_intersect( $ids, array_map( 'intval', (array) $args['post__in'] ) );
+		}
+		$ids = array_values( array_unique( $ids ) );
+
+		$ordered = array_map(
+			'intval',
+			( new WP_Query(
+				array_merge(
+					$args,
+					[
+						'post__in'       => $ids,
+						'posts_per_page' => count( $ids ),
+						'offset'         => 0,
+						'fields'         => 'ids',
+						'no_found_rows'  => true,
+					]
+				)
+			) )->posts
+		);
+		$edge_position = array_search( $edge_id, $ordered, true );
+		if ( false === $edge_position ) {
+			return 0;
+		}
+		return count( array_intersect( array_slice( $ordered, 0, $edge_position + 1 ), $exclude_ids ) );
+	}
+
+	/**
 	 * Build the articles endpoint response.
 	 *
 	 * @param array  $items Rendered article items.
@@ -324,9 +371,10 @@ class WP_REST_Newspack_Articles_Controller extends WP_REST_Controller {
 				$block_json['attributes'],
 				[
 					'exclude_ids'      => [
-						'type'    => 'array',
-						'default' => [],
-						'items'   => [
+						'type'     => 'array',
+						'default'  => [],
+						'maxItems' => 1000,
+						'items'    => [
 							'type' => 'integer',
 						],
 					],

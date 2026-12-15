@@ -583,6 +583,42 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * Load More finds where a deep page starts without loading every post before it.
+	 */
+	public function test_articles_endpoint_offset_correction_stays_bounded() {
+		$category_id = self::factory()->category->create();
+		$posts       = $this->create_posts_in_category( 12, $category_id );
+		wp_set_current_user( 0 );
+		$largest_page_size = 0;
+		$track             = function ( $query ) use ( &$largest_page_size ) {
+			$largest_page_size = max( $largest_page_size, (int) $query->get( 'posts_per_page' ) );
+		};
+		add_action( 'pre_get_posts', $track );
+
+		// The page shows posts 8 and 9; posts 0 and 7 also appear elsewhere on it.
+		$exclude_ids = [ $posts[0], $posts[7], $posts[8], $posts[9] ];
+		$request     = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_query_params(
+			[
+				'contextualMode'   => 1,
+				'postsToShow'      => 2,
+				'moreButton'       => 1,
+				'contextualOffset' => 8,
+				'contextualQuery'  => [
+					'taxonomy' => 'category',
+					'terms'    => [ $category_id ],
+				],
+				'exclude_ids'      => implode( ',', $exclude_ids ),
+			]
+		);
+		$ids = rest_do_request( $request )->get_data()['ids'];
+		remove_action( 'pre_get_posts', $track );
+
+		$this->assertSame( [ $posts[10], $posts[11] ], $ids );
+		$this->assertLessThanOrEqual( count( $exclude_ids ) + 1, $largest_page_size );
+	}
+
+	/**
 	 * Load More continues a contextual block from the posts the page has not shown,
 	 * and drops context it cannot trust.
 	 */
