@@ -9,6 +9,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Lets an approved, read-only BotCreds credential read selected WooCommerce
+ * REST routes (customers, orders, subscriptions, products) when its scope
+ * includes the matching grant, without giving the user that capability
+ * anywhere else.
+ */
 class Agent_Access_Woo_Read {
 	const GRANTS = array(
 		'customers'     => '__woo_read_customers__',
@@ -24,24 +30,56 @@ class Agent_Access_Woo_Read {
 		'products'      => 'read_private_products',
 	);
 
+	/**
+	 * REST requests currently being dispatched, innermost last. Capability
+	 * checks only consult the request on top, so a grant never outlives it.
+	 *
+	 * @var WP_REST_Request[]
+	 */
 	private static $requests = array();
 
+	/**
+	 * Register hooks.
+	 */
 	public static function init() {
 		add_filter( 'rest_request_before_callbacks', array( __CLASS__, 'begin' ), 1, 3 );
 		add_filter( 'rest_request_after_callbacks', array( __CLASS__, 'end' ), PHP_INT_MAX, 3 );
 		add_filter( 'user_has_cap', array( __CLASS__, 'apply' ), 10, 4 );
 	}
 
+	/**
+	 * Track the REST request that is about to run its callbacks.
+	 *
+	 * @param mixed           $response Response so far, passed through unchanged.
+	 * @param array           $handler  Route handler.
+	 * @param WP_REST_Request $request  Request being dispatched.
+	 * @return mixed
+	 */
 	public static function begin( $response, $handler, $request ) {
 		self::$requests[] = $request;
 		return $response;
 	}
 
+	/**
+	 * Stop tracking the REST request once its callbacks have run.
+	 *
+	 * @param mixed           $response Response, passed through unchanged.
+	 * @param array           $handler  Route handler.
+	 * @param WP_REST_Request $request  Request that was dispatched.
+	 * @return mixed
+	 */
 	public static function end( $response, $handler, $request ) {
 		array_pop( self::$requests );
 		return $response;
 	}
 
+	/**
+	 * Which WooCommerce read grants a credential scope turns on. A grant only
+	 * counts when the scope is also read-only.
+	 *
+	 * @param string[] $scope Credential scope markers.
+	 * @return bool[] Keyed by kind: customers, orders, subscriptions, products.
+	 */
 	public static function configured( $scope ) {
 		$result = array();
 		foreach ( self::GRANTS as $kind => $marker ) {
@@ -50,6 +88,17 @@ class Agent_Access_Woo_Read {
 		return $result;
 	}
 
+	/**
+	 * Grant the read capability for one WooCommerce route, for the current
+	 * GET or HEAD request only, when the authenticated BotCreds credential is
+	 * approved, read-only and scoped to that kind. Pro Auth tokens are left out.
+	 *
+	 * @param bool[]   $allcaps The user's capabilities.
+	 * @param string[] $caps    Primitive capabilities being checked.
+	 * @param array    $args    Capability being checked, then its arguments.
+	 * @param WP_User  $user    User being checked.
+	 * @return bool[]
+	 */
 	public static function apply( $allcaps, $caps, $args, $user ) {
 		$request = end( self::$requests );
 		if ( ! $request || ! in_array( $request->get_method(), array( 'GET', 'HEAD' ), true ) ||
