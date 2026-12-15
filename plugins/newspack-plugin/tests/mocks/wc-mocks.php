@@ -3315,6 +3315,15 @@ function wc_set_notices( $notices ) {
 	$GLOBALS['newspack_test_wc_notices'] = $notices;
 }
 function wc_print_notices() {}
+/**
+ * Print one notice.
+ *
+ * @param string $message     Notice message.
+ * @param string $notice_type Notice type.
+ */
+function wc_print_notice( $message, $notice_type = 'success' ) {
+	echo '<div class="woocommerce-' . esc_attr( $notice_type ) . '">' . wp_kses_post( $message ) . '</div>';
+}
 function wcs_get_subscription_status_name( $status ) {
 	if ( 'cancelled' === $status ) {
 		return _x( 'Cancelled', 'Subscription status', 'woocommerce-subscriptions' ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch

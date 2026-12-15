@@ -78,6 +78,7 @@ if (
 $gift_paid     = $gift && $order->is_paid();
 $gift_delivery = $gift && class_exists( '\Newspack\Gift_Subscriptions' ) && defined( '\Newspack\Gift_Subscriptions::META_DELIVERY' ) ? (string) $gift->get_meta( \Newspack\Gift_Subscriptions::META_DELIVERY ) : '';
 $gift_send_at  = 'scheduled' === $gift_delivery ? (int) $gift->get_meta( \Newspack\Gift_Subscriptions::META_SEND_AT ) : 0;
+$gift_link     = $gift_paid && 'self' === $gift_delivery && method_exists( '\Newspack\Gift_Subscriptions', 'get_gift_link' ) ? \Newspack\Gift_Subscriptions::get_gift_link( $gift ) : '';
 if ( $gift_paid && $gift_send_at ) {
 	$gift_title = __( 'Gift scheduled', 'newspack-plugin' );
 } elseif ( $gift_paid && 'self' === $gift_delivery ) {
@@ -109,7 +110,7 @@ if ( $gift_paid && $gift_send_at ) {
 					echo esc_html(
 						sprintf(
 							/* translators: %s: recipient first name, or email address. */
-							__( 'Copy the gift link from your gift in My Account, then give it to %s.', 'newspack-plugin' ),
+							__( 'Copy the gift link and give it to %s. It’s also on your gift in My Account.', 'newspack-plugin' ),
 							$gift_recipient ? $gift_recipient : \Newspack\Gift_Subscriptions::get_gift_email( $gift )
 						)
 					);
@@ -139,6 +140,18 @@ if ( $gift_paid && $gift_send_at ) {
 				?>
 			</p>
 		</div>
+		<?php if ( $gift_link ) : ?>
+			<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2 modal-checkout-gift-link">
+				<button
+					type="button"
+					class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--wide"
+					data-newspack-gift-link="<?php echo esc_url( $gift_link ); ?>"
+					data-copied-text="<?php esc_attr_e( 'Link copied.', 'newspack-plugin' ); ?>"
+					data-copy-failed-text="<?php esc_attr_e( 'We couldn’t copy the link. Copy it from the box below.', 'newspack-plugin' ); ?>"
+				><?php esc_html_e( 'Copy gift link', 'newspack-plugin' ); ?></button>
+				<div class="modal-checkout-gift-link__fallback" hidden><input type="text" readonly aria-label="<?php esc_attr_e( 'Gift link', 'newspack-plugin' ); ?>"></div>
+			</div>
+		<?php endif; ?>
 	</div>
 	<form>
 		<?php if ( $after_success_behavior ) : ?>

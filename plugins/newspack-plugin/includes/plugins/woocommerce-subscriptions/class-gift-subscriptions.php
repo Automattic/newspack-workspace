@@ -94,6 +94,17 @@ final class Gift_Subscriptions {
 	];
 	const SEND_TIME             = '08:00';
 	const SHIPPING_FIELDS       = [ 'first_name', 'last_name', 'company', 'address_1', 'address_2', 'city', 'state', 'postcode', 'country', 'phone' ];
+	const META_DELIVERED        = '_newspack_gift_delivered';
+	const META_LINK_KEY         = '_newspack_gift_link_key';
+	const USER_META_UNANNOUNCED = '_newspack_gift_registration_pending';
+	const EMAIL_REMINDER        = 'gift-subscription-reminder';
+	const SEND_ACTION           = 'newspack_gift_subscription_send';
+	const SEND_RETRY_DELAY      = HOUR_IN_SECONDS;
+	const SEND_RETRY_LIMIT      = 3;
+	const REMINDER_ACTION       = 'newspack_gift_subscription_reminder';
+	const REMINDER_DAYS         = [ 7, 30 ];
+	const KEY_LIMIT             = 3;
+	const MESSAGE_CLASS         = 'newspack-gift-message';
 
 	/**
 	 * Whether the "Start gift" form is signing the recipient in on this request.
@@ -207,6 +218,12 @@ final class Gift_Subscriptions {
 		\add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'note_store_api_order_request' ], 5, 3 );
 		\add_filter( 'rest_request_after_callbacks', [ __CLASS__, 'forget_store_api_order_request' ] );
 		\add_action( self::ENDING_ACTION, [ __CLASS__, 'send_ending_email' ], 10, 2 );
+		\add_action( self::SEND_ACTION, [ __CLASS__, 'send_scheduled_gift' ], 10, 2 );
+		\add_action( self::REMINDER_ACTION, [ __CLASS__, 'send_reminder' ], 10, 2 );
+		\add_action( 'woocommerce_subscription_status_updated', [ __CLASS__, 'stop_delivery_of_unwaiting_gift' ] );
+		\add_action( 'woocommerce_order_status_refunded', [ __CLASS__, 'stop_delivery_of_order_gifts' ] );
+		\add_action( 'woocommerce_order_status_cancelled', [ __CLASS__, 'stop_delivery_of_order_gifts' ] );
+		\add_action( 'woocommerce_order_status_failed', [ __CLASS__, 'stop_delivery_of_order_gifts' ] );
 		\add_action( 'woocommerce_subscription_date_updated', [ __CLASS__, 'reschedule_ending_email' ], 10, 2 );
 		\add_filter( 'woocommerce_email_enabled_customer_notification_subscription_expiry', [ __CLASS__, 'hold_back_expiry_reminder' ], 20, 2 );
 		\add_filter( 'newspack_action_scheduler_hook_labels', [ __CLASS__, 'register_hook_labels' ] );
@@ -227,7 +244,9 @@ final class Gift_Subscriptions {
 	 * @return array
 	 */
 	public static function register_hook_labels( $labels ) {
-		$labels[ self::ENDING_ACTION ] = __( 'Gift Ending Reminder', 'newspack-plugin' );
+		$labels[ self::ENDING_ACTION ]   = __( 'Gift Ending Reminder', 'newspack-plugin' );
+		$labels[ self::SEND_ACTION ]     = __( 'Scheduled Gift Email', 'newspack-plugin' );
+		$labels[ self::REMINDER_ACTION ] = __( 'Unopened Gift Reminder', 'newspack-plugin' );
 		return $labels;
 	}
 
@@ -1568,13 +1587,22 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Gifts waiting for a reader to open them, oldest first.
+	 * Gifts waiting for a reader to open them, oldest first. A gift that hasn't reached them
+	 * yet isn't among them, so it isn't spoiled before its send date or before its giver
+	 * hands it over.
 	 *
 	 * @param int $user_id Reader.
 	 * @return \WC_Subscription[]
 	 */
 	public static function get_waiting_gifts( int $user_id ): array {
-		return array_values( array_filter( self::get_received_gifts( $user_id ), [ __CLASS__, 'is_waiting' ] ) );
+		return array_values(
+			array_filter(
+				self::get_received_gifts( $user_id ),
+				function ( $subscription ) {
+					return self::is_waiting( $subscription ) && self::is_delivered( $subscription );
+				}
+			)
+		);
 	}
 
 	/**
@@ -2485,6 +2513,7 @@ final class Gift_Subscriptions {
 		$end = self::get_end_time( $subscription, $now );
 		$subscription->update_meta_data( self::META_OPENED, $now );
 		$subscription->delete_meta_data( self::META_KEY );
+		$subscription->delete_meta_data( self::META_LINK_KEY );
 		$subscription->set_requires_manual_renewal( true );
 		try {
 			$subscription->delete_date( 'next_payment' );
@@ -2500,6 +2529,7 @@ final class Gift_Subscriptions {
 		$subscription->save();
 		self::flush_cache();
 		Gift_Group_Subscriptions::hand_over( $subscription );
+		self::unschedule_delivery( $subscription );
 		self::schedule_ending_email( $subscription );
 		/* translators: %s: date the gift ends. */
 		$subscription->add_order_note( sprintf( __( 'Gift started by someone other than the recipient. It runs until %s.', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $end ) ) );
@@ -2627,8 +2657,10 @@ final class Gift_Subscriptions {
 	/**
 	 * Create a reader account for a gift recipient. It has no password:
 	 * opening the gift from its email signs them in. The checkout that paid
-	 * for the gift doesn't claim it as the buyer's registration. The account
-	 * gets the name the giver entered only once its owner opens the gift.
+	 * for the gift doesn't claim it as the buyer's registration, and it is
+	 * announced as a new reader only once the gift reaches them (see
+	 * mark_delivered()). The account gets the name the giver entered only
+	 * once its owner opens the gift.
 	 *
 	 * @param string $email Email address.
 	 * @return int User ID, or 0 on failure.
@@ -2659,49 +2691,349 @@ final class Gift_Subscriptions {
 		}
 		Reader_Activation::add_default_reader_metadata( $user_id );
 		\update_user_meta( $user_id, Reader_Activation::REGISTRATION_METHOD, self::REGISTRATION_METHOD );
+		\update_user_meta( $user_id, self::USER_META_UNANNOUNCED, 1 );
 		return (int) $user_id;
 	}
 
 	/**
-	 * Email each recipient once their gift is paid for.
+	 * Deliver each gift once it is paid for, the way its giver chose: by email now, by email
+	 * on the date they picked, or by a link they give the recipient themselves.
 	 *
 	 * @param int $order_id Order ID.
 	 */
 	public static function send_paid_gift_emails( $order_id ): void {
 		foreach ( self::get_unopened_order_gifts( (int) $order_id ) as $subscription ) {
-			if ( $subscription->get_meta( self::META_PAID ) && ! $subscription->get_meta( self::META_EMAIL_SENT ) ) {
-				self::send_received_email( $subscription );
+			if ( $subscription->get_meta( self::META_PAID ) && ! $subscription->get_meta( self::META_EMAIL_SENT ) && ! $subscription->get_meta( self::META_DELIVERED ) ) {
+				self::deliver( $subscription );
 			}
 		}
 	}
 
 	/**
-	 * Email the recipient a link to open the gift. Once it is sent, its link
-	 * replaces any sent before; if sending fails, the earlier link keeps working.
+	 * Deliver a paid gift: email it now, schedule its email for the date the giver picked (or
+	 * email it now once that date has passed), or make the link the giver hands over.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return bool Whether it was emailed, scheduled or given its link.
+	 */
+	public static function deliver( \WC_Subscription $subscription ): bool {
+		$delivery = self::get_delivery( $subscription );
+		if ( self::DELIVERY_SELF === $delivery ) {
+			return '' !== self::create_link_key( $subscription );
+		}
+		$send_at = (int) $subscription->get_meta( self::META_SEND_AT );
+		if ( self::DELIVERY_SCHEDULED === $delivery && $send_at > time() && function_exists( 'as_schedule_single_action' ) ) {
+			$args = [ (int) $subscription->get_id() ];
+			if ( ! \as_next_scheduled_action( self::SEND_ACTION, $args, self::ENDING_ACTION_GROUP ) ) {
+				\as_schedule_single_action( $send_at, self::SEND_ACTION, $args, self::ENDING_ACTION_GROUP );
+			}
+			return true;
+		}
+		return self::send_received_email( $subscription );
+	}
+
+	/**
+	 * How a gift reaches its recipient: `email`, `scheduled` or `self`. Gifts bought before
+	 * the giver could choose went by email.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return string
+	 */
+	public static function get_delivery( \WC_Subscription $subscription ): string {
+		$delivery = (string) $subscription->get_meta( self::META_DELIVERY );
+		return in_array( $delivery, [ self::DELIVERY_SCHEDULED, self::DELIVERY_SELF ], true ) ? $delivery : self::DELIVERY_EMAIL;
+	}
+
+	/**
+	 * Whether a gift has reached its recipient. One that waits for its send date, or for its
+	 * giver to hand over its link, hasn't, so its recipient doesn't see it yet. A gift sent by
+	 * email counts as delivered once paid for.
+	 *
+	 * @param \WC_Subscription|mixed $subscription Gift.
+	 * @return bool
+	 */
+	public static function is_delivered( $subscription ): bool {
+		if ( ! self::is_gift( $subscription ) ) {
+			return false;
+		}
+		if ( $subscription->get_meta( self::META_DELIVERED ) || $subscription->get_meta( self::META_OPENED ) || $subscription->get_meta( self::META_EMAIL_SENT ) ) {
+			return true;
+		}
+		return self::DELIVERY_EMAIL === self::get_delivery( $subscription );
+	}
+
+	/**
+	 * When a waiting gift's email is due to go out, or 0 when it isn't waiting for a date.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return int
+	 */
+	public static function get_send_at( \WC_Subscription $subscription ): int {
+		if ( self::DELIVERY_SCHEDULED !== self::get_delivery( $subscription ) || self::is_delivered( $subscription ) || ! self::is_waiting( $subscription ) ) {
+			return 0;
+		}
+		return (int) $subscription->get_meta( self::META_SEND_AT );
+	}
+
+	/**
+	 * Send a scheduled gift's email on its date. A send that fails is tried again an hour
+	 * later, a few times.
+	 *
+	 * @param int $subscription_id Gift ID.
+	 * @param int $attempt         Retries made so far.
+	 * @return bool Whether the email was sent.
+	 */
+	public static function send_scheduled_gift( $subscription_id, $attempt = 0 ): bool {
+		$subscription = function_exists( 'wcs_get_subscription' ) ? \wcs_get_subscription( (int) $subscription_id ) : null;
+		if ( ! self::is_waiting( $subscription ) || self::is_delivered( $subscription ) ) {
+			return false;
+		}
+		if ( self::send_received_email( $subscription ) ) {
+			return true;
+		}
+		if ( (int) $attempt < self::SEND_RETRY_LIMIT && function_exists( 'as_schedule_single_action' ) ) {
+			\as_schedule_single_action( time() + self::SEND_RETRY_DELAY, self::SEND_ACTION, [ (int) $subscription->get_id(), (int) $attempt + 1 ], self::ENDING_ACTION_GROUP );
+		}
+		return false;
+	}
+
+	/**
+	 * Record that a gift reached its recipient, the first time it does: by its first email,
+	 * or by the first visit of the link its giver handed over. That's when an emailed gift's
+	 * reminders are scheduled, and when the account the gift made for its recipient is
+	 * announced as a new reader, so nothing reaches them before the gift does.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	public static function mark_delivered( \WC_Subscription $subscription ): void {
+		if ( $subscription->get_meta( self::META_DELIVERED ) ) {
+			return;
+		}
+		$now = time();
+		$subscription->update_meta_data( self::META_DELIVERED, $now );
+		$subscription->save();
+		self::flush_cache();
+		if ( self::DELIVERY_SELF !== self::get_delivery( $subscription ) ) {
+			self::schedule_reminders( $subscription, $now );
+		}
+		self::announce_registration( $subscription );
+	}
+
+	/**
+	 * Schedule the reminders to a recipient who hasn't started their gift, a week and a
+	 * month after it reached them.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param int              $from         When it reached them.
+	 */
+	private static function schedule_reminders( \WC_Subscription $subscription, int $from ): void {
+		if ( ! function_exists( 'as_schedule_single_action' ) ) {
+			return;
+		}
+		foreach ( self::REMINDER_DAYS as $days ) {
+			$args = [ (int) $subscription->get_id(), $days ];
+			\as_unschedule_all_actions( self::REMINDER_ACTION, $args, self::ENDING_ACTION_GROUP );
+			\as_schedule_single_action( $from + $days * DAY_IN_SECONDS, self::REMINDER_ACTION, $args, self::ENDING_ACTION_GROUP );
+		}
+	}
+
+	/**
+	 * Remind the recipient their gift is waiting, while it still is. A gift handed over by its
+	 * giver gets no reminder.
+	 *
+	 * @param int $subscription_id Gift ID.
+	 * @param int $days            Days since it reached them.
+	 * @return bool Whether the reminder was sent.
+	 */
+	public static function send_reminder( $subscription_id, $days = 0 ): bool {
+		$subscription = function_exists( 'wcs_get_subscription' ) ? \wcs_get_subscription( (int) $subscription_id ) : null;
+		if ( ! self::is_waiting( $subscription ) || ! $subscription->get_meta( self::META_DELIVERED ) || self::DELIVERY_SELF === self::get_delivery( $subscription ) ) {
+			return false;
+		}
+		return self::send_gift_email( $subscription, self::EMAIL_REMINDER );
+	}
+
+	/**
+	 * Cancel a gift's scheduled email and reminders.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	public static function unschedule_delivery( \WC_Subscription $subscription ): void {
+		if ( ! function_exists( 'as_unschedule_all_actions' ) ) {
+			return;
+		}
+		$id = (int) $subscription->get_id();
+		\as_unschedule_all_actions( self::SEND_ACTION, [ $id ], self::ENDING_ACTION_GROUP );
+		for ( $attempt = 1; $attempt <= self::SEND_RETRY_LIMIT; $attempt++ ) {
+			\as_unschedule_all_actions( self::SEND_ACTION, [ $id, $attempt ], self::ENDING_ACTION_GROUP );
+		}
+		foreach ( self::REMINDER_DAYS as $days ) {
+			\as_unschedule_all_actions( self::REMINDER_ACTION, [ $id, $days ], self::ENDING_ACTION_GROUP );
+		}
+	}
+
+	/**
+	 * Stop delivering a gift once it stops waiting: started, canceled or no longer paid.
+	 *
+	 * @param \WC_Subscription|mixed $subscription Subscription whose status changed.
+	 */
+	public static function stop_delivery_of_unwaiting_gift( $subscription ): void {
+		if ( self::is_gift( $subscription ) && ! self::is_waiting( $subscription ) ) {
+			self::unschedule_delivery( $subscription );
+		}
+	}
+
+	/**
+	 * Stop delivering the gifts of an order that was refunded, canceled or failed.
+	 *
+	 * @param int $order_id Order ID.
+	 */
+	public static function stop_delivery_of_order_gifts( $order_id ): void {
+		if ( ! function_exists( 'wcs_get_subscriptions_for_order' ) ) {
+			return;
+		}
+		foreach ( \wcs_get_subscriptions_for_order( (int) $order_id, [ 'order_type' => 'parent' ] ) as $subscription ) {
+			self::stop_delivery_of_unwaiting_gift( $subscription );
+		}
+	}
+
+	/**
+	 * Announce the account a gift made for its recipient as a new reader, once the gift
+	 * reaches them. It goes out once, and never for an account they already had. It isn't
+	 * the giver's registration, so nobody is signed in by it.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	private static function announce_registration( \WC_Subscription $subscription ): void {
+		$user = \get_userdata( WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) );
+		if ( ! $user || ! \get_user_meta( $user->ID, self::USER_META_UNANNOUNCED, true ) ) {
+			return;
+		}
+		\delete_user_meta( $user->ID, self::USER_META_UNANNOUNCED );
+		/** This action is documented in includes/reader-activation/class-reader-activation.php */
+		\do_action(
+			'newspack_registered_reader',
+			$user->user_email,
+			false,
+			(int) $user->ID,
+			false,
+			[
+				'registration_method' => self::REGISTRATION_METHOD,
+				'current_page_url'    => \home_url(),
+			]
+		);
+	}
+
+	/**
+	 * The key of the link a giver hands over themselves, made once the gift is paid for.
+	 * It's kept readable so the giver can copy the link again.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return string Key, or an empty string when the gift has none.
+	 */
+	private static function create_link_key( \WC_Subscription $subscription ): string {
+		$key = (string) $subscription->get_meta( self::META_LINK_KEY );
+		if ( '' !== $key ) {
+			return $key;
+		}
+		$key = \wp_generate_password( 32, false );
+		$subscription->update_meta_data( self::META_LINK_KEY, $key );
+		self::add_key( $subscription, $key );
+		$subscription->save();
+		/* translators: %s: email address. */
+		$subscription->add_order_note( sprintf( __( 'Gift link ready for the giver to hand to %s.', 'newspack-plugin' ), self::get_recipient_email( $subscription ) ) );
+		return $key;
+	}
+
+	/**
+	 * The link a giver who delivers the gift themselves hands over, while the gift waits.
+	 * Following it signs no one in: the recipient signs in with their own address.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return string URL, or an empty string.
+	 */
+	public static function get_gift_link( \WC_Subscription $subscription ): string {
+		$key = (string) $subscription->get_meta( self::META_LINK_KEY );
+		if ( '' === $key || self::DELIVERY_SELF !== self::get_delivery( $subscription ) || ! self::is_valid_key( $subscription, $key ) ) {
+			return '';
+		}
+		return self::get_open_url( $subscription, $key );
+	}
+
+	/**
+	 * Hashes of the keys that open a gift, newest first. A gift stored before it kept
+	 * several had one.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return string[]
+	 */
+	private static function get_key_hashes( \WC_Subscription $subscription ): array {
+		$stored = $subscription->get_meta( self::META_KEY );
+		$hashes = is_array( $stored ) ? $stored : [ $stored ];
+		return array_values( array_filter( array_map( 'strval', $hashes ) ) );
+	}
+
+	/**
+	 * Let a new key open the gift beside the last few, so a reminder doesn't stop the link
+	 * in an earlier email working.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param string           $key          New key.
+	 */
+	private static function add_key( \WC_Subscription $subscription, string $key ): void {
+		$hashes = self::get_key_hashes( $subscription );
+		array_unshift( $hashes, \wp_hash( $key ) );
+		$subscription->update_meta_data( self::META_KEY, array_slice( $hashes, 0, self::KEY_LIMIT ) );
+	}
+
+	/**
+	 * Email the recipient a link to open the gift. Its link opens the gift beside the links
+	 * of the last few emails; if sending fails, those keep working.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @return bool Whether the email was sent.
 	 */
 	public static function send_received_email( \WC_Subscription $subscription ): bool {
+		if ( ! self::send_gift_email( $subscription, self::EMAIL_RECEIVED ) ) {
+			return false;
+		}
+		$subscription->update_meta_data( self::META_EMAIL_SENT, time() );
+		$subscription->save();
+		self::mark_delivered( $subscription );
+		return true;
+	}
+
+	/**
+	 * Send the recipient the gift email or a reminder, with a new key to open the gift.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param string           $type         Email type.
+	 * @return bool Whether the email was sent.
+	 */
+	private static function send_gift_email( \WC_Subscription $subscription, string $type ): bool {
 		$email = self::get_recipient_email( $subscription );
 		if ( ! $email ) {
 			return false;
 		}
-		$key  = \wp_generate_password( 32, false );
-		$note = (string) $subscription->get_meta( self::META_NOTE );
-		$sent = self::send_email(
-			self::EMAIL_RECEIVED,
+		$key     = \wp_generate_password( 32, false );
+		$note    = (string) $subscription->get_meta( self::META_NOTE );
+		$giver   = self::get_giver_name( $subscription );
+		$plan_id = WooCommerce_Subscriptions::get_subscription_product_id( $subscription );
+		$plan    = $plan_id ? \wc_get_product( $plan_id ) : null;
+		$sent    = self::send_email(
+			$type,
 			$email,
 			[
-				'*GIVER_NAME*'       => self::get_giver_name( $subscription ),
-				'*GIVER_FIRST_NAME*' => self::get_first_word( self::get_giver_name( $subscription ) ),
+				'*GIVER_NAME*'       => $giver,
+				'*GIVER_FIRST_NAME*' => self::get_first_word( $giver ),
 				'*GIFT_DESCRIPTION*' => self::get_description( $subscription ),
 				'*GIFT_NOTE*'        => '' === $note ? '' : sprintf(
 					/* translators: 1: first name of the giver, 2: the note they wrote. */
 					__( '%1$s wrote: “%2$s”', 'newspack-plugin' ),
-					self::get_first_word( self::get_giver_name( $subscription ) ),
+					self::get_first_word( $giver ),
 					$note
 				),
+				'*GIFT_MESSAGE*'     => $plan ? self::get_gift_terms( $plan )['message'] : '',
 				'*GIFT_URL*'         => self::get_open_url( $subscription, $key ),
 				'*GIFT_SIGN_IN*'     => self::get_sign_in_text( $subscription, $email ),
 				'*RECIPIENT_EMAIL*'  => $email,
@@ -2710,11 +3042,18 @@ final class Gift_Subscriptions {
 		if ( ! $sent ) {
 			return false;
 		}
-		$subscription->update_meta_data( self::META_KEY, \wp_hash( $key ) );
-		$subscription->update_meta_data( self::META_EMAIL_SENT, time() );
+		self::add_key( $subscription, $key );
 		$subscription->save();
-		/* translators: %s: email address. */
-		$subscription->add_order_note( sprintf( __( 'Gift email sent to %s.', 'newspack-plugin' ), $email ) );
+		$subscription->add_order_note(
+			sprintf(
+				self::EMAIL_REMINDER === $type
+					/* translators: %s: email address. */
+					? __( 'Gift reminder sent to %s.', 'newspack-plugin' )
+					/* translators: %s: email address. */
+					: __( 'Gift email sent to %s.', 'newspack-plugin' ),
+				$email
+			)
+		);
 		return true;
 	}
 
@@ -2766,8 +3105,13 @@ final class Gift_Subscriptions {
 		if ( '' === $key || ! self::is_waiting( $subscription ) || ! WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) ) {
 			return false;
 		}
-		$stored_key = (string) $subscription->get_meta( self::META_KEY );
-		return '' !== $stored_key && hash_equals( $stored_key, \wp_hash( $key ) );
+		$hash = \wp_hash( $key );
+		foreach ( self::get_key_hashes( $subscription ) as $stored ) {
+			if ( hash_equals( $stored, $hash ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -2785,7 +3129,8 @@ final class Gift_Subscriptions {
 	private static function send_email( string $type, string $to, array $placeholders, bool $is_group = false ): bool {
 		$tidy_message = function ( $args ) use ( $is_group ) {
 			if ( isset( $args['message'] ) && is_string( $args['message'] ) ) {
-				$args['message'] = self::remove_empty_note( $args['message'] );
+				$args['message'] = self::remove_empty_paragraph( $args['message'], self::NOTE_PARAGRAPH_CLASS );
+				$args['message'] = self::remove_empty_paragraph( $args['message'], self::MESSAGE_CLASS );
 				if ( ! $is_group ) {
 					$args['message'] = self::remove_group_line( $args['message'] );
 				}
@@ -2796,7 +3141,7 @@ final class Gift_Subscriptions {
 		foreach ( $placeholders as $template => $value ) {
 			if ( '_URL*' === substr( $template, -5 ) ) {
 				$value = \esc_url( $value );
-			} elseif ( '*GIFT_NOTE*' === $template ) {
+			} elseif ( in_array( $template, [ '*GIFT_NOTE*', '*GIFT_MESSAGE*' ], true ) ) {
 				$value = \nl2br( \esc_html( $value ), false );
 			} else {
 				$value = \esc_html( $value );
@@ -2815,14 +3160,15 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Take the note's paragraph out of an email when the giver wrote no note, so the
-	 * email has no empty paragraph or gap where it would be.
+	 * Take a paragraph left empty out of an email, such as the note's when the giver wrote
+	 * none, so the email has no empty paragraph or gap where it would be.
 	 *
-	 * @param string $html Email body.
+	 * @param string $html       Email body.
+	 * @param string $class_name Class of the paragraph.
 	 * @return string
 	 */
-	public static function remove_empty_note( string $html ): string {
-		$pattern = '#<p\b[^>]*\bclass="[^"]*\b' . preg_quote( self::NOTE_PARAGRAPH_CLASS, '#' ) . '\b[^"]*"[^>]*>\s*</p>#';
+	public static function remove_empty_paragraph( string $html, string $class_name ): string {
+		$pattern = '#<p\b[^>]*\bclass="[^"]*\b' . preg_quote( $class_name, '#' ) . '\b[^"]*"[^>]*>\s*</p>#';
 		return (string) preg_replace( $pattern, '', $html );
 	}
 
@@ -2894,10 +3240,12 @@ final class Gift_Subscriptions {
 			\remove_filter( 'woocommerce_can_subscription_be_updated_to_active', $allow_start, 10 );
 		}
 		$subscription->delete_meta_data( self::META_KEY );
+		$subscription->delete_meta_data( self::META_LINK_KEY );
 		$subscription->set_requires_manual_renewal( true );
 		$subscription->save();
 		self::flush_cache();
 		Gift_Group_Subscriptions::hand_over( $subscription );
+		self::unschedule_delivery( $subscription );
 		self::schedule_ending_email( $subscription );
 		self::send_opened_email( $subscription );
 
@@ -3064,7 +3412,9 @@ final class Gift_Subscriptions {
 			return self::get_sign_in_url( $subscription );
 		}
 
-		Reader_Activation::set_reader_verified( $recipient );
+		if ( self::DELIVERY_SELF !== self::get_delivery( $subscription ) ) {
+			Reader_Activation::set_reader_verified( $recipient );
+		}
 		$started = self::activate( $subscription );
 		self::forget_link();
 		return \add_query_arg(
@@ -3230,14 +3580,16 @@ final class Gift_Subscriptions {
 	 * gift created, only while that account can use magic links, and only until
 	 * the account is used another way, by setting a password or signing in other
 	 * than through the gift link. After that the link still shows the gift, and
-	 * the reader signs in as usual.
+	 * the reader signs in as usual. A link the giver hands over never signs anyone
+	 * in, since the giver holds it too.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @param \WP_User         $recipient    Recipient.
 	 * @return bool
 	 */
 	private static function can_sign_in_from_link( \WC_Subscription $subscription, \WP_User $recipient ): bool {
-		return (int) $subscription->get_meta( self::META_CREATED_ACCOUNT ) === (int) $recipient->ID
+		return self::DELIVERY_SELF !== self::get_delivery( $subscription )
+			&& (int) $subscription->get_meta( self::META_CREATED_ACCOUNT ) === (int) $recipient->ID
 			&& Magic_Link::can_magic_link( $recipient->ID )
 			&& true === Reader_Activation::is_reader_without_password( $recipient )
 			&& ! \get_user_meta( $recipient->ID, self::USER_META_SIGNED_IN, true );
@@ -3608,8 +3960,12 @@ final class Gift_Subscriptions {
 		self::prevent_caching();
 		$link         = self::get_link();
 		$subscription = \wcs_get_subscription( $subscription_id );
+		$handed_over  = $subscription && self::DELIVERY_SELF === self::get_delivery( $subscription );
+		if ( $handed_over && $link['gift'] === $subscription_id && ! self::is_giver( $subscription, $user_id ) && self::is_valid_key( $subscription, $link['key'] ) ) {
+			self::mark_delivered( $subscription );
+		}
 		if ( $subscription && self::is_recipient( $subscription, $user_id ) ) {
-			if ( self::must_verify( $user_id ) && $link['gift'] === $subscription_id && self::is_valid_key( $subscription, $link['key'] ) ) {
+			if ( ! $handed_over && self::must_verify( $user_id ) && $link['gift'] === $subscription_id && self::is_valid_key( $subscription, $link['key'] ) ) {
 				// The key only ever reaches the recipient's inbox, so it proves access to their address.
 				Reader_Activation::set_reader_verified( $user_id );
 			}
@@ -3921,7 +4277,7 @@ final class Gift_Subscriptions {
 	 * @return bool Whether the email was sent.
 	 */
 	public static function resend_email( \WC_Subscription $subscription, int $user_id ): bool {
-		if ( ! self::is_giver( $subscription, $user_id ) || ! self::is_waiting( $subscription ) ) {
+		if ( ! self::is_giver( $subscription, $user_id ) || ! self::is_waiting( $subscription ) || ! self::is_delivered( $subscription ) || self::DELIVERY_SELF === self::get_delivery( $subscription ) ) {
 			return false;
 		}
 		if ( ! self::can_resend( $subscription ) ) {
@@ -4116,43 +4472,60 @@ final class Gift_Subscriptions {
 			],
 		];
 
+		$received_placeholders = array_merge(
+			$common,
+			[
+				[
+					'label'    => __( 'the giver name', 'newspack-plugin' ),
+					'template' => '*GIVER_NAME*',
+				],
+				[
+					'label'    => __( 'the giver first name', 'newspack-plugin' ),
+					'template' => '*GIVER_FIRST_NAME*',
+				],
+				[
+					'label'    => __( 'the note from the giver, if they wrote one', 'newspack-plugin' ),
+					'template' => '*GIFT_NOTE*',
+				],
+				[
+					'label'    => __( 'the plan’s gift email message, if it has one', 'newspack-plugin' ),
+					'template' => '*GIFT_MESSAGE*',
+				],
+				[
+					'label'    => __( 'the link to see the gift', 'newspack-plugin' ),
+					'template' => '*GIFT_URL*',
+				],
+				[
+					'label'    => __( 'how the recipient signs in to see the gift', 'newspack-plugin' ),
+					'template' => '*GIFT_SIGN_IN*',
+				],
+				[
+					'label'    => __( 'the recipient email address', 'newspack-plugin' ),
+					'template' => '*RECIPIENT_EMAIL*',
+				],
+			]
+		);
+
 		$configs[ self::EMAIL_RECEIVED ] = [
 			'name'                   => self::EMAIL_RECEIVED,
 			'category'               => 'reader-revenue',
 			'label'                  => __( 'Gift Subscription Received', 'newspack-plugin' ),
 			'description'            => __( 'Sent to the person who receives a gift subscription, with a link to see it and start it.', 'newspack-plugin' ),
 			'template'               => $templates . 'gift-subscription-received.php',
-			'editor_notice'          => __( 'This email is sent when a reader buys a gift subscription, and again each time the buyer resends it.', 'newspack-plugin' ),
-			'trigger_description'    => __( 'Sent when a gift subscription is paid for.', 'newspack-plugin' ),
-			'available_placeholders' => array_merge(
-				$common,
-				[
-					[
-						'label'    => __( 'the giver name', 'newspack-plugin' ),
-						'template' => '*GIVER_NAME*',
-					],
-					[
-						'label'    => __( 'the giver first name', 'newspack-plugin' ),
-						'template' => '*GIVER_FIRST_NAME*',
-					],
-					[
-						'label'    => __( 'the note from the giver, if they wrote one', 'newspack-plugin' ),
-						'template' => '*GIFT_NOTE*',
-					],
-					[
-						'label'    => __( 'the link to see the gift', 'newspack-plugin' ),
-						'template' => '*GIFT_URL*',
-					],
-					[
-						'label'    => __( 'how the recipient signs in to see the gift', 'newspack-plugin' ),
-						'template' => '*GIFT_SIGN_IN*',
-					],
-					[
-						'label'    => __( 'the recipient email address', 'newspack-plugin' ),
-						'template' => '*RECIPIENT_EMAIL*',
-					],
-				]
-			),
+			'editor_notice'          => __( 'This email is sent when a reader buys a gift subscription, or on the date the buyer chose, and again each time the buyer resends it. The plan’s gift email message paragraph is left out when the plan has none.', 'newspack-plugin' ),
+			'trigger_description'    => __( 'Sent when a gift subscription is paid for, or on the date the buyer chose.', 'newspack-plugin' ),
+			'available_placeholders' => $received_placeholders,
+		];
+
+		$configs[ self::EMAIL_REMINDER ] = [
+			'name'                   => self::EMAIL_REMINDER,
+			'category'               => 'reader-revenue',
+			'label'                  => __( 'Gift Subscription Reminder', 'newspack-plugin' ),
+			'description'            => __( 'Sent to the person who received a gift subscription when they haven’t started it a week, and again a month, after it reached them.', 'newspack-plugin' ),
+			'template'               => $templates . 'gift-subscription-reminder.php',
+			'editor_notice'          => __( 'This email is sent a week and a month after a gift subscription reaches its recipient, until they start it. Gifts the buyer hands over in person don’t get it.', 'newspack-plugin' ),
+			'trigger_description'    => __( 'Sent a week and a month after an unstarted gift subscription reaches its recipient.', 'newspack-plugin' ),
+			'available_placeholders' => $received_placeholders,
 		];
 
 		$configs[ self::EMAIL_OPENED ] = [

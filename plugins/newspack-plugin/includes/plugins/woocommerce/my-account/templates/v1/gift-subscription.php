@@ -2,7 +2,8 @@
 /**
  * A gift subscription's page, for the reader who gave it or the reader who
  * received it. Neither can cancel, renew or change a gift, so it has no actions
- * other than starting it or sending its email again. The giver sees whether
+ * other than starting it, sending its email again or copying the link its giver
+ * hands over. Its recipient doesn't see it until it reaches them. The giver sees whether
  * the gift is waiting for payment, was sent, is active or has ended, and once
  * it's opened, when it started and when it ends or ended.
  *
@@ -20,6 +21,10 @@ defined( 'ABSPATH' ) || exit;
 $subscription = $args['subscription'];
 $user_id      = get_current_user_id();
 $is_giver     = Gift_Subscriptions::is_giver( $subscription, $user_id );
+if ( ! $is_giver && ! Gift_Subscriptions::is_delivered( $subscription ) ) {
+	wc_print_notice( __( 'We couldn’t find this subscription.', 'newspack-plugin' ), 'error' );
+	return;
+}
 $state        = Gift_Subscriptions::get_giver_state( $subscription );
 $end          = (int) $subscription->get_time( 'end' );
 $started      = (int) $subscription->get_meta( Gift_Subscriptions::META_OPENED );
@@ -45,6 +50,10 @@ if ( $is_giver ) {
 	$rows[]    = [ __( 'For', 'newspack-plugin' ), $recipient !== $email ? $recipient . "\n" . $email : $email ];
 	if ( $started && in_array( $state, [ 'active', 'suspended', 'ended' ], true ) ) {
 		$rows = array_merge( $rows, $date_rows );
+	}
+	$send_at = Gift_Subscriptions::get_send_at( $subscription );
+	if ( $send_at ) {
+		$rows[] = [ __( 'Sends on', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $send_at ) ];
 	}
 	if ( $parent && $paid ) {
 		$payment = sprintf(
@@ -129,9 +138,11 @@ if ( $is_giver && 'unpaid' === $state && ! ( $parent && $parent->needs_payment()
 		sprintf( __( 'We’ll email %s a link to their gift once your payment goes through.', 'newspack-plugin' ), Gift_Subscriptions::get_gift_email( $subscription ) ),
 		''
 	);
-elseif ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) && ! Gift_Subscriptions::can_resend( $subscription ) ) :
+elseif ( $is_giver && '' !== Gift_Subscriptions::get_gift_link( $subscription ) ) :
+	My_Account_Gift_Subscriptions::render_gift_link_callout( $subscription );
+elseif ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) && Gift_Subscriptions::is_delivered( $subscription ) && ! Gift_Subscriptions::can_resend( $subscription ) ) :
 	My_Account_Gift_Subscriptions::render_callout( '', Gift_Subscriptions::get_resend_limit_text( $subscription ), '' );
-elseif ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) ) :
+elseif ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) && Gift_Subscriptions::is_delivered( $subscription ) ) :
 	ob_start();
 	?>
 	<form method="post" action="<?php echo esc_url( $subscription->get_view_order_url() ); ?>">

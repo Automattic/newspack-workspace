@@ -31,6 +31,7 @@ import {
 	syncGiftDelivery,
 } from './utils';
 import { initGroupSetup } from './group-setup';
+import { initGiftLink } from './gift-link';
 
 ( $ => {
 	const getScrollBehavior = () => ( window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches ? 'auto' : 'smooth' );
@@ -109,6 +110,7 @@ import { initGroupSetup } from './group-setup';
 		if ( newspackBlocksModalCheckout.is_checkout_complete ) {
 			manageCheckoutSuccess();
 			initGroupSetup();
+			initGiftLink();
 
 			/**
 			 * Set the checkout as complete so the modal can resolve post checkout flows.

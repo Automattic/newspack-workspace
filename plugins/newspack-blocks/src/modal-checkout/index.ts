@@ -31,6 +31,7 @@ import {
 } from './utils';
 import type { CheckoutContainer, GiftStep } from './utils';
 import { initGroupSetup } from './group-setup';
+import { initGiftLink } from './gift-link';
 
 /**
  * Minimal jQuery typings for this checkout-page bootstrap script. No `@types/jquery`
@@ -283,6 +284,7 @@ declare const wc_checkout_params: {
 		if ( newspackBlocksModalCheckout.is_checkout_complete ) {
 			manageCheckoutSuccess();
 			initGroupSetup();
+			initGiftLink();
 
 			/**
 			 * Set the checkout as complete so the modal can resolve post checkout flows.

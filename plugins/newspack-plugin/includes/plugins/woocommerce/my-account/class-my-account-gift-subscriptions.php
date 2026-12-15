@@ -208,6 +208,42 @@ final class My_Account_Gift_Subscriptions {
 	}
 
 	/**
+	 * For the giver who hands a gift over themselves: the link to give, and a button that
+	 * copies it. A read-only field shows the link when the browser can't copy it.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	public static function render_gift_link_callout( \WC_Subscription $subscription ): void {
+		$link = Gift_Subscriptions::get_gift_link( $subscription );
+		if ( '' === $link ) {
+			return;
+		}
+		ob_start();
+		?>
+		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2 newspack-my-account__gift-link">
+			<button
+				type="button"
+				class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile"
+				data-newspack-gift-link="<?php echo esc_url( $link ); ?>"
+				data-copied-text="<?php esc_attr_e( 'Link copied.', 'newspack-plugin' ); ?>"
+				data-copy-failed-text="<?php esc_attr_e( 'We couldn’t copy the link. Copy it from the box below.', 'newspack-plugin' ); ?>"
+			><?php esc_html_e( 'Copy gift link', 'newspack-plugin' ); ?></button>
+			<div class="newspack-my-account__gift-link-fallback" hidden><input type="text" readonly aria-label="<?php esc_attr_e( 'Gift link', 'newspack-plugin' ); ?>"></div>
+		</div>
+		<?php
+		self::render_callout(
+			'',
+			sprintf(
+				/* translators: 1: first name of the person the gift is for, 2: their email address. */
+				__( 'Give %1$s this link. They’ll sign in with %2$s to start their gift.', 'newspack-plugin' ),
+				Gift_Subscriptions::get_recipient_first_name( $subscription ),
+				Gift_Subscriptions::get_gift_email( $subscription )
+			),
+			(string) ob_get_clean()
+		);
+	}
+
+	/**
 	 * Markup of a button that opens a dialog.
 	 *
 	 * @param string $label   Label.
@@ -368,8 +404,9 @@ final class My_Account_Gift_Subscriptions {
 	 * for yet takes the warning of the alert that asks the giver to pay for it.
 	 *
 	 * @param string $state State from Gift_Subscriptions::get_giver_state().
+	 * @param string $label Label in place of the state's own.
 	 */
-	public static function render_giver_status( string $state ): void {
+	public static function render_giver_status( string $state, string $label = '' ): void {
 		$icons = [
 			'unpaid'    => Newspack_UI::get_notice_icons()['warning'],
 			'sent'      => 'pending',
@@ -377,12 +414,12 @@ final class My_Account_Gift_Subscriptions {
 			'suspended' => 'published',
 			'ended'     => 'notAllowed',
 		];
-		My_Account_UI_V1::print_status( Gift_Subscriptions::get_state_modifier( $state, true ), $icons[ $state ] ?? $icons['ended'], Gift_Subscriptions::get_state_label( $state ) );
+		My_Account_UI_V1::print_status( Gift_Subscriptions::get_state_modifier( $state, true ), $icons[ $state ] ?? $icons['ended'], '' !== $label ? $label : Gift_Subscriptions::get_state_label( $state ) );
 	}
 
 	/**
 	 * A row of the table of gifts a reader gave. It shows only whether the gift is
-	 * paid for, unopened, opened or ended.
+	 * paid for, unopened, opened or ended, and when an unopened gift is due to be sent.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 */
@@ -404,7 +441,14 @@ final class My_Account_Gift_Subscriptions {
 				<?php echo esc_html( Gift_Subscriptions::get_title( $subscription ) ); ?>
 			</td>
 			<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-status" data-title="<?php esc_attr_e( 'Status', 'newspack-plugin' ); ?>">
-				<?php self::render_giver_status( $state ); ?>
+				<?php
+				$send_at = Gift_Subscriptions::get_send_at( $subscription );
+				self::render_giver_status(
+					$state,
+					/* translators: %s: date the gift is emailed. */
+					$send_at ? sprintf( __( 'Unopened, sends %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $send_at ) ) : ''
+				);
+				?>
 			</td>
 			<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-date<?php echo $given_on ? '' : ' newspack-my-account__cell--empty'; ?>" data-title="<?php echo esc_attr_x( 'Given', 'table heading', 'newspack-plugin' ); ?>">
 				<?php echo esc_html( $given_on ); ?>
