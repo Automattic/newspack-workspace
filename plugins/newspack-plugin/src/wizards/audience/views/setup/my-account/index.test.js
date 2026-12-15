@@ -179,6 +179,36 @@ describe( 'Audience > My Account tab', () => {
 		);
 	} );
 
+	it( 'shows gift subscriptions on WooCommerce sites, with the invitation once they are on', async () => {
+		setGlobals( { has_memberships: false, is_platform_wc: true, gift_unavailable_reason: '' } );
+		renderTab( { config: { enabled: true, gift_subscriptions: true, gift_subscriptions_description: '' } } );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Gift Subscriptions' } ) ).toBeEnabled() );
+		expect( screen.getByRole( 'checkbox', { name: 'Gift Subscriptions' } ) ).toBeChecked();
+		expect( screen.getByLabelText( 'Gift Invitation' ) ).toBeInTheDocument();
+	} );
+
+	it( 'disables gift subscriptions with the reason when the site can’t offer them', async () => {
+		setGlobals( {
+			has_memberships: false,
+			is_platform_wc: true,
+			gift_unavailable_reason: 'Turn on Audience Management to offer gifts.',
+		} );
+		renderTab( { config: { enabled: true, gift_subscriptions: true, gift_subscriptions_description: '' } } );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Gift Subscriptions' } ) ).toBeDisabled() );
+		expect( screen.getByRole( 'checkbox', { name: 'Gift Subscriptions' } ) ).not.toBeChecked();
+		expect( screen.getByRole( 'checkbox', { name: 'Gift Subscriptions' } ) ).toHaveAccessibleDescription(
+			'Turn on Audience Management to offer gifts.'
+		);
+		expect( screen.queryByLabelText( 'Gift Invitation' ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'leaves gift subscriptions out where Reader Revenue doesn’t run on WooCommerce', async () => {
+		setGlobals( { has_memberships: false, is_platform_wc: false, gift_unavailable_reason: '' } );
+		renderTab();
+		await waitFor( () => expect( screen.getByRole( 'heading', { name: 'Navigation' } ) ).toBeInTheDocument() );
+		expect( screen.queryByRole( 'checkbox', { name: 'Gift Subscriptions' } ) ).not.toBeInTheDocument();
+	} );
+
 	it( 'skips the groups whose source is unavailable, and their requests', async () => {
 		setGlobals( { has_memberships: false, can_use_billing_documents: false, emails: { dependencies: { newspackNewsletters: false } } } );
 		const { wizardApiFetch } = renderTab();

@@ -113,7 +113,8 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	const showAvatars = Boolean( newspackAudience.show_avatars );
 	const linksMenus = newspackAudience.my_account_links_menus || [];
 	const hasMemberships = Boolean( newspackAudience.has_memberships );
-	const canUseGiftSubscriptions = Boolean( newspackAudience.can_use_gift_subscriptions );
+	const showGiftSubscriptions = Boolean( newspackAudience.is_platform_wc );
+	const giftUnavailableReason = newspackAudience.gift_unavailable_reason || '';
 	const giftDescriptionDefault = newspackAudience.gift_description_default || '';
 	const canUseBillingDocuments = Boolean( newspackAudience.can_use_billing_documents );
 	const hasNewsletters = Boolean( newspackAudience.emails?.dependencies?.newspackNewsletters );
@@ -405,7 +406,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 		} );
 	}
 
-	if ( memberships || ( canUseGiftSubscriptions && ! configFailed ) ) {
+	if ( memberships || ( showGiftSubscriptions && ! configFailed ) ) {
 		sections.push( {
 			key: 'subscriptions',
 			content: (
@@ -415,20 +416,23 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						description={ __( 'Readers manage their subscriptions on the Subscriptions page in My Account.', 'newspack-plugin' ) }
 					/>
 					<SplitSection.Content>
-						{ canUseGiftSubscriptions && ! configFailed && (
+						{ showGiftSubscriptions && ! configFailed && (
 							<CheckboxControl
 								__nextHasNoMarginBottom
 								label={ __( 'Gift Subscriptions', 'newspack-plugin' ) }
-								help={ __(
-									'Let readers buy one billing period of a plan for someone else. They pay once, and the gift doesn’t renew.',
-									'newspack-plugin'
-								) }
-								checked={ readerActivation.gift_subscriptions }
+								help={
+									giftUnavailableReason ||
+									__(
+										'Let readers buy one billing period of a plan for someone else. They pay once, and the gift doesn’t renew.',
+										'newspack-plugin'
+									)
+								}
+								checked={ ! giftUnavailableReason && readerActivation.gift_subscriptions }
 								onChange={ value => setReaderActivationDraft( draft => ( { ...draft, gift_subscriptions: value } ) ) }
-								disabled={ isBusy }
+								disabled={ isBusy || Boolean( giftUnavailableReason ) }
 							/>
 						) }
-						{ canUseGiftSubscriptions && ! configFailed && readerActivation.gift_subscriptions && (
+						{ showGiftSubscriptions && ! configFailed && ! giftUnavailableReason && readerActivation.gift_subscriptions && (
 							<TextControl
 								__next40pxDefaultSize
 								__nextHasNoMarginBottom

@@ -48,6 +48,16 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	const YEARLY = 9702;
 
 	/**
+	 * The gifting extension's own switch.
+	 */
+	const EXTENSION_ENABLE_OPTION = 'woocommerce_subscriptions_gifting_enable_gifting';
+
+	/**
+	 * The gifting extension's default for plans that don't set their own gifting option.
+	 */
+	const EXTENSION_DEFAULT_OPTION = 'woocommerce_subscriptions_gifting_default_option';
+
+	/**
 	 * Key in the gift email.
 	 */
 	const KEY = 'gift-key-from-the-email';
@@ -172,7 +182,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->email_posts = [];
 		Emails::reset_email_configs_cache();
 		delete_option( Gift_Subscriptions::ENABLE_OPTION );
-		delete_option( Gift_Subscriptions::DEFAULT_OPTION );
+		delete_option( self::EXTENSION_ENABLE_OPTION );
+		delete_option( self::EXTENSION_DEFAULT_OPTION );
 		reset_phpmailer_instance();
 		parent::tear_down();
 	}
@@ -494,9 +505,10 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The setting wraps the WooCommerce Subscriptions gifting switch, and is off by default.
+	 * The setting is our own, off by default, and never touches the gifting extension's.
 	 */
 	public function test_setting_on_and_off() {
+		update_option( self::EXTENSION_DEFAULT_OPTION, 'disabled' );
 		$this->assertFalse( Gift_Subscriptions::get_setting() );
 		$this->assertFalse( Gift_Subscriptions::is_enabled() );
 		$this->assertFalse( Reader_Activation::get_setting( Gift_Subscriptions::SETTING ) );
@@ -504,19 +516,133 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		Reader_Activation::update_setting( Gift_Subscriptions::SETTING, true );
 
 		$this->assertSame( 'yes', get_option( Gift_Subscriptions::ENABLE_OPTION ) );
-		$this->assertSame( 'enabled', get_option( Gift_Subscriptions::DEFAULT_OPTION ) );
+		$this->assertFalse( get_option( self::EXTENSION_ENABLE_OPTION ), 'The extension’s switch is left alone.' );
+		$this->assertSame( 'disabled', get_option( self::EXTENSION_DEFAULT_OPTION ), 'The extension’s default is left alone.' );
 		$this->assertTrue( Gift_Subscriptions::is_enabled() );
 		$this->assertTrue( Reader_Activation::get_setting( Gift_Subscriptions::SETTING ) );
 
+		update_option( self::EXTENSION_ENABLE_OPTION, 'yes' );
 		Reader_Activation::update_setting( Gift_Subscriptions::SETTING, false );
 
 		$this->assertSame( 'no', get_option( Gift_Subscriptions::ENABLE_OPTION ) );
+		$this->assertSame( 'yes', get_option( self::EXTENSION_ENABLE_OPTION ), 'Turning ours off leaves the extension as it was.' );
 		$this->assertFalse( Gift_Subscriptions::is_enabled() );
+	}
 
+	/**
+	 * The setting is always on the settings screen, reads as off where the site can't
+	 * offer gifts, and can't be turned on there.
+	 */
+	public function test_setting_stays_off_where_gifts_are_unavailable() {
 		remove_filter( 'newspack_gift_subscriptions_available', '__return_true' );
+		add_filter( 'newspack_gift_subscriptions_available', '__return_false' );
+
+		$this->assertArrayHasKey( Gift_Subscriptions::SETTING, Reader_Activation::get_settings() );
+		$this->assertArrayHasKey( Gift_Subscriptions::DESCRIPTION_SETTING, Reader_Activation::get_settings() );
+
+		Reader_Activation::update_setting( Gift_Subscriptions::SETTING, true );
+		$this->assertSame( 'no', get_option( Gift_Subscriptions::ENABLE_OPTION ), 'It can’t be turned on.' );
+
 		update_option( Gift_Subscriptions::ENABLE_OPTION, 'yes' );
 		$this->assertFalse( Gift_Subscriptions::is_enabled(), 'Gifting is off where the site can not offer it.' );
-		$this->assertArrayNotHasKey( Gift_Subscriptions::SETTING, Reader_Activation::get_settings() );
+		$this->assertFalse( Reader_Activation::get_setting( Gift_Subscriptions::SETTING ) );
+
+		remove_filter( 'newspack_gift_subscriptions_available', '__return_false' );
+	}
+
+	/**
+	 * The reason gifts can't be offered names the first requirement the site misses.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_unavailable_reason_names_the_first_unmet_requirement() {
+		remove_filter( 'newspack_gift_subscriptions_available', '__return_true' );
+		$reason = fn() => Gift_Subscriptions::get_unavailable_reason();
+
+		if ( ! function_exists( 'WC' ) ) {
+			$this->assertSame( 'Install and activate WooCommerce Subscriptions to offer gifts.', $reason() );
+			require_once NEWSPACK_ABSPATH . 'tests/mocks/wc-cart-global-mock.php';
+		}
+
+		add_filter( 'newspack_my_account_version', fn() => '0.0.0' );
+		$this->assertSame( 'Gifts need Newspack’s My Account pages, and this site uses WooCommerce’s own.', $reason() );
+		remove_all_filters( 'newspack_my_account_version' );
+
+		remove_filter( 'newspack_reader_activation_enabled', '__return_true' );
+		add_filter( 'newspack_reader_activation_enabled', '__return_false' );
+		$this->assertSame( 'Turn on Audience Management to offer gifts.', $reason() );
+		remove_filter( 'newspack_reader_activation_enabled', '__return_false' );
+		add_filter( 'newspack_reader_activation_enabled', '__return_true' );
+
+		$this->assertSame( 'Gifts need Access Control, which isn’t on for this site.', $reason() );
+		define( 'NEWSPACK_CONTENT_GATES', true );
+		$this->assertSame( '', $reason() );
+		$this->assertTrue( Gift_Subscriptions::is_available() );
+
+		add_filter( 'newspack_gift_subscriptions_available', '__return_false' );
+		$this->assertSame( 'Gifts aren’t available on this site.', $reason(), 'A site the filter turns away gets a reason too.' );
+		remove_filter( 'newspack_gift_subscriptions_available', '__return_false' );
+
+		require_once NEWSPACK_ABSPATH . 'tests/mocks/wc-memberships-active-mock.php';
+		$this->assertSame( 'Gifts aren’t available while WooCommerce Memberships is active.', $reason() );
+	}
+
+	/**
+	 * While gifts are on, the gifting extension runs and treats plans that follow its
+	 * default as giftable, whatever its own settings say. With gifts off, it decides.
+	 */
+	public function test_gifts_keep_the_extension_on_without_its_settings() {
+		update_option( self::EXTENSION_ENABLE_OPTION, 'yes' );
+		$this->assertFalse( apply_filters( 'wcsg_enable_gifting', false ), 'With ours off, the extension’s own answer stands.' );
+		$this->assertTrue( apply_filters( 'wcsg_enable_gifting', true ) );
+		$this->assertFalse( apply_filters( 'wcsg_is_enabled_for_all_products', false ) );
+		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( false, wc_get_product( self::MONTHLY ) ) );
+		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, wc_get_product( self::MONTHLY ) ) );
+
+		add_action( 'woocommerce_after_cart_item_name', 'WCSG_Cart::print_gifting_option_cart', 10 );
+		Gift_Subscriptions::hide_extension_gift_options();
+		$this->assertSame( 10, has_action( 'woocommerce_after_cart_item_name', 'WCSG_Cart::print_gifting_option_cart' ), 'With ours off, the extension keeps its options.' );
+		remove_action( 'woocommerce_after_cart_item_name', 'WCSG_Cart::print_gifting_option_cart', 10 );
+
+		update_option( self::EXTENSION_ENABLE_OPTION, 'no' );
+		Gift_Subscriptions::update_setting( true );
+
+		$this->assertTrue( apply_filters( 'wcsg_enable_gifting', false ) );
+		$this->assertTrue( apply_filters( 'wcsg_is_enabled_for_all_products', false ) );
+		$this->assertTrue( Gift_Subscriptions::is_giftable_product( self::MONTHLY ), 'A plan that follows the default can be given.' );
+		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( false, wc_get_product( self::MONTHLY ) ), 'Our answer wins over the extension’s.' );
+
+		wc_create_mock_product(
+			[
+				'id'   => 9716,
+				'type' => 'subscription',
+				'meta' => [ '_subscription_gifting' => 'disabled' ],
+			]
+		);
+		$this->assertFalse( Gift_Subscriptions::is_giftable_product( 9716 ), 'A plan that turns gifting off stays out.' );
+		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( true, wc_get_product( 9716 ) ) );
+	}
+
+	/**
+	 * While gifts are on, the gifting extension's switch says it has no effect.
+	 */
+	public function test_extension_switch_explains_itself_while_gifts_are_on() {
+		$settings = [
+			[ 'id' => 'woocommerce_subscriptions_gifting' ],
+			[
+				'id'   => self::EXTENSION_ENABLE_OPTION,
+				'type' => 'checkbox',
+			],
+		];
+
+		$this->assertSame( $settings, Gift_Subscriptions::explain_extension_setting( $settings ) );
+
+		Gift_Subscriptions::update_setting( true );
+		$explained = Gift_Subscriptions::explain_extension_setting( $settings );
+
+		$this->assertArrayNotHasKey( 'desc_tip', $explained[0] );
+		$this->assertSame( 'Newspack gift subscriptions are on, so this setting is ignored. To use it, turn them off in Audience > My Account.', $explained[1]['desc_tip'] );
 	}
 
 	/**
@@ -1544,28 +1670,16 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A plan with no gifting option of its own follows the gifting
-	 * extension's own default, not the stored option the default reads.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
+	 * A plan with no gifting option of its own can be given while gifts are on, even
+	 * where the gifting extension's default leaves plans out.
 	 */
-	public function test_plans_follow_the_gifting_extension_default() {
-		$gifting_admin = new class() {
-			/**
-			 * Whether every product can be given by default: no, in the gifting extension's settings.
-			 *
-			 * @return bool
-			 */
-			public static function is_gifting_enabled_for_all_products() {
-				return false;
-			}
-		};
-		class_alias( get_class( $gifting_admin ), 'WCSG_Admin' );
-		Gift_Subscriptions::update_setting( true );
-		update_option( Gift_Subscriptions::DEFAULT_OPTION, 'enabled' );
+	public function test_plans_follow_our_setting_not_the_extension_default() {
+		update_option( self::EXTENSION_DEFAULT_OPTION, 'disabled' );
+		$this->assertFalse( Gift_Subscriptions::is_giftable_product( self::MONTHLY ), 'Not while gifts are off.' );
 
-		$this->assertFalse( Gift_Subscriptions::is_giftable_product( self::MONTHLY ) );
+		Gift_Subscriptions::update_setting( true );
+
+		$this->assertTrue( Gift_Subscriptions::is_giftable_product( self::MONTHLY ) );
 	}
 
 	/**
@@ -1717,7 +1831,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	/**
 	 * While gifts are on, the gifting extension's checkbox follows the gift plan
 	 * picker's rules, so it can't make a gift of a plan the picker leaves out, such as
-	 * one with a subscription limit. With gifts off, the extension decides as before.
+	 * one with a subscription limit, nor leave out a plan the picker offers. With gifts
+	 * off, the extension decides as before.
 	 */
 	public function test_gift_checkbox_follows_the_gift_rules_while_gifts_are_on() {
 		Gift_Subscriptions::update_setting( true );
@@ -1733,7 +1848,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertFalse( Gift_Subscriptions::is_giftable_product( 9707 ), 'The gift picker leaves a limited plan out.' );
 		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( true, $limited ) );
 		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, $plan ) );
-		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( false, $plan ), 'The extension can still turn gifting off.' );
+		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( false, $plan ), 'The extension’s own default doesn’t leave a plan out.' );
 
 		Gift_Subscriptions::update_setting( false );
 		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, $limited ), 'With gifts off, the extension decides.' );
@@ -3623,30 +3738,48 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A reader with no running subscription of their own gets no way to give one and no
-	 * plan picker: a gift they received, or an unpaid or ended subscription, doesn't count.
+	 * A signed-in reader with no subscription of their own can give one: one with nothing
+	 * at all, and one who only received a gift. The Subscriptions page opens for them.
 	 */
-	public function test_reader_without_own_subscription_cannot_give() {
+	public function test_reader_without_own_subscription_can_give() {
 		Gift_Subscriptions::update_setting( true );
 		$this->create_opened_gift( time() + MONTH_IN_SECONDS );
-		$this->create_own_subscription( $this->recipient_id, 'pending' );
 		$this->create_own_subscription( $this->recipient_id, 'cancelled' );
 		wp_set_current_user( $this->recipient_id );
 
 		$page = $this->render_subscriptions_page();
 
-		$this->assertFalse( My_Account_Gift_Subscriptions::can_give( $this->recipient_id ) );
-		$this->assertStringNotContainsString( 'Give a subscription', $page );
-		$this->assertStringNotContainsString( 'data-newspack-gift-modal="' . My_Account_Gift_Subscriptions::PICKER_ID . '"', $page );
-		$this->assertFalse( has_action( 'wp_footer' ), 'No plan picker.' );
+		$this->assertTrue( My_Account_Gift_Subscriptions::can_give( $this->recipient_id ) );
+		$this->assertStringContainsString( '<h2>Give a subscription</h2>', $page );
+		$this->assertStringContainsString( 'data-newspack-gift-modal="' . My_Account_Gift_Subscriptions::PICKER_ID . '"', $page );
+
+		$reader = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		wp_set_current_user( $reader );
+		My_Account_Donations::reset_cache();
+		$this->assertTrue( My_Account_Gift_Subscriptions::can_give( $reader ) );
+		$this->assertTrue( My_Account_Donations::current_user_has_subscriptions_page(), 'A reader with nothing else reaches the page to give.' );
 	}
 
 	/**
-	 * A giver with no subscription of their own keeps the gifts they gave on the page,
-	 * but gets no way to give another.
+	 * Nobody gets a way to give while gifts are off, or when signed out. A reader with
+	 * nothing else then has no Subscriptions page.
 	 */
-	public function test_giver_without_own_subscription_sees_gifts_but_cannot_give() {
+	public function test_nobody_can_give_while_gifts_are_off() {
+		$reader = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		wp_set_current_user( $reader );
+
+		$this->assertFalse( My_Account_Gift_Subscriptions::can_give( $reader ) );
+		$this->assertFalse( My_Account_Donations::current_user_has_subscriptions_page() );
+
 		Gift_Subscriptions::update_setting( true );
+		$this->assertFalse( My_Account_Gift_Subscriptions::can_give( 0 ) );
+	}
+
+	/**
+	 * With gifts off, a giver keeps the gifts they gave on the page, but gets no way to
+	 * give another.
+	 */
+	public function test_giver_sees_gifts_but_cannot_give_while_gifts_are_off() {
 		$this->create_waiting_gift();
 		wp_set_current_user( $this->giver_id );
 

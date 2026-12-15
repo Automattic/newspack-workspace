@@ -224,34 +224,21 @@ final class My_Account_Gift_Subscriptions {
 	}
 
 	/**
-	 * Whether a reader can give a subscription from My Account: gifts are on, the gift
-	 * checkout is available, and they pay for a running subscription of their own. A gift
-	 * they received, a group subscription they only belong to and a recurring donation
-	 * don't count.
+	 * Whether a reader can give a subscription from My Account: they're signed in,
+	 * gifts are on and the gift checkout is available. They don't need a subscription
+	 * of their own.
 	 *
 	 * @param int $user_id Reader.
 	 * @return bool
 	 */
 	public static function can_give( int $user_id ): bool {
-		if ( ! $user_id || ! Gift_Subscriptions::is_enabled() || ! class_exists( '\Newspack_Blocks\Modal_Checkout' ) ) {
-			return false;
-		}
-		foreach ( My_Account_Donations::get_user_subscriptions( $user_id )['subscriptions'] as $subscription ) {
-			if (
-				! Gift_Subscriptions::is_gift( $subscription )
-				&& (int) $subscription->get_customer_id() === $user_id
-				&& $subscription->has_status( [ 'active', 'pending-cancel', 'on-hold' ] )
-			) {
-				return true;
-			}
-		}
-		return false;
+		return $user_id && Gift_Subscriptions::is_enabled() && class_exists( '\Newspack_Blocks\Modal_Checkout' );
 	}
 
 	/**
 	 * The way to give a subscription, with its plan picker, followed by the gifts the
-	 * reader gave. Only a reader who can give gets the way to give; a giver who can't
-	 * keeps a section of their own for the gifts they already gave.
+	 * reader gave. With gifts off, a giver keeps a section of their own for the gifts
+	 * they already gave.
 	 *
 	 * @param \WC_Subscription[] $given Gifts the reader gave.
 	 */

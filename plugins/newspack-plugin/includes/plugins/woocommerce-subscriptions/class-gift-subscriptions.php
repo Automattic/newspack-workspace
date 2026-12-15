@@ -20,8 +20,7 @@ defined( 'ABSPATH' ) || exit;
  * Gift subscriptions.
  */
 final class Gift_Subscriptions {
-	const ENABLE_OPTION         = 'woocommerce_subscriptions_gifting_enable_gifting';
-	const DEFAULT_OPTION        = 'woocommerce_subscriptions_gifting_default_option';
+	const ENABLE_OPTION         = 'newspack_gift_subscriptions_enabled';
 	const META_GIFT             = '_newspack_gift';
 	const META_RECIPIENT_NAME   = '_newspack_gift_recipient_name';
 	const META_RECIPIENT_FIRST  = '_newspack_gift_recipient_first_name';
@@ -140,6 +139,9 @@ final class Gift_Subscriptions {
 		\add_action( 'woocommerce_order_status_processing', [ __CLASS__, 'send_paid_gift_emails' ], 20 );
 		\add_action( 'woocommerce_order_status_completed', [ __CLASS__, 'send_paid_gift_emails' ], 20 );
 		\add_filter( 'wcsg_is_giftable_product', [ __CLASS__, 'filter_giftable_product' ], 20, 2 );
+		\add_filter( 'wcsg_enable_gifting', [ __CLASS__, 'force_extension_on' ], 20 );
+		\add_filter( 'wcsg_is_enabled_for_all_products', [ __CLASS__, 'force_extension_on' ], 20 );
+		\add_filter( 'woocommerce_subscription_settings', [ __CLASS__, 'explain_extension_setting' ], 20 );
 		\add_filter( 'wcs_view_subscription_actions', [ __CLASS__, 'remove_actions' ], 20, 2 );
 		\add_filter( 'woocommerce_subscriptions_can_item_be_switched', [ __CLASS__, 'deny_for_gift' ], 20, 3 );
 		\add_filter( 'wcs_can_user_resubscribe_to_subscription', [ __CLASS__, 'deny_for_gift' ], 20, 2 );
@@ -362,23 +364,56 @@ final class Gift_Subscriptions {
 	 * @return bool
 	 */
 	public static function is_available(): bool {
-		$available = WooCommerce_Subscriptions::is_active()
-			&& WooCommerce_Subscriptions_Gifting::is_active()
-			&& version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '>=' )
-			&& Content_Gate::is_gating_active()
-			&& ! Memberships::is_active();
+		return '' === self::get_unavailable_reason();
+	}
+
+	/**
+	 * Why gift subscriptions can't be offered on this site, for the publisher: the
+	 * first requirement the site doesn't meet, or empty when it meets them all.
+	 *
+	 * @return string
+	 */
+	public static function get_unavailable_reason(): string {
+		$reason = self::get_unmet_requirement();
 
 		/**
 		 * Filters whether gift subscriptions can be offered on this site.
 		 *
 		 * @param bool $available Whether the site meets the requirements.
 		 */
-		return (bool) \apply_filters( 'newspack_gift_subscriptions_available', $available );
+		if ( \apply_filters( 'newspack_gift_subscriptions_available', '' === $reason ) ) {
+			return '';
+		}
+		return '' !== $reason ? $reason : __( 'Gifts aren’t available on this site.', 'newspack-plugin' );
 	}
 
 	/**
-	 * Whether the publisher turned gifting on. Reads the WooCommerce
-	 * Subscriptions switch, so a site that already gifts keeps doing so.
+	 * The first requirement for gift subscriptions the site doesn't meet, or empty.
+	 *
+	 * @return string
+	 */
+	private static function get_unmet_requirement(): string {
+		if ( ! WooCommerce_Subscriptions::is_active() || ! WooCommerce_Subscriptions_Gifting::is_active() ) {
+			return __( 'Install and activate WooCommerce Subscriptions to offer gifts.', 'newspack-plugin' );
+		}
+		if ( version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '<' ) ) {
+			return __( 'Gifts need Newspack’s My Account pages, and this site uses WooCommerce’s own.', 'newspack-plugin' );
+		}
+		if ( ! Reader_Activation::is_enabled() ) {
+			return __( 'Turn on Audience Management to offer gifts.', 'newspack-plugin' );
+		}
+		if ( ! Content_Gate::is_gating_active() ) {
+			return __( 'Gifts need Access Control, which isn’t on for this site.', 'newspack-plugin' );
+		}
+		if ( Memberships::is_active() ) {
+			return __( 'Gifts aren’t available while WooCommerce Memberships is active.', 'newspack-plugin' );
+		}
+		return '';
+	}
+
+	/**
+	 * Whether the publisher turned gift subscriptions on, in our own setting. The
+	 * gifting extension's own switch is left as the publisher set it.
 	 *
 	 * @return bool
 	 */
@@ -387,18 +422,42 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Turn gifting on or off.
+	 * Turn gift subscriptions on or off.
 	 *
-	 * Turning it on also makes every product giftable by default, since the
-	 * plans readers pick from are the site's subscription products.
-	 *
-	 * @param bool $enabled Whether gifting is on.
+	 * @param bool $enabled Whether gifts are on.
 	 */
 	public static function update_setting( bool $enabled ): void {
-		if ( $enabled && ! self::get_setting() ) {
-			\update_option( self::DEFAULT_OPTION, 'enabled' );
-		}
 		\update_option( self::ENABLE_OPTION, $enabled ? 'yes' : 'no' );
+	}
+
+	/**
+	 * While gifts are on, keep the gifting extension running, whatever its own switch
+	 * says, since our gifts record their recipient through it, and have every plan that
+	 * follows its default count as giftable. With gifts off, the extension decides.
+	 *
+	 * @param bool $enabled What the extension's own setting says.
+	 * @return bool
+	 */
+	public static function force_extension_on( $enabled ) {
+		return self::is_enabled() ? true : $enabled;
+	}
+
+	/**
+	 * While gifts are on, say on the gifting extension's own switch that it has no effect.
+	 *
+	 * @param array $settings WooCommerce Subscriptions settings.
+	 * @return array
+	 */
+	public static function explain_extension_setting( $settings ) {
+		if ( ! is_array( $settings ) || ! self::is_enabled() ) {
+			return $settings;
+		}
+		foreach ( $settings as $index => $setting ) {
+			if ( is_array( $setting ) && 'woocommerce_subscriptions_gifting_enable_gifting' === ( $setting['id'] ?? '' ) ) {
+				$settings[ $index ]['desc_tip'] = __( 'Newspack gift subscriptions are on, so this setting is ignored. To use it, turn them off in Audience > My Account.', 'newspack-plugin' );
+			}
+		}
+		return $settings;
 	}
 
 	/**
@@ -409,10 +468,8 @@ final class Gift_Subscriptions {
 	 * @return array
 	 */
 	public static function add_setting_config( $config ) {
-		if ( self::is_available() ) {
-			$config[ self::SETTING ]             = false;
-			$config[ self::DESCRIPTION_SETTING ] = '';
-		}
+		$config[ self::SETTING ]             = false;
+		$config[ self::DESCRIPTION_SETTING ] = '';
 		return $config;
 	}
 
@@ -446,25 +503,25 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Read the setting from the WooCommerce Subscriptions switch it wraps.
+	 * Read the setting, which reads as off while the site can't offer gifts.
 	 *
 	 * @param mixed  $value Setting value.
 	 * @param string $name  Setting name.
 	 * @return mixed
 	 */
 	public static function filter_setting_value( $value, $name ) {
-		return self::SETTING === $name ? self::get_setting() : $value;
+		return self::SETTING === $name ? self::is_enabled() : $value;
 	}
 
 	/**
-	 * Write the setting to the WooCommerce Subscriptions switch it wraps.
+	 * Save the setting. It can't be turned on while the site can't offer gifts.
 	 *
 	 * @param string $key   Setting name.
 	 * @param mixed  $value Setting value.
 	 */
 	public static function save_setting( $key, $value ): void {
 		if ( self::SETTING === $key ) {
-			self::update_setting( (bool) $value );
+			self::update_setting( (bool) $value && self::is_available() );
 		}
 	}
 
@@ -491,7 +548,7 @@ final class Gift_Subscriptions {
 	 * Whether a product can be bought as a gift: a published subscription that
 	 * is not a donation, with no synced renewal date, subscription limit or
 	 * name-your-price amount, so one payment buys exactly one billing period at
-	 * a set price, and that the gifting extension lets readers give. A plan's
+	 * a set price, whose own gifting option doesn't turn gifting off. A plan's
 	 * free trial doesn't apply to a gift of it. A group plan qualifies only
 	 * when the product sets its number of seats, never unlimited or chosen by
 	 * the buyer as with per-seat pricing, and where its recipient can manage
@@ -532,9 +589,7 @@ final class Gift_Subscriptions {
 		if ( '' !== $gifting ) {
 			return 'enabled' === $gifting;
 		}
-		return method_exists( 'WCSG_Admin', 'is_gifting_enabled_for_all_products' )
-			? (bool) \WCSG_Admin::is_gifting_enabled_for_all_products()
-			: 'enabled' === \get_option( self::DEFAULT_OPTION, 'disabled' );
+		return self::is_enabled();
 	}
 
 	/**
@@ -3128,17 +3183,18 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * While gifts are on, the gifting extension's "This is a gift" checkbox shows only
-	 * on plans that can be given, and ticking it makes one of our gifts. A variable
-	 * plan keeps it while any of its variations can be given; each variation is
-	 * checked on its own. With gifts off, the extension decides as before.
+	 * While gifts are on, we decide which plans can be given, whatever the gifting
+	 * extension's own default says: its "This is a gift" checkbox shows only on plans
+	 * that can be given, and ticking it makes one of our gifts. A variable plan keeps it
+	 * while any of its variations can be given; each variation is checked on its own.
+	 * With gifts off, the extension decides as before.
 	 *
 	 * @param bool        $is_giftable Whether the product is giftable.
 	 * @param \WC_Product $product     Product.
 	 * @return bool
 	 */
 	public static function filter_giftable_product( $is_giftable, $product ) {
-		if ( ! $is_giftable || ! self::is_enabled() || ! $product instanceof \WC_Product ) {
+		if ( ! self::is_enabled() || ! $product instanceof \WC_Product ) {
 			return $is_giftable;
 		}
 		if ( $product->is_type( 'variable-subscription' ) ) {

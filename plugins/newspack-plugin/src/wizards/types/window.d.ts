@@ -28,7 +28,10 @@ declare global {
 			show_avatars?: boolean;
 			// Reader Profile Photos is offered on block themes only.
 			can_use_reader_avatars?: boolean;
-			can_use_gift_subscriptions?: boolean;
+			// Reader Revenue runs on WooCommerce.
+			is_platform_wc?: boolean;
+			// Why gift subscriptions can't be turned on, or empty when they can.
+			gift_unavailable_reason?: string;
 			gift_description_default?: string;
 			// Invoices, statements and the cancel-donation message: Newspack platform with My Account v1.
 			can_use_billing_documents?: boolean;
