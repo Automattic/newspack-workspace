@@ -350,6 +350,9 @@ function newspack_blocks_render_block_homepage_articles( $attributes ) {
 		}
 		return;
 	}
+	if ( $is_contextual ) {
+		Newspack_Blocks_Contextual_Query::mark_results_shown();
+	}
 
 	// If the block is rendered in wp_kses_post() call, ensure the `time` tag is allowed.
 	\add_filter(

@@ -563,6 +563,28 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * A search with results never says it found nothing, even when a later block runs out.
+	 */
+	public function test_search_with_results_does_not_say_nothing_matched() {
+		$category_id = self::factory()->category->create();
+		foreach ( $this->create_posts_in_category( 3, $category_id ) as $post_id ) {
+			wp_update_post(
+				[
+					'ID'         => $post_id,
+					'post_title' => 'Zzqxmatch story ' . $post_id,
+				]
+			);
+		}
+
+		$this->go_to( home_url( '/?s=zzqxmatch' ) );
+		$first  = newspack_blocks_render_block_homepage_articles( self::render_attributes( self::contextual_attributes( [ 'postsToShow' => 4 ] ) ) );
+		$second = newspack_blocks_render_block_homepage_articles( self::render_attributes( self::contextual_attributes( [ 'postsToShow' => 6 ] ) ) );
+
+		$this->assertStringContainsString( 'Zzqxmatch story', $first );
+		$this->assertStringNotContainsString( 'Nothing matched your search.', (string) $second );
+	}
+
+	/**
 	 * Outside a search, a contextual block with no posts renders nothing.
 	 */
 	public function test_empty_archive_renders_nothing() {

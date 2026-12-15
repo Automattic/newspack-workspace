@@ -704,15 +704,25 @@ class Newspack_Blocks_Contextual_Query {
 	}
 
 	/**
-	 * Whether a contextual block has already said that a search found nothing.
+	 * Whether a contextual block has already shown results, or said that a search
+	 * found nothing, in this request.
 	 *
 	 * @var bool
 	 */
 	private static bool $no_results_shown = false;
 
 	/**
+	 * Record that a contextual block showed results, so a later block that runs out
+	 * of results doesn't say the search found nothing.
+	 */
+	public static function mark_results_shown(): void {
+		self::$no_results_shown = true;
+	}
+
+	/**
 	 * Whether a contextual block with no posts should say that the search found
-	 * nothing: on the first page of a search, and only once.
+	 * nothing: on the first page of a search, once, and only when no contextual
+	 * block has shown results.
 	 *
 	 * @return bool
 	 */
