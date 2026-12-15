@@ -309,7 +309,6 @@ export default function ChangeEmailFlow( {
 							size="compact"
 							loading={ busy }
 							disabled={ busy || ! canMerge }
-							focusableWhenDisabled={ ! canMerge }
 							aria-describedby={ canMerge ? undefined : refusalNoteId }
 							onClick={ () => change( newEmail, check.account?.id || 0 ) }
 						>
