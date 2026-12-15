@@ -6466,14 +6466,21 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertNotSame( '', Gift_Subscriptions::get_giver_limit_error( 'maya.chen@yourgroovydomain.com', false ) );
 		$this->assertSame( '', Gift_Subscriptions::get_giver_limit_error( 'someone.new@yourgroovydomain.com', false ) );
 
-		$_SERVER['REMOTE_ADDR'] = '203.0.113.9'; // phpcs:ignore WordPressVIPMinimum.Variables.ServerVariables.UserControlledHeaders, WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___SERVER__REMOTE_ADDR__ -- Test stand-in for the client's address.
-		$count                  = new ReflectionMethod( Gift_Subscriptions::class, 'count_guest_ip_gift' );
-		$count->setAccessible( true );
-		foreach ( $this->create_recent_gifts( 5 ) as $gift ) {
+		Gift_Subscriptions::update_setting( true );
+		$_SERVER['REMOTE_ADDR']          = '203.0.113.9'; // phpcs:ignore WordPressVIPMinimum.Variables.ServerVariables.UserControlledHeaders, WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___SERVER__REMOTE_ADDR__ -- Test stand-in for the client's address.
+		$_SERVER['HTTP_X_FORWARDED_FOR'] = '198.51.100.7'; // phpcs:ignore WordPressVIPMinimum.Variables.ServerVariables.UserControlledHeaders -- Test stand-in for a header the client sets.
+		for ( $i = 0; $i < 5; $i++ ) {
 			$this->assertSame( '', Gift_Subscriptions::get_giver_limit_error( 'someone.new@yourgroovydomain.com', false ) );
-			$count->invoke( null, $gift );
+			Gift_Subscriptions::mark_gift( $this->create_checkout_subscription( true ) );
 		}
 		$this->assertNotSame( '', Gift_Subscriptions::get_giver_limit_error( 'someone.new@yourgroovydomain.com', false ), 'Five gifts came from this IP address.' );
+		$_SERVER['HTTP_X_FORWARDED_FOR'] = '198.51.100.8'; // phpcs:ignore WordPressVIPMinimum.Variables.ServerVariables.UserControlledHeaders -- Test stand-in for a header the client sets.
+		$this->assertNotSame( '', Gift_Subscriptions::get_giver_limit_error( 'someone.new@yourgroovydomain.com', false ), 'A forwarding header the client sets changes nothing.' );
+		unset( $_SERVER['HTTP_X_FORWARDED_FOR'] ); // phpcs:ignore WordPressVIPMinimum.Variables.ServerVariables.UserControlledHeaders -- Test stand-in for a header the client sets.
+		$proxied = fn() => '203.0.113.11';
+		add_filter( 'newspack_gift_subscriptions_client_ip', $proxied );
+		$this->assertSame( '', Gift_Subscriptions::get_giver_limit_error( 'someone.new@yourgroovydomain.com', false ), 'A site behind a proxy can name the address.' );
+		remove_filter( 'newspack_gift_subscriptions_client_ip', $proxied );
 
 		$_SERVER['REMOTE_ADDR'] = '203.0.113.10'; // phpcs:ignore WordPressVIPMinimum.Variables.ServerVariables.UserControlledHeaders, WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___SERVER__REMOTE_ADDR__ -- Test stand-in for the client's address.
 		$this->assertSame( '', Gift_Subscriptions::get_giver_limit_error( 'someone.new@yourgroovydomain.com', false ) );

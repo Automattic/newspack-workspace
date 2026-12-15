@@ -2466,13 +2466,15 @@ final class Gift_Subscriptions {
 		if ( $guest && \is_email( $billing_email ) ) {
 			$user_id = (int) \email_exists( $billing_email );
 		}
-		$sets = [];
+		$since = time() - DAY_IN_SECONDS;
+		$sets  = [];
 		if ( $user_id && function_exists( 'wcs_get_subscriptions' ) ) {
 			$sets[] = (array) \wcs_get_subscriptions(
 				[
 					'customer_id'            => $user_id,
 					'subscriptions_per_page' => -1,
 					'subscription_status'    => 'any',
+					'date_created'           => '>=' . $since,
 					'meta_query'             => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
 						[
 							'key'   => self::META_GIFT,
@@ -2484,7 +2486,7 @@ final class Gift_Subscriptions {
 		}
 		self::$guest_ip_transient = '';
 		if ( $guest ) {
-			$ip = WooCommerce_Connection::get_client_ip();
+			$ip = self::get_client_ip();
 			if ( $ip ) {
 				self::$guest_ip_transient = self::IP_TRANSIENT_PREFIX . \wp_hash( $ip );
 				$sets[]                   = array_filter( array_map( 'wcs_get_subscription', array_keys( self::get_ip_gifts( self::$guest_ip_transient ) ) ) );
@@ -2504,33 +2506,46 @@ final class Gift_Subscriptions {
 		 * @param int $user_id Giver, or 0 when signed out without an account.
 		 */
 		$free_limit = (int) \apply_filters( 'newspack_gift_subscriptions_free_daily_limit', self::FREE_DAILY_LIMIT, $user_id );
-		$since      = time() - DAY_IN_SECONDS;
 		foreach ( $sets as $gifts ) {
-			$recent = array_filter(
-				$gifts,
-				function ( $gift ) use ( $since ) {
-					if ( ! self::is_gift( $gift ) ) {
-						return false;
-					}
-					$created = $gift->get_date_created();
-					$order   = $gift->get_parent();
-					return $created && $created->getTimestamp() >= $since && ! ( $order && $order->has_status( [ 'failed', 'cancelled' ] ) );
+			$count      = 0;
+			$free_count = 0;
+			foreach ( $gifts as $gift ) {
+				$created = self::is_gift( $gift ) ? $gift->get_date_created() : null;
+				if ( ! $created || $created->getTimestamp() < $since ) {
+					continue;
 				}
-			);
-			$free_count = count(
-				array_filter(
-					$recent,
-					function ( $gift ) {
-						$order = $gift->get_parent();
-						return $order && 0 >= (float) $order->get_total();
-					}
-				)
-			);
-			if ( count( $recent ) >= $limit || ( $free && $free_count >= $free_limit ) ) {
+				$order = $gift->get_parent();
+				if ( $order && $order->has_status( [ 'failed', 'cancelled' ] ) ) {
+					continue;
+				}
+				++$count;
+				if ( $order && 0 >= (float) $order->get_total() ) {
+					++$free_count;
+				}
+			}
+			if ( $count >= $limit || ( $free && $free_count >= $free_limit ) ) {
 				return __( 'You’ve given as many gifts as you can for now. Try again in 24 hours.', 'newspack-plugin' );
 			}
 		}
 		return '';
+	}
+
+	/**
+	 * The IP address a signed-out giver's gifts are counted against: the address the request
+	 * came from, since forwarding headers can be set by anyone.
+	 *
+	 * @return string IP address, or an empty string.
+	 */
+	private static function get_client_ip(): string {
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? \sanitize_text_field( \wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : ''; // phpcs:ignore WordPressVIPMinimum.Variables.ServerVariables.UserControlledHeaders, WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___SERVER__REMOTE_ADDR__ -- Counts gifts per address; not used for caching.
+		/**
+		 * Filters the IP address a signed-out giver's gifts are counted against, for a site
+		 * behind a trusted proxy that passes on the client's own address.
+		 *
+		 * @param string $ip IP address the request came from.
+		 */
+		$ip = (string) \apply_filters( 'newspack_gift_subscriptions_client_ip', $ip );
+		return false !== filter_var( $ip, FILTER_VALIDATE_IP ) ? $ip : '';
 	}
 
 	/**
