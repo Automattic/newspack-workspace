@@ -633,7 +633,17 @@ class Subscribers_Accounts {
 	 *                    may not delete users; `unavailable`: nobody can from here, e.g. on multisite.
 	 */
 	public static function delete_refusal_summary( \WP_User $account ): ?array {
-		$refusal = self::delete_refusal( $account );
+		return self::summarize_delete_refusal( self::delete_refusal( $account ) );
+	}
+
+	/**
+	 * A refusal to delete an account, as the dialogs show it.
+	 *
+	 * @param \WP_Error|null $refusal The refusal, or null when the account can be deleted.
+	 *
+	 * @return array|null { reason: 'permission'|'unavailable', message }, or null without a refusal.
+	 */
+	private static function summarize_delete_refusal( ?\WP_Error $refusal ): ?array {
 		if ( ! $refusal ) {
 			return null;
 		}

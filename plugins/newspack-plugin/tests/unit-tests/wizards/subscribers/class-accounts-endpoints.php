@@ -210,6 +210,7 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 	/**
 	 * The Change email field says which subscriptions' billing email follows the
 	 * reader's: the ones they pay for, by plan name, and none on an empty account.
+	 * A gift they received keeps the buyer's billing email, so it isn't named.
 	 */
 	public function test_billing_plans_name_the_subscriptions_the_reader_pays_for() {
 		$subscriber = $this->reader( 'pays@example.test' );
@@ -218,6 +219,45 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 
 		$this->assertSame( [ 'Digital Monthly' ], Subscribers_Accounts::billing_plans( get_userdata( $subscriber ) ) );
 		$this->assertSame( [], Subscribers_Accounts::billing_plans( get_userdata( $empty ) ) );
+
+		$buyer    = $this->reader( 'gives@example.test' );
+		$received = $this->subscription_to_digital_monthly( $buyer );
+		\WCS_Gifting::$recipients[ $received->get_id() ] = $empty;
+		add_filter(
+			'wcs_get_users_subscriptions',
+			static function ( $subscriptions, $user_id ) {
+				foreach ( \WCS_Gifting::$recipients as $subscription_id => $recipient_id ) {
+					if ( $recipient_id === $user_id ) {
+						$subscriptions[ $subscription_id ] = wcs_get_subscription( $subscription_id );
+					}
+				}
+				return $subscriptions;
+			},
+			10,
+			2
+		);
+		$this->assertArrayHasKey( $received->get_id(), wcs_get_users_subscriptions( $empty ) );
+		$this->assertSame( [], Subscribers_Accounts::billing_plans( get_userdata( $empty ) ) );
+	}
+
+	/**
+	 * A refusal that isn't about the admin's permission, such as deleting on a
+	 * multisite network, keeps its own message and is reported as unavailable,
+	 * so the dialogs don't send the admin to an administrator who can't help.
+	 */
+	public function test_delete_refusal_summary_reports_an_unavailable_deletion() {
+		$summarize = new \ReflectionMethod( Subscribers_Accounts::class, 'summarize_delete_refusal' );
+		$message = 'Deleting an account is not available on a multisite network. Delete the empty account from the network admin first.';
+
+		$this->assertSame(
+			[
+				'reason'  => 'unavailable',
+				'message' => $message,
+			],
+			$summarize->invoke( null, new \WP_Error( 'newspack_subscribers_multisite_delete', $message ) )
+		);
+		$this->assertSame( 'permission', $summarize->invoke( null, new \WP_Error( 'newspack_subscribers_cannot_delete', 'No.' ) )['reason'] );
+		$this->assertNull( $summarize->invoke( null, null ) );
 	}
 
 	/**
