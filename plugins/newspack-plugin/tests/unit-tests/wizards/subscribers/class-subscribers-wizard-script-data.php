@@ -56,7 +56,7 @@ class Test_Subscribers_Wizard_Script_Data extends WP_UnitTestCase {
 		$data = $wizard->get_script_data();
 		$this->assertTrue( $data['canExport'] );
 		$this->assertSame( CSV_Exports::AJAX_ACTION, $data['export']['action'] );
-		$this->assertNotEmpty( $data['export']['nonce'] );
+		$this->assertNotFalse( wp_verify_nonce( $data['export']['nonce'], CSV_Exports::AJAX_NONCE_ACTION ), 'The nonce is the one the export handler checks.' );
 		$this->assertSame( admin_url( 'admin-ajax.php' ), $data['export']['ajaxUrl'] );
 		$this->assertSame( CSV_Exports::MAX_CUSTOM_DATE_FORMAT_LENGTH, $data['export']['maxCustomDateFormatLength'] );
 		$this->assertSame( CSV_Exports::get_modal_options()['delimiters'], $data['export']['delimiters'] );

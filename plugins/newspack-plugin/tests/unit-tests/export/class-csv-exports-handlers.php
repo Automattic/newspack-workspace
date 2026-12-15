@@ -6,8 +6,8 @@
  */
 
 use Newspack\Capabilities;
-use Newspack\CSV_Batch_Exporter;
 use Newspack\CSV_Exports;
+use Newspack\Readers_CSV_Exporter;
 
 require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
 
@@ -543,9 +543,14 @@ class Newspack_Test_CSV_Export_Handlers extends WP_UnitTestCase {
 	 */
 	public function test_cleanup_removes_stale_reader_id_sidecar() {
 		CSV_Exports::load_exporter_dependencies();
-		$dir   = trailingslashit( CSV_Batch_Exporter::get_exports_dir() );
-		$stale = $dir . CSV_Exports::generate_export_filename( 'readers' ) . '.ids';
-		$fresh = $dir . CSV_Exports::generate_export_filename( 'readers' ) . '.ids';
+		// The exporter names the file, so a name the sweep misses fails here.
+		$reader_ids_file = function () {
+			$exporter = new Readers_CSV_Exporter();
+			$exporter->set_filename( CSV_Exports::generate_export_filename( 'readers' ) );
+			return $exporter->get_reader_ids_file_path();
+		};
+		$stale           = $reader_ids_file();
+		$fresh           = $reader_ids_file();
 		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_file_put_contents, WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_touch
 		file_put_contents( $stale, "1\n" );
 		touch( $stale, time() - 2 * DAY_IN_SECONDS );

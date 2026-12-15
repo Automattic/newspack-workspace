@@ -927,7 +927,7 @@ describe( 'the Export header action', () => {
 		expect( lastHeaderCall().actions ).toBeUndefined();
 	} );
 
-	it( 'disables Export while loading and on error', async () => {
+	it( 'disables Export while loading', async () => {
 		window.newspackSubscribers = { canExport: true };
 		apiFetch.mockReturnValue( new Promise( () => {} ) );
 		render( <SubscriberList /> );

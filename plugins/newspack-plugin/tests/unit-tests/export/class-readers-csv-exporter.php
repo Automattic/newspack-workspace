@@ -338,7 +338,7 @@ class Newspack_Test_Readers_CSV_Exporter extends WP_UnitTestCase {
 	/**
 	 * Filter sets the screen and the export must agree on.
 	 *
-	 * Left out on purpose, as the spec's D4 accepts the export differing there:
+	 * Left out on purpose, as the export is allowed to differ there:
 	 * combined subscription filters (the screen matches each filter against the
 	 * reader as a whole, the export against each subscription, so a reader can
 	 * be listed with no rows), and readers listed only through a subscription
