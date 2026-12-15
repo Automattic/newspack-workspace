@@ -270,7 +270,7 @@ class Subscriptions_CSV_Exporter extends Subscription_Rows_Exporter {
 		$this->prime_users( array_map( fn( $subscription ) => (int) $subscription->get_customer_id(), $subscriptions ) );
 
 		$this->page_subscription_count = count( $results->orders );
-		if ( ! $this->is_per_member() ) {
+		if ( ! $this->uses_member_rows() ) {
 			$this->row_data = array_map( [ $this, 'get_row_data' ], $subscriptions );
 			return;
 		}
@@ -301,7 +301,7 @@ class Subscriptions_CSV_Exporter extends Subscription_Rows_Exporter {
 	 * @return int
 	 */
 	public function get_total_exported() {
-		if ( ! $this->is_per_member() ) {
+		if ( ! $this->uses_member_rows() ) {
 			return parent::get_total_exported();
 		}
 		return ( ( $this->get_page() - 1 ) * $this->get_limit() ) + $this->page_subscription_count;
@@ -318,20 +318,10 @@ class Subscriptions_CSV_Exporter extends Subscription_Rows_Exporter {
 	 * @return bool
 	 */
 	public function expects_written_rows(): bool {
-		if ( ! $this->is_per_member() ) {
+		if ( ! $this->uses_member_rows() ) {
 			return parent::expects_written_rows();
 		}
 		return $this->exported_row_count > 0;
-	}
-
-	/**
-	 * Whether the export writes one row per reader with access rather than one
-	 * per subscription.
-	 *
-	 * @return bool
-	 */
-	private function is_per_member(): bool {
-		return ! empty( $this->export_config['per_member'] );
 	}
 
 	/**
@@ -340,6 +330,6 @@ class Subscriptions_CSV_Exporter extends Subscription_Rows_Exporter {
 	 * @return bool
 	 */
 	protected function uses_member_rows(): bool {
-		return $this->is_per_member();
+		return ! empty( $this->export_config['per_member'] );
 	}
 }
