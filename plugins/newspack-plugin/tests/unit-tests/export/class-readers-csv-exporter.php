@@ -412,8 +412,8 @@ class Newspack_Test_Readers_CSV_Exporter extends WP_UnitTestCase {
 
 	/**
 	 * "Never subscribed" beside a plan reads as either one: the plan's holders
-	 * keep that plan's rows, and their donations as "never subscribed" keeps
-	 * them; readers who never held a plan keep a blank row or their donations.
+	 * keep that plan's rows, and "never subscribed" keeps their donation rows
+	 * too; readers who never held a plan keep a blank row or their donations.
 	 */
 	public function test_never_subscribed_beside_a_plan_keeps_either_kind_of_row() {
 		$users = $this->seed_export_fixtures()['users'];
@@ -423,7 +423,7 @@ class Newspack_Test_Readers_CSV_Exporter extends WP_UnitTestCase {
 		$rows = $this->export_readers( [ 'plan' => [ Subscribers_Wizard::NEVER_SUBSCRIBED, 'Digital Monthly' ] ] );
 
 		$this->assertSame( [ '201', '211' ], $this->subscription_ids( $rows, $users['alice'] ), 'A plan holder keeps the plan row and the donation row.' );
-		$this->assertSame( [ '' ], $this->subscription_ids( $rows, $users['frank'] ), 'A reader who never held a plan keeps a blank row.' );
+		$this->assertSame( [ '' ], $this->subscription_ids( $rows, $users['leo'] ), 'A reader who never held a plan keeps a blank row.' );
 		$this->assertSame( [ '209' ], $this->subscription_ids( $rows, $users['mia'] ), 'A donor who never held a plan keeps the donation row.' );
 		$this->assertSame( [], $this->rows_for( $rows, $users['bob'] ), 'A holder of another plan is left out.' );
 	}
