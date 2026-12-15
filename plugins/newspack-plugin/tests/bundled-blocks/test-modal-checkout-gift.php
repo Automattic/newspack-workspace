@@ -149,7 +149,7 @@ class ModalCheckoutGiftTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$errors->add( 'newspack_gift_first_name', 'Enter their first name.' );
 		$errors->add( 'newspack_gift_last_name', 'Enter their last name.' );
 		$errors->add( 'newspack_gift_send_date', 'Choose a date to send it.' );
-		$errors->add( 'newspack_gift_free', 'A gift can’t be free.' );
+		$errors->add( 'newspack_gift_limit', 'You’ve given as many gifts as you can for now.' );
 		$errors->add( 'billing_email', 'Enter your email address.', [ 'id' => 'billing_email' ] );
 
 		Modal_Checkout::tag_gift_recipient_errors( [], $errors );
@@ -157,7 +157,7 @@ class ModalCheckoutGiftTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$this->assertSame( [ 'id' => 'newspack_gift_recipient_first_name' ], $errors->get_error_data( 'newspack_gift_first_name' ) );
 		$this->assertSame( [ 'id' => 'newspack_gift_recipient_last_name' ], $errors->get_error_data( 'newspack_gift_last_name' ) );
 		$this->assertSame( [ 'id' => 'newspack_gift_send_date' ], $errors->get_error_data( 'newspack_gift_send_date' ) );
-		$this->assertNull( $errors->get_error_data( 'newspack_gift_free' ) );
+		$this->assertNull( $errors->get_error_data( 'newspack_gift_limit' ) );
 		$this->assertSame( [ 'id' => 'billing_email' ], $errors->get_error_data( 'billing_email' ) );
 
 		$tagged = new WP_Error( 'newspack_gift_first_name', 'Enter their first name.', [ 'id' => 'somewhere_else' ] );

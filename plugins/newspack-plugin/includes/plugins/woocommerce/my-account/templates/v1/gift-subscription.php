@@ -56,7 +56,7 @@ if ( $is_giver ) {
 	if ( $send_at ) {
 		$rows[] = [ __( 'Sends on', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $send_at ) ];
 	}
-	$canceled = 'canceled' === $state ? (int) $subscription->get_meta( Gift_Subscriptions::META_CANCELLED ) : 0;
+	$canceled = 'canceled' === $state ? Gift_Subscriptions::get_canceled_time( $subscription ) : 0;
 	if ( $canceled ) {
 		$rows[] = [ __( 'Canceled', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $canceled ) ];
 	}

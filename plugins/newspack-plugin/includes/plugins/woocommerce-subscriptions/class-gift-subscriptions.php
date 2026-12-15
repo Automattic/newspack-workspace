@@ -111,6 +111,13 @@ final class Gift_Subscriptions {
 	const REFUND_QUERY_ARG      = 'newspack_gift_refund_needed';
 	const FIELD_NEW_EMAIL       = 'newspack_gift_new_email';
 	const GIVER_ACTIONS         = [ 'resend', 'send-now', 'change-recipient', 'cancel' ];
+	const UNPAID_ACTION         = 'newspack_gift_subscription_unpaid_check';
+	const UNPAID_DAYS           = 7;
+	const META_UNPAID_CANCELLED = '_newspack_gift_unpaid_cancelled';
+	const GIVER_DAILY_LIMIT     = 5;
+	const FREE_DAILY_LIMIT      = 2;
+	const UNOPENED_LIMIT        = 3;
+	const IP_TRANSIENT_PREFIX   = 'newspack_gift_ip_';
 
 	/**
 	 * Whether the "Start gift" form is signing the recipient in on this request.
@@ -162,6 +169,14 @@ final class Gift_Subscriptions {
 	private static array $saved_gift_lengths = [];
 
 	/**
+	 * Transient that counts the gifts bought from the signed-out giver's IP address on this
+	 * request, once the gift limits have been checked for them.
+	 *
+	 * @var string
+	 */
+	private static string $guest_ip_transient = '';
+
+	/**
 	 * Hooks.
 	 */
 	public static function init(): void {
@@ -184,6 +199,7 @@ final class Gift_Subscriptions {
 		\add_action( 'woocommerce_product_set_visibility', [ __CLASS__, 'sync_gift_only_visibility' ] );
 		\add_filter( 'woocommerce_add_to_cart_validation', [ __CLASS__, 'refuse_gift_only_purchase' ], 10, 4 );
 		\add_action( 'woocommerce_check_cart_items', [ __CLASS__, 'check_cart_items' ] );
+		\add_filter( 'woocommerce_cart_needs_payment', [ __CLASS__, 'free_gift_needs_no_payment' ], 20, 2 );
 		\add_action( 'woocommerce_after_checkout_validation', [ __CLASS__, 'validate_checkout' ], 10, 2 );
 		\add_action( 'woocommerce_after_checkout_validation', [ __CLASS__, 'save_checkout_recipient' ], 100, 2 );
 		\add_action( 'woocommerce_add_to_cart', [ __CLASS__, 'clear_saved_recipient' ] );
@@ -226,6 +242,8 @@ final class Gift_Subscriptions {
 		\add_action( self::ENDING_ACTION, [ __CLASS__, 'send_ending_email' ], 10, 2 );
 		\add_action( self::SEND_ACTION, [ __CLASS__, 'send_scheduled_gift' ], 10, 2 );
 		\add_action( self::REMINDER_ACTION, [ __CLASS__, 'send_reminder' ], 10, 2 );
+		\add_action( self::UNPAID_ACTION, [ __CLASS__, 'cancel_unpaid_gift' ] );
+		\add_filter( 'woocommerce_cancel_unpaid_order', [ __CLASS__, 'keep_unpaid_gift_order' ], 10, 2 );
 		\add_action( 'woocommerce_subscription_status_updated', [ __CLASS__, 'stop_delivery_of_unwaiting_gift' ] );
 		\add_action( 'woocommerce_order_status_refunded', [ __CLASS__, 'stop_delivery_of_order_gifts' ] );
 		\add_action( 'woocommerce_order_status_cancelled', [ __CLASS__, 'stop_delivery_of_order_gifts' ] );
@@ -257,6 +275,7 @@ final class Gift_Subscriptions {
 		$labels[ self::ENDING_ACTION ]   = __( 'Gift Ending Reminder', 'newspack-plugin' );
 		$labels[ self::SEND_ACTION ]     = __( 'Scheduled Gift Email', 'newspack-plugin' );
 		$labels[ self::REMINDER_ACTION ] = __( 'Unopened Gift Reminder', 'newspack-plugin' );
+		$labels[ self::UNPAID_ACTION ]   = __( 'Unpaid Gift Cancellation', 'newspack-plugin' );
 		return $labels;
 	}
 
@@ -926,8 +945,8 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * A gift price as saved: a decimal above zero, or empty for the plan's own price. A
-	 * free gift goes through a coupon instead.
+	 * A gift price as saved: a decimal above zero, or empty for the plan's own price. Only
+	 * a coupon makes a gift free.
 	 *
 	 * @param mixed $value Submitted value.
 	 * @return string
@@ -1197,6 +1216,34 @@ final class Gift_Subscriptions {
 	}
 
 	/**
+	 * Whether a gift was canceled before it was ever paid for, because its order wasn't
+	 * paid in time or was canceled. It never reached its recipient.
+	 *
+	 * @param \WC_Subscription|mixed $subscription Subscription.
+	 * @return bool
+	 */
+	public static function is_canceled_unpaid( $subscription ): bool {
+		if ( ! self::is_gift( $subscription ) || $subscription->get_meta( self::META_PAID ) || $subscription->get_meta( self::META_OPENED ) ) {
+			return false;
+		}
+		if ( $subscription->get_meta( self::META_UNPAID_CANCELLED ) ) {
+			return true;
+		}
+		$order = $subscription->get_parent();
+		return $order && $order->has_status( 'cancelled' );
+	}
+
+	/**
+	 * When a gift was canceled, by its giver or for not being paid, or 0.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return int
+	 */
+	public static function get_canceled_time( \WC_Subscription $subscription ): int {
+		return (int) ( $subscription->get_meta( self::META_CANCELLED ) ? $subscription->get_meta( self::META_CANCELLED ) : $subscription->get_meta( self::META_UNPAID_CANCELLED ) );
+	}
+
+	/**
 	 * Whether a gift is paid for and waiting for its recipient to open it. A
 	 * gift whose order was refunded, or is no longer paid, can't be opened.
 	 *
@@ -1224,7 +1271,7 @@ final class Gift_Subscriptions {
 	 * @return string
 	 */
 	public static function get_giver_state( \WC_Subscription $subscription ): string {
-		if ( self::is_canceled_by_giver( $subscription ) ) {
+		if ( self::is_canceled_by_giver( $subscription ) || self::is_canceled_unpaid( $subscription ) ) {
 			return 'canceled';
 		}
 		if ( ! $subscription->get_meta( self::META_OPENED ) && $subscription->has_status( 'pending' ) ) {
@@ -2046,6 +2093,21 @@ final class Gift_Subscriptions {
 	}
 
 	/**
+	 * A free gift needs no card. WooCommerce Subscriptions asks for one at $0 to charge
+	 * later renewals, but a gift never renews.
+	 *
+	 * @param bool          $needs_payment Whether the cart needs payment.
+	 * @param \WC_Cart|null $cart          Cart.
+	 * @return bool
+	 */
+	public static function free_gift_needs_no_payment( $needs_payment, $cart = null ) {
+		if ( ! $needs_payment || ! $cart || 0 < (float) $cart->get_total( 'edit' ) || ! self::is_gift_cart() ) {
+			return $needs_payment;
+		}
+		return false;
+	}
+
+	/**
 	 * Whether the REST request being served places an order through the Store API, which
 	 * express checkout does. The Store API's cart routes, which the Cart block and mini-cart
 	 * read, don't, and neither does updating the checkout's totals.
@@ -2087,7 +2149,7 @@ final class Gift_Subscriptions {
 	/**
 	 * The checks the classic checkout runs on a gift, for one bought through the Store API,
 	 * which only has what the recipient step kept: who it's for, that it isn't the buyer's
-	 * own address, that it isn't free, and where a plan that ships goes.
+	 * own address, the gift limits, and where a plan that ships goes.
 	 *
 	 * @param string $item_key Cart item key of the gift.
 	 */
@@ -2102,8 +2164,9 @@ final class Gift_Subscriptions {
 			\wc_add_notice( __( 'Enter someone else’s email address. You can’t send a gift to yourself.', 'newspack-plugin' ), 'error' );
 			return;
 		}
-		if ( 0 >= (float) \WC()->cart->get_total( 'edit' ) ) {
-			\wc_add_notice( __( 'A gift can’t be free. Remove the coupon, or choose another plan.', 'newspack-plugin' ), 'error' );
+		$limit_error = self::get_limit_error( $recipient['email'], $billing_email, 0 >= (float) \WC()->cart->get_total( 'edit' ) );
+		if ( '' !== $limit_error ) {
+			\wc_add_notice( $limit_error, 'error' );
 			return;
 		}
 		if ( \WC()->cart->needs_shipping_address() && empty( $recipient['shipping'] ) ) {
@@ -2159,9 +2222,175 @@ final class Gift_Subscriptions {
 		if ( '' !== $send_date_error ) {
 			$errors->add( 'newspack_gift_send_date', $send_date_error );
 		}
-		if ( 0 >= (float) \WC()->cart->get_total( 'edit' ) ) {
-			$errors->add( 'newspack_gift_free', __( 'A gift can’t be free. Remove the coupon, or choose another plan.', 'newspack-plugin' ) );
+		$email = isset( $_POST['wcsg_gift_recipients_email'] ) ? \sanitize_email( \wp_unslash( $_POST['wcsg_gift_recipients_email'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- WooCommerce checks the checkout nonce; sanitize_email() sanitizes it.
+		$free  = 0 >= (float) \WC()->cart->get_total( 'edit' );
+		$error = self::get_giver_limit_error( (string) ( $data['billing_email'] ?? '' ), $free );
+		if ( '' !== $error ) {
+			$errors->add( 'newspack_gift_limit', $error );
+		} elseif ( '' !== $email && self::has_reached_unopened_limit( $email ) ) {
+			$errors->add( 'newspack_gift_recipient_limit', self::get_unopened_limit_notice(), [ 'id' => 'wcsg_gift_recipients_email' ] );
 		}
+	}
+
+	/**
+	 * What stops a new gift going through for the limits on gifts, if anything.
+	 *
+	 * @param string $recipient_email Address the gift goes to.
+	 * @param string $billing_email   Giver's billing address.
+	 * @param bool   $free            Whether the gift costs nothing.
+	 * @return string Error, or an empty string.
+	 */
+	private static function get_limit_error( string $recipient_email, string $billing_email, bool $free ): string {
+		$error = self::get_giver_limit_error( $billing_email, $free );
+		if ( '' === $error && self::has_reached_unopened_limit( $recipient_email ) ) {
+			$error = self::get_unopened_limit_notice();
+		}
+		return $error;
+	}
+
+	/**
+	 * Whether the giver has given as many gifts as allowed in the last 24 hours, or as many
+	 * free ones when this one is free. A signed-in giver is counted by account; a signed-out
+	 * one by the account with their billing address and by their IP address. Gifts whose
+	 * order failed or was canceled don't count.
+	 *
+	 * @param string $billing_email Giver's billing address.
+	 * @param bool   $free          Whether the gift costs nothing.
+	 * @return string Error, or an empty string.
+	 */
+	public static function get_giver_limit_error( string $billing_email, bool $free ): string {
+		$user_id = \get_current_user_id();
+		$guest   = ! $user_id;
+		if ( $guest && \is_email( $billing_email ) ) {
+			$user_id = (int) \email_exists( $billing_email );
+		}
+		$sets = [];
+		if ( $user_id && function_exists( 'wcs_get_subscriptions' ) ) {
+			$sets[] = (array) \wcs_get_subscriptions(
+				[
+					'customer_id'            => $user_id,
+					'subscriptions_per_page' => -1,
+					'subscription_status'    => 'any',
+					'meta_query'             => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+						[
+							'key'   => self::META_GIFT,
+							'value' => '1',
+						],
+					],
+				]
+			);
+		}
+		self::$guest_ip_transient = '';
+		if ( $guest ) {
+			$ip = WooCommerce_Connection::get_client_ip();
+			if ( $ip ) {
+				self::$guest_ip_transient = self::IP_TRANSIENT_PREFIX . \wp_hash( $ip );
+				$sets[]                   = array_filter( array_map( 'wcs_get_subscription', array_keys( self::get_ip_gifts( self::$guest_ip_transient ) ) ) );
+			}
+		}
+		/**
+		 * Filters how many gifts one giver can give in 24 hours.
+		 *
+		 * @param int $limit   Gifts.
+		 * @param int $user_id Giver, or 0 when signed out without an account.
+		 */
+		$limit = (int) \apply_filters( 'newspack_gift_subscriptions_giver_daily_limit', self::GIVER_DAILY_LIMIT, $user_id );
+		/**
+		 * Filters how many free gifts one giver can give in 24 hours.
+		 *
+		 * @param int $limit   Free gifts.
+		 * @param int $user_id Giver, or 0 when signed out without an account.
+		 */
+		$free_limit = (int) \apply_filters( 'newspack_gift_subscriptions_free_daily_limit', self::FREE_DAILY_LIMIT, $user_id );
+		$since      = time() - DAY_IN_SECONDS;
+		foreach ( $sets as $gifts ) {
+			$recent = array_filter(
+				$gifts,
+				function ( $gift ) use ( $since ) {
+					if ( ! self::is_gift( $gift ) ) {
+						return false;
+					}
+					$created = $gift->get_date_created();
+					$order   = $gift->get_parent();
+					return $created && $created->getTimestamp() >= $since && ! ( $order && $order->has_status( [ 'failed', 'cancelled' ] ) );
+				}
+			);
+			$free_count = count(
+				array_filter(
+					$recent,
+					function ( $gift ) {
+						$order = $gift->get_parent();
+						return $order && 0 >= (float) $order->get_total();
+					}
+				)
+			);
+			if ( count( $recent ) >= $limit || ( $free && $free_count >= $free_limit ) ) {
+				return __( 'You’ve given as many gifts as you can for now. Try again in 24 hours.', 'newspack-plugin' );
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Gifts bought from an IP address in the last 24 hours.
+	 *
+	 * @param string $transient Transient name for the address.
+	 * @return array<int, int> Gift ID => when it was bought.
+	 */
+	private static function get_ip_gifts( string $transient ): array {
+		$gifts = \get_transient( $transient );
+		$since = time() - DAY_IN_SECONDS;
+		return is_array( $gifts ) ? array_filter(
+			$gifts,
+			function ( $time ) use ( $since ) {
+				return (int) $time >= $since;
+			}
+		) : [];
+	}
+
+	/**
+	 * Count a new gift against its signed-out giver's IP address.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	private static function count_guest_ip_gift( \WC_Subscription $subscription ): void {
+		if ( '' === self::$guest_ip_transient ) {
+			return;
+		}
+		$gifts                              = self::get_ip_gifts( self::$guest_ip_transient );
+		$gifts[ (int) $subscription->get_id() ] = time();
+		\set_transient( self::$guest_ip_transient, $gifts, DAY_IN_SECONDS );
+	}
+
+	/**
+	 * Whether an address already has as many unopened gifts waiting as allowed, from any giver.
+	 *
+	 * @param string $email Recipient's address.
+	 * @return bool
+	 */
+	public static function has_reached_unopened_limit( string $email ): bool {
+		if ( ! \is_email( $email ) ) {
+			return false;
+		}
+		/**
+		 * Filters how many unopened gifts can wait for one email address.
+		 *
+		 * @param int    $limit Gifts.
+		 * @param string $email Recipient's address.
+		 */
+		$limit   = (int) \apply_filters( 'newspack_gift_subscriptions_unopened_limit', self::UNOPENED_LIMIT, $email );
+		$waiting = array_filter( self::get_gifts_received_by_email( $email ), [ __CLASS__, 'is_waiting' ] );
+		return count( $waiting ) >= $limit;
+	}
+
+	/**
+	 * The error for an address with too many unopened gifts. It says nothing about the
+	 * address or whether it has an account.
+	 *
+	 * @return string
+	 */
+	private static function get_unopened_limit_notice(): string {
+		return __( 'We can’t send a gift to this email address right now. Try another address, or try again later.', 'newspack-plugin' );
 	}
 
 	/**
@@ -2504,6 +2733,8 @@ final class Gift_Subscriptions {
 		$subscription->save();
 		$subscription->delete_date( 'next_payment' );
 		self::flush_cache();
+		self::count_guest_ip_gift( $subscription );
+		self::schedule_unpaid_check( $subscription );
 		$subscription->add_order_note( __( 'One billing period, paid once. The recipient chooses when it starts, and it doesn’t renew.', 'newspack-plugin' ) );
 	}
 
@@ -2595,9 +2826,8 @@ final class Gift_Subscriptions {
 	public static function prepare_paid_gifts( $order_id ): void {
 		$order = \wc_get_order( $order_id );
 		foreach ( self::get_unopened_order_gifts( (int) $order_id ) as $subscription ) {
-			if ( ! $order || 0 >= (float) $order->get_total() ) {
-				self::refuse_free_gift( $subscription );
-				continue;
+			if ( function_exists( 'as_unschedule_all_actions' ) ) {
+				\as_unschedule_all_actions( self::UNPAID_ACTION, [ (int) $subscription->get_id() ], self::ENDING_ACTION_GROUP );
 			}
 			if ( ! $subscription->get_meta( self::META_PAID ) ) {
 				$subscription->update_meta_data( self::META_PAID, time() );
@@ -2668,21 +2898,72 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Cancel a gift whose order cost nothing, so a coupon can't send branded
-	 * emails and create accounts for free. Without the recipient's address, the
-	 * gifting extension, which runs next, doesn't create their account either.
+	 * Check, a week after its order was placed, that a gift was paid for.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 */
-	private static function refuse_free_gift( \WC_Subscription $subscription ): void {
-		$subscription->delete_meta_data( '_recipient_user_email_address' );
+	private static function schedule_unpaid_check( \WC_Subscription $subscription ): void {
+		$order = $subscription->get_parent();
+		if ( ! $order || ! $order->needs_payment() || ! function_exists( 'as_schedule_single_action' ) ) {
+			return;
+		}
+		$created = $order->get_date_created();
+		$from    = $created ? $created->getTimestamp() : time();
+		$args    = [ (int) $subscription->get_id() ];
+		\as_unschedule_all_actions( self::UNPAID_ACTION, $args, self::ENDING_ACTION_GROUP );
+		\as_schedule_single_action( $from + self::UNPAID_DAYS * DAY_IN_SECONDS, self::UNPAID_ACTION, $args, self::ENDING_ACTION_GROUP );
+	}
+
+	/**
+	 * Cancel a gift, and its order, still unpaid a week after the order was placed. Its giver
+	 * then sees it as canceled, and no longer sees the alert asking them to pay.
+	 *
+	 * @param int $subscription_id Gift ID.
+	 * @return bool Whether it was canceled.
+	 */
+	public static function cancel_unpaid_gift( $subscription_id ): bool {
+		$subscription = function_exists( 'wcs_get_subscription' ) ? \wcs_get_subscription( (int) $subscription_id ) : null;
+		if ( ! self::is_gift( $subscription ) || 'unpaid' !== self::get_giver_state( $subscription ) ) {
+			return false;
+		}
+		$order = $subscription->get_parent();
+		if ( ! $order || ! $order->needs_payment() ) {
+			return false;
+		}
+		$created = $order->get_date_created();
+		if ( $created && time() < $created->getTimestamp() + self::UNPAID_DAYS * DAY_IN_SECONDS ) {
+			self::schedule_unpaid_check( $subscription );
+			return false;
+		}
+		$subscription->update_meta_data( self::META_UNPAID_CANCELLED, time() );
 		$subscription->save();
-		try {
-			$subscription->update_status( 'cancelled', __( 'Gift canceled: its order cost nothing.', 'newspack-plugin' ) );
-		} catch ( \Exception $e ) {
-			Logger::error( 'Free gift subscription could not be canceled: ' . $e->getMessage() );
+		$order->update_status( 'cancelled', __( 'Gift order canceled: not paid within 7 days.', 'newspack-plugin' ) );
+		$subscription = \wcs_get_subscription( (int) $subscription_id );
+		if ( $subscription && ! $subscription->has_status( 'cancelled' ) ) {
+			try {
+				$subscription->update_status( 'cancelled', __( 'Gift canceled: its order wasn’t paid within 7 days.', 'newspack-plugin' ) );
+			} catch ( \Exception $e ) {
+				Logger::error( 'Unpaid gift subscription could not be canceled: ' . $e->getMessage() );
+			}
 		}
 		self::flush_cache();
+		return true;
+	}
+
+	/**
+	 * Keep WooCommerce from canceling an unpaid order of gifts when it holds stock, for the
+	 * week its giver has to pay for it.
+	 *
+	 * @param bool            $cancel Whether WooCommerce cancels the order.
+	 * @param \WC_Order|mixed $order  Order.
+	 * @return bool
+	 */
+	public static function keep_unpaid_gift_order( $cancel, $order ) {
+		if ( ! $cancel || ! $order instanceof \WC_Order || ! self::get_unopened_order_gifts( (int) $order->get_id() ) ) {
+			return $cancel;
+		}
+		$created = $order->get_date_created();
+		return $created && time() >= $created->getTimestamp() + self::UNPAID_DAYS * DAY_IN_SECONDS;
 	}
 
 	/**
@@ -4457,6 +4738,9 @@ final class Gift_Subscriptions {
 		$changed = (int) $subscription->get_meta( self::META_CHANGED );
 		if ( $changed && time() - $changed < self::RESEND_INTERVAL ) {
 			return __( 'You changed this gift a few minutes ago. Try again later.', 'newspack-plugin' );
+		}
+		if ( self::has_reached_unopened_limit( $email ) ) {
+			return self::get_unopened_limit_notice();
 		}
 		return '';
 	}

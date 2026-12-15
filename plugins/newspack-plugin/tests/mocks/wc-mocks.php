@@ -1435,6 +1435,23 @@ class WC_Order {
 	public function set_transaction_id( $transaction_id ) {
 		$this->data['transaction_id'] = (string) $transaction_id;
 	}
+	/**
+	 * Stand-in for WC_Order::update_status(): records the note and fires the status hook.
+	 *
+	 * @param string $status New status.
+	 * @param string $note   Note.
+	 */
+	public function update_status( $status, $note = '' ) {
+		$this->data['status'] = $status;
+		if ( $note ) {
+			$this->add_order_note( $note );
+		}
+		do_action( 'woocommerce_order_status_' . $status, $this->get_id(), $this );
+		return true;
+	}
+	public function get_created_via() {
+		return $this->data['created_via'] ?? 'checkout';
+	}
 }
 
 /**
