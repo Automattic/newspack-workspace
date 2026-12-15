@@ -15,7 +15,9 @@ defined( 'ABSPATH' ) || exit;
  * Holds the filter rules of Audience > Readers in one place, so a Readers export
  * can read the same rules and the two can't drift apart. Only the cap differs:
  * the screen passes Subscribers_Wizard::FILTER_INCLUDE_CAP to keep its user query
- * bounded, and an export passes PHP_INT_MAX to list every match.
+ * bounded, and an export passes PHP_INT_MAX to lift that limit. The index of
+ * subscriptions managed on other network sites keeps the screen's limit either
+ * way (see network_subscription_index()).
  *
  * An instance memoizes what it reads, so build a new one for each request.
  */
@@ -66,7 +68,8 @@ final class Subscribers_Filters {
 	 * bounded on large stores. Above that ceiling the extras are dropped, so the
 	 * reported total/pages under-count — an accepted trade-off at a scale (10k+
 	 * filtered subscribers) where pixel-accurate paging matters less than not
-	 * OOMing. Built with PHP_INT_MAX, it drops nothing.
+	 * OOMing. Built with PHP_INT_MAX, it drops nothing short of the network
+	 * index's own limit.
 	 * The `exclude` set isn't capped, or the list would show readers it must not. It still can, past the network index's own limit.
 	 *
 	 * @param array $params The request's params. Reads `status`, `plan`, `plan_exclude`,
