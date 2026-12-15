@@ -293,7 +293,9 @@ class Edit extends Component< HomepageArticlesProps > {
 			{ label: __( 'None', 'newspack-blocks' ), value: 'none' },
 			{ label: __( 'Load more button', 'newspack-blocks' ), value: 'load-more' },
 			{ label: __( 'Infinite scroll', 'newspack-blocks' ), value: 'infinite-scroll' },
-			...( isContextual ? [ { label: __( 'Page numbers', 'newspack-blocks' ), value: 'page-numbers' } ] : [] ),
+			...( isContextual && ( isTemplateEditor || showPageNumbers )
+				? [ { label: __( 'Page numbers', 'newspack-blocks' ), value: 'page-numbers' } ]
+				: [] ),
 		];
 
 		return (
@@ -319,8 +321,14 @@ class Edit extends Component< HomepageArticlesProps > {
 						onSpecificModeChange={ () => setAttributes( { specificMode: true, contextualMode: false, showPageNumbers: false } ) }
 						onLoopModeChange={ () => setAttributes( { specificMode: false, contextualMode: false, showPageNumbers: false } ) }
 						contextualMode={ contextualMode }
-						onContextualModeChange={ () => setAttributes( { specificMode: false, contextualMode: true, hideOnPaged: true } ) }
-						enableContextual={ isTemplateEditor }
+						onContextualModeChange={ () =>
+							setAttributes( { specificMode: false, contextualMode: true, ...( isTemplateEditor ? { hideOnPaged: true } : {} ) } )
+						}
+						contextualHelp={
+							isTemplateEditor
+								? undefined
+								: __( 'The block will display other posts from the same categories as this post.', 'newspack-blocks' )
+						}
 						specificPosts={ specificPosts }
 						onSpecificPostsChange={ handleAttributeChange( 'specificPosts' ) }
 						authors={ authors }
@@ -397,17 +405,19 @@ class Edit extends Component< HomepageArticlesProps > {
 							onChange={ () => setAttributes( { stickyFirst: ! stickyFirst } ) }
 						/>
 					) }
-					<ToggleControl
-						label={ __( 'Hide on page 2 and later', 'newspack-blocks' ) }
-						help={
-							'page-numbers' === pagination
-								? __( 'A block with page numbers shows on every page.', 'newspack-blocks' )
-								: __( 'Shows this block only on the first page of an archive.', 'newspack-blocks' )
-						}
-						checked={ hideOnPaged && 'page-numbers' !== pagination }
-						disabled={ 'page-numbers' === pagination }
-						onChange={ () => setAttributes( { hideOnPaged: ! hideOnPaged } ) }
-					/>
+					{ ( isTemplateEditor || hideOnPaged ) && (
+						<ToggleControl
+							label={ __( 'Hide on page 2 and later', 'newspack-blocks' ) }
+							help={
+								'page-numbers' === pagination
+									? __( 'A block with page numbers shows on every page.', 'newspack-blocks' )
+									: __( 'Shows this block only on the first page of an archive.', 'newspack-blocks' )
+							}
+							checked={ hideOnPaged && 'page-numbers' !== pagination }
+							disabled={ 'page-numbers' === pagination }
+							onChange={ () => setAttributes( { hideOnPaged: ! hideOnPaged } ) }
+						/>
+					) }
 				</PanelBody>
 				<PanelBody title={ __( 'Display', 'newspack-blocks' ) } className="newspack-block__panel">
 					<ToggleGroupControl

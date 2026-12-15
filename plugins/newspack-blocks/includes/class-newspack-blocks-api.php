@@ -335,7 +335,9 @@ class Newspack_Blocks_API {
 		$args = Newspack_Blocks::build_articles_query( $attributes, apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' ) );
 
 		if ( $attributes['exclude'] && count( $attributes['exclude'] ) ) {
-			$args['post__not_in'] = $attributes['exclude']; // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+			$args['post__not_in'] = Newspack_Blocks_Contextual_Query::is_contextual( $attributes ) // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+				? array_values( array_unique( array_merge( $args['post__not_in'] ?? [], $attributes['exclude'] ) ) )
+				: $attributes['exclude'];
 		}
 
 		if ( $attributes['include'] && count( $attributes['include'] ) ) {

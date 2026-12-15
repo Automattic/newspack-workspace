@@ -52,7 +52,32 @@ const POST_QUERY_ATTRIBUTES = [
  */
 export const shouldReflow = ( prevProps: HomepageArticlesProps, props: HomepageArticlesProps ): boolean =>
 	! isEqual( pick( prevProps.attributes, POST_QUERY_ATTRIBUTES ), pick( props.attributes, POST_QUERY_ATTRIBUTES ) ) ||
-	! isEqual( prevProps.topBlocksClientIdsInOrder, props.topBlocksClientIdsInOrder );
+	! isEqual( prevProps.topBlocksClientIdsInOrder, props.topBlocksClientIdsInOrder ) ||
+	( Boolean( props.attributes.contextualMode ) && ! isEqual( prevProps.editedCategories, props.editedCategories ) );
+
+/**
+ * Context a contextual block previews in the editor: in a post or page, posts that
+ * share the categories picked for it, leaving it out; in a template, the latest posts.
+ */
+export const getContextualPreviewQuery = (
+	postType: string | null | undefined,
+	postId: number | null | undefined,
+	categories: number[] | null | undefined
+): ContextualQuery | undefined => {
+	if ( ! postType || 'wp_template' === postType || 'wp_template_part' === postType ) {
+		return undefined;
+	}
+	const context: ContextualQuery = {};
+	if ( postId ) {
+		context.exclude_id = postId;
+	}
+	if ( Array.isArray( categories ) && categories.length ) {
+		context.taxonomy = 'category';
+		context.terms = categories;
+		context.post_type = [ postType ];
+	}
+	return context;
+};
 
 /**
  * Builds query criteria from given attributes.
@@ -248,6 +273,7 @@ export const postsBlockSelector = (
 		isUIDisabled: isUIDisabled(),
 		error: getError( { clientId } ),
 		topBlocksClientIdsInOrder: blocks.map( block => block.clientId ),
+		editedCategories: ( getEditedPostAttribute( 'categories' ) as unknown as number[] | undefined ) || [],
 		latestPosts: isEditorBlock ? getPosts( { clientId } ) : getPreviewPosts( attributes ), // For block preview, display static content.
 	};
 

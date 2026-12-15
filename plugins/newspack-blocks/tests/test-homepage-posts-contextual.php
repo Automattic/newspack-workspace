@@ -606,6 +606,57 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * The editor previews a contextual block in a post as related posts: posts
+	 * sharing the categories picked for it, never the post itself, and nothing
+	 * from a context it cannot trust.
+	 */
+	public function test_editor_preview_shows_related_posts() {
+		$category_id = self::factory()->category->create();
+		$related     = $this->create_posts_in_category( 3, $category_id );
+		self::factory()->post->create();
+		$current = $related[0];
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		$preview = function ( $params ) {
+			$request = new WP_REST_Request( 'GET', '/newspack-blocks/v1/newspack-blocks-posts' );
+			$request->set_query_params( array_merge( [ 'contextualMode' => 1 ], $params ) );
+			return wp_list_pluck( rest_do_request( $request )->get_data(), 'id' );
+		};
+		$context = [
+			'taxonomy'   => 'category',
+			'terms'      => [ $category_id ],
+			'post_type'  => [ 'post' ],
+			'exclude_id' => $current,
+		];
+
+		$this->assertSame( array_slice( $related, 1 ), $preview( [ 'contextualQuery' => $context ] ) );
+		$this->assertSame(
+			array_slice( $related, 1 ),
+			$preview(
+				[
+					'contextualQuery' => $context,
+					'exclude'         => [ 999999 ],
+				]
+			),
+			'Deduplication keeps the post itself out.'
+		);
+		$this->assertNotContains(
+			$current,
+			$preview(
+				[
+					'postsToShow'     => 10,
+					'contextualQuery' => [
+						'taxonomy'   => 'not_a_taxonomy',
+						'terms'      => [ $category_id ],
+						'exclude_id' => $current,
+					],
+				]
+			),
+			'An unknown taxonomy falls back to the latest posts, still without the post itself.'
+		);
+	}
+
+	/**
 	 * Load More finds where a deep page starts without loading every post before it.
 	 */
 	public function test_articles_endpoint_offset_correction_stays_bounded() {

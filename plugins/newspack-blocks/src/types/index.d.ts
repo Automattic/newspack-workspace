@@ -102,6 +102,15 @@ declare global {
 		showCredit?: boolean,
 		contextualMode?: boolean;
 		stickyFirst?: boolean;
+		contextualQuery?: ContextualQuery;
+	};
+
+	// As sanitized by Newspack_Blocks_Contextual_Query::sanitize_context().
+	type ContextualQuery = {
+		taxonomy?: string;
+		terms?: number[];
+		post_type?: string[];
+		exclude_id?: number;
 	};
 
 	type Block = {
@@ -215,6 +224,7 @@ declare global {
 
 	type HomepageArticlesPropsFromDataSelector = {
 		topBlocksClientIdsInOrder: Block['clientId'][];
+		editedCategories: number[];
 		latestPosts: Post[];
 		isEditorBlock: boolean;
 		isUIDisabled: boolean;

@@ -18,7 +18,7 @@ import { addQueryArgs } from '@wordpress/url';
  * Internal dependencies
  */
 import metadata from './block.json';
-import { getBlockQueries, sanitizePostList, recursivelyGetBlocks } from './utils';
+import { getBlockQueries, getContextualPreviewQuery, sanitizePostList, recursivelyGetBlocks } from './utils';
 
 const { name } = metadata;
 export const STORE_NAMESPACE = `newspack-blocks/${ name }`;
@@ -236,14 +236,21 @@ const createFetchPostsSaga = ( blockNames: Block[ 'name' ][] ) => {
 		yield delay( 300 );
 
 		const { getBlocks } = select( 'core/block-editor' );
-		const { getCurrentPostId } = select( 'core/editor' );
+		const { getCurrentPostId, getCurrentPostType, getEditedPostAttribute } = select( 'core/editor' );
 
 		yield put( { type: 'DISABLE_UI' } );
 
 		const blocks = recursivelyGetBlocks( getBlocks );
 
+		const contextualQuery = getContextualPreviewQuery(
+			getCurrentPostType?.(),
+			getCurrentPostId?.(),
+			getEditedPostAttribute?.( 'categories' ) as number[] | undefined
+		);
+
 		const blockQueries = getBlockQueries( blocks, blockNames ).map( block => ( {
 			...block,
+			postsQuery: block.postsQuery.contextualMode && contextualQuery ? { ...block.postsQuery, contextualQuery } : block.postsQuery,
 			deduplicate: Boolean( shouldDeduplicate( block.clientId ) ),
 		} ) );
 

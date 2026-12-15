@@ -24,7 +24,7 @@ type QueryControlsProps = {
 	onLoopModeChange: () => void;
 	contextualMode?: boolean;
 	onContextualModeChange?: () => void;
-	enableContextual?: boolean;
+	contextualHelp?: string;
 	specificPosts?: string[];
 	includedPostStatuses?: string[];
 	onSpecificPostsChange: ( value: TokenValue[] ) => void;
@@ -310,7 +310,7 @@ class QueryControls extends Component< QueryControlsProps > {
 			onLoopModeChange,
 			contextualMode,
 			onContextualModeChange,
-			enableContextual,
+			contextualHelp,
 			numberOfItems,
 			onNumberOfItemsChange,
 			specificPosts,
@@ -358,7 +358,7 @@ class QueryControls extends Component< QueryControlsProps > {
 		};
 
 		const isContextual = Boolean( ! specificMode && contextualMode && onContextualModeChange );
-		const showContextualOption = Boolean( onContextualModeChange && ( enableContextual || isContextual ) );
+		const showContextualOption = Boolean( onContextualModeChange );
 		let mode = 'dynamic';
 		if ( specificMode ) {
 			mode = 'specific';
@@ -368,7 +368,9 @@ class QueryControls extends Component< QueryControlsProps > {
 		const modeHelp = {
 			dynamic: __( 'The block will display content based on the filtering settings below.', 'newspack-blocks' ),
 			specific: __( 'The block will display only the specifically selected content.', 'newspack-blocks' ),
-			contextual: __( 'The block will display content from the page being viewed, such as the current category or author.', 'newspack-blocks' ),
+			contextual:
+				contextualHelp ||
+				__( 'The block will display content from the page being viewed, such as the current category or author.', 'newspack-blocks' ),
 		}[ mode ];
 
 		return (
