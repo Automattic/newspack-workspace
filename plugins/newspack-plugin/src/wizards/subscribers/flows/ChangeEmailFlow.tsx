@@ -10,7 +10,8 @@
  *   when the admin pressed Change Email (a check that ran on open shows the
  *   email filled in instead);
  * - an empty account holds it: the two accounts side by side, the empty one deleted;
- * - an empty account holds it, and the admin may not delete accounts: who can;
+ * - an empty account holds it, and the admin may not delete accounts: the same
+ *   comparison, with Merge Accounts disabled and a note on who can;
  * - an account with history holds it: nothing can be deleted, so the dialog
  *   offers to move this reader's subscription to that account instead.
  *
@@ -26,6 +27,7 @@
  */
 import { useEffect, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
+import { useInstanceId } from '@wordpress/compose';
 import { Button, InputControl, Notice, Spinner, Stack } from '@wordpress/ui';
 
 /**
@@ -71,6 +73,7 @@ export default function ChangeEmailFlow( {
 	// An opening check that found nobody holding the email: the field step shows
 	// it filled in, and Change Email commits it.
 	const [ unusedOnOpen, setUnusedOnOpen ] = useState( false );
+	const refusalNoteId = useInstanceId( ChangeEmailFlow, 'newspack-subscribers-merge-refusal' );
 
 	const fail = ( fallback: string ) => ( e: unknown ) => {
 		// The server's message is written for a publisher; show it as-is.
@@ -242,7 +245,8 @@ export default function ChangeEmailFlow( {
 		/>
 	);
 
-	if ( 'empty' === check.state && check.canDelete ) {
+	if ( 'empty' === check.state ) {
+		const canMerge = !! check.canDelete;
 		let footnote: string = __( 'Stripe and your newsletter service are updated too. You can’t undo the deletion.', 'newspack-plugin' );
 		if ( 1 === check.billingSubscriptions && plan ) {
 			footnote = sprintf(
@@ -281,11 +285,21 @@ export default function ChangeEmailFlow( {
 						newEmail
 				  );
 		}
+		if ( ! canMerge ) {
+			footnote =
+				'permission' === check.deleteRefusalReason || ! check.deleteRefusal
+					? sprintf(
+							// translators: %s: the name of the reader whose email changes.
+							__( 'Only an administrator can delete accounts. Ask one to open %s and select Change Email.', 'newspack-plugin' ),
+							reader.name || reader.email
+					  )
+					: check.deleteRefusal;
+		}
 		return (
 			<AccountDialog
 				title={ title }
-				step="merge"
-				dismissible={ false }
+				step={ canMerge ? 'merge' : 'refused' }
+				dismissible={ ! canMerge }
 				notices={ errorNotice }
 				footer={
 					<>
@@ -294,7 +308,9 @@ export default function ChangeEmailFlow( {
 							key="merge-submit"
 							size="compact"
 							loading={ busy }
-							disabled={ busy }
+							disabled={ busy || ! canMerge }
+							focusableWhenDisabled={ ! canMerge }
+							aria-describedby={ canMerge ? undefined : refusalNoteId }
 							onClick={ () => change( newEmail, check.account?.id || 0 ) }
 						>
 							{ __( 'Merge Accounts', 'newspack-plugin' ) }
@@ -317,53 +333,9 @@ export default function ChangeEmailFlow( {
 						/>
 					}
 				/>
-				<p className="newspack-subscribers__muted newspack-subscribers__modal-text">{ footnote }</p>
-			</AccountDialog>
-		);
-	}
-
-	if ( 'empty' === check.state ) {
-		const isPermission = 'permission' === check.deleteRefusalReason;
-		return (
-			<AccountDialog
-				title={ title }
-				step="refused"
-				footer={ closeButton }
-				notices={
-					! isPermission && (
-						<Notice.Root intent="warning">
-							<Notice.Description>{ check.deleteRefusal }</Notice.Description>
-						</Notice.Root>
-					)
-				}
-			>
-				{ isPermission && (
-					<>
-						<p className="newspack-subscribers__modal-text">
-							{ sprintf(
-								// translators: %s: an email.
-								__(
-									'An empty account already uses %s. Moving the email here deletes that account, and only an administrator can delete accounts.',
-									'newspack-plugin'
-								),
-								newEmail
-							) }
-						</p>
-						<AccountCard
-							label={ __( 'Uses the email', 'newspack-plugin' ) }
-							account={ account }
-							isCurrent={ isMerge }
-							rows={ [ { term: __( 'On the account', 'newspack-plugin' ), value: accountContentsWithDate( account ) } ] }
-						/>
-						<p className="newspack-subscribers__muted newspack-subscribers__modal-text">
-							{ sprintf(
-								// translators: %s: the name of the reader whose email changes.
-								__( 'Ask an administrator to open %s and select Change Email.', 'newspack-plugin' ),
-								reader.name || reader.email
-							) }
-						</p>
-					</>
-				) }
+				<p id={ canMerge ? undefined : refusalNoteId } className="newspack-subscribers__muted newspack-subscribers__modal-text">
+					{ footnote }
+				</p>
 			</AccountDialog>
 		);
 	}
