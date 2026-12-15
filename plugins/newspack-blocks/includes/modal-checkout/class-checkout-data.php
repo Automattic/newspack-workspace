@@ -498,6 +498,16 @@ final class Checkout_Data {
 		}
 		if ( $newspack_popup_id ) {
 			$data['newspack_popup_id'] = $newspack_popup_id;
+			// The checkout has no prompt data of its own to read a test from, so it is
+			// resolved here. Resolving at read time rather than storing it with the
+			// order keeps a purchase completed after its test ended out of the test.
+			if ( class_exists( 'Newspack_Popups_AB_Tests' ) ) {
+				$ab_fields = \Newspack_Popups_AB_Tests::get_popup_ab_fields( absint( $newspack_popup_id ), true );
+				if ( $ab_fields ) {
+					$data['ab_test_id'] = $ab_fields['test_id'];
+					$data['ab_variant'] = $ab_fields['variant'];
+				}
+			}
 		}
 		if ( $prompt_title ) {
 			$data['prompt_title'] = $prompt_title;

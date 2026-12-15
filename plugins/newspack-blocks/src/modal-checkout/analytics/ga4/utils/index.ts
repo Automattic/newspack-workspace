@@ -41,6 +41,8 @@ const eventKeys: string[] = [
 	'price_summary',
 	'newspack_popup_id',
 	'prompt_title',
+	'ab_test_id',
+	'ab_variant',
 	'gate_post_id',
 	'contextual_prompt_post_id',
 	'contextual_prompt_placement',

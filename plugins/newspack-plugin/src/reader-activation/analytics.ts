@@ -21,6 +21,13 @@ export const getEventPayload = ( payload: EventPayload = {}, data: Record< strin
 	const eventPayload = { ...payload };
 	if ( data?.newspack_popup_id ) {
 		eventPayload.newspack_popup_id = data.newspack_popup_id;
+		// A form inside a prompt in an A/B test carries the test, so its conversion
+		// counts toward that test. The prompt rendered on this page, so its data is here.
+		const promptData = window.newspackPopupsData?.[ String( data.newspack_popup_id ) ];
+		if ( promptData?.ab_test_id ) {
+			eventPayload.ab_test_id = promptData.ab_test_id;
+			eventPayload.ab_variant = promptData.ab_variant;
+		}
 	}
 	if ( data?.gate_post_id ) {
 		eventPayload.gate_post_id = data.gate_post_id;
