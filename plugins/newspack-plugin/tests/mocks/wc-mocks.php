@@ -3170,6 +3170,7 @@ function wc_get_orders( $args ) {
 			return $descending ? -$comparison : $comparison;
 		}
 	);
+	$total = count( $orders );
 	if ( isset( $args['limit'] ) && (int) $args['limit'] > 0 ) {
 		// Real WC pages with `page` as a 1-based offset into the limited set. A test
 		// can set $wc_mocks_orders_ignore_page to model a store (or a filter on the
@@ -3178,12 +3179,20 @@ function wc_get_orders( $args ) {
 		$orders = array_slice( $orders, ( $page - 1 ) * (int) $args['limit'], (int) $args['limit'] );
 	}
 	if ( 'ids' === ( $args['return'] ?? '' ) ) {
-		return array_map(
+		$orders = array_map(
 			function( $order ) {
 				return $order->get_id();
 			},
 			array_values( $orders )
 		);
+	}
+	if ( ! empty( $args['paginate'] ) ) {
+		$limit = isset( $args['limit'] ) && (int) $args['limit'] > 0 ? (int) $args['limit'] : max( 1, $total );
+		return (object) [
+			'orders'        => $orders,
+			'total'         => $total,
+			'max_num_pages' => (int) ceil( $total / $limit ),
+		];
 	}
 	return $orders;
 }

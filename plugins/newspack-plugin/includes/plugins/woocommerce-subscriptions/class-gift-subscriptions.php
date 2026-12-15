@@ -5201,30 +5201,29 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * IDs of the orders of canceled gifts that still need a refund by hand.
+	 * How many orders of canceled gifts still need a refund by hand.
 	 *
-	 * @return int[]
+	 * @return int
 	 */
-	public static function get_refund_needed_orders(): array {
+	public static function count_refund_needed_orders(): int {
 		if ( ! function_exists( 'wc_get_orders' ) ) {
-			return [];
+			return 0;
 		}
-		return array_map(
-			'intval',
-			(array) \wc_get_orders(
-				[
-					'limit'      => -1,
-					'return'     => 'ids',
-					'type'       => 'shop_order',
-					'meta_query' => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-						[
-							'key'   => self::ORDER_META_REFUND,
-							'value' => '1',
-						],
+		$result = \wc_get_orders(
+			[
+				'limit'      => 1,
+				'paginate'   => true,
+				'return'     => 'ids',
+				'type'       => 'shop_order',
+				'meta_query' => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+					[
+						'key'   => self::ORDER_META_REFUND,
+						'value' => '1',
 					],
-				]
-			)
+				],
+			]
 		);
+		return is_object( $result ) ? (int) $result->total : 0;
 	}
 
 	/**
@@ -5246,7 +5245,7 @@ final class Gift_Subscriptions {
 		if ( ! $screen || ! in_array( $screen->id, [ 'dashboard', 'woocommerce_page_wc-orders', 'edit-shop_order' ], true ) || ! \current_user_can( 'manage_woocommerce' ) ) {
 			return;
 		}
-		$count = count( self::get_refund_needed_orders() );
+		$count = self::count_refund_needed_orders();
 		if ( ! $count ) {
 			return;
 		}
@@ -5304,13 +5303,17 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Stop asking for a refund once one is recorded on the order.
+	 * Stop asking for a refund once the refunds recorded on the order cover what was paid.
 	 *
 	 * @param int $order_id Order ID.
 	 */
 	public static function clear_refund_needed( $order_id ): void {
 		$order = function_exists( 'wc_get_order' ) ? \wc_get_order( $order_id ) : null;
-		if ( $order && $order->get_meta( self::ORDER_META_REFUND ) ) {
+		if ( ! $order || ! $order->get_meta( self::ORDER_META_REFUND ) ) {
+			return;
+		}
+		$decimals = function_exists( 'wc_get_price_decimals' ) ? (int) \wc_get_price_decimals() : 2;
+		if ( round( (float) $order->get_total() - (float) $order->get_total_refunded(), $decimals ) <= 0 ) {
 			$order->delete_meta_data( self::ORDER_META_REFUND );
 			$order->save();
 		}

@@ -6258,9 +6258,16 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$wc_mock_refund_result     = null;
 		$wc_mock_gateways_by_order = [];
 
-		$this->assertEqualsCanonicalizing( [ $order->get_id(), $declined->get_parent_id() ], Gift_Subscriptions::get_refund_needed_orders() );
+		$this->assertSame( 2, Gift_Subscriptions::count_refund_needed_orders() );
+		$order->data['total_refunded'] = 3;
 		Gift_Subscriptions::clear_refund_needed( $order->get_id() );
-		$this->assertSame( [ $declined->get_parent_id() ], Gift_Subscriptions::get_refund_needed_orders() );
+		$this->assertSame( 1, (int) $order->get_meta( Gift_Subscriptions::ORDER_META_REFUND ), 'A partial refund leaves it flagged.' );
+		$this->assertSame( 2, Gift_Subscriptions::count_refund_needed_orders() );
+		$order->data['total_refunded'] = 8;
+		Gift_Subscriptions::clear_refund_needed( $order->get_id() );
+		$this->assertSame( '', (string) $order->get_meta( Gift_Subscriptions::ORDER_META_REFUND ), 'A full refund clears it.' );
+		$this->assertSame( 1, Gift_Subscriptions::count_refund_needed_orders() );
+		$this->assertSame( 1, (int) $declined->get_parent()->get_meta( Gift_Subscriptions::ORDER_META_REFUND ) );
 	}
 
 	/**
