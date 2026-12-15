@@ -65,10 +65,13 @@ class Test_Product_Purchase_Restriction extends \WP_UnitTestCase {
 	private $non_subscriber_id;
 
 	/**
-	 * Load the WooCommerce mocks.
+	 * Enable the content gates flag and load the WooCommerce mocks.
 	 */
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
+		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
+			define( 'NEWSPACK_CONTENT_GATES', true );
+		}
 		require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
 	}
 

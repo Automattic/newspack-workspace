@@ -84,6 +84,19 @@ class Test_Subscriber_Commerce extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * The filter cannot turn enforcement on where the underlying conditions say no.
+	 *
+	 * Features read this as their licence to call WooCommerce APIs, so a filter
+	 * answering yes where the underlying conditions say no would turn a
+	 * stand-down into a fatal rather than a no-op.
+	 */
+	public function test_filter_cannot_enable_enforcement_without_audience_management() {
+		add_filter( 'newspack_reader_activation_enabled', '__return_false' );
+		add_filter( 'newspack_subscriber_commerce_enforcement_active', '__return_true' );
+		$this->assertFalse( Subscriber_Commerce::is_enforcement_active() );
+	}
+
+	/**
 	 * A rule saved without an ID gets one. A rule with no ID is one nothing can
 	 * address for edit or delete.
 	 */
