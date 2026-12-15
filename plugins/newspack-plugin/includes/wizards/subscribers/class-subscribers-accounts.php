@@ -625,17 +625,6 @@ class Subscribers_Accounts {
 	}
 
 	/**
-	 * Whether the current admin may delete this account to give its email to another reader.
-	 *
-	 * @param \WP_User $account The account.
-	 *
-	 * @return bool
-	 */
-	public static function can_delete_account( \WP_User $account ): bool {
-		return ! self::delete_refusal( $account );
-	}
-
-	/**
 	 * Why an empty account can't be deleted from here, as the dialogs show it, or null when it can.
 	 *
 	 * @param \WP_User $account The empty account.

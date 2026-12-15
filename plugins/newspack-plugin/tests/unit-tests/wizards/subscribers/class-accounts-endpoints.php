@@ -519,7 +519,7 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 		$this->assertSame( 'empty', $check['state'] );
 		$this->assertFalse( $check['canDelete'] );
 		$this->assertSame( 'permission', $check['deleteRefusalReason'] );
-		$this->assertFalse( Subscribers_Accounts::can_delete_account( get_userdata( $empty ) ) );
+		$this->assertSame( 'permission', Subscribers_Accounts::delete_refusal_summary( get_userdata( $empty ) )['reason'] );
 		$response = $this->call(
 			'POST',
 			"/subscribers/$subscriber/email",
