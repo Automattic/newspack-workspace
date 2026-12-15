@@ -3891,7 +3891,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	/**
 	 * Each row of the gifts a reader gave shows its state as a status indicator, an icon and
 	 * a label, in the four states a giver cares about, colored as the gift page's badge. An
-	 * ended gift is an error for the giver only.
+	 * ended gift is neutral, as a canceled one is.
 	 */
 	public function test_given_gifts_show_status_indicators_colored_like_the_gift_page() {
 		$sent = $this->create_waiting_gift();
@@ -3912,7 +3912,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			[ $unpaid, 'warning', 'Unpaid' ],
 			[ $sent, '', 'Unopened' ],
 			[ $opened, 'success', 'Opened' ],
-			[ $ended, 'error', 'Ended' ],
+			[ $ended, '', 'Ended' ],
 		];
 		foreach ( $expected as [ $gift, $modifier, $label ] ) {
 			$html = $this->capture( fn() => My_Account_Gift_Subscriptions::render_given_row( $gift ) );
@@ -6225,6 +6225,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( 'canceled', Gift_Subscriptions::get_giver_state( $gift ) );
 		$this->assertSame( 'Canceled', Gift_Subscriptions::get_state_label( 'canceled' ) );
 		$this->assertSame( '', Gift_Subscriptions::get_state_modifier( 'canceled' ) );
+		$this->assertSame( Gift_Subscriptions::get_state_modifier( 'canceled' ), Gift_Subscriptions::get_state_modifier( 'ended' ), 'Canceled and ended read the same to the giver.' );
 		$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 		foreach ( Gift_Subscriptions::REMINDER_DAYS as $days ) {
 			$this->assertFalse( $this->next_action( Gift_Subscriptions::REMINDER_ACTION, [ $gift->get_id(), $days ] ) );

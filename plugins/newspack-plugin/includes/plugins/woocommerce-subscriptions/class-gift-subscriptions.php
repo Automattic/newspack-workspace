@@ -1491,11 +1491,10 @@ final class Gift_Subscriptions {
 
 	/**
 	 * Color of a gift's state, as a `newspack-ui__status` or `newspack-ui__badge` modifier:
-	 * an opened gift reads as success, an unpaid one as a warning, and, for the giver, an
-	 * ended one as an error, as other ended subscriptions do. A suspended gift is a warning
-	 * for the recipient, who has lost access, as their own on-hold subscriptions are; for
-	 * the giver it is still opened. Anything else, a canceled gift and an ended gift the
-	 * recipient reads included, is neutral.
+	 * an opened gift reads as success and an unpaid one as a warning. A suspended gift is a
+	 * warning for the recipient, who has lost access, as their own on-hold subscriptions
+	 * are; for the giver it is still opened. Anything else, a canceled or ended gift
+	 * included, is neutral.
 	 *
 	 * @param string $state     State from get_giver_state().
 	 * @param bool   $for_giver Whether the giver is the one reading it.
@@ -1508,7 +1507,6 @@ final class Gift_Subscriptions {
 			'suspended' => 'warning',
 		];
 		if ( $for_giver ) {
-			$modifiers['ended']     = 'error';
 			$modifiers['suspended'] = 'success';
 		}
 		return $modifiers[ $state ] ?? '';
