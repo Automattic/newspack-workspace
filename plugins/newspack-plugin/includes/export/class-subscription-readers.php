@@ -19,6 +19,12 @@ final class Subscription_Readers {
 	 * A group subscription's name and members, or null for a subscription
 	 * that is not a group.
 	 *
+	 * The name is the one stored on the group, or '' when it has none. Other
+	 * screens show the product name in its place, but here that would mix
+	 * product names into a column of group names. For the same reason a name
+	 * supplied through the newspack_group_subscription_settings filter does not
+	 * reach the export.
+	 *
 	 * Members exclude the owner and come in ID order. Pending invites are not
 	 * members: an invitee joins only by accepting.
 	 *
@@ -41,7 +47,7 @@ final class Subscription_Readers {
 		$member_ids = array_values( array_filter( $member_ids, fn( $member_id ) => $member_id && $member_id !== $owner_id ) );
 		sort( $member_ids );
 		return [
-			'name'       => (string) $settings['name'],
+			'name'       => trim( (string) $subscription->get_meta( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', true ) ),
 			'member_ids' => $member_ids,
 		];
 	}

@@ -57,6 +57,7 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 				'last_active'       => __( 'Last Active', 'newspack-plugin' ),
 				'access_through'    => __( 'Access Through', 'newspack-plugin' ),
 				'group_name'        => __( 'Group Name', 'newspack-plugin' ),
+				'member_since'      => __( 'Member Since', 'newspack-plugin' ),
 			]
 			: [];
 		/**
@@ -101,6 +102,36 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 	}
 
 	/**
+	 * A line item's product name as WooCommerce gives it now.
+	 *
+	 * The name saved on the order can hold only the variation ("Monthly") or a
+	 * name the product has since dropped, so the export reads the product. For
+	 * a variation, that is WooCommerce's variation title, which carries the
+	 * attributes except where WooCommerce leaves them out (three or more).
+	 *
+	 * An item whose variation was deleted resolves to the variable product
+	 * itself, whose name says nothing about the plan, so that product's name
+	 * leads the saved one. The saved name stands alone only when the product
+	 * no longer exists.
+	 *
+	 * @param \WC_Order_Item_Product $item The line item.
+	 * @return string
+	 */
+	private static function get_product_name( \WC_Order_Item_Product $item ): string {
+		$saved_name = (string) $item->get_name();
+		$product    = $item->get_product();
+		if ( ! $product ) {
+			return $saved_name;
+		}
+		$product_name = (string) $product->get_name();
+		if ( ! $product->is_type( [ 'variable', 'variable-subscription' ] ) ) {
+			return $product_name;
+		}
+		$saved_name_has_product = $saved_name === $product_name || str_starts_with( $saved_name, $product_name . ' - ' );
+		return $saved_name_has_product ? $saved_name : $product_name . ' - ' . $saved_name;
+	}
+
+	/**
 	 * Build one CSV row (raw values; escaping happens at write time via
 	 * WC_CSV_Exporter::format_data()).
 	 *
@@ -113,7 +144,7 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 		$quantities    = [];
 		foreach ( $subscription->get_items() as $item ) {
 			$product_ids[]   = \wcs_get_canonical_product_id( $item );
-			$product_names[] = $item->get_name();
+			$product_names[] = self::get_product_name( $item );
 			$quantities[]    = $item->get_quantity();
 		}
 
@@ -229,7 +260,7 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 		 */
 		return apply_filters(
 			'newspack_subscriptions_export_member_row',
-			array_merge( $subscription_row, $this->get_member_columns( $user_id, $access_through, $group_name ) ),
+			array_merge( $subscription_row, $this->get_member_columns( $user_id, $access_through, $group_name, $subscription ) ),
 			$subscription,
 			$user_id
 		);
@@ -239,12 +270,13 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 	/**
 	 * The reader columns of a per-member row.
 	 *
-	 * @param int    $user_id        The reader's user ID.
-	 * @param string $access_through 'owner', 'gift recipient' or 'group member'.
-	 * @param string $group_name     The group's name, or '' when not a group.
+	 * @param int              $user_id        The reader's user ID.
+	 * @param string           $access_through 'owner', 'gift recipient' or 'group member'.
+	 * @param string           $group_name     The group's name, or '' when not a group.
+	 * @param \WC_Subscription $subscription   The subscription granting access.
 	 * @return array Values keyed by column id.
 	 */
-	protected function get_member_columns( int $user_id, string $access_through, string $group_name ): array {
+	protected function get_member_columns( int $user_id, string $access_through, string $group_name, \WC_Subscription $subscription ): array {
 		$user = $user_id ? \get_user_by( 'id', $user_id ) : false;
 		return [
 			'member_id'         => $user ? $user_id : '',
@@ -255,7 +287,33 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 			'last_active'       => $user ? $this->get_last_active( $user_id ) : '',
 			'access_through'    => $access_through,
 			'group_name'        => $group_name,
+			'member_since'      => $user ? $this->get_member_since( $user_id, $access_through, $subscription ) : '',
 		];
+	}
+
+	/**
+	 * When the reader got access through the subscription: when a group
+	 * member joined the group, or the subscription's start for its owner or
+	 * gift recipient. Both are UTC, like Start Date and the other schedule
+	 * dates, so an owner's Member Since matches their Start Date; Date Created
+	 * and Last Active are site-local. An owner who took a group over still
+	 * shows its start, since no date is kept for the handover. A member with
+	 * no recorded join date gets '', since the subscription's start would
+	 * date their access before they had it.
+	 *
+	 * @param int              $user_id        The reader's user ID.
+	 * @param string           $access_through 'owner', 'gift recipient' or 'group member'.
+	 * @param \WC_Subscription $subscription   The subscription granting access.
+	 * @return string
+	 */
+	private function get_member_since( int $user_id, string $access_through, \WC_Subscription $subscription ): string {
+		if ( 'group member' !== $access_through ) {
+			return $this->format_export_date( self::get_date_field( $subscription, 'start' ) );
+		}
+		$joined_at = (int) Group_Subscription::get_member_joined_at( $user_id, $subscription );
+		return $joined_at > 0
+			? $this->format_export_date( gmdate( CSV_Exports::DEFAULT_DATE_FORMAT, $joined_at ) )
+			: '';
 	}
 
 	/**
