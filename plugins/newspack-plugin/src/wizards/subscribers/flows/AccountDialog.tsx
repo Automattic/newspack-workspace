@@ -24,7 +24,7 @@ import { Badge, Card, Dialog, Icon, Link, Notice, Stack } from '@wordpress/ui';
  */
 import { cardLabel } from '../components/PaymentMethodsList';
 import { fmtDate } from '../format';
-import type { AccountSummary, PaymentMethod } from '../types';
+import type { AccountSummary } from '../types';
 import type { ReactNode } from 'react';
 
 const DismissibleContext = createContext< ( dismissible: boolean ) => void >( () => {} );
@@ -115,8 +115,7 @@ export function AccountDialog( {
  * @param account The account.
  * @return The card's label, or an empty string.
  */
-export const accountCardLabel = ( account: AccountSummary ) =>
-	account.card ? cardLabel( { id: 0, brand: account.card.brand, last4: account.card.last4 } as PaymentMethod ) : '';
+export const accountCardLabel = ( account: AccountSummary ) => ( account.card ? cardLabel( account.card ) : '' );
 
 /**
  * What is on an account, in one line: "Digital Monthly, 14 orders, Visa ending in 4242".
