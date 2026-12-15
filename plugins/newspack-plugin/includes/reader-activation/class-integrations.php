@@ -127,6 +127,7 @@ class Integrations {
 		add_filter( 'newspack_action_scheduler_group_labels', [ __CLASS__, 'register_group_labels' ] );
 		add_filter( 'newspack_email_configs', [ __CLASS__, 'add_reader_created_email_configs' ], 20 );
 		add_filter( 'newspack_newsletters_mailchimp_merge_field_type', [ __CLASS__, 'filter_mailchimp_merge_field_type' ], 10, 2 );
+		add_filter( 'newspack_newsletters_upsert_logged_contact', [ __CLASS__, 'filter_upsert_logged_contact' ] );
 
 		Integrations\Contact_Cron::init();
 		Integrations\Push_Log::init();
@@ -148,16 +149,22 @@ class Integrations {
 	 */
 	public static function filter_mailchimp_merge_field_type( $type, $field_name ) {
 		$esp = self::get_integration( 'esp' );
-		if ( ! $esp ) {
-			return $type;
-		}
-		$labels = array_intersect_key( Sync\Metadata::get_all_fields(), Sync\Contact_Metadata\Address::get_fields() );
-		foreach ( $labels as $label ) {
-			if ( $esp->get_metadata_prefix() . $label === $field_name ) {
-				return 'text';
-			}
+		if ( $esp && in_array( $field_name, Sync\Contact_Metadata\Address::get_prefixed_names( $esp->get_metadata_prefix() ), true ) ) {
+			return 'text';
 		}
 		return $type;
+	}
+
+	/**
+	 * Hide addresses in the log entry Newspack Newsletters writes for each upsert.
+	 *
+	 * @param array $contact The contact about to be logged.
+	 *
+	 * @return array
+	 */
+	public static function filter_upsert_logged_contact( $contact ) {
+		$esp = self::get_integration( 'esp' );
+		return $esp ? Sync\Contact_Metadata\Address::redact_for_log( $contact, $esp->get_metadata_prefix() ) : $contact;
 	}
 
 	/**

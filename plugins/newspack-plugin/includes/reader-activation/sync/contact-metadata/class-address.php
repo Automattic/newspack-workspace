@@ -8,6 +8,7 @@
 namespace Newspack\Reader_Activation\Sync\Contact_Metadata;
 
 use Newspack\Reader_Activation\Sync\Contact_Metadata;
+use Newspack\Reader_Activation\Sync\Metadata;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -109,6 +110,42 @@ class Address extends Contact_Metadata {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The names these fields have at a provider.
+	 *
+	 * @param string $prefix The integration's metadata prefix.
+	 *
+	 * @return string[]
+	 */
+	public static function get_prefixed_names( string $prefix ): array {
+		// Resolved through the catalog, where a site can rename a field.
+		$labels = array_intersect_key( Metadata::get_all_fields(), self::get_fields() );
+		return array_map( fn( $label ) => $prefix . $label, array_values( $labels ) );
+	}
+
+	/**
+	 * Hide the address in a contact about to be logged outside the site.
+	 *
+	 * The field names stay, and so do empty values, so the log still shows which
+	 * parts were sent and which were cleared.
+	 *
+	 * @param mixed  $contact The prepared contact.
+	 * @param string $prefix  The integration's metadata prefix.
+	 *
+	 * @return mixed
+	 */
+	public static function redact_for_log( $contact, string $prefix ) {
+		if ( ! is_array( $contact ) || ! is_array( $contact['metadata'] ?? null ) ) {
+			return $contact;
+		}
+		foreach ( self::get_prefixed_names( $prefix ) as $name ) {
+			if ( ! empty( $contact['metadata'][ $name ] ) ) {
+				$contact['metadata'][ $name ] = '[redacted]';
+			}
+		}
+		return $contact;
 	}
 
 	/**

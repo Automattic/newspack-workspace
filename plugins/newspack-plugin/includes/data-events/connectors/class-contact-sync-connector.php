@@ -300,7 +300,7 @@ class Contact_Sync_Connector {
 	}
 
 	/**
-	 * Note a reader whose first address was saved. The wp-admin profile screen
+	 * Note a reader who had an address part stored for the first time. The wp-admin profile screen
 	 * stores every address part, blank ones included, the first time any user is
 	 * saved there, which is not an address to sync.
 	 *

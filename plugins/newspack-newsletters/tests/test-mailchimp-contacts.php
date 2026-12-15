@@ -1033,4 +1033,42 @@ class Newsletters_Contacts_Test extends WP_UnitTestCase {
 			array_diff_key( $created, [ 'origin_newspack' => true ] )
 		);
 	}
+
+	/**
+	 * The contact in an upsert's log entry can be changed without changing what is
+	 * sent to the provider.
+	 */
+	public function test_logged_contact_is_filterable() {
+		$logged = null;
+		$sent   = null;
+		$redact = function ( $contact ) {
+			$contact['metadata']['NP_Billing City'] = '[redacted]';
+			return $contact;
+		};
+		$log    = function ( $code, $message, $params ) use ( &$logged ) {
+			if ( 'newspack_esp_sync_upsert_contact' === $code ) {
+				$logged = $params['data']['contact']['metadata']['NP_Billing City'];
+			}
+		};
+		$upsert = function ( $provider, $contact ) use ( &$sent ) {
+			$sent = $contact['metadata']['NP_Billing City'];
+		};
+		add_filter( 'newspack_newsletters_upsert_logged_contact', $redact );
+		add_action( 'newspack_log', $log, 10, 3 );
+		add_action( 'newspack_newsletters_upsert', $upsert, 10, 2 );
+
+		Newspack_Newsletters_Contacts::upsert(
+			[
+				'email'    => 'logged@example.com',
+				'metadata' => [ 'NP_Billing City' => 'Boston' ],
+			],
+			'list1'
+		);
+
+		remove_filter( 'newspack_newsletters_upsert_logged_contact', $redact );
+		remove_action( 'newspack_log', $log );
+		remove_action( 'newspack_newsletters_upsert', $upsert );
+		$this->assertSame( '[redacted]', $logged );
+		$this->assertSame( 'Boston', $sent );
+	}
 }

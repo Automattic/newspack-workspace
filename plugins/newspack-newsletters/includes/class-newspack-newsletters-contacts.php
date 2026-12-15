@@ -390,6 +390,14 @@ class Newspack_Newsletters_Contacts {
 		 */
 		do_action( 'newspack_newsletters_upsert', $provider->service, $contact, $lists, $result, $is_updating, $context );
 
+		/**
+		 * Filters the contact as recorded in the log entry of an upsert, which is
+		 * kept outside the site. What was sent to the provider is not affected.
+		 *
+		 * @param array $contact The contact, with `email`, `name` and `metadata`.
+		 */
+		$logged_contact = apply_filters( 'newspack_newsletters_upsert_logged_contact', $contact );
+
 		// Logs the success or error resulting from the upsert request.
 		// To see errors returned by the ESP's API, look for the `newspack_{esp}_api_error` error code.
 		do_action(
@@ -401,7 +409,7 @@ class Newspack_Newsletters_Contacts {
 				'data'       => [
 					'provider' => $provider->service,
 					'lists'    => $lists,
-					'contact'  => $contact,
+					'contact'  => $logged_contact,
 					'errors'   => $errors->get_error_messages(),
 					'status'   => $errors->get_error_codes(),
 				],

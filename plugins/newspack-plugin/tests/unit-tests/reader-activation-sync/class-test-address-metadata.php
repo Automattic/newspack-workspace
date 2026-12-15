@@ -89,4 +89,16 @@ class Test_Address_Metadata extends WP_UnitTestCase {
 		$this->assertSame( 'text', apply_filters( 'newspack_newsletters_mailchimp_merge_field_type', 'number', $prefix . 'Billing Postcode', '02134' ) );
 		$this->assertSame( 'number', apply_filters( 'newspack_newsletters_mailchimp_merge_field_type', 'number', $prefix . 'Total Paid', '10' ) );
 	}
+
+	/**
+	 * Addresses are hidden in the entry Newspack Newsletters logs for each upsert.
+	 */
+	public function test_addresses_are_hidden_in_the_newsletters_log() {
+		$name    = Integrations::get_integration( 'esp' )->get_metadata_prefix() . 'Shipping City';
+		$contact = [
+			'email'    => 'reader@example.com',
+			'metadata' => [ $name => 'Boston' ],
+		];
+		$this->assertSame( [ $name => '[redacted]' ], apply_filters( 'newspack_newsletters_upsert_logged_contact', $contact )['metadata'] );
+	}
 }

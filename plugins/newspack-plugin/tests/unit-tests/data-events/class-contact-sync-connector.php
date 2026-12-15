@@ -462,6 +462,11 @@ class Newspack_Test_Contact_Sync_Connector extends \WP_UnitTestCase {
 		update_user_meta( $user_id, 'billing_city', '' );
 		Contact_Sync_Connector::sync_address_changes();
 		$this->assertCount( 1, $this->get_scheduled_syncs() );
+
+		as_unschedule_all_actions( 'newspack_scheduled_esp_sync' );
+		delete_user_meta( $user_id, 'billing_city' );
+		Contact_Sync_Connector::sync_address_changes();
+		$this->assertCount( 1, $this->get_scheduled_syncs() );
 	}
 
 	/**
