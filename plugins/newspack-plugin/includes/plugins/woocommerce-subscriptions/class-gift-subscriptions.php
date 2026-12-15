@@ -105,6 +105,12 @@ final class Gift_Subscriptions {
 	const REMINDER_DAYS         = [ 7, 30 ];
 	const KEY_LIMIT             = 3;
 	const MESSAGE_CLASS         = 'newspack-gift-message';
+	const META_CANCELLED        = '_newspack_gift_cancelled';
+	const META_CHANGED          = '_newspack_gift_changed';
+	const ORDER_META_REFUND     = '_newspack_gift_refund_needed';
+	const REFUND_QUERY_ARG      = 'newspack_gift_refund_needed';
+	const FIELD_NEW_EMAIL       = 'newspack_gift_new_email';
+	const GIVER_ACTIONS         = [ 'resend', 'send-now', 'change-recipient', 'cancel' ];
 
 	/**
 	 * Whether the "Start gift" form is signing the recipient in on this request.
@@ -229,6 +235,10 @@ final class Gift_Subscriptions {
 		\add_filter( 'newspack_action_scheduler_hook_labels', [ __CLASS__, 'register_hook_labels' ] );
 		\add_filter( 'newspack_my_account_invoice_item_lines', [ __CLASS__, 'filter_invoice_item_lines' ], 10, 3 );
 		\add_filter( 'newspack_my_account_sign_in_return_query_args', [ __CLASS__, 'allow_sign_in_return_args' ] );
+		\add_action( 'admin_notices', [ __CLASS__, 'render_refund_notice' ] );
+		\add_filter( 'woocommerce_order_list_table_prepare_items_query_args', [ __CLASS__, 'filter_refund_needed_orders' ] );
+		\add_action( 'pre_get_posts', [ __CLASS__, 'filter_refund_needed_order_posts' ] );
+		\add_action( 'woocommerce_order_refunded', [ __CLASS__, 'clear_refund_needed' ] );
 		\add_action( 'wp_login', [ __CLASS__, 'note_other_sign_in' ], 10, 2 );
 		\add_action( 'woocommerce_privacy_before_remove_subscription_personal_data', [ __CLASS__, 'remove_personal_data' ] );
 		\add_filter( 'wp_privacy_personal_data_erasers', [ __CLASS__, 'register_recipient_eraser' ] );
@@ -1177,6 +1187,16 @@ final class Gift_Subscriptions {
 	}
 
 	/**
+	 * Whether a gift's giver canceled it before it was opened. Its recipient never sees it.
+	 *
+	 * @param \WC_Subscription|mixed $subscription Subscription.
+	 * @return bool
+	 */
+	public static function is_canceled_by_giver( $subscription ): bool {
+		return self::is_gift( $subscription ) && $subscription->get_meta( self::META_CANCELLED ) && ! $subscription->get_meta( self::META_OPENED );
+	}
+
+	/**
 	 * Whether a gift is paid for and waiting for its recipient to open it. A
 	 * gift whose order was refunded, or is no longer paid, can't be opened.
 	 *
@@ -1196,14 +1216,17 @@ final class Gift_Subscriptions {
 
 	/**
 	 * The state of a gift as its giver sees it: `unpaid`, `sent`, `active` (opened),
-	 * `suspended` (opened, then put on hold) or `ended`. Besides the state, the giver sees
-	 * only when an opened gift started and when it ends or ended, never anything else
-	 * about the recipient's account.
+	 * `suspended` (opened, then put on hold), `canceled` (canceled by its giver before it
+	 * was opened) or `ended`. Besides the state, the giver sees only when an opened gift
+	 * started and when it ends or ended, never anything else about the recipient's account.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @return string
 	 */
 	public static function get_giver_state( \WC_Subscription $subscription ): string {
+		if ( self::is_canceled_by_giver( $subscription ) ) {
+			return 'canceled';
+		}
 		if ( ! $subscription->get_meta( self::META_OPENED ) && $subscription->has_status( 'pending' ) ) {
 			$order = $subscription->get_parent();
 			if ( $order && ( $order->has_status( [ 'refunded', 'cancelled' ] ) || ( $order->has_status( 'failed' ) && ! $order->needs_payment() ) ) ) {
@@ -1225,8 +1248,8 @@ final class Gift_Subscriptions {
 	 * an opened gift reads as success, an unpaid one as a warning, and, for the giver, an
 	 * ended one as an error, as other ended subscriptions do. A suspended gift is a warning
 	 * for the recipient, who has lost access, as their own on-hold subscriptions are; for
-	 * the giver it is still opened. Anything else, an ended gift the recipient reads
-	 * included, is neutral.
+	 * the giver it is still opened. Anything else, a canceled gift and an ended gift the
+	 * recipient reads included, is neutral.
 	 *
 	 * @param string $state     State from get_giver_state().
 	 * @param bool   $for_giver Whether the giver is the one reading it.
@@ -1263,6 +1286,7 @@ final class Gift_Subscriptions {
 				'sent'      => __( 'Unopened', 'newspack-plugin' ),
 				'active'    => __( 'Opened', 'newspack-plugin' ),
 				'suspended' => __( 'Opened', 'newspack-plugin' ),
+				'canceled'  => __( 'Canceled', 'newspack-plugin' ),
 				'ended'     => __( 'Ended', 'newspack-plugin' ),
 			]
 			: [
@@ -1537,7 +1561,7 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Gifts a reader received.
+	 * Gifts a reader received, leaving out any their giver canceled before they opened it.
 	 *
 	 * @param int $user_id Reader.
 	 * @return \WC_Subscription[]
@@ -1566,7 +1590,14 @@ final class Gift_Subscriptions {
 				],
 			]
 		);
-		$gifts = array_values( array_filter( $gifts, [ __CLASS__, 'is_gift' ] ) );
+		$gifts = array_values(
+			array_filter(
+				$gifts,
+				function ( $subscription ) {
+					return self::is_gift( $subscription ) && ! self::is_canceled_by_giver( $subscription );
+				}
+			)
+		);
 		usort(
 			$gifts,
 			function ( $a, $b ) {
@@ -3948,7 +3979,8 @@ final class Gift_Subscriptions {
 	 * modal, otherwise on My Account. Anyone else signed out goes straight to the sign-in
 	 * modal on the homepage, when the site has it, and comes back to the gift. Anyone
 	 * signed in to another account is asked to sign out. Without the gift link cookie,
-	 * which lasts an hour, the reader is asked to follow the link in the email again.
+	 * which lasts an hour, the reader is asked to follow the link in the email again. The
+	 * link of a gift its giver canceled only says the gift is no longer available.
 	 *
 	 * @param int $user_id Current reader.
 	 */
@@ -3960,7 +3992,14 @@ final class Gift_Subscriptions {
 		self::prevent_caching();
 		$link         = self::get_link();
 		$subscription = \wcs_get_subscription( $subscription_id );
-		$handed_over  = $subscription && self::DELIVERY_SELF === self::get_delivery( $subscription );
+		if ( self::is_canceled_by_giver( $subscription ) && ! self::is_giver( $subscription, $user_id ) && ( $link['gift'] === $subscription_id || self::is_recipient( $subscription, $user_id ) ) ) {
+			\wc_add_notice( self::get_link_notice( 'gift-canceled' ), 'notice' );
+			if ( $link['gift'] === $subscription_id ) {
+				self::forget_link();
+			}
+			return;
+		}
+		$handed_over = $subscription && self::DELIVERY_SELF === self::get_delivery( $subscription );
 		if ( $handed_over && $link['gift'] === $subscription_id && ! self::is_giver( $subscription, $user_id ) && self::is_valid_key( $subscription, $link['key'] ) ) {
 			self::mark_delivered( $subscription );
 		}
@@ -4123,12 +4162,13 @@ final class Gift_Subscriptions {
 	 */
 	public static function get_link_notice( string $notice, bool $signed_in = false ): string {
 		$notices = [
-			'link-used'    => $signed_in
+			'link-used'     => $signed_in
 				? __( 'This gift link no longer works. To find the gift, sign out, then sign in with the address it was sent to.', 'newspack-plugin' )
 				: __( 'This gift link no longer works. Sign in to see your gift.', 'newspack-plugin' ),
-			'link-expired' => __( 'To see your gift, use the link in the gift email again.', 'newspack-plugin' ),
-			'signed-in'    => __( 'You’re signed in to a different account. Sign out, then use the gift link again.', 'newspack-plugin' ),
-			'sign-in'      => __( 'Sign in to see your gift.', 'newspack-plugin' ),
+			'link-expired'  => __( 'To see your gift, use the link in the gift email again.', 'newspack-plugin' ),
+			'signed-in'     => __( 'You’re signed in to a different account. Sign out, then use the gift link again.', 'newspack-plugin' ),
+			'sign-in'       => __( 'Sign in to see your gift.', 'newspack-plugin' ),
+			'gift-canceled' => __( 'This gift is no longer available.', 'newspack-plugin' ),
 		];
 		return $notices[ $notice ] ?? '';
 	}
@@ -4176,8 +4216,8 @@ final class Gift_Subscriptions {
 			$subscription = \wcs_get_subscription( $subscription_id );
 			if ( 'start' === $action ) {
 				self::handle_start( $subscription, $user_id );
-			} elseif ( 'resend' === $action ) {
-				self::handle_resend( $subscription, $user_id );
+			} elseif ( in_array( $action, self::GIVER_ACTIONS, true ) ) {
+				self::handle_giver_action( $action, $subscription, $user_id );
 			}
 			return;
 		}
@@ -4243,16 +4283,28 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Send the gift email again.
+	 * Handle a giver's form on an unopened gift's page: send its email again, send it now,
+	 * change the address it goes to, or cancel it. Each one says how it went, back on the
+	 * gift's page.
 	 *
+	 * @param string                 $action       Action.
 	 * @param \WC_Subscription|false $subscription Gift.
 	 * @param int                    $user_id      Reader.
 	 */
-	private static function handle_resend( $subscription, int $user_id ): void {
+	private static function handle_giver_action( string $action, $subscription, int $user_id ): void {
 		if ( ! $subscription || ! self::is_giver( $subscription, $user_id ) ) {
 			return;
 		}
-		self::resend_email( $subscription, $user_id );
+		if ( 'resend' === $action ) {
+			self::resend_email( $subscription, $user_id );
+		} elseif ( 'send-now' === $action ) {
+			self::send_now( $subscription, $user_id );
+		} elseif ( 'change-recipient' === $action ) {
+			$email = isset( $_POST[ self::FIELD_NEW_EMAIL ] ) ? \sanitize_email( \wp_unslash( $_POST[ self::FIELD_NEW_EMAIL ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified in process_account_requests().
+			self::change_recipient( $subscription, $email, $user_id );
+		} elseif ( 'cancel' === $action ) {
+			self::cancel_gift( $subscription, $user_id );
+		}
 		\wp_safe_redirect( $subscription->get_view_order_url() );
 		exit;
 	}
@@ -4312,6 +4364,452 @@ final class Gift_Subscriptions {
 			self::get_recipient_first_name( $subscription ),
 			self::get_gift_email( $subscription )
 		);
+	}
+
+	/**
+	 * Whether the giver can have a gift emailed now: one they meant to hand over
+	 * themselves, or one whose email waits for its date.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return bool
+	 */
+	public static function can_send_now( \WC_Subscription $subscription ): bool {
+		if ( ! self::is_waiting( $subscription ) ) {
+			return false;
+		}
+		$delivery = self::get_delivery( $subscription );
+		return self::DELIVERY_SELF === $delivery || ( self::DELIVERY_SCHEDULED === $delivery && ! $subscription->get_meta( self::META_EMAIL_SENT ) );
+	}
+
+	/**
+	 * Email a gift now for its giver, in place of the link they were to hand over or of the
+	 * email waiting for its date. A link they copied stops working once the email is sent.
+	 * Within the same limits as sending the email again.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param int              $user_id      Reader asking.
+	 * @return bool Whether the email was sent.
+	 */
+	public static function send_now( \WC_Subscription $subscription, int $user_id ): bool {
+		if ( ! self::is_giver( $subscription, $user_id ) || ! self::can_send_now( $subscription ) ) {
+			return false;
+		}
+		if ( ! self::can_resend( $subscription ) ) {
+			\wc_add_notice( self::get_resend_limit_text( $subscription ), 'notice' );
+			return false;
+		}
+		$delivery      = self::get_delivery( $subscription );
+		$link_key      = (string) $subscription->get_meta( self::META_LINK_KEY );
+		$hashes        = $subscription->get_meta( self::META_KEY );
+		$was_delivered = (bool) $subscription->get_meta( self::META_DELIVERED );
+		self::unschedule_delivery( $subscription );
+		$subscription->update_meta_data( self::META_DELIVERY, self::DELIVERY_EMAIL );
+		if ( self::DELIVERY_SELF === $delivery ) {
+			$subscription->delete_meta_data( self::META_LINK_KEY );
+			$subscription->delete_meta_data( self::META_KEY );
+		}
+		$subscription->save();
+		if ( ! self::send_received_email( $subscription ) ) {
+			$subscription->update_meta_data( self::META_DELIVERY, $delivery );
+			if ( '' !== $link_key ) {
+				$subscription->update_meta_data( self::META_LINK_KEY, $link_key );
+				$subscription->update_meta_data( self::META_KEY, $hashes );
+			}
+			$subscription->save();
+			if ( self::DELIVERY_SCHEDULED === $delivery ) {
+				self::deliver( $subscription );
+			}
+			\wc_add_notice( __( 'We couldn’t send the email. Try again later.', 'newspack-plugin' ), 'error' );
+			return false;
+		}
+		if ( $was_delivered ) {
+			self::schedule_reminders( $subscription, time() );
+		}
+		/* translators: %s: email address the gift went to. */
+		\wc_add_notice( sprintf( __( 'We emailed the gift to %s.', 'newspack-plugin' ), self::get_gift_email( $subscription ) ), 'success' );
+		return true;
+	}
+
+	/**
+	 * Why a giver can't send an unopened gift to a new address, or an empty string when they
+	 * can. It never says whether the address has an account. Changing the address counts
+	 * towards the times the gift email can be sent again, and waits a few minutes after the
+	 * last change.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param string           $email        New address.
+	 * @param int              $user_id      Giver.
+	 * @return string
+	 */
+	public static function get_new_recipient_error( \WC_Subscription $subscription, string $email, int $user_id ): string {
+		if ( ! \is_email( $email ) ) {
+			return __( 'Enter a valid email address.', 'newspack-plugin' );
+		}
+		$giver = \get_userdata( $user_id );
+		foreach ( [ self::get_gift_email( $subscription ), self::get_recipient_email( $subscription ), $giver ? $giver->user_email : '' ] as $taken ) {
+			if ( '' !== (string) $taken && 0 === strcasecmp( $email, (string) $taken ) ) {
+				return __( 'Enter a different email address.', 'newspack-plugin' );
+			}
+		}
+		if ( (int) $subscription->get_meta( self::META_RESENDS ) >= self::RESEND_LIMIT ) {
+			return __( 'You can’t change this gift’s email address again.', 'newspack-plugin' );
+		}
+		$changed = (int) $subscription->get_meta( self::META_CHANGED );
+		if ( $changed && time() - $changed < self::RESEND_INTERVAL ) {
+			return __( 'You changed this gift a few minutes ago. Try again later.', 'newspack-plugin' );
+		}
+		return '';
+	}
+
+	/**
+	 * Send an unopened gift to a new address for its giver. The gift moves to the account
+	 * with that address, or to a new one, and reaches it the way the giver chose: emailed
+	 * now, emailed on its date, or by a new link for the giver to hand over. Links to the
+	 * old address stop working, and the account the gift made for it is removed if it was
+	 * never used.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param string           $email        New address.
+	 * @param int              $user_id      Reader asking.
+	 * @return bool Whether the gift moved to the new address.
+	 */
+	public static function change_recipient( \WC_Subscription $subscription, string $email, int $user_id ): bool {
+		if ( ! self::is_giver( $subscription, $user_id ) || ! self::is_waiting( $subscription ) ) {
+			return false;
+		}
+		$error = self::get_new_recipient_error( $subscription, $email, $user_id );
+		if ( '' !== $error ) {
+			\wc_add_notice( $error, 'error' );
+			return false;
+		}
+		$old_email = self::get_gift_email( $subscription );
+		$old_id    = WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription );
+		$created   = (int) $subscription->get_meta( self::META_CREATED_ACCOUNT );
+		$new_id    = (int) \email_exists( $email );
+		$is_new    = false;
+		if ( ! $new_id ) {
+			$new_id = self::create_recipient_account( $email );
+			$is_new = (bool) $new_id;
+		}
+		if ( ! $new_id || ! class_exists( 'WCS_Gifting' ) ) {
+			\wc_add_notice( __( 'We couldn’t change the email address. Try again later.', 'newspack-plugin' ), 'error' );
+			return false;
+		}
+		self::unschedule_delivery( $subscription );
+		foreach ( [ self::META_KEY, self::META_LINK_KEY, self::META_DELIVERED, self::META_EMAIL_SENT ] as $key ) {
+			$subscription->delete_meta_data( $key );
+		}
+		$subscription->update_meta_data( '_recipient_user_email_address', $email );
+		$subscription->update_meta_data( self::META_RECIPIENT_EMAIL, $email );
+		if ( $is_new ) {
+			$subscription->update_meta_data( self::META_CREATED_ACCOUNT, $new_id );
+		} else {
+			$subscription->delete_meta_data( self::META_CREATED_ACCOUNT );
+		}
+		$subscription->update_meta_data( self::META_CHANGED, time() );
+		$subscription->update_meta_data( self::META_RESENDS, (int) $subscription->get_meta( self::META_RESENDS ) + 1 );
+		$subscription->save();
+		\WCS_Gifting::set_recipient_user( $subscription, $new_id );
+		self::flush_cache();
+		$order = $subscription->get_parent();
+		if ( $order ) {
+			self::fill_recipient_shipping( $new_id, $order );
+		}
+		/* translators: 1: email address the gift was for, 2: email address it is for now. */
+		$subscription->add_order_note( sprintf( __( 'Gift recipient changed from %1$s to %2$s by the giver.', 'newspack-plugin' ), $old_email, $email ) );
+		if ( $old_id && $old_id !== $new_id ) {
+			self::maybe_remove_unused_recipient_account( $old_id, $created, $subscription );
+		}
+		$delivered = self::deliver( $subscription );
+		$send_at   = self::get_send_at( $subscription );
+		if ( self::DELIVERY_SELF === self::get_delivery( $subscription ) ) {
+			$delivered
+				? \wc_add_notice( __( 'Email address changed. Copy the new link to give them.', 'newspack-plugin' ), 'success' )
+				: \wc_add_notice( __( 'We couldn’t change the email address. Try again later.', 'newspack-plugin' ), 'error' );
+		} elseif ( $send_at ) {
+			/* translators: 1: email address the gift goes to, 2: date it is emailed. */
+			\wc_add_notice( sprintf( __( 'We’ll email the gift to %1$s on %2$s.', 'newspack-plugin' ), $email, My_Account_Donations::format_timestamp( $send_at ) ), 'success' );
+		} elseif ( $delivered ) {
+			/* translators: %s: email address the gift went to. */
+			\wc_add_notice( sprintf( __( 'We emailed the gift to %s.', 'newspack-plugin' ), $email ), 'success' );
+		} else {
+			\wc_add_notice( __( 'We changed the email address but couldn’t send the email. Try again later.', 'newspack-plugin' ), 'error' );
+		}
+		return true;
+	}
+
+	/**
+	 * Delete the account a gift made for its recipient once the gift no longer goes to it,
+	 * when nobody ever used it: it was never signed in to, never verified, never given a
+	 * password, never announced as a new reader, and holds no order, subscription or other
+	 * gift. Any other account is kept, just without the gift.
+	 *
+	 * @param int              $user_id      Account the gift went to.
+	 * @param int              $created      Account the gift made, if any.
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return bool Whether the account was deleted.
+	 */
+	public static function maybe_remove_unused_recipient_account( int $user_id, int $created, \WC_Subscription $subscription ): bool {
+		$user = $user_id && $created === $user_id ? \get_userdata( $user_id ) : false;
+		if ( ! $user || ! Reader_Activation::is_user_reader( $user ) ) {
+			return false;
+		}
+		if ( \get_user_meta( $user_id, self::USER_META_SIGNED_IN, true )
+			|| ! \get_user_meta( $user_id, self::USER_META_UNANNOUNCED, true )
+			|| \get_user_meta( $user_id, Reader_Activation::EMAIL_VERIFIED, true )
+			|| true !== Reader_Activation::is_reader_without_password( $user ) ) {
+			return false;
+		}
+		if ( function_exists( 'wc_get_orders' ) && \wc_get_orders(
+			[
+				'customer_id' => $user_id,
+				'limit'       => 1,
+				'return'      => 'ids',
+			]
+		) ) {
+			return false;
+		}
+		self::flush_cache();
+		$others = function ( $subscriptions ) use ( $subscription ) {
+			foreach ( (array) $subscriptions as $other ) {
+				if ( $other && (int) $other->get_id() !== (int) $subscription->get_id() ) {
+					return true;
+				}
+			}
+			return false;
+		};
+		if ( ( function_exists( 'wcs_get_users_subscriptions' ) && $others( \wcs_get_users_subscriptions( $user_id ) ) ) || $others( self::get_received_gifts( $user_id ) ) ) {
+			return false;
+		}
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+		if ( ! \wp_delete_user( $user_id ) ) {
+			return false;
+		}
+		self::flush_cache();
+		/* translators: %s: email address. */
+		$subscription->add_order_note( sprintf( __( 'The unused account made for %s was deleted.', 'newspack-plugin' ), $user->user_email ) );
+		return true;
+	}
+
+	/**
+	 * Cancel an unopened gift for its giver, and refund its payment: through the payment
+	 * gateway when it can refund, otherwise by flagging the order for the publisher to
+	 * refund by hand. Its links stop working, and the account the gift made for its
+	 * recipient is removed if it was never used.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param int              $user_id      Reader asking.
+	 * @return string `refunded`, `refund-needed` or `free` once canceled, or an empty string.
+	 */
+	public static function cancel_gift( \WC_Subscription $subscription, int $user_id ): string {
+		if ( ! self::is_giver( $subscription, $user_id ) || ! self::is_waiting( $subscription ) ) {
+			return '';
+		}
+		$recipient_id = WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription );
+		$created      = (int) $subscription->get_meta( self::META_CREATED_ACCOUNT );
+		$subscription->update_meta_data( self::META_CANCELLED, time() );
+		$subscription->save();
+		try {
+			$subscription->update_status( 'cancelled', __( 'Gift canceled by the giver.', 'newspack-plugin' ) );
+		} catch ( \Exception $e ) {
+			Logger::error( 'Gift subscription could not be canceled: ' . $e->getMessage() );
+			$subscription->delete_meta_data( self::META_CANCELLED );
+			$subscription->save();
+			\wc_add_notice( __( 'We couldn’t cancel the gift. Try again later.', 'newspack-plugin' ), 'error' );
+			return '';
+		}
+		$subscription->delete_meta_data( self::META_KEY );
+		$subscription->delete_meta_data( self::META_LINK_KEY );
+		$subscription->save();
+		self::unschedule_delivery( $subscription );
+		$outcome = self::refund_canceled_gift( $subscription );
+		self::maybe_remove_unused_recipient_account( $recipient_id, $created, $subscription );
+		self::flush_cache();
+		$notices = [
+			'refunded'      => __( 'Gift canceled. We refunded your payment.', 'newspack-plugin' ),
+			'refund-needed' => __( 'Gift canceled. We’ll refund your payment.', 'newspack-plugin' ),
+			'free'          => __( 'Gift canceled.', 'newspack-plugin' ),
+		];
+		\wc_add_notice( $notices[ $outcome ], 'success' );
+		return $outcome;
+	}
+
+	/**
+	 * How much of a gift's payment can be refunded.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return float
+	 */
+	public static function get_refundable_amount( \WC_Subscription $subscription ): float {
+		$order = $subscription->get_parent();
+		return $order ? max( 0.0, (float) $order->get_total() - (float) $order->get_total_refunded() ) : 0.0;
+	}
+
+	/**
+	 * Whether the payment gateway of a gift's order can refund it.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return bool
+	 */
+	public static function can_refund_automatically( \WC_Subscription $subscription ): bool {
+		$order   = $subscription->get_parent();
+		$gateway = $order && function_exists( 'wc_get_payment_gateway_by_order' ) ? \wc_get_payment_gateway_by_order( $order ) : false;
+		return $gateway && is_callable( [ $gateway, 'supports' ] ) && $gateway->supports( 'refunds' ) && function_exists( 'wc_create_refund' );
+	}
+
+	/**
+	 * Refund what was paid for a canceled gift, or flag its order for a refund by hand when
+	 * the gateway can't refund it or the refund fails.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return string `refunded`, `refund-needed` or `free`.
+	 */
+	private static function refund_canceled_gift( \WC_Subscription $subscription ): string {
+		$order  = $subscription->get_parent();
+		$amount = self::get_refundable_amount( $subscription );
+		if ( ! $order || $amount <= 0 ) {
+			return 'free';
+		}
+		if ( self::can_refund_automatically( $subscription ) ) {
+			try {
+				$refund = \wc_create_refund(
+					[
+						'order_id'       => $order->get_id(),
+						'amount'         => $amount,
+						'reason'         => __( 'Gift canceled by the giver.', 'newspack-plugin' ),
+						'refund_payment' => true,
+						'restock_items'  => false,
+					]
+				);
+			} catch ( \Exception $e ) {
+				$refund = new \WP_Error( 'newspack_gift_refund', $e->getMessage() );
+			}
+			if ( ! \is_wp_error( $refund ) ) {
+				return 'refunded';
+			}
+			Logger::error( 'Gift refund failed: ' . $refund->get_error_message() );
+		}
+		$order->update_meta_data( self::ORDER_META_REFUND, 1 );
+		$order->save();
+		/* translators: %s: amount to refund. */
+		$order->add_order_note( sprintf( __( 'The giver canceled this gift. Refund %s by hand.', 'newspack-plugin' ), html_entity_decode( \wp_strip_all_tags( \wc_price( $amount, [ 'currency' => $order->get_currency() ] ) ), ENT_QUOTES, 'UTF-8' ) ) );
+		return 'refund-needed';
+	}
+
+	/**
+	 * IDs of the orders of canceled gifts that still need a refund by hand.
+	 *
+	 * @return int[]
+	 */
+	public static function get_refund_needed_orders(): array {
+		if ( ! function_exists( 'wc_get_orders' ) ) {
+			return [];
+		}
+		return array_map(
+			'intval',
+			(array) \wc_get_orders(
+				[
+					'limit'      => -1,
+					'return'     => 'ids',
+					'type'       => 'shop_order',
+					'meta_query' => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+						[
+							'key'   => self::ORDER_META_REFUND,
+							'value' => '1',
+						],
+					],
+				]
+			)
+		);
+	}
+
+	/**
+	 * Orders screen listing only the orders of canceled gifts that need a refund.
+	 *
+	 * @return string
+	 */
+	public static function get_refund_needed_orders_url(): string {
+		$uses_hpos = class_exists( '\Automattic\WooCommerce\Utilities\OrderUtil' ) && \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
+		return \add_query_arg( self::REFUND_QUERY_ARG, '1', \admin_url( $uses_hpos ? 'admin.php?page=wc-orders' : 'edit.php?post_type=shop_order' ) );
+	}
+
+	/**
+	 * Tell the publisher, on the dashboard and the orders screen, how many canceled gifts
+	 * they still have to refund by hand.
+	 */
+	public static function render_refund_notice(): void {
+		$screen = function_exists( 'get_current_screen' ) ? \get_current_screen() : null;
+		if ( ! $screen || ! in_array( $screen->id, [ 'dashboard', 'woocommerce_page_wc-orders', 'edit-shop_order' ], true ) || ! \current_user_can( 'manage_woocommerce' ) ) {
+			return;
+		}
+		$count = count( self::get_refund_needed_orders() );
+		if ( ! $count ) {
+			return;
+		}
+		?>
+		<div class="notice notice-warning is-dismissible">
+			<p>
+				<?php
+				/* translators: %s: number of canceled gifts. */
+				echo esc_html( sprintf( _n( '%s canceled gift needs a refund.', '%s canceled gifts need a refund.', $count, 'newspack-plugin' ), number_format_i18n( $count ) ) );
+				?>
+			</p>
+			<p><a class="button" href="<?php echo esc_url( self::get_refund_needed_orders_url() ); ?>"><?php esc_html_e( 'View Orders', 'newspack-plugin' ); ?></a></p>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Whether the orders screen is asked for the orders of canceled gifts that need a refund.
+	 *
+	 * @return bool
+	 */
+	private static function is_refund_needed_filter(): bool {
+		return \is_admin() && isset( $_GET[ self::REFUND_QUERY_ARG ] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only: it filters a list.
+	}
+
+	/**
+	 * List only the orders of canceled gifts that need a refund, on the orders screen.
+	 *
+	 * @param array $args Order query arguments.
+	 * @return array
+	 */
+	public static function filter_refund_needed_orders( $args ) {
+		if ( ! self::is_refund_needed_filter() ) {
+			return $args;
+		}
+		$args['meta_query']   = (array) ( $args['meta_query'] ?? [] ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+		$args['meta_query'][] = [
+			'key'   => self::ORDER_META_REFUND,
+			'value' => '1',
+		];
+		return $args;
+	}
+
+	/**
+	 * The same, on the orders screen of a site that keeps orders as posts.
+	 *
+	 * @param \WP_Query $query Query.
+	 */
+	public static function filter_refund_needed_order_posts( $query ): void {
+		if ( ! $query instanceof \WP_Query || ! $query->is_main_query() || 'shop_order' !== $query->get( 'post_type' ) || ! self::is_refund_needed_filter() ) {
+			return;
+		}
+		$query->set( 'meta_key', self::ORDER_META_REFUND ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+		$query->set( 'meta_value', '1' ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+	}
+
+	/**
+	 * Stop asking for a refund once one is recorded on the order.
+	 *
+	 * @param int $order_id Order ID.
+	 */
+	public static function clear_refund_needed( $order_id ): void {
+		$order = function_exists( 'wc_get_order' ) ? \wc_get_order( $order_id ) : null;
+		if ( $order && $order->get_meta( self::ORDER_META_REFUND ) ) {
+			$order->delete_meta_data( self::ORDER_META_REFUND );
+			$order->save();
+		}
 	}
 
 	/**

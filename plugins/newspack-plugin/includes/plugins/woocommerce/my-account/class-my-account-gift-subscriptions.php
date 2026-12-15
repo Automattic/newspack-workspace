@@ -40,14 +40,15 @@ final class My_Account_Gift_Subscriptions {
 
 	/**
 	 * Whether the Subscriptions page lists a subscription as one of the reader's: a gift
-	 * they gave is listed apart, and one waiting for them to start it isn't theirs yet.
+	 * they gave is listed apart, and one waiting for them to start it isn't theirs yet. A
+	 * gift its giver canceled before it was opened never shows.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @param int              $user_id      Reader.
 	 * @return bool
 	 */
 	public static function is_listed( \WC_Subscription $subscription, int $user_id ): bool {
-		return ! Gift_Subscriptions::is_giver( $subscription, $user_id ) && ! ( Gift_Subscriptions::is_recipient( $subscription, $user_id ) && $subscription->has_status( 'pending' ) );
+		return ! Gift_Subscriptions::is_giver( $subscription, $user_id ) && ! ( Gift_Subscriptions::is_recipient( $subscription, $user_id ) && ( $subscription->has_status( 'pending' ) || Gift_Subscriptions::is_canceled_by_giver( $subscription ) ) );
 	}
 
 	/**
@@ -208,8 +209,9 @@ final class My_Account_Gift_Subscriptions {
 	}
 
 	/**
-	 * For the giver who hands a gift over themselves: the link to give, and a button that
-	 * copies it. A read-only field shows the link when the browser can't copy it.
+	 * For the giver who hands a gift over themselves: the link to give, a button that
+	 * copies it, and one that has the gift emailed instead. A read-only field shows the
+	 * link when the browser can't copy it.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 */
@@ -228,6 +230,7 @@ final class My_Account_Gift_Subscriptions {
 				data-copied-text="<?php esc_attr_e( 'Link copied.', 'newspack-plugin' ); ?>"
 				data-copy-failed-text="<?php esc_attr_e( 'We couldn’t copy the link. Copy it from the box below.', 'newspack-plugin' ); ?>"
 			><?php esc_html_e( 'Copy gift link', 'newspack-plugin' ); ?></button>
+			<?php echo self::get_button( __( 'Send by email instead', 'newspack-plugin' ), 'ghost', [ 'data-newspack-gift-modal' => 'send-gift-email-' . $subscription->get_id() ] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped as it was built. ?>
 			<div class="newspack-my-account__gift-link-fallback" hidden><input type="text" readonly aria-label="<?php esc_attr_e( 'Gift link', 'newspack-plugin' ); ?>"></div>
 		</div>
 		<?php
@@ -240,6 +243,184 @@ final class My_Account_Gift_Subscriptions {
 				Gift_Subscriptions::get_gift_email( $subscription )
 			),
 			(string) ob_get_clean()
+		);
+		Newspack_UI::generate_modal(
+			[
+				'id'              => 'send-gift-email-' . $subscription->get_id(),
+				'title'           => __( 'Send the gift by email?', 'newspack-plugin' ),
+				'content'         => '<p>' . esc_html(
+					sprintf(
+						/* translators: %s: email address the gift is for. */
+						__( 'We’ll email %s a link to their gift now. The link you copied will stop working.', 'newspack-plugin' ),
+						Gift_Subscriptions::get_gift_email( $subscription )
+					)
+				) . '</p>' . self::get_giver_action_fields( $subscription, 'send-now' ),
+				'content_is_safe' => true,
+				'form'            => 'post',
+				'form_action'     => $subscription->get_view_order_url(),
+				'actions'         => [
+					'confirm' => [
+						'label' => __( 'Send email', 'newspack-plugin' ),
+						'type'  => 'primary',
+					],
+					'cancel'  => [
+						'label'  => __( 'Keep the link', 'newspack-plugin' ),
+						'type'   => 'outline',
+						'action' => 'close',
+					],
+				],
+			]
+		);
+	}
+
+	/**
+	 * Hidden fields of a giver's form on a gift's page.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param string           $action       Action.
+	 * @return string
+	 */
+	public static function get_giver_action_fields( \WC_Subscription $subscription, string $action ): string {
+		return sprintf(
+			'<input type="hidden" name="%1$s" value="%2$s"><input type="hidden" name="subscription_id" value="%3$s"><input type="hidden" name="_wpnonce" value="%4$s">',
+			esc_attr( Gift_Subscriptions::FORM_ACTION_FIELD ),
+			esc_attr( $action ),
+			esc_attr( $subscription->get_id() ),
+			esc_attr( wp_create_nonce( Gift_Subscriptions::FORM_ACTION_FIELD . '_' . $action . '_' . $subscription->get_id() ) )
+		);
+	}
+
+	/**
+	 * The giver's menu on an unopened gift's page: change the address it goes to, or cancel it.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	public static function render_giver_menu( \WC_Subscription $subscription ): void {
+		$id = $subscription->get_id();
+		?>
+		<div class="newspack-ui__dropdown newspack-my-account__subscription--actions-dropdown">
+			<button class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-ui__dropdown__toggle" aria-expanded="false" aria-label="<?php esc_attr_e( 'Manage gift', 'newspack-plugin' ); ?>">
+				<?php esc_html_e( 'Manage', 'newspack-plugin' ); ?>
+				<?php Newspack_UI_Icons::print_svg( 'chevronDownSmall' ); ?>
+			</button>
+			<div class="newspack-ui__dropdown__content">
+				<ul>
+					<li><button type="button" class="newspack-ui__button newspack-ui__button--ghost" aria-haspopup="dialog" data-newspack-gift-modal="change-gift-email-<?php echo esc_attr( $id ); ?>"><?php esc_html_e( 'Change email address', 'newspack-plugin' ); ?></button></li>
+					<li><button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--destructive" aria-haspopup="dialog" data-newspack-gift-modal="cancel-gift-<?php echo esc_attr( $id ); ?>"><?php esc_html_e( 'Cancel gift', 'newspack-plugin' ); ?></button></li>
+				</ul>
+			</div>
+		</div>
+		<?php
+	}
+
+	/**
+	 * The dialogs behind the giver's menu: one asks for the new address, the other confirms
+	 * canceling the gift and says what happens to the payment.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	public static function render_giver_dialogs( \WC_Subscription $subscription ): void {
+		$id        = $subscription->get_id();
+		$recipient = Gift_Subscriptions::get_recipient_first_name( $subscription );
+		$delivery  = Gift_Subscriptions::get_delivery( $subscription );
+		$send_at   = Gift_Subscriptions::get_send_at( $subscription );
+		if ( Gift_Subscriptions::DELIVERY_SELF === $delivery ) {
+			$change_text = __( 'You’ll get a new link to give them. The link you copied will stop working.', 'newspack-plugin' );
+		} elseif ( $send_at ) {
+			/* translators: %s: date the gift is emailed. */
+			$change_text = sprintf( __( 'We’ll email the new address on %s.', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $send_at ) );
+		} else {
+			/* translators: %s: email address the gift was sent to. */
+			$change_text = sprintf( __( 'We’ll email the gift to the new address. The link we sent to %s will stop working.', 'newspack-plugin' ), Gift_Subscriptions::get_gift_email( $subscription ) );
+		}
+		$field_id = 'newspack-my-account__gift-new-email-' . $id;
+		ob_start();
+		?>
+		<p><?php echo esc_html( $change_text ); ?></p>
+		<p>
+			<label for="<?php echo esc_attr( $field_id ); ?>"><?php esc_html_e( 'New email address', 'newspack-plugin' ); ?></label>
+			<input type="email" id="<?php echo esc_attr( $field_id ); ?>" name="<?php echo esc_attr( Gift_Subscriptions::FIELD_NEW_EMAIL ); ?>" autocomplete="off" required>
+		</p>
+		<?php
+		echo self::get_giver_action_fields( $subscription, 'change-recipient' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped as it was built.
+		Newspack_UI::generate_modal(
+			[
+				'id'              => 'change-gift-email-' . $id,
+				'title'           => __( 'Change email address', 'newspack-plugin' ),
+				'content'         => ob_get_clean(),
+				'content_is_safe' => true,
+				'form'            => 'post',
+				'form_action'     => $subscription->get_view_order_url(),
+				'actions'         => [
+					'confirm' => [
+						'label' => __( 'Change email address', 'newspack-plugin' ),
+						'type'  => 'primary',
+					],
+					'cancel'  => [
+						'label'  => __( 'Keep current address', 'newspack-plugin' ),
+						'type'   => 'outline',
+						'action' => 'close',
+					],
+				],
+			]
+		);
+
+		if ( Gift_Subscriptions::get_refundable_amount( $subscription ) <= 0 ) {
+			/* translators: %s: first name of the person the gift is for. */
+			$cancel_text = sprintf( __( '%s won’t be able to start it.', 'newspack-plugin' ), $recipient );
+		} else {
+			/* translators: %s: first name of the person the gift is for. */
+			$cancel_text = sprintf( __( '%s won’t be able to start it. We’ll refund your payment.', 'newspack-plugin' ), $recipient );
+		}
+		Newspack_UI::generate_modal(
+			[
+				'id'              => 'cancel-gift-' . $id,
+				'title'           => __( 'Cancel this gift?', 'newspack-plugin' ),
+				'content'         => '<p>' . esc_html( $cancel_text ) . '</p>' . self::get_giver_action_fields( $subscription, 'cancel' ),
+				'content_is_safe' => true,
+				'form'            => 'post',
+				'form_action'     => $subscription->get_view_order_url(),
+				'actions'         => [
+					'confirm' => [
+						'label' => __( 'Cancel gift', 'newspack-plugin' ),
+						'type'  => 'destructive',
+					],
+					'cancel'  => [
+						'label'  => __( 'Keep gift', 'newspack-plugin' ),
+						'type'   => 'outline',
+						'action' => 'close',
+					],
+				],
+			]
+		);
+	}
+
+	/**
+	 * For the giver of a gift whose email waits for its date: when it goes out, and a button
+	 * that sends it now.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	public static function render_scheduled_callout( \WC_Subscription $subscription ): void {
+		$send_at = Gift_Subscriptions::get_send_at( $subscription );
+		if ( ! $send_at ) {
+			return;
+		}
+		$action = sprintf(
+			'<form method="post" action="%1$s">%2$s<button type="submit" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile">%3$s</button></form>',
+			esc_url( $subscription->get_view_order_url() ),
+			self::get_giver_action_fields( $subscription, 'send-now' ),
+			esc_html__( 'Send now', 'newspack-plugin' )
+		);
+		self::render_callout(
+			'',
+			sprintf(
+				/* translators: 1: first name of the person the gift is for, 2: date the gift is emailed. */
+				__( 'We’ll email %1$s a link to their gift on %2$s.', 'newspack-plugin' ),
+				Gift_Subscriptions::get_recipient_first_name( $subscription ),
+				My_Account_Donations::format_timestamp( $send_at )
+			),
+			$action
 		);
 	}
 
@@ -412,6 +593,7 @@ final class My_Account_Gift_Subscriptions {
 			'sent'      => 'pending',
 			'active'    => 'published',
 			'suspended' => 'published',
+			'canceled'  => 'notAllowed',
 			'ended'     => 'notAllowed',
 		];
 		My_Account_UI_V1::print_status( Gift_Subscriptions::get_state_modifier( $state, true ), $icons[ $state ] ?? $icons['ended'], '' !== $label ? $label : Gift_Subscriptions::get_state_label( $state ) );

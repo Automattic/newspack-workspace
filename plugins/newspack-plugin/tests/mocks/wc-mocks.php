@@ -3097,6 +3097,17 @@ function wc_get_orders( $args ) {
 			}
 		);
 	}
+	foreach ( (array) ( $args['meta_query'] ?? [] ) as $clause ) {
+		// Only `=` clauses on a key and value, compared as strings as SQL does.
+		if ( is_array( $clause ) && isset( $clause['key'] ) && '=' === ( $clause['compare'] ?? '=' ) ) {
+			$orders = array_filter(
+				$orders,
+				function( $order ) use ( $clause ) {
+					return method_exists( $order, 'get_meta' ) && '' !== (string) $order->get_meta( $clause['key'] ) && (string) $order->get_meta( $clause['key'] ) === (string) ( $clause['value'] ?? '' );
+				}
+			);
+		}
+	}
 	foreach ( (array) ( $args['field_query'] ?? [] ) as $clause ) {
 		// HPOS's `field_query`, here only for the order ID compared with '>'.
 		if ( is_array( $clause ) && 'id' === ( $clause['field'] ?? '' ) && '>' === ( $clause['compare'] ?? '' ) ) {

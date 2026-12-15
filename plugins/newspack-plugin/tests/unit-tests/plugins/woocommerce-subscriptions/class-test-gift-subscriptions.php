@@ -18,6 +18,7 @@ require_once NEWSPACK_ABSPATH . 'tests/mocks/wc-mocks.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/wcs-gifting-mock.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/newsletters-mocks.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/wc-my-account.php';
+require_once NEWSPACK_ABSPATH . 'tests/mocks/payment-tokens-mocks.php';
 
 // phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Test file mixes a WooCommerce stub with the test class.
 if ( ! function_exists( 'is_account_page' ) ) {
@@ -4683,7 +4684,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$header_button = function ( WC_Subscription $gift ): string {
 			$html = $this->capture( fn() => load_template( NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/gift-subscription.php', false, [ 'subscription' => $gift ] ) );
 			$header = substr( $html, 0, (int) strpos( $html, '</header>' ) );
-			return preg_match( '/<div class="newspack-my-account__subscription--actions[^"]*">\s*(<a [^>]*>[^<]*<\/a>)\s*<\/div>/', $header, $match ) ? $match[1] : '';
+			return preg_match( '/<div class="newspack-my-account__subscription--actions[^"]*">\s*(<a [^>]*>[^<]*<\/a>)/', $header, $match ) ? $match[1] : '';
 		};
 
 		$gifts = [
@@ -5814,5 +5815,469 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( '', get_user_meta( $this->recipient_id, Gift_Subscriptions::USER_META_UNANNOUNCED, true ) );
 		$this->assertSame( 0, did_action( 'newspack_registered_reader_via_woo' ) );
 		$this->assertSame( 0, get_current_user_id() );
+	}
+
+	/**
+	 * A reader account a gift made, never used.
+	 *
+	 * @param string $email Email address.
+	 * @return int
+	 */
+	private function create_unused_gift_account( string $email ): int {
+		$user_id = self::factory()->user->create( [ 'user_email' => $email ] );
+		Reader_Activation::add_default_reader_metadata( $user_id );
+		update_user_meta( $user_id, Reader_Activation::REGISTRATION_METHOD, Gift_Subscriptions::REGISTRATION_METHOD );
+		update_user_meta( $user_id, Gift_Subscriptions::USER_META_UNANNOUNCED, 1 );
+		return $user_id;
+	}
+
+	/**
+	 * A gift the giver hands over can be emailed instead: the email goes out, and the link
+	 * they copied stops working. Only the giver can do it.
+	 */
+	public function test_handed_over_gift_can_be_emailed_instead() {
+		$gift = $this->create_undelivered_gift( Gift_Subscriptions::DELIVERY_SELF );
+		Gift_Subscriptions::send_paid_gift_emails( $gift->get_parent_id() );
+		$key = (string) $gift->get_meta( Gift_Subscriptions::META_LINK_KEY );
+		$this->assertTrue( Gift_Subscriptions::can_send_now( $gift ) );
+
+		$this->assertFalse( Gift_Subscriptions::send_now( $gift, $this->recipient_id ) );
+		$this->assertSame( [], $this->get_last_email_recipients() );
+
+		$this->assertTrue( Gift_Subscriptions::send_now( $gift, $this->giver_id ) );
+		$this->assertSame( [ 'sam.okafor@yourgroovydomain.com' ], $this->get_last_email_recipients() );
+		$this->assertSame( Gift_Subscriptions::DELIVERY_EMAIL, Gift_Subscriptions::get_delivery( $gift ) );
+		$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_LINK_KEY ) );
+		$this->assertFalse( Gift_Subscriptions::is_valid_key( $gift, $key ), 'The copied link stops working.' );
+		$this->assertCount( 1, $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertSame( '', Gift_Subscriptions::get_gift_link( $gift ) );
+		$this->assertTrue( Gift_Subscriptions::is_delivered( $gift ) );
+		$this->assertFalse( Gift_Subscriptions::can_send_now( $gift ) );
+		$this->assertSame( 'success', $this->get_notices()['We emailed the gift to sam.okafor@yourgroovydomain.com.'] ?? '' );
+	}
+
+	/**
+	 * A gift its recipient already opened by the handed-over link still gets reminders once
+	 * it's emailed instead.
+	 */
+	public function test_handed_over_gift_emailed_after_its_link_was_opened_gets_reminders() {
+		$gift = $this->create_undelivered_gift( Gift_Subscriptions::DELIVERY_SELF );
+		Gift_Subscriptions::send_paid_gift_emails( $gift->get_parent_id() );
+		Gift_Subscriptions::mark_delivered( $gift );
+
+		$this->assertTrue( Gift_Subscriptions::send_now( $gift, $this->giver_id ) );
+		foreach ( Gift_Subscriptions::REMINDER_DAYS as $days ) {
+			$this->assertNotFalse( $this->next_action( Gift_Subscriptions::REMINDER_ACTION, [ $gift->get_id(), $days ] ) );
+		}
+	}
+
+	/**
+	 * A scheduled gift can be sent before its date; its scheduled email is unscheduled.
+	 */
+	public function test_scheduled_gift_can_be_sent_now() {
+		$gift = $this->create_undelivered_gift( Gift_Subscriptions::DELIVERY_SCHEDULED, time() + 3 * DAY_IN_SECONDS );
+		Gift_Subscriptions::send_paid_gift_emails( $gift->get_parent_id() );
+
+		$this->assertTrue( Gift_Subscriptions::send_now( $gift, $this->giver_id ) );
+
+		$this->assertSame( [ 'sam.okafor@yourgroovydomain.com' ], $this->get_last_email_recipients() );
+		$this->assertFalse( $this->next_action( Gift_Subscriptions::SEND_ACTION, [ $gift->get_id() ] ) );
+		$this->assertSame( 0, Gift_Subscriptions::get_send_at( $gift ) );
+		$this->assertFalse( Gift_Subscriptions::can_send_now( $gift ) );
+	}
+
+	/**
+	 * A scheduled gift whose email fails to go out now keeps its date.
+	 */
+	public function test_scheduled_gift_keeps_its_date_when_sending_now_fails() {
+		$send_at = time() + 3 * DAY_IN_SECONDS;
+		$gift    = $this->create_undelivered_gift( Gift_Subscriptions::DELIVERY_SCHEDULED, $send_at );
+		Gift_Subscriptions::send_paid_gift_emails( $gift->get_parent_id() );
+		add_filter( 'pre_wp_mail', '__return_false' );
+
+		$this->assertFalse( Gift_Subscriptions::send_now( $gift, $this->giver_id ) );
+		remove_filter( 'pre_wp_mail', '__return_false' );
+
+		$this->assertSame( $send_at, $this->next_action( Gift_Subscriptions::SEND_ACTION, [ $gift->get_id() ] ) );
+		$this->assertSame( Gift_Subscriptions::DELIVERY_SCHEDULED, Gift_Subscriptions::get_delivery( $gift ) );
+		$this->assertContains( 'error', $this->get_notices() );
+	}
+
+	/**
+	 * The giver can send an unopened gift to another address with an account: the gift moves
+	 * to it and is emailed there only, and the earlier link stops working. The account it
+	 * left, which the gift didn't make, is kept.
+	 */
+	public function test_giver_sends_gift_to_another_address() {
+		$other = self::factory()->user->create( [ 'user_email' => 'zz.other@yourgroovydomain.com' ] );
+		$gift  = $this->create_waiting_gift();
+		$this->email_key( $gift );
+		$gift->update_meta_data( Gift_Subscriptions::META_RECIPIENT_EMAIL, 'sam.okafor@yourgroovydomain.com' );
+		$changes = [];
+		$record  = function ( $subscription, $new_id, $old_id ) use ( &$changes ) {
+			$changes[] = [ $new_id, $old_id ];
+		};
+		add_action( 'woocommerce_subscriptions_gifting_recipient_changed', $record, 5, 3 );
+
+		$this->assertTrue( Gift_Subscriptions::change_recipient( $gift, 'zz.other@yourgroovydomain.com', $this->giver_id ) );
+		remove_action( 'woocommerce_subscriptions_gifting_recipient_changed', $record, 5 );
+
+		$this->assertSame( [ [ $other, $this->recipient_id ] ], $changes );
+		$this->assertSame( $other, \Newspack\WooCommerce_Subscriptions_Gifting::get_recipient_id( $gift ) );
+		$this->assertSame( (string) $other, $gift->get_meta( '_recipient_user' ) );
+		$this->assertSame( 'zz.other@yourgroovydomain.com', Gift_Subscriptions::get_gift_email( $gift ) );
+		$this->assertSame( 'zz.other@yourgroovydomain.com', $gift->get_meta( '_recipient_user_email_address' ) );
+		$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_CREATED_ACCOUNT ) );
+		$this->assertSame( [ 'zz.other@yourgroovydomain.com' ], $this->get_last_email_recipients() );
+		$this->assertFalse( Gift_Subscriptions::is_valid_key( $gift, self::KEY ), 'The link sent to the old address stops working.' );
+		$this->assertNotFalse( get_userdata( $this->recipient_id ), 'An account the gift didn’t make is kept.' );
+		$this->assertSame( [], Gift_Subscriptions::get_received_gifts( $this->recipient_id ) );
+		$this->assertSame( 1, (int) $gift->get_meta( Gift_Subscriptions::META_RESENDS ) );
+		$this->assertContains( 'Gift recipient changed from sam.okafor@yourgroovydomain.com to zz.other@yourgroovydomain.com by the giver.', $gift->data['order_notes'] );
+		$this->assertSame( 'success', $this->get_notices()['We emailed the gift to zz.other@yourgroovydomain.com.'] ?? '' );
+	}
+
+	/**
+	 * A gift to an address without an account makes one, and the unused account the gift
+	 * made for the old address is deleted.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_new_address_gets_an_account_and_the_unused_one_goes() {
+		if ( ! function_exists( 'wc_create_new_customer' ) ) {
+			/**
+			 * Stand-in for WooCommerce's customer creation, isolated to this process.
+			 *
+			 * @param string $email    Email.
+			 * @param string $username Username.
+			 * @param string $password Password.
+			 * @return int|WP_Error
+			 */
+			function wc_create_new_customer( $email, $username = '', $password = '' ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Mock WooCommerce function, isolated to a separate test process.
+				return wp_insert_user(
+					[
+						'user_login' => $username ? $username : $email,
+						'user_email' => $email,
+						'user_pass'  => $password ? $password : wp_generate_password(),
+					]
+				);
+			}
+		}
+		$old  = $this->create_unused_gift_account( 'zz.typo@yourgroovydomain.com' );
+		$gift = $this->create_waiting_gift(
+			[
+				'meta' => [
+					Gift_Subscriptions::META_GIFT   => '1',
+					Gift_Subscriptions::META_PAID   => time() - HOUR_IN_SECONDS,
+					Gift_Subscriptions::META_CREATED_ACCOUNT => $old,
+					'_recipient_user'               => (string) $old,
+					'_recipient_user_email_address' => 'zz.typo@yourgroovydomain.com',
+				],
+			]
+		);
+		WCS_Gifting::$recipients[ $gift->get_id() ] = $old;
+
+		$this->assertTrue( Gift_Subscriptions::change_recipient( $gift, 'zz.fixed@yourgroovydomain.com', $this->giver_id ) );
+
+		$new = (int) email_exists( 'zz.fixed@yourgroovydomain.com' );
+		$this->assertGreaterThan( 0, $new );
+		$this->assertSame( $new, \Newspack\WooCommerce_Subscriptions_Gifting::get_recipient_id( $gift ) );
+		$this->assertSame( $new, (int) $gift->get_meta( Gift_Subscriptions::META_CREATED_ACCOUNT ) );
+		$this->assertFalse( get_userdata( $old ), 'The unused account the gift made is deleted.' );
+		$this->assertSame( [ 'zz.fixed@yourgroovydomain.com' ], $this->get_last_email_recipients() );
+	}
+
+	/**
+	 * Only an account the gift made, that nobody signed in to, verified, set a password for,
+	 * announced, ordered with or holds another subscription with, is deleted.
+	 */
+	public function test_only_an_unused_account_the_gift_made_is_deleted() {
+		$gift  = $this->create_waiting_gift();
+		$cases = [
+			'signed in'      => function ( $user_id ) {
+				update_user_meta( $user_id, Gift_Subscriptions::USER_META_SIGNED_IN, time() );
+			},
+			'verified'       => function ( $user_id ) {
+				update_user_meta( $user_id, Reader_Activation::EMAIL_VERIFIED, true );
+			},
+			'has a password' => function ( $user_id ) {
+				delete_user_meta( $user_id, Reader_Activation::WITHOUT_PASSWORD );
+			},
+			'announced'      => function ( $user_id ) {
+				delete_user_meta( $user_id, Gift_Subscriptions::USER_META_UNANNOUNCED );
+			},
+			'has an order'   => function ( $user_id ) {
+				wc_create_order(
+					[
+						'status'      => 'completed',
+						'customer_id' => $user_id,
+						'total'       => 5,
+					]
+				);
+			},
+			'subscribes'     => function ( $user_id ) {
+				$this->create_own_subscription( $user_id );
+			},
+		];
+		$n = 0;
+		foreach ( $cases as $case => $use ) {
+			$user_id = $this->create_unused_gift_account( 'zz.case' . ( ++$n ) . '@yourgroovydomain.com' );
+			$use( $user_id );
+			$this->assertFalse( Gift_Subscriptions::maybe_remove_unused_recipient_account( $user_id, $user_id, $gift ), $case );
+			$this->assertNotFalse( get_userdata( $user_id ), $case );
+		}
+		$unused = $this->create_unused_gift_account( 'zz.unused@yourgroovydomain.com' );
+		$this->assertFalse( Gift_Subscriptions::maybe_remove_unused_recipient_account( $unused, 0, $gift ), 'Not an account the gift made.' );
+		$this->assertTrue( Gift_Subscriptions::maybe_remove_unused_recipient_account( $unused, $unused, $gift ) );
+		$this->assertFalse( get_userdata( $unused ) );
+	}
+
+	/**
+	 * A new address must be valid and new, and can be set only a few times, minutes apart.
+	 * Whether it has an account never changes what the giver is told.
+	 */
+	public function test_new_address_is_checked_without_saying_whether_it_has_an_account() {
+		self::factory()->user->create( [ 'user_email' => 'zz.exists@yourgroovydomain.com' ] );
+		$gift = $this->create_waiting_gift();
+		$gift->update_meta_data( Gift_Subscriptions::META_RECIPIENT_EMAIL, 'sam.okafor@yourgroovydomain.com' );
+		$different = 'Enter a different email address.';
+
+		$this->assertSame( 'Enter a valid email address.', Gift_Subscriptions::get_new_recipient_error( $gift, 'not-an-address', $this->giver_id ) );
+		$this->assertSame( $different, Gift_Subscriptions::get_new_recipient_error( $gift, 'SAM.okafor@yourgroovydomain.com', $this->giver_id ) );
+		$this->assertSame( $different, Gift_Subscriptions::get_new_recipient_error( $gift, 'maya.chen@yourgroovydomain.com', $this->giver_id ), 'Not the giver’s own.' );
+		$this->assertSame( '', Gift_Subscriptions::get_new_recipient_error( $gift, 'zz.exists@yourgroovydomain.com', $this->giver_id ) );
+		$this->assertSame( '', Gift_Subscriptions::get_new_recipient_error( $gift, 'zz.nobody@yourgroovydomain.com', $this->giver_id ) );
+
+		$gift->update_meta_data( Gift_Subscriptions::META_CHANGED, time() - MINUTE_IN_SECONDS );
+		$this->assertSame( 'You changed this gift a few minutes ago. Try again later.', Gift_Subscriptions::get_new_recipient_error( $gift, 'zz.exists@yourgroovydomain.com', $this->giver_id ) );
+		$this->assertFalse( Gift_Subscriptions::change_recipient( $gift, 'zz.exists@yourgroovydomain.com', $this->giver_id ) );
+		$this->assertSame( $this->recipient_id, \Newspack\WooCommerce_Subscriptions_Gifting::get_recipient_id( $gift ) );
+
+		$gift->update_meta_data( Gift_Subscriptions::META_RESENDS, Gift_Subscriptions::RESEND_LIMIT );
+		$this->assertSame( 'You can’t change this gift’s email address again.', Gift_Subscriptions::get_new_recipient_error( $gift, 'zz.exists@yourgroovydomain.com', $this->giver_id ) );
+
+		$this->assertFalse( Gift_Subscriptions::change_recipient( $this->create_waiting_gift(), 'zz.exists@yourgroovydomain.com', $this->recipient_id ), 'Only the giver can.' );
+	}
+
+	/**
+	 * A gift the giver hands over gets a new link for its new address, and no email.
+	 */
+	public function test_handed_over_gift_gets_a_new_link_for_its_new_address() {
+		self::factory()->user->create( [ 'user_email' => 'zz.other@yourgroovydomain.com' ] );
+		$gift = $this->create_undelivered_gift( Gift_Subscriptions::DELIVERY_SELF );
+		Gift_Subscriptions::send_paid_gift_emails( $gift->get_parent_id() );
+		$old_key = (string) $gift->get_meta( Gift_Subscriptions::META_LINK_KEY );
+
+		$this->assertTrue( Gift_Subscriptions::change_recipient( $gift, 'zz.other@yourgroovydomain.com', $this->giver_id ) );
+
+		$new_key = (string) $gift->get_meta( Gift_Subscriptions::META_LINK_KEY );
+		$this->assertNotSame( '', $new_key );
+		$this->assertNotSame( $old_key, $new_key );
+		$this->assertFalse( Gift_Subscriptions::is_valid_key( $gift, $old_key ) );
+		$this->assertTrue( Gift_Subscriptions::is_valid_key( $gift, $new_key ) );
+		$this->assertSame( [], $this->get_last_email_recipients() );
+	}
+
+	/**
+	 * A scheduled gift sent to a new address still waits for its date.
+	 */
+	public function test_scheduled_gift_keeps_its_date_for_a_new_address() {
+		self::factory()->user->create( [ 'user_email' => 'zz.other@yourgroovydomain.com' ] );
+		$send_at = time() + 2 * DAY_IN_SECONDS;
+		$gift    = $this->create_undelivered_gift( Gift_Subscriptions::DELIVERY_SCHEDULED, $send_at );
+		Gift_Subscriptions::send_paid_gift_emails( $gift->get_parent_id() );
+
+		$this->assertTrue( Gift_Subscriptions::change_recipient( $gift, 'zz.other@yourgroovydomain.com', $this->giver_id ) );
+
+		$this->assertSame( [], $this->get_last_email_recipients() );
+		$this->assertSame( $send_at, $this->next_action( Gift_Subscriptions::SEND_ACTION, [ $gift->get_id() ] ) );
+	}
+
+	/**
+	 * Canceling a paid gift refunds it through a gateway that can, cancels it, stops its
+	 * links and reminders, and shows it as canceled to its giver only.
+	 */
+	public function test_canceled_gift_is_refunded_through_the_gateway() {
+		global $wc_mock_refunds, $wc_mock_gateways_by_order;
+		$wc_mock_refunds = [];
+		$gift            = $this->create_waiting_gift();
+		Gift_Subscriptions::send_received_email( $gift );
+		$wc_mock_gateways_by_order[ $gift->get_parent_id() ] = new Mock_Refundable_Gateway();
+
+		$this->assertSame( '', Gift_Subscriptions::cancel_gift( $gift, $this->recipient_id ), 'Only the giver can.' );
+		$this->assertSame( 'refunded', Gift_Subscriptions::cancel_gift( $gift, $this->giver_id ) );
+
+		$this->assertCount( 1, $wc_mock_refunds );
+		$this->assertSame( $gift->get_parent_id(), $wc_mock_refunds[0]['order_id'] );
+		$this->assertEquals( 8, $wc_mock_refunds[0]['amount'] );
+		$this->assertTrue( $wc_mock_refunds[0]['refund_payment'] );
+		$this->assertFalse( $wc_mock_refunds[0]['restock_items'] );
+		$this->assertTrue( $gift->has_status( 'cancelled' ) );
+		$this->assertSame( 'canceled', Gift_Subscriptions::get_giver_state( $gift ) );
+		$this->assertSame( 'Canceled', Gift_Subscriptions::get_state_label( 'canceled' ) );
+		$this->assertSame( '', Gift_Subscriptions::get_state_modifier( 'canceled' ) );
+		$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		foreach ( Gift_Subscriptions::REMINDER_DAYS as $days ) {
+			$this->assertFalse( $this->next_action( Gift_Subscriptions::REMINDER_ACTION, [ $gift->get_id(), $days ] ) );
+		}
+		$this->assertSame( [], Gift_Subscriptions::get_received_gifts( $this->recipient_id ) );
+		$this->assertFalse( My_Account_Gift_Subscriptions::is_listed( $gift, $this->recipient_id ) );
+		$this->assertSame( 'success', $this->get_notices()['Gift canceled. We refunded your payment.'] ?? '' );
+		$wc_mock_gateways_by_order = [];
+	}
+
+	/**
+	 * A gift whose gateway can't refund, or whose refund fails, is canceled and its order
+	 * flagged for a refund by hand until one is recorded.
+	 */
+	public function test_canceled_gift_without_a_gateway_refund_is_flagged() {
+		global $wc_mock_refunds, $wc_mock_refund_result, $wc_mock_gateways_by_order;
+		$wc_mock_refunds = [];
+		$by_hand         = $this->create_waiting_gift();
+
+		$this->assertSame( 'refund-needed', Gift_Subscriptions::cancel_gift( $by_hand, $this->giver_id ) );
+		$order = $by_hand->get_parent();
+		$this->assertSame( [], $wc_mock_refunds );
+		$this->assertSame( 1, (int) $order->get_meta( Gift_Subscriptions::ORDER_META_REFUND ) );
+		$this->assertStringContainsString( 'Refund', end( $order->data['order_notes'] ) );
+		$this->assertSame( 'success', $this->get_notices()['Gift canceled. We’ll refund your payment.'] ?? '' );
+
+		$declined = $this->create_waiting_gift();
+		$wc_mock_gateways_by_order[ $declined->get_parent_id() ] = new Mock_Refundable_Gateway();
+		$wc_mock_refund_result                                   = new WP_Error( 'declined', 'Declined.' );
+		$this->assertSame( 'refund-needed', Gift_Subscriptions::cancel_gift( $declined, $this->giver_id ) );
+		$wc_mock_refund_result     = null;
+		$wc_mock_gateways_by_order = [];
+
+		$this->assertEqualsCanonicalizing( [ $order->get_id(), $declined->get_parent_id() ], Gift_Subscriptions::get_refund_needed_orders() );
+		Gift_Subscriptions::clear_refund_needed( $order->get_id() );
+		$this->assertSame( [ $declined->get_parent_id() ], Gift_Subscriptions::get_refund_needed_orders() );
+	}
+
+	/**
+	 * A free gift cancels with nothing to refund; a started gift can't be canceled.
+	 */
+	public function test_free_gift_cancels_and_a_started_one_cannot() {
+		global $wc_mock_refunds;
+		$wc_mock_refunds = [];
+		$free            = $this->create_waiting_gift();
+		$free->get_parent()->data['total'] = 0;
+		$this->assertSame( 'free', Gift_Subscriptions::cancel_gift( $free, $this->giver_id ) );
+		$this->assertSame( [], $wc_mock_refunds );
+		$this->assertSame( '', (string) $free->get_parent()->get_meta( Gift_Subscriptions::ORDER_META_REFUND ) );
+
+		$this->verify_recipient();
+		$started = $this->create_waiting_gift();
+		Gift_Subscriptions::activate( $started );
+		$this->assertSame( '', Gift_Subscriptions::cancel_gift( $started, $this->giver_id ) );
+		$this->assertFalse( Gift_Subscriptions::change_recipient( $started, 'zz.other@yourgroovydomain.com', $this->giver_id ) );
+		$this->assertFalse( Gift_Subscriptions::send_now( $started, $this->giver_id ) );
+		$this->assertTrue( $started->has_status( 'active' ) );
+	}
+
+	/**
+	 * The link of a canceled gift says it's no longer available.
+	 */
+	public function test_canceled_gift_link_says_it_is_no_longer_available() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift );
+		Gift_Subscriptions::cancel_gift( $gift, $this->giver_id );
+		$GLOBALS['wc_mock_notices'] = [];
+
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		$this->visit_link_without_redirect( $gift );
+
+		$this->assertSame( [ 'This gift is no longer available.' => 'notice' ], $this->get_notices() );
+	}
+
+	/**
+	 * The giver's page of an unopened gift offers to change its address and to cancel it;
+	 * a canceled gift's page says so, offers neither, and its recipient can't see it.
+	 */
+	public function test_giver_page_offers_changes_until_the_gift_is_canceled() {
+		$gift   = $this->create_waiting_gift();
+		$render = function () use ( $gift ) {
+			return $this->capture(
+				function () use ( $gift ) {
+					load_template( NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/gift-subscription.php', false, [ 'subscription' => $gift ] );
+				}
+			);
+		};
+		wp_set_current_user( $this->giver_id );
+		$page = $render();
+		$this->assertStringContainsString( 'data-newspack-gift-modal="change-gift-email-' . $gift->get_id() . '"', $page );
+		$this->assertStringContainsString( 'data-newspack-gift-modal="cancel-gift-' . $gift->get_id() . '"', $page );
+		$this->assertStringContainsString( 'value="change-recipient"', $page );
+		$this->assertStringContainsString( 'name="' . Gift_Subscriptions::FIELD_NEW_EMAIL . '"', $page );
+		$this->assertStringContainsString( 'value="cancel"', $page );
+		$this->assertStringContainsString( 'We’ll refund your payment.', $page );
+
+		Gift_Subscriptions::cancel_gift( $gift, $this->giver_id );
+		$page = $render();
+		$this->assertStringNotContainsString( 'value="cancel"', $page );
+		$this->assertStringNotContainsString( 'change-gift-email-', $page );
+		$this->assertStringContainsString( '>Canceled<', $page );
+
+		wp_set_current_user( $this->recipient_id );
+		$this->assertStringContainsString( 'We couldn’t find this subscription.', $render() );
+	}
+
+	/**
+	 * The giver's forms run only with their nonce, and land back on the gift's page.
+	 */
+	public function test_giver_forms_need_their_nonce() {
+		self::factory()->user->create( [ 'user_email' => 'zz.other@yourgroovydomain.com' ] );
+		$gift = $this->create_waiting_gift();
+		wp_set_current_user( $this->giver_id );
+		$post = function ( string $nonce ) use ( $gift ) {
+			$_POST = [
+				Gift_Subscriptions::FORM_ACTION_FIELD => 'change-recipient',
+				'subscription_id'                     => (string) $gift->get_id(),
+				'_wpnonce'                            => $nonce,
+				Gift_Subscriptions::FIELD_NEW_EMAIL   => 'zz.other@yourgroovydomain.com',
+			];
+			$this->visit_account_page();
+		};
+
+		$post( 'wrong' );
+		$this->assertSame( $this->recipient_id, \Newspack\WooCommerce_Subscriptions_Gifting::get_recipient_id( $gift ) );
+
+		$nonce    = wp_create_nonce( Gift_Subscriptions::FORM_ACTION_FIELD . '_change-recipient_' . $gift->get_id() );
+		$allow    = function ( $hosts ) use ( $gift ) {
+			return array_merge( $hosts, [ (string) wp_parse_url( $gift->get_view_order_url(), PHP_URL_HOST ) ] );
+		};
+		add_filter( 'allowed_redirect_hosts', $allow );
+		$location = $this->get_redirect(
+			function () use ( $post, $nonce ) {
+				$post( $nonce );
+			}
+		);
+		remove_filter( 'allowed_redirect_hosts', $allow );
+		$this->assertSame( $gift->get_view_order_url(), $location );
+		$this->assertSame( 'zz.other@yourgroovydomain.com', Gift_Subscriptions::get_gift_email( $gift ) );
+	}
+
+	/**
+	 * The publisher is told on the dashboard how many canceled gifts need a refund, with a
+	 * link to those orders, and the orders screen lists only them when asked.
+	 */
+	public function test_publisher_is_told_which_canceled_gifts_need_a_refund() {
+		Gift_Subscriptions::cancel_gift( $this->create_waiting_gift(), $this->giver_id );
+		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		get_userdata( $admin )->add_cap( 'manage_woocommerce' );
+		wp_set_current_user( $admin );
+		set_current_screen( 'dashboard' );
+
+		$notice = $this->capture( [ Gift_Subscriptions::class, 'render_refund_notice' ] );
+		$this->assertStringContainsString( '1 canceled gift needs a refund.', $notice );
+		$this->assertStringContainsString( esc_url( Gift_Subscriptions::get_refund_needed_orders_url() ), $notice );
+		$this->assertStringContainsString( Gift_Subscriptions::REFUND_QUERY_ARG . '=1', Gift_Subscriptions::get_refund_needed_orders_url() );
+
+		$this->assertSame( [ 'status' => 'any' ], Gift_Subscriptions::filter_refund_needed_orders( [ 'status' => 'any' ] ) );
+		$_GET[ Gift_Subscriptions::REFUND_QUERY_ARG ] = '1';
+		$args = Gift_Subscriptions::filter_refund_needed_orders( [ 'status' => 'any' ] );
+		$this->assertSame( Gift_Subscriptions::ORDER_META_REFUND, $args['meta_query'][0]['key'] );
+		set_current_screen( 'front' );
 	}
 }

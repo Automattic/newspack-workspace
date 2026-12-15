@@ -1,11 +1,12 @@
 <?php
 /**
  * A gift subscription's page, for the reader who gave it or the reader who
- * received it. Neither can cancel, renew or change a gift, so it has no actions
- * other than starting it, sending its email again or copying the link its giver
- * hands over. Its recipient doesn't see it until it reaches them. The giver sees whether
- * the gift is waiting for payment, was sent, is active or has ended, and once
- * it's opened, when it started and when it ends or ended.
+ * received it. Its recipient can start it. While it's unopened, its giver can send
+ * its email again or now, copy the link they hand over, send it to another address
+ * or cancel it; once it's opened, nobody can cancel, renew or change it. Its recipient
+ * doesn't see it until it reaches them, nor ever once its giver canceled it. The giver
+ * sees whether the gift is waiting for payment, was sent, is active, was canceled or
+ * has ended, and once it's opened, when it started and when it ends or ended.
  *
  * @var array $args {
  *     @type \WC_Subscription $subscription The gift.
@@ -21,7 +22,7 @@ defined( 'ABSPATH' ) || exit;
 $subscription = $args['subscription'];
 $user_id      = get_current_user_id();
 $is_giver     = Gift_Subscriptions::is_giver( $subscription, $user_id );
-if ( ! $is_giver && ! Gift_Subscriptions::is_delivered( $subscription ) ) {
+if ( ! $is_giver && ( ! Gift_Subscriptions::is_delivered( $subscription ) || Gift_Subscriptions::is_canceled_by_giver( $subscription ) ) ) {
 	wc_print_notice( __( 'We couldn’t find this subscription.', 'newspack-plugin' ), 'error' );
 	return;
 }
@@ -54,6 +55,10 @@ if ( $is_giver ) {
 	$send_at = Gift_Subscriptions::get_send_at( $subscription );
 	if ( $send_at ) {
 		$rows[] = [ __( 'Sends on', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $send_at ) ];
+	}
+	$canceled = 'canceled' === $state ? (int) $subscription->get_meta( Gift_Subscriptions::META_CANCELLED ) : 0;
+	if ( $canceled ) {
+		$rows[] = [ __( 'Canceled', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $canceled ) ];
 	}
 	if ( $parent && $paid ) {
 		$payment = sprintf(
@@ -92,7 +97,8 @@ if ( $is_giver && $parent && '' !== My_Account_Invoices::get_row_invoice_url( $p
 	$invoice_action = My_Account_Invoices::add_invoice_action( [], $parent )[ My_Account_Invoices::INVOICE_ENDPOINT ] ?? null;
 }
 
-$badge_modifier = Gift_Subscriptions::get_state_modifier( $state, $is_giver );
+$giver_can_change = $is_giver && Gift_Subscriptions::is_waiting( $subscription );
+$badge_modifier   = Gift_Subscriptions::get_state_modifier( $state, $is_giver );
 $badge_modifier = $badge_modifier ? $badge_modifier : 'secondary';
 ?>
 <header class="newspack-my-account__subscription--header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--justify-between newspack-ui__stack--align-start newspack-ui__stack--gap-4">
@@ -103,9 +109,16 @@ $badge_modifier = $badge_modifier ? $badge_modifier : 'secondary';
 			<span class="newspack-ui__badge newspack-ui__badge--<?php echo esc_attr( $badge_modifier ); ?>"><?php echo esc_html( Gift_Subscriptions::get_state_label( $state, $is_giver ) ); ?></span>
 		</span>
 	</div>
-	<?php if ( $invoice_action ) : ?>
+	<?php if ( $invoice_action || $giver_can_change ) : ?>
 		<div class="newspack-my-account__subscription--actions newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-1">
-			<a class="newspack-ui__button newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-ui__button--outline <?php echo esc_attr( My_Account_Invoices::INVOICE_ENDPOINT ); ?>" href="<?php echo esc_url( $invoice_action['url'] ); ?>" target="_blank" rel="noopener" aria-label="<?php echo esc_attr( $invoice_action['target-aria-label'] ); ?>"><?php echo esc_html( $invoice_action['name'] ); ?></a>
+			<?php if ( $invoice_action ) : ?>
+				<a class="newspack-ui__button newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-ui__button--outline <?php echo esc_attr( My_Account_Invoices::INVOICE_ENDPOINT ); ?>" href="<?php echo esc_url( $invoice_action['url'] ); ?>" target="_blank" rel="noopener" aria-label="<?php echo esc_attr( $invoice_action['target-aria-label'] ); ?>"><?php echo esc_html( $invoice_action['name'] ); ?></a>
+			<?php endif; ?>
+			<?php
+			if ( $giver_can_change ) {
+				My_Account_Gift_Subscriptions::render_giver_menu( $subscription );
+			}
+			?>
 		</div>
 	<?php endif; ?>
 </header>
@@ -140,6 +153,8 @@ if ( $is_giver && 'unpaid' === $state && ! ( $parent && $parent->needs_payment()
 	);
 elseif ( $is_giver && '' !== Gift_Subscriptions::get_gift_link( $subscription ) ) :
 	My_Account_Gift_Subscriptions::render_gift_link_callout( $subscription );
+elseif ( $is_giver && Gift_Subscriptions::get_send_at( $subscription ) ) :
+	My_Account_Gift_Subscriptions::render_scheduled_callout( $subscription );
 elseif ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) && Gift_Subscriptions::is_delivered( $subscription ) && ! Gift_Subscriptions::can_resend( $subscription ) ) :
 	My_Account_Gift_Subscriptions::render_callout( '', Gift_Subscriptions::get_resend_limit_text( $subscription ), '' );
 elseif ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) && Gift_Subscriptions::is_delivered( $subscription ) ) :
@@ -162,6 +177,10 @@ elseif ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) && Gift_Su
 		(string) ob_get_clean()
 	);
 endif;
+
+if ( $giver_can_change ) {
+	My_Account_Gift_Subscriptions::render_giver_dialogs( $subscription );
+}
 
 if ( $is_giver && $subscription->get_parent_id() ) {
 	\wc_get_template(
