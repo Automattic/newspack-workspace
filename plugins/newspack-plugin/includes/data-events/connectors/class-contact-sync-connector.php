@@ -178,12 +178,12 @@ class Contact_Sync_Connector {
 			return;
 		}
 
-		// A gift's recipient holds it like the customer does, unless it was canceled before it
-		// was paid for and so never reached them. A group's members can only gain or lose
+		// A gift's recipient holds it like the customer does once they start it; before that,
+		// syncing them could spoil the surprise. A group's members can only gain or lose
 		// Content Access, and a group can be large.
 		$subscription_id = (int) $data['subscription_id'];
 		$readers         = WooCommerce_Subscriptions::get_subscription_readers( $subscription_id );
-		if ( $readers['recipient'] && $readers['recipient'] !== $readers['purchaser'] && ! Gift_Subscriptions::is_canceled_unpaid( \wcs_get_subscription( $subscription_id ) ) ) {
+		if ( $readers['recipient'] && $readers['recipient'] !== $readers['purchaser'] && ! Gift_Subscriptions::is_unstarted( \wcs_get_subscription( $subscription_id ) ) ) {
 			Contact_Sync::sync_contact(
 				$readers['recipient'],
 				sprintf( 'RAS Gift subscription %d updated. Status changed from %s to %s', $subscription_id, $data['status_before'], $data['status_after'] )
@@ -245,13 +245,17 @@ class Contact_Sync_Connector {
 
 	/**
 	 * Sync the readers a gift or group moved. A group's members only when Content
-	 * Access is sent: it holds the only fields of theirs a toggle changes.
+	 * Access is sent: it holds the only fields of theirs a toggle changes. Not the
+	 * recipients of a gift that hasn't started, which counts for no one yet.
 	 *
 	 * @param int[]            $user_ids        Readers who may have gained or lost the subscription.
 	 * @param \WC_Subscription $subscription    The subscription.
 	 * @param bool             $is_group_toggle Whether a group was turned on or off.
 	 */
 	public static function subscription_readers_changed( $user_ids, $subscription, $is_group_toggle = false ) {
+		if ( ! $is_group_toggle && Gift_Subscriptions::is_unstarted( $subscription ) ) {
+			return;
+		}
 		if ( ! $is_group_toggle || self::is_content_access_pushed() ) {
 			self::schedule_syncs( (array) $user_ids, sprintf( 'RAS Subscription %d readers changed', $subscription->get_id() ) );
 		}

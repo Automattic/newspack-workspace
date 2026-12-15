@@ -195,8 +195,8 @@ class Subscription extends Contact_Metadata {
 	 * Whether the given subscription is relevant to this metadata class.
 	 *
 	 * For Subscription, only non-donation subscriptions are relevant. A gift the reader
-	 * gave is the recipient's, not theirs, and a gift canceled before it was paid for
-	 * never reached anyone. Override in Donation class to invert the filter.
+	 * gave is the recipient's, not theirs, and a gift counts for its recipient only once
+	 * they start it. Override in Donation class to invert the filter.
 	 *
 	 * @param \WC_Subscription $subscription Subscription object.
 	 *
@@ -204,7 +204,7 @@ class Subscription extends Contact_Metadata {
 	 */
 	protected function is_relevant_subscription( $subscription ) {
 		if ( class_exists( Gift_Subscriptions::class ) && Gift_Subscriptions::is_gift( $subscription ) ) {
-			if ( Gift_Subscriptions::is_canceled_unpaid( $subscription ) || Gift_Subscriptions::is_canceled_by_giver( $subscription ) || Gift_Subscriptions::is_giver( $subscription, (int) $this->user->ID ) ) {
+			if ( Gift_Subscriptions::is_unstarted( $subscription ) || Gift_Subscriptions::is_giver( $subscription, (int) $this->user->ID ) ) {
 				return false;
 			}
 		}

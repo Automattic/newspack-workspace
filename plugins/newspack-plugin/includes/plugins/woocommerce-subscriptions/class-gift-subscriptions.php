@@ -1389,6 +1389,18 @@ final class Gift_Subscriptions {
 	}
 
 	/**
+	 * Whether a gift hasn't been started by its recipient, delivered to them or not. Until
+	 * it starts, nothing about it reaches the recipient's contact in the ESP, where a
+	 * campaign could spoil a gift that's still a surprise.
+	 *
+	 * @param \WC_Subscription|mixed $subscription Subscription.
+	 * @return bool
+	 */
+	public static function is_unstarted( $subscription ): bool {
+		return self::is_gift( $subscription ) && ! $subscription->get_meta( self::META_OPENED );
+	}
+
+	/**
 	 * Whether a gift's giver canceled it before it was opened. Its recipient never sees it.
 	 *
 	 * @param \WC_Subscription|mixed $subscription Subscription.

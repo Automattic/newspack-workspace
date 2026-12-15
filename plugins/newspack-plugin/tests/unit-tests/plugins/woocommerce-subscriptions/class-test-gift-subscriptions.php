@@ -6804,4 +6804,77 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		remove_filter( 'newspack_reader_activation_is_syncing_allowed', '__return_true' );
 		remove_filter( 'newspack_esp_sync_contact', $keep );
 	}
+
+	/**
+	 * A gift the recipient hasn't started adds nothing to their contact, whether it's
+	 * waiting for its send date or already in their inbox: a status such as pending could
+	 * put them in a campaign that spoils the surprise. Once started, it counts.
+	 */
+	public function test_unstarted_gift_stays_out_of_the_recipient_contact() {
+		$this->create_waiting_gift(
+			[
+				'meta' => [
+					Gift_Subscriptions::META_GIFT     => '1',
+					Gift_Subscriptions::META_PAID     => time() - HOUR_IN_SECONDS,
+					Gift_Subscriptions::META_DELIVERY => Gift_Subscriptions::DELIVERY_SCHEDULED,
+					Gift_Subscriptions::META_SEND_AT  => time() + WEEK_IN_SECONDS,
+					'_recipient_user'                 => (string) $this->recipient_id,
+				],
+			]
+		);
+		$this->create_waiting_gift();
+		$metadata = ( new Subscription_Metadata( $this->recipient_id ) )->get_metadata();
+		$this->assertSame( '', $metadata['Subscriber_Status'] );
+		$this->assertSame( 0, $metadata['Active_Subscription_Count'] );
+		$this->assertSame( '', $metadata['Subscription_Product_Name'] );
+		$this->assertSame( '', $metadata['Subscription_Start_Date'] );
+
+		$this->create_opened_gift( time() + MONTH_IN_SECONDS );
+		$this->assertSame( 'active', ( new Subscription_Metadata( $this->recipient_id ) )->get_metadata()['Subscriber_Status'] );
+	}
+
+	/**
+	 * Nothing that happens to a gift before its recipient starts it syncs their contact,
+	 * so the ESP doesn't hear about them, or create a contact for them, ahead of the gift.
+	 */
+	public function test_unstarted_gift_doesnt_sync_its_recipient() {
+		$synced = [];
+		$keep   = function ( $contact ) use ( &$synced ) {
+			$synced[] = $contact['email'];
+			return $contact;
+		};
+		add_filter( 'newspack_reader_activation_is_syncing_allowed', '__return_true' );
+		add_filter( 'newspack_esp_sync_contact', $keep );
+
+		$waiting = $this->create_waiting_gift();
+		Contact_Sync_Connector::subscription_updated(
+			time(),
+			[
+				'subscription_id' => $waiting->get_id(),
+				'status_before'   => 'pending',
+				'status_after'    => 'cancelled',
+			],
+			null
+		);
+		$this->assertNotContains( 'sam.okafor@yourgroovydomain.com', $synced );
+
+		$scheduled = function (): array {
+			$actions = as_get_scheduled_actions(
+				[
+					'hook'     => 'newspack_scheduled_esp_sync',
+					'status'   => \ActionScheduler_Store::STATUS_PENDING,
+					'per_page' => 100,
+				]
+			);
+			return array_map( fn( $action ) => (int) $action->get_args()[0], array_values( $actions ) );
+		};
+		Contact_Sync_Connector::subscription_readers_changed( [ $this->recipient_id ], $waiting );
+		$this->assertNotContains( $this->recipient_id, $scheduled() );
+
+		Contact_Sync_Connector::subscription_readers_changed( [ $this->recipient_id ], $this->create_opened_gift( time() + MONTH_IN_SECONDS ) );
+		$this->assertContains( $this->recipient_id, $scheduled() );
+
+		remove_filter( 'newspack_reader_activation_is_syncing_allowed', '__return_true' );
+		remove_filter( 'newspack_esp_sync_contact', $keep );
+	}
 }
