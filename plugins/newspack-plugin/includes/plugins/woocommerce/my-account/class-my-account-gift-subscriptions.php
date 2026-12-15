@@ -195,29 +195,6 @@ final class My_Account_Gift_Subscriptions {
 	}
 
 	/**
-	 * A box with text on one side and an action on the other.
-	 *
-	 * @param string $title  Title, if any.
-	 * @param string $text   Text.
-	 * @param string $action Markup of the action, escaped.
-	 */
-	public static function render_callout( string $title, string $text, string $action ): void {
-		?>
-		<div class="newspack-ui__box newspack-my-account__gift-callout">
-			<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--gap-4 newspack-ui__stack--align-center newspack-ui__stack--justify-between">
-				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
-					<?php if ( $title ) : ?>
-						<strong class="newspack-ui__font--bold"><?php echo esc_html( $title ); ?></strong>
-					<?php endif; ?>
-					<p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--0"><?php echo esc_html( $text ); ?></p>
-				</div>
-				<?php echo $action; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the callers. ?>
-			</div>
-		</div>
-		<?php
-	}
-
-	/**
 	 * For the giver who hands a gift over themselves: the link to give, a button that
 	 * copies it, and one that has the gift emailed instead. A read-only field shows the
 	 * link when the browser can't copy it.
@@ -239,11 +216,11 @@ final class My_Account_Gift_Subscriptions {
 				data-copied-text="<?php esc_attr_e( 'Link copied.', 'newspack-plugin' ); ?>"
 				data-copy-failed-text="<?php esc_attr_e( 'We couldn’t copy the link. Copy it from the box below.', 'newspack-plugin' ); ?>"
 			><?php esc_html_e( 'Copy gift link', 'newspack-plugin' ); ?></button>
-			<?php echo self::get_button( __( 'Send by email instead', 'newspack-plugin' ), 'ghost', [ 'data-newspack-gift-modal' => 'send-gift-email-' . $subscription->get_id() ] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped as it was built. ?>
+			<?php echo My_Account_UI_V1::get_modal_button( __( 'Send by email instead', 'newspack-plugin' ), 'ghost', 'send-gift-email-' . $subscription->get_id() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped as it was built. ?>
 			<div class="newspack-my-account__gift-link-fallback" hidden><input type="text" readonly aria-label="<?php esc_attr_e( 'Gift link', 'newspack-plugin' ); ?>"></div>
 		</div>
 		<?php
-		self::render_callout(
+		My_Account_UI_V1::render_callout(
 			'',
 			sprintf(
 				/* translators: 1: first name of the person the gift is for, 2: their email address. */
@@ -314,8 +291,8 @@ final class My_Account_Gift_Subscriptions {
 			</button>
 			<div class="newspack-ui__dropdown__content">
 				<ul>
-					<li><button type="button" class="newspack-ui__button newspack-ui__button--ghost" aria-haspopup="dialog" data-newspack-gift-modal="change-gift-email-<?php echo esc_attr( $id ); ?>"><?php esc_html_e( 'Change email address', 'newspack-plugin' ); ?></button></li>
-					<li><button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--destructive" aria-haspopup="dialog" data-newspack-gift-modal="cancel-gift-<?php echo esc_attr( $id ); ?>"><?php esc_html_e( 'Cancel gift', 'newspack-plugin' ); ?></button></li>
+					<li><button type="button" class="newspack-ui__button newspack-ui__button--ghost" aria-haspopup="dialog" data-newspack-my-account-modal="change-gift-email-<?php echo esc_attr( $id ); ?>"><?php esc_html_e( 'Change email address', 'newspack-plugin' ); ?></button></li>
+					<li><button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--destructive" aria-haspopup="dialog" data-newspack-my-account-modal="cancel-gift-<?php echo esc_attr( $id ); ?>"><?php esc_html_e( 'Cancel gift', 'newspack-plugin' ); ?></button></li>
 				</ul>
 			</div>
 		</div>
@@ -421,7 +398,7 @@ final class My_Account_Gift_Subscriptions {
 			self::get_giver_action_fields( $subscription, 'send-now' ),
 			esc_html__( 'Send now', 'newspack-plugin' )
 		);
-		self::render_callout(
+		My_Account_UI_V1::render_callout(
 			'',
 			sprintf(
 				/* translators: 1: first name of the person the gift is for, 2: date the gift is emailed. */
@@ -431,22 +408,6 @@ final class My_Account_Gift_Subscriptions {
 			),
 			$action
 		);
-	}
-
-	/**
-	 * Markup of a button that opens a dialog.
-	 *
-	 * @param string $label   Label.
-	 * @param string $variant Button variant.
-	 * @param array  $attrs   Extra attributes.
-	 * @return string
-	 */
-	public static function get_button( string $label, string $variant, array $attrs = [] ): string {
-		$attributes = '';
-		foreach ( $attrs as $name => $value ) {
-			$attributes .= ' ' . esc_attr( $name ) . '="' . esc_attr( $value ) . '"';
-		}
-		return '<button type="button" class="newspack-ui__button newspack-ui__button--' . esc_attr( $variant ) . ' newspack-ui__button--small newspack-ui__button--medium-on-mobile" aria-haspopup="dialog"' . $attributes . '>' . esc_html( $label ) . '</button>';
 	}
 
 	/**
@@ -478,10 +439,10 @@ final class My_Account_Gift_Subscriptions {
 		if ( $can_give ) {
 			\Newspack_Blocks\Modal_Checkout::enqueue_modal();
 			echo '<h2>' . esc_html__( 'Give a subscription', 'newspack-plugin' ) . '</h2>';
-			self::render_callout(
+			My_Account_UI_V1::render_callout(
 				'',
 				Gift_Subscriptions::get_description_text(),
-				self::get_button( __( 'Choose a plan', 'newspack-plugin' ), 'outline', [ 'data-newspack-gift-modal' => self::PICKER_ID ] )
+				My_Account_UI_V1::get_modal_button( __( 'Choose a plan', 'newspack-plugin' ), 'outline', self::PICKER_ID )
 			);
 			self::render_given_table( $given, false );
 			\add_action(
@@ -655,12 +616,12 @@ final class My_Account_Gift_Subscriptions {
 	 */
 	public static function render_waiting_callout( \WC_Subscription $subscription ): void {
 		$modal_id = 'confirm-start-gift-' . $subscription->get_id();
-		self::render_callout(
+		My_Account_UI_V1::render_callout(
 			/* translators: %s: name of the reader who gave the gift. */
 			sprintf( __( 'A gift from %s is waiting', 'newspack-plugin' ), Gift_Subscriptions::get_giver_name( $subscription ) ),
 			/* translators: %s: what the gift is, such as "1 month of Digital access". */
 			sprintf( __( '%s. Start it whenever you like.', 'newspack-plugin' ), Gift_Subscriptions::get_description( $subscription ) ),
-			self::get_button( __( 'Start gift', 'newspack-plugin' ), 'primary', [ 'data-newspack-gift-modal' => $modal_id ] )
+			My_Account_UI_V1::get_modal_button( __( 'Start gift', 'newspack-plugin' ), 'primary', $modal_id )
 		);
 		$end = Gift_Subscriptions::get_end_time( $subscription, time() );
 		ob_start();

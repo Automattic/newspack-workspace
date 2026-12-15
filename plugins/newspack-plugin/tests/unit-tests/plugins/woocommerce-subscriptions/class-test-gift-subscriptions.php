@@ -3851,9 +3851,9 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$html = $this->capture( fn() => My_Account_Gift_Subscriptions::render_waiting_callout( $gift ) );
 
-		$this->assertStringContainsString( 'newspack-my-account__gift-callout', $html );
+		$this->assertStringContainsString( 'newspack-my-account__callout', $html );
 		$this->assertStringNotContainsString( 'newspack-ui__box--large', $html );
-		$this->assertMatchesRegularExpression( '/<button[^>]*newspack-ui__button--small[^>]*data-newspack-gift-modal=/', $html );
+		$this->assertMatchesRegularExpression( '/<button[^>]*newspack-ui__button--small[^>]*data-newspack-my-account-modal=/', $html );
 	}
 
 	/**
@@ -3955,7 +3955,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertSame( 1, preg_match( '/<section class="[^"]*newspack-my-account__subscriptions--give">(.*?)<\/section>/s', $html, $section ), 'One section holds both.' );
 		$give    = strpos( $section[1], '<h2>Give a subscription</h2>' );
-		$callout = strpos( $section[1], 'newspack-my-account__gift-callout' );
+		$callout = strpos( $section[1], 'newspack-my-account__callout' );
 		$table   = strpos( $section[1], 'woocommerce-orders-table--gifts' );
 		$this->assertNotFalse( $give, 'The Give heading shows.' );
 		$this->assertNotFalse( $table, 'The gifts given show.' );
@@ -4031,7 +4031,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$html = $this->capture( fn() => wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] ) );
 
 		$this->assertStringContainsString( '<h2>Give a subscription</h2>', $html );
-		$this->assertStringContainsString( 'newspack-my-account__gift-callout', $html );
+		$this->assertStringContainsString( 'newspack-my-account__callout', $html );
 		$this->assertStringNotContainsString( 'woocommerce-orders-table--gifts', $html );
 		$this->assertStringNotContainsString( 'Gifts you’ve given', $html );
 	}
@@ -4062,7 +4062,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertTrue( My_Account_Gift_Subscriptions::can_give( $this->recipient_id ) );
 		$this->assertStringContainsString( '<h2>Give a subscription</h2>', $page );
-		$this->assertStringContainsString( 'data-newspack-gift-modal="' . My_Account_Gift_Subscriptions::PICKER_ID . '"', $page );
+		$this->assertStringContainsString( 'data-newspack-my-account-modal="' . My_Account_Gift_Subscriptions::PICKER_ID . '"', $page );
 
 		$reader = self::factory()->user->create( [ 'role' => 'subscriber' ] );
 		wp_set_current_user( $reader );
@@ -4121,7 +4121,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertTrue( My_Account_Gift_Subscriptions::can_give( $this->giver_id ) );
 		$this->assertStringContainsString( '<h2>Give a subscription</h2>', $page );
-		$this->assertStringContainsString( 'data-newspack-gift-modal="' . My_Account_Gift_Subscriptions::PICKER_ID . '"', $page );
+		$this->assertStringContainsString( 'data-newspack-my-account-modal="' . My_Account_Gift_Subscriptions::PICKER_ID . '"', $page );
 		$this->assertTrue( has_action( 'wp_footer' ), 'The plan picker follows in the footer.' );
 		$this->assertStringContainsString( 'woocommerce-orders-table--gifts', $page );
 
@@ -4143,7 +4143,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$html = $this->capture( fn() => wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] ) );
 
 		$this->assertStringNotContainsString( 'Give a subscription', $html );
-		$this->assertStringNotContainsString( 'data-newspack-gift-modal="' . My_Account_Gift_Subscriptions::PICKER_ID . '"', $html );
+		$this->assertStringNotContainsString( 'data-newspack-my-account-modal="' . My_Account_Gift_Subscriptions::PICKER_ID . '"', $html );
 		$this->assertStringContainsString( '<h2 id="newspack-my-account__gifts-given-heading">Gifts you’ve given</h2>', $html );
 		$this->assertStringContainsString( 'aria-labelledby="newspack-my-account__gifts-given-heading"', $html );
 		$this->assertStringNotContainsString( '<caption', $html );
@@ -6322,8 +6322,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		};
 		wp_set_current_user( $this->giver_id );
 		$page = $render();
-		$this->assertStringContainsString( 'data-newspack-gift-modal="change-gift-email-' . $gift->get_id() . '"', $page );
-		$this->assertStringContainsString( 'data-newspack-gift-modal="cancel-gift-' . $gift->get_id() . '"', $page );
+		$this->assertStringContainsString( 'data-newspack-my-account-modal="change-gift-email-' . $gift->get_id() . '"', $page );
+		$this->assertStringContainsString( 'data-newspack-my-account-modal="cancel-gift-' . $gift->get_id() . '"', $page );
 		$this->assertStringContainsString( 'value="change-recipient"', $page );
 		$this->assertStringContainsString( 'name="' . Gift_Subscriptions::FIELD_NEW_EMAIL . '"', $page );
 		$this->assertStringContainsString( 'value="cancel"', $page );
@@ -7056,7 +7056,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( '<h2>Subscribe</h2>', $page );
 		$this->assertStringContainsString( 'You don’t have a subscription yet.', $page );
-		$this->assertStringContainsString( 'data-newspack-gift-modal="' . My_Account_Subscriptions::SUBSCRIBE_PICKER_ID . '"', $page );
+		$this->assertStringContainsString( 'data-newspack-my-account-modal="' . My_Account_Subscriptions::SUBSCRIBE_PICKER_ID . '"', $page );
 		$this->assertLessThan( strpos( $page, '<h2>Give a subscription</h2>' ), strpos( $page, '<h2>Subscribe</h2>' ) );
 		$this->assertStringNotContainsString( 'Browse products', $page );
 

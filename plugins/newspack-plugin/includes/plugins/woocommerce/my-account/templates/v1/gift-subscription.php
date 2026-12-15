@@ -145,7 +145,7 @@ if ( ! $is_giver && Gift_Subscriptions::is_waiting( $subscription ) ) {
 
 <?php
 if ( $is_giver && 'unpaid' === $state && ! ( $parent && $parent->needs_payment() ) ) :
-	My_Account_Gift_Subscriptions::render_callout(
+	My_Account_UI_V1::render_callout(
 		'',
 		/* translators: %s: email address the gift is for. */
 		sprintf( __( 'We’ll email %s a link to their gift once your payment goes through.', 'newspack-plugin' ), Gift_Subscriptions::get_gift_email( $subscription ) ),
@@ -156,7 +156,7 @@ elseif ( $is_giver && '' !== Gift_Subscriptions::get_gift_link( $subscription ) 
 elseif ( $is_giver && Gift_Subscriptions::get_send_at( $subscription ) ) :
 	My_Account_Gift_Subscriptions::render_scheduled_callout( $subscription );
 elseif ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) && Gift_Subscriptions::is_delivered( $subscription ) && ! Gift_Subscriptions::can_resend( $subscription ) ) :
-	My_Account_Gift_Subscriptions::render_callout( '', Gift_Subscriptions::get_resend_limit_text( $subscription ), '' );
+	My_Account_UI_V1::render_callout( '', Gift_Subscriptions::get_resend_limit_text( $subscription ), '' );
 elseif ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) && Gift_Subscriptions::is_delivered( $subscription ) ) :
 	ob_start();
 	?>
@@ -167,7 +167,7 @@ elseif ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) && Gift_Su
 		<button type="submit" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile"><?php esc_html_e( 'Resend email', 'newspack-plugin' ); ?></button>
 	</form>
 	<?php
-	My_Account_Gift_Subscriptions::render_callout(
+	My_Account_UI_V1::render_callout(
 		'',
 		sprintf(
 			/* translators: %s: first name of the person the gift is for. */

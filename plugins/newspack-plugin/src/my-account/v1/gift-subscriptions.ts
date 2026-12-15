@@ -1,9 +1,8 @@
 /**
- * Open the gift plan picker and the "Start gift" confirmation, and the checkout behind a
- * gift recipient's Subscribe button, which the link in the gift's ending email opens. A
- * recipient sent to sign in from the gift link lands with that confirmation open. Also
- * refreshes the Give section behind the gift confirmation once a gift checkout completes,
- * and copies the link a giver hands over themselves.
+ * Open the checkout behind a gift recipient's Subscribe button, which the link in the gift's
+ * ending email opens, and the "Start gift" confirmation a recipient sent to sign in from the
+ * gift link lands with. Also refreshes the Give section behind the gift confirmation once a
+ * gift checkout completes, and copies the link a giver hands over themselves.
  */
 
 /**
@@ -11,6 +10,7 @@
  */
 import { domReady } from '../../utils';
 import { registerModalCheckoutButton } from './utils';
+import { getModalTrigger } from './modal-triggers';
 
 const SUBSCRIBE_QUERY_ARG = 'newspack_gift_subscribe';
 const START_QUERY_ARG = 'newspack_gift_start';
@@ -98,18 +98,7 @@ domReady( () => {
 		if ( copyButton ) {
 			event.preventDefault();
 			copyGiftLink( copyButton );
-			return;
 		}
-		const trigger = ( event.target as Element | null )?.closest< HTMLElement >( '[data-newspack-gift-modal]' );
-		if ( ! trigger ) {
-			return;
-		}
-		const modal = document.getElementById( `newspack-my-account__${ trigger.dataset.newspackGiftModal }` );
-		if ( ! modal ) {
-			return;
-		}
-		event.preventDefault();
-		modal.setAttribute( 'data-state', 'open' );
 	} );
 
 	document.addEventListener(
@@ -141,6 +130,6 @@ domReady( () => {
 	if ( subscribe ) {
 		subscribeButtons[ 0 ]?.click();
 	} else if ( startGift && /^\d+$/.test( startGift ) ) {
-		document.querySelector< HTMLElement >( `[data-newspack-gift-modal="confirm-start-gift-${ startGift }"]` )?.click();
+		getModalTrigger( `confirm-start-gift-${ startGift }` )?.click();
 	}
 } );

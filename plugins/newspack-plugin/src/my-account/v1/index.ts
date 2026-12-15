@@ -6,6 +6,7 @@
  * Internal dependencies.
  */
 import './global';
+import './modal-triggers';
 import './account-settings';
 import './avatar';
 import './subscriptions';

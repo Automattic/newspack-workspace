@@ -108,10 +108,10 @@ class My_Account_Subscriptions {
 		\Newspack_Blocks\Modal_Checkout::enqueue_modal();
 		echo '<section class="newspack-my-account__subscriptions newspack-my-account__subscriptions--subscribe">';
 		echo '<h2>' . esc_html__( 'Subscribe', 'newspack-plugin' ) . '</h2>';
-		My_Account_Gift_Subscriptions::render_callout(
+		My_Account_UI_V1::render_callout(
 			'',
 			__( 'You don’t have a subscription yet.', 'newspack-plugin' ),
-			My_Account_Gift_Subscriptions::get_button( __( 'See plans', 'newspack-plugin' ), 'primary', [ 'data-newspack-gift-modal' => self::SUBSCRIBE_PICKER_ID ] )
+			My_Account_UI_V1::get_modal_button( __( 'See plans', 'newspack-plugin' ), 'primary', self::SUBSCRIBE_PICKER_ID )
 		);
 		echo '</section>';
 		\add_action( 'wp_footer', [ __CLASS__, 'render_subscribe_picker' ] );

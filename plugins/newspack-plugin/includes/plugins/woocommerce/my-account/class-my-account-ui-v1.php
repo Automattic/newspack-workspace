@@ -1864,6 +1864,42 @@ class My_Account_UI_V1 {
 	}
 
 	/**
+	 * A box with text on one side and an action on the other.
+	 *
+	 * @param string $title  Title, if any.
+	 * @param string $text   Text.
+	 * @param string $action Markup of the action, escaped.
+	 */
+	public static function render_callout( string $title, string $text, string $action ): void {
+		?>
+		<div class="newspack-ui__box newspack-my-account__callout">
+			<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--gap-4 newspack-ui__stack--align-center newspack-ui__stack--justify-between">
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+					<?php if ( $title ) : ?>
+						<strong class="newspack-ui__font--bold"><?php echo esc_html( $title ); ?></strong>
+					<?php endif; ?>
+					<p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--0"><?php echo esc_html( $text ); ?></p>
+				</div>
+				<?php echo $action; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the callers. ?>
+			</div>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Markup of a button that opens a My Account dialog, the one with the ID
+	 * `newspack-my-account__{$modal_id}`.
+	 *
+	 * @param string $label    Label.
+	 * @param string $variant  Button variant.
+	 * @param string $modal_id ID of the dialog, without its `newspack-my-account__` prefix.
+	 * @return string
+	 */
+	public static function get_modal_button( string $label, string $variant, string $modal_id ): string {
+		return '<button type="button" class="newspack-ui__button newspack-ui__button--' . esc_attr( $variant ) . ' newspack-ui__button--small newspack-ui__button--medium-on-mobile" aria-haspopup="dialog" data-newspack-my-account-modal="' . esc_attr( $modal_id ) . '">' . esc_html( $label ) . '</button>';
+	}
+
+	/**
 	 * Print a status: its decorative icon, then its label.
 	 *
 	 * @param string $modifier The `newspack-ui__status` modifier, or an empty string for neutral.

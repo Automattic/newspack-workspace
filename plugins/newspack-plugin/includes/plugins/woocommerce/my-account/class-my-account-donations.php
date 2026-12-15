@@ -243,7 +243,7 @@ class My_Account_Donations {
 			);
 		}
 		echo '<section class="newspack-my-account__donations newspack-my-account__donations--empty">';
-		My_Account_Gift_Subscriptions::render_callout( '', __( 'You haven’t made a donation yet.', 'newspack-plugin' ), $action );
+		My_Account_UI_V1::render_callout( '', __( 'You haven’t made a donation yet.', 'newspack-plugin' ), $action );
 		echo '</section>';
 	}
 
