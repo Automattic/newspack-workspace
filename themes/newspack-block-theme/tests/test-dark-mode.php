@@ -275,7 +275,7 @@ class Test_Dark_Mode extends WP_UnitTestCase {
 		$file  = get_parent_theme_file_path( 'dist/editor.asset.php' );
 		$asset = is_readable( $file ) ? require $file : [];
 		$this->assertSame( [], array_diff( array_merge( [ 'wp-blocks', 'wp-dom' ], $asset['dependencies'] ?? [] ), $script->deps ) );
-		$this->assertNotEmpty( $script->ver );
+		$this->assertSame( $asset['version'] ?? wp_get_theme( get_template() )->get( 'Version' ), $script->ver );
 	}
 
 	/**
