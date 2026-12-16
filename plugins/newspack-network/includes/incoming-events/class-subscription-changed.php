@@ -127,16 +127,6 @@ class Subscription_Changed extends Woo_Item_Changed {
 	}
 
 	/**
-	 * The email of the reader the subscription belonged to before it moved to this
-	 * event's reader, or an empty string when it didn't move.
-	 *
-	 * @return string
-	 */
-	public function get_previous_email(): string {
-		return (string) ( $this->data->previous_email ?? '' );
-	}
-
-	/**
 	 * Removes the subscription from the record of the reader it moved away from, so
 	 * it stops granting them access here. Their records of other subscriptions stay.
 	 *

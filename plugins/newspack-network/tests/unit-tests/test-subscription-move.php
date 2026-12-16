@@ -6,8 +6,12 @@
  */
 
 use Newspack_Network\Hub\Node;
+use Newspack_Network\Hub\Nodes;
+use Newspack_Network\Hub\Stores\Event_Log_Items\Order_Changed as Order_Changed_Log_Item;
 use Newspack_Network\Hub\Stores\Event_Log_Items\Subscription_Changed as Subscription_Changed_Log_Item;
+use Newspack_Network\Hub\Stores\Orders;
 use Newspack_Network\Hub\Stores\Subscriptions;
+use Newspack_Network\Incoming_Events\Order_Changed;
 use Newspack_Network\Incoming_Events\Subscription_Changed;
 use Newspack_Network\Woocommerce\Events;
 
@@ -16,14 +20,14 @@ require_once dirname( __DIR__ ) . '/mocks/class-newspack-network-test-comp-order
 /**
  * A subscription moved to another customer changes no status. The site it moved on
  * tells the others, and they move their record of it from the previous reader to the
- * new one.
+ * new one. Its unpaid renewal orders move with it.
  */
 class TestSubscriptionMove extends WP_UnitTestCase {
 
 	const SITE = 'https://a.example.test';
 
 	/**
-	 * A subscription as WooCommerce holds it during a save: the customer last saved,
+	 * A subscription or order as WooCommerce holds it during a save: the customer last saved,
 	 * and a pending change to another customer when $new_customer_id is given.
 	 *
 	 * @param int      $saved_customer_id Customer ID as last saved, 0 for a guest.
@@ -114,8 +118,22 @@ class TestSubscriptionMove extends WP_UnitTestCase {
 	 * @return Subscription_Changed
 	 */
 	private function incoming( $email, $extra = [], $id = 42 ) {
-		return new Subscription_Changed(
-			self::SITE,
+		return $this->incoming_as( Subscription_Changed::class, $email, $extra, $id );
+	}
+
+	/**
+	 * A subscription or order event from another site.
+	 *
+	 * @param string $event_class Incoming event class.
+	 * @param string $email       Reader email.
+	 * @param array  $extra       Fields added to the event.
+	 * @param int    $id          Item ID.
+	 * @param string $site        Sending site.
+	 * @return Subscription_Changed|Order_Changed
+	 */
+	private function incoming_as( $event_class, $email, $extra = [], $id = 42, $site = self::SITE ) {
+		return new $event_class(
+			$site,
 			[
 				'email'         => $email,
 				'id'            => $id,
@@ -154,6 +172,13 @@ class TestSubscriptionMove extends WP_UnitTestCase {
 
 		$this->assertSame( 'guest-billing@example.test', $this->save( $this->subscription( 0, $to ) )['previous_email'] );
 		$this->assertNull( $this->save( $this->subscription( 0 ) ) );
+
+		$order = $this->subscription( $from, $to );
+		Events::note_customer_change( $order );
+		$order_event = Events::take_order_customer_change_event( $order );
+		$this->assertSame( 'to@example.test', $order_event['email'] );
+		$this->assertSame( 'from@example.test', $order_event['previous_email'] );
+		$this->assertArrayNotHasKey( 'products', $order_event );
 	}
 
 	/**
@@ -173,15 +198,33 @@ class TestSubscriptionMove extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The hub's list of network subscriptions names the new reader after a move.
+	 * The hub stores that list network items.
+	 *
+	 * @return array
 	 */
-	public function test_move_names_the_new_reader_in_the_hub_list() {
+	public function hub_stores() {
+		return [
+			'subscriptions' => [ Subscriptions::class, Subscription_Changed::class ],
+			'orders'        => [ Orders::class, Order_Changed::class ],
+		];
+	}
+
+	/**
+	 * The hub's lists of network subscriptions and orders name the new reader after a move.
+	 *
+	 * @dataProvider hub_stores
+	 *
+	 * @param string $store       Hub store class.
+	 * @param string $event_class Incoming event class.
+	 */
+	public function test_move_names_the_new_reader_in_the_hub_list( $store, $event_class ) {
 		self::factory()->user->create( [ 'user_email' => 'from@example.test' ] );
 		$to = self::factory()->user->create( [ 'user_email' => 'to@example.test' ] );
 
-		$post_id = Subscriptions::persist( $this->incoming( 'from@example.test' ) );
-		Subscriptions::persist(
-			$this->incoming(
+		$post_id = $store::persist( $this->incoming_as( $event_class, 'from@example.test' ) );
+		$store::persist(
+			$this->incoming_as(
+				$event_class,
 				'to@example.test',
 				[
 					'previous_email' => 'from@example.test',
@@ -196,10 +239,29 @@ class TestSubscriptionMove extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Two sites can hold a subscription with the same ID. The hub lists each apart, so a
+	 * move on one site leaves the other site's entry alone.
+	 */
+	public function test_items_from_different_sites_stay_apart() {
+		foreach ( [ self::SITE, 'https://b.example.test' ] as $node_url ) {
+			$node = self::factory()->post->create( [ 'post_type' => Nodes::POST_TYPE_SLUG ] );
+			update_post_meta( $node, 'node-url', $node_url );
+		}
+
+		$on_a = Subscriptions::persist( $this->incoming( 'from@example.test' ) );
+		$on_b = Subscriptions::persist( $this->incoming_as( Subscription_Changed::class, 'b-reader@example.test', [], 42, 'https://b.example.test' ) );
+		$this->assertNotSame( $on_a, $on_b );
+
+		Subscriptions::persist( $this->incoming_as( Subscription_Changed::class, 'to@example.test', [ 'previous_email' => 'b-reader@example.test' ], 42, 'https://b.example.test' ) );
+		$this->assertSame( 'from@example.test', get_post_meta( $on_a, 'user_email', true ) );
+		$this->assertSame( 'to@example.test', get_post_meta( $on_b, 'user_email', true ) );
+	}
+
+	/**
 	 * The hub's event log tells a move apart from a resend.
 	 */
 	public function test_event_log_names_a_move() {
-		$log_item = fn( $data ) => new Subscription_Changed_Log_Item(
+		$log_item = fn( $data, $log_class = Subscription_Changed_Log_Item::class ) => new $log_class(
 			[
 				'id'          => 1,
 				'node'        => new Node( 0 ),
@@ -217,6 +279,7 @@ class TestSubscriptionMove extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'moved from from@example.test to to@example.test', $log_item( [ 'previous_email' => 'from@example.test' ] )->get_summary() );
 		$this->assertStringContainsString( 're-sent', $log_item( [] )->get_summary() );
+		$this->assertStringContainsString( 'Order #42 moved from from@example.test to to@example.test', $log_item( [ 'previous_email' => 'from@example.test' ], Order_Changed_Log_Item::class )->get_summary() );
 	}
 
 	/**
