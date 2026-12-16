@@ -398,7 +398,7 @@ class Newspack_Test_CAP_Count_User_Posts_Fix extends WP_UnitTestCase {
 
 	/**
 	 * WP_Query's 'any' post_type sentinel must be honored — `IN ('any')` would match
-	 * zero rows. Caller in the wild: newspack-blocks Author List controller calls
+	 * zero rows. Caller in the wild: the Author List block's controller calls
 	 * count_user_posts($id, ['any'], true) and drops authors with count=0 from the
 	 * API response when exclude_empty is set.
 	 */
@@ -427,7 +427,7 @@ class Newspack_Test_CAP_Count_User_Posts_Fix extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The newspack-blocks Author List controller calls count_user_posts with the array form
+	 * The Author List block's controller calls count_user_posts with the array form
 	 * `['any']` (not the bare string). The filter must honor both forms.
 	 */
 	public function test_honors_array_form_any_sentinel() {
@@ -449,7 +449,7 @@ class Newspack_Test_CAP_Count_User_Posts_Fix extends WP_UnitTestCase {
 		);
 		wp_set_object_terms( $page, [ $ga['term_id'] ], 'author' );
 
-		// ['any'] (array form, public_only=true) — the call shape used by newspack-blocks Author List.
+		// ['any'] (array form, public_only=true) — the call shape the Author List block uses.
 		$this->assertEquals( 3, count_user_posts( $user_id, [ 'any' ], true ) ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.count_user_posts_count_user_posts
 	}
 
