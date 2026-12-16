@@ -150,7 +150,7 @@ final class GAM_Scripts {
 		 * Filters the ads data parsed for gtag.
 		 *
 		 * @param array $data {
-		 *   Ads data parsed for gtag inline script.
+		 *   Ads data parsed for gtag inline script, by the ID of each ad's container.
 		 *
 		 *   @type string $unique_id The ID of the ad displayed, such as its placement's. Shared by an ad's repeats on the page.
 		 *   @type string $name      Ad name.

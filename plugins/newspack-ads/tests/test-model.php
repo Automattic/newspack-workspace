@@ -5,6 +5,7 @@
  * @package Newspack\Tests
  */
 
+use Newspack_Ads\Placements;
 use Newspack_Ads\Providers\GAM_Model;
 use Newspack_Ads\Providers\GAM_Scripts;
 use Newspack\Reader_Data;
@@ -188,6 +189,63 @@ class ModelTest extends WP_UnitTestCase {
 			],
 			wp_list_pluck( $ads_data, 'unique_id' )
 		);
+		GAM_Model::$slots = [];
+	}
+
+	/**
+	 * The sticky footer and the slide-out sidebar keep to one slot, since only
+	 * one copy of them is meant to be seen.
+	 */
+	public function test_single_slot_placements_share_a_slot() {
+		foreach ( [ 'sticky', 'sidebar_header-1' ] as $placement ) {
+			GAM_Model::$slots = [];
+			for ( $i = 0; $i < 2; $i++ ) {
+				GAM_Model::get_ad_unit_for_display(
+					self::$mock_gam_ad_units[0]['id'],
+					[
+						'unique_id' => 'abc',
+						'placement' => $placement,
+					]
+				);
+			}
+			self::assertSame( [ 'abc' ], array_keys( GAM_Model::$slots ), $placement );
+		}
+		GAM_Model::$slots = [];
+	}
+
+	/**
+	 * A placement in content rendered for an excerpt doesn't use up a slot.
+	 */
+	public function test_excerpts_render_no_ads() {
+		GAM_Model::$slots = [];
+		update_option( '_newspack_advertising_service_google_ad_manager', true );
+		Placements::register_placement(
+			'in_excerpt',
+			[
+				'name'      => 'In excerpt',
+				'hook_name' => 'in_excerpt_hook',
+			]
+		);
+		Placements::update_placement(
+			'in_excerpt',
+			[
+				'provider' => 'gam',
+				'ad_unit'  => self::$mock_gam_ad_units[0]['id'],
+			]
+		);
+		$render = function ( $text = '' ) {
+			ob_start();
+			Placements::inject_placement_ad( 'in_excerpt' );
+			return $text . ob_get_clean();
+		};
+
+		add_filter( 'get_the_excerpt', $render );
+		self::assertStringNotContainsString( 'div-gpt-ad', get_the_excerpt( self::factory()->post->create() ) );
+		remove_filter( 'get_the_excerpt', $render );
+		self::assertSame( [], GAM_Model::$slots );
+
+		self::assertStringContainsString( 'div-gpt-ad', $render(), 'Outside an excerpt, the ad shows.' );
+		GAM_Model::$slots = [];
 	}
 
 	/**

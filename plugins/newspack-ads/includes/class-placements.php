@@ -771,6 +771,11 @@ final class Placements {
 			return;
 		}
 
+		// Excerpts strip an ad's markup, so it would only use up a slot.
+		if ( doing_filter( 'get_the_excerpt' ) ) {
+			return;
+		}
+
 		if ( ! self::can_display_ad_unit( $placement_key ) ) {
 			return;
 		}

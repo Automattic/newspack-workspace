@@ -7,6 +7,7 @@
 
 use Newspack_Ads\Settings;
 use Newspack_Ads\Bidding;
+use Newspack_Ads\Placements;
 
 /**
  * Test ads bidding functionality.
@@ -89,5 +90,37 @@ class BiddingTest extends WP_UnitTestCase {
 			is_array( \Newspack_Ads\get_bidder( self::$bidder_id ) ),
 			'Sample bidder should be available.'
 		);
+	}
+
+	/**
+	 * Every copy of a repeated ad gets its placement's bidder data.
+	 */
+	public function test_repeated_ad_gets_its_bidder_data() {
+		self::set_bidder_active();
+		Placements::register_placement(
+			'repeated',
+			[
+				'name'      => 'Repeated',
+				'hook_name' => 'repeated_hook',
+			]
+		);
+		Placements::update_placement(
+			'repeated',
+			[
+				'provider'    => 'gam',
+				'ad_unit'     => '1',
+				'bidders_ids' => [ self::$bidder_id => '123' ],
+			]
+		);
+		$unique_id = Placements::get_placements()['repeated']['data']['id'];
+
+		$data = Bidding::instance()->add_gtag_ads_data(
+			[
+				'first'  => [ 'unique_id' => $unique_id ],
+				'second' => [ 'unique_id' => $unique_id ],
+			]
+		);
+		self::assertSame( [ self::$bidder_id => '123' ], $data['first']['bidders'] );
+		self::assertSame( [ self::$bidder_id => '123' ], $data['second']['bidders'] );
 	}
 }

@@ -64,11 +64,21 @@ final class GAM_Model {
 	public static $custom_post_type = 'newspack_ad_codes';
 
 	/**
-	 * Associative array of all ad slots that will be rendered on the page.
+	 * Associative array of all ad slots rendered for the page, by slot ID. Some
+	 * may not be printed, such as those in content rendered for metadata.
 	 *
 	 * @var array
 	 */
 	public static $slots = [];
+
+	/**
+	 * Placements that keep to one slot even when they're rendered more than
+	 * once. Only one copy is ever meant to be seen: the sticky footer, and the
+	 * slide-out sidebar that the classic theme prints in each of its menus.
+	 *
+	 * @var string[]
+	 */
+	const SINGLE_SLOT_PLACEMENTS = [ 'sticky', 'sidebar_header-1' ];
 
 	/**
 	 * Whether GAM units were already synced.
@@ -221,7 +231,7 @@ final class GAM_Model {
 	 * @param array  $config {
 	 *   Optional additional configuration parameters for the ad unit.
 	 *
-	 *   @type string $unique_id The unique ID for this ad displayment.
+	 *   @type string $unique_id The ID of the ad to display, such as its placement's.
 	 *   @type string $placement The id of the placement region.
 	 *   @type string $context   An optional parameter to describe the context of the ad. For example, in the Widget, the widget ID.
 	 * }
@@ -823,8 +833,10 @@ final class GAM_Model {
 		}
 
 		$slot_id = $unique_id;
-		for ( $count = 2; isset( self::$slots[ $slot_id ] ); $count++ ) {
-			$slot_id = $unique_id . '-' . $count;
+		if ( ! in_array( $ad_unit['placement'] ?? '', self::SINGLE_SLOT_PLACEMENTS, true ) ) {
+			for ( $count = 2; isset( self::$slots[ $slot_id ] ); $count++ ) {
+				$slot_id = $unique_id . '-' . $count;
+			}
 		}
 
 		$ad_unit['unique_id']    = $unique_id;

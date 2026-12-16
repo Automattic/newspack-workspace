@@ -410,7 +410,7 @@ final class Bidding {
 					<?php
 					/**
 					 * An ad can be rendered without being printed, such as in content
-					 * rendered to make an excerpt. Don't ask for bids for those.
+					 * rendered for metadata. Don't ask for bids for those.
 					 */
 					?>
 					adUnits = adUnits.filter( function( adUnit ) {
