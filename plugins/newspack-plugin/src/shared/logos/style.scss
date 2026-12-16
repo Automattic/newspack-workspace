@@ -1,0 +1,94 @@
+.newspack-logos {
+	display: grid;
+	gap: var(--wpds-dimension-gap-md, 12px);
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	width: 100%;
+
+	&.is-spacious {
+		gap: var(--wpds-dimension-gap-xl, 24px);
+	}
+
+	&__item {
+		min-width: 0;
+	}
+
+	// Doubled to win over the button it can be.
+	.newspack-logos__tile.newspack-logos__tile {
+		aspect-ratio: 3 / 2;
+		background-color: #fff;
+		border: 1px solid var(--wpds-color-stroke-surface-neutral, #ddd);
+		border-radius: 2px;
+		color: #1e1e1e;
+		display: grid;
+		height: auto;
+		padding: var(--wpds-dimension-padding-md, 12px);
+		place-items: center;
+		width: 100%;
+
+		&.is-reversed {
+			background-color: #1e1e1e;
+			color: #fff;
+		}
+
+		&.is-empty {
+			border-color: var(--wpds-color-stroke-interactive-neutral, #949494);
+			border-style: dashed;
+
+			img {
+				opacity: 0.4;
+			}
+		}
+
+		&.is-pressed {
+			border-color: var(--wp-admin-theme-color);
+			box-shadow: inset 0 0 0 1px var(--wp-admin-theme-color);
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--wp-admin-theme-color);
+			outline-offset: 2px;
+		}
+
+		img {
+			max-height: 100%;
+			max-width: 100%;
+			min-height: 0;
+			object-fit: contain;
+		}
+	}
+
+	&__meta {
+		align-items: flex-start;
+		display: flex;
+		gap: 4px;
+		margin-top: 4px;
+		min-height: 24px;
+	}
+
+	&__name {
+		flex: 1;
+		font-size: 12px;
+		line-height: 16px;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	&__help {
+		color: var(--wpds-color-foreground-content-neutral-weak, #757575);
+		font-size: 12px;
+		grid-column: 1 / -1;
+		line-height: 16px;
+		margin: 0;
+	}
+}
+
+.newspack-logo-set {
+	display: grid;
+	gap: var(--wpds-dimension-gap-lg, 16px);
+
+	&__alt {
+		display: grid;
+		gap: var(--wpds-dimension-gap-sm, 8px);
+		justify-items: start;
+	}
+}

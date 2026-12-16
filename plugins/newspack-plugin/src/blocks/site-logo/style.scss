@@ -1,0 +1,76 @@
+.wp-block-newspack-site-logo {
+	box-sizing: border-box;
+	line-height: 0;
+
+	a {
+		display: inline-block;
+		line-height: 0;
+	}
+
+	img {
+		height: auto;
+		max-width: 100%;
+	}
+
+	// The editor marks the alignment with the attribute.
+	&.aligncenter,
+	&[data-align="center"] {
+		margin-left: auto;
+		margin-right: auto;
+		text-align: center;
+	}
+
+	.newspack-site-logo-placeholder {
+		line-height: 1.4;
+	}
+}
+
+// A logo that switches is printed as two images, and one of them shows. Themes often set `display` on the images in
+// their header, so these rules have to win. On a block that stays light in dark mode, so does its logo.
+@mixin show-dark( $light, $dark ) {
+	#{$light} {
+		display: none !important;
+	}
+
+	#{$dark} {
+		display: inline !important;
+	}
+
+	.newspack-keep-light #{$light} {
+		display: inline !important;
+	}
+
+	.newspack-keep-light #{$dark} {
+		display: none !important;
+	}
+}
+
+.newspack-logo-dark,
+.newspack-logo-dark-preview {
+	display: none !important;
+}
+
+@media ( prefers-color-scheme: dark ) {
+	:root:not([data-newspack-scheme="light"]) {
+		@include show-dark( ".newspack-logo-light", ".newspack-logo-dark" );
+	}
+}
+
+:root[data-newspack-scheme="dark"] {
+	@include show-dark( ".newspack-logo-light", ".newspack-logo-dark" );
+}
+
+// The editor has classes of its own, since its canvas does not follow the device.
+[data-newspack-scheme="dark"] {
+	@include show-dark( ".newspack-logo-light-preview", ".newspack-logo-dark-preview" );
+
+	// Core's block prints its own image, so the file is swapped in place.
+	.wp-block-site-logo img {
+		content: var(--newspack-logo-dark, normal);
+		object-fit: contain;
+	}
+
+	.newspack-keep-light .wp-block-site-logo img {
+		content: normal;
+	}
+}
