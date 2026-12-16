@@ -276,9 +276,9 @@ class Block_Visibility {
 	 * Remove blocks that are withheld from a logged-out reader.
 	 *
 	 * Evaluated against the anonymous reader (user 0) rather than the current
-	 * one. That is deliberate: Newspack_Blocks_Caching keys cached block markup
-	 * without a user dimension, so reader-varying output would be served across
-	 * readers. This does not guarantee an identical result for every anonymous
+	 * one. That is deliberate: Newspack_Content_Blocks\Caching keys cached block
+	 * markup without a user dimension, so reader-varying output would be served
+	 * across readers. This does not guarantee an identical result for every anonymous
 	 * visitor, though: the "institution" access rule supports anonymous
 	 * evaluation and depends on request context (IP/cookie), so it can still
 	 * vary between two anonymous requests.

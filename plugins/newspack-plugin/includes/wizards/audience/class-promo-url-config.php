@@ -238,8 +238,8 @@ final class Promo_Url_Config {
 	}
 
 	/**
-	 * Gate + map a Donate configuration. Split out to be testable without
-	 * newspack-blocks loaded.
+	 * Gate + map a Donate configuration. Split out to be testable without the
+	 * Donate block loaded.
 	 *
 	 * @param array|\WP_Error $configuration Renderer configuration or error.
 	 * @param bool            $can_use_nyp   Whether Name-Your-Price is available.

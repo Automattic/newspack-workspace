@@ -12,8 +12,8 @@
 # present, installs the e2e helper plugin, and configures .env.
 #
 # Plugins the suite activates, and where they come from on a standard checkout:
-#   - newspack-plugin/blocks/popups/newsletters/ads + newspack-theme — worktrees
-#     on the target branch, created and built here.
+#   - newspack-plugin/content-blocks/popups/newsletters/ads + newspack-theme —
+#     worktrees on the target branch, created and built here.
 #   - newspack-manager and the WooCommerce stack (woocommerce, -gateway-stripe,
 #     -subscriptions, -memberships, -name-your-price) — mounted into the env from
 #     the workspace's plugins/ and repos/plugins/ (present on a standard checkout;
@@ -37,7 +37,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 # Plugins the e2e suite needs, checked out on the target branch as worktrees.
 E2E_PLUGINS=(
     newspack-plugin
-    newspack-blocks
+    newspack-content-blocks
     newspack-popups
     newspack-newsletters
     newspack-ads

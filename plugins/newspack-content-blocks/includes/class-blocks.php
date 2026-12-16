@@ -96,8 +96,9 @@ class Blocks {
 	 *
 	 * A trimmed copy of `Newspack::asset_version()` in newspack-plugin, without
 	 * its cache reset or logging. This plugin must work without newspack-plugin,
-	 * so it can't call that one. newspack-ads, newspack-blocks, newspack-listings
-	 * and newspack-newsletters each carry this copy; a change to the name check
+	 * so it can't call that one. newspack-ads, newspack-content-blocks,
+	 * newspack-listings, newspack-newsletters and newspack-plugin's
+	 * Newspack_Blocks class each carry this copy; a change to the name check
 	 * belongs in all of them and in the original.
 	 *
 	 * @param string $name Asset path relative to `dist/`, without the extension.
@@ -1577,7 +1578,7 @@ class Blocks {
 	 * Get the guest author linked to a WP user account (Co-Authors Plus).
 	 *
 	 * Same lookup as `WP_REST_Newspack_Authors_Controller::get_linked_guest_author()` in
-	 * newspack-blocks, duplicated so this plugin doesn't depend on it. Also used by the
+	 * newspack-plugin, duplicated so this plugin doesn't depend on it. Also used by the
 	 * authors REST endpoint.
 	 *
 	 * @param string $user_login The user's login.

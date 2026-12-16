@@ -379,7 +379,7 @@ const store = createReduxStore( WIZARD_STORE_NAMESPACE, {
  *
  * This package is bundled separately into each consuming plugin, so more than one
  * bundle can call this on the same page (e.g. the block editor loads assets from
- * both newspack-blocks and newspack-manager). @wordpress/data keeps a single
+ * both newspack-plugin and newspack-manager). @wordpress/data keeps a single
  * registry on `wp.data`, so the second call is a no-op that logs
  * `Store "newspack/wizards" is already registered.` — guard it instead.
  *
