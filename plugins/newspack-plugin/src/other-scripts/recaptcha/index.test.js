@@ -17,7 +17,13 @@ const stubIntersectionObserver = () => {
 /**
  * A stand-in for Google's API once it has fully loaded.
  */
-const createGrecaptchaStub = () => ( { ready: callback => callback(), render: jest.fn( () => 7 ), reset: jest.fn(), execute: jest.fn() } );
+const createGrecaptchaStub = () => ( {
+	ready: callback => callback(),
+	render: jest.fn( () => 7 ),
+	reset: jest.fn(),
+	// v3 resolves with a token; v2 ignores the return value.
+	execute: jest.fn( () => Promise.resolve( 'test-token' ) ),
+} );
 
 /**
  * The v2 client renders a widget for each protected form once the form scrolls into view.
@@ -131,6 +137,93 @@ describe( 'reCAPTCHA client before the Google API script has loaded', () => {
 		jest.advanceTimersByTime( 250 );
 
 		expect( global.grecaptcha.render ).toHaveBeenCalledTimes( 1 );
+		expect( form.getAttribute( 'data-recaptcha-widget-id' ) ).toBe( '7' );
+	} );
+} );
+
+/**
+ * Google's API script first defines a stub grecaptcha with only ready(), which queues callbacks
+ * until the rest of the library arrives. A render() call in that window must wait for the full API.
+ */
+describe( 'reCAPTCHA client while only the Google loader stub is defined', () => {
+	let readyState;
+
+	beforeEach( () => {
+		jest.useFakeTimers();
+		readyState = jest.spyOn( document, 'readyState', 'get' ).mockReturnValue( 'interactive' );
+		delete window.newspack_grecaptcha;
+		window.___grecaptcha_cfg = { fns: [] };
+		global.grecaptcha = { ready: callback => window.___grecaptcha_cfg.fns.push( callback ) };
+		delete global.jQuery;
+		stubIntersectionObserver();
+	} );
+
+	afterEach( () => {
+		jest.clearAllTimers();
+		jest.useRealTimers();
+		readyState.mockRestore();
+		document.body.replaceChildren();
+		delete window.newspack_grecaptcha;
+		delete window.___grecaptcha_cfg;
+		delete global.grecaptcha;
+		delete global.newspack_recaptcha_data;
+	} );
+
+	/**
+	 * Load the client with the given reCAPTCHA version and add a checkout form, which the startup pass also selects.
+	 *
+	 * @param {string} version The reCAPTCHA version.
+	 * @return {HTMLFormElement} The form.
+	 */
+	const setUp = version => {
+		global.newspack_recaptcha_data = { site_key: 'test-site-key', version, api_url: '', error: 'Test error' };
+		jest.isolateModules( () => {
+			require( './index' );
+		} );
+		const form = document.createElement( 'form' );
+		form.classList.add( 'checkout' );
+		document.body.append( form );
+		return form;
+	};
+
+	/**
+	 * Simulate the rest of Google's library arriving and running the queued callbacks.
+	 */
+	const loadGoogleApi = () => {
+		global.grecaptcha = createGrecaptchaStub();
+		window.___grecaptcha_cfg.fns.forEach( callback => callback() );
+	};
+
+	it( 'gives a v3 form a token once the full API loads', async () => {
+		const form = setUp( 'v3' );
+
+		window.newspack_grecaptcha.render( [ form ] );
+		// The form is on screen before the full API arrives: render() must still be waiting.
+		expect( () => jest.advanceTimersByTime( 250 ) ).not.toThrow();
+		expect( form.querySelector( 'input[name="g-recaptcha-response"]' ) ).toBeNull();
+
+		loadGoogleApi();
+		jest.advanceTimersByTime( 250 );
+		await Promise.resolve();
+
+		const fields = form.querySelectorAll( 'input[name="g-recaptcha-response"]' );
+		expect( fields ).toHaveLength( 1 );
+		expect( fields[ 0 ].value ).toBe( 'test-token' );
+		expect( global.grecaptcha.execute ).toHaveBeenCalledWith( 'test-site-key', { action: 'submit' } );
+	} );
+
+	it( 'renders one v2 widget once the full API loads', () => {
+		const form = setUp( 'v2_invisible' );
+
+		window.newspack_grecaptcha.render( [ form ] );
+		expect( () => jest.advanceTimersByTime( 250 ) ).not.toThrow();
+		expect( document.querySelectorAll( '.grecaptcha-container' ) ).toHaveLength( 0 );
+
+		loadGoogleApi();
+		jest.advanceTimersByTime( 250 );
+
+		expect( global.grecaptcha.render ).toHaveBeenCalledTimes( 1 );
+		expect( document.querySelectorAll( '.grecaptcha-container' ) ).toHaveLength( 1 );
 		expect( form.getAttribute( 'data-recaptcha-widget-id' ) ).toBe( '7' );
 	} );
 } );
