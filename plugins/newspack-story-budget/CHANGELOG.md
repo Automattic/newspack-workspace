@@ -1,3 +1,10 @@
+## newspack-story-budget [1.5.1](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.5.0...newspack-story-budget@1.5.1) (2026-12-16)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.2
+
 # newspack-story-budget [1.5.0](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.4.1...newspack-story-budget@1.5.0) (2026-12-07)
 
 
