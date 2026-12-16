@@ -67,7 +67,6 @@ class Newspack_Test_GoogleSiteKit_Access_Source extends WP_UnitTestCase {
 		$products_database      = [];
 		Newspack\Group_Subscription::reset_cache();
 		GoogleSiteKit::reset_access_source_memo();
-		Newspack\Content_Gate::flush_gates_cache();
 		foreach ( [ 'post_gate_id_map', 'post_gate_layout_id_map', 'post_gates_map' ] as $memo ) {
 			( new ReflectionProperty( Newspack\Content_Restriction_Control::class, $memo ) )->setValue( null, [] );
 		}
@@ -123,24 +122,6 @@ class Newspack_Test_GoogleSiteKit_Access_Source extends WP_UnitTestCase {
 
 		$this->assertArrayNotHasKey( 'access_source', $params );
 		$this->assertArrayHasKey( 'is_reader', $params, 'The rest of the parameters are unaffected.' );
-	}
-
-	/**
-	 * While Memberships is active it decides access, so Access Control's answer is
-	 * not sent. Isolated because the Memberships stand-in cannot be undone. No page
-	 * render: the stand-in is too thin for one, and off a singular view the
-	 * resolver's answer, `no_custom_access_gate`, would still be sent without the guard.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
-	 */
-	public function test_parameter_is_omitted_while_memberships_is_active() {
-		require dirname( __DIR__, 2 ) . '/mocks/wc-memberships-active-mock.php';
-
-		$params = GoogleSiteKit::get_custom_event_parameters();
-
-		$this->assertArrayNotHasKey( 'access_source', $params );
-		$this->assertArrayNotHasKey( 'group', $params );
 	}
 
 	/**

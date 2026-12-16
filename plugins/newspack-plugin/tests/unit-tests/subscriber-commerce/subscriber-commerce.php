@@ -85,10 +85,8 @@ class Test_Subscriber_Commerce extends \WP_UnitTestCase {
 
 	/**
 	 * The filter cannot turn enforcement on where the underlying conditions say no.
-	 *
-	 * Features read this as their licence to call WooCommerce APIs, so a filter
-	 * answering yes where the underlying conditions say no would turn a
-	 * stand-down into a fatal rather than a no-op.
+	 * With Audience Management off, a refused buyer has no way to register or buy
+	 * the subscription the notice names, so enforcing would strand them there.
 	 */
 	public function test_filter_cannot_enable_enforcement_without_audience_management() {
 		add_filter( 'newspack_reader_activation_enabled', '__return_false' );

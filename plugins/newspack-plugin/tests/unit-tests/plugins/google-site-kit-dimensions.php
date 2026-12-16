@@ -26,10 +26,10 @@ class Newspack_Test_GoogleSiteKit_Dimensions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * `access_source` fires wherever Access Control decides access, with Audience
-	 * Management on and Memberships inactive, as in this environment.
+	 * `access_source` fires wherever Audience Management is on, as it is in this
+	 * environment, so that is where it registers.
 	 */
-	public function test_access_source_is_provisioned_while_access_control_decides_access() {
+	public function test_access_source_is_provisioned_with_audience_management_on() {
 		$dimensions = GA4_Custom_Dimensions::get_dimensions();
 
 		$this->assertArrayHasKey( 'access_source', $dimensions );

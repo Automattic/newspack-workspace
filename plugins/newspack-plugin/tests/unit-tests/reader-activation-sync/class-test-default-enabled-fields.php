@@ -156,27 +156,4 @@ class Test_Default_Enabled_Fields extends WP_UnitTestCase {
 		Metadata::stamp_schema_origin_on_activation();
 		$this->assertSame( 'v1', get_option( Metadata::SCHEMA_ORIGIN_OPTION ) );
 	}
-
-	/**
-	 * Content Access fields join the default only once a published gate has custom
-	 * access on, so a site with nothing to report pushes no empty fields, which
-	 * some ESPs would create in the audience.
-	 */
-	public function test_content_access_fields_wait_for_a_custom_access_gate() {
-		$content_access = Metadata::get_keys()['Content_Access'];
-		\Newspack\Content_Gate::flush_gates_cache();
-		\Newspack\Reader_Activation\Sync\Contact_Metadata\Content_Gate::reset_cache();
-		$this->assertNotContains( $content_access, Metadata::get_default_enabled_fields() );
-
-		$gate_id = self::factory()->post->create(
-			[
-				'post_type'   => \Newspack\Content_Gate::GATE_CPT,
-				'post_status' => 'publish',
-			]
-		);
-		update_post_meta( $gate_id, 'custom_access', [ 'active' => true ] );
-		\Newspack\Reader_Activation\Sync\Contact_Metadata\Content_Gate::reset_cache();
-
-		$this->assertContains( $content_access, Metadata::get_default_enabled_fields() );
-	}
 }

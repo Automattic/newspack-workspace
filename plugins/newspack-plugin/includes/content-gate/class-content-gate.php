@@ -350,19 +350,7 @@ class Content_Gate {
 	 * @return bool
 	 */
 	public static function is_gating_active(): bool {
-		$is_active = Reader_Activation::is_enabled();
-
-		/**
-		 * Filters whether Access Control enforces anything for readers on this site.
-		 *
-		 * A per-site switch: returning false stands gating down on the front end and
-		 * stops premium newsletter list changes, while Audience Management and the
-		 * Access Control screens stay on. It can only turn gating off, never on, since
-		 * a gate enforced without Audience Management locks readers out.
-		 *
-		 * @param bool $is_active Whether gating is active: whether Audience Management is enabled.
-		 */
-		return $is_active && (bool) apply_filters( 'newspack_content_gate_is_gating_active', $is_active );
+		return Reader_Activation::is_enabled();
 	}
 
 	/**
@@ -1879,11 +1867,11 @@ class Content_Gate {
 	 * Enqueue block editor assets.
 	 */
 	public static function enqueue_block_editor_assets() {
-		// With Audience Management off no gate
-		// applies to any reader, so this panel would name gates that are doing nothing
-		// and offer an exemption toggle that suppresses nothing. Mirrors the block
-		// visibility panel. The exempt post meta stays registered either way, so a
-		// post's exemption survives the toggle exactly as block attributes do.
+		// With Audience Management off no gate applies to any reader, so this panel
+		// would name gates that are doing nothing and offer an exemption toggle that
+		// suppresses nothing. Mirrors the block visibility panel. The exempt post meta
+		// stays registered either way, so a post's exemption survives the toggle
+		// exactly as block attributes do.
 		if ( ! self::is_gating_active() ) {
 			return;
 		}

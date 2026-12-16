@@ -274,10 +274,7 @@ class Inert_Gating_Notice {
 	 * @return bool
 	 */
 	public static function is_inert(): bool {
-		// Audience Management rather than is_gating_active(): this notice tells the
-		// publisher to turn Audience Management on, which wouldn't help a site whose
-		// gating was switched off through the newspack_content_gate_is_gating_active filter.
-		if ( ! Content_Gate::is_newspack_feature_enabled() || Reader_Activation::is_enabled() ) {
+		if ( ! Content_Gate::is_newspack_feature_enabled() || Content_Gate::is_gating_active() ) {
 			return false;
 		}
 		return self::has_surfaces();

@@ -280,8 +280,7 @@ class Test_Contact_Sync_Options extends WP_UnitTestCase {
 	 * subscribed every existing transactional member it updated.
 	 */
 	public function test_prepare_contact_for_integration_keeps_requested_fields_and_sync_control_keys() {
-		$esp = Integrations::get_integration( 'esp' );
-		update_option( 'newspack_integration_outgoing_fields_esp', $this->content_access_labels );
+		$esp     = Integrations::get_integration( 'esp' );
 		$options = [
 			'skip_lists' => false,
 			'fields'     => $this->content_access_labels,

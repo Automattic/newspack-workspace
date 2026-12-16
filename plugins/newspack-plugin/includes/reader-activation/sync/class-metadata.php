@@ -187,12 +187,7 @@ class Metadata {
 		$era_classes = 'v1' === $era
 			? [ Contact_Metadata\Legacy_Basic::class, Contact_Metadata\Legacy_Payment::class ]
 			: [ Contact_Metadata\Identity::class, Contact_Metadata\Registration::class, Contact_Metadata\Engagement::class, Contact_Metadata\Subscription::class, Contact_Metadata\Donation::class ];
-		// Content Access fields join the default only once a published gate has custom
-		// access on. Before that they would push empty values on every sync, and some
-		// ESPs (Mailchimp) create a field in the audience for every key they're sent.
-		if ( Contact_Metadata\Content_Gate::has_custom_access_gates() ) {
-			$era_classes[] = Contact_Metadata\Content_Gate::class;
-		}
+		$era_classes[] = Contact_Metadata\Content_Gate::class;
 
 		foreach ( $era_classes as $class ) {
 			if ( ! class_exists( $class ) || ! $class::is_available() ) {
