@@ -77,7 +77,7 @@ declare const newspack_metering_settings: {
 
 /**
  * A social/contact entry in the author profile data shared by the
- * newspack-blocks Author Profile block (via block or React context).
+ * Author Profile block (via block or React context).
  */
 interface NewspackAuthorSocialData {
 	url?: string;
@@ -85,8 +85,7 @@ interface NewspackAuthorSocialData {
 }
 
 /**
- * Author profile data provided by a parent Author Profile block, as exposed
- * by the newspack-blocks plugin.
+ * Author profile data provided by a parent Author Profile block.
  */
 interface NewspackAuthorProfileData {
 	name?: string;
@@ -117,5 +116,11 @@ interface Window {
 		decimals?: number | string;
 		minStartDate?: string;
 		maxEndDate?: string;
+	};
+	/**
+	 * Printed by Comments_Panel_Content_Block::render_block() as an inline script.
+	 */
+	newspackCommentsPanel?: {
+		permalink?: string;
 	};
 }

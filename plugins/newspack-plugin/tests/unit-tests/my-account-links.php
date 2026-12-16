@@ -597,6 +597,7 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 	public function test_footer_landmarks_are_siblings_without_duplicates() {
 		$this->choose( 'nav_menu:' . $this->create_nav_menu() );
 		$this->sign_in_reader();
+		update_user_meta( get_current_user_id(), Reader_Activation::EMAIL_VERIFIED, true );
 
 		$sidebar = $this->render_sidebar();
 		$drawer  = $this->render_drawer();
@@ -608,5 +609,27 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 		preg_match_all( '/<nav\b[^>]*aria-label="([^"]+)"/', $drawer, $labels );
 		$this->assertSame( [ 'Account pages', 'Site links' ], $labels[1] );
 		$this->assertDoesNotMatchRegularExpression( '/<nav\b(?:(?!<\/nav>).)*<nav\b/s', $drawer );
+	}
+
+	/**
+	 * An unverified reader's sidebar keeps the homepage link and Sign out but lists no account pages, and a verified reader's lists them.
+	 */
+	public function test_sidebar_lists_no_account_pages_for_an_unverified_reader() {
+		$this->sign_in_reader();
+		$user_id = get_current_user_id();
+
+		update_user_meta( $user_id, Reader_Activation::EMAIL_VERIFIED, false );
+		$html = $this->render_sidebar();
+		$this->assertStringNotContainsString( 'newspack-my-account__navigation-list', $html );
+		$this->assertStringNotContainsString( 'newspack-my-account__navigation-tabs', $html );
+		$this->assertStringContainsString( 'newspack-my-account__home-link', $html );
+		$this->assertStringContainsString( 'newspack-my-account__sign-out-link', $html );
+		$this->assertStringContainsString( 'newspack-my-account__navigation--verify', $html );
+
+		update_user_meta( $user_id, Reader_Activation::EMAIL_VERIFIED, true );
+		$html = $this->render_sidebar();
+		$this->assertStringContainsString( 'newspack-my-account__navigation-list', $html );
+		$this->assertStringContainsString( 'newspack-my-account__navigation-tabs', $html );
+		$this->assertStringNotContainsString( 'newspack-my-account__navigation--verify', $html );
 	}
 }

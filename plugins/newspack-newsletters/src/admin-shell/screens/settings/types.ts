@@ -21,6 +21,7 @@ export interface SubscriptionListRow {
 	audience?: string;
 	image_id?: number;
 	image_url?: string;
+	category?: string;
 	frequency?: string;
 	section_id?: number;
 	order?: number;

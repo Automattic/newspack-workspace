@@ -863,4 +863,30 @@ class ModelTest extends WP_UnitTestCase {
 		self::assertLessThan( 0x28, hexdec( substr( $above['hover'], 1, 2 ) ) );
 		self::assertLessThan( 0x80, hexdec( substr( $navy['hover'], 5, 2 ) ) );
 	}
+
+	/**
+	 * The extra large sizes are offered on block themes only, but always validate.
+	 */
+	public function test_extra_large_sizes_offered_on_block_themes_only() {
+		$values = function ( $options ) {
+			return array_column( $options, 'value' );
+		};
+		try {
+			Newspack_Popups_Model::set_block_theme_override( true );
+			self::assertSame(
+				[ 'x-small', 'small', 'medium', 'large', 'x-large', 'xx-large', 'full-width' ],
+				$values( Newspack_Popups_Model::get_popup_size_options() )
+			);
+
+			Newspack_Popups_Model::set_block_theme_override( false );
+			self::assertSame(
+				[ 'x-small', 'small', 'medium', 'large', 'full-width' ],
+				$values( Newspack_Popups_Model::get_popup_size_options() )
+			);
+			self::assertContains( 'x-large', $values( Newspack_Popups_Model::get_popup_size_options( true ) ) );
+			self::assertContains( 'xx-large', $values( Newspack_Popups_Model::get_popup_size_options( true ) ) );
+		} finally {
+			Newspack_Popups_Model::set_block_theme_override( null );
+		}
+	}
 }

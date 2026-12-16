@@ -285,7 +285,7 @@ const AudienceIntegrations = ( props: object, ref: React.ForwardedRef< HTMLDivEl
 					isHidden: true,
 					fullWidth: true,
 					breadcrumbs: INTEGRATIONS_BREADCRUMBS,
-					tabbedNavigation: getLogsTabs,
+					tabbedNavigation: params => getLogsTabs( params, integrations ),
 				},
 				{
 					path: '/settings/:integrationId',

@@ -37,6 +37,13 @@ final class Access_Abilities {
 	const GRANT  = 'newspack/grant-access';
 	const REVOKE = 'newspack/revoke-access';
 
+	const LIST_COMPLIMENTARY_PRODUCTS = 'newspack/list-complimentary-products';
+
+	/**
+	 * Most complimentary products the list returns.
+	 */
+	const MAX_COMPLIMENTARY_PRODUCTS = 50;
+
 	const METHOD_GROUP         = 'group';
 	const METHOD_COMPLIMENTARY = 'complimentary';
 	const METHOD_MEMBERSHIP    = 'membership';
@@ -61,10 +68,97 @@ final class Access_Abilities {
 				'description'      => __( 'What gives the reader access to restricted content: subscriptions they hold, groups they belong to, and, where WooCommerce Memberships is active, their memberships.', 'newspack-plugin' ),
 				'tier'             => Registry::TIER_READ,
 				'input_schema'     => Reader_Abilities::reader_schema(),
+				'output_schema'    => [
+					'type'       => 'object',
+					'properties' => [
+						'subscriptions' => [
+							'type'  => 'array',
+							'items' => [
+								'type'       => 'object',
+								'properties' => [
+									'subscription_id' => [ 'type' => 'integer' ],
+									'status'          => [ 'type' => 'string' ],
+									'products'        => [
+										'type'  => 'array',
+										'items' => [ 'type' => 'string' ],
+									],
+									'product_ids'     => [
+										'type'  => 'array',
+										'items' => [ 'type' => 'integer' ],
+									],
+									'complimentary'   => [ 'type' => 'boolean' ],
+								],
+							],
+						],
+						'groups'        => [
+							'type'  => 'array',
+							'items' => [
+								'type'       => 'object',
+								'properties' => [
+									'subscription_id' => [ 'type' => 'integer' ],
+									'status'          => [ 'type' => 'string' ],
+									'role'            => [
+										'type' => 'string',
+										'enum' => [ 'manager', 'member' ],
+									],
+								],
+							],
+						],
+						'memberships'   => [
+							'type'  => 'array',
+							'items' => [
+								'type'       => 'object',
+								'properties' => [
+									'membership_id' => [ 'type' => 'integer' ],
+									'plan'          => [ 'type' => 'string' ],
+									'status'        => [ 'type' => 'string' ],
+									'ends'          => [ 'type' => [ 'string', 'null' ] ],
+								],
+							],
+						],
+					],
+				],
 				'reader'           => [ Reader_Abilities::class, 'reader_from_input' ],
 				'execute_callback' => [ __CLASS__, 'execute_get' ],
 			]
 		);
+
+		if ( function_exists( 'wcs_get_subscription' ) ) {
+			Registry::register(
+				self::LIST_COMPLIMENTARY_PRODUCTS,
+				[
+					'label'            => __( 'List complimentary products', 'newspack-plugin' ),
+					'description'      => __( 'The published subscription products flagged as complimentary: the products a complimentary grant can give. Use a listed product_id with grant-access, method "complimentary".', 'newspack-plugin' ),
+					'tier'             => Registry::TIER_READ,
+					// No `properties`: an empty PHP array would reach clients as a
+					// JSON list, which JSON Schema rejects there.
+					'input_schema'     => [
+						'type'    => 'object',
+						'default' => [],
+					],
+					'output_schema'    => [
+						'type'       => 'object',
+						'properties' => [
+							'products' => [
+								'type'  => 'array',
+								'items' => [
+									'type'       => 'object',
+									'properties' => [
+										'product_id' => [ 'type' => 'integer' ],
+										'name'       => [ 'type' => 'string' ],
+									],
+								],
+							],
+							'complete' => [
+								'type'        => 'boolean',
+								'description' => 'False when more complimentary products exist than were listed. The oldest are listed first.',
+							],
+						],
+					],
+					'execute_callback' => [ __CLASS__, 'execute_list_complimentary_products' ],
+				]
+			);
+		}
 
 		Registry::register(
 			self::GRANT,
@@ -137,6 +231,7 @@ final class Access_Abilities {
 							'type'    => 'integer',
 							'minimum' => 1,
 						],
+						'reason'          => Registry::reason_schema(),
 					],
 					'required'   => [ 'method' ],
 				],
@@ -278,6 +373,39 @@ final class Access_Abilities {
 	}
 
 	/**
+	 * The complimentary products a grant can give: flagged, and published, or
+	 * a variation of a published product. The grant refuses any other.
+	 *
+	 * @return array{products: array[], complete: bool}
+	 */
+	public static function execute_list_complimentary_products(): array {
+		// Variations are listed one by one: the flag lives on each variation,
+		// and the grant takes a variation's ID.
+		$flagged_ids = Complimentary_Access::flagged_product_ids();
+		_prime_post_caches( $flagged_ids );
+		$products = [];
+		$complete = true;
+		foreach ( $flagged_ids as $product_id ) {
+			$product = wc_get_product( $product_id );
+			if ( ! $product || ! Complimentary_Access::is_complimentary_product( $product ) || ! Complimentary_Access::is_published( $product ) ) {
+				continue;
+			}
+			if ( count( $products ) >= self::MAX_COMPLIMENTARY_PRODUCTS ) {
+				$complete = false;
+				break;
+			}
+			$products[] = [
+				'product_id' => (int) $product->get_id(),
+				'name'       => (string) $product->get_name(),
+			];
+		}
+		return [
+			'products' => $products,
+			'complete' => $complete,
+		];
+	}
+
+	/**
 	 * Grant access.
 	 *
 	 * @param array $input Input.
@@ -326,9 +454,9 @@ final class Access_Abilities {
 			return $missing;
 		}
 		return match ( $input['method'] ) {
-			self::METHOD_GROUP         => self::remove_from_group( (int) ( $input['user_id'] ?? 0 ), (int) ( $input['subscription_id'] ?? 0 ) ),
-			self::METHOD_COMPLIMENTARY => self::revoke_complimentary( (int) ( $input['subscription_id'] ?? 0 ) ),
-			self::METHOD_MEMBERSHIP    => self::revoke_membership( (int) ( $input['membership_id'] ?? 0 ) ),
+			self::METHOD_GROUP         => self::remove_from_group( (int) ( $input['user_id'] ?? 0 ), (int) ( $input['subscription_id'] ?? 0 ), $input['reason'] ?? '' ),
+			self::METHOD_COMPLIMENTARY => self::revoke_complimentary( (int) ( $input['subscription_id'] ?? 0 ), $input['reason'] ?? '' ),
+			self::METHOD_MEMBERSHIP    => self::revoke_membership( (int) ( $input['membership_id'] ?? 0 ), $input['reason'] ?? '' ),
 			default                    => self::unknown_method(),
 		};
 	}
@@ -390,11 +518,12 @@ final class Access_Abilities {
 	/**
 	 * Remove a reader from a group. The owner holds billing and is never removed.
 	 *
-	 * @param int $user_id         Reader.
-	 * @param int $subscription_id Group subscription.
+	 * @param int   $user_id         Reader.
+	 * @param int   $subscription_id Group subscription.
+	 * @param mixed $reason          Why, for the group note.
 	 * @return array|WP_Error
 	 */
-	private static function remove_from_group( int $user_id, int $subscription_id ) {
+	private static function remove_from_group( int $user_id, int $subscription_id, $reason = '' ) {
 		$group = self::group( $subscription_id );
 		if ( is_wp_error( $group ) ) {
 			return $group;
@@ -405,6 +534,16 @@ final class Access_Abilities {
 		$result = Group_Subscription::update_members( $group, [], [ $user_id ] );
 		if ( is_wp_error( $result ) ) {
 			return $result;
+		}
+		// Group_Subscription::update_members() leaves no note of its own.
+		if ( isset( $result['members_removed'][ $user_id ] ) ) {
+			$group->add_order_note(
+				\Newspack\Subscribers_Payments::note_with_reason(
+					/* translators: 1: removed user ID, 2: who removed them. */
+					sprintf( __( 'Removed user #%1$d from the group via Newspack by %2$s.', 'newspack-plugin' ), $user_id, Actor::label() ),
+					$reason
+				)
+			);
 		}
 		return [
 			'subscription_id' => $subscription_id,
@@ -428,8 +567,7 @@ final class Access_Abilities {
 		// Checked before anything is created: WooCommerce Subscriptions will not
 		// activate an unpublished product, and deleting the subscription it would
 		// leave behind cancels it first, which runs cancellation hooks and emails.
-		$published = $product->is_type( 'variation' ) ? wc_get_product( $product->get_parent_id() ) : $product;
-		if ( ! $published || 'publish' !== $published->get_status() ) {
+		if ( ! Complimentary_Access::is_published( $product ) ) {
 			return new WP_Error( 'newspack_access_product_unavailable', __( 'This complimentary product cannot be granted until it is published.', 'newspack-plugin' ), [ 'status' => 400 ] );
 		}
 		$held = self::held_complimentary_subscription( $user_id, $product->get_id() );
@@ -545,10 +683,11 @@ final class Access_Abilities {
 	 * Cancel a complimentary subscription. A paid one is refused: cancelling
 	 * it is a money action.
 	 *
-	 * @param int $subscription_id Subscription.
+	 * @param int   $subscription_id Subscription.
+	 * @param mixed $reason          Why, for the cancellation note.
 	 * @return array|WP_Error
 	 */
-	private static function revoke_complimentary( int $subscription_id ) {
+	private static function revoke_complimentary( int $subscription_id, $reason = '' ) {
 		$subscription = function_exists( 'wcs_get_subscription' ) ? wcs_get_subscription( $subscription_id ) : false;
 		if ( ! $subscription ) {
 			return new WP_Error( 'newspack_payments_subscription_not_found', __( 'Subscription not found.', 'newspack-plugin' ), [ 'status' => 404 ] );
@@ -558,7 +697,7 @@ final class Access_Abilities {
 		}
 		if ( ! $subscription->has_status( 'cancelled' ) ) {
 			/* translators: %s: who revoked access. */
-			$subscription->update_status( 'cancelled', sprintf( __( 'Complimentary access revoked via Newspack by %s.', 'newspack-plugin' ), Actor::label() ) );
+			$subscription->update_status( 'cancelled', \Newspack\Subscribers_Payments::note_with_reason( sprintf( __( 'Complimentary access revoked via Newspack by %s.', 'newspack-plugin' ), Actor::label() ), $reason ) );
 		}
 		return [
 			'subscription_id' => $subscription_id,
@@ -601,10 +740,11 @@ final class Access_Abilities {
 	/**
 	 * Cancel a WooCommerce Memberships membership.
 	 *
-	 * @param int $membership_id Membership.
+	 * @param int   $membership_id Membership.
+	 * @param mixed $reason        Why, for the cancellation note.
 	 * @return array|WP_Error
 	 */
-	private static function revoke_membership( int $membership_id ) {
+	private static function revoke_membership( int $membership_id, $reason = '' ) {
 		if ( ! self::memberships_active() || ! function_exists( 'wc_memberships_get_user_membership' ) ) {
 			return self::memberships_inactive();
 		}
@@ -618,7 +758,7 @@ final class Access_Abilities {
 		}
 		if ( 'cancelled' !== $membership->get_status() ) {
 			/* translators: %s: who revoked access. */
-			$membership->cancel_membership( sprintf( __( 'Canceled via Newspack by %s.', 'newspack-plugin' ), Actor::label() ) );
+			$membership->cancel_membership( \Newspack\Subscribers_Payments::note_with_reason( sprintf( __( 'Canceled via Newspack by %s.', 'newspack-plugin' ), Actor::label() ), $reason ) );
 		}
 		return [
 			'membership_id' => $membership_id,

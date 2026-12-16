@@ -24,6 +24,13 @@
 	}
 }
 
+// Google's notice prints after a registration form's fields. Clear any floated
+// fields above it (the Teams join form floats First and Last name side by side)
+// so its text doesn't wrap into the gap between them.
+.newspack-recaptcha-terms {
+	clear: both;
+}
+
 // Hide the "real" #place_order button but only in modal checkout and if we've rendered a v2 widget.
 /* stylelint-disable-next-line selector-id-pattern */
 #newspack_modal_checkout_container form[name="checkout"] {

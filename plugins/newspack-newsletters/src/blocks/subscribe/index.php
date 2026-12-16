@@ -155,6 +155,21 @@ function render_honeypot_field( $placeholder = '' ) {
 }
 
 /**
+ * The most columns the Modern Grid style may show its lists in.
+ *
+ * @param array $attrs Block attributes.
+ *
+ * @return int 2 to 4, or 0 for Auto, when the grid picks the count from its width.
+ */
+function get_list_columns( $attrs ) {
+	if ( empty( $attrs['className'] ) || ! preg_match( '/(^|\s)is-style-modern--grid(\s|$)/', (string) $attrs['className'] ) ) {
+		return 0;
+	}
+	$columns = isset( $attrs['listColumns'] ) && is_scalar( $attrs['listColumns'] ) ? filter_var( $attrs['listColumns'], FILTER_VALIDATE_INT ) : false;
+	return is_int( $columns ) && 2 <= $columns && 4 >= $columns ? $columns : 0;
+}
+
+/**
  * Whether the block uses the Legacy style.
  *
  * @param array $attrs Block attributes.
@@ -195,6 +210,110 @@ function render_premium_badge( $attrs, $decorative = false ) {
 }
 
 /**
+ * Whether the block shows each list's category and frequency.
+ *
+ * Legacy takes its look from the theme and keeps to a title and a description.
+ *
+ * @param array $attrs Block attributes.
+ *
+ * @return bool
+ */
+function shows_list_details( $attrs ) {
+	return ! empty( $attrs['displayListDetails'] ) && ! is_legacy_style( $attrs );
+}
+
+/**
+ * Print a list's category, above its title.
+ *
+ * @param array $list  List configuration, as in the lists config.
+ * @param array $attrs Block attributes.
+ */
+function render_list_category( $list, $attrs ) {
+	$category = isset( $list['category'] ) ? trim( (string) $list['category'] ) : '';
+	if ( '' === $category || ! shows_list_details( $attrs ) ) {
+		return;
+	}
+	?>
+	<span class="list-category"><?php echo \esc_html( $category ); ?></span>
+	<?php
+}
+
+/**
+ * Print how often a list is sent, as a badge beside its title.
+ *
+ * @param array $list  List configuration, as in the lists config.
+ * @param array $attrs Block attributes.
+ */
+function render_list_frequency( $list, $attrs ) {
+	$frequency = isset( $list['frequency'] ) ? trim( (string) $list['frequency'] ) : '';
+	if ( '' === $frequency || ! shows_list_details( $attrs ) ) {
+		return;
+	}
+	?>
+	<span class="list-frequency"><span class="newspack-ui__badge newspack-ui__badge--outline"><?php echo \esc_html( $frequency ); ?></span></span>
+	<?php
+}
+
+/**
+ * The submit button's label for a number of selected lists.
+ *
+ * @param array $attrs Block attributes.
+ * @param int   $count Number of selected lists.
+ *
+ * @return string
+ */
+function get_button_label( $attrs, $count ) {
+	$label = (string) $attrs['label'];
+	if ( empty( $attrs['showSelectedCount'] ) ) {
+		return $label;
+	}
+	if ( '' === trim( $label ) ) {
+		$label = __( 'Sign up', 'newspack-newsletters' );
+	}
+	if ( $count < 1 ) {
+		return $label;
+	}
+	return sprintf(
+		/* translators: 1: the form's button label, such as "Sign up". 2: how many newsletters the reader has selected. Reads as "Sign up to 3". */
+		_n( '%1$s to %2$s', '%1$s to %2$s', $count, 'newspack-newsletters' ),
+		$label,
+		\number_format_i18n( $count )
+	);
+}
+
+/**
+ * The line saying how many lists are selected.
+ *
+ * @param int $count Number of selected lists.
+ *
+ * @return string
+ */
+function get_selected_status( $count ) {
+	if ( $count < 1 ) {
+		return __( 'No newsletters selected', 'newspack-newsletters' );
+	}
+	return sprintf(
+		/* translators: %s: how many newsletters the reader has selected. */
+		_n( '%s newsletter selected', '%s newsletters selected', $count, 'newspack-newsletters' ),
+		\number_format_i18n( $count )
+	);
+}
+
+/**
+ * Every label a text takes as the reader selects lists, indexed by how many are selected.
+ *
+ * Built here so the view script needs no translations of its own.
+ *
+ * @param callable $build Builds the label for a count.
+ * @param int      $total Number of lists the reader can select.
+ *
+ * @return string[]
+ */
+function get_labels_by_count( $build, $total ) {
+	return array_map( $build, range( 0, max( 0, (int) $total ) ) );
+}
+
+/**
  * Render a list the reader can see but can't sign up for.
  *
  * The row's checkbox is disabled and has no name or value, so nothing in the
@@ -213,8 +332,10 @@ function render_gated_list_item( $list, $attrs, $checkbox_id ) {
 		</span>
 		<span class="list-details">
 			<label class="list-label" for="<?php echo \esc_attr( $checkbox_id ); ?>">
+				<?php render_list_category( $list, $attrs ); ?>
 				<span class="list-title">
 					<?php echo \esc_html( $list['title'] ); ?>
+					<?php render_list_frequency( $list, $attrs ); ?>
 					<?php render_premium_badge( $attrs ); ?>
 				</span>
 				<?php if ( $attrs['displayDescription'] ) : ?>
@@ -433,6 +554,20 @@ function render_form( $attrs, $lists ) {
 		}
 	}
 
+	$selectable_ids = [];
+	if ( $show_list_ui ) {
+		foreach ( $lists['order'] as $list_id ) {
+			if ( ! isset( $gated_lists[ $list_id ] ) && isset( $list_config[ $list_id ] ) ) {
+				$selectable_ids[] = $list_id;
+			}
+		}
+	}
+	$selected_count = count( array_intersect_key( array_flip( $selectable_ids ), $list_map ) );
+	$use_select_all = ! empty( $attrs['showSelectAll'] ) && 1 < count( $selectable_ids );
+	$use_count      = ! empty( $attrs['showSelectedCount'] ) && ! empty( $selectable_ids );
+	$list_ui_id     = sprintf( 'newspack-newsletters-%s-lists', $block_id );
+	$button_label   = $use_count ? get_button_label( $attrs, $selected_count ) : $attrs['label'];
+
 	$display_input_label = ! empty( $attrs['displayInputLabels'] );
 	$email_label         = $display_input_label ? $attrs['emailLabel'] : '';
 	$input_id            = sprintf( 'newspack-newsletters-subscribe-block-input-%s', $block_id );
@@ -443,12 +578,16 @@ function render_form( $attrs, $lists ) {
 	$after_success_behavior = $attrs['afterSuccessBehavior'] ?? '';
 	$after_success_url      = $attrs['afterSuccessURL'] ?? '';
 	$after_success_label    = $attrs['afterSuccessButtonLabel'] ?? '';
+	$list_columns           = get_list_columns( $attrs );
 	// phpcs:enable
 	ob_start();
 	?>
 	<div
 		class="wp-block-newspack-newsletters-subscribe newspack-newsletters-subscribe <?php echo esc_attr( get_block_classes( $attrs ) ); ?>"
 		data-success-message="<?php echo \esc_attr( $attrs['successMessage'] ); ?>"
+		<?php if ( $list_columns ) : ?>
+			style="<?php echo \esc_attr( '--newspack-newsletters-grid-columns: ' . $list_columns ); ?>"
+		<?php endif; ?>
 		<?php if ( $after_success_behavior ) : ?>
 			data-after-success-behavior="<?php echo \esc_attr( $after_success_behavior ); ?>"
 			<?php // The redirect URL is escaped with esc_url() rather than the Checkout Button's esc_attr(): it strips javascript:/data: schemes and only ever feeds window.location.href. This intentionally diverges from strict parity — esc_url() rewrites a schemeless relative path without a leading slash (e.g. "foo/bar" → "http://foo/bar"), so publishers should use a leading slash ("/foo/bar") or an absolute URL for a same-site destination. ?>
@@ -486,7 +625,25 @@ function render_form( $attrs, $lists ) {
 				?>
 				<?php if ( $show_list_ui ) : ?>
 					<div class="newspack-newsletters-lists">
-						<ul>
+						<?php if ( $use_select_all || $use_count ) : ?>
+							<div class="newspack-newsletters-lists__toolbar">
+								<p
+									class="newspack-newsletters-lists__status<?php echo $use_count ? '' : ' newspack-newsletters-lists__status--hidden'; ?>"
+									role="status"
+									data-labels="<?php echo \esc_attr( \wp_json_encode( get_labels_by_count( __NAMESPACE__ . '\get_selected_status', count( $selectable_ids ) ) ) ); ?>"
+								><?php echo \esc_html( get_selected_status( $selected_count ) ); ?></p>
+								<?php if ( $use_select_all ) : ?>
+									<button
+										type="button"
+										class="newspack-newsletters-lists__select-all newspack-newsletters-lists__select-all--pending"
+										aria-controls="<?php echo \esc_attr( $list_ui_id ); ?>"
+										data-select-label="<?php echo \esc_attr__( 'Select all', 'newspack-newsletters' ); ?>"
+										data-clear-label="<?php echo \esc_attr__( 'Clear all', 'newspack-newsletters' ); ?>"
+									><?php echo count( $selectable_ids ) === $selected_count ? \esc_html__( 'Clear all', 'newspack-newsletters' ) : \esc_html__( 'Select all', 'newspack-newsletters' ); ?></button>
+								<?php endif; ?>
+							</div>
+						<?php endif; ?>
+						<ul<?php echo $use_select_all ? ' id="' . \esc_attr( $list_ui_id ) . '"' : ''; ?>>
 						<?php
 						$gated_index = 0;
 						foreach ( $lists['order'] as $list_id ) :
@@ -519,9 +676,11 @@ function render_form( $attrs, $lists ) {
 								</span>
 								<span class="list-details">
 									<label for="<?php echo \esc_attr( $checkbox_id ); ?>">
+										<?php render_list_category( $list, $attrs ); ?>
 										<span class="list-title">
 											<?php echo \esc_html( $list['title'] ); ?>
 											<?php
+											render_list_frequency( $list, $attrs );
 											if ( isset( $premium_lists[ $list_id ] ) ) {
 												render_premium_badge( $attrs );
 											}
@@ -587,8 +746,15 @@ function render_form( $attrs, $lists ) {
 						<input type="hidden" name="double_optin" value="1" />
 					<?php endif; ?>
 
-					<button class="<?php echo \esc_attr( get_block_button_classes( $attrs ) ); ?>"type="submit" style="<?php echo \esc_attr( get_block_button_styles( $attrs ) ); ?>">
-						<span class="submit"><?php echo \esc_html( $attrs['label'] ); ?></span>
+					<button
+						class="<?php echo \esc_attr( get_block_button_classes( $attrs ) ); ?>"
+						type="submit"
+						style="<?php echo \esc_attr( get_block_button_styles( $attrs ) ); ?>"
+						<?php if ( $use_count ) : ?>
+							data-labels="<?php echo \esc_attr( \wp_json_encode( get_labels_by_count( fn( $count ) => get_button_label( $attrs, $count ), count( $selectable_ids ) ) ) ); ?>"
+						<?php endif; ?>
+					>
+						<span class="submit"><?php echo \esc_html( $button_label ); ?></span>
 					</button>
 				</div>
 			</form>
@@ -631,6 +797,9 @@ function get_block_classes( $attrs = [] ) {
 	// The lists sit before the email field unless the block asks otherwise.
 	if ( 'after' === ( $attrs['listsPosition'] ?? 'before' ) ) {
 		$classes[] = 'has-lists-after';
+	}
+	if ( get_list_columns( $attrs ) ) {
+		$classes[] = 'has-list-columns';
 	}
 	return implode( ' ', $classes );
 }

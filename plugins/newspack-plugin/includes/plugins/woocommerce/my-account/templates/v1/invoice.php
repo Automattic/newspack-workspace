@@ -38,7 +38,7 @@ $date_paid    = $order->get_date_paid();
 		<?php foreach ( $order->get_items() as $item ) : ?>
 			<tr>
 				<td>
-					<?php echo \esc_html( $item->get_name() ); ?>
+					<?php echo \esc_html( My_Account_Invoices::get_item_name( $order, $item ) ); ?>
 					<?php if ( (int) $item->get_quantity() > 1 ) : ?>
 						<?php echo \esc_html( ' × ' . $item->get_quantity() ); ?>
 					<?php endif; ?>

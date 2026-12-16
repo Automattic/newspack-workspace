@@ -492,3 +492,28 @@
 		white-space: nowrap;
 	}
 }
+
+// The integration data at the end of the person profile. Looked up now and then
+// rather than read, so the rows are compact: name and value side by side, where
+// the cards above stack them.
+.newspack-subscribers__integration-fields {
+	margin: 0;
+}
+
+.newspack-subscribers__integration-field {
+	border-top: var(--wpds-border-width-xs, #{wp-vars.$border-width}) solid var(--wpds-color-stroke-surface-neutral-weak, #{wp-colors.$gray-200});
+	display: grid;
+	gap: wp-vars.$grid-unit-05 wp-vars.$grid-unit-20;
+	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+	padding: wp-vars.$grid-unit-10 0;
+
+	dt,
+	dd {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.newspack-subscribers__muted {
+		display: block;
+	}
+}

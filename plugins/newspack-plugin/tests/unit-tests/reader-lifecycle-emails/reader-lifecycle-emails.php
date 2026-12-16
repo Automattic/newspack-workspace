@@ -179,6 +179,16 @@ class Newspack_Test_Reader_Lifecycle_Emails extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '*CONTACT_EMAIL*', $without_contact['post_content'] );
 		$this->assertStringNotContainsString( '*CONTACT_EMAIL*', $without_contact['email_html'] );
 		$this->assertStringNotContainsString( 'wp:button', $without_contact['post_content'] );
+
+		$with_subject = Email_Template::build(
+			[
+				'title'   => 'Heading',
+				'subject' => 'Subject line',
+				'footer'  => '%s',
+			]
+		);
+		$this->assertSame( 'Subject line', $with_subject['post_title'] );
+		$this->assertStringContainsString( '>Heading</h2>', $with_subject['email_html'] );
 	}
 
 	/**

@@ -209,6 +209,38 @@ class Test_Migrate_Teams_Per_Seat extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A member moved over from a team keeps the date Teams recorded them
+	 * joining it (stored in UTC), so the members export dates their access
+	 * from the team rather than from the migration. A member with no Teams
+	 * date, or an impossible one, is dated from the migration.
+	 */
+	public function test_members_keep_their_team_join_date() {
+		$this->create_migration_product( Group_Subscription_Settings::PRICING_MODE_PER_TEAM );
+		$owner        = $this->create_reader();
+		$dated_member = $this->create_reader();
+		$undated      = $this->create_reader();
+		$impossible   = $this->create_reader();
+		$team_id      = $this->create_unlinked_team( $owner, [ $dated_member, $undated, $impossible ], 0 );
+		update_user_meta( $dated_member, sprintf( Teams_Migration::TEAM_ADDED_DATE_META_KEY_TEMPLATE, $team_id ), '2025-05-15 07:37:30' );
+		update_user_meta( $impossible, sprintf( Teams_Migration::TEAM_ADDED_DATE_META_KEY_TEMPLATE, $team_id ), '2025-02-30 07:37:30' );
+		$migration_started = time();
+
+		// Teams' date is UTC whatever PHP's default zone is; a non-UTC default catches a parse that ignores that.
+		$default_timezone = date_default_timezone_get();
+		date_default_timezone_set( 'Pacific/Auckland' ); // phpcs:ignore WordPress.DateTime.RestrictedFunctions.timezone_change_date_default_timezone_set
+		try {
+			$subscription = $this->migrate_and_get_subscription();
+		} finally {
+			date_default_timezone_set( $default_timezone ); // phpcs:ignore WordPress.DateTime.RestrictedFunctions.timezone_change_date_default_timezone_set
+		}
+
+		$this->assertSame( strtotime( '2025-05-15 07:37:30 UTC' ), Group_Subscription::get_member_joined_at( $dated_member, $subscription ), 'A member Teams dated should keep that date.' );
+		$this->assertGreaterThanOrEqual( $migration_started, Group_Subscription::get_member_joined_at( $undated, $subscription ), 'A member with no Teams date should be dated from the migration.' );
+		$this->assertGreaterThanOrEqual( $migration_started, Group_Subscription::get_member_joined_at( $impossible, $subscription ), 'A member with an impossible Teams date should be dated from the migration.' );
+		$this->assertContains( sprintf( 'Team %d: member %d has an unreadable start date "2025-02-30 07:37:30"; dating their group access from the migration.', $team_id, $impossible ), WP_CLI::$warnings, 'The migration should name the member whose date it could not read.' );
+	}
+
+	/**
 	 * A per-seat group created for a team gets the team's owner-inclusive seat
 	 * count, so every member is added and the team keeps its unused seats.
 	 *

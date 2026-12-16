@@ -399,7 +399,10 @@ class Newspack_Test_Subscriptions_Tiers_Plans extends WP_UnitTestCase {
 				'id'    => 48,
 				'type'  => 'simple',
 				'price' => '5',
-				'meta'  => [ '_nyp' => 'yes' ],
+				'meta'  => [
+					'_nyp'             => 'yes',
+					'_suggested_price' => '5',
+				],
 			]
 		);
 		WCS_ATT_Product_Schemes::mock_register( 48, [ '1_month' => [ 'period' => 'month' ] ], true );
