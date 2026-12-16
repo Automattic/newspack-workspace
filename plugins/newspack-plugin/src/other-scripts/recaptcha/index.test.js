@@ -170,7 +170,8 @@ describe( 'reCAPTCHA client while only the Google loader stub is defined', () =>
 	} );
 
 	/**
-	 * Load the client with the given reCAPTCHA version and add a checkout form, which the startup pass also selects.
+	 * Load the client with the given reCAPTCHA version and add a form the startup pass skips,
+	 * so only render()'s own wait can protect it.
 	 *
 	 * @param {string} version The reCAPTCHA version.
 	 * @return {HTMLFormElement} The form.
@@ -181,7 +182,6 @@ describe( 'reCAPTCHA client while only the Google loader stub is defined', () =>
 			require( './index' );
 		} );
 		const form = document.createElement( 'form' );
-		form.classList.add( 'checkout' );
 		document.body.append( form );
 		return form;
 	};
