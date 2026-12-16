@@ -1517,10 +1517,12 @@ class Blocks {
 
 		$caption = '';
 		if ( $include_caption ) {
-			// A caption set for this post only replaces the Media Library caption. Its
+			// A post's own featured image caption replaces the Media Library caption. Its
 			// "Include image credit" toggle is not applied: the block's credit setting decides.
+			// Filtered here because the editor preview prints this value as HTML, and under a
+			// theme that doesn't register the field, nothing filters it when it is saved.
 			if ( $post_id && get_post_meta( $post_id, 'newspack_post_featured_image_caption_enabled', true ) ) {
-				$caption = trim( (string) get_post_meta( $post_id, 'newspack_post_featured_image_caption', true ) );
+				$caption = trim( wp_kses_post( (string) get_post_meta( $post_id, 'newspack_post_featured_image_caption', true ) ) );
 			}
 			if ( '' === $caption ) {
 				$caption = wp_get_attachment_caption( $attachment_id );
