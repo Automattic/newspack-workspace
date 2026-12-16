@@ -350,7 +350,9 @@ class Content_Gate {
 	 * @return bool
 	 */
 	public static function is_gating_active(): bool {
-		return Reader_Activation::is_enabled();
+		// Cast: the value comes from a filter, and a callback that returns nothing
+		// would otherwise make this throw on every page render.
+		return (bool) Reader_Activation::is_enabled();
 	}
 
 	/**

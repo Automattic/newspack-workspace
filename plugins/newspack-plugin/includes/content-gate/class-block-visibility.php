@@ -190,9 +190,9 @@ class Block_Visibility {
 		// while the article around it rendered in full — a hole in the page and no
 		// registration surface to fill it.
 		//
-		// Reader Activation rather than Content_Gate::is_gating_active(): in `custom`
-		// mode a block needs no gate at all, just a registration rule, so what this
-		// depends on is a reader's ability to register.
+		// Reader Activation directly: in `custom` mode a block needs no gate at all,
+		// just a registration rule, so what this depends on is a reader's ability to
+		// register.
 		//
 		// Lives in this shared predicate rather than in filter_render_block() so the
 		// excerpt path answers the same way: with Reader Activation off, an excerpt

@@ -121,6 +121,7 @@ class Newspack_Test_GoogleSiteKit_Access_Source extends WP_UnitTestCase {
 		$params = GoogleSiteKit::get_custom_event_parameters();
 
 		$this->assertArrayNotHasKey( 'access_source', $params );
+		$this->assertArrayNotHasKey( 'group', $params );
 		$this->assertArrayHasKey( 'is_reader', $params, 'The rest of the parameters are unaffected.' );
 	}
 

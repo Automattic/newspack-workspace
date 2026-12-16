@@ -27,4 +27,13 @@ class Gating_Active_Test extends WP_UnitTestCase {
 		$this->assertTrue( Content_Gate::is_newspack_feature_enabled() );
 		$this->assertTrue( Content_Gate::is_gating_active(), 'With Audience Management on, gating is active.' );
 	}
+
+	/**
+	 * A filter callback that returns nothing reads as gating off rather than
+	 * throwing: the check runs on every page render.
+	 */
+	public function test_a_null_audience_management_filter_reads_as_gating_off() {
+		add_filter( 'newspack_reader_activation_enabled', '__return_null' );
+		$this->assertFalse( Content_Gate::is_gating_active() );
+	}
 }
