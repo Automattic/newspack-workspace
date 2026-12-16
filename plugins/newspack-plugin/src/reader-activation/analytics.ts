@@ -22,7 +22,8 @@ export const getEventPayload = ( payload: EventPayload = {}, data: Record< strin
 	if ( data?.newspack_popup_id ) {
 		eventPayload.newspack_popup_id = data.newspack_popup_id;
 		// A form inside a prompt in an A/B test carries the test, so its conversion
-		// counts toward that test. The prompt rendered on this page, so its data is here.
+		// counts toward that test. newspack-popups prints that data for each prompt it
+		// rendered on the page; without Campaigns there is none.
 		const promptData = window.newspackPopupsData?.[ String( data.newspack_popup_id ) ];
 		if ( promptData?.ab_test_id ) {
 			eventPayload.ab_test_id = promptData.ab_test_id;

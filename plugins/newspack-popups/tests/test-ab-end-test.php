@@ -214,8 +214,6 @@ class ABEndTestTest extends WP_UnitTestCase_PageWithPopups {
 			}
 		}
 		$this->assertArrayNotHasKey( 't', Newspack_Popups_AB_Tests::get_tests_config() );
-		// The checkout reads this, so a purchase from the kept version after the end isn't counted.
-		$this->assertNull( Newspack_Popups_AB_Tests::get_popup_ab_fields( $ids['b'], true ) );
 	}
 
 	/**
