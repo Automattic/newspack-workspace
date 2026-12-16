@@ -411,18 +411,25 @@ class ABDashboardTest extends WP_UnitTestCase_PageWithPopups {
 	}
 
 	/**
-	 * A missing or non-string note reads as none.
+	 * A missing note reads as none.
 	 */
-	public function test_missing_or_invalid_note_is_null() {
+	public function test_missing_note_is_null() {
 		$this->as_admin();
 		$this->create_running_test();
 		$this->use_provider( $this->counts( 1200, 36, 1180, 48 ) );
 		$this->assertNull( $this->stats_request( 't' )->get_data()['source']['note'] );
+	}
+
+	/**
+	 * A note that is not a string reads as none.
+	 */
+	public function test_invalid_note_is_null() {
+		$this->as_admin();
+		$this->create_running_test();
 		$counts         = $this->counts( 1200, 36, 1180, 48 );
 		$counts['note'] = [ 'not', 'a', 'string' ];
-		remove_all_filters( 'newspack_popups_ab_stats_provider' );
 		$this->use_provider( $counts );
-		$this->assertNull( $this->stats_request( 't', [ 'refresh' => '1' ] )->get_data()['source']['note'] );
+		$this->assertNull( $this->stats_request( 't' )->get_data()['source']['note'] );
 	}
 
 	/**
