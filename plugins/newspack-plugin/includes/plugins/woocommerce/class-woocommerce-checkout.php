@@ -27,9 +27,9 @@ class WooCommerce_Checkout {
 	 * Load WooCommerce's saved payment methods script on every checkout page.
 	 *
 	 * WooCommerce skips it when the payment fields appear after the page loads,
-	 * as on One Page Checkout pages. Without it, a "Use a new payment method"
-	 * option shows on first purchases and Stripe submits orders with no payment
-	 * method.
+	 * as on One Page Checkout pages and the modal checkout with a $0 cart. Without
+	 * it, a "Use a new payment method" option shows for readers with no saved
+	 * payment methods and Stripe submits orders with no payment method.
 	 */
 	public static function maybe_enqueue_tokenization_script() {
 		if ( ! function_exists( 'is_checkout' ) || ! is_checkout() || is_order_received_page() ) {
