@@ -23,6 +23,27 @@ interface ThemeData< T = {} > {
 	theme: '' | NewspackThemes;
 	theme_mods: ThemeMods< T >;
 	homepage_patterns: HomepagePattern[];
+	// Null on a classic theme.
+	block_theme?: BlockThemeStyles | null;
+}
+
+/**
+ * One color of a block theme's palette.
+ */
+interface BlockThemeColor {
+	slug: string;
+	name: string;
+	color: string;
+}
+
+/**
+ * The active block theme's colors and fonts. `dark` is null when the theme has no second palette to show.
+ */
+interface BlockThemeStyles {
+	has_dark_mode: boolean;
+	light: BlockThemeColor[];
+	dark: BlockThemeColor[] | null;
+	fonts: string[];
 }
 
 /**
@@ -78,6 +99,14 @@ interface ThemeAndBrand {
 
 	// Homepage pattern.
 	homepage_pattern_index: number;
+
+	// Dark mode (present when the theme has one).
+	newspack_dark_mode?: boolean;
+
+	// A block theme's other logos.
+	newspack_logo_reversed?: ThemeModLogo;
+	newspack_logo_alt?: ThemeModLogo;
+	newspack_logo_alt_reversed?: ThemeModLogo;
 }
 
 /**

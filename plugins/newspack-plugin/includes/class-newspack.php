@@ -360,6 +360,8 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/class-newspack-ui.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-newspack-ui-icons.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-newspack-ui-palette.php';
+		include_once NEWSPACK_ABSPATH . 'includes/class-dark-mode.php';
+		include_once NEWSPACK_ABSPATH . 'includes/class-site-logos.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-newspack-ui-theme-style.php';
 
 		\Newspack\CLI\Initializer::init();

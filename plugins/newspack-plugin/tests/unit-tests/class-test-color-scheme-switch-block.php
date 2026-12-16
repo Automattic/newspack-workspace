@@ -1,0 +1,110 @@
+<?php
+/**
+ * Tests for the Light and Dark Switch block.
+ *
+ * @package Newspack\Tests
+ * @covers \Newspack\Blocks\Color_Scheme_Switch\Color_Scheme_Switch_Block
+ */
+
+use Newspack\Blocks\Color_Scheme_Switch\Color_Scheme_Switch_Block;
+use Newspack\Dark_Mode;
+
+require_once dirname( __DIR__ ) . '/mocks/dark-mode-theme-mock.php';
+
+/**
+ * Test class for the Light and Dark Switch block.
+ *
+ * @group dark-mode
+ */
+class Newspack_Test_Color_Scheme_Switch_Block extends WP_UnitTestCase {
+
+	const BLOCK_NAME = 'newspack/color-scheme-switch';
+
+	/**
+	 * Setup.
+	 */
+	public function set_up(): void {
+		parent::set_up();
+		require_once NEWSPACK_ABSPATH . 'src/blocks/color-scheme-switch/class-color-scheme-switch-block.php';
+		add_theme_support( Dark_Mode::THEME_SUPPORT );
+	}
+
+	/**
+	 * Tear down.
+	 */
+	public function tear_down(): void {
+		remove_theme_support( Dark_Mode::THEME_SUPPORT );
+		remove_all_filters( 'newspack_dark_mode_enabled' );
+		if ( $this->is_registered() ) {
+			unregister_block_type( self::BLOCK_NAME );
+		}
+		parent::tear_down();
+	}
+
+	/**
+	 * Whether the block is registered.
+	 *
+	 * @return bool
+	 */
+	private function is_registered(): bool {
+		return WP_Block_Type_Registry::get_instance()->is_registered( self::BLOCK_NAME );
+	}
+
+	/**
+	 * The block is registered only for a theme that has a dark mode.
+	 */
+	public function test_registration_needs_theme_support(): void {
+		remove_theme_support( Dark_Mode::THEME_SUPPORT );
+		Color_Scheme_Switch_Block::register_block();
+		$this->assertFalse( $this->is_registered() );
+
+		add_theme_support( Dark_Mode::THEME_SUPPORT );
+		Color_Scheme_Switch_Block::register_block();
+		$this->assertTrue( $this->is_registered() );
+	}
+
+	/**
+	 * Two labeled radio buttons, neither checked, because the page is cached for every reader.
+	 */
+	public function test_render(): void {
+		Color_Scheme_Switch_Block::register_block();
+		$output = do_blocks( '<!-- wp:newspack/color-scheme-switch /-->' );
+
+		$this->assertStringContainsString( 'role="radiogroup" aria-label="Appearance"', $output );
+		$this->assertSame( 2, substr_count( $output, 'type="radio"' ) );
+		$this->assertStringContainsString( 'value="light"', $output );
+		$this->assertStringContainsString( 'value="dark"', $output );
+		$this->assertSame( 2, substr_count( $output, '<svg' ) );
+		$this->assertStringNotContainsString( 'checked', $output );
+		$this->assertStringNotContainsString( 'screen-reader-text', $output );
+	}
+
+	/**
+	 * Each switch is its own radio group.
+	 */
+	public function test_switches_have_their_own_names(): void {
+		Color_Scheme_Switch_Block::register_block();
+		preg_match_all( '/ name="([^"]+)"/', do_blocks( str_repeat( '<!-- wp:newspack/color-scheme-switch /-->', 2 ) ), $names );
+		$this->assertCount( 4, $names[1] );
+		$this->assertCount( 2, array_unique( $names[1] ) );
+	}
+
+	/**
+	 * Icon only keeps the labels for screen readers.
+	 */
+	public function test_icon_only(): void {
+		Color_Scheme_Switch_Block::register_block();
+		$output = do_blocks( '<!-- wp:newspack/color-scheme-switch {"className":"is-style-icon-only"} /-->' );
+		$this->assertSame( 2, substr_count( $output, 'newspack-color-scheme-switch__label screen-reader-text' ) );
+		$this->assertStringContainsString( '>Light</span>', $output );
+	}
+
+	/**
+	 * Nothing to switch when dark mode is off or a brand opted out.
+	 */
+	public function test_renders_nothing_when_off(): void {
+		Color_Scheme_Switch_Block::register_block();
+		add_filter( 'newspack_dark_mode_enabled', '__return_false' );
+		$this->assertSame( '', do_blocks( '<!-- wp:newspack/color-scheme-switch /-->' ) );
+	}
+}

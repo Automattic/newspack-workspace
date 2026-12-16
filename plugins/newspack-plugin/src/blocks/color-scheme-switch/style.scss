@@ -1,0 +1,134 @@
+// The look of Newspack UI's segmented control. Each token has a fallback for pages without Newspack UI.
+.newspack-color-scheme-switch {
+	--newspack-switch-text: var(--newspack-ui-color-text, var(--wp--preset--color--contrast, CanvasText));
+	--newspack-switch-surface: var(--newspack-ui-color-surface, var(--wp--preset--color--base, Canvas));
+	--newspack-switch-gap: var(--newspack-ui-spacer-half, 4px);
+
+	// Without scripts the choice has no effect.
+	@media ( scripting: none ) {
+		display: none;
+	}
+
+	@media print {
+		display: none;
+	}
+
+	&__options {
+		background: var(--newspack-ui-color-neutral-fill, color-mix(in oklab, var(--newspack-switch-text) 7%, var(--newspack-switch-surface)));
+		border-radius: var(--newspack-ui-radius-surface, 6px);
+		box-sizing: border-box;
+		display: inline-flex;
+		gap: var(--newspack-switch-gap);
+		max-width: 100%;
+		padding: var(--newspack-switch-gap);
+		vertical-align: top;
+	}
+
+	&__option {
+		align-items: center;
+		background: var(--newspack-switch-option-bg);
+		border: 1px solid var(--newspack-switch-option-edge);
+		border-radius: var(--newspack-ui-radius-segment-inner, 2px);
+		box-sizing: border-box;
+		color: var(--newspack-switch-option-ink);
+		cursor: pointer;
+		display: inline-flex;
+		font-family: var(--newspack-ui-font-family, inherit);
+		font-size: var(--newspack-ui-font-size-small, 14px);
+		font-weight: var(--newspack-ui-font-weight-medium, 500);
+		gap: 6px;
+		justify-content: center;
+		letter-spacing: normal;
+		line-height: var(--newspack-ui-line-height-small, 1.4286);
+		margin: 0;
+		min-height: var(--newspack-ui-spacer-7, 36px);
+		min-width: var(--newspack-ui-spacer-7, 36px);
+		padding: 0 14px 0 10px;
+		position: relative;
+		text-transform: none;
+		white-space: nowrap;
+
+		svg {
+			display: block;
+			flex: none;
+		}
+
+		input {
+			appearance: none;
+			border: 0;
+			cursor: pointer;
+			height: 100%;
+			inset: 0;
+			margin: 0;
+			opacity: 0;
+			position: absolute;
+			width: 100%;
+		}
+
+		@media ( hover: hover ) and ( pointer: fine ) {
+			&:hover {
+				color: var(--newspack-switch-text);
+			}
+		}
+
+		&:has(:focus-visible) {
+			outline: 2px solid var(--newspack-ui-color-focus, currentcolor);
+			outline-offset: 2px;
+		}
+	}
+
+	&.is-style-icon-only &__option {
+		padding: 0;
+	}
+}
+
+@mixin selected {
+	--newspack-switch-option-bg: var(--newspack-switch-surface);
+	--newspack-switch-option-edge: color-mix(in oklab, currentcolor var(--newspack-ui-color-border-outline-mix, 60%), transparent);
+	--newspack-switch-option-ink: var(--newspack-switch-text);
+
+	@media ( forced-colors: active ) {
+		--newspack-switch-option-edge: Highlight;
+	}
+}
+
+@mixin unselected {
+	--newspack-switch-option-bg: transparent;
+	--newspack-switch-option-edge: transparent;
+	--newspack-switch-option-ink: var(--newspack-ui-color-text-muted, color-mix(in oklab, var(--newspack-switch-text) 70%, var(--newspack-switch-surface)));
+
+	// Forced colors paint a transparent border.
+	@media ( forced-colors: active ) {
+		--newspack-switch-option-edge: Canvas;
+	}
+}
+
+@mixin dark-on-screen {
+	.newspack-color-scheme-switch__option--light {
+		@include unselected;
+	}
+
+	.newspack-color-scheme-switch__option--dark {
+		@include selected;
+	}
+}
+
+// The scheme on screen picks the selected option, so it is right from the first paint.
+.newspack-color-scheme-switch__option--light {
+	@include selected;
+}
+
+.newspack-color-scheme-switch__option--dark {
+	@include unselected;
+}
+
+// The editor has its own light and dark preview, so the device's setting does not count there.
+@media ( prefers-color-scheme: dark ) {
+	:root:not([data-newspack-scheme="light"]) :where(body:not(.wp-admin, .block-editor-iframe__body)) {
+		@include dark-on-screen;
+	}
+}
+
+[data-newspack-scheme="dark"] {
+	@include dark-on-screen;
+}

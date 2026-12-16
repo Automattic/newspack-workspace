@@ -1,0 +1,14 @@
+.newspack-theme-brand {
+	&__label {
+		margin: 0;
+	}
+
+	&__swatch.component-color-indicator {
+		block-size: 28px;
+		inline-size: 28px;
+
+		@media ( forced-colors: active ) {
+			forced-color-adjust: none;
+		}
+	}
+}

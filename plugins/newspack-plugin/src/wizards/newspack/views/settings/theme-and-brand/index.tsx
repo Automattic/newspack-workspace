@@ -31,8 +31,10 @@ import Footer from './footer';
 import Colors from './colors';
 import Logos from './logos';
 import Typography from './typography';
+import SiteLogos from './site-logos';
+import { ColorsAndFonts, DarkMode, OpenStyles } from './block-theme';
 import { DEFAULT_THEME_MODS } from '../constants';
-import { footerColor } from './utils';
+import { changedThemeMods, footerColor } from './utils';
 
 const DEFAULT_DATA: ThemeData = {
 	etc: { post_count: '0' },
@@ -51,6 +53,16 @@ type SetupFooterActions = {
 	isFinishing: boolean;
 	isPreviewing: boolean;
 };
+
+type Section = {
+	key: string;
+	title: string;
+	description: string;
+	action?: ReactNode;
+	content: ReactNode;
+};
+
+const baseColor = ( colors: BlockThemeColor[] | null ) => colors?.find( ( { slug } ) => slug === 'base' )?.color;
 
 type ThemeBrandProps = {
 	isPartOfSetup?: boolean;
@@ -127,6 +139,15 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 		}
 	};
 
+	// Classic theme settings do nothing on a block theme, so only what the tab can change is sent.
+	const getBlockThemePayload = () => ( {
+		...( data.theme !== savedData.theme && { theme: data.theme } ),
+		theme_mods: {
+			...changedThemeMods( savedData.theme_mods, data.theme_mods ),
+			...( isPartOfSetup && { homepage_pattern_index: data.theme_mods.homepage_pattern_index } ),
+		},
+	} );
+
 	async function save() {
 		resetError();
 		const requestData = data;
@@ -135,10 +156,10 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 			themeMods.footer_color === 'custom' && ! themeMods.footer_color_hex
 				? { ...requestData, theme_mods: { ...themeMods, footer_color_hex: footerColor( themeMods ) } }
 				: requestData;
-		return new Promise( ( resolve, reject ) =>
+		const response = await new Promise< Partial< ThemeData > >( ( resolve, reject ) =>
 			wizardApiFetch< Partial< ThemeData > >(
 				{
-					data: payload,
+					data: savedData.block_theme ? getBlockThemePayload() : payload,
 					path: '/newspack/v1/wizard/newspack-setup-wizard/theme',
 					method: 'POST',
 					updateCacheMethods: [ 'GET' ],
@@ -171,23 +192,36 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 				}
 			).catch( reject )
 		);
+		// The request that switches themes runs on the old one, which can't tell what the new one supports.
+		if ( requestData.theme !== savedData.theme && ( savedData.block_theme || response.block_theme ) ) {
+			return fetchData( false );
+		}
+		return response;
 	}
 
-	useEffect( () => {
-		wizardApiFetch(
+	const fetchData = ( isCached = true ) =>
+		wizardApiFetch< ThemeData >(
 			{
 				path: '/newspack/v1/wizard/newspack-setup-wizard/theme',
+				isCached,
 			},
 			{
 				onSuccess: setFetchedData,
 			}
-		).catch( () => {} );
+		);
+
+	useEffect( () => {
+		fetchData().catch( () => {} );
 	}, [] );
 
 	// The header keeps whichever callback it was handed, so publishing `save`
 	// directly would pin the state of the render that published it.
 	const submit = useRef( save );
 	submit.current = save;
+
+	// The saved theme decides which settings show: the draft's theme isn't running yet.
+	const blockTheme = savedData.block_theme;
+	const isBlockTheme = !! blockTheme;
 
 	const isDirty = data.theme !== savedData.theme || JSON.stringify( data.theme_mods ) !== JSON.stringify( savedData.theme_mods );
 
@@ -203,14 +237,18 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 					action: () => submit.current().catch( () => {} ),
 					disabled: isFetching || ! isDirty,
 				},
-				{
-					type: 'more',
-					label: __( 'Open Customizer', 'newspack-plugin' ),
-					href: `customize.php?return=${ encodeURIComponent( window.location.href ) }`,
-				},
+				...( isBlockTheme
+					? []
+					: [
+							{
+								type: 'more',
+								label: __( 'Open Customizer', 'newspack-plugin' ),
+								href: `customize.php?return=${ encodeURIComponent( window.location.href ) }`,
+							},
+					  ] ),
 			],
 		} );
-	}, [ isPartOfSetup, isFetching, isDirty, setHeaderData ] );
+	}, [ isPartOfSetup, isFetching, isDirty, isBlockTheme, setHeaderData ] );
 
 	const { confirmDialog: navBlockDialog } = useUnsavedChangesDialog( {
 		when: isDirty && ! isFetching && ! completing,
@@ -218,7 +256,53 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 
 	const updateThemeMods = ( theme_mods: Partial< ThemeMods > ) => setData( { ...data, theme_mods: { ...data.theme_mods, ...theme_mods } } );
 
-	const sections = [
+	const getBlockThemeSections = ( styles: BlockThemeStyles ): Section[] => [
+		...( styles.has_dark_mode
+			? [
+					{
+						key: 'dark-mode',
+						title: __( 'Dark mode', 'newspack-plugin' ),
+						description: __( 'Readers whose device is set to dark see your site in its dark palette.', 'newspack-plugin' ),
+						content: (
+							<DarkMode
+								isEnabled={ data.theme_mods.newspack_dark_mode !== false }
+								isAvailable={ !! styles.dark }
+								onChange={ newspack_dark_mode => updateThemeMods( { newspack_dark_mode } ) }
+							/>
+						),
+					},
+			  ]
+			: [] ),
+		{
+			key: 'logos',
+			title: __( 'Logos', 'newspack-plugin' ),
+			description: __(
+				'Logo is for light backgrounds, and Logo, reversed for dark ones, such as a dark footer or a photo. Only Logo is required: an empty one shows the closest one that’s set.',
+				'newspack-plugin'
+			),
+			content: (
+				<SiteLogos
+					themeMods={ data.theme_mods }
+					onUpdate={ updateThemeMods }
+					tileColors={ { light: baseColor( styles.light ), dark: baseColor( styles.dark ) } }
+				/>
+			),
+		},
+		// Setup keeps publishers in its own steps until they finish, so it has no link to the Site Editor.
+		...( isPartOfSetup
+			? []
+			: [
+					{
+						key: 'colors-and-fonts',
+						title: __( 'Colors and fonts', 'newspack-plugin' ),
+						description: __( 'Your site’s colors and fonts. Change them in Styles, in the Site Editor.', 'newspack-plugin' ),
+						action: <OpenStyles />,
+						content: <ColorsAndFonts styles={ styles } isDarkMode={ data.theme_mods.newspack_dark_mode !== false } />,
+					},
+			  ] ),
+	];
+
+	const classicThemeSections: Section[] = [
 		{
 			key: 'logos',
 			title: __( 'Logos', 'newspack-plugin' ),
@@ -250,6 +334,8 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 			content: <Footer themeMods={ data.theme_mods } onUpdate={ updateThemeMods } />,
 		},
 	];
+
+	const sections = blockTheme ? getBlockThemeSections( blockTheme ) : classicThemeSections;
 
 	const inSetupColumn = ( section: ReactNode ) => ( renderSetupSection ? renderSetupSection( section ) : section );
 
@@ -308,11 +394,13 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 					</>
 				) }
 			{ ! isPartOfSetup &&
-				sections.map( ( { key, title, description, content } ) => (
+				sections.map( ( { key, title, description, action, content } ) => (
 					<Fragment key={ key }>
 						<Divider alignment="full-width" variant="tertiary" />
 						<SplitSection.Root>
-							<SplitSection.Header title={ title } description={ description } />
+							<SplitSection.Header title={ title } description={ description }>
+								{ action }
+							</SplitSection.Header>
 							<SplitSection.Content>{ content }</SplitSection.Content>
 						</SplitSection.Root>
 					</Fragment>

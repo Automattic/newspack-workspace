@@ -338,6 +338,80 @@ describe( 'Theme and Brand', () => {
 		} );
 	} );
 
+	describe( 'on a block theme', () => {
+		const color = ( name: string, hex: string ) => ( { slug: name.toLowerCase(), name, color: hex } );
+		const BLOCK_THEME: BlockThemeStyles = {
+			has_dark_mode: true,
+			light: [ color( 'Base', '#ffffff' ), color( 'Accent', '#003da5' ) ],
+			dark: [ color( 'Base', '#1e1e1e' ), color( 'Accent', '#95bdff' ) ],
+			fonts: [ 'Inter' ],
+		};
+		const headings = () => screen.getAllByRole( 'heading' ).map( heading => heading.textContent );
+		const save = () =>
+			act( async () => {
+				await headerAction( 'Save' ).action();
+			} );
+
+		beforeEach( () => {
+			server = {
+				...server,
+				theme: '',
+				theme_mods: { ...server.theme_mods, newspack_dark_mode: true },
+				block_theme: BLOCK_THEME,
+			};
+		} );
+
+		it( 'replaces the classic sections, and has no Customizer link', async () => {
+			await renderThemeBrand();
+
+			expect( headings() ).toEqual(
+				expect.arrayContaining( [ 'Dark mode', 'Logos', 'Colors and fonts', 'Theme (Light)', 'Theme (Dark)', 'Fonts' ] )
+			);
+			[ 'Typography', 'Header', 'Footer' ].forEach( title => expect( headings() ).not.toContain( title ) );
+			expect( screen.getByRole( 'button', { name: 'Open Styles' } ) ).toBeInTheDocument();
+			expect( headerAction( 'Open Customizer' ) ).toBeUndefined();
+			expect( within( screen.getByRole( 'list', { name: 'Theme (Dark)' } ) ).getAllByRole( 'listitem' ) ).toHaveLength( 2 );
+		} );
+
+		it( 'saves only what changed', async () => {
+			await renderThemeBrand();
+
+			pick( 'Disabled' );
+			expect( headings() ).toContain( 'Theme' );
+			expect( headings() ).not.toContain( 'Theme (Dark)' );
+			await save();
+
+			const post = mockWizardApiFetch.mock.calls.find( ( [ { method } ] ) => method === 'POST' );
+			expect( post?.[ 0 ].data ).toEqual( { theme_mods: { newspack_dark_mode: false } } );
+		} );
+
+		it( 'says why there is one palette when the colors are dark already', async () => {
+			server.block_theme = { ...BLOCK_THEME, dark: null };
+			await renderThemeBrand();
+
+			expect( headings() ).not.toContain( 'Theme (Dark)' );
+			expect( screen.getByText( /already dark/ ) ).toBeInTheDocument();
+		} );
+
+		it( 'leaves the setting out when the theme has no dark mode', async () => {
+			server.block_theme = { ...BLOCK_THEME, has_dark_mode: false, dark: null };
+			await renderThemeBrand();
+
+			expect( headings() ).not.toContain( 'Dark mode' );
+		} );
+
+		it( 'in setup, leaves out the link to the Site Editor', async () => {
+			render( <ThemeBrand isPartOfSetup /> );
+			await act( async () => {} );
+
+			expect( screen.queryByRole( 'button', { name: 'Open Styles' } ) ).not.toBeInTheDocument();
+			expect( headings() ).toContain( 'Logos' );
+			expect( headings() ).not.toContain( 'Colors and fonts' );
+			fireEvent.click( screen.getByRole( 'button', { name: /Dark mode/ } ) );
+			expect( screen.getByRole( 'radio', { name: 'Enabled' } ) ).toBeInTheDocument();
+		} );
+	} );
+
 	it( 'outside setup, renders no setup footer and keeps the Save header action', async () => {
 		const renderSetupFooter = jest.fn( () => <button>Finish</button> );
 		render( <ThemeBrand renderSetupFooter={ renderSetupFooter } /> );

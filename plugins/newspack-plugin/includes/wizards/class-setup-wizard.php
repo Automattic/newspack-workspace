@@ -398,7 +398,7 @@ class Setup_Wizard extends Wizard {
 		}
 
 		// Set custom header color to primary, if not set.
-		if ( ! isset( $theme_mods['header_color_hex'] ) ) {
+		if ( ! isset( $theme_mods['header_color_hex'] ) && isset( $theme_mods['primary_color_hex'] ) ) {
 			set_theme_mod( 'header_color_hex', $theme_mods['primary_color_hex'] );
 			$theme_mods['header_color_hex'] = get_theme_mod( 'header_color_hex' );
 		}
@@ -453,11 +453,74 @@ class Setup_Wizard extends Wizard {
 				'theme'             => Starter_Content::get_theme(),
 				'theme_mods'        => $theme_mods,
 				'homepage_patterns' => Starter_Content::get_homepage_patterns(),
+				'block_theme'       => self::get_block_theme_styles(),
 				'etc'               => [
 					'post_count' => wp_count_posts()->publish,
 				],
 			]
 		);
+	}
+
+	/**
+	 * The active block theme's colors and fonts, to show beside the settings that still apply to it.
+	 *
+	 * @return array|null Null on a classic theme, which has its own color and font settings. 'dark' is null when
+	 *                    the theme has no dark mode, or when its colors are dark to begin with.
+	 */
+	private static function get_block_theme_styles(): ?array {
+		if ( ! wp_is_block_theme() ) {
+			return null;
+		}
+
+		$colors = self::get_authored_presets( [ 'color', 'palette' ] );
+		$light  = [];
+		$dark   = [];
+		$shades = Dark_Mode::is_light_base() ? Dark_Mode::get_palette() : [];
+		foreach ( $colors as $slug => $preset ) {
+			$color   = [
+				'slug'  => $slug,
+				'name'  => $preset['name'] ?? $slug,
+				'color' => $preset['color'] ?? '',
+			];
+			$light[] = $color;
+			$dark[]  = [ 'color' => $shades[ $slug ] ?? $color['color'] ] + $color;
+		}
+
+		$families = [];
+		foreach ( self::get_authored_presets( [ 'typography', 'fontFamilies' ] ) as $preset ) {
+			$families[ $preset['fontFamily'] ?? '' ] = $preset['name'] ?? '';
+		}
+		$styles = wp_get_global_styles( [], [ 'transforms' => [ 'resolve-variables' ] ] );
+		$fonts  = [];
+		foreach ( [ $styles['elements']['heading']['typography']['fontFamily'] ?? '', $styles['typography']['fontFamily'] ?? '' ] as $family ) {
+			$fonts[] = $families[ $family ] ?? '';
+		}
+
+		return [
+			'has_dark_mode' => Dark_Mode::is_supported(),
+			'light'         => $light,
+			'dark'          => [] === $shades ? null : $dark,
+			'fonts'         => array_values( array_unique( array_filter( $fonts ) ) ),
+		];
+	}
+
+	/**
+	 * The presets of the theme, with the publisher's own over them. Core's defaults are left out.
+	 *
+	 * @param string[] $path Path of the presets in the global settings.
+	 *
+	 * @return array Presets by slug.
+	 */
+	private static function get_authored_presets( array $path ): array {
+		$settings = wp_get_global_settings( $path );
+		$presets  = [];
+		foreach ( [ 'theme', 'custom' ] as $origin ) {
+			foreach ( $settings[ $origin ] ?? [] as $preset ) {
+				$presets[ $preset['slug'] ] = $preset;
+			}
+		}
+
+		return $presets;
 	}
 
 	/**
