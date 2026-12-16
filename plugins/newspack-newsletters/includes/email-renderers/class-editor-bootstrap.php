@@ -263,13 +263,12 @@ class Editor_Bootstrap {
 	 * enforce_public_status_gate() stays on `template_redirect` because it has to
 	 * correct a status before another handler can end the request.
 	 *
-	 * What this does not restore is what the gate prints outside the content: its
-	 * styles and scripts are enqueued for `wp_head`, which the canvas never calls,
-	 * so the layout renders without them. Every layout renders inline here, an
-	 * overlay one included, so the reader always gets a call to action; what is
-	 * missing is how it looks and the behavior its scripts carry. That belongs to
-	 * the open half of NPPD-2150, which asks what a public newsletter's web page
-	 * should contain.
+	 * What the canvas does not print by itself is what the gate puts outside the
+	 * content: its styles and scripts are enqueued for `wp_head` and `wp_footer`,
+	 * which the canvas never calls. add_gate_assets() splices them into the
+	 * rendered document, so the layout arrives with the stylesheets and the
+	 * behavior it was written against. Every layout renders inline here, an
+	 * overlay one included, so the reader always gets a call to action.
 	 *
 	 * No return type: the callback hands `$template` back as it found it, and an
 	 * earlier callback that returned null would otherwise throw.
