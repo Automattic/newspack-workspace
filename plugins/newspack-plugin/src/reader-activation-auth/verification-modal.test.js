@@ -7,6 +7,9 @@
  */
 
 import { openVerificationModal } from './verification-modal';
+import { sendVerificationOTP } from './inline-verification';
+
+jest.mock( './inline-verification', () => ( { sendVerificationOTP: jest.fn() } ) );
 
 const MODAL_ID = 'newspack-my-account__newspack-reader-verification';
 
@@ -18,8 +21,8 @@ const MODAL_ID = 'newspack-my-account__newspack-reader-verification';
 function renderModal() {
 	document.body.innerHTML = `
 		<div id="${ MODAL_ID }" class="newspack-ui__modal-container" data-state="closed">
-			<p>We'll send a verification code to <strong class="email-address"></strong>.</p>
-			<p data-new-account-note hidden>This is a new account.</p>
+			<p id="verification-lead" data-verification-lead>We'll send a verification code to <strong class="email-address"></strong>.</p>
+			<p id="verification-new-account-note" data-new-account-note hidden>This is a new account.</p>
 			<p data-error-target role="status" hidden></p>
 			<button type="button" data-send-otp>Send code</button>
 		</div>
@@ -82,5 +85,66 @@ describe( 'openVerificationModal() new-account note', () => {
 
 		openVerificationModal( { email: 'reader@example.test', verificationNonce: 'nonce-456' } );
 		expect( newAccountNote.hidden ).toBe( true );
+	} );
+} );
+
+/**
+ * A screen reader announces what describes a dialog when it opens. The line
+ * naming the address always describes it. The note joins only on an open that
+ * shows it, because a hidden element still counts once it is referenced.
+ */
+describe( 'openVerificationModal() description', () => {
+	it( 'describes the dialog with the address line, and with the note only while it shows', () => {
+		const modal = renderModal();
+
+		openVerificationModal( { email: 'reader@example.test', verificationNonce: 'nonce-123', newAccount: true } );
+		expect( modal.getAttribute( 'aria-describedby' ) ).toBe( 'verification-lead verification-new-account-note' );
+		closeModal( modal );
+
+		openVerificationModal( { email: 'reader@example.test', verificationNonce: 'nonce-456' } );
+		expect( modal.getAttribute( 'aria-describedby' ) ).toBe( 'verification-lead' );
+	} );
+} );
+
+describe( 'openVerificationModal() send error', () => {
+	it( 'opens without the error a failed send left on an earlier open', () => {
+		const modal = renderModal();
+		const errorParagraph = modal.querySelector( '[data-error-target]' );
+		openVerificationModal( { email: 'reader@example.test', verificationNonce: 'nonce-123' } );
+		// The state a refused send leaves behind, such as the one-minute resend limit.
+		errorParagraph.textContent = 'Please wait a minute before requesting another code.';
+		errorParagraph.hidden = false;
+		closeModal( modal );
+
+		openVerificationModal( { email: 'reader@example.test', verificationNonce: 'nonce-456' } );
+
+		expect( errorParagraph.hidden ).toBe( true );
+		expect( errorParagraph.textContent ).toBe( '' );
+	} );
+} );
+
+/**
+ * A screen reader announces a status message only when the region holding it is
+ * already on the page, so a refused send shows the empty region before writing
+ * the message into it.
+ */
+describe( 'openVerificationModal() refused send', () => {
+	it( 'shows the empty error region first, then writes the message into it', async () => {
+		jest.useFakeTimers();
+		sendVerificationOTP.mockRejectedValue( { isServerMessage: true, message: 'A code is already on its way.' } );
+		window.newspack_ras_config = { verification_url: 'https://example.test/verify' };
+		const modal = renderModal();
+		const errorParagraph = modal.querySelector( '[data-error-target]' );
+		openVerificationModal( { email: 'reader@example.test', verificationNonce: 'nonce-123' } );
+
+		modal.querySelector( '[data-send-otp]' ).click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect( errorParagraph.hidden ).toBe( false );
+		expect( errorParagraph.textContent ).toBe( '' );
+		jest.advanceTimersByTime( 100 );
+		expect( errorParagraph.textContent ).toBe( 'A code is already on its way.' );
+		jest.useRealTimers();
 	} );
 } );

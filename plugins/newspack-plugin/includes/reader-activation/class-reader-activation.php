@@ -1730,7 +1730,7 @@ final class Reader_Activation {
 		ob_start();
 		?>
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-ui__spacing-bottom--4">
-			<p class="newspack-ui__auth-lead newspack-ui__color-text-gray">
+			<p id="newspack-reader-verification-lead" class="newspack-ui__auth-lead newspack-ui__color-text-gray" data-verification-lead>
 				<?php
 				printf(
 					// translators: %s is the user's email address.
@@ -1740,7 +1740,7 @@ final class Reader_Activation {
 				?>
 			</p>
 			<?php // Shown by the email-first sign-in form when the email it was given has just become a new account. ?>
-			<p class="newspack-ui__font--xs newspack-ui__color-text-gray" data-new-account-note hidden>
+			<p id="newspack-reader-verification-new-account-note" class="newspack-ui__font--xs newspack-ui__color-text-gray" data-new-account-note hidden>
 				<?php
 				echo wp_kses(
 					sprintf(

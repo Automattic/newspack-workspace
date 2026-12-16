@@ -63,10 +63,26 @@ export function openVerificationModal( config: NewspackVerificationModalConfig =
 		emailNode.textContent = config.email;
 	}
 
-	// Every opener shares this element, so each open sets the note.
+	// Every opener shares this element, so each open sets the note and the description, and clears the error.
 	const newAccountNote = modal.querySelector< HTMLElement >( '[data-new-account-note]' );
 	if ( newAccountNote ) {
 		newAccountNote.hidden = ! config.newAccount;
+	}
+
+	// A screen reader reads the description when the dialog opens. A hidden element still counts once it
+	// is referenced, so the note joins only on an open that shows it.
+	const lead = modal.querySelector< HTMLElement >( '[data-verification-lead]' );
+	const describedBy = [ lead?.id, newAccountNote && ! newAccountNote.hidden ? newAccountNote.id : '' ].filter( Boolean ).join( ' ' );
+	if ( describedBy ) {
+		modal.setAttribute( 'aria-describedby', describedBy );
+	} else {
+		modal.removeAttribute( 'aria-describedby' );
+	}
+
+	const errorParagraph = modal.querySelector< HTMLElement >( '[data-error-target]' );
+	if ( errorParagraph ) {
+		errorParagraph.textContent = '';
+		errorParagraph.hidden = true;
 	}
 
 	let codeSent = false;
@@ -108,8 +124,13 @@ export function openVerificationModal( config: NewspackVerificationModalConfig =
 				if ( ! message ) {
 					return;
 				}
-				errorP.textContent = message;
+				// A status region announces text written into it once it is on the page, so the paragraph
+				// shows empty first and takes the message a moment later.
+				errorP.textContent = '';
 				errorP.hidden = false;
+				window.setTimeout( () => {
+					errorP.textContent = message;
+				}, 100 );
 			} );
 	}
 
