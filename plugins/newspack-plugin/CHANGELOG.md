@@ -1,3 +1,10 @@
+## newspack [6.62.1](https://github.com/Automattic/newspack-workspace/compare/newspack@6.62.0...newspack@6.62.1) (2026-12-16)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.2
+
 # newspack [6.62.0](https://github.com/Automattic/newspack-workspace/compare/newspack@6.61.7...newspack@6.62.0) (2026-12-15)
 
 
