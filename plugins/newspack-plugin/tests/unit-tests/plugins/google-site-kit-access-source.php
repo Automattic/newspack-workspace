@@ -108,12 +108,13 @@ class Newspack_Test_GoogleSiteKit_Access_Source extends WP_UnitTestCase {
 	}
 
 	/**
-	 * With Audience Management off nothing is access-controlled, so the parameter
-	 * is not sent. Its absence is the guard's doing rather than an empty value: on a
-	 * singular view the resolver's quietest answer, `no_custom_access_gate`, is
-	 * non-empty and would have been sent.
+	 * With Audience Management off nothing is access-controlled, so neither
+	 * `access_source` nor `group` is sent. Their absence is the guard's doing rather
+	 * than an empty value: on a singular view the resolver's quietest answer,
+	 * `no_custom_access_gate`, is non-empty, and `group` falls back to `'none'`, so
+	 * both would have been sent.
 	 */
-	public function test_parameter_is_omitted_while_audience_management_is_off() {
+	public function test_access_parameters_are_omitted_while_audience_management_is_off() {
 		add_filter( 'newspack_reader_activation_enabled', '__return_false' );
 		$post_id = $this->factory->post->create();
 		$this->go_to( get_permalink( $post_id ) );

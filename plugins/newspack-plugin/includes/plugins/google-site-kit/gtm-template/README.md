@@ -73,8 +73,9 @@ not the GA4 dashboard — GA4 has no import surface for this.
 
 The whole fix below happens in **Tag Manager** — the same container you imported into the
 first time. Nothing needs to change in the GA4 dashboard: the dimension registration from
-your original setup still applies, and on sites with Audience Management on Newspack
-registers `access_source` there automatically.
+your original setup still applies, and on sites with Audience Management on,
+Newspack registers `access_source` there automatically. With Audience Management off,
+`access_source` isn't sent at all, so there's nothing to fix.
 
 Merge → *Rename conflicting* never overwrites, so the incoming
 `Newspack - GA4 Reader Params (config settings)` variable arrives renamed (GTM appends a
