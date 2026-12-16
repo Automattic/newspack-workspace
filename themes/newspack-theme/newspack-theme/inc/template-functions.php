@@ -695,7 +695,7 @@ function newspack_get_apca_contrast( float $background_y, float $text_y ): float
  * black. The constants are the SA98G set from apca-w3 0.1.9.
  *
  * Keep in sync with: Newspack_Blocks::get_color_for_contrast() and getColorForContrast() in donate/utils.ts
- * (newspack-blocks), \Newspack\newspack_get_color_contrast() (newspack-plugin), getContrastColor() in
+ * (newspack-plugin), \Newspack\newspack_get_color_contrast() (newspack-plugin), getContrastColor() in
  * contrast-color.js (packages/components), Newspack_Popups_Model::contrast_text_color() (newspack-popups)
  * and Newspack_Listings\Curated_List_Block\contrast_text_color() (newspack-listings). The block theme's
  * Newspack_Block_Theme\Contrast::get_text_color() makes the same pick (it leaves the property unset for unparseable input).

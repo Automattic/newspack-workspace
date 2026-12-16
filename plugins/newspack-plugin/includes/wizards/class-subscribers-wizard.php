@@ -1714,6 +1714,7 @@ class Subscribers_Wizard extends Wizard {
 			$donations                    = $this->one_time_donations( $user_id, $owned_subscriptions );
 			$subscriber['donations']     = $donations['items'];
 			$subscriber['donationsMore'] = $donations['more'];
+			$subscriber['integrations']  = Subscribers_Integrations::for_user( $user_id );
 
 			/**
 			 * The Newspack Network site a reader first signed up on, when it isn't

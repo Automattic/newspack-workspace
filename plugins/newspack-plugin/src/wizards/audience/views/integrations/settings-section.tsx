@@ -15,7 +15,7 @@ import WizardsTab from '../../../wizards-tab';
 import WizardSection from '../../../wizards-section';
 import { EnableModal, getMissingRequiredFields } from './enable-modal';
 import { IntegrationGuide } from './guide';
-import { hasSettingsToShow } from './settings-field';
+import { hasSettingsPage } from './settings-field';
 import type { IntegrationConfig, IntegrationsSettings, IntegrationRequiredPlugin, IntegrationFieldValue } from './constants';
 
 type RouterHistory = { push: ( path: string ) => void };
@@ -159,7 +159,7 @@ export const SettingsSection = ( {
 								let onConfigure: ( () => void ) | undefined;
 								if ( needsConnection ) {
 									onConfigure = goToSetup;
-								} else if ( hasSettingsToShow( integration.settings ) ) {
+								} else if ( hasSettingsPage( integration ) ) {
 									onConfigure = () => history?.push( `/settings/${ id }` );
 								}
 								const hasGuide = Array.isArray( integration.guide ) && integration.guide.length > 0;

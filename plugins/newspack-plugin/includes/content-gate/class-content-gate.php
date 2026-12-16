@@ -649,10 +649,12 @@ class Content_Gate {
 	 * belongs to the caller (see get_restriction_for_post()'s docblock), not
 	 * to the render step itself.
 	 *
-	 * @param \WP_Post $post Post to build the restriction for.
+	 * @param \WP_Post $post         Post to build the restriction for.
+	 * @param bool     $force_inline Render an overlay layout inline, for a
+	 *                               render that has no other slot for it.
 	 * @return array{teaser: string, gate: string}
 	 */
-	private static function build_restriction( $post ) {
+	private static function build_restriction( $post, $force_inline = false ) {
 		/**
 		 * Filters whether a restricted post's inline gate uses its layout's fade.
 		 *
@@ -669,7 +671,7 @@ class Content_Gate {
 		// outside a singular main-query view, and outside that view get_post( false )
 		// falls back to the global $post rather than "no post" — which, from a REST
 		// callback, is the very restricted post being served, defeating the gate.
-		$gate      = self::get_inline_gate_html( $post->ID, $with_fade );
+		$gate      = self::get_inline_gate_html( $post->ID, $with_fade, $force_inline );
 		$teaser    = self::get_restricted_post_excerpt( $post );
 
 		return [
@@ -1138,7 +1140,12 @@ class Content_Gate {
 		// block ending a secondary loop re-fires `the_post` for the main post.
 		self::mark_gate_as_rendered();
 
-		$restriction = self::build_restriction( $post );
+		// The canvas renders no header and no footer, so an overlay layout has no
+		// slot of its own here and renders inline, which is the only slot this
+		// render has. The block-theme injection that appends an overlay after
+		// `core/post-content` does still run on this template, so the caller stands
+		// it down; see Editor_Bootstrap::stage_content_gate().
+		$restriction = self::build_restriction( $post, true );
 
 		self::$restricted_content[ $post->ID ] = [
 			'teaser' => $restriction['teaser'],
@@ -1233,8 +1240,8 @@ class Content_Gate {
 		// every loop is handed its own WP_Post instance, bar the inheriting query
 		// the guard above returns for, so leaving the later
 		// instances to a staged entry would leave them carrying the full body. A
-		// block that builds its own excerpt from post_content, as newspack-blocks'
-		// Homepage Posts does, then publishes it.
+		// block that builds its own excerpt from post_content, as
+		// newspack-content-blocks' Content Loop does, then publishes it.
 		//
 		// Staged here rather than in get_teaser_outside_article(): this map is what
 		// replace_restricted_content() substitutes from, so writing it is a claim
@@ -1553,7 +1560,7 @@ class Content_Gate {
 	 * answered as a card and the page loses its gate. Pinning the article's
 	 * instance does not help: the stale global is a genuine card instance, and no
 	 * state separates that pass from the card's. First-party code resets — core's
-	 * post template and newspack-blocks' articles-loop.php both do, and
+	 * post template and newspack-content-blocks' articles-loop.php both do, and
 	 * newspack-listings never touches the global — so this needs a third-party or
 	 * legacy loop.
 	 *
@@ -3646,8 +3653,8 @@ class Content_Gate {
 	/**
 	 * Get the markup of a button that opens the modal checkout for a product.
 	 *
-	 * Enqueues what the modal checkout needs. Returns an empty string when
-	 * newspack-blocks or WooCommerce is unavailable.
+	 * Enqueues what the modal checkout needs. Returns an empty string when the
+	 * modal checkout or WooCommerce is unavailable.
 	 *
 	 * @param \WC_Product|null $product Product to check out.
 	 * @param string           $label   Button label, as plain text.
@@ -3666,10 +3673,10 @@ class Content_Gate {
 	}
 
 	/**
-	 * Render the form newspack-blocks' checkout button script turns into a modal checkout.
+	 * Render the form that the modal checkout script (`src/modal-checkout/modal.js`) opens in a modal.
 	 *
 	 * @param int    $product_id    Product ID.
-	 * @param array  $checkout_data Checkout data from newspack-blocks.
+	 * @param array  $checkout_data Checkout data from `Checkout_Data::get_checkout_data()`.
 	 * @param string $label         Button label, as plain text.
 	 * @param string $classes       Button classes.
 	 * @param string $icon          Optional icon markup to place after the label's last word.

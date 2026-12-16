@@ -565,7 +565,9 @@ class RAS_Contact_Sync {
 		$pending_keys = [];
 
 		foreach ( $pull_targets as $id => $target ) {
-			$result = Contact_Pull::pull_single_integration( $user_id, $target['integration'], $config['is_dry_run'], $target['fields'], $pending_keys );
+			// A backfill can cover the whole reader base, so it stores without
+			// announcing the change: what listens to it works per reader.
+			$result = Contact_Pull::pull_single_integration( $user_id, $target['integration'], $config['is_dry_run'], $target['fields'], $pending_keys, false );
 			if ( \is_wp_error( $result ) ) {
 				// The provider not knowing this reader is not a failure: no re-run
 				// can make an absent contact appear, so tallying it as an error
