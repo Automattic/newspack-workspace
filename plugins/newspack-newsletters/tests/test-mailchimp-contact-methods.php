@@ -834,4 +834,167 @@ class MailchimpContactMethodsTest extends WP_UnitTestCase {
 
 		remove_filter( 'mailchimp_mock_get', [ __CLASS__, 'get_contact_mock_response' ] );
 	}
+
+	/**
+	 * Start without audiences memoized by an earlier test class.
+	 */
+	public function set_up() {
+		parent::set_up();
+		self::reset_memoized_audiences();
+	}
+
+	/**
+	 * Drop the memoized audiences and the cached subscription lists. Both outlive
+	 * the database rollback, so later test classes would read them as real.
+	 */
+	public function tear_down() {
+		self::reset_memoized_audiences();
+		parent::tear_down();
+		wp_cache_flush();
+	}
+
+	/**
+	 * Drop the audiences memoized for the request.
+	 */
+	private static function reset_memoized_audiences() {
+		$memoized_data_property = new ReflectionProperty( Newspack_Newsletters_Mailchimp_Cached_Data::class, 'memoized_data' );
+		$memoized_data_property->setValue( null, [] );
+	}
+
+	/**
+	 * Mock an account with three audiences, the way Mailchimp answers for an
+	 * address containing a "+": the search has no exact match, and each audience
+	 * answers for its own member by subscriber hash.
+	 *
+	 * @param array  $response The api response.
+	 * @param string $endpoint The endpoint being called.
+	 * @return array
+	 */
+	public static function get_plus_address_mock_response( $response, $endpoint ) {
+		$member = [
+			'full_name'  => 'Sample User',
+			'id'         => md5( 'name+news@example.com' ),
+			'contact_id' => 'aaa',
+			'status'     => 'subscribed',
+		];
+		$responses = [
+			'search-members' => [ 'exact_matches' => [ 'members' => [] ] ],
+			'lists'          => [ 'lists' => [ [ 'id' => 'list1' ], [ 'id' => 'list2' ], [ 'id' => 'list3' ] ] ],
+			'lists/list1/members/' . md5( 'name+news@example.com' ) => array_merge( $member, [ 'email_address' => 'name+news@example.com' ] ),
+			'lists/list3/members/' . md5( 'name+news@example.com' ) => array_merge(
+				$member,
+				[
+					'email_address' => 'name+news@example.com',
+					'status'        => 'unsubscribed',
+				]
+			),
+			'lists/list1/members/' . md5( 'one+failure@example.com' ) => array_merge( $member, [ 'email_address' => 'one+failure@example.com' ] ),
+			'lists/list2/members/' . md5( 'one+failure@example.com' ) => [
+				'title'  => 'Too Many Requests',
+				'status' => 429,
+				'detail' => 'You have exceeded the limit of 10 simultaneous connections.',
+			],
+		];
+		return $responses[ $endpoint ] ?? [
+			'title'  => 'Resource Not Found',
+			'status' => 404,
+			'detail' => 'The requested resource could not be found.',
+		];
+	}
+
+	/**
+	 * A contact whose address contains a "+" is found in every audience that has
+	 * it, whatever the case the address is typed in.
+	 */
+	public function test_plus_address_contact_is_found_in_each_audience() {
+		add_filter( 'mailchimp_mock_get', [ __CLASS__, 'get_plus_address_mock_response' ], 10, 2 );
+		$contact_data = Newspack_Newsletters::get_service_provider()->get_contact_data( 'Name+News@example.com' );
+
+		$this->assertNotWPError( $contact_data );
+		$this->assertSame( 'name+news@example.com', $contact_data['email_address'] );
+		$this->assertSame(
+			[
+				'list1' => 'subscribed',
+				'list3' => 'unsubscribed',
+			],
+			wp_list_pluck( $contact_data['lists'], 'status' )
+		);
+	}
+
+	/**
+	 * Only an answer from every audience can say that a contact is missing. A
+	 * failed request is a different error, even when another audience has the contact.
+	 */
+	public function test_plus_address_lookup_tells_missing_from_failed() {
+		add_filter( 'mailchimp_mock_get', [ __CLASS__, 'get_plus_address_mock_response' ], 10, 2 );
+		$provider = Newspack_Newsletters::get_service_provider();
+
+		$this->assertSame( 'newspack_newsletters_mailchimp_contact_not_found', $provider->get_contact_data( 'not+found@example.com' )->get_error_code() );
+
+		$failed_lookup = $provider->get_contact_data( 'one+failure@example.com' );
+		$this->assertWPError( $failed_lookup );
+		$this->assertSame( 'newspack_newsletters_mailchimp_get_contact_data_failed', $failed_lookup->get_error_code() );
+	}
+
+	/**
+	 * Unsubscribing a reader with a "+" address reaches Mailchimp. When the lookup
+	 * misses the contact, the method takes its create path, which removes nothing.
+	 */
+	public function test_plus_address_contact_is_unsubscribed() {
+		Subscription_Lists::get_or_create_remote_list(
+			[
+				'id'    => 'list1',
+				'title' => 'List 1',
+			]
+		);
+		add_filter( 'mailchimp_mock_get', [ __CLASS__, 'get_plus_address_mock_response' ], 10, 2 );
+		$patch_requests = [];
+		add_filter(
+			'mailchimp_mock_patch',
+			function ( $response, $endpoint, $args ) use ( &$patch_requests ) {
+				$patch_requests[ $endpoint ] = $args;
+				return $response;
+			},
+			10,
+			3
+		);
+
+		$result = Newspack_Newsletters_Contacts::add_and_remove_lists( 'name+news@example.com', [], [ 'list1' ], 'Test' );
+
+		$this->assertTrue( $result );
+		$this->assertSame( [ 'lists/list1/members/aaa' => [ 'status' => 'unsubscribed' ] ], $patch_requests );
+	}
+
+	/**
+	 * When the lookup fails, creating the contact would drop the lists to remove and
+	 * report success. An update that only adds lists loses nothing that way.
+	 */
+	public function test_failed_lookup_stops_only_list_updates_with_removals() {
+		Subscription_Lists::get_or_create_remote_list(
+			[
+				'id'    => 'list2',
+				'title' => 'List 2',
+			]
+		);
+		add_filter( 'mailchimp_mock_get', [ __CLASS__, 'get_plus_address_mock_response' ], 10, 2 );
+		$put_requests = [];
+		add_filter(
+			'mailchimp_mock_put',
+			function ( $response, $endpoint ) use ( &$put_requests ) {
+				$put_requests[] = $endpoint;
+				return [ 'status' => 'subscribed' ];
+			},
+			10,
+			2
+		);
+
+		$result = Newspack_Newsletters_Contacts::add_and_remove_lists( 'one+failure@example.com', [ 'list2' ], [ 'list1' ], 'Test' );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'newspack_newsletters_mailchimp_get_contact_data_failed', $result->get_error_code() );
+		$this->assertSame( [], $put_requests );
+
+		$this->assertTrue( Newspack_Newsletters_Contacts::add_and_remove_lists( 'one+failure@example.com', [ 'list2' ], [], 'Test' ) );
+		$this->assertCount( 1, $put_requests );
+	}
 }

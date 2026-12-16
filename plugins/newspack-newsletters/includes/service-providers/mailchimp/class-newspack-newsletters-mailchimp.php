@@ -2285,6 +2285,10 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 	public function update_contact_lists( $email, $lists_to_add = [], $lists_to_remove = [] ) {
 		$contact = $this->get_contact_data( $email );
 		if ( is_wp_error( $contact ) ) {
+			// The create path below would drop the removals and report success.
+			if ( ! empty( $lists_to_remove ) && ! $this->is_missing_contact_error( $contact ) ) {
+				return $contact;
+			}
 			/** Create contact */
 			$result = Newspack_Newsletters_Contacts::upsert( [ 'email' => $email ], $lists_to_add );
 			if ( is_wp_error( $result ) ) {
@@ -2335,6 +2339,60 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 	}
 
 	/**
+	 * Whether a get_contact_data() error means that no audience has the contact.
+	 *
+	 * @param WP_Error $error The error returned by get_contact_data().
+	 *
+	 * @return bool
+	 */
+	protected function is_missing_contact_error( WP_Error $error ): bool {
+		return 'newspack_newsletters_mailchimp_contact_not_found' === $error->get_error_code();
+	}
+
+	/**
+	 * Find the members that hold an email address, across all audiences.
+	 *
+	 * Mailchimp's member search reports no exact match for an address containing
+	 * a "+", even for a subscribed member. Those addresses are read from each
+	 * audience by subscriber hash instead. The search stays in use for all other
+	 * addresses because it covers every audience in one request.
+	 *
+	 * @param string $email Email address.
+	 *
+	 * @return array[]|WP_Error Member objects, one per audience. Empty if no audience has the contact.
+	 *
+	 * @throws Exception If a request fails. One unreadable audience fails the whole lookup,
+	 *                   so that a partial answer never reads as a missing contact.
+	 */
+	private function find_audience_members( string $email ): array|WP_Error {
+		$mc = new Mailchimp( $this->api_key() );
+
+		if ( ! str_contains( $email, '+' ) ) {
+			$result = $mc->get(
+				'search-members',
+				[
+					'query' => $email,
+				]
+			);
+			return $result['exact_matches']['members'] ?? new WP_Error( 'newspack_newsletters_mailchimp_search_members', __( 'Error reaching to search-members endpoint', 'newspack-newsletters' ) );
+		}
+
+		$members     = [];
+		$member_hash = Mailchimp::subscriberHash( trim( $email ) );
+		foreach ( Newspack_Newsletters_Mailchimp_Cached_Data::get_lists() as $audience ) {
+			$member = $mc->get( "lists/{$audience['id']}/members/$member_hash" );
+			// For a member, `status` is the subscription status; for an error, the HTTP code.
+			if ( 404 === (int) ( $member['status'] ?? 0 ) ) {
+				continue;
+			}
+			$member            = $this->validate( $member, __( 'Error reading the contact from Mailchimp.', 'newspack-newsletters' ) );
+			$member['list_id'] = $audience['id'];
+			$members[]         = $member;
+		}
+		return $members;
+	}
+
+	/**
 	 * Get contact data by email.
 	 *
 	 * @param string $email          Email address.
@@ -2344,19 +2402,11 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 	 */
 	public function get_contact_data( $email, $return_details = false ) {
 		try {
-			$mc    = new Mailchimp( $this->api_key() );
-			$result  = $mc->get(
-				'search-members',
-				[
-					'query' => $email,
-				]
-			);
-
-			if ( ! isset( $result['exact_matches']['members'] ) ) {
-				return new WP_Error( 'newspack_newsletters_mailchimp_search_members', __( 'Error reaching to search-members endpoint', 'newspack-newsletters' ) );
+			$found = $this->find_audience_members( $email );
+			if ( is_wp_error( $found ) ) {
+				return $found;
 			}
 
-			$found = $result['exact_matches']['members'];
 			if ( empty( $found ) ) {
 				return new WP_Error( 'newspack_newsletters_mailchimp_contact_not_found', __( 'Contact not found', 'newspack-newsletters' ) );
 			}
