@@ -12,6 +12,14 @@ Write CSS variable references in `theme.json` and `styles/*.json` as `var(--x)`,
 
 WordPress core resolves global styles with `WP_Theme_JSON::convert_variables_to_value()`, which `wp_get_global_styles()` uses for the `resolve-variables` transform. Its pattern only matches the no-space form, and it otherwise swallows the closing parenthesis of a wrapping function. The `newspack-ui` "Theme" style reads these resolved values to take the site's colors, fonts and radii, so a spaced `var( --x )` would silently break that. `tests/test-global-styles.php` fails if the spaced form comes back.
 
+## Dark mode
+
+Readers get a dark version of the site that follows their device or their stored choice. `Dark_Mode` (`includes/class-dark-mode.php`) holds the setting, the styles, the script and the REST route. `Dark_Palette` makes the dark colors from the light palette, `Block_Dark_Colors` handles single blocks, and `Dark_Mode_Admin_Bar` adds the switch. A palette with a dark base has no dark mode.
+
+- **Use palette colors in SCSS.** The palette's variables change in dark mode. `--wp--custom--color--neutral-*`, hex values and `black` do not. When a fill mixes toward black, mix toward `var(--newspack--shade, black)`.
+- **Dark rules are printed from PHP.** `style.css` also loads in the editor canvas, where the preview decides the scheme and the device does not. Add a dark fix to `Dark_Mode::get_fixes()`, or use `Dark_Mode::scope_css()`, which writes the rule for both the device and the stored choice.
+- **`.newspack-keep-light` restores the light palette.** The theme adds it to blocks whose own background has no dark version. If you add a token made from a palette color, add it to `Dark_Mode::get_tokens()` or `get_color_aliases()` so it changes back inside those blocks.
+
 ## Blocks
 
 Do not add new blocks to this repo. New blocks should be added to `newspack-plugin` (most cases) or `newspack-blocks`. The existing `includes/blocks/subtitle-block/` is the only block that belongs here as it is tightly coupled to theme-level post metadata.
