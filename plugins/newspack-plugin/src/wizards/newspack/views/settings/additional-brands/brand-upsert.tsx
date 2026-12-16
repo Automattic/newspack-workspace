@@ -98,7 +98,18 @@ export default function Brand( {
 		}
 	}, unfetchedLogos );
 
+	const loadedBrand = useRef< Brand >();
 	useEffect( () => {
+		const previous = loadedBrand.current;
+		loadedBrand.current = selectedBrand;
+		if ( selectedBrand && previous?.id === selectedBrand.id ) {
+			// Its logos arrived. The rest of the form can have edits by now, and so can a logo.
+			const arrived = LOGO_KEYS.filter(
+				key => selectedBrand.meta[ key ] !== previous.meta[ key ] && brand.meta[ key ] === previous.meta[ key ]
+			).map( key => [ key, selectedBrand.meta[ key ] ] );
+			updateBrand( { meta: Object.fromEntries( arrived ) } );
+			return;
+		}
 		if ( selectedBrand ) {
 			updateBrand( selectedBrand );
 			setShowOnFrontSelect( selectedBrand.meta._show_page_on_front ? 'yes' : 'no' );

@@ -9,6 +9,7 @@ namespace Newspack\Blocks\Color_Scheme_Switch;
 
 use Newspack\Dark_Mode;
 use Newspack\Newspack_UI_Icons;
+use Newspack\Site_Logos;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -49,10 +50,10 @@ final class Color_Scheme_Switch_Block {
 	 * which one is on screen, and the script checks it.
 	 *
 	 * @param array $attributes Block attributes.
-	 * @return string Block HTML. Empty when the page has no dark version.
+	 * @return string Block HTML. Empty in feeds and emails, and when the page has no dark version.
 	 */
 	public static function render_block( array $attributes ): string {
-		if ( ! Dark_Mode::is_enabled() ) {
+		if ( ! Site_Logos::can_switch() ) {
 			return '';
 		}
 

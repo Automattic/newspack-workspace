@@ -4,7 +4,7 @@
 import { __ } from '@wordpress/i18n';
 import { speak } from '@wordpress/a11y';
 import { useInstanceId } from '@wordpress/compose';
-import { useState } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { Button } from '@wordpress/components';
 import { plus } from '@wordpress/icons';
 
@@ -43,11 +43,27 @@ export default function LogoSet( {
 	const hasAlt = hasAltLogo( logos );
 	const showAlt = hasAlt || isAltAdded;
 
+	// The button that adds or removes the alt logo is gone after it, so focus goes to what takes its place.
+	const setRef = useRef< HTMLDivElement >( null );
+	const movesFocus = useRef( false );
+	useEffect( () => {
+		if ( ! movesFocus.current ) {
+			return;
+		}
+		movesFocus.current = false;
+		const selector = showAlt ? '[data-slot="alt"]' : '.newspack-logo-set__alt button';
+		// A dialog puts focus back as it closes, hence the wait.
+		const timeout = setTimeout( () => setRef.current?.querySelector< HTMLElement >( selector )?.focus() );
+		return () => clearTimeout( timeout );
+	}, [ showAlt ] );
+
 	const addAlt = () => {
+		movesFocus.current = true;
 		setIsAltAdded( true );
 		speak( __( 'Alt logo added.', 'newspack-plugin' ) );
 	};
 	const removeAlt = () => {
+		movesFocus.current = true;
 		if ( hasAlt ) {
 			onChange( { alt: null, 'alt-reversed': null } );
 		}
@@ -57,7 +73,7 @@ export default function LogoSet( {
 	};
 
 	return (
-		<div className="newspack-logo-set">
+		<div ref={ setRef } className="newspack-logo-set">
 			<div role="group" aria-label={ __( 'Logos', 'newspack-plugin' ) }>
 				<LogoPicker
 					isSpacious

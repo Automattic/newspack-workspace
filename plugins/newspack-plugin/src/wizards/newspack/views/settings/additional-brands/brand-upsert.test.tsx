@@ -84,13 +84,15 @@ const renderScreen = async ( {
 	const { WIZARD_STORE_NAMESPACE } = require( '../../../../../../packages/components/src/wizard/store' );
 	const upsertBrand = jest.fn();
 	const fetchLogos = jest.fn();
-	render(
+	const screenFor = ( current: Brand ) => (
 		<Router.MemoryRouter initialEntries={ [ '/additional-brands/7' ] }>
 			<Router.Route path="/additional-brands/:brandId">
-				<BrandUpsert brands={ [ brand ] } upsertBrand={ upsertBrand } fetchLogos={ fetchLogos } wizardApiFetch={ jest.fn() } />
+				<BrandUpsert brands={ [ current ] } upsertBrand={ upsertBrand } fetchLogos={ fetchLogos } wizardApiFetch={ jest.fn() } />
 			</Router.Route>
 		</Router.MemoryRouter>
 	);
+
+	const { rerender } = render( screenFor( brand ) );
 	await act( async () => {
 		await jest.advanceTimersByTimeAsync( 500 );
 	} );
@@ -98,7 +100,7 @@ const renderScreen = async ( {
 		act( () => select( WIZARD_STORE_NAMESPACE ).getHeaderData().actions[ 0 ].action() );
 		return upsertBrand.mock.calls.at( -1 )[ 1 ] as Brand;
 	};
-	return { save, fetchLogos };
+	return { save, fetchLogos, update: ( current: Brand ) => rerender( screenFor( current ) ) };
 };
 
 const heading = ( name: string ) => screen.queryByRole( 'heading', { name } );
@@ -184,6 +186,18 @@ describe( 'Brand screen', () => {
 		} );
 		expect( fetchLogos ).toHaveBeenCalledTimes( 1 );
 		expect( fetchLogos ).toHaveBeenCalledWith( 7, { _logo: 1, _logo_reversed: 2, _logo_alt: 0, _logo_alt_reversed: 0 } );
+	} );
+
+	it( 'keeps edits made before the images arrive', async () => {
+		const brand = { ...BRAND, meta: { ...BRAND.meta, _logo: 1 } } as unknown as Brand;
+		const { save, update } = await renderScreen( { brand } );
+		fireEvent.change( screen.getByRole( 'textbox', { name: /name/i } ), { target: { value: 'The Riverbend Sunday' } } );
+
+		const image = { id: 1, url: 'logo.png' };
+		update( { ...brand, meta: { ...brand.meta, _logo: image } } as unknown as Brand );
+
+		expect( save().name ).toBe( 'The Riverbend Sunday' );
+		expect( save().meta._logo ).toEqual( image );
 	} );
 
 	it.each( [

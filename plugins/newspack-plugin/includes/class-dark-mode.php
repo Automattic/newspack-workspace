@@ -30,8 +30,20 @@ final class Dark_Mode {
 	 * Register hooks.
 	 */
 	public static function init(): void {
+		\add_filter( 'newspack_dark_mode_enabled', [ __CLASS__, 'require_theme_style' ] );
 		\add_filter( 'newspack_setup_wizard_settings', [ __CLASS__, 'add_wizard_setting' ] );
 		\add_filter( 'newspack_setup_wizard_update_setting', [ __CLASS__, 'update_wizard_setting' ], 10, 3 );
+	}
+
+	/**
+	 * Keep the page light while newspack-ui has its Neutral style, which has no dark colors.
+	 *
+	 * @param bool $enabled Whether the page has a dark version.
+	 *
+	 * @return bool
+	 */
+	public static function require_theme_style( $enabled ) {
+		return $enabled && Newspack_UI_Theme_Style::is_active();
 	}
 
 	/**

@@ -52,6 +52,17 @@ export const withOverrides = ( user: GlobalSettings | undefined, overrides: Reco
 };
 
 /**
+ * The list an edit was made from: the one with the fewest differences. Lists
+ * go from newest to oldest. Core waits before it hands over an edit, and the
+ * server can answer with a new dark palette in the meantime.
+ */
+export const findEditedList = ( lists: PaletteColor[][], edited: PaletteColor[] ): PaletteColor[] => {
+	const countChanges = ( list: PaletteColor[] ) =>
+		edited.filter( ( { slug, color } ) => color !== list.find( item => item.slug === slug )?.color ).length;
+	return lists.reduce( ( closest, list ) => ( countChanges( list ) < countChanges( closest ) ? list : closest ), lists[ 0 ] ?? [] );
+};
+
+/**
  * Add the colors that differ from the ones on screen to the changed ones. The
  * color picker can return an alpha channel, which a palette on a solid page
  * has no use for.

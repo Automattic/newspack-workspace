@@ -61,7 +61,7 @@ final class Site_Logo_Block {
 	 * @return array
 	 */
 	public static function get_editor_data(): array {
-		$is_email = class_exists( '\Newspack_Newsletters_Editor' ) && \Newspack_Newsletters_Editor::is_email_editor_request();
+		$is_email = method_exists( '\Newspack_Newsletters_Editor', 'is_email_editor_request' ) && \Newspack_Newsletters_Editor::is_email_editor_request();
 		return [
 			// Classic themes print their own logos, so there the block is only of use in newsletters.
 			'is_available'  => wp_is_block_theme() || $is_email,

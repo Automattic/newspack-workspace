@@ -1,7 +1,7 @@
 /**
  * External dependencies
  */
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 /**
@@ -54,13 +54,15 @@ describe( 'SiteLogos', () => {
 		expect( onUpdate ).toHaveBeenCalledWith( { custom_logo: null } );
 	} );
 
-	it( 'adds an alt logo, and takes it away without asking while it is empty', () => {
+	it( 'adds an alt logo, and takes it away without asking while it is empty', async () => {
 		render( <SiteLogos themeMods={ { custom_logo: logo } } onUpdate={ onUpdate } /> );
 		expect( screen.queryByText( /Alt logo/ ) ).not.toBeInTheDocument();
 		fireEvent.click( screen.getByRole( 'button', { name: 'Add alt logo' } ) );
 		expect( screen.getByText( 'Alt logo (not set)' ) ).toBeInTheDocument();
+		await waitFor( () => expect( screen.getByRole( 'button', { name: 'Actions for Alt logo' } ) ).toHaveFocus() );
 		fireEvent.click( screen.getByRole( 'button', { name: 'Remove alt logo' } ) );
 		expect( screen.queryByText( 'Alt logo (not set)' ) ).not.toBeInTheDocument();
+		await waitFor( () => expect( screen.getByRole( 'button', { name: 'Add alt logo' } ) ).toHaveFocus() );
 		expect( onUpdate ).not.toHaveBeenCalled();
 	} );
 

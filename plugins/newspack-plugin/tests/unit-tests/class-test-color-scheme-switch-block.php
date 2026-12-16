@@ -8,6 +8,8 @@
 
 use Newspack\Blocks\Color_Scheme_Switch\Color_Scheme_Switch_Block;
 use Newspack\Dark_Mode;
+use Newspack\Newspack_UI_Theme_Style;
+use Newspack\Site_Logos;
 
 require_once dirname( __DIR__ ) . '/mocks/dark-mode-theme-mock.php';
 
@@ -27,6 +29,7 @@ class Newspack_Test_Color_Scheme_Switch_Block extends WP_UnitTestCase {
 		parent::set_up();
 		require_once NEWSPACK_ABSPATH . 'src/blocks/color-scheme-switch/class-color-scheme-switch-block.php';
 		add_theme_support( Dark_Mode::THEME_SUPPORT );
+		add_theme_support( Newspack_UI_Theme_Style::THEME_SUPPORT );
 	}
 
 	/**
@@ -34,6 +37,7 @@ class Newspack_Test_Color_Scheme_Switch_Block extends WP_UnitTestCase {
 	 */
 	public function tear_down(): void {
 		remove_theme_support( Dark_Mode::THEME_SUPPORT );
+		remove_theme_support( Newspack_UI_Theme_Style::THEME_SUPPORT );
 		remove_all_filters( 'newspack_dark_mode_enabled' );
 		if ( $this->is_registered() ) {
 			unregister_block_type( self::BLOCK_NAME );
@@ -106,5 +110,22 @@ class Newspack_Test_Color_Scheme_Switch_Block extends WP_UnitTestCase {
 		Color_Scheme_Switch_Block::register_block();
 		add_filter( 'newspack_dark_mode_enabled', '__return_false' );
 		$this->assertSame( '', do_blocks( '<!-- wp:newspack/color-scheme-switch /-->' ) );
+	}
+
+	/**
+	 * A feed or an email has no stylesheet or script, so the switch would do nothing there.
+	 */
+	public function test_no_switch_in_feeds_and_emails(): void {
+		Color_Scheme_Switch_Block::register_block();
+		$block = '<!-- wp:newspack/color-scheme-switch /-->';
+
+		Site_Logos::start_email_render();
+		$email = do_blocks( $block );
+		Site_Logos::end_email_render();
+		$this->assertSame( '', $email );
+		$this->assertNotSame( '', do_blocks( $block ) );
+
+		$this->go_to( get_feed_link() );
+		$this->assertSame( '', do_blocks( $block ) );
 	}
 }

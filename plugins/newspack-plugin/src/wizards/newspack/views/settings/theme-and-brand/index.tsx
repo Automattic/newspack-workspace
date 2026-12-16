@@ -77,6 +77,9 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 	const [ data, setDataState ] = useState< ThemeData >( DEFAULT_DATA );
 	const [ savedData, setSavedData ] = useState< ThemeData >( DEFAULT_DATA );
 
+	// Until the settings load, `data` holds defaults, and saving those would change the site's theme.
+	const [ hasLoaded, setHasLoaded ] = useState( false );
+
 	const [ completing, setCompleting ] = useState< 'finish' | 'skip' | null >( null );
 	const [ isPreviewing, setIsPreviewing ] = useState( false );
 	const isMounted = useRef( true );
@@ -100,6 +103,7 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 	function setFetchedData( res: ThemeData ) {
 		setData( res );
 		setSavedData( { ...data, ...res } );
+		setHasLoaded( true );
 	}
 
 	const completeSetup = () =>
@@ -150,6 +154,11 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 
 	async function save() {
 		resetError();
+		if ( ! hasLoaded ) {
+			// Setup's buttons stay on after a failed load. They load the settings instead, and save the next time.
+			await fetchData( false );
+			throw new Error( 'The settings were loaded, not saved.' );
+		}
 		const requestData = data;
 		const { theme_mods: themeMods } = requestData;
 		const payload =
@@ -235,7 +244,7 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 					type: 'primary',
 					label: __( 'Save', 'newspack-plugin' ),
 					action: () => submit.current().catch( () => {} ),
-					disabled: isFetching || ! isDirty,
+					disabled: isFetching || ! hasLoaded || ! isDirty,
 				},
 				...( isBlockTheme
 					? []
@@ -248,7 +257,7 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 					  ] ),
 			],
 		} );
-	}, [ isPartOfSetup, isFetching, isDirty, isBlockTheme, setHeaderData ] );
+	}, [ isPartOfSetup, isFetching, hasLoaded, isDirty, isBlockTheme, setHeaderData ] );
 
 	const { confirmDialog: navBlockDialog } = useUnsavedChangesDialog( {
 		when: isDirty && ! isFetching && ! completing,
@@ -335,7 +344,8 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 		},
 	];
 
-	const sections = blockTheme ? getBlockThemeSections( blockTheme ) : classicThemeSections;
+	const themeSections = blockTheme ? getBlockThemeSections( blockTheme ) : classicThemeSections;
+	const sections = hasLoaded ? themeSections : [];
 
 	const inSetupColumn = ( section: ReactNode ) => ( renderSetupSection ? renderSetupSection( section ) : section );
 
@@ -354,7 +364,7 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 			{ ! isPartOfSetup && (
 				<WizardSection title={ __( 'Theme', 'newspack-plugin' ) } description={ __( 'Update your site’s theme.', 'newspack-plugin' ) }>
 					<ThemeSelection
-						theme={ isFetching ? '' : data.theme || 'newspack-theme' }
+						theme={ isFetching || ! hasLoaded ? '' : data.theme || 'newspack-theme' }
 						updateTheme={ theme => setData( { ...data, theme } ) }
 					/>
 				</WizardSection>

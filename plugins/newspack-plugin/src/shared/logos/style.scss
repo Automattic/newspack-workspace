@@ -60,8 +60,8 @@
 	&__meta {
 		align-items: flex-start;
 		display: flex;
-		gap: 4px;
-		margin-top: 4px;
+		gap: var(--wpds-dimension-gap-xs, 4px);
+		margin-top: var(--wpds-dimension-gap-xs, 4px);
 		min-height: 24px;
 	}
 

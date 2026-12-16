@@ -294,4 +294,13 @@ class Newspack_Test_Dark_Mode extends WP_UnitTestCase {
 		$this->assertStringContainsString( ':root:root[data-newspack-scheme="dark"]{color-scheme:dark;', $css );
 		$this->assertStringContainsString( '.editor-styles-wrapper[data-newspack-scheme="dark"]{color-scheme:dark;', $css );
 	}
+
+	/**
+	 * The Neutral style of Newspack UI has no dark colors, so the page stays light with it.
+	 */
+	public function test_off_with_the_neutral_style(): void {
+		$this->assertTrue( Dark_Mode::is_enabled() );
+		add_filter( 'newspack_ui_theme_style_active', '__return_false' );
+		$this->assertFalse( Dark_Mode::is_enabled() );
+	}
 }

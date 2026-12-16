@@ -3,6 +3,11 @@
  * rules in includes/class-block-dark-colors.php.
  */
 
+/**
+ * Internal dependencies
+ */
+import { getConfig } from './config';
+
 export type DarkColors = {
 	text?: string;
 	background?: string;
@@ -118,7 +123,8 @@ const isSeeThrough = ( value: string ): boolean => {
  */
 const followsPalette = ( value?: string ) => {
 	const slug = getPresetSlug( value, 'color' );
-	return !! slug && ! FIXED_SLUGS.includes( slug );
+	// A site can have a color of its own under one of core's slugs.
+	return !! slug && ( ! FIXED_SLUGS.includes( slug ) || slug in ( getConfig().lightPalette ?? {} ) );
 };
 
 /**

@@ -1,7 +1,7 @@
 /**
  * Internal dependencies
  */
-import { collectOverrides, getLightPalette, getOverrides, getThemeColors, withOverrides } from './palette';
+import { collectOverrides, findEditedList, getLightPalette, getOverrides, getThemeColors, withOverrides } from './palette';
 
 const base = {
 	color: {
@@ -53,5 +53,17 @@ describe( 'dark overrides', () => {
 
 	it( 'leaves nothing behind after a reset', () => {
 		expect( withOverrides( withOverrides( {}, { accent: '#ffcc00' } ), {} ) ).toEqual( {} );
+	} );
+
+	it( 'compares an edit with the list it was made from, after the server sent a new one', () => {
+		const color = ( slug, hex ) => ( { slug, name: slug, color: hex } );
+		const before = [ color( 'base', '#1e1e1e' ), color( 'accent', '#95bdff' ), color( 'accent-2', '#aaaaaa' ) ];
+		const after = [ color( 'base', '#333333' ), color( 'accent', '#a5c8ff' ), color( 'accent-2', '#bbbbbb' ) ];
+		const edited = [ before[ 0 ], before[ 1 ], color( 'accent-2', '#ffcc00' ) ];
+
+		const list = findEditedList( [ after, before ], edited );
+		expect( list ).toBe( before );
+		expect( collectOverrides( {}, list, edited ) ).toEqual( { 'accent-2': '#ffcc00' } );
+		expect( findEditedList( [ after, before ], after ) ).toBe( after );
 	} );
 } );

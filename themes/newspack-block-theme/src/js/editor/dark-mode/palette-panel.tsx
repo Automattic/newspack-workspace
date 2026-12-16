@@ -5,14 +5,14 @@
 import { __experimentalPaletteEdit as PaletteEdit } from '@wordpress/components';
 import { useViewportMatch } from '@wordpress/compose';
 import { useSelect } from '@wordpress/data';
-import { createPortal, useCallback, useEffect, useMemo, useState } from '@wordpress/element';
+import { createPortal, useCallback, useEffect, useMemo, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
 /**
  * Internal dependencies
  */
 import { useDocumentChange } from './dom';
-import { collectOverrides, type PaletteColor } from './palette';
+import { collectOverrides, findEditedList, type PaletteColor } from './palette';
 import { store } from './store';
 import { usePalettes } from './use-palettes';
 
@@ -43,11 +43,24 @@ const DarkPalette = ( { panel }: { panel: Element } ) => {
 
 	const colors = useMemo( () => themeColors.map( item => ( { ...item, color: dark[ item.slug ] ?? item.color } ) ), [ themeColors, dark ] );
 
+	// The last lists that were on screen, newest first.
+	const lists = useRef< PaletteColor[][] >( [] );
+	if ( lists.current[ 0 ] !== colors ) {
+		lists.current = [ colors, ...lists.current ].slice( 0, 5 );
+	}
+	const latest = useRef( { overrides, setOverrides } );
+	latest.current = { overrides, setOverrides };
+	// Core drops an edit it is still holding when it gets a new callback, so this one never changes.
+	const onChange = useCallback( ( edited?: PaletteColor[] ) => {
+		const { overrides: current, setOverrides: update } = latest.current;
+		// Resetting passes nothing.
+		update( edited ? collectOverrides( current, findEditedList( lists.current, edited ), edited ) : {} );
+	}, [] );
+
 	return createPortal(
 		<PaletteEdit
 			colors={ colors }
-			// Resetting calls this with nothing.
-			onChange={ ( edited?: PaletteColor[] ) => setOverrides( edited ? collectOverrides( overrides, colors, edited ) : {} ) }
+			onChange={ onChange }
 			canOnlyChangeValues
 			canReset={ Object.keys( overrides ).length > 0 }
 			paletteLabel={ __( 'Theme (Dark)', 'newspack-block-theme' ) }

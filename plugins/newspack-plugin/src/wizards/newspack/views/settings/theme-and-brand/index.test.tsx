@@ -214,6 +214,14 @@ describe( 'Theme and Brand', () => {
 		expect( screen.getAllByText( 'Request failed.' ).some( el => el.classList.contains( 'components-notice__content' ) ) ).toBe( true );
 	} );
 
+	it( 'shows no settings and saves nothing when they failed to load', async () => {
+		mockState.rejectNext = true;
+		await renderThemeBrand();
+
+		expect( screen.queryByRole( 'heading', { name: 'Colors' } ) ).not.toBeInTheDocument();
+		expect( headerAction( 'Save' ).disabled ).toBe( true );
+	} );
+
 	describe( 'in setup', () => {
 		const onPreviewSaved = jest.fn();
 		beforeEach( () => onPreviewSaved.mockClear() );
@@ -266,6 +274,22 @@ describe( 'Theme and Brand', () => {
 				'POST /newspack/v1/wizard/newspack-setup-wizard/theme',
 				'POST /newspack/v1/wizard/newspack-setup-wizard/complete',
 			] );
+			expect( onSetupComplete ).toHaveBeenCalledTimes( 1 );
+		} );
+
+		it( 'Finish loads settings that failed to load, and saves them the next time', async () => {
+			mockState.rejectNext = true;
+			const onSetupComplete = await renderSetup();
+			const finish = () =>
+				act( async () => {
+					fireEvent.click( screen.getByRole( 'button', { name: 'Finish' } ) );
+				} );
+
+			await finish();
+			expect( requests().filter( request => request.startsWith( 'POST' ) ) ).toEqual( [] );
+			expect( onSetupComplete ).not.toHaveBeenCalled();
+
+			await finish();
 			expect( onSetupComplete ).toHaveBeenCalledTimes( 1 );
 		} );
 

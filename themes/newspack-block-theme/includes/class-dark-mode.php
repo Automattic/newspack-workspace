@@ -120,7 +120,20 @@ final class Dark_Mode {
 		 *
 		 * @param bool $enabled True when the setting is on and the light palette has a light base.
 		 */
-		return (bool) \apply_filters( 'newspack_dark_mode_enabled', self::is_option_on() && self::is_light_base() );
+		return self::are_plugins_ready() && (bool) \apply_filters( 'newspack_dark_mode_enabled', self::is_option_on() && self::is_light_base() );
+	}
+
+	/**
+	 * Whether the active Newspack plugins know about dark mode. An older version of either prints light colors of its
+	 * own on the page: newspack-plugin for My Account and forms, newspack-multibranded-site for a brand.
+	 *
+	 * @return bool True too for a plugin that is not active.
+	 */
+	private static function are_plugins_ready(): bool {
+		$is_ready = static fn( string $plugin, string $dark_mode ): bool => ! class_exists( $plugin ) || class_exists( $dark_mode );
+
+		return $is_ready( '\Newspack\Newspack', '\Newspack\Dark_Mode' )
+			&& $is_ready( '\Newspack_Multibranded_Site\Block_Theme\Block_Theme', '\Newspack_Multibranded_Site\Block_Theme\Dark_Mode' );
 	}
 
 	/**
@@ -562,13 +575,13 @@ final class Dark_Mode {
 		return root.getAttribute( ATTRIBUTE ) || system();
 	}
 
-	// Storage throws when the browser blocks it. The choice then lasts for this page.
+	// Storage throws when the browser blocks it. The choice then lasts for this page, and there is nothing to read.
 	function read() {
 		try {
 			var value = window.localStorage.getItem( KEY );
 			return value === 'light' || value === 'dark' ? value : null;
 		} catch ( error ) {
-			return null;
+			return undefined;
 		}
 	}
 
@@ -583,6 +596,9 @@ final class Dark_Mode {
 	}
 
 	function apply( scheme ) {
+		if ( scheme === undefined ) {
+			return;
+		}
 		if ( scheme ) {
 			root.setAttribute( ATTRIBUTE, scheme );
 		} else {

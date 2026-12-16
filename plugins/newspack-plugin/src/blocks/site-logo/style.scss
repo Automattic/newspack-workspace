@@ -50,14 +50,17 @@
 	display: none !important;
 }
 
-@media ( prefers-color-scheme: dark ) {
+// Paper is light, so a printed page keeps the light logo.
+@media screen and ( prefers-color-scheme: dark ) {
 	:root:not([data-newspack-scheme="light"]) {
 		@include show-dark( ".newspack-logo-light", ".newspack-logo-dark" );
 	}
 }
 
-:root[data-newspack-scheme="dark"] {
-	@include show-dark( ".newspack-logo-light", ".newspack-logo-dark" );
+@media screen {
+	:root[data-newspack-scheme="dark"] {
+		@include show-dark( ".newspack-logo-light", ".newspack-logo-dark" );
+	}
 }
 
 // The editor has classes of its own, since its canvas does not follow the device.

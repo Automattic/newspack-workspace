@@ -281,11 +281,11 @@ final class Site_Logos {
 	}
 
 	/**
-	 * Whether logos can switch here. Feeds and emails have no stylesheet to hide one of the two images.
+	 * Whether anything can switch here. Feeds and emails have no stylesheet to hide one of two logos, or to draw a switch.
 	 *
 	 * @return bool
 	 */
-	private static function can_switch(): bool {
+	public static function can_switch(): bool {
 		return ! self::$email_renders && ! \is_feed() && class_exists( __NAMESPACE__ . '\Dark_Mode' ) && Dark_Mode::is_enabled();
 	}
 

@@ -78,7 +78,13 @@ const StyleStateProbe = ( { clientId }: { clientId: string } ) => {
 	return null;
 };
 
-const ColorRowsNotice = ( { className = '', onUseDarkPalette }: { className?: string; onUseDarkPalette?: () => void } ) => (
+const ColorRowsNotice = ( {
+	className = '',
+	onUseDarkPalette,
+}: {
+	className?: string;
+	onUseDarkPalette?: ( event: React.MouseEvent< HTMLElement > ) => void;
+} ) => (
 	<Notice
 		className={ `newspack-dark-rows__notice ${ className }` }
 		status="warning"
@@ -218,7 +224,14 @@ const ColorRows = ( { name, clientId, attributes, setAttributes, support }: Rows
 							className="is-first"
 							onUseDarkPalette={
 								canUseDarkPalette( name, attributes )
-									? () => setAttributes( { newspackDark: updateDarkColors( dark, { keepLight: false } ) } )
+									? ( { currentTarget } ) => {
+											// The notice goes away with its button, so focus goes to the first row after it.
+											currentTarget
+												.closest( '.components-tools-panel' )
+												?.querySelector< HTMLElement >( '.block-editor-panel-color-gradient-settings__dropdown' )
+												?.focus();
+											setAttributes( { newspackDark: updateDarkColors( dark, { keepLight: false } ) } );
+									  }
 									: undefined
 							}
 						/>

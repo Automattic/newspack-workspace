@@ -44,6 +44,7 @@ class Newspack_Test_Site_Logos extends WP_UnitTestCase {
 	public function tear_down(): void {
 		remove_theme_mod( 'custom_logo' );
 		remove_theme_support( \Newspack\Dark_Mode::THEME_SUPPORT );
+		remove_theme_support( \Newspack\Newspack_UI_Theme_Style::THEME_SUPPORT );
 		parent::tear_down();
 	}
 
@@ -87,6 +88,7 @@ class Newspack_Test_Site_Logos extends WP_UnitTestCase {
 	private function enable_dark_mode() {
 		require_once dirname( __DIR__ ) . '/mocks/dark-mode-theme-mock.php';
 		add_theme_support( \Newspack\Dark_Mode::THEME_SUPPORT );
+		add_theme_support( \Newspack\Newspack_UI_Theme_Style::THEME_SUPPORT );
 		$this->assertTrue( \Newspack\Dark_Mode::is_enabled() );
 	}
 
