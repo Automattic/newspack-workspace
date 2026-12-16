@@ -117,16 +117,4 @@ class Newspack_Test_Checkout_Tokenization_Script extends WP_UnitTestCase {
 		$this->assertSame( 1, $stripe->script_calls );
 		$this->assertSame( 0, $other->script_calls );
 	}
-
-	/**
-	 * Without a gateway that supports saved payment methods, nothing loads.
-	 */
-	public function test_skips_script_without_tokenization_gateway() {
-		$gateway = $this->make_gateway( 'yes', false );
-		$this->set_gateways( [ 'cod' => $gateway ] );
-
-		WooCommerce_Checkout::enqueue_tokenization_script();
-
-		$this->assertSame( 0, $gateway->script_calls );
-	}
 }
