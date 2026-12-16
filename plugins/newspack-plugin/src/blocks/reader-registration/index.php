@@ -228,13 +228,21 @@ function render_block( $attrs, $content ) {
 
 	$is_admin_preview = method_exists( 'Newspack_Popups', 'is_user_admin' ) && \Newspack_Popups::is_user_admin();
 
+	// A reader who already has an account and submits without a script is sent
+	// back with `existing_user=1` and no login cookie: `register_reader()`
+	// declined, so no account was created and nobody is signed in. Counting that
+	// as registered swaps the form for "your account was created", which leaves
+	// the reader no way on while the gate stays up. The scripted path opens the
+	// sign-in modal for this reader; with no script the form has to stay.
+	$is_existing_user = isset( $_GET['existing_user'] ) && absint( $_GET['existing_user'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+
 	if (
 		! \is_preview() &&
 		! $is_admin_preview &&
 		( ! method_exists( '\Newspack_Popups', 'is_preview_request' ) || ! \Newspack_Popups::is_preview_request() ) &&
 		(
 			\is_user_logged_in() ||
-			( isset( $_GET['newspack_reader'] ) && absint( $_GET['newspack_reader'] ) ) // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			( isset( $_GET['newspack_reader'] ) && absint( $_GET['newspack_reader'] ) && ! $is_existing_user ) // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		)
 	) {
 		$registered = true;
@@ -245,6 +253,15 @@ function render_block( $attrs, $content ) {
 
 	if ( isset( $_GET['newspack_reader'] ) && isset( $_GET['message'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$message = \sanitize_text_field( $_GET['message'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	}
+
+	// The redirect carries the registration message, which describes something
+	// that did not happen for this reader. Saying an account exists matches what
+	// the scripted path already shows them, which is the sign-in modal; the
+	// non-reader case never reaches here, because `process_form()` answers it
+	// with the auth modal's generic "Account not found." error.
+	if ( $is_existing_user && ! \is_user_logged_in() ) {
+		$message = __( 'You already have an account. Please sign in to continue.', 'newspack-plugin' );
 	}
 
 	$success_registration_markup = $content;

@@ -140,4 +140,87 @@ class Newspack_Test_Reader_Registration_Block extends WP_Ajax_UnitTestCase {
 		$this->assertStringContainsString( '<form', $rendered );
 		$this->assertMatchesRegularExpression( '/<form[^>]*method="post"/', $rendered );
 	}
+
+	/**
+	 * A reader who already has an account and submits with no script is answered,
+	 * and the page that answer lands on keeps the form.
+	 *
+	 * Two things are pinned. `send_form_response()` answers a native POST at all:
+	 * held to GET again, such a reader gets an empty reply, because no script is
+	 * there to read the JSON. And `render_block()` reads `existing_user` off that
+	 * redirect: without it the page swaps the form for "your account was created"
+	 * while the reader is signed out and the gate stays up.
+	 *
+	 * `set_up()` makes every other case in this file look like a JSON request, so
+	 * the header is cleared here. The redirect branch ends in `exit`, so a
+	 * `wp_redirect` filter takes the location and throws in its place.
+	 */
+	public function test_post_submit_by_existing_reader_keeps_the_form() {
+		$reader_email = 'post-existing-reader@example.com';
+		$reader_id    = Reader_Activation::register_reader( $reader_email, 'Existing Reader', false );
+		wp_set_current_user( 0 );
+
+		unset( $_SERVER['HTTP_ACCEPT'] );
+		// Saved and handed back untouched, so there is nothing to sanitize: this
+		// test sets the values it later restores. Both go back as they were,
+		// because the rest of the process shares them: a later case that reads an
+		// absent REQUEST_METHOD errors out.
+		$previous_uri              = $_SERVER['REQUEST_URI'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$previous_method           = $_SERVER['REQUEST_METHOD'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$_SERVER['REQUEST_URI']    = '/a-gated-newsletter/';
+
+		$location = '';
+		$capture  = function ( $target ) use ( &$location ) {
+			$location = $target;
+			throw new WPDieException( 'redirected' );
+		};
+		add_filter( 'wp_redirect', $capture );
+
+		$_POST['newspack_reader_registration'] = 'newspack_reader_registration';
+		$_POST['npe']                          = $reader_email;
+		try {
+			\Newspack\Blocks\ReaderRegistration\process_form();
+		} catch ( WPDieException $e ) {
+			unset( $e );
+		} finally {
+			remove_filter( 'wp_redirect', $capture );
+			if ( null === $previous_method ) {
+				unset( $_SERVER['REQUEST_METHOD'] );
+			} else {
+				$_SERVER['REQUEST_METHOD'] = $previous_method;
+			}
+			if ( null === $previous_uri ) {
+				unset( $_SERVER['REQUEST_URI'] );
+			} else {
+				$_SERVER['REQUEST_URI'] = $previous_uri;
+			}
+		}
+
+		$this->assertNotSame( '', $location, 'a submit with no script has to be answered with a redirect' );
+		$this->assertStringContainsString( 'newspack_reader=1', $location );
+		$this->assertStringContainsString( 'existing_user=1', $location, 'the page needs to know no account was created' );
+
+		// The page that redirect lands on.
+		$_GET['newspack_reader'] = '1';
+		$_GET['existing_user']   = '1';
+		$_GET['message']         = 'Thank you for registering!';
+		update_option( 'newspack_reader_activation_enabled', 1 );
+		$rendered = \Newspack\Blocks\ReaderRegistration\render_block( [], '' );
+		delete_option( 'newspack_reader_activation_enabled' );
+		unset( $_GET['newspack_reader'], $_GET['existing_user'], $_GET['message'] );
+
+		$this->assertMatchesRegularExpression( '/<form[^>]*method="post"/', $rendered, 'the reader still needs a way on' );
+		// The success copy is in the markup either way: the form carries a hidden
+		// copy of that box for its own script to reveal. What must stay away is the
+		// box the `$registered` branch prints in place of the form.
+		$this->assertStringNotContainsString(
+			'<div class="newspack-ui__box newspack-ui__box--success newspack-ui__box--text-center">',
+			$rendered,
+			'nobody was signed in, so the page must not report a new account'
+		);
+		$this->assertStringContainsString( 'already have an account', $rendered );
+
+		wp_delete_user( $reader_id );
+	}
 }
