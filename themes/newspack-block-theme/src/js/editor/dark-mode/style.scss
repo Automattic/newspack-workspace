@@ -1,0 +1,23 @@
+.newspack-dark-rows__notice.components-notice,
+.newspack-dark-rows__contrast {
+	grid-column: 1 / -1;
+	margin: 0;
+}
+
+// Above core's Image row, which is drawn before the Light and Dark rows.
+.newspack-dark-rows__notice.is-first {
+	margin-block-end: 16px;
+	order: -1;
+}
+
+.newspack-dark-rows__contrast {
+	margin-block-start: 16px;
+
+	&:empty {
+		display: none;
+	}
+
+	.components-notice {
+		margin: 0;
+	}
+}
