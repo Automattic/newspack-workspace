@@ -2,7 +2,7 @@
 /**
  * The parts of newspack-blocks 4.38.0's main file that can clash with the bundled copy.
  *
- * That plugin is retired and 4.38.0 is its last release, but sites can still have it
+ * That plugin is retired and 4.38.x is its last release, but sites can still have it
  * installed. Its early return and its function names can't change any more, so if a test
  * that includes this file fails, fix the bundled copy and leave this file as it is.
  *

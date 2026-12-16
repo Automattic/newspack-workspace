@@ -88,7 +88,7 @@ final class Bundled_Blocks {
 	 * Whether the bundled copy has been loaded.
 	 *
 	 * The retired newspack-blocks plugin calls this method by name, and stops loading when it
-	 * returns true. Its last release, 4.38.0, can't change, so renaming this method or class
+	 * returns true. Its last release, 4.38.x, can't change, so renaming this method or class
 	 * would make activating it fatal.
 	 *
 	 * @return bool

@@ -43,7 +43,7 @@ Each plugin/theme directory is standalone and can be zipped and installed on its
 | `republication-tracker-tool` | Tracks republished content |
 | `super-cool-ad-inserter` | Programmatic ad insertion |
 
-**`newspack-blocks` was retired after 4.38.0.** Its blocks moved to `newspack-content-blocks` (Content Loop and Carousel) and `newspack-plugin` (everything else). Block names, hooks, REST routes and CSS classes keep the `newspack-blocks` prefix, because published content and custom code depend on them: do not rename them.
+**`newspack-blocks` was retired after 4.38.x.** Its blocks moved to `newspack-content-blocks` (Content Loop and Carousel) and `newspack-plugin` (everything else). Block names, hooks, REST routes and CSS classes keep the `newspack-blocks` prefix, because published content and custom code depend on them: do not rename them.
 
 **Not in this monorepo** (separate repos): `newspack-manager-admin` (hub UI on newspack.com) and `newspack-manager` (companion plugin on each managed site).
 
