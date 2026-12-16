@@ -407,6 +407,15 @@ final class Bidding {
 				var config = <?php echo wp_json_encode( $prebid_config ); ?>;
 				var adUnits = <?php echo wp_json_encode( $ad_units ); ?>;
 				pbjs.que.push( function() {
+					<?php
+					/**
+					 * An ad can be rendered without being printed, such as in content
+					 * rendered to make an excerpt. Don't ask for bids for those.
+					 */
+					?>
+					adUnits = adUnits.filter( function( adUnit ) {
+						return 0 !== adUnit.code.indexOf( 'div-gpt-ad-' ) || document.getElementById( adUnit.code );
+					} );
 					pbjs.setConfig( config );
 					pbjs.addAdUnits( adUnits );
 					pbjs.requestBids( {

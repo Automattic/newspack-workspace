@@ -806,8 +806,12 @@ final class GAM_Model {
 	/**
 	 * Code for ad unit.
 	 *
+	 * Google fills one slot per container ID, so an ad displayed more than once
+	 * on a page needs an ID each time. The first keeps the given ID, and each
+	 * repeat gets a number added to it: `abc`, `abc-2`, `abc-3`.
+	 *
 	 * @param array  $ad_unit   The ad unit to generate code for.
-	 * @param string $unique_id The unique ID for this ad displayment.
+	 * @param string $unique_id The ID of the ad to display, such as its placement's.
 	 */
 	public static function get_ad_unit_code( $ad_unit, $unique_id = '' ) {
 		$code         = $ad_unit['code'];
@@ -818,13 +822,19 @@ final class GAM_Model {
 			$ad_unit['sizes'] = [];
 		}
 
-		self::$slots[ $unique_id ] = $ad_unit;
+		$slot_id = $unique_id;
+		for ( $count = 2; isset( self::$slots[ $slot_id ] ); $count++ ) {
+			$slot_id = $unique_id . '-' . $count;
+		}
+
+		$ad_unit['unique_id']    = $unique_id;
+		self::$slots[ $slot_id ] = $ad_unit;
 
 		$code = sprintf(
 			"<!-- /%s/%s --><div id='div-gpt-ad-%s-0'></div>",
 			$network_code,
 			$code,
-			esc_attr( $unique_id )
+			esc_attr( $slot_id )
 		);
 		return $code;
 	}
