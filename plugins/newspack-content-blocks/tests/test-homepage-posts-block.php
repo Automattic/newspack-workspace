@@ -26,6 +26,7 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			}
 		}
 		$this->registered_post_types = [];
+		$this->remove_added_uploads();
 		self::reset_dedup_globals();
 		wp_reset_postdata();
 		parent::tear_down();
@@ -795,7 +796,7 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * Both blocks show the caption set on the post itself, not only the Media Library one.
+	 * Both blocks show the caption set on the post itself instead of the Media Library caption.
 	 *
 	 * @dataProvider blocks_with_own_templates
 	 *

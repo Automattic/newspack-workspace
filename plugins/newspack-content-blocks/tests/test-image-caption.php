@@ -54,8 +54,8 @@ class ImageCaptionTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	public function test_custom_caption_is_filtered_to_post_html() { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
-		update_post_meta( $this->post_id, 'newspack_post_featured_image_caption', '<a href="https://example.com/">Photo desk</a><img src=x onerror="alert(1)">' );
-		$this->assertSame( '<figcaption><a href="https://example.com/">Photo desk</a><img src="x"></figcaption>', Blocks::get_image_caption( $this->attachment_id, true, false, $this->post_id ) );
+		update_post_meta( $this->post_id, 'newspack_post_featured_image_caption', '<a href="https://example.test/">Photo desk</a><img src=x onerror="alert(1)">' );
+		$this->assertSame( '<figcaption><a href="https://example.test/">Photo desk</a><img src="x"></figcaption>', Blocks::get_image_caption( $this->attachment_id, true, false, $this->post_id ) );
 	}
 
 	public function test_custom_caption_hidden_when_block_hides_captions() { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
