@@ -21,6 +21,16 @@ class Order_Changed extends Abstract_Event_Log_Item {
 	 */
 	public function get_summary() {
 		$url = empty( $this->get_node_id() ) ? get_bloginfo( 'url' ) : $this->get_node_url();
+		if ( ! empty( $this->get_data()->previous_email ) ) {
+			return sprintf(
+				/* translators: 1: Order ID 2: previous reader's email, 3: new reader's email, 4: site url */
+				__( 'Order #%1$d moved from %2$s to %3$s on %4$s', 'newspack-network' ),
+				$this->get_data()->id,
+				$this->get_data()->previous_email,
+				$this->get_data()->email,
+				$url
+			);
+		}
 		// A restamp resends the item with its status unchanged.
 		if ( isset( $this->get_data()->status_before ) && $this->get_data()->status_before === $this->get_data()->status_after ) {
 			return sprintf(

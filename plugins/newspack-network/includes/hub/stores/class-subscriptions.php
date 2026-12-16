@@ -94,14 +94,7 @@ class Subscriptions extends Woo_Store {
 			'ID'          => $local_id,
 			'post_status' => self::get_post_status_for_db( $subscription->get_status_after() ),
 		];
-		// The reader is written when the item is first stored; a move names a new one.
-		if ( $subscription->get_previous_email() ) {
-			$reader                      = get_user_by( 'email', $subscription->get_email() );
-			$update_array['post_author'] = $reader ? $reader->ID : 0;
-			update_post_meta( $local_id, 'user_email', $subscription->get_email() );
-			update_post_meta( $local_id, 'user_name', $subscription->get_user_name() );
-		}
-		$update = wp_update_post( $update_array );
+		$update       = wp_update_post( self::with_moved_reader( $subscription, $local_id, $update_array ) );
 		Debugger::log( 'Updated post status: ' . $update );
 
 		return $local_id;

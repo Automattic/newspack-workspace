@@ -41,9 +41,11 @@ class Events {
 		Data_Events::register_listener( 'woocommerce_order_status_changed', 'newspack_node_one_time_purchase_changed', [ __CLASS__, 'one_time_purchase_changed' ] );
 		Data_Events::register_listener( 'newspack_network_save_product', 'newspack_network_product_updated', [ __CLASS__, 'product_updated' ] );
 
-		// A subscription moved to another customer changes no status, so nothing above reports it.
+		// A subscription or order moved to another customer changes no status, so nothing above reports it.
 		add_action( 'woocommerce_before_subscription_object_save', [ __CLASS__, 'note_customer_change' ], 10, 1 );
 		add_action( 'woocommerce_after_subscription_object_save', [ __CLASS__, 'push_customer_change' ], 10, 1 );
+		add_action( 'woocommerce_before_order_object_save', [ __CLASS__, 'note_customer_change' ], 10, 1 );
+		add_action( 'woocommerce_after_order_object_save', [ __CLASS__, 'push_order_customer_change' ], 10, 1 );
 
 		if ( class_exists( 'Newspack\Complimentary_Access' ) ) {
 			// Runs once Complimentary_Access has restamped the batch, so the payload carries the new stamp.
@@ -53,17 +55,17 @@ class Events {
 	}
 
 	/**
-	 * The reader email each subscription being saved had before its customer changed.
+	 * The reader email each subscription or order being saved had before its customer changed.
 	 *
-	 * Keyed by the object, not the subscription ID, so a save of another copy of the same
-	 * subscription made while this one saves can't take or clear its entry.
+	 * Keyed by the object, not the item ID, so a save of another copy of the same item
+	 * made while this one saves can't take or clear its entry.
 	 *
 	 * @var array<int, string>
 	 */
 	private static array $previous_reader_emails = [];
 
 	/**
-	 * Notes the reader a subscription names before a save that changes its customer.
+	 * Notes the reader a subscription or order names before a save that changes its customer.
 	 *
 	 * A previous customer whose account was deleted is named by the billing email, the
 	 * only address left. Another site that holds the record under the deleted account's
@@ -71,7 +73,7 @@ class Events {
 	 * A guest subscription with no billing email names no previous reader, so its move
 	 * reads as a resend on the other sites.
 	 *
-	 * @param \WC_Subscription $subscription The subscription about to be saved.
+	 * @param \WC_Order $subscription The subscription or order about to be saved.
 	 * @return void
 	 */
 	public static function note_customer_change( $subscription ): void {
@@ -99,14 +101,37 @@ class Events {
 	 * @return array|null
 	 */
 	public static function take_customer_change_event( $subscription ): ?array {
-		$key            = spl_object_id( $subscription );
+		return self::take_moved_item_event( $subscription, [ __CLASS__, 'subscription_changed' ] );
+	}
+
+	/**
+	 * Takes the event that tells the hub an order now belongs to another reader, as
+	 * take_customer_change_event() does for a subscription. An unpaid renewal order
+	 * moves with its subscription.
+	 *
+	 * @param \WC_Order $order The saved order.
+	 * @return array|null
+	 */
+	public static function take_order_customer_change_event( $order ): ?array {
+		return self::take_moved_item_event( $order, [ __CLASS__, 'item_changed' ] );
+	}
+
+	/**
+	 * Takes the noted previous reader and builds the item's event with it.
+	 *
+	 * @param \WC_Order $item     The saved subscription or order.
+	 * @param callable  $describe Builds the item's event data from its ID, statuses and object.
+	 * @return array|null
+	 */
+	private static function take_moved_item_event( $item, callable $describe ): ?array {
+		$key            = spl_object_id( $item );
 		$previous_email = self::$previous_reader_emails[ $key ] ?? null;
 		unset( self::$previous_reader_emails[ $key ] );
 		if ( null === $previous_email ) {
 			return null;
 		}
-		$status = $subscription->get_status();
-		$data   = self::subscription_changed( $subscription->get_id(), $status, $status, $subscription );
+		$status = $item->get_status();
+		$data   = $describe( $item->get_id(), $status, $status, $item );
 		if ( 0 === strcasecmp( $previous_email, (string) $data['email'] ) ) {
 			return null;
 		}
@@ -124,6 +149,19 @@ class Events {
 		$data = self::take_customer_change_event( $subscription );
 		if ( $data ) {
 			Data_Events::dispatch( 'newspack_node_subscription_changed', $data );
+		}
+	}
+
+	/**
+	 * Sends an order whose customer changed to the network.
+	 *
+	 * @param \WC_Order $order The saved order.
+	 * @return void
+	 */
+	public static function push_order_customer_change( $order ): void {
+		$data = self::take_order_customer_change_event( $order );
+		if ( $data ) {
+			Data_Events::dispatch( 'newspack_node_order_changed', $data );
 		}
 	}
 
