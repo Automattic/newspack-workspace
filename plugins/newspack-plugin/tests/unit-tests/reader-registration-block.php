@@ -127,15 +127,42 @@ class Newspack_Test_Reader_Registration_Block extends WP_Ajax_UnitTestCase {
 	}
 
 	/**
+	 * Render the block for a request that carries the given query args.
+	 *
+	 * @param array $query Query args.
+	 * @return string Block HTML.
+	 */
+	private function render_with_query( $query ) {
+		$this->go_to( add_query_arg( $query, home_url( '/' ) ) );
+		return \Newspack\Blocks\ReaderRegistration\render_block( [], '' );
+	}
+
+	/**
+	 * Text written into the link is never shown.
+	 */
+	public function test_crafted_message_in_url_is_not_shown() {
+		add_filter( 'newspack_reader_activation_enabled', '__return_true' );
+		$html = $this->render_with_query(
+			[
+				'newspack_reader' => '0',
+				'message'         => 'Your account is locked. Call 555-0100.',
+			]
+		);
+		$this->assertNotSame( '', $html );
+		$this->assertStringNotContainsString( 'Call 555-0100', $html );
+		remove_filter( 'newspack_reader_activation_enabled', '__return_true' );
+	}
+
+	/**
 	 * The form submits by POST, so a reader whose browser ran no script sends
 	 * their email in the request body, which is where process_form() reads it.
 	 * Without the attribute the browser falls back to GET and the email goes
 	 * into the address bar, where the handler never sees it.
 	 */
 	public function test_form_submits_by_post() {
-		update_option( 'newspack_reader_activation_enabled', 1 );
+		add_filter( 'newspack_reader_activation_enabled', '__return_true' );
 		$rendered = \Newspack\Blocks\ReaderRegistration\render_block( [], '' );
-		delete_option( 'newspack_reader_activation_enabled' );
+		remove_filter( 'newspack_reader_activation_enabled', '__return_true' );
 
 		$this->assertStringContainsString( '<form', $rendered );
 		$this->assertMatchesRegularExpression( '/<form[^>]*method="post"/', $rendered );
@@ -162,13 +189,11 @@ class Newspack_Test_Reader_Registration_Block extends WP_Ajax_UnitTestCase {
 
 		unset( $_SERVER['HTTP_ACCEPT'] );
 		// Saved and handed back untouched, so there is nothing to sanitize: this
-		// test sets the values it later restores. Both go back as they were,
-		// because the rest of the process shares them: a later case that reads an
-		// absent REQUEST_METHOD errors out.
-		$previous_uri              = $_SERVER['REQUEST_URI'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		// test sets the value it later restores. REQUEST_METHOD goes back as it
+		// was because the rest of the process shares it: a later case that reads
+		// an absent one errors out.
 		$previous_method           = $_SERVER['REQUEST_METHOD'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		$_SERVER['REQUEST_METHOD'] = 'POST';
-		$_SERVER['REQUEST_URI']    = '/a-gated-newsletter/';
 
 		$location = '';
 		$capture  = function ( $target ) use ( &$location ) {
@@ -190,11 +215,6 @@ class Newspack_Test_Reader_Registration_Block extends WP_Ajax_UnitTestCase {
 			} else {
 				$_SERVER['REQUEST_METHOD'] = $previous_method;
 			}
-			if ( null === $previous_uri ) {
-				unset( $_SERVER['REQUEST_URI'] );
-			} else {
-				$_SERVER['REQUEST_URI'] = $previous_uri;
-			}
 		}
 
 		$this->assertNotSame( '', $location, 'a submit with no script has to be answered with a redirect' );
@@ -202,13 +222,14 @@ class Newspack_Test_Reader_Registration_Block extends WP_Ajax_UnitTestCase {
 		$this->assertStringContainsString( 'existing_user=1', $location, 'the page needs to know no account was created' );
 
 		// The page that redirect lands on.
-		$_GET['newspack_reader'] = '1';
-		$_GET['existing_user']   = '1';
-		$_GET['message']         = 'Thank you for registering!';
-		update_option( 'newspack_reader_activation_enabled', 1 );
-		$rendered = \Newspack\Blocks\ReaderRegistration\render_block( [], '' );
-		delete_option( 'newspack_reader_activation_enabled' );
-		unset( $_GET['newspack_reader'], $_GET['existing_user'], $_GET['message'] );
+		add_filter( 'newspack_reader_activation_enabled', '__return_true' );
+		$rendered = $this->render_with_query(
+			[
+				'newspack_reader' => '1',
+				'existing_user'   => '1',
+			]
+		);
+		remove_filter( 'newspack_reader_activation_enabled', '__return_true' );
 
 		$this->assertMatchesRegularExpression( '/<form[^>]*method="post"/', $rendered, 'the reader still needs a way on' );
 		// The success copy is in the markup either way: the form carries a hidden

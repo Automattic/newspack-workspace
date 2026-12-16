@@ -118,4 +118,10 @@ interface Window {
 		minStartDate?: string;
 		maxEndDate?: string;
 	};
+	/**
+	 * Printed by Comments_Panel_Content_Block::render_block() as an inline script.
+	 */
+	newspackCommentsPanel?: {
+		permalink?: string;
+	};
 }

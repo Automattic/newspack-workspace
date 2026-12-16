@@ -1,3 +1,10 @@
+## newspack-theme [2.29.1](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.29.0...newspack-theme@2.29.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **sponsors:** mark sponsor links as paid links for search engines ([#1922](https://github.com/Automattic/newspack-workspace/issues/1922)) ([9ac8199](https://github.com/Automattic/newspack-workspace/commit/9ac819999f7801d811755ddf1e6b386742dad5ee))
+
 # newspack-theme [2.29.0](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.28.5...newspack-theme@2.29.0) (2026-12-07)
 
 

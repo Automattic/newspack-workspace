@@ -120,13 +120,14 @@
 		@include mixins.media( tablet ) {
 			border-inline-end: 1px solid var(--newspack-ui-color-border);
 			bottom: 0;
+			box-sizing: border-box;
 			inset-inline-start: 0;
 			justify-content: space-between;
 			overflow-y: auto;
 			padding: var(--newspack-ui-spacer-8) var(--newspack-ui-spacer-5) var(--newspack-ui-spacer-6);
 			position: fixed;
 			top: 0;
-			width: var(--newspack-ui-width-sidebar);
+			width: var(--newspack--my-account--width-sidebar);
 			z-index: 2;
 
 			.admin-bar & {
@@ -201,7 +202,8 @@
 				}
 			}
 
-			&:has(.newspack-my-account__navigation-tabs) {
+			&:has(.newspack-my-account__navigation-tabs),
+			&.newspack-my-account__navigation--verify {
 				.newspack-my-account__navigation-list,
 				.newspack-my-account__navigation-footer .newspack-my-account__account {
 					display: none;

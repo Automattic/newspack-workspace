@@ -86,4 +86,21 @@ class Newspack_Test_Comments_Panel_Block extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'inner', $this->render_for_post( $post_id ) );
 	}
+
+	/**
+	 * Renders nothing from post content, where any post editor controls the markup.
+	 */
+	public function test_hidden_in_post_content() {
+		$post_id      = self::factory()->post->create( [ 'comment_status' => 'open' ] );
+		$from_content = null;
+		$capture      = function ( $content ) use ( &$from_content, $post_id ) {
+			$from_content = $this->render_for_post( $post_id );
+			return $content;
+		};
+		add_filter( 'the_content', $capture );
+		apply_filters( 'the_content', '' );
+		remove_filter( 'the_content', $capture );
+
+		$this->assertSame( '', $from_content );
+	}
 }

@@ -82,7 +82,9 @@ declare global {
 			overlay_sizes: Array<{
 				value: string;
 				label: string;
+				block_theme_only?: boolean;
 			}>;
+			is_block_theme?: boolean;
 			preview_query_keys: {
 				[K in PromptOptionsBaseKey]: string;
 			};

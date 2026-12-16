@@ -27,8 +27,9 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 	 */
 	public function set_up() {
 		parent::set_up();
-		global $subscriptions_database, $wcs_mock_subscription_search_results, $wcs_mock_hpos_enabled, $wcs_mock_orders_with_meta_query_args, $wcs_mock_orders_with_meta_query_result;
+		global $subscriptions_database, $products_database, $wcs_mock_subscription_search_results, $wcs_mock_hpos_enabled, $wcs_mock_orders_with_meta_query_args, $wcs_mock_orders_with_meta_query_result;
 		$subscriptions_database                 = [];
+		$products_database                      = [];
 		$wcs_mock_subscription_search_results   = [];
 		$wcs_mock_hpos_enabled                  = false;
 		$wcs_mock_orders_with_meta_query_args   = null;
@@ -112,6 +113,76 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 				$overrides
 			)
 		);
+	}
+
+	/**
+	 * Product Names shows each product's current name (a variation's own
+	 * title for a variation), not the name saved on the order. A deleted
+	 * variation keeps its product's name in front of the saved one, and only
+	 * a product that no longer exists keeps the saved name alone.
+	 */
+	public function test_row_data_product_names_are_current_full_names() {
+		wc_create_mock_product(
+			[
+				'id'   => 31,
+				'name' => 'Newsroom Pro - Monthly',
+			]
+		);
+		wc_create_mock_product(
+			[
+				'id'   => 33,
+				'name' => 'Special Offers - Climate Campaign Annual Special Offer',
+			]
+		);
+		$variation_saved_as_its_attribute = new WC_Order_Item_Product(
+			[
+				'name'         => 'Monthly',
+				'product_id'   => 30,
+				'variation_id' => 31,
+				'quantity'     => 1,
+			]
+		);
+		$product_renamed_since_purchase   = new WC_Order_Item_Product(
+			[
+				'name'       => 'Climate Campaign Annual Special Offer',
+				'product_id' => 33,
+				'quantity'   => 1,
+			]
+		);
+		wc_create_mock_product(
+			[
+				'id'   => 40,
+				'name' => 'Newsroom Pro',
+				'type' => 'variable-subscription',
+			]
+		);
+		// WooCommerce drops the variation ID of an item whose variation was deleted.
+		$deleted_variation                = new WC_Order_Item_Product(
+			[
+				'name'       => 'Annual',
+				'product_id' => 40,
+				'quantity'   => 1,
+			]
+		);
+		$deleted_variation_saved_in_full  = new WC_Order_Item_Product(
+			[
+				'name'       => 'Newsroom Pro - Monthly',
+				'product_id' => 40,
+				'quantity'   => 1,
+			]
+		);
+		$deleted_product                  = new WC_Order_Item_Product(
+			[
+				'name'       => 'Retired Plan',
+				'product_id' => 34,
+				'quantity'   => 1,
+			]
+		);
+		$subscription = $this->create_full_subscription( [ 'items' => [ $variation_saved_as_its_attribute, $product_renamed_since_purchase, $deleted_variation, $deleted_variation_saved_in_full, $deleted_product ] ] );
+
+		$row = ( new Subscriptions_CSV_Exporter() )->get_row_data( $subscription );
+
+		$this->assertSame( 'Newsroom Pro - Monthly, Special Offers - Climate Campaign Annual Special Offer, Newsroom Pro - Annual, Newsroom Pro - Monthly, Retired Plan', $row['product_names'] );
 	}
 
 	/**
@@ -793,7 +864,7 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 
 		$this->assertSame(
 			array_merge(
-				[ 'member_id', 'member_username', 'member_email', 'member_first_name', 'member_last_name', 'last_active', 'access_through', 'group_name' ],
+				[ 'member_id', 'member_username', 'member_email', 'member_first_name', 'member_last_name', 'last_active', 'access_through', 'group_name', 'member_since' ],
 				array_values( array_diff( $default_columns, [ 'last_active' ] ) )
 			),
 			array_keys( $exporter->get_column_names() )
@@ -859,6 +930,27 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Group Name is the name the group was given. A group without one gets an
+	 * empty cell, not the product name that other screens show in its place,
+	 * so the column never mixes group names with product names.
+	 */
+	public function test_per_member_unnamed_group_has_no_group_name() {
+		$unnamed_group_owner = $this->create_reader( 'unnamed' );
+		$unnamed_group       = $this->create_full_subscription(
+			[
+				'id'          => 1,
+				'customer_id' => $unnamed_group_owner,
+			]
+		);
+		$unnamed_group->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		$this->assertNotSame( '', Group_Subscription_Settings::get_subscription_settings( $unnamed_group )['name'] );
+
+		$rows = $this->export_per_member_page()->get_prepared_row_data();
+
+		$this->assertSame( [ [ $unnamed_group_owner, 'owner', '' ] ], array_map( fn( $row ) => [ $row['member_id'], $row['access_through'], $row['group_name'] ], $rows ) );
+	}
+
+	/**
 	 * Each per-member row carries its own reader's Last Active. A member with
 	 * no record gets an empty cell, not the owner's date.
 	 */
@@ -888,6 +980,66 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 				$unseen  => '',
 			],
 			array_column( $rows, 'last_active', 'member_id' )
+		);
+	}
+
+	/**
+	 * Member Since is when the row's reader got access through the
+	 * subscription: when a group member joined the group, and the
+	 * subscription's start for its owner or gift recipient, both in UTC
+	 * whatever the site's time zone. A member with no recorded join date gets
+	 * an empty cell, not the subscription's start.
+	 */
+	public function test_per_member_member_since_is_when_the_reader_got_access() {
+		update_option( 'timezone_string', 'Pacific/Auckland' );
+		$owner = $this->create_reader( 'owner' );
+		$group = $this->create_full_subscription(
+			[
+				'id'          => 1,
+				'customer_id' => $owner,
+			]
+		);
+		$group->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		$joined    = $this->create_reader( 'amy' );
+		$no_record = $this->create_reader( 'ben' );
+		foreach ( [ $joined, $no_record ] as $member_id ) {
+			add_user_meta( $member_id, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $group->get_id() );
+		}
+		update_user_meta( $joined, Group_Subscription::get_member_joined_meta_key( $group->get_id() ), strtotime( '2026-03-04 05:06:07 UTC' ) );
+		$recipient = $this->create_reader( 'giftee' );
+		$this->create_full_subscription(
+			[
+				'id'          => 2,
+				'customer_id' => $this->create_reader( 'buyer' ),
+			]
+		);
+		WCS_Gifting::$recipients[2] = $recipient;
+
+		$rows = $this->export_per_member_page()->get_prepared_row_data();
+
+		$this->assertSame(
+			[
+				$owner     => '2026-01-15 10:00:00',
+				$joined    => '2026-03-04 05:06:07',
+				$no_record => '',
+				$recipient => '2026-01-15 10:00:00',
+			],
+			array_column( $rows, 'member_since', 'member_id' )
+		);
+
+		// The export's date format applies to Member Since like the other dates.
+		$exporter = new Subscriptions_CSV_Exporter();
+		$exporter->set_filename( 'newspack-subscriptions-export-per-member-dmy.csv' );
+		$exporter->set_export_config(
+			[
+				'per_member'  => true,
+				'date_format' => 'd/m/Y',
+			]
+		);
+		$exporter->generate_file();
+		$this->assertSame(
+			[ '15/01/2026', '04/03/2026' ],
+			array_slice( array_column( $exporter->get_prepared_row_data(), 'member_since' ), 0, 2 )
 		);
 	}
 

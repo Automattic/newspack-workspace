@@ -178,6 +178,7 @@ final class Reader_Activation {
 			'account_url'                => My_Account::get_endpoint_url(),
 			'exit_link_page_role'        => My_Account::get_exit_link_page_role(),
 			'exit_link_story_url'        => My_Account::get_exit_link_story_url(),
+			'account_drawer_url'         => My_Account_Drawer::get_markup_url(),
 			'is_ras_enabled'             => self::is_enabled(),
 			'verify_new_reader_accounts' => self::show_post_registration_verification(),
 			'verification_url'           => \admin_url( 'admin-ajax.php' ),
@@ -185,6 +186,14 @@ final class Reader_Activation {
 		];
 
 		$script_data = array_merge( $script_data, Reader_Registration::get_script_data() );
+
+		$account_return_url = My_Account_Sign_In_Redirect::get_sign_in_return_url();
+		if ( \is_user_logged_in() && '' !== $account_return_url ) {
+			$script_data['account_return_url'] = $account_return_url;
+			if ( My_Account_Sign_In_Redirect::reader_must_verify() ) {
+				$script_data['account_verification_nonce'] = \wp_create_nonce( 'newspack_reader_registration_verification' );
+			}
+		}
 
 		if ( Recaptcha::can_use_captcha() ) {
 			$recaptcha_version                = Recaptcha::get_setting( 'version' );
@@ -331,12 +340,16 @@ final class Reader_Activation {
 					'create_account'  => __( 'Create an account', 'newspack-plugin' ),
 					'register'        => __( 'Sign in to an existing account', 'newspack-plugin' ),
 					'go_back'         => __( 'Go back', 'newspack-plugin' ),
-					'set_password'    => __( 'Set a password (optional)', 'newspack-plugin' ),
+					'set_password'    => __( 'Add a password (optional)', 'newspack-plugin' ),
+				],
+				'verify_modal'             => [
+					'title'         => __( 'Verify your email address', 'newspack-plugin' ),
+					'success_title' => __( 'Your email address is verified.', 'newspack-plugin' ),
 				],
 				'register'                 => [
 					'title'               => __( 'Create an account', 'newspack-plugin' ),
 					'success_title'       => __( 'Success! Your account was created and you’re signed in.', 'newspack-plugin' ),
-					'success_description' => __( 'In the future, you’ll sign in with a magic link, or a code sent to your email. If you’d rather use a password, you can set one below.', 'newspack-plugin' ),
+					'success_description' => __( 'In the future, you’ll sign in with a magic link, or a code sent to your email. If you’d rather use a password, you can add one below.', 'newspack-plugin' ),
 				],
 				'verify'                   => __( 'Thank you for verifying your account!', 'newspack-plugin' ),
 				'magic_link'               => __( 'Please check your inbox for an authentication link.', 'newspack-plugin' ),
@@ -792,9 +805,7 @@ final class Reader_Activation {
 	 * WooCommerce and Woo Subscriptions are required for Newspack, but not for RevEngine.
 	 */
 	public static function get_reader_revenue_required_plugins() {
-		$required_plugins = [
-			'newspack-blocks' => class_exists( '\Newspack_Blocks' ),
-		];
+		$required_plugins = [];
 
 		if ( Donations::is_platform_wc() ) {
 			$required_plugins['woocommerce'] = class_exists( 'WooCommerce' );
@@ -1511,13 +1522,6 @@ final class Reader_Activation {
 			return;
 		}
 
-		$message = '';
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended
-		if ( isset( $_GET['reader_authenticated'] ) && isset( $_GET['message'] ) ) {
-			$message = \sanitize_text_field( $_GET['message'] );
-		}
-		// phpcs:enable
-
 		$referer           = \wp_parse_url( \wp_get_referer() );
 		$labels            = self::get_reader_activation_labels( 'signin' );
 		$sign_in_return_url = My_Account_Sign_In_Redirect::get_sign_in_return_url();
@@ -1626,9 +1630,6 @@ final class Reader_Activation {
 				</div>
 				<div class="response-container">
 					<div class="response">
-						<?php if ( ! empty( $message ) ) : ?>
-							<p><?php echo \esc_html( $message ); ?></p>
-						<?php endif; ?>
 					</div>
 				</div>
 				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-ui__spacing-top--5" data-action="signin pwd otp">
@@ -3144,11 +3145,13 @@ final class Reader_Activation {
 	/**
 	 * Send a magic link with special messaging to verify the user.
 	 *
-	 * @param \WP_User $user WP_User object to be verified.
+	 * @param \WP_User $user       WP_User object to be verified.
+	 * @param string   $email_type Optional. The email to carry the link, which must take the
+	 *                             `*VERIFICATION_URL*` placeholder. Default: the Verification email.
 	 *
 	 * @return bool|\WP_Error
 	 */
-	public static function send_verification_email( $user ) {
+	public static function send_verification_email( $user, $email_type = '' ) {
 		// Send reminder to non-reader accounts to use standard WP login.
 		if ( ! self::is_user_reader( $user ) ) {
 			self::send_non_reader_login_reminder( $user );
@@ -3168,7 +3171,7 @@ final class Reader_Activation {
 		}
 
 		return Emails::send_email(
-			Reader_Activation_Emails::EMAIL_TYPES['VERIFICATION'],
+			is_string( $email_type ) && '' !== $email_type ? $email_type : Reader_Activation_Emails::EMAIL_TYPES['VERIFICATION'],
 			$user->user_email,
 			[
 				[

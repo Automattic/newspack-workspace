@@ -290,6 +290,14 @@ class Test_Migrate_Team_Products extends WP_UnitTestCase {
 		$this->assertSame( [ 'per_seat', 1, 0 ], $seats_of( $ids['Open'] ), 'A variation without a maximum should sell unbounded seats.' );
 		$caps = array_column( WP_CLI::$tables[0]['items'], 'Limit / max seats', 'Product' );
 		$this->assertSame( 1, $caps[ $ids['Solo'] ], 'The summary should show the seat maximum for a per-seat variation, not the flat limit.' );
+		$this->assertSame(
+			[
+				'min' => 1,
+				'max' => 1,
+			],
+			\Newspack\Group_Subscription_Seats::get_bounds( $ids['Solo'] ),
+			'The 1-member variation should sell the one seat its summary shows.'
+		);
 	}
 
 	/**

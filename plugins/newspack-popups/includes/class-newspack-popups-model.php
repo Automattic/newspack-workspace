@@ -595,42 +595,65 @@ final class Newspack_Popups_Model {
 	/**
 	 * Generates the possible sizes for a popup.
 	 *
+	 * The extra large sizes are offered on block themes only, and are flagged
+	 * with `block_theme_only`. Saved values still validate on classic themes,
+	 * which render them like Large.
+	 *
+	 * @param bool $include_all Whether to include the block-theme-only sizes on any theme.
+	 *
 	 * @return array popup possible sizes
 	 */
-	public static function get_popup_size_options() {
+	public static function get_popup_size_options( $include_all = false ) {
+		$sizes = [
+			[
+				'value' => 'x-small',
+				'label' => __( 'Extra Small', 'newspack-popups' ),
+			],
+			[
+				'value' => 'small',
+				'label' => __( 'Small', 'newspack-popups' ),
+			],
+			[
+				'value' => 'medium',
+				'label' => __( 'Medium', 'newspack-popups' ),
+			],
+			[
+				'value' => 'large',
+				'label' => __( 'Large', 'newspack-popups' ),
+			],
+		];
+		if ( $include_all || self::is_block_theme() ) {
+			$sizes[] = [
+				'value'            => 'x-large',
+				'label'            => __( 'Extra Large', 'newspack-popups' ),
+				'block_theme_only' => true,
+			];
+			$sizes[] = [
+				'value'            => 'xx-large',
+				'label'            => __( 'Extra Extra Large', 'newspack-popups' ),
+				'block_theme_only' => true,
+			];
+		}
+		$sizes[] = [
+			'value' => 'full-width',
+			'label' => __( 'Full-Width', 'newspack-popups' ),
+		];
+
 		/**
 		 * Filters the list of possible popup sizes.
 		 *
-		 * @param array Array of possible popup sizes.
+		 * @param array $sizes Array of possible popup sizes.
 		 *     $params = [
-		 *          'value' => (string) size value.
-		 *          'label' => (string) size label to be displayed.
+		 *          'value'            => (string) size value.
+		 *          'label'            => (string) size label to be displayed.
+		 *          'block_theme_only' => (bool) Optional. Whether the size is offered on block themes only.
 		 *     ]
+		 * @param bool  $include_all Whether the block-theme-only sizes were included on any theme.
 		 */
 		return apply_filters(
 			'newspack_popups_size_options',
-			[
-				[
-					'value' => 'x-small',
-					'label' => __( 'Extra Small', 'newspack-popups' ),
-				],
-				[
-					'value' => 'small',
-					'label' => __( 'Small', 'newspack-popups' ),
-				],
-				[
-					'value' => 'medium',
-					'label' => __( 'Medium', 'newspack-popups' ),
-				],
-				[
-					'value' => 'large',
-					'label' => __( 'Large', 'newspack-popups' ),
-				],
-				[
-					'value' => 'full-width',
-					'label' => __( 'Full-Width', 'newspack-popups' ),
-				],
-			]
+			$sizes,
+			$include_all
 		);
 	}
 
