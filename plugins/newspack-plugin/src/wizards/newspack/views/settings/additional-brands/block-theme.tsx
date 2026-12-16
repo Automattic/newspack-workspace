@@ -1,5 +1,5 @@
 /**
- * Brand menus, header, footer and sidebar on block themes.
+ * Brand logos, colors, dark mode, menus, header, footer and sidebar on block themes.
  *
  * Brands use the main site's menus and template parts unless they pick another existing one
  * here. "Copy" makes a regular menu or template part named "… [Brand]" and selects it; saving
@@ -10,6 +10,7 @@
  * WordPress dependencies.
  */
 import { __, _n, sprintf } from '@wordpress/i18n';
+import { useInstanceId } from '@wordpress/compose';
 import { Fragment, createInterpolateElement, useState } from '@wordpress/element';
 import {
 	ColorIndicator,
@@ -18,6 +19,8 @@ import {
 	Notice,
 	SelectControl,
 	__experimentalDropdownContentWrapper as DropdownContentWrapper, // eslint-disable-line @wordpress/no-unsafe-wp-apis
+	__experimentalToggleGroupControl as ToggleGroupControl, // eslint-disable-line @wordpress/no-unsafe-wp-apis
+	__experimentalToggleGroupControlOption as ToggleGroupControlOption, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 } from '@wordpress/components';
 
 import { Stack, Text } from '@wordpress/ui';
@@ -29,10 +32,18 @@ import { reset as resetIcon } from '@wordpress/icons';
  */
 import { Button, SplitSection, useConfirmDialog } from '../../../../../../packages/components/src';
 import { formatList } from '../../../../utils';
+import SiteLogos from '../theme-and-brand/site-logos';
+import { getKnownDarkColors, getLightColors, getLightPicks, withPick } from './palette';
+import type { Picks, ThemeColor } from './palette';
+import useDarkPalette from './use-dark-palette';
+import useSiteDarkMode from './use-site-dark-mode';
 
 const blockThemeData: BlockThemeData | null = window.newspackSettings[ 'additional-brands' ].sections.additionalBrands.blockTheme || null;
 
 export const isBlockTheme = Boolean( blockThemeData );
+
+// Older versions of the brands plugin store one logo per brand.
+export const hasLogoSet = Boolean( blockThemeData?.hasLogoSet );
 
 type UpdateMeta = ( meta: Partial< Brand[ 'meta' ] > ) => void;
 
@@ -196,52 +207,211 @@ function BrandColorSwatch( {
 }
 
 /**
+ * A brand's light and dark palettes, as it is on screen.
+ *
+ * @param brand       Brand.
+ * @param themeColors Colors registered for brands; on block themes, the main site's palette.
+ */
+export function useBrandPalettes( brand: Brand, themeColors: ThemeColor[] ) {
+	const { darkMode } = blockThemeData || {};
+	const isSiteDarkModeOn = useSiteDarkMode( darkMode?.enabled );
+	const light = blockThemeData ? getLightColors( brand, themeColors, blockThemeData ) : [];
+	const darkPicks = asRecord< string >( brand.meta._block_theme_dark_palette );
+	const {
+		palette: dark,
+		isDarkBase,
+		hasError,
+	} = useDarkPalette(
+		isSiteDarkModeOn ? Object.fromEntries( light.map( ( { slug, color } ) => [ slug, color ] ) ) : null,
+		getKnownDarkColors( light, darkMode?.palette || {}, darkPicks )
+	);
+	const hasDarkMode = isSiteDarkModeOn && brand.meta._dark_mode !== 'no' && ! isDarkBase;
+
+	return { light, dark, darkPicks, isSiteDarkModeOn, isDarkBase, hasDarkMode, hasError };
+}
+
+type BrandPalettes = ReturnType< typeof useBrandPalettes >;
+
+/**
+ * Whether a brand takes part in the site's dark mode.
+ *
+ * @param props            Props.
+ * @param props.brand      Brand.
+ * @param props.palettes   The brand's palettes.
+ * @param props.updateMeta Updates the brand meta.
+ */
+export function BlockThemeDarkMode( { brand, palettes, updateMeta }: Pick< SectionProps, 'brand' | 'updateMeta' > & { palettes: BrandPalettes } ) {
+	return (
+		<SplitSection.Root>
+			<SplitSection.Header
+				title={ __( 'Dark mode', 'newspack-plugin' ) }
+				description={ __( 'Readers whose device is set to dark see this brand’s pages in its dark colors.', 'newspack-plugin' ) }
+			/>
+			<SplitSection.Content>
+				<ToggleGroupControl
+					__next40pxDefaultSize
+					__nextHasNoMarginBottom
+					isBlock
+					hideLabelFromVision
+					label={ __( 'Dark mode for this brand', 'newspack-plugin' ) }
+					help={
+						palettes.isDarkBase
+							? __( 'This brand’s colors are already dark, so every reader sees the same pages.', 'newspack-plugin' )
+							: __(
+									'Disabled shows this brand’s light colors to every reader. The rest of the site keeps dark mode.',
+									'newspack-plugin'
+							  )
+					}
+					value={ brand.meta._dark_mode === 'no' ? 'no' : 'yes' }
+					onChange={ value => updateMeta( { _dark_mode: value === 'no' ? 'no' : 'yes' } ) }
+				>
+					<ToggleGroupControlOption value="yes" label={ __( 'Enabled', 'newspack-plugin' ) } />
+					<ToggleGroupControlOption value="no" label={ __( 'Disabled', 'newspack-plugin' ) } />
+				</ToggleGroupControl>
+			</SplitSection.Content>
+		</SplitSection.Root>
+	);
+}
+
+// An ID is a logo that is still loading.
+const toLogo = ( logo: BrandLogo | undefined ) => ( typeof logo === 'object' ? ( logo as ThemeModLogo ) : null );
+
+/**
+ * A brand's logos.
+ *
+ * @param props            Props.
+ * @param props.brand      Brand.
+ * @param props.palettes   The brand's palettes.
+ * @param props.updateMeta Updates the brand meta.
+ */
+export function BlockThemeLogos( { brand, palettes, updateMeta }: Pick< SectionProps, 'brand' | 'updateMeta' > & { palettes: BrandPalettes } ) {
+	const { light, dark, darkPicks, hasDarkMode } = palettes;
+	return (
+		<SplitSection.Root>
+			<SplitSection.Header
+				title={ __( 'Logos', 'newspack-plugin' ) }
+				description={ __(
+					'Site Logo blocks on this brand’s pages show these instead of the main site’s. An empty one shows the closest one this brand has. A brand with no logos shows the main site’s.',
+					'newspack-plugin'
+				) }
+			/>
+			<SplitSection.Content>
+				<SiteLogos
+					isLogoOptional
+					themeMods={ {
+						custom_logo: toLogo( brand.meta._logo ),
+						newspack_logo_reversed: toLogo( brand.meta._logo_reversed ),
+						newspack_logo_alt: toLogo( brand.meta._logo_alt ),
+						newspack_logo_alt_reversed: toLogo( brand.meta._logo_alt_reversed ),
+					} }
+					onUpdate={ changes =>
+						updateMeta( {
+							...( 'custom_logo' in changes && { _logo: changes.custom_logo as BrandLogo } ),
+							...( 'newspack_logo_reversed' in changes && { _logo_reversed: changes.newspack_logo_reversed as BrandLogo } ),
+							...( 'newspack_logo_alt' in changes && { _logo_alt: changes.newspack_logo_alt as BrandLogo } ),
+							...( 'newspack_logo_alt_reversed' in changes && {
+								_logo_alt_reversed: changes.newspack_logo_alt_reversed as BrandLogo,
+							} ),
+						} )
+					}
+					tileColors={ {
+						light: light.find( ( { slug } ) => slug === 'base' )?.color,
+						dark: hasDarkMode ? darkPicks.base ?? dark?.base : undefined,
+					} }
+				/>
+			</SplitSection.Content>
+		</SplitSection.Root>
+	);
+}
+
+/**
+ * A row of colors the brand can change.
+ *
+ * @param props          Props.
+ * @param props.label    Heading.
+ * @param props.colors   The colors.
+ * @param props.picks    The colors the brand changed, keyed by slug.
+ * @param props.onChange Sets a color; an empty value resets it.
+ * @param props.onReset  Resets every color.
+ */
+function BrandPalette( {
+	label,
+	colors,
+	picks,
+	onChange,
+	onReset,
+}: {
+	label: string;
+	colors: Array< { slug: string; name: string; color: string } >;
+	picks: Picks;
+	onChange: ( slug: string, color: string ) => void;
+	onReset: () => void;
+} ) {
+	const id = useInstanceId( BrandPalette, 'newspack-brand-palette' );
+	return (
+		<Stack direction="column" gap="sm">
+			<Stack direction="row" gap="sm" align="center" justify="space-between">
+				<Text
+					variant="heading-sm"
+					render={
+						<h3 id={ id } className="newspack-brand__palette-label">
+							{ label }
+						</h3>
+					}
+				/>
+				<Button
+					size="small"
+					icon={ resetIcon }
+					onClick={ onReset }
+					disabled={ ! Object.keys( picks ).length }
+					accessibleWhenDisabled
+					/* translators: %s: palette name, e.g. "Theme (Dark)". */
+					label={ sprintf( __( 'Reset all colors in %s', 'newspack-plugin' ), label ) }
+				/>
+			</Stack>
+			<div role="group" className="newspack-brand__colors" aria-labelledby={ id }>
+				{ colors.map( ( { slug, name, color } ) => (
+					<BrandColorSwatch
+						key={ slug }
+						name={ name }
+						color={ color }
+						isChanged={ Boolean( picks[ slug ] ) }
+						onChange={ ( value: string ) => onChange( slug, value ) }
+					/>
+				) ) }
+			</div>
+		</Stack>
+	);
+}
+
+/**
  * Brand colors on block themes. Only colors that differ from the starting palette are saved.
  *
- * @param props             Props.
- * @param props.brand       Brand.
- * @param props.themeColors Colors registered for brands; on block themes, the palette.
- * @param props.updateMeta  Updates the brand meta.
+ * @param props            Props.
+ * @param props.brand      Brand.
+ * @param props.palettes   The brand's palettes.
+ * @param props.updateMeta Updates the brand meta.
  */
-export function BlockThemeColors( {
-	brand,
-	themeColors,
-	updateMeta,
-}: Pick< SectionProps, 'brand' | 'updateMeta' > & { themeColors: Array< { theme_mod_name?: string; label: string; default?: string } > } ) {
+export function BlockThemeColors( { brand, palettes, updateMeta }: Pick< SectionProps, 'brand' | 'updateMeta' > & { palettes: BrandPalettes } ) {
 	if ( ! blockThemeData ) {
 		return null;
 	}
-	const { colorPrefix, palettes } = blockThemeData;
-	const saved = brand.meta._theme_colors || [];
-	const otherColors = saved.filter( color => ! color.name.startsWith( colorPrefix ) );
-	const picks = Object.fromEntries(
-		saved.filter( color => color.name.startsWith( colorPrefix ) ).map( color => [ color.name.slice( colorPrefix.length ), color.color ] )
-	);
-	const base = palettes.find( ( { title } ) => title === brand.meta._block_theme_palette )?.colors || {};
-	const startingColors = themeColors
-		.filter( color => color.theme_mod_name?.startsWith( colorPrefix ) )
-		.map( color => {
-			const slug = ( color.theme_mod_name as string ).slice( colorPrefix.length );
-			return { slug, name: color.label || slug, color: base[ slug ] ?? color.default ?? '' };
-		} );
-	const startingColor = ( slug: string ) => startingColors.find( color => color.slug === slug )?.color || '';
+	const { colorPrefix, palettes: variations } = blockThemeData;
+	const { light, dark, darkPicks, hasDarkMode, hasError } = palettes;
+	const picks = getLightPicks( brand, colorPrefix );
 
-	const setColor = ( slug: string, color: string ) => {
-		const next = { ...picks, [ slug ]: color };
-		if ( ! color || color.toLowerCase() === startingColor( slug ).toLowerCase() ) {
-			delete next[ slug ];
-		}
+	const saveLight = ( next: Picks ) =>
 		updateMeta( {
 			_theme_colors: [
-				...otherColors,
-				...Object.entries( next ).map( ( [ pickSlug, pickColor ] ) => ( { name: colorPrefix + pickSlug, color: pickColor } ) ),
+				...( brand.meta._theme_colors || [] ).filter( ( { name } ) => ! name.startsWith( colorPrefix ) ),
+				...Object.entries( next ).map( ( [ slug, color ] ) => ( { name: colorPrefix + slug, color } ) ),
 			],
 		} );
-	};
+	const saveDark = ( next: Picks ) => updateMeta( { _block_theme_dark_palette: next } );
 
 	return (
-		<Stack direction="column" gap="lg">
-			{ palettes.length > 0 && (
+		<Stack direction="column" gap="xl">
+			{ variations.length > 0 && (
 				<SelectControl
 					__next40pxDefaultSize
 					__nextHasNoMarginBottom
@@ -250,27 +420,41 @@ export function BlockThemeColors( {
 					value={ brand.meta._block_theme_palette || '' }
 					options={ [
 						{ label: __( 'Main site colors', 'newspack-plugin' ), value: '' },
-						...palettes.map( ( { title } ) => ( { label: title, value: title } ) ),
+						...variations.map( ( { title } ) => ( { label: title, value: title } ) ),
 					] }
 					onChange={ ( _block_theme_palette: string ) => updateMeta( { _block_theme_palette } ) }
 				/>
 			) }
-			{ ! startingColors.length && (
+			{ light.length > 0 ? (
+				<BrandPalette
+					label={ hasDarkMode ? __( 'Theme (Light)', 'newspack-plugin' ) : __( 'Theme', 'newspack-plugin' ) }
+					colors={ light }
+					picks={ picks }
+					onChange={ ( slug, color ) => saveLight( withPick( picks, slug, color, light.find( item => item.slug === slug )?.start ) ) }
+					onReset={ () => saveLight( {} ) }
+				/>
+			) : (
 				<Text variant="body-md" render={ <p /> }>
 					{ __( 'The active theme has no palette colors.', 'newspack-plugin' ) }
 				</Text>
 			) }
-			<div role="group" className="newspack-brand__colors" aria-label={ __( 'Brand colors', 'newspack-plugin' ) }>
-				{ startingColors.map( ( { slug, name, color: start } ) => (
-					<BrandColorSwatch
-						key={ slug }
-						name={ name }
-						color={ picks[ slug ] ?? start }
-						isChanged={ Boolean( picks[ slug ] ) }
-						onChange={ ( value: string ) => setColor( slug, value ) }
-					/>
-				) ) }
-			</div>
+			{ hasDarkMode && hasError && (
+				<Notice status="warning" isDismissible={ false }>
+					{ __( 'The dark colors could not be updated. Reload the page to try again.', 'newspack-plugin' ) }
+				</Notice>
+			) }
+			{ hasDarkMode && dark && (
+				<BrandPalette
+					label={ __( 'Theme (Dark)', 'newspack-plugin' ) }
+					colors={ light.map( ( { slug, name, color } ) => ( { slug, name, color: darkPicks[ slug ] ?? dark[ slug ] ?? color } ) ) }
+					picks={ darkPicks }
+					onChange={ ( slug, color ) =>
+						// The palette is worked out on the base the brand picked, so it has no other base to compare with.
+						saveDark( withPick( darkPicks, slug, color, slug === 'base' && darkPicks.base ? undefined : dark[ slug ] ) )
+					}
+					onReset={ () => saveDark( {} ) }
+				/>
+			) }
 		</Stack>
 	);
 }
