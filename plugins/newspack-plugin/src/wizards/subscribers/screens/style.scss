@@ -80,6 +80,29 @@
 	}
 }
 
+// Product names can run long and share a prefix, so a filter's options wrap instead
+// of truncating, in a wider dropdown where the screen has room for one. The popover
+// renders outside the wizard, so its own class is the only scope; the extra class
+// outranks the DataViews styles.
+.components-popover.dataviews-filters__summary-popover {
+	.components-popover__content {
+		@include wp-mixins.break-small {
+			max-width: var(--wpds-dimension-surface-width-md, 400px);
+			width: max-content;
+
+			// A searchable list keeps one width while typing narrows its options.
+			&:has(.dataviews-filters__search-widget-filter-combobox__wrapper) {
+				width: var(--wpds-dimension-surface-width-md, 400px);
+			}
+		}
+	}
+
+	.dataviews-filters__search-widget-listitem .dataviews-filters__search-widget-listitem-value {
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+}
+
 // Covers the whole wizard while a refetch is in flight with rows showing, and
 // blocks clicks until it settles. Fixed to the screen, beside the admin menu and
 // under the admin bar, so the spinner stays centred at any scroll position. It
