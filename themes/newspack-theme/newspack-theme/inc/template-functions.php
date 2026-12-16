@@ -940,8 +940,8 @@ add_filter( 'pre_get_posts', 'newspack_corrections_per_page' );
  * Get a post's custom featured image caption.
  *
  * Returns the caption only when the per-post override is enabled. The
- * "Include image credit" toggle is not applied here, because archives follow
- * the Customizer's credit setting instead.
+ * "Include image credit" toggle is not applied here: single posts apply it
+ * themselves, and archives follow the Customizer's credit setting.
  *
  * @param int $post_id Post ID.
  * @return string The custom caption, or an empty string when there is none.
