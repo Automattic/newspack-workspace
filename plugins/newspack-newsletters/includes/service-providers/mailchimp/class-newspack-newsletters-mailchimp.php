@@ -2209,10 +2209,15 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 					),
 					__( 'Error adding migration note to new contact.', 'newspack-newsletters' )
 				);
-				$this->validate(
-					$mc->delete( "lists/$list_id/members/$existing_member_hash" ),
-					__( 'Error deleting existing contact.', 'newspack-newsletters' )
-				);
+				// Mailchimp refuses to archive a pending, cleaned or archived member. None of
+				// them receives campaigns, so it stays as it is rather than failing the sync.
+				$old_status = $contact['existing_contact_data']['lists'][ $list_id ]['status'] ?? '';
+				if ( ! in_array( $old_status, [ 'pending', 'cleaned', 'archived' ], true ) ) {
+					$this->validate(
+						$mc->delete( "lists/$list_id/members/$existing_member_hash" ),
+						__( 'Error deleting existing contact.', 'newspack-newsletters' )
+					);
+				}
 			}
 		} catch ( \Exception $e ) {
 			return new \WP_Error(
@@ -2428,6 +2433,16 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 			}
 
 			$found = $result['exact_matches']['members'];
+			if ( empty( $found ) ) {
+				// Mailchimp never returns an address with a plus sign as an exact match,
+				// only among the full-text results.
+				$found = array_values(
+					array_filter(
+						$result['full_search']['members'] ?? [],
+						fn( $member ) => 0 === strcasecmp( (string) ( $member['email_address'] ?? '' ), $email )
+					)
+				);
+			}
 			if ( empty( $found ) ) {
 				return new WP_Error( 'newspack_newsletters_mailchimp_contact_not_found', __( 'Contact not found', 'newspack-newsletters' ) );
 			}

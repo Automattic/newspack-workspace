@@ -126,17 +126,20 @@ class Newsletters_Mailchimp_Email_Change_Test extends WP_UnitTestCase {
 	/**
 	 * Change the reader's email from OLD_EMAIL to NEW_EMAIL.
 	 *
+	 * @param string $old_email The reader's email.
+	 * @param string $new_email The email the reader takes.
+	 *
 	 * @return array|WP_Error The upsert result.
 	 */
-	private static function change_email() {
+	private static function change_email( $old_email = self::OLD_EMAIL, $new_email = self::NEW_EMAIL ) {
 		return Newspack_Newsletters_Contacts::upsert(
 			[
-				'email' => self::NEW_EMAIL,
+				'email' => $new_email,
 				'name'  => 'Reader Old',
 			],
 			[ 'audience1' ],
 			'Email_Change',
-			[ 'email' => self::OLD_EMAIL ]
+			[ 'email' => $old_email ]
 		);
 	}
 
@@ -154,6 +157,13 @@ class Newsletters_Mailchimp_Email_Change_Test extends WP_UnitTestCase {
 		}
 		if ( 'search-members' === $endpoint ) {
 			$found = isset( self::$members[ $args['query'] ] ) ? [ self::$members[ $args['query'] ] ] : [];
+			// As Mailchimp does, an address with a plus sign never comes back as an exact match.
+			if ( false !== strpos( $args['query'], '+' ) ) {
+				return [
+					'exact_matches' => [ 'members' => [] ],
+					'full_search'   => [ 'members' => $found ],
+				];
+			}
 			return [ 'exact_matches' => [ 'members' => $found ] ];
 		}
 		foreach ( self::$members as $member ) {
@@ -309,6 +319,37 @@ class Newsletters_Mailchimp_Email_Change_Test extends WP_UnitTestCase {
 			'unsubscribed reader, transactional email' => [ 'unsubscribed', 'transactional', 'unsubscribed' ],
 			'unsubscribed reader, unsubscribed email'  => [ 'unsubscribed', 'unsubscribed', 'unsubscribed' ],
 		];
+	}
+
+	/**
+	 * Mailchimp refuses to archive a pending member, so a pending reader's old
+	 * member is left in place: the sync succeeds instead of failing and retrying.
+	 */
+	public function test_a_pending_readers_old_member_is_not_archived() {
+		self::add_member( self::OLD_EMAIL, 'pending' );
+		self::add_member( self::NEW_EMAIL, 'transactional' );
+
+		$this->assertNotWPError( self::change_email() );
+
+		$this->assertCount( 1, self::requests( 'PUT', self::NEW_EMAIL ) );
+		$this->assertEmpty( self::requests( 'DELETE' ) );
+	}
+
+	/**
+	 * Mailchimp's search never matches an address with a plus sign exactly, so
+	 * the reader's member is found among the full-text results instead.
+	 */
+	public function test_a_plus_address_reader_merges_too() {
+		$old_email = 'reader+old@example.test';
+		self::add_member( $old_email, 'subscribed', [ '9876543210' => true ] );
+		self::add_member( self::NEW_EMAIL, 'transactional' );
+
+		$this->assertNotWPError( self::change_email( $old_email ) );
+
+		$merged = self::requests( 'PUT', self::NEW_EMAIL );
+		$this->assertCount( 1, $merged );
+		$this->assertSame( [ '9876543210' => true ], $merged[0]['interests'] );
+		$this->assertCount( 1, self::requests( 'DELETE', $old_email ), 'The old member is archived.' );
 	}
 
 	/**
