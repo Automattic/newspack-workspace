@@ -15,6 +15,8 @@ declare global {
 	interface Window {
 		newspackBlocksIsFetching: boolean;
 		newspackBlocksFetchQueue: Array< () => void >;
+		// Printed by the server with this script; see getTrustedArticlesUrl().
+		newspackBlocksHomepageArticles?: { articlesUrl?: unknown };
 	}
 }
 
@@ -40,10 +42,12 @@ Array.prototype.forEach.call( document.querySelectorAll( '.wp-block-newspack-blo
  * Creates internal state via closure to ensure all state is
  * isolated to a single Block + button instance.
  *
- * @param {HTMLElement} blockWrapperEl the button that was clicked
+ * @param {HTMLElement} blockWrapperEl the block's wrapper element
  */
 function buildLoadMoreHandler( blockWrapperEl: HTMLElement ) {
-	const btnEl = blockWrapperEl.querySelector( '[data-next]' );
+	// Scoped to the wrapper's own direct children, since the button is one of
+	// them in the server-rendered markup.
+	const btnEl = Array.from( blockWrapperEl.children ).find( el => el.hasAttribute( 'data-next' ) );
 	if ( ! btnEl ) {
 		return;
 	}
@@ -73,8 +77,34 @@ function buildLoadMoreHandler( blockWrapperEl: HTMLElement ) {
 		blockWrapperEl.classList.remove( 'is-error' );
 		blockWrapperEl.classList.add( 'is-loading' );
 
-		// Set currently rendered posts' IDs as a query param (e.g. exclude_ids=1,2,3)
-		const requestURL = btnEl.getAttribute( 'data-next' ) + '&exclude_ids=' + getRenderedPostsIds().join( ',' );
+		// The wrapper is matched by CSS class alone, which content elsewhere
+		// on the page can also carry, so the URL has to be checked before
+		// it's fetched - checking which element it came from isn't enough.
+		// Resolved once, the same way the browser resolves it when the
+		// request is actually made, and reused below: checking one string
+		// and fetching another is itself a way to drift past the check.
+		const resolvedNextUrl = resolveUrl( btnEl.getAttribute( 'data-next' ) );
+
+		if ( ! resolvedNextUrl || ! isNextUrlTrusted( resolvedNextUrl ) ) {
+			// This instance never joined the shared fetch queue for this
+			// attempt, so failing here must not touch the lock or queue
+			// another block's in-progress fetch is relying on.
+			blockWrapperEl.classList.remove( 'is-loading' );
+			blockWrapperEl.classList.add( 'is-error' );
+			isPending = false;
+			return false;
+		}
+
+		// Set currently rendered posts' IDs as a query param (e.g.
+		// exclude_ids=1,2,3), through the URL API rather than string
+		// concatenation: a raw `+'&exclude_ids='+` append lets a value
+		// containing its own `&key=value` pair add a query parameter the
+		// check above never saw. Only numeric IDs are sent - the values come
+		// from data-post-id attributes, which kses lets post content carry
+		// too, so they're no more trusted than the next URL itself.
+		const excludeIds = getRenderedPostsIds().filter( ( id ): id is string => typeof id === 'string' && /^\d+$/.test( id ) );
+		resolvedNextUrl.searchParams.set( 'exclude_ids', excludeIds.join( ',' ) );
+		const requestURL = resolvedNextUrl.href;
 
 		// If there's already a fetch in progress, queue this one to run after it ends.
 		if ( window.newspackBlocksIsFetching ) {
@@ -138,14 +168,16 @@ function buildLoadMoreHandler( blockWrapperEl: HTMLElement ) {
 			postsContainerEl.append( template.content );
 		}
 
-		if ( data.next ) {
+		const trustedNext = data.next && isNextUrlTrusted( resolveUrl( data.next ) ) ? data.next : null;
+
+		if ( trustedNext ) {
 			// Save next URL as button's attribute.
 			// btnEl is narrowed non-null by the early return above, but that
 			// narrowing doesn't persist into this nested function declaration.
-			btnEl!.setAttribute( 'data-next', data.next );
+			btnEl!.setAttribute( 'data-next', trustedNext );
 		}
 
-		if ( ! data.items.length || ! data.next ) {
+		if ( ! data.items.length || ! trustedNext ) {
 			isEndOfData = true;
 			blockWrapperEl.classList.remove( 'has-more-button' );
 		}
@@ -310,4 +342,90 @@ function isPostsDataValid( data: unknown ): data is LoadMoreResponse {
  */
 function hasOwnProp( obj: unknown, prop: string ) {
 	return Object.prototype.hasOwnProperty.call( obj, prop );
+}
+
+/**
+ * Resolves a candidate URL the same way the browser resolves it when the
+ * value is actually used as a request URL (XMLHttpRequest.open() resolves a
+ * relative string against the current document, not just its origin) -
+ * checking one resolution and fetching another is itself a way for a value
+ * to pass validation while requesting something else.
+ *
+ * @param {string|null} url candidate URL
+ */
+function resolveUrl( url: string | null ): URL | null {
+	if ( null === url ) {
+		return null;
+	}
+	try {
+		return new URL( url, window.location.href );
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The articles endpoint, as the server printed it with the script. Script data
+ * is never built from post content, so unlike a `data-next` attribute it can't
+ * be spoofed by anything kses lets through.
+ */
+function getTrustedArticlesUrl(): URL | null {
+	const data = window.newspackBlocksHomepageArticles;
+
+	return data && typeof data.articlesUrl === 'string' ? resolveUrl( data.articlesUrl ) : null;
+}
+
+/**
+ * A query parameter name this plugin's own server-generated URLs can ever
+ * carry: plain identifier characters, followed by zero or more `[...]`
+ * groups for an array- or object-valued block attribute. `add_query_arg()`
+ * renders every such attribute this way - a flat array as `name[0]`, and a
+ * nested one (e.g. this block's custom-taxonomy filters) as
+ * `name[0][slug]` or `name[0][terms][0]` - and several default to a
+ * non-empty value. PHP folds characters outside this set (a dot, a space, a
+ * null byte, ...) into a query key in ways that don't match how
+ * `URLSearchParams` reads them, so rather than mirroring that folding, a
+ * key carrying any of them is treated as untrustworthy on sight, whatever
+ * it would normalize to. A bracket-suffixed `rest_route` is no exception to
+ * reject specially: PHP builds it into an array value, which WordPress's
+ * REST router can't use as a route and always answers with an error.
+ */
+const SAFE_QUERY_KEY = /^[A-Za-z0-9_-]+(\[[A-Za-z0-9_-]*\])*$/;
+
+/**
+ * Checks whether a URL resolves to this site's own articles REST route -
+ * not just whether its path looks right, since a query parameter can make
+ * WordPress route an otherwise-correct-looking URL somewhere else.
+ *
+ * @param {URL|null} parsed a URL already resolved with resolveUrl()
+ */
+function isNextUrlTrusted( parsed: URL | null ): boolean {
+	const articlesUrl = getTrustedArticlesUrl();
+
+	// Paths are matched exactly, not by suffix, since an ordinary page's
+	// permalink can also end in the route.
+	if ( ! parsed || ! articlesUrl || parsed.origin !== articlesUrl.origin || parsed.pathname !== articlesUrl.pathname ) {
+		return false;
+	}
+
+	const keys = Array.from( parsed.searchParams.keys() );
+
+	if ( keys.some( key => ! SAFE_QUERY_KEY.test( key ) ) ) {
+		return false;
+	}
+
+	const expectedRoutes = articlesUrl.searchParams.getAll( 'rest_route' );
+	const routeValues = parsed.searchParams.getAll( 'rest_route' );
+
+	if ( ! expectedRoutes.length ) {
+		// Pretty permalinks: the path names the route, so nothing may override it.
+		return ! routeValues.length;
+	}
+
+	// Plain permalinks: the route travels in rest_route, and exactly one is
+	// accepted. PHP reads a repeated key's last value, but stops reading the
+	// query string at `max_input_vars`, which a host can set low enough that
+	// an earlier value wins instead. With a single occurrence, and PHP's
+	// default `&` separator, there is nothing else for PHP to fall back to.
+	return routeValues.length === 1 && routeValues[ 0 ] === expectedRoutes[ 0 ];
 }
