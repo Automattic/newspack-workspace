@@ -20,6 +20,7 @@ import {
 	setReadableBackground,
 } from './utils';
 import type { CheckoutContainer } from './utils';
+import { initGroupSetup } from './group-setup';
 
 /**
  * Minimal jQuery typings for this checkout-page bootstrap script. No `@types/jquery`
@@ -263,6 +264,7 @@ declare const wc_checkout_params: {
 
 		if ( newspackBlocksModalCheckout.is_checkout_complete ) {
 			manageCheckoutSuccess();
+			initGroupSetup();
 
 			/**
 			 * Set the checkout as complete so the modal can resolve post checkout flows.

@@ -12,6 +12,7 @@
  * @package Newspack
  */
 
+use Newspack\My_Account_Sign_In_Redirect;
 use Newspack\Newspack_UI_Icons;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -20,8 +21,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 $site_icon_url = apply_filters( 'newspack_my_account_site_logo_url', get_site_icon_url( 96 ) );
 $site_name     = get_bloginfo( 'name' );
+$shows_pages   = ! My_Account_Sign_In_Redirect::reader_must_verify();
 ?>
-<div class="woocommerce-MyAccount-navigation newspack-ui">
+<div class="woocommerce-MyAccount-navigation newspack-ui<?php echo $shows_pages ? '' : ' newspack-my-account__navigation--verify'; ?>">
 	<nav class="newspack-my-account__navigation-pages" aria-label="<?php esc_attr_e( 'Account pages', 'newspack-plugin' ); ?>">
 		<div class="newspack-my-account__navigation-header">
 			<?php if ( ! empty( $site_icon_url ) ) : ?>
@@ -53,15 +55,17 @@ $site_name     = get_bloginfo( 'name' );
 				<?php endif; ?>
 			</div>
 
-			<?php require __DIR__ . '/navigation-list.php'; ?>
+			<?php if ( $shows_pages ) : ?>
+				<?php require __DIR__ . '/navigation-list.php'; ?>
 
-			<div class="newspack-ui__tabs newspack-ui__tabs--scroll newspack-my-account__navigation-tabs">
-				<div class="newspack-ui__tabs__list">
-					<?php foreach ( $nav_items as $nav_item ) : ?>
-						<a href="<?php echo esc_url( $nav_item['url'] ); ?>" <?php echo $nav_item['is_current'] ? 'aria-current="page"' : ''; ?>><?php echo esc_html( $nav_item['label'] ); ?></a>
-					<?php endforeach; ?>
+				<div class="newspack-ui__tabs newspack-ui__tabs--scroll newspack-my-account__navigation-tabs">
+					<div class="newspack-ui__tabs__list">
+						<?php foreach ( $nav_items as $nav_item ) : ?>
+							<a href="<?php echo esc_url( $nav_item['url'] ); ?>" <?php echo $nav_item['is_current'] ? 'aria-current="page"' : ''; ?>><?php echo esc_html( $nav_item['label'] ); ?></a>
+						<?php endforeach; ?>
+					</div>
 				</div>
-			</div>
+			<?php endif; ?>
 		</div>
 	</nav>
 

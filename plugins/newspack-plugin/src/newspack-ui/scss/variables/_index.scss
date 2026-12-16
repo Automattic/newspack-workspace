@@ -7,10 +7,12 @@
 // TODO: Some misc styles that need a home!
 :root {
 	// Container widths
-	--newspack-ui-width-l: 964px;
-	--newspack-ui-width-m: 632px;
-	--newspack-ui-width-s: 410px;
-	--newspack-ui-width-xs: 300px;
+	--newspack-ui-width-2xl: 1216px;
+	--newspack-ui-width-xl: 904px;
+	--newspack-ui-width-l: 800px;
+	--newspack-ui-width-m: 592px;
+	--newspack-ui-width-s: 384px;
+	--newspack-ui-width-xs: 280px;
 
 	// Border radius - not ems because the font size of the element itself caused a cascade.
 	--newspack-ui-border-radius-2xl: 12px;
@@ -21,7 +23,7 @@
 	--newspack-ui-border-radius-xs: 3px;
 	--newspack-ui-border-radius-2xs: 2px;
 
-	--newspack-ui-width-content: 720px;
+	--newspack-ui-width-content: 800px;
 	--newspack-ui-width-sidebar: var(--newspack-ui-width-xs);
 
 	--newspack-ui-radius-control: var(--newspack-ui-border-radius-l);

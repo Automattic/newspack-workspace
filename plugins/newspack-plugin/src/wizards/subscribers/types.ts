@@ -222,6 +222,17 @@ export interface Subscriber {
 	paymentMethods?: PaymentMethod[];
 	donations?: Donation[];
 	donationsMore?: boolean;
+	integrations?: ReaderIntegration[];
+}
+
+/** An active integration, with what it has stored on the reader. */
+export interface ReaderIntegration {
+	id: string;
+	name: string;
+	// Off when incoming sync is paused or the integration isn't fully set up.
+	syncing: boolean;
+	// Every enabled incoming field; `value` is null when the reader has none.
+	fields: Array< { key: string; name: string; value: string | null } >;
 }
 
 /** Why and when a subscription ended. */

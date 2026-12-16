@@ -244,7 +244,7 @@ class Prompts extends Schema {
 								function( $item ) {
 									return $item['value'];
 								},
-								Newspack_Popups_Model::get_popup_size_options()
+								Newspack_Popups_Model::get_popup_size_options( true )
 							),
 						],
 						'no_overlay_background'          => [

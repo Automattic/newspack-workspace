@@ -65,7 +65,8 @@ $is_completely_empty = empty( $members ) && empty( $all_invites );
 					$change_seats_url = \WC_Subscriptions_Switcher::get_switch_url( $seat_item->get_id(), $seat_item, $subscription );
 				}
 				// Rename and View subscription stay available whatever the subscription's status;
-				// only inviting is tied to an active group.
+				// only inviting is tied to an active group. An empty group's card carries its own
+				// invite and copy-link buttons, but the link it creates is managed from here.
 				$show_invite_actions = $is_active && ! $is_completely_empty;
 				$seats               = Group_Subscription_MyAccount::get_seats( $subscription );
 				$is_full             = Group_Subscription_MyAccount::is_full( $seats );
@@ -73,13 +74,13 @@ $is_completely_empty = empty( $members ) && empty( $all_invites );
 				<?php if ( $show_invite_actions ) : ?>
 					<button
 						type="button"
-						class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-my-account__subscription--invite-member"
+						class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-my-account__subscription--invite"
 						<?php if ( $is_full ) : ?>
 							aria-disabled="true"
 							aria-describedby="newspack-my-account__group-seats__hint"
 						<?php endif; ?>
 					>
-						<?php esc_html_e( 'Invite people', 'newspack-plugin' ); ?>
+						<?php esc_html_e( 'Invite by email', 'newspack-plugin' ); ?>
 					</button>
 				<?php endif; ?>
 				<div class="newspack-ui__dropdown newspack-my-account__subscription--actions-dropdown">
@@ -100,11 +101,10 @@ $is_completely_empty = empty( $members ) && empty( $all_invites );
 								<li>
 									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__copy" data-error-text="<?php echo esc_attr( __( 'Couldn\'t copy. Try again.', 'newspack-plugin' ) ); ?>"><span><?php esc_html_e( 'Copy invite link', 'newspack-plugin' ); ?></span></button>
 								</li>
+							<?php endif; ?>
+							<?php if ( $is_active ) : ?>
 								<li class="<?php echo esc_attr( ! $invite_link ? 'hidden' : '' ); ?>">
 									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__confirm-regenerate"><?php esc_html_e( 'Regenerate invite link', 'newspack-plugin' ); ?></button>
-								</li>
-								<li>
-									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__subscription--invite-bulk"><?php esc_html_e( 'Invite in bulk', 'newspack-plugin' ); ?></button>
 								</li>
 							<?php endif; ?>
 							<li>
@@ -120,7 +120,7 @@ $is_completely_empty = empty( $members ) && empty( $all_invites );
 									</li>
 								<?php endif; ?>
 							<?php endif; ?>
-							<?php if ( $show_invite_actions ) : ?>
+							<?php if ( $is_active ) : ?>
 								<li class="<?php echo esc_attr( ! $invite_link ? 'hidden' : '' ); ?>">
 									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-ui__button--destructive newspack-my-account__group_subscription__invite-link__confirm-disable"><?php esc_html_e( 'Disable invite link', 'newspack-plugin' ); ?></button>
 								</li>
