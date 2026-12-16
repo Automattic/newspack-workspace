@@ -1,8 +1,8 @@
 /**
  * Internal dependencies
  */
-import { resolveSlot } from '../../shared/logos';
-import type { LogoImages, LogoSlot } from '../../shared/logos';
+import { resolveSlot } from '../../site-logos';
+import type { LogoImages, LogoSlot } from '../../site-logos';
 import { getEditorData } from './use-site-logos';
 import type { SiteLogoAttributes } from './types';
 

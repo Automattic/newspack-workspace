@@ -13,7 +13,7 @@ A site has a logo and a reversed version of it for dark backgrounds. It can also
 | `alt` | Alt logo | `newspack_logo_alt` | `logo` |
 | `alt-reversed` | Alt logo, reversed | `newspack_logo_alt_reversed` | `logo-reversed`, `alt`, `logo` |
 
-`Newspack\Site_Logos` reads the logos and prints them. `src/shared/logos` holds the same rules for the editor, and the thumbnails used by the block and by Settings > Theme and Brand. Change the rules in both places.
+`Newspack\Site_Logos` reads the logos and prints them. `src/site-logos` holds the same rules for the editor, and the thumbnails used by the block and by Settings > Theme and Brand. Change the rules in both places.
 
 The `newspack_site_logos` filter replaces the whole set, for example on the pages of a brand:
 

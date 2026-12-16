@@ -19,8 +19,8 @@ import {
 /**
  * Internal dependencies
  */
-import { ALT_SLOTS, LogoPicker, MAIN_SLOTS, hasAltLogo } from '../../shared/logos';
-import type { LogoImage, LogoImages, LogoSlot } from '../../shared/logos';
+import { ALT_SLOTS, LogoPicker, MAIN_SLOTS, hasAltLogo } from '../../site-logos';
+import type { LogoImage, LogoImages, LogoSlot } from '../../site-logos';
 import { DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH } from './constants';
 import type { SiteLogoAttributes } from './types';
 

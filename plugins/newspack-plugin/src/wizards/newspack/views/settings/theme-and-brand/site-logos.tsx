@@ -5,8 +5,8 @@
 /**
  * Internal dependencies
  */
-import { LogoSet, SLOTS } from '../../../../../shared/logos';
-import type { LogoImage, LogoImages, LogoSlot, TileColors } from '../../../../../shared/logos';
+import { LogoSet, SLOTS } from '../../../../../site-logos';
+import type { LogoImage, LogoImages, LogoSlot, TileColors } from '../../../../../site-logos';
 
 const KEYS = {
 	logo: 'custom_logo',

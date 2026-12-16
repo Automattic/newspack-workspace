@@ -8,9 +8,9 @@ import '@testing-library/jest-dom';
  * Internal dependencies
  */
 import SiteLogos from './site-logos';
-import selectImage from '../../../../../shared/logos/select-image';
+import selectImage from '../../../../../site-logos/select-image';
 
-jest.mock( '../../../../../shared/logos/select-image' );
+jest.mock( '../../../../../site-logos/select-image' );
 jest.mock( '@wordpress/a11y', () => ( { speak: jest.fn() } ) );
 
 const logo = { id: 1, url: 'logo.png', width: 400, height: 100 };

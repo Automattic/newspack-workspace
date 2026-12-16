@@ -12,8 +12,8 @@ import { siteLogo } from '@wordpress/icons';
 /**
  * Internal dependencies
  */
-import { getCounterpart, resolveSlot } from '../../shared/logos';
-import selectImage from '../../shared/logos/select-image';
+import { getCounterpart, resolveSlot } from '../../site-logos';
+import selectImage from '../../site-logos/select-image';
 import { DEFAULT_WIDTH } from './constants';
 import getFallback from './fallback';
 import Inspector from './inspector';

@@ -11,7 +11,7 @@ import { plus } from '@wordpress/icons';
 /**
  * Internal dependencies
  */
-import ConfirmDialog from '../../../packages/components/src/confirm-dialog';
+import ConfirmDialog from '../../packages/components/src/confirm-dialog';
 import LogoPicker from './logo-picker';
 import type { TileColors } from './logo-picker';
 import { ALT_SLOTS, MAIN_SLOTS, SLOTS, hasAltLogo } from './slots';

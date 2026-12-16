@@ -15,7 +15,7 @@ import { moreVertical } from '@wordpress/icons';
 /**
  * Internal dependencies
  */
-import ConfirmDialog from '../../../packages/components/src/confirm-dialog';
+import ConfirmDialog from '../../packages/components/src/confirm-dialog';
 import { getSlotLabel, isReversed, resolveSlot } from './slots';
 import type { LogoImage, LogoImages, LogoSlot } from './slots';
 import selectImage from './select-image';

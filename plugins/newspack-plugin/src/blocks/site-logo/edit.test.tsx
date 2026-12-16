@@ -13,7 +13,7 @@ import { createReduxStore, register } from '@wordpress/data';
  * Internal dependencies
  */
 import Edit from './edit';
-import type { LogoImages } from '../../shared/logos';
+import type { LogoImages } from '../../site-logos';
 import useSiteLogos, { getEditorData } from './use-site-logos';
 
 jest.mock( './use-site-logos', () => ( { __esModule: true, default: jest.fn(), getEditorData: jest.fn() } ) );

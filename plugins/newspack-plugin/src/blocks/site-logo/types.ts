@@ -1,7 +1,7 @@
 /**
  * Internal dependencies
  */
-import type { LogoImages, LogoSlot } from '../../shared/logos';
+import type { LogoImages, LogoSlot } from '../../site-logos';
 
 export type SiteLogoAttributes = {
 	logo: LogoSlot;

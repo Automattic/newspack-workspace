@@ -12,7 +12,7 @@ import type { ComponentType, CSSProperties } from 'react';
 /**
  * Internal dependencies
  */
-import { resolveSlot } from '../../shared/logos';
+import { resolveSlot } from '../../site-logos';
 import useSiteLogos, { getEditorData } from './use-site-logos';
 
 const CORE_BLOCK = 'core/site-logo';

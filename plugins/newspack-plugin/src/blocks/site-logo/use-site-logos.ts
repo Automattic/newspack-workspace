@@ -8,8 +8,8 @@ import { useCallback, useMemo } from '@wordpress/element';
 /**
  * Internal dependencies
  */
-import { SLOTS } from '../../shared/logos';
-import type { LogoImage, LogoImages, LogoSlot } from '../../shared/logos';
+import { SLOTS } from '../../site-logos';
+import type { LogoImage, LogoImages, LogoSlot } from '../../site-logos';
 
 /**
  * Site settings that hold the logos.
