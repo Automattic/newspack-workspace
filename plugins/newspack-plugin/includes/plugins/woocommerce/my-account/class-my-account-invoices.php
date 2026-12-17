@@ -482,14 +482,15 @@ class My_Account_Invoices {
 
 	/**
 	 * The status invoices and statements give an order. They only list paid orders, so
-	 * every paid status reads "Paid", including an order WooCommerce is still processing;
-	 * any other status, such as Refunded, keeps its own name.
+	 * every paid status reads "Paid", including an order WooCommerce is still processing.
+	 * So does an order paid and later refunded in full: the document records the payment,
+	 * and lists each refund in a row of its own. Any other status keeps its own name.
 	 *
 	 * @param \WC_Order $order The order.
 	 * @return string
 	 */
 	public static function get_status_label( \WC_Order $order ): string {
-		return $order->has_status( self::get_paid_statuses() ) ? __( 'Paid', 'newspack-plugin' ) : My_Account_UI_V1::get_order_status_label( $order );
+		return self::is_paid_order( $order ) ? __( 'Paid', 'newspack-plugin' ) : My_Account_UI_V1::get_order_status_label( $order );
 	}
 
 	/**

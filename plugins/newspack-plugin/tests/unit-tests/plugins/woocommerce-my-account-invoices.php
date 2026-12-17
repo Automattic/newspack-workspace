@@ -1877,7 +1877,8 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	/**
 	 * Both documents state the status as plain text, without the status icon My Account
 	 * shows, and as "Paid" for every paid status, an order WooCommerce is still
-	 * processing included. A refunded order says so.
+	 * processing included. A payment refunded in part or in full still reads "Paid", as
+	 * its row in the billing tables does; the refunds are rows of their own.
 	 */
 	public function test_status_is_plain_text_and_paid_for_every_paid_status() {
 		wp_set_current_user( $this->reader_id );
@@ -1899,7 +1900,10 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 				'total_refunded' => 10,
 			]
 		);
-		$this->assertStringContainsString( '<dd>Refunded</dd>', My_Account_Invoices::render_invoice( $refunded ) );
+		$this->assertStringContainsString( '<dd>Paid</dd>', My_Account_Invoices::render_invoice( $refunded ) );
+
+		$partly = $this->create_invoice_order( [], [ 'total_refunded' => 4 ] );
+		$this->assertStringContainsString( '<dd>Paid</dd>', My_Account_Invoices::render_invoice( $partly ) );
 	}
 
 	/**
