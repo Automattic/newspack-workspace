@@ -2385,7 +2385,7 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 			if ( 404 === (int) ( $member['status'] ?? 0 ) ) {
 				continue;
 			}
-			$member            = $this->validate( $member, __( 'Error reading the contact from Mailchimp.', 'newspack-newsletters' ) );
+			$member            = $this->validate( is_array( $member ) ? $member : false, __( 'Error reading the contact from Mailchimp.', 'newspack-newsletters' ) );
 			$member['list_id'] = $audience['id'];
 			$members[]         = $member;
 		}
@@ -2402,7 +2402,7 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 	 */
 	public function get_contact_data( $email, $return_details = false ) {
 		try {
-			$found = $this->find_audience_members( $email );
+			$found = $this->find_audience_members( (string) $email );
 			if ( is_wp_error( $found ) ) {
 				return $found;
 			}

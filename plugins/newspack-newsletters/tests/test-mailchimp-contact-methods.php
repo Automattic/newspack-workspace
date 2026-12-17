@@ -894,6 +894,8 @@ class MailchimpContactMethodsTest extends WP_UnitTestCase {
 				'status' => 429,
 				'detail' => 'You have exceeded the limit of 10 simultaneous connections.',
 			],
+			// The API client returns true for a successful response without a readable body.
+			'lists/list1/members/' . md5( 'empty+body@example.com' ) => true,
 		];
 		return $responses[ $endpoint ] ?? [
 			'title'  => 'Resource Not Found',
@@ -931,9 +933,11 @@ class MailchimpContactMethodsTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'newspack_newsletters_mailchimp_contact_not_found', $provider->get_contact_data( 'not+found@example.com' )->get_error_code() );
 
-		$failed_lookup = $provider->get_contact_data( 'one+failure@example.com' );
-		$this->assertWPError( $failed_lookup );
-		$this->assertSame( 'newspack_newsletters_mailchimp_get_contact_data_failed', $failed_lookup->get_error_code() );
+		foreach ( [ 'one+failure@example.com', 'empty+body@example.com' ] as $email ) {
+			$failed_lookup = $provider->get_contact_data( $email );
+			$this->assertWPError( $failed_lookup );
+			$this->assertSame( 'newspack_newsletters_mailchimp_get_contact_data_failed', $failed_lookup->get_error_code() );
+		}
 	}
 
 	/**

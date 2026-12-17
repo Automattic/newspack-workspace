@@ -20,11 +20,16 @@ if ( ! class_exists( 'Newspack_Newsletters_Subscription' ) ) {
 		/**
 		 * Get contact data by email.
 		 *
-		 * @param string $email_address Email address.
+		 * @param string $email_address  Email address.
+		 * @param bool   $return_details Whether to include the metadata of each list.
 		 * @return array|WP_Error
 		 */
-		public static function get_contact_data( $email_address ) {
-			return self::$contacts[ $email_address ] ?? new WP_Error( 'newspack_newsletters_mailchimp_contact_not_found' );
+		public static function get_contact_data( $email_address, $return_details = false ) {
+			$contact = self::$contacts[ $email_address ] ?? new WP_Error( 'newspack_newsletters_mailchimp_contact_not_found' );
+			if ( ! $return_details && is_array( $contact ) ) {
+				unset( $contact['metadata_by_list'] );
+			}
+			return $contact;
 		}
 	}
 }
