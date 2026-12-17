@@ -31,37 +31,63 @@ defined( 'ABSPATH' ) || exit;
 class Social_Links extends Package_Social_Links {
 
 	/**
-	 * Horizontal margin applied to each side of an icon pill, so adjacent icons sit
-	 * 12px apart: this margin on each of the two facing sides.
+	 * Horizontal margin, in pixels, applied to each side of an icon pill, so adjacent icons
+	 * sit 12px apart: this margin on each of the two facing sides.
+	 *
+	 * Held as a number because the Outlook gap below is twice it. A CSS length here would
+	 * have to be parsed back to be doubled, and `(int) '0.5rem'` is 0, which would write
+	 * `padding-left: 0px;` into the Outlook cell with nothing to catch it.
 	 */
-	const ICON_SIDE_MARGIN = '6px';
+	const ICON_SIDE_MARGIN_PX = 6;
 
 	/**
 	 * Pattern matching the Outlook-only table cell the package puts the gap on, written as
 	 * `<!--[if mso | IE]><td style="padding-left:16px;"><![endif]-->` before every icon
 	 * after the first (`padding-right` in a right-to-left newsletter). Outlook's Word engine
 	 * applies no margin to the pill, so this padding is the whole gap there, and the package
-	 * sets it to 16px where the pill margins add up to 12px (NPPD-2805). The style attribute
-	 * holds this one declaration, which keeps the match off the email's own gutter padding.
+	 * sets it to 16px where the pill margins add up to 12px (NPPD-2805).
+	 *
+	 * Matches the padding wherever it sits in the cell's attributes and declarations, so an
+	 * alignment attribute or a second declaration added by a package upgrade still matches.
+	 * The method runs on this block's own HTML, which is what keeps the match off the email's
+	 * gutters and off the identical 16px gap cell the columns in `Posts_Inserter` use.
 	 *
 	 * Couples to package-internal markup; `test_social_links_outlook_gap_matches_the_margins`
 	 * pins it and fails loudly if the markup changes.
 	 */
-	const OUTLOOK_GAP_PATTERN = '/(<!--\[if mso \| IE\]><td style=")padding-(left|right):\s*\d+px;("><!\[endif\]-->)/';
+	const OUTLOOK_GAP_PATTERN = '/(<!--\[if mso \| IE\]><td\b[^>]*?)padding-(left|right):\s*\d+px;([^>]*><!\[endif\]-->)/';
 
 	/**
-	 * Pattern matching each icon pill's style marker, `display:inline-table;float:none;`,
-	 * together with the package's own gap margin where it follows. The package writes
-	 * `margin-left:16px` on every icon after the first (`margin-right` in a right-to-left
-	 * newsletter), and the CSS inliner keeps the last of two declarations of one property,
-	 * so a margin of ours written before it is dropped. Taking the package's margin into
-	 * the match leaves ours as the only one on the pill (NPPD-2805).
-	 * Whitespace-tolerant in case of formatting changes.
+	 * Pattern identifying an icon pill by the style marker the package gives it,
+	 * `display:inline-table;float:none;`. Whitespace-tolerant in case of formatting changes.
+	 *
+	 * Kept separate from the rewrite pattern below: this one is a presence test inside the
+	 * tag walk in `style_icons()`, where only the marker matters, and tightening it for the
+	 * rewrite would take the pill's brand background and icon variant down with it.
 	 *
 	 * Couples to package-internal markup; `test_social_links_icons_are_spaced`
 	 * pins it and fails loudly if the marker changes.
 	 */
-	const PILL_STYLE_PATTERN = '/(display:\s*inline-table;\s*float:\s*none;)(?:\s*margin-(?:left|right):\s*\d+px;)?/';
+	const PILL_STYLE_PATTERN = '/display:\s*inline-table;\s*float:\s*none;/';
+
+	/**
+	 * Pattern matching an icon pill's style marker together with the package's own gap
+	 * margin where it follows. The package writes `margin-left:16px` on every icon after the
+	 * first (`margin-right` in a right-to-left newsletter), so a pill carries two
+	 * declarations of one property: ours, written at the marker, and the package's after it.
+	 * Only one survives into the shipped email, and the package's value is the one that wins,
+	 * which is how the gap became 22px (NPPD-2805). Taking the package's margin into the
+	 * match leaves ours as the only one on the pill.
+	 *
+	 * The collapse is verified, the component that does it is not named here on purpose: the
+	 * block's own output carries both declarations, and the finished email carries one,
+	 * holding the package's value in the position ours occupied, so it happens somewhere in
+	 * the CSS inlining the package runs over the assembled email.
+	 *
+	 * Couples to package-internal markup; `test_social_links_icons_are_spaced`
+	 * pins it and fails loudly if the markup changes.
+	 */
+	const PILL_MARGIN_PATTERN = '/(display:\s*inline-table;\s*float:\s*none;)(?:\s*margin-(?:left|right):\s*\d+px;)?/';
 
 	/**
 	 * Pattern matching a package icon URL, capturing the service and the variant.
@@ -93,8 +119,8 @@ class Social_Links extends Package_Social_Links {
 		$parsed_block = self::apply_justification( $parsed_block );
 		$html         = parent::render_content( $block_content, $parsed_block, $rendering_context );
 		$html         = self::style_icons( $html, $parsed_block );
-		$html         = $this->space_icons( $html );
-		return $this->space_icons_for_outlook( $html );
+		$html         = self::space_icons( $html );
+		return self::space_icons_for_outlook( $html );
 	}
 
 	/**
@@ -311,7 +337,7 @@ class Social_Links extends Package_Social_Links {
 	}
 
 	/**
-	 * Put ICON_SIDE_MARGIN on both sides of each icon pill, and drop the package's own.
+	 * Put the side margin on both sides of each icon pill, and drop the package's own.
 	 *
 	 * Returns HTML unchanged if the package marker is absent (no breakage).
 	 * Coalesces to input on PCRE error — a null return would violate the `: string`
@@ -321,10 +347,12 @@ class Social_Links extends Package_Social_Links {
 	 * @param string $html Rendered social-links HTML.
 	 * @return string
 	 */
-	private function space_icons( string $html ): string {
+	private static function space_icons( string $html ): string {
+		$margin = self::ICON_SIDE_MARGIN_PX . 'px';
+
 		return preg_replace(
-			self::PILL_STYLE_PATTERN,
-			sprintf( '$1 margin-left: %1$s; margin-right: %1$s;', self::ICON_SIDE_MARGIN ),
+			self::PILL_MARGIN_PATTERN,
+			sprintf( '$1 margin-left: %1$s; margin-right: %1$s;', $margin ),
 			$html
 		) ?? $html;
 	}
@@ -333,9 +361,9 @@ class Social_Links extends Package_Social_Links {
 	 * Match the Outlook gap to the gap every other client gets.
 	 *
 	 * The pill margins give 12px between adjacent icons, and Outlook reads none of them, so
-	 * the package's own 16px cell padding is the gap a Windows Outlook reader sees. Derived
-	 * from ICON_SIDE_MARGIN so the two cannot drift apart. The side the package chose is kept,
-	 * since a right-to-left newsletter carries the gap on the right.
+	 * the package's own 16px cell padding is the gap a Windows Outlook reader sees. Doubled
+	 * from ICON_SIDE_MARGIN_PX so the two cannot drift apart. The side the package chose is
+	 * kept, since a right-to-left newsletter carries the gap on the right.
 	 *
 	 * Returns HTML unchanged if the package markup is absent, and coalesces to input on a
 	 * PCRE error, for the reasons given on `space_icons()`.
@@ -343,8 +371,8 @@ class Social_Links extends Package_Social_Links {
 	 * @param string $html Rendered social-links HTML.
 	 * @return string
 	 */
-	private function space_icons_for_outlook( string $html ): string {
-		$gap = ( 2 * (int) self::ICON_SIDE_MARGIN ) . 'px';
+	private static function space_icons_for_outlook( string $html ): string {
+		$gap = ( 2 * self::ICON_SIDE_MARGIN_PX ) . 'px';
 
 		return preg_replace(
 			self::OUTLOOK_GAP_PATTERN,

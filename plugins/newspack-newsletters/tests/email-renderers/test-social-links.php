@@ -82,7 +82,7 @@ class Test_Social_Links extends WP_UnitTestCase {
 				$pill,
 				'Icon ' . ( $index + 1 ) . ' carries 6px on each side, so adjacent icons sit 12px apart: ' . $pill
 			);
-			$this->assertDoesNotMatchExpectedGap( $pill, $index );
+			$this->assertPackageMarginIsGone( $pill, $index );
 		}
 	}
 
@@ -102,11 +102,43 @@ class Test_Social_Links extends WP_UnitTestCase {
 			$html,
 			'The Outlook gap cell carries the same 12px the pill margins add up to.'
 		);
-		$this->assertStringNotContainsString(
-			'padding-left:16px;',
+		$this->assertDoesNotMatchRegularExpression(
+			'/<!--\[if mso \| IE\]><td\b[^>]*padding-(?:left|right):\s*(?!12px)\d+px;/',
 			$html,
-			'The package\'s own 16px Outlook gap is gone.'
+			'No Outlook gap cell carries a padding other than ours: ' . $html
 		);
+	}
+
+
+	/**
+	 * A right-to-left newsletter carries the gap on the right, on both surfaces.
+	 *
+	 * The package picks the side from the rendering context, so both the pill margin and the
+	 * Outlook cell switch to `right`. Both replacements carry the side through from what they
+	 * matched, and a regression that hardcoded `left` would pass every other test here.
+	 */
+	public function test_social_links_gap_follows_the_text_direction() {
+		$to_rtl = static function () {
+			return 'he_IL';
+		};
+		add_filter( 'locale', $to_rtl );
+		$GLOBALS['wp_locale']->text_direction = 'rtl';
+
+		try {
+			$html = $this->render_newsletter( $this->two_icons() );
+		} finally {
+			$GLOBALS['wp_locale']->text_direction = 'ltr';
+			remove_filter( 'locale', $to_rtl );
+		}
+
+		$this->assertStringContainsString(
+			'<!--[if mso | IE]><td style="padding-right: 12px;"><![endif]-->',
+			$html,
+			'The Outlook gap cell carries 12px on the right: ' . $html
+		);
+		foreach ( $this->pill_styles( $html ) as $index => $pill ) {
+			$this->assertPackageMarginIsGone( $pill, $index );
+		}
 	}
 
 	/**
@@ -133,15 +165,15 @@ class Test_Social_Links extends WP_UnitTestCase {
 	/**
 	 * Assert the package's own gap margin is gone from a pill.
 	 *
-	 * The CSS inliner keeps the last of two declarations of one property, so a margin of
-	 * ours written ahead of the package's 16px was dropped and the icons sat 22px apart.
-	 * Asserting our own value is present does not catch that; asserting the package's is
-	 * absent does.
+	 * A pill used to carry two declarations of one property, ours and the package's 16px,
+	 * and only the package's survived into the shipped email, which is how the icons came to
+	 * sit 22px apart. Asserting our own value is present passes either way; asserting the
+	 * package's is absent is what catches it.
 	 *
 	 * @param string $pill  The pill's style attribute.
 	 * @param int    $index The pill's position, for the failure message.
 	 */
-	private function assertDoesNotMatchExpectedGap( string $pill, int $index ) {
+	private function assertPackageMarginIsGone( string $pill, int $index ) {
 		$this->assertDoesNotMatchRegularExpression(
 			'/margin-(?:left|right):\s*(?!6px)\d+px;/',
 			$pill,
