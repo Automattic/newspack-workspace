@@ -72,12 +72,15 @@ if ( ! function_exists( 'wc_get_account_orders_columns' ) ) {
 	 * @return string[]
 	 */
 	function wc_get_account_orders_columns() {
-		return [
-			'order-number' => 'Order',
-			'order-date'   => 'Date',
-			'order-status' => 'Status',
-			'order-total'  => 'Total',
-		];
+		return apply_filters(
+			'woocommerce_account_orders_columns',
+			[
+				'order-number' => 'Order',
+				'order-date'   => 'Date',
+				'order-status' => 'Status',
+				'order-total'  => 'Total',
+			]
+		);
 	}
 }
 
@@ -782,15 +785,7 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 		$this->refund( $order, 5, '2025-07-01 12:00:00' );
 		$this->refund( $order, 15, '2025-08-01 12:00:00' );
 
-		$has_orders      = true;
-		$customer_orders = (object) [
-			'orders'        => [ $order->get_id() ],
-			'max_num_pages' => 1,
-		];
-		$current_page    = 1;
-		ob_start();
-		include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/orders.php';
-		$rows = self::body_rows( (string) ob_get_clean() );
+		$rows = self::body_rows( $this->render_orders_page( [ $order->get_id() ] ) );
 
 		$this->assertCount( 3, $rows );
 		foreach ( [ '$15.00', '$5.00' ] as $index => $amount ) {
@@ -800,6 +795,79 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 		$this->assertStringContainsString( '$20.00 for 1 item', $rows[2] );
 		$this->assertStringContainsString( 'Paid', $rows[2] );
 		$this->assertStringNotContainsString( '<del>', $rows[2] );
+	}
+
+	/**
+	 * Render the Orders page.
+	 *
+	 * @param int[] $order_ids     The page's order IDs.
+	 * @param int   $current_page  The page number.
+	 * @param int   $max_num_pages How many pages there are.
+	 * @param ?bool $has_orders    Whether the reader has orders, on any page.
+	 * @return string
+	 */
+	private function render_orders_page( array $order_ids, int $current_page = 1, int $max_num_pages = 1, ?bool $has_orders = null ): string {
+		$has_orders      = $has_orders ?? (bool) $order_ids;
+		$customer_orders = (object) [
+			'orders'        => $order_ids,
+			'max_num_pages' => $max_num_pages,
+		];
+		$wp_button_class = ' wp-element-button';
+		ob_start();
+		include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/orders.php';
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * A column another plugin adds to the Orders page shows its content on a payment's
+	 * row, and the muted dash on a refund's.
+	 */
+	public function test_orders_page_fills_other_columns_of_a_refund_row() {
+		wp_set_current_user( $this->reader_id );
+		add_filter(
+			'woocommerce_account_orders_columns',
+			function( $columns ) {
+				return $columns + [ 'points' => 'Points' ];
+			}
+		);
+		add_action(
+			'woocommerce_my_account_my_orders_column_points',
+			function() {
+				echo 'Points earned';
+			}
+		);
+		$order = $this->create_order( [ 'total' => 20 ] );
+		$this->refund( $order, 5, '2025-07-01 12:00:00' );
+
+		$rows = self::body_rows( $this->render_orders_page( [ $order->get_id() ] ) );
+		$this->assertCount( 2, $rows );
+		$this->assertMatchesRegularExpression( '#cell-points newspack-my-account__cell--empty"[^>]*>\s*—\s*</td>#', $rows[0] );
+		$this->assertStringNotContainsString( 'Points earned', $rows[0] );
+		$this->assertStringContainsString( 'Points earned', $rows[1] );
+		$this->assertStringNotContainsString( '__cell--empty', $rows[1] );
+	}
+
+	/**
+	 * The Orders page's Previous and Next buttons take the theme's button class, and a
+	 * page with no orders to list, past the last page included, says so as WooCommerce's does.
+	 */
+	public function test_orders_page_pagination_and_empty_state() {
+		wp_set_current_user( $this->reader_id );
+		$order = $this->create_order( [] );
+
+		$html = $this->render_orders_page( [ $order->get_id() ], 2, 3 );
+		$this->assertMatchesRegularExpression( '#woocommerce-button--previous[^"]* button wp-element-button" href="[^"]*/orders/1"#', $html );
+		$this->assertMatchesRegularExpression( '#woocommerce-button--next[^"]* button wp-element-button" href="[^"]*/orders/3"#', $html );
+
+		foreach ( [
+			'no orders'          => [ [], false ],
+			'past the last page' => [ [], true ],
+		] as $case => list( $ids, $has_orders ) ) {
+			$empty = $this->render_orders_page( $ids, 1, 1, $has_orders );
+			$this->assertStringNotContainsString( '<table', $empty, $case );
+			$this->assertStringContainsString( 'No order has been made yet.', $empty, $case );
+			$this->assertStringContainsString( 'class="woocommerce-Button wc-forward button wp-element-button" href="https://example.com/shop">Browse products</a>', $empty, $case );
+		}
 	}
 
 	/**

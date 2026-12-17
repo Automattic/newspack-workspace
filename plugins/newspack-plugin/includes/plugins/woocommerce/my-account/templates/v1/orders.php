@@ -3,6 +3,8 @@
  * Orders page: WooCommerce's orders table, with each refund on its own row next to the
  * payment it refunds.
  *
+ * Based on WooCommerce myaccount/orders.php 9.5.0.
+ *
  * @package Newspack
  */
 
@@ -11,9 +13,11 @@ namespace Newspack;
 defined( 'ABSPATH' ) || exit;
 
 do_action( 'woocommerce_before_account_orders', $has_orders );
+
+$billing_rows = $has_orders ? My_Account_UI_V1::get_billing_rows( array_filter( array_map( 'wc_get_order', $customer_orders->orders ) ) ) : [];
 ?>
 
-<?php if ( $has_orders ) : ?>
+<?php if ( $billing_rows ) : ?>
 
 	<table class="woocommerce-orders-table woocommerce-MyAccount-orders shop_table shop_table_responsive my_account_orders account-orders-table">
 		<thead>
@@ -26,7 +30,6 @@ do_action( 'woocommerce_before_account_orders', $has_orders );
 
 		<tbody>
 			<?php
-			$billing_rows = My_Account_UI_V1::get_billing_rows( array_filter( array_map( 'wc_get_order', $customer_orders->orders ) ) );
 			foreach ( $billing_rows as $billing_row ) :
 				$order      = $billing_row['item']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 				$is_payment = 'payment' === $billing_row['type'];
@@ -39,7 +42,7 @@ do_action( 'woocommerce_before_account_orders', $has_orders );
 						<?php if ( $is_order_number ) : ?>
 							<th class="woocommerce-orders-table__cell woocommerce-orders-table__cell-<?php echo esc_attr( $column_id ); ?>" data-title="<?php echo esc_attr( $column_name ); ?>" scope="row">
 						<?php else : ?>
-							<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-<?php echo esc_attr( $column_id ); ?>" data-title="<?php echo esc_attr( $column_name ); ?>">
+							<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-<?php echo esc_attr( $column_id ); ?><?php echo $is_payment || in_array( $column_id, [ 'order-date', 'order-status', 'order-total' ], true ) ? '' : ' newspack-my-account__cell--empty'; ?>" data-title="<?php echo esc_attr( $column_name ); ?>">
 						<?php endif; ?>
 
 						<?php if ( ! $is_payment ) : ?>
@@ -52,6 +55,8 @@ do_action( 'woocommerce_before_account_orders', $has_orders );
 								My_Account_UI_V1::render_refund_status( $billing_row );
 							} elseif ( 'order-total' === $column_id ) {
 								My_Account_UI_V1::render_refund_amount( $billing_row );
+							} else {
+								echo esc_html( '—' );
 							}
 							?>
 						<?php elseif ( has_action( 'woocommerce_my_account_my_orders_column_' . $column_id ) ) : ?>
@@ -92,14 +97,18 @@ do_action( 'woocommerce_before_account_orders', $has_orders );
 	<?php if ( 1 < $customer_orders->max_num_pages ) : ?>
 		<div class="woocommerce-pagination woocommerce-pagination--without-numbers woocommerce-Pagination">
 			<?php if ( 1 !== $current_page ) : ?>
-				<a class="woocommerce-button woocommerce-button--previous woocommerce-Button woocommerce-Button--previous button" href="<?php echo esc_url( wc_get_endpoint_url( 'orders', $current_page - 1 ) ); ?>"><?php esc_html_e( 'Previous', 'newspack-plugin' ); ?></a>
+				<a class="woocommerce-button woocommerce-button--previous woocommerce-Button woocommerce-Button--previous button<?php echo esc_attr( $wp_button_class ); ?>" href="<?php echo esc_url( wc_get_endpoint_url( 'orders', $current_page - 1 ) ); ?>"><?php esc_html_e( 'Previous', 'newspack-plugin' ); ?></a>
 			<?php endif; ?>
 
 			<?php if ( intval( $customer_orders->max_num_pages ) !== $current_page ) : ?>
-				<a class="woocommerce-button woocommerce-button--next woocommerce-Button woocommerce-Button--next button" href="<?php echo esc_url( wc_get_endpoint_url( 'orders', $current_page + 1 ) ); ?>"><?php esc_html_e( 'Next', 'newspack-plugin' ); ?></a>
+				<a class="woocommerce-button woocommerce-button--next woocommerce-Button woocommerce-Button--next button<?php echo esc_attr( $wp_button_class ); ?>" href="<?php echo esc_url( wc_get_endpoint_url( 'orders', $current_page + 1 ) ); ?>"><?php esc_html_e( 'Next', 'newspack-plugin' ); ?></a>
 			<?php endif; ?>
 		</div>
 	<?php endif; ?>
+
+<?php else : ?>
+
+	<?php wc_print_notice( esc_html__( 'No order has been made yet.', 'newspack-plugin' ) . ' <a class="woocommerce-Button wc-forward button' . esc_attr( $wp_button_class ) . '" href="' . esc_url( apply_filters( 'woocommerce_return_to_shop_redirect', wc_get_page_permalink( 'shop' ) ) ) . '">' . esc_html__( 'Browse products', 'newspack-plugin' ) . '</a>', 'notice' ); // phpcs:ignore WooCommerce.Commenting.CommentHooks.MissingHookComment ?>
 
 <?php endif; ?>
 
