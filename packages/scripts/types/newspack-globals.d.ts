@@ -333,7 +333,7 @@ interface Window {
 	/** Audience Management front-end config; seeded to `{}` by consumers when absent. */
 	newspack_ras_config?: NewspackRasConfig;
 	/**
-	 * Modal checkout opener, exposed by newspack-blocks' modal-checkout script
+	 * Modal checkout opener, exposed by newspack-plugin's modal-checkout script
 	 * when reader checkout is enabled — gate on presence before calling.
 	 */
 	newspackOpenModalCheckout?( config: {

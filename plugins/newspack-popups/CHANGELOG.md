@@ -1,3 +1,10 @@
+## newspack-popups [3.22.1](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.22.0...newspack-popups@3.22.1) (2026-12-16)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.2
+
 # newspack-popups [3.22.0](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.21.2...newspack-popups@3.22.0) (2026-12-07)
 
 

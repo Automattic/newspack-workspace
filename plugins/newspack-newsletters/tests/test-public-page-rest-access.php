@@ -881,7 +881,7 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Run a posts block's query, as newspack-blocks builds it, over newsletters and posts.
+	 * Run a posts block's query, as newspack-content-blocks builds it, over newsletters and posts.
 	 *
 	 * @return int[] IDs the query returns.
 	 */
