@@ -11,7 +11,7 @@
 # already-failed branch, where a mistake either strands `main` or destroys work.
 # That is what these cases stand in for.
 #
-# Two of them guard defects this code has actually had:
+# Some guard defects this code has actually had. Two are easy to reintroduce:
 #
 #   - Superseding must key on the head commit's *committer*, not its author.
 #     `git commit --amend --no-edit` — the last step of the recipe the
@@ -76,7 +76,7 @@ check() { # check <label> <expected> <actual>
 # the shape of the 2026-08-20 sync failure. `release` also carries a
 # concretized workspace dep, the way semantic-release leaves one.
 # ---------------------------------------------------------------------------
-setup_fixture() { # setup_fixture <case-name> [modify-delete]; echoes the case root
+setup_fixture() { # setup_fixture <case-name> [modify-delete|delete-modify|binary|many|glob]; echoes the case root
   local root="$WORK/$1" shape="${2:-}"
   mkdir -p "$root/bin" "$root/state"
 
@@ -165,6 +165,11 @@ CURL
     printf 'export const wizard = 1;\n' > packages/components/src/wizard/index.js
     printf '{"name":"p","dependencies":{"newspack-components":"workspace:*"}}\n' > plugins/newspack-plugin/package.json
     printf 'export const list = 1;\n' > packages/components/src/legacy.js
+    [ "$shape" = binary ] && printf 'm\0base' > plugins/newspack-plugin/strings.mo
+    if [ "$shape" = many ]; then
+      for i in $(seq 1 55); do printf 'export const n = 1;\n' > "packages/components/src/m$i.js"; done
+    fi
+    [ "$shape" = glob ] && printf 'export const g = 1;\n' > 'packages/components/src/g[1].js'
     git add -A && git commit -qm base
     git branch alpha && git branch release
 
@@ -173,6 +178,13 @@ CURL
     printf '{"name":"p","dependencies":{"newspack-components":"3.4.5"}}\n' > plugins/newspack-plugin/package.json
     # The modify/delete shape: release fixes a file main has since removed.
     [ "$shape" = modify-delete ] && printf 'export const list = 2; // hotfix\n' > packages/components/src/legacy.js
+    # The reverse: release removes a file main has since changed.
+    [ "$shape" = delete-modify ] && git rm -q packages/components/src/legacy.js
+    [ "$shape" = binary ] && printf 'm\0release' > plugins/newspack-plugin/strings.mo
+    if [ "$shape" = many ]; then
+      for i in $(seq 1 55); do printf 'export const n = 2; // release\n' > "packages/components/src/m$i.js"; done
+    fi
+    [ "$shape" = glob ] && printf 'export const g = 2; // release\n' > 'packages/components/src/g[1].js'
     git commit -qam "fix(wizard): refetch after the installer adds plugins (#893)"
     git tag newspack-plugin@1.2.3
     git commit -q --allow-empty -m "chore(release): 1.2.3 [skip ci]"
@@ -181,6 +193,12 @@ CURL
       git checkout -q "$b"
       printf 'export const wizard = 3; // %s\n' "$b" > packages/components/src/wizard/index.js
       [ "$shape" = modify-delete ] && git rm -q packages/components/src/legacy.js
+      [ "$shape" = delete-modify ] && printf 'export const list = 3; // %s\n' "$b" > packages/components/src/legacy.js
+      [ "$shape" = binary ] && printf 'm\0%s' "$b" > plugins/newspack-plugin/strings.mo
+      if [ "$shape" = many ]; then
+        for i in $(seq 1 55); do printf 'export const n = 3; // %s\n' "$b" > "packages/components/src/m$i.js"; done
+      fi
+      [ "$shape" = glob ] && printf 'export const g = 3; // %s\n' "$b" > 'packages/components/src/g[1].js'
       git commit -qam "feat(components): shared EmptyState component (#854)"
     done
     git checkout -q main
@@ -444,9 +462,69 @@ check "the escalation commit carries release's copy back" 1 \
   "$(git -C "$R/work" cat-file -e "origin/$MB:packages/components/src/legacy.js" 2>/dev/null && echo 1 || echo 0)"
 BODY=$(grep -l 'into `main`' "$R"/state/body-*.md | head -1)
 check "the body lists the marker file" 1 "$(grep -c 'wizard/index.js`: conflict markers' "$BODY")"
-check "the body lists the structural one too" 1 "$(grep -c 'legacy.js`: no markers' "$BODY")"
-check "and says how to keep the deletion" 1 "$(grep -c "git rm 'packages/components/src/legacy.js'" "$BODY")"
+check "the body names the side that deleted it" 1 "$(grep -c 'legacy.js`: `main` deleted it and `release` changed it' "$BODY")"
+check "and says how to keep the deletion" 1 "$(grep -c 'git rm packages/components/src/legacy.js` keeps the deletion' "$BODY")"
 check "and explains what a structural conflict is" 1 "$(grep -c 'structural conflicts' "$BODY")"
+check "CI is still expected red: the wizard has markers" 1 "$(grep -c 'will be red' "$BODY")"
+
+# ---------------------------------------------------------------------------
+echo "case: a file release deleted is named as release's deletion"
+# ---------------------------------------------------------------------------
+# release removed a file main has since changed. Staging keeps main's copy, so
+# the body has to say the deletion came from release and how to take it.
+R=$(setup_fixture delete_modify delete-modify)
+check "job fails" 1 "$(run_sut "$R")"
+MB=$(esc_branch "$R" main)
+check "the escalation commit keeps main's copy" 1 \
+  "$(git -C "$R/work" show "origin/$MB:packages/components/src/legacy.js" | grep -c '// main')"
+BODY=$(grep -l 'into `main`' "$R"/state/body-*.md | head -1)
+check "the body says release deleted it" 1 "$(grep -c 'legacy.js`: `release` deleted it and `main` changed it' "$BODY")"
+check "and how to take the deletion" 1 "$(grep -c 'git rm packages/components/src/legacy.js` takes the deletion' "$BODY")"
+
+# ---------------------------------------------------------------------------
+echo "case: a binary conflict says which copy was kept"
+# ---------------------------------------------------------------------------
+R=$(setup_fixture binary binary)
+check "job fails" 1 "$(run_sut "$R")"
+BODY=$(grep -l 'into `main`' "$R"/state/body-*.md | head -1)
+check "the body names the binary file and the kept copy" 1 \
+  "$(grep -c 'strings.mo`: changed on both sides with no markers (likely binary); `main`.s copy is staged' "$BODY")"
+check "and how to take release's" 1 "$(grep -c 'git checkout release -- plugins/newspack-plugin/strings.mo' "$BODY")"
+
+# ---------------------------------------------------------------------------
+echo "case: paths over the cap are counted, not dropped"
+# ---------------------------------------------------------------------------
+R=$(setup_fixture many many)
+check "job fails" 1 "$(run_sut "$R")"
+BODY=$(grep -l 'into `main`' "$R"/state/body-*.md | head -1)
+check "fifty marker rows are listed" 50 "$(grep -c '`: conflict markers.' "$BODY")"
+check "and the rest are counted" 1 "$(grep -c '…and 6 more with conflict markers' "$BODY")"
+
+# ---------------------------------------------------------------------------
+echo "case: a conflicting path is matched literally, not as a glob"
+# ---------------------------------------------------------------------------
+# `g[1].js` as a pathspec also matches `g1.js`, which is unrelated work the
+# scoped staging exists to leave alone.
+R=$(setup_fixture glob glob)
+printf 'export const unrelated = 1;\n' > "$R/work/packages/components/src/g1.js"
+check "job fails" 1 "$(run_sut "$R")"
+# alpha escalates first, so it is the branch that would sweep up the file.
+AB=$(esc_branch "$R" alpha)
+check "the conflicted g[1].js is on the branch" 1 \
+  "$(git -C "$R/work" cat-file -e "origin/$AB:packages/components/src/g[1].js" 2>/dev/null && echo 1 || echo 0)"
+check "the unrelated g1.js is not" 0 \
+  "$(git -C "$R/work" cat-file -e "origin/$AB:packages/components/src/g1.js" 2>/dev/null && echo 1 || echo 0)"
+check "and it survives the run" 1 "$([ -f "$R/work/packages/components/src/g1.js" ] && echo 1 || echo 0)"
+
+# ---------------------------------------------------------------------------
+echo "case: with no marker paths, the body does not promise red CI"
+# ---------------------------------------------------------------------------
+R=$(setup_fixture structural_only modify-delete)
+make_merge_clean "$R"
+check "job fails" 1 "$(run_sut "$R")"
+BODY=$(grep -l 'into `main`' "$R"/state/body-*.md | head -1)
+check "it does not say CI will be red" 0 "$(grep -c 'will be red' "$BODY" || true)"
+check "it says to check every path" 1 "$(grep -c 'Check every path below before merging' "$BODY")"
 
 # ---------------------------------------------------------------------------
 echo "case: a refused alpha push escalates and the run carries on to main"

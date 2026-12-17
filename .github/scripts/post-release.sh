@@ -222,13 +222,12 @@ supersede_bot_prs() {
 # Push a conflicted merge to a branch and open a draft PR, instead of throwing
 # the conflicted tree away.
 #
-# Why: this used to be `git merge --abort`, which left the resolution with
-# nowhere to happen on GitHub. Every reconciliation then landed as a direct push
-# to alpha/main with no PR and a bare "Merge branch 'release'" subject —
-# unreviewed, and not greppable alongside the bot's back-merges. Committing the
-# conflict here gives the resolution a reviewable home, and the conventional
-# subject means `commit --amend --no-edit` leaves it matching every other
-# back-merge.
+# Why: aborting the merge leaves the resolution nowhere to happen on GitHub, so
+# it lands as a direct push to alpha/main with no PR and a bare "Merge branch
+# 'release'" subject — unreviewed, and not greppable alongside the bot's
+# back-merges. Committing the conflict here gives the resolution a reviewable
+# home, and the conventional subject means `commit --amend --no-edit` leaves it
+# matching every other back-merge.
 #
 # $1 = target branch. $2 = the commit to restore the local branch to when done,
 # captured before the merge. $3 = the newline-separated conflicting paths the
@@ -240,7 +239,47 @@ supersede_bot_prs() {
 # or strand the second sync target.
 escalate_conflict() {
   local target="$1" saved="$2" conflicts="$3"
-  local url="" path_list="" structural="" structural_note="" body="" branch="" bot_identity="" err_file="" f
+  local url="" body="" branch="" bot_identity="" err_file="" f q stages
+  local path_list="" marker_rows="" structural_rows="" structural_note="" ci_note="" marker_count=0 extra_note=""
+
+  # Every conflicting path is listed, and the ones without markers are named
+  # for the side that changed what. Staging keeps whichever copy is in the tree,
+  # so a deletion or a binary change on one side is lost quietly unless the body
+  # says which copy was kept and how to take the other. Classified before
+  # staging, while the index still records which side touched each path (stage
+  # 2 is the target, stage 3 is `release`). Paths without markers are always
+  # listed; marker paths are capped so the body stays within GitHub's limit,
+  # and anything over the cap is counted rather than dropped silently.
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    q=$(printf '%q' "$f")
+    if [ -f "$f" ] && grep -qE '^<<<<<<< |^>>>>>>> ' -- "$f" 2>/dev/null; then
+      marker_count=$((marker_count + 1))
+      [ "$marker_count" -le 50 ] && marker_rows+="- \`$f\`: conflict markers."$'\n'
+      continue
+    fi
+    stages=$(git --literal-pathspecs ls-files -u -- "$f" | awk '{print $3}' | tr -d '\n')
+    case "$stages" in
+      *2*3*) structural_rows+="- \`$f\`: changed on both sides with no markers (likely binary); \`$target\`'s copy is staged. \`git checkout release -- $q\` takes \`release\`'s." ;;
+      *2*) structural_rows+="- \`$f\`: \`release\` deleted it and \`$target\` changed it; \`$target\`'s copy is staged. \`git rm $q\` takes the deletion." ;;
+      *3*) structural_rows+="- \`$f\`: \`$target\` deleted it and \`release\` changed it; \`release\`'s copy is staged. \`git rm $q\` keeps the deletion." ;;
+      *) structural_rows+="- \`$f\`: no markers; staged as the merge left it." ;;
+    esac
+    structural_rows+=$'\n'
+  done <<< "$conflicts"
+  if [ "$marker_count" -gt 50 ]; then
+    extra_note="- …and $((marker_count - 50)) more with conflict markers. \`git grep -l -e '^<<<<<<< '\` on this branch lists every one."$'\n'
+  fi
+  path_list="${structural_rows}${marker_rows}${extra_note}"
+  [ -z "$path_list" ] && path_list="(none recorded; check the build log)"
+  if [ -n "$structural_rows" ]; then
+    structural_note="Paths without markers are structural conflicts. Staging kept one side without asking, so check each against what \`$target\` intended."
+  fi
+  if [ "$marker_count" -gt 0 ]; then
+    ci_note="**CI on this branch will be red, and that is expected** — the tree still carries conflict markers. It goes green once they are resolved."
+  else
+    ci_note="**Check every path below before merging.** None carries conflict markers, so CI can pass while a structural choice is still undecided."
+  fi
 
   # Staging is what resolves the unmerged index entries, since git refuses to
   # commit while any path is still unmerged, and it puts the markers in the tree
@@ -249,7 +288,7 @@ escalate_conflict() {
   # the workspace, and the `git reset --hard` below then destroys it locally
   # after publishing it on the escalation branch. `-A` within the pathspec so a
   # modify/delete conflict resolved as a deletion still stages.
-  if ! printf '%s\n' "$conflicts" | git add -A --pathspec-from-file=- >&2; then
+  if ! printf '%s\n' "$conflicts" | git --literal-pathspecs add -A --pathspec-from-file=- >&2; then
     echo "[post-release] Could not stage the conflicted paths; skipping escalation." >&2
     git merge --abort > /dev/null 2>&1 || true
     git reset --hard "$saved" >&2 || true
@@ -284,28 +323,6 @@ escalate_conflict() {
   # conflict. The commit SHA makes the name unique whatever the clock says.
   branch="$ESCALATION_BRANCH_PREFIX/${target}-$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
 
-  # Every conflicting path is listed, not only the ones with markers. A
-  # modify/delete conflict leaves no markers: staging it keeps whichever side
-  # still has the file, so a file the target deliberately deleted comes back
-  # quietly unless the body names it. Classified from the index, which is
-  # identical to the commit just made.
-  while IFS= read -r f; do
-    [ -z "$f" ] && continue
-    if ! git ls-files --error-unmatch -- "$f" > /dev/null 2>&1; then
-      path_list+="- \`$f\`: removed here. \`git checkout $saved -- '$f'\` keeps \`$target\`'s copy."$'\n'
-      structural=1
-    elif git grep --cached -qE '^<<<<<<< |^>>>>>>> ' -- "$f" 2>/dev/null; then
-      path_list+="- \`$f\`: conflict markers."$'\n'
-    else
-      path_list+="- \`$f\`: no markers; staged as the merge left it. If \`$target\` deleted it, \`git rm '$f'\` keeps the deletion."$'\n'
-      structural=1
-    fi
-  done <<< "$(printf '%s\n' "$conflicts" | head -50)"
-  structural_note=""
-  if [ -n "$structural" ]; then
-    structural_note="Paths without markers are structural conflicts, such as a file one branch deleted and the other changed. Staging kept one side without asking, so check each against what \`$target\` intended."
-  fi
-
   if ! git push origin "HEAD:refs/heads/$branch" >&2; then
     echo "[post-release] Could not push $branch; skipping escalation." >&2
     git reset --hard "$saved" >&2 || true
@@ -318,7 +335,7 @@ The post-release sync could not merge \`release\` into \`$target\`, so the confl
 - Release: \`$LATEST_VERSION_TAG\`
 - Build: ${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-}/actions/runs/${GITHUB_RUN_ID:-}
 
-**CI on this branch will be red, and that is expected** — the tree still carries conflict markers. It goes green once they are resolved.
+${ci_note}
 
 To resolve:
 
@@ -334,7 +351,7 @@ Then mark this PR ready for review and **merge it — do not squash**. \`$target
 
 Conflicting paths:
 
-${path_list:-(none recorded; check the build log)}
+${path_list}
 ${structural_note}
 EOF
 )
@@ -368,11 +385,10 @@ EOF
 # Turn a rejected push into a mergeable PR instead of ending the run.
 #
 # Why: when the push fails the merge has already succeeded, so the work exists —
-# but only in the runner's workspace, and it dies with it. `set -euo pipefail`
-# ends the script at the failed push, before notify_slack, so the failure
-# reaches nobody at all; it shows only as a red job on a workflow whose reds
-# have been routine. Five consecutive releases failed this way in August 2026
-# and the default branch fell fifteen commits behind before anyone noticed.
+# but only in the runner's workspace, and it dies with it. A bare push under
+# `set -euo pipefail` ends the script before notify_slack, so the failure
+# reaches nobody and shows only as a red job on a workflow whose reds are
+# routine, while the target falls further behind with each release.
 #
 # Unlike the conflict path, the tree here is finished: no markers, nothing to
 # resolve. The PR is mergeable as-is and its CI is real signal rather than red
