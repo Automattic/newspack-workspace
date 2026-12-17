@@ -104,6 +104,11 @@ final class Gift_Subscriptions {
 	const SHIPPING_FIELDS       = [ 'first_name', 'last_name', 'company', 'address_1', 'address_2', 'city', 'state', 'postcode', 'country', 'phone' ];
 	const META_DELIVERED        = '_newspack_gift_delivered';
 	const META_LINK_KEY         = '_newspack_gift_link_key';
+
+	/**
+	 * The delivery address the giver typed, kept until the recipient starts the gift.
+	 */
+	const META_SHIPPING         = '_newspack_gift_shipping';
 	const USER_META_UNANNOUNCED = '_newspack_gift_registration_pending';
 	const EMAIL_REMINDER        = 'gift-subscription-reminder';
 	const SEND_ACTION           = 'newspack_gift_subscription_send';
@@ -416,6 +421,7 @@ final class Gift_Subscriptions {
 		if ( function_exists( 'wcs_get_users_subscriptions' ) ) {
 			foreach ( \wcs_get_users_subscriptions( (int) $user_id ) as $subscription ) {
 				if ( self::is_giver( $subscription, (int) $user_id ) ) {
+					$subscription->delete_meta_data( self::META_SHIPPING );
 					$subscription->update_meta_data( self::META_BUYER_DELETED, time() );
 					$subscription->save();
 				}
@@ -3006,6 +3012,7 @@ final class Gift_Subscriptions {
 		}
 		$subscription->save();
 		self::flush_cache();
+		self::forget_typed_shipping( $subscription );
 		Gift_Group_Subscriptions::hand_over( $subscription );
 		self::unschedule_delivery( $subscription );
 		self::schedule_ending_email( $subscription );
@@ -3064,17 +3071,17 @@ final class Gift_Subscriptions {
 	 * Give a started gift's recipient the delivery address the giver typed, only when their
 	 * account has no shipping address yet, so an address they keep themselves is never
 	 * overwritten or mixed with another. A field the giver left empty keeps the account's. It waits for the start because
-	 * only then is the account proven to be the recipient's. The address comes from the
-	 * order, never the gift, which the gifting extension may have given another account's
-	 * own address.
+	 * only then is the account proven to be the recipient's. The address is the one kept
+	 * when the gift was paid for, never the gift's own, which the gifting extension may have
+	 * given another account's address, and never one whose giver's data was erased.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 */
 	private static function fill_recipient_shipping( \WC_Subscription $subscription ): void {
 		$user_id  = WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription );
-		$order    = $subscription->get_parent();
-		$shipping = $order ? $order->get_address( 'shipping' ) : [];
-		if ( ! $user_id || empty( $shipping['address_1'] ) || '' !== (string) \get_user_meta( $user_id, 'shipping_address_1', true ) ) {
+		$shipping = (array) $subscription->get_meta( self::META_SHIPPING );
+		self::forget_typed_shipping( $subscription );
+		if ( $subscription->get_meta( self::META_BUYER_DELETED ) || ! $user_id || empty( $shipping['address_1'] ) || '' !== (string) \get_user_meta( $user_id, 'shipping_address_1', true ) ) {
 			return;
 		}
 		foreach ( self::SHIPPING_FIELDS as $field ) {
@@ -3086,10 +3093,22 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Put the delivery address the giver typed back on each gift once it's paid. The gifting
-	 * extension, just before, copies the recipient account's own shipping address onto the
-	 * subscription, which is empty for a new account and may be another address for an
-	 * existing one.
+	 * Drop the delivery address the giver typed from a gift.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	private static function forget_typed_shipping( \WC_Subscription $subscription ): void {
+		if ( $subscription->get_meta( self::META_SHIPPING ) ) {
+			$subscription->delete_meta_data( self::META_SHIPPING );
+			$subscription->save();
+		}
+	}
+
+	/**
+	 * Put the delivery address the giver typed back on each gift once it's paid, and keep it
+	 * for the recipient's account. The gifting extension, just before, copies the recipient
+	 * account's own shipping address onto the subscription, which is empty for a new account
+	 * and may be another address for an existing one.
 	 *
 	 * @param int $order_id Order ID.
 	 */
@@ -3102,12 +3121,22 @@ final class Gift_Subscriptions {
 		if ( empty( $shipping['address_1'] ) ) {
 			return;
 		}
+		$typed = [];
+		foreach ( self::SHIPPING_FIELDS as $field ) {
+			$value = (string) ( $shipping[ $field ] ?? '' );
+			if ( '' !== $value ) {
+				$typed[ $field ] = $value;
+			}
+		}
 		foreach ( self::get_unopened_order_gifts( (int) $order_id ) as $subscription ) {
 			foreach ( self::SHIPPING_FIELDS as $field ) {
 				$setter = 'set_shipping_' . $field;
 				if ( is_callable( [ $subscription, $setter ] ) ) {
 					$subscription->$setter( (string) ( $shipping[ $field ] ?? '' ) );
 				}
+			}
+			if ( ! $subscription->get_meta( self::META_BUYER_DELETED ) ) {
+				$subscription->update_meta_data( self::META_SHIPPING, $typed );
 			}
 			$subscription->save();
 		}
@@ -3403,18 +3432,23 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Stop delivering a gift once it stops waiting: started, canceled or no longer paid.
+	 * Stop delivering a gift once it stops waiting: started, canceled or no longer paid. A
+	 * gift that ended unstarted drops the delivery address the giver typed.
 	 *
 	 * @param \WC_Subscription|mixed $subscription Subscription whose status changed.
 	 */
 	public static function stop_delivery_of_unwaiting_gift( $subscription ): void {
 		if ( self::is_gift( $subscription ) && ! self::is_waiting( $subscription ) ) {
 			self::unschedule_delivery( $subscription );
+			if ( $subscription->has_status( [ 'cancelled', 'pending-cancel', 'expired' ] ) ) {
+				self::forget_typed_shipping( $subscription );
+			}
 		}
 	}
 
 	/**
-	 * Stop delivering the gifts of an order that was refunded, canceled or failed.
+	 * Stop delivering the gifts of an order that was refunded, canceled or failed, and drop
+	 * the delivery address the giver typed for the unstarted ones.
 	 *
 	 * @param int $order_id Order ID.
 	 */
@@ -3424,6 +3458,9 @@ final class Gift_Subscriptions {
 		}
 		foreach ( \wcs_get_subscriptions_for_order( (int) $order_id, [ 'order_type' => 'parent' ] ) as $subscription ) {
 			self::stop_delivery_of_unwaiting_gift( $subscription );
+			if ( self::is_gift( $subscription ) && ! $subscription->get_meta( self::META_OPENED ) ) {
+				self::forget_typed_shipping( $subscription );
+			}
 		}
 	}
 
@@ -4382,7 +4419,8 @@ final class Gift_Subscriptions {
 	 * IP address and the user agent. The gift carries on for its recipient, who no longer
 	 * sees the giver's name or email, and the giver is no longer told when it is opened, as
 	 * when the giver deletes their account. The note is the giver's own writing, so it goes.
-	 * The recipient's details stay, so an unopened gift can still be delivered.
+	 * The recipient's details stay, so an unopened gift can still be delivered, but not the
+	 * delivery address the giver typed.
 	 *
 	 * Not touched: the subscription's order notes, which can name the giver; what other
 	 * extensions erase through their own hooks, which don't fire for a gift; and the
@@ -4404,6 +4442,7 @@ final class Gift_Subscriptions {
 		$subscription->set_customer_user_agent( '' );
 		$subscription->set_customer_id( 0 );
 		$subscription->delete_meta_data( self::META_NOTE );
+		$subscription->delete_meta_data( self::META_SHIPPING );
 		$subscription->update_meta_data( self::META_BUYER_DELETED, time() );
 		$subscription->save();
 		self::flush_cache();

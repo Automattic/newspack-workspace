@@ -2733,6 +2733,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		Gift_Subscriptions::restore_gift_shipping( $order->get_id() );
 		foreach ( $gifts as $gift ) {
 			$this->assertSame( [ '12 Harbour Road', 'Portland', 'ME' ], [ $gift->get_shipping_address_1(), $gift->get_shipping_city(), $gift->get_shipping_state() ] );
+			$this->assertSame( $typed, $gift->get_meta( Gift_Subscriptions::META_SHIPPING ), 'The typed address is kept for the recipient.' );
 		}
 	}
 
@@ -2755,10 +2756,9 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$account = fn( int $user_id ) => array_filter( array_combine( Gift_Subscriptions::SHIPPING_FIELDS, array_map( fn( $field ) => (string) get_user_meta( $user_id, 'shipping_' . $field, true ), Gift_Subscriptions::SHIPPING_FIELDS ) ) );
 		$start   = function () use ( $typed ) {
 			$gift = $this->create_waiting_gift();
-			foreach ( $typed as $field => $value ) {
-				$gift->get_parent()->{'set_shipping_' . $field}( $value );
-			}
+			$gift->update_meta_data( Gift_Subscriptions::META_SHIPPING, $typed );
 			$this->assertTrue( Gift_Subscriptions::activate( $gift ) );
+			$this->assertSame( '', $gift->get_meta( Gift_Subscriptions::META_SHIPPING ), 'The gift no longer holds the address.' );
 		};
 
 		update_user_meta( $this->recipient_id, 'shipping_country', 'GB' );
@@ -2789,13 +2789,14 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$gift  = $this->create_waiting_gift();
 		$gift->set_shipping_address_1( '12 Harbour Road' );
 		$gift->set_shipping_city( 'Portland' );
-		$gift->get_parent()->set_shipping_address_1( '12 Harbour Road' );
+		$gift->update_meta_data( Gift_Subscriptions::META_SHIPPING, [ 'address_1' => '12 Harbour Road' ] );
 
 		$this->assertTrue( Gift_Subscriptions::change_recipient( $gift, 'zz.other@yourgroovydomain.com', $this->giver_id ) );
 
 		foreach ( [ $this->recipient_id, $other ] as $user_id ) {
 			$this->assertSame( '', (string) get_user_meta( $user_id, 'shipping_address_1', true ) );
 		}
+		$this->assertSame( [ 'address_1' => '12 Harbour Road' ], $gift->get_meta( Gift_Subscriptions::META_SHIPPING ), 'The corrected recipient can still get it.' );
 	}
 
 	/**
@@ -2804,13 +2805,53 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 */
 	public function test_gift_started_by_an_admin_gives_no_shipping_address() {
 		$gift = $this->create_waiting_gift();
-		$gift->get_parent()->set_shipping_address_1( '12 Harbour Road' );
-		$gift->get_parent()->set_shipping_city( 'Portland' );
+		$gift->update_meta_data( Gift_Subscriptions::META_SHIPPING, [ 'address_1' => '12 Harbour Road' ] );
 
 		Gift_Subscriptions::start_unopened_gift( $gift );
 
 		$this->assertNotEmpty( $gift->get_meta( Gift_Subscriptions::META_OPENED ) );
 		$this->assertSame( '', (string) get_user_meta( $this->recipient_id, 'shipping_address_1', true ) );
+		$this->assertSame( '', $gift->get_meta( Gift_Subscriptions::META_SHIPPING ), 'The unused address goes.' );
+	}
+
+	/**
+	 * Once the giver's data is erased, the address they typed never reaches the recipient:
+	 * the erasure drops it, and a gift marked as erased never hands one on.
+	 */
+	public function test_erased_giver_address_never_reaches_the_recipient() {
+		$typed  = [
+			'address_1' => '12 Harbour Road',
+			'city'      => 'Portland',
+		];
+		$erased = $this->create_waiting_gift();
+		$erased->update_meta_data( Gift_Subscriptions::META_SHIPPING, $typed );
+		Gift_Subscriptions::erase_giver_data( $erased );
+		$this->assertSame( '', $erased->get_meta( Gift_Subscriptions::META_SHIPPING ) );
+		$this->assertTrue( Gift_Subscriptions::activate( $erased ) );
+		$this->assertSame( '', (string) get_user_meta( $this->recipient_id, 'shipping_address_1', true ) );
+
+		$marked = $this->create_waiting_gift();
+		$marked->update_meta_data( Gift_Subscriptions::META_SHIPPING, $typed );
+		$marked->update_meta_data( Gift_Subscriptions::META_BUYER_DELETED, time() );
+		$this->assertTrue( Gift_Subscriptions::activate( $marked ) );
+		$this->assertSame( '', (string) get_user_meta( $this->recipient_id, 'shipping_address_1', true ) );
+		$this->assertSame( '', $marked->get_meta( Gift_Subscriptions::META_SHIPPING ) );
+	}
+
+	/**
+	 * A canceled gift, or one whose order is refunded, drops the address the giver typed.
+	 */
+	public function test_canceled_or_refunded_gift_drops_the_typed_address() {
+		$canceled = $this->create_waiting_gift();
+		$canceled->update_meta_data( Gift_Subscriptions::META_SHIPPING, [ 'address_1' => '12 Harbour Road' ] );
+		$canceled->set_status( 'cancelled' );
+		Gift_Subscriptions::stop_delivery_of_unwaiting_gift( $canceled );
+		$this->assertSame( '', $canceled->get_meta( Gift_Subscriptions::META_SHIPPING ) );
+
+		$refunded = $this->create_waiting_gift();
+		$refunded->update_meta_data( Gift_Subscriptions::META_SHIPPING, [ 'address_1' => '12 Harbour Road' ] );
+		Gift_Subscriptions::stop_delivery_of_order_gifts( $refunded->get_parent()->get_id() );
+		$this->assertSame( '', $refunded->get_meta( Gift_Subscriptions::META_SHIPPING ) );
 	}
 
 	/**
