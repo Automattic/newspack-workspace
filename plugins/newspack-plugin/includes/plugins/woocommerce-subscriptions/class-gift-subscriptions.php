@@ -3061,9 +3061,9 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Give a started gift's recipient the delivery address the giver typed, as a whole and
-	 * only when their account has no shipping address yet, so an address they keep
-	 * themselves is never overwritten or mixed with another. It waits for the start because
+	 * Give a started gift's recipient the delivery address the giver typed, only when their
+	 * account has no shipping address yet, so an address they keep themselves is never
+	 * overwritten or mixed with another. A field the giver left empty keeps the account's. It waits for the start because
 	 * only then is the account proven to be the recipient's. The address comes from the
 	 * order, never the gift, which the gifting extension may have given another account's
 	 * own address.
@@ -3078,7 +3078,10 @@ final class Gift_Subscriptions {
 			return;
 		}
 		foreach ( self::SHIPPING_FIELDS as $field ) {
-			\update_user_meta( $user_id, 'shipping_' . $field, (string) ( $shipping[ $field ] ?? '' ) );
+			$value = (string) ( $shipping[ $field ] ?? '' );
+			if ( '' !== $value ) {
+				\update_user_meta( $user_id, 'shipping_' . $field, $value );
+			}
 		}
 	}
 

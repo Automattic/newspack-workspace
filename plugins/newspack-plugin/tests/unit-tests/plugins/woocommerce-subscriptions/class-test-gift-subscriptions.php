@@ -2737,9 +2737,10 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Starting a gift gives the recipient's account the delivery address as a whole, when
-	 * the account has no shipping address yet; a country on its own doesn't count as one.
-	 * An account that has an address keeps it, untouched.
+	 * Starting a gift gives the recipient's account the delivery address, when the account
+	 * has no shipping address yet; a country on its own doesn't count as one, and a field
+	 * the giver left empty, such as the phone, keeps the account's. An account that has an
+	 * address keeps it, untouched.
 	 */
 	public function test_started_gift_fills_an_empty_shipping_address() {
 		$typed   = [
@@ -2763,7 +2764,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		update_user_meta( $this->recipient_id, 'shipping_country', 'GB' );
 		update_user_meta( $this->recipient_id, 'shipping_phone', '555-0100' );
 		$start();
-		$this->assertSame( $typed, $account( $this->recipient_id ), 'The whole address replaces a lone country.' );
+		$this->assertSame( array_merge( $typed, [ 'phone' => '555-0100' ] ), $account( $this->recipient_id ), 'The typed address replaces a lone country and keeps the phone.' );
 
 		$kept = [
 			'address_1' => '3 Mill Lane',
