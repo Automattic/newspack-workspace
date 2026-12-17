@@ -23,6 +23,7 @@ require_once NEWSPACK_ABSPATH . 'tests/mocks/newsletters-mocks.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/wc-my-account.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/payment-tokens-mocks.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/class-wc-coupon.php';
+require_once NEWSPACK_ABSPATH . 'tests/mocks/newspack-network-mocks.php';
 
 // phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Test file mixes a WooCommerce stub with the test class.
 if ( ! function_exists( 'is_account_page' ) ) {
@@ -6110,7 +6111,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 	/**
 	 * Deleting an unused account a gift made stays on this site: the ESP contact for its
-	 * email and the network's accounts with that email are left alone. Deleting any other
+	 * email and the network's accounts with that email are left alone, neither deleted nor
+	 * blanked. Deleting any other
 	 * reader still syncs both.
 	 */
 	public function test_unused_account_deletion_stays_local() {
@@ -6122,6 +6124,11 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 				$network[] = (bool) apply_filters( 'newspack_network_process_user_deleted', true, $user->user_email );
 			}
 		);
+		$watching = [];
+		$watch    = function () use ( &$watching ) {
+			$watching[] = \Newspack_Network\User_Update_Watcher::$enabled;
+		};
+		add_action( 'deleted_user_meta', $watch );
 		$synced = [];
 		$record = function ( $timestamp, $data ) use ( &$synced ) {
 			$synced[] = $data['email'];
@@ -6132,6 +6139,10 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertTrue( Gift_Subscriptions::maybe_remove_unused_recipient_account( $unused, $unused, $this->create_waiting_gift() ) );
 		$this->assertSame( [], $synced, 'No ESP deletion sync for the pruned account.' );
 		$this->assertSame( [ false ], $network, 'No network deletion for the pruned account.' );
+		remove_action( 'deleted_user_meta', $watch );
+		$this->assertNotEmpty( $watching );
+		$this->assertNotContains( true, $watching, 'Removing the account’s details is no network update.' );
+		$this->assertTrue( \Newspack_Network\User_Update_Watcher::$enabled, 'Network updates are watched again afterwards.' );
 
 		$reader = $this->create_unused_gift_account( 'zz.reader@yourgroovydomain.com' );
 		require_once ABSPATH . 'wp-admin/includes/user.php';

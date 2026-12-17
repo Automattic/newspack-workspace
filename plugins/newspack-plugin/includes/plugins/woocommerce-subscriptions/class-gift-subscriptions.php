@@ -5077,14 +5077,22 @@ final class Gift_Subscriptions {
 		}
 		require_once ABSPATH . 'wp-admin/includes/user.php';
 		// Nobody ever used the account, so its email's ESP contact and its accounts on other
-		// network sites aren't this deletion's to remove.
+		// network sites aren't this deletion's to remove or blank.
 		\add_filter( 'newspack_reader_delete_sync', '__return_false' );
 		\add_filter( 'newspack_network_process_user_deleted', '__return_false' );
+		$watcher = class_exists( '\Newspack_Network\User_Update_Watcher' );
+		if ( $watcher ) {
+			$watching = \Newspack_Network\User_Update_Watcher::$enabled;
+			\Newspack_Network\User_Update_Watcher::$enabled = false;
+		}
 		try {
 			$deleted = \wp_delete_user( $user_id );
 		} finally {
 			\remove_filter( 'newspack_reader_delete_sync', '__return_false' );
 			\remove_filter( 'newspack_network_process_user_deleted', '__return_false' );
+			if ( $watcher ) {
+				\Newspack_Network\User_Update_Watcher::$enabled = $watching;
+			}
 		}
 		if ( ! $deleted ) {
 			return false;
