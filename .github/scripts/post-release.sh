@@ -234,9 +234,10 @@ supersede_bot_prs() {
 # caller captured. Prints the PR URL on stdout, empty if escalation could not
 # complete; everything else goes to stderr so it cannot contaminate that value.
 #
-# Always returns 0 and always leaves the tree clean on $2: this runs on the
-# already-failed path, and an escalation hiccup must not preempt the Slack alert
-# or strand the second sync target.
+# Always leaves the tree clean on $2: this runs on the already-failed path, and
+# an escalation hiccup must not preempt the Slack alert or strand the second
+# sync target. Returns 2 when the escalation branch itself is refused, so the
+# alert can say no PR exists, and 0 otherwise.
 escalate_conflict() {
   local target="$1" saved="$2" conflicts="$3"
   local url="" body="" branch="" bot_identity="" err_file="" f q stages
@@ -326,7 +327,7 @@ escalate_conflict() {
   if ! git push origin "HEAD:refs/heads/$branch" >&2; then
     echo "[post-release] Could not push $branch; skipping escalation." >&2
     git reset --hard "$saved" >&2 || true
-    return 0
+    return 2
   fi
 
   body=$(cat <<EOF
@@ -472,12 +473,12 @@ EOF
 # who to ping without opening the build log.
 # $3 (optional) is the escalation PR URL; when present it is linked last, so the
 # alert routes straight to where the fix goes.
-# $4 (optional) is the kind of failure — "merge" (the default), "push", or
-# "push-stranded". They need different words: a rejected push means the merge
-# succeeded and only publishing it failed, and telling a reader the merge failed
-# would send them looking for a conflict that does not exist. "push-stranded"
-# is a rejected push whose sync branch was refused too, so no PR exists and the
-# reader has to be told who can finish it.
+# $4 (optional) is the kind of failure — "merge" (the default), "push",
+# "merge-stranded" or "push-stranded". They need different words: a rejected
+# push means the merge succeeded and only publishing it failed, and telling a
+# reader the merge failed would send them looking for a conflict that does not
+# exist. The "-stranded" kinds are failures whose escalation branch was refused
+# too, so no PR exists and the reader has to be told who can finish it.
 notify_slack() {
   local target="$1"
   local conflicts="${2:-}"
@@ -517,15 +518,16 @@ notify_slack() {
     const what = pushed
       ? `push to \`${process.env.TARGET}\` was rejected`
       : `merge to \`${process.env.TARGET}\` failed`;
-    const stranded = process.env.KIND === "push-stranded"
-      ? "\nThe push to a sync branch was refused too, so there is no PR. Someone whose credentials have the rights this push lacked (for a workflow file, the workflow scope) has to push the merge."
-      : "";
+    const stranded = {
+      "push-stranded": "\nThe push to a sync branch was refused too, so there is no PR. Someone whose credentials have the rights this push likely lacked (for a workflow file, the workflow scope) has to push the merge.",
+      "merge-stranded": "\nThe push to an escalation branch was refused too, so there is no PR. Someone whose credentials have the rights this push likely lacked (for a workflow file, the workflow scope) has to redo the merge and resolve it.",
+    }[process.env.KIND] || "";
     const header = `⚠️ Post-release ${what} for: \`${process.env.GITHUB_REPOSITORY}\`.${stranded}`;
     const runUrl = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;
     // The PR link rides in the footer, not the body: the trim below only ever
     // slices body, so the two links a reader needs can never be cut.
     const prLink = process.env.PR_URL
-      ? `\n<${process.env.PR_URL}|Open the resolution PR>`
+      ? `\n<${process.env.PR_URL}|${pushed ? "Open the sync PR" : "Open the resolution PR"}>`
       : "";
     const footer = `\nCheck <${runUrl}|the build> for details.${prLink}`;
     let body = "";
@@ -567,7 +569,12 @@ notify_slack() {
     echo "[post-release] Slack payload build failed; sending minimal fallback alert."
     local fallback_pr="" fallback_what="merge to \`$target\` failed"
     [ -n "$pr_url" ] && fallback_pr=" Resolution PR: $pr_url"
-    case "$kind" in push|push-stranded) fallback_what="push to \`$target\` was rejected" ;; esac
+    case "$kind" in
+      push|push-stranded)
+        fallback_what="push to \`$target\` was rejected"
+        [ -n "$pr_url" ] && fallback_pr=" Sync PR: $pr_url"
+        ;;
+    esac
     payload="{\"channel\":\"$SLACK_CHANNEL_ID\",\"blocks\":[{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"⚠️ Post-release $fallback_what for: \`$GITHUB_REPOSITORY\`. Check <$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID|the build> for details.$fallback_pr\"}}]}"
   }
   if [ -z "$payload" ]; then
@@ -599,6 +606,17 @@ handle_rejected_push() {
   pr_url=$(escalate_push_rejection "$target" "$saved" "$push_output") || rc=$?
   [ "$rc" -eq 2 ] && kind=push-stranded
   notify_slack "$target" "" "$pr_url" "$kind"
+  sync_failed=1
+}
+
+# A failed merge into $1: escalate the conflicted tree to a draft PR, alert, and
+# carry on. $2 = the commit to restore $1 to, $3 = the conflicting paths,
+# $4 = their attribution rows for the alert.
+handle_conflict() {
+  local target="$1" saved="$2" conflicts="$3" attributed="$4" rc=0 kind=merge
+  pr_url=$(escalate_conflict "$target" "$saved" "$conflicts") || rc=$?
+  [ "$rc" -eq 2 ] && kind=merge-stranded
+  notify_slack "$target" "$attributed" "$pr_url" "$kind"
   sync_failed=1
 }
 
@@ -659,9 +677,7 @@ else
     # change the merge base and blame the wrong commits.
     attributed=$(attribute_conflicts "$conflicts")
     echo "[post-release] Post-release merge to alpha failed."
-    pr_url=$(escalate_conflict alpha "$saved" "$conflicts")
-    notify_slack alpha "$attributed" "$pr_url"
-    sync_failed=1
+    handle_conflict alpha "$saved" "$conflicts" "$attributed"
   fi
 fi
 
@@ -684,9 +700,7 @@ else
   # See the alpha branch above: attribution must precede the escalation commit.
   attributed=$(attribute_conflicts "$conflicts")
   echo "[post-release] Post-release merge to $DEFAULT_BRANCH failed."
-  pr_url=$(escalate_conflict "$DEFAULT_BRANCH" "$saved" "$conflicts")
-  notify_slack "$DEFAULT_BRANCH" "$attributed" "$pr_url"
-  sync_failed=1
+  handle_conflict "$DEFAULT_BRANCH" "$saved" "$conflicts" "$attributed"
 fi
 
 if [ "$sync_failed" -ne 0 ]; then

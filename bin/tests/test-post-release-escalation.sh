@@ -406,7 +406,7 @@ check "alpha, which was not refused, still went out" \
   "$(git -C "$R/work" rev-parse alpha)" "$(git -C "$R/work" rev-parse origin/alpha)"
 check "Slack was told, once, about the push" 1 "$(grep -c 'push to .main. was rejected' "$R/state/slack.json")"
 check "...and never that the merge failed" 0 "$(grep -c 'merge to .main. failed' "$R/state/slack.json")"
-check "the alert links the sync PR" 1 "$(grep -c 'Open the resolution PR' "$R/state/slack.json")"
+check "the alert links the sync PR" 1 "$(grep -c 'Open the sync PR' "$R/state/slack.json")"
 check "the body quotes what the push said" 1 "$(grep -c 'without workflow scope' "$R/state/body-1.md")"
 check "and does not present it as a conflict" 0 "$(grep -c 'conflict markers' "$R/state/body-1.md")"
 
@@ -527,6 +527,17 @@ check "it does not say CI will be red" 0 "$(grep -c 'will be red' "$BODY" || tru
 check "it says to check every path" 1 "$(grep -c 'Check every path below before merging' "$BODY")"
 
 # ---------------------------------------------------------------------------
+echo "case: when the escalation branch is refused, the alert says no PR exists"
+# ---------------------------------------------------------------------------
+R=$(setup_fixture conflict_refused)
+refuse_all_pushes "$R"
+check "job fails" 1 "$(run_sut "$R" ALPHA_SYNC=merge)"
+check "no escalation branch exists" 0 "$(git -C "$R/work" branch -r | grep -c 'post-release/conflicts/' || true)"
+check "both targets alerted Slack" 2 "$(wc -l < "$R/state/slack.json" | tr -d ' ')"
+check "each alert says there is no PR" 2 "$(grep -c 'escalation branch was refused too, so there is no PR' "$R/state/slack.json")"
+check "and carries no dead PR link" 0 "$(grep -c 'Open the' "$R/state/slack.json" || true)"
+
+# ---------------------------------------------------------------------------
 echo "case: a refused alpha push escalates and the run carries on to main"
 # ---------------------------------------------------------------------------
 R=$(setup_fixture alpha_refused)
@@ -538,7 +549,7 @@ check "a sync branch for alpha was pushed" 1 "$([ -n "$AS" ] && echo 1 || echo 0
 check "main still went out" 0 \
   "$(git -C "$R/work" merge-base --is-ancestor origin/release origin/main && echo 0 || echo 1)"
 check "Slack was told about alpha" 1 "$(grep -c 'push to .alpha. was rejected' "$R/state/slack.json")"
-check "with a link to its sync PR" 1 "$(grep -c 'Open the resolution PR' "$R/state/slack.json")"
+check "with a link to its sync PR" 1 "$(grep -c 'Open the sync PR' "$R/state/slack.json")"
 
 # ---------------------------------------------------------------------------
 echo "case: when the sync branch is refused too, the alert says no PR exists"
@@ -551,7 +562,7 @@ check "no sync branch exists" 0 "$(git -C "$R/work" branch -r | grep -c 'sync/re
 check "no PR was opened" 0 "$([ -f "$R/state/open-prs" ] && wc -l < "$R/state/open-prs" | tr -d ' ' || echo 0)"
 check "both targets alerted Slack" 2 "$(wc -l < "$R/state/slack.json" | tr -d ' ')"
 check "each alert says there is no PR" 2 "$(grep -c 'there is no PR' "$R/state/slack.json")"
-check "and carries no dead PR link" 0 "$(grep -c 'Open the resolution PR' "$R/state/slack.json" || true)"
+check "and carries no dead PR link" 0 "$(grep -c 'Open the' "$R/state/slack.json" || true)"
 for b in alpha main; do
   check "$b was restored locally" "$(git -C "$R/work" rev-parse "origin/$b")" "$(git -C "$R/work" rev-parse "$b")"
 done
