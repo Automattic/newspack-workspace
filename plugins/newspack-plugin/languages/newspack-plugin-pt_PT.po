@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Newspack\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-plugin\n"
-"POT-Creation-Date: 2026-12-15T19:14:29+00:00\n"
+"POT-Creation-Date: 2026-12-17T12:11:26+00:00\n"
 "PO-Revision-Date: 2024-08-30 08:46-0700\n"
 "Last-Translator: \n"
 "Language-Team: \n"
@@ -1564,7 +1564,7 @@ msgid "Skipping integration \"%s\": no enabled incoming fields."
 msgstr ""
 
 #: includes/cli/class-ras-contact-sync.php:466
-#: includes/cli/class-ras-contact-sync.php:1420
+#: includes/cli/class-ras-contact-sync.php:1421
 msgid ""
 "No active integrations with inbound sync enabled and incoming fields "
 "selected to pull from."
@@ -1663,15 +1663,16 @@ msgstr[1] ""
 msgid "Running integrations contact pull..."
 msgstr ""
 
-#: includes/cli/class-ras-contact-sync.php:1207
+#: includes/cli/class-ras-contact-sync.php:1208
 msgid ""
-"The --skip-lists option is not supported on Mailchimp: a list-less upsert is "
-"rejected before any metadata is written, so no fields would be synced. "
-"Mailchimp requires each contact to belong to an audience."
+"The --skip-lists and --create-missing options cannot be combined on "
+"Mailchimp: a --skip-lists push only updates readers who already have a "
+"member in the synced audience, so no contacts would be created. Drop --"
+"create-missing to update existing members only."
 msgstr ""
 
 #. Translators: %s is a comma-separated list of integration ids.
-#: includes/cli/class-ras-contact-sync.php:1226
+#: includes/cli/class-ras-contact-sync.php:1227
 #, php-format
 msgid ""
 "Integration(s) \"%s\" cannot check whether a contact already exists, so this "
@@ -1682,12 +1683,12 @@ msgid ""
 "missing`."
 msgstr ""
 
-#: includes/cli/class-ras-contact-sync.php:1242
+#: includes/cli/class-ras-contact-sync.php:1243
 msgid "No valid fields were provided to --fields."
 msgstr ""
 
 #. Translators: 1: integration id, 2: comma-separated field labels.
-#: includes/cli/class-ras-contact-sync.php:1259
+#: includes/cli/class-ras-contact-sync.php:1260
 #, php-format
 msgid ""
 "These fields are not enabled as outgoing fields for integration \"%1$s\": "
@@ -1696,49 +1697,49 @@ msgid ""
 msgstr ""
 
 #. Translators: %s is the value passed to --direction.
-#: includes/cli/class-ras-contact-sync.php:1297
+#: includes/cli/class-ras-contact-sync.php:1298
 #, php-format
 msgid "Invalid --direction \"%s\". Supported values: push, pull, both."
 msgstr ""
 
-#: includes/cli/class-ras-contact-sync.php:1311
+#: includes/cli/class-ras-contact-sync.php:1312
 msgid "--integration requires an integration id, e.g. --integration=esp."
 msgstr ""
 
 #. Translators: 1: the integration id passed to --integration, 2: comma-separated list of valid ids.
-#: includes/cli/class-ras-contact-sync.php:1324
+#: includes/cli/class-ras-contact-sync.php:1325
 #, php-format
 msgid ""
 "Integration \"%1$s\" is not active and configured. Active configured "
 "integrations: %2$s."
 msgstr ""
 
-#: includes/cli/class-ras-contact-sync.php:1326
+#: includes/cli/class-ras-contact-sync.php:1327
 msgid "(none)"
 msgstr ""
 
 #. Translators: 1: the integration id passed to --integration, 2: the reason it cannot push.
-#: includes/cli/class-ras-contact-sync.php:1347
+#: includes/cli/class-ras-contact-sync.php:1348
 #, php-format
 msgid "Integration \"%1$s\" cannot be pushed to: %2$s."
 msgstr ""
 
-#: includes/cli/class-ras-contact-sync.php:1350
+#: includes/cli/class-ras-contact-sync.php:1351
 msgid "outbound sync is paused"
 msgstr ""
 
-#: includes/cli/class-ras-contact-sync.php:1351
+#: includes/cli/class-ras-contact-sync.php:1352
 msgid "integration does not support outbound sync"
 msgstr ""
 
 #. Translators: 1: the integration id passed to --integration, 2: the reason it cannot sync.
-#: includes/cli/class-ras-contact-sync.php:1362
+#: includes/cli/class-ras-contact-sync.php:1363
 #, php-format
 msgid "Integration \"%1$s\" cannot sync: %2$s"
 msgstr ""
 
 #. Translators: 1: the push-only flag name, 2: the requested direction.
-#: includes/cli/class-ras-contact-sync.php:1384
+#: includes/cli/class-ras-contact-sync.php:1385
 #, php-format
 msgid ""
 "--%1$s is a push-only option and cannot be combined with --direction=%2$s. "
