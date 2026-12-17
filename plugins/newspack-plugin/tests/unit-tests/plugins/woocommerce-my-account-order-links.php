@@ -749,7 +749,7 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 
 	/**
 	 * Assert a refund row: its link leads where its payment's does and says it's the
-	 * refund, it reads "Refunded" without an error color, and its amount shows as negative
+	 * refund, it reads "Refunded" with the Paid icon in the error color, and its amount shows as negative
 	 * with text that names it a refund.
 	 *
 	 * @param string   $row    Row markup.
@@ -759,7 +759,8 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 	private function assert_refund_row( string $row, WC_Order $order, string $amount ): void {
 		$this->assertStringContainsString( 'href="' . My_Account_Invoices::get_invoice_url( $order ) . '"', $row );
 		$this->assertStringContainsString( 'aria-label="View invoice for order number ' . $order->get_order_number() . ', refunded (opens in a new tab)"', $row );
-		$this->assertMatchesRegularExpression( '#<span class="newspack-ui__status">.*Refunded</span>#s', $row );
+		$this->assertMatchesRegularExpression( '#<span class="newspack-ui__status newspack-ui__status--error">.*Refunded</span>#s', $row );
+		$this->assertMatchesRegularExpression( '#newspack-ui__status--error"><svg[^>]*class="newspack-ui__svg-icon--published"#', $row );
 		$this->assertStringContainsString( '<span aria-hidden="true">&minus;', $row );
 		$this->assertStringContainsString( '<span class="screen-reader-text">Refund of ' . $amount . '</span>', $row );
 	}

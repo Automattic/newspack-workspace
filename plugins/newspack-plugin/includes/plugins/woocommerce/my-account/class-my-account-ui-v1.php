@@ -2297,8 +2297,8 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Render the status of a refund row in a billing history: a recorded refund stays
-	 * neutral, one still owed is a warning.
+	 * Render the status of a refund row in a billing history: a recorded refund takes the
+	 * icon of the payment it reverses, in the error color, and one still owed is a warning.
 	 *
 	 * @param array $row A refund row, from get_billing_rows().
 	 */
@@ -2307,7 +2307,7 @@ class My_Account_UI_V1 {
 			self::print_status( 'warning', 'pending', __( 'Refund pending', 'newspack-plugin' ) );
 			return;
 		}
-		self::print_status( self::get_status_modifier( 'refunded' ), self::get_status_icon( 'refunded' ), __( 'Refunded', 'newspack-plugin' ) );
+		self::print_status( 'error', self::get_status_icon( 'completed' ), __( 'Refunded', 'newspack-plugin' ) );
 	}
 
 	/**
