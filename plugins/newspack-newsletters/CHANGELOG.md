@@ -1,3 +1,10 @@
+## newspack-newsletters [3.46.4](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.46.3...newspack-newsletters@3.46.4) (2026-12-17)
+
+
+### Bug Fixes
+
+* **newsletters:** find Mailchimp contacts with "+" (NPPM-4118, [#1948](https://github.com/Automattic/newspack-workspace/issues/1948)) ([b398d2c](https://github.com/Automattic/newspack-workspace/commit/b398d2c64679e4cb24b91e23dcfb35db83be4305))
+
 ## newspack-newsletters [3.46.3](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.46.2...newspack-newsletters@3.46.3) (2026-12-16)
 
 
