@@ -426,8 +426,8 @@ wp newspack integrations backfill --direction=both --integration=esp --create-mi
   On the push side this also scopes the `--fields` pre-flight validation, checks
   that integration's own `can_sync()` and `is_push_enabled()` (rather than only
   the global "at least one syncable integration" gate), and skips ESP-specific
-  guards such as the Mailchimp `--skip-lists` rejection when the target is not
-  the ESP.
+  guards such as the Mailchimp `--skip-lists --create-missing` rejection when
+  the target is not the ESP.
 - A pull `--dry-run` still performs the external API reads — it only skips
   writing reader data. It does evaluate the deterministic reader-data write
   rejections, so its error tally previews what a real run would report.
