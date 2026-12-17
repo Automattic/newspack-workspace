@@ -47,6 +47,17 @@
 		font-weight: var(--newspack-ui-font-weight-regular);
 	}
 
+	ins {
+		background: none;
+		color: inherit;
+		text-decoration: none;
+	}
+
+	del {
+		color: var(--newspack-ui-color-text-muted);
+		text-decoration: line-through;
+	}
+
 	& &__font--2xs {
 		font-size: var(--newspack-ui-font-size-caption);
 		line-height: var(--newspack-ui-line-height-caption);

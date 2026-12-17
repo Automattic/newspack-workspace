@@ -1227,7 +1227,7 @@ class Test_Restricted_Post_Outside_Gate_Render extends \WP_UnitTestCase {
 	 * A REST route that runs its own loop and renders bodies is a render like any
 	 * other, and withholding stays on for it.
 	 *
-	 * The load-more endpoint in newspack-blocks (`newspack-blocks/v1/articles`,
+	 * The load-more endpoint in newspack-content-blocks (`newspack-blocks/v1/articles`,
 	 * permission_callback `__return_true`) is the case: it runs a real loop and
 	 * renders the_content() for each item, so a blanket stand-down inside the API
 	 * would serve page 2 of any Homepage Posts block in full to anonymous readers

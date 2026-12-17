@@ -385,21 +385,20 @@ class Test_Recaptcha_WP_Registration extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The registration screen loads the client and what it needs that the login screens don't load:
-	 * Google's API, jQuery, and the plugin's shared webpack chunk, which the client's bundle waits on whenever it
-	 * shares a module with another script. The client keeps its own stylesheet; the chunk's stylesheets style
-	 * nothing on this screen, so they stay off it.
+	 * The registration screen loads the client and Google's API, which the login screens don't load.
+	 * The client is built without the plugin's shared webpack chunk and runs without jQuery, so neither
+	 * loads here, and neither do the chunk's stylesheets. The client's own stylesheet loads.
 	 */
-	public function test_register_screen_enqueues_client() {
+	public function test_register_screen_enqueues_client_without_commons_or_jquery() {
 		$this->enable( 'v2_invisible' );
 		do_action( 'login_form_register' );
 		do_action( 'login_enqueue_scripts' );
 
 		$this->assertTrue( wp_script_is( 'newspack-recaptcha', 'enqueued' ), 'The reCAPTCHA client should load.' );
 		$this->assertTrue( wp_script_is( 'newspack-recaptcha-api', 'enqueued' ), "Google's API should load." );
-		$this->assertTrue( wp_script_is( 'jquery', 'enqueued' ), 'jQuery should load for the client.' );
-		$this->assertTrue( wp_script_is( 'newspack_commons', 'enqueued' ), 'The shared chunk should load for the client.' );
-		$this->assertTrue( wp_style_is( 'newspack-recaptcha', 'enqueued' ), "The client's stylesheet should still load." );
+		$this->assertFalse( wp_script_is( 'jquery', 'enqueued' ), 'jQuery should not load: the client runs without it.' );
+		$this->assertFalse( wp_script_is( 'newspack_commons', 'enqueued' ), 'The shared chunk should not load: the client is built without it.' );
+		$this->assertTrue( wp_style_is( 'newspack-recaptcha', 'enqueued' ), "The client's stylesheet should load." );
 		$this->assertFalse( wp_style_is( 'newspack-commons', 'enqueued' ), "The shared chunk's stylesheet should not load." );
 		$this->assertFalse( wp_style_is( 'wp-components', 'enqueued' ), "The shared chunk's stylesheet dependency should not load." );
 	}

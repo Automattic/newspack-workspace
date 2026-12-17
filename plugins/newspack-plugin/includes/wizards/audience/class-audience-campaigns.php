@@ -94,6 +94,7 @@ class Audience_Campaigns extends Wizard {
 				'custom_placements'          => $custom_placements,
 				'overlay_placements'         => $overlay_placements,
 				'overlay_sizes'              => $overlay_sizes,
+				'is_block_theme'             => wp_is_block_theme(),
 				'preview_query_keys'         => $preview_query_keys,
 				'experimental'               => Reader_Activation::is_enabled(),
 				'criteria'                   => $criteria,

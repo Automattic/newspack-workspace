@@ -19,7 +19,7 @@ export const items = [
 		name: 'newspack-ui-icons',
 		type: 'registry:lib',
 		title: 'newspack-ui icons',
-		description: 'The info, success, warning, error and close icons used by newspack-ui notices and modals.',
+		description: 'The info, success, warning, error and close icons used by newspack-ui notices and modals, and the appearance icon of the theme toggle.',
 		files: [ 'lib/newspack-ui-icons.tsx' ],
 	},
 	ui( 'button', 'Button', 'Primary, brand (Newspack blue), secondary, outline, ghost, destructive and link buttons in newspack-ui sizes.', { dependencies: [ 'class-variance-authority', 'radix-ui' ] } ),
@@ -55,7 +55,7 @@ export const siteKit = [
 		name: 'site-config',
 		type: 'registry:lib',
 		title: 'Site config',
-		description: 'The one file a site edits: SITE_NAME, NAV_LINKS, FOOTER_LINKS, DARK_MODE, DOCS_SIDEBAR, MOBILE_MENU_QUERY, SEARCH_INDEX and SEARCH_EMPTY_HINT, read by every site and docs item.',
+		description: 'The one file a site edits: SITE_NAME, NAV_LINKS, FOOTER_LINKS, DARK_MODE, DOCS_SIDEBAR, MOBILE_MENU_QUERY, SEARCH, SEARCH_INDEX and SEARCH_EMPTY_HINT, read by every site and docs item.',
 		files: [ { path: 'lib/site.ts', type: 'registry:lib' } ],
 	},
 	{
@@ -63,8 +63,7 @@ export const siteKit = [
 		type: 'registry:lib',
 		title: 'Theme script',
 		description: 'The pre-paint head script as a string (stored choice on desktop, system scheme below the mobile breakpoint, live updates, light only when DARK_MODE is off), the theme helpers and the theme toggle button, whose onToggle lets a site apply the theme its own way.',
-		dependencies: [ '@wordpress/icons' ],
-		registryDependencies: [ 'site-config', 'button' ],
+		registryDependencies: [ 'site-config', 'button', 'newspack-ui-icons' ],
 		files: [ { path: 'lib/theme.ts', type: 'registry:lib' }, { path: 'lib/theme-script.ts', type: 'registry:lib' }, component( 'site/theme-toggle.tsx' ) ],
 	},
 	{

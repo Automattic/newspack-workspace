@@ -375,7 +375,7 @@ class API {
 			$add_ons  = [
 				'newspack_article_classes'          => Blocks::get_term_classes( $data['id'] ),
 				'newspack_category_info'            => self::get_primary_category( $data ),
-				'newspack_featured_image_caption'   => Blocks::get_image_caption( $data['featured_media'], $attributes['showCaption'], $attributes['showCredit'] ),
+				'newspack_featured_image_caption'   => Blocks::get_image_caption( $data['featured_media'], $attributes['showCaption'], $attributes['showCredit'], $post->ID ),
 				'newspack_featured_image_src'       => self::get_image_src( $data ),
 				'newspack_has_custom_excerpt'       => self::has_custom_excerpt( $data ),
 				'newspack_post_sponsors'            => self::sponsor_info( $data ),

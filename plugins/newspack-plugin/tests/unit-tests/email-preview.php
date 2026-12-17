@@ -516,4 +516,21 @@ class Newspack_Test_Email_Preview extends WP_UnitTestCase {
 		self::assertIsString( $result );
 		self::assertStringContainsString( 'Sample Reader', $result );
 	}
+
+	/**
+	 * The recurring donation samples are translated, and the next payment
+	 * sample reads for both subscriptions and donations.
+	 */
+	public function test_recurring_samples_are_translated_and_neutral() {
+		$translate = function ( $translation, $text, $domain ) {
+			return 'newspack-plugin' === $domain && 'month' === $text ? 'Monat' : $translation;
+		};
+		add_filter( 'gettext', $translate, 10, 3 );
+		$subs = Email_Preview::get_sample_substitutions();
+		remove_filter( 'gettext', $translate, 10 );
+
+		self::assertSame( '$25.00 / Monat', $subs['html']['*DONATION_AMOUNT*'] );
+		self::assertStringNotContainsString( 'payment', $subs['html']['*NEXT_PAYMENT*'] );
+		self::assertStringNotContainsString( 'donation', $subs['html']['*NEXT_PAYMENT*'] );
+	}
 }

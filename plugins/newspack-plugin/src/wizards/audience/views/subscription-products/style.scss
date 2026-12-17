@@ -55,6 +55,12 @@
 		align-items: baseline;
 		gap: 4px;
 		white-space: nowrap;
+
+		// A column that splits the width evenly can be narrower than both prices, so
+		// they wrap at the arrow.
+		.newspack-dataviews--fixed & {
+			flex-wrap: wrap;
+		}
 	}
 
 	&__base-price {

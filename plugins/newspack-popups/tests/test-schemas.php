@@ -242,6 +242,23 @@ class SchemasTest extends WP_UnitTestCase {
 				],
 				false,
 			],
+			'extra large size'   => [
+				[
+					'title'   => 'Test Campaign',
+					'content' => 'Test content',
+					'status'  => 'publish',
+					'options' => [
+						'background_color' => '#FFFFFF',
+						'hide_border'      => false,
+						'large_border'     => false,
+						'no_padding'       => false,
+						'frequency'        => 'once',
+						'placement'        => 'center',
+						'overlay_size'     => 'xx-large',
+					],
+				],
+				true,
+			],
 			'additional prop'    => [
 				[
 					'title'   => 'Test Campaign',
@@ -272,8 +289,13 @@ class SchemasTest extends WP_UnitTestCase {
 	 * @dataProvider prompts_data
 	 */
 	public function test_prompts_schema( $value, $expected_result ) {
-		$schema = new Newspack\Campaigns\Schemas\Prompts( $value );
-		$this->assertSame( $expected_result, $schema->is_valid() );
+		try {
+			Newspack_Popups_Model::set_block_theme_override( false );
+			$schema = new Newspack\Campaigns\Schemas\Prompts( $value );
+			$this->assertSame( $expected_result, $schema->is_valid() );
+		} finally {
+			Newspack_Popups_Model::set_block_theme_override( null );
+		}
 	}
 
 	/**

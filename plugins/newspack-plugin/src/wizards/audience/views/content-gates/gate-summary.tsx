@@ -30,7 +30,7 @@ import {
 	isUnconstrainedAccessRuleValue,
 } from './utils';
 import { normalizeOneTimePurchaseValue } from '../../../../content-gate/components/one-time-purchase-rule-control';
-import { hasUnusableRangeBounds, normalizeRangeValue } from '../../../../content-gate/utils/access-rule-value';
+import { getUntrustedReaderDataKeys, hasUnusableRangeBounds, normalizeRangeValue } from '../../../../content-gate/utils/access-rule-value';
 
 const availableAccessRules = window.newspackAudienceContentGates.available_access_rules || {};
 
@@ -256,6 +256,30 @@ const formatRangeValue = ( value: unknown ): string =>
  */
 const formatAccessRuleValue = ( rule: GateAccessRule, optionsBySlug: Record< string, AccessRuleOption[] > ): string | string[] => {
 	const config = availableAccessRules[ rule.slug ];
+	const unmatched = ( shown: string ) =>
+		'' === shown
+			? __( 'Matches no reader', 'newspack-plugin' )
+			: sprintf(
+					// translators: %s: the stored value. Shown when the browser can also set the data the rule reads; the rule then matches no reader.
+					__( '%s (matches no reader)', 'newspack-plugin' ),
+					shown
+			  );
+	// A field the server doesn't manage matches no reader whatever the value is or
+	// looks like. Its own flag for unusable range bounds is dropped so the line carries
+	// one marker, not two.
+	if ( config?.is_untrusted ) {
+		const shown = config.is_range ? formatRangeBounds( rule.value ) : formatKnownAccessRuleValue( rule, optionsBySlug );
+		return unmatched( Array.isArray( shown ) ? shown.join( VALUE_SEPARATOR ) : shown );
+	}
+	const text = formatKnownAccessRuleValue( rule, optionsBySlug );
+	if ( 'string' === typeof text && '' !== text && getUntrustedReaderDataKeys( config, rule.value ).length > 0 ) {
+		return unmatched( text );
+	}
+	return text;
+};
+
+const formatKnownAccessRuleValue = ( rule: GateAccessRule, optionsBySlug: Record< string, AccessRuleOption[] > ): string | string[] => {
+	const config = availableAccessRules[ rule.slug ];
 	const options = optionsBySlug[ rule.slug ] ?? config?.options;
 	if ( 'one_time_purchase' === rule.slug ) {
 		const { product_ids: productIds, duration_value: durationValue, duration_unit: durationUnit } = normalizeOneTimePurchaseValue( rule.value );
@@ -429,6 +453,15 @@ const formatMetering = ( metering: Metering, siteCount?: number, sitePeriod?: Me
 		  );
 };
 
+// Labels for the archive pages a gate stands in for. A stored value the site no longer
+// offers has no label, so it's left out of the summary (the rule itself is kept).
+const getArchiveSummaryLines = ( rules: GateArchiveRule[] = [] ): string[] => {
+	const available = window.newspackAudienceContentGates?.available_archive_rules ?? {};
+	return rules.flatMap( rule =>
+		( available[ rule.slug ]?.options ?? [] ).filter( option => rule.value.includes( option.value ) ).map( option => option.label )
+	);
+};
+
 /**
  * Build the Content rules / Registered access / Paid access sections for a gate,
  * plus Sign-up and visibility for a premium newsletter gate.
@@ -453,22 +486,30 @@ export const getGateSummarySections = (
 ): GateSummarySection[] => {
 	const sections: GateSummarySection[] = [];
 
+	const archiveLines = getArchiveSummaryLines( gate.archive_rules );
 	sections.push( {
 		key: 'content_rules',
 		label: __( 'Content Rules', 'newspack-plugin' ),
 		content:
-			gate.content_rules.length > 0 ? (
-				gate.content_rules.map( rule => (
-					<ContentRuleControl
-						key={ rule.slug }
-						slug={ rule.slug }
-						value={ rule.value }
-						exclusion={ rule.exclusion }
-						onChange={ noOp }
-						onChangeExclusion={ noOp }
-						isStatic
-					/>
-				) )
+			gate.content_rules.length > 0 || archiveLines.length > 0 ? (
+				<>
+					{ gate.content_rules.map( rule => (
+						<ContentRuleControl
+							key={ rule.slug }
+							slug={ rule.slug }
+							value={ rule.value }
+							exclusion={ rule.exclusion }
+							onChange={ noOp }
+							onChangeExclusion={ noOp }
+							isStatic
+						/>
+					) ) }
+					{ archiveLines.length > 0 && (
+						<p>
+							<strong>{ __( 'Archive pages include:', 'newspack-plugin' ) }</strong> { archiveLines.join( ', ' ) }
+						</p>
+					) }
+				</>
 			) : (
 				<p>
 					<span>—</span>

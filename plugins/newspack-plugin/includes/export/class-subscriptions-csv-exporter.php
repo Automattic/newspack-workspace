@@ -74,6 +74,7 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 				'last_active'       => __( 'Last Active', 'newspack-plugin' ),
 				'access_through'    => __( 'Access Through', 'newspack-plugin' ),
 				'group_name'        => __( 'Group Name', 'newspack-plugin' ),
+				'member_since'      => __( 'Member Since', 'newspack-plugin' ),
 			]
 			: [];
 		/**
@@ -345,6 +346,11 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 
 		$groups     = array_map( [ __CLASS__, 'get_group' ], $subscriptions );
 		$member_ids = array_merge( [], ...array_map( fn( $group ) => $group ? $group['member_ids'] : [], $groups ) );
+		// Gift recipients get rows of their own, so prime their accounts with the members'.
+		if ( class_exists( 'WCS_Gifting' ) ) {
+			$recipient_ids = array_map( fn( $subscription ) => (int) \WCS_Gifting::get_recipient_user( $subscription ), $subscriptions );
+			$member_ids    = array_merge( $member_ids, array_filter( $recipient_ids ) );
+		}
 		if ( ! empty( $member_ids ) && function_exists( 'cache_users' ) ) {
 			\cache_users( array_unique( $member_ids ) );
 		}
@@ -400,8 +406,44 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 	}
 
 	/**
+	 * A line item's product name as WooCommerce gives it now.
+	 *
+	 * The name saved on the order can hold only the variation ("Monthly") or a
+	 * name the product has since dropped, so the export reads the product. For
+	 * a variation, that is WooCommerce's variation title, which carries the
+	 * attributes except where WooCommerce leaves them out (three or more).
+	 *
+	 * An item whose variation was deleted resolves to the variable product
+	 * itself, whose name says nothing about the plan, so that product's name
+	 * leads the saved one. The saved name stands alone only when the product
+	 * no longer exists.
+	 *
+	 * @param \WC_Order_Item_Product $item The line item.
+	 * @return string
+	 */
+	private static function get_product_name( \WC_Order_Item_Product $item ): string {
+		$saved_name = (string) $item->get_name();
+		$product    = $item->get_product();
+		if ( ! $product ) {
+			return $saved_name;
+		}
+		$product_name = (string) $product->get_name();
+		if ( ! $product->is_type( [ 'variable', 'variable-subscription' ] ) ) {
+			return $product_name;
+		}
+		$saved_name_has_product = $saved_name === $product_name || str_starts_with( $saved_name, $product_name . ' - ' );
+		return $saved_name_has_product ? $saved_name : $product_name . ' - ' . $saved_name;
+	}
+
+	/**
 	 * A group subscription's name and members, or null for a subscription
 	 * that is not a group.
+	 *
+	 * The name is the one stored on the group, or '' when it has none. Other
+	 * screens show the product name in its place, but here that would mix
+	 * product names into a column of group names. For the same reason a name
+	 * supplied through the newspack_group_subscription_settings filter does not
+	 * reach the export.
 	 *
 	 * Members exclude the owner and come in ID order. Pending invites are not
 	 * members: an invitee joins only by accepting.
@@ -425,7 +467,7 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 		$member_ids = array_values( array_filter( $member_ids, fn( $member_id ) => $member_id && $member_id !== $owner_id ) );
 		sort( $member_ids );
 		return [
-			'name'       => (string) $settings['name'],
+			'name'       => trim( (string) $subscription->get_meta( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', true ) ),
 			'member_ids' => $member_ids,
 		];
 	}
@@ -438,6 +480,9 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 	 *
 	 * An owner whose account was deleted has no access and gets no row; the
 	 * subscription still appears through its members, if it has any.
+	 *
+	 * A gift's row goes to its recipient: the buyer pays but has no access
+	 * through it. A gift with no recipient account keeps the owner's row.
 	 *
 	 * The Access Through values are fixed English strings rather than
 	 * translations, so spreadsheet filters and formulas built on them work on
@@ -452,11 +497,14 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 		$group_name       = $group ? $group['name'] : '';
 		$readers          = [];
 		$owner_id         = (int) $subscription->get_customer_id();
-		if ( $owner_id && \get_user_by( 'id', $owner_id ) ) {
+		$recipient_id     = WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription );
+		if ( $recipient_id ) {
+			$readers[ $recipient_id ] = 'gift recipient';
+		} elseif ( $owner_id && \get_user_by( 'id', $owner_id ) ) {
 			$readers[ $owner_id ] = 'owner';
 		}
 		foreach ( $group ? $group['member_ids'] : [] as $member_id ) {
-			$readers[ $member_id ] = 'group member';
+			$readers[ $member_id ] ??= 'group member';
 		}
 
 		$rows = [];
@@ -474,7 +522,7 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 			 */
 			$rows[] = apply_filters(
 				'newspack_subscriptions_export_member_row',
-				array_merge( $subscription_row, $this->get_member_columns( $user_id, $access_through, $group_name ) ),
+				array_merge( $subscription_row, $this->get_member_columns( $user_id, $access_through, $group_name, $subscription ) ),
 				$subscription,
 				$user_id
 			);
@@ -485,12 +533,13 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 	/**
 	 * The reader columns of a per-member row.
 	 *
-	 * @param int    $user_id        The reader's user ID.
-	 * @param string $access_through 'owner' or 'group member'.
-	 * @param string $group_name     The group's name, or '' when not a group.
+	 * @param int              $user_id        The reader's user ID.
+	 * @param string           $access_through 'owner', 'gift recipient' or 'group member'.
+	 * @param string           $group_name     The group's name, or '' when not a group.
+	 * @param \WC_Subscription $subscription   The subscription granting access.
 	 * @return array Values keyed by column id.
 	 */
-	private function get_member_columns( int $user_id, string $access_through, string $group_name ): array {
+	private function get_member_columns( int $user_id, string $access_through, string $group_name, \WC_Subscription $subscription ): array {
 		$user = $user_id ? \get_user_by( 'id', $user_id ) : false;
 		return [
 			'member_id'         => $user ? $user_id : '',
@@ -501,7 +550,33 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 			'last_active'       => $user ? $this->get_last_active( $user_id ) : '',
 			'access_through'    => $access_through,
 			'group_name'        => $group_name,
+			'member_since'      => $user ? $this->get_member_since( $user_id, $access_through, $subscription ) : '',
 		];
+	}
+
+	/**
+	 * When the reader got access through the subscription: when a group
+	 * member joined the group, or the subscription's start for its owner or
+	 * gift recipient. Both are UTC, like Start Date and the other schedule
+	 * dates, so an owner's Member Since matches their Start Date; Date Created
+	 * and Last Active are site-local. An owner who took a group over still
+	 * shows its start, since no date is kept for the handover. A member with
+	 * no recorded join date gets '', since the subscription's start would
+	 * date their access before they had it.
+	 *
+	 * @param int              $user_id       The reader's user ID.
+	 * @param string           $access_through 'owner', 'gift recipient' or 'group member'.
+	 * @param \WC_Subscription $subscription   The subscription granting access.
+	 * @return string
+	 */
+	private function get_member_since( int $user_id, string $access_through, \WC_Subscription $subscription ): string {
+		if ( 'group member' !== $access_through ) {
+			return $this->format_export_date( self::get_date_field( $subscription, 'start' ) );
+		}
+		$joined_at = (int) Group_Subscription::get_member_joined_at( $user_id, $subscription );
+		return $joined_at > 0
+			? $this->format_export_date( gmdate( CSV_Exports::DEFAULT_DATE_FORMAT, $joined_at ) )
+			: '';
 	}
 
 	/**
@@ -517,7 +592,7 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 		$quantities    = [];
 		foreach ( $subscription->get_items() as $item ) {
 			$product_ids[]   = \wcs_get_canonical_product_id( $item );
-			$product_names[] = $item->get_name();
+			$product_names[] = self::get_product_name( $item );
 			$quantities[]    = $item->get_quantity();
 		}
 

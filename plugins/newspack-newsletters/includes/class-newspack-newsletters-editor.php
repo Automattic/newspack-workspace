@@ -83,7 +83,7 @@ final class Newspack_Newsletters_Editor {
 	/**
 	 * Whether the editor's Summary panel can show the Visibility setting as a core field (WP 7.2+).
 	 *
-	 * Older versions use the PublicSettings row instead, see src/newsletter-editor/index.js.
+	 * Older versions use the PublicSettings row instead, see src/newsletter-editor/index.tsx.
 	 *
 	 * @return bool
 	 */

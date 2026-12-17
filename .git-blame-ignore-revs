@@ -1,0 +1,14 @@
+# Revisions git blame skips, so blame points at the author of a line's logic
+# rather than at a mechanical change. Configure a local checkout once with:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# The GitHub blame view applies this file automatically.
+
+# The TypeScript migration converted each unit's source from .js to .ts/.tsx
+# and added type annotations across hundreds of files per commit. The renames
+# and annotations carry no logic change, so blame ignores the conversion
+# commits and keeps pointing at each line's real author.
+9307a08856ccd3dfc16ab5669a2b197af8de8e05
+637fb3226286e9a63032b26fe3a3a0278063f3f1
+5732f29db6683ad0de0ab5704937cae2fadeeb30
+16144c3974d8a7f244bee7c34fdd964a7f71bb71
+b267da9ea88b6dfda0b7b6fc10301ce9f1ac3176

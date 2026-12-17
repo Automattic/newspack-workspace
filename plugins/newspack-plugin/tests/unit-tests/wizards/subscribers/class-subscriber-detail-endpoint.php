@@ -584,15 +584,49 @@ class Test_Subscribers_Wizard_Subscriber_Detail_Endpoint extends WP_UnitTestCase
 		$row = $items[0];
 
 		$this->assertSame(
-			[ 'editUrl', 'id', 'isComplimentary', 'plan', 'status' ],
+			[ 'editUrl', 'ended', 'id', 'isComplimentary', 'isDonation', 'plan', 'status' ],
 			$this->sorted_keys( $row['subscriptions'][0] ),
 			'A list row\'s individual subscription is the lean shape — no billing keys.'
 		);
 		$this->assertSame(
-			[ 'editUrl', 'id', 'isComplimentary', 'plan', 'planName', 'role', 'status' ],
+			[ 'editUrl', 'ended', 'id', 'isComplimentary', 'plan', 'planName', 'role', 'status' ],
 			$this->sorted_keys( $row['groups'][0] ),
 			'A list row\'s group entry is the lean shape — no billing, owner, seats or joinedAt.'
 		);
+	}
+
+	/**
+	 * A one-seat subscription is not a group for its reader, but it is still the
+	 * reader's paid plan, so their row and profile show it exactly once, among the
+	 * groups, where admins find every subscription with group features on.
+	 */
+	public function test_one_seat_subscription_is_listed_once() {
+		$this->login_admin();
+		$owner_id = $this->create_reader( 'One seat owner' );
+		$group    = $this->create_group_subscription( $owner_id );
+		$one_seat = static function ( $settings ) {
+			$settings['pricing_mode'] = Group_Subscription_Settings::PRICING_MODE_PER_SEAT;
+			$settings['limit']        = 1;
+			return $settings;
+		};
+		add_filter( 'newspack_group_subscription_settings', $one_seat );
+
+		$request = new WP_REST_Request( 'GET', '/newspack/v1/wizard/newspack-subscribers/subscribers' );
+		$request->set_param( 'search', 'One seat owner' );
+		$row     = rest_get_server()->dispatch( $request )->get_data()['items'][0];
+		$profile = $this->dispatch( $owner_id )->get_data();
+		$is_group = Group_Subscription::is_group( $group );
+
+		remove_filter( 'newspack_group_subscription_settings', $one_seat );
+
+		$this->assertFalse( $is_group, 'Precondition: one seat is not a group.' );
+		foreach ( [
+			'row'     => $row,
+			'profile' => $profile,
+		] as $where => $subscriber ) {
+			$ids = array_merge( array_column( $subscriber['subscriptions'], 'id' ), array_column( $subscriber['groups'], 'id' ) );
+			$this->assertSame( [ $group->get_id() ], $ids, "The $where should list the one-seat subscription once." );
+		}
 	}
 
 	/**
@@ -911,6 +945,7 @@ class Test_Subscribers_Wizard_Subscriber_Detail_Endpoint extends WP_UnitTestCase
 				'plan'            => 'Fan Membership (Node Daily)',
 				'planName'        => 'Fan Membership',
 				'status'          => 'active',
+				'ended'           => null,
 				'editUrl'         => 'https://node-b.example.test/wp-admin/post.php?post=500&action=edit',
 				'isComplimentary' => false,
 				'managedOn'       => [
@@ -1050,8 +1085,9 @@ class Test_Subscribers_Wizard_Subscriber_Detail_Endpoint extends WP_UnitTestCase
 				),
 				$this->network_record(
 					[
-						'id'     => 2,
-						'status' => 'expired',
+						'id'      => 2,
+						'status'  => 'expired',
+						'billing' => [ 'end_date' => '2026-06-01 09:00:00' ],
 					]
 				),
 				$this->network_record(
@@ -1088,6 +1124,11 @@ class Test_Subscribers_Wizard_Subscriber_Detail_Endpoint extends WP_UnitTestCase
 			],
 			array_column( $subscriber['subscriptions'], 'status', 'id' )
 		);
+		$ended = [
+			'reason' => 'lapsed',
+			'date'   => '2026-06-01',
+		];
+		$this->assertSame( [ null, $ended, null, null, null ], array_column( $subscriber['subscriptions'], 'ended' ) );
 	}
 
 	/**

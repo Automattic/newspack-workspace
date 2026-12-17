@@ -35,6 +35,45 @@ function getShares( view: View, fitColumns: string[] = [] ): { columns: string[]
 }
 
 /**
+ * The fitted columns a list needs measured: the visible ones, in a table with
+ * other columns to split the width they leave.
+ *
+ * @param view       The DataViews view.
+ * @param fitColumns Columns sized to their content.
+ * @return The field ids, empty when there is nothing to measure.
+ */
+export function fitColumnsToMeasure( view: View, fitColumns: string[] = [] ): string[] {
+	const { columns, fitted } = getShares( view, fitColumns );
+	return view.type === 'table' && columns.length ? fitted : [];
+}
+
+/**
+ * The columns of a table whose fitted columns have all been measured, so it can
+ * take a fixed layout: each fitted column gets its measured width, the title
+ * keeps its share of what that leaves, and the browser splits the rest evenly.
+ *
+ * @param view       The DataViews view.
+ * @param fitColumns Columns sized to their content.
+ * @param widths     The fitted columns' measured widths in pixels, by field id.
+ * @return The number of columns splitting the width, the visible fitted ones and
+ *         the title's share (0 when it isn't shown), or undefined when the table
+ *         keeps its automatic layout: no column is fitted, one isn't measured
+ *         yet, or there is nothing to split evenly.
+ */
+export function fixedLayout(
+	view: View,
+	fitColumns: string[] = [],
+	widths: Record< string, number > = {}
+): { columns: number; fitted: string[]; titleShare: number } | undefined {
+	const fitted = fitColumnsToMeasure( view, fitColumns );
+	if ( ! fitted.length || fitted.some( id => ! widths[ id ] ) ) {
+		return undefined;
+	}
+	const { columns, titleShare } = getShares( view, fitColumns );
+	return { columns: columns.length, fitted, titleShare };
+}
+
+/**
  * Gives a table consistent column widths: the title takes an equal share, and
  * never less than 30%, and every other visible column splits the rest evenly.
  * Without it the browser hands all spare width to the title column, so a short
@@ -46,6 +85,10 @@ function getShares( view: View, fitColumns: string[] = [] ): { columns: string[]
  *
  * Columns named in `fitColumns`, such as a status or a count, shrink to their
  * content and take no share, so the other columns split the space they free.
+ * Percentages alone can't hold that: the browser's automatic layout widens a
+ * column for a long value and squeezes the rest, and a fitted column's real
+ * width comes on top of the shares. The shared DataViews component measures the
+ * fitted columns and moves to `fixedColumns` once it has.
  *
  * @param view       The DataViews view.
  * @param fitColumns Columns sized to their content.
@@ -70,6 +113,20 @@ export function evenColumns< V extends View >( view: V, fitColumns: string[] = [
 }
 
 /**
+ * Gives each fitted column its measured width and the others none, for a table
+ * with a fixed layout, where the browser splits the rest evenly.
+ *
+ * @param view   The DataViews view.
+ * @param fitted The fitted columns on show, all measured.
+ * @param widths Their widths in pixels, by field id.
+ * @return The view with column widths.
+ */
+export function fixedColumns< V extends View >( view: V, fitted: string[], widths: Record< string, number > ): V {
+	const styles: ColumnStyles = Object.fromEntries( fitted.map( id => [ id, { width: `${ widths[ id ] }px` } ] ) );
+	return { ...view, layout: { ...view.layout, styles } };
+}
+
+/**
  * The title column's width for a table that `evenColumns` sized. DataViews
  * never applies a width to the title column, so a table gives it one through
  * the `--newspack-dataviews-title-width` custom property instead.
@@ -89,10 +146,11 @@ export function titleColumnWidth( view: View, fitColumns: string[] = [] ): strin
 /**
  * The width each column beside the title gets from `evenColumns`, as a share
  * of the table's container, for capping cell content so text wraps at its
- * column's share rather than widening the column. Columns fitted to their
- * content still count here: the share is of the whole container, and a fitted
- * column's real width isn't known, so leaving it out would let text grow into
- * space the fitted column still takes and push the table wider.
+ * column's share rather than widening the column. It is for the automatic
+ * layout, where columns fitted to their content still count: the share is of the
+ * whole container, and a fitted column's real width isn't known, so leaving it
+ * out would let text grow into space that column still takes and push the table
+ * wider.
  *
  * @param view The DataViews view.
  * @return The width in container query units, or undefined when the view has

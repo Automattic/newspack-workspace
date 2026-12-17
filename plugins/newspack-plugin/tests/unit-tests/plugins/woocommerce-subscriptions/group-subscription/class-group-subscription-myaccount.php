@@ -7,6 +7,7 @@
  */
 
 use Newspack\Group_Subscription;
+use Newspack\Group_Subscription_Invite;
 use Newspack\Group_Subscription_MyAccount;
 use Newspack\Group_Subscription_Settings;
 
@@ -892,7 +893,7 @@ class Test_Group_Subscription_MyAccount extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'newspack-my-account__group--rename', $html );
 		$this->assertStringContainsString( 'View subscription', $html );
-		$this->assertStringNotContainsString( 'newspack-my-account__subscription--invite-member', $html );
+		$this->assertStringNotContainsString( 'newspack-my-account__subscription--invite', $html );
 	}
 
 	/**
@@ -914,5 +915,245 @@ class Test_Group_Subscription_MyAccount extends WP_UnitTestCase {
 		// And the nonce WooCommerce Subscriptions' switch handler refuses a request
 		// without, so the link still works for a reader with JavaScript off.
 		$this->assertStringContainsString( '_wcsnonce=', $html );
+	}
+
+	/**
+	 * Seats for a group with nobody in it but the owner.
+	 *
+	 * @param int|null $capacity Seats in the group, or null for no limit.
+	 *
+	 * @return array Seats, shaped as get_seats() returns them.
+	 */
+	private function empty_group_seats( ?int $capacity ): array {
+		return [
+			'used'     => 1,
+			'capacity' => $capacity,
+			'free'     => null === $capacity ? null : $capacity - 1,
+			'people'   => 1,
+			'members'  => 0,
+			'pending'  => 0,
+		];
+	}
+
+	/**
+	 * Seat counts an empty group can have, with the line each one gets.
+	 *
+	 * @return array
+	 */
+	public function empty_group_capacity_provider(): array {
+		return [
+			'five free seats' => [ 6, 'You can add up to 5 people. They get everything your subscription includes, at no extra cost.' ],
+			'one free seat'   => [ 2, 'You can add 1 person. They get everything your subscription includes, at no extra cost.' ],
+			'no seat limit'   => [ null, 'You can add as many people as you like. They get everything your subscription includes, at no extra cost.' ],
+		];
+	}
+
+	/**
+	 * An empty group with room says how many people the owner can add, rather than
+	 * showing a seats meter beside a group nobody has joined.
+	 *
+	 * @dataProvider empty_group_capacity_provider
+	 *
+	 * @param int|null $capacity Seats in the group, or null for no limit.
+	 * @param string   $text     The line the card should show.
+	 */
+	public function test_empty_group_copy_names_capacity( ?int $capacity, string $text ) {
+		$copy = Group_Subscription_MyAccount::get_empty_group_copy( $this->empty_group_seats( $capacity ), true );
+
+		$this->assertSame( 'Invite people to your group', $copy['heading'] );
+		$this->assertSame( $text, $copy['text'] );
+	}
+
+	/**
+	 * An inactive group can't invite anyone, so the card says nothing about adding people.
+	 */
+	public function test_empty_group_copy_for_inactive_group() {
+		$copy = Group_Subscription_MyAccount::get_empty_group_copy( $this->empty_group_seats( 6 ), false );
+
+		$this->assertSame( "You haven't added anyone yet", $copy['heading'] );
+		$this->assertSame( '', $copy['text'] );
+	}
+
+	/**
+	 * The heading uses the site's group label.
+	 */
+	public function test_empty_group_copy_uses_group_label() {
+		update_option( Group_Subscription::get_label_option_key( 'singular' ), 'Team' );
+
+		$room = Group_Subscription_MyAccount::get_empty_group_copy( $this->empty_group_seats( 6 ), true );
+
+		delete_option( Group_Subscription::get_label_option_key( 'singular' ) );
+
+		$this->assertSame( 'Invite people to your team', $room['heading'] );
+	}
+
+	/**
+	 * An empty group with room renders its capacity in the card, with no seats meter,
+	 * and offers two buttons: the email invite and the invite link.
+	 */
+	public function test_empty_group_page_renders_invite_card_without_seats_meter() {
+		$owner_id = $this->create_reader_user();
+		$sub      = $this->create_group_subscription( $owner_id );
+		$sub->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'limit', 6 );
+		$sub->save();
+		wp_set_current_user( $owner_id );
+
+		$html = $this->render_group_page( $sub );
+
+		$this->assertStringNotContainsString( 'newspack-my-account__group-seats"', $html );
+		$this->assertStringContainsString( 'You can add up to 5 people.', $html );
+		$this->assertSame( 1, preg_match( '/<div class="newspack-my-account__group_subscription__empty-actions">(.*?)<\/div>/s', $html, $actions ) );
+		$this->assertSame( 2, preg_match_all( '/<button /', $actions[1] ) );
+		$this->assertMatchesRegularExpression( '/<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-my-account__subscription--invite">Invite by email</', $actions[1] );
+		$this->assertMatchesRegularExpression( '/<button type="button" class="newspack-ui__button newspack-ui__button--secondary newspack-my-account__group_subscription__invite-link__copy"[^>]*><span>Copy invite link</', $actions[1] );
+		$this->assertStringNotContainsString( 'newspack-ui__dropdown', $actions[1] );
+		$this->assertStringNotContainsString( 'More ways to invite', $html );
+		$this->assertStringNotContainsString( 'invite-bulk', $html );
+	}
+
+	/**
+	 * The header of an empty active group has no invite button or copy link of its own,
+	 * since the card carries both, but it renders Regenerate and Disable invite link,
+	 * hidden until a link exists, so a link copied from the card can be managed there.
+	 */
+	public function test_empty_group_header_renders_hidden_invite_link_controls() {
+		$owner_id = $this->create_reader_user();
+		$sub      = $this->create_group_subscription( $owner_id );
+		wp_set_current_user( $owner_id );
+
+		$header = $this->get_header( $this->render_group_page( $sub ) );
+
+		$this->assertStringNotContainsString( 'newspack-my-account__subscription--invite', $header );
+		$this->assertStringNotContainsString( 'invite-link__copy', $header );
+		$this->assertMatchesRegularExpression( '/<li class="hidden">\s*<button[^>]*invite-link__confirm-regenerate"/', $header );
+		$this->assertMatchesRegularExpression( '/<li class="hidden">\s*<button[^>]*invite-link__confirm-disable"/', $header );
+	}
+
+	/**
+	 * Once the empty group has an invite link, the header shows Regenerate and Disable
+	 * without waiting for a member or an invitation.
+	 */
+	public function test_empty_group_header_shows_invite_link_controls_once_a_link_exists() {
+		$owner_id = $this->create_reader_user();
+		$sub      = $this->create_group_subscription( $owner_id );
+		Group_Subscription_Invite::generate_link_invite( $sub, $owner_id );
+		wp_set_current_user( $owner_id );
+
+		$header = $this->get_header( $this->render_group_page( $sub ) );
+
+		$this->assertMatchesRegularExpression( '/<li class="">\s*<button[^>]*invite-link__confirm-regenerate"/', $header );
+		$this->assertMatchesRegularExpression( '/<li class="">\s*<button[^>]*invite-link__confirm-disable"/', $header );
+	}
+
+	/**
+	 * An inactive group renders no invite link controls in the header.
+	 */
+	public function test_inactive_group_header_has_no_invite_link_controls() {
+		$owner_id = $this->create_reader_user();
+		$sub      = $this->create_group_subscription( $owner_id );
+		$sub->update_status( 'on-hold' );
+		$sub->save();
+		wp_set_current_user( $owner_id );
+
+		$header = $this->get_header( $this->render_group_page( $sub ) );
+
+		$this->assertStringNotContainsString( 'invite-link__confirm-regenerate', $header );
+		$this->assertStringNotContainsString( 'invite-link__confirm-disable', $header );
+	}
+
+	/**
+	 * One modal invites one person or many: a single field posts to the invite handler
+	 * under the field name it reads, with a CSV upload link beside it, and neither of the
+	 * two modals it replaced is left behind.
+	 */
+	public function test_group_page_renders_one_invite_modal() {
+		$owner_id = $this->create_reader_user();
+		$sub      = $this->create_group_subscription( $owner_id );
+		wp_set_current_user( $owner_id );
+
+		$html = $this->render_group_page( $sub );
+
+		$this->assertSame( 1, preg_match( '/<dialog id="newspack-my-account__group_subscription--invite".*?<\/dialog>/s', $html, $modal ) );
+		$this->assertStringContainsString( '<h2>Invite by email</h2>', $modal[0] );
+		$this->assertStringContainsString( 'name="action" value="newspack_group_subscription_invite"', $modal[0] );
+		$this->assertSame( 1, preg_match_all( '/<textarea[^>]*name="newspack-group-subscription-invite-email"/', $modal[0] ) );
+		$this->assertStringNotContainsString( 'type="email"', $modal[0] );
+		$this->assertMatchesRegularExpression( '/<button type="button" class="newspack-ui__link newspack-my-account__group_subscription__invite__upload"[^>]*>Upload email addresses</', $modal[0] );
+		$this->assertStringContainsString( 'Use a spreadsheet saved as a CSV file, with addresses in the first column.', $modal[0] );
+		$this->assertStringContainsString( 'id="newspack-group-subscription-invite-filename"', $modal[0] );
+		$this->assertMatchesRegularExpression( '/<button[^>]*invite__remove-file" aria-describedby="newspack-group-subscription-invite-filename">Remove file</', $modal[0] );
+		$this->assertMatchesRegularExpression( '/<span class="screen-reader-text[^"]*invite__file-status" aria-live="polite"/', $modal[0] );
+		$this->assertStringContainsString( 'data-several-label="Send invitations"', $modal[0] );
+		$this->assertStringContainsString( 'newspack-my-account__group_subscription__invite__result', $modal[0] );
+		$this->assertStringNotContainsString( 'invite__review', $modal[0] );
+		$this->assertMatchesRegularExpression( '/<span id="newspack-group-subscription-invite-email-error" class="newspack-ui__inline-error[^"]*hidden" role="alert">/', $modal[0] );
+		$this->assertStringNotContainsString( 'group_subscription--invite-member', $html );
+		$this->assertStringNotContainsString( 'group_subscription--invite-bulk', $html );
+	}
+
+	/**
+	 * A send that went through closes the modal for a snackbar, so the modal only keeps a
+	 * warning for the sends the reader still has to act on, and no success notice.
+	 */
+	public function test_invite_modal_result_only_holds_a_warning() {
+		$owner_id = $this->create_reader_user();
+		$sub      = $this->create_group_subscription( $owner_id );
+		wp_set_current_user( $owner_id );
+
+		$html = $this->render_group_page( $sub );
+
+		$this->assertSame( 1, preg_match( '/<div class="[^"]*invite__result hidden" tabindex="-1">.*?<\/a>/s', $html, $result ) );
+		$this->assertSame( 1, preg_match_all( '/invite__outcome/', $result[0] ) );
+		$this->assertStringContainsString( 'newspack-ui__notice--warning newspack-my-account__group_subscription__invite__outcome', $result[0] );
+		$this->assertStringNotContainsString( 'newspack-ui__notice--success', $result[0] );
+		$this->assertStringNotContainsString( 'data-status=', $result[0] );
+		$this->assertMatchesRegularExpression( '/<a href="[^"]*activeTab=invites"[^>]*invite__done">Done</', $result[0] );
+	}
+
+	/**
+	 * Header markup from a rendered group page.
+	 *
+	 * @param string $html The rendered page.
+	 *
+	 * @return string The header markup.
+	 */
+	private function get_header( string $html ): string {
+		$this->assertSame( 1, preg_match( '/<header class="newspack-my-account__subscription--header.*?<\/header>/s', $html, $header ) );
+		return $header[0];
+	}
+
+	/**
+	 * The invites table shows an expired invitation as an error status and an outstanding one as a neutral pending status, each an icon and its label.
+	 */
+	public function test_invites_table_shows_statuses_as_icon_and_text() {
+		$owner_id = $this->create_reader_user();
+		$sub      = $this->create_group_subscription( $owner_id );
+		$sub->update_meta_data(
+			Group_Subscription_Invite::META,
+			[
+				'pending-key' => [
+					'email'      => 'waiting@test.com',
+					'expiration' => time() + DAY_IN_SECONDS,
+				],
+				'expired-key' => [
+					'email'      => 'late@test.com',
+					'expiration' => time() - DAY_IN_SECONDS,
+				],
+			]
+		);
+		$sub->save();
+		wp_set_current_user( $owner_id );
+
+		$html = $this->render_group_page( $sub );
+
+		$this->assertSame( 1, preg_match( '/<table[^>]*newspack-my-account__group_subscription__invites.*?<\/table>/s', $html, $table ) );
+		$this->assertSame( 1, preg_match( '/<tr[^>]*data-search-text="waiting@test.com".*?<\/tr>/s', $table[0], $pending ) );
+		$this->assertSame( 1, preg_match( '/<tr[^>]*data-search-text="late@test.com".*?<\/tr>/s', $table[0], $expired ) );
+		$this->assertStringContainsString( 'class="newspack-ui__status"', $pending[0] );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--pending"', $pending[0] );
+		$this->assertMatchesRegularExpression( '/<\/svg>Pending<\/span>/', $pending[0] );
+		$this->assertStringContainsString( 'class="newspack-ui__status newspack-ui__status--error"', $expired[0] );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--not-allowed"', $expired[0] );
+		$this->assertMatchesRegularExpression( '/<\/svg>Expired<\/span>/', $expired[0] );
 	}
 }

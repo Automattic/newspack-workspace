@@ -29,8 +29,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd -P)"
 
 # Resolved, because `n` resolves its own root with `pwd -P` and compares $PWD
-# against it; macOS temp dirs sit behind a /var -> /private/var symlink.
-WORK=$(cd "$(mktemp -d -t env-which-XXXXXX)" && pwd -P)
+# against it; macOS temp dirs sit behind a /var -> /private/var symlink. Each
+# step stops on failure, before the trap is set: inside `cd "$(mktemp ...)"` a
+# failed mktemp would become the current directory, because `cd ""` succeeds.
+WORK=$(mktemp -d -t env-which-XXXXXX) || exit 1
+WORK=$(cd "$WORK" && pwd -P) || exit 1
 trap 'rm -rf "$WORK"' EXIT
 
 failures=0

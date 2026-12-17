@@ -4,7 +4,7 @@ This file covers what is specific to `newspack-block-theme`. Shared conventions 
 
 ## Overview
 
-`newspack-block-theme` is a WordPress block theme. Templates, template parts, and patterns are HTML files in `templates/`, `parts/`, and `patterns/` respectively. Global styles, layout, typography, and color are controlled via `theme.json`. Eleven style variations exist in `styles/`, `01-theme-alt.json` to `11-nocturne-alt.json`.
+`newspack-block-theme` is a WordPress block theme. Templates, template parts, and patterns are HTML files in `templates/`, `parts/`, and `patterns/` respectively. Global styles, layout, typography, and color are controlled via `theme.json`. Five style variations exist in `styles/`, `01-arc.json` to `05-nocturne.json`, beside the default style in `theme.json`. They share the content and wide widths set in `theme.json`, so a variation sets a layout only to depart from them.
 
 ## Global styles conventions
 
@@ -14,7 +14,7 @@ WordPress core resolves global styles with `WP_Theme_JSON::convert_variables_to_
 
 ## Blocks
 
-Do not add new blocks to this repo. New blocks should be added to `newspack-plugin` (most cases) or `newspack-blocks`. The existing `includes/blocks/subtitle-block/` is the only block that belongs here as it is tightly coupled to theme-level post metadata.
+Do not add new blocks to this repo. New blocks should be added to `newspack-plugin` (most cases) or `newspack-content-blocks`. The existing `includes/blocks/subtitle-block/` is the only block that belongs here as it is tightly coupled to theme-level post metadata.
 
 ## Gotchas
 

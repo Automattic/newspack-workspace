@@ -7,6 +7,7 @@ import { useSidebar } from 'fumadocs-ui/layouts/notebook/slots/sidebar';
 import { Button } from '@/components/ui/button';
 import { MenuIcon, SiteHeader } from '@/components/site/site-header';
 import type { ThemeToggleHandler } from '@/components/site/theme-toggle';
+import { SEARCH } from '@/lib/site';
 import { DrawerSearch } from './drawer-search';
 
 export function SearchButton() {
@@ -44,10 +45,11 @@ function DocsMenuButton() {
 
 /**
  * The site header with the docs search: the Search button opens the Fumadocs search dialog,
- * and the mobile Sheet searches inline. With `docs`, the menu button opens the Fumadocs docs
- * drawer instead of the Sheet, and the header leaves the skip link to the docs layout. Render it
- * inside a Fumadocs `RootProvider`, and with `docs` inside the notebook `DocsLayout`.
- * `wordmarkLink`, `onThemeToggle` and `skipTo` work as on `SiteHeader`.
+ * and the mobile Sheet searches inline; with `SEARCH` off in `site.ts` it has neither. With
+ * `docs`, the menu button opens the Fumadocs docs drawer instead of the Sheet, and the header
+ * leaves the skip link to the docs layout. Render it inside a Fumadocs `RootProvider`, and with
+ * `docs` inside the notebook `DocsLayout`. `wordmarkLink`, `onThemeToggle` and `skipTo` work as
+ * on `SiteHeader`.
  */
 export function DocsSiteHeader( {
 	pathname,
@@ -71,8 +73,8 @@ export function DocsSiteHeader( {
 			wordmarkLink={ wordmarkLink }
 			onThemeToggle={ onThemeToggle }
 			skipTo={ docs ? false : skipTo }
-			search={ <SearchButton /> }
-			drawerSearch={ ( close ) => <DrawerSearch onNavigate={ close } /> }
+			search={ SEARCH ? <SearchButton /> : undefined }
+			drawerSearch={ SEARCH ? ( close ) => <DrawerSearch onNavigate={ close } /> : undefined }
 			menuButton={ docs ? <DocsMenuButton /> : undefined }
 			className={ docs ? '[grid-area:1/1/2/-1] [contain:inline-size]' : undefined }
 		/>

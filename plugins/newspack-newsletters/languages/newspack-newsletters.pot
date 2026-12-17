@@ -106,8 +106,8 @@ msgstr ""
 #: includes/admin/pages/class-layouts-list-page.php:92
 #: includes/admin/pages/class-newsletters-list-page.php:102
 #: includes/admin/pages/class-settings-page.php:59
-#: includes/class-newspack-newsletters-subscription.php:1443
-#: includes/class-newspack-newsletters-subscription.php:1464
+#: includes/class-newspack-newsletters-subscription.php:1418
+#: includes/class-newspack-newsletters-subscription.php:1431
 msgid "Newsletters"
 msgstr ""
 
@@ -468,7 +468,7 @@ msgstr ""
 
 #: includes/class-newspack-newsletters-contacts.php:442
 #: includes/class-newspack-newsletters-contacts.php:477
-#: includes/class-newspack-newsletters-subscription.php:1123
+#: includes/class-newspack-newsletters-subscription.php:1098
 msgid "Not supported for this provider"
 msgstr ""
 
@@ -843,9 +843,9 @@ msgstr ""
 
 #: includes/class-newspack-newsletters-settings.php:512
 #: includes/class-newspack-newsletters-settings.php:518
-#: includes/class-newspack-newsletters-subscription.php:1280
-#: includes/class-newspack-newsletters-subscription.php:1381
-#: includes/class-newspack-newsletters-subscription.php:1384
+#: includes/class-newspack-newsletters-subscription.php:1255
+#: includes/class-newspack-newsletters-subscription.php:1356
+#: includes/class-newspack-newsletters-subscription.php:1359
 msgid "Invalid request."
 msgstr ""
 
@@ -891,7 +891,7 @@ msgstr ""
 
 #: includes/class-newspack-newsletters-subscription.php:668
 #: includes/class-newspack-newsletters-subscription.php:708
-#: includes/class-newspack-newsletters-subscription.php:806
+#: includes/class-newspack-newsletters-subscription.php:781
 msgid "Provider is not set."
 msgstr ""
 
@@ -901,73 +901,73 @@ msgstr ""
 msgid "Invalid list configuration."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:801
+#: includes/class-newspack-newsletters-subscription.php:776
 msgid "Missing email address."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:810
+#: includes/class-newspack-newsletters-subscription.php:785
 msgid "Provider does not handle the contact-exists check."
 msgstr ""
 
 #. translators: %s: User display name.
-#: includes/class-newspack-newsletters-subscription.php:1312
+#: includes/class-newspack-newsletters-subscription.php:1287
 #, php-format
 msgid "Hello, %s!"
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1313
+#: includes/class-newspack-newsletters-subscription.php:1288
 msgid "Verify your email address by visiting the following address:"
 msgstr ""
 
 #. translators: %s Site title.
-#: includes/class-newspack-newsletters-subscription.php:1330
+#: includes/class-newspack-newsletters-subscription.php:1305
 #, php-format
 msgid "[%s] Verify your email"
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1363
+#: includes/class-newspack-newsletters-subscription.php:1338
 msgid "Check your email address for a verification link."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1376
+#: includes/class-newspack-newsletters-subscription.php:1351
 msgid "You're not logged in."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1391
+#: includes/class-newspack-newsletters-subscription.php:1366
 msgid "Your email has been verified."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1525
+#: includes/class-newspack-newsletters-subscription.php:1492
 msgid "Please verify your email address before managing your newsletters subscriptions."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1529
+#: includes/class-newspack-newsletters-subscription.php:1496
 msgid "Verify Email"
 msgstr ""
 
 #. translators: %s: Error message.
-#: includes/class-newspack-newsletters-subscription.php:1550
+#: includes/class-newspack-newsletters-subscription.php:1517
 #, php-format
 msgid "Error while attempting to subscribe: %s"
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1558
+#: includes/class-newspack-newsletters-subscription.php:1525
 msgid "Manage your newsletter preferences."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1592
+#: includes/class-newspack-newsletters-subscription.php:1559
 msgid "Update subscriptions"
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1617
+#: includes/class-newspack-newsletters-subscription.php:1584
 msgid "You must be logged in and verified to update your subscriptions."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1646
+#: includes/class-newspack-newsletters-subscription.php:1613
 msgid "You must select newsletters to update."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1648
+#: includes/class-newspack-newsletters-subscription.php:1615
 msgid "Your subscriptions were updated."
 msgstr ""
 
