@@ -463,7 +463,7 @@ check "the escalation commit carries release's copy back" 1 \
 BODY=$(grep -l 'into `main`' "$R"/state/body-*.md | head -1)
 check "the body lists the marker file" 1 "$(grep -c 'wizard/index.js`: conflict markers' "$BODY")"
 check "the body names the side that deleted it" 1 "$(grep -c 'legacy.js`: `main` deleted it and `release` changed it' "$BODY")"
-check "and says how to keep the deletion" 1 "$(grep -c 'git rm packages/components/src/legacy.js` keeps the deletion' "$BODY")"
+check "and says how to keep the deletion" 1 "$(grep -c 'git --literal-pathspecs rm -- packages/components/src/legacy.js` keeps the deletion' "$BODY")"
 check "and explains what a structural conflict is" 1 "$(grep -c 'structural conflicts' "$BODY")"
 check "CI is still expected red: the wizard has markers" 1 "$(grep -c 'will be red' "$BODY")"
 
@@ -479,7 +479,7 @@ check "the escalation commit keeps main's copy" 1 \
   "$(git -C "$R/work" show "origin/$MB:packages/components/src/legacy.js" | grep -c '// main')"
 BODY=$(grep -l 'into `main`' "$R"/state/body-*.md | head -1)
 check "the body says release deleted it" 1 "$(grep -c 'legacy.js`: `release` deleted it and `main` changed it' "$BODY")"
-check "and how to take the deletion" 1 "$(grep -c 'git rm packages/components/src/legacy.js` takes the deletion' "$BODY")"
+check "and how to take the deletion" 1 "$(grep -c 'git --literal-pathspecs rm -- packages/components/src/legacy.js` takes the deletion' "$BODY")"
 
 # ---------------------------------------------------------------------------
 echo "case: a binary conflict says which copy was kept"
@@ -489,7 +489,19 @@ check "job fails" 1 "$(run_sut "$R")"
 BODY=$(grep -l 'into `main`' "$R"/state/body-*.md | head -1)
 check "the body names the binary file and the kept copy" 1 \
   "$(grep -c 'strings.mo`: changed on both sides with no markers (likely binary); `main`.s copy is staged' "$BODY")"
-check "and how to take release's" 1 "$(grep -c 'git checkout release -- plugins/newspack-plugin/strings.mo' "$BODY")"
+# Run the printed command the way a resolver would, from a clone whose local
+# `release` is behind: the copy it stages has to be the one this merge used.
+CMD=$(grep -o 'git --literal-pathspecs checkout [^`]*strings.mo' "$BODY")
+check "and prints a command to take release's" 1 "$([ -n "$CMD" ] && echo 1 || echo 0)"
+(
+  cd "$R/work"
+  git checkout -q "origin/$(esc_branch "$R" main)"
+  # A local `release` left at the base commit, whose copy differs from both sides.
+  git branch -f release "$(git rev-list --max-parents=0 HEAD)"
+  eval "$CMD"
+) > /dev/null 2>&1
+check "which stages release's bytes, not a stale branch's" "release" \
+  "$(LC_ALL=C tr -d '\000' < "$R/work/plugins/newspack-plugin/strings.mo" | sed 's/^m//')"
 
 # ---------------------------------------------------------------------------
 echo "case: paths over the cap are counted, not dropped"
