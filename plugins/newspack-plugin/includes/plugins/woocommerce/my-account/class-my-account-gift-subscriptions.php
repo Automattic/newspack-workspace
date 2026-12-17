@@ -351,12 +351,13 @@ final class My_Account_Gift_Subscriptions {
 			]
 		);
 
-		if ( Gift_Subscriptions::get_refundable_amount( $subscription ) <= 0 ) {
-			/* translators: %s: first name of the person the gift is for. */
-			$cancel_text = sprintf( __( '%s won’t be able to start it.', 'newspack-plugin' ), $recipient );
+		$is_paid = Gift_Subscriptions::get_refundable_amount( $subscription ) > 0;
+		if ( $is_paid ) {
+			/* translators: 1: first name of the person the gift is for, 2: amount refunded. */
+			$cancel_text = sprintf( __( '%1$s won’t be able to start it, and you’ll get your %2$s back.', 'newspack-plugin' ), $recipient, Gift_Subscriptions::format_refund_amount( $subscription ) );
 		} else {
 			/* translators: %s: first name of the person the gift is for. */
-			$cancel_text = sprintf( __( '%s won’t be able to start it. We’ll refund your payment.', 'newspack-plugin' ), $recipient );
+			$cancel_text = sprintf( __( '%s won’t be able to start it.', 'newspack-plugin' ), $recipient );
 		}
 		Newspack_UI::generate_modal(
 			[
@@ -368,7 +369,7 @@ final class My_Account_Gift_Subscriptions {
 				'form_action'     => $subscription->get_view_order_url(),
 				'actions'         => [
 					'confirm' => [
-						'label' => __( 'Cancel gift', 'newspack-plugin' ),
+						'label' => $is_paid ? __( 'Cancel and refund', 'newspack-plugin' ) : __( 'Cancel gift', 'newspack-plugin' ),
 						'type'  => 'destructive',
 					],
 					'cancel'  => [

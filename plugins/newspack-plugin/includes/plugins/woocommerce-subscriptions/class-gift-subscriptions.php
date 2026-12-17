@@ -5181,16 +5181,31 @@ final class Gift_Subscriptions {
 		$subscription->delete_meta_data( self::META_LINK_KEY );
 		$subscription->save();
 		self::unschedule_delivery( $subscription );
+		$price   = self::format_refund_amount( $subscription );
 		$outcome = self::refund_canceled_gift( $subscription );
 		self::maybe_remove_unused_recipient_account( $recipient_id, $created, $subscription );
 		self::flush_cache();
 		$notices = [
-			'refunded'      => __( 'Gift canceled. We refunded your payment.', 'newspack-plugin' ),
-			'refund-needed' => __( 'Gift canceled. We’ll refund your payment.', 'newspack-plugin' ),
+			/* translators: %s: amount refunded. */
+			'refunded'      => sprintf( __( 'Gift canceled. We’ve refunded your %s.', 'newspack-plugin' ), $price ),
+			/* translators: %s: amount to be refunded. */
+			'refund-needed' => sprintf( __( 'Gift canceled. You’ll get your %s back.', 'newspack-plugin' ), $price ),
 			'free'          => __( 'Gift canceled.', 'newspack-plugin' ),
 		];
 		\wc_add_notice( $notices[ $outcome ], 'success' );
 		return $outcome;
+	}
+
+	/**
+	 * A gift's refundable amount as plain text in the order's currency, for reader copy.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return string
+	 */
+	public static function format_refund_amount( \WC_Subscription $subscription ): string {
+		$order    = $subscription->get_parent();
+		$currency = $order ? $order->get_currency() : '';
+		return html_entity_decode( \wp_strip_all_tags( \wc_price( self::get_refundable_amount( $subscription ), [ 'currency' => $currency ] ) ), ENT_QUOTES, 'UTF-8' );
 	}
 
 	/**

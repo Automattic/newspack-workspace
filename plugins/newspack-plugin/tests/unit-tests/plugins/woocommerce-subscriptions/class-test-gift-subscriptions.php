@@ -6321,7 +6321,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		}
 		$this->assertSame( [], Gift_Subscriptions::get_received_gifts( $this->recipient_id ) );
 		$this->assertFalse( My_Account_Gift_Subscriptions::is_listed( $gift, $this->recipient_id ) );
-		$this->assertSame( 'success', $this->get_notices()['Gift canceled. We refunded your payment.'] ?? '' );
+		$this->assertSame( 'success', $this->get_notices()[ sprintf( 'Gift canceled. We’ve refunded your %s.', html_entity_decode( wp_strip_all_tags( wc_price( 8 ) ), ENT_QUOTES, 'UTF-8' ) ) ] ?? '' );
 		$wc_mock_gateways_by_order = [];
 	}
 
@@ -6339,7 +6339,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( [], $wc_mock_refunds );
 		$this->assertSame( 1, (int) $order->get_meta( Gift_Subscriptions::ORDER_META_REFUND ) );
 		$this->assertStringContainsString( 'Refund', end( $order->data['order_notes'] ) );
-		$this->assertSame( 'success', $this->get_notices()['Gift canceled. We’ll refund your payment.'] ?? '' );
+		$this->assertSame( 'success', $this->get_notices()[ sprintf( 'Gift canceled. You’ll get your %s back.', html_entity_decode( wp_strip_all_tags( wc_price( 8 ) ), ENT_QUOTES, 'UTF-8' ) ) ] ?? '' );
 
 		$declined = $this->create_waiting_gift();
 		$wc_mock_gateways_by_order[ $declined->get_parent_id() ] = new Mock_Refundable_Gateway();
@@ -6416,7 +6416,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'value="change-recipient"', $page );
 		$this->assertStringContainsString( 'name="' . Gift_Subscriptions::FIELD_NEW_EMAIL . '"', $page );
 		$this->assertStringContainsString( 'value="cancel"', $page );
-		$this->assertStringContainsString( 'We’ll refund your payment.', $page );
+		$this->assertStringContainsString( 'you’ll get your', $page );
+		$this->assertStringContainsString( 'Cancel and refund', $page );
 
 		Gift_Subscriptions::cancel_gift( $gift, $this->giver_id );
 		$page = $render();
