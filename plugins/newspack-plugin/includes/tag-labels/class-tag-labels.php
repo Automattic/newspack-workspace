@@ -37,6 +37,22 @@ class Tag_Labels {
 	}
 
 	/**
+	 * Whether Private Tags is active and treats this tag as private.
+	 *
+	 * With the feature turned off the tag's archive works again, so the
+	 * label goes back to behaving like any public tag's.
+	 *
+	 * @param WP_Term $term Term to check.
+	 *
+	 * @return bool
+	 */
+	private static function is_private_tag( $term ) {
+		return $term instanceof \WP_Term
+			&& Private_Tags::is_enabled()
+			&& Private_Tags::is_term_private( $term );
+	}
+
+	/**
 	 * Given a term, return the flag (text) of its label and
 	 * the link to the term archive.
 	 *
@@ -54,6 +70,19 @@ class Tag_Labels {
 		// A little fancy in case someone wants to give a tag a
 		// falsy label flag.  Empty string still gets default value.
 		$term_label_flag = get_term_meta( $term->term_id, self::TAG_LABEL_FLAG_META_KEY, true );
+
+		// A private tag's archive returns 404 and its name stays off the frontend,
+		// so its label shows only text an editor chose for it, and never links.
+		if ( self::is_private_tag( $term ) ) {
+			if ( '' === $term_label_flag ) {
+				return null;
+			}
+			return [
+				'flag' => $term_label_flag,
+				'link' => '',
+			];
+		}
+
 		if ( '' === $term_label_flag ) {
 			$term_label_flag = $term->name;
 		}
@@ -194,6 +223,23 @@ class Tag_Labels {
 	}
 
 	/**
+	 * Print the sentence that explains how labels work on private tags.
+	 *
+	 * It is printed hidden on public tags too, so the form script can reveal it
+	 * when the "Private tag" box is ticked. Without Private Tags there is no box.
+	 *
+	 * @param bool $is_private Whether the tag is currently private.
+	 */
+	private static function render_private_note( $is_private ) {
+		if ( ! Private_Tags::is_enabled() ) {
+			return;
+		}
+		?>
+		<span class="newspack-label-private-note"<?php echo $is_private ? '' : ' hidden'; ?>><?php esc_html_e( 'Because this tag is private, the label shows only when Label text is filled in, and it doesn\'t link to the tag archive.', 'newspack-plugin' ); ?></span>
+		<?php
+	}
+
+	/**
 	 * Term creation fields.
 	 *
 	 * Toggle to determine if the term is a label.
@@ -212,7 +258,7 @@ class Tag_Labels {
 				value="true"
 			>
 			<p class="description" id="<?php echo esc_attr( self::TAG_LABEL_META_KEY ); ?>-description">
-				<?php echo esc_html__( 'Show this tag as a highlighted label wherever posts are displayed.', 'newspack-plugin' ); ?>
+				<?php echo esc_html__( 'Show this tag as a highlighted label wherever posts are displayed.', 'newspack-plugin' ); ?><?php self::render_private_note( false ); ?>
 			</p>
 		</div>
 		<div class="form-field newspack-label-setting term-<?php echo esc_attr( self::TAG_LABEL_FLAG_META_KEY ); ?>-wrap" style="display: none;">
@@ -248,8 +294,11 @@ class Tag_Labels {
 
 		// Read the stored flag directly so the input value survives disable→re-enable cycles —
 		// get_tag_label_for_term() returns null when has_label() is false, which would hide it.
+		// Show it even when it matches the tag's name: a blank field would delete it on the
+		// next save, and a private tag's label shows only when label text is stored.
 		$stored_flag      = get_term_meta( $term->term_id, self::TAG_LABEL_FLAG_META_KEY, true );
-		$input_label_flag = ( '' === $stored_flag || $term->name === $stored_flag ) ? '' : $stored_flag;
+		$input_label_flag = $stored_flag;
+		$is_private       = self::is_private_tag( $term );
 		?>
 		<tr class="form-field newspack-label-enable term-<?php echo esc_attr( self::TAG_LABEL_META_KEY ); ?>-wrap">
 			<th scope="row"><label for="<?php echo esc_attr( $checkbox_id ); ?>"><?php esc_html_e( 'Display as label', 'newspack-plugin' ); ?></label></th>
@@ -265,7 +314,7 @@ class Tag_Labels {
 					?>
 				>
 				<p class="description" id="<?php echo esc_attr( self::TAG_LABEL_META_KEY ); ?>-description">
-					<?php echo esc_html__( 'Show this tag as a highlighted label wherever posts are displayed.', 'newspack-plugin' ); ?>
+					<?php echo esc_html__( 'Show this tag as a highlighted label wherever posts are displayed.', 'newspack-plugin' ); ?><?php self::render_private_note( $is_private ); ?>
 				</p>
 			</td>
 		</tr>
