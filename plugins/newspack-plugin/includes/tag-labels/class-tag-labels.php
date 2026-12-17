@@ -154,8 +154,8 @@ class Tag_Labels {
 		// `.cat-links a` rule a publisher has written for categories, and
 		// per-section color overrides are common enough that tag labels would
 		// follow a palette they are not meant to follow. Each caller declares its
-		// own styling; see the `.newspack-tag-labels` rules in newspack-blocks and both
-		// themes.
+		// own styling; see the `.newspack-tag-labels` rules in newspack-content-blocks
+		// and both themes.
 		$html = self::generate_html( $labels, $links, array( 'newspack-tag-labels', 'tag-labels' ), array( 'newspack-tag-label', 'tag-label', 'flag' ), $outer_element );
 		if ( '' === $html ) {
 			return;

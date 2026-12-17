@@ -14,7 +14,7 @@ WordPress core resolves global styles with `WP_Theme_JSON::convert_variables_to_
 
 ## Blocks
 
-Do not add new blocks to this repo. New blocks should be added to `newspack-plugin` (most cases) or `newspack-blocks`. The existing `includes/blocks/subtitle-block/` is the only block that belongs here as it is tightly coupled to theme-level post metadata.
+Do not add new blocks to this repo. New blocks should be added to `newspack-plugin` (most cases) or `newspack-content-blocks`. The existing `includes/blocks/subtitle-block/` is the only block that belongs here as it is tightly coupled to theme-level post metadata.
 
 ## Gotchas
 

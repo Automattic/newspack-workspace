@@ -1,7 +1,9 @@
 /**
  * Ambient declarations for the reader-activation-form-capture entry
  * (src/reader-activation-form-capture). These globals are consumed only by
- * this unit's modules.
+ * this unit's modules, except the reCAPTCHA pre-load config
+ * (NewspackGrecaptchaCfg, Window.___grecaptcha_cfg), which the reCAPTCHA
+ * client in src/other-scripts/recaptcha uses too.
  *
  * Global script file — no top-level imports; use inline import() types only.
  */

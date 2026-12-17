@@ -133,6 +133,27 @@ function renderV2Widget( form: HTMLFormElement, onSuccess: ( () => void ) | null
 }
 
 /**
+ * Run a callback once the reCAPTCHA API is ready.
+ *
+ * A consent tool can hold back Google's API script and add it to the page after this one has run,
+ * so grecaptcha may not exist yet. In that case, queue the callback through Google's documented pre-load
+ * hook: the API script runs every callback in window.___grecaptcha_cfg.fns once it loads.
+ *
+ * @see https://developers.google.com/recaptcha/docs/loading
+ *
+ * @param callback Called when the reCAPTCHA API is ready.
+ */
+function whenGrecaptchaReady( callback: () => void ) {
+	if ( typeof grecaptcha !== 'undefined' ) {
+		grecaptcha.ready( callback );
+		return;
+	}
+	window.___grecaptcha_cfg = window.___grecaptcha_cfg || {};
+	window.___grecaptcha_cfg.fns = window.___grecaptcha_cfg.fns || [];
+	window.___grecaptcha_cfg.fns.push( callback );
+}
+
+/**
  * Render reCAPTCHA elements.
  *
  * @param forms     Array of form elements to render reCAPTCHA on.
@@ -141,9 +162,10 @@ function renderV2Widget( form: HTMLFormElement, onSuccess: ( () => void ) | null
  */
 function render( forms: HTMLFormElement[] = [], onSuccess: ( () => void ) | null = null, onError: ( ( message: string ) => void ) | null = null ) {
 	// In case some other file calls this function before the reCAPTCHA API is ready.
-	if ( ! grecaptcha ) {
-		// domReady defers until the API script has loaded, so grecaptcha is defined by then.
-		return domReady( () => grecaptcha!.ready( () => render( forms, onSuccess, onError ) ) );
+	// typeof, because reading an undeclared global throws a ReferenceError.
+	// A defined grecaptcha can still be the loader's stub, which has only ready() until the rest of the library arrives.
+	if ( typeof grecaptcha === 'undefined' || typeof grecaptcha.render !== 'function' ) {
+		return domReady( () => whenGrecaptchaReady( () => render( forms, onSuccess, onError ) ) );
 	}
 
 	const formsToHandle = forms.length
@@ -168,5 +190,5 @@ function render( forms: HTMLFormElement[] = [], onSuccess: ( () => void ) | null
  * Invoke only after reCAPTCHA API is ready.
  */
 domReady( function () {
-	grecaptcha!.ready( render );
+	whenGrecaptchaReady( () => render() );
 } );

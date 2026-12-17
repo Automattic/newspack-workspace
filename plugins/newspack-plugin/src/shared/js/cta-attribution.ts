@@ -19,9 +19,9 @@
  * and is then dropped.
  *
  * ── Storage contract ────────────────────────────────────────────────────────────
- * The reading half is DUPLICATED in newspack-blocks (`src/shared/js/cta-attribution.js`)
- * for as long as that plugin ships, and either plugin's copy can be the one replaying.
- * There is no shared JS package between them. Change one, change the other.
+ * A site that still has the retired newspack-blocks plugin active reads these records with
+ * that plugin's own copy of this code, frozen at 4.38.0. Any change to the contract needs
+ * a new `SCHEMA`, so that copy ignores the record instead of misreading it.
  *
  *   sessionStorage[ 'newspack_cta_attribution' ] = JSON.stringify( {
  *     v:    1,                   // SCHEMA — reject records written by a drifted shape
@@ -39,16 +39,15 @@
  * Last touch wins: a second CTA click overwrites the first.
  */
 
-/** Storage key. Shared with newspack-blocks' copy of the reader. */
+/** Storage key. The reader in newspack-blocks 4.38.0 uses the same one. */
 export const STORAGE_KEY = 'newspack_cta_attribution';
 
 /**
- * Storage-record schema version. The contract is duplicated across newspack-plugin and
- * newspack-blocks (no shared JS package), so a mismatch is a real failure mode if the
- * two ever drift — one side bumps TTL or the record shape, the other silently honors a
- * stale record. Stamping the version and checking it on read makes drift fail safe: a
- * record from a different version is ignored rather than trusted. Bump on any change to
- * the record fields, the TTL semantics, or the storage key. (dkoo review, #575.)
+ * Storage-record schema version. The reader can be older than the writer: newspack-blocks
+ * 4.38.0 has its own copy, which can't be updated. Stamping the version and checking it on
+ * read makes a mismatch fail safe: a record from a different version is ignored rather than
+ * trusted. Bump on any change to the record fields, the TTL semantics, or the storage key.
+ * (dkoo review, #575.)
  */
 export const SCHEMA = 1;
 
@@ -57,7 +56,7 @@ export const SCHEMA = 1;
  *
  * Session-scoped AND time-bounded (product decision, NPPD-1887): a reader who clicks
  * the CTA, wanders off, and converts two hours later in the same tab gets no credit.
- * Kept in sync with the same constant in newspack-blocks.
+ * newspack-blocks 4.38.0 uses the same value, so changing it here needs a new `SCHEMA`.
  */
 export const TTL_MS = 30 * 60 * 1000;
 

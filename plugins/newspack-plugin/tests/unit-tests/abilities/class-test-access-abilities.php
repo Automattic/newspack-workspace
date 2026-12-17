@@ -9,6 +9,7 @@ namespace Newspack\Tests\Unit\Abilities;
 
 use Newspack\Abilities\Audit_Log;
 use Newspack\Abilities\Registry;
+use Newspack\Complimentary_Access;
 use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Settings;
 
@@ -145,6 +146,8 @@ class Test_Access_Abilities extends \WP_UnitTestCase {
 			]
 		);
 		$this->assertTrue( $removed['removed'] );
+		// The group keeps a record of the removal even with no reason given.
+		$this->assertStringStartsWith( 'Removed user #' . $new_member_id, end( $own_group->data['order_notes'] ) );
 
 		$row = Audit_Log::get_rows( [ 'outcome' => 'ok' ], 1 )[0];
 		$this->assertSame( $owner_id, (int) $row['actor_user_id'] );
@@ -301,5 +304,87 @@ class Test_Access_Abilities extends \WP_UnitTestCase {
 			]
 		);
 		$this->assertSame( [ 'product_id' ], $grant->get_error_data()['missing'] );
+	}
+
+	/**
+	 * A subscription product the product mock can load.
+	 *
+	 * @param string $status        Post status.
+	 * @param bool   $complimentary Whether it is flagged complimentary.
+	 */
+	private function product( string $status, bool $complimentary ): int {
+		global $products_database;
+		$product_id = self::factory()->post->create(
+			[
+				'post_type'   => 'product',
+				'post_status' => $status,
+			]
+		);
+		if ( $complimentary ) {
+			update_post_meta( $product_id, Complimentary_Access::META_KEY, 'yes' );
+		}
+		$products_database[ $product_id ] = new \WC_Product(
+			[
+				'id'     => $product_id,
+				'name'   => 'Product ' . $product_id,
+				'type'   => 'subscription',
+				'status' => $status,
+				'meta'   => $complimentary ? [ Complimentary_Access::META_KEY => 'yes' ] : [],
+			]
+		);
+		return $product_id;
+	}
+
+	/**
+	 * The complimentary product list holds what a grant would accept: a
+	 * flagged, published product, never a draft or an unflagged one.
+	 */
+	public function test_complimentary_products_are_the_ones_a_grant_accepts() {
+		$grantable = $this->product( 'publish', true );
+		$this->product( 'draft', true );
+		$this->product( 'publish', false );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
+		$listed = $this->call( 'newspack/list-complimentary-products', [] );
+
+		$this->assertSame(
+			[
+				[
+					'product_id' => $grantable,
+					'name'       => 'Product ' . $grantable,
+				],
+			],
+			$listed['products']
+		);
+		$this->assertTrue( $listed['complete'] );
+	}
+
+	/**
+	 * Revoking complimentary access writes the reason staff gave into the
+	 * subscription's cancellation note.
+	 */
+	public function test_a_revoke_records_its_reason_on_the_subscription() {
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id' => $this->reader(),
+				'status'      => 'active',
+				'meta'        => [ Complimentary_Access::META_KEY => 'yes' ],
+			]
+		);
+		$store_staff = self::factory()->user->create( [ 'role' => 'editor' ] );
+		get_userdata( $store_staff )->add_cap( 'manage_woocommerce' );
+		wp_set_current_user( $store_staff );
+
+		$this->call(
+			self::REVOKE,
+			[
+				'method'          => 'complimentary',
+				'subscription_id' => $subscription->get_id(),
+				'reason'          => 'Reader asked to stop.',
+			]
+		);
+
+		$this->assertSame( 'cancelled', $subscription->get_status() );
+		$this->assertStringEndsWith( 'Reason: Reader asked to stop.', end( $subscription->data['status_updates'] )['note'] );
 	}
 }

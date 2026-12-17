@@ -4,7 +4,7 @@
 # "Notify CI failure" workflow.
 #
 # The message names the failing jobs, not just the run, because CI's matrix is
-# per-package: "PHPUnit / @automattic/newspack-blocks" says which package to
+# per-package: "PHPUnit / newspack-popups" says which package to
 # look at, where "CI failed" does not.
 #
 # A failure here must never fail the workflow — the notification is the whole

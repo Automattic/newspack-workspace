@@ -553,7 +553,7 @@ jobs:
             cp "$dir"/release/*.zip "$GITHUB_WORKSPACE/branch-zips/"
           fi
       # job-index keeps the staging artifact name valid: matrix package names
-      # like `@automattic/newspack-blocks` contain characters artifacts reject.
+      # can be npm-scoped (`@scope/name`), with characters artifacts reject.
       - name: Stage built ZIPs
         uses: actions/upload-artifact@v4
         with:

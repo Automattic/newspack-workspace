@@ -42,7 +42,7 @@ function has_dark_background( $background_color ) {
  * Whichever of black or white reads better by APCA (ties to black).
  *
  * Keep in sync with: \Newspack\newspack_get_color_contrast() (newspack-plugin),
- * Newspack_Blocks::get_color_for_contrast() and getColorForContrast() in donate/utils.ts (newspack-blocks),
+ * Newspack_Blocks::get_color_for_contrast() and getColorForContrast() in donate/utils.ts (newspack-plugin),
  * newspack_get_color_contrast() (newspack-theme), getContrastColor() in contrast-color.js (packages/components)
  * and Newspack_Popups_Model::contrast_text_color() (newspack-popups).
  * The block theme's Newspack_Block_Theme\Contrast::get_text_color() makes the same pick (it leaves the property unset for unparseable input).
