@@ -616,6 +616,26 @@ class Newspack_Blocks {
 	}
 
 	/**
+	 * Whether a Donate button color is too faint for outline text on the site's dark page.
+	 *
+	 * Uses the bar of the block theme's Outline button guard: APCA Lc 45 on the dark base color.
+	 *
+	 * @param string $color The button color.
+	 * @return bool
+	 */
+	public static function donate_outline_fades_in_dark( $color ): bool {
+		if ( ! class_exists( '\Newspack\Dark_Mode' ) || ! \Newspack\Dark_Mode::is_enabled() ) {
+			return false;
+		}
+		$base = \Newspack\Dark_Mode::get_palette()['base'] ?? '';
+		if ( null === self::parse_hex_channels( $base ) || null === self::parse_hex_channels( $color ) ) {
+			return false;
+		}
+
+		return abs( self::get_apca_contrast( self::get_apca_luminance( $base ), self::get_apca_luminance( $color ) ) ) < 45;
+	}
+
+	/**
 	 * Parse a hex color into its 0-255 channels.
 	 *
 	 * Accepts #RGB, #RRGGBB and #RRGGBBAA (the alpha pair is stripped), with or

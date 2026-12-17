@@ -876,20 +876,38 @@ function get_block_button_styles( $attrs = [] ) {
 	$style = '';
 
 	if ( ! is_button_text_default( $attrs ) ) {
-		$text_color = sanitize_button_color( $attrs['textColor'] );
+		$text_color = get_button_color( $attrs['textColor'], $attrs['textColorName'] );
 		if ( $text_color ) {
 			$style .= 'color: ' . $text_color . ';';
 		}
 	}
 
 	if ( ! is_button_background_default( $attrs ) ) {
-		$background_color = sanitize_button_color( $attrs['backgroundColor'] );
+		$background_color = get_button_color( $attrs['backgroundColor'], $attrs['backgroundColorName'] );
 		if ( $background_color ) {
 			$style .= 'background-color: ' . $background_color . ';';
 			$style .= '--newspack-newsletters-subscribe-button-bg: ' . $background_color . ';';
 		}
 	}
 	return $style;
+}
+
+/**
+ * The CSS value of a button color attribute.
+ *
+ * On a block theme a palette color is written as its preset variable, so it
+ * follows the palette, as the theme's dark mode does, instead of keeping the
+ * value it had when it was picked.
+ *
+ * @param mixed  $color The color value.
+ * @param string $name  The palette slug, or an empty string for a custom color.
+ * @return string The color, or an empty string if it is not a plain CSS color.
+ */
+function get_button_color( $color, $name ) {
+	if ( wp_is_block_theme() && is_string( $name ) && preg_match( '/^[a-z0-9-]+$/', $name ) ) {
+		return 'var(--wp--preset--color--' . $name . ')';
+	}
+	return sanitize_button_color( $color );
 }
 
 /**
