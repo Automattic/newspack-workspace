@@ -12,12 +12,6 @@
 		"toggle"
 	],
 	"textdomain": "newspack-plugin",
-	"attributes": {
-		"className": {
-			"type": "string",
-			"default": ""
-		}
-	},
 	"supports": {
 		"anchor": true,
 		"align": false,
