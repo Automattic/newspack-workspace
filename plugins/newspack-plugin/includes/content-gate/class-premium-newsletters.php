@@ -1366,7 +1366,6 @@ class Premium_Newsletters {
 		$lists_to_add    = [];
 		$lists_to_remove = [];
 		$auto_added      = [];
-		$keeps_lists     = null;
 		if ( $can_add_lists ) {
 			self::maybe_seed_reader( (int) $user_id );
 			$auto_added = self::get_auto_added_lists( (int) $user_id );
@@ -1390,8 +1389,7 @@ class Premium_Newsletters {
 
 		foreach ( $restricted_lists as $list_id ) {
 			if ( Content_Restriction_Control::is_post_restricted( false, $list_id, $user_id ) ) {
-				$keeps_lists = $keeps_lists ?? self::has_on_hold_subscription( (int) $user_id );
-				if ( ! $keeps_lists ) {
+				if ( ! self::is_kept_by_on_hold_subscription( (int) $list_id, (int) $user_id ) ) {
 					$lists_to_remove[] = $list_id;
 				}
 			} elseif (
@@ -1700,32 +1698,49 @@ class Premium_Newsletters {
 	}
 
 	/**
-	 * Whether the reader holds a subscription that is on hold: their own, one
-	 * gifted to them, or a group subscription they belong to.
+	 * Whether a reader the list restricts would have it with their on-hold
+	 * subscriptions active: their own, one gifted to them, or a group subscription
+	 * they belong to.
 	 *
-	 * An on-hold subscription can still come back, so a reader who holds one keeps
-	 * their premium lists until it is cancelled or expires. That covers a gate
-	 * without payment-recovery grace too. Any on-hold subscription counts, not only
-	 * one granting the list: on-hold always ends, so at worst a removal waits.
+	 * An on-hold subscription can still come back, so the reader keeps a list it
+	 * grants until the subscription is cancelled or expires. The gate decides which
+	 * subscription grants the list, even one without payment-recovery grace.
 	 *
+	 * @param int $list_id List post ID.
 	 * @param int $user_id Reader.
 	 *
 	 * @return bool
 	 */
-	public static function has_on_hold_subscription( int $user_id ): bool {
+	public static function is_kept_by_on_hold_subscription( int $list_id, int $user_id ): bool {
 		if ( ! function_exists( 'wcs_get_users_subscriptions' ) ) {
 			return false;
 		}
+		$on_hold_ids = [];
 		$subscriptions = array_merge(
 			array_values( wcs_get_users_subscriptions( $user_id ) ),
 			Group_Subscription::get_group_subscriptions_for_user( $user_id )
 		);
 		foreach ( $subscriptions as $subscription ) {
 			if ( $subscription && $subscription->has_status( 'on-hold' ) ) {
-				return true;
+				$on_hold_ids[] = (int) $subscription->get_id();
 			}
 		}
-		return false;
+		if ( empty( $on_hold_ids ) ) {
+			return false;
+		}
+		$counts_as_active = function ( $has_status, $order, $status ) use ( $on_hold_ids ) {
+			return $has_status || ( in_array( (int) $order->get_id(), $on_hold_ids, true ) && in_array( 'active', (array) $status, true ) );
+		};
+		add_filter( 'woocommerce_order_has_status', $counts_as_active, 10, 3 );
+		try {
+			return Content_Restriction_Control::with_gate_resolution_isolated(
+				function () use ( $list_id, $user_id ) {
+					return ! Content_Restriction_Control::is_post_restricted( false, $list_id, $user_id );
+				}
+			);
+		} finally {
+			remove_filter( 'woocommerce_order_has_status', $counts_as_active, 10 );
+		}
 	}
 
 	/**

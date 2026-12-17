@@ -4352,6 +4352,34 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Only an on-hold subscription that grants the list keeps the reader on it.
+	 */
+	public function test_on_hold_subscription_for_another_product_does_not_keep_lists() {
+		global $subscriptions_database;
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$list_id = $this->create_gated_list();
+		$user_id = $this->create_reader( true );
+		$email   = get_userdata( $user_id )->user_email;
+		$this->run_access_check( $user_id );
+		\Newspack_Newsletters_Subscription::$contact_lists[ $email ] = [ 'newspack-' . $list_id ];
+		$granting_subscription = reset( $subscriptions_database );
+		wcs_create_subscription(
+			[
+				'customer_id' => $user_id,
+				'status'      => 'on-hold',
+				'products'    => [ 999 ],
+			]
+		);
+
+		$granting_subscription->update_status( 'cancelled' );
+		$this->reset_restriction_cache();
+		\Newspack_Newsletters_Contacts::reset_calls();
+		$this->run_access_check( $user_id );
+
+		$this->assertSame( [ 'newspack-' . $list_id ], $this->get_list_calls_for( $email )[0]['lists_to_remove'] );
+	}
+
+	/**
 	 * A failed ESP call adds nothing, so the next check tries again.
 	 */
 	public function test_failed_sign_up_is_retried() {
