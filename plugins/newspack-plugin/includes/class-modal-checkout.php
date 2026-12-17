@@ -3534,9 +3534,10 @@ final class Modal_Checkout {
 		}
 
 		/**
-		 * Prevents forcing the WooCommerce base location as the default
-		 * customer address in modal checkout. Use if you need standard
-		 * geolocation behavior.
+		 * Prevents forcing the WooCommerce base location as the default customer
+		 * address in modal checkout. Also keeps the base out of a submitted
+		 * checkout whose saved country is missing or unrecognized. Use if you need
+		 * standard geolocation behavior.
 		 *
 		 * @constant NEWSPACK_PREVENT_FORCE_BASE_DEFAULT_CUSTOMER_ADDRESS
 		 * @type     bool
@@ -3562,11 +3563,11 @@ final class Modal_Checkout {
 	 * Give the session customer a country WooCommerce accepts when a modal
 	 * checkout is submitted from a form that has no country field.
 	 *
-	 * Since WooCommerce 11.3.1, a checkout that posts no country falls back to
-	 * the customer's stored one, and is refused when that is missing or isn't
-	 * a country code. Without the field, the reader can't fix it. Any code can
-	 * remove the field, so this looks at what was posted rather than at the
-	 * configured billing fields.
+	 * Since WooCommerce 11.3.1, a checkout that posts no country is refused
+	 * when the customer's stored country is missing or isn't a country code.
+	 * Without the field, the reader can't fix it. Any code can remove the
+	 * field, so this looks at what was posted rather than at the configured
+	 * billing fields.
 	 *
 	 * Imported reader data can store a code in the wrong case, or a country's
 	 * name instead of its code, so either becomes the code. A name matches
@@ -3575,6 +3576,10 @@ final class Modal_Checkout {
 	 * NEWSPACK_PREVENT_FORCE_BASE_DEFAULT_CUSTOMER_ADDRESS constant is set, or
 	 * the store doesn't sell to its own base country and WooCommerce would
 	 * refuse that too.
+	 *
+	 * A country WooCommerce knows but the store doesn't sell to is kept, and
+	 * WooCommerce refuses the order. The store base in its place would let the
+	 * reader buy from a country the store has ruled out.
 	 *
 	 * Only the session customer changes, never the reader's account.
 	 *
@@ -3614,9 +3619,9 @@ final class Modal_Checkout {
 	}
 
 	/**
-	 * The code of the country WooCommerce gives this name. Case and spaces
-	 * don't count, nor does the code WooCommerce adds after some names, as in
-	 * "United States (US)".
+	 * The code of the country WooCommerce gives this name. Case and surrounding
+	 * spaces don't count, nor does the code WooCommerce adds after some names,
+	 * as in "United States (US)".
 	 *
 	 * @param string $name      A country name.
 	 * @param array  $countries Country names keyed by code, as WooCommerce lists them.
