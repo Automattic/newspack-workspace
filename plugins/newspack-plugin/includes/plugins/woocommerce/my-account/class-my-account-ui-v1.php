@@ -1801,8 +1801,8 @@ class My_Account_UI_V1 {
 
 	/**
 	 * The status modifier for an order or subscription status: success for settled
-	 * states, warning for failed and pending-payment ones, error for cancelled and
-	 * expired ones, neutral for the rest.
+	 * states, warning for failed and pending-payment ones, error for cancelled,
+	 * expired and refunded ones, neutral for the rest.
 	 *
 	 * @param string $status Order or subscription status, without the `wc-` prefix.
 	 * @return string The `newspack-ui__status` modifier, or an empty string for neutral.
@@ -1815,7 +1815,7 @@ class My_Account_UI_V1 {
 		if ( in_array( $status, [ 'failed', 'pending' ], true ) ) {
 			return 'warning';
 		}
-		if ( in_array( $status, [ 'cancelled', 'expired' ], true ) ) {
+		if ( in_array( $status, [ 'cancelled', 'expired', 'refunded' ], true ) ) {
 			return 'error';
 		}
 		return '';
@@ -1825,8 +1825,8 @@ class My_Account_UI_V1 {
 	 * The icon that marks an order or subscription status: a tick for settled
 	 * states, a crossed circle for ended ones, the warning notice's triangle for
 	 * a failed payment, and a clock or part-filled circle for states still in
-	 * progress. A refund takes the settled tick; it stays neutral because the
-	 * modifier gives it no color.
+	 * progress. A refund takes the settled tick, in the error color its modifier
+	 * gives it.
 	 *
 	 * @param string $status Order or subscription status, without the `wc-` prefix.
 	 * @return string A `Newspack_UI_Icons` icon name.
