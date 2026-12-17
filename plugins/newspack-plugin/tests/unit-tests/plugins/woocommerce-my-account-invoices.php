@@ -209,6 +209,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 				'date_paid'           => array_key_exists( 'date_paid', $data ) ? $data['date_paid'] : $data['date'],
 				'date_created'        => $data['date'],
 				'total_refunded'      => $data['total_refunded'] ?? 0,
+				'total_tax'           => $data['total_tax'] ?? 0,
 				'refunded_items'      => $data['refunded_items'] ?? [],
 				'refunded_item_taxes' => $data['refunded_item_taxes'] ?? [],
 				'meta'                => $data['meta'] ?? [],
@@ -2003,6 +2004,33 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		$html = My_Account_Invoices::render_invoice( $order );
 		$this->assertStringContainsString( '$10.00 paid on', $html );
 		$this->assertStringNotContainsString( '<del>', $html );
+	}
+
+	/**
+	 * On a site displaying prices with tax included, a refunded invoice's total still
+	 * states the tax it includes, as WooCommerce's own total row does.
+	 */
+	public function test_refunded_invoice_total_keeps_the_included_tax() {
+		update_option( 'woocommerce_tax_display_cart', 'incl' );
+		$order  = $this->create_invoice_order(
+			[
+				'order_total' => [
+					'label' => 'Total:',
+					'value' => '<del>$10.00</del> <ins>$6.00</ins>',
+				],
+			],
+			[
+				'total'          => 10,
+				'total_tax'      => 2,
+				'total_refunded' => 4,
+			]
+		);
+		$totals = My_Account_Invoices::get_invoice_totals( $order );
+		$this->assertSame( '$10.00 <small class="includes_tax">(includes $2.00 Tax)</small>', $totals['order_total']['value'] );
+
+		update_option( 'woocommerce_tax_display_cart', 'excl' );
+		$totals = My_Account_Invoices::get_invoice_totals( $order );
+		$this->assertSame( '$10.00', $totals['order_total']['value'] );
 	}
 
 	/**

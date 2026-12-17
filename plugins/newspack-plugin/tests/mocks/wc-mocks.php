@@ -1425,17 +1425,22 @@ class WC_Order {
 	}
 	/**
 	 * Like the real method, strike the total through and follow it with what's left
-	 * once anything was refunded, unless asked not to.
+	 * once anything was refunded, unless asked not to, and state the tax a total
+	 * includes when tax is displayed inclusively.
 	 *
-	 * @param string $tax_display      Unused.
+	 * @param string $tax_display      `incl` to state the tax included.
 	 * @param bool   $display_refunded Whether to show refunds.
 	 */
 	public function get_formatted_order_total( $tax_display = '', $display_refunded = true ) {
 		$total = '$' . number_format( (float) $this->get_total(), 2 );
+		$tax   = 'incl' === $tax_display && $this->get_total_tax() > 0 ? ' <small class="includes_tax">(includes $' . number_format( $this->get_total_tax(), 2 ) . ' Tax)</small>' : '';
 		if ( $display_refunded && $this->get_total_refunded() > 0 ) {
-			return '<del>' . $total . '</del> <ins>$' . number_format( (float) $this->get_total() - $this->get_total_refunded(), 2 ) . '</ins>';
+			return '<del>' . $total . '</del> <ins>$' . number_format( (float) $this->get_total() - $this->get_total_refunded(), 2 ) . $tax . '</ins>';
 		}
-		return $total;
+		return $total . $tax;
+	}
+	public function get_total_tax() {
+		return (float) ( $this->data['total_tax'] ?? 0 );
 	}
 	/**
 	 * The order's refunds, newest first, from the mock DB.

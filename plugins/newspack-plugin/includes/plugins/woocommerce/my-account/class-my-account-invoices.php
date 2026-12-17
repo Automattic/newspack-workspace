@@ -1587,7 +1587,7 @@ class My_Account_Invoices {
 		$totals = method_exists( $order, 'get_order_item_totals' ) ? (array) $order->get_order_item_totals() : [];
 		unset( $totals['payment_method'] );
 		if ( isset( $totals['order_total'] ) && (float) $order->get_total_refunded() > 0 ) {
-			$totals['order_total']['value'] = $order->get_formatted_order_total( '', false );
+			$totals['order_total']['value'] = $order->get_formatted_order_total( (string) \get_option( 'woocommerce_tax_display_cart' ), false );
 			$refunds                        = array_filter(
 				$totals,
 				function( $key ) {
