@@ -17,6 +17,14 @@ class Test_Tag_Labels extends WP_UnitTestCase {
 	use Private_Tags_Test_Helper;
 
 	/**
+	 * Start each test from default Private Tags settings.
+	 */
+	public function set_up() {
+		parent::set_up();
+		$this->reset_private_tags_state();
+	}
+
+	/**
 	 * Private Tags caches its settings in a static, which outlives each test.
 	 */
 	public function tear_down() {
@@ -400,6 +408,28 @@ class Test_Tag_Labels extends WP_UnitTestCase {
 			[
 				'flag' => 'internal-desk-tag',
 				'link' => get_term_link( $term->term_id ),
+			],
+			Tag_Labels::get_tag_label_for_term( $term )
+		);
+	}
+
+	/**
+	 * The archive setting alone decides: with only it on, the archive is still
+	 * hidden, so the label keeps the private-tag rule.
+	 */
+	public function test_private_tag_label_has_no_link_with_only_archives_setting_on() {
+		$this->set_private_tags_settings(
+			[
+				'all'      => false,
+				'archives' => true,
+			]
+		);
+		$term = $this->make_label_tag( 'breakingNews', true, 'BREAKING NEWS' );
+
+		self::assertSame(
+			[
+				'flag' => 'BREAKING NEWS',
+				'link' => '',
 			],
 			Tag_Labels::get_tag_label_for_term( $term )
 		);
