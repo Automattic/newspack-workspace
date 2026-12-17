@@ -1974,6 +1974,38 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A refunded payment's invoice states what was paid, not struck through, and each
+	 * refund follows the total in a row of its own.
+	 */
+	public function test_refunded_invoice_states_what_was_paid() {
+		$row   = function( $label, $value ) {
+			return [
+				'label' => $label,
+				'value' => $value,
+			];
+		};
+		$order = $this->create_invoice_order(
+			[
+				'refund_0'    => $row( 'Refund:', '-' . wc_price( 4 ) ),
+				'order_total' => $row( 'Total:', '<del>' . wc_price( 10 ) . '</del> <ins>' . wc_price( 6 ) . '</ins>' ),
+			],
+			[
+				'total'          => 10,
+				'total_refunded' => 4,
+			]
+		);
+		$totals = My_Account_Invoices::get_invoice_totals( $order );
+		$this->assertSame( '$10.00', $totals['order_total']['value'] );
+		$this->assertSame( '-' . wc_price( 4 ), $totals['refund_0']['value'] );
+		$this->assertSame( [ 'order_total', 'refund_0' ], array_keys( $totals ) );
+
+		wp_set_current_user( $this->reader_id );
+		$html = My_Account_Invoices::render_invoice( $order );
+		$this->assertStringContainsString( '$10.00 paid on', $html );
+		$this->assertStringNotContainsString( '<del>', $html );
+	}
+
+	/**
 	 * The summary line states the amount and the day it was paid.
 	 */
 	public function test_invoice_summary() {

@@ -311,6 +311,8 @@ class My_Account_UI_V1 {
 				return __DIR__ . '/templates/v1/subscription-totals-table.php';
 			case 'myaccount/related-orders.php':
 				return __DIR__ . '/templates/v1/related-orders.php';
+			case 'myaccount/orders.php':
+				return __DIR__ . '/templates/v1/orders.php';
 			case 'myaccount/group-picker.php':
 				return __DIR__ . '/templates/v1/group-picker.php';
 			case 'myaccount/group.php':
@@ -2161,7 +2163,168 @@ class My_Account_UI_V1 {
 	 * @param \WC_Order $order The order.
 	 */
 	public static function render_order_status_column( $order ): void {
-		self::render_order_status( $order, self::get_order_status_label( $order ), self::order_can_be_paid( $order ) );
+		self::render_payment_status( $order, self::order_can_be_paid( $order ) );
+	}
+
+	/**
+	 * Render the status of an order's payment row in a billing history. A refund is a row
+	 * of its own, so a refunded order's payment still reads as paid.
+	 *
+	 * @param \WC_Order $order   The order.
+	 * @param bool      $can_pay Whether to add the "Pay now" link.
+	 */
+	public static function render_payment_status( $order, bool $can_pay ): void {
+		if ( $order->has_status( 'refunded' ) ) {
+			self::render_status( 'completed', __( 'Paid', 'newspack-plugin' ) );
+			return;
+		}
+		self::render_order_status( $order, self::get_order_status_label( $order ), $can_pay );
+	}
+
+	/**
+	 * Render the amount of an order's payment row in a billing history: what was paid,
+	 * whatever was refunded since.
+	 *
+	 * @param \WC_Order $order The order.
+	 */
+	public static function render_payment_amount( $order ): void {
+		echo \wp_kses_post( $order->get_formatted_order_total( '', false ) );
+	}
+
+	/**
+	 * The rows a billing history lists for its orders: each order's payment, each refund
+	 * recorded on it, and the refund still owed on a canceled gift that couldn't be
+	 * refunded automatically. Rows are newest first; anything that isn't an order, such
+	 * as a subscription, is listed as one row.
+	 *
+	 * @param array         $items         Orders, and any other rows the list holds.
+	 * @param callable|null $get_timestamp When an item happened, as a timestamp. Defaults to the order's creation date.
+	 * @return array[] Rows, each with a `type` (`payment`, `refund` or `refund-pending`),
+	 *                 the `item` it belongs to, its `timestamp`, and for refunds the `amount`.
+	 */
+	public static function get_billing_rows( array $items, ?callable $get_timestamp = null ): array {
+		$get_timestamp = $get_timestamp ?? function( $item ) {
+			$created = $item->get_date_created();
+			return $created ? $created->getTimestamp() : 0;
+		};
+		$rows          = [];
+		foreach ( $items as $item ) {
+			if ( ! is_object( $item ) ) {
+				continue;
+			}
+			if ( $item instanceof \WC_Order && ! is_a( $item, 'WC_Subscription' ) ) {
+				$pending = self::get_pending_refund_row( $item );
+				if ( $pending ) {
+					$rows[] = $pending;
+				}
+				foreach ( method_exists( $item, 'get_refunds' ) ? (array) $item->get_refunds() : [] as $refund ) {
+					$amount = (float) $refund->get_amount();
+					if ( $amount <= 0 ) {
+						continue;
+					}
+					$date   = $refund->get_date_created();
+					$rows[] = [
+						'type'      => 'refund',
+						'item'      => $item,
+						'timestamp' => $date ? $date->getTimestamp() : (int) $get_timestamp( $item ),
+						'amount'    => $amount,
+					];
+				}
+			}
+			$rows[] = [
+				'type'      => 'payment',
+				'item'      => $item,
+				'timestamp' => (int) $get_timestamp( $item ),
+			];
+		}
+		usort(
+			$rows,
+			function( $a, $b ) {
+				return $b['timestamp'] <=> $a['timestamp'];
+			}
+		);
+		return $rows;
+	}
+
+	/**
+	 * The row for a refund a canceled gift's order still needs from the publisher, dated
+	 * when the gift was canceled, for the amount not yet refunded.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return array|null The row, or null when no refund is owed.
+	 */
+	private static function get_pending_refund_row( $order ): ?array {
+		if ( ! class_exists( Gift_Subscriptions::class ) || ! $order->get_meta( Gift_Subscriptions::ORDER_META_REFUND ) ) {
+			return null;
+		}
+		$decimals = function_exists( 'wc_get_price_decimals' ) ? (int) \wc_get_price_decimals() : 2;
+		$owed     = round( (float) $order->get_total() - (float) $order->get_total_refunded(), $decimals );
+		if ( $owed <= 0 ) {
+			return null;
+		}
+		$timestamp = 0;
+		if ( function_exists( 'wcs_get_subscriptions_for_order' ) ) {
+			foreach ( \wcs_get_subscriptions_for_order( $order, [ 'order_type' => 'parent' ] ) as $subscription ) {
+				$timestamp = Gift_Subscriptions::get_canceled_time( $subscription );
+				if ( $timestamp ) {
+					break;
+				}
+			}
+		}
+		if ( ! $timestamp ) {
+			$date      = method_exists( $order, 'get_date_modified' ) && $order->get_date_modified() ? $order->get_date_modified() : $order->get_date_created();
+			$timestamp = $date ? $date->getTimestamp() : 0;
+		}
+		return [
+			'type'      => 'refund-pending',
+			'item'      => $order,
+			'timestamp' => $timestamp,
+			'amount'    => $owed,
+		];
+	}
+
+	/**
+	 * Render the date of a refund row in a billing history.
+	 *
+	 * @param array $row A refund row, from get_billing_rows().
+	 */
+	public static function render_refund_date( array $row ): void {
+		?>
+		<time datetime="<?php echo \esc_attr( \wp_date( 'Y-m-d', $row['timestamp'] ) ); ?>"><?php echo \esc_html( \wp_date( \wc_date_format(), $row['timestamp'] ) ); ?></time>
+		<?php
+	}
+
+	/**
+	 * Render the status of a refund row in a billing history: a recorded refund stays
+	 * neutral, one still owed is a warning.
+	 *
+	 * @param array $row A refund row, from get_billing_rows().
+	 */
+	public static function render_refund_status( array $row ): void {
+		if ( 'refund-pending' === $row['type'] ) {
+			self::print_status( 'warning', 'pending', __( 'Refund pending', 'newspack-plugin' ) );
+			return;
+		}
+		self::print_status( self::get_status_modifier( 'refunded' ), self::get_status_icon( 'refunded' ), __( 'Refunded', 'newspack-plugin' ) );
+	}
+
+	/**
+	 * Render the amount of a refund row in a billing history as a negative amount, with
+	 * text that tells screen reader users it is a refund.
+	 *
+	 * @param array $row A refund row, from get_billing_rows().
+	 */
+	public static function render_refund_amount( array $row ): void {
+		$price = \wc_price( $row['amount'], [ 'currency' => $row['item']->get_currency() ] );
+		$text  = html_entity_decode( \wp_strip_all_tags( $price ), ENT_QUOTES, 'UTF-8' );
+		$label = 'refund-pending' === $row['type']
+			/* translators: %s: the amount still to be refunded. */
+			? sprintf( __( '%s to be refunded', 'newspack-plugin' ), $text )
+			/* translators: %s: the amount refunded. */
+			: sprintf( __( 'Refund of %s', 'newspack-plugin' ), $text );
+		?>
+		<span aria-hidden="true">&minus;<?php echo \wp_kses_post( $price ); ?></span><span class="screen-reader-text"><?php echo \esc_html( $label ); ?></span>
+		<?php
 	}
 
 	/**
@@ -2172,9 +2335,12 @@ class My_Account_UI_V1 {
 	 * a failed renewal whose subscription's notice carries the Pay button. Any other
 	 * order opens its order page.
 	 *
-	 * @param \WC_Order $order Order.
+	 * A refund row links where its payment's row does, and its label says which refund it is.
+	 *
+	 * @param \WC_Order $order    Order.
+	 * @param string    $row_type The row's type, from get_billing_rows(): `payment`, `refund` or `refund-pending`.
 	 */
-	public static function render_order_number_column( $order ): void {
+	public static function render_order_number_column( $order, $row_type = 'payment' ): void {
 		/* translators: %s: the order number. */
 		$number      = sprintf( _x( '#%s', 'hash before order number', 'newspack-plugin' ), $order->get_order_number() );
 		$invoice_url = My_Account_Invoices::get_row_invoice_url( $order );
@@ -2182,15 +2348,29 @@ class My_Account_UI_V1 {
 			echo \esc_html( $number );
 			return;
 		}
+		$order_number = $order->get_order_number();
 		if ( $invoice_url ) {
-			$url = $invoice_url;
-			/* translators: %s: the order number. */
-			$label = sprintf( __( 'View invoice for order number %s (opens in a new tab)', 'newspack-plugin' ), $order->get_order_number() );
+			$url    = $invoice_url;
+			$labels = [
+				/* translators: %s: the order number. */
+				'refund'         => __( 'View invoice for order number %s, refunded (opens in a new tab)', 'newspack-plugin' ),
+				/* translators: %s: the order number. */
+				'refund-pending' => __( 'View invoice for order number %s, refund pending (opens in a new tab)', 'newspack-plugin' ),
+				/* translators: %s: the order number. */
+				'payment'        => __( 'View invoice for order number %s (opens in a new tab)', 'newspack-plugin' ),
+			];
 		} else {
-			$url = $order->get_view_order_url();
-			/* translators: %s: the order number. */
-			$label = sprintf( __( 'View order number %s', 'newspack-plugin' ), $order->get_order_number() );
+			$url    = $order->get_view_order_url();
+			$labels = [
+				/* translators: %s: the order number. */
+				'refund'         => __( 'View order number %s, refunded', 'newspack-plugin' ),
+				/* translators: %s: the order number. */
+				'refund-pending' => __( 'View order number %s, refund pending', 'newspack-plugin' ),
+				/* translators: %s: the order number. */
+				'payment'        => __( 'View order number %s', 'newspack-plugin' ),
+			];
 		}
+		$label = sprintf( $labels[ $row_type ] ?? $labels['payment'], $order_number );
 		?>
 		<a href="<?php echo \esc_url( $url ); ?>"<?php echo $invoice_url ? ' target="_blank" rel="noopener"' : ''; ?> aria-label="<?php echo \esc_attr( $label ); ?>">
 			<?php echo \esc_html( $number ); ?>

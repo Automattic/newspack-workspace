@@ -1423,8 +1423,40 @@ class WC_Order {
 	public function get_billing_country() {
 		return $this->data['billing_country'] ?? '';
 	}
-	public function get_formatted_order_total() {
-		return '$' . number_format( (float) $this->get_total(), 2 );
+	/**
+	 * Like the real method, strike the total through and follow it with what's left
+	 * once anything was refunded, unless asked not to.
+	 *
+	 * @param string $tax_display      Unused.
+	 * @param bool   $display_refunded Whether to show refunds.
+	 */
+	public function get_formatted_order_total( $tax_display = '', $display_refunded = true ) {
+		$total = '$' . number_format( (float) $this->get_total(), 2 );
+		if ( $display_refunded && $this->get_total_refunded() > 0 ) {
+			return '<del>' . $total . '</del> <ins>$' . number_format( (float) $this->get_total() - $this->get_total_refunded(), 2 ) . '</ins>';
+		}
+		return $total;
+	}
+	/**
+	 * The order's refunds, newest first, from the mock DB.
+	 */
+	public function get_refunds() {
+		global $orders_database;
+		$refunds = array_values(
+			array_filter(
+				(array) $orders_database,
+				function ( $order ) {
+					return $order instanceof WC_Order_Refund && $order->get_parent_id() === (int) $this->get_id();
+				}
+			)
+		);
+		usort(
+			$refunds,
+			function ( $a, $b ) {
+				return $b->get_date_created()->getTimestamp() <=> $a->get_date_created()->getTimestamp();
+			}
+		);
+		return $refunds;
 	}
 	public function get_view_order_url() {
 		return apply_filters( 'woocommerce_get_view_order_url', $this->data['view_order_url'] ?? 'https://example.test/my-account/view-order/' . $this->get_id(), $this );
@@ -1451,6 +1483,9 @@ class WC_Order {
 	}
 	public function get_created_via() {
 		return $this->data['created_via'] ?? 'checkout';
+	}
+	public function get_item_count() {
+		return count( $this->get_items() );
 	}
 }
 
@@ -1491,6 +1526,9 @@ class WC_Order_Refund {
 	}
 	public function get_date_paid() {
 		return $this->get_date_created();
+	}
+	public function get_amount() {
+		return (string) ( $this->data['amount'] ?? 0 );
 	}
 	public function get_meta( $field_name ) {
 		return '';

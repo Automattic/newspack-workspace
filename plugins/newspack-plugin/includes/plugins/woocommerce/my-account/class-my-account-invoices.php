@@ -1578,6 +1578,7 @@ class My_Account_Invoices {
 	/**
 	 * An invoice's totals rows, as WooCommerce lists them, without the payment method,
 	 * which the invoice states above, and without a subtotal that only repeats the total.
+	 * The total is what was paid, and each refund follows it in a row of its own.
 	 *
 	 * @param \WC_Order $order The order.
 	 * @return array[] Rows with `label` and `value` markup, keyed by WooCommerce's row key.
@@ -1585,6 +1586,17 @@ class My_Account_Invoices {
 	public static function get_invoice_totals( \WC_Order $order ): array {
 		$totals = method_exists( $order, 'get_order_item_totals' ) ? (array) $order->get_order_item_totals() : [];
 		unset( $totals['payment_method'] );
+		if ( isset( $totals['order_total'] ) && (float) $order->get_total_refunded() > 0 ) {
+			$totals['order_total']['value'] = $order->get_formatted_order_total( '', false );
+			$refunds                        = array_filter(
+				$totals,
+				function( $key ) {
+					return 0 === strpos( (string) $key, 'refund_' );
+				},
+				ARRAY_FILTER_USE_KEY
+			);
+			$totals                         = array_diff_key( $totals, $refunds ) + $refunds;
+		}
 		if ( isset( $totals['cart_subtotal'], $totals['order_total'] ) && $totals['cart_subtotal']['value'] === $totals['order_total']['value'] ) {
 			unset( $totals['cart_subtotal'] );
 		}
