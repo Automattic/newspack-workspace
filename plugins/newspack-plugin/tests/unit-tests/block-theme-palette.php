@@ -87,6 +87,22 @@ class Newspack_Test_Block_Theme_Palette extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A palette from someone who cannot change the site's colors is refused before anything is saved.
+	 */
+	public function test_palette_without_the_capability_saves_nothing(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+		$request = new WP_REST_Request( 'POST' );
+		$request->set_param( 'theme_mods', [ 'header_color_hex' => '#123456' ] );
+		$request->set_param( 'palette', [ 'light' => [ 'accent' => '#b3261e' ] ] );
+
+		$result = ( new Setup_Wizard() )->api_update_theme_with_mods( $request );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 403, $result->get_error_data()['status'] );
+		$this->assertFalse( get_theme_mod( 'header_color_hex' ) );
+	}
+
+	/**
 	 * A changed light color and a dark pick land where Styles keeps them, next to everything else.
 	 */
 	public function test_saves_beside_other_styles(): void {

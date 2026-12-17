@@ -686,6 +686,10 @@ class Setup_Wizard extends Wizard {
 	 * @return WP_REST_Response|WP_Error containing info, or an error if the theme could not be installed.
 	 */
 	public function api_update_theme_with_mods( $request ) {
+		if ( isset( $request['palette'] ) && ! current_user_can( 'edit_theme_options' ) ) {
+			return new WP_Error( 'newspack_rest_forbidden', __( 'You can’t change the site’s colors.', 'newspack-plugin' ), [ 'status' => 403 ] );
+		}
+
 		// Set theme before updating theme mods, since a theme might be setting theme mod defaults.
 		$theme  = $request['theme'];
 		$result = Theme_Manager::install_activate_theme( $theme );
@@ -718,9 +722,6 @@ class Setup_Wizard extends Wizard {
 		}
 
 		if ( isset( $request['palette'] ) && wp_is_block_theme() ) {
-			if ( ! current_user_can( 'edit_theme_options' ) ) {
-				return new WP_Error( 'newspack_rest_forbidden', __( 'You can’t change the site’s colors.', 'newspack-plugin' ), [ 'status' => 403 ] );
-			}
 			$saved = self::update_block_theme_palette( (array) $request['palette'] );
 			if ( is_wp_error( $saved ) ) {
 				return $saved;
