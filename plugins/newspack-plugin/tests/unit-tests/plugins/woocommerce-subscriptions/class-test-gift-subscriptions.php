@@ -6992,6 +6992,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 				],
 			]
 		);
+		WCS_Gifting::$recipients[ $gift->get_id() ] = $other;
 		$this->assertTrue( Gift_Subscriptions::is_canceled_unpaid( $gift ) );
 		$this->assertSame( '', ( new Subscription_Metadata( $other ) )->get_metadata()['Subscriber_Status'] );
 	}
