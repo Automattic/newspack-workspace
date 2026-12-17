@@ -1,3 +1,10 @@
+## newspack-newsletters [3.46.3](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.46.2...newspack-newsletters@3.46.3) (2026-12-16)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.2
+
 ## newspack-newsletters [3.46.2](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.46.1...newspack-newsletters@3.46.2) (2026-12-08)
 
 

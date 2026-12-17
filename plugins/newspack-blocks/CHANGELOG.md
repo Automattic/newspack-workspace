@@ -1,3 +1,10 @@
+## @automattic/newspack-blocks [4.38.1](https://github.com/Automattic/newspack-workspace/compare/newspack-blocks@4.38.0...newspack-blocks@4.38.1) (2026-12-16)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.2
+
 # @automattic/newspack-blocks [4.38.0](https://github.com/Automattic/newspack-workspace/compare/newspack-blocks@4.37.1...newspack-blocks@4.38.0) (2026-12-15)
 
 
