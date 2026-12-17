@@ -311,8 +311,6 @@
 	}
 }
 
-// Stripe draws its fields on a clear background. On a dark page the browser would put white behind them,
-// because their document doesn't name a color scheme.
 iframe[src*="js.stripe.com"] {
 	color-scheme: light;
 }

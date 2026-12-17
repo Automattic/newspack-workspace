@@ -41,7 +41,7 @@ add_filter(
 
 ## Front end
 
-A logo that switches is printed as two images, and the stylesheet shows one. The page is cached for every reader, so the server cannot know which one that is. Both load lazily, and browsers do not download a lazy image that is hidden. Both have the same alt text, so the link keeps one name. Both have a width and a height, so the page does not move as they load.
+A logo that switches is printed as two images, and the stylesheet shows one. The page is cached for every reader, so the server cannot know which one that is. Themes often set `display` on the images in their header, so the rules that show and hide the two images use `!important`. They only apply on screen: paper is light, so a printed page keeps the light logo. Both load lazily, and browsers do not download a lazy image that is hidden. Both have the same alt text, so the link keeps one name. Both have a width and a height, so the page does not move as they load.
 
 Inside `.newspack-keep-light` the block shows the version for a light page.
 
@@ -62,6 +62,7 @@ The block is rendered on the server. The saved markup holds a plain image with a
 - Logos belong to the site. A change is saved under Site in the Save panel, and every block shows it.
 - Users who cannot change site settings can place the block and pick a logo, and cannot change the logos.
 - The editor does not follow the device's dark mode, so the preview images have classes of their own (`newspack-logo-light-preview`, `newspack-logo-dark-preview`).
+- Core's Site Logo block prints its own image, so in the editor's dark preview its file is swapped in place with CSS `content`.
 - On a block theme, core's Site Logo block leaves the inserter. Blocks already on the site keep working and can be transformed to this one. "Use the WordPress Site Logo block" in the block's options menu goes the other way.
 
 ## Emails

@@ -12,7 +12,6 @@
 		max-width: 100%;
 	}
 
-	// The editor marks the alignment with the attribute.
 	&.aligncenter,
 	&[data-align="center"] {
 		margin-left: auto;
@@ -25,8 +24,6 @@
 	}
 }
 
-// A logo that switches is printed as two images, and one of them shows. Themes often set `display` on the images in
-// their header, so these rules have to win. On a block that stays light in dark mode, so does its logo.
 @mixin show-dark( $light, $dark ) {
 	#{$light} {
 		display: none !important;
@@ -50,7 +47,6 @@
 	display: none !important;
 }
 
-// Paper is light, so a printed page keeps the light logo.
 @media screen and ( prefers-color-scheme: dark ) {
 	:root:not([data-newspack-scheme="light"]) {
 		@include show-dark( ".newspack-logo-light", ".newspack-logo-dark" );
@@ -63,11 +59,9 @@
 	}
 }
 
-// The editor has classes of its own, since its canvas does not follow the device.
 [data-newspack-scheme="dark"] {
 	@include show-dark( ".newspack-logo-light-preview", ".newspack-logo-dark-preview" );
 
-	// Core's block prints its own image, so the file is swapped in place.
 	.wp-block-site-logo img {
 		content: var(--newspack-logo-dark, normal);
 		object-fit: contain;

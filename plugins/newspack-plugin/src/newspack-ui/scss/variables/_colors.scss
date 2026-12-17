@@ -1,7 +1,5 @@
 @use "../../../../packages/colors/colors.module" as colors;
 
-// What the tokens mean, on top of the palette. A custom property is worked out where it is declared,
-// so a block that keeps its light colors on a dark page needs all of these again.
 @mixin semantic {
 	--newspack-ui-color-base: var(--newspack-ui-color-neutral-0);
 	--newspack-ui-color-contrast: var(--newspack-ui-color-neutral-90);
@@ -174,15 +172,12 @@
 	--newspack-ui-color-border-outline: color-mix(in oklab, currentcolor var(--newspack-ui-color-border-outline-mix), transparent);
 }
 
-// A light block on a page that went dark. The editor follows its own light and dark preview, so the
-// device's setting does not count there.
 @media ( prefers-color-scheme: dark ) {
 	:root:not([data-newspack-scheme="light"]) :where(body:not(.wp-admin, .block-editor-iframe__body)) .newspack-keep-light {
 		@include semantic;
 	}
 }
 
-// The editor marks its canvas wrapper when the canvas isn't an iframe.
 :root[data-newspack-scheme="dark"] .newspack-keep-light,
 :root .editor-styles-wrapper[data-newspack-scheme="dark"],
 :root .editor-styles-wrapper[data-newspack-scheme="dark"] .newspack-keep-light {
