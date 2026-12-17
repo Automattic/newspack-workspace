@@ -6313,8 +6313,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertTrue( $gift->has_status( 'cancelled' ) );
 		$this->assertSame( 'canceled', Gift_Subscriptions::get_giver_state( $gift ) );
 		$this->assertSame( 'Canceled', Gift_Subscriptions::get_state_label( 'canceled' ) );
-		$this->assertSame( '', Gift_Subscriptions::get_state_modifier( 'canceled' ) );
-		$this->assertSame( Gift_Subscriptions::get_state_modifier( 'canceled' ), Gift_Subscriptions::get_state_modifier( 'ended' ), 'Canceled and ended read the same to the giver.' );
+		$this->assertSame( 'error', Gift_Subscriptions::get_state_modifier( 'canceled' ) );
+		$this->assertSame( '', Gift_Subscriptions::get_state_modifier( 'ended' ), 'A gift that ran its course stays neutral.' );
 		$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 		foreach ( Gift_Subscriptions::REMINDER_DAYS as $days ) {
 			$this->assertFalse( $this->next_action( Gift_Subscriptions::REMINDER_ACTION, [ $gift->get_id(), $days ] ) );
