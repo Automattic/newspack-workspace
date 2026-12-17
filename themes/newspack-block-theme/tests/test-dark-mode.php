@@ -112,7 +112,7 @@ class Test_Dark_Mode extends WP_UnitTestCase {
 	/**
 	 * The option turns it off and on.
 	 */
-	public function test_option() {
+	public function test_option_turns_dark_mode_off_and_on() {
 		update_option( Dark_Mode::OPTION, false );
 		$this->assertSame( '0', get_option( Dark_Mode::OPTION ) );
 		$this->assertFalse( Dark_Mode::is_enabled() );
@@ -169,7 +169,7 @@ class Test_Dark_Mode extends WP_UnitTestCase {
 	/**
 	 * The publisher's dark picks replace generated colors. Unknown slugs and values that are not colors are ignored.
 	 */
-	public function test_overrides() {
+	public function test_overrides_replace_generated_colors_and_drop_invalid_entries() {
 		$this->use_palette(
 			[ 'brand' => '#123456' ],
 			[
@@ -208,7 +208,7 @@ class Test_Dark_Mode extends WP_UnitTestCase {
 	/**
 	 * Declarations are written for a dark device and for the reader's choice.
 	 */
-	public function test_scope_css() {
+	public function test_scope_css_covers_dark_device_and_reader_choice() {
 		$css = Dark_Mode::scope_css( 'color: red;', ' .thing' );
 
 		$this->assertStringContainsString( '@media screen and (prefers-color-scheme: dark) { :root:root:not([data-newspack-scheme="light"]) .thing { color: red; } }', $css );
