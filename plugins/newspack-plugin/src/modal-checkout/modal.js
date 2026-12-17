@@ -39,6 +39,7 @@ import {
 	appendUtmFields,
 	readUtmParams,
 	getDroppedLinkContext,
+	findVariationModal,
 } from './checkout-button-trigger';
 import { resolveDonationTrigger } from './donate-trigger';
 import { TIERS_BASED_READY_EVENT } from '../shared/js/tiers-based-ready';
@@ -487,7 +488,11 @@ domReady( () => {
 
 		// Trigger variation modal if variation is not selected.
 		if ( checkoutData.is_grouped || ( checkoutData.is_variable && ! checkoutData.variation_id ) ) {
-			const variationModal = [ ...variationModals ].find( modal => modal.dataset.productId === checkoutData.product_id );
+			const variationModal = findVariationModal(
+				variationModals,
+				checkoutData.product_id,
+				!! form.querySelector( 'input[name="newspack_gift"]' )
+			);
 			if ( variationModal ) {
 				variationModal.querySelectorAll( `form[target="${ IFRAME_NAME }"]` ).forEach( singleVariationForm => {
 					// Fill in the hidden params in the variation modal. The picker is

@@ -7,7 +7,7 @@ import { select } from '@wordpress/data';
 /**
  * Internal dependencies
  */
-import { getGiftAvailability, getGiftVariation, giftVariation } from './gift';
+import { getGiftAvailability, getGiftSummaryLine, getGiftVariation, giftVariation } from './gift';
 
 jest.mock( 'newspack-colors', () => ( { 'primary-400': '#3366ff' } ) );
 
@@ -64,5 +64,16 @@ describe( 'getGiftAvailability', () => {
 		expect( getGiftAvailability( { available: true, enabled: false, settings_url: '' } ) ).toBe( 'disabled' );
 		expect( getGiftAvailability( { available: false, enabled: false, settings_url: '' } ) ).toBe( 'unavailable' );
 		expect( getGiftAvailability( undefined ) ).toBe( 'unavailable' );
+	} );
+} );
+
+describe( 'getGiftSummaryLine', () => {
+	it( 'says what a gift button sells when the product sets its own gift terms', () => {
+		expect( getGiftSummaryLine( '3 months for $45.00' ) ).toBe( 'Gift: 3 months for $45.00' );
+	} );
+
+	it( 'says nothing for a product without gift terms of its own', () => {
+		expect( getGiftSummaryLine( null ) ).toBe( '' );
+		expect( getGiftSummaryLine( undefined ) ).toBe( '' );
 	} );
 } );

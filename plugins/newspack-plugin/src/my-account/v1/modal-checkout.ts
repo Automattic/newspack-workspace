@@ -29,6 +29,14 @@ domReady( () => {
 	} );
 
 	/**
+	 * Donate, from an empty Donations page.
+	 */
+	const donate = document.querySelectorAll< HTMLElement >( '.newspack-my-account__donate' );
+	donate.forEach( button => {
+		registerModalCheckoutButton( button, button.dataset?.title || null, 'donate' );
+	} );
+
+	/**
 	 * Renewal early.
 	 */
 	const renewalEarly = document.querySelectorAll( '.subscription_renewal_early' );

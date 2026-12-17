@@ -729,6 +729,19 @@ export function keepHelperTextDescribed( root ) {
 }
 
 /**
+ * Ids of the checkout errors a gift's recipient step shows: its fields' errors, and the
+ * limit on how many gifts a giver can give, which no field fixes.
+ */
+export const GIFT_RECIPIENT_ERROR_IDS = [
+	'newspack_gift_recipient_first_name',
+	'newspack_gift_recipient_last_name',
+	'wcsg_gift_recipients_email',
+	'newspack_gift_note',
+	'newspack_gift_send_date',
+	'newspack_gift_limit',
+];
+
+/**
  * Pick the errors about some fields out of WooCommerce's checkout error notices.
  *
  * @param {string}   messages HTML of the error notices.
@@ -857,4 +870,45 @@ export function restoreCheckoutFields( root, storage = window.sessionStorage, no
  */
 export function setExpressCheckoutHidden( body, hidden ) {
 	body.classList.toggle( 'newspack-gift-no-express', hidden );
+}
+
+/**
+ * The gift step after this one: who it's for, then where it ships when the plan ships,
+ * then the billing details.
+ *
+ * @param {string}  step        The step showing: 'recipient', 'delivery' or 'billing'.
+ * @param {boolean} hasDelivery Whether the gift has a delivery address step.
+ *
+ * @return {string} The next step.
+ */
+export function getNextGiftStep( step, hasDelivery ) {
+	if ( 'recipient' === step && hasDelivery ) {
+		return 'delivery';
+	}
+	return 'billing';
+}
+
+/**
+ * Match the gift fields to how the gift reaches its recipient: the date field shows,
+ * and is sent, only for a gift sent on a date, and the email field says what the
+ * address is for.
+ *
+ * @param {HTMLElement} root The gift fields.
+ */
+export function syncGiftDelivery( root ) {
+	const choice = root.querySelector( 'input[name="newspack_gift_delivery"]:checked' );
+	const delivery = choice ? choice.value : 'now';
+	const dateField = root.querySelector( '#newspack_gift_send_date_field' );
+	const dateInput = root.querySelector( '#newspack_gift_send_date' );
+	if ( dateField && dateInput ) {
+		dateField.hidden = 'date' !== delivery;
+		dateInput.disabled = 'date' !== delivery;
+	}
+	const emailHelp = root.querySelector( '#wcsg_gift_recipients_email_help' );
+	if ( emailHelp && emailHelp.dataset.self ) {
+		if ( undefined === emailHelp.dataset.default ) {
+			emailHelp.dataset.default = emailHelp.textContent;
+		}
+		emailHelp.textContent = 'self' === delivery ? emailHelp.dataset.self : emailHelp.dataset.default;
+	}
 }

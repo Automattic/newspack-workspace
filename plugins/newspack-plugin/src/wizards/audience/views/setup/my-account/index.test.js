@@ -29,6 +29,7 @@ const BILLING_SETTINGS = {
 	cancel_message_default: 'Thanks for your support.',
 	giving_summary: true,
 	statements: true,
+	donations_for_everyone: false,
 };
 const NEWSLETTERS_SETTINGS = {
 	settings: {
@@ -179,6 +180,58 @@ describe( 'Audience > My Account tab', () => {
 		);
 	} );
 
+	it( 'shows gift subscriptions on WooCommerce sites, with the invitation once they are on', async () => {
+		setGlobals( { has_memberships: false, is_platform_wc: true, gift_unavailable_reason: '' } );
+		renderTab( { config: { enabled: true, gift_subscriptions: true, gift_subscriptions_description: '' } } );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Gift Subscriptions' } ) ).toBeEnabled() );
+		expect( screen.getByRole( 'checkbox', { name: 'Gift Subscriptions' } ) ).toBeChecked();
+		expect( screen.getByLabelText( 'Gift Invitation' ) ).toBeInTheDocument();
+	} );
+
+	it( 'offers a coupon to gift recipients, saved with the Audience Management settings', async () => {
+		setGlobals( {
+			has_memberships: false,
+			is_platform_wc: true,
+			gift_unavailable_reason: '',
+			can_use_billing_documents: false,
+			emails: { dependencies: { newspackNewsletters: false } },
+			gift_offer_coupons: [ { value: 'save20', label: 'save20 (20% off)' } ],
+		} );
+		const { wizardApiFetch } = renderTab( { config: { enabled: true, gift_subscriptions: true, gift_subscriptions_offer_coupon: '' } } );
+		const offer = await screen.findByRole( 'combobox', { name: 'Gift Ending Offer' } );
+		expect( offer ).toHaveValue( '' );
+		expect( screen.getByRole( 'option', { name: 'save20 (20% off)' } ) ).toBeInTheDocument();
+
+		fireEvent.change( offer, { target: { value: 'save20' } } );
+		await save();
+
+		expect( wizardApiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( { path: AUDIENCE_MANAGEMENT, method: 'POST', data: { gift_subscriptions_offer_coupon: 'save20' } } )
+		);
+	} );
+
+	it( 'disables gift subscriptions with the reason when the site can’t offer them', async () => {
+		setGlobals( {
+			has_memberships: false,
+			is_platform_wc: true,
+			gift_unavailable_reason: 'Turn on Audience Management to offer gifts.',
+		} );
+		renderTab( { config: { enabled: true, gift_subscriptions: true, gift_subscriptions_description: '' } } );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Gift Subscriptions' } ) ).toBeDisabled() );
+		expect( screen.getByRole( 'checkbox', { name: 'Gift Subscriptions' } ) ).not.toBeChecked();
+		expect( screen.getByRole( 'checkbox', { name: 'Gift Subscriptions' } ) ).toHaveAccessibleDescription(
+			'Turn on Audience Management to offer gifts.'
+		);
+		expect( screen.queryByLabelText( 'Gift Invitation' ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'leaves gift subscriptions out where Reader Revenue doesn’t run on WooCommerce', async () => {
+		setGlobals( { has_memberships: false, is_platform_wc: false, gift_unavailable_reason: '' } );
+		renderTab();
+		await waitFor( () => expect( screen.getByRole( 'heading', { name: 'Navigation' } ) ).toBeInTheDocument() );
+		expect( screen.queryByRole( 'checkbox', { name: 'Gift Subscriptions' } ) ).not.toBeInTheDocument();
+	} );
+
 	it( 'skips the groups whose source is unavailable, and their requests', async () => {
 		setGlobals( { has_memberships: false, can_use_billing_documents: false, emails: { dependencies: { newspackNewsletters: false } } } );
 		const { wizardApiFetch } = renderTab();
@@ -301,6 +354,20 @@ describe( 'Audience > My Account tab', () => {
 		expect( posts[ 0 ][ 0 ] ).toEqual( expect.objectContaining( { path: BILLING, data: { giving_summary: false } } ) );
 		expect( await screen.findByText( 'Settings saved.', VISIBLE ) ).toBeInTheDocument();
 		expect( screen.getByRole( 'checkbox', { name: 'Show Giving Summary' } ) ).not.toBeChecked();
+	} );
+
+	it( 'shows Donations to every reader, saved off by default, with the tab’s single save', async () => {
+		const { wizardApiFetch } = renderTab();
+		const checkbox = await screen.findByRole( 'checkbox', { name: 'Show Donations to Every Reader' } );
+		expect( checkbox ).not.toBeChecked();
+
+		fireEvent.click( checkbox );
+		await save();
+
+		const posts = wizardApiFetch.mock.calls.filter( ( [ args ] ) => args.method === 'POST' );
+		expect( posts ).toHaveLength( 1 );
+		expect( posts[ 0 ][ 0 ] ).toEqual( expect.objectContaining( { path: BILLING, data: { donations_for_everyone: true } } ) );
+		expect( await screen.findByText( 'Settings saved.', VISIBLE ) ).toBeInTheDocument();
 	} );
 
 	it( 'turns donation statements off with the tab’s single save', async () => {

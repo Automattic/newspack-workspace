@@ -66,6 +66,15 @@ Data_Events::register_listener(
 		if ( ! Reader_Activation::is_user_reader( $user ) ) {
 			return;
 		}
+		/**
+		 * Filters whether a reader's deletion is synced to the ESP.
+		 *
+		 * @param bool     $sync Whether to sync the deletion.
+		 * @param \WP_User $user Reader being deleted.
+		 */
+		if ( ! \apply_filters( 'newspack_reader_delete_sync', true, $user ) ) {
+			return;
+		}
 		return [
 			'user_id' => $user_id,
 			'email'   => $user->user_email,

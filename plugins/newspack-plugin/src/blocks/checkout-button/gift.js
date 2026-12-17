@@ -6,7 +6,7 @@ import colors from 'newspack-colors';
 /**
  * WordPress dependencies
  */
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { gift } from '@wordpress/icons';
 
 export function getGiftSubscriptionsData() {
@@ -63,4 +63,16 @@ export function getGiftVariation( data ) {
 		...giftVariation,
 		scope: 'enabled' === getGiftAvailability( data ) ? giftVariation.scope : [],
 	};
+}
+
+/**
+ * The line under a gift button's product that says what the gift sells, such as
+ * "Gift: 3 months for $45.00". Empty when the product sets no gift terms of its own.
+ *
+ * @param {string|null} summary The product's gift price and length.
+ * @return {string} The line, or an empty string.
+ */
+export function getGiftSummaryLine( summary ) {
+	// translators: %s: how long the gift lasts and its price, such as "3 months for $45.00".
+	return summary ? sprintf( __( 'Gift: %s', 'newspack-plugin' ), summary ) : '';
 }

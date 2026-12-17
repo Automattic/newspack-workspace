@@ -283,7 +283,8 @@ class Subscriptions_Tiers {
 	}
 
 	/**
-	 * Get all subscription products that are eligible for tier configuration.
+	 * Get all subscription products that are eligible for tier configuration: neither
+	 * donations nor plans sold only as a gift.
 	 *
 	 * @param array $types Product types to filter by.
 	 *
@@ -328,11 +329,10 @@ class Subscriptions_Tiers {
 			}
 		}
 
-		// Filter out donation products.
 		$products = array_filter(
 			$products,
 			function( $product ) {
-				return ! Donations::is_donation_product( $product->get_id() );
+				return ! Donations::is_donation_product( $product->get_id() ) && ! Gift_Subscriptions::is_gift_only( $product );
 			}
 		);
 
@@ -402,12 +402,16 @@ class Subscriptions_Tiers {
 	 * (`month_1_2`), and a plan never shares a bucket with a legacy product: every
 	 * bucket is bought on a single plan field, or on none.
 	 *
-	 * @param \WC_Product|null $product       Optional product.
-	 * @param bool|null        $sort_by_price Whether to sort by price.
+	 * Plans sold only as a gift are left out unless $include_gift_only asks for them, since
+	 * every other caller sells the tiers to the reader for themselves.
+	 *
+	 * @param \WC_Product|null $product           Optional product.
+	 * @param bool|null        $sort_by_price     Whether to sort by price.
+	 * @param bool             $include_gift_only Whether to keep plans sold only as a gift.
 	 *
 	 * @return array<string, \WC_Product[]> Product tiers by frequency.
 	 */
-	public static function get_tiers_by_frequency( $product = null, $sort_by_price = null ) {
+	public static function get_tiers_by_frequency( $product = null, $sort_by_price = null, $include_gift_only = false ) {
 		if ( ! function_exists( 'wc_get_products' ) || ! function_exists( 'wcs_user_has_subscription' ) ) {
 			return [];
 		}
@@ -454,6 +458,10 @@ class Subscriptions_Tiers {
 			}
 
 			if ( $candidate->get_status() === 'private' || Complimentary_Access::is_complimentary_product( $candidate ) ) {
+				continue;
+			}
+
+			if ( ! $include_gift_only && Gift_Subscriptions::is_gift_only( $candidate ) ) {
 				continue;
 			}
 
@@ -791,7 +799,15 @@ class Subscriptions_Tiers {
 		$is_nyp = class_exists( '\WC_Name_Your_Price_Helpers' )
 			? \WC_Name_Your_Price_Helpers::is_nyp( $product->get_id() )
 			: 'yes' === $product->get_meta( '_nyp' );
-		$price  = '';
+		/**
+		 * Filters the price line of a tier card, such as a gift button's picker showing gift
+		 * prices. Null keeps the card's own price.
+		 *
+		 * @param string|null $price_html Price line, escaped, or null.
+		 * @param \WC_Product $product    Product the card sells.
+		 */
+		$price_html = apply_filters( 'newspack_subscriptions_tiers_card_price_html', $price_html, $product );
+		$price      = '';
 		if ( null !== $price_html ) {
 			$price = $price_html;
 		} elseif ( ! $is_nyp ) {
@@ -1014,7 +1030,14 @@ class Subscriptions_Tiers {
 	 * @param array|null  $switch_data  Switch subscription data or null.
 	 */
 	public static function render_form( $product = null, $title = null, $button_label = null, $switch_data = null ) {
-		$tiers = self::get_tiers_by_frequency( $product );
+		/**
+		 * Filters the tiers a form offers, by tab, such as a gift button's picker grouping
+		 * them by how long each gift lasts.
+		 *
+		 * @param array<string, \WC_Product[]> $tiers   Tier products by frequency.
+		 * @param \WC_Product|null             $product Product the form sells, if any.
+		 */
+		$tiers = apply_filters( 'newspack_subscriptions_tiers_form_tiers', self::get_tiers_by_frequency( $product ), $product );
 		if ( empty( $tiers ) ) {
 			return;
 		}
@@ -1258,11 +1281,12 @@ class Subscriptions_Tiers {
 	 * @param string|null      $button_label  Optional button label.
 	 * @param array|null       $switch_data   Switch subscription data or null.
 	 * @param string           $initial_state Optional initial state.
+	 * @param string           $id            Optional ID of the modal, for a button that opens it.
 	 */
-	public static function render_modal( $product = null, $title = null, $button_label = null, $switch_data = null, $initial_state = 'closed' ) {
+	public static function render_modal( $product = null, $title = null, $button_label = null, $switch_data = null, $initial_state = 'closed', string $id = '' ) {
 		$default_title = $switch_data ? __( 'Change subscription', 'newspack-plugin' ) : __( 'Complete your transaction', 'newspack-plugin' );
 		?>
-		<dialog class="newspack-ui newspack-ui__modal-container newspack__subscription-tiers" data-state="<?php echo esc_attr( $initial_state ); ?>" data-product-id="<?php echo esc_attr( $product ? $product->get_id() : '' ); ?>" data-subscription-id="<?php echo esc_attr( $switch_data ? $switch_data['subscription']->get_id() : '' ); ?>">
+		<dialog<?php echo $id ? ' id="' . esc_attr( $id ) . '"' : ''; ?> class="newspack-ui newspack-ui__modal-container newspack__subscription-tiers" data-state="<?php echo esc_attr( $initial_state ); ?>" data-product-id="<?php echo esc_attr( $product ? $product->get_id() : '' ); ?>" data-subscription-id="<?php echo esc_attr( $switch_data ? $switch_data['subscription']->get_id() : '' ); ?>">
 			<div class="newspack-ui__modal-container__overlay"></div>
 			<div class="newspack-ui__modal newspack-ui__modal--small">
 				<header class="newspack-ui__modal__header">

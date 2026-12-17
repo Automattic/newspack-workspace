@@ -100,26 +100,24 @@ if ( $has_institutions ) {
 }
 ?>
 
-<?php if ( empty( $listed['current'] ) && empty( $listed['previous'] ) && ! $lead_ended && ! $ended_gift && ! $has_active_one_time && ! $has_institutions && empty( $waiting_gifts ) && empty( $given_gifts ) ) : ?>
+<?php
+$has_own = ! empty( $listed['current'] ) || ! empty( $listed['previous'] ) || $lead_ended || $ended_gift || $has_active_one_time || $has_institutions || ! empty( $waiting_gifts );
+if ( ! $has_own && 1 === $current_page ) {
+	My_Account_Subscriptions::render_subscribe_section();
+}
+?>
+
+<?php if ( ! $has_own && 1 < $current_page ) : ?>
 <section class="newspack-my-account__subscriptions">
 <div class="woocommerce_account_subscriptions">
 	<p class="no_subscriptions woocommerce-message woocommerce-message--info woocommerce-Message woocommerce-Message--info woocommerce-info">
 		<?php
-		if ( 1 < $current_page ) :
-			printf(
-				// translators: %1$s: opening anchor tag. %2$s: closing anchor tag.
-				esc_html__( 'You\'ve reached the end of your subscriptions. Go to the %1$sfirst page%2$s.', 'newspack-plugin' ),
-				'<a href="' . esc_url( wc_get_endpoint_url( 'subscriptions', 1 ) ) . '">',
-				'</a>'
-			);
-		else :
-			esc_html_e( 'You don\'t have any active subscriptions.', 'newspack-plugin' );
-			?>
-			<a class="woocommerce-Button button" href="<?php echo esc_url( apply_filters( 'woocommerce_return_to_shop_redirect', wc_get_page_permalink( 'shop' ) ) ); ?>">
-				<?php esc_html_e( 'Browse products', 'newspack-plugin' ); ?>
-			</a>
-			<?php
-		endif;
+		printf(
+			// translators: %1$s: opening anchor tag. %2$s: closing anchor tag.
+			esc_html__( 'You\'ve reached the end of your subscriptions. Go to the %1$sfirst page%2$s.', 'newspack-plugin' ),
+			'<a href="' . esc_url( wc_get_endpoint_url( 'subscriptions', 1 ) ) . '">',
+			'</a>'
+		);
 		?>
 	</p>
 </div>

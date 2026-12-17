@@ -62,13 +62,14 @@ class Data_Listeners {
 	 * @return array
 	 */
 	public static function user_deleted( $id, $reassign, $user ) {
+		// Prevent deletion-related changes triggering a 'network_user_updated' event, even when
+		// the deletion itself isn't broadcast.
+		User_Update_Watcher::$enabled = false;
 		$should_delete = apply_filters( 'newspack_network_process_user_deleted', true, $user->user_email );
 		if ( ! $should_delete ) {
 			Debugger::log( 'User deletion with email: ' . $user->user_email . ' was skipped due to filter use.' );
 			return;
 		}
-		// Prevent deletion-related changes triggering a 'network_user_updated' event.
-		User_Update_Watcher::$enabled = false;
 		return [
 			'email' => $user->user_email,
 		];

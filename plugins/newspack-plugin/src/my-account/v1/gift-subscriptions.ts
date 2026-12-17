@@ -1,8 +1,8 @@
 /**
- * Open the gift plan picker and the "Start gift" confirmation, and the checkout behind a
- * gift recipient's Subscribe button, which the link in the gift's ending email opens. A
- * recipient sent to sign in from the gift link lands with that confirmation open. Also
- * refreshes the Give section behind the gift confirmation once a gift checkout completes.
+ * Open the checkout behind a gift recipient's Subscribe button, which the link in the gift's
+ * ending email opens, and the "Start gift" confirmation a recipient sent to sign in from the
+ * gift link lands with. Also refreshes the Give section behind the gift confirmation once a
+ * gift checkout completes, and copies the link a giver hands over themselves.
  */
 
 /**
@@ -10,6 +10,7 @@
  */
 import { domReady } from '../../utils';
 import { registerModalCheckoutButton } from './utils';
+import { getModalTrigger } from './modal-triggers';
 
 const SUBSCRIBE_QUERY_ARG = 'newspack_gift_subscribe';
 const START_QUERY_ARG = 'newspack_gift_start';
@@ -18,6 +19,36 @@ const CHECKOUT_CONTAINER_ID = 'newspack_modal_checkout_container';
 const GIVE_SECTION_SELECTOR = '.newspack-my-account__subscriptions--give';
 
 const GIFT_THANK_YOU_SELECTOR = '.modal-checkout-thankyou--gift';
+
+const copyText = async ( text: string ): Promise< boolean > => {
+	try {
+		await navigator.clipboard.writeText( text );
+		return true;
+	} catch {
+		return false;
+	}
+};
+
+const copyGiftLink = async ( button: HTMLElement ) => {
+	const link = button.dataset.newspackGiftLink || '';
+	const fallback = button.parentElement?.querySelector< HTMLElement >( '.newspack-my-account__gift-link-fallback' );
+	const field = fallback?.querySelector( 'input' );
+	const notices = typeof newspackUI !== 'undefined' ? newspackUI?.notices : undefined;
+	if ( link && ( await copyText( link ) ) ) {
+		if ( fallback ) {
+			fallback.hidden = true;
+		}
+		notices?.createNotice?.( button.dataset.copiedText || '', 'success' );
+		return;
+	}
+	notices?.createNotice?.( button.dataset.copyFailedText || '', 'error' );
+	if ( fallback && field ) {
+		field.value = link;
+		fallback.hidden = false;
+		field.focus();
+		field.select();
+	}
+};
 
 const refreshGiveSection = async () => {
 	try {
@@ -63,16 +94,11 @@ const watchCheckout = ( frame: HTMLIFrameElement ) => {
 
 domReady( () => {
 	document.addEventListener( 'click', event => {
-		const trigger = ( event.target as Element | null )?.closest< HTMLElement >( '[data-newspack-gift-modal]' );
-		if ( ! trigger ) {
-			return;
+		const copyButton = ( event.target as Element | null )?.closest< HTMLElement >( '[data-newspack-gift-link]' );
+		if ( copyButton ) {
+			event.preventDefault();
+			copyGiftLink( copyButton );
 		}
-		const modal = document.getElementById( `newspack-my-account__${ trigger.dataset.newspackGiftModal }` );
-		if ( ! modal ) {
-			return;
-		}
-		event.preventDefault();
-		modal.setAttribute( 'data-state', 'open' );
 	} );
 
 	document.addEventListener(
@@ -104,6 +130,6 @@ domReady( () => {
 	if ( subscribe ) {
 		subscribeButtons[ 0 ]?.click();
 	} else if ( startGift && /^\d+$/.test( startGift ) ) {
-		document.querySelector< HTMLElement >( `[data-newspack-gift-modal="confirm-start-gift-${ startGift }"]` )?.click();
+		getModalTrigger( `confirm-start-gift-${ startGift }` )?.click();
 	}
 } );

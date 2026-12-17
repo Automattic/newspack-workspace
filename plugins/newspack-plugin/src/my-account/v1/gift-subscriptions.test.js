@@ -51,7 +51,7 @@ describe( 'gift start confirmation after sign-in', () => {
 describe( 'give section after a completed gift checkout', () => {
 	const section = rows => `
 		<section class="newspack-my-account__subscriptions--give">
-			<button type="button" data-newspack-gift-modal="gift-picker">Choose a plan</button>
+			<button type="button" data-newspack-my-account-modal="gift-picker">Choose a plan</button>
 			<table><tbody>${ rows }</tbody></table>
 		</section>
 	`;
@@ -119,7 +119,7 @@ describe( 'give section after a completed gift checkout', () => {
 		global.fetch = jest.fn().mockResolvedValue( response( '<tr><td>New gift</td></tr>' ) );
 		setup();
 		await flush();
-		document.querySelector( '[data-newspack-gift-modal]' ).click();
+		document.querySelector( '[data-newspack-my-account-modal]' ).click();
 
 		expect( document.getElementById( 'newspack-my-account__gift-picker' ).getAttribute( 'data-state' ) ).toBe( 'open' );
 	} );
@@ -132,5 +132,62 @@ describe( 'give section after a completed gift checkout', () => {
 		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
 		expect( giveText() ).toContain( 'Old gift' );
 		expect( giveText() ).not.toContain( 'New gift' );
+	} );
+} );
+
+describe( 'copying a gift link', () => {
+	const flush = () => new Promise( resolve => setTimeout( resolve, 0 ) );
+	const render = () => {
+		document.body.innerHTML = `
+			<div>
+				<button type="button" data-newspack-gift-link="https://example.test/gift?k=1" data-copied-text="Link copied." data-copy-failed-text="We couldn't copy the link.">Copy gift link</button>
+				<div class="newspack-my-account__gift-link-fallback" hidden><input type="text" readonly></div>
+			</div>
+		`;
+		jest.isolateModules( () => {
+			require( './gift-subscriptions' );
+		} );
+	};
+	let createNotice;
+
+	beforeEach( () => {
+		window.history.replaceState( null, '', '/my-account/subscriptions/' );
+		createNotice = jest.fn();
+		global.newspackUI = { notices: { createNotice } };
+	} );
+
+	afterEach( () => {
+		delete global.newspackUI;
+		delete navigator.clipboard;
+	} );
+
+	it( 'writes the link to the clipboard and announces it', async () => {
+		const writeText = jest.fn().mockResolvedValue( undefined );
+		Object.defineProperty( navigator, 'clipboard', { value: { writeText }, configurable: true } );
+		render();
+
+		document.querySelector( '[data-newspack-gift-link]' ).click();
+		await flush();
+
+		expect( writeText ).toHaveBeenCalledWith( 'https://example.test/gift?k=1' );
+		expect( createNotice ).toHaveBeenCalledWith( 'Link copied.', 'success' );
+		expect( document.querySelector( '.newspack-my-account__gift-link-fallback' ).hidden ).toBe( true );
+	} );
+
+	it( 'shows the link in a field when the browser cannot copy it', async () => {
+		Object.defineProperty( navigator, 'clipboard', {
+			value: { writeText: jest.fn().mockRejectedValue( new Error( 'denied' ) ) },
+			configurable: true,
+		} );
+		render();
+
+		document.querySelector( '[data-newspack-gift-link]' ).click();
+		await flush();
+
+		const field = document.querySelector( '.newspack-my-account__gift-link-fallback input' );
+		const wrapper = document.querySelector( '.newspack-my-account__gift-link-fallback' );
+		expect( createNotice ).toHaveBeenCalledWith( "We couldn't copy the link.", 'error' );
+		expect( wrapper.hidden ).toBe( false );
+		expect( field.value ).toBe( 'https://example.test/gift?k=1' );
 	} );
 } );

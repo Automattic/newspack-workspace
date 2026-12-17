@@ -154,6 +154,13 @@ final class Modal_Checkout {
 	private static $products = [];
 
 	/**
+	 * Products that are being rendered a gift checkout modal for.
+	 *
+	 * @var true[] Product IDs as keys.
+	 */
+	private static $gift_products = [];
+
+	/**
 	 * Labels for the modal checkout UI.
 	 *
 	 * @var mixed[]
@@ -287,6 +294,7 @@ final class Modal_Checkout {
 		add_filter( 'woocommerce_enable_order_notes_field', [ __CLASS__, 'enable_order_notes_field' ] );
 		add_action( 'woocommerce_checkout_process', [ __CLASS__, 'wcsg_apply_gift_subscription' ] );
 		add_action( 'woocommerce_after_checkout_validation', [ __CLASS__, 'tag_gift_recipient_errors' ], 20, 2 );
+		add_action( 'woocommerce_before_checkout_shipping_form', [ __CLASS__, 'render_gift_delivery_heading' ], 5 );
 		add_filter( 'woocommerce_subscriptions_display_recurring_totals', [ __CLASS__, 'gift_hide_recurring_totals' ] );
 		add_filter( 'woocommerce_cart_item_subtotal', [ __CLASS__, 'gift_cart_item_subtotal' ], 99, 3 );
 		add_filter( 'wcs_cart_totals_order_total_html', [ __CLASS__, 'gift_order_total_html' ], 99, 2 );
@@ -1578,44 +1586,86 @@ final class Modal_Checkout {
 
 		add_filter( 'woocommerce_subscriptions_product_price_string', [ __CLASS__, 'update_subscriptions_product_price_string' ], 10, 1 );
 		add_filter( 'formatted_woocommerce_price', [ __CLASS__, 'maybe_remove_decimal_spaces' ], 10, 1 );
+		foreach ( array_unique( array_merge( array_keys( self::$products ), array_keys( self::$gift_products ) ) ) as $product_id ) {
+			$product = wc_get_product( $product_id );
+			if ( ! $product || ( ! $product->is_type( 'variable' ) && ! $product->is_type( 'variable-subscription' ) && ! $product->is_type( 'grouped' ) ) ) {
+				continue;
+			}
+			if ( isset( self::$products[ $product_id ] ) ) {
+				self::render_variation_modal( $product, false );
+			}
+			if ( isset( self::$gift_products[ $product_id ] ) ) {
+				self::render_variation_modal( $product, true );
+			}
+		}
+	}
+
+	/**
+	 * Render the modal a reader picks a product's variation in. A gift button's own
+	 * modal shows each variation's gift price and length, grouped as the gift picker
+	 * groups them.
+	 *
+	 * @param \WC_Product $product Variable or grouped product.
+	 * @param bool        $gift    Whether the modal is for a gift button.
+	 */
+	private static function render_variation_modal( $product, $gift ) {
 		/**
 		* Filters the header title for the modal checkout.
 		*
 		* @param string $title The title.
 		*/
 		$title        = self::get_modal_checkout_labels( 'variation_modal_title' );
-		$products     = array_keys( self::$products );
 		$class_prefix = self::get_class_prefix();
-
-		foreach ( $products as $product_id ) {
-			$product = wc_get_product( $product_id );
-			if ( ! $product || ( ! $product->is_type( 'variable' ) && ! $product->is_type( 'variable-subscription' ) && ! $product->is_type( 'grouped' ) ) ) {
-				continue;
+		$product_id   = $product->get_id();
+		$label_id     = 'newspack-modal-variation-label-' . $product_id . ( $gift ? '-gift' : '' );
+		$gift_price   = $gift && method_exists( '\Newspack\Gift_Subscriptions', 'get_gift_price_label' )
+			? function ( $price_html, $card_product ) {
+				return \Newspack\Gift_Subscriptions::get_gift_price_label( $card_product );
 			}
-			?>
-			<dialog
-				class="<?php echo esc_attr( "$class_prefix {$class_prefix}__modal-container newspack-blocks__modal-variation" ); ?>"
-				data-product-id="<?php echo esc_attr( $product_id ); ?>"
-				aria-labelledby="newspack-modal-variation-label-<?php echo esc_attr( $product_id ); ?>"
-			>
-				<div class="<?php echo esc_attr( "{$class_prefix}__modal-container__overlay" ); ?>"></div>
-				<div class="<?php echo esc_attr( "{$class_prefix}__modal {$class_prefix}__modal--small" ); ?>">
-					<header class="<?php echo esc_attr( "{$class_prefix}__modal__header" ); ?>">
-						<h2 id="newspack-modal-variation-label-<?php echo esc_attr( $product_id ); ?>"><?php echo esc_html( $title ); ?></h2>
-						<button class="<?php echo esc_attr( "{$class_prefix}__button {$class_prefix}__button--icon {$class_prefix}__button--ghost {$class_prefix}__modal__close" ); ?>">
-							<span class="screen-reader-text"><?php esc_html_e( 'Close', 'newspack-blocks' ); ?></span>
-							<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" role="img" aria-hidden="true" focusable="false">
-								<path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41z"/>
-							</svg>
-						</button>
-					</header>
-					<section class="<?php echo esc_attr( "{$class_prefix}__modal__content" ); ?>">
-						<?php \Newspack\Subscriptions_Tiers::render_form( $product ); ?>
-					</section>
-				</div>
-			</dialog>
-			<?php
-		}
+			: null;
+		$gift_tiers   = $gift && method_exists( '\Newspack\Gift_Subscriptions', 'get_gift_form_tiers' )
+			? function ( $tiers, $form_product ) {
+				return \Newspack\Gift_Subscriptions::get_gift_form_tiers( $form_product );
+			}
+			: null;
+		?>
+		<dialog
+			class="<?php echo esc_attr( "$class_prefix {$class_prefix}__modal-container newspack-blocks__modal-variation" ); ?>"
+			data-product-id="<?php echo esc_attr( $product_id ); ?>"
+			<?php echo $gift ? 'data-gift="1"' : ''; ?>
+			aria-labelledby="<?php echo esc_attr( $label_id ); ?>"
+		>
+			<div class="<?php echo esc_attr( "{$class_prefix}__modal-container__overlay" ); ?>"></div>
+			<div class="<?php echo esc_attr( "{$class_prefix}__modal {$class_prefix}__modal--small" ); ?>">
+				<header class="<?php echo esc_attr( "{$class_prefix}__modal__header" ); ?>">
+					<h2 id="<?php echo esc_attr( $label_id ); ?>"><?php echo esc_html( $title ); ?></h2>
+					<button class="<?php echo esc_attr( "{$class_prefix}__button {$class_prefix}__button--icon {$class_prefix}__button--ghost {$class_prefix}__modal__close" ); ?>">
+						<span class="screen-reader-text"><?php esc_html_e( 'Close', 'newspack-blocks' ); ?></span>
+						<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" role="img" aria-hidden="true" focusable="false">
+							<path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41z"/>
+						</svg>
+					</button>
+				</header>
+				<section class="<?php echo esc_attr( "{$class_prefix}__modal__content" ); ?>">
+					<?php
+					if ( $gift_price ) {
+						add_filter( 'newspack_subscriptions_tiers_card_price_html', $gift_price, 10, 2 );
+					}
+					if ( $gift_tiers ) {
+						add_filter( 'newspack_subscriptions_tiers_form_tiers', $gift_tiers, 10, 2 );
+					}
+					\Newspack\Subscriptions_Tiers::render_form( $product );
+					if ( $gift_tiers ) {
+						remove_filter( 'newspack_subscriptions_tiers_form_tiers', $gift_tiers, 10 );
+					}
+					if ( $gift_price ) {
+						remove_filter( 'newspack_subscriptions_tiers_card_price_html', $gift_price, 10 );
+					}
+					?>
+				</section>
+			</div>
+		</dialog>
+		<?php
 	}
 
 	/**
@@ -1674,6 +1724,8 @@ final class Modal_Checkout {
 					'gift_last_name_required'  => self::get_modal_checkout_labels( 'gift_last_name_required' ),
 					'gift_email_required'      => self::get_modal_checkout_labels( 'gift_email_required' ),
 					'gift_email_invalid'       => self::get_modal_checkout_labels( 'gift_email_invalid' ),
+					'gift_send_date_required'  => self::get_modal_checkout_labels( 'gift_send_date_required' ),
+					'gift_delivery_address'    => self::get_modal_checkout_labels( 'gift_delivery_address' ),
 					'critical_error'           => self::get_modal_checkout_labels( 'checkout_critical_error' ),
 					'complete_button'          => self::order_button_text_with_price(),
 				],
@@ -1859,16 +1911,19 @@ final class Modal_Checkout {
 	/**
 	 * Enqueue script for triggering modal checkout.
 	 *
-	 * @param int $product_id Product ID (optional).
+	 * @param int  $product_id Product ID (optional).
+	 * @param bool $gift       Whether a gift button sells the product (optional).
 	 */
-	public static function enqueue_modal( $product_id = null ) {
+	public static function enqueue_modal( $product_id = null, $gift = false ) {
 		// Don't enqueue the modal if WooCommerce is not available.
 		if ( ! function_exists( 'WC' ) ) {
 			return;
 		}
 
 		self::$has_modal = true;
-		if ( ! empty( $product_id ) ) {
+		if ( ! empty( $product_id ) && $gift ) {
+			self::$gift_products[ $product_id ] = true;
+		} elseif ( ! empty( $product_id ) ) {
 			self::$products[ $product_id ] = true;
 		}
 		wp_enqueue_script(
@@ -2908,6 +2963,23 @@ final class Modal_Checkout {
 	}
 
 	/**
+	 * Head the shipping fields as the gift's delivery address in gift mode, where they're a
+	 * step of their own, in place of the gifting extension's notice about them.
+	 */
+	public static function render_gift_delivery_heading() {
+		if ( ! self::is_modal_checkout() || ! self::is_gift_mode() ) {
+			return;
+		}
+		remove_action( 'woocommerce_before_checkout_shipping_form', 'WCSG_Checkout::maybe_display_recipient_shipping_notice', 10 );
+		?>
+		<div class="newspack-wcsg--delivery-heading">
+			<h3><?php echo esc_html( self::get_modal_checkout_labels( 'gift_delivery_address' ) ); ?></h3>
+			<p class="newspack-ui__helper-text"><?php esc_html_e( 'We’ll ship the gift here and won’t use it for anything else.', 'newspack-blocks' ); ?></p>
+		</div>
+		<?php
+	}
+
+	/**
 	 * Render the recipient fields ahead of the billing fields in gift mode.
 	 */
 	public static function maybe_show_gift_mode_fields() {
@@ -3090,8 +3162,9 @@ final class Modal_Checkout {
 	}
 
 	/**
-	 * Tie the gift recipient's name errors to their fields, so the checkout can show
-	 * each error on its field and send the reader back to the step that holds it.
+	 * Tie the gift recipient's errors to their fields, so the checkout can show each
+	 * error on its field and send the reader back to the step that holds it. The giver's
+	 * gift limit has no field: its id keeps it on the recipient step, as a notice.
 	 *
 	 * @param array     $data   Posted data.
 	 * @param \WP_Error $errors Checkout errors.
@@ -3100,6 +3173,8 @@ final class Modal_Checkout {
 		$fields = [
 			'newspack_gift_first_name' => 'newspack_gift_recipient_first_name',
 			'newspack_gift_last_name'  => 'newspack_gift_recipient_last_name',
+			'newspack_gift_send_date'  => 'newspack_gift_send_date',
+			'newspack_gift_limit'      => 'newspack_gift_limit',
 		];
 		foreach ( $fields as $code => $field_id ) {
 			if ( $errors->get_error_message( $code ) && null === $errors->get_error_data( $code ) ) {
@@ -4056,6 +4131,8 @@ final class Modal_Checkout {
 				'gift_last_name_required'    => __( 'Enter their last name.', 'newspack-blocks' ),
 				'gift_email_required'        => __( 'Enter their email address.', 'newspack-blocks' ),
 				'gift_email_invalid'         => __( 'Enter a valid email address for them.', 'newspack-blocks' ),
+				'gift_send_date_required'    => __( 'Choose a date to send it.', 'newspack-blocks' ),
+				'gift_delivery_address'      => __( 'Delivery address', 'newspack-blocks' ),
 				'checkout_modal_title'       => __( 'Complete your transaction', 'newspack-blocks' ),
 				'variation_modal_title'      => __( 'Complete your transaction', 'newspack-blocks' ),
 				'auth_modal_title'           => __( 'Complete your transaction', 'newspack-blocks' ),

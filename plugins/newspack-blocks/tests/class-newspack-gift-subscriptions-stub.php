@@ -17,7 +17,8 @@ if ( ! class_exists( __NAMESPACE__ . '\Gift_Subscriptions' ) ) {
 	 * Minimal stub of the plugin's Gift_Subscriptions class.
 	 */
 	class Gift_Subscriptions {
-		const CART_ITEM_KEY = 'newspack_gift';
+		const CART_ITEM_KEY   = 'newspack_gift';
+		const NOTE_MAX_LENGTH = 500;
 
 		/**
 		 * Whether the site can offer gifts. Set by the test.
@@ -39,6 +40,13 @@ if ( ! class_exists( __NAMESPACE__ . '\Gift_Subscriptions' ) ) {
 		 * @var int[]
 		 */
 		public static $stub_giftable_product_ids = [];
+
+		/**
+		 * Product IDs the stub reports as sold only as a gift. Set by the test.
+		 *
+		 * @var int[]
+		 */
+		public static $stub_gift_only_product_ids = [];
 
 		/**
 		 * Whether the cart holds a gift. Set by the test.
@@ -116,6 +124,48 @@ if ( ! class_exists( __NAMESPACE__ . '\Gift_Subscriptions' ) ) {
 		 */
 		public static function is_giftable_product( $product ) {
 			return in_array( (int) $product, self::$stub_giftable_product_ids, true );
+		}
+
+		/**
+		 * Whether a product is sold only as a gift.
+		 *
+		 * @param int $product Product ID.
+		 * @return bool
+		 */
+		public static function is_gift_only( $product ) {
+			return in_array( (int) $product, self::$stub_gift_only_product_ids, true );
+		}
+
+		/**
+		 * Price line of a product bought as a gift.
+		 *
+		 * @param object $product Product.
+		 * @return string
+		 */
+		public static function get_gift_price_label( $product ) {
+			return 'Gift price of ' . $product->get_id();
+		}
+
+		/**
+		 * The dates a gift can be sent on.
+		 *
+		 * @return array
+		 */
+		public static function get_send_date_range() {
+			return [
+				'min' => '2026-12-16',
+				'max' => '2027-12-15',
+			];
+		}
+
+		/**
+		 * Tiers a gift button's picker offers, by gift length.
+		 *
+		 * @param object $product Product.
+		 * @return array
+		 */
+		public static function get_gift_form_tiers( $product ) {
+			return [ 'all' => [ 'Gift tiers of ' . $product->get_id() ] ];
 		}
 	}
 }
