@@ -757,14 +757,14 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A gated newsletter's own comment feed answers 404 and names nothing.
+	 * A gated newsletter's own comment feed names nothing.
 	 *
 	 * The clause filter above empties the feed of comments, and the document used to render
 	 * around them: its channel title was `Comments on: <subject line>`. This is the surface
 	 * the front end's `the_post` correction cannot reach, because
 	 * `feed-rss2-comments.php` never calls `the_post()`.
 	 */
-	public function test_a_gated_newsletters_comment_feed_answers_404() {
+	public function test_a_gated_newsletters_comment_feed_names_nothing() {
 		$cpt     = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
 		$embargo = $this->make_newsletter( 'Embargoed merger talks', false );
 		wp_update_post(
@@ -778,6 +778,11 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 
 		$this->assertStringNotContainsString( 'Embargoed merger talks', $document, 'the feed document must not name the subject line' );
 		$this->assertStringNotContainsString( 'SECRETBODYMARKER', $document, 'and must not carry the body' );
+		$this->assertMatchesRegularExpression(
+			'#<title>\s*Comments on:\s*</title>#',
+			$document,
+			'the channel title should name nothing, which is what core prints for a slug that holds no post'
+		);
 		$this->assertRefusedCommentFeed();
 	}
 
@@ -785,10 +790,10 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	 * A renamed gated newsletter leaks neither subject through its feed.
 	 *
 	 * WordPress fixes `post_name` at first publish and leaves it when the title changes, so
-	 * the slug names the old subject and the feed used to name the current one. The slug is
-	 * what bounds the disclosure, so this is the case where that bound is weakest.
+	 * the slug names the old subject and the feed used to name the current one. Either name
+	 * is enough on its own, which is why the document has to carry neither.
 	 */
-	public function test_a_renamed_gated_newsletters_comment_feed_answers_404() {
+	public function test_a_renamed_gated_newsletters_comment_feed_names_neither_subject() {
 		$cpt   = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
 		$id    = $this->make_newsletter( 'Routine board update', false );
 		wp_set_current_user( 0 );
@@ -843,10 +848,10 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	/**
 	 * The sitewide comment feed is left as it is.
 	 *
-	 * Its queried object is no post, so the 404 never applies to it; the clause filter
+	 * Its queried object is no post, so the refusal never applies to it; the clause filter
 	 * already keeps gated newsletters' comments out of it.
 	 */
-	public function test_the_sitewide_comment_feed_is_not_turned_into_a_404() {
+	public function test_the_sitewide_comment_feed_is_left_alone() {
 		$this->make_comment( $this->gated_id, 'Gated comment' );
 		$this->make_comment( $this->public_id, 'Public comment' );
 		wp_set_current_user( 0 );
@@ -860,11 +865,11 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	/**
 	 * A gated newsletter holding a slug another post once held does not redirect to it.
 	 *
-	 * Setting `is_404` arms every redirect handler keyed on it. `wp_old_slug_redirect()` runs
-	 * on `template_redirect` at the default priority 10, behind this handler, and fires on
-	 * `is_404() && '' !== get_query_var( 'name' )`, which a pretty permalink populates. It
-	 * would answer 301 with the permalink of whichever post recorded the slug in
-	 * `_wp_old_slug`, discarding the refusal and naming that post's current slug.
+	 * `wp_old_slug_redirect()` runs on `template_redirect` at the default priority 10, behind
+	 * this handler, and fires on `is_404() && '' !== get_query_var( 'name' )`, which a pretty
+	 * permalink populates. It would answer 301 with the permalink of whichever post recorded
+	 * the slug in `_wp_old_slug`, discarding the refusal and naming that post's current slug.
+	 * The refusal sets no 404, so nothing arms it, and this pins that.
 	 */
 	public function test_a_gated_newsletter_on_a_freed_slug_does_not_redirect_to_its_old_holder() {
 		$this->set_permalink_structure( '/%postname%/' );
@@ -928,9 +933,11 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	/**
 	 * Refusing a gated comment feed drops core's canonical redirect.
 	 *
-	 * `redirect_guess_404_permalink()` matches a 404 by `post_name`, so left in place it 301s
-	 * to a feed URL built from the gated newsletter's slug. Core answers 200 for a slug that
-	 * belongs to no post, so that redirect would single the gated one out.
+	 * On a feed request carrying `p`, `redirect_canonical()` builds
+	 * `get_post_comments_feed_link()` and 301s to the pretty feed URL naming the slug. The
+	 * newsletter is still there to build that link from, so emptying the loop does not stop
+	 * it, and a slug that belongs to no post draws no such redirect, which would single the
+	 * gated one out through the `Location` header.
 	 *
 	 * `request_comment_feed()` removes `redirect_canonical` itself. This test leaves it
 	 * hooked, since what it checks is that the handler removes it before priority 10.
@@ -943,7 +950,7 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 
 		$this->assertFalse(
 			(bool) has_action( 'template_redirect', 'redirect_canonical' ),
-			'the canonical redirect should be off, so the 404 does not 301 to a slug-built URL'
+			'the canonical redirect should be off, so the refusal does not 301 to a slug-built URL'
 		);
 		$this->assertRefusedCommentFeed();
 	}
@@ -971,13 +978,13 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	 * Request a comment feed the way a browser would, and return the rendered document.
 	 *
 	 * `go_to()` resolves the query but stops short of `template_redirect`, which is where
-	 * the 404 is decided, so this fires it. `redirect_canonical` comes off first: it calls
+	 * the refusal happens, so this fires it. `redirect_canonical` comes off first: it calls
 	 * `wp_redirect()`, which sends headers unguarded and errors under the CLI harness.
 	 *
 	 * The template is chosen the way `do_feed()` chooses it, from `$wp_query->is_comment_feed`,
 	 * which it passes to `do_feed_rss2()`. Naming a template here instead would test a
-	 * document the request cannot produce: a 404 that drops that flag sends the request to
-	 * the posts feed, whose loop core does not empty.
+	 * document the request cannot produce, and would hide a handler that dropped the flag and
+	 * sent the request to the posts feed, whose loop core does not empty.
 	 *
 	 * `do_feed()` itself cannot be called more than once in a run. It loads the template
 	 * through `load_template()` with `$load_once` left on, which is `require_once`, so only
@@ -1007,19 +1014,22 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Assert a refused comment feed is a 404 that can disclose nothing.
+	 * Assert a refused comment feed answers the way core answers an unused slug.
 	 *
-	 * The flags are the load-bearing part. `set_404()` keeps `is_feed` and drops
-	 * `is_comment_feed`, and `template-loader.php` branches on `is_feed()` before the 404
-	 * hierarchy, so a handler that leaves the flag dropped hands the request to the posts
-	 * feed template over a loop core never emptied.
+	 * The flags are the load-bearing part. `WP::handle_404()` exempts every feed request
+	 * from the 404 it sets for a query that found nothing, so core answers 200 with an empty
+	 * `Comments on: ` title for a comment feed whose slug belongs to no post. This refusal
+	 * matches that answer: no 404, `is_comment_feed` still set for `do_feed()`, `is_singular`
+	 * still set for the channel title, and nothing left in the loop or the post global for
+	 * that title to name.
 	 */
 	private function assertRefusedCommentFeed() {
 		$query = $GLOBALS['wp_query'];
-		$this->assertTrue( $query->is_404, 'the request should answer 404' );
+		$this->assertFalse( $query->is_404, 'the refusal must not 404, which core never does for a feed' );
 		$this->assertTrue( $query->is_comment_feed, 'the request must stay on the comments template' );
-		$this->assertFalse( $query->is_singular, 'the 404 should clear the singular flag the channel title reads' );
+		$this->assertTrue( $query->is_singular, 'the singular flag stays, so the channel title matches core' );
 		$this->assertSame( 0, (int) $query->post_count, 'the loop must be empty, so no template can print the newsletter' );
+		$this->assertNull( $GLOBALS['post'] ?? null, 'the post global must be clear, or the channel title names the subject' );
 	}
 
 	/**

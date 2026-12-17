@@ -18,8 +18,8 @@ defined( 'ABSPATH' ) || exit;
  * correction comes too late and these gates run first. Covered: the item, collection,
  * search, oEmbed, media, comments and comment-feed routes, the core sitemap, and the
  * Homepage Posts and Carousel blocks with their `articles` route. A gated newsletter's own
- * comment feed answers 404 carrying an empty comment feed, since the document names its
- * subject line even with the comments withheld.
+ * comment feed answers the way core answers one whose slug belongs to no post, since the
+ * document names its subject line even with the comments withheld.
  *
  * `show_in_rest` stays on because the block editor loads and saves over these routes.
  */
@@ -85,8 +85,8 @@ class Public_Page_Access {
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'restrict_comment_reads' ], 10, 3 );
 		add_filter( 'rest_comment_query', [ __CLASS__, 'restrict_comment_collection_reads' ], 10, 2 );
 		add_filter( 'comment_feed_where', [ __CLASS__, 'restrict_comment_feed_reads' ], 10, 1 );
-		// Priority 1, behind `Editor_Bootstrap::enforce_public_status_gate()` at 0: this
-		// handler clears `is_singular`, which that one guards on, and a test pins it to 0.
+		// Priority 1: ahead of `redirect_canonical()` at 10, which this handler unhooks, and
+		// behind `Editor_Bootstrap::enforce_public_status_gate()` at 0, which a test pins.
 		add_action( 'template_redirect', [ __CLASS__, 'restrict_comment_feed_document' ], 1 );
 		add_action( 'added_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
 		add_action( 'updated_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
@@ -549,14 +549,16 @@ class Public_Page_Access {
 	}
 
 	/**
-	 * Answer 404 for the comment feed of a newsletter with no public page.
+	 * Empty the comment feed of a newsletter with no public page.
 	 *
 	 * `restrict_comment_feed_reads()` empties that feed of comments, and the document still
 	 * renders around them: its channel title is `Comments on: <subject line>` and its
 	 * `<link>` is the permalink. `feed-rss2-comments.php` never calls `the_post()`, so this
 	 * is the one comment surface the front end's `the_post` correction cannot reach.
 	 *
-	 * Reaching it needs the slug, which bounds the disclosure. It does not close it:
+	 * A slug or an ID reaches it. `?p=<id>` with the post type and `feed` resolves to the
+	 * same document, which is the route these tests take, and IDs are sequential, so
+	 * nothing about reaching it bounds the disclosure. The slug carries one of its own:
 	 * WordPress fixes `post_name` at first publish and leaves it alone when the title
 	 * changes afterward, so a renamed newsletter has a slug naming its old subject and a
 	 * feed naming its current one.
@@ -602,18 +604,17 @@ class Public_Page_Access {
 
 		global $wp_query;
 
-		// `set_404()` keeps `is_feed` and clears the rest, `is_comment_feed` among them, and
-		// `template-loader.php` tests `is_feed()` ahead of the 404 hierarchy. Left cleared,
-		// `do_feed()` would route this to the posts feed template, which loops the posts
-		// `set_404()` does not empty and would print the subject line and the body. Putting
-		// the flag back keeps core on the comments template, whose channel title falls to the
-		// sitewide wording now that `is_singular` is clear, which is what core itself answers
-		// for the comment feed of a post that does not exist.
-		$wp_query->set_404();
-		$wp_query->is_comment_feed = true;
-
-		// `set_404()` leaves the loop loaded. Empty it, so the answer does not depend on a
-		// template choosing to ignore rows that are still sitting there.
+		// Core answers 200 here and this leaves that alone. `WP::handle_404()` exempts every
+		// feed request from the 404 it sets for a query that found nothing, so a comment feed
+		// whose slug belongs to no post answers 200 with an empty `Comments on: ` title. That
+		// is the answer this request is made to match, so nothing below touches the status,
+		// the 404 flag, `is_comment_feed` or `is_singular`: `do_feed()` reads the first to
+		// stay on the comments template, and `feed-rss2-comments.php` reads the second to
+		// take the singular channel title, which core's own answer takes and prints empty.
+		// No `nocache_headers()` either, since core sends none here and a different
+		// `Cache-Control` on this one URL would be its own tell.
+		//
+		// Emptying the loop is what empties the document.
 		$wp_query->posts             = [];
 		$wp_query->post_count        = 0;
 		$wp_query->post              = null;
@@ -626,33 +627,21 @@ class Public_Page_Access {
 
 		// `WP::register_globals()` aliases `$GLOBALS['posts']` by reference and copies
 		// `$GLOBALS['post']` by value, so emptying the query's own `post` leaves the global
-		// holding the newsletter while `rss_tag_pre`, `rss2_comments_ns` and
-		// `commentsrss2_head` fire.
+		// holding the newsletter, and `get_the_title_rss()` reads that global for the channel
+		// title.
 		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Deliberate: the point is to drop the newsletter this response withholds, and core assigns this global itself inside the comment loop.
 		$GLOBALS['post'] = null;
 
-		// Setting `is_404` arms core's redirect handlers, which both run at priority 10, behind
-		// this one, and both would answer 301 and discard the refusal.
+		// `redirect_canonical()` runs on this hook at priority 10 and would answer 301 before
+		// any of this is read. On a feed request carrying `p` it builds
+		// `get_post_comments_feed_link()`, the pretty feed URL naming the slug, and the post
+		// is still there to build it from, so emptying the loop above does not stop it. A
+		// request for a slug that belongs to no post draws no such redirect, so leaving this
+		// hooked would single the gated newsletter out through the `Location` header.
 		//
-		// `redirect_canonical()` redirects to the permalink of whatever `p`, `page_id` or
-		// `attachment_id` resolves to, and failing that guesses one from `post_name` through
-		// `redirect_guess_404_permalink()`. Filtering `do_redirect_guess_404_permalink` would
-		// only close the guess, and the first branch is the one an ID-bearing request takes.
-		// Its publicly-viewable test does not exclude a gated newsletter, which is still at
-		// `publish`.
-		//
-		// `wp_old_slug_redirect()` fires on `is_404()` with a non-empty `name`, which a pretty
-		// permalink populates, and redirects to the post that shed this slug into
-		// `_wp_old_slug`, naming that post's current slug.
-		//
-		// Either redirect tells a reader who guesses a slug that a post holds it, which is the
-		// disclosure a 404 answer exists to prevent here. The answer below is fixed, so there
-		// is nothing to canonicalize.
+		// `wp_old_slug_redirect()` needs no handling, since it fires on `is_404()` and this
+		// answer never sets it.
 		remove_action( 'template_redirect', 'redirect_canonical' );
-		remove_action( 'template_redirect', 'wp_old_slug_redirect' );
-
-		status_header( 404 );
-		nocache_headers();
 	}
 
 	/**
