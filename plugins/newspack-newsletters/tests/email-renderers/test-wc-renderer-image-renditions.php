@@ -631,7 +631,7 @@ class Test_WC_Renderer_Image_Renditions extends WP_UnitTestCase {
 	 * @return string|null
 	 */
 	private function content_image( string $html ): ?string {
-		if ( ! preg_match( '/<img\b(?![^>]*\bclass="[^"]*custom-logo)[^>]*max-width: 100%[^>]*>/i', $html, $tag ) ) {
+		if ( ! preg_match( '/<img\b(?![^>]*\bclass="[^"]*custom-logo)[^>]*max-width: \d+(?:%|px)[^>]*>/i', $html, $tag ) ) {
 			return null;
 		}
 
