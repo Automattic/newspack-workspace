@@ -72,12 +72,80 @@ class Test_Social_Links extends WP_UnitTestCase {
 	 * The Newspack override adds its horizontal margin to each social icon pill.
 	 */
 	public function test_social_links_icons_are_spaced() {
-		$content = '<!-- wp:social-links --><ul class="wp-block-social-links"><!-- wp:social-link {"url":"https://twitter.com/x","service":"twitter"} /--><!-- wp:social-link {"url":"https://facebook.com/x","service":"facebook"} /--></ul><!-- /wp:social-links -->';
-		$html    = $this->render_newsletter( $content );
-		$this->assertMatchesRegularExpression(
-			'/display:\s*inline-table;\s*float:\s*none;\s*margin-left:\s*6px;\s*margin-right:\s*6px;/',
+		$html  = $this->render_newsletter( $this->two_icons() );
+		$pills = $this->pill_styles( $html );
+
+		$this->assertCount( 2, $pills, 'The newsletter rendered both icon pills: ' . $html );
+		foreach ( $pills as $index => $pill ) {
+			$this->assertMatchesRegularExpression(
+				'/margin-left:\s*6px;\s*margin-right:\s*6px;/',
+				$pill,
+				'Icon ' . ( $index + 1 ) . ' carries 6px on each side, so adjacent icons sit 12px apart: ' . $pill
+			);
+			$this->assertDoesNotMatchExpectedGap( $pill, $index );
+		}
+	}
+
+	/**
+	 * The gap Outlook reads matches the gap every other client reads.
+	 *
+	 * Outlook's Word engine applies no margin to the pill, so the package puts the gap on an
+	 * Outlook-only table cell as padding and sets it to 16px, where the pill margins add up
+	 * to 12px. Reading the margins alone would miss this, which is how the old assertion
+	 * passed while the icons sat 22px apart in every client.
+	 */
+	public function test_social_links_outlook_gap_matches_the_margins() {
+		$html = $this->render_newsletter( $this->two_icons() );
+
+		$this->assertStringContainsString(
+			'<!--[if mso | IE]><td style="padding-left: 12px;"><![endif]-->',
 			$html,
-			'Expected each social icon pill to carry a horizontal margin so the icons are spaced apart.'
+			'The Outlook gap cell carries the same 12px the pill margins add up to.'
+		);
+		$this->assertStringNotContainsString(
+			'padding-left:16px;',
+			$html,
+			'The package\'s own 16px Outlook gap is gone.'
+		);
+	}
+
+	/**
+	 * Two social icons, enough for one gap between them.
+	 *
+	 * @return string Block markup.
+	 */
+	private function two_icons(): string {
+		return '<!-- wp:social-links --><ul class="wp-block-social-links"><!-- wp:social-link {"url":"https://twitter.com/x","service":"twitter"} /--><!-- wp:social-link {"url":"https://facebook.com/x","service":"facebook"} /--></ul><!-- /wp:social-links -->';
+	}
+
+	/**
+	 * The style attribute of each icon pill in a rendered email.
+	 *
+	 * @param string $html Rendered email HTML.
+	 * @return string[] One style attribute per pill, in document order.
+	 */
+	private function pill_styles( string $html ): array {
+		preg_match_all( '/style="([^"]*display:\s*inline-table[^"]*)"/', $html, $matches );
+
+		return $matches[1];
+	}
+
+	/**
+	 * Assert the package's own gap margin is gone from a pill.
+	 *
+	 * The CSS inliner keeps the last of two declarations of one property, so a margin of
+	 * ours written ahead of the package's 16px was dropped and the icons sat 22px apart.
+	 * Asserting our own value is present does not catch that; asserting the package's is
+	 * absent does.
+	 *
+	 * @param string $pill  The pill's style attribute.
+	 * @param int    $index The pill's position, for the failure message.
+	 */
+	private function assertDoesNotMatchExpectedGap( string $pill, int $index ) {
+		$this->assertDoesNotMatchRegularExpression(
+			'/margin-(?:left|right):\s*(?!6px)\d+px;/',
+			$pill,
+			'Icon ' . ( $index + 1 ) . ' carries no horizontal margin other than ours: ' . $pill
 		);
 	}
 
