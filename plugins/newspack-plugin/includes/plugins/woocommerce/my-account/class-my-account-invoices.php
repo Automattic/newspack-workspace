@@ -1578,7 +1578,8 @@ class My_Account_Invoices {
 	/**
 	 * An invoice's totals rows, as WooCommerce lists them, without the payment method,
 	 * which the invoice states above, and without a subtotal that only repeats the total.
-	 * The total is what was paid, and each refund follows it in a row of its own.
+	 * Once anything was refunded, the total is what was paid, and right after it come
+	 * each refund and what was paid after refunds.
 	 *
 	 * @param \WC_Order $order The order.
 	 * @return array[] Rows with `label` and `value` markup, keyed by WooCommerce's row key.
@@ -1586,21 +1587,52 @@ class My_Account_Invoices {
 	public static function get_invoice_totals( \WC_Order $order ): array {
 		$totals = method_exists( $order, 'get_order_item_totals' ) ? (array) $order->get_order_item_totals() : [];
 		unset( $totals['payment_method'] );
-		if ( isset( $totals['order_total'] ) && (float) $order->get_total_refunded() > 0 ) {
+		$totals = array_filter(
+			$totals,
+			function( $key ) {
+				return 0 !== strpos( (string) $key, 'refund_' );
+			},
+			ARRAY_FILTER_USE_KEY
+		);
+		$refunds = isset( $totals['order_total'] ) ? self::get_refund_totals( $order ) : [];
+		if ( $refunds ) {
 			$totals['order_total']['value'] = $order->get_formatted_order_total( (string) \get_option( 'woocommerce_tax_display_cart' ), false );
-			$refunds                        = array_filter(
-				$totals,
-				function( $key ) {
-					return 0 === strpos( (string) $key, 'refund_' );
-				},
-				ARRAY_FILTER_USE_KEY
-			);
-			$totals                         = array_diff_key( $totals, $refunds ) + $refunds;
+			$position                       = array_search( 'order_total', array_keys( $totals ), true ) + 1;
+			$totals                         = array_slice( $totals, 0, $position, true ) + $refunds + array_slice( $totals, $position, null, true );
 		}
 		if ( isset( $totals['cart_subtotal'], $totals['order_total'] ) && $totals['cart_subtotal']['value'] === $totals['order_total']['value'] ) {
 			unset( $totals['cart_subtotal'] );
 		}
 		return $totals;
+	}
+
+	/**
+	 * An invoice's rows for an order's refunds, oldest first, each dated and shown as a
+	 * negative amount, then what was paid after them. A refund's reason is the
+	 * publisher's note, so it stays off the invoice.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return array[] Rows with `label` and `value` markup, or none when nothing was refunded.
+	 */
+	private static function get_refund_totals( \WC_Order $order ): array {
+		$rows = [];
+		foreach ( array_reverse( My_Account_UI_V1::get_billing_rows( [ $order ] ) ) as $row ) {
+			if ( 'refund' !== $row['type'] ) {
+				continue;
+			}
+			$rows[ 'refund_' . count( $rows ) ] = [
+				/* translators: %s: the date of the refund. */
+				'label' => \esc_html( sprintf( __( 'Refund on %s', 'newspack-plugin' ), \wp_date( \wc_date_format(), $row['timestamp'] ) ) ),
+				'value' => My_Account_UI_V1::get_refund_amount_markup( $row ),
+			];
+		}
+		if ( $rows ) {
+			$rows['net_paid'] = [
+				'label' => \esc_html__( 'Paid after refunds', 'newspack-plugin' ),
+				'value' => \wc_price( self::get_net_amount( $order ), [ 'currency' => $order->get_currency() ] ),
+			];
+		}
+		return $rows;
 	}
 
 	/**

@@ -1966,19 +1966,47 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 
 		$refunded = $this->create_invoice_order(
 			[
-				'cart_subtotal' => $row( 'Subtotal:', wc_price( 10 ) ),
+				'cart_subtotal' => $row( 'Subtotal:', '$10.00' ),
 				'refund_0'      => $row( 'Refund:', '-' . wc_price( 10 ) ),
-				'order_total'   => $row( 'Total:', '<del>' . wc_price( 10 ) . '</del> <ins>' . wc_price( 0 ) . '</ins>' ),
+				'order_total'   => $row( 'Total:', '<del>$10.00</del> <ins>$0.00</ins>' ),
+			],
+			[
+				'status'         => 'refunded',
+				'total_refunded' => 10,
 			]
 		);
-		$this->assertSame( [ 'cart_subtotal', 'refund_0', 'order_total' ], array_keys( My_Account_Invoices::get_invoice_totals( $refunded ) ) );
+		$this->create_refund( $refunded, 10, '2025-06-02 12:00:00' );
+		$this->assertSame( [ 'order_total', 'refund_0', 'net_paid' ], array_keys( My_Account_Invoices::get_invoice_totals( $refunded ) ) );
 	}
 
 	/**
-	 * A refunded payment's invoice states what was paid, not struck through, and each
-	 * refund follows the total in a row of its own.
+	 * Record a refund on an order.
+	 *
+	 * @param WC_Order $order  The order.
+	 * @param float    $amount The amount refunded.
+	 * @param string   $date   When it was refunded.
+	 * @param string   $reason The publisher's reason.
+	 * @return WC_Order_Refund
+	 */
+	private function create_refund( WC_Order $order, float $amount, string $date, string $reason = '' ): WC_Order_Refund {
+		return new WC_Order_Refund(
+			[
+				'parent_id'    => $order->get_id(),
+				'amount'       => $amount,
+				'date_created' => $date,
+				'reason'       => $reason,
+			]
+		);
+	}
+
+	/**
+	 * A refunded payment's invoice states what was paid, not struck through. Right after
+	 * the total, each refund follows, oldest first, dated and as a negative amount without
+	 * the publisher's reason, then what was paid after refunds, which the printed footer
+	 * repeats. Rows other plugins add after the total stay after them.
 	 */
 	public function test_refunded_invoice_states_what_was_paid() {
+		update_option( 'date_format', 'F j, Y' );
 		$row   = function( $label, $value ) {
 			return [
 				'label' => $label,
@@ -1987,23 +2015,35 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		};
 		$order = $this->create_invoice_order(
 			[
-				'refund_0'    => $row( 'Refund:', '-' . wc_price( 4 ) ),
-				'order_total' => $row( 'Total:', '<del>' . wc_price( 10 ) . '</del> <ins>' . wc_price( 6 ) . '</ins>' ),
+				'cart_subtotal' => $row( 'Subtotal:', wc_price( 12 ) ),
+				'refund_0'      => $row( 'Refund:', '-' . wc_price( 4 ) . '<br><small>Duplicate charge</small>' ),
+				'refund_1'      => $row( 'Refund:', '-' . wc_price( 1 ) ),
+				'order_total'   => $row( 'Total:', '<del>' . wc_price( 10 ) . '</del> <ins>' . wc_price( 5 ) . '</ins>' ),
+				'other_plugin'  => $row( 'Points earned:', '10' ),
 			],
 			[
 				'total'          => 10,
-				'total_refunded' => 4,
+				'total_refunded' => 5,
 			]
 		);
+		$this->create_refund( $order, 1, '2025-06-03 12:00:00' );
+		$this->create_refund( $order, 4, '2025-06-02 12:00:00', 'Duplicate charge' );
+
 		$totals = My_Account_Invoices::get_invoice_totals( $order );
+		$this->assertSame( [ 'cart_subtotal', 'order_total', 'refund_0', 'refund_1', 'net_paid', 'other_plugin' ], array_keys( $totals ) );
 		$this->assertSame( '$10.00', $totals['order_total']['value'] );
-		$this->assertSame( '-' . wc_price( 4 ), $totals['refund_0']['value'] );
-		$this->assertSame( [ 'order_total', 'refund_0' ], array_keys( $totals ) );
+		$this->assertSame( 'Refund on June 2, 2025', $totals['refund_0']['label'] );
+		$this->assertSame( '<span aria-hidden="true">&minus;' . wc_price( 4 ) . '</span><span class="screen-reader-text">Refund of $4.00</span>', $totals['refund_0']['value'] );
+		$this->assertSame( 'Refund on June 3, 2025', $totals['refund_1']['label'] );
+		$this->assertSame( 'Paid after refunds', $totals['net_paid']['label'] );
+		$this->assertSame( wc_price( 5 ), $totals['net_paid']['value'] );
 
 		wp_set_current_user( $this->reader_id );
 		$html = My_Account_Invoices::render_invoice( $order );
 		$this->assertStringContainsString( '$10.00 paid on', $html );
 		$this->assertStringNotContainsString( '<del>', $html );
+		$this->assertStringNotContainsString( 'Duplicate charge', $html );
+		$this->assertStringContainsString( My_Account_Invoices::get_page_footer_css( '#' . $order->get_order_number() . ' · $5.00' ), $html );
 	}
 
 	/**
@@ -2012,7 +2052,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	 */
 	public function test_refunded_invoice_total_keeps_the_included_tax() {
 		update_option( 'woocommerce_tax_display_cart', 'incl' );
-		$order  = $this->create_invoice_order(
+		$order = $this->create_invoice_order(
 			[
 				'order_total' => [
 					'label' => 'Total:',
@@ -2025,6 +2065,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 				'total_refunded' => 4,
 			]
 		);
+		$this->create_refund( $order, 4, '2025-06-02 12:00:00' );
 		$totals = My_Account_Invoices::get_invoice_totals( $order );
 		$this->assertSame( '$10.00 <small class="includes_tax">(includes $2.00 Tax)</small>', $totals['order_total']['value'] );
 

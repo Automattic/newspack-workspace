@@ -2315,6 +2315,17 @@ class My_Account_UI_V1 {
 	 * @param array $row A refund row, from get_billing_rows().
 	 */
 	public static function render_refund_amount( array $row ): void {
+		echo \wp_kses_post( self::get_refund_amount_markup( $row ) );
+	}
+
+	/**
+	 * A refund row's amount as a negative amount, with text that tells screen reader
+	 * users it is a refund.
+	 *
+	 * @param array $row A refund row, from get_billing_rows().
+	 * @return string The markup.
+	 */
+	public static function get_refund_amount_markup( array $row ): string {
 		$price = \wc_price( $row['amount'], [ 'currency' => $row['item']->get_currency() ] );
 		$text  = html_entity_decode( \wp_strip_all_tags( $price ), ENT_QUOTES, 'UTF-8' );
 		$label = 'refund-pending' === $row['type']
@@ -2322,9 +2333,7 @@ class My_Account_UI_V1 {
 			? sprintf( __( '%s to be refunded', 'newspack-plugin' ), $text )
 			/* translators: %s: the amount refunded. */
 			: sprintf( __( 'Refund of %s', 'newspack-plugin' ), $text );
-		?>
-		<span aria-hidden="true">&minus;<?php echo \wp_kses_post( $price ); ?></span><span class="screen-reader-text"><?php echo \esc_html( $label ); ?></span>
-		<?php
+		return '<span aria-hidden="true">&minus;' . $price . '</span><span class="screen-reader-text">' . \esc_html( $label ) . '</span>';
 	}
 
 	/**
