@@ -76,7 +76,7 @@ check() { # check <label> <expected> <actual>
 # the shape of the 2026-08-20 sync failure. `release` also carries a
 # concretized workspace dep, the way semantic-release leaves one.
 # ---------------------------------------------------------------------------
-setup_fixture() { # setup_fixture <case-name> [modify-delete|delete-modify|binary|many|glob]; echoes the case root
+setup_fixture() { # setup_fixture <case-name> [modify-delete|delete-modify|binary|many|many-structural|glob]; echoes the case root
   local root="$WORK/$1" shape="${2:-}"
   mkdir -p "$root/bin" "$root/state"
 
@@ -170,6 +170,10 @@ CURL
       for i in $(seq 1 55); do printf 'export const n = 1;\n' > "packages/components/src/m$i.js"; done
     fi
     [ "$shape" = glob ] && printf 'export const g = 1;\n' > 'packages/components/src/g[1].js'
+    if [ "$shape" = many-structural ]; then
+      mkdir -p packages/components/src/retired/a-module-long-since-folded-into-the-shared-library
+      for i in $(seq 1 220); do printf 'export const n = 1;\n' > "packages/components/src/retired/a-module-long-since-folded-into-the-shared-library/f$i.js"; done
+    fi
     git add -A && git commit -qm base
     git branch alpha && git branch release
 
@@ -185,6 +189,9 @@ CURL
       for i in $(seq 1 55); do printf 'export const n = 2; // release\n' > "packages/components/src/m$i.js"; done
     fi
     [ "$shape" = glob ] && printf 'export const g = 2; // release\n' > 'packages/components/src/g[1].js'
+    if [ "$shape" = many-structural ]; then
+      for i in $(seq 1 220); do printf 'export const n = 2; // release\n' > "packages/components/src/retired/a-module-long-since-folded-into-the-shared-library/f$i.js"; done
+    fi
     git commit -qam "fix(wizard): refetch after the installer adds plugins (#893)"
     git tag newspack-plugin@1.2.3
     git commit -q --allow-empty -m "chore(release): 1.2.3 [skip ci]"
@@ -199,6 +206,7 @@ CURL
         for i in $(seq 1 55); do printf 'export const n = 3; // %s\n' "$b" > "packages/components/src/m$i.js"; done
       fi
       [ "$shape" = glob ] && printf 'export const g = 3; // %s\n' "$b" > 'packages/components/src/g[1].js'
+      [ "$shape" = many-structural ] && git rm -rq packages/components/src/retired/a-module-long-since-folded-into-the-shared-library
       git commit -qam "feat(components): shared EmptyState component (#854)"
     done
     git checkout -q main
@@ -491,7 +499,7 @@ check "the body names the binary file and the kept copy" 1 \
   "$(grep -c 'strings.mo`: changed on both sides with no markers (likely binary); `main`.s copy is staged' "$BODY")"
 # Run the printed command the way a resolver would, from a clone whose local
 # `release` is behind: the copy it stages has to be the one this merge used.
-CMD=$(grep -o 'git --literal-pathspecs checkout [^`]*strings.mo' "$BODY")
+CMD=$(grep -o "git --literal-pathspecs checkout 'HEAD^2' -- [^\`]*strings.mo" "$BODY" || true)
 check "and prints a command to take release's" 1 "$([ -n "$CMD" ] && echo 1 || echo 0)"
 (
   cd "$R/work"
@@ -511,6 +519,20 @@ check "job fails" 1 "$(run_sut "$R")"
 BODY=$(grep -l 'into `main`' "$R"/state/body-*.md | head -1)
 check "fifty marker rows are listed" 50 "$(grep -c '`: conflict markers.' "$BODY")"
 check "and the rest are counted" 1 "$(grep -c '…and 6 more with conflict markers' "$BODY")"
+
+# ---------------------------------------------------------------------------
+echo "case: paths without markers are capped by length and counted"
+# ---------------------------------------------------------------------------
+# 220 modify/delete rows on long paths would run past the body limit.
+R=$(setup_fixture many_structural many-structural)
+check "job fails" 1 "$(run_sut "$R")"
+BODY=$(grep -l 'into `main`' "$R"/state/body-*.md | head -1)
+SHOWN=$(grep -c 'keeps the deletion' "$BODY")
+MORE=$(sed -n 's/^- …and \([0-9]*\) more without markers.*/\1/p' "$BODY")
+check "some rows are left out" 1 "$([ "$SHOWN" -lt 220 ] && echo 1 || echo 0)"
+check "and every one is listed or counted" 220 "$(( SHOWN + ${MORE:-0} ))"
+check "the listed rows stay within the budget" 1 \
+  "$([ "$(grep 'keeps the deletion' "$BODY" | wc -c)" -le 40000 ] && echo 1 || echo 0)"
 
 # ---------------------------------------------------------------------------
 echo "case: a conflicting path is matched literally, not as a glob"

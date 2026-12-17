@@ -241,19 +241,22 @@ supersede_bot_prs() {
 escalate_conflict() {
   local target="$1" saved="$2" conflicts="$3"
   local url="" body="" branch="" bot_identity="" err_file="" f q stages
-  local path_list="" marker_rows="" structural_rows="" structural_note="" ci_note="" marker_count=0 structural_count=0 extra_note=""
+  local path_list="" marker_rows="" structural_rows="" structural_note="" ci_note="" marker_count=0 structural_count=0 structural_shown=0 row="" extra_note=""
 
   # Every conflicting path is listed, and the ones without markers are named
   # for the side that changed what. Staging keeps whichever copy is in the tree,
   # so a deletion or a binary change on one side is lost quietly unless the body
   # says which copy was kept and how to take the other. Classified before
   # staging, while the index still records which side touched each path (stage
-  # 2 is the target, stage 3 is `release`). Both kinds of row are capped so the
-  # body stays within GitHub's limit, paths without markers far more loosely
-  # since they are the ones a resolver cannot find by grepping, and anything
-  # over a cap is counted rather than dropped silently. The printed commands
-  # take `release`'s copy from HEAD^2, the release commit this merge recorded,
-  # rather than a local `release` branch the resolver may not have current.
+  # 2 is the target, stage 3 is `release`). Both lists are capped so the body
+  # stays within GitHub's 65,536-character limit, and anything over a cap is
+  # counted rather than dropped silently. Rows without markers are capped by
+  # length, not count, because each carries its path twice and a long path can
+  # triple a row; they get the larger share since a resolver cannot find them
+  # by grepping. The printed commands take `release`'s copy from HEAD^2, the
+  # release commit this merge recorded, rather than a local `release` branch
+  # the resolver may not have current. HEAD^2 is quoted because zsh with
+  # extendedglob reads an unquoted `^` as a glob.
   while IFS= read -r f; do
     [ -z "$f" ] && continue
     q=$(printf '%q' "$f")
@@ -263,18 +266,19 @@ escalate_conflict() {
       continue
     fi
     structural_count=$((structural_count + 1))
-    [ "$structural_count" -gt 200 ] && continue
     stages=$(git --literal-pathspecs ls-files -u -- "$f" | awk '{print $3}' | tr -d '\n')
     case "$stages" in
-      *2*3*) structural_rows+="- \`$f\`: changed on both sides with no markers (likely binary); \`$target\`'s copy is staged. \`git --literal-pathspecs checkout HEAD^2 -- $q\` takes \`release\`'s." ;;
-      *2*) structural_rows+="- \`$f\`: \`release\` deleted it and \`$target\` changed it; \`$target\`'s copy is staged. \`git --literal-pathspecs rm -- $q\` takes the deletion." ;;
-      *3*) structural_rows+="- \`$f\`: \`$target\` deleted it and \`release\` changed it; \`release\`'s copy is staged. \`git --literal-pathspecs rm -- $q\` keeps the deletion." ;;
-      *) structural_rows+="- \`$f\`: no markers; staged as the merge left it." ;;
+      *2*3*) row="- \`$f\`: changed on both sides with no markers (likely binary); \`$target\`'s copy is staged. \`git --literal-pathspecs checkout 'HEAD^2' -- $q\` takes \`release\`'s." ;;
+      *2*) row="- \`$f\`: \`release\` deleted it and \`$target\` changed it; \`$target\`'s copy is staged. \`git --literal-pathspecs rm -- $q\` takes the deletion." ;;
+      *3*) row="- \`$f\`: \`$target\` deleted it and \`release\` changed it; \`release\`'s copy is staged. \`git --literal-pathspecs rm -- $q\` keeps the deletion." ;;
+      *) row="- \`$f\`: no markers; staged as the merge left it." ;;
     esac
-    structural_rows+=$'\n'
+    [ $(( ${#structural_rows} + ${#row} )) -gt 40000 ] && continue
+    structural_rows+="$row"$'\n'
+    structural_shown=$((structural_shown + 1))
   done <<< "$conflicts"
-  if [ "$structural_count" -gt 200 ]; then
-    extra_note+="- …and $((structural_count - 200)) more without markers. The build log's CONFLICT lines name every one."$'\n'
+  if [ "$structural_count" -gt "$structural_shown" ]; then
+    extra_note+="- …and $((structural_count - structural_shown)) more without markers. The build log's CONFLICT lines name every one."$'\n'
   fi
   if [ "$marker_count" -gt 50 ]; then
     extra_note+="- …and $((marker_count - 50)) more with conflict markers. \`git grep -l -e '^<<<<<<< '\` on this branch lists them, along with any file that quotes a marker."$'\n'
@@ -583,7 +587,10 @@ notify_slack() {
         [ -n "$pr_url" ] && fallback_pr=" Sync PR: $pr_url"
         ;;
     esac
-    case "$kind" in *-stranded) fallback_stranded=" The escalation push was refused too, so there is no PR." ;; esac
+    case "$kind" in
+      merge-stranded) fallback_stranded=" The push to an escalation branch was refused too, so there is no PR." ;;
+      push-stranded) fallback_stranded=" The push to a sync branch was refused too, so there is no PR." ;;
+    esac
     payload="{\"channel\":\"$SLACK_CHANNEL_ID\",\"blocks\":[{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"⚠️ Post-release $fallback_what for: \`$GITHUB_REPOSITORY\`.$fallback_stranded Check <$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID|the build> for details.$fallback_pr\"}}]}"
   }
   if [ -z "$payload" ]; then
