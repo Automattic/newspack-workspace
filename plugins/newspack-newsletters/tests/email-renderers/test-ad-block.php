@@ -48,6 +48,42 @@ class Test_Ad_Block extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Create an ad whose link has a recognizable destination.
+	 *
+	 * @param string $title Ad title, which becomes the ad's `utm_campaign`.
+	 * @return int The ad post ID.
+	 */
+	private function create_ad_with_link( string $title ): int {
+		return self::factory()->post->create(
+			[
+				'post_type'    => Ads::CPT,
+				'post_status'  => 'publish',
+				'post_title'   => $title,
+				'post_content' => '<!-- wp:paragraph --><p><a href="https://example.com/advert-destination">Advertiser</a></p><!-- /wp:paragraph -->',
+			]
+		);
+	}
+
+	/**
+	 * The href of the ad's own link, from a rendered email.
+	 *
+	 * Click tracking proxies the link through the click endpoint and carries the destination
+	 * in a query parameter, so the path survives either way.
+	 *
+	 * @param string $html Rendered email HTML.
+	 * @return string The href, or an empty string when the ad link is missing.
+	 */
+	private function ad_link_href( string $html ): string {
+		preg_match_all( '/href="([^"]*)"/', $html, $matches );
+		foreach ( $matches[1] as $href ) {
+			if ( false !== strpos( $href, 'advert-destination' ) ) {
+				return $href;
+			}
+		}
+		return '';
+	}
+
+	/**
 	 * Render newsletter content through the WC engine.
 	 *
 	 * @param string $content Block markup for the newsletter body.
@@ -213,6 +249,67 @@ class Test_Ad_Block extends WP_UnitTestCase {
 			'np_newsletters_click',
 			$html,
 			'Ad links must be proxied through the click endpoint for tracking.'
+		);
+	}
+
+	/**
+	 * An ad link carries the ad's UTM parameters and none of the newsletter's.
+	 *
+	 * The ad block tags its links with the ad post, and the newsletter's own pass runs later
+	 * over the finished HTML. The second pass is meant to skip what the first already did,
+	 * and the register holding that promise was keyed on the literal URL while the CSS
+	 * inliner rewrote the separators in between, so every ad link was tagged twice. A tool
+	 * reading the last `utm_campaign` then credits the newsletter for a click on the ad
+	 * (NPPD-2806). Counting the parameter is what catches this: the ad's own value is present
+	 * either way.
+	 */
+	public function test_an_ad_link_carries_only_the_ads_utm_parameters() {
+		update_option( 'newspack_newsletters_use_click_tracking', '0' );
+		$ad_id = $this->create_ad_with_link( 'Untracked Ad' );
+
+		$html = $this->render_newsletter( '<!-- wp:newspack-newsletters/ad {"adId":"' . $ad_id . '"} /-->' );
+
+		delete_option( 'newspack_newsletters_use_click_tracking' );
+		$href = $this->ad_link_href( $html );
+		$this->assertNotSame( '', $href, 'The newsletter rendered the ad link: ' . $html );
+		$this->assertSame(
+			1,
+			substr_count( $href, 'utm_campaign=' ),
+			'An ad link carries one campaign: ' . $href
+		);
+		$this->assertStringContainsString(
+			'utm_campaign=Untracked%20Ad',
+			$href,
+			'The one campaign on an ad link is the ad: ' . $href
+		);
+	}
+
+	/**
+	 * A click-tracked ad link carries nothing from the newsletter either.
+	 *
+	 * With click tracking on, the ad's destination rides inside the redirect address, so the
+	 * newsletter's parameters landed on the redirect address, which leaves the destination
+	 * correct. The reader still arrives where the ad points, and the redirect still named the
+	 * newsletter's campaign.
+	 */
+	public function test_a_click_tracked_ad_link_carries_no_newsletter_campaign() {
+		update_option( 'newspack_newsletters_use_click_tracking', '1' );
+		$ad_id = $this->create_ad_with_link( 'Tracked Ad' );
+
+		$html = $this->render_newsletter( '<!-- wp:newspack-newsletters/ad {"adId":"' . $ad_id . '"} /-->' );
+
+		delete_option( 'newspack_newsletters_use_click_tracking' );
+		$href = $this->ad_link_href( $html );
+		$this->assertStringContainsString( 'np_newsletters_click', $href, 'The ad link is proxied: ' . $href );
+		$this->assertSame(
+			0,
+			substr_count( $href, 'utm_campaign=' ),
+			'The redirect address itself carries no campaign: ' . $href
+		);
+		$this->assertStringNotContainsString(
+			'Ad%20block%20test%20newsletter',
+			$href,
+			'Nothing from the newsletter reaches an ad link: ' . $href
 		);
 	}
 

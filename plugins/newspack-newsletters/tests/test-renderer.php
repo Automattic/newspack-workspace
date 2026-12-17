@@ -851,6 +851,29 @@ class Newsletters_Renderer_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A link an earlier pass wrote is left alone when it comes back re-encoded.
+	 *
+	 * `process_links()` runs twice over an ad: once with the ad post inside the block
+	 * renderer, and once with the newsletter over the finished HTML. Between the two,
+	 * `esc_url()` writes `&` as `&#038;` and the CSS inliner writes it as `&amp;`, so a
+	 * register keyed on the literal URL matched nothing on the second pass and the
+	 * newsletter's UTM parameters landed on top of the ad's own (NPPD-2806).
+	 */
+	public function test_a_reencoded_link_is_left_alone_on_a_second_pass() {
+		$first = Newspack_Newsletters_Renderer::process_links( '<a href="https://example.com/?pass=1">linky<a>' );
+		$this->assertStringContainsString( 'utm_medium=email', $first, 'The first pass tags the link.' );
+
+		foreach ( [ '&amp;', '&#038;' ] as $separator ) {
+			$reencoded = str_replace( '&', $separator, $first );
+			$this->assertSame(
+				$reencoded,
+				Newspack_Newsletters_Renderer::process_links( $reencoded ),
+				'A link already processed stays as it is when it returns with `' . $separator . '` separators.'
+			);
+		}
+	}
+
+	/**
 	 * Test margin conversion to section padding.
 	 */
 	public function test_render_margin_as_section_padding() {

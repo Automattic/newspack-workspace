@@ -82,7 +82,10 @@ final class Newspack_Newsletters_Renderer {
 	/**
 	 * Cache of already processed links (avoid recursive processing).
 	 *
-	 * @var boolean[] Map of link URLs to whether they were processed.
+	 * Keyed by `link_key()`, since the HTML an earlier pass wrote is re-encoded before a
+	 * later pass reads it.
+	 *
+	 * @var boolean[] Map of link keys to whether they were processed.
 	 */
 	protected static $processed_links = [];
 
@@ -465,6 +468,26 @@ final class Newspack_Newsletters_Renderer {
 	}
 
 	/**
+	 * Key a URL for the processed-links register.
+	 *
+	 * A pass stores the URL it wrote, and a later pass looks up the URL it reads. Those are
+	 * the same link in different encodings: `esc_url()` writes `&` as `&#038;` and the CSS
+	 * inliner writes it as `&amp;`, both of which happen between the ad block's pass and the
+	 * newsletter's pass in the WC renderer. Keying on one form made the second pass miss
+	 * every ad link and append the newsletter's UTM parameters on top of the ad's own
+	 * (NPPD-2806). Worse, those entity separators leave `add_query_arg()` reading
+	 * `amp;utm_campaign` as the parameter name, so it adds a second `utm_campaign` and leaves
+	 * the first one standing, and a reader of the last value credits the newsletter for a
+	 * click on the ad.
+	 *
+	 * @param string $url A link URL as it appears in the HTML.
+	 * @return string The URL with its separators in one form.
+	 */
+	private static function link_key( $url ) {
+		return str_replace( [ '&#038;', '&amp;' ], '&', (string) $url );
+	}
+
+	/**
 	 * Append UTM param to links.
 	 *
 	 * @param string   $html Input HTML.
@@ -492,7 +515,7 @@ final class Newspack_Newsletters_Renderer {
 		}
 		foreach ( $urls as $index => $url ) {
 			/** Skip if link was already processed. */
-			if ( ! empty( self::$processed_links[ $url ] ) ) {
+			if ( ! empty( self::$processed_links[ self::link_key( $url ) ] ) ) {
 				continue;
 			}
 			/** Link href content can be invalid (placeholder) so we must skip it. */
@@ -510,7 +533,7 @@ final class Newspack_Newsletters_Renderer {
 				$post
 			);
 
-			self::$processed_links[ $url_with_params ] = true;
+			self::$processed_links[ self::link_key( $url_with_params ) ] = true;
 
 			$html = str_replace( $href_params[ $index ], 'href="' . $url_with_params . '"', $html );
 		}
