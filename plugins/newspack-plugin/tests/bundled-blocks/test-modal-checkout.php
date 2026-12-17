@@ -141,6 +141,7 @@ if ( ! function_exists( 'WC' ) ) {
 						public function get_countries() {
 							return [
 								'AU' => 'Australia',
+								'AX' => 'Åland Islands',
 								'CW' => 'Cura&ccedil;ao',
 								'JP' => 'Japan',
 								'US' => 'United States (US)',
@@ -1474,6 +1475,10 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$customer = $this->set_mock_session_customer( 'CURAÇAO' );
 		\Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( $posted_data_without_country );
 		$this->assertSame( 'CW', $customer->billing_country, 'Case should not matter in an accented name, which WooCommerce stores with HTML entities.' );
+
+		$customer = $this->set_mock_session_customer( 'åland islands' );
+		\Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( $posted_data_without_country );
+		$this->assertSame( 'AX', $customer->get_billing_country(), 'Case should not matter on the WooCommerce side either, where an accented name starts with a capital.' );
 	}
 
 	/**
