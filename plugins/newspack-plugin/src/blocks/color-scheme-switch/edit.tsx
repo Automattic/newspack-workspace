@@ -1,11 +1,6 @@
 /* globals newspack_blocks */
 
 /**
- * External dependencies
- */
-import classnames from 'classnames';
-
-/**
  * WordPress dependencies
  */
 import { __ } from '@wordpress/i18n';
@@ -18,13 +13,57 @@ import { shadow as sun } from '@wordpress/icons';
  */
 import { moon } from '../../../packages/icons';
 
-const OPTIONS = [
-	{ scheme: 'light', label: __( 'Light', 'newspack-plugin' ), icon: sun },
-	{ scheme: 'dark', label: __( 'Dark', 'newspack-plugin' ), icon: moon },
-];
+const getStyle = ( className = '' ) => {
+	const classes = className.split( ' ' );
+	if ( classes.includes( 'is-style-toggle' ) ) {
+		return 'toggle';
+	}
+	return classes.includes( 'is-style-segmented' ) ? 'segmented' : 'simple';
+};
+
+const Simple = () => (
+	<span className="newspack-color-scheme-switch__button">
+		<span className="newspack-color-scheme-switch__to-light">
+			<Icon icon={ sun } size={ 24 } />
+			<span className="screen-reader-text">{ __( 'Switch to light mode', 'newspack-plugin' ) }</span>
+		</span>
+		<span className="newspack-color-scheme-switch__to-dark">
+			<Icon icon={ moon } size={ 24 } />
+			<span className="screen-reader-text">{ __( 'Switch to dark mode', 'newspack-plugin' ) }</span>
+		</span>
+	</span>
+);
+
+const Toggle = () => (
+	<span className="newspack-color-scheme-switch__toggle">
+		<span className="newspack-color-scheme-switch__track">
+			<span className="newspack-color-scheme-switch__thumb" />
+		</span>
+		<span className="newspack-color-scheme-switch__label">{ __( 'Dark mode', 'newspack-plugin' ) }</span>
+	</span>
+);
+
+const Segmented = () => (
+	<div className="newspack-ui newspack-ui__segmented-control__tabs newspack-color-scheme-switch__options">
+		{ [
+			{ scheme: 'light', label: __( 'Light', 'newspack-plugin' ), icon: sun },
+			{ scheme: 'dark', label: __( 'Dark', 'newspack-plugin' ), icon: moon },
+		].map( ( { scheme, label, icon } ) => (
+			<span
+				key={ scheme }
+				className={ `newspack-ui__button newspack-ui__button--small newspack-color-scheme-switch__option newspack-color-scheme-switch__option--${ scheme }` }
+			>
+				<Icon icon={ icon } size={ 24 } />
+				<span>{ label }</span>
+			</span>
+		) ) }
+	</div>
+);
+
+const PREVIEWS = { simple: Simple, toggle: Toggle, segmented: Segmented };
 
 /**
- * A still picture of the switch. The stylesheet selects the scheme the canvas shows.
+ * A still picture of the switch. The stylesheet shows the state of the scheme the canvas shows.
  *
  * @param props                      Component props.
  * @param props.attributes           Block attributes.
@@ -33,7 +72,6 @@ const OPTIONS = [
 export default function ColorSchemeSwitchEdit( { attributes: { className } }: { attributes: { className?: string } } ) {
 	const isEnabled = newspack_blocks.is_dark_mode_enabled;
 	const blockProps = useBlockProps( { className: isEnabled ? 'newspack-color-scheme-switch' : undefined } );
-	const isIconOnly = ( className || '' ).split( ' ' ).includes( 'is-style-icon-only' );
 
 	if ( ! isEnabled ) {
 		const settingsUrl = newspack_blocks.dark_mode_settings_url;
@@ -51,16 +89,11 @@ export default function ColorSchemeSwitchEdit( { attributes: { className } }: { 
 		);
 	}
 
+	const Preview = PREVIEWS[ getStyle( className ) ];
+
 	return (
 		<div { ...blockProps }>
-			<div className="newspack-color-scheme-switch__options">
-				{ OPTIONS.map( ( { scheme, label, icon } ) => (
-					<span key={ scheme } className={ `newspack-color-scheme-switch__option newspack-color-scheme-switch__option--${ scheme }` }>
-						<Icon icon={ icon } size={ 24 } />
-						<span className={ classnames( 'newspack-color-scheme-switch__label', { 'screen-reader-text': isIconOnly } ) }>{ label }</span>
-					</span>
-				) ) }
-			</div>
+			<Preview />
 		</div>
 	);
 }

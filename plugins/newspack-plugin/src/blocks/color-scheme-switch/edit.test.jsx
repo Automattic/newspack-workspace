@@ -23,18 +23,28 @@ describe( 'Light and Dark Switch edit', () => {
 		delete window.newspack_blocks;
 	} );
 
-	it( 'shows both options', () => {
+	it( 'shows the Simple style by default, with both icons for the stylesheet to pick from', () => {
 		window.newspack_blocks = { is_dark_mode_enabled: '1' };
-		render( <Edit attributes={ {} } /> );
-		expect( screen.getByText( 'Light' ) ).not.toHaveClass( 'screen-reader-text' );
-		expect( screen.getByText( 'Dark' ) ).toBeInTheDocument();
+		const { container } = render( <Edit attributes={ {} } /> );
+		expect( screen.getByText( 'Switch to light mode' ) ).toBeInTheDocument();
+		expect( screen.getByText( 'Switch to dark mode' ) ).toBeInTheDocument();
+		expect( container.querySelectorAll( 'svg' ) ).toHaveLength( 2 );
 		expect( screen.queryByRole( 'note' ) ).not.toBeInTheDocument();
 	} );
 
-	it( 'hides the labels in the Icon only style', () => {
+	it( 'shows a labeled switch in the Toggle style', () => {
 		window.newspack_blocks = { is_dark_mode_enabled: '1' };
-		render( <Edit attributes={ { className: 'is-style-icon-only' } } /> );
-		expect( screen.getByText( 'Light' ) ).toHaveClass( 'screen-reader-text' );
+		const { container } = render( <Edit attributes={ { className: 'is-style-toggle' } } /> );
+		expect( screen.getByText( 'Dark mode' ) ).toBeInTheDocument();
+		expect( container.querySelector( '.newspack-color-scheme-switch__thumb' ) ).toBeInTheDocument();
+	} );
+
+	it( 'uses the Newspack UI segmented control in the Segmented style', () => {
+		window.newspack_blocks = { is_dark_mode_enabled: '1' };
+		const { container } = render( <Edit attributes={ { className: 'is-style-segmented' } } /> );
+		expect( screen.getByText( 'Light' ) ).toBeInTheDocument();
+		expect( screen.getByText( 'Dark' ) ).toBeInTheDocument();
+		expect( container.querySelectorAll( '.newspack-ui__segmented-control__tabs .newspack-ui__button' ) ).toHaveLength( 2 );
 	} );
 
 	it( 'shows a notice with a link to the setting when dark mode is off', () => {

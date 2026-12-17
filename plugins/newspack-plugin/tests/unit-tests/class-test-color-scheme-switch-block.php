@@ -68,39 +68,58 @@ class Newspack_Test_Color_Scheme_Switch_Block extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Two labeled radio buttons, neither checked, because the page is cached for every reader.
+	 * Simple is one button holding both icons and both labels, since the page is cached for every reader.
 	 */
-	public function test_render(): void {
+	public function test_render_simple(): void {
 		Color_Scheme_Switch_Block::register_block();
 		$output = do_blocks( '<!-- wp:newspack/color-scheme-switch /-->' );
 
-		$this->assertStringContainsString( 'role="radiogroup" aria-label="Appearance"', $output );
-		$this->assertSame( 2, substr_count( $output, 'type="radio"' ) );
-		$this->assertStringContainsString( 'value="light"', $output );
-		$this->assertStringContainsString( 'value="dark"', $output );
+		$this->assertSame( 1, substr_count( $output, '<button' ) );
+		$this->assertStringContainsString( 'newspack-color-scheme-switch__to-light', $output );
+		$this->assertStringContainsString( 'Switch to light mode', $output );
+		$this->assertStringContainsString( 'Switch to dark mode', $output );
 		$this->assertSame( 2, substr_count( $output, '<svg' ) );
-		$this->assertStringNotContainsString( 'checked', $output );
-		$this->assertStringNotContainsString( 'screen-reader-text', $output );
+		$this->assertStringNotContainsString( 'role="switch"', $output );
+		$this->assertStringNotContainsString( 'type="radio"', $output );
 	}
 
 	/**
-	 * Each switch is its own radio group.
+	 * Toggle is a labeled switch, off until the script reads the scheme.
+	 */
+	public function test_render_toggle(): void {
+		Color_Scheme_Switch_Block::register_block();
+		$output = do_blocks( '<!-- wp:newspack/color-scheme-switch {"className":"is-style-toggle"} /-->' );
+
+		$this->assertStringContainsString( 'role="switch" aria-checked="false"', $output );
+		$this->assertStringContainsString( '>Dark mode</span>', $output );
+		$this->assertStringNotContainsString( 'type="radio"', $output );
+	}
+
+	/**
+	 * Segmented is Newspack UI's segmented control, with two radio buttons and neither checked.
+	 */
+	public function test_render_segmented(): void {
+		Color_Scheme_Switch_Block::register_block();
+		$output = do_blocks( '<!-- wp:newspack/color-scheme-switch {"className":"is-style-segmented"} /-->' );
+
+		$this->assertStringContainsString( 'newspack-ui newspack-ui__segmented-control__tabs', $output );
+		$this->assertStringContainsString( 'role="radiogroup" aria-label="Appearance"', $output );
+		$this->assertSame( 2, substr_count( $output, 'class="newspack-ui__button' ) );
+		$this->assertSame( 2, substr_count( $output, 'type="radio"' ) );
+		$this->assertStringContainsString( '>Light</span>', $output );
+		$this->assertStringContainsString( '>Dark</span>', $output );
+		$this->assertStringNotContainsString( 'checked', $output );
+		$this->assertStringNotContainsString( 'selected', $output );
+	}
+
+	/**
+	 * Each segmented switch is its own radio group.
 	 */
 	public function test_switches_have_their_own_names(): void {
 		Color_Scheme_Switch_Block::register_block();
-		preg_match_all( '/ name="([^"]+)"/', do_blocks( str_repeat( '<!-- wp:newspack/color-scheme-switch /-->', 2 ) ), $names );
+		preg_match_all( '/ name="([^"]+)"/', do_blocks( str_repeat( '<!-- wp:newspack/color-scheme-switch {"className":"is-style-segmented"} /-->', 2 ) ), $names );
 		$this->assertCount( 4, $names[1] );
 		$this->assertCount( 2, array_unique( $names[1] ) );
-	}
-
-	/**
-	 * Icon only keeps the labels for screen readers.
-	 */
-	public function test_icon_only(): void {
-		Color_Scheme_Switch_Block::register_block();
-		$output = do_blocks( '<!-- wp:newspack/color-scheme-switch {"className":"is-style-icon-only"} /-->' );
-		$this->assertSame( 2, substr_count( $output, 'newspack-color-scheme-switch__label screen-reader-text' ) );
-		$this->assertStringContainsString( '>Light</span>', $output );
 	}
 
 	/**

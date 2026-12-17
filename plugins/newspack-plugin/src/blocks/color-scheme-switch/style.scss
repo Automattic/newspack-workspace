@@ -1,10 +1,4 @@
-// The look of Newspack UI's segmented control. Each token has a fallback for pages without Newspack UI.
 .newspack-color-scheme-switch {
-	--newspack-switch-text: var(--newspack-ui-color-text, var(--wp--preset--color--contrast, CanvasText));
-	--newspack-switch-surface: var(--newspack-ui-color-surface, var(--wp--preset--color--base, Canvas));
-	--newspack-switch-gap: var(--newspack-ui-spacer-half, 4px);
-
-	// Without scripts the choice has no effect.
 	@media ( scripting: none ) {
 		display: none;
 	}
@@ -13,116 +7,175 @@
 		display: none;
 	}
 
-	&__options {
-		background: var(--newspack-ui-color-neutral-fill, color-mix(in oklab, var(--newspack-switch-text) 7%, var(--newspack-switch-surface)));
-		border-radius: var(--newspack-ui-radius-surface, 6px);
-		box-sizing: border-box;
-		display: inline-flex;
-		gap: var(--newspack-switch-gap);
-		max-width: 100%;
-		padding: var(--newspack-switch-gap);
-		vertical-align: top;
-	}
-
-	&__option {
+	&__button,
+	&__toggle {
 		align-items: center;
-		background: var(--newspack-switch-option-bg);
-		border: 1px solid var(--newspack-switch-option-edge);
-		border-radius: var(--newspack-ui-radius-segment-inner, 2px);
+		appearance: none;
+		background: transparent;
+		border: 0;
+		border-radius: var(--newspack-ui-radius-button, 8px);
+		box-shadow: none;
 		box-sizing: border-box;
-		color: var(--newspack-switch-option-ink);
+		color: inherit;
 		cursor: pointer;
-		display: inline-flex;
-		font-family: var(--newspack-ui-font-family, inherit);
-		font-size: var(--newspack-ui-font-size-small, 14px);
-		font-weight: var(--newspack-ui-font-weight-medium, 500);
-		gap: 6px;
-		justify-content: center;
+		font: inherit;
 		letter-spacing: normal;
-		line-height: var(--newspack-ui-line-height-small, 1.4286);
 		margin: 0;
-		min-height: var(--newspack-ui-spacer-7, 36px);
-		min-width: var(--newspack-ui-spacer-7, 36px);
-		padding: 0 14px 0 10px;
-		position: relative;
+		min-height: var(--newspack-ui-target-size, 32px);
 		text-transform: none;
-		white-space: nowrap;
 
-		svg {
-			display: block;
-			flex: none;
+		&:focus {
+			outline: none;
 		}
 
-		input {
-			appearance: none;
-			border: 0;
-			cursor: pointer;
-			height: 100%;
-			inset: 0;
-			margin: 0;
-			opacity: 0;
-			position: absolute;
-			width: 100%;
-		}
-
-		@media ( hover: hover ) and ( pointer: fine ) {
-			&:hover {
-				color: var(--newspack-switch-text);
-			}
-		}
-
-		&:has(:focus-visible) {
+		&:focus-visible {
 			outline: 2px solid var(--newspack-ui-color-focus, currentcolor);
 			outline-offset: 2px;
 		}
 	}
 
-	&.is-style-icon-only &__option {
+	&__button {
+		display: inline-grid;
+		min-width: var(--newspack-ui-target-size, 32px);
 		padding: 0;
+		place-items: center;
+
+		@media ( hover: hover ) and ( pointer: fine ) {
+			&:hover {
+				background: color-mix(in oklab, currentcolor 10%, transparent);
+			}
+		}
+
+		svg {
+			display: block;
+		}
+	}
+
+	&__to-light {
+		display: none;
+	}
+
+	&__to-dark {
+		display: contents;
+	}
+
+	&__toggle {
+		display: inline-flex;
+		font-size: var(--newspack-ui-font-size-small, 14px);
+		gap: var(--newspack-ui-spacer-2, 8px);
+		line-height: var(--newspack-ui-line-height-small, 1.4286);
+		padding: 0 var(--newspack-ui-spacer-half, 4px);
+	}
+
+	&__track {
+		border: 1px solid currentcolor;
+		border-radius: var(--newspack-ui-radius-pill, 999px);
+		box-sizing: border-box;
+		display: block;
+		flex: none;
+		height: 20px;
+		position: relative;
+		width: 36px;
+	}
+
+	&__thumb {
+		background: currentcolor;
+		border-radius: 50%;
+		display: block;
+		height: 12px;
+		left: 3px;
+		position: absolute;
+		top: 3px;
+		transition: transform var(--newspack-ui-duration-indicator, 200ms) var(--newspack-ui-ease-out, ease-out);
+		width: 12px;
+
+		@media ( prefers-reduced-motion: reduce ) {
+			transition: none;
+		}
+
+		@media ( forced-colors: active ) {
+			background: ButtonText;
+			forced-color-adjust: none;
+		}
+	}
+
+	& &__options {
+		display: inline-flex;
+		max-width: 100%;
+		vertical-align: top;
 	}
 }
 
-@mixin selected {
-	--newspack-switch-option-bg: var(--newspack-switch-surface);
-	--newspack-switch-option-edge: color-mix(in oklab, currentcolor var(--newspack-ui-color-border-outline-mix, 60%), transparent);
-	--newspack-switch-option-ink: var(--newspack-switch-text);
+@mixin segment-selected {
+	--newspack-ui-button-bg: var(--newspack-ui-color-surface);
+	--newspack-ui-button-bg-hover: var(--newspack-ui-color-surface);
+	--newspack-ui-button-bg-pressed: var(--newspack-ui-color-surface);
+	--newspack-ui-button-border: var(--newspack-ui-color-border-outline);
+	--newspack-ui-button-ink: var(--newspack-ui-color-text);
 
 	@media ( forced-colors: active ) {
-		--newspack-switch-option-edge: Highlight;
+		outline: 1px solid Highlight;
+		outline-offset: -1px;
 	}
 }
 
-@mixin unselected {
-	--newspack-switch-option-bg: transparent;
-	--newspack-switch-option-edge: transparent;
-	--newspack-switch-option-ink: var(--newspack-ui-color-text-muted, color-mix(in oklab, var(--newspack-switch-text) 70%, var(--newspack-switch-surface)));
+@mixin segment-unselected {
+	--newspack-ui-button-bg: transparent;
+	--newspack-ui-button-bg-hover: transparent;
+	--newspack-ui-button-bg-pressed: transparent;
+	--newspack-ui-button-border: transparent;
+	--newspack-ui-button-ink: var(--newspack-ui-color-text-muted);
 
-	// Forced colors paint a transparent border.
 	@media ( forced-colors: active ) {
-		--newspack-switch-option-edge: Canvas;
+		outline: 0;
 	}
+}
+
+.newspack-color-scheme-switch__options:not(.has-thumb) > .newspack-color-scheme-switch__option--light {
+	@include segment-selected;
 }
 
 @mixin dark-on-screen {
-	.newspack-color-scheme-switch__option--light {
-		@include unselected;
+	.newspack-color-scheme-switch__to-light {
+		display: contents;
 	}
 
-	.newspack-color-scheme-switch__option--dark {
-		@include selected;
+	.newspack-color-scheme-switch__to-dark {
+		display: none;
+	}
+
+	.newspack-color-scheme-switch__track {
+		background: currentcolor;
+		mask: radial-gradient(circle at calc(100% - 10px) 50%, transparent 6px, currentcolor 6.5px);
+
+		@media ( forced-colors: active ) {
+			background: Highlight;
+			border-color: Highlight;
+			forced-color-adjust: none;
+			mask: none;
+		}
+	}
+
+	.newspack-color-scheme-switch__thumb {
+		background: transparent;
+		transform: translateX(16px);
+
+		@media ( forced-colors: active ) {
+			background: HighlightText;
+		}
+	}
+
+	.newspack-color-scheme-switch__options:not(.has-thumb) {
+		> .newspack-color-scheme-switch__option--light {
+			@include segment-unselected;
+		}
+
+		> .newspack-color-scheme-switch__option--dark {
+			@include segment-selected;
+		}
 	}
 }
 
-// The scheme on screen picks the selected option, so it is right from the first paint.
-.newspack-color-scheme-switch__option--light {
-	@include selected;
-}
-
-.newspack-color-scheme-switch__option--dark {
-	@include unselected;
-}
-
-// The editor has its own light and dark preview, so the device's setting does not count there.
 @media ( prefers-color-scheme: dark ) {
 	:root:not([data-newspack-scheme="light"]) :where(body:not(.wp-admin, .block-editor-iframe__body)) {
 		@include dark-on-screen;

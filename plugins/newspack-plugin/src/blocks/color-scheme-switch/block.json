@@ -27,8 +27,9 @@
 		}
 	},
 	"styles": [
-		{ "name": "default", "label": "Default", "isDefault": true },
-		{ "name": "icon-only", "label": "Icon only" }
+		{ "name": "default", "label": "Simple", "isDefault": true },
+		{ "name": "toggle", "label": "Toggle" },
+		{ "name": "segmented", "label": "Segmented" }
 	],
 	"example": {},
 	"style": "file:../../../dist/color-scheme-switch-block.css",

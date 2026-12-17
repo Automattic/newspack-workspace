@@ -2,7 +2,8 @@
  * Light and Dark Switch Block: front-end script.
  *
  * The theme's `window.newspackDarkMode` holds the choice, so every switch on the page, the admin bar's and
- * the ones in other tabs show the same one.
+ * the ones in other tabs show the same one. The stylesheet already shows the scheme on screen; this script
+ * gives screen readers the same state.
  */
 
 /**
@@ -22,10 +23,21 @@ const getSwitches = () => document.querySelectorAll< HTMLElement >( '.newspack-c
 
 const show = ( scheme: ColorScheme ) =>
 	getSwitches().forEach( element => {
-		const option = element.querySelector< HTMLInputElement >( `input[value="${ scheme }"]` );
-		if ( option ) {
-			option.checked = true;
-		}
+		element.querySelectorAll< HTMLButtonElement >( '.newspack-color-scheme-switch__button' ).forEach( button => {
+			const target = 'dark' === scheme ? 'light' : 'dark';
+			const label = button.querySelector( `.newspack-color-scheme-switch__to-${ target } .screen-reader-text` )?.textContent?.trim();
+			if ( label ) {
+				button.setAttribute( 'aria-label', label );
+				button.title = label;
+			}
+		} );
+		element
+			.querySelectorAll( '.newspack-color-scheme-switch__toggle' )
+			.forEach( toggle => toggle.setAttribute( 'aria-checked', String( 'dark' === scheme ) ) );
+		element.querySelectorAll< HTMLInputElement >( 'input[type="radio"]' ).forEach( input => {
+			input.checked = input.value === scheme;
+			input.closest( 'label' )?.classList.toggle( 'selected', input.checked );
+		} );
 	} );
 
 domReady( () => {
@@ -40,7 +52,17 @@ domReady( () => {
 	show( darkMode.get() );
 	document.addEventListener( CHANGE_EVENT, () => show( darkMode.get() ) );
 
-	getSwitches().forEach( element =>
-		element.addEventListener( 'change', event => darkMode.set( ( event.target as HTMLInputElement ).value as ColorScheme ) )
-	);
+	getSwitches().forEach( element => {
+		element.addEventListener( 'change', event => {
+			const input = event.target as HTMLInputElement;
+			if ( 'radio' === input.type ) {
+				darkMode.set( input.value as ColorScheme );
+			}
+		} );
+		element.addEventListener( 'click', event => {
+			if ( ( event.target as HTMLElement ).closest( '.newspack-color-scheme-switch__button, .newspack-color-scheme-switch__toggle' ) ) {
+				darkMode.set( 'dark' === darkMode.get() ? 'light' : 'dark' );
+			}
+		} );
+	} );
 } );
