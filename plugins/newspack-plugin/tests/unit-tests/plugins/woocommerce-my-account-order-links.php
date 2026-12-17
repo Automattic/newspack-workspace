@@ -680,6 +680,35 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A pending refund on a gift with no cancellation time on record is dated when its
+	 * order was created, not when the order was last changed.
+	 */
+	public function test_pending_refund_without_a_cancellation_time_is_dated_by_the_order() {
+		$order                         = $this->create_order( [ 'total' => 8 ] );
+		$order->data['date_modified']  = '2025-09-01 12:00:00';
+		$order->update_meta_data( Gift_Subscriptions::ORDER_META_REFUND, 1 );
+
+		$rows = My_Account_UI_V1::get_billing_rows( [ $order ] );
+		$this->assertSame( 'refund-pending', $rows[0]['type'] );
+		$this->assertSame( $order->get_date_created()->getTimestamp(), $rows[0]['timestamp'] );
+	}
+
+	/**
+	 * An order with nothing refunded lists only its payment, without looking up refunds.
+	 */
+	public function test_order_without_refunds_skips_the_refund_lookup() {
+		$order = $this->create_order( [ 'total' => 8 ] );
+		new WC_Order_Refund(
+			[
+				'parent_id'    => $order->get_id(),
+				'amount'       => 8,
+				'date_created' => '2025-06-20 12:00:00',
+			]
+		);
+		$this->assertSame( [ 'payment #' . $order->get_id() ], self::describe_rows( My_Account_UI_V1::get_billing_rows( [ $order ] ) ) );
+	}
+
+	/**
 	 * Render a subscription's billing history.
 	 *
 	 * @param WC_Order[] $orders The subscription's orders.

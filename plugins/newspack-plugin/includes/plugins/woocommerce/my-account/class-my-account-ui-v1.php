@@ -2194,8 +2194,9 @@ class My_Account_UI_V1 {
 	/**
 	 * The rows a billing history lists for its orders: each order's payment, each refund
 	 * recorded on it, and the refund still owed on a canceled gift that couldn't be
-	 * refunded automatically. Rows are newest first; anything that isn't an order, such
-	 * as a subscription, is listed as one row.
+	 * refunded automatically. Rows are newest first within the items given, so a paged
+	 * list orders each page on its own; anything that isn't an order, such as a
+	 * subscription, is listed as one row.
 	 *
 	 * @param array         $items         Orders, and any other rows the list holds.
 	 * @param callable|null $get_timestamp When an item happened, as a timestamp. Defaults to the order's creation date.
@@ -2217,7 +2218,8 @@ class My_Account_UI_V1 {
 				if ( $pending ) {
 					$rows[] = $pending;
 				}
-				foreach ( method_exists( $item, 'get_refunds' ) ? (array) $item->get_refunds() : [] as $refund ) {
+				$refunds = (float) $item->get_total_refunded() > 0 && method_exists( $item, 'get_refunds' ) ? (array) $item->get_refunds() : [];
+				foreach ( $refunds as $refund ) {
 					$amount = (float) $refund->get_amount();
 					if ( $amount <= 0 ) {
 						continue;
@@ -2272,8 +2274,8 @@ class My_Account_UI_V1 {
 			}
 		}
 		if ( ! $timestamp ) {
-			$date      = method_exists( $order, 'get_date_modified' ) && $order->get_date_modified() ? $order->get_date_modified() : $order->get_date_created();
-			$timestamp = $date ? $date->getTimestamp() : 0;
+			$created   = $order->get_date_created();
+			$timestamp = $created ? $created->getTimestamp() : 0;
 		}
 		return [
 			'type'      => 'refund-pending',

@@ -1492,6 +1492,9 @@ class WC_Order {
 	public function get_item_count() {
 		return count( $this->get_items() );
 	}
+	public function get_date_modified() {
+		return empty( $this->data['date_modified'] ) ? null : new WC_DateTime( $this->data['date_modified'] );
+	}
 }
 
 /**
