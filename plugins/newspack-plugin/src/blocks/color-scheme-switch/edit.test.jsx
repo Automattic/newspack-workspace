@@ -43,8 +43,8 @@ describe( 'Light and Dark Switch edit', () => {
 		window.newspack_blocks = { is_dark_mode_enabled: '1' };
 		const { container } = render( <Edit attributes={ { className: 'is-style-day-night' } } /> );
 		const toggle = container.querySelector( '.newspack-color-scheme-switch__toggle--day-night' );
-		expect( toggle ).toHaveAttribute( 'aria-label', 'Dark mode' );
-		expect( screen.queryByText( 'Dark mode' ) ).not.toBeInTheDocument();
+		expect( screen.getByText( 'Dark mode' ) ).toHaveClass( 'screen-reader-text' );
+		expect( toggle.querySelector( '.newspack-color-scheme-switch__label' ) ).not.toBeInTheDocument();
 		expect( toggle.style.getPropertyValue( '--newspack-color-scheme-switch-sun' ) ).toContain( 'data:image/svg+xml' );
 		expect( toggle.querySelectorAll( '.newspack-color-scheme-switch__mark svg' ) ).toHaveLength( 1 );
 	} );

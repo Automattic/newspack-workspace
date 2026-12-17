@@ -56,9 +56,9 @@ const sunMask = `url("data:image/svg+xml,${ encodeURIComponent( renderToString( 
 const DayNight = () => (
 	<span
 		className="newspack-color-scheme-switch__toggle newspack-color-scheme-switch__toggle--day-night"
-		aria-label={ __( 'Dark mode', 'newspack-plugin' ) }
 		style={ { '--newspack-color-scheme-switch-sun': sunMask } as React.CSSProperties }
 	>
+		<span className="screen-reader-text">{ __( 'Dark mode', 'newspack-plugin' ) }</span>
 		<Track>
 			<Icon icon={ moon } size={ 24 } />
 		</Track>
