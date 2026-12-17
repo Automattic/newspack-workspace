@@ -471,20 +471,40 @@ final class Newspack_Newsletters_Renderer {
 	 * Key a URL for the processed-links register.
 	 *
 	 * A pass stores the URL it wrote, and a later pass looks up the URL it reads. Those are
-	 * the same link in different encodings: `esc_url()` writes `&` as `&#038;` and the CSS
-	 * inliner writes it as `&amp;`, both of which happen between the ad block's pass and the
-	 * newsletter's pass in the WC renderer. Keying on one form made the second pass miss
-	 * every ad link and append the newsletter's UTM parameters on top of the ad's own
-	 * (NPPD-2806). Worse, those entity separators leave `add_query_arg()` reading
-	 * `amp;utm_campaign` as the parameter name, so it adds a second `utm_campaign` and leaves
-	 * the first one standing, and a reader of the last value credits the newsletter for a
-	 * click on the ad.
+	 * the same link in different encodings: in the WC renderer the CSS inliner writes `&` as
+	 * `&amp;` between the ad block's pass and the newsletter's pass, and a URL can arrive
+	 * already carrying `&#038;` from `esc_url()` upstream of either pass, which is what the
+	 * replacement in `process_links()` is there for. Keying on one form made the second pass
+	 * miss every ad link and tag it a second time, appending the newsletter's UTM parameters
+	 * on top of the ad's own (NPPD-2806).
+	 *
+	 * That second pass is what the register now prevents. The duplication it produced stays
+	 * possible in a single pass, because `add_query_arg()` reads an entity-separated
+	 * `&amp;utm_campaign` as a parameter named `amp;utm_campaign`, finds no `utm_campaign` to
+	 * replace, and appends one while the first stands; anything that tags a link a third
+	 * time, such as another `newspack_newsletters_process_link` consumer, would bring it back.
+	 *
+	 * Entity separators are normalized repeatedly, since one pass over a nested form such as
+	 * `&amp;#038;` leaves another entity behind. Percent-encoding is then decoded once,
+	 * because a character a pass wrote raw can come back encoded: with click tracking on, the
+	 * first pass writes the ESP's `*|EMAIL|*` merge tag into the redirect address and the
+	 * second pass reads it as `*%7CEMAIL%7C*`. Keying on the written form let every
+	 * click-tracked ad link miss the register on any site with an ESP configured, which is
+	 * every site that sends. Two URLs this collapses together differ only in how a character
+	 * is spelled, so they address the same link.
 	 *
 	 * @param string $url A link URL as it appears in the HTML.
-	 * @return string The URL with its separators in one form.
+	 * @return string The URL with its separators and encodings in one form.
 	 */
-	private static function link_key( $url ) {
-		return str_replace( [ '&#038;', '&amp;' ], '&', (string) $url );
+	private static function link_key( string $url ): string {
+		$previous = '';
+
+		while ( $previous !== $url ) {
+			$previous = $url;
+			$url      = preg_replace( '/&(?:amp|#0*38|#[Xx]0*26);/', '&', $url ) ?? $url;
+		}
+
+		return rawurldecode( $url );
 	}
 
 	/**

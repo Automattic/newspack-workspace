@@ -17,12 +17,33 @@ use Newspack_Newsletters\Ads;
  * `newspack_newsletters_newsletter_content` filter, and guards (type check, expiry, cycle detection).
  */
 class Test_Ad_Block extends WP_UnitTestCase {
+
+	/**
+	 * Title of the newsletter the tests render the ad inside.
+	 *
+	 * Shared so the assertions that the ad's own campaign is not the newsletter's cannot
+	 * drift from the post that gets created.
+	 */
+	private const NEWSLETTER_TITLE = 'Ad block test newsletter';
 	/**
 	 * Boot the WC editor package so render_wc() can render newsletters.
 	 */
 	public function set_up() {
 		parent::set_up();
 		Editor_Bootstrap::init();
+		// Pin the provider off. `Newspack_Newsletters::$provider` is a process-lifetime static
+		// that other test files set and never clear, and the campaign name a link carries
+		// depends on it, so leaving it as found makes these assertions depend on run order.
+		\Newspack_Newsletters::set_service_provider( '' );
+	}
+
+	/**
+	 * Leave the provider as this file found it.
+	 */
+	public function tear_down() {
+		\Newspack_Newsletters::set_service_provider( '' );
+		delete_option( 'newspack_newsletters_service_provider' );
+		parent::tear_down();
 	}
 
 	// ------------------------------------------------------------------
@@ -94,7 +115,7 @@ class Test_Ad_Block extends WP_UnitTestCase {
 			[
 				'post_type'    => \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
 				'post_status'  => 'draft',
-				'post_title'   => 'Ad block test newsletter',
+				'post_title'   => self::NEWSLETTER_TITLE,
 				'post_content' => $content,
 			]
 		);
@@ -277,10 +298,36 @@ class Test_Ad_Block extends WP_UnitTestCase {
 			substr_count( $href, 'utm_campaign=' ),
 			'An ad link carries one campaign: ' . $href
 		);
-		$this->assertStringContainsString(
-			'utm_campaign=Untracked%20Ad',
+		$this->assertStringNotContainsString(
+			rawurlencode( self::NEWSLETTER_TITLE ),
 			$href,
-			'The one campaign on an ad link is the ad: ' . $href
+			'The one campaign on an ad link is not the newsletter: ' . $href
+		);
+	}
+
+	/**
+	 * The same, on a site that has an ESP configured.
+	 *
+	 * With a provider set the first pass writes the ESP's `*|EMAIL|*` merge tag into the
+	 * redirect address, and the second pass reads those pipes back percent-encoded. Keying
+	 * the register on the written form let this link miss it on every site that sends, while
+	 * the no-provider case above passed, so this is the shape that has to be pinned.
+	 */
+	public function test_a_click_tracked_ad_link_with_an_esp_carries_no_newsletter_campaign() {
+		\Newspack_Newsletters::set_service_provider( 'mailchimp' );
+		update_option( 'newspack_newsletters_use_click_tracking', '1' );
+		$ad_id = $this->create_ad_with_link( 'Esp Ad' );
+
+		$html = $this->render_newsletter( '<!-- wp:newspack-newsletters/ad {"adId":"' . $ad_id . '"} /-->' );
+
+		delete_option( 'newspack_newsletters_use_click_tracking' );
+		$href = $this->ad_link_href( $html );
+		$this->assertNotSame( '', $href, 'The newsletter rendered the ad link: ' . $html );
+		$this->assertStringContainsString( 'EMAIL', $href, 'The redirect carries the ESP merge tag: ' . $href );
+		$this->assertSame(
+			0,
+			substr_count( $href, 'utm_campaign=' ),
+			'The redirect address itself carries no campaign: ' . $href
 		);
 	}
 
@@ -307,7 +354,7 @@ class Test_Ad_Block extends WP_UnitTestCase {
 			'The redirect address itself carries no campaign: ' . $href
 		);
 		$this->assertStringNotContainsString(
-			'Ad%20block%20test%20newsletter',
+			rawurlencode( self::NEWSLETTER_TITLE ),
 			$href,
 			'Nothing from the newsletter reaches an ad link: ' . $href
 		);

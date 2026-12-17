@@ -863,7 +863,7 @@ class Newsletters_Renderer_Test extends WP_UnitTestCase {
 		$first = Newspack_Newsletters_Renderer::process_links( '<a href="https://example.com/?pass=1">linky<a>' );
 		$this->assertStringContainsString( 'utm_medium=email', $first, 'The first pass tags the link.' );
 
-		foreach ( [ '&amp;', '&#038;' ] as $separator ) {
+		foreach ( [ '&amp;', '&#038;', '&#x26;', '&amp;#038;' ] as $separator ) {
 			$reencoded = str_replace( '&', $separator, $first );
 			$this->assertSame(
 				$reencoded,
