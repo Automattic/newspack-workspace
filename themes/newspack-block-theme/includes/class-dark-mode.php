@@ -47,6 +47,13 @@ final class Dark_Mode {
 	private static $captured_overrides = [];
 
 	/**
+	 * Generated dark palettes of this request, keyed by a hash of their inputs.
+	 *
+	 * @var array[]
+	 */
+	private static $generated = [];
+
+	/**
 	 * Initializer.
 	 */
 	public static function init(): void {
@@ -265,7 +272,11 @@ final class Dark_Mode {
 	private static function build_palette( array $light, array $overrides ): array {
 		// The base first, so the other colors are measured on the one the page will have.
 		$reference = array_intersect_key( $overrides, [ 'base' => true ] );
-		$dark      = array_replace( Dark_Palette::generate( $light, $reference ), array_intersect_key( $overrides, $light ) );
+		$key       = md5( (string) \wp_json_encode( [ $light, $reference ] ) );
+		if ( ! isset( self::$generated[ $key ] ) ) {
+			self::$generated[ $key ] = Dark_Palette::generate( $light, $reference );
+		}
+		$dark = array_replace( self::$generated[ $key ], array_intersect_key( $overrides, $light ) );
 
 		/**
 		 * Filters the dark palette.
