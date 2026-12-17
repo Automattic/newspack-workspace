@@ -897,7 +897,8 @@ function get_block_button_styles( $attrs = [] ) {
  *
  * On a block theme a palette color is written as its preset variable, so it
  * follows the palette, as the theme's dark mode does, instead of keeping the
- * value it had when it was picked.
+ * value it had when it was picked. The saved hex stays as the fallback for a
+ * slug that has since left the palette.
  *
  * @param mixed  $color The color value.
  * @param string $name  The palette slug, or an empty string for a custom color.
@@ -905,7 +906,8 @@ function get_block_button_styles( $attrs = [] ) {
  */
 function get_button_color( $color, $name ) {
 	if ( wp_is_block_theme() && is_string( $name ) && preg_match( '/^[a-z0-9-]+$/', $name ) ) {
-		return 'var(--wp--preset--color--' . $name . ')';
+		$fallback = is_string( $color ) ? sanitize_hex_color( trim( $color ) ) : '';
+		return $fallback ? 'var(--wp--preset--color--' . $name . ', ' . $fallback . ')' : 'var(--wp--preset--color--' . $name . ')';
 	}
 	return sanitize_button_color( $color );
 }
