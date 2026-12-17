@@ -11,7 +11,7 @@ The block has three styles:
 - **Toggle**: a switch labeled "Dark mode", on when the dark version is on screen. Off, the track is outlined with a solid knob and a ring mark; on, the track fills with the text color, the knob is cut out of it and a bar mark shows.
 - **Day and night**: a switch with no visible label; screen readers hear "Dark mode". Off, the knob is solid with a sun cut out of it; on, the track fills and a moon sits where the knob was.
 
-Content that used the earlier Segmented style shows the Simple one.
+Unknown styles render as Simple.
 
 To align the switch, put it in a Row block and use the Row's justification.
 

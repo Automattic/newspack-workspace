@@ -49,9 +49,9 @@ describe( 'Light and Dark Switch edit', () => {
 		expect( toggle.querySelectorAll( '.newspack-color-scheme-switch__mark svg' ) ).toHaveLength( 1 );
 	} );
 
-	it( 'shows the Simple style for a style the block no longer has', () => {
+	it( 'shows the Simple style for an unknown style', () => {
 		window.newspack_blocks = { is_dark_mode_enabled: '1' };
-		render( <Edit attributes={ { className: 'is-style-segmented' } } /> );
+		render( <Edit attributes={ { className: 'is-style-unknown' } } /> );
 		expect( screen.getByText( 'Switch to dark mode' ) ).toBeInTheDocument();
 	} );
 

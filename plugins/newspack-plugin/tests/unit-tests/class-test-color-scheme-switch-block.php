@@ -112,11 +112,11 @@ class Newspack_Test_Color_Scheme_Switch_Block extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The retired Segmented style falls back to Simple.
+	 * An unknown style falls back to Simple.
 	 */
 	public function test_render_unknown_style_as_simple(): void {
 		Color_Scheme_Switch_Block::register_block();
-		$output = do_blocks( '<!-- wp:newspack/color-scheme-switch {"className":"is-style-segmented"} /-->' );
+		$output = do_blocks( '<!-- wp:newspack/color-scheme-switch {"className":"is-style-unknown"} /-->' );
 
 		$this->assertStringContainsString( 'newspack-color-scheme-switch__button', $output );
 		$this->assertStringNotContainsString( 'role="switch"', $output );
