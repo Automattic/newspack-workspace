@@ -840,9 +840,9 @@ final class Newspack_Popups_Contextual_Prompt_Pattern {
 			return;
 		}
 
-		// The site wants the native CTA but the block is gone (Newspack Blocks
-		// deactivated). Persisting that fallback would discard the publisher's
-		// donate configuration for good; the render path still stands in.
+		// The site wants the native CTA but the donate block isn't registered.
+		// Persisting that fallback would discard the publisher's donate
+		// configuration for good; the render path still stands in.
 		if ( self::wants_donate_block() && ! self::use_donate_block() ) {
 			return;
 		}
@@ -1415,8 +1415,8 @@ final class Newspack_Popups_Contextual_Prompt_Pattern {
 	 * button. Defaults to true when the publisher uses Newspack (WooCommerce)
 	 * donations — then reader conversions classify as donations in analytics /
 	 * Insights. Falls back to a plain button for off-site donation setups, and
-	 * whenever the donate block itself isn't registered (Newspack Blocks
-	 * inactive) — an unregistered child would render nothing, losing the ask.
+	 * whenever the donate block itself isn't registered — an unregistered child
+	 * would render nothing, losing the ask.
 	 *
 	 * @return bool
 	 */
@@ -1426,8 +1426,8 @@ final class Newspack_Popups_Contextual_Prompt_Pattern {
 
 	/**
 	 * Whether the site's donation settings call for the native CTA, before asking
-	 * whether the block is there to render it. The two differ exactly while
-	 * Newspack Blocks is inactive, which is a reason to fall back for one render
+	 * whether the block is there to render it. The two differ exactly while the
+	 * donate block isn't registered, which is a reason to fall back for one render
 	 * — not to rewrite what the publisher configured.
 	 *
 	 * The class guard is method_exists(), which is false for a class that isn't

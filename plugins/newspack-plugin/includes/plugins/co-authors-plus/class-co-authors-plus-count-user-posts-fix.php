@@ -207,7 +207,7 @@ class Co_Authors_Plus_Count_User_Posts_Fix {
 	 *
 	 * - WP_Query's `'any'` sentinel expands to every post type whose `exclude_from_search`
 	 *   is `false`. Without this, `IN ('any')` would match zero rows — a real regression
-	 *   for callers like newspack-blocks' Author List controller which passes `['any']`.
+	 *   for callers like the Author List block's controller, which passes `['any']`.
 	 * - When the default `'post'` is passed (string or `['post']`), CAP's
 	 *   `coauthors_count_published_post_types` filter lets publishers expand the set
 	 *   (e.g. include `newsletter`). CAP applies this at priority 10; we mirror it here

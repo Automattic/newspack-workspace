@@ -346,10 +346,10 @@ You can override multiple plugins in a single environment:
 
 ```BASH
 n worktree add newspack-plugin fix/my-feature
-n worktree add newspack-blocks fix/my-feature
+n worktree add newspack-popups fix/my-feature
 n env create my-feature \
   --worktree newspack-plugin:fix/my-feature \
-  --worktree newspack-blocks:fix/my-feature \
+  --worktree newspack-popups:fix/my-feature \
   --port 8081  # optional — auto-assigns from 8081 if omitted
 ```
 
@@ -392,7 +392,7 @@ n env e2e-setup <name>
 
 This one command does everything needed to go from nothing to a runnable e2e site:
 
-1. Creates worktrees on `release` for the plugins the suite needs (`newspack-plugin`, `newspack-blocks`, `newspack-popups`, `newspack-newsletters`, `newspack-ads`, `newspack-theme`) and an isolated environment that mounts them.
+1. Creates worktrees on `release` for the plugins the suite needs (`newspack-plugin`, `newspack-content-blocks`, `newspack-popups`, `newspack-newsletters`, `newspack-ads`, `newspack-theme`) and an isolated environment that mounts them.
 2. Starts the environment, installs WordPress, and writes working permalink rewrite rules.
 3. Builds any worktree that's missing compiled assets.
 4. Installs the e2e helper plugin and runs `e2e-reset.sh` (Newspack setup, sample content, snapshots, WooCommerce) — both pulled from the e2e-tests checkout, not vendored here.

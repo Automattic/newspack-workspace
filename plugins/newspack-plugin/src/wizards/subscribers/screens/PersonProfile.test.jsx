@@ -53,6 +53,16 @@ jest.mock( '../../../../packages/components/src', () => ( {
 			__experimentalCoreProps?.header,
 			children ? require( 'react' ).createElement( 'div', { 'data-testid': 'card-body' }, children ) : null
 		),
+	CollapsibleGroup: Object.assign( ( { children } ) => require( 'react' ).createElement( 'div', null, children ), {
+		Item: ( { title, description, children } ) =>
+			require( 'react' ).createElement(
+				'div',
+				null,
+				require( 'react' ).createElement( 'h3', null, title ),
+				require( 'react' ).createElement( 'p', null, description ),
+				children
+			),
+	} ),
 	Divider: () => null,
 	Grid: ( { children } ) => require( 'react' ).createElement( 'div', null, children ),
 	// The money flows open in a modal; this one renders inline so its copy is queryable.
@@ -896,5 +906,44 @@ describe( 'support and donations on the profile', () => {
 		await renderCards( profile( { subscriptions: [ subscription(), ...pair, ...gifts ] } ) );
 		expect( titles( 'Subscriptions' ) ).toEqual( [ 'Weekly digest' ] );
 		expect( titles( 'Donations' ) ).toEqual( [ 'Recurring', 'Monthly gift', 'Ended 1', 'Ended 2' ] );
+	} );
+} );
+
+describe( 'the integration data on the profile', () => {
+	const integration = overrides => ( {
+		id: 'esp',
+		name: 'Newsletters',
+		syncing: true,
+		fields: [
+			{ key: 'CITY', name: 'City', value: 'Lisbon' },
+			{ key: 'VIP', name: 'VIP', value: null },
+		],
+		...overrides,
+	} );
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+	} );
+
+	it( 'lists every field, including the ones with no value', async () => {
+		await renderCards( profile( { integrations: [ integration() ] } ) );
+
+		expect( screen.getByRole( 'heading', { level: 2, name: 'Integrations' } ) ).toBeInTheDocument();
+		expect( screen.getByText( '1 of 2 fields have a value.' ) ).toBeInTheDocument();
+		expect( screen.getAllByRole( 'term' ).map( term => term.textContent ) ).toEqual( expect.arrayContaining( [ 'CityCITY', 'VIP' ] ) );
+		expect( screen.getByText( 'Lisbon' ) ).toBeInTheDocument();
+		expect( screen.getByText( 'No value' ) ).toBeInTheDocument();
+	} );
+
+	it( 'says when an integration is not syncing', async () => {
+		await renderCards( profile( { integrations: [ integration( { syncing: false } ) ] } ) );
+
+		expect( screen.getByText( '1 of 2 fields have a value. Not syncing, so values may be out of date.' ) ).toBeInTheDocument();
+	} );
+
+	it.each( [ [ undefined ], [ [] ] ] )( 'leaves the section out when no integration has fields: %p', async integrations => {
+		await renderCards( profile( { integrations } ) );
+
+		expect( screen.queryByRole( 'heading', { name: 'Integrations' } ) ).not.toBeInTheDocument();
 	} );
 } );
