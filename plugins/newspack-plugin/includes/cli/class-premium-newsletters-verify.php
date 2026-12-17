@@ -1725,6 +1725,11 @@ class Premium_Newsletters_Verify {
 						&& \Newspack\Premium_Newsletters::is_auto_signup_list( (int) $list_id, (int) $user_id )
 						&& ! \Newspack\Premium_Newsletters::is_auto_signup_spent( (int) $list_id, (int) $user_id );
 					$status      = self::classify_reader( $is_restricted, $is_subscribed, $auto_signup );
+					// A reader with an on-hold subscription keeps their lists until it ends,
+					// as the access check does.
+					if ( 'leak' === $status && \Newspack\Premium_Newsletters::has_on_hold_subscription( (int) $user_id ) ) {
+						$status = 'ok';
+					}
 
 					if ( 'leak' === $status && $live ) {
 						$removed = $esp['remove']( $user->user_email, $public_id );

@@ -4292,8 +4292,8 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * A reader who loses access is taken off the list, and is not signed up
-	 * again when access comes back: the one sign-up was spent.
+	 * A reader whose subscription ends is taken off the list, and is not signed up
+	 * again when they subscribe later: the one sign-up was spent.
 	 */
 	public function test_reader_who_regains_access_is_not_signed_up_again() {
 		global $subscriptions_database;
@@ -4304,20 +4304,51 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 		$this->run_access_check( $user_id );
 		\Newspack_Newsletters_Subscription::$contact_lists[ $email ] = [ 'newspack-' . $list_id ];
 
-		$subscription = reset( $subscriptions_database );
-		$subscription->update_status( 'on-hold' );
+		reset( $subscriptions_database )->update_status( 'cancelled' );
 		$this->reset_restriction_cache();
 		\Newspack_Newsletters_Contacts::reset_calls();
 		$this->run_access_check( $user_id );
-		$this->assertSame( [ 'newspack-' . $list_id ], $this->get_list_calls_for( $email )[0]['lists_to_remove'], 'Losing access takes the reader off the list.' );
+		$this->assertSame( [ 'newspack-' . $list_id ], $this->get_list_calls_for( $email )[0]['lists_to_remove'], 'A cancelled subscription takes the reader off the list.' );
 
 		\Newspack_Newsletters_Subscription::$contact_lists[ $email ] = [];
-		$subscription->update_status( 'active' );
+		wcs_create_subscription(
+			[
+				'customer_id' => $user_id,
+				'status'      => 'active',
+				'products'    => [ 100 ],
+			]
+		);
 		$this->reset_restriction_cache();
 		\Newspack_Newsletters_Contacts::reset_calls();
 		$this->run_access_check( $user_id );
 
 		$this->assertEmpty( $this->get_lists_added_for( $email ) );
+	}
+
+	/**
+	 * An on-hold subscription can still come back, so the reader keeps their lists
+	 * until it ends.
+	 */
+	public function test_on_hold_subscription_keeps_reader_on_lists_until_it_ends() {
+		global $subscriptions_database;
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$list_id = $this->create_gated_list();
+		$user_id = $this->create_reader( true );
+		$email   = get_userdata( $user_id )->user_email;
+		$this->run_access_check( $user_id );
+		\Newspack_Newsletters_Subscription::$contact_lists[ $email ] = [ 'newspack-' . $list_id ];
+		$subscription = reset( $subscriptions_database );
+
+		$subscription->update_status( 'on-hold' );
+		$this->reset_restriction_cache();
+		\Newspack_Newsletters_Contacts::reset_calls();
+		$this->run_access_check( $user_id );
+		$this->assertEmpty( $this->get_list_calls_for( $email ), 'On hold, the reader stays on the list.' );
+
+		$subscription->update_status( 'expired' );
+		$this->reset_restriction_cache();
+		$this->run_access_check( $user_id );
+		$this->assertSame( [ 'newspack-' . $list_id ], $this->get_list_calls_for( $email )[0]['lists_to_remove'], 'Expired, the reader is taken off.' );
 	}
 
 	/**
