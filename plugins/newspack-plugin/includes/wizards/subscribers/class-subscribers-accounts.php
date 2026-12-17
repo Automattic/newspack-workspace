@@ -380,9 +380,21 @@ class Subscribers_Accounts {
 	 * @return bool
 	 */
 	public static function is_empty_account( \WP_User $user ): bool {
+		return null === self::history_reason( $user );
+	}
+
+	/**
+	 * The first thing that keeps an account from being empty, in the order
+	 * is_empty_account() checks them.
+	 *
+	 * @param \WP_User $user The account.
+	 *
+	 * @return string|null 'staff', 'orders', 'subscriptions', 'memberships', 'posts', 'paymentMethods' or 'network'; null when the account is empty.
+	 */
+	public static function history_reason( \WP_User $user ): ?string {
 		$user_id = (int) $user->ID;
 		if ( self::is_staff( $user ) ) {
-			return false;
+			return 'staff';
 		}
 		if ( function_exists( 'wc_get_orders' ) && ! empty(
 			\wc_get_orders(
@@ -394,34 +406,34 @@ class Subscribers_Accounts {
 				] 
 			) 
 		) ) {
-			return false;
+			return 'orders';
 		}
 		// The WCS lookup is filtered to include gifts the reader received. Group
 		// membership is read from user meta below.
 		if ( function_exists( 'wcs_get_users_subscriptions' ) && ! empty( \wcs_get_users_subscriptions( $user_id ) ) ) {
-			return false;
+			return 'subscriptions';
 		}
 		if ( class_exists( Group_Subscription::class ) ) {
 			foreach ( [ Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, Group_Subscription::GROUP_SUBSCRIPTION_MANAGER_USER_META_KEY ] as $meta_key ) {
 				if ( ! empty( \get_user_meta( $user_id, $meta_key, false ) ) ) {
-					return false;
+					return 'subscriptions';
 				}
 			}
 		}
 		// A WooCommerce Memberships membership granted by hand has no order and no
 		// subscription, and deleting the user deletes it.
-		if ( function_exists( 'wc_memberships_get_user_memberships' ) && ! empty( \wc_memberships_get_user_memberships( (int) $user->ID ) ) ) {
-			return false;
+		if ( function_exists( 'wc_memberships_get_user_memberships' ) && ! empty( \wc_memberships_get_user_memberships( $user_id ) ) ) {
+			return 'memberships';
 		}
-		if ( self::has_authored_posts( (int) $user->ID ) ) {
-			return false;
+		if ( self::has_authored_posts( $user_id ) ) {
+			return 'posts';
 		}
 		if ( class_exists( 'WC_Payment_Tokens' ) && ! empty( \WC_Payment_Tokens::get_customer_tokens( $user_id ) ) ) {
-			return false;
+			return 'paymentMethods';
 		}
 		/** This filter is documented in includes/wizards/class-subscribers-wizard.php */
 		$network = apply_filters( 'newspack_subscribers_network_subscriptions', [], $user_id );
-		return empty( $network );
+		return empty( $network ) ? null : 'network';
 	}
 
 	/**

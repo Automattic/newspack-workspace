@@ -296,7 +296,85 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 		$profile = $this->call( 'GET', "/subscribers/$buyer" )->get_data();
 
 		$this->assertFalse( $profile['isEmptyAccount'] );
+		$this->assertSame( 'orders', $profile['historyReason'] );
 		$this->assertArrayNotHasKey( 'canMerge', $profile );
+	}
+
+	/**
+	 * A profile with history links to the reader's orders in WooCommerce, in
+	 * the legacy posts storage these tests run on.
+	 */
+	public function test_profile_with_history_links_to_the_readers_orders() {
+		$buyer = $this->reader( 'orders.link@example.test' );
+		wc_create_order(
+			[
+				'customer_id' => $buyer,
+				'status'      => 'completed',
+			] 
+		);
+		wp_get_current_user()->add_cap( 'edit_shop_orders' );
+
+		$profile = $this->call( 'GET', "/subscribers/$buyer" )->get_data();
+
+		$this->assertSame( admin_url( "edit.php?post_type=shop_order&_customer_user=$buyer" ), $profile['ordersUrl'] );
+	}
+
+	/**
+	 * Without the capability to edit orders, the profile has no orders link.
+	 */
+	public function test_profile_has_no_orders_link_without_the_capability() {
+		$buyer = $this->reader( 'orders.nolink@example.test' );
+		wc_create_order(
+			[
+				'customer_id' => $buyer,
+				'status'      => 'completed',
+			] 
+		);
+		$manager = $this->factory()->user->create( [ 'role' => 'subscriber' ] );
+		get_userdata( $manager )->add_cap( 'manage_woocommerce' );
+		wp_set_current_user( $manager );
+
+		$profile = $this->call( 'GET', "/subscribers/$buyer" )->get_data();
+
+		$this->assertFalse( $profile['isEmptyAccount'] );
+		$this->assertArrayNotHasKey( 'ordersUrl', $profile );
+	}
+
+	/**
+	 * A staff account is never empty, and the profile says it is staff.
+	 */
+	public function test_profile_of_a_staff_account_gives_staff_as_the_reason() {
+		$editor = $this->factory()->user->create( [ 'role' => 'editor' ] );
+
+		$profile = $this->call( 'GET', "/subscribers/$editor" )->get_data();
+
+		$this->assertFalse( $profile['isEmptyAccount'] );
+		$this->assertSame( 'staff', $profile['historyReason'] );
+	}
+
+	/**
+	 * A reader with authored posts and nothing else gives posts as the reason.
+	 */
+	public function test_profile_of_a_reader_with_posts_gives_posts_as_the_reason() {
+		$author = $this->reader( 'guest.author@example.test' );
+		$this->factory()->post->create( [ 'post_author' => $author ] );
+
+		$profile = $this->call( 'GET', "/subscribers/$author" )->get_data();
+
+		$this->assertSame( 'posts', $profile['historyReason'] );
+	}
+
+	/**
+	 * An empty account has no reason and no orders link.
+	 */
+	public function test_profile_of_an_empty_account_has_no_history_reason() {
+		$empty = $this->reader( 'nothing.here@example.test' );
+
+		$profile = $this->call( 'GET', "/subscribers/$empty" )->get_data();
+
+		$this->assertTrue( $profile['isEmptyAccount'] );
+		$this->assertArrayNotHasKey( 'historyReason', $profile );
+		$this->assertArrayNotHasKey( 'ordersUrl', $profile );
 	}
 
 	/**

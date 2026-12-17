@@ -992,13 +992,39 @@ describe( 'a reader with nothing on file', () => {
 		expect( screen.getByText( /^Casey Reader hasn't paid for anything/ ) ).toBeInTheDocument();
 	} );
 
-	it( 'does not say the reader paid for nothing when the account has orders the profile does not list', async () => {
-		await renderCards( reader( { firstName: 'Casey', isEmptyAccount: false } ) );
+	it.each( [ 'orders', 'subscriptions', 'memberships' ] )(
+		'says the account has %s the profile does not list, and links to the orders',
+		async historyReason => {
+			const ordersUrl = 'https://example.test/wp-admin/edit.php?post_type=shop_order&_customer_user=7';
+			await renderCards( reader( { firstName: 'Casey', isEmptyAccount: false, historyReason, ordersUrl } ) );
+
+			expect( empty() ).toBeInTheDocument();
+			expect( screen.getByText( "Casey has orders or memberships this profile doesn't list." ) ).toBeInTheDocument();
+			expect( screen.getByRole( 'link', { name: 'View Orders' } ) ).toHaveAttribute( 'href', ordersUrl );
+			expect( screen.queryByText( /hasn't paid for anything/ ) ).not.toBeInTheDocument();
+			expect( screen.queryByRole( 'link', { name: 'Search Readers' } ) ).not.toBeInTheDocument();
+		}
+	);
+
+	it( 'leaves out the orders link when the admin may not see orders', async () => {
+		await renderCards( reader( { firstName: 'Casey', isEmptyAccount: false, historyReason: 'orders' } ) );
+
+		expect( screen.getByText( "Casey has orders or memberships this profile doesn't list." ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'link', { name: 'View Orders' } ) ).not.toBeInTheDocument();
+	} );
+
+	it.each( [
+		[ 'network', 'Casey has a subscription on another site in the network.' ],
+		[ 'staff', 'This is a staff account.' ],
+		[ 'posts', 'Casey has authored content on this site.' ],
+	] )( 'says why a %s account is not empty, without an orders link', async ( historyReason, line ) => {
+		const ordersUrl = 'https://example.test/wp-admin/edit.php?post_type=shop_order&_customer_user=7';
+		await renderCards( reader( { firstName: 'Casey', isEmptyAccount: false, historyReason, ordersUrl } ) );
 
 		expect( empty() ).toBeInTheDocument();
-		expect( screen.getByText( "This profile doesn't show every order or membership on the account." ) ).toBeInTheDocument();
-		expect( screen.queryByText( /hasn't paid for anything/ ) ).not.toBeInTheDocument();
-		expect( screen.queryByRole( 'link', { name: 'Search Readers' } ) ).not.toBeInTheDocument();
+		expect( screen.getByText( line ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'link', { name: 'View Orders' } ) ).not.toBeInTheDocument();
+		expect( screen.queryByText( /hasn't paid for anything|this profile doesn't list/ ) ).not.toBeInTheDocument();
 	} );
 
 	it.each( [

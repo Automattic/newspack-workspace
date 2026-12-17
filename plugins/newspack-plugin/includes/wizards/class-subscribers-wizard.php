@@ -1195,7 +1195,15 @@ class Subscribers_Wizard extends Wizard {
 		// An empty account is most often a duplicate a reader created by signing
 		// in with an email that isn't on their subscription account, so its
 		// profile names the accounts it most likely duplicates.
-		$subscriber['isEmptyAccount'] = Subscribers_Accounts::is_empty_account( $user );
+		$history_reason               = Subscribers_Accounts::history_reason( $user );
+		$subscriber['isEmptyAccount'] = null === $history_reason;
+		if ( ! $subscriber['isEmptyAccount'] ) {
+			$subscriber['historyReason'] = $history_reason;
+			$orders_url                  = self::orders_url( $user_id );
+			if ( $orders_url ) {
+				$subscriber['ordersUrl'] = $orders_url;
+			}
+		}
 		if ( $subscriber['isEmptyAccount'] ) {
 			$subscriber['likelyAccounts'] = Subscribers_Accounts::likely_accounts( $user );
 			$merge_refusal                = Subscribers_Accounts::delete_refusal_summary( $user );
@@ -1658,6 +1666,23 @@ class Subscribers_Wizard extends Wizard {
 		$this->network_index_cache             = null;
 		$this->newsletter_list_titles_cache    = null;
 		$this->newsletter_list_titles_resolved = false;
+	}
+
+	/**
+	 * The admin URL of a customer's orders in WooCommerce, for whichever order
+	 * storage the site uses.
+	 *
+	 * @param int $user_id The customer's user ID.
+	 *
+	 * @return string|null The URL, or null without WooCommerce or the capability to edit orders.
+	 */
+	private static function orders_url( int $user_id ): ?string {
+		if ( ! function_exists( 'wc_get_orders' ) || ! current_user_can( 'edit_shop_orders' ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's capability for its order screens.
+			return null;
+		}
+		$hpos = class_exists( \Automattic\WooCommerce\Utilities\OrderUtil::class ) && \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
+		$args = $hpos ? [ 'page' => 'wc-orders' ] : [ 'post_type' => 'shop_order' ];
+		return esc_url_raw( add_query_arg( $args + [ '_customer_user' => $user_id ], admin_url( $hpos ? 'admin.php' : 'edit.php' ) ) );
 	}
 
 	/**

@@ -731,7 +731,8 @@ export default function PersonProfile() {
 	const likelyCount = ( subscriber.likelyAccounts || [] ).length;
 	const shortName = subscriber.firstName || subscriber.name || subscriber.email || '';
 	const pointsToSearch = 0 === likelyCount && !! subscriber.isEmptyAccount;
-	let emptyDescription: string = __( "This profile doesn't show every order or membership on the account.", 'newspack-plugin' );
+	const hasUnlistedOrders = [ 'orders', 'subscriptions', 'memberships' ].includes( subscriber.historyReason || '' );
+	let emptyDescription = '';
 	if ( likelyCount > 0 ) {
 		emptyDescription = sprintf(
 			// translators: %s: the reader's first name, or their display name.
@@ -744,7 +745,28 @@ export default function PersonProfile() {
 			__( "%s hasn't paid for anything on this site. If they say they did, the payment may be under another email.", 'newspack-plugin' ),
 			shortName
 		);
+	} else if ( hasUnlistedOrders ) {
+		emptyDescription = sprintf(
+			// translators: %s: the reader's first name, or their display name.
+			__( "%s has orders or memberships this profile doesn't list.", 'newspack-plugin' ),
+			shortName
+		);
+	} else if ( 'network' === subscriber.historyReason ) {
+		emptyDescription = sprintf(
+			// translators: %s: the reader's first name, or their display name.
+			__( '%s has a subscription on another site in the network.', 'newspack-plugin' ),
+			shortName
+		);
+	} else if ( 'staff' === subscriber.historyReason ) {
+		emptyDescription = __( 'This is a staff account.', 'newspack-plugin' );
+	} else if ( 'posts' === subscriber.historyReason ) {
+		emptyDescription = sprintf(
+			// translators: %s: the reader's first name, or their display name.
+			__( '%s has authored content on this site.', 'newspack-plugin' ),
+			shortName
+		);
 	}
+	const ordersUrl = hasUnlistedOrders ? subscriber.ordersUrl : undefined;
 
 	return (
 		<div className="newspack-subscribers__profile">
@@ -811,11 +833,18 @@ export default function PersonProfile() {
 								? __( 'No subscriptions or donations', 'newspack-plugin' )
 								: __( 'No subscriptions', 'newspack-plugin' ) }
 						</EmptyState.Title>
-						<EmptyState.Description>{ emptyDescription }</EmptyState.Description>
+						{ emptyDescription && <EmptyState.Description>{ emptyDescription }</EmptyState.Description> }
 						{ pointsToSearch && (
 							<EmptyState.Actions>
 								<ButtonLink variant="minimal" href="#/">
 									{ __( 'Search Readers', 'newspack-plugin' ) }
+								</ButtonLink>
+							</EmptyState.Actions>
+						) }
+						{ ordersUrl && (
+							<EmptyState.Actions>
+								<ButtonLink variant="minimal" href={ ordersUrl }>
+									{ __( 'View Orders', 'newspack-plugin' ) }
 								</ButtonLink>
 							</EmptyState.Actions>
 						) }

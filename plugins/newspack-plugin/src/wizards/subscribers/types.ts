@@ -226,8 +226,12 @@ export interface Subscriber {
 	paymentMethods?: PaymentMethod[];
 	donations?: Donation[];
 	donationsMore?: boolean;
-	// Whether the account has nothing at all on file, including orders and memberships the profile doesn't list.
+	// Whether the account has nothing at all on file: it isn't staff, and has no orders, subscriptions, memberships, authored posts, saved cards or network subscriptions, listed or not.
 	isEmptyAccount?: boolean;
+	// When the account isn't empty: the first thing that keeps it from being empty.
+	historyReason?: 'staff' | 'orders' | 'subscriptions' | 'memberships' | 'posts' | 'paymentMethods' | 'network';
+	// When the account isn't empty and the admin may edit orders: the reader's orders in WooCommerce.
+	ordersUrl?: string;
 	// On an empty account only: the accounts with a live subscription it most likely duplicates.
 	likelyAccounts?: LikelyAccount[];
 	// Whether the current admin may change this reader's email from the profile.
