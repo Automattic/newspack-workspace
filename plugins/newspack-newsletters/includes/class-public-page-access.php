@@ -19,11 +19,20 @@ defined( 'ABSPATH' ) || exit;
  * search, oEmbed, media, comments and comment-feed routes, the core sitemap, and the
  * Homepage Posts and Carousel blocks with their `articles` route.
  *
+ * `close_comments_on_gated_newsletter()` is the one gate here that governs a write rather
+ * than a read, and the one that reaches a door outside REST: it closes comments, which
+ * core checks in `wp_handle_comment_submission()` and in XML-RPC as well as on the REST
+ * create route.
+ *
  * `show_in_rest` stays on because the block editor loads and saves over these routes.
  */
 class Public_Page_Access {
 	/**
 	 * Stored `is_public` values that mean "no public page". A missing row counts too.
+	 *
+	 * Read by `public_only_meta_clause()`. The three SQL clauses spell the same pair as a
+	 * literal `NOT IN ( '', '0' )`, because they are prepared statements: add a value here
+	 * and those three need it too.
 	 *
 	 * @var string[]
 	 */
@@ -31,8 +40,13 @@ class Public_Page_Access {
 
 	/**
 	 * Query-args key marking a query for `filter_marked_queries()`. Its value names the
-	 * clause to add. A fixed value, not a per-call token, keeps the query cache key stable
-	 * across requests, and the gates set it only for readers who cannot see every newsletter.
+	 * clause to add. A fixed value keeps the query cache key stable across requests, and the
+	 * gates set it only for readers who cannot see every newsletter.
+	 *
+	 * A per-user clause needs nothing further here: `WP_Query::generate_cache_key()` hashes
+	 * the assembled SQL along with the args, so two readers with different clauses land on
+	 * different `post-queries` entries. The comments route has no such protection and
+	 * partitions by `cache_domain` instead.
 	 *
 	 * @var string
 	 */
@@ -53,6 +67,14 @@ class Public_Page_Access {
 	const MARKER_ATTACHMENTS = 'attachments';
 
 	/**
+	 * Marker for a query that must stay strictly public, with no author exception: the
+	 * front-end blocks, whose output a reader sees and where "mine" means nothing.
+	 *
+	 * @var string
+	 */
+	const MARKER_NEWSLETTER_ROWS_PUBLIC_ONLY = 'newsletter-rows-public-only';
+
+	/**
 	 * Query-vars key scoping this class's `comments_clauses` install.
 	 *
 	 * @var string
@@ -60,8 +82,20 @@ class Public_Page_Access {
 	const COMMENTS_TOKEN_KEY = '_newspack_nl_public_page_comments_token';
 
 	/**
-	 * Suffix for the comments route's `cache_domain`. The comment-query cache key ignores
-	 * the token above, so without it an editor's cached read would be served to anyone.
+	 * Author id that matches no row, for a clause that should admit nobody's own
+	 * newsletters. `post_author` is an unsigned column, so no row can hold it.
+	 *
+	 * @var int
+	 */
+	const NO_AUTHOR = -1;
+
+	/**
+	 * Suffix for the comments route's `cache_domain`. The comment-query cache key is an
+	 * md5 of the registered query vars, so it ignores the token above and carries no SQL.
+	 * Without this suffix an editor's cached read would be served to anyone.
+	 *
+	 * The clause also names the current user, so the domain carries the same author id
+	 * the clause uses. See `restrict_comment_collection_reads()`.
 	 *
 	 * @var string
 	 */
@@ -83,17 +117,20 @@ class Public_Page_Access {
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'restrict_comment_reads' ], 10, 3 );
 		add_filter( 'rest_comment_query', [ __CLASS__, 'restrict_comment_collection_reads' ], 10, 2 );
 		add_filter( 'comment_feed_where', [ __CLASS__, 'restrict_comment_feed_reads' ], 10, 1 );
+		add_filter( 'comments_open', [ __CLASS__, 'close_comments_on_gated_newsletter' ], 10, 2 );
 		add_action( 'added_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
 		add_action( 'updated_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
 		add_action( 'deleted_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
 	}
 
 	/**
-	 * Whether the current user may read a newsletter with no public page.
+	 * Whether the current user may read every newsletter with no public page.
 	 *
-	 * Uses the post type's `edit_posts`, the bar the newsletters list and editor already
-	 * use. It is looser than core's `read_post` on a private post; whether newsletters
-	 * should be author-private is an open product question.
+	 * Uses the post type's `edit_others_posts`, which stands in for the
+	 * `read_private_posts` core asks for on a private post. This is the newsroom bar:
+	 * `Newsletters_List_REST::build_user_post_scope_sql()` scopes the list screen's own
+	 * filters by the same rule. Whoever falls below it reads their own newsletters through
+	 * `can_read_newsletter()`.
 	 *
 	 * @return bool
 	 */
@@ -104,13 +141,80 @@ class Public_Page_Access {
 		}
 
 		/**
-		 * Filters the capability that allows reading a newsletter with no public page.
+		 * Filters the capability that allows reading every newsletter with no public page.
+		 *
+		 * `edit_others_posts` stands in for the `read_private_posts` core would ask for on
+		 * the `private` row this gate replaces. Whoever falls below it reads their own
+		 * newsletters through `can_read_newsletter()` and the author exception the query
+		 * clauses carry.
 		 *
 		 * @param string $capability Capability name.
 		 */
-		$capability = apply_filters( 'newspack_newsletters_non_public_read_capability', $post_type->cap->edit_posts );
+		$capability = apply_filters( 'newspack_newsletters_non_public_read_capability', $post_type->cap->edit_others_posts );
 
 		return current_user_can( $capability );
+	}
+
+	/**
+	 * Whether the current user may read one newsletter with no public page.
+	 *
+	 * Core asks for `read_post` on a `private` row, which an author passes on their own
+	 * post and fails on everyone else's. This is that check: the capability above,
+	 * authorship of this newsletter, or the right to edit it.
+	 *
+	 * The collection and search clauses cannot follow the edit test. They run in SQL so
+	 * `X-WP-Total` and paging stay accurate, and `edit_post` is a per-row capability call
+	 * no clause can make, so they admit a newsletter on `post_author` alone. A co-author
+	 * below `edit_others_posts` therefore opens their newsletter from its own route and
+	 * is still left out of a listing. Closing that gap means teaching the clause how
+	 * Co-Authors Plus records a co-author, which is its own change.
+	 *
+	 * @param int|\WP_Post $post Newsletter ID or object.
+	 *
+	 * @return bool Whether the current user may read it.
+	 */
+	private static function can_read_newsletter( $post ): bool {
+		if ( self::can_read_every_newsletter() ) {
+			return true;
+		}
+
+		$post = get_post( $post );
+		if ( ! $post instanceof \WP_Post ) {
+			return false;
+		}
+
+		$user_id = get_current_user_id();
+		if ( $user_id && (int) $post->post_author === $user_id ) {
+			return true;
+		}
+
+		// A co-author below `edit_others_posts` passes neither test above. Co-Authors Plus
+		// records them outside `post_author`, so the authorship test misses them, and the
+		// capability is out of their reach, which left them a 403 on a newsletter they are
+		// allowed to edit and no block editor to open it with. `edit_post` is the test that
+		// answers for them, and for anyone else this site lets edit the newsletter. It sits
+		// beside the authorship test and not in its place, because a contributor loses
+		// `edit_post` on their own newsletter once it is published.
+		return current_user_can( 'edit_post', $post->ID );
+	}
+
+	/**
+	 * The current user id for an author comparison in a gate clause.
+	 *
+	 * Returns -1 for a logged-out request, which wrote nothing: no row carries that
+	 * author, so the comparison never matches and the clause reduces to the public-flag
+	 * test. A plain 0 would be wrong, because a row with `post_author` 0 would match it
+	 * and read as the requester's own.
+	 *
+	 * Every clause below passes this as a placeholder, which keeps each one a single
+	 * prepared statement.
+	 *
+	 * @return int User id, or -1 when logged out.
+	 */
+	private static function author_id_for_clause(): int {
+		$user_id = (int) get_current_user_id();
+
+		return $user_id ? $user_id : self::NO_AUTHOR;
 	}
 
 	/**
@@ -174,7 +278,7 @@ class Public_Page_Access {
 			return $response;
 		}
 
-		if ( self::can_read_every_newsletter() ) {
+		if ( self::can_read_newsletter( $post_id ) ) {
 			return $response;
 		}
 
@@ -213,19 +317,10 @@ class Public_Page_Access {
 			return $args;
 		}
 
-		$public_only = self::public_only_meta_clause();
-
-		if ( empty( $args['meta_query'] ) ) {
-			$args['meta_query'] = [ $public_only ]; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-			return $args;
-		}
-
-		// Keep the request's own meta query and require the flag on top.
-		$args['meta_query'] = [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-			'relation' => 'AND',
-			$args['meta_query'],
-			$public_only,
-		];
+		// The clause has to say "public, or mine", and a meta query cannot: `post_author`
+		// is not meta. `filter_marked_queries()` adds it in `posts_where` instead, which
+		// also leaves the request's own meta query untouched.
+		$args[ self::QUERY_MARKER_KEY ] = self::MARKER_NEWSLETTER_ROWS;
 
 		return $args;
 	}
@@ -260,14 +355,18 @@ class Public_Page_Access {
 	 * SQL keeping newsletter rows only when they have a public page, and leaving rows of
 	 * other post types alone. For queries that span several post types.
 	 *
+	 * @param int $author_id Author whose own newsletters the clause admits. Pass
+	 *                       `self::NO_AUTHOR` for a clause that admits nobody's.
+	 *
 	 * @return string SQL predicate, with no leading boolean operator.
 	 */
-	private static function public_newsletter_rows_sql(): string {
+	private static function public_newsletter_rows_sql( int $author_id ): string {
 		global $wpdb;
 		return $wpdb->prepare(
-			"( {$wpdb->posts}.post_type != %s OR EXISTS ( SELECT 1 FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = %s AND meta_value NOT IN ( '', '0' ) ) )",
+			"( {$wpdb->posts}.post_type != %s OR EXISTS ( SELECT 1 FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = %s AND meta_value NOT IN ( '', '0' ) ) OR {$wpdb->posts}.post_author = %d )",
 			\Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
-			'is_public'
+			'is_public',
+			$author_id
 		);
 	}
 
@@ -290,7 +389,11 @@ class Public_Page_Access {
 			return $args;
 		}
 
-		$args[ self::QUERY_MARKER_KEY ] = self::MARKER_NEWSLETTER_ROWS;
+		// Strictly public, with no author exception: a block renders on the front end, where
+		// a reader has no reason to meet someone else's unsent newsletter and its author has
+		// no reason to meet their own. The sitemap opts out of per-user variation for the
+		// same reason, and this keeps the author out of the homepage query's cache key.
+		$args[ self::QUERY_MARKER_KEY ] = self::MARKER_NEWSLETTER_ROWS_PUBLIC_ONLY;
 		return $args;
 	}
 
@@ -323,13 +426,18 @@ class Public_Page_Access {
 	 * @return string Filtered WHERE fragment.
 	 */
 	public static function filter_marked_queries( $where, $query ): string {
+		// `posts_where` is skipped when a query sets `suppress_filters`, and bypassed when
+		// something answers `posts_pre_query` first, as a search offload does. The REST
+		// controllers build plain `WP_Query` objects, so nothing here is affected today.
 		if ( ! $query instanceof \WP_Query ) {
 			return (string) $where;
 		}
 
 		switch ( $query->get( self::QUERY_MARKER_KEY ) ) {
 			case self::MARKER_NEWSLETTER_ROWS:
-				return $where . ' AND ' . self::public_newsletter_rows_sql();
+				return $where . ' AND ' . self::public_newsletter_rows_sql( self::author_id_for_clause() );
+			case self::MARKER_NEWSLETTER_ROWS_PUBLIC_ONLY:
+				return $where . ' AND ' . self::public_newsletter_rows_sql( self::NO_AUTHOR );
 			case self::MARKER_ATTACHMENTS:
 				return $where . ' AND ' . self::public_attachments_sql();
 			default:
@@ -343,10 +451,15 @@ class Public_Page_Access {
 	 * @return string SQL predicate, with no leading boolean operator.
 	 */
 	private static function public_attachments_sql(): string {
+		// The author test names the parent newsletter's author, so an author sees media
+		// attached to their own gated newsletter whoever uploaded it. That matches
+		// `restrict_item_reads()`, which walks an attachment to its parent and asks about
+		// the parent.
 		global $wpdb;
 		return $wpdb->prepare(
-			"NOT EXISTS ( SELECT 1 FROM {$wpdb->posts} nl WHERE nl.ID = {$wpdb->posts}.post_parent AND nl.post_type = %s AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} nlm WHERE nlm.post_id = nl.ID AND nlm.meta_key = %s AND nlm.meta_value NOT IN ( '', '0' ) ) )",
+			"NOT EXISTS ( SELECT 1 FROM {$wpdb->posts} nl WHERE nl.ID = {$wpdb->posts}.post_parent AND nl.post_type = %s AND nl.post_author != %d AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} nlm WHERE nlm.post_id = nl.ID AND nlm.meta_key = %s AND nlm.meta_value NOT IN ( '', '0' ) ) )",
 			\Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+			self::author_id_for_clause(),
 			'is_public'
 		);
 	}
@@ -394,7 +507,7 @@ class Public_Page_Access {
 			return (bool) $is_embeddable;
 		}
 
-		return self::can_read_every_newsletter();
+		return self::can_read_newsletter( $post );
 	}
 
 	/**
@@ -434,19 +547,16 @@ class Public_Page_Access {
 				break;
 		}
 
-		$names_gated_newsletter = false;
+		$names_unreadable_newsletter = false;
 		foreach ( $post_ids as $post_id ) {
-			if ( self::is_gated_newsletter( (int) $post_id ) ) {
-				$names_gated_newsletter = true;
+			$post_id = (int) $post_id;
+			if ( self::is_gated_newsletter( $post_id ) && ! self::can_read_newsletter( $post_id ) ) {
+				$names_unreadable_newsletter = true;
 				break;
 			}
 		}
 
-		if ( ! $names_gated_newsletter ) {
-			return $response;
-		}
-
-		if ( self::can_read_every_newsletter() ) {
+		if ( ! $names_unreadable_newsletter ) {
 			return $response;
 		}
 
@@ -479,9 +589,14 @@ class Public_Page_Access {
 		$token                       = uniqid( $token_key . '_', true );
 		$prepared_args[ $token_key ] = $token;
 
-		// The cache key ignores the token, so partition it by domain. See the constant.
+		// The cache key ignores the token and holds no SQL, so partition it by domain. The
+		// clause below names the current user, so the domain has to carry that id as well
+		// as the capability: two callers below the bar build different SQL, and without the
+		// id they would share one entry, handing an author's own newsletter to everyone and
+		// taking it away again on the next anonymous read. Logged-out callers all collapse
+		// onto the same sentinel and keep sharing one entry. See the constant.
 		$cache_domain                  = $prepared_args['cache_domain'] ?? 'core';
-		$prepared_args['cache_domain'] = $cache_domain . '-' . self::COMMENTS_CACHE_DOMAIN_SUFFIX;
+		$prepared_args['cache_domain'] = $cache_domain . '-' . self::COMMENTS_CACHE_DOMAIN_SUFFIX . '-' . self::author_id_for_clause();
 
 		$clause = self::gated_comment_exclusion_sql();
 
@@ -521,10 +636,62 @@ class Public_Page_Access {
 		global $wpdb;
 
 		return $wpdb->prepare(
-			"NOT EXISTS ( SELECT 1 FROM {$wpdb->posts} nl WHERE nl.ID = {$wpdb->comments}.comment_post_ID AND nl.post_type = %s AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} nlm WHERE nlm.post_id = nl.ID AND nlm.meta_key = %s AND nlm.meta_value NOT IN ( '', '0' ) ) )",
+			"NOT EXISTS ( SELECT 1 FROM {$wpdb->posts} nl WHERE nl.ID = {$wpdb->comments}.comment_post_ID AND nl.post_type = %s AND nl.post_author != %d AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} nlm WHERE nlm.post_id = nl.ID AND nlm.meta_key = %s AND nlm.meta_value NOT IN ( '', '0' ) ) )",
 			\Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+			self::author_id_for_clause(),
 			'is_public'
 		);
+	}
+
+	/**
+	 * Closes comments on a newsletter with no public page.
+	 *
+	 * Creation is what this closes, and it closes both doors that make a comment, because
+	 * core consults `comments_open()` on each: `wp_handle_comment_submission()` refuses
+	 * with `comment_closed`, and `WP_REST_Comments_Controller::create_item_permissions_check()`
+	 * with `rest_comment_closed`. Gating the REST route alone would leave the form door
+	 * open, and a comment made through either one carries a `link` built from the
+	 * permalink, which holds the slug, which is the subject line.
+	 *
+	 * The setting that turns comments on reads "Allow comments to be enabled for public
+	 * Newsletters", so closed comments on a newsletter with no public page is what
+	 * publishers have already been told.
+	 *
+	 * @param bool $open    Whether the post is open for comments.
+	 * @param int  $post_id Post ID.
+	 *
+	 * @return bool Whether the post is open for comments.
+	 */
+	public static function close_comments_on_gated_newsletter( $open, $post_id ): bool {
+		// Already closed: there is nothing to take away, and this keeps the meta read off
+		// every post in a loop.
+		if ( ! $open ) {
+			return (bool) $open;
+		}
+
+		$subject = get_post( $post_id );
+		if ( ! $subject instanceof \WP_Post ) {
+			return (bool) $open;
+		}
+
+		// An attachment's `link` is built from its parent's permalink, which is why
+		// `restrict_item_reads()` walks the parent too. One hop: core does not nest
+		// attachments, and nothing here creates such a chain.
+		if ( 'attachment' === $subject->post_type ) {
+			$parent_id = (int) wp_get_post_parent_id( $subject );
+			if ( ! $parent_id ) {
+				return (bool) $open;
+			}
+			$subject = get_post( $parent_id );
+		}
+
+		if ( ! $subject instanceof \WP_Post || ! self::is_gated_newsletter( $subject ) ) {
+			return (bool) $open;
+		}
+
+		// Whoever may read this newsletter keeps its comments open, so an editor can still
+		// moderate and reply, and so can its author.
+		return self::can_read_newsletter( $subject ) ? (bool) $open : false;
 	}
 
 	/**
