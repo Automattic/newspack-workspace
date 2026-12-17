@@ -1203,8 +1203,7 @@ class Subscribers_Wizard extends Wizard {
 			if ( $orders_url ) {
 				$subscriber['ordersUrl'] = $orders_url;
 			}
-		}
-		if ( $subscriber['isEmptyAccount'] ) {
+		} else {
 			$subscriber['likelyAccounts'] = Subscribers_Accounts::likely_accounts( $user );
 			$merge_refusal                = Subscribers_Accounts::delete_refusal_summary( $user );
 			$subscriber['canMerge']       = ! $merge_refusal;

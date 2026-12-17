@@ -731,7 +731,7 @@ export default function PersonProfile() {
 	const likelyCount = ( subscriber.likelyAccounts || [] ).length;
 	const shortName = subscriber.firstName || subscriber.name || subscriber.email || '';
 	const pointsToSearch = 0 === likelyCount && !! subscriber.isEmptyAccount;
-	const hasUnlistedOrders = [ 'orders', 'subscriptions', 'memberships' ].includes( subscriber.historyReason || '' );
+	const hasUnlistedOrders = 'orders' === subscriber.historyReason;
 	let emptyDescription = '';
 	if ( likelyCount > 0 ) {
 		emptyDescription = sprintf(
@@ -748,7 +748,19 @@ export default function PersonProfile() {
 	} else if ( hasUnlistedOrders ) {
 		emptyDescription = sprintf(
 			// translators: %s: the reader's first name, or their display name.
-			__( "%s has orders or memberships this profile doesn't list.", 'newspack-plugin' ),
+			__( "%s has orders this profile doesn't list.", 'newspack-plugin' ),
+			shortName
+		);
+	} else if ( 'subscriptions' === subscriber.historyReason ) {
+		emptyDescription = sprintf(
+			// translators: %s: the reader's first name, or their display name.
+			__( '%s has a subscription someone else pays for, like a gift or a group plan.', 'newspack-plugin' ),
+			shortName
+		);
+	} else if ( 'memberships' === subscriber.historyReason ) {
+		emptyDescription = sprintf(
+			// translators: %s: the reader's first name, or their display name.
+			__( '%s has a membership added without an order.', 'newspack-plugin' ),
 			shortName
 		);
 	} else if ( 'network' === subscriber.historyReason ) {
