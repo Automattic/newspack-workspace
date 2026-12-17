@@ -53,7 +53,7 @@ jest.mock( '../../../../packages/components/src', () => ( {
 			__experimentalCoreProps?.header,
 			children ? require( 'react' ).createElement( 'div', { 'data-testid': 'card-body' }, children ) : null
 		),
-	Divider: () => null,
+	Divider: () => require( 'react' ).createElement( 'hr' ),
 	Grid: ( { children } ) => require( 'react' ).createElement( 'div', null, children ),
 	// The money flows open in a modal; this one renders inline so its copy is queryable.
 	Modal: ( { title, children } ) => require( 'react' ).createElement( 'div', { role: 'dialog', 'aria-label': title }, children ),
@@ -71,7 +71,6 @@ jest.mock( '../../../../packages/components/src', () => ( {
 } ) );
 
 jest.mock( '../data/use-avatars', () => ( { SHOW_AVATARS: false, useAvatars: () => ( { avatars: {}, loading: false } ) } ) );
-jest.mock( '../use-portals', () => ( { useWizardNode: () => null } ) );
 
 const setHeaderData = jest.fn( () => ( { type: 'NOOP' } ) );
 
@@ -81,6 +80,12 @@ register(
 		actions: { setHeaderData },
 	} )
 );
+
+/** The profile header's lines under the name: the email, then the muted meta lines. */
+const headerLines = () => Array.from( document.querySelectorAll( '.newspack-subscribers__profile-header p' ) ).map( line => line.textContent );
+
+/** The header's Support badge. */
+const headerBadge = () => document.querySelector( '.newspack-subscribers__identity-name' ).lastElementChild;
 
 const renderProfile = async () => {
 	await act( async () => {
@@ -307,7 +312,7 @@ describe( 'the money flows on a gifted subscription', () => {
 			fireEvent.click( screen.getByRole( 'button', { name: 'Continue' } ) );
 		} );
 		expect( screen.getByText( /A payment link will be emailed to gale-billing@example\.com\./ ) ).toBeInTheDocument();
-		expect( screen.queryByText( /rae@example\.com/ ) ).not.toBeInTheDocument();
+		expect( within( screen.getByRole( 'dialog' ) ).queryByText( /rae@example\.com/ ) ).not.toBeInTheDocument();
 
 		await act( async () => {
 			fireEvent.click( screen.getByRole( 'button', { name: 'Confirm' } ) );
@@ -374,7 +379,7 @@ describe( 'the money flows on a gifted subscription', () => {
 			fireEvent.click( screen.getByRole( 'button', { name: 'Continue' } ) );
 		} );
 		expect( screen.getByText( /No billing email is on file, so you'll get a payment link to share instead\./ ) ).toBeInTheDocument();
-		expect( screen.queryByText( /rae@example\.com/ ) ).not.toBeInTheDocument();
+		expect( within( screen.getByRole( 'dialog' ) ).queryByText( /rae@example\.com/ ) ).not.toBeInTheDocument();
 	} );
 } );
 
@@ -484,11 +489,13 @@ describe( 'the profile of a reader with no subscription', () => {
 	it( 'sits under Readers and says when their account was created', async () => {
 		await renderCards( reader( { status: '', support: 'never', memberSince: '2026-01-05T00:00:00Z' } ) );
 
-		const { sectionName, sectionDescription, badges } = setHeaderData.mock.calls.at( -1 )[ 0 ];
+		const { sectionName } = setHeaderData.mock.calls.at( -1 )[ 0 ];
 		expect( sectionName[ 0 ].label ).toBe( 'Readers' );
-		expect( sectionDescription ).toMatch( /Registered/ );
-		expect( sectionDescription ).not.toMatch( /Subscriber/ );
-		expect( badges ).toEqual( [ { label: 'Never', intent: 'draft' } ] );
+		expect( screen.getByRole( 'heading', { level: 2, name: 'Casey Reader' } ) ).toBeInTheDocument();
+		expect( headerLines().join( '\n' ) ).toMatch( /Registered/ );
+		expect( headerLines().join( '\n' ) ).not.toMatch( /Subscriber/ );
+		expect( headerBadge() ).toHaveTextContent( 'Never' );
+		expect( headerBadge().className ).toContain( 'is-draft-intent' );
 	} );
 } );
 
@@ -503,16 +510,15 @@ describe( 'a subscription managed on another network site', () => {
 			reader( { signedUpOn: { name: 'Node Daily', url: 'https://node-b.example.test' }, subscriptions: [ networkSubscription ] } )
 		);
 
-		const { badges, sectionDescription } = setHeaderData.mock.calls.at( -1 )[ 0 ];
-		expect( sectionDescription.split( '\n' ) ).toContain( 'Signed up on Node Daily' );
-		expect( badges.map( badge => badge.label ) ).toEqual( [ 'Active' ] );
+		expect( headerLines() ).toContain( 'Signed up on Node Daily' );
+		expect( document.querySelectorAll( '.newspack-subscribers__identity-name > :not(h2)' ) ).toHaveLength( 1 );
+		expect( headerBadge() ).toHaveTextContent( 'Active' );
 	} );
 
 	it( 'leaves the signed-up line off a reader who signed up on this site', async () => {
 		await renderCards( reader( { subscriptions: [ networkSubscription ] } ) );
 
-		const { sectionDescription } = setHeaderData.mock.calls.at( -1 )[ 0 ];
-		expect( sectionDescription ).not.toContain( 'Signed up on' );
+		expect( headerLines().join( '\n' ) ).not.toContain( 'Signed up on' );
 	} );
 
 	it( 'titles the card with the plan alone, linked to the subscription on the site that manages it', async () => {
@@ -793,7 +799,8 @@ describe( 'support and donations on the profile', () => {
 	it( 'shows one Support badge, whatever the reader holds', async () => {
 		await renderCards( profile( { support: 'lapsed', groups: [ team ] } ) );
 
-		expect( setHeaderData.mock.calls.at( -1 )[ 0 ].badges ).toEqual( [ { label: 'Lapsed', intent: 'medium' } ] );
+		expect( headerBadge() ).toHaveTextContent( 'Lapsed' );
+		expect( headerBadge().className ).toContain( 'is-medium-intent' );
 	} );
 
 	const cancelledPlan = subscription( { id: 32, ...ended( '2026-02-20' ), lastPayment: '2026-02-20' } );
@@ -832,8 +839,7 @@ describe( 'support and donations on the profile', () => {
 	] )( 'dates the header with %s', async ( name, overrides, line ) => {
 		await renderCards( profile( { subscriptions: [], signedUpOn: { name: 'Node Daily' }, ...overrides } ) );
 
-		const lines = setHeaderData.mock.calls.at( -1 )[ 0 ].sectionDescription.split( '\n' );
-		expect( lines ).toEqual( [ 'rae@example.com', line, 'Signed up on Node Daily' ].filter( Boolean ) );
+		expect( headerLines() ).toEqual( [ 'rae@example.com', line, 'Signed up on Node Daily' ].filter( Boolean ) );
 	} );
 
 	it.each( [
@@ -872,7 +878,7 @@ describe( 'support and donations on the profile', () => {
 		await renderCards( profile( { subscriptions: [], donations: [ gift ] } ) );
 		delete window.newspackSubscribers;
 
-		expect( setHeaderData.mock.calls.at( -1 )[ 0 ].sectionDescription ).toBe( 'rae@example.com' );
+		expect( headerLines() ).toEqual( [ 'rae@example.com' ] );
 	} );
 
 	it( 'orders cards by status, then newest first, by end date once ended', async () => {
@@ -903,5 +909,37 @@ describe( 'support and donations on the profile', () => {
 		await renderCards( profile( { subscriptions: [ subscription(), ...pair, ...gifts ] } ) );
 		expect( titles( 'Subscriptions' ) ).toEqual( [ 'Weekly digest' ] );
 		expect( titles( 'Donations' ) ).toEqual( [ 'Recurring', 'Monthly gift', 'Ended 1', 'Ended 2' ] );
+	} );
+} );
+
+describe( 'the profile header', () => {
+	beforeEach( () => {
+		apiFetch.mockReset();
+	} );
+
+	it( 'ends the dates with when the reader was last seen', async () => {
+		await renderCards( profile( { memberSince: '2025-11-01', lastSeen: '2026-12-14' } ) );
+
+		expect( headerLines() ).toEqual( [
+			'rae@example.com',
+			'Registered November 1, 2025 · Subscribed January 5, 2026 · Last seen December 14, 2026',
+		] );
+	} );
+
+	it( 'says nothing about last seen when it is not known', async () => {
+		await renderCards( profile( { memberSince: '2025-11-01', lastSeen: null } ) );
+
+		expect( headerLines() ).toEqual( [ 'rae@example.com', 'Registered November 1, 2025 · Subscribed January 5, 2026' ] );
+	} );
+
+	it( 'closes the header with a rule before the first section', async () => {
+		await renderCards( profile() );
+
+		const header = document.querySelector( '.newspack-subscribers__profile-header' );
+		const rule = header.nextElementSibling;
+		expect( rule.tagName ).toBe( 'HR' );
+		const subscriptions = screen.getByRole( 'heading', { level: 2, name: 'Subscriptions' } );
+		const order = Array.from( document.querySelectorAll( '.newspack-subscribers__profile-header, hr, h2' ) );
+		expect( order.indexOf( rule ) ).toBeLessThan( order.indexOf( subscriptions ) );
 	} );
 } );

@@ -217,6 +217,7 @@ export interface Subscriber {
 	support: string;
 	editUrl?: string;
 	memberSince?: string;
+	lastSeen?: string | null;
 	// The network site where the reader created their account, when not this one.
 	signedUpOn?: NetworkRef;
 	subscriptions?: ProfileSubscription[];

@@ -53,7 +53,6 @@ jest.mock( '../../../../packages/components/src', () => ( {
 } ) );
 
 jest.mock( '../data/use-avatars', () => ( { SHOW_AVATARS: false, useAvatars: () => ( { avatars: {}, loading: false } ) } ) );
-jest.mock( '../use-portals', () => ( { useWizardNode: () => null } ) );
 
 register(
 	createReduxStore( 'test/account-flows', {

@@ -1,9 +1,9 @@
 /**
  * L1 — Person profile.
  *
- * Everything one reader holds, on one screen: their identity in the wizard
- * header (avatar, email, Support badge) and every subscription they
- * have below it — their own plans and any group they own or belong to — each as
+ * Everything one reader holds, on one screen: their identity in the profile
+ * header (avatar, name, Support badge, email and dates) and every subscription
+ * they have below it — their own plans and any group they own or belong to — each as
  * a card carrying its status, billing shape and per-status actions.
  *
  * The screen exists for the case the list row cannot express. A row reduces a
@@ -30,7 +30,7 @@
 /**
  * WordPress dependencies.
  */
-import { createPortal, useEffect, useMemo, useState } from '@wordpress/element';
+import { Fragment, useEffect, useMemo, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { useDispatch } from '@wordpress/data';
 import {
@@ -38,7 +38,8 @@ import {
 	__experimentalHStack as HStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 	__experimentalVStack as VStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 } from '@wordpress/components';
-import { Stack } from '@wordpress/ui';
+import { Badge, Stack } from '@wordpress/ui';
+import { chevronLeft } from '@wordpress/icons';
 
 /**
  * Internal dependencies.
@@ -65,7 +66,6 @@ import { useSubscriber } from '../data/use-subscriber';
 import { usePaymentActions, canChangePaymentMethod } from '../data/use-payments';
 import { useSubscriptionActions } from '../data/use-subscription-actions';
 import { SHOW_AVATARS, useAvatars } from '../data/use-avatars';
-import { useWizardNode } from '../use-portals';
 import { billingText, fmtCurrency, fmtDate, orDash, paymentRows } from '../format';
 import { GROUP_LABEL, GROUP_LABEL_PLURAL, groupViewLabel } from '../labels';
 import { groupDetailHref, isInternalHashPath } from '../links';
@@ -375,15 +375,11 @@ export default function PersonProfile() {
 			cardLabel: subscriptionCardLabel( subscription ),
 		} );
 
-	// A 128px source feeds the 64px header avatar (2x for high-DPR displays),
+	// A 128px source feeds the 56px header avatar (2x for high-DPR displays),
 	// resolved through the same endpoint the lists use.
 	const avatarEmails = useMemo( () => ( subscriber?.email ? [ subscriber.email ] : [] ), [ subscriber ] );
 	const { avatars } = useAvatars( avatarEmails, { size: 128 } ) as { avatars: Record< string, string > };
 	const avatarUrl = ( subscriber?.email && avatars[ subscriber.email ] ) || '';
-
-	// The wizard renders its section header from store data, so the avatar is
-	// portaled into it once it appears — watched rather than raced on one frame.
-	const headerNode = useWizardNode( '.newspack-wizard__section-header', 'newspack-subscribers__has-avatar', SHOW_AVATARS && !! subscriber );
 
 	useEffect( () => {
 		if ( ! subscriber ) {
@@ -393,45 +389,11 @@ export default function PersonProfile() {
 		// reached from a group sits under the groups tab, otherwise under
 		// Readers. Both crumbs stay clickable so the trail is a way back.
 		const originatedInGroups = backNav.startsWith( '#/groups' );
-		const subscribed = subscribedDate( subscriber );
-		const lastDonation = false !== window.newspackSubscribers?.tracksDonations && lastDonationDate( subscriber );
 		setHeaderData( {
-			backNav,
 			sectionName: [
 				{ label: originatedInGroups ? GROUP_LABEL_PLURAL : __( 'Readers', 'newspack-plugin' ), url: backNav },
 				{ label: subscriber.name },
 			],
-			sectionTitle: subscriber.name,
-			badges: [ supportBadge( subscriber.support ) ],
-			// A newline-joined string, not markup: SectionHeader renders a
-			// description inside a `<p>`, so a stack of divs would be invalid
-			// nesting. The wizard stylesheet sets `white-space: pre-line` on that
-			// paragraph for exactly this, so the lines break where they read.
-			sectionDescription: [
-				subscriber.email,
-				[
-					subscriber.memberSince
-						? // translators: %s is a date.
-						  sprintf( __( 'Registered %s', 'newspack-plugin' ), fmtDate( subscriber.memberSince ) )
-						: '',
-					subscribed
-						? // translators: %s is a date.
-						  sprintf( __( 'Subscribed %s', 'newspack-plugin' ), fmtDate( subscribed ) )
-						: '',
-					lastDonation
-						? // translators: %s is a date.
-						  sprintf( __( 'Last donation %s', 'newspack-plugin' ), fmtDate( lastDonation ) )
-						: '',
-				]
-					.filter( Boolean )
-					.join( ' · ' ),
-				subscriber.signedUpOn?.name
-					? // translators: %s is the name of the network site where the reader created their account.
-					  sprintf( __( 'Signed up on %s', 'newspack-plugin' ), subscriber.signedUpOn.name )
-					: '',
-			]
-				.filter( Boolean )
-				.join( '\n' ),
 			// The native user-edit screen stays one click away: this profile does not
 			// yet cover editing the WordPress user, so removing the way there would
 			// strand anyone who needs it.
@@ -751,15 +713,59 @@ export default function PersonProfile() {
 		);
 	}
 
+	const support = supportBadge( subscriber.support );
+	const subscribed = subscribedDate( subscriber );
+	const lastDonation = false !== window.newspackSubscribers?.tracksDonations && lastDonationDate( subscriber );
+	const metaItems = [
+		// translators: %s is a date.
+		subscriber.memberSince ? sprintf( __( 'Registered %s', 'newspack-plugin' ), fmtDate( subscriber.memberSince ) ) : '',
+		// translators: %s is a date.
+		subscribed ? sprintf( __( 'Subscribed %s', 'newspack-plugin' ), fmtDate( subscribed ) ) : '',
+		// translators: %s is a date.
+		lastDonation ? sprintf( __( 'Last donation %s', 'newspack-plugin' ), fmtDate( lastDonation ) ) : '',
+		// translators: %s is a date.
+		subscriber.lastSeen ? sprintf( __( 'Last seen %s', 'newspack-plugin' ), fmtDate( subscriber.lastSeen ) ) : '',
+	].filter( Boolean );
+
 	return (
 		<div className="newspack-subscribers__profile">
-			{ SHOW_AVATARS &&
-				headerNode &&
-				avatarUrl &&
-				createPortal(
-					<img className="newspack-subscribers__profile-avatar" src={ avatarUrl } alt="" width={ 64 } height={ 64 } />,
-					headerNode
+			<div className="newspack-subscribers__profile-header">
+				<div className="newspack-subscribers__identity">
+					<div className="newspack-section-header__back-nav">
+						<Button href={ backNav } icon={ chevronLeft } label={ __( 'Go back', 'newspack-plugin' ) } variant="tertiary" />
+					</div>
+					{ SHOW_AVATARS &&
+						( avatarUrl ? (
+							<img className="newspack-subscribers__profile-avatar" src={ avatarUrl } alt="" width={ 56 } height={ 56 } />
+						) : (
+							<span className="newspack-subscribers__profile-avatar" aria-hidden="true" />
+						) ) }
+					<div className="newspack-subscribers__identity-name">
+						<h2 className="newspack-subscribers__profile-name">{ subscriber.name }</h2>
+						{ support.label && <Badge intent={ support.intent }>{ support.label }</Badge> }
+					</div>
+					{ subscriber.email && <p className="newspack-subscribers__profile-email">{ subscriber.email }</p> }
+				</div>
+				{ metaItems.length > 0 && (
+					<p className="newspack-subscribers__profile-meta">
+						{ metaItems.map( ( item, index ) => (
+							<Fragment key={ item }>
+								{ index > 0 && ' · ' }
+								<span className="newspack-subscribers__nowrap">{ item }</span>
+							</Fragment>
+						) ) }
+					</p>
 				) }
+				{ subscriber.signedUpOn?.name && (
+					<p className="newspack-subscribers__profile-meta">
+						{
+							// translators: %s is the name of the network site where the reader created their account.
+							sprintf( __( 'Signed up on %s', 'newspack-plugin' ), subscriber.signedUpOn.name )
+						}
+					</p>
+				) }
+			</div>
+			<Divider alignment="full-width" variant="tertiary" />
 
 			{ ( subscriber.likelyAccounts || [] ).length > 0 && (
 				<Row
