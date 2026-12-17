@@ -392,6 +392,10 @@
 	margin-top: var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10});
 }
 
+.newspack-subscribers__profile-empty {
+	padding-block: wp-vars.$grid-unit-60;
+}
+
 .newspack-subscribers__account-dialog .newspack-subscribers__account-dialog-notices {
 	display: contents;
 }

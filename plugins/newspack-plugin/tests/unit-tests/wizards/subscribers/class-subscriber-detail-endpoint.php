@@ -412,6 +412,19 @@ class Test_Subscribers_Wizard_Subscriber_Detail_Endpoint extends WP_UnitTestCase
 	}
 
 	/**
+	 * The profile's empty state names the reader by first name, falling back to
+	 * the display name when none is set.
+	 */
+	public function test_returns_reader_first_name() {
+		$this->login_admin();
+		$reader_id = $this->create_reader( 'Ada Lovelace' );
+		$this->assertSame( '', $this->dispatch( $reader_id )->get_data()['firstName'] );
+
+		update_user_meta( $reader_id, 'first_name', 'Ada' );
+		$this->assertSame( 'Ada', $this->dispatch( $reader_id )->get_data()['firstName'] );
+	}
+
+	/**
 	 * THE case the profile exists for: a reader holding both a cancelled and a live
 	 * plan. Both subscriptions come back in full — the profile shows the history —
 	 * while the reduced headline status drops the cancelled one, matching the badge

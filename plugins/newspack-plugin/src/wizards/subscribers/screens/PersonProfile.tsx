@@ -38,8 +38,8 @@ import {
 	__experimentalHStack as HStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 	__experimentalVStack as VStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 } from '@wordpress/components';
-import { Badge, Stack } from '@wordpress/ui';
-import { chevronLeft } from '@wordpress/icons';
+import { Badge, ButtonLink, EmptyState, Stack } from '@wordpress/ui';
+import { chevronLeft, receipt } from '@wordpress/icons';
 
 /**
  * Internal dependencies.
@@ -665,6 +665,7 @@ export default function PersonProfile() {
 	const hasDonations = recurringCards.length > 0 || hasOneTime;
 	const hasSubscriptions = cards.length > 0;
 	const hasPaymentMethods = shouldShowPaymentMethods( subscriber ) && ( subscriber?.paymentMethods || [] ).length > 0;
+	const isEmpty = ! hasSubscriptions && ! hasDonations && ! hasPaymentMethods;
 
 	if ( loading ) {
 		return (
@@ -726,6 +727,8 @@ export default function PersonProfile() {
 		// translators: %s is a date.
 		subscriber.lastSeen ? sprintf( __( 'Last seen %s', 'newspack-plugin' ), fmtDate( subscriber.lastSeen ) ) : '',
 	].filter( Boolean );
+	const likelyCount = ( subscriber.likelyAccounts || [] ).length;
+	const shortName = subscriber.firstName || subscriber.name || subscriber.email || '';
 
 	return (
 		<div className="newspack-subscribers__profile">
@@ -781,7 +784,44 @@ export default function PersonProfile() {
 					/>
 				) }
 			</div>
-			<Divider alignment="full-width" variant="tertiary" />
+			<Divider alignment="full-width" variant="tertiary" marginBottom={ isEmpty ? 0 : undefined } />
+
+			{ isEmpty && (
+				<Stack direction="column" align="center" className="newspack-subscribers__profile-empty">
+					<EmptyState.Root>
+						<EmptyState.Icon icon={ receipt } />
+						<EmptyState.Title>{ __( 'No subscriptions or donations', 'newspack-plugin' ) }</EmptyState.Title>
+						<EmptyState.Description>
+							{ likelyCount > 0
+								? sprintf(
+										// translators: %s: the reader's first name, or their display name.
+										_n(
+											'If %s says they paid, check the account above.',
+											'If %s says they paid, check the accounts above.',
+											likelyCount,
+											'newspack-plugin'
+										),
+										shortName
+								  )
+								: sprintf(
+										// translators: %s: the reader's first name, or their display name.
+										__(
+											"%s hasn't paid for anything on this site. If they say they did, the payment may be under another email.",
+											'newspack-plugin'
+										),
+										shortName
+								  ) }
+						</EmptyState.Description>
+						{ 0 === likelyCount && (
+							<EmptyState.Actions>
+								<ButtonLink variant="minimal" href="#/">
+									{ __( 'Search Readers', 'newspack-plugin' ) }
+								</ButtonLink>
+							</EmptyState.Actions>
+						) }
+					</EmptyState.Root>
+				</Stack>
+			) }
 
 			{ hasSubscriptions && (
 				<Row title={ __( 'Subscriptions', 'newspack-plugin' ) } showDivider={ hasDonations || hasPaymentMethods }>

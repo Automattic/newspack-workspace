@@ -1728,6 +1728,8 @@ class Subscribers_Wizard extends Wizard {
 		];
 
 		if ( $detailed ) {
+			$subscriber['firstName'] = $user->first_name;
+
 			// Profile-only, like the payment methods: the list shows one donation per reader,
 			// and scanning a reader's orders on every row would cost a query per row.
 			$donations                    = $this->one_time_donations( $user_id, $owned_subscriptions );

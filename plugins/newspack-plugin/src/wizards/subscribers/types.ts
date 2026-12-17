@@ -212,6 +212,7 @@ export type Group = GroupSubscription;
 export interface Subscriber {
 	id: number;
 	name?: string;
+	firstName?: string;
 	email?: string;
 	status?: string;
 	support: string;

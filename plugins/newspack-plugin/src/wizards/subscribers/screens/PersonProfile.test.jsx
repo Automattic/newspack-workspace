@@ -943,3 +943,54 @@ describe( 'the profile header', () => {
 		expect( order.indexOf( rule ) ).toBeLessThan( order.indexOf( subscriptions ) );
 	} );
 } );
+
+describe( 'a reader with nothing on file', () => {
+	const likely = [
+		{ id: 12, name: 'Casey Old', email: 'casey@old.test', plan: 'Digital Monthly', reason: 'billing-email' },
+		{ id: 14, name: 'Old Casey', email: 'old.casey@old.test', plan: 'Digital Monthly', reason: 'name' },
+	];
+	const empty = () => screen.queryByRole( 'heading', { name: 'No subscriptions or donations' } );
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+	} );
+
+	it.each( [
+		[ 'a subscription', { subscriptions: [ subscription() ] } ],
+		[ 'a donation', { donations: [ { id: 40, number: '40', status: 'completed', date: '2026-03-01' } ] } ],
+		[ 'a saved card', { paymentMethods: [ { id: 11, gatewayId: 'stripe', isExpired: false, isDefault: true } ] } ],
+	] )( 'shows no empty state beside %s', async ( name, overrides ) => {
+		await renderCards( reader( overrides ) );
+
+		expect( empty() ).not.toBeInTheDocument();
+	} );
+
+	it( 'says the reader has paid for nothing, below the header rule, and offers the reader search', async () => {
+		await renderCards( reader( { firstName: 'Casey' } ) );
+
+		expect( empty() ).toBeInTheDocument();
+		expect(
+			screen.getByText( "Casey hasn't paid for anything on this site. If they say they did, the payment may be under another email." )
+		).toBeInTheDocument();
+		expect( screen.getByRole( 'link', { name: 'Search Readers' } ) ).toHaveAttribute( 'href', '#/' );
+		const order = Array.from( document.querySelectorAll( 'hr, h2' ) );
+		expect( order.indexOf( document.querySelector( 'hr' ) ) ).toBeLessThan( order.indexOf( empty() ) );
+	} );
+
+	it( 'falls back to the display name without a first name', async () => {
+		await renderCards( reader() );
+
+		expect( screen.getByText( /^Casey Reader hasn't paid for anything/ ) ).toBeInTheDocument();
+	} );
+
+	it.each( [
+		[ 'account', likely.slice( 0, 1 ) ],
+		[ 'accounts', likely ],
+	] )( 'points to the likely %s instead of the search', async ( noun, likelyAccounts ) => {
+		await renderCards( reader( { firstName: 'Casey', likelyAccounts, canMerge: true } ) );
+
+		expect( empty() ).toBeInTheDocument();
+		expect( screen.getByText( `If Casey says they paid, check the ${ noun } above.` ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'link', { name: 'Search Readers' } ) ).not.toBeInTheDocument();
+	} );
+} );
