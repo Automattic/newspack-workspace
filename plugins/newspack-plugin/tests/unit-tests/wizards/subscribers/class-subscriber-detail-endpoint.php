@@ -412,8 +412,8 @@ class Test_Subscribers_Wizard_Subscriber_Detail_Endpoint extends WP_UnitTestCase
 	}
 
 	/**
-	 * The profile's empty state names the reader by first name, falling back to
-	 * the display name when none is set.
+	 * The profile carries the reader's first name, trimmed, and an empty string
+	 * when none is set.
 	 */
 	public function test_returns_reader_first_name() {
 		$this->login_admin();
