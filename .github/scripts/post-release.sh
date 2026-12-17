@@ -239,7 +239,7 @@ supersede_bot_prs() {
 # or strand the second sync target.
 escalate_conflict() {
   local target="$1" saved="$2" conflicts="$3"
-  local url="" marker_files="" body="" branch="" bot_identity="" err_file=""
+  local url="" path_list="" structural="" structural_note="" body="" branch="" bot_identity="" err_file="" f
 
   # Staging is what resolves the unmerged index entries, since git refuses to
   # commit while any path is still unmerged, and it puts the markers in the tree
@@ -283,10 +283,27 @@ escalate_conflict() {
   # conflict. The commit SHA makes the name unique whatever the clock says.
   branch="$ESCALATION_BRANCH_PREFIX/${target}-$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
 
-  # --cached, not HEAD: searching a rev prefixes every result with "HEAD:",
-  # which the PR body then presents as paths that don't exist. The index is
-  # identical to the commit we just made.
-  marker_files=$(git grep --cached -lE '^<<<<<<< |^>>>>>>> ' 2>/dev/null | head -50 || true)
+  # Every conflicting path is listed, not only the ones with markers. A
+  # modify/delete conflict leaves no markers: staging it keeps whichever side
+  # still has the file, so a file the target deliberately deleted comes back
+  # quietly unless the body names it. Classified from the index, which is
+  # identical to the commit just made.
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    if ! git ls-files --error-unmatch -- "$f" > /dev/null 2>&1; then
+      path_list+="- \`$f\`: removed here. \`git checkout $saved -- '$f'\` keeps \`$target\`'s copy."$'\n'
+      structural=1
+    elif git grep --cached -qE '^<<<<<<< |^>>>>>>> ' -- "$f" 2>/dev/null; then
+      path_list+="- \`$f\`: conflict markers."$'\n'
+    else
+      path_list+="- \`$f\`: no markers; staged as the merge left it. If \`$target\` deleted it, \`git rm '$f'\` keeps the deletion."$'\n'
+      structural=1
+    fi
+  done <<< "$(printf '%s\n' "$conflicts" | head -50)"
+  structural_note=""
+  if [ -n "$structural" ]; then
+    structural_note="Paths without markers are structural conflicts, such as a file one branch deleted and the other changed. Staging kept one side without asking, so check each against what \`$target\` intended."
+  fi
 
   if ! git push origin "HEAD:refs/heads/$branch" >&2; then
     echo "[post-release] Could not push $branch; skipping escalation." >&2
@@ -306,7 +323,7 @@ To resolve:
 
 \`\`\`
 gh pr checkout $branch
-# resolve the conflict markers
+# resolve the conflict markers, and decide each path listed without them
 git add -u
 git commit --amend --no-edit
 git push --force-with-lease
@@ -314,11 +331,10 @@ git push --force-with-lease
 
 Then mark this PR ready for review and **merge it — do not squash**. \`$target\` has to genuinely contain \`release\`, or the next release reproduces this conflict.
 
-Files with conflict markers:
+Conflicting paths:
 
-\`\`\`
-${marker_files:-(none — the conflict is structural, e.g. delete/modify)}
-\`\`\`
+${path_list:-(none recorded; check the build log)}
+${structural_note}
 EOF
 )
 

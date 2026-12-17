@@ -76,8 +76,8 @@ check() { # check <label> <expected> <actual>
 # the shape of the 2026-08-20 sync failure. `release` also carries a
 # concretized workspace dep, the way semantic-release leaves one.
 # ---------------------------------------------------------------------------
-setup_fixture() { # setup_fixture <case-name>; echoes the case root
-  local root="$WORK/$1"
+setup_fixture() { # setup_fixture <case-name> [modify-delete]; echoes the case root
+  local root="$WORK/$1" shape="${2:-}"
   mkdir -p "$root/bin" "$root/state"
 
   cat > "$root/bin/gh" <<'GH'
@@ -164,12 +164,15 @@ CURL
     mkdir -p packages/components/src/wizard plugins/newspack-plugin
     printf 'export const wizard = 1;\n' > packages/components/src/wizard/index.js
     printf '{"name":"p","dependencies":{"newspack-components":"workspace:*"}}\n' > plugins/newspack-plugin/package.json
+    printf 'export const list = 1;\n' > packages/components/src/legacy.js
     git add -A && git commit -qm base
     git branch alpha && git branch release
 
     git checkout -q release
     printf 'export const wizard = 2; // hotfix\n' > packages/components/src/wizard/index.js
     printf '{"name":"p","dependencies":{"newspack-components":"3.4.5"}}\n' > plugins/newspack-plugin/package.json
+    # The modify/delete shape: release fixes a file main has since removed.
+    [ "$shape" = modify-delete ] && printf 'export const list = 2; // hotfix\n' > packages/components/src/legacy.js
     git commit -qam "fix(wizard): refetch after the installer adds plugins (#893)"
     git tag newspack-plugin@1.2.3
     git commit -q --allow-empty -m "chore(release): 1.2.3 [skip ci]"
@@ -177,6 +180,7 @@ CURL
     for b in main alpha; do
       git checkout -q "$b"
       printf 'export const wizard = 3; // %s\n' "$b" > packages/components/src/wizard/index.js
+      [ "$shape" = modify-delete ] && git rm -q packages/components/src/legacy.js
       git commit -qam "feat(components): shared EmptyState component (#854)"
     done
     git checkout -q main
@@ -416,6 +420,22 @@ run_sut "$R" > /dev/null                       # PR 2
 check "the earlier sync PR is superseded" 1 "$(grep -cx 1 "$R/state/closed")"
 check "the new one stays open" 0 "$(grep -cx 2 "$R/state/closed" || true)"
 check "it is told why before it closes" 1 "$(grep -cx 1 "$R/state/commented")"
+
+# ---------------------------------------------------------------------------
+echo "case: a modify/delete conflict is named in the PR, not restored silently"
+# ---------------------------------------------------------------------------
+# main deleted a file release then changed. Staging keeps release's copy and
+# leaves no markers, so only the body can tell the resolver it came back.
+R=$(setup_fixture modify_delete modify-delete)
+check "job fails" 1 "$(run_sut "$R")"
+MB=$(esc_branch "$R" main)
+check "the escalation commit carries release's copy back" 1 \
+  "$(git -C "$R/work" cat-file -e "origin/$MB:packages/components/src/legacy.js" 2>/dev/null && echo 1 || echo 0)"
+BODY=$(grep -l 'into `main`' "$R"/state/body-*.md | head -1)
+check "the body lists the marker file" 1 "$(grep -c 'wizard/index.js`: conflict markers' "$BODY")"
+check "the body lists the structural one too" 1 "$(grep -c 'legacy.js`: no markers' "$BODY")"
+check "and says how to keep the deletion" 1 "$(grep -c "git rm 'packages/components/src/legacy.js'" "$BODY")"
+check "and explains what a structural conflict is" 1 "$(grep -c 'structural conflicts' "$BODY")"
 
 # ---------------------------------------------------------------------------
 if [ "$failures" -ne 0 ]; then
