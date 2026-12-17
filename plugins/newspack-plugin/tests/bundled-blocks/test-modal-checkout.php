@@ -132,6 +132,20 @@ if ( ! function_exists( 'WC' ) ) {
 								'US' => 'United States',
 							];
 						}
+
+						/**
+						 * Get every country WooCommerce knows, named the way WooCommerce names them.
+						 *
+						 * @return array
+						 */
+						public function get_countries() {
+							return [
+								'AU' => 'Australia',
+								'AX' => '&#197;land Islands',
+								'JP' => 'Japan',
+								'US' => 'United States (US)',
+							];
+						}
 					};
 				}
 
@@ -1438,6 +1452,40 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$customer_with_country_field = $this->set_mock_session_customer( '' );
 		\Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( [ 'billing_country' => '' ] );
 		$this->assertSame( '', $customer_with_country_field->billing_country, 'A form with a country field should leave the customer alone.' );
+	}
+
+	/**
+	 * Imported reader data can store a country's name where WooCommerce expects
+	 * its two-letter code, and WooCommerce refuses the name. Without a country
+	 * field the reader can't correct it, so the name becomes its code.
+	 */
+	public function test_submission_without_country_field_converts_stored_country_name() {
+		$this->set_modal_checkout_request();
+		$posted_data_without_country = [ 'billing_email' => 'reader@example.test' ];
+
+		$customer = $this->set_mock_session_customer( 'United States' );
+		$this->assertSame( $posted_data_without_country, \Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( $posted_data_without_country ), 'The posted data should pass through unchanged.' );
+		$this->assertSame( [ 'US', '' ], [ $customer->billing_country, $customer->billing_state ], 'A country name should become its code, leaving the state alone.' );
+
+		$customer = $this->set_mock_session_customer( ' japan ' );
+		\Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( $posted_data_without_country );
+		$this->assertSame( 'JP', $customer->billing_country, 'Case and surrounding spaces should not matter.' );
+
+		$customer = $this->set_mock_session_customer( 'Åland Islands' );
+		\Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( $posted_data_without_country );
+		$this->assertSame( 'AX', $customer->billing_country, 'A name WooCommerce stores with HTML entities should still match.' );
+	}
+
+	/**
+	 * A stored value that is neither a country code nor a country name is
+	 * treated like no country at all: the customer takes the store base.
+	 */
+	public function test_submission_without_country_field_replaces_unrecognized_country() {
+		$this->set_modal_checkout_request();
+
+		$customer = $this->set_mock_session_customer( 'Narnia' );
+		\Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( [ 'billing_email' => 'reader@example.test' ] );
+		$this->assertSame( [ 'AU', 'NSW' ], [ $customer->billing_country, $customer->billing_state ], 'An unrecognized country should be replaced by the store base.' );
 	}
 
 	/**

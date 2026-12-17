@@ -3559,15 +3559,20 @@ final class Modal_Checkout {
 	}
 
 	/**
-	 * Give the session customer the store base country when a modal checkout
-	 * is submitted from a form that has no country field, unless the
+	 * Give the session customer a country WooCommerce accepts when a modal
+	 * checkout is submitted from a form that has no country field, unless the
 	 * NEWSPACK_PREVENT_FORCE_BASE_DEFAULT_CUSTOMER_ADDRESS constant is set.
 	 *
 	 * Any code can remove the field from the form, so this looks at what was
 	 * posted rather than at the configured billing fields. WooCommerce falls
-	 * back to the customer's country and refuses the checkout when there is
-	 * none. A store base outside the countries the store sells to would be
-	 * refused as well, so it is not applied.
+	 * back to the customer's stored country and refuses the checkout when it
+	 * is missing or isn't a country code, and the reader has no field to fix
+	 * it. Imported reader data can store a country's name instead of its
+	 * code, so a name WooCommerce knows becomes its code. Anything else takes
+	 * the store base. A store base outside the countries the store sells to
+	 * would be refused as well, so it is not applied.
+	 *
+	 * Only the session customer changes, never the reader's account.
 	 *
 	 * @param array $data Posted checkout data.
 	 *
@@ -3581,7 +3586,17 @@ final class Modal_Checkout {
 			return $data;
 		}
 		$customer = \WC()->customer;
-		if ( ! $customer || $customer->get_billing_country() ) {
+		if ( ! $customer ) {
+			return $data;
+		}
+		$countries      = (array) \WC()->countries->get_countries();
+		$stored_country = (string) $customer->get_billing_country();
+		if ( isset( $countries[ $stored_country ] ) ) {
+			return $data;
+		}
+		$named_country = self::get_country_code_from_name( $stored_country, $countries );
+		if ( $named_country ) {
+			$customer->set_billing_country( $named_country );
 			return $data;
 		}
 		$base_country = \WC()->countries->get_base_country();
@@ -3590,6 +3605,30 @@ final class Modal_Checkout {
 			$customer->set_billing_state( \WC()->countries->get_base_state() );
 		}
 		return $data;
+	}
+
+	/**
+	 * The code of the country WooCommerce gives this name. Case and spaces
+	 * don't count, nor does the code WooCommerce adds after some names, as in
+	 * "United States (US)".
+	 *
+	 * @param string $name      A country name.
+	 * @param array  $countries Country names keyed by code, as WooCommerce lists them.
+	 *
+	 * @return string The country code, or an empty string when no country has this name.
+	 */
+	private static function get_country_code_from_name( $name, $countries ) {
+		$name = strtolower( trim( $name ) );
+		if ( '' === $name ) {
+			return '';
+		}
+		foreach ( $countries as $code => $country_name ) {
+			$country_name = strtolower( html_entity_decode( (string) $country_name, ENT_QUOTES, 'UTF-8' ) );
+			if ( $name === $country_name || $name === preg_replace( '/\s*\([a-z]{2}\)$/', '', $country_name ) ) {
+				return (string) $code;
+			}
+		}
+		return '';
 	}
 
 	/**
