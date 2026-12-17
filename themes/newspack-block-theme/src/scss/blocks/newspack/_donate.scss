@@ -1,6 +1,6 @@
 .wpbnbd {
 	.money-input input[type="number"] {
-		color: var(--wp--custom--color--neutral-90);
+		color: var(--wp--preset--color--contrast);
 		min-height: 0;
 		padding-inline: calc(var(--wp--custom--spacing--25) - 1px);
 	}

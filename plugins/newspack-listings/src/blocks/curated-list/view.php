@@ -123,6 +123,10 @@ function render_block( $attributes, $inner_content ) {
 			$classes[] = 'has-dark-background';
 		}
 		$classes[] = 'has-background-color';
+		// The background has no dark version, so the block theme's dark mode keeps the light colors on it.
+		if ( class_exists( '\Newspack\Dark_Mode' ) && \Newspack\Dark_Mode::is_enabled() ) {
+			$classes[] = 'newspack-keep-light';
+		}
 	}
 
 	$classes[] = 'type-scale-' . $attributes['typeScale'];

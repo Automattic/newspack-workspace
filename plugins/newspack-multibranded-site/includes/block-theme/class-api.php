@@ -236,6 +236,9 @@ class Api {
 			'menus'       => $menus,
 			'palettes'    => $palettes,
 			'colorPrefix' => Colors::PREFIX,
+			'darkMode'    => Dark_Mode::get_wizard_data(),
+			// Older versions of this plugin store one logo per brand.
+			'hasLogoSet'  => true,
 		];
 	}
 }

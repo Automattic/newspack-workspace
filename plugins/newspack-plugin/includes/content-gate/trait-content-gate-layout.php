@@ -294,7 +294,7 @@ trait Content_Gate_Layout {
 
 		// Apply inline fade.
 		if ( $with_fade && $visible_paragraphs > 0 && $inline_fade ) {
-			$gate_content = '<div style="pointer-events: none; height: 10em; margin-top: -10em; width: 100%; position: absolute; background: linear-gradient(180deg, rgba(255,255,255,0) 14%, rgba(255,255,255,1) 76%); max-width: 100%;"></div>' . $gate_content;
+			$gate_content = '<div style="pointer-events: none; height: 10em; margin-top: -10em; width: 100%; position: absolute; --newspack-content-gate-fade: var(--wp--preset--color--base, var(--newspack-ui-color-surface, Canvas)); background: linear-gradient(180deg, color-mix(in oklab, var(--newspack-content-gate-fade) 0%, transparent) 14%, var(--newspack-content-gate-fade) 76%); max-width: 100%;"></div>' . $gate_content;
 		}
 
 		$gate_content_classes = [ 'newspack-content-gate__gate', 'newspack-content-gate__inline-gate' ];
