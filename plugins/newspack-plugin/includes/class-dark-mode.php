@@ -27,6 +27,11 @@ final class Dark_Mode {
 	const THEME_CLASS = '\Newspack_Block_Theme\Dark_Mode';
 
 	/**
+	 * The key in settings.custom of the user global styles that holds the dark colors the publisher picked.
+	 */
+	const OVERRIDES_SETTING = 'newspackDarkPalette';
+
+	/**
 	 * Register hooks.
 	 */
 	public static function init(): void {
@@ -98,6 +103,17 @@ final class Dark_Mode {
 	 */
 	public static function get_light_palette(): array {
 		return self::is_supported() ? (array) call_user_func( [ self::THEME_CLASS, 'get_light_palette' ] ) : [];
+	}
+
+	/**
+	 * The dark colors the publisher picked rather than left to follow the light ones.
+	 *
+	 * @return array<string,string> Hex color by slug. Empty when the theme has no dark mode.
+	 */
+	public static function get_overrides(): array {
+		return self::is_supported() && method_exists( self::THEME_CLASS, 'get_overrides' )
+			? (array) call_user_func( [ self::THEME_CLASS, 'get_overrides' ] )
+			: [];
 	}
 
 	/**

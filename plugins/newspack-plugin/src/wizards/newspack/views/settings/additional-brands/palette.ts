@@ -16,7 +16,7 @@ export type PaletteColor = {
 
 export type Picks = Record< string, string >;
 
-const isSameColor = ( a = '', b = '' ) => a.toLowerCase() === b.toLowerCase();
+export const isSameColor = ( a = '', b = '' ) => a.toLowerCase() === b.toLowerCase();
 
 /**
  * The light colors the brand picked itself.

@@ -13,18 +13,13 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { useInstanceId } from '@wordpress/compose';
 import { Fragment, createInterpolateElement, useState } from '@wordpress/element';
 import {
-	ColorIndicator,
-	ColorPicker,
-	Dropdown,
 	Notice,
 	SelectControl,
-	__experimentalDropdownContentWrapper as DropdownContentWrapper, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 	__experimentalToggleGroupControl as ToggleGroupControl, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 	__experimentalToggleGroupControlOption as ToggleGroupControlOption, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 } from '@wordpress/components';
 
 import { Stack, Text } from '@wordpress/ui';
-import classnames from 'classnames';
 import { reset as resetIcon } from '@wordpress/icons';
 
 /**
@@ -33,6 +28,7 @@ import { reset as resetIcon } from '@wordpress/icons';
 import { Button, SplitSection, useConfirmDialog } from '../../../../../../packages/components/src';
 import { formatList } from '../../../../utils';
 import SiteLogos from '../theme-and-brand/site-logos';
+import ColorSwatch from '../theme-and-brand/color-swatch';
 import { getKnownDarkColors, getLightColors, getLightPicks, withPick } from './palette';
 import type { Picks, ThemeColor } from './palette';
 import useDarkPalette from './use-dark-palette';
@@ -146,65 +142,6 @@ const menuUsage = ( id: number, brand: Brand, brands: Brand[] ) => {
 		.map( b => b.name );
 	return usageText( main, others );
 };
-
-/**
- * One color in the brand palette, shown as a swatch that opens a color picker.
- *
- * @param props           Props.
- * @param props.name      Color name.
- * @param props.color     Color the brand uses.
- * @param props.isChanged Whether the brand changed it from the starting color.
- * @param props.onChange  Sets the color; an empty value resets it.
- */
-function BrandColorSwatch( {
-	name,
-	color,
-	isChanged,
-	onChange,
-}: {
-	name: string;
-	color: string;
-	isChanged: boolean;
-	onChange: ( value: string ) => void;
-} ) {
-	return (
-		<Dropdown
-			className="newspack-brand__color"
-			popoverProps={ { placement: 'bottom-start', shift: true } }
-			renderToggle={ ( { isOpen, onToggle } ) => (
-				<Button
-					className={ classnames( 'newspack-brand__color-toggle', { 'is-changed': isChanged } ) }
-					onClick={ onToggle }
-					aria-expanded={ isOpen }
-					label={ name }
-					description={ isChanged ? __( 'Changed for this brand', 'newspack-plugin' ) : undefined }
-					showTooltip
-				>
-					<ColorIndicator colorValue={ color } />
-				</Button>
-			) }
-			renderContent={ () => (
-				<DropdownContentWrapper paddingSize="medium">
-					<Stack direction="column" gap="sm">
-						<Stack direction="row" gap="sm" align="center" justify="space-between">
-							<Text variant="body-md">{ name }</Text>
-							<Button
-								size="small"
-								icon={ resetIcon }
-								onClick={ () => onChange( '' ) }
-								disabled={ ! isChanged }
-								accessibleWhenDisabled
-								/* translators: %s: color name. */
-								label={ sprintf( __( 'Reset %s', 'newspack-plugin' ), name ) }
-							/>
-						</Stack>
-						<ColorPicker color={ color } onChange={ onChange } />
-					</Stack>
-				</DropdownContentWrapper>
-			) }
-		/>
-	);
-}
 
 /**
  * A brand's light and dark palettes, as it is on screen.
@@ -371,11 +308,12 @@ function BrandPalette( {
 			</Stack>
 			<div role="group" className="newspack-brand__colors" aria-labelledby={ id }>
 				{ colors.map( ( { slug, name, color } ) => (
-					<BrandColorSwatch
+					<ColorSwatch
 						key={ slug }
 						name={ name }
 						color={ color }
 						isChanged={ Boolean( picks[ slug ] ) }
+						changedLabel={ __( 'Changed for this brand', 'newspack-plugin' ) }
 						onChange={ ( value: string ) => onChange( slug, value ) }
 					/>
 				) ) }

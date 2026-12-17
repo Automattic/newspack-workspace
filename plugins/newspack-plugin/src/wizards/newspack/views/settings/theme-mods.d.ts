@@ -25,6 +25,8 @@ interface ThemeData< T = {} > {
 	homepage_patterns: HomepagePattern[];
 	// Null on a classic theme.
 	block_theme?: BlockThemeStyles | null;
+	// The palettes as edited on screen. Not part of the server's response.
+	palette?: BlockThemePalette;
 }
 
 /**
@@ -34,6 +36,16 @@ interface BlockThemeColor {
 	slug: string;
 	name: string;
 	color: string;
+	// The theme's own color, before the site changed it. Empty for a color the theme doesn't have.
+	default?: string;
+}
+
+/**
+ * The light colors of a block theme, and the dark colors picked by hand, keyed by slug.
+ */
+interface BlockThemePalette {
+	light: Record< string, string >;
+	dark: Record< string, string >;
 }
 
 /**
@@ -43,6 +55,7 @@ interface BlockThemeStyles {
 	has_dark_mode: boolean;
 	light: BlockThemeColor[];
 	dark: BlockThemeColor[] | null;
+	dark_picks?: Record< string, string >;
 	fonts: string[];
 }
 

@@ -32,7 +32,7 @@ import Colors from './colors';
 import Logos from './logos';
 import Typography from './typography';
 import SiteLogos from './site-logos';
-import { ColorsAndFonts, DarkMode, OpenStyles } from './block-theme';
+import { ColorsAndFonts, DarkMode, OpenStyles, getSavedPalette } from './block-theme';
 import { DEFAULT_THEME_MODS } from '../constants';
 import { changedThemeMods, footerColor } from './utils';
 
@@ -63,6 +63,13 @@ type Section = {
 };
 
 const baseColor = ( colors: BlockThemeColor[] | null ) => colors?.find( ( { slug } ) => slug === 'base' )?.color;
+
+const withSavedPalette = ( themeData: ThemeData ): ThemeData => ( {
+	...themeData,
+	palette: themeData.block_theme ? getSavedPalette( themeData.block_theme ) : undefined,
+} );
+
+const isPaletteChanged = ( a: ThemeData, b: ThemeData ) => JSON.stringify( a.palette ) !== JSON.stringify( b.palette );
 
 type ThemeBrandProps = {
 	isPartOfSetup?: boolean;
@@ -101,8 +108,8 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 	}
 
 	function setFetchedData( res: ThemeData ) {
-		setData( res );
-		setSavedData( { ...data, ...res } );
+		setData( withSavedPalette( res ) );
+		setSavedData( withSavedPalette( { ...data, ...res } ) );
 		setHasLoaded( true );
 	}
 
@@ -150,6 +157,7 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 			...changedThemeMods( savedData.theme_mods, data.theme_mods ),
 			...( isPartOfSetup && { homepage_pattern_index: data.theme_mods.homepage_pattern_index } ),
 		},
+		...( isPaletteChanged( data, savedData ) && { palette: data.palette } ),
 	} );
 
 	async function save() {
@@ -175,7 +183,7 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 				},
 				{
 					onSuccess: res => {
-						const saved = { ...payload, ...res };
+						const saved = withSavedPalette( { ...payload, ...res } );
 						setSavedData( saved );
 						// Controls stay editable mid-request; keep any edit made meanwhile, unsaved.
 						setDataState( current => {
@@ -232,7 +240,10 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 	const blockTheme = savedData.block_theme;
 	const isBlockTheme = !! blockTheme;
 
-	const isDirty = data.theme !== savedData.theme || JSON.stringify( data.theme_mods ) !== JSON.stringify( savedData.theme_mods );
+	const isDirty =
+		data.theme !== savedData.theme ||
+		JSON.stringify( data.theme_mods ) !== JSON.stringify( savedData.theme_mods ) ||
+		isPaletteChanged( data, savedData );
 
 	useEffect( () => {
 		if ( isPartOfSetup ) {
@@ -304,9 +315,19 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 					{
 						key: 'colors-and-fonts',
 						title: __( 'Colors and fonts', 'newspack-plugin' ),
-						description: __( 'Your site’s colors and fonts. Change them in Styles, in the Site Editor.', 'newspack-plugin' ),
+						description: __(
+							'Pick a color to change it. Each dark color follows its light one until you pick it yourself. Fonts change in Styles.',
+							'newspack-plugin'
+						),
 						action: <OpenStyles />,
-						content: <ColorsAndFonts styles={ styles } isDarkMode={ data.theme_mods.newspack_dark_mode !== false } />,
+						content: (
+							<ColorsAndFonts
+								styles={ styles }
+								palette={ data.palette || getSavedPalette( styles ) }
+								isDarkMode={ styles.has_dark_mode && data.theme_mods.newspack_dark_mode !== false }
+								onChange={ palette => setData( { ...data, palette } ) }
+							/>
+						),
 					},
 			  ] ),
 	];
@@ -361,7 +382,7 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 		<WizardsTab isFetching={ isFetching } className={ isPartOfSetup ? 'setup-design' : '' }>
 			{ navBlockDialog }
 			{ ! isPartOfSetup && notice }
-			{ ! isPartOfSetup && (
+			{ ! isPartOfSetup && hasLoaded && ! isBlockTheme && (
 				<WizardSection title={ __( 'Theme', 'newspack-plugin' ) } description={ __( 'Update your site’s theme.', 'newspack-plugin' ) }>
 					<ThemeSelection
 						theme={ isFetching || ! hasLoaded ? '' : data.theme || 'newspack-theme' }

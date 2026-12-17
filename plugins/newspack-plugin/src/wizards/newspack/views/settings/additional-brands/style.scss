@@ -23,27 +23,4 @@
 		flex-wrap: wrap;
 		gap: var(--wpds-dimension-gap-md, #{wp-vars.$grid-unit-15});
 	}
-
-	&__color-toggle.components-button {
-		border-radius: 50%;
-		height: 28px;
-		min-width: 0;
-		padding: 0;
-		width: 28px;
-
-		.component-color-indicator {
-			display: block;
-			height: 100%;
-			width: 100%;
-
-			@media ( forced-colors: active ) {
-				forced-color-adjust: none;
-			}
-		}
-
-		&.is-changed {
-			outline: var(--wpds-border-width-focus, #{wp-vars.$border-width-focus-fallback}) solid var(--wp-admin-theme-color);
-			outline-offset: 2px;
-		}
-	}
 }
