@@ -381,9 +381,13 @@ EOF
 # rejected push output, for the PR body. Prints the PR URL on stdout, empty if
 # escalation could not complete; everything else goes to stderr.
 #
-# Always returns 0 and always leaves the tree clean on $2, for the same reason
-# the conflict path does: this is the already-failed path, and a hiccup here
-# must not preempt the Slack alert or strand the rest of the run.
+# Always leaves the tree clean on $2, for the same reason the conflict path
+# does: this is the already-failed path, and a hiccup here must not preempt the
+# Slack alert or strand the rest of the run. Returns 2 when the sync branch
+# itself is refused, 0 otherwise. A refusal that follows the token and the
+# commits, such as the workflow-scope one, refuses a new branch carrying the
+# same commits as well, so then there is no PR and someone with the missing
+# rights has to push the merge. The caller says so in the alert.
 escalate_push_rejection() {
   local target="$1" saved="$2" push_output="$3"
   local url="" body="" branch="" bot_identity="" err_file="" range="" count=""
@@ -402,7 +406,7 @@ escalate_push_rejection() {
   if ! git push origin "HEAD:refs/heads/$branch" >&2; then
     echo "[post-release] Could not push $branch either; skipping escalation." >&2
     git reset --hard "$saved" >&2 || true
-    return 0
+    return 2
   fi
 
   body=$(cat <<EOF
@@ -451,10 +455,12 @@ EOF
 # who to ping without opening the build log.
 # $3 (optional) is the escalation PR URL; when present it is linked last, so the
 # alert routes straight to where the fix goes.
-# $4 (optional) is the kind of failure — "merge" (the default) or "push". They
-# need different words: a rejected push means the merge succeeded and only
-# publishing it failed, and telling a reader the merge failed would send them
-# looking for a conflict that does not exist.
+# $4 (optional) is the kind of failure — "merge" (the default), "push", or
+# "push-stranded". They need different words: a rejected push means the merge
+# succeeded and only publishing it failed, and telling a reader the merge failed
+# would send them looking for a conflict that does not exist. "push-stranded"
+# is a rejected push whose sync branch was refused too, so no PR exists and the
+# reader has to be told who can finish it.
 notify_slack() {
   local target="$1"
   local conflicts="${2:-}"
@@ -490,10 +496,14 @@ notify_slack() {
         const [file, pr, author] = line.split("\t");
         return { file, pr: pr || "", author: author || "" };
       });
-    const what = process.env.KIND === "push"
+    const pushed = process.env.KIND === "push" || process.env.KIND === "push-stranded";
+    const what = pushed
       ? `push to \`${process.env.TARGET}\` was rejected`
       : `merge to \`${process.env.TARGET}\` failed`;
-    const header = `⚠️ Post-release ${what} for: \`${process.env.GITHUB_REPOSITORY}\`.`;
+    const stranded = process.env.KIND === "push-stranded"
+      ? "\nThe push to a sync branch was refused too, so there is no PR. Someone whose credentials have the rights this push lacked (for a workflow file, the workflow scope) has to push the merge."
+      : "";
+    const header = `⚠️ Post-release ${what} for: \`${process.env.GITHUB_REPOSITORY}\`.${stranded}`;
     const runUrl = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;
     // The PR link rides in the footer, not the body: the trim below only ever
     // slices body, so the two links a reader needs can never be cut.
@@ -540,7 +550,7 @@ notify_slack() {
     echo "[post-release] Slack payload build failed; sending minimal fallback alert."
     local fallback_pr="" fallback_what="merge to \`$target\` failed"
     [ -n "$pr_url" ] && fallback_pr=" Resolution PR: $pr_url"
-    [ "$kind" = "push" ] && fallback_what="push to \`$target\` was rejected"
+    case "$kind" in push|push-stranded) fallback_what="push to \`$target\` was rejected" ;; esac
     payload="{\"channel\":\"$SLACK_CHANNEL_ID\",\"blocks\":[{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"⚠️ Post-release $fallback_what for: \`$GITHUB_REPOSITORY\`. Check <$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID|the build> for details.$fallback_pr\"}}]}"
   }
   if [ -z "$payload" ]; then
@@ -560,6 +570,21 @@ notify_slack() {
 # failed, so the job goes red instead of silently passing on an aborted merge.
 sync_failed=0
 
+# A rejected push to $1 after a successful merge: escalate it to a sync PR,
+# alert, and carry on to the next target. $2 = the commit to restore $1 to,
+# $3 = what the push said. Shared by alpha and the default branch, because a
+# bare push under `set -e` ends the run at the first refusal, before the other
+# target is synced and before anyone is told.
+handle_rejected_push() {
+  local target="$1" saved="$2" push_output="$3" rc=0 kind=push
+  echo "[post-release] Push to $target was rejected."
+  printf '%s\n' "$push_output" >&2
+  pr_url=$(escalate_push_rejection "$target" "$saved" "$push_output") || rc=$?
+  [ "$rc" -eq 2 ] && kind=push-stranded
+  notify_slack "$target" "" "$pr_url" "$kind"
+  sync_failed=1
+}
+
 git pull origin release
 git checkout alpha
 # Captured before each merge so escalate_conflict can put the branch back
@@ -572,12 +597,21 @@ if echo "$SECOND_TO_LAST_COMMIT_MSG" | grep -q '^Merge .*alpha'; then
   # The alpha branch is single-serving; discard its history after a release.
   git reset --hard release --
   restore_workspace_deps_and_commit alpha
-  git push --force origin alpha
+  # No sync PR for this one: the reset discards alpha's history, so a branch
+  # carrying it could not merge into alpha. An alert is what a refusal gets.
+  if ! push_output=$(git push --force origin alpha 2>&1); then
+    echo "[post-release] Force push to alpha was rejected."
+    printf '%s\n' "$push_output" >&2
+    notify_slack alpha "" "" push
+    sync_failed=1
+  fi
 else
   echo "[post-release] Release came from a non-alpha branch (e.g. a hotfix). Merging release into alpha."
   if git merge --no-ff release -m "chore(release): merge in release $LATEST_VERSION_TAG"; then
     restore_workspace_deps_and_commit alpha
-    git push origin alpha
+    if ! push_output=$(git push origin alpha 2>&1); then
+      handle_rejected_push alpha "$saved" "$push_output"
+    fi
   else
     # Capture the conflicting paths while the index still has unmerged entries;
     # the escalation commit below stages them and clears that state.
@@ -603,11 +637,7 @@ if git merge --no-ff release -m "chore(release): merge in release $LATEST_VERSIO
   # Captured rather than left to `set -e`, which would end the run here with the
   # finished merge existing only in this workspace and nothing said to anyone.
   if ! push_output=$(git push origin "$DEFAULT_BRANCH" 2>&1); then
-    echo "[post-release] Push to $DEFAULT_BRANCH was rejected."
-    printf '%s\n' "$push_output" >&2
-    pr_url=$(escalate_push_rejection "$DEFAULT_BRANCH" "$saved" "$push_output")
-    notify_slack "$DEFAULT_BRANCH" "" "$pr_url" push
-    sync_failed=1
+    handle_rejected_push "$DEFAULT_BRANCH" "$saved" "$push_output"
   fi
 else
   # Capture the conflicting paths while the index still has unmerged entries;
@@ -624,6 +654,6 @@ else
 fi
 
 if [ "$sync_failed" -ne 0 ]; then
-  echo "[post-release] One or more post-release syncs hit conflicts (see above); failing the job."
+  echo "[post-release] One or more post-release syncs failed (see above); failing the job."
   exit 1
 fi

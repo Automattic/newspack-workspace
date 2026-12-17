@@ -220,6 +220,17 @@ HOOK
   chmod +x "$1/origin.git/hooks/pre-receive"
 }
 
+# Refuse every push, as a scope refusal that follows the token and the commits
+# would: the sync branch carrying the same commits is refused as well.
+refuse_all_pushes() { # refuse_all_pushes <case-root>
+  cat > "$1/origin.git/hooks/pre-receive" <<'HOOK'
+#!/usr/bin/env bash
+echo "remote: refusing to allow a Personal Access Token to create or update workflow .github/workflows/release.yml without workflow scope" >&2
+exit 1
+HOOK
+  chmod +x "$1/origin.git/hooks/pre-receive"
+}
+
 make_merge_clean() { # make_merge_clean <case-root>
   (
     cd "$1/work"
@@ -436,6 +447,37 @@ check "the body lists the marker file" 1 "$(grep -c 'wizard/index.js`: conflict 
 check "the body lists the structural one too" 1 "$(grep -c 'legacy.js`: no markers' "$BODY")"
 check "and says how to keep the deletion" 1 "$(grep -c "git rm 'packages/components/src/legacy.js'" "$BODY")"
 check "and explains what a structural conflict is" 1 "$(grep -c 'structural conflicts' "$BODY")"
+
+# ---------------------------------------------------------------------------
+echo "case: a refused alpha push escalates and the run carries on to main"
+# ---------------------------------------------------------------------------
+R=$(setup_fixture alpha_refused)
+make_merge_clean "$R"
+refuse_pushes_to "$R" alpha
+check "job fails" 1 "$(run_sut "$R" ALPHA_SYNC=merge)"
+AS=$(git -C "$R/work" branch -r | grep -o "sync/release-to-alpha-[0-9a-f-]*" | tail -1 || true)
+check "a sync branch for alpha was pushed" 1 "$([ -n "$AS" ] && echo 1 || echo 0)"
+check "main still went out" 0 \
+  "$(git -C "$R/work" merge-base --is-ancestor origin/release origin/main && echo 0 || echo 1)"
+check "Slack was told about alpha" 1 "$(grep -c 'push to .alpha. was rejected' "$R/state/slack.json")"
+check "with a link to its sync PR" 1 "$(grep -c 'Open the resolution PR' "$R/state/slack.json")"
+
+# ---------------------------------------------------------------------------
+echo "case: when the sync branch is refused too, the alert says no PR exists"
+# ---------------------------------------------------------------------------
+R=$(setup_fixture all_refused)
+make_merge_clean "$R"
+refuse_all_pushes "$R"
+check "job fails" 1 "$(run_sut "$R" ALPHA_SYNC=merge)"
+check "no sync branch exists" 0 "$(git -C "$R/work" branch -r | grep -c 'sync/release-to-' || true)"
+check "no PR was opened" 0 "$([ -f "$R/state/open-prs" ] && wc -l < "$R/state/open-prs" | tr -d ' ' || echo 0)"
+check "both targets alerted Slack" 2 "$(wc -l < "$R/state/slack.json" | tr -d ' ')"
+check "each alert says there is no PR" 2 "$(grep -c 'there is no PR' "$R/state/slack.json")"
+check "and carries no dead PR link" 0 "$(grep -c 'Open the resolution PR' "$R/state/slack.json" || true)"
+for b in alpha main; do
+  check "$b was restored locally" "$(git -C "$R/work" rev-parse "origin/$b")" "$(git -C "$R/work" rev-parse "$b")"
+done
+check "working tree left clean" "" "$(git -C "$R/work" status --porcelain)"
 
 # ---------------------------------------------------------------------------
 if [ "$failures" -ne 0 ]; then
