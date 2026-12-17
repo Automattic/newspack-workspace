@@ -832,6 +832,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	public function test_personal_data_removal_erases_what_the_giver_entered() {
 		$gift = $this->create_waiting_gift();
 		$keys = $this->add_entered_recipient_data( $gift );
+		$gift->update_meta_data( Gift_Subscriptions::META_SHIPPING, [ 'address_1' => '12 Harbour Road' ] );
+		$gift->save();
 		$this->assertSame( 'sam.okafor@yourgroovydomain.com', Gift_Subscriptions::get_gift_email( $gift ) );
 
 		do_action( 'woocommerce_privacy_before_remove_subscription_personal_data', $gift );
@@ -839,6 +841,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		foreach ( $keys as $key ) {
 			$this->assertSame( '', (string) $gift->get_meta( $key ), $key );
 		}
+		$this->assertEmpty( $gift->get_meta( Gift_Subscriptions::META_SHIPPING ), 'The typed delivery address goes.' );
 		$this->assertSame( '', Gift_Subscriptions::get_gift_email( $gift ) );
 		$this->assertSame( '', Gift_Subscriptions::get_recipient_name( $gift ) );
 		$this->assertTrue( Gift_Subscriptions::is_gift( $gift ), 'It stays a gift.' );

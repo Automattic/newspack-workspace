@@ -4174,7 +4174,7 @@ final class Gift_Subscriptions {
 		if ( ! self::is_gift( $subscription ) ) {
 			return;
 		}
-		foreach ( [ self::META_RECIPIENT_FIRST, self::META_RECIPIENT_LAST, self::META_RECIPIENT_NAME, self::META_RECIPIENT_EMAIL, self::META_NOTE, '_recipient_user_email_address' ] as $key ) {
+		foreach ( [ self::META_RECIPIENT_FIRST, self::META_RECIPIENT_LAST, self::META_RECIPIENT_NAME, self::META_RECIPIENT_EMAIL, self::META_NOTE, self::META_SHIPPING, '_recipient_user_email_address' ] as $key ) {
 			$subscription->delete_meta_data( $key );
 		}
 		$subscription->save();
