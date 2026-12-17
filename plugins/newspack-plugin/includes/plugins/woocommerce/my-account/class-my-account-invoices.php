@@ -1608,15 +1608,20 @@ class My_Account_Invoices {
 
 	/**
 	 * An invoice's rows for an order's refunds, oldest first, each dated and shown as a
-	 * negative amount, then what was paid after them. A refund's reason is the
-	 * publisher's note, so it stays off the invoice.
+	 * negative amount, then what was paid after them, and last any refund a canceled
+	 * gift is still owed. A refund's reason is the publisher's note, so it stays off
+	 * the invoice.
 	 *
 	 * @param \WC_Order $order The order.
-	 * @return array[] Rows with `label` and `value` markup, or none when nothing was refunded.
+	 * @return array[] Rows with `label` and `value` markup, or none when nothing was or is to be refunded.
 	 */
 	private static function get_refund_totals( \WC_Order $order ): array {
-		$rows = [];
+		$rows    = [];
+		$pending = null;
 		foreach ( array_reverse( My_Account_UI_V1::get_billing_rows( [ $order ] ) ) as $row ) {
+			if ( 'refund-pending' === $row['type'] ) {
+				$pending = $row;
+			}
 			if ( 'refund' !== $row['type'] ) {
 				continue;
 			}
@@ -1630,6 +1635,12 @@ class My_Account_Invoices {
 			$rows['net_paid'] = [
 				'label' => \esc_html__( 'Paid after refunds', 'newspack-plugin' ),
 				'value' => \wc_price( self::get_net_amount( $order ), [ 'currency' => $order->get_currency() ] ),
+			];
+		}
+		if ( $pending ) {
+			$rows['refund_pending'] = [
+				'label' => \esc_html__( 'Refund pending', 'newspack-plugin' ),
+				'value' => My_Account_UI_V1::get_refund_amount_markup( $pending ),
 			];
 		}
 		return $rows;

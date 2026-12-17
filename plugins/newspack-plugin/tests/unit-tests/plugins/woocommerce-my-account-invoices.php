@@ -5,6 +5,7 @@
  * @package Newspack\Tests
  */
 
+use Newspack\Gift_Subscriptions;
 use Newspack\My_Account_Donations;
 use Newspack\My_Account_Invoices;
 use Newspack\My_Account_UI_V1;
@@ -2044,6 +2045,48 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '<del>', $html );
 		$this->assertStringNotContainsString( 'Duplicate charge', $html );
 		$this->assertStringContainsString( My_Account_Invoices::get_page_footer_css( '#' . $order->get_order_number() . ' · $5.00' ), $html );
+	}
+
+	/**
+	 * While a canceled gift's order is still owed a refund, its invoice says so after
+	 * the total, for the amount not yet refunded, so the table's "refund pending" link
+	 * opens a document that agrees with it. Once nothing is owed, the row goes.
+	 */
+	public function test_invoice_lists_a_pending_refund() {
+		$total = [
+			'order_total' => [
+				'label' => 'Total:',
+				'value' => wc_price( 10 ),
+			],
+		];
+		$order = $this->create_invoice_order( $total, [ 'meta' => [ Gift_Subscriptions::ORDER_META_REFUND => 1 ] ] );
+		$totals = My_Account_Invoices::get_invoice_totals( $order );
+		$this->assertSame( [ 'order_total', 'refund_pending' ], array_keys( $totals ) );
+		$this->assertSame( 'Refund pending', $totals['refund_pending']['label'] );
+		$this->assertSame( '<span aria-hidden="true">&minus;' . wc_price( 10 ) . '</span><span class="screen-reader-text">$10.00 to be refunded</span>', $totals['refund_pending']['value'] );
+
+		$partly = $this->create_invoice_order(
+			$total,
+			[
+				'total_refunded' => 4,
+				'meta'           => [ Gift_Subscriptions::ORDER_META_REFUND => 1 ],
+			]
+		);
+		$this->create_refund( $partly, 4, '2025-06-02 12:00:00' );
+		$totals = My_Account_Invoices::get_invoice_totals( $partly );
+		$this->assertSame( [ 'order_total', 'refund_0', 'net_paid', 'refund_pending' ], array_keys( $totals ) );
+		$this->assertStringContainsString( '$6.00 to be refunded', $totals['refund_pending']['value'] );
+
+		$settled = $this->create_invoice_order(
+			$total,
+			[
+				'status'         => 'refunded',
+				'total_refunded' => 10,
+				'meta'           => [ Gift_Subscriptions::ORDER_META_REFUND => 1 ],
+			]
+		);
+		$this->create_refund( $settled, 10, '2025-06-02 12:00:00' );
+		$this->assertArrayNotHasKey( 'refund_pending', My_Account_Invoices::get_invoice_totals( $settled ) );
 	}
 
 	/**
