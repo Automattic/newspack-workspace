@@ -51,9 +51,7 @@ export default function PossibleDuplicates( {
 						<li key={ account.id } className="newspack-subscribers__duplicate">
 							<div className="newspack-subscribers__duplicate-text">
 								<div>
-									<Notice.ActionLink className="newspack-subscribers__duplicate-name" href={ `#/subscribers/${ account.id }` }>
-										{ name }
-									</Notice.ActionLink>
+									<Notice.ActionLink href={ `#/subscribers/${ account.id }` }>{ name }</Notice.ActionLink>
 								</div>
 								<div>{ account.email }</div>
 								<div>{ [ account.plan, reasons[ account.reason ] ].filter( Boolean ).join( ' · ' ) }</div>
