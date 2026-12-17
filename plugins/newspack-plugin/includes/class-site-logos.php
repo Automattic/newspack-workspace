@@ -286,7 +286,7 @@ final class Site_Logos {
 	 * @return bool
 	 */
 	public static function can_switch(): bool {
-		return ! self::$email_renders && ! \is_feed() && class_exists( __NAMESPACE__ . '\Dark_Mode' ) && Dark_Mode::is_enabled();
+		return ! self::$email_renders && ! \is_feed() && Dark_Mode::is_enabled();
 	}
 
 	/**

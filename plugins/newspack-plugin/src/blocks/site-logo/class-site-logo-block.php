@@ -67,7 +67,7 @@ final class Site_Logo_Block {
 			'is_available'  => wp_is_block_theme() || $is_email,
 			'replaces_core' => wp_is_block_theme(),
 			'is_email'      => $is_email,
-			'has_dark_mode' => class_exists( Dark_Mode::class ) && Dark_Mode::is_enabled(),
+			'has_dark_mode' => Dark_Mode::is_enabled(),
 			'home_url'      => home_url( '/' ),
 			'site_name'     => wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
 			'logos'         => array_map( [ Site_Logos::class, 'get_image_data' ], Site_Logos::get_ids() ),
