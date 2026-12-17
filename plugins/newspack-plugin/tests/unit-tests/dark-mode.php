@@ -49,9 +49,6 @@ class Newspack_Test_Dark_Mode extends WP_UnitTestCase {
 		$wp_styles = $this->original_styles; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		remove_theme_support( Dark_Mode::THEME_SUPPORT );
 		remove_theme_support( Newspack_UI_Theme_Style::THEME_SUPPORT );
-		remove_all_filters( 'newspack_dark_mode_enabled' );
-		remove_all_filters( 'newspack_ui_theme_style_active' );
-		remove_all_filters( 'wp_theme_json_data_user' );
 		remove_theme_mod( 'header_color_hex' );
 		delete_option( Dark_Mode::OPTION );
 		set_current_screen( 'front' );
