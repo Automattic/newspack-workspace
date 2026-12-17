@@ -3,6 +3,35 @@
 @use "../../../shared/sass/mixins";
 @use "../../../shared/sass/variables";
 
+@property --wpbnbd-fade-start {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0;
+}
+
+@property --wpbnbd-fade-end {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0;
+}
+
+@keyframes wpbnbd-tiers-fade {
+	0% {
+		--wpbnbd-fade-start: 0;
+		--wpbnbd-fade-end: 32px;
+	}
+	8% {
+		--wpbnbd-fade-start: 32px;
+	}
+	92% {
+		--wpbnbd-fade-end: 32px;
+	}
+	100% {
+		--wpbnbd-fade-start: 32px;
+		--wpbnbd-fade-end: 0;
+	}
+}
+
 .wpbnbd--tiers-based {
 	.wpbnbd {
 		&__button,
@@ -16,8 +45,6 @@
 			}
 		}
 		&__tiers {
-			// The slider follows the block's own width, not the window's, so a
-			// narrow block in a wide layout (a sidebar, a column) gets it too.
 			container: wpbnbd-tiers / inline-size;
 
 			&__view {
@@ -48,6 +75,18 @@
 					overflow-x: scroll;
 					scroll-snap-type: x mandatory;
 					scroll-padding: 10%;
+					scrollbar-width: none;
+					&::-webkit-scrollbar {
+						display: none;
+					}
+					@supports ( animation-timeline: scroll() ) {
+						mask-image: linear-gradient(to right, transparent, currentcolor var(--wpbnbd-fade-start), currentcolor calc(100% - var(--wpbnbd-fade-end)), transparent);
+						animation: wpbnbd-tiers-fade linear both;
+						animation-timeline: scroll( self inline );
+						&:dir( rtl ) {
+							mask-image: linear-gradient(to left, transparent, currentcolor var(--wpbnbd-fade-start), currentcolor calc(100% - var(--wpbnbd-fade-end)), transparent);
+						}
+					}
 					&__dots {
 						display: flex;
 						justify-content: center;
@@ -55,10 +94,10 @@
 						list-style: none;
 						li {
 							height: 8px;
-							width: 36px;
-							border-radius: 50px;
+							width: 8px;
+							border-radius: 50%;
 							background: var(--newspack-ui-color-border, #{np-colors.$neutral-300});
-							margin: 0 5px;
+							margin: 0 4px;
 							transition: background-color motion.$duration-color motion.$ease-color;
 							&.is-active {
 								background: var(--newspack-ui-color-mark, var(--wp--preset--color--accent, #{np-colors.$neutral-900}));
