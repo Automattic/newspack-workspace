@@ -1,3 +1,25 @@
+## newspack [6.62.2](https://github.com/Automattic/newspack-workspace/compare/newspack@6.62.1...newspack@6.62.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **newsletters:** find Mailchimp contacts with "+" (NPPM-4118, [#1948](https://github.com/Automattic/newspack-workspace/issues/1948)) ([b398d2c](https://github.com/Automattic/newspack-workspace/commit/b398d2c64679e4cb24b91e23dcfb35db83be4305))
+* **reader-activation:** allow Mailchimp --skip-lists backfills ([#1947](https://github.com/Automattic/newspack-workspace/issues/1947)) ([b0a9e8c](https://github.com/Automattic/newspack-workspace/commit/b0a9e8cc61da3675866dea6b651b5f1d8cce9a5e))
+
+## newspack [6.62.1](https://github.com/Automattic/newspack-workspace/compare/newspack@6.62.0...newspack@6.62.1) (2026-12-16)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.2
+
+# newspack [6.62.0](https://github.com/Automattic/newspack-workspace/compare/newspack@6.61.7...newspack@6.62.0) (2026-12-15)
+
+
+### Features
+
+* prepare the platform to retire newspack-blocks ([#1866](https://github.com/Automattic/newspack-workspace/issues/1866)) ([25f9272](https://github.com/Automattic/newspack-workspace/commit/25f9272d35ad9fd637189d423b1d4bb6f75673f9))
+
 ## newspack [6.61.7](https://github.com/Automattic/newspack-workspace/compare/newspack@6.61.6...newspack@6.61.7) (2026-12-14)
 
 

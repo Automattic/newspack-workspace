@@ -163,7 +163,8 @@ function whenGrecaptchaReady( callback: () => void ) {
 function render( forms: HTMLFormElement[] = [], onSuccess: ( () => void ) | null = null, onError: ( ( message: string ) => void ) | null = null ) {
 	// In case some other file calls this function before the reCAPTCHA API is ready.
 	// typeof, because reading an undeclared global throws a ReferenceError.
-	if ( typeof grecaptcha === 'undefined' ) {
+	// A defined grecaptcha can still be the loader's stub, which has only ready() until the rest of the library arrives.
+	if ( typeof grecaptcha === 'undefined' || typeof grecaptcha.render !== 'function' ) {
 		return domReady( () => whenGrecaptchaReady( () => render( forms, onSuccess, onError ) ) );
 	}
 
