@@ -16,6 +16,10 @@
 			}
 		}
 		&__tiers {
+			// The slider follows the block's own width, not the window's, so a
+			// narrow block in a wide layout (a sidebar, a column) gets it too.
+			container: wpbnbd-tiers / inline-size;
+
 			&__view {
 				&--hidden {
 					display: none;
@@ -40,7 +44,7 @@
 				&__dots {
 					display: none;
 				}
-				@media screen and ( max-width: 600px ) {
+				@container wpbnbd-tiers ( width <= 600px ) {
 					overflow-x: scroll;
 					scroll-snap-type: x mandatory;
 					scroll-padding: 10%;
@@ -66,7 +70,7 @@
 			&__tier {
 				// Slider.
 				flex: 1;
-				@media screen and ( max-width: 600px ) {
+				@container wpbnbd-tiers ( width <= 600px ) {
 					width: 80%;
 					flex: 0 0 auto;
 				}
