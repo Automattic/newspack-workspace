@@ -420,7 +420,10 @@ class Test_Subscribers_Wizard_Subscriber_Detail_Endpoint extends WP_UnitTestCase
 		$reader_id = $this->create_reader( 'Ada Lovelace' );
 		$this->assertSame( '', $this->dispatch( $reader_id )->get_data()['firstName'] );
 
-		update_user_meta( $reader_id, 'first_name', 'Ada' );
+		update_user_meta( $reader_id, 'first_name', '   ' );
+		$this->assertSame( '', $this->dispatch( $reader_id )->get_data()['firstName'] );
+
+		update_user_meta( $reader_id, 'first_name', ' Ada ' );
 		$this->assertSame( 'Ada', $this->dispatch( $reader_id )->get_data()['firstName'] );
 	}
 

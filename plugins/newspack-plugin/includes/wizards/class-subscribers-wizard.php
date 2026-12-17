@@ -1729,7 +1729,7 @@ class Subscribers_Wizard extends Wizard {
 		];
 
 		if ( $detailed ) {
-			$subscriber['firstName'] = $user->first_name;
+			$subscriber['firstName'] = trim( $user->first_name );
 
 			// Profile-only, like the payment methods: the list shows one donation per reader,
 			// and scanning a reader's orders on every row would cost a query per row.
