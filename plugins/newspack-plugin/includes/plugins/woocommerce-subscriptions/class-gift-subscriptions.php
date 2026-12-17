@@ -3064,13 +3064,16 @@ final class Gift_Subscriptions {
 	 * Give a started gift's recipient the delivery address the giver typed, as a whole and
 	 * only when their account has no shipping address yet, so an address they keep
 	 * themselves is never overwritten or mixed with another. It waits for the start because
-	 * only then is the account proven to be the recipient's.
+	 * only then is the account proven to be the recipient's. The address comes from the
+	 * order, never the gift, which the gifting extension may have given another account's
+	 * own address.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 */
 	private static function fill_recipient_shipping( \WC_Subscription $subscription ): void {
 		$user_id  = WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription );
-		$shipping = $subscription->get_address( 'shipping' );
+		$order    = $subscription->get_parent();
+		$shipping = $order ? $order->get_address( 'shipping' ) : [];
 		if ( ! $user_id || empty( $shipping['address_1'] ) || '' !== (string) \get_user_meta( $user_id, 'shipping_address_1', true ) ) {
 			return;
 		}

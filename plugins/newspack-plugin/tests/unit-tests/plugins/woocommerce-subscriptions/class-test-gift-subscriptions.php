@@ -2755,7 +2755,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$start   = function () use ( $typed ) {
 			$gift = $this->create_waiting_gift();
 			foreach ( $typed as $field => $value ) {
-				$gift->{'set_shipping_' . $field}( $value );
+				$gift->get_parent()->{'set_shipping_' . $field}( $value );
 			}
 			$this->assertTrue( Gift_Subscriptions::activate( $gift ) );
 		};
@@ -2794,6 +2794,24 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		foreach ( [ $this->recipient_id, $other ] as $user_id ) {
 			$this->assertSame( '', (string) get_user_meta( $user_id, 'shipping_address_1', true ) );
+		}
+	}
+
+	/**
+	 * A gift with no typed address holds whatever account it first matched had, so the
+	 * recipient it moves to never gets that address when they start it.
+	 */
+	public function test_moved_gift_never_hands_on_the_first_account_address() {
+		$other = self::factory()->user->create( [ 'user_email' => 'zz.other@yourgroovydomain.com' ] );
+		$gift  = $this->create_waiting_gift();
+		$gift->set_shipping_address_1( '3 Mill Lane' );
+		$gift->set_shipping_city( 'Bangor' );
+
+		$this->assertTrue( Gift_Subscriptions::change_recipient( $gift, 'zz.other@yourgroovydomain.com', $this->giver_id ) );
+		$this->assertTrue( Gift_Subscriptions::activate( $gift ) );
+
+		foreach ( Gift_Subscriptions::SHIPPING_FIELDS as $field ) {
+			$this->assertSame( '', (string) get_user_meta( $other, 'shipping_' . $field, true ) );
 		}
 	}
 
@@ -6914,7 +6932,6 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 				],
 			]
 		);
-		WCS_Gifting::$recipients[ $gift->get_id() ] = $other;
 		$this->assertTrue( Gift_Subscriptions::is_canceled_unpaid( $gift ) );
 		$this->assertSame( '', ( new Subscription_Metadata( $other ) )->get_metadata()['Subscriber_Status'] );
 	}
