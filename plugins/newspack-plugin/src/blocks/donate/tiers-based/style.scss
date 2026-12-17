@@ -101,7 +101,7 @@
 							margin: 0;
 							transition: background-color motion.$duration-color motion.$ease-color;
 							&.is-active {
-								background: var(--newspack-ui-color-mark, var(--wp--preset--color--accent, #{np-colors.$neutral-900}));
+								background-color: var(--newspack-ui-color-mark, var(--wp--preset--color--accent, #{np-colors.$neutral-900}));
 							}
 						}
 					}
