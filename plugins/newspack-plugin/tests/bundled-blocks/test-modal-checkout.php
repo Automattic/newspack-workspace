@@ -1449,6 +1449,10 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		\Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( $posted_data_without_country );
 		$this->assertSame( 'US', $customer_with_country->billing_country, 'A country the customer already has should be kept.' );
 
+		$customer_outside_store_countries = $this->set_mock_session_customer( 'JP' );
+		\Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( $posted_data_without_country );
+		$this->assertSame( 'JP', $customer_outside_store_countries->get_billing_country(), "A country the store doesn't sell to should be kept, not swapped for the store base." );
+
 		// The form has a country field, so an empty value is the reader's to fix.
 		$customer_with_country_field = $this->set_mock_session_customer( '' );
 		\Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( [ 'billing_country' => '' ] );
