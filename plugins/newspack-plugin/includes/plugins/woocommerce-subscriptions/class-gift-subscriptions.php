@@ -2978,7 +2978,8 @@ final class Gift_Subscriptions {
 	/**
 	 * A gift made active some other way than its recipient opening it, by an
 	 * admin for example, still runs one billing period from now and never
-	 * renews.
+	 * renews. Its delivery address stays off the account, which nobody has
+	 * proven is the recipient's.
 	 *
 	 * @param \WC_Subscription $subscription Subscription made active.
 	 */
@@ -3005,7 +3006,6 @@ final class Gift_Subscriptions {
 		}
 		$subscription->save();
 		self::flush_cache();
-		self::fill_recipient_shipping( $subscription );
 		Gift_Group_Subscriptions::hand_over( $subscription );
 		self::unschedule_delivery( $subscription );
 		self::schedule_ending_email( $subscription );

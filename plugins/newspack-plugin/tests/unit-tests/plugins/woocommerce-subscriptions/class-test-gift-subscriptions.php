@@ -2798,6 +2798,21 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A gift an admin starts gives the account it points at no delivery address: only the
+	 * recipient starting it proves the account is theirs.
+	 */
+	public function test_gift_started_by_an_admin_gives_no_shipping_address() {
+		$gift = $this->create_waiting_gift();
+		$gift->get_parent()->set_shipping_address_1( '12 Harbour Road' );
+		$gift->get_parent()->set_shipping_city( 'Portland' );
+
+		Gift_Subscriptions::start_unopened_gift( $gift );
+
+		$this->assertNotEmpty( $gift->get_meta( Gift_Subscriptions::META_OPENED ) );
+		$this->assertSame( '', (string) get_user_meta( $this->recipient_id, 'shipping_address_1', true ) );
+	}
+
+	/**
 	 * A gift with no typed address holds whatever account it first matched had, so the
 	 * recipient it moves to never gets that address when they start it.
 	 */
