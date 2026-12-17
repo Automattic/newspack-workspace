@@ -37,6 +37,23 @@ jest.mock( '../theme-and-brand/site-logos', () => ( { themeMods, onUpdate }: { t
 	<button onClick={ () => onUpdate( { newspack_logo_reversed: { id: 2, url: 'reversed.png' } } ) }>{ JSON.stringify( themeMods ) }</button>
 ) );
 
+// Only the screen is loaded again for each test: loading these again too takes seconds per test.
+const SHARED_MODULES = Object.entries( {
+	react: React,
+	'react-dom': ReactDOM,
+	'@wordpress/a11y': require( '@wordpress/a11y' ),
+	'@wordpress/components': require( '@wordpress/components' ),
+	'@wordpress/compose': require( '@wordpress/compose' ),
+	'@wordpress/data': require( '@wordpress/data' ),
+	'@wordpress/element': require( '@wordpress/element' ),
+	'@wordpress/i18n': require( '@wordpress/i18n' ),
+	'@wordpress/icons': require( '@wordpress/icons' ),
+	'@wordpress/ui': require( '@wordpress/ui' ),
+	'@wordpress/url': require( '@wordpress/url' ),
+	'../../../../../../packages/components/src': require( '../../../../../../packages/components/src' ),
+	'../../../../../../packages/components/src/wizard/store': require( '../../../../../../packages/components/src/wizard/store' ),
+} );
+
 /**
  * Render the brand screen. The page's data is read when the module loads, so it is loaded again for each test.
  *
@@ -75,9 +92,7 @@ const renderScreen = async ( {
 		},
 	};
 	jest.resetModules();
-	// The screen loads again, React does not: Testing Library renders with this copy.
-	jest.doMock( 'react', () => React );
-	jest.doMock( 'react-dom', () => ReactDOM );
+	SHARED_MODULES.forEach( ( [ name, module ] ) => jest.doMock( name, () => module ) );
 	const BrandUpsert = require( './brand-upsert' ).default;
 	const { Router } = require( '../../../../../../packages/components/src' );
 	const { select } = require( '@wordpress/data' );
