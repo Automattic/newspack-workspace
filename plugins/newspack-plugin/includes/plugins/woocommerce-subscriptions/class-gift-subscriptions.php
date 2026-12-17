@@ -1499,9 +1499,9 @@ final class Gift_Subscriptions {
 	 * Color of a gift's state, as a `newspack-ui__status` or `newspack-ui__badge` modifier:
 	 * an opened gift reads as success and an unpaid one as a warning. A suspended gift is a
 	 * warning for the recipient, who has lost access, as their own on-hold subscriptions
-	 * are; for the giver it is still opened. A canceled gift is an error, as canceled
-	 * subscriptions are elsewhere in My Account. Anything else, an ended gift included,
-	 * is neutral.
+	 * are; for the giver it is still opened. A gift its giver sees as canceled is an error,
+	 * as canceled subscriptions are elsewhere in My Account. Anything else, an ended gift
+	 * included, is neutral.
 	 *
 	 * @param string $state     State from get_giver_state().
 	 * @param bool   $for_giver Whether the giver is the one reading it.
@@ -1512,10 +1512,10 @@ final class Gift_Subscriptions {
 			'active'    => 'success',
 			'unpaid'    => 'warning',
 			'suspended' => 'warning',
-			'canceled'  => 'error',
 		];
 		if ( $for_giver ) {
 			$modifiers['suspended'] = 'success';
+			$modifiers['canceled']  = 'error';
 		}
 		return $modifiers[ $state ] ?? '';
 	}
@@ -5266,7 +5266,7 @@ final class Gift_Subscriptions {
 		$order->update_meta_data( self::ORDER_META_REFUND, 1 );
 		$order->save();
 		/* translators: %s: amount to refund. */
-		$order->add_order_note( sprintf( __( 'The giver canceled this gift. Refund %s by hand.', 'newspack-plugin' ), html_entity_decode( \wp_strip_all_tags( \wc_price( $amount, [ 'currency' => $order->get_currency() ] ) ), ENT_QUOTES, 'UTF-8' ) ) );
+		$order->add_order_note( sprintf( __( 'The giver canceled this gift. Refund %s by hand.', 'newspack-plugin' ), self::format_refund_amount( $subscription ) ) );
 		return 'refund-needed';
 	}
 

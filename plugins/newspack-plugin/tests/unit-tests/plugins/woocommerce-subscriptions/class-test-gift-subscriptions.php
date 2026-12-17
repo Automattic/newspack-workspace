@@ -6314,6 +6314,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( 'canceled', Gift_Subscriptions::get_giver_state( $gift ) );
 		$this->assertSame( 'Canceled', Gift_Subscriptions::get_state_label( 'canceled' ) );
 		$this->assertSame( 'error', Gift_Subscriptions::get_state_modifier( 'canceled' ) );
+		$this->assertSame( '', Gift_Subscriptions::get_state_modifier( 'canceled', false ), 'The recipient reads it as ended, so it stays neutral for them.' );
 		$this->assertSame( '', Gift_Subscriptions::get_state_modifier( 'ended' ), 'A gift that ran its course stays neutral.' );
 		$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 		foreach ( Gift_Subscriptions::REMINDER_DAYS as $days ) {
@@ -6368,6 +6369,15 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$wc_mock_refunds = [];
 		$free            = $this->create_waiting_gift();
 		$free->get_parent()->data['total'] = 0;
+		wp_set_current_user( $this->giver_id );
+		$page = $this->capture(
+			function () use ( $free ) {
+				load_template( NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/gift-subscription.php', false, [ 'subscription' => $free ] );
+			}
+		);
+		$this->assertStringContainsString( '>Cancel gift<', $page, 'A free gift has nothing to refund.' );
+		$this->assertStringNotContainsString( 'Cancel and refund', $page );
+		$this->assertStringNotContainsString( 'get your', $page );
 		$this->assertSame( 'free', Gift_Subscriptions::cancel_gift( $free, $this->giver_id ) );
 		$this->assertSame( [], $wc_mock_refunds );
 		$this->assertSame( '', (string) $free->get_parent()->get_meta( Gift_Subscriptions::ORDER_META_REFUND ) );
