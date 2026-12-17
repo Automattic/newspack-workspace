@@ -3,7 +3,6 @@
 	--wp--preset--spacing--00: 0;
 }
 
-// The shade a variation or a pressed fill moves toward. Dark mode points it at white, since its fills are light.
 $shade: var(--newspack--shade, black);
 
 $colors: (
