@@ -36,15 +36,23 @@ describe( 'Light and Dark Switch edit', () => {
 		window.newspack_blocks = { is_dark_mode_enabled: '1' };
 		const { container } = render( <Edit attributes={ { className: 'is-style-toggle' } } /> );
 		expect( screen.getByText( 'Dark mode' ) ).toBeInTheDocument();
-		expect( container.querySelector( '.newspack-color-scheme-switch__thumb' ) ).toBeInTheDocument();
+		expect( container.querySelector( '.newspack-color-scheme-switch__toggle--capsule .newspack-color-scheme-switch__knob' ) ).toBeInTheDocument();
 	} );
 
-	it( 'uses the Newspack UI segmented control in the Segmented style', () => {
+	it( 'shows the sun and moon switch, labeled only for screen readers, in the Day and night style', () => {
 		window.newspack_blocks = { is_dark_mode_enabled: '1' };
-		const { container } = render( <Edit attributes={ { className: 'is-style-segmented' } } /> );
-		expect( screen.getByText( 'Light' ) ).toBeInTheDocument();
-		expect( screen.getByText( 'Dark' ) ).toBeInTheDocument();
-		expect( container.querySelectorAll( '.newspack-ui__segmented-control__tabs .newspack-ui__button' ) ).toHaveLength( 2 );
+		const { container } = render( <Edit attributes={ { className: 'is-style-day-night' } } /> );
+		const toggle = container.querySelector( '.newspack-color-scheme-switch__toggle--day-night' );
+		expect( toggle ).toHaveAttribute( 'aria-label', 'Dark mode' );
+		expect( screen.queryByText( 'Dark mode' ) ).not.toBeInTheDocument();
+		expect( toggle.style.getPropertyValue( '--newspack-color-scheme-switch-sun' ) ).toContain( 'data:image/svg+xml' );
+		expect( toggle.querySelectorAll( '.newspack-color-scheme-switch__mark svg' ) ).toHaveLength( 1 );
+	} );
+
+	it( 'shows the Simple style for a style the block no longer has', () => {
+		window.newspack_blocks = { is_dark_mode_enabled: '1' };
+		render( <Edit attributes={ { className: 'is-style-segmented' } } /> );
+		expect( screen.getByText( 'Switch to dark mode' ) ).toBeInTheDocument();
 	} );
 
 	it( 'shows a notice with a link to the setting when dark mode is off', () => {

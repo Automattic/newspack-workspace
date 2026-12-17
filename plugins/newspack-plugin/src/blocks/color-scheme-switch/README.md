@@ -8,8 +8,10 @@ The theme must support dark mode with `add_theme_support( 'newspack-dark-mode' )
 The block has three styles:
 
 - **Simple** (the default): one icon button. It shows the icon of the scheme a click switches to, a sun when the dark version is on screen and a moon when the light one is, and its label and tooltip say "Switch to light mode" or "Switch to dark mode".
-- **Toggle**: a switch labeled "Dark mode", on when the dark version is on screen.
-- **Segmented**: Newspack UI's segmented control, with a Light and a Dark option.
+- **Toggle**: a switch labeled "Dark mode", on when the dark version is on screen. Off, the track is outlined with a solid knob and a ring mark; on, the track fills with the text color, the knob is cut out of it and a bar mark shows.
+- **Day and night**: a switch with no visible label; screen readers hear "Dark mode". Off, the knob is solid with a sun cut out of it; on, the track fills and a moon sits where the knob was.
+
+Content that used the earlier Segmented style shows the Simple one.
 
 To align the switch, put it in a Row block and use the Row's justification.
 
@@ -23,7 +25,8 @@ To align the switch, put it in a Row block and use the Row's justification.
 - The block renders nothing when dark mode is off, and on the pages of a brand that has no dark version.
 
 ## Notes
-- Pages are cached once for every reader, so the HTML doesn't say which scheme is on screen. It holds both states (both icons and labels in Simple, both thumb positions in Toggle, both segments in Segmented), and the stylesheet shows the right one with the same two conditions that turn the page dark. The script then sets the matching state for screen readers: the Simple button's `aria-label` and `title`, the Toggle's `aria-checked`, and the checked radio button and `selected` class in Segmented.
+- Pages are cached once for every reader, so the HTML doesn't say which scheme is on screen. It holds both states (both icons and labels in Simple, both knob positions in Toggle and Day and night), and the stylesheet shows the right one with the same two conditions that turn the page dark. The script then sets the matching state for screen readers: the Simple button's `aria-label` and `title`, and `aria-checked` on the Toggle and Day and night switches.
 - The script uses the theme's `window.newspackDarkMode` and its `newspack-dark-mode-change` event. It stores nothing itself.
-- Segmented uses Newspack UI's segmented control markup and classes, so it gets Newspack UI's styles and its sliding thumb. Newspack UI loads on every front-end page and in the editor. It leaves out the outer `.newspack-ui__segmented-control` class, which would wire up tabs and panels.
-- Simple and Toggle have their own small styles that read Newspack UI's tokens, with fallbacks, and take the color of the text around them.
+- All three styles have their own small styles that read Newspack UI's tokens, with fallbacks, and take the color of the text around them.
+- Toggle and Day and night move the knob, the fill and the marks from one animated value, `--newspack-color-scheme-switch-on`, which goes from 0 to 1. It changes instantly when the reader prefers reduced motion.
+- Day and night cuts the sun out of the knob with a CSS mask. A mask needs an image, so the block prints Newspack UI's `shadow` icon as a data URL in a custom property on the switch. The moon is printed as an inline icon.

@@ -1,11 +1,3 @@
-const segmented = id => `
-	<div class="newspack-color-scheme-switch is-style-segmented">
-		<div class="newspack-ui__segmented-control__tabs" role="radiogroup">
-			<label class="newspack-ui__button"><input type="radio" name="${ id }" value="light" />Light</label>
-			<label class="newspack-ui__button"><input type="radio" name="${ id }" value="dark" />Dark</label>
-		</div>
-	</div>`;
-
 const simple = `
 	<div class="newspack-color-scheme-switch">
 		<button type="button" class="newspack-color-scheme-switch__button">
@@ -16,16 +8,23 @@ const simple = `
 
 const toggle = `
 	<div class="newspack-color-scheme-switch is-style-toggle">
-		<button type="button" class="newspack-color-scheme-switch__toggle" role="switch" aria-checked="false">
-			<span class="newspack-color-scheme-switch__track"><span class="newspack-color-scheme-switch__thumb"></span></span>
+		<button type="button" class="newspack-color-scheme-switch__toggle newspack-color-scheme-switch__toggle--capsule" role="switch" aria-checked="false">
 			<span class="newspack-color-scheme-switch__label">Dark mode</span>
+			<span class="newspack-color-scheme-switch__track"><span class="newspack-color-scheme-switch__knob"></span></span>
 		</button>
 	</div>`;
 
-const checked = () => [ ...document.querySelectorAll( 'input:checked' ) ].map( input => input.value );
-const selected = () => [ ...document.querySelectorAll( 'label.selected input' ) ].map( input => input.value );
+const dayNight = `
+	<div class="newspack-color-scheme-switch is-style-day-night">
+		<button type="button" class="newspack-color-scheme-switch__toggle newspack-color-scheme-switch__toggle--day-night" role="switch" aria-checked="false" aria-label="Dark mode">
+			<span class="newspack-color-scheme-switch__track"><span class="newspack-color-scheme-switch__knob"></span></span>
+		</button>
+	</div>`;
+
+const switchStates = () => [ ...document.querySelectorAll( '[role="switch"]' ) ].map( button => button.getAttribute( 'aria-checked' ) );
 const simpleButton = () => document.querySelector( '.newspack-color-scheme-switch__button' );
-const toggleButton = () => document.querySelector( '[role="switch"]' );
+const toggleButton = () => document.querySelector( '.newspack-color-scheme-switch__toggle--capsule' );
+const dayNightButton = () => document.querySelector( '.newspack-color-scheme-switch__toggle--day-night' );
 
 describe( 'Light and Dark Switch view script', () => {
 	let scheme;
@@ -37,7 +36,7 @@ describe( 'Light and Dark Switch view script', () => {
 
 	beforeEach( () => {
 		scheme = 'light';
-		document.body.innerHTML = segmented( 'one' ) + segmented( 'two' ) + simple + toggle;
+		document.body.innerHTML = simple + toggle + dayNight;
 		window.newspackDarkMode = { get: () => scheme, set: jest.fn( change ), system: () => 'light' };
 	} );
 
@@ -48,27 +47,24 @@ describe( 'Light and Dark Switch view script', () => {
 	it( 'gives every switch the state of the scheme on screen', () => {
 		scheme = 'dark';
 		load();
-		expect( checked() ).toEqual( [ 'dark', 'dark' ] );
-		expect( selected() ).toEqual( [ 'dark', 'dark' ] );
 		expect( simpleButton() ).toHaveAttribute( 'aria-label', 'Switch to light mode' );
 		expect( simpleButton() ).toHaveAttribute( 'title', 'Switch to light mode' );
-		expect( toggleButton() ).toHaveAttribute( 'aria-checked', 'true' );
+		expect( switchStates() ).toEqual( [ 'true', 'true' ] );
 	} );
 
 	it( 'labels the Simple button with the scheme it switches to', () => {
 		load();
 		expect( simpleButton() ).toHaveAttribute( 'aria-label', 'Switch to dark mode' );
-		expect( toggleButton() ).toHaveAttribute( 'aria-checked', 'false' );
+		expect( switchStates() ).toEqual( [ 'false', 'false' ] );
 	} );
 
-	it( 'passes a segment choice to the theme, and the other switches follow', () => {
+	it( 'switches from Day and night, and the other switches follow', () => {
 		load();
-		document.querySelector( 'input[value="dark"]' ).click();
+		dayNightButton().click();
 		expect( window.newspackDarkMode.set ).toHaveBeenCalledTimes( 1 );
 		expect( window.newspackDarkMode.set ).toHaveBeenCalledWith( 'dark' );
-		expect( checked() ).toEqual( [ 'dark', 'dark' ] );
 		expect( simpleButton() ).toHaveAttribute( 'title', 'Switch to light mode' );
-		expect( toggleButton() ).toHaveAttribute( 'aria-checked', 'true' );
+		expect( switchStates() ).toEqual( [ 'true', 'true' ] );
 	} );
 
 	it( 'switches to the other scheme from the Simple button', () => {
@@ -85,14 +81,13 @@ describe( 'Light and Dark Switch view script', () => {
 		toggleButton().click();
 		expect( window.newspackDarkMode.set ).toHaveBeenCalledTimes( 1 );
 		expect( window.newspackDarkMode.set ).toHaveBeenCalledWith( 'dark' );
-		expect( selected() ).toEqual( [ 'dark', 'dark' ] );
+		expect( dayNightButton() ).toHaveAttribute( 'aria-checked', 'true' );
 	} );
 
 	it( 'follows a change made elsewhere without choosing anything', () => {
 		load();
 		change( 'dark' );
-		expect( checked() ).toEqual( [ 'dark', 'dark' ] );
-		expect( toggleButton() ).toHaveAttribute( 'aria-checked', 'true' );
+		expect( switchStates() ).toEqual( [ 'true', 'true' ] );
 		expect( window.newspackDarkMode.set ).not.toHaveBeenCalled();
 	} );
 

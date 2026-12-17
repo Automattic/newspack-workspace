@@ -4,6 +4,7 @@
  * WordPress dependencies
  */
 import { __ } from '@wordpress/i18n';
+import { renderToString } from '@wordpress/element';
 import { useBlockProps, Warning } from '@wordpress/block-editor';
 import { Button, Icon } from '@wordpress/components';
 import { shadow as sun } from '@wordpress/icons';
@@ -18,7 +19,7 @@ const getStyle = ( className = '' ) => {
 	if ( classes.includes( 'is-style-toggle' ) ) {
 		return 'toggle';
 	}
-	return classes.includes( 'is-style-segmented' ) ? 'segmented' : 'simple';
+	return classes.includes( 'is-style-day-night' ) ? 'day-night' : 'simple';
 };
 
 const Simple = () => (
@@ -34,33 +35,37 @@ const Simple = () => (
 	</span>
 );
 
-const Toggle = () => (
-	<span className="newspack-color-scheme-switch__toggle">
-		<span className="newspack-color-scheme-switch__track">
-			<span className="newspack-color-scheme-switch__thumb" />
-		</span>
-		<span className="newspack-color-scheme-switch__label">{ __( 'Dark mode', 'newspack-plugin' ) }</span>
+const Track = ( { children }: { children?: React.ReactNode } ) => (
+	<span className="newspack-color-scheme-switch__track">
+		<span className="newspack-color-scheme-switch__fill" />
+		<span className="newspack-color-scheme-switch__knob" />
+		<span className="newspack-color-scheme-switch__mark">{ children }</span>
 	</span>
 );
 
-const Segmented = () => (
-	<div className="newspack-ui newspack-ui__segmented-control__tabs newspack-color-scheme-switch__options">
-		{ [
-			{ scheme: 'light', label: __( 'Light', 'newspack-plugin' ), icon: sun },
-			{ scheme: 'dark', label: __( 'Dark', 'newspack-plugin' ), icon: moon },
-		].map( ( { scheme, label, icon } ) => (
-			<span
-				key={ scheme }
-				className={ `newspack-ui__button newspack-ui__button--small newspack-color-scheme-switch__option newspack-color-scheme-switch__option--${ scheme }` }
-			>
-				<Icon icon={ icon } size={ 24 } />
-				<span>{ label }</span>
-			</span>
-		) ) }
-	</div>
+const Toggle = () => (
+	<span className="newspack-color-scheme-switch__toggle newspack-color-scheme-switch__toggle--capsule">
+		<span className="newspack-color-scheme-switch__label">{ __( 'Dark mode', 'newspack-plugin' ) }</span>
+		<Track />
+	</span>
 );
 
-const PREVIEWS = { simple: Simple, toggle: Toggle, segmented: Segmented };
+// Matches the front end's mask, which the PHP builds from the same drawing.
+const sunMask = `url("data:image/svg+xml,${ encodeURIComponent( renderToString( sun ).replace( 'stroke-width="1.5"', 'stroke-width="2"' ) ) }")`;
+
+const DayNight = () => (
+	<span
+		className="newspack-color-scheme-switch__toggle newspack-color-scheme-switch__toggle--day-night"
+		aria-label={ __( 'Dark mode', 'newspack-plugin' ) }
+		style={ { '--newspack-color-scheme-switch-sun': sunMask } as React.CSSProperties }
+	>
+		<Track>
+			<Icon icon={ moon } size={ 24 } />
+		</Track>
+	</span>
+);
+
+const PREVIEWS = { simple: Simple, toggle: Toggle, 'day-night': DayNight };
 
 /**
  * A still picture of the switch. The stylesheet shows the state of the scheme the canvas shows.

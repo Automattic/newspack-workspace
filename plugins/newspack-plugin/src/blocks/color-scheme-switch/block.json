@@ -29,7 +29,7 @@
 	"styles": [
 		{ "name": "default", "label": "Simple", "isDefault": true },
 		{ "name": "toggle", "label": "Toggle" },
-		{ "name": "segmented", "label": "Segmented" }
+		{ "name": "day-night", "label": "Day and night" }
 	],
 	"example": {},
 	"style": "file:../../../dist/color-scheme-switch-block.css",

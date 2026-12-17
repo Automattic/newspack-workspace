@@ -90,36 +90,37 @@ class Newspack_Test_Color_Scheme_Switch_Block extends WP_UnitTestCase {
 		Color_Scheme_Switch_Block::register_block();
 		$output = do_blocks( '<!-- wp:newspack/color-scheme-switch {"className":"is-style-toggle"} /-->' );
 
+		$this->assertStringContainsString( 'newspack-color-scheme-switch__toggle--capsule', $output );
 		$this->assertStringContainsString( 'role="switch" aria-checked="false"', $output );
 		$this->assertStringContainsString( '>Dark mode</span>', $output );
-		$this->assertStringNotContainsString( 'type="radio"', $output );
+		$this->assertStringNotContainsString( 'aria-label', $output );
 	}
 
 	/**
-	 * Segmented is Newspack UI's segmented control, with two radio buttons and neither checked.
+	 * Day and night is a switch named only for screen readers, with the sun as a mask and the moon as an icon.
 	 */
-	public function test_render_segmented(): void {
+	public function test_render_day_night(): void {
+		Color_Scheme_Switch_Block::register_block();
+		$output = do_blocks( '<!-- wp:newspack/color-scheme-switch {"className":"is-style-day-night"} /-->' );
+
+		$this->assertStringContainsString( 'newspack-color-scheme-switch__toggle--day-night', $output );
+		$this->assertStringContainsString( 'role="switch" aria-checked="false" aria-label="Dark mode"', $output );
+		$this->assertStringNotContainsString( '>Dark mode<', $output );
+		$this->assertStringContainsString( '--newspack-color-scheme-switch-sun: url(&quot;data:image/svg+xml,', $output );
+		$this->assertSame( 1, substr_count( $output, '<svg' ) );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--moon', $output );
+	}
+
+	/**
+	 * The retired Segmented style falls back to Simple.
+	 */
+	public function test_render_unknown_style_as_simple(): void {
 		Color_Scheme_Switch_Block::register_block();
 		$output = do_blocks( '<!-- wp:newspack/color-scheme-switch {"className":"is-style-segmented"} /-->' );
 
-		$this->assertStringContainsString( 'newspack-ui newspack-ui__segmented-control__tabs', $output );
-		$this->assertStringContainsString( 'role="radiogroup" aria-label="Appearance"', $output );
-		$this->assertSame( 2, substr_count( $output, 'class="newspack-ui__button' ) );
-		$this->assertSame( 2, substr_count( $output, 'type="radio"' ) );
-		$this->assertStringContainsString( '>Light</span>', $output );
-		$this->assertStringContainsString( '>Dark</span>', $output );
-		$this->assertStringNotContainsString( 'checked', $output );
-		$this->assertStringNotContainsString( 'selected', $output );
-	}
-
-	/**
-	 * Each segmented switch is its own radio group.
-	 */
-	public function test_switches_have_their_own_names(): void {
-		Color_Scheme_Switch_Block::register_block();
-		preg_match_all( '/ name="([^"]+)"/', do_blocks( str_repeat( '<!-- wp:newspack/color-scheme-switch {"className":"is-style-segmented"} /-->', 2 ) ), $names );
-		$this->assertCount( 4, $names[1] );
-		$this->assertCount( 2, array_unique( $names[1] ) );
+		$this->assertStringContainsString( 'newspack-color-scheme-switch__button', $output );
+		$this->assertStringNotContainsString( 'role="switch"', $output );
+		$this->assertStringNotContainsString( 'type="radio"', $output );
 	}
 
 	/**

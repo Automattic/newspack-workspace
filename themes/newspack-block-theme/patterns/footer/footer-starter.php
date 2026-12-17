@@ -26,7 +26,7 @@
 <!-- /wp:paragraph -->
 <?php if ( \Newspack_Block_Theme\Color_Scheme_Switch::is_available() ) : ?>
 
-<!-- wp:newspack/color-scheme-switch {"className":"is-style-toggle"} /-->
+<!-- wp:newspack/color-scheme-switch {"className":"is-style-day-night"} /-->
 <?php endif; ?></div>
 <!-- /wp:group --></div>
 <!-- /wp:group --></div>
@@ -44,7 +44,7 @@
 <!-- /wp:paragraph -->
 <?php if ( \Newspack_Block_Theme\Color_Scheme_Switch::is_available() ) : ?>
 
-<!-- wp:newspack/color-scheme-switch {"className":"is-style-toggle"} /-->
+<!-- wp:newspack/color-scheme-switch {"className":"is-style-day-night"} /-->
 <?php endif; ?></div>
 <!-- /wp:group --></div>
 <!-- /wp:group --></div>

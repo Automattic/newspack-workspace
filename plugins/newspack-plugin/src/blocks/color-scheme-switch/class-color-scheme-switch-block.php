@@ -47,11 +47,11 @@ final class Color_Scheme_Switch_Block {
 	 * The block style chosen in the editor.
 	 *
 	 * @param array $attributes Block attributes.
-	 * @return string `simple`, `toggle` or `segmented`.
+	 * @return string `simple`, `toggle` or `day-night`.
 	 */
 	private static function get_style( array $attributes ): string {
 		$classes = explode( ' ', (string) ( $attributes['className'] ?? '' ) );
-		foreach ( [ 'toggle', 'segmented' ] as $style ) {
+		foreach ( [ 'toggle', 'day-night' ] as $style ) {
 			if ( in_array( 'is-style-' . $style, $classes, true ) ) {
 				return $style;
 			}
@@ -81,8 +81,8 @@ final class Color_Scheme_Switch_Block {
 			<?php
 			if ( 'toggle' === $style ) {
 				self::render_toggle();
-			} elseif ( 'segmented' === $style ) {
-				self::render_segmented();
+			} elseif ( 'day-night' === $style ) {
+				self::render_day_night();
 			} else {
 				self::render_simple();
 			}
@@ -121,47 +121,44 @@ final class Color_Scheme_Switch_Block {
 	}
 
 	/**
-	 * A switch that is on when the dark version is on screen.
+	 * A switch labeled "Dark mode", on when the dark version is on screen.
 	 *
 	 * @return void
 	 */
 	private static function render_toggle() {
 		?>
-		<button type="button" class="newspack-color-scheme-switch__toggle" role="switch" aria-checked="false">
-			<span class="newspack-color-scheme-switch__track" aria-hidden="true"><span class="newspack-color-scheme-switch__thumb"></span></span>
+		<button type="button" class="newspack-color-scheme-switch__toggle newspack-color-scheme-switch__toggle--capsule" role="switch" aria-checked="false">
 			<span class="newspack-color-scheme-switch__label"><?php \esc_html_e( 'Dark mode', 'newspack-plugin' ); ?></span>
+			<span class="newspack-color-scheme-switch__track" aria-hidden="true"><span class="newspack-color-scheme-switch__fill"></span><span class="newspack-color-scheme-switch__knob"></span><span class="newspack-color-scheme-switch__mark"></span></span>
 		</button>
 		<?php
 	}
 
 	/**
-	 * Newspack UI's segmented control, with a radio button per scheme.
+	 * A switch with no visible label: a sun cut out of the knob when off, a moon in its place when on.
 	 *
 	 * @return void
 	 */
-	private static function render_segmented() {
-		$name    = \wp_unique_id( 'newspack-color-scheme-switch-' );
-		$options = [
-			'light' => [
-				'label' => __( 'Light', 'newspack-plugin' ),
-				'icon'  => 'shadow',
-			],
-			'dark'  => [
-				'label' => __( 'Dark', 'newspack-plugin' ),
-				'icon'  => 'moon',
-			],
-		];
+	private static function render_day_night() {
 		?>
-		<div class="newspack-ui newspack-ui__segmented-control__tabs newspack-color-scheme-switch__options" role="radiogroup" aria-label="<?php \esc_attr_e( 'Appearance', 'newspack-plugin' ); ?>">
-			<?php foreach ( $options as $scheme => $option ) : ?>
-				<label class="newspack-ui__button newspack-ui__button--small newspack-color-scheme-switch__option newspack-color-scheme-switch__option--<?php echo \esc_attr( $scheme ); ?>">
-					<input type="radio" name="<?php echo \esc_attr( $name ); ?>" value="<?php echo \esc_attr( $scheme ); ?>" autocomplete="off" />
-					<?php Newspack_UI_Icons::print_svg( $option['icon'] ); ?>
-					<span><?php echo \esc_html( $option['label'] ); ?></span>
-				</label>
-			<?php endforeach; ?>
-		</div>
+		<button type="button" class="newspack-color-scheme-switch__toggle newspack-color-scheme-switch__toggle--day-night" role="switch" aria-checked="false" aria-label="<?php \esc_attr_e( 'Dark mode', 'newspack-plugin' ); ?>" style="<?php echo \esc_attr( '--newspack-color-scheme-switch-sun: ' . self::get_icon_mask( 'shadow' ) ); ?>">
+			<span class="newspack-color-scheme-switch__track" aria-hidden="true"><span class="newspack-color-scheme-switch__fill"></span><span class="newspack-color-scheme-switch__knob"></span><span class="newspack-color-scheme-switch__mark"><?php Newspack_UI_Icons::print_svg( 'moon' ); ?></span></span>
+		</button>
 		<?php
+	}
+
+	/**
+	 * An icon as a CSS image, for cutting its shape out of the knob.
+	 *
+	 * A mask needs an image rather than inline SVG. The stroke is heavier because the knob draws the icon at 16px.
+	 *
+	 * @param string $icon Newspack UI icon name.
+	 * @return string CSS `url()` value.
+	 */
+	private static function get_icon_mask( string $icon ): string {
+		$svg = preg_replace( '/\s+/', ' ', (string) Newspack_UI_Icons::get_svg( $icon ) );
+		$svg = str_replace( 'stroke-width="1.5"', 'stroke-width="2"', $svg );
+		return 'url("data:image/svg+xml,' . rawurlencode( $svg ) . '")';
 	}
 }
 

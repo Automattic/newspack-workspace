@@ -34,10 +34,6 @@ const show = ( scheme: ColorScheme ) =>
 		element
 			.querySelectorAll( '.newspack-color-scheme-switch__toggle' )
 			.forEach( toggle => toggle.setAttribute( 'aria-checked', String( 'dark' === scheme ) ) );
-		element.querySelectorAll< HTMLInputElement >( 'input[type="radio"]' ).forEach( input => {
-			input.checked = input.value === scheme;
-			input.closest( 'label' )?.classList.toggle( 'selected', input.checked );
-		} );
 	} );
 
 domReady( () => {
@@ -53,12 +49,6 @@ domReady( () => {
 	document.addEventListener( CHANGE_EVENT, () => show( darkMode.get() ) );
 
 	getSwitches().forEach( element => {
-		element.addEventListener( 'change', event => {
-			const input = event.target as HTMLInputElement;
-			if ( 'radio' === input.type ) {
-				darkMode.set( input.value as ColorScheme );
-			}
-		} );
 		element.addEventListener( 'click', event => {
 			if ( ( event.target as HTMLElement ).closest( '.newspack-color-scheme-switch__button, .newspack-color-scheme-switch__toggle' ) ) {
 				darkMode.set( 'dark' === darkMode.get() ? 'light' : 'dark' );
