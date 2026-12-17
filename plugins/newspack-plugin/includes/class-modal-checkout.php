@@ -3536,10 +3536,10 @@ final class Modal_Checkout {
 		/**
 		 * Prevents forcing the WooCommerce base location as the default customer
 		 * address in modal checkout. Also keeps the base out of a submitted
-		 * checkout whose stored country is missing or unrecognized, so WooCommerce
-		 * refuses the checkout when the stored value is neither a country code nor
-		 * a country name it lists, and the form has no field to fix it. Use if you
-		 * need standard geolocation behavior.
+		 * checkout whose stored country is missing or unrecognized. WooCommerce
+		 * then refuses the checkout when the stored value is neither a country code
+		 * nor a country name it lists, and the form has no field to fix it. Use to
+		 * keep WooCommerce's "No location by default" setting in modal checkout.
 		 *
 		 * @constant NEWSPACK_PREVENT_FORCE_BASE_DEFAULT_CUSTOMER_ADDRESS
 		 * @type     bool
