@@ -343,29 +343,53 @@
 	margin: 0;
 }
 
-.newspack-subscribers__duplicates-card {
-	--wp-ui-card-padding: calc(var(--wpds-dimension-padding-lg, #{wp-vars.$grid-unit-20}) - var(--wpds-border-width-xs, #{wp-vars.$border-width}));
+.newspack-subscribers__duplicates-notice {
+	margin-bottom: calc(-1 * var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10}));
+	margin-top: var(--wpds-dimension-gap-xl, #{wp-vars.$grid-unit-30});
+
+	@include wp-mixins.break-medium {
+		margin-bottom: calc(-1 * var(--wpds-dimension-gap-xl, #{wp-vars.$grid-unit-30}));
+	}
 }
 
 .newspack-subscribers__duplicates {
+	color: var(--wpds-color-foreground-content-info, #{wp-colors.$gray-900});
+	display: flex;
+	flex-direction: column;
+	font-size: var(--wpds-typography-font-size-md, #{wp-vars.$default-font-size});
+	gap: var(--wpds-dimension-gap-md, #{wp-vars.$grid-unit-15});
+	grid-column: 2;
+	line-height: var(--wpds-typography-line-height-sm, #{wp-vars.$default-line-height});
 	list-style: none;
-	margin: 0;
+	margin: var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10}) 0 0;
 	padding: 0;
+}
 
-	li {
-		margin: 0;
-	}
+.newspack-subscribers__duplicate {
+	align-items: flex-end;
+	display: flex;
+	gap: var(--wpds-dimension-gap-lg, #{wp-vars.$grid-unit-20});
+	justify-content: space-between;
+	margin: 0;
 
-	li + li {
-		border-top: var(--wpds-border-width-xs, #{wp-vars.$border-width}) solid var(--wpds-color-stroke-surface-neutral, #{wp-colors.$gray-300});
-		margin-top: var(--wpds-dimension-padding-lg, #{wp-vars.$grid-unit-20});
-		padding-top: var(--wpds-dimension-padding-lg, #{wp-vars.$grid-unit-20});
+	@media ( max-width: wp-breakpoints.$break-small ) {
+		align-items: flex-start;
+		flex-direction: column;
+		gap: var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10});
 	}
 }
 
 .newspack-subscribers__duplicate-text {
 	min-width: 0;
 	overflow-wrap: anywhere;
+}
+
+.newspack-subscribers__duplicate-name {
+	font-weight: wp-vars.$font-weight-medium;
+}
+
+.newspack-subscribers__duplicates-note {
+	margin-top: var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10});
 }
 
 .newspack-subscribers__account-dialog .newspack-subscribers__account-dialog-notices {

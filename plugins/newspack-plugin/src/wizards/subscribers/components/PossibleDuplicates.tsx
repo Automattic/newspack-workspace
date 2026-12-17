@@ -1,16 +1,18 @@
 /**
- * The accounts an empty account most likely duplicates, each with a way to
- * merge the empty account into it. Readers who subscribed with one email and
- * signed in with another end up with an account like this, and their request to
- * support usually names its email.
+ * The accounts an empty account most likely duplicates, as a notice in the
+ * profile header, each with a way to merge the empty account into it. Readers
+ * who subscribed with one email and signed in with another end up with an
+ * account like this, and their request to support usually names its email.
+ *
+ * The notice is standing state rather than the result of an action, so it sits
+ * outside any Notice.List and is not announced when the profile loads.
  */
 
 /**
  * WordPress dependencies.
  */
 import { __, sprintf } from '@wordpress/i18n';
-import { useInstanceId } from '@wordpress/compose';
-import { Button, Card, Link, Stack } from '@wordpress/ui';
+import { Notice } from '@wordpress/ui';
 
 /**
  * Internal dependencies.
@@ -31,57 +33,52 @@ export default function PossibleDuplicates( {
 	refusal?: string;
 	onMerge: ( account: LikelyAccount ) => void;
 } ) {
-	const noteId = useInstanceId( PossibleDuplicates, 'newspack-subscribers-merge-note' );
 	const reasons: Record< LikelyAccount[ 'reason' ], string > = {
 		'billing-email': __( 'Same billing email', 'newspack-plugin' ),
 		name: __( 'Same name', 'newspack-plugin' ),
 		'email-prefix': __( 'Similar email', 'newspack-plugin' ),
 	};
 	return (
-		<Stack direction="column" gap="sm">
-			<Card.Root className="newspack-subscribers__duplicates-card">
-				<Card.Content>
-					<ul className="newspack-subscribers__duplicates">
-						{ accounts.map( account => {
-							const name = account.name || account.email;
-							return (
-								<li key={ account.id }>
-									<Stack direction="row" align="center" justify="space-between" gap="lg">
-										<div className="newspack-subscribers__duplicate-text">
-											<strong>
-												<Link href={ `#/subscribers/${ account.id }` }>{ name }</Link>
-											</strong>
-											<div className="newspack-subscribers__muted">{ account.email }</div>
-											<div className="newspack-subscribers__muted">
-												{ [ account.plan, reasons[ account.reason ] ].filter( Boolean ).join( ' · ' ) }
-											</div>
-										</div>
-										<Button
-											variant="outline"
-											size="compact"
-											disabled={ ! canMerge }
-											focusableWhenDisabled
-											aria-describedby={ canMerge ? undefined : noteId }
-											onClick={ () => onMerge( account ) }
-											// translators: %s: the name of the account this one merges into.
-											aria-label={ sprintf( __( 'Merge Accounts: %s', 'newspack-plugin' ), name ) }
-										>
-											{ __( 'Merge Accounts…', 'newspack-plugin' ) }
-										</Button>
-									</Stack>
-								</li>
-							);
-						} ) }
-					</ul>
-				</Card.Content>
-			</Card.Root>
+		<Notice.Root intent="info" className="newspack-subscribers__duplicates-notice">
+			<Notice.Title>{ __( 'This reader may have another account', 'newspack-plugin' ) }</Notice.Title>
+			<Notice.Description>
+				{ __( 'A reader who subscribed with another email may have created this one by signing in.', 'newspack-plugin' ) }
+			</Notice.Description>
+			<ul className="newspack-subscribers__duplicates">
+				{ accounts.map( account => {
+					const name = account.name || account.email;
+					return (
+						<li key={ account.id } className="newspack-subscribers__duplicate">
+							<div className="newspack-subscribers__duplicate-text">
+								<div>
+									<Notice.ActionLink className="newspack-subscribers__duplicate-name" href={ `#/subscribers/${ account.id }` }>
+										{ name }
+									</Notice.ActionLink>
+								</div>
+								<div>{ account.email }</div>
+								<div>{ [ account.plan, reasons[ account.reason ] ].filter( Boolean ).join( ' · ' ) }</div>
+							</div>
+							{ canMerge && (
+								<Notice.ActionButton
+									variant="outline"
+									onClick={ () => onMerge( account ) }
+									// translators: %s: the name of the account this one merges into.
+									aria-label={ sprintf( __( 'Merge Accounts: %s', 'newspack-plugin' ), name ) }
+								>
+									{ __( 'Merge Accounts…', 'newspack-plugin' ) }
+								</Notice.ActionButton>
+							) }
+						</li>
+					);
+				} ) }
+			</ul>
 			{ ! canMerge && (
-				<p id={ noteId } className="newspack-subscribers__muted newspack-subscribers__modal-text">
+				<Notice.Description className="newspack-subscribers__duplicates-note">
 					{ 'unavailable' === refusalReason && refusal
 						? refusal
 						: __( 'Ask an administrator to merge these accounts.', 'newspack-plugin' ) }
-				</p>
+				</Notice.Description>
 			) }
-		</Stack>
+		</Notice.Root>
 	);
 }

@@ -1,6 +1,6 @@
 /**
- * The account fixes: a merge started from an empty account's Possible duplicate
- * row deletes that empty account and nothing else, a merge the admin can't run
+ * The account fixes: a merge started from an empty account's possible-duplicate
+ * notice deletes that empty account and nothing else, a merge the admin can't run
  * says who can, a check that runs on open never changes an email, and a
  * subscription move waits for the account check but never fails on it.
  */
@@ -8,7 +8,7 @@
 /**
  * External dependencies
  */
-import { render, act, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, act, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
 /**
  * WordPress dependencies
@@ -115,8 +115,28 @@ const renderProfile = async () => {
 	} );
 };
 
-describe( 'merging from a Possible duplicate row', () => {
+const duplicatesNotice = () => document.querySelector( '.newspack-subscribers__duplicates-notice' );
+
+describe( 'merging from the possible-duplicate notice', () => {
 	beforeEach( () => apiFetch.mockReset() );
+
+	it( 'names each likely account in the header, with its own Merge Accounts', async () => {
+		const other = { id: 14, name: 'Reader Casey', email: 'reader.casey@old.test', plan: 'Digital Yearly', reason: 'name' };
+		routeApi( emptyProfile( { likelyAccounts: [ { ...SUBSCRIBER, plan: 'Digital Monthly', reason: 'billing-email' }, other ] } ) );
+		await renderProfile();
+
+		const notice = within( duplicatesNotice() );
+		expect( notice.getByText( 'This reader may have another account' ) ).toBeInTheDocument();
+		expect( notice.getByRole( 'link', { name: SUBSCRIBER.name } ) ).toHaveAttribute( 'href', `#/subscribers/${ SUBSCRIBER.id }` );
+		expect( notice.getByText( 'Digital Monthly · Same billing email' ) ).toBeInTheDocument();
+		expect( notice.getByText( 'Digital Yearly · Same name' ) ).toBeInTheDocument();
+		expect( notice.getAllByRole( 'button' ).map( button => button.getAttribute( 'aria-label' ) ) ).toEqual( [
+			`Merge Accounts: ${ SUBSCRIBER.name }`,
+			'Merge Accounts: Reader Casey',
+		] );
+		expect( duplicatesNotice().closest( '.newspack-subscribers__profile-header' ) ).not.toBeNull();
+		expect( screen.queryByRole( 'heading', { name: 'Possible duplicate' } ) ).not.toBeInTheDocument();
+	} );
 
 	it( 'changes the subscriber’s email and deletes the empty account on screen, and only that one', async () => {
 		const { changeEmail } = routeApi( emptyProfile() );
@@ -136,13 +156,14 @@ describe( 'merging from a Possible duplicate row', () => {
 		expect( data ).toEqual( { email: EMPTY.email, replace_user_id: EMPTY.id } );
 	} );
 
-	it( 'disables Merge Accounts for an admin who may not delete accounts, and says who can', async () => {
+	it( 'offers no merge to an admin who may not delete accounts, and says who can', async () => {
 		routeApi( emptyProfile( { canMerge: false, mergeRefusalReason: 'permission' } ) );
 		await renderProfile();
 
-		const button = screen.getByRole( 'button', { name: `Merge Accounts: ${ SUBSCRIBER.name }` } );
-		expect( button ).toHaveAttribute( 'aria-disabled', 'true' );
-		expect( button ).toHaveAccessibleDescription( 'Ask an administrator to merge these accounts.' );
+		const notice = within( duplicatesNotice() );
+		expect( notice.getByRole( 'link', { name: SUBSCRIBER.name } ) ).toBeInTheDocument();
+		expect( notice.queryByRole( 'button' ) ).not.toBeInTheDocument();
+		expect( notice.getByText( 'Ask an administrator to merge these accounts.' ) ).toBeInTheDocument();
 	} );
 
 	it( 'gives the server’s reason when nobody can merge here, instead of sending the admin to an administrator', async () => {
@@ -150,8 +171,8 @@ describe( 'merging from a Possible duplicate row', () => {
 		routeApi( emptyProfile( { canMerge: false, mergeRefusalReason: 'unavailable', mergeRefusal: refusal } ) );
 		await renderProfile();
 
-		const button = screen.getByRole( 'button', { name: `Merge Accounts: ${ SUBSCRIBER.name }` } );
-		expect( button ).toHaveAccessibleDescription( refusal );
+		expect( within( duplicatesNotice() ).queryByRole( 'button' ) ).not.toBeInTheDocument();
+		expect( within( duplicatesNotice() ).getByText( refusal ) ).toBeInTheDocument();
 		expect( screen.queryByText( 'Ask an administrator to merge these accounts.' ) ).not.toBeInTheDocument();
 	} );
 } );

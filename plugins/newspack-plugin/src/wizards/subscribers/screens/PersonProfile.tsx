@@ -764,18 +764,7 @@ export default function PersonProfile() {
 						}
 					</p>
 				) }
-			</div>
-			<Divider alignment="full-width" variant="tertiary" />
-
-			{ ( subscriber.likelyAccounts || [] ).length > 0 && (
-				<Row
-					title={ __( 'Possible duplicate', 'newspack-plugin' ) }
-					showDivider={ hasSubscriptions || hasDonations || hasPaymentMethods }
-					description={ __(
-						'This account has no orders, subscriptions or saved cards. A reader who subscribed with another email may have created it by signing in.',
-						'newspack-plugin'
-					) }
-				>
+				{ ( subscriber.likelyAccounts || [] ).length > 0 && (
 					<PossibleDuplicates
 						accounts={ subscriber.likelyAccounts as LikelyAccount[] }
 						canMerge={ !! subscriber.canMerge }
@@ -790,8 +779,9 @@ export default function PersonProfile() {
 							} )
 						}
 					/>
-				</Row>
-			) }
+				) }
+			</div>
+			<Divider alignment="full-width" variant="tertiary" />
 
 			{ hasSubscriptions && (
 				<Row title={ __( 'Subscriptions', 'newspack-plugin' ) } showDivider={ hasDonations || hasPaymentMethods }>
