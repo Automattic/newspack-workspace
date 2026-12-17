@@ -37,10 +37,10 @@ class Tag_Labels {
 	}
 
 	/**
-	 * Whether Private Tags is active and treats this tag as private.
+	 * Whether this tag is private and its archive is hidden.
 	 *
-	 * With the feature turned off the tag's archive works again, so the
-	 * label goes back to behaving like any public tag's.
+	 * With Private Tags turned off, or set to keep private tag archives,
+	 * the archive works, so the label behaves like any public tag's.
 	 *
 	 * @param WP_Term $term Term to check.
 	 *
@@ -48,8 +48,17 @@ class Tag_Labels {
 	 */
 	private static function is_private_tag( $term ) {
 		return $term instanceof \WP_Term
-			&& Private_Tags::is_enabled()
+			&& self::private_archives_hidden()
 			&& Private_Tags::is_term_private( $term );
+	}
+
+	/**
+	 * Whether Private Tags is active and hides private tag archives.
+	 *
+	 * @return bool
+	 */
+	private static function private_archives_hidden() {
+		return Private_Tags::is_enabled() && Private_Tags::is_behavior_enabled( 'archives' );
 	}
 
 	/**
@@ -226,16 +235,22 @@ class Tag_Labels {
 	 * Print the sentence that explains how labels work on private tags.
 	 *
 	 * It is printed hidden on public tags too, so the form script can reveal it
-	 * when the "Private tag" box is ticked. Without Private Tags there is no box.
+	 * when the "Private tag" box is ticked. Where private tag archives stay
+	 * public, labels don't change for private tags, so there's nothing to explain.
 	 *
 	 * @param bool $is_private Whether the tag is currently private.
 	 */
 	private static function render_private_note( $is_private ) {
-		if ( ! Private_Tags::is_enabled() ) {
+		if ( ! self::private_archives_hidden() ) {
 			return;
 		}
 		?>
-		<span class="newspack-label-private-note"<?php echo $is_private ? '' : ' hidden'; ?>><?php esc_html_e( 'Because this tag is private, the label shows only when Label text is filled in, and it doesn\'t link to the tag archive.', 'newspack-plugin' ); ?></span>
+		<span class="newspack-label-private-note"<?php echo $is_private ? '' : ' hidden'; ?>>
+			<?php
+			/* translators: "Label text" is the name of the text field below this description. */
+			esc_html_e( 'Because this tag is private, the label shows only when Label text is filled in, and it doesn\'t link to the tag archive.', 'newspack-plugin' );
+			?>
+		</span>
 		<?php
 	}
 

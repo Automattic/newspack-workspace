@@ -8,10 +8,22 @@
 use Newspack\Private_Tags;
 use Newspack\Tag_Labels;
 
+require_once __DIR__ . '/tags/traits/trait-private-tags-test-helper.php';
+
 /**
  * Class Test_Tag_Labels
  */
 class Test_Tag_Labels extends WP_UnitTestCase {
+	use Private_Tags_Test_Helper;
+
+	/**
+	 * Private Tags caches its settings in a static, which outlives each test.
+	 */
+	public function tear_down() {
+		$this->reset_private_tags_state();
+		parent::tear_down();
+	}
+
 	/**
 	 * A single label in the shape the renderer consumes: a `flag` to print and a
 	 * `link` to wrap it in.
@@ -377,6 +389,23 @@ class Test_Tag_Labels extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A site can keep private tag archives working. There the label has a
+	 * working archive to link to, so it behaves like any public tag's.
+	 */
+	public function test_private_tag_label_links_when_archives_are_kept() {
+		$this->set_private_tags_settings( [ 'all' => false ] );
+		$term = $this->make_label_tag( 'internal-desk-tag', true );
+
+		self::assertSame(
+			[
+				'flag' => 'internal-desk-tag',
+				'link' => get_term_link( $term->term_id ),
+			],
+			Tag_Labels::get_tag_label_for_term( $term )
+		);
+	}
+
+	/**
 	 * End to end on a post: the private tag's label renders without a link,
 	 * and a private tag without label text renders nothing.
 	 */
@@ -421,6 +450,19 @@ class Test_Tag_Labels extends WP_UnitTestCase {
 	 */
 	public function test_edit_form_omits_private_note_when_private_tags_disabled() {
 		add_filter( 'newspack_private_tags_enabled', '__return_false' );
+
+		self::assertStringNotContainsString(
+			'newspack-label-private-note',
+			$this->render_edit_fields( $this->make_label_tag( 'Private one', true, 'Label' ) )
+		);
+	}
+
+	/**
+	 * Where private tag archives stay public, labels don't change for private
+	 * tags, so the note has nothing to explain.
+	 */
+	public function test_edit_form_omits_private_note_when_archives_are_kept() {
+		$this->set_private_tags_settings( [ 'all' => false ] );
 
 		self::assertStringNotContainsString(
 			'newspack-label-private-note',
