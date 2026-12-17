@@ -17,7 +17,7 @@ import apiFetch from '@wordpress/api-fetch';
 /**
  * Internal dependencies
  */
-import SubscriptionProductsList from './list';
+import SubscriptionProductsList, { AVAILABILITY_ICON } from './list';
 
 jest.mock( '@wordpress/api-fetch', () => jest.fn() );
 
@@ -25,17 +25,21 @@ jest.mock( '../../../../../packages/components/src/wizard/store', () => ( { WIZA
 
 // Only the header count is under test, so DataViews renders nothing; the count
 // itself comes from filterSortAndPaginate, which stays real.
+let lastDataViewsProps = null;
+
 jest.mock( '../../../../../packages/components/src', () => {
 	const history = { push: jest.fn() };
 	return {
-		DataViews: () => null,
-		Badge: () => null,
+		DataViews: props => {
+			lastDataViewsProps = props;
+			return null;
+		},
 		WizardBanner: ( { children } ) => <>{ children }</>,
 		Router: { useHistory: () => history },
 	};
 } );
 
-jest.mock( './policy-cells', () => ( { PolicyChips: () => null, EffectivePrice: () => null } ) );
+jest.mock( './policy-cells', () => ( { PolicyLinks: () => null, EffectivePrice: () => null } ) );
 
 let headerCalls = [];
 let notices = [];
@@ -154,5 +158,45 @@ describe( 'the Plans list header count', () => {
 		expect( publishedSection().label ).toBe( 'Subscriptions' );
 		expect( document.querySelector( '.components-notice.is-error' ) ).toHaveTextContent( 'Could not load subscription products.' );
 		expect( screen.getByRole( 'button', { name: 'Retry' } ) ).toBeInTheDocument();
+	} );
+} );
+
+describe( 'AVAILABILITY_ICON', () => {
+	it( 'covers every availability tier the endpoint can report', () => {
+		expect( Object.keys( AVAILABILITY_ICON ).sort() ).toEqual( [ 'free', 'private', 'public' ] );
+		Object.values( AVAILABILITY_ICON ).forEach( icon => expect( icon ).toBeTruthy() );
+	} );
+
+	it( 'gives no two tiers the same glyph', () => {
+		// The column offers the three as separate filters, and the glyph is the only
+		// thing telling them apart: nothing here is tinted.
+		const icons = Object.values( AVAILABILITY_ICON );
+		expect( new Set( icons ).size ).toBe( icons.length );
+	} );
+} );
+
+describe( 'the Plan bundles columns', () => {
+	beforeEach( () => {
+		lastDataViewsProps = null;
+		apiFetch.mockReset();
+	} );
+
+	it( 'shows Bundled plans and no Price column in the groups scope', async () => {
+		apiFetch.mockResolvedValue( { products: [ { ...product( 1 ), type: 'grouped' } ] } );
+		await renderList( 'groups' );
+
+		const labels = lastDataViewsProps.fields.map( field => field.label );
+		expect( labels ).toContain( 'Bundled plans' );
+		expect( labels ).not.toContain( 'Price' );
+		expect( lastDataViewsProps.view.fields ).toContain( 'bundled' );
+		expect( lastDataViewsProps.view.fields ).not.toContain( 'price' );
+	} );
+
+	it( 'keeps the Price column in the subscriptions scope', async () => {
+		apiFetch.mockResolvedValue( { products: [ product( 1 ) ] } );
+		await renderList( 'subscriptions' );
+
+		expect( lastDataViewsProps.fields.map( field => field.label ) ).toContain( 'Price' );
+		expect( lastDataViewsProps.view.fields ).toContain( 'price' );
 	} );
 } );

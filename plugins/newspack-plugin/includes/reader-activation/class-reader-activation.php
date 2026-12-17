@@ -16,6 +16,13 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Reader Activation Class.
+ *
+ * "Reader Activation" (RAS) is the code name for the product feature called
+ * "Audience Management". The two mean the same thing. Public identifiers keep the
+ * code name because sites and other plugins depend on them: this class, the
+ * `newspack_reader_activation_*` options and hooks, and the
+ * `window.newspackReaderActivation` JS API. The wp-admin "Audience" menu is
+ * wider than this feature: it also holds Campaigns, Donations and Subscriptions.
  */
 final class Reader_Activation {
 
@@ -169,6 +176,9 @@ final class Reader_Activation {
 			'otp_rate_interval'          => Magic_Link::RATE_INTERVAL,
 			'auth_action_result'         => Magic_Link::AUTH_ACTION_RESULT,
 			'account_url'                => My_Account::get_endpoint_url(),
+			'exit_link_page_role'        => My_Account::get_exit_link_page_role(),
+			'exit_link_story_url'        => My_Account::get_exit_link_story_url(),
+			'account_drawer_url'         => My_Account_Drawer::get_markup_url(),
 			'is_ras_enabled'             => self::is_enabled(),
 			'verify_new_reader_accounts' => self::show_post_registration_verification(),
 			'verification_url'           => \admin_url( 'admin-ajax.php' ),
@@ -176,6 +186,14 @@ final class Reader_Activation {
 		];
 
 		$script_data = array_merge( $script_data, Reader_Registration::get_script_data() );
+
+		$account_return_url = My_Account_Sign_In_Redirect::get_sign_in_return_url();
+		if ( \is_user_logged_in() && '' !== $account_return_url ) {
+			$script_data['account_return_url'] = $account_return_url;
+			if ( My_Account_Sign_In_Redirect::reader_must_verify() ) {
+				$script_data['account_verification_nonce'] = \wp_create_nonce( 'newspack_reader_registration_verification' );
+			}
+		}
 
 		if ( Recaptcha::can_use_captcha() ) {
 			$recaptcha_version                = Recaptcha::get_setting( 'version' );
@@ -219,7 +237,7 @@ final class Reader_Activation {
 			\wp_enqueue_script(
 				self::AUTH_SCRIPT_HANDLE,
 				Newspack::plugin_url() . '/dist/reader-auth.js',
-				[ self::SCRIPT_HANDLE ],
+				\wp_script_is( 'newspack-ui', 'registered' ) ? [ self::SCRIPT_HANDLE, 'newspack-ui' ] : [ self::SCRIPT_HANDLE ],
 				Newspack::asset_version( 'reader-auth' ),
 				[
 					'strategy'  => 'defer',
@@ -232,7 +250,7 @@ final class Reader_Activation {
 			\wp_enqueue_style(
 				self::AUTH_SCRIPT_HANDLE,
 				Newspack::plugin_url() . '/dist/reader-auth.css',
-				[],
+				\wp_style_is( 'newspack-ui', 'registered' ) ? [ 'newspack-ui' ] : [],
 				Newspack::asset_version( 'reader-auth' )
 			);
 		}
@@ -289,6 +307,11 @@ final class Reader_Activation {
 	/**
 	 * Get labels for reader activation flows.
 	 *
+	 * The `signin` labels `otp_title` and `go_back` are not rendered. They stay in the
+	 * defaults, and so in the localized `window.newspack_reader_activation_labels`,
+	 * because `newspack_reader_activation_auth_labels` filters and custom scripts may
+	 * set or read them.
+	 *
 	 * @param string|null $key Key of the label to return (optional).
 	 *
 	 * @return mixed[]|string The label string or an array of labels keyed by string.
@@ -311,18 +334,22 @@ final class Reader_Activation {
 					'success_message' => __( 'Login successful!', 'newspack-plugin' ),
 					'continue'        => __( 'Continue', 'newspack-plugin' ),
 					'resend_code'     => __( 'Resend code', 'newspack-plugin' ),
-					'otp'             => __( 'Email me a one-time code instead', 'newspack-plugin' ),
+					'otp'             => __( 'Email me a code instead', 'newspack-plugin' ),
 					'otp_title'       => __( 'Enter the code sent to your email', 'newspack-plugin' ),
 					'forgot_password' => __( 'Forgot password', 'newspack-plugin' ),
 					'create_account'  => __( 'Create an account', 'newspack-plugin' ),
 					'register'        => __( 'Sign in to an existing account', 'newspack-plugin' ),
 					'go_back'         => __( 'Go back', 'newspack-plugin' ),
-					'set_password'    => __( 'Set a password (optional)', 'newspack-plugin' ),
+					'set_password'    => __( 'Add a password (optional)', 'newspack-plugin' ),
+				],
+				'verify_modal'             => [
+					'title'         => __( 'Verify your email address', 'newspack-plugin' ),
+					'success_title' => __( 'Your email address is verified.', 'newspack-plugin' ),
 				],
 				'register'                 => [
 					'title'               => __( 'Create an account', 'newspack-plugin' ),
 					'success_title'       => __( 'Success! Your account was created and you’re signed in.', 'newspack-plugin' ),
-					'success_description' => __( 'In the future, you’ll sign in with a magic link, or a code sent to your email. If you’d rather use a password, you can set one below.', 'newspack-plugin' ),
+					'success_description' => __( 'In the future, you’ll sign in with a magic link, or a code sent to your email. If you’d rather use a password, you can add one below.', 'newspack-plugin' ),
 				],
 				'verify'                   => __( 'Thank you for verifying your account!', 'newspack-plugin' ),
 				'magic_link'               => __( 'Please check your inbox for an authentication link.', 'newspack-plugin' ),
@@ -358,18 +385,18 @@ final class Reader_Activation {
 			*/
 			$filtered_labels = apply_filters( 'newspack_reader_activation_auth_labels', $default_labels );
 
-			foreach ( $default_labels as $key => $label ) {
-				if ( isset( $filtered_labels[ $key ] ) ) {
-					if ( is_array( $label ) && is_array( $filtered_labels[ $key ] ) ) {
-						self::$reader_activation_labels[ $key ] = array_merge( $label, $filtered_labels[ $key ] );
-					} elseif ( is_string( $label ) && is_string( $filtered_labels[ $key ] ) ) {
-						self::$reader_activation_labels[ $key ] = $filtered_labels[ $key ];
+			foreach ( $default_labels as $label_key => $label ) {
+				if ( isset( $filtered_labels[ $label_key ] ) ) {
+					if ( is_array( $label ) && is_array( $filtered_labels[ $label_key ] ) ) {
+						self::$reader_activation_labels[ $label_key ] = array_merge( $label, $filtered_labels[ $label_key ] );
+					} elseif ( is_string( $label ) && is_string( $filtered_labels[ $label_key ] ) ) {
+						self::$reader_activation_labels[ $label_key ] = $filtered_labels[ $label_key ];
 					} else {
 						// If filtered label type doesn't match, fallback to default.
-						self::$reader_activation_labels[ $key ] = $label;
+						self::$reader_activation_labels[ $label_key ] = $label;
 					}
 				} else {
-					self::$reader_activation_labels[ $key ] = $label;
+					self::$reader_activation_labels[ $label_key ] = $label;
 				}
 			}
 		}
@@ -419,6 +446,11 @@ final class Reader_Activation {
 			'woocommerce_terms_confirmation_url'           => self::get_terms_confirmation_url(),
 			'oauth_redirect_to_ras'                        => false,
 			'verify_new_reader_accounts'                   => true,
+			'my_account_links_menu'                        => '',
+			'my_account_drawer'                            => false,
+			'my_account_avatar_upload'                     => false,
+			'my_account_alerts'                            => true,
+			'my_account_overview'                          => false,
 		];
 
 		/**
@@ -569,7 +601,7 @@ final class Reader_Activation {
 	 */
 	public static function activate() {
 		if ( ! method_exists( 'Newspack_Popups_Presets', 'activate_ras_presets' ) ) {
-			return new \WP_Error( 'newspack_reader_activation_missing_dependencies', __( 'Newspack Campaigns plugin is required to activate Reader Activation features.', 'newspack-plugin' ) );
+			return new \WP_Error( 'newspack_reader_activation_missing_dependencies', __( 'Newspack Campaigns plugin is required to activate Audience Management features.', 'newspack-plugin' ) );
 		}
 
 		return \Newspack_Popups_Presets::activate_ras_presets();
@@ -770,12 +802,10 @@ final class Reader_Activation {
 
 	/**
 	 * Get an array of required plugins for satisfying Reader Revenue prerequisites.
-	 * WooCommerce and Woo Subscriptions are required for Newspack, but not for NRH.
+	 * WooCommerce and Woo Subscriptions are required for Newspack, but not for RevEngine.
 	 */
 	public static function get_reader_revenue_required_plugins() {
-		$required_plugins = [
-			'newspack-blocks' => class_exists( '\Newspack_Blocks' ),
-		];
+		$required_plugins = [];
 
 		if ( Donations::is_platform_wc() ) {
 			$required_plugins['woocommerce'] = class_exists( 'WooCommerce' );
@@ -1126,11 +1156,14 @@ final class Reader_Activation {
 	/**
 	 * Verify email address of a reader given the user.
 	 *
-	 * @param \WP_User|int $user_or_user_id User object.
+	 * @param \WP_User|int $user_or_user_id    User object.
+	 * @param bool         $revoke_credentials Whether to revoke passwords set before verification. Pass false
+	 *                                         when the verification doesn't prove, or vouch for, who controls the address,
+	 *                                         or when nobody could have set credentials on the account yet.
 	 *
 	 * @return bool Whether the email address was verified.
 	 */
-	public static function set_reader_verified( $user_or_user_id ) {
+	public static function set_reader_verified( $user_or_user_id, $revoke_credentials = true ) {
 		if ( $user_or_user_id instanceof \WP_User ) {
 			$user = $user_or_user_id;
 		} elseif ( absint( $user_or_user_id ) ) {
@@ -1144,6 +1177,13 @@ final class Reader_Activation {
 		/** Should not verify email if user is not a reader. */
 		if ( ! self::is_user_reader( $user ) ) {
 			return false;
+		}
+
+		// Accounts created as readers, by registration or at checkout, carry a stored
+		// "unverified" flag, and whoever created one may have set its password before
+		// anyone proved the address. Accounts created any other way keep their passwords.
+		if ( $revoke_credentials && \metadata_exists( 'user', $user->ID, self::EMAIL_VERIFIED ) ) {
+			self::revoke_pre_verification_credentials( $user );
 		}
 
 		\update_user_meta( $user->ID, self::EMAIL_VERIFIED, true );
@@ -1172,6 +1212,39 @@ final class Reader_Activation {
 		do_action( 'newspack_reader_verified', $user );
 
 		return true;
+	}
+
+	/**
+	 * Revoke the password and application passwords of a reader being verified.
+	 *
+	 * Until the address is proven, whoever registered it may have set a password
+	 * on the account, so the first verification replaces it and marks the reader
+	 * as having no password, which makes the sign-in form offer an emailed link or code.
+	 *
+	 * @param \WP_User $user User being verified.
+	 */
+	private static function revoke_pre_verification_credentials( $user ) {
+		// wp_set_password() clears the reset key, but verification also runs while
+		// core renders the password reset form, which still needs that key to submit.
+		$activation_key = \get_userdata( $user->ID )->user_activation_key;
+
+		\wp_set_password( \wp_generate_password( 24, true, true ), $user->ID );
+		if ( ! empty( $activation_key ) ) {
+			global $wpdb;
+			$wpdb->update( $wpdb->users, [ 'user_activation_key' => $activation_key ], [ 'ID' => $user->ID ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPressVIPMinimum.Variables.RestrictedVariables.user_meta__wpdb__users -- The key lives only in the users table, where wp_set_password() writes it too.
+			\clean_user_cache( $user->ID );
+		}
+		\update_user_meta( $user->ID, self::WITHOUT_PASSWORD, true );
+		\WP_Application_Passwords::delete_all_application_passwords( $user->ID );
+
+		// Changing the password invalidates every auth cookie issued before it,
+		// including the one that signed the reader in to verify. Core's reset form
+		// verifies while the page renders, and submitting it signs the reader out
+		// anyway, so there's no session there to keep.
+		$session_token = \wp_get_session_token();
+		if ( \get_current_user_id() === $user->ID && $session_token && ! \doing_action( 'resetpass_form' ) ) {
+			self::set_auth_cookie( $user->ID, $session_token );
+		}
 	}
 
 	/**
@@ -1449,18 +1522,18 @@ final class Reader_Activation {
 			return;
 		}
 
-		$message = '';
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended
-		if ( isset( $_GET['reader_authenticated'] ) && isset( $_GET['message'] ) ) {
-			$message = \sanitize_text_field( $_GET['message'] );
-		}
-		// phpcs:enable
-
 		$referer           = \wp_parse_url( \wp_get_referer() );
 		$labels            = self::get_reader_activation_labels( 'signin' );
-		// If there is a redirect parameter, use it as the auth callback URL.
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$auth_callback_url = isset( $_GET['redirect'] ) ? \esc_url_raw( \wp_unslash( $_GET['redirect'] ) ) : '#';
+		$sign_in_return_url = My_Account_Sign_In_Redirect::get_sign_in_return_url();
+		if ( '' !== $sign_in_return_url ) {
+			$auth_callback_url = $sign_in_return_url;
+		} elseif ( \is_front_page() && ! My_Account::is_account_page() ) {
+			$auth_callback_url = '#';
+		} else {
+			// If there is a redirect parameter, use it as the auth callback URL.
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$auth_callback_url = isset( $_GET['redirect'] ) ? \esc_url_raw( \wp_unslash( $_GET['redirect'] ) ) : '#';
+		}
 		if ( '#' === $auth_callback_url ) {
 			if ( Renewal::is_subscriptions_page() ) {
 				// If we are on the subscriptions page, set the auth callback URL to the subscriptions page.
@@ -1476,78 +1549,103 @@ final class Reader_Activation {
 				}
 				$auth_callback_url = add_query_arg( $params, \wc_get_page_permalink( 'myaccount' ) );
 			} elseif ( function_exists( 'wc_get_page_permalink' ) && function_exists( 'is_account_page' ) && \is_account_page() ) {
-				// If we are already on the my account page, set the my account URL so the page reloads on submit.
+				// The signed-out My Account page renders this form in place of the
+				// requested endpoint (a group, a subscription), so return the reader
+				// there. The lost-password form is no use to a signed-in reader.
 				$auth_callback_url = \wc_get_page_permalink( 'myaccount' );
+				$endpoint          = \WC()->query->get_current_endpoint();
+				if ( $endpoint && 'lost-password' !== $endpoint ) {
+					$auth_callback_url = \wc_get_endpoint_url( $endpoint, \get_query_var( $endpoint ), $auth_callback_url );
+				}
 			} elseif ( class_exists( 'Newspack\My_Account' ) && My_Account::is_account_page() ) {
-				// Native (WooCommerce-less) account page: reload it on submit so the
-				// signed-in reader lands on their account.
-				$auth_callback_url = My_Account::get_endpoint_url();
+				// Native (WooCommerce-less) account page: likewise return the
+				// signed-in reader to the endpoint they asked for.
+				$endpoint          = My_Account::get_current_endpoint();
+				$auth_callback_url = My_Account::get_endpoint_url( $endpoint, (string) \get_query_var( $endpoint ) );
 			}
 		}
+		$id_prefix   = \wp_unique_id( 'newspack-reader-auth-' );
+		$email_id    = $id_prefix . '-email-input';
+		$password_id = $id_prefix . '-password-input';
+		$otp_lead_id = $id_prefix . '-otp-lead';
+		$pwd_echo_id = $id_prefix . '-pwd-echo';
+		$otp_id      = $id_prefix . '-otp-input';
+		$success_id  = $id_prefix . '-success-title';
 		?>
 		<div class="newspack-ui newspack-reader-auth">
 			<?php if ( ! $in_modal ) { ?>
 				<h2 data-action="signin"><?php echo wp_kses_post( self::get_reader_activation_labels( 'title' ) ); ?></h2>
 			<?php } ?>
-			<div class="newspack-ui__box newspack-ui__box--success newspack-ui__box--text-center" data-action="success">
-				<span class="newspack-ui__icon newspack-ui__icon--success">
-					<?php Newspack_UI_Icons::print_svg( 'check' ); ?>
-				</span>
-				<p>
-					<strong class="success-title"></strong>
-				</p>
-				<p class="newspack-ui__font--xs success-description"></p>
+			<div class="newspack-ui__auth-success newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-center newspack-ui__spacing-bottom--5" data-action="success">
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+					<h2 id="<?php echo \esc_attr( $success_id ); ?>" class="success-title newspack-ui__font--m"></h2>
+					<p class="success-description newspack-ui__color-text-gray" hidden></p>
+				</div>
 			</div>
 			<form method="post" target="_top" data-newspack-recaptcha="newspack_register">
-				<div data-action="signin">
-					<?php self::render_third_party_auth(); ?>
-				</div>
 				<input type="hidden" name="<?php echo \esc_attr( self::AUTH_FORM_ACTION ); ?>" value="1" />
 				<?php if ( ! empty( $referer['path'] ) ) : ?>
 					<input type="hidden" name="referer" value="<?php echo \esc_url( $referer['path'] ); ?>" />
 				<?php endif; ?>
 				<input type="hidden" name="action" />
-				<p data-action="otp">
-					<label><?php echo esc_html( $labels['otp_title'] ); ?></label>
-				</p>
-				<div data-action="signin">
-					<p>
-						<label for="newspack-reader-auth-email-input"><?php esc_html_e( 'Email address', 'newspack-plugin' ); ?></label>
-						<input id="newspack-reader-auth-email-input" name="npe" type="email" placeholder="<?php \esc_attr_e( 'Your email address', 'newspack-plugin' ); ?>" />
-					</p>
-					<?php self::render_honeypot_field(); ?>
-				</div>
-				<p class="newspack-ui__code-input" data-action="otp">
-					<input name="otp_code" type="text" maxlength="<?php echo \esc_attr( Magic_Link::OTP_LENGTH ); ?>" placeholder="<?php \esc_attr_e( '6-digit code', 'newspack-plugin' ); ?>" />
-				</p>
-				<p data-action="pwd">
-					<label for="newspack-reader-auth-password-input"><?php esc_html_e( 'Enter your password', 'newspack-plugin' ); ?></label>
-					<input id="newspack-reader-auth-password-input" name="password" type="password" />
-				</p>
-				<div class="response-container">
-					<div class="response">
-						<?php if ( ! empty( $message ) ) : ?>
-							<p><?php echo \esc_html( $message ); ?></p>
-						<?php endif; ?>
-					</div>
-				</div>
-				<p data-action="otp">
+				<p id="<?php echo \esc_attr( $otp_lead_id ); ?>" class="newspack-ui__auth-lead newspack-ui__color-text-gray newspack-ui__spacing-bottom--4" data-action="otp">
 					<?php
 					echo wp_kses_post(
 						sprintf(
 							// Translators: %s is the email address.
-							__( 'Sign in by entering the code we sent to %s, or clicking the magic link in the email.', 'newspack-plugin' ),
+							__( 'Enter the code we sent to %s, or tap the link in the email to sign in on any device.', 'newspack-plugin' ),
 							'<strong class="email-address"></strong>'
 						)
 					);
 					?>
 				</p>
-				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2 newspack-ui__spacing-top--5" data-action="signin pwd otp">
+				<p id="<?php echo \esc_attr( $pwd_echo_id ); ?>" class="newspack-ui__auth-lead newspack-ui__color-text-gray newspack-ui__spacing-bottom--5" data-action="pwd">
+					<?php
+					echo wp_kses_post(
+						sprintf(
+							// Translators: %s is the email address.
+							__( 'Signing in as %s', 'newspack-plugin' ),
+							'<strong class="email-address"></strong>'
+						)
+					);
+					?>
+				</p>
+				<div data-action="signin">
+					<p class="newspack-ui__spacing-bottom--0">
+						<label for="<?php echo \esc_attr( $email_id ); ?>"><?php esc_html_e( 'Email address', 'newspack-plugin' ); ?></label>
+						<input id="<?php echo \esc_attr( $email_id ); ?>" name="npe" type="email" autocomplete="username" placeholder="<?php \esc_attr_e( 'Your email address', 'newspack-plugin' ); ?>" />
+					</p>
+					<?php self::render_honeypot_field(); ?>
+				</div>
+				<p class="newspack-ui__code-input" data-action="otp">
+					<label for="<?php echo \esc_attr( $otp_id ); ?>"><?php echo \esc_html_x( 'Code', 'one-time sign-in code field label', 'newspack-plugin' ); ?></label>
+					<input id="<?php echo \esc_attr( $otp_id ); ?>" name="otp_code" type="text" inputmode="numeric" autocomplete="one-time-code" aria-describedby="<?php echo \esc_attr( $otp_lead_id ); ?>" data-otp-length="<?php echo \esc_attr( Magic_Link::OTP_LENGTH ); ?>" />
+				</p>
+				<div data-action="pwd">
+					<label for="<?php echo \esc_attr( $password_id ); ?>"><?php esc_html_e( 'Enter your password', 'newspack-plugin' ); ?></label>
+					<div class="newspack-ui__password-field">
+						<input id="<?php echo \esc_attr( $password_id ); ?>" name="password" type="password" autocomplete="current-password" aria-describedby="<?php echo \esc_attr( $pwd_echo_id ); ?>" />
+						<?php Newspack_UI::print_password_toggle(); ?>
+					</div>
+				</div>
+				<div class="response-container">
+					<div class="response">
+					</div>
+				</div>
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-ui__spacing-top--5" data-action="signin pwd otp">
 					<button type="submit" class="newspack-ui__button newspack-ui__button--wide newspack-ui__button--primary" data-action="signin pwd otp"><?php echo \esc_html( $labels['continue'] ); ?></button>
-					<button type="button" class="newspack-ui__button newspack-ui__button--wide newspack-ui__button--secondary" data-action="otp" data-resend-code><?php echo \esc_html( $labels['resend_code'] ); ?></button>
-					<button type="button" class="newspack-ui__button newspack-ui__button--wide newspack-ui__button--secondary" data-action="pwd" data-send-code><?php echo \esc_html( $labels['otp'] ); ?></button>
-					<a class="newspack-ui__button newspack-ui__button--wide newspack-ui__button--secondary" data-action="pwd" href="<?php echo \esc_url( \wp_lostpassword_url() ); ?>"><?php echo \esc_html( $labels['forgot_password'] ); ?></a>
-					<button type="button" class="newspack-ui__button newspack-ui__button--wide newspack-ui__button--ghost" data-action="otp pwd" data-back><?php echo \esc_html( $labels['go_back'] ); ?></button>
+					<button type="button" class="newspack-ui__button newspack-ui__button--wide newspack-ui__button--outline" data-action="pwd" data-send-code><?php echo \esc_html( $labels['otp'] ); ?></button>
+				</div>
+				<div class="newspack-ui__auth-links newspack-ui__spacing-top--3" data-action="pwd">
+					<a class="newspack-ui__link" href="<?php echo \esc_url( \wp_lostpassword_url() ); ?>"><?php echo \esc_html( $labels['forgot_password'] ); ?></a>
+					<button type="button" class="newspack-ui__link" data-back data-back-target="signin"><?php esc_html_e( 'Use a different email', 'newspack-plugin' ); ?></button>
+				</div>
+				<div data-action="signin">
+					<?php self::render_third_party_auth( true ); ?>
+				</div>
+				<div class="newspack-ui__auth-links newspack-ui__spacing-top--3" data-action="otp">
+					<button type="button" class="newspack-ui__link" data-resend-code><?php echo \esc_html( $labels['resend_code'] ); ?></button>
+					<button type="button" class="newspack-ui__link" data-back data-back-target="signin"><?php esc_html_e( 'Use a different email', 'newspack-plugin' ); ?></button>
 				</div>
 			</form>
 			<a href="<?php echo \esc_url( $auth_callback_url ); ?>" class="auth-callback newspack-ui__button newspack-ui__button--wide newspack-ui__button--primary" data-action="success"><?php echo \esc_html( $labels['continue'] ); ?></a>
@@ -1561,7 +1659,7 @@ final class Reader_Activation {
 	 *
 	 * @return bool
 	 */
-	private static function should_render_auth_modal() {
+	public static function should_render_auth_modal() {
 		/**
 		 * Filters whether to render reader auth form.
 		 *
@@ -1587,9 +1685,9 @@ final class Reader_Activation {
 		$terms = self::get_auth_footer();
 		$label = self::get_reader_activation_labels( 'title' );
 		?>
-		<div class="newspack-ui newspack-ui__modal-container newspack-reader-auth-modal">
+		<dialog class="newspack-ui newspack-ui__modal-container newspack-reader-auth-modal" aria-labelledby="newspack-reader-auth-modal-label">
 			<div class="newspack-ui__modal-container__overlay"></div>
-			<div class="newspack-ui__modal newspack-ui__modal--small" role="dialog" aria-modal="true" aria-labelledby="newspack-reader-auth-modal-label">
+			<div class="newspack-ui__modal newspack-ui__modal--small">
 				<div class="newspack-ui__modal__header">
 					<h2 id="newspack-reader-auth-modal-label"><?php echo \esc_html( $label ); ?></h2>
 					<button class="newspack-ui__button newspack-ui__button--icon newspack-ui__button--ghost newspack-ui__modal__close">
@@ -1608,7 +1706,7 @@ final class Reader_Activation {
 					</footer>
 				<?php endif; ?>
 			</div>
-		</div>
+		</dialog>
 		<?php
 	}
 
@@ -1629,11 +1727,8 @@ final class Reader_Activation {
 		}
 		ob_start();
 		?>
-		<div class="newspack-ui__box newspack-ui__box--text-center">
-			<span class="newspack-ui__icon newspack-ui__icon--neutral">
-				<?php Newspack_UI_Icons::print_svg( 'login' ); ?>
-			</span>
-			<p>
+		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-ui__spacing-bottom--4">
+			<p class="newspack-ui__auth-lead newspack-ui__color-text-gray">
 				<?php
 				printf(
 					// translators: %s is the user's email address.
@@ -1642,13 +1737,19 @@ final class Reader_Activation {
 				);
 				?>
 			</p>
+			<?php // Errors land in their own paragraph, so the line naming the reader's address survives a failed send and still orients them on the retry. ?>
+			<p data-error-target role="status" hidden></p>
 		</div>
-		<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide" data-send-otp>
-			<?php esc_html_e( 'Send code', 'newspack-plugin' ); ?>
-		</button>
-		<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-ui__modal__close">
-			<?php esc_html_e( 'Skip for now', 'newspack-plugin' ); ?>
-		</button>
+		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3">
+			<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide" data-send-otp>
+				<?php esc_html_e( 'Send code', 'newspack-plugin' ); ?>
+			</button>
+			<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-center">
+				<button type="button" class="newspack-ui__link newspack-ui__modal__close">
+					<?php esc_html_e( 'Skip for now', 'newspack-plugin' ); ?>
+				</button>
+			</div>
+		</div>
 		<?php
 		$content = ob_get_clean();
 		?>
@@ -1685,32 +1786,29 @@ final class Reader_Activation {
 
 		ob_start();
 		?>
-		<div class="newspack-ui__box newspack-ui__box--text-center">
-			<span class="newspack-ui__icon newspack-ui__icon--neutral">
-				<?php Newspack_UI_Icons::print_svg( 'account' ); ?>
-			</span>
-			<p>
-				<?php
-				// The <strong> is rendered empty here; confirmation-modal.js fills it
-				// via textContent right before the modal opens (no untrusted email is
-				// ever interpolated server-side). wp_kses_post allows the <strong class>
-				// fragment and satisfies the escaping requirement without a suppression.
-				echo wp_kses_post(
-					sprintf(
-						// translators: %s is a placeholder that the JS helper replaces with the email the reader is about to register.
-						__( "We'll create a new account for %s.", 'newspack-plugin' ),
-						'<strong class="email-address"></strong>'
-					)
-				);
-				?>
-			</p>
+		<p class="newspack-ui__auth-lead newspack-ui__color-text-gray newspack-ui__spacing-bottom--4">
+			<?php
+			// The <strong> is rendered empty here; confirmation-modal.js fills it
+			// via textContent right before the modal opens (no untrusted email is
+			// ever interpolated server-side). wp_kses_post allows the <strong class>
+			// fragment and satisfies the escaping requirement without a suppression.
+			echo wp_kses_post(
+				sprintf(
+					// translators: %s is a placeholder that the JS helper replaces with the email the reader is about to register.
+					__( "We'll create a new account for %s.", 'newspack-plugin' ),
+					'<strong class="email-address"></strong>'
+				)
+			);
+			?>
+		</p>
+		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+			<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide" data-confirm-register>
+				<?php esc_html_e( 'Continue', 'newspack-plugin' ); ?>
+			</button>
+			<button type="button" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--wide newspack-ui__modal__close" data-cancel-register>
+				<?php esc_html_e( 'Cancel', 'newspack-plugin' ); ?>
+			</button>
 		</div>
-		<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide" data-confirm-register>
-			<?php esc_html_e( 'Continue', 'newspack-plugin' ); ?>
-		</button>
-		<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-ui__modal__close" data-cancel-register>
-			<?php esc_html_e( 'Cancel', 'newspack-plugin' ); ?>
-		</button>
 		<?php
 		$content = ob_get_clean();
 		?>
@@ -1828,7 +1926,7 @@ final class Reader_Activation {
 		}
 		$newsletter_list_initial_size = self::get_newsletters_list_initial_size();
 		?>
-		<div class="newspack-ui newspack-ui__modal-container newspack-newsletters-signup-modal">
+		<dialog class="newspack-ui newspack-ui__modal-container newspack-newsletters-signup-modal">
 			<div class="newspack-ui__modal-container__overlay"></div>
 			<div class="newspack-ui__modal newspack-ui__modal--small">
 				<div class="newspack-ui__modal__header">
@@ -1853,7 +1951,7 @@ final class Reader_Activation {
 					<?php self::render_newsletters_signup_form( $email_address, $newsletters_lists, $newsletter_list_initial_size ); ?>
 				</div>
 			</div>
-		</div>
+		</dialog>
 		<?php
 	}
 
@@ -2047,20 +2145,42 @@ final class Reader_Activation {
 	 * Render third party auth buttons for an authentication form.
 	 *
 	 * If Google is connected to the site, this can be overridden by setting the `NEWSPACK_DISABLE_GOOGLE_OAUTH` environment constant.
+	 *
+	 * @param bool $divider_first Whether the "Or" divider comes before the buttons, for forms that offer them after their own submit button.
 	 */
-	public static function render_third_party_auth() {
+	public static function render_third_party_auth( bool $divider_first = false ): void {
 		if ( ! Google_OAuth::is_oauth_configured() ) {
 			return;
 		}
 		?>
-		<div class="newspack-ui">
-			<button type="button" class="newspack-ui__button newspack-ui__button--wide newspack-ui__button--secondary newspack-ui__button--google-oauth">
+		<div class="newspack-ui newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3">
+			<?php
+			if ( $divider_first ) {
+				self::render_word_divider( 'newspack-ui__spacing-top--3 newspack-ui__spacing-bottom--0' );
+			}
+			?>
+			<button type="button" class="newspack-ui__button newspack-ui__button--wide newspack-ui__button--outline newspack-ui__button--google-oauth">
 				<?php Newspack_UI_Icons::print_svg( 'google' ); ?>
 				<?php echo \esc_html__( 'Continue with Google', 'newspack-plugin' ); ?>
 			</button>
-			<div class="newspack-ui__word-divider">
-				<?php echo \esc_html__( 'Or', 'newspack-plugin' ); ?>
-			</div>
+			<?php
+			if ( ! $divider_first ) {
+				self::render_word_divider( 'newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--3' );
+			}
+			?>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Render the "Or" divider between alternative ways to sign in.
+	 *
+	 * @param string $spacing_classes Spacing utility classes for the divider's outer margin.
+	 */
+	private static function render_word_divider( string $spacing_classes ): void {
+		?>
+		<div class="newspack-ui__word-divider <?php echo \esc_attr( $spacing_classes ); ?>">
+			<?php echo \esc_html__( 'Or', 'newspack-plugin' ); ?>
 		</div>
 		<?php
 	}
@@ -2113,8 +2233,8 @@ final class Reader_Activation {
 
 		// Capture UTM params before reconstructing the URL (which drops query params).
 		$registration_utm = [];
+		$query_params     = [];
 		if ( ! empty( $current_page_url['query'] ) ) {
-			$query_params = [];
 			\wp_parse_str( $current_page_url['query'], $query_params );
 			foreach ( [ 'utm_source', 'utm_medium', 'utm_campaign' ] as $utm_param ) {
 				if ( ! empty( $query_params[ $utm_param ] ) ) {
@@ -2126,8 +2246,23 @@ final class Reader_Activation {
 		if ( ! empty( $current_page_url['path'] ) ) {
 			$current_page_url = \esc_url( \home_url( $current_page_url['path'] ) );
 		}
+		$sign_in_return_url = My_Account_Sign_In_Redirect::get_return_url_from_query( $query_params );
+		if ( '' !== $sign_in_return_url ) {
+			$current_page_url = \esc_url( $sign_in_return_url );
+		}
 
 		$redirect = ! empty( $redirect_url ) ? $redirect_url : $current_page_url;
+		if ( empty( $redirect_url ) && \is_string( $current_page_url ) ) {
+			$redirect = \add_query_arg( Renewal_Payment_Link::get_link_args( $query_params ), $current_page_url );
+		}
+		if ( ! empty( $redirect_url ) ) {
+			$redirect_url_query = [];
+			\wp_parse_str( (string) \wp_parse_url( $redirect_url, PHP_URL_QUERY ), $redirect_url_query );
+			$redirect_return_url = My_Account_Sign_In_Redirect::get_return_url_from_query( $redirect_url_query );
+			if ( '' !== $redirect_return_url && ! isset( $redirect_url_query['checkout'] ) ) {
+				$redirect = $redirect_return_url;
+			}
+		}
 
 		// Honeypot trap.
 		if ( ! empty( $honeypot ) ) {
@@ -2189,21 +2324,23 @@ final class Reader_Activation {
 
 		switch ( $action ) {
 			case 'signin':
-				if ( Magic_Link::has_active_token( $user ) ) {
-					$payload['action'] = 'otp';
+				// A reader who set a password can always sign in with it. Offer the password
+				// step on email submit even when an OTP token is still active — the reader may
+				// have requested a code, then decided to use their password instead (NPPM-3054).
+				if ( ! self::is_reader_without_password( $user ) ) {
+					$payload['action'] = 'pwd';
 					break;
 				}
-				if ( self::is_reader_without_password( $user ) ) {
+				// No password on file: a one-time code is the only way in. Reuse an active
+				// token if one exists; otherwise send a fresh code.
+				if ( ! Magic_Link::has_active_token( $user ) ) {
 					$sent = Magic_Link::send_email( $user, $redirect );
 					if ( true !== $sent ) {
 						return self::send_auth_form_response( new \WP_Error( 'unauthorized', \is_wp_error( $sent ) ? $sent->get_error_message() : __( 'We encountered an error sending an authentication link. Please try again.', 'newspack-plugin' ) ) );
 					}
-					$payload['action'] = 'otp';
-					break;
-				} else {
-					$payload['action'] = 'pwd';
-					break;
 				}
+				$payload['action'] = 'otp';
+				break;
 			case 'pwd':
 				if ( empty( $password ) ) {
 					return self::send_auth_form_response( new \WP_Error( 'invalid_password', __( 'Password not recognized, try again.', 'newspack-plugin' ) ) );
@@ -2295,6 +2432,11 @@ final class Reader_Activation {
 	/**
 	 * Check if current reader has its email verified.
 	 *
+	 * Reports stored state only. A content-gate decision that has to answer "what
+	 * would this reader see if they verified?" must also accept
+	 * `Access_Rules::is_verification_assumed_for( $user->ID )`, or the hypothetical
+	 * reports the reader still walled by the very requirement it is asking about.
+	 *
 	 * @param \WP_User $user User object.
 	 *
 	 * @return bool|null Whether the email address is verified, null if invalid user.
@@ -2309,7 +2451,7 @@ final class Reader_Activation {
 			return null;
 		}
 
-		if ( defined( 'NEWSPACK_ALLOW_MY_ACCOUNT_ACCESS_WITHOUT_VERIFICATION' ) && NEWSPACK_ALLOW_MY_ACCOUNT_ACCESS_WITHOUT_VERIFICATION ) {
+		if ( defined( 'NEWSPACK_ALLOW_MY_ACCOUNT_ACCESS_WITHOUT_VERIFICATION' ) && NEWSPACK_ALLOW_MY_ACCOUNT_ACCESS_WITHOUT_VERIFICATION ) { // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing -- Documented in plugins/newspack-plugin/includes/plugins/woocommerce/my-account/class-woocommerce-my-account.php.
 			return true;
 		}
 
@@ -2505,7 +2647,21 @@ final class Reader_Activation {
 
 		\wp_clear_auth_cookie();
 		\wp_set_current_user( $user->ID, $user->user_login );
+		self::set_auth_cookie( $user->ID );
 
+		\do_action( 'wp_login', $user->user_login, $user );
+		Logger::log( 'Logged in user ' . $user->ID );
+
+		return $user;
+	}
+
+	/**
+	 * Issue a reader's auth cookie and keep $_COOKIE in step with it.
+	 *
+	 * @param int    $user_id User ID.
+	 * @param string $token   Session token to issue the cookie for. Default starts a new session.
+	 */
+	private static function set_auth_cookie( $user_id, $token = '' ) {
 		/*
 		 * Keep $_COOKIE in sync with the auth cookie issued below for the
 		 * remainder of this request. wp_set_auth_cookie() only emits Set-Cookie
@@ -2521,13 +2677,8 @@ final class Reader_Activation {
 			$_COOKIE[ LOGGED_IN_COOKIE ] = $logged_in_cookie;
 		};
 		\add_action( 'set_logged_in_cookie', $sync_cookie_superglobal );
-		\wp_set_auth_cookie( $user->ID, true );
+		\wp_set_auth_cookie( $user_id, true, '', $token );
 		\remove_action( 'set_logged_in_cookie', $sync_cookie_superglobal );
-
-		\do_action( 'wp_login', $user->user_login, $user );
-		Logger::log( 'Logged in user ' . $user->ID );
-
-		return $user;
 	}
 
 	/**
@@ -2629,13 +2780,26 @@ final class Reader_Activation {
 				}
 
 				/**
-				 * Create WooCommerce Customer if possible.
-				 * Email notification for WooCommerce is handled by the plugin.
+				 * Create a WooCommerce customer if possible. WooCommerce's "New account"
+				 * email never fires for readers (see disable_woocommerce_new_user_email()),
+				 * so registration sends nothing here. Newspack's verification, magic link,
+				 * or OTP emails reach the reader instead.
 				 */
 				$user_id = \wc_create_new_customer( $email, $user_data['user_login'], $user_data['user_pass'], $user_data );
 			} else {
+				// Readers get Subscriber here rather than the New User Default Role, which a
+				// site may set for the staff accounts it adds (NPPM-3796). A role set through
+				// newspack_register_reader_user_data is kept.
+				if ( empty( $user_data['role'] ) ) {
+					$user_data['role'] = 'subscriber';
+				}
+
+				/**
+				 * Deliberately no wp_new_user_notification(): readers are passwordless, and
+				 * the WooCommerce path above sends no account email, so this path must not
+				 * either (NPPD-2261).
+				 */
 				$user_id = \wp_insert_user( $user_data );
-				\wp_new_user_notification( $user_id, null, 'user' );
 			}
 			add_filter( 'woocommerce_new_customer_data', [ __CLASS__, 'canonize_user_data' ], 10, 1 );
 
@@ -2666,7 +2830,8 @@ final class Reader_Activation {
 		if ( isset( $metadata['registration_method'] ) ) {
 			\update_user_meta( $user_id, self::REGISTRATION_METHOD, $metadata['registration_method'] );
 			if ( in_array( $metadata['registration_method'], self::SSO_REGISTRATION_METHODS, true ) ) {
-				self::set_reader_verified( $user_id );
+				// The account was created in this request, so no one has set a password on it yet.
+				self::set_reader_verified( $user_id, false );
 			}
 		}
 
@@ -2911,6 +3076,29 @@ final class Reader_Activation {
 	}
 
 	/**
+	 * Whether a reader's display name is a placeholder made from their email address.
+	 *
+	 * An empty name or email counts as one. A name the reader saved on purpose does
+	 * not. Unlike reader_has_generic_display_name(), the opt-out constant does not
+	 * apply, since it only decides whether to prompt readers for a real name.
+	 *
+	 * @param \WP_User $user Reader.
+	 *
+	 * @return bool
+	 */
+	public static function has_email_derived_display_name( \WP_User $user ): bool {
+		$display_name = (string) $user->display_name;
+		$email        = (string) $user->user_email;
+		if ( '' === $display_name || '' === $email ) {
+			return true;
+		}
+		if ( \get_user_meta( $user->ID, self::READER_SAVED_GENERIC_DISPLAY_NAME, true ) ) {
+			return false;
+		}
+		return self::is_display_name_derived_from_email( $display_name, $email );
+	}
+
+	/**
 	 * Whether the current reader is rate limited.
 	 *
 	 * @param \WP_User $user WP_User object to be verified.
@@ -2957,11 +3145,13 @@ final class Reader_Activation {
 	/**
 	 * Send a magic link with special messaging to verify the user.
 	 *
-	 * @param \WP_User $user WP_User object to be verified.
+	 * @param \WP_User $user       WP_User object to be verified.
+	 * @param string   $email_type Optional. The email to carry the link, which must take the
+	 *                             `*VERIFICATION_URL*` placeholder. Default: the Verification email.
 	 *
 	 * @return bool|\WP_Error
 	 */
-	public static function send_verification_email( $user ) {
+	public static function send_verification_email( $user, $email_type = '' ) {
 		// Send reminder to non-reader accounts to use standard WP login.
 		if ( ! self::is_user_reader( $user ) ) {
 			self::send_non_reader_login_reminder( $user );
@@ -2981,7 +3171,7 @@ final class Reader_Activation {
 		}
 
 		return Emails::send_email(
-			Reader_Activation_Emails::EMAIL_TYPES['VERIFICATION'],
+			is_string( $email_type ) && '' !== $email_type ? $email_type : Reader_Activation_Emails::EMAIL_TYPES['VERIFICATION'],
 			$user->user_email,
 			[
 				[
@@ -3342,7 +3532,10 @@ final class Reader_Activation {
 		}
 		$is_verified = self::is_reader_verified( $customer );
 		if ( false === $is_verified ) {
-			self::set_reader_verified( $customer );
+			// A payment doesn't prove who controls the address: the payer may be
+			// whoever registered it, so revoking here protects no one and can cost
+			// the owner a password they set themselves.
+			self::set_reader_verified( $customer, false );
 		}
 	}
 }

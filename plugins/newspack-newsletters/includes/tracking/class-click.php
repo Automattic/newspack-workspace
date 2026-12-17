@@ -49,7 +49,7 @@ final class Click {
 		$check_option_name = 'newspack_newsletters_tracking_click_has_rewrite_rule';
 		if ( ! \get_option( $check_option_name ) ) {
 			\flush_rewrite_rules(); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules
-			\add_option( $check_option_name, true );
+			\update_option( $check_option_name, true );
 		}
 	}
 
@@ -308,4 +308,7 @@ final class Click {
 		return $location;
 	}
 }
-Click::init();
+// Boot only when the main plugin file loaded this, not another plugin's autoloader.
+if ( defined( 'NEWSPACK_NEWSLETTERS_PLUGIN_FILE' ) ) { // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing -- Internal path constant, set by the main plugin file.
+	Click::init();
+}

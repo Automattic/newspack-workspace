@@ -82,6 +82,7 @@ function enqueue_scripts() {
 		[
 			'verification_url'   => \admin_url( 'admin-ajax.php' ),
 			'verification_nonce' => \wp_create_nonce( 'newspack_reader_registration_verification' ),
+			'verification_error' => __( 'Something went wrong. Please try again.', 'newspack-plugin' ),
 		]
 	);
 }
@@ -128,6 +129,8 @@ function render_verification_box() {
 				);
 				?>
 			</p>
+			<?php // Errors land in their own paragraph, so the line naming the reader's address survives a failed send and still orients them on the retry. ?>
+			<p data-error-target role="status" hidden></p>
 			<p>
 				<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide" data-send-otp>
 					<?php esc_html_e( 'Send code', 'newspack-plugin' ); ?>
@@ -160,7 +163,9 @@ function process_verification_request() {
 		\wp_send_json_error( __( 'User is not a reader or is already verified', 'newspack-plugin' ) );
 	}
 
-	$otp_sent = \Newspack\Magic_Link::send_email( $current_user );
+	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The nonce is checked above.
+	$redirect_to = \Newspack\My_Account_Sign_In_Redirect::get_return_url_from_query( \wp_unslash( $_POST ) );
+	$otp_sent    = \Newspack\Magic_Link::send_email( $current_user, $redirect_to );
 	if ( \is_wp_error( $otp_sent ) ) {
 		\wp_send_json_error( $otp_sent->get_error_message() );
 	}
@@ -200,6 +205,7 @@ function render_block( $attrs, $content ) {
 	$default_attrs = [
 		'label'           => __( 'Continue', 'newspack-plugin' ),
 		'newsletterLabel' => __( 'Subscribe to our newsletter', 'newspack-plugin' ),
+		'placeholder'     => __( 'Your email address', 'newspack-plugin' ),
 	];
 	$attrs         = \wp_parse_args( $attrs, $default_attrs );
 	foreach ( $default_attrs as $key => $value ) {
@@ -224,13 +230,21 @@ function render_block( $attrs, $content ) {
 
 	$is_admin_preview = method_exists( 'Newspack_Popups', 'is_user_admin' ) && \Newspack_Popups::is_user_admin();
 
+	// A reader who already has an account and submits without a script is sent
+	// back with `existing_user=1` and no login cookie: `register_reader()`
+	// declined, so no account was created and nobody is signed in. Counting that
+	// as registered swaps the form for "your account was created", which leaves
+	// the reader no way on while the gate stays up. The scripted path opens the
+	// sign-in modal for this reader; with no script the form has to stay.
+	$is_existing_user = isset( $_GET['existing_user'] ) && absint( $_GET['existing_user'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+
 	if (
 		! \is_preview() &&
 		! $is_admin_preview &&
 		( ! method_exists( '\Newspack_Popups', 'is_preview_request' ) || ! \Newspack_Popups::is_preview_request() ) &&
 		(
 			\is_user_logged_in() ||
-			( isset( $_GET['newspack_reader'] ) && absint( $_GET['newspack_reader'] ) ) // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			( isset( $_GET['newspack_reader'] ) && absint( $_GET['newspack_reader'] ) && ! $is_existing_user ) // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		)
 	) {
 		$registered = true;
@@ -239,8 +253,13 @@ function render_block( $attrs, $content ) {
 		}
 	}
 
-	if ( isset( $_GET['newspack_reader'] ) && isset( $_GET['message'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$message = \sanitize_text_field( $_GET['message'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	// The redirect carries no message of its own, so this is the only thing that
+	// tells the reader why the form came back. Saying an account exists matches
+	// what the scripted path already shows them, which is the sign-in modal; the
+	// non-reader case never reaches here, because `process_form()` answers it
+	// with the auth modal's generic "Account not found." error.
+	if ( $is_existing_user && ! \is_user_logged_in() ) {
+		$message = __( 'You already have an account. Please sign in to continue.', 'newspack-plugin' );
 	}
 
 	$success_registration_markup = $content;
@@ -257,6 +276,8 @@ function render_block( $attrs, $content ) {
 		}
 	}
 
+	$form_id = get_form_id();
+
 	ob_start();
 	?>
 	<div class="newspack-registration newspack-ui <?php echo esc_attr( get_block_classes( $attrs ) ); ?>">
@@ -266,13 +287,10 @@ function render_block( $attrs, $content ) {
 		elseif ( $registered ) :
 			?>
 			<div class="newspack-ui__box newspack-ui__box--success newspack-ui__box--text-center">
-				<span class="newspack-ui__icon newspack-ui__icon--success">
-					<?php Newspack_UI_Icons::print_svg( 'check' ); ?>
-				</span>
 				<?php echo $success_registration_markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 			</div>
 		<?php else : ?>
-			<form id="<?php echo esc_attr( get_form_id() ); ?>" data-newspack-recaptcha="newspack_register">
+			<form id="<?php echo esc_attr( $form_id ); ?>" method="post" data-newspack-recaptcha="newspack_register">
 				<?php if ( ! empty( $attrs['title'] ) ) : ?>
 					<div class="newspack-registration__header">
 						<h3 class="newspack-registration__title"><?php echo \wp_kses_post( $attrs['title'] ); ?></h3>
@@ -320,20 +338,19 @@ function render_block( $attrs, $content ) {
 					?>
 					<div class="newspack-registration__main">
 						<div>
-							<?php if ( empty( $attrs['hideOauth'] ) ) : ?>
-								<?php Reader_Activation::render_third_party_auth(); ?>
-							<?php endif; ?>
 							<div class="newspack-registration__inputs">
-								<input
-								<?php
-								if ( $is_admin_preview ) :
-									?>
-									disabled
-									<?php endif; ?>
-									type="email" name="npe" autocomplete="email"
-									placeholder="<?php echo \esc_attr( $attrs['placeholder'] ); ?>"
-								/>
-								<?php Reader_Activation::render_honeypot_field( $attrs['placeholder'] ); ?>
+								<div class="newspack-registration__email">
+									<input
+									<?php
+									if ( $is_admin_preview ) :
+										?>
+										disabled
+										<?php endif; ?>
+										type="email" name="npe" autocomplete="email"
+										placeholder="<?php echo \esc_attr( $attrs['placeholder'] ); ?>"
+									/>
+									<?php Reader_Activation::render_honeypot_field( $attrs['placeholder'] ); ?>
+								</div>
 								<button
 								<?php
 								if ( $is_admin_preview ) :
@@ -346,36 +363,36 @@ function render_block( $attrs, $content ) {
 									<span class="submit"><?php echo \esc_html( $attrs['label'] ); ?></span>
 								</button>
 							</div>
-							<div class="newspack-registration__response <?php echo ( empty( $message ) ) ? 'newspack-registration--hidden' : null; ?>">
+							<div id="<?php echo esc_attr( $form_id . '-response' ); ?>" class="newspack-registration__response <?php echo ( empty( $message ) ) ? 'newspack-registration--hidden' : null; ?>">
 								<?php if ( ! empty( $message ) ) : ?>
 									<p><?php echo \esc_html( $message ); ?></p>
 								<?php endif; ?>
 							</div>
+							<?php if ( empty( $attrs['hideOauth'] ) ) : ?>
+								<?php Reader_Activation::render_third_party_auth( true ); ?>
+							<?php endif; ?>
 						</div>
 					</div>
 				</div>
+				<?php
+				$terms_text = empty( $attrs['privacyLabel'] ) ? Reader_Activation::get_setting( 'terms_text' ) : $attrs['privacyLabel'];
+				if ( ! empty( trim( wp_strip_all_tags( (string) $terms_text ) ) ) ) :
+					$terms_url = wp_http_validate_url( Reader_Activation::get_setting( 'terms_url' ) );
+					?>
 				<div class="newspack-registration__help-text">
 					<p>
-						<?php
-						$terms_url = wp_http_validate_url( Reader_Activation::get_setting( 'terms_url' ) );
-						if ( $terms_url ) :
-							?>
+						<?php if ( $terms_url ) : ?>
 							<a href="<?php echo esc_url( $terms_url ); ?>">
-							<?php
-						endif;
-						$terms_text = empty( $attrs['privacyLabel'] ) ? Reader_Activation::get_setting( 'terms_text' ) : $attrs['privacyLabel'];
-						echo \wp_kses_post( $terms_text );
-						?>
+						<?php endif; ?>
+						<?php echo \wp_kses_post( $terms_text ); ?>
 						<?php if ( $terms_url ) : ?>
 						</a>
 						<?php endif; ?>
 					</p>
 				</div>
+				<?php endif; ?>
 			</form>
 			<div class="newspack-registration__registration-success newspack-registration--hidden newspack-ui__box newspack-ui__box--x-large newspack-ui__box--success newspack-ui__box--text-center">
-				<span class="newspack-ui__icon newspack-ui__icon--success">
-					<?php Newspack_UI_Icons::print_svg( 'check' ); ?>
-				</span>
 				<?php echo $success_registration_markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 			</div>
 		<?php endif; ?>
@@ -416,7 +433,10 @@ function send_form_response( $data, $message = '' ) {
 	if ( \wp_is_json_request() ) {
 		\wp_send_json( compact( 'message', 'data' ), \is_wp_error( $data ) ? 400 : 200 );
 		exit;
-	} elseif ( isset( $_SERVER['REQUEST_METHOD'] ) && 'GET' === $_SERVER['REQUEST_METHOD'] ) {
+	} elseif ( isset( $_SERVER['REQUEST_METHOD'] ) && in_array( $_SERVER['REQUEST_METHOD'], [ 'GET', 'POST' ], true ) ) {
+		// POST is the form submitting itself, with no script to read a JSON reply.
+		// Answered with the same redirect as GET so the page it lands on can
+		// report the outcome, and so a refresh does not submit the form again.
 		$args_to_remove   = [
 			'_wp_http_referer',
 			FORM_ACTION,
@@ -430,7 +450,6 @@ function send_form_response( $data, $message = '' ) {
 			\add_query_arg(
 				[
 					'newspack_reader' => $is_error ? '0' : '1',
-					'message'         => $message,
 					'existing_user'   => $is_existing_user,
 				],
 				\remove_query_arg( $args_to_remove )

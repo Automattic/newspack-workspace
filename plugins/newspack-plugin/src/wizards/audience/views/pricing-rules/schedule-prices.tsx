@@ -8,25 +8,23 @@
  */
 import { __ } from '@wordpress/i18n';
 import { useState, useMemo, useEffect, useCallback, useId, useRef } from '@wordpress/element';
-import {
-	Button,
-	__experimentalHStack as HStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
-	__experimentalVStack as VStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
-} from '@wordpress/components';
+import { Button } from '@wordpress/components';
 import { useDispatch } from '@wordpress/data';
-// Not the Newspack wrapper: with-wizard-screen/style.scss gives `.newspack-dataviews`
-// a -48px page bleed that hangs this embedded table past the form column.
-import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews';
+import { DataViews as CoreDataViews, filterSortAndPaginate } from '@wordpress/dataviews';
 import type { Action, Field, View } from '@wordpress/dataviews';
 import { currencyDollar } from '@wordpress/icons';
+import { EmptyState, Stack } from '@wordpress/ui';
 
 /**
  * Internal dependencies
  */
-import { ConfirmDialog, Grid, SectionHeader, TableCard } from '../../../../../packages/components/src';
+import { ConfirmDialog, TableCard } from '../../../../../packages/components/src';
+import DataViews from '../../../../../packages/components/src/dataviews';
 import { WIZARD_STORE_NAMESPACE } from '../../../../../packages/components/src/wizard/store';
 import { byCycle, cycleRange, priceSummary } from './schedule-format';
 import SchedulePriceDrawer from './schedule-price-drawer';
+
+const EmptyHeading = 'h3';
 
 interface SchedulePriceRow extends SchedulePriceInput {
 	id: string;
@@ -144,7 +142,7 @@ export default function SchedulePrices( { steps, onChange, publicize, calcTypes,
 		page: 1,
 		search: '',
 		filters: [],
-		layout: { density: 'compact', enableMoving: false },
+		layout: { enableMoving: false },
 		titleField: 'cycles',
 		fields: fieldIds,
 	} ) );
@@ -220,7 +218,7 @@ export default function SchedulePrices( { steps, onChange, publicize, calcTypes,
 				titleId={ titleId }
 				actions={
 					rows.length > 0 && (
-						<Button ref={ addRef } variant="secondary" size="compact" onClick={ add }>
+						<Button ref={ addRef } variant="tertiary" size="compact" onClick={ add }>
 							{ __( 'Add Price', 'newspack-plugin' ) }
 						</Button>
 					)
@@ -228,27 +226,23 @@ export default function SchedulePrices( { steps, onChange, publicize, calcTypes,
 			>
 				{ rows.length === 0 ? (
 					<div className="newspack-pricing-rules__schedule-empty">
-						<Grid columns={ 4 } noMargin>
-							<VStack start={ 2 } end={ 4 } spacing={ 6 }>
-								<SectionHeader
-									icon={ currencyDollar }
-									title={ __( 'No prices yet', 'newspack-plugin' ) }
-									description={ __(
+						<Stack direction="column" align="center">
+							<EmptyState.Root>
+								<EmptyState.Icon icon={ currencyDollar } />
+								<EmptyState.Title render={ <EmptyHeading /> }>{ __( 'No prices yet', 'newspack-plugin' ) }</EmptyState.Title>
+								<EmptyState.Description>
+									{ __(
 										'Each price applies from its billing cycle until the next takes over. Add the first one to build the schedule.',
 										'newspack-plugin'
 									) }
-									pageHeader
-									size="small"
-									noMargin
-									heading={ 3 }
-								/>
-								<HStack justify="center">
+								</EmptyState.Description>
+								<EmptyState.Actions>
 									<Button ref={ addRef } variant="secondary" onClick={ add } __next40pxDefaultSize>
 										{ __( 'Add Price', 'newspack-plugin' ) }
 									</Button>
-								</HStack>
-							</VStack>
-						</Grid>
+								</EmptyState.Actions>
+							</EmptyState.Root>
+						</Stack>
 					</div>
 				) : (
 					<div ref={ tableRef } className="newspack-pricing-rules__schedule-table" role="region" aria-labelledby={ titleId }>
@@ -262,7 +256,7 @@ export default function SchedulePrices( { steps, onChange, publicize, calcTypes,
 							defaultLayouts={ { table: {} } }
 							getItemId={ ( item: SchedulePriceRow ) => item.id }
 						>
-							<DataViews.Layout />
+							<CoreDataViews.Layout />
 						</DataViews>
 					</div>
 				) }

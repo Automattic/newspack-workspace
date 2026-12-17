@@ -221,8 +221,28 @@ Blocks in `src/blocks/` with `block.json` metadata. Central registration in `src
 - Design tokens in `packages/colors/colors.module.scss` (primary, secondary, tertiary, quaternary, neutral + semantic colors, each with 000-1000 scale).
 - See `packages/colors/DEVELOPMENT.md` for the color usage decision tree: backend admin uses WordPress colors (with `primary-600` accent override), block icons must use `primary-400`, frontend Newspack UI uses `newspack-colors`, theme elements use the theme palette.
 - BEM-ish naming with `newspack-` prefix (e.g., `.newspack-wizard__header`, `.newspack-card`).
-- No utility-class library. For layout, use `__experimentalHStack`/`__experimentalVStack` from `@wordpress/components`; spacing via the `spacing` prop (4px units).
+- No utility-class library. For layout, use `Stack` from `@wordpress/ui`; spacing via the `gap` prop, which takes the design-token scale (`xs` 4px, `sm` 8px, `md` 12px, `lg` 16px, `xl` 24px, `2xl` 32px, `3xl` 40px) and is typed, so a bad value fails `tsc`. `Stack` sets only `display: flex`, so a child bringing its own margin adds to the gap: reach for the component's own `noMargin` prop where it has one, or scope a `> * { margin: 0 }` reset to the container.
+- `__experimentalHStack`/`__experimentalVStack` from `@wordpress/components` (spacing on a 4px scale) remain throughout older code and are fine to leave in place. Don't mix the two scales inside one component: a `gap="xl"` Stack wrapping an `HStack spacing={ 2 }` puts two different spacing systems in the same tree.
 - Shared mixins in `src/shared/scss/_mixins.scss`.
+
+### Notices and announcements
+
+Use `Notice` from `@wordpress/components`. It announces itself through `speak()` on mount, which `packages/components`' own `Notice` never did.
+
+- **Errors and action results announce.** An error raised by something the user just did stays on the default assertive politeness.
+- **An error that can render on arrival takes `politeness="polite"`.** Anything fed by a mount `GET` qualifies, including a notice that doubles as a save error. `status="error"` maps to assertive, which cuts off the page title on load.
+- **Standing state carries `spokenMessage=""`.** Info and warnings that describe how the site is configured, rather than reporting an action, should be silent on every visit.
+
+Re-announcing an unchanged message needs help, because `useSpokenMessage` only fires when the string changes. Which mechanism depends on where the message comes from:
+
+| The error arrives | Use |
+| --- | --- |
+| From a promise (a failed request) | `resetError()` at the top of the handler, so the string transitions |
+| From synchronous validation | A submit counter as the `Notice`'s `key`; a clear and a set in one handler batch into a single commit, so the string never transitions |
+| From several validators at once | One `speak()` in the handler with the notices silenced; `speak()` empties the live region before each write, so the last to render is the only one heard |
+| On a form whose button sits far below the notice | `useErrorNoticeFocus`, which moves focus to the notice, bringing it into view, and picks between focus and `speak()` depending on whether the reader stayed put |
+
+Moving focus cancels a smooth `scrollTo`, in either order and across a frame's delay, so the two do not combine: `useErrorNoticeFocus` lets focus do the scrolling. A screen that scrolls without moving focus, like the webhook modal, can still animate it.
 
 ### JS Testing
 
@@ -254,6 +274,18 @@ npm run tsc              # TypeScript type checking (watch mode, no emit)
 3. Register the block in `src/blocks/index.js` (add feature flag condition if needed via `window.newspack_blocks`).
 4. If the block needs a PHP render callback, register it in `includes/class-blocks.php`.
 5. If the block needs a frontend script, add a `view.js` and a hardcoded webpack entry in `webpack.config.js`.
+
+### Change a block or modal checkout that came from newspack-blocks
+
+Author List, Author Profile, Checkout Button, Donate, Iframe, Video Playlist, the block patterns and modal checkout came from the retired newspack-blocks plugin. `includes/class-bundled-blocks.php` loads them, unless a site still has newspack-blocks active. They don't follow the recipe above:
+
+- Each `src/blocks/<block-name>/view.php` registers its block and renders it. The editor scripts all compile into `dist/editor.js`. The blocks are listed twice: `BLOCKS` in `includes/class-newspack-blocks.php` decides which `view.php` files load, and `BUNDLED_BLOCKS` in `webpack.config.js` decides which scripts build.
+- New PHP classes need a `require_once` in `Bundled_Blocks::load()`. Any in `includes/` also need an `exclude-from-classmap` entry in `composer.json`, so they can't autoload on a site where newspack-blocks is active.
+- REST controllers sit next to their block in `src/blocks/`, except the `video-playlist` route, which is in `includes/class-newspack-blocks-api.php`.
+- The PHP tests are a separate suite in `tests/bundled-blocks/`, which a plain `n test-php` doesn't run. Use `n test-php -c phpunit.bundled-blocks.xml.dist`.
+- Video Playlist registers as `newspack-blocks/youtube-video-playlist`, not under its directory name.
+- Keep the `newspack_blocks_*` hooks, `newspack-blocks/*` block names, `newspack-blocks/v1` routes and `wp-block-newspack-blocks-*` classes. Published content and custom code depend on them.
+- Content Loop and Carousel are in `plugins/newspack-content-blocks/`.
 
 ### Add a new plugin integration
 

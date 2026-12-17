@@ -3,17 +3,14 @@
  * Provisions Newspack's standard GA4 custom dimensions on the publisher's
  * connected GA4 property.
  *
- * Prefers Newspack's own Google OAuth credentials (whose tokens carry the
- * `analytics.edit` scope) and falls back to Site Kit's authenticated client
- * when Newspack OAuth is not configured, its token lacks that scope, or a call
- * through it fails.
+ * Auth routing lives in GA4_Client: Newspack's own Google OAuth credentials
+ * first (whose tokens carry the `analytics.edit` scope these writes need),
+ * falling back to Site Kit's authenticated client.
  *
  * @package Newspack
  */
 
 namespace Newspack;
-
-use Google\Site_Kit\Context;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -28,6 +25,58 @@ final class GA4_Custom_Dimensions {
 	const PROVISION_ACTION   = 'newspack_ga4_provision_dimensions';
 	const RECHECK_ACTION     = 'newspack_ga4_recheck_dimensions';
 	const RECHECK_GROUP      = 'newspack';
+
+	/**
+	 * Parameters only a rendered gate produces. `access_source` is not among
+	 * them; it has a stricter condition of its own, see `get_dimensions()`.
+	 */
+	const ACCESS_CONTROL_DIMENSIONS = [
+		'gate_post_id',
+		'gate_has_donation_block',
+		'gate_has_registration_block',
+		'gate_has_checkout_button',
+		'gate_has_registration_link',
+		'gate_has_signin_link',
+	];
+
+	/**
+	 * Parameters only WooCommerce produces: the modal checkout's product fields,
+	 * and the subscription flag Reader Data writes from WooCommerce
+	 * Subscriptions. Donations are separate, see `DONATION_DIMENSIONS`.
+	 */
+	const WOOCOMMERCE_DIMENSIONS = [
+		'is_subscriber',
+		'product_id',
+		'product_type',
+		'recurrence',
+	];
+
+	/**
+	 * Donation parameters, which WooCommerce does not have to itself. A site on
+	 * RevEngine or an external platform emits all three without it: `gate.js` reads
+	 * `donation_frequency` and `donation_amount` off the submitted Donate block
+	 * form, and non-WooCommerce platforms write `is_donor` client-side (see
+	 * `Reader_Data::get_read_only_keys()`).
+	 */
+	const DONATION_DIMENSIONS = [
+		'is_donor',
+		'donation_frequency',
+		'donation_amount',
+	];
+
+	/**
+	 * Parameters Campaigns stamps on a prompt's events while the prompt is in an
+	 * A/B test, named for the test and the reader's variant. Gated on the
+	 * Campaigns A/B flag rather than on the plugin: Campaigns runs on nearly
+	 * every site, and the flag on few, so gating on the plugin would spend two
+	 * of the 50 slots everywhere for events almost no site sends. The display
+	 * names read "AB" rather than "A/B" because the Admin API rejects a slash,
+	 * see `get_dimensions()`.
+	 */
+	const AB_TESTING_DIMENSIONS = [
+		'ab_test_id',
+		'ab_variant',
+	];
 
 	/**
 	 * Register hooks.
@@ -194,14 +243,101 @@ final class GA4_Custom_Dimensions {
 	}
 
 	/**
-	 * Priority-ordered list of custom dimensions Newspack provisions.
-	 * Each entry: parameter name => display name.
+	 * Whether this site can render a gate. Covers both routes, the way
+	 * `Content_Gate::get_gate_post_id()` does: Memberships when active, the
+	 * first-party feature otherwise.
 	 *
-	 * `access_source` is appended conditionally rather than listed inline: it
-	 * only fires on sites running Access Control, and GA4 caps event-scoped
-	 * custom dimensions at 50 – a publisher has already hit that ceiling, so a
-	 * dimension that never fires must not spend a slot. Appending (rather than
-	 * inserting) keeps the existing entries' priority order intact.
+	 * @return bool
+	 */
+	public static function is_access_control_enabled(): bool {
+		$is_enabled = Content_Gate::is_newspack_feature_enabled() || Memberships::is_active();
+
+		/**
+		 * Filters access-control dimension provisioning, for a site the detection
+		 * above reads wrongly.
+		 *
+		 * @param bool $is_enabled Whether the site runs access control.
+		 */
+		return (bool) apply_filters( 'newspack_ga4_dimensions_access_control_enabled', $is_enabled );
+	}
+
+	/**
+	 * Whether this site runs WooCommerce, which produces the checkout and
+	 * subscription parameters.
+	 *
+	 * Not `Reader_Activation::is_woocommerce_active()`: that also demands
+	 * WooCommerce Subscriptions, and would cost one-time-purchase sites their
+	 * checkout reporting.
+	 *
+	 * @return bool
+	 */
+	public static function is_woocommerce_enabled(): bool {
+		$is_enabled = class_exists( 'WooCommerce' );
+
+		/**
+		 * Filters WooCommerce dimension provisioning, for a site the detection
+		 * above reads wrongly.
+		 *
+		 * @param bool $is_enabled Whether the site runs WooCommerce.
+		 */
+		return (bool) apply_filters( 'newspack_ga4_dimensions_woocommerce_enabled', $is_enabled );
+	}
+
+	/**
+	 * Whether this site takes donations, on any platform: WooCommerce is
+	 * installed, or the publisher picked a platform that isn't it.
+	 *
+	 * The platform slug defaults to `wc`, so it only reads reliably negated - a
+	 * non-`wc` slug is always a deliberate choice of RevEngine or an external platform.
+	 * Reads WooCommerce directly rather than through `is_woocommerce_enabled()`,
+	 * so each group takes exactly one filter.
+	 *
+	 * @return bool
+	 */
+	public static function is_donations_enabled(): bool {
+		$is_enabled = class_exists( 'WooCommerce' ) || ! Donations::is_platform_wc();
+
+		/**
+		 * Filters donation dimension provisioning, for a site the detection above
+		 * reads wrongly.
+		 *
+		 * @param bool $is_enabled Whether the site takes donations.
+		 */
+		return (bool) apply_filters( 'newspack_ga4_dimensions_donations_enabled', $is_enabled );
+	}
+
+	/**
+	 * Whether this site runs Campaigns A/B tests, read from the Campaigns
+	 * plugin's own flag. The method check keeps a Campaigns release that
+	 * predates the flag from fataling an admin page load here.
+	 *
+	 * @return bool
+	 */
+	public static function is_ab_testing_enabled(): bool {
+		$is_enabled = method_exists( 'Newspack_Popups_AB_Tests', 'is_enabled' ) && \Newspack_Popups_AB_Tests::is_enabled();
+
+		/**
+		 * Filters A/B testing dimension provisioning, for a site the detection
+		 * above reads wrongly.
+		 *
+		 * @param bool $is_enabled Whether the site runs Campaigns A/B tests.
+		 */
+		return (bool) apply_filters( 'newspack_ga4_dimensions_ab_testing_enabled', $is_enabled );
+	}
+
+	/**
+	 * Priority-ordered list of custom dimensions Newspack provisions.
+	 * Each entry: parameter name => display name. The Admin API rejects a
+	 * create whose names break its rules, and the provisioner records that
+	 * failure as permanent: a parameter name is letters, digits and
+	 * underscores, starting with a letter, 40 characters at most; a display
+	 * name is the same plus spaces, 82 at most.
+	 *
+	 * GA4 caps event-scoped dimensions at 50 per property and never back-fills,
+	 * and publishers have hit that ceiling, so parameters belonging to a feature
+	 * the site does not run are dropped - by key, leaving the order intact.
+	 * Enabling the feature later grows the list, which
+	 * `maybe_schedule_provisioning_for_new_dimensions()` picks up.
 	 *
 	 * @return array<string,string>
 	 */
@@ -218,6 +354,7 @@ final class GA4_Custom_Dimensions {
 			'newspack_popup_id'           => 'Newspack Popup ID',
 			'contextual_prompt_post_id'   => 'Contextual Prompt Post ID',
 			'contextual_prompt_placement' => 'Contextual Prompt Placement',
+			'contextual_prompt_condition' => 'Contextual Prompt Condition',
 			'button_text'                 => 'Button Text',
 			// prompt_text and link_url are sent on np_contextual_prompt_interaction
 			// as event params but deliberately NOT registered as custom dimensions:
@@ -230,13 +367,15 @@ final class GA4_Custom_Dimensions {
 			'prompt_title'                => 'Prompt Title',
 			'gate_has_donation_block'     => 'Gate Has Donation Block',
 			'gate_has_registration_block' => 'Gate Has Registration Block',
+			'gate_has_newsletter_block'   => 'Gate Has Newsletter Block',
 			'gate_has_checkout_button'    => 'Gate Has Checkout Button',
 			'gate_has_registration_link'  => 'Gate Has Registration Link',
 			'gate_has_signin_link'        => 'Gate Has Signin Link',
 			'product_id'                  => 'Product ID',
 			'product_type'                => 'Product Type',
 			'recurrence'                  => 'Recurrence',
-			'price'                       => 'Price',
+			// `price` is absent on purpose: the modal checkout sends `amount`
+			// instead, folding `price` into it, so no event ever carried it.
 			'donation_frequency'          => 'Donation Frequency',
 			'donation_amount'             => 'Donation Amount',
 			'registration_method'         => 'Registration Method',
@@ -244,10 +383,44 @@ final class GA4_Custom_Dimensions {
 			'categories'                  => 'Categories',
 			'author'                      => 'Author',
 			'segment_id'                  => 'Matched Segment',
+			'ab_test_id'                  => 'AB Test ID',
+			'ab_variant'                  => 'AB Variant',
 		];
 
-		if ( Content_Gate::is_newspack_feature_enabled() ) {
+		// Read once each: an impure filter could otherwise yield a
+		// self-contradictory list that then gets persisted.
+		$has_access_control = self::is_access_control_enabled();
+		$has_woocommerce    = self::is_woocommerce_enabled();
+		$has_donations      = self::is_donations_enabled();
+		$has_ab_testing     = self::is_ab_testing_enabled();
+
+		if ( ! $has_access_control ) {
+			$dimensions = array_diff_key( $dimensions, array_flip( self::ACCESS_CONTROL_DIMENSIONS ) );
+		}
+
+		if ( ! $has_woocommerce ) {
+			$dimensions = array_diff_key( $dimensions, array_flip( self::WOOCOMMERCE_DIMENSIONS ) );
+		}
+
+		if ( ! $has_donations ) {
+			$dimensions = array_diff_key( $dimensions, array_flip( self::DONATION_DIMENSIONS ) );
+		}
+
+		if ( ! $has_ab_testing ) {
+			$dimensions = array_diff_key( $dimensions, array_flip( self::AB_TESTING_DIMENSIONS ) );
+		}
+
+		// Not $has_access_control: Memberships alone renders a gate, but
+		// GoogleSiteKit sends access_source only under is_gating_active().
+		if ( Content_Gate::is_gating_active() ) {
 			$dimensions['access_source'] = 'Access Source';
+		}
+
+		// Move the A/B pair behind access_source so it is last on every site:
+		// at the cap it is the first to lose a slot.
+		foreach ( array_intersect_key( $dimensions, array_flip( self::AB_TESTING_DIMENSIONS ) ) as $parameter_name => $display_name ) {
+			unset( $dimensions[ $parameter_name ] );
+			$dimensions[ $parameter_name ] = $display_name;
 		}
 
 		return $dimensions;
@@ -258,10 +431,17 @@ final class GA4_Custom_Dimensions {
 	 * provisioning run so a later addition to the list can be told apart from a
 	 * property that is already fully provisioned.
 	 *
+	 * Takes an already-resolved list, so a caller fingerprints the snapshot it
+	 * acted on rather than a fresh one the filters could answer differently.
+	 *
+	 * @param array<string,string>|null $dimensions Resolved dimension list, or null to resolve now.
 	 * @return string
 	 */
-	public static function schema_fingerprint() {
-		return md5( (string) wp_json_encode( array_keys( self::get_dimensions() ) ) );
+	public static function schema_fingerprint( $dimensions = null ) {
+		if ( null === $dimensions ) {
+			$dimensions = self::get_dimensions();
+		}
+		return md5( (string) wp_json_encode( array_keys( $dimensions ) ) );
 	}
 
 	/**
@@ -270,120 +450,20 @@ final class GA4_Custom_Dimensions {
 	 * @return string|false
 	 */
 	private static function get_property_id() {
-		$settings = get_option( 'googlesitekit_analytics-4_settings', [] );
-		if ( empty( $settings['propertyID'] ) ) {
-			return false;
-		}
-		return (string) $settings['propertyID'];
+		return GA4_Client::get_property_id();
 	}
 
 	/**
 	 * Run a callable with an authenticated GA4 Admin API client.
 	 *
-	 * Tries Newspack's own Google OAuth first. Its tokens already carry
-	 * `analytics.edit` and the call hits the proxy's GCP project, which has
-	 * the Admin API enabled. If Newspack OAuth is not configured or the
-	 * callback throws/returns a WP_Error, falls back to Site Kit's client
-	 * (which stores tokens keyed on user ID and requires `analytics.edit`
-	 * to have been granted — which many publishers have not done).
-	 *
-	 * Switches the current user to a capable one if none is set (e.g. in
-	 * WP-Cron) so permission checks in `Google_OAuth::get_oauth2_credentials()`
-	 * and Site Kit's `User_Options` can resolve credentials. Restores the
-	 * previous user before returning so we don't leak an unexpected identity
-	 * into subsequent operations in the same process.
-	 *
-	 * The callback is invoked as `$callback( $client, $source )` where
-	 * `$source` is either 'newspack' or 'sitekit'. Both client types expose
-	 * `list_custom_dimensions()` and `create_custom_dimension()` with
-	 * matching signatures.
-	 *
-	 * If every route fails, the returned WP_Error names each route that was
-	 * tried and why it failed, so a 403 on writes (the common "publisher never
-	 * granted analytics.edit to Site Kit" case) is self-explanatory rather than
-	 * buried in the log.
+	 * Provisioning writes dimensions, so the `analytics.edit` scope is
+	 * required — see GA4_Client for the routing and the scope rationale.
 	 *
 	 * @param callable $callback Called with `( $client, string $source )`.
 	 * @return mixed|\WP_Error The callback's return value, or WP_Error.
 	 */
 	private static function with_admin_client( callable $callback ) {
-		$previous_user_id = get_current_user_id();
-		$switched_user    = false;
-
-		if ( ! $previous_user_id ) {
-			$settings = get_option( 'googlesitekit_analytics-4_settings', [] );
-			$owner_id = isset( $settings['ownerID'] ) ? (int) $settings['ownerID'] : 0;
-			if ( $owner_id <= 0 ) {
-				return new \WP_Error( 'newspack_ga4_dimensions', 'No user context available to authenticate GA4 Admin API calls.' );
-			}
-			wp_set_current_user( $owner_id );
-			$switched_user = true;
-		}
-
-		// Route name => why it was skipped or failed, used to compose the error
-		// if nothing works.
-		$attempts = [];
-
-		try {
-			// Prefer Newspack's own OAuth. Returns null if not configured or no
-			// credentials are saved; skip it outright if its token predates the
-			// analytics.edit scope, since writes would just 403.
-			$np_client = Google_OAuth_GA4_Client::build();
-			if ( ! $np_client ) {
-				$attempts['Newspack OAuth'] = 'not configured';
-				Logger::log( 'Newspack OAuth not available; trying Site Kit.', self::LOGGER_HEADER );
-			} elseif ( ! Google_OAuth_GA4_Client::has_edit_scope() ) {
-				$attempts['Newspack OAuth'] = 'stored token lacks the analytics.edit scope (reconnect Google in the Newspack settings to grant it)';
-				Logger::log( 'Newspack OAuth token lacks analytics.edit; trying Site Kit.', self::LOGGER_HEADER );
-			} else {
-				try {
-					$result = $callback( $np_client, 'newspack' );
-					if ( ! is_wp_error( $result ) ) {
-						return $result;
-					}
-					$attempts['Newspack OAuth'] = $result->get_error_message();
-				} catch ( \Throwable $e ) {
-					$attempts['Newspack OAuth'] = $e->getMessage();
-				}
-				Logger::log( 'Newspack OAuth path failed (' . $attempts['Newspack OAuth'] . '); trying Site Kit.', self::LOGGER_HEADER );
-			}
-
-			// Fall back to Site Kit.
-			if ( ! defined( 'GOOGLESITEKIT_PLUGIN_MAIN_FILE' ) || ! class_exists( __NAMESPACE__ . '\\GoogleSiteKitAnalytics' ) ) {
-				$attempts['Site Kit'] = 'not available';
-				return new \WP_Error( 'newspack_ga4_dimensions', self::describe_auth_failure( $attempts ) );
-			}
-			try {
-				$module = new GoogleSiteKitAnalytics( new Context( GOOGLESITEKIT_PLUGIN_MAIN_FILE ) );
-				$result = $callback( $module, 'sitekit' );
-				if ( ! is_wp_error( $result ) ) {
-					return $result;
-				}
-				$attempts['Site Kit'] = $result->get_error_message();
-			} catch ( \Throwable $e ) {
-				$attempts['Site Kit'] = $e->getMessage();
-			}
-			return new \WP_Error( 'newspack_ga4_dimensions', self::describe_auth_failure( $attempts ) );
-		} finally {
-			if ( $switched_user ) {
-				wp_set_current_user( $previous_user_id );
-			}
-		}
-	}
-
-	/**
-	 * Compose a human-readable failure message from a map of auth route =>
-	 * failure reason.
-	 *
-	 * @param array<string,string> $attempts Route name => reason.
-	 * @return string
-	 */
-	private static function describe_auth_failure( array $attempts ) {
-		$parts = [];
-		foreach ( $attempts as $route => $reason ) {
-			$parts[] = "$route – $reason";
-		}
-		return 'Could not reach the GA4 Admin API. Tried: ' . implode( '; ', $parts ) . '.';
+		return GA4_Client::with_client( $callback, [ 'require_edit_scope' => true ] );
 	}
 
 	/**
@@ -439,6 +519,61 @@ final class GA4_Custom_Dimensions {
 	}
 
 	/**
+	 * List the parameter names of every EVENT-scoped custom dimension currently
+	 * registered on the connected GA4 property.
+	 *
+	 * Scoped to EVENT dimensions specifically because the Data API references
+	 * those as `customEvent:<param>` (USER-scoped dimensions are `customUser:`),
+	 * so callers checking a `customEvent:` reference must not be satisfied by a
+	 * same-named USER-scoped dimension.
+	 *
+	 * Unlike status(), this returns the full event-scoped set actually present
+	 * on the property — not just the intersection with Newspack's standard set —
+	 * so callers can authoritatively check whether an arbitrary `customEvent:`
+	 * dimension (e.g. `post_id`) is available before querying the Data API.
+	 *
+	 * Reuses the same Newspack-OAuth-then-Site-Kit auth fallback as the rest of
+	 * this class.
+	 *
+	 * @param string|null $property_id GA4 property ID to list dimensions for. When
+	 *                                 null (default), resolves Site Kit's configured
+	 *                                 property. Pass an explicit ID so the Admin API
+	 *                                 lookup matches the Data API property being
+	 *                                 queried (the lists can differ per property).
+	 *
+	 * @return string[]|\WP_Error Registered event-scoped parameter names, or
+	 *                            WP_Error if the property or Admin API can't be reached.
+	 */
+	public static function get_registered_parameter_names( ?string $property_id = null ) {
+		$property_id = $property_id ?? self::get_property_id();
+		if ( ! $property_id ) {
+			return new \WP_Error( 'newspack_ga4_dimensions', 'No GA4 property ID configured in Site Kit.' );
+		}
+
+		$existing = self::with_admin_client(
+			function ( $client, $source ) use ( $property_id ) {
+				try {
+					return $client->list_custom_dimensions( $property_id );
+				} catch ( \Throwable $e ) {
+					return new \WP_Error( 'newspack_ga4_dimensions', 'Failed listing custom dimensions: ' . $e->getMessage() );
+				}
+			}
+		);
+		if ( is_wp_error( $existing ) ) {
+			return $existing;
+		}
+
+		$event_scoped = array_filter(
+			$existing,
+			function ( $dimension ) {
+				return isset( $dimension['scope'] ) && 'EVENT' === $dimension['scope'];
+			}
+		);
+
+		return array_values( array_filter( array_column( $event_scoped, 'parameterName' ) ) );
+	}
+
+	/**
 	 * Provision Newspack's standard GA4 custom dimensions.
 	 *
 	 * Idempotent: existing dimensions on the property are detected by
@@ -467,9 +602,13 @@ final class GA4_Custom_Dimensions {
 			return new \WP_Error( 'newspack_ga4_dimensions', 'No GA4 property ID configured.' );
 		}
 
+		// One snapshot for the whole run, or the summary records a schema that
+		// was never provisioned and every later run reads it as out of date.
+		$dimensions = self::get_dimensions();
+
 		$used_source = null;
 		$result      = self::with_admin_client(
-			function ( $client, $source ) use ( $property_id, &$used_source ) {
+			function ( $client, $source ) use ( $property_id, $dimensions, &$used_source ) {
 				$used_source = $source;
 				try {
 					$existing = $client->list_custom_dimensions( $property_id );
@@ -490,7 +629,7 @@ final class GA4_Custom_Dimensions {
 				$errors              = [];
 				$has_transient_error = false;
 
-				foreach ( self::get_dimensions() as $parameter_name => $display_name ) {
+				foreach ( $dimensions as $parameter_name => $display_name ) {
 					if ( isset( $existing_params[ $parameter_name ] ) ) {
 						$skipped_exists[] = $parameter_name;
 						continue;
@@ -536,12 +675,12 @@ final class GA4_Custom_Dimensions {
 			// repairs the Google connection. Permanent failures (the dimension
 			// cap, validation) record the fingerprint anyway – no retry can fix
 			// them; the monthly recheck is the self-heal path.
-			'schema'         => $has_transient_error ? null : self::schema_fingerprint(),
+			'schema'         => $has_transient_error ? null : self::schema_fingerprint( $dimensions ),
 			'auth_source'    => $used_source,
 			'timestamp'      => time(),
 			// The list this run knew about, so a later addition to
 			// get_dimensions() is detectable and can provision immediately.
-			'dimensions'     => array_keys( self::get_dimensions() ),
+			'dimensions'     => array_keys( $dimensions ),
 			'created'        => $created,
 			'skipped_exists' => $skipped_exists,
 			'errors'         => $errors,

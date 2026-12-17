@@ -1,3 +1,92 @@
+## republication-tracker-tool [2.10.1](https://github.com/Automattic/newspack-workspace/compare/republication-tracker-tool@2.10.0...republication-tracker-tool@2.10.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **republication:** show Republish icon in Jetpack picker (NPPM-4074) ([#1828](https://github.com/Automattic/newspack-workspace/issues/1828)) ([43744f5](https://github.com/Automattic/newspack-workspace/commit/43744f5e57a06e7d8b803c8c0914bf6adaf07b1d))
+
+# republication-tracker-tool [2.10.0](https://github.com/Automattic/newspack-workspace/compare/republication-tracker-tool@2.9.9...republication-tracker-tool@2.10.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* **icons:** use the WordPress icons that Newspack duplicated ([#1673](https://github.com/Automattic/newspack-workspace/issues/1673)) ([2edcc5a](https://github.com/Automattic/newspack-workspace/commit/2edcc5ab74c2fdf98cdfe1c15372e3ca1ab37a42))
+* **republication-tracker-tool:** copy the story from the republish page with plain text off ([#1505](https://github.com/Automattic/newspack-workspace/issues/1505)) ([086ed5e](https://github.com/Automattic/newspack-workspace/commit/086ed5e2c8bb71ec8c0d6b53e9744cf4770fd3c6))
+* **republication:** build the share button's modal from the shown post ([#1494](https://github.com/Automattic/newspack-workspace/issues/1494)) ([8dca352](https://github.com/Automattic/newspack-workspace/commit/8dca35225f1877512d9edfd9ffbdc58b5a9c6ac3))
+
+
+### Features
+
+* **block-theme:** add Republish and Gift share buttons (DSGNEWS-275) ([#1496](https://github.com/Automattic/newspack-workspace/issues/1496)) ([0bbe756](https://github.com/Automattic/newspack-workspace/commit/0bbe756e70fb8ace7cdd6ce5f4eb71a1034b83ae))
+* **newspack-ui:** follow the block theme's Global Styles (DSGNEWS-248) ([#1556](https://github.com/Automattic/newspack-workspace/issues/1556)) ([1deb884](https://github.com/Automattic/newspack-workspace/commit/1deb88404548b1dc5fa32813372917d2f8d5aa44))
+* **newspack-ui:** redraw front-end icons as strokes (DSGNEWS-285) ([#1653](https://github.com/Automattic/newspack-workspace/issues/1653)) ([41dd839](https://github.com/Automattic/newspack-workspace/commit/41dd83993f5eee009c26d1e946561148ebd60233))
+* **republication-tracker-tool:** make block available for classic themes ([#1560](https://github.com/Automattic/newspack-workspace/issues/1560)) ([aa8537d](https://github.com/Automattic/newspack-workspace/commit/aa8537d09632f025b8fb150be9c7b9121f37e3d4))
+* **republication:** add Republish to Jetpack sharing buttons (DSGNEWS-171) ([#1492](https://github.com/Automattic/newspack-workspace/issues/1492)) ([09b6f13](https://github.com/Automattic/newspack-workspace/commit/09b6f13e5f9ac6f9e87b8ee955c22e407cfb3527))
+* **republication:** restyle the republish modal with newspack-ui ([#1395](https://github.com/Automattic/newspack-workspace/issues/1395)) ([5d44c6c](https://github.com/Automattic/newspack-workspace/commit/5d44c6cbc4cd26af8452494bc37b57c2992cc2e1))
+
+
+### Dependencies
+
+* **newspack-scripts:** upgraded to 5.13.0
+
+## republication-tracker-tool [2.9.9](https://github.com/Automattic/newspack-workspace/compare/republication-tracker-tool@2.9.8...republication-tracker-tool@2.9.9) (2026-11-23)
+
+
+### Bug Fixes
+
+* **republication-tracker-tool:** move republish URL to a data attribute ([#1160](https://github.com/Automattic/newspack-workspace/issues/1160)) ([ffe5ac0](https://github.com/Automattic/newspack-workspace/commit/ffe5ac0fcdb7ec2e4319474dbd0e9eeace6ff9e4))
+* version plugin scripts and styles by file content (NPPM-3618) ([#1305](https://github.com/Automattic/newspack-workspace/issues/1305)) ([12ec555](https://github.com/Automattic/newspack-workspace/commit/12ec555ceaf06596045911a44eb36620cf21c3d8))
+
+## republication-tracker-tool [2.9.8](https://github.com/Automattic/newspack-workspace/compare/republication-tracker-tool@2.9.7...republication-tracker-tool@2.9.8) (2026-10-29)
+
+
+### Bug Fixes
+
+* **rtt:** keep Parse.ly tracking on block-editor paste (NPPM-3409) ([#1256](https://github.com/Automattic/newspack-workspace/issues/1256)) ([ba13bde](https://github.com/Automattic/newspack-workspace/commit/ba13bde43b6de8d51680fec53b814bb637836199))
+
+## republication-tracker-tool [2.9.7](https://github.com/Automattic/newspack-workspace/compare/republication-tracker-tool@2.9.6...republication-tracker-tool@2.9.7) (2026-10-28)
+
+
+### Bug Fixes
+
+* **rtt:** keep site icon small after a block editor paste (NPPM-3537) ([#1435](https://github.com/Automattic/newspack-workspace/issues/1435)) ([43e1c33](https://github.com/Automattic/newspack-workspace/commit/43e1c3321b4626679f349f996bef7524203c2833))
+
+## republication-tracker-tool [2.9.6](https://github.com/Automattic/newspack-workspace/compare/republication-tracker-tool@2.9.5...republication-tracker-tool@2.9.6) (2026-10-27)
+
+
+### Bug Fixes
+
+* **republication-tracker-tool:** add Custom Byline support to modal ([#1128](https://github.com/Automattic/newspack-workspace/issues/1128)) ([36dbf0d](https://github.com/Automattic/newspack-workspace/commit/36dbf0d3852720bd128a25178f242de6caff249d))
+
+## republication-tracker-tool [2.9.5](https://github.com/Automattic/newspack-workspace/compare/republication-tracker-tool@2.9.4...republication-tracker-tool@2.9.5) (2026-10-26)
+
+
+### Bug Fixes
+
+* require PHP 8.1 in the WordPress.org plugins ([#1272](https://github.com/Automattic/newspack-workspace/issues/1272)) ([4a9bea1](https://github.com/Automattic/newspack-workspace/commit/4a9bea142fee228fe8613f5f4df3469e7eb72f13))
+* **rtt:** decode only the footer in the republish modal copy (NPPM-3573) ([#1314](https://github.com/Automattic/newspack-workspace/issues/1314)) ([4b63f6d](https://github.com/Automattic/newspack-workspace/commit/4b63f6d77f8cb94ab1f11c42dd81bf8e5fc4a076))
+
+## republication-tracker-tool [2.9.4](https://github.com/Automattic/newspack-workspace/compare/republication-tracker-tool@2.9.3...republication-tracker-tool@2.9.4) (2026-10-12)
+
+
+### Dependencies
+
+* **newspack-scripts:** upgraded to 5.12.0
+
+## republication-tracker-tool [2.9.3](https://github.com/Automattic/newspack-workspace/compare/republication-tracker-tool@2.9.2...republication-tracker-tool@2.9.3) (2026-09-28)
+
+
+### Bug Fixes
+
+* **republication:** republish only public posts ([#1068](https://github.com/Automattic/newspack-workspace/issues/1068)) ([1aeee39](https://github.com/Automattic/newspack-workspace/commit/1aeee39e093e23144ab3ee28b2ef99bf680d33d8))
+
+## republication-tracker-tool [2.9.2](https://github.com/Automattic/newspack-workspace/compare/republication-tracker-tool@2.9.1...republication-tracker-tool@2.9.2) (2026-09-14)
+
+
+### Performance Improvements
+
+* **rtt:** skip the referrer title fetch when there is no referrer (NPPM-2981) ([#988](https://github.com/Automattic/newspack-workspace/issues/988)) ([3199175](https://github.com/Automattic/newspack-workspace/commit/3199175906bfc7f108e2e12697ab5e652c5f9cba))
+
 ## republication-tracker-tool [2.9.1](https://github.com/Automattic/newspack-workspace/compare/republication-tracker-tool@2.9.0...republication-tracker-tool@2.9.1) (2026-08-18)
 
 

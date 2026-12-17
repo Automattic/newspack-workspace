@@ -17,6 +17,69 @@ defined( 'ABSPATH' ) || exit;
 class WooCommerce_Products {
 
 	const DONATION_FLAG_META_KEY = '_newspack_is_donation';
+
+	/**
+	 * Product statuses that access rules and segment pickers treat as current. Private
+	 * counts: sites moving from Woo Memberships keep readers on legacy products they have
+	 * hidden from the storefront, and those products still have to be selectable by name.
+	 * `get_product_label_with_status()` marks every status but published in picker labels,
+	 * and marks the statuses outside this list by their status alone.
+	 */
+	const ELIGIBLE_PRODUCT_STATUSES = [ 'publish', 'private' ];
+
+	/**
+	 * Label a product for a picker, marking any status other than published. An eligible
+	 * status reads "All Access [status: Private]"; any other reads "All Access [draft]". The
+	 * status reads as WordPress admin names it ("scheduled" rather than `future`), in the
+	 * viewer's admin language.
+	 *
+	 * The unpublished markers are this plugin's own strings rather than core's status labels,
+	 * so a translator decides their case: a language that capitalizes nouns needs a
+	 * capitalized marker. A status without its own marker falls back to core's label as it is.
+	 *
+	 * The private marker tells a hidden legacy tier apart from a current product of the same
+	 * name. The unpublished marker keeps a saved product's name visible after it is drafted,
+	 * scheduled or trashed, rather than falling back to a generic "deleted" or "not listed"
+	 * stand-in. It names the status without calling it an error: subscriptions to an
+	 * unpublished product still grant access.
+	 *
+	 * @param string $name   The product name.
+	 * @param string $status The product's post status.
+	 *
+	 * @return string The label.
+	 */
+	public static function get_product_label_with_status( $name, $status ) {
+		if ( 'publish' === $status ) {
+			return $name;
+		}
+		$status_object = \get_post_status_object( $status );
+		$status_label  = $status_object ? $status_object->label : $status;
+		if ( in_array( $status, self::ELIGIBLE_PRODUCT_STATUSES, true ) ) {
+			return sprintf(
+				/* translators: 1: product name, 2: post status label, e.g. "Private". */
+				__( '%1$s [status: %2$s]', 'newspack-plugin' ),
+				$name,
+				$status_label
+			);
+		}
+		$unpublished_markers = [
+			/* translators: Marks a product saved as a draft in a product picker, e.g. "All Access [draft]". The Access Control picker notice quotes it; keep the two in step. */
+			'draft'   => _x( 'draft', 'product status marker', 'newspack-plugin' ),
+			/* translators: Marks a product pending review in a product picker, e.g. "All Access [pending]". The Access Control picker notice quotes it; keep the two in step. */
+			'pending' => _x( 'pending', 'product status marker', 'newspack-plugin' ),
+			/* translators: Marks a product scheduled to publish in a product picker, e.g. "All Access [scheduled]". The Access Control picker notice quotes it; keep the two in step. */
+			'future'  => _x( 'scheduled', 'product status marker', 'newspack-plugin' ),
+			/* translators: Marks a trashed product in a product picker, e.g. "All Access [trash]". The Access Control picker notice quotes it; keep the two in step. */
+			'trash'   => _x( 'trash', 'product status marker', 'newspack-plugin' ),
+		];
+		return sprintf(
+			/* translators: 1: product name, 2: product status marker, e.g. "draft" or "trash". */
+			_x( '%1$s [%2$s]', 'product label with status marker', 'newspack-plugin' ),
+			$name,
+			$unpublished_markers[ $status ] ?? $status_label
+		);
+	}
+
 	/**
 	 * Initialize.
 	 *
@@ -76,7 +139,7 @@ class WooCommerce_Products {
 				'id'            => self::DONATION_FLAG_META_KEY,
 				'wrapper_class' => '',
 				'label'         => __( 'Donation product', 'newspack-plugin' ),
-				'description'   => __( 'Flag this product as a donation. Donation products use donation-specific checkout, reporting, and reader activation behaviors. For variable products, set on the parent and all variations inherit.', 'newspack-plugin' ),
+				'description'   => __( 'Flag this product as a donation. Donation products use donation-specific checkout, reporting, and Audience Management behaviors. For variable products, set on the parent and all variations inherit.', 'newspack-plugin' ),
 				'default'       => 'no',
 				'product_types' => [ 'simple', 'subscription', 'grouped', 'variable', 'variable-subscription' ],
 				'type'          => 'boolean',
@@ -103,6 +166,96 @@ class WooCommerce_Products {
 		 * @param array $custom_product_pricing_options Keyed array of custom product pricing options.
 		 */
 		return apply_filters( 'newspack_custom_product_pricing_options', [] );
+	}
+
+	/**
+	 * Get a number option's value, never below the minimum its field declares.
+	 *
+	 * The browser won't submit the product form while a number field sits below its `min`,
+	 * even when the field is hidden and the publisher can't see or fix it. The group seat
+	 * minimum is hidden that way on every product not priced per seat. A blank value takes
+	 * the option's default.
+	 *
+	 * An option with a `legacy_min` keeps a stored value between that and its minimum, so
+	 * raising a minimum never rewrites what an existing product already sells. It holds
+	 * only while the value is left as stored, and only for a product the option's
+	 * `keeps_legacy` callback accepts; anything else meets the current minimum.
+	 *
+	 * @param mixed $value         The stored or submitted value.
+	 * @param array $option_config The option's config.
+	 * @param mixed $stored        The value the product already stores, when it may be kept. Null otherwise.
+	 *
+	 * @return int The value, no lower than the field's minimum unless it is the stored legacy value.
+	 */
+	private static function get_number_option_value( $value, $option_config, $stored = null ) {
+		if ( null === $value || '' === $value ) {
+			$value = $option_config['default'] ?? 0;
+		}
+		$value = intval( $value );
+		if ( ! isset( $option_config['custom_attributes']['min'] ) ) {
+			return $value;
+		}
+		$min    = intval( $option_config['custom_attributes']['min'] );
+		$legacy = self::get_legacy_number_value( $option_config, $stored );
+		if ( null !== $legacy && ( $value === $legacy || $value === intval( $stored ) ) ) {
+			return $legacy;
+		}
+		return max( $min, $value );
+	}
+
+	/**
+	 * A stored number below its field's minimum that the field still accepts, because the
+	 * option declares a `legacy_min` it meets. Null when there is no such value.
+	 *
+	 * @param array $option_config The option's config.
+	 * @param mixed $stored        The value the product already stores.
+	 *
+	 * @return int|null
+	 */
+	private static function get_legacy_number_value( $option_config, $stored ) {
+		if ( ! isset( $option_config['legacy_min'], $option_config['custom_attributes']['min'] ) || null === $stored || '' === $stored ) {
+			return null;
+		}
+		$stored = max( intval( $option_config['legacy_min'] ), intval( $stored ) );
+		return $stored < intval( $option_config['custom_attributes']['min'] ) ? $stored : null;
+	}
+
+	/**
+	 * The stored value of a number option that may be kept below its minimum, or null
+	 * when the option has no `legacy_min` or its `keeps_legacy` callback turns the
+	 * product down. Read before a save writes anything, so the callback sees the
+	 * product as it was stored, not as the form is changing it.
+	 *
+	 * @param array       $option_config The option's config.
+	 * @param \WC_Product $product       The product or variation.
+	 *
+	 * @return mixed The stored value, or null.
+	 */
+	private static function get_keepable_stored_value( $option_config, $product ) {
+		if ( ! isset( $option_config['legacy_min'] ) || ! $product ) {
+			return null;
+		}
+		if ( isset( $option_config['keeps_legacy'] ) && ( ! is_callable( $option_config['keeps_legacy'] ) || ! call_user_func( $option_config['keeps_legacy'], $product ) ) ) {
+			return null;
+		}
+		return $product->get_meta( $option_config['id'] );
+	}
+
+	/**
+	 * Lower a number field's minimum to the legacy value it shows, so the browser still
+	 * submits the form with it.
+	 *
+	 * @param array $option_config The option's config, with its `value` set.
+	 * @param mixed $stored        The value the product already stores.
+	 *
+	 * @return array The config.
+	 */
+	private static function allow_legacy_number_value( $option_config, $stored ) {
+		$legacy = self::get_legacy_number_value( $option_config, $stored );
+		if ( null !== $legacy && intval( $option_config['value'] ) === $legacy ) {
+			$option_config['custom_attributes']['min'] = $legacy;
+		}
+		return $option_config;
 	}
 
 	/**
@@ -234,6 +387,11 @@ class WooCommerce_Products {
 				continue;
 			}
 			$option_type = $option_config['type'];
+			if ( $option_type === 'number' ) {
+				$stored                 = self::get_keepable_stored_value( $option_config, $product );
+				$option_config['value'] = self::get_number_option_value( $product->get_meta( $option_config['id'] ), $option_config, $stored );
+				$option_config          = self::allow_legacy_number_value( $option_config, $stored );
+			}
 			if ( $option_type === 'select' && isset( $option_config['options'] ) ) {
 				\woocommerce_wp_select( $option_config );
 			}
@@ -267,6 +425,11 @@ class WooCommerce_Products {
 			$option_config['value'] = isset( $variation_data[ $option_id ][0] ) ? $variation_data[ $option_id ][0] : null;
 			$option_config['id']    = $option_id . '_' . $loop;
 			$option_config['name']  = $option_id . '[' . $loop . ']';
+			if ( $option_type === 'number' ) {
+				$stored                 = self::get_keepable_stored_value( array_merge( $option_config, [ 'id' => $option_id ] ), $variation );
+				$option_config['value'] = self::get_number_option_value( $option_config['value'], $option_config, $stored );
+				$option_config          = self::allow_legacy_number_value( $option_config, $stored );
+			}
 
 			// Add form-row class for variations.
 			$option_config['wrapper_class'] = isset( $option_config['wrapper_class'] ) ? $option_config['wrapper_class'] . ' form-row' : 'form-row';
@@ -306,6 +469,7 @@ class WooCommerce_Products {
 		$product_type = ! empty( $_POST['product-type'] ) ? sanitize_title( wp_unslash( $_POST['product-type'] ) ) : $product->get_type(); // phpcs:ignore WordPress.Security.NonceVerification.Missing
 
 		$custom_options = array_merge( self::get_custom_options(), self::get_custom_product_pricing_options() );
+		$keepable       = array_map( fn( $option_config ) => self::get_keepable_stored_value( $option_config, $product ), $custom_options );
 		foreach ( $custom_options as $option_key => $option_config ) {
 			if ( isset( $option_config['product_types'] ) && ! in_array( $product_type, $option_config['product_types'], true ) ) {
 				continue;
@@ -316,7 +480,7 @@ class WooCommerce_Products {
 			if ( $value_type === 'boolean' ) {
 				$option_value = isset( $_POST[ $meta_key ] ) ? \wc_bool_to_string( true ) : \wc_bool_to_string( false ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			} elseif ( $value_type === 'number' ) {
-				$option_value = isset( $_POST[ $meta_key ] ) ? intval( $_POST[ $meta_key ] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+				$option_value = self::get_number_option_value( isset( $_POST[ $meta_key ] ) ? sanitize_text_field( wp_unslash( $_POST[ $meta_key ] ) ) : null, $option_config, $keepable[ $option_key ] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			} else {
 				$option_value = isset( $_POST[ $meta_key ] ) ? sanitize_text_field( $_POST[ $meta_key ] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			}
@@ -344,6 +508,7 @@ class WooCommerce_Products {
 		}
 
 		$custom_options = array_merge( self::get_custom_options(), self::get_custom_product_pricing_options() );
+		$keepable       = array_map( fn( $option_config ) => self::get_keepable_stored_value( $option_config, $variation ), $custom_options );
 		foreach ( $custom_options as $option_key => $option_config ) {
 			if ( isset( $option_config['product_types'] ) && ! in_array( $variation->get_type(), $option_config['product_types'], true ) ) {
 				continue;
@@ -354,7 +519,7 @@ class WooCommerce_Products {
 			if ( $value_type === 'boolean' ) {
 				$option_value = isset( $_POST[ $meta_key ][ $i ] ) && ( $_POST[ $meta_key ][ $i ] === 'yes' || $_POST[ $meta_key ][ $i ] === 'on' ) ? \wc_bool_to_string( true ) : \wc_bool_to_string( false ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			} elseif ( $value_type === 'number' ) {
-				$option_value = isset( $_POST[ $meta_key ][ $i ] ) ? intval( $_POST[ $meta_key ][ $i ] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+				$option_value = self::get_number_option_value( isset( $_POST[ $meta_key ][ $i ] ) ? sanitize_text_field( wp_unslash( $_POST[ $meta_key ][ $i ] ) ) : null, $option_config, $keepable[ $option_key ] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			} else {
 				$option_value = isset( $_POST[ $meta_key ][ $i ] ) ? sanitize_text_field( $_POST[ $meta_key ][ $i ] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			}

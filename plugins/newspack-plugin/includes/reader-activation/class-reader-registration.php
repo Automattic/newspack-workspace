@@ -127,7 +127,55 @@ final class Reader_Registration {
 	}
 
 	/**
-	 * Whether a user meta key is reserved and therefore not caller-writable.
+	 * Get the user meta keys a registration request may set for an integration.
+	 *
+	 * Registration metadata is written to these keys and no others. An Integration
+	 * subclass declares them in get_registration_meta_keys(); an integration
+	 * registered only through `newspack_frontend_registration_integrations` has no
+	 * class to declare them on and uses the filter below.
+	 *
+	 * @param string $integration_id Integration ID.
+	 * @return string[] Sanitized meta keys, none of them reserved.
+	 */
+	public static function get_frontend_registration_meta_keys( string $integration_id ): array {
+		$integration = Integrations::get_integration( $integration_id );
+		// The condition the endpoint uses to run the class's validator, so a
+		// declaration never covers a request that validator did not check.
+		$keys = $integration && $integration->supports_frontend_registration() ? $integration->get_registration_meta_keys() : [];
+
+		/**
+		 * Filters the user meta keys a registration request may set for an integration.
+		 *
+		 * The endpoint takes requests from visitors with no account, and whoever
+		 * sends the request chooses the value. Declare only keys whose value
+		 * nothing reads as verified.
+		 *
+		 * @param string[] $keys           Declared meta keys.
+		 * @param string   $integration_id Integration ID.
+		 */
+		$keys = \apply_filters( 'newspack_frontend_registration_meta_keys', $keys, $integration_id );
+		if ( ! is_array( $keys ) ) {
+			return [];
+		}
+
+		$declared_keys = [];
+		foreach ( $keys as $key ) {
+			if ( ! is_string( $key ) ) {
+				continue;
+			}
+			// Request keys go through sanitize_key() too, so both sides compare alike.
+			$key = \sanitize_key( $key );
+			if ( ! self::is_reserved_meta_key( $key ) ) {
+				$declared_keys[] = $key;
+			}
+		}
+
+		return array_values( array_unique( $declared_keys ) );
+	}
+
+	/**
+	 * Whether a user meta key is reserved, so that no integration can declare it
+	 * as registration metadata.
 	 *
 	 * Covers Newspack reader state and reader data, the identifiers other systems
 	 * resolve records against, and WordPress account state. Other code trusts these
@@ -369,7 +417,15 @@ final class Reader_Registration {
 			$attempts = \wp_cache_incr( $cache_key, 1, $cache_group );
 		} else {
 			$attempts = (int) \get_transient( $cache_key );
-			\set_transient( $cache_key, $attempts + 1, HOUR_IN_SECONDS );
+			// Stop rewriting the counter once it has recorded the crossing: a
+			// sustained flood settles into read-only rejections instead of a
+			// wp_options write per request, and the hour window stops rolling
+			// forward with each hit. The object-cache incr above stays
+			// unconditional — it is atomic, and a guarded read-then-incr would
+			// reintroduce the race it avoids.
+			if ( $attempts <= $limit ) {
+				\set_transient( $cache_key, $attempts + 1, HOUR_IN_SECONDS );
+			}
 			$attempts++;
 		}
 
@@ -420,14 +476,26 @@ final class Reader_Registration {
 	 * REST API handler for frontend integration reader registration.
 	 *
 	 * Validation sequence:
-	 * 1. Already logged in — return current reader data
+	 * 1. Integration ID is registered
 	 * 2. Reader Activation is enabled
-	 * 3. Integration ID is registered
-	 * 4. Integration key matches HMAC
-	 * 5. Honeypot field is empty
-	 * 6. Per-IP rate limit
-	 * 7. reCAPTCHA (when configured)
+	 * 3. Honeypot field is empty
+	 * 4. Per-IP rate limit
+	 * 5. Integration key matches HMAC
+	 * 6. reCAPTCHA (when configured)
+	 * 7. Already logged in — return current reader data
 	 * 8. Email is valid
+	 *
+	 * The rate limit sits ahead of the key check because
+	 * Integration::validate_registration_request() is an extension point that
+	 * may make outbound API calls, so an unauthenticated flood must be bounded
+	 * before it reaches one. The key check sits ahead of reCAPTCHA to keep
+	 * garbage-key requests away from the siteverify roundtrip; the trade — a
+	 * token-less caller can still reach an integration's validator — stays
+	 * bounded by the same rate limit. The logged-in branch sits behind every
+	 * gate so a session cannot be used to skip them; that includes the
+	 * integration's own validator, which must not treat `npe` or any other
+	 * caller-supplied field as a session check — on this path they are
+	 * unrelated to the logged-in user.
 	 *
 	 * @param \WP_REST_Request $request Request object.
 	 * @return \WP_REST_Response|\WP_Error
@@ -448,61 +516,16 @@ final class Reader_Registration {
 			);
 		}
 
-		// Step 2: If caller is already logged in, return current reader data.
-		// This makes the API idempotent — integrations don't need to check
-		// authentication state before calling register().
-		if ( \is_user_logged_in() ) {
-			$current_user = \wp_get_current_user();
-
-			/**
-			 * Action triggered when a logged-in user attempts to register via the frontend registration endpoint.
-			 *
-			 * Integrations can hook into this action to handle cases where an existing user attempts to register again via the frontend registration flow. For example, an integration might want to link the existing user account to the integration or log this event for analytics purposes.
-			 *
-			 * @param \WP_User         $current_user         The currently logged-in user.
-			 * @param \WP_REST_Request $request              The original registration request.
-			 * @param Integration|null $integration_instance The integration instance associated with the registration attempt, or null if the integration was registered via filter only.
-			 */
-			do_action( 'newspack_frontend_registration_existing_user', $current_user, $request, $integration_instance );
-
-			return new \WP_REST_Response(
-				[
-					'success' => true,
-					'status'  => 'existing',
-					'email'   => $current_user->user_email,
-				],
-				200
-			);
-		}
-
-		// Step 3: Check RAS is enabled.
+		// Step 2: Check RAS is enabled.
 		if ( ! Reader_Activation::is_enabled() ) {
 			return new \WP_Error(
 				'reader_activation_disabled',
-				__( 'Reader Activation is not enabled.', 'newspack-plugin' ),
+				__( 'Audience Management is not enabled.', 'newspack-plugin' ),
 				[ 'status' => 403 ]
 			);
 		}
 
-		// Step 4: Validate integration key.
-		$integration_key = $request->get_param( 'integration_key' );
-		if ( $integration_instance && $integration_instance->supports_frontend_registration() ) {
-			$key_valid = $integration_instance->validate_registration_request( $integration_key, $request );
-		} else {
-			// Fallback for filter-only registrations.
-			$expected_key = self::get_frontend_registration_key( $integration_id );
-			$key_valid    = hash_equals( $expected_key, $integration_key );
-		}
-		if ( ! $key_valid ) {
-			Logger::log( 'Frontend registration rejected: invalid key for integration "' . $integration_id . '"' );
-			return new \WP_Error(
-				'invalid_integration_key',
-				__( 'Invalid integration key.', 'newspack-plugin' ),
-				[ 'status' => 403 ]
-			);
-		}
-
-		// Step 5: Honeypot — the `email` field must be empty. Real email is in `npe`.
+		// Step 3: Honeypot — the `email` field must be empty. Real email is in `npe`.
 		$honeypot = $request->get_param( 'email' );
 		if ( ! empty( $honeypot ) ) {
 			// Return fake success to avoid revealing the honeypot to bots.
@@ -518,11 +541,18 @@ final class Reader_Registration {
 			);
 		}
 
-		// Step 6: Per-IP rate limit. Checked before reCAPTCHA to avoid
-		// triggering external verification calls for rate-limited IPs.
+		// Step 4: Per-IP rate limit. Ahead of the integration key check and
+		// reCAPTCHA so a rate-limited IP can drive neither an integration's
+		// validator nor the siteverify call.
 		// Integration-backed registrations count in a per-integration bucket
 		// (sized via the newspack_frontend_registration_rate_limit filter);
 		// filter-only registrations keep the shared 'registration' bucket.
+		// A request naming an integration counts against that integration's
+		// bucket before its key is validated. Buckets are per-IP where the host
+		// reports real client IPs (see the REMOTE_ADDR note in
+		// check_registration_rate_limit()); behind a shared proxy or egress
+		// address the budget is shared across its users, logged-in callers
+		// included.
 		$bucket     = $integration_instance && $integration_instance->supports_frontend_registration()
 			? self::get_rate_limit_bucket_for( $integration_id )
 			: 'registration';
@@ -531,7 +561,36 @@ final class Reader_Registration {
 			return $rate_check;
 		}
 
-		// Step 7: reCAPTCHA (when configured).
+		// Step 5: Validate integration key.
+		$integration_key = $request->get_param( 'integration_key' );
+		if ( $integration_instance && $integration_instance->supports_frontend_registration() ) {
+			$key_valid = $integration_instance->validate_registration_request( $integration_key, $request );
+		} else {
+			// Fallback for filter-only registrations.
+			$expected_key = self::get_frontend_registration_key( $integration_id );
+			$key_valid    = hash_equals( $expected_key, $integration_key );
+		}
+		if ( ! $key_valid ) {
+			Logger::log( 'Frontend registration rejected: invalid key for integration "' . $integration_id . '"' );
+			// The clients on this path treat a key rejection as final, so this
+			// remote entry is the only operator-visible signal when keys fail
+			// site-wide (a rotated key, a cached page emitting a stale one).
+			// Per-request, but bounded by the rate limit above. A
+			// visitor-triggered condition, so 'debug' (logstash only), not 'error'.
+			Logger::newspack_log(
+				'newspack_frontend_registration_invalid_key',
+				'Frontend registration rejected: invalid integration key.',
+				[ 'integration_id' => $integration_id ],
+				'debug'
+			);
+			return new \WP_Error(
+				'invalid_integration_key',
+				__( 'Invalid integration key.', 'newspack-plugin' ),
+				[ 'status' => 403 ]
+			);
+		}
+
+		// Step 6: reCAPTCHA (when configured).
 		$recaptcha_token = $request->get_param( 'g-recaptcha-response' );
 		$should_verify   = \apply_filters( 'newspack_recaptcha_verify_captcha', Recaptcha::can_use_captcha(), '', 'integration_registration' );
 		if ( $should_verify ) {
@@ -550,6 +609,38 @@ final class Reader_Registration {
 					[ 'status' => 403 ]
 				);
 			}
+		}
+
+		// Step 7: If caller is already logged in, return current reader data.
+		// This makes the API idempotent — integrations don't need to check
+		// authentication state before calling register().
+		if ( \is_user_logged_in() ) {
+			$current_user = \wp_get_current_user();
+
+			/**
+			 * Action triggered when a logged-in user attempts to register via the frontend registration endpoint.
+			 *
+			 * Integrations can hook into this action to handle cases where an existing user attempts to register again via the frontend registration flow. For example, an integration might want to link the existing user account to the integration or log this event for analytics purposes.
+			 *
+			 * Fires only for requests that passed every endpoint gate — including
+			 * the integration's own validate_registration_request() — per the
+			 * validation sequence documented on api_frontend_register_reader().
+			 * A request rejected by any gate never reaches this action.
+			 *
+			 * @param \WP_User                                     $current_user         The currently logged-in user.
+			 * @param \WP_REST_Request                             $request              The original registration request.
+			 * @param \Newspack\Reader_Activation\Integration|null $integration_instance The integration instance associated with the registration attempt, or null if the integration was registered via filter only.
+			 */
+			do_action( 'newspack_frontend_registration_existing_user', $current_user, $request, $integration_instance );
+
+			return new \WP_REST_Response(
+				[
+					'success' => true,
+					'status'  => 'existing',
+					'email'   => $current_user->user_email,
+				],
+				200
+			);
 		}
 
 		// Step 8: Validate email.
@@ -637,12 +728,17 @@ final class Reader_Registration {
 			);
 		}
 
-		// Save arbitrary user metadata, skipping keys other code trusts.
+		// Save the metadata keys the integration declared. Any other user meta key
+		// may be one another plugin reads as proof of something, so the rest is
+		// skipped rather than checked against a list of known ones.
 		$user_metadata = $request->get_param( 'metadata' );
+		$declared_keys = self::get_frontend_registration_meta_keys( $integration_id );
 		$skipped_keys  = [];
-		if ( ! empty( $user_metadata ) ) {
+		if ( ! empty( $user_metadata ) && is_array( $user_metadata ) ) {
 			foreach ( $user_metadata as $meta_key => $meta_value ) {
-				if ( self::is_reserved_meta_key( $meta_key ) ) {
+				// An all-digit key arrives as an int.
+				$meta_key = (string) $meta_key;
+				if ( ! in_array( $meta_key, $declared_keys, true ) ) {
 					$skipped_keys[] = $meta_key;
 					continue;
 				}
@@ -650,18 +746,43 @@ final class Reader_Registration {
 			}
 		}
 
-		if ( ! empty( $skipped_keys ) ) {
-			// Once per request, not per key: the caller controls how many it sends.
-			// newspack_log() fires regardless of NEWSPACK_LOG_LEVEL.
+		// Each log fires once per request and takes a bounded slice of the keys: the
+		// caller controls how many it sends and how long each one is.
+		// newspack_log() fires regardless of NEWSPACK_LOG_LEVEL.
+		$reserved_keys   = array_values( array_filter( $skipped_keys, [ __CLASS__, 'is_reserved_meta_key' ] ) );
+		$undeclared_keys = array_values( array_diff( $skipped_keys, $reserved_keys ) );
+		$loggable_keys   = static function ( array $keys ): array {
+			return array_map(
+				static function ( string $key ): string {
+					return substr( $key, 0, 64 );
+				},
+				array_slice( $keys, 0, 20 )
+			);
+		};
+		if ( ! empty( $reserved_keys ) ) {
 			Logger::newspack_log(
 				'newspack_frontend_registration_reserved_metadata',
 				'Frontend registration skipped reserved metadata keys.',
 				[
 					'integration_id' => $integration_id,
-					'count'          => count( $skipped_keys ),
-					'keys'           => array_slice( $skipped_keys, 0, 20 ),
+					'count'          => count( $reserved_keys ),
+					'keys'           => $loggable_keys( $reserved_keys ),
 				],
 				'warning'
+			);
+		}
+		if ( ! empty( $undeclared_keys ) ) {
+			// An integration that sends a key it has yet to declare does this on
+			// every registration, so 'debug' (logstash only), not 'warning'.
+			Logger::newspack_log(
+				'newspack_frontend_registration_undeclared_metadata',
+				'Frontend registration skipped metadata keys the integration does not declare.',
+				[
+					'integration_id' => $integration_id,
+					'count'          => count( $undeclared_keys ),
+					'keys'           => $loggable_keys( $undeclared_keys ),
+				],
+				'debug'
 			);
 		}
 
@@ -671,17 +792,10 @@ final class Reader_Registration {
 			'email'   => $email,
 		];
 
-		// Always present, so callers need no isset() guard. Prefixed account keys are
-		// logged but not echoed: only the matching one comes back, which would
-		// disclose the table prefix.
-		$response_data['skipped_metadata_keys'] = array_values(
-			array_filter(
-				$skipped_keys,
-				function ( $key ) {
-					return ! self::is_prefixed_account_key( \sanitize_key( \wp_unslash( (string) $key ) ) );
-				}
-			)
-		);
+		// Always present, so callers need no isset() guard. Every skipped key comes
+		// back, reserved or not. Leaving out the reserved ones would tell the caller
+		// which keys this site treats differently, its table prefix among them.
+		$response_data['skipped_metadata_keys'] = $skipped_keys;
 
 		// Surface verification state so integration callers (via window.newspackReaderActivation.register())
 		// can opt into the post-registration verification modal when their UX warrants it. Callers that

@@ -6,9 +6,12 @@
  */
 
 use Newspack\Subscriptions_CSV_Exporter;
+use Newspack\Group_Subscription;
+use Newspack\Group_Subscription_Invite;
 use Newspack\Group_Subscription_Settings;
 
 require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
+require_once dirname( __DIR__, 2 ) . '/mocks/wcs-gifting-mock.php';
 require_once dirname( __DIR__, 3 ) . '/includes/export/class-subscriptions-csv-exporter.php';
 
 /**
@@ -24,14 +27,16 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 	 */
 	public function set_up() {
 		parent::set_up();
-		global $subscriptions_database, $wcs_mock_subscription_search_results, $wcs_mock_hpos_enabled, $wcs_mock_orders_with_meta_query_args, $wcs_mock_orders_with_meta_query_result;
+		global $subscriptions_database, $products_database, $wcs_mock_subscription_search_results, $wcs_mock_hpos_enabled, $wcs_mock_orders_with_meta_query_args, $wcs_mock_orders_with_meta_query_result;
 		$subscriptions_database                 = [];
+		$products_database                      = [];
 		$wcs_mock_subscription_search_results   = [];
 		$wcs_mock_hpos_enabled                  = false;
 		$wcs_mock_orders_with_meta_query_args   = null;
 		unset( $GLOBALS['wcs_mock_orders_with_meta_query_result'] );
 		WCS_Customer_Store::$mock_user_subscription_ids = [];
 		delete_transient( Group_Subscription_Settings::GROUP_SUBSCRIPTION_IDS_TRANSIENT );
+		WCS_Gifting::$recipients = [];
 	}
 
 	/**
@@ -39,6 +44,7 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		newspack_test_remove_export_files();
+		WCS_Gifting::$recipients = [];
 		parent::tear_down();
 	}
 
@@ -107,6 +113,76 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 				$overrides
 			)
 		);
+	}
+
+	/**
+	 * Product Names shows each product's current name (a variation's own
+	 * title for a variation), not the name saved on the order. A deleted
+	 * variation keeps its product's name in front of the saved one, and only
+	 * a product that no longer exists keeps the saved name alone.
+	 */
+	public function test_row_data_product_names_are_current_full_names() {
+		wc_create_mock_product(
+			[
+				'id'   => 31,
+				'name' => 'Newsroom Pro - Monthly',
+			]
+		);
+		wc_create_mock_product(
+			[
+				'id'   => 33,
+				'name' => 'Special Offers - Climate Campaign Annual Special Offer',
+			]
+		);
+		$variation_saved_as_its_attribute = new WC_Order_Item_Product(
+			[
+				'name'         => 'Monthly',
+				'product_id'   => 30,
+				'variation_id' => 31,
+				'quantity'     => 1,
+			]
+		);
+		$product_renamed_since_purchase   = new WC_Order_Item_Product(
+			[
+				'name'       => 'Climate Campaign Annual Special Offer',
+				'product_id' => 33,
+				'quantity'   => 1,
+			]
+		);
+		wc_create_mock_product(
+			[
+				'id'   => 40,
+				'name' => 'Newsroom Pro',
+				'type' => 'variable-subscription',
+			]
+		);
+		// WooCommerce drops the variation ID of an item whose variation was deleted.
+		$deleted_variation                = new WC_Order_Item_Product(
+			[
+				'name'       => 'Annual',
+				'product_id' => 40,
+				'quantity'   => 1,
+			]
+		);
+		$deleted_variation_saved_in_full  = new WC_Order_Item_Product(
+			[
+				'name'       => 'Newsroom Pro - Monthly',
+				'product_id' => 40,
+				'quantity'   => 1,
+			]
+		);
+		$deleted_product                  = new WC_Order_Item_Product(
+			[
+				'name'       => 'Retired Plan',
+				'product_id' => 34,
+				'quantity'   => 1,
+			]
+		);
+		$subscription = $this->create_full_subscription( [ 'items' => [ $variation_saved_as_its_attribute, $product_renamed_since_purchase, $deleted_variation, $deleted_variation_saved_in_full, $deleted_product ] ] );
+
+		$row = ( new Subscriptions_CSV_Exporter() )->get_row_data( $subscription );
+
+		$this->assertSame( 'Newsroom Pro - Monthly, Special Offers - Climate Campaign Annual Special Offer, Newsroom Pro - Annual, Newsroom Pro - Monthly, Retired Plan', $row['product_names'] );
 	}
 
 	/**
@@ -199,6 +275,27 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 		$this->assertSame( '', $row['customer_last_name'] );
 		$this->assertSame( 'jane@example.com', $row['billing_email'] );
 		$this->assertSame( 'Jane', $row['billing_first_name'] );
+	}
+
+	/**
+	 * Last Active is WooCommerce's last-active record for the customer, in the
+	 * site's timezone and the export's date format, and empty for a customer
+	 * with no record.
+	 */
+	public function test_row_data_last_active() {
+		update_option( 'timezone_string', 'Pacific/Auckland' );
+		$customer_id  = $this->create_reader( 'visitor' );
+		$subscription = $this->create_full_subscription( [ 'customer_id' => $customer_id ] );
+		$exporter     = new Subscriptions_CSV_Exporter();
+
+		$this->assertSame( '', $exporter->get_row_data( $subscription )['last_active'] );
+
+		// The evening of the 14th in UTC is the morning of the 15th in Auckland.
+		update_user_meta( $customer_id, 'wc_last_active', (string) strtotime( '2026-07-14 21:30:00 UTC' ) );
+		$this->assertSame( '2026-07-15 09:30:00', $exporter->get_row_data( $subscription )['last_active'] );
+
+		$exporter->set_export_config( [ 'date_format' => 'd/m/Y' ] );
+		$this->assertSame( '15/07/2026', $exporter->get_row_data( $subscription )['last_active'] );
 	}
 
 	/**
@@ -649,5 +746,419 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 
 		$page_two->clear_pinned_total();
 		$this->assertFalse( get_transient( 'newspack_export_total_' . md5( $filename ) ) );
+	}
+
+	/**
+	 * The dialog's status selection supersedes the list's status tab, which
+	 * can only ever hold one status.
+	 */
+	public function test_build_query_args_statuses_supersede_the_status_tab() {
+		$args = Subscriptions_CSV_Exporter::build_query_args(
+			[ 'post_status' => 'wc-active' ],
+			'',
+			[ 'statuses' => [ 'wc-active', 'wc-on-hold' ] ]
+		);
+
+		$this->assertSame( [ 'wc-active', 'wc-on-hold' ], $args['status'] );
+	}
+
+	/**
+	 * The dialog's date range covers whole days and supersedes the list's
+	 * month filter, which is the same filter at coarser precision. Either
+	 * bound can be left open.
+	 */
+	public function test_build_query_args_date_range_supersedes_month() {
+		$args = Subscriptions_CSV_Exporter::build_query_args(
+			[ 'm' => '202605' ],
+			'',
+			[
+				'date_from' => '2026-01-01',
+				'date_to'   => '2026-03-31',
+			]
+		);
+		$this->assertSame( '2026-01-01...2026-03-31', $args['date_created'] );
+
+		$from_only = Subscriptions_CSV_Exporter::build_query_args( [], '', [ 'date_from' => '2026-01-01' ] );
+		$this->assertSame( '>=2026-01-01', $from_only['date_created'] );
+
+		$to_only = Subscriptions_CSV_Exporter::build_query_args( [], '', [ 'date_to' => '2026-03-31' ] );
+		$this->assertSame( '<=2026-03-31', $to_only['date_created'] );
+	}
+
+	/**
+	 * Clearing the dialog's status and date controls means "everything", not
+	 * "fall back to the status tab and month filter the list was showing".
+	 */
+	public function test_cleared_selection_beats_the_list_filters() {
+		$cleared = Subscriptions_CSV_Exporter::build_query_args(
+			[
+				'post_status' => 'wc-active',
+				'm'           => '202605',
+			],
+			'',
+			[ 'selection_submitted' => true ]
+		);
+
+		$this->assertSame( array_keys( wcs_get_subscription_statuses() ), $cleared['status'] );
+		$this->assertArrayNotHasKey( 'date_created', $cleared );
+	}
+
+	/**
+	 * A status tab the dialog has no checkbox for — Trash — keeps its filter:
+	 * nothing was shown for the admin to clear.
+	 */
+	public function test_cleared_selection_leaves_an_unrepresented_status_tab_alone() {
+		$args = Subscriptions_CSV_Exporter::build_query_args(
+			[ 'post_status' => 'trash' ],
+			'',
+			[ 'selection_submitted' => true ]
+		);
+
+		$this->assertSame( [ 'wc-trash' ], $args['status'] );
+	}
+
+	/**
+	 * Create a reader user for the per-member tests.
+	 *
+	 * @param string $login User login, also the email local part.
+	 * @return int User ID.
+	 */
+	private function create_reader( string $login ): int {
+		return self::factory()->user->create(
+			[
+				'user_login' => $login,
+				'user_email' => $login . '@example.test',
+				'first_name' => ucfirst( $login ),
+				'last_name'  => 'Reader',
+			]
+		);
+	}
+
+	/**
+	 * Run one per-member export page and return the exporter.
+	 *
+	 * @param int $limit Subscriptions per page.
+	 * @param int $page  Page number.
+	 * @return Subscriptions_CSV_Exporter The exporter, after writing the page.
+	 */
+	private function export_per_member_page( int $limit = 50, int $page = 1 ): Subscriptions_CSV_Exporter {
+		$exporter = new Subscriptions_CSV_Exporter();
+		$exporter->set_filename( 'newspack-subscriptions-export-per-member.csv' );
+		$exporter->set_export_config( [ 'per_member' => true ] );
+		$exporter->set_limit( $limit );
+		$exporter->set_page( $page );
+		$exporter->generate_file();
+		return $exporter;
+	}
+
+	/**
+	 * Per-member mode puts the reader columns first, Last Active among them,
+	 * and keeps every other subscription column after them, unchanged and in
+	 * order.
+	 */
+	public function test_per_member_columns_lead_with_the_reader() {
+		$default_columns = array_keys( ( new Subscriptions_CSV_Exporter() )->get_column_names() );
+
+		$exporter = new Subscriptions_CSV_Exporter();
+		$exporter->set_export_config( [ 'per_member' => true ] );
+
+		$this->assertSame(
+			array_merge(
+				[ 'member_id', 'member_username', 'member_email', 'member_first_name', 'member_last_name', 'last_active', 'access_through', 'group_name', 'member_since' ],
+				array_values( array_diff( $default_columns, [ 'last_active' ] ) )
+			),
+			array_keys( $exporter->get_column_names() )
+		);
+	}
+
+	/**
+	 * A non-group subscription is one owner row. A group subscription is its
+	 * owner's row followed by one row per member, each naming the group. An
+	 * invite nobody has accepted is not a member, so it gets no row.
+	 */
+	public function test_per_member_rows_expand_groups_into_their_members() {
+		$solo_owner = $this->create_reader( 'solo' );
+		$this->create_full_subscription(
+			[
+				'id'          => 1,
+				'customer_id' => $solo_owner,
+			]
+		);
+
+		$group_owner  = $this->create_reader( 'owner' );
+		$group        = $this->create_full_subscription(
+			[
+				'id'          => 2,
+				'customer_id' => $group_owner,
+			]
+		);
+		$group->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		$group->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', 'Metro Desk' );
+		$member_ids = [ $this->create_reader( 'amy' ), $this->create_reader( 'ben' ), $this->create_reader( 'cal' ) ];
+		foreach ( $member_ids as $member_id ) {
+			add_user_meta( $member_id, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $group->get_id() );
+		}
+		$this->assertNotWPError( Group_Subscription_Invite::generate_invite( $group, 'invitee@example.test', false ) );
+		// An owner whose account is gone has no access, so no row.
+		$deleted_owner = $this->create_reader( 'gone' );
+		wp_delete_user( $deleted_owner );
+		$this->create_full_subscription(
+			[
+				'id'          => 3,
+				'customer_id' => $deleted_owner,
+			]
+		);
+
+		$rows = $this->export_per_member_page()->get_prepared_row_data();
+
+		$this->assertSame(
+			[
+				[ $solo_owner, 'owner', '', 1 ],
+				[ $group_owner, 'owner', 'Metro Desk', 2 ],
+				[ $member_ids[0], 'group member', 'Metro Desk', 2 ],
+				[ $member_ids[1], 'group member', 'Metro Desk', 2 ],
+				[ $member_ids[2], 'group member', 'Metro Desk', 2 ],
+			],
+			array_map( fn( $row ) => [ $row['member_id'], $row['access_through'], $row['group_name'], $row['subscription_id'] ], $rows )
+		);
+		$this->assertSame( 'amy@example.test', $rows[2]['member_email'] );
+		$this->assertSame( 'amy', $rows[2]['member_username'] );
+		$this->assertSame( 'Amy', $rows[2]['member_first_name'] );
+		// The subscription's own columns still describe the subscription and its owner.
+		$this->assertSame( 'owner@example.test', $rows[2]['customer_email'] );
+		$this->assertNotContains( 'invitee@example.test', array_column( $rows, 'member_email' ) );
+	}
+
+	/**
+	 * Group Name is the name the group was given. A group without one gets an
+	 * empty cell, not the product name that other screens show in its place,
+	 * so the column never mixes group names with product names.
+	 */
+	public function test_per_member_unnamed_group_has_no_group_name() {
+		$unnamed_group_owner = $this->create_reader( 'unnamed' );
+		$unnamed_group       = $this->create_full_subscription(
+			[
+				'id'          => 1,
+				'customer_id' => $unnamed_group_owner,
+			]
+		);
+		$unnamed_group->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		$this->assertNotSame( '', Group_Subscription_Settings::get_subscription_settings( $unnamed_group )['name'] );
+
+		$rows = $this->export_per_member_page()->get_prepared_row_data();
+
+		$this->assertSame( [ [ $unnamed_group_owner, 'owner', '' ] ], array_map( fn( $row ) => [ $row['member_id'], $row['access_through'], $row['group_name'] ], $rows ) );
+	}
+
+	/**
+	 * Each per-member row carries its own reader's Last Active. A member with
+	 * no record gets an empty cell, not the owner's date.
+	 */
+	public function test_per_member_last_active_is_the_rows_reader() {
+		$owner = $this->create_reader( 'owner' );
+		$group = $this->create_full_subscription(
+			[
+				'id'          => 1,
+				'customer_id' => $owner,
+			]
+		);
+		$group->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		$visited = $this->create_reader( 'amy' );
+		$unseen  = $this->create_reader( 'ben' );
+		foreach ( [ $visited, $unseen ] as $member_id ) {
+			add_user_meta( $member_id, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $group->get_id() );
+		}
+		update_user_meta( $owner, 'wc_last_active', (string) strtotime( '2026-07-01 08:00:00 UTC' ) );
+		update_user_meta( $visited, 'wc_last_active', (string) strtotime( '2026-07-02 08:00:00 UTC' ) );
+
+		$rows = $this->export_per_member_page()->get_prepared_row_data();
+
+		$this->assertSame(
+			[
+				$owner   => '2026-07-01 08:00:00',
+				$visited => '2026-07-02 08:00:00',
+				$unseen  => '',
+			],
+			array_column( $rows, 'last_active', 'member_id' )
+		);
+	}
+
+	/**
+	 * Member Since is when the row's reader got access through the
+	 * subscription: when a group member joined the group, and the
+	 * subscription's start for its owner or gift recipient, both in UTC
+	 * whatever the site's time zone. A member with no recorded join date gets
+	 * an empty cell, not the subscription's start.
+	 */
+	public function test_per_member_member_since_is_when_the_reader_got_access() {
+		update_option( 'timezone_string', 'Pacific/Auckland' );
+		$owner = $this->create_reader( 'owner' );
+		$group = $this->create_full_subscription(
+			[
+				'id'          => 1,
+				'customer_id' => $owner,
+			]
+		);
+		$group->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		$joined    = $this->create_reader( 'amy' );
+		$no_record = $this->create_reader( 'ben' );
+		foreach ( [ $joined, $no_record ] as $member_id ) {
+			add_user_meta( $member_id, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $group->get_id() );
+		}
+		update_user_meta( $joined, Group_Subscription::get_member_joined_meta_key( $group->get_id() ), strtotime( '2026-03-04 05:06:07 UTC' ) );
+		$recipient = $this->create_reader( 'giftee' );
+		$this->create_full_subscription(
+			[
+				'id'          => 2,
+				'customer_id' => $this->create_reader( 'buyer' ),
+			]
+		);
+		WCS_Gifting::$recipients[2] = $recipient;
+
+		$rows = $this->export_per_member_page()->get_prepared_row_data();
+
+		$this->assertSame(
+			[
+				$owner     => '2026-01-15 10:00:00',
+				$joined    => '2026-03-04 05:06:07',
+				$no_record => '',
+				$recipient => '2026-01-15 10:00:00',
+			],
+			array_column( $rows, 'member_since', 'member_id' )
+		);
+
+		// The export's date format applies to Member Since like the other dates.
+		$exporter = new Subscriptions_CSV_Exporter();
+		$exporter->set_filename( 'newspack-subscriptions-export-per-member-dmy.csv' );
+		$exporter->set_export_config(
+			[
+				'per_member'  => true,
+				'date_format' => 'd/m/Y',
+			]
+		);
+		$exporter->generate_file();
+		$this->assertSame(
+			[ '15/01/2026', '04/03/2026' ],
+			array_slice( array_column( $exporter->get_prepared_row_data(), 'member_since' ), 0, 2 )
+		);
+	}
+
+	/**
+	 * A gift's row goes to its recipient, since the buyer has no access through it.
+	 * A gift with no recipient account (email only, or the account is gone) keeps
+	 * the buyer's owner row.
+	 */
+	public function test_per_member_gift_row_goes_to_its_recipient() {
+		$recipients = [
+			1 => $this->create_reader( 'giftee' ),
+			2 => 0,
+			3 => $this->create_reader( 'gone' ),
+		];
+		wp_delete_user( $recipients[3] );
+		foreach ( $recipients as $id => $recipient_id ) {
+			$this->create_full_subscription(
+				[
+					'id'          => $id,
+					'customer_id' => $this->create_reader( "buyer$id" ),
+				]
+			);
+			WCS_Gifting::$recipients[ $id ] = $recipient_id;
+		}
+
+		$rows = $this->export_per_member_page()->get_prepared_row_data();
+
+		$this->assertSame(
+			[
+				[ 'giftee@example.test', 'gift recipient', 'buyer1@example.test' ],
+				[ 'buyer2@example.test', 'owner', 'buyer2@example.test' ],
+				[ 'buyer3@example.test', 'owner', 'buyer3@example.test' ],
+			],
+			array_map( fn( $row ) => [ $row['member_email'], $row['access_through'], $row['customer_email'] ], $rows )
+		);
+	}
+
+	/**
+	 * A gift's recipient who is also a member of its group gets one row, as the recipient.
+	 */
+	public function test_per_member_gift_recipient_in_the_group_keeps_the_gift_row() {
+		$recipient_id = $this->create_reader( 'giftee' );
+		$group        = $this->create_full_subscription(
+			[
+				'id'          => 1,
+				'customer_id' => $this->create_reader( 'buyer' ),
+			]
+		);
+		$group->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		add_user_meta( $recipient_id, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $group->get_id() );
+		WCS_Gifting::$recipients[1] = $recipient_id;
+
+		$rows = $this->export_per_member_page()->get_prepared_row_data();
+
+		$this->assertSame( [ $recipient_id => 'gift recipient' ], array_column( $rows, 'access_through', 'member_id' ) );
+	}
+
+	/**
+	 * The batch cursor walks subscriptions, not rows: a page whose groups add
+	 * member rows must not count those rows as progress, or the run would
+	 * stop with later subscriptions never exported.
+	 */
+	public function test_per_member_progress_counts_subscriptions_not_rows() {
+		$group = $this->create_full_subscription(
+			[
+				'id'          => 1,
+				'customer_id' => $this->create_reader( 'owner' ),
+			]
+		);
+		$group->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		foreach ( [ 'amy', 'ben', 'cal' ] as $login ) {
+			add_user_meta( $this->create_reader( $login ), Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $group->get_id() );
+		}
+		for ( $i = 2; $i <= 3; $i++ ) {
+			$this->create_full_subscription(
+				[
+					'id'          => $i,
+					'customer_id' => $this->create_reader( 'solo' . $i ),
+				]
+			);
+		}
+
+		$page_one = $this->export_per_member_page( 2, 1 );
+		$this->assertCount( 5, $page_one->get_prepared_row_data(), 'The group owner, its three members and one more owner.' );
+		$this->assertSame( 2, $page_one->get_total_exported() );
+		$this->assertSame( 66, $page_one->get_percent_complete() );
+
+		// Drive the run the way both surfaces do: until 100%. Counting rows
+		// would report 100% after page 1 and leave subscription 3 out.
+		$page = 1;
+		do {
+			$exporter = $this->export_per_member_page( 2, $page++ );
+		} while ( $exporter->get_percent_complete() < 100 && $page <= 5 );
+		$subscription_id_column    = array_search( 'subscription_id', array_keys( $exporter->get_column_names() ), true );
+		$exported_subscription_ids = array_map(
+			fn( $line ) => (int) str_getcsv( $line )[ $subscription_id_column ],
+			array_filter( explode( "\n", file_get_contents( $exporter->get_export_file_path() ) ) ) // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+		);
+		$this->assertSame( [ 1, 1, 1, 1, 2, 3 ], $exported_subscription_ids );
+	}
+
+	/**
+	 * A per-member run can match subscriptions that yield no reader at all.
+	 * Its empty file is a correct result, not an unwritable uploads directory,
+	 * which is what an empty file means when rows were expected.
+	 */
+	public function test_per_member_run_with_no_readers_expects_no_rows() {
+		$deleted_owner = $this->create_reader( 'gone' );
+		wp_delete_user( $deleted_owner );
+		$this->create_full_subscription(
+			[
+				'id'          => 1,
+				'customer_id' => $deleted_owner,
+			]
+		);
+
+		$exporter = $this->export_per_member_page();
+
+		$this->assertSame( 100, $exporter->get_percent_complete() );
+		$this->assertFalse( $exporter->expects_written_rows() );
 	}
 }

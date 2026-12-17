@@ -48,6 +48,16 @@ class Content_Restriction_Control {
 	private static $term_descendants_map = [];
 
 	/**
+	 * Request-scoped cache of the gate covering the archive page being viewed,
+	 * keyed by user ID. Kept apart from the post-keyed maps above, so an archive
+	 * verdict can never be read back as a post's. Holds `null` for a reader the
+	 * archive is open to.
+	 *
+	 * @var array<int,array|null>
+	 */
+	private static $archive_gate_map = [];
+
+	/**
 	 * Post meta key for exempting a post from access control restrictions.
 	 *
 	 * @var string
@@ -71,6 +81,7 @@ class Content_Restriction_Control {
 		add_filter( 'newspack_post_has_restrictions', [ __CLASS__, 'post_has_restrictions' ], 10, 2 );
 		// Priority 20 so the fallback wins over the meta key's registered default.
 		add_filter( 'default_post_metadata', [ __CLASS__, 'filter_default_exemption_meta' ], 20, 4 );
+		add_filter( 'is_protected_meta', [ __CLASS__, 'protect_exemption_meta' ], 10, 3 );
 	}
 
 	/**
@@ -184,7 +195,48 @@ class Content_Restriction_Control {
 	}
 
 	/**
+	 * Get the post types whose archive page can be gated.
+	 *
+	 * Nothing is offered unless a plugin adds its post type with the
+	 * `newspack_content_gate_supported_archive_post_types` filter. Only registered
+	 * post types that have an archive page are kept.
+	 *
+	 * @return array[] List of `[ 'value' => post type slug, 'label' => name ]`.
+	 */
+	public static function get_available_archive_post_types() {
+		/**
+		 * Filters the post types whose archive page a content gate can restrict.
+		 *
+		 * The gate editor offers an archive page only once its post type can be ticked under
+		 * the Post types rule, so a post type has to be in get_available_post_types() too.
+		 *
+		 * @param string[] $post_types Post type slugs. Empty by default.
+		 */
+		$post_types = apply_filters( 'newspack_content_gate_supported_archive_post_types', [] );
+		$available  = [];
+		foreach ( is_array( $post_types ) ? $post_types : [] as $post_type ) {
+			if ( ! is_string( $post_type ) ) {
+				continue;
+			}
+			$object = \get_post_type_object( $post_type );
+			if ( ! $object || empty( $object->has_archive ) ) {
+				continue;
+			}
+			$available[] = [
+				'value' => $post_type,
+				'label' => $object->labels->name,
+			];
+		}
+		return $available;
+	}
+
+	/**
 	 * Get post gates.
+	 *
+	 * Returns the matching gates in Content_Gate::get_gates() priority order. Callers
+	 * rely on this order to find the gate that decides access (is_post_restricted(),
+	 * Site Kit attribution, the email verification prompt), so a change here that
+	 * reorders the list changes who gets in.
 	 *
 	 * @param int $post_id Optional post ID.
 	 *
@@ -320,6 +372,10 @@ class Content_Restriction_Control {
 			return in_array( $post_id, array_map( 'intval', $content_rule['value'] ), true );
 		}
 
+		if ( Content_Rules::PUBLISHED_AGE_RULE === $content_rule['slug'] ) {
+			return Content_Rules::post_matches_published_age( $content_rule['value'], $post_id );
+		}
+
 		$taxonomy = get_taxonomy( $content_rule['slug'] );
 		if ( ! $taxonomy ) {
 			return false;
@@ -350,12 +406,23 @@ class Content_Restriction_Control {
 	 * tree is walked at most once per term, even across many rules and posts (e.g.
 	 * the Premium Newsletters cron loop).
 	 *
+	 * Public because the gate migration has to decide coverage the same way this
+	 * evaluator decides access: a second expansion kept in step by hand would let the
+	 * two disagree about what a rule gates, and the migration would then merge, or
+	 * refuse to merge, on a reading the site never applies.
+	 *
+	 * The memo is request-scoped and nothing invalidates it on a term edit, which is
+	 * right for a web request and wrong for a process that outlives one. A caller that
+	 * changes the term hierarchy mid-run — an importer, a taxonomy remap — calls
+	 * {@see flush_term_descendants_memo()} before expanding again, or it will decide
+	 * access from the tree as it stood before its own edits.
+	 *
 	 * @param array        $term_ids Term IDs from a content rule's value (may be stored as strings).
 	 * @param \WP_Taxonomy $taxonomy Taxonomy object the term IDs belong to.
 	 *
 	 * @return int[] De-duplicated term IDs including descendants.
 	 */
-	private static function expand_hierarchical_terms( array $term_ids, \WP_Taxonomy $taxonomy ): array {
+	public static function expand_hierarchical_terms( array $term_ids, \WP_Taxonomy $taxonomy ): array {
 		$term_ids = array_map( 'intval', $term_ids );
 		if ( ! $taxonomy->hierarchical ) {
 			return $term_ids;
@@ -373,7 +440,29 @@ class Content_Restriction_Control {
 	}
 
 	/**
+	 * Discard the request-scoped descendant memo.
+	 *
+	 * {@see expand_hierarchical_terms()} is public, so the memo is reachable from
+	 * outside this class and has to be discardable from there too. In a web request
+	 * the term hierarchy does not change under the memo and this is never needed;
+	 * a long-lived CLI process that edits terms, and the test suite, are the callers.
+	 *
+	 * @return void
+	 */
+	public static function flush_term_descendants_memo() {
+		self::$term_descendants_map = [];
+	}
+
+	/**
 	 * Whether the post is restricted for the current user.
+	 *
+	 * Gates compose first-match: of the gates whose content rules match the post,
+	 * the one with the highest priority (lowest number, see Content_Gate::get_gates())
+	 * decides alone. A reader it admits is admitted, and a reader it refuses is
+	 * refused and shown its layout; no lower gate is consulted either way, unless
+	 * the gate has no layout to show that reader and is passed over. That lets
+	 * a publisher open a free section inside a paid one by ranking a registration
+	 * wall on the free section above the paywall on its parent (NPPD-2289).
 	 *
 	 * @param bool     $is_post_restricted Whether the post is restricted for the current or given user.
 	 * @param int      $post_id            Post ID.
@@ -423,63 +512,188 @@ class Content_Restriction_Control {
 			return false;
 		}
 
-		// Don't restrict this post for users who can edit it.
-		if ( ! empty( $post_id ) && user_can( $user_id, 'edit_post', $post_id ) ) {
+		// Don't restrict this post for users who can edit it, nor any post for an
+		// account Access Control never restricts.
+		if ( ( ! empty( $post_id ) && user_can( $user_id, 'edit_post', $post_id ) ) || Content_Gate::should_skip_access_checks( $user_id ) ) {
 			return false;
 		}
 
 		// Return if the post gate has already been determined.
-		if ( ! empty( self::$post_gate_id_map[ $post_id . '_' . $user_id ] ) ) {
+		$memo_key = self::get_gate_memo_key( $post_id, $user_id );
+		if ( ! empty( self::$post_gate_id_map[ $memo_key ] ) ) {
 			return true;
 		}
 
+		// get_post_gates() keeps the priority order from get_gates(). A gate that refuses
+		// the reader with no layout to show them is passed over, so the next gate decides.
 		foreach ( $post_gates as $gate ) {
-			$gate_layout_id = null;
-			$is_restricted  = false;
-			// Tracks the anonymous-bypass result so the same custom_access rules don't get
-			// evaluated twice in the second pass below. Stays null for non-anonymous calls.
-			$anonymous_bypass_passed = null;
-
-			// If registration mode is active.
-			if ( ! empty( $gate['registration']['active'] ) ) {
-				// Check if user is logged in.
-				if ( $user_id === 0 ) {
-					// Anonymous visitors can still pass via the gate's custom_access rules if they
-					// match a populated rule with `supports_anonymous` (currently only `institution`).
-					// An unpopulated rule (e.g., institution rule with no institutions selected) must
-					// not grant access — Access_Rules treats an empty value as "no constraint" and
-					// returns true, which would silently bypass registration here.
-					$anonymous_bypass_passed = ! empty( $gate['custom_access']['active'] )
-						&& Access_Rules::evaluate_anonymous_rules( $gate['custom_access']['access_rules'] ?? [] );
-					$is_restricted  = ! $anonymous_bypass_passed;
-					$gate_layout_id = $gate['registration']['gate_layout_id'] ?? $gate['id'];
-				} elseif ( ! empty( $gate['registration']['require_verification'] ) ) {
-					// Check if email verification is required.
-					$user = get_user_by( 'id', $user_id );
-					if ( ! $user || ! \get_user_meta( $user->ID, Reader_Activation::EMAIL_VERIFIED, true ) ) {
-						$is_restricted  = true;
-						$gate_layout_id = $gate['registration']['gate_layout_id'] ?? $gate['id'];
-					}
-				}
+			$verdict = self::evaluate_gate( $gate, $user_id );
+			if ( ! $verdict['restricted'] ) {
+				return false;
 			}
-
-			// If custom_access mode is active and we didn't already evaluate it above for an anonymous bypass.
-			if ( ! $is_restricted && null === $anonymous_bypass_passed && ! empty( $gate['custom_access']['active'] ) ) {
-				$access_rules = $gate['custom_access']['access_rules'] ?? [];
-				$rule_context = [ 'payment_recovery_grace' => $gate['custom_access']['payment_recovery_grace'] ?? true ];
-				if ( ! empty( $access_rules ) && ! Access_Rules::evaluate_rules( $access_rules, $user_id, $rule_context ) ) {
-					$is_restricted  = true;
-					$gate_layout_id = $gate['custom_access']['gate_layout_id'] ?? $gate['id'];
-				}
-			}
-
-			if ( $is_restricted && $gate_layout_id ) {
-				self::$post_gate_id_map[ $post_id . '_' . $user_id ] = $gate['id'];
-				self::$post_gate_layout_id_map[ $post_id . '_' . $user_id ] = $gate_layout_id;
+			if ( $verdict['gate_layout_id'] ) {
+				self::$post_gate_id_map[ $memo_key ]        = $gate['id'];
+				self::$post_gate_layout_id_map[ $memo_key ] = $verdict['gate_layout_id'];
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Whether one gate's walls (registration, then paid access) refuse a reader.
+	 *
+	 * This is the per-gate verdict {@see self::is_post_restricted()} reaches for each
+	 * gate on a post. It is public so that a rule keyed on "passes gate X" rather than
+	 * on a post, such as {@see Comment_Restriction}, answers exactly as gated content
+	 * would for the same reader.
+	 *
+	 * @param array $gate    Gate data from {@see Content_Gate::get_gate()}.
+	 * @param int   $user_id Reader to evaluate for; 0 for a logged-out visitor.
+	 *
+	 * @return array {
+	 *     @type bool            $restricted     Whether the gate refuses the reader.
+	 *     @type int|string|null $gate_layout_id The layout to show a refused reader;
+	 *                                           empty when the gate has none.
+	 * }
+	 */
+	public static function evaluate_gate( $gate, $user_id ) {
+		$gate_layout_id = null;
+		$is_restricted  = false;
+		// Tracks the anonymous-bypass result so the same custom_access rules don't get
+		// evaluated twice in the second pass below. Stays null for non-anonymous calls.
+		$anonymous_bypass_passed = null;
+
+		// If registration mode is active.
+		if ( ! empty( $gate['registration']['active'] ) ) {
+			// Check if user is logged in.
+			if ( $user_id === 0 ) {
+				// Anonymous visitors can still pass via the gate's custom_access rules if they
+				// match a populated rule with `supports_anonymous` (currently only `institution`).
+				// A visitor who counts as paying doesn't need to register first, so this skips
+				// both walls. A rule left with no value names no condition, so it cannot be
+				// what lets a visitor past the registration wall.
+				//
+				// Inside a listing teaser this bypass yields nothing:
+				// evaluate_anonymous_rules() declines there, because its one rule
+				// answers from the current request and a listing is built once for
+				// everyone. {@see Content_Gate::is_withheld_outside_article()}.
+				$anonymous_bypass_passed = ! empty( $gate['custom_access']['active'] )
+					&& Access_Rules::evaluate_anonymous_rules( $gate['custom_access']['access_rules'] ?? [] );
+				if ( $anonymous_bypass_passed ) {
+					$is_restricted = false;
+				} elseif ( Access_Rules::evaluate_anonymous_rules( $gate['registration']['access_rules'] ?? [] ) ) {
+					// Registered access's own rules let the visitor count as registered, which
+					// is all they skip: paid access still applies, and the paid check above
+					// has already refused them (NPPD-2310).
+					$is_restricted = ! empty( $gate['custom_access']['active'] ) && ! empty( $gate['custom_access']['access_rules'] );
+					if ( $is_restricted ) {
+						$gate_layout_id = $gate['custom_access']['gate_layout_id'] ?? $gate['id'];
+					}
+				} else {
+					$is_restricted  = true;
+					$gate_layout_id = $gate['registration']['gate_layout_id'] ?? $gate['id'];
+				}
+			} elseif ( ! empty( $gate['registration']['require_verification'] ) ) {
+				// Check if email verification is required. A hypothetical evaluation
+				// asking what this reader would see if they verified has to be answered
+				// here too, or a gate that both walls registration behind verification
+				// and grants by email domain reports itself still restricting for a
+				// reader whose one act of verifying would satisfy both.
+				if ( ! Content_Gate::is_email_verification_met( (int) $user_id ) && ! Access_Rules::is_verification_assumed_for( (int) $user_id ) ) {
+					$is_restricted  = true;
+					$gate_layout_id = $gate['registration']['gate_layout_id'] ?? $gate['id'];
+				}
+			}
+		}
+
+		// If custom_access mode is active and we didn't already evaluate it above for an anonymous bypass.
+		if ( ! $is_restricted && null === $anonymous_bypass_passed && ! empty( $gate['custom_access']['active'] ) ) {
+			$access_rules = $gate['custom_access']['access_rules'] ?? [];
+			$rule_context = [ 'payment_recovery_grace' => $gate['custom_access']['payment_recovery_grace'] ?? true ];
+			if ( ! empty( $access_rules ) && ! Access_Rules::evaluate_rules_for_visitor( $access_rules, $user_id, $rule_context ) ) {
+				$is_restricted  = true;
+				$gate_layout_id = $gate['custom_access']['gate_layout_id'] ?? $gate['id'];
+			}
+		}
+
+		return [
+			'restricted'     => $is_restricted,
+			'gate_layout_id' => $is_restricted ? $gate_layout_id : null,
+		];
+	}
+
+	/**
+	 * The gate that covers the post type archive page being viewed, for a reader.
+	 *
+	 * The archive counterpart of {@see self::is_post_restricted()}, with its reader
+	 * guards (Memberships, gating switched on, accounts that skip access checks) and
+	 * its first-match rule: of the published gates whose archive rules name this
+	 * archive, the highest-priority one decides alone. Archive rules are separate
+	 * from content rules, so a gate covers an archive only when a publisher has
+	 * opted that archive in.
+	 *
+	 * An archive gate is a hard wall: metering doesn't apply, and the archive's
+	 * feed isn't gated.
+	 *
+	 * @param int|null $user_id Reader to check. Defaults to the current user.
+	 *
+	 * @return array|null {
+	 *     The gate that refuses the reader, or null when the archive is open to them.
+	 *
+	 *     @type int $gate_id        Gate ID.
+	 *     @type int $gate_layout_id The layout to show the reader.
+	 * }
+	 */
+	public static function get_archive_gate( ?int $user_id = null ): ?array {
+		// Cheap, so they run on every call rather than from the memo. That keeps the
+		// memo to archive pages: a call made before the main query is parsed, when
+		// nothing looks like an archive yet, can't leave a stale null behind.
+		if ( Memberships::is_active() || ! Content_Gate::is_gating_active() || ! is_post_type_archive() || is_feed() ) {
+			return null;
+		}
+
+		$user_id = $user_id ?? get_current_user_id();
+		if ( ! array_key_exists( $user_id, self::$archive_gate_map ) ) {
+			self::$archive_gate_map[ $user_id ] = self::resolve_archive_gate( $user_id );
+		}
+		return self::$archive_gate_map[ $user_id ];
+	}
+
+	/**
+	 * Find the gate that refuses a reader on the post type archive being viewed.
+	 *
+	 * @param int $user_id Reader to check; 0 for a logged-out visitor.
+	 *
+	 * @return array|null See {@see self::get_archive_gate()}.
+	 */
+	private static function resolve_archive_gate( int $user_id ): ?array {
+		if ( Content_Gate::should_skip_access_checks( $user_id ) ) {
+			return null;
+		}
+
+		$post_types = (array) get_query_var( 'post_type' );
+		foreach ( Content_Gate::get_gates( Content_Gate::GATE_CPT, 'publish' ) as $gate ) {
+			if ( empty( $gate['registration']['active'] ) && empty( $gate['custom_access']['active'] ) ) {
+				continue;
+			}
+			if ( ! Content_Rules::gate_matches_archive( $gate['archive_rules'] ?? [], $post_types ) ) {
+				continue;
+			}
+			// As in is_post_restricted(): a gate that admits the reader decides, and
+			// one that refuses them with no layout to show is passed over.
+			$verdict = self::evaluate_gate( $gate, $user_id );
+			if ( ! $verdict['restricted'] ) {
+				return null;
+			}
+			if ( $verdict['gate_layout_id'] ) {
+				return [
+					'gate_id'        => (int) $gate['id'],
+					'gate_layout_id' => (int) $verdict['gate_layout_id'],
+				];
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -504,9 +718,9 @@ class Content_Restriction_Control {
 		if ( ! $post_id ) {
 			return false;
 		}
-		$user_id = get_current_user_id();
-		if ( ! empty( self::$post_gate_id_map[ $post_id . '_' . $user_id ] ) ) {
-			return self::$post_gate_id_map[ $post_id . '_' . $user_id ];
+		$memo_key = self::get_gate_memo_key( $post_id, get_current_user_id() );
+		if ( ! empty( self::$post_gate_id_map[ $memo_key ] ) ) {
+			return self::$post_gate_id_map[ $memo_key ];
 		}
 		return false;
 	}
@@ -519,11 +733,16 @@ class Content_Restriction_Control {
 	 * queue workers, REST callbacks iterating over readers) write to their
 	 * own cache slot and do not surface here.
 	 *
-	 * @param int $post_id Post ID. If not given, uses the current post ID.
+	 * @param int      $post_id Post ID. If not given, uses the current post ID.
+	 * @param int|null $user_id Reader to look the entry up for. Defaults to the
+	 *                          current user. Pass 0 to read the anonymous entry,
+	 *                          which is what a surface serving one copy of its
+	 *                          markup to every reader needs
+	 *                          ({@see Content_Gate::is_withheld_outside_article()}).
 	 *
 	 * @return int|false
 	 */
-	public static function get_gate_layout_id( $post_id = null ) {
+	public static function get_gate_layout_id( $post_id = null, $user_id = null ) {
 		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
 			return false;
 		}
@@ -533,15 +752,64 @@ class Content_Restriction_Control {
 		if ( ! $post_id ) {
 			return false;
 		}
-		$user_id = get_current_user_id();
-		if ( ! empty( self::$post_gate_layout_id_map[ $post_id . '_' . $user_id ] ) ) {
-			return self::$post_gate_layout_id_map[ $post_id . '_' . $user_id ];
+		$memo_key = self::get_gate_memo_key( $post_id, $user_id ?? get_current_user_id() );
+		if ( ! empty( self::$post_gate_layout_id_map[ $memo_key ] ) ) {
+			return self::$post_gate_layout_id_map[ $memo_key ];
 		}
 		return false;
 	}
 
 	/**
-	 * Whether the current user may toggle the content-gate exemption meta.
+	 * Key the resolved gate and layout are memoised under.
+	 *
+	 * A listing teaser and an article page both ask as user 0 and do not get the
+	 * same answer: a listing declines the anonymous bypass, so a gate that lets an
+	 * on-campus visitor through on the article page still restricts in a listing.
+	 * The narrower verdict therefore needs a narrower key, or the first surface to
+	 * ask answers for the second — and the reader entitled to the post meets the
+	 * gate on the article page for the rest of the request.
+	 *
+	 * @param int $post_id Post ID.
+	 * @param int $user_id Reader the verdict was reached for.
+	 *
+	 * @return string
+	 */
+	private static function get_gate_memo_key( $post_id, $user_id ) {
+		return $post_id . '_' . $user_id . ( Content_Gate::is_listing_context() ? '_listing' : '' );
+	}
+
+	/**
+	 * Run a callback without this request's resolved gate, then put it back.
+	 *
+	 * `is_post_restricted()` memoises which gate denied a post for a user, and
+	 * short-circuits to `true` on a second call once that entry exists. A caller
+	 * asking a hypothetical question — "would this post still be restricted if
+	 * something about the reader changed?" — therefore has to start from an
+	 * unresolved state, and must not leave the hypothetical's answer behind as the
+	 * request's real gate: `Content_Gate::get_gate_post_id()` and
+	 * `get_gate_layout_id()` read those maps to decide what renders.
+	 *
+	 * @param callable $callback Callback to run.
+	 *
+	 * @return mixed The callback's return value.
+	 */
+	public static function with_gate_resolution_isolated( $callback ) {
+		$gate_ids   = self::$post_gate_id_map;
+		$layout_ids = self::$post_gate_layout_id_map;
+
+		self::$post_gate_id_map        = [];
+		self::$post_gate_layout_id_map = [];
+		try {
+			return $callback();
+		} finally {
+			self::$post_gate_id_map        = $gate_ids;
+			self::$post_gate_layout_id_map = $layout_ids;
+		}
+	}
+
+	/**
+	 * Whether the current user may toggle the content-gate exemption meta, and set
+	 * the post's own time window for published-age rules.
 	 *
 	 * Single source of truth for the exemption's write capability, shared by
 	 * the meta's register_meta() auth_callback and the REST strip guard so the
@@ -553,6 +821,27 @@ class Content_Restriction_Control {
 	 */
 	public static function current_user_can_edit_exemption() {
 		return current_user_can( 'edit_others_posts' );
+	}
+
+	/**
+	 * Keep the exemption out of the block editor's Custom Fields panel.
+	 *
+	 * The panel posts the value each field had when the editor loaded, after the
+	 * post itself saves. Left unprotected, that stale value overwrites whatever the
+	 * toggle just saved. Protected meta is neither listed in the panel nor written
+	 * from its form, while the toggle's REST save still answers to the auth_callback
+	 * registered in register_meta().
+	 *
+	 * @param bool   $is_protected Whether the key is protected.
+	 * @param string $meta_key     Meta key.
+	 * @param string $meta_type    Object type the meta belongs to.
+	 * @return bool
+	 */
+	public static function protect_exemption_meta( $is_protected, $meta_key, $meta_type ) {
+		if ( 'post' === $meta_type && self::IS_EXEMPT_META_KEY === $meta_key ) {
+			return true;
+		}
+		return $is_protected;
 	}
 
 	/**
@@ -648,7 +937,7 @@ class Content_Restriction_Control {
 	}
 
 	/**
-	 * Register post meta for the exemption flag.
+	 * Register post meta for the exemption flag and the post's own time window.
 	 */
 	public static function register_meta() {
 		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
@@ -668,13 +957,41 @@ class Content_Restriction_Control {
 					'auth_callback'  => [ __CLASS__, 'current_user_can_edit_exemption' ],
 				]
 			);
+			\register_meta(
+				'post',
+				Content_Rules::AGE_OVERRIDE_META_KEY,
+				[
+					'object_subtype' => $post_type,
+					'show_in_rest'   => [
+						'schema' => [
+							'type'                 => 'object',
+							// No minimum: a count being retyped must not fail the post save. A count
+							// below 1 is stored and ignored, so the gate's own duration applies.
+							'properties'           => [
+								'duration_value' => [
+									'type' => 'integer',
+								],
+								'duration_unit'  => [
+									'type' => 'string',
+									'enum' => Content_Rules::AGE_UNITS,
+								],
+							],
+							'additionalProperties' => false,
+						],
+					],
+					'type'           => 'object',
+					'single'         => true,
+					'auth_callback'  => [ __CLASS__, 'current_user_can_edit_exemption' ],
+				]
+			);
 		}
 	}
 
 	/**
-	 * Register the REST guards that keep the exemption meta out of saves that
-	 * should not carry it: one for a user who cannot toggle it, one for a value
-	 * this class inferred rather than a person choosing it. Registered
+	 * Register the REST guards that keep the exemption and time-window meta out of
+	 * saves that should not carry them: one for a user who cannot toggle them, one
+	 * for an exemption this class inferred rather than a person choosing it, and one
+	 * for an empty time window the editor only echoes back. Registered
 	 * unconditionally — independent of whether the meta itself is registered —
 	 * so their lifetime never depends on when the content-gate feature flag
 	 * resolves. Both are harmless no-ops when the key is absent from the request.
@@ -684,12 +1001,33 @@ class Content_Restriction_Control {
 		foreach ( $post_types as $post_type ) {
 			\add_filter( "rest_pre_insert_{$post_type}", [ __CLASS__, 'strip_unauthorized_exempt_meta' ], 10, 2 );
 			\add_filter( "rest_pre_insert_{$post_type}", [ __CLASS__, 'strip_inherited_exempt_meta' ], 10, 2 );
+			\add_filter( "rest_pre_insert_{$post_type}", [ __CLASS__, 'drop_empty_age_override_meta' ], 10, 2 );
 		}
 	}
 
 	/**
-	 * Remove the exemption meta from an incoming REST save when the current
-	 * user cannot toggle it, so a stray ride-along (Members / Custom Fields /
+	 * Turn an echoed empty time window into a delete.
+	 *
+	 * REST reads an unset object meta as `[]`, and the block editor sends it back with every
+	 * meta edit, so without this each such save would store an empty row on a post that never
+	 * set a time window. A delete is a no-op when no row exists.
+	 *
+	 * @param stdClass|WP_Error $prepared_post Prepared post object (returned unchanged).
+	 * @param WP_REST_Request   $request       Incoming request.
+	 * @return stdClass|WP_Error
+	 */
+	public static function drop_empty_age_override_meta( $prepared_post, $request ) {
+		$meta = $request['meta'];
+		if ( is_array( $meta ) && isset( $meta[ Content_Rules::AGE_OVERRIDE_META_KEY ] ) && [] === $meta[ Content_Rules::AGE_OVERRIDE_META_KEY ] ) {
+			$meta[ Content_Rules::AGE_OVERRIDE_META_KEY ] = null;
+			$request['meta']                               = $meta;
+		}
+		return $prepared_post;
+	}
+
+	/**
+	 * Remove the exemption and age-override meta from an incoming REST save when
+	 * the current user cannot set them, so a stray ride-along (Members / Custom Fields /
 	 * third-party) is silently ignored instead of 403-ing the whole save.
 	 *
 	 * Note: `WP_REST_Request` returns array params by value, so the key must be
@@ -702,13 +1040,12 @@ class Content_Restriction_Control {
 	 */
 	public static function strip_unauthorized_exempt_meta( $prepared_post, $request ) {
 		$meta = $request['meta'];
-		if (
-			is_array( $meta ) &&
-			array_key_exists( self::IS_EXEMPT_META_KEY, $meta ) &&
-			! self::current_user_can_edit_exemption()
-		) {
-			unset( $meta[ self::IS_EXEMPT_META_KEY ] );
-			$request['meta'] = $meta;
+		if ( ! is_array( $meta ) || self::current_user_can_edit_exemption() ) {
+			return $prepared_post;
+		}
+		$guarded_keys = [ self::IS_EXEMPT_META_KEY, Content_Rules::AGE_OVERRIDE_META_KEY ];
+		if ( array_intersect( $guarded_keys, array_keys( $meta ) ) ) {
+			$request['meta'] = array_diff_key( $meta, array_flip( $guarded_keys ) );
 		}
 		return $prepared_post;
 	}

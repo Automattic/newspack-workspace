@@ -15,12 +15,12 @@
 import { __ } from '@wordpress/i18n';
 import { ExternalLink } from '@wordpress/components';
 import { people } from '@wordpress/icons';
+import { EmptyState, Stack } from '@wordpress/ui';
 
 /**
  * Internal dependencies
  */
 import { Button } from '../../../../packages/components/src';
-import EmptyState from '../../../../packages/components/src/empty-state';
 import Router from '../../../../packages/components/src/proxied-imports/router';
 
 const { Redirect } = Router;
@@ -56,25 +56,42 @@ const AudienceManagementRequired = ( {
 	description,
 	setupUrl = '',
 	learnMoreUrl = DEFAULT_LEARN_MORE_URL,
+	learnMoreLabel = /* translators: accessibility text. Names the link's destination for screen readers; keep the new-tab clause, which replaces the one the link would otherwise announce. */ __(
+		'Learn more about Audience Management (opens in a new tab)',
+		'newspack-plugin'
+	),
 }: {
 	description: string;
 	setupUrl?: string;
 	learnMoreUrl?: string;
+	/** Accessible name for the help link. Override alongside `learnMoreUrl` so the two cannot drift. */
+	learnMoreLabel?: string;
 } ) => {
 	return (
-		<EmptyState.Root>
-			<EmptyState.Header icon={ people } title={ __( 'Set up Audience Management first', 'newspack-plugin' ) } description={ description } />
-			<EmptyState.Actions orientation="column" gap="lg">
-				{ /* Rendered only with a real destination: a primary CTA pointing at href=""
-				     reloads this same screen, which is worse than offering no button. */ }
-				{ setupUrl && (
-					<Button variant="primary" href={ setupUrl }>
-						{ __( 'Set up Audience Management', 'newspack-plugin' ) }
-					</Button>
-				) }
-				<ExternalLink href={ learnMoreUrl }>{ __( 'Learn more', 'newspack-plugin' ) }</ExternalLink>
-			</EmptyState.Actions>
-		</EmptyState.Root>
+		<Stack direction="column" align="center">
+			<EmptyState.Root>
+				<EmptyState.Icon icon={ people } />
+				<EmptyState.Title>{ __( 'Set up Audience Management first', 'newspack-plugin' ) }</EmptyState.Title>
+				<EmptyState.Description>{ description }</EmptyState.Description>
+				<EmptyState.Actions>
+					<Stack direction="column" gap="lg" align="center">
+						{ /* Rendered only with a real destination: a primary CTA pointing at href=""
+						     reloads this same screen, which is worse than offering no button. */ }
+						{ setupUrl ? (
+							<Button variant="primary" href={ setupUrl }>
+								{ __( 'Set up Audience Management', 'newspack-plugin' ) }
+							</Button>
+						) : (
+							// No link means this user can't open the setup flow, so name who can.
+							<p>{ __( 'Ask a site administrator to turn it on.', 'newspack-plugin' ) }</p>
+						) }
+						<ExternalLink href={ learnMoreUrl } aria-label={ learnMoreLabel }>
+							{ __( 'Learn more', 'newspack-plugin' ) }
+						</ExternalLink>
+					</Stack>
+				</EmptyState.Actions>
+			</EmptyState.Root>
+		</Stack>
 	);
 };
 
@@ -86,8 +103,9 @@ const AudienceManagementRequired = ( {
  * the prerequisite state. Every other section redirects to it via
  * `redirectWithoutAudienceManagement()` rather than rendering its own copy, because
  * the Wizard draws `section.title` and `section.description` above the section
- * component: on `#/settings/countdown-banner` that produced the settings page header,
- * implying the feature was configurable, stacked directly on top of this one.
+ * component: on a route that sets them, such as `#/settings/content-gifting`, that
+ * produces the settings page header, implying the feature was configurable, stacked
+ * directly on top of this one.
  *
  * Safe to short-circuit the whole section: the Wizard resets header data on every
  * route change, so no stale header action survives into the blocked state.

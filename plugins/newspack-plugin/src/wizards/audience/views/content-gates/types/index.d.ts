@@ -4,12 +4,17 @@ declare module '@wordpress/block-editor';
 // module and strip every type below of its global scope. Use inline
 // import() types instead.
 type HeaderAction = {
-	type: 'primary' | 'secondary' | 'more';
+	type: 'primary' | 'secondary' | 'tertiary' | 'more';
 	label: string;
+	id?: string;
+	ariaLabel?: string;
 	icon?: import('@wordpress/icons').Icon | string;
+	mobileIcon?: import('@wordpress/icons').Icon | string;
 	disabled?: boolean;
 	destructive?: boolean;
+	isBusy?: boolean;
 	action?: () => void;
+	onClick?: () => void;
 	href?: string;
 	separator?: boolean;
 };
@@ -19,21 +24,35 @@ type HeaderAction = {
 // or an `href` carries the behaviour.
 type SectionMenuItem = Omit< HeaderAction, 'type' >;
 
-// Single source of truth for the composite value shape lives with the control.
+// Single source of truth for each composite value shape: one-time purchase lives
+// with its control, range bounds with the verdicts that read them.
 type OneTimePurchaseRuleValue = import( '../../../../../content-gate/components/one-time-purchase-rule-control' ).OneTimePurchaseValue;
-type GateAccessRuleValue = string | string[] | boolean | OneTimePurchaseRuleValue;
+type RangeRuleValue = import( '../../../../../content-gate/utils/access-rule-value' ).RangeValue;
+type GateAccessRuleValue = string | string[] | boolean | OneTimePurchaseRuleValue | RangeRuleValue;
 type AccessRule = {
 	name: string;
 	default: GateAccessRuleValue;
 	description?: string;
 	id?: string;
 	is_boolean?: boolean;
+	// Whether the value is `{ min, max }` bounds on a number, rendered as a min/max control.
+	is_range?: boolean;
 	options?: { value: string; label: string }[];
+	has_options: boolean;
+	empty_grants_access?: boolean;
+	requires_value?: boolean;
+	// Reader-data keys the server writes itself; present only on the `reader_data` rule.
+	trusted_keys?: string[];
+	// Whether the rule's key is one the server doesn't manage, so it matches no reader.
+	is_untrusted?: boolean;
+	// Whether the rule can judge a signed-out visitor, and so can let one skip registration.
+	supports_anonymous?: boolean;
 	placeholder?: string;
 	value: GateAccessRuleValue;
 };
 
-type GateContentRuleValue = string[];
+type PublishedAgeRuleValue = import( '../../../../../content-gate/utils/published-age' ).PublishedAgeValue;
+type GateContentRuleValue = string[] | PublishedAgeRuleValue;
 type ContentRule = {
 	name: string;
 	default: GateContentRuleValue;
@@ -44,9 +63,19 @@ type ContentRule = {
 	value: GateContentRuleValue;
 };
 
+type MeteringScope = 'site' | 'gate';
+
 type Metering = {
 	enabled: boolean;
 	count: number;
+	period: 'week' | 'month';
+	// Optional: gates saved before the setting existed lack the key; reads treat absence as the site meter.
+	scope?: MeteringScope;
+};
+
+type SiteMeterConfig = {
+	anonymous_count: number;
+	registered_count: number;
 	period: 'week' | 'month';
 };
 
@@ -69,6 +98,7 @@ type GateContentRuleProps = {
 	onChange: (value: GateContentRuleValue) => void;
 	onChangeExclusion?: (value: boolean) => void;
 	isNewsletter?: boolean;
+	children?: React.ReactNode;
 };
 
 type GateRuleControlProps = {
@@ -99,7 +129,17 @@ type GateContentRule = {
 	exclusion?: boolean;
 };
 
+// Archive pages a gate stands in for. `value` holds post type slugs.
+type GateArchiveRule = {
+	slug: string;
+	value: string[];
+};
+
 type GateStatus = 'publish' | 'draft' | 'pending' | 'future' | 'private' | 'trash';
+
+// How a premium newsletter gate decides whether to add readers to its lists:
+// follow the site-wide setting, or force it on or off for this gate.
+type AutoSignupMode = 'default' | 'on' | 'off';
 
 type Gate = {
 	id: number;
@@ -110,8 +150,12 @@ type Gate = {
 	collapse?: boolean;
 	content_rules: GateContentRule[];
 	content_rules_match: 'all' | 'any';
+	archive_rules?: GateArchiveRule[];
 	registration: Registration;
 	custom_access: CustomAccess;
+	// Premium newsletter gates only. Absence means 'default' and false.
+	auto_signup?: AutoSignupMode;
+	hide_lists?: boolean;
 };
 
 type Registration = {
@@ -121,6 +165,8 @@ type Registration = {
 	// Optional: the edit UI rebuilds this object without `gate_layout_id`
 	// (see edit/registration.tsx), and the server falls back to the gate ID.
 	gate_layout_id?: number;
+	// Conditions that count a signed-out visitor as registered.
+	access_rules: GateAccessRuleGroup[];
 };
 
 type GateAccessRuleGroup = GateAccessRule[];
@@ -146,6 +192,11 @@ type ContentGiftingConfig = {
 	expiration_time?: number;
 	expiration_time_unit?: string;
 	style?: string;
+	bg_color?: string;
+	button_color?: string;
+	text_color?: string;
+	button_text_color?: string;
+	shadow?: boolean | number;
 	cta_label?: string;
 	button_label?: string;
 	cta_type?: string;
@@ -154,8 +205,15 @@ type ContentGiftingConfig = {
 };
 
 type MeteringCountdownConfig = {
-	enabled?: boolean;
+	// The REST layer sanitizes this to an int, so reads must not assume a boolean
+	// and writes should stay int-shaped to keep dirty checks honest.
+	enabled?: boolean | number;
 	style?: string;
+	bg_color?: string;
+	button_color?: string;
+	text_color?: string;
+	button_text_color?: string;
+	shadow?: boolean | number;
 	cta_label?: string;
 	button_label?: string;
 	cta_url?: string;
@@ -169,15 +227,24 @@ type AdvancedSettingsConfig = {
 	restrict_feeds: boolean;
 	feed_restriction_mode: FeedRestrictionMode;
 	newsletter_link_bypass_enabled: boolean;
+	institutional_access_text: string;
+	// 0 leaves commenting to the site's Discussion Settings.
+	comment_restriction_gate_id: number;
+	comment_restriction_message: string;
+	comment_restriction_purchase_url: string;
+	comment_require_full_name: boolean;
 };
 
 type GateSettings = {
+	site_meter?: SiteMeterConfig;
 	content_gifting?: ContentGiftingConfig;
 	countdown_banner?: MeteringCountdownConfig;
 	advanced_settings?: AdvancedSettingsConfig;
 	has_institutions?: boolean;
 	// Capability flags the gates endpoint returns alongside the stored settings.
 	has_newsletters?: boolean;
+	// The Premium Newsletters wizard's site-wide auto-signup setting.
+	auto_signup?: boolean;
 };
 
 type GateConfig = {
@@ -213,8 +280,5 @@ type Institution = {
 		np_institution_email_domain: string;
 		np_institution_ip_range: string;
 		np_institution_reader_data: string;
-	};
-	_embedded?: {
-		'wp:featuredmedia'?: Array<{ source_url: string }>;
 	};
 };

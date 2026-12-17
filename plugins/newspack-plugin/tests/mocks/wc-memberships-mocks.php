@@ -26,9 +26,7 @@ $wc_memberships_plan_subscription_products = [];
 $wc_memberships_membership_subscriptions = [];
 
 // Satisfies Memberships::is_active()'s class_exists( 'WC_Memberships' ) check.
-if ( ! class_exists( 'WC_Memberships' ) ) {
-	class WC_Memberships {}
-}
+require_once __DIR__ . '/wc-memberships-class-mock.php';
 
 /**
  * A membership plan: knows which product IDs grant it.
@@ -147,6 +145,12 @@ if ( ! function_exists( 'wc_memberships_get_user_active_memberships' ) ) {
 				: new Newspack_Mock_User_Membership( $plan_id );
 		}
 		return $memberships;
+	}
+}
+
+if ( ! function_exists( 'wc_memberships_has_subscription_product_granted_access' ) ) {
+	function wc_memberships_has_subscription_product_granted_access( $membership ) {
+		return $membership instanceof Newspack_Mock_Subscription_User_Membership;
 	}
 }
 

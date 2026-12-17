@@ -128,7 +128,7 @@ class Republication_Tracker_Tool_Article_Settings {
 	/**
 	 * Add custom metaboxes for the Classic Editor only.
 	 *
-	 * In the block editor the sidebar panel registered in src/index.js handles this UI,
+	 * In the block editor the sidebar panel registered in src/index.tsx handles this UI,
 	 * and registering classic meta boxes here would block real-time collaboration.
 	 *
 	 * @since 1.0

@@ -330,7 +330,7 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 	private function set_access_token( $access_token = '', $refresh_token = '' ) {
 		if ( empty( $access_token ) ) {
 			throw new Exception(
-				esc_html__( 'Access token is required.', 'newspack-newsletter' )
+				esc_html__( 'Access token is required.', 'newspack-newsletters' )
 			);
 		}
 		$update_access_token  = update_option( 'newspack_newsletters_constant_contact_api_access_token', $access_token );
@@ -1293,17 +1293,27 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 	/**
 	 * Get contact data by email.
 	 *
+	 * The SDK tells "no such contact" apart from "the request failed" and from "the
+	 * address matched several records" (see Constant_Contact_SDK::get_contact()),
+	 * and each keeps its own error here: a failed or ambiguous lookup passes the
+	 * SDK's error through unchanged, while a genuine miss gets a dedicated
+	 * not-found code, matching Mailchimp's and Active Campaign's.
+	 *
 	 * @param string $email Email address.
 	 * @param bool   $return_details Fetch full contact data.
 	 *
-	 * @return array|WP_Error Response or error if contact was not found.
+	 * @return array|WP_Error Response, or a WP_Error if the contact was not found
+	 *                        or the request failed.
 	 */
 	public function get_contact_data( $email, $return_details = false ) {
 		$cc      = $this->get_sdk();
 		$contact = $cc->get_contact( $email );
-		if ( ! $contact || is_wp_error( $contact ) ) {
+		if ( is_wp_error( $contact ) ) {
+			return $contact;
+		}
+		if ( ! $contact ) {
 			return new WP_Error(
-				'newspack_newsletters_error',
+				'newspack_newsletters_constant_contact_contact_not_found',
 				__( 'Contact not found.', 'newspack-newsletters' )
 			);
 		}

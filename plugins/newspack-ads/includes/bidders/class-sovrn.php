@@ -7,7 +7,7 @@
  * the `newspack-ads-prebid` enqueued script.
  *
  * See Newspack_Ads_Bidding::enqueue_scripts() and 
- * `newspack-ads/src/prebid/index.js` for additional reference.
+ * `newspack-ads/src/prebid/index.ts` for additional reference.
  *
  * More information on Prebid.js: https://github.com/prebid/Prebid.js/
  *
@@ -29,7 +29,7 @@ final class Sovrn {
 	public static function init() {
 
 		// Require environment variable due to its experimental nature.
-		if ( ! defined( 'NEWSPACK_ADS_EXPERIMENTAL_BIDDERS' ) ) {
+		if ( ! defined( 'NEWSPACK_ADS_EXPERIMENTAL_BIDDERS' ) ) { // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing -- Documented in plugins/newspack-ads/includes/bidders/class-openx.php.
 			return;
 		}
 

@@ -11,14 +11,13 @@
 /**
  * WordPress dependencies
  */
-import { __ } from '@wordpress/i18n';
-import { useState, useMemo, useId } from '@wordpress/element';
+import { __, _n, sprintf } from '@wordpress/i18n';
+import { Fragment, useState, useMemo, useId } from '@wordpress/element';
 import {
 	Button,
 	__experimentalHStack as HStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
+	__experimentalVStack as VStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 } from '@wordpress/components';
-// Not the Newspack wrapper: with-wizard-screen/style.scss gives `.newspack-dataviews`
-// a -48px page bleed that hangs this embedded table past the form column.
 import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews';
 import type { Field, View } from '@wordpress/dataviews';
 
@@ -26,6 +25,8 @@ import type { Field, View } from '@wordpress/dataviews';
  * Internal dependencies
  */
 import { TableCard } from '../../../../../packages/components/src';
+import NewspackDataViews from '../../../../../packages/components/src/dataviews';
+import { worthCollapsing } from '../../../../../packages/components/src/cell-list/collapse';
 import { cycleMarkerNote, formatPrice, formatSegment } from './impact-format';
 
 /** Rows shown before the publisher asks for the rest. */
@@ -54,14 +55,14 @@ function ResultingCell( { row, currency }: { row?: CatalogImpactRow; currency: P
 		return <>{ formatPrice( row.adjusted, currency ) }</>;
 	}
 	return (
-		<>
+		<span className="newspack-pricing-rules__price-steps">
 			{ row.segments.map( ( seg, i ) => (
-				<span key={ i } className={ seg.changed ? 'is-changed' : undefined }>
-					{ i > 0 ? ' → ' : '' }
-					{ formatSegment( seg, currency ) }
-				</span>
+				<Fragment key={ i }>
+					{ i > 0 && ' → ' }
+					<span className={ seg.changed ? 'is-changed' : undefined }>{ formatSegment( seg, currency ) }</span>
+				</Fragment>
 			) ) }
-		</>
+		</span>
 	);
 }
 
@@ -72,9 +73,19 @@ interface ImpactTableProps {
 	// The editor carries this note in its section header instead, where it can
 	// appear before the preview has loaded.
 	showCycleNote?: boolean;
+	// A modal already titles the list, so its card goes without a heading.
+	title?: string | null;
+	collapsible?: boolean;
 }
 
-export default function ImpactTable( { baseline, segmentGroups, currency, showCycleNote = true }: ImpactTableProps ) {
+export default function ImpactTable( {
+	baseline,
+	segmentGroups,
+	currency,
+	showCycleNote = true,
+	title = __( 'Affected Products', 'newspack-plugin' ),
+	collapsible = true,
+}: ImpactTableProps ) {
 	const hasSegments = segmentGroups.length > 0;
 	const [ expanded, setExpanded ] = useState( false );
 	const tableId = useId();
@@ -105,8 +116,7 @@ export default function ImpactTable( { baseline, segmentGroups, currency, showCy
 				label: __( 'Product', 'newspack-plugin' ),
 				enableHiding: false,
 				getValue: ( { item }: { item: CatalogImpactRow } ) => item.name,
-				render: ( { item }: { item: CatalogImpactRow } ) =>
-					item.edit_link ? <a href={ item.edit_link }>{ item.name }</a> : <span>{ item.name }</span>,
+				render: ( { item }: { item: CatalogImpactRow } ) => <span>{ item.name }</span>,
 			},
 			{
 				id: 'regular',
@@ -141,7 +151,7 @@ export default function ImpactTable( { baseline, segmentGroups, currency, showCy
 
 	const fieldIds = useMemo( () => [ 'regular', ...columns.map( col => col.key ) ], [ columns ] );
 
-	// DataViews' own pagination is off; the See More slice is what shortens the table.
+	// DataViews' own pagination is off; the Show more slice is what shortens the table.
 	const perPage = Math.max( baseline.length, 1 );
 
 	const [ view, setView ] = useState< View >( () => ( {
@@ -149,7 +159,7 @@ export default function ImpactTable( { baseline, segmentGroups, currency, showCy
 		page: 1,
 		search: '',
 		filters: [],
-		layout: { density: 'compact', enableMoving: false },
+		layout: { enableMoving: false },
 		titleField: 'product',
 		fields: fieldIds,
 	} ) );
@@ -171,48 +181,54 @@ export default function ImpactTable( { baseline, segmentGroups, currency, showCy
 	}
 
 	// Sliced after the sort, so collapsing keeps the current top rows.
-	const collapsible = sorted.length > ROW_LIMIT;
-	const data = collapsible && ! expanded ? sorted.slice( 0, ROW_LIMIT ) : sorted;
+	const canCollapse = collapsible && worthCollapsing( sorted.length - ROW_LIMIT );
+	const data = canCollapse && ! expanded ? sorted.slice( 0, ROW_LIMIT ) : sorted;
+
+	const seeMore = canCollapse ? (
+		<HStack justify="flex-start">
+			<Button
+				className="newspack-pricing-rules__see-more"
+				variant="link"
+				aria-expanded={ expanded }
+				aria-controls={ tableId }
+				onClick={ () => setExpanded( ! expanded ) }
+			>
+				{ expanded
+					? __( 'Show less', 'newspack-plugin' )
+					: sprintf(
+							// translators: %d: the number of products the toggle reveals.
+							_n( 'Show %d more', 'Show %d more', sorted.length - ROW_LIMIT, 'newspack-plugin' ),
+							sorted.length - ROW_LIMIT
+					  ) }
+			</Button>
+		</HStack>
+	) : null;
+
+	const table = (
+		<div
+			id={ tableId }
+			className="newspack-pricing-rules__impact-table"
+			role="region"
+			aria-label={ __( 'Resulting prices by product and reader segment', 'newspack-plugin' ) }
+		>
+			<NewspackDataViews
+				fitColumns={ [ 'regular' ] }
+				data={ data }
+				fields={ fields }
+				view={ tableView }
+				onChangeView={ setView }
+				paginationInfo={ paginationInfo }
+				defaultLayouts={ { table: {} } }
+				getItemId={ ( item: CatalogImpactRow ) => String( item.product_id ) }
+				empty={ <p className="newspack-pricing-rules__muted">{ __( 'No products to show.', 'newspack-plugin' ) }</p> }
+			>
+				<DataViews.Layout />
+			</NewspackDataViews>
+		</div>
+	);
 
 	return (
-		<>
-			<TableCard
-				after={
-					collapsible ? (
-						<HStack justify="flex-start">
-							<Button
-								className="newspack-pricing-rules__see-more"
-								variant="link"
-								aria-expanded={ expanded }
-								aria-controls={ tableId }
-								onClick={ () => setExpanded( ! expanded ) }
-							>
-								{ expanded ? __( 'See Less', 'newspack-plugin' ) : __( 'See More', 'newspack-plugin' ) }
-							</Button>
-						</HStack>
-					) : undefined
-				}
-			>
-				<div
-					id={ tableId }
-					className="newspack-pricing-rules__impact-table"
-					role="region"
-					aria-label={ __( 'Resulting prices by product and reader segment', 'newspack-plugin' ) }
-				>
-					<DataViews
-						data={ data }
-						fields={ fields }
-						view={ tableView }
-						onChangeView={ setView }
-						paginationInfo={ paginationInfo }
-						defaultLayouts={ { table: {} } }
-						getItemId={ ( item: CatalogImpactRow ) => String( item.product_id ) }
-						empty={ <p className="newspack-pricing-rules__muted">{ __( 'No products to show.', 'newspack-plugin' ) }</p> }
-					>
-						<DataViews.Layout />
-					</DataViews>
-				</div>
-			</TableCard>
+		<VStack spacing={ 6 }>
 			{ showCycleNote && hasCycles && <p className="newspack-pricing-rules__muted">{ cycleMarkerNote() }</p> }
 			{ hasSegments && (
 				<p className="newspack-pricing-rules__muted">
@@ -222,6 +238,9 @@ export default function ImpactTable( { baseline, segmentGroups, currency, showCy
 					) }
 				</p>
 			) }
-		</>
+			<TableCard title={ title } after={ seeMore ?? undefined }>
+				{ table }
+			</TableCard>
+		</VStack>
 	);
 }

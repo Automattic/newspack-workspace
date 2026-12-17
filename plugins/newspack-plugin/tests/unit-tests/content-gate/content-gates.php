@@ -1067,6 +1067,7 @@ class Test_Content_Gates extends \WP_UnitTestCase {
 		$this->set_content_gate_property( 'is_gated', false );
 		$this->set_content_gate_property( 'is_content_locked', false );
 		$this->set_content_gate_property( 'restricted_content', [] );
+		$this->set_content_gate_property( 'article_restriction', [] );
 		$this->set_content_gate_property( 'pending_gates', [] );
 	}
 
@@ -1211,6 +1212,88 @@ class Test_Content_Gates extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A page configured as excluded from gating (the site's Privacy Policy
+	 * page here) is never gated, even when it matches a published gate's
+	 * content rules.
+	 */
+	public function test_excluded_page_is_never_gated() {
+		$excluded_post_id = $this->post_ids[0];
+		wp_set_current_user( 0 );
+
+		// Precondition: this post matches the published 'post_types' => ['post']
+		// gate from set_up() and would ordinarily be restricted.
+		$this->assertNotFalse(
+			Content_Gate::is_post_restricted( $excluded_post_id ),
+			'Precondition: the post must be restricted before the exclusion is configured.'
+		);
+
+		update_option( 'wp_page_for_privacy_policy', $excluded_post_id );
+
+		$this->assertNull(
+			Content_Gate::get_restriction_for_post( get_post( $excluded_post_id ) ),
+			'The Privacy Policy page must never be gated, regardless of content rules.'
+		);
+
+		// Control: an ordinary post matching the same gate, not configured as
+		// any excluded page, is still gated.
+		$control_post_id  = $this->factory->post->create();
+		$this->post_ids[] = $control_post_id;
+
+		$this->assertIsArray(
+			Content_Gate::get_restriction_for_post( get_post( $control_post_id ) ),
+			'An ordinary post matching the gate must still be restricted.'
+		);
+	}
+
+	/**
+	 * Every exclusion source in is_excluded_from_gating() defaults to a
+	 * non-positive value when unconfigured: get_option( 'wp_page_for_privacy_policy' )
+	 * and Accessibility_Statement_Page::get_page_id() both return 0, and
+	 * wc_get_page_id() returns -1. Confirms a post ID of 0 -- a
+	 * degenerate value a caller with no real post in context could pass --
+	 * cannot spuriously match those unconfigured defaults (the
+	 * `array_filter( …, $id > 0 )` guard this pins), and that a WooCommerce
+	 * page which IS configured is excluded exactly like the Privacy Policy
+	 * page.
+	 */
+	public function test_non_positive_ids_do_not_spuriously_match_unconfigured_pages() {
+		require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
+		wp_set_current_user( 0 );
+
+		// is_excluded_from_gating() is private; reach it directly via
+		// reflection so this can assert on its actual output rather than
+		// inferring it from a real post's ID. A real ID is always positive,
+		// and comparing a positive ID against an all-negative/zero excluded
+		// array cannot fail whether or not the array_filter() is there, so a
+		// post-based version of this test would pass either way.
+		$method = new \ReflectionMethod( Content_Gate::class, 'is_excluded_from_gating' );
+		$method->setAccessible( true );
+
+		$this->assertFalse(
+			$method->invoke( null, 0 ),
+			'A post ID of 0 must not spuriously match unconfigured (non-positive) exclusion sources.'
+		);
+
+		// A real post matching the gate is still restricted while every
+		// exclusion source is unconfigured.
+		$this->assertIsArray(
+			Content_Gate::get_restriction_for_post( get_post( $this->post_ids[0] ) ),
+			'An unconfigured WooCommerce page must not exclude a real post from gating.'
+		);
+
+		// Configured: a real myaccount page ID is excluded, same as the
+		// Privacy Policy page.
+		$myaccount_post_id = $this->factory->post->create();
+		$this->post_ids[]  = $myaccount_post_id;
+		update_option( 'woocommerce_myaccount_page_id', $myaccount_post_id );
+
+		$this->assertNull(
+			Content_Gate::get_restriction_for_post( get_post( $myaccount_post_id ) ),
+			'A configured WooCommerce myaccount page must never be gated.'
+		);
+	}
+
+	/**
 	 * Test that already grouped access_rules remain unchanged.
 	 */
 	public function test_custom_access_preserves_grouped_rules() {
@@ -1314,6 +1397,163 @@ class Test_Content_Gates extends \WP_UnitTestCase {
 		$this->assertTrue( $rule['include_only'], 'specific_posts is include-only (no exclusion mode)' );
 		$this->assertSame( '/' . NEWSPACK_API_NAMESPACE . '/wizard/newspack-audience-access-control/posts-search', $rule['endpoint'], 'endpoint matches the registered REST route' );
 		$this->assertStringContainsStringIgnoringCase( 'restrict specific posts', $rule['description'], 'description signals override behavior' );
+	}
+
+	/**
+	 * Test taxonomy rules carry the REST route the token field searches.
+	 */
+	public function test_taxonomy_rules_carry_rest_endpoint() {
+		$this->assertSame( '/wp/v2/categories', Content_Rules::get_content_rules()['category']['endpoint'] );
+
+		register_taxonomy(
+			'np_test_custom_base',
+			'post',
+			[
+				'show_in_rest' => true,
+				'rest_base'    => 'custom-base',
+			]
+		);
+		$offer = function( $taxonomies ) {
+			$taxonomies[] = [
+				'slug'        => 'np_test_custom_base',
+				'label'       => 'Custom',
+				'description' => '',
+			];
+			return $taxonomies;
+		};
+		add_filter( 'newspack_content_gate_supported_taxonomies', $offer );
+		$rules = Content_Rules::get_content_rules();
+		remove_filter( 'newspack_content_gate_supported_taxonomies', $offer );
+		unregister_taxonomy( 'np_test_custom_base' );
+
+		$this->assertSame( '/wp/v2/custom-base', $rules['np_test_custom_base']['endpoint'] );
+	}
+
+	/**
+	 * Test only stored rules the editor doesn't offer are described.
+	 */
+	public function test_unoffered_rules_lists_only_stored_unoffered_slugs() {
+		register_taxonomy(
+			'np_test_section',
+			'post',
+			[
+				'show_in_rest' => true,
+				'labels'       => [ 'name' => 'Test Sections' ],
+			]
+		);
+		$gates = [
+			[
+				'content_rules' => [
+					[
+						'slug'  => 'post_types',
+						'value' => [ 'post' ],
+					],
+					[
+						'slug'  => 'category',
+						'value' => [ 1 ],
+					],
+				],
+			],
+			[
+				'content_rules' => [
+					[
+						'slug'  => 'specific_posts',
+						'value' => [ 1 ],
+					],
+					[
+						'slug'  => 'np_test_section',
+						'value' => [ 2 ],
+					],
+					[
+						'slug'  => 'gone_taxonomy',
+						'value' => [ 3 ],
+					],
+				],
+			],
+		];
+		$extra = Content_Rules::get_unoffered_content_rules( $gates );
+		unregister_taxonomy( 'np_test_section' );
+
+		$this->assertSame( [ 'np_test_section', 'gone_taxonomy' ], array_keys( $extra ) );
+		$this->assertSame(
+			[
+				'name'     => 'Test Sections',
+				'default'  => [],
+				'endpoint' => '/wp/v2/np_test_section',
+			],
+			$extra['np_test_section']
+		);
+		$this->assertSame(
+			[
+				'name'        => 'gone_taxonomy',
+				'default'     => [],
+				'unavailable' => true,
+			],
+			$extra['gone_taxonomy']
+		);
+	}
+
+	/**
+	 * Describing stored rules runs on every Access Control load, so it must not ask
+	 * the ESP for its lists, and a stored newsletter rule still counts as known.
+	 */
+	public function test_unoffered_rules_make_no_esp_call() {
+		require_once dirname( __DIR__, 2 ) . '/mocks/newsletters-mocks.php';
+		\Newspack_Newsletters::$esp_lists_calls = 0;
+		$gates = [
+			[
+				'content_rules' => [
+					[
+						'slug'  => 'newsletters',
+						'value' => [ 'list-1' ],
+					],
+				],
+			],
+		];
+
+		$extra = Content_Rules::get_unoffered_content_rules( $gates );
+
+		$this->assertSame( 0, \Newspack_Newsletters::$esp_lists_calls );
+		$this->assertSame( [], $extra );
+	}
+
+	/**
+	 * A gate's own copy of the premium newsletter rule saves whether or not the ESP can list
+	 * its lists, as a draft and as a publish, and a save never asks the ESP.
+	 */
+	public function test_sanitize_gate_keeps_newsletters_rule_without_asking_the_esp() {
+		require_once dirname( __DIR__, 2 ) . '/mocks/newsletters-mocks.php';
+		\Newspack_Newsletters::$esp_lists_fixture = new \WP_Error( 'esp_down', 'The ESP is down.' );
+		\Newspack_Newsletters::$esp_lists_calls   = 0;
+		wp_set_current_user( $this->factory->user->create( [ 'role' => 'administrator' ] ) );
+		$rules   = [
+			[
+				'slug'  => 'newsletters',
+				'value' => [ 'list-1' ],
+			],
+		];
+		$gate_id = Content_Gate::create_gate( [ 'title' => 'Newsletter gate' ] );
+		Content_Rules::update_gate_content_rules( $gate_id, $rules );
+		$request = new \WP_REST_Request( 'POST', '/newspack/v1/wizard/audience-content-gates/' . $gate_id );
+		$request->set_url_params( [ 'id' => $gate_id ] );
+
+		try {
+			foreach ( [ 'draft', 'publish' ] as $status ) {
+				$sanitized = Content_Gate_API::sanitize_gate(
+					[
+						'status'        => $status,
+						'content_rules' => $rules,
+					],
+					$request
+				);
+				$this->assertNotWPError( $sanitized, $status );
+				$this->assertSame( $rules, $sanitized['content_rules'], $status );
+			}
+			$this->assertSame( 0, \Newspack_Newsletters::$esp_lists_calls );
+		} finally {
+			\Newspack_Newsletters::$esp_lists_fixture = [];
+			wp_delete_post( $gate_id, true );
+		}
 	}
 
 	/**
@@ -1996,11 +2236,10 @@ class Test_Content_Gates extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Blocker: an institution rule saved with no institutions selected
-	 * (`value => []`) must not silently grant anonymous access. Without a
-	 * value, the rule is "not configured" — Institution::evaluate(0, [])
-	 * returns true as the rule's own no-constraint semantics, but for the
-	 * registration bypass we require a populated rule that actually matches.
+	 * An institution rule saved with no institutions selected (`value => []`)
+	 * must not grant anonymous access. The rule names no condition, so
+	 * Institution::evaluate() satisfies nobody with it, and the registration
+	 * bypass requires a populated rule that actually matches.
 	 */
 	public function test_anonymous_with_unpopulated_institution_rule_is_restricted() {
 		$this->configure_published_gate(
@@ -2240,6 +2479,276 @@ class Test_Content_Gates extends \WP_UnitTestCase {
 		wp_delete_user( $matching_user );
 		wp_delete_user( $other_user );
 		$this->reset_visitor_state();
+	}
+
+	// =========================================================================
+	// Institutions on registered access (NPPD-2310)
+	//
+	// A registration wall can name institutions whose visitors count as
+	// registered. Unlike institutions in paid access, which count as paying and
+	// so skip both walls, these skip registration only: a gate that also has
+	// paid access still asks the visitor to pay.
+	// =========================================================================
+
+	/**
+	 * Create an institution matching the 10.0.0.0/8 range.
+	 *
+	 * @return int Institution ID.
+	 */
+	private function create_ip_institution() {
+		$inst_id          = Institution::create( 'University', '', [ 'ip_range' => '10.0.0.0/8' ] );
+		$this->post_ids[] = $inst_id;
+		delete_transient( Institution::TRANSIENT_KEY );
+		return $inst_id;
+	}
+
+	/**
+	 * Access rules naming one institution, in grouped format.
+	 *
+	 * @param int $inst_id Institution ID.
+	 *
+	 * @return array
+	 */
+	private function institution_rules( $inst_id ) {
+		return [
+			[
+				[
+					'slug'  => 'institution',
+					'value' => [ $inst_id ],
+				],
+			],
+		];
+	}
+
+	/**
+	 * The case the setting exists for: a registration wall with no paid access
+	 * lets an on-campus visitor read without an account.
+	 */
+	public function test_registration_institutions_admit_a_matching_anonymous_visitor() {
+		$inst_id = $this->create_ip_institution();
+		$this->configure_published_gate(
+			[
+				'active'       => true,
+				'access_rules' => $this->institution_rules( $inst_id ),
+			],
+			[ 'active' => false ]
+		);
+
+		wp_set_current_user( 0 );
+		$this->set_visitor_ip( '10.1.2.3' );
+		$this->reset_restriction_cache();
+
+		$this->assertFalse( apply_filters( 'newspack_is_post_restricted', false, $this->post_ids[0] ) );
+
+		$this->reset_visitor_state();
+	}
+
+	/**
+	 * Any other anonymous visitor still meets the registration wall.
+	 */
+	public function test_registration_institutions_show_other_anonymous_visitors_the_registration_layout() {
+		$inst_id = $this->create_ip_institution();
+		$layouts = $this->configure_published_gate(
+			[
+				'active'       => true,
+				'access_rules' => $this->institution_rules( $inst_id ),
+			],
+			[ 'active' => false ]
+		);
+
+		wp_set_current_user( 0 );
+		$this->set_visitor_ip( '192.168.1.1' );
+		$this->reset_restriction_cache();
+
+		$this->assertTrue( apply_filters( 'newspack_is_post_restricted', false, $this->post_ids[0] ) );
+		$this->assertSame( $layouts['registration_layout_id'], Content_Restriction_Control::get_gate_layout_id( $this->post_ids[0] ) );
+
+		$this->reset_visitor_state();
+	}
+
+	/**
+	 * Institutions add a way past the wall and take nothing from readers who
+	 * registered. Under Paid Access, institutions wall these readers (NPPD-2310);
+	 * this pins that Registered Access doesn't.
+	 */
+	public function test_registration_institutions_never_narrow_access_for_logged_in_readers() {
+		$inst_id = $this->create_ip_institution();
+		$this->configure_published_gate(
+			[
+				'active'       => true,
+				'access_rules' => $this->institution_rules( $inst_id ),
+			],
+			[ 'active' => false ]
+		);
+
+		wp_set_current_user( $this->factory->user->create( [ 'role' => 'subscriber' ] ) );
+		$this->set_visitor_ip( '192.168.1.1' );
+		$this->reset_restriction_cache();
+
+		$this->assertFalse( apply_filters( 'newspack_is_post_restricted', false, $this->post_ids[0] ) );
+
+		$this->reset_visitor_state();
+	}
+
+	/**
+	 * Counting as registered is not counting as paying. The visitor gets past
+	 * the registration wall and meets paid access, like a registered reader
+	 * without a subscription would.
+	 */
+	public function test_registration_institutions_do_not_skip_paid_access() {
+		$inst_id = $this->create_ip_institution();
+		$layouts = $this->configure_published_gate(
+			[
+				'active'       => true,
+				'access_rules' => $this->institution_rules( $inst_id ),
+			],
+			[
+				'active'       => true,
+				'access_rules' => [
+					[
+						[
+							'slug'  => 'email_domain',
+							'value' => 'paid.example',
+						],
+					],
+				],
+			]
+		);
+
+		wp_set_current_user( 0 );
+		$this->set_visitor_ip( '10.1.2.3' );
+		$this->reset_restriction_cache();
+
+		$this->assertTrue( apply_filters( 'newspack_is_post_restricted', false, $this->post_ids[0] ) );
+		$this->assertSame(
+			$layouts['custom_access_layout_id'],
+			Content_Restriction_Control::get_gate_layout_id( $this->post_ids[0] ),
+			'The visitor got past registration, so the wall they meet is the paid one.'
+		);
+
+		$this->reset_visitor_state();
+	}
+
+	/**
+	 * Institutions in paid access keep skipping both walls when registered
+	 * access names institutions of its own.
+	 */
+	public function test_paid_access_institutions_still_skip_both_walls() {
+		$paid_inst_id         = $this->create_ip_institution();
+		$registration_inst_id = Institution::create( 'Library', '', [ 'ip_range' => '172.16.0.0/12' ] );
+		$this->post_ids[]     = $registration_inst_id;
+		delete_transient( Institution::TRANSIENT_KEY );
+		$this->configure_published_gate(
+			[
+				'active'       => true,
+				'access_rules' => $this->institution_rules( $registration_inst_id ),
+			],
+			[
+				'active'       => true,
+				'access_rules' => $this->institution_rules( $paid_inst_id ),
+			]
+		);
+
+		wp_set_current_user( 0 );
+		$this->set_visitor_ip( '10.1.2.3' );
+		$this->reset_restriction_cache();
+
+		$this->assertFalse( apply_filters( 'newspack_is_post_restricted', false, $this->post_ids[0] ) );
+
+		$this->reset_visitor_state();
+	}
+
+	/**
+	 * A reader who signed in but hasn't verified still has to verify. The
+	 * institutions stand in for an account, not for verifying one.
+	 */
+	public function test_registration_institutions_do_not_skip_email_verification() {
+		$inst_id = $this->create_ip_institution();
+		$this->configure_published_gate(
+			[
+				'active'               => true,
+				'require_verification' => true,
+				'access_rules'         => $this->institution_rules( $inst_id ),
+			],
+			[ 'active' => false ]
+		);
+
+		$user_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		wp_set_current_user( $user_id );
+		$this->set_visitor_ip( '10.1.2.3' );
+		$this->reset_restriction_cache();
+
+		$this->assertTrue( apply_filters( 'newspack_is_post_restricted', false, $this->post_ids[0] ) );
+
+		wp_delete_user( $user_id );
+		$this->reset_visitor_state();
+	}
+
+	/**
+	 * The institutions belong to the registration wall, so a gate with
+	 * registered access off doesn't apply them.
+	 */
+	public function test_registration_institutions_do_nothing_while_registered_access_is_off() {
+		$inst_id = $this->create_ip_institution();
+		$layouts = $this->configure_published_gate(
+			[
+				'active'       => false,
+				'access_rules' => $this->institution_rules( $inst_id ),
+			],
+			[
+				'active'       => true,
+				'access_rules' => [
+					[
+						[
+							'slug'  => 'email_domain',
+							'value' => 'paid.example',
+						],
+					],
+				],
+			]
+		);
+
+		wp_set_current_user( 0 );
+		$this->set_visitor_ip( '10.1.2.3' );
+		$this->reset_restriction_cache();
+
+		$this->assertTrue( apply_filters( 'newspack_is_post_restricted', false, $this->post_ids[0] ) );
+		$this->assertSame( $layouts['custom_access_layout_id'], Content_Restriction_Control::get_gate_layout_id( $this->post_ids[0] ) );
+
+		$this->reset_visitor_state();
+	}
+
+	/**
+	 * The stored rules come back in grouped format, and a gate saved before
+	 * the setting existed reads as naming none.
+	 */
+	public function test_registration_settings_carry_access_rules() {
+		$gate_id = $this->gate_ids[2];
+		$this->assertSame( [], Content_Gate::get_registration_settings( $gate_id )['access_rules'] );
+
+		Content_Gate::update_registration_settings(
+			$gate_id,
+			[
+				'access_rules' => [
+					[
+						'slug'  => 'institution',
+						'value' => [ 12 ],
+					],
+				],
+			]
+		);
+
+		$this->assertSame(
+			[
+				[
+					[
+						'slug'  => 'institution',
+						'value' => [ 12 ],
+					],
+				],
+			],
+			Content_Gate::get_registration_settings( $gate_id )['access_rules']
+		);
 	}
 
 	/**
@@ -3173,13 +3682,15 @@ class Test_Content_Gates extends \WP_UnitTestCase {
 		$premium_newsletters_wizard = \Newspack\Wizards::get_wizard( 'premium-newsletters' );
 
 		$content_gate_request = new \WP_REST_Request( 'POST', '/' . NEWSPACK_API_NAMESPACE . '/wizard/newspack-premium-newsletters/' . $this->gate_ids[2] . '/duplicate' );
-		$content_gate_request->set_param( 'id', $this->gate_ids[2] );
+		// Where the server puts a route's captures when it dispatches, and where the
+		// handlers read the gate ID from — a body parameter must not name the gate.
+		$content_gate_request->set_url_params( [ 'id' => $this->gate_ids[2] ] );
 		$rejection = $premium_newsletters_wizard->api_duplicate_gate( $content_gate_request );
 		$this->assertWPError( $rejection, 'The premium newsletters wizard rejects content gates' );
 		$this->assertSame( 400, $rejection->get_error_data()['status'] );
 
 		$newsletter_request = new \WP_REST_Request( 'POST', '/' . NEWSPACK_API_NAMESPACE . '/wizard/newspack-premium-newsletters/' . $newsletter_gate_id . '/duplicate' );
-		$newsletter_request->set_param( 'id', $newsletter_gate_id );
+		$newsletter_request->set_url_params( [ 'id' => $newsletter_gate_id ] );
 		$success = $premium_newsletters_wizard->api_duplicate_gate( $newsletter_request );
 		$this->assertNotWPError( $success );
 		$this->assertSame( 'Premium Newsletter Gate copy', $success->get_data()['title'] );
@@ -3516,5 +4027,363 @@ class Test_Content_Gates extends \WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'Unrelated post body', $rendered, 'An unrestricted post should render its own content' );
 		$this->assertStringNotContainsString( 'newspack-content-gate__inline-gate', $rendered, 'An unrestricted post must not be gated by what an aborted pass left behind' );
+	}
+
+	/**
+	 * A premium newsletter gate that has never had its list settings saved follows the
+	 * site's own sign-up setting and keeps the lists visible, which is how every gate
+	 * behaved before the settings existed.
+	 */
+	public function test_newsletter_gate_defaults_to_following_site_auto_signup() {
+		$gate_id = Content_Gate::create_gate( [ 'title' => 'N' ], Content_Gate::GATE_CPT, true );
+		$this->assertNotWPError( $gate_id );
+
+		$gate = Content_Gate::get_gate( $gate_id );
+
+		$this->assertSame( 'default', $gate['auto_signup'] );
+		$this->assertFalse( $gate['hide_lists'] );
+	}
+
+	/**
+	 * Creating a newsletter gate with list settings stores them.
+	 */
+	public function test_create_newsletter_gate_persists_list_settings() {
+		$gate_id = Content_Gate::create_gate(
+			[
+				'title'       => 'N',
+				'auto_signup' => 'on',
+				'hide_lists'  => true,
+			],
+			Content_Gate::GATE_CPT,
+			true
+		);
+		$this->assertNotWPError( $gate_id );
+
+		$gate = Content_Gate::get_gate( $gate_id );
+
+		$this->assertSame( 'on', $gate['auto_signup'] );
+		$this->assertTrue( $gate['hide_lists'] );
+	}
+
+	/**
+	 * A save that does not name the list settings leaves them as they were, so renaming a
+	 * gate cannot quietly switch its sign-up behavior back to the default.
+	 */
+	public function test_update_newsletter_gate_without_list_settings_preserves_them() {
+		$gate_id = Content_Gate::create_gate(
+			[
+				'title'       => 'N',
+				'auto_signup' => 'on',
+				'hide_lists'  => true,
+			],
+			Content_Gate::GATE_CPT,
+			true
+		);
+
+		Content_Gate::update_gate_settings( $gate_id, [ 'title' => 'X' ] );
+		$gate = Content_Gate::get_gate( $gate_id );
+
+		$this->assertSame( 'X', $gate['title'] );
+		$this->assertSame( 'on', $gate['auto_signup'] );
+		$this->assertTrue( $gate['hide_lists'] );
+	}
+
+	/**
+	 * A value outside the three modes is ignored rather than stored, so a bad payload
+	 * cannot leave a gate in a mode nothing knows how to read.
+	 */
+	public function test_update_newsletter_gate_ignores_an_invalid_auto_signup() {
+		$gate_id = Content_Gate::create_gate(
+			[
+				'title'       => 'N',
+				'auto_signup' => 'off',
+			],
+			Content_Gate::GATE_CPT,
+			true
+		);
+
+		Content_Gate::update_gate_settings( $gate_id, [ 'auto_signup' => 'yes' ] );
+
+		$this->assertSame( 'off', Content_Gate::get_gate( $gate_id )['auto_signup'] );
+	}
+
+	/**
+	 * The list settings belong to premium newsletter gates only. A content gate neither
+	 * reports them nor stores them, even when a payload carries them.
+	 */
+	public function test_content_gate_ignores_list_settings() {
+		$gate_id = Content_Gate::create_gate(
+			[
+				'title'       => 'C',
+				'auto_signup' => 'on',
+				'hide_lists'  => true,
+			]
+		);
+		$this->assertNotWPError( $gate_id );
+
+		$gate = Content_Gate::get_gate( $gate_id );
+
+		$this->assertArrayNotHasKey( 'auto_signup', $gate );
+		$this->assertArrayNotHasKey( 'hide_lists', $gate );
+		$this->assertSame( '', get_post_meta( $gate_id, 'auto_signup', true ) );
+		$this->assertSame( '', get_post_meta( $gate_id, 'hide_lists', true ) );
+
+		Content_Gate::update_gate_settings(
+			$gate_id,
+			[
+				'auto_signup' => 'off',
+				'hide_lists'  => true,
+			]
+		);
+
+		$this->assertSame( '', get_post_meta( $gate_id, 'auto_signup', true ), 'An update does not store the settings on a content gate either' );
+		$this->assertSame( '', get_post_meta( $gate_id, 'hide_lists', true ) );
+	}
+
+	/**
+	 * A duplicated newsletter gate behaves like its source for sign-up and list visibility.
+	 */
+	public function test_duplicate_newsletter_gate_copies_list_settings() {
+		$source_id = Content_Gate::create_gate(
+			[
+				'title'       => 'N',
+				'auto_signup' => 'off',
+				'hide_lists'  => true,
+			],
+			Content_Gate::GATE_CPT,
+			true
+		);
+		$this->assertNotWPError( $source_id );
+
+		$copy_id = Content_Gate::duplicate_gate( $source_id );
+		$this->assertNotWPError( $copy_id );
+		$copy = Content_Gate::get_gate( $copy_id );
+
+		$this->assertSame( 'off', $copy['auto_signup'] );
+		$this->assertTrue( $copy['hide_lists'] );
+	}
+
+	/**
+	 * A gate has no archive rules until some are saved.
+	 */
+	public function test_get_gate_includes_empty_archive_rules_by_default() {
+		$gate = Content_Gate::get_gate( $this->gate_ids[0] );
+		$this->assertArrayHasKey( 'archive_rules', $gate );
+		$this->assertSame( [], $gate['archive_rules'] );
+	}
+
+	/**
+	 * Archive rules survive a save and a read.
+	 */
+	public function test_update_gate_settings_persists_archive_rules() {
+		$rules = [
+			[
+				'slug'  => 'post_type_archives',
+				'value' => [ 'newspack_collection' ],
+			],
+		];
+		Content_Gate::update_gate_settings( $this->gate_ids[0], [ 'archive_rules' => $rules ] );
+		$this->assertSame( $rules, Content_Gate::get_gate( $this->gate_ids[0] )['archive_rules'] );
+
+		$created = Content_Gate::create_gate(
+			[
+				'title'         => 'Archive Gate',
+				'archive_rules' => $rules,
+			]
+		);
+		$this->gate_ids[] = $created;
+		$this->assertSame( $rules, Content_Gate::get_gate( $created )['archive_rules'] );
+	}
+
+	/**
+	 * An unknown archive rule slug fails the save.
+	 */
+	public function test_sanitize_archive_rules_rejects_unknown_slug() {
+		$result = Content_Gate_API::sanitize_archive_rules(
+			[
+				[
+					'slug'  => 'category',
+					'value' => [ 'news' ],
+				],
+			]
+		);
+		$this->assertWPError( $result );
+		$this->assertSame( 'invalid_archive_rule_slug', $result->get_error_code() );
+
+		$result = Content_Gate_API::sanitize_archive_rules( 'nope' );
+		$this->assertWPError( $result );
+		$this->assertSame( 'invalid_archive_rule', $result->get_error_code() );
+	}
+
+	/**
+	 * A post type that isn't offered right now is still kept.
+	 */
+	public function test_sanitize_archive_rules_keeps_values_not_offered() {
+		$result = Content_Gate_API::sanitize_archive_rules(
+			[
+				[
+					'slug'  => 'post_type_archives',
+					'value' => [ 'newspack_collection', '' ],
+				],
+			]
+		);
+		$this->assertSame(
+			[
+				[
+					'slug'  => 'post_type_archives',
+					'value' => [ 'newspack_collection' ],
+				],
+			],
+			$result
+		);
+	}
+
+	/**
+	 * A caller who can't manage gates gets no archive rule error from sanitizing.
+	 */
+	public function test_sanitize_gate_hides_archive_rule_errors_from_non_managers() {
+		$gate = [
+			'archive_rules' => [
+				[
+					'slug'  => 'bogus',
+					'value' => [ 'x' ],
+				],
+			],
+		];
+
+		wp_set_current_user( $this->factory->user->create( [ 'role' => 'subscriber' ] ) );
+		$sanitized = Content_Gate_API::sanitize_gate( $gate );
+		$this->assertNotWPError( $sanitized );
+		$this->assertArrayNotHasKey( 'archive_rules', $sanitized );
+
+		wp_set_current_user( $this->factory->user->create( [ 'role' => 'administrator' ] ) );
+		$this->assertWPError( Content_Gate_API::sanitize_gate( $gate ) );
+	}
+
+	/**
+	 * Only registered post types with an archive page are offered.
+	 */
+	public function test_available_archive_post_types_requires_has_archive() {
+		register_post_type(
+			'np_archive_cpt',
+			[
+				'public'      => true,
+				'has_archive' => true,
+				'labels'      => [ 'name' => 'Archive CPT' ],
+			]
+		);
+		$filter = function () {
+			return [ 'post', 'np_archive_cpt', 'np_unregistered' ];
+		};
+		add_filter( 'newspack_content_gate_supported_archive_post_types', $filter );
+
+		$this->assertSame(
+			[
+				[
+					'value' => 'np_archive_cpt',
+					'label' => 'Archive CPT',
+				],
+			],
+			Content_Restriction_Control::get_available_archive_post_types()
+		);
+
+		remove_filter( 'newspack_content_gate_supported_archive_post_types', $filter );
+		unregister_post_type( 'np_archive_cpt' );
+	}
+
+	/**
+	 * A gate covers an archive only when its rule names a post type that is offered right now.
+	 */
+	public function test_gate_matches_archive_only_for_offered_post_types() {
+		register_post_type(
+			'np_archive_cpt',
+			[
+				'public'      => true,
+				'has_archive' => true,
+				'labels'      => [ 'name' => 'Archive CPT' ],
+			]
+		);
+		$filter = function () {
+			return [ 'post', 'np_archive_cpt' ];
+		};
+		add_filter( 'newspack_content_gate_supported_archive_post_types', $filter );
+
+		$this->assertTrue(
+			Content_Rules::gate_matches_archive(
+				[
+					[
+						'slug'  => 'post_type_archives',
+						'value' => [ 'np_archive_cpt' ],
+					],
+				],
+				[ 'np_archive_cpt' ]
+			)
+		);
+		// "post" has no archive page of its own, so it isn't offered and doesn't match.
+		$this->assertFalse(
+			Content_Rules::gate_matches_archive(
+				[
+					[
+						'slug'  => 'post_type_archives',
+						'value' => [ 'post' ],
+					],
+				],
+				[ 'post' ]
+			)
+		);
+
+		remove_filter( 'newspack_content_gate_supported_archive_post_types', $filter );
+		unregister_post_type( 'np_archive_cpt' );
+	}
+
+	/**
+	 * A gate with archive rules and no content rules restricts no posts, not even those
+	 * of the post type its archive rule names. The editor saves archive-only gates, so archive
+	 * values must never feed post matching.
+	 */
+	public function test_gate_with_only_archive_rules_matches_no_posts() {
+		register_post_type(
+			'np_archive_cpt',
+			[
+				'public'       => true,
+				'show_in_rest' => true,
+				'has_archive'  => true,
+				'labels'       => [ 'name' => 'Archive CPT' ],
+			]
+		);
+		$filter = function () {
+			return [ 'np_archive_cpt' ];
+		};
+		add_filter( 'newspack_content_gate_supported_archive_post_types', $filter );
+		$archive_post_id = $this->factory->post->create( [ 'post_type' => 'np_archive_cpt' ] );
+
+		$gate_id          = Content_Gate::create_gate( [ 'title' => 'Archive Only' ] );
+		$this->gate_ids[] = $gate_id;
+		Content_Gate::update_gate_settings(
+			$gate_id,
+			[
+				'title'         => 'Archive Only',
+				'status'        => 'publish',
+				'content_rules' => [],
+				'archive_rules' => [
+					[
+						'slug'  => 'post_type_archives',
+						'value' => [ 'np_archive_cpt' ],
+					],
+				],
+				'registration'  => [
+					'active'               => true,
+					'require_verification' => false,
+				],
+			]
+		);
+		$this->reset_restriction_cache();
+		foreach ( [ $this->post_ids[0], $archive_post_id ] as $post_id ) {
+			$ids = wp_list_pluck( Content_Restriction_Control::get_post_gates( $post_id ), 'id' );
+			$this->assertNotContains( $gate_id, $ids );
+		}
+
+		remove_filter( 'newspack_content_gate_supported_archive_post_types', $filter );
+		unregister_post_type( 'np_archive_cpt' );
 	}
 }

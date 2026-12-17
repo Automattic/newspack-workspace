@@ -6,7 +6,6 @@
 *.config.js
 .git
 .gitlab-ci.yml
-.hooks
 .travis.yml
 .DS_Store
 Thumbs.db
@@ -19,6 +18,7 @@ package.json
 package-lock.json
 phpunit.xml
 phpunit.xml.dist
+phpunit.*.xml.dist
 multisite.xml
 multisite.xml.dist
 .phpcs.xml

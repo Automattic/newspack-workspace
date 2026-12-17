@@ -3,8 +3,10 @@
  * WooCommerce content detector.
  *
  * Detects whether the current front-end request renders WooCommerce content
- * (blocks or classic shortcodes) so the Perfmatters integration can veto the
- * "Disable WooCommerce Scripts" strip on those requests only. See NPPM-193.
+ * (blocks or classic shortcodes). Two consumers act on the answer: the
+ * Perfmatters integration vetoes its "Disable WooCommerce Scripts" strip on
+ * those requests, and newspack-theme enqueues its WooCommerce stylesheet on
+ * them. See NPPM-193 and NPPM-3004.
  *
  * @package Newspack
  */
@@ -59,9 +61,9 @@ class WooCommerce_Content_Detector {
 	/**
 	 * Whether the current request renders WooCommerce content.
 	 *
-	 * Fail-open: on any error, returns true (assume WooCommerce content present)
-	 * so the Perfmatters strip is vetoed and assets are kept — never strip on
-	 * doubt.
+	 * Fail-open: on any error, returns true (assume WooCommerce content present),
+	 * so the Perfmatters strip is vetoed and the theme stylesheet is enqueued.
+	 * Both consumers err toward keeping assets rather than dropping them.
 	 *
 	 * Scope: this detects WooCommerce content embedded in otherwise-non-WooCommerce
 	 * requests (a block/shortcode on a page, CPT, widget, or FSE template). It does
@@ -73,8 +75,15 @@ class WooCommerce_Content_Detector {
 	 *
 	 * Must be called once the main query and the FSE template are resolved (it reads
 	 * `get_queried_object()` and `$_wp_current_template_content`) and memoizes for
-	 * the request. The sole caller runs on `perfmatters_disable_woocommerce_scripts`
-	 * (wp_enqueue_scripts, priority 99), which satisfies that ordering.
+	 * the request. Both are settled at `template_include`, so any caller on
+	 * `wp_enqueue_scripts` or later satisfies that ordering at any priority.
+	 * Two callers do. The Perfmatters strip veto subscribes at priority 10 to
+	 * `perfmatters_disable_woocommerce_scripts`, which Perfmatters applies during
+	 * `wp_enqueue_scripts` at a priority of its own choosing. newspack-theme's
+	 * stylesheet decision runs on `wp_enqueue_scripts` at priority 10, in
+	 * `inc/woocommerce.php`. The theme reaches
+	 * this through `class_exists()`/`method_exists()`, so renaming either the class
+	 * or this method silently returns it to shipping unstyled embedded content.
 	 *
 	 * @return bool
 	 */
@@ -86,7 +95,7 @@ class WooCommerce_Content_Detector {
 		try {
 			$visited    = [];
 			self::$memo = self::scan_queried_post( $visited )
-				|| self::scan_active_block_widgets( $visited )
+				|| self::scan_active_widgets( $visited )
 				|| self::scan_fse_template( $visited );
 		} catch ( \Throwable $e ) {
 			// Fail open: keep WooCommerce assets. Set the memo BEFORE the (fallible)
@@ -95,18 +104,21 @@ class WooCommerce_Content_Detector {
 			// wp_enqueue_scripts that fail-open exists to prevent.
 			self::$memo = true;
 			try {
-				// newspack_log surfaces a *persistent* failure (perf win silently
-				// off site-wide) in Newspack Manager, not just local logs.
+				// newspack_log surfaces a *persistent* failure in Newspack Manager,
+				// not just local logs. The event is named for the detector rather
+				// than for a caller: a failure here reaches whichever consumers are
+				// active, and a Perfmatters-shaped event code sends whoever triages
+				// it to a plugin that may not be installed.
 				Logger::newspack_log(
-					'newspack_perfmatters_wc_detection_error',
-					'WooCommerce content detection failed; keeping WooCommerce assets (fail-open).',
+					'newspack_wc_content_detection_error',
+					'WooCommerce content detection failed; treating the request as carrying WooCommerce content (fail-open).',
 					[ 'error' => $e->getMessage() ],
 					'error'
 				);
 			} catch ( \Throwable $log_error ) {
 				// Last resort if a newspack_log listener throws: the local logger
 				// writes without dispatching an action, so fail-open still holds.
-				Logger::log( 'WooCommerce content detection fail-open log failed: ' . $log_error->getMessage(), 'NEWSPACK-PERFMATTERS', 'error' );
+				Logger::log( 'WooCommerce content detection fail-open log failed: ' . $log_error->getMessage(), 'NEWSPACK-WC-CONTENT-DETECTOR', 'error' );
 			}
 		}
 
@@ -150,8 +162,8 @@ class WooCommerce_Content_Detector {
 
 	/**
 	 * Whether markup contains any known WooCommerce shortcode. Relies on the
-	 * shortcode being registered (WooCommerce registers its shortcodes on `init`,
-	 * before wp_enqueue_scripts priority 99).
+	 * shortcode being registered; WooCommerce registers its shortcodes on `init`,
+	 * which precedes every caller the entry point's ordering rule admits.
 	 *
 	 * @param string $markup Markup/content.
 	 * @return bool
@@ -166,7 +178,8 @@ class WooCommerce_Content_Detector {
 	}
 
 	/**
-	 * Follow core/template-part and core/block references found in markup.
+	 * Follow core/template-part, core/block and core/pattern references found in
+	 * markup.
 	 *
 	 * @param string $markup  Block markup.
 	 * @param array  $visited Reference set.
@@ -174,21 +187,24 @@ class WooCommerce_Content_Detector {
 	 */
 	private static function expand_references( $markup, &$visited ) {
 		$has_part = str_contains( $markup, '<!-- wp:template-part' );
-		// 'wp:block ' (with the trailing space) matches only core/block: block names
-		// are slash-separated namespace/name, so a space after 'wp:block' appears
-		// only when the block name is exactly 'block' (core/block, always serialized
-		// with a ref attr). Avoids parsing markup that has no references.
-		$has_pattern = str_contains( $markup, '<!-- wp:block ' );
-		if ( ( ! $has_part && ! $has_pattern ) || ! function_exists( 'parse_blocks' ) ) {
+		// 'wp:block ' and 'wp:pattern ' (with the trailing space) match only
+		// core/block and core/pattern: block names are slash-separated
+		// namespace/name, so a space after the name appears only when it is exactly
+		// 'block' or 'pattern' (each always serialized with an attribute, ref or
+		// slug). Avoids parsing markup that has no references.
+		$has_synced  = str_contains( $markup, '<!-- wp:block ' );
+		$has_pattern = str_contains( $markup, '<!-- wp:pattern ' );
+		if ( ( ! $has_part && ! $has_synced && ! $has_pattern ) || ! function_exists( 'parse_blocks' ) ) {
 			return false;
 		}
 		return self::scan_blocks( parse_blocks( $markup ), $visited );
 	}
 
 	/**
-	 * Recurse a parsed block tree, resolving template-part and synced-pattern
-	 * references. The visited set guards reference cycles; $depth bounds runaway
-	 * innerBlocks nesting (which carries no reference identity to track).
+	 * Recurse a parsed block tree, resolving template-part, synced-pattern and
+	 * registered-pattern references. The visited set guards reference cycles;
+	 * $depth bounds runaway innerBlocks nesting (which carries no reference
+	 * identity to track).
 	 *
 	 * @param array $blocks  Parsed blocks.
 	 * @param array $visited Reference set ("type:id").
@@ -200,8 +216,9 @@ class WooCommerce_Content_Detector {
 	private static function scan_blocks( $blocks, &$visited, $depth = 0 ) {
 		if ( $depth > 100 ) {
 			// Runaway nesting is unexpected; fail open via the caller's catch
-			// (keep assets + log) rather than silently under-detecting and
-			// letting Perfmatters strip the assets.
+			// (keep assets + log) rather than silently under-detecting, which
+			// would let Perfmatters strip the assets and leave the theme
+			// shipping the content unstyled.
 			throw new \RuntimeException( 'WooCommerce content detection exceeded the maximum block nesting depth.' );
 		}
 		foreach ( $blocks as $block ) {
@@ -214,6 +231,11 @@ class WooCommerce_Content_Detector {
 				}
 			} elseif ( 'core/template-part' === $name ) {
 				$content = self::resolve_template_part( $block, $visited );
+				if ( null !== $content && self::markup_has_woocommerce( $content, $visited ) ) {
+					return true;
+				}
+			} elseif ( 'core/pattern' === $name ) {
+				$content = self::resolve_registered_pattern( $block, $visited );
 				if ( null !== $content && self::markup_has_woocommerce( $content, $visited ) ) {
 					return true;
 				}
@@ -245,6 +267,36 @@ class WooCommerce_Content_Detector {
 		$visited[ $key ] = true;
 		$post            = get_post( $ref );
 		return ( $post instanceof \WP_Post && 'wp_block' === $post->post_type ) ? $post->post_content : null;
+	}
+
+	/**
+	 * Resolve a core/pattern block to its registered pattern's content, the same
+	 * registry lookup render_block_core_pattern() does. An unregistered slug
+	 * renders nothing there, so it contributes nothing here.
+	 *
+	 * @param array $block   The core/pattern block.
+	 * @param array $visited Reference set.
+	 * @return string|null Content, or null if unresolvable or already visited.
+	 */
+	private static function resolve_registered_pattern( $block, &$visited ) {
+		if ( ! class_exists( 'WP_Block_Patterns_Registry' ) ) {
+			return null;
+		}
+		$slug = isset( $block['attrs']['slug'] ) ? (string) $block['attrs']['slug'] : '';
+		if ( '' === $slug ) {
+			return null;
+		}
+		$key = 'pattern:' . $slug;
+		if ( isset( $visited[ $key ] ) ) {
+			return null;
+		}
+		$visited[ $key ] = true;
+		$registry        = \WP_Block_Patterns_Registry::get_instance();
+		if ( ! $registry->is_registered( $slug ) ) {
+			return null;
+		}
+		$pattern = $registry->get_registered( $slug );
+		return ( is_array( $pattern ) && isset( $pattern['content'] ) && is_string( $pattern['content'] ) ) ? $pattern['content'] : null;
 	}
 
 	/**
@@ -289,37 +341,59 @@ class WooCommerce_Content_Detector {
 	}
 
 	/**
-	 * Source: active block widgets. Scans only widgets assigned to active
-	 * sidebars; wp_inactive_widgets are deliberately skipped so orphaned widgets
-	 * cannot veto the Perfmatters strip site-wide.
+	 * Source: active widgets. Scans block widgets (any WooCommerce block or
+	 * shortcode, following references) and classic Text widgets (shortcodes only:
+	 * Text widget content is not run through do_blocks, so block markup in it
+	 * never renders as a block). Each option is read on its own, so a site with
+	 * only one kind of widget is still scanned.
+	 *
+	 * Only widgets assigned to active sidebars count; wp_inactive_widgets and the
+	 * orphaned_widgets_* stores (skipped by core's is_active_widget() too) are
+	 * deliberately skipped so an orphaned widget cannot turn the answer true on
+	 * every request. An active one does, and should: it renders WooCommerce markup
+	 * on every page, which without the theme stylesheet would render unstyled.
 	 *
 	 * @param array $visited Reference set.
 	 * @return bool
 	 */
-	private static function scan_active_block_widgets( &$visited ) {
+	private static function scan_active_widgets( &$visited ) {
 		$sidebars = wp_get_sidebars_widgets();
 		if ( empty( $sidebars ) || ! is_array( $sidebars ) ) {
 			return false;
 		}
-		$instances = get_option( 'widget_block', [] );
-		if ( empty( $instances ) || ! is_array( $instances ) ) {
+		$block_instances = get_option( 'widget_block', [] );
+		$block_instances = is_array( $block_instances ) ? $block_instances : [];
+		$text_instances  = get_option( 'widget_text', [] );
+		$text_instances  = is_array( $text_instances ) ? $text_instances : [];
+		if ( empty( $block_instances ) && empty( $text_instances ) ) {
 			return false;
 		}
 		foreach ( $sidebars as $sidebar_id => $widget_ids ) {
-			// Skip the inactive store: orphaned widgets must not veto the strip.
-			if ( 'wp_inactive_widgets' === $sidebar_id || empty( $widget_ids ) || ! is_array( $widget_ids ) ) {
+			// Skip the inactive and orphaned stores: widgets there never render, so
+			// they must not veto the strip.
+			$sidebar_id = (string) $sidebar_id;
+			if ( 'wp_inactive_widgets' === $sidebar_id || str_starts_with( $sidebar_id, 'orphaned_widgets' ) || empty( $widget_ids ) || ! is_array( $widget_ids ) ) {
 				continue;
 			}
 			foreach ( $widget_ids as $widget_id ) {
-				if ( ! preg_match( '/^block-(\d+)$/', (string) $widget_id, $matches ) ) {
+				if ( ! preg_match( '/^(block|text)-(\d+)$/', (string) $widget_id, $matches ) ) {
 					continue;
 				}
-				$index = (int) $matches[1];
-				if ( empty( $instances[ $index ]['content'] ) ) {
-					continue;
-				}
-				if ( self::markup_has_woocommerce( $instances[ $index ]['content'], $visited ) ) {
-					return true;
+				$index = (int) $matches[2];
+				if ( 'block' === $matches[1] ) {
+					if ( empty( $block_instances[ $index ]['content'] ) ) {
+						continue;
+					}
+					if ( self::markup_has_woocommerce( $block_instances[ $index ]['content'], $visited ) ) {
+						return true;
+					}
+				} else {
+					if ( empty( $text_instances[ $index ]['text'] ) || ! is_string( $text_instances[ $index ]['text'] ) ) {
+						continue;
+					}
+					if ( self::markup_has_wc_shortcode( $text_instances[ $index ]['text'] ) ) {
+						return true;
+					}
 				}
 			}
 		}
@@ -337,7 +411,8 @@ class WooCommerce_Content_Detector {
 			return false;
 		}
 		// WordPress populates this global in locate_block_template() on the
-		// template_include filter — before wp_enqueue_scripts (priority 99) runs.
+		// template_include filter, which precedes every caller the entry point's
+		// ordering rule admits.
 		// Guard the empty/unset case (a classic/hybrid route on a block theme may
 		// leave it empty): treat as a clean miss, not an error.
 		// NOTE: underscore-prefixed core internal; re-verify on WP upgrades.

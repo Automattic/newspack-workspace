@@ -3,12 +3,13 @@
  */
 
 @use "~@wordpress/base-styles/colors" as wp-colors;
+@use "~@wordpress/base-styles/variables" as wp-vars;
 
 .newspack-grid {
 	display: grid;
 	grid-gap: 32px;
 	grid-auto-rows: min-content;
-	grid-template-columns: 1fr;
+	grid-template-columns: minmax(0, 1fr);
 	margin: 32px 0;
 
 	// No Margin
@@ -41,9 +42,9 @@
 		grid-gap: 32px;
 	}
 
-	// Gutter 64
-	&__gutter-64 {
-		grid-gap: 64px;
+	// Gutter 48
+	&__gutter-48 {
+		grid-gap: wp-vars.$grid-unit-60;
 	}
 
 	// Row Gap 0
@@ -73,7 +74,7 @@
 
 	// Columns 6
 	&__columns-6 {
-		grid-template-columns: repeat(2, 1fr);
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 
 	// Media Queries - 744px
@@ -81,7 +82,7 @@
 		&__columns-2,
 		&__columns-3,
 		&__columns-4 {
-			grid-template-columns: repeat(2, 1fr);
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 
 			> [start],
 			> [data-start] {
@@ -95,7 +96,7 @@
 		}
 
 		&__columns-6 {
-			grid-template-columns: repeat(3, 1fr);
+			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 	}
 
@@ -103,12 +104,12 @@
 	@media screen and ( min-width: 1054px ) {
 		// Columns 3
 		&__columns-3 {
-			grid-template-columns: repeat(3, 1fr);
+			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 
 		// Columns 4
 		&__columns-4 {
-			grid-template-columns: repeat(4, 1fr);
+			grid-template-columns: repeat(4, minmax(0, 1fr));
 
 			// Positioning is keyed off `data-` attributes because the emotion-styled
 			// components in newer `@wordpress/components` filter props through
@@ -136,22 +137,12 @@
 
 		// Columns 6
 		&__columns-6 {
-			grid-template-columns: repeat(6, 1fr);
+			grid-template-columns: repeat(6, minmax(0, 1fr));
 		}
 
 		// Columns 12
 		&__columns-12 {
-			grid-template-columns: repeat(12, 1fr);
-		}
-
-		// Gutter 48
-		&__gutter-48 {
-			grid-gap: 48px;
-		}
-
-		// Gutter 64
-		&__gutter-64 {
-			grid-gap: 64px;
+			grid-template-columns: repeat(12, minmax(0, 1fr));
 		}
 	}
 
@@ -193,9 +184,6 @@
 		}
 		&.newspack-grid__gutter-32 > * {
 			padding: 32px;
-		}
-		&.newspack-grid__gutter-64 > * {
-			padding: 64px;
 		}
 	}
 

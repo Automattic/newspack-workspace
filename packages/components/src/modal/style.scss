@@ -83,21 +83,16 @@
 		}
 	}
 
-	.components-modal__content {
-		> * {
-			&:first-child {
-				margin-top: 0;
-			}
+	.components-modal__children-container {
+		> :first-child,
+		> .screen-reader-text:first-child + * {
+			margin-top: 0;
+		}
 
-			&:last-child {
-				margin-bottom: 0;
-			}
+		> :last-child {
+			margin-bottom: 0;
 		}
 	}
-}
-/** Hide dropdown menus when a modal is open */
-.modal-open .components-popover__content {
-	opacity: 0;
 }
 
 .newspack-modal__footer {

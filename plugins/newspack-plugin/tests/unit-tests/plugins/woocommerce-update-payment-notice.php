@@ -5,9 +5,39 @@
  * @package Newspack\Tests
  */
 
+use Newspack\My_Account_Alerts;
+use Newspack\My_Account_Donations;
+use Newspack\Reader_Activation;
+use Newspack\Reader_Activation\Integrations;
+use Newspack\WooCommerce_Products;
 use Newspack\WooCommerce_Update_Payment_Notice;
 
+// phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Test file mixes WooCommerce stubs with the test class.
+
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
+require_once __DIR__ . '/../integrations/class-sample-integration.php';
+
+if ( ! function_exists( 'is_account_page' ) ) {
+	/**
+	 * Stub for WooCommerce is_account_page().
+	 *
+	 * @return bool
+	 */
+	function is_account_page() {
+		return $GLOBALS['newspack_test_is_account_page'] ?? false;
+	}
+}
+
+if ( ! function_exists( 'wc_get_notices' ) ) {
+	/**
+	 * Stub for WooCommerce wc_get_notices().
+	 *
+	 * @return array
+	 */
+	function wc_get_notices() {
+		return $GLOBALS['newspack_test_wc_notices'] ?? [];
+	}
+}
 
 /**
  * Tests for WooCommerce_Update_Payment_Notice status allowlist logic.
@@ -47,6 +77,21 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 		$wc_memberships_membership_subscriptions   = [];
 		global $wcs_grouped_parents;
 		$wcs_grouped_parents = [];
+		global $wc_mock_notices;
+		$wc_mock_notices = [];
+		My_Account_Donations::reset_cache();
+		require_once __DIR__ . '/../../mocks/wcs-gifting-mock.php';
+		\WCS_Gifting::$recipients = [];
+	}
+
+	/**
+	 * Clear the gift stub, whose store is shared across test classes.
+	 */
+	public function tear_down() {
+		\WCS_Gifting::$recipients = [];
+		delete_option( Reader_Activation::OPTIONS_PREFIX . My_Account_Alerts::SETTING );
+		My_Account_Alerts::reset_cache();
+		parent::tear_down();
 	}
 
 	/**
@@ -105,12 +150,31 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 			}
 
 			/**
+			 * Return the variation ID: none, for a simple product.
+			 *
+			 * @return int
+			 */
+			public function get_variation_id() {
+				return 0;
+			}
+
+			/**
 			 * Return the WC_Product object for this line item.
 			 *
 			 * @return WC_Product|false
 			 */
 			public function get_product() {
 				return wc_get_product( $this->product_id );
+			}
+
+			/**
+			 * Return the line item's name, as the product is called.
+			 *
+			 * @return string
+			 */
+			public function get_name() {
+				$product = $this->get_product();
+				return $product ? $product->get_name() : '';
 			}
 		};
 	}
@@ -505,6 +569,83 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Another active subscription of the product, as [ who it belongs to, whether the notice shows ].
+	 *
+	 * @return array[]
+	 */
+	public function data_other_active_subscriptions() {
+		return [
+			'the reader\'s own'           => [ 'own', false ],
+			'a gift the reader received'  => [ 'received', false ],
+			'a gift the reader gave away' => [ 'given', true ],
+		];
+	}
+
+	/**
+	 * Another active subscription of the product hides the notice only when the
+	 * reader holds it: a gift they gave away gives them no access.
+	 *
+	 * @dataProvider data_other_active_subscriptions
+	 *
+	 * @param string $kind  Whose subscription it is.
+	 * @param bool   $shows Whether the notice shows.
+	 */
+	public function test_other_active_subscription_hides_the_notice_only_when_held( $kind, $shows ) {
+		$customer_id = $this->make_current_customer();
+		$other_id    = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		$product_id  = wc_create_mock_product( [ 'id' => 4242 ] )->get_id();
+		$this->make_needs_payment_subscription( $customer_id, 'on-hold', $product_id );
+		$active = wcs_create_subscription(
+			[
+				'customer_id' => 'received' === $kind ? $other_id : $customer_id,
+				'status'      => 'active',
+				'items'       => [ $this->make_line_item( $product_id ) ],
+			]
+		);
+		if ( 'own' !== $kind ) {
+			$recipient_id = 'received' === $kind ? $customer_id : $other_id;
+			\WCS_Gifting::$recipients[ $active->get_id() ] = $recipient_id;
+			add_filter( 'wcs_get_users_subscriptions', fn( $subs, $user_id ) => (int) $user_id === $recipient_id ? $subs + [ $active->get_id() => $active ] : $subs, 10, 2 );
+		}
+
+		$this->assertCount( $shows ? 1 : 0, $this->get_notices() );
+	}
+
+	/**
+	 * An active subscription to another variation of the product hides the notice.
+	 */
+	public function test_active_subscription_to_another_variation_hides_the_notice() {
+		$customer_id = $this->make_current_customer();
+		wc_create_mock_product(
+			[
+				'id'       => 4300,
+				'type'     => 'variable',
+				'children' => [ 4301, 4302 ],
+			]
+		);
+		foreach ( [ 4301, 4302 ] as $variation_id ) {
+			wc_create_mock_product(
+				[
+					'id'        => $variation_id,
+					'parent_id' => 4300,
+				]
+			);
+		}
+		$this->make_needs_payment_subscription( $customer_id, 'on-hold', 4301 );
+		$this->assertCount( 1, $this->get_notices(), 'The notice shows while the reader holds no variation.' );
+
+		wcs_create_subscription(
+			[
+				'customer_id' => $customer_id,
+				'status'      => 'active',
+				'items'       => [ $this->make_line_item( 4302 ) ],
+			]
+		);
+
+		$this->assertCount( 0, $this->get_notices() );
+	}
+
+	/**
 	 * A product belonging to a grouped product is matched to a plan granting the grouped parent.
 	 */
 	public function test_plan_lookup_matches_grouped_parent() {
@@ -673,5 +814,406 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( [], $this->get_notices(), 'A variation-only plan must suppress via the variation-accurate product.' );
+	}
+
+	/**
+	 * Build a renewal order of a subscription to the given product, billed every month.
+	 *
+	 * @param int    $product_id Product ID.
+	 * @param string $status     Order status.
+	 * @return WC_Order
+	 */
+	private function make_renewal_order( $product_id, $status ) {
+		require_once __DIR__ . '/../../mocks/on-hold-duration-mocks.php';
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id'      => $this->make_current_customer(),
+				'status'           => 'on-hold',
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'total'            => 15,
+				'items'            => [ $this->make_line_item( $product_id ) ],
+			]
+		);
+		$GLOBALS['teams_mock_subscriptions'] = [ $subscription ];
+		$order                               = wcs_create_renewal_order( $subscription );
+		$order->data['status']               = $status;
+		return $order;
+	}
+
+	/**
+	 * A failed monthly donation renewal says the payment failed and what paying restarts.
+	 */
+	public function test_order_payment_message_for_a_failed_donation_renewal() {
+		$product = wc_create_mock_product( [ 'id' => 4242 ] );
+		update_post_meta( $product->get_id(), \Newspack\WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
+		$order = $this->make_renewal_order( $product->get_id(), 'failed' );
+
+		$this->assertSame(
+			"This payment didn't go through. Pay $15.00 to restart your monthly donation.",
+			WooCommerce_Update_Payment_Notice::get_order_payment_message( $order, '$15.00' )
+		);
+	}
+
+	/**
+	 * A subscription renewal asks to reactivate the subscription.
+	 */
+	public function test_order_payment_message_for_a_subscription_renewal() {
+		$product = wc_create_mock_product( [ 'id' => 4243 ] );
+		$order   = $this->make_renewal_order( $product->get_id(), 'pending' );
+
+		$this->assertSame(
+			'Pay $15.00 to reactivate your subscription.',
+			WooCommerce_Update_Payment_Notice::get_order_payment_message( $order, '$15.00' )
+		);
+	}
+
+	/**
+	 * A plain order asks to complete the order, after the failed payment when there was one.
+	 */
+	public function test_order_payment_message_for_a_plain_order() {
+		$order = new WC_Order(
+			[
+				'status' => 'failed',
+				'total'  => 20,
+			]
+		);
+		$this->assertSame(
+			"This payment didn't go through. Pay $20.00 to complete your order.",
+			WooCommerce_Update_Payment_Notice::get_order_payment_message( $order, '$20.00' )
+		);
+
+		$order->data['status'] = 'pending';
+		$this->assertSame(
+			'Pay $20.00 to complete your order.',
+			WooCommerce_Update_Payment_Notice::get_order_payment_message( $order, '$20.00' )
+		);
+	}
+
+	/**
+	 * Whether the notice shows on the My Account page for the given endpoint.
+	 *
+	 * @param string $endpoint Endpoint query var, or an empty string for the dashboard.
+	 * @return bool
+	 */
+	private function is_notice_endpoint( $endpoint ) {
+		global $wp;
+		$query_vars       = $wp->query_vars;
+		$wp->query_vars   = $endpoint ? [ $endpoint => 'view-order' === $endpoint ? '369' : '' ] : [];
+		$is_notice_endpoint = WooCommerce_Update_Payment_Notice::is_notice_endpoint();
+		$wp->query_vars   = $query_vars;
+		return $is_notice_endpoint;
+	}
+
+	/**
+	 * The notice shows on Account settings, the subscriptions list, a subscription's
+	 * page, the Orders list and the Donations page, and nowhere else in My Account,
+	 * whoever hosts donations.
+	 */
+	public function test_notice_endpoint_allowlist() {
+		$customer_id = $this->make_current_customer();
+		$this->make_needs_payment_subscription( $customer_id, 'on-hold', $this->make_donation_product() );
+
+		foreach ( [ 'edit-account', 'subscriptions', 'view-subscription', 'orders', 'donations' ] as $endpoint ) {
+			$this->assertTrue( $this->is_notice_endpoint( $endpoint ), $endpoint );
+		}
+		foreach ( [ '', 'view-order', 'newsletters', 'payment-methods', 'add-payment-method', 'edit-address', 'group' ] as $endpoint ) {
+			$this->assertFalse( $this->is_notice_endpoint( $endpoint ), $endpoint );
+		}
+
+		$host = $this->host_donations_on_integration();
+		$this->assertTrue( $this->is_notice_endpoint( $host ) );
+		$this->assertFalse( $this->is_notice_endpoint( 'donations' ) );
+		foreach ( [ 'newsletters', 'payment-methods', 'edit-address', 'view-order' ] as $endpoint ) {
+			$this->assertFalse( $this->is_notice_endpoint( $endpoint ), $endpoint );
+		}
+	}
+
+	/**
+	 * A subscription's page shows only that subscription's notice.
+	 */
+	public function test_subscription_page_shows_only_its_own_notice() {
+		$customer_id = $this->make_current_customer();
+		$first       = wc_create_mock_product(
+			[
+				'id'   => 4242,
+				'name' => 'Newsroom Pro',
+			]
+		);
+		$second      = wc_create_mock_product(
+			[
+				'id'   => 4343,
+				'name' => 'Newsroom Plus',
+			]
+		);
+		$this->make_needs_payment_subscription( $customer_id, 'on-hold', $first->get_id() );
+		$viewed = $this->make_needs_payment_subscription( $customer_id, 'on-hold', $second->get_id() );
+
+		$this->assertCount( 2, $this->get_notices() );
+
+		set_query_var( 'view-subscription', $viewed->get_id() );
+		$notices = $this->get_notices();
+		set_query_var( 'view-subscription', '' );
+
+		$this->assertCount( 1, $notices );
+		$this->assertStringContainsString( 'Newsroom Plus', $notices[0] );
+	}
+
+	/**
+	 * Make a donation product.
+	 *
+	 * @return int The product ID.
+	 */
+	private function make_donation_product() {
+		wc_create_mock_product(
+			[
+				'id'   => 9101,
+				'name' => 'Monthly donation',
+			]
+		);
+		update_post_meta( 9101, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
+		return 9101;
+	}
+
+	/**
+	 * Register an active integration whose My Account page hosts donations.
+	 *
+	 * @return string The page's endpoint slug.
+	 */
+	private function host_donations_on_integration() {
+		$integration                       = new Sample_Integration( 'donations-host', 'Donations host' );
+		$integration->my_account_menu_item = [
+			'slug'    => 'partner-donations',
+			'label'   => 'Donations',
+			'section' => 'donations',
+		];
+		Integrations::register( $integration );
+		Integrations::enable( 'donations-host' );
+		Integrations::register_my_account_endpoints();
+		return 'partner-donations';
+	}
+
+	/**
+	 * Run the notice hook for a My Account endpoint.
+	 *
+	 * @param string $endpoint Endpoint query var.
+	 * @return array The notices queued.
+	 */
+	private function queued_notices_on( $endpoint ) {
+		global $wp, $wc_mock_notices;
+		$wc_mock_notices                          = [];
+		$GLOBALS['newspack_test_is_account_page'] = true;
+		$query_vars                               = $wp->query_vars;
+		$wp->query_vars                           = [ $endpoint => '' ];
+		WooCommerce_Update_Payment_Notice::maybe_add_wc_notices();
+		$wp->query_vars                           = $query_vars;
+		$GLOBALS['newspack_test_is_account_page'] = false;
+		return $wc_mock_notices;
+	}
+
+	/**
+	 * The notice shows on our own Donations page.
+	 */
+	public function test_notice_shows_on_the_donations_endpoint() {
+		$customer_id = $this->make_current_customer();
+		$this->make_needs_payment_subscription( $customer_id, 'on-hold', $this->make_donation_product() );
+
+		$queued = $this->queued_notices_on( 'donations' );
+		$this->assertCount( 1, $queued );
+		$this->assertStringContainsString( 'Your recurring donation of', $queued[0]['notice'] );
+		$this->assertStringContainsString( 'has stopped. <br>Please <a', $queued[0]['notice'] );
+		$this->assertStringContainsString( 'update your payment method', $queued[0]['notice'] );
+	}
+
+	/**
+	 * The notice shows on an integration's page that hosts donations, once, the same
+	 * as on the Subscriptions page.
+	 */
+	public function test_notice_shows_once_on_an_integration_hosted_donations_page() {
+		$host = $this->host_donations_on_integration();
+
+		$customer_id = $this->make_current_customer();
+		$this->make_needs_payment_subscription( $customer_id, 'on-hold', $this->make_donation_product() );
+
+		$on_host          = $this->queued_notices_on( $host );
+		$on_subscriptions = $this->queued_notices_on( 'subscriptions' );
+		$this->assertCount( 1, $on_host );
+		$this->assertSame( $on_subscriptions, $on_host );
+	}
+
+	/**
+	 * A reader without donations is redirected away from the Donations page, so no
+	 * notice is queued for it, even with another subscription on hold.
+	 */
+	public function test_no_notice_on_the_donations_page_for_a_reader_without_donations() {
+		$customer_id = $this->make_current_customer();
+		$product     = wc_create_mock_product(
+			[
+				'id'   => 4242,
+				'name' => 'Newsroom Pro',
+			]
+		);
+		$this->make_needs_payment_subscription( $customer_id, 'on-hold', $product->get_id() );
+
+		$this->assertSame( [], $this->queued_notices_on( 'donations' ) );
+		$this->assertCount( 1, $this->queued_notices_on( 'subscriptions' ) );
+	}
+
+	/**
+	 * An integration-hosted donations page is never redirected away, so a reader with
+	 * no donation and a subscription on hold still gets the notice there.
+	 */
+	public function test_notice_shows_on_an_integration_hosted_page_for_a_reader_without_donations() {
+		$host        = $this->host_donations_on_integration();
+		$customer_id = $this->make_current_customer();
+		$product     = wc_create_mock_product(
+			[
+				'id'   => 4242,
+				'name' => 'Newsroom Pro',
+			]
+		);
+		$this->make_needs_payment_subscription( $customer_id, 'on-hold', $product->get_id() );
+
+		$this->assertCount( 1, $this->queued_notices_on( $host ) );
+	}
+
+	/**
+	 * Register a subscription on hold because its renewal payment failed, owned by the customer.
+	 *
+	 * @param int $customer_id Customer ID.
+	 * @param int $product_id  Product ID.
+	 * @return WC_Subscription
+	 */
+	private function make_failed_renewal_subscription( $customer_id, $product_id ) {
+		return wcs_create_subscription(
+			[
+				'customer_id'      => $customer_id,
+				'status'           => 'on-hold',
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'needs_payment'    => true,
+				'products'         => [ $product_id ],
+				'items'            => [ $this->make_line_item( $product_id ) ],
+				'related_orders'   => [
+					'renewal' => [
+						new WC_Order(
+							[
+								'status'      => 'failed',
+								'total'       => 15,
+								'customer_id' => $customer_id,
+							]
+						),
+					],
+				],
+			]
+		);
+	}
+
+	/**
+	 * Run the notice hook for a My Account endpoint with a value.
+	 *
+	 * @param string $endpoint Endpoint query var.
+	 * @param string $value    Its value, such as a page number or subscription ID.
+	 * @return array The notices queued.
+	 */
+	private function queued_notices_at( $endpoint, $value ) {
+		global $wp, $wc_mock_notices;
+		My_Account_Alerts::reset_cache();
+		$wc_mock_notices                          = [];
+		$GLOBALS['newspack_test_is_account_page'] = true;
+		$query_vars                               = $wp->query_vars;
+		$wp->query_vars                           = [ $endpoint => $value ];
+		set_query_var( $endpoint, $value );
+		WooCommerce_Update_Payment_Notice::maybe_add_wc_notices();
+		set_query_var( $endpoint, '' );
+		$wp->query_vars                           = $query_vars;
+		$GLOBALS['newspack_test_is_account_page'] = false;
+		return $wc_mock_notices;
+	}
+
+	/**
+	 * A failed renewal's own page and the first page of the Subscriptions list show the
+	 * payment inline, so the queued notice stays away there and, with alerts off,
+	 * shows everywhere else.
+	 */
+	public function test_failed_subscription_notice_stays_off_the_pages_that_show_it_inline() {
+		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
+		$customer_id  = $this->make_current_customer();
+		$product      = wc_create_mock_product(
+			[
+				'id'   => 4242,
+				'name' => 'Newsroom Pro',
+			]
+		);
+		$subscription = $this->make_failed_renewal_subscription( $customer_id, $product->get_id() );
+
+		$this->assertSame( [], $this->queued_notices_at( 'view-subscription', (string) $subscription->get_id() ) );
+		$this->assertSame( [], $this->queued_notices_at( 'subscriptions', '' ) );
+		$this->assertSame( [], $this->queued_notices_at( 'subscriptions', '1' ) );
+		$this->assertCount( 1, $this->queued_notices_at( 'subscriptions', '2' ) );
+		$this->assertCount( 1, $this->queued_notices_at( 'edit-account', '' ) );
+		$this->assertCount( 1, $this->queued_notices_at( 'orders', '' ) );
+	}
+
+	/**
+	 * A failed donation's notice stays off the Donations page, which shows it on the
+	 * donation's card, and off the Subscriptions page that sends a donor there.
+	 */
+	public function test_failed_donation_notice_stays_off_the_pages_that_show_it_inline() {
+		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
+		$customer_id = $this->make_current_customer();
+		$this->make_failed_renewal_subscription( $customer_id, $this->make_donation_product() );
+
+		$this->assertSame( [], $this->queued_notices_at( 'donations', '' ) );
+		$this->assertSame( [], $this->queued_notices_at( 'subscriptions', '' ) );
+		$this->assertCount( 1, $this->queued_notices_at( 'edit-account', '' ) );
+	}
+
+	/**
+	 * A donor who also has a subscription stays on the Subscriptions page, which has no
+	 * card for the donation, so the notice shows there.
+	 */
+	public function test_failed_donation_notice_shows_on_a_subscriptions_page_without_it() {
+		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
+		$customer_id = $this->make_current_customer();
+		$product     = wc_create_mock_product(
+			[
+				'id'   => 4242,
+				'name' => 'Newsroom Pro',
+			]
+		);
+		wcs_create_subscription(
+			[
+				'customer_id' => $customer_id,
+				'status'      => 'active',
+				'items'       => [ $this->make_line_item( $product->get_id() ) ],
+			]
+		);
+		$this->make_failed_renewal_subscription( $customer_id, $this->make_donation_product() );
+
+		$this->assertCount( 1, $this->queued_notices_at( 'subscriptions', '' ) );
+		$this->assertSame( [], $this->queued_notices_at( 'donations', '' ) );
+	}
+
+	/**
+	 * With alerts on, the alert above each My Account page's title asks for the payment,
+	 * so the queued notice never repeats it, and the pages that show it inline keep doing so.
+	 */
+	public function test_page_alert_replaces_the_queued_notice() {
+		$customer_id  = $this->make_current_customer();
+		$product      = wc_create_mock_product(
+			[
+				'id'   => 4242,
+				'name' => 'Newsroom Pro',
+			]
+		);
+		$subscription = $this->make_failed_renewal_subscription( $customer_id, $product->get_id() );
+
+		foreach ( [ [ 'edit-account', '' ], [ 'orders', '' ], [ 'subscriptions', '2' ], [ 'view-subscription', (string) $subscription->get_id() ] ] as [ $endpoint, $value ] ) {
+			$this->assertSame( [], $this->queued_notices_at( $endpoint, $value ), $endpoint );
+		}
+
+		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
+		$this->assertCount( 1, $this->queued_notices_at( 'edit-account', '' ), 'Without the page alert, the queued notice asks.' );
 	}
 }

@@ -1,6 +1,5 @@
 @use "~@wordpress/base-styles/colors" as wp-colors;
 @use "~@wordpress/base-styles/variables" as wp-vars;
-@use "~@wordpress/base-styles/mixins" as wp-mixins;
 @use "~@wordpress/base-styles/breakpoints" as wp-breakpoints;
 
 .newspack-pricing-rules {
@@ -17,11 +16,27 @@
 		align-self: start;
 	}
 
+	&__segments {
+		min-width: 0;
+	}
+
+	&__segment {
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
 	&__goal-section {
 		display: flex;
 		flex-direction: column;
 		gap: wp-vars.$grid-unit-30;
 		margin: 0 0 wp-vars.$grid-unit-40;
+	}
+
+	&__readonly-value {
+		flex: 1;
+		min-width: 0;
 	}
 
 	&__readonly-value .components-input-control__container {
@@ -42,90 +57,61 @@
 	}
 
 	&__impact {
-		margin-bottom: wp-vars.$grid-unit-60;
-		padding: 0 wp-vars.$grid-unit-60;
-
-		> p {
-			margin-top: wp-vars.$grid-unit-15;
-		}
-
-		&--loading {
-			display: flex;
-			justify-content: center;
-			padding: wp-vars.$grid-unit-30;
-		}
+		align-items: start;
+		display: flex;
+		flex-direction: column;
+		gap: wp-vars.$grid-unit-30;
+		margin: wp-vars.$grid-unit-60 wp-vars.$grid-unit-30 0;
+		max-width: calc(calc(var(--newspack-wizard-section-space) * 2) + var(--newspack-wizard-section-width));
+		padding: 0 var(--newspack-wizard-section-space);
 	}
 
 	&__empty {
 		margin-top: wp-vars.$grid-unit-30;
-
-		&-header {
-			margin: 0 auto;
-			max-width: 48ch;
-		}
 	}
 
 	&__schedule-empty {
 		padding: wp-vars.$grid-unit-40 wp-vars.$grid-unit-30;
 	}
 
-	&__impact-title {
-		margin: 0 0 wp-vars.$grid-unit-05;
-		font-size: 16px;
-	}
-
 	&__stats {
-		margin-bottom: wp-vars.$grid-unit-30;
-		margin-top: wp-vars.$grid-unit-30;
+		width: 100%;
+	}
 
-		.newspack-pricing-rules__muted {
-			margin-top: wp-vars.$grid-unit-10;
+	&__price-steps {
+		white-space: nowrap;
+
+		// Columns that split the width evenly can be narrower than the steps, so they
+		// wrap between steps. A cycle stays beside its price.
+		.newspack-dataviews--fixed & {
+			white-space: normal;
+
+			> span {
+				white-space: nowrap;
+			}
 		}
-	}
-
-	&__stat-value {
-		@include wp-mixins.heading-2x-large();
-		margin-bottom: wp-vars.$grid-unit-05;
-	}
-
-	&__stat-label {
-		color: wp-colors.$gray-700;
-	}
-
-	&__stat-note {
-		color: wp-colors.$gray-700;
-		font-size: wp-vars.$helptext-font-size;
 	}
 
 	&__impact-table,
 	&__schedule-table {
-		.dataviews-view-table tr {
-			th:first-child,
-			td:first-child {
-				padding-left: wp-vars.$grid-unit-30;
-
-				.dataviews-view-table-header-button {
-					margin-left: 0;
-				}
-			}
-
-			th:last-child,
-			td:last-child {
-				padding-right: wp-vars.$grid-unit-30;
-			}
-		}
-
 		.dataviews-no-results {
 			padding-bottom: wp-vars.$grid-unit-30;
 			padding-top: wp-vars.$grid-unit-30;
 		}
 	}
 
-	&__schedule-table {
-		.dataviews-view-table colgroup col:not(.dataviews-view-table__col-actions) {
-			width: auto;
-		}
+	&__loading {
+		align-items: center;
+		display: flex;
+		justify-content: center;
+		min-height: 200px;
+	}
 
+	&__modal-loading {
+		min-height: 200px;
+	}
+
+	&__schedule-table {
 		.dataviews-view-table tr .dataviews-item-actions .components-button {
 			opacity: 1;
 
@@ -168,12 +154,13 @@
 	}
 
 	&__preview {
+		display: flex;
+		flex-direction: column;
+		gap: wp-vars.$grid-unit-30;
+		margin-top: wp-vars.$grid-unit-30;
+
 		&.is-loading {
 			opacity: 0.6;
-		}
-
-		> p {
-			margin-top: wp-vars.$grid-unit-15;
 		}
 
 		col[class*="__col-seg-"] {
@@ -206,9 +193,10 @@
 
 				.newspack-card--core__icon {
 					background: var(--wpds-color-background-interactive-neutral-strong-disabled, #{wp-colors.$gray-200});
+					color: wp-colors.$gray-700;
 
 					svg {
-						fill: wp-colors.$gray-700;
+						color: wp-colors.$gray-700;
 					}
 				}
 			}

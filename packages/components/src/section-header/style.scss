@@ -2,13 +2,14 @@
  * Section Header
  */
 
+@use "~@wordpress/base-styles/breakpoints" as wp-breakpoints;
 @use "~@wordpress/base-styles/colors" as wp-colors;
 @use "~@wordpress/base-styles/variables" as wp-vars;
 @use "~@wordpress/base-styles/mixins" as wp-mixins;
 
 .newspack-section-header {
 	flex: 1;
-	margin: 64px 0 32px;
+	margin: wp-vars.$grid-unit-60 0 wp-vars.$grid-unit-40;
 
 	&__container {
 		position: relative;
@@ -16,10 +17,13 @@
 			text-wrap: balance;
 		}
 		&:not(:first-child) {
-			margin-top: 48px;
+			margin-top: wp-vars.$grid-unit-60;
 		}
 		&:has(> .newspack-section-header--no-margin) {
 			margin-top: 0;
+		}
+		&:has(> .newspack-section-header--hidden) {
+			margin-block: 0;
 		}
 		&.newspack-section-header--has-primary-action {
 			display: flex;
@@ -30,8 +34,8 @@
 				flex-direction: row;
 			}
 		}
-		&.newspack-section-header--has-back-nav {
-			@media (min-width: 782px) {
+		&.newspack-section-header--has-back-nav:not(.newspack-section-header--full-width-text) {
+			@include wp-mixins.break-wide {
 				.newspack-section-header__title-container,
 				p {
 					max-width: calc(50% - 16px);
@@ -41,7 +45,10 @@
 	}
 
 	&__back-nav {
-		@media (min-width: 1280px) {
+		@media (max-width: #{wp-breakpoints.$break-wide - 1px}) {
+			display: none;
+		}
+		@include wp-mixins.break-wide {
 			left: 0;
 			position: absolute;
 			top: 50%;
@@ -100,16 +107,33 @@
 		}
 	}
 
+	&#{&}--hidden {
+		.newspack-section-header__hidden-text {
+			display: none;
+		}
+
+		.newspack-section-header__back-nav {
+			@include wp-mixins.break-wide {
+				transform: translate(calc(-100% - 8px), calc(-50% + 12px));
+			}
+		}
+	}
+
 	&__icon {
 		background-color: var(--wp-admin-theme-color-lighter-10);
 		border-radius: 100%;
+		color: var(--wp-admin-theme-color);
 		display: grid;
 		height: 80px;
 		margin-bottom: 8px !important;
 		width: 80px;
 		place-items: center;
 		svg {
-			fill: var(--wp-admin-theme-color);
+			fill: currentcolor;
+
+			* {
+				vector-effect: none;
+			}
 		}
 	}
 
@@ -124,9 +148,7 @@
 		display: flex;
 		gap: 8px;
 
-		.newspack-section-header__menu,
-		.newspack-section-header__secondary-action,
-		.newspack-badge {
+		.newspack-section-header__secondary-action {
 			margin-top: 8px;
 		}
 	}
@@ -179,4 +201,9 @@
 			text-align: center;
 		}
 	}
+}
+
+.newspack-section-header--has-back-nav .newspack-section-header:not(.newspack-section-header--small) .newspack-section-header__title {
+	font-size: wp-vars.$grid-unit-30;
+	line-height: var(--wpds-typography-line-height-xl, #{wp-vars.$font-line-height-x-large});
 }

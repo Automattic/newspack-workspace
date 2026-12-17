@@ -51,6 +51,26 @@ describe( 'relative-time', () => {
 		expect( time.textContent ).toContain( 'ago' );
 	} );
 
+	it( 'should not rewrite a time inside an absolute date wrapper', () => {
+		const twoHoursAgo = new Date( NOW - 2 * HOUR * 1000 ).toISOString();
+		const time = createTimeElement( twoHoursAgo, 'March 17, 2026' );
+		time.parentElement.setAttribute( 'data-newspack-absolute-date', '' );
+		const unmarked = createTimeElement( twoHoursAgo, 'March 17, 2026' );
+		loadScript( { cutoff: 14 * DAY, locale: 'en_US' } );
+
+		expect( time.textContent ).toBe( 'March 17, 2026' );
+		expect( unmarked.textContent ).toContain( 'ago' );
+	} );
+
+	it( 'should not rewrite a time carrying the absolute date marker', () => {
+		const twoHoursAgo = new Date( NOW - 2 * HOUR * 1000 ).toISOString();
+		const time = createTimeElement( twoHoursAgo, 'March 17, 2026' );
+		time.setAttribute( 'data-newspack-absolute-date', '' );
+		loadScript( { cutoff: 14 * DAY, locale: 'en_US' } );
+
+		expect( time.textContent ).toBe( 'March 17, 2026' );
+	} );
+
 	it( 'should not replace date text beyond cutoff', () => {
 		const twentyDaysAgo = new Date( NOW - 20 * DAY * 1000 ).toISOString();
 		createTimeElement( twentyDaysAgo, 'February 25, 2026' );

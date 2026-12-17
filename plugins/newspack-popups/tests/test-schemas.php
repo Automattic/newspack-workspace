@@ -57,6 +57,7 @@ class SchemasTest extends WP_UnitTestCase {
 						'overlay_size'                   => 'medium',
 						'no_overlay_background'          => false,
 						'placement'                      => 'center',
+						'manual_only'                    => true,
 						'trigger_type'                   => 'scroll',
 						'trigger_scroll_progress'        => 50,
 						'trigger_delay'                  => 1,
@@ -241,6 +242,23 @@ class SchemasTest extends WP_UnitTestCase {
 				],
 				false,
 			],
+			'extra large size'   => [
+				[
+					'title'   => 'Test Campaign',
+					'content' => 'Test content',
+					'status'  => 'publish',
+					'options' => [
+						'background_color' => '#FFFFFF',
+						'hide_border'      => false,
+						'large_border'     => false,
+						'no_padding'       => false,
+						'frequency'        => 'once',
+						'placement'        => 'center',
+						'overlay_size'     => 'xx-large',
+					],
+				],
+				true,
+			],
 			'additional prop'    => [
 				[
 					'title'   => 'Test Campaign',
@@ -271,8 +289,13 @@ class SchemasTest extends WP_UnitTestCase {
 	 * @dataProvider prompts_data
 	 */
 	public function test_prompts_schema( $value, $expected_result ) {
-		$schema = new Newspack\Campaigns\Schemas\Prompts( $value );
-		$this->assertSame( $expected_result, $schema->is_valid() );
+		try {
+			Newspack_Popups_Model::set_block_theme_override( false );
+			$schema = new Newspack\Campaigns\Schemas\Prompts( $value );
+			$this->assertSame( $expected_result, $schema->is_valid() );
+		} finally {
+			Newspack_Popups_Model::set_block_theme_override( null );
+		}
 	}
 
 	/**
@@ -337,6 +360,143 @@ class SchemasTest extends WP_UnitTestCase {
 					],
 				],
 				true,
+			],
+			'valid date range'       => [
+				[
+					'name'          => 'Test Segment',
+					'id'            => 1001,
+					'priority'      => 10,
+					'criteria'      => [
+						[
+							'criteria_id' => 'LAST_GIFT_DATE',
+							'value'       => [
+								'start' => [
+									'type' => 'absolute',
+									'date' => '2026-01-01',
+								],
+								'end'   => [
+									'type' => 'relative',
+									'days' => 0,
+								],
+							],
+						],
+					],
+					'configuration' => [
+						'max_posts' => 1,
+					],
+				],
+				true,
+			],
+			'date range one bound'   => [
+				[
+					'name'          => 'Test Segment',
+					'id'            => 1001,
+					'priority'      => 10,
+					'criteria'      => [
+						[
+							'criteria_id' => 'LAST_GIFT_DATE',
+							'value'       => [
+								'start' => [
+									'type' => 'relative',
+									'days' => -30,
+								],
+							],
+						],
+					],
+					'configuration' => [
+						'max_posts' => 1,
+					],
+				],
+				true,
+			],
+			'date range bad pattern' => [
+				[
+					'name'          => 'Test Segment',
+					'id'            => 1001,
+					'priority'      => 10,
+					'criteria'      => [
+						[
+							'criteria_id' => 'LAST_GIFT_DATE',
+							'value'       => [
+								'start' => [
+									'type' => 'absolute',
+									'date' => '01/01/2026',
+								],
+							],
+						],
+					],
+					'configuration' => [
+						'max_posts' => 1,
+					],
+				],
+				false,
+			],
+			'date range impossible'  => [
+				[
+					'name'          => 'Test Segment',
+					'id'            => 1001,
+					'priority'      => 10,
+					'criteria'      => [
+						[
+							'criteria_id' => 'LAST_GIFT_DATE',
+							'value'       => [
+								'start' => [
+									'type' => 'absolute',
+									'date' => '2026-13-45',
+								],
+							],
+						],
+					],
+					'configuration' => [
+						'max_posts' => 1,
+					],
+				],
+				false,
+			],
+			'date range last day'    => [
+				[
+					'name'          => 'Test Segment',
+					'id'            => 1001,
+					'priority'      => 10,
+					'criteria'      => [
+						[
+							'criteria_id' => 'LAST_GIFT_DATE',
+							'value'       => [
+								'start' => [
+									'type' => 'absolute',
+									'date' => '2026-12-31',
+								],
+							],
+						],
+					],
+					'configuration' => [
+						'max_posts' => 1,
+					],
+				],
+				true,
+			],
+			'date range mixed bound' => [
+				[
+					'name'          => 'Test Segment',
+					'id'            => 1001,
+					'priority'      => 10,
+					'criteria'      => [
+						[
+							'criteria_id' => 'LAST_GIFT_DATE',
+							'value'       => [
+								'start' => [
+									'type' => 'absolute',
+									'date' => '2026-01-01',
+									'days' => 5,
+								],
+							],
+						],
+					],
+					'configuration' => [
+						'max_posts' => 1,
+					],
+				],
+				false,
 			],
 			'missing required'       => [
 				[

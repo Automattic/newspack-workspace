@@ -7,6 +7,7 @@
 
 use Newspack\Reader_Activation;
 use Newspack\Reader_Registration;
+use Newspack\Recaptcha;
 use Newspack\Reader_Activation\Integrations;
 use Newspack\Reader_Activation\Integration;
 
@@ -119,6 +120,35 @@ class Test_Custom_Key_Integration extends Integration {
 	 */
 	public function push_contact_data( $contact, $context = '', $existing_contact = null ) {
 		return true;
+	}
+}
+
+/**
+ * Test integration that declares the registration metadata key it accepts.
+ */
+class Test_Meta_Keys_Integration extends Test_Frontend_Integration {
+	/**
+	 * User meta keys a registration request may set through this integration.
+	 *
+	 * @return string[]
+	 */
+	public function get_registration_meta_keys(): array {
+		return [ 'partner_member_id' ];
+	}
+}
+
+/**
+ * Test integration that declares a metadata key while reporting no frontend
+ * registration support, as a disabled integration does.
+ */
+class Test_Unsupported_Meta_Keys_Integration extends Test_Meta_Keys_Integration {
+	/**
+	 * Whether this integration supports frontend registration.
+	 *
+	 * @return bool
+	 */
+	public function supports_frontend_registration(): bool {
+		return false;
 	}
 }
 
@@ -351,15 +381,54 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test honeypot field triggers fake success.
+	 * An invalid-key rejection must emit a `newspack_log` entry.
+	 *
+	 * The clients on this path treat a key rejection as final, so the remote
+	 * entry is the only operator-visible signal when keys fail site-wide
+	 * (a rotated key, a cached page emitting a stale one).
 	 */
-	public function test_honeypot_returns_fake_success() {
+	public function test_invalid_key_rejection_remote_logs() {
+		$captured = [];
+		$spy      = function ( $code, $message, $data ) use ( &$captured ) {
+			if ( 'newspack_frontend_registration_invalid_key' === $code ) {
+				$captured[] = $data;
+			}
+		};
+		add_action( 'newspack_log', $spy, 10, 3 );
+
+		$response = $this->do_register_request(
+			[
+				'npe'             => self::$reader_email,
+				'integration_id'  => self::$integration_id,
+				'integration_key' => 'wrong-key',
+			]
+		);
+
+		remove_action( 'newspack_log', $spy );
+
+		$this->assertEquals( 403, $response->get_status() );
+		$this->assertCount( 1, $captured, 'An invalid-key rejection must fire one newspack_log entry.' );
+		$this->assertSame( 'debug', $captured[0]['type'] );
+		$this->assertSame( self::$integration_id, $captured[0]['data']['integration_id'] );
+	}
+
+	/**
+	 * A filled honeypot gets the fake success response and creates no user,
+	 * whatever integration key comes with it.
+	 *
+	 * The invalid-key row is the order guard: if the key check ran ahead of
+	 * the honeypot, that request would get a 403 instead.
+	 *
+	 * @dataProvider honeypot_integration_keys
+	 * @param bool $valid_key Whether the request carries the valid integration key.
+	 */
+	public function test_honeypot_returns_fake_success( $valid_key ) {
 		$response = $this->do_register_request(
 			[
 				'npe'             => self::$reader_email,
 				'email'           => 'bot-filled@spam.com',
 				'integration_id'  => self::$integration_id,
-				'integration_key' => self::generate_key( self::$integration_id ),
+				'integration_key' => $valid_key ? self::generate_key( self::$integration_id ) : 'not-the-key',
 			]
 		);
 		$this->assertEquals( 200, $response->get_status() );
@@ -370,7 +439,24 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Integration keys to send alongside a filled honeypot.
+	 *
+	 * @return array
+	 */
+	public function honeypot_integration_keys() {
+		return [
+			'valid key'   => [ true ],
+			'invalid key' => [ false ],
+		];
+	}
+
+	/**
 	 * Test logged-in user returns current reader data.
+	 *
+	 * Also the positive control for the gate tests below: their zero-fire
+	 * assertions on `newspack_frontend_registration_existing_user` only
+	 * guard the ordering if this spy proves the action observably fires on
+	 * the passing path, with the payload consumers receive.
 	 */
 	public function test_register_while_logged_in() {
 		$admin_id = self::factory()->user->create(
@@ -381,6 +467,12 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 		);
 		wp_set_current_user( $admin_id );
 
+		$fired = [];
+		$spy   = function ( $user, $request, $integration_instance ) use ( &$fired ) {
+			$fired[] = [ $user, $request, $integration_instance ];
+		};
+		add_action( 'newspack_frontend_registration_existing_user', $spy, 10, 3 );
+
 		$response = $this->do_register_request(
 			[
 				'npe'             => self::$reader_email,
@@ -388,12 +480,217 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 				'integration_key' => self::generate_key( self::$integration_id ),
 			]
 		);
+
+		remove_action( 'newspack_frontend_registration_existing_user', $spy );
+
 		$this->assertEquals( 200, $response->get_status() );
 		$data = $response->get_data();
 		$this->assertTrue( $data['success'] );
 		$this->assertEquals( 'existing', $data['status'] );
 		$this->assertEquals( 'admin@test.com', $data['email'] );
 
+		$this->assertCount( 1, $fired, 'The existing-user action must fire exactly once on the valid logged-in path.' );
+		$this->assertSame( $admin_id, $fired[0][0]->ID );
+		$this->assertInstanceOf( WP_REST_Request::class, $fired[0][1] );
+		$this->assertNull( $fired[0][2], 'Filter-only integrations pass null as the integration instance.' );
+
+		wp_delete_user( $admin_id );
+	}
+
+	/**
+	 * A logged-in caller must still present a valid integration key.
+	 *
+	 * Regression test for #816: before it, the logged-in branch ran ahead of the
+	 * key check, so any visitor with a session reached integration hooks without
+	 * a valid key.
+	 *
+	 * A 403 only implies the logged-in branch was never reached; it isn't the
+	 * security property itself, and a status code could change for unrelated
+	 * reasons without this test noticing. The actual property is that
+	 * `newspack_frontend_registration_existing_user` — the hook integrations use
+	 * to act on a logged-in registration attempt — never fires behind a failed
+	 * key check, so this also spies on that action directly.
+	 */
+	public function test_register_while_logged_in_requires_valid_key() {
+		$admin_id = self::factory()->user->create(
+			[
+				'role'       => 'administrator',
+				'user_email' => 'admin-key@test.com',
+			]
+		);
+		wp_set_current_user( $admin_id );
+
+		$fire_count = 0;
+		$spy        = function () use ( &$fire_count ) {
+			$fire_count++;
+		};
+		add_action( 'newspack_frontend_registration_existing_user', $spy );
+
+		$response = $this->do_register_request(
+			[
+				'npe'             => self::$reader_email,
+				'integration_id'  => self::$integration_id,
+				'integration_key' => 'not-the-key',
+			]
+		);
+
+		remove_action( 'newspack_frontend_registration_existing_user', $spy );
+
+		$this->assertEquals( 403, $response->get_status() );
+		$data = $response->get_data();
+		$this->assertEquals( 'invalid_integration_key', $data['code'] );
+		$this->assertSame( 0, $fire_count, 'newspack_frontend_registration_existing_user must not fire behind a failed integration key check.' );
+
+		wp_delete_user( $admin_id );
+	}
+
+	/**
+	 * A logged-in caller is subject to the per-IP rate limit.
+	 */
+	public function test_register_while_logged_in_respects_rate_limit() {
+		$set_limit = function () {
+			return 1;
+		};
+		add_filter( 'newspack_frontend_registration_rate_limit', $set_limit );
+
+		$admin_id = self::factory()->user->create(
+			[
+				'role'       => 'administrator',
+				'user_email' => 'admin-rate@test.com',
+			]
+		);
+		wp_set_current_user( $admin_id );
+
+		$fire_count = 0;
+		$spy        = function () use ( &$fire_count ) {
+			$fire_count++;
+		};
+		add_action( 'newspack_frontend_registration_existing_user', $spy );
+
+		$body = [
+			'npe'             => self::$reader_email,
+			'integration_id'  => self::$integration_id,
+			'integration_key' => self::generate_key( self::$integration_id ),
+		];
+
+		$first = $this->do_register_request( $body );
+		$this->assertEquals( 200, $first->get_status() );
+
+		$second = $this->do_register_request( $body );
+		$this->assertEquals( 429, $second->get_status() );
+		$data = $second->get_data();
+		$this->assertEquals( 'rate_limit_exceeded', $data['code'] );
+
+		remove_action( 'newspack_frontend_registration_existing_user', $spy );
+		$this->assertSame( 1, $fire_count, 'newspack_frontend_registration_existing_user must fire for the first request only, not behind the rate limit.' );
+
+		remove_filter( 'newspack_frontend_registration_rate_limit', $set_limit );
+		wp_delete_user( $admin_id );
+	}
+
+	/**
+	 * A logged-in caller is subject to the Reader Activation gate.
+	 *
+	 * Before #816 a session got a 200 here even with Reader Activation switched
+	 * off. Reader_Registration::init() only registers the route when Reader
+	 * Activation is enabled, so this covers the narrower case where the
+	 * `newspack_reader_activation_enabled` filter returns false after the route
+	 * was already registered.
+	 */
+	public function test_register_while_logged_in_when_ras_disabled() {
+		$admin_id = self::factory()->user->create(
+			[
+				'role'       => 'administrator',
+				'user_email' => 'admin-ras@test.com',
+			]
+		);
+		wp_set_current_user( $admin_id );
+
+		add_filter( 'newspack_reader_activation_enabled', '__return_false' );
+
+		$fire_count = 0;
+		$spy        = function () use ( &$fire_count ) {
+			$fire_count++;
+		};
+		add_action( 'newspack_frontend_registration_existing_user', $spy );
+
+		$response = $this->do_register_request(
+			[
+				'npe'             => self::$reader_email,
+				'integration_id'  => self::$integration_id,
+				'integration_key' => self::generate_key( self::$integration_id ),
+			]
+		);
+
+		remove_action( 'newspack_frontend_registration_existing_user', $spy );
+
+		$this->assertEquals( 403, $response->get_status() );
+		$data = $response->get_data();
+		$this->assertEquals( 'reader_activation_disabled', $data['code'] );
+		$this->assertSame( 0, $fire_count, 'newspack_frontend_registration_existing_user must not fire with Reader Activation off.' );
+
+		remove_filter( 'newspack_reader_activation_enabled', '__return_false' );
+		wp_delete_user( $admin_id );
+	}
+
+	/**
+	 * Order guard: reCAPTCHA must run before the logged-in branch.
+	 *
+	 * The other logged-in guards pin the branch behind the key check, the
+	 * rate limit, and the Reader Activation gate; this pins it behind
+	 * reCAPTCHA. Forcing verification via the
+	 * `newspack_recaptcha_verify_captcha` filter is not enough here —
+	 * Recaptcha::verify_captcha() returns true when can_use_captcha() is
+	 * false (see test_recaptcha_filter_forces_verification()) — so this
+	 * populates real credentials and sends no token, which is rejected as an
+	 * invalid token before any siteverify HTTP call.
+	 */
+	public function test_register_while_logged_in_requires_recaptcha() {
+		Recaptcha::update_settings(
+			[
+				'use_captcha' => true,
+				'version'     => 'v3',
+				'credentials' => [
+					'v3' => [
+						'site_key'    => 'test-site-key',
+						'site_secret' => 'test-site-secret',
+					],
+				],
+			]
+		);
+
+		$admin_id = self::factory()->user->create(
+			[
+				'role'       => 'administrator',
+				'user_email' => 'admin-recaptcha@test.com',
+			]
+		);
+		wp_set_current_user( $admin_id );
+
+		$fire_count = 0;
+		$spy        = function () use ( &$fire_count ) {
+			$fire_count++;
+		};
+		add_action( 'newspack_frontend_registration_existing_user', $spy );
+
+		$response = $this->do_register_request(
+			[
+				'npe'             => self::$reader_email,
+				'integration_id'  => self::$integration_id,
+				'integration_key' => self::generate_key( self::$integration_id ),
+			]
+		);
+
+		remove_action( 'newspack_frontend_registration_existing_user', $spy );
+
+		$this->assertEquals( 403, $response->get_status() );
+		$data = $response->get_data();
+		$this->assertEquals( 'recaptcha_failed', $data['code'] );
+		$this->assertSame( 0, $fire_count, 'newspack_frontend_registration_existing_user must not fire behind a failed reCAPTCHA check.' );
+
+		foreach ( [ 'use_captcha', 'version', 'credentials' ] as $key ) {
+			delete_option( 'newspack_recaptcha_' . $key );
+		}
 		wp_delete_user( $admin_id );
 	}
 
@@ -493,6 +790,111 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 			if ( $user ) {
 				wp_delete_user( $user->ID );
 			}
+		}
+	}
+
+	/**
+	 * Order guard: the rate limit must be checked before the integration key.
+	 *
+	 * Existing rate-limit coverage (test_rate_limit_exceeded() above) sends a
+	 * valid key on every request, so it can't tell the two orderings apart. A
+	 * request that is both over the limit AND carries an invalid key must
+	 * still be rejected as rate-limited — if the key check ran first, it
+	 * would return 403 instead of 429.
+	 */
+	public function test_rate_limit_precedes_integration_key_check() {
+		// Lower limit to 1 for testing.
+		$set_limit = function () {
+			return 1;
+		};
+		add_filter( 'newspack_frontend_registration_rate_limit', $set_limit );
+
+		$base_body = [
+			'integration_id'  => self::$integration_id,
+			'integration_key' => self::generate_key( self::$integration_id ),
+		];
+
+		// First request exhausts the limit.
+		// Reset current user between requests since successful registration authenticates the reader.
+		$priming = $this->do_register_request( array_merge( $base_body, [ 'npe' => 'order-guard-rate1@test.com' ] ) );
+		$this->assertEquals( 201, $priming->get_status(), 'The priming request must succeed — the guard is about a successful request exhausting the limit.' );
+		wp_set_current_user( 0 );
+
+		// Second request is over the limit AND carries an invalid key — must
+		// be rejected as rate-limited, not as an invalid key.
+		$response = $this->do_register_request(
+			[
+				'npe'             => 'order-guard-rate2@test.com',
+				'integration_id'  => self::$integration_id,
+				'integration_key' => 'not-the-key',
+			]
+		);
+		$this->assertEquals( 429, $response->get_status() );
+		$data = $response->get_data();
+		$this->assertEquals( 'rate_limit_exceeded', $data['code'] );
+
+		remove_filter( 'newspack_frontend_registration_rate_limit', $set_limit );
+
+		// Clean up created user.
+		$user = get_user_by( 'email', 'order-guard-rate1@test.com' );
+		if ( $user ) {
+			wp_delete_user( $user->ID );
+		}
+	}
+
+	/**
+	 * Once the counter has recorded the limit crossing, over-limit requests
+	 * must not keep writing to the rate-limit store.
+	 *
+	 * Without the guard, every rejected request rewrites the transient — a
+	 * wp_options write per hit on hosts with no external object cache, and a
+	 * window that rolls forward with each hit instead of expiring. The
+	 * object-cache branch keeps its atomic incr, so this pins the transient
+	 * path explicitly.
+	 */
+	public function test_rate_limit_store_stops_writing_once_over_limit() {
+		// Force the transient branch regardless of the test environment.
+		$using_ext_cache = wp_using_ext_object_cache( false );
+
+		$set_limit = function () {
+			return 1;
+		};
+		add_filter( 'newspack_frontend_registration_rate_limit', $set_limit );
+
+		$base_body = [
+			'integration_id'  => self::$integration_id,
+			'integration_key' => self::generate_key( self::$integration_id ),
+		];
+		$cache_key = 'newspack_reg_ip_' . md5( '127.0.0.1' );
+
+		// Exhaust the limit, then cross it: the crossing is recorded.
+		$this->do_register_request( array_merge( $base_body, [ 'npe' => 'store-write1@test.com' ] ) );
+		wp_set_current_user( 0 );
+		$crossing = $this->do_register_request( array_merge( $base_body, [ 'npe' => 'store-write2@test.com' ] ) );
+		$this->assertEquals( 429, $crossing->get_status() );
+		$this->assertSame( 2, (int) get_transient( $cache_key ) );
+
+		// Further over-limit requests are rejected without touching the store.
+		$counter_writes = 0;
+		$count_writes   = function ( $value ) use ( &$counter_writes ) {
+			$counter_writes++;
+			return $value;
+		};
+		add_filter( 'pre_set_transient_' . $cache_key, $count_writes );
+		$this->do_register_request( array_merge( $base_body, [ 'npe' => 'store-write3@test.com' ] ) );
+		$rejected = $this->do_register_request( array_merge( $base_body, [ 'npe' => 'store-write4@test.com' ] ) );
+		remove_filter( 'pre_set_transient_' . $cache_key, $count_writes );
+		$this->assertEquals( 429, $rejected->get_status() );
+		$this->assertSame( 0, $counter_writes, 'Over-limit requests must not call set_transient() on the counter.' );
+		$this->assertSame( 2, (int) get_transient( $cache_key ) );
+
+		remove_filter( 'newspack_frontend_registration_rate_limit', $set_limit );
+		wp_using_ext_object_cache( $using_ext_cache );
+		delete_transient( $cache_key );
+
+		$user = get_user_by( 'email', 'store-write1@test.com' );
+		if ( $user ) {
+			wp_delete_user( $user->ID );
 		}
 	}
 
@@ -743,6 +1145,64 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A logged-in request to an Integration with its own validator must pass
+	 * that validator before the existing-user action fires.
+	 *
+	 * The other logged-in tests use a filter-only integration, which takes the
+	 * HMAC fallback and passes no instance to the action. This pins the path an
+	 * integration with an overridden validate_registration_request() takes.
+	 */
+	public function test_register_while_logged_in_runs_integration_validator() {
+		// Integrations::register() refuses an ID that is already registered, and
+		// test_custom_key_validation() registers 'custom-key-test'.
+		$integration = new Test_Custom_Key_Integration( 'custom-key-logged-in', 'Custom Key Logged In' );
+		Integrations::register( $integration );
+
+		$reader_id = self::factory()->user->create(
+			[
+				'role'       => 'subscriber',
+				'user_email' => 'reader-custom-key@example.test',
+			]
+		);
+		wp_set_current_user( $reader_id );
+
+		$fired_instances = [];
+		$spy             = function ( $user, $request, $integration_instance ) use ( &$fired_instances ) {
+			$fired_instances[] = $integration_instance;
+		};
+		add_action( 'newspack_frontend_registration_existing_user', $spy, 10, 3 );
+
+		// The page-emitted key is not one this integration's validator accepts.
+		$rejected = $this->do_register_request(
+			[
+				'npe'             => 'reader-custom-key@example.test',
+				'integration_id'  => 'custom-key-logged-in',
+				'integration_key' => 'custom-public-key',
+			]
+		);
+		$this->assertEquals( 403, $rejected->get_status() );
+		$this->assertEquals( 'invalid_integration_key', $rejected->get_data()['code'] );
+		$this->assertCount( 0, $fired_instances, 'The existing-user action must not fire behind the integration validator.' );
+
+		$accepted = $this->do_register_request(
+			[
+				'npe'             => 'reader-custom-key@example.test',
+				'integration_id'  => 'custom-key-logged-in',
+				'integration_key' => 'custom-secret-key',
+			]
+		);
+
+		remove_action( 'newspack_frontend_registration_existing_user', $spy );
+
+		$this->assertEquals( 200, $accepted->get_status() );
+		$this->assertEquals( 'existing', $accepted->get_data()['status'] );
+		$this->assertCount( 1, $fired_instances );
+		$this->assertSame( $integration, $fired_instances[0], 'The action must receive the instance whose validator passed.' );
+
+		wp_delete_user( $reader_id );
+	}
+
+	/**
 	 * Test that Integration subclass is included in get_frontend_registration_integrations().
 	 */
 	public function test_integration_subclass_in_registry() {
@@ -892,29 +1352,54 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 
 		$caps_key = $wpdb->get_blog_prefix() . 'capabilities';
 
+		$reserved_metadata = [
+			'np_reader_email_verified'           => '1',
+			'_np_reader_email_verified'          => '1',
+			'newspack_reader_data_item_is_donor' => 'injected-reader-data',
+			'newspack_reader_data_keys'          => 'injected-key-list',
+			'_newspack_group_subscription'       => 'injected-subscription',
+			$caps_key                            => 'administrator',
+			'wpcom_user_id'                      => '12345',
+			'_stripe_customer_id'                => 'cus_attacker',
+			'_wcpay_customer_id'                 => 'cus_attacker',
+			'_wcpay_customer_id_live'            => 'cus_attacker',
+			'_wcpay_customer_id_test'            => 'cus_attacker',
+			'session_tokens'                     => 'injected-session',
+			'_application_passwords'             => 'injected-password',
+		];
+
+		// Declaring a reserved key does not make it writable, so declare every one
+		// the request sends.
+		$declare = function ( $keys ) use ( $reserved_metadata ) {
+			return array_merge( $keys, array_keys( $reserved_metadata ), [ 'partner_member_id' ] );
+		};
+		add_filter( 'newspack_frontend_registration_meta_keys', $declare );
+
+		$logged = [];
+		$spy    = function ( $code, $message, $data ) use ( &$logged ) {
+			if ( 0 === strpos( $code, 'newspack_frontend_registration_' ) ) {
+				$logged[ $code ] = $data;
+			}
+		};
+		add_action( 'newspack_log', $spy, 10, 3 );
+
 		$response = $this->do_register_request(
 			[
 				'npe'             => self::$reader_email,
 				'integration_id'  => self::$integration_id,
 				'integration_key' => self::generate_key( self::$integration_id ),
-				'metadata'        => [
-					'np_reader_email_verified'           => '1',
-					'_np_reader_email_verified'          => '1',
-					'newspack_reader_data_item_is_donor' => 'injected-reader-data',
-					'newspack_reader_data_keys'          => 'injected-key-list',
-					'_newspack_group_subscription'       => 'injected-subscription',
-					$caps_key                            => 'administrator',
-					'wpcom_user_id'                      => '12345',
-					'_stripe_customer_id'                => 'cus_attacker',
-					'_wcpay_customer_id'                 => 'cus_attacker',
-					'_wcpay_customer_id_live'            => 'cus_attacker',
-					'_wcpay_customer_id_test'            => 'cus_attacker',
-					'session_tokens'                     => 'injected-session',
-					'_application_passwords'             => 'injected-password',
-					'partner_member_id'                  => 'abc-123',
-				],
+				'metadata'        => array_merge(
+					$reserved_metadata,
+					[
+						'zz_capabilities'   => 'administrator',
+						'partner_member_id' => 'abc-123',
+					]
+				),
 			]
 		);
+
+		remove_action( 'newspack_log', $spy );
+		remove_filter( 'newspack_frontend_registration_meta_keys', $declare );
 
 		$this->assertEquals( 201, $response->get_status() );
 		$user = get_user_by( 'email', self::$reader_email );
@@ -977,21 +1462,242 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 		$this->assertContains( 'np_reader_email_verified', $data['skipped_metadata_keys'] );
 		$this->assertNotContains( 'partner_member_id', $data['skipped_metadata_keys'] );
 
-		// The prefixed account keys are blocked but not echoed. Echoing only the one
-		// matching this install would tell an unauthenticated caller the table prefix.
-		$this->assertNotContains(
-			$caps_key,
-			$data['skipped_metadata_keys'],
-			'The response must not disclose which table prefix matched.'
+		// The capabilities key under this install's table prefix and one under a
+		// prefix this install does not use are reported alike. Reporting only one of
+		// them would tell a caller with no account which table prefix the site uses.
+		$this->assertContains( $caps_key, $data['skipped_metadata_keys'] );
+		$this->assertContains( 'zz_capabilities', $data['skipped_metadata_keys'] );
+
+		// A request for reserved keys is the one worth an operator's attention, so it
+		// is logged apart from keys that are only undeclared, and at a higher level.
+		$this->assertSame( 'warning', $logged['newspack_frontend_registration_reserved_metadata']['type'] );
+		$this->assertSame(
+			array_map( 'strval', array_keys( $reserved_metadata ) ),
+			$logged['newspack_frontend_registration_reserved_metadata']['data']['keys']
+		);
+		$this->assertSame(
+			[ 'zz_capabilities' ],
+			$logged['newspack_frontend_registration_undeclared_metadata']['data']['keys']
 		);
 
-		// Keys outside the reserved set still write: the metadata contract that
-		// integrations rely on is unchanged.
 		$this->assertSame(
 			'abc-123',
 			get_user_meta( $user->ID, 'partner_member_id', true ),
-			'Non-reserved metadata keys must still be saved.'
+			'A declared key outside the reserved set must be saved.'
 		);
+	}
+
+	/**
+	 * Metadata keys no integration declared are not written, whatever they are
+	 * named: another plugin may read any user meta key as proof of something.
+	 */
+	public function test_register_metadata_skips_undeclared_keys() {
+		$captured = [];
+		$spy      = function ( $code, $message, $data ) use ( &$captured ) {
+			if ( 0 === strpos( $code, 'newspack_frontend_registration_' ) ) {
+				$captured[ $code ] = $data;
+			}
+		};
+		add_action( 'newspack_log', $spy, 10, 3 );
+
+		$response = $this->do_register_request(
+			[
+				'npe'             => self::$reader_email,
+				'integration_id'  => self::$integration_id,
+				'integration_key' => self::generate_key( self::$integration_id ),
+				'metadata'        => [
+					'partner_member_id'           => 'abc-123',
+					'other_plugin_verified_email' => self::$reader_email,
+				],
+			]
+		);
+
+		remove_action( 'newspack_log', $spy );
+
+		$this->assertEquals( 201, $response->get_status() );
+		$user = get_user_by( 'email', self::$reader_email );
+		$this->assertInstanceOf( 'WP_User', $user );
+
+		foreach ( [ 'partner_member_id', 'other_plugin_verified_email' ] as $key ) {
+			$this->assertSame(
+				[],
+				get_user_meta( $user->ID, $key, false ),
+				sprintf( 'Undeclared metadata key "%s" must not be written.', $key )
+			);
+		}
+		$this->assertSame(
+			[ 'partner_member_id', 'other_plugin_verified_email' ],
+			$response->get_data()['skipped_metadata_keys']
+		);
+
+		// An integration that has yet to declare its keys leaves a trail, at the
+		// level kept for routine visitor-triggered conditions.
+		$this->assertArrayHasKey( 'newspack_frontend_registration_undeclared_metadata', $captured );
+		$this->assertSame( 'debug', $captured['newspack_frontend_registration_undeclared_metadata']['type'] );
+		$this->assertArrayNotHasKey( 'newspack_frontend_registration_reserved_metadata', $captured );
+	}
+
+	/**
+	 * The caller chooses the key names, so a log entry takes a bounded slice of
+	 * each one. The response still returns the key whole.
+	 */
+	public function test_register_metadata_log_truncates_long_keys() {
+		$long_key = str_repeat( 'k', 200 );
+		$logged   = null;
+		$spy      = function ( $code, $message, $data ) use ( &$logged ) {
+			if ( 'newspack_frontend_registration_undeclared_metadata' === $code ) {
+				$logged = $data['data']['keys'];
+			}
+		};
+		add_action( 'newspack_log', $spy, 10, 3 );
+
+		$response = $this->do_register_request(
+			[
+				'npe'             => self::$reader_email,
+				'integration_id'  => self::$integration_id,
+				'integration_key' => self::generate_key( self::$integration_id ),
+				'metadata'        => [ $long_key => 'abc-123' ],
+			]
+		);
+
+		remove_action( 'newspack_log', $spy );
+
+		$this->assertEquals( 201, $response->get_status() );
+		$this->assertSame( [ substr( $long_key, 0, 64 ) ], $logged );
+		$this->assertSame( [ $long_key ], $response->get_data()['skipped_metadata_keys'] );
+	}
+
+	/**
+	 * An integration registered through the filter declares its keys through the
+	 * keys filter, and only those are written.
+	 */
+	public function test_register_metadata_writes_keys_declared_by_filter() {
+		$declare = function ( $keys, $integration_id ) {
+			return self::$integration_id === $integration_id ? array_merge( $keys, [ 'partner_member_id' ] ) : $keys;
+		};
+		add_filter( 'newspack_frontend_registration_meta_keys', $declare, 10, 2 );
+
+		$response = $this->do_register_request(
+			[
+				'npe'             => self::$reader_email,
+				'integration_id'  => self::$integration_id,
+				'integration_key' => self::generate_key( self::$integration_id ),
+				'metadata'        => [
+					'partner_member_id'           => 'abc-123',
+					'other_plugin_verified_email' => self::$reader_email,
+				],
+			]
+		);
+
+		remove_filter( 'newspack_frontend_registration_meta_keys', $declare, 10 );
+
+		$this->assertEquals( 201, $response->get_status() );
+		$user = get_user_by( 'email', self::$reader_email );
+		$this->assertInstanceOf( 'WP_User', $user );
+
+		$this->assertSame( 'abc-123', get_user_meta( $user->ID, 'partner_member_id', true ) );
+		$this->assertSame( [], get_user_meta( $user->ID, 'other_plugin_verified_email', false ) );
+		$this->assertSame( [ 'other_plugin_verified_email' ], $response->get_data()['skipped_metadata_keys'] );
+	}
+
+	/**
+	 * An Integration subclass declares its keys on the class, and the declaration
+	 * covers that integration's requests only.
+	 */
+	public function test_register_metadata_writes_keys_declared_by_integration() {
+		$integration = new Test_Meta_Keys_Integration( 'meta-keys-test', 'Meta Keys Test' );
+		Integrations::register( $integration );
+
+		$response = $this->do_register_request(
+			[
+				'npe'             => 'meta-keys@example.test',
+				'integration_id'  => 'meta-keys-test',
+				'integration_key' => $integration->get_registration_key(),
+				'metadata'        => [ 'partner_member_id' => 'abc-123' ],
+			]
+		);
+		$this->assertEquals( 201, $response->get_status() );
+		$this->assertSame( [], $response->get_data()['skipped_metadata_keys'] );
+		$declared_user = get_user_by( 'email', 'meta-keys@example.test' );
+		$this->assertInstanceOf( 'WP_User', $declared_user );
+		$this->assertSame( 'abc-123', get_user_meta( $declared_user->ID, 'partner_member_id', true ) );
+
+		wp_set_current_user( 0 );
+		$response = $this->do_register_request(
+			[
+				'npe'             => self::$reader_email,
+				'integration_id'  => self::$integration_id,
+				'integration_key' => self::generate_key( self::$integration_id ),
+				'metadata'        => [ 'partner_member_id' => 'abc-123' ],
+			]
+		);
+		$this->assertEquals( 201, $response->get_status() );
+		$other_user = get_user_by( 'email', self::$reader_email );
+		$this->assertInstanceOf( 'WP_User', $other_user );
+		$this->assertSame(
+			[],
+			get_user_meta( $other_user->ID, 'partner_member_id', false ),
+			'A key one integration declared must not be writable through another.'
+		);
+
+		wp_delete_user( $declared_user->ID );
+	}
+
+	/**
+	 * A class's declaration covers the requests its validator checked. When the
+	 * class reports no frontend support and its ID is also registered through the
+	 * filter, the request is accepted on the filter's key alone, so the class's
+	 * keys must not apply.
+	 */
+	public function test_register_metadata_ignores_keys_declared_by_unsupported_integration() {
+		$integration_id = 'unsupported-meta-keys-test';
+		Integrations::register( new Test_Unsupported_Meta_Keys_Integration( $integration_id, 'Unsupported Meta Keys Test' ) );
+		$register_by_filter = function ( $integrations ) use ( $integration_id ) {
+			$integrations[ $integration_id ] = 'Unsupported Meta Keys Test';
+			return $integrations;
+		};
+		add_filter( 'newspack_frontend_registration_integrations', $register_by_filter );
+
+		$response = $this->do_register_request(
+			[
+				'npe'             => self::$reader_email,
+				'integration_id'  => $integration_id,
+				'integration_key' => self::generate_key( $integration_id ),
+				'metadata'        => [ 'partner_member_id' => 'abc-123' ],
+			]
+		);
+
+		remove_filter( 'newspack_frontend_registration_integrations', $register_by_filter );
+
+		$this->assertEquals( 201, $response->get_status() );
+		$user = get_user_by( 'email', self::$reader_email );
+		$this->assertInstanceOf( 'WP_User', $user );
+		$this->assertSame(
+			[],
+			get_user_meta( $user->ID, 'partner_member_id', false ),
+			'A key declared by a class whose validator did not run must not be written.'
+		);
+		$this->assertSame( [ 'partner_member_id' ], $response->get_data()['skipped_metadata_keys'] );
+	}
+
+	/**
+	 * The declared keys are normalized the way request keys are, and never include
+	 * a reserved key.
+	 */
+	public function test_declared_meta_keys_are_normalized_and_never_reserved() {
+		$declare = function () {
+			return [ 'Partner_Member_ID', 'np_reader_email_verified', 123, [ 'nested' ], '', 'partner_member_id', 'crm_contact_id' ];
+		};
+		add_filter( 'newspack_frontend_registration_meta_keys', $declare );
+		$keys = Reader_Registration::get_frontend_registration_meta_keys( self::$integration_id );
+		remove_filter( 'newspack_frontend_registration_meta_keys', $declare );
+
+		$this->assertSame( [ 'partner_member_id', 'crm_contact_id' ], $keys );
+
+		add_filter( 'newspack_frontend_registration_meta_keys', '__return_false' );
+		$keys = Reader_Registration::get_frontend_registration_meta_keys( self::$integration_id );
+		remove_filter( 'newspack_frontend_registration_meta_keys', '__return_false' );
+		$this->assertSame( [], $keys, 'A filter that returns a non-array declares nothing.' );
 	}
 
 	/**
@@ -1052,7 +1758,7 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 		foreach ( $allowed as $key ) {
 			$this->assertFalse(
 				Reader_Registration::is_reserved_meta_key( $key ),
-				sprintf( 'Key "%s" must remain writable.', $key )
+				sprintf( 'Key "%s" must stay declarable.', $key )
 			);
 		}
 	}

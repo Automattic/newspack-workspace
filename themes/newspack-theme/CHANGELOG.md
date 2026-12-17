@@ -1,3 +1,126 @@
+## newspack-theme [2.29.1](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.29.0...newspack-theme@2.29.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **sponsors:** mark sponsor links as paid links for search engines ([#1922](https://github.com/Automattic/newspack-workspace/issues/1922)) ([9ac8199](https://github.com/Automattic/newspack-workspace/commit/9ac819999f7801d811755ddf1e6b386742dad5ee))
+
+# newspack-theme [2.29.0](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.28.5...newspack-theme@2.29.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* **donate:** align the Modern style's tabs and card in narrow areas ([#1622](https://github.com/Automattic/newspack-workspace/issues/1622)) ([98c67dd](https://github.com/Automattic/newspack-workspace/commit/98c67dd910e5365774f5a8be2db7fb7524c15dbb))
+* judge the remaining contrast checks by APCA ([#1511](https://github.com/Automattic/newspack-workspace/issues/1511)) ([713308b](https://github.com/Automattic/newspack-workspace/commit/713308b12722363fb80d52c8979b09a3330e49f5))
+* **newspack-theme:** add space below the featured image picker ([#1672](https://github.com/Automattic/newspack-workspace/issues/1672)) ([8b2405d](https://github.com/Automattic/newspack-workspace/commit/8b2405d2a5d93e2e7d7976c9387fccc0c61d7119))
+* **newspack-theme:** stop a "links" category from restyling its posts ([#1529](https://github.com/Automattic/newspack-workspace/issues/1529)) ([22a7fe0](https://github.com/Automattic/newspack-workspace/commit/22a7fe0da40a55f1fa50620c001edaa5702b26e3))
+* pick text on brand colors by APCA (DSGNEWS-270) ([#1486](https://github.com/Automattic/newspack-workspace/issues/1486)) ([9757cb1](https://github.com/Automattic/newspack-workspace/commit/9757cb16dc543539816106d917b4fc099216e835))
+
+
+### Features
+
+* **i18n:** add formal German (de_DE_formal) translations (Part of NPPD-1873, [#1571](https://github.com/Automattic/newspack-workspace/issues/1571)) ([35cdbfa](https://github.com/Automattic/newspack-workspace/commit/35cdbfa7da47ac3cb1588ae6cabdb4f90c062ac0))
+* **newspack-theme:** add per-post featured image caption ([#667](https://github.com/Automattic/newspack-workspace/issues/667)) ([165e74c](https://github.com/Automattic/newspack-workspace/commit/165e74c9be9a68ff7fc3b92a2e76b39979a03057))
+* **newspack-ui:** follow the block theme's Global Styles (DSGNEWS-248) ([#1556](https://github.com/Automattic/newspack-workspace/issues/1556)) ([1deb884](https://github.com/Automattic/newspack-workspace/commit/1deb88404548b1dc5fa32813372917d2f8d5aa44))
+* **newspack-ui:** restyle reader surfaces in a neutral style ([#1424](https://github.com/Automattic/newspack-workspace/issues/1424)) ([55b47a5](https://github.com/Automattic/newspack-workspace/commit/55b47a5809a5b16837552001ed932aeca1617e35))
+* **republication-tracker-tool:** make block available for classic themes ([#1560](https://github.com/Automattic/newspack-workspace/issues/1560)) ([aa8537d](https://github.com/Automattic/newspack-workspace/commit/aa8537d09632f025b8fb150be9c7b9121f37e3d4))
+* **republication:** restyle the republish modal with newspack-ui ([#1395](https://github.com/Automattic/newspack-workspace/issues/1395)) ([5d44c6c](https://github.com/Automattic/newspack-workspace/commit/5d44c6cbc4cd26af8452494bc37b57c2992cc2e1))
+
+
+### Dependencies
+
+* **newspack-scripts:** upgraded to 5.13.0
+
+## newspack-theme [2.28.5](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.28.4...newspack-theme@2.28.5) (2026-12-01)
+
+
+### Bug Fixes
+
+* **theme:** end truncated author bios after the word at the limit ([#1668](https://github.com/Automattic/newspack-workspace/issues/1668)) ([8baa993](https://github.com/Automattic/newspack-workspace/commit/8baa9937e039db4d0c43633648fc3df787c7b1e0))
+
+## newspack-theme [2.28.4](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.28.3...newspack-theme@2.28.4) (2026-12-01)
+
+
+### Bug Fixes
+
+* **theme:** show theme button colours in the Button block colour picker ([#1738](https://github.com/Automattic/newspack-workspace/issues/1738)) ([030e652](https://github.com/Automattic/newspack-workspace/commit/030e6526eef9e47ee75fe75bab129a60aad7668f))
+
+## newspack-theme [2.28.3](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.28.2...newspack-theme@2.28.3) (2026-12-01)
+
+
+### Bug Fixes
+
+* **theme:** stop Tabs and Accordion blocks picking up button styles ([#1734](https://github.com/Automattic/newspack-workspace/issues/1734)) ([b8e3ab2](https://github.com/Automattic/newspack-workspace/commit/b8e3ab2848e252e6995f52fc657065076db81ee7))
+
+## newspack-theme [2.28.2](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.28.1...newspack-theme@2.28.2) (2026-11-04)
+
+
+### Bug Fixes
+
+* **newspack-theme:** add a visual marker to HTML blocks in the editor ([#1460](https://github.com/Automattic/newspack-workspace/issues/1460)) ([66e69bb](https://github.com/Automattic/newspack-workspace/commit/66e69bb8c61d7bfe92fdafb4c5dfb77e7f736baf))
+
+## newspack-theme [2.28.1](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.28.0...newspack-theme@2.28.1) (2026-10-20)
+
+
+### Bug Fixes
+
+* **tag-labels:** stop tags named "Labels" from restyling posts ([#1267](https://github.com/Automattic/newspack-workspace/issues/1267)) ([0e9cb8a](https://github.com/Automattic/newspack-workspace/commit/0e9cb8a0cd2d10fe30f3c59fc423ee0b2338788b))
+
+# newspack-theme [2.28.0](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.27.2...newspack-theme@2.28.0) (2026-10-14)
+
+
+### Features
+
+* **newsletters:** show premium lists in the subscription form ([#1291](https://github.com/Automattic/newspack-workspace/issues/1291)) ([456d762](https://github.com/Automattic/newspack-workspace/commit/456d762ba465aafc6e5be08ed47836acafaad1a6))
+
+## newspack-theme [2.27.2](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.27.1...newspack-theme@2.27.2) (2026-10-12)
+
+
+### Bug Fixes
+
+* use :focus-visible for link focus ([#985](https://github.com/Automattic/newspack-workspace/issues/985)) ([faf8596](https://github.com/Automattic/newspack-workspace/commit/faf85961db1a5e3458bc5823cac20932be1ee7b8))
+
+
+### Dependencies
+
+* **newspack-scripts:** upgraded to 5.12.0
+
+## newspack-theme [2.27.1](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.27.0...newspack-theme@2.27.1) (2026-09-28)
+
+
+### Bug Fixes
+
+* **theme:** style WooCommerce content outside native WC routes ([#980](https://github.com/Automattic/newspack-workspace/issues/980)) ([56527d0](https://github.com/Automattic/newspack-workspace/commit/56527d0eb6642ec6c81db1d3de82a52f8a94189c))
+* **theme:** tighten post subtitle handling ([#1024](https://github.com/Automattic/newspack-workspace/issues/1024)) ([609cd84](https://github.com/Automattic/newspack-workspace/commit/609cd84ad058a21b5b99841394cc7d0c4c1ba4b9))
+
+# newspack-theme [2.27.0](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.26.1...newspack-theme@2.27.0) (2026-09-14)
+
+
+### Bug Fixes
+
+* **blocks:** keep tag labels clear of cat-links styling ([#736](https://github.com/Automattic/newspack-workspace/issues/736)) ([4cb3fb7](https://github.com/Automattic/newspack-workspace/commit/4cb3fb76849ca05bf29d06788e0148afab204227))
+
+
+### Features
+
+* **subscriber-discounts:** subscriber discounts on WooCommerce products (NPPD-1794, [#760](https://github.com/Automattic/newspack-workspace/issues/760)) ([3ef9b8a](https://github.com/Automattic/newspack-workspace/commit/3ef9b8ac6f318437777027445ef835d30ec6c8c1)), closes [#8217](https://github.com/Automattic/newspack-workspace/issues/8217)
+
+## newspack-theme [2.26.1](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.26.0...newspack-theme@2.26.1) (2026-09-04)
+
+
+### Bug Fixes
+
+* **theme:** offer page templates on election profiles ([#1039](https://github.com/Automattic/newspack-workspace/issues/1039)) ([359b603](https://github.com/Automattic/newspack-workspace/commit/359b603c4a447720b31a568e0950c0c70b18fec6))
+
+# newspack-theme [2.26.0](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.25.1...newspack-theme@2.26.0) (2026-08-31)
+
+
+### Features
+
+* add tag labels to the Carousel block ([#429](https://github.com/Automattic/newspack-workspace/issues/429)) ([567e5ab](https://github.com/Automattic/newspack-workspace/commit/567e5ab9fb54b69bd6e9377eac3f3f76ca8e29c2))
+* **campaigns:** Contextual Prompts, AI-assisted story donation asks ([#686](https://github.com/Automattic/newspack-workspace/issues/686)) ([f896387](https://github.com/Automattic/newspack-workspace/commit/f896387b5c3c096b6ed0cacbf2fe89b3e7f6b703)), closes [#719](https://github.com/Automattic/newspack-workspace/issues/719)
+* **themes:** offer Header and Body fonts in the editor font picker ([#842](https://github.com/Automattic/newspack-workspace/issues/842)) ([6286f75](https://github.com/Automattic/newspack-workspace/commit/6286f75c8dc6dbf52e5f0c5fcc09bf0e75699e0e))
+
 ## newspack-theme [2.25.1](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.25.0...newspack-theme@2.25.1) (2026-08-17)
 
 

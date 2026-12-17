@@ -96,6 +96,22 @@ abstract class Contact_Metadata {
 	abstract public static function get_fields();
 
 	/**
+	 * Per-field configuration for the fields handled by this class.
+	 *
+	 * Defaults to deriving minimal config from get_fields(). Subclasses
+	 * override to add status and dynamic_suffix.
+	 *
+	 * @return array Map of raw key => config array with at least a 'name'.
+	 */
+	public static function get_fields_config() {
+		$config = [];
+		foreach ( static::get_fields() as $raw_key => $name ) {
+			$config[ $raw_key ] = [ 'name' => $name ];
+		}
+		return $config;
+	}
+
+	/**
 	 * Get the metadata for the given user, customer or order, returned as an array of key/value pairs where the key is the key of the field that will be prefixed and synced, and the value is the value of the field for that user, customer or order.
 	 *
 	 * @return array
@@ -165,17 +181,7 @@ abstract class Contact_Metadata {
 	 * @return bool
 	 */
 	private function has_email_derived_display_name(): bool {
-		$display_name = (string) $this->user->display_name;
-		$email        = (string) $this->user->user_email;
-		if ( '' === $display_name || '' === $email ) {
-			return true;
-		}
-		// A reader who deliberately saved a display name we would call generic
-		// has chosen it; it is their name, and it syncs.
-		if ( \get_user_meta( $this->user->ID, Reader_Activation::READER_SAVED_GENERIC_DISPLAY_NAME, true ) ) {
-			return false;
-		}
-		return Reader_Activation::is_display_name_derived_from_email( $display_name, $email );
+		return Reader_Activation::has_email_derived_display_name( $this->user );
 	}
 
 	/**

@@ -35,7 +35,7 @@
 				position: relative;
 
 				span.submit {
-					visibility: hidden;
+					opacity: 0;
 				}
 
 				span.spinner {
@@ -88,7 +88,8 @@
 	.newspack-newsletters-name-input + .newspack-newsletters-email-input {
 		margin-top: 0.25rem;
 	}
-	label {
+	label,
+	.list-label {
 		font-size: 0.9rem;
 		font-weight: 700;
 		flex: 1 1 100%;
@@ -109,24 +110,49 @@
 		}
 	}
 	button[type="submit"] {
-		background-color: #d33;
-		color: white;
 		cursor: pointer;
 		flex: 1 1 100%;
 
 		@media ( min-width: 782px ) {
 			flex: 0 0 auto;
 		}
+
+		&:not(.wp-element-button) {
+			background-color: #d33;
+			color: white;
+		}
+
+		&.has-background-color {
+			color: white;
+		}
+
+		&.has-text-color {
+			background-color: #d33;
+		}
 	}
 	input[disabled] {
-		opacity: 0.5;
+		-webkit-text-fill-color: currentcolor;
+		background: var(--newspack-ui-color-input-bg-disabled, color-mix(in oklab, wp-colors.$gray-900 7%, wp-colors.$white));
+		color: var(--newspack-ui-color-disabled-ink, color-mix(in oklab, wp-colors.$gray-900 45%, wp-colors.$white));
+		opacity: 1;
 	}
+
+	// The lists come first in the markup. This moves them below the name and
+	// email fields when the block asks for that.
+	&.has-lists-after .newspack-newsletters-lists {
+		order: 2;
+	}
+
+	&.is-style-legacy .newspack-newsletters-lists .list-title {
+		display: block;
+	}
+
 	.newspack-newsletters-lists {
-		background: white;
-		border: 1px solid wp-colors.$gray-200;
+		background: var(--newspack-ui-color-surface, white);
+		border: 1px solid var(--newspack-ui-color-border, wp-colors.$gray-200);
 		border-radius: 2px;
 		box-sizing: border-box;
-		color: var(--newspack-ui-color-neutral-90, #1e1e1e);
+		color: var(--newspack-ui-color-text, #1e1e1e);
 		flex: 1 1 100%;
 		font-size: 0.8rem;
 		padding: 0.5em;
@@ -155,10 +181,37 @@
 			flex: 0 0 auto;
 			height: 1.6em;
 			margin: 0 0.5rem 0 0;
+
+			.newspack-ui__badge {
+				display: none;
+			}
 		}
 
-		.list-title {
+		// Fill the row, so the title can push its badge to the far edge. Rows read
+		// from the start edge even inside a centered container: across the full
+		// width, a centered description would drift away from its title.
+		.list-details {
+			text-align: start;
+			width: 100%;
+		}
+
+		// A theme can make a label shrink to its content. Keep it as wide as the
+		// row, or the badge stops at the end of the text.
+		.list-details label,
+		.list-label {
 			display: block;
+		}
+
+		// The badge sits at the far edge of the title's row, or under the title in
+		// a narrow column. A gap rather than a margin, so a wrapped badge starts
+		// flush with the title.
+		.list-title {
+			align-items: center;
+			column-gap: 0.5em;
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: space-between;
+			row-gap: var(--newspack-ui-spacer-half, 4px);
 		}
 
 		.list-description {
@@ -166,6 +219,83 @@
 			font-size: 0.8rem;
 			color: wp-colors.$gray-700;
 			margin: 0;
+		}
+
+		.list-category {
+			color: var(--newspack-ui-color-text-muted, #5d5d5d);
+			display: block;
+			font-size: var(--newspack-ui-font-size-2xs, 12px);
+			font-weight: var(--newspack-ui-font-weight-strong, 600);
+			line-height: var(--newspack-ui-line-height-2xs, 1.3333);
+			margin-bottom: var(--newspack-ui-spacer-half, 4px);
+		}
+
+		.list-frequency {
+			display: inline-flex;
+			margin-inline-end: auto;
+		}
+
+		&__toolbar {
+			align-items: center;
+			display: flex;
+			flex-wrap: wrap;
+			gap: var(--newspack-ui-spacer-base, 8px) var(--newspack-ui-spacer-3, 16px);
+			justify-content: space-between;
+			margin-bottom: var(--newspack-ui-spacer-3, 16px);
+		}
+
+		&__status {
+			color: var(--newspack-ui-color-text-muted, #5d5d5d);
+			font-size: var(--newspack-ui-font-size-xs, 14px);
+			line-height: var(--newspack-ui-line-height-xs, 1.4286);
+			margin: 0;
+		}
+
+		&__status--hidden {
+			clip-path: inset(50%);
+			height: 1px;
+			overflow: hidden;
+			position: absolute;
+			white-space: nowrap;
+			width: 1px;
+		}
+
+		&__select-all {
+			background: none;
+			border: 0;
+			border-radius: var(--newspack-ui-radius-control, 8px);
+			color: var(--newspack-ui-color-text, #1e1e1e);
+			cursor: pointer;
+			font-family: inherit;
+			font-size: var(--newspack-ui-font-size-xs, 14px);
+			font-weight: var(--newspack-ui-font-weight-strong, 600);
+			line-height: var(--newspack-ui-line-height-xs, 1.4286);
+			margin: 0 0 0 auto;
+			min-height: var(--newspack-ui-spacer-6, 32px);
+			padding: 0 var(--newspack-ui-spacer-base, 8px);
+			text-decoration: underline;
+			text-decoration-thickness: 1px;
+			text-underline-offset: 0.2em;
+
+			&:hover,
+			&:focus {
+				background: none;
+				color: var(--newspack-ui-color-text, #1e1e1e);
+				text-decoration-thickness: 2px;
+			}
+
+			&--pending {
+				visibility: hidden;
+			}
+
+			&:focus {
+				outline: none;
+			}
+
+			&:focus-visible {
+				outline: 2px solid var(--newspack-ui-color-focus, #1e1e1e);
+				outline-offset: 0;
+			}
 		}
 	}
 
@@ -211,23 +341,32 @@
 			font-size: 0.8em;
 			margin: 0;
 
+			&[tabindex="-1"]:focus {
+				outline: none;
+			}
+
 			&.status-400,
 			&.status-500 {
-				color: var(--newspack-ui-color-error-50, #d63638);
+				color: var(--newspack-ui-color-error-text, #b32d2e);
 			}
 		}
 	}
 
-	// The submit button gets its default background/text color from the
-	// `button[type="submit"]` selector above. The after-success Continue button is
-	// a sibling of the (now-replaced) form and is rendered as `type="button"`, so
-	// it doesn't match that selector — give it the same default appearance here.
-	// The named-palette classes and inline colors copied from the submit button in
-	// view.js are more specific, so a customized button still overrides these.
-	&__continue {
-		background-color: #d33;
-		color: white;
+	& &__continue {
 		cursor: pointer;
+
+		&:not(.wp-element-button) {
+			background-color: #d33;
+			color: white;
+		}
+
+		&.has-background-color {
+			color: white;
+		}
+
+		&.has-text-color {
+			background-color: #d33;
+		}
 	}
 
 	.nphp {
@@ -250,7 +389,7 @@
 		text-align: center;
 		font-size: 0.8em;
 		margin: 0;
-		color: var(--newspack-ui-color-error-50, #d63638);
+		color: var(--newspack-ui-color-error-text, #b32d2e);
 	}
 }
 

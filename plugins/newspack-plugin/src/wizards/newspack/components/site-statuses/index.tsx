@@ -11,39 +11,41 @@ import { __ } from '@wordpress/i18n';
  * Internal dependencies
  */
 import SiteStatus from './site-status';
-import { Grid } from '../../../../../packages/components/src';
+import { Grid, SectionHeader } from '../../../../../packages/components/src';
 import './index.scss';
 
 const {
 	newspackDashboard: { siteStatuses },
 } = window;
 
+/**
+ * Pairs a status with the check that reads its endpoint's response.
+ *
+ * @param status The status, as localized from PHP.
+ * @param check  Whether the endpoint's response shows the feature working.
+ * @return The status with its check attached.
+ */
+const withCheck = < R, >( status: Status, check: ( response: R ) => boolean ): Status => ( {
+	...status,
+	// The response is parsed JSON; `R` names the shape this status's endpoint returns.
+	then: response => check( response as R ),
+} );
+
 const actions: Statuses = {
-	readerActivation: {
-		...siteStatuses.readerActivation,
-		then( { config } ) {
-			return Boolean( config?.enabled );
-		},
-	},
-	googleAnalytics: {
-		...siteStatuses.googleAnalytics,
-		then( { propertyID = '' } ) {
-			return propertyID !== '';
-		},
-	},
-	googleAdManager: {
-		...siteStatuses.googleAdManager,
-		then( { services: { google_ad_manager } } ) {
-			return google_ad_manager.available && google_ad_manager.enabled === '1';
-		},
-	},
-} as const;
+	readerActivation: withCheck( siteStatuses.readerActivation, ( { config }: { config?: { enabled?: boolean } } ) => Boolean( config?.enabled ) ),
+	googleAnalytics: withCheck( siteStatuses.googleAnalytics, ( { propertyID = '' }: { propertyID?: string } ) => propertyID !== '' ),
+	googleAdManager: withCheck(
+		siteStatuses.googleAdManager,
+		( { services: { google_ad_manager } }: { services: { google_ad_manager: { available: boolean; enabled: string } } } ) =>
+			google_ad_manager.available && google_ad_manager.enabled === '1'
+	),
+};
 
 const SiteStatuses = () => {
 	return (
 		<div className="newspack-dashboard__section">
-			<h3>{ __( 'Site status', 'newspack-plugin' ) }</h3>
-			<Grid columns={ 3 } gutter={ 24 }>
+			<SectionHeader heading={ 3 } title={ __( 'Site status', 'newspack-plugin' ) } />
+			<Grid columns={ 3 } gutter={ 16 }>
 				{ Object.keys( actions ).map( id => {
 					return <SiteStatus key={ id } { ...actions[ id ] } />;
 				} ) }

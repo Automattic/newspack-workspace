@@ -21,15 +21,13 @@ jest.mock( '@wordpress/api-fetch', () => jest.fn() );
 
 jest.mock( '../../../../packages/components/src/wizard/store', () => ( { WIZARD_STORE_NAMESPACE: 'test/group-list-labels' } ) );
 
+// The list reads the router at module scope, so the proxy has to answer here too.
 jest.mock( '../../../../packages/components/src', () => ( {
 	DataViews: () => null,
-	Badge: () => null,
-	Button: () => null,
-	Notice: () => null,
+	Button: require( 'react' ).forwardRef( () => null ),
 	Waiting: () => null,
+	Router: { useHistory: () => ( { push: jest.fn() } ), useLocation: () => ( { pathname: '/' } ) },
 } ) );
-
-jest.mock( '../data/use-avatars', () => ( { SHOW_AVATARS: false, useAvatars: () => ( { avatars: {}, loading: false } ) } ) );
 
 let headerCalls = [];
 
@@ -72,7 +70,7 @@ describe( 'the group list header under a publisher’s own noun', () => {
 	} );
 
 	it( 'speaks the publisher’s noun alongside the heading', async () => {
-		apiFetch.mockResolvedValue( { items: [ group( 1 ), group( 2 ) ] } );
+		apiFetch.mockResolvedValue( { items: [ group( 1 ), group( 2 ) ], total: 2, pages: 1 } );
 		await act( async () => {
 			render( <GroupList /> );
 		} );

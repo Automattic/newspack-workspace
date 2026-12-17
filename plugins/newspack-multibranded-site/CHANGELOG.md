@@ -1,3 +1,94 @@
+## newspack-multibranded-site [2.5.1](https://github.com/Automattic/newspack-workspace/compare/newspack-multibranded-site@2.5.0...newspack-multibranded-site@2.5.1) (2026-12-16)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.2
+
+# newspack-multibranded-site [2.5.0](https://github.com/Automattic/newspack-workspace/compare/newspack-multibranded-site@2.4.13...newspack-multibranded-site@2.5.0) (2026-12-07)
+
+
+### Features
+
+* **block-theme:** header/footer template part starter content ([#1419](https://github.com/Automattic/newspack-workspace/issues/1419)) ([9c73564](https://github.com/Automattic/newspack-workspace/commit/9c735646bbc6fe5837c6b8a38ce8ff8bb451f282))
+* move every DataViews list to version 22 (DSGNEWS-277) ([#1526](https://github.com/Automattic/newspack-workspace/issues/1526)) ([ace5e85](https://github.com/Automattic/newspack-workspace/commit/ace5e85ac1cfa27b917526fba7df7f5d5c6b069d))
+* **multibranded-site:** block theme colors, menus and template parts ([#1600](https://github.com/Automattic/newspack-workspace/issues/1600)) ([7f3a690](https://github.com/Automattic/newspack-workspace/commit/7f3a690832e4a8e4fc6321b743c23ef327d2b44d))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.1
+* **newspack-scripts:** upgraded to 5.13.0
+
+## newspack-multibranded-site [2.4.13](https://github.com/Automattic/newspack-workspace/compare/newspack-multibranded-site@2.4.12...newspack-multibranded-site@2.4.13) (2026-11-23)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.13.0
+
+## newspack-multibranded-site [2.4.12](https://github.com/Automattic/newspack-workspace/compare/newspack-multibranded-site@2.4.11...newspack-multibranded-site@2.4.12) (2026-11-19)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.12.2
+
+## newspack-multibranded-site [2.4.11](https://github.com/Automattic/newspack-workspace/compare/newspack-multibranded-site@2.4.10...newspack-multibranded-site@2.4.11) (2026-11-10)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.12.1
+
+## newspack-multibranded-site [2.4.10](https://github.com/Automattic/newspack-workspace/compare/newspack-multibranded-site@2.4.9...newspack-multibranded-site@2.4.10) (2026-10-14)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.11.0
+
+## newspack-multibranded-site [2.4.9](https://github.com/Automattic/newspack-workspace/compare/newspack-multibranded-site@2.4.8...newspack-multibranded-site@2.4.9) (2026-10-12)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.10.0
+* **newspack-scripts:** upgraded to 5.12.0
+
+## newspack-multibranded-site [2.4.8](https://github.com/Automattic/newspack-workspace/compare/newspack-multibranded-site@2.4.7...newspack-multibranded-site@2.4.8) (2026-09-28)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.9.2
+
+## newspack-multibranded-site [2.4.7](https://github.com/Automattic/newspack-workspace/compare/newspack-multibranded-site@2.4.6...newspack-multibranded-site@2.4.7) (2026-09-28)
+
+
+### Bug Fixes
+
+* **multibranded:** resolve brand URL conflict with WooCommerce ([#957](https://github.com/Automattic/newspack-workspace/issues/957)) ([5d4beb2](https://github.com/Automattic/newspack-workspace/commit/5d4beb237b69a79f69407fe70def069383242216))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.9.0
+
+## newspack-multibranded-site [2.4.6](https://github.com/Automattic/newspack-workspace/compare/newspack-multibranded-site@2.4.5...newspack-multibranded-site@2.4.6) (2026-09-14)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.8.0
+
+## newspack-multibranded-site [2.4.5](https://github.com/Automattic/newspack-workspace/compare/newspack-multibranded-site@2.4.4...newspack-multibranded-site@2.4.5) (2026-08-31)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.7.0
+
 ## newspack-multibranded-site [2.4.4](https://github.com/Automattic/newspack-workspace/compare/newspack-multibranded-site@2.4.3...newspack-multibranded-site@2.4.4) (2026-08-20)
 
 

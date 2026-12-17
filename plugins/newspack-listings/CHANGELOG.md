@@ -1,3 +1,131 @@
+## newspack-listings [3.8.2](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.8.1...newspack-listings@3.8.2) (2026-12-16)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.2
+
+## newspack-listings [3.8.1](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.8.0...newspack-listings@3.8.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **sponsors:** mark sponsor links as paid links for search engines ([#1922](https://github.com/Automattic/newspack-workspace/issues/1922)) ([9ac8199](https://github.com/Automattic/newspack-workspace/commit/9ac819999f7801d811755ddf1e6b386742dad5ee))
+
+# newspack-listings [3.8.0](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.15...newspack-listings@3.8.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* **icons:** replace plugins' hand-drawn copies with the shared icons ([#1684](https://github.com/Automattic/newspack-workspace/issues/1684)) ([d57a7d8](https://github.com/Automattic/newspack-workspace/commit/d57a7d89ea352f192244d270e541a7a77a8c334f))
+* pick text on brand colors by APCA (DSGNEWS-270) ([#1486](https://github.com/Automattic/newspack-workspace/issues/1486)) ([9757cb1](https://github.com/Automattic/newspack-workspace/commit/9757cb16dc543539816106d917b4fc099216e835))
+
+
+### Features
+
+* **newspack-ui:** restyle reader surfaces in a neutral style ([#1424](https://github.com/Automattic/newspack-workspace/issues/1424)) ([55b47a5](https://github.com/Automattic/newspack-workspace/commit/55b47a5809a5b16837552001ed932aeca1617e35))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.1
+* **newspack-scripts:** upgraded to 5.13.0
+
+## newspack-listings [3.7.15](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.14...newspack-listings@3.7.15) (2026-12-07)
+
+
+### Bug Fixes
+
+* **newspack-listings:** move the Curated List template to block settings ([#1820](https://github.com/Automattic/newspack-workspace/issues/1820)) ([be209e1](https://github.com/Automattic/newspack-workspace/commit/be209e1bcfa52270c51b080ba40ae062baa6ddda))
+
+## newspack-listings [3.7.14](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.13...newspack-listings@3.7.14) (2026-11-24)
+
+
+### Bug Fixes
+
+* **listings:** only return listing post types from the listings API ([#1448](https://github.com/Automattic/newspack-workspace/issues/1448)) ([11a372c](https://github.com/Automattic/newspack-workspace/commit/11a372c2395dfc9f5f91db6009f1efb35adf2bd9))
+
+## newspack-listings [3.7.13](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.12...newspack-listings@3.7.13) (2026-11-23)
+
+
+### Bug Fixes
+
+* **listings:** tie customer editing access to the listing's edit screen ([#1300](https://github.com/Automattic/newspack-workspace/issues/1300)) ([b3ca2c8](https://github.com/Automattic/newspack-workspace/commit/b3ca2c80d9a556bd0e2971143448b6b428a536f2))
+* **listings:** validate the load-more fetch target ([#1285](https://github.com/Automattic/newspack-workspace/issues/1285)) ([bf8d816](https://github.com/Automattic/newspack-workspace/commit/bf8d8160aeac8a8942fa98ac9badc794f919bab8))
+* version plugin scripts and styles by file content (NPPM-3618) ([#1305](https://github.com/Automattic/newspack-workspace/issues/1305)) ([12ec555](https://github.com/Automattic/newspack-workspace/commit/12ec555ceaf06596045911a44eb36620cf21c3d8))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.13.0
+
+## newspack-listings [3.7.12](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.11...newspack-listings@3.7.12) (2026-11-19)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.12.2
+
+## newspack-listings [3.7.11](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.10...newspack-listings@3.7.11) (2026-11-10)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.12.1
+
+## newspack-listings [3.7.10](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.9...newspack-listings@3.7.10) (2026-10-14)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.11.0
+
+## newspack-listings [3.7.9](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.8...newspack-listings@3.7.9) (2026-10-12)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.10.0
+* **newspack-scripts:** upgraded to 5.12.0
+
+## newspack-listings [3.7.8](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.7...newspack-listings@3.7.8) (2026-09-28)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.9.2
+
+## newspack-listings [3.7.7](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.6...newspack-listings@3.7.7) (2026-09-28)
+
+
+### Bug Fixes
+
+* **content-gate:** withhold restricted bodies outside the article (NPPD-2172, [#913](https://github.com/Automattic/newspack-workspace/issues/913)) ([56a4761](https://github.com/Automattic/newspack-workspace/commit/56a4761ec9a8e9c8edcaf186baee3c77bae3ab18))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.9.0
+
+## newspack-listings [3.7.6](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.5...newspack-listings@3.7.6) (2026-09-14)
+
+
+### Bug Fixes
+
+* **listings:** pin expiration dates to site midnight ([#865](https://github.com/Automattic/newspack-workspace/issues/865)) ([292405b](https://github.com/Automattic/newspack-workspace/commit/292405bbc8d0a012d12e393e6ac8f556c290a7c9))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.8.0
+
+## newspack-listings [3.7.5](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.4...newspack-listings@3.7.5) (2026-08-31)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.7.0
+
 ## newspack-listings [3.7.4](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.3...newspack-listings@3.7.4) (2026-08-20)
 
 

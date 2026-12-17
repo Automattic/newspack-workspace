@@ -65,6 +65,15 @@ final class Newspack_Popups_Inserter {
 	private static $queued_overlays = [];
 
 	/**
+	 * How many overlays at the head of {@see $queued_overlays} were queued with
+	 * `$first`. The next one goes after them, so placed overlays keep their
+	 * order on the page.
+	 *
+	 * @var int
+	 */
+	private static $queued_first_count = 0;
+
+	/**
 	 * Popup IDs whose scroll-trigger page-position marker has already been
 	 * emitted inline this request. Parallel to {@see $queued_overlays} so the
 	 * marker (which lives inside `.entry-content`, separate from the queued
@@ -143,6 +152,15 @@ final class Newspack_Popups_Inserter {
 
 		// If exporting to Apple News.
 		if ( self::$is_apple_news_exporting ) {
+			return true;
+		}
+
+		// Never output prompts in feeds. Their markup and scripts can't work in a feed
+		// reader or a syndication partner's app. Automatically inserted prompts are
+		// already skipped on feeds by the `is_singular()` check in
+		// insert_popups_in_content(), but prompts placed with the Prompt or Custom
+		// Placement block, or the shortcode, are not, so they are excluded here.
+		if ( is_feed() ) {
 			return true;
 		}
 		return $disabled;
@@ -316,22 +334,61 @@ final class Newspack_Popups_Inserter {
 	 * unsegmented "show to everyone" overlays, since only one overlay can be displayed
 	 * at a time and the first eligible one in the DOM wins.
 	 *
-	 * @param array $overlays Array of overlay popup objects.
+	 * Within a segment tier, overlays keep the order they arrive in, newest first,
+	 * except that every version of a running A/B test takes the place of the
+	 * oldest version in that tier. Otherwise version B, a copy made when the test
+	 * starts, would outrank an overlay published between the two versions while
+	 * version A lost to it, and only A's readers would see the other overlay.
+	 * Ranking the versions together means another overlay beats both or neither,
+	 * but only for versions sorted in the same call and tier. Versions with
+	 * different segment counts, or different trigger types (time-triggered
+	 * overlays are sorted with the header markup, others with the page content,
+	 * or after the header on archives), are ranked apart and can still be split.
+	 * A version only carries `ab_test_id` while A/B testing is on and its test is
+	 * running, so with the feature off, overlays in a tier stay newest first.
+	 *
+	 * @param array $overlays Array of overlay popup objects, newest first.
 	 * @return array Sorted array, segment-assigned overlays first by ascending segment count.
 	 */
-	private static function sort_overlays_by_specificity( $overlays ) {
-		usort(
-			$overlays,
-			function( $a, $b ) {
-				$a_count = isset( $a['segments'] ) && is_array( $a['segments'] ) ? count( $a['segments'] ) : 0;
-				$b_count = isset( $b['segments'] ) && is_array( $b['segments'] ) ? count( $b['segments'] ) : 0;
+	private static function sort_overlays_by_specificity( array $overlays ): array {
+		$overlays = array_values( $overlays );
+		$tiers    = array_map(
+			function( $overlay ) {
+				$count = isset( $overlay['segments'] ) && is_array( $overlay['segments'] ) ? count( $overlay['segments'] ) : 0;
 				// Map zero-segment overlays to PHP_INT_MAX so they sort last.
-				$a_key = 0 === $a_count ? PHP_INT_MAX : $a_count;
-				$b_key = 0 === $b_count ? PHP_INT_MAX : $b_count;
-				return $a_key - $b_key;
+				return 0 === $count ? PHP_INT_MAX : $count;
+			},
+			$overlays
+		);
+
+		// The oldest version is the last one in the incoming order, so each
+		// version takes the position of its test's last-listed version in its tier.
+		$test_positions = [];
+		foreach ( $overlays as $index => $overlay ) {
+			if ( ! empty( $overlay['ab_test_id'] ) ) {
+				$test_positions[ $tiers[ $index ] . '|' . $overlay['ab_test_id'] ] = $index;
+			}
+		}
+
+		$keys = [];
+		foreach ( $overlays as $index => $overlay ) {
+			$group_key = empty( $overlay['ab_test_id'] ) ? null : $tiers[ $index ] . '|' . $overlay['ab_test_id'];
+			$keys[]    = [ $tiers[ $index ], null === $group_key ? $index : $test_positions[ $group_key ], $index ];
+		}
+
+		$order = array_keys( $overlays );
+		usort(
+			$order,
+			function( $a, $b ) use ( $keys ) {
+				return $keys[ $a ] <=> $keys[ $b ];
 			}
 		);
-		return $overlays;
+		return array_map(
+			function( $index ) use ( $overlays ) {
+				return $overlays[ $index ];
+			},
+			$order
+		);
 	}
 
 	/**
@@ -624,16 +681,25 @@ final class Newspack_Popups_Inserter {
 	 * multiple injection points (singular content + above-header, archive
 	 * header, etc.) only renders once. Insertion order is preserved – callers
 	 * that care about specificity (the most-specific overlay winning the
-	 * single visible slot) must queue most-specific first.
+	 * single visible slot) must queue most-specific first, or pass $first.
 	 *
 	 * @param array<string, mixed> $popup Popup data as returned by Newspack_Popups_Model.
+	 * @param bool                 $first Queue ahead of every overlay not itself queued with $first.
 	 */
-	private static function queue_overlay( array $popup ): void {
+	private static function queue_overlay( array $popup, bool $first = false ): void {
 		if ( empty( $popup['id'] ) ) {
 			return;
 		}
 		$id = $popup['id'];
-		if ( ! isset( self::$queued_overlays[ $id ] ) ) {
+		if ( isset( self::$queued_overlays[ $id ] ) ) {
+			return;
+		}
+		if ( $first ) {
+			self::$queued_overlays = array_slice( self::$queued_overlays, 0, self::$queued_first_count, true )
+				+ [ $id => $popup ]
+				+ array_slice( self::$queued_overlays, self::$queued_first_count, null, true );
+			++self::$queued_first_count;
+		} else {
 			self::$queued_overlays[ $id ] = $popup;
 		}
 	}
@@ -686,8 +752,9 @@ final class Newspack_Popups_Inserter {
 		// overlay queue alone would suppress the marker on the second pass, and
 		// `segmentation.js` would then have no `#page-position-marker_*` to
 		// observe – a scroll-triggered overlay that never reveals.
-		self::$queued_overlays = [];
-		self::$emitted_markers = [];
+		self::$queued_overlays    = [];
+		self::$queued_first_count = 0;
+		self::$emitted_markers    = [];
 	}
 
 	/**
@@ -1005,7 +1072,7 @@ final class Newspack_Popups_Inserter {
 		 *
 		 * @example define( 'NEWSPACK_POPUPS_DEBUG', true );
 		 */
-		return ( defined( 'WP_DEBUG' ) && WP_DEBUG ) || ( defined( 'NEWSPACK_LOG_LEVEL' ) && 1 < NEWSPACK_LOG_LEVEL ) || ( defined( 'NEWSPACK_POPUPS_DEBUG' ) && NEWSPACK_POPUPS_DEBUG );
+		return ( defined( 'WP_DEBUG' ) && WP_DEBUG ) || ( defined( 'NEWSPACK_LOG_LEVEL' ) && 1 < NEWSPACK_LOG_LEVEL ) || ( defined( 'NEWSPACK_POPUPS_DEBUG' ) && NEWSPACK_POPUPS_DEBUG ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing -- Documented in plugins/newspack-plugin/includes/class-logger.php.
 	}
 
 	/**
@@ -1026,6 +1093,39 @@ final class Newspack_Popups_Inserter {
 	}
 
 	/**
+	 * The A/B slice of the view script's localized data.
+	 *
+	 * Separate from enqueue_scripts(), which returns early in the test suite, so the
+	 * localized keys are assertable: the front end reads `ab_tests`, `cid_cookie`,
+	 * `ab_buckets` and `ab_view_as` from `newspack_popups_view`. The JS tests build
+	 * that object by hand, so only the PHP side of each key name is pinned.
+	 *
+	 * @return array Empty when no test is live.
+	 */
+	public static function get_view_script_ab_data() {
+		$ab_tests = Newspack_Popups_AB_Tests::get_tests_config();
+		if ( empty( $ab_tests ) ) {
+			return [];
+		}
+		$data = [
+			'ab_tests'   => $ab_tests,
+			'cid_cookie' => defined( 'NEWSPACK_CLIENT_ID_COOKIE_NAME' ) ? NEWSPACK_CLIENT_ID_COOKIE_NAME : 'newspack-cid', // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing -- Internal constant owned by newspack-plugin, not publisher-configurable.
+		];
+		$ab_buckets = Newspack_Popups_AB_Tests::get_logged_in_buckets( $ab_tests );
+		if ( ! empty( $ab_buckets ) ) {
+			$data['ab_buckets'] = $ab_buckets;
+		}
+		// Variant preview (view_as=ab_variant:x) is echoed server-side via the
+		// admin-gated View_As spec rather than parsed from the URL in JS, so a
+		// non-privileged visitor cannot self-select an arm (and pollute GA).
+		$view_as_spec = Newspack_Popups_View_As::parse_view_as();
+		if ( ! empty( $view_as_spec['ab_variant'] ) && in_array( $view_as_spec['ab_variant'], Newspack_Popups_AB_Tests::VALID_VARIANTS, true ) ) {
+			$data['ab_view_as'] = $view_as_spec['ab_variant'];
+		}
+		return $data;
+	}
+
+	/**
 	 * The preview query param names to hand the previewed document, so it can carry
 	 * them onto same-origin links and keep the preview alive across a click.
 	 *
@@ -1039,7 +1139,7 @@ final class Newspack_Popups_Inserter {
 	 * and customizer previews, which pass their state differently.
 	 *
 	 * The JS half of this contract has its own guard: propagation only runs inside
-	 * the preview frame. See src/view/preview-links.js.
+	 * the preview frame. See src/view/preview-links.ts.
 	 *
 	 * @return array Param names, empty when this is not a prompt preview.
 	 */
@@ -1137,27 +1237,12 @@ final class Newspack_Popups_Inserter {
 				$script_data['donor_landing_page'] = $donor_landing_page;
 			}
 
-			// Variant suppression is entirely client-side, and this whole block sits
-			// inside the non-AMP branch, so AMP requests get no A/B config at all.
+			// Variant suppression is entirely client-side, and this call sits inside
+			// the non-AMP branch, so AMP requests get no A/B config at all.
 			// That is correct only because AMP prompt display is currently disabled:
 			// if it is ever restored, every arm of a test would render un-suppressed
 			// unless suppression is reimplemented for that path.
-			$ab_tests = Newspack_Popups_AB_Tests::get_tests_config();
-			if ( ! empty( $ab_tests ) ) {
-				$script_data['ab_tests']   = $ab_tests;
-				$script_data['cid_cookie'] = defined( 'NEWSPACK_CLIENT_ID_COOKIE_NAME' ) ? NEWSPACK_CLIENT_ID_COOKIE_NAME : 'newspack-cid';
-				$ab_buckets                = Newspack_Popups_AB_Tests::get_logged_in_buckets( $ab_tests );
-				if ( ! empty( $ab_buckets ) ) {
-					$script_data['ab_buckets'] = $ab_buckets;
-				}
-				// Variant preview (view_as=ab_variant:x) is echoed server-side via the
-				// admin-gated View_As spec rather than parsed from the URL in JS, so a
-				// non-privileged visitor cannot self-select an arm (and pollute GA).
-				$view_as_spec = Newspack_Popups_View_As::parse_view_as();
-				if ( ! empty( $view_as_spec['ab_variant'] ) && in_array( $view_as_spec['ab_variant'], Newspack_Popups_AB_Tests::VALID_VARIANTS, true ) ) {
-					$script_data['ab_view_as'] = $view_as_spec['ab_variant'];
-				}
-			}
+			$script_data = array_merge( $script_data, self::get_view_script_ab_data() );
 
 			$script_data = array_merge( $script_data, self::get_view_script_preview_data() );
 
@@ -1231,10 +1316,19 @@ final class Newspack_Popups_Inserter {
 		if (
 			// Bail if it should not be displayed.
 			! self::should_display( $found_popup ) ||
-			// Only inline or manual-only popups can be inserted via the shortcode.
+			// Only inline or manual-only popups (including manual-only overlays) can be inserted via the shortcode.
 			( ! Newspack_Popups_Model::is_inline( $found_popup ) && ! Newspack_Popups_Model::is_manual_only( $found_popup ) )
 		) {
 			return;
+		}
+
+		// A manual-only overlay keeps its pop-up behavior: the lightbox is printed in the footer like
+		// any other overlay, and the scroll trigger's position marker goes into the content, where it
+		// measures progress through the article rather than marking this spot. An overlay placed with
+		// the block or shortcode goes ahead of automatically inserted overlays for the single overlay slot.
+		if ( Newspack_Popups_Model::is_overlay( $found_popup ) ) {
+			self::queue_overlay( $found_popup, true );
+			return self::emit_position_marker_inline( $found_popup );
 		}
 
 		$class_names = '';

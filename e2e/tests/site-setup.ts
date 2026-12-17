@@ -79,8 +79,11 @@ export const setupSite = ({ woo }: SetupOptions): void => {
   const siteSetup = readFileSync(SITE_SETUP_PATH);
   const e2ePlugin = readFileSync(E2E_PLUGIN_PATH);
   const args = scriptArgs(woo);
-  // Forward Stripe test keys (if present) into the target environment.
+  // Forward Stripe test keys (if present) into the target environment, plus the
+  // /_email sendbox secret. When it's unset, e2e-setup.sh applies its host-aware
+  // policy: a local-dev default for local targets, a hard error for non-local ones.
   const stripeEnv = ["STRIPE_PUB_KEY", "STRIPE_SECRET_KEY"];
+  const setupEnv = [...stripeEnv, "E2E_EMAIL_SENDBOX_SECRET"];
 
   if (isLocalTarget(siteUrl)) {
     const container = containerForHost(siteUrl);
@@ -93,7 +96,7 @@ export const setupSite = ({ woo }: SetupOptions): void => {
     execFileSync("docker", ["cp", E2E_PLUGIN_PATH, `${container}:${REMOTE_E2E_PLUGIN}`], {
       stdio: ["ignore", "inherit", "inherit"],
     });
-    const envForwards = stripeEnv.flatMap((v) => (process.env[v] ? ["-e", v] : []));
+    const envForwards = setupEnv.flatMap((v) => (process.env[v] ? ["-e", v] : []));
     execFileSync(
       "docker",
       [
@@ -120,16 +123,26 @@ export const setupSite = ({ woo }: SetupOptions): void => {
     );
   }
 
-  // Run one SSH command, piping `input` to it. Uses sshpass for password auth.
+  // Run one SSH command, piping `input` to it. Prefers a scoped key
+  // (E2E_SSH_KEY_FILE, written from the gate's E2E_SSH_KEY secret); otherwise
+  // sshpass for password auth (the nightly), else a plain ssh on the agent's key.
+  const keyFile = process.env.E2E_SSH_KEY_FILE;
   const runSsh = (remoteCommand: string, input: Buffer): void => {
-    const sshArgs = ["-o", "StrictHostKeyChecking=no", `${user}@${host}`, remoteCommand];
-    const [cmd, cmdArgs] = pass ? ["sshpass", ["-p", pass, "ssh", ...sshArgs]] : ["ssh", sshArgs];
+    const sshArgs = [
+      ...(keyFile ? ["-i", keyFile] : []),
+      "-o", "StrictHostKeyChecking=no",
+      `${user}@${host}`,
+      remoteCommand,
+    ];
+    const [cmd, cmdArgs] = (pass && !keyFile)
+      ? ["sshpass", ["-p", pass, "ssh", ...sshArgs]]
+      : ["ssh", sshArgs];
     try {
       execFileSync(cmd, cmdArgs, { input, stdio: ["pipe", "inherit", "inherit"] });
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT" && cmd === "sshpass") {
         throw new Error(
-          "sshpass is required for E2E_SSH_USER_PASS auth but was not found on PATH. Install sshpass, or use key-based SSH (unset E2E_SSH_USER_PASS)."
+          "sshpass is required for E2E_SSH_USER_PASS auth but was not found on PATH. Install sshpass, or use key-based SSH (set E2E_SSH_KEY_FILE / unset E2E_SSH_USER_PASS)."
         );
       }
       throw err;
@@ -144,7 +157,7 @@ export const setupSite = ({ woo }: SetupOptions): void => {
   const inlineEnv = [
     `SITE_SETUP_SCRIPT=${shQuote(REMOTE_SITE_SETUP)}`,
     `E2E_PLUGIN_SRC=${shQuote(REMOTE_E2E_PLUGIN)}`,
-    ...stripeEnv
+    ...setupEnv
       .filter((v) => process.env[v])
       .map((v) => `${v}=${shQuote(process.env[v] as string)}`),
   ].join(" ");

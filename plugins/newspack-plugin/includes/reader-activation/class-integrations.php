@@ -67,6 +67,21 @@ class Integrations {
 	private static $my_account_endpoints = [];
 
 	/**
+	 * Map of My Account section to the integration endpoint slug that hosts it.
+	 *
+	 * Populated during `register_my_account_endpoints()` from the optional
+	 * `section` key of a menu item declaration.
+	 *
+	 * @var array<string, string>
+	 */
+	private static $my_account_sections = [];
+
+	/**
+	 * My Account sections an integration's menu item can host.
+	 */
+	const MY_ACCOUNT_SECTIONS = [ 'donations' ];
+
+	/**
 	 * Option storing the last set of registered My Account endpoint slugs,
 	 * used to trigger a rewrite rules flush when the set changes.
 	 */
@@ -88,6 +103,11 @@ class Integrations {
 		require_once __DIR__ . '/integrations/class-contact-pull.php';
 		require_once __DIR__ . '/integrations/class-contact-cron.php';
 		require_once __DIR__ . '/integrations/class-form-capture.php';
+		require_once __DIR__ . '/integrations/class-gravity-forms.php';
+		require_once __DIR__ . '/integrations/class-push-log.php';
+		require_once __DIR__ . '/integrations/class-webhook-log.php';
+		require_once __DIR__ . '/integrations/class-webhook-result.php';
+		require_once __DIR__ . '/integrations/class-webhooks.php';
 
 		add_action( 'init', [ __CLASS__, 'register_integrations' ], 5 );
 		add_action( 'init', [ __CLASS__, 'register_my_account_endpoints' ], 6 );
@@ -105,8 +125,12 @@ class Integrations {
 		add_action( self::HEALTH_CHECK_CRON_HOOK, [ __CLASS__, 'run_health_checks' ] );
 		add_filter( 'newspack_data_events_handler_action_group', [ __CLASS__, 'filter_handler_action_group' ], 10, 3 );
 		add_filter( 'newspack_action_scheduler_group_labels', [ __CLASS__, 'register_group_labels' ] );
+		add_filter( 'newspack_email_configs', [ __CLASS__, 'add_reader_created_email_configs' ], 20 );
 
 		Integrations\Contact_Cron::init();
+		Integrations\Push_Log::init();
+		Integrations\Webhook_Log::init();
+		Integrations\Webhooks::init();
 	}
 
 	/**
@@ -280,7 +304,23 @@ class Integrations {
 	public static function register_integrations() {
 		// Native integrations.
 		self::register( new Integrations\ESP() );
-		self::register( new Integrations\Form_Capture() );
+		self::register( new Integrations\Gravity_Forms() );
+		/**
+		 * Registers Form Capture, which registers readers from forms
+		 * built with tools other than Gravity Forms, on sites with the flag and
+		 * on sites that already enabled it, so those keep capturing. Elsewhere
+		 * the integration is absent: no card, no capture.
+		 *
+		 * @constant NEWSPACK_FORM_CAPTURE_ENABLED
+		 * @type     bool
+		 * @default  Integration registered only where already enabled
+		 * @status   draft
+		 *
+		 * @example define( 'NEWSPACK_FORM_CAPTURE_ENABLED', true );
+		 */
+		if ( ( defined( 'NEWSPACK_FORM_CAPTURE_ENABLED' ) && NEWSPACK_FORM_CAPTURE_ENABLED ) || self::is_enabled( Integrations\Form_Capture::ID ) ) {
+			self::register( new Integrations\Form_Capture() );
+		}
 
 		// Hook for other plugins/code to register their integrations.
 		do_action( 'newspack_reader_activation_register_integrations' );
@@ -295,13 +335,62 @@ class Integrations {
 			}
 		}
 
-		// Let each integration register its data event handlers.
+		// A site upgrading with Form Capture keeps capturing its Gravity Forms forms.
+		$gravity_forms = self::get_integration( Integrations\Gravity_Forms::ID );
+		if ( $gravity_forms instanceof Integrations\Gravity_Forms ) {
+			$gravity_forms->maybe_enable_on_upgrade();
+		}
+
+		// Let each integration register its data event handlers, and declare
+		// its webhook endpoints. Endpoints are declared by disabled integrations
+		// too: the route answers and logs a request either way.
 		foreach ( self::$integrations as $integration ) {
 			$integration->register_handlers();
+			$integration->register_webhooks();
 		}
 
 		// Mark integrations as registered.
 		self::$integrations_registered = true;
+	}
+
+	/**
+	 * Register the email of each enabled integration that asked for its own
+	 * email for the readers its webhooks create.
+	 *
+	 * Each is the Verification email under another name: the same default
+	 * content and the same placeholders, so the publisher can word it for the
+	 * integration and either can be sent in place of the other.
+	 *
+	 * @param array $configs Email configs.
+	 * @return array
+	 */
+	public static function add_reader_created_email_configs( $configs ) {
+		$verification = is_array( $configs ) ? ( $configs[ \Newspack\Reader_Activation_Emails::EMAIL_TYPES['VERIFICATION'] ] ?? null ) : null;
+		if ( ! is_array( $verification ) ) {
+			return $configs;
+		}
+		foreach ( self::$integrations as $integration ) {
+			$type = $integration->get_reader_created_email_type();
+			if ( '' === $type || ! self::is_enabled( $integration->get_id() ) ) {
+				continue;
+			}
+			$name             = $integration->get_name();
+			$configs[ $type ] = array_merge(
+				$verification,
+				[
+					'name'                => $type,
+					/* translators: %s: integration name. */
+					'label'               => sprintf( __( 'Account created by %s', 'newspack-plugin' ), $name ),
+					/* translators: %s: integration name. */
+					'description'         => sprintf( __( 'Email sent to a reader whose account was created by a webhook from %s.', 'newspack-plugin' ), $name ),
+					/* translators: %s: integration name. */
+					'editor_notice'       => sprintf( __( 'This email will be sent to a reader when a webhook from %s creates their account.', 'newspack-plugin' ), $name ),
+					/* translators: %s: integration name. */
+					'trigger_description' => sprintf( __( 'Sent when a webhook from %s creates a reader account.', 'newspack-plugin' ), $name ),
+				]
+			);
+		}
+		return $configs;
 	}
 
 	/**
@@ -474,15 +563,17 @@ class Integrations {
 	}
 
 	/**
-	 * Get settings config for all integrations that have settings fields.
+	 * Get settings config for the integrations the Integrations screen lists:
+	 * those with settings fields, and those with a how-to guide, whose card
+	 * offers it from its menu even with nothing to configure.
 	 *
 	 * @return array Keyed array of integration settings.
 	 */
 	public static function get_all_integration_settings() {
 		$result = [];
 		foreach ( self::$integrations as $id => $integration ) {
-			$fields = $integration->get_settings_fields();
-			if ( empty( $fields ) ) {
+			$guide = $integration->get_guide();
+			if ( empty( $integration->get_settings_fields() ) && empty( $guide ) ) {
 				continue;
 			}
 			$result[ $id ] = [
@@ -498,6 +589,8 @@ class Integrations {
 				'setup_url'                => $integration->get_setup_url(),
 				'settings'                 => $integration->get_settings_config(),
 				'required_plugins'         => $integration->get_required_plugins(),
+				'guide'                    => $guide,
+				'webhooks'                 => self::get_integration_webhooks( $id ),
 			];
 		}
 
@@ -511,6 +604,42 @@ class Integrations {
 		 * @param array $result Keyed array of integration settings.
 		 */
 		return apply_filters( 'newspack_reader_activation_integration_settings', $result );
+	}
+
+	/**
+	 * Get the webhook endpoints an integration declared, as the settings
+	 * screen shows them: the URL a publisher gives the platform, and what the
+	 * integration says about the endpoint.
+	 *
+	 * @param string $integration_id The integration ID.
+	 * @return array[] {
+	 *     One entry per endpoint; empty when the integration has none.
+	 *
+	 *     @type string   $endpoint    The endpoint slug.
+	 *     @type string   $url         The endpoint's URL.
+	 *     @type string[] $methods     The HTTP methods it accepts.
+	 *     @type string   $description What it is for.
+	 *     @type string   $example     An example request body, as text. A declared array is
+	 *                                 encoded as indented JSON.
+	 * }
+	 */
+	public static function get_integration_webhooks( $integration_id ) {
+		$integration = self::get_integration( $integration_id );
+		if ( ! $integration ) {
+			return [];
+		}
+		$webhooks = [];
+		foreach ( $integration->get_webhooks() as $endpoint => $webhook ) {
+			$example    = $webhook['example'];
+			$webhooks[] = [
+				'endpoint'    => (string) $endpoint,
+				'url'         => $integration->get_webhook_url( (string) $endpoint ),
+				'methods'     => array_values( array_filter( array_map( 'trim', explode( ',', strtoupper( $webhook['methods'] ) ) ) ) ),
+				'description' => $webhook['description'],
+				'example'     => is_array( $example ) ? (string) wp_json_encode( $example, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) : $example,
+			];
+		}
+		return $webhooks;
 	}
 
 	/**
@@ -641,6 +770,7 @@ class Integrations {
 	 */
 	public static function register_my_account_endpoints() {
 		self::$my_account_endpoints = [];
+		self::$my_account_sections  = [];
 
 		// When WooCommerce owns the My Account shell, this method owns the rewrite
 		// registration (and flush) for integration slugs on the WooCommerce
@@ -667,6 +797,11 @@ class Integrations {
 				continue;
 			}
 			self::$my_account_endpoints[ $slug ] = $integration->get_id();
+
+			$section = isset( $item['section'] ) && is_string( $item['section'] ) ? sanitize_key( $item['section'] ) : '';
+			if ( '' !== $section && self::can_host_my_account_section( $section, $slug ) && ! isset( self::$my_account_sections[ $section ] ) ) {
+				self::$my_account_sections[ $section ] = $slug;
+			}
 
 			if ( ! $woo_owns_shell ) {
 				continue;
@@ -708,6 +843,59 @@ class Integrations {
 			flush_rewrite_rules( false ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules
 			update_option( self::MY_ACCOUNT_ENDPOINTS_OPTION, $current );
 		}
+	}
+
+	/**
+	 * Whether an integration's My Account endpoint can host a section: the section is
+	 * one Newspack knows, and the slug is not one of WooCommerce's account endpoints
+	 * or the Donations endpoint, which would make a section host itself.
+	 *
+	 * @param string $section Section.
+	 * @param string $slug    Endpoint slug of the declaring menu item.
+	 * @return bool
+	 */
+	private static function can_host_my_account_section( string $section, string $slug ): bool {
+		if ( ! in_array( $section, self::MY_ACCOUNT_SECTIONS, true ) ) {
+			_doing_it_wrong(
+				__METHOD__,
+				sprintf(
+					/* translators: 1: the declared section. 2: the sections an integration can host. */
+					esc_html__( 'The My Account section "%1$s" is not one an integration can host. Use one of: %2$s.', 'newspack-plugin' ),
+					esc_html( $section ),
+					esc_html( implode( ', ', self::MY_ACCOUNT_SECTIONS ) )
+				),
+				'6.59.0'
+			);
+			return false;
+		}
+		$reserved = [ \Newspack\My_Account_Donations::ENDPOINT ];
+		if ( function_exists( 'WC' ) && isset( \WC()->query ) && is_callable( [ \WC()->query, 'get_query_vars' ] ) ) {
+			$reserved = array_merge( $reserved, array_map( 'strval', array_keys( (array) \WC()->query->get_query_vars() ) ) );
+		}
+		if ( in_array( $slug, $reserved, true ) ) {
+			_doing_it_wrong(
+				__METHOD__,
+				sprintf(
+					/* translators: 1: the endpoint slug. 2: the declared section. */
+					esc_html__( 'The My Account endpoint "%1$s" cannot host the "%2$s" section: the slug belongs to a WooCommerce or Newspack account page.', 'newspack-plugin' ),
+					esc_html( $slug ),
+					esc_html( $section )
+				),
+				'6.59.0'
+			);
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * The slug of the integration My Account endpoint that hosts a section.
+	 *
+	 * @param string $section Section, such as `donations`.
+	 * @return string|null The endpoint slug, or null when no active integration hosts the section.
+	 */
+	public static function get_my_account_section_endpoint( string $section ): ?string {
+		return self::$my_account_sections[ sanitize_key( $section ) ] ?? null;
 	}
 
 	/**
@@ -878,7 +1066,7 @@ class Integrations {
 	public static function schedule_health_check() {
 		register_deactivation_hook( NEWSPACK_PLUGIN_FILE, [ __CLASS__, 'deactivate_health_check' ] );
 
-		if ( defined( 'NEWSPACK_CRON_DISABLE' ) && is_array( NEWSPACK_CRON_DISABLE ) && in_array( self::HEALTH_CHECK_CRON_HOOK, NEWSPACK_CRON_DISABLE, true ) ) {
+		if ( defined( 'NEWSPACK_CRON_DISABLE' ) && is_array( NEWSPACK_CRON_DISABLE ) && in_array( self::HEALTH_CHECK_CRON_HOOK, NEWSPACK_CRON_DISABLE, true ) ) { // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing -- Documented in plugins/newspack-plugin/includes/oauth/class-oauth-transients.php.
 			self::deactivate_health_check();
 		} elseif ( ! \wp_next_scheduled( self::HEALTH_CHECK_CRON_HOOK ) ) {
 			\wp_schedule_event( time(), 'hourly', self::HEALTH_CHECK_CRON_HOOK );
@@ -900,11 +1088,14 @@ class Integrations {
 	 * runtime incident — surfaces in the integrations UI rather than the
 	 * alerts channel.
 	 *
-	 * Logs failures and fires an action for the Alert Manager.
+	 * Logs failures, fires a failed or passed action for each integration,
+	 * and a completed action for the run.
 	 */
 	public static function run_health_checks() {
+		$checked_ids = [];
 		foreach ( self::get_active_configured_integrations() as $integration ) {
-			$result = $integration->health_check();
+			$checked_ids[] = $integration->get_id();
+			$result        = $integration->health_check();
 			if ( is_wp_error( $result ) ) {
 				Logger::error(
 					sprintf(
@@ -934,8 +1125,42 @@ class Integrations {
 						'error'            => $result,
 					]
 				);
+				continue;
 			}
+
+			/**
+			 * Fires when an integration health check passes.
+			 *
+			 * Recovery is only observable through this signal: without it, an
+			 * integration that stopped failing would stay recorded as broken.
+			 *
+			 * @param array $payload {
+			 *     Health check pass data.
+			 *
+			 *     @type string $integration_id   The integration ID.
+			 *     @type string $integration_name The integration display name.
+			 * }
+			 */
+			do_action(
+				'newspack_integration_health_check_passed',
+				[
+					'integration_id'   => $integration->get_id(),
+					'integration_name' => $integration->get_name(),
+				]
+			);
 		}
+
+		/**
+		 * Fires after a health-check run with the IDs of the integrations it
+		 * checked.
+		 *
+		 * An integration that is disabled or no longer set up drops out of the
+		 * run and fires neither a pass nor a failure again, so a consumer that
+		 * keeps state per integration needs this list to let go of the rest.
+		 *
+		 * @param string[] $integration_ids IDs of the integrations this run checked.
+		 */
+		do_action( 'newspack_integration_health_checks_completed', $checked_ids );
 	}
 }
 Integrations::init();

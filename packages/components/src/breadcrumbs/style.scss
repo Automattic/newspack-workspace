@@ -2,13 +2,14 @@
 @use "~@wordpress/base-styles/variables" as wp-vars;
 
 .newspack-breadcrumbs__list {
+	flex-wrap: wrap;
 	list-style: none;
 	margin: 0;
 	padding: 0;
 
 	> li {
-		flex-shrink: 0;
 		margin: 0;
+		min-width: 0;
 
 		a {
 			color: wp-colors.$gray-900;
@@ -20,16 +21,11 @@
 			}
 		}
 	}
-
-	> li:last-child {
-		flex-shrink: 1;
-		min-width: 0;
-	}
 }
 
 .newspack-breadcrumbs__count {
 	color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
-	font-weight: wp-vars.$font-weight-regular;
+	font-weight: var(--wpds-typography-font-weight-default, 400);
 }
 
 .newspack-breadcrumbs__separator {
@@ -39,9 +35,7 @@
 }
 
 .newspack-breadcrumbs__list h1.newspack-breadcrumbs__current {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	overflow-wrap: break-word;
 	padding: 0;
-	line-height: normal;
+	line-height: var(--wpds-typography-line-height-md, #{wp-vars.$grid-unit-30});
 }

@@ -17,7 +17,7 @@ type WizardTab = {
 			editLink?: string;
 			dependencies?: Record< string, string >;
 			enabled?: Record< string, boolean >;
-		} & Record< string, any >;
+		} & Record< string, unknown >;
 	};
 };
 
@@ -48,10 +48,6 @@ declare global {
 					}[];
 				};
 			};
-			settings: {
-				siteName: string;
-				headerBgColor: string;
-			};
 		};
 		newspackSettings: {
 			social: WizardTab & {
@@ -67,9 +63,13 @@ declare global {
 					redirect_uri: string;
 				};
 			};
-			connections: WizardTab;
+			connections: WizardTab & {
+				sections: {
+					customEvents: Ga4Credentials;
+				};
+			};
 			syndication: WizardTab;
-			'theme-and-brand': WizardTab;
+			'theme-and-brand'?: WizardTab;
 			seo: WizardTab;
 			print: WizardTab;
 			'additional-brands': WizardTab & {
@@ -83,6 +83,7 @@ declare global {
 						}[];
 						menuLocations: Record< string, string >;
 						menus: { label: string; value: number }[];
+						blockTheme?: BlockThemeData | null;
 					};
 				};
 			};
@@ -95,12 +96,6 @@ declare global {
 					tools: Tool[];
 				};
 			};
-		};
-		newspack_aux_data: {
-			is_debug_mode: boolean;
-		};
-		newspack_urls: {
-			site: string;
 		};
 	}
 }

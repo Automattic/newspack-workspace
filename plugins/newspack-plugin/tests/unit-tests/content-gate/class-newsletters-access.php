@@ -103,31 +103,27 @@ class Test_Newsletters_Access extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Regression: verify() must handle base64url-encoded tokens whose
-	 * length is not a multiple of 4 (i.e., would require padding "=" in
-	 * strict-mode base64_decode). base64url_encode strips padding, so
-	 * decoding has to re-pad before strict decode.
+	 * Regression: verify() accepts the tokens sign() produces whose length
+	 * is not a multiple of 4, since base64url_encode strips the "=" padding.
 	 */
 	public function test_verify_handles_unpadded_base64url_token() {
-		$post_id = $this->create_newsletter( time() );
-		// Iterate post IDs until we find one whose token's unpadded length
-		// requires re-padding (length % 4 !== 0). Most do — the format
-		// "<id>|<hex hmac>" plus base64 padding makes this common.
-		$found_unpadded = false;
-		for ( $i = 0; $i < 20; $i++ ) {
-			$test_id = $post_id + $i;
-			// Mark as sent.
-			update_post_meta( $test_id, 'newsletter_sent', time() );
-			$token = Newsletters_Access::sign( $test_id );
-			if ( 0 !== strlen( $token ) % 4 ) {
-				$found_unpadded = true;
-				$result         = Newsletters_Access::verify( $token );
-				$this->assertIsArray( $result, 'unpadded base64url token must decode and verify' );
-				$this->assertSame( $test_id, $result['newsletter_id'] );
-				break;
-			}
+		// A token encodes "<id>|<64-char hmac>", which needs padding unless that
+		// string's length is a multiple of 3, so whether it does depends only on
+		// how many digits the ID has. Of an ID and one with one more digit, at
+		// least one gives a token that needs padding. verify() reads only the
+		// sent meta, so the wider ID needs no post, which keeps the posts
+		// table's ID counter where later tests expect it.
+		$newsletter_id = $this->create_newsletter( time() );
+		if ( 0 === strlen( Newsletters_Access::sign( $newsletter_id ) ) % 4 ) {
+			$newsletter_id *= 10;
+			update_post_meta( $newsletter_id, 'newsletter_sent', time() );
 		}
-		$this->assertTrue( $found_unpadded, 'failed to find an unpadded token to test (unlikely)' );
+		$token = Newsletters_Access::sign( $newsletter_id );
+		$this->assertNotSame( 0, strlen( $token ) % 4, 'the token must need padding for this test to mean anything' );
+
+		$result = Newsletters_Access::verify( $token );
+		$this->assertIsArray( $result, 'unpadded base64url token must decode and verify' );
+		$this->assertSame( $newsletter_id, $result['newsletter_id'] );
 	}
 
 	/**
@@ -272,6 +268,64 @@ class Test_Newsletters_Access extends \WP_UnitTestCase {
 		$_GET[ Newsletters_Access::QUERY_PARAM ] = Newsletters_Access::sign( $post_id );
 		$result = Newsletters_Access::process_inbound_request( false );
 		unset( $_GET[ Newsletters_Access::QUERY_PARAM ] );
+		wp_set_current_user( 0 );
+		$this->assertSame( 'skipped', $result['action'] );
+	}
+
+	/**
+	 * Test that will_consume_inbound_pass() reports the handler's own decision:
+	 * only while it is hooked with verification enabled, and never for a user
+	 * it skips. Other plugins strip the token themselves when it says no.
+	 */
+	public function test_will_consume_inbound_pass_follows_the_handler() {
+		$callback   = [ Newsletters_Access::class, 'handle_inbound_request_action' ];
+		$was_hooked = has_action( 'init', $callback );
+		if ( false !== $was_hooked ) {
+			remove_action( 'init', $callback, $was_hooked );
+		}
+		update_option( 'newspack_content_gate_newsletter_link_bypass_enabled', 1, false );
+		\Newspack\Content_Gate_Advanced_Settings::reset_cache();
+		try {
+			$this->assertFalse( Newsletters_Access::will_consume_inbound_pass(), 'Not hooked: nothing consumes the token.' );
+
+			add_action( 'init', $callback, 2 );
+			$this->assertTrue( Newsletters_Access::will_consume_inbound_pass(), 'Hooked, for a reader it handles.' );
+
+			update_option( 'newspack_content_gate_newsletter_link_bypass_enabled', 0, false );
+			\Newspack\Content_Gate_Advanced_Settings::reset_cache();
+			$this->assertFalse( Newsletters_Access::will_consume_inbound_pass(), 'Hooked, but verification is off.' );
+
+			update_option( 'newspack_content_gate_newsletter_link_bypass_enabled', 1, false );
+			\Newspack\Content_Gate_Advanced_Settings::reset_cache();
+			wp_set_current_user( $this->factory->user->create( [ 'role' => 'editor' ] ) );
+			$this->assertFalse( Newsletters_Access::will_consume_inbound_pass(), 'Hooked, but it skips editors.' );
+		} finally {
+			wp_set_current_user( 0 );
+			remove_action( 'init', $callback, 2 );
+			if ( false !== $was_hooked ) {
+				add_action( 'init', $callback, $was_hooked );
+			}
+			\Newspack\Content_Gate_Advanced_Settings::reset_cache();
+		}
+	}
+
+	/**
+	 * An account a site filters in skips the signed-link check, as staff do.
+	 */
+	public function test_handle_inbound_skips_for_filtered_in_account() {
+		update_option( 'newspack_content_gate_newsletter_link_bypass_enabled', 1, false );
+		\Newspack\Content_Gate_Advanced_Settings::reset_cache();
+		$author = $this->factory->user->create( [ 'role' => 'author' ] );
+		$skip   = function ( $skips, $user_id ) use ( $author ) {
+			return $user_id === $author ? true : $skips;
+		};
+		add_filter( 'newspack_content_gate_should_skip_access_checks', $skip, 10, 2 );
+		wp_set_current_user( $author );
+		$post_id = $this->create_newsletter( time() );
+		$_GET[ Newsletters_Access::QUERY_PARAM ] = Newsletters_Access::sign( $post_id );
+		$result = Newsletters_Access::process_inbound_request( false );
+		unset( $_GET[ Newsletters_Access::QUERY_PARAM ] );
+		remove_filter( 'newspack_content_gate_should_skip_access_checks', $skip, 10 );
 		wp_set_current_user( 0 );
 		$this->assertSame( 'skipped', $result['action'] );
 	}
@@ -506,6 +560,37 @@ class Test_Newsletters_Access extends \WP_UnitTestCase {
 		$result = Newsletters_Access::process_utm_fallback_request( false );
 
 		unset( $_GET['utm_medium'], $_GET['utm_source'] );
+		wp_set_current_user( 0 );
+		$this->assertSame( 'skipped', $result['action'] );
+	}
+
+	/**
+	 * An account a site filters in skips the UTM fallback, as staff do.
+	 */
+	public function test_utm_fallback_skips_for_filtered_in_account() {
+		update_option( 'newspack_content_gate_newsletter_link_bypass_enabled', 1, false );
+		$author = $this->factory->user->create( [ 'role' => 'author' ] );
+		$skip   = function ( $skips, $user_id ) use ( $author ) {
+			return $user_id === $author ? true : $skips;
+		};
+		add_filter( 'newspack_content_gate_should_skip_access_checks', $skip, 10, 2 );
+		wp_set_current_user( $author );
+
+		$post_id     = $this->factory->post->create( [ 'post_type' => 'post' ] );
+		$request_url = add_query_arg(
+			[
+				'utm_medium' => 'email',
+				'utm_source' => 'list_abc',
+			],
+			get_permalink( $post_id )
+		);
+		$this->create_sent_newsletter_with_link( 'list_abc', get_permalink( $post_id ) );
+		$this->go_to( $request_url );
+
+		$result = Newsletters_Access::process_utm_fallback_request( false );
+
+		unset( $_GET['utm_medium'], $_GET['utm_source'] );
+		remove_filter( 'newspack_content_gate_should_skip_access_checks', $skip, 10 );
 		wp_set_current_user( 0 );
 		$this->assertSame( 'skipped', $result['action'] );
 	}

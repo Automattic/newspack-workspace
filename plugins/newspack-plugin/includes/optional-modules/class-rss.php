@@ -18,6 +18,55 @@ class RSS {
 	const FEED_SETTINGS_META = 'partner_feed_settings';
 
 	/**
+	 * Feed setting holding this feed's own content restriction mode.
+	 */
+	const FEED_RESTRICTION_SETTING = 'content_restriction_mode';
+
+	/**
+	 * Restriction mode value meaning "whatever the site-wide setting says".
+	 *
+	 * The shipped default, so a feed created before this setting existed keeps
+	 * behaving exactly as it did.
+	 */
+	const FEED_RESTRICTION_INHERIT = '';
+
+	/**
+	 * Post meta holding the timestamp of a feed's last recorded fetch.
+	 *
+	 * Refreshed at most once a day, so a fetch is a database write once per
+	 * feed per day rather than once per request. Feeds are anonymous traffic,
+	 * and a per-request write would be a view counter.
+	 */
+	const FEED_LAST_FETCHED_META = 'partner_feed_last_fetched';
+
+	/**
+	 * Option holding when usage tracking started on this site. A feed nobody
+	 * has fetched is "not in use" only once tracking has run for a full window.
+	 */
+	const USAGE_TRACKING_START_OPTION = 'newspack_rss_usage_tracking_start';
+
+	/**
+	 * How long a feed counts as in use after its last recorded fetch. Twice the
+	 * refresh interval, so a feed fetched every day never drops out.
+	 */
+	const FEED_IN_USE_WINDOW = 2 * DAY_IN_SECONDS;
+
+	/**
+	 * Feed usage statuses, from get_feed_usage().
+	 */
+	const FEED_USAGE_IN_USE            = 'in_use';
+	const FEED_USAGE_NOT_RECENTLY_USED = 'not_recently_used';
+	const FEED_USAGE_NOT_IN_USE        = 'not_in_use';
+	const FEED_USAGE_UNKNOWN           = 'unknown';
+
+	/**
+	 * Resolved restriction override per requested feed slug, for this request.
+	 *
+	 * @var array<string,string>
+	 */
+	private static $restriction_override_cache = [];
+
+	/**
 	 * Initialise.
 	 */
 	public static function init() {
@@ -31,11 +80,13 @@ class RSS {
 		add_action( 'save_post_' . self::FEED_CPT, [ __CLASS__, 'save_settings' ] );
 		add_filter( 'manage_' . self::FEED_CPT . '_posts_columns', [ __CLASS__, 'columns_head' ] );
 		add_action( 'manage_' . self::FEED_CPT . '_posts_custom_column', [ __CLASS__, 'column_content' ], 10, 2 );
+		add_action( 'admin_notices', [ __CLASS__, 'render_usage_help' ] );
 		add_action( 'wp_ajax_newspack_rss_search_terms', [ __CLASS__, 'ajax_search_terms' ] );
 
 		// Frontend.
 		add_filter( 'option_rss_use_excerpt', [ __CLASS__, 'filter_use_rss_excerpt' ] );
 		add_action( 'pre_get_posts', [ __CLASS__, 'modify_feed_query' ] );
+		add_filter( 'wp_headers', [ __CLASS__, 'record_feed_fetch' ] );
 		add_action( 'rss2_item', [ __CLASS__, 'add_extra_tags' ] );
 		add_action( 'atom_entry', [ __CLASS__, 'add_extra_tags' ] );
 		add_filter( 'the_excerpt_rss', [ __CLASS__, 'maybe_remove_content_featured_image' ], 1 );
@@ -45,6 +96,13 @@ class RSS {
 		add_filter( 'wpseo_include_rss_footer', [ __CLASS__, 'maybe_suppress_yoast' ] );
 		add_action( 'rss2_ns', [ __CLASS__, 'maybe_inject_yahoo_namespace' ] );
 		add_filter( 'the_title_rss', [ __CLASS__, 'maybe_wrap_titles_in_cdata' ] );
+		// Priority 5, ahead of the default, so an integration that must force a
+		// feed's mode still has the last word. A per-feed setting is a
+		// publisher's preference; an integration's exemption is a requirement,
+		// typically an app that authenticates its own readers and breaks on a
+		// truncated body. At equal priority the winner would be whichever
+		// plugin happened to load second.
+		add_filter( 'newspack_content_gate_feed_restriction_mode', [ __CLASS__, 'apply_feed_restriction_override' ], 5, 2 );
 
 		add_filter( 'newspack_capabilities_map', [ __CLASS__, 'newspack_capabilities_map' ] );
 	}
@@ -71,30 +129,31 @@ class RSS {
 	 */
 	public static function get_feed_settings( $feed_post = null ) {
 		$default_settings = [
-			'category_include'          => [],
-			'category_exclude'          => [],
-			'category_inner_relation'   => 'IN',
-			'tag_include'               => [],
-			'tag_inner_relation'        => 'IN',
-			'taxonomy_filters_relation' => 'AND',
-			'use_image_tags'            => false,
-			'use_media_tags'            => false,
-			'use_updated_tags'          => false,
-			'use_tags_tags'             => false,
-			'full_content'              => true,
-			'num_items_in_feed'         => 10,
-			'offset'                    => 0,
-			'timeframe'                 => false,
-			'content_featured_image'    => false,
-			'suppress_yoast'            => false,
-			'yahoo_namespace'           => false,
-			'update_frequency'          => false,
-			'use_post_id_as_guid'       => false,
-			'cdata_titles'              => false,
-			'republication_tracker'     => false,
-			'only_republishable'        => false,
-			'only_distributable_images' => false,
-			'custom_tracking_snippet'   => '',
+			'category_include'             => [],
+			'category_exclude'             => [],
+			'category_inner_relation'      => 'IN',
+			'tag_include'                  => [],
+			'tag_inner_relation'           => 'IN',
+			'taxonomy_filters_relation'    => 'AND',
+			'use_image_tags'               => false,
+			'use_media_tags'               => false,
+			'use_updated_tags'             => false,
+			'use_tags_tags'                => false,
+			'full_content'                 => true,
+			self::FEED_RESTRICTION_SETTING => self::FEED_RESTRICTION_INHERIT,
+			'num_items_in_feed'            => 10,
+			'offset'                       => 0,
+			'timeframe'                    => false,
+			'content_featured_image'       => false,
+			'suppress_yoast'               => false,
+			'yahoo_namespace'              => false,
+			'update_frequency'             => false,
+			'use_post_id_as_guid'          => false,
+			'cdata_titles'                 => false,
+			'republication_tracker'        => false,
+			'only_republishable'           => false,
+			'only_distributable_images'    => false,
+			'custom_tracking_snippet'      => '',
 		];
 
 		/**
@@ -142,6 +201,225 @@ class RSS {
 		$saved_settings = apply_filters( 'newspack_rss_saved_settings', $saved_settings, $feed_post_id );
 
 		return shortcode_atts( $default_settings, $saved_settings );
+	}
+
+	/**
+	 * The restriction modes a partner feed can store, as select-control options.
+	 *
+	 * Four in all: inherit leads and is the default, then "off", then the two
+	 * the site-wide control itself stores. The last two reuse
+	 * Content_Gate_Advanced_Settings' labels so "restricted article" means the
+	 * same thing in both screens.
+	 *
+	 * The inherit option names what it currently resolves to, so a publisher
+	 * can see what leaving the feed alone does without opening the Audience
+	 * wizard in another tab.
+	 *
+	 * @param string $inherited_mode Mode inherit resolves to, from
+	 *                               Content_Gate_Advanced_Settings::get_site_feed_restriction_mode().
+	 *
+	 * @return array[] Array of [ 'value' => string, 'label' => string ].
+	 */
+	public static function get_feed_restriction_options( string $inherited_mode ): array {
+		$options = [
+			[
+				'value' => self::FEED_RESTRICTION_INHERIT,
+				'label' => sprintf(
+					/* translators: %s: what the site-wide setting currently does, e.g. "teaser only". */
+					__( 'Use the site-wide setting (%s)', 'newspack-plugin' ),
+					self::get_restriction_mode_summary( $inherited_mode )
+				),
+			],
+			[
+				'value' => Content_Gate_Advanced_Settings::FEED_MODE_OFF,
+				'label' => __( 'Include restricted articles in full', 'newspack-plugin' ),
+			],
+		];
+		return array_merge( $options, Content_Gate_Advanced_Settings::get_feed_restriction_mode_options() );
+	}
+
+	/**
+	 * A mode in two or three words, for naming it inside another label.
+	 *
+	 * The full option labels are whole sentences, which read as nonsense in a
+	 * parenthetical.
+	 *
+	 * @param string $mode One of the overridable modes.
+	 *
+	 * @return string
+	 */
+	private static function get_restriction_mode_summary( string $mode ): string {
+		switch ( $mode ) {
+			case Content_Gate_Advanced_Settings::FEED_MODE_OFF:
+				return __( 'articles in full', 'newspack-plugin' );
+			case Content_Gate_Advanced_Settings::FEED_MODE_EXCLUDE:
+				return __( 'articles removed', 'newspack-plugin' );
+			default:
+				return __( 'teaser only', 'newspack-plugin' );
+		}
+	}
+
+	/**
+	 * Let a partner feed override the site-wide content restriction mode.
+	 *
+	 * A publisher licensing one feed to a syndication partner can exempt that
+	 * feed without opening every feed on the site, and can close a feed the
+	 * site-wide setting leaves open.
+	 *
+	 * Scoped to the main query of a feed request, matching modify_feed_query()
+	 * — the override must not reach further than the settings it overrides.
+	 * Anything narrower than the whole feed falls back to the site-wide mode.
+	 *
+	 * @param string $mode    Effective mode resolved so far ('off'|'truncate'|'exclude').
+	 * @param array  $context [ 'query' => \WP_Query|null, 'post' => \WP_Post|null ].
+	 *
+	 * @return string
+	 */
+	public static function apply_feed_restriction_override( $mode, $context = [] ): string {
+		$query = $context['query'] ?? null;
+		if ( ! $query instanceof \WP_Query || ! $query->is_feed() || ! $query->is_main_query() ) {
+			return $mode;
+		}
+		$override = self::get_restriction_override();
+
+		return self::FEED_RESTRICTION_INHERIT === $override ? $mode : $override;
+	}
+
+	/**
+	 * The requested partner feed's stored restriction mode, or inherit.
+	 *
+	 * Memoized for the request: the mode is resolved once per rendered feed
+	 * item (see Content_Gate_Advanced_Settings::maybe_truncate_feed_string), and
+	 * get_feed_settings() is not cheap — it rebuilds the defaults array, walks
+	 * the site's custom taxonomies and runs two filters before it even looks at
+	 * the query arg. The `partner-feed` arg cannot change mid-request, so one
+	 * lookup answers for all of them.
+	 *
+	 * Only a published feed is honoured: an override is the one partner-feed
+	 * setting that can switch the paywall off, which must not be reachable from
+	 * a post nobody has published.
+	 *
+	 * @return string One of the overridable modes, or FEED_RESTRICTION_INHERIT.
+	 */
+	private static function get_restriction_override(): string {
+		$query_feed = filter_input( INPUT_GET, self::FEED_QUERY_ARG, FILTER_SANITIZE_FULL_SPECIAL_CHARS );
+		if ( ! $query_feed ) {
+			return self::FEED_RESTRICTION_INHERIT;
+		}
+		if ( isset( self::$restriction_override_cache[ $query_feed ] ) ) {
+			return self::$restriction_override_cache[ $query_feed ];
+		}
+
+		$override  = self::FEED_RESTRICTION_INHERIT;
+		$feed_post = self::get_published_feed_post( $query_feed );
+		if ( $feed_post ) {
+			$settings = self::get_feed_settings( $feed_post );
+			$override = self::normalize_stored_restriction_mode( $settings[ self::FEED_RESTRICTION_SETTING ] ?? null );
+		}
+
+		self::$restriction_override_cache[ $query_feed ] = $override;
+		return $override;
+	}
+
+	/**
+	 * The published partner feed with the given slug.
+	 *
+	 * Without the status check a draft or trashed feed would resolve like a
+	 * published one, since get_page_by_path() matches on slug and post type alone.
+	 *
+	 * @param string $feed_slug Feed slug, as requested in the `partner-feed` arg.
+	 * @return \WP_Post|null The feed post, or null when no published feed has that slug.
+	 */
+	private static function get_published_feed_post( string $feed_slug ): ?\WP_Post {
+		$feed_post = get_page_by_path( sanitize_text_field( $feed_slug ), OBJECT, self::FEED_CPT ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.get_page_by_path_get_page_by_path
+		if ( ! $feed_post || 'publish' !== $feed_post->post_status ) {
+			return null;
+		}
+		return $feed_post;
+	}
+
+	/**
+	 * Reduce a stored restriction mode to one this class recognizes.
+	 *
+	 * The single place a raw stored value is judged, so the editor warning and
+	 * the feed itself can never disagree about what a feed is set to.
+	 *
+	 * Anything unrecognized becomes inherit rather than a restricting mode:
+	 * a corrupt setting must not quietly change what a feed serves. The value
+	 * need not even be a string — it reaches here from post meta and from the
+	 * `newspack_rss_saved_settings` filter, so a migration or another plugin can
+	 * put an array or null in it. The strict in_array() rejects those without
+	 * comparing them, which is what keeps every caller's declared return type
+	 * honest; passing one straight through used to fatal the feed request.
+	 *
+	 * @param mixed $mode Raw stored value.
+	 *
+	 * @return string An overridable mode, or FEED_RESTRICTION_INHERIT.
+	 */
+	private static function normalize_stored_restriction_mode( $mode ): string {
+		return in_array( $mode, self::get_overridable_restriction_modes(), true )
+			? $mode
+			: self::FEED_RESTRICTION_INHERIT;
+	}
+
+	/**
+	 * The restriction modes a feed can explicitly store, inherit excluded.
+	 *
+	 * Deliberately not the same set as
+	 * Content_Gate_Advanced_Settings::get_feed_restriction_modes(), which the
+	 * site-wide control stores: a feed can additionally opt out of restriction
+	 * entirely, which the site-wide control expresses with its separate
+	 * `restrict_feeds` toggle.
+	 *
+	 * @return string[]
+	 */
+	private static function get_overridable_restriction_modes(): array {
+		return array_merge(
+			[ Content_Gate_Advanced_Settings::FEED_MODE_OFF ],
+			Content_Gate_Advanced_Settings::get_feed_restriction_modes()
+		);
+	}
+
+	/**
+	 * Whether the current user may change a feed's restriction mode.
+	 *
+	 * The site-wide setting this overrides lives in the Audience wizard, behind
+	 * `manage_options`. Editing a partner feed needs only the CPT's mapped
+	 * `edit_posts`, which Contributors and Authors hold — so without this the
+	 * field would let a role that cannot reach Access Control at all switch the
+	 * paywall off for a feed.
+	 *
+	 * @return bool
+	 */
+	private static function current_user_can_set_restriction_mode(): bool {
+		return current_user_can( 'manage_options' );
+	}
+
+	/**
+	 * Whether a feed's settings put complete restricted articles at a public URL.
+	 *
+	 * The combination the editor warns about: no restriction — set on the feed
+	 * or inherited — together with full content rather than excerpts.
+	 *
+	 * @param array  $settings       Feed settings.
+	 * @param string $inherited_mode Mode the feed inherits when it stores none,
+	 *                               from Content_Gate_Advanced_Settings::get_site_feed_restriction_mode().
+	 *
+	 * @return bool
+	 */
+	public static function feed_serves_unrestricted_full_content( array $settings, string $inherited_mode ): bool {
+		if ( empty( $settings['full_content'] ) ) {
+			return false;
+		}
+		// Normalized, not read raw: an unrecognized stored mode inherits at
+		// runtime, so the warning has to follow it there too. Reading it raw
+		// left the one combination that leaks — unrecognized mode inheriting an
+		// unrestricted site — as the one the editor stayed silent about.
+		$mode = self::normalize_stored_restriction_mode( $settings[ self::FEED_RESTRICTION_SETTING ] ?? null );
+		if ( self::FEED_RESTRICTION_INHERIT === $mode ) {
+			$mode = $inherited_mode;
+		}
+		return Content_Gate_Advanced_Settings::FEED_MODE_OFF === $mode;
 	}
 
 	/**
@@ -198,8 +476,119 @@ class RSS {
 	 * @return array Modified $columns.
 	 */
 	public static function columns_head( $columns ) {
-		$columns['feed_url'] = __( 'Feed URLs', 'newspack-plugin' );
+		$columns['feed_url']   = __( 'Feed URLs', 'newspack-plugin' );
+		$columns['feed_usage'] = __( 'Usage', 'newspack-plugin' );
 		return $columns;
+	}
+
+	/**
+	 * Explain the Usage column above the RSS Feeds list. Without it, "not in
+	 * use" reads as a verdict, though a feed polled less often than the window
+	 * shows that way too.
+	 */
+	public static function render_usage_help() {
+		$screen = get_current_screen();
+		if ( ! $screen || 'edit-' . self::FEED_CPT !== $screen->id ) {
+			return;
+		}
+		$window_hours = self::FEED_IN_USE_WINDOW / HOUR_IN_SECONDS;
+		?>
+		<div class="notice notice-info">
+			<p>
+				<?php
+				echo esc_html(
+					sprintf(
+						/* translators: %d: number of hours. */
+						_n(
+							'Usage shows whether any app or service fetched a feed in the last %d hour. A feed checked less often shows as not recently used, so check its last fetch date before you remove it.',
+							'Usage shows whether any app or service fetched a feed in the last %d hours. A feed checked less often shows as not recently used, so check its last fetch date before you remove it.',
+							$window_hours,
+							'newspack-plugin'
+						),
+						$window_hours
+					)
+				);
+				?>
+			</p>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Record that a published partner feed was fetched, at most once a day.
+	 *
+	 * Runs on `wp_headers` because core answers a conditional request for an
+	 * unchanged feed with a 304 and exits before `template_redirect`. Feed
+	 * readers send those headers, so a later hook would miss a feed that is
+	 * polled often but rarely gets new items.
+	 *
+	 * The host caches feeds, so only requests that miss the cache reach this.
+	 * That is enough for in use / not in use: a feed anyone polls misses the
+	 * cache at least once a day. It is not enough for a request count.
+	 *
+	 * Any client counts, crawlers included, except a user who can edit feeds:
+	 * a publisher opening the feed URL to check it must not mark it in use.
+	 *
+	 * @param array $headers Response headers, returned unchanged.
+	 * @return array
+	 */
+	public static function record_feed_fetch( $headers ) {
+		if ( ! is_feed() || Capabilities::current_user_can( 'edit_posts', self::FEED_CPT ) ) {
+			return $headers;
+		}
+		$query_feed = filter_input( INPUT_GET, self::FEED_QUERY_ARG, FILTER_SANITIZE_FULL_SPECIAL_CHARS );
+		$feed_post  = $query_feed ? self::get_published_feed_post( $query_feed ) : null;
+		if ( ! $feed_post ) {
+			return $headers;
+		}
+		$last_fetched = (int) get_post_meta( $feed_post->ID, self::FEED_LAST_FETCHED_META, true );
+		if ( time() - $last_fetched >= DAY_IN_SECONDS ) {
+			update_post_meta( $feed_post->ID, self::FEED_LAST_FETCHED_META, time() );
+		}
+		return $headers;
+	}
+
+	/**
+	 * Whether a feed is in use, from its last recorded fetch.
+	 *
+	 * @param int $feed_post_id Feed post ID.
+	 * @return array{status: string, last_fetched: int} One of the FEED_USAGE_*
+	 *               statuses, and the last recorded fetch (0 when there is none).
+	 *               The timestamp is accurate to a day.
+	 */
+	public static function get_feed_usage( int $feed_post_id ): array {
+		$last_fetched = (int) get_post_meta( $feed_post_id, self::FEED_LAST_FETCHED_META, true );
+		if ( ! $last_fetched ) {
+			// Tracking can't have seen a feed before it was published.
+			$tracked_since = max( self::get_usage_tracking_start(), (int) get_post_time( 'U', true, $feed_post_id ) );
+			$status        = time() - $tracked_since < self::FEED_IN_USE_WINDOW ? self::FEED_USAGE_UNKNOWN : self::FEED_USAGE_NOT_IN_USE;
+		} elseif ( time() - $last_fetched < self::FEED_IN_USE_WINDOW ) {
+			$status = self::FEED_USAGE_IN_USE;
+		} else {
+			$status = self::FEED_USAGE_NOT_RECENTLY_USED;
+		}
+		return [
+			'status'       => $status,
+			'last_fetched' => $last_fetched,
+		];
+	}
+
+	/**
+	 * When usage tracking started, stored the first time anyone asks.
+	 *
+	 * Only the admin list asks, so the first view after deploy sets it. That
+	 * can be later than tracking really began, which only delays a "not in
+	 * use" verdict, never makes one wrong.
+	 *
+	 * @return int Timestamp.
+	 */
+	private static function get_usage_tracking_start(): int {
+		$tracking_start = (int) get_option( self::USAGE_TRACKING_START_OPTION );
+		if ( ! $tracking_start ) {
+			$tracking_start = time();
+			add_option( self::USAGE_TRACKING_START_OPTION, $tracking_start, '', false );
+		}
+		return $tracking_start;
 	}
 
 	/**
@@ -226,6 +615,36 @@ class RSS {
 					<?php echo esc_url( $atom_feed_url ); ?>
 				</a>
 			</span>
+			<?php
+		}
+		if ( 'feed_usage' === $column_name ) {
+			$usage = self::get_feed_usage( $post_id );
+			if ( self::FEED_USAGE_IN_USE === $usage['status'] ) {
+				$window_hours = self::FEED_IN_USE_WINDOW / HOUR_IN_SECONDS;
+				$label        = __( 'In use', 'newspack-plugin' );
+				$description  = sprintf(
+					/* translators: %d: number of hours. */
+					_n( 'Fetched in the last %d hour.', 'Fetched in the last %d hours.', $window_hours, 'newspack-plugin' ),
+					$window_hours
+				);
+			} elseif ( self::FEED_USAGE_NOT_RECENTLY_USED === $usage['status'] ) {
+				$label       = __( 'Not recently used', 'newspack-plugin' );
+				$description = sprintf(
+					/* translators: %s: date the feed was last fetched. */
+					__( 'Last fetched around %s.', 'newspack-plugin' ),
+					wp_date( get_option( 'date_format' ), $usage['last_fetched'] )
+				);
+			} elseif ( self::FEED_USAGE_NOT_IN_USE === $usage['status'] ) {
+				$label       = __( 'Not in use', 'newspack-plugin' );
+				$description = __( 'Never fetched.', 'newspack-plugin' );
+			} else {
+				$label       = __( 'No data yet', 'newspack-plugin' );
+				$description = __( 'No fetches recorded yet.', 'newspack-plugin' );
+			}
+			?>
+			<strong><?php echo esc_html( $label ); ?></strong>
+			<br />
+			<span class="description"><?php echo esc_html( $description ); ?></span>
 			<?php
 		}
 	}
@@ -344,8 +763,17 @@ class RSS {
 			table th, table td {
 				padding-bottom: 10px;
 			}
+			/*
+			Scoped, unlike the bare selectors above: a row whose control carries
+			help text is much taller than its label, and centring leaves the
+			label floating beside it.
+			*/
+			.newspack-rss-content-settings th,
+			.newspack-rss-content-settings td {
+				vertical-align: top;
+			}
 		</style>
-		<table>
+		<table class="newspack-rss-content-settings">
 			<tr>
 				<th><?php esc_html_e( 'Number of posts to display in feed:', 'newspack-plugin' ); ?></th>
 				<td>
@@ -367,12 +795,13 @@ class RSS {
 			<tr>
 				<th><?php esc_html_e( 'Use post full content or excerpt:', 'newspack-plugin' ); ?></th>
 				<td>
-					<select name="full_content">
+					<select name="full_content" id="newspack-rss-full-content">
 						<option value="1" <?php selected( $settings['full_content'] ); ?> ><?php esc_html_e( 'Full content', 'newspack-plugin' ); ?></option>
 						<option value="0" <?php selected( ! $settings['full_content'] ); ?> ><?php esc_html_e( 'Excerpt', 'newspack-plugin' ); ?></option>
 					</select>
 				</td>
 			</tr>
+			<?php self::render_restriction_mode_setting( $settings, $feed_post ); ?>
 			<tr>
 				<th><?php esc_html_e( 'Update frequency:', 'newspack-plugin' ); ?></th>
 				<td>
@@ -616,6 +1045,110 @@ class RSS {
 	}
 
 	/**
+	 * Render the per-feed content restriction control, plus the warning for the
+	 * one combination that publishes complete restricted articles publicly.
+	 *
+	 * Only rendered where gating can restrict something: on a site with no
+	 * Access Control the control would be inert, and save_settings() treats an
+	 * absent field as "leave the stored value alone" so nothing is lost if
+	 * gating is later switched off and on again.
+	 *
+	 * @param array         $settings  Feed settings.
+	 * @param \WP_Post|null $feed_post The feed being edited.
+	 */
+	private static function render_restriction_mode_setting( array $settings, $feed_post = null ): void {
+		if ( ! Content_Gate::is_gating_active() || ! self::current_user_can_set_restriction_mode() ) {
+			return;
+		}
+		// While Memberships is active, Content_Gate_Advanced_Settings resolves
+		// every feed to "off" before the filter this control writes to — see
+		// NPPM-3204. Rendering it there would offer a choice that does nothing.
+		if ( Memberships::is_active() ) {
+			return;
+		}
+
+		/**
+		 * Filters whether an integration owns this feed's restriction mode.
+		 *
+		 * An integration that forces a mode on
+		 * `newspack_content_gate_feed_restriction_mode` should say so here too,
+		 * or the editor offers a choice that silently does nothing. The control
+		 * is then shown disabled, so a publisher can still see where the setting
+		 * lives and what it is stored as.
+		 *
+		 * @param false|string $locked False when the publisher may choose, or a
+		 *                             sentence naming what controls the feed and
+		 *                             why, shown in place of the usual help text.
+		 * @param \WP_Post|null $feed_post The feed being edited.
+		 */
+		$locked = apply_filters( 'newspack_rss_feed_restriction_locked', false, $feed_post );
+		$locked = is_string( $locked ) && '' !== $locked ? $locked : false;
+
+		$inherited_mode = Content_Gate_Advanced_Settings::get_site_feed_restriction_mode();
+		$current_mode   = $settings[ self::FEED_RESTRICTION_SETTING ] ?? self::FEED_RESTRICTION_INHERIT;
+		?>
+		<tr>
+			<th><?php esc_html_e( 'Restricted articles in this feed:', 'newspack-plugin' ); ?></th>
+			<td>
+				<select
+					name="<?php echo esc_attr( self::FEED_RESTRICTION_SETTING ); ?>"
+					id="newspack-rss-content-restriction-mode"
+					data-inherited-mode="<?php echo esc_attr( $inherited_mode ); ?>"
+					<?php disabled( false !== $locked ); ?>
+				>
+					<?php foreach ( self::get_feed_restriction_options( $inherited_mode ) as $option ) : ?>
+						<option value="<?php echo esc_attr( $option['value'] ); ?>" <?php selected( $current_mode, $option['value'] ); ?>>
+							<?php echo esc_html( $option['label'] ); ?>
+						</option>
+					<?php endforeach; ?>
+				</select>
+				<p class="description">
+					<?php if ( false !== $locked ) : ?>
+						<?php echo esc_html( $locked ); ?>
+					<?php else : ?>
+						<?php esc_html_e( 'Overrides the site-wide feed setting for this feed only, so a feed licensed to a syndication partner can carry articles the rest of the site keeps gated.', 'newspack-plugin' ); ?>
+						<?php esc_html_e( 'A change here can take up to an hour to reach readers, because feeds are cached.', 'newspack-plugin' ); ?>
+					<?php endif; ?>
+				</p>
+				<p
+					id="newspack-rss-restriction-warning"
+					class="notice notice-warning inline"
+					role="status"
+					<?php
+					// Silent on a locked feed: the stored mode is not what the
+					// feed serves there, so this warning would be guessing.
+					echo false === $locked && self::feed_serves_unrestricted_full_content( $settings, $inherited_mode ) ? '' : 'hidden';
+					?>
+				>
+					<?php esc_html_e( 'This feed publishes restricted articles in full at a public URL. Anyone who has the URL can read them.', 'newspack-plugin' ); ?>
+				</p>
+			</td>
+		</tr>
+		<?php
+		// Restates feed_serves_unrestricted_full_content() so the warning tracks
+		// the two selects as the publisher changes them. That method stays the
+		// authoritative copy: it decides the state the page is served in.
+		wp_print_inline_script_tag(
+			sprintf(
+				'( function () {
+					var mode = document.getElementById( "newspack-rss-content-restriction-mode" );
+					var fullContent = document.getElementById( "newspack-rss-full-content" );
+					var warning = document.getElementById( "newspack-rss-restriction-warning" );
+					if ( ! mode || ! fullContent || ! warning || mode.disabled ) { return; }
+					function update() {
+						var effective = mode.value || mode.dataset.inheritedMode;
+						warning.hidden = ! ( %s === effective && "1" === fullContent.value );
+					}
+					mode.addEventListener( "change", update );
+					fullContent.addEventListener( "change", update );
+					update();
+				} )();',
+				wp_json_encode( Content_Gate_Advanced_Settings::FEED_MODE_OFF )
+			)
+		);
+	}
+
+	/**
 	 * Render technical settings metabox for CPT.
 	 *
 	 * @param WP_Post $feed_post RSS feed post object.
@@ -785,6 +1318,17 @@ class RSS {
 		$full_content             = filter_input( INPUT_POST, 'full_content', FILTER_SANITIZE_NUMBER_INT );
 		$settings['full_content'] = (bool) $full_content;
 
+		// Absent rather than empty means the control was not rendered — no
+		// gating on the site, or a user without the capability to change it — so
+		// leave any stored override alone instead of clearing it on every
+		// unrelated save. The capability is re-checked here rather than trusted
+		// from the render: the field is a paywall switch, and a POST can carry
+		// it whether or not the form that was served held the control.
+		$restriction_mode = filter_input( INPUT_POST, self::FEED_RESTRICTION_SETTING, FILTER_SANITIZE_SPECIAL_CHARS );
+		if ( null !== $restriction_mode && self::current_user_can_set_restriction_mode() ) {
+			$settings[ self::FEED_RESTRICTION_SETTING ] = self::normalize_stored_restriction_mode( $restriction_mode );
+		}
+
 		$content_featured_image             = filter_input( INPUT_POST, 'content_featured_image', FILTER_SANITIZE_NUMBER_INT );
 		$settings['content_featured_image'] = (bool) $content_featured_image;
 
@@ -812,9 +1356,11 @@ class RSS {
 		$cdata_titles             = filter_input( INPUT_POST, 'cdata_titles', FILTER_SANITIZE_NUMBER_INT );
 		$settings['cdata_titles'] = (bool) $cdata_titles;
 
-		$custom_tracking_snippet             = filter_input( INPUT_POST, 'custom_tracking_snippet', FILTER_DEFAULT ); // phpcs:ignore WordPressVIPMinimum.Security.PHPFilterFunctions.RestrictedFilter
+		$custom_tracking_snippet = filter_input( INPUT_POST, 'custom_tracking_snippet', FILTER_DEFAULT ); // phpcs:ignore WordPressVIPMinimum.Security.PHPFilterFunctions.RestrictedFilter
+		// Cast at the boundary: filter_input() returns null for a field the
+		// submitted form did not carry, and wp_kses() deprecates a null subject.
 		$settings['custom_tracking_snippet'] = wp_kses(
-			$custom_tracking_snippet,
+			(string) $custom_tracking_snippet,
 			[
 				'script'   => [
 					'id'          => true,

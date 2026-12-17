@@ -10,7 +10,7 @@ interface ApiFetchOptions {
 	path: string;
 	method?: ApiMethods;
 	/** Data to send along with request */
-	data?: any;
+	data?: unknown;
 	/** Display simplified loading status during request */
 	isQuietFetch?: boolean;
 	quiet?: boolean;
@@ -30,7 +30,7 @@ interface ApiFetchOptions {
 interface ApiFetchCallbacks<T> {
 	onStart?: () => void;
 	onSuccess?: (data: T) => void;
-	onError?: (error: any) => void;
+	onError?: (error: WizardApiErrorType) => void;
 	onFinally?: () => void;
 }
 
@@ -41,6 +41,8 @@ type WpFetchError = Error & {
 	code: string;
 	data?: null | {
 		status: number;
+		/** Per-parameter messages sent with `rest_invalid_param`, keyed by parameter name. */
+		params?: Record<string, string>;
 	};
 };
 
@@ -48,9 +50,9 @@ type WpFetchError = Error & {
  * Wizard store schema
  */
 type WizardData = {
-	error: WizardApiError | null;
+	error: WizardApiErrorType | null;
 } & {
-	[key: string]: { [k in ApiMethods]?: Record<string, any> | null };
+	[key: string]: { [k in ApiMethods]?: unknown };
 };
 
 // Define the type for the selector's return value
@@ -82,12 +84,8 @@ type AudienceDonationsWizardData = {
 	donation_data:
 	| { errors: { [key: string]: string[] } }
 	| {
-		amounts: {
-			[Key in FrequencySlug as string]: [number, number, number, number];
-		};
-		disabledFrequencies: {
-			[Key in FrequencySlug as string]: boolean;
-		};
+		amounts: Record< string, [number, number, number, number] >;
+		disabledFrequencies: Record< string, boolean >;
 		currencySymbol: string;
 		tiered: boolean;
 		minimumDonation: string;
@@ -109,4 +107,11 @@ type AudienceDonationsWizardData = {
 	product_validation: {
 		[key: string]: ProductValidation;
 	};
+};
+type AudienceBillingData = {
+	footer: string;
+	cancel_message: string;
+	cancel_message_default: string;
+	giving_summary: boolean;
+	statements: boolean;
 };

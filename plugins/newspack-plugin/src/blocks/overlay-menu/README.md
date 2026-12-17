@@ -42,7 +42,7 @@ Multiple instances on the same page are fully independent.
 |-----------|------|---------|-------------|
 | `slideDirection` | string | `"left"` | Which side the panel slides in from. Accepted values: `"left"`, `"right"`. Hidden in the editor when `isFullScreen` is `true`. |
 | `isFullScreen` | boolean | `false` | When `true`, the panel expands to fill the entire viewport. Hides the `slideDirection` and `panelWidth` controls. |
-| `panelWidth` | string | `"small"` | Panel width when not full screen. Accepted values: `"x-small"`, `"small"`, `"medium"`, `"large"`, `"x-large"`. Hidden in the editor when `isFullScreen` is `true`. |
+| `panelWidth` | string | `"small"` | Panel width when not full screen. Accepted values: `"x-small"`, `"small"`, `"medium"`, `"large"`, `"x-large"`, `"xx-large"`. Hidden in the editor when `isFullScreen` is `true`. |
 | `overlayColor` | string | `""` | Color of the overlay backdrop. Supports RGBA for transparency. Read by `view.js` from a `data-overlay-color` attribute on the panel element. |
 | `panelBackgroundColor` | string | `""` | Panel background color. Applied as an inline style. |
 | `panelTextColor` | string | `""` | Panel text color. Applied as an inline style. |
@@ -72,9 +72,9 @@ All three blocks are dynamic — each has a PHP render callback.
 
 **Panel block** (`class-overlay-menu-panel-block.php`): `save()` persists a minimal wrapper `<div>` containing the `InnerBlocks` content. The PHP callback builds the panel wrapper with ARIA attributes (`role="dialog"`, `aria-modal="true"`, `aria-hidden="true"`, `inert="true"`, `aria-label`), reads `instanceId` from block context, and outputs InnerBlocks content. The `data-overlay-color` attribute on the panel wrapper is used by `view.js` to set the scrim color at runtime.
 
-**Frontend script** (`view.js`, webpack entry `overlay-menu-block`): Creates a self-contained controller per instance (`createFlyoutInstance`). It locates each instance by `[data-overlay-id]` on the wrapper element. On open, the panel is moved to `document.body` (to avoid stacking context issues from CSS transforms), ARIA states are updated (`aria-expanded`, `aria-hidden`, `inert` toggled), a focus trap is activated, and a scrim element is created dynamically. A `menu-open--overlay-menu-{instanceId}` class is added to `<body>` while open. Escape closes the menu. Focus returns to the trigger on close.
+**Frontend script** (`view.js`, webpack entry `overlay-menu-block`): Creates a self-contained controller per instance (`createFlyoutInstance`). It locates each instance by `[data-overlay-id]` on the wrapper element. When the script loads, the panel is moved to `document.body` (to avoid stacking context issues from CSS transforms) and a hidden scrim is inserted after it. On open, ARIA states are updated (`aria-expanded`, `aria-hidden`, `inert` toggled), a focus trap is activated, and the scrim is shown. A `menu-open--overlay-menu-{instanceId}` class is added to `<body>` while open. Escape closes the menu. Focus returns to the trigger on close.
 
-**CSS note**: Panel and overlay styles are written at root scope (not nested inside the block wrapper selector) because the panel moves to `document.body` on open and loses its ancestor context.
+**CSS note**: Panel and overlay styles are written at root scope (not nested inside the block wrapper selector) because the panel moves to `document.body` on load and loses its ancestor context.
 
 ## Availability
 

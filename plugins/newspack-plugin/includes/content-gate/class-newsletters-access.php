@@ -345,8 +345,8 @@ class Newsletters_Access {
 	 * Base64url decode. Returns false on malformed input.
 	 *
 	 * Re-pads to a multiple of 4 before calling base64_decode in strict mode,
-	 * because base64url_encode strips padding ("=") and strict-mode
-	 * base64_decode returns false for unpadded input.
+	 * because base64url_encode strips padding ("="). PHP's strict mode accepts
+	 * unpadded input as well, so the re-padding is defensive.
 	 *
 	 * @param string $data URL-safe base64 string.
 	 *
@@ -359,6 +359,33 @@ class Newsletters_Access {
 		}
 		$decoded = base64_decode( strtr( $data, '-_', '+/' ), true );
 		return $decoded;
+	}
+
+	/**
+	 * Whether the inbound handler will act on a signed token on this request:
+	 * it is hooked, verification is enabled, and it doesn't skip the current
+	 * user. When it does, a token that verifies is taken out of the URL; one
+	 * that doesn't stays. Other plugins that read the token from the same link
+	 * strip it themselves when this is false, so it doesn't linger in landing
+	 * URLs readers share.
+	 *
+	 * @return bool
+	 */
+	public static function will_consume_inbound_pass() {
+		return false !== has_action( 'init', [ __CLASS__, 'handle_inbound_request_action' ] )
+			&& self::is_verification_enabled()
+			&& ! self::is_skipped_user();
+	}
+
+	/**
+	 * Whether the inbound handlers skip the current user: an account the gate
+	 * never restricts has nothing to bypass and shouldn't burn a signature on
+	 * every click.
+	 *
+	 * @return bool
+	 */
+	private static function is_skipped_user() {
+		return Content_Gate::should_skip_access_checks();
 	}
 
 	/**
@@ -391,9 +418,7 @@ class Newsletters_Access {
 			return [ 'action' => 'disabled' ];
 		}
 
-		// Don't trigger for logged-in editors/admins — they bypass the gate
-		// via capability checks and shouldn't burn a signature on every click.
-		if ( is_user_logged_in() && current_user_can( 'edit_others_posts' ) ) {
+		if ( self::is_skipped_user() ) {
 			return [ 'action' => 'skipped' ];
 		}
 
@@ -515,7 +540,7 @@ class Newsletters_Access {
 		if ( ! self::is_verification_enabled() ) {
 			return [ 'action' => 'disabled' ];
 		}
-		if ( is_user_logged_in() && current_user_can( 'edit_others_posts' ) ) {
+		if ( self::is_skipped_user() ) {
 			return [ 'action' => 'skipped' ];
 		}
 

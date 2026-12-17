@@ -136,7 +136,7 @@ class Google_Login {
 
 		$saved_csrf_token = OAuth::retrieve_csrf_token( self::CSRF_TOKEN_NAMESPACE );
 
-		if ( $_REQUEST['csrf_token'] !== $saved_csrf_token ) {
+		if ( ! is_string( $saved_csrf_token ) || ! hash_equals( $saved_csrf_token, sanitize_text_field( wp_unslash( $_REQUEST['csrf_token'] ) ) ) ) {
 			self::handle_error(
 				/* translators: %s is a unique user id */
 				sprintf( __( 'CSRF token verification failed for id: %s', 'newspack-plugin' ), OAuth::get_unique_id() ),
@@ -306,6 +306,12 @@ class Google_Login {
 				// Log the user in.
 				$result  = Reader_Activation::set_current_reader( $existing_user->ID );
 				$message = __( 'Thank you for signing in!', 'newspack-plugin' );
+
+				// Google_OAuth::validate_token_and_get_email_address() accepts only addresses Google reports as verified,
+				// so signing in proves the address, as registering with Google does.
+				if ( ! is_wp_error( $result ) ) {
+					Reader_Activation::set_reader_verified( $existing_user );
+				}
 			} else {
 				$metadata['registration_method'] = 'google';
 				$result = Reader_Activation::register_reader( $email, '', true, $metadata );

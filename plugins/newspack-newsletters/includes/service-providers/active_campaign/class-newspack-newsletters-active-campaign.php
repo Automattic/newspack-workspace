@@ -41,6 +41,64 @@ final class Newspack_Newsletters_Active_Campaign extends \Newspack_Newsletters_S
 	const CLEANUP_REQUEST_TIMEOUT = 15;
 
 	/**
+	 * Maximum number of recipients for a test email. ActiveCampaign sends a
+	 * test to a single address per request, so each recipient is one API call.
+	 * The cap bounds how many calls one send can make, and matches the limit
+	 * ActiveCampaign documents for its own test sends:
+	 * https://help.activecampaign.com/hc/en-us/articles/115001551270-How-to-test-your-campaigns
+	 *
+	 * @var int
+	 */
+	const MAX_TEST_RECIPIENTS = 5;
+
+	/**
+	 * Pause, in microseconds, between consecutive test email requests, to stay
+	 * under ActiveCampaign's rate limit of 5 requests per second per account.
+	 *
+	 * @var int
+	 */
+	const TEST_SEND_INTERVAL = 250000;
+
+	/**
+	 * Timeout, in seconds, for each test email request. Lower than
+	 * DEFAULT_REQUEST_TIMEOUT because a test send makes up to
+	 * MAX_TEST_RECIPIENTS calls in one request, after the cleanup, sync,
+	 * create and list calls test() already makes. At the default timeout an
+	 * unresponsive ActiveCampaign could hold the loop past the PHP or proxy
+	 * limit, which costs the publisher the result message for the tests that
+	 * did go out.
+	 *
+	 * @var int
+	 */
+	const TEST_SEND_REQUEST_TIMEOUT = 15;
+
+	/**
+	 * Option holding the site-wide default for whether campaigns are public in
+	 * ActiveCampaign, which is what puts them in its campaign archive. One of
+	 * the ARCHIVE_VISIBILITY_* values. The default, "inherit", follows each
+	 * newsletter's own visibility: "Email and web" newsletters are public and
+	 * "Email only" newsletters are private.
+	 *
+	 * @var string
+	 */
+	const ARCHIVE_VISIBILITY_OPTION = 'newspack_newsletters_active_campaign_archive_visibility';
+
+	/**
+	 * Post meta holding a newsletter's own choice, overriding the site-wide
+	 * default: "public", "private", or empty to follow the default. Empty is a
+	 * real value rather than an unset row because the editor saves every meta
+	 * field on each save. ActiveCampaign can't change a campaign's visibility
+	 * once it has been sent, so this only matters before sending.
+	 *
+	 * @var string
+	 */
+	const ARCHIVE_VISIBILITY_META = 'ac_archive_visibility';
+
+	const ARCHIVE_VISIBILITY_INHERIT = 'inherit';
+	const ARCHIVE_VISIBILITY_PUBLIC  = 'public';
+	const ARCHIVE_VISIBILITY_PRIVATE = 'private';
+
+	/**
 	 * Dispatch states for a stored campaign, returned by
 	 * get_campaign_dispatch_state(): a confirmed fresh draft that is safe to
 	 * (re)send, a campaign that has already been dispatched and must never be
@@ -101,6 +159,19 @@ final class Newspack_Newsletters_Active_Campaign extends \Newspack_Newsletters_S
 	 * @var array
 	 */
 	private $contact_data = [];
+
+	/**
+	 * Per-request memo of get_field_merge_tag_name() results, keyed by field
+	 * name, sitting in front of that method's transient cache.
+	 *
+	 * Static because instance() returns a new object per call in test
+	 * environments. Sits in front of the transient so a failing object cache
+	 * (get_transient() always missing) can't repeat the paginated field fetch
+	 * once per link within a render.
+	 *
+	 * @var array<string, string>
+	 */
+	private static $field_merge_tag_name_memo = [];
 
 	/**
 	 * Whether the provider has support to tags and tags based Subscription Lists.
@@ -1288,8 +1359,10 @@ final class Newspack_Newsletters_Active_Campaign extends \Newspack_Newsletters_S
 			$send_list_id    = get_post_meta( $post_id, 'send_list_id', true );
 			$send_sublist_id = get_post_meta( $post_id, 'send_sublist_id', true );
 			$newsletter_data = [
-				'campaign'    => true, // Satisfy the JS API.
-				'campaign_id' => $campaign_id,
+				'campaign'                          => true, // Satisfy the JS API.
+				'campaign_id'                       => $campaign_id,
+				'supports_multiple_test_recipients' => true,
+				'max_test_recipients'               => self::MAX_TEST_RECIPIENTS,
 			];
 
 			// Handle legacy send-to meta.
@@ -1401,6 +1474,17 @@ final class Newspack_Newsletters_Active_Campaign extends \Newspack_Newsletters_S
 				__( 'ActiveCampaign API credentials are missing.', 'newspack-newsletters' )
 			);
 		}
+		$emails = array_values( array_filter( $emails ) );
+		if ( count( $emails ) > self::MAX_TEST_RECIPIENTS ) {
+			return new WP_Error(
+				'newspack_newsletters_active_campaign_too_many_test_recipients',
+				sprintf(
+					// translators: %d is the maximum number of test email recipients.
+					__( 'ActiveCampaign test emails can be sent to up to %d addresses.', 'newspack-newsletters' ),
+					self::MAX_TEST_RECIPIENTS
+				)
+			);
+		}
 		/** Clear existing test campaigns for this post. */
 		$test_campaigns = get_post_meta( $post_id, 'ac_test_campaign', false );
 		if ( ! empty( $test_campaigns ) ) {
@@ -1441,32 +1525,102 @@ final class Newspack_Newsletters_Active_Campaign extends \Newspack_Newsletters_S
 		$campaign_messages = explode( ',', $campaign_data[0]['messageslist'] );
 		$message_id        = ! empty( $campaign_messages ) ? reset( $campaign_messages ) : 0;
 
-		$test_result = $this->api_v1_request(
-			'campaign_send',
-			'GET',
-			[
-				'query' => [
-					'type'       => 'html',
-					'action'     => 'test',
-					'campaignid' => $campaign['id'],
-					'messageid'  => $message_id,
-					'email'      => implode( ',', $emails ),
-				],
-			]
+		return $this->send_test_emails( $campaign['id'], $message_id, $emails );
+	}
+
+	/**
+	 * Send a campaign message as a test to each recipient.
+	 *
+	 * ActiveCampaign's test send takes a single address, so each recipient is
+	 * its own request, paced to stay under the API rate limit. A rejected
+	 * recipient doesn't stop the others, but a timeout does: ActiveCampaign can
+	 * stop answering calls that reference a given campaign, and every call here
+	 * references the same one, so the remaining recipients would time out too.
+	 * Stopping leaves time to return the result for the tests already sent.
+	 *
+	 * @param int      $campaign_id Campaign ID.
+	 * @param int      $message_id  Campaign message ID.
+	 * @param string[] $emails      Recipient email addresses.
+	 * @return array|WP_Error Result with a message, or error if no test was sent.
+	 */
+	public function send_test_emails( $campaign_id, $message_id, $emails ) {
+		$emails        = array_values( $emails );
+		$sent          = [];
+		$failed        = [];
+		$results       = [];
+		$not_attempted = [];
+		foreach ( $emails as $index => $email ) {
+			if ( $index > 0 ) {
+				usleep( self::TEST_SEND_INTERVAL );
+			}
+			$test_result = $this->api_v1_request(
+				'campaign_send',
+				'GET',
+				[
+					'query'   => [
+						'type'       => 'html',
+						'action'     => 'test',
+						'campaignid' => $campaign_id,
+						'messageid'  => $message_id,
+						// add_query_arg() encodes only the values already in the
+						// URL, so an address reaches ActiveCampaign exactly as
+						// written. Encode it here, or the "+" of a plus-address
+						// arrives as a space.
+						'email'      => rawurlencode( $email ),
+					],
+					'timeout' => self::TEST_SEND_REQUEST_TIMEOUT,
+				]
+			);
+			if ( is_wp_error( $test_result ) ) {
+				$failed[] = sprintf( '%s (%s)', $email, $test_result->get_error_message() );
+				if ( 'newspack_newsletters_active_campaign_timeout' === $test_result->get_error_code() ) {
+					$not_attempted = array_slice( $emails, $index + 1 );
+					break;
+				}
+				continue;
+			}
+			$sent[]    = $email;
+			$results[] = $test_result;
+		}
+
+		if ( empty( $sent ) ) {
+			$error_message = sprintf(
+				// translators: %s are the failed emails, each with the reason.
+				__( 'Sending test campaign failed: %s', 'newspack-newsletters' ),
+				implode( ', ', $failed )
+			);
+			if ( ! empty( $not_attempted ) ) {
+				$error_message .= ' ' . sprintf(
+					// translators: %s are comma-separated emails.
+					__( 'Not sent to: %s.', 'newspack-newsletters' ),
+					implode( ', ', $not_attempted )
+				);
+			}
+			return new WP_Error( 'newspack_newsletters_active_campaign_test', $error_message );
+		}
+
+		$message = sprintf(
+			// translators: %s are comma-separated emails.
+			__( 'ActiveCampaign test message sent successfully to %s.', 'newspack-newsletters' ),
+			implode( ', ', $sent )
 		);
-		if ( is_wp_error( $test_result ) ) {
-			return new WP_Error(
-				'newspack_newsletters_active_campaign_test',
-				sprintf( 'Sending test campaign failed: %s', $test_result->get_error_message() )
+		if ( ! empty( $failed ) ) {
+			$message .= ' ' . sprintf(
+				// translators: %s are the failed emails, each with the reason.
+				__( 'Sending failed for: %s', 'newspack-newsletters' ),
+				implode( ', ', $failed )
+			);
+		}
+		if ( ! empty( $not_attempted ) ) {
+			$message .= ' ' . sprintf(
+				// translators: %s are comma-separated emails.
+				__( 'Not sent to: %s. Try these again.', 'newspack-newsletters' ),
+				implode( ', ', $not_attempted )
 			);
 		}
 		return [
-			'message' => sprintf(
-				// translators: %s are comma-separated emails.
-				__( 'ActiveCampaign test message sent successfully to %s.', 'newspack-newsletters' ),
-				implode( ', ', $emails )
-			),
-			'result'  => $test_result,
+			'message' => $message,
+			'result'  => $results,
 		];
 	}
 
@@ -1572,11 +1726,60 @@ final class Newspack_Newsletters_Active_Campaign extends \Newspack_Newsletters_S
 	}
 
 	/**
+	 * Sanitize the site-wide archive visibility, falling back to "inherit" so
+	 * an unexpected value can never make campaigns public.
+	 *
+	 * @param mixed $value Raw option value.
+	 *
+	 * @return string One of the ARCHIVE_VISIBILITY_* values.
+	 */
+	public static function sanitize_archive_visibility( $value ): string {
+		$allowed = [ self::ARCHIVE_VISIBILITY_INHERIT, self::ARCHIVE_VISIBILITY_PUBLIC, self::ARCHIVE_VISIBILITY_PRIVATE ];
+		return in_array( $value, $allowed, true ) ? $value : self::ARCHIVE_VISIBILITY_INHERIT;
+	}
+
+	/**
+	 * The site-wide archive visibility default.
+	 *
+	 * @return string One of the ARCHIVE_VISIBILITY_* values.
+	 */
+	public static function get_archive_visibility_default(): string {
+		return self::sanitize_archive_visibility( get_option( self::ARCHIVE_VISIBILITY_OPTION, self::ARCHIVE_VISIBILITY_INHERIT ) );
+	}
+
+	/**
+	 * Whether the newsletter's campaign should be public in ActiveCampaign,
+	 * which places it in the ActiveCampaign campaign archive.
+	 *
+	 * The newsletter's own choice wins. Without one, the site-wide default
+	 * applies, and its "inherit" value follows the newsletter's visibility:
+	 * "Email and web" is public, "Email only" is private.
+	 *
+	 * @param int $post_id Newsletter post ID.
+	 *
+	 * @return bool
+	 */
+	public static function is_public_campaign( int $post_id ): bool {
+		$choice = get_post_meta( $post_id, self::ARCHIVE_VISIBILITY_META, true );
+		if ( self::ARCHIVE_VISIBILITY_PUBLIC === $choice ) {
+			return true;
+		}
+		if ( self::ARCHIVE_VISIBILITY_PRIVATE === $choice ) {
+			return false;
+		}
+		$default = self::get_archive_visibility_default();
+		if ( self::ARCHIVE_VISIBILITY_INHERIT === $default ) {
+			return (bool) get_post_meta( $post_id, 'is_public', true );
+		}
+		return self::ARCHIVE_VISIBILITY_PUBLIC === $default;
+	}
+
+	/**
 	 * Create a campaign for the given post.
 	 *
 	 * @param WP_Post $post          Post to create campaign for.
 	 * @param string  $campaign_name Optional custom title for this campaign.
-	 * @param bool    $is_test       Whether this campaign is a disposable test send. Test sends deliver via `action=test` with explicit recipient emails, so the campaign's segmentid is never used — segment validation is skipped to let publishers test newsletters that reference a deleted-but-still-saved segment.
+	 * @param bool    $is_test       Whether this campaign is a disposable test send. Test sends deliver via `action=test` with explicit recipient emails, so the campaign's segmentid is never used — segment validation is skipped to let publishers test newsletters that reference a deleted-but-still-saved segment. A test campaign is also always created private, whatever the newsletter's archive visibility.
 	 *
 	 * @return array|WP_Error Campaign data or error.
 	 */
@@ -1644,14 +1847,13 @@ final class Newspack_Newsletters_Active_Campaign extends \Newspack_Newsletters_S
 			}
 		}
 
-		$is_public = get_post_meta( $post->ID, 'is_public', true );
 		if ( empty( $campaign_name ) ) {
 			$campaign_name = $this->get_campaign_name( $post );
 		}
 		$campaign_data = [
 			'type'                                  => 'single',
 			'status'                                => 0, // 0 = Draft; 1 = Scheduled.
-			'public'                                => (int) $is_public,
+			'public'                                => (int) ( ! $is_test && self::is_public_campaign( $post->ID ) ), // A test campaign stays a draft in ActiveCampaign; kept private so sending that draft from there can't put it in the archive.
 			'name'                                  => $campaign_name,
 			'fromname'                              => $from_name,
 			'fromemail'                             => $from_email,
@@ -2292,6 +2494,86 @@ final class Newspack_Newsletters_Active_Campaign extends \Newspack_Newsletters_S
 	}
 
 	/**
+	 * Get the perstag for a synced ActiveCampaign custom field.
+	 *
+	 * Matches by generated perstag first, then by title — the same order
+	 * add_contact() uses, because an ActiveCampaign admin may have renamed a
+	 * field's perstag, in which case the account's actual perstag is the only
+	 * value AC substitutes. A row with an empty perstag can never match: it
+	 * supplies no usable tag.
+	 *
+	 * Memoized per request and cached in a transient: the field list is an
+	 * uncached, paginated fetch and link decoration runs once per link per
+	 * render. Misses are cached briefly so a new field is picked up soon.
+	 *
+	 * @param string      $field_name Field title as synced (e.g. 'NP_Account').
+	 * @param string|null $list_id    Unused; ActiveCampaign fields are account-wide.
+	 *
+	 * @return string Perstag, or '' when unknown.
+	 */
+	public function get_field_merge_tag_name( string $field_name, ?string $list_id = null ): string {
+		$field_name = trim( $field_name );
+		if ( '' === $field_name ) {
+			return '';
+		}
+
+		if ( array_key_exists( $field_name, self::$field_merge_tag_name_memo ) ) {
+			return self::$field_merge_tag_name_memo[ $field_name ];
+		}
+
+		$cache_key = self::get_field_merge_tag_cache_key( $field_name );
+		$cached    = get_transient( $cache_key );
+		if ( false !== $cached ) {
+			self::$field_merge_tag_name_memo[ $field_name ] = (string) $cached;
+			return (string) $cached;
+		}
+
+		$fields = $this->get_all_contact_fields();
+		if ( is_wp_error( $fields ) || ! is_array( $fields ) ) {
+			// Not memoized: a transport failure can clear up within the same
+			// render, so later links should retry rather than lock into ''.
+			return '';
+		}
+
+		$generated = strtoupper( str_replace( '-', '_', sanitize_title( $field_name ) ) );
+		$perstag   = '';
+		foreach ( $fields as $field ) {
+			if ( ! empty( $field['perstag'] ) && $field['perstag'] === $generated ) {
+				$perstag = (string) $field['perstag'];
+				break;
+			}
+		}
+		if ( '' === $perstag ) {
+			foreach ( $fields as $field ) {
+				if (
+					! empty( $field['title'] ) && ! empty( $field['perstag'] ) &&
+					0 === strcasecmp( trim( $field['title'] ), $field_name )
+				) {
+					$perstag = (string) $field['perstag'];
+					break;
+				}
+			}
+		}
+
+		set_transient( $cache_key, $perstag, '' === $perstag ? 15 * MINUTE_IN_SECONDS : 12 * HOUR_IN_SECONDS );
+		self::$field_merge_tag_name_memo[ $field_name ] = $perstag;
+		return $perstag;
+	}
+
+	/**
+	 * Transient key for a field's perstag. Scoped to the connected account, so
+	 * reconnecting the site to another ActiveCampaign account never serves the
+	 * previous account's perstag.
+	 *
+	 * @param string $field_name Field title as synced.
+	 *
+	 * @return string
+	 */
+	private static function get_field_merge_tag_cache_key( string $field_name ): string {
+		return 'np_nl_field_tag_' . md5( (string) get_option( 'newspack_newsletters_active_campaign_url' ) . '|' . $field_name );
+	}
+
+	/**
 	 * Get contact data by email.
 	 *
 	 * @param string $email Email address.
@@ -2538,11 +2820,28 @@ final class Newspack_Newsletters_Active_Campaign extends \Newspack_Newsletters_S
 			$value_type = 'date';
 		}
 
+		// A date field defaults to the date range operator; exact-match text on a
+		// date is technically valid but never what a publisher wants. Probed
+		// rather than assumed: on an older newspack-plugin the operator would
+		// travel to newspack-popups unvalidated, where a stale build crashes on
+		// it (see integrations_supports_date_range()).
+		$matching_function = 'default';
+		if ( $is_multi_select ) {
+			$matching_function = 'list__in';
+		} elseif ( ( 'date' === $value_type || 'datetime' === $value_type ) && self::integrations_supports_date_range() ) {
+			$matching_function = 'date_range';
+		}
+
 		return [
 			'key'                 => $perstag,
 			'name'                => ! empty( $field['title'] ) ? $field['title'] : $perstag,
 			'value_type'          => $value_type,
-			'matching_function'   => $is_multi_select ? 'list__in' : 'default',
+			'matching_function'   => $matching_function,
+			// Declared explicitly, even though it is always empty: ActiveCampaign sends
+			// ISO 8601. The consumer distinguishes "declared as ISO" from "never stored,
+			// so the format is unknown" by the key's presence, and refreshes the latter
+			// from the live schema.
+			'date_format'         => '',
 			'options'             => $options,
 			'description'         => ! empty( $field['descript'] ) ? $field['descript'] : '',
 			'is_access_rule'      => $is_promoted_by_default,
