@@ -549,49 +549,6 @@ importers:
         specifier: ^15.8.0
         version: 15.8.1
 
-  plugins/newspack-blocks:
-    dependencies:
-      '@wordpress/ui':
-        specifier: ^0.26.0
-        version: 0.26.0(@date-fns/tz@1.5.0)(@types/react-dom@19.2.3(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      classnames:
-        specifier: ^2.5.1
-        version: 2.5.1
-      lodash:
-        specifier: ^4.17.21
-        version: 4.18.1
-      newspack-colors:
-        specifier: workspace:*
-        version: link:../../packages/colors
-      newspack-icons:
-        specifier: workspace:*
-        version: link:../../packages/icons
-      newspack-motion:
-        specifier: workspace:*
-        version: link:../../packages/motion
-      redux:
-        specifier: ^5.0.0
-        version: 5.0.1
-      redux-saga:
-        specifier: ^1.5.0
-        version: 1.5.0
-      regenerator-runtime:
-        specifier: ^0.14.1
-        version: 0.14.1
-      swiper:
-        specifier: 12.2.0
-        version: 12.2.0
-    devDependencies:
-      '@types/lodash':
-        specifier: ^4.17.23
-        version: 4.17.24
-      newspack-components:
-        specifier: workspace:*
-        version: link:../../packages/components
-      newspack-scripts:
-        specifier: workspace:*
-        version: link:../../packages/scripts
-
   plugins/newspack-content-blocks:
     dependencies:
       classnames:
@@ -10830,9 +10787,6 @@ packages:
 
   regenerator-runtime@0.13.11:
     resolution: {integrity: sha512-kY1AZVr2Ra+t+piVaJ4gxaFaReZVH40AKNo7UCX6W+dEwBo/2oZJzqfuN1qLq1oL45o56cPaTXELwrTh8Fpggg==}
-
-  regenerator-runtime@0.14.1:
-    resolution: {integrity: sha512-dYnhHh0nJoMfnkZs6GmmhFknAGRrLznOu5nc9ML+EJxGvrx6H7teuevqVqCuPcPK//3eDrrjQhehXVx9cnkGdw==}
 
   regexp.prototype.flags@1.5.4:
     resolution: {integrity: sha512-dYqgNSZbDwkaJ2ceRd9ojCGjBq+mOm9LmtXnAnEGyHhN/5R7iDW2TRw3h+o/jCFxus3P2LfWIIiwowAjANm7IA==}
@@ -26532,8 +26486,6 @@ snapshots:
   regenerate@1.4.2: {}
 
   regenerator-runtime@0.13.11: {}
-
-  regenerator-runtime@0.14.1: {}
 
   regexp.prototype.flags@1.5.4:
     dependencies:

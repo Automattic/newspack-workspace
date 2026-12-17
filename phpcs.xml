@@ -146,8 +146,7 @@
 	     classes, several object structures per file, direct filesystem calls,
 	     assignment to $GLOBALS['post']. Linting them would mean ~50
 	     suppressions asserting "this is a test double" against no real fix.
-	     newspack-plugin's tests/bundled-blocks/ is newspack-blocks' suite, moved. -->
-	<exclude-pattern>*/plugins/newspack-blocks/tests/*</exclude-pattern>
+	     newspack-plugin's tests/bundled-blocks/ came from the retired newspack-blocks. -->
 	<exclude-pattern>*/plugins/newspack-content-blocks/tests/*</exclude-pattern>
 	<exclude-pattern>*/plugins/newspack-plugin/tests/bundled-blocks/*</exclude-pattern>
 	<exclude-pattern>*/themes/newspack-theme/tests/*</exclude-pattern>

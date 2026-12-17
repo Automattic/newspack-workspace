@@ -162,8 +162,8 @@ if ( ! function_exists( 'newspack_get_post_subtitle_allowed_tags' ) ) :
 	 *
 	 * This list gates storage as well as rendering, so it is the union of what the
 	 * subtitle's render paths allow -- a narrower list here would strip attributes a
-	 * renderer still supports. Newspack Blocks' homepage-articles template is what
-	 * contributes target and rel.
+	 * renderer still supports. The Content Loop block (newspack-content-blocks) is
+	 * what contributes target and rel.
 	 *
 	 * TODO: Keep in sync with SUBTITLE_ALLOWED_TAGS in js/src/post-subtitle/utils.ts.
 	 *
