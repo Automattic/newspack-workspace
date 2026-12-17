@@ -9,7 +9,8 @@ let observer: MutationObserver | undefined;
 /**
  * Run a callback now and after every change to the editor's own document. Core
  * has no extension point for the places this is used, so the markup has to be
- * watched. The canvas is a separate document, so typing does not trigger it.
+ * watched. When the canvas is an iframe, typing in it does not trigger this;
+ * when it is not, every edit does, so callbacks must stay cheap.
  */
 export const useDocumentChange = ( callback: () => void ) =>
 	useEffect( () => {
