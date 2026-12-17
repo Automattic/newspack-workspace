@@ -4,6 +4,7 @@ const configuration = { buttonColor: '' };
 const NativeResizeObserver = window.ResizeObserver;
 
 let resizeCallbacks = [];
+let observedEls = [];
 
 const render = width => {
 	document.body.innerHTML = `
@@ -35,11 +36,14 @@ const resizeBlock = () => resizeCallbacks.forEach( callback => callback() );
 describe( 'tiers-based slider', () => {
 	beforeEach( () => {
 		resizeCallbacks = [];
+		observedEls = [];
 		window.ResizeObserver = class {
 			constructor( callback ) {
 				resizeCallbacks.push( callback );
 			}
-			observe() {}
+			observe( el ) {
+				observedEls.push( el );
+			}
 			disconnect() {}
 		};
 	} );
@@ -59,7 +63,16 @@ describe( 'tiers-based slider', () => {
 		setupSlider( parentEl, configuration );
 		setWidth( 300 );
 		resizeBlock();
+		expect( observedEls ).toEqual( [ optionsEl ] );
 		expect( optionsEl.scrollTo ).toHaveBeenLastCalledWith( 240, 0 );
+	} );
+
+	it( 'measures the tiers once a block that loaded hidden is shown', () => {
+		const { parentEl, optionsEl, setWidth } = render( 0 );
+		setupSlider( parentEl, configuration );
+		setWidth( 400 );
+		resizeBlock();
+		expect( optionsEl.scrollTo ).toHaveBeenLastCalledWith( 320, 0 );
 	} );
 
 	it( 'leaves the row alone when its width stays the same', () => {
@@ -68,14 +81,5 @@ describe( 'tiers-based slider', () => {
 		optionsEl.scrollTo.mockClear();
 		resizeBlock();
 		expect( optionsEl.scrollTo ).not.toHaveBeenCalled();
-	} );
-
-	it( 'measures the tiers again on window resize without ResizeObserver', () => {
-		window.ResizeObserver = undefined;
-		const { parentEl, optionsEl, setWidth } = render( 500 );
-		setupSlider( parentEl, configuration );
-		setWidth( 300 );
-		window.dispatchEvent( new Event( 'resize' ) );
-		expect( optionsEl.scrollTo ).toHaveBeenLastCalledWith( 240, 0 );
 	} );
 } );

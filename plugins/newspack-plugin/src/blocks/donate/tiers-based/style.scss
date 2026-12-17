@@ -4,13 +4,13 @@
 @use "../../../shared/sass/variables";
 
 @property --wpbnbd-fade-start {
-	syntax: "<length>";
+	syntax: "<length-percentage>";
 	inherits: false;
 	initial-value: 0;
 }
 
 @property --wpbnbd-fade-end {
-	syntax: "<length>";
+	syntax: "<length-percentage>";
 	inherits: false;
 	initial-value: 0;
 }
@@ -18,16 +18,16 @@
 @keyframes wpbnbd-tiers-fade {
 	0% {
 		--wpbnbd-fade-start: 0;
-		--wpbnbd-fade-end: 32px;
+		--wpbnbd-fade-end: min(32px, 10%);
 	}
 	8% {
-		--wpbnbd-fade-start: 32px;
+		--wpbnbd-fade-start: min(32px, 10%);
 	}
 	92% {
-		--wpbnbd-fade-end: 32px;
+		--wpbnbd-fade-end: min(32px, 10%);
 	}
 	100% {
-		--wpbnbd-fade-start: 32px;
+		--wpbnbd-fade-start: min(32px, 10%);
 		--wpbnbd-fade-end: 0;
 	}
 }
@@ -76,15 +76,12 @@
 					scroll-snap-type: x mandatory;
 					scroll-padding: 10%;
 					scrollbar-width: none;
-					&::-webkit-scrollbar {
-						display: none;
-					}
 					@supports ( animation-timeline: scroll() ) {
-						mask-image: linear-gradient(to right, transparent, currentcolor var(--wpbnbd-fade-start), currentcolor calc(100% - var(--wpbnbd-fade-end)), transparent);
+						mask-image: linear-gradient(to right, transparent, #000 var(--wpbnbd-fade-start), #000 calc(100% - var(--wpbnbd-fade-end)), transparent);
 						animation: wpbnbd-tiers-fade linear both;
 						animation-timeline: scroll( self inline );
 						&:dir( rtl ) {
-							mask-image: linear-gradient(to left, transparent, currentcolor var(--wpbnbd-fade-start), currentcolor calc(100% - var(--wpbnbd-fade-end)), transparent);
+							mask-image: linear-gradient(to left, transparent, #000 var(--wpbnbd-fade-start), #000 calc(100% - var(--wpbnbd-fade-end)), transparent);
 						}
 					}
 					&__dots {
@@ -93,11 +90,15 @@
 						margin-top: 1em;
 						list-style: none;
 						li {
+							box-sizing: content-box;
 							height: 8px;
 							width: 8px;
+							padding: 8px;
 							border-radius: 50%;
-							background: var(--newspack-ui-color-border, #{np-colors.$neutral-300});
-							margin: 0 4px;
+							background: var(--newspack-ui-color-border-control, #{np-colors.$neutral-500});
+							background-clip: content-box;
+							cursor: pointer;
+							margin: 0;
 							transition: background-color motion.$duration-color motion.$ease-color;
 							&.is-active {
 								background: var(--newspack-ui-color-mark, var(--wp--preset--color--accent, #{np-colors.$neutral-900}));

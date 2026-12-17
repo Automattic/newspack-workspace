@@ -51,11 +51,7 @@ export const setupSlider = ( parentEl: HTMLElement, configuration: Configuration
 		optionsOffsets = getOptionsOffsets();
 		optionsEl.scrollTo( optionsOffsets[ currentIndex ], 0 );
 	};
-	if ( typeof window.ResizeObserver === 'function' ) {
-		new window.ResizeObserver( remeasure ).observe( optionsEl );
-	} else {
-		window.addEventListener( 'resize', remeasure );
-	}
+	new window.ResizeObserver( remeasure ).observe( optionsEl );
 
 	const optionsDots = Array.from( optionsDotsEl.children ) as HTMLElement[];
 
