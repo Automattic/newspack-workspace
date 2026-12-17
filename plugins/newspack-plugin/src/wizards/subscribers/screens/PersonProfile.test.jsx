@@ -977,6 +977,15 @@ describe( 'a reader with nothing on file', () => {
 		expect( order.indexOf( document.querySelector( 'hr' ) ) ).toBeLessThan( order.indexOf( empty() ) );
 	} );
 
+	it( 'leaves donations out of the title on a site that does not track them', async () => {
+		window.newspackSubscribers = { tracksDonations: false };
+		await renderCards( reader( { isEmptyAccount: true } ) );
+		delete window.newspackSubscribers;
+
+		expect( empty() ).not.toBeInTheDocument();
+		expect( screen.getByRole( 'heading', { name: 'No subscriptions' } ) ).toBeInTheDocument();
+	} );
+
 	it( 'falls back to the display name without a first name', async () => {
 		await renderCards( reader( { isEmptyAccount: true } ) );
 

@@ -716,7 +716,8 @@ export default function PersonProfile() {
 
 	const support = supportBadge( subscriber.support );
 	const subscribed = subscribedDate( subscriber );
-	const lastDonation = false !== window.newspackSubscribers?.tracksDonations && lastDonationDate( subscriber );
+	const tracksDonations = false !== window.newspackSubscribers?.tracksDonations;
+	const lastDonation = tracksDonations && lastDonationDate( subscriber );
 	const metaItems = [
 		// translators: %s is a date.
 		subscriber.memberSince ? sprintf( __( 'Registered %s', 'newspack-plugin' ), fmtDate( subscriber.memberSince ) ) : '',
@@ -805,7 +806,11 @@ export default function PersonProfile() {
 				<Stack direction="column" align="center" className="newspack-subscribers__profile-empty">
 					<EmptyState.Root>
 						<EmptyState.Icon icon={ receipt } />
-						<EmptyState.Title>{ __( 'No subscriptions or donations', 'newspack-plugin' ) }</EmptyState.Title>
+						<EmptyState.Title>
+							{ tracksDonations
+								? __( 'No subscriptions or donations', 'newspack-plugin' )
+								: __( 'No subscriptions', 'newspack-plugin' ) }
+						</EmptyState.Title>
 						<EmptyState.Description>{ emptyDescription }</EmptyState.Description>
 						{ pointsToSearch && (
 							<EmptyState.Actions>
