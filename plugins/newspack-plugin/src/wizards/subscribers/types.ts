@@ -226,6 +226,8 @@ export interface Subscriber {
 	paymentMethods?: PaymentMethod[];
 	donations?: Donation[];
 	donationsMore?: boolean;
+	// Whether the account has nothing at all on file, including orders and memberships the profile doesn't list.
+	isEmptyAccount?: boolean;
 	// On an empty account only: the accounts with a live subscription it most likely duplicates.
 	likelyAccounts?: LikelyAccount[];
 	// Whether the current admin may change this reader's email from the profile.

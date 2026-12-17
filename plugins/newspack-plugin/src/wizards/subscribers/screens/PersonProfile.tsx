@@ -729,6 +729,21 @@ export default function PersonProfile() {
 	].filter( Boolean );
 	const likelyCount = ( subscriber.likelyAccounts || [] ).length;
 	const shortName = subscriber.firstName || subscriber.name || subscriber.email || '';
+	const pointsToSearch = 0 === likelyCount && !! subscriber.isEmptyAccount;
+	let emptyDescription: string = __( "This profile doesn't show every order or membership on the account.", 'newspack-plugin' );
+	if ( likelyCount > 0 ) {
+		emptyDescription = sprintf(
+			// translators: %s: the reader's first name, or their display name.
+			_n( 'If %s says they paid, check the account above.', 'If %s says they paid, check the accounts above.', likelyCount, 'newspack-plugin' ),
+			shortName
+		);
+	} else if ( pointsToSearch ) {
+		emptyDescription = sprintf(
+			// translators: %s: the reader's first name, or their display name.
+			__( "%s hasn't paid for anything on this site. If they say they did, the payment may be under another email.", 'newspack-plugin' ),
+			shortName
+		);
+	}
 
 	return (
 		<div className="newspack-subscribers__profile">
@@ -791,28 +806,8 @@ export default function PersonProfile() {
 					<EmptyState.Root>
 						<EmptyState.Icon icon={ receipt } />
 						<EmptyState.Title>{ __( 'No subscriptions or donations', 'newspack-plugin' ) }</EmptyState.Title>
-						<EmptyState.Description>
-							{ likelyCount > 0
-								? sprintf(
-										// translators: %s: the reader's first name, or their display name.
-										_n(
-											'If %s says they paid, check the account above.',
-											'If %s says they paid, check the accounts above.',
-											likelyCount,
-											'newspack-plugin'
-										),
-										shortName
-								  )
-								: sprintf(
-										// translators: %s: the reader's first name, or their display name.
-										__(
-											"%s hasn't paid for anything on this site. If they say they did, the payment may be under another email.",
-											'newspack-plugin'
-										),
-										shortName
-								  ) }
-						</EmptyState.Description>
-						{ 0 === likelyCount && (
+						<EmptyState.Description>{ emptyDescription }</EmptyState.Description>
+						{ pointsToSearch && (
 							<EmptyState.Actions>
 								<ButtonLink variant="minimal" href="#/">
 									{ __( 'Search Readers', 'newspack-plugin' ) }

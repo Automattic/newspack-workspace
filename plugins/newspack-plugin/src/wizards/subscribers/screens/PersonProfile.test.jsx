@@ -966,7 +966,7 @@ describe( 'a reader with nothing on file', () => {
 	} );
 
 	it( 'says the reader has paid for nothing, below the header rule, and offers the reader search', async () => {
-		await renderCards( reader( { firstName: 'Casey' } ) );
+		await renderCards( reader( { firstName: 'Casey', isEmptyAccount: true } ) );
 
 		expect( empty() ).toBeInTheDocument();
 		expect(
@@ -978,16 +978,25 @@ describe( 'a reader with nothing on file', () => {
 	} );
 
 	it( 'falls back to the display name without a first name', async () => {
-		await renderCards( reader() );
+		await renderCards( reader( { isEmptyAccount: true } ) );
 
 		expect( screen.getByText( /^Casey Reader hasn't paid for anything/ ) ).toBeInTheDocument();
+	} );
+
+	it( 'does not say the reader paid for nothing when the account has orders the profile does not list', async () => {
+		await renderCards( reader( { firstName: 'Casey', isEmptyAccount: false } ) );
+
+		expect( empty() ).toBeInTheDocument();
+		expect( screen.getByText( "This profile doesn't show every order or membership on the account." ) ).toBeInTheDocument();
+		expect( screen.queryByText( /hasn't paid for anything/ ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'link', { name: 'Search Readers' } ) ).not.toBeInTheDocument();
 	} );
 
 	it.each( [
 		[ 'account', likely.slice( 0, 1 ) ],
 		[ 'accounts', likely ],
 	] )( 'points to the likely %s instead of the search', async ( noun, likelyAccounts ) => {
-		await renderCards( reader( { firstName: 'Casey', likelyAccounts, canMerge: true } ) );
+		await renderCards( reader( { firstName: 'Casey', likelyAccounts, canMerge: true, isEmptyAccount: true } ) );
 
 		expect( empty() ).toBeInTheDocument();
 		expect( screen.getByText( `If Casey says they paid, check the ${ noun } above.` ) ).toBeInTheDocument();

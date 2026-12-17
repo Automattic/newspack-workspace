@@ -273,10 +273,30 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 
 		$profile = $this->call( 'GET', "/subscribers/$empty" )->get_data();
 
+		$this->assertTrue( $profile['isEmptyAccount'] );
 		$this->assertFalse( $profile['canMerge'] );
 		$this->assertSame( 'permission', $profile['mergeRefusalReason'] );
 		$this->assertFalse( $profile['canChangeEmail'] );
 		$this->assertArrayNotHasKey( 'billingPlans', $profile );
+	}
+
+	/**
+	 * A reader with an order the profile doesn't list, such as a one-off product,
+	 * is not an empty account, so the profile doesn't say they paid for nothing.
+	 */
+	public function test_profile_of_a_reader_with_an_order_is_not_an_empty_account() {
+		$buyer = $this->reader( 'order.buyer@example.test' );
+		wc_create_order(
+			[
+				'customer_id' => $buyer,
+				'status'      => 'completed',
+			]
+		);
+
+		$profile = $this->call( 'GET', "/subscribers/$buyer" )->get_data();
+
+		$this->assertFalse( $profile['isEmptyAccount'] );
+		$this->assertArrayNotHasKey( 'canMerge', $profile );
 	}
 
 	/**

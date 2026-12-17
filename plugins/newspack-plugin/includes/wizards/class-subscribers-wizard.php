@@ -1195,7 +1195,8 @@ class Subscribers_Wizard extends Wizard {
 		// An empty account is most often a duplicate a reader created by signing
 		// in with an email that isn't on their subscription account, so its
 		// profile names the accounts it most likely duplicates.
-		if ( Subscribers_Accounts::is_empty_account( $user ) ) {
+		$subscriber['isEmptyAccount'] = Subscribers_Accounts::is_empty_account( $user );
+		if ( $subscriber['isEmptyAccount'] ) {
 			$subscriber['likelyAccounts'] = Subscribers_Accounts::likely_accounts( $user );
 			$merge_refusal                = Subscribers_Accounts::delete_refusal_summary( $user );
 			$subscriber['canMerge']       = ! $merge_refusal;
