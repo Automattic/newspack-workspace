@@ -11,6 +11,17 @@
 class Newsletters_Renderer_Test extends WP_UnitTestCase {
 
 	/**
+	 * Start each test with an empty processed-links register.
+	 *
+	 * It is process-lifetime, and these tests read it as well as write it, so a link another
+	 * test tagged would make this one's first pass a second pass.
+	 */
+	public function set_up() {
+		parent::set_up();
+		Newspack_Newsletters_Renderer::reset_processed_links();
+	}
+
+	/**
 	 * Filter registered by register_dimension_presets(), removed on tear down.
 	 *
 	 * @var callable|null
@@ -1780,6 +1791,24 @@ class Newsletters_Renderer_Test extends WP_UnitTestCase {
 			'<mj-button',
 			$result,
 			'Output should contain mj-button element'
+		);
+	}
+
+	public function test_an_encoded_query_value_is_not_mistaken_for_a_tagged_link() {
+		Newspack_Newsletters_Renderer::reset_processed_links();
+
+		// A link whose query VALUE carries an encoded separator and `=`. Decoding every percent
+		// sequence to key it would spell the same string as the tagged form of the link below,
+		// and the register would skip this one and ship it untagged.
+		$encoded = 'https://example.com/?u=a%26utm_medium%3Demail';
+		$tagged  = Newspack_Newsletters_Renderer::process_links( '<a href="https://example.com/?u=a">x</a>' );
+		$this->assertStringContainsString( 'utm_medium=email', $tagged, 'The first link is tagged: ' . $tagged );
+
+		$out = Newspack_Newsletters_Renderer::process_links( '<a href="' . $encoded . '">x</a>' );
+		$this->assertStringContainsString(
+			'utm_medium=email',
+			str_replace( '%3Demail', '', $out ),
+			'A different link that spells like the tagged one is still tagged: ' . $out
 		);
 	}
 }

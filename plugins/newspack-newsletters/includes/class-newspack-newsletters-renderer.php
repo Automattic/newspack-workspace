@@ -484,34 +484,69 @@ final class Newspack_Newsletters_Renderer {
 	 * replace, and appends one while the first stands; anything that tags a link a third
 	 * time, such as another `newspack_newsletters_process_link` consumer, would bring it back.
 	 *
-	 * Entity separators are normalized repeatedly, since one pass over a nested form such as
-	 * `&amp;#038;` leaves another entity behind. Percent-encoding is then decoded once,
-	 * because a character a pass wrote raw can come back encoded: with click tracking on, the
-	 * first pass writes the ESP's `*|EMAIL|*` merge tag into the redirect address and the
-	 * second pass reads it as `*%7CEMAIL%7C*`. Keying on the written form let every
-	 * click-tracked ad link miss the register on any site with an ESP configured, which is
-	 * every site that sends. Two URLs this collapses together differ only in how a character
-	 * is spelled, so they address the same link.
+	 * Entity separators collapse at any nesting depth, since a nested form such as
+	 * `&amp;#038;` is one `&` followed by a run of entity bodies.
+	 *
+	 * Only the three characters this pipeline is known to re-encode are decoded, and each is
+	 * decoded because a pass writes it raw and a later pass reads it back encoded: with click
+	 * tracking on, the first pass writes the ESP's `*|EMAIL|*` merge tag into the redirect
+	 * address and the second pass reads it as `*%7CEMAIL%7C*`, which let every click-tracked
+	 * ad link miss the register on any site with an ESP configured, and `process_links()`
+	 * writes an apostrophe as `%27`. Decoding every percent sequence would reach further and
+	 * collapse the key space across structural boundaries: a link whose query value carries an
+	 * encoded `%26utm_campaign%3D…` would then key the same as a tagged link, and matching it
+	 * would skip a real link and ship it untagged. None of the three is a URL delimiter, so two
+	 * URLs this collapses together address the same link.
 	 *
 	 * @param string $url A link URL as it appears in the HTML.
 	 * @return string The URL with its separators and encodings in one form.
 	 */
 	private static function link_key( string $url ): string {
-		$previous = '';
+		$url = preg_replace( '/&(?:amp;|#0*38;|#[Xx]0*26;)+/', '&', $url ) ?? $url;
 
-		while ( $previous !== $url ) {
-			$previous = $url;
-			$url      = preg_replace( '/&(?:amp|#0*38|#[Xx]0*26);/', '&', $url ) ?? $url;
-		}
+		return str_ireplace( [ '%2A', '%7C', '%27' ], [ '*', '|', "'" ], $url );
+	}
 
-		return rawurldecode( $url );
+	/**
+	 * Clear the processed-links register and hand back what it held.
+	 *
+	 * The register is process-lifetime, and `link_key()` matches a link across encodings, so
+	 * without a reset a second newsletter rendered in the same request inherits the first
+	 * one's entries. A link the first newsletter tagged, pasted into the second as the editor
+	 * stores it (entity-separated and already carrying `utm_campaign`), then matches that
+	 * entry and ships crediting the wrong newsletter. One request rendering two newsletters
+	 * is ordinary: a bulk publish from the posts list sends each one's `transition_post_status`
+	 * in the same request.
+	 *
+	 * A render clears the register on the way in and puts back what it found on the way out,
+	 * so a nested render leaves the outer one's entries intact. Within one render the entries
+	 * stay shared, which is what lets the newsletter's pass skip the links an ad block's pass
+	 * already tagged.
+	 *
+	 * @return array The register's previous contents, to hand to `restore_processed_links()`.
+	 */
+	public static function reset_processed_links(): array {
+		$previous              = self::$processed_links;
+		self::$processed_links = [];
+
+		return $previous;
+	}
+
+	/**
+	 * Put back a register saved by `reset_processed_links()`.
+	 *
+	 * @param array $links The contents to restore.
+	 * @return void
+	 */
+	public static function restore_processed_links( array $links ): void {
+		self::$processed_links = $links;
 	}
 
 	/**
 	 * Append UTM param to links.
 	 *
-	 * @param string   $html Input HTML.
-	 * @param \WP_Post $post Optional post object.
+	 * @param string        $html Input HTML.
+	 * @param \WP_Post|null $post Optional post object.
 	 * @return string HTML with processed links.
 	 */
 	public static function process_links( $html, $post = null ) {
@@ -535,7 +570,7 @@ final class Newspack_Newsletters_Renderer {
 		}
 		foreach ( $urls as $index => $url ) {
 			/** Skip if link was already processed. */
-			if ( ! empty( self::$processed_links[ self::link_key( $url ) ] ) ) {
+			if ( ! empty( self::$processed_links[ self::link_key( (string) $url ) ] ) ) {
 				continue;
 			}
 			/** Link href content can be invalid (placeholder) so we must skip it. */
@@ -553,7 +588,9 @@ final class Newspack_Newsletters_Renderer {
 				$post
 			);
 
-			self::$processed_links[ self::link_key( $url_with_params ) ] = true;
+			// `newspack_newsletters_process_link` is a public filter, so cast: a callback that
+			// returns null would fatal a send mid-render.
+			self::$processed_links[ self::link_key( (string) $url_with_params ) ] = true;
 
 			$html = str_replace( $href_params[ $index ], 'href="' . $url_with_params . '"', $html );
 		}
@@ -2156,6 +2193,7 @@ final class Newspack_Newsletters_Renderer {
 	 */
 	public static function render_post_to_mjml( $post ) {
 		self::$rendering_refs = [];
+		self::reset_processed_links();
 		self::$newsletter_id  = $post->ID;
 		self::$color_palette = json_decode( get_option( Newspack_Newsletters::NEWSPACK_NEWSLETTERS_PALETTE_META, false ), true );
 		self::$font_header   = get_post_meta( $post->ID, 'font_header', true );

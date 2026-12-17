@@ -163,6 +163,10 @@ class Renderer_Controller {
 		// reads Newspack_Newsletters_Renderer::$newsletter_id when proxying ad links.
 		$previous_newsletter_id                        = \Newspack_Newsletters_Renderer::$newsletter_id;
 		\Newspack_Newsletters_Renderer::$newsletter_id = $post->ID;
+		// Start this render with an empty processed-links register, so a newsletter cannot
+		// inherit a link another newsletter tagged earlier in the same request. Saved and put
+		// back below, which keeps a nested render from discarding the outer one's entries.
+		$previous_processed_links = \Newspack_Newsletters_Renderer::reset_processed_links();
 		try {
 			$container = \Automattic\WooCommerce\EmailEditor\Email_Editor_Container::container();
 			$renderer  = $container->get( \Automattic\WooCommerce\EmailEditor\Engine\Renderer\Renderer::class );
@@ -187,6 +191,7 @@ class Renderer_Controller {
 			\Newspack_Newsletters_Logger::log( 'Email editor: WC render failed — ' . $e->getMessage() );
 			return '';
 		} finally {
+			\Newspack_Newsletters_Renderer::restore_processed_links( $previous_processed_links );
 			self::$rendering_post                          = $previous;
 			\Newspack_Newsletters_Renderer::$newsletter_id = $previous_newsletter_id;
 			remove_filter( 'the_content', $inject_content, 0 );

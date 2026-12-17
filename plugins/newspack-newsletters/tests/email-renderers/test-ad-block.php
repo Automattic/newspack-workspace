@@ -35,6 +35,9 @@ class Test_Ad_Block extends WP_UnitTestCase {
 		// that other test files set and never clear, and the campaign name a link carries
 		// depends on it, so leaving it as found makes these assertions depend on run order.
 		\Newspack_Newsletters::set_service_provider( '' );
+		// Same for the processed-links register, which these tests read as well as write: a
+		// link another test tagged would make this one's first pass a second pass.
+		\Newspack_Newsletters_Renderer::reset_processed_links();
 	}
 
 	/**
@@ -329,6 +332,11 @@ class Test_Ad_Block extends WP_UnitTestCase {
 			substr_count( $href, 'utm_campaign=' ),
 			'The redirect address itself carries no campaign: ' . $href
 		);
+		$this->assertSame(
+			1,
+			substr_count( $href, 'utm_campaign%3D' ),
+			'The ad tagged its own link exactly once, inside the redirect: ' . $href
+		);
 	}
 
 	/**
@@ -352,6 +360,11 @@ class Test_Ad_Block extends WP_UnitTestCase {
 			0,
 			substr_count( $href, 'utm_campaign=' ),
 			'The redirect address itself carries no campaign: ' . $href
+		);
+		$this->assertSame(
+			1,
+			substr_count( $href, 'utm_campaign%3D' ),
+			'The ad tagged its own link exactly once, inside the redirect: ' . $href
 		);
 		$this->assertStringNotContainsString(
 			rawurlencode( self::NEWSLETTER_TITLE ),
@@ -437,5 +450,80 @@ class Test_Ad_Block extends WP_UnitTestCase {
 			substr_count( $html, 'CYCLE AD MARKER' ),
 			'Expected the self-referencing ad to render its content exactly once.'
 		);
+	}
+
+	/**
+	 * A newsletter does not inherit a link another newsletter tagged earlier in the request.
+	 *
+	 * The processed-links register is process-lifetime and matches a link across encodings, so
+	 * without a per-render reset the second newsletter's pasted, already-tagged link matches
+	 * the first newsletter's entry, is skipped, and ships crediting the wrong newsletter.
+	 *
+	 * The titles are single words on purpose: `add_query_arg()` writes a space in a campaign
+	 * name as `+` where the editor's stored href has `%20`, so a multi-word title misses the
+	 * register for that reason instead and would pass whether or not the reset is there.
+	 */
+	public function test_a_newsletter_does_not_inherit_another_newsletters_tagged_link() {
+		$shared_link = 'https://example.com/shared/';
+
+		$first = $this->render_tagged_newsletter( 'Alpha', $this->link_block( $shared_link ) );
+		$this->assertStringContainsString( 'utm_campaign=Alpha', $first, 'The first newsletter tags its link: ' . $first );
+
+		// The editor stores a pasted, already-tagged href with entity separators.
+		$pasted = $shared_link . '?utm_medium=email&amp;amp;utm_campaign=Alpha';
+		$second = $this->render_tagged_newsletter( 'Beta', $this->link_block( $pasted ) );
+		$href   = $this->shared_link_href( $second, $shared_link );
+
+		$this->assertStringContainsString(
+			'utm_campaign=Beta',
+			$href,
+			'The second newsletter tags its own link, with no trace of the first: ' . $href
+		);
+	}
+
+	/**
+	 * Paragraph block markup wrapping one link.
+	 *
+	 * @param string $href The link address.
+	 * @return string Block markup.
+	 */
+	private function link_block( string $href ): string {
+		return '<!-- wp:paragraph --><p><a href="' . $href . '">read</a></p><!-- /wp:paragraph -->';
+	}
+
+	/**
+	 * The href of the one link in the rendered email pointing at a given address.
+	 *
+	 * Read from the link itself, so an unrelated campaign elsewhere in the email cannot
+	 * answer for this one.
+	 *
+	 * @param string $html    Rendered email HTML.
+	 * @param string $address The address the link points at.
+	 * @return string The href, or '' when no link matches.
+	 */
+	private function shared_link_href( string $html, string $address ): string {
+		preg_match( '/href="(' . preg_quote( $address, '/' ) . '[^"]*)"/', $html, $matches );
+
+		return $matches[1] ?? '';
+	}
+
+	/**
+	 * Render a newsletter with a given title, so two renders can be told apart by campaign.
+	 *
+	 * @param string $title   Newsletter title, which becomes the campaign name.
+	 * @param string $content Block markup for the newsletter body.
+	 * @return string Rendered email HTML.
+	 */
+	private function render_tagged_newsletter( string $title, string $content ): string {
+		$post_id = self::factory()->post->create(
+			[
+				'post_type'    => \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+				'post_status'  => 'draft',
+				'post_title'   => $title,
+				'post_content' => $content,
+			]
+		);
+
+		return Renderer_Controller::render_wc( get_post( $post_id ) );
 	}
 }
