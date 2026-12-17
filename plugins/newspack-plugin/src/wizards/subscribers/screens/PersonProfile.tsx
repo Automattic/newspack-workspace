@@ -754,7 +754,7 @@ export default function PersonProfile() {
 	} else if ( 'subscriptions' === subscriber.historyReason ) {
 		emptyDescription = sprintf(
 			// translators: %s: the reader's first name, or their display name.
-			__( '%s has a subscription someone else pays for, like a gift or a group plan.', 'newspack-plugin' ),
+			__( "%s's access comes from a subscription this profile doesn't list, like a gift or a group plan.", 'newspack-plugin' ),
 			shortName
 		);
 	} else if ( 'memberships' === subscriber.historyReason ) {

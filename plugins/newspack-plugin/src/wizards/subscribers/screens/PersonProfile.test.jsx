@@ -1011,7 +1011,7 @@ describe( 'a reader with nothing on file', () => {
 	} );
 
 	it.each( [
-		[ 'subscriptions', 'Casey has a subscription someone else pays for, like a gift or a group plan.' ],
+		[ 'subscriptions', "Casey's access comes from a subscription this profile doesn't list, like a gift or a group plan." ],
 		[ 'memberships', 'Casey has a membership added without an order.' ],
 		[ 'network', 'Casey has a subscription on another site in the network.' ],
 		[ 'staff', 'This is a staff account.' ],
@@ -1023,7 +1023,7 @@ describe( 'a reader with nothing on file', () => {
 		expect( empty() ).toBeInTheDocument();
 		expect( screen.getByText( line ) ).toBeInTheDocument();
 		expect( screen.queryByRole( 'link', { name: 'View Orders' } ) ).not.toBeInTheDocument();
-		expect( screen.queryByText( /hasn't paid for anything|this profile doesn't list/ ) ).not.toBeInTheDocument();
+		expect( screen.queryByText( /hasn't paid for anything|has orders this profile doesn't list/ ) ).not.toBeInTheDocument();
 	} );
 
 	it.each( [
