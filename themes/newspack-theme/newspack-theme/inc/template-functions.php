@@ -935,3 +935,22 @@ function newspack_corrections_per_page( $query ) { // phpcs:ignore WordPressVIPM
 	return $query;
 }
 add_filter( 'pre_get_posts', 'newspack_corrections_per_page' );
+
+/**
+ * Get a post's custom featured image caption.
+ *
+ * Returns the caption only when the per-post override is enabled. The
+ * "Include image credit" toggle is not applied here: single posts apply it
+ * themselves, and archives follow the Customizer's credit setting.
+ *
+ * @param int $post_id Post ID.
+ * @return string The custom caption, or an empty string when there is none.
+ */
+function newspack_get_featured_image_custom_caption( $post_id ) {
+	if ( ! $post_id || ! get_post_meta( $post_id, 'newspack_post_featured_image_caption_enabled', true ) ) {
+		return '';
+	}
+
+	// Trim so a whitespace-only caption counts as blank and falls through to the defaults, matching the editor's check.
+	return trim( (string) get_post_meta( $post_id, 'newspack_post_featured_image_caption', true ) );
+}

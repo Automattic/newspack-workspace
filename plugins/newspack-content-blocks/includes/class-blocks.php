@@ -1507,16 +1507,29 @@ class Blocks {
 	 * @param int  $attachment_id Attachment ID of the image.
 	 * @param bool $include_caption Whether to include the caption.
 	 * @param bool $include_credit Whether to include the credit.
+	 * @param int  $post_id ID of the post the image is featured on, if any.
 	 *
 	 * @return string
 	 */
-	public static function get_image_caption( $attachment_id = null, $include_caption = true, $include_credit = false ) {
+	public static function get_image_caption( $attachment_id = null, $include_caption = true, $include_credit = false, $post_id = null ) {
 		if ( ! $attachment_id || ( ! $include_caption && ! $include_credit ) ) {
 			return '';
 		}
 
-		$caption = $include_caption ? wp_get_attachment_caption( $attachment_id ) : '';
-		$credit  = '';
+		$caption = '';
+		if ( $include_caption ) {
+			// A post's own featured image caption replaces the Media Library caption. Its
+			// "Include image credit" toggle is not applied: the block's credit setting decides.
+			// Filtered here because the editor preview prints this value as HTML, and under a
+			// theme that doesn't register the field, nothing filters it when it is saved.
+			if ( $post_id && get_post_meta( $post_id, 'newspack_post_featured_image_caption_enabled', true ) ) {
+				$caption = trim( wp_kses_post( (string) get_post_meta( $post_id, 'newspack_post_featured_image_caption', true ) ) );
+			}
+			if ( '' === $caption ) {
+				$caption = wp_get_attachment_caption( $attachment_id );
+			}
+		}
+		$credit = '';
 
 		if ( $include_credit && method_exists( 'Newspack\Newspack_Image_Credits', 'get_media_credit_string' ) ) {
 			$credit = \Newspack\Newspack_Image_Credits::get_media_credit_string( $attachment_id );

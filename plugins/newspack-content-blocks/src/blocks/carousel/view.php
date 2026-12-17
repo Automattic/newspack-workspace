@@ -224,7 +224,7 @@ function render( $attributes ) {
 								);
 							endif;
 							if ( $show_caption || $show_credit ) :
-								$full_caption = Blocks::get_image_caption( get_post_thumbnail_id(), $show_caption, $show_credit );
+								$full_caption = Blocks::get_image_caption( get_post_thumbnail_id(), $show_caption, $show_credit, get_the_ID() );
 								if ( $full_caption ) :
 									?>
 									<div class="entry-caption">
