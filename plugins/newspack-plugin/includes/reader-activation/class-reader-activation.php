@@ -2437,7 +2437,6 @@ final class Reader_Activation {
 				if ( Sign_In_Page::is_active() && My_Account_Sign_In_Redirect::is_account_page_request() ) {
 					$payload['redirect_to'] = '' !== $page_return_url ? $page_return_url : My_Account::get_endpoint_url();
 				} elseif ( function_exists( 'is_account_page' ) && is_account_page() ) {
-					// If we are on the my account page, add a redirect to the site's home page.
 					$payload['redirect_to'] = \home_url();
 				}
 
