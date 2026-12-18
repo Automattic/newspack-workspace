@@ -5,6 +5,10 @@
  * @package Newspack_Popups
  */
 
+// Stand-ins for the cross-plugin classes the login handler calls.
+require_once __DIR__ . '/mocks/class-reader-data.php';
+require_once __DIR__ . '/mocks/class-newspack-newsletters-subscription.php';
+
 /**
  * Test the Mailchimp donor merge field checks.
  */
@@ -138,5 +142,30 @@ class SegmentationDonorCheckTest extends WP_UnitTestCase {
 
 		self::assertFalse( Newspack_Popups_Segmentation::merge_fields_indicate_donor( $merge_fields, '' ) );
 		self::assertFalse( Newspack_Popups_Segmentation::merge_fields_indicate_donor( $merge_fields, 'DONAT, ' ) );
+	}
+
+	/**
+	 * At login, a reader is marked as a donor from the merge fields that the
+	 * Newsletters contact lookup returns. A reader with no contact is left alone.
+	 */
+	public function test_login_marks_donor_from_newsletters_contact() {
+		update_option( 'newspack_popups_mc_donor_merge_field', 'DONAT' );
+		\Newspack\Reader_Data::$donor_ids           = [];
+		Newspack_Newsletters_Subscription::$contacts = [
+			'donor+news@example.com' => [ 'metadata_by_list' => [ 'list1' => [ 'DONATED' => 'yes' ] ] ],
+			'reader@example.com'     => [ 'metadata_by_list' => [ 'list1' => [ 'DONATED' => 'no' ] ] ],
+		];
+
+		foreach ( [ 'donor+news@example.com', 'reader@example.com', 'no-contact@example.com' ] as $index => $email ) {
+			Newspack_Popups_Segmentation::reader_logged_in(
+				time(),
+				[
+					'user_id' => $index + 1,
+					'email'   => $email,
+				]
+			);
+		}
+
+		self::assertSame( [ 1 ], \Newspack\Reader_Data::$donor_ids );
 	}
 }

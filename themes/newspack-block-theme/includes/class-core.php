@@ -92,14 +92,31 @@ final class Core {
 			return;
 		}
 		// Enqueue editor JavaScript.
-		wp_enqueue_script( 'editor-script', get_parent_theme_file_uri( 'dist/editor.js' ), array( 'wp-blocks', 'wp-dom' ), wp_get_theme( get_template() )->get( 'Version' ), true );
+		$asset = self::get_editor_asset();
+		wp_enqueue_script( 'editor-script', get_parent_theme_file_uri( 'dist/editor.js' ), array_values( array_unique( array_merge( [ 'wp-blocks', 'wp-dom' ], $asset['dependencies'] ) ) ), $asset['version'], true );
+		wp_set_script_translations( 'editor-script', 'newspack-block-theme' );
+	}
+
+	/**
+	 * The dependencies and version webpack wrote for the editor bundle.
+	 *
+	 * @return array The asset data. Without a build, no dependencies and the theme's version.
+	 */
+	private static function get_editor_asset() {
+		$file  = get_parent_theme_file_path( 'dist/editor.asset.php' );
+		$asset = is_readable( $file ) ? require $file : [];
+
+		return [
+			'dependencies' => $asset['dependencies'] ?? [],
+			'version'      => $asset['version'] ?? wp_get_theme( get_template() )->get( 'Version' ),
+		];
 	}
 
 	/**
 	 * Enqueue styles for the editor interface, outside the canvas.
 	 */
 	public static function enqueue_block_editor_assets() {
-		$asset = require get_parent_theme_file_path( 'dist/editor.asset.php' );
+		$asset = self::get_editor_asset();
 		wp_enqueue_style( 'newspack-block-theme-editor', get_parent_theme_file_uri( 'dist/editor.css' ), [], $asset['version'] );
 	}
 

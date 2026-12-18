@@ -40,10 +40,10 @@ final class Subscribers_Filters {
 
 	/**
 	 * Memo, for this instance's life, of the subscriptions other network sites manage, as
-	 * { user_id, plan_label, site_name, status, raw_status } rows with the status already
+	 * { user_id, plan_label, has_plan_name, site_name, status, raw_status } rows with the status already
 	 * mapped. Null until resolved. See network_subscription_index().
 	 *
-	 * @var array<int,array{user_id:int,plan_label:string,site_name:string,status:string,raw_status:string}>|null
+	 * @var array<int,array{user_id:int,plan_label:string,has_plan_name:bool,site_name:string,status:string,raw_status:string}>|null
 	 */
 	private ?array $network_index_cache = null;
 
@@ -594,7 +594,7 @@ final class Subscribers_Filters {
 	 * Read once per instance. The wizard builds a new instance with each request's
 	 * caches, so that is once per request.
 	 *
-	 * @return array<int,array{user_id:int,plan_label:string,site_name:string,status:string,raw_status:string}>
+	 * @return array<int,array{user_id:int,plan_label:string,has_plan_name:bool,site_name:string,status:string,raw_status:string}>
 	 */
 	public function network_subscription_index(): array {
 		if ( null !== $this->network_index_cache ) {
@@ -620,11 +620,12 @@ final class Subscribers_Filters {
 				continue;
 			}
 			$index[] = [
-				'user_id'    => (int) $user_id,
-				'plan_label' => $network['plan_label'],
-				'site_name'  => $network['site_name'],
-				'status'     => self::map_subscription_status( $network['status'] ),
-				'raw_status' => $network['status'],
+				'user_id'       => (int) $user_id,
+				'plan_label'    => $network['plan_label'],
+				'has_plan_name' => $network['has_plan_name'],
+				'site_name'     => $network['site_name'],
+				'status'        => self::map_subscription_status( $network['status'] ),
+				'raw_status'    => $network['status'],
 			];
 		}
 
@@ -647,7 +648,7 @@ final class Subscribers_Filters {
 	 *
 	 * @param mixed $record One record from the network filters.
 	 *
-	 * @return array{id:int,status:string,plan_name:string,plan_label:string,site_name:string,site_url:string,edit_url:string}|null
+	 * @return array{id:int,status:string,plan_name:string,plan_label:string,has_plan_name:bool,site_name:string,site_url:string,edit_url:string}|null
 	 *         The record with its raw `status`, or null when it does not fit the shape.
 	 */
 	public static function normalize_network_record( $record ): ?array {
@@ -668,17 +669,18 @@ final class Subscribers_Filters {
 		if ( ! is_string( $status ) || '' === $status || in_array( $status, Subscribers_Wizard::UNLISTED_STATUSES, true ) ) {
 			return null;
 		}
-		$plan      = isset( $record['plan'] ) && is_string( $record['plan'] ) ? $record['plan'] : '';
+		$plan      = isset( $record['plan'] ) && is_string( $record['plan'] ) ? trim( $record['plan'] ) : '';
 		$plan_name = self::network_plan_name( $plan, (int) $id );
 
 		return [
-			'id'         => (int) $id,
-			'status'     => $status,
-			'plan_name'  => $plan_name,
-			'plan_label' => self::network_plan_label( $plan_name, $site_name ),
-			'site_name'  => $site_name,
-			'site_url'   => isset( $record['site_url'] ) && is_string( $record['site_url'] ) ? $record['site_url'] : '',
-			'edit_url'   => isset( $record['edit_url'] ) && is_string( $record['edit_url'] ) ? $record['edit_url'] : '',
+			'id'            => (int) $id,
+			'status'        => $status,
+			'plan_name'     => $plan_name,
+			'plan_label'    => self::network_plan_label( $plan_name, $site_name ),
+			'has_plan_name' => '' !== $plan,
+			'site_name'     => $site_name,
+			'site_url'      => isset( $record['site_url'] ) && is_string( $record['site_url'] ) ? $record['site_url'] : '',
+			'edit_url'      => isset( $record['edit_url'] ) && is_string( $record['edit_url'] ) ? $record['edit_url'] : '',
 		];
 	}
 

@@ -592,6 +592,8 @@ class Subscribers_Wizard extends Wizard {
 	 * because the alternative, deriving the list from the subscriptions themselves,
 	 * means scanning every subscription on the site on each load of the list.
 	 * Tracked as a follow-up rather than solved here.
+	 * A subscription on another network site with no known product name is left out
+	 * on purpose: its label is the ID of one subscription, not a plan.
 	 * Donation products are left out when WooCommerce takes the donations: those
 	 * subscriptions show in the Donation column instead.
 	 *
@@ -613,7 +615,9 @@ class Subscribers_Wizard extends Wizard {
 		// The unique below folds the many holders of one plan into one option.
 		$sites = [];
 		foreach ( $this->filters()->network_subscription_index() as $network_row ) {
-			$names[] = $network_row['plan_label'];
+			if ( $network_row['has_plan_name'] ) {
+				$names[] = $network_row['plan_label'];
+			}
 			$sites[] = $network_row['site_name'];
 		}
 
@@ -1650,6 +1654,7 @@ class Subscribers_Wizard extends Wizard {
 			$donations                    = $this->one_time_donations( $user_id, $owned_subscriptions );
 			$subscriber['donations']     = $donations['items'];
 			$subscriber['donationsMore'] = $donations['more'];
+			$subscriber['integrations']  = Subscribers_Integrations::for_user( $user_id );
 
 			/**
 			 * The Newspack Network site a reader first signed up on, when it isn't

@@ -27,6 +27,13 @@ class Colors {
 	const PREFIX = 'block_theme_palette_';
 
 	/**
+	 * The main site's global styles settings on a brand's pages, from before the brand's colors were merged in.
+	 *
+	 * @var array|null
+	 */
+	private static $main_settings;
+
+	/**
 	 * Initializes.
 	 */
 	public static function init() {
@@ -180,8 +187,9 @@ class Colors {
 		if ( ! $brand ) {
 			return $data;
 		}
-		$raw     = $data->get_data();
-		$palette = self::brand_palette( $brand, self::site_palette( $raw['settings']['color']['palette'] ?? [] ) );
+		self::$main_settings = $data->get_data()['settings'] ?? [];
+
+		$palette = self::brand_palette( $brand, self::site_palette( self::$main_settings['color']['palette'] ?? [] ) );
 		if ( ! $palette ) {
 			return $data;
 		}
@@ -194,12 +202,26 @@ class Colors {
 	}
 
 	/**
+	 * The main site's global styles settings, which a brand's pages otherwise only have with the brand's colors.
+	 *
+	 * @return array
+	 */
+	public static function get_main_settings() {
+		// Reading them runs filter_user_theme_json(), unless they are cached, in which case it ran already.
+		$settings = \WP_Theme_JSON_Resolver::get_user_data()->get_raw_data()['settings'] ?? [];
+		return Block_Theme::current_brand() ? ( self::$main_settings ?? $settings ) : $settings;
+	}
+
+	/**
 	 * Anything that read global styles before the brand was known (on `wp`) has the main
 	 * site's colors cached.
 	 */
 	public static function clean_theme_json_cache() {
 		if ( Block_Theme::current_brand() ) {
 			wp_clean_theme_json_cache();
+			if ( method_exists( '\Newspack\Newspack_UI_Theme_Style', 'reset_cache' ) ) {
+				\Newspack\Newspack_UI_Theme_Style::reset_cache();
+			}
 		}
 	}
 }

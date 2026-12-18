@@ -782,7 +782,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 * @return string[]
 	 */
 	private function content_images( string $html ): array {
-		preg_match_all( '/<img\b(?![^>]*\bclass="[^"]*custom-logo)[^>]*max-width: 100%[^>]*>/i', $html, $tags );
+		preg_match_all( '/<img\b(?![^>]*\bclass="[^"]*custom-logo)[^>]*max-width: \d+(?:%|px)[^>]*>/i', $html, $tags );
 
 		return $tags[0];
 	}

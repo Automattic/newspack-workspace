@@ -169,7 +169,8 @@
 		left: 0;
 		height: 10em;
 		width: 100%;
-		background: linear-gradient(180deg, color-mix(in oklab, var(--newspack-ui-color-surface, #fff) 0%, transparent) 14%, var(--newspack-ui-color-surface, #fff) 76%);
+		--newspack-content-gate-fade: var(--wp--preset--color--base, var(--newspack-ui-color-surface, Canvas));
+		background: linear-gradient(180deg, color-mix(in oklab, var(--newspack-content-gate-fade) 0%, transparent) 14%, var(--newspack-content-gate-fade) 76%);
 		z-index: 1;
 	}
 }

@@ -1,12 +1,12 @@
 <?php // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals, WordPress.WP.GlobalVariablesOverride
 /**
- * Coexistence with the newspack-blocks plugin and newspack-plugin's bundled copy.
+ * Coexistence with newspack-plugin's bundled copy of the other newspack-blocks blocks.
  *
  * @package Newspack_Content_Blocks
  */
 
 /**
- * Coexistence tests. Each loads other plugins' files, so each runs in its own process.
+ * Coexistence tests. They load newspack-plugin's files, so each runs in its own process.
  */
 class Newspack_Content_Blocks_Test_Coexistence extends WP_UnitTestCase {
 	const OWN_BLOCKS = [ 'newspack-blocks/homepage-articles', 'newspack-blocks/carousel' ];
@@ -37,33 +37,6 @@ class Newspack_Content_Blocks_Test_Coexistence extends WP_UnitTestCase {
 		);
 		sort( $names );
 		return array_values( $names );
-	}
-
-	/**
-	 * The newspack-blocks plugin's main file loads after this plugin and after `init`
-	 * (the request that activates it). It must not register anything a second time.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
-	 */
-	public function test_no_duplicate_block_registration_when_legacy_loads_late() {
-		$this->assertTrue( did_action( 'init' ) > 0, 'init has fired before the legacy plugin loads.' );
-		$before = $this->registered_newspack_blocks();
-		$own = array_values( array_intersect( $before, self::OWN_BLOCKS ) );
-		sort( $own );
-		$this->assertSame( [ 'newspack-blocks/carousel', 'newspack-blocks/homepage-articles' ], $own );
-
-		require_once dirname( __DIR__, 2 ) . '/newspack-blocks/newspack-blocks.php';
-
-		// Loading it late must not fatal on duplicate symbols; init has already fired, so
-		// it registers no blocks of its own on this request.
-		$this->assertSame( $before, $this->registered_newspack_blocks() );
-
-		// Routes registered by both sides must coexist without notices.
-		do_action( 'rest_api_init' ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores
-		$routes = rest_get_server()->get_routes();
-		$this->assertArrayHasKey( '/newspack-blocks/v1/articles', $routes );
-		$this->assertArrayHasKey( '/newspack-content-blocks/v1/authors', $routes );
 	}
 
 	/**
