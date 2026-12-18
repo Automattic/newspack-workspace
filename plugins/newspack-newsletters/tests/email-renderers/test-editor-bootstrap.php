@@ -131,6 +131,66 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 		);
 	}
 
+
+	/**
+	 * The corrections paint both elements a gate layout uses as a button.
+	 *
+	 * Core's button element is `.wp-element-button, .wp-block-button__link`, and a
+	 * gate layout uses both halves: the stock `wp:button` puts `wp-element-button`
+	 * on its anchor, while `newspack-blocks/checkout-button` renders a `<button>`
+	 * carrying `wp-block-button__link` alone. Naming only the first shipped a
+	 * checkout button with no styling at all, because the wrapper rule takes away
+	 * the paint the renderer put on `.wp-block-button`. Review caught it on a site
+	 * whose paywall had a checkout button; the fixture it was built against had
+	 * none, so nothing here failed.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_the_corrections_reach_the_checkout_buttons_element() {
+		require_once __DIR__ . '/../mocks/class-content-gate.php';
+
+		$spliced = Editor_Bootstrap::add_gate_assets( '<html><head></head><body>Newsletter</body></html>' );
+
+		$start = strpos( $spliced, '<style id="newspack-newsletters-canvas-gate-corrections">' );
+		$this->assertNotFalse( $start, 'the corrections are in the document' );
+		$corrections = substr( $spliced, $start, strpos( $spliced, '</style>', $start ) - $start );
+
+		$this->assertStringContainsString(
+			'.wp-block-button__link',
+			$corrections,
+			"the checkout button's element is painted; it carries no wp-element-button class"
+		);
+		$this->assertStringContainsString(
+			'.wp-element-button',
+			$corrections,
+			"the stock button's anchor is painted"
+		);
+
+		// The wrapper reset is what makes the line above load-bearing: it strips the
+		// renderer's paint off `.wp-block-button`, so anything the rules miss is left
+		// with the browser's default button chrome.
+		$this->assertStringContainsString(
+			'.newspack-content-gate__gate .wp-block-button{',
+			$corrections,
+			'the wrapper is still reset, which is why both halves have to be named'
+		);
+
+		// The checkout button picks no color of its own, so it reads the site's. The
+		// sign-in button beside it picks one, and keeps it through a preset class the
+		// canvas would otherwise be missing.
+		$this->assertMatchesRegularExpression(
+			'/\.wp-element-button,[^{]*\.wp-block-button__link\{[^}]*background-color:/',
+			$corrections,
+			"the button rule carries a background, or the checkout button renders as the browser's own"
+		);
+		$this->assertMatchesRegularExpression(
+			'/\.newspack-content-gate__gate \.has-[a-z0-9-]+-background-color\{[^}]*!important/',
+			$corrections,
+			'the preset color classes are present and important, so a layout keeps the color it picked'
+		);
+	}
+
 	/**
 	 * The gate's stylesheets and scripts come from newspack-plugin, which this
 	 * plugin works without and which this suite runs without. So on the request

@@ -493,10 +493,11 @@ class Editor_Bootstrap {
 	 * paint off the wrapper settles both: the anchor then inherits the gate's own
 	 * text color.
 	 *
-	 * The colors stay with the block. A gate layout says what its buttons look
-	 * like, and the stock paywall's sign-in button is deliberately the inverse of
-	 * the checkout button above it, so a rule here that set a background would
-	 * make the two the same button.
+	 * A layout's own colors win. The stock paywall's sign-in button is deliberately
+	 * the inverse of the checkout button above it, so the site's button color is
+	 * laid down under both the preset color classes and the renderer's inline
+	 * styles, and a button that picked a color keeps it. One that picked none, like
+	 * the checkout button, is the primary call to action and takes the site's.
 	 *
 	 * `!important` throughout, because the renderer has already inlined those
 	 * styles onto the elements by the time this is spliced in, and an inline
@@ -515,20 +516,50 @@ class Editor_Bootstrap {
 			. 'color:inherit !important;'
 			. 'padding:0 !important}';
 
-		// The site's own button styles, on the element that is the button here. They
+		// Both halves of core's button element selector, scoped to the gate. A gate
+		// layout holds two kinds of button: the stock `wp:button`, whose anchor carries
+		// `wp-element-button`, and `newspack-blocks/checkout-button`, which renders a
+		// `<button>` carrying `wp-block-button__link` alone. Naming only the first left
+		// the checkout button with no styles at all, since the wrapper rule above takes
+		// away the paint the renderer put there.
+		$button_selector = '.newspack-content-gate__gate .wp-element-button,'
+			. '.newspack-content-gate__gate .wp-block-button__link';
+
+		// The preset color classes, which the canvas has none of. On a page these come
+		// from the global stylesheet and carry `!important`, which is what lets a block
+		// that picked a color out of the palette outrank the button rule below. Without
+		// them that rule would repaint a button whose color the layout had chosen.
+		$palette = \wp_get_global_settings( [ 'color', 'palette' ] );
+		$palette = $palette['theme'] ?? ( $palette['default'] ?? [] );
+		foreach ( is_array( $palette ) ? $palette : [] as $color ) {
+			if ( empty( $color['slug'] ) ) {
+				continue;
+			}
+			$slug = \sanitize_html_class( $color['slug'] );
+			$var  = 'var(--wp--preset--color--' . $slug . ')';
+			$css .= '.newspack-content-gate__gate .has-' . $slug . '-color{color:' . $var . ' !important}'
+				. '.newspack-content-gate__gate .has-' . $slug . '-background-color{background-color:' . $var . ' !important}'
+				. '.newspack-content-gate__gate .has-' . $slug . '-border-color{border-color:' . $var . ' !important}';
+		}
+
+		// The site's own button styles, on the elements that are the button here. They
 		// read the `--wp--*` variables that get_global_style_variables() stages, so a
-		// publisher's own button shape arrives with them.
+		// publisher's own button shape arrives with them. The colors come too: a gate
+		// layout's checkout button sets none of its own and is the primary call to
+		// action, so without them it falls back to the browser's grey default. A button
+		// that does pick its colors keeps them, through the preset classes above or the
+		// inline styles the renderer writes, both of which outrank this rule.
 		$button = \wp_get_global_styles( [ 'elements', 'button' ] );
 		$button = is_array( $button ) ? $button : [];
-		unset( $button['color'], $button[':hover'], $button[':focus'], $button[':active'], $button[':visited'] );
+		unset( $button[':hover'], $button[':focus'], $button[':active'], $button[':visited'] );
 		if ( ! empty( $button ) ) {
-			$generated = \wp_style_engine_get_styles( $button, [ 'selector' => '.newspack-content-gate__gate .wp-element-button' ] );
+			$generated = \wp_style_engine_get_styles( $button, [ 'selector' => $button_selector ] );
 			$css      .= (string) ( $generated['css'] ?? '' );
 		}
 
 		// The renderer underlines the anchor, which on a page is a button and carries
 		// no underline. Separate from the block above so it outranks the inline rule.
-		$css .= '.newspack-content-gate__gate .wp-element-button{text-decoration:none !important}';
+		$css .= $button_selector . '{text-decoration:none !important}';
 
 		// A publisher's theme.json feeds the rules above, so the same guard as
 		// get_global_style_variables(): a closing tag inside this would end the
