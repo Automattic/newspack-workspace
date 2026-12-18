@@ -10,14 +10,21 @@ const srcDir = path.join( __dirname, 'src' );
 
 const webpackConfig = getBaseWebpackConfig( {
 	entry: {
-		// Block category setup and both blocks' editor scripts in one bundle.
+		// Block category setup and every block's editor script in one bundle.
 		editor: [
 			path.join( srcDir, 'setup', 'editor' ),
 			path.join( srcDir, 'blocks', 'homepage-articles', 'editor' ),
 			path.join( srcDir, 'blocks', 'carousel', 'editor' ),
+			path.join( srcDir, 'blocks', 'content-loop', 'editor' ),
+			path.join( srcDir, 'blocks', 'content-loop-item', 'editor' ),
+			path.join( srcDir, 'blocks', 'content-loop-sponsor', 'editor' ),
+			path.join( srcDir, 'blocks', 'content-loop-category', 'editor' ),
+			path.join( srcDir, 'blocks', 'content-loop-tag-labels', 'editor' ),
+			path.join( srcDir, 'blocks', 'content-loop-sponsor-byline', 'editor' ),
 		],
 		'homepage-articles/view': path.join( srcDir, 'blocks', 'homepage-articles', 'view' ),
 		'carousel/view': path.join( srcDir, 'blocks', 'carousel', 'view' ),
+		'content-loop/view': path.join( srcDir, 'blocks', 'content-loop', 'view' ),
 	},
 } );
 

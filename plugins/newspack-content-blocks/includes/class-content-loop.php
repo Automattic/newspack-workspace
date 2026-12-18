@@ -1,0 +1,604 @@
+<?php
+/**
+ * Content Loop v2: a Content Loop whose items are built from child blocks.
+ *
+ * @package Newspack_Content_Blocks
+ */
+
+namespace Newspack_Content_Blocks;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Registers and renders the Content Loop v2 parent and item template blocks.
+ */
+final class Content_Loop {
+	const PARENT_BLOCK = 'newspack-blocks/content-loop';
+
+	const ITEM_BLOCK = 'newspack-blocks/content-loop-item';
+
+	const LOOP_POST_IDS_CONTEXT = 'newspack-blocks/loopPostIds';
+
+	const REST_ROUTE = 'newspack-content-blocks/v1/content-loop';
+
+	const PATTERN_CATEGORY = 'newspack-content-loop-v2';
+
+	const PATTERNS_TRANSIENT = 'newspack_content_loop_v2_patterns';
+
+	const PATTERNS = [
+		'lead-story',
+		'lead-story-over-image',
+		'grid-of-three',
+		'grid-of-three-over-images',
+		'grid-of-four',
+		'grid-of-four-tall-images',
+		'two-over-images',
+		'list-with-image-left',
+		'compact-list',
+		'headline-list',
+		'headlines-in-two-columns',
+		'lead-story-with-list',
+		'lead-story-over-image-with-headlines',
+		'grid-with-headline-list',
+	];
+
+	/**
+	 * Whether a v2 block with posts has rendered in this request. The first one
+	 * gets its first image loaded with high priority.
+	 *
+	 * @var bool
+	 */
+	private static $has_rendered_posts = false;
+
+	/**
+	 * Add hooks.
+	 */
+	public static function init(): void {
+		add_action( 'init', [ __CLASS__, 'register_blocks' ] );
+		add_filter( 'block_type_metadata', [ __CLASS__, 'filter_block_metadata' ] );
+		// Late, so blocks other plugins register on init count as available.
+		add_action( 'init', [ __CLASS__, 'register_patterns' ], 100 );
+	}
+
+	/**
+	 * Register the Content Loop v2 patterns. Patterns that are one loop list
+	 * the parent block in `blockTypes`, so its layout picker offers them.
+	 * A pattern that uses a block this site lacks is left out.
+	 *
+	 * They are registered on every request, front end included, because a
+	 * block template can reference one through a Pattern block.
+	 */
+	public static function register_patterns(): void {
+		if ( ! self::is_enabled() || ! function_exists( 'register_block_pattern' ) ) {
+			return;
+		}
+		register_block_pattern_category(
+			self::PATTERN_CATEGORY,
+			[ 'label' => __( 'Content Loop', 'newspack-content-blocks' ) ]
+		);
+		$block_types = \WP_Block_Type_Registry::get_instance();
+		$patterns    = \WP_Block_Patterns_Registry::get_instance();
+		$prepared    = self::get_prepared_patterns();
+		foreach ( self::PATTERNS as $slug ) {
+			$name = 'newspack/content-loop-v2-' . $slug;
+			if ( $patterns->is_registered( $name ) || ! isset( $prepared[ $slug ] ) ) {
+				continue;
+			}
+			foreach ( $prepared[ $slug ]['blocks'] as $block_name ) {
+				if ( ! $block_types->is_registered( $block_name ) ) {
+					continue 2;
+				}
+			}
+			$pattern            = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/content-loop-v2/' . $slug . '.php';
+			$pattern['content'] = $prepared[ $slug ]['content'];
+			register_block_pattern( $name, $pattern );
+		}
+	}
+
+	/**
+	 * Each pattern's markup, without the label blocks this site can't show, and
+	 * the blocks it uses. Kept in a transient, as preparing them means parsing
+	 * every pattern.
+	 *
+	 * @return array<string, array{content: string, blocks: string[]}> By pattern slug.
+	 */
+	private static function get_prepared_patterns(): array {
+		$dir                = NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/content-loop-v2/';
+		$unavailable_labels = array_values( array_diff( Content_Loop_Labels::BLOCKS, Content_Loop_Labels::get_available_blocks() ) );
+		$modified           = [];
+		foreach ( self::PATTERNS as $slug ) {
+			$modified[] = (int) filemtime( $dir . $slug . '.php' );
+		}
+		$hash   = md5( wp_json_encode( [ NEWSPACK_CONTENT_BLOCKS_VERSION, self::PATTERNS, $modified, $unavailable_labels ] ) );
+		$cached = get_transient( self::PATTERNS_TRANSIENT );
+		if ( is_array( $cached ) && ( $cached['hash'] ?? '' ) === $hash && is_array( $cached['patterns'] ?? null ) ) {
+			return $cached['patterns'];
+		}
+
+		$prepared = [];
+		foreach ( self::PATTERNS as $slug ) {
+			$pattern            = require $dir . $slug . '.php';
+			$content            = Content_Loop_Labels::strip_blocks( $pattern['content'], $unavailable_labels );
+			$prepared[ $slug ] = [
+				'content' => $content,
+				'blocks'  => self::get_block_names( parse_blocks( $content ) ),
+			];
+		}
+		set_transient(
+			self::PATTERNS_TRANSIENT,
+			[
+				'hash'     => $hash,
+				'patterns' => $prepared,
+			],
+			WEEK_IN_SECONDS
+		);
+		return $prepared;
+	}
+
+	/**
+	 * Names of all blocks in a parsed block tree.
+	 *
+	 * @param array[] $blocks Parsed blocks.
+	 * @return string[]
+	 */
+	private static function get_block_names( array $blocks ) {
+		$names = [];
+		foreach ( $blocks as $block ) {
+			if ( ! empty( $block['blockName'] ) ) {
+				$names[ $block['blockName'] ] = true;
+			}
+			foreach ( self::get_block_names( $block['innerBlocks'] ?? [] ) as $name ) {
+				$names[ $name ] = true;
+			}
+		}
+		return array_keys( $names );
+	}
+
+	/**
+	 * Whether Content Loop v2 is turned on for this site.
+	 *
+	 * @return bool
+	 */
+	public static function is_enabled(): bool {
+		/**
+		 * Turns on the Content Loop v2 blocks.
+		 *
+		 * @constant NEWSPACK_CONTENT_LOOP_V2
+		 * @type bool
+		 * @default false
+		 * @status draft
+		 * @example define( 'NEWSPACK_CONTENT_LOOP_V2', true );
+		 */
+		return defined( 'NEWSPACK_CONTENT_LOOP_V2' ) && NEWSPACK_CONTENT_LOOP_V2;
+	}
+
+	/**
+	 * Register both blocks. They are registered with the flag off too, so saved
+	 * content keeps a render callback that prints nothing.
+	 */
+	public static function register_blocks(): void {
+		wp_register_style(
+			'newspack-content-blocks-content-loop',
+			plugins_url( 'dist/content-loop/view.css', NEWSPACK_CONTENT_BLOCKS_PLUGIN_FILE ),
+			[],
+			Blocks::asset_version( 'content-loop/view' )
+		);
+		wp_style_add_data( 'newspack-content-blocks-content-loop', 'rtl', 'replace' );
+		register_block_type(
+			NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/blocks/content-loop',
+			[
+				'render_callback'   => [ __CLASS__, 'render_parent' ],
+				'skip_inner_blocks' => true,
+			]
+		);
+		register_block_type(
+			NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/blocks/content-loop-item',
+			[
+				'render_callback'   => [ __CLASS__, 'render_item' ],
+				'skip_inner_blocks' => true,
+			]
+		);
+	}
+
+	/**
+	 * Blocks an item template may hold, at any depth. Blocks that aren't
+	 * registered, such as the Newspack people blocks without newspack-plugin,
+	 * are left out.
+	 *
+	 * @return string[]
+	 */
+	public static function get_allowed_child_blocks(): array {
+		$blocks = [
+			'core/post-title',
+			'core/post-featured-image',
+			'core/post-excerpt',
+			'core/post-date',
+			'core/post-terms',
+			'core/read-more',
+			'core/group',
+			'core/columns',
+			'core/column',
+			'core/cover',
+			'core/separator',
+			'core/spacer',
+			'core/paragraph',
+			'core/heading',
+			'newspack/byline',
+			'newspack/avatar',
+			'newspack/featured-image-caption',
+			'newspack-block-theme/article-subtitle',
+		];
+		$blocks = array_merge( $blocks, Content_Loop_Labels::get_available_blocks() );
+
+		/**
+		 * Filters the blocks a Content Loop v2 item template may hold.
+		 *
+		 * @param string[] $blocks Block names.
+		 */
+		$blocks   = (array) apply_filters( 'newspack_content_blocks_loop_allowed_blocks', $blocks );
+		$registry = \WP_Block_Type_Registry::get_instance();
+		return array_values(
+			array_unique(
+				array_filter(
+					$blocks,
+					function ( $name ) use ( $registry ) {
+						return is_string( $name ) && $registry->is_registered( $name );
+					}
+				)
+			)
+		);
+	}
+
+	/**
+	 * Hide both blocks from the inserter while the flag is off. Done on the
+	 * metadata, because `supports` passed to `register_block_type` would replace
+	 * the whole block.json `supports`.
+	 *
+	 * @param array $metadata Block metadata from block.json.
+	 * @return array
+	 */
+	public static function filter_block_metadata( array $metadata ): array {
+		if ( ! isset( $metadata['name'] ) || ! in_array( $metadata['name'], array_merge( [ self::PARENT_BLOCK, self::ITEM_BLOCK ], Content_Loop_Labels::BLOCKS ), true ) ) {
+			return $metadata;
+		}
+		if ( ! self::is_enabled() ) {
+			$metadata['supports']             = $metadata['supports'] ?? [];
+			$metadata['supports']['inserter'] = false;
+		}
+		return $metadata;
+	}
+
+	/**
+	 * Render the parent block: run the query, then render the item template with
+	 * the IDs of the posts it found.
+	 *
+	 * @param array     $attributes Block attributes.
+	 * @param string    $content    Saved inner content, unused.
+	 * @param \WP_Block $block      Block instance.
+	 * @return string
+	 */
+	public static function render_parent( array $attributes, string $content, \WP_Block $block ): string { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
+		if ( ! self::is_enabled() || is_feed() || Blocks::is_rest_revision_or_autosave_render() ) {
+			return '';
+		}
+		if ( Contextual_Query::hides_on_paged( $attributes ) && Contextual_Query::is_paged_view() ) {
+			return '';
+		}
+
+		$inner_blocks = $block->parsed_block['innerBlocks'] ?? [];
+		if ( ! in_array( self::ITEM_BLOCK, array_column( $inner_blocks, 'blockName' ), true ) ) {
+			return '';
+		}
+
+		$is_contextual = Contextual_Query::is_contextual( $attributes );
+		$paging        = null;
+		if ( $is_contextual ) {
+			$attributes = Contextual_Query::with_stack_order( $attributes );
+			$paging     = Contextual_Query::get_block_paging( $attributes );
+		}
+		$query_args = Blocks::build_articles_query( $attributes, self::PARENT_BLOCK );
+		$query      = new \WP_Query( $query_args );
+		if ( $is_contextual ) {
+			Contextual_Query::mark_rendered( $attributes );
+		}
+		if ( ! $query->have_posts() ) {
+			if ( $is_contextual && Contextual_Query::claim_no_results_message() ) {
+				return sprintf(
+					'<div %1$s><p class="wpnbha__no-results">%2$s</p></div>',
+					get_block_wrapper_attributes( [ 'class' => 'is-empty' ] ),
+					esc_html__( 'Nothing matched your search. Try different or fewer words.', 'newspack-content-blocks' )
+				);
+			}
+			return '';
+		}
+		if ( $is_contextual ) {
+			Contextual_Query::mark_results_shown();
+		}
+
+		$post_ids = array_map( 'intval', wp_list_pluck( $query->posts, 'ID' ) );
+
+		if ( Blocks::should_deduplicate_block( $attributes ) ) {
+			global $newspack_blocks_post_id;
+			foreach ( $post_ids as $post_id ) {
+				$newspack_blocks_post_id[ $post_id ] = $is_contextual ? Contextual_Query::DEDUP_MARKER : true;
+			}
+		}
+
+		if ( self::uses_featured_image( $inner_blocks ) ) {
+			update_post_thumbnail_cache( $query );
+		}
+
+		$prioritize_image = ! self::$has_rendered_posts && wp_high_priority_element_flag();
+		self::$has_rendered_posts = true;
+		if ( $prioritize_image ) {
+			add_filter( 'wp_get_attachment_image_attributes', [ __CLASS__, 'prioritize_image' ], 20 );
+		}
+
+		$context = array_merge( $block->context, [ self::LOOP_POST_IDS_CONTEXT => $post_ids ] );
+		$before  = '';
+		$items   = '';
+		$after   = '';
+		$is_item = false;
+		foreach ( $inner_blocks as $inner_block ) {
+			$html = ( new \WP_Block( $inner_block, $context ) )->render();
+			if ( self::ITEM_BLOCK === $inner_block['blockName'] ) {
+				$items  .= $html;
+				$is_item = true;
+			} elseif ( ! $is_item ) {
+				$before .= $html;
+			} else {
+				$after .= $html;
+			}
+		}
+
+		remove_filter( 'wp_get_attachment_image_attributes', [ __CLASS__, 'prioritize_image' ], 20 );
+
+		$next_url = self::get_load_more_url( $attributes, $query, $query_args, $paging );
+		$button   = '';
+		if ( $next_url ) {
+			$button = sprintf(
+				'<button type="button" class="wp-block-button__link" data-next="%1$s"%2$s><span class="label">%3$s</span><span class="loading"></span></button><p class="error">%4$s</p>',
+				esc_url( $next_url ),
+				empty( $attributes['infiniteScroll'] ) ? '' : ' data-infinite-scroll="true"',
+				esc_html( ! empty( $attributes['moreButtonText'] ) ? $attributes['moreButtonText'] : __( 'Load more posts', 'newspack-content-blocks' ) ),
+				esc_html__( "Couldn't load more. Try again.", 'newspack-content-blocks' )
+			);
+			Blocks::enqueue_view_assets( 'content-loop', 'defer' );
+		}
+
+		return sprintf(
+			'<div %1$s>%2$s<div data-posts data-current-post-id="%3$d">%4$s</div>%5$s%6$s</div>',
+			get_block_wrapper_attributes( $button ? [ 'class' => 'has-more-button' ] : [] ),
+			$before,
+			is_singular() ? get_the_ID() : 0,
+			$items,
+			$after,
+			$button
+		);
+	}
+
+	/**
+	 * Account for a v2 block served from the block cache: it counts as the first
+	 * loop with posts, if it holds the prioritized image, no later image is, and
+	 * if it has a Load more button, the button's script loads. The cached
+	 * additions can miss that script when a block above had already enqueued it.
+	 *
+	 * @param string $html Cached block markup.
+	 */
+	public static function note_cached_render( string $html ): void {
+		self::$has_rendered_posts = true;
+		if ( str_contains( $html, ' data-next="' ) ) {
+			Blocks::enqueue_view_assets( 'content-loop', 'defer' );
+		}
+		if ( str_contains( $html, 'fetchpriority="high"' ) ) {
+			wp_high_priority_element_flag( false );
+		}
+	}
+
+	/**
+	 * Load an image first: high fetch priority, no lazy loading. Used once, on
+	 * the first image of the first v2 block, which is likely the page's lead.
+	 *
+	 * @param array $attr Image attributes.
+	 * @return array
+	 */
+	public static function prioritize_image( array $attr ): array {
+		remove_filter( 'wp_get_attachment_image_attributes', [ __CLASS__, 'prioritize_image' ], 20 );
+		unset( $attr['loading'] );
+		$attr['fetchpriority'] = 'high';
+		if ( isset( $attr['sizes'] ) && is_string( $attr['sizes'] ) ) {
+			$attr['sizes'] = preg_replace( '/^\s*auto\s*,\s*/i', '', $attr['sizes'] );
+		}
+		wp_high_priority_element_flag( false );
+		return $attr;
+	}
+
+	/**
+	 * URL of the block's first Load more request, or '' when it has no more posts
+	 * to load. It names the block and where it lives, never its settings: the
+	 * route reads those from saved content.
+	 *
+	 * @param array      $attributes Block attributes, with the stack order applied.
+	 * @param \WP_Query  $query      The block's query.
+	 * @param array      $query_args Arguments of the block's query.
+	 * @param array|null $paging     Contextual paging of the block, if contextual.
+	 * @return string
+	 */
+	private static function get_load_more_url( array $attributes, \WP_Query $query, array $query_args, ?array $paging ) {
+		if ( empty( $attributes['moreButton'] ) || empty( $attributes['loopId'] ) || ! is_string( $attributes['loopId'] ) || -1 === (int) get_option( 'blog_public' ) ) {
+			return '';
+		}
+		global $_wp_current_template_id;
+		$params = [
+			'loop_id'  => $attributes['loopId'],
+			'post_id'  => is_singular() ? (int) get_queried_object_id() : 0,
+			'template' => is_string( $_wp_current_template_id ) ? $_wp_current_template_id : '',
+		];
+
+		if ( null !== $paging ) {
+			// The template's Pagination block pages contextual blocks, so a Load more button would repeat the next page's posts.
+			if ( ! is_singular() && Contextual_Query::template_has_pagination() ) {
+				return '';
+			}
+			$offset      = (int) ( $query_args['offset'] ?? 0 );
+			$deduplicate = Blocks::should_deduplicate_block( $attributes );
+			if ( (int) $query->found_posts <= max( $offset + $query->post_count, $paging['page_end'] ) ) {
+				return '';
+			}
+			$params['contextualQuery'] = Contextual_Query::get_request_context();
+			if ( $deduplicate && is_singular() ) {
+				global $newspack_blocks_all_specific_posts_ids;
+				$params['contextualQuery']['skip_ids'] = array_values( array_map( 'intval', (array) $newspack_blocks_all_specific_posts_ids ) );
+			}
+			$params['contextualOffset'] = $deduplicate ? $paging['page_start'] : $offset;
+		} elseif ( $query->max_num_pages < 2 ) {
+			return '';
+		}
+
+		if ( ! REST\Content_Loop_Controller::can_find_block( $params['post_id'], $params['template'], $params['loop_id'] ) ) {
+			return '';
+		}
+
+		return add_query_arg( map_deep( $params, 'rawurlencode' ), rest_url( self::REST_ROUTE ) );
+	}
+
+	/**
+	 * Render the item template once per post, each in an article carrying the
+	 * post ID. Shared by the page and the Load more route, so both print the
+	 * same markup.
+	 *
+	 * @param int[] $post_ids   Post IDs.
+	 * @param array $item_block Parsed item template block.
+	 * @return string
+	 */
+	public static function render_items( array $post_ids, array $item_block ): string {
+		$template              = $item_block;
+		$template['blockName'] = 'core/null';
+		$inner_blocks          = $template['innerBlocks'] ?? [];
+
+		// Only the child blocks repeat per post, never markup saved between them.
+		$template['innerContent'] = array_fill( 0, count( $inner_blocks ), null );
+
+		$has_sponsor_byline = Content_Loop_Sponsor_Byline::is_in( $inner_blocks );
+		$skip_author_block  = static function ( $pre_render, $parsed_block ) {
+			return in_array( $parsed_block['blockName'] ?? '', Content_Loop_Sponsor_Byline::AUTHOR_BLOCKS, true ) ? '' : $pre_render;
+		};
+
+		$previous_post = $GLOBALS['post'] ?? null;
+		$items         = '';
+		foreach ( $post_ids as $post_id ) {
+			$post = get_post( $post_id );
+			if ( ! $post ) {
+				continue;
+			}
+			$GLOBALS['post'] = $post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+			setup_postdata( $post );
+
+			$post_type      = $post->post_type;
+			$filter_context = static function ( $context ) use ( $post_id, $post_type ) {
+				$context['postType'] = $post_type;
+				$context['postId']   = $post_id;
+				return $context;
+			};
+
+			$hides_authors = $has_sponsor_byline && Content_Loop_Sponsor_Byline::replaces_authors( $post_id );
+			if ( $hides_authors ) {
+				add_filter( 'pre_render_block', $skip_author_block, 20, 2 );
+			}
+
+			add_filter( 'render_block_context', $filter_context, 1 );
+			try {
+				$item_content = ( new \WP_Block( $template ) )->render( [ 'dynamic' => false ] );
+			} finally {
+				remove_filter( 'render_block_context', $filter_context, 1 );
+				if ( $hides_authors ) {
+					remove_filter( 'pre_render_block', $skip_author_block, 20 );
+				}
+			}
+
+			$items .= sprintf(
+				'<article data-post-id="%1$d" class="%2$s">%3$s</article>',
+				$post_id,
+				esc_attr( implode( ' ', get_post_class( 'newspack-content-loop__item', $post ) ) ),
+				$item_content
+			);
+		}
+
+		$GLOBALS['post'] = $previous_post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		if ( $previous_post ) {
+			setup_postdata( $previous_post );
+		}
+		return $items;
+	}
+
+	/**
+	 * Find a v2 block by its loop ID in parsed blocks, following template parts,
+	 * synced patterns and patterns.
+	 *
+	 * @param array  $blocks  Parsed blocks.
+	 * @param string $loop_id Loop ID.
+	 * @param int    $depth   Nesting depth of referenced content.
+	 * @return array|null Parsed block.
+	 */
+	public static function find_block( array $blocks, string $loop_id, int $depth = 0 ): ?array {
+		if ( '' === $loop_id || $depth > 10 ) {
+			return null;
+		}
+		foreach ( $blocks as $block ) {
+			if ( self::PARENT_BLOCK === $block['blockName'] && ( $block['attrs']['loopId'] ?? '' ) === $loop_id ) {
+				return $block;
+			}
+			$referenced = Contextual_Query::get_referenced_content( $block );
+			$found      = '' === $referenced ? null : self::find_block( parse_blocks( $referenced ), $loop_id, $depth + 1 );
+			if ( ! $found && ! empty( $block['innerBlocks'] ) ) {
+				$found = self::find_block( $block['innerBlocks'], $loop_id, $depth );
+			}
+			if ( $found ) {
+				return $found;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Render the item template block once per post, with each post's ID and type
+	 * as block context, the way core's Post Template does.
+	 *
+	 * @param array     $attributes Block attributes.
+	 * @param string    $content    Saved inner content, unused.
+	 * @param \WP_Block $block      Block instance.
+	 * @return string
+	 */
+	public static function render_item( array $attributes, string $content, \WP_Block $block ): string { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
+		$post_ids = $block->context[ self::LOOP_POST_IDS_CONTEXT ] ?? [];
+		if ( ! self::is_enabled() || empty( $post_ids ) || ! is_array( $post_ids ) ) {
+			return '';
+		}
+
+		$items = self::render_items( $post_ids, $block->parsed_block );
+
+		return sprintf( '<div %1$s>%2$s</div>', get_block_wrapper_attributes(), $items );
+	}
+
+	/**
+	 * Whether any block in the tree shows the featured image, so its thumbnails
+	 * can be loaded in one query. Mirrors core's Post Template check.
+	 *
+	 * @param array[] $parsed_blocks Parsed blocks.
+	 * @return bool
+	 */
+	private static function uses_featured_image( array $parsed_blocks ) {
+		foreach ( $parsed_blocks as $parsed_block ) {
+			if ( 'core/post-featured-image' === $parsed_block['blockName'] ) {
+				return true;
+			}
+			if ( 'core/cover' === $parsed_block['blockName'] && ! empty( $parsed_block['attrs']['useFeaturedImage'] ) ) {
+				return true;
+			}
+			if ( ! empty( $parsed_block['innerBlocks'] ) && self::uses_featured_image( $parsed_block['innerBlocks'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+}

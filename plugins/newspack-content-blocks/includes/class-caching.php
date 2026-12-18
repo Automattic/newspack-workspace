@@ -43,6 +43,43 @@ class Caching {
 	private static $current_block_index = 0;
 
 	/**
+	 * With Content Loop v2 on: how many blocks with each cache signature this
+	 * request has rendered, so identical blocks on one page get keys of their own.
+	 *
+	 * @var array<string, int>
+	 */
+	private static $occurrences = [];
+
+	/**
+	 * With Content Loop v2 on: blocks being rendered after a cache miss, by
+	 * render ID, each with its key and what the request held before its render,
+	 * so what it adds can be cached with it.
+	 *
+	 * @var array<int, array>
+	 */
+	private static $pending = [];
+
+	/**
+	 * With Content Loop v2 on: the block that just missed the cache, until core
+	 * starts rendering it.
+	 *
+	 * @var array|null
+	 */
+	private static $missed = null;
+
+	/**
+	 * With Content Loop v2 on: the last render ID given out.
+	 *
+	 * @var int
+	 */
+	private static $render_id = 0;
+
+	/**
+	 * Key under which a block missing the cache carries its render ID while it renders.
+	 */
+	const RENDER_ID_KEY = 'newspackBlocksCacheRenderId';
+
+	/**
 	 * Add hooks and filters.
 	 */
 	public static function init() {
@@ -56,6 +93,7 @@ class Caching {
 		if ( ! is_user_logged_in() || ! current_user_can( 'edit_posts' ) ) {
 			add_action( 'template_redirect', [ __CLASS__, 'check_all_blocks_cache_status' ] );
 			add_filter( 'pre_render_block', [ __CLASS__, 'maybe_serve_cached_block' ], 10, 2 );
+			add_filter( 'render_block_data', [ __CLASS__, 'tag_missed_block' ], PHP_INT_MAX, 2 );
 			add_filter( 'render_block', [ __CLASS__, 'maybe_cache_block' ], 9999, 2 );
 		}
 	}
@@ -85,6 +123,9 @@ class Caching {
 	 * This has to happen before any blocks are rendered.
 	 */
 	public static function check_all_blocks_cache_status() {
+		if ( Content_Loop::is_enabled() ) {
+			return;
+		}
 		if ( is_singular() ) {
 			$post = get_post();
 			if ( $post && property_exists( $post, 'post_content' ) ) {
@@ -138,6 +179,9 @@ class Caching {
 			'newspack-blocks/homepage-articles',
 			'newspack-blocks/carousel',
 		];
+		if ( Content_Loop::is_enabled() ) {
+			$cacheable_blocks[] = Content_Loop::PARENT_BLOCK;
+		}
 		return apply_filters( 'newspack_blocks_cacheable_blocks', $cacheable_blocks );
 	}
 
@@ -171,6 +215,137 @@ class Caching {
 		$cache_key        = 'np_cached_block_' . md5( wp_json_encode( $block_attributes ) ) . '_' . self::$current_block_index;
 		self::$current_block_index++;
 		return $cache_key;
+	}
+
+	/**
+	 * With Content Loop v2 on, get the cache key for a block's cache. Call once
+	 * per block render.
+	 *
+	 * The key holds the block's attributes, a v2 block's item layout, and, for a
+	 * deduplicating block, the posts shown above it. So a cached block is only
+	 * served when the blocks above it show what they showed when it was cached,
+	 * and blocks keep their own cache wherever they sit: post content, templates,
+	 * template parts or synced patterns. Identical blocks are told apart by how
+	 * many came before them.
+	 *
+	 * @param array $block_data Parsed block data.
+	 * @return string Cache key.
+	 */
+	private static function get_signature_cache_key( array $block_data ): string {
+		$attributes = $block_data['attrs'] ?? [];
+		$signature  = [ $attributes ];
+		if ( Content_Loop::PARENT_BLOCK === $block_data['blockName'] ) {
+			$signature[] = $block_data['innerBlocks'] ?? [];
+		}
+		if ( Blocks::should_deduplicate_block( $attributes ) ) {
+			$shown = self::get_shown_posts();
+			ksort( $shown );
+			$signature[] = $shown;
+		}
+		$hash       = md5( wp_json_encode( $signature ) );
+		$occurrence = self::$occurrences[ $hash ] ?? 0;
+
+		self::$occurrences[ $hash ] = $occurrence + 1;
+		return 'np_cached_block_' . $hash . '_' . $occurrence;
+	}
+
+	/**
+	 * Posts the blocks rendered so far have recorded for deduplication.
+	 *
+	 * @return array<int, mixed> Post ID => marker.
+	 */
+	private static function get_shown_posts(): array {
+		global $newspack_blocks_post_id;
+		return is_array( $newspack_blocks_post_id ) ? $newspack_blocks_post_id : [];
+	}
+
+	/**
+	 * What a block's render can add to the request, before it renders.
+	 *
+	 * @return array
+	 */
+	private static function get_request_state(): array {
+		return [
+			'posts'   => self::get_shown_posts(),
+			'styles'  => wp_styles()->queue,
+			'scripts' => wp_scripts()->queue,
+			'rules'   => array_keys( \WP_Style_Engine_CSS_Rules_Store::get_store( 'block-supports' )->get_all_rules() ),
+		];
+	}
+
+	/**
+	 * What a block's render added to the request: posts it recorded for
+	 * deduplication, stylesheets and scripts it enqueued, and layout and other
+	 * block support styles it generated. A cached block replays these.
+	 *
+	 * @param array $before Request state before the render.
+	 * @return array
+	 */
+	private static function get_rendered_additions( array $before ): array {
+		$after = self::get_request_state();
+		$rules = [];
+		$store = \WP_Style_Engine_CSS_Rules_Store::get_store( 'block-supports' )->get_all_rules();
+		foreach ( array_diff( $after['rules'], $before['rules'] ) as $key ) {
+			$rules[] = [
+				'selector'     => $store[ $key ]->get_selector(),
+				'declarations' => $store[ $key ]->get_declarations()->get_declarations(),
+				'rules_group'  => $store[ $key ]->get_rules_group(),
+			];
+		}
+		return [
+			'post_ids' => array_diff_key( $after['posts'], $before['posts'] ),
+			'styles'   => array_values( array_diff( $after['styles'], $before['styles'] ) ),
+			'scripts'  => array_values( array_diff( $after['scripts'], $before['scripts'] ) ),
+			'rules'    => $rules,
+		];
+	}
+
+	/**
+	 * Replay what a cached block's render added to the request.
+	 *
+	 * @param array $cached_data Cached block data.
+	 */
+	private static function replay_rendered_additions( array $cached_data ): void {
+		global $newspack_blocks_post_id;
+		if ( ! is_array( $newspack_blocks_post_id ) ) {
+			$newspack_blocks_post_id = [];
+		}
+		foreach ( (array) ( $cached_data['post_ids'] ?? [] ) as $post_id => $marker ) {
+			$newspack_blocks_post_id[ (int) $post_id ] = $marker;
+		}
+		foreach ( (array) ( $cached_data['styles'] ?? [] ) as $handle ) {
+			if ( wp_style_is( $handle, 'registered' ) ) {
+				wp_enqueue_style( $handle );
+			}
+		}
+		foreach ( (array) ( $cached_data['scripts'] ?? [] ) as $handle ) {
+			if ( wp_script_is( $handle, 'registered' ) ) {
+				wp_enqueue_script( $handle );
+			}
+		}
+		if ( ! empty( $cached_data['rules'] ) ) {
+			wp_style_engine_get_stylesheet_from_css_rules( $cached_data['rules'], [ 'context' => 'block-supports' ] );
+		}
+	}
+
+	/**
+	 * Enqueue the stylesheets of every block in a tree, as rendering it would.
+	 * A cached block's replayed additions miss any stylesheet a block above had
+	 * already enqueued on the request that filled the cache.
+	 *
+	 * @param array[] $blocks Parsed blocks.
+	 */
+	private static function enqueue_block_styles( array $blocks ): void {
+		$registry = \WP_Block_Type_Registry::get_instance();
+		foreach ( $blocks as $block ) {
+			$block_type = empty( $block['blockName'] ) ? null : $registry->get_registered( $block['blockName'] );
+			foreach ( $block_type ? $block_type->style_handles : [] as $handle ) {
+				if ( wp_style_is( $handle, 'registered' ) ) {
+					wp_enqueue_style( $handle );
+				}
+			}
+			self::enqueue_block_styles( $block['innerBlocks'] ?? [] );
+		}
 	}
 
 	/**
@@ -223,8 +398,16 @@ class Caching {
 		if ( ! self::should_cache_block( $block_data ) ) {
 			return false;
 		}
+		return self::get_cached_data( self::get_cache_key( $block_data ) );
+	}
 
-		$cache_key   = self::get_cache_key( $block_data );
+	/**
+	 * The cached data under a key, if it is still valid.
+	 *
+	 * @param string $cache_key Cache key.
+	 * @return array|false
+	 */
+	private static function get_cached_data( string $cache_key ): array|false {
 		$cache_group = self::get_cache_group();
 		self::debug_log( sprintf( 'Checking cache for item %s in group %s', $cache_key, $cache_group ) );
 
@@ -254,6 +437,10 @@ class Caching {
 	 * @return string|null Block markup if served from cache. Default (usually null), otherwise.
 	 */
 	public static function maybe_serve_cached_block( $block_html, $block_data ) {
+		if ( Content_Loop::is_enabled() ) {
+			self::$missed = null;
+			return self::serve_cached_block_by_signature( $block_html, $block_data );
+		}
 		if ( ! self::should_cache_block( $block_data ) ) {
 			return $block_html;
 		}
@@ -287,6 +474,9 @@ class Caching {
 	 * @return string Unmodified $block_html.
 	 */
 	public static function maybe_cache_block( $block_html, $block_data ) {
+		if ( Content_Loop::is_enabled() ) {
+			return self::cache_block_by_signature( $block_html, $block_data );
+		}
 		if ( ! self::should_cache_block( $block_data ) ) {
 			return $block_html;
 		}
@@ -298,6 +488,102 @@ class Caching {
 			'timestamp_generated' => time(),
 			'cached_content'      => $block_html,
 		];
+		wp_cache_set( $cache_key, $cache_data, $cache_group, self::get_cache_time() ); // phpcs:ignore WordPressVIPMinimum.Performance.LowExpiryCacheTime.CacheTimeUndetermined
+
+		self::debug_log( sprintf( 'Caching block: item %s in group %s', $cache_key, $cache_group ) );
+
+		return $block_html;
+	}
+
+	/**
+	 * With Content Loop v2 on, serve a cached block if a valid one exists, and
+	 * replay what its render added to the request.
+	 *
+	 * @param string|null $block_html Block HTML. If you return something non-null here it will short-circuit block rendering.
+	 * @param array       $block_data Parsed block data.
+	 * @return string|null Block markup if served from cache. Default (usually null), otherwise.
+	 */
+	private static function serve_cached_block_by_signature( $block_html, $block_data ) {
+		if ( null !== $block_html || ! self::should_cache_block( $block_data ) ) {
+			return $block_html;
+		}
+
+		$is_v2 = Content_Loop::PARENT_BLOCK === $block_data['blockName'];
+		if ( ! $is_v2 ) {
+			Homepage_Articles\enqueue_styles();
+		}
+
+		$cache_key   = self::get_signature_cache_key( $block_data );
+		$cached_data = self::get_cached_data( $cache_key );
+		if ( ! $cached_data ) {
+			self::$missed = [
+				'block' => $block_data,
+				'key'   => $cache_key,
+				'state' => self::get_request_state(),
+			];
+			return $block_html;
+		}
+
+		self::replay_rendered_additions( $cached_data );
+		self::enqueue_block_styles( [ $block_data ] );
+		if ( 'newspack-blocks/homepage-articles' === $block_data['blockName'] ) {
+			Blocks::enqueue_view_assets( 'homepage-articles', 'defer' );
+		} elseif ( 'newspack-blocks/carousel' === $block_data['blockName'] ) {
+			Blocks::enqueue_view_assets( 'carousel', 'defer' );
+		} elseif ( $is_v2 ) {
+			Content_Loop::note_cached_render( $cached_data['cached_content'] );
+		}
+
+		return $cached_data['cached_content'];
+	}
+
+	/**
+	 * With Content Loop v2 on, tag a block that missed the cache as core starts
+	 * rendering it, so its render can be matched to its key. Core changes the
+	 * parsed block between pre_render_block and render_block (parentLayout,
+	 * class names from block supports), so the block itself can't be matched.
+	 *
+	 * @param array $parsed_block Parsed block data, as other filters left it.
+	 * @param array $source_block Parsed block data, as pre_render_block saw it.
+	 * @return array
+	 */
+	public static function tag_missed_block( array $parsed_block, array $source_block ): array {
+		if ( null === self::$missed || self::$missed['block'] !== $source_block ) {
+			return $parsed_block;
+		}
+		$id                                  = ++self::$render_id;
+		self::$pending[ $id ]                = self::$missed;
+		self::$missed                        = null;
+		$parsed_block[ self::RENDER_ID_KEY ] = $id;
+		return $parsed_block;
+	}
+
+	/**
+	 * With Content Loop v2 on, save the markup of a block that missed the cache,
+	 * with what its render added to the request.
+	 *
+	 * @param string $block_html Block markup ready for rendering.
+	 * @param array  $block_data Parsed block data.
+	 * @return string Unmodified $block_html.
+	 */
+	private static function cache_block_by_signature( $block_html, $block_data ) {
+		$id = $block_data[ self::RENDER_ID_KEY ] ?? null;
+		if ( null === $id || ! isset( self::$pending[ $id ] ) ) {
+			return $block_html;
+		}
+		$pending = self::$pending[ $id ];
+		unset( self::$pending[ $id ] );
+
+		$cache_key   = $pending['key'];
+		$cache_group = self::get_cache_group();
+
+		$cache_data = array_merge(
+			[
+				'timestamp_generated' => time(),
+				'cached_content'      => $block_html,
+			],
+			self::get_rendered_additions( $pending['state'] )
+		);
 		wp_cache_set( $cache_key, $cache_data, $cache_group, self::get_cache_time() ); // phpcs:ignore WordPressVIPMinimum.Performance.LowExpiryCacheTime.CacheTimeUndetermined
 
 		self::debug_log( sprintf( 'Caching block: item %s in group %s', $cache_key, $cache_group ) );

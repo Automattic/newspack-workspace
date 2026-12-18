@@ -1,0 +1,109 @@
+@use "../../shared/sass/variables";
+
+@keyframes newspack-content-loop-loading {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.wp-block-newspack-blocks-content-loop {
+	> button,
+	> .error {
+		display: none;
+	}
+
+	&.has-more-button > button {
+		display: block;
+		margin-top: 1em;
+		position: relative;
+	}
+
+	.loading {
+		display: none;
+	}
+
+	&.is-loading {
+		> button {
+			pointer-events: none;
+		}
+
+		.label {
+			visibility: hidden;
+		}
+
+		.loading {
+			animation: newspack-content-loop-loading 900ms linear infinite;
+			border: 1.5px solid;
+			border-color: currentcolor currentcolor transparent transparent;
+			border-radius: 50%;
+			display: block;
+			height: 18px;
+			left: 50%;
+			margin: -9px 0 0 -9px;
+			position: absolute;
+			top: 50%;
+			width: 18px;
+		}
+	}
+
+	&.is-error > .error {
+		display: block;
+	}
+}
+
+:where(.wp-block-newspack-blocks-content-loop) :where(.cat-links, .newspack-tag-labels) {
+	display: flex;
+	flex-wrap: wrap;
+	font-size: variables.$font__size-xxs;
+	font-weight: bold;
+
+	&.sponsor-label {
+		align-items: center;
+		gap: var(--wp--preset--spacing--20);
+	}
+
+	&.has-text-align-center {
+		justify-content: center;
+	}
+
+	&.has-text-align-right {
+		justify-content: flex-end;
+	}
+
+	a {
+		text-decoration: none;
+
+		&:hover {
+			text-decoration: underline;
+		}
+	}
+}
+
+:where(.wp-block-newspack-blocks-content-loop) .wp-block-newspack-blocks-content-loop-sponsor-byline {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wp--preset--spacing--20);
+
+	&.plus-author {
+		font-size: 0.9em;
+		width: 100%;
+	}
+
+	.byline,
+	.author {
+		display: inline;
+	}
+
+	.sponsor-logos {
+		align-items: center;
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: var(--wp--preset--spacing--20);
+		line-height: 1;
+
+		img {
+			display: block;
+		}
+	}
+}

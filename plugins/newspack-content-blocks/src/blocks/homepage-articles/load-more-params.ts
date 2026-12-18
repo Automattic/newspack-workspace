@@ -19,7 +19,9 @@ export const getLoadMoreParams = ( blockEl: Element, doc: Document = document ):
 	const ownIds = [ ...new Set( postIds( blockEl.querySelectorAll( '[data-posts] [data-post-id]' ) ) ) ];
 	const own = new Set( ownIds );
 	const currentPostId = doc.querySelector( 'div[data-current-post-id]' )?.getAttribute( 'data-current-post-id' ) ?? '';
-	const pageIds = postIds( doc.querySelectorAll( "[class^='wp-block-newspack-blocks'] [data-post-id]" ) );
+	const pageIds = postIds(
+		doc.querySelectorAll( "[class^='wp-block-newspack-blocks'] [data-post-id], [class*=' wp-block-newspack-blocks-'] [data-post-id]" )
+	);
 	const otherIds = [ ...new Set( [ currentPostId, ...pageIds ] ) ]
 		.filter( id => /^[1-9]\d*$/.test( id ) && ! own.has( id ) )
 		.slice( 0, MAX_EXCLUDE_IDS );

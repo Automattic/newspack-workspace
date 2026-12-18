@@ -1,0 +1,180 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "newspack-blocks/content-loop",
+	"title": "Content Loop",
+	"category": "newspack",
+	"description": "A list of posts, each built from blocks you arrange.",
+	"textdomain": "newspack-content-blocks",
+	"allowedBlocks": [
+		"newspack-blocks/content-loop-item",
+		"core/heading"
+	],
+	"attributes": {
+		"postType": {
+			"type": "array",
+			"default": [
+				"post"
+			],
+			"items": {
+				"type": "string"
+			}
+		},
+		"postsToShow": {
+			"type": "integer",
+			"default": 3
+		},
+		"authors": {
+			"type": "array",
+			"default": [],
+			"items": {
+				"type": "integer"
+			}
+		},
+		"categories": {
+			"type": "array",
+			"default": [],
+			"items": {
+				"type": "integer"
+			}
+		},
+		"categoryJoinType": {
+			"type": "string",
+			"default": "or",
+			"enum": [
+				"or",
+				"all"
+			]
+		},
+		"includeSubcategories": {
+			"type": "boolean",
+			"default": true
+		},
+		"tags": {
+			"type": "array",
+			"default": [],
+			"items": {
+				"type": "integer"
+			}
+		},
+		"customTaxonomies": {
+			"type": "array",
+			"default": [],
+			"items": {
+				"type": "object",
+				"properties": {
+					"slug": {
+						"type": "string"
+					},
+					"terms": {
+						"type": "array",
+						"items": {
+							"type": "integer"
+						}
+					}
+				}
+			}
+		},
+		"tagExclusions": {
+			"type": "array",
+			"default": [],
+			"items": {
+				"type": "integer"
+			}
+		},
+		"categoryExclusions": {
+			"type": "array",
+			"default": [],
+			"items": {
+				"type": "integer"
+			}
+		},
+		"customTaxonomyExclusions": {
+			"type": "array",
+			"default": [],
+			"items": {
+				"type": "object",
+				"properties": {
+					"slug": {
+						"type": "string"
+					},
+					"terms": {
+						"type": "array",
+						"items": {
+							"type": "integer"
+						}
+					}
+				}
+			}
+		},
+		"specificPosts": {
+			"type": "array",
+			"default": [],
+			"items": {
+				"type": "integer"
+			}
+		},
+		"specificMode": {
+			"type": "boolean",
+			"default": false
+		},
+		"contextualMode": {
+			"type": "boolean",
+			"default": false
+		},
+		"hideOnPaged": {
+			"type": "boolean",
+			"default": false
+		},
+		"stickyFirst": {
+			"type": "boolean",
+			"default": false
+		},
+		"includedPostStatuses": {
+			"type": "array",
+			"default": [
+				"publish"
+			],
+			"items": {
+				"type": "string"
+			}
+		},
+		"deduplicate": {
+			"type": "boolean",
+			"default": true
+		},
+		"moreButton": {
+			"type": "boolean",
+			"default": false
+		},
+		"moreButtonText": {
+			"type": "string",
+			"default": ""
+		},
+		"infiniteScroll": {
+			"type": "boolean",
+			"default": false
+		},
+		"loopId": {
+			"type": "string",
+			"default": ""
+		}
+	},
+	"supports": {
+		"align": [
+			"wide",
+			"full"
+		],
+		"color": {
+			"gradients": true,
+			"link": true
+		},
+		"spacing": {
+			"margin": true,
+			"padding": true,
+			"blockGap": true
+		},
+		"html": false
+	},
+	"style": "newspack-content-blocks-content-loop"
+}
