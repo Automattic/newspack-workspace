@@ -551,7 +551,7 @@ class Agent_Access_Settings {
 	 *
 	 * @param int   $user_id  Whose connection it is.
 	 * @param array $existing The connection.
-	 * @param array $saved    Scope, publishing and pending values just written, used in place of reading them back.
+	 * @param array $saved    Scope, publishing and pending values just written, so they aren't read back.
 	 * @return array
 	 */
 	private function describe( $user_id, $existing, $saved = array() ) {
@@ -688,7 +688,7 @@ class Agent_Access_Settings {
 		}
 		do_action( 'agent_access_audit', 'app_password_created', array( 'username' => wp_get_current_user()->user_login ) );
 
-		// The same instructions the profile screen hands over, for the AI app rather than the person.
+		// The same instructions the profile screen hands over, written for the AI app to read.
 		$message  = 'Privately save these WordPress Application Password credentials for the specified site. Use HTTPS HTTP Basic Auth. First GET current_user_url and connection_info_url; report identity, scopes and blockers without exposing secrets. Make no writes until I request them. If your client cannot make authenticated HTTP requests, explain which connector or tool is missing:' . "\n";
 		$message .= wp_json_encode( $this->api->get_connection_info( $result['password'], $user_id ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
 
