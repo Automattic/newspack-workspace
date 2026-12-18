@@ -751,8 +751,8 @@ class Public_Page_Access {
 		// One shape takes the marker and core then discards the clause it produces: a comment
 		// feed that is neither singular nor an archive or search, where core builds the
 		// comment query without the posts `WHERE`, then rebuilds the posts `WHERE` from the
-		// comments that survived `comment_feed_where`, after `posts_where` has already run. The
-		// sitewide `/comments/feed/` is that shape, and it is governed by the comment clause,
+		// comments that survived `comment_feed_where`, after `posts_where` has already run.
+		// The sitewide `/comments/feed/` is that shape, governed by the comment clause,
 		// which carries the author exception. An archive or search comment feed keeps the
 		// posts `WHERE` in its comment query, so this clause does reach those.
 		//
@@ -760,7 +760,7 @@ class Public_Page_Access {
 		// `is_feed()` has already narrowed this to feed queries, and an `is_main_query()` test
 		// on this callback would add only a way for a later custom feed to slip the gate. The
 		// guard of that name inside `renders_comments()` is a different question: it picks
-		// which clause a marked query gets, and never whether it gets one.
+		// which clause a marked query gets. Every marked query gets one.
 		// phpcs:ignore WordPressVIPMinimum.Hooks.PreGetPosts.PreGetPosts -- Deliberate, per the reasoning above.
 		$query->set(
 			self::QUERY_MARKER_KEY,
