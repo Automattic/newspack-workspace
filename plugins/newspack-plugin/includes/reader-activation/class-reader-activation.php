@@ -182,6 +182,8 @@ final class Reader_Activation {
 			'verify_new_reader_accounts' => self::show_post_registration_verification(),
 			'verification_url'           => \admin_url( 'admin-ajax.php' ),
 			'check_email_url'            => \rest_url( NEWSPACK_API_NAMESPACE . '/reader-activation/check-email' ),
+			'sign_in_display'            => Sign_In_Page::is_active() ? Sign_In_Page::DISPLAY_PAGE : Sign_In_Page::DISPLAY_MODAL,
+			'sign_in_page'               => false,
 		];
 
 		$script_data = array_merge( $script_data, Reader_Registration::get_script_data() );
@@ -1488,6 +1490,9 @@ final class Reader_Activation {
 		$labels = self::get_reader_activation_labels( 'account_link' );
 		$label  = \is_user_logged_in() ? 'signedin' : 'signedout';
 		$href   = \is_user_logged_in() ? $account_url : '#';
+		if ( ! \is_user_logged_in() && Sign_In_Page::is_active() && '' !== $account_url ) {
+			$href = Sign_In_Page::get_link_url();
+		}
 
 		$link  = '<a class="' . \esc_attr( $class() ) . '" data-labels="' . \esc_attr( htmlspecialchars( \wp_json_encode( $labels ), ENT_QUOTES, 'UTF-8' ) ) . '" href="' . \esc_url_raw( $href ) . '" data-newspack-reader-account-link>';
 		$link .= '<span class="' . \esc_attr( $class( 'icon' ) ) . '">';
@@ -2273,6 +2278,9 @@ final class Reader_Activation {
 			$redirect_url_query = [];
 			\wp_parse_str( (string) \wp_parse_url( $redirect_url, PHP_URL_QUERY ), $redirect_url_query );
 			$redirect_return_url = My_Account_Sign_In_Redirect::get_return_url_from_query( $redirect_url_query );
+			if ( '' === $redirect_return_url && Sign_In_Page::is_active() && My_Account_Sign_In_Redirect::is_account_url( strtok( $redirect_url, '?#' ) ) ) {
+				$redirect_return_url = Sign_In_Page::get_return_url_from_query( $redirect_url_query );
+			}
 			if ( '' !== $redirect_return_url && ! isset( $redirect_url_query['checkout'] ) ) {
 				$redirect = $redirect_return_url;
 			}

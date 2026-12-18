@@ -30,6 +30,13 @@ final class Sign_In_Page {
 	const POSITIONS = [ 'left', 'right' ];
 
 	/**
+	 * Initialize hooks.
+	 */
+	public static function init(): void {
+		\add_filter( 'wp_robots', [ __CLASS__, 'add_noindex' ] );
+	}
+
+	/**
 	 * Whether readers sign in on the page.
 	 *
 	 * Only where the modal would otherwise sign them in, so WooCommerce My
@@ -41,6 +48,20 @@ final class Sign_In_Page {
 		return Reader_Activation::is_enabled()
 			&& self::DISPLAY_PAGE === Reader_Activation::get_setting( 'sign_in_display' )
 			&& My_Account_Sign_In_Redirect::signs_in_with_modal();
+	}
+
+	/**
+	 * Whether a signed-in reader who must verify their email does it on the page.
+	 *
+	 * A request carrying `verify` is the account page's own prompt to email a link.
+	 *
+	 * @return bool
+	 */
+	public static function is_verify_request(): bool {
+		return self::is_active()
+			&& My_Account_Sign_In_Redirect::is_account_page_request()
+			&& My_Account_Sign_In_Redirect::reader_must_verify()
+			&& empty( $_GET['verify'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only checks whether the argument is there.
 	}
 
 	/**
@@ -149,6 +170,34 @@ final class Sign_In_Page {
 	}
 
 	/**
+	 * Get the URL a signed-out reader's sign-in link goes to: the page, returning
+	 * them to the page they are on, or on the page itself, to where it returns them.
+	 *
+	 * @return string
+	 */
+	public static function get_link_url(): string {
+		$return_url = self::get_current_url();
+		if ( '' === $return_url ) {
+			$return_url = self::get_return_url();
+		}
+		return self::get_url( $return_url );
+	}
+
+	/**
+	 * Keep the sign-in page out of search results when it carries a page to return to.
+	 *
+	 * @param array $robots Robots directives.
+	 *
+	 * @return array
+	 */
+	public static function add_noindex( $robots ) {
+		if ( self::is_active() && My_Account_Sign_In_Redirect::is_account_page_request() && '' !== self::get_return_url() ) {
+			$robots['noindex'] = true;
+		}
+		return $robots;
+	}
+
+	/**
 	 * Whether a URL is the account page or one of its endpoints, whatever its query.
 	 *
 	 * @param string $url URL.
@@ -180,3 +229,5 @@ final class Sign_In_Page {
 		];
 	}
 }
+
+Sign_In_Page::init();
