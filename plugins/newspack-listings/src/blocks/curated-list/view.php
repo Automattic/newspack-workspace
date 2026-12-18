@@ -42,7 +42,7 @@ function has_dark_background( $background_color ) {
  * Whichever of black or white reads better by APCA (ties to black).
  *
  * Keep in sync with: \Newspack\newspack_get_color_contrast() (newspack-plugin),
- * Newspack_Blocks::get_color_for_contrast() and getColorForContrast() in donate/utils.ts (newspack-blocks),
+ * Newspack_Blocks::get_color_for_contrast() and getColorForContrast() in donate/utils.ts (newspack-plugin),
  * newspack_get_color_contrast() (newspack-theme), getContrastColor() in contrast-color.js (packages/components)
  * and Newspack_Popups_Model::contrast_text_color() (newspack-popups).
  * The block theme's Newspack_Block_Theme\Contrast::get_text_color() makes the same pick (it leaves the property unset for unparseable input).
@@ -123,6 +123,10 @@ function render_block( $attributes, $inner_content ) {
 			$classes[] = 'has-dark-background';
 		}
 		$classes[] = 'has-background-color';
+		// The background has no dark version, so the block theme's dark mode keeps the light colors on it.
+		if ( class_exists( '\Newspack\Dark_Mode' ) && \Newspack\Dark_Mode::is_enabled() ) {
+			$classes[] = 'newspack-keep-light';
+		}
 	}
 
 	$classes[] = 'type-scale-' . $attributes['typeScale'];

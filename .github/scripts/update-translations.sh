@@ -11,7 +11,7 @@
 #      the two are not always the same (super-cool-ad-inserter's domain is
 #      `scaip`), and extracting with the wrong domain yields a template holding
 #      only the file-header strings while looking perfectly healthy.
-#   2. Where the unit ships .po translations (newspack-plugin, newspack-blocks,
+#   2. Where the unit ships .po translations (newspack-plugin,
 #      newspack-content-blocks and the classic newspack-theme), folds the new
 #      template into each .po with msgmerge, rebuilds the .mo with msgfmt, and,
 #      for units that load script translations, regenerates the JS
@@ -46,7 +46,7 @@
 #
 # Requires php and wp (WP-CLI) on PATH unless --dry-run, plus msgmerge, msgfmt
 # and msgattrib for the units that ship .po files (newspack-plugin,
-# newspack-blocks, newspack-content-blocks and the classic newspack-theme).
+# newspack-content-blocks and the classic newspack-theme).
 # On macOS: `brew install wp-cli gettext`, and gettext is keg-only so its bin
 # directory needs adding to PATH.
 
@@ -136,16 +136,16 @@ resolve_unit() {
 	#
 	# Do NOT add `src` here to match the classic theme below. It looks like the
 	# same fix and is not: the theme's src is js/src, JS source only, whereas
-	# newspack-blocks/src is a mixed tree holding 90-odd runtime PHP references
+	# newspack-plugin/src is a mixed tree holding runtime PHP
 	# (src/block-patterns/*.php and friends) alongside its JS. Excluding it
-	# drops 75 entries, every block-pattern title among them, out of the
+	# drops those strings, every block-pattern title among them, out of the
 	# template. The dead src-keyed JSON that make-json emits for such units is
 	# inert: WordPress resolves translation JSON by md5 of the enqueued script
 	# path, so a file keyed to a source path is simply never opened.
 	UNIT_EXCLUDE="release"
 
 	# newspack-plugin registers script translations only for the blocks it
-	# bundles from newspack-blocks, whose editor bundles have stable names. Its
+	# took over from newspack-blocks, whose editor bundles have stable names. Its
 	# .po also references content-hashed bundles (dist/<name>.<hash>.js):
 	# make-json would write a new JSON file for every new hash and nothing
 	# would remove the old one, so each release would commit
@@ -257,8 +257,8 @@ generate_unit() {
 		done
 	fi
 
-	# make-pot's JS parser fatals on newspack-blocks under PHP's 128M default; it
-	# needs ~200M today and grows with the bundles. The nesting bump is for the
+	# make-pot's JS parser fatals on the larger editor bundles under PHP's 128M
+	# default, and its needs grow with the bundles. The nesting bump is for the
 	# same parser, and is a no-op when xdebug is absent.
 	(
 		cd "$UNIT_ROOT"
