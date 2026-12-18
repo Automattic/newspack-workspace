@@ -366,10 +366,11 @@ final class Sign_In_Page {
 	 */
 	public static function get_current_page_url(): string {
 		$return_url = self::get_return_url();
-		if ( '' === $return_url && '' !== self::get_endpoint_return_url() ) {
-			return self::get_endpoint_return_url();
+		if ( '' !== $return_url ) {
+			return self::get_url( $return_url );
 		}
-		return self::get_url( $return_url );
+		$endpoint_url = self::get_endpoint_return_url();
+		return '' !== $endpoint_url ? $endpoint_url : self::get_url();
 	}
 
 	/**

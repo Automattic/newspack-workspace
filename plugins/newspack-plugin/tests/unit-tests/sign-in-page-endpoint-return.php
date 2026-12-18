@@ -192,9 +192,9 @@ class Newspack_Test_Sign_In_Page_Endpoint_Return extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A reader who signs in with a password or a code continues to the endpoint.
+	 * A reader who signs in with a password or a code still continues to the endpoint.
 	 */
-	public function test_continue_link_points_at_the_endpoint() {
+	public function test_continue_link_still_points_at_the_endpoint() {
 		$this->go_to( $this->endpoint_url() );
 		ob_start();
 		Reader_Activation::render_auth_form( false );
