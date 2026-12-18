@@ -888,7 +888,7 @@ class Blocks {
 	 * by stickiness instead would sort every matched row.
 	 *
 	 * @param array|null $posts Posts supplied by an earlier filter, or null.
-	 * @param WP_Query   $query The query.
+	 * @param \WP_Query  $query The query.
 	 * @return array|null
 	 */
 	public static function query_sticky_posts_first( $posts, $query ) {
@@ -957,8 +957,8 @@ class Blocks {
 	 * Keep the total a sticky-first query worked out, which WordPress would
 	 * otherwise read from the last database query it ran.
 	 *
-	 * @param int      $found_posts Number of matched posts.
-	 * @param WP_Query $query       The query.
+	 * @param int       $found_posts Number of matched posts.
+	 * @param \WP_Query $query       The query.
 	 * @return int
 	 */
 	public static function sticky_first_found_posts( $found_posts, $query ) {

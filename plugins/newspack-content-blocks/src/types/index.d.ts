@@ -34,7 +34,7 @@ declare global {
 		isTemplateContext: boolean;
 	};
 
-	// As sanitized by Newspack_Blocks_Contextual_Query::sanitize_context().
+	// As sanitized by Newspack_Content_Blocks\Contextual_Query::sanitize_context().
 	type ContextualQuery = {
 		taxonomy?: string;
 		terms?: number[];
