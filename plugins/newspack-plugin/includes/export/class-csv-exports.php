@@ -343,6 +343,7 @@ final class CSV_Exports {
 			}
 			require_once $abstract;
 		}
+		require_once __DIR__ . '/class-subscription-rows-exporter.php';
 		require_once __DIR__ . '/class-subscriptions-csv-exporter.php';
 		require_once __DIR__ . '/class-users-csv-exporter.php';
 		return true;
