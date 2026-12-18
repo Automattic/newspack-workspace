@@ -188,18 +188,15 @@ class Block_Visibility {
 		// `newspack_is_post_restricted`, so it needs the dependency stated explicitly.
 		// Without it, with Audience Management off, a members-only block stayed hidden
 		// while the article around it rendered in full — a hole in the page and no
-		// registration surface to fill it.
-		//
-		// Reader Activation directly: in `custom` mode a block needs no gate at all,
-		// just a registration rule, so what this depends on is a reader's ability to
-		// register.
+		// registration surface to fill it. Asking the same question page-level gating
+		// asks keeps the two from disagreeing about whether access rules apply.
 		//
 		// Lives in this shared predicate rather than in filter_render_block() so the
 		// excerpt path answers the same way: with Reader Activation off, an excerpt
 		// must not withhold a block the page around it renders in full.
 		// filter_render_block()'s authoring bypass still returns before reaching here,
 		// so a render for someone editing the post doesn't pay for the option read.
-		if ( ! Reader_Activation::is_enabled() ) {
+		if ( ! Content_Gate::is_gating_active() ) {
 			return false;
 		}
 
@@ -425,7 +422,7 @@ class Block_Visibility {
 		// re-save; keep the PHP registration primary. The same caveat applies to any
 		// block added through `newspack_content_gate_block_visibility_blocks` that is
 		// not registered in PHP.
-		if ( ! Reader_Activation::is_enabled() ) {
+		if ( ! Content_Gate::is_gating_active() ) {
 			return;
 		}
 
