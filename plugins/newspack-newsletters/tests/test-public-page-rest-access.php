@@ -693,8 +693,8 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		$this->assertNotEmpty( trim( $xml ), "the feed should render a document: $url ($template)" );
 		// Well-formedness as well, so a truncated or malformed document cannot pass the
 		// negative assertions by being unreadable. libxml's own errors are captured rather
-		// than raised, since the suite turns a warning into a failure and that would report
-		// the parse instead of this assertion.
+		// than raised, since the suite turns a warning into a failure, which would report the
+		// parse and leave this assertion unreached.
 		$use_internal = libxml_use_internal_errors( true );
 		$parsed       = simplexml_load_string( $xml );
 		libxml_clear_errors();
