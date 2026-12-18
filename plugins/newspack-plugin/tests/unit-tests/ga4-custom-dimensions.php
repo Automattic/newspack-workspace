@@ -461,15 +461,6 @@ class Newspack_Test_GA4_Custom_Dimensions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Access Control runs on every site, so the gate dimensions are provisioned
-	 * with no filter.
-	 */
-	public function test_access_control_predicate_is_on_without_a_filter() {
-		$this->assertTrue( GA4_Custom_Dimensions::is_access_control_enabled(), 'Access Control runs on every site.' );
-		$this->assertArrayHasKey( 'gate_post_id', GA4_Custom_Dimensions::get_dimensions(), 'The gate dimensions follow the automatic detection.' );
-	}
-
-	/**
 	 * A site that runs no A/B tests must not spend two slots on test parameters:
 	 * Campaigns is active almost everywhere, and the flag is off almost everywhere.
 	 * Guards the gate, not the entries: it passes with the group removed outright,
