@@ -13,6 +13,7 @@ namespace Newspack\Newsletters\Email_Renderers;
 
 use Automattic\WooCommerce\EmailEditor\Bootstrap;
 use Automattic\WooCommerce\EmailEditor\Email_Editor_Container;
+use Automattic\WooCommerce\EmailEditor\Engine\Email_Editor;
 use Automattic\WooCommerce\EmailEditor\Engine\Logger\Email_Editor_Logger;
 use Automattic\WooCommerce\EmailEditor\Engine\Templates\Template;
 use Automattic\WooCommerce\EmailEditor\Engine\Templates\Templates_Registry;
@@ -37,6 +38,21 @@ class Editor_Bootstrap {
 	 * File name of the template the package's front-end takeover returns.
 	 */
 	const CANVAS_TEMPLATE = 'single-email-post-template.php';
+
+	/**
+	 * Option choosing the template a newsletter's web page renders in.
+	 */
+	const PUBLIC_TEMPLATE_OPTION = 'newspack_newsletters_public_template';
+
+	/**
+	 * Render in the theme's single template. The default.
+	 */
+	const PUBLIC_TEMPLATE_THEME = 'theme';
+
+	/**
+	 * Render the email alone, in the package's canvas.
+	 */
+	const PUBLIC_TEMPLATE_MINIMAL = 'minimal';
 
 	/**
 	 * Per-render memoization of the built WP_Theme_JSON, keyed by post ID.
@@ -89,6 +105,11 @@ class Editor_Bootstrap {
 		// Close the public-status gate before the package decides what to render.
 		// See enforce_public_status_gate() for why the package's takeover skips it.
 		add_action( 'template_redirect', [ __CLASS__, 'enforce_public_status_gate' ], 0 );
+
+		// Keep newsletters in the theme's template, unless the site chose the canvas.
+		// After the status gate, which can change what the reader may see.
+		add_action( 'template_redirect', [ __CLASS__, 'maybe_use_theme_template' ], 0 );
+		add_filter( 'preview_post_link', [ __CLASS__, 'restore_preview_nonce' ], 11, 2 );
 
 		// Run the content gate for the newsletter the canvas renders, which the gate's
 		// own hook misses. Last on `template_include`, once the template is final.
@@ -189,6 +210,67 @@ class Editor_Bootstrap {
 		if ( $requested instanceof \WP_Post ) {
 			\Newspack_Newsletters::fix_public_status( $requested, false );
 		}
+	}
+
+	/**
+	 * Sanitize the public template choice. Anything unknown is the theme template.
+	 *
+	 * @param mixed $value Raw option value.
+	 * @return string One of the PUBLIC_TEMPLATE_* values.
+	 */
+	public static function sanitize_public_template( $value ): string {
+		return self::PUBLIC_TEMPLATE_MINIMAL === $value ? self::PUBLIC_TEMPLATE_MINIMAL : self::PUBLIC_TEMPLATE_THEME;
+	}
+
+	/**
+	 * Whether the renderer is on and newsletters should render in the theme template.
+	 *
+	 * @return bool
+	 */
+	private static function uses_theme_template(): bool {
+		return Feature_Flag::is_enabled()
+			&& self::PUBLIC_TEMPLATE_THEME === self::sanitize_public_template( get_option( self::PUBLIC_TEMPLATE_OPTION ) );
+	}
+
+	/**
+	 * Stop the package from replacing the theme's template for a newsletter.
+	 *
+	 * Applies to every viewer and status, drafts and previews included. Removed
+	 * only when the request would render a newsletter, because WooCommerce can share
+	 * this package instance and relies on the takeover for its own emails.
+	 *
+	 * @return void
+	 */
+	public static function maybe_use_theme_template() {
+		if ( ! is_singular() || ! self::uses_theme_template() || ! self::get_canvas_newsletter() ) {
+			return;
+		}
+		remove_filter(
+			'single_template',
+			[ Email_Editor_Container::container()->get( Email_Editor::class ), 'load_email_preview_template' ]
+		);
+	}
+
+	/**
+	 * Put back the preview nonce the package strips from a newsletter's preview link.
+	 *
+	 * Core needs it to show unsaved changes to a published post. The canvas ignores
+	 * it; the theme template doesn't. Core only adds a nonce alongside `preview_id`.
+	 *
+	 * @param string   $preview_link The preview link.
+	 * @param \WP_Post $post         The post being previewed.
+	 * @return string The preview link.
+	 */
+	public static function restore_preview_nonce( $preview_link, $post ) {
+		if (
+			! $post instanceof \WP_Post
+			|| \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT !== $post->post_type
+			|| ! str_contains( (string) $preview_link, 'preview_id=' )
+			|| ! self::uses_theme_template()
+		) {
+			return $preview_link;
+		}
+		return add_query_arg( 'preview_nonce', wp_create_nonce( 'post_preview_' . $post->ID ), $preview_link );
 	}
 
 	/**

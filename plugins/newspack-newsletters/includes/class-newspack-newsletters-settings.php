@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+use Newspack\Newsletters\Email_Renderers\Editor_Bootstrap;
+use Newspack\Newsletters\Email_Renderers\Feature_Flag;
 use Newspack\Newsletters\Subscription_Lists;
 
 /**
@@ -318,6 +320,29 @@ class Newspack_Newsletters_Settings {
 				'onboarding'        => false,
 			),
 		);
+
+		// The legacy renderer always uses the theme template, so there is nothing to choose.
+		if ( Feature_Flag::is_enabled() ) {
+			$settings_list[] = array(
+				'default'           => Editor_Bootstrap::PUBLIC_TEMPLATE_THEME,
+				'description'       => esc_html__( 'Public newsletter template', 'newspack-newsletters' ),
+				'key'               => Editor_Bootstrap::PUBLIC_TEMPLATE_OPTION,
+				'sanitize_callback' => [ Editor_Bootstrap::class, 'sanitize_public_template' ],
+				'type'              => 'select',
+				'options'           => [
+					[
+						'name'  => esc_html__( 'Theme template', 'newspack-newsletters' ),
+						'value' => Editor_Bootstrap::PUBLIC_TEMPLATE_THEME,
+					],
+					[
+						'name'  => esc_html__( 'Minimal (email only)', 'newspack-newsletters' ),
+						'value' => Editor_Bootstrap::PUBLIC_TEMPLATE_MINIMAL,
+					],
+				],
+				'help'              => __( "Theme template shows newsletters on your site with its header, navigation and footer. Minimal shows only the email. This doesn't change the emails you send.", 'newspack-newsletters' ),
+				'onboarding'        => false,
+			);
+		}
 
 		if ( class_exists( 'Jetpack' ) && \Jetpack::is_module_active( 'related-posts' ) ) {
 			$settings_list[] = array(
