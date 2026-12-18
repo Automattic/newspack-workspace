@@ -20,12 +20,6 @@ defined( 'ABSPATH' ) || exit;
 class Articles_Controller extends \WP_REST_Controller {
 
 	/**
-	 * How far either side of where Load More expects to continue it looks for the
-	 * last post a block shows.
-	 */
-	const CONTINUATION_WINDOW = Load_More::CONTINUATION_WINDOW;
-
-	/**
 	 * Largest number of posts one block can have shown that the articles route accepts.
 	 */
 	const MAX_SHOWN_COUNT = Load_More::MAX_SHOWN_COUNT;
