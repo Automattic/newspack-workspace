@@ -84,9 +84,9 @@ const ConnectionDrawer = ( {
 	const connection = loaded?.connection;
 	const isDirty = !! connection && !! choice && ! same( choiceOf( connection ), choice );
 	const invalid = !! choice && 'custom' === choice.job && ! choice.everything && ! choice.types.length;
-	// The warning is standing state when the drawer opens on a job that already drops access, and news once a pick
-	// makes it appear. Two notices that mount together cut each other off, so on a pending connection the save hint
-	// carries the warning's words too.
+	// The warning is standing state while the picked job is the saved one, and news whenever the person picks another
+	// job that drops access. Two notices that speak together cut each other off, so on a pending connection the save
+	// hint carries the warning's words too.
 	const WARNING = __(
 		'It also has access that an administrator gave it on its person’s profile. Saving it with this job removes some of that access.',
 		'botcreds-agent-access'
