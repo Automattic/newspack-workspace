@@ -189,7 +189,9 @@ class Block_Visibility {
 		// Without it, with Audience Management off, a members-only block stayed hidden
 		// while the article around it rendered in full — a hole in the page and no
 		// registration surface to fill it. Asking the same question page-level gating
-		// asks keeps the two from disagreeing about whether access rules apply.
+		// asks keeps the two in step when Audience Management is switched off. Unlike
+		// page-level gating, this does not stand down while WooCommerce Memberships is
+		// active, so a block set to follow a gate still applies it there.
 		//
 		// Lives in this shared predicate rather than in filter_render_block() so the
 		// excerpt path answers the same way: with Reader Activation off, an excerpt
