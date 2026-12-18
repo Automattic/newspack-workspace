@@ -51,13 +51,33 @@ class Caching {
 	private static $occurrences = [];
 
 	/**
-	 * With Content Loop v2 on: blocks being rendered after a cache miss, each
-	 * with its key and what the request held before its render, so what it adds
-	 * can be cached with it.
+	 * With Content Loop v2 on: blocks being rendered after a cache miss, by
+	 * render ID, each with its key and what the request held before its render,
+	 * so what it adds can be cached with it.
 	 *
-	 * @var array[]
+	 * @var array<int, array>
 	 */
 	private static $pending = [];
+
+	/**
+	 * With Content Loop v2 on: the block that just missed the cache, until core
+	 * starts rendering it.
+	 *
+	 * @var array|null
+	 */
+	private static $missed = null;
+
+	/**
+	 * With Content Loop v2 on: the last render ID given out.
+	 *
+	 * @var int
+	 */
+	private static $render_id = 0;
+
+	/**
+	 * Key under which a block missing the cache carries its render ID while it renders.
+	 */
+	const RENDER_ID_KEY = 'newspackBlocksCacheRenderId';
 
 	/**
 	 * Add hooks and filters.
@@ -73,6 +93,7 @@ class Caching {
 		if ( ! is_user_logged_in() || ! current_user_can( 'edit_posts' ) ) {
 			add_action( 'template_redirect', [ __CLASS__, 'check_all_blocks_cache_status' ] );
 			add_filter( 'pre_render_block', [ __CLASS__, 'maybe_serve_cached_block' ], 10, 2 );
+			add_filter( 'render_block_data', [ __CLASS__, 'tag_missed_block' ], PHP_INT_MAX, 2 );
 			add_filter( 'render_block', [ __CLASS__, 'maybe_cache_block' ], 9999, 2 );
 		}
 	}
@@ -397,6 +418,7 @@ class Caching {
 	 */
 	public static function maybe_serve_cached_block( $block_html, $block_data ) {
 		if ( Content_Loop::is_enabled() ) {
+			self::$missed = null;
 			return self::serve_cached_block_by_signature( $block_html, $block_data );
 		}
 		if ( ! self::should_cache_block( $block_data ) ) {
@@ -475,7 +497,7 @@ class Caching {
 		$cache_key   = self::get_signature_cache_key( $block_data );
 		$cached_data = self::get_cached_data( $cache_key );
 		if ( ! $cached_data ) {
-			self::$pending[] = [
+			self::$missed = [
 				'block' => $block_data,
 				'key'   => $cache_key,
 				'state' => self::get_request_state(),
@@ -496,6 +518,27 @@ class Caching {
 	}
 
 	/**
+	 * With Content Loop v2 on, tag a block that missed the cache as core starts
+	 * rendering it, so its render can be matched to its key. Core changes the
+	 * parsed block between pre_render_block and render_block (parentLayout,
+	 * class names from block supports), so the block itself can't be matched.
+	 *
+	 * @param array $parsed_block Parsed block data, as other filters left it.
+	 * @param array $source_block Parsed block data, as pre_render_block saw it.
+	 * @return array
+	 */
+	public static function tag_missed_block( $parsed_block, $source_block ) {
+		if ( null === self::$missed || self::$missed['block'] !== $source_block ) {
+			return $parsed_block;
+		}
+		$id                                  = ++self::$render_id;
+		self::$pending[ $id ]                = self::$missed;
+		self::$missed                        = null;
+		$parsed_block[ self::RENDER_ID_KEY ] = $id;
+		return $parsed_block;
+	}
+
+	/**
 	 * With Content Loop v2 on, save the markup of a block that missed the cache,
 	 * with what its render added to the request.
 	 *
@@ -504,21 +547,12 @@ class Caching {
 	 * @return string Unmodified $block_html.
 	 */
 	private static function cache_block_by_signature( $block_html, $block_data ) {
-		if ( ! self::should_cache_block( $block_data ) ) {
+		$id = $block_data[ self::RENDER_ID_KEY ] ?? null;
+		if ( null === $id || ! isset( self::$pending[ $id ] ) ) {
 			return $block_html;
 		}
-
-		$pending = null;
-		for ( $index = count( self::$pending ) - 1; $index >= 0; $index-- ) {
-			if ( self::$pending[ $index ]['block'] === $block_data ) {
-				$pending = self::$pending[ $index ];
-				array_splice( self::$pending, $index, 1 );
-				break;
-			}
-		}
-		if ( ! $pending ) {
-			return $block_html;
-		}
+		$pending = self::$pending[ $id ];
+		unset( self::$pending[ $id ] );
 
 		$cache_key   = $pending['key'];
 		$cache_group = self::get_cache_group();

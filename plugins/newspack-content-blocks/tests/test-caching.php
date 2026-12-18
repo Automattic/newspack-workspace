@@ -214,6 +214,7 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 		$state = [
 			'occurrences'                     => [],
 			'pending'                         => [],
+			'missed'                          => null,
 			'can_serve_all_blocks_from_cache' => true,
 			'visited_reusable_blocks'         => [],
 			'current_block_index'             => 0,
@@ -515,6 +516,71 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 
 		$this->assertSame( $first, $second, 'Both blocks are served from the cache.' );
 		$this->assertEmpty( array_intersect( $second[0], $second[1] ) );
+	}
+
+	/**
+	 * A block rendered twice in the same content is served from the cache the
+	 * second time, and leaves nothing waiting to be cached.
+	 *
+	 * @param string $content Page content.
+	 */
+	private function assert_served_from_cache( $content ) {
+		self::create_posts( 3 );
+		$first = self::post_ids_per_block( $this->render_page( $content ) );
+		self::publish_newest_post();
+
+		$second = self::post_ids_per_block( self::render_again( $content ) );
+
+		$this->assertNotEmpty( $first );
+		$this->assertSame( $first, $second, 'The block is served from the cache.' );
+		$pending = new ReflectionProperty( Newspack_Content_Blocks\Caching::class, 'pending' );
+		$pending->setAccessible( true );
+		$this->assertSame( [], $pending->getValue(), 'No render is left waiting to be cached.' );
+	}
+
+	/**
+	 * Wrap content in a Group with a layout, which core gives its inner blocks
+	 * as parentLayout once they start rendering.
+	 *
+	 * @param string $content Inner content.
+	 * @return string
+	 */
+	private static function in_constrained_group( $content ) {
+		return '<!-- wp:group {"layout":{"type":"constrained"}} --><div class="wp-block-group">' . $content . '</div><!-- /wp:group -->';
+	}
+
+	/**
+	 * A v1 block inside a Group with a layout is served from the cache.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_v1_in_layout_group_is_served_from_cache() {
+		self::enable_v2();
+		$this->assert_served_from_cache( self::in_constrained_group( self::v1_block() ) );
+	}
+
+	/**
+	 * A v2 block inside a Group with a layout is served from the cache.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_v2_in_layout_group_is_served_from_cache() {
+		self::enable_v2();
+		$this->assert_served_from_cache( self::in_constrained_group( self::v2_block() ) );
+	}
+
+	/**
+	 * A v2 block with a link colour, which rewrites its class name as it
+	 * renders, is served from the cache.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_v2_with_link_color_is_served_from_cache() {
+		self::enable_v2();
+		$this->assert_served_from_cache( self::v2_block( [ 'style' => [ 'elements' => [ 'link' => [ 'color' => [ 'text' => '#cc0000' ] ] ] ] ] ) );
 	}
 
 	/**
