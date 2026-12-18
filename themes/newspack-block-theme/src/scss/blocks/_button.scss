@@ -71,6 +71,9 @@
 .wp-block-button {
 	form .wp-block-button__link,
 	> .wp-block-button__link {
+		// Core sets `overflow-wrap: anywhere`, which lets a squeezed button shrink to one letter per line.
+		// `break-word` still breaks a word that cannot fit, but does not let the button shrink below its longest word.
+		overflow-wrap: break-word;
 		transition:
 			background-color motion.$duration-color motion.$ease-color,
 			border-color motion.$duration-color motion.$ease-color,
@@ -107,12 +110,12 @@
 		&.has-accent-2-background-color {
 			@include motion.hover {
 				&:hover {
-					background-color: color-mix(in oklab, var(--wp--preset--color--accent-2) var(--wp--custom--state--hover), black) !important;
+					background-color: color-mix(in oklab, var(--wp--preset--color--accent-2) var(--wp--custom--state--hover), var(--newspack--shade, black)) !important;
 				}
 			}
 
 			&:active:where(:not([contenteditable="true"])) {
-				background-color: color-mix(in oklab, var(--wp--preset--color--accent-2) var(--wp--custom--state--pressed), black) !important;
+				background-color: color-mix(in oklab, var(--wp--preset--color--accent-2) var(--wp--custom--state--pressed), var(--newspack--shade, black)) !important;
 			}
 		}
 

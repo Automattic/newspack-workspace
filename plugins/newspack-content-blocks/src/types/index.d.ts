@@ -24,6 +24,22 @@ declare global {
 		showExcerpt?: boolean;
 		showCaption?: boolean,
 		showCredit?: boolean,
+		contextualMode?: boolean;
+		stickyFirst?: boolean;
+		contextualQuery?: ContextualQuery;
+	};
+
+	type ContextualEditorSupport = {
+		isArchiveContext: boolean;
+		isTemplateContext: boolean;
+	};
+
+	// As sanitized by Newspack_Blocks_Contextual_Query::sanitize_context().
+	type ContextualQuery = {
+		taxonomy?: string;
+		terms?: number[];
+		post_type?: string[];
+		exclude_id?: number;
 	};
 
 	type Block = {
@@ -93,6 +109,9 @@ declare global {
 		customTaxonomies: Taxonomy[];
 		specificPosts: string[];
 		specificMode: boolean;
+		contextualMode: boolean;
+		hideOnPaged: boolean;
+		stickyFirst: boolean;
 		tagExclusions: TagId[];
 		categoryExclusions: CategoryId[];
 		customTaxonomyExclusions: Taxonomy[];
@@ -133,6 +152,7 @@ declare global {
 
 	type HomepageArticlesPropsFromDataSelector = {
 		topBlocksClientIdsInOrder: Block['clientId'][];
+		editedCategories: number[];
 		latestPosts: Post[];
 		isEditorBlock: boolean;
 		isUIDisabled: boolean;
@@ -149,6 +169,7 @@ declare global {
 		triggerReflow: () => void;
 		className: string;
 		isSelected: boolean;
+		contextualSupport?: ContextualEditorSupport;
 		// Injected by the EditWithBlockProps wrapper via useBlockProps().
 		blockProps: { className?: string; [key: string]: unknown };
 	};

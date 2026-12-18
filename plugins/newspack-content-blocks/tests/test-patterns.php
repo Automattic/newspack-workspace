@@ -56,7 +56,7 @@ class PatternsTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
-	 * Donation and subscribe patterns stay with newspack-blocks.
+	 * Donation and subscribe patterns belong to newspack-plugin.
 	 */
 	public function test_only_homepage_posts_patterns_registered() {
 		$registry = WP_Block_Patterns_Registry::get_instance();

@@ -502,6 +502,9 @@ window.newspackRAS.push( function ( readerActivation ) {
 						openVerificationModal( {
 							email: data.email,
 							verificationNonce: data.verification_nonce,
+							// needsVerification requires data.registered, so the email this branch sees always just
+							// became a new account.
+							newAccount: true,
 							setOTPTimer: readerActivation.setOTPTimer,
 							onSendCode: () => {
 								restoreAuthModal();

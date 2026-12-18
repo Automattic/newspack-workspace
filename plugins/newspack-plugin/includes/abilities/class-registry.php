@@ -220,6 +220,18 @@ final class Registry {
 	}
 
 	/**
+	 * The input property for why staff ended something, which the ability
+	 * writes into the note on the record it changes.
+	 */
+	public static function reason_schema(): array {
+		return [
+			'type'        => 'string',
+			'maxLength'   => 500,
+			'description' => 'Why, in a few words. Written into the note on the subscription or membership.',
+		];
+	}
+
+	/**
 	 * Add the approval and idempotency keys to a money ability's input schema.
 	 *
 	 * They are optional in the schema so an approval request validates the

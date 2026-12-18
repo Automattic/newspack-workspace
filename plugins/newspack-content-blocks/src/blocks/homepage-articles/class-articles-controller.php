@@ -9,6 +9,7 @@ namespace Newspack_Content_Blocks\REST;
 
 use Newspack_Content_Blocks\API;
 use Newspack_Content_Blocks\Blocks;
+use Newspack_Content_Blocks\Contextual_Query;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -105,7 +106,7 @@ class Articles_Controller extends \WP_REST_Controller {
 				'methods'             => \WP_REST_Server::CREATABLE,
 				'callback'            => [ API::class, 'posts_batch_endpoint' ],
 				'args'                => [
-					'queries' => [
+					'queries'            => [
 						'type'     => 'array',
 						'required' => true,
 						'maxItems' => API::POSTS_BATCH_MAX_QUERIES,
@@ -127,7 +128,7 @@ class Articles_Controller extends \WP_REST_Controller {
 							],
 						],
 					],
-					'exclude' => [ // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude
+					'exclude'            => [ // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude
 						'type'     => 'array',
 						'items'    => [
 							'type' => 'integer',
@@ -136,6 +137,13 @@ class Articles_Controller extends \WP_REST_Controller {
 						// matched so far, so an unbounded list here is work every query pays for.
 						'maxItems' => API::POSTS_BATCH_MAX_EXCLUDE,
 						'default'  => [],
+					],
+					'contextual_exclude' => [
+						'type'     => 'array',
+						'items'    => [
+							'type' => 'integer',
+						],
+						'maxItems' => API::POSTS_BATCH_MAX_EXCLUDE,
 					],
 				],
 				'permission_callback' => function() {
@@ -209,20 +217,36 @@ class Articles_Controller extends \WP_REST_Controller {
 
 		$article_query_args = Blocks::build_articles_query( $attributes, apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' ) );
 
+		$is_contextual = Contextual_Query::is_contextual( $attributes );
+		$offset        = $is_contextual ? absint( $attributes['contextualOffset'] ?? 0 ) : 0;
+
 		// If using exclude_ids, don't worry about pagination. Just get the next postsToShow number of results without the excluded posts. Otherwise, use standard WP pagination.
-		$query = ! empty( $exclude_ids ) ?
-			array_merge(
+		if ( ! empty( $exclude_ids ) ) {
+			$exclude_ids = array_map( 'intval', $exclude_ids );
+			if ( $is_contextual && $offset > 0 ) {
+				$offset -= self::count_shown_before_offset( $article_query_args, $offset, $exclude_ids );
+			}
+			$query = array_merge(
 				$article_query_args,
 				[
-					'post__not_in' => $exclude_ids, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+					'post__not_in' => $is_contextual ? array_merge( $article_query_args['post__not_in'] ?? [], $exclude_ids ) : $exclude_ids, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
 				]
-			) :
-			array_merge(
+			);
+		} elseif ( $is_contextual ) {
+			$offset += ( $page - 1 ) * max( 1, (int) $attributes['postsToShow'] );
+			$query   = $article_query_args;
+		} else {
+			$query = array_merge(
 				$article_query_args,
 				[
 					'paged' => $page,
 				]
 			);
+		}
+		if ( $is_contextual ) {
+			$query['offset']        = $offset;
+			$query['no_found_rows'] = false;
+		}
 
 		// Run Query.
 		$article_query = new \WP_Query( $query );
@@ -252,7 +276,11 @@ class Articles_Controller extends \WP_REST_Controller {
 
 		// Provide next URL if posts remain after this response. With exclude_ids the query holds only
 		// unseen posts, so a second page means more remain; otherwise this response is page $page.
-		$show_next_button = ! empty( $exclude_ids ) ? $article_query->max_num_pages > 1 : $article_query->max_num_pages > $page;
+		if ( $is_contextual ) {
+			$show_next_button = $article_query->found_posts > $offset + $article_query->post_count;
+		} else {
+			$show_next_button = ! empty( $exclude_ids ) ? $article_query->max_num_pages > 1 : $article_query->max_num_pages > $page;
+		}
 		if ( $show_next_button ) {
 			$next_url = add_query_arg(
 				array_merge(
@@ -263,8 +291,9 @@ class Articles_Controller extends \WP_REST_Controller {
 						$attributes
 					),
 					[
-						'exclude_ids' => false,
-						'page'        => $next_page,
+						'exclude_ids'     => false,
+						'page'            => $next_page,
+						'contextualQuery' => $is_contextual && ! empty( $attributes['contextualQuery'] ) ? map_deep( $attributes['contextualQuery'], 'rawurlencode' ) : false,
 					]
 				),
 				rest_url( '/newspack-blocks/v1/articles' )
@@ -272,6 +301,65 @@ class Articles_Controller extends \WP_REST_Controller {
 		}
 
 		return self::articles_response( $items, $ids, $next_url );
+	}
+
+	/**
+	 * Count the posts already on the page that a contextual block's sequence
+	 * places before the offset. Each would otherwise shift the offset by one,
+	 * as Load More leaves shown posts out of its query.
+	 *
+	 * Bounded whatever the offset: one query reads the post at the offset's
+	 * edge, and a second orders the shown posts and that edge post the way the
+	 * block does, so only the shown posts are ever loaded.
+	 *
+	 * @param array $args        Query arguments of the block.
+	 * @param int   $offset      Offset into the block's sequence.
+	 * @param int[] $exclude_ids IDs of the posts already on the page.
+	 * @return int
+	 */
+	private static function count_shown_before_offset( array $args, int $offset, array $exclude_ids ): int {
+		$edge = ( new \WP_Query(
+			array_merge(
+				$args,
+				[
+					'fields'         => 'ids',
+					'posts_per_page' => 1,
+					'offset'         => $offset - 1,
+					'no_found_rows'  => true,
+				]
+			)
+		) )->posts;
+		if ( empty( $edge ) ) {
+			return 0;
+		}
+		$edge_id = (int) $edge[0];
+
+		$ids = array_diff( array_merge( $exclude_ids, [ $edge_id ] ), array_map( 'intval', (array) ( $args['post__not_in'] ?? [] ) ) );
+		if ( ! empty( $args['post__in'] ) ) {
+			$ids = array_intersect( $ids, array_map( 'intval', (array) $args['post__in'] ) );
+		}
+		$ids = array_values( array_unique( $ids ) );
+
+		$ordered = array_map(
+			'intval',
+			( new \WP_Query(
+				array_merge(
+					$args,
+					[
+						'post__in'       => $ids,
+						'posts_per_page' => count( $ids ),
+						'offset'         => 0,
+						'fields'         => 'ids',
+						'no_found_rows'  => true,
+					]
+				)
+			) )->posts
+		);
+		$edge_position = array_search( $edge_id, $ordered, true );
+		if ( false === $edge_position ) {
+			return 0;
+		}
+		return count( array_intersect( array_slice( $ordered, 0, $edge_position + 1 ), $exclude_ids ) );
 	}
 
 	/**
@@ -307,12 +395,23 @@ class Articles_Controller extends \WP_REST_Controller {
 			$this->attribute_schema = array_merge(
 				$block_json['attributes'],
 				[
-					'exclude_ids' => [
-						'type'    => 'array',
-						'default' => [],
-						'items'   => [
+					'exclude_ids'      => [
+						'type'     => 'array',
+						'default'  => [],
+						'maxItems' => 1000,
+						'items'    => [
 							'type' => 'integer',
 						],
+					],
+					'contextualQuery'  => [
+						'type'              => 'object',
+						'default'           => [],
+						'sanitize_callback' => [ Contextual_Query::class, 'sanitize_context' ],
+					],
+					'contextualOffset' => [
+						'type'    => 'integer',
+						'minimum' => 0,
+						'default' => 0,
 					],
 				]
 			);

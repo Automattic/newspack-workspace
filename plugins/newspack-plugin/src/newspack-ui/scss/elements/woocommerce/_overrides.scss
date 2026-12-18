@@ -311,6 +311,10 @@
 	}
 }
 
+iframe[src*="js.stripe.com"] {
+	color-scheme: light;
+}
+
 /** See #3292. */
 .woocommerce-account {
 	/** Inline sign up form max-width. */

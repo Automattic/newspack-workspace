@@ -31,8 +31,10 @@ import Footer from './footer';
 import Colors from './colors';
 import Logos from './logos';
 import Typography from './typography';
+import SiteLogos from './site-logos';
+import { ColorsAndFonts, DarkMode, OpenStyles, getSavedPalette } from './block-theme';
 import { DEFAULT_THEME_MODS } from '../constants';
-import { footerColor } from './utils';
+import { changedThemeMods, footerColor } from './utils';
 
 const DEFAULT_DATA: ThemeData = {
 	etc: { post_count: '0' },
@@ -52,6 +54,23 @@ type SetupFooterActions = {
 	isPreviewing: boolean;
 };
 
+type Section = {
+	key: string;
+	title: string;
+	description: string;
+	action?: ReactNode;
+	content: ReactNode;
+};
+
+const baseColor = ( colors: BlockThemeColor[] | null ) => colors?.find( ( { slug } ) => slug === 'base' )?.color;
+
+const withSavedPalette = ( themeData: ThemeData ): ThemeData => ( {
+	...themeData,
+	palette: themeData.block_theme ? getSavedPalette( themeData.block_theme ) : undefined,
+} );
+
+const isPaletteChanged = ( a: ThemeData, b: ThemeData ) => JSON.stringify( a.palette ) !== JSON.stringify( b.palette );
+
 type ThemeBrandProps = {
 	isPartOfSetup?: boolean;
 	renderSetupFooter?: ( actions: SetupFooterActions ) => ReactNode;
@@ -64,6 +83,9 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 	const { setHeaderData, addNotice, removeNotice } = useDispatch( WIZARD_STORE_NAMESPACE );
 	const [ data, setDataState ] = useState< ThemeData >( DEFAULT_DATA );
 	const [ savedData, setSavedData ] = useState< ThemeData >( DEFAULT_DATA );
+
+	// Until the settings load, `data` holds defaults, and saving those would change the site's theme.
+	const [ hasLoaded, setHasLoaded ] = useState( false );
 
 	const [ completing, setCompleting ] = useState< 'finish' | 'skip' | null >( null );
 	const [ isPreviewing, setIsPreviewing ] = useState( false );
@@ -86,8 +108,9 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 	}
 
 	function setFetchedData( res: ThemeData ) {
-		setData( res );
-		setSavedData( { ...data, ...res } );
+		setData( withSavedPalette( res ) );
+		setSavedData( withSavedPalette( { ...data, ...res } ) );
+		setHasLoaded( true );
 	}
 
 	const completeSetup = () =>
@@ -127,25 +150,40 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 		}
 	};
 
+	// Classic theme settings do nothing on a block theme, so only what the tab can change is sent.
+	const getBlockThemePayload = () => ( {
+		...( data.theme !== savedData.theme && { theme: data.theme } ),
+		theme_mods: {
+			...changedThemeMods( savedData.theme_mods, data.theme_mods ),
+			...( isPartOfSetup && { homepage_pattern_index: data.theme_mods.homepage_pattern_index } ),
+		},
+		...( isPaletteChanged( data, savedData ) && { palette: data.palette } ),
+	} );
+
 	async function save() {
 		resetError();
+		if ( ! hasLoaded ) {
+			// Setup's buttons stay on after a failed load. They load the settings instead, and save the next time.
+			await fetchData( false );
+			throw new Error( 'The settings were loaded, not saved.' );
+		}
 		const requestData = data;
 		const { theme_mods: themeMods } = requestData;
 		const payload =
 			themeMods.footer_color === 'custom' && ! themeMods.footer_color_hex
 				? { ...requestData, theme_mods: { ...themeMods, footer_color_hex: footerColor( themeMods ) } }
 				: requestData;
-		return new Promise( ( resolve, reject ) =>
+		const response = await new Promise< Partial< ThemeData > >( ( resolve, reject ) =>
 			wizardApiFetch< Partial< ThemeData > >(
 				{
-					data: payload,
+					data: savedData.block_theme ? getBlockThemePayload() : payload,
 					path: '/newspack/v1/wizard/newspack-setup-wizard/theme',
 					method: 'POST',
 					updateCacheMethods: [ 'GET' ],
 				},
 				{
 					onSuccess: res => {
-						const saved = { ...payload, ...res };
+						const saved = withSavedPalette( { ...payload, ...res } );
 						setSavedData( saved );
 						// Controls stay editable mid-request; keep any edit made meanwhile, unsaved.
 						setDataState( current => {
@@ -171,17 +209,26 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 				}
 			).catch( reject )
 		);
+		// The request that switches themes runs on the old one, which can't tell what the new one supports.
+		if ( requestData.theme !== savedData.theme && ( savedData.block_theme || response.block_theme ) ) {
+			return fetchData( false );
+		}
+		return response;
 	}
 
-	useEffect( () => {
-		wizardApiFetch(
+	const fetchData = ( isCached = true ) =>
+		wizardApiFetch< ThemeData >(
 			{
 				path: '/newspack/v1/wizard/newspack-setup-wizard/theme',
+				isCached,
 			},
 			{
 				onSuccess: setFetchedData,
 			}
-		).catch( () => {} );
+		);
+
+	useEffect( () => {
+		fetchData().catch( () => {} );
 	}, [] );
 
 	// The header keeps whichever callback it was handed, so publishing `save`
@@ -189,7 +236,14 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 	const submit = useRef( save );
 	submit.current = save;
 
-	const isDirty = data.theme !== savedData.theme || JSON.stringify( data.theme_mods ) !== JSON.stringify( savedData.theme_mods );
+	// The saved theme decides which settings show: the draft's theme isn't running yet.
+	const blockTheme = savedData.block_theme;
+	const isBlockTheme = !! blockTheme;
+
+	const isDirty =
+		data.theme !== savedData.theme ||
+		JSON.stringify( data.theme_mods ) !== JSON.stringify( savedData.theme_mods ) ||
+		isPaletteChanged( data, savedData );
 
 	useEffect( () => {
 		if ( isPartOfSetup ) {
@@ -201,16 +255,20 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 					type: 'primary',
 					label: __( 'Save', 'newspack-plugin' ),
 					action: () => submit.current().catch( () => {} ),
-					disabled: isFetching || ! isDirty,
+					disabled: isFetching || ! hasLoaded || ! isDirty,
 				},
-				{
-					type: 'more',
-					label: __( 'Open Customizer', 'newspack-plugin' ),
-					href: `customize.php?return=${ encodeURIComponent( window.location.href ) }`,
-				},
+				...( isBlockTheme
+					? []
+					: [
+							{
+								type: 'more',
+								label: __( 'Open Customizer', 'newspack-plugin' ),
+								href: `customize.php?return=${ encodeURIComponent( window.location.href ) }`,
+							},
+					  ] ),
 			],
 		} );
-	}, [ isPartOfSetup, isFetching, isDirty, setHeaderData ] );
+	}, [ isPartOfSetup, isFetching, hasLoaded, isDirty, isBlockTheme, setHeaderData ] );
 
 	const { confirmDialog: navBlockDialog } = useUnsavedChangesDialog( {
 		when: isDirty && ! isFetching && ! completing,
@@ -218,7 +276,63 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 
 	const updateThemeMods = ( theme_mods: Partial< ThemeMods > ) => setData( { ...data, theme_mods: { ...data.theme_mods, ...theme_mods } } );
 
-	const sections = [
+	const getBlockThemeSections = ( styles: BlockThemeStyles ): Section[] => [
+		...( styles.has_dark_mode
+			? [
+					{
+						key: 'dark-mode',
+						title: __( 'Dark mode', 'newspack-plugin' ),
+						description: __( 'Readers whose device is set to dark see your site in its dark palette.', 'newspack-plugin' ),
+						content: (
+							<DarkMode
+								isEnabled={ data.theme_mods.newspack_dark_mode !== false }
+								isAvailable={ !! styles.dark }
+								onChange={ newspack_dark_mode => updateThemeMods( { newspack_dark_mode } ) }
+							/>
+						),
+					},
+			  ]
+			: [] ),
+		{
+			key: 'logos',
+			title: __( 'Logos', 'newspack-plugin' ),
+			description: __(
+				'Logo is for light backgrounds, and Logo, reversed for dark ones, such as a dark footer or a photo. Only Logo is required: an empty one shows the closest one that’s set.',
+				'newspack-plugin'
+			),
+			content: (
+				<SiteLogos
+					themeMods={ data.theme_mods }
+					onUpdate={ updateThemeMods }
+					tileColors={ { light: baseColor( styles.light ), dark: baseColor( styles.dark ) } }
+				/>
+			),
+		},
+		// Setup keeps publishers in its own steps until they finish, so it has no link to the Site Editor.
+		...( isPartOfSetup
+			? []
+			: [
+					{
+						key: 'colors-and-fonts',
+						title: __( 'Colors and fonts', 'newspack-plugin' ),
+						description: __(
+							'Pick a color to change it. Each dark color follows its light one until you pick it yourself. Fonts change in Styles.',
+							'newspack-plugin'
+						),
+						action: <OpenStyles />,
+						content: (
+							<ColorsAndFonts
+								styles={ styles }
+								palette={ data.palette || getSavedPalette( styles ) }
+								isDarkMode={ styles.has_dark_mode && data.theme_mods.newspack_dark_mode !== false }
+								onChange={ palette => setData( { ...data, palette } ) }
+							/>
+						),
+					},
+			  ] ),
+	];
+
+	const classicThemeSections: Section[] = [
 		{
 			key: 'logos',
 			title: __( 'Logos', 'newspack-plugin' ),
@@ -251,6 +365,9 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 		},
 	];
 
+	const themeSections = blockTheme ? getBlockThemeSections( blockTheme ) : classicThemeSections;
+	const sections = hasLoaded ? themeSections : [];
+
 	const inSetupColumn = ( section: ReactNode ) => ( renderSetupSection ? renderSetupSection( section ) : section );
 
 	const notice = errorMessage && (
@@ -265,10 +382,10 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 		<WizardsTab isFetching={ isFetching } className={ isPartOfSetup ? 'setup-design' : '' }>
 			{ navBlockDialog }
 			{ ! isPartOfSetup && notice }
-			{ ! isPartOfSetup && (
+			{ ! isPartOfSetup && hasLoaded && ! isBlockTheme && (
 				<WizardSection title={ __( 'Theme', 'newspack-plugin' ) } description={ __( 'Update your site’s theme.', 'newspack-plugin' ) }>
 					<ThemeSelection
-						theme={ isFetching ? '' : data.theme || 'newspack-theme' }
+						theme={ isFetching || ! hasLoaded ? '' : data.theme || 'newspack-theme' }
 						updateTheme={ theme => setData( { ...data, theme } ) }
 					/>
 				</WizardSection>
@@ -308,11 +425,13 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 					</>
 				) }
 			{ ! isPartOfSetup &&
-				sections.map( ( { key, title, description, content } ) => (
+				sections.map( ( { key, title, description, action, content } ) => (
 					<Fragment key={ key }>
 						<Divider alignment="full-width" variant="tertiary" />
 						<SplitSection.Root>
-							<SplitSection.Header title={ title } description={ description } />
+							<SplitSection.Header title={ title } description={ description }>
+								{ action }
+							</SplitSection.Header>
 							<SplitSection.Content>{ content }</SplitSection.Content>
 						</SplitSection.Root>
 					</Fragment>

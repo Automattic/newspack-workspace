@@ -225,6 +225,8 @@ interface NewspackNewslettersSignupModalConfig {
 interface NewspackVerificationModalConfig {
 	email?: string;
 	verificationNonce?: string;
+	/** Whether the reader's email has just become a new account, which shows the note saying so. */
+	newAccount?: boolean;
 	setOTPTimer?: () => void;
 	onSendCode?: () => void;
 	onDismiss?: () => void;
@@ -333,7 +335,7 @@ interface Window {
 	/** Audience Management front-end config; seeded to `{}` by consumers when absent. */
 	newspack_ras_config?: NewspackRasConfig;
 	/**
-	 * Modal checkout opener, exposed by newspack-blocks' modal-checkout script
+	 * Modal checkout opener, exposed by newspack-plugin's modal-checkout script
 	 * when reader checkout is enabled — gate on presence before calling.
 	 */
 	newspackOpenModalCheckout?( config: {

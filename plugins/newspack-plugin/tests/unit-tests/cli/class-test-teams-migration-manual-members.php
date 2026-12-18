@@ -1046,6 +1046,40 @@ class Test_Teams_Migration_Manual_Members extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A member moved into a group keeps the date their membership started, so
+	 * the members export dates their access from it rather than from the
+	 * migration.
+	 */
+	public function test_as_group_members_keep_their_membership_start() {
+		$plan_id        = $this->create_plan( 'manual-only' );
+		$member         = $this->create_member( $plan_id );
+		$group_owner_id = $this->create_reader_user();
+		$memberships    = get_posts(
+			[
+				'post_type'   => 'wc_user_membership',
+				'post_status' => 'wcm-active',
+				'author'      => $member,
+				'fields'      => 'ids',
+			]
+		);
+		update_post_meta( $memberships[0], '_start_date', '2025-05-15 07:37:30' );
+
+		$this->run_migrate_manual_members(
+			[
+				'plan-ids'           => (string) $plan_id,
+				'as-group'           => true,
+				'group-owner-id'     => $group_owner_id,
+				'access-product-ids' => $this->access_products_flag(),
+				'live'               => true,
+			]
+		);
+
+		global $subscriptions_database;
+		$group_subscription = $subscriptions_database[ $this->get_migration_subscription_ids_for_user( $group_owner_id )[0] ];
+		$this->assertSame( strtotime( '2025-05-15 07:37:30 UTC' ), Group_Subscription::get_member_joined_at( $member, $group_subscription ), 'The member should keep their membership start as their join date.' );
+	}
+
+	/**
 	 * --as-group counts only members actually added, and dry-run agrees with the live run.
 	 *
 	 * Cohort on a manual-only plan: one author (eligible -> added) and one editor (staff, so

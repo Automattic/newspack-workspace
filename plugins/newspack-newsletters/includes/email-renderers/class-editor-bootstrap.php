@@ -98,8 +98,8 @@ class Editor_Bootstrap {
 		// Inject per-newsletter theme colors at render time. See merge_theme_json().
 		add_filter( 'woocommerce_email_editor_theme_json', [ __CLASS__, 'merge_theme_json' ] );
 
-		// Override the package's per-block renderers (e.g. the columns
-		// percentage-width fix) via block_type_metadata_settings at priority 11.
+		// Override the package's per-block renderers (e.g. the column
+		// vertical alignment) via block_type_metadata_settings at priority 11.
 		Block_Renderer_Registry::init();
 
 		// Delete a logo's plates when the logo attachment itself is deleted.
@@ -263,15 +263,13 @@ class Editor_Bootstrap {
 	 * enforce_public_status_gate() stays on `template_redirect` because it has to
 	 * correct a status before another handler can end the request.
 	 *
-	 * What this does not restore is what the gate prints outside the content. Its
+	 * What this does not restore is what the gate prints outside the content: its
 	 * styles and scripts are enqueued for `wp_head`, which the canvas never calls,
-	 * so an inline layout renders without them. On a classic theme the overlay
-	 * layout hangs off `get_footer`, which the canvas never calls either, so the
-	 * body is trimmed with no call to action. On a block theme the gate injects the
-	 * overlay from `render_block` after `core/post-content`, which the canvas does
-	 * render, so that markup reaches the page without the styles or the dismissal
-	 * script it needs. All of it belongs to the open half of NPPD-2150, which asks
-	 * what a public newsletter's web page should contain.
+	 * so the layout renders without them. Every layout renders inline here, an
+	 * overlay one included, so the reader always gets a call to action; what is
+	 * missing is how it looks and the behavior its scripts carry. That belongs to
+	 * the open half of NPPD-2150, which asks what a public newsletter's web page
+	 * should contain.
 	 *
 	 * No return type: the callback hands `$template` back as it found it, and an
 	 * earlier callback that returned null would otherwise throw.
@@ -294,9 +292,62 @@ class Editor_Bootstrap {
 			return $template;
 		}
 
-		\Newspack\Content_Gate::restrict_rendered_post( $newsletter );
+		// The gate's overlay layout renders inline on this path, so the block-theme
+		// injection that appends an overlay after `core/post-content` has to stand
+		// down or a block theme would carry the layout twice. That injection does
+		// run on this template: measured on a block theme, it reaches
+		// Content_Gate::render_overlay_gate(), which today bails only because the
+		// canvas leaves the queried object unset. That bail is incidental, so this
+		// stands the injection down explicitly.
+		\add_filter( 'newspack_can_render_overlay_gate', '__return_false' );
+
+		// The canvas enqueues nothing, so the gate arrives without its stylesheet.
+		// A couple of rules have to travel with it; see add_gate_critical_styles().
+		\add_filter( 'newspack_gate_content', [ __CLASS__, 'add_gate_critical_styles' ] );
+		try {
+			\Newspack\Content_Gate::restrict_rendered_post( $newsletter );
+		} finally {
+			// A throwing block inside the gate layout would otherwise leave this
+			// attached for the rest of the request.
+			\remove_filter( 'newspack_gate_content', [ __CLASS__, 'add_gate_critical_styles' ] );
+		}
 
 		return $template;
+	}
+
+	/**
+	 * Carry the few rules the gate's markup needs to read correctly.
+	 *
+	 * Two classes in the registration form rely on the stylesheet to keep
+	 * elements out of sight. The honeypot input renders as a second email field,
+	 * which a reader may fill in, and that submission is refused as a bot. The
+	 * response and success boxes announce an account that was never created.
+	 *
+	 * Correctness only. How the gate should look under the canvas is the open
+	 * half of NPPD-2150.
+	 *
+	 * @param string $content The gate's HTML.
+	 * @return string The same HTML, preceded by the rules.
+	 */
+	public static function add_gate_critical_styles( $content ) {
+		if ( '' === trim( (string) $content ) ) {
+			return $content;
+		}
+
+		// `newspack_gate_content` also runs over the restricted article's teaser,
+		// which Content_Gate_Layout::get_visible_content() sends through the same
+		// filter, and a teaser can be cached past this render. The gate's wrapper
+		// class is what separates the two.
+		if ( ! str_contains( $content, 'newspack-content-gate__gate' ) ) {
+			return $content;
+		}
+
+		$rules = '.newspack-registration--hidden{display:none}'
+			. '.newspack-registration .nphp,.newspack-registration input[type="email"].nphp'
+			. '{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;border:0;'
+			. 'overflow:hidden;clip:rect(1px,1px,1px,1px);clip-path:inset(50%)}';
+
+		return '<style>' . $rules . '</style>' . $content;
 	}
 
 	/**

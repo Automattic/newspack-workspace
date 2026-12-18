@@ -42,7 +42,7 @@ const AudienceDonations = ( props: object, ref: React.ForwardedRef< HTMLDivEleme
 					<Notice key={ i } isError noticeText={ error } />
 				) )
 			}
-			requiredPlugins={ [ 'newspack-blocks', 'woocommerce', 'woocommerce-subscriptions' ] }
+			requiredPlugins={ [ 'woocommerce', 'woocommerce-subscriptions' ] }
 			ref={ ref }
 		/>
 	);

@@ -156,7 +156,7 @@ export default function CountdownBanner( {
 							<ToggleGroupControl
 								label={ __( 'Subscribe button action', 'newspack-plugin' ) }
 								help={ __(
-									'Whether the subscribe button should start a product checkout or redirect to a landing page.',
+									'Whether the subscribe button should start a product checkout, redirect to a landing page, or open the sign-in modal where signed-out readers can sign in or create an account.',
 									'newspack-plugin'
 								) }
 								value={ countdown.cta_type || 'product' }
@@ -166,6 +166,7 @@ export default function CountdownBanner( {
 							>
 								<ToggleGroupControlOption label={ __( 'Product', 'newspack-plugin' ) } value="product" />
 								<ToggleGroupControlOption label={ __( 'Landing page', 'newspack-plugin' ) } value="url" />
+								<ToggleGroupControlOption label={ __( 'Sign-in modal', 'newspack-plugin' ) } value="signin" />
 							</ToggleGroupControl>
 							{ countdown.cta_type === 'product' && (
 								<SelectControl
@@ -220,7 +221,8 @@ export default function CountdownBanner( {
 										</span>
 									</div>
 									{ ( ( countdown.cta_type === 'product' && countdown.cta_product_id ) ||
-										( countdown.cta_type === 'url' && countdown.cta_url ) ) && (
+										( countdown.cta_type === 'url' && countdown.cta_url ) ||
+										countdown.cta_type === 'signin' ) && (
 										<button className={ `newspack-ui__button ${ preview.buttonClassName }` }>
 											{ countdown.button_label || __( 'Subscribe now', 'newspack-plugin' ) }
 										</button>
