@@ -53,7 +53,7 @@ final class Content_Loop {
 	/**
 	 * Add hooks.
 	 */
-	public static function init() {
+	public static function init(): void {
 		add_action( 'init', [ __CLASS__, 'register_blocks' ] );
 		add_filter( 'block_type_metadata', [ __CLASS__, 'filter_block_metadata' ] );
 		// Late, so blocks other plugins register on init count as available.
@@ -159,7 +159,7 @@ final class Content_Loop {
 	 *
 	 * @return bool
 	 */
-	public static function is_enabled() {
+	public static function is_enabled(): bool {
 		/**
 		 * Turns on the Content Loop v2 blocks.
 		 *
@@ -176,7 +176,7 @@ final class Content_Loop {
 	 * Register both blocks. They are registered with the flag off too, so saved
 	 * content keeps a render callback that prints nothing.
 	 */
-	public static function register_blocks() {
+	public static function register_blocks(): void {
 		wp_register_style(
 			'newspack-content-blocks-content-loop',
 			plugins_url( 'dist/content-loop/view.css', NEWSPACK_CONTENT_BLOCKS_PLUGIN_FILE ),
@@ -207,7 +207,7 @@ final class Content_Loop {
 	 *
 	 * @return string[]
 	 */
-	public static function get_allowed_child_blocks() {
+	public static function get_allowed_child_blocks(): array {
 		$blocks = [
 			'core/post-title',
 			'core/post-featured-image',
@@ -257,7 +257,7 @@ final class Content_Loop {
 	 * @param array $metadata Block metadata from block.json.
 	 * @return array
 	 */
-	public static function filter_block_metadata( $metadata ) {
+	public static function filter_block_metadata( array $metadata ): array {
 		if ( ! isset( $metadata['name'] ) || ! in_array( $metadata['name'], array_merge( [ self::PARENT_BLOCK, self::ITEM_BLOCK ], Content_Loop_Labels::BLOCKS ), true ) ) {
 			return $metadata;
 		}
@@ -277,7 +277,7 @@ final class Content_Loop {
 	 * @param \WP_Block $block      Block instance.
 	 * @return string
 	 */
-	public static function render_parent( $attributes, $content, $block ) { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
+	public static function render_parent( array $attributes, string $content, \WP_Block $block ): string { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
 		if ( ! self::is_enabled() || is_feed() || Blocks::is_rest_revision_or_autosave_render() ) {
 			return '';
 		}
@@ -383,7 +383,7 @@ final class Content_Loop {
 	 *
 	 * @param string $html Cached block markup.
 	 */
-	public static function note_cached_render( $html ) {
+	public static function note_cached_render( string $html ): void {
 		self::$has_rendered_posts = true;
 		if ( str_contains( $html, 'fetchpriority="high"' ) ) {
 			wp_high_priority_element_flag( false );
@@ -397,7 +397,7 @@ final class Content_Loop {
 	 * @param array $attr Image attributes.
 	 * @return array
 	 */
-	public static function prioritize_image( $attr ) {
+	public static function prioritize_image( array $attr ): array {
 		remove_filter( 'wp_get_attachment_image_attributes', [ __CLASS__, 'prioritize_image' ], 20 );
 		unset( $attr['loading'] );
 		$attr['fetchpriority'] = 'high';
@@ -466,7 +466,7 @@ final class Content_Loop {
 	 * @param array $item_block Parsed item template block.
 	 * @return string
 	 */
-	public static function render_items( array $post_ids, array $item_block ) {
+	public static function render_items( array $post_ids, array $item_block ): string {
 		$template              = $item_block;
 		$template['blockName'] = 'core/null';
 		$inner_blocks          = $template['innerBlocks'] ?? [];
@@ -519,7 +519,7 @@ final class Content_Loop {
 	 * @param int    $depth   Nesting depth of referenced content.
 	 * @return array|null Parsed block.
 	 */
-	public static function find_block( array $blocks, string $loop_id, int $depth = 0 ) {
+	public static function find_block( array $blocks, string $loop_id, int $depth = 0 ): ?array {
 		if ( '' === $loop_id || $depth > 10 ) {
 			return null;
 		}
@@ -548,7 +548,7 @@ final class Content_Loop {
 	 * @param \WP_Block $block      Block instance.
 	 * @return string
 	 */
-	public static function render_item( $attributes, $content, $block ) { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
+	public static function render_item( array $attributes, string $content, \WP_Block $block ): string { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
 		$post_ids = $block->context[ self::LOOP_POST_IDS_CONTEXT ] ?? [];
 		if ( ! self::is_enabled() || empty( $post_ids ) || ! is_array( $post_ids ) ) {
 			return '';

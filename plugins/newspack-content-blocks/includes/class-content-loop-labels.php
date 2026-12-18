@@ -26,7 +26,7 @@ final class Content_Loop_Labels {
 	/**
 	 * Add hooks.
 	 */
-	public static function init() {
+	public static function init(): void {
 		add_action( 'init', [ __CLASS__, 'register_blocks' ] );
 	}
 
@@ -34,7 +34,7 @@ final class Content_Loop_Labels {
 	 * Register the blocks. They are registered with the flag off too, so saved
 	 * content keeps a render callback that prints nothing.
 	 */
-	public static function register_blocks() {
+	public static function register_blocks(): void {
 		$callbacks = [
 			'content-loop-sponsor'    => 'render_sponsor',
 			'content-loop-category'   => 'render_category',
@@ -54,7 +54,7 @@ final class Content_Loop_Labels {
 	 *
 	 * @return string[]
 	 */
-	public static function get_available_blocks() {
+	public static function get_available_blocks(): array {
 		$blocks = [ self::CATEGORY_BLOCK ];
 		if ( function_exists( '\Newspack_Sponsors\get_all_sponsors' ) ) {
 			$blocks[] = self::SPONSOR_BLOCK;
@@ -72,7 +72,7 @@ final class Content_Loop_Labels {
 	 * @param string[] $names   Names of the blocks to remove.
 	 * @return string
 	 */
-	public static function strip_blocks( $content, array $names ) {
+	public static function strip_blocks( string $content, array $names ): string {
 		if ( empty( $names ) ) {
 			return $content;
 		}
@@ -135,7 +135,7 @@ final class Content_Loop_Labels {
 	 * @param \WP_Block $block      Block instance.
 	 * @return string
 	 */
-	public static function render_sponsor( $attributes, $content, $block ) { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
+	public static function render_sponsor( array $attributes, string $content, \WP_Block $block ): string { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
 		$post_id = self::get_post_id( $block );
 		if ( ! $post_id ) {
 			return '';
@@ -160,7 +160,7 @@ final class Content_Loop_Labels {
 	 * @param \WP_Block $block      Block instance.
 	 * @return string
 	 */
-	public static function render_category( $attributes, $content, $block ) { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
+	public static function render_category( array $attributes, string $content, \WP_Block $block ): string { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
 		$post_id = self::get_post_id( $block );
 		if ( ! $post_id ) {
 			return '';
@@ -188,7 +188,7 @@ final class Content_Loop_Labels {
 	 * @param \WP_Block $block      Block instance.
 	 * @return string
 	 */
-	public static function render_tag_labels( $attributes, $content, $block ) { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
+	public static function render_tag_labels( array $attributes, string $content, \WP_Block $block ): string { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
 		$post_id = self::get_post_id( $block );
 		if ( ! $post_id ) {
 			return '';

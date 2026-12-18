@@ -48,7 +48,7 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 	/**
 	 * Registers the route.
 	 */
-	public function register_routes() {
+	public function register_routes(): void {
 		register_rest_route(
 			$this->namespace,
 			'/' . $this->rest_base,
@@ -116,7 +116,7 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 	 * @param \WP_REST_Request $request Request object.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
-	public function get_items( $request ) {
+	public function get_items( $request ): \WP_REST_Response|\WP_Error {
 		$contents   = self::get_location_contents( (int) $request->get_param( 'post_id' ), (string) $request->get_param( 'template' ) );
 		$block      = self::find_block_in( $contents, (string) $request->get_param( 'loop_id' ) );
 		$item_block = $block ? self::get_item_block( $block ) : null;
