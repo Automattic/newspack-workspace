@@ -575,12 +575,13 @@ class Jetpack {
 	 * any HTML-parsing bot can read it anyway, so its lifetime does not weaken the deterrent,
 	 * which only ever stopped crawlers that fabricate `?share=` without parsing the page.
 	 *
-	 * @param int $bucket_offset How many daily buckets back to compute the token for. 0 is current.
+	 * @param int    $bucket_offset How many daily buckets back to compute the token for. 0 is current.
+	 * @param string $algo          HMAC algorithm. Only is_valid_share_token() asks for another.
 	 * @return string
 	 */
-	public static function share_token( $bucket_offset = 0 ) {
+	public static function share_token( $bucket_offset = 0, $algo = 'sha256' ) {
 		$bucket = (int) floor( time() / DAY_IN_SECONDS ) - (int) $bucket_offset;
-		return wp_hash( self::SHARE_TOKEN_ACTION . '|' . $bucket, 'nonce' );
+		return wp_hash( self::SHARE_TOKEN_ACTION . '|' . $bucket, 'nonce', $algo );
 	}
 
 	/**
@@ -595,8 +596,11 @@ class Jetpack {
 		if ( ! is_string( $token ) || '' === $token ) {
 			return false;
 		}
+		// Pages cached before tokens moved to HMAC-SHA256 carry the HMAC-MD5 form, which stays
+		// valid for the same window so their share buttons keep working until the cache turns over.
+		$algo = 32 === strlen( $token ) ? 'md5' : 'sha256';
 		for ( $offset = 0; $offset <= 2; $offset++ ) {
-			if ( hash_equals( self::share_token( $offset ), $token ) ) {
+			if ( hash_equals( self::share_token( $offset, $algo ), $token ) ) {
 				return true;
 			}
 		}

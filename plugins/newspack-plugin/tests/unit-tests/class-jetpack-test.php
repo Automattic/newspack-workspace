@@ -388,6 +388,20 @@ class Test_Jetpack extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Pages cached before tokens moved to HMAC-SHA256 carry the HMAC-MD5 form. It still verifies
+	 * inside the same window, so their share buttons keep working until the cache turns over.
+	 */
+	public function test_md5_share_token_is_accepted_inside_window_only() {
+		$md5_share_token = function ( $bucket_offset ) {
+			$bucket = (int) floor( time() / DAY_IN_SECONDS ) - $bucket_offset;
+			return wp_hash( Jetpack::SHARE_TOKEN_ACTION . '|' . $bucket, 'nonce' );
+		};
+		$this->assertNotSame( $md5_share_token( 0 ), Jetpack::share_token(), 'New tokens are not MD5.' );
+		$this->assertTrue( Jetpack::is_valid_share_token( $md5_share_token( 2 ) ) );
+		$this->assertFalse( Jetpack::is_valid_share_token( $md5_share_token( 3 ) ) );
+	}
+
+	/**
 	 * A forged or empty token is rejected.
 	 */
 	public function test_forged_share_token_is_rejected() {
