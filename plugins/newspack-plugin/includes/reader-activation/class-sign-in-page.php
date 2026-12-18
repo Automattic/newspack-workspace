@@ -174,7 +174,7 @@ final class Sign_In_Page {
 		}
 		$site_icon_url = My_Account_Invoices::get_site_icon_url();
 		if ( '' !== $site_icon_url ) {
-			return '<img src="' . \esc_url( $site_icon_url ) . '" alt="' . \esc_attr( \get_bloginfo( 'name' ) ) . '" />';
+			return '<img src="' . \esc_url( $site_icon_url ) . '" alt="' . \esc_attr( \get_bloginfo( 'name' ) ) . '" width="192" height="192" />';
 		}
 		$site_logo = Site_Logos::get_images( 'logo', self::LOGO_WIDTH );
 		if ( '' !== $site_logo ) {

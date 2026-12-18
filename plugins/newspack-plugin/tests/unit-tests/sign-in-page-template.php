@@ -210,6 +210,7 @@ class Newspack_Test_Sign_In_Page_Template extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'src="' . esc_url( get_site_icon_url( 192 ) ) . '"', $html );
 		$this->assertStringContainsString( 'alt="' . esc_attr( get_bloginfo( 'name' ) ) . '"', $html );
 		$this->assertStringNotContainsString( wp_get_attachment_image_url( $site_logo_id, 'full' ), $html );
+		$this->assertStringContainsString( 'width="192" height="192"', $html );
 
 		delete_option( 'site_icon' );
 		$this->assertStringContainsString( wp_get_attachment_image_url( $site_logo_id, 'full' ), Sign_In_Page::get_logo_html() );

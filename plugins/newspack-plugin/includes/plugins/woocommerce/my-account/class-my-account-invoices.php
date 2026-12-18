@@ -1391,7 +1391,8 @@ class My_Account_Invoices {
 	 */
 	public static function get_site_icon_url(): string {
 		/**
-		 * Filters the site icon URL My Account shows, here and in its navigation.
+		 * Filters the site icon URL My Account shows, here and in its navigation. The sign-in page
+		 * shows it too when no sign-in logo is chosen.
 		 *
 		 * @param string $url Site icon URL, or an empty string.
 		 */
