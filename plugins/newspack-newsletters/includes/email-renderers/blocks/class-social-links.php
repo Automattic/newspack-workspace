@@ -31,11 +31,10 @@ defined( 'ABSPATH' ) || exit;
 class Social_Links extends Package_Social_Links {
 
 	/**
-	 * Untyped on purpose: a typed class constant is PHP 8.3 syntax, and this plugin declares
-	 * `Requires PHP: 8.1`, where the file would not parse at all.
-	 *
 	 * Horizontal margin, in pixels, applied to each side of an icon pill, so adjacent icons
-	 * sit 12px apart: this margin on each of the two facing sides. The first and last pill
+	 * sit 12px apart: this margin on each of the two facing sides. Untyped, as every constant
+	 * in this class is: a typed class constant is PHP 8.3 syntax and this plugin declares
+	 * `Requires PHP: 8.1`, where the file would not parse at all. The first and last pill
 	 * carry it on their outer side as well, which sets the row this far in from the content
 	 * edge wherever margins are read. Outlook has none there, since its padded cell sits
 	 * only between icons.

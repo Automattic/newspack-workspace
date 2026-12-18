@@ -17,6 +17,18 @@ use Newspack\Newsletters\Email_Renderers\Blocks\Social_Links;
  * Newspack override adds inter-icon spacing and maps `justifyContent` to alignment.
  */
 class Test_Social_Links extends WP_UnitTestCase {
+
+	/**
+	 * The package's pill marker, as the renderer keys off it.
+	 *
+	 * `Social_Links::PILL_STYLE_PATTERN` holds the same markup and is private to that class,
+	 * so this is the test's own copy. Both helpers in this file read it, which keeps them from
+	 * drifting into two spellings that disagree about what a pill is.
+	 *
+	 * @var string
+	 */
+	private const PILL_MARKER = 'display:\s*inline-table;\s*float:\s*none;';
+
 	/**
 	 * Boot the WC editor package so render_wc() can render newsletters.
 	 */
@@ -103,9 +115,15 @@ class Test_Social_Links extends WP_UnitTestCase {
 			$html,
 			'The Outlook gap cell carries the same 12px the pill margins add up to.'
 		);
+		$region = $this->icons_region( $html );
+		$this->assertMatchesRegularExpression(
+			'/<!--\[if mso \| IE\]><td\b[^>]*padding-/',
+			$region,
+			'The region between the icons holds a padded Outlook cell, so the next assertion reads one: ' . $html
+		);
 		$this->assertDoesNotMatchRegularExpression(
 			'/<!--\[if mso \| IE\]><td\b[^>]*padding-(?:left|right):\s*(?!12px)\d+px;/',
-			$this->icons_region( $html ),
+			$region,
 			'No Outlook gap cell between the icons carries a padding other than ours: ' . $html
 		);
 	}
@@ -144,6 +162,11 @@ class Test_Social_Links extends WP_UnitTestCase {
 		$pills = $this->pill_styles( $html );
 		$this->assertCount( 2, $pills, 'Both pills still carry the package marker: ' . $html );
 		foreach ( $pills as $index => $pill ) {
+			$this->assertMatchesRegularExpression(
+				'/margin-left:\s*6px;\s*margin-right:\s*6px;/',
+				$pill,
+				'Icon ' . ( $index + 1 ) . ' carries 6px on each side in this direction too: ' . $pill
+			);
 			$this->assertPackageMarginIsGone( $pill, $index );
 		}
 	}
@@ -160,11 +183,15 @@ class Test_Social_Links extends WP_UnitTestCase {
 	 * markup the rewrite does. An icon `src` would tie this to one icon style: Newspack's own
 	 * black set is addressed as `assets/black-<service>.png` and carries no `/icons/` segment.
 	 *
+	 * The slice runs from the first pill in the document to the last, so it is one block's
+	 * region only while the fixture renders one social block. A second block would widen it
+	 * across both and sweep in whatever sits between them.
+	 *
 	 * @param string $html Rendered email HTML.
 	 * @return string The region holding the icons.
 	 */
 	private function icons_region( string $html ): string {
-		preg_match_all( '/display:\s*inline-table;\s*float:\s*none;/', $html, $pills, PREG_OFFSET_CAPTURE );
+		preg_match_all( '/' . self::PILL_MARKER . '/', $html, $pills, PREG_OFFSET_CAPTURE );
 		$this->assertGreaterThan( 1, count( $pills[0] ), 'Expected more than one icon pill: ' . $html );
 
 		$first = (int) $pills[0][0][1];
@@ -191,7 +218,7 @@ class Test_Social_Links extends WP_UnitTestCase {
 			'right-to-left'          => [ $cell( 'style="padding-right:16px;"' ), $cell( 'style="padding-right: 12px;"' ) ],
 			'first icon, no gap'     => [ $cell( '' ), $cell( '' ) ],
 			'a cell outside Outlook' => [ '<td style="padding-left:16px;">', '<td style="padding-left:16px;">' ],
-			'two paddings'           => [ $cell( 'style="padding-left:16px;padding-top:4px;"' ), $cell( 'style="padding-left: 12px;padding-top:4px;"' ) ],
+			'two paddings'           => [ $cell( 'style="padding-left:16px;padding-right:16px;"' ), $cell( 'style="padding-left: 12px;padding-right:16px;"' ) ],
 		];
 	}
 
@@ -226,7 +253,7 @@ class Test_Social_Links extends WP_UnitTestCase {
 	 * @return string[] One style attribute per pill, in document order.
 	 */
 	private function pill_styles( string $html ): array {
-		preg_match_all( '/style="([^"]*display:\s*inline-table[^"]*)"/', $html, $matches );
+		preg_match_all( '/style="([^"]*' . self::PILL_MARKER . '[^"]*)"/', $html, $matches );
 
 		return $matches[1];
 	}
