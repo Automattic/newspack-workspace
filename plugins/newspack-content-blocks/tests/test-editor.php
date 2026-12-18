@@ -58,6 +58,17 @@ class EditorTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
+	 * The editor learns whether Content Loop v2 is on. Off here, because the test
+	 * config does not define the constant; wp_localize_script() makes false "".
+	 */
+	public function test_localizes_content_loop_v2_flag() {
+		do_action( 'enqueue_block_assets' );
+
+		$data = wp_scripts()->get_data( 'newspack-content-blocks-editor', 'data' );
+		$this->assertStringContainsString( '"content_loop_v2":""', $data );
+	}
+
+	/**
 	 * The editor script is enqueued in the admin, with the data the moved JS reads.
 	 */
 	public function test_enqueues_editor_script_and_localizes_data() {

@@ -6,6 +6,7 @@ declare global {
 		newspack_content_blocks_data: {
 			assets_path: string;
 			post_subtitle: boolean;
+			content_loop_v2?: boolean;
 		};
 	}
 
