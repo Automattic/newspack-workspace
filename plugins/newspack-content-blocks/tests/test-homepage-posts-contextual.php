@@ -484,6 +484,91 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * Create synced patterns holding an ordinary paginated Query Loop.
+	 *
+	 * @param int $count Number of patterns.
+	 */
+	private function create_query_loop_patterns( $count ) {
+		$content = '<!-- wp:query {"query":{"inherit":true}} --><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template -->' . self::PAGINATION_MARKUP . '<!-- /wp:query -->';
+		for ( $i = 0; $i < $count; $i++ ) {
+			self::factory()->post->create(
+				[
+					'post_type'    => 'wp_block',
+					'post_status'  => 'publish',
+					'post_content' => $content,
+				]
+			);
+		}
+	}
+
+	/**
+	 * A synced pattern holding a contextual block and a Pagination block is
+	 * found however many ordinary paginated Query Loop patterns the site has.
+	 */
+	public function test_contextual_synced_pattern_found_among_many_query_loop_patterns() {
+		$this->create_query_loop_patterns( 101 );
+		self::factory()->post->create(
+			[
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_content' => self::contextual_block_markup( 3 ) . self::PAGINATION_MARKUP,
+			]
+		);
+		Newspack_Content_Blocks\Contextual_Query::forget_pagination_flag();
+		$found = Newspack_Content_Blocks\Contextual_Query::site_has_contextual_pagination();
+		Newspack_Content_Blocks\Contextual_Query::forget_pagination_flag();
+
+		$this->assertTrue( $found );
+	}
+
+	/**
+	 * A Pagination block in a synced pattern pages a contextual block held
+	 * elsewhere, past any number of Query Loop patterns.
+	 */
+	public function test_pagination_synced_pattern_found_among_many_query_loop_patterns() {
+		register_block_pattern(
+			'newspack-blocks-test/contextual-only',
+			[
+				'title'   => 'Contextual only',
+				'content' => self::contextual_block_markup( 3 ),
+			]
+		);
+		$this->create_query_loop_patterns( 101 );
+		self::factory()->post->create(
+			[
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_content' => self::PAGINATION_MARKUP,
+			]
+		);
+		Newspack_Content_Blocks\Contextual_Query::forget_pagination_flag();
+		$found = Newspack_Content_Blocks\Contextual_Query::site_has_contextual_pagination();
+		unregister_block_pattern( 'newspack-blocks-test/contextual-only' );
+		Newspack_Content_Blocks\Contextual_Query::forget_pagination_flag();
+
+		$this->assertTrue( $found );
+	}
+
+	/**
+	 * A contextual synced pattern with no Pagination block anywhere is not enough.
+	 */
+	public function test_contextual_synced_pattern_without_pagination_not_found() {
+		$this->create_query_loop_patterns( 3 );
+		self::factory()->post->create(
+			[
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_content' => self::contextual_block_markup( 3 ),
+			]
+		);
+		Newspack_Content_Blocks\Contextual_Query::forget_pagination_flag();
+		$found = Newspack_Content_Blocks\Contextual_Query::site_has_contextual_pagination();
+		Newspack_Content_Blocks\Contextual_Query::forget_pagination_flag();
+
+		$this->assertFalse( $found );
+	}
+
+	/**
 	 * A Pagination block inside a Query Loop doesn't page contextual blocks, so
 	 * it doesn't count towards the site's cached answer.
 	 */
@@ -651,6 +736,44 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 		$this->assertTrue( have_posts(), 'The main query still has posts on this page.' );
 		$this->assertTrue( is_404() );
 		$this->assertSame( 2, $GLOBALS['wp_query']->max_num_pages, 'The main query reports the contextual page count, not the Reading setting\'s.' );
+	}
+
+	/**
+	 * Repeated checks of an archive reuse the cached post count, and a new
+	 * post in the archive invalidates it.
+	 */
+	public function test_archive_post_count_is_cached_until_posts_change() {
+		update_option( 'posts_per_page', 2 );
+		$this->go_to_paged_category_with_template(
+			self::contextual_block_markup( 3 ) . self::PAGINATION_MARKUP,
+			5,
+			1
+		);
+		$category_id = get_queried_object_id();
+		wp_cache_flush();
+
+		$count_queries = 0;
+		$counter       = function ( $query ) use ( &$count_queries ) {
+			if ( false !== strpos( $query, 'SQL_CALC_FOUND_ROWS' ) ) {
+				$count_queries++;
+			}
+			return $query;
+		};
+		add_filter( 'query', $counter );
+
+		Newspack_Content_Blocks\Contextual_Query::handle_404( false, $GLOBALS['wp_query'] );
+		$this->assertSame( 1, $count_queries );
+		$this->assertSame( 2, $GLOBALS['wp_query']->max_num_pages );
+
+		Newspack_Content_Blocks\Contextual_Query::handle_404( false, $GLOBALS['wp_query'] );
+		$this->assertSame( 1, $count_queries, 'The second check reuses the cached count.' );
+
+		$this->create_posts_in_category( 3, $category_id );
+		Newspack_Content_Blocks\Contextual_Query::handle_404( false, $GLOBALS['wp_query'] );
+		remove_filter( 'query', $counter );
+
+		$this->assertSame( 2, $count_queries, 'A new post counts again.' );
+		$this->assertSame( 3, $GLOBALS['wp_query']->max_num_pages );
 	}
 
 	/**
