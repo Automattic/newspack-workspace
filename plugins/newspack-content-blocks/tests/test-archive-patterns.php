@@ -264,6 +264,26 @@ class ArchivePatternsTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
+	 * With the ad unit block, a banner slot is wide-aligned and a sidebar slot
+	 * is not.
+	 */
+	public function test_ad_unit_slot_is_wide_only_for_banners() {
+		$registered = WP_Block_Type_Registry::get_instance()->is_registered( 'newspack-ads/ad-unit' );
+		if ( ! $registered ) {
+			register_block_type( 'newspack-ads/ad-unit' );
+		}
+		$banner  = parse_blocks( Newspack_Content_Blocks\Patterns::get_ad_placeholder() )[0];
+		$sidebar = parse_blocks( Newspack_Content_Blocks\Patterns::get_ad_placeholder( false ) )[0];
+		if ( ! $registered ) {
+			unregister_block_type( 'newspack-ads/ad-unit' );
+		}
+		$this->assertSame( 'newspack-ads/ad-unit', $banner['blockName'] );
+		$this->assertSame( 'wide', $banner['attrs']['align'] ?? null );
+		$this->assertSame( 'newspack-ads/ad-unit', $sidebar['blockName'] );
+		$this->assertArrayNotHasKey( 'align', $sidebar['attrs'] );
+	}
+
+	/**
 	 * Archive patterns are only registered for users who can edit templates.
 	 */
 	public function test_archive_patterns_need_the_template_editing_capability() {

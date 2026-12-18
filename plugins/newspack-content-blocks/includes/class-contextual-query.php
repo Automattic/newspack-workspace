@@ -157,11 +157,10 @@ class Contextual_Query {
 			}
 		}
 		global $wpdb;
-		$synced = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$synced   = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			$wpdb->prepare(
-				"SELECT post_content FROM {$wpdb->posts} WHERE post_type = 'wp_block' AND post_status = 'publish' AND ( post_content LIKE %s OR post_content LIKE %s ) LIMIT 100",
-				'%' . $wpdb->esc_like( 'contextualMode' ) . '%',
-				'%' . $wpdb->esc_like( '<!-- wp:query-pagination' ) . '%'
+				"SELECT post_content FROM {$wpdb->posts} WHERE post_type = 'wp_block' AND post_status = 'publish' AND post_content LIKE %s",
+				'%' . $wpdb->esc_like( 'contextualMode' ) . '%'
 			)
 		);
 		$contents = array_merge( $contents, array_map( 'strval', $synced ) );
@@ -178,6 +177,27 @@ class Contextual_Query {
 			$has_pagination = $has_pagination || $scan['pagination'];
 			if ( $has_contextual && $has_pagination ) {
 				break;
+			}
+		}
+
+		$last_id = 0;
+		while ( $has_contextual && ! $has_pagination ) {
+			$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->prepare(
+					"SELECT ID, post_content FROM {$wpdb->posts} WHERE post_type = 'wp_block' AND post_status = 'publish' AND ID > %d AND post_content LIKE %s ORDER BY ID ASC LIMIT 100",
+					$last_id,
+					'%' . $wpdb->esc_like( '<!-- wp:query-pagination' ) . '%'
+				)
+			);
+			if ( empty( $rows ) ) {
+				break;
+			}
+			foreach ( $rows as $row ) {
+				$last_id        = (int) $row->ID;
+				$has_pagination = self::scan_blocks( parse_blocks( (string) $row->post_content ), $block_name )['pagination'];
+				if ( $has_pagination ) {
+					break;
+				}
 			}
 		}
 		$found = $has_contextual && $has_pagination;
