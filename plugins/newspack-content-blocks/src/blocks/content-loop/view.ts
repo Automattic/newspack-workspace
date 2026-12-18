@@ -29,13 +29,14 @@ const isLoadMoreResponse = ( data: unknown ): data is LoadMoreResponse => {
 };
 
 const fetchWithRetry = async ( url: string, retries: number ): Promise< unknown > => {
+	let response: Response | null = null;
 	try {
-		const response = await fetch( url, { credentials: 'same-origin' } );
-		if ( response.ok ) {
-			return await response.json();
-		}
+		response = await fetch( url, { credentials: 'same-origin' } );
 	} catch {}
-	if ( retries > 0 ) {
+	if ( response?.ok ) {
+		return response.json();
+	}
+	if ( retries > 0 && ( ! response || response.status >= 500 ) ) {
 		return fetchWithRetry( url, retries - 1 );
 	}
 	throw new Error( 'Load more failed' );

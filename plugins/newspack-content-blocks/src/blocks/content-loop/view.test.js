@@ -67,6 +67,36 @@ describe( 'Content Loop v2 Load more', () => {
 		expect( blockEl.classList.contains( 'has-more-button' ) ).toBe( true );
 	} );
 
+	it( 'does not retry a request the route turned down', async () => {
+		document.body.innerHTML = v2Block( [ 3 ] );
+		global.fetch = jest.fn( () => Promise.resolve( { ok: false, status: 400, json: () => Promise.resolve( {} ) } ) );
+		const blockEl = document.body.children[ 0 ];
+		setUpLoadMore( blockEl );
+
+		blockEl.querySelector( 'button' ).click();
+		await flush();
+
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+		expect( blockEl.classList.contains( 'is-error' ) ).toBe( true );
+	} );
+
+	it( 'retries after a server error or a network failure', async () => {
+		document.body.innerHTML = v2Block( [ 3 ] );
+		global.fetch = jest
+			.fn()
+			.mockImplementationOnce( () => Promise.resolve( { ok: false, status: 503, json: () => Promise.resolve( {} ) } ) )
+			.mockImplementationOnce( () => Promise.reject( new TypeError( 'Failed to fetch' ) ) )
+			.mockImplementation( () => Promise.resolve( { ok: true, status: 200, json: () => Promise.resolve( { items: [], next: '' } ) } ) );
+		const blockEl = document.body.children[ 0 ];
+		setUpLoadMore( blockEl );
+
+		blockEl.querySelector( 'button' ).click();
+		await flush();
+
+		expect( global.fetch ).toHaveBeenCalledTimes( 3 );
+		expect( blockEl.classList.contains( 'is-error' ) ).toBe( false );
+	} );
+
 	it( 'removes the button once there is nothing more to load', async () => {
 		document.body.innerHTML = v2Block( [ 3 ] );
 		global.fetch = jest.fn( () => Promise.resolve( { ok: true, json: () => Promise.resolve( { items: [], next: '' } ) } ) );
@@ -79,9 +109,9 @@ describe( 'Content Loop v2 Load more', () => {
 		expect( blockEl.classList.contains( 'has-more-button' ) ).toBe( false );
 	} );
 
-	it( 'shows the error after the retries fail', async () => {
+	it( 'shows the error after retrying a server error fails', async () => {
 		document.body.innerHTML = v2Block( [ 3 ] );
-		global.fetch = jest.fn( () => Promise.resolve( { ok: false } ) );
+		global.fetch = jest.fn( () => Promise.resolve( { ok: false, status: 502 } ) );
 		const blockEl = document.body.children[ 0 ];
 		setUpLoadMore( blockEl );
 
