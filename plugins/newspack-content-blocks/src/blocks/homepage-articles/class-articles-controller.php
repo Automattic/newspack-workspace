@@ -25,9 +25,15 @@ class Articles_Controller extends \WP_REST_Controller {
 	const CONTINUATION_WINDOW = 20;
 
 	/**
-	 * Largest post count or offset the articles route accepts.
+	 * Largest number of posts one block can have shown that the articles route accepts.
 	 */
-	const MAX_OFFSET = 10000;
+	const MAX_SHOWN_COUNT = 10000;
+
+	/**
+	 * Largest contextual offset the articles route accepts. Deep archive pages
+	 * reach large offsets; the cap only keeps offset arithmetic in integers.
+	 */
+	const MAX_CONTEXTUAL_OFFSET = 1000000;
 
 	/**
 	 * Register the routes on `rest_api_init`.
@@ -77,7 +83,7 @@ class Articles_Controller extends \WP_REST_Controller {
 							'shown_count'   => [
 								'type'    => 'integer',
 								'minimum' => 0,
-								'maximum' => self::MAX_OFFSET,
+								'maximum' => self::MAX_SHOWN_COUNT,
 							],
 							'last_shown_id' => [
 								'type'    => 'integer',
@@ -487,7 +493,7 @@ class Articles_Controller extends \WP_REST_Controller {
 					'contextualOffset' => [
 						'type'    => 'integer',
 						'minimum' => 0,
-						'maximum' => self::MAX_OFFSET,
+						'maximum' => self::MAX_CONTEXTUAL_OFFSET,
 						'default' => 0,
 					],
 				]

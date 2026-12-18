@@ -1170,7 +1170,7 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * A count or offset too large to be a real page is refused, not turned into a server error.
+	 * A count or offset too large to be a real page is a bad request.
 	 */
 	public function test_articles_endpoint_rejects_out_of_range_counts() {
 		[ $category_id ] = $this->create_dated_posts_in_new_category( 3 );
