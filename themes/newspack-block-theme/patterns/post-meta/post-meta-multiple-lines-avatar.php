@@ -20,7 +20,7 @@ $registry = WP_Block_Type_Registry::get_instance();
 
 <?php if ( $registry->get_registered( 'newspack/byline' ) ) : ?>
 
-	<!-- wp:newspack/avatar {"size":48,"linkToAuthorArchive":true} /-->
+	<!-- wp:newspack/avatar {"size":48,"linkToAuthorArchive":true,"className":"is-style-overlapped"} /-->
 
 <?php else : ?>
 

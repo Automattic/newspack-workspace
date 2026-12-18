@@ -96,11 +96,14 @@ describe( 'Audience setup: My Account settings', () => {
 		} );
 		expect( screen.queryByText( 'Reader Profile Photos' ) ).not.toBeInTheDocument();
 		expect( screen.queryByRole( 'combobox', { name: /Links/ } ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'radio', { name: 'Modal' } ) ).not.toBeInTheDocument();
 
 		await act( async () => {
 			screen.getByRole( 'button', { name: 'Save Settings' } ).click();
 		} );
 		const payload = saveConfig.mock.calls[ 0 ][ 0 ];
-		[ 'my_account_avatar_upload', 'my_account_links_menu' ].forEach( key => expect( payload ).not.toHaveProperty( key ) );
+		[ 'my_account_avatar_upload', 'my_account_links_menu', 'sign_in_display', 'sign_in_logo', 'sign_in_image', 'sign_in_image_position' ].forEach(
+			key => expect( payload ).not.toHaveProperty( key )
+		);
 	} );
 } );

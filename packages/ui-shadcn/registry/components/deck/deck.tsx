@@ -166,7 +166,7 @@ export function DeckSlide( {
 			data-deck-slide=""
 			aria-label={ title }
 			tabIndex={ -1 }
-			className={ [ 'min-h-svh snap-start outline-none', tone === 'brand' ? 'newspack-brand-inverse' : '', className ].filter( Boolean ).join( ' ' ) }
+			className={ [ 'relative min-h-svh snap-start outline-none', tone === 'brand' ? 'newspack-brand-inverse' : '', className ].filter( Boolean ).join( ' ' ) }
 		>
 			{ children }
 		</section>

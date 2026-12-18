@@ -5,6 +5,7 @@
 import { SIGN_IN_MODAL_HASHES, VERIFY_MODAL_HASH, getModalContainer, openAuthModal } from './auth-modal';
 import { openAccountVerification } from './account-verification';
 import { openVerificationModal as openVerificationModalImpl } from './verification-modal';
+import { goToSignInPage, isPageMode, isStaleSignInHref, startPageVerification } from './sign-in-page';
 
 import { domReady } from '../utils';
 
@@ -33,12 +34,17 @@ window.newspackRAS.push( readerActivation => {
 		 * @param {Event} ev Hash change event.
 		 */
 		function handleHashChange( ev?: Event ) {
+			const currentHash = window.location.hash.replace( '#', '' );
+			if ( isPageMode() ) {
+				handlePageModeHash( currentHash, ev );
+				return;
+			}
+
 			const container = getModalContainer();
 			if ( ! container ) {
 				return;
 			}
 
-			const currentHash = window.location.hash.replace( '#', '' );
 			if ( VERIFY_MODAL_HASH === currentHash ) {
 				if ( ev ) {
 					ev.preventDefault();
@@ -58,8 +64,52 @@ window.newspackRAS.push( readerActivation => {
 				openAuthModal( { closeOnSuccess: true } );
 			}
 		}
+
+		/**
+		 * Send a sign-in or verification hash to the sign-in page.
+		 *
+		 * @param hash The hash, without '#'.
+		 * @param ev   Hash change event.
+		 */
+		function handlePageModeHash( hash: string, ev?: Event ) {
+			const isSignInHash = SIGN_IN_MODAL_HASHES.includes( hash );
+			const onSignInPage = !! newspack_ras_config.sign_in_page;
+			if ( ! isSignInHash && VERIFY_MODAL_HASH !== hash ) {
+				return;
+			}
+			if ( ev ) {
+				ev.preventDefault();
+			}
+			window.history.replaceState( window.history.state, '', window.location.pathname + window.location.search );
+			if ( ! isSignInHash ) {
+				if ( ! onSignInPage ) {
+					window.location.assign( newspack_ras_config.account_url as string );
+				}
+				return;
+			}
+			if ( onSignInPage ) {
+				focusInlineEmailField();
+				return;
+			}
+			goToSignInPage( window.location.href );
+		}
+
+		/**
+		 * Focus the email field of the sign-in form on the page.
+		 */
+		function focusInlineEmailField() {
+			const fields = document.querySelectorAll< HTMLInputElement >( '.newspack-reader-auth input[name="npe"]' );
+			Array.from( fields )
+				.find( field => ! field.closest( '.newspack-reader-auth-modal' ) )
+				?.focus();
+		}
+
 		window.addEventListener( 'hashchange', handleHashChange );
 		handleHashChange();
+
+		if ( newspack_ras_config.sign_in_page && newspack_ras_config.is_logged_in && newspack_ras_config.account_verification_nonce ) {
+			startPageVerification( readerActivation as Parameters< typeof startPageVerification >[ 0 ] );
+		}
 
 		/**
 		 * Handle account link click.
@@ -67,7 +117,6 @@ window.newspackRAS.push( readerActivation => {
 		 * @param {Event} ev Click event.
 		 */
 		function handleAccountLinkClick( ev: Event ) {
-			ev.preventDefault();
 			const modalTrigger = ev.target as HTMLElement;
 			let callback: ( () => void ) | undefined;
 			let redirect: string | null | undefined;
@@ -85,6 +134,23 @@ window.newspackRAS.push( readerActivation => {
 						redirect = closestEl.getAttribute( 'href' );
 					}
 				}
+			}
+			if ( isPageMode() ) {
+				const href = ( modalTrigger.closest( 'a' ) ?? modalTrigger ).getAttribute( 'href' );
+				if ( href && href !== '#' ) {
+					return;
+				}
+				ev.preventDefault();
+				if ( newspack_ras_config.sign_in_page ) {
+					focusInlineEmailField();
+					return;
+				}
+				goToSignInPage( redirect && redirect !== '#' ? redirect : undefined );
+				return;
+			}
+			ev.preventDefault();
+			if ( redirect && isStaleSignInHref( redirect ) ) {
+				redirect = '#';
 			}
 			if ( redirect && redirect !== '#' ) {
 				callback = () => {
@@ -105,8 +171,10 @@ window.newspackRAS.push( readerActivation => {
 		 */
 		function initializeTriggerLinks() {
 			const triggerLinks = document.querySelectorAll(
-				// The href selector excludes the My Account Button block.
-				`[data-newspack-reader-account-link],[href="${ newspack_ras_config.account_url }"]:not(.wp-block-newspack-my-account-button)`
+				isPageMode()
+					? '[data-newspack-reader-account-link]'
+					: // The href selector excludes the My Account Button block.
+					  `[data-newspack-reader-account-link],[href="${ newspack_ras_config.account_url }"]:not(.wp-block-newspack-my-account-button)`
 			);
 			triggerLinks.forEach( link => {
 				link.addEventListener( 'click', handleAccountLinkClick );

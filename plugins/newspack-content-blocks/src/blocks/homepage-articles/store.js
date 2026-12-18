@@ -18,7 +18,7 @@ import { addQueryArgs } from '@wordpress/url';
  * Internal dependencies
  */
 import metadata from './block.json';
-import { getBlockQueries, sanitizePostList, recursivelyGetBlocks } from './utils';
+import { getBlockQueries, getContextualPreviewQuery, sanitizePostList, recursivelyGetBlocks } from './utils';
 
 const { name } = metadata;
 export const STORE_NAMESPACE = `newspack-blocks/${ name }`;
@@ -97,8 +97,28 @@ const createCacheKey = JSON.stringify;
 const effectiveQuery = ( block, exclude ) => ( block.deduplicate ? { ...block.postsQuery, exclude } : block.postsQuery );
 
 /**
+ * Block queries with the order of the stack of deduplicating contextual blocks. Those
+ * blocks split one sequence of posts, so when any of them puts sticky posts first, the
+ * front end has them all do so; the preview follows, so cache keys and both endpoints
+ * see the order each block actually renders in.
+ *
+ * @param {Array} blockQueries objects with clientId, postsQuery and deduplicate
+ * @return {Array} a new array of block queries
+ */
+const withStackOrder = blockQueries => {
+	const inStack = block => block.deduplicate && block.postsQuery.contextualMode;
+	const stickyFirst = blockQueries.some( block => inStack( block ) && block.postsQuery.stickyFirst );
+	return blockQueries.map( block =>
+		stickyFirst && inStack( block ) && ! block.postsQuery.stickyFirst
+			? { ...block, postsQuery: { ...block.postsQuery, stickyFirst: true } }
+			: block
+	);
+};
+
+/**
  * Fetch posts for blocks in document order, carrying the exclusion list from each
- * deduplicating block to the next.
+ * deduplicating block to the next. Contextual blocks, as on the front end, leave out
+ * only the starting list and the posts of contextual blocks above them.
  *
  * Blocks answered from the cache are dispatched without a request. From the first block
  * that isn't cached, the rest go to the batch endpoint, which applies the exclusion list
@@ -113,18 +133,24 @@ export function* fetchPostsForBlocks( blockQueries, exclude ) {
 	const { posts_rest_url: singleUrl, posts_batch_rest_url: url } = window.newspack_content_blocks_data;
 	// Localized as a string, and the server enforces its own limit either way.
 	const maxQueries = Number( window.newspack_content_blocks_data.posts_batch_max_queries );
-	const pending = [ ...blockQueries ];
+	const pending = withStackOrder( blockQueries );
+	let contextualExclude = exclude;
+	const excludeFor = block => ( block.postsQuery.contextualMode ? contextualExclude : exclude );
 
 	const showPosts = function* ( block, posts ) {
-		POSTS_QUERIES_CACHE[ createCacheKey( effectiveQuery( block, exclude ) ) ] = posts;
+		POSTS_QUERIES_CACHE[ createCacheKey( effectiveQuery( block, excludeFor( block ) ) ) ] = posts;
 		yield put( { type: 'UPDATE_BLOCK_POSTS', clientId: block.clientId, posts } );
 		if ( block.deduplicate ) {
-			exclude = [ ...exclude, ...posts.map( post => post.id ) ];
+			const ids = posts.map( post => post.id );
+			exclude = [ ...exclude, ...ids ];
+			if ( block.postsQuery.contextualMode ) {
+				contextualExclude = [ ...contextualExclude, ...ids ];
+			}
 		}
 	};
 
 	while ( pending.length ) {
-		const cached = POSTS_QUERIES_CACHE[ createCacheKey( effectiveQuery( pending[ 0 ], exclude ) ) ];
+		const cached = POSTS_QUERIES_CACHE[ createCacheKey( effectiveQuery( pending[ 0 ], excludeFor( pending[ 0 ] ) ) ) ];
 		if ( cached !== undefined ) {
 			yield* showPosts( pending.shift(), cached );
 			continue;
@@ -137,7 +163,7 @@ export function* fetchPostsForBlocks( blockQueries, exclude ) {
 			try {
 				const posts = yield call( apiFetch, {
 					// `context=edit` is needed, so that custom REST fields are returned.
-					url: addQueryArgs( singleUrl, { ...effectiveQuery( block, exclude ), context: 'edit' } ),
+					url: addQueryArgs( singleUrl, { ...effectiveQuery( block, excludeFor( block ) ), context: 'edit' } ),
 				} );
 				yield* showPosts( block, posts );
 			} catch ( e ) {
@@ -154,6 +180,7 @@ export function* fetchPostsForBlocks( blockQueries, exclude ) {
 				method: 'POST',
 				data: {
 					exclude,
+					contextual_exclude: contextualExclude,
 					queries: batch.map( ( { clientId, postsQuery, deduplicate } ) => ( {
 						clientId,
 						// `context=edit` is needed, so that custom REST fields are returned.
@@ -179,7 +206,7 @@ export function* fetchPostsForBlocks( blockQueries, exclude ) {
 				yield put( {
 					type: 'UPDATE_BLOCK_ERROR',
 					clientId: block.clientId,
-					error: result?.error || __( 'The posts for this block could not be loaded.', 'newspack-content-blocks' ),
+					error: result?.error || __( "Couldn't load content for this block.", 'newspack-content-blocks' ),
 				} );
 			}
 		}
@@ -210,14 +237,17 @@ const createFetchPostsSaga = blockNames => {
 		yield delay( 300 );
 
 		const { getBlocks } = select( 'core/block-editor' );
-		const { getCurrentPostId } = select( 'core/editor' );
+		const { getCurrentPostId, getCurrentPostType, getEditedPostAttribute } = select( 'core/editor' );
 
 		yield put( { type: 'DISABLE_UI' } );
 
 		const blocks = recursivelyGetBlocks( getBlocks );
 
+		const contextualQuery = getContextualPreviewQuery( getCurrentPostType?.(), getCurrentPostId?.(), getEditedPostAttribute?.( 'categories' ) );
+
 		const blockQueries = getBlockQueries( blocks, blockNames ).map( block => ( {
 			...block,
+			postsQuery: block.postsQuery.contextualMode && contextualQuery ? { ...block.postsQuery, contextualQuery } : block.postsQuery,
 			deduplicate: Boolean( shouldDeduplicate( block.clientId ) ),
 		} ) );
 
