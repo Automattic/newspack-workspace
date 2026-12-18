@@ -36,6 +36,7 @@ test( 'deck items ship the section, the nav and a comment-free stylesheet', () =
 	const nav = readItem( 'deck-nav' ).files[ 0 ].content;
 	assert.match( source, /export function Deck\(/ );
 	assert.match( source, /export function DeckSlide\(/ );
+	assert.match( source.slice( source.indexOf( 'export function DeckSlide(' ) ), /className=\{ \[ 'relative min-h-svh /, 'a slide is a positioning container, so sr-only children do not stretch the page' );
 	assert.match( nav, /export function DeckNav\(/ );
 	assert.ok( nav.includes( 'Go to slide' ) && nav.includes( 'aria-current' ) );
 } );
@@ -75,7 +76,7 @@ test( 'the opening slide takes a heading, keeps title as its name and uses the b
 
 test( 'content layouts take tone and className, and SLIDE is exported for custom slides', () => {
 	const source = layoutsSource();
-	assert.match( source, /export const SLIDE_PADDING = 'py-16 pl-\[8vw\] pr-\[max\(8vw,3\.5rem\)\]';/, 'physical padding, like the nav it clears, so a px- override merges' );
+	assert.match( source, /export const SLIDE_PADDING = 'py-16 pl-\[max\(8vw,calc\(\(100%-var\(--newspack-ui-width-2xl\)\)\/2\)\)\] pr-\[max\(8vw,3\.5rem,calc\(\(100%-var\(--newspack-ui-width-2xl\)\)\/2\)\)\]';/, 'physical padding that caps content at the 2xl width, like the nav it clears, so a px- override merges' );
 	assert.match( source, /export const SLIDE = `flex flex-col justify-center gap-8 \$\{ SLIDE_PADDING \}`;/ );
 	assert.ok( source.includes( "import { cn } from '@/lib/utils';" ) );
 	for ( const name of [ 'ContentSlide', 'StatementSlide', 'ImageTextSlide', 'StatsSlide', 'QuoteSlide', 'LogosSlide' ] ) {
