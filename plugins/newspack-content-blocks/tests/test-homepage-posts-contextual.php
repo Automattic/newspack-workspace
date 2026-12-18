@@ -511,6 +511,7 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 		$post_id     = self::factory()->post->create();
 		$revision_id = wp_save_post_revision( $post_id );
 		$pattern_id  = self::factory()->post->create( [ 'post_type' => 'wp_block' ] );
+		$this->assertIsInt( $revision_id );
 
 		set_transient( Newspack_Content_Blocks\Contextual_Query::PAGINATION_FLAG, 'yes' );
 		wp_delete_post( $revision_id, true );
