@@ -193,11 +193,13 @@ class Newspack_Test_Sign_In_Page_Verify extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The emailed code's link returns the reader to the page they came from.
+	 * Ask for a verification code by email, as the sign-in page's form does.
+	 *
+	 * @param string $redirect The page the form asks the emailed link to return to.
+	 * @return string|null The URL the emailed link returns the reader to.
 	 */
-	public function test_emailed_link_returns_to_the_story() {
+	private function request_emailed_link( $redirect ) {
 		$this->sign_in_reader();
-		$story = home_url( '/story/' );
 		add_filter( 'pre_wp_mail', '__return_true' );
 		add_filter( 'wp_doing_ajax', '__return_true' );
 		add_filter(
@@ -220,7 +222,7 @@ class Newspack_Test_Sign_In_Page_Verify extends WP_UnitTestCase {
 		$_SERVER['HTTP_ACCEPT'] = 'application/json';
 		$_REQUEST['nonce']      = $nonce;
 		$_POST['nonce']         = $nonce;
-		$_POST['redirect']      = $story;
+		$_POST['redirect']      = $redirect;
 
 		ob_start();
 		try {
@@ -230,6 +232,28 @@ class Newspack_Test_Sign_In_Page_Verify extends WP_UnitTestCase {
 		}
 		ob_end_clean();
 
-		$this->assertSame( $story, $link_redirect );
+		return $link_redirect;
+	}
+
+	/**
+	 * The emailed code's link returns the reader to the page they came from.
+	 */
+	public function test_emailed_link_returns_to_the_story() {
+		$this->assertSame( home_url( '/story/' ), $this->request_emailed_link( home_url( '/story/' ) ) );
+	}
+
+	/**
+	 * The emailed code's link never leads off the site.
+	 */
+	public function test_emailed_link_drops_an_off_site_page() {
+		$this->assertSame( '', $this->request_emailed_link( 'https://evil.example.test/' ) );
+	}
+
+	/**
+	 * In modal mode, the emailed code's link returns only to an account page, as before.
+	 */
+	public function test_emailed_link_in_modal_mode_drops_a_story() {
+		Reader_Activation::update_setting( 'sign_in_display', 'modal' );
+		$this->assertSame( '', $this->request_emailed_link( home_url( '/story/' ) ) );
 	}
 }
