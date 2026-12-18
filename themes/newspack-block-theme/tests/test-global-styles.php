@@ -101,32 +101,103 @@ class Test_Global_Styles extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The raw element declarations of the theme.
+	 * No style file declares select styles, so core prints no theme select rule
+	 * and selects follow the text input until a publisher styles them.
 	 *
-	 * @return array
+	 * @dataProvider style_files
+	 *
+	 * @param string $file Path relative to the theme root.
 	 */
-	private function raw_elements(): array {
-		return WP_Theme_JSON_Resolver::get_theme_data()->get_raw_data()['styles']['elements'];
+	public function test_no_select_element_styles( $file ) {
+		$data = wp_json_file_decode( dirname( __DIR__ ) . '/' . $file, [ 'associative' => true ] );
+		$this->assertArrayNotHasKey( 'select', $data['styles']['elements'] ?? [], $file );
 	}
 
 	/**
-	 * The select element declares the same values as text inputs, so the two fields stay alike.
+	 * The theme origin stylesheet has no rule for selects.
 	 */
-	public function test_select_element_matches_text_input() {
-		$elements = $this->raw_elements();
-		$this->assertEquals( $elements['textInput'], $elements['select'] );
+	public function test_theme_stylesheet_has_no_select_rule() {
+		$css = WP_Theme_JSON_Resolver::get_theme_data()->get_stylesheet( [ 'styles' ] );
+
+		$this->assertDoesNotMatchRegularExpression( '/(^|[{},\s])select\s*[:{,]/', $css );
 	}
 
 	/**
-	 * Field elements resolve to literals newspack-ui can read.
+	 * The text input element resolves to literals newspack-ui can read.
 	 */
 	public function test_field_elements_resolve_to_literals() {
-		$elements = $this->resolved_styles()['elements'];
-		foreach ( [ 'textInput', 'select' ] as $name ) {
-			$this->assertStringNotContainsString( 'var(', $elements[ $name ]['color']['background'] );
-			$this->assertStringNotContainsString( 'var(', $elements[ $name ]['border']['color'] );
-			$this->assertStringNotContainsString( 'var(', $elements[ $name ]['typography']['fontFamily'] );
+		$text_input = $this->resolved_styles()['elements']['textInput'];
+
+		$this->assertStringNotContainsString( 'var(', $text_input['color']['background'] );
+		$this->assertStringNotContainsString( 'var(', $text_input['border']['color'] );
+		$this->assertStringNotContainsString( 'var(', $text_input['typography']['fontFamily'] );
+	}
+
+	/**
+	 * The theme's settings merged with a style file.
+	 *
+	 * @param string $file Path relative to the theme root.
+	 * @return array
+	 */
+	private function settings_for( string $file ): array {
+		$theme = WP_Theme_JSON_Resolver::get_theme_data();
+		if ( 'theme.json' !== $file ) {
+			$theme->merge( new WP_Theme_JSON( wp_json_file_decode( dirname( __DIR__ ) . '/' . $file, [ 'associative' => true ] ), 'theme' ) );
 		}
+		$settings = $theme->get_settings();
+		$palette  = wp_list_pluck( $settings['color']['palette']['theme'] ?? [], 'color', 'slug' );
+
+		return [
+			'base'    => strtolower( $palette['base'] ?? '' ),
+			'custom'  => $settings['custom'] ?? [],
+			'palette' => array_map( 'strtolower', $palette ),
+		];
+	}
+
+	/**
+	 * Native control glyphs match the base: a dark base asks for the dark color scheme.
+	 *
+	 * @dataProvider style_files
+	 *
+	 * @param string $file Path relative to the theme root.
+	 */
+	public function test_color_scheme_follows_the_base( $file ) {
+		$settings = $this->settings_for( $file );
+
+		$this->assertSame( Newspack_Block_Theme\Status_Colors::is_dark( $settings['base'] ) ? 'dark' : 'light', $settings['custom']['color-scheme'] ?? null, $file );
+	}
+
+	/**
+	 * The status colors the theme solves at runtime for each shipped base reach their targets: text APCA Lc 60, edges Lc 25.
+	 *
+	 * @dataProvider style_files
+	 *
+	 * @param string $file Path relative to the theme root.
+	 */
+	public function test_runtime_error_colors_read_on_every_base( $file ) {
+		$settings = $this->settings_for( $file );
+		$steps    = Newspack_Block_Theme\Status_Colors::steps( $settings['base'], $settings['palette']['accent'] ?? '', $settings['palette']['contrast'] ?? '' );
+
+		$this->assertNotEmpty( $settings['base'], $file . ' base' );
+		$this->assertGreaterThanOrEqual( Newspack_Block_Theme\Status_Colors::TEXT_LC, Newspack_Block_Theme\Status_Colors::lc( $steps['error']['text'], $settings['base'] ), $file . ' error text' );
+		$this->assertGreaterThanOrEqual( Newspack_Block_Theme\Status_Colors::MARK_LC, Newspack_Block_Theme\Status_Colors::lc( $steps['error']['edge'], $settings['base'] ), $file . ' error edge' );
+	}
+
+	/**
+	 * Help text reads as muted text on every shipped base: APCA Lc 60.
+	 *
+	 * @dataProvider style_files
+	 *
+	 * @param string $file Path relative to the theme root.
+	 */
+	public function test_help_text_reads_on_every_base( $file ) {
+		$settings = $this->settings_for( $file );
+		$help     = $settings['custom']['field']['help']['color'] ?? '';
+		$slug     = preg_match( '/^var\(--wp--preset--color--([a-z0-9-]+)\)$/', $help, $matches ) ? $matches[1] : '';
+		$color    = $settings['palette'][ $slug ] ?? strtolower( $help );
+
+		$this->assertMatchesRegularExpression( '/^#[0-9a-f]{6}$/', $color, $file . ' help color' );
+		$this->assertGreaterThanOrEqual( Newspack_Block_Theme\Status_Colors::TEXT_LC, Newspack_Block_Theme\Status_Colors::lc( $color, $settings['base'] ), $file );
 	}
 
 	/**
