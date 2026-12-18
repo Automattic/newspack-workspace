@@ -17,7 +17,9 @@ defined( 'ABSPATH' ) || exit;
  * that on `the_post`, but a REST response is built from the post already loaded, so the
  * correction comes too late and these gates run first. Covered: the item, collection,
  * search, oEmbed, media, comments and comment-feed routes, the core sitemap, and the
- * Homepage Posts and Carousel blocks with their `articles` route.
+ * Homepage Posts and Carousel blocks with their `articles` route. A gated newsletter's own
+ * comment feed answers the way core answers one whose slug belongs to no post, since the
+ * document names its subject line even with the comments withheld.
  *
  * `close_comments_on_gated_newsletter()` is the one gate here that governs a write rather
  * than a read, and the one that reaches a door outside REST: it closes comments, which
@@ -118,6 +120,9 @@ class Public_Page_Access {
 		add_filter( 'rest_comment_query', [ __CLASS__, 'restrict_comment_collection_reads' ], 10, 2 );
 		add_filter( 'comment_feed_where', [ __CLASS__, 'restrict_comment_feed_reads' ], 10, 1 );
 		add_filter( 'comments_open', [ __CLASS__, 'close_comments_on_gated_newsletter' ], 10, 2 );
+		// Priority 1: ahead of `redirect_canonical()` at 10, which this handler unhooks, and
+		// behind `Editor_Bootstrap::enforce_public_status_gate()` at 0, which a test pins.
+		add_action( 'template_redirect', [ __CLASS__, 'restrict_comment_feed_document' ], 1 );
 		add_action( 'added_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
 		add_action( 'updated_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
 		add_action( 'deleted_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
@@ -708,6 +713,108 @@ class Public_Page_Access {
 		}
 
 		return $cwhere . ' AND ' . self::gated_comment_exclusion_sql();
+	}
+
+	/**
+	 * Empty the comment feed of a newsletter with no public page.
+	 *
+	 * `restrict_comment_feed_reads()` empties that feed of comments, and the document still
+	 * renders around them: its channel title is `Comments on: <subject line>` and its
+	 * `<link>` is the permalink. `feed-rss2-comments.php` never calls `the_post()`, so this
+	 * is the one comment surface the front end's `the_post` correction cannot reach.
+	 *
+	 * A slug or an ID reaches it. `?p=<id>` with the post type and `feed` resolves to the
+	 * same document, which is the route these tests take, and IDs are sequential, so
+	 * nothing about reaching it bounds the disclosure. The slug carries one of its own:
+	 * WordPress fixes `post_name` at first publish and leaves it alone when the title
+	 * changes afterward, so a renamed newsletter has a slug naming its old subject and a
+	 * feed naming its current one.
+	 *
+	 * This matches `restrict_embeds()`, which refuses oEmbed on the same ground, that a
+	 * document can describe a post while withholding its contents.
+	 *
+	 * The sitewide comment feed is left as it is. Its queried object is no post, and
+	 * `restrict_comment_feed_reads()` already keeps gated newsletters out of its comments.
+	 *
+	 * An attachment's own comment feed is covered through its parent, so a gated
+	 * newsletter's image cannot answer with a document whose `<link>` carries the
+	 * newsletter's slug.
+	 */
+	public static function restrict_comment_feed_document(): void {
+		if ( ! is_comment_feed() || ! is_singular() ) {
+			return;
+		}
+
+		// `get_queried_object()` is the authority here. `is_singular()` only reads a flag, and
+		// `get_post()` falls back to the global post for a null or 0 argument, so neither can
+		// stand in for it.
+		$queried = get_queried_object();
+		if ( ! $queried instanceof \WP_Post ) {
+			return;
+		}
+
+		// An attachment's `link` is built from its parent's permalink, which is why
+		// `restrict_item_reads()` walks the parent too. One hop: core does not nest
+		// attachments, and nothing here creates such a chain.
+		$subject = $queried;
+		if ( 'attachment' === $queried->post_type ) {
+			$parent_id = (int) wp_get_post_parent_id( $queried );
+			if ( ! $parent_id ) {
+				return;
+			}
+			$subject = get_post( $parent_id );
+		}
+
+		// `can_read_newsletter()`, because the subject is known here: this reads the same gate
+		// as `restrict_item_reads()` and `close_comments_on_gated_newsletter()`, and an author
+		// keeps the feed for their own newsletter. `restrict_comment_feed_reads()`
+		// admits them too, through `post_author` in its clause; a clause cannot ask `edit_post`,
+		// so a co-author gets the document here and no comments in it, which is the same split
+		// those two surfaces already carry.
+		if ( ! $subject instanceof \WP_Post || ! self::is_gated_newsletter( $subject ) || self::can_read_newsletter( $subject ) ) {
+			return;
+		}
+
+		global $wp_query;
+
+		// Core answers 200 here and this leaves that alone. `WP::handle_404()` exempts every
+		// feed request from the 404 it sets for a query that found nothing, so a comment feed
+		// whose slug belongs to no post answers 200 with an empty `Comments on: ` title. That
+		// is the answer this request is made to match, so nothing below touches the status,
+		// the 404 flag, `is_comment_feed` or `is_singular`: `do_feed()` reads the first to
+		// stay on the comments template, and `feed-rss2-comments.php` reads the second to
+		// take the singular channel title, which core's own answer takes and prints empty.
+		// No `nocache_headers()` either, since core sends none here and a different
+		// `Cache-Control` on this one URL would be its own tell.
+		//
+		// Emptying the loop is what empties the document.
+		$wp_query->posts             = [];
+		$wp_query->post_count        = 0;
+		$wp_query->post              = null;
+		$wp_query->comments          = [];
+		$wp_query->comment_count     = 0;
+		$wp_query->queried_object    = null;
+		$wp_query->queried_object_id = 0;
+		$wp_query->found_posts       = 0;
+		$wp_query->max_num_pages     = 0;
+
+		// `WP::register_globals()` aliases `$GLOBALS['posts']` by reference and copies
+		// `$GLOBALS['post']` by value, so emptying the query's own `post` leaves the global
+		// holding the newsletter, and `get_the_title_rss()` reads that global for the channel
+		// title.
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Deliberate: the point is to drop the newsletter this response withholds, and core assigns this global itself inside the comment loop.
+		$GLOBALS['post'] = null;
+
+		// `redirect_canonical()` runs on this hook at priority 10 and would answer 301 before
+		// any of this is read. On a feed request carrying `p` it builds
+		// `get_post_comments_feed_link()`, the pretty feed URL naming the slug, and the post
+		// is still there to build it from, so emptying the loop above does not stop it. A
+		// request for a slug that belongs to no post draws no such redirect, so leaving this
+		// hooked would single the gated newsletter out through the `Location` header.
+		//
+		// `wp_old_slug_redirect()` needs no handling, since it fires on `is_404()` and this
+		// answer never sets it.
+		remove_action( 'template_redirect', 'redirect_canonical' );
 	}
 
 	/**
