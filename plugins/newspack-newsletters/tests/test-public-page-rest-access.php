@@ -1130,9 +1130,9 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		wp_set_current_user( 0 );
 
 		$this->go_to( '/?p=' . $this->gated_id . '&post_type=' . $cpt . '&feed=rss2' );
-		// Cast because this is the one request where the gate empties the posts loop, and
-		// core skips the singular comment query when it is empty, leaving `comments` at its
-		// uninitialized null. The reads below run on loops that hold something.
+		// Cast because the gate empties the posts loop here, and core skips the singular
+		// comment query when it is empty, leaving `comments` at its uninitialized null. The
+		// public read below cannot hit that, and is cast to keep the two halves alike.
 		$gated = wp_list_pluck( (array) $GLOBALS['wp_query']->comments, 'comment_content' );
 
 		$this->assertTrue( $GLOBALS['wp_query']->is_singular, 'the request should resolve to the newsletter' );
