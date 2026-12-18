@@ -83,41 +83,17 @@ final class Status_Colors {
 	 * @return void
 	 */
 	public static function enqueue_block_assets(): void {
-		$base = self::normalize_hex( Contrast::resolve_palette_color( 'base' ) );
-		if ( '' === $base ) {
-			return;
-		}
-		$contrast = self::normalize_hex( Contrast::resolve_palette_color( 'contrast' ) );
-
-		$brand = Contrast::resolve_color( Contrast::get_button_styles()['color']['background'] ?? '' );
-		if ( '' === $brand ) {
-			$brand = self::normalize_hex( Contrast::resolve_palette_color( 'accent' ) );
-		}
-		if ( '' === $brand ) {
-			$brand = '' !== $contrast ? $contrast : $base;
-		}
-
-		$steps = self::steps( $base, $brand, $contrast );
-		$roles = [
-			'error'        => $steps['error']['edge'],
-			'error-text'   => $steps['error']['text'],
-			'error-tint'   => $steps['error']['tint'],
-			'success'      => $steps['success']['mark'],
-			'success-text' => $steps['success']['text'],
-			'success-tint' => $steps['success']['tint'],
-			'warning'      => $steps['warning']['mark'],
-			'warning-text' => $steps['warning']['text'],
-			'warning-tint' => $steps['warning']['tint'],
-			'notice-tint'  => $steps['notice']['tint'],
-		];
-
 		$declarations = '';
-		foreach ( $roles as $role => $value ) {
+		foreach ( self::get_roles() as $role => $value ) {
 			if ( self::DEFAULTS[ $role ] !== $value ) {
 				$declarations .= sprintf( ' --wp--custom--color--%s: %s;', $role, $value );
 			}
 		}
 
+		$base = Contrast::resolve_color( 'var:preset|color|base' );
+		if ( '' === $base ) {
+			return;
+		}
 		$scheme = self::color_scheme( $base );
 		if ( \wp_get_global_settings( [ 'custom', 'color-scheme' ] ) !== $scheme ) {
 			$declarations .= sprintf( ' --wp--custom--color-scheme: %s;', $scheme );
@@ -141,16 +117,78 @@ final class Status_Colors {
 	 * The color scheme native controls draw in: dark when the field background is dark, or the base when the fields
 	 * have no plain hex background and text pair of their own.
 	 *
-	 * @param string $base The base hex color.
+	 * @param string        $base    The base hex color.
+	 * @param string[]|null $palette Colors keyed by slug, or null for the site's palette.
 	 * @return string 'dark' or 'light'.
 	 */
-	public static function color_scheme( string $base ): string {
+	public static function color_scheme( string $base, ?array $palette = null ): string {
 		$properties = Field_Styles::get_properties();
-		$background = Contrast::resolve_color( $properties['field-background'] ?? '' );
-		$text       = Contrast::resolve_color( $properties['field-color'] ?? '' );
+		$background = Contrast::resolve_color( $properties['field-background'] ?? '', $palette );
+		$text       = Contrast::resolve_color( $properties['field-color'] ?? '', $palette );
 		$surface    = '' !== $background && '' !== $text ? $background : $base;
 
 		return self::is_dark( $surface ) ? 'dark' : 'light';
+	}
+
+	/**
+	 * The declarations of every status color for a palette, the theme.json defaults included.
+	 *
+	 * @param string[] $palette Colors keyed by slug.
+	 * @return string The declarations, or an empty string when the base is not a plain hex color.
+	 */
+	public static function get_declarations( array $palette ): string {
+		$declarations = '';
+		foreach ( self::get_roles( $palette ) as $role => $value ) {
+			$declarations .= sprintf( ' --wp--custom--color--%s: %s;', $role, $value );
+		}
+
+		$base = Contrast::resolve_color( 'var:preset|color|base', $palette );
+		if ( '' !== $base ) {
+			$declarations .= sprintf(
+				' --wp--custom--color-scheme: %s; --wp--custom--surface-color-scheme: %s;',
+				self::color_scheme( $base, $palette ),
+				self::is_dark( $base ) ? 'dark' : 'light'
+			);
+		}
+
+		return $declarations;
+	}
+
+	/**
+	 * The status colors keyed by their settings.custom.color name.
+	 *
+	 * @param string[]|null $palette Colors keyed by slug, or null for the site's palette.
+	 * @return string[] The colors, or an empty array when the base is not a plain hex color.
+	 */
+	private static function get_roles( ?array $palette = null ): array {
+		$base = Contrast::resolve_color( 'var:preset|color|base', $palette );
+		if ( '' === $base ) {
+			return [];
+		}
+		$contrast = Contrast::resolve_color( 'var:preset|color|contrast', $palette );
+
+		$brand = Contrast::resolve_color( Contrast::get_button_styles()['color']['background'] ?? '', $palette );
+		if ( '' === $brand ) {
+			$brand = Contrast::resolve_color( 'var:preset|color|accent', $palette );
+		}
+		if ( '' === $brand ) {
+			$brand = '' !== $contrast ? $contrast : $base;
+		}
+
+		$steps = self::steps( $base, $brand, $contrast );
+
+		return [
+			'error'        => $steps['error']['edge'],
+			'error-text'   => $steps['error']['text'],
+			'error-tint'   => $steps['error']['tint'],
+			'success'      => $steps['success']['mark'],
+			'success-text' => $steps['success']['text'],
+			'success-tint' => $steps['success']['tint'],
+			'warning'      => $steps['warning']['mark'],
+			'warning-text' => $steps['warning']['text'],
+			'warning-tint' => $steps['warning']['tint'],
+			'notice-tint'  => $steps['notice']['tint'],
+		];
 	}
 
 	/**

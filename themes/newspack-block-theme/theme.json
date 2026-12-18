@@ -387,11 +387,12 @@
 				"85": "4rem"
 			},
 			"width": {
-				"x-small": "300px",
-				"small": "410px",
-				"medium": "632px",
-				"large": "964px",
-				"x-large": "1296px"
+				"x-small": "280px",
+				"small": "384px",
+				"medium": "592px",
+				"large": "800px",
+				"x-large": "904px",
+				"xx-large": "1216px"
 			}
 		}
 	},
@@ -1333,32 +1334,18 @@
 			"title": "Single (No featured image)"
 		},
 		{
-			"name": "single/large-image",
-			"postTypes": [
-				"post"
-			],
-			"title": "Single - Large Image (964px)"
-		},
-		{
-			"name": "single/large-image--no-featured-image",
-			"postTypes": [
-				"post"
-			],
-			"title": "Single - Large Image (964px) (No featured image)"
-		},
-		{
 			"name": "single/wide-image",
 			"postTypes": [
 				"post"
 			],
-			"title": "Single - Wide Image (1216px)"
+			"title": "Single - Wide Image"
 		},
 		{
 			"name": "single/wide-image--no-featured-image",
 			"postTypes": [
 				"post"
 			],
-			"title": "Single - Wide Image (1216px) (No featured image)"
+			"title": "Single - Wide Image (No featured image)"
 		},
 		{
 			"name": "single/full-width-image",

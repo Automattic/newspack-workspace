@@ -9,6 +9,7 @@
 import apiFetch from '@wordpress/api-fetch';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { pencil, trash } from '@wordpress/icons';
+import { addQueryArgs } from '@wordpress/url';
 
 import { getAdminUrl } from '../../admin-globals';
 import ConfirmModal from '../../components/confirm-modal';
@@ -68,6 +69,21 @@ const setIsPublic = ( id: number, isPublic: boolean ) =>
 // the latter when they hit "Restore".
 const isMakePublicEligible = ( item: PostItem ): boolean => ! isTrashed( item ) && ! item?.meta?.is_public;
 const isMakeNonPublicEligible = ( item: PostItem ): boolean => ! isTrashed( item ) && !! item?.meta?.is_public;
+
+const UNPUBLISHED_STATUSES = [ 'draft', 'pending', 'future' ];
+
+const getPreviewUrl = ( item: PostItem ): string | null => {
+	if ( ! item?.link ) {
+		return null;
+	}
+	if ( UNPUBLISHED_STATUSES.includes( item.status ?? '' ) ) {
+		return addQueryArgs( item.link, { preview: 'true' } );
+	}
+	if ( 'private' === item.status || ( 'publish' === item.status && ! item?.meta?.is_public ) ) {
+		return item.link;
+	}
+	return null;
+};
 
 const visibilitySuccess = ( n: number ): string =>
 	sprintf(
@@ -141,11 +157,24 @@ export function getActions( { refresh, openQuickEdit }: GetActionsArgs ): ListAc
 		// private rows can carry both but have no live public-facing page.
 		// Only `publish` posts are publicly viewable; private rows are
 		// admin-only even with `is_public` momentarily out of sync.
-		isEligible: item => 'publish' === item?.status && !! item?.link,
+		isEligible: item => 'publish' === item?.status && !! item?.meta?.is_public && !! item?.link,
 		callback: items => {
 			const item = items[ 0 ];
 			if ( item?.link ) {
 				window.open( item.link, '_blank', 'noopener' );
+			}
+		},
+	};
+
+	// Like WordPress's All Posts screen, no `preview_nonce`, so the link survives edits and works for other editors.
+	const previewAction: ListAction = {
+		id: 'preview',
+		label: __( 'Preview', 'newspack-newsletters' ),
+		isEligible: item => null !== getPreviewUrl( item ),
+		callback: items => {
+			const url = items[ 0 ] ? getPreviewUrl( items[ 0 ] ) : null;
+			if ( url ) {
+				window.open( url, '_blank', 'noopener' );
 			}
 		},
 	};
@@ -296,5 +325,16 @@ export function getActions( { refresh, openQuickEdit }: GetActionsArgs ): ListAc
 		),
 	};
 
-	return [ quickEditAction, trashAction, makePublicAction, makeNonPublicAction, editAction, renameAction, viewAction, restoreAction, deleteAction ];
+	return [
+		renameAction,
+		quickEditAction,
+		makePublicAction,
+		makeNonPublicAction,
+		editAction,
+		previewAction,
+		viewAction,
+		restoreAction,
+		deleteAction,
+		trashAction,
+	];
 }

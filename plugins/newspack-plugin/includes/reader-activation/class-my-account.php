@@ -449,12 +449,9 @@ class My_Account {
 			return;
 		}
 
-		// Native equivalent of WooCommerce_My_Account::handle_messages(): show the
-		// `?message=...&is_error=...` feedback used by the verify-account buttons.
-		$message = filter_input( INPUT_GET, 'message', FILTER_SANITIZE_FULL_SPECIAL_CHARS );
-		if ( $message ) {
-			$is_error = (bool) filter_input( INPUT_GET, 'is_error', FILTER_VALIDATE_BOOLEAN );
-			self::add_notice( $message, $is_error ? 'error' : 'success' );
+		$flash = My_Account_Flash_Notice::get_current();
+		if ( $flash ) {
+			self::add_notice( \esc_html( $flash['message'] ), 'error' === $flash['type'] ? 'error' : 'success' );
 		}
 
 		$key    = self::NOTICE_TRANSIENT_PREFIX . \get_current_user_id();
@@ -608,14 +605,19 @@ class My_Account {
 
 	/**
 	 * What the current page view means for My Account's exit link: a story is
-	 * remembered as the one to return to, account and checkout pages keep
-	 * whatever was remembered, and any other page forgets it. It depends only
+	 * remembered as the one to return to, and any other page forgets it, except
+	 * account and checkout pages and the page a signed-out reader signs in on
+	 * for My Account, which keep whatever was remembered. It depends only
 	 * on the URL, since pages that are cached for everyone carry it.
 	 *
 	 * @return string 'story', 'keep' or 'forget'.
 	 */
 	public static function get_exit_link_page_role(): string {
-		if ( self::is_account_page() || ( function_exists( 'is_checkout' ) && \is_checkout() ) ) {
+		if (
+			self::is_account_page()
+			|| ( function_exists( 'is_checkout' ) && \is_checkout() )
+			|| '' !== My_Account_Sign_In_Redirect::get_sign_in_return_url()
+		) {
 			return 'keep';
 		}
 		/**
@@ -994,7 +996,7 @@ class My_Account {
 				<p class="woocommerce-buttons-card">
 					<?php \wp_nonce_field( 'newspack_my_account_password', 'newspack_my_account_password_nonce' ); ?>
 					<input type="hidden" name="action" value="newspack_my_account_save_password" />
-					<button type="submit" class="newspack-ui__button newspack-ui__button--primary"><?php echo \esc_html( $newspack_without_password ? \__( 'Set password', 'newspack-plugin' ) : \__( 'Update password', 'newspack-plugin' ) ); ?></button>
+					<button type="submit" class="newspack-ui__button newspack-ui__button--primary"><?php echo \esc_html( $newspack_without_password ? \__( 'Add a password', 'newspack-plugin' ) : \__( 'Update password', 'newspack-plugin' ) ); ?></button>
 				</p>
 			</form>
 		</section>

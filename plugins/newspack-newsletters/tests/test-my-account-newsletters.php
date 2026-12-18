@@ -807,6 +807,19 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A list's category shows above its name, escaped, and a list without one gets
+	 * no caption.
+	 */
+	public function test_list_category_shows_above_the_name() {
+		$this->lists['morning']->update( [ 'category' => 'Local & state' ] );
+
+		$html = $this->render_page();
+
+		$this->assertMatchesRegularExpression( '#<p class="newspack-newsletters__manage-list-category newspack-ui__font--2xs">Local &amp; state</p>\s*<p class="newspack-newsletters__manage-list-heading">\s*<span class="newspack-newsletters__manage-list-title">Morning</span>#', $html );
+		$this->assertSame( 1, substr_count( $html, 'newspack-newsletters__manage-list-category' ) );
+	}
+
+	/**
 	 * "Unsubscribe from all" shows only to a reader on at least one list; without
 	 * JavaScript its link leads to a confirmation step on the page.
 	 */

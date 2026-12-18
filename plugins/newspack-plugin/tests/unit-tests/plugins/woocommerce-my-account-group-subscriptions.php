@@ -167,8 +167,8 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * While a seat is free, the group page says how many are left and the primary
-	 * Invite people button works.
+	 * While a seat is free, the group page says how many are left, the primary Invite by
+	 * email button works, and the menu no longer offers a separate bulk invite.
 	 */
 	public function test_group_page_shows_free_seats_and_an_enabled_invite_button() {
 		$owner_id     = $this->create_reader( 'Olivia Grant' );
@@ -181,14 +181,15 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringContainsString( '>3 of 6 seats used</p>', $html );
 		$this->assertMatchesRegularExpression( '#>\s*3 left\s*</p>#', $html );
 		$this->assertStringContainsString( '2 members and 1 pending invitation.', $html );
-		$this->assertMatchesRegularExpression( '#<button\s+type="button"\s+class="newspack-ui__button newspack-ui__button--primary[^"]*newspack-my-account__subscription--invite-member"\s*>\s*Invite people#', $this->get_header( $html ) );
-		$this->assertStringContainsString( 'newspack-my-account__subscription--invite-bulk', $this->get_header( $html ) );
+		$this->assertMatchesRegularExpression( '#<button\s+type="button"\s+class="newspack-ui__button newspack-ui__button--primary[^"]*newspack-my-account__subscription--invite"\s*>\s*Invite by email#', $this->get_header( $html ) );
+		$this->assertStringNotContainsString( 'invite-bulk', $html );
+		$this->assertStringNotContainsString( 'Invite in bulk', $html );
 		$this->assertStringContainsString( 'You can invite 3 more people.', $html );
 	}
 
 	/**
-	 * A full group says so in words, with a meter in the default color, keeps Invite people
-	 * focusable but unavailable, and Invite in bulk explains the seat limit.
+	 * A full group says so in words, with a meter in the default color, keeps Invite by
+	 * email focusable but unavailable, and its modal explains the seat limit.
 	 */
 	public function test_full_group_says_it_is_full_without_a_warning_color() {
 		$owner_id     = $this->create_reader( 'Olivia Grant' );
@@ -205,8 +206,8 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'class="newspack-ui__meter"', $html );
 		$this->assertStringNotContainsString( 'newspack-ui__meter--', $html );
 		$this->assertMatchesRegularExpression( '#aria-disabled="true"\s+aria-describedby="newspack-my-account__group-seats__hint"#', $header );
-		$this->assertStringContainsString( 'newspack-my-account__subscription--invite-bulk', $header );
 		$this->assertStringContainsString( 'This group has reached its seat limit.', $html );
+		$this->assertDoesNotMatchRegularExpression( '/<textarea[^>]*name="newspack-group-subscription-invite-email"/', $html );
 		$this->assertStringNotContainsString( 'You can invite', $html );
 	}
 
@@ -538,7 +539,8 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 
 	/**
 	 * The page's free seats run out at the same moment the server starts refusing invitations,
-	 * and come back together, for a flat group and for a per-seat group of one.
+	 * and come back together. A per-seat subscription of one seat is no group at all, so it
+	 * refuses invitations outright.
 	 */
 	public function test_free_seats_match_the_invite_gate() {
 		$owner_id     = $this->create_reader( 'Olivia Grant' );
@@ -586,7 +588,7 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 
 		$refused = Group_Subscription_Invite::generate_invite( $one_seat, 'sam.lee@example.test', false );
 
-		$this->assertSame( 'newspack_group_subscription_invite_limit_reached', $refused->get_error_code() );
+		$this->assertSame( 'newspack_group_subscription_invite_invalid_subscription', $refused->get_error_code() );
 		$this->assertTrue( Group_Subscription_MyAccount::is_full( Group_Subscription_MyAccount::get_seats( $one_seat ) ) );
 	}
 
@@ -636,5 +638,72 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertSame( 'Back to subscriptions', $back_link['label'] ?? null );
 		$this->assertSame( wc_get_account_endpoint_url( 'subscriptions' ), $back_link['url'] );
+	}
+
+	/**
+	 * The member search only appears once the members table has 11 rows, the owner's included.
+	 *
+	 * @dataProvider member_counts
+	 *
+	 * @param int  $people      People in the group, the owner included.
+	 * @param bool $has_search  Whether the members search is shown.
+	 */
+	public function test_member_search_needs_eleven_people( int $people, bool $has_search ) {
+		$owner_id     = $this->create_reader( 'Olivia Grant' );
+		$subscription = $this->create_group( $owner_id, 40 );
+		for ( $i = 1; $i < $people; $i++ ) {
+			$this->add_member( $subscription, 'Reader Number ' . chr( 96 + $i ) );
+		}
+
+		$html = $this->render_group_page( $subscription, $owner_id );
+
+		$this->assertSame( $has_search, false !== strpos( $html, 'group_subscription__search-members' ) );
+	}
+
+	/**
+	 * Member counts either side of the search threshold.
+	 *
+	 * @return array
+	 */
+	public function member_counts(): array {
+		return [
+			'owner and one member' => [ 2, false ],
+			'ten people'           => [ 10, false ],
+			'eleven people'        => [ 11, true ],
+		];
+	}
+
+	/**
+	 * The invitations search follows the invitations table the same way.
+	 *
+	 * @dataProvider invitation_counts
+	 *
+	 * @param int  $invites    Invitations stored on the group.
+	 * @param int  $expired    How many of them have expired.
+	 * @param bool $has_search Whether the invitations search is shown.
+	 */
+	public function test_invitation_search_needs_eleven_invitations( int $invites, int $expired, bool $has_search ) {
+		$owner_id     = $this->create_reader( 'Olivia Grant' );
+		$subscription = $this->create_group( $owner_id, 40 );
+		for ( $i = 1; $i <= $invites; $i++ ) {
+			$this->add_invite( $subscription, 'invitee.' . $i . '@example.test', $i <= $expired );
+		}
+
+		$html = $this->render_group_page( $subscription, $owner_id );
+
+		$this->assertSame( $has_search, false !== strpos( $html, 'group_subscription__search-invites' ) );
+		$this->assertFalse( strpos( $html, 'group_subscription__search-members' ) );
+	}
+
+	/**
+	 * Invitation counts either side of the search threshold.
+	 *
+	 * @return array
+	 */
+	public function invitation_counts(): array {
+		return [
+			'ten invitations'                 => [ 10, 0, false ],
+			'eleven invitations, one expired' => [ 11, 1, true ],
+		];
 	}
 }

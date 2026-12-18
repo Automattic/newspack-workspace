@@ -96,8 +96,9 @@ class Blocks {
 	 *
 	 * A trimmed copy of `Newspack::asset_version()` in newspack-plugin, without
 	 * its cache reset or logging. This plugin must work without newspack-plugin,
-	 * so it can't call that one. newspack-ads, newspack-blocks, newspack-listings
-	 * and newspack-newsletters each carry this copy; a change to the name check
+	 * so it can't call that one. newspack-ads, newspack-content-blocks,
+	 * newspack-listings, newspack-newsletters and newspack-plugin's
+	 * Newspack_Blocks class each carry this copy; a change to the name check
 	 * belongs in all of them and in the original.
 	 *
 	 * @param string $name Asset path relative to `dist/`, without the extension.
@@ -552,6 +553,7 @@ class Blocks {
 	public static function reset_deduplication() {
 		global $newspack_blocks_post_id;
 		$newspack_blocks_post_id = [];
+		Contextual_Query::reset();
 	}
 
 	/**
@@ -697,7 +699,31 @@ class Blocks {
 			// The total is only needed to decide whether a More button has a next page.
 			'no_found_rows'       => empty( $attributes['moreButton'] ),
 		);
-		if ( $specific_mode && $specific_posts ) {
+		if ( ! $specific_mode && Contextual_Query::is_contextual( $attributes ) ) {
+			$has_context_param = isset( $attributes['contextualQuery'] );
+			$context           = $has_context_param
+				? Contextual_Query::sanitize_context( $attributes['contextualQuery'] )
+				: Contextual_Query::get_request_context();
+			$post_type         = self::filter_viewable_post_types( $context['post_type'] ?? [ 'post' ] );
+
+			$args = array_merge( $args, Contextual_Query::query_args_from_context( $context ) );
+
+			$args['post_type']      = $post_type;
+			$args['post_status']    = [ 'publish' ];
+			$args['posts_per_page'] = $posts_to_show;
+			$args['no_found_rows']  = empty( $attributes['moreButton'] );
+
+			// Exclusions must be the same on every page or offsets drift; only a single post's Static picks are.
+			if ( ! $has_context_param && self::should_deduplicate_block( $attributes ) && is_singular() ) {
+				$args['post__not_in'] = array_values( // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+					array_unique( array_merge( $args['post__not_in'] ?? [], $newspack_blocks_all_specific_posts_ids ) )
+				);
+			}
+
+			if ( ! $has_context_param && ! ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+				$args['offset'] = Contextual_Query::get_offset( $attributes );
+			}
+		} elseif ( $specific_mode && $specific_posts ) {
 			$args['posts_per_page'] = count( $specific_posts );
 			$args['post__in']       = $specific_posts;
 			$args['orderby']        = 'post__in';
@@ -823,6 +849,13 @@ class Blocks {
 			}
 		}
 
+		if ( ! empty( $attributes['stickyFirst'] ) && empty( $args['post__in'] ) ) {
+			$sticky_ids = array_values( array_filter( array_map( 'intval', (array) get_option( 'sticky_posts', [] ) ) ) );
+			if ( ! empty( $sticky_ids ) ) {
+				$args['newspack_sticky_first'] = $sticky_ids;
+			}
+		}
+
 		if ( empty( $post_type ) ) {
 			// Every requested post type was disallowed. Match nothing rather than let
 			// WP_Query fall back to its default post type.
@@ -842,6 +875,95 @@ class Blocks {
 		 * @param string    $block_name The name of the requesting block to create the query args for
 		 */
 		return apply_filters( 'newspack_blocks_build_articles_query', $args, $attributes, $block_name );
+	}
+
+	/**
+	 * Run a Content Loop query that asks for sticky posts first.
+	 *
+	 * The posts are one ordered list: the matching sticky posts, newest first,
+	 * then every other match in the query's own order. A small query finds the
+	 * sticky posts and a second one reads the rest with the offset moved past
+	 * them, so offsets and Load More page through sticky posts like any other
+	 * post: they lead the first page and never repeat. Sorting the whole result
+	 * by stickiness instead would sort every matched row.
+	 *
+	 * @param array|null $posts Posts supplied by an earlier filter, or null.
+	 * @param \WP_Query  $query The query.
+	 * @return array|null
+	 */
+	public static function query_sticky_posts_first( $posts, $query ) {
+		$sticky_ids = $query->get( 'newspack_sticky_first' );
+		if ( null !== $posts || empty( $sticky_ids ) || ! is_array( $sticky_ids ) ) {
+			return $posts;
+		}
+
+		$base = (array) $query->query;
+		unset( $base['newspack_sticky_first'] );
+		$per_page = max( 1, (int) $query->get( 'posts_per_page' ) );
+		$offset   = '' !== $query->get( 'offset' ) ? max( 0, (int) $query->get( 'offset' ) ) : ( max( 1, (int) $query->get( 'paged' ) ) - 1 ) * $per_page;
+		unset( $base['offset'], $base['paged'] );
+
+		// WP_Query drops post__not_in once post__in is set, so both limits apply to the candidates here.
+		$post__in   = array_map( 'intval', (array) $query->get( 'post__in' ) );
+		$candidates = array_diff( array_map( 'intval', $sticky_ids ), array_map( 'intval', (array) $query->get( 'post__not_in' ) ) );
+		if ( ! empty( $post__in ) ) {
+			$candidates = array_intersect( $candidates, $post__in );
+		}
+		$candidates = array_values( array_filter( $candidates ) );
+		$sticky     = [];
+		if ( ! empty( $candidates ) ) {
+			$sticky = ( new \WP_Query(
+				array_merge(
+					$base,
+					[
+						'post__in'       => $candidates,
+						'posts_per_page' => count( $candidates ),
+						'fields'         => 'ids',
+						'no_found_rows'  => true,
+					]
+				)
+			) )->posts;
+			$sticky = array_map( 'intval', $sticky );
+		}
+
+		$shown     = array_slice( $sticky, $offset, $per_page );
+		$remaining = $per_page - count( $shown );
+		$rest_args = [
+			'post__not_in'   => array_merge( array_map( 'intval', (array) $query->get( 'post__not_in' ) ), $sticky ), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+			'offset'         => max( 0, $offset - count( $sticky ) ),
+			'posts_per_page' => max( 1, $remaining ),
+			'fields'         => 'ids',
+		];
+		if ( ! empty( $post__in ) ) {
+			$rest_in               = array_values( array_diff( $post__in, $sticky ) );
+			$rest_args['post__in'] = empty( $rest_in ) ? [ 0 ] : $rest_in;
+		}
+		$rest = new \WP_Query( array_merge( $base, $rest_args ) );
+		$ids = array_merge( $shown, $remaining > 0 ? array_map( 'intval', $rest->posts ) : [] );
+
+		$found = (int) $rest->found_posts + count( $sticky );
+		$query->set( 'newspack_sticky_first_found', $found );
+		$query->found_posts   = $found;
+		$query->max_num_pages = (int) ceil( $found / $per_page );
+
+		if ( 'ids' === $query->get( 'fields' ) ) {
+			return $ids;
+		}
+		_prime_post_caches( $ids, $query->get( 'update_post_term_cache' ), $query->get( 'update_post_meta_cache' ) );
+		return array_values( array_filter( array_map( 'get_post', $ids ) ) );
+	}
+
+	/**
+	 * Keep the total a sticky-first query worked out, which WordPress would
+	 * otherwise read from the last database query it ran.
+	 *
+	 * @param int       $found_posts Number of matched posts.
+	 * @param \WP_Query $query       The query.
+	 * @return int
+	 */
+	public static function sticky_first_found_posts( $found_posts, $query ) {
+		$found = $query->get( 'newspack_sticky_first_found' );
+		return '' === $found ? $found_posts : (int) $found;
 	}
 
 	/**
@@ -1506,16 +1628,29 @@ class Blocks {
 	 * @param int  $attachment_id Attachment ID of the image.
 	 * @param bool $include_caption Whether to include the caption.
 	 * @param bool $include_credit Whether to include the credit.
+	 * @param int  $post_id ID of the post the image is featured on, if any.
 	 *
 	 * @return string
 	 */
-	public static function get_image_caption( $attachment_id = null, $include_caption = true, $include_credit = false ) {
+	public static function get_image_caption( $attachment_id = null, $include_caption = true, $include_credit = false, $post_id = null ) {
 		if ( ! $attachment_id || ( ! $include_caption && ! $include_credit ) ) {
 			return '';
 		}
 
-		$caption = $include_caption ? wp_get_attachment_caption( $attachment_id ) : '';
-		$credit  = '';
+		$caption = '';
+		if ( $include_caption ) {
+			// A post's own featured image caption replaces the Media Library caption. Its
+			// "Include image credit" toggle is not applied: the block's credit setting decides.
+			// Filtered here because the editor preview prints this value as HTML, and under a
+			// theme that doesn't register the field, nothing filters it when it is saved.
+			if ( $post_id && get_post_meta( $post_id, 'newspack_post_featured_image_caption_enabled', true ) ) {
+				$caption = trim( wp_kses_post( (string) get_post_meta( $post_id, 'newspack_post_featured_image_caption', true ) ) );
+			}
+			if ( '' === $caption ) {
+				$caption = wp_get_attachment_caption( $attachment_id );
+			}
+		}
+		$credit = '';
 
 		if ( $include_credit && method_exists( 'Newspack\Newspack_Image_Credits', 'get_media_credit_string' ) ) {
 			$credit = \Newspack\Newspack_Image_Credits::get_media_credit_string( $attachment_id );
@@ -1577,7 +1712,7 @@ class Blocks {
 	 * Get the guest author linked to a WP user account (Co-Authors Plus).
 	 *
 	 * Same lookup as `WP_REST_Newspack_Authors_Controller::get_linked_guest_author()` in
-	 * newspack-blocks, duplicated so this plugin doesn't depend on it. Also used by the
+	 * newspack-plugin, duplicated so this plugin doesn't depend on it. Also used by the
 	 * authors REST endpoint.
 	 *
 	 * @param string $user_login The user's login.
@@ -1608,6 +1743,8 @@ class Blocks {
 		add_filter( 'the_content', [ __CLASS__, 'end_content_render_pass' ], PHP_INT_MAX );
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'push_rest_route' ], 10, 3 );
 		add_filter( 'rest_request_after_callbacks', [ __CLASS__, 'pop_rest_route' ], 10, 3 );
+		add_filter( 'posts_pre_query', [ __CLASS__, 'query_sticky_posts_first' ], 10, 2 );
+		add_filter( 'found_posts', [ __CLASS__, 'sticky_first_found_posts' ], 10, 2 );
 
 		/**
 		 * Disable NextGEN's `C_NextGen_Shortcode_Manager`.

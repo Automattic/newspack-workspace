@@ -115,4 +115,45 @@ class BlocksTest extends WP_UnitTestCase {
 			'Query block with type set to "place" does not contain the event listing.'
 		);
 	}
+
+	/**
+	 * A listing's sponsor logo and byline links are marked as paid links, so
+	 * search engines do not read them as editorial endorsements.
+	 */
+	public function test_listing_sponsor_links_are_marked_sponsored() {
+		$place = self::create_listing( 'place' );
+
+		$supply_sponsor = function () {
+			return [
+				[
+					'sponsor_name'   => 'Example Sponsor',
+					'sponsor_url'    => 'https://sponsor.example.test/',
+					'sponsor_byline' => 'Sponsored by',
+					'sponsor_logo'   => [
+						'src'        => 'https://sponsor.example.test/logo.png',
+						'img_width'  => 80,
+						'img_height' => 40,
+					],
+				],
+			];
+		};
+		// This class's set_up() skips the parent's hook backup, so remove the filter here.
+		add_filter( 'newspack_listings_test_sponsors', $supply_sponsor );
+		try {
+			$listing_html = Newspack_Listings\Listing_Block\render_block(
+				wp_parse_args( [ 'listing' => (string) $place ], self::$default_attributes )
+			);
+		} finally {
+			remove_filter( 'newspack_listings_test_sponsors', $supply_sponsor );
+		}
+
+		preg_match_all( '#<a\b[^>]*href="https://sponsor\.example\.test/"[^>]*>#', $listing_html, $sponsor_anchors );
+		self::assertCount( 2, $sponsor_anchors[0], 'The listing links the sponsor logo and the sponsor byline.' );
+		foreach ( $sponsor_anchors[0] as $anchor ) {
+			preg_match( '#\brel="([^"]*)"#', $anchor, $rel );
+			$rel_tokens = preg_split( '/\s+/', $rel[1] ?? '', -1, PREG_SPLIT_NO_EMPTY );
+			self::assertContains( 'sponsored', $rel_tokens, 'Each sponsor link is marked as a paid link.' );
+			self::assertContains( 'nofollow', $rel_tokens, 'Each sponsor link asks search engines not to follow it.' );
+		}
+	}
 }

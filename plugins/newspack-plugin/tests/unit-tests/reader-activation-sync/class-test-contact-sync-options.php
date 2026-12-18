@@ -807,4 +807,81 @@ class Test_Contact_Sync_Options extends WP_UnitTestCase {
 		$this->assertTrue( $result );
 		$this->assertEmpty( Newspack_Newsletters_Contacts::$upsert_calls, 'A dry run never pushes.' );
 	}
+
+	/**
+	 * The backfill the CLI runs on Mailchimp with --skip-lists: an update-only
+	 * push that writes the fields to the reader's existing member and sends no
+	 * status, so an unsubscribed member is not asked to confirm a subscription.
+	 */
+	public function test_skip_lists_backfill_on_mailchimp_updates_an_unsubscribed_member_in_place() {
+		$this->create_custom_access_gate( $this->passing_email_domain_rules() );
+		Newspack_Newsletters_Subscription::$contact_data['reader@example.com'] = [ 'lists' => [ '123' => [ 'status' => 'unsubscribed' ] ] ];
+
+		$result = $this->run_skip_lists_backfill( false );
+
+		$this->assertTrue( $result );
+		$this->assertCount( 1, Newspack_Newsletters_Contacts::$upsert_calls );
+		$call = Newspack_Newsletters_Contacts::$upsert_calls[0];
+		$this->assertSame( '123', $call['master_list_id'] );
+		$this->assertArrayHasKey( 'NP_Content Access', $call['contact']['metadata'] );
+		$this->assertArrayNotHasKey( 'status', $call['contact']['metadata'] );
+		$this->assertSame( 'transactional', $call['contact']['metadata']['status_if_new'] );
+		$this->assertNull( $call['existing_contact'] );
+	}
+
+	/**
+	 * A reader with no member in the synced audience is skipped, live or in a
+	 * dry run, and the dry run reads the contact to find that out.
+	 *
+	 * @dataProvider dry_run_flags
+	 *
+	 * @param bool $is_dry_run Whether to preview only.
+	 */
+	public function test_skip_lists_backfill_on_mailchimp_skips_a_reader_without_a_member( bool $is_dry_run ) {
+		$this->create_custom_access_gate( $this->passing_email_domain_rules() );
+
+		$result = $this->run_skip_lists_backfill( $is_dry_run );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( Integration::CONTACT_NOT_FOUND_ERROR_CODE, $result->get_error_code(), 'The CLI tallies this code as skipped.' );
+		$this->assertEmpty( Newspack_Newsletters_Contacts::$upsert_calls );
+	}
+
+	public function dry_run_flags() {
+		return [
+			'live'    => [ false ],
+			'dry run' => [ true ],
+		];
+	}
+
+	public function test_skip_lists_backfill_dry_run_on_mailchimp_previews_a_member_as_a_sync() {
+		$this->create_custom_access_gate( $this->passing_email_domain_rules() );
+		Newspack_Newsletters_Subscription::$contact_data['reader@example.com'] = $this->audience_member();
+
+		$result = $this->run_skip_lists_backfill( true );
+
+		$this->assertTrue( $result );
+		$this->assertEmpty( Newspack_Newsletters_Contacts::$upsert_calls, 'A dry run never pushes.' );
+	}
+
+	/**
+	 * Sync the seeded reader with the options
+	 * `wp newspack integrations backfill --skip-lists --fields=...` passes
+	 * without --create-missing.
+	 *
+	 * @param bool $is_dry_run Whether to preview only.
+	 * @return true|\WP_Error
+	 */
+	private function run_skip_lists_backfill( bool $is_dry_run ) {
+		return Contact_Sync::sync_contact(
+			get_user_by( 'email', 'reader@example.com' )->ID,
+			'ctx',
+			$is_dry_run,
+			[
+				'skip_lists'    => true,
+				'existing_only' => true,
+				'fields'        => $this->content_access_labels,
+			]
+		);
+	}
 }

@@ -157,6 +157,49 @@ class Test_Status_Colors extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The dark palette's declarations carry the color schemes, so native controls turn dark with dark mode
+	 * and back to light in a block that stays light. A field background typed in outside the palette keeps its scheme.
+	 */
+	public function test_palette_declarations_carry_the_color_scheme() {
+		$this->get_css( [ 'base' => '#ffffff' ] );
+		$dark = Status_Colors::get_declarations(
+			[
+				'base'     => '#1e1e1e',
+				'contrast' => '#ffffff',
+			]
+		);
+		$this->assertStringContainsString( '--wp--custom--color-scheme: dark;', $dark );
+		$this->assertStringContainsString( '--wp--custom--surface-color-scheme: dark;', $dark );
+
+		$light = Status_Colors::get_declarations(
+			[
+				'base'     => '#ffffff',
+				'contrast' => '#1e1e1e',
+			]
+		);
+		$this->assertStringContainsString( '--wp--custom--color-scheme: light;', $light );
+		$this->assertStringContainsString( '--wp--custom--surface-color-scheme: light;', $light );
+
+		$this->elements = [
+			'textInput' => [
+				'color' => [
+					'background' => '#ffffff',
+					'text'       => '#1e1e1e',
+				],
+			],
+		];
+		$this->get_css( [ 'base' => '#ffffff' ] );
+		$kept = Status_Colors::get_declarations(
+			[
+				'base'     => '#1e1e1e',
+				'contrast' => '#ffffff',
+			]
+		);
+		$this->assertStringContainsString( '--wp--custom--color-scheme: light;', $kept );
+		$this->assertStringContainsString( '--wp--custom--surface-color-scheme: dark;', $kept );
+	}
+
+	/**
 	 * The range slider sits on the page, not in a field box, so it takes the base's color scheme and the contrast color even when the fields are dark on a light base.
 	 */
 	public function test_range_slider_follows_the_base() {

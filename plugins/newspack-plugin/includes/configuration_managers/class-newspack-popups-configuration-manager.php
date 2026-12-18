@@ -122,7 +122,7 @@ class Newspack_Popups_Configuration_Manager extends Configuration_Manager {
 	 */
 	public function get_overlay_sizes() {
 		return $this->is_configured() ?
-			\Newspack_Popups_Model::get_popup_size_options() :
+			\Newspack_Popups_Model::get_popup_size_options( true ) :
 			$this->unconfigured_error();
 	}
 
