@@ -248,10 +248,8 @@ class User_Update_Watcher {
 	 * Drops the changes recorded for a user that was just deleted.
 	 *
 	 * Deleting a user removes its meta row by row, which the meta hooks above
-	 * record as blanked fields. A deletion sent to the network disables the
-	 * watcher first, but one that is not sent (an empty account deleted so
-	 * another reader can take its email) would still send those blanks, and
-	 * other sites would apply them to whichever account holds that email there.
+	 * record as blanked fields. Sent on, those blanks would reach other sites,
+	 * which apply them to whichever account holds that email there.
 	 *
 	 * On multisite the hook also fires when a user is only removed from one
 	 * site. That user still exists, so their recorded changes are kept.

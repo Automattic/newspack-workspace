@@ -6,6 +6,7 @@
  */
 
 use Newspack\Subscribers_Accounts;
+use Newspack_Network\Data_Listeners;
 use Newspack_Network\Incoming_Events\User_Updated;
 use Newspack_Network\User_Update_Watcher;
 
@@ -122,27 +123,36 @@ class Test_User_Updated_Email_Holder extends WP_UnitTestCase {
 
 	/**
 	 * Deleting an account removes its meta row by row, which the watcher sees as
-	 * profile changes. When the deletion itself is not sent to the network, as
-	 * for an empty account whose email another reader takes, those changes must
-	 * not be sent either: other sites would blank the name of whichever account
-	 * holds that email there.
+	 * profile changes. Those are dropped, or other sites would blank the name of
+	 * whichever account holds that email there. The watcher stays on, so a change
+	 * to another account later in the same request still reaches the network.
 	 */
-	public function test_deleted_user_sends_no_profile_update() {
+	public function test_deleted_user_sends_no_profile_update_and_others_still_sync() {
+		$domain  = '@example.test';
 		$deleted = $this->factory->user->create(
 			[
 				'role'       => 'subscriber',
-				'user_email' => 'deleted-copy@example.test',
+				'user_email' => 'sent-deletion' . $domain,
 				'first_name' => 'Deleted',
+			]
+		);
+		$other   = $this->factory->user->create(
+			[
+				'role'       => 'subscriber',
+				'user_email' => 'other-reader' . $domain,
 			]
 		);
 		User_Update_Watcher::$enabled       = true;
 		User_Update_Watcher::$updated_users = [];
-		// A deletion sent to the network turns the watcher off; this one is not sent.
-		add_filter( 'newspack_network_process_user_deleted', '__return_false' );
 
+		// The listener that builds the payload of a deletion sent to the network.
+		$payload = Data_Listeners::user_deleted( $deleted, null, get_userdata( $deleted ) );
 		require_once ABSPATH . 'wp-admin/includes/user.php';
 		wp_delete_user( $deleted );
+		update_user_meta( $other, 'first_name', 'Renamed' );
 
+		$this->assertSame( [ 'email' => 'sent-deletion' . $domain ], $payload );
 		$this->assertArrayNotHasKey( $deleted, User_Update_Watcher::$updated_users );
+		$this->assertSame( 'Renamed', User_Update_Watcher::$updated_users[ $other ]['meta']['first_name'] ?? null );
 	}
 }
