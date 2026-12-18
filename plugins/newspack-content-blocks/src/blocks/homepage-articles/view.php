@@ -8,6 +8,7 @@
 namespace Newspack_Content_Blocks\Homepage_Articles;
 
 use Newspack_Content_Blocks\Blocks;
+use Newspack_Content_Blocks\Contextual_Query;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -332,8 +333,20 @@ function render( $attributes ) {
 		return '';
 	}
 
+	if ( Contextual_Query::hides_on_paged( $attributes ) && Contextual_Query::is_paged_view() ) {
+		return '';
+	}
+
 	$block_name = apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' );
-	$article_query = new \WP_Query( Blocks::build_articles_query( $attributes, $block_name ) );
+	$is_contextual = Contextual_Query::is_contextual( $attributes );
+	if ( $is_contextual ) {
+		$contextual_paging = Contextual_Query::get_block_paging( $attributes );
+	}
+	$query_args    = Blocks::build_articles_query( $attributes, $block_name );
+	$article_query = new \WP_Query( $query_args );
+	if ( $is_contextual ) {
+		Contextual_Query::mark_rendered( $attributes );
+	}
 	if ( ! $article_query->have_posts() ) {
 		return;
 	}
@@ -410,6 +423,28 @@ function render( $attributes ) {
 		$styles = 'color: ' . $attributes['customTextColor'] . ';';
 	}
 
+	$rest_params = [
+		'page' => 2,
+	];
+	if ( $is_contextual ) {
+		$offset       = (int) ( $query_args['offset'] ?? 0 );
+		$found_posts  = (int) $article_query->found_posts;
+		$deduplicate  = Blocks::should_deduplicate_block( $attributes );
+
+		$rest_params['contextualQuery'] = Contextual_Query::get_request_context();
+		if ( $deduplicate && is_singular() ) {
+			global $newspack_blocks_all_specific_posts_ids;
+			$rest_params['contextualQuery']['skip_ids'] = array_values( array_map( 'intval', (array) $newspack_blocks_all_specific_posts_ids ) );
+		}
+		$rest_params['contextualOffset'] = $deduplicate ? $contextual_paging['page_start'] : $offset;
+
+		$has_more_pages = $found_posts > max( $offset + $article_query->post_count, $contextual_paging['page_end'] );
+	} else {
+		$page = $article_query->paged ?? 1;
+
+		$has_more_pages = ( ++$page ) <= $article_query->max_num_pages;
+	}
+
 	$articles_rest_url = add_query_arg(
 		array_merge(
 			map_deep(
@@ -418,16 +453,10 @@ function render( $attributes ) {
 					return false === $attribute ? '0' : rawurlencode( $attribute );
 				}
 			),
-			[
-				'page' => 2,
-			]
+			map_deep( $rest_params, 'rawurlencode' )
 		),
 		rest_url( '/newspack-blocks/v1/articles' )
 	);
-
-	$page = $article_query->paged ?? 1;
-
-	$has_more_pages = ( ++$page ) <= $article_query->max_num_pages;
 
 	/**
 	 * Hide the "More" button on private sites.
@@ -440,6 +469,12 @@ function render( $attributes ) {
 
 	$has_more_button = ! $is_blog_private && $has_more_pages && (bool) $attributes['moreButton'];
 
+	// The template's Pagination block pages contextual blocks, so a Load more button would repeat the next page's posts.
+	// A single post or page has no pages for it to link to, so the button stays there.
+	if ( $is_contextual && ! is_singular() && Contextual_Query::template_has_pagination() ) {
+		$has_more_button = false;
+	}
+
 	if ( $has_more_button ) {
 		$classes .= ' has-more-button';
 	}
@@ -451,7 +486,7 @@ function render( $attributes ) {
 		class="<?php echo esc_attr( $classes ); ?>"
 		style="<?php echo esc_attr( $styles ); ?>"
 		>
-		<div data-posts data-current-post-id="<?php the_ID(); ?>">
+		<div data-posts data-current-post-id="<?php echo esc_attr( is_singular() ? get_the_ID() : 0 ); ?>">
 			<?php if ( '' !== $attributes['sectionHeader'] ) : ?>
 				<h2 class="article-section-title">
 					<span><?php echo wp_kses_post( $attributes['sectionHeader'] ); ?></span>
@@ -489,7 +524,7 @@ function render( $attributes ) {
 				<span class="loading"></span>
 			</button>
 			<p class="error">
-				<?php esc_html_e( 'Something went wrong. Please refresh the page and/or try again.', 'newspack-content-blocks' ); ?>
+				<?php esc_html_e( "Couldn't load more. Try again.", 'newspack-content-blocks' ); ?>
 			</p>
 
 		<?php endif; ?>
