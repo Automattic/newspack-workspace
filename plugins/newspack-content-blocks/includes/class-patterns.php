@@ -180,16 +180,19 @@ class Patterns {
 	}
 
 	/**
-	 * Registers block patterns and categories.
+	 * Registers block patterns and categories. With Content Loop v2 on, the
+	 * Homepage Posts patterns are hidden from the inserter but stay registered,
+	 * because templates can reference them.
 	 */
 	public static function register_block_patterns_and_categories() {
 		if ( function_exists( 'register_block_pattern' ) && self::should_register_patterns() ) {
 			for ( $i = 1; $i <= self::HOMEPAGE_POSTS_COUNT; $i++ ) {
 				$block_pattern = 'homepage-posts-' . $i;
-				register_block_pattern(
-					'newspack/' . $block_pattern,
-					require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/' . $block_pattern . '.php'
-				);
+				$pattern = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/' . $block_pattern . '.php';
+				if ( Content_Loop::is_enabled() ) {
+					$pattern['inserter'] = false;
+				}
+				register_block_pattern( 'newspack/' . $block_pattern, $pattern );
 			}
 		}
 

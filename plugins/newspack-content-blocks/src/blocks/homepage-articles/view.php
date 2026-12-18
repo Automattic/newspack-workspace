@@ -8,6 +8,7 @@
 namespace Newspack_Content_Blocks\Homepage_Articles;
 
 use Newspack_Content_Blocks\Blocks;
+use Newspack_Content_Blocks\Content_Loop;
 use Newspack_Content_Blocks\Contextual_Query;
 
 defined( 'ABSPATH' ) || exit;
@@ -565,7 +566,7 @@ function register() {
 				'api_version'     => $block['apiVersion'],
 				'attributes'      => $block['attributes'],
 				'render_callback' => __NAMESPACE__ . '\\render',
-				'supports'        => [],
+				'supports'        => Content_Loop::is_enabled() ? [ 'inserter' => false ] : [],
 			),
 			$block['name']
 		)
