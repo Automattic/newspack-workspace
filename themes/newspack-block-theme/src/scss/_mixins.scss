@@ -452,8 +452,29 @@ $focus-color: var(--wp--custom--focus--color, var(--wp--preset--color--contrast)
 
 			> a + a:nth-child(#{$i}),
 			> .avatar + .avatar:nth-child(#{$i}) {
-				margin-left: calc(#{$i - 1} * #{$width} - #{$i - 1} * var(--wp--preset--spacing--20));
+				margin-inline-start: calc(#{$i - 1} * #{$width} - #{$i - 1} * var(--wp--preset--spacing--20));
 			}
+		}
+	}
+}
+
+@mixin wpnbha-avatar-cutout($gap: 2px) {
+	> a:has(+ a) .avatar,
+	> .avatar:has(+ .avatar) {
+		mask-image:
+			radial-gradient(
+				ellipse 50% 50% at calc(150% - var(--wp--preset--spacing--20)) 50%,
+				transparent calc(100% + #{$gap}),
+				#000 calc(100% + #{$gap} + 0.5px)
+			);
+
+		&:dir(rtl) {
+			mask-image:
+				radial-gradient(
+					ellipse 50% 50% at calc(-50% + var(--wp--preset--spacing--20)) 50%,
+					transparent calc(100% + #{$gap}),
+					#000 calc(100% + #{$gap} + 0.5px)
+				);
 		}
 	}
 }

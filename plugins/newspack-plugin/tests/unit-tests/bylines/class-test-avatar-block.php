@@ -320,13 +320,30 @@ class Test_Avatar_Block extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * The Overlapped style's notch mask reaches each avatar on the front end,
-	 * where block wrapper styles go through safecss_filter_attr().
+	 * Class names that render overlapped. Overlapped is the default style, so a block with no style
+	 * class, or one saved with the old "Default" style class, overlaps too.
 	 *
-	 * @covers \Newspack\Blocks\Avatar\Avatar_Block::render_block
+	 * @return array<string,array{0:array}>
 	 */
-	public function test_overlapped_style_mask_survives_render() {
-		$styles = $this->get_coauthor_avatar_wrapper_styles( [ 'className' => 'is-style-overlapped' ] );
+	public function overlapped_class_names() {
+		return [
+			'overlapped style'     => [ [ 'className' => 'is-style-overlapped' ] ],
+			'no style class'       => [ [] ],
+			'legacy default style' => [ [ 'className' => 'is-style-default' ] ],
+		];
+	}
+
+	/**
+	 * The notch mask reaches each overlapped avatar on the front end, where block wrapper styles go
+	 * through safecss_filter_attr().
+	 *
+	 * @dataProvider overlapped_class_names
+	 * @covers \Newspack\Blocks\Avatar\Avatar_Block::render_block
+	 *
+	 * @param array $attributes Block attributes.
+	 */
+	public function test_overlapped_mask_survives_render( array $attributes ) {
+		$styles = $this->get_coauthor_avatar_wrapper_styles( $attributes );
 
 		$this->assertCount( 2, $styles, 'Should render both co-author avatars.' );
 		foreach ( $styles as $style ) {
@@ -416,12 +433,12 @@ class Test_Avatar_Block extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Avatars without the Overlapped style carry no mask.
+	 * Avatars with the Spaced style carry no mask.
 	 *
 	 * @covers \Newspack\Blocks\Avatar\Avatar_Block::render_block
 	 */
-	public function test_default_style_has_no_mask() {
-		$styles = $this->get_coauthor_avatar_wrapper_styles( [] );
+	public function test_spaced_style_has_no_mask() {
+		$styles = $this->get_coauthor_avatar_wrapper_styles( [ 'className' => 'is-style-spaced' ] );
 
 		$this->assertSame( [ '', '' ], $styles );
 	}
