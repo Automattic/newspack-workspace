@@ -948,6 +948,82 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * A sticky-first lead and a default-order block below it page through one
+	 * sequence, so the second block neither repeats the sticky post nor skips
+	 * the newest one, and its Load More keeps that order.
+	 */
+	public function test_stacked_blocks_share_the_sticky_first_order() {
+		$category_id = self::factory()->category->create();
+		$posts       = $this->create_posts_in_category( 6, $category_id );
+		$sticky_id   = $posts[5];
+		stick_post( $sticky_id );
+		$GLOBALS['_wp_current_template_content'] = sprintf( // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+			'<!-- wp:%1$s {"contextualMode":true,"postsToShow":1,"stickyFirst":true} /--><!-- wp:%1$s {"contextualMode":true,"postsToShow":2,"moreButton":true} /-->',
+			self::BLOCK_NAME
+		);
+		$this->go_to( get_category_link( $category_id ) );
+
+		$lead   = self::rendered_ids( Newspack_Content_Blocks\Homepage_Articles\render( self::render_attributes( self::contextual_attributes( [ 'postsToShow' => 1, 'stickyFirst' => true ] ) ) ) );
+		$html   = Newspack_Content_Blocks\Homepage_Articles\render( self::render_attributes( self::contextual_attributes( [ 'postsToShow' => 2, 'moreButton' => true ] ) ) );
+		$second = self::rendered_ids( $html );
+		unstick_post( $sticky_id );
+
+		$this->assertSame( [ $sticky_id ], $lead );
+		$this->assertSame( [ $posts[0], $posts[1] ], $second );
+		$this->assertMatchesRegularExpression( '/data-next="[^"]*stickyFirst=1/', $html, 'Load More asks for the order the block was rendered in.' );
+	}
+
+	/**
+	 * The editor previews a stack in the order the front end shows it: when a
+	 * block below a default-order lead puts sticky posts first, the lead does too.
+	 */
+	public function test_editor_batch_shares_the_sticky_first_order() {
+		$category_id = self::factory()->category->create();
+		$posts       = $this->create_posts_in_category( 4, $category_id );
+		$sticky_id   = $posts[3];
+		stick_post( $sticky_id );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+		$query = function ( $client_id, $posts_query ) use ( $category_id ) {
+			return [
+				'clientId'    => $client_id,
+				'deduplicate' => true,
+				'postsQuery'  => array_merge(
+					[
+						'postsToShow'     => 2,
+						'contextualMode'  => true,
+						'contextualQuery' => [
+							'taxonomy' => 'category',
+							'terms'    => [ $category_id ],
+						],
+					],
+					$posts_query
+				),
+			];
+		};
+
+		$request = new WP_REST_Request( 'POST', '/newspack-blocks/v1/newspack-blocks-posts-batch' );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_body(
+			wp_json_encode(
+				[
+					'queries' => [
+						$query( 'lead', [] ),
+						$query( 'rest', [ 'stickyFirst' => true ] ),
+					],
+				]
+			)
+		);
+		$ids = [];
+		foreach ( rest_do_request( $request )->get_data() as $result ) {
+			$ids[ $result['clientId'] ] = wp_list_pluck( $result['posts'], 'id' );
+		}
+		unstick_post( $sticky_id );
+
+		$this->assertSame( [ $sticky_id, $posts[0] ], $ids['lead'] );
+		$this->assertSame( [ $posts[1], $posts[2] ], $ids['rest'] );
+	}
+
+	/**
 	 * Restrictions that pre_get_posts adds to a sticky-first query carry into
 	 * the queries that read its sticky posts and the rest.
 	 */

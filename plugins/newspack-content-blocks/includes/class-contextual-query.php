@@ -68,6 +68,14 @@ class Contextual_Query {
 	private static int $rendered_count = 0;
 
 	/**
+	 * Whether a deduplicating contextual block that put sticky posts first has
+	 * rendered in this request.
+	 *
+	 * @var bool
+	 */
+	private static bool $rendered_sticky_first = false;
+
+	/**
 	 * Scans of templates, keyed by a hash of their content: their contextual
 	 * blocks and whether a Pagination block outside a Query Loop pages them.
 	 *
@@ -718,8 +726,36 @@ class Contextual_Query {
 	 */
 	public static function mark_rendered( array $attributes ): void {
 		if ( Blocks::should_deduplicate_block( $attributes ) ) {
-			self::$rendered_count += max( 1, (int) ( $attributes['postsToShow'] ?? 3 ) );
+			self::$rendered_count        += max( 1, (int) ( $attributes['postsToShow'] ?? 3 ) );
+			self::$rendered_sticky_first = self::$rendered_sticky_first || ! empty( $attributes['stickyFirst'] );
 		}
+	}
+
+	/**
+	 * Attributes of a contextual block with the order of the stack it belongs to.
+	 *
+	 * Deduplicating contextual blocks split one sequence of posts by offset, so
+	 * they must all read it in the same order. When any of them puts sticky
+	 * posts first, they all do: the sticky posts then lead the stack, in the
+	 * block that asked for them when it comes first, and no block repeats or
+	 * skips a post. A block that allows duplicates keeps its own order.
+	 *
+	 * @param array      $attributes Block attributes.
+	 * @param array|null $blocks     Contextual blocks of the template; defaults to the current one.
+	 * @return array
+	 */
+	public static function with_stack_order( array $attributes, ?array $blocks = null ): array {
+		if ( ! empty( $attributes['stickyFirst'] ) || ! Blocks::should_deduplicate_block( $attributes ) ) {
+			return $attributes;
+		}
+		$sticky_first = self::$rendered_sticky_first;
+		foreach ( $blocks ?? self::get_template_blocks() as $block ) {
+			$sticky_first = $sticky_first || ( $block['deduplicate'] && ! empty( $block['attributes']['stickyFirst'] ) );
+		}
+		if ( $sticky_first ) {
+			$attributes['stickyFirst'] = true;
+		}
+		return $attributes;
 	}
 
 	/**
@@ -758,6 +794,7 @@ class Contextual_Query {
 	 */
 	public static function reset(): void {
 		self::$rendered_count        = 0;
+		self::$rendered_sticky_first = false;
 		self::$template_blocks_cache = [];
 		self::$no_results_shown      = false;
 	}

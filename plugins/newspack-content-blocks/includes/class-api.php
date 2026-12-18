@@ -235,6 +235,17 @@ class API {
 		// in place, that list lands in the next query's post__not_in and silently drops posts.
 		$original_post = $GLOBALS['post'] ?? null;
 
+		$stack = [];
+		foreach ( $request->get_param( 'queries' ) as $query ) {
+			$params = (array) ( $query['postsQuery'] ?? [] );
+			if ( Contextual_Query::is_contextual( $params ) ) {
+				$stack[] = [
+					'deduplicate' => ! empty( $query['deduplicate'] ),
+					'attributes'  => $params,
+				];
+			}
+		}
+
 		foreach ( $request->get_param( 'queries' ) as $query ) {
 			$client_id   = $query['clientId'];
 			$deduplicate = ! empty( $query['deduplicate'] );
@@ -243,6 +254,9 @@ class API {
 			$is_contextual = Contextual_Query::is_contextual( $params );
 			if ( $deduplicate ) {
 				$params['exclude'] = $is_contextual ? $contextual_exclude : $exclude; // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude
+				if ( $is_contextual ) {
+					$params = Contextual_Query::with_stack_order( $params, $stack );
+				}
 			}
 
 			$single = new \WP_REST_Request( 'GET', '/newspack-blocks/v1/newspack-blocks-posts' );
