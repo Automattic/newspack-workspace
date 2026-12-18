@@ -196,8 +196,11 @@ class ArchivePatternsTest extends WP_UnitTestCase { // phpcs:ignore
 		global $_wp_current_template_content;
 		$previous_template            = $_wp_current_template_content;
 		$_wp_current_template_content = $pattern['content']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-		$this->assertTrue( Newspack_Content_Blocks\Contextual_Query::template_has_pagination(), "$slug pages its contextual blocks once used as a template." );
-		$_wp_current_template_content = $previous_template; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		try {
+			$this->assertTrue( Newspack_Content_Blocks\Contextual_Query::template_has_pagination(), "$slug pages its contextual blocks once used as a template." );
+		} finally {
+			$_wp_current_template_content = $previous_template; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		}
 	}
 
 	/**

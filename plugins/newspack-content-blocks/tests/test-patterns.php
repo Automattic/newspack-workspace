@@ -68,8 +68,8 @@ class PatternsTest extends WP_UnitTestCase { // phpcs:ignore
 	 * Patterns use this plugin's text domain, not newspack-blocks.
 	 */
 	public function test_patterns_use_own_text_domain() {
-		foreach ( glob( NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/homepage-posts-*.php' ) as $file ) {
-			$this->assertStringNotContainsString( "'newspack-blocks')", file_get_contents( $file ), basename( $file ) ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+		foreach ( glob( NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/*.php' ) as $file ) {
+			$this->assertDoesNotMatchRegularExpression( "/'newspack-blocks'\\s*\\)/", file_get_contents( $file ), basename( $file ) ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
 		}
 	}
 }
