@@ -29,9 +29,8 @@ $nav_items = [];
 if ( $team ) {
 	$back_section = array_shift( $teams_area_sections );
 	$back_link    = [
-		'url'     => $back_section['url'],
-		'label'   => $back_section['label'],
-		'is_back' => true,
+		'url'   => $back_section['url'],
+		'label' => $back_section['label'],
 	];
 	foreach ( $teams_area_sections as $section_id => $section_data ) {
 		$classes     = wc_get_account_menu_item_classes( $section_id ) . ' ' . $section_data['class'];
