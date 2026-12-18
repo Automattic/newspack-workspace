@@ -12,7 +12,9 @@
  *    button. A new section added without the wrapper reintroduces exactly that hole,
  *    and nothing else in the suite would notice.
  * 3. Every section of both wizards also shows the WooCommerce Memberships warning, so
- *    no gate screen looks live while Memberships controls access.
+ *    no gate screen looks live while Memberships controls access. Premium Newsletters and
+ *    Content Gifting pass their own wording, since the default (gates still apply to
+ *    blocks) is false for them.
  */
 
 /**
@@ -239,5 +241,13 @@ describe( 'every gate-editing wizard section is guarded (NPPD-1846)', () => {
 
 		expect( wraps ).toHaveLength( ROUTERS[ 1 ][ 2 ] );
 		expect( wraps.filter( m => ! m[ 1 ] ) ).toEqual( [] );
+	} );
+
+	// Gifting keeps working under Memberships, so the default wording would call a live
+	// setting inert.
+	it( 'Access Control gives the Content Gifting warning its own wording', () => {
+		const source = fs.readFileSync( ROUTERS[ 0 ][ 1 ], 'utf8' );
+
+		expect( source ).toMatch( /withMembershipsNotice\(\s*ContentGifting\s*,\s*CONTENT_GIFTING_MEMBERSHIPS_MESSAGE\s*\)/ );
 	} );
 } );

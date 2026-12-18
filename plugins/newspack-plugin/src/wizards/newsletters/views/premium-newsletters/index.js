@@ -40,7 +40,7 @@ const PREMIUM_BREADCRUMBS = [ ...ROOT, { label: __( 'Premium Newsletters', 'news
 const GATES_ROUTE = '/content-gates';
 // Premium newsletter gates can't be picked by a block, so under Memberships they apply nowhere.
 const MEMBERSHIPS_MESSAGE = __(
-	'WooCommerce Memberships is active on this site, so it controls who can read what. Premium newsletter gates won’t restrict any lists until Memberships is deactivated.',
+	'WooCommerce Memberships is active on this site, so it controls who can read what. Premium newsletter gates won’t take effect until Memberships is deactivated.',
 	'newspack-plugin'
 );
 const GuardedPremiumNewslettersList = requireAudienceManagement(

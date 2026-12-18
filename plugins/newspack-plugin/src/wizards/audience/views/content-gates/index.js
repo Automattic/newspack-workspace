@@ -36,6 +36,11 @@ const ACCESS_CONTROL_INSTITUTIONS = [ ...ACCESS_CONTROL, { label: __( 'Instituti
 // to it, so the explanation lives in exactly one place.
 const GATES_ROUTE = '/content-gates';
 const getConfig = () => window.newspackAudienceContentGates;
+// Gifting doesn't stand down under Memberships: a gift link still unlocks a post it restricts.
+const CONTENT_GIFTING_MEMBERSHIPS_MESSAGE = __(
+	'WooCommerce Memberships is active on this site, so it controls who can read what. Content gifting still works: gift links unlock posts that Memberships restricts.',
+	'newspack-plugin'
+);
 
 // The Memberships warning sits inside the Audience Management guard: with Audience
 // Management off, the prerequisite state is the one thing these screens should say.
@@ -45,7 +50,11 @@ const GuardedContentGates = requireAudienceManagement( withMembershipsNotice( Co
 } );
 const GuardedEdit = redirectWithoutAudienceManagement( withMembershipsNotice( Edit ), GATES_ROUTE, getConfig );
 const GuardedMeteringSettings = redirectWithoutAudienceManagement( withMembershipsNotice( MeteringSettings ), GATES_ROUTE, getConfig );
-const GuardedContentGifting = redirectWithoutAudienceManagement( withMembershipsNotice( ContentGifting ), GATES_ROUTE, getConfig );
+const GuardedContentGifting = redirectWithoutAudienceManagement(
+	withMembershipsNotice( ContentGifting, CONTENT_GIFTING_MEMBERSHIPS_MESSAGE ),
+	GATES_ROUTE,
+	getConfig
+);
 const GuardedInstitutions = redirectWithoutAudienceManagement( withMembershipsNotice( Institutions ), GATES_ROUTE, getConfig );
 const GuardedInstitutionEdit = redirectWithoutAudienceManagement( withMembershipsNotice( InstitutionEdit ), GATES_ROUTE, getConfig );
 
