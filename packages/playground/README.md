@@ -55,7 +55,7 @@ It covers theme.json only. It doesn't load the theme's `@font-face` rules or its
 ```js
 import { generateGlobalStyles } from '@wordpress/global-styles-engine';
 import theme from '@themes/newspack-block-theme/theme.json';
-import nocturne from '@themes/newspack-block-theme/styles/10-nocturne.json';
+import nocturne from '@themes/newspack-block-theme/styles/05-nocturne.json';
 import { themeConfig } from 'newspack-playground/theme';
 
 const [ styles, features ] = generateGlobalStyles( themeConfig( theme, nocturne ) );

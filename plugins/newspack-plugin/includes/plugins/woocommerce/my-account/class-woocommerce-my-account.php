@@ -154,17 +154,15 @@ class WooCommerce_My_Account {
 	}
 
 	/**
-	 * Handle messages in 'message' query param.
+	 * Show the flash notice the request points at.
 	 */
 	public static function handle_messages() {
 		if ( ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
 			return;
 		}
-		$message    = filter_input( INPUT_GET, 'message', FILTER_SANITIZE_FULL_SPECIAL_CHARS ) ?? false;
-		$is_success = filter_input( INPUT_GET, 'is_success', FILTER_VALIDATE_BOOLEAN ) ?? false;
-		$is_error   = filter_input( INPUT_GET, 'is_error', FILTER_VALIDATE_BOOLEAN ) ?? false;
-		if ( $message ) {
-			\wc_add_notice( $message, $is_success ? 'success' : ( $is_error ? 'error' : 'notice' ) );
+		$notice = My_Account_Flash_Notice::get_current();
+		if ( $notice ) {
+			\wc_add_notice( \esc_html( $notice['message'] ), $notice['type'] );
 		}
 	}
 
@@ -517,10 +515,7 @@ class WooCommerce_My_Account {
 
 		\wp_safe_redirect(
 			\add_query_arg(
-				[
-					'message'  => \wp_strip_all_tags( \wp_unslash( $message ) ),
-					'is_error' => $is_error,
-				],
+				My_Account_Flash_Notice::query_args( $message, $is_error ? 'error' : 'notice' ),
 				\remove_query_arg( self::RESET_PASSWORD_URL_PARAM )
 			)
 		);
@@ -692,10 +687,7 @@ class WooCommerce_My_Account {
 			}
 			wp_safe_redirect(
 				\add_query_arg(
-					[
-						'message'  => \wp_strip_all_tags( \wp_unslash( $message ) ),
-						'is_error' => $is_error,
-					],
+					My_Account_Flash_Notice::query_args( $message, $is_error ? 'error' : 'notice' ),
 					\remove_query_arg( self::SEND_MAGIC_LINK_PARAM )
 				)
 			);
@@ -776,14 +768,20 @@ class WooCommerce_My_Account {
 			! $is_renewal_request &&
 			! $is_cancel_membership_request &&
 			! $is_checkout_request &&
-			! self::is_myaccount_url()
+			! self::is_myaccount_url() &&
+			! Sign_In_Page::is_verify_request()
 		) {
 			global $wp;
 			$current_url               = \home_url( $wp->request );
 			$my_account_page_permalink = \wc_get_page_permalink( 'myaccount' );
 			$logout_url                = \wc_get_account_endpoint_url( 'customer-logout' );
 			if ( \trailingslashit( $current_url ) === \trailingslashit( $my_account_page_permalink ) && ! My_Account_Overview::is_shown_to_current_reader() ) {
-				\wp_safe_redirect( \wc_get_account_endpoint_url( 'edit-account' ) );
+				$account_details_url = \wc_get_account_endpoint_url( 'edit-account' );
+				// Keep `verify` on the redirect, or the sign-in page would ask the reader to verify again.
+				if ( Sign_In_Page::is_active() && ! empty( $_GET['verify'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+					$account_details_url = \add_query_arg( 'verify', \sanitize_key( \wp_unslash( $_GET['verify'] ) ), $account_details_url ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				}
+				\wp_safe_redirect( $account_details_url );
 				exit;
 			}
 		}
@@ -1645,10 +1643,7 @@ class WooCommerce_My_Account {
 		$message  = $is_error ? $result->get_error_message() : __( 'Email address updated.', 'newspack-plugin' );
 		\wp_safe_redirect(
 			\add_query_arg(
-				[
-					'message'  => \wp_strip_all_tags( \wp_unslash( $message ) ),
-					'is_error' => $is_error,
-				],
+				My_Account_Flash_Notice::query_args( $message, $is_error ? 'error' : 'notice' ),
 				\wc_get_endpoint_url(
 					'edit-account',
 					'',
@@ -1675,10 +1670,7 @@ class WooCommerce_My_Account {
 		$message  = $is_error ? $result->get_error_message() : __( 'Email address change canceled.', 'newspack-plugin' );
 		\wp_safe_redirect(
 			\add_query_arg(
-				[
-					'message'  => \wp_strip_all_tags( \wp_unslash( $message ) ),
-					'is_error' => $is_error,
-				],
+				My_Account_Flash_Notice::query_args( $message, $is_error ? 'error' : 'notice' ),
 				\wc_get_endpoint_url(
 					'edit-account',
 					'',

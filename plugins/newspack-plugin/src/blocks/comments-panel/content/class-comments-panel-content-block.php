@@ -55,10 +55,21 @@ final class Comments_Panel_Content_Block {
 	 * @return string Block HTML.
 	 */
 	public static function render_block( array $attributes, string $content ) {
-		if ( self::$rendered ) {
+		// Return before taking the page's one panel slot, so a copy in post content
+		// can't claim it.
+		if ( self::$rendered || doing_filter( 'the_content' ) ) {
 			return '';
 		}
 		self::$rendered = true;
+
+		// The view script only loads this post's own comment pages into the panel.
+		// The permalink goes in an inline script, which post content can't write,
+		// rather than an attribute on the panel, which it can.
+		wp_add_inline_script(
+			generate_block_asset_handle( 'newspack/comments-panel', 'viewScript' ),
+			'window.newspackCommentsPanel = ' . wp_json_encode( [ 'permalink' => (string) get_permalink() ] ) . ';',
+			'before'
+		);
 
 		$overlay_color = $attributes['overlayColor'] ?? '';
 

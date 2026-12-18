@@ -20,6 +20,35 @@ import './editor.scss';
 
 const { addToolbarBackButton } = utils;
 
+const CANVAS_SELECTOR = 'iframe[name="editor-canvas"]';
+
+const getCanvasWrapper = (): Element | null => {
+	const iframe = document.querySelector< HTMLIFrameElement >( CANVAS_SELECTOR );
+	return ( iframe?.contentDocument ?? document ).querySelector( '.editor-styles-wrapper' );
+};
+
+/**
+ * Runs `callback` for each editor canvas wrapper. On WordPress 7.0+ the wrapper lives in the
+ * canvas iframe, which loads after this effect first runs and is rebuilt when the editor
+ * switches back from the code editor.
+ *
+ * @param callback Applies attributes to the canvas wrapper.
+ * @return Cleanup for useEffect.
+ */
+const onCanvasWrapper = ( callback: ( wrapper: Element ) => void ): ( () => void ) => {
+	let current: Element | null = null;
+	const check = () => {
+		const wrapper = getCanvasWrapper();
+		if ( wrapper && wrapper !== current ) {
+			current = wrapper;
+			callback( wrapper );
+		}
+	};
+	check();
+	const interval = window.setInterval( check, 250 );
+	return () => window.clearInterval( interval );
+};
+
 const styles = [
 	{ value: 'inline', label: __( 'Inline', 'newspack-plugin' ) },
 	{ value: 'overlay', label: __( 'Overlay', 'newspack-plugin' ) },
@@ -35,6 +64,8 @@ const overlaySizes = [
 	{ value: 'small', label: __( 'Small', 'newspack-plugin' ) },
 	{ value: 'medium', label: __( 'Medium', 'newspack-plugin' ) },
 	{ value: 'large', label: __( 'Large', 'newspack-plugin' ) },
+	{ value: 'x-large', label: __( 'Extra Large', 'newspack-plugin' ), blockThemeOnly: true },
+	{ value: 'xx-large', label: __( 'Extra Extra Large', 'newspack-plugin' ), blockThemeOnly: true },
 	{ value: 'full-width', label: __( 'Full Width', 'newspack-plugin' ) },
 ];
 
@@ -63,15 +94,15 @@ function GateEdit() {
 		addToolbarBackButton( 'admin.php?page=newspack-audience-access-control#/' );
 	}, [] );
 	useEffect( () => {
-		const wrapper = document.querySelector( '.editor-styles-wrapper' );
-		if ( ! wrapper ) {
-			return;
-		}
-		if ( meta.style === 'overlay' ) {
-			wrapper.setAttribute( 'data-overlay-size', meta.overlay_size );
-		} else {
-			wrapper.removeAttribute( 'data-overlay-size' );
-		}
+		const apply = ( wrapper: Element ) => {
+			wrapper.toggleAttribute( 'data-block-theme', Boolean( newspack_content_gate.is_block_theme ) );
+			if ( meta.style === 'overlay' ) {
+				wrapper.setAttribute( 'data-overlay-size', meta.overlay_size );
+			} else {
+				wrapper.removeAttribute( 'data-overlay-size' );
+			}
+		};
+		return onCanvasWrapper( apply );
 	}, [ meta.style, meta.overlay_size ] );
 	return (
 		<Fragment>
@@ -114,7 +145,9 @@ function GateEdit() {
 						<SelectControl
 							label={ __( 'Size', 'newspack-plugin' ) }
 							value={ meta.overlay_size }
-							options={ overlaySizes }
+							options={ overlaySizes
+								.filter( size => ! size.blockThemeOnly || newspack_content_gate.is_block_theme || size.value === meta.overlay_size )
+								.map( ( { value, label } ) => ( { value, label } ) ) }
 							onChange={ value => editPost( { meta: { overlay_size: value } } ) }
 						/>
 						<PositionControl

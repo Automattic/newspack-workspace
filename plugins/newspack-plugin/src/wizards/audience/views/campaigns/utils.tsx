@@ -121,8 +121,11 @@ export const frequenciesForPopup = (): Array< { label: string; value: string } >
 	return Object.keys( frequencyMap ).map( key => ( { label: frequencyMap[ key ], value: key } ) );
 };
 
-export const overlaySizesForPopups = () => {
-	return window.newspackAudienceCampaigns?.overlay_sizes;
+export const overlaySizesForPopups = ( currentSize?: string ) => {
+	const { overlay_sizes: sizes = [], is_block_theme: isBlockTheme } = window.newspackAudienceCampaigns || {};
+	return sizes
+		.filter( size => ! size.block_theme_only || isBlockTheme || size.value === currentSize )
+		.map( ( { value, label } ) => ( { value, label } ) );
 };
 
 const ensureTermArray = ( terms: CampaignsTermRef[] | null | undefined ): CampaignsTermRef[] =>

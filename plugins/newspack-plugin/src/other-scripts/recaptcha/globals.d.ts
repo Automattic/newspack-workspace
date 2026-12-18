@@ -29,8 +29,10 @@ interface GRecaptcha {
 	reset( widgetId?: number ): void;
 }
 
-// Undefined until the Google API script has loaded; callers guard or defer
-// (via domReady) accordingly.
+// Undefined until Google's API script has run, which a consent tool can delay
+// past this entry's own start. Once defined it can still be the loader's stub,
+// which has only ready() until the rest of the library arrives;
+// whenGrecaptchaReady() in index.ts waits through both.
 declare const grecaptcha: GRecaptcha | undefined;
 
 /**
@@ -53,4 +55,10 @@ interface Window {
 		render: ( forms?: HTMLFormElement[], onSuccess?: ( () => void ) | null, onError?: ( ( message: string ) => void ) | null ) => void;
 		version: string;
 	};
+	/**
+	 * Google's pre-load config: whenGrecaptchaReady() queues callbacks on it and Google's
+	 * script runs them. The interface is declared by the reader-activation-form-capture
+	 * entry, which queues the same way.
+	 */
+	___grecaptcha_cfg?: NewspackGrecaptchaCfg;
 }

@@ -586,7 +586,17 @@ class My_Account_Donations {
 	 * @return string
 	 */
 	public static function get_frequency_label( $subscription ): string {
-		$period = self::get_single_period( $subscription );
+		return self::get_donation_label_for_period( self::get_single_period( $subscription ) );
+	}
+
+	/**
+	 * How My Account names a recurring donation that renews over a period.
+	 *
+	 * @param string $period One of day, week, month or year; anything else, such as an empty string for a
+	 *                       donation that renews every two months, reads as recurring.
+	 * @return string
+	 */
+	public static function get_donation_label_for_period( string $period ): string {
 		switch ( $period ) {
 			case 'day':
 				return __( 'Daily donation', 'newspack-plugin' );

@@ -42,7 +42,7 @@ Larger surfaces get longer durations. No single transition runs longer than 300m
 | `$travel-base-distance` | `TRAVEL_BASE_DISTANCE` | 240px | Travel up to this distance keeps its base duration |
 | `$travel-px-per-ms` | `TRAVEL_PX_PER_MS` | 4 | Past the base distance, 1ms more for every this many pixels |
 | `$duration-travel-max` | `DURATION_TRAVEL_MAX` | 450ms | The longest any travel takes |
-| `travel-duration($distance, $base: $duration-modal)` | `travelDuration( distance, base = DURATION_MODAL )` | | The duration for a distance in pixels. At the 250ms base: 300px takes 265ms, 410px 293ms, 632px 348ms, 964px 431ms, and 1040px or more 450ms. The cap also applies to the base, so a base above `$duration-travel-max` is shortened to it |
+| `travel-duration($distance, $base: $duration-modal)` | `travelDuration( distance, base = DURATION_MODAL )` | | The duration for a distance in pixels. At the 250ms base: 280px takes 260ms, 384px 286ms, 592px 338ms, 800px 390ms, and 1040px or more 450ms. The cap also applies to the base, so a base above `$duration-travel-max` is shortened to it |
 
 ### Scale and distance
 

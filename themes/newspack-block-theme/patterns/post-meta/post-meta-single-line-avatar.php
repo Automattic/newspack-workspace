@@ -3,7 +3,7 @@
  * Title: Avatar, Byline and Date on the same line
  * Slug: newspack-block-theme/post-meta-single-line-avatar
  * Categories: newspack-block-theme-post-meta
- * Viewport Width: 632
+ * Viewport Width: 800
  * Inserter: yes
  * Block Types: newspack/byline, newspack/avatar, core/avatar, core/post-author, core/post-date, jetpack/sharing-buttons
  *
@@ -23,7 +23,7 @@ $registry = WP_Block_Type_Registry::get_instance();
 	<!-- wp:group {"metadata":{"name":"Avatar + Byline"},"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"flex","flexWrap":"nowrap"}} -->
 	<div class="wp-block-group">
 
-	<!-- wp:newspack/avatar {"size":24,"linkToAuthorArchive":true} /-->
+	<!-- wp:newspack/avatar {"size":24,"linkToAuthorArchive":true,"className":"is-style-overlapped"} /-->
 
 	<!-- wp:newspack/byline /-->
 

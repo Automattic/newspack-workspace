@@ -3,7 +3,7 @@
  * Title: Avatar, Byline and Date on multiple lines
  * Slug: newspack-block-theme/post-meta-multiple-lines-avatar
  * Categories: newspack-block-theme-post-meta
- * Viewport Width: 632
+ * Viewport Width: 800
  * Inserter: yes
  * Block Types: newspack/byline, newspack/avatar, core/avatar, core/post-author, core/post-date, jetpack/sharing-buttons
  *
@@ -20,7 +20,7 @@ $registry = WP_Block_Type_Registry::get_instance();
 
 <?php if ( $registry->get_registered( 'newspack/byline' ) ) : ?>
 
-	<!-- wp:newspack/avatar {"size":48,"linkToAuthorArchive":true} /-->
+	<!-- wp:newspack/avatar {"size":48,"linkToAuthorArchive":true,"className":"is-style-overlapped"} /-->
 
 <?php else : ?>
 

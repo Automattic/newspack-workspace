@@ -39,9 +39,27 @@ final class Elevation {
 	 * @return void
 	 */
 	public static function enqueue_block_assets(): void {
-		$base = Contrast::resolve_color( Contrast::resolve_palette_color( 'base' ) );
-		if ( '' === $base || ! Status_Colors::is_dark( $base ) ) {
+		$declarations = self::get_declarations( [ 'base' => Contrast::resolve_palette_color( 'base' ) ] );
+		if ( '' === $declarations ) {
 			return;
+		}
+
+		$handle = 'newspack-block-theme-elevation';
+		\wp_register_style( $handle, false, [], \wp_get_theme()->get( 'Version' ) );
+		\wp_enqueue_style( $handle );
+		\wp_add_inline_style( $handle, ':root:root, :root .editor-styles-wrapper {' . $declarations . ' }' );
+	}
+
+	/**
+	 * The elevation declarations for a palette.
+	 *
+	 * @param string[] $palette Colors keyed by slug.
+	 * @return string The declarations, or an empty string when the base is light or not a hex color.
+	 */
+	public static function get_declarations( array $palette ): string {
+		$base = Contrast::resolve_color( $palette['base'] ?? '' );
+		if ( '' === $base || ! Status_Colors::is_dark( $base ) ) {
+			return '';
 		}
 
 		$declarations = '';
@@ -49,10 +67,7 @@ final class Elevation {
 			$declarations .= sprintf( ' --wp--custom--elevation--%s: %s;', $name, $value );
 		}
 
-		$handle = 'newspack-block-theme-elevation';
-		\wp_register_style( $handle, false, [], \wp_get_theme()->get( 'Version' ) );
-		\wp_enqueue_style( $handle );
-		\wp_add_inline_style( $handle, ':root:root, :root .editor-styles-wrapper {' . $declarations . ' }' );
+		return $declarations;
 	}
 }
 

@@ -1,3 +1,17 @@
+## newspack-listings [3.8.2](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.8.1...newspack-listings@3.8.2) (2026-12-16)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.2
+
+## newspack-listings [3.8.1](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.8.0...newspack-listings@3.8.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **sponsors:** mark sponsor links as paid links for search engines ([#1922](https://github.com/Automattic/newspack-workspace/issues/1922)) ([9ac8199](https://github.com/Automattic/newspack-workspace/commit/9ac819999f7801d811755ddf1e6b386742dad5ee))
+
 # newspack-listings [3.8.0](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.15...newspack-listings@3.8.0) (2026-12-07)
 
 

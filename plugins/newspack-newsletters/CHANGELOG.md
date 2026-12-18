@@ -1,3 +1,24 @@
+## newspack-newsletters [3.46.4](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.46.3...newspack-newsletters@3.46.4) (2026-12-17)
+
+
+### Bug Fixes
+
+* **newsletters:** find Mailchimp contacts with "+" (NPPM-4118, [#1948](https://github.com/Automattic/newspack-workspace/issues/1948)) ([b398d2c](https://github.com/Automattic/newspack-workspace/commit/b398d2c64679e4cb24b91e23dcfb35db83be4305))
+
+## newspack-newsletters [3.46.3](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.46.2...newspack-newsletters@3.46.3) (2026-12-16)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.2
+
+## newspack-newsletters [3.46.2](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.46.1...newspack-newsletters@3.46.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* **newspack-newsletters:** stop My Account newsletters page 404 ([#1789](https://github.com/Automattic/newspack-workspace/issues/1789)) ([45e130e](https://github.com/Automattic/newspack-workspace/commit/45e130e24365e50d87aa9ba5eb1954e546693ef9))
+
 ## newspack-newsletters [3.46.1](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.46.0...newspack-newsletters@3.46.1) (2026-12-08)
 
 

@@ -11,7 +11,7 @@ import DefaultTemplates from './default-templates';
 const options = {
 	post: [
 		{ label: 'Default', value: 'default' },
-		{ label: 'Large Image', value: 'single/large-image' },
+		{ label: 'Wide Image', value: 'single/wide-image' },
 	],
 	page: [
 		{ label: 'Default', value: 'default' },
@@ -27,7 +27,7 @@ const baseData = {
 describe( 'DefaultTemplates', () => {
 	it( 'renders the post and page template options', () => {
 		render( <DefaultTemplates data={ baseData } update={ () => {} } options={ options } /> );
-		expect( screen.getByText( 'Large Image' ) ).toBeInTheDocument();
+		expect( screen.getByText( 'Wide Image' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Wide Page' ) ).toBeInTheDocument();
 	} );
 
@@ -35,8 +35,8 @@ describe( 'DefaultTemplates', () => {
 		const update = jest.fn();
 		render( <DefaultTemplates data={ baseData } update={ update } options={ options } /> );
 		const [ postSelect ] = screen.getAllByRole( 'combobox' );
-		fireEvent.change( postSelect, { target: { value: 'single/large-image' } } );
-		expect( update ).toHaveBeenCalledWith( { post_template_default: 'single/large-image' } );
+		fireEvent.change( postSelect, { target: { value: 'single/wide-image' } } );
+		expect( update ).toHaveBeenCalledWith( { post_template_default: 'single/wide-image' } );
 	} );
 
 	it( 'calls update with the chosen page template', () => {
