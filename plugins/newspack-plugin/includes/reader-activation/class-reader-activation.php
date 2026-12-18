@@ -195,6 +195,11 @@ final class Reader_Activation {
 				$script_data['account_verification_nonce'] = \wp_create_nonce( 'newspack_reader_registration_verification' );
 			}
 		}
+		if ( Sign_In_Page::is_verify_request() ) {
+			$sign_in_return_url                        = Sign_In_Page::get_return_url();
+			$script_data['account_verification_nonce'] = \wp_create_nonce( 'newspack_reader_registration_verification' );
+			$script_data['sign_in_return_url']         = '' !== $sign_in_return_url ? $sign_in_return_url : My_Account::get_endpoint_url();
+		}
 
 		if ( Recaptcha::can_use_captcha() ) {
 			$recaptcha_version                = Recaptcha::get_setting( 'version' );
@@ -1697,7 +1702,8 @@ final class Reader_Activation {
 	 * Renders reader authentication modal.
 	 */
 	public static function render_auth_modal() {
-		if ( ! self::should_render_auth_modal() ) {
+		// The page's own form verifies the reader; the modal's form would end the flow for a signed-in reader.
+		if ( ! self::should_render_auth_modal() || Sign_In_Page::is_verify_request() ) {
 			return;
 		}
 

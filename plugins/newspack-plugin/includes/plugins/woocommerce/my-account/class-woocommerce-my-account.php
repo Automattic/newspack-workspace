@@ -768,7 +768,8 @@ class WooCommerce_My_Account {
 			! $is_renewal_request &&
 			! $is_cancel_membership_request &&
 			! $is_checkout_request &&
-			! self::is_myaccount_url()
+			! self::is_myaccount_url() &&
+			! Sign_In_Page::is_verify_request()
 		) {
 			global $wp;
 			$current_url               = \home_url( $wp->request );

@@ -8,6 +8,7 @@ const mockGetModalContainer = jest.fn( () => null );
 const mockOpenAuthModal = jest.fn();
 const mockOpenAccountVerification = jest.fn();
 const mockGoToSignInPage = jest.fn();
+const mockStartPageVerification = jest.fn();
 
 jest.mock( './auth-modal', () => ( {
 	SIGN_IN_MODAL_HASHES: [ 'signin_modal', 'register_modal' ],
@@ -21,6 +22,7 @@ jest.mock( './auth-form', () => ( {} ) );
 jest.mock( './sign-in-page', () => ( {
 	...jest.requireActual( './sign-in-page' ),
 	goToSignInPage: mockGoToSignInPage,
+	startPageVerification: mockStartPageVerification,
 } ) );
 
 const ACCOUNT_URL = 'https://example.test/my-account/';
@@ -176,12 +178,24 @@ describe( 'reader-auth in Page mode', () => {
 			Object.defineProperty( window, 'location', { configurable: true, value: originalLocation } );
 		} );
 
+		it( '#verify_modal on the sign-in page clears the hash and verifies the reader there', () => {
+			const replaceState = jest.spyOn( window.history, 'replaceState' ).mockImplementation( () => {} );
+			boot( true, { ...PAGE_MODE, sign_in_page: '1', is_logged_in: true, account_verification_nonce: 'nonce-123' } );
+
+			expect( replaceState ).toHaveBeenCalledWith( window.history.state, '', '/story/' );
+			expect( mockStartPageVerification ).toHaveBeenCalled();
+			expect( mockAssign ).not.toHaveBeenCalled();
+			expect( mockOpenAccountVerification ).not.toHaveBeenCalled();
+			replaceState.mockRestore();
+		} );
+
 		it( '#verify_modal in Page mode goes to the account page', () => {
 			mockGetModalContainer.mockReturnValue( { setFormAction: jest.fn() } );
 			boot( true, PAGE_MODE );
 
 			expect( mockAssign ).toHaveBeenCalledWith( ACCOUNT_URL );
 			expect( mockGoToSignInPage ).not.toHaveBeenCalled();
+			expect( mockStartPageVerification ).not.toHaveBeenCalled();
 			expect( mockOpenAccountVerification ).not.toHaveBeenCalled();
 		} );
 	} );

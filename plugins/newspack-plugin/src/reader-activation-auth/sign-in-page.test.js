@@ -1,4 +1,7 @@
-import { getSignInPageUrl, isPageMode, isStaleSignInHref } from './sign-in-page';
+jest.mock( './inline-verification', () => ( { sendVerificationOTP: jest.fn() } ) );
+
+import { sendVerificationOTP } from './inline-verification';
+import { getSignInPageUrl, isPageMode, isStaleSignInHref, startPageVerification } from './sign-in-page';
 
 const ACCOUNT_URL = 'https://example.test/my-account/';
 
@@ -49,5 +52,98 @@ describe( 'isStaleSignInHref', () => {
 	it( 'is false for the modal link and the plain account URL', () => {
 		expect( isStaleSignInHref( '#' ) ).toBe( false );
 		expect( isStaleSignInHref( ACCOUNT_URL ) ).toBe( false );
+	} );
+} );
+
+describe( 'startPageVerification', () => {
+	const STORY = 'https://example.test/story/';
+	const originalLocation = window.location;
+	const flush = () => new Promise( resolve => setTimeout( resolve ) );
+	let readerActivation;
+	let container;
+
+	beforeEach( () => {
+		jest.clearAllMocks();
+		delete window.location;
+		window.location = { assign: jest.fn() };
+		document.body.innerHTML = `
+			<div class="newspack-sign-in-page">
+				<div class="newspack-reader-auth">
+					<h2 data-action="signin">Sign in or register</h2>
+					<button type="button" data-back data-back-target="signin">Use a different email</button>
+				</div>
+			</div>`;
+		container = document.querySelector( '.newspack-reader-auth' );
+		container.setFormAction = jest.fn( action => container.formActionCallback?.( action ) );
+		readerActivation = { setOTPTimer: jest.fn(), getOTPTimeRemaining: jest.fn( () => 0 ) };
+		window.newspack_reader_activation_labels = {
+			signin: { title: 'Sign in or register', success_title: 'Success! You’re signed in.' },
+			verify_modal: { title: 'Verify your email address', success_title: 'Your email address is verified.' },
+		};
+		window.newspack_ras_config = {
+			account_url: ACCOUNT_URL,
+			verification_url: 'https://example.test/wp-admin/admin-ajax.php',
+			account_verification_nonce: 'nonce-123',
+			sign_in_return_url: STORY,
+		};
+		sendVerificationOTP.mockResolvedValue( { success: true } );
+	} );
+
+	afterEach( () => {
+		window.location = originalLocation;
+		document.body.innerHTML = '';
+	} );
+
+	it( 'sends a code whose emailed link returns the reader where they were headed', async () => {
+		startPageVerification( readerActivation );
+		await flush();
+
+		expect( sendVerificationOTP ).toHaveBeenCalledWith( {
+			url: 'https://example.test/wp-admin/admin-ajax.php',
+			nonce: 'nonce-123',
+			redirectUrl: STORY,
+		} );
+	} );
+
+	it( 'shows the code step on the page, titled for verifying', async () => {
+		startPageVerification( readerActivation );
+		await flush();
+
+		expect( readerActivation.setOTPTimer ).toHaveBeenCalled();
+		expect( container.config ).toEqual( expect.objectContaining( { verifyingAccount: true, skipNewslettersSignup: true } ) );
+		expect( container.config.labels.signin.title ).toBe( 'Verify your email address' );
+		expect( container.config.labels.signin.success_title ).toBe( 'Your email address is verified.' );
+		expect( container.setFormAction ).toHaveBeenCalledWith( 'otp', true );
+		expect( container.querySelector( 'h2' ).textContent ).toBe( 'Verify your email address' );
+		expect( container.querySelector( '[data-back-target]' ).hidden ).toBe( true );
+	} );
+
+	it( 'takes the reader where they were headed once verified', async () => {
+		startPageVerification( readerActivation );
+		await flush();
+
+		container.authCallback();
+
+		expect( window.location.assign ).toHaveBeenCalledWith( STORY );
+	} );
+
+	it( 'sends the reader to the account page’s own prompt when no code can be sent', async () => {
+		sendVerificationOTP.mockRejectedValue( new Error( 'nope' ) );
+
+		startPageVerification( readerActivation );
+		await flush();
+
+		expect( window.location.assign ).toHaveBeenCalledWith( `${ ACCOUNT_URL }?verify=manual` );
+		expect( container.setFormAction ).not.toHaveBeenCalled();
+	} );
+
+	it( 'reuses a code sent a moment ago instead of sending another', async () => {
+		readerActivation.getOTPTimeRemaining.mockReturnValue( 30 );
+
+		startPageVerification( readerActivation );
+		await flush();
+
+		expect( sendVerificationOTP ).not.toHaveBeenCalled();
+		expect( container.setFormAction ).toHaveBeenCalledWith( 'otp', true );
 	} );
 } );

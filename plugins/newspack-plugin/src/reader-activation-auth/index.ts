@@ -5,7 +5,7 @@
 import { SIGN_IN_MODAL_HASHES, VERIFY_MODAL_HASH, getModalContainer, openAuthModal } from './auth-modal';
 import { openAccountVerification } from './account-verification';
 import { openVerificationModal as openVerificationModalImpl } from './verification-modal';
-import { goToSignInPage, isPageMode, isStaleSignInHref } from './sign-in-page';
+import { goToSignInPage, isPageMode, isStaleSignInHref, startPageVerification } from './sign-in-page';
 
 import { domReady } from '../utils';
 
@@ -74,7 +74,7 @@ window.newspackRAS.push( readerActivation => {
 		function handlePageModeHash( hash: string, ev?: Event ) {
 			const isSignInHash = SIGN_IN_MODAL_HASHES.includes( hash );
 			const onSignInPage = !! newspack_ras_config.sign_in_page;
-			if ( ! isSignInHash && ( VERIFY_MODAL_HASH !== hash || onSignInPage ) ) {
+			if ( ! isSignInHash && VERIFY_MODAL_HASH !== hash ) {
 				return;
 			}
 			if ( ev ) {
@@ -82,7 +82,9 @@ window.newspackRAS.push( readerActivation => {
 			}
 			window.history.replaceState( window.history.state, '', window.location.pathname + window.location.search );
 			if ( ! isSignInHash ) {
-				window.location.assign( newspack_ras_config.account_url as string );
+				if ( ! onSignInPage ) {
+					window.location.assign( newspack_ras_config.account_url as string );
+				}
 				return;
 			}
 			if ( onSignInPage ) {
@@ -104,6 +106,10 @@ window.newspackRAS.push( readerActivation => {
 
 		window.addEventListener( 'hashchange', handleHashChange );
 		handleHashChange();
+
+		if ( newspack_ras_config.sign_in_page && newspack_ras_config.is_logged_in && newspack_ras_config.account_verification_nonce ) {
+			startPageVerification( readerActivation as Parameters< typeof startPageVerification >[ 0 ] );
+		}
 
 		/**
 		 * Handle account link click.

@@ -43,7 +43,9 @@ $newspack_image     = Sign_In_Page::get_image_html();
 			<?php endif; ?>
 			<div class="newspack-sign-in-page__form">
 				<?php
-				if ( My_Account::woocommerce_owns_shell() ) {
+				if ( Sign_In_Page::is_verify_request() ) {
+					Reader_Activation::render_auth_form( false );
+				} elseif ( My_Account::woocommerce_owns_shell() ) {
 					echo do_shortcode( '[woocommerce_my_account]' );
 				} else {
 					echo do_shortcode( '[newspack_my_account]' );

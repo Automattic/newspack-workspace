@@ -346,7 +346,7 @@ final class My_Account_Sign_In_Redirect {
 	 * The query string keeps the account page's own verification prompt.
 	 */
 	public static function render_noscript_link(): void {
-		$return_url = self::get_sign_in_return_url();
+		$return_url = Sign_In_Page::is_verify_request() ? My_Account::get_endpoint_url() : self::get_sign_in_return_url();
 		if ( '' === $return_url || ! self::reader_must_verify() ) {
 			return;
 		}
