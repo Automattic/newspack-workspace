@@ -493,6 +493,27 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
+	 * A v2 block cached on a page where a block above already enqueued its
+	 * stylesheet still enqueues it when served from the cache on its own.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_cached_v2_enqueues_its_own_styles() {
+		self::enable_v2();
+		self::create_posts( 3 );
+		$below = self::v2_block( [ 'deduplicate' => false ] );
+		$first = self::post_ids_per_block( $this->render_page( self::v2_block() . $below ) );
+		wp_dequeue_style( 'newspack-content-blocks-content-loop' );
+		self::publish_newest_post();
+
+		$second = self::post_ids_per_block( self::render_again( $below ) );
+
+		$this->assertSame( $first[1], $second[0], 'The block is served from the cache.' );
+		$this->assertTrue( wp_style_is( 'newspack-content-blocks-content-loop', 'enqueued' ) );
+	}
+
+	/**
 	 * Blocks inside a synced pattern are cached and deduplicated like any other.
 	 *
 	 * @runInSeparateProcess

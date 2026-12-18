@@ -329,6 +329,26 @@ class Caching {
 	}
 
 	/**
+	 * Enqueue the stylesheets of every block in a tree, as rendering it would.
+	 * A cached block's replayed additions miss any stylesheet a block above had
+	 * already enqueued on the request that filled the cache.
+	 *
+	 * @param array[] $blocks Parsed blocks.
+	 */
+	private static function enqueue_block_styles( array $blocks ) {
+		$registry = \WP_Block_Type_Registry::get_instance();
+		foreach ( $blocks as $block ) {
+			$block_type = empty( $block['blockName'] ) ? null : $registry->get_registered( $block['blockName'] );
+			foreach ( $block_type ? $block_type->style_handles : [] as $handle ) {
+				if ( wp_style_is( $handle, 'registered' ) ) {
+					wp_enqueue_style( $handle );
+				}
+			}
+			self::enqueue_block_styles( $block['innerBlocks'] ?? [] );
+		}
+	}
+
+	/**
 	 * Get the cache group for cached data.
 	 *
 	 * We're using a heuristic here to increase the rate of cache hits with very limited downside.
@@ -506,6 +526,7 @@ class Caching {
 		}
 
 		self::replay_rendered_additions( $cached_data );
+		self::enqueue_block_styles( [ $block_data ] );
 		if ( 'newspack-blocks/homepage-articles' === $block_data['blockName'] ) {
 			Blocks::enqueue_view_assets( 'homepage-articles', 'defer' );
 		} elseif ( 'newspack-blocks/carousel' === $block_data['blockName'] ) {
