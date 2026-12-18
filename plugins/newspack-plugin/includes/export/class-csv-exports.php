@@ -165,16 +165,47 @@ final class CSV_Exports {
 	}
 
 	/**
-	 * The delimiter and date-format choices the export dialogs offer.
+	 * What the export dialogs with the print option offer: the file format
+	 * choices (see get_file_format_options()), and what the print notice needs.
 	 *
-	 * Both the PHP dialog on the WooCommerce screens and the Readers screen's
-	 * React dialog read this, so the two can't drift apart. Keys are what the
-	 * form posts (and what sanitize_export_config() accepts); values are the
-	 * labels to show.
+	 * Both the PHP subscriptions dialog and the Readers screen's React dialog
+	 * read this, so the two can't drift apart.
+	 *
+	 * `printProducts` says whether any product is print. While none is, it also
+	 * lists the shipping products nobody marked, for the notice both dialogs
+	 * show in that state.
+	 * It costs a query over the store's products, so it is computed only when
+	 * this is called, and only the screens that render one of those dialogs
+	 * call it: the subscriptions list, and the Readers screen for a user who
+	 * may export (Subscribers_Wizard::get_script_data()). The users list's
+	 * dialog has no print option and takes get_file_format_options() alone.
+	 *
+	 * @return array{delimiters: array<string,string>, dateFormats: array<string,string>, printProducts: array{hasAny: bool, unmarked: array{items: array<int, array{id: int, name: string, editUrl: string}>, total: int}}}
+	 */
+	public static function get_modal_options(): array {
+		$has_any = ! empty( Print_Products::get_print_product_ids() );
+		return self::get_file_format_options() + [
+			'printProducts' => [
+				'hasAny'   => $has_any,
+				'unmarked' => $has_any
+					? [
+						'items' => [],
+						'total' => 0,
+					]
+					: Print_Products::get_unmarked_shipping_products(),
+			],
+		];
+	}
+
+	/**
+	 * The delimiter and date-format choices every export dialog offers.
+	 *
+	 * Keys are what the form posts (and what sanitize_export_config()
+	 * accepts); values are the labels to show.
 	 *
 	 * @return array{delimiters: array<string,string>, dateFormats: array<string,string>}
 	 */
-	public static function get_modal_options(): array {
+	private static function get_file_format_options(): array {
 		$delimiter_labels = [
 			'comma'     => \__( 'Comma', 'newspack-plugin' ),
 			'semicolon' => \__( 'Semicolon', 'newspack-plugin' ),
@@ -210,8 +241,9 @@ final class CSV_Exports {
 	 * value that fails validation is dropped rather than reaching a query or a
 	 * date() call.
 	 *
-	 * The readers export keeps only the delimiter and the date format: the
-	 * Readers screen's own filters choose its rows.
+	 * The readers export keeps only the delimiter, the date format and "Print
+	 * subscriptions only": the Readers screen's own filters choose its rows,
+	 * and the screen has no print filter.
 	 *
 	 * @param array  $raw  Raw config params.
 	 * @param string $type Export type: 'subscriptions', 'users' or 'readers'.
@@ -244,8 +276,12 @@ final class CSV_Exports {
 
 		$config['date_format'] = self::sanitize_date_format( $raw );
 
+		// "Print subscriptions only", offered by both exports of subscription rows.
+		if ( 'subscriptions' === $type || 'readers' === $type ) {
+			$config['print_only'] = ! empty( $raw['print_only'] );
+		}
 		if ( 'readers' === $type ) {
-			return array_intersect_key( $config, array_flip( [ 'delimiter', 'date_format' ] ) );
+			return array_intersect_key( $config, array_flip( [ 'delimiter', 'date_format', 'print_only' ] ) );
 		}
 		if ( 'users' === $type ) {
 			$config['meta_keys'] = User_Meta_Columns::sanitize_keys( self::collect_meta_keys( $raw ) );
@@ -518,7 +554,7 @@ final class CSV_Exports {
 		$id     = 'newspack-csv-export-modal-' . $type;
 		$config = self::get_prefilled_config( $type );
 
-		$modal_options = self::get_modal_options();
+		$modal_options = 'subscriptions' === $type ? self::get_modal_options() : self::get_file_format_options();
 		?>
 		<dialog class="newspack-csv-export-modal" id="<?php echo \esc_attr( $id ); ?>" aria-labelledby="<?php echo \esc_attr( $id ); ?>-title" aria-describedby="<?php echo \esc_attr( $id ); ?>-desc">
 			<form method="dialog" class="newspack-csv-export-modal__form">
@@ -640,6 +676,24 @@ final class CSV_Exports {
 							<?php \esc_html_e( 'Complimentary subscriptions grant access an admin gave for free. They are left out unless this is checked or the list is filtered to show them.', 'newspack-plugin' ); ?>
 						</p>
 					</div>
+					<?php
+					// While nothing is marked, the checkbox is also described by the warning that it exports an empty file.
+					$print_only_described_by = $id . '-print-only-desc' . ( $modal_options['printProducts']['hasAny'] ? '' : ' ' . $id . '-print-only-warning' );
+					?>
+					<div class="newspack-csv-export-modal__field">
+						<label>
+							<input type="checkbox" name="print_only" value="1" aria-describedby="<?php echo \esc_attr( $print_only_described_by ); ?>">
+							<?php \esc_html_e( 'Print subscriptions only', 'newspack-plugin' ); ?>
+						</label>
+						<p class="description" id="<?php echo \esc_attr( $id ); ?>-print-only-desc">
+							<?php \esc_html_e( 'Print rows come from subscription products marked “Includes print delivery”.', 'newspack-plugin' ); ?>
+						</p>
+						<?php
+						if ( ! $modal_options['printProducts']['hasAny'] ) {
+							self::render_print_products_notice( $modal_options['printProducts']['unmarked'], $id . '-print-only-warning' );
+						}
+						?>
+					</div>
 				<?php endif; ?>
 
 				<div class="newspack-csv-export-modal__field">
@@ -680,6 +734,46 @@ final class CSV_Exports {
 				</div>
 			</form>
 		</dialog>
+		<?php
+	}
+
+	/**
+	 * Print the notice the subscriptions dialog shows while no product is
+	 * marked print: what that means for "Print subscriptions only", then the
+	 * shipping products nobody marked, each linked to its editor. The Readers
+	 * screen's dialog shows the same notice (ExportReadersFlow).
+	 *
+	 * @param array  $unmarked   From Print_Products::get_unmarked_shipping_products().
+	 * @param string $warning_id ID for the warning sentence, which the "Print
+	 *                           subscriptions only" checkbox names as a description.
+	 */
+	private static function render_print_products_notice( array $unmarked, string $warning_id ): void {
+		$more = $unmarked['total'] - count( $unmarked['items'] );
+		?>
+		<div class="notice notice-warning inline newspack-csv-export-modal__print-notice">
+			<p id="<?php echo \esc_attr( $warning_id ); ?>"><?php \esc_html_e( 'No subscription product is marked “Includes print delivery” yet, so “Print subscriptions only” exports an empty file.', 'newspack-plugin' ); ?></p>
+			<?php if ( ! empty( $unmarked['items'] ) ) : ?>
+				<p><?php \esc_html_e( 'These subscription products ship but aren’t marked:', 'newspack-plugin' ); ?></p>
+				<ul>
+					<?php foreach ( $unmarked['items'] as $product ) : ?>
+						<li><a href="<?php echo \esc_url( $product['editUrl'] ); ?>"><?php echo \esc_html( $product['name'] ); ?></a></li>
+					<?php endforeach; ?>
+				</ul>
+				<?php if ( $more > 0 ) : ?>
+					<p>
+						<?php
+						echo \esc_html(
+							sprintf(
+								/* translators: %s: how many more products aren't marked, past the ones listed. */
+								\_n( 'and %s more', 'and %s more', $more, 'newspack-plugin' ),
+								\number_format_i18n( $more )
+							)
+						);
+						?>
+					</p>
+				<?php endif; ?>
+			<?php endif; ?>
+		</div>
 		<?php
 	}
 

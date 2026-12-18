@@ -61,6 +61,9 @@ class Test_Subscribers_Wizard_Script_Data extends WP_UnitTestCase {
 		$this->assertSame( CSV_Exports::MAX_CUSTOM_DATE_FORMAT_LENGTH, $data['export']['maxCustomDateFormatLength'] );
 		$this->assertSame( CSV_Exports::get_modal_options()['delimiters'], $data['export']['delimiters'] );
 		$this->assertSame( CSV_Exports::get_modal_options()['dateFormats'], $data['export']['dateFormats'] );
+		// No product is print here, so the dialog gets the notice's data.
+		$this->assertFalse( $data['export']['printProducts']['hasAny'] );
+		$this->assertSame( CSV_Exports::get_modal_options()['printProducts'], $data['export']['printProducts'] );
 
 		wp_get_current_user()->remove_cap( 'manage_woocommerce' );
 		$data = $wizard->get_script_data();

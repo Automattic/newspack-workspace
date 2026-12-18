@@ -5,6 +5,7 @@
  * @package Newspack\Tests
  */
 
+use Newspack\Print_Products;
 use Newspack\Subscriptions_CSV_Exporter;
 
 require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
@@ -51,6 +52,7 @@ class Newspack_Test_Subscriptions_Export_Golden extends WP_UnitTestCase {
 	public function tear_down() {
 		newspack_test_remove_export_files();
 		WCS_Gifting::$recipients = [];
+		Print_Products::reset_cache();
 		parent::tear_down();
 	}
 
@@ -75,6 +77,36 @@ class Newspack_Test_Subscriptions_Export_Golden extends WP_UnitTestCase {
 		$exporter->set_export_config( [ 'per_member' => true ] );
 
 		$this->assert_matches_golden( $exporter, 'subscriptions-per-member.csv', $fixtures['users'] );
+	}
+
+	/**
+	 * A site with no print product gets no Print column, in either file, even
+	 * outside an export run. The two golden files above pin the run path (they
+	 * name a run, so the exporter reads its pinned print set); this exporter
+	 * names none, so it reads the live set.
+	 */
+	public function test_no_print_column_without_print_products() {
+		$this->seed_export_fixtures();
+		foreach ( [ [], [ 'per_member' => true ] ] as $config ) {
+			$exporter = new Subscriptions_CSV_Exporter();
+			$exporter->set_export_config( $config );
+			$this->assertArrayNotHasKey( 'print', $exporter->get_column_names() );
+		}
+	}
+
+	/**
+	 * Once a product is print, the per-member export ends its core columns with
+	 * Print. It says Yes on the row of each print subscription's holder, the
+	 * owner or the gift recipient, and stays blank on a group member's row.
+	 */
+	public function test_per_member_print_matches_golden() {
+		$fixtures = $this->seed_export_fixtures();
+		$this->mark_export_fixture_print( 12, 13 );
+		$exporter = new Subscriptions_CSV_Exporter();
+		$exporter->set_filename( 'newspack-subscriptions-export-golden-per-member-print.csv' );
+		$exporter->set_export_config( [ 'per_member' => true ] );
+
+		$this->assert_matches_golden( $exporter, 'subscriptions-per-member-print.csv', $fixtures['users'] );
 	}
 
 	/**

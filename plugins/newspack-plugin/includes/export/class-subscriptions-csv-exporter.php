@@ -14,7 +14,8 @@ require_once __DIR__ . '/class-subscription-rows-exporter.php';
 /**
  * Exports WooCommerce Subscriptions to CSV in pages, honoring the
  * subscriptions admin list filters (status, product, customer, payment
- * method, group, search, month).
+ * method, group, search, month), and narrowing them to print subscriptions
+ * when the dialog asks.
  *
  * Extensibility contract (used by the group-subscription export, NPPD-1719,
  * the same way Memberships-for-Teams extended the WC Memberships export):
@@ -62,15 +63,19 @@ class Subscriptions_CSV_Exporter extends Subscription_Rows_Exporter {
 	 * stable key keeps offset pagination consistent when subscriptions are
 	 * created mid-export — both order datastores map 'ID' to the primary key).
 	 *
-	 * @param array  $params    Parsed query-string params from the admin list.
-	 * @param string $cache_key Per-run cache key (the export filename) used to
-	 *                          memoize the product-filter ID set across the
-	 *                          run's pages; '' disables caching (the default,
-	 *                          keeping the method pure for direct callers).
-	 * @param array  $config    Export options chosen in the export dialog.
+	 * @param array      $params            Parsed query-string params from the admin list.
+	 * @param string     $cache_key         Per-run cache key (the export filename) used to
+	 *                                      memoize the product-filter ID set across the
+	 *                                      run's pages; '' disables caching (the default,
+	 *                                      keeping the method pure for direct callers).
+	 * @param array      $config            Export options chosen in the export dialog.
+	 * @param int[]|null $print_product_ids The run's print product IDs, for "Print only"
+	 *                                      (see Subscription_Rows_Exporter::
+	 *                                      get_run_print_product_ids()); null reads the
+	 *                                      live set.
 	 * @return array Query args.
 	 */
-	public static function build_query_args( array $params, string $cache_key = '', array $config = [] ): array {
+	public static function build_query_args( array $params, string $cache_key = '', array $config = [], ?array $print_product_ids = null ): array {
 		// Array-shaped params (a mangled ?m[]=... URL) would TypeError in the
 		// string handling below; degrade to "filter ignored" instead.
 		$params = array_filter( \wc_clean( $params ), 'is_scalar' );
@@ -110,6 +115,16 @@ class Subscriptions_CSV_Exporter extends Subscription_Rows_Exporter {
 		if ( ! empty( $params['_wcs_product'] ) ) {
 			$product_subscription_ids = self::get_product_subscription_ids( absint( $params['_wcs_product'] ), $cache_key );
 			$args                     = \WCS_Admin_Post_Types::set_post__in_query_var( $args, $product_subscription_ids );
+		}
+
+		// Print only: the subscriptions holding any print product, resolved like
+		// the product filter and intersected with the other ID restrictions. With
+		// no print product the set is empty, which matches nothing, so the file
+		// holds the headers alone. Per-member rows are cut to the holder's in
+		// get_member_rows().
+		if ( ! empty( $config['print_only'] ) ) {
+			$print_subscription_ids = self::get_print_subscription_ids( $print_product_ids ?? Print_Products::get_print_product_ids(), $cache_key );
+			$args                   = \WCS_Admin_Post_Types::set_post__in_query_var( $args, $print_subscription_ids );
 		}
 
 		// Customer filter.
@@ -237,12 +252,48 @@ class Subscriptions_CSV_Exporter extends Subscription_Rows_Exporter {
 	}
 
 	/**
+	 * Get the IDs of the subscriptions holding any of the given print products.
+	 *
+	 * One query covers the whole set, however many variations a print offer has:
+	 * wcs_get_subscriptions_for_product() takes a list of product and variation
+	 * IDs. The result is cached for the run as get_product_subscription_ids()
+	 * caches its own, keyed by the set as well, so a print set re-resolved mid-run
+	 * (see Subscription_Rows_Exporter::get_run_print_product_ids()) doesn't read
+	 * a stale result.
+	 *
+	 * @param int[]  $print_product_ids Print product and variation IDs.
+	 * @param string $cache_key         Per-run cache key, or '' to skip caching.
+	 * @return int[] Subscription IDs.
+	 */
+	private static function get_print_subscription_ids( array $print_product_ids, string $cache_key ): array {
+		if ( empty( $print_product_ids ) ) {
+			return [];
+		}
+		sort( $print_product_ids );
+		$transient = '' !== $cache_key
+			? 'newspack_export_print_subs_' . md5( $cache_key . ':' . implode( ',', $print_product_ids ) )
+			: '';
+		if ( '' !== $transient ) {
+			$cached = \get_transient( $transient );
+			if ( is_array( $cached ) ) {
+				return $cached;
+			}
+		}
+		$ids = array_map( 'intval', array_keys( \wcs_get_subscriptions_for_product( $print_product_ids ) ) );
+		if ( '' !== $transient ) {
+			\set_transient( $transient, $ids, HOUR_IN_SECONDS );
+		}
+		return $ids;
+	}
+
+	/**
 	 * Prepare one page of subscription rows.
 	 */
 	public function prepare_data_to_export(): void {
 		// Pass the run's filename so a product filter's ID set is resolved once
-		// per run rather than re-queried on every page.
-		$args             = self::build_query_args( $this->list_params, $this->get_filename(), $this->export_config );
+		// per run rather than re-queried on every page, and the run's pinned
+		// print set so "Print only" pages over the same subscriptions throughout.
+		$args             = self::build_query_args( $this->list_params, $this->get_filename(), $this->export_config, $this->get_run_print_product_ids() );
 		$args['limit']    = $this->get_limit();
 		$args['offset']   = ( $this->get_page() - 1 ) * $this->get_limit();
 		$args['paginate'] = true;

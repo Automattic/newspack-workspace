@@ -5,14 +5,19 @@
  * @package Newspack\Tests
  */
 
+use Newspack\CSV_Exports;
 use Newspack\Subscriptions_CSV_Exporter;
 use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Invite;
 use Newspack\Group_Subscription_Settings;
+use Newspack\Print_Products;
+use Newspack\Readers_CSV_Exporter;
 
 require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
 require_once dirname( __DIR__, 2 ) . '/mocks/wcs-gifting-mock.php';
 require_once dirname( __DIR__, 3 ) . '/includes/export/class-subscriptions-csv-exporter.php';
+require_once dirname( __DIR__, 3 ) . '/includes/export/class-readers-csv-exporter.php';
+require_once __DIR__ . '/traits/trait-readers-export-fixtures.php';
 
 /**
  * Test the subscriptions CSV exporter: row building, list-param → query-arg
@@ -21,6 +26,8 @@ require_once dirname( __DIR__, 3 ) . '/includes/export/class-subscriptions-csv-e
  * @group csv-export
  */
 class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
+
+	use Readers_Export_Fixtures;
 
 	/**
 	 * Reset mock fixtures between tests.
@@ -45,6 +52,7 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 	public function tear_down() {
 		newspack_test_remove_export_files();
 		WCS_Gifting::$recipients = [];
+		Print_Products::reset_cache();
 		parent::tear_down();
 	}
 
@@ -1160,5 +1168,287 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 
 		$this->assertSame( 100, $exporter->get_percent_complete() );
 		$this->assertFalse( $exporter->expects_written_rows() );
+	}
+
+	/**
+	 * The Print column joins the core columns before the headers filter runs,
+	 * so an extension sees it and can move or drop it, and the columns an
+	 * extension appends come after it.
+	 */
+	public function test_print_column_follows_extension_columns_order() {
+		$this->seed_export_fixtures();
+		$this->mark_export_fixture_print( 12 );
+		$last_core_column = null;
+		$add_header       = function ( $columns ) use ( &$last_core_column ) {
+			$last_core_column         = array_key_last( $columns );
+			$columns['extension_col'] = 'Extension';
+			return $columns;
+		};
+		add_filter( 'newspack_subscriptions_export_headers', $add_header );
+
+		$columns = ( new Subscriptions_CSV_Exporter() )->get_column_names();
+
+		$this->assertSame( 'print', $last_core_column, 'The filter sees Print as the last core column.' );
+		$this->assertSame( [ 'shipping_country', 'print', 'extension_col' ], array_slice( array_keys( $columns ), -3 ) );
+		$this->assertSame( 'Print', $columns['print'] );
+		remove_filter( 'newspack_subscriptions_export_headers', $add_header );
+	}
+
+	/**
+	 * "Print only" restricts the query to the subscriptions holding a print
+	 * product, and leaves it alone otherwise.
+	 */
+	public function test_subscriptions_print_only_limits_query() {
+		$this->seed_export_fixtures();
+		$this->mark_export_fixture_print( 12 );
+
+		$print_only = Subscriptions_CSV_Exporter::build_query_args( [], '', [ 'print_only' => true ] );
+		$this->assertSame( [ 202, 205, 206 ], array_values( $print_only['post__in'] ) );
+
+		// A second print product adds its subscriptions to the same set.
+		$this->mark_export_fixture_print( 13 );
+		$two_print_products = Subscriptions_CSV_Exporter::build_query_args( [], '', [ 'print_only' => true ] );
+		$this->assertSame( [ 202, 205, 206, 207 ], array_values( $two_print_products['post__in'] ) );
+
+		$every = Subscriptions_CSV_Exporter::build_query_args( [], '', [ 'print_only' => false ] );
+		$this->assertArrayNotHasKey( 'post__in', $every );
+	}
+
+	/**
+	 * With no print product, "Print only" matches nothing: the run completes
+	 * with no rows, and the empty file is a correct result rather than a
+	 * write failure.
+	 */
+	public function test_subscriptions_print_only_with_no_print_products_exports_nothing() {
+		$this->seed_export_fixtures();
+
+		foreach ( [ [], [ 'per_member' => true ] ] as $mode ) {
+			$exporter = new Subscriptions_CSV_Exporter();
+			$exporter->set_filename( CSV_Exports::generate_export_filename( 'subscriptions' ) );
+			$exporter->set_export_config( $mode + [ 'print_only' => true ] );
+			$exporter->set_limit( 100 );
+			$exporter->set_page( 1 );
+			$exporter->generate_file();
+
+			$this->assertSame( [], $exporter->get_prepared_row_data() );
+			$this->assertSame( 100, $exporter->get_percent_complete() );
+			$this->assertFalse( $exporter->expects_written_rows() );
+			$this->assertFalse( $exporter->ended_short() );
+		}
+	}
+
+	/**
+	 * In per-member mode, "Print only" writes one row per print subscription,
+	 * its holder's: the owner, or the gift recipient. A group's members get
+	 * none, since the copies go to the holder.
+	 */
+	public function test_per_member_print_only_keeps_holder_rows() {
+		$users = $this->seed_export_fixtures()['users'];
+		$this->mark_export_fixture_print( 12, 13 );
+
+		$exporter = new Subscriptions_CSV_Exporter();
+		$exporter->set_filename( CSV_Exports::generate_export_filename( 'subscriptions' ) );
+		$exporter->set_export_config(
+			[
+				'per_member' => true,
+				'print_only' => true,
+			]
+		);
+		$exporter->set_limit( 100 );
+		$exporter->set_page( 1 );
+		$exporter->generate_file();
+
+		$logins = array_flip( $users );
+		$this->assertSame(
+			[
+				[ 'bob', 202, 'owner', 'Yes' ],
+				[ 'erin', 205, 'owner', 'Yes' ],
+				[ 'grace', 206, 'gift recipient', 'Yes' ],
+				[ 'heidi', 207, 'owner', 'Yes' ],
+			],
+			array_map(
+				fn( $row ) => [ $logins[ $row['member_id'] ], $row['subscription_id'], $row['access_through'], $row['print'] ],
+				$exporter->get_prepared_row_data()
+			)
+		);
+	}
+
+	/**
+	 * Run one step of a subscriptions export the way the AJAX handler does: a
+	 * new exporter, configured in the handler's order, in a request whose print
+	 * lookups start cold.
+	 *
+	 * @param string $filename The run's filename.
+	 * @param array  $config   The export options.
+	 * @param int    $page     Step number.
+	 * @param int    $limit    Subscriptions per step.
+	 * @return Subscriptions_CSV_Exporter The exporter, after the step.
+	 */
+	private function run_subscriptions_step( string $filename, array $config, int $page, int $limit ): Subscriptions_CSV_Exporter {
+		Print_Products::reset_cache();
+		$exporter = new Subscriptions_CSV_Exporter();
+		$exporter->set_filename( $filename );
+		$exporter->set_list_params( [] );
+		$exporter->set_export_config( $config );
+		$exporter->set_limit( $limit );
+		$exporter->set_page( $page );
+		$exporter->generate_file();
+		return $exporter;
+	}
+
+	/**
+	 * Whether product 12 is print when a run starts; it flips before step 2.
+	 *
+	 * @return array[]
+	 */
+	public function print_mark_changes_mid_run() {
+		return [
+			'marked mid-run'   => [ false ],
+			'unmarked mid-run' => [ true ],
+		];
+	}
+
+	/**
+	 * Step 1 decides whether the run has a Print column. Marking or unmarking a
+	 * product mid-run changes neither the later steps' rows nor the header row,
+	 * which WooCommerce writes on the last step, so every row lines up with it.
+	 *
+	 * @dataProvider print_mark_changes_mid_run
+	 * @param bool $print_at_start Whether product 12 is print at step 1.
+	 */
+	public function test_print_column_is_fixed_for_the_whole_run( bool $print_at_start ) {
+		$this->seed_export_fixtures();
+		if ( $print_at_start ) {
+			$this->mark_export_fixture_print( 12 );
+		}
+		$filename = CSV_Exports::generate_export_filename( 'subscriptions' );
+		$this->run_subscriptions_step( $filename, [], 1, 4 );
+
+		wc_get_product( 12 )->update_meta_data( Print_Products::META_KEY, $print_at_start ? 'no' : 'yes' );
+		foreach ( [ 2, 3 ] as $page ) {
+			$exporter = $this->run_subscriptions_step( $filename, [], $page, 4 );
+			foreach ( $exporter->get_prepared_row_data() as $row ) {
+				$this->assertSame( $print_at_start, array_key_exists( 'print', $row ), "Step $page's row for {$row['subscription_id']}." );
+			}
+		}
+		$this->assertSame( 100, $exporter->get_percent_complete() );
+		$exporter->ensure_headers_row_file();
+		$headers = str_getcsv( trim( file_get_contents( $exporter->get_headers_row_file_path_public() ), "\xEF\xBB\xBF\n" ) ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+		$this->assertSame( $print_at_start, in_array( 'Print', $headers, true ), 'The header row.' );
+	}
+
+	/**
+	 * Under "Print only", step 1 fixes which subscriptions the run pages over.
+	 * A product marked print mid-run adds none of its subscriptions, so the
+	 * offsets still walk the set step 1 counted and the run ends complete.
+	 */
+	public function test_print_only_set_is_fixed_for_the_whole_run() {
+		$this->seed_export_fixtures();
+		$this->mark_export_fixture_print( 12 );
+		$filename = CSV_Exports::generate_export_filename( 'subscriptions' );
+		$config   = [ 'print_only' => true ];
+		$page     = 1;
+		$this->run_subscriptions_step( $filename, $config, $page, 2 );
+
+		$this->mark_export_fixture_print( 13 );
+		do {
+			$exporter = $this->run_subscriptions_step( $filename, $config, ++$page, 2 );
+		} while ( $exporter->get_percent_complete() < 100 && ! $exporter->ended_short() && $page < 10 );
+
+		$subscription_id_column = array_search( 'subscription_id', array_keys( $exporter->get_column_names() ), true );
+		$exported_ids           = array_map(
+			fn( $line ) => (int) str_getcsv( $line )[ $subscription_id_column ],
+			array_filter( explode( "\n", file_get_contents( $exporter->get_export_file_path() ) ) ) // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+		);
+		$this->assertSame( [ 202, 205, 206 ], $exported_ids, 'Team Plan (207) was marked after step 1.' );
+		$this->assertFalse( $exporter->ended_short() );
+	}
+
+	/**
+	 * The print products are resolved once per run, on step 1, though each step
+	 * is a new request with cold lookups: resolving them loads the store's
+	 * whole catalog of subscription products and variations.
+	 */
+	public function test_print_ids_queried_once_per_run() {
+		$this->seed_export_fixtures();
+		$this->mark_export_fixture_print( 12 );
+		// Each resolution runs every evaluated product through the filter once.
+		$resolutions = 0;
+		$count       = function ( $is_print, $product ) use ( &$resolutions ) {
+			if ( 11 === $product->get_id() ) {
+				++$resolutions;
+			}
+			return $is_print;
+		};
+		add_filter( 'newspack_is_print_product', $count, 10, 2 );
+
+		$filename = CSV_Exports::generate_export_filename( 'subscriptions' );
+		foreach ( [ 1, 2 ] as $page ) {
+			$exporter = $this->run_subscriptions_step( $filename, [ 'print_only' => true ], $page, 2 );
+		}
+		remove_filter( 'newspack_is_print_product', $count, 10 );
+
+		$this->assertSame( 100, $exporter->get_percent_complete(), 'The run took both steps.' );
+		$this->assertSame( 1, $resolutions );
+	}
+
+	/**
+	 * Both exporters drop the run's pinned print set with its pinned total,
+	 * so a finished run doesn't leave a transient behind.
+	 */
+	public function test_print_pin_cleared_when_run_completes() {
+		$this->seed_export_fixtures();
+		$this->mark_export_fixture_print( 12 );
+
+		foreach ( [
+			'subscriptions' => Subscriptions_CSV_Exporter::class,
+			'readers'       => Readers_CSV_Exporter::class,
+		] as $type => $exporter_class ) {
+			$exporter = new $exporter_class();
+			$exporter->set_filename( CSV_Exports::generate_export_filename( $type ) );
+			$exporter->set_export_config( [] );
+			$transient = 'newspack_export_print_ids_' . md5( $exporter->get_filename() );
+			$this->assertSame( [ 12 ], get_transient( $transient ), "The $type run pins its print set." );
+
+			$exporter->clear_pinned_total();
+			$this->assertFalse( get_transient( $transient ), "The $type run drops it when it ends." );
+		}
+	}
+
+	/**
+	 * The download reads the header row the run wrote. It builds no columns,
+	 * so it neither looks the print products up again nor pins them again
+	 * for a run that has ended.
+	 */
+	public function test_download_serves_the_run_header_row_without_repinning_print() {
+		$this->seed_export_fixtures();
+		$this->mark_export_fixture_print( 12 );
+
+		foreach ( [ 'subscriptions', 'readers' ] as $type ) {
+			$run = CSV_Exports::get_exporter( $type );
+			$run->set_filename( CSV_Exports::generate_export_filename( $type ) );
+			$run->set_export_config( [] );
+			$run->ensure_headers_row_file();
+			$run->clear_pinned_total();
+			$header_row = file_get_contents( $run->get_headers_row_file_path_public() ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+			$this->assertStringContainsString( 'Print', $header_row, "The $type run wrote a Print column." );
+
+			$print_lookups = 0;
+			$count         = function ( $is_print ) use ( &$print_lookups ) {
+				++$print_lookups;
+				return $is_print;
+			};
+			add_filter( 'newspack_is_print_product', $count );
+			Print_Products::reset_cache();
+			// What download_export_file() does before it streams.
+			$download = CSV_Exports::get_exporter( $type );
+			$download->set_filename( $run->get_filename() );
+			$served = $download->get_headers_row_file();
+			remove_filter( 'newspack_is_print_product', $count );
+
+			$this->assertSame( $header_row, $served, "The $type download serves the run's header row." );
+			$this->assertSame( 0, $print_lookups, "The $type download looks up no print products." );
+			$this->assertFalse( get_transient( 'newspack_export_print_ids_' . md5( $run->get_filename() ) ), "The $type download pins no print set." );
+		}
 	}
 }

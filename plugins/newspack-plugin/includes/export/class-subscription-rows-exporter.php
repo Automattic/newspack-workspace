@@ -23,6 +23,11 @@ require_once __DIR__ . '/class-csv-batch-exporter.php';
  *   on each reader's row. `last_active` is in both column sets, and the
  *   reader's value replaces the subscription's, so per-member changes to it
  *   belong in the member row filter.
+ * - Once any product is print, a Print column ends the core columns. It joins
+ *   them before `newspack_subscriptions_export_headers` and
+ *   `newspack_subscriptions_export_row` run, so an extension can move or drop
+ *   it, and the columns an extension appends stay after it. Which
+ *   products are print is decided once per run (see get_run_print_product_ids()).
  *
  * This class must only be loaded after WooCommerce's WC_CSV_Batch_Exporter
  * abstract (see CSV_Exports::load_exporter_dependencies()).
@@ -36,6 +41,160 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 	 * @return bool
 	 */
 	abstract protected function uses_member_rows(): bool;
+
+	/**
+	 * Whether set_filename() has named an export run. A run reads its print
+	 * products from its pin; anything else reads the live set.
+	 *
+	 * @var bool
+	 */
+	private bool $in_run = false;
+
+	/**
+	 * The run's print product IDs, once read in this request.
+	 *
+	 * @var int[]|null
+	 */
+	private ?array $run_print_product_ids = null;
+
+	/**
+	 * Whether the column set is still the one the parent constructor built.
+	 *
+	 * The constructor builds it before the run's filename is known, so it
+	 * leaves the Print column out rather than load the catalog on every step
+	 * of a run that has its print set pinned already. set_export_config(), or
+	 * the first read of the columns, builds the full set.
+	 *
+	 * @var bool
+	 */
+	private bool $columns_provisional = true;
+
+	/**
+	 * Name the export run.
+	 *
+	 * @param string $filename The run's filename.
+	 */
+	public function set_filename( $filename ) {
+		parent::set_filename( $filename );
+		$this->in_run                = true;
+		$this->run_print_product_ids = null;
+	}
+
+	/**
+	 * Set the export options, and build the column set for them.
+	 *
+	 * @param array $config Export config.
+	 */
+	public function set_export_config( array $config ): void {
+		$this->columns_provisional = false;
+		parent::set_export_config( $config );
+	}
+
+	/**
+	 * The column id => label map, built in full on first read if the export
+	 * was never configured (see $columns_provisional).
+	 *
+	 * @return array
+	 */
+	public function get_column_names() {
+		if ( $this->columns_provisional ) {
+			$this->columns_provisional = false;
+			$this->set_column_names( $this->get_default_column_names() );
+		}
+		return parent::get_column_names();
+	}
+
+	/**
+	 * The print product IDs this export works from, fixed for the whole run.
+	 *
+	 * Each AJAX step is a new request, and Print_Products memoizes only per
+	 * request. Reading the live set on every step would let a product marked
+	 * or unmarked mid-run add or drop the Print column between steps, though
+	 * WooCommerce writes the header row once, on the last step; under "Print
+	 * only" it would also change the set the offsets page over, skipping or
+	 * repeating subscriptions. Resolving the set also loads the store's whole
+	 * catalog of subscription products and variations.
+	 *
+	 * So step 1 resolves it and pins it in a transient keyed by the run's
+	 * filename, which is unique per run, as the pinned total is (see
+	 * pin_total_rows()). It lives for a day, the export files' own window, and
+	 * every step slides that window forward. If it is lost mid-run (expired, or
+	 * evicted by a persistent object cache), the run re-resolves and re-pins
+	 * the live set, as a lost total falls back to the live count.
+	 * clear_pinned_total() drops it when the run ends.
+	 *
+	 * An exporter with no run filename (a direct caller) reads the live set.
+	 *
+	 * @return int[]
+	 */
+	protected function get_run_print_product_ids(): array {
+		if ( ! $this->in_run ) {
+			return Print_Products::get_print_product_ids();
+		}
+		if ( null === $this->run_print_product_ids ) {
+			$transient                   = $this->get_print_ids_transient();
+			$pinned                      = \get_transient( $transient );
+			$this->run_print_product_ids = is_array( $pinned ) ? array_map( 'intval', $pinned ) : Print_Products::get_print_product_ids();
+			\set_transient( $transient, $this->run_print_product_ids, DAY_IN_SECONDS );
+		}
+		return $this->run_print_product_ids;
+	}
+
+	/**
+	 * Transient key holding the run's pinned print product IDs.
+	 *
+	 * @return string
+	 */
+	private function get_print_ids_transient(): string {
+		return 'newspack_export_print_ids_' . md5( $this->get_filename() );
+	}
+
+	/**
+	 * End the run: drop its pinned total and its pinned print set.
+	 */
+	public function clear_pinned_total(): void {
+		parent::clear_pinned_total();
+		\delete_transient( $this->get_print_ids_transient() );
+	}
+
+	/**
+	 * Whether any line item of a subscription is one of the run's print
+	 * products, rather than the live set, which can change mid-run.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @return bool
+	 */
+	protected function is_run_print_subscription( \WC_Subscription $subscription ): bool {
+		return Print_Products::is_print_subscription( $subscription, $this->get_run_print_product_ids() );
+	}
+
+	/**
+	 * Whether the export carries the Print column.
+	 *
+	 * Only once at least one of the run's products is print, after the
+	 * `newspack_is_print_product` filter. Every other site gets no Print
+	 * column in either file, CLI output included.
+	 *
+	 * @return bool
+	 */
+	protected function has_print_column(): bool {
+		return ! empty( $this->get_run_print_product_ids() );
+	}
+
+	/**
+	 * Whether the export keeps only print subscriptions ("Print subscriptions
+	 * only" in the dialog).
+	 *
+	 * Such an export lists who gets the copies, so each print subscription gives
+	 * one row, its holder's: the owner, or the gift recipient. A group's members
+	 * get none, since the group's copies go to the holder; the Quantities column
+	 * carries how many.
+	 *
+	 * @return bool
+	 */
+	protected function is_print_only(): bool {
+		return ! empty( $this->export_config['print_only'] );
+	}
 
 	/**
 	 * Default column id => label map.
@@ -96,7 +255,8 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 					'last_active'         => __( 'Last Active', 'newspack-plugin' ),
 					'parent_order_id'     => __( 'Parent Order ID', 'newspack-plugin' ),
 				],
-				self::get_address_column_labels()
+				self::get_address_column_labels(),
+				! $this->columns_provisional && $this->has_print_column() ? [ 'print' => _x( 'Print', 'CSV column: whether the subscription includes print delivery', 'newspack-plugin' ) ] : []
 			)
 		);
 	}
@@ -203,6 +363,11 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 			'shipping_postcode'   => $subscription->get_shipping_postcode(),
 			'shipping_country'    => $subscription->get_shipping_country(),
 		];
+		if ( $this->has_print_column() ) {
+			// A fixed English value, like Access Through's, so a mailing list
+			// built on it reads the same whatever the site's language.
+			$row['print'] = $this->is_run_print_subscription( $subscription ) ? 'Yes' : '';
+		}
 
 		/**
 		 * Filters a subscriptions export row.
@@ -231,6 +396,12 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 		$group_name       = $group ? $group['name'] : '';
 		$rows             = [];
 		foreach ( Subscription_Readers::readers( $subscription, $group ) as $user_id => $access_through ) {
+			// A print-only export lists the holder alone. The member rows
+			// are skipped before they're built, so the member row filter never
+			// sees a row the file won't hold.
+			if ( 'group member' === $access_through && $this->is_print_only() ) {
+				continue;
+			}
 			$rows[] = $this->build_member_row( $subscription, $subscription_row, $user_id, $access_through, $group_name );
 		}
 		return $rows;
@@ -238,6 +409,9 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 
 	/**
 	 * Build one reader's row from the subscription's row.
+	 *
+	 * Print says Yes only on the holder's row: a group's copies go to its
+	 * holder, so a member's row leaves it blank.
 	 *
 	 * @param \WC_Subscription $subscription     The subscription granting access.
 	 * @param array            $subscription_row The subscription's row, from get_row_data().
@@ -247,6 +421,12 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 	 * @return array Row keyed by column id.
 	 */
 	protected function build_member_row( \WC_Subscription $subscription, array $subscription_row, int $user_id, string $access_through, string $group_name ): array {
+		$row = array_merge( $subscription_row, $this->get_member_columns( $user_id, $access_through, $group_name, $subscription ) );
+		// Only where the row still has the cell: an extension's row filter may have dropped it.
+		if ( 'group member' === $access_through && array_key_exists( 'print', $row ) ) {
+			$row['print'] = '';
+		}
+
 		/**
 		 * Filters a per-member subscriptions export row.
 		 *
@@ -258,14 +438,8 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 		 * @param \WC_Subscription $subscription The subscription granting access.
 		 * @param int              $user_id      The reader's user ID.
 		 */
-		return apply_filters(
-			'newspack_subscriptions_export_member_row',
-			array_merge( $subscription_row, $this->get_member_columns( $user_id, $access_through, $group_name, $subscription ) ),
-			$subscription,
-			$user_id
-		);
+		return apply_filters( 'newspack_subscriptions_export_member_row', $row, $subscription, $user_id );
 	}
-
 
 	/**
 	 * The reader columns of a per-member row.

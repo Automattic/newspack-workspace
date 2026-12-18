@@ -24,6 +24,10 @@ require_once __DIR__ . '/class-subscription-rows-exporter.php';
  * filter does, every such reader gets a blank row, even one listed through a
  * named plan they hold only on another network site.
  *
+ * The dialog's "Print subscriptions only" asks for a kind too: it keeps each
+ * print subscription's holder row, the owner's or the gift recipient's, and
+ * drops a group's members, whose copies go to the holder.
+ *
  * Paging is over readers, not rows. Step 1 resolves every matching reader ID,
  * in the screen's order, a chunk at a time, and writes the list to a file
  * beside the CSV (see get_reader_ids_file_path()); each step then takes its
@@ -262,7 +266,10 @@ class Readers_CSV_Exporter extends Subscription_Rows_Exporter {
 
 		$this->prime_users( $slice );
 		$filters       = $this->filters();
-		$has_inclusion = Subscribers_Filters::has_inclusion_filter( $this->list_params );
+		$print_only = $this->is_print_only();
+		// "Print subscriptions only" asks for a kind of subscription too, though
+		// it's an export option rather than one of the screen's filters.
+		$has_inclusion = Subscribers_Filters::has_inclusion_filter( $this->list_params ) || $print_only;
 		$holdings      = [];
 		foreach ( $slice as $user_id ) {
 			// Deleted since step 1.
@@ -273,6 +280,7 @@ class Readers_CSV_Exporter extends Subscription_Rows_Exporter {
 				array_filter(
 					$filters->reader_subscriptions( $user_id ),
 					fn( $held ) => $filters->subscription_matches( $held['subscription'], $this->list_params )
+						&& ( ! $print_only || ( 'group member' !== $held['access_through'] && $this->is_run_print_subscription( $held['subscription'] ) ) )
 				)
 			);
 		}

@@ -1,8 +1,9 @@
 declare global {
 	/**
 	 * What the Readers screen's export modal needs, localized as
-	 * window.newspackSubscribers.export. The two option maps come from
-	 * CSV_Exports::get_modal_options(), the same source as the PHP export modal.
+	 * window.newspackSubscribers.export. The two option maps and printProducts
+	 * come from CSV_Exports::get_modal_options(), the same source as the PHP
+	 * export modal.
 	 */
 	interface NewspackReadersExportConfig {
 		ajaxUrl: string;
@@ -13,6 +14,22 @@ declare global {
 		delimiters: Record< string, string >;
 		// PHP date format => "sample (format)" label.
 		dateFormats: Record< string, string >;
+		// Whether any product is print, and the shipping products nobody marked,
+		// for the notice the modal shows while none is.
+		printProducts: NewspackPrintProducts;
+	}
+
+	/**
+	 * CSV_Exports::get_modal_options()'s printProducts. `unmarked` comes from
+	 * Print_Products::get_unmarked_shipping_products(): up to ten products, and
+	 * how many there are in all. It's empty once any product is print.
+	 */
+	interface NewspackPrintProducts {
+		hasAny: boolean;
+		unmarked: {
+			items: Array< { id: number; name: string; editUrl: string } >;
+			total: number;
+		};
 	}
 
 	interface Window {

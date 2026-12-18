@@ -9,6 +9,7 @@ use Newspack\CSV_Batch_Exporter;
 use Newspack\CSV_Exports;
 use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Settings;
+use Newspack\Print_Products;
 use Newspack\Readers_CSV_Exporter;
 use Newspack\Subscribers_Index;
 use Newspack\Subscribers_Wizard;
@@ -67,6 +68,7 @@ class Newspack_Test_Readers_CSV_Exporter extends WP_UnitTestCase {
 		$orders_database         = [];
 		WCS_Gifting::$recipients = [];
 		Group_Subscription_Settings::clear_group_subscription_ids_cache();
+		Print_Products::reset_cache();
 		parent::tear_down();
 	}
 
@@ -78,13 +80,14 @@ class Newspack_Test_Readers_CSV_Exporter extends WP_UnitTestCase {
 	 * @param int    $step           Step number.
 	 * @param int    $limit          Readers per step.
 	 * @param string $exporter_class The exporter class, or a subclass with a smaller chunk size.
+	 * @param array  $config         The export options.
 	 * @return Readers_CSV_Exporter The exporter, after the step.
 	 */
-	private function run_step( string $filename, array $list_params, int $step, int $limit, string $exporter_class = Readers_CSV_Exporter::class ): Readers_CSV_Exporter {
+	private function run_step( string $filename, array $list_params, int $step, int $limit, string $exporter_class = Readers_CSV_Exporter::class, array $config = [] ): Readers_CSV_Exporter {
 		$exporter = new $exporter_class();
 		$exporter->set_filename( $filename );
 		$exporter->set_list_params( $list_params );
-		$exporter->set_export_config( [] );
+		$exporter->set_export_config( $config );
 		$exporter->set_limit( $limit );
 		$exporter->set_page( $step );
 		$exporter->generate_file();
@@ -98,12 +101,13 @@ class Newspack_Test_Readers_CSV_Exporter extends WP_UnitTestCase {
 	 * @param array  $list_params The Readers screen's params.
 	 * @param int    $step        First step to run.
 	 * @param int    $limit       Readers per step.
+	 * @param array  $config      The export options.
 	 * @return array{0:Readers_CSV_Exporter,1:int} The last step's exporter, and how many steps ran.
 	 */
-	private function run_to_end( string $filename, array $list_params, int $step, int $limit ): array {
+	private function run_to_end( string $filename, array $list_params, int $step, int $limit, array $config = [] ): array {
 		$steps = 0;
 		do {
-			$exporter = $this->run_step( $filename, $list_params, $step++, $limit );
+			$exporter = $this->run_step( $filename, $list_params, $step++, $limit, Readers_CSV_Exporter::class, $config );
 			++$steps;
 		} while ( $exporter->get_percent_complete() < 100 && ! $exporter->ended_short() && $steps < 100 );
 		return [ $exporter, $steps ];
@@ -114,10 +118,11 @@ class Newspack_Test_Readers_CSV_Exporter extends WP_UnitTestCase {
 	 *
 	 * @param array $list_params The Readers screen's params.
 	 * @param int   $limit       Readers per step.
+	 * @param array $config      The export options.
 	 * @return array[] Rows keyed by column ID, as written to the CSV.
 	 */
-	private function export_readers( array $list_params, int $limit = 100 ): array {
-		[ $exporter ] = $this->run_to_end( CSV_Exports::generate_export_filename( 'readers' ), $list_params, 1, $limit );
+	private function export_readers( array $list_params, int $limit = 100, array $config = [] ): array {
+		[ $exporter ] = $this->run_to_end( CSV_Exports::generate_export_filename( 'readers' ), $list_params, 1, $limit, $config );
 		$rows         = $this->read_rows( $exporter );
 		// The AJAX handler ends every run this way.
 		$exporter->clear_pinned_total();
@@ -251,6 +256,25 @@ class Newspack_Test_Readers_CSV_Exporter extends WP_UnitTestCase {
 		$owned = $this->rows_for( $rows, $users['alice'] )[0];
 		$this->assertNotSame( '', $owned['member_since'] );
 		$this->assertSame( $owned['start_date'], $owned['member_since'], "An owner's Member Since is their subscription's start." );
+	}
+
+	/**
+	 * "Print only" keeps each print subscription's holder row. A group's members
+	 * get none, and a reader left with no print subscription gets no blank
+	 * row either, since the option asks for a kind of subscription.
+	 */
+	public function test_readers_print_only_drops_members_and_blank_rows() {
+		$users = $this->seed_export_fixtures()['users'];
+		$this->mark_export_fixture_print( 12, 13 );
+
+		$rows = $this->export_readers( [], 100, [ 'print_only' => true ] );
+
+		foreach ( [ 'ivan', 'judy', 'leo', 'frank', 'alice' ] as $login ) {
+			$this->assertSame( [], $this->rows_for( $rows, $users[ $login ] ), "$login has no row." );
+		}
+		$this->assertSame( [ '206' ], $this->subscription_ids( $rows, $users['grace'] ) );
+		$this->assertSame( [ '207' ], $this->subscription_ids( $rows, $users['heidi'] ) );
+		$this->assertSame( [ 'Yes' ], array_unique( array_column( $rows, 'print' ) ) );
 	}
 
 	/**
