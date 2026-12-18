@@ -11,7 +11,6 @@ use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Settings;
 use Newspack\My_Account;
 use Newspack\My_Account_Alerts;
-use Newspack\My_Account_Drawer;
 use Newspack\My_Account_Donations;
 use Newspack\My_Account_Invoices;
 use Newspack\My_Account_Overview;
@@ -461,9 +460,9 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Off, the menu is today's: no Overview, Account settings first, Donations before
-	 * Subscriptions. On, the Overview leads, Subscription comes before Donations, then
-	 * Newsletters, Orders, Payment information, and Account settings last.
+	 * Off, no Overview: Account settings first, then Newsletters, with Donations
+	 * before Subscriptions. On, the Overview leads, then Newsletters, Subscription before
+	 * Donations, Orders, Payment information, and Account settings last.
 	 */
 	public function test_menu_order_follows_the_setting() {
 		$user_id = $this->sign_in_reader();
@@ -478,7 +477,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->set_overview( true );
 		$menu = $this->menu();
 		$this->assertSame(
-			[ 'dashboard', 'subscriptions', 'donations', 'newsletters', 'payment-methods', 'edit-account' ],
+			[ 'dashboard', 'newsletters', 'subscriptions', 'donations', 'payment-methods', 'edit-account' ],
 			array_keys( $menu )
 		);
 		$this->assertSame( 'Overview', $menu['dashboard'] );
@@ -492,7 +491,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->make_subscription( $user_id, self::DONATION_MONTHLY );
 		$this->set_overview( true );
 
-		$this->assertSame( [ 'dashboard', 'donations', 'newsletters', 'payment-methods', 'edit-account' ], array_keys( $this->menu() ) );
+		$this->assertSame( [ 'dashboard', 'newsletters', 'donations', 'payment-methods', 'edit-account' ], array_keys( $this->menu() ) );
 	}
 
 	/**
@@ -685,7 +684,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->set_overview( true );
 		$this->assertStringContainsString( '>Pay $12.00 <span', $page_alert( [ 'page' => '' ] ) );
 		$this->assertSame( '', $page_alert( [ 'edit-account' => '' ] ), 'Other pages follow Show Alerts.' );
-		$this->assertSame( [], My_Account_Alerts::get_alerts(), 'The drawer follows Show Alerts.' );
+		$this->assertSame( [], My_Account_Alerts::get_alerts(), 'get_alerts() is empty with Show Alerts off.' );
 	}
 
 	/**
@@ -719,35 +718,6 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->assertFalse( $renders( [ 'edit-account' => '' ] ), 'On: not on Account settings.' );
 
 		wp_reset_postdata();
-	}
-
-	/**
-	 * The drawer's cached menu is built again when the Overview is turned on or off, so
-	 * its Overview item comes and goes at once.
-	 */
-	public function test_drawer_cache_follows_the_overview_setting() {
-		$this->sign_in_reader();
-		update_option( My_Account::PAGE_ID_OPTION, self::factory()->post->create( [ 'post_type' => 'page' ] ) );
-		$builds = (object) [ 'count' => 0 ];
-		add_filter(
-			'newspack_my_account_tabs',
-			function ( $tabs ) use ( $builds ) {
-				$builds->count++;
-				return $tabs;
-			}
-		);
-		$request_drawer = function () {
-			My_Account_Alerts::reset_cache();
-			rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/' . NEWSPACK_API_NAMESPACE . My_Account_Drawer::REST_ROUTE ) );
-		};
-
-		$request_drawer();
-		$request_drawer();
-		$this->assertSame( 1, $builds->count, 'Served from the cache.' );
-
-		$this->set_overview( true );
-		$request_drawer();
-		$this->assertSame( 2, $builds->count );
 	}
 
 	/**
@@ -933,7 +903,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->set_overview( true );
 
 		$this->assertSame(
-			[ 'dashboard', 'subscriptions', 'group', 'donations', 'newsletters', 'payment-methods', 'edit-account' ],
+			[ 'dashboard', 'newsletters', 'subscriptions', 'group', 'donations', 'payment-methods', 'edit-account' ],
 			array_keys( $this->menu() )
 		);
 	}

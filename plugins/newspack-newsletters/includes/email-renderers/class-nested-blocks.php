@@ -130,6 +130,9 @@ class Nested_Blocks {
 	 * so it has to go before widths are recomputed for the host block. Columns whose
 	 * saved markup has a width keep it.
 	 *
+	 * A row too wide for the full email also gets shrunk px widths in `email_attrs`, which
+	 * win over the saved ones. Those go from every column: the row may fit the host.
+	 *
 	 * @param array $blocks Blocks parsed during the render.
 	 * @param array $saved  The same blocks as saved (see parse_as_saved()).
 	 * @return array
@@ -141,8 +144,11 @@ class Nested_Blocks {
 				// The trees no longer line up; leave the rest as parsed.
 				return $blocks;
 			}
-			if ( 'core/column' === $block['blockName'] && empty( $original['attrs']['width'] ) ) {
-				unset( $blocks[ $key ]['attrs']['width'] );
+			if ( 'core/column' === $block['blockName'] ) {
+				unset( $blocks[ $key ]['email_attrs']['column-width'] );
+				if ( empty( $original['attrs']['width'] ) ) {
+					unset( $blocks[ $key ]['attrs']['width'] );
+				}
 			}
 			if ( ! empty( $block['innerBlocks'] ) ) {
 				$blocks[ $key ]['innerBlocks'] = self::clear_computed_column_widths( $block['innerBlocks'], $original['innerBlocks'] ?? [] );
@@ -155,9 +161,11 @@ class Nested_Blocks {
 	 * The email theme's CSS variable values, so preset spacing (`var:preset|spacing|*`)
 	 * resolves to px when widths are recomputed instead of counting as zero.
 	 *
+	 * The image-sizing pass takes the same map, to take preset padding off a block's width.
+	 *
 	 * @return array<string, string>
 	 */
-	private static function variables_map(): array {
+	public static function variables_map(): array {
 		$post = Renderer_Controller::get_rendering_post();
 		$key  = $post instanceof \WP_Post ? $post->ID : 0;
 		if ( isset( self::$variables_maps[ $key ] ) ) {

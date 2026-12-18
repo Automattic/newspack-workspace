@@ -1343,7 +1343,10 @@ class WC_Order {
 		return in_array( $this->data['status'], [ 'pending', 'failed' ], true ) && (float) $this->get_total() > 0;
 	}
 	public function get_checkout_payment_url() {
-		return 'https://example.test/checkout/order-pay/' . $this->get_id() . '/?pay_for_order=true&key=wc_order_' . $this->get_id();
+		return 'https://example.test/checkout/order-pay/' . $this->get_id() . '/?pay_for_order=true&key=' . $this->get_order_key();
+	}
+	public function get_order_key() {
+		return $this->data['order_key'] ?? 'wc_order_' . $this->get_id();
 	}
 	public function get_order_number() {
 		// Real WC filters the number (woocommerce_order_number), which sequential
@@ -2583,6 +2586,19 @@ function wcs_order_contains_renewal( $order ) {
 	return (int) $order->get_meta( '_subscription_renewal' ) > 0;
 }
 /**
+ * Real WCS reads the `_subscription_renewal_early` meta it stores on an early renewal order.
+ *
+ * @param WC_Order|int $order Order or order ID.
+ *
+ * @return bool
+ */
+function wcs_order_contains_early_renewal( $order ) {
+	if ( is_int( $order ) ) {
+		$order = wc_get_order( $order );
+	}
+	return $order instanceof \WC_Order && wcs_order_contains_renewal( $order ) && (bool) $order->get_meta( '_subscription_renewal_early' );
+}
+/**
  * Real WCS accepts a type or a list of types, with 'any' standing for all four.
  * Renewal, resubscribe and switch orders are linked by the `_subscription_<type>`
  * meta real WCS stores on them; a parent order is one a subscription names as
@@ -3153,14 +3169,19 @@ if ( ! function_exists( 'get_woocommerce_currency' ) ) {
  */
 function woocommerce_wp_text_input( $field ) {
 	global $post;
-	$value = $field['value'] ?? ( $post ? get_post_meta( $post->ID, $field['id'] ?? '', true ) : '' );
+	$value      = $field['value'] ?? ( $post ? get_post_meta( $post->ID, $field['id'] ?? '', true ) : '' );
+	$attributes = '';
+	foreach ( (array) ( $field['custom_attributes'] ?? [] ) as $attribute => $attribute_value ) {
+		$attributes .= ' ' . esc_attr( $attribute ) . '="' . esc_attr( $attribute_value ) . '"';
+	}
 	printf(
-		'<p class="form-field %1$s"><label for="%2$s">%3$s</label><input type="text" id="%2$s" name="%4$s" value="%5$s" /></p>',
+		'<p class="form-field %1$s"><label for="%2$s">%3$s</label><input type="text" id="%2$s" name="%4$s" value="%5$s"%6$s /></p>',
 		esc_attr( $field['wrapper_class'] ?? '' ),
 		esc_attr( $field['id'] ?? '' ),
 		esc_html( $field['label'] ?? '' ),
 		esc_attr( $field['name'] ?? ( $field['id'] ?? '' ) ),
-		esc_attr( $value )
+		esc_attr( $value ),
+		$attributes // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
 	);
 }
 /**
@@ -3215,6 +3236,7 @@ function wc_get_notices() {
 function wc_set_notices( $notices ) {
 	$GLOBALS['newspack_test_wc_notices'] = $notices;
 }
+function wc_print_notices() {}
 function wcs_get_subscription_status_name( $status ) {
 	if ( 'cancelled' === $status ) {
 		return _x( 'Cancelled', 'Subscription status', 'woocommerce-subscriptions' ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch
@@ -3227,7 +3249,8 @@ function wcs_get_subscription_status_name( $status ) {
 if ( ! function_exists( 'wc_get_account_orders_actions' ) ) {
 	/**
 	 * Stub for WooCommerce wc_get_account_orders_actions(): Pay for an order awaiting
-	 * payment, View for every order, then the filter plugins use to change them.
+	 * payment, its URL filtered as real WC_Order::get_checkout_payment_url() filters it,
+	 * View for every order, then the filter plugins use to change them.
 	 *
 	 * @param WC_Order $order Order.
 	 * @return array[]
@@ -3236,7 +3259,7 @@ if ( ! function_exists( 'wc_get_account_orders_actions' ) ) {
 		$actions = [];
 		if ( $order->needs_payment() ) {
 			$actions['pay'] = [
-				'url'  => $order->get_checkout_payment_url(),
+				'url'  => apply_filters( 'woocommerce_get_checkout_payment_url', $order->get_checkout_payment_url(), $order ),
 				'name' => 'Pay',
 			];
 		}

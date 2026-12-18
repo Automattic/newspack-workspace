@@ -2,9 +2,10 @@
 /**
  * Constants scanner.
  *
- * Scans checkouts for NEWSPACK_ constants guarded with defined() and builds a
- * catalog from their docblocks. Pure PHP: no WordPress functions, so it runs
- * from the CLI in CI and under PHPUnit alike.
+ * Scans checkouts for NEWSPACK_ constants, guarded with defined() or documented
+ * with a `@constant` docblock, and builds a catalog of the documented ones.
+ * Pure PHP: no WordPress functions, so it runs from the CLI in CI and under
+ * PHPUnit alike.
  *
  * @package Newspack_Workspace
  */
@@ -50,7 +51,8 @@ class Newspack_Constants_Scanner {
 	 * Every `@constant` docblock seen anywhere in the scan, keyed by constant
 	 * name. Collected across files because a constant is often documented in
 	 * the class that owns the feature while the guard that reads it lives
-	 * elsewhere; the first docblock seen for a name wins.
+	 * elsewhere; the first docblock seen for a name wins. Each has the parsed
+	 * `fields` and the `location` the docblock starts at.
 	 *
 	 * @var array
 	 */
@@ -91,25 +93,46 @@ class Newspack_Constants_Scanner {
 	}
 
 	/**
-	 * Attach the docblocks collected across the scan to the constants that
-	 * have at least one guard.
+	 * Attach the docblocks collected across the scan to their constants.
 	 *
-	 * A docblock alone never creates a catalog entry: a constant nothing
-	 * guards is not in use, and inventing a row for it would hand the hub a
-	 * constant with no locations.
+	 * When no guard has the docblock right above it, the docblock becomes a
+	 * location of its own, so every documented constant has one that shows
+	 * its documentation. That includes a constant with no guard at all, since
+	 * code can read one by name without calling defined().
 	 */
 	private function apply_documentation(): void {
-		foreach ( $this->found as $name => $constant ) {
-			if ( ! isset( $this->docs[ $name ] ) ) {
-				continue;
-			}
-			$this->found[ $name ]['documented'] = true;
+		foreach ( $this->docs as $name => $doc ) {
+			$this->add_constant( $name );
+			$constant               = &$this->found[ $name ];
+			$constant['documented'] = true;
 			foreach ( [ 'type', 'default', 'status', 'description', 'example' ] as $field ) {
-				if ( null === $this->found[ $name ][ $field ] && null !== $this->docs[ $name ][ $field ] ) {
-					$this->found[ $name ][ $field ] = $this->docs[ $name ][ $field ];
+				if ( null === $constant[ $field ] && null !== $doc['fields'][ $field ] ) {
+					$constant[ $field ] = $doc['fields'][ $field ];
 				}
 			}
+			if ( ! in_array( true, array_column( $constant['locations'], 'has_docblock' ), true ) ) {
+				$constant['locations'][] = $doc['location'];
+			}
+			unset( $constant );
 		}
+	}
+
+	/**
+	 * Start an empty entry for a constant, unless it has one.
+	 *
+	 * @param string $name Constant name.
+	 */
+	private function add_constant( string $name ): void {
+		$this->found[ $name ] = $this->found[ $name ] ?? [
+			'name'        => $name,
+			'type'        => null,
+			'default'     => null,
+			'status'      => null,
+			'description' => null,
+			'example'     => null,
+			'documented'  => false,
+			'locations'   => [],
+		];
 	}
 
 	/**
@@ -176,7 +199,9 @@ class Newspack_Constants_Scanner {
 			return;
 		}
 
-		$this->collect_docblocks( $content );
+		$relative_path = substr( $file_path, strlen( $this->sources[ $source ]['path'] ) + 1 );
+
+		$this->collect_docblocks( $content, $relative_path, $source );
 
 		$code_only = $this->strip_non_matchable( $content );
 
@@ -226,8 +251,7 @@ class Newspack_Constants_Scanner {
 			}
 		);
 
-		$lines         = explode( "\n", $content );
-		$relative_path = substr( $file_path, strlen( $this->sources[ $source ]['path'] ) + 1 );
+		$lines = explode( "\n", $content );
 
 		foreach ( $guards as $guard ) {
 			$constant_name = $guard['name'];
@@ -235,18 +259,7 @@ class Newspack_Constants_Scanner {
 			$docblock      = $this->extract_docblock( $lines, $line_number - 1 );
 			$parsed        = $docblock ? $this->parse_docblock( $docblock, $constant_name ) : null;
 
-			if ( ! isset( $this->found[ $constant_name ] ) ) {
-				$this->found[ $constant_name ] = [
-					'name'        => $constant_name,
-					'type'        => null,
-					'default'     => null,
-					'status'      => null,
-					'description' => null,
-					'example'     => null,
-					'documented'  => false,
-					'locations'   => [],
-				];
-			}
+			$this->add_constant( $constant_name );
 
 			$this->found[ $constant_name ]['locations'][] = [
 				'source'       => $source,
@@ -277,9 +290,11 @@ class Newspack_Constants_Scanner {
 	 * entirely. The first docblock seen for a name wins, so a second one
 	 * elsewhere cannot silently change a constant's recorded metadata.
 	 *
-	 * @param string $content PHP source.
+	 * @param string $content       PHP source.
+	 * @param string $relative_path The file's path within its source.
+	 * @param string $source        Source name.
 	 */
-	private function collect_docblocks( string $content ): void {
+	private function collect_docblocks( string $content, string $relative_path, string $source ): void {
 		foreach ( token_get_all( $content ) as $token ) {
 			if ( ! is_array( $token ) || T_DOC_COMMENT !== $token[0] ) {
 				continue;
@@ -288,7 +303,15 @@ class Newspack_Constants_Scanner {
 			if ( null === $parsed || isset( $this->docs[ $parsed['name'] ] ) ) {
 				continue;
 			}
-			$this->docs[ $parsed['name'] ] = $parsed['fields'];
+			$this->docs[ $parsed['name'] ] = [
+				'fields'   => $parsed['fields'],
+				'location' => [
+					'source'       => $source,
+					'file'         => $relative_path,
+					'line'         => $token[2],
+					'has_docblock' => true,
+				],
+			];
 		}
 	}
 

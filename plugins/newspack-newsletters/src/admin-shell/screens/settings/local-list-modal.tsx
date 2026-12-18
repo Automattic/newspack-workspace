@@ -71,6 +71,7 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 	const [ title, setTitle ] = useState( list?.title || '' );
 	const [ description, setDescription ] = useState( list?.description || '' );
 	const [ audience, setAudience ] = useState( list?.audience || '' );
+	const [ category, setCategory ] = useState( list?.category || '' );
 	const [ frequency, setFrequency ] = useState( list?.frequency || '' );
 	const [ sectionId, setSectionId ] = useState( list?.section_id || 0 );
 	const [ sections, setSections ] = useState< ListSection[] >( [] );
@@ -176,7 +177,7 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 		setIsBusy( true );
 		setError( '' );
 
-		const display = { frequency: frequency.trim(), section_id: sectionId, image_id: imageId };
+		const display = { category: category.trim(), frequency: frequency.trim(), section_id: sectionId, image_id: imageId };
 
 		let path;
 		let method;
@@ -285,6 +286,17 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 								__next40pxDefaultSize
 							/>
 						) }
+						<TextControl
+							label={ __( 'Category', 'newspack-newsletters' ) }
+							help={ __(
+								'A short label shown above the list name in subscription forms, for example "Local".',
+								'newspack-newsletters'
+							) }
+							value={ category }
+							onChange={ setCategory }
+							__nextHasNoMarginBottom
+							__next40pxDefaultSize
+						/>
 						<TextControl
 							label={ __( 'Frequency', 'newspack-newsletters' ) }
 							help={ __( 'Tells readers how often to expect it, for example "Weekly".', 'newspack-newsletters' ) }

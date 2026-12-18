@@ -67,6 +67,7 @@ const entry = {
 	'content-gate-countdown-block': resolveSource( 'src', 'blocks', 'content-gate', 'countdown', 'view' ),
 	'overlay-menu-block': resolveSource( 'src', 'blocks', 'overlay-menu', 'view' ),
 	'overlay-search-block': resolveSource( 'src', 'blocks', 'overlay-search', 'view' ),
+	'color-scheme-switch-block': resolveSource( 'src', 'blocks', 'color-scheme-switch', 'view' ),
 	'comments-panel-block': resolveSource( 'src', 'blocks', 'comments-panel', 'view' ),
 	'content-gate-countdown-box-block': resolveSource( 'src', 'blocks', 'content-gate', 'countdown-box', 'index' ),
 	'contribution-meter-block': resolveSource( 'src', 'blocks', 'contribution-meter', 'index' ),
@@ -137,7 +138,7 @@ webpackConfig.optimization.splitChunks.cacheGroups.commons = {
 	chunks: chunk =>
 		chunk.canBeInitial() &&
 		! Object.hasOwn( bundledBlocksEntries, chunk.name ) &&
-		! [ 'overlay-menu-block', 'overlay-search-block', 'other-scripts/recaptcha' ].includes( chunk.name ),
+		! [ 'overlay-menu-block', 'overlay-search-block', 'color-scheme-switch-block', 'other-scripts/recaptcha' ].includes( chunk.name ),
 	minChunks: 2,
 };
 

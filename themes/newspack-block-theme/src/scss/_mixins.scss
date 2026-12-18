@@ -1,4 +1,3 @@
-@use "sass:math";
 @use "newspack-motion" as motion;
 
 $focus-color: var(--wp--custom--focus--color, var(--wp--preset--color--contrast));
@@ -414,7 +413,7 @@ $focus-color: var(--wp--custom--focus--color, var(--wp--preset--color--contrast)
  * Notice Styles
  */
 @mixin notice($type, $margin: var(--wp--preset--spacing--50) 0) {
-	--np--notice--color--border: var(--wp--custom--color--neutral-90);
+	--np--notice--color--border: var(--wp--preset--color--contrast);
 	--np--notice--color--background: var(--newspack-ui-color-surface-subtle, var(--wp--custom--color--notice-tint));
 	@if $type == error {
 		--np--notice--color--border: var(--newspack-ui-color-error, var(--wp--custom--color--error));
@@ -471,63 +470,5 @@ $focus-color: var(--wp--custom--focus--color, var(--wp--preset--color--contrast)
 				margin-left: calc(#{$i - 1} * #{$width} - #{$i - 1} * var(--wp--preset--spacing--20));
 			}
 		}
-	}
-}
-
-/*
- * Columns grid layout
- * @param {number} $columns - Number of grid columns (default: 12)
- */
-@mixin columns-grid__layout($columns: 12) {
-	display: grid;
-	grid-template-columns: repeat($columns, 1fr);
-
-	> * {
-		grid-column: 1 / -1;
-		margin: 0 !important;
-	}
-
-	.wp-block-column {
-		grid-column: auto / span ($columns * 0.5);
-	}
-
-	.wp-block-column:only-child {
-		grid-column-end: span $columns;
-	}
-
-	.wp-block-column[style*="15%"] {
-		grid-column-end: span math.ceil($columns * 0.15);
-	}
-
-	.wp-block-column[style*="25%"] {
-		grid-column-end: span math.floor($columns * 0.25);
-	}
-
-	.wp-block-column[style*="33.33%"] {
-		grid-column-end: span math.round($columns * 0.3333);
-	}
-
-	.wp-block-column[style*="50%"] {
-		grid-column-end: span ($columns * 0.5);
-	}
-
-	.wp-block-column[style*="66.66%"],
-	.wp-block-column[style*="70%"] {
-		grid-column-end: span math.round($columns * 0.6666);
-	}
-}
-
-/*
- * Columns grid selectors
- * Only for supported combinations
- */
-@mixin columns-grid__selectors {
-	// Two columns.
-	&:has(> .wp-block-column:nth-last-child(2):first-child):has(.wp-block-column[style*="33.33%"]):has(.wp-block-column[style*="66.66%"]), // 33.33/66.66 and 66.66/33.33.
-
-	// Three columns.
-	&:has(> .wp-block-column:nth-last-child(3):first-child):has(.wp-block-column[style*="25%"]):has(.wp-block-column[style*="50%"]), // 25/50/25.
-	&:has(> .wp-block-column:nth-last-child(3):first-child):has(.wp-block-column[style*="15%"]):has(.wp-block-column[style*="70%"]) { // 15/70/15.
-		@content;
 	}
 }

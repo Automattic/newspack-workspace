@@ -64,8 +64,8 @@ describe( 'cta-attribution', () => {
 			expect( readCtaAttribution() ).toEqual( { v: SCHEMA, type: 'gate', id: '42', ts: expect.any( Number ) } );
 		} );
 
-		// Drift fail-safe: the storage contract is duplicated across newspack-plugin and
-		// newspack-blocks. A record written by a different schema version must be ignored,
+		// Drift fail-safe: the reader can be older than the writer, as newspack-blocks
+		// 4.38.0's copy is. A record written by a different schema version must be ignored,
 		// not silently honored. (dkoo review, #575.)
 		it( 'rejects a record written by a different schema version', () => {
 			store( { v: SCHEMA + 1, type: 'gate', id: '42', ts: Date.now() } );

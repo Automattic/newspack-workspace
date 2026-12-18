@@ -11,17 +11,12 @@
 #      the two are not always the same (super-cool-ad-inserter's domain is
 #      `scaip`), and extracting with the wrong domain yields a template holding
 #      only the file-header strings while looking perfectly healthy.
-#   2. Where the unit ships .po translations (newspack-plugin, newspack-blocks
-#      and the classic newspack-theme), folds the new template into each .po
-#      with msgmerge, rebuilds the .mo with msgfmt, and, for units that load
-#      script translations, regenerates the JS translation JSON with
-#      `wp i18n make-json`. Older i18n-command releases pass `--no-purge` (so
-#      translations for JS files absent from this build survive for the next
-#      run, mirroring the legacy workflow and
-#      newspack-blocks/bin/update-translations.sh); newer releases dropped
-#      that flag and made make-json read-only on the .po file instead, which
-#      keeps the same files around unconditionally, so those runs omit it.
-#      See the MAKE_JSON_HAS_PURGE_FLAG probe below.
+#   2. Where the unit ships .po translations (newspack-plugin,
+#      newspack-content-blocks and the classic newspack-theme), folds the new
+#      template into each .po with msgmerge, rebuilds the .mo with msgfmt, and,
+#      for units that load script translations, regenerates the JS
+#      translation JSON with `wp i18n make-json`, run on a scratch copy of
+#      each .po so the committed one keeps its JS strings.
 #   3. Reverts units whose only change is header churn. Regenerating always
 #      rewrites POT-Creation-Date, and rewrites Project-Id-Version whenever the
 #      unit released since the last run, so a no-op regeneration still produces
@@ -49,11 +44,11 @@
 #              Needs only git; use it to audit domain/path resolution.
 #   --strict   Exit 1 if any unit failed to regenerate or was skipped.
 #
-# Requires php and wp (WP-CLI; any release works, see
-# MAKE_JSON_HAS_PURGE_FLAG below) on PATH unless --dry-run, plus msgmerge and
-# msgfmt for the units that ship .po files (newspack-plugin, newspack-blocks
-# and the classic newspack-theme). On macOS: `brew install wp-cli gettext`,
-# and gettext is keg-only so its bin directory needs adding to PATH.
+# Requires php and wp (WP-CLI) on PATH unless --dry-run, plus msgmerge, msgfmt
+# and msgattrib for the units that ship .po files (newspack-plugin,
+# newspack-content-blocks and the classic newspack-theme).
+# On macOS: `brew install wp-cli gettext`, and gettext is keg-only so its bin
+# directory needs adding to PATH.
 
 set -euo pipefail
 shopt -s nullglob
@@ -124,21 +119,6 @@ if ! $DRY_RUN; then
 			exit 2
 		fi
 	done
-
-	# make-json's --purge/--no-purge flags were dropped in i18n-command v2.7.0
-	# (wp-cli/i18n-command#472): make-json no longer touches the .po file at
-	# all, which is what --no-purge was there to force, so a build without the
-	# flag needs no replacement for it. The removal doesn't land on a clean
-	# WP-CLI major-version boundary, so probe make-json's own --help for the
-	# flag instead of inferring support from `wp cli version`. i18n.yml and
-	# release.yml pin an unaffected phar, but a local `wp` can resolve to
-	# either generation, so resolve this once, not per unit or per .po file:
-	# it cannot change mid-run.
-	if php "$(type -P wp)" i18n make-json --help 2>/dev/null | grep -q -- '--purge'; then
-		MAKE_JSON_HAS_PURGE_FLAG=true
-	else
-		MAKE_JSON_HAS_PURGE_FLAG=false
-	fi
 fi
 
 # ---------------------------------------------------------------------------
@@ -156,22 +136,26 @@ resolve_unit() {
 	#
 	# Do NOT add `src` here to match the classic theme below. It looks like the
 	# same fix and is not: the theme's src is js/src, JS source only, whereas
-	# newspack-blocks/src is a mixed tree holding 90-odd runtime PHP references
+	# newspack-plugin/src is a mixed tree holding runtime PHP
 	# (src/block-patterns/*.php and friends) alongside its JS. Excluding it
-	# drops 75 entries, every block-pattern title among them, out of the
+	# drops those strings, every block-pattern title among them, out of the
 	# template. The dead src-keyed JSON that make-json emits for such units is
 	# inert: WordPress resolves translation JSON by md5 of the enqueued script
 	# path, so a file keyed to a source path is simply never opened.
 	UNIT_EXCLUDE="release"
 
-	# newspack-plugin never registers script translations, so WordPress opens
-	# none of its JSON. Its .po also references content-hashed bundles
-	# (dist/<name>.<hash>.js): make-json would write a new JSON file for every
-	# new hash and, with --no-purge, never remove the old one, so each release
-	# would commit another batch of files nothing reads.
-	UNIT_MAKE_JSON=true
+	# newspack-plugin registers script translations only for the blocks it
+	# took over from newspack-blocks, whose editor bundles have stable names. Its
+	# .po also references content-hashed bundles (dist/<name>.<hash>.js):
+	# make-json would write a new JSON file for every new hash and nothing
+	# would remove the old one, so each release would commit
+	# another batch of files nothing reads. UNIT_JSON_SCRIPTS limits the JSON
+	# kept to the listed scripts; empty keeps all of it. The list mirrors the
+	# wp_set_script_translations() calls in
+	# plugins/newspack-plugin/includes/class-newspack-blocks.php.
+	UNIT_JSON_SCRIPTS=()
 	if [ "$unit" = "plugins/newspack-plugin" ]; then
-		UNIT_MAKE_JSON=false
+		UNIT_JSON_SCRIPTS=( dist/editor.js dist/placeholder_blocks.js )
 	fi
 
 	if [ "$unit" = "themes/newspack-theme" ]; then
@@ -265,7 +249,7 @@ generate_unit() {
 	local pos=( "$UNIT_LANGDIR"/*.po )
 	if [ ${#pos[@]} -gt 0 ]; then
 		local tool
-		for tool in msgmerge msgfmt; do
+		for tool in msgmerge msgfmt msgattrib; do
 			if ! type -P "$tool" > /dev/null; then
 				echo "ERROR: '$tool' not found on PATH; $UNIT_ROOT ships .po files and needs gettext" >&2
 				return 1
@@ -273,8 +257,8 @@ generate_unit() {
 		done
 	fi
 
-	# make-pot's JS parser fatals on newspack-blocks under PHP's 128M default; it
-	# needs ~200M today and grows with the bundles. The nesting bump is for the
+	# make-pot's JS parser fatals on the larger editor bundles under PHP's 128M
+	# default, and its needs grow with the bundles. The nesting bump is for the
 	# same parser, and is a no-op when xdebug is absent.
 	(
 		cd "$UNIT_ROOT"
@@ -290,12 +274,34 @@ generate_unit() {
 			msgmerge --quiet "$base" "$(basename "$UNIT_POT")" -o "$base.tmp"
 			mv "$base.tmp" "$base"
 			msgfmt "$base" -o "${base%.po}.mo"
-			if $UNIT_MAKE_JSON; then
-				if $MAKE_JSON_HAS_PURGE_FLAG; then
-					php -d memory_limit=512M -d xdebug.max_nesting_level=512 "$wp_bin" i18n make-json --no-purge "$base" .
-				else
-					php -d memory_limit=512M -d xdebug.max_nesting_level=512 "$wp_bin" i18n make-json "$base" .
-				fi
+
+			# make-json copies fuzzy entries into the JSON, where msgfmt
+			# leaves them out of the .mo, so a guess msgmerge made would show
+			# in the editor. Build the JSON from a copy without them.
+			local json_tmp script json
+			json_tmp=$(mktemp -d)
+			trap 'rm -rf "$json_tmp"' EXIT
+			mkdir "$json_tmp/src" "$json_tmp/out"
+			msgattrib --no-fuzzy "$base" -o "$json_tmp/src/$base"
+			php -d memory_limit=512M -d xdebug.max_nesting_level=512 "$wp_bin" i18n make-json "$json_tmp/src/$base" "$json_tmp/out"
+			if [ ${#UNIT_JSON_SCRIPTS[@]} -eq 0 ]; then
+				for json in "$json_tmp"/out/*.json; do
+					mv "$json" .
+				done
+			else
+				# WordPress names a script's translation file
+				# <domain>-<locale>-<md5 of the script's relative path>.json.
+				for script in "${UNIT_JSON_SCRIPTS[@]}"; do
+					json="${base%.po}-$(php -r 'echo md5( $argv[1] );' "$script").json"
+					if [ -f "$json_tmp/out/$json" ]; then
+						mv "$json_tmp/out/$json" "$json"
+					else
+						# make-json writes a file for every script the .po
+						# references, translated or not, so a missing one
+						# means the list no longer matches the enqueued scripts.
+						echo "::warning title=i18n::$UNIT_ROOT: $base references no $script; UNIT_JSON_SCRIPTS may not match the wp_set_script_translations() calls"
+					fi
+				done
 			fi
 		)
 	done

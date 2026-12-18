@@ -26,6 +26,14 @@ interface NewspackRasConfig {
 	otp_rate_interval?: string | number;
 	auth_action_result?: string;
 	account_url?: string;
+	/** The My Account URL this page returns a reader to once they have signed in or verified their email. */
+	account_return_url?: string;
+	/** Nonce for emailing a signed-in reader a verification code; present only while their email is unverified. */
+	account_verification_nonce?: string;
+	/** What this page view means for My Account's exit link (My_Account::get_exit_link_page_role()). */
+	exit_link_page_role?: 'story' | 'keep' | 'forget';
+	/** The story's own URL for My Account's exit link, or '' when this page is not a story. */
+	exit_link_story_url?: string;
 	is_ras_enabled?: string | boolean;
 	/** admin-ajax URL for the post-registration verification OTP request. */
 	verification_url?: string;
@@ -183,6 +191,8 @@ interface NewspackAuthModalConfig {
 	skipSuccess?: boolean;
 	skipNewslettersSignup?: boolean;
 	skipAuthenticatedCheck?: boolean;
+	/** The modal verifies the email of a reader who is already signed in, so nothing resolves until they enter the code. */
+	verifyingAccount?: boolean;
 	/** Skip the post-registration verification step (the opener's own flow verifies the reader, e.g. a checkout). */
 	skipVerification?: boolean;
 	/** Make the form's "Back" button close the modal instead of returning to the sign-in step. */
@@ -323,7 +333,7 @@ interface Window {
 	/** Audience Management front-end config; seeded to `{}` by consumers when absent. */
 	newspack_ras_config?: NewspackRasConfig;
 	/**
-	 * Modal checkout opener, exposed by newspack-blocks' modal-checkout script
+	 * Modal checkout opener, exposed by newspack-plugin's modal-checkout script
 	 * when reader checkout is enabled — gate on presence before calling.
 	 */
 	newspackOpenModalCheckout?( config: {

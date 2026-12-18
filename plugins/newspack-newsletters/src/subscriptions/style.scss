@@ -68,6 +68,13 @@
 	row-gap: var(--newspack-ui-spacer-half);
 }
 
+.newspack-newsletters__manage-list .newspack-newsletters__manage-list-category {
+	color: var(--newspack-ui-color-text-muted);
+	font-weight: var(--newspack-ui-font-weight-strong);
+	margin: 0 0 var(--newspack-ui-spacer-half);
+	overflow-wrap: anywhere;
+}
+
 .newspack-newsletters__manage-list-title {
 	font-weight: var(--newspack-ui-font-weight-strong);
 }

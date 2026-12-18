@@ -1,8 +1,8 @@
 <?php
 // phpcs:ignoreFile
 ?>
-<!-- wp:columns {"metadata":{"name":"<?php echo esc_html__( 'Rates', 'newspack-ads' ); ?>"},"align":"wide","className":"newspack-grid"} -->
-<div class="wp-block-columns alignwide newspack-grid"><!-- wp:column {"width":"33.33%"} -->
+<!-- wp:columns {"metadata":{"name":"<?php echo esc_html__( 'Rates', 'newspack-ads' ); ?>"},"align":"wide"} -->
+<div class="wp-block-columns alignwide"><!-- wp:column {"width":"33.33%"} -->
 <div class="wp-block-column" style="flex-basis:33.33%"><!-- wp:heading -->
 <h2 class="wp-block-heading"><?php echo esc_html__( 'Our Rates', 'newspack-ads' ); ?></h2>
 <!-- /wp:heading --></div>

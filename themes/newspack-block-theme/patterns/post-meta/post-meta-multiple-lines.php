@@ -3,7 +3,7 @@
  * Title: Byline and Date on multiple lines
  * Slug: newspack-block-theme/post-meta-multiple-lines
  * Categories: newspack-block-theme-post-meta
- * Viewport Width: 632
+ * Viewport Width: 800
  * Inserter: yes
  * Block Types: newspack/byline, core/post-author, core/post-date, jetpack/sharing-buttons
  *

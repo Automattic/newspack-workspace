@@ -1,5 +1,4 @@
 @use "../sass-utils";
-@use "../mixins";
 
 .wp-block-columns {
 	// Hide column block if empty on smaller screens.
@@ -44,10 +43,15 @@
 		}
 	}
 
-	// 12-column grid layout.
-	@include mixins.columns-grid__selectors {
+	&:has(> .wp-block-column[style*="grid-column:span"], > .wp-block-column[style*="grid-column: span"]) {
 		@include sass-utils.media(large) {
-			@include mixins.columns-grid__layout;
+			display: grid;
+			grid-template-columns: repeat(12, minmax(0, 1fr));
+
+			> * {
+				grid-column: 1 / -1;
+				margin: 0 !important;
+			}
 		}
 	}
 

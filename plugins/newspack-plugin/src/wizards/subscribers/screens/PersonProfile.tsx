@@ -51,6 +51,7 @@ import { WIZARD_STORE_NAMESPACE } from '../../../../packages/components/src/wiza
 import { worthCollapsing } from '../../../../packages/components/src/cell-list/collapse';
 import { statusBadgeIntent } from '../../../../packages/components/src/status-badge';
 import SubscriptionCard from '../components/SubscriptionCard';
+import IntegrationData from '../components/IntegrationData';
 import PaymentMethodsList, { cardLabel } from '../components/PaymentMethodsList';
 import ChangePaymentMethodFlow from '../flows/ChangePaymentMethodFlow';
 import PlanChangeFlow from '../flows/PlanChangeFlow';
@@ -679,6 +680,10 @@ export default function PersonProfile() {
 		);
 	}
 
+	const showPaymentMethods = shouldShowPaymentMethods( subscriber );
+	const integrations = subscriber.integrations || [];
+	const hasIntegrations = integrations.length > 0;
+
 	return (
 		<div className="newspack-subscribers__profile">
 			{ SHOW_AVATARS &&
@@ -689,7 +694,7 @@ export default function PersonProfile() {
 					headerNode
 				) }
 
-			<Row title={ __( 'Subscriptions', 'newspack-plugin' ) } showDivider={ hasDonations || shouldShowPaymentMethods( subscriber ) }>
+			<Row title={ __( 'Subscriptions', 'newspack-plugin' ) } showDivider={ hasDonations || showPaymentMethods || hasIntegrations }>
 				<VStack spacing={ 4 }>
 					{ 0 === cards.length && (
 						<Card __experimentalCoreCard className="newspack-subscribers__card">
@@ -737,7 +742,7 @@ export default function PersonProfile() {
 			</Row>
 
 			{ hasDonations && (
-				<Row title={ __( 'Donations', 'newspack-plugin' ) } showDivider={ shouldShowPaymentMethods( subscriber ) }>
+				<Row title={ __( 'Donations', 'newspack-plugin' ) } showDivider={ showPaymentMethods || hasIntegrations }>
 					{ recurringCards.length > 0 && (
 						<VStack spacing={ 4 }>
 							<SectionHeader heading={ 3 } size="small" title={ __( 'Recurring', 'newspack-plugin' ) } noMargin />
@@ -802,20 +807,33 @@ export default function PersonProfile() {
 				</Row>
 			) }
 
-			{ shouldShowPaymentMethods( subscriber ) && (
+			{ showPaymentMethods && (
 				<Row
 					title={ __( 'Payment methods', 'newspack-plugin' ) }
 					description={ __(
 						'The cards on file for this reader. Each subscription charges the card set on it; the default applies to new purchases.',
 						'newspack-plugin'
 					) }
-					showDivider={ false }
+					showDivider={ hasIntegrations }
 				>
 					<PaymentMethodsList
 						paymentMethods={ subscriber.paymentMethods || [] }
 						onMakeDefault={ makeDefault }
 						focusCardId={ promotedCardId }
 					/>
+				</Row>
+			) }
+
+			{ hasIntegrations && (
+				<Row
+					title={ __( 'Integrations', 'newspack-plugin' ) }
+					description={ __(
+						'The data your integrations have sent to Newspack about this reader. A value removed in the integration can still show here.',
+						'newspack-plugin'
+					) }
+					showDivider={ false }
+				>
+					<IntegrationData integrations={ integrations } />
 				</Row>
 			) }
 

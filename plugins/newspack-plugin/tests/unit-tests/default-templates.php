@@ -136,7 +136,7 @@ class Newspack_Test_Default_Templates extends WP_UnitTestCase {
 	public function test_no_template_set_on_update() {
 		$post_id = self::factory()->post->create( [ 'post_type' => 'post' ] );
 		delete_post_meta( $post_id, '_wp_page_template' );
-		set_theme_mod( 'post_template_default', 'single/large-image' );
+		set_theme_mod( 'post_template_default', 'single/wide-image' );
 		$post = get_post( $post_id );
 		Default_Templates::maybe_set_default_template( $post_id, $post, true );
 		$this->assertSame( '', get_post_meta( $post_id, '_wp_page_template', true ) );

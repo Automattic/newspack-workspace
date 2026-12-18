@@ -13,6 +13,7 @@
 
 use Newspack\CLI\Teams_Migration;
 use Newspack\Group_Subscription;
+use Newspack\Group_Subscription_Settings;
 
 /**
  * Test migrate-teams with teams on dead subscriptions.
@@ -278,6 +279,70 @@ class Test_Migrate_Teams_Ended_Teams extends WP_UnitTestCase {
 		$done_line = end( WP_CLI::$successes );
 		$this->assertStringContainsString( '1 skipped with no access to carry over', $done_line, 'The end-of-run line should count the skipped team.' );
 		$this->assertStringContainsString( '0 had error(s)', $done_line, 'A skipped team is not an error.' );
+	}
+
+	/**
+	 * Put a team's linked subscription on a product with group subscriptions
+	 * enabled, and give the team a title.
+	 *
+	 * @param array      $team      The team, from create_team().
+	 * @param string     $team_name The team's title.
+	 * @param float|null $total     A recurring total to make it a paid subscription.
+	 * @return WC_Subscription
+	 */
+	private function put_on_group_product( array $team, string $team_name, ?float $total = null ) {
+		$group_product = wc_create_mock_product(
+			[
+				'id'   => 7301,
+				'name' => 'Business plan',
+				'type' => 'subscription',
+				'meta' => [ Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled' => 'yes' ],
+			]
+		);
+		$linked_subscription = wcs_get_subscription( $team['subscription_id'] );
+		$linked_subscription->add_product( $group_product );
+		if ( null !== $total ) {
+			$linked_subscription->set_total( $total );
+		}
+		$linked_subscription->save();
+		wp_update_post(
+			[
+				'ID'         => $team['team_id'],
+				'post_title' => $team_name,
+			]
+		);
+		return $linked_subscription;
+	}
+
+	/**
+	 * A skipped team's linked subscription on a group product still lists in
+	 * the members export, so a live run gives it the team's name; without one
+	 * the export shows an empty Group Name. That holds for a team with nobody
+	 * holding access and for one whose paid subscription is in payment
+	 * recovery. A dry run writes nothing, a name the subscription already has
+	 * is kept, and a subscription that is not a group gets no name.
+	 */
+	public function test_skipped_team_names_its_linked_group_subscription() {
+		$ended_team      = $this->create_team( 'cancelled', 'wcm-expired' );
+		$recovering_team = $this->create_team( 'on-hold', 'wcm-paused' );
+		$named_team      = $this->create_team( 'expired', 'wcm-expired' );
+		$non_group_team  = $this->create_team( 'cancelled', 'wcm-expired' );
+		$this->put_on_group_product( $ended_team, 'Metro Desk' );
+		$this->put_on_group_product( $recovering_team, 'Harbour Desk', 10.0 );
+		$this->put_on_group_product( $named_team, 'Night Desk' )
+			->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', 'Name set by the publisher' );
+		wcs_get_subscription( $named_team['subscription_id'] )->save();
+		$group_name_of = fn( array $team ) => wcs_get_subscription( $team['subscription_id'] )->get_meta( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name' );
+
+		$this->migrate();
+		$this->assertSame( '', $group_name_of( $ended_team ), 'A dry run should not name the subscription.' );
+
+		$this->migrate( [ 'live' => true ] );
+		$this->assertSame( 'SKIPPED', $this->summary_sub_for( $ended_team['team_id'] ), 'The team should still be skipped.' );
+		$this->assertSame( 'Metro Desk', $group_name_of( $ended_team ), 'A team nobody has access through should name its subscription.' );
+		$this->assertSame( 'Harbour Desk', $group_name_of( $recovering_team ), 'A team in payment recovery should name its subscription.' );
+		$this->assertSame( 'Name set by the publisher', $group_name_of( $named_team ), 'A name the subscription already has should be kept.' );
+		$this->assertSame( '', $group_name_of( $non_group_team ), 'A subscription that is not a group should get no name.' );
 	}
 
 	/**

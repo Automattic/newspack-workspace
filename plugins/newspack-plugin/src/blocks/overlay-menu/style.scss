@@ -98,6 +98,8 @@
 
 	// Full-screen panel fades in without a directional slide.
 	&--full-screen {
+		--wp--style--global--content-size: var( --wp--custom--width--xx-large, 1216px );
+
 		left: 0;
 		max-width: 100%;
 		opacity: 0;
@@ -158,9 +160,10 @@
 
 	// ─── Panel width ──────────────────────────────────────────────────────────
 	// Sets the panel to a specific width; the 90vw cap on --left/--right takes over on narrow screens.
-	// Each size adds horizontal padding to the content-size variable so the inner content area matches.
 
 	@mixin panel-width( $var, $fallback ) {
+		--wp--style--global--content-size: var( #{$var}, #{$fallback} );
+
 		width: calc( var( --wp--preset--spacing--30, 1rem ) + var( #{$var}, #{$fallback} ) + var( --wp--preset--spacing--30, 1rem ) );
 
 		@media ( min-width: breakpoints.$tablet_width ) {
@@ -168,12 +171,12 @@
 		}
 	}
 
-	&--width--x-small { @include panel-width( --wp--custom--width--x-small, 300px ); }
-	&--width--small   { @include panel-width( --wp--custom--width--small, 410px ); }
-	// Medium intentionally maps to the theme's content size (from theme.json), not the --wp--custom--width-- family used by the other sizes.
-	&--width--medium  { @include panel-width( --wp--style--global--content-size, 632px ); }
-	&--width--large   { @include panel-width( --wp--custom--width--large, 964px ); }
-	&--width--x-large { @include panel-width( --wp--custom--width--x-large, 1296px ); }
+	&--width--x-small { @include panel-width( --wp--custom--width--x-small, 280px ); }
+	&--width--small   { @include panel-width( --wp--custom--width--small, 384px ); }
+	&--width--medium  { @include panel-width( --wp--custom--width--medium, 592px ); }
+	&--width--large   { @include panel-width( --wp--custom--width--large, 800px ); }
+	&--width--x-large { @include panel-width( --wp--custom--width--x-large, 904px ); }
+	&--width--xx-large { @include panel-width( --wp--custom--width--xx-large, 1216px ); }
 }
 
 // ─── Scrim ────────────────────────────────────────────────────────────────────

@@ -96,8 +96,9 @@ class Blocks {
 	 *
 	 * A trimmed copy of `Newspack::asset_version()` in newspack-plugin, without
 	 * its cache reset or logging. This plugin must work without newspack-plugin,
-	 * so it can't call that one. newspack-ads, newspack-blocks, newspack-listings
-	 * and newspack-newsletters each carry this copy; a change to the name check
+	 * so it can't call that one. newspack-ads, newspack-content-blocks,
+	 * newspack-listings, newspack-newsletters and newspack-plugin's
+	 * Newspack_Blocks class each carry this copy; a change to the name check
 	 * belongs in all of them and in the original.
 	 *
 	 * @param string $name Asset path relative to `dist/`, without the extension.
@@ -1506,16 +1507,29 @@ class Blocks {
 	 * @param int  $attachment_id Attachment ID of the image.
 	 * @param bool $include_caption Whether to include the caption.
 	 * @param bool $include_credit Whether to include the credit.
+	 * @param int  $post_id ID of the post the image is featured on, if any.
 	 *
 	 * @return string
 	 */
-	public static function get_image_caption( $attachment_id = null, $include_caption = true, $include_credit = false ) {
+	public static function get_image_caption( $attachment_id = null, $include_caption = true, $include_credit = false, $post_id = null ) {
 		if ( ! $attachment_id || ( ! $include_caption && ! $include_credit ) ) {
 			return '';
 		}
 
-		$caption = $include_caption ? wp_get_attachment_caption( $attachment_id ) : '';
-		$credit  = '';
+		$caption = '';
+		if ( $include_caption ) {
+			// A post's own featured image caption replaces the Media Library caption. Its
+			// "Include image credit" toggle is not applied: the block's credit setting decides.
+			// Filtered here because the editor preview prints this value as HTML, and under a
+			// theme that doesn't register the field, nothing filters it when it is saved.
+			if ( $post_id && get_post_meta( $post_id, 'newspack_post_featured_image_caption_enabled', true ) ) {
+				$caption = trim( wp_kses_post( (string) get_post_meta( $post_id, 'newspack_post_featured_image_caption', true ) ) );
+			}
+			if ( '' === $caption ) {
+				$caption = wp_get_attachment_caption( $attachment_id );
+			}
+		}
+		$credit = '';
 
 		if ( $include_credit && method_exists( 'Newspack\Newspack_Image_Credits', 'get_media_credit_string' ) ) {
 			$credit = \Newspack\Newspack_Image_Credits::get_media_credit_string( $attachment_id );
@@ -1577,7 +1591,7 @@ class Blocks {
 	 * Get the guest author linked to a WP user account (Co-Authors Plus).
 	 *
 	 * Same lookup as `WP_REST_Newspack_Authors_Controller::get_linked_guest_author()` in
-	 * newspack-blocks, duplicated so this plugin doesn't depend on it. Also used by the
+	 * newspack-plugin, duplicated so this plugin doesn't depend on it. Also used by the
 	 * authors REST endpoint.
 	 *
 	 * @param string $user_login The user's login.

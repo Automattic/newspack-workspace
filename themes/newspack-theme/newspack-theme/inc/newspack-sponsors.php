@@ -220,7 +220,7 @@ if ( ! function_exists( 'newspack_sponsor_byline' ) ) :
 
 					echo '<span class="author">';
 					if ( '' !== $sponsor['sponsor_url'] ) {
-						echo '<a target="_blank" href="' . esc_url( $sponsor['sponsor_url'] ) . '">';
+						echo '<a target="_blank" rel="sponsored nofollow" href="' . esc_url( $sponsor['sponsor_url'] ) . '">';
 					}
 					echo esc_html( $sponsor['sponsor_name'] );
 					if ( '' !== $sponsor['sponsor_url'] ) {
@@ -308,7 +308,7 @@ if ( ! function_exists( 'newspack_sponsor_logo_list' ) ) :
 			foreach ( $sponsors as $sponsor ) {
 				if ( ! empty( $sponsor['sponsor_logo'] ) ) :
 					if ( '' !== $sponsor['sponsor_url'] ) {
-						echo '<a href="' . esc_url( $sponsor['sponsor_url'] ) . '" target="_blank">';
+						echo '<a href="' . esc_url( $sponsor['sponsor_url'] ) . '" target="_blank" rel="sponsored nofollow">';
 					}
 					?>
 							<img src="<?php echo esc_url( $sponsor['sponsor_logo']['src'] ); ?>" width="<?php echo esc_attr( $sponsor['sponsor_logo']['img_width'] ); ?>" height="<?php echo esc_attr( $sponsor['sponsor_logo']['img_height'] ); ?>">
@@ -353,7 +353,7 @@ if ( ! function_exists( 'newspack_sponsor_footer_bio' ) ) :
 							if ( ! empty( $sponsor['sponsor_logo'] ) ) {
 								echo '<figure class="avatar">';
 								if ( '' !== $sponsor['sponsor_url'] ) {
-									echo '<a href="' . esc_url( $sponsor['sponsor_url'] ) . '" target="_blank">';
+									echo '<a href="' . esc_url( $sponsor['sponsor_url'] ) . '" target="_blank" rel="sponsored nofollow">';
 								}
 								echo '<img src="' . esc_url( $sponsor['sponsor_logo']['src'] ) . '" width="' . esc_attr( $sponsor['sponsor_logo']['img_width'] ) . '" height="' . esc_attr( $sponsor['sponsor_logo']['img_height'] ) . '">';
 								if ( '' !== $sponsor['sponsor_url'] ) {
@@ -368,7 +368,7 @@ if ( ! function_exists( 'newspack_sponsor_footer_bio' ) ) :
 									<h2 class="accent-header">
 										<?php
 										if ( '' !== $sponsor['sponsor_url'] ) {
-											echo '<a target="_blank" href="' . esc_url( $sponsor['sponsor_url'] ) . '">';
+											echo '<a target="_blank" rel="sponsored nofollow" href="' . esc_url( $sponsor['sponsor_url'] ) . '">';
 										}
 										echo esc_html( $sponsor['sponsor_byline'] ) . ' ';
 										echo esc_html( $sponsor['sponsor_name'] );
@@ -382,7 +382,7 @@ if ( ! function_exists( 'newspack_sponsor_footer_bio' ) ) :
 								<?php echo wp_kses_post( $sponsor['sponsor_blurb'] ); ?>
 
 								<?php if ( '' !== $sponsor['sponsor_url'] ) : ?>
-									<a class="author-link" target="_blank" href="<?php echo esc_url( $sponsor['sponsor_url'] ); ?>">
+									<a class="author-link" target="_blank" rel="sponsored nofollow" href="<?php echo esc_url( $sponsor['sponsor_url'] ); ?>">
 										<?php
 											printf(
 												/* translators: %s is the post's sponsor's name. */
@@ -426,7 +426,7 @@ function newspack_sponsor_archive_description( $sponsors = null, $id = null, $sc
 					<?php
 					if ( ! empty( $sponsor['sponsor_logo'] ) ) :
 						if ( '' !== $sponsor['sponsor_url'] ) {
-							echo '<a href="' . esc_url( $sponsor['sponsor_url'] ) . '" target="_blank">';
+							echo '<a href="' . esc_url( $sponsor['sponsor_url'] ) . '" target="_blank" rel="sponsored nofollow">';
 						}
 						echo '<img src="' . esc_url( $sponsor['sponsor_logo']['src'] ) . '" width="' . esc_attr( $sponsor['sponsor_logo']['img_width'] ) . '" height="' . esc_attr( $sponsor['sponsor_logo']['img_height'] ) . '" alt="' . esc_attr( $sponsor['sponsor_name'] ) . '">';
 						if ( '' !== $sponsor['sponsor_url'] ) {
@@ -440,7 +440,7 @@ function newspack_sponsor_archive_description( $sponsors = null, $id = null, $sc
 							<?php echo esc_html( $sponsor['sponsor_byline'] ); ?>
 							<span class="author">
 								<?php if ( '' !== $sponsor['sponsor_url'] ) : ?>
-									<a target="_blank" href="<?php echo esc_url( $sponsor['sponsor_url'] ); ?>">
+									<a target="_blank" rel="sponsored nofollow" href="<?php echo esc_url( $sponsor['sponsor_url'] ); ?>">
 								<?php endif; ?>
 									<?php echo esc_html( $sponsor['sponsor_name'] ); ?>
 								<?php if ( '' !== $sponsor['sponsor_url'] ) : ?>
@@ -537,7 +537,7 @@ function newspack_sponsors_get_underwriter_content( $sponsor, $style = 'standard
 		?>
 		<div class="sponsor-uw-info__simple">
 			<?php if ( ! empty( $sponsor['sponsor_url'] ) ) : ?>
-				<a href="<?php echo esc_url( $sponsor['sponsor_url'] ); ?>" target="_blank">
+				<a href="<?php echo esc_url( $sponsor['sponsor_url'] ); ?>" target="_blank" rel="sponsored nofollow">
 			<?php endif; ?>
 				<em><?php echo wp_kses_post( $sponsor['sponsor_blurb'] ); ?></em>
 			<?php if ( ! empty( $sponsor['sponsor_url'] ) ) : ?>
@@ -550,7 +550,7 @@ function newspack_sponsors_get_underwriter_content( $sponsor, $style = 'standard
 				<?php if ( ! empty( $sponsor['sponsor_logo'] ) ) : ?>
 					<?php
 					if ( '' !== $sponsor['sponsor_url'] ) {
-						echo '<a href="' . esc_url( $sponsor['sponsor_url'] ) . '" target="_blank">';
+						echo '<a href="' . esc_url( $sponsor['sponsor_url'] ) . '" target="_blank" rel="sponsored nofollow">';
 					}
 					echo '<img src="' . esc_url( $sponsor['sponsor_logo']['src'] ) . '" width="' . esc_attr( $sponsor['sponsor_logo']['img_width'] ) . '" height="' . esc_attr( $sponsor['sponsor_logo']['img_height'] ) . '" alt="' . esc_attr( $sponsor['sponsor_name'] ) . '">';
 					if ( '' !== $sponsor['sponsor_url'] ) {

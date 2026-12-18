@@ -174,6 +174,13 @@ class My_Account_UI_V1_Passwords {
 			return;
 		}
 
+		// Only the reader's own emailed reset link proves they control the address, so a change
+		// from Account settings doesn't verify it.
+		if ( ! self::is_reset_flow() ) {
+			\remove_action( 'password_reset', [ Reader_Activation::class, 'set_reader_verified' ] );
+			\remove_action( 'password_reset', [ 'Newspack_Newsletters_Subscription', 'set_current_user_email_verified' ] );
+		}
+
 		// Generate a password reset key.
 		$key   = \get_password_reset_key( $user );
 		$login = $user->data->user_login;
@@ -672,7 +679,7 @@ class My_Account_UI_V1_Passwords {
 		Newspack_UI::generate_modal(
 			[
 				'id'         => 'reset-password-modal',
-				'title'      => Reader_Activation::is_reader_without_password( $user ) ? __( 'Set password', 'newspack-plugin' ) : __( 'Reset password', 'newspack-plugin' ),
+				'title'      => Reader_Activation::is_reader_without_password( $user ) ? __( 'Add a password', 'newspack-plugin' ) : __( 'Reset password', 'newspack-plugin' ),
 				'content'    => $content,
 				'size'       => 'small',
 				'form'       => 'POST',
