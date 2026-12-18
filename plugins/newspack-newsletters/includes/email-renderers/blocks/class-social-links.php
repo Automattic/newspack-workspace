@@ -31,6 +31,9 @@ defined( 'ABSPATH' ) || exit;
 class Social_Links extends Package_Social_Links {
 
 	/**
+	 * Untyped on purpose: a typed class constant is PHP 8.3 syntax, and this plugin declares
+	 * `Requires PHP: 8.1`, where the file would not parse at all.
+	 *
 	 * Horizontal margin, in pixels, applied to each side of an icon pill, so adjacent icons
 	 * sit 12px apart: this margin on each of the two facing sides. The first and last pill
 	 * carry it on their outer side as well, which sets the row this far in from the content
@@ -41,7 +44,7 @@ class Social_Links extends Package_Social_Links {
 	 * have to be parsed back to be doubled, and `(int) '0.5rem'` is 0, which would write
 	 * `padding-left: 0px;` into the Outlook cell with nothing to catch it.
 	 */
-	private const int ICON_SIDE_MARGIN_PX = 6;
+	private const ICON_SIDE_MARGIN_PX = 6;
 
 	/**
 	 * Pattern matching the Outlook-only table cell the package puts the gap on, written as
@@ -60,7 +63,7 @@ class Social_Links extends Package_Social_Links {
 	 * Couples to package-internal markup; `test_social_links_outlook_gap_matches_the_margins`
 	 * pins it and fails loudly if the markup changes.
 	 */
-	private const string OUTLOOK_GAP_PATTERN = '/(<!--\[if mso \| IE\]><td\b[^>]*?)padding-(left|right):\s*\d+px;([^>]*><!\[endif\]-->)/';
+	private const OUTLOOK_GAP_PATTERN = '/(<!--\[if mso \| IE\]><td\b[^>]*?)padding-(left|right):\s*\d+px;([^>]*><!\[endif\]-->)/';
 
 	/**
 	 * Pattern identifying an icon pill by the style marker the package gives it,
@@ -73,7 +76,7 @@ class Social_Links extends Package_Social_Links {
 	 * Couples to package-internal markup; `test_social_links_icons_are_spaced`
 	 * pins it and fails loudly if the marker changes.
 	 */
-	const PILL_STYLE_PATTERN = '/display:\s*inline-table;\s*float:\s*none;/';
+	private const PILL_STYLE_PATTERN = '/display:\s*inline-table;\s*float:\s*none;/';
 
 	/**
 	 * Pattern matching an icon pill's style marker together with the package's own gap
@@ -92,19 +95,19 @@ class Social_Links extends Package_Social_Links {
 	 * Couples to package-internal markup; `test_social_links_icons_are_spaced`
 	 * pins it and fails loudly if the markup changes.
 	 */
-	private const string PILL_MARGIN_PATTERN = '/(display:\s*inline-table;\s*float:\s*none;)(?:\s*margin-(?:left|right):\s*\d+px;)?/';
+	private const PILL_MARGIN_PATTERN = '/(display:\s*inline-table;\s*float:\s*none;)(?:\s*margin-(?:left|right):\s*\d+px;)?/';
 
 	/**
 	 * Pattern matching a package icon URL, capturing the service and the variant.
 	 */
-	const ICON_URL_PATTERN = '#/icons/([a-z0-9-]+)/\1-(white|brand)\.png#';
+	private const ICON_URL_PATTERN = '#/icons/([a-z0-9-]+)/\1-(white|brand)\.png#';
 
 	/**
 	 * Newspack's social-links style variants (registered in the editor), mapped to the
 	 * pill background and the icon color they use there. `transparent` removes the
 	 * background; `brand` (default style) uses the service's brand color.
 	 */
-	const STYLE_VARIANTS = [
+	private const STYLE_VARIANTS = [
 		'is-style-filled-black'        => [ 'transparent', 'black' ],
 		'is-style-filled-white'        => [ 'transparent', 'white' ],
 		'is-style-circle-black'        => [ '#000000', 'white' ],

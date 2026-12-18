@@ -111,14 +111,14 @@ class Test_Social_Links extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A right-to-left newsletter carries the gap on the right, on both surfaces.
+	 * A right-to-left newsletter carries the Outlook gap on the right.
 	 *
 	 * The package picks the side from the rendering context, so it writes its own gap on the
 	 * right. The pill gets our margin on both sides whichever direction it is, and the Outlook
 	 * cell is the side-sensitive half: its replacement carries through the side it matched, and
 	 * a regression that hardcoded `left` there would pass every other test in this file.
 	 */
-	public function test_social_links_gap_follows_the_text_direction() {
+	public function test_social_links_gap_follows_the_text_direction(): void {
 		$to_rtl = static function (): string {
 			return 'he_IL';
 		};
@@ -141,7 +141,9 @@ class Test_Social_Links extends WP_UnitTestCase {
 			$html,
 			'The Outlook gap cell carries 12px on the right: ' . $html
 		);
-		foreach ( $this->pill_styles( $html ) as $index => $pill ) {
+		$pills = $this->pill_styles( $html );
+		$this->assertCount( 2, $pills, 'Both pills still carry the package marker: ' . $html );
+		foreach ( $pills as $index => $pill ) {
 			$this->assertPackageMarginIsGone( $pill, $index );
 		}
 	}
@@ -154,14 +156,19 @@ class Test_Social_Links extends WP_UnitTestCase {
 	 * rewrite runs on this block's own HTML, and an identical 16px gap cell elsewhere in the
 	 * email, such as the one post columns emit, is left alone by design.
 	 *
+	 * Anchored on the pill marker the class itself keys off, so the region follows the same
+	 * markup the rewrite does. An icon `src` would tie this to one icon style: Newspack's own
+	 * black set is addressed as `assets/black-<service>.png` and carries no `/icons/` segment.
+	 *
 	 * @param string $html Rendered email HTML.
 	 * @return string The region holding the icons.
 	 */
 	private function icons_region( string $html ): string {
-		$first = strpos( $html, '/icons/' );
-		$last  = strrpos( $html, '/icons/' );
-		$this->assertNotFalse( $first, 'No social icons in the rendered email.' );
-		$this->assertGreaterThan( $first, $last, 'Expected more than one social icon.' );
+		preg_match_all( '/display:\s*inline-table;\s*float:\s*none;/', $html, $pills, PREG_OFFSET_CAPTURE );
+		$this->assertGreaterThan( 1, count( $pills[0] ), 'Expected more than one icon pill: ' . $html );
+
+		$first = (int) $pills[0][0][1];
+		$last  = (int) $pills[0][ count( $pills[0] ) - 1 ][1];
 
 		return substr( $html, $first, $last - $first );
 	}
@@ -171,7 +178,7 @@ class Test_Social_Links extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{0:string,1:string}> Markup, and the expected result.
 	 */
-	public function outlook_gap_variants(): array {
+	public static function outlook_gap_variants(): array {
 		$cell = static function ( string $inside ): string {
 			return '<!--[if mso | IE]><td ' . $inside . '><![endif]-->';
 		};
@@ -184,6 +191,7 @@ class Test_Social_Links extends WP_UnitTestCase {
 			'right-to-left'          => [ $cell( 'style="padding-right:16px;"' ), $cell( 'style="padding-right: 12px;"' ) ],
 			'first icon, no gap'     => [ $cell( '' ), $cell( '' ) ],
 			'a cell outside Outlook' => [ '<td style="padding-left:16px;">', '<td style="padding-left:16px;">' ],
+			'two paddings'           => [ $cell( 'style="padding-left:16px;padding-top:4px;"' ), $cell( 'style="padding-left: 12px;padding-top:4px;"' ) ],
 		];
 	}
 
@@ -198,7 +206,7 @@ class Test_Social_Links extends WP_UnitTestCase {
 	 * @param string $markup   A gap cell as the package could write it.
 	 * @param string $expected What the rewrite should make of it.
 	 */
-	public function test_the_outlook_rewrite_tolerates_markup_variants( string $markup, string $expected ) {
+	public function test_the_outlook_rewrite_tolerates_markup_variants( string $markup, string $expected ): void {
 		$this->assertSame( $expected, Social_Links::space_icons_for_outlook( $markup ) );
 	}
 
