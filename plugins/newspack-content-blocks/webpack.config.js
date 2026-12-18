@@ -20,6 +20,7 @@ const webpackConfig = getBaseWebpackConfig( {
 		],
 		'homepage-articles/view': path.join( srcDir, 'blocks', 'homepage-articles', 'view' ),
 		'carousel/view': path.join( srcDir, 'blocks', 'carousel', 'view' ),
+		'content-loop/view': path.join( srcDir, 'blocks', 'content-loop', 'view' ),
 	},
 } );
 

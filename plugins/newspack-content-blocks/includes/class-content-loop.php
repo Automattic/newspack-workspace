@@ -19,6 +19,8 @@ final class Content_Loop {
 
 	const LOOP_POST_IDS_CONTEXT = 'newspack-blocks/loopPostIds';
 
+	const REST_ROUTE = 'newspack-content-blocks/v1/content-loop';
+
 	/**
 	 * Add hooks.
 	 */
@@ -156,11 +158,13 @@ final class Content_Loop {
 		}
 
 		$is_contextual = Contextual_Query::is_contextual( $attributes );
+		$paging        = null;
 		if ( $is_contextual ) {
 			$attributes = Contextual_Query::with_stack_order( $attributes );
-			Contextual_Query::get_block_paging( $attributes );
+			$paging     = Contextual_Query::get_block_paging( $attributes );
 		}
-		$query = new \WP_Query( Blocks::build_articles_query( $attributes, self::PARENT_BLOCK ) );
+		$query_args = Blocks::build_articles_query( $attributes, self::PARENT_BLOCK );
+		$query      = new \WP_Query( $query_args );
 		if ( $is_contextual ) {
 			Contextual_Query::mark_rendered( $attributes );
 		}
@@ -197,36 +201,89 @@ final class Content_Loop {
 			$items .= ( new \WP_Block( $inner_block, $context ) )->render();
 		}
 
+		$next_url = self::get_load_more_url( $attributes, $query, $query_args, $paging );
+		$button   = '';
+		if ( $next_url ) {
+			$button = sprintf(
+				'<button type="button" class="wp-block-button__link" data-next="%1$s"%2$s><span class="label">%3$s</span><span class="loading"></span></button><p class="error">%4$s</p>',
+				esc_url( $next_url ),
+				empty( $attributes['infiniteScroll'] ) ? '' : ' data-infinite-scroll="true"',
+				esc_html( ! empty( $attributes['moreButtonText'] ) ? $attributes['moreButtonText'] : __( 'Load more posts', 'newspack-content-blocks' ) ),
+				esc_html__( "Couldn't load more. Try again.", 'newspack-content-blocks' )
+			);
+			Blocks::enqueue_view_assets( 'content-loop', 'defer' );
+		}
+
 		return sprintf(
-			'<div %1$s><div data-posts data-current-post-id="%2$d">%3$s</div></div>',
-			get_block_wrapper_attributes(),
+			'<div %1$s><div data-posts data-current-post-id="%2$d">%3$s</div>%4$s</div>',
+			get_block_wrapper_attributes( $button ? [ 'class' => 'has-more-button' ] : [] ),
 			is_singular() ? get_the_ID() : 0,
-			$items
+			$items,
+			$button
 		);
 	}
 
 	/**
-	 * Render the item template block once per post, with each post's ID and type
-	 * as block context, the way core's Post Template does.
+	 * URL of the block's first Load more request, or '' when it has no more posts
+	 * to load. It names the block and where it lives, never its settings: the
+	 * route reads those from saved content.
 	 *
-	 * @param array     $attributes Block attributes.
-	 * @param string    $content    Saved inner content, unused.
-	 * @param \WP_Block $block      Block instance.
+	 * @param array      $attributes Block attributes, with the stack order applied.
+	 * @param \WP_Query  $query      The block's query.
+	 * @param array      $query_args Arguments of the block's query.
+	 * @param array|null $paging     Contextual paging of the block, if contextual.
 	 * @return string
 	 */
-	public static function render_item( $attributes, $content, $block ) { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
-		$post_ids = $block->context[ self::LOOP_POST_IDS_CONTEXT ] ?? [];
-		if ( ! self::is_enabled() || empty( $post_ids ) || ! is_array( $post_ids ) ) {
+	private static function get_load_more_url( array $attributes, \WP_Query $query, array $query_args, ?array $paging ) {
+		if ( empty( $attributes['moreButton'] ) || empty( $attributes['loopId'] ) || ! is_string( $attributes['loopId'] ) || -1 === (int) get_option( 'blog_public' ) ) {
+			return '';
+		}
+		global $_wp_current_template_id;
+		$params = [
+			'loop_id'  => $attributes['loopId'],
+			'post_id'  => is_singular() ? (int) get_queried_object_id() : 0,
+			'template' => is_string( $_wp_current_template_id ) ? $_wp_current_template_id : '',
+		];
+
+		if ( null !== $paging ) {
+			// The template's Pagination block pages contextual blocks, so a Load more button would repeat the next page's posts.
+			if ( ! is_singular() && Contextual_Query::template_has_pagination() ) {
+				return '';
+			}
+			$offset      = (int) ( $query_args['offset'] ?? 0 );
+			$deduplicate = Blocks::should_deduplicate_block( $attributes );
+			if ( (int) $query->found_posts <= max( $offset + $query->post_count, $paging['page_end'] ) ) {
+				return '';
+			}
+			$params['contextualQuery'] = Contextual_Query::get_request_context();
+			if ( $deduplicate && is_singular() ) {
+				global $newspack_blocks_all_specific_posts_ids;
+				$params['contextualQuery']['skip_ids'] = array_values( array_map( 'intval', (array) $newspack_blocks_all_specific_posts_ids ) );
+			}
+			$params['contextualOffset'] = $deduplicate ? $paging['page_start'] : $offset;
+		} elseif ( $query->max_num_pages < 2 ) {
 			return '';
 		}
 
-		$template = $block->parsed_block;
+		return add_query_arg( map_deep( $params, 'rawurlencode' ), rest_url( self::REST_ROUTE ) );
+	}
 
-		// A name with no block type renders no block supports for the copies.
+	/**
+	 * Render the item template once per post, each in an article carrying the
+	 * post ID. Shared by the page and the Load more route, so both print the
+	 * same markup.
+	 *
+	 * @param int[] $post_ids   Post IDs.
+	 * @param array $item_block Parsed item template block.
+	 * @return string
+	 */
+	public static function render_items( array $post_ids, array $item_block ) {
+		$template              = $item_block;
 		$template['blockName'] = 'core/null';
+		$inner_blocks          = $template['innerBlocks'] ?? [];
 
 		// Only the child blocks repeat per post, never markup saved between them.
-		$template['innerContent'] = array_fill( 0, count( $template['innerBlocks'] ), null );
+		$template['innerContent'] = array_fill( 0, count( $inner_blocks ), null );
 
 		$previous_post = $GLOBALS['post'] ?? null;
 		$items         = '';
@@ -261,6 +318,54 @@ final class Content_Loop {
 		if ( $previous_post ) {
 			setup_postdata( $previous_post );
 		}
+		return $items;
+	}
+
+	/**
+	 * Find a v2 block by its loop ID in parsed blocks, following template parts,
+	 * synced patterns and patterns.
+	 *
+	 * @param array  $blocks  Parsed blocks.
+	 * @param string $loop_id Loop ID.
+	 * @param int    $depth   Nesting depth of referenced content.
+	 * @return array|null Parsed block.
+	 */
+	public static function find_block( array $blocks, string $loop_id, int $depth = 0 ) {
+		if ( '' === $loop_id || $depth > 10 ) {
+			return null;
+		}
+		foreach ( $blocks as $block ) {
+			if ( self::PARENT_BLOCK === $block['blockName'] && ( $block['attrs']['loopId'] ?? '' ) === $loop_id ) {
+				return $block;
+			}
+			$referenced = Contextual_Query::get_referenced_content( $block );
+			$found      = '' === $referenced ? null : self::find_block( parse_blocks( $referenced ), $loop_id, $depth + 1 );
+			if ( ! $found && ! empty( $block['innerBlocks'] ) ) {
+				$found = self::find_block( $block['innerBlocks'], $loop_id, $depth );
+			}
+			if ( $found ) {
+				return $found;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Render the item template block once per post, with each post's ID and type
+	 * as block context, the way core's Post Template does.
+	 *
+	 * @param array     $attributes Block attributes.
+	 * @param string    $content    Saved inner content, unused.
+	 * @param \WP_Block $block      Block instance.
+	 * @return string
+	 */
+	public static function render_item( $attributes, $content, $block ) { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
+		$post_ids = $block->context[ self::LOOP_POST_IDS_CONTEXT ] ?? [];
+		if ( ! self::is_enabled() || empty( $post_ids ) || ! is_array( $post_ids ) ) {
+			return '';
+		}
+
+		$items = self::render_items( $post_ids, $block->parsed_block );
 
 		return sprintf( '<div %1$s>%2$s</div>', get_block_wrapper_attributes(), $items );
 	}

@@ -1,0 +1,381 @@
+<?php // phpcs:ignore WordPress.Files.FileName.InvalidClassFileName
+/**
+ * Class ContentLoopV2RestTest
+ *
+ * @package Newspack_Content_Blocks
+ */
+
+use Newspack_Content_Blocks\Contextual_Query;
+
+/**
+ * Load More of Content Loop v2. Every test turns the flag on, so each runs in
+ * its own process.
+ *
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
+ */
+class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
+
+	const ROUTE = '/newspack-content-blocks/v1/content-loop';
+
+	public function set_up() { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
+		parent::set_up();
+		if ( ! defined( 'NEWSPACK_CONTENT_LOOP_V2' ) ) {
+			define( 'NEWSPACK_CONTENT_LOOP_V2', true ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing
+		}
+		$GLOBALS['coauthors_plus'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		self::reset_state();
+	}
+
+	public function tear_down() { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
+		self::reset_state();
+		unset( $GLOBALS['_wp_current_template_content'], $GLOBALS['_wp_current_template_id'] );
+		wp_reset_postdata();
+		parent::tear_down();
+	}
+
+	/**
+	 * Clear request-scoped state.
+	 */
+	private static function reset_state() {
+		unset( $GLOBALS['newspack_blocks_post_id'], $GLOBALS['newspack_blocks_all_specific_posts_ids'] );
+		Contextual_Query::reset();
+	}
+
+	/**
+	 * Published posts, newest first.
+	 *
+	 * @param int   $count Number of posts.
+	 * @param array $args  Extra post arguments.
+	 * @return int[]
+	 */
+	private static function create_posts( $count, $args = [] ) {
+		$ids = [];
+		for ( $i = 1; $i <= $count; $i++ ) {
+			$ids[] = self::factory()->post->create(
+				array_merge(
+					[
+						'post_status' => 'publish',
+						'post_title'  => "Loop post $i",
+						'post_date'   => gmdate( 'Y-m-d H:i:s', strtotime( '2026-01-01' ) - $i * HOUR_IN_SECONDS ),
+					],
+					$args
+				)
+			);
+		}
+		return $ids;
+	}
+
+	/**
+	 * Markup of a v2 block.
+	 *
+	 * @param array  $attrs      Attributes.
+	 * @param string $item_inner Inner markup of the item template.
+	 * @return string
+	 */
+	private static function loop_markup( $attrs = [], $item_inner = '<!-- wp:post-title /--><!-- wp:post-date /-->' ) {
+		$json = wp_json_encode(
+			array_merge(
+				[
+					'loopId'      => 'zz-loop-a',
+					'postsToShow' => 3,
+					'moreButton'  => true,
+				],
+				$attrs
+			)
+		);
+		return "<!-- wp:newspack-blocks/content-loop $json --><!-- wp:newspack-blocks/content-loop-item -->$item_inner<!-- /wp:newspack-blocks/content-loop-item --><!-- /wp:newspack-blocks/content-loop -->";
+	}
+
+	/**
+	 * A published page holding the given content.
+	 *
+	 * @param string $content Page content.
+	 * @param string $status  Post status.
+	 * @return int
+	 */
+	private static function create_page( $content, $status = 'publish' ) {
+		return self::factory()->post->create(
+			[
+				'post_type'    => 'page',
+				'post_status'  => $status,
+				'post_title'   => 'ZZ page',
+				'post_content' => $content,
+			]
+		);
+	}
+
+	/**
+	 * Ask the route for more posts.
+	 *
+	 * @param array $params Query parameters.
+	 * @return WP_REST_Response
+	 */
+	private static function load_more( $params ) {
+		$request = new WP_REST_Request( 'GET', self::ROUTE );
+		$request->set_query_params( array_merge( [ 'loop_id' => 'zz-loop-a' ], $params ) );
+		return rest_do_request( $request );
+	}
+
+	/**
+	 * Post IDs in the order the markup lists them.
+	 *
+	 * @param string $html Markup.
+	 * @return int[]
+	 */
+	private static function article_ids( $html ) {
+		preg_match_all( '/<article[^>]*data-post-id="(\d+)"/', $html, $matches );
+		return array_map( 'intval', $matches[1] );
+	}
+
+	/**
+	 * Each article element of the markup.
+	 *
+	 * @param string $html Markup.
+	 * @return string[]
+	 */
+	private static function articles( $html ) {
+		preg_match_all( '#<article.*?</article>#s', $html, $matches );
+		return $matches[0];
+	}
+
+	/**
+	 * The page renders its v2 block with a Load more button that names the block,
+	 * not its settings.
+	 */
+	public function test_front_end_renders_load_more_button() {
+		self::create_posts( 5 );
+		$page_id = self::create_page( self::loop_markup() );
+		$this->go_to( get_permalink( $page_id ) );
+
+		$html = do_blocks( get_post( $page_id )->post_content );
+
+		$this->assertMatchesRegularExpression( '#<button[^>]*data-next="[^"]*content-loop[^"]*loop_id=zz-loop-a#', $html );
+		$this->assertStringContainsString( 'post_id=' . $page_id, $html );
+		$this->assertStringNotContainsString( 'postsToShow', $html );
+		$this->assertStringContainsString( 'has-more-button', $html );
+	}
+
+	/**
+	 * A block saved before it had a loop ID has no Load more button.
+	 */
+	public function test_no_load_more_button_without_loop_id() {
+		self::create_posts( 5 );
+		$page_id = self::create_page( self::loop_markup( [ 'loopId' => '' ] ) );
+		$this->go_to( get_permalink( $page_id ) );
+
+		$this->assertStringNotContainsString( 'data-next', do_blocks( get_post( $page_id )->post_content ) );
+	}
+
+	/**
+	 * Items the route renders match the items of the page.
+	 */
+	public function test_load_more_html_matches_front_end_item_markup() {
+		$posts   = self::create_posts( 5 );
+		$page_id = self::create_page( self::loop_markup( [ 'postsToShow' => 2 ] ) );
+		$this->go_to( get_permalink( $page_id ) );
+		$front_end = self::articles( do_blocks( get_post( $page_id )->post_content ) );
+		self::reset_state();
+
+		$response = self::load_more(
+			[
+				'post_id'     => $page_id,
+				'shown_count' => 0,
+			]
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( [ $posts[0], $posts[1] ], $response->get_data()['ids'] );
+		$this->assertSame( $front_end, wp_list_pluck( $response->get_data()['items'], 'html' ) );
+	}
+
+	/**
+	 * A loop ID the location doesn't hold is refused.
+	 */
+	public function test_unknown_loop_id_returns_400() {
+		self::create_posts( 2 );
+		$page_id = self::create_page( self::loop_markup() );
+
+		$response = self::load_more(
+			[
+				'loop_id'     => 'zz-loop-missing',
+				'post_id'     => $page_id,
+				'shown_count' => 3,
+			]
+		);
+
+		$this->assertSame( 400, $response->get_status() );
+	}
+
+	/**
+	 * A block in a post the visitor can't read is refused.
+	 */
+	public function test_block_in_unreadable_post_returns_400() {
+		self::create_posts( 2 );
+		$page_id = self::create_page( self::loop_markup(), 'draft' );
+
+		$response = self::load_more(
+			[
+				'post_id'     => $page_id,
+				'shown_count' => 3,
+			]
+		);
+
+		$this->assertSame( 400, $response->get_status() );
+	}
+
+	/**
+	 * Load more continues after the posts the block shows, and stops at the end.
+	 */
+	public function test_load_more_continues_by_shown_count() {
+		$posts   = self::create_posts( 7 );
+		$page_id = self::create_page( self::loop_markup() );
+
+		$second = self::load_more(
+			[
+				'post_id'       => $page_id,
+				'shown_count'   => 3,
+				'last_shown_id' => $posts[2],
+			]
+		)->get_data();
+		$third  = self::load_more(
+			[
+				'post_id'       => $page_id,
+				'shown_count'   => 6,
+				'last_shown_id' => $posts[5],
+			]
+		)->get_data();
+
+		$this->assertSame( array_slice( $posts, 3, 3 ), $second['ids'] );
+		$this->assertStringContainsString( 'loop_id=zz-loop-a', $second['next'] );
+		$this->assertSame( [ $posts[6] ], $third['ids'] );
+		$this->assertSame( '', $third['next'] );
+	}
+
+	/**
+	 * A post published after the page loaded doesn't make Load more repeat one.
+	 */
+	public function test_load_more_does_not_repeat_after_a_new_post_is_published() {
+		$posts   = self::create_posts( 7 );
+		$page_id = self::create_page( self::loop_markup() );
+		self::factory()->post->create(
+			[
+				'post_status' => 'publish',
+				'post_date'   => '2026-01-01 00:30:00',
+			]
+		);
+
+		$ids = self::load_more(
+			[
+				'post_id'       => $page_id,
+				'shown_count'   => 3,
+				'last_shown_id' => $posts[2],
+			]
+		)->get_data()['ids'];
+
+		$this->assertSame( array_slice( $posts, 3, 3 ), $ids );
+	}
+
+	/**
+	 * Posts shown by other blocks are left out.
+	 */
+	public function test_load_more_leaves_out_posts_shown_elsewhere() {
+		$posts   = self::create_posts( 7 );
+		$page_id = self::create_page( self::loop_markup() );
+
+		$ids = self::load_more(
+			[
+				'post_id'       => $page_id,
+				'shown_count'   => 3,
+				'last_shown_id' => $posts[2],
+				'exclude_ids'   => [ $posts[3] ],
+			]
+		)->get_data()['ids'];
+
+		$this->assertSame( array_slice( $posts, 4, 3 ), $ids );
+	}
+
+	/**
+	 * A shown count past the cap is refused.
+	 */
+	public function test_shown_count_above_cap_is_rejected() {
+		$page_id = self::create_page( self::loop_markup() );
+
+		$response = self::load_more(
+			[
+				'post_id'     => $page_id,
+				'shown_count' => Newspack_Content_Blocks\Load_More::MAX_SHOWN_COUNT + 1,
+			]
+		);
+
+		$this->assertSame( 400, $response->get_status() );
+	}
+
+	/**
+	 * A contextual v2 block in a template continues in the order of its stack,
+	 * even when only a block below it puts sticky posts first.
+	 */
+	public function test_contextual_load_more_keeps_stack_order() {
+		switch_theme( 'twentytwentyfive' );
+		add_theme_support( 'block-templates' );
+		$category_id = self::factory()->category->create();
+		$posts       = self::create_posts( 4, [ 'post_category' => [ $category_id ] ] );
+		stick_post( $posts[3] );
+		$template_id = self::factory()->post->create(
+			[
+				'post_type'    => 'wp_template',
+				'post_name'    => 'category',
+				'post_title'   => 'Category',
+				'post_status'  => 'publish',
+				'post_content' => self::loop_markup(
+					[
+						'contextualMode' => true,
+						'postsToShow'    => 1,
+					]
+				) . '<!-- wp:newspack-blocks/homepage-articles {"contextualMode":true,"postsToShow":1,"stickyFirst":true} /-->',
+			]
+		);
+		wp_set_object_terms( $template_id, 'twentytwentyfive', 'wp_theme' );
+
+		$ids = self::load_more(
+			[
+				'template'         => 'twentytwentyfive//category',
+				'shown_count'      => 1,
+				'last_shown_id'    => $posts[3],
+				'contextualOffset' => 0,
+				'contextualQuery'  => [
+					'taxonomy' => 'category',
+					'terms'    => [ $category_id ],
+				],
+			]
+		)->get_data()['ids'];
+		unstick_post( $posts[3] );
+
+		$this->assertSame( [ $posts[0] ], $ids );
+	}
+
+	/**
+	 * A post with no featured image or excerpt still gets its item.
+	 */
+	public function test_empty_post_with_no_image_renders_item() {
+		$post_id = self::factory()->post->create(
+			[
+				'post_status'  => 'publish',
+				'post_title'   => 'Bare post',
+				'post_content' => '',
+				'post_excerpt' => '',
+			]
+		);
+		$page_id = self::create_page( self::loop_markup( [], '<!-- wp:post-featured-image /--><!-- wp:post-title /--><!-- wp:post-excerpt /-->' ) );
+
+		$items = self::load_more(
+			[
+				'post_id'     => $page_id,
+				'shown_count' => 0,
+			]
+		)->get_data()['items'];
+
+		$this->assertSame( [ $post_id ], self::article_ids( $items[0]['html'] ) );
+		$this->assertStringContainsString( 'Bare post', $items[0]['html'] );
+	}
+}

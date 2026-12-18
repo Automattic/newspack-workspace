@@ -1,0 +1,50 @@
+@keyframes newspack-content-loop-loading {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.wp-block-newspack-blocks-content-loop {
+	> button,
+	> .error {
+		display: none;
+	}
+
+	&.has-more-button > button {
+		display: block;
+		margin-top: 1em;
+		position: relative;
+	}
+
+	.loading {
+		display: none;
+	}
+
+	&.is-loading {
+		> button {
+			pointer-events: none;
+		}
+
+		.label {
+			visibility: hidden;
+		}
+
+		.loading {
+			animation: newspack-content-loop-loading 900ms linear infinite;
+			border: 1.5px solid;
+			border-color: currentcolor currentcolor transparent transparent;
+			border-radius: 50%;
+			display: block;
+			height: 18px;
+			left: 50%;
+			margin: -9px 0 0 -9px;
+			position: absolute;
+			top: 50%;
+			width: 18px;
+		}
+	}
+
+	&.is-error > .error {
+		display: block;
+	}
+}

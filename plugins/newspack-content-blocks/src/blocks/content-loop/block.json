@@ -150,6 +150,10 @@
 		"infiniteScroll": {
 			"type": "boolean",
 			"default": false
+		},
+		"loopId": {
+			"type": "string",
+			"default": ""
 		}
 	},
 	"supports": {

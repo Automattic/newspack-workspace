@@ -905,6 +905,17 @@ class Contextual_Query {
 	}
 
 	/**
+	 * Contextual Content Loop blocks of some content, following the template
+	 * parts, synced patterns and patterns it references, in document order.
+	 *
+	 * @param string $content Block markup.
+	 * @return array[] See self::get_template_blocks().
+	 */
+	public static function get_contextual_blocks_in( string $content ): array {
+		return self::scan_blocks( parse_blocks( $content ), Blocks::get_query_block_names() )['blocks'];
+	}
+
+	/**
 	 * Walk blocks, following template parts, synced patterns and patterns, to
 	 * find contextual Content Loop blocks, the posts deduplicating Static
 	 * Content Loop blocks pick, and Pagination blocks outside a Query Loop.
@@ -966,7 +977,7 @@ class Contextual_Query {
 	 * @param array $block Parsed block.
 	 * @return string
 	 */
-	private static function get_referenced_content( array $block ): string {
+	public static function get_referenced_content( array $block ): string {
 		$attrs = $block['attrs'] ?? [];
 		switch ( $block['blockName'] ) {
 			case 'core/template-part':

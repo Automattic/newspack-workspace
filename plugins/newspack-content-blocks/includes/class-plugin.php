@@ -21,16 +21,18 @@ final class Plugin {
 	 * @var array<string, string>
 	 */
 	const FILES = [
-		'Blocks'                   => 'includes/class-blocks.php',
-		'Contextual_Query'         => 'includes/class-contextual-query.php',
-		'API'                      => 'includes/class-api.php',
-		'REST\Articles_Controller' => 'src/blocks/homepage-articles/class-articles-controller.php',
-		'REST\Authors_Controller'  => 'includes/class-authors-controller.php',
-		'Caching'                  => 'includes/class-caching.php',
-		'Patterns'                 => 'includes/class-patterns.php',
-		'Content_Loop'             => 'includes/class-content-loop.php',
-		'Editor'                   => 'includes/class-editor.php',
-		'The_Events_Calendar'      => 'includes/plugins/class-the-events-calendar.php',
+		'Blocks'                       => 'includes/class-blocks.php',
+		'Contextual_Query'             => 'includes/class-contextual-query.php',
+		'API'                          => 'includes/class-api.php',
+		'Load_More'                    => 'includes/class-load-more.php',
+		'REST\Articles_Controller'     => 'src/blocks/homepage-articles/class-articles-controller.php',
+		'REST\Authors_Controller'      => 'includes/class-authors-controller.php',
+		'Caching'                      => 'includes/class-caching.php',
+		'Patterns'                     => 'includes/class-patterns.php',
+		'Content_Loop'                 => 'includes/class-content-loop.php',
+		'REST\Content_Loop_Controller' => 'src/blocks/content-loop/class-content-loop-controller.php',
+		'Editor'                       => 'includes/class-editor.php',
+		'The_Events_Calendar'          => 'includes/plugins/class-the-events-calendar.php',
 	];
 
 	/**

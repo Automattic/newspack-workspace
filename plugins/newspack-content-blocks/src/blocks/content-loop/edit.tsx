@@ -4,8 +4,8 @@
  * WordPress dependencies
  */
 import { __ } from '@wordpress/i18n';
-import { InspectorControls, useBlockProps, useInnerBlocksProps } from '@wordpress/block-editor';
-import { Notice, PanelBody, Spinner, ToggleControl } from '@wordpress/components';
+import { InspectorControls, RichText, store as blockEditorStore, useBlockProps, useInnerBlocksProps } from '@wordpress/block-editor';
+import { Notice, PanelBody, SelectControl, Spinner, ToggleControl } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useEffect, useMemo, useRef } from '@wordpress/element';
 
@@ -14,17 +14,21 @@ import { useEffect, useMemo, useRef } from '@wordpress/element';
  */
 import QueryControls from '../../components/query-controls';
 import { PostTypesPanel, PostStatusesPanel } from '../../components/editor-panels';
-import { getContextualEditorSupport, postsBlockSelector, shouldReflow } from '../homepage-articles/utils';
+import { getContextualEditorSupport, isBlogPrivate, postsBlockSelector, shouldReflow } from '../homepage-articles/utils';
 import { STORE_NAMESPACE } from '../homepage-articles/store';
 import { LoopPostsContext } from './context';
+import { createLoopId, needsNewLoopId } from './loop-id';
 
+const PARENT_BLOCK = 'newspack-blocks/content-loop';
 const ITEM_BLOCK = 'newspack-blocks/content-loop-item';
 const TEMPLATE = [ [ ITEM_BLOCK ] ];
 
+type ContentLoopAttributes = HomepageArticlesAttributes & { loopId?: string };
+
 type EditProps = {
 	clientId: string;
-	attributes: HomepageArticlesAttributes;
-	setAttributes: ( attributes: Partial< HomepageArticlesAttributes > ) => void;
+	attributes: ContentLoopAttributes;
+	setAttributes: ( attributes: Partial< ContentLoopAttributes > ) => void;
 };
 
 const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
@@ -47,6 +51,25 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 		previous.current = current;
 	} );
 	useEffect( () => () => reflow(), [] );
+
+	const earlierLoopIds = useSelect(
+		( select: any ) => {
+			const store = select( blockEditorStore );
+			const clientIds: string[] = store.getBlocksByName?.( PARENT_BLOCK ) ?? [];
+			return clientIds
+				.slice( 0, Math.max( 0, clientIds.indexOf( clientId ) ) )
+				.map( id => store.getBlockAttributes( id )?.loopId ?? '' )
+				.join( ' ' );
+		},
+		[ clientId ]
+	);
+	const { __unstableMarkNextChangeAsNotPersistent: markNotPersistent } = useDispatch( blockEditorStore ) as any;
+	useEffect( () => {
+		if ( needsNewLoopId( attributes.loopId, earlierLoopIds.split( ' ' ).filter( Boolean ) ) ) {
+			markNotPersistent?.();
+			setAttributes( { loopId: createLoopId() } );
+		}
+	}, [ attributes.loopId, earlierLoopIds ] );
 
 	const { latestPosts, error } = selected;
 	const loopPosts = useMemo( () => ( latestPosts || [] ).map( post => ( { id: post.id, type: post.post_type || 'post' } ) ), [ latestPosts ] );
@@ -71,7 +94,18 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 		contextualMode,
 		hideOnPaged,
 		stickyFirst,
+		moreButton,
+		moreButtonText,
+		infiniteScroll,
 	} = attributes;
+
+	const isContextual = ! specificMode && contextualMode;
+	const isPagedByTemplate = isContextual && isTemplateContext;
+	let pagination = 'none';
+	if ( moreButton ) {
+		pagination = infiniteScroll ? 'infinite-scroll' : 'load-more';
+	}
+	const showsMoreButton = moreButton && ! specificMode && ! isPagedByTemplate && ! isBlogPrivate();
 
 	return (
 		<>
@@ -122,6 +156,31 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 						onAllowDedupeChange={ ( value: boolean ) => setAttributes( { deduplicate: ! value } ) }
 					/>
 					{ ! specificMode && (
+						<SelectControl
+							label={ __( 'Pagination', 'newspack-content-blocks' ) }
+							help={
+								( isBlogPrivate() && __( "Pagination isn't available on private sites.", 'newspack-content-blocks' ) ) ||
+								( isPagedByTemplate && __( 'Ignored when the template has a Pagination block.', 'newspack-content-blocks' ) ) ||
+								undefined
+							}
+							value={ isBlogPrivate() ? 'none' : pagination }
+							disabled={ isBlogPrivate() }
+							options={ [
+								{ label: __( 'None', 'newspack-content-blocks' ), value: 'none' },
+								{ label: __( 'Load more button', 'newspack-content-blocks' ), value: 'load-more' },
+								{ label: __( 'Infinite scroll', 'newspack-content-blocks' ), value: 'infinite-scroll' },
+							] }
+							onChange={ ( value: string ) =>
+								setAttributes( {
+									moreButton: 'load-more' === value || 'infinite-scroll' === value,
+									infiniteScroll: 'infinite-scroll' === value,
+								} )
+							}
+							__next40pxDefaultSize
+							__nextHasNoMarginBottom
+						/>
+					) }
+					{ ! specificMode && (
 						<ToggleControl
 							label={ __( 'Show sticky posts first', 'newspack-content-blocks' ) }
 							checked={ stickyFirst }
@@ -150,6 +209,17 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 				<LoopPostsContext.Provider value={ loopPosts }>
 					<div { ...innerBlocksProps } />
 				</LoopPostsContext.Provider>
+				{ showsMoreButton && (
+					<div className="wp-block-button">
+						<RichText
+							placeholder={ __( 'Load more posts', 'newspack-content-blocks' ) }
+							value={ moreButtonText }
+							onChange={ ( value: string ) => setAttributes( { moreButtonText: value } ) }
+							className="wp-block-button__link"
+							allowedFormats={ [] }
+						/>
+					</div>
+				) }
 			</div>
 		</>
 	);
