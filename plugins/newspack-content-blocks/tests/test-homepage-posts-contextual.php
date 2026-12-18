@@ -543,6 +543,58 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * A search with no results says so once, from the first contextual block,
+	 * and only on its first page.
+	 */
+	public function test_empty_search_says_so_once() {
+		$this->create_posts_in_category( 2, self::factory()->category->create() );
+		$attributes = self::render_attributes( self::contextual_attributes() );
+
+		$this->go_to( home_url( '/?s=zzqxnomatch' ) );
+		$first  = Newspack_Content_Blocks\Homepage_Articles\render( $attributes );
+		$second = Newspack_Content_Blocks\Homepage_Articles\render( $attributes );
+		self::reset_state();
+		$this->go_to( home_url( '/?s=zzqxnomatch&paged=2' ) );
+		$paged = Newspack_Content_Blocks\Homepage_Articles\render( $attributes );
+
+		$this->assertStringContainsString( 'Nothing matched your search.', $first );
+		$this->assertEmpty( $second );
+		$this->assertEmpty( $paged );
+	}
+
+	/**
+	 * A search with results never says it found nothing, even when a later block runs out.
+	 */
+	public function test_search_with_results_does_not_say_nothing_matched() {
+		$category_id = self::factory()->category->create();
+		foreach ( $this->create_posts_in_category( 3, $category_id ) as $post_id ) {
+			wp_update_post(
+				[
+					'ID'         => $post_id,
+					'post_title' => 'Zzqxmatch story ' . $post_id,
+				]
+			);
+		}
+
+		$this->go_to( home_url( '/?s=zzqxmatch' ) );
+		$first  = Newspack_Content_Blocks\Homepage_Articles\render( self::render_attributes( self::contextual_attributes( [ 'postsToShow' => 4 ] ) ) );
+		$second = Newspack_Content_Blocks\Homepage_Articles\render( self::render_attributes( self::contextual_attributes( [ 'postsToShow' => 6 ] ) ) );
+
+		$this->assertStringContainsString( 'Zzqxmatch story', $first );
+		$this->assertStringNotContainsString( 'Nothing matched your search.', (string) $second );
+	}
+
+	/**
+	 * Outside a search, a contextual block with no posts renders nothing.
+	 */
+	public function test_empty_archive_renders_nothing() {
+		$category_id = self::factory()->category->create();
+		$this->go_to( get_category_link( $category_id ) );
+
+		$this->assertEmpty( Newspack_Content_Blocks\Homepage_Articles\render( self::render_attributes( self::contextual_attributes() ) ) );
+	}
+
+	/**
 	 * With a Pagination block only inside a Query Loop, core decides which pages exist.
 	 */
 	public function test_core_decides_pages_without_standalone_pagination() {
