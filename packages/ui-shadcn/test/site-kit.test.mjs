@@ -76,7 +76,7 @@ test( 'the opening slide takes a heading, keeps title as its name and uses the b
 
 test( 'content layouts take tone and className, and SLIDE is exported for custom slides', () => {
 	const source = layoutsSource();
-	assert.match( source, /export const SLIDE_PADDING = 'py-16 pl-\[max\(8vw,calc\(\(100%-var\(--newspack-ui-width-2xl\)\)\/2\)\)\] pr-\[max\(8vw,3\.5rem,calc\(\(100%-var\(--newspack-ui-width-2xl\)\)\/2\)\)\]';/, 'physical padding that caps content at the 2xl width, like the nav it clears, so a px- override merges' );
+	assert.match( source, /export const SLIDE_PADDING = 'py-16 pl-\[max\(8vw,calc\(\(100%-var\(--newspack-ui-width-2xl,1216px\)\)\/2\)\)\] pr-\[max\(8vw,3\.5rem,calc\(\(100%-var\(--newspack-ui-width-2xl,1216px\)\)\/2\)\)\]';/, 'physical padding that caps content at the 2xl width, like the nav it clears, so a px- override merges' );
 	assert.match( source, /export const SLIDE = `flex flex-col justify-center gap-8 \$\{ SLIDE_PADDING \}`;/ );
 	assert.ok( source.includes( "import { cn } from '@/lib/utils';" ) );
 	for ( const name of [ 'ContentSlide', 'StatementSlide', 'ImageTextSlide', 'StatsSlide', 'QuoteSlide', 'LogosSlide' ] ) {

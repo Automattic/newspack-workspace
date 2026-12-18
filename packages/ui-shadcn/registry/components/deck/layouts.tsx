@@ -13,9 +13,9 @@ type Image = { src: string; alt: string };
 type SlideProps = { id: string; title: string; tone?: 'default' | 'brand'; className?: string };
 
 /**
- * The slide padding every layout uses. The right padding never drops below 3.5rem, so content clears the dot navigation, which sits on the right, on phones.
+ * The slide padding every layout uses. The right padding never drops below 3.5rem, so content clears the dot navigation, which sits on the right, on phones. On wide screens the padding grows so content is centered and no wider than `--newspack-ui-width-2xl`.
  */
-export const SLIDE_PADDING = 'py-16 pl-[max(8vw,calc((100%-var(--newspack-ui-width-2xl))/2))] pr-[max(8vw,3.5rem,calc((100%-var(--newspack-ui-width-2xl))/2))]';
+export const SLIDE_PADDING = 'py-16 pl-[max(8vw,calc((100%-var(--newspack-ui-width-2xl,1216px))/2))] pr-[max(8vw,3.5rem,calc((100%-var(--newspack-ui-width-2xl,1216px))/2))]';
 
 /**
  * The classes every content slide shares: a vertically centered column, its gap and `SLIDE_PADDING`. Put them on a custom `DeckSlide` so it lines up with the layouts, or use `ContentSlide`.
