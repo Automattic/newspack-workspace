@@ -6,7 +6,7 @@
 			margin-inline-start: calc(-1 * var(--wp--preset--spacing--20));
 		}
 
-		.wp-block-co-authors-plus-coauthor:has(+ .wp-block-co-authors-plus-coauthor) img {
+		.wp-block-co-authors-plus-coauthor:has(+ .wp-block-co-authors-plus-coauthor) .wp-block-co-authors-plus-avatar img {
 			@include mixins.avatar-cutout-mask;
 		}
 	}
