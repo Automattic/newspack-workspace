@@ -7,6 +7,7 @@
 
 use Newspack\Newsletters\Email_Renderers\Editor_Bootstrap;
 use Newspack\Newsletters\Email_Renderers\Renderer_Controller;
+use Newspack\Newsletters\Email_Renderers\Blocks\Social_Links;
 
 /**
  * Social links block (core/social-links) email render tests.
@@ -104,30 +105,34 @@ class Test_Social_Links extends WP_UnitTestCase {
 		);
 		$this->assertDoesNotMatchRegularExpression(
 			'/<!--\[if mso \| IE\]><td\b[^>]*padding-(?:left|right):\s*(?!12px)\d+px;/',
-			$html,
-			'No Outlook gap cell carries a padding other than ours: ' . $html
+			$this->icons_region( $html ),
+			'No Outlook gap cell between the icons carries a padding other than ours: ' . $html
 		);
 	}
-
 
 	/**
 	 * A right-to-left newsletter carries the gap on the right, on both surfaces.
 	 *
-	 * The package picks the side from the rendering context, so both the pill margin and the
-	 * Outlook cell switch to `right`. Both replacements carry the side through from what they
-	 * matched, and a regression that hardcoded `left` would pass every other test here.
+	 * The package picks the side from the rendering context, so it writes its own gap on the
+	 * right. The pill gets our margin on both sides whichever direction it is, and the Outlook
+	 * cell is the side-sensitive half: its replacement carries through the side it matched, and
+	 * a regression that hardcoded `left` there would pass every other test in this file.
 	 */
 	public function test_social_links_gap_follows_the_text_direction() {
-		$to_rtl = static function () {
+		$to_rtl = static function (): string {
 			return 'he_IL';
 		};
 		add_filter( 'locale', $to_rtl );
+		// `text_direction` is not in WP_UnitTestCase's backup set, so this test is the only
+		// thing that puts it back. Restoring what was there keeps that true under a suite that
+		// one day starts in another direction.
+		$original_direction                   = $GLOBALS['wp_locale']->text_direction;
 		$GLOBALS['wp_locale']->text_direction = 'rtl';
 
 		try {
 			$html = $this->render_newsletter( $this->two_icons() );
 		} finally {
-			$GLOBALS['wp_locale']->text_direction = 'ltr';
+			$GLOBALS['wp_locale']->text_direction = $original_direction;
 			remove_filter( 'locale', $to_rtl );
 		}
 
@@ -139,6 +144,62 @@ class Test_Social_Links extends WP_UnitTestCase {
 		foreach ( $this->pill_styles( $html ) as $index => $pill ) {
 			$this->assertPackageMarginIsGone( $pill, $index );
 		}
+	}
+
+	/**
+	 * The slice of a rendered email between its first and last social icon.
+	 *
+	 * The Outlook gap cells sit between the icons, so this is the region the rewrite owns.
+	 * Asserting against the whole email would claim something the code does not promise: the
+	 * rewrite runs on this block's own HTML, and an identical 16px gap cell elsewhere in the
+	 * email, such as the one post columns emit, is left alone by design.
+	 *
+	 * @param string $html Rendered email HTML.
+	 * @return string The region holding the icons.
+	 */
+	private function icons_region( string $html ): string {
+		$first = strpos( $html, '/icons/' );
+		$last  = strrpos( $html, '/icons/' );
+		$this->assertNotFalse( $first, 'No social icons in the rendered email.' );
+		$this->assertGreaterThan( $first, $last, 'Expected more than one social icon.' );
+
+		return substr( $html, $first, $last - $first );
+	}
+
+	/**
+	 * Outlook gap cells the rewrite is meant to tolerate, with what it should make of each.
+	 *
+	 * @return array<string, array{0:string,1:string}> Markup, and the expected result.
+	 */
+	public function outlook_gap_variants(): array {
+		$cell = static function ( string $inside ): string {
+			return '<!--[if mso | IE]><td ' . $inside . '><![endif]-->';
+		};
+
+		return [
+			'as written today'       => [ $cell( 'style="padding-left:16px;"' ), $cell( 'style="padding-left: 12px;"' ) ],
+			'spaced value'           => [ $cell( 'style="padding-left: 16px;"' ), $cell( 'style="padding-left: 12px;"' ) ],
+			'another attribute'      => [ $cell( 'align="center" style="padding-left:16px;"' ), $cell( 'align="center" style="padding-left: 12px;"' ) ],
+			'another declaration'    => [ $cell( 'style="vertical-align:top;padding-left:16px;"' ), $cell( 'style="vertical-align:top;padding-left: 12px;"' ) ],
+			'right-to-left'          => [ $cell( 'style="padding-right:16px;"' ), $cell( 'style="padding-right: 12px;"' ) ],
+			'first icon, no gap'     => [ $cell( '' ), $cell( '' ) ],
+			'a cell outside Outlook' => [ '<td style="padding-left:16px;">', '<td style="padding-left:16px;">' ],
+		];
+	}
+
+	/**
+	 * The Outlook rewrite handles the markup variants a package upgrade could produce.
+	 *
+	 * The rendered-email test above pins the one string the package emits today, which is the
+	 * change detector. This covers the tolerance that string cannot show, including the cells
+	 * the rewrite must leave alone.
+	 *
+	 * @dataProvider outlook_gap_variants
+	 * @param string $markup   A gap cell as the package could write it.
+	 * @param string $expected What the rewrite should make of it.
+	 */
+	public function test_the_outlook_rewrite_tolerates_markup_variants( string $markup, string $expected ) {
+		$this->assertSame( $expected, Social_Links::space_icons_for_outlook( $markup ) );
 	}
 
 	/**
@@ -173,7 +234,7 @@ class Test_Social_Links extends WP_UnitTestCase {
 	 * @param string $pill  The pill's style attribute.
 	 * @param int    $index The pill's position, for the failure message.
 	 */
-	private function assertPackageMarginIsGone( string $pill, int $index ) {
+	private function assertPackageMarginIsGone( string $pill, int $index ): void {
 		$this->assertDoesNotMatchRegularExpression(
 			'/margin-(?:left|right):\s*(?!6px)\d+px;/',
 			$pill,
