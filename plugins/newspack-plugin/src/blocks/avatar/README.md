@@ -24,7 +24,7 @@ The block follows the same priority as the [Byline block](../byline/README.md) t
 | `linkToAuthorArchive` | boolean | `false` | Whether to wrap the avatar in a link to the author's archive page. |
 
 ## Block styles
-When CoAuthors Plus is active, an **Overlapped** block style is offered in the editor. Each avatar overlaps the previous one by 17.5% of its size, and the previous avatar is cut to the next one's shape with an even 2px gap, so multiple authors read as one group. The cut is an SVG mask printed on each avatar, mirrored on right-to-left sites. Corner radii that aren't plain numbers, such as presets, get no cut. The `is-style-overlapped` class works without CoAuthors Plus too, for example with a custom byline that names several authors.
+When CoAuthors Plus is active, the editor offers two block styles: **Overlapped**, the default, and **Spaced**, which sets the avatars side by side with a gap. With Overlapped, each avatar overlaps the previous one by 17.5% of its size, and the previous avatar is cut to the next one's shape with an even 2px gap, so multiple authors read as one group. The cut is an SVG mask printed on each avatar, mirrored on right-to-left sites. Corner radii that aren't plain numbers, such as presets, get no cut. A block without a block style class overlaps too, so this also works without CoAuthors Plus, for example with a custom byline that names several authors.
 
 ## Editor behavior
 

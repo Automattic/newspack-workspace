@@ -4,7 +4,8 @@
 	gap: 0.5rem;
 
 	&.is-style-overlapped,
-	&[class*="is-style-overlapped"] {
+	&[class*="is-style-overlapped"],
+	&:not([class*="is-style-"]) {
 		gap: 0;
 
 		.newspack-avatar-wrapper:not(:last-of-type) {

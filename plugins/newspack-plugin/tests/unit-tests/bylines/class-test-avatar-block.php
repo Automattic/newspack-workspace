@@ -416,12 +416,26 @@ class Test_Avatar_Block extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Avatars without the Overlapped style carry no mask.
+	 * Overlapped is the default style, so avatars without a block style class carry the mask.
 	 *
 	 * @covers \Newspack\Blocks\Avatar\Avatar_Block::render_block
 	 */
-	public function test_default_style_has_no_mask() {
+	public function test_default_style_has_mask() {
 		$styles = $this->get_coauthor_avatar_wrapper_styles( [] );
+
+		$this->assertCount( 2, $styles, 'Should render both co-author avatars.' );
+		foreach ( $styles as $style ) {
+			$this->assertStringStartsWith( '--overlap-mask: url(data:image/svg+xml,', $style );
+		}
+	}
+
+	/**
+	 * Avatars with the Spaced style carry no mask.
+	 *
+	 * @covers \Newspack\Blocks\Avatar\Avatar_Block::render_block
+	 */
+	public function test_spaced_style_has_no_mask() {
+		$styles = $this->get_coauthor_avatar_wrapper_styles( [ 'className' => 'is-style-spaced' ] );
 
 		$this->assertSame( [ '', '' ], $styles );
 	}

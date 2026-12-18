@@ -458,6 +458,18 @@ $focus-color: var(--wp--custom--focus--color, var(--wp--preset--color--contrast)
 	}
 }
 
+@mixin wpnbha-avatar-cutout($gap: 2px) {
+	> a:has(+ a) .avatar,
+	> .avatar:has(+ .avatar) {
+		mask-image:
+			radial-gradient(
+				ellipse 50% 50% at calc(150% - var(--wp--preset--spacing--20)) 50%,
+				transparent calc(100% + #{$gap}),
+				#000 calc(100% + #{$gap} + 0.5px)
+			);
+	}
+}
+
 /*
  * CAP Avatar Styles
  */

@@ -57,6 +57,15 @@ const getOverlapMaskUrl = ( imageSize: number, cutoutX: number, cutoutSize: numb
 };
 
 /**
+ * Whether the avatars overlap. Overlapped is the default style, so a block
+ * without any block style class overlaps too.
+ *
+ * @param className Block class names.
+ * @return True when the avatars overlap.
+ */
+export const isOverlapped = ( className = '' ): boolean => className.includes( 'is-style-overlapped' ) || ! className.includes( 'is-style-' );
+
+/**
  * Generate the --overlap-mask and --overlap-mask-rtl CSS custom properties for
  * the overlapped avatar style.
  *
@@ -69,8 +78,7 @@ const getOverlapMaskUrl = ( imageSize: number, cutoutX: number, cutoutSize: numb
  * @return Style object with both properties, or empty object if not applicable.
  */
 export const getOverlapMaskStyle = ( attrs: AvatarAttributes ): Record< string, string > => {
-	const className = attrs.className || '';
-	if ( ! className.includes( 'is-style-overlapped' ) ) {
+	if ( ! isOverlapped( attrs.className ) ) {
 		return {};
 	}
 
