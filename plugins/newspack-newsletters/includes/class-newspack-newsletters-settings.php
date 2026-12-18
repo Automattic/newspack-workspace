@@ -335,7 +335,7 @@ class Newspack_Newsletters_Settings {
 						'value' => Editor_Bootstrap::PUBLIC_TEMPLATE_THEME,
 					],
 					[
-						'name'  => esc_html__( 'Minimal (email only)', 'newspack-newsletters' ),
+						'name'  => esc_html__( 'Minimal', 'newspack-newsletters' ),
 						'value' => Editor_Bootstrap::PUBLIC_TEMPLATE_MINIMAL,
 					],
 				],
