@@ -484,6 +484,92 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * Create synced patterns holding an ordinary paginated Query Loop.
+	 *
+	 * @param int $count Number of patterns.
+	 */
+	private function create_query_loop_patterns( $count ) {
+		$content = '<!-- wp:query {"query":{"inherit":true}} --><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template -->' . self::PAGINATION_MARKUP . '<!-- /wp:query -->';
+		for ( $i = 0; $i < $count; $i++ ) {
+			self::factory()->post->create(
+				[
+					'post_type'    => 'wp_block',
+					'post_status'  => 'publish',
+					'post_content' => $content,
+				]
+			);
+		}
+	}
+
+	/**
+	 * A synced pattern holding a contextual block and a Pagination block is
+	 * found however many ordinary paginated Query Loop patterns the site has.
+	 */
+	public function test_contextual_synced_pattern_found_among_many_query_loop_patterns() {
+		$this->create_query_loop_patterns( 101 );
+		self::factory()->post->create(
+			[
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_content' => self::contextual_block_markup( 3 ) . self::PAGINATION_MARKUP,
+			]
+		);
+		Newspack_Content_Blocks\Contextual_Query::forget_pagination_flag();
+		$found = Newspack_Content_Blocks\Contextual_Query::site_has_contextual_pagination();
+		Newspack_Content_Blocks\Contextual_Query::forget_pagination_flag();
+
+		$this->assertTrue( $found );
+	}
+
+	/**
+	 * A Pagination block in a synced pattern pages a contextual block held
+	 * elsewhere, past any number of Query Loop patterns.
+	 */
+	public function test_pagination_synced_pattern_found_among_many_query_loop_patterns() {
+		register_block_pattern(
+			'newspack-blocks-test/contextual-only',
+			[
+				'title'   => 'Contextual only',
+				'content' => self::contextual_block_markup( 3 ),
+			]
+		);
+		$this->create_query_loop_patterns( 101 );
+		self::factory()->post->create(
+			[
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_content' => self::PAGINATION_MARKUP,
+			]
+		);
+		Newspack_Content_Blocks\Contextual_Query::forget_pagination_flag();
+		$found = Newspack_Content_Blocks\Contextual_Query::site_has_contextual_pagination();
+		unregister_block_pattern( 'newspack-blocks-test/contextual-only' );
+		Newspack_Content_Blocks\Contextual_Query::forget_pagination_flag();
+
+		$this->assertTrue( $found );
+	}
+
+	/**
+	 * Pagination blocks inside synced Query Loops don't page a contextual
+	 * synced pattern.
+	 */
+	public function test_pagination_inside_synced_query_loop_not_counted() {
+		$this->create_query_loop_patterns( 3 );
+		self::factory()->post->create(
+			[
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_content' => self::contextual_block_markup( 3 ),
+			]
+		);
+		Newspack_Content_Blocks\Contextual_Query::forget_pagination_flag();
+		$found = Newspack_Content_Blocks\Contextual_Query::site_has_contextual_pagination();
+		Newspack_Content_Blocks\Contextual_Query::forget_pagination_flag();
+
+		$this->assertFalse( $found );
+	}
+
+	/**
 	 * A Pagination block inside a Query Loop doesn't page contextual blocks, so
 	 * it doesn't count towards the site's cached answer.
 	 */
