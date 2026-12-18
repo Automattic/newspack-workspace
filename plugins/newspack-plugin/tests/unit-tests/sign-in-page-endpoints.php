@@ -134,8 +134,8 @@ class Newspack_Test_Sign_In_Page_Endpoints extends WP_UnitTestCase {
 			$this->stub_woocommerce(),
 			'lost-password',
 			[
-				'key'   => 'abc',
-				'login' => 'reader',
+				'key' => 'abc',
+				'id'  => (string) self::factory()->user->create(),
 			]
 		);
 		$this->assert_sign_in_page_only_in_page_mode( 'reset password' );
