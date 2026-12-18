@@ -8,6 +8,7 @@
 namespace Newspack\Blocks\Avatar;
 
 use Newspack;
+use Newspack\Blocks;
 use Newspack\Bylines;
 
 defined( 'ABSPATH' ) || exit;
@@ -16,6 +17,18 @@ defined( 'ABSPATH' ) || exit;
  * Avatar_Block Class
  */
 final class Avatar_Block {
+	/**
+	 * How far each overlapped avatar covers the previous one, as a fraction of the avatar size.
+	 *
+	 * Matches the negative margin in style.scss.
+	 */
+	const OVERLAP = 0.175;
+
+	/**
+	 * Gap in pixels between overlapped avatars.
+	 */
+	const OVERLAP_GAP = 2;
+
 	/**
 	 * Initializes the block.
 	 *
@@ -32,7 +45,7 @@ final class Avatar_Block {
 	 * @return void
 	 */
 	public static function register_block_styles(): void {
-		if ( is_plugin_active( 'co-authors-plus/co-authors-plus.php' ) && function_exists( 'get_coauthors' ) ) {
+		if ( function_exists( 'get_coauthors' ) ) {
 			register_block_style(
 				'newspack/avatar',
 				[
@@ -68,6 +81,8 @@ final class Avatar_Block {
 	 * @return string The block HTML.
 	 */
 	public static function render_block( array $attributes, string $content, \WP_Block $block ): string {
+		Blocks::enqueue_frontend_style();
+
 		$image_size     = $attributes['size'] ?? 48;
 		$link_to_author = $attributes['linkToAuthorArchive'] ?? false;
 
@@ -90,13 +105,9 @@ final class Avatar_Block {
 			return '';
 		}
 
+		$wrapper_attributes = get_block_wrapper_attributes( [ 'style' => '--avatar-size: ' . esc_attr( $image_size ) . 'px;' ] );
+		// Set on each avatar, as in the editor: get_block_wrapper_attributes() drops url(data:...) values, since the data: scheme fails wp_kses_bad_protocol().
 		$overlap_mask_style = self::get_overlap_mask_style( $attributes );
-		$wrapper_style      = '--avatar-size: ' . esc_attr( $image_size ) . 'px;';
-		if ( $overlap_mask_style ) {
-			$wrapper_style .= ' ' . $overlap_mask_style;
-		}
-
-		$wrapper_attributes = get_block_wrapper_attributes( [ 'style' => $wrapper_style ] );
 
 		ob_start();
 		?>
@@ -113,7 +124,8 @@ final class Avatar_Block {
 					get_author_posts_url( $author->ID ),
 					$image_size,
 					$link_to_author,
-					$attributes
+					$attributes,
+					$overlap_mask_style
 				);
 			endforeach;
 			?>
@@ -186,10 +198,11 @@ final class Avatar_Block {
 	 * @param int    $image_size      Avatar size in pixels.
 	 * @param bool   $link_to_author  Whether to wrap the image in a link.
 	 * @param array  $attributes      Block attributes (for border props).
+	 * @param string $mask_style      Overlap mask declaration for the avatar wrapper, or empty.
 	 *
 	 * @return void Outputs directly (callers are inside ob_start).
 	 */
-	private static function render_avatar_image( string $avatar_url, string $author_name, string $author_url, int $image_size, bool $link_to_author, array $attributes ): void {
+	private static function render_avatar_image( string $avatar_url, string $author_name, string $author_url, int $image_size, bool $link_to_author, array $attributes, string $mask_style = '' ): void {
 		$border_attributes = function_exists( 'get_block_core_avatar_border_attributes' )
 			? get_block_core_avatar_border_attributes( $attributes )
 			: [
@@ -200,7 +213,7 @@ final class Avatar_Block {
 		$class     = 'avatar avatar-' . esc_attr( $image_size ) . ' photo wp-block-newspack-avatar__image ' . ( $border_attributes['class'] ?? '' );
 		$show_link = $link_to_author && ! empty( $author_url );
 		?>
-		<div class="newspack-avatar-wrapper">
+		<div class="newspack-avatar-wrapper"<?php echo $mask_style ? ' style="' . esc_attr( $mask_style ) . '"' : ''; ?>>
 			<?php if ( $show_link ) : ?>
 				<a href="<?php echo esc_url( $author_url ); ?>" class="wp-block-newspack-avatar__link">
 			<?php endif; ?>
@@ -220,14 +233,16 @@ final class Avatar_Block {
 	}
 
 	/**
-	 * Generate a --overlap-mask CSS custom property for the overlapped avatar style.
+	 * Generate the --overlap-mask and --overlap-mask-rtl CSS custom properties for the overlapped avatar style.
 	 *
-	 * Builds an SVG mask with a <rect rx="..."> cutout that adapts to the
-	 * actual border-radius, producing a clean notch where the next avatar overlaps.
+	 * Builds an SVG mask that cuts the next avatar's shape, grown by a 2px gap on
+	 * every side, out of the previous avatar, where the next avatar overlaps it.
+	 * The cutout's <rect rx="..."> follows the actual border-radius. The RTL
+	 * variant mirrors the cutout to the left edge.
 	 *
 	 * @param array $attributes Block attributes.
 	 *
-	 * @return string CSS fragment (e.g. "--overlap-mask: url(data:...);") or empty string.
+	 * @return string CSS fragment (e.g. "--overlap-mask: url(data:...); --overlap-mask-rtl: url(data:...);") or empty string.
 	 */
 	private static function get_overlap_mask_style( array $attributes ): string {
 		if ( false === strpos( $attributes['className'] ?? '', 'is-style-overlapped' ) ) {
@@ -246,17 +261,13 @@ final class Avatar_Block {
 			}
 		}
 
-		if ( ! is_string( $radius ) ) {
+		if ( ! is_string( $radius ) || ! preg_match( '/^-?\d*\.?\d/', $radius ) ) {
 			return '';
 		}
 
-		$image_size        = $attributes['size'] ?? 48;
-		$cutout_scale      = 1.1; // The cutout rect is slightly larger than the avatar for a visible gap.
-		$cutout_x_fraction = 0.75; // Horizontal position where the cutout starts, as a fraction of avatar size.
-		$svg_size          = $image_size * $cutout_scale;
-		$offset            = ( $svg_size - $image_size ) / 2;
+		$image_size  = $attributes['size'] ?? 48;
+		$cutout_size = $image_size + 2 * self::OVERLAP_GAP;
 
-		// Convert border-radius to px first.
 		if ( str_ends_with( $radius, '%' ) ) {
 			$radius_px = ( (float) $radius / 100 ) * $image_size;
 		} elseif ( str_ends_with( $radius, 'rem' ) || str_ends_with( $radius, 'em' ) ) {
@@ -271,21 +282,35 @@ final class Avatar_Block {
 			return '';
 		}
 
-		// Offset the rounded rectangle equally on all sides for a border-like shape.
-		$cutout_rx = round( max( 0, min( $svg_size / 2, $radius_px + $offset ) ), 2 );
+		$cutout_rx = round( max( 0, min( $cutout_size / 2, $radius_px + self::OVERLAP_GAP ) ), 2 );
+		$next_x    = $image_size * ( 1 - self::OVERLAP );
 
-		// SVG mask: an internal <mask> uses luminance (white=visible, black=hidden)
-		// to cut out the overlap notch, then a white rect is painted through it.
-		// The result has real alpha transparency, which works with CSS mask-image's
-		// default alpha mode across all browsers.
-		$svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {$image_size} {$image_size}'>"
+		return '--overlap-mask: ' . self::get_overlap_mask_url( $image_size, round( $next_x - self::OVERLAP_GAP, 2 ), $cutout_size, $cutout_rx ) . '; '
+			. '--overlap-mask-rtl: ' . self::get_overlap_mask_url( $image_size, round( -$next_x - self::OVERLAP_GAP, 2 ), $cutout_size, $cutout_rx ) . ';';
+	}
+
+	/**
+	 * Build the SVG mask data URL for one overlap direction.
+	 *
+	 * @param int|float $image_size  Avatar size in pixels.
+	 * @param float     $cutout_x    Left edge of the cutout, in the avatar's coordinates.
+	 * @param int|float $cutout_size Width and height of the cutout.
+	 * @param float     $cutout_rx   Corner radius of the cutout.
+	 *
+	 * @return string CSS url() value.
+	 */
+	private static function get_overlap_mask_url( $image_size, float $cutout_x, $cutout_size, float $cutout_rx ): string {
+		// An internal <mask> uses luminance (white=visible, black=hidden), then a white rect is painted
+		// through it, so the result has real alpha transparency for CSS mask-image's default alpha mode.
+		$cutout_y = -self::OVERLAP_GAP;
+		$svg      = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {$image_size} {$image_size}'>"
 			. "<defs><mask id='m'><rect width='{$image_size}' height='{$image_size}' fill='white'/>"
-			. "<rect x='" . ( $image_size * $cutout_x_fraction - $offset ) . "' y='" . ( -$offset ) . "' width='{$svg_size}' height='{$svg_size}' rx='{$cutout_rx}' ry='{$cutout_rx}' fill='black'/>"
+			. "<rect x='{$cutout_x}' y='{$cutout_y}' width='{$cutout_size}' height='{$cutout_size}' rx='{$cutout_rx}' ry='{$cutout_rx}' fill='black'/>"
 			. '</mask></defs>'
 			. "<rect width='{$image_size}' height='{$image_size}' fill='white' mask='url(#m)'/>"
 			. '</svg>';
 
-		return '--overlap-mask: url(data:image/svg+xml,' . rawurlencode( $svg ) . ');';
+		return 'url(data:image/svg+xml,' . rawurlencode( $svg ) . ')';
 	}
 
 	/**
