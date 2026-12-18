@@ -63,6 +63,9 @@ class Newspack_Test_Sign_In_Page_Settings extends WP_UnitTestCase {
 
 		Reader_Activation::update_setting( 'sign_in_display', 'page' );
 		$this->assertSame( 'page', Reader_Activation::get_setting( 'sign_in_display' ) );
+
+		Reader_Activation::update_setting( 'sign_in_display', 'popup' );
+		$this->assertSame( 'page', Reader_Activation::get_setting( 'sign_in_display' ) );
 	}
 
 	/**
@@ -73,6 +76,9 @@ class Newspack_Test_Sign_In_Page_Settings extends WP_UnitTestCase {
 		$this->assertSame( 'right', Reader_Activation::get_setting( 'sign_in_image_position' ) );
 
 		Reader_Activation::update_setting( 'sign_in_image_position', 'left' );
+		$this->assertSame( 'left', Reader_Activation::get_setting( 'sign_in_image_position' ) );
+
+		Reader_Activation::update_setting( 'sign_in_image_position', 'top' );
 		$this->assertSame( 'left', Reader_Activation::get_setting( 'sign_in_image_position' ) );
 	}
 

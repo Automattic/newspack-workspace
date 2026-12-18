@@ -569,10 +569,10 @@ final class Reader_Activation {
 			$value = intval( $value );
 		}
 		if ( 'sign_in_display' === $key && ! in_array( $value, [ Sign_In_Page::DISPLAY_MODAL, Sign_In_Page::DISPLAY_PAGE ], true ) ) {
-			$value = $config[ $key ];
+			$value = self::get_setting( $key );
 		}
 		if ( 'sign_in_image_position' === $key && ! in_array( $value, Sign_In_Page::POSITIONS, true ) ) {
-			$value = $config[ $key ];
+			$value = self::get_setting( $key );
 		}
 		if ( in_array( $key, [ 'sign_in_logo', 'sign_in_image' ], true ) ) {
 			$value = is_numeric( $value ) ? (int) $value : 0;
