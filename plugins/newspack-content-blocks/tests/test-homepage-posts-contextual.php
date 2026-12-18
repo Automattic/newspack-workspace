@@ -1183,6 +1183,29 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * A caller's own list of categories reaches the sticky-first queries whole.
+	 */
+	public function test_sticky_first_keeps_a_callers_category_list() {
+		$first_id  = self::factory()->category->create();
+		$second_id = self::factory()->category->create();
+		$sticky    = self::factory()->post->create( [ 'post_category' => [ $first_id ] ] );
+		$second    = self::factory()->post->create( [ 'post_category' => [ $second_id ] ] );
+		stick_post( $sticky );
+
+		$query = new WP_Query(
+			[
+				'posts_per_page'        => 10,
+				'ignore_sticky_posts'   => true,
+				'cat'                   => $first_id . ',' . $second_id,
+				'newspack_sticky_first' => [ $sticky ],
+			]
+		);
+		unstick_post( $sticky );
+
+		$this->assertSame( [ $sticky, $second ], wp_list_pluck( $query->posts, 'ID' ) );
+	}
+
+	/**
 	 * Sticky-first queries over several categories keep posts from every one
 	 * of them, not just the first.
 	 */
@@ -1205,6 +1228,7 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 
 		$this->assertSame( [ $sticky, $second ], wp_list_pluck( $query->posts, 'ID' ) );
 	}
+
 	/**
 	 * On a single post, a default-order block in the post's content already
 	 * reads the stack in the sticky-first order a later block in the content,

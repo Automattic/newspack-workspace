@@ -908,7 +908,9 @@ class Blocks {
 		unset( $base['newspack_sticky_first'], $base['newspack_sticky_first_found'], $base['offset'], $base['paged'], $base['nopaging'] );
 		// WP_Query fills these from the first queried term before posts_pre_query; passed back in, they would narrow the query to that term.
 		foreach ( [ 'cat', 'category_name', 'tag_id', 'taxonomy', 'term', 'term_id' ] as $derived ) {
-			if ( ! isset( $query->query[ $derived ] ) ) {
+			if ( isset( $query->query[ $derived ] ) ) {
+				$base[ $derived ] = $query->query[ $derived ];
+			} else {
 				unset( $base[ $derived ] );
 			}
 		}
