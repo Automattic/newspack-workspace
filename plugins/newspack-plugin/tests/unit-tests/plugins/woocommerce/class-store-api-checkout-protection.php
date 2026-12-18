@@ -372,12 +372,15 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 	}
 
 	/**
-	 * Modal checkout's validation pass skips reCAPTCHA on the classic checkout. The
-	 * counterpart of the REST case below, showing the state it sets up does exempt.
+	 * Modal checkout's answer doesn't decide this route. Outside a REST request the
+	 * validation pass exempts, which is what the newspack-blocks copy also answers
+	 * inside one, and the route still needs a token.
 	 */
-	public function test_modal_validation_pass_exempts_outside_rest() {
+	public function test_modal_exemption_is_not_read() {
 		$this->modal_validation_only();
-		$this->assertSame( '', $this->code( $this->request() ) );
+		$this->assertFalse( \Newspack\Recaptcha::should_verify_checkout( \Newspack\Recaptcha::get_checkout_url() ) );
+		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->request() ) );
+		$this->assertFalse( \Newspack\Recaptcha::should_verify_checkout( \Newspack\Recaptcha::get_checkout_url() ), 'The callback is restored.' );
 	}
 
 	/**

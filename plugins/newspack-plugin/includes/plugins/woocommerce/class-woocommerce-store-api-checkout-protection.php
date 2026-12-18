@@ -167,7 +167,7 @@ class WooCommerce_Store_API_Checkout_Protection {
 			return;
 		}
 
-		if ( ! Recaptcha::should_verify_checkout( Recaptcha::get_checkout_url() ) || self::is_wallet_request( $request ) ) {
+		if ( ! self::should_verify() || self::is_wallet_request( $request ) ) {
 			return;
 		}
 
@@ -175,6 +175,31 @@ class WooCommerce_Store_API_Checkout_Protection {
 		if ( \is_wp_error( $check ) ) {
 			// The message travels as JSON and the client renders it, as with WooCommerce's own Store API errors.
 			throw new RouteException( self::ERROR_CAPTCHA, $check->get_error_message(), 403 ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
+	}
+
+	/**
+	 * Whether the checkout requires reCAPTCHA, leaving out the modal checkout's answer.
+	 *
+	 * The modal checkout exempts its validation pass, which never creates an order on the
+	 * classic checkout, but a request to this route can carry the same flag and does. The
+	 * copy bundled in this plugin already refuses the exemption to REST requests; the copy
+	 * in the retired newspack-blocks plugin, which loads instead while that plugin is active,
+	 * does not. Both register under the same class name, so this covers either one.
+	 *
+	 * @return bool
+	 */
+	private static function should_verify(): bool {
+		$callback = [ 'Newspack_Blocks\Modal_Checkout', 'recaptcha_verify_captcha' ];
+		$priority = \has_filter( 'newspack_recaptcha_verify_captcha', $callback );
+		if ( false === $priority ) {
+			return Recaptcha::should_verify_checkout( Recaptcha::get_checkout_url() );
+		}
+		\remove_filter( 'newspack_recaptcha_verify_captcha', $callback, $priority );
+		try {
+			return Recaptcha::should_verify_checkout( Recaptcha::get_checkout_url() );
+		} finally {
+			\add_filter( 'newspack_recaptcha_verify_captcha', $callback, $priority, 3 );
 		}
 	}
 
