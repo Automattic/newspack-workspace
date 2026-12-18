@@ -78,3 +78,32 @@
 		}
 	}
 }
+
+:where(.wp-block-newspack-blocks-content-loop) .wp-block-newspack-blocks-content-loop-sponsor-byline {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wp--preset--spacing--20);
+
+	&.plus-author {
+		font-size: 0.9em;
+		width: 100%;
+	}
+
+	.byline,
+	.author {
+		display: inline;
+	}
+
+	.sponsor-logos {
+		align-items: center;
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: var(--wp--preset--spacing--20);
+		line-height: 1;
+
+		img {
+			display: block;
+		}
+	}
+}

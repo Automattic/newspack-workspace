@@ -18,6 +18,8 @@ import { __, sprintf } from '@wordpress/i18n';
  * Internal dependencies
  */
 import { LoopPostsContext, LoopPost } from '../content-loop/context';
+import { HidesAuthorsContext } from '../content-loop/hides-authors';
+import { hasSponsorBylineBlock, replacesAuthors } from '../content-loop/sponsor-byline';
 import { getAllowedBlocks } from './allowed-blocks';
 
 type BlockList = unknown[];
@@ -86,6 +88,7 @@ const Edit = ( { clientId, __unstableLayoutClassNames: layoutClassNames }: { cli
 	const blockProps = useBlockProps( { className: layoutClassNames } );
 
 	const contexts = useMemo( () => posts.map( post => ( { postId: post.id, postType: post.type } ) ), [ posts ] );
+	const showsSponsorByline = useMemo( () => hasSponsorBylineBlock( blocks as Parameters< typeof hasSponsorBylineBlock >[ 0 ] ), [ blocks ] );
 
 	if ( ! posts.length ) {
 		return (
@@ -101,8 +104,10 @@ const Edit = ( { clientId, __unstableLayoutClassNames: layoutClassNames }: { cli
 		<div { ...blockProps }>
 			{ posts.map( ( post, index ) => (
 				<BlockContextProvider key={ post.id } value={ contexts[ index ] }>
-					{ post.id === editablePostId ? <ItemInnerBlocks /> : null }
-					<MemoizedItemPreview blocks={ blocks } post={ post } isHidden={ post.id === editablePostId } onActivate={ setActivePostId } />
+					<HidesAuthorsContext.Provider value={ showsSponsorByline && replacesAuthors( post.post ) }>
+						{ post.id === editablePostId ? <ItemInnerBlocks /> : null }
+						<MemoizedItemPreview blocks={ blocks } post={ post } isHidden={ post.id === editablePostId } onActivate={ setActivePostId } />
+					</HidesAuthorsContext.Provider>
 				</BlockContextProvider>
 			) ) }
 		</div>

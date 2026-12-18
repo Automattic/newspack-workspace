@@ -1,6 +1,7 @@
 <?php
 /**
- * Content Loop v2 label blocks: sponsor, category and tag labels.
+ * Content Loop v2 label blocks: sponsor, category and tag labels, and the
+ * sponsor byline.
  *
  * @package Newspack_Content_Blocks
  */
@@ -21,7 +22,9 @@ final class Content_Loop_Labels {
 
 	const TAG_LABELS_BLOCK = 'newspack-blocks/content-loop-tag-labels';
 
-	const BLOCKS = [ self::SPONSOR_BLOCK, self::CATEGORY_BLOCK, self::TAG_LABELS_BLOCK ];
+	const SPONSOR_BYLINE_BLOCK = 'newspack-blocks/content-loop-sponsor-byline';
+
+	const BLOCKS = [ self::SPONSOR_BLOCK, self::CATEGORY_BLOCK, self::TAG_LABELS_BLOCK, self::SPONSOR_BYLINE_BLOCK ];
 
 	/**
 	 * Add hooks.
@@ -36,21 +39,22 @@ final class Content_Loop_Labels {
 	 */
 	public static function register_blocks(): void {
 		$callbacks = [
-			'content-loop-sponsor'    => 'render_sponsor',
-			'content-loop-category'   => 'render_category',
-			'content-loop-tag-labels' => 'render_tag_labels',
+			'content-loop-sponsor'        => [ __CLASS__, 'render_sponsor' ],
+			'content-loop-category'       => [ __CLASS__, 'render_category' ],
+			'content-loop-tag-labels'     => [ __CLASS__, 'render_tag_labels' ],
+			'content-loop-sponsor-byline' => [ Content_Loop_Sponsor_Byline::class, 'render' ],
 		];
 		foreach ( $callbacks as $dir => $callback ) {
 			register_block_type(
 				NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/blocks/' . $dir,
-				[ 'render_callback' => [ __CLASS__, $callback ] ]
+				[ 'render_callback' => $callback ]
 			);
 		}
 	}
 
 	/**
-	 * Label blocks that can show something on this site: the sponsor label needs
-	 * newspack-sponsors, tag labels need newspack-plugin.
+	 * Label blocks that can show something on this site: the sponsor label and
+	 * sponsor byline need newspack-sponsors, tag labels need newspack-plugin.
 	 *
 	 * @return string[]
 	 */
@@ -58,6 +62,7 @@ final class Content_Loop_Labels {
 		$blocks = [ self::CATEGORY_BLOCK ];
 		if ( function_exists( '\Newspack_Sponsors\get_all_sponsors' ) ) {
 			$blocks[] = self::SPONSOR_BLOCK;
+			$blocks[] = self::SPONSOR_BYLINE_BLOCK;
 		}
 		if ( class_exists( '\Newspack\Tag_Labels' ) ) {
 			$blocks[] = self::TAG_LABELS_BLOCK;

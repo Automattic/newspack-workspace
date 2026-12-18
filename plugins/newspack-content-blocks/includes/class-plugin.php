@@ -31,6 +31,7 @@ final class Plugin {
 		'Patterns'                     => 'includes/class-patterns.php',
 		'Content_Loop'                 => 'includes/class-content-loop.php',
 		'Content_Loop_Labels'          => 'includes/class-content-loop-labels.php',
+		'Content_Loop_Sponsor_Byline'  => 'includes/class-content-loop-sponsor-byline.php',
 		'REST\Content_Loop_Controller' => 'src/blocks/content-loop/class-content-loop-controller.php',
 		'Editor'                       => 'includes/class-editor.php',
 		'The_Events_Calendar'          => 'includes/plugins/class-the-events-calendar.php',

@@ -27,6 +27,7 @@ const ALL_ALLOWED = [
 	'newspack/featured-image-caption',
 	'newspack-blocks/content-loop-sponsor',
 	'newspack-blocks/content-loop-tag-labels',
+	'newspack-blocks/content-loop-sponsor-byline',
 ];
 
 const collect = ( template, found = [] ) => {
@@ -88,6 +89,22 @@ describe( 'Content Loop v2 item variations', () => {
 				'newspack-blocks/content-loop-tag-labels',
 			] );
 		} );
+	} );
+
+	it( 'puts a Sponsor Byline right before every Byline', () => {
+		let bylines = 0;
+		const check = template =>
+			template.forEach( ( [ name, , inner ], index ) => {
+				if ( name === 'newspack/byline' ) {
+					bylines++;
+					expect( template[ index - 1 ] ).toEqual( [ 'newspack-blocks/content-loop-sponsor-byline' ] );
+				}
+				if ( inner ) {
+					check( inner );
+				}
+			} );
+		getItemVariations().forEach( variation => check( variation.innerBlocks ) );
+		expect( bylines ).toBeGreaterThan( 0 );
 	} );
 
 	it( 'leaves out blocks this site does not allow', () => {

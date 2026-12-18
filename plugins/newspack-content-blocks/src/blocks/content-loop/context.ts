@@ -7,10 +7,13 @@ import { createContext, useContext } from '@wordpress/element';
  * Internal dependencies
  */
 import type { LoopPostLabels } from './labels';
+import type { LoopPostSponsorByline } from './sponsor-byline';
 
-export type LoopPost = { id: number; type: string; post?: LoopPostLabels };
+type LoopPostData = LoopPostLabels & LoopPostSponsorByline;
+
+export type LoopPost = { id: number; type: string; post?: LoopPostData };
 
 export const LoopPostsContext = createContext< LoopPost[] >( [] );
 
-export const useLoopPost = ( postId?: number ): LoopPostLabels | undefined =>
+export const useLoopPost = ( postId?: number ): LoopPostData | undefined =>
 	useContext( LoopPostsContext ).find( loopPost => loopPost.id === postId )?.post;

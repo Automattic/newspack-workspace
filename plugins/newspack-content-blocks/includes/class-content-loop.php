@@ -474,6 +474,11 @@ final class Content_Loop {
 		// Only the child blocks repeat per post, never markup saved between them.
 		$template['innerContent'] = array_fill( 0, count( $inner_blocks ), null );
 
+		$has_sponsor_byline = Content_Loop_Sponsor_Byline::is_in( $inner_blocks );
+		$hide_block         = static function () {
+			return '';
+		};
+
 		$previous_post = $GLOBALS['post'] ?? null;
 		$items         = '';
 		foreach ( $post_ids as $post_id ) {
@@ -491,9 +496,22 @@ final class Content_Loop {
 				return $context;
 			};
 
+			$hides_authors = $has_sponsor_byline && Content_Loop_Sponsor_Byline::replaces_authors( $post_id );
+			if ( $hides_authors ) {
+				foreach ( Content_Loop_Sponsor_Byline::AUTHOR_BLOCKS as $author_block ) {
+					add_filter( 'render_block_' . $author_block, $hide_block );
+				}
+			}
+
 			add_filter( 'render_block_context', $filter_context, 1 );
 			$item_content = ( new \WP_Block( $template ) )->render( [ 'dynamic' => false ] );
 			remove_filter( 'render_block_context', $filter_context, 1 );
+
+			if ( $hides_authors ) {
+				foreach ( Content_Loop_Sponsor_Byline::AUTHOR_BLOCKS as $author_block ) {
+					remove_filter( 'render_block_' . $author_block, $hide_block );
+				}
+			}
 
 			$items .= sprintf(
 				'<article data-post-id="%1$d" class="%2$s">%3$s</article>',
