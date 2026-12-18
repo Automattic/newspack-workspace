@@ -1,5 +1,5 @@
 /**
- * The Memberships warning on the Access Control screens.
+ * The Memberships warning on the screens that edit content gates.
  *
  * Reads the flag in the wire format `wp_localize_script()` produces ('1' / ''),
  * not as a JS boolean, so a check that compared against `true` would fail here.
@@ -46,6 +46,17 @@ describe( 'withMembershipsNotice', () => {
 
 		expect( screen.getByRole( 'alert' ) ).toHaveTextContent( 'gates set up here only apply to blocks set to follow a gate' );
 		expect( screen.getByText( 'the real section' ) ).toBeInTheDocument();
+	} );
+
+	// Premium newsletter gates can't be picked by a block, so that screen supplies its own
+	// wording instead of the Access Control one.
+	it( "shows the screen's own message in place of the Access Control wording", () => {
+		setMembershipsActive( '1' );
+		const ScreenSection = withMembershipsNotice( Section, 'Newsletter gates restrict nothing yet.' );
+		render( <ScreenSection /> );
+
+		expect( screen.getByRole( 'alert' ) ).toHaveTextContent( 'Newsletter gates restrict nothing yet.' );
+		expect( screen.getByRole( 'alert' ) ).not.toHaveTextContent( 'only apply to blocks' );
 	} );
 
 	it.each( [

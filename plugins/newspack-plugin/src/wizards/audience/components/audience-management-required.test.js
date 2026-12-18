@@ -1,7 +1,7 @@
 /**
  * NPPD-1846 — Audience Management is a hard prerequisite for content gating.
  *
- * Two things are pinned here, because they fail independently:
+ * Three things are pinned here, because they fail independently:
  *
  * 1. `requireAudienceManagement` replaces a section with the prerequisite state, and
  *    reads the prerequisite in the wire format `wp_localize_script()` actually produces
@@ -11,6 +11,8 @@
  *    `#/edit/new/all` reachable by bookmark or browser history with a working Save
  *    button. A new section added without the wrapper reintroduces exactly that hole,
  *    and nothing else in the suite would notice.
+ * 3. Every section of both wizards also shows the WooCommerce Memberships warning, so
+ *    no gate screen looks live while Memberships controls access.
  */
 
 /**
@@ -212,20 +214,30 @@ describe( 'every gate-editing wizard section is guarded (NPPD-1846)', () => {
 		expect( landing ).toHaveLength( 1 );
 	} );
 
-	// While WooCommerce Memberships is active, gates edited on these screens apply only
-	// to blocks, and every section says so. A section added without the warning would
-	// let a gate look live there.
+	// While WooCommerce Memberships is active, every section says how far its gates
+	// still apply. A section added without the warning would let a gate look live there.
+	// `\s*` because Prettier may break a long declaration after the parenthesis.
 	it.each( ROUTERS )( '%s shows the Memberships warning on every section', ( _name, routerPath ) => {
 		const source = fs.readFileSync( routerPath, 'utf8' );
 		const renderers = [ ...new Set( [ ...source.matchAll( /render:\s*([A-Za-z0-9_$]+)\s*[,\n}]/g ) ].map( m => m[ 1 ] ) ) ];
 
 		const unwarned = renderers.filter( name => {
 			const declaration = new RegExp(
-				`const ${ name } = (requireAudienceManagement|redirectWithoutAudienceManagement)\\( withMembershipsNotice\\(`
+				`const ${ name } = (requireAudienceManagement|redirectWithoutAudienceManagement)\\(\\s*withMembershipsNotice\\(`
 			);
 			return ! declaration.test( source );
 		} );
 		expect( renderers.length ).toBeGreaterThan( 0 );
 		expect( unwarned ).toEqual( [] );
+	} );
+
+	// The default wording says gates still apply to blocks, which is false for newsletter
+	// gates: no block can pick one. So both Premium Newsletters sections pass their own.
+	it( 'Premium Newsletters gives the Memberships warning its own wording', () => {
+		const source = fs.readFileSync( ROUTERS[ 1 ][ 1 ], 'utf8' );
+		const wraps = [ ...source.matchAll( /withMembershipsNotice\(\s*[A-Za-z0-9_$]+\s*(,\s*MEMBERSHIPS_MESSAGE\s*)?\)/g ) ];
+
+		expect( wraps ).toHaveLength( ROUTERS[ 1 ][ 2 ] );
+		expect( wraps.filter( m => ! m[ 1 ] ) ).toEqual( [] );
 	} );
 } );

@@ -38,8 +38,16 @@ const PREMIUM_BREADCRUMBS = [ ...ROOT, { label: __( 'Premium Newsletters', 'news
 // renders. Only the landing route renders the prerequisite state; the editor
 // redirects to it.
 const GATES_ROUTE = '/content-gates';
-const GuardedPremiumNewslettersList = requireAudienceManagement( withMembershipsNotice( PremiumNewslettersList ), REQUIRES_AUDIENCE_MANAGEMENT );
-const GuardedEdit = redirectWithoutAudienceManagement( withMembershipsNotice( Edit ), GATES_ROUTE, getConfig );
+// Premium newsletter gates can't be picked by a block, so under Memberships they apply nowhere.
+const MEMBERSHIPS_MESSAGE = __(
+	'WooCommerce Memberships is active on this site, so it controls who can read what. Premium newsletter gates won’t restrict any lists until Memberships is deactivated.',
+	'newspack-plugin'
+);
+const GuardedPremiumNewslettersList = requireAudienceManagement(
+	withMembershipsNotice( PremiumNewslettersList, MEMBERSHIPS_MESSAGE ),
+	REQUIRES_AUDIENCE_MANAGEMENT
+);
+const GuardedEdit = redirectWithoutAudienceManagement( withMembershipsNotice( Edit, MEMBERSHIPS_MESSAGE ), GATES_ROUTE, getConfig );
 
 const PremiumNewsletters = ( props, ref ) => {
 	const { updateWizardSettings } = useDispatch( WIZARD_STORE_NAMESPACE );
