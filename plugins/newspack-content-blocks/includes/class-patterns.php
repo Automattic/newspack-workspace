@@ -90,7 +90,7 @@ class Patterns {
 	 */
 	public static function get_ad_placeholder( $wide = true ) {
 		if ( self::has_ad_unit_block() ) {
-			return '<!-- wp:newspack-ads/ad-unit /-->';
+			return $wide ? '<!-- wp:newspack-ads/ad-unit {"align":"wide"} /-->' : '<!-- wp:newspack-ads/ad-unit /-->';
 		}
 		$name     = self::attr_text( __( 'Ad slot: replace with an ad unit', 'newspack-content-blocks' ) );
 		$label    = esc_html__( 'Advertisement', 'newspack-content-blocks' );
