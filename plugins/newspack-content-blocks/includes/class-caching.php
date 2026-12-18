@@ -510,7 +510,6 @@ class Caching {
 
 		$is_v2 = Content_Loop::PARENT_BLOCK === $block_data['blockName'];
 		if ( ! $is_v2 ) {
-			// Equeue the styles needed to render the blocks.
 			Homepage_Articles\enqueue_styles();
 		}
 
