@@ -65,6 +65,9 @@ class Newspack_Test_Sign_In_Page_No_Js extends WP_UnitTestCase {
 	public function tear_down() {
 		$_POST = [];
 		unset( $_SERVER['HTTP_REFERER'], $_SERVER['HTTP_ACCEPT'] );
+		delete_option( 'newspack_recaptcha_use_captcha' );
+		delete_option( 'newspack_recaptcha_version' );
+		delete_option( 'newspack_recaptcha_credentials' );
 		wp_set_current_user( 0 );
 		parent::tear_down();
 	}
@@ -250,6 +253,63 @@ class Newspack_Test_Sign_In_Page_No_Js extends WP_UnitTestCase {
 
 		$this->assertSame( My_Account::get_endpoint_url(), Sign_In_Page::get_no_js_redirect_url( [ 'redirect_to' => 'https://elsewhere.example/' ] ) );
 		$this->assertSame( home_url( '/story/' ), Sign_In_Page::get_no_js_redirect_url( [ 'redirect_to' => home_url( '/story/' ) ] ) );
+	}
+
+	/**
+	 * With reCAPTCHA on, a new email returns the reader to the page with reCAPTCHA's own message.
+	 */
+	public function test_new_email_with_recaptcha_shows_its_message() {
+		remove_filter( 'newspack_recaptcha_verify_captcha', '__return_false' );
+		update_option( 'newspack_recaptcha_use_captcha', true );
+		update_option( 'newspack_recaptcha_version', 'v2_invisible' );
+		update_option(
+			'newspack_recaptcha_credentials',
+			[
+				'v2_invisible' => [
+					'site_key'    => 'test-key',
+					'site_secret' => 'test-secret',
+				],
+			]
+		);
+
+		$response = $this->submit_from(
+			$this->account_url(),
+			[
+				'action' => 'signin',
+				'npe'    => 'captcha-reader@example.test',
+			]
+		);
+
+		$this->assertSame( add_query_arg( Sign_In_Page::NOTICE_PARAM, 'captcha', $this->account_url() ), $response['redirect'] );
+		$this->assertFalse( get_user_by( 'email', 'captcha-reader@example.test' ) );
+
+		$this->go_to( $response['redirect'] );
+		$html = $this->render_form();
+		$this->assertStringContainsString( esc_html( Newspack\Recaptcha::get_missing_token_message() ), $html );
+		$this->assertStringContainsString( 'newspack-ui__inline-error', $html );
+	}
+
+	/**
+	 * A staff account is emailed a reminder, and the page says to check the inbox.
+	 */
+	public function test_staff_account_points_to_the_inbox() {
+		$editor_id = self::factory()->user->create(
+			[
+				'user_email' => 'editor@example.test',
+				'role'       => 'editor',
+			]
+		);
+
+		$response = $this->submit_from(
+			$this->account_url(),
+			[
+				'action' => 'signin',
+				'npe'    => 'editor@example.test',
+			]
+		);
+
+		$this->assertSame( add_query_arg( Sign_In_Page::NOTICE_PARAM, 'sent', $this->account_url() ), $response['redirect'] );
+		$this->assertNotEmpty( get_user_meta( $editor_id, Reader_Activation::LAST_EMAIL_DATE, true ) );
 	}
 
 	/**

@@ -60,6 +60,7 @@ final class Sign_In_Page {
 	const NOTICES = [
 		'sent'          => false,
 		'invalid_email' => true,
+		'captcha'       => true,
 		'error'         => true,
 	];
 
@@ -424,7 +425,11 @@ final class Sign_In_Page {
 	public static function get_no_js_redirect_url( $data ): string {
 		$page_url = self::get_url( self::get_return_url() );
 		if ( \is_wp_error( $data ) ) {
-			return \add_query_arg( self::NOTICE_PARAM, 'invalid_email' === $data->get_error_code() ? 'invalid_email' : 'error', $page_url );
+			$notices = [
+				'invalid_email'                    => 'invalid_email',
+				'newspack_recaptcha_invalid_token' => 'captcha',
+			];
+			return \add_query_arg( self::NOTICE_PARAM, $notices[ $data->get_error_code() ] ?? 'error', $page_url );
 		}
 		if ( \is_user_logged_in() ) {
 			if ( ! empty( $data['redirect_to'] ) ) {
