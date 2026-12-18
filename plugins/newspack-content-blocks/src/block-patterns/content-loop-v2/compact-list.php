@@ -28,7 +28,7 @@ return [
 <!-- wp:post-excerpt {"excerptLength":10} /-->
 
 <!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"fontSize":"small","layout":{"type":"flex","flexWrap":"wrap"}} -->
-<div class="wp-block-group has-small-font-size"><!-- wp:newspack/byline /-->
+<div class="wp-block-group has-small-font-size"><!-- wp:newspack/byline {"showSponsors":true} /-->
 
 <!-- wp:post-date {"metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"date"}}}}} /--></div>
 <!-- /wp:group --></div>

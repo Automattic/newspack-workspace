@@ -24,10 +24,10 @@ return [
 <!-- wp:post-excerpt {"excerptLength":30} /-->
 
 <!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"fontSize":"small","layout":{"type":"flex","flexWrap":"nowrap","verticalAlignment":"center"}} -->
-<div class="wp-block-group has-small-font-size"><!-- wp:newspack/avatar /-->
+<div class="wp-block-group has-small-font-size"><!-- wp:newspack/avatar {"hideOnSponsoredPosts":true} /-->
 
 <!-- wp:group {"style":{"spacing":{"blockGap":"0"}},"layout":{"type":"flex","orientation":"vertical"}} -->
-<div class="wp-block-group"><!-- wp:newspack/byline /-->
+<div class="wp-block-group"><!-- wp:newspack/byline {"showSponsors":true} /-->
 
 <!-- wp:post-date {"metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"date"}}}}} /--></div>
 <!-- /wp:group --></div>

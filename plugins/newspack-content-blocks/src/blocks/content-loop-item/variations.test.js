@@ -47,6 +47,14 @@ describe( 'Content Loop v2 item variations', () => {
 		delete window.newspack_content_blocks_data;
 	} );
 
+	it( 'shows the sponsor in place of the author on sponsored posts, in every layout', () => {
+		const bylines = getItemVariations().flatMap( variation =>
+			collect( variation.innerBlocks ).filter( block => block.name === 'newspack/byline' )
+		);
+		expect( bylines.length ).toBeGreaterThan( 0 );
+		bylines.forEach( byline => expect( byline.attributes ).toEqual( { showSponsors: true } ) );
+	} );
+
 	it( 'offers five item layouts, scoped to the layout picker', () => {
 		const variations = getItemVariations();
 		expect( variations.map( variation => variation.name ) ).toEqual( [

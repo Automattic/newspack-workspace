@@ -31,7 +31,7 @@ const postDate = ( attributes: Record< string, unknown > = {} ): ItemTemplateEnt
 const meta = ( fontSize = 'small' ): ItemTemplateEntry => [
 	'core/group',
 	{ layout: { type: 'flex', flexWrap: 'wrap' }, style: { spacing: { blockGap: 'var:preset|spacing|20' } }, fontSize },
-	[ [ 'newspack/byline' ], postDate() ],
+	[ [ 'newspack/byline', { showSponsors: true } ], postDate() ],
 ];
 
 const stack = ( innerBlocks: ItemTemplate, attributes: Record< string, unknown > = {} ): ItemTemplateEntry => [
