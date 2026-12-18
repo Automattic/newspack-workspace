@@ -277,12 +277,9 @@ class Test_Ad_Block extends WP_UnitTestCase {
 	 * An ad link carries the ad's UTM parameters and none of the newsletter's.
 	 *
 	 * The ad block tags its links with the ad post, and the newsletter's own pass runs later
-	 * over the finished HTML. The second pass is meant to skip what the first already did,
-	 * and the register holding that promise was keyed on the literal URL while the CSS
-	 * inliner rewrote the separators in between, so every ad link was tagged twice. A tool
-	 * reading the last `utm_campaign` then credits the newsletter for a click on the ad
-	 * (NPPD-2806). Counting the parameter is what catches this: the ad's own value is present
-	 * either way.
+	 * over the finished HTML. If that pass tags them too, a tool reading the last
+	 * `utm_campaign` credits the newsletter for a click on the ad (NPPD-2806). Counting the
+	 * parameter is what catches this: the ad's own value is present either way.
 	 */
 	public function test_an_ad_link_carries_only_the_ads_utm_parameters() {
 		update_option( 'newspack_newsletters_use_click_tracking', '0' );
@@ -308,10 +305,9 @@ class Test_Ad_Block extends WP_UnitTestCase {
 	/**
 	 * The same, on a site that has an ESP configured.
 	 *
-	 * With a provider set the first pass writes the ESP's `*|EMAIL|*` merge tag into the
-	 * redirect address, and the second pass reads those pipes back percent-encoded. Keying
-	 * the register on the written form let this link miss it on every site that sends, while
-	 * the no-provider case above passed, so this is the shape that has to be pinned.
+	 * With a provider set, the redirect address also holds the ESP's `*|EMAIL|*` merge tag.
+	 * That is the shape of the link on a site that sends, so it is covered separately from the
+	 * no-provider case.
 	 */
 	public function test_a_click_tracked_ad_link_with_an_esp_carries_no_newsletter_campaign() {
 		\Newspack_Newsletters::set_service_provider( 'mailchimp' );
@@ -452,11 +448,9 @@ class Test_Ad_Block extends WP_UnitTestCase {
 	/**
 	 * A click-tracked ad link carries no newsletter campaign on a bracket-tag provider either.
 	 *
-	 * Each provider builds its email merge tag from different characters, and the register keys
-	 * a link by decoding the ones the serializer re-encodes between the two passes. Mailchimp's
-	 * tag exercises the pipe; Constant Contact's `[[emailAddress]]` exercises the brackets, and
-	 * missed the register while only the pipe was decoded, so NPPD-2806 was still live for
-	 * every publisher on that provider.
+	 * Each provider builds its email merge tag from different characters. Mailchimp's uses
+	 * pipes and Constant Contact's `[[emailAddress]]` uses brackets, so this covers the second
+	 * shape (NPPD-2806).
 	 */
 	public function test_a_click_tracked_ad_link_on_a_bracket_tag_provider_carries_no_newsletter_campaign() {
 		\Newspack_Newsletters::set_service_provider( 'constant_contact' );
