@@ -158,9 +158,15 @@ class Renderer_Controller {
 		// substitutes `height: auto`. The bundled social icons get no sizing parameter
 		// in exchange, so a 96px source PNG draws at 96px where the block asked for 24.
 		// Photon can also serve webp, which several email clients can't display.
-		// Removed in the `finally` below, so it stays scoped to this render. The MJML
-		// path's copy is left in place for the rest of the request.
-		add_filter( 'jetpack_photon_skip_image', '__return_true' );
+		// Removed in the `finally` below, so it stays scoped to this render. The callback is
+		// a closure this render owns. Hook entries are keyed by callback, so a second
+		// `__return_true` at the same priority would be the same entry the MJML path already
+		// registered, and removing it would take that one with it and leave an outer render
+		// of this one unguarded.
+		$skip_photon = static function () {
+			return true;
+		};
+		add_filter( 'jetpack_photon_skip_image', $skip_photon );
 
 		// Rewrite attributes the engine can't read (render-time block supports) before
 		// its own preprocessing of each parsed block list. See Block_Normalizer.
@@ -201,7 +207,7 @@ class Renderer_Controller {
 			\Newspack_Newsletters_Renderer::$newsletter_id = $previous_newsletter_id;
 			remove_filter( 'the_content', $inject_content, 0 );
 			remove_filter( 'render_block', $wrap_conditionals, 20 );
-			remove_filter( 'jetpack_photon_skip_image', '__return_true' );
+			remove_filter( 'jetpack_photon_skip_image', $skip_photon );
 			Block_Normalizer::remove_hooks();
 		}
 	}

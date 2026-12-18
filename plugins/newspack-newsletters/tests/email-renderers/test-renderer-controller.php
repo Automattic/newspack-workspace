@@ -589,4 +589,43 @@ class Test_Renderer_Controller extends WP_UnitTestCase {
 			\Newspack\Newsletters\Email_Renderers\Full_Bleed_Sections::transform( $html )
 		);
 	}
+
+	/**
+	 * Photon is off while the email renders, and the MJML path's own guard outlives it.
+	 *
+	 * Both paths suppress Photon, and hook entries are keyed by callback, so the two would
+	 * be one entry if this render reused the MJML path's `__return_true`: removing it at the
+	 * end of this render would take that one with it and leave the rest of the request
+	 * rewriting images through the CDN. The render owns a closure instead, which is also
+	 * what makes a nested `render_wc()` safe.
+	 */
+	public function test_render_wc_suppresses_photon_without_disarming_the_mjml_guard() {
+		\Newspack\Newsletters\Email_Renderers\Editor_Bootstrap::init();
+
+		// The MJML path adds exactly this, once per request, and never removes it.
+		add_filter( 'jetpack_photon_skip_image', '__return_true' );
+
+		$during = null;
+		$sample = function ( $block_content ) use ( &$during ) {
+			if ( null === $during ) {
+				$during = (bool) apply_filters( 'jetpack_photon_skip_image', false );
+			}
+			return $block_content;
+		};
+		add_filter( 'render_block', $sample, 99 );
+
+		$post_id = $this->create_newsletter( '<!-- wp:paragraph --><p>Body</p><!-- /wp:paragraph -->' );
+		Renderer_Controller::render_wc( get_post( $post_id ) );
+
+		remove_filter( 'render_block', $sample, 99 );
+
+		$mjml_guard_survived = false !== has_filter( 'jetpack_photon_skip_image', '__return_true' );
+		remove_filter( 'jetpack_photon_skip_image', '__return_true' );
+		$left_behind = (bool) apply_filters( 'jetpack_photon_skip_image', false );
+
+		$this->assertTrue( $during, 'Photon is suppressed while the email renders.' );
+		$this->assertTrue( $mjml_guard_survived, "The MJML path's guard is still registered after this render." );
+		$this->assertFalse( $left_behind, 'And this render leaves nothing of its own on the hook.' );
+	}
+
 }
