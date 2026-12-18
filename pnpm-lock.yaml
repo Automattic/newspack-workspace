@@ -517,6 +517,9 @@ importers:
 
   plugins/botcreds-agent-access:
     devDependencies:
+      newspack-components:
+        specifier: workspace:*
+        version: link:../../packages/components
       newspack-scripts:
         specifier: workspace:*
         version: link:../../packages/scripts

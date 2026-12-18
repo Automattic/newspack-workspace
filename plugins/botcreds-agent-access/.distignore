@@ -13,3 +13,7 @@ release.config.js
 spikes
 tests
 vendor
+src
+webpack.config.js
+babel.config.js
+tsconfig.json
