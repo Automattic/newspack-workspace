@@ -348,7 +348,17 @@ function render( $attributes ) {
 		Contextual_Query::mark_rendered( $attributes );
 	}
 	if ( ! $article_query->have_posts() ) {
+		if ( $is_contextual && Contextual_Query::claim_no_results_message() ) {
+			return sprintf(
+				'<div class="%1$s"><p class="wpnbha__no-results">%2$s</p></div>',
+				esc_attr( Blocks::block_classes( 'homepage-articles', $attributes, [ 'wpnbha', 'is-empty' ] ) ),
+				esc_html__( 'Nothing matched your search. Try different or fewer words.', 'newspack-content-blocks' )
+			);
+		}
 		return;
+	}
+	if ( $is_contextual ) {
+		Contextual_Query::mark_results_shown();
 	}
 
 	// If the block is rendered in wp_kses_post() call, ensure the `time` tag is allowed.
