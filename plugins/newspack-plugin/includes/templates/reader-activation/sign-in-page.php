@@ -37,9 +37,9 @@ $newspack_image     = Sign_In_Page::get_image_html();
 		><?php Newspack_UI_Icons::print_svg( 'chevronLeft' ); ?><span class="newspack-my-account__home-link-label"><?php echo esc_html( $newspack_back_link['label'] ); ?></span></a>
 		<div class="newspack-sign-in-page__content">
 			<?php if ( '' !== $newspack_logo ) : ?>
-			<div class="newspack-sign-in-page__logo">
+			<h1 class="newspack-sign-in-page__logo">
 				<?php echo $newspack_logo; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where it is built. ?>
-			</div>
+			</h1>
 			<?php endif; ?>
 			<div class="newspack-sign-in-page__form">
 				<?php

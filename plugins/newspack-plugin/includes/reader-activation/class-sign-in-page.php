@@ -30,9 +30,19 @@ final class Sign_In_Page {
 	const POSITIONS = [ 'left', 'right' ];
 
 	/**
-	 * Width the site's logo is sized for: the form's width.
+	 * Width the site's logo is sized for: the form's width, newspack-ui's `--newspack-ui-width-s`.
 	 */
 	const LOGO_WIDTH = 384;
+
+	/**
+	 * Narrowest viewport, in pixels, that shows the image: newspack-ui's tablet breakpoint.
+	 */
+	const IMAGE_MIN_WIDTH = 782;
+
+	/**
+	 * What narrower viewports load in place of the image, which they hide: a transparent pixel.
+	 */
+	const BLANK_IMAGE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 	/**
 	 * Initialize hooks.
@@ -149,11 +159,11 @@ final class Sign_In_Page {
 		if ( '' === $site_name ) {
 			return '';
 		}
-		return '<p class="newspack-sign-in-page__site-name">' . \esc_html( $site_name ) . '</p>';
+		return '<span class="newspack-sign-in-page__site-name">' . \esc_html( $site_name ) . '</span>';
 	}
 
 	/**
-	 * Get the image the page shows beside the form.
+	 * Get the image the page shows beside the form, which phones do not download.
 	 *
 	 * @return string HTML, or '' when there is none.
 	 */
@@ -162,7 +172,7 @@ final class Sign_In_Page {
 		if ( null === $image ) {
 			return '';
 		}
-		return (string) \wp_get_attachment_image(
+		$html = (string) \wp_get_attachment_image(
 			$image['id'],
 			'full',
 			false,
@@ -173,6 +183,15 @@ final class Sign_In_Page {
 				'sizes'         => '50vw',
 				'class'         => 'newspack-sign-in-page__image',
 			]
+		);
+		if ( '' === $html ) {
+			return '';
+		}
+		return sprintf(
+			'<picture><source media="(max-width: %dpx)" srcset="%s" />%s</picture>',
+			self::IMAGE_MIN_WIDTH - 1,
+			\esc_attr( self::BLANK_IMAGE ),
+			$html
 		);
 	}
 

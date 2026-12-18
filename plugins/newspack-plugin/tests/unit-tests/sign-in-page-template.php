@@ -229,6 +229,43 @@ class Newspack_Test_Sign_In_Page_Template extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Phones, which hide the image, get a blank in its place instead of downloading it.
+	 */
+	public function test_image_is_not_downloaded_below_the_tablet_breakpoint() {
+		$this->visit_account();
+		Reader_Activation::update_setting( 'sign_in_image', $this->create_image() );
+		$html = Sign_In_Page::get_image_html();
+
+		$this->assertMatchesRegularExpression( '#^<picture><source media="\(max-width: ' . ( Sign_In_Page::IMAGE_MIN_WIDTH - 1 ) . 'px\)" srcset="data:image/[^"]+" />.*<img [^>]*class="newspack-sign-in-page__image"[^>]*></picture>$#s', $html );
+		$this->assertStringContainsString( 'fetchpriority="high"', $html );
+	}
+
+	/**
+	 * The image shows from newspack-ui's tablet breakpoint, and the logo is sized for the form's width.
+	 */
+	public function test_sizes_match_the_stylesheet() {
+		$scss = NEWSPACK_ABSPATH . 'src/newspack-ui/scss/variables/';
+		$this->assertSame( 1, preg_match( '/\$tablet_width:\s*(\d+)px;/', file_get_contents( $scss . '_breakpoints.scss' ), $tablet ) ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+		$this->assertSame( (int) $tablet[1], Sign_In_Page::IMAGE_MIN_WIDTH );
+		$this->assertSame( 1, preg_match( '/--newspack-ui-width-s:\s*(\d+)px;/', file_get_contents( $scss . '_index.scss' ), $width ) ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+		$this->assertSame( (int) $width[1], Sign_In_Page::LOGO_WIDTH );
+	}
+
+	/**
+	 * The site's name, as its logo or its title, is the page's one top-level heading.
+	 */
+	public function test_logo_is_the_page_heading() {
+		$this->visit_account();
+		$this->assertSame( 1, preg_match_all( '#<h1 class="newspack-sign-in-page__logo">\s*<span class="newspack-sign-in-page__site-name">' . preg_quote( esc_html( get_bloginfo( 'name' ) ), '#' ) . '</span>\s*</h1>#', $this->render_page() ) );
+
+		set_theme_mod( 'custom_logo', $this->create_image() );
+		$html = $this->render_page();
+		$this->assertSame( 1, substr_count( $html, '<h1' ) );
+		$this->assertMatchesRegularExpression( '#<h1 class="newspack-sign-in-page__logo">\s*<img [^>]*alt="' . preg_quote( esc_attr( get_bloginfo( 'name' ) ), '#' ) . '"#', $html );
+		set_theme_mod( 'custom_logo', false );
+	}
+
+	/**
 	 * On the page, the Continue link still follows a redirect off the site, as OAuth sign-in needs.
 	 */
 	public function test_continue_link_still_follows_oauth_on_the_page() {

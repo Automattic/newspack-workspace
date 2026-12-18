@@ -60,7 +60,11 @@
 
 	& &__logo {
 		display: flex;
+		font: inherit;
 		justify-content: center;
+		letter-spacing: inherit;
+		margin: 0;
+		text-transform: inherit;
 
 		img {
 			block-size: auto;
@@ -131,6 +135,14 @@
 		&--image-end &__media {
 			grid-column: 2;
 			grid-row: 1;
+		}
+
+		&--image-start .newspack-ui .newspack-ui__snackbar {
+			inset-inline-start: 50%;
+		}
+
+		&--image-end .newspack-ui .newspack-ui__snackbar {
+			inset-inline-end: 50%;
 		}
 	}
 }
