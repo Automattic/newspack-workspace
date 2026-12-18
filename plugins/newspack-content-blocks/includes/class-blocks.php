@@ -669,6 +669,9 @@ class Blocks {
 		if ( ! is_array( $newspack_blocks_all_specific_posts_ids ) ) {
 			$blocks                                 = parse_blocks( get_the_content() );
 			$newspack_blocks_all_specific_posts_ids = self::get_specific_posts_from_blocks( $blocks, $block_name );
+			if ( is_singular() ) {
+				$newspack_blocks_all_specific_posts_ids = array_values( array_unique( array_merge( $newspack_blocks_all_specific_posts_ids, Contextual_Query::get_template_specific_posts() ) ) );
+			}
 		}
 
 		// Every block render goes through here, including core's block-renderer route and draft

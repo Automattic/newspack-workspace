@@ -77,9 +77,10 @@ class Contextual_Query {
 
 	/**
 	 * Scans of templates, keyed by a hash of their content: their contextual
-	 * blocks and whether a Pagination block outside a Query Loop pages them.
+	 * blocks, the posts their deduplicating Static blocks pick, and whether a
+	 * Pagination block outside a Query Loop pages them.
 	 *
-	 * @var array<string, array{blocks: array[], pagination: bool}>
+	 * @var array<string, array{blocks: array[], specific_posts: int[], pagination: bool}>
 	 */
 	private static array $template_blocks_cache = [];
 
@@ -820,16 +821,27 @@ class Contextual_Query {
 	}
 
 	/**
+	 * Posts that deduplicating Static Content Loop blocks of the current block
+	 * template pick, including those in the template parts and patterns it references.
+	 *
+	 * @return int[]
+	 */
+	public static function get_template_specific_posts(): array {
+		return self::scan_current_template()['specific_posts'];
+	}
+
+	/**
 	 * Contextual blocks and Pagination blocks of the current block template.
 	 *
-	 * @return array{blocks: array[], pagination: bool}
+	 * @return array{blocks: array[], specific_posts: int[], pagination: bool}
 	 */
 	private static function scan_current_template(): array {
 		global $_wp_current_template_content;
 		if ( empty( $_wp_current_template_content ) || ! is_string( $_wp_current_template_content ) ) {
 			return [
-				'blocks'     => [],
-				'pagination' => false,
+				'blocks'         => [],
+				'specific_posts' => [],
+				'pagination'     => false,
 			];
 		}
 		$key = md5( $_wp_current_template_content );
@@ -842,18 +854,20 @@ class Contextual_Query {
 
 	/**
 	 * Walk blocks, following template parts, synced patterns and patterns, to
-	 * find contextual Content Loop blocks and Pagination blocks outside a Query Loop.
+	 * find contextual Content Loop blocks, the posts deduplicating Static
+	 * Content Loop blocks pick, and Pagination blocks outside a Query Loop.
 	 *
 	 * @param array  $blocks     Parsed blocks.
 	 * @param string $block_name Content Loop block name.
 	 * @param int    $depth      Nesting depth of referenced content.
 	 * @param bool   $in_query   Whether the blocks are inside a Query Loop.
-	 * @return array{blocks: array[], pagination: bool}
+	 * @return array{blocks: array[], specific_posts: int[], pagination: bool}
 	 */
 	private static function scan_blocks( array $blocks, string $block_name, int $depth = 0, bool $in_query = false ): array {
 		$found = [
-			'blocks'     => [],
-			'pagination' => false,
+			'blocks'         => [],
+			'specific_posts' => [],
+			'pagination'     => false,
 		];
 		if ( $depth > 10 ) {
 			return $found;
@@ -868,6 +882,9 @@ class Contextual_Query {
 					'attributes'  => $attrs,
 				];
 			}
+			if ( $block_name === $block['blockName'] && ! empty( $attrs['specificMode'] ) && ! empty( $attrs['specificPosts'] ) && Blocks::should_deduplicate_block( $attrs ) ) {
+				$found['specific_posts'] = array_merge( $found['specific_posts'], self::int_list( $attrs['specificPosts'] ) );
+			}
 			if ( 'core/query-pagination' === $block['blockName'] && ! $in_query ) {
 				$found['pagination'] = true;
 			}
@@ -881,8 +898,9 @@ class Contextual_Query {
 				$nested[] = self::scan_blocks( $block['innerBlocks'], $block_name, $depth, $inner_in_query );
 			}
 			foreach ( $nested as $scan ) {
-				$found['blocks']     = array_merge( $found['blocks'], $scan['blocks'] );
-				$found['pagination'] = $found['pagination'] || $scan['pagination'];
+				$found['blocks']         = array_merge( $found['blocks'], $scan['blocks'] );
+				$found['specific_posts'] = array_merge( $found['specific_posts'], $scan['specific_posts'] );
+				$found['pagination']     = $found['pagination'] || $scan['pagination'];
 			}
 		}
 		return $found;
@@ -922,13 +940,14 @@ class Contextual_Query {
 	 * rendering it, so its contextual blocks can be read before the template
 	 * loader runs.
 	 *
-	 * @return array{blocks: array[], pagination: bool} See self::scan_current_template().
+	 * @return array{blocks: array[], specific_posts: int[], pagination: bool} See self::scan_current_template().
 	 */
 	private static function resolve_template(): array {
 		if ( ! function_exists( 'wp_is_block_theme' ) || ! wp_is_block_theme() ) {
 			return [
-				'blocks'     => [],
-				'pagination' => false,
+				'blocks'         => [],
+				'specific_posts' => [],
+				'pagination'     => false,
 			];
 		}
 		global $_wp_current_template_content, $_wp_current_template_id;

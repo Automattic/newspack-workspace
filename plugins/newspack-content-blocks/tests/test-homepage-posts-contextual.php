@@ -1024,6 +1024,48 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * On a single post, a contextual block leaves out the posts that Static
+	 * blocks in the template, and in synced patterns it references, pick, and
+	 * so does its Load More.
+	 */
+	public function test_singular_contextual_block_skips_template_static_picks() {
+		$category_id = self::factory()->category->create();
+		$related     = $this->create_posts_in_category( 6, $category_id );
+		$current     = self::factory()->post->create(
+			[
+				'post_category' => [ $category_id ],
+				'post_date'     => '2026-02-01 00:00:00',
+			]
+		);
+		$synced      = self::factory()->post->create(
+			[
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_content' => sprintf( '<!-- wp:%s {"specificMode":true,"specificPosts":[%d]} /-->', self::BLOCK_NAME, $related[1] ),
+			]
+		);
+		$GLOBALS['_wp_current_template_content'] = sprintf( // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+			'<!-- wp:%1$s {"specificMode":true,"specificPosts":[%2$d]} /--><!-- wp:block {"ref":%3$d} /--><!-- wp:%1$s {"contextualMode":true,"postsToShow":2,"moreButton":true} /-->',
+			self::BLOCK_NAME,
+			$related[0],
+			$synced
+		);
+		$this->go_to( get_permalink( $current ) );
+		the_post();
+
+		$html = Newspack_Content_Blocks\Homepage_Articles\render( self::render_attributes( self::contextual_attributes( [ 'postsToShow' => 2, 'moreButton' => true ] ) ) );
+
+		$this->assertSame( [ $related[2], $related[3] ], self::rendered_ids( $html ) );
+		$this->assertMatchesRegularExpression( '/data-next="([^"]+)"/', $html );
+		preg_match( '/data-next="([^"]+)"/', $html, $match );
+		wp_parse_str( wp_parse_url( html_entity_decode( $match[1] ), PHP_URL_QUERY ), $params );
+		$params['exclude_ids'] = implode( ',', [ $current, $related[2], $related[3] ] );
+		$request               = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_query_params( $params );
+		$this->assertSame( [ $related[4], $related[5] ], rest_do_request( $request )->get_data()['ids'] );
+	}
+
+	/**
 	 * Restrictions that pre_get_posts adds to a sticky-first query carry into
 	 * the queries that read its sticky posts and the rest.
 	 */
