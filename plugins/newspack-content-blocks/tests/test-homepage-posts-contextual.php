@@ -946,4 +946,35 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 		$request->set_query_params( $params );
 		$this->assertSame( array_slice( $posts, 8, 2 ), rest_do_request( $request )->get_data()['ids'] );
 	}
+
+	/**
+	 * Restrictions that pre_get_posts adds to a sticky-first query carry into
+	 * the queries that read its sticky posts and the rest.
+	 */
+	public function test_sticky_first_keeps_restrictions_from_pre_get_posts() {
+		$hidden_id = self::factory()->category->create();
+		$hidden    = self::factory()->post->create( [ 'post_category' => [ $hidden_id ] ] );
+		$shown     = self::factory()->post->create_many( 2 );
+		stick_post( $hidden );
+		$hide = function ( $query ) use ( $hidden_id ) {
+			if ( $query->get( 'newspack_sticky_first' ) ) {
+				$query->set( 'category__not_in', [ $hidden_id ] );
+			}
+		};
+		add_action( 'pre_get_posts', $hide );
+
+		$query = new WP_Query(
+			[
+				'posts_per_page'        => 10,
+				'ignore_sticky_posts'   => true,
+				'newspack_sticky_first' => [ $hidden ],
+			]
+		);
+
+		remove_action( 'pre_get_posts', $hide );
+		unstick_post( $hidden );
+
+		$this->assertNotContains( $hidden, wp_list_pluck( $query->posts, 'ID' ) );
+		$this->assertEqualsCanonicalizing( $shown, wp_list_pluck( $query->posts, 'ID' ) );
+	}
 }
