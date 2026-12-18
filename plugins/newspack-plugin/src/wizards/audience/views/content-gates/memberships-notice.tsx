@@ -21,7 +21,7 @@ import { WizardBanner } from '../../../../../packages/components/src';
 export const isMembershipsActive = () => Boolean( window.newspackAudienceContentGates?.memberships_active );
 
 // Deliberately general: what still applies under Memberships differs by screen
-// (blocks set to follow a gate, content gifting, the countdown banner), and no
+// (for example blocks with access rules, content gifting, the countdown banner), and no
 // single sentence names it all accurately.
 const getAccessControlMessage = () =>
 	__(

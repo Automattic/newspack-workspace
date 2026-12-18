@@ -215,8 +215,8 @@ describe( 'every gate-editing wizard section is guarded (NPPD-1846)', () => {
 		expect( landing ).toHaveLength( 1 );
 	} );
 
-	// While WooCommerce Memberships is active, every section says how far its gates
-	// still apply. A section added without the warning would let a gate look live there.
+	// While WooCommerce Memberships is active, every section shows the Memberships warning.
+	// A section added without it would let a gate look live there.
 	// `\s*` because Prettier may break a long declaration after the parenthesis.
 	it.each( ROUTERS )( '%s shows the Memberships warning on every section', ( _name, routerPath ) => {
 		const source = fs.readFileSync( routerPath, 'utf8' );
