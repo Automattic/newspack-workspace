@@ -673,7 +673,7 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	 * `$require_once` is false on purpose: core's feed templates are included with it set,
 	 * so only the first feed rendered in a process would emit anything and every later
 	 * render would pass a "does not contain" assertion by being empty. The emptiness check
-	 * below guards against that, so a silent no-op cannot read as a pass.
+	 * below guards against that, so a no-op cannot read as a pass.
 	 *
 	 * @param string $url      Feed URL to request.
 	 * @param string $template Feed template to render, e.g. `feed-rss2.php`.
@@ -691,6 +691,14 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		$xml = (string) ob_get_clean();
 
 		$this->assertNotEmpty( trim( $xml ), "the feed should render a document: $url ($template)" );
+		// Well-formedness as well: the suppression above covers the whole include, so a
+		// warning raised inside the template would otherwise leave a damaged document looking
+		// like a pass to every "does not contain" assertion.
+		$this->assertInstanceOf(
+			\SimpleXMLElement::class,
+			simplexml_load_string( $xml ),
+			"and it should be well-formed XML: $url ($template)"
+		);
 
 		return $xml;
 	}
@@ -758,6 +766,26 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A gated newsletter's subject line stays out of its comment-feed document.
+	 *
+	 * `feed-rss2-comments.php` prints `Comments on: <title>` from the queried object, and it
+	 * never calls `the_post()`, so the status correction never ran from this route and the
+	 * subject line went out on every request. Emptying the loop takes the queried object with
+	 * it. The comment items are `restrict_comment_feed_reads()`'s business; this is the
+	 * channel header around them.
+	 */
+	public function test_a_gated_newsletters_comment_feed_document_names_no_subject_line() {
+		$cpt = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		$this->make_comment( $this->gated_id, 'Gated comment' );
+		wp_set_current_user( 0 );
+
+		$xml = $this->feed_document( '/?p=' . $this->gated_id . '&post_type=' . $cpt . '&feed=rss2', 'feed-rss2-comments.php' );
+
+		$this->assertStringNotContainsString( 'Gated Newsletter', $xml, 'no subject line in the channel header' );
+		$this->assertStringNotContainsString( 'Gated comment', $xml, 'and no comments in it' );
+	}
+
+	/**
 	 * A gated newsletter's `rdf` feed carries nothing of it.
 	 *
 	 * The route core marks as a comment feed and renders from the posts template. A singular
@@ -783,8 +811,12 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 			"core marks this request a comment feed, which is what made it a way around the gate: $feed"
 		);
 		$this->assertSame( [], wp_list_pluck( (array) $GLOBALS['wp_query']->posts, 'ID' ), "no items in the loop: $feed" );
-		$this->assertStringNotContainsString( 'Gated Newsletter', $xml, "no subject line in the document: $feed" );
-		$this->assertStringNotContainsString( 'Gated Newsletter Body', $xml, "and no body: $feed" );
+		$this->assertStringNotContainsString( 'Gated Newsletter', $xml, "no subject line or body in the document: $feed" );
+		$this->assertStringNotContainsString(
+			get_post_field( 'post_name', $this->gated_id ),
+			$xml,
+			"and no permalink, which carries the slug and neither assertion above would catch: $feed"
+		);
 	}
 
 	/**
@@ -802,7 +834,14 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		$url = '/?p=' . $this->public_id . '&post_type=' . $cpt . '&feed=' . $feed;
 		$xml = $this->feed_document( $url, $template );
 
-		$this->assertStringContainsString( 'Public Newsletter', $xml, "a public newsletter keeps its feed: $feed" );
+		// The permalink, not the title: the channel title alone would satisfy a title
+		// assertion with no item rendered, and `feed-rss.php` prints only the excerpt, which
+		// the post factory fills with its own text.
+		$this->assertStringContainsString(
+			get_post_field( 'post_name', $this->public_id ),
+			$xml,
+			"a public newsletter keeps its feed: $feed"
+		);
 	}
 
 	/**
@@ -881,6 +920,30 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		$ids = $this->feed_post_ids( '/?post_type=' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT . '&feed=rss2' );
 
 		$this->assertNotContains( $mine, $ids, 'a feed is public output, so the author exception stays out of it' );
+	}
+
+	/**
+	 * Nor in a feed core renders from the posts loop.
+	 *
+	 * The same rule as above, on the routes where it is easiest to lose: `is_comment_feed`
+	 * is set for these, so a gate that read the author exception off that flag would hand an
+	 * author their own gated newsletter's body here.
+	 *
+	 * @dataProvider posts_rendering_feed_provider
+	 *
+	 * @param string $feed     Feed slug in the request.
+	 * @param string $template Template core renders for it.
+	 */
+	public function test_an_author_does_not_get_their_own_gated_newsletter_in_a_loop_feed( $feed, $template ) {
+		$cpt       = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$mine      = $this->make_newsletter( 'My embargoed draft', false, $author_id );
+		wp_set_current_user( $author_id );
+
+		$xml = $this->feed_document( '/?p=' . $mine . '&post_type=' . $cpt . '&feed=' . $feed, $template );
+
+		$this->assertSame( [], wp_list_pluck( (array) $GLOBALS['wp_query']->posts, 'ID' ), "no items in the loop: $feed" );
+		$this->assertStringNotContainsString( 'My embargoed draft', $xml, "and nothing of it in the document: $feed" );
 	}
 
 	/**
@@ -970,9 +1033,11 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	/**
 	 * A newsletter's own comment feed leaves out its comments.
 	 *
-	 * `WP_Query` composes the singular comment feed's clause separately from the sitewide
-	 * one, with no join on the posts table, so this pins the second of the two shapes the
-	 * filter has to fit.
+	 * The feed gate answers first for this shape: core builds the singular comment query
+	 * only while the posts loop holds something, so emptying that loop leaves no comments to
+	 * filter and `comment_feed_where` never fires. The gated half therefore pins the outcome,
+	 * with the clause standing behind it as a backstop. The public half below is what still
+	 * exercises the filter on this route.
 	 */
 	public function test_a_gated_newsletters_own_comment_feed_leaves_out_its_comments() {
 		$cpt = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;

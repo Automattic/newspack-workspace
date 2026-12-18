@@ -15,10 +15,11 @@ defined( 'ABSPATH' ) || exit;
  *
  * Sent newsletters sit at `publish`, which core treats as public. The front end corrects
  * that on `the_post`, but a REST response is built from the post already loaded, so the
- * correction comes too late and these gates run first. A feed cannot take the correction
- * at all, since leaving the request there would truncate its XML. Covered: the item,
- * collection, search, oEmbed, media and comments routes, every feed, the core sitemap,
- * and the Homepage Posts and Carousel blocks with their `articles` route.
+ * correction comes too late and these gates run first. A feed cannot take the refresh that
+ * follows the correction, since leaving the request there would truncate the XML, so a feed
+ * serves the copy it already loaded. Covered: the item, collection, search, media and
+ * comments routes, the oEmbed response with its discovery links, every feed, the core
+ * sitemap, and the Homepage Posts and Carousel blocks with their `articles` route.
  *
  * `close_comments_on_gated_newsletter()` is the one gate here that governs a write rather
  * than a read, and the one that reaches a door outside REST: it closes comments, which
@@ -725,7 +726,7 @@ class Public_Page_Access {
 	 *
 	 * @param mixed $query Query about to run.
 	 */
-	public static function restrict_feed_reads( mixed $query ): void {
+	public static function restrict_feed_reads( $query ): void {
 		if ( ! $query instanceof \WP_Query || ! $query->is_feed() ) {
 			return;
 		}
@@ -734,17 +735,19 @@ class Public_Page_Access {
 			return;
 		}
 
-		// Every feed, including one core marked as a comment feed. `is_comment_feed` does not
-		// say which template renders: `do_feed_rdf()` and `do_feed_rss()` take no comments
-		// argument and load the posts templates whatever it holds, while `parse_query()` sets
-		// it for any singular feed request without `withoutcomments`. Skipping those queries
-		// left `/<slug>/feed/rdf/` serving the whole newsletter.
+		// Every feed, including one core marked as a comment feed. `is_comment_feed` says
+		// nothing about which template renders: `parse_query()` sets it for any feed request
+		// that is singular without `withoutcomments` or carries `withcomments`, while only
+		// `do_feed_rss2()` and `do_feed_atom()` take the flag and answer with the comments
+		// template. `do_feed_rdf()` and `do_feed_rss()` take no such argument and render the
+		// posts loop whatever the flag holds, which is what left `/<slug>/feed/rdf/` serving
+		// a whole newsletter.
 		//
-		// The marker differs by feed, which keeps the author exception where it belongs. A
-		// comment feed answers one reader, as `restrict_comment_feed_reads()` does, so an
-		// author keeps their own newsletter's comment feed. A posts feed is syndication and
-		// takes the public-only clause, which also pins one cache entry for every
-		// unprivileged reader.
+		// So the marker follows the slug core would dispatch on. A document that really is
+		// comments answers one reader, as `restrict_comment_feed_reads()` does, so its author
+		// keeps their own newsletter's comment feed. Anything rendered from the posts loop is
+		// syndication and takes the public-only clause, which also pins one cache entry for
+		// every unprivileged reader.
 		//
 		// The sniff below guards against a callback reaching queries it did not mean to.
 		// `is_feed()` has already narrowed this to feed queries, and an `is_main_query()` test
@@ -752,8 +755,32 @@ class Public_Page_Access {
 		// phpcs:ignore WordPressVIPMinimum.Hooks.PreGetPosts.PreGetPosts -- Deliberate, per the reasoning above.
 		$query->set(
 			self::QUERY_MARKER_KEY,
-			$query->is_comment_feed() ? self::MARKER_NEWSLETTER_ROWS : self::MARKER_NEWSLETTER_ROWS_PUBLIC_ONLY
+			self::renders_comments( $query ) ? self::MARKER_NEWSLETTER_ROWS : self::MARKER_NEWSLETTER_ROWS_PUBLIC_ONLY
 		);
+	}
+
+	/**
+	 * Whether core will answer this feed request with the comments template.
+	 *
+	 * `is_comment_feed` alone does not decide it, so this resolves the feed slug the way
+	 * `do_feed()` does, pad and default included, and names the two handlers that take the
+	 * flag. Everything else renders the posts loop.
+	 *
+	 * @param \WP_Query $query Feed query.
+	 *
+	 * @return bool
+	 */
+	private static function renders_comments( \WP_Query $query ): bool {
+		if ( ! $query->is_comment_feed() ) {
+			return false;
+		}
+
+		$feed = (string) preg_replace( '/^_+/', '', (string) $query->get( 'feed' ) );
+		if ( '' === $feed || 'feed' === $feed ) {
+			$feed = (string) get_default_feed();
+		}
+
+		return in_array( $feed, [ 'rss2', 'atom' ], true );
 	}
 
 	/**
@@ -773,12 +800,11 @@ class Public_Page_Access {
 	}
 
 	/**
-	 * Bump the query caches when a newsletter's `is_public` flag changes.
+	 * Bump the comment caches when a newsletter's `is_public` flag changes.
 	 *
 	 * Cached comment lists are salted on the comment group, which a meta write doesn't
 	 * touch, so a list cached while the newsletter had a page would outlive the page. The
-	 * post-query cache has the same hole, and the body of this method says what reads
-	 * through it. The name stays as it was, since the hooks it answers are registered by it.
+	 * posts group needs nothing here: core bumps it on these same three hooks.
 	 *
 	 * @param int|int[] $meta_id  Meta row ID(s). Unused.
 	 * @param int       $post_id  Post the meta belongs to.
@@ -792,14 +818,6 @@ class Public_Page_Access {
 			return;
 		}
 		wp_cache_set_comments_last_changed();
-
-		// The post-query cache as well. `WP_Query::generate_cache_key()` hashes the assembled
-		// SQL, so a marked reader and an unmarked one never share an entry, but the key does
-		// not move when `is_public` does, and `update_post_meta()` bumps nothing. Without this
-		// a feed cached while the newsletter was public keeps serving its id after the flag is
-		// cleared, which is the leak-once shape the feed gate exists to remove. The blocks and
-		// the sitemap read through the same cache.
-		wp_cache_set_posts_last_changed();
 	}
 }
 // Boot only under the main plugin file.
