@@ -287,9 +287,9 @@ final class My_Account_Sign_In_Redirect {
 
 	/**
 	 * Print the card that asks a reader who has not verified their email to do it,
-	 * on the My Account page and in the My Account drawer, since every My Account
-	 * page sends them to verify first. The action opens the verify modal, or emails
-	 * the reader a link when the modal can't verify them.
+	 * on the My Account page, since every My Account page sends them to verify
+	 * first. The action opens the verify modal, or emails the reader a link when
+	 * the modal can't verify them.
 	 *
 	 * @return bool Whether the card was printed. False for a verified reader.
 	 */

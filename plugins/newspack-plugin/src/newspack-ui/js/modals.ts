@@ -4,7 +4,6 @@
  */
 
 import { domReady, isButtonLoading, setButtonLoading } from '../../utils';
-import { applyDrawerState, getFallbackTrigger, isDrawer, setupDrawer } from './drawers';
 import { setOpen } from './dropdowns';
 import { getFocusableElements, getInitialFocus, isProgrammaticFocus, isVisible } from './focus';
 import { getNoticeIcon } from './icons';
@@ -268,13 +267,13 @@ function closeDialog( modal: NewspackDialogElement ) {
 
 	const opener = modal._opener;
 	modal._opener = null;
-	let target = opener?.isConnected ? opener : null;
-	if ( ! target && isDrawer( modal ) ) {
-		target = getFallbackTrigger( modal ) || null;
-	}
 	const active = modal.ownerDocument.activeElement;
-	if ( target && typeof target.focus === 'function' && ( ! active || active === modal.ownerDocument.body || modal.contains( active ) ) ) {
-		target.focus();
+	if (
+		opener?.isConnected &&
+		typeof opener.focus === 'function' &&
+		( ! active || active === modal.ownerDocument.body || modal.contains( active ) )
+	) {
+		opener.focus();
 	}
 }
 
@@ -393,9 +392,6 @@ function applyModalState( modal: NewspackModalElement, oldState: string | null |
 	if ( newState === 'open' && oldState !== 'open' ) {
 		resetSteps( modal );
 	}
-	if ( isDrawer( modal ) ) {
-		applyDrawerState( modal, newState );
-	}
 	if ( isDialog( modal ) ) {
 		if ( 'open' === newState ) {
 			openDialog( modal );
@@ -487,8 +483,7 @@ function keepSelect2InDialogs() {
 const modalsSetUp = new WeakSet< HTMLElement >();
 
 /**
- * Set a newspack-ui modal up. The page's modals are set up once the page is ready;
- * a script that adds one later sets it up through window.newspackUI.setupModal().
+ * Set a newspack-ui modal up, once.
  *
  * @param modal The modal container.
  */
@@ -502,13 +497,9 @@ export function setupModal( modal: NewspackModalElement ) {
 	const content = modal.querySelector( '.newspack-ui__modal__content' ) as Element;
 	const closeButtons = [ ...modal.querySelectorAll( '.newspack-ui__modal__close' ) ];
 
-	if ( isDrawer( modal ) ) {
-		setupDrawer( modal );
-	} else {
-		setupSheetDrag( modal );
-	}
 	// Set up mutation observer for automatic overlay management
 	setupModalObserver( modal );
+	setupSheetDrag( modal );
 
 	modal
 		.querySelectorAll< HTMLElement >( '.newspack-ui__modal, .newspack-ui__modal__steps' )

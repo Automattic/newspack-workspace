@@ -6,13 +6,12 @@
  */
 
 use Newspack\My_Account;
-use Newspack\My_Account_Drawer;
 use Newspack\My_Account_Links;
 use Newspack\Reader_Activation;
 
 /**
- * The links from a chosen site menu show above Sign out in My Account and the
- * My Account drawer, and nothing shows when no menu is chosen.
+ * The links from a chosen site menu show above Sign out in My Account, and
+ * nothing shows when no menu is chosen.
  */
 class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 	/**
@@ -22,7 +21,6 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 		parent::set_up();
 		add_filter( 'newspack_reader_activation_enabled', '__return_true' );
 		update_option( My_Account::PAGE_ID_OPTION, self::factory()->post->create( [ 'post_type' => 'page' ] ) );
-		Reader_Activation::update_setting( My_Account_Drawer::SETTING, true );
 		My_Account_Links::flush_cache();
 		$this->go_to( home_url( '/' ) );
 	}
@@ -34,7 +32,6 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 		remove_filter( 'newspack_reader_activation_enabled', '__return_true' );
 		delete_option( My_Account::PAGE_ID_OPTION );
 		delete_option( My_Account_Links::get_option_name() );
-		delete_option( Reader_Activation::OPTIONS_PREFIX . My_Account_Drawer::SETTING );
 		switch_theme( WP_DEFAULT_THEME );
 		My_Account_Links::flush_cache();
 		wp_set_current_user( 0 );
@@ -126,15 +123,6 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Render the My Account drawer.
-	 */
-	private function render_drawer(): string {
-		ob_start();
-		My_Account_Drawer::render();
-		return (string) ob_get_clean();
-	}
-
-	/**
 	 * With no menu chosen there are no links, and nothing changes in the footer.
 	 */
 	public function test_no_menu_adds_no_links() {
@@ -144,7 +132,6 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 
 		$this->sign_in_reader();
 		$this->assertStringNotContainsString( 'Site links', $this->render_sidebar() );
-		$this->assertStringNotContainsString( 'Site links', $this->render_drawer() );
 	}
 
 	/**
@@ -330,10 +317,9 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 		$this->assertSame( [], My_Account_Links::get_footer_items() );
 
 		$this->sign_in_reader();
-		foreach ( [ $this->render_sidebar(), $this->render_drawer() ] as $html ) {
-			$this->assertStringNotContainsString( 'Site links', $html );
-			$this->assertStringContainsString( 'action=logout', $html );
-		}
+		$html = $this->render_sidebar();
+		$this->assertStringNotContainsString( 'Site links', $html );
+		$this->assertStringContainsString( 'action=logout', $html );
 	}
 
 	/**
@@ -533,7 +519,7 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Both the sidebar and the drawer show the reader, here by an email address that
+	 * The sidebar shows the reader, here by an email address that
 	 * their generic display name stands for, with their avatar beside it only on a
 	 * block theme that shows avatars. The avatar is decorative, and the email is escaped.
 	 */
@@ -549,50 +535,46 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 		wp_set_current_user( $user_id );
 
 		update_option( 'show_avatars', 1 );
-		foreach ( [ $this->render_sidebar(), $this->render_drawer() ] as $html ) {
-			$this->assertStringNotContainsString( 'newspack-my-account__avatar', $html, 'classic theme' );
-		}
+		$html = $this->render_sidebar();
+		$this->assertStringNotContainsString( 'newspack-my-account__avatar', $html, 'classic theme' );
 
 		switch_theme( 'twentytwentyfour' );
 		if ( ! wp_is_block_theme() ) {
 			$this->markTestSkipped( 'No block theme available.' );
 		}
-		foreach ( [ $this->render_sidebar(), $this->render_drawer() ] as $html ) {
-			$this->assertMatchesRegularExpression( "/<img alt=''[^>]*class='[^']*newspack-my-account__avatar/", $html );
-			$this->assertStringContainsString( '<span class="screen-reader-text">Signed in as</span>', $html );
-			$this->assertStringContainsString( 'title="o&#039;reilly+news@example.test">o&#039;reilly+news@example.test</span>', $html );
-		}
+		$html = $this->render_sidebar();
+		$this->assertMatchesRegularExpression( "/<img alt=''[^>]*class='[^']*newspack-my-account__avatar/", $html );
+		$this->assertStringContainsString( '<span class="screen-reader-text">Signed in as</span>', $html );
+		$this->assertStringContainsString( 'title="o&#039;reilly+news@example.test">o&#039;reilly+news@example.test</span>', $html );
 
 		update_option( 'show_avatars', 0 );
-		foreach ( [ $this->render_sidebar(), $this->render_drawer() ] as $html ) {
-			$this->assertStringNotContainsString( 'newspack-my-account__avatar', $html );
-			$this->assertStringContainsString( 'newspack-my-account__signed-in-email', $html );
-		}
+		$html = $this->render_sidebar();
+		$this->assertStringNotContainsString( 'newspack-my-account__avatar', $html );
+		$this->assertStringContainsString( 'newspack-my-account__signed-in-email', $html );
 		delete_option( 'show_avatars' );
 	}
 
 	/**
-	 * The sidebar and the drawer show the links above Sign out, in a navigation
-	 * landmark of their own, and say who is signed in.
+	 * The sidebar shows the links above Sign out, in a navigation landmark of its
+	 * own, and says who is signed in.
 	 */
-	public function test_sidebar_and_drawer_show_the_links_above_sign_out() {
+	public function test_sidebar_shows_the_links_above_sign_out() {
 		$this->choose( 'nav_menu:' . $this->create_nav_menu() );
 		$this->sign_in_reader();
 		$email = wp_get_current_user()->user_email;
 
-		foreach ( [ $this->render_sidebar(), $this->render_drawer() ] as $html ) {
-			$this->assertMatchesRegularExpression( '/Signed in as<\/span>\s*<span class="newspack-my-account__signed-in-email" dir="ltr" title="' . preg_quote( esc_attr( $email ), '/' ) . '">' . preg_quote( esc_html( $email ), '/' ) . '<\/span>/', $html );
-			$this->assertMatchesRegularExpression( '/<nav[^>]+aria-label="Site links"/', $html );
-			$this->assertStringContainsString( 'href="https://example.test/faq/"', $html );
-			$this->assertStringContainsString( '>Contact &amp; support<', $html );
-			$this->assertStringContainsString( 'href="https://example.test/privacy/"', $html );
-			$this->assertLessThan( strrpos( $html, 'action=logout' ), strpos( $html, 'href="https://example.test/privacy/"' ) );
-		}
+		$html = $this->render_sidebar();
+		$this->assertMatchesRegularExpression( '/Signed in as<\/span>\s*<span class="newspack-my-account__signed-in-email" dir="ltr" title="' . preg_quote( esc_attr( $email ), '/' ) . '">' . preg_quote( esc_html( $email ), '/' ) . '<\/span>/', $html );
+		$this->assertMatchesRegularExpression( '/<nav[^>]+aria-label="Site links"/', $html );
+		$this->assertStringContainsString( 'href="https://example.test/faq/"', $html );
+		$this->assertStringContainsString( '>Contact &amp; support<', $html );
+		$this->assertStringContainsString( 'href="https://example.test/privacy/"', $html );
+		$this->assertLessThan( strrpos( $html, 'action=logout' ), strpos( $html, 'href="https://example.test/privacy/"' ) );
 	}
 
 	/**
-	 * The drawer footer and the sidebar footer each add one links landmark and no
-	 * other, so neither nests a landmark inside another or repeats a label.
+	 * The sidebar footer adds one links landmark and no other, so it nests no
+	 * landmark inside another and repeats no label.
 	 */
 	public function test_footer_landmarks_are_siblings_without_duplicates() {
 		$this->choose( 'nav_menu:' . $this->create_nav_menu() );
@@ -600,15 +582,12 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 		update_user_meta( get_current_user_id(), Reader_Activation::EMAIL_VERIFIED, true );
 
 		$sidebar = $this->render_sidebar();
-		$drawer  = $this->render_drawer();
 
 		$this->assertSame( 1, preg_match_all( '/<nav[^>]+aria-label="Site links"/', $sidebar ) );
-		$this->assertSame( 1, preg_match_all( '/<nav[^>]+aria-label="Site links"/', $drawer ) );
 		$this->assertDoesNotMatchRegularExpression( '/<nav\b(?:(?!<\/nav>).)*<nav\b/s', $sidebar );
 
-		preg_match_all( '/<nav\b[^>]*aria-label="([^"]+)"/', $drawer, $labels );
+		preg_match_all( '/<nav\b[^>]*aria-label="([^"]+)"/', $sidebar, $labels );
 		$this->assertSame( [ 'Account pages', 'Site links' ], $labels[1] );
-		$this->assertDoesNotMatchRegularExpression( '/<nav\b(?:(?!<\/nav>).)*<nav\b/s', $drawer );
 	}
 
 	/**

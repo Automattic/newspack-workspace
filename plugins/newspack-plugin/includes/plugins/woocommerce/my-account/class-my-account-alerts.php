@@ -1,7 +1,7 @@
 <?php
 /**
- * My Account alerts: a notice at the top of each My Account page and of the My Account
- * drawer when a payment needs the reader.
+ * My Account alerts: a notice at the top of each My Account page when a payment needs
+ * the reader.
  *
  * @package Newspack
  */
@@ -11,18 +11,13 @@ namespace Newspack;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Finds the reader's payment problems and renders them for My Account and its drawer.
+ * Finds the reader's payment problems and renders them for My Account.
  */
 final class My_Account_Alerts {
 	/**
 	 * The Reader Activation setting that turns the alerts on. On unless saved off.
 	 */
 	const SETTING = 'my_account_alerts';
-
-	/**
-	 * The notice types an alert can take, after its subscription's status badge.
-	 */
-	const NOTICE_TYPES = [ 'warning', 'error', 'success', 'info' ];
 
 	/**
 	 * Per-request memo of the current reader's alerts.
@@ -38,10 +33,6 @@ final class My_Account_Alerts {
 	 */
 	public static function init(): void {
 		\add_filter( 'sanitize_option_' . Reader_Activation::OPTIONS_PREFIX . self::SETTING, [ __CLASS__, 'sanitize' ] );
-		\add_action( 'woocommerce_new_payment_token', [ __CLASS__, 'bust_for_token' ], 10, 2 );
-		\add_action( 'woocommerce_payment_token_updated', [ __CLASS__, 'bust_for_token' ], 10, 2 );
-		\add_action( 'woocommerce_payment_token_deleted', [ __CLASS__, 'bust_for_token' ], 10, 2 );
-		\add_action( 'woocommerce_payment_token_set_default', [ __CLASS__, 'bust_for_token' ], 10, 2 );
 		\add_action( 'woocommerce_account_content', [ __CLASS__, 'render_page_alert' ], 0 );
 	}
 
@@ -65,22 +56,6 @@ final class My_Account_Alerts {
 	}
 
 	/**
-	 * Forget the cached drawer of the reader whose saved card changed, so an updated
-	 * card clears its alert at once.
-	 *
-	 * @param mixed $token_id The token ID.
-	 * @param mixed $token    The token, when WooCommerce passes it.
-	 */
-	public static function bust_for_token( mixed $token_id, mixed $token = null ): void {
-		if ( ! is_object( $token ) && class_exists( 'WC_Payment_Tokens' ) ) {
-			$token = \WC_Payment_Tokens::get( $token_id );
-		}
-		if ( is_object( $token ) && method_exists( $token, 'get_user_id' ) ) {
-			My_Account_Drawer::bust_cache( (int) $token->get_user_id() );
-		}
-	}
-
-	/**
 	 * Clear the per-request memo.
 	 */
 	public static function reset_cache(): void {
@@ -100,7 +75,7 @@ final class My_Account_Alerts {
 	 *     @type string            $type            Notice type: the subscription's badge severity for a payment, warning for a card.
 	 *     @type string            $message         What the notice says.
 	 *     @type array             $button          The button that fixes it, as My_Account_Subscriptions::print_notice() takes it.
-	 *                                              Its `action` class and `attributes` open the checkout modal, so only My Account uses them.
+	 *                                              Its `action` class and `attributes` open the checkout modal.
 	 * }
 	 */
 	public static function get_alerts(): array {
@@ -209,7 +184,7 @@ final class My_Account_Alerts {
 
 	/**
 	 * What a payment alert says. Unlike the notice on the subscription's own card, it
-	 * names the subscription, because it shows on every page and in the drawer.
+	 * names the subscription, because it shows on every page.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @param array            $payment      The payment, from My_Account_Subscriptions::get_failed_payment().
@@ -299,8 +274,8 @@ final class My_Account_Alerts {
 	}
 
 	/**
-	 * A subscription's name as plain text. A name can be stored with entities, and the
-	 * drawer fills the alert as text, so it would show them; the page escapes it again.
+	 * A subscription's name as plain text. A name can be stored with entities; the page
+	 * escapes it again.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @return string
@@ -368,53 +343,6 @@ final class My_Account_Alerts {
 	 */
 	public static function render( array $alert ): void {
 		My_Account_Subscriptions::print_notice( $alert['type'], $alert['message'], [ $alert['button'] ], 'content' );
-	}
-
-	/**
-	 * The alert the drawer leads with, as the drawer's script fills it into the notice
-	 * the page prints for its type, or null when nothing needs the reader.
-	 *
-	 * @return array{kind: string, type: string, message: string, url: string, label: string, context: string}|null
-	 */
-	public static function get_drawer_alert(): ?array {
-		$alert = self::get_alerts()[0] ?? null;
-		if ( ! $alert ) {
-			return null;
-		}
-		return [
-			'kind'    => $alert['kind'],
-			'type'    => in_array( $alert['type'], self::NOTICE_TYPES, true ) ? $alert['type'] : 'info',
-			'message' => $alert['message'],
-			'url'     => \esc_url_raw( $alert['button']['url'] ),
-			'label'   => $alert['button']['label'],
-			'context' => (string) ( $alert['button']['context'] ?? '' ),
-		];
-	}
-
-	/**
-	 * Print the notice the drawer fills with an alert of each type, empty.
-	 */
-	public static function print_drawer_templates(): void {
-		foreach ( self::NOTICE_TYPES as $type ) {
-			?>
-			<template class="newspack-reader-account-drawer__alert-template" data-type="<?php echo \esc_attr( $type ); ?>">
-				<?php
-				My_Account_Subscriptions::print_notice(
-					$type,
-					'',
-					[
-						[
-							'url'    => '',
-							'label'  => '',
-							'action' => '',
-						],
-					],
-					'navigation'
-				);
-				?>
-			</template>
-			<?php
-		}
 	}
 }
 My_Account_Alerts::init();

@@ -82,7 +82,6 @@ const responses = {
 
 const setGlobals = ( overrides = {} ) => {
 	global.newspackAudience = {
-		is_block_theme: false,
 		can_use_reader_avatars: false,
 		show_avatars: true,
 		has_memberships: true,
@@ -124,7 +123,7 @@ const renderTab = ( props = {}, failingReads = {} ) => {
 	} );
 	const mergeConfig = jest.fn();
 	const allProps = {
-		config: { enabled: true, my_account_drawer: false, my_account_avatar_upload: false, my_account_links_menu: '' },
+		config: { enabled: true, my_account_avatar_upload: false, my_account_links_menu: '' },
 		inFlight: false,
 		error: false,
 		wizardApiFetch,
@@ -147,13 +146,12 @@ const save = async () => {
 describe( 'Audience > My Account tab', () => {
 	beforeEach( () => setGlobals() );
 
-	it( 'shows every group the site supports, with the classic-theme side panel', async () => {
+	it( 'shows every group the site supports', async () => {
 		renderTab();
 		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
 		[ 'Navigation', 'Newsletters Page', 'Subscriptions', 'Donations', 'Invoices and Statements' ].forEach( heading =>
 			expect( screen.getByRole( 'heading', { name: heading } ) ).toBeInTheDocument()
 		);
-		expect( screen.getByRole( 'checkbox', { name: 'Open in a Side Panel' } ) ).not.toBeChecked();
 		expect( screen.getByRole( 'combobox', { name: 'Extra Links' } ) ).toHaveValue( '' );
 		expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toHaveValue( 'Our newsletters' );
 		expect( screen.getByLabelText( 'Cancellation Message' ) ).toHaveAttribute( 'placeholder', 'Thanks for your support.' );
@@ -161,16 +159,15 @@ describe( 'Audience > My Account tab', () => {
 		expect( screen.getByRole( 'button', { name: 'Save' } ) ).toHaveAttribute( 'aria-disabled', 'true' );
 	} );
 
-	it( 'hides the side panel on block themes and shows profile photos there', async () => {
-		setGlobals( { is_block_theme: true, can_use_reader_avatars: true } );
+	it( 'shows profile photos where readers can use them', async () => {
+		setGlobals( { can_use_reader_avatars: true } );
 		renderTab();
 		await waitFor( () => expect( screen.getByRole( 'heading', { name: 'Profile' } ) ).toBeInTheDocument() );
-		expect( screen.queryByRole( 'checkbox', { name: 'Open in a Side Panel' } ) ).not.toBeInTheDocument();
 		expect( screen.getByRole( 'checkbox', { name: 'Reader Profile Photos' } ) ).toBeEnabled();
 	} );
 
 	it( 'disables profile photos until Show Avatars is on', async () => {
-		setGlobals( { is_block_theme: true, can_use_reader_avatars: true, show_avatars: false } );
+		setGlobals( { can_use_reader_avatars: true, show_avatars: false } );
 		renderTab( { config: { enabled: true, my_account_avatar_upload: true } } );
 		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Reader Profile Photos' } ) ).toBeDisabled() );
 		expect( screen.getByRole( 'checkbox', { name: 'Reader Profile Photos' } ) ).not.toBeChecked();
@@ -201,7 +198,6 @@ describe( 'Audience > My Account tab', () => {
 		const { wizardApiFetch, mergeConfig } = renderTab();
 		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
 
-		fireEvent.click( screen.getByRole( 'checkbox', { name: 'Open in a Side Panel' } ) );
 		fireEvent.change( screen.getByRole( 'combobox', { name: 'Extra Links' } ), { target: { value: '7' } } );
 		fireEvent.click( screen.getByRole( 'checkbox', { name: 'Show Memberships Without a Subscription' } ) );
 		fireEvent.change( screen.getByLabelText( 'Cancellation Message' ), { target: { value: 'Sorry to see you go.' } } );
@@ -211,10 +207,10 @@ describe( 'Audience > My Account tab', () => {
 		await save();
 
 		expect( wizardApiFetch ).toHaveBeenCalledWith(
-			expect.objectContaining( { path: AUDIENCE_MANAGEMENT, method: 'POST', data: { my_account_drawer: true, my_account_links_menu: '7' } } )
+			expect.objectContaining( { path: AUDIENCE_MANAGEMENT, method: 'POST', data: { my_account_links_menu: '7' } } )
 		);
 		// Only the keys this tab sent go back into the shared config, so unsaved edits on the Configuration tab survive.
-		expect( mergeConfig ).toHaveBeenCalledWith( { my_account_drawer: true, my_account_links_menu: '7' } );
+		expect( mergeConfig ).toHaveBeenCalledWith( { my_account_links_menu: '7' } );
 		expect( wizardApiFetch ).toHaveBeenCalledWith(
 			expect.objectContaining( { path: CONTENT_GATING, method: 'POST', data: { show_on_subscription_tab: true } } )
 		);
@@ -231,16 +227,12 @@ describe( 'Audience > My Account tab', () => {
 		expect( await screen.findByText( 'Settings saved.', VISIBLE ) ).toBeInTheDocument();
 	} );
 
-	it.each( [
-		[ 'block', true ],
-		[ 'classic', false ],
-	] )( 'shows alerts by default on a %s theme, and saves turning them off behind Save', async ( _, isBlockTheme ) => {
-		setGlobals( { is_block_theme: isBlockTheme } );
+	it( 'shows alerts by default, and saves turning them off behind Save', async () => {
 		const { wizardApiFetch, mergeConfig } = renderTab();
 		const alerts = await screen.findByRole( 'checkbox', { name: 'Show Alerts' } );
 		expect( alerts ).toBeChecked();
 		expect( alerts ).toHaveAccessibleDescription(
-			'When a payment fails or is due, or a card is about to expire, readers see a notice with a button to fix it. It sits at the top of every My Account page and the side panel.'
+			'When a payment fails or is due, or a card is about to expire, readers see a notice with a button to fix it. It sits at the top of every My Account page.'
 		);
 
 		fireEvent.click( alerts );
@@ -258,11 +250,7 @@ describe( 'Audience > My Account tab', () => {
 		expect( await screen.findByRole( 'checkbox', { name: 'Show Alerts' } ) ).not.toBeChecked();
 	} );
 
-	it.each( [
-		[ 'block', true ],
-		[ 'classic', false ],
-	] )( 'leaves the Overview off by default on a %s theme, and saves turning it on behind Save', async ( _, isBlockTheme ) => {
-		setGlobals( { is_block_theme: isBlockTheme } );
+	it( 'leaves the Overview off by default, and saves turning it on behind Save', async () => {
 		const { wizardApiFetch, mergeConfig } = renderTab();
 		const overview = await screen.findByRole( 'checkbox', { name: 'Show Overview' } );
 		expect( overview ).not.toBeChecked();
@@ -425,7 +413,7 @@ describe( 'Audience > My Account tab', () => {
 	} );
 
 	it( 'says the reader settings could not be loaded instead of showing defaults', async () => {
-		setGlobals( { is_block_theme: true, can_use_reader_avatars: true } );
+		setGlobals( { can_use_reader_avatars: true } );
 		renderTab( { config: {}, error: { message: 'Server error' } } );
 		await waitFor( () => expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toBeInTheDocument() );
 		expect( screen.getByText( 'Couldn’t load “Navigation” and “Profile”. Reload the page to try again.', VISIBLE ) ).toBeInTheDocument();
