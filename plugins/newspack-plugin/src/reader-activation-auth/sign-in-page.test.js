@@ -124,6 +124,17 @@ describe( 'startPageVerification', () => {
 		expect( container.querySelector( '[data-back-target]' ).hidden ).toBe( true );
 	} );
 
+	it( 'keeps the form hidden until the code step shows', async () => {
+		startPageVerification( readerActivation );
+
+		expect( container.hidden ).toBe( true );
+		expect( container.setFormAction ).not.toHaveBeenCalled();
+
+		await flush();
+
+		expect( container.hidden ).toBe( false );
+	} );
+
 	it( 'takes the reader where they were headed once verified', async () => {
 		startPageVerification( readerActivation );
 		await flush();

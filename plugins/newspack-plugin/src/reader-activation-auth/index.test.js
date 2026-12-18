@@ -178,7 +178,7 @@ describe( 'reader-auth in Page mode', () => {
 			Object.defineProperty( window, 'location', { configurable: true, value: originalLocation } );
 		} );
 
-		it( '#verify_modal on the sign-in page clears the hash and verifies the reader there', () => {
+		it( '#verify_modal on the sign-in page clears the hash and leaves verifying to the page', () => {
 			const replaceState = jest.spyOn( window.history, 'replaceState' ).mockImplementation( () => {} );
 			boot( true, { ...PAGE_MODE, sign_in_page: '1', is_logged_in: true, account_verification_nonce: 'nonce-123' } );
 

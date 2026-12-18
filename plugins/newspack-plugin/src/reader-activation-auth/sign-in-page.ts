@@ -84,6 +84,7 @@ export function startPageVerification( readerActivation: { setOTPTimer: () => vo
 	if ( ! container || ! config ) {
 		return;
 	}
+	container.hidden = true;
 	const returnUrl = config.sign_in_return_url as string;
 	const labels = newspack_reader_activation_labels;
 	const verifyLabels = { ...labels.signin, ...labels.verify_modal };
@@ -113,7 +114,10 @@ export function startPageVerification( readerActivation: { setOTPTimer: () => vo
 		url.searchParams.set( 'verify', 'manual' );
 		window.location.assign( url.toString() );
 	};
-	const showCodeStep = () => container.setFormAction( 'otp', true );
+	const showCodeStep = () => {
+		container.hidden = false;
+		container.setFormAction( 'otp', true );
+	};
 
 	if ( readerActivation.getOTPTimeRemaining() > 0 ) {
 		showCodeStep();
