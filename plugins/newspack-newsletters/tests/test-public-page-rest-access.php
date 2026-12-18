@@ -692,9 +692,9 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 
 		$this->assertNotEmpty( trim( $xml ), "the feed should render a document: $url ($template)" );
 		// Well-formedness as well, so a truncated or malformed document cannot pass the
-		// negative assertions by being unreadable. libxml's own errors are captured rather
-		// than raised, since the suite turns a warning into a failure, which would report the
-		// parse and leave this assertion unreached.
+		// negative assertions by being unreadable. libxml keeps its own errors here, since the
+		// suite turns a warning into a failure, which would report the parse and leave this
+		// assertion unreached.
 		$use_internal = libxml_use_internal_errors( true );
 		$parsed       = simplexml_load_string( $xml );
 		libxml_clear_errors();
@@ -840,9 +840,9 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		$url = '/?p=' . $this->public_id . '&post_type=' . $cpt . '&feed=' . $feed;
 		$xml = $this->feed_document( $url, $template );
 
-		// The permalink, not the title: the channel title alone would satisfy a title
-		// assertion with no item rendered, and `feed-rss.php` prints only the excerpt, which
-		// the post factory fills with its own text.
+		// The permalink is what binds here. A title assertion would pass on the channel title
+		// alone, with no item rendered, and `feed-rss.php` prints only the excerpt, which the
+		// post factory fills with its own text.
 		$this->assertStringContainsString(
 			get_post_field( 'post_name', $this->public_id ),
 			$xml,
@@ -964,15 +964,16 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The slug the clause reads is resolved the way core resolves it.
+	 * The feed dispatch the clause reads is resolved the way core resolves it.
 	 *
-	 * Three cases, each pinning one line of `renders_comments()`. An author reaching their
-	 * own gated newsletter is the signal that the request resolved to a comments slug, since
-	 * only that clause carries the author exception; not reaching it means the strict clause
-	 * applied. Without these, the pad strip and the default-feed lookup can both be deleted
-	 * with every other test still green.
+	 * Three cases, each pinning one line of `renders_comments()`: the pad strip, the
+	 * default-feed lookup, and the main-query guard. An author reaching their own gated
+	 * newsletter is the signal that the request resolved to a comments slug, since only that
+	 * clause carries the author exception; not reaching it means the strict clause applied.
+	 * Without these, any of those three lines can be deleted with every other test still
+	 * green.
 	 */
-	public function test_the_feed_slug_is_resolved_the_way_core_resolves_it() {
+	public function test_the_feed_dispatch_is_resolved_the_way_core_resolves_it() {
 		$cpt       = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
 		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
 		$mine      = $this->make_newsletter( 'My embargoed draft', false, $author_id );
@@ -1129,6 +1130,9 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		wp_set_current_user( 0 );
 
 		$this->go_to( '/?p=' . $this->gated_id . '&post_type=' . $cpt . '&feed=rss2' );
+		// Cast because this is the one request where the gate empties the posts loop, and
+		// core skips the singular comment query when it is empty, leaving `comments` at its
+		// uninitialized null. The reads below run on loops that hold something.
 		$gated = wp_list_pluck( (array) $GLOBALS['wp_query']->comments, 'comment_content' );
 
 		$this->assertTrue( $GLOBALS['wp_query']->is_singular, 'the request should resolve to the newsletter' );
@@ -1136,7 +1140,7 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		$this->assertNotContains( 'Gated comment', $gated );
 
 		$this->go_to( '/?p=' . $this->public_id . '&post_type=' . $cpt . '&feed=rss2' );
-		$public = wp_list_pluck( $GLOBALS['wp_query']->comments, 'comment_content' );
+		$public = wp_list_pluck( (array) $GLOBALS['wp_query']->comments, 'comment_content' );
 
 		$this->assertContains( 'Public comment', $public, 'a public newsletter keeps its own comment feed' );
 	}

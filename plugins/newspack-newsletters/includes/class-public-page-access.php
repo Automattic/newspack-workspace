@@ -748,14 +748,19 @@ class Public_Page_Access {
 		// syndication and takes the public-only clause, which also pins one cache entry for
 		// every unprivileged reader.
 		//
-		// One shape takes the marker and never reaches this clause: a comment feed that is
-		// not singular, where core throws the posts `WHERE` away after `posts_where` has run
-		// and rebuilds it from the comments that survived `comment_feed_where`. That document
-		// is governed by the comment clause, which carries the author exception.
+		// One shape takes the marker and core then discards the clause it produces: a comment
+		// feed that is neither singular nor an archive or search, where core builds the comment query
+		// without the posts `WHERE` and then rebuilds the posts `WHERE` from the comments
+		// that survived `comment_feed_where`, after `posts_where` has already run. The
+		// sitewide `/comments/feed/` is that shape, and it is governed by the comment clause,
+		// which carries the author exception. An archive or search comment feed keeps the
+		// posts `WHERE` in its comment query, so this clause does reach those.
 		//
 		// The sniff below guards against a callback reaching queries it did not mean to.
 		// `is_feed()` has already narrowed this to feed queries, and an `is_main_query()` test
-		// would add only a way for a later custom feed to slip the gate.
+		// on this callback would add only a way for a later custom feed to slip the gate. The
+		// guard of that name inside `renders_comments()` is a different question: it picks
+		// which clause a marked query gets, and never whether it gets one.
 		// phpcs:ignore WordPressVIPMinimum.Hooks.PreGetPosts.PreGetPosts -- Deliberate, per the reasoning above.
 		$query->set(
 			self::QUERY_MARKER_KEY,
@@ -775,8 +780,8 @@ class Public_Page_Access {
 	 * included, takes the public-only clause. A denylist of `rdf` and `rss` would fail open
 	 * on the next slug core or a plugin adds.
 	 *
-	 * Core dispatches on the main query, so that is the only query this can model. A
-	 * secondary feed-shaped query takes the strict clause.
+	 * Core renders a feed from the main query, so that is the only query this can model.
+	 * A secondary feed-shaped query takes the strict clause.
 	 *
 	 * @param \WP_Query $query Feed query.
 	 *
