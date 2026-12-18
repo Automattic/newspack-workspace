@@ -81,21 +81,36 @@ abstract class Woo_Store {
 	 * @return int The local post ID.
 	 */
 	protected static function get_local_id( Woo_Item_Changed $woo_item ) {
-		$woo_item_id = $woo_item->get_id();
-		$stored      = get_posts(
+		return self::find_local_id( $woo_item ) ?? self::create_item( $woo_item );
+	}
+
+	/**
+	 * Returns the local post ID for a given Woo_Item_Changed event, if there is one.
+	 *
+	 * @param Woo_Item_Changed $woo_item The Woo_Item_Changed event.
+	 * @return int|null
+	 */
+	protected static function find_local_id( Woo_Item_Changed $woo_item ): ?int {
+		$stored = get_posts(
 			[
 				'post_type'      => static::get_post_type_slug(),
 				'post_status'    => 'any',
-				'meta_key'       => 'remote_id',
-				'meta_value'     => $woo_item_id, //phpcs:ignore
+				// Two sites can hold an item with the same ID.
+				'meta_query'     => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+					[
+						'key'   => 'remote_id',
+						'value' => $woo_item->get_id(),
+					],
+					[
+						'key'   => 'node_id',
+						'value' => $woo_item->get_node_id(),
+					],
+				],
 				'posts_per_page' => 1,
 				'fields'         => 'ids',
 			]
 		);
-		if ( ! empty( $stored ) ) {
-			return $stored[0];
-		}
-		return self::create_item( $woo_item );
+		return $stored[0] ?? null;
 	}
 
 	/**

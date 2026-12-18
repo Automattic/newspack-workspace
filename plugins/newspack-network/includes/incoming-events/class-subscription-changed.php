@@ -37,7 +37,15 @@ class Subscription_Changed extends Woo_Item_Changed {
 			return;
 		}
 
-		Subscriptions::persist( $this );
+		if ( ! $this->claim_turn() ) {
+			return;
+		}
+
+		if ( $this->is_deleted() ) {
+			Subscriptions::remove( $this );
+		} else {
+			Subscriptions::persist( $this );
+		}
 	}
 
 	/**
@@ -71,6 +79,14 @@ class Subscription_Changed extends Woo_Item_Changed {
 		}
 
 		Debugger::log( 'Processing subscription_changed with email: ' . $email );
+
+		if ( ! $this->claim_turn() ) {
+			return;
+		}
+		if ( $this->is_deleted() ) {
+			$this->remove_record( $email );
+			return;
+		}
 
 		// The reader may not have an account here yet (the registration event can arrive later, or never),
 		// so create it rather than lose the subscription: nothing re-sends it once the account exists.
@@ -121,6 +137,80 @@ class Subscription_Changed extends Woo_Item_Changed {
 		update_user_meta( $existing_user->ID, self::USER_SUBSCRIPTIONS_META_KEY, $current_value );
 	}
 
+	/**
+	 * Whether the subscription was trashed or deleted on its own site.
+	 *
+	 * @return bool
+	 */
+	public function is_deleted(): bool {
+		return ! empty( $this->data->deleted_at );
+	}
+
+	/**
+	 * Removes the subscription from a reader's records. Their records of other
+	 * subscriptions stay, including one with the same ID on another site.
+	 *
+	 * @param string $email The reader's email.
+	 * @return void
+	 */
+	private function remove_record( string $email ): void {
+		$reader  = get_user_by( 'email', $email );
+		$records = $reader ? get_user_meta( $reader->ID, self::USER_SUBSCRIPTIONS_META_KEY, true ) : [];
+		if ( ! isset( $records[ $this->get_site() ][ $this->get_id() ] ) ) {
+			return;
+		}
+		unset( $records[ $this->get_site() ][ $this->get_id() ] );
+		if ( empty( $records[ $this->get_site() ] ) ) {
+			unset( $records[ $this->get_site() ] );
+		}
+		Debugger::log( sprintf( 'Removing deleted subscription %d of site %s from user %d', $this->get_id(), $this->get_site(), $reader->ID ) );
+		update_user_meta( $reader->ID, self::USER_SUBSCRIPTIONS_META_KEY, $records );
+	}
+
+	/**
+	 * Whether this event still applies, given the latest one applied for the subscription.
+	 * If it does, it becomes the latest.
+	 *
+	 * Deliveries are retried on their own, so they can arrive out of order. A late deletion
+	 * would remove a subscription that has since been restored. Deleting also cancels first,
+	 * in the same second: that cancellation, arriving last, would recreate what the deletion
+	 * removed.
+	 *
+	 * The latest one is kept for longer than a site goes on retrying a delivery. It is a
+	 * transient, so a flushed object cache loses it, and late events then apply.
+	 *
+	 * The hub asks twice for each event, and gets the same answer both times.
+	 *
+	 * @return bool
+	 */
+	private function claim_turn(): bool {
+		// A backfill states the subscription as it is now, but carries its creation date.
+		if ( '' === $this->get_status_before() ) {
+			return true;
+		}
+
+		$key       = 'np_network_sub_latest_' . md5( $this->get_site() . '|' . $this->get_id() );
+		$latest    = get_transient( $key );
+		$timestamp = (int) $this->get_timestamp();
+
+		if ( is_array( $latest ) ) {
+			$is_same_second_cancellation = $timestamp === $latest['timestamp'] && $latest['is_deleted'] && ! $this->is_deleted() && 'trash' !== $this->get_status_before();
+			if ( $timestamp < $latest['timestamp'] || $is_same_second_cancellation ) {
+				Debugger::log( sprintf( 'Ignoring an event for subscription %d of site %s, older than the latest one applied.', $this->get_id(), $this->get_site() ) );
+				return false;
+			}
+		}
+
+		set_transient(
+			$key,
+			[
+				'timestamp'  => $timestamp,
+				'is_deleted' => $this->is_deleted(),
+			],
+			WEEK_IN_SECONDS
+		);
+		return true;
+	}
 
 	/**
 	 * Returns the start_date property
