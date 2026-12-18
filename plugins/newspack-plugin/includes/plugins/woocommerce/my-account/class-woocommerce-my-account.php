@@ -777,7 +777,7 @@ class WooCommerce_My_Account {
 			$logout_url                = \wc_get_account_endpoint_url( 'customer-logout' );
 			if ( \trailingslashit( $current_url ) === \trailingslashit( $my_account_page_permalink ) && ! My_Account_Overview::is_shown_to_current_reader() ) {
 				$account_details_url = \wc_get_account_endpoint_url( 'edit-account' );
-				// Without it, the sign-in page would ask the reader to verify again.
+				// Keep `verify` on the redirect, or the sign-in page would ask the reader to verify again.
 				if ( Sign_In_Page::is_active() && ! empty( $_GET['verify'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 					$account_details_url = \add_query_arg( 'verify', \sanitize_key( \wp_unslash( $_GET['verify'] ) ), $account_details_url ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 				}
