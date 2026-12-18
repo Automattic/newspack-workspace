@@ -67,6 +67,54 @@ final class Content_Loop {
 	}
 
 	/**
+	 * Blocks an item template may hold, at any depth. Blocks that aren't
+	 * registered, such as the Newspack people blocks without newspack-plugin,
+	 * are left out.
+	 *
+	 * @return string[]
+	 */
+	public static function get_allowed_child_blocks() {
+		$blocks = [
+			'core/post-title',
+			'core/post-featured-image',
+			'core/post-excerpt',
+			'core/post-date',
+			'core/post-terms',
+			'core/read-more',
+			'core/group',
+			'core/columns',
+			'core/column',
+			'core/cover',
+			'core/separator',
+			'core/spacer',
+			'core/paragraph',
+			'core/heading',
+			'newspack/byline',
+			'newspack/avatar',
+			'newspack/featured-image-caption',
+			'newspack-block-theme/article-subtitle',
+		];
+
+		/**
+		 * Filters the blocks a Content Loop v2 item template may hold.
+		 *
+		 * @param string[] $blocks Block names.
+		 */
+		$blocks   = (array) apply_filters( 'newspack_content_blocks_loop_allowed_blocks', $blocks );
+		$registry = \WP_Block_Type_Registry::get_instance();
+		return array_values(
+			array_unique(
+				array_filter(
+					$blocks,
+					function ( $name ) use ( $registry ) {
+						return is_string( $name ) && $registry->is_registered( $name );
+					}
+				)
+			)
+		);
+	}
+
+	/**
 	 * Hide both blocks from the inserter while the flag is off. Done on the
 	 * metadata, because `supports` passed to `register_block_type` would replace
 	 * the whole block.json `supports`.

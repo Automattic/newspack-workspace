@@ -16,15 +16,19 @@ import { memo, useContext, useMemo, useState } from '@wordpress/element';
  * Internal dependencies
  */
 import { LoopPostsContext, LoopPost } from '../content-loop/context';
+import { getAllowedBlocks, getItemTemplate } from './allowed-blocks';
 
 type BlockList = unknown[];
 
-const TEMPLATE = [ [ 'core/post-featured-image' ], [ 'core/post-title', { isLink: true } ], [ 'newspack/byline' ], [ 'core/post-date' ] ];
-
 const ItemInnerBlocks = () => {
+	const template = useMemo( getItemTemplate, [] );
+	const allowedBlocks = useMemo( () => {
+		const allowed = getAllowedBlocks();
+		return allowed.length ? allowed : undefined;
+	}, [] );
 	const innerBlocksProps = useInnerBlocksProps(
 		{ className: 'newspack-content-loop__item' },
-		{ template: TEMPLATE, templateLock: false, __unstableDisableLayoutClassNames: true }
+		{ template, allowedBlocks, templateLock: false, __unstableDisableLayoutClassNames: true }
 	);
 	return <article { ...innerBlocksProps } />;
 };

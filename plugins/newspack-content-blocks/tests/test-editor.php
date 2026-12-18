@@ -69,6 +69,16 @@ class EditorTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
+	 * The editor learns which blocks a Content Loop v2 item may hold.
+	 */
+	public function test_localizes_content_loop_allowed_blocks() {
+		do_action( 'enqueue_block_assets' );
+
+		$data = wp_scripts()->get_data( 'newspack-content-blocks-editor', 'data' );
+		$this->assertStringContainsString( '"content_loop_allowed_blocks":["core/post-title"', $data );
+	}
+
+	/**
 	 * The editor script is enqueued in the admin, with the data the moved JS reads.
 	 */
 	public function test_enqueues_editor_script_and_localizes_data() {

@@ -27,6 +27,8 @@ jest.mock( '@wordpress/block-editor', () => {
 	};
 } );
 
+jest.mock( '@wordpress/blocks', () => ( { getBlockType: name => ( { name } ) } ) );
+
 jest.mock( '@wordpress/data', () => ( {
 	useSelect: () => [],
 } ) );

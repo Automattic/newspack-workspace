@@ -451,4 +451,47 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
 		$this->assertSame( [ $post_ids[1], $post_ids[2], $post_ids[3], $post_ids[0] ], self::rendered_post_ids( do_blocks( $markup ) ) );
 	}
+
+	/**
+	 * Allowed child blocks leave out blocks that aren't registered, such as the
+	 * Newspack people blocks while newspack-plugin is inactive.
+	 */
+	public function test_allowed_blocks_drop_unregistered() {
+		$registry = WP_Block_Type_Registry::get_instance();
+		if ( $registry->is_registered( 'newspack/avatar' ) ) {
+			$registry->unregister( 'newspack/avatar' );
+		}
+
+		$allowed = Content_Loop::get_allowed_child_blocks();
+
+		$this->assertContains( 'core/post-title', $allowed );
+		$this->assertContains( 'core/post-featured-image', $allowed );
+		$this->assertNotContains( 'newspack/avatar', $allowed );
+
+		register_block_type( 'newspack/avatar', [] );
+		$with_avatar = Content_Loop::get_allowed_child_blocks();
+		$registry->unregister( 'newspack/avatar' );
+
+		$this->assertContains( 'newspack/avatar', $with_avatar );
+	}
+
+	/**
+	 * Sites can change the allowed child blocks, but not add unregistered ones.
+	 */
+	public function test_allowed_blocks_filterable() {
+		$filter = function ( $blocks ) {
+			$blocks   = array_diff( $blocks, [ 'core/separator' ] );
+			$blocks[] = 'core/quote';
+			$blocks[] = 'example/not-registered';
+			return $blocks;
+		};
+		add_filter( 'newspack_content_blocks_loop_allowed_blocks', $filter );
+		$allowed = Content_Loop::get_allowed_child_blocks();
+		remove_filter( 'newspack_content_blocks_loop_allowed_blocks', $filter );
+
+		$this->assertContains( 'core/quote', $allowed );
+		$this->assertNotContains( 'core/separator', $allowed );
+		$this->assertNotContains( 'example/not-registered', $allowed );
+		$this->assertSame( array_values( $allowed ), $allowed );
+	}
 }

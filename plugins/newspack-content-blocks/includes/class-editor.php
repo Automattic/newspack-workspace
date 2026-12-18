@@ -46,15 +46,16 @@ final class Editor {
 				'newspack-content-blocks-editor',
 				'newspack_content_blocks_data',
 				[
-					'posts_rest_url'          => rest_url( 'newspack-blocks/v1/newspack-blocks-posts' ),
-					'posts_batch_rest_url'    => rest_url( 'newspack-blocks/v1/newspack-blocks-posts-batch' ),
-					'posts_batch_max_queries' => API::POSTS_BATCH_MAX_QUERIES,
-					'specific_posts_rest_url' => rest_url( 'newspack-blocks/v1/newspack-blocks-specific-posts' ),
-					'authors_rest_url'        => rest_url( 'newspack-content-blocks/v1/authors' ),
-					'assets_path'             => plugins_url( '/src/assets', NEWSPACK_CONTENT_BLOCKS_PLUGIN_FILE ),
-					'post_subtitle'           => get_theme_support( 'post-subtitle' ),
-					'custom_taxonomies'       => Blocks::get_custom_taxonomies(),
-					'content_loop_v2'         => Content_Loop::is_enabled(),
+					'posts_rest_url'              => rest_url( 'newspack-blocks/v1/newspack-blocks-posts' ),
+					'posts_batch_rest_url'        => rest_url( 'newspack-blocks/v1/newspack-blocks-posts-batch' ),
+					'posts_batch_max_queries'     => API::POSTS_BATCH_MAX_QUERIES,
+					'specific_posts_rest_url'     => rest_url( 'newspack-blocks/v1/newspack-blocks-specific-posts' ),
+					'authors_rest_url'            => rest_url( 'newspack-content-blocks/v1/authors' ),
+					'assets_path'                 => plugins_url( '/src/assets', NEWSPACK_CONTENT_BLOCKS_PLUGIN_FILE ),
+					'post_subtitle'               => get_theme_support( 'post-subtitle' ),
+					'custom_taxonomies'           => Blocks::get_custom_taxonomies(),
+					'content_loop_v2'             => Content_Loop::is_enabled(),
+					'content_loop_allowed_blocks' => Content_Loop::get_allowed_child_blocks(),
 				]
 			);
 
