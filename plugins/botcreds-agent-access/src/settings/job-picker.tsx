@@ -39,11 +39,13 @@ const JobPicker = ( {
 } ) => {
 	const fieldset = useRef< HTMLFieldSetElement >( null );
 	const noTypes = 'custom' === value.job && ! value.everything && ! value.types.length;
+	// Point out the missing choice when a save is tried, without pulling focus from a later checkbox click.
 	useEffect( () => {
 		if ( showErrors && noTypes ) {
 			fieldset.current?.focus();
 		}
-	}, [ showErrors, noTypes ] );
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [ showErrors ] );
 	const set = ( patch: Partial< Choice > ) => onChange( { ...value, ...patch } );
 	const publishing = [
 		{ value: 'draft', label: __( 'Save them as drafts. A person publishes.', 'botcreds-agent-access' ) },
@@ -67,7 +69,7 @@ const JobPicker = ( {
 				<Text variant="body-md" render={ <p /> } className="newspack-ai__muted">
 					{ sprintf(
 						/* translators: %s: a job, such as Report on revenue. */
-						__( 'Its job now is “%s”. Another administrator sets that job up. You can pick a different one.', 'botcreds-agent-access' ),
+						__( 'Its job now is “%s”, which you can’t give it here. You can pick a different one.', 'botcreds-agent-access' ),
 						JOBS[ value.job ].title
 					) }
 				</Text>
@@ -99,7 +101,7 @@ const JobPicker = ( {
 								__nextHasNoMarginBottom
 								label={ __( 'Everything its person can change', 'botcreds-agent-access' ) }
 								help={ __(
-									'Includes settings and anything added to the site later. It still can’t change what it’s allowed to do.',
+									'It can do anything its person can, including settings, anything added to the site later, and its own access. Give this only to an app you trust as much as that person.',
 									'botcreds-agent-access'
 								) }
 								checked={ value.everything }

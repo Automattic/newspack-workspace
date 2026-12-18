@@ -163,12 +163,17 @@ const ConnectionDrawer = ( {
 				{ loaded && choice && (
 					<JobPicker value={ choice } options={ loaded.options } onChange={ setChoice } disabled={ busy } showErrors={ showErrors } />
 				) }
-				{ connection?.extra && (
+				{ connection?.extra && choice && (
 					<Notice status="info" isDismissible={ false } spokenMessage="">
-						{ __(
-							'It also has access an administrator set up on its person’s profile. Saving here keeps that.',
-							'botcreds-agent-access'
-						) }
+						{ 'build' === choice.job || 'custom' === choice.job
+							? __(
+									'It also has access that an administrator gave it on its person’s profile. Saving here keeps that access.',
+									'botcreds-agent-access'
+							  )
+							: __(
+									'It also has access that an administrator gave it on its person’s profile. This job only reads, so saving it removes that access.',
+									'botcreds-agent-access'
+							  ) }
 					</Notice>
 				) }
 				{ 'pending' === connection?.status && (

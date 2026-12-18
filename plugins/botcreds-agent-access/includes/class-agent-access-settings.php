@@ -499,7 +499,7 @@ class Agent_Access_Settings {
 			if ( ! Agent_Access_Yoast_SEO::can_assign( $user_id ) ) {
 				return $forbidden;
 			}
-			// A connection saved before the wider grant keeps the narrower one until an administrator picks it again.
+			// A connection saved before the wider grant keeps the narrower one. Only the profile screen widens it.
 			$legacy = in_array( Agent_Access_Yoast_SEO::LEGACY_SCOPE, $old_scope, true ) && ! in_array( Agent_Access_Yoast_SEO::SCOPE, $old_scope, true );
 			return array( array_merge( array( $legacy ? Agent_Access_Yoast_SEO::LEGACY_SCOPE : Agent_Access_Yoast_SEO::SCOPE ), $directory ), Agent_Access_Content_Policy::DEFAULT_POLICY );
 		}

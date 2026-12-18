@@ -127,13 +127,19 @@ try {
  $scope = Agent_Access_Scope::get( $person, $kept );
  st_check( in_array( 'st_plugin_off', $scope, true ) && in_array( Agent_Access_Authors::SCOPE, $scope, true ) && ! in_array( 'page', $scope, true ), 'an inactive kind of content and author assignment are kept' );
  Agent_Access_Scope::save( $person, $kept, array( '__read_only__', Agent_Access_Woo_Read::GRANTS['customers'] ) );
- st_rest( 'POST', '/settings/connections/' . $person . '/details', array( 'uuid' => $kept, 'job' => 'revenue' ) );
- st_check( in_array( Agent_Access_Woo_Read::GRANTS['customers'], Agent_Access_Scope::get( $person, $kept ), true ), 'customer reads are kept on a revenue save' );
+ $saved = st_rest( 'POST', '/settings/connections/' . $person . '/details', array( 'uuid' => $kept, 'job' => 'revenue' ) )->get_status();
+ st_check( 200 === $saved && in_array( Agent_Access_Woo_Read::GRANTS['customers'], Agent_Access_Scope::get( $person, $kept ), true ), 'customer reads are kept on a revenue save' );
  Agent_Access_Scope::save( $person, $kept, array( Agent_Access_Yoast_SEO::LEGACY_SCOPE ) );
- st_rest( 'POST', '/settings/connections/' . $person . '/details', array( 'uuid' => $kept, 'job' => 'titles' ) );
- st_check( array( Agent_Access_Yoast_SEO::LEGACY_SCOPE ) === Agent_Access_Scope::get( $person, $kept ), 'the narrower search-title grant is not widened by a save' );
+ $saved = st_rest( 'POST', '/settings/connections/' . $person . '/details', array( 'uuid' => $kept, 'job' => 'titles' ) )->get_status();
+ st_check( 200 === $saved && array( Agent_Access_Yoast_SEO::LEGACY_SCOPE ) === Agent_Access_Scope::get( $person, $kept ), 'the narrower search-title grant is not widened by a save' );
+
+ // An Agent account is connected by an administrator on its profile, never from these screens.
+ st_actor( $agent );
+ st_check( 403 === st_rest( 'POST', '/settings/me', array( 'job' => 'look' ) )->get_status(), 'an Agent account cannot connect itself' );
 
  // Your own profile no longer offers the old form, and its handler refuses; someone else's profile keeps the administrator's section.
+ // These hooks are added only when the screens are built, so this part needs dist/.
+ st_actor( $admin );
  st_check( false === apply_filters( 'agent_access_show_profile_section', true, get_userdata( $admin ) ), 'your own profile hides the section' );
  st_check( true === apply_filters( 'agent_access_show_profile_section', true, get_userdata( $person ) ), 'someone else\'s profile keeps it for an administrator' );
  st_actor( $editor );
@@ -152,7 +158,7 @@ try {
  remove_filter( 'wp_die_ajax_handler', $die );
  remove_filter( 'wp_doing_ajax', '__return_true' );
  $_POST = array(); $_REQUEST = array();
- st_check( false !== strpos( $said, '"success":false' ) && null === $api->get_existing_password( $editor ), 'the old own-profile connect is refused' );
+ st_check( false !== strpos( $said, 'Connect your AI app from Newspack AI.' ) && null === $api->get_existing_password( $editor ), 'the old own-profile connect is refused' );
 
  echo 'PASS ' . $GLOBALS['aa_st_checks'] . " checks\n";
 } finally {

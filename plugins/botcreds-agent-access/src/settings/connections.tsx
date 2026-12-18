@@ -45,6 +45,7 @@ const getTitle = ( item: Connection ) => JOBS[ item.job ].title;
 const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( message: string ) => void } ) => {
 	const [ items, setItems ] = useState< Connection[] | null >( null );
 	const [ error, setError ] = useState( '' );
+	const [ failed, setFailed ] = useState( '' );
 	const [ target, setTarget ] = useState< Connection | null >( null );
 	const [ editing, setEditing ] = useState< Connection | null >( null );
 	const [ view, setView ] = useState< View >( {
@@ -184,6 +185,7 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 	// The list reloads either way, since a change that failed usually means the row is out of date.
 	const act = ( id: string, request: () => Promise< unknown >, message: string ) => {
 		setBusy( ids => [ ...ids, id ] );
+		setFailed( '' );
 		return request()
 			.then(
 				() => {
@@ -191,7 +193,8 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 					return load();
 				},
 				( err: { message?: string } ) => {
-					onNotice( err.message || __( 'That didn’t work. Try again.', 'botcreds-agent-access' ) );
+					// The row snaps back, so say why where it stays readable.
+					setFailed( err.message || __( 'That didn’t work. Try again.', 'botcreds-agent-access' ) );
 					return load();
 				}
 			)
@@ -268,6 +271,11 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 						{ __( 'Try Again', 'botcreds-agent-access' ) }
 					</Button>
 				</Stack>
+			) }
+			{ failed && (
+				<Notice status="error" onRemove={ () => setFailed( '' ) } className="newspack-ai__notice">
+					{ failed }
+				</Notice>
 			) }
 			{ showTable && (
 				<DataViews

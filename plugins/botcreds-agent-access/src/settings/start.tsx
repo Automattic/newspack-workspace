@@ -177,9 +177,11 @@ const Start = () => {
 											<Text variant="body-md" render={ <p /> } className="newspack-ai__muted">
 												{ JOBS[ job ].description }
 											</Text>
-											{ ! SETTINGS.isAdmin && ADMIN_JOBS.includes( job ) && (
+											{ ADMIN_JOBS.includes( job ) && (
 												<Text variant="body-sm" render={ <p /> } className="newspack-ai__muted">
-													{ __( 'An administrator sets this one up.', 'botcreds-agent-access' ) }
+													{ SETTINGS.isAdmin
+														? __( 'You set this one up for someone else’s connection.', 'botcreds-agent-access' )
+														: __( 'An administrator sets this one up.', 'botcreds-agent-access' ) }
 												</Text>
 											) }
 										</Stack>

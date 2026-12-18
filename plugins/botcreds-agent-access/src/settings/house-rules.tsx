@@ -27,7 +27,7 @@ const HouseRules = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( me
 	const [ draft, setDraft ] = useState< Rules | null >( null );
 	const [ isSaving, setIsSaving ] = useState( false );
 	const [ error, setError ] = useState( '' );
-	const [ done, setDone ] = useState( false );
+	const [ loadFailed, setLoadFailed ] = useState( false );
 	const isDirty = !! saved && !! draft && saved.require_approval !== draft.require_approval;
 	const unsaved = useUnsavedChangesDialog( { when: isDirty } );
 
@@ -37,7 +37,10 @@ const HouseRules = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( me
 				setSaved( rules );
 				setDraft( rules );
 			} )
-			.catch( ( err: { message?: string } ) => setError( err.message || __( 'House rules couldn’t load.', 'botcreds-agent-access' ) ) );
+			.catch( ( err: { message?: string } ) => {
+				setLoadFailed( true );
+				setError( err.message || __( 'House rules couldn’t load.', 'botcreds-agent-access' ) );
+			} );
 	}, [] );
 
 	const save = () => {
@@ -46,13 +49,11 @@ const HouseRules = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( me
 		}
 		setIsSaving( true );
 		setError( '' );
-		setDone( false );
 		apiFetch< Rules >( { path: PATH, method: 'POST', data: draft } )
 			.then( rules => {
 				setSaved( rules );
 				setDraft( rules );
-				setDone( true );
-				onNotice( __( 'Settings saved.', 'botcreds-agent-access' ) );
+				onNotice( __( 'Saved. New connections follow these rules from now on.', 'botcreds-agent-access' ) );
 			} )
 			.catch( ( err: { message?: string } ) => setError( err.message || __( 'That didn’t save. Try again.', 'botcreds-agent-access' ) ) )
 			.finally( () => setIsSaving( false ) );
@@ -75,13 +76,9 @@ const HouseRules = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( me
 		>
 			<div className="newspack-ai__content">
 				{ error && (
-					<Notice status="error" isDismissible={ false } politeness="polite">
+					// A load error is there on arrival, so it's announced politely. A failed save answers a click.
+					<Notice status="error" isDismissible={ false } politeness={ loadFailed ? 'polite' : 'assertive' }>
 						{ error }
-					</Notice>
-				) }
-				{ done && ! isDirty && (
-					<Notice status="success" isDismissible={ false } politeness="polite">
-						{ __( 'Saved. New connections follow these rules from now on.', 'botcreds-agent-access' ) }
 					</Notice>
 				) }
 				{ ! draft && ! error && <Spinner /> }
