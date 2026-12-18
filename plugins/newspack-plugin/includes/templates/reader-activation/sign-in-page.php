@@ -12,6 +12,7 @@ defined( 'ABSPATH' ) || exit;
 
 $newspack_back_link = Sign_In_Page::get_back_link();
 $newspack_logo      = Sign_In_Page::get_logo_html();
+$newspack_logo_tag  = Sign_In_Page::logo_has_name( $newspack_logo ) ? 'h1' : 'div';
 $newspack_image     = Sign_In_Page::get_image_html();
 ?><!doctype html>
 <html <?php language_attributes(); ?>>
@@ -37,9 +38,9 @@ $newspack_image     = Sign_In_Page::get_image_html();
 		><?php Newspack_UI_Icons::print_svg( 'chevronLeft' ); ?><span class="newspack-my-account__home-link-label"><?php echo esc_html( $newspack_back_link['label'] ); ?></span></a>
 		<div class="newspack-sign-in-page__content">
 			<?php if ( '' !== $newspack_logo ) : ?>
-			<h1 class="newspack-sign-in-page__logo">
+			<<?php echo esc_attr( $newspack_logo_tag ); ?> class="newspack-sign-in-page__logo">
 				<?php echo $newspack_logo; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where it is built. ?>
-			</h1>
+			</<?php echo esc_attr( $newspack_logo_tag ); ?>>
 			<?php endif; ?>
 			<div class="newspack-sign-in-page__form">
 				<?php

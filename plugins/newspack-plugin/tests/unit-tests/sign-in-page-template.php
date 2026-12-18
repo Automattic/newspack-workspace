@@ -266,6 +266,34 @@ class Newspack_Test_Sign_In_Page_Template extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The logo chosen for the page is the heading too, named by its alt text.
+	 */
+	public function test_page_logo_is_the_page_heading() {
+		$this->visit_account();
+		$logo_id = $this->create_image();
+		update_post_meta( $logo_id, '_wp_attachment_image_alt', 'The Daily Example' );
+		Reader_Activation::update_setting( 'sign_in_logo', $logo_id );
+
+		$html = $this->render_page();
+		$this->assertSame( 1, substr_count( $html, '<h1' ) );
+		$this->assertMatchesRegularExpression( '#<h1 class="newspack-sign-in-page__logo">\s*<img [^>]*alt="The Daily Example"#', $html );
+	}
+
+	/**
+	 * A logo with no alt text, on a site with no title, is shown without an empty heading.
+	 */
+	public function test_logo_without_a_name_is_not_a_heading() {
+		$this->visit_account();
+		update_option( 'blogname', '' );
+		$logo_id = $this->create_image();
+		Reader_Activation::update_setting( 'sign_in_logo', $logo_id );
+
+		$html = $this->render_page();
+		$this->assertStringContainsString( wp_get_attachment_image_url( $logo_id, 'full' ), $html );
+		$this->assertStringNotContainsString( '<h1', $html );
+	}
+
+	/**
 	 * On the page, the Continue link still follows a redirect off the site, as OAuth sign-in needs.
 	 */
 	public function test_continue_link_still_follows_oauth_on_the_page() {

@@ -163,6 +163,17 @@ final class Sign_In_Page {
 	}
 
 	/**
+	 * Whether logo markup names the site, as text or alt text, so it can be the page's heading.
+	 *
+	 * @param string $html Logo HTML.
+	 *
+	 * @return bool
+	 */
+	public static function logo_has_name( string $html ): bool {
+		return '' !== trim( \wp_strip_all_tags( $html ) ) || 1 === preg_match( '/\salt="[^"]*[^"\s][^"]*"/', $html );
+	}
+
+	/**
 	 * Get the image the page shows beside the form, which phones do not download.
 	 *
 	 * @return string HTML, or '' when there is none.
