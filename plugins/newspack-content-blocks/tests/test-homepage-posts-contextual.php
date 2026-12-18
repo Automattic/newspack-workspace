@@ -504,6 +504,23 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * Deleting a post revision keeps the cached answer; deleting a synced
+	 * pattern forgets it.
+	 */
+	public function test_pagination_flag_forgotten_only_for_template_deletions() {
+		$post_id     = self::factory()->post->create();
+		$revision_id = wp_save_post_revision( $post_id );
+		$pattern_id  = self::factory()->post->create( [ 'post_type' => 'wp_block' ] );
+
+		set_transient( Newspack_Content_Blocks\Contextual_Query::PAGINATION_FLAG, 'yes' );
+		wp_delete_post( $revision_id, true );
+		$this->assertSame( 'yes', get_transient( Newspack_Content_Blocks\Contextual_Query::PAGINATION_FLAG ) );
+
+		wp_delete_post( $pattern_id, true );
+		$this->assertFalse( get_transient( Newspack_Content_Blocks\Contextual_Query::PAGINATION_FLAG ) );
+	}
+
+	/**
 	 * A contextual block drops its Load more button when the template's
 	 * Pagination block pages the archive, and keeps it otherwise.
 	 */
