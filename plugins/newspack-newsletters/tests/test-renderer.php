@@ -1819,4 +1819,64 @@ class Newsletters_Renderer_Test extends WP_UnitTestCase {
 			'A different link that spells like the tagged one is still tagged: ' . $out
 		);
 	}
+
+	/**
+	 * Links that differ only in an encoding the pipeline applies key as one link.
+	 *
+	 * @dataProvider link_key_pairs
+	 * @param string $written  The URL as one pass writes it.
+	 * @param string $read     The same URL as a later pass reads it back.
+	 * @param bool   $same     Whether the two are one link.
+	 */
+	public function test_link_key_collapses_only_what_addresses_one_link( string $written, string $read, bool $same ) {
+		$method = new \ReflectionMethod( 'Newspack_Newsletters_Renderer', 'link_key' );
+		$method->setAccessible( true );
+		$key = static function ( string $url ) use ( $method ): string {
+			return $method->invoke( null, $url );
+		};
+
+		if ( $same ) {
+			$this->assertSame( $key( $written ), $key( $read ), "Expected one key for $written and $read" );
+		} else {
+			$this->assertNotSame( $key( $written ), $key( $read ), "Expected separate keys for $written and $read" );
+		}
+	}
+
+	/**
+	 * Pairs for the key test: what the pipeline re-encodes, and what it must not collapse.
+	 *
+	 * The first group is the serializer's escape set, one row per character, which is what
+	 * the ESP merge tags are built from. The second is the delimiters that stay encoded,
+	 * where collapsing would skip a real link and ship it untagged.
+	 *
+	 * @return array<string, array{0:string,1:string,2:bool}>
+	 */
+	public function link_key_pairs(): array {
+		$one  = static fn( string $enc, string $raw ): array => [ 'https://e.com/?v=a' . $enc . 'b', 'https://e.com/?v=a' . $raw . 'b', true ];
+		$keep = static fn( string $enc, string $raw ): array => [ 'https://e.com/?v=a' . $enc . 'b', 'https://e.com/?v=a' . $raw . 'b', false ];
+
+		return [
+			'space'            => $one( '%20', ' ' ),
+			'dollar'           => $one( '%24', '$' ),
+			'apostrophe'       => $one( '%27', "'" ),
+			'asterisk'         => $one( '%2A', '*' ),
+			'open bracket'     => $one( '%5B', '[' ),
+			'close bracket'    => $one( '%5D', ']' ),
+			'caret'            => $one( '%5E', '^' ),
+			'backtick'         => $one( '%60', '`' ),
+			'open brace'       => $one( '%7B', '{' ),
+			'pipe'             => $one( '%7C', '|' ),
+			'close brace'      => $one( '%7D', '}' ),
+			'ampersand stays'  => $keep( '%26', '&' ),
+			'equals stays'     => $keep( '%3D', '=' ),
+			'slash stays'      => $keep( '%2F', '/' ),
+			'question stays'   => $keep( '%3F', '?' ),
+			'hash stays'       => $keep( '%23', '#' ),
+			'colon stays'      => $keep( '%3A', ':' ),
+			'percent stays'    => $keep( '%25', '%' ),
+			'backslash stays'  => $keep( '%5C', '\\' ),
+			'entity separator' => [ 'https://e.com/?a=1&amp;b=2', 'https://e.com/?a=1&b=2', true ],
+			'nested entity'    => [ 'https://e.com/?a=1&amp;#038;b=2', 'https://e.com/?a=1&b=2', true ],
+		];
+	}
 }

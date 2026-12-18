@@ -85,9 +85,9 @@ final class Newspack_Newsletters_Renderer {
 	 * Keyed by `link_key()`, since the HTML an earlier pass wrote is re-encoded before a
 	 * later pass reads it.
 	 *
-	 * @var boolean[] Map of link keys to whether they were processed.
+	 * @var array<string, bool> Map of link keys to whether they were processed.
 	 */
-	protected static $processed_links = [];
+	protected static array $processed_links = [];
 
 	/**
 	 * The post permalink, if the post is public.
@@ -487,27 +487,30 @@ final class Newspack_Newsletters_Renderer {
 	 * Entity separators collapse at any nesting depth, since a nested form such as
 	 * `&amp;#038;` is one `&` followed by a run of entity bodies.
 	 *
-	 * Percent decoding covers the characters a pass writes raw into an href and a later pass
-	 * reads back encoded, since the serializer between them encodes them. With click tracking
-	 * on, the first pass writes the ESP's email merge tag into the redirect address, and each
-	 * provider builds that tag from characters in this set: Mailchimp's `*|EMAIL|*` comes back
-	 * as `*%7CEMAIL%7C*`, and Constant Contact's `[[emailAddress]]` as `%5B%5BemailAddress%5D%5D`.
+	 * Percent decoding covers what the serializer between the two passes escapes inside an
+	 * href. `Full_Bleed_Sections::transform()` runs the URL through libxml, whose URI escaper
+	 * keeps alphanumerics, `-_.!~*'()` and `@/:=?;#%&,+` and encodes the rest. With click
+	 * tracking on, the first pass writes the ESP's email merge tag into the redirect address,
+	 * and the escaper is what the second pass then reads back: Mailchimp's `*|EMAIL|*` returns
+	 * as `*%7CEMAIL%7C*`, Constant Contact's `[[emailAddress]]` as `%5B%5BemailAddress%5D%5D`.
 	 * Keying on the written form let every click-tracked ad link miss the register on those
-	 * sites, which is the whole of NPPD-2806 for them. `process_links()` also writes an
-	 * apostrophe as `%27`.
+	 * sites, which is the whole of NPPD-2806 for them. ActiveCampaign's `%EMAIL%` needs no
+	 * entry: `%` is one of the characters the escaper keeps, so that tag survives untouched.
+	 * `process_links()` also writes an apostrophe as `%27`.
 	 *
 	 * Decoding every percent sequence would reach further and collapse the key space across
 	 * structural boundaries: a link whose query value carries an encoded `%26utm_campaign%3D…`
 	 * would then key the same as a tagged link, and matching it would skip a real link and ship
-	 * it untagged. None of the characters below is a URL delimiter (`[` and `]` delimit only an
-	 * IPv6 host, which cannot appear percent-encoded), so two URLs this collapses together
-	 * address the same link.
+	 * it untagged. None of the characters this decodes separates anything in this pipeline, so
+	 * two URLs it collapses together address the same link. `\` is held back for that reason:
+	 * browsers read it as `/` in a special-scheme URL, so decoding it would key
+	 * `https://host%5C@elsewhere/` and `https://host\@elsewhere/` alike while they resolve to
+	 * different hosts.
 	 *
-	 * The set tracks the encoding behavior of components this repository does not own, so a
-	 * character added to it later would go unnoticed: the symptom is a twice-tagged link, and
-	 * `%20` against `+` is one such difference already, which is why the ad tests pin a
-	 * single-word campaign name. Parsing the URL and normalizing its parts would hold without
-	 * a list, at the cost of rebuilding a URL on every link.
+	 * `"`, `<` and `>` are the escaper's remaining output and stay out: reaching them needs an
+	 * href that passed neither `esc_url()` nor KSES, which no editor path produces. A raw
+	 * non-ASCII character arrives percent-encoded from upstream, so both passes already read
+	 * one form of it.
 	 *
 	 * @param string $url A link URL as it appears in the HTML.
 	 * @return string The URL with its separators and encodings in one form.
@@ -515,11 +518,11 @@ final class Newspack_Newsletters_Renderer {
 	private static function link_key( string $url ): string {
 		$url = preg_replace( '/&(?:amp;|#0*38;|#[Xx]0*26;)+/', '&', $url ) ?? $url;
 
-		return str_ireplace(
-			[ '%20', '%24', '%27', '%2A', '%5B', '%5C', '%5D', '%5E', '%60', '%7B', '%7C', '%7D' ],
-			[ ' ', '$', "'", '*', '[', '\\', ']', '^', '`', '{', '|', '}' ],
+		return preg_replace_callback(
+			'/%(?:20|24|27|2A|5B|5D|5E|60|7B|7C|7D)/i',
+			static fn( array $m ): string => rawurldecode( $m[0] ),
 			$url
-		);
+		) ?? $url;
 	}
 
 	/**
@@ -550,17 +553,17 @@ final class Newspack_Newsletters_Renderer {
 	/**
 	 * Put back a register saved by `reset_processed_links()`.
 	 *
-	 * Entries the render being closed added are dropped, so a nested render hands the outer
-	 * one back exactly what it had. Nothing nests `render_wc()` today, and if something does,
-	 * a nested render whose HTML is embedded in the outer one would want its entries carried
-	 * out through a union, so that the outer newsletter's pass does not tag those links a
-	 * second time.
+	 * Entries the closing render added are kept, so a nested render's links stay tagged for
+	 * the outer render's own pass. Without that, an inner newsletter embedded in an outer one
+	 * would have its links tagged twice, which is NPPD-2806 one level up. `Block_Normalizer`
+	 * counts render depth and `Renderer_Controller` saves the post under render for the same
+	 * nesting, so this follows what they already assume.
 	 *
 	 * @param array<string, bool> $links The contents to restore.
 	 * @return void
 	 */
 	public static function restore_processed_links( array $links ): void {
-		self::$processed_links = $links;
+		self::$processed_links = array_replace( $links, self::$processed_links );
 	}
 
 	/**
@@ -599,8 +602,9 @@ final class Newspack_Newsletters_Renderer {
 				continue;
 			}
 			// `newspack_newsletters_process_link` is a public filter, and its value is both keyed
-			// below and written into the href, so cast here: a callback returning null would
-			// otherwise send an email carrying `href=""`.
+			// below and written into the href. Casting here covers both: a callback returning
+			// null would otherwise fatal on `link_key()`'s typed parameter mid-render, and
+			// casting at the key alone would have left the href itself unguarded.
 			$url_with_params = (string) apply_filters(
 				'newspack_newsletters_process_link',
 				add_query_arg(

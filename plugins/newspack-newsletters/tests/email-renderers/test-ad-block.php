@@ -452,7 +452,6 @@ class Test_Ad_Block extends WP_UnitTestCase {
 		);
 	}
 
-
 	/**
 	 * A click-tracked ad link carries no newsletter campaign on a bracket-tag provider either.
 	 *
@@ -471,6 +470,7 @@ class Test_Ad_Block extends WP_UnitTestCase {
 
 		delete_option( 'newspack_newsletters_use_click_tracking' );
 		$href = $this->ad_link_href( $html );
+		$this->assertNotSame( '', $href, 'The ad rendered a link: ' . $html );
 		$this->assertStringContainsString( 'emailAddress', $href, 'The redirect carries the ESP merge tag: ' . $href );
 		$this->assertSame(
 			0,
