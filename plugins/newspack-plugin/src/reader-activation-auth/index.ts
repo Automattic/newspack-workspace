@@ -141,6 +141,10 @@ window.newspackRAS.push( readerActivation => {
 					return;
 				}
 				ev.preventDefault();
+				if ( newspack_ras_config.sign_in_page ) {
+					focusInlineEmailField();
+					return;
+				}
 				goToSignInPage( redirect && redirect !== '#' ? redirect : undefined );
 				return;
 			}

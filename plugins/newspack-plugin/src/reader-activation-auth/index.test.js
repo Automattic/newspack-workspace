@@ -139,7 +139,7 @@ describe( 'reader-auth in Page mode', () => {
 	it.each( [ '#signin_modal', '#register_modal' ] )( '%s in Page mode goes to the sign-in page and does not open the modal', hash => {
 		bootAt( hash );
 
-		expect( mockGoToSignInPage ).toHaveBeenCalledWith( window.location.href.split( '#' )[ 0 ] );
+		expect( mockGoToSignInPage ).toHaveBeenCalledWith( 'http://localhost/' );
 		expect( window.location.hash ).toBe( '' );
 		expect( mockOpenAuthModal ).not.toHaveBeenCalled();
 	} );
@@ -215,6 +215,21 @@ describe( 'reader-auth in Page mode', () => {
 		clickAccountLink();
 
 		expect( mockGoToSignInPage ).toHaveBeenCalledWith( 'https://example.test/donate/' );
+	} );
+
+	it( 'a cached "#" account link clicked on the sign-in page focuses the email field and keeps the page', () => {
+		boot(
+			false,
+			{ ...PAGE_MODE, sign_in_page: '1' },
+			undefined,
+			'<div class="newspack-reader-auth"><form><input type="email" name="npe" /></form></div>'
+		);
+		const event = clickAccountLink();
+
+		expect( event.defaultPrevented ).toBe( true );
+		expect( document.activeElement ).toBe( document.querySelector( 'input[name="npe"]' ) );
+		expect( mockGoToSignInPage ).not.toHaveBeenCalled();
+		expect( mockOpenAuthModal ).not.toHaveBeenCalled();
 	} );
 
 	it( 'links to the account URL are not intercepted in Page mode', () => {

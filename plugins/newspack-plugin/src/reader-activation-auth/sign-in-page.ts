@@ -59,11 +59,12 @@ export function goToSignInPage( returnUrl?: string ): void {
  * @param href The link's href.
  */
 export function isStaleSignInHref( href: string ): boolean {
-	const accountUrl = window.newspack_ras_config?.account_url;
-	if ( ! accountUrl || ! href.startsWith( accountUrl ) ) {
+	const account = parseUrl( window.newspack_ras_config?.account_url ?? '' );
+	const link = parseUrl( href );
+	if ( ! account || ! link || link.origin !== account.origin || link.pathname !== account.pathname ) {
 		return false;
 	}
-	return !! parseUrl( href )?.searchParams.has( 'redirect' );
+	return link.searchParams.has( 'redirect' );
 }
 
 /**

@@ -49,6 +49,12 @@ describe( 'isStaleSignInHref', () => {
 		expect( isStaleSignInHref( 'https://example.test/my-account/?redirect=x' ) ).toBe( true );
 	} );
 
+	it( 'is false for a page whose URL only starts like the account URL', () => {
+		expect( isStaleSignInHref( 'https://example.test/my-account/group/?redirect=x' ) ).toBe( false );
+		expect( isStaleSignInHref( 'https://example.test/my-account-help/?redirect=x' ) ).toBe( false );
+		expect( isStaleSignInHref( 'https://other.test/my-account/?redirect=x' ) ).toBe( false );
+	} );
+
 	it( 'is false for the modal link and the plain account URL', () => {
 		expect( isStaleSignInHref( '#' ) ).toBe( false );
 		expect( isStaleSignInHref( ACCOUNT_URL ) ).toBe( false );
