@@ -1,7 +1,6 @@
 <?php
 /**
- * The list of My Account pages, shared by the My Account sidebar and, as the
- * template its script fills, the My Account drawer, so both lists are the same.
+ * The list of My Account pages in the My Account sidebar.
  *
  * Expects these variables in scope:
  *

@@ -78,7 +78,6 @@ type Config = {
 	newsletter_list_initial_size?: number | string;
 	oauth_redirect_to_ras?: boolean;
 	my_account_links_menu?: string;
-	my_account_drawer?: boolean;
 	my_account_avatar_upload?: boolean;
 	my_account_alerts?: boolean;
 	my_account_overview?: boolean;
