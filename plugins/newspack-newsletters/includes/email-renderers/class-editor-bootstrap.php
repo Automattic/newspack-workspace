@@ -377,7 +377,12 @@ class Editor_Bootstrap {
 		$scripts = \Newspack\Content_Gate::get_gate_script_tags();
 
 		if ( '' !== trim( $styles ) ) {
-			$html = self::splice_before( $html, '</head>', self::get_global_style_variables() . $styles, true );
+			$html = self::splice_before(
+				$html,
+				'</head>',
+				self::get_global_style_variables() . $styles . self::get_canvas_gate_corrections(),
+				true
+			);
 		}
 
 		// Where the page would have run `wp_footer`: the markup the gate's render
@@ -463,6 +468,76 @@ class Editor_Bootstrap {
 			return '';
 		}
 		return '<style id="newspack-newsletters-canvas-variables">' . $variables . '</style>';
+	}
+
+	/**
+	 * Corrections for markup the canvas styles as an email but a reader reads as a page.
+	 *
+	 * Two things a theme does for the gate on an ordinary page, which this
+	 * document has no theme to do.
+	 *
+	 * The first is a box-sizing reset. newspack-ui sets `width: 100%` on a wide
+	 * button and pads it on both sides, and reads the reset from the theme: both
+	 * Newspack themes supply one, the block theme on `html` and every element
+	 * under it, the classic theme on `button` itself. Content-box is the initial
+	 * value, so without a reset a wide button in the reader-auth modals is its
+	 * container's width plus its own padding, and runs past the dialog's edge.
+	 *
+	 * The second is which element the button styles belong on. The renderer puts
+	 * the email theme's button styles on `.wp-block-button`, the wrapper, because
+	 * in an email that element is the button (see the package's
+	 * Theme_Controller::get_styles()). A gate layout's button block holds an
+	 * anchor inside that wrapper, and the anchor carries the colors the layout
+	 * asked for, so the wrapper arrives painted as a second button around the
+	 * real one, and the anchor's color resolves to the wrapper's white. Taking the
+	 * paint off the wrapper settles both: the anchor then inherits the gate's own
+	 * text color.
+	 *
+	 * The colors stay with the block. A gate layout says what its buttons look
+	 * like, and the stock paywall's sign-in button is deliberately the inverse of
+	 * the checkout button above it, so a rule here that set a background would
+	 * make the two the same button.
+	 *
+	 * `!important` throughout, because the renderer has already inlined those
+	 * styles onto the elements by the time this is spliced in, and an inline
+	 * declaration is what an author stylesheet can otherwise not reach. This CSS
+	 * reaches the canvas page alone; no email carries it.
+	 *
+	 * @return string A style element, or '' when it would carry nothing.
+	 */
+	private static function get_canvas_gate_corrections(): string {
+		$css = '.newspack-ui,.newspack-ui *,.newspack-ui *::before,.newspack-ui *::after{box-sizing:border-box}';
+
+		$css .= '.newspack-content-gate__gate .wp-block-button{'
+			. 'background-color:transparent !important;'
+			. 'border-radius:0 !important;'
+			. 'border-width:0 !important;'
+			. 'color:inherit !important;'
+			. 'padding:0 !important}';
+
+		// The site's own button styles, on the element that is the button here. They
+		// read the `--wp--*` variables that get_global_style_variables() stages, so a
+		// publisher's own button shape arrives with them.
+		$button = \wp_get_global_styles( [ 'elements', 'button' ] );
+		$button = is_array( $button ) ? $button : [];
+		unset( $button['color'], $button[':hover'], $button[':focus'], $button[':active'], $button[':visited'] );
+		if ( ! empty( $button ) ) {
+			$generated = \wp_style_engine_get_styles( $button, [ 'selector' => '.newspack-content-gate__gate .wp-element-button' ] );
+			$css      .= (string) ( $generated['css'] ?? '' );
+		}
+
+		// The renderer underlines the anchor, which on a page is a button and carries
+		// no underline. Separate from the block above so it outranks the inline rule.
+		$css .= '.newspack-content-gate__gate .wp-element-button{text-decoration:none !important}';
+
+		// A publisher's theme.json feeds the rules above, so the same guard as
+		// get_global_style_variables(): a closing tag inside this would end the
+		// element early and spill the rest onto the page as text.
+		if ( false !== stripos( $css, '</style' ) ) {
+			return '';
+		}
+
+		return '<style id="newspack-newsletters-canvas-gate-corrections">' . $css . '</style>';
 	}
 
 	/**

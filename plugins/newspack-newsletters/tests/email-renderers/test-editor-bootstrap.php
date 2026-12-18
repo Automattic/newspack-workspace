@@ -78,8 +78,10 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 	 * reached the reader with no scripts, which on a site with a captcha refuses
 	 * every submission.
 	 *
-	 * The order of the two body insertions is the point of the second assertion:
-	 * the scripts act on the markup the footer carries.
+	 * Order is the point of most of these assertions. In the head, the corrections
+	 * follow the gate's own stylesheets, because they override declarations those
+	 * sheets and the renderer's inlining have already made. In the body, the
+	 * scripts follow the footer markup they act on.
 	 *
 	 * A process of its own, because the rest of this suite pins the no-op path and
 	 * needs the gate absent.
@@ -94,7 +96,13 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 
 		$spliced = Editor_Bootstrap::add_gate_assets( $document );
 
-		$this->assertStringContainsString( '<!--gate-styles--></head>', $spliced, 'the stylesheets belong in the head' );
+		$this->assertStringContainsString( '<!--gate-styles-->', $spliced, 'the stylesheets belong in the head' );
+		$this->assertStringContainsString(
+			'<!--gate-styles--><style id="newspack-newsletters-canvas-gate-corrections">',
+			$spliced,
+			'the corrections follow the gate stylesheets, which is what lets them override'
+		);
+		$this->assertStringContainsString( '</style></head>', $spliced, 'and the head ends with them' );
 		$this->assertStringContainsString( '<!--gate-footer--><!--gate-scripts--></body>', $spliced, 'the scripts act on the markup the footer carries, so they follow it' );
 
 		// Placing the assets is only half of it: nothing calls `add_gate_assets()`
