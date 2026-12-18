@@ -196,6 +196,7 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	 * @return bool
 	 */
 	private static function can_serve_all_blocks_from_cache() {
+		// The public entry points serve or skip a cached block; reading the flag avoids rendering a page with an object cache.
 		$property = new ReflectionProperty( Newspack_Content_Blocks\Caching::class, 'can_serve_all_blocks_from_cache' );
 		$property->setAccessible( true );
 		return $property->getValue();

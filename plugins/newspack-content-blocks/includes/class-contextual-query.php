@@ -144,6 +144,7 @@ class Contextual_Query {
 				$theme->get( 'Version' ),
 				$theme->parent() ? $theme->parent()->get( 'Version' ) : '',
 				NEWSPACK_CONTENT_BLOCKS_VERSION,
+				implode( ',', Blocks::get_query_block_names() ),
 			]
 		);
 		$cached    = get_transient( self::PAGINATION_FLAG );
@@ -173,14 +174,14 @@ class Contextual_Query {
 		);
 		$contents = array_merge( $contents, array_map( 'strval', $synced ) );
 
-		$block_name     = apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' );
+		$block_names    = Blocks::get_query_block_names();
 		$has_contextual = false;
 		$has_pagination = false;
 		foreach ( $contents as $content ) {
 			if ( false === strpos( $content, 'contextualMode' ) && false === strpos( $content, '<!-- wp:query-pagination' ) ) {
 				continue;
 			}
-			$scan           = self::scan_blocks( parse_blocks( $content ), $block_name );
+			$scan           = self::scan_blocks( parse_blocks( $content ), $block_names );
 			$has_contextual = $has_contextual || ! empty( $scan['blocks'] );
 			$has_pagination = $has_pagination || $scan['pagination'];
 			if ( $has_contextual && $has_pagination ) {
@@ -202,7 +203,7 @@ class Contextual_Query {
 			}
 			foreach ( $rows as $row ) {
 				$last_id        = (int) $row->ID;
-				$has_pagination = self::scan_blocks( parse_blocks( (string) $row->post_content ), $block_name )['pagination'];
+				$has_pagination = self::scan_blocks( parse_blocks( (string) $row->post_content ), $block_names )['pagination'];
 				if ( $has_pagination ) {
 					break;
 				}
@@ -678,14 +679,15 @@ class Contextual_Query {
 	 * Number of posts a contextual block's query matches, through the same
 	 * query builder and filters as the block itself.
 	 *
-	 * @param array $attributes Block attributes, with defaults.
+	 * @param array       $attributes Block attributes, with defaults.
+	 * @param string|null $block_name Name of the block; defaults to v1.
 	 * @return int
 	 */
-	public static function count_matching_posts( array $attributes ): int {
+	public static function count_matching_posts( array $attributes, ?string $block_name = null ): int {
 		global $newspack_blocks_all_specific_posts_ids;
 		$specific_posts_ids = $newspack_blocks_all_specific_posts_ids;
 
-		$block_name = apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' );
+		$block_name = $block_name ?? apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' );
 		$args       = array_merge(
 			Blocks::build_articles_query( $attributes, $block_name ),
 			[
@@ -705,11 +707,11 @@ class Contextual_Query {
 	/**
 	 * Attributes of a parsed block, with the block's defaults filled in.
 	 *
-	 * @param array $attributes Parsed attributes.
+	 * @param array  $attributes Parsed attributes.
+	 * @param string $block_name Name of the block.
 	 * @return array
 	 */
-	private static function with_default_attributes( array $attributes ): array {
-		$block_name = apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' );
+	private static function with_default_attributes( array $attributes, string $block_name ): array {
 		$block_type = \WP_Block_Type_Registry::get_instance()->get_registered( $block_name );
 		return $block_type ? $block_type->prepare_attributes_for_render( $attributes ) : $attributes;
 	}
@@ -856,8 +858,7 @@ class Contextual_Query {
 		}
 		$key = $post->ID . ':' . md5( $post->post_content );
 		if ( ! isset( self::$content_blocks_cache[ $key ] ) ) {
-			$block_name                         = apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' );
-			self::$content_blocks_cache[ $key ] = self::scan_blocks( parse_blocks( $post->post_content ), $block_name )['blocks'];
+			self::$content_blocks_cache[ $key ] = self::scan_blocks( parse_blocks( $post->post_content ), Blocks::get_query_block_names() )['blocks'];
 		}
 		return self::$content_blocks_cache[ $key ];
 	}
@@ -898,8 +899,7 @@ class Contextual_Query {
 		}
 		$key = md5( $_wp_current_template_content );
 		if ( ! isset( self::$template_blocks_cache[ $key ] ) ) {
-			$block_name                          = apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' );
-			self::$template_blocks_cache[ $key ] = self::scan_blocks( parse_blocks( $_wp_current_template_content ), $block_name );
+			self::$template_blocks_cache[ $key ] = self::scan_blocks( parse_blocks( $_wp_current_template_content ), Blocks::get_query_block_names() );
 		}
 		return self::$template_blocks_cache[ $key ];
 	}
@@ -909,13 +909,13 @@ class Contextual_Query {
 	 * find contextual Content Loop blocks, the posts deduplicating Static
 	 * Content Loop blocks pick, and Pagination blocks outside a Query Loop.
 	 *
-	 * @param array  $blocks     Parsed blocks.
-	 * @param string $block_name Content Loop block name.
-	 * @param int    $depth      Nesting depth of referenced content.
-	 * @param bool   $in_query   Whether the blocks are inside a Query Loop.
+	 * @param array    $blocks      Parsed blocks.
+	 * @param string[] $block_names Content Loop block names.
+	 * @param int      $depth       Nesting depth of referenced content.
+	 * @param bool     $in_query    Whether the blocks are inside a Query Loop.
 	 * @return array{blocks: array[], specific_posts: int[], pagination: bool}
 	 */
-	private static function scan_blocks( array $blocks, string $block_name, int $depth = 0, bool $in_query = false ): array {
+	private static function scan_blocks( array $blocks, array $block_names, int $depth = 0, bool $in_query = false ): array {
 		$found = [
 			'blocks'         => [],
 			'specific_posts' => [],
@@ -925,16 +925,18 @@ class Contextual_Query {
 			return $found;
 		}
 		foreach ( $blocks as $block ) {
-			$attrs = $block['attrs'] ?? [];
-			if ( $block_name === $block['blockName'] && self::is_contextual( $attrs ) ) {
+			$attrs         = $block['attrs'] ?? [];
+			$is_loop_block = in_array( $block['blockName'], $block_names, true );
+			if ( $is_loop_block && self::is_contextual( $attrs ) ) {
 				$found['blocks'][] = [
+					'blockName'   => $block['blockName'],
 					'postsToShow' => max( 1, (int) ( $attrs['postsToShow'] ?? 3 ) ),
 					'deduplicate' => (bool) Blocks::should_deduplicate_block( $attrs ),
 					'hideOnPaged' => self::hides_on_paged( $attrs ),
 					'attributes'  => $attrs,
 				];
 			}
-			if ( $block_name === $block['blockName'] && ! empty( $attrs['specificMode'] ) && ! empty( $attrs['specificPosts'] ) && Blocks::should_deduplicate_block( $attrs ) ) {
+			if ( $is_loop_block && ! empty( $attrs['specificMode'] ) && ! empty( $attrs['specificPosts'] ) && Blocks::should_deduplicate_block( $attrs ) ) {
 				$found['specific_posts'] = array_merge( $found['specific_posts'], self::int_list( $attrs['specificPosts'] ) );
 			}
 			if ( 'core/query-pagination' === $block['blockName'] && ! $in_query ) {
@@ -944,10 +946,10 @@ class Contextual_Query {
 			$nested         = [];
 			$referenced     = self::get_referenced_content( $block );
 			if ( '' !== $referenced ) {
-				$nested[] = self::scan_blocks( parse_blocks( $referenced ), $block_name, $depth + 1, $inner_in_query );
+				$nested[] = self::scan_blocks( parse_blocks( $referenced ), $block_names, $depth + 1, $inner_in_query );
 			}
 			if ( ! empty( $block['innerBlocks'] ) ) {
-				$nested[] = self::scan_blocks( $block['innerBlocks'], $block_name, $depth, $inner_in_query );
+				$nested[] = self::scan_blocks( $block['innerBlocks'], $block_names, $depth, $inner_in_query );
 			}
 			foreach ( $nested as $scan ) {
 				$found['blocks']         = array_merge( $found['blocks'], $scan['blocks'] );
@@ -1088,9 +1090,9 @@ class Contextual_Query {
 			}
 		}
 
-		$attributes = self::with_default_attributes( $counted['attributes'] );
+		$attributes = self::with_default_attributes( $counted['attributes'], $counted['blockName'] );
 		$page       = max( 1, (int) $wp_query->get( 'paged' ) );
-		$pages      = self::count_pages( self::count_matching_posts( $attributes ), self::get_page_shares( null, $blocks ) );
+		$pages      = self::count_pages( self::count_matching_posts( $attributes, $counted['blockName'] ), self::get_page_shares( null, $blocks ) );
 
 		$wp_query->max_num_pages = $pages;
 		if ( $page <= max( 1, $pages ) ) {

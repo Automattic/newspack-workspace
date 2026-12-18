@@ -1,0 +1,244 @@
+<?php // phpcs:ignore WordPress.Files.FileName.InvalidClassFileName
+/**
+ * Class ContentLoopV2ContextualTest
+ *
+ * @package Newspack_Content_Blocks
+ */
+
+use Newspack_Content_Blocks\Contextual_Query;
+
+/**
+ * Contextual mode of Content Loop v2, alone and stacked with v1. Every test
+ * turns the flag on, so each runs in its own process.
+ *
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
+ */
+class ContentLoopV2ContextualTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
+
+	const V1 = 'newspack-blocks/homepage-articles';
+
+	const V2 = 'newspack-blocks/content-loop';
+
+	public function set_up() { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
+		parent::set_up();
+		if ( ! defined( 'NEWSPACK_CONTENT_LOOP_V2' ) ) {
+			define( 'NEWSPACK_CONTENT_LOOP_V2', true ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing
+		}
+		$this->set_permalink_structure( '/%postname%/' );
+		$GLOBALS['coauthors_plus'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		self::reset_state();
+	}
+
+	public function tear_down() { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
+		self::reset_state();
+		unset( $GLOBALS['_wp_current_template_content'] );
+		wp_reset_postdata();
+		parent::tear_down();
+	}
+
+	/**
+	 * Clear request-scoped state.
+	 */
+	private static function reset_state() {
+		unset( $GLOBALS['newspack_blocks_post_id'], $GLOBALS['newspack_blocks_all_specific_posts_ids'] );
+		Contextual_Query::reset();
+	}
+
+	/**
+	 * Published posts in a category, newest first.
+	 *
+	 * @param int $count       Number of posts.
+	 * @param int $category_id Category ID.
+	 * @return int[]
+	 */
+	private function create_posts_in_category( $count, $category_id ) {
+		$ids = [];
+		for ( $i = 0; $i < $count; $i++ ) {
+			$ids[] = self::factory()->post->create(
+				[
+					'post_status'   => 'publish',
+					'post_category' => [ $category_id ],
+					'post_date'     => gmdate( 'Y-m-d H:i:s', strtotime( '2026-01-01' ) + $i * HOUR_IN_SECONDS ),
+				]
+			);
+		}
+		return array_reverse( $ids );
+	}
+
+	/**
+	 * Markup of a contextual block of either version.
+	 *
+	 * @param string $name  Block name.
+	 * @param array  $attrs Attributes besides contextualMode.
+	 * @return string
+	 */
+	private static function block( $name, $attrs = [] ) {
+		$json = wp_json_encode( array_merge( [ 'contextualMode' => true ], $attrs ) );
+		if ( self::V1 === $name ) {
+			return "<!-- wp:$name $json /-->";
+		}
+		return "<!-- wp:$name $json --><!-- wp:newspack-blocks/content-loop-item --><!-- wp:post-title /--><!-- /wp:newspack-blocks/content-loop-item --><!-- /wp:$name -->";
+	}
+
+	/**
+	 * Render template markup as the current template.
+	 *
+	 * @param string $template Template markup.
+	 * @return int[] Rendered post IDs in order.
+	 */
+	private static function render_template( $template ) {
+		$GLOBALS['_wp_current_template_content'] = $template; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		preg_match_all( '/<article[^>]*data-post-id="(\d+)"/', do_blocks( $template ), $matches );
+		return array_map( 'intval', $matches[1] );
+	}
+
+	/**
+	 * Page two of two stacked v2 blocks reads the same posts as two stacked v1 blocks.
+	 */
+	public function test_v2_page_two_offsets_match_v1() {
+		$category_id = self::factory()->category->create();
+		$posts       = $this->create_posts_in_category( 14, $category_id );
+		$this->go_to( add_query_arg( 'paged', 2, get_category_link( $category_id ) ) );
+
+		$v1 = self::render_template( self::block( self::V1, [ 'postsToShow' => 3 ] ) . self::block( self::V1, [ 'postsToShow' => 4 ] ) );
+		self::reset_state();
+		$v2 = self::render_template( self::block( self::V2, [ 'postsToShow' => 3 ] ) . self::block( self::V2, [ 'postsToShow' => 4 ] ) );
+
+		$this->assertSame( array_slice( $posts, 7, 7 ), $v1 );
+		$this->assertSame( $v1, $v2 );
+	}
+
+	/**
+	 * A v2 block hidden on later pages renders nothing on page two.
+	 */
+	public function test_v2_hide_on_paged_returns_empty_on_page_two() {
+		$category_id = self::factory()->category->create();
+		$this->create_posts_in_category( 6, $category_id );
+		$this->go_to( add_query_arg( 'paged', 2, get_category_link( $category_id ) ) );
+
+		$markup = self::block(
+			self::V2,
+			[
+				'postsToShow' => 2,
+				'hideOnPaged' => true,
+			]
+		);
+		$GLOBALS['_wp_current_template_content'] = $markup; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$this->assertSame( '', trim( do_blocks( $markup ) ) );
+	}
+
+	/**
+	 * v1 and v2 blocks stacked in one template split one sequence of posts.
+	 */
+	public function test_v1_and_v2_stacked_blocks_share_page_size() {
+		$category_id = self::factory()->category->create();
+		$posts       = $this->create_posts_in_category( 14, $category_id );
+		$this->go_to( add_query_arg( 'paged', 2, get_category_link( $category_id ) ) );
+
+		$ids = self::render_template( self::block( self::V1, [ 'postsToShow' => 3 ] ) . self::block( self::V2, [ 'postsToShow' => 4 ] ) );
+
+		$this->assertSame( array_slice( $posts, 7, 7 ), $ids );
+		$this->assertSame(
+			[
+				'first' => 7,
+				'later' => 7,
+			],
+			Contextual_Query::get_page_shares()
+		);
+	}
+
+	/**
+	 * The template scan finds v2 blocks, with their names.
+	 */
+	public function test_v2_counted_by_template_scan() {
+		$GLOBALS['_wp_current_template_content'] = '<!-- wp:group --><div class="wp-block-group">' . self::block( self::V2, [ 'postsToShow' => 5 ] ) . '</div><!-- /wp:group -->'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$blocks = Contextual_Query::get_template_blocks();
+
+		$this->assertCount( 1, $blocks );
+		$this->assertSame( 5, $blocks[0]['postsToShow'] );
+		$this->assertSame( self::V2, $blocks[0]['blockName'] );
+	}
+
+	/**
+	 * The post content scan of a single post finds v2 blocks.
+	 */
+	public function test_v2_counted_by_content_scan_on_singular() {
+		$post_id = self::factory()->post->create(
+			[
+				'post_status'  => 'publish',
+				'post_content' => self::block( self::V2, [ 'postsToShow' => 2 ] ),
+			]
+		);
+		$this->go_to( get_permalink( $post_id ) );
+
+		$this->assertCount( 1, Contextual_Query::get_content_blocks() );
+	}
+
+	/**
+	 * A sticky-first block of either version puts sticky posts first for the
+	 * whole stack.
+	 */
+	public function test_sticky_first_v2_block_orders_v1_stack_and_back() {
+		$category_id = self::factory()->category->create();
+		$posts       = $this->create_posts_in_category( 6, $category_id );
+		$sticky_id   = $posts[5];
+		stick_post( $sticky_id );
+		$this->go_to( get_category_link( $category_id ) );
+
+		$v1_lead = self::render_template(
+			self::block( self::V1, [ 'postsToShow' => 1 ] ) . self::block(
+				self::V2,
+				[
+					'postsToShow' => 2,
+					'stickyFirst' => true,
+				]
+			)
+		);
+		self::reset_state();
+		$v2_lead = self::render_template(
+			self::block( self::V2, [ 'postsToShow' => 1 ] ) . self::block(
+				self::V1,
+				[
+					'postsToShow' => 2,
+					'stickyFirst' => true,
+				]
+			)
+		);
+		unstick_post( $sticky_id );
+
+		$this->assertSame( [ $sticky_id, $posts[0], $posts[1] ], $v1_lead );
+		$this->assertSame( [ $sticky_id, $posts[0], $posts[1] ], $v2_lead );
+	}
+
+	/**
+	 * On a single post, Static picks of a v2 block in the template are kept out
+	 * of contextual blocks.
+	 */
+	public function test_template_static_v2_picks_excluded_on_singular() {
+		$picked = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		$GLOBALS['_wp_current_template_content'] = sprintf( // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+			'<!-- wp:%1$s {"specificMode":true,"specificPosts":[%2$d]} --><!-- wp:newspack-blocks/content-loop-item --><!-- wp:post-title /--><!-- /wp:newspack-blocks/content-loop-item --><!-- /wp:%1$s -->',
+			self::V2,
+			$picked
+		);
+
+		$this->assertSame( [ $picked ], Contextual_Query::get_template_specific_posts() );
+	}
+
+	/**
+	 * Posts a contextual v2 block shows count as contextual for deduplication,
+	 * so later blocks skip the block cache.
+	 */
+	public function test_v2_contextual_posts_marked_contextual() {
+		$category_id = self::factory()->category->create();
+		$this->create_posts_in_category( 3, $category_id );
+		$this->go_to( get_category_link( $category_id ) );
+
+		self::render_template( self::block( self::V2, [ 'postsToShow' => 2 ] ) );
+
+		$this->assertTrue( Contextual_Query::has_shown_contextual_posts() );
+	}
+}

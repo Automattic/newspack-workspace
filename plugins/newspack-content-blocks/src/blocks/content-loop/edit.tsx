@@ -5,7 +5,7 @@
  */
 import { __ } from '@wordpress/i18n';
 import { InspectorControls, useBlockProps, useInnerBlocksProps } from '@wordpress/block-editor';
-import { Notice, PanelBody, Spinner } from '@wordpress/components';
+import { Notice, PanelBody, Spinner, ToggleControl } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useEffect, useMemo, useRef } from '@wordpress/element';
 
@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef } from '@wordpress/element';
  */
 import QueryControls from '../../components/query-controls';
 import { PostTypesPanel, PostStatusesPanel } from '../../components/editor-panels';
-import { postsBlockSelector, shouldReflow } from '../homepage-articles/utils';
+import { getContextualEditorSupport, postsBlockSelector, shouldReflow } from '../homepage-articles/utils';
 import { STORE_NAMESPACE } from '../homepage-articles/store';
 import { LoopPostsContext } from './context';
 
@@ -30,6 +30,10 @@ type EditProps = {
 const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 	const selected = useSelect( ( select: any ) => postsBlockSelector( select, { clientId, attributes } ), [ clientId, attributes ] );
 	const { reflow } = useDispatch( STORE_NAMESPACE ) as { reflow: () => void };
+	const { isArchiveContext, isTemplateContext } = useSelect(
+		( select: any ) => getContextualEditorSupport( select( 'core/editor' )?.getCurrentPostType?.() ),
+		[]
+	);
 
 	const previous = useRef< ( { attributes: HomepageArticlesAttributes } & typeof selected ) | null >( null );
 	useEffect( () => {
@@ -54,8 +58,20 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 	);
 
 	const handleAttributeChange = ( key: HomepageArticlesAttributesKey ) => ( value: any ) => setAttributes( { [ key ]: value } );
-	const { specificMode, specificPosts, postsToShow, authors, categories, includeSubcategories, categoryJoinType, tags, customTaxonomies } =
-		attributes;
+	const {
+		specificMode,
+		specificPosts,
+		postsToShow,
+		authors,
+		categories,
+		includeSubcategories,
+		categoryJoinType,
+		tags,
+		customTaxonomies,
+		contextualMode,
+		hideOnPaged,
+		stickyFirst,
+	} = attributes;
 
 	return (
 		<>
@@ -67,6 +83,19 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 						specificMode={ specificMode }
 						onSpecificModeChange={ () => setAttributes( { specificMode: true, contextualMode: false } ) }
 						onLoopModeChange={ () => setAttributes( { specificMode: false, contextualMode: false } ) }
+						contextualMode={ contextualMode }
+						onContextualModeChange={ () =>
+							setAttributes( { specificMode: false, contextualMode: true, ...( isArchiveContext ? { hideOnPaged: true } : {} ) } )
+						}
+						contextualHelp={ ( () => {
+							if ( isTemplateContext ) {
+								return __(
+									'Shows content from the page being viewed, such as its category or author. Add a Pagination block to the template so readers can reach older content.',
+									'newspack-content-blocks'
+								);
+							}
+							return isArchiveContext ? undefined : __( 'Shows related content from the same categories.', 'newspack-content-blocks' );
+						} )() }
 						specificPosts={ specificPosts }
 						onSpecificPostsChange={ handleAttributeChange( 'specificPosts' ) }
 						authors={ authors }
@@ -92,6 +121,21 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 						allowDedupeCurrentValue={ ! attributes.deduplicate }
 						onAllowDedupeChange={ ( value: boolean ) => setAttributes( { deduplicate: ! value } ) }
 					/>
+					{ ! specificMode && (
+						<ToggleControl
+							label={ __( 'Show sticky posts first', 'newspack-content-blocks' ) }
+							checked={ stickyFirst }
+							onChange={ () => setAttributes( { stickyFirst: ! stickyFirst } ) }
+						/>
+					) }
+					{ ( isArchiveContext || hideOnPaged ) && (
+						<ToggleControl
+							label={ __( 'Hide on page 2 and later', 'newspack-content-blocks' ) }
+							help={ __( 'Shows this block only on page 1 of an archive.', 'newspack-content-blocks' ) }
+							checked={ hideOnPaged }
+							onChange={ () => setAttributes( { hideOnPaged: ! hideOnPaged } ) }
+						/>
+					) }
 				</PanelBody>
 				<PostTypesPanel attributes={ attributes } setAttributes={ setAttributes } />
 				<PostStatusesPanel attributes={ attributes } setAttributes={ setAttributes } />

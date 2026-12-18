@@ -135,7 +135,7 @@ final class Content_Loop {
 		if ( Blocks::should_deduplicate_block( $attributes ) ) {
 			global $newspack_blocks_post_id;
 			foreach ( $post_ids as $post_id ) {
-				$newspack_blocks_post_id[ $post_id ] = true;
+				$newspack_blocks_post_id[ $post_id ] = $is_contextual ? Contextual_Query::DEDUP_MARKER : true;
 			}
 		}
 
