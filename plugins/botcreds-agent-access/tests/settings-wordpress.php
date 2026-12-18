@@ -127,8 +127,15 @@ try {
  st_check( true === $details['connection']['extra'], 'the drawer is told about grants it does not show' );
  $drops = $details['connection']['dropsExtra'];
  st_check( false === $drops['build'] && false === $drops['custom'] && true === $drops['revenue'] && true === $drops['look'] && true === $drops['titles'], 'the drawer is told only build and custom keep profile-screen grants' );
+ // Serve the pre-save scope to every read, as a stale object cache does, so the response has to come from the save.
+ $old_scope = Agent_Access_Scope::get( $person, $kept );
+ $stale     = function ( $value, $user_id, $key ) use ( $person, $kept, $old_scope ) {
+  return $person === (int) $user_id && Agent_Access_Scope::META_PREFIX . $kept === $key ? array( wp_json_encode( $old_scope ) ) : $value;
+ };
+ add_filter( 'get_user_metadata', $stale, 10, 3 );
  $told = st_rest( 'POST', '/settings/connections/' . $person . '/details', array( 'uuid' => $kept, 'job' => 'custom', 'types' => array( 'post' ), 'publishing' => 'pending' ) )->get_data()['connection'];
- st_check( 'custom' === $told['job'] && array( 'post' ) === $told['types'] && 'pending' === $told['publishing'], 'the save response describes what was saved' );
+ remove_filter( 'get_user_metadata', $stale, 10 );
+ st_check( 'custom' === $told['job'] && array( 'post' ) === $told['types'] && 'pending' === $told['publishing'], 'the save response describes what was saved, even over a stale read' );
  $scope = Agent_Access_Scope::get( $person, $kept );
  st_check( in_array( 'st_plugin_off', $scope, true ) && in_array( Agent_Access_Authors::SCOPE, $scope, true ) && ! in_array( 'page', $scope, true ), 'an inactive kind of content and author assignment are kept' );
  Agent_Access_Scope::save( $person, $kept, array( '__read_only__', Agent_Access_Woo_Read::GRANTS['customers'] ) );

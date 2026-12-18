@@ -759,8 +759,8 @@ class Agent_Access_Settings {
 	/**
 	 * What a scope and content policy mean for a connection's posts.
 	 *
-	 * @param array       $scope      The connection's scope.
-	 * @param string|null $policy_key The connection's content policy key.
+	 * @param array  $scope      The connection's scope.
+	 * @param string $policy_key The connection's content policy key.
 	 * @return string none when it can't write posts, otherwise draft, pending or allow.
 	 */
 	private static function publishing_for( $scope, $policy_key ) {

@@ -154,6 +154,7 @@ const Connect = ( { app: initialApp, job, onNotice }: { app?: string; job?: stri
 		}
 		setIsSaving( true );
 		setFailed( '' );
+		setRemoveFailed( '' );
 		apiFetch< { connection: Details; message: string } >( { path: PATH, method: 'POST', data: choice } )
 			.then( result => {
 				setMine( current => ( current ? { ...current, connection: result.connection } : current ) );
@@ -173,7 +174,7 @@ const Connect = ( { app: initialApp, job, onNotice }: { app?: string; job?: stri
 					onNotice( __( 'Connection removed.', 'botcreds-agent-access' ) );
 				} )
 				.catch( ( err: { message?: string } ) => {
-					// Shown on the card while it stays. If the reload finds the connection gone, the card and the error go with it.
+					// Shown on the card while it stays. Connecting again clears it, so it never lands on a new connection's card.
 					setRemoveFailed( err.message || __( 'That didn’t work. Try again.', 'botcreds-agent-access' ) );
 					load();
 				} );

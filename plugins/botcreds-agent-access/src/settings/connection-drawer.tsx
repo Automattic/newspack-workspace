@@ -172,29 +172,38 @@ const ConnectionDrawer = ( {
 						attempt={ attempt }
 					/>
 				) }
-				{ connection?.extra && choice && (
-					<Notice status="info" isDismissible={ false } spokenMessage="">
-						{ connection.dropsExtra[ choice.job ]
-							? __(
-									'It also has access that an administrator gave it on its person’s profile. Saving it with this job removes some of that access.',
-									'botcreds-agent-access'
-							  )
-							: __(
-									'It also has access that an administrator gave it on its person’s profile. Saving here keeps that access.',
-									'botcreds-agent-access'
-							  ) }
-					</Notice>
-				) }
-				{ 'pending' === connection?.status && (
-					<Notice status="info" isDismissible={ false } spokenMessage="">
-						{ isDirty
-							? __( 'Save your changes, then approve it.', 'botcreds-agent-access' )
-							: __(
-									'This connection is waiting for you. Until you approve it, it can read but can’t change anything.',
-									'botcreds-agent-access'
-							  ) }
-					</Notice>
-				) }
+				{ connection?.extra &&
+					choice &&
+					( connection.dropsExtra[ choice.job ] ? (
+						// Picking a job that takes access away is announced: the person has to act on it.
+						<Notice status="warning" isDismissible={ false }>
+							{ __(
+								'It also has access that an administrator gave it on its person’s profile. Saving it with this job removes some of that access.',
+								'botcreds-agent-access'
+							) }
+						</Notice>
+					) : (
+						<Notice status="info" isDismissible={ false } spokenMessage="">
+							{ __(
+								'It also has access that an administrator gave it on its person’s profile. Saving here keeps that access.',
+								'botcreds-agent-access'
+							) }
+						</Notice>
+					) ) }
+				{ 'pending' === connection?.status &&
+					( isDirty ? (
+						// Announced, since it explains why Approve just became unavailable.
+						<Notice status="info" isDismissible={ false }>
+							{ __( 'Save your changes, then approve it.', 'botcreds-agent-access' ) }
+						</Notice>
+					) : (
+						<Notice status="info" isDismissible={ false } spokenMessage="">
+							{ __(
+								'This connection is waiting for you. Until you approve it, it can read but can’t change anything.',
+								'botcreds-agent-access'
+							) }
+						</Notice>
+					) ) }
 			</Drawer.Content>
 			<Drawer.Footer>
 				<Drawer.Action variant="tertiary" closes>
