@@ -20,6 +20,8 @@ type AvatarInspectorControlsProps = {
 	attributes: AvatarAttributes;
 	/** Function to update block attributes. */
 	setAttributes: ( attributes: Partial< AvatarAttributes > ) => void;
+	/** Whether the avatar shows an author from its parent block rather than the post's authors. */
+	isNested?: boolean;
 };
 
 /**
@@ -28,9 +30,10 @@ type AvatarInspectorControlsProps = {
  * @param props               Component props.
  * @param props.setAttributes Function to update block attributes.
  * @param props.attributes    Block attributes.
+ * @param props.isNested      Whether the avatar shows an author from its parent block.
  * @return The inspector controls panel.
  */
-const AvatarInspectorControls = ( { setAttributes, attributes }: AvatarInspectorControlsProps ) => (
+const AvatarInspectorControls = ( { setAttributes, attributes, isNested = false }: AvatarInspectorControlsProps ) => (
 	<InspectorControls>
 		<PanelBody title={ __( 'Settings', 'newspack-plugin' ) }>
 			<RangeControl
@@ -53,7 +56,7 @@ const AvatarInspectorControls = ( { setAttributes, attributes }: AvatarInspector
 				onChange={ () => setAttributes( { linkToAuthorArchive: ! attributes.linkToAuthorArchive } ) }
 				checked={ attributes.linkToAuthorArchive }
 			/>
-			{ hasSponsors() && (
+			{ hasSponsors() && ! isNested && (
 				<ToggleControl
 					__nextHasNoMarginBottom
 					label={ __( 'Hide on sponsored posts', 'newspack-plugin' ) }

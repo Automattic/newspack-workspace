@@ -108,7 +108,7 @@ const Edit = ( { attributes, context, setAttributes, isSelected }: AvatarEditPro
 			};
 			return (
 				<>
-					<AvatarInspectorControls attributes={ attributes } setAttributes={ setAttributes } />
+					<AvatarInspectorControls attributes={ attributes } setAttributes={ setAttributes } isNested />
 					<div { ...blockProps }>
 						{ fallbackAvatar.src ? (
 							renderAvatar( fallbackAvatar, 'nested-default' )
@@ -129,7 +129,7 @@ const Edit = ( { attributes, context, setAttributes, isSelected }: AvatarEditPro
 
 		return (
 			<>
-				<AvatarInspectorControls attributes={ attributes } setAttributes={ setAttributes } />
+				<AvatarInspectorControls attributes={ attributes } setAttributes={ setAttributes } isNested />
 				<div { ...blockProps }>{ renderAvatar( parentAvatar, 'nested-author' ) }</div>
 			</>
 		);
