@@ -475,7 +475,11 @@ export default function ChangeEmailFlow( {
 					value={ email }
 					readOnly={ busy }
 					onValueChange={ setEmail }
-					description={ ! check || 'unused' === check.state ? alsoUpdates : undefined }
+					description={
+						! check || 'unused' === check.state
+							? `${ __( 'There’s no confirmation step, so check for typos.', 'newspack-plugin' ) } ${ alsoUpdates }`
+							: undefined
+					}
 				/>
 				<div role="status">
 					{ checking && (

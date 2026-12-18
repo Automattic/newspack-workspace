@@ -169,7 +169,7 @@ export default function MoveSubscriptionFlow( {
 		emptyWarning = sprintf(
 			// translators: 1: the picked account's name, 2: the current reader's name.
 			__(
-				'%1$s has no orders, subscriptions or saved cards. Merge it into %2$s instead, so their orders and saved card stay on one account.',
+				'%1$s has no orders, subscriptions or saved cards. If %2$s also uses it, merge the accounts instead. Merging deletes the empty one.',
 				'newspack-plugin'
 			),
 			chosen.name,
@@ -206,13 +206,19 @@ export default function MoveSubscriptionFlow( {
 					<Button variant="minimal" size="compact" disabled={ busy } onClick={ onBack || onClose }>
 						{ onBack ? __( 'Back', 'newspack-plugin' ) : __( 'Cancel', 'newspack-plugin' ) }
 					</Button>
-					{ chosen && offersMerge ? (
-						<Button key="merge-instead" size="compact" onClick={ () => onMergeInstead( chosen.email ) }>
+					<Button
+						key="move"
+						variant={ chosen && offersMerge ? 'outline' : undefined }
+						size="compact"
+						loading={ busy }
+						disabled={ busy || ! chosen || checking }
+						onClick={ move }
+					>
+						{ __( 'Move Subscription', 'newspack-plugin' ) }
+					</Button>
+					{ chosen && offersMerge && (
+						<Button key="merge-instead" size="compact" disabled={ busy } onClick={ () => onMergeInstead( chosen.email ) }>
 							{ __( 'Merge Accounts Instead', 'newspack-plugin' ) }
-						</Button>
-					) : (
-						<Button key="move" size="compact" loading={ busy } disabled={ busy || ! chosen || checking } onClick={ move }>
-							{ __( 'Move Subscription', 'newspack-plugin' ) }
 						</Button>
 					) }
 				</>

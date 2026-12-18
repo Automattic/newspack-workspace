@@ -231,9 +231,36 @@ describe( 'moving a subscription', () => {
 		} );
 
 		const merge = await screen.findByRole( 'button', { name: 'Merge Accounts Instead' } );
-		expect( screen.queryByRole( 'button', { name: 'Move Subscription' } ) ).not.toBeInTheDocument();
+		expect( screen.getByRole( 'button', { name: 'Move Subscription' } ) ).toBeEnabled();
 		fireEvent.click( merge );
 		expect( onMergeInstead ).toHaveBeenCalledWith( TO.email );
+	} );
+
+	it( 'still moves to an empty account that could be merged', async () => {
+		const moveSubscription = jest.fn().mockResolvedValue( {} );
+		const checkEmail = jest.fn().mockResolvedValue( {
+			state: 'empty',
+			canDelete: true,
+			billingSubscriptions: 1,
+			reader: summary( { ...FROM, plan: 'Digital Monthly', subscriptions: 1 } ),
+			account: summary( TO ),
+		} );
+		let onMergeInstead;
+		await act( async () => {
+			( { onMergeInstead } = renderMove( { checkEmail, moveSubscription } ) );
+		} );
+
+		await screen.findByRole( 'button', { name: 'Merge Accounts Instead' } );
+		expect(
+			screen.getAllByText(
+				`${ TO.name } has no orders, subscriptions or saved cards. If ${ FROM.name } also uses it, merge the accounts instead. Merging deletes the empty one.`
+			)[ 0 ]
+		).toBeInTheDocument();
+		await act( async () => {
+			fireEvent.click( screen.getByRole( 'button', { name: 'Move Subscription' } ) );
+		} );
+		expect( moveSubscription ).toHaveBeenCalledWith( 40, FROM.id, TO.id );
+		expect( onMergeInstead ).not.toHaveBeenCalled();
 	} );
 
 	it( 'keeps Move Subscription when the picked account is empty but can’t be deleted', async () => {
@@ -415,7 +442,7 @@ describe( 'changing an email', () => {
 			renderChange( {}, { checkEmail, changeEmail: jest.fn() } );
 		} );
 
-		const help = 'Also updates the email in Stripe and in your newsletter service.';
+		const help = 'There’s no confirmation step, so check for typos. Also updates the email in Stripe and in your newsletter service.';
 		expect( screen.getByText( help ) ).toBeInTheDocument();
 		await typeEmail( HOLDER.email );
 		await waitFor( () => expect( screen.queryByText( 'Checking for an account that uses this email…' ) ).not.toBeInTheDocument() );
