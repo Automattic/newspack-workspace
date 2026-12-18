@@ -249,13 +249,11 @@ type AudienceManagementResponse = {
 	sign_in_media: SignInMedia;
 };
 
-// An image attachment the sign-in page shows.
 type SignInMediaItem = {
 	id: number;
 	url: string;
 };
 
-// The sign-in page's logo and image, as returned by the audience-management endpoints.
 type SignInMedia = {
 	logo: SignInMediaItem | null;
 	image: SignInMediaItem | null;

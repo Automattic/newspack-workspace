@@ -5,12 +5,13 @@
 /**
  * External dependencies
  */
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 /**
  * Internal dependencies
  */
 import Setup from './setup';
+import SignInSettings from './sign-in-settings';
 
 // The screen fetches the ESP on mount; Newspack Newsletters may not be installed,
 // so the component already tolerates a rejection — resolve empty to keep it quiet.
@@ -162,5 +163,53 @@ describe( 'Audience setup: sign-in settings', () => {
 			screen.getByRole( 'button', { name: 'Save Settings' } ).click();
 		} );
 		expect( saveConfig.mock.calls[ 0 ][ 0 ] ).toEqual( expect.objectContaining( signInConfig ) );
+	} );
+} );
+
+describe( 'Sign-in settings: images', () => {
+	const pageConfig = { sign_in_display: 'page', sign_in_logo: 0, sign_in_image: 12, sign_in_image_position: 'right' };
+
+	afterEach( () => {
+		delete global.wp;
+	} );
+
+	it( 'stores the chosen attachment id', () => {
+		const updateConfig = jest.fn();
+		global.wp = {
+			media: () => {
+				let onSelect;
+				return {
+					on: ( event, handler ) => {
+						onSelect = handler;
+					},
+					open: () => onSelect(),
+					state: () => ( { get: () => ( { first: () => ( { toJSON: () => ( { id: 34, url: 'https://example.test/logo.png' } ) } ) } ) } ),
+				};
+			},
+		};
+		render( <SignInSettings config={ pageConfig } updateConfig={ updateConfig } media={ { logo: null, image: null } } /> );
+		act( () => {
+			fireEvent.click( screen.getByRole( 'button', { name: 'Upload Logo' } ) );
+		} );
+		expect( updateConfig ).toHaveBeenCalledWith( 'sign_in_logo', 34 );
+		expect( screen.getByRole( 'button', { name: 'Remove Logo' } ) ).toBeInTheDocument();
+	} );
+
+	it( 'stores 0 and hides the image position when the image is removed', () => {
+		const updateConfig = jest.fn();
+		const image = { id: 12, url: 'https://example.test/image.jpg' };
+		render( <SignInSettings config={ pageConfig } updateConfig={ updateConfig } media={ { logo: null, image } } /> );
+		expect( screen.getByRole( 'radio', { name: 'Left' } ) ).toBeInTheDocument();
+		act( () => {
+			fireEvent.click( screen.getByRole( 'button', { name: 'Remove Image' } ) );
+		} );
+		expect( updateConfig ).toHaveBeenCalledWith( 'sign_in_image', 0 );
+		expect( screen.queryByRole( 'radio', { name: 'Left' } ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'hides the image position when the saved image no longer exists', () => {
+		render( <SignInSettings config={ pageConfig } updateConfig={ jest.fn() } media={ { logo: null, image: null } } /> );
+		expect( screen.getByRole( 'button', { name: 'Upload Image' } ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'radio', { name: 'Left' } ) ).not.toBeInTheDocument();
 	} );
 } );

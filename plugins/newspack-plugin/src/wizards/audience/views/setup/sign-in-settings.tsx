@@ -93,7 +93,7 @@ export default function SignInSettings( { config, updateConfig, media }: SignInS
 								updateConfig( 'sign_in_image', attachment?.id ?? 0 );
 							} }
 						/>
-						{ Boolean( config.sign_in_image ) && (
+						{ Boolean( image ) && (
 							<ToggleGroupControl
 								__nextHasNoMarginBottom
 								__next40pxDefaultSize
