@@ -1,7 +1,8 @@
 jest.mock( '@wordpress/blocks', () => ( { registerBlockType: jest.fn(), createBlock: jest.fn() } ) );
-jest.mock( '.', () => ( { name: 'homepage-articles', settings: { supports: { html: false, align: [ 'wide', 'full' ] } } } ) );
+jest.mock( '.', () => ( { name: 'homepage-articles', settings: { title: 'Content Loop', supports: { html: false, align: [ 'wide', 'full' ] } } } ) );
 jest.mock( './store', () => ( { QUERY_BLOCK_NAMES: [], registerQueryStore: jest.fn() } ) );
 jest.mock( './standalone-pagination', () => ( {} ) );
+jest.mock( '@wordpress/i18n', () => ( { __: text => text } ) );
 
 const loadEditor = isEnabled => {
 	window.newspack_content_blocks_data = { content_loop_v2: isEnabled };
@@ -31,5 +32,17 @@ describe( 'Content Loop v1 editor registration', () => {
 
 		expect( settings.supports.inserter ).toBe( false );
 		expect( settings.supports.align ).toEqual( [ 'wide', 'full' ] );
+	} );
+
+	it( 'titles the block "Content Loop (Legacy)" when content_loop_v2 is true', () => {
+		const [ , settings ] = loadEditor( true );
+
+		expect( settings.title ).toBe( 'Content Loop (Legacy)' );
+	} );
+
+	it( 'keeps the title "Content Loop" when content_loop_v2 is false', () => {
+		const [ , settings ] = loadEditor( false );
+
+		expect( settings.title ).toBe( 'Content Loop' );
 	} );
 } );
