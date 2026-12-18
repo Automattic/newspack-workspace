@@ -2867,6 +2867,28 @@ if ( ! function_exists( 'wc_time_format' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wc_format_datetime' ) ) {
+	/**
+	 * Mirror of WC's wc_format_datetime(): a date in the given format, or in
+	 * the site's date format by default. An empty string when there is no
+	 * date to format.
+	 *
+	 * @param WC_DateTime|null $date   Date to format.
+	 * @param string           $format Optional. Date format; defaults to the site's.
+	 *
+	 * @return string
+	 */
+	function wc_format_datetime( $date, $format = '' ) {
+		if ( ! $format ) {
+			$format = wc_date_format();
+		}
+		if ( ! is_a( $date, 'WC_DateTime' ) ) {
+			return '';
+		}
+		return $date->date_i18n( $format );
+	}
+}
+
 /**
  * Real WC: order statuses considered "paid" (payment received).
  */
