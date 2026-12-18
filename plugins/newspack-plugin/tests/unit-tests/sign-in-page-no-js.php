@@ -313,6 +313,30 @@ class Newspack_Test_Sign_In_Page_No_Js extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A staff reminder that fails to send returns the reader to the page with the error.
+	 */
+	public function test_failed_staff_reminder_shows_the_error() {
+		self::factory()->user->create(
+			[
+				'user_email' => 'editor-unsent@example.test',
+				'role'       => 'editor',
+			]
+		);
+		remove_filter( 'pre_wp_mail', '__return_true' );
+		add_filter( 'pre_wp_mail', '__return_false' );
+
+		$response = $this->submit_from(
+			$this->account_url(),
+			[
+				'action' => 'signin',
+				'npe'    => 'editor-unsent@example.test',
+			]
+		);
+
+		$this->assertSame( add_query_arg( Sign_In_Page::NOTICE_PARAM, 'error', $this->account_url() ), $response['redirect'] );
+	}
+
+	/**
 	 * A missing email returns the reader to the page with the matching message.
 	 */
 	public function test_missing_email_returns_to_the_page() {

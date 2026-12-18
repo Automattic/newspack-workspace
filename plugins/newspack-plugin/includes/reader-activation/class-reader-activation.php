@@ -2396,7 +2396,7 @@ final class Reader_Activation {
 			$message = 'register' === $action ? __( 'An account was already registered with this email. Please check your inbox for an authentication link.', 'newspack-plugin' ) : __( 'Account not found.', 'newspack-plugin' );
 			$sent = self::send_non_reader_login_reminder( $user );
 			// The reminder emails a sign-in link too, so the page says to check the inbox.
-			if ( $is_no_js_submit && ( ! \is_wp_error( $sent ) || 'newspack_non_reader_reminder_interval' === $sent->get_error_code() ) ) {
+			if ( $is_no_js_submit && ( true === $sent || ( \is_wp_error( $sent ) && 'newspack_non_reader_reminder_interval' === $sent->get_error_code() ) ) ) {
 				return self::send_auth_form_response( [ 'email' => $email ] );
 			}
 			return self::send_auth_form_response( new \WP_Error( 'unauthorized', \is_wp_error( $sent ) ? $sent->get_error_message() : $message ) );
