@@ -5,8 +5,12 @@
  * @package Newspack_Content_Blocks
  */
 
-$content = <<<'HTML'
-<!-- wp:newspack-blocks/content-loop {"postsToShow":5} -->
+return [
+	'title'         => __( 'Compact list with small images', 'newspack-content-blocks' ),
+	'categories'    => [ 'newspack-content-loop-v2' ],
+	'blockTypes'    => [ 'newspack-blocks/content-loop' ],
+	'viewportWidth' => 1000,
+	'content'       => '<!-- wp:newspack-blocks/content-loop {"postsToShow":5} -->
 <!-- wp:newspack-blocks/content-loop-item -->
 <!-- wp:columns {"isStackedOnMobile":false,"style":{"spacing":{"blockGap":{"left":"var:preset|spacing|40"}}}} -->
 <div class="wp-block-columns is-not-stacked-on-mobile"><!-- wp:column {"width":"25%"} -->
@@ -28,13 +32,5 @@ $content = <<<'HTML'
 <!-- /wp:column --></div>
 <!-- /wp:columns -->
 <!-- /wp:newspack-blocks/content-loop-item -->
-<!-- /wp:newspack-blocks/content-loop -->
-HTML;
-
-return [
-	'title'         => __( 'Compact list with small images', 'newspack-content-blocks' ),
-	'categories'    => [ 'newspack-content-loop-v2' ],
-	'blockTypes'    => [ 'newspack-blocks/content-loop' ],
-	'viewportWidth' => 1000,
-	'content'       => $content,
+<!-- /wp:newspack-blocks/content-loop -->',
 ];

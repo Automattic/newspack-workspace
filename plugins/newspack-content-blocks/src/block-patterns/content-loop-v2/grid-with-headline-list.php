@@ -5,8 +5,11 @@
  * @package Newspack_Content_Blocks
  */
 
-$content = <<<'HTML'
-<!-- wp:columns -->
+return [
+	'title'         => __( 'Grid with headline list', 'newspack-content-blocks' ),
+	'categories'    => [ 'newspack-content-loop-v2' ],
+	'viewportWidth' => 1280,
+	'content'       => '<!-- wp:columns -->
 <div class="wp-block-columns"><!-- wp:column {"width":"75%"} -->
 <div class="wp-block-column" style="flex-basis:75%"><!-- wp:newspack-blocks/content-loop -->
 <!-- wp:newspack-blocks/content-loop-item {"layout":{"type":"grid","columnCount":3,"minimumColumnWidth":"12rem"}} -->
@@ -38,12 +41,5 @@ $content = <<<'HTML'
 <!-- /wp:newspack-blocks/content-loop-item -->
 <!-- /wp:newspack-blocks/content-loop --></div>
 <!-- /wp:column --></div>
-<!-- /wp:columns -->
-HTML;
-
-return [
-	'title'         => __( 'Grid with headline list', 'newspack-content-blocks' ),
-	'categories'    => [ 'newspack-content-loop-v2' ],
-	'viewportWidth' => 1280,
-	'content'       => $content,
+<!-- /wp:columns -->',
 ];

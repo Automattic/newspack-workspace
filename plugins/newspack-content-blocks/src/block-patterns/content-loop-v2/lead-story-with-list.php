@@ -5,8 +5,11 @@
  * @package Newspack_Content_Blocks
  */
 
-$content = <<<'HTML'
-<!-- wp:columns -->
+return [
+	'title'         => __( 'Lead story with list', 'newspack-content-blocks' ),
+	'categories'    => [ 'newspack-content-loop-v2' ],
+	'viewportWidth' => 1000,
+	'content'       => '<!-- wp:columns -->
 <div class="wp-block-columns"><!-- wp:column {"width":"66.66%"} -->
 <div class="wp-block-column" style="flex-basis:66.66%"><!-- wp:newspack-blocks/content-loop {"postsToShow":1} -->
 <!-- wp:newspack-blocks/content-loop-item -->
@@ -52,12 +55,5 @@ $content = <<<'HTML'
 <!-- /wp:newspack-blocks/content-loop-item -->
 <!-- /wp:newspack-blocks/content-loop --></div>
 <!-- /wp:column --></div>
-<!-- /wp:columns -->
-HTML;
-
-return [
-	'title'         => __( 'Lead story with list', 'newspack-content-blocks' ),
-	'categories'    => [ 'newspack-content-loop-v2' ],
-	'viewportWidth' => 1000,
-	'content'       => $content,
+<!-- /wp:columns -->',
 ];

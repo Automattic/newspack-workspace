@@ -5,8 +5,12 @@
  * @package Newspack_Content_Blocks
  */
 
-$content = <<<'HTML'
-<!-- wp:newspack-blocks/content-loop {"postsToShow":4} -->
+return [
+	'title'         => __( 'Grid of four', 'newspack-content-blocks' ),
+	'categories'    => [ 'newspack-content-loop-v2' ],
+	'blockTypes'    => [ 'newspack-blocks/content-loop' ],
+	'viewportWidth' => 1000,
+	'content'       => '<!-- wp:newspack-blocks/content-loop {"postsToShow":4} -->
 <!-- wp:newspack-blocks/content-loop-item {"layout":{"type":"grid","columnCount":4,"minimumColumnWidth":"10rem"}} -->
 <!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"default"}} -->
 <div class="wp-block-group"><!-- wp:post-featured-image {"isLink":true,"aspectRatio":"4/3"} /-->
@@ -18,13 +22,5 @@ $content = <<<'HTML'
 <!-- /wp:group --></div>
 <!-- /wp:group -->
 <!-- /wp:newspack-blocks/content-loop-item -->
-<!-- /wp:newspack-blocks/content-loop -->
-HTML;
-
-return [
-	'title'         => __( 'Grid of four', 'newspack-content-blocks' ),
-	'categories'    => [ 'newspack-content-loop-v2' ],
-	'blockTypes'    => [ 'newspack-blocks/content-loop' ],
-	'viewportWidth' => 1000,
-	'content'       => $content,
+<!-- /wp:newspack-blocks/content-loop -->',
 ];

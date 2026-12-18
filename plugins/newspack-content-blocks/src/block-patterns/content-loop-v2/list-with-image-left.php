@@ -5,8 +5,12 @@
  * @package Newspack_Content_Blocks
  */
 
-$content = <<<'HTML'
-<!-- wp:newspack-blocks/content-loop -->
+return [
+	'title'         => __( 'List with image on the left', 'newspack-content-blocks' ),
+	'categories'    => [ 'newspack-content-loop-v2' ],
+	'blockTypes'    => [ 'newspack-blocks/content-loop' ],
+	'viewportWidth' => 1000,
+	'content'       => '<!-- wp:newspack-blocks/content-loop -->
 <!-- wp:newspack-blocks/content-loop-item -->
 <!-- wp:columns {"style":{"spacing":{"blockGap":{"left":"var:preset|spacing|40"}}}} -->
 <div class="wp-block-columns"><!-- wp:column {"width":"33.33%"} -->
@@ -26,13 +30,5 @@ $content = <<<'HTML'
 <!-- /wp:column --></div>
 <!-- /wp:columns -->
 <!-- /wp:newspack-blocks/content-loop-item -->
-<!-- /wp:newspack-blocks/content-loop -->
-HTML;
-
-return [
-	'title'         => __( 'List with image on the left', 'newspack-content-blocks' ),
-	'categories'    => [ 'newspack-content-loop-v2' ],
-	'blockTypes'    => [ 'newspack-blocks/content-loop' ],
-	'viewportWidth' => 1000,
-	'content'       => $content,
+<!-- /wp:newspack-blocks/content-loop -->',
 ];
