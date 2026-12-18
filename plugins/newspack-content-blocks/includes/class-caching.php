@@ -231,7 +231,7 @@ class Caching {
 	 * @param array $block_data Parsed block data.
 	 * @return string Cache key.
 	 */
-	private static function get_signature_cache_key( $block_data ) {
+	private static function get_signature_cache_key( array $block_data ): string {
 		$attributes = $block_data['attrs'] ?? [];
 		$signature  = [ $attributes ];
 		if ( Content_Loop::PARENT_BLOCK === $block_data['blockName'] ) {
@@ -254,7 +254,7 @@ class Caching {
 	 *
 	 * @return array<int, mixed> Post ID => marker.
 	 */
-	private static function get_shown_posts() {
+	private static function get_shown_posts(): array {
 		global $newspack_blocks_post_id;
 		return is_array( $newspack_blocks_post_id ) ? $newspack_blocks_post_id : [];
 	}
@@ -264,7 +264,7 @@ class Caching {
 	 *
 	 * @return array
 	 */
-	private static function get_request_state() {
+	private static function get_request_state(): array {
 		return [
 			'posts'   => self::get_shown_posts(),
 			'styles'  => wp_styles()->queue,
@@ -281,7 +281,7 @@ class Caching {
 	 * @param array $before Request state before the render.
 	 * @return array
 	 */
-	private static function get_rendered_additions( array $before ) {
+	private static function get_rendered_additions( array $before ): array {
 		$after = self::get_request_state();
 		$rules = [];
 		$store = \WP_Style_Engine_CSS_Rules_Store::get_store( 'block-supports' )->get_all_rules();
@@ -305,7 +305,7 @@ class Caching {
 	 *
 	 * @param array $cached_data Cached block data.
 	 */
-	private static function replay_rendered_additions( array $cached_data ) {
+	private static function replay_rendered_additions( array $cached_data ): void {
 		global $newspack_blocks_post_id;
 		if ( ! is_array( $newspack_blocks_post_id ) ) {
 			$newspack_blocks_post_id = [];
@@ -335,7 +335,7 @@ class Caching {
 	 *
 	 * @param array[] $blocks Parsed blocks.
 	 */
-	private static function enqueue_block_styles( array $blocks ) {
+	private static function enqueue_block_styles( array $blocks ): void {
 		$registry = \WP_Block_Type_Registry::get_instance();
 		foreach ( $blocks as $block ) {
 			$block_type = empty( $block['blockName'] ) ? null : $registry->get_registered( $block['blockName'] );
@@ -407,7 +407,7 @@ class Caching {
 	 * @param string $cache_key Cache key.
 	 * @return array|false
 	 */
-	private static function get_cached_data( $cache_key ) {
+	private static function get_cached_data( string $cache_key ): array|false {
 		$cache_group = self::get_cache_group();
 		self::debug_log( sprintf( 'Checking cache for item %s in group %s', $cache_key, $cache_group ) );
 
@@ -547,7 +547,7 @@ class Caching {
 	 * @param array $source_block Parsed block data, as pre_render_block saw it.
 	 * @return array
 	 */
-	public static function tag_missed_block( $parsed_block, $source_block ) {
+	public static function tag_missed_block( array $parsed_block, array $source_block ): array {
 		if ( null === self::$missed || self::$missed['block'] !== $source_block ) {
 			return $parsed_block;
 		}
