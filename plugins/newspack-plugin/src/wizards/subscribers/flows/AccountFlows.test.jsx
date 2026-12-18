@@ -180,7 +180,7 @@ describe( 'merging from the possible-duplicate notice', () => {
 describe( 'moving a subscription', () => {
 	const FROM = { id: 3, name: 'Robin Old', email: 'robin@old.test' };
 	const TO = { id: 4, name: 'Robin Staff', email: 'robin@staff.test' };
-	const PERMISSION_WARNING = `${ TO.name } has no orders, subscriptions or saved cards. An administrator can merge it into ${ FROM.name } instead, so their orders and saved card stay on one account.`;
+	const PERMISSION_WARNING = `${ TO.name } has no orders, subscriptions or saved cards. If ${ FROM.name } also uses this account, an administrator can merge the accounts.`;
 
 	const renderMove = actions => {
 		const onMergeInstead = jest.fn();
@@ -217,26 +217,7 @@ describe( 'moving a subscription', () => {
 		expect( screen.queryByText( /staff account/ ) ).not.toBeInTheDocument();
 	} );
 
-	it( 'offers to merge instead of moving when the picked account is empty', async () => {
-		const checkEmail = jest.fn().mockResolvedValue( {
-			state: 'empty',
-			canDelete: true,
-			billingSubscriptions: 1,
-			reader: summary( { ...FROM, plan: 'Digital Monthly', subscriptions: 1 } ),
-			account: summary( TO ),
-		} );
-		let onMergeInstead;
-		await act( async () => {
-			( { onMergeInstead } = renderMove( { checkEmail, moveSubscription: jest.fn() } ) );
-		} );
-
-		const merge = await screen.findByRole( 'button', { name: 'Merge Accounts Instead' } );
-		expect( screen.getByRole( 'button', { name: 'Move Subscription' } ) ).toBeEnabled();
-		fireEvent.click( merge );
-		expect( onMergeInstead ).toHaveBeenCalledWith( TO.email );
-	} );
-
-	it( 'still moves to an empty account that could be merged', async () => {
+	it( 'offers both merging and moving, with the summary, when the picked account is empty and deletable', async () => {
 		const moveSubscription = jest.fn().mockResolvedValue( {} );
 		const checkEmail = jest.fn().mockResolvedValue( {
 			state: 'empty',
@@ -250,17 +231,20 @@ describe( 'moving a subscription', () => {
 			( { onMergeInstead } = renderMove( { checkEmail, moveSubscription } ) );
 		} );
 
-		await screen.findByRole( 'button', { name: 'Merge Accounts Instead' } );
+		const merge = await screen.findByRole( 'button', { name: 'Merge Accounts Instead' } );
 		expect(
 			screen.getAllByText(
-				`${ TO.name } has no orders, subscriptions or saved cards. If ${ FROM.name } also uses it, merge the accounts instead. Merging deletes the empty one.`
+				`${ TO.name } has no orders, subscriptions or saved cards. If ${ FROM.name } also uses this account, merge the accounts instead. Merging deletes the empty account.`
 			)[ 0 ]
 		).toBeInTheDocument();
+		expect( screen.getByText( /Access, future renewals and receipts move with the subscription/ ) ).toBeInTheDocument();
+		fireEvent.click( merge );
+		expect( onMergeInstead ).toHaveBeenCalledWith( TO.email );
+
 		await act( async () => {
 			fireEvent.click( screen.getByRole( 'button', { name: 'Move Subscription' } ) );
 		} );
 		expect( moveSubscription ).toHaveBeenCalledWith( 40, FROM.id, TO.id );
-		expect( onMergeInstead ).not.toHaveBeenCalled();
 	} );
 
 	it( 'keeps Move Subscription when the picked account is empty but can’t be deleted', async () => {

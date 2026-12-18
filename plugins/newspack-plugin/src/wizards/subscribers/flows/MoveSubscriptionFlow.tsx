@@ -6,8 +6,10 @@
  * picks the reader (or arrives with one picked, from Change email), and the same
  * screen shows both accounts with the subscription moving between them: past
  * orders and the saved card stay on the previous account. When the picked
- * account turns out to be empty and the admin may delete it, the flow offers to
- * merge the accounts instead, which keeps the reader's orders and cards together.
+ * account turns out to be empty and the admin may delete it, the flow also
+ * offers to merge the accounts, which keeps the reader's orders and cards
+ * together. Move stays available, because an empty account can belong to
+ * someone else, such as a partner the reader hands the subscription to.
  *
  * The screen offers this only on an active or on-hold individual subscription
  * that is not a gift. The server enforces the same rules.
@@ -163,13 +165,13 @@ export default function MoveSubscriptionFlow( {
 	const fromAccount = check?.reader;
 	const checking = !! chosen && ! check && ! checkFailed;
 	const offersMerge = isEmpty && !! check?.canDelete;
-	const showsSummary = !! chosen && ! offersMerge && ( !! holder || checkFailed );
+	const showsSummary = !! chosen && ( !! holder || checkFailed );
 	let emptyWarning = '';
 	if ( chosen && offersMerge ) {
 		emptyWarning = sprintf(
 			// translators: 1: the picked account's name, 2: the current reader's name.
 			__(
-				'%1$s has no orders, subscriptions or saved cards. If %2$s also uses it, merge the accounts instead. Merging deletes the empty one.',
+				'%1$s has no orders, subscriptions or saved cards. If %2$s also uses this account, merge the accounts instead. Merging deletes the empty account.',
 				'newspack-plugin'
 			),
 			chosen.name,
@@ -179,7 +181,7 @@ export default function MoveSubscriptionFlow( {
 		emptyWarning = sprintf(
 			// translators: 1: the picked account's name, 2: the current reader's name.
 			__(
-				'%1$s has no orders, subscriptions or saved cards. An administrator can merge it into %2$s instead, so their orders and saved card stay on one account.',
+				'%1$s has no orders, subscriptions or saved cards. If %2$s also uses this account, an administrator can merge the accounts.',
 				'newspack-plugin'
 			),
 			chosen.name,
