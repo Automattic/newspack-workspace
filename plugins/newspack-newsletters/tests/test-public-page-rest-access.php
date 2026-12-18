@@ -778,6 +778,333 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A gated newsletter's own comment feed names nothing.
+	 *
+	 * The clause filter above empties the feed of comments, and the document used to render
+	 * around them: its channel title was `Comments on: <subject line>`. This is the surface
+	 * the front end's `the_post` correction cannot reach, because
+	 * `feed-rss2-comments.php` never calls `the_post()`.
+	 */
+	public function test_a_gated_newsletters_comment_feed_names_nothing() {
+		$cpt     = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		$embargo = $this->make_newsletter( 'Embargoed merger talks', false );
+		wp_update_post(
+			[
+				'ID'           => $embargo,
+				'post_content' => 'SECRETBODYMARKER the merger closes on Friday.',
+			]
+		);
+		wp_set_current_user( 0 );
+		$document = $this->request_comment_feed( '/?p=' . $embargo . '&post_type=' . $cpt . '&feed=rss2' );
+
+		$this->assertStringNotContainsString( 'Embargoed merger talks', $document, 'the feed document must not name the subject line' );
+		$this->assertStringNotContainsString( 'SECRETBODYMARKER', $document, 'and must not carry the body' );
+		$this->assertMatchesRegularExpression(
+			'#<title>\s*Comments on:\s*</title>#',
+			$document,
+			'the channel title should name nothing, which is what core prints for a slug that holds no post'
+		);
+		$this->assertRefusedCommentFeed();
+	}
+
+	/**
+	 * A renamed gated newsletter leaks neither subject through its feed.
+	 *
+	 * WordPress fixes `post_name` at first publish and leaves it when the title changes, so
+	 * the slug names the old subject and the feed used to name the current one. Either name
+	 * is enough on its own, which is why the document has to carry neither.
+	 */
+	public function test_a_renamed_gated_newsletters_comment_feed_names_neither_subject() {
+		$cpt   = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		$id    = $this->make_newsletter( 'Routine board update', false );
+		wp_set_current_user( 0 );
+		$slug = get_post_field( 'post_name', $id );
+
+		wp_update_post(
+			[
+				'ID'         => $id,
+				'post_title' => 'Layoffs announced Friday',
+			]
+		);
+
+		$this->assertSame( $slug, get_post_field( 'post_name', $id ), 'the slug should keep its first-publish value' );
+
+		$document = $this->request_comment_feed( '/?p=' . $id . '&post_type=' . $cpt . '&feed=rss2' );
+
+		$this->assertStringNotContainsString( 'Layoffs announced Friday', $document, 'the feed must not name the current subject' );
+		$this->assertStringNotContainsString( $slug, $document, 'nor the slug naming the old one' );
+		$this->assertRefusedCommentFeed();
+	}
+
+	/**
+	 * A public newsletter keeps its comment feed.
+	 */
+	public function test_a_public_newsletters_comment_feed_still_answers() {
+		$cpt = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		$this->make_comment( $this->public_id, 'Public comment' );
+		wp_set_current_user( 0 );
+		$document = $this->request_comment_feed( '/?p=' . $this->public_id . '&post_type=' . $cpt . '&feed=rss2' );
+
+		$this->assertFalse( $GLOBALS['wp_query']->is_404, 'a public newsletter keeps its comment feed' );
+		$this->assertStringContainsString( 'Public Newsletter', $document, 'and the document still names it' );
+		$this->assertStringContainsString( 'Public comment', $document, 'and carries its comments' );
+	}
+
+	/**
+	 * Anyone who can read every newsletter reaches a gated newsletter's comment feed.
+	 *
+	 * The roles below the bar reach their own and no one else's, which the author test above
+	 * and the refusal test below cover; the refusal reads `can_read_newsletter()`, so this
+	 * surface splits the same way the item read does.
+	 *
+	 * @dataProvider reads_every_newsletter_provider
+	 * @param string $role Role.
+	 */
+	public function test_users_who_can_read_every_newsletter_reach_a_gated_comment_feed( $role ) {
+		$cpt = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
+
+		$document = $this->request_comment_feed( '/?p=' . $this->gated_id . '&post_type=' . $cpt . '&feed=rss2' );
+
+		$this->assertFalse( $GLOBALS['wp_query']->is_404, $role . ' should reach the feed' );
+		$this->assertStringContainsString( 'Gated Newsletter', $document, $role . ' should get the newsletter named' );
+	}
+
+	/**
+	 * An author reaches the comment feed of their own gated newsletter.
+	 *
+	 * The refusal reads `can_read_newsletter()`, so it carries the same author exception as
+	 * the item read and `comments_open`. `restrict_comment_feed_reads()` admits the author
+	 * too, through `post_author` in its clause, so the document arrives with its comments in
+	 * it. The role is below `edit_others_posts` on purpose: an editor passes the capability
+	 * test and would reach the feed either way.
+	 */
+	public function test_an_author_reaches_the_comment_feed_of_their_own_gated_newsletter() {
+		$cpt       = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$mine      = $this->make_newsletter( 'My embargoed draft', false, $author_id );
+		$theirs    = $this->make_newsletter( 'Someone elses embargo', false );
+		$this->make_comment( $mine, 'A comment of my own' );
+
+		wp_set_current_user( $author_id );
+
+		$document = $this->request_comment_feed( '/?p=' . $mine . '&post_type=' . $cpt . '&feed=rss2' );
+		$this->assertStringContainsString( 'My embargoed draft', $document, 'an author should reach their own gated comment feed' );
+		$this->assertStringContainsString( 'A comment of my own', $document, 'and the comments should be in it' );
+
+		$document = $this->request_comment_feed( '/?p=' . $theirs . '&post_type=' . $cpt . '&feed=rss2' );
+		$this->assertStringNotContainsString( 'Someone elses embargo', $document, 'and should still be refused someone elses' );
+	}
+
+	/**
+	 * A role below the bar gets nothing from someone else's gated comment feed.
+	 *
+	 * Completes the matrix the capability split draws on this surface: these roles reach the
+	 * feed of a newsletter they authored and are refused the rest, so the document has to stay
+	 * empty of a newsletter none of them owns.
+	 *
+	 * @dataProvider below_the_bar_provider
+	 * @param string $role Role.
+	 */
+	public function test_a_role_below_the_bar_gets_nothing_from_a_gated_comment_feed( $role ) {
+		$cpt = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		$this->make_comment( $this->gated_id, 'Gated comment' );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
+
+		$document = $this->request_comment_feed( '/?p=' . $this->gated_id . '&post_type=' . $cpt . '&feed=rss2' );
+
+		$this->assertStringNotContainsString( 'Gated Newsletter', $document, $role . ' should get no newsletter named' );
+		$this->assertStringNotContainsString( 'Gated comment', $document, $role . ' should get no comments' );
+	}
+
+	/**
+	 * The sitewide comment feed is left as it is.
+	 *
+	 * Its queried object is no post, so the refusal never applies to it; the clause filter
+	 * already keeps gated newsletters' comments out of it.
+	 */
+	public function test_the_sitewide_comment_feed_is_left_alone() {
+		$this->make_comment( $this->gated_id, 'Gated comment' );
+		$this->make_comment( $this->public_id, 'Public comment' );
+		wp_set_current_user( 0 );
+		$document = $this->request_comment_feed( '/?feed=comments-rss2' );
+
+		$this->assertFalse( $GLOBALS['wp_query']->is_404, 'the sitewide comment feed still answers' );
+		$this->assertStringContainsString( 'Public comment', $document, 'the feed carries comments it should' );
+		$this->assertStringNotContainsString( 'Gated comment', $document, 'and still leaves out gated comments' );
+	}
+
+	/**
+	 * A gated newsletter holding a slug another post once held does not redirect to it.
+	 *
+	 * `wp_old_slug_redirect()` runs on `template_redirect` at the default priority 10, behind
+	 * this handler, and fires on `is_404() && '' !== get_query_var( 'name' )`, which a pretty
+	 * permalink populates. It would answer 301 with the permalink of whichever post recorded
+	 * the slug in `_wp_old_slug`, discarding the refusal and naming that post's current slug.
+	 * The refusal sets no 404, so nothing arms it, and this pins that.
+	 */
+	public function test_a_gated_newsletter_on_a_freed_slug_does_not_redirect_to_its_old_holder() {
+		$this->set_permalink_structure( '/%postname%/' );
+		// The CPT adds its permastruct only when permalinks are already on, and the harness
+		// registers it at init while they are plain, so re-register to get pretty feed URLs.
+		\Newspack_Newsletters::register_cpt();
+		// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules -- A test needs the CPT's pretty rules in place.
+		flush_rewrite_rules( false );
+
+		// Publish under the slug, then rename, which records it in `_wp_old_slug`.
+		$old = $this->make_newsletter( 'Quarterly results', true );
+		wp_update_post(
+			[
+				'ID'        => $old,
+				'post_name' => 'shared-slug',
+			] 
+		);
+		wp_update_post(
+			[
+				'ID'        => $old,
+				'post_name' => 'quarterly-results-final',
+			] 
+		);
+
+		$gated = $this->make_newsletter( 'Embargoed merger talks', false );
+		wp_update_post(
+			[
+				'ID'        => $gated,
+				'post_name' => 'shared-slug',
+			] 
+		);
+
+		// `_wp_old_slug` holds every slug the post has shed, the first auto-slug included.
+		$this->assertContains(
+			'shared-slug',
+			get_post_meta( $old, '_wp_old_slug', false ),
+			'the freed slug should be recorded, or this test proves nothing'
+		);
+
+		// Capture through `old_slug_redirect_url`, which core checks before it redirects, and
+		// return empty so core returns instead. Filtering `wp_redirect` is not enough: core
+		// calls `exit` on the next line, which ends the PHPUnit process with no report.
+		$attempts = [];
+		add_filter(
+			'old_slug_redirect_url',
+			function ( $link ) use ( &$attempts ) {
+				$attempts[] = $link;
+				return '';
+			}
+		);
+
+		wp_set_current_user( 0 );
+		$this->go_to( '/newsletter/shared-slug/feed/' );
+		remove_action( 'template_redirect', 'redirect_canonical' );
+		do_action( 'template_redirect' );
+
+		$this->assertSame( [], $attempts, 'the refusal should stand, with no redirect to the old holder' );
+		$this->assertRefusedCommentFeed();
+	}
+
+	/**
+	 * Refusing a gated comment feed drops core's canonical redirect.
+	 *
+	 * On a feed request carrying `p`, `redirect_canonical()` builds
+	 * `get_post_comments_feed_link()` and 301s to the pretty feed URL naming the slug. The
+	 * newsletter is still there to build that link from, so emptying the loop does not stop
+	 * it, and a slug that belongs to no post draws no such redirect, which would single the
+	 * gated one out through the `Location` header.
+	 *
+	 * `request_comment_feed()` removes `redirect_canonical` itself. This test leaves it
+	 * hooked, since what it checks is that the handler removes it before priority 10.
+	 */
+	public function test_refusing_a_gated_comment_feed_drops_the_canonical_redirect() {
+		$cpt = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		wp_set_current_user( 0 );
+		$this->go_to( '/?p=' . $this->gated_id . '&post_type=' . $cpt . '&feed=rss2' );
+		do_action( 'template_redirect' );
+
+		$this->assertFalse(
+			(bool) has_action( 'template_redirect', 'redirect_canonical' ),
+			'the canonical redirect should be off, so the refusal does not 301 to a slug-built URL'
+		);
+		$this->assertRefusedCommentFeed();
+	}
+
+	/**
+	 * An attachment of a gated newsletter has no comment feed of its own.
+	 *
+	 * The attachment's `link` is built from its parent's permalink, so the document would
+	 * carry the newsletter's slug, which is its subject line. `restrict_item_reads()` walks
+	 * the parent for the same reason.
+	 */
+	public function test_an_attachment_of_a_gated_newsletter_has_no_comment_feed() {
+		update_option( 'wp_attachment_pages_enabled', 1 );
+		$image = $this->make_attachment( $this->gated_id, 'Embargo chart' );
+		wp_set_current_user( 0 );
+
+		$document = $this->request_comment_feed( '/?attachment_id=' . $image . '&feed=rss2' );
+
+		$this->assertStringNotContainsString( 'Embargo chart', $document, 'the document must not name the attachment' );
+		$this->assertStringNotContainsString( 'Gated Newsletter', $document, 'nor its parent newsletter' );
+		$this->assertRefusedCommentFeed();
+	}
+
+	/**
+	 * Request a comment feed the way a browser would, and return the rendered document.
+	 *
+	 * `go_to()` resolves the query but stops short of `template_redirect`, which is where
+	 * the refusal happens, so this fires it. `redirect_canonical` comes off first: it calls
+	 * `wp_redirect()`, which sends headers unguarded and errors under the CLI harness.
+	 *
+	 * The template is chosen the way `do_feed()` chooses it, from `$wp_query->is_comment_feed`,
+	 * which it passes to `do_feed_rss2()`. Naming a template here instead would test a
+	 * document the request cannot produce, and would hide a handler that dropped the flag and
+	 * sent the request to the posts feed, whose loop core does not empty.
+	 *
+	 * `do_feed()` itself cannot be called more than once in a run. It loads the template
+	 * through `load_template()` with `$load_once` left on, which is `require_once`, so only
+	 * the first feed rendered in a PHP process emits anything and every later one comes back
+	 * empty. An empty document satisfies every assertion about what a feed does not say, so
+	 * this loads the template directly with `$load_once` off and asserts it rendered.
+	 *
+	 * @param string $url Request URL.
+	 *
+	 * @return string The feed document.
+	 */
+	private function request_comment_feed( $url ) {
+		$this->go_to( $url );
+		remove_action( 'template_redirect', 'redirect_canonical' );
+		do_action( 'template_redirect' );
+
+		$template = $GLOBALS['wp_query']->is_comment_feed ? 'feed-rss2-comments.php' : 'feed-rss2.php';
+
+		ob_start();
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- The feed template calls header() unguarded, which warns under the CLI harness.
+		@load_template( ABSPATH . WPINC . '/' . $template, false );
+		$document = (string) ob_get_clean();
+
+		$this->assertNotSame( '', $document, 'the feed template rendered a document' );
+
+		return $document;
+	}
+
+	/**
+	 * Assert a refused comment feed answers the way core answers an unused slug.
+	 *
+	 * The flags are the load-bearing part. `WP::handle_404()` exempts every feed request
+	 * from the 404 it sets for a query that found nothing, so core answers 200 with an empty
+	 * `Comments on: ` title for a comment feed whose slug belongs to no post. This refusal
+	 * matches that answer: no 404, `is_comment_feed` still set for `do_feed()`, `is_singular`
+	 * still set for the channel title, and nothing left in the loop or the post global for
+	 * that title to name.
+	 */
+	private function assertRefusedCommentFeed() {
+		$query = $GLOBALS['wp_query'];
+		$this->assertFalse( $query->is_404, 'the refusal must not 404, which core never does for a feed' );
+		$this->assertTrue( $query->is_comment_feed, 'the request must stay on the comments template' );
+		$this->assertTrue( $query->is_singular, 'the singular flag stays, so the channel title matches core' );
+		$this->assertSame( 0, (int) $query->post_count, 'the loop must be empty, so no template can print the newsletter' );
+		$this->assertNull( $GLOBALS['post'] ?? null, 'the post global must be clear, or the channel title names the subject' );
+	}
+
+	/**
 	 * Create an image attached to a post.
 	 *
 	 * @param int    $parent_id Post the image is attached to.

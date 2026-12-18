@@ -61,14 +61,21 @@ class Newspack_Test_Dark_Mode extends WP_UnitTestCase {
 	 * Give the site a light palette, and styles that use it.
 	 *
 	 * @param array $button The button element's colors.
+	 * @param array $field  The text input element's colors.
 	 */
-	private function set_site_styles( array $button = [
-		'background' => 'var:preset|color|accent',
-		'text'       => 'var:preset|color|base',
-	] ): void {
+	private function set_site_styles(
+		array $button = [
+			'background' => 'var:preset|color|accent',
+			'text'       => 'var:preset|color|base',
+		],
+		array $field = [
+			'background' => 'var:preset|color|base',
+			'text'       => 'var:preset|color|contrast',
+		]
+	): void {
 		add_filter(
 			'wp_theme_json_data_user',
-			function ( $data ) use ( $button ) {
+			function ( $data ) use ( $button, $field ) {
 				$palette = [];
 				foreach ( Theme_Dark_Mode::LIGHT as $slug => $color ) {
 					$palette[] = [
@@ -87,9 +94,12 @@ class Newspack_Test_Dark_Mode extends WP_UnitTestCase {
 								'text'       => 'var:preset|color|contrast',
 							],
 							'elements' => [
-								'button' => [
+								'button'    => [
 									'color'  => $button,
 									'border' => [ 'radius' => '6px' ],
+								],
+								'textInput' => [
+									'color' => $field,
 								],
 							],
 						],
@@ -99,6 +109,29 @@ class Newspack_Test_Dark_Mode extends WP_UnitTestCase {
 		);
 		WP_Theme_JSON_Resolver::clean_cached_data();
 		Newspack_UI_Theme_Style::reset_cache();
+	}
+
+	/**
+	 * A property only the dark rule sets falls back inside a block that stays light.
+	 * A light field typed in outside the palette sits on a dark page only in dark mode.
+	 */
+	public function test_light_rule_resets_dark_only_properties(): void {
+		$this->set_site_styles(
+			[
+				'background' => 'var:preset|color|accent',
+				'text'       => 'var:preset|color|base',
+			],
+			[
+				'background' => '#ffffff',
+				'text'       => '#1e1e1e',
+			]
+		);
+		$this->assertArrayNotHasKey( '--newspack-ui-surface-color-scheme', Newspack_UI_Theme_Style::get_site_properties() );
+		$this->assertSame( 'dark', $this->dark_rule()['--newspack-ui-surface-color-scheme'] );
+		$kept = $this->dark_rule( 'DARK .newspack-keep-light' );
+		$this->assertSame( 'initial', $kept['--newspack-ui-surface-color-scheme'] ?? null );
+		// The stylesheet restates its own light tokens in a block that stays light, such as elevation.
+		$this->assertArrayNotHasKey( '--newspack-ui-elevation-ink', $kept );
 	}
 
 	/**
@@ -196,6 +229,9 @@ class Newspack_Test_Dark_Mode extends WP_UnitTestCase {
 		$this->assertSame( '#1e1e1e', $rule['--newspack-ui-color-base'] );
 		$this->assertSame( '#ffffff', $rule['--newspack-ui-color-contrast'] );
 		$this->assertSame( '#95bdff', $rule['--newspack-ui-color-button-bg'] );
+		$this->assertSame( 'dark', $rule['--newspack-ui-color-scheme'] );
+		$this->assertSame( '#1e1e1e', strtolower( $rule['--newspack-ui-field-bg'] ) );
+		$this->assertSame( '#ffffff', strtolower( $rule['--newspack-ui-field-ink'] ) );
 		$this->assertArrayNotHasKey( '--newspack-ui-radius-button', $rule );
 		$this->assertSame( [], array_intersect_assoc( $rule, $light ) );
 		// A light property the dark palette has no value for would show through.
@@ -214,6 +250,8 @@ class Newspack_Test_Dark_Mode extends WP_UnitTestCase {
 		$this->assertSame( '#003da5', $rule['--newspack-ui-color-button-bg'] );
 		$this->assertSame( $light['--newspack-ui-color-button-bg'], $rule['--newspack-ui-color-button-bg'] );
 		$this->assertSame( 'var(--newspack-ui-field-caret-dark)', $rule['--newspack-ui-field-caret'] );
+		$this->assertSame( 'light', $rule['--newspack-ui-color-scheme'] );
+		$this->assertSame( $light['--newspack-ui-field-bg'], $rule['--newspack-ui-field-bg'] );
 		$this->assertArrayNotHasKey( '--newspack-ui-radius-button', $rule );
 	}
 
