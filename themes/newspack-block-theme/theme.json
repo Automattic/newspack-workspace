@@ -814,11 +814,11 @@
 				"elements": {
 					"link": {
 						"color": {
-							"text": "var(--wp--preset--color--contrast)"
+							"text": "currentcolor"
 						},
 						":hover": {
 							"color": {
-								"text": "color-mix( in oklab, var(--wp--preset--color--contrast) var(--wp--custom--state--hover), transparent )"
+								"text": "color-mix( in oklab, currentcolor var(--wp--custom--state--hover), transparent )"
 							},
 							"typography": {
 								"textDecoration": "none"

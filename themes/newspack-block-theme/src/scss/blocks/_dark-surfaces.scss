@@ -1,0 +1,17 @@
+.wp-block-cover:not(.is-light),
+.wp-block-cover-image:not(.is-light),
+.has-contrast-background-color {
+	.wp-block-post-date,
+	.wp-block-newspack-byline,
+	.wp-block-newspack-blocks-content-loop-sponsor-byline {
+		color: color-mix(in oklab, currentcolor 70%, transparent);
+
+		&:not(.has-link-color) a {
+			color: inherit;
+
+			&:hover {
+				color: oklab(from currentcolor l a b / 1);
+			}
+		}
+	}
+}
