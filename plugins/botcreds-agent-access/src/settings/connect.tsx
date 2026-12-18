@@ -118,6 +118,7 @@ const Connect = ( { app: initialApp, job, onNotice }: { app?: string; job?: stri
 	const [ isSaving, setIsSaving ] = useState( false );
 	const [ failed, setFailed ] = useState( '' );
 	const [ showErrors, setShowErrors ] = useState( false );
+	const [ attempt, setAttempt ] = useState( 0 );
 	const [ message, setMessage ] = useState( '' );
 	const { confirmDialog, requestConfirm } = useConfirmDialog( {
 		title: __( 'Remove your connection', 'botcreds-agent-access' ),
@@ -147,6 +148,7 @@ const Connect = ( { app: initialApp, job, onNotice }: { app?: string; job?: stri
 		}
 		if ( 'custom' === choice.job && ! choice.everything && ! choice.types.length ) {
 			setShowErrors( true );
+			setAttempt( n => n + 1 );
 			return;
 		}
 		setIsSaving( true );
@@ -161,18 +163,20 @@ const Connect = ( { app: initialApp, job, onNotice }: { app?: string; job?: stri
 	};
 
 	const remove = ( connection: Details ) =>
-		requestConfirm( () =>
-			apiFetch( { path: `${ PATH }?uuid=${ encodeURIComponent( connection.uuid ) }`, method: 'DELETE' } )
+		requestConfirm( () => {
+			setFailed( '' );
+			return apiFetch( { path: `${ PATH }?uuid=${ encodeURIComponent( connection.uuid ) }`, method: 'DELETE' } )
 				.then( () => {
 					setMessage( '' );
 					setMine( current => ( current ? { ...current, connection: null } : current ) );
 					onNotice( __( 'Connection removed.', 'botcreds-agent-access' ) );
 				} )
 				.catch( ( err: { message?: string } ) => {
-					onNotice( err.message || __( 'That didn’t work. Try again.', 'botcreds-agent-access' ) );
+					// The card stays, so say why where it stays readable.
+					setFailed( err.message || __( 'That didn’t work. Try again.', 'botcreds-agent-access' ) );
 					load();
-				} )
-		);
+				} );
+		} );
 
 	const connection = mine?.connection;
 
@@ -193,6 +197,11 @@ const Connect = ( { app: initialApp, job, onNotice }: { app?: string; job?: stri
 				{ ! mine && ! error && <Spinner /> }
 				{ message && connection && (
 					<Handoff app={ app } message={ message } pending={ 'pending' === connection.status } onDone={ () => setMessage( '' ) } />
+				) }
+				{ ! message && connection && failed && (
+					<Notice status="error" onRemove={ () => setFailed( '' ) }>
+						{ failed }
+					</Notice>
 				) }
 				{ ! message && connection && (
 					<Card.Root>
@@ -237,7 +246,14 @@ const Connect = ( { app: initialApp, job, onNotice }: { app?: string; job?: stri
 							options={ ( Object.keys( APPS ) as AppId[] ).map( id => ( { value: id, label: APPS[ id ] } ) ) }
 							onChange={ next => setApp( next as AppId ) }
 						/>
-						<JobPicker value={ choice } options={ mine.options } onChange={ setChoice } disabled={ isSaving } showErrors={ showErrors } />
+						<JobPicker
+							value={ choice }
+							options={ mine.options }
+							onChange={ setChoice }
+							disabled={ isSaving }
+							showErrors={ showErrors }
+							attempt={ attempt }
+						/>
 						<div>
 							<Button
 								__next40pxDefaultSize

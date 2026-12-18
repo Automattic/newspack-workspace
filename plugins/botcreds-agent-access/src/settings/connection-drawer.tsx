@@ -50,6 +50,7 @@ const ConnectionDrawer = ( {
 	const [ failed, setFailed ] = useState( '' );
 	const [ busy, setBusy ] = useState( false );
 	const [ showErrors, setShowErrors ] = useState( false );
+	const [ attempt, setAttempt ] = useState( 0 );
 	const [ reloads, setReloads ] = useState( 0 );
 
 	useEffect( () => {
@@ -109,6 +110,7 @@ const ConnectionDrawer = ( {
 	const save = () => {
 		if ( invalid ) {
 			setShowErrors( true );
+			setAttempt( n => n + 1 );
 			return;
 		}
 		return (
@@ -161,17 +163,24 @@ const ConnectionDrawer = ( {
 				) }
 				{ ! loaded && ! error && <Spinner /> }
 				{ loaded && choice && (
-					<JobPicker value={ choice } options={ loaded.options } onChange={ setChoice } disabled={ busy } showErrors={ showErrors } />
+					<JobPicker
+						value={ choice }
+						options={ loaded.options }
+						onChange={ setChoice }
+						disabled={ busy }
+						showErrors={ showErrors }
+						attempt={ attempt }
+					/>
 				) }
 				{ connection?.extra && choice && (
 					<Notice status="info" isDismissible={ false } spokenMessage="">
-						{ 'build' === choice.job || 'custom' === choice.job
+						{ connection.dropsExtra?.[ choice.job ]
 							? __(
-									'It also has access that an administrator gave it on its person’s profile. Saving here keeps that access.',
+									'It also has access that an administrator gave it on its person’s profile. Saving it with this job removes some of that access.',
 									'botcreds-agent-access'
 							  )
 							: __(
-									'It also has access that an administrator gave it on its person’s profile. This job only reads, so saving it removes that access.',
+									'It also has access that an administrator gave it on its person’s profile. Saving here keeps that access.',
 									'botcreds-agent-access'
 							  ) }
 					</Notice>

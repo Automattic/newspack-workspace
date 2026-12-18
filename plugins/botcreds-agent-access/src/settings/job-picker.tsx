@@ -23,6 +23,7 @@ const WRITES: JobId[] = [ 'build', 'custom' ];
  * @param props.onChange   Called with the new choice.
  * @param props.disabled   Whether the choice is locked, as while saving.
  * @param props.showErrors Whether a save was tried, so a missing choice is pointed out.
+ * @param props.attempt    Counts tried saves, so each one moves focus to the missing choice.
  */
 const JobPicker = ( {
 	value,
@@ -30,22 +31,24 @@ const JobPicker = ( {
 	onChange,
 	disabled = false,
 	showErrors = false,
+	attempt = 0,
 }: {
 	value: Choice;
 	options: Options;
 	onChange: ( next: Choice ) => void;
 	disabled?: boolean;
 	showErrors?: boolean;
+	attempt?: number;
 } ) => {
 	const fieldset = useRef< HTMLFieldSetElement >( null );
 	const noTypes = 'custom' === value.job && ! value.everything && ! value.types.length;
-	// Point out the missing choice when a save is tried, without pulling focus from a later checkbox click.
+	// Point out the missing choice on each tried save, without pulling focus from a checkbox click.
 	useEffect( () => {
 		if ( showErrors && noTypes ) {
 			fieldset.current?.focus();
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [ showErrors ] );
+	}, [ attempt ] );
 	const set = ( patch: Partial< Choice > ) => onChange( { ...value, ...patch } );
 	const publishing = [
 		{ value: 'draft', label: __( 'Save them as drafts. A person publishes.', 'botcreds-agent-access' ) },

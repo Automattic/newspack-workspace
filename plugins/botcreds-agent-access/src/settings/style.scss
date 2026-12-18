@@ -14,11 +14,6 @@
 		&--md {
 			width: calc(#{wp-vars.$grid-unit-60} * 3);
 		}
-
-		&--lg {
-			width: 100%;
-			max-width: calc(#{wp-vars.$grid-unit-60} * 6);
-		}
 	}
 
 	&__muted {

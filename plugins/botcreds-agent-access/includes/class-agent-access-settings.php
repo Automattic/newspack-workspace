@@ -423,7 +423,26 @@ class Agent_Access_Settings {
 	 * @return bool
 	 */
 	private static function has_extra( $scope ) {
-		return (bool) self::get_extra( $scope ) || ( 'revenue' === self::get_job( $scope ) && in_array( Agent_Access_Woo_Read::GRANTS['customers'], $scope, true ) );
+		return (bool) self::get_extra( $scope ) || in_array( Agent_Access_Woo_Read::GRANTS['customers'], $scope, true );
+	}
+
+	/**
+	 * For each job, whether saving the connection with it drops some of those grants, so the drawer can say so.
+	 * Mirrors get_grant(): revenue keeps customer reads, build and custom keep the profile-screen grants.
+	 *
+	 * @param array $scope A connection's scope.
+	 * @return array<string, bool>
+	 */
+	private static function get_extra_dropped( $scope ) {
+		$extra     = (bool) self::get_extra( $scope );
+		$customers = in_array( Agent_Access_Woo_Read::GRANTS['customers'], $scope, true );
+		return array(
+			'look'    => $extra || $customers,
+			'revenue' => $extra,
+			'build'   => $customers,
+			'titles'  => $extra || $customers,
+			'custom'  => $customers,
+		);
 	}
 
 	/**
@@ -532,10 +551,11 @@ class Agent_Access_Settings {
 	 *
 	 * @param int   $user_id  Whose connection it is.
 	 * @param array $existing The connection.
+	 * @param array $saved    Scope, publishing and pending values just written, used in place of reading them back.
 	 * @return array
 	 */
-	private function describe( $user_id, $existing ) {
-		$scope = Agent_Access_Scope::get( $user_id, $existing['uuid'] );
+	private function describe( $user_id, $existing, $saved = array() ) {
+		$scope = $saved['scope'] ?? Agent_Access_Scope::get( $user_id, $existing['uuid'] );
 		$job   = self::get_job( $scope );
 		return array(
 			'id'         => (string) $user_id,
@@ -545,8 +565,9 @@ class Agent_Access_Settings {
 			'types'      => self::get_types( $scope ),
 			'everything' => in_array( '*', $scope, true ),
 			'extra'      => self::has_extra( $scope ),
-			'publishing' => self::get_publishing( $user_id, $existing['uuid'], $scope ),
-			'status'     => Agent_Access_Approval_Queue::STATUS_PENDING === Agent_Access_Approval_Queue::get_status( $user_id, $existing['uuid'] ) ? 'pending' : 'active',
+			'dropsExtra' => self::get_extra_dropped( $scope ),
+			'publishing' => $saved['publishing'] ?? self::get_publishing( $user_id, $existing['uuid'], $scope ),
+			'status'     => ( $saved['pending'] ?? Agent_Access_Approval_Queue::STATUS_PENDING === Agent_Access_Approval_Queue::get_status( $user_id, $existing['uuid'] ) ) ? 'pending' : 'active',
 			'connected'  => gmdate( 'c', (int) $existing['created'] ),
 			'lastUsed'   => empty( $existing['last_used'] ) ? null : gmdate( 'c', (int) $existing['last_used'] ),
 		);
@@ -673,7 +694,20 @@ class Agent_Access_Settings {
 
 		$response = rest_ensure_response(
 			array(
-				'connection' => $this->describe( $user_id, $this->api->get_existing_password( $user_id ) ),
+				// Described from what was just saved: an object cache can still hand back the old meta in this request.
+				'connection' => $this->describe(
+					$user_id,
+					array(
+						'uuid'      => $result['uuid'],
+						'created'   => time(),
+						'last_used' => null,
+					),
+					array(
+						'scope'      => $grant[0],
+						'publishing' => in_array( self::get_job( $grant[0] ), array( 'build', 'custom' ), true ) ? (string) array_search( $grant[1], self::POLICIES, true ) : 'none',
+						'pending'    => Agent_Access_Approval_Queue::is_required(),
+					)
+				),
 				'message'    => $message,
 			)
 		);

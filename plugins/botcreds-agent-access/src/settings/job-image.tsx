@@ -8,9 +8,9 @@ import { jobImage, type JobId } from './data';
  *
  * @param props      Component props.
  * @param props.job  The job.
- * @param props.size Small, medium or large.
+ * @param props.size Small or medium.
  */
-const JobImage = ( { job, size = 'md' }: { job: JobId; size?: 'sm' | 'md' | 'lg' } ) => (
+const JobImage = ( { job, size = 'md' }: { job: JobId; size?: 'sm' | 'md' } ) => (
 	<img className={ `newspack-ai__job-image newspack-ai__job-image--${ size }` } src={ jobImage( job ) } alt="" />
 );
 

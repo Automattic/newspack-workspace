@@ -35,7 +35,7 @@ export type Connection = {
 };
 
 /** One connection, as the screens that change it read it. */
-export type Details = Connection & { types: string[]; extra: boolean };
+export type Details = Connection & { types: string[]; extra: boolean; dropsExtra: Record< JobId, boolean > };
 
 /** What the person asking may give a connection. */
 export type Options = {

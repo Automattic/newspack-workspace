@@ -127,6 +127,8 @@ try {
  $scope = Agent_Access_Scope::get( $person, $kept );
  st_check( in_array( 'st_plugin_off', $scope, true ) && in_array( Agent_Access_Authors::SCOPE, $scope, true ) && ! in_array( 'page', $scope, true ), 'an inactive kind of content and author assignment are kept' );
  Agent_Access_Scope::save( $person, $kept, array( '__read_only__', Agent_Access_Woo_Read::GRANTS['customers'] ) );
+ $drops = st_rest( 'GET', '/settings/connections/' . $person . '/details' )->get_data()['connection']['dropsExtra'];
+ st_check( false === $drops['revenue'] && true === $drops['build'] && true === $drops['look'], 'the drawer is told a revenue save keeps customer reads and a build save drops them' );
  $saved = st_rest( 'POST', '/settings/connections/' . $person . '/details', array( 'uuid' => $kept, 'job' => 'revenue' ) )->get_status();
  st_check( 200 === $saved && in_array( Agent_Access_Woo_Read::GRANTS['customers'], Agent_Access_Scope::get( $person, $kept ), true ), 'customer reads are kept on a revenue save' );
  Agent_Access_Scope::save( $person, $kept, array( Agent_Access_Yoast_SEO::LEGACY_SCOPE ) );
