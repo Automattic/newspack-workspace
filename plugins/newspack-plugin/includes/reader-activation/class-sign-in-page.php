@@ -162,7 +162,8 @@ final class Sign_In_Page {
 	}
 
 	/**
-	 * Get the logo the page shows: the one chosen for it, else the site's logo, else the site's title.
+	 * Get the logo the page shows: the one chosen for it, else My Account's site icon,
+	 * else the site's logo, else the site's title.
 	 *
 	 * @return string HTML, or '' when the site has none of them.
 	 */
@@ -170,6 +171,10 @@ final class Sign_In_Page {
 		$logo = self::get_media()['logo'];
 		if ( null !== $logo ) {
 			return (string) \wp_get_attachment_image( $logo['id'], 'full', false, [ 'alt' => Site_Logos::get_alt( $logo['id'] ) ] );
+		}
+		$site_icon_url = My_Account_Invoices::get_site_icon_url();
+		if ( '' !== $site_icon_url ) {
+			return '<img src="' . \esc_url( $site_icon_url ) . '" alt="' . \esc_attr( \get_bloginfo( 'name' ) ) . '" />';
 		}
 		$site_logo = Site_Logos::get_images( 'logo', self::LOGO_WIDTH );
 		if ( '' !== $site_logo ) {

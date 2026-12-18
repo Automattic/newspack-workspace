@@ -64,7 +64,7 @@ export default function SignInSettings( { config, updateConfig, media }: SignInS
 							withMargin={ false }
 							label={ __( 'Logo', 'newspack-plugin' ) }
 							help={ __(
-								"Optional. Without one, the page shows the site logo, or the site title if there's no logo.",
+								"Optional. Without one, the page shows the site icon, or the site logo if there's no icon, or the site title if there's neither.",
 								'newspack-plugin'
 							) }
 							actionLabels={ {

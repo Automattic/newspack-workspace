@@ -192,18 +192,26 @@ class Newspack_Test_Sign_In_Page_Template extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The logo is the one chosen for the page, else the site's logo, else its title, else nothing.
+	 * The logo is the one chosen for the page, else My Account's site icon, else the site's logo, else its title, else nothing.
 	 */
-	public function test_logo_falls_back_to_site_logo_then_title_then_nothing() {
+	public function test_logo_falls_back_to_site_icon_then_site_logo_then_title_then_nothing() {
 		$this->visit_account();
+		$site_icon_id = $this->create_image();
+		update_option( 'site_icon', $site_icon_id );
+		$site_logo_id = $this->create_image();
+		set_theme_mod( 'custom_logo', $site_logo_id );
 		$logo_id = $this->create_image();
 		Reader_Activation::update_setting( 'sign_in_logo', $logo_id );
 		$this->assertStringContainsString( wp_get_attachment_image_url( $logo_id, 'full' ), Sign_In_Page::get_logo_html() );
 		$this->assertStringContainsString( 'alt="' . esc_attr( get_bloginfo( 'name' ) ) . '"', Sign_In_Page::get_logo_html() );
 
 		Reader_Activation::update_setting( 'sign_in_logo', 0 );
-		$site_logo_id = $this->create_image();
-		set_theme_mod( 'custom_logo', $site_logo_id );
+		$html = Sign_In_Page::get_logo_html();
+		$this->assertStringContainsString( 'src="' . esc_url( get_site_icon_url( 192 ) ) . '"', $html );
+		$this->assertStringContainsString( 'alt="' . esc_attr( get_bloginfo( 'name' ) ) . '"', $html );
+		$this->assertStringNotContainsString( wp_get_attachment_image_url( $site_logo_id, 'full' ), $html );
+
+		delete_option( 'site_icon' );
 		$this->assertStringContainsString( wp_get_attachment_image_url( $site_logo_id, 'full' ), Sign_In_Page::get_logo_html() );
 
 		set_theme_mod( 'custom_logo', false );
@@ -211,6 +219,24 @@ class Newspack_Test_Sign_In_Page_Template extends WP_UnitTestCase {
 
 		update_option( 'blogname', '' );
 		$this->assertSame( '', Sign_In_Page::get_logo_html() );
+	}
+
+	/**
+	 * The site icon follows the filter My Account's navigation uses, so both show the same image.
+	 */
+	public function test_logo_follows_the_my_account_site_logo_filter() {
+		$this->visit_account();
+		$filter = function () {
+			return 'https://example.test/account-logo.png';
+		};
+		add_filter( 'newspack_my_account_site_logo_url', $filter );
+		$html = Sign_In_Page::get_logo_html();
+		$page = $this->render_page();
+		remove_filter( 'newspack_my_account_site_logo_url', $filter );
+
+		$this->assertStringContainsString( 'src="https://example.test/account-logo.png"', $html );
+		$this->assertTrue( Sign_In_Page::logo_has_name( $html ) );
+		$this->assertMatchesRegularExpression( '#<h1 class="newspack-sign-in-page__logo">\s*<img [^>]*alt="#', $page );
 	}
 
 	/**
