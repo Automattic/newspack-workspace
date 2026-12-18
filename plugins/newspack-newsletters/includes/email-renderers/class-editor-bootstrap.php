@@ -106,7 +106,8 @@ class Editor_Bootstrap {
 		// See enforce_public_status_gate() for why the package's takeover skips it.
 		add_action( 'template_redirect', [ __CLASS__, 'enforce_public_status_gate' ], 0 );
 
-		// Keep newsletters in the theme's template, unless the site chose the canvas.
+		// Keep newsletters in the theme's template, unless the site chose the canvas and
+		// the newsletter isn't waiting for a password.
 		// After the status gate, which can change what the reader may see.
 		add_action( 'template_redirect', [ __CLASS__, 'maybe_use_theme_template' ], 0 );
 		add_filter( 'preview_post_link', [ __CLASS__, 'restore_preview_nonce' ], 11, 2 );
@@ -242,16 +243,27 @@ class Editor_Bootstrap {
 	 * only when the request would render a newsletter, because WooCommerce can share
 	 * this package instance and relies on the takeover for its own emails.
 	 *
+	 * A newsletter waiting for its password uses the theme template even when the site
+	 * chose `minimal`: the canvas never checks the password and would show the newsletter.
+	 *
 	 * @return void
 	 */
 	public static function maybe_use_theme_template() {
-		if ( ! is_singular() || ! self::uses_theme_template() || ! self::get_canvas_newsletter() ) {
+		if ( ! is_singular() || ! Feature_Flag::is_enabled() ) {
 			return;
 		}
-		remove_filter(
+		$newsletter = self::get_canvas_newsletter();
+		if ( ! $newsletter || ( ! self::uses_theme_template() && ! post_password_required( $newsletter ) ) ) {
+			return;
+		}
+		$removed = remove_filter(
 			'single_template',
 			[ Email_Editor_Container::container()->get( Email_Editor::class ), 'load_email_preview_template' ]
 		);
+		if ( ! $removed ) {
+			// A package update or a second copy of the package can register it differently.
+			\Newspack_Newsletters_Logger::log( 'Could not remove the email editor\'s single_template filter, so this newsletter page may not use the theme template.' );
+		}
 		add_filter( 'single_template_hierarchy', [ __CLASS__, 'skip_email_templates' ] );
 	}
 
@@ -425,8 +437,7 @@ class Editor_Bootstrap {
 	 * which a reader may fill in, and that submission is refused as a bot. The
 	 * response and success boxes announce an account that was never created.
 	 *
-	 * Correctness only. How the gate should look under the canvas is the open
-	 * half of NPPD-2150.
+	 * Correctness only: the gate's full styling doesn't load on the canvas.
 	 *
 	 * @param string $content The gate's HTML.
 	 * @return string The same HTML, preceded by the rules.

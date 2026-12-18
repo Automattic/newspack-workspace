@@ -66,13 +66,6 @@ class Test_Public_Template extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The template is decided on `template_redirect`, before core looks one up.
-	 */
-	public function test_template_choice_is_hooked() {
-		$this->assertSame( 0, has_action( 'template_redirect', [ Editor_Bootstrap::class, 'maybe_use_theme_template' ] ) );
-	}
-
-	/**
 	 * An email template assigned to a newsletter doesn't replace the theme's
 	 * template, while one that belongs to the theme still applies.
 	 *
@@ -123,6 +116,28 @@ class Test_Public_Template extends WP_UnitTestCase {
 		$this->go_to_post( $this->create_newsletter( 'publish' ) );
 
 		$this->assertStringContainsString( Editor_Bootstrap::CANVAS_TEMPLATE, $this->resolve_template() );
+	}
+
+	/**
+	 * A newsletter waiting for its password never reaches the canvas, which doesn't
+	 * check it. Once the reader enters the password, the site's choice applies again.
+	 */
+	public function test_minimal_asks_for_the_password() {
+		update_option( Editor_Bootstrap::PUBLIC_TEMPLATE_OPTION, 'minimal' );
+		$post_id = $this->create_newsletter( 'publish' );
+		wp_update_post(
+			[
+				'ID'            => $post_id,
+				'post_password' => 'secret',
+			]
+		);
+		$this->go_to_post( $post_id );
+
+		add_filter( 'post_password_required', '__return_false' );
+		$this->assertStringContainsString( Editor_Bootstrap::CANVAS_TEMPLATE, $this->resolve_template() );
+
+		remove_filter( 'post_password_required', '__return_false' );
+		$this->assertSame( self::THEME_TEMPLATE, $this->resolve_template() );
 	}
 
 	/**
@@ -189,12 +204,13 @@ class Test_Public_Template extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The template core would pick for the current request.
+	 * The template core would pick for the current request, decided on
+	 * `template_redirect` as on a real page view.
 	 *
 	 * @return string
 	 */
 	private function resolve_template() {
-		Editor_Bootstrap::maybe_use_theme_template();
+		do_action( 'template_redirect' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
 		return apply_filters( 'single_template', self::THEME_TEMPLATE );
 	}
 
