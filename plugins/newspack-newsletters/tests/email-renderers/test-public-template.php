@@ -66,6 +66,56 @@ class Test_Public_Template extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The template is decided on `template_redirect`, before core looks one up.
+	 */
+	public function test_template_choice_is_hooked() {
+		$this->assertSame( 0, has_action( 'template_redirect', [ Editor_Bootstrap::class, 'maybe_use_theme_template' ] ) );
+	}
+
+	/**
+	 * An email template assigned to a newsletter doesn't replace the theme's
+	 * template, while one that belongs to the theme still applies.
+	 *
+	 * @dataProvider assigned_templates
+	 *
+	 * @param string $slug    Assigned template.
+	 * @param bool   $applies Whether the web page may use it.
+	 */
+	public function test_assigned_template( $slug, $applies ) {
+		$post_id = $this->create_newsletter( 'publish' );
+		update_post_meta( $post_id, '_wp_page_template', $slug );
+		$this->go_to_post( $post_id );
+		$this->resolve_template();
+
+		$candidates = [];
+		add_filter(
+			'single_template_hierarchy',
+			function ( $templates ) use ( &$candidates ) {
+				$candidates = $templates;
+				return $templates;
+			},
+			PHP_INT_MAX
+		);
+		get_single_template();
+
+		$this->assertSame( $applies, in_array( $slug, $candidates, true ) );
+		$this->assertContains( 'single.php', $candidates );
+	}
+
+	/**
+	 * Templates an editor can assign to a newsletter.
+	 *
+	 * @return array
+	 */
+	public function assigned_templates() {
+		return [
+			'newsletter email template' => [ Editor_Bootstrap::TEMPLATE_SLUG, false ],
+			'general email template'    => [ 'email-general', false ],
+			'theme template'            => [ 'single/newsletter--no-featured-image', true ],
+		];
+	}
+
+	/**
 	 * The minimal choice keeps the package's canvas.
 	 */
 	public function test_minimal_keeps_the_canvas() {
