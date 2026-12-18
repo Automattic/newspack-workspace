@@ -1,11 +1,7 @@
 /**
- * External dependencies
- */
-import type { ComponentType } from 'react';
-
-/**
  * WordPress dependencies
  */
+import { createHigherOrderComponent } from '@wordpress/compose';
 import { createContext, useContext } from '@wordpress/element';
 
 /**
@@ -25,14 +21,14 @@ type BlockListBlockProps = { name: string; isSelected?: boolean; wrapperProps?: 
  * @param BlockListBlock The block list block component.
  * @return The filtered component.
  */
-export const withHiddenAuthors = < P extends BlockListBlockProps >( BlockListBlock: ComponentType< P > ) => {
-	const WithHiddenAuthors = ( props: P ) => {
+export const withHiddenAuthors = createHigherOrderComponent(
+	BlockListBlock => ( props: BlockListBlockProps ) => {
 		const hidesAuthors = useContext( HidesAuthorsContext );
 		if ( ! hidesAuthors || props.isSelected || ! AUTHOR_BLOCKS.includes( props.name ) ) {
 			return <BlockListBlock { ...props } />;
 		}
 		const wrapperProps = { ...props.wrapperProps, style: { ...props.wrapperProps?.style, display: 'none' } };
 		return <BlockListBlock { ...props } wrapperProps={ wrapperProps } />;
-	};
-	return WithHiddenAuthors;
-};
+	},
+	'withHiddenAuthors'
+);
