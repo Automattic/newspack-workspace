@@ -120,6 +120,10 @@ class Subscription_Lists_Test extends WP_UnitTestCase {
 		Subscription_Lists::maybe_flush_cache_for_meta( 1, $list_id, Subscription_List::META_KEY );
 		$this->assertNull( $memo->getValue(), 'A list meta key on a list post must flush the memo.' );
 
+		$seed();
+		Subscription_Lists::maybe_flush_cache_for_meta( 1, $list_id, Subscription_List::CATEGORY_META );
+		$this->assertNull( $memo->getValue(), 'A category change on a list post must flush the memo.' );
+
 		// Leave the memo cleared for the next test.
 		Subscription_Lists::flush_cache();
 	}

@@ -3,6 +3,35 @@
 @use "../../../shared/sass/mixins";
 @use "../../../shared/sass/variables";
 
+@property --wpbnbd-fade-start {
+	syntax: "<length-percentage>";
+	inherits: false;
+	initial-value: 0;
+}
+
+@property --wpbnbd-fade-end {
+	syntax: "<length-percentage>";
+	inherits: false;
+	initial-value: 0;
+}
+
+@keyframes wpbnbd-tiers-fade {
+	0% {
+		--wpbnbd-fade-start: 0;
+		--wpbnbd-fade-end: min(32px, 10%);
+	}
+	8% {
+		--wpbnbd-fade-start: min(32px, 10%);
+	}
+	92% {
+		--wpbnbd-fade-end: min(32px, 10%);
+	}
+	100% {
+		--wpbnbd-fade-start: min(32px, 10%);
+		--wpbnbd-fade-end: 0;
+	}
+}
+
 .wpbnbd--tiers-based {
 	.wpbnbd {
 		&__button,
@@ -16,6 +45,8 @@
 			}
 		}
 		&__tiers {
+			container: wpbnbd-tiers / inline-size;
+
 			&__view {
 				&--hidden {
 					display: none;
@@ -40,24 +71,37 @@
 				&__dots {
 					display: none;
 				}
-				@media screen and ( max-width: 600px ) {
+				@container wpbnbd-tiers ( width <= 600px ) {
 					overflow-x: scroll;
 					scroll-snap-type: x mandatory;
 					scroll-padding: 10%;
+					scrollbar-width: none;
+					@supports ( animation-timeline: scroll() ) {
+						mask-image: linear-gradient(to right, transparent, #000 var(--wpbnbd-fade-start), #000 calc(100% - var(--wpbnbd-fade-end)), transparent);
+						animation: wpbnbd-tiers-fade linear both;
+						animation-timeline: scroll( self inline );
+						&:dir( rtl ) {
+							mask-image: linear-gradient(to left, transparent, #000 var(--wpbnbd-fade-start), #000 calc(100% - var(--wpbnbd-fade-end)), transparent);
+						}
+					}
 					&__dots {
 						display: flex;
 						justify-content: center;
 						margin-top: 1em;
 						list-style: none;
 						li {
+							box-sizing: content-box;
 							height: 8px;
-							width: 36px;
-							border-radius: 50px;
-							background: var(--newspack-ui-color-border, #{np-colors.$neutral-300});
-							margin: 0 5px;
+							width: 8px;
+							padding: 8px;
+							border-radius: 50%;
+							background: var(--newspack-ui-color-border-control, #{np-colors.$neutral-500});
+							background-clip: content-box;
+							cursor: pointer;
+							margin: 0;
 							transition: background-color motion.$duration-color motion.$ease-color;
 							&.is-active {
-								background: var(--newspack-ui-color-mark, var(--wp--preset--color--accent, #{np-colors.$neutral-900}));
+								background-color: var(--newspack-ui-color-mark, var(--wp--preset--color--accent, #{np-colors.$neutral-900}));
 							}
 						}
 					}
@@ -66,7 +110,7 @@
 			&__tier {
 				// Slider.
 				flex: 1;
-				@media screen and ( max-width: 600px ) {
+				@container wpbnbd-tiers ( width <= 600px ) {
 					width: 80%;
 					flex: 0 0 auto;
 				}

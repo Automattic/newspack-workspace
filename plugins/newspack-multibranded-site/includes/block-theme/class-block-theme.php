@@ -45,6 +45,7 @@ class Block_Theme {
 			return;
 		}
 		Colors::init();
+		Dark_Mode::init();
 		Layouts::init();
 		Editor_Notices::init();
 		Api::init();

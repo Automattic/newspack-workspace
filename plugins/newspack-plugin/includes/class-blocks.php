@@ -39,6 +39,7 @@ final class Blocks {
 		require_once NEWSPACK_ABSPATH . 'src/blocks/contribution-meter/index.php';
 		require_once NEWSPACK_ABSPATH . 'src/blocks/avatar/class-avatar-block.php';
 		require_once NEWSPACK_ABSPATH . 'src/blocks/byline/class-byline-block.php';
+		require_once NEWSPACK_ABSPATH . 'src/blocks/site-logo/class-site-logo-block.php';
 
 		if ( wp_is_block_theme() && class_exists( 'Newspack\Corrections' ) ) {
 			require_once NEWSPACK_ABSPATH . 'src/blocks/correction-box/class-correction-box-block.php';
@@ -53,6 +54,7 @@ final class Blocks {
 			require_once NEWSPACK_ABSPATH . 'src/blocks/overlay-menu/trigger/class-overlay-menu-trigger-block.php';
 			require_once NEWSPACK_ABSPATH . 'src/blocks/overlay-menu/panel/class-overlay-menu-panel-block.php';
 			require_once NEWSPACK_ABSPATH . 'src/blocks/overlay-search/class-overlay-search-block.php';
+			require_once NEWSPACK_ABSPATH . 'src/blocks/color-scheme-switch/class-color-scheme-switch-block.php';
 			require_once NEWSPACK_ABSPATH . 'src/blocks/comments-panel/class-comments-panel-block.php';
 			require_once NEWSPACK_ABSPATH . 'src/blocks/comments-panel/trigger/class-comments-panel-trigger-block.php';
 			require_once NEWSPACK_ABSPATH . 'src/blocks/comments-panel/content/class-comments-panel-content-block.php';
@@ -171,6 +173,10 @@ final class Blocks {
 			'recaptcha_url'                    => admin_url( 'admin.php?page=newspack-settings' ),
 			'is_block_theme'                   => wp_is_block_theme(),
 			'block_theme_inserter_blocks'      => self::BLOCK_THEME_INSERTER_BLOCKS,
+			'site_logo'                        => Blocks\Site_Logo\Site_Logo_Block::get_editor_data(),
+			'has_dark_mode'                    => Dark_Mode::is_supported(),
+			'is_dark_mode_enabled'             => Dark_Mode::is_enabled(),
+			'dark_mode_settings_url'           => \current_user_can( 'manage_options' ) ? admin_url( 'admin.php?page=newspack-settings#/theme-and-brand' ) : '',
 			'corrections_enabled'              => wp_is_block_theme() && class_exists( 'Newspack\Corrections' ),
 			'collections_enabled'              => Collections::is_module_active(),
 			'has_memberships'                  => Memberships::is_active(),

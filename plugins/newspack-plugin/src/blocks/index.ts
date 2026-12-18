@@ -26,10 +26,12 @@ import * as overlayMenu from './overlay-menu';
 import * as overlayMenuTrigger from './overlay-menu/trigger';
 import * as overlayMenuPanel from './overlay-menu/panel';
 import * as overlaySearch from './overlay-search';
+import * as colorSchemeSwitch from './color-scheme-switch';
 import * as commentsPanel from './comments-panel';
 import * as commentsPanelTrigger from './comments-panel/trigger';
 import * as commentsPanelContent from './comments-panel/content';
 import * as responsiveContainer from './responsive-container';
+import * as siteLogo from './site-logo';
 import * as responsiveContainerBreakpoint from './responsive-container/breakpoint';
 
 /**
@@ -37,6 +39,7 @@ import * as responsiveContainerBreakpoint from './responsive-container/breakpoin
  */
 import './core-image';
 import './core-post-date';
+import './site-logo/core-site-logo';
 
 /**
  * The shape of a block module as exported by each block directory: the
@@ -67,11 +70,13 @@ export const blocks: BlockModule[] = [
 	overlayMenuTrigger,
 	overlayMenuPanel,
 	overlaySearch,
+	colorSchemeSwitch,
 	commentsPanel,
 	commentsPanelTrigger,
 	commentsPanelContent,
 	responsiveContainer,
 	responsiveContainerBreakpoint,
+	siteLogo,
 ];
 
 const readerActivationBlocks = [ 'newspack/reader-registration', 'newspack/my-account-button' ];
@@ -94,6 +99,7 @@ const blockThemeBlocks = [
 	'newspack/responsive-container',
 	'newspack/responsive-container-breakpoint',
 ];
+const darkModeBlocks = [ 'newspack/color-scheme-switch' ];
 
 /**
  * Function to register an individual block.
@@ -124,8 +130,17 @@ const registerBlock = ( block: BlockModule ) => {
 	if ( contentGateBlocks.includes( name ) && ( ! newspack_blocks.has_memberships || ! newspack_blocks.is_content_gate_countdown_active ) ) {
 		return;
 	}
+	/** Do not register the Site Logo block where it has no use. */
+	if ( name === 'newspack/site-logo' && ! newspack_blocks.site_logo?.is_available ) {
+		return;
+	}
 	/** Do not register block theme blocks if not using a block theme. */
 	if ( blockThemeBlocks.includes( name ) && ! newspack_blocks.is_block_theme ) {
+		return;
+	}
+
+	/** Do not register dark mode blocks if the theme has no dark mode. */
+	if ( darkModeBlocks.includes( name ) && ! newspack_blocks.has_dark_mode ) {
 		return;
 	}
 

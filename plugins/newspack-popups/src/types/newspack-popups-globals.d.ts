@@ -51,6 +51,7 @@ interface NewspackPopupsArchivePageType {
 interface NewspackPopupsSizeOption {
 	value: string;
 	label: string;
+	block_theme_only?: boolean;
 }
 
 /** A public, REST-exposed custom post type, as returned by `get_post_types( [...], 'objects' )`. */
@@ -86,6 +87,8 @@ interface NewspackPopupsData {
 	/** Custom placement slug to label, always including the built-in `custom1`-`custom3`. */
 	custom_placements: Record< string, string >;
 	overlay_placements: string[];
+	/** Whether the active theme is a block theme. */
+	is_block_theme?: boolean;
 	popup_size_options: NewspackPopupsSizeOption[];
 	available_archive_page_types: NewspackPopupsArchivePageType[];
 	taxonomy: string;

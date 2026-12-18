@@ -26,6 +26,7 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			}
 		}
 		$this->registered_post_types = [];
+		$this->remove_added_uploads();
 		self::reset_dedup_globals();
 		wp_reset_postdata();
 		parent::tear_down();
@@ -272,7 +273,7 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
 	/**
 	 * The linked guest author lookup used by the author filter works without
-	 * newspack-blocks' authors controller.
+	 * the Author Profile block's authors controller in newspack-plugin.
 	 */
 	public function test_linked_guest_author_lookup() {
 		$method = new ReflectionMethod( \Newspack_Content_Blocks\Blocks::class, 'get_linked_guest_author' );
@@ -727,6 +728,109 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
 		self::assertStringContainsString( 'class="entry-date published" datetime="' . wp_date( DATE_W3C, $published ) . '"', $html, 'The card shows the publish date.' );
 		self::assertStringNotContainsString( 'updated-date', $html, 'The card has no updated date.' );
+	}
+
+	/**
+	 * The Content Loop and Carousel, which each render a post from their own template.
+	 *
+	 * @return array[] Block name.
+	 */
+	public function blocks_with_own_templates() {
+		return [
+			'Content Loop' => [ 'newspack-blocks/homepage-articles' ],
+			'Carousel'     => [ 'newspack-blocks/carousel' ],
+		];
+	}
+
+	/**
+	 * A post's sponsor logo and byline links are marked as paid links, so
+	 * search engines do not read them as editorial endorsements.
+	 *
+	 * @dataProvider blocks_with_own_templates
+	 *
+	 * @param string $block_name Block that shows the post.
+	 */
+	public function test_sponsor_links_are_marked_sponsored( $block_name ) {
+		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+
+		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = [
+			[
+				'sponsor_flag'   => 'Sponsored',
+				'sponsor_name'   => 'Example Sponsor',
+				'sponsor_url'    => 'https://example.com/sponsor',
+				'sponsor_byline' => 'Sponsored by',
+				'sponsor_id'     => 1001,
+				'sponsor_scope'  => 'native',
+				'sponsor_logo'   => [
+					'src'        => 'https://example.com/logo.png',
+					'img_width'  => 80,
+					'img_height' => 40,
+				],
+			],
+		];
+		try {
+			$block_html = render_block(
+				[
+					'blockName'    => $block_name,
+					'attrs'        => [
+						'specificMode'  => true,
+						'specificPosts' => [ $post_id ],
+					],
+					'innerBlocks'  => [],
+					'innerHTML'    => '',
+					'innerContent' => [],
+				]
+			);
+		} finally {
+			\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = null;
+		}
+
+		preg_match_all( '#<a\b[^>]*href="https://example\.com/sponsor"[^>]*>#', $block_html, $sponsor_anchors );
+		self::assertCount( 2, $sponsor_anchors[0], 'The block links the sponsor logo and the sponsor byline.' );
+		foreach ( $sponsor_anchors[0] as $anchor ) {
+			preg_match( '#\brel="([^"]*)"#', $anchor, $rel );
+			$rel_tokens = preg_split( '/\s+/', $rel[1] ?? '', -1, PREG_SPLIT_NO_EMPTY );
+			self::assertContains( 'sponsored', $rel_tokens, 'Each sponsor link is marked as a paid link.' );
+			self::assertContains( 'nofollow', $rel_tokens, 'Each sponsor link asks search engines not to follow it.' );
+		}
+	}
+
+	/**
+	 * Both blocks show the caption set on the post itself instead of the Media Library caption.
+	 *
+	 * @dataProvider blocks_with_own_templates
+	 *
+	 * @param string $block_name Block that shows the post.
+	 */
+	public function test_block_shows_post_featured_image_caption( $block_name ) {
+		$post_id  = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		$image_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg', $post_id );
+		wp_update_post(
+			[
+				'ID'           => $image_id,
+				'post_excerpt' => 'Library caption',
+			]
+		);
+		set_post_thumbnail( $post_id, $image_id );
+		update_post_meta( $post_id, 'newspack_post_featured_image_caption_enabled', true );
+		update_post_meta( $post_id, 'newspack_post_featured_image_caption', 'Caption for this story' );
+
+		$block_html = render_block(
+			[
+				'blockName'    => $block_name,
+				'attrs'        => [
+					'specificMode'  => true,
+					'specificPosts' => [ $post_id ],
+					'showCaption'   => true,
+				],
+				'innerBlocks'  => [],
+				'innerHTML'    => '',
+				'innerContent' => [],
+			]
+		);
+
+		self::assertStringContainsString( 'Caption for this story', $block_html );
+		self::assertStringNotContainsString( 'Library caption', $block_html );
 	}
 
 	/**

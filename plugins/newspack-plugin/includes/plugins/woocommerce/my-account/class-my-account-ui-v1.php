@@ -58,6 +58,7 @@ class My_Account_UI_V1 {
 		\add_action( 'woocommerce_account_content', [ __CLASS__, 'render_content_around_shortcode' ], 0 );
 		\add_action( 'newspack_subscription_header', [ __CLASS__, 'render_subscription_header' ] );
 		\add_filter( 'woocommerce_my_subscriptions_payment_method', [ __CLASS__, 'formatted_payment_method' ], 10, 2 );
+		\add_action( 'woocommerce_account_content', [ __CLASS__, 'render_page_back_link' ], -1 );
 		\add_action( 'woocommerce_account_content', [ __CLASS__, 'render_page_title' ], 1 );
 		\add_action( 'woocommerce_account_content', [ __CLASS__, 'print_urgent_notices' ], 2 );
 		\add_action( 'woocommerce_my_account_my_orders_column_order-status', [ __CLASS__, 'render_order_status_column' ] );
@@ -119,9 +120,10 @@ class My_Account_UI_V1 {
 			return;
 		}
 		$script_data = [
-			'myAccountUrl' => wc_get_account_endpoint_url( 'dashboard' ),
-			'donationsUrl' => wc_get_account_endpoint_url( My_Account_Donations::get_host_endpoint() ),
-			'labels'       => [
+			'myAccountUrl'     => wc_get_account_endpoint_url( 'dashboard' ),
+			'donationsUrl'     => wc_get_account_endpoint_url( My_Account_Donations::get_host_endpoint() ),
+			'paymentReturnUrl' => My_Account_Payment_Return::get_base_url(),
+			'labels'           => [
 				'resubscribe_title'           => __( 'Renew subscription', 'newspack-plugin' ),
 				'renewal_early_title'         => __( 'Renew subscription early', 'newspack-plugin' ),
 				'change_payment_method_title' => __( 'Change payment method', 'newspack-plugin' ),
@@ -132,7 +134,7 @@ class My_Account_UI_V1 {
 				'invite_link_disabled'        => __( 'Invite link disabled. You can create a new link any time.', 'newspack-plugin' ),
 				'group_name_updated'          => __( 'Name updated.', 'newspack-plugin' ),
 			],
-			'rest'         => [
+			'rest'             => [
 				'base_url'   => get_rest_url(),
 				'nonce'      => wp_create_nonce( 'wp_rest' ),
 				'namespaces' => [
@@ -561,13 +563,78 @@ class My_Account_UI_V1 {
 		}
 		$labels = [
 			My_Account_Donations::get_host_endpoint() => __( 'Back to donations', 'newspack-plugin' ),
-			'subscriptions'                           => My_Account_Donations::get_single_subscription( \get_current_user_id() ) ? __( 'Back to subscription', 'newspack-plugin' ) : __( 'Back to all subscriptions', 'newspack-plugin' ),
+			'subscriptions'                           => My_Account_Donations::get_single_subscription( \get_current_user_id() ) ? __( 'Back to subscription', 'newspack-plugin' ) : __( 'Back to subscriptions', 'newspack-plugin' ),
 			'orders'                                  => __( 'Back to orders', 'newspack-plugin' ),
 		];
 		return [
 			'url'   => \wc_get_account_endpoint_url( $section ),
 			'label' => $labels[ $section ],
 		];
+	}
+
+	/**
+	 * Where a page's back link goes: a single subscription, order or group page links back to
+	 * the list that holds it.
+	 *
+	 * @param string|null $endpoint The page's My Account endpoint. Defaults to the current one.
+	 * @param mixed       $value    The endpoint's value, such as a subscription ID. Defaults to the current one.
+	 * @return array{url: string, label: string}|null
+	 */
+	public static function get_page_back_link( ?string $endpoint = null, mixed $value = null ): ?array {
+		if ( null === $endpoint ) {
+			if ( ! function_exists( 'WC' ) || ! \WC()->query ) {
+				return null;
+			}
+			$endpoint = (string) \WC()->query->get_current_endpoint();
+			$value    = \get_query_var( $endpoint );
+		}
+		$id = \absint( $value );
+		if ( 'view-subscription' === $endpoint && function_exists( 'wcs_get_subscription' ) ) {
+			$subscription = \wcs_get_subscription( $id );
+			if ( ! $subscription || ! \current_user_can( 'view_order', $subscription->get_id() ) || ! WooCommerce_Subscriptions::get_subscription_product_id( $subscription ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-subscription endpoint.
+				return null;
+			}
+			if ( 'subscriptions' === My_Account_Donations::get_section( $subscription ) && My_Account_Donations::get_single_subscription( \get_current_user_id() ) ) {
+				return null;
+			}
+			return self::get_back_link( $subscription );
+		}
+		if ( 'view-order' === $endpoint ) {
+			$order = $id ? \wc_get_order( $id ) : false;
+			return $order && \current_user_can( 'view_order', $id ) ? self::get_back_link( $order ) : null; // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-order endpoint.
+		}
+		if ( Group_Subscription_MyAccount::GROUP_ENDPOINT === $endpoint ) {
+			$subscription = WooCommerce_Subscriptions::sanitize_subscription( $id );
+			$user_id      = \get_current_user_id();
+			if ( ! $subscription || ! Group_Subscription::user_is_manager( $user_id, $subscription ) || count( Group_Subscription::get_managed_subscriptions_for_user( $user_id ) ) < 2 ) {
+				return null;
+			}
+			return [
+				'url'   => \wc_get_endpoint_url( Group_Subscription_MyAccount::GROUP_ENDPOINT, '', \wc_get_page_permalink( 'myaccount' ) ),
+				'label' => sprintf(
+					/* translators: %s: lowercase plural group label (e.g. "groups", "teams"). */
+					__( 'Back to %s', 'newspack-plugin' ),
+					Group_Subscription::get_label_lower( 'plural' )
+				),
+			];
+		}
+		return null;
+	}
+
+	/**
+	 * Print the current page's back link first in the content, above any alert, notice or title.
+	 */
+	public static function render_page_back_link(): void {
+		$back_link = self::get_page_back_link();
+		if ( empty( $back_link['url'] ) || empty( $back_link['label'] ) ) {
+			return;
+		}
+		?>
+		<a href="<?php echo \esc_url( $back_link['url'] ); ?>" class="newspack-ui__link newspack-my-account__back-link">
+			<?php Newspack_UI_Icons::print_svg( 'chevronLeft' ); ?>
+			<?php echo \esc_html( $back_link['label'] ); ?>
+		</a>
+		<?php
 	}
 
 	/**
@@ -912,6 +979,33 @@ class My_Account_UI_V1 {
 	}
 
 	/**
+	 * What cancelling a subscription does to access once it ends. A group's owner learns
+	 * that everyone they share it with loses access with them.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @return string Unescaped text.
+	 */
+	public static function get_cancel_access_sentence( \WC_Subscription $subscription ): string {
+		$is_owner = \get_current_user_id() === (int) $subscription->get_user_id();
+		$others   = $is_owner && Group_Subscription::is_group_subscription( $subscription ) ? Group_Subscription::get_member_count( $subscription ) - 1 : 0;
+		if ( $others < 1 ) {
+			return __( 'After that, your access ends unless you renew.', 'newspack-plugin' );
+		}
+		$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
+		return sprintf(
+			/* translators: 1: number of other people in the group, 2: group name */
+			_n(
+				'After that, you and the %1$s other member of %2$s lose access unless you renew.',
+				'After that, you and the %1$s other members of %2$s lose access unless you renew.',
+				$others,
+				'newspack-plugin'
+			),
+			number_format_i18n( $others ),
+			(string) $settings['name']
+		);
+	}
+
+	/**
 	 * Confirmation modal to cancel a subscription.
 	 * Rendered when viewing a single subscription page.
 	 *
@@ -991,7 +1085,7 @@ class My_Account_UI_V1 {
 				?>
 			</p>
 			<p class="newspack-ui__color-text-gray">
-				<?php esc_html_e( 'After that, your access ends unless you renew.', 'newspack-plugin' ); ?>
+				<?php echo esc_html( self::get_cancel_access_sentence( $subscription ) ); ?>
 			</p>
 				<?php
 			endif;

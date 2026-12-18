@@ -38,3 +38,26 @@ describe( 'getCheckoutRedirectUrl', () => {
 		expect( getCheckoutRedirectUrl( {}, 'pay_order' ) ).toBeNull();
 	} );
 } );
+
+describe( 'getCheckoutRedirectUrl when My Account handles the return', () => {
+	const RETURN_URL = 'https://example.test/my-account/';
+
+	beforeEach( () => {
+		global.newspackMyAccountV1.paymentReturnUrl = RETURN_URL;
+	} );
+
+	it( 'returns every payment toward a donation or subscription through My Account', () => {
+		[ 'resubscribe', 'renewal_early', 'donation_renewal', 'subscription_renewal', 'pay_order' ].forEach( actionType => {
+			expect( getCheckoutRedirectUrl( { order_id: 80, product_type: 'donation' }, actionType ) ).toBe(
+				`${ RETURN_URL }?newspack_payment_return=80`
+			);
+		} );
+	} );
+
+	it( 'keeps the previous destination for a checkout that pays for nothing the reader already has', () => {
+		expect( getCheckoutRedirectUrl( { order_id: 81, product_type: 'donation' }, 'order_again' ) ).toBe( DONATIONS_URL );
+		expect( getCheckoutRedirectUrl( { order_id: 82, product_type: 'subscription', subscription_ids: [ 83 ] }, 'change_payment_method' ) ).toBe(
+			`${ MY_ACCOUNT_URL }/view-subscription/83`
+		);
+	} );
+} );

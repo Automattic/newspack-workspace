@@ -13,7 +13,7 @@
  */
 
 interface Window {
-	/** Shared AuthorContext published by newspack-blocks (author-profile block). */
+	/** Shared AuthorContext published by the Author Profile block. */
 	NewspackAuthorContext?: import( 'react' ).Context< Record< string, unknown > | null >;
 }
 

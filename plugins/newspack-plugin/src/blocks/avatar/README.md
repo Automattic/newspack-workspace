@@ -50,7 +50,7 @@ The block theme includes two post-meta patterns that use this block:
 ```html
 <!-- wp:newspack/avatar {"size":48,"linkToAuthorArchive":true,"className":"is-style-overlapped"} /-->
 ```
-Used by post header Style 1, which is the default for most single post templates (`single.html`, `large-image.html`, `wide-image.html`, `full-width-image.html`, `50-50-image.html`).
+Used by post header Style 1, which is the default for most single post templates (`single.html`, `wide-image.html`, `full-width-image.html`, `50-50-image.html`).
 
 **Avatar, Byline, and Date on the same line** (24px avatar, compact horizontal layout):
 ```html

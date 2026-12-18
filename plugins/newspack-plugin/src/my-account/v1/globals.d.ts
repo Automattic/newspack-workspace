@@ -8,6 +8,8 @@
 declare const newspackMyAccountV1: {
 	myAccountUrl: string;
 	donationsUrl: string;
+	/** Empty when My Account doesn't handle the return after a payment. */
+	paymentReturnUrl: string;
 	labels: {
 		resubscribe_title: string;
 		renewal_early_title: string;
@@ -37,7 +39,7 @@ declare const newspackUI: Window[ 'newspackUI' ];
 
 /**
  * Order details dispatched with the `checkout_completed` activity by the
- * newspack-blocks modal checkout and passed to `onCheckoutComplete` callbacks.
+ * modal checkout and passed to `onCheckoutComplete` callbacks.
  * Only the members consumed by these scripts are declared; the payload is
  * assembled server-side, hence all members optional.
  */

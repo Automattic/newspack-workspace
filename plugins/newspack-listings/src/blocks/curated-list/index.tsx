@@ -23,8 +23,7 @@ export const registerCuratedListBlock = () => {
 	// match `BlockEditProps<that inferred shape>` - wrap `CuratedListEditor`
 	// (itself `ComponentType<Record<string, unknown>>`, see its cast in
 	// `./edit`) so the boundary-facing component matches it, narrowing back to
-	// `CuratedListAttributes` only where `CuratedListEditor` needs it. Matches
-	// the pattern used for `IframeEdit` in newspack-blocks' `blocks/iframe/index.tsx`.
+	// `CuratedListAttributes` only where `CuratedListEditor` needs it.
 	const edit: ComponentType< BlockEditProps< Record< string, unknown > > > = ( { attributes: editAttributes, setAttributes, ...rest } ) => (
 		<CuratedListEditor attributes={ editAttributes as CuratedListAttributes } setAttributes={ setAttributes } { ...rest } />
 	);

@@ -18,9 +18,9 @@ import { NEWSPACK, NRH, OTHER } from '../../constants';
 const PAYMENT_WIZARD_SLUG = 'newspack-audience/payment';
 
 export const PLATFORM_PLUGINS = {
-	[ NEWSPACK ]: [ 'woocommerce', 'woocommerce-subscriptions', 'newspack-blocks' ],
-	[ NRH ]: [ 'newspack-blocks' ],
-	[ OTHER ]: [ 'newspack-blocks' ],
+	[ NEWSPACK ]: [ 'woocommerce', 'woocommerce-subscriptions' ],
+	[ NRH ]: [],
+	[ OTHER ]: [],
 };
 
 export const OPTIONS = [
@@ -96,14 +96,14 @@ const PlatformSelection = ( {
 				return;
 			}
 			// Selecting a platform enables Audience Management when it isn't already on.
-			if ( ! config?.enabled ) {
-				saveConfig( { enabled: true } );
-			}
+			const enabling = config?.enabled ? Promise.resolve() : saveConfig( { enabled: true } );
 			if ( PLATFORM_PLUGINS[ value ].length ) {
 				setInstalling( value );
-			} else {
-				onComplete();
+				return;
 			}
+			// onComplete() refetches the config, so wait for the save or the refetch can
+			// return the old, disabled state.
+			enabling.then( () => onComplete() );
 		} );
 	};
 

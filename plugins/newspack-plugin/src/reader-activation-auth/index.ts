@@ -2,9 +2,9 @@
 /**
  * Internal dependencies
  */
-import { SIGN_IN_MODAL_HASHES, getModalContainer, openAuthModal } from './auth-modal';
+import { SIGN_IN_MODAL_HASHES, VERIFY_MODAL_HASH, getModalContainer, openAuthModal } from './auth-modal';
+import { openAccountVerification } from './account-verification';
 import { openVerificationModal as openVerificationModalImpl } from './verification-modal';
-import { getAccountDrawer, initAccountDrawer } from './account-drawer';
 
 import { domReady } from '../utils';
 
@@ -39,6 +39,13 @@ window.newspackRAS.push( readerActivation => {
 			}
 
 			const currentHash = window.location.hash.replace( '#', '' );
+			if ( VERIFY_MODAL_HASH === currentHash ) {
+				if ( ev ) {
+					ev.preventDefault();
+				}
+				openAccountVerification( readerActivation as Parameters< typeof openAccountVerification >[ 0 ] );
+				return;
+			}
 			// Both #signin_modal and #register_modal open the unified form. The form decides
 			// signin vs register server-side based on whether the submitted email already
 			// belongs to an account, so the two hashes are functionally equivalent here.
@@ -60,10 +67,6 @@ window.newspackRAS.push( readerActivation => {
 		 * @param {Event} ev Click event.
 		 */
 		function handleAccountLinkClick( ev: Event ) {
-			// A signed-in reader's account links open the My Account drawer, or follow the link.
-			if ( getAccountDrawer() ) {
-				return;
-			}
 			ev.preventDefault();
 			const modalTrigger = ev.target as HTMLElement;
 			let callback: ( () => void ) | undefined;
@@ -108,7 +111,6 @@ window.newspackRAS.push( readerActivation => {
 			triggerLinks.forEach( link => {
 				link.addEventListener( 'click', handleAccountLinkClick );
 			} );
-			initAccountDrawer( newspack_ras_config.account_url as string );
 		}
 		initializeTriggerLinks();
 		/** Re-initialize links in case the navigation DOM was modified by a third-party. */

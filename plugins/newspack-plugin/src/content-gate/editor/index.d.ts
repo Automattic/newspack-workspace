@@ -94,6 +94,7 @@ type MembershipsGateConfig = {
 // Localized by the gate-layout editor bundle (editor.tsx and preview.tsx).
 declare const newspack_content_gate: {
 	has_campaigns: boolean;
+	is_block_theme?: boolean;
 	preview?: {
 		preview_post: string;
 		query_param: string;

@@ -46,7 +46,7 @@ const appendSubtitleToTitleDOMElement = (
 			style.id = SUBTITLE_STYLE_ID;
 			style.innerHTML = `
                 #${ SUBTITLE_ID } {
-                    max-width: calc(var(--wp--style--global--content-size, 632px) + var(--wp--preset--spacing--30)* 2);
+                    max-width: calc(var(--wp--style--global--content-size, 800px) + var(--wp--preset--spacing--30)* 2);
                     margin-left: auto;
                     margin-right: auto;
                     margin-bottom: 2em;

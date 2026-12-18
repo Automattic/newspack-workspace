@@ -924,7 +924,7 @@
 
 		// Privacy Policy
 		.woocommerce-privacy-policy-text {
-			color: var(--newspack-ui-color-text-subtle, np-colors.$neutral-600);
+			color: var(--newspack-ui-color-text-muted, np-colors.$neutral-700);
 		}
 
 		.woocommerce-terms-and-conditions {
@@ -1129,6 +1129,43 @@
 	text-wrap: balance;
 
 	h2[tabindex="-1"]:focus {
+		outline: none;
+	}
+}
+
+.woocommerce-order.newspack-group-setup-open {
+	> .modal-checkout-thankyou,
+	> form {
+		display: none;
+	}
+}
+
+.newspack-group-setup {
+	text-align: start;
+
+	&[hidden] {
+		display: none;
+	}
+
+	.hidden,
+	[hidden] {
+		display: none;
+	}
+
+	&__actions > .newspack-ui__button {
+		width: 100%;
+	}
+
+	&__step input[type="text"],
+	&__step textarea {
+		width: 100%;
+	}
+
+	&__step input[type="text"].hidden {
+		display: none;
+	}
+
+	&__step h3:focus {
 		outline: none;
 	}
 }
