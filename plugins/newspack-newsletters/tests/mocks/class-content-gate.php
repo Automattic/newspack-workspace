@@ -15,9 +15,9 @@ if ( ! class_exists( '\Newspack\Content_Gate' ) ) {
 	/**
 	 * Stands in for the gate's three asset getters.
 	 *
-	 * Each returns a marker instead of real tags. What the tags hold is pinned on
-	 * the other side of the boundary, in newspack-plugin's Test_Gate_Asset_Tags;
-	 * what this stand-in is here for is where each one lands in the document.
+	 * Each returns a marker. What the real tags hold is pinned on the other side of
+	 * the boundary, in newspack-plugin's Test_Gate_Asset_Tags; what this stand-in is
+	 * here for is where each one lands in the document.
 	 */
 	class Content_Gate {
 		/**
