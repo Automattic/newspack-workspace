@@ -494,4 +494,65 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$this->assertNotContains( 'example/not-registered', $allowed );
 		$this->assertSame( array_values( $allowed ), $allowed );
 	}
+
+	/**
+	 * A section heading can sit in the loop beside the item template.
+	 */
+	public function test_parent_allows_a_section_heading() {
+		$block_type = WP_Block_Type_Registry::get_instance()->get_registered( Content_Loop::PARENT_BLOCK );
+
+		$this->assertContains( 'core/heading', $block_type->allowed_blocks );
+		$this->assertContains( Content_Loop::ITEM_BLOCK, $block_type->allowed_blocks );
+	}
+
+	/**
+	 * The heading prints once, above the posts, not once per post or among them.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_section_heading_renders_once_above_the_posts() {
+		self::enable_v2();
+		self::create_posts( 3 );
+		self::set_current_page( '' );
+
+		$output = do_blocks(
+			'<!-- wp:newspack-blocks/content-loop -->'
+			. '<!-- wp:heading --><h2 class="wp-block-heading">Latest stories</h2><!-- /wp:heading -->'
+			. '<!-- wp:newspack-blocks/content-loop-item --><!-- wp:post-title /--><!-- /wp:newspack-blocks/content-loop-item -->'
+			. '<!-- /wp:newspack-blocks/content-loop -->'
+		);
+
+		$this->assertSame( 1, substr_count( $output, 'Latest stories' ) );
+		$this->assertCount( 3, self::rendered_post_ids( $output ) );
+		$this->assertLessThan( strpos( $output, 'data-posts' ), strpos( $output, 'Latest stories' ) );
+	}
+
+	/**
+	 * The first image of the first loop on the page loads first: high fetch
+	 * priority and no lazy loading. No other loop image claims high priority.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_first_image_of_first_loop_is_prioritized() {
+		self::enable_v2();
+		$post_ids = self::create_posts( 4 );
+		$image_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		foreach ( $post_ids as $post_id ) {
+			set_post_thumbnail( $post_id, $image_id );
+		}
+		self::set_current_page( '' );
+
+		$loop   = self::loop_markup( '<!-- wp:post-featured-image /--><!-- wp:post-title /-->', [ 'postsToShow' => 2 ] );
+		$output = do_blocks( $loop . $loop );
+
+		preg_match_all( '/<img[^>]*>/', $output, $images );
+		$this->assertCount( 4, $images[0] );
+		$this->assertStringContainsString( 'fetchpriority="high"', $images[0][0] );
+		$this->assertStringNotContainsString( 'loading="lazy"', $images[0][0] );
+		foreach ( array_slice( $images[0], 1 ) as $image ) {
+			$this->assertStringNotContainsString( 'fetchpriority="high"', $image );
+		}
+	}
 }

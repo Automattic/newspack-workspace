@@ -41,6 +41,14 @@ final class Content_Loop {
 	];
 
 	/**
+	 * Whether a v2 block with posts has rendered in this request. The first one
+	 * gets its first image loaded with high priority.
+	 *
+	 * @var bool
+	 */
+	private static $has_rendered_posts = false;
+
+	/**
 	 * Add hooks.
 	 */
 	public static function init() {
@@ -265,11 +273,30 @@ final class Content_Loop {
 			update_post_thumbnail_cache( $query );
 		}
 
-		$context = array_merge( $block->context, [ self::LOOP_POST_IDS_CONTEXT => $post_ids ] );
-		$items   = '';
-		foreach ( $inner_blocks as $inner_block ) {
-			$items .= ( new \WP_Block( $inner_block, $context ) )->render();
+		$prioritize_image = ! self::$has_rendered_posts && wp_high_priority_element_flag();
+		self::$has_rendered_posts = true;
+		if ( $prioritize_image ) {
+			add_filter( 'wp_get_attachment_image_attributes', [ __CLASS__, 'prioritize_image' ], 20 );
 		}
+
+		$context = array_merge( $block->context, [ self::LOOP_POST_IDS_CONTEXT => $post_ids ] );
+		$before  = '';
+		$items   = '';
+		$after   = '';
+		$is_item = false;
+		foreach ( $inner_blocks as $inner_block ) {
+			$html = ( new \WP_Block( $inner_block, $context ) )->render();
+			if ( self::ITEM_BLOCK === $inner_block['blockName'] ) {
+				$items  .= $html;
+				$is_item = true;
+			} elseif ( ! $is_item ) {
+				$before .= $html;
+			} else {
+				$after .= $html;
+			}
+		}
+
+		remove_filter( 'wp_get_attachment_image_attributes', [ __CLASS__, 'prioritize_image' ], 20 );
 
 		$next_url = self::get_load_more_url( $attributes, $query, $query_args, $paging );
 		$button   = '';
@@ -285,12 +312,32 @@ final class Content_Loop {
 		}
 
 		return sprintf(
-			'<div %1$s><div data-posts data-current-post-id="%2$d">%3$s</div>%4$s</div>',
+			'<div %1$s>%2$s<div data-posts data-current-post-id="%3$d">%4$s</div>%5$s%6$s</div>',
 			get_block_wrapper_attributes( $button ? [ 'class' => 'has-more-button' ] : [] ),
+			$before,
 			is_singular() ? get_the_ID() : 0,
 			$items,
+			$after,
 			$button
 		);
+	}
+
+	/**
+	 * Load an image first: high fetch priority, no lazy loading. Used once, on
+	 * the first image of the first v2 block, which is likely the page's lead.
+	 *
+	 * @param array $attr Image attributes.
+	 * @return array
+	 */
+	public static function prioritize_image( $attr ) {
+		remove_filter( 'wp_get_attachment_image_attributes', [ __CLASS__, 'prioritize_image' ], 20 );
+		unset( $attr['loading'] );
+		$attr['fetchpriority'] = 'high';
+		if ( isset( $attr['sizes'] ) && is_string( $attr['sizes'] ) ) {
+			$attr['sizes'] = preg_replace( '/^\s*auto\s*,\s*/i', '', $attr['sizes'] );
+		}
+		wp_high_priority_element_flag( false );
+		return $attr;
 	}
 
 	/**
