@@ -1726,12 +1726,25 @@ final class Reader_Activation {
 		ob_start();
 		?>
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-ui__spacing-bottom--4">
-			<p class="newspack-ui__auth-lead newspack-ui__color-text-gray">
+			<p id="newspack-reader-verification-lead" class="newspack-ui__auth-lead newspack-ui__color-text-gray" data-verification-lead>
 				<?php
 				printf(
 					// translators: %s is the user's email address.
 					esc_html__( 'We\'ll send a verification code to %s.', 'newspack-plugin' ),
 					'<strong class="email-address">' . esc_html( $email ) . '</strong>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				);
+				?>
+			</p>
+			<?php // Shown by the email-first sign-in form when the email it was given has just become a new account. ?>
+			<p id="newspack-reader-verification-new-account-note" class="newspack-ui__font--xs newspack-ui__color-text-gray" data-new-account-note hidden>
+				<?php
+				echo wp_kses(
+					sprintf(
+						// translators: %s is "This is a new account.", in bold.
+						__( '%s If you already subscribe with a different email, check your inbox for our emails and sign in with that address instead.', 'newspack-plugin' ),
+						'<strong>' . esc_html__( 'This is a new account.', 'newspack-plugin' ) . '</strong>'
+					),
+					[ 'strong' => [] ]
 				);
 				?>
 			</p>
