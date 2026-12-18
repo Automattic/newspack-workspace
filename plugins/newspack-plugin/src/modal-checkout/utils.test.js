@@ -671,6 +671,11 @@ describe( 'isRecurringCheckout', () => {
 		expect( isRecurringCheckout() ).toBe( false );
 	} );
 
+	it( 'reads a subscription plan from its plan field, whatever the option', () => {
+		expect( isRecurringCheckout( { product_id: '11', convert_to_sub_10: '1_month' } ) ).toBe( true );
+		expect( isRecurringCheckout( { product_id: '11', convert_to_sub_10: '0' }, '11' ) ).toBe( false );
+	} );
+
 	it( 'reads a plan picker submission by the chosen option', () => {
 		expect( isRecurringCheckout( { product_id: '11' }, '11,12' ) ).toBe( true );
 		expect( isRecurringCheckout( { product_id: '13' }, '11,12' ) ).toBe( false );

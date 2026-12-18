@@ -579,7 +579,10 @@ export function getCheckoutData( element: HTMLElement | string | null | undefine
  * carries the billing period of the product, or of its preset variation, as
  * `recurrence`, which is "once" for a one-time product. A plan picker posts only the
  * chosen option's ID and no `recurrence`, so for a picker form the caller passes the
- * IDs of the options that recur, taken from the product the picker belongs to.
+ * IDs of the options that recur, taken from the product the picker belongs to. A
+ * product sold on subscription plans posts the chosen plan as `convert_to_sub_<id>`
+ * (`0` for buying it once), and the same option can be sold both ways, so the plan
+ * field decides.
  *
  * @param {Object} checkoutData      Submitted checkout fields.
  * @param {string} recurringChildIds Comma-separated IDs of a picker's recurring options.
@@ -592,6 +595,10 @@ export function isRecurringCheckout( checkoutData: CheckoutData = {}, recurringC
 	}
 	if ( checkoutData?.recurrence ) {
 		return 'once' !== checkoutData.recurrence;
+	}
+	const planField = Object.keys( checkoutData || {} ).find( key => key.startsWith( 'convert_to_sub_' ) );
+	if ( planField ) {
+		return !! checkoutData[ planField ] && '0' !== checkoutData[ planField ];
 	}
 	return !! recurringChildIds && !! checkoutData?.product_id && recurringChildIds.split( ',' ).includes( String( checkoutData.product_id ) );
 }
