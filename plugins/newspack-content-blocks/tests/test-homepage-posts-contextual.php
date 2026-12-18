@@ -946,4 +946,35 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 		$request->set_query_params( $params );
 		$this->assertSame( array_slice( $posts, 8, 2 ), rest_do_request( $request )->get_data()['ids'] );
 	}
+
+	/**
+	 * Load More continues a contextual block from how many posts it shows, so it
+	 * sends only the IDs other blocks show.
+	 */
+	public function test_articles_endpoint_continues_contextual_block_from_its_shown_count() {
+		$category_id = self::factory()->category->create();
+		$posts       = $this->create_posts_in_category( 12, $category_id );
+		wp_set_current_user( 0 );
+
+		// Page 2 of an archive with two 2-post blocks: the first shows posts 4 and 5, this
+		// one posts 6 and 7, and a block elsewhere shows post 0 from page 1.
+		$request = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_query_params(
+			[
+				'contextualMode'   => 1,
+				'postsToShow'      => 2,
+				'moreButton'       => 1,
+				'contextualOffset' => 4,
+				'contextualQuery'  => [
+					'taxonomy' => 'category',
+					'terms'    => [ $category_id ],
+				],
+				'exclude_ids'      => implode( ',', [ $posts[0], $posts[4], $posts[5] ] ),
+				'shown_count'      => 2,
+				'last_shown_id'    => $posts[7],
+			]
+		);
+
+		$this->assertSame( array_slice( $posts, 8, 2 ), rest_do_request( $request )->get_data()['ids'] );
+	}
 }

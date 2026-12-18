@@ -1091,6 +1091,113 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * Create published posts in a new category, one hour apart.
+	 *
+	 * @param int $count Number of posts.
+	 * @return array{0: int, 1: int[]} Category ID and post IDs, newest first.
+	 */
+	private function create_dated_posts_in_new_category( $count ) {
+		$category_id = self::factory()->category->create();
+		$post_ids    = [];
+		for ( $i = 0; $i < $count; $i++ ) {
+			$post_ids[] = self::factory()->post->create(
+				[
+					'post_status'   => 'publish',
+					'post_category' => [ $category_id ],
+					'post_date'     => gmdate( 'Y-m-d H:i:s', strtotime( '2026-01-01' ) + $i * HOUR_IN_SECONDS ),
+				]
+			);
+		}
+		return [ $category_id, array_reverse( $post_ids ) ];
+	}
+
+	/**
+	 * Request the next Load More page the way the block's script does: the next URL's
+	 * params, the IDs other blocks show, and how many posts this block shows.
+	 *
+	 * @param array $params         Params of the next URL.
+	 * @param int[] $other_ids      IDs of posts shown outside the block.
+	 * @param int[] $block_post_ids IDs of the posts the block shows, in order.
+	 * @return array Response data.
+	 */
+	private static function request_next_page( $params, $other_ids, $block_post_ids ) {
+		$request = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_query_params(
+			array_merge(
+				$params,
+				[
+					'exclude_ids'   => implode( ',', $other_ids ),
+					'shown_count'   => count( $block_post_ids ),
+					'last_shown_id' => (int) end( $block_post_ids ),
+				]
+			)
+		);
+		$response = rest_do_request( $request );
+		self::assertSame( 200, $response->get_status(), wp_json_encode( $response->get_data() ) );
+		return $response->get_data();
+	}
+
+	/**
+	 * Load More continues from how many posts the block shows, so the IDs it sends are
+	 * only those other blocks show, and stay the same however many pages load.
+	 */
+	public function test_load_more_continues_without_resending_the_blocks_own_posts() {
+		[ $category_id, $post_ids ] = $this->create_dated_posts_in_new_category( 11 );
+		wp_set_current_user( 0 );
+
+		// A block above shows the newest post, so this block starts at the second.
+		$other_ids  = [ $post_ids[0] ];
+		$shown      = array_slice( $post_ids, 1, 3 );
+		$next_keys  = [];
+		$params     = [
+			'postsToShow' => 3,
+			'moreButton'  => 1,
+			'categories'  => [ $category_id ],
+			'page'        => 2,
+		];
+		for ( $i = 0; $i < 10; $i++ ) {
+			$data  = self::request_next_page( $params, $other_ids, $shown );
+			$shown = array_merge( $shown, $data['ids'] );
+			if ( empty( $data['next'] ) ) {
+				break;
+			}
+			wp_parse_str( (string) wp_parse_url( $data['next'], PHP_URL_QUERY ), $params );
+			$next_keys = array_merge( $next_keys, array_keys( $params ) );
+		}
+
+		self::assertSame( array_slice( $post_ids, 1 ), $shown, 'Each page continues after the last, and the post shown above never repeats.' );
+		self::assertNotContains( 'shown_count', $next_keys, 'The next URL leaves the count to the script.' );
+	}
+
+	/**
+	 * A post published while a reader pages through doesn't make Load More repeat a post.
+	 */
+	public function test_load_more_does_not_repeat_a_post_after_a_new_one_is_published() {
+		[ $category_id, $post_ids ] = $this->create_dated_posts_in_new_category( 9 );
+		wp_set_current_user( 0 );
+
+		self::factory()->post->create(
+			[
+				'post_status'   => 'publish',
+				'post_category' => [ $category_id ],
+				'post_date'     => '2026-06-01 00:00:00',
+			]
+		);
+		$data = self::request_next_page(
+			[
+				'postsToShow' => 3,
+				'moreButton'  => 1,
+				'categories'  => [ $category_id ],
+				'page'        => 2,
+			],
+			[],
+			array_slice( $post_ids, 0, 3 )
+		);
+
+		self::assertSame( array_slice( $post_ids, 3, 3 ), $data['ids'] );
+	}
+
+	/**
 	 * The editor posts payload never carries an unsafe URL scheme.
 	 *
 	 * post_link resolves from the newspack_sponsor_url / newspack_supporter_url

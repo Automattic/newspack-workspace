@@ -19,6 +19,12 @@ defined( 'ABSPATH' ) || exit;
 class Articles_Controller extends \WP_REST_Controller {
 
 	/**
+	 * How far either side of where Load More expects to continue it looks for the
+	 * last post a block shows.
+	 */
+	const CONTINUATION_WINDOW = 20;
+
+	/**
 	 * Register the routes on `rest_api_init`.
 	 */
 	public static function init() {
@@ -60,7 +66,19 @@ class Articles_Controller extends \WP_REST_Controller {
 				[
 					'methods'             => \WP_REST_Server::READABLE,
 					'callback'            => [ $this, 'get_items' ],
-					'args'                => $this->get_attribute_schema(),
+					'args'                => array_merge(
+						$this->get_attribute_schema(),
+						[
+							'shown_count'   => [
+								'type'    => 'integer',
+								'minimum' => 0,
+							],
+							'last_shown_id' => [
+								'type'    => 'integer',
+								'minimum' => 0,
+							],
+						]
+					),
 					'permission_callback' => '__return_true',
 				],
 			]
@@ -219,9 +237,25 @@ class Articles_Controller extends \WP_REST_Controller {
 
 		$is_contextual = Contextual_Query::is_contextual( $attributes );
 		$offset        = $is_contextual ? absint( $attributes['contextualOffset'] ?? 0 ) : 0;
+		$shown_count   = $deduplicate ? $request->get_param( 'shown_count' ) : null;
+		$uses_offset   = $is_contextual || null !== $shown_count;
 
-		// If using exclude_ids, don't worry about pagination. Just get the next postsToShow number of results without the excluded posts. Otherwise, use standard WP pagination.
-		if ( ! empty( $exclude_ids ) ) {
+		if ( null !== $shown_count ) {
+			// The script sends only posts shown outside the block, and how many the block
+			// shows, so the request stays the same size however many pages load.
+			$exclude_ids = array_map( 'intval', $exclude_ids );
+			if ( $is_contextual && $offset > 0 && ! empty( $exclude_ids ) ) {
+				$offset -= self::count_shown_before_offset( $article_query_args, $offset, $exclude_ids );
+			}
+			$query  = array_merge(
+				$article_query_args,
+				[
+					'post__not_in' => array_values( array_unique( array_merge( $article_query_args['post__not_in'] ?? [], $exclude_ids ) ) ), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+				]
+			);
+			$offset = self::find_continuation( $query, $offset + absint( $shown_count ), absint( $request->get_param( 'last_shown_id' ) ) );
+		} elseif ( ! empty( $exclude_ids ) ) {
+			// If using exclude_ids, don't worry about pagination. Just get the next postsToShow number of results without the excluded posts. Otherwise, use standard WP pagination.
 			$exclude_ids = array_map( 'intval', $exclude_ids );
 			if ( $is_contextual && $offset > 0 ) {
 				$offset -= self::count_shown_before_offset( $article_query_args, $offset, $exclude_ids );
@@ -243,7 +277,7 @@ class Articles_Controller extends \WP_REST_Controller {
 				]
 			);
 		}
-		if ( $is_contextual ) {
+		if ( $uses_offset ) {
 			$query['offset']        = $offset;
 			$query['no_found_rows'] = false;
 		}
@@ -276,7 +310,7 @@ class Articles_Controller extends \WP_REST_Controller {
 
 		// Provide next URL if posts remain after this response. With exclude_ids the query holds only
 		// unseen posts, so a second page means more remain; otherwise this response is page $page.
-		if ( $is_contextual ) {
+		if ( $uses_offset ) {
 			$show_next_button = $article_query->found_posts > $offset + $article_query->post_count;
 		} else {
 			$show_next_button = ! empty( $exclude_ids ) ? $article_query->max_num_pages > 1 : $article_query->max_num_pages > $page;
@@ -292,6 +326,8 @@ class Articles_Controller extends \WP_REST_Controller {
 					),
 					[
 						'exclude_ids'     => false,
+						'shown_count'     => false,
+						'last_shown_id'   => false,
 						'page'            => $next_page,
 						'contextualQuery' => $is_contextual && ! empty( $attributes['contextualQuery'] ) ? map_deep( $attributes['contextualQuery'], 'rawurlencode' ) : false,
 					]
@@ -360,6 +396,39 @@ class Articles_Controller extends \WP_REST_Controller {
 			return 0;
 		}
 		return count( array_intersect( array_slice( $ordered, 0, $edge_position + 1 ), $exclude_ids ) );
+	}
+
+	/**
+	 * Find where a block's posts continue, from the position its shown posts imply.
+	 * A post published or removed since the page loaded shifts that position, so the
+	 * last shown post is looked for in a bounded window around it.
+	 *
+	 * @param array $args     Query arguments of the block's sequence.
+	 * @param int   $expected Position the block's shown posts imply.
+	 * @param int   $anchor   ID of the last post the block shows, or 0.
+	 * @return int
+	 */
+	private static function find_continuation( array $args, int $expected, int $anchor ): int {
+		if ( $expected < 1 || $anchor < 1 ) {
+			return $expected;
+		}
+		$start  = max( 0, $expected - self::CONTINUATION_WINDOW );
+		$window = array_map(
+			'intval',
+			( new \WP_Query(
+				array_merge(
+					$args,
+					[
+						'fields'         => 'ids',
+						'offset'         => $start,
+						'posts_per_page' => $expected - $start + self::CONTINUATION_WINDOW,
+						'no_found_rows'  => true,
+					]
+				)
+			) )->posts
+		);
+		$position = array_search( $anchor, $window, true );
+		return false === $position ? $expected : $start + $position + 1;
 	}
 
 	/**
