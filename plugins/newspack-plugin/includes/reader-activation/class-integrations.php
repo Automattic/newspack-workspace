@@ -126,11 +126,45 @@ class Integrations {
 		add_filter( 'newspack_data_events_handler_action_group', [ __CLASS__, 'filter_handler_action_group' ], 10, 3 );
 		add_filter( 'newspack_action_scheduler_group_labels', [ __CLASS__, 'register_group_labels' ] );
 		add_filter( 'newspack_email_configs', [ __CLASS__, 'add_reader_created_email_configs' ], 20 );
+		add_filter( 'newspack_newsletters_mailchimp_merge_field_type', [ __CLASS__, 'filter_mailchimp_merge_field_type' ], 10, 2 );
+		add_filter( 'newspack_newsletters_upsert_logged_contact', [ __CLASS__, 'filter_upsert_logged_contact' ] );
 
 		Integrations\Contact_Cron::init();
 		Integrations\Push_Log::init();
 		Integrations\Webhook_Log::init();
 		Integrations\Webhooks::init();
+	}
+
+	/**
+	 * Have Mailchimp store address fields as text.
+	 *
+	 * A merge field's type is guessed from the first value sent, so a first reader
+	 * with the postcode 02134 would create a number field: it drops the leading
+	 * zero and can't hold the postcodes of countries that use letters.
+	 *
+	 * @param string $type       Merge field type.
+	 * @param string $field_name Merge field name, prefix included.
+	 *
+	 * @return string
+	 */
+	public static function filter_mailchimp_merge_field_type( $type, $field_name ) {
+		$esp = self::get_integration( 'esp' );
+		if ( $esp && in_array( $field_name, Sync\Contact_Metadata\Address::get_prefixed_names( $esp->get_metadata_prefix() ), true ) ) {
+			return 'text';
+		}
+		return $type;
+	}
+
+	/**
+	 * Hide addresses in the log entry Newspack Newsletters writes for each upsert.
+	 *
+	 * @param array $contact The contact about to be logged.
+	 *
+	 * @return array
+	 */
+	public static function filter_upsert_logged_contact( $contact ) {
+		$esp = self::get_integration( 'esp' );
+		return $esp ? Sync\Contact_Metadata\Address::redact_for_log( $contact, $esp->get_metadata_prefix() ) : $contact;
 	}
 
 	/**

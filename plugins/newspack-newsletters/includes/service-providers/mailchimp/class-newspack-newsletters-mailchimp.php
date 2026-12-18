@@ -1956,9 +1956,21 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 		// Create remaining fields.
 		$remaining_fields = array_keys( $data );
 		foreach ( $remaining_fields as $field_name ) {
+			/**
+			 * Filters the type of a merge field about to be created in Mailchimp.
+			 *
+			 * The type is guessed from the first value sent and can't be changed
+			 * later, so a field whose first value only looks like a number (a
+			 * postcode, for example) has to be declared as text here.
+			 *
+			 * @param string $type       Merge field type: `text`, `number` or `boolean`.
+			 * @param string $field_name Merge field name, prefix included.
+			 * @param mixed  $value      The value being sent.
+			 */
+			$field_type = apply_filters( 'newspack_newsletters_mailchimp_merge_field_type', $this->get_merge_field_type( $data[ $field_name ] ), $field_name, $data[ $field_name ] );
 			$field_data = [
 				'name' => $field_name,
-				'type' => $this->get_merge_field_type( $data[ $field_name ] ),
+				'type' => $field_type,
 			];
 			$created_field = $mc->post( "lists/$audience_id/merge-fields", $field_data );
 			if ( empty( $created_field['merge_id'] ) ) {
