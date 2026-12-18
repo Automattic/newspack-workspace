@@ -117,6 +117,7 @@ const Connect = ( { app: initialApp, job, onNotice }: { app?: string; job?: stri
 	const [ choice, setChoice ] = useState< Choice | null >( null );
 	const [ isSaving, setIsSaving ] = useState( false );
 	const [ failed, setFailed ] = useState( '' );
+	const [ removeFailed, setRemoveFailed ] = useState( '' );
 	const [ showErrors, setShowErrors ] = useState( false );
 	const [ attempt, setAttempt ] = useState( 0 );
 	const [ message, setMessage ] = useState( '' );
@@ -164,7 +165,7 @@ const Connect = ( { app: initialApp, job, onNotice }: { app?: string; job?: stri
 
 	const remove = ( connection: Details ) =>
 		requestConfirm( () => {
-			setFailed( '' );
+			setRemoveFailed( '' );
 			return apiFetch( { path: `${ PATH }?uuid=${ encodeURIComponent( connection.uuid ) }`, method: 'DELETE' } )
 				.then( () => {
 					setMessage( '' );
@@ -172,8 +173,8 @@ const Connect = ( { app: initialApp, job, onNotice }: { app?: string; job?: stri
 					onNotice( __( 'Connection removed.', 'botcreds-agent-access' ) );
 				} )
 				.catch( ( err: { message?: string } ) => {
-					// The card stays, so say why where it stays readable.
-					setFailed( err.message || __( 'That didn’t work. Try again.', 'botcreds-agent-access' ) );
+					// Shown on the card while it stays. If the reload finds the connection gone, the card and the error go with it.
+					setRemoveFailed( err.message || __( 'That didn’t work. Try again.', 'botcreds-agent-access' ) );
 					load();
 				} );
 		} );
@@ -198,39 +199,41 @@ const Connect = ( { app: initialApp, job, onNotice }: { app?: string; job?: stri
 				{ message && connection && (
 					<Handoff app={ app } message={ message } pending={ 'pending' === connection.status } onDone={ () => setMessage( '' ) } />
 				) }
-				{ ! message && connection && failed && (
-					<Notice status="error" onRemove={ () => setFailed( '' ) }>
-						{ failed }
-					</Notice>
-				) }
 				{ ! message && connection && (
-					<Card.Root>
-						<Card.Content render={ <Stack direction="column" gap="lg" align="start" /> }>
-							<Stack gap="md" align="center">
-								<JobImage job={ connection.job } size="sm" />
-								<Stack direction="column" gap="xs">
-									{ /* eslint-disable-next-line jsx-a11y/heading-has-content -- content is supplied via the Text children through @wordpress/ui's render prop. */ }
-									<Text variant="heading-md" render={ <h2 /> }>
-										{ JOBS[ connection.job ].title }
-									</Text>
-									<Text variant="body-md" render={ <p /> } className="newspack-ai__muted">
-										{ reachOf( connection ) }
-									</Text>
+					<Stack direction="column" gap="xl">
+						{ removeFailed && (
+							<Notice status="error" isDismissible={ false }>
+								{ removeFailed }
+							</Notice>
+						) }
+						<Card.Root>
+							<Card.Content render={ <Stack direction="column" gap="lg" align="start" /> }>
+								<Stack gap="md" align="center">
+									<JobImage job={ connection.job } size="sm" />
+									<Stack direction="column" gap="xs">
+										{ /* eslint-disable-next-line jsx-a11y/heading-has-content -- content is supplied via the Text children through @wordpress/ui's render prop. */ }
+										<Text variant="heading-md" render={ <h2 /> }>
+											{ JOBS[ connection.job ].title }
+										</Text>
+										<Text variant="body-md" render={ <p /> } className="newspack-ai__muted">
+											{ reachOf( connection ) }
+										</Text>
+									</Stack>
 								</Stack>
-							</Stack>
-							{ 'pending' === connection.status ? (
-								<StatusBadge status="attention">{ __( 'Needs approval', 'botcreds-agent-access' ) }</StatusBadge>
-							) : (
-								<StatusBadge status="active">{ __( 'Active', 'botcreds-agent-access' ) }</StatusBadge>
-							) }
-							<Text variant="body-md" render={ <p /> }>
-								{ __( 'To give it a different job, remove it and connect again.', 'botcreds-agent-access' ) }
-							</Text>
-							<Button __next40pxDefaultSize variant="secondary" isDestructive onClick={ () => remove( connection ) }>
-								{ __( 'Remove Connection', 'botcreds-agent-access' ) }
-							</Button>
-						</Card.Content>
-					</Card.Root>
+								{ 'pending' === connection.status ? (
+									<StatusBadge status="attention">{ __( 'Needs approval', 'botcreds-agent-access' ) }</StatusBadge>
+								) : (
+									<StatusBadge status="active">{ __( 'Active', 'botcreds-agent-access' ) }</StatusBadge>
+								) }
+								<Text variant="body-md" render={ <p /> }>
+									{ __( 'To give it a different job, remove it and connect again.', 'botcreds-agent-access' ) }
+								</Text>
+								<Button __next40pxDefaultSize variant="secondary" isDestructive onClick={ () => remove( connection ) }>
+									{ __( 'Remove Connection', 'botcreds-agent-access' ) }
+								</Button>
+							</Card.Content>
+						</Card.Root>
+					</Stack>
 				) }
 				{ mine && ! connection && choice && (
 					<Stack direction="column" gap="xl">

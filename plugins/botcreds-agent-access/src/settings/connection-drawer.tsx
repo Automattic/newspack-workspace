@@ -174,7 +174,7 @@ const ConnectionDrawer = ( {
 				) }
 				{ connection?.extra && choice && (
 					<Notice status="info" isDismissible={ false } spokenMessage="">
-						{ connection.dropsExtra?.[ choice.job ]
+						{ connection.dropsExtra[ choice.job ]
 							? __(
 									'It also has access that an administrator gave it on its person’s profile. Saving it with this job removes some of that access.',
 									'botcreds-agent-access'

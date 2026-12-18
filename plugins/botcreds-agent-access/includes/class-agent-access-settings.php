@@ -427,7 +427,7 @@ class Agent_Access_Settings {
 	}
 
 	/**
-	 * For each job, whether saving the connection with it drops some of those grants, so the drawer can say so.
+	 * For each job, whether saving the connection with it drops some of the grants has_extra() counts, so the drawer can say so.
 	 * Mirrors get_grant(): revenue keeps customer reads, build and custom keep the profile-screen grants.
 	 *
 	 * @param array $scope A connection's scope.
@@ -551,7 +551,9 @@ class Agent_Access_Settings {
 	 *
 	 * @param int   $user_id  Whose connection it is.
 	 * @param array $existing The connection.
-	 * @param array $saved    Scope, publishing and pending values just written, so they aren't read back.
+	 * @param array $saved    The scope, policy and pending state a save just wrote. The response then says what was
+	 *                        granted without reading it back, which a stale object cache can get wrong.
+	 *                        The dev environment's Memcached drop-in does, in the request that wrote.
 	 * @return array
 	 */
 	private function describe( $user_id, $existing, $saved = array() ) {
@@ -566,7 +568,7 @@ class Agent_Access_Settings {
 			'everything' => in_array( '*', $scope, true ),
 			'extra'      => self::has_extra( $scope ),
 			'dropsExtra' => self::get_extra_dropped( $scope ),
-			'publishing' => $saved['publishing'] ?? self::get_publishing( $user_id, $existing['uuid'], $scope ),
+			'publishing' => array_key_exists( 'policy', $saved ) ? self::publishing_for( $scope, $saved['policy'] ) : self::get_publishing( $user_id, $existing['uuid'], $scope ),
 			'status'     => ( $saved['pending'] ?? Agent_Access_Approval_Queue::STATUS_PENDING === Agent_Access_Approval_Queue::get_status( $user_id, $existing['uuid'] ) ) ? 'pending' : 'active',
 			'connected'  => gmdate( 'c', (int) $existing['created'] ),
 			'lastUsed'   => empty( $existing['last_used'] ) ? null : gmdate( 'c', (int) $existing['last_used'] ),
@@ -644,7 +646,19 @@ class Agent_Access_Settings {
 				'policy'     => $grant[1],
 			)
 		);
-		return $this->get_connection( $request );
+		return rest_ensure_response(
+			array(
+				'connection' => $this->describe(
+					$user_id,
+					$existing,
+					array(
+						'scope'  => $grant[0],
+						'policy' => $grant[1],
+					)
+				),
+				'options'    => $this->get_options( $user_id ),
+			)
+		);
 	}
 
 	/**
@@ -683,7 +697,8 @@ class Agent_Access_Settings {
 		Agent_Access_Scope::save( $user_id, $result['uuid'], $grant[0] );
 		Agent_Access_Rate_Limiter::save( $user_id, $result['uuid'], Agent_Access_Rate_Limiter::DEFAULT_TIER );
 		Agent_Access_Content_Policy::save( $user_id, $result['uuid'], $grant[1] );
-		if ( Agent_Access_Approval_Queue::is_required() ) {
+		$pending = Agent_Access_Approval_Queue::is_required();
+		if ( $pending ) {
 			Agent_Access_Approval_Queue::set_pending( $user_id, $result['uuid'] );
 		}
 		do_action( 'agent_access_audit', 'app_password_created', array( 'username' => wp_get_current_user()->user_login ) );
@@ -694,18 +709,17 @@ class Agent_Access_Settings {
 
 		$response = rest_ensure_response(
 			array(
-				// Described from what was just saved: an object cache can still hand back the old meta in this request.
 				'connection' => $this->describe(
 					$user_id,
 					array(
 						'uuid'      => $result['uuid'],
-						'created'   => time(),
+						'created'   => $result['created'],
 						'last_used' => null,
 					),
 					array(
-						'scope'      => $grant[0],
-						'publishing' => in_array( self::get_job( $grant[0] ), array( 'build', 'custom' ), true ) ? (string) array_search( $grant[1], self::POLICIES, true ) : 'none',
-						'pending'    => Agent_Access_Approval_Queue::is_required(),
+						'scope'   => $grant[0],
+						'policy'  => $grant[1],
+						'pending' => $pending,
 					)
 				),
 				'message'    => $message,
@@ -739,10 +753,21 @@ class Agent_Access_Settings {
 	 * @return string none when it can't write posts, otherwise draft, pending or allow.
 	 */
 	public static function get_publishing( $user_id, $uuid, $scope ) {
+		return self::publishing_for( $scope, Agent_Access_Content_Policy::get( $user_id, $uuid ) );
+	}
+
+	/**
+	 * What a scope and content policy mean for a connection's posts.
+	 *
+	 * @param array       $scope      The connection's scope.
+	 * @param string|null $policy_key The connection's content policy key.
+	 * @return string none when it can't write posts, otherwise draft, pending or allow.
+	 */
+	private static function publishing_for( $scope, $policy_key ) {
 		if ( ! in_array( self::get_job( $scope ), array( 'build', 'custom' ), true ) ) {
 			return 'none';
 		}
-		$policy = Agent_Access_Content_Policy::get_policy( Agent_Access_Content_Policy::get( $user_id, $uuid ) );
+		$policy = Agent_Access_Content_Policy::get_policy( $policy_key );
 		return $policy ? $policy['publish_gating'] : 'draft';
 	}
 

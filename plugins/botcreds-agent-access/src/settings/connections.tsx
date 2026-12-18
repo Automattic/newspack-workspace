@@ -203,7 +203,7 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 	const actions = [
 		{
 			id: 'edit',
-			label: __( 'Change What It Can Do', 'botcreds-agent-access' ),
+			label: __( 'Change what it can do', 'botcreds-agent-access' ),
 			callback: ( [ item ]: Connection[] ) => setEditing( item ),
 		},
 		{

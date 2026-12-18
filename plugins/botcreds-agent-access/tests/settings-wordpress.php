@@ -1,5 +1,5 @@
 <?php
-/** Dedicated hosted-QA regression runner for the Newspack AI settings routes; not part of the distributable plugin. */
+/** Dedicated hosted-QA regression runner for the Newspack AI settings routes; not part of the distributable plugin. Needs WooCommerce active for the revenue checks. */
 $GLOBALS['aa_st_checks'] = 0;
 $GLOBALS['aa_st_users']  = array();
 function st_check( $ok, $label ) {
@@ -93,6 +93,8 @@ try {
  st_check( false !== strpos( $made->get_data()['message'], '"password"' ) && 'no-store' === ( $made->get_headers()['Cache-Control'] ?? '' ), 'the message is handed over once and not cached' );
  st_check( array( 'post' ) === Agent_Access_Scope::get( $editor, $mine['uuid'] ) && 'strict' === Agent_Access_Content_Policy::get( $editor, $mine['uuid'] ), 'its scope and policy are what was chosen' );
  st_check( Agent_Access_Approval_Queue::STATUS_PENDING === Agent_Access_Approval_Queue::get_status( $editor, $mine['uuid'] ), 'it waits for approval' );
+ $told = $made->get_data()['connection'];
+ st_check( 'custom' === $told['job'] && 'pending' === $told['publishing'] && 'pending' === $told['status'] && $mine['uuid'] === $told['uuid'], 'the response describes the connection that was made' );
  st_check( 409 === st_rest( 'POST', '/settings/me', array( 'job' => 'look' ) )->get_status(), 'connecting twice is refused' );
 
  // An administrator changes what it can do, only on the connection they saw, keeping grants set elsewhere.
@@ -123,7 +125,10 @@ try {
  st_check( 'custom' === Agent_Access_Settings::get_job( Agent_Access_Scope::get( $person, $kept ) ), 'a build connection with more grants does not read as build' );
  $details = st_rest( 'GET', '/settings/connections/' . $person . '/details' )->get_data();
  st_check( true === $details['connection']['extra'], 'the drawer is told about grants it does not show' );
- st_rest( 'POST', '/settings/connections/' . $person . '/details', array( 'uuid' => $kept, 'job' => 'custom', 'types' => array( 'post' ), 'publishing' => 'pending' ) );
+ $drops = $details['connection']['dropsExtra'];
+ st_check( false === $drops['build'] && false === $drops['custom'] && true === $drops['revenue'] && true === $drops['look'] && true === $drops['titles'], 'the drawer is told only build and custom keep profile-screen grants' );
+ $told = st_rest( 'POST', '/settings/connections/' . $person . '/details', array( 'uuid' => $kept, 'job' => 'custom', 'types' => array( 'post' ), 'publishing' => 'pending' ) )->get_data()['connection'];
+ st_check( 'custom' === $told['job'] && array( 'post' ) === $told['types'] && 'pending' === $told['publishing'], 'the save response describes what was saved' );
  $scope = Agent_Access_Scope::get( $person, $kept );
  st_check( in_array( 'st_plugin_off', $scope, true ) && in_array( Agent_Access_Authors::SCOPE, $scope, true ) && ! in_array( 'page', $scope, true ), 'an inactive kind of content and author assignment are kept' );
  Agent_Access_Scope::save( $person, $kept, array( '__read_only__', Agent_Access_Woo_Read::GRANTS['customers'] ) );
