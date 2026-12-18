@@ -20,6 +20,8 @@ class ContentLoopV2ContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 
 	const V2 = 'newspack-blocks/content-loop';
 
+	const PAGINATION_MARKUP = '<!-- wp:query-pagination --><!-- wp:query-pagination-previous /--><!-- wp:query-pagination-numbers /--><!-- wp:query-pagination-next /--><!-- /wp:query-pagination -->';
+
 	public function set_up() { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
 		parent::set_up();
 		if ( ! defined( 'NEWSPACK_CONTENT_LOOP_V2' ) ) {
@@ -240,5 +242,82 @@ class ContentLoopV2ContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 		self::render_template( self::block( self::V2, [ 'postsToShow' => 2 ] ) );
 
 		$this->assertTrue( Contextual_Query::has_shown_contextual_posts() );
+	}
+
+	/**
+	 * Visit a page of a category archive whose block template holds the given markup.
+	 *
+	 * @param string $template_content Template markup.
+	 * @param int    $count            Number of posts in the category.
+	 * @param int    $page             Page to visit.
+	 * @return int[] Post IDs of the category, newest first.
+	 */
+	private function go_to_paged_category_with_template( $template_content, $count, $page ) {
+		switch_theme( 'twentytwentyfive' );
+		add_theme_support( 'block-templates' );
+		$template_id = self::factory()->post->create(
+			[
+				'post_type'    => 'wp_template',
+				'post_name'    => 'category',
+				'post_title'   => 'Category',
+				'post_status'  => 'publish',
+				'post_content' => $template_content,
+			]
+		);
+		wp_set_object_terms( $template_id, 'twentytwentyfive', 'wp_theme' );
+		Contextual_Query::forget_pagination_flag();
+		$category_id = self::factory()->category->create();
+		$posts       = $this->create_posts_in_category( $count, $category_id );
+		$this->go_to( add_query_arg( 'paged', $page, get_category_link( $category_id ) ) );
+		return $posts;
+	}
+
+	/**
+	 * A Pagination block outside a Query Loop pages a v2 archive: page two exists
+	 * past the main query's pages and shows the next posts, and the page after
+	 * the last is a 404.
+	 */
+	public function test_pagination_block_pages_a_v2_archive() {
+		update_option( 'posts_per_page', 10 );
+		$template = self::block( self::V2, [ 'postsToShow' => 2 ] ) . self::block( self::V1, [ 'postsToShow' => 1 ] ) . self::PAGINATION_MARKUP;
+		$posts    = $this->go_to_paged_category_with_template( $template, 8, 2 );
+
+		$this->assertFalse( is_404() );
+		$this->assertSame( 3, $GLOBALS['wp_query']->max_num_pages );
+		$this->assertSame( array_slice( $posts, 3, 3 ), self::render_template( $template ) );
+
+		$category_link = get_category_link( get_queried_object_id() );
+		self::reset_state();
+		$this->go_to( add_query_arg( 'paged', 4, $category_link ) );
+		$this->assertTrue( is_404() );
+	}
+
+	/**
+	 * A synced pattern holding a v2 contextual block and a Pagination block is
+	 * found however many paginated Query Loop patterns come before it.
+	 */
+	public function test_v2_synced_pattern_found_among_many_query_loop_patterns() {
+		$query_loop = '<!-- wp:query {"query":{"inherit":true}} --><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template -->' . self::PAGINATION_MARKUP . '<!-- /wp:query -->';
+		for ( $i = 0; $i < 101; $i++ ) {
+			self::factory()->post->create(
+				[
+					'post_type'    => 'wp_block',
+					'post_status'  => 'publish',
+					'post_content' => $query_loop,
+				]
+			);
+		}
+		self::factory()->post->create(
+			[
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_content' => self::block( self::V2, [ 'postsToShow' => 3 ] ) . self::PAGINATION_MARKUP,
+			]
+		);
+		Contextual_Query::forget_pagination_flag();
+		$found = Contextual_Query::site_has_contextual_pagination();
+		Contextual_Query::forget_pagination_flag();
+
+		$this->assertTrue( $found );
 	}
 }
