@@ -98,14 +98,19 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 
 	/**
 	 * Sign in a reader.
+	 *
+	 * @param array $data User data.
 	 */
-	private function sign_in_reader(): void {
+	private function sign_in_reader( array $data = [] ): void {
 		$user_id = self::factory()->user->create(
-			[
-				'role'         => 'subscriber',
-				'user_email'   => 'reader@example.test',
-				'display_name' => 'reader',
-			]
+			array_merge(
+				[
+					'role'         => 'subscriber',
+					'user_email'   => 'reader@example.test',
+					'display_name' => 'reader',
+				],
+				$data
+			)
 		);
 		update_user_meta( $user_id, 'np_reader', true );
 		wp_set_current_user( $user_id );
@@ -610,5 +615,33 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'newspack-my-account__navigation-list', $html );
 		$this->assertStringContainsString( 'newspack-my-account__navigation-tabs', $html );
 		$this->assertStringNotContainsString( 'newspack-my-account__navigation--verify', $html );
+	}
+
+	/**
+	 * A reader with a real display name is shown in the sidebar by that name alone,
+	 * not by email address, and the name takes the page direction.
+	 */
+	public function test_sidebar_shows_a_real_display_name_instead_of_the_email() {
+		$this->sign_in_reader( [ 'display_name' => 'Avery Reader' ] );
+		$html = $this->render_sidebar();
+		$this->assertStringContainsString( '<span class="newspack-my-account__signed-in-email" title="Avery Reader">Avery Reader</span>', $html );
+		$this->assertStringContainsString( 'Signed in as', $html );
+		$this->assertStringNotContainsString( 'reader@example.test', $html );
+	}
+
+	/**
+	 * A generic display name the reader saved on purpose shows in the sidebar as their name.
+	 */
+	public function test_sidebar_shows_a_deliberately_saved_generic_name() {
+		$this->sign_in_reader(
+			[
+				'user_email'   => 'jane.doe@example.test',
+				'display_name' => 'jane-doe',
+			]
+		);
+		update_user_meta( get_current_user_id(), Reader_Activation::READER_SAVED_GENERIC_DISPLAY_NAME, 1 );
+		$html = $this->render_sidebar();
+		$this->assertStringContainsString( '<span class="newspack-my-account__signed-in-email" title="jane-doe">jane-doe</span>', $html );
+		$this->assertStringNotContainsString( 'jane.doe@example.test', $html );
 	}
 }
