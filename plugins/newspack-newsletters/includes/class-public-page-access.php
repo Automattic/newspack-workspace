@@ -15,11 +15,13 @@ defined( 'ABSPATH' ) || exit;
  *
  * Sent newsletters sit at `publish`, which core treats as public. The front end corrects
  * that on `the_post`, but a REST response is built from the post already loaded, so the
- * correction comes too late and these gates run first. Covered: the item, collection,
- * search, oEmbed, media, comments and comment-feed routes, the core sitemap, and the
- * Homepage Posts and Carousel blocks with their `articles` route. A gated newsletter's own
- * comment feed answers the way core answers one whose slug belongs to no post, since the
- * document names its subject line even with the comments withheld.
+ * correction comes too late and these gates run first. A feed cannot take the refresh that
+ * follows the correction, since leaving the request there would truncate the XML, so a feed
+ * serves the copy it already loaded. Covered: the item, collection, search, media and
+ * comments routes, the oEmbed response with its discovery links, every feed, the core
+ * sitemap, and the Homepage Posts and Carousel blocks with their `articles` route. A gated
+ * newsletter's own comment feed answers the way core answers one whose slug belongs to no
+ * post, since the document names its subject line even with the comments withheld.
  *
  * `close_comments_on_gated_newsletter()` is the one gate here that governs a write rather
  * than a read, and the one that reaches a door outside REST: it closes comments, which
@@ -70,7 +72,9 @@ class Public_Page_Access {
 
 	/**
 	 * Marker for a query that must stay strictly public, with no author exception: the
-	 * front-end blocks, whose output a reader sees and where "mine" means nothing.
+	 * front-end blocks and posts feeds, whose output a reader sees and where "mine" means
+	 * nothing. Pinning the author id also keeps every unprivileged reader on one
+	 * `post-queries` cache entry.
 	 *
 	 * @var string
 	 */
@@ -438,6 +442,21 @@ class Public_Page_Access {
 			return (string) $where;
 		}
 
+		// Every feed takes a clause, ahead of any marker. A feed item carries the subject
+		// line, the permalink and the full body, so a gated newsletter in a feed is the whole
+		// newsletter, and `Newspack_Newsletters::fix_public_status()` arrives a request late
+		// here, since an exit would truncate the XML.
+		//
+		// A comment feed keeps the author exception, matching `restrict_comment_feed_reads()`.
+		// `is_comment_feed` is set for any singular feed request without `withoutcomments`,
+		// `rdf` and `rss` included, whose handlers take no comments argument and render the
+		// posts loop, so an author sees their own newsletter as an item on those two. That is
+		// their own content, and it keeps this to one check.
+		if ( $query->is_feed() && ! self::can_read_every_newsletter() ) {
+			$author_id = $query->is_comment_feed() ? self::author_id_for_clause() : self::NO_AUTHOR;
+			return $where . ' AND ' . self::public_newsletter_rows_sql( $author_id );
+		}
+
 		switch ( $query->get( self::QUERY_MARKER_KEY ) ) {
 			case self::MARKER_NEWSLETTER_ROWS:
 				return $where . ' AND ' . self::public_newsletter_rows_sql( self::author_id_for_clause() );
@@ -750,6 +769,14 @@ class Public_Page_Access {
 		// stand in for it.
 		$queried = get_queried_object();
 		if ( ! $queried instanceof \WP_Post ) {
+			// The feed clause in `filter_marked_queries()` has already emptied this request, which
+			// leaves no queried object to read the subject from. The document is answered, so the
+			// canonical redirect below is all that is left to drop: it builds its URL from `p`
+			// and needs no subject, and leaving it hooked would name the slug in a `Location`
+			// header.
+			if ( $GLOBALS['wp_query'] instanceof \WP_Query && 0 === (int) $GLOBALS['wp_query']->post_count ) {
+				remove_action( 'template_redirect', 'redirect_canonical' );
+			}
 			return;
 		}
 
@@ -821,7 +848,8 @@ class Public_Page_Access {
 	 * Bump the comment caches when a newsletter's `is_public` flag changes.
 	 *
 	 * Cached comment lists are salted on the comment group, which a meta write doesn't
-	 * touch, so a list cached while the newsletter had a page would outlive the page.
+	 * touch, so a list cached while the newsletter had a page would outlive the page. The
+	 * posts group needs nothing here: core bumps it on these same three hooks.
 	 *
 	 * @param int|int[] $meta_id  Meta row ID(s). Unused.
 	 * @param int       $post_id  Post the meta belongs to.
