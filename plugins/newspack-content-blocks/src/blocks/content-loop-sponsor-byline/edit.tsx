@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import { __ } from '@wordpress/i18n';
 import { useBlockProps } from '@wordpress/block-editor';
 import { Fragment } from '@wordpress/element';
+import { decodeEntities } from '@wordpress/html-entities';
 
 /**
  * Internal dependencies
@@ -44,14 +45,18 @@ const Edit = ( { context: { postId }, isSelected }: EditProps ) => {
 			<EmptyLabel blockProps={ blockProps } isSelected={ isSelected } note={ __( "This post isn't sponsored.", 'newspack-content-blocks' ) } />
 		);
 	}
-	const sponsors = sponsorByline?.sponsors ?? SAMPLE;
+	const sponsors = ( sponsorByline?.sponsors ?? SAMPLE ).map( sponsor => ( {
+		...sponsor,
+		name: decodeEntities( sponsor.name ),
+		byline: decodeEntities( sponsor.byline ),
+	} ) );
 	const logos = sponsors.filter( sponsor => sponsor.logo?.src );
 	return (
 		<div { ...blockProps }>
 			{ logos.length > 0 && (
 				<span className="sponsor-logos">
-					{ logos.map( sponsor => (
-						<MaybeLink key={ sponsor.name } url={ sponsor.url }>
+					{ logos.map( ( sponsor, index ) => (
+						<MaybeLink key={ index } url={ sponsor.url }>
 							<img src={ sponsor.logo?.src } alt={ sponsor.name } width={ sponsor.logo?.width } height={ sponsor.logo?.height } />
 						</MaybeLink>
 					) ) }
@@ -60,7 +65,7 @@ const Edit = ( { context: { postId }, isSelected }: EditProps ) => {
 			<span className="byline sponsor-byline">
 				{ `${ sponsors[ 0 ].byline } ` }
 				{ sponsors.map( ( sponsor, index ) => (
-					<Fragment key={ sponsor.name }>
+					<Fragment key={ index }>
 						<span className="author">
 							<MaybeLink url={ sponsor.url }>{ sponsor.name }</MaybeLink>
 						</span>

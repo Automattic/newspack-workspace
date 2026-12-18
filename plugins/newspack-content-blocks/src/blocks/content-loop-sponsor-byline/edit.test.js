@@ -46,6 +46,14 @@ describe( 'Sponsor Byline in the editor', () => {
 		expect( renderFor( { newspack_sponsor_byline: null }, true ).textContent ).toBe( "This post isn't sponsored." );
 	} );
 
+	it( 'shows sponsor names and bylines with their entities decoded', () => {
+		const encoded = [ { name: 'Riverbend &amp; Co', url: '', byline: 'Sponsored &#8212; by', logo: { ...logo } } ];
+		const block = renderFor( { newspack_sponsor_byline: { show_authors: false, sponsors: encoded } } );
+
+		expect( block.querySelector( '.byline.sponsor-byline' ).textContent ).toBe( 'Sponsored \u2014 by Riverbend & Co' );
+		expect( block.querySelector( '.sponsor-logos img' ).getAttribute( 'alt' ) ).toBe( 'Riverbend & Co' );
+	} );
+
 	it( 'shows a sample byline before post data is loaded', () => {
 		expect( renderFor( undefined ).textContent ).toBe( 'Sponsored by Sponsor Name' );
 	} );
