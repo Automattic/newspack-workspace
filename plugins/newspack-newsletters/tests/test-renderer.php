@@ -11,17 +11,6 @@
 class Newsletters_Renderer_Test extends WP_UnitTestCase {
 
 	/**
-	 * Start each test with an empty processed-links register.
-	 *
-	 * It is process-lifetime, and these tests read it as well as write it, so a link another
-	 * test tagged would make this one's first pass a second pass.
-	 */
-	public function set_up() {
-		parent::set_up();
-		Newspack_Newsletters_Renderer::reset_processed_links();
-	}
-
-	/**
 	 * Filter registered by register_dimension_presets(), removed on tear down.
 	 *
 	 * @var callable|null
@@ -859,29 +848,6 @@ class Newsletters_Renderer_Test extends WP_UnitTestCase {
 			'<a href="//newspack.com/it%27s-here?v=1&utm_medium=email">linky<a>',
 			'Keeps the whole address of a link with an escaped apostrophe'
 		);
-	}
-
-	/**
-	 * A link an earlier pass wrote is left alone when it comes back re-encoded.
-	 *
-	 * `process_links()` runs twice over an ad: once with the ad post inside the block
-	 * renderer, and once with the newsletter over the finished HTML. Between the two,
-	 * `esc_url()` writes `&` as `&#038;` and the CSS inliner writes it as `&amp;`, so a
-	 * register keyed on the literal URL matched nothing on the second pass and the
-	 * newsletter's UTM parameters landed on top of the ad's own (NPPD-2806).
-	 */
-	public function test_a_reencoded_link_is_left_alone_on_a_second_pass() {
-		$first = Newspack_Newsletters_Renderer::process_links( '<a href="https://example.com/?pass=1">linky<a>' );
-		$this->assertStringContainsString( 'utm_medium=email', $first, 'The first pass tags the link.' );
-
-		foreach ( [ '&amp;', '&#038;', '&#x26;', '&amp;#038;' ] as $separator ) {
-			$reencoded = str_replace( '&', $separator, $first );
-			$this->assertSame(
-				$reencoded,
-				Newspack_Newsletters_Renderer::process_links( $reencoded ),
-				'A link already processed stays as it is when it returns with `' . $separator . '` separators.'
-			);
-		}
 	}
 
 	/**
@@ -1792,92 +1758,5 @@ class Newsletters_Renderer_Test extends WP_UnitTestCase {
 			$result,
 			'Output should contain mj-button element'
 		);
-	}
-
-	/**
-	 * A link that spells like a tagged one is still tagged.
-	 *
-	 * The register keys a link by decoding the characters the serializer re-encodes between
-	 * passes. Decoding encoded delimiters as well would make a query value holding
-	 * `%26utm_medium%3Demail` key the same as the tagged form of a shorter link, and matching
-	 * it would skip a real link and ship it untagged.
-	 */
-	public function test_an_encoded_query_value_is_not_mistaken_for_a_tagged_link() {
-		Newspack_Newsletters_Renderer::reset_processed_links();
-
-		// A link whose query VALUE carries an encoded separator and `=`. Decoding every percent
-		// sequence to key it would spell the same string as the tagged form of the link below,
-		// and the register would skip this one and ship it untagged.
-		$encoded = 'https://example.com/?u=a%26utm_medium%3Demail';
-		$tagged  = Newspack_Newsletters_Renderer::process_links( '<a href="https://example.com/?u=a">x</a>' );
-		$this->assertStringContainsString( 'utm_medium=email', $tagged, 'The first link is tagged: ' . $tagged );
-
-		$out = Newspack_Newsletters_Renderer::process_links( '<a href="' . $encoded . '">x</a>' );
-		$this->assertStringContainsString(
-			'utm_medium=email',
-			str_replace( '%3Demail', '', $out ),
-			'A different link that spells like the tagged one is still tagged: ' . $out
-		);
-	}
-
-	/**
-	 * Links that differ only in an encoding the pipeline applies key as one link.
-	 *
-	 * @dataProvider link_key_pairs
-	 * @param string $written  The URL as one pass writes it.
-	 * @param string $read     The same URL as a later pass reads it back.
-	 * @param bool   $same     Whether the two are one link.
-	 */
-	public function test_link_key_collapses_only_what_addresses_one_link( string $written, string $read, bool $same ) {
-		$method = new \ReflectionMethod( 'Newspack_Newsletters_Renderer', 'link_key' );
-		$method->setAccessible( true );
-		$key = static function ( string $url ) use ( $method ): string {
-			return $method->invoke( null, $url );
-		};
-
-		if ( $same ) {
-			$this->assertSame( $key( $written ), $key( $read ), "Expected one key for $written and $read" );
-		} else {
-			$this->assertNotSame( $key( $written ), $key( $read ), "Expected separate keys for $written and $read" );
-		}
-	}
-
-	/**
-	 * Pairs for the key test: what the pipeline re-encodes, and what it must not collapse.
-	 *
-	 * The first group is one row per character the key decodes: what the serializer escapes
-	 * inside an href, plus `*` and `'`, which it keeps and `rawurlencode()` encodes instead.
-	 * The second is the delimiters that stay encoded, where collapsing them would skip a real
-	 * link and ship it untagged.
-	 *
-	 * @return array<string, array{0:string,1:string,2:bool}>
-	 */
-	public function link_key_pairs(): array {
-		$one  = static fn( string $enc, string $raw ): array => [ 'https://e.com/?v=a' . $enc . 'b', 'https://e.com/?v=a' . $raw . 'b', true ];
-		$keep = static fn( string $enc, string $raw ): array => [ 'https://e.com/?v=a' . $enc . 'b', 'https://e.com/?v=a' . $raw . 'b', false ];
-
-		return [
-			'space'            => $one( '%20', ' ' ),
-			'dollar'           => $one( '%24', '$' ),
-			'apostrophe'       => $one( '%27', "'" ),
-			'asterisk'         => $one( '%2A', '*' ),
-			'open bracket'     => $one( '%5B', '[' ),
-			'close bracket'    => $one( '%5D', ']' ),
-			'caret'            => $one( '%5E', '^' ),
-			'backtick'         => $one( '%60', '`' ),
-			'open brace'       => $one( '%7B', '{' ),
-			'pipe'             => $one( '%7C', '|' ),
-			'close brace'      => $one( '%7D', '}' ),
-			'ampersand stays'  => $keep( '%26', '&' ),
-			'equals stays'     => $keep( '%3D', '=' ),
-			'slash stays'      => $keep( '%2F', '/' ),
-			'question stays'   => $keep( '%3F', '?' ),
-			'hash stays'       => $keep( '%23', '#' ),
-			'colon stays'      => $keep( '%3A', ':' ),
-			'percent stays'    => $keep( '%25', '%' ),
-			'backslash stays'  => $keep( '%5C', '\\' ),
-			'entity separator' => [ 'https://e.com/?a=1&amp;b=2', 'https://e.com/?a=1&b=2', true ],
-			'nested entity'    => [ 'https://e.com/?a=1&amp;#038;b=2', 'https://e.com/?a=1&b=2', true ],
-		];
 	}
 }

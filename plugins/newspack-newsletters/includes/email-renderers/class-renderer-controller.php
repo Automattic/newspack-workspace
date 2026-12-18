@@ -97,13 +97,11 @@ class Renderer_Controller {
 	 * Render a newsletter to email-safe HTML via the WC email-editor engine.
 	 *
 	 * Sets $rendering_post before delegating so the theme.json filter can apply
-	 * per-newsletter colors; clears it in a finally block. A failure inside the engine
-	 * returns ''. A throw from the `newspack_newsletters_newsletter_content` filter is
-	 * publisher code failing and propagates, with this render's state put back first.
+	 * per-newsletter colors; clears it in a finally block. Returns '' on any
+	 * failure (never fatals).
 	 *
 	 * @param \WP_Post|null $post Newsletter post to render.
-	 * @return string Rendered email HTML, or '' when the engine fails.
-	 * @throws \Throwable Whatever a `newspack_newsletters_newsletter_content` callback raised.
+	 * @return string Rendered email HTML, or '' on failure.
 	 */
 	public static function render_wc( ?\WP_Post $post ): string {
 		if ( ! $post instanceof \WP_Post || ! class_exists( \Automattic\WooCommerce\EmailEditor\Email_Editor_Container::class ) ) {
@@ -121,36 +119,12 @@ class Renderer_Controller {
 		Editor_Bootstrap::reset_theme_json_cache();
 		Nested_Blocks::reset_cache();
 
-		// Start this render with an empty processed-links register, so a newsletter cannot
-		// inherit a link another newsletter tagged earlier in the same request. Put back in the
-		// `finally` below, which keeps a nested render from discarding the outer one's entries.
-		//
-		// Ahead of the content filter on purpose: a consumer of that filter which renders
-		// another newsletter would have its entries unioned back and then cleared by a reset
-		// placed after it, leaving the outer pass to tag those links a second time.
-		$previous_processed_links = \Newspack_Newsletters_Renderer::reset_processed_links();
-
 		// Apply the newspack_newsletters_newsletter_content filter to inject ad blocks,
 		// mirroring what the MJML renderer does. Feed the result to the package via a
 		// render-scoped `the_content` filter rather than the object cache — the package
 		// re-fetches the post by ID, and swapping the `posts` cache entry (a persistent
 		// group) would expose ad content to concurrent requests reading the post mid-render.
-		// This filter is publisher code, so a throw here would leave the register cleared and the
-		// saved copy dropped, which is the symptom this reset exists to prevent, one render up.
-		// Restored and rethrown: the throw is the publisher's to see, and the MJML path applies
-		// this same filter unguarded, so the failure keeps the shape it already has.
-		//
-		// The `try` below cannot start here instead. Its `finally` restores `$rendering_post`,
-		// `$newsletter_id` and the two render-scoped filters from variables that are not assigned
-		// until after this call, so it would null an outer render's post and id out from under it;
-		// and `Block_Normalizer::remove_hooks()` drops a depth, which strips the hooks of an outer
-		// render that has reached its own `add_hooks()`.
-		try {
-			$filtered_content = (string) apply_filters( 'newspack_newsletters_newsletter_content', $post->post_content, $post );
-		} catch ( \Throwable $e ) {
-			\Newspack_Newsletters_Renderer::restore_processed_links( $previous_processed_links );
-			throw $e;
-		}
+		$filtered_content          = (string) apply_filters( 'newspack_newsletters_newsletter_content', $post->post_content, $post );
 		$render_post               = clone $post;
 		$render_post->post_content = $filtered_content;
 
@@ -213,7 +187,6 @@ class Renderer_Controller {
 			\Newspack_Newsletters_Logger::log( 'Email editor: WC render failed — ' . $e->getMessage() );
 			return '';
 		} finally {
-			\Newspack_Newsletters_Renderer::restore_processed_links( $previous_processed_links );
 			self::$rendering_post                          = $previous;
 			\Newspack_Newsletters_Renderer::$newsletter_id = $previous_newsletter_id;
 			remove_filter( 'the_content', $inject_content, 0 );
@@ -231,12 +204,15 @@ class Renderer_Controller {
 	 * @return string Finalized email HTML.
 	 */
 	private static function finalize_html( string $html, \WP_Post $post ): string {
-		// UTM + click-tracking link rewriting. Ad links are already processed with the
-		// ad's own post context inside the ad block renderer (click tracking only proxies
-		// ad links); the process_links() dedup skips them on this newsletter-context pass.
+		// UTM + click-tracking link rewriting. Ad links are already processed with the ad's
+		// own post context inside the ad block renderer (click tracking only proxies ad
+		// links), which then moves their address to `Blocks\Ad::LINK_ATTRIBUTE` so this pass
+		// leaves them alone. Put back on the next line, the only place that does so, so the
+		// attribute never reaches an email.
 		if ( class_exists( '\Newspack_Newsletters_Renderer' ) ) {
 			$html = (string) \Newspack_Newsletters_Renderer::process_links( $html, $post );
 		}
+		$html = str_replace( ' ' . Blocks\Ad::LINK_ATTRIBUTE . '="', ' href="', $html );
 		$html = self::undecorate_image_links( $html );
 		$html = Logo_Plate::apply( $html, $post );
 		$html = self::integer_dimension_attributes( $html );

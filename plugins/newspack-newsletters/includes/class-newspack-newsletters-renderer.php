@@ -82,12 +82,9 @@ final class Newspack_Newsletters_Renderer {
 	/**
 	 * Cache of already processed links (avoid recursive processing).
 	 *
-	 * Keyed by `link_key()`, since the HTML an earlier pass wrote is re-encoded before a
-	 * later pass reads it.
-	 *
-	 * @var array<string, bool> Map of link keys to whether they were processed.
+	 * @var boolean[] Map of link URLs to whether they were processed.
 	 */
-	protected static array $processed_links = [];
+	protected static $processed_links = [];
 
 	/**
 	 * The post permalink, if the post is public.
@@ -468,124 +465,10 @@ final class Newspack_Newsletters_Renderer {
 	}
 
 	/**
-	 * Key a URL for the processed-links register.
-	 *
-	 * A pass stores the URL it wrote, and a later pass looks up the URL it reads. Those are
-	 * the same link in different encodings: in the WC renderer the CSS inliner writes `&` as
-	 * `&amp;` between the ad block's pass and the newsletter's pass, and a URL can arrive
-	 * already carrying `&#038;` from `esc_url()` upstream of either pass, which is what the
-	 * replacement in `process_links()` is there for. Keying on one form made the second pass
-	 * miss every ad link and tag it a second time, appending the newsletter's UTM parameters
-	 * on top of the ad's own (NPPD-2806).
-	 *
-	 * That second pass is what the register now prevents. The duplication it produced stays
-	 * possible in a single pass, because `add_query_arg()` reads an entity-separated
-	 * `&amp;utm_campaign` as a parameter named `amp;utm_campaign`, finds no `utm_campaign` to
-	 * replace, and appends one while the first stands; anything that tags a link a third
-	 * time, such as another `newspack_newsletters_process_link` consumer, would bring it back.
-	 *
-	 * Entity separators collapse at any nesting depth, since a nested form such as
-	 * `&amp;#038;` is one `&` followed by a run of entity bodies.
-	 *
-	 * Percent decoding covers what the serializer between the two passes escapes inside an
-	 * href. `Full_Bleed_Sections::transform()` runs the URL through libxml, whose URI escaper
-	 * keeps alphanumerics, `-_.!~*'()` and `@/:=?;#%&,+` and encodes the rest. With click
-	 * tracking on, the first pass writes the ESP's email merge tag into the redirect address,
-	 * and the escaper is what the second pass then reads back: Mailchimp's `*|EMAIL|*` returns
-	 * as `*%7CEMAIL%7C*`, Constant Contact's `[[emailAddress]]` as `%5B%5BemailAddress%5D%5D`.
-	 * Keying on the written form let every click-tracked ad link miss the register on those
-	 * sites, which is the whole of NPPD-2806 for them. ActiveCampaign's `%EMAIL%` needs no
-	 * entry: `%` is one of the characters the escaper keeps, so that tag survives untouched.
-	 * The escaper is not the only writer. It keeps `*` and `'`, and both still arrive encoded
-	 * from two other places: `Click::get_proxied_url()` runs the ad's destination through
-	 * `urlencode()` for the redirect's `url` argument, and `process_links()` runs the campaign
-	 * name and send list id through `rawurlencode()`. So a merge tag reaches the second pass
-	 * in whichever form its argument gave it: the redirect's `em` carries the tag as written,
-	 * since `add_query_arg()` emits its arguments verbatim and the escaper then encodes only
-	 * the pipes, while a tag inside the destination goes through `urlencode()` whole and
-	 * arrives as `%2A%7CEMAIL%7C%2A`. Both spellings are on one href, and the set covers both.
-	 *
-	 * What those two encoders settle is which characters are present for the escaper to act on.
-	 * An entry earns its place in the set only where one pass stores a character in a different
-	 * form from the one the next pass reads, and between the two passes the only writers are the
-	 * CSS inliner's entity separators and libxml's escaper. `process_links()`'s own `%20` is
-	 * read back as `%20`, so the keys would agree with or without that entry; `urlencode()`
-	 * writes a space as `+`, which the key leaves alone and the escaper keeps.
-	 *
-	 * Decoding every percent sequence would reach further and collapse the key space across
-	 * structural boundaries: a link whose query value carries an encoded `%26utm_campaign%3D…`
-	 * would then key the same as a tagged link, and matching it would skip a real link and ship
-	 * it untagged. None of the characters this decodes separates anything in this pipeline, so
-	 * two URLs it collapses together address the same link. `\` is held back for that reason:
-	 * browsers read it as `/` in a special-scheme URL, so decoding it would key
-	 * `https://host%5C@elsewhere/` and `https://host\@elsewhere/` alike while they resolve to
-	 * different hosts.
-	 *
-	 * `"` is the escaper's remaining output and stays out: reaching it needs an href that
-	 * passed neither `esc_url()` nor KSES, which no editor path produces. `<` and `>` leave the
-	 * escaper as entities, so they never arrive as percent sequences for this to decide about.
-	 * A raw non-ASCII character arrives percent-encoded from upstream, so both passes already
-	 * read one form of it.
-	 *
-	 * @param string $url A link URL as it appears in the HTML.
-	 * @return string The URL with its separators and encodings in one form.
-	 */
-	private static function link_key( string $url ): string {
-		$url = preg_replace( '/&(?:amp;|#0*38;|#[Xx]0*26;)+/', '&', $url ) ?? $url;
-
-		return preg_replace_callback(
-			'/%(?:20|24|27|2A|5B|5D|5E|60|7B|7C|7D)/i',
-			static fn( array $m ): string => rawurldecode( $m[0] ),
-			$url
-		) ?? $url;
-	}
-
-	/**
-	 * Clear the processed-links register and hand back what it held.
-	 *
-	 * The register is process-lifetime, and `link_key()` matches a link across encodings, so
-	 * without a reset a second newsletter rendered in the same request inherits the first
-	 * one's entries. A link the first newsletter tagged, pasted into the second as the editor
-	 * stores it (entity-separated and already carrying `utm_campaign`), then matches that
-	 * entry and ships crediting the wrong newsletter. One request rendering two newsletters
-	 * is ordinary: a bulk publish from the posts list sends each one's `transition_post_status`
-	 * in the same request.
-	 *
-	 * A render clears the register on the way in and puts back what it found on the way out,
-	 * so a nested render leaves the outer one's entries intact. Within one render the entries
-	 * stay shared, which is what lets the newsletter's pass skip the links an ad block's pass
-	 * already tagged.
-	 *
-	 * @return array<string, bool> The register's previous contents, for `restore_processed_links()`.
-	 */
-	public static function reset_processed_links(): array {
-		$previous              = self::$processed_links;
-		self::$processed_links = [];
-
-		return $previous;
-	}
-
-	/**
-	 * Put back a register saved by `reset_processed_links()`.
-	 *
-	 * Entries the closing render added are kept, so a nested render's links stay tagged for
-	 * the outer render's own pass. Without that, an inner newsletter embedded in an outer one
-	 * would have its links tagged twice, which is NPPD-2806 one level up. `Block_Normalizer`
-	 * counts render depth and `Renderer_Controller` saves the post under render for the same
-	 * nesting, so this follows what they already assume.
-	 *
-	 * @param array<string, bool> $links The contents to restore.
-	 * @return void
-	 */
-	public static function restore_processed_links( array $links ): void {
-		self::$processed_links = array_replace( $links, self::$processed_links );
-	}
-
-	/**
 	 * Append UTM param to links.
 	 *
-	 * @param string        $html Input HTML.
-	 * @param \WP_Post|null $post Optional post object.
+	 * @param string   $html Input HTML.
+	 * @param \WP_Post $post Optional post object.
 	 * @return string HTML with processed links.
 	 */
 	public static function process_links( $html, $post = null ) {
@@ -609,18 +492,14 @@ final class Newspack_Newsletters_Renderer {
 		}
 		foreach ( $urls as $index => $url ) {
 			/** Skip if link was already processed. */
-			if ( ! empty( self::$processed_links[ self::link_key( (string) $url ) ] ) ) {
+			if ( ! empty( self::$processed_links[ $url ] ) ) {
 				continue;
 			}
 			/** Link href content can be invalid (placeholder) so we must skip it. */
 			if ( ! wp_http_validate_url( $url ) ) {
 				continue;
 			}
-			// `newspack_newsletters_process_link` is a public filter, and its value is both keyed
-			// below and written into the href. Casting here covers both: a callback returning
-			// null would otherwise fatal on `link_key()`'s typed parameter mid-render, and
-			// casting at the key alone would have left the href itself unguarded.
-			$url_with_params = (string) apply_filters(
+			$url_with_params = apply_filters(
 				'newspack_newsletters_process_link',
 				add_query_arg(
 					$utm_params,
@@ -631,7 +510,7 @@ final class Newspack_Newsletters_Renderer {
 				$post
 			);
 
-			self::$processed_links[ self::link_key( $url_with_params ) ] = true;
+			self::$processed_links[ $url_with_params ] = true;
 
 			$html = str_replace( $href_params[ $index ], 'href="' . $url_with_params . '"', $html );
 		}
@@ -2235,9 +2114,6 @@ final class Newspack_Newsletters_Renderer {
 	public static function render_post_to_mjml( $post ) {
 		self::$rendering_refs = [];
 		self::$newsletter_id  = $post->ID;
-		// One-way on this path: nothing reaches `render_post_to_mjml()` mid-render, so it has
-		// no outer register to put back. `render_wc()` saves and restores for that reason.
-		self::reset_processed_links();
 		self::$color_palette = json_decode( get_option( Newspack_Newsletters::NEWSPACK_NEWSLETTERS_PALETTE_META, false ), true );
 		self::$font_header   = get_post_meta( $post->ID, 'font_header', true );
 		self::$font_body     = get_post_meta( $post->ID, 'font_body', true );
