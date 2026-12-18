@@ -627,5 +627,4 @@ class Test_Renderer_Controller extends WP_UnitTestCase {
 		$this->assertTrue( $mjml_guard_survived, "The MJML path's guard is still registered after this render." );
 		$this->assertFalse( $left_behind, 'And this render leaves nothing of its own on the hook.' );
 	}
-
 }
