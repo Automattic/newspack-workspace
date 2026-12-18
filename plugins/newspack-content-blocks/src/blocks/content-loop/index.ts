@@ -8,7 +8,7 @@ import colors from 'newspack-colors';
  */
 import { InnerBlocks } from '@wordpress/block-editor';
 import { createElement } from '@wordpress/element';
-import { loop as icon } from '@wordpress/icons';
+import { pages as icon } from '@wordpress/icons';
 
 /**
  * Internal dependencies

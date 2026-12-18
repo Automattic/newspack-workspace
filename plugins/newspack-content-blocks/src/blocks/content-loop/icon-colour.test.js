@@ -25,3 +25,12 @@ describe.each( [
 		expect( settings.icon.src ).toBeDefined();
 	} );
 } );
+
+describe( 'content-loop parent block icon', () => {
+	it( 'uses the same icon as the v1 Content Loop block', () => {
+		const { pages } = require( '@wordpress/icons' );
+		const { settings } = require( '../content-loop' );
+
+		expect( settings.icon.src ).toBe( pages );
+	} );
+} );
