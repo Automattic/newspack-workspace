@@ -1794,6 +1794,14 @@ class Newsletters_Renderer_Test extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * A link that spells like a tagged one is still tagged.
+	 *
+	 * The register keys a link by decoding the characters the serializer re-encodes between
+	 * passes. Decoding encoded delimiters as well would make a query value holding
+	 * `%26utm_medium%3Demail` key the same as the tagged form of a shorter link, and matching
+	 * it would skip a real link and ship it untagged.
+	 */
 	public function test_an_encoded_query_value_is_not_mistaken_for_a_tagged_link() {
 		Newspack_Newsletters_Renderer::reset_processed_links();
 

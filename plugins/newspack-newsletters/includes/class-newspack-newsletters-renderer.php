@@ -487,16 +487,27 @@ final class Newspack_Newsletters_Renderer {
 	 * Entity separators collapse at any nesting depth, since a nested form such as
 	 * `&amp;#038;` is one `&` followed by a run of entity bodies.
 	 *
-	 * Only the three characters this pipeline is known to re-encode are decoded, and each is
-	 * decoded because a pass writes it raw and a later pass reads it back encoded: with click
-	 * tracking on, the first pass writes the ESP's `*|EMAIL|*` merge tag into the redirect
-	 * address and the second pass reads it as `*%7CEMAIL%7C*`, which let every click-tracked
-	 * ad link miss the register on any site with an ESP configured, and `process_links()`
-	 * writes an apostrophe as `%27`. Decoding every percent sequence would reach further and
-	 * collapse the key space across structural boundaries: a link whose query value carries an
-	 * encoded `%26utm_campaign%3D…` would then key the same as a tagged link, and matching it
-	 * would skip a real link and ship it untagged. None of the three is a URL delimiter, so two
-	 * URLs this collapses together address the same link.
+	 * Percent decoding covers the characters a pass writes raw into an href and a later pass
+	 * reads back encoded, since the serializer between them encodes them. With click tracking
+	 * on, the first pass writes the ESP's email merge tag into the redirect address, and each
+	 * provider builds that tag from characters in this set: Mailchimp's `*|EMAIL|*` comes back
+	 * as `*%7CEMAIL%7C*`, and Constant Contact's `[[emailAddress]]` as `%5B%5BemailAddress%5D%5D`.
+	 * Keying on the written form let every click-tracked ad link miss the register on those
+	 * sites, which is the whole of NPPD-2806 for them. `process_links()` also writes an
+	 * apostrophe as `%27`.
+	 *
+	 * Decoding every percent sequence would reach further and collapse the key space across
+	 * structural boundaries: a link whose query value carries an encoded `%26utm_campaign%3D…`
+	 * would then key the same as a tagged link, and matching it would skip a real link and ship
+	 * it untagged. None of the characters below is a URL delimiter (`[` and `]` delimit only an
+	 * IPv6 host, which cannot appear percent-encoded), so two URLs this collapses together
+	 * address the same link.
+	 *
+	 * The set tracks the encoding behavior of components this repository does not own, so a
+	 * character added to it later would go unnoticed: the symptom is a twice-tagged link, and
+	 * `%20` against `+` is one such difference already, which is why the ad tests pin a
+	 * single-word campaign name. Parsing the URL and normalizing its parts would hold without
+	 * a list, at the cost of rebuilding a URL on every link.
 	 *
 	 * @param string $url A link URL as it appears in the HTML.
 	 * @return string The URL with its separators and encodings in one form.
@@ -504,7 +515,11 @@ final class Newspack_Newsletters_Renderer {
 	private static function link_key( string $url ): string {
 		$url = preg_replace( '/&(?:amp;|#0*38;|#[Xx]0*26;)+/', '&', $url ) ?? $url;
 
-		return str_ireplace( [ '%2A', '%7C', '%27' ], [ '*', '|', "'" ], $url );
+		return str_ireplace(
+			[ '%20', '%24', '%27', '%2A', '%5B', '%5C', '%5D', '%5E', '%60', '%7B', '%7C', '%7D' ],
+			[ ' ', '$', "'", '*', '[', '\\', ']', '^', '`', '{', '|', '}' ],
+			$url
+		);
 	}
 
 	/**
@@ -523,7 +538,7 @@ final class Newspack_Newsletters_Renderer {
 	 * stay shared, which is what lets the newsletter's pass skip the links an ad block's pass
 	 * already tagged.
 	 *
-	 * @return array The register's previous contents, to hand to `restore_processed_links()`.
+	 * @return array<string, bool> The register's previous contents, for `restore_processed_links()`.
 	 */
 	public static function reset_processed_links(): array {
 		$previous              = self::$processed_links;
@@ -535,7 +550,13 @@ final class Newspack_Newsletters_Renderer {
 	/**
 	 * Put back a register saved by `reset_processed_links()`.
 	 *
-	 * @param array $links The contents to restore.
+	 * Entries the render being closed added are dropped, so a nested render hands the outer
+	 * one back exactly what it had. Nothing nests `render_wc()` today, and if something does,
+	 * a nested render whose HTML is embedded in the outer one would want its entries carried
+	 * out through a union, so that the outer newsletter's pass does not tag those links a
+	 * second time.
+	 *
+	 * @param array<string, bool> $links The contents to restore.
 	 * @return void
 	 */
 	public static function restore_processed_links( array $links ): void {
@@ -577,7 +598,10 @@ final class Newspack_Newsletters_Renderer {
 			if ( ! wp_http_validate_url( $url ) ) {
 				continue;
 			}
-			$url_with_params = apply_filters(
+			// `newspack_newsletters_process_link` is a public filter, and its value is both keyed
+			// below and written into the href, so cast here: a callback returning null would
+			// otherwise send an email carrying `href=""`.
+			$url_with_params = (string) apply_filters(
 				'newspack_newsletters_process_link',
 				add_query_arg(
 					$utm_params,
@@ -588,9 +612,7 @@ final class Newspack_Newsletters_Renderer {
 				$post
 			);
 
-			// `newspack_newsletters_process_link` is a public filter, so cast: a callback that
-			// returns null would fatal a send mid-render.
-			self::$processed_links[ self::link_key( (string) $url_with_params ) ] = true;
+			self::$processed_links[ self::link_key( $url_with_params ) ] = true;
 
 			$html = str_replace( $href_params[ $index ], 'href="' . $url_with_params . '"', $html );
 		}
@@ -2193,8 +2215,10 @@ final class Newspack_Newsletters_Renderer {
 	 */
 	public static function render_post_to_mjml( $post ) {
 		self::$rendering_refs = [];
-		self::reset_processed_links();
 		self::$newsletter_id  = $post->ID;
+		// One-way on this path: nothing reaches `render_post_to_mjml()` mid-render, so it has
+		// no outer register to put back. `render_wc()` saves and restores for that reason.
+		self::reset_processed_links();
 		self::$color_palette = json_decode( get_option( Newspack_Newsletters::NEWSPACK_NEWSLETTERS_PALETTE_META, false ), true );
 		self::$font_header   = get_post_meta( $post->ID, 'font_header', true );
 		self::$font_body     = get_post_meta( $post->ID, 'font_body', true );

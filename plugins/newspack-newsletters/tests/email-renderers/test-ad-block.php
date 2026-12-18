@@ -41,7 +41,7 @@ class Test_Ad_Block extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Leave the provider as this file found it.
+	 * Force the provider off, the state every test in this file starts from.
 	 */
 	public function tear_down() {
 		\Newspack_Newsletters::set_service_provider( '' );
@@ -452,6 +452,38 @@ class Test_Ad_Block extends WP_UnitTestCase {
 		);
 	}
 
+
+	/**
+	 * A click-tracked ad link carries no newsletter campaign on a bracket-tag provider either.
+	 *
+	 * Each provider builds its email merge tag from different characters, and the register keys
+	 * a link by decoding the ones the serializer re-encodes between the two passes. Mailchimp's
+	 * tag exercises the pipe; Constant Contact's `[[emailAddress]]` exercises the brackets, and
+	 * missed the register while only the pipe was decoded, so NPPD-2806 was still live for
+	 * every publisher on that provider.
+	 */
+	public function test_a_click_tracked_ad_link_on_a_bracket_tag_provider_carries_no_newsletter_campaign() {
+		\Newspack_Newsletters::set_service_provider( 'constant_contact' );
+		update_option( 'newspack_newsletters_use_click_tracking', '1' );
+		$ad_id = $this->create_ad_with_link( 'Bracket Ad' );
+
+		$html = $this->render_newsletter( '<!-- wp:newspack-newsletters/ad {"adId":"' . $ad_id . '"} /-->' );
+
+		delete_option( 'newspack_newsletters_use_click_tracking' );
+		$href = $this->ad_link_href( $html );
+		$this->assertStringContainsString( 'emailAddress', $href, 'The redirect carries the ESP merge tag: ' . $href );
+		$this->assertSame(
+			0,
+			substr_count( $href, 'utm_campaign=' ),
+			'The redirect address itself carries no campaign: ' . $href
+		);
+		$this->assertSame(
+			1,
+			substr_count( $href, 'utm_campaign%3D' ),
+			'The ad tagged its own link exactly once, inside the redirect: ' . $href
+		);
+	}
+
 	/**
 	 * A newsletter does not inherit a link another newsletter tagged earlier in the request.
 	 *
@@ -474,10 +506,14 @@ class Test_Ad_Block extends WP_UnitTestCase {
 		$second = $this->render_tagged_newsletter( 'Beta', $this->link_block( $pasted ) );
 		$href   = $this->shared_link_href( $second, $shared_link );
 
+		// The first newsletter's value stays in the string: `add_query_arg()` reads the pasted
+		// `&amp;amp;utm_campaign` as a parameter of another name, so it appends beside it. That
+		// single-pass duplication is out of this fix's reach; crediting the wrong newsletter is
+		// not, and is what this pins.
 		$this->assertStringContainsString(
 			'utm_campaign=Beta',
 			$href,
-			'The second newsletter tags its own link, with no trace of the first: ' . $href
+			'The second newsletter tags its own link: ' . $href
 		);
 	}
 
