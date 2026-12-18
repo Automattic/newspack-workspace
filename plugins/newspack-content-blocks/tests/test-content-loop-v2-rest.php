@@ -168,6 +168,51 @@ class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * A block the route can't find where the page says it lives, such as one in
+	 * a widget area, gets no Load more button.
+	 */
+	public function test_no_load_more_button_when_the_route_cannot_find_the_block() {
+		self::create_posts( 5 );
+		$page_id = self::create_page( '<!-- wp:paragraph --><p>No loop here.</p><!-- /wp:paragraph -->' );
+		$this->go_to( get_permalink( $page_id ) );
+
+		$html = do_blocks( self::loop_markup() );
+
+		$this->assertStringContainsString( '<article', $html );
+		$this->assertStringNotContainsString( 'data-next', $html );
+		$this->assertStringNotContainsString( 'has-more-button', $html );
+	}
+
+	/**
+	 * A block in the block template being rendered gets a Load more button that
+	 * names the template; without a known template it gets none.
+	 */
+	public function test_load_more_button_for_a_block_in_the_rendered_template() {
+		switch_theme( 'twentytwentyfive' );
+		add_theme_support( 'block-templates' );
+		self::create_posts( 5 );
+		$template_id = self::factory()->post->create(
+			[
+				'post_type'    => 'wp_template',
+				'post_name'    => 'home',
+				'post_title'   => 'Home',
+				'post_status'  => 'publish',
+				'post_content' => self::loop_markup(),
+			]
+		);
+		wp_set_object_terms( $template_id, 'twentytwentyfive', 'wp_theme' );
+		$this->go_to( home_url( '/' ) );
+
+		$without_template = do_blocks( self::loop_markup() );
+		self::reset_state();
+		$GLOBALS['_wp_current_template_id'] = 'twentytwentyfive//home'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$with_template                      = do_blocks( self::loop_markup() );
+
+		$this->assertStringNotContainsString( 'data-next', $without_template );
+		$this->assertMatchesRegularExpression( '#data-next="[^"]*template=twentytwentyfive%2F%2Fhome#', $with_template );
+	}
+
+	/**
 	 * Items the route renders match the items of the page.
 	 */
 	public function test_load_more_html_matches_front_end_item_markup() {

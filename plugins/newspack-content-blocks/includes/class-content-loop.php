@@ -405,6 +405,10 @@ final class Content_Loop {
 			return '';
 		}
 
+		if ( ! REST\Content_Loop_Controller::can_find_block( $params['post_id'], $params['template'], $params['loop_id'] ) ) {
+			return '';
+		}
+
 		return add_query_arg( map_deep( $params, 'rawurlencode' ), rest_url( self::REST_ROUTE ) );
 	}
 

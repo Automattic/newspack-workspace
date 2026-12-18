@@ -115,14 +115,8 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 	 * @return \WP_REST_Response|\WP_Error
 	 */
 	public function get_items( $request ) {
-		$contents = self::get_location_contents( (int) $request->get_param( 'post_id' ), (string) $request->get_param( 'template' ) );
-		$block    = null;
-		foreach ( $contents as $content ) {
-			$block = Content_Loop::find_block( parse_blocks( $content ), (string) $request->get_param( 'loop_id' ) );
-			if ( $block ) {
-				break;
-			}
-		}
+		$contents   = self::get_location_contents( (int) $request->get_param( 'post_id' ), (string) $request->get_param( 'template' ) );
+		$block      = self::find_block_in( $contents, (string) $request->get_param( 'loop_id' ) );
 		$item_block = $block ? self::get_item_block( $block ) : null;
 		if ( ! $item_block ) {
 			return new \WP_Error( 'newspack_content_blocks_loop_not_found', __( 'Content Loop not found.', 'newspack-content-blocks' ), [ 'status' => 400 ] );
@@ -183,6 +177,35 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 				'next'  => $next,
 			]
 		);
+	}
+
+	/**
+	 * Whether the route can find a block where a request says it lives.
+	 *
+	 * @param int    $post_id     Post ID, or 0.
+	 * @param string $template_id Block template ID, or ''.
+	 * @param string $loop_id     Loop ID.
+	 * @return bool
+	 */
+	public static function can_find_block( int $post_id, string $template_id, string $loop_id ): bool {
+		return null !== self::find_block_in( self::get_location_contents( $post_id, $template_id ), $loop_id );
+	}
+
+	/**
+	 * Find a v2 block by its loop ID in saved contents.
+	 *
+	 * @param string[] $contents Saved contents, searched in order.
+	 * @param string   $loop_id  Loop ID.
+	 * @return array|null Parsed block.
+	 */
+	private static function find_block_in( array $contents, string $loop_id ): ?array {
+		foreach ( $contents as $content ) {
+			$block = Content_Loop::find_block( parse_blocks( $content ), $loop_id );
+			if ( $block ) {
+				return $block;
+			}
+		}
+		return null;
 	}
 
 	/**
