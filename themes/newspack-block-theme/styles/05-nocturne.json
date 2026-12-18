@@ -141,7 +141,8 @@
 			]
 		},
 		"custom": {
-			"className": "nocturne"
+			"className": "nocturne",
+			"color-scheme": "dark"
 		}
 	},
 	"styles": {
