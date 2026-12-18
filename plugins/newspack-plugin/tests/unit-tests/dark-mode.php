@@ -61,14 +61,21 @@ class Newspack_Test_Dark_Mode extends WP_UnitTestCase {
 	 * Give the site a light palette, and styles that use it.
 	 *
 	 * @param array $button The button element's colors.
+	 * @param array $field  The text input element's colors.
 	 */
-	private function set_site_styles( array $button = [
-		'background' => 'var:preset|color|accent',
-		'text'       => 'var:preset|color|base',
-	] ): void {
+	private function set_site_styles(
+		array $button = [
+			'background' => 'var:preset|color|accent',
+			'text'       => 'var:preset|color|base',
+		],
+		array $field = [
+			'background' => 'var:preset|color|base',
+			'text'       => 'var:preset|color|contrast',
+		]
+	): void {
 		add_filter(
 			'wp_theme_json_data_user',
-			function ( $data ) use ( $button ) {
+			function ( $data ) use ( $button, $field ) {
 				$palette = [];
 				foreach ( Theme_Dark_Mode::LIGHT as $slug => $color ) {
 					$palette[] = [
@@ -92,10 +99,7 @@ class Newspack_Test_Dark_Mode extends WP_UnitTestCase {
 									'border' => [ 'radius' => '6px' ],
 								],
 								'textInput' => [
-									'color' => [
-										'background' => 'var:preset|color|base',
-										'text'       => 'var:preset|color|contrast',
-									],
+									'color' => $field,
 								],
 							],
 						],
@@ -105,6 +109,26 @@ class Newspack_Test_Dark_Mode extends WP_UnitTestCase {
 		);
 		WP_Theme_JSON_Resolver::clean_cached_data();
 		Newspack_UI_Theme_Style::reset_cache();
+	}
+
+	/**
+	 * A property only the dark rule sets falls back inside a block that stays light.
+	 * A light field typed in outside the palette sits on a dark page only in dark mode.
+	 */
+	public function test_light_rule_resets_dark_only_properties(): void {
+		$this->set_site_styles(
+			[
+				'background' => 'var:preset|color|accent',
+				'text'       => 'var:preset|color|base',
+			],
+			[
+				'background' => '#ffffff',
+				'text'       => '#1e1e1e',
+			]
+		);
+		$this->assertArrayNotHasKey( '--newspack-ui-surface-color-scheme', Newspack_UI_Theme_Style::get_site_properties() );
+		$this->assertSame( 'dark', $this->dark_rule()['--newspack-ui-surface-color-scheme'] );
+		$this->assertSame( 'initial', $this->dark_rule( 'DARK .newspack-keep-light' )['--newspack-ui-surface-color-scheme'] );
 	}
 
 	/**

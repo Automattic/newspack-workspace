@@ -536,5 +536,7 @@ class Test_Field_Styles extends WP_UnitTestCase {
 		$this->assertTrue( wp_style_is( Field_Styles::EDITOR_HANDLE, 'enqueued' ) );
 		$css = wp_styles()->get_data( Field_Styles::EDITOR_HANDLE, 'after' );
 		$this->assertStringContainsString( '--newspack-block-theme-label-color:', implode( '', $css ) );
+		// A canvas that is not an iframe gets its dark palette on the wrapper, so the properties resolve there too.
+		$this->assertStringStartsWith( ':root, :root .editor-styles-wrapper {', implode( '', $css ) );
 	}
 }

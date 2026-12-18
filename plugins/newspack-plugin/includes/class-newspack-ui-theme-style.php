@@ -355,7 +355,10 @@ class Newspack_UI_Theme_Style {
 			$dark_more  = self::printable( $solved['high_contrast'] );
 
 			// The stylesheet sets every other token of a block that stays light. It has none for the caret.
-			$kept = $light + [ '--newspack-ui-field-caret' => self::STYLESHEET_VALUES['--newspack-ui-field-caret'] ];
+			// A property only the dark palette sets falls back to the stylesheet's value, as it does on a light page.
+			$kept = $light
+				+ [ '--newspack-ui-field-caret' => self::STYLESHEET_VALUES['--newspack-ui-field-caret'] ]
+				+ self::changed_properties( $dark, $light );
 			$more = self::dark_rules( self::changed_properties( $light_more, $dark_more ), $dark_more, $light_more );
 
 			// For pages that load this stylesheet without the theme's, such as the checkout modal.

@@ -244,6 +244,9 @@ class Test_Dark_Mode extends WP_UnitTestCase {
 		$this->assertStringContainsString( '--wp--custom--color--error-text: #b32d2e;', $matches[1] );
 		$this->assertStringContainsString( '--wp--custom--elevation--strength: 1;', $matches[1] );
 		$this->assertStringContainsString( '--wp--preset--shadow--elevation-2:', $matches[1] );
+		$this->assertStringContainsString( '--newspack-block-theme-field-background: var(--wp--preset--color--base);', $matches[1] );
+		$this->assertStringContainsString( '--newspack-block-theme-field-invalid-border-color: var(--wp--custom--color--error);', $matches[1] );
+		$this->assertStringNotContainsString( '--newspack-block-theme-field-border-width:', $matches[1] );
 	}
 
 	/**

@@ -106,7 +106,8 @@ final class Field_Styles {
 			return;
 		}
 
-		$css = self::get_css();
+		// A canvas that is not an iframe gets its dark palette on the wrapper, so the properties are declared there too.
+		$css = self::get_css( ':root, :root .editor-styles-wrapper' );
 		if ( '' === $css ) {
 			return;
 		}
@@ -117,17 +118,18 @@ final class Field_Styles {
 	}
 
 	/**
-	 * The :root rule declaring every custom property that has a safe value.
+	 * The rule declaring every custom property that has a safe value.
 	 *
+	 * @param string $selector The selector the properties are declared on.
 	 * @return string The CSS, or an empty string when there is nothing to declare.
 	 */
-	public static function get_css(): string {
+	public static function get_css( string $selector = ':root' ): string {
 		$declarations = '';
 		foreach ( self::get_properties() as $name => $value ) {
 			$declarations .= sprintf( ' %s%s: %s;', self::PREFIX, $name, $value );
 		}
 
-		return '' === $declarations ? '' : ':root {' . $declarations . ' }';
+		return '' === $declarations ? '' : $selector . ' {' . $declarations . ' }';
 	}
 
 	/**
