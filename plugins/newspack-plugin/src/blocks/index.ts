@@ -86,8 +86,6 @@ const contentGateBlocks = [ 'newspack/content-gate-countdown', 'newspack/content
 const blockThemeBlocks = [
 	'newspack/author-profile-social',
 	'newspack/author-social-link',
-	'newspack/avatar',
-	'newspack/byline',
 	'newspack/copyright',
 	'newspack/featured-image-caption',
 	'newspack/overlay-menu',
@@ -114,7 +112,7 @@ const registerBlock = ( block: BlockModule ) => {
 	}
 
 	const { metadata, settings, name } = block;
-	const blockMetadata = { name, ...metadata };
+	let blockMetadata: Record< string, unknown > = { name, ...metadata };
 
 	/** Do not register reader activation blocks if it's disabled. */
 	if ( readerActivationBlocks.includes( name ) && ! newspack_blocks.has_reader_activation ) {
@@ -144,6 +142,14 @@ const registerBlock = ( block: BlockModule ) => {
 	/** Do not register dark mode blocks if the theme has no dark mode. */
 	if ( darkModeBlocks.includes( name ) && ! newspack_blocks.has_dark_mode ) {
 		return;
+	}
+
+	// Fallback for when the server definition, which already hides these blocks, isn't bootstrapped.
+	if ( newspack_blocks.block_theme_inserter_blocks?.includes( name ) && ! newspack_blocks.is_block_theme ) {
+		blockMetadata = {
+			...blockMetadata,
+			supports: { ...( metadata?.supports as Record< string, unknown > | undefined ), inserter: false },
+		};
 	}
 
 	registerBlockType( blockMetadata as BlockConfiguration, settings as Partial< BlockConfiguration > );
