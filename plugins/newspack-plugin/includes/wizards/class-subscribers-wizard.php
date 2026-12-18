@@ -89,10 +89,10 @@ class Subscribers_Wizard extends Wizard {
 
 	/**
 	 * Per-request memo of the subscriptions other network sites manage, as
-	 * { user_id, plan_label, site_name, status, raw_status } rows with the status already
+	 * { user_id, plan_label, has_plan_name, site_name, status, raw_status } rows with the status already
 	 * mapped. Null until resolved. See network_subscription_index().
 	 *
-	 * @var array<int,array{user_id:int,plan_label:string,site_name:string,status:string,raw_status:string}>|null
+	 * @var array<int,array{user_id:int,plan_label:string,has_plan_name:bool,site_name:string,status:string,raw_status:string}>|null
 	 */
 	private ?array $network_index_cache = null;
 
@@ -623,6 +623,8 @@ class Subscribers_Wizard extends Wizard {
 	 * alternative, deriving the list from the subscriptions themselves, means
 	 * scanning every subscription on the site on each load of the list. Tracked as
 	 * a follow-up rather than solved here.
+	 * A subscription on another network site with no known product name is left out
+	 * on purpose: its label is the ID of one subscription, not a plan.
 	 * Donation products are left out when WooCommerce takes the donations: those
 	 * subscriptions show in the Donation column instead.
 	 *
@@ -644,7 +646,9 @@ class Subscribers_Wizard extends Wizard {
 		// The unique below folds the many holders of one plan into one option.
 		$sites = [];
 		foreach ( $this->network_subscription_index() as $network_row ) {
-			$names[] = $network_row['plan_label'];
+			if ( $network_row['has_plan_name'] ) {
+				$names[] = $network_row['plan_label'];
+			}
 			$sites[] = $network_row['site_name'];
 		}
 
@@ -1760,6 +1764,7 @@ class Subscribers_Wizard extends Wizard {
 			$donations                    = $this->one_time_donations( $user_id, $owned_subscriptions );
 			$subscriber['donations']     = $donations['items'];
 			$subscriber['donationsMore'] = $donations['more'];
+			$subscriber['integrations']  = Subscribers_Integrations::for_user( $user_id );
 
 			/**
 			 * The Newspack Network site a reader first signed up on, when it isn't
@@ -2070,7 +2075,7 @@ class Subscribers_Wizard extends Wizard {
 	 *
 	 * @param mixed $record One record from the network filters.
 	 *
-	 * @return array{id:int,status:string,plan_name:string,plan_label:string,site_name:string,site_url:string,edit_url:string}|null
+	 * @return array{id:int,status:string,plan_name:string,plan_label:string,has_plan_name:bool,site_name:string,site_url:string,edit_url:string}|null
 	 *         The record with its raw `status`, or null when it does not fit the shape.
 	 */
 	private static function normalize_network_record( $record ): ?array {
@@ -2091,17 +2096,18 @@ class Subscribers_Wizard extends Wizard {
 		if ( ! is_string( $status ) || '' === $status || in_array( $status, self::UNLISTED_STATUSES, true ) ) {
 			return null;
 		}
-		$plan      = isset( $record['plan'] ) && is_string( $record['plan'] ) ? $record['plan'] : '';
+		$plan      = isset( $record['plan'] ) && is_string( $record['plan'] ) ? trim( $record['plan'] ) : '';
 		$plan_name = self::network_plan_name( $plan, (int) $id );
 
 		return [
-			'id'         => (int) $id,
-			'status'     => $status,
-			'plan_name'  => $plan_name,
-			'plan_label' => self::network_plan_label( $plan_name, $site_name ),
-			'site_name'  => $site_name,
-			'site_url'   => isset( $record['site_url'] ) && is_string( $record['site_url'] ) ? $record['site_url'] : '',
-			'edit_url'   => isset( $record['edit_url'] ) && is_string( $record['edit_url'] ) ? $record['edit_url'] : '',
+			'id'            => (int) $id,
+			'status'        => $status,
+			'plan_name'     => $plan_name,
+			'plan_label'    => self::network_plan_label( $plan_name, $site_name ),
+			'has_plan_name' => '' !== $plan,
+			'site_name'     => $site_name,
+			'site_url'      => isset( $record['site_url'] ) && is_string( $record['site_url'] ) ? $record['site_url'] : '',
+			'edit_url'      => isset( $record['edit_url'] ) && is_string( $record['edit_url'] ) ? $record['edit_url'] : '',
 		];
 	}
 
@@ -2146,7 +2152,7 @@ class Subscribers_Wizard extends Wizard {
 	 *
 	 * Read once per request: the memo is cleared with the other request caches.
 	 *
-	 * @return array<int,array{user_id:int,plan_label:string,site_name:string,status:string,raw_status:string}>
+	 * @return array<int,array{user_id:int,plan_label:string,has_plan_name:bool,site_name:string,status:string,raw_status:string}>
 	 */
 	private function network_subscription_index(): array {
 		if ( null !== $this->network_index_cache ) {
@@ -2172,11 +2178,12 @@ class Subscribers_Wizard extends Wizard {
 				continue;
 			}
 			$index[] = [
-				'user_id'    => (int) $user_id,
-				'plan_label' => $network['plan_label'],
-				'site_name'  => $network['site_name'],
-				'status'     => self::map_subscription_status( $network['status'] ),
-				'raw_status' => $network['status'],
+				'user_id'       => (int) $user_id,
+				'plan_label'    => $network['plan_label'],
+				'has_plan_name' => $network['has_plan_name'],
+				'site_name'     => $network['site_name'],
+				'status'        => self::map_subscription_status( $network['status'] ),
+				'raw_status'    => $network['status'],
 			];
 		}
 

@@ -56,6 +56,7 @@ final class Subscription_Abilities {
 							'type'    => 'boolean',
 							'default' => false,
 						],
+						'reason'          => Registry::reason_schema(),
 					],
 					'required'   => [ 'subscription_id' ],
 				],
@@ -80,6 +81,7 @@ final class Subscription_Abilities {
 							'type'    => 'integer',
 							'minimum' => 1,
 						],
+						'reason'          => Registry::reason_schema(),
 					],
 					'required'   => [ 'subscription_id' ],
 				],
@@ -174,7 +176,7 @@ final class Subscription_Abilities {
 		if ( is_wp_error( $plan ) ) {
 			return $plan;
 		}
-		return Subscribers_Payments::refund_and_cancel( wcs_get_subscription( $plan['subscription_id'] ), true, $plan['cancel'], $plan['amount'], Actor::label() );
+		return Subscribers_Payments::refund_and_cancel( wcs_get_subscription( $plan['subscription_id'] ), true, $plan['cancel'], $plan['amount'], Actor::label(), $input['reason'] ?? '' );
 	}
 
 	/**
@@ -188,7 +190,7 @@ final class Subscription_Abilities {
 		if ( is_wp_error( $plan ) ) {
 			return $plan;
 		}
-		return Subscribers_Payments::refund_and_cancel( wcs_get_subscription( $plan['subscription_id'] ), false, true, null, Actor::label() );
+		return Subscribers_Payments::refund_and_cancel( wcs_get_subscription( $plan['subscription_id'] ), false, true, null, Actor::label(), $input['reason'] ?? '' );
 	}
 
 	/**

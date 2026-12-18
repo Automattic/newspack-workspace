@@ -52,6 +52,7 @@ import { WIZARD_STORE_NAMESPACE } from '../../../../packages/components/src/wiza
 import { worthCollapsing } from '../../../../packages/components/src/cell-list/collapse';
 import { statusBadgeIntent } from '../../../../packages/components/src/status-badge';
 import SubscriptionCard from '../components/SubscriptionCard';
+import IntegrationData from '../components/IntegrationData';
 import PaymentMethodsList, { cardLabel } from '../components/PaymentMethodsList';
 import ChangePaymentMethodFlow from '../flows/ChangePaymentMethodFlow';
 import PlanChangeFlow from '../flows/PlanChangeFlow';
@@ -779,6 +780,8 @@ export default function PersonProfile() {
 		);
 	}
 	const ordersUrl = hasUnlistedOrders ? subscriber.ordersUrl : undefined;
+	const integrations = subscriber.integrations || [];
+	const hasIntegrations = integrations.length > 0;
 
 	return (
 		<div className="newspack-subscribers__profile">
@@ -865,7 +868,7 @@ export default function PersonProfile() {
 			) }
 
 			{ hasSubscriptions && (
-				<Row title={ __( 'Subscriptions', 'newspack-plugin' ) } showDivider={ hasDonations || hasPaymentMethods }>
+				<Row title={ __( 'Subscriptions', 'newspack-plugin' ) } showDivider={ hasDonations || hasPaymentMethods || hasIntegrations }>
 					<VStack spacing={ 4 }>
 						{ visibleCards.map( card => card.node ) }
 						{ hiddenCount > 0 && (
@@ -909,7 +912,7 @@ export default function PersonProfile() {
 			) }
 
 			{ hasDonations && (
-				<Row title={ __( 'Donations', 'newspack-plugin' ) } showDivider={ hasPaymentMethods }>
+				<Row title={ __( 'Donations', 'newspack-plugin' ) } showDivider={ hasPaymentMethods || hasIntegrations }>
 					{ recurringCards.length > 0 && (
 						<VStack spacing={ 4 }>
 							<SectionHeader heading={ 3 } size="small" title={ __( 'Recurring', 'newspack-plugin' ) } noMargin />
@@ -981,13 +984,26 @@ export default function PersonProfile() {
 						'The cards on file for this reader. Each subscription charges the card set on it; the default applies to new purchases.',
 						'newspack-plugin'
 					) }
-					showDivider={ false }
+					showDivider={ hasIntegrations }
 				>
 					<PaymentMethodsList
 						paymentMethods={ subscriber.paymentMethods || [] }
 						onMakeDefault={ makeDefault }
 						focusCardId={ promotedCardId }
 					/>
+				</Row>
+			) }
+
+			{ hasIntegrations && (
+				<Row
+					title={ __( 'Integrations', 'newspack-plugin' ) }
+					description={ __(
+						'The data your integrations have sent to Newspack about this reader. A value removed in the integration can still show here.',
+						'newspack-plugin'
+					) }
+					showDivider={ false }
+				>
+					<IntegrationData integrations={ integrations } />
 				</Row>
 			) }
 

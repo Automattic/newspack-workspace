@@ -69,8 +69,7 @@ class Test_Social_Links extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Social link icons are spaced apart — the package emits pills flush with no gaps, unlike the
-	 * editor canvas; the Newspack override injects a horizontal margin on each pill.
+	 * The Newspack override adds its horizontal margin to each social icon pill.
 	 */
 	public function test_social_links_icons_are_spaced() {
 		$content = '<!-- wp:social-links --><ul class="wp-block-social-links"><!-- wp:social-link {"url":"https://twitter.com/x","service":"twitter"} /--><!-- wp:social-link {"url":"https://facebook.com/x","service":"facebook"} /--></ul><!-- /wp:social-links -->';
@@ -130,8 +129,7 @@ class Test_Social_Links extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Logos-only rows get the same treatment. style_icons() returns early for them,
-	 * so the dimension rewrite has to sit outside it.
+	 * Logos-only rows get bare integers too, although style_icons() returns early for them.
 	 */
 	public function test_social_icon_dimensions_are_bare_integers_for_logos_only() {
 		$content = '<!-- wp:social-links {"className":"is-style-logos-only"} --><ul class="wp-block-social-links is-style-logos-only"><!-- wp:social-link {"url":"https://twitter.com/x","service":"twitter"} /--></ul><!-- /wp:social-links -->';

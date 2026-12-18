@@ -23,7 +23,6 @@ const NEWSLETTERS_SETTINGS_PATH = '/newspack/v1/wizard/newspack-newsletters/sett
 const NEWSLETTERS_GROUP = 'my_account';
 
 type ReaderActivationValues = {
-	my_account_drawer: boolean;
 	my_account_avatar_upload: boolean;
 	my_account_links_menu: string;
 	my_account_alerts: boolean;
@@ -48,7 +47,6 @@ type SectionKey = 'navigation' | 'profile' | 'newsletters' | 'subscriptions' | '
 const SECTION_ORDER: SectionKey[] = [ 'navigation', 'profile', 'newsletters', 'subscriptions', 'donations', 'invoices' ];
 
 const FIELD_SECTIONS: Record< string, SectionKey > = {
-	my_account_drawer: 'navigation',
 	my_account_links_menu: 'navigation',
 	my_account_alerts: 'navigation',
 	my_account_overview: 'navigation',
@@ -68,7 +66,6 @@ type SaveFailure = {
 const MyAccountScreen = withWizardScreen( ( { children }: { children?: React.ReactNode } ) => <>{ children }</> );
 
 const toReaderActivationValues = ( config: Config ): ReaderActivationValues => ( {
-	my_account_drawer: Boolean( config.my_account_drawer ),
 	my_account_avatar_upload: Boolean( config.my_account_avatar_upload ),
 	my_account_links_menu: config.my_account_links_menu || '',
 	my_account_alerts: Boolean( config.my_account_alerts ?? true ),
@@ -102,7 +99,6 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	const { config, mergeConfig, wizardApiFetch, inFlight, error } = props;
 	const configFailed = Boolean( error ) && config.enabled === undefined;
 
-	const isBlockTheme = Boolean( newspackAudience.is_block_theme );
 	const canUseReaderAvatars = Boolean( newspackAudience.can_use_reader_avatars );
 	const showAvatars = Boolean( newspackAudience.show_avatars );
 	const linksMenus = newspackAudience.my_account_links_menus || [];
@@ -272,32 +268,12 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 				<SplitSection.Root>
 					<SplitSection.Header
 						title={ __( 'Navigation', 'newspack-plugin' ) }
-						description={
-							isBlockTheme
-								? __(
-										'Choose which page My Account starts on, which links its menu shows and whether it alerts readers to payment problems.',
-										'newspack-plugin'
-								  )
-								: __(
-										'Choose how readers open My Account, which page it starts on, which links its menu shows and whether it alerts them to payment problems.',
-										'newspack-plugin'
-								  )
-						}
+						description={ __(
+							'Choose which page My Account starts on, which links its menu shows and whether it alerts readers to payment problems.',
+							'newspack-plugin'
+						) }
 					/>
 					<SplitSection.Content>
-						{ ! isBlockTheme && (
-							<CheckboxControl
-								__nextHasNoMarginBottom
-								label={ __( 'Open in a Side Panel', 'newspack-plugin' ) }
-								help={ __(
-									'When signed-in readers select My Account, their account links open in a side panel instead of the My Account page.',
-									'newspack-plugin'
-								) }
-								checked={ readerActivation.my_account_drawer }
-								onChange={ value => setReaderActivationDraft( draft => ( { ...draft, my_account_drawer: value } ) ) }
-								disabled={ isBusy }
-							/>
-						) }
 						<CheckboxControl
 							__nextHasNoMarginBottom
 							label={ __( 'Show Overview', 'newspack-plugin' ) }
@@ -327,7 +303,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 							__nextHasNoMarginBottom
 							label={ __( 'Show Alerts', 'newspack-plugin' ) }
 							help={ __(
-								'When a payment fails or is due, or a card is about to expire, readers see a notice with a button to fix it. It sits at the top of every My Account page and the side panel.',
+								'When a payment fails or is due, or a card is about to expire, readers see a notice with a button to fix it. It sits at the top of every My Account page.',
 								'newspack-plugin'
 							) }
 							checked={ readerActivation.my_account_alerts }

@@ -109,7 +109,7 @@ const ListContainerEditorComponent = ( { attributes, clientId, innerBlocks }: Li
 
 // The wordpress/data HOCs type mapSelect/mapDispatch params loosely (registry
 // select/dispatch, Record ownProps); accept what they pass and narrow once,
-// matching the pattern used in newspack-blocks' homepage-articles/utils.ts.
+// matching the pattern used in newspack-content-blocks' homepage-articles/utils.ts.
 type Select = ( namespace: string ) => {
 	getBlock: ( clientId: string ) => Block;
 };

@@ -122,7 +122,6 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-flash-notice.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-sign-in-redirect.php';
-		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-drawer.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-links.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-avatar.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-promoted-fields.php';
@@ -360,6 +359,8 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/class-newspack-ui.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-newspack-ui-icons.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-newspack-ui-palette.php';
+		include_once NEWSPACK_ABSPATH . 'includes/class-dark-mode.php';
+		include_once NEWSPACK_ABSPATH . 'includes/class-site-logos.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-newspack-ui-theme-style.php';
 
 		\Newspack\CLI\Initializer::init();
@@ -568,9 +569,10 @@ final class Newspack {
 	 * dist/ mid-run can call self::asset_version_reset_cache() to drop
 	 * stale entries.
 	 *
-	 * newspack-ads, newspack-blocks, newspack-listings and newspack-newsletters
-	 * carry trimmed copies of this helper, since each must work without this
-	 * plugin. A change to the name check belongs in those copies too.
+	 * newspack-ads, newspack-content-blocks, newspack-listings and
+	 * newspack-newsletters carry trimmed copies of this helper, since each must
+	 * work without this plugin. This plugin's Newspack_Blocks class has one too.
+	 * A change to the name check belongs in all of them.
 	 *
 	 * @param string $name Asset basename relative to `dist/`, without the
 	 *                     `.asset.php` suffix. Examples: 'wizards',

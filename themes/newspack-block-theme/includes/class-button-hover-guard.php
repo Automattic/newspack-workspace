@@ -47,25 +47,36 @@ final class Button_Hover_Guard {
 	}
 
 	/**
+	 * The mix declaration for a palette.
+	 *
+	 * @param string[] $palette Colors keyed by slug.
+	 * @return string The declaration.
+	 */
+	public static function get_declarations( array $palette ): string {
+		return sprintf( ' --wp--custom--button--mix: %s;', self::get_target( $palette ) ?? 'var(--wp--preset--color--base)' );
+	}
+
+	/**
 	 * Resolve the mix target for the site's current global styles.
 	 *
+	 * @param string[]|null $palette Colors keyed by slug, or null for the site's palette.
 	 * @return string|null '#000000' or '#ffffff' when the guard trips, null when the default mix is readable or the inputs are not plain colors.
 	 */
-	public static function get_target(): ?string {
+	public static function get_target( ?array $palette = null ): ?string {
 		$button = Contrast::get_button_styles();
 		if ( ! empty( $button['color']['gradient'] ) ) {
 			return null;
 		}
 
-		$fill = Contrast::resolve_color( $button['color']['background'] ?? '' );
-		$base = Contrast::resolve_color( Contrast::resolve_palette_color( 'base' ) );
+		$fill = Contrast::resolve_color( $button['color']['background'] ?? '', $palette );
+		$base = Contrast::resolve_color( 'var:preset|color|base', $palette );
 		if ( '' === $fill || '' === $base ) {
 			return null;
 		}
 
-		$text = Contrast::resolve_color( $button['color']['text'] ?? '' );
+		$text = Contrast::resolve_color( $button['color']['text'] ?? '', $palette );
 		if ( '' === $text ) {
-			$text = Contrast::get_text_color( Contrast::resolve_palette_color( 'accent' ) ) ?? '';
+			$text = Contrast::get_text_color( null === $palette ? Contrast::resolve_palette_color( 'accent' ) : ( $palette['accent'] ?? '' ) ) ?? '';
 		}
 		if ( '' === $text ) {
 			return null;

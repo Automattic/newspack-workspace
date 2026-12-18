@@ -52,6 +52,13 @@ interface NewspackBlocksScriptData {
 	has_recaptcha: boolean | string;
 	recaptcha_url: string;
 	is_block_theme: boolean | string;
+	block_theme_inserter_blocks: string[];
+	site_logo?: import('./site-logo/types').SiteLogoEditorData;
+	/** Whether the theme has a dark mode, and whether it is on. */
+	has_dark_mode: boolean | string;
+	is_dark_mode_enabled: boolean | string;
+	/** Empty for users who can't change the setting. */
+	dark_mode_settings_url: string;
 	corrections_enabled: boolean | string;
 	collections_enabled: boolean | string;
 	has_memberships: boolean | string;
@@ -77,7 +84,7 @@ declare const newspack_metering_settings: {
 
 /**
  * A social/contact entry in the author profile data shared by the
- * newspack-blocks Author Profile block (via block or React context).
+ * Author Profile block (via block or React context).
  */
 interface NewspackAuthorSocialData {
 	url?: string;
@@ -85,8 +92,7 @@ interface NewspackAuthorSocialData {
 }
 
 /**
- * Author profile data provided by a parent Author Profile block, as exposed
- * by the newspack-blocks plugin.
+ * Author profile data provided by a parent Author Profile block.
  */
 interface NewspackAuthorProfileData {
 	name?: string;

@@ -226,6 +226,7 @@ export interface Subscriber {
 	paymentMethods?: PaymentMethod[];
 	donations?: Donation[];
 	donationsMore?: boolean;
+	integrations?: ReaderIntegration[];
 	// Whether the account has nothing at all on file: it isn't staff, and has no orders, subscriptions, memberships, authored posts, saved cards or network subscriptions, listed or not.
 	isEmptyAccount?: boolean;
 	// When the account isn't empty: the first thing that keeps it from being empty.
@@ -284,6 +285,16 @@ export interface EmailCheck {
 	reader: AccountSummary;
 	account?: AccountSummary;
 	movableSubscriptions?: Array< { id: number; plan: string } >;
+}
+
+/** An active integration, with what it has stored on the reader. */
+export interface ReaderIntegration {
+	id: string;
+	name: string;
+	// Off when incoming sync is paused or the integration isn't fully set up.
+	syncing: boolean;
+	// Every enabled incoming field; `value` is null when the reader has none.
+	fields: Array< { key: string; name: string; value: string | null } >;
 }
 
 /** Why and when a subscription ended. */
