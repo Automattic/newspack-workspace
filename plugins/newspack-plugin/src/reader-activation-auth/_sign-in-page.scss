@@ -1,0 +1,130 @@
+@use "../newspack-ui/scss/mixins" as ui-mixins;
+
+.newspack-sign-in-page {
+	margin: 0;
+
+	& &__main {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		margin: 0;
+		min-block-size: 100dvh;
+		padding: 0;
+	}
+
+	& &__panel {
+		background: var(--newspack-ui-color-surface);
+		box-sizing: border-box;
+		display: flex;
+		flex-direction: column;
+		gap: var(--newspack-ui-spacer-5);
+		padding: var(--newspack-ui-spacer-5);
+	}
+
+	& &__back {
+		--newspack-ui-color-link: var(--newspack-ui-color-text);
+		--newspack-ui-color-link-hover: var(--newspack-ui-color-text);
+		--newspack-ui-link-font-weight: var(--newspack-ui-font-weight-regular);
+
+		align-items: center;
+		align-self: flex-start;
+		display: inline-flex;
+		font-family: var(--newspack-ui-font-family-control);
+		font-size: var(--newspack-ui-font-size-xs);
+		gap: var(--newspack-ui-spacer-1);
+		line-height: var(--newspack-ui-line-height-xs);
+
+		svg {
+			block-size: var(--newspack-ui-spacer-3);
+			flex-shrink: 0;
+			inline-size: var(--newspack-ui-spacer-3);
+			margin-inline-start: calc(var(--newspack-ui-spacer-half) / -2);
+		}
+
+		&:dir(rtl) svg {
+			transform: scaleX(-1);
+		}
+	}
+
+	& &__content {
+		box-sizing: border-box;
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		gap: var(--newspack-ui-spacer-6);
+		inline-size: 100%;
+		justify-content: center;
+		margin-inline: auto;
+		max-inline-size: var(--newspack-ui-width-s);
+		padding-block-end: var(--newspack-ui-spacer-9);
+	}
+
+	& &__logo {
+		display: flex;
+		justify-content: center;
+
+		img {
+			block-size: auto;
+			inline-size: auto;
+			max-block-size: var(--newspack-ui-spacer-10);
+			max-inline-size: 100%;
+		}
+	}
+
+	& &__site-name {
+		color: var(--newspack-ui-color-text);
+		font-size: var(--newspack-ui-font-size-xl);
+		font-weight: var(--newspack-ui-font-weight-strong);
+		line-height: var(--newspack-ui-line-height-xl);
+		margin: 0;
+		text-align: center;
+	}
+
+	& &__form {
+		.newspack-reader-auth__inline-wrapper {
+			margin: 0;
+			max-inline-size: none;
+		}
+
+		.newspack-reader-auth > :first-child {
+			margin-block-start: 0;
+		}
+	}
+
+	& &__media {
+		position: relative;
+	}
+
+	& &__image {
+		block-size: 100%;
+		inline-size: 100%;
+		inset: 0;
+		max-inline-size: none;
+		object-fit: cover;
+		position: absolute;
+	}
+
+	@include ui-mixins.media-below( tablet ) {
+		& &__media {
+			display: none;
+		}
+	}
+
+	@include ui-mixins.media( tablet ) {
+		&--image-start &__main,
+		&--image-end &__main {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+
+		&--image-start &__media,
+		&--image-end &__panel {
+			grid-column: 1;
+			grid-row: 1;
+		}
+
+		&--image-start &__panel,
+		&--image-end &__media {
+			grid-column: 2;
+			grid-row: 1;
+		}
+	}
+}

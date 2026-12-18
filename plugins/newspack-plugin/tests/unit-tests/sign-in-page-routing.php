@@ -312,6 +312,69 @@ class Newspack_Test_Sign_In_Page_Routing extends WP_UnitTestCase {
 		$config = wp_scripts()->get_data( Reader_Activation::SCRIPT_HANDLE, 'data' );
 
 		$this->assertStringContainsString( '"sign_in_display":"page"', $config );
-		$this->assertStringContainsString( '"sign_in_page":""', $config );
+		$this->assertStringNotContainsString( '"sign_in_page":"1"', $config );
+	}
+
+	/**
+	 * Register a new reader on a page, and return the auth form's response.
+	 *
+	 * @param string $page_url The page the form is on, which the auth form script posts as the redirect URL.
+	 * @param string $email    The reader's email address.
+	 * @return array The response data.
+	 */
+	private function register_from( $page_url, $email ) {
+		add_filter( 'pre_wp_mail', '__return_true' );
+		add_filter( 'wp_doing_ajax', '__return_true' );
+		add_filter(
+			'wp_die_ajax_handler',
+			fn() => function () {
+				throw new WPDieException();
+			}
+		);
+		$this->go_to( strtok( $page_url, '?' ) );
+		$_SERVER['HTTP_REFERER'] = $page_url;
+		$_POST                   = [
+			'reader-activation-auth-form' => '1',
+			'action'                      => 'register',
+			'npe'                         => $email,
+			'redirect_url'                => $page_url,
+		];
+
+		ob_start();
+		try {
+			Reader_Activation::process_auth_form();
+		} catch ( WPDieException $e ) {
+			unset( $e );
+		}
+		$response = json_decode( ob_get_clean(), true );
+
+		$this->assertTrue( ! empty( $response['data']['registered'] ), 'The reader was not registered.' );
+		return $response['data'];
+	}
+
+	/**
+	 * A reader who registers on the page goes on to the page they came from, else to My Account.
+	 */
+	public function test_registration_on_the_page_returns_to_the_redirect() {
+		$story    = home_url( '/story/' );
+		$response = $this->register_from( $this->account_url_returning_to( $story ), 'new-story-reader@example.test' );
+		$this->assertSame( $story, $response['redirect_to'] );
+		$this->assertSame( $story, $response['metadata']['current_page_url'] );
+
+		wp_set_current_user( 0 );
+		$response = $this->register_from( $this->account_url(), 'new-account-reader@example.test' );
+		$this->assertSame( My_Account::get_endpoint_url(), $response['redirect_to'] );
+	}
+
+	/**
+	 * In modal mode, registering on the account page works as it always has.
+	 */
+	public function test_modal_mode_registration_is_unchanged() {
+		Reader_Activation::update_setting( 'sign_in_display', 'modal' );
+		$story    = home_url( '/story/' );
+		$response = $this->register_from( $this->account_url_returning_to( $story ), 'modal-reader@example.test' );
+
+		$this->assertArrayNotHasKey( 'redirect_to', $response );
+		$this->assertSame( $this->account_url(), $response['metadata']['current_page_url'] );
 	}
 }

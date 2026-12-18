@@ -183,7 +183,7 @@ final class Reader_Activation {
 			'verification_url'           => \admin_url( 'admin-ajax.php' ),
 			'check_email_url'            => \rest_url( NEWSPACK_API_NAMESPACE . '/reader-activation/check-email' ),
 			'sign_in_display'            => Sign_In_Page::is_active() ? Sign_In_Page::DISPLAY_PAGE : Sign_In_Page::DISPLAY_MODAL,
-			'sign_in_page'               => false,
+			'sign_in_page'               => Sign_In_Page::is_page_request() ? '1' : '',
 		];
 
 		$script_data = array_merge( $script_data, Reader_Registration::get_script_data() );
@@ -2266,6 +2266,13 @@ final class Reader_Activation {
 			$current_page_url = \esc_url( \home_url( $current_page_url['path'] ) );
 		}
 		$sign_in_return_url = My_Account_Sign_In_Redirect::get_return_url_from_query( $query_params );
+		$page_return_url    = Sign_In_Page::get_return_url_from_page_url( (string) \wp_get_raw_referer() );
+		if ( '' === $page_return_url ) {
+			$page_return_url = Sign_In_Page::get_return_url_from_page_url( $redirect_url );
+		}
+		if ( '' === $sign_in_return_url ) {
+			$sign_in_return_url = $page_return_url;
+		}
 		if ( '' !== $sign_in_return_url ) {
 			$current_page_url = \esc_url( $sign_in_return_url );
 		}
@@ -2278,8 +2285,8 @@ final class Reader_Activation {
 			$redirect_url_query = [];
 			\wp_parse_str( (string) \wp_parse_url( $redirect_url, PHP_URL_QUERY ), $redirect_url_query );
 			$redirect_return_url = My_Account_Sign_In_Redirect::get_return_url_from_query( $redirect_url_query );
-			if ( '' === $redirect_return_url && Sign_In_Page::is_active() && My_Account_Sign_In_Redirect::is_account_url( strtok( $redirect_url, '?#' ) ) ) {
-				$redirect_return_url = Sign_In_Page::get_return_url_from_query( $redirect_url_query );
+			if ( '' === $redirect_return_url ) {
+				$redirect_return_url = Sign_In_Page::get_return_url_from_page_url( $redirect_url );
 			}
 			if ( '' !== $redirect_return_url && ! isset( $redirect_url_query['checkout'] ) ) {
 				$redirect = $redirect_return_url;
@@ -2421,8 +2428,10 @@ final class Reader_Activation {
 					function_exists( 'wc_get_account_endpoint_url' ) ? \wc_get_account_endpoint_url( 'edit-account' ) : home_url()
 				);
 
-				// If we are on the my account page, add a redirect to the site's home page.
-				if ( function_exists( 'is_account_page' ) && is_account_page() ) {
+				if ( Sign_In_Page::is_active() && My_Account_Sign_In_Redirect::is_account_page_request() ) {
+					$payload['redirect_to'] = '' !== $page_return_url ? $page_return_url : My_Account::get_endpoint_url();
+				} elseif ( function_exists( 'is_account_page' ) && is_account_page() ) {
+					// If we are on the my account page, add a redirect to the site's home page.
 					$payload['redirect_to'] = \home_url();
 				}
 

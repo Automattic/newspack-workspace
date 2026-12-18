@@ -30,10 +30,150 @@ final class Sign_In_Page {
 	const POSITIONS = [ 'left', 'right' ];
 
 	/**
+	 * Width the site's logo is sized for: the form's width.
+	 */
+	const LOGO_WIDTH = 384;
+
+	/**
 	 * Initialize hooks.
 	 */
 	public static function init(): void {
 		\add_filter( 'wp_robots', [ __CLASS__, 'add_noindex' ] );
+		\add_filter( 'template_include', [ __CLASS__, 'template_include' ], 100 );
+		\add_filter( 'body_class', [ __CLASS__, 'body_class' ], 20 );
+	}
+
+	/**
+	 * Whether the request shows the sign-in page: the account page in page mode,
+	 * for a signed-out reader or one who must verify their email.
+	 *
+	 * @return bool
+	 */
+	public static function is_page_request(): bool {
+		return self::is_active()
+			&& My_Account_Sign_In_Redirect::is_account_page_request()
+			&& ( ! \is_user_logged_in() || self::is_verify_request() );
+	}
+
+	/**
+	 * Path of the sign-in page template.
+	 *
+	 * @return string
+	 */
+	public static function get_template_path(): string {
+		return NEWSPACK_ABSPATH . 'includes/templates/reader-activation/sign-in-page.php';
+	}
+
+	/**
+	 * Load the sign-in page template, without the theme's header, footer or sidebar.
+	 *
+	 * Runs after the account page's own template filters.
+	 *
+	 * @param string $template Template path.
+	 *
+	 * @return string
+	 */
+	public static function template_include( $template ) {
+		return self::is_page_request() ? self::get_template_path() : $template;
+	}
+
+	/**
+	 * Add the sign-in page's body classes, which say where the image sits.
+	 *
+	 * @param array $classes Body classes.
+	 *
+	 * @return array
+	 */
+	public static function body_class( $classes ) {
+		if ( ! self::is_page_request() ) {
+			return $classes;
+		}
+		$classes   = array_values( array_diff( (array) $classes, [ 'has-sidebar' ] ) );
+		$classes[] = 'newspack-ui';
+		$classes[] = 'newspack-sign-in-page';
+		$side      = 'none';
+		if ( null !== self::get_media()['image'] ) {
+			$side = 'left' === Reader_Activation::get_setting( 'sign_in_image_position' ) ? 'start' : 'end';
+		}
+		$classes[] = 'newspack-sign-in-page--image-' . $side;
+		return $classes;
+	}
+
+	/**
+	 * Get the link back to where the reader was.
+	 *
+	 * Without a page to return to it goes home, and the reader-activation script
+	 * points it at the story the reader came from, when there is one.
+	 *
+	 * @return array{url:string,label:string,story_label:string}
+	 */
+	public static function get_back_link(): array {
+		$home_label = \__( 'Back to homepage', 'newspack-plugin' );
+		$return_url = self::get_return_url();
+		if ( '' === $return_url ) {
+			return array_merge( My_Account::get_exit_link(), [ 'label' => $home_label ] );
+		}
+		$label = \__( 'Back to previous page', 'newspack-plugin' );
+		if ( \trailingslashit( $return_url ) === \trailingslashit( \home_url( '/' ) ) ) {
+			$label = $home_label;
+		} else {
+			/** This filter is documented in includes/reader-activation/class-my-account.php */
+			$story_post_types = (array) \apply_filters( 'newspack_my_account_exit_link_story_post_types', [ 'post' ] );
+			$post_id          = \function_exists( 'wpcom_vip_url_to_postid' ) ? \wpcom_vip_url_to_postid( $return_url ) : \url_to_postid( $return_url ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.url_to_postid_url_to_postid
+			if ( $post_id && in_array( \get_post_type( $post_id ), $story_post_types, true ) ) {
+				$label = \_x( 'Continue reading', 'My Account link back to the story the reader came from', 'newspack-plugin' );
+			}
+		}
+		return [
+			'url'         => $return_url,
+			'label'       => $label,
+			'story_label' => '',
+		];
+	}
+
+	/**
+	 * Get the logo the page shows: the one chosen for it, else the site's logo, else the site's title.
+	 *
+	 * @return string HTML, or '' when the site has none of them.
+	 */
+	public static function get_logo_html(): string {
+		$logo = self::get_media()['logo'];
+		if ( null !== $logo ) {
+			return (string) \wp_get_attachment_image( $logo['id'], 'full', false, [ 'alt' => Site_Logos::get_alt( $logo['id'] ) ] );
+		}
+		$site_logo = Site_Logos::get_images( 'logo', self::LOGO_WIDTH );
+		if ( '' !== $site_logo ) {
+			return $site_logo;
+		}
+		$site_name = \get_bloginfo( 'name' );
+		if ( '' === $site_name ) {
+			return '';
+		}
+		return '<p class="newspack-sign-in-page__site-name">' . \esc_html( $site_name ) . '</p>';
+	}
+
+	/**
+	 * Get the image the page shows beside the form.
+	 *
+	 * @return string HTML, or '' when there is none.
+	 */
+	public static function get_image_html(): string {
+		$image = self::get_media()['image'];
+		if ( null === $image ) {
+			return '';
+		}
+		return (string) \wp_get_attachment_image(
+			$image['id'],
+			'full',
+			false,
+			[
+				'alt'           => '',
+				'loading'       => 'eager',
+				'fetchpriority' => 'high',
+				'sizes'         => '50vw',
+				'class'         => 'newspack-sign-in-page__image',
+			]
+		);
 	}
 
 	/**
@@ -117,6 +257,22 @@ final class Sign_In_Page {
 			return '';
 		}
 		return $url;
+	}
+
+	/**
+	 * Get the same-site URL a sign-in page URL returns the reader to.
+	 *
+	 * @param string $page_url URL of the page the reader signs in on.
+	 *
+	 * @return string The URL, or '' outside page mode or when the URL is not the sign-in page.
+	 */
+	public static function get_return_url_from_page_url( string $page_url ): string {
+		if ( '' === $page_url || ! self::is_active() || ! self::is_account_url( $page_url ) ) {
+			return '';
+		}
+		$query = [];
+		\wp_parse_str( (string) \wp_parse_url( $page_url, PHP_URL_QUERY ), $query );
+		return self::get_return_url_from_query( $query );
 	}
 
 	/**
