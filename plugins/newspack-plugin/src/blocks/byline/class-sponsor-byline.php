@@ -177,7 +177,7 @@ final class Sponsor_Byline {
 				'get_callback' => [ __CLASS__, 'get_rest_data' ],
 				'schema'       => [
 					'type'    => [ 'object', 'null' ],
-					'context' => [ 'view', 'edit' ],
+					'context' => [ 'edit' ],
 				],
 			]
 		);

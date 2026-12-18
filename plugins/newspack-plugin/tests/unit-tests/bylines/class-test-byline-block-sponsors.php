@@ -293,4 +293,22 @@ class Test_Byline_Block_Sponsors extends \WP_UnitTestCase {
 		);
 		$this->assertNull( Sponsor_Byline::get_rest_data( [ 'id' => self::factory()->post->create() ] ) );
 	}
+
+	/**
+	 * Only the editor reads the field, so public responses leave it out and
+	 * don't look up sponsors for every post they list.
+	 */
+	public function test_rest_field_is_only_in_edit_context() {
+		Sponsors_Mock::$sponsors[ $this->post_id ] = [ self::sponsor() ];
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+		do_action( 'rest_api_init', rest_get_server() );
+		$read = function ( $context ) {
+			$request = new \WP_REST_Request( 'GET', '/wp/v2/posts/' . $this->post_id );
+			$request->set_param( 'context', $context );
+			return rest_get_server()->response_to_data( rest_do_request( $request ), false );
+		};
+
+		$this->assertArrayNotHasKey( Sponsor_Byline::REST_FIELD, $read( 'view' ) );
+		$this->assertSame( 'Example Bank', $read( 'edit' )[ Sponsor_Byline::REST_FIELD ]['sponsors'][0]['name'] );
+	}
 }
