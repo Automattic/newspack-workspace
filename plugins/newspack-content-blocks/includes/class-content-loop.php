@@ -379,12 +379,17 @@ final class Content_Loop {
 
 	/**
 	 * Account for a v2 block served from the block cache: it counts as the first
-	 * loop with posts, and if it holds the prioritized image, no later image is.
+	 * loop with posts, if it holds the prioritized image, no later image is, and
+	 * if it has a Load more button, the button's script loads. The cached
+	 * additions can miss that script when a block above had already enqueued it.
 	 *
 	 * @param string $html Cached block markup.
 	 */
 	public static function note_cached_render( string $html ): void {
 		self::$has_rendered_posts = true;
+		if ( str_contains( $html, ' data-next="' ) ) {
+			Blocks::enqueue_view_assets( 'content-loop', 'defer' );
+		}
 		if ( str_contains( $html, 'fetchpriority="high"' ) ) {
 			wp_high_priority_element_flag( false );
 		}

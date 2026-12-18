@@ -514,6 +514,42 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
+	 * A v2 block with a Load more button, cached on a page where a block above
+	 * already enqueued the Load more script, still enqueues it when served from
+	 * the cache on its own.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_cached_v2_with_load_more_enqueues_its_script() {
+		self::enable_v2();
+		self::create_posts( 6 );
+		$above = self::v2_block(
+			[
+				'moreButton' => true,
+				'loopId'     => 'loop-above',
+			]
+		);
+		$below = self::v2_block(
+			[
+				'moreButton'  => true,
+				'loopId'      => 'loop-below',
+				'deduplicate' => false,
+			]
+		);
+		$first = $this->render_page( $above . $below );
+		$this->assertSame( 2, substr_count( $first, 'data-next=' ), 'Both blocks show a Load more button.' );
+		wp_dequeue_script( 'newspack-content-blocks-content-loop' );
+		self::publish_newest_post();
+
+		$second = self::render_again( $below );
+
+		$this->assertSame( self::post_ids_per_block( $first )[1], self::post_ids_per_block( $second )[0], 'The block is served from the cache.' );
+		$this->assertStringContainsString( 'data-next=', $second );
+		$this->assertTrue( wp_script_is( 'newspack-content-blocks-content-loop', 'enqueued' ) );
+	}
+
+	/**
 	 * Blocks inside a synced pattern are cached and deduplicated like any other.
 	 *
 	 * @runInSeparateProcess
