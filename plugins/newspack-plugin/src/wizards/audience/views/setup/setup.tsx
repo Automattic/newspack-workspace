@@ -27,7 +27,6 @@ import Prerequisite from '../../components/prerequisite';
 import { HANDOFF_KEY } from '../../../../../packages/components/src/consts';
 import SortableNewsletterListControl from '../../../../../packages/components/src/sortable-newsletter-list-control';
 import Salesforce from '../../components/salesforce';
-import SignInSettings from './sign-in-settings';
 
 export default withWizardScreen< AudienceSetupSharedProps >(
 	( {
@@ -43,7 +42,6 @@ export default withWizardScreen< AudienceSetupSharedProps >(
 		platform,
 		onChangePlatform,
 		verificationRequiredByGates = [],
-		signInMedia,
 	}: AudienceSetupSharedProps ) => {
 		const [ allReady, setAllReady ] = useState( false );
 		const [ missingPlugins, setMissingPlugins ] = useState< string[] >( [] );
@@ -222,10 +220,6 @@ export default withWizardScreen< AudienceSetupSharedProps >(
 							</ActionCard>
 						) }
 
-						<Divider alignment="full-width" variant="tertiary" />
-						<SignInSettings config={ config } updateConfig={ updateConfig } media={ signInMedia } />
-						<Divider alignment="full-width" variant="tertiary" />
-
 						<ActionCard
 							title={ __( 'Use My Account login screen for OAuth clients', 'newspack-plugin' ) }
 							description={ __(
@@ -267,10 +261,6 @@ export default withWizardScreen< AudienceSetupSharedProps >(
 										newsletter_list_initial_size: config.newsletter_list_initial_size,
 										oauth_redirect_to_ras: config.oauth_redirect_to_ras,
 										verify_new_reader_accounts: config.verify_new_reader_accounts,
-										sign_in_display: config.sign_in_display,
-										sign_in_logo: config.sign_in_logo,
-										sign_in_image: config.sign_in_image,
-										sign_in_image_position: config.sign_in_image_position,
 										sync_esp: config.sync_esp,
 										sync_esp_delete: config.sync_esp_delete,
 										metadata_fields: config.metadata_fields,

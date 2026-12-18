@@ -287,6 +287,7 @@ type AudienceSetupSharedProps = {
 	platform?: string;
 	verificationRequiredByGates: VerificationRequiredGate[];
 	signInMedia?: SignInMedia;
+	setSignInMedia: ( media: SignInMedia ) => void;
 };
 
 /**

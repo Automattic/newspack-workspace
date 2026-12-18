@@ -220,6 +220,7 @@ function AudienceWizard( { pluginRequirements, wizardApiFetch }: WithWizardInjec
 		platform,
 		verificationRequiredByGates,
 		signInMedia,
+		setSignInMedia,
 	};
 
 	return (
