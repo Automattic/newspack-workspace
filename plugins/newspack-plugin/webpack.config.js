@@ -70,7 +70,6 @@ const entry = {
 	'comments-panel-block': resolveSource( 'src', 'blocks', 'comments-panel', 'view' ),
 	'content-gate-countdown-box-block': resolveSource( 'src', 'blocks', 'content-gate', 'countdown-box', 'index' ),
 	'contribution-meter-block': resolveSource( 'src', 'blocks', 'contribution-meter', 'index' ),
-	'avatar-block': resolveSource( 'src', 'blocks', 'avatar', 'index' ),
 	'my-account': resolveSource( 'src', 'my-account', 'index' ),
 	'my-account-v0': resolveSource( 'src', 'my-account', 'v0', 'index' ),
 	'my-account-v1': resolveSource( 'src', 'my-account', 'v1', 'index' ),
