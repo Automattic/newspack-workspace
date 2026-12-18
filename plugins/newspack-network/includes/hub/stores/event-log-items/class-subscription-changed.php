@@ -21,6 +21,14 @@ class Subscription_Changed extends Abstract_Event_Log_Item {
 	 */
 	public function get_summary() {
 		$url = empty( $this->get_node_id() ) ? get_bloginfo( 'url' ) : $this->get_node_url();
+		if ( ! empty( $this->get_data()->deleted_at ) ) {
+			return sprintf(
+				/* translators: 1: Subscription ID, 2: site url */
+				__( 'Subscription #%1$d was deleted on %2$s', 'newspack-network' ),
+				$this->get_data()->id,
+				$url
+			);
+		}
 		// A restamp resends the item with its status unchanged.
 		if ( isset( $this->get_data()->status_before ) && $this->get_data()->status_before === $this->get_data()->status_after ) {
 			return sprintf(
