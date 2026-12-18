@@ -67,23 +67,31 @@ final class Sign_In_Page {
 		if ( empty( $query_args[ $param ] ) || ! is_string( $query_args[ $param ] ) ) {
 			return '';
 		}
-		$url = \sanitize_url( $query_args[ $param ] );
+		$url = preg_replace_callback(
+			'#^([a-z][a-z0-9+.-]*://)([^/?\#]*)#i',
+			fn( $matches ) => strtolower( $matches[0] ),
+			\sanitize_url( $query_args[ $param ] )
+		);
 		if ( '' === $url || '' === \wp_validate_redirect( $url, '' ) ) {
 			return '';
 		}
 		$parts = \wp_parse_url( $url );
-		$host  = \wp_parse_url( \home_url(), PHP_URL_HOST );
+		$home  = \wp_parse_url( \home_url() );
 		if (
 			! is_array( $parts )
-			|| ! in_array( $parts['scheme'] ?? '', [ 'http', 'https' ], true )
+			|| ! is_array( $home )
+			|| ! in_array( strtolower( $parts['scheme'] ?? '' ), [ 'http', 'https' ], true )
 			|| isset( $parts['user'] )
 			|| isset( $parts['pass'] )
 			|| empty( $parts['host'] )
-			|| ! is_string( $host )
-			|| strtolower( $parts['host'] ) !== strtolower( $host )
+			|| empty( $home['host'] )
+			|| strtolower( $parts['host'] ) !== strtolower( $home['host'] )
+			|| ( $parts['port'] ?? null ) !== ( $home['port'] ?? null )
+			|| preg_match( '#(^|/)(\.|%2e){2}(/|$)#i', $parts['path'] ?? '' )
 		) {
 			return '';
 		}
+		$url = \set_url_scheme( $url, $home['scheme'] ?? null );
 		if ( isset( $parts['query'] ) && self::is_account_url( $url ) ) {
 			return '';
 		}

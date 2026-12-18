@@ -62,6 +62,24 @@ class Newspack_Test_Sign_In_Page_Return_Url extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A host in any case is accepted, and comes back in lower case.
+	 */
+	public function test_accepts_a_mixed_case_host() {
+		$host = wp_parse_url( home_url(), PHP_URL_HOST );
+		$url  = str_replace( $host, strtoupper( $host ), home_url( '/story/' ) );
+		$this->assertSame( home_url( '/story/' ), $this->return_url( $url ) );
+	}
+
+	/**
+	 * A same-site URL on the other scheme comes back on the site's scheme.
+	 */
+	public function test_normalizes_the_scheme_to_the_site() {
+		update_option( 'home', 'https://' . wp_parse_url( home_url(), PHP_URL_HOST ) );
+		$this->assertSame( home_url( '/story/' ), $this->return_url( set_url_scheme( home_url( '/story/' ), 'http' ) ) );
+		$this->assertStringStartsWith( 'https://', home_url( '/story/' ) );
+	}
+
+	/**
 	 * Return URLs that lead off the site, or are not URLs at all.
 	 *
 	 * @return array
@@ -77,6 +95,10 @@ class Newspack_Test_Sign_In_Page_Return_Url extends WP_UnitTestCase {
 			'javascript'           => [ 'javascript:alert(1)' ],
 			'credentials'          => [ str_replace( '://', '://user:pass@', home_url( '/' ) ) ],
 			'array'                => [ [ home_url( '/' ) ] ],
+			'relative'             => [ '/story/' ],
+			'explicit port'        => [ 'https://' . $host . ':8443/' ],
+			'account via http'     => [ 'http://' . $host . '/my-account/?redirect=' . rawurlencode( home_url( '/story/' ) ) ],
+			'account via dot-dot'  => [ home_url( '/x/../my-account/?redirect=' . rawurlencode( home_url( '/story/' ) ) ) ],
 		];
 	}
 
