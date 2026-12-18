@@ -48,4 +48,10 @@ describe( 'Content Loop v2 item allowed blocks', () => {
 		window.newspack_content_blocks_data.content_loop_allowed_blocks = [ 'core/post-title', 'core/post-date', 'newspack/byline' ];
 		expect( getItemTemplate().map( ( [ name ] ) => name ) ).toEqual( [ 'core/post-title', 'core/post-date' ] );
 	} );
+
+	it( "binds the default Post Date to each post's publish date", () => {
+		window.newspack_content_blocks_data.content_loop_allowed_blocks = [];
+		const [ , attributes ] = getItemTemplate().find( ( [ name ] ) => name === 'core/post-date' );
+		expect( attributes?.metadata?.bindings?.datetime ).toEqual( { source: 'core/post-data', args: { field: 'date' } } );
+	} );
 } );

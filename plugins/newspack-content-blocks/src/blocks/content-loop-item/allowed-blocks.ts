@@ -16,7 +16,7 @@ const DEFAULT_TEMPLATE: TemplateEntry[] = [
 	[ 'core/post-featured-image' ],
 	[ 'core/post-title', { isLink: true } ],
 	[ 'newspack/byline' ],
-	[ 'core/post-date' ],
+	[ 'core/post-date', { metadata: { bindings: { datetime: { source: 'core/post-data', args: { field: 'date' } } } } } ],
 ];
 
 export const getAllowedBlocks = (): string[] => window.newspack_content_blocks_data?.content_loop_allowed_blocks ?? [];
