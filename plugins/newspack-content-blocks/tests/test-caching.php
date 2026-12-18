@@ -177,4 +177,75 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 		$this->assertSame( 120, Newspack_Content_Blocks\Caching::get_cache_time() );
 		$this->assertFalse( defined( 'NEWSPACK_BLOCKS_CACHE_BLOCKS_TIME' ), 'The plugin must not define the constant.' );
 	}
+
+	/**
+	 * Set a private static of the caching class.
+	 *
+	 * @param string $name  Property name.
+	 * @param mixed  $value Value.
+	 */
+	private static function set_caching_state( $name, $value ) {
+		$property = new ReflectionProperty( Newspack_Content_Blocks\Caching::class, $name );
+		$property->setAccessible( true );
+		$property->setValue( null, $value );
+	}
+
+	/**
+	 * Whether every block on the page may be served from the cache.
+	 *
+	 * @return bool
+	 */
+	private static function can_serve_all_blocks_from_cache() {
+		$property = new ReflectionProperty( Newspack_Content_Blocks\Caching::class, 'can_serve_all_blocks_from_cache' );
+		$property->setAccessible( true );
+		return $property->getValue();
+	}
+
+	/**
+	 * Visit a post whose content opens with a cached Content Loop, then check the
+	 * cache status of its blocks.
+	 *
+	 * @param string $more_content Content after the cached block.
+	 */
+	private function check_page_with_cached_block( $more_content ) {
+		$v1_block = '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":2} /-->';
+		$post_id  = self::factory()->post->create(
+			[
+				'post_type'    => 'page',
+				'post_status'  => 'publish',
+				'post_content' => $v1_block . $more_content,
+			]
+		);
+		$this->go_to( get_permalink( $post_id ) );
+
+		self::set_caching_state( 'can_serve_all_blocks_from_cache', true );
+		self::set_caching_state( 'current_block_index', 0 );
+		Newspack_Content_Blocks\Caching::maybe_cache_block( '<div>cached</div>', parse_blocks( $v1_block )[0] );
+		self::set_caching_state( 'current_block_index', 0 );
+
+		Newspack_Content_Blocks\Caching::check_all_blocks_cache_status();
+	}
+
+	/**
+	 * A page whose Content Loops are all cached is served from the cache.
+	 */
+	public function test_cached_blocks_alone_can_be_served_from_cache() {
+		$this->check_page_with_cached_block( '' );
+
+		$this->assertTrue( self::can_serve_all_blocks_from_cache() );
+	}
+
+	/**
+	 * A Content Loop v2 block is never cached yet, and a cached v1 block above it
+	 * would not record its posts for deduplication, so the page renders afresh.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_v2_block_disables_serving_all_blocks_from_cache() {
+		define( 'NEWSPACK_CONTENT_LOOP_V2', true ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing
+		$this->check_page_with_cached_block( '<!-- wp:group --><div class="wp-block-group"><!-- wp:newspack-blocks/content-loop --><!-- wp:newspack-blocks/content-loop-item --><!-- wp:post-title /--><!-- /wp:newspack-blocks/content-loop-item --><!-- /wp:newspack-blocks/content-loop --></div><!-- /wp:group -->' );
+
+		$this->assertFalse( self::can_serve_all_blocks_from_cache() );
+	}
 }

@@ -311,4 +311,144 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$this->assertSame( [ $post_id ], self::rendered_post_ids( $output ) );
 		$this->assertStringContainsString( 'Bare post', $output );
 	}
+
+	/**
+	 * The query engine sees only v1 while the flag is off.
+	 */
+	public function test_query_block_names_exclude_v2_when_flag_off() {
+		$this->assertSame( [ 'newspack-blocks/homepage-articles' ], \Newspack_Content_Blocks\Blocks::get_query_block_names() );
+	}
+
+	/**
+	 * The query engine sees both versions with the flag on.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_query_block_names_include_v2_when_flag_on() {
+		self::enable_v2();
+		$this->assertSame( [ 'newspack-blocks/homepage-articles', Content_Loop::PARENT_BLOCK ], \Newspack_Content_Blocks\Blocks::get_query_block_names() );
+	}
+
+	/**
+	 * A v1 block above a v2 Static block leaves out the v2 block's picks.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_specific_posts_of_v2_block_are_excluded_from_v1_block() {
+		self::enable_v2();
+		$post_ids = self::create_posts( 5 );
+		$markup   = '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":3} /-->'
+			. self::loop_markup(
+				'<!-- wp:post-title /-->',
+				[
+					'specificMode'  => true,
+					'specificPosts' => [ $post_ids[0] ],
+				]
+			);
+		self::set_current_page( $markup );
+
+		$rendered_ids = self::rendered_post_ids( do_blocks( $markup ) );
+
+		$this->assertSame( [ $post_ids[1], $post_ids[2], $post_ids[3], $post_ids[0] ], $rendered_ids );
+	}
+
+	/**
+	 * A v2 block above a v1 Static block leaves out the v1 block's picks.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_specific_posts_of_v1_block_are_excluded_from_v2_block() {
+		self::enable_v2();
+		$post_ids = self::create_posts( 5 );
+		$markup   = self::loop_markup()
+			. sprintf( '<!-- wp:newspack-blocks/homepage-articles {"specificMode":true,"specificPosts":[%d]} /-->', $post_ids[0] );
+		self::set_current_page( $markup );
+
+		$rendered_ids = self::rendered_post_ids( do_blocks( $markup ) );
+
+		$this->assertSame( [ $post_ids[1], $post_ids[2], $post_ids[3], $post_ids[0] ], $rendered_ids );
+	}
+
+	/**
+	 * Two v2 blocks: the lower one's Static picks stay out of the upper one.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_specific_posts_of_v2_block_are_excluded_from_v2_block_above() {
+		self::enable_v2();
+		$post_ids = self::create_posts( 5 );
+		$markup   = self::loop_markup()
+			. self::loop_markup(
+				'<!-- wp:post-title /-->',
+				[
+					'specificMode'  => true,
+					'specificPosts' => [ $post_ids[0] ],
+				]
+			);
+		self::set_current_page( $markup );
+
+		$rendered_ids = self::rendered_post_ids( do_blocks( $markup ) );
+
+		$this->assertSame( [ $post_ids[1], $post_ids[2], $post_ids[3], $post_ids[0] ], $rendered_ids );
+	}
+
+	/**
+	 * With the flag off, a saved v2 Static block claims no posts.
+	 */
+	public function test_specific_posts_of_v2_block_ignored_when_flag_off() {
+		$post_ids = self::create_posts( 4 );
+		$markup   = '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":3} /-->'
+			. self::loop_markup(
+				'<!-- wp:post-title /-->',
+				[
+					'specificMode'  => true,
+					'specificPosts' => [ $post_ids[0] ],
+				]
+			);
+		self::set_current_page( $markup );
+
+		$this->assertSame( array_slice( $post_ids, 0, 3 ), self::rendered_post_ids( do_blocks( $markup ) ) );
+	}
+
+	/**
+	 * v1: a Static Content Loop nested in a Group still claims its picks.
+	 */
+	public function test_v1_nested_static_block_picks_still_excluded() {
+		$post_ids = self::create_posts( 5 );
+		$markup   = '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":3} /-->'
+			. sprintf( '<!-- wp:group --><div class="wp-block-group"><!-- wp:newspack-blocks/homepage-articles {"specificMode":true,"specificPosts":[%d]} /--></div><!-- /wp:group -->', $post_ids[0] );
+		self::set_current_page( $markup );
+
+		$this->assertSame( [ $post_ids[1], $post_ids[2], $post_ids[3], $post_ids[0] ], self::rendered_post_ids( do_blocks( $markup ) ) );
+	}
+
+	/**
+	 * v1: Static picks are claimed whichever block renders first. A Carousel at the
+	 * top used to collect only Carousel picks, so a Static Content Loop below
+	 * repeated one of its posts.
+	 */
+	public function test_v1_static_picks_claimed_when_carousel_renders_first() {
+		$post_ids = self::create_posts( 6 );
+		$markup   = '<!-- wp:newspack-blocks/carousel {"postsToShow":3} /-->'
+			. sprintf( '<!-- wp:newspack-blocks/homepage-articles {"specificMode":true,"specificPosts":[%d]} /-->', $post_ids[0] );
+		self::set_current_page( $markup );
+
+		$this->assertSame( [ $post_ids[1], $post_ids[2], $post_ids[3], $post_ids[0] ], self::rendered_post_ids( do_blocks( $markup ) ) );
+	}
+
+	/**
+	 * v1: Static Carousel picks are claimed when a Content Loop renders first.
+	 */
+	public function test_v1_carousel_static_picks_claimed_when_content_loop_renders_first() {
+		$post_ids = self::create_posts( 6 );
+		$markup   = '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":3} /-->'
+			. sprintf( '<!-- wp:newspack-blocks/carousel {"specificMode":true,"specificPosts":[%d]} /-->', $post_ids[0] );
+		self::set_current_page( $markup );
+
+		$this->assertSame( [ $post_ids[1], $post_ids[2], $post_ids[3], $post_ids[0] ], self::rendered_post_ids( do_blocks( $markup ) ) );
+	}
 }

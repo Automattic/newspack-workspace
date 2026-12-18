@@ -119,6 +119,10 @@ class Caching {
 				}
 				unset( self::$visited_reusable_blocks[ $ref ] );
 			}
+			// v2 is never cached, and a v1 block served from cache records no posts for it to skip.
+			if ( Content_Loop::PARENT_BLOCK === $block_data['blockName'] && Content_Loop::is_enabled() ) {
+				self::$can_serve_all_blocks_from_cache = false;
+			}
 			if ( in_array( $block_data['blockName'], $cacheable_block_names, true ) ) {
 				if ( ! self::get_cached_block_data( $block_data ) ) {
 					self::$can_serve_all_blocks_from_cache = false;

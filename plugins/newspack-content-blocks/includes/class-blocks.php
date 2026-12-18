@@ -574,25 +574,32 @@ class Blocks {
 	}
 
 	/**
+	 * Names of the Content Loop blocks the query engine serves: v1, and v2 while
+	 * its flag is on. They share deduplication, contextual stacks and paging.
+	 *
+	 * @return string[]
+	 */
+	public static function get_query_block_names() {
+		$names = [ apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' ) ];
+		if ( Content_Loop::is_enabled() ) {
+			$names[] = Content_Loop::PARENT_BLOCK;
+		}
+		return $names;
+	}
+
+	/**
 	 * Get all "specificPosts" ids from given blocks.
 	 *
-	 * @param array  $blocks     An array of blocks.
-	 * @param string $block_name Name of the block requesting the query.
+	 * @param array    $blocks      An array of blocks.
+	 * @param string[] $block_names Names of the blocks whose picks count.
 	 *
 	 * @return array All "specificPosts" ids from all eligible blocks.
 	 */
-	private static function get_specific_posts_from_blocks( $blocks, $block_name ) {
+	private static function get_specific_posts_from_blocks( $blocks, $block_names ) {
 		$specific_posts = [];
 		foreach ( $blocks as $block ) {
-			if ( ! empty( $block['innerBlocks'] ) ) {
-				$specific_posts = array_merge(
-					$specific_posts,
-					self::get_specific_posts_from_blocks( $block['innerBlocks'], $block_name )
-				);
-				continue;
-			}
 			if (
-				$block_name === $block['blockName'] &&
+				in_array( $block['blockName'], $block_names, true ) &&
 				self::should_deduplicate_block( $block['attrs'] ) &&
 				! empty( $block['attrs']['specificMode'] ) &&
 				! empty( $block['attrs']['specificPosts'] )
@@ -600,6 +607,12 @@ class Blocks {
 				$specific_posts = array_merge(
 					$specific_posts,
 					$block['attrs']['specificPosts']
+				);
+			}
+			if ( ! empty( $block['innerBlocks'] ) ) {
+				$specific_posts = array_merge(
+					$specific_posts,
+					self::get_specific_posts_from_blocks( $block['innerBlocks'], $block_names )
 				);
 			}
 		}
@@ -668,7 +681,13 @@ class Blocks {
 		global $newspack_blocks_all_specific_posts_ids;
 		if ( ! is_array( $newspack_blocks_all_specific_posts_ids ) ) {
 			$blocks                                 = parse_blocks( get_the_content() );
-			$newspack_blocks_all_specific_posts_ids = self::get_specific_posts_from_blocks( $blocks, $block_name );
+			$block_names                            = array_unique(
+				array_merge(
+					self::get_query_block_names(),
+					[ apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/carousel' ), $block_name ]
+				)
+			);
+			$newspack_blocks_all_specific_posts_ids = self::get_specific_posts_from_blocks( $blocks, $block_names );
 			if ( is_singular() ) {
 				$newspack_blocks_all_specific_posts_ids = array_values( array_unique( array_merge( $newspack_blocks_all_specific_posts_ids, Contextual_Query::get_template_specific_posts() ) ) );
 			}
