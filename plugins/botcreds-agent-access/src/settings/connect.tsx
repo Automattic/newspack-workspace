@@ -2,16 +2,17 @@
  * WordPress dependencies
  */
 import apiFetch from '@wordpress/api-fetch';
-import { RadioControl, Spinner, TextareaControl } from '@wordpress/components';
+import { speak } from '@wordpress/a11y';
+import { Notice, RadioControl, Spinner, TextareaControl } from '@wordpress/components';
 import { useCopyToClipboard } from '@wordpress/compose';
-import { useEffect, useState } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { Card, Stack, Text } from '@wordpress/ui';
 
 /**
  * External dependencies
  */
-import { Button, Notice, Page, StatusBadge, useConfirmDialog } from 'newspack-components';
+import { Button, Page, StatusBadge, useConfirmDialog } from 'newspack-components';
 
 /**
  * Internal dependencies
@@ -34,11 +35,17 @@ type Mine = { connection: Details | null; options: Options };
  */
 const Handoff = ( { app, message, pending }: { app: AppId; message: string; pending: boolean } ) => {
 	const [ copied, setCopied ] = useState( false );
-	const ref = useCopyToClipboard( message, () => setCopied( true ) );
+	const ref = useCopyToClipboard( message, () => {
+		setCopied( true );
+		speak( __( 'Message copied.', 'botcreds-agent-access' ) );
+	} );
+	// The Connect button that had focus is gone, so bring focus to the step that replaced it.
+	const heading = useRef< HTMLHeadingElement >( null );
+	useEffect( () => heading.current?.focus(), [] );
 	return (
 		<Stack direction="column" gap="lg">
 			{ /* eslint-disable-next-line jsx-a11y/heading-has-content -- content is supplied via the Text children through @wordpress/ui's render prop. */ }
-			<Text variant="heading-lg" render={ <h2 /> }>
+			<Text variant="heading-lg" render={ <h2 ref={ heading } tabIndex={ -1 } /> }>
 				{ sprintf(
 					/* translators: %s: an AI app, such as Claude. */
 					__( 'Now tell %s about your site', 'botcreds-agent-access' ),
@@ -55,12 +62,12 @@ const Handoff = ( { app, message, pending }: { app: AppId; message: string; pend
 					APPS[ app ]
 				) }
 			</Text>
-			<Notice
-				noticeText={ __(
+			<Notice status="warning" isDismissible={ false }>
+				{ __(
 					'The message holds a password for your connection. This is the only time it’s shown, so don’t share it anywhere else.',
 					'botcreds-agent-access'
 				) }
-			/>
+			</Notice>
 			<TextareaControl
 				__nextHasNoMarginBottom
 				label={ __( 'Message', 'botcreds-agent-access' ) }
@@ -98,6 +105,8 @@ const Connect = ( { app: initialApp, job, onNotice }: { app?: string; job?: stri
 	const [ app, setApp ] = useState< AppId >( 'chatgpt' === initialApp ? 'chatgpt' : 'claude' );
 	const [ choice, setChoice ] = useState< Choice | null >( null );
 	const [ isSaving, setIsSaving ] = useState( false );
+	const [ failed, setFailed ] = useState( '' );
+	const [ showErrors, setShowErrors ] = useState( false );
 	const [ message, setMessage ] = useState( '' );
 	const { confirmDialog, requestConfirm } = useConfirmDialog( {
 		title: __( 'Remove your connection', 'botcreds-agent-access' ),
@@ -125,13 +134,18 @@ const Connect = ( { app: initialApp, job, onNotice }: { app?: string; job?: stri
 		if ( ! choice ) {
 			return;
 		}
+		if ( 'custom' === choice.job && ! choice.everything && ! choice.types.length ) {
+			setShowErrors( true );
+			return;
+		}
 		setIsSaving( true );
+		setFailed( '' );
 		apiFetch< { connection: Details; message: string } >( { path: PATH, method: 'POST', data: choice } )
 			.then( result => {
 				setMine( current => ( current ? { ...current, connection: result.connection } : current ) );
 				setMessage( result.message );
 			} )
-			.catch( ( err: { message?: string } ) => onNotice( err.message || __( 'That didn’t connect. Try again.', 'botcreds-agent-access' ) ) )
+			.catch( ( err: { message?: string } ) => setFailed( err.message || __( 'That didn’t connect. Try again.', 'botcreds-agent-access' ) ) )
 			.finally( () => setIsSaving( false ) );
 	};
 
@@ -160,12 +174,16 @@ const Connect = ( { app: initialApp, job, onNotice }: { app?: string; job?: stri
 			subTitle={ __( 'Connect the AI app you use. You can remove it at any time.', 'botcreds-agent-access' ) }
 		>
 			<div className="newspack-ai__content newspack-ai__narrow">
-				{ error && <Notice isError noticeText={ error } /> }
+				{ error && (
+					<Notice status="error" isDismissible={ false } politeness="polite">
+						{ error }
+					</Notice>
+				) }
 				{ ! mine && ! error && <Spinner /> }
 				{ message && connection && <Handoff app={ app } message={ message } pending={ 'pending' === connection.status } /> }
 				{ ! message && connection && (
 					<Card.Root>
-						<Card.Content render={ <Stack direction="column" gap="lg" /> }>
+						<Card.Content render={ <Stack direction="column" gap="lg" align="start" /> }>
 							<Stack gap="md" align="center">
 								<JobImage job={ connection.job } size="sm" />
 								<Stack direction="column" gap="xs">
@@ -178,26 +196,27 @@ const Connect = ( { app: initialApp, job, onNotice }: { app?: string; job?: stri
 									</Text>
 								</Stack>
 							</Stack>
-							<div>
-								{ 'pending' === connection.status ? (
-									<StatusBadge status="attention">{ __( 'Needs approval', 'botcreds-agent-access' ) }</StatusBadge>
-								) : (
-									<StatusBadge status="active">{ __( 'Active', 'botcreds-agent-access' ) }</StatusBadge>
-								) }
-							</div>
+							{ 'pending' === connection.status ? (
+								<StatusBadge status="attention">{ __( 'Needs approval', 'botcreds-agent-access' ) }</StatusBadge>
+							) : (
+								<StatusBadge status="active">{ __( 'Active', 'botcreds-agent-access' ) }</StatusBadge>
+							) }
 							<Text variant="body-md" render={ <p /> }>
 								{ __( 'To give it a different job, remove it and connect again.', 'botcreds-agent-access' ) }
 							</Text>
-							<div>
-								<Button __next40pxDefaultSize variant="secondary" isDestructive onClick={ () => remove( connection ) }>
-									{ __( 'Remove Connection', 'botcreds-agent-access' ) }
-								</Button>
-							</div>
+							<Button __next40pxDefaultSize variant="secondary" isDestructive onClick={ () => remove( connection ) }>
+								{ __( 'Remove Connection', 'botcreds-agent-access' ) }
+							</Button>
 						</Card.Content>
 					</Card.Root>
 				) }
 				{ mine && ! connection && choice && (
 					<Stack direction="column" gap="xl">
+						{ failed && (
+							<Notice status="error" isDismissible={ false }>
+								{ failed }
+							</Notice>
+						) }
 						<RadioControl
 							label={ __( 'Your AI app', 'botcreds-agent-access' ) }
 							selected={ app }
@@ -205,13 +224,14 @@ const Connect = ( { app: initialApp, job, onNotice }: { app?: string; job?: stri
 							options={ ( Object.keys( APPS ) as AppId[] ).map( id => ( { value: id, label: APPS[ id ] } ) ) }
 							onChange={ next => setApp( next as AppId ) }
 						/>
-						<JobPicker value={ choice } options={ mine.options } onChange={ setChoice } disabled={ isSaving } />
+						<JobPicker value={ choice } options={ mine.options } onChange={ setChoice } disabled={ isSaving } showErrors={ showErrors } />
 						<div>
 							<Button
 								__next40pxDefaultSize
 								variant="primary"
 								isBusy={ isSaving }
-								disabled={ isSaving || ( 'custom' === choice.job && ! choice.everything && ! choice.types.length ) }
+								disabled={ isSaving }
+								accessibleWhenDisabled
 								onClick={ connect }
 							>
 								{ sprintf(

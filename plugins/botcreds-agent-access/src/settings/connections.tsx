@@ -2,16 +2,17 @@
  * WordPress dependencies
  */
 import apiFetch from '@wordpress/api-fetch';
+import { Notice } from '@wordpress/components';
 import { filterSortAndPaginate } from '@wordpress/dataviews';
 import type { View } from '@wordpress/dataviews';
 import { useEffect, useMemo, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import { EmptyState, Link, Stack } from '@wordpress/ui';
+import { EmptyState, Stack, Text } from '@wordpress/ui';
 
 /**
  * External dependencies
  */
-import { Button, DataViews, Notice, Page, StatusBadge, formatSiteDateTime, useConfirmDialog } from 'newspack-components';
+import { Button, DataViews, Page, StatusBadge, formatSiteDateTime, useConfirmDialog } from 'newspack-components';
 
 /**
  * Internal dependencies
@@ -101,12 +102,10 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 					<Stack gap="md" align="start">
 						<JobImage job={ item.job } size="sm" />
 						<Stack direction="column" gap="xs">
-							<Link
-								href="#/"
-								onClick={ ( event: React.MouseEvent ) => {
-									event.preventDefault();
-									setEditing( item );
-								} }
+							<Button
+								variant="link"
+								className="newspack-ai__job-button"
+								onClick={ () => setEditing( item ) }
 								aria-label={ sprintf(
 									/* translators: 1: what the connection does, 2: a person's name. */
 									__( '%1$s, connected by %2$s: change what it can do', 'botcreds-agent-access' ),
@@ -115,10 +114,14 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 								) }
 							>
 								{ getTitle( item ) }
-							</Link>
-							<span className={ 'allow' === item.publishing ? 'newspack-ai__reach is-open' : 'newspack-ai__reach' }>
+							</Button>
+							<Text
+								variant="body-sm"
+								render={ <span /> }
+								className={ 'allow' === item.publishing ? 'newspack-ai__reach is-open' : 'newspack-ai__reach' }
+							>
 								{ reachOf( item ) }
-							</span>
+							</Text>
 						</Stack>
 					</Stack>
 				),
@@ -253,7 +256,9 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 		>
 			{ error && (
 				<Stack direction="column" align="start" gap="md" className="newspack-ai__notice">
-					<Notice isError noticeText={ error } />
+					<Notice status="error" isDismissible={ false } politeness="polite">
+						{ error }
+					</Notice>
 					<Button variant="secondary" onClick={ load }>
 						{ __( 'Try Again', 'botcreds-agent-access' ) }
 					</Button>

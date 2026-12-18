@@ -77,9 +77,9 @@ try {
  // Anyone who writes connects their own app, within what they may grant themselves.
  update_option( 'agent_access_require_approval', true );
  st_actor( $editor, false );
- st_check( 200 !== st_rest( 'POST', '/settings/me', array( 'job' => 'look' ) )->get_status(), 'connecting without a cookie is refused' );
+ st_check( 403 === st_rest( 'POST', '/settings/me', array( 'job' => 'look' ) )->get_status(), 'connecting without a cookie is refused' );
  st_actor( $editor ); $GLOBALS['wp_rest_application_password_uuid'] = wp_generate_uuid4();
- st_check( 200 !== st_rest( 'POST', '/settings/me', array( 'job' => 'look' ) )->get_status(), 'a connection cannot make another' );
+ st_check( 403 === st_rest( 'POST', '/settings/me', array( 'job' => 'look' ) )->get_status(), 'a connection cannot make another' );
  st_actor( $editor );
  st_check( 403 === st_rest( 'POST', '/settings/me', array( 'job' => 'revenue' ) )->get_status(), 'a person cannot give themselves revenue reads' );
  st_check( 403 === st_rest( 'POST', '/settings/me', array( 'job' => 'titles' ) )->get_status(), 'a person cannot give themselves search titles' );
@@ -106,12 +106,53 @@ try {
  st_check( 'revenue' === Agent_Access_Settings::get_job( Agent_Access_Scope::get( $editor, $mine['uuid'] ) ), 'it reads as a revenue job' );
  st_check( Agent_Access_Approval_Queue::STATUS_PENDING === Agent_Access_Approval_Queue::get_status( $editor, $mine['uuid'] ), 'changing it does not approve it' );
  st_actor( $editor );
- st_check( 200 !== st_rest( 'POST', '/settings/connections/' . $editor . '/details', array( 'uuid' => $mine['uuid'], 'job' => 'custom', 'everything' => true ) )->get_status(), 'a person cannot change their own through the administrator route' );
+ st_check( 403 === st_rest( 'POST', '/settings/connections/' . $editor . '/details', array( 'uuid' => $mine['uuid'], 'job' => 'look' ) )->get_status(), 'a person cannot change their own through the administrator route' );
 
  // A person removes their own, only the one they saw.
  st_check( 409 === st_rest( 'DELETE', '/settings/me', array( 'uuid' => wp_generate_uuid4() ) )->get_status(), 'removing a replaced connection of your own is refused' );
  st_check( 200 === st_rest( 'DELETE', '/settings/me', array( 'uuid' => $mine['uuid'] ) )->get_status(), 'a person removes their own' );
  st_check( null === $api->get_existing_password( $editor ) && '' === get_user_meta( $editor, Agent_Access_Scope::META_PREFIX . $mine['uuid'], true ), 'it and its scope are gone' );
+
+ // Revenue and search titles go to someone else's connection, even from an administrator.
+ st_actor( $admin );
+ st_check( 403 === st_rest( 'POST', '/settings/me', array( 'job' => 'revenue' ) )->get_status(), 'an administrator cannot give their own connection revenue reads' );
+
+ // Changing a job keeps what an administrator set on the profile screen.
+ $kept = st_connect( $api, $person, false );
+ Agent_Access_Scope::save( $person, $kept, array( 'attachment', 'page', 'post', 'st_plugin_off', Agent_Access_Authors::SCOPE ) );
+ st_check( 'custom' === Agent_Access_Settings::get_job( Agent_Access_Scope::get( $person, $kept ) ), 'a build connection with more grants does not read as build' );
+ $details = st_rest( 'GET', '/settings/connections/' . $person . '/details' )->get_data();
+ st_check( true === $details['connection']['extra'], 'the drawer is told about grants it does not show' );
+ st_rest( 'POST', '/settings/connections/' . $person . '/details', array( 'uuid' => $kept, 'job' => 'custom', 'types' => array( 'post' ), 'publishing' => 'pending' ) );
+ $scope = Agent_Access_Scope::get( $person, $kept );
+ st_check( in_array( 'st_plugin_off', $scope, true ) && in_array( Agent_Access_Authors::SCOPE, $scope, true ) && ! in_array( 'page', $scope, true ), 'an inactive kind of content and author assignment are kept' );
+ Agent_Access_Scope::save( $person, $kept, array( '__read_only__', Agent_Access_Woo_Read::GRANTS['customers'] ) );
+ st_rest( 'POST', '/settings/connections/' . $person . '/details', array( 'uuid' => $kept, 'job' => 'revenue' ) );
+ st_check( in_array( Agent_Access_Woo_Read::GRANTS['customers'], Agent_Access_Scope::get( $person, $kept ), true ), 'customer reads are kept on a revenue save' );
+ Agent_Access_Scope::save( $person, $kept, array( Agent_Access_Yoast_SEO::LEGACY_SCOPE ) );
+ st_rest( 'POST', '/settings/connections/' . $person . '/details', array( 'uuid' => $kept, 'job' => 'titles' ) );
+ st_check( array( Agent_Access_Yoast_SEO::LEGACY_SCOPE ) === Agent_Access_Scope::get( $person, $kept ), 'the narrower search-title grant is not widened by a save' );
+
+ // Your own profile no longer offers the old form, and its handler refuses; someone else's profile keeps the administrator's section.
+ st_check( false === apply_filters( 'agent_access_show_profile_section', true, get_userdata( $admin ) ), 'your own profile hides the section' );
+ st_check( true === apply_filters( 'agent_access_show_profile_section', true, get_userdata( $person ) ), 'someone else\'s profile keeps it for an administrator' );
+ st_actor( $editor );
+ add_filter( 'wp_doing_ajax', '__return_true' );
+ $die = function () {
+  return function () {
+   throw new RuntimeException( 'ajax ended' );
+  };
+ };
+ add_filter( 'wp_die_ajax_handler', $die );
+ $_POST = array( 'scope_full' => '1', 'content_policy' => 'open', 'nonce' => wp_create_nonce( 'agent_access_create' ) );
+ $_REQUEST = $_POST;
+ ob_start();
+ try { do_action( 'wp_ajax_agent_access_create' ); } catch ( RuntimeException $e ) { unset( $e ); }
+ $said = ob_get_clean();
+ remove_filter( 'wp_die_ajax_handler', $die );
+ remove_filter( 'wp_doing_ajax', '__return_true' );
+ $_POST = array(); $_REQUEST = array();
+ st_check( false !== strpos( $said, '"success":false' ) && null === $api->get_existing_password( $editor ), 'the old own-profile connect is refused' );
 
  echo 'PASS ' . $GLOBALS['aa_st_checks'] . " checks\n";
 } finally {

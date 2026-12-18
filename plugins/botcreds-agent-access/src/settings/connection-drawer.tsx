@@ -2,14 +2,14 @@
  * WordPress dependencies
  */
 import apiFetch from '@wordpress/api-fetch';
-import { Spinner } from '@wordpress/components';
+import { Notice, Spinner } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
 /**
  * External dependencies
  */
-import { Drawer, Notice } from 'newspack-components';
+import { Drawer } from 'newspack-components';
 
 /**
  * Internal dependencies
@@ -21,7 +21,8 @@ const NAMESPACE = '/agent-access/v1/settings/connections';
 
 type Loaded = { connection: Details; options: Options };
 
-const same = ( a: Choice, b: Choice ) => JSON.stringify( a ) === JSON.stringify( { ...b, types: [ ...b.types ] } );
+const key = ( choice: Choice ) => JSON.stringify( { ...choice, types: [ ...choice.types ].sort() } );
+const same = ( a: Choice, b: Choice ) => key( a ) === key( b );
 
 /**
  * Change what one connection can do, and approve it, without leaving Newspack AI.
@@ -46,7 +47,15 @@ const ConnectionDrawer = ( {
 	const [ loaded, setLoaded ] = useState< Loaded | null >( null );
 	const [ choice, setChoice ] = useState< Choice | null >( null );
 	const [ error, setError ] = useState( '' );
+	const [ failed, setFailed ] = useState( '' );
 	const [ busy, setBusy ] = useState( false );
+	const [ showErrors, setShowErrors ] = useState( false );
+	const [ reloads, setReloads ] = useState( 0 );
+
+	useEffect( () => {
+		setFailed( '' );
+		setShowErrors( false );
+	}, [ item ] );
 
 	useEffect( () => {
 		setLoaded( null );
@@ -55,14 +64,21 @@ const ConnectionDrawer = ( {
 		if ( ! item ) {
 			return;
 		}
+		// Drop a response that lands after the drawer moved on to another connection or closed.
+		let current = true;
 		apiFetch< Loaded >( { path: `${ NAMESPACE }/${ item.id }/details` } ).then(
 			next => {
-				setLoaded( next );
-				setChoice( choiceOf( next.connection ) );
+				if ( current ) {
+					setLoaded( next );
+					setChoice( choiceOf( next.connection ) );
+				}
 			},
-			( err: { message?: string } ) => setError( err.message || __( 'This connection couldn’t load.', 'botcreds-agent-access' ) )
+			( err: { message?: string } ) => current && setError( err.message || __( 'This connection couldn’t load.', 'botcreds-agent-access' ) )
 		);
-	}, [ item ] );
+		return () => {
+			current = false;
+		};
+	}, [ item, reloads ] );
 
 	const connection = loaded?.connection;
 	const isDirty = !! connection && !! choice && ! same( choiceOf( connection ), choice );
@@ -70,6 +86,7 @@ const ConnectionDrawer = ( {
 
 	const run = ( request: () => Promise< unknown >, message: string, close: boolean ) => {
 		setBusy( true );
+		setFailed( '' );
 		request()
 			.then( () => {
 				onNotice( message );
@@ -78,26 +95,40 @@ const ConnectionDrawer = ( {
 					onClose();
 				}
 			} )
-			.catch( ( err: { message?: string } ) => onNotice( err.message || __( 'That didn’t work. Try again.', 'botcreds-agent-access' ) ) )
+			.catch( ( err: { code?: string; message?: string } ) => {
+				setFailed( err.message || __( 'That didn’t work. Try again.', 'botcreds-agent-access' ) );
+				// The connection was replaced or removed: show what it is now, so the next try acts on that.
+				if ( 'agent_access_changed' === err.code || 'agent_access_not_found' === err.code ) {
+					setReloads( count => count + 1 );
+					onChanged();
+				}
+			} )
 			.finally( () => setBusy( false ) );
 	};
 
-	const save = () =>
-		connection &&
-		choice &&
-		run(
-			() =>
-				apiFetch< Loaded >( {
-					path: `${ NAMESPACE }/${ connection.id }/details`,
-					method: 'POST',
-					data: { ...choice, uuid: connection.uuid },
-				} ).then( next => {
-					setLoaded( next );
-					setChoice( choiceOf( next.connection ) );
-				} ),
-			__( 'Settings saved.', 'botcreds-agent-access' ),
-			false
+	const save = () => {
+		if ( invalid ) {
+			setShowErrors( true );
+			return;
+		}
+		return (
+			connection &&
+			choice &&
+			run(
+				() =>
+					apiFetch< Loaded >( {
+						path: `${ NAMESPACE }/${ connection.id }/details`,
+						method: 'POST',
+						data: { ...choice, uuid: connection.uuid },
+					} ).then( next => {
+						setLoaded( next );
+						setChoice( choiceOf( next.connection ) );
+					} ),
+				__( 'Settings saved.', 'botcreds-agent-access' ),
+				false
+			)
 		);
+	};
 
 	const approve = () =>
 		connection &&
@@ -118,32 +149,49 @@ const ConnectionDrawer = ( {
 				<Drawer.CloseIcon />
 			</Drawer.Header>
 			<Drawer.Content gap="xl">
-				{ error && <Notice isError noticeText={ error } /> }
+				{ failed && (
+					<Notice status="error" isDismissible={ false }>
+						{ failed }
+					</Notice>
+				) }
+				{ error && (
+					<Notice status="error" isDismissible={ false } politeness="polite">
+						{ error }
+					</Notice>
+				) }
 				{ ! loaded && ! error && <Spinner /> }
-				{ loaded && choice && <JobPicker value={ choice } options={ loaded.options } onChange={ setChoice } disabled={ busy } /> }
+				{ loaded && choice && (
+					<JobPicker value={ choice } options={ loaded.options } onChange={ setChoice } disabled={ busy } showErrors={ showErrors } />
+				) }
+				{ connection?.extra && (
+					<Notice status="info" isDismissible={ false } spokenMessage="">
+						{ __(
+							'It also has access an administrator set up on its person’s profile. Saving here keeps that.',
+							'botcreds-agent-access'
+						) }
+					</Notice>
+				) }
 				{ 'pending' === connection?.status && (
-					<Notice
-						noticeText={
-							isDirty
-								? __( 'Save your changes, then approve it.', 'botcreds-agent-access' )
-								: __(
-										'This connection is waiting for you. Until you approve it, it can read but can’t change anything.',
-										'botcreds-agent-access'
-								  )
-						}
-					/>
+					<Notice status="info" isDismissible={ false } spokenMessage="">
+						{ isDirty
+							? __( 'Save your changes, then approve it.', 'botcreds-agent-access' )
+							: __(
+									'This connection is waiting for you. Until you approve it, it can read but can’t change anything.',
+									'botcreds-agent-access'
+							  ) }
+					</Notice>
 				) }
 			</Drawer.Content>
 			<Drawer.Footer>
 				<Drawer.Action variant="tertiary" closes>
-					{ __( 'Close', 'botcreds-agent-access' ) }
+					{ __( 'Cancel', 'botcreds-agent-access' ) }
 				</Drawer.Action>
 				{ 'pending' === connection?.status && (
 					<Drawer.Action variant="secondary" disabled={ busy || isDirty } accessibleWhenDisabled onClick={ approve }>
 						{ __( 'Approve', 'botcreds-agent-access' ) }
 					</Drawer.Action>
 				) }
-				<Drawer.Action variant="primary" disabled={ busy || ! isDirty || invalid } accessibleWhenDisabled isBusy={ busy } onClick={ save }>
+				<Drawer.Action variant="primary" disabled={ busy || ! isDirty } accessibleWhenDisabled isBusy={ busy } onClick={ save }>
 					{ __( 'Save', 'botcreds-agent-access' ) }
 				</Drawer.Action>
 			</Drawer.Footer>

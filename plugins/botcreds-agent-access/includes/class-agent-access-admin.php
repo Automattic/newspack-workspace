@@ -878,7 +878,7 @@ class Agent_Access_Admin {
 	 */
 	public function render_profile_section( $user ) {
 		// Newspack AI's screens can replace this section. See Agent_Access_Settings.
-		if ( ! apply_filters( 'agent_access_show_profile_section', true ) ) {
+		if ( ! apply_filters( 'agent_access_show_profile_section', true, $user ) ) {
 			return;
 		}
 		$is_own_profile = ( get_current_user_id() === $user->ID );

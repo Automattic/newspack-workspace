@@ -25,6 +25,11 @@
 		color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
 	}
 
+	&__error {
+		margin: 0 0 wp-vars.$grid-unit-15;
+		color: var(--wpds-color-foreground-content-error, #{wp-colors.$alert-red});
+	}
+
 	&__start {
 		max-width: calc(#{wp-vars.$grid-unit-60} * 26);
 		margin: 0 auto;
@@ -100,7 +105,7 @@
 	}
 
 	&__narrow {
-		max-width: 720px;
+		max-width: calc(#{wp-vars.$grid-unit-60} * 15);
 	}
 
 	&__fieldset {
@@ -110,19 +115,22 @@
 
 		legend {
 			margin-block-end: wp-vars.$grid-unit-15;
-			font-size: 11px;
-			font-weight: 500;
+			font-size: wp-vars.$font-size-x-small;
+			font-weight: wp-vars.$font-weight-medium;
 			text-transform: uppercase;
 		}
 	}
 
 	&__reach {
-		color: wp-colors.$gray-700;
-		font-size: 12px;
+		color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
 
 		&.is-open {
-			color: wp-colors.$alert-red;
+			color: var(--wpds-color-foreground-content-error, #{wp-colors.$alert-red});
 		}
+	}
+
+	&__job-button.components-button.is-link {
+		text-align: start;
 	}
 
 	&__toast {

@@ -2,7 +2,8 @@
  * WordPress dependencies
  */
 import { CheckboxControl, RadioControl } from '@wordpress/components';
-import { __ } from '@wordpress/i18n';
+import { useEffect, useRef } from '@wordpress/element';
+import { __, sprintf } from '@wordpress/i18n';
 import { Stack, Text } from '@wordpress/ui';
 
 /**
@@ -14,25 +15,35 @@ const WRITES: JobId[] = [ 'build', 'custom' ];
 
 /**
  * Pick a job for a connection, and for a job that writes, what it can change and what happens to its posts.
- * Offers only what the person asking may give, so nothing here can be refused on save.
+ * Offers only what the person asking may give.
  *
- * @param props          Component props.
- * @param props.value    The current choice.
- * @param props.options  What the person asking may give.
- * @param props.onChange Called with the new choice.
- * @param props.disabled Whether the choice is locked, as while saving.
+ * @param props            Component props.
+ * @param props.value      The current choice.
+ * @param props.options    What the person asking may give.
+ * @param props.onChange   Called with the new choice.
+ * @param props.disabled   Whether the choice is locked, as while saving.
+ * @param props.showErrors Whether a save was tried, so a missing choice is pointed out.
  */
 const JobPicker = ( {
 	value,
 	options,
 	onChange,
 	disabled = false,
+	showErrors = false,
 }: {
 	value: Choice;
 	options: Options;
 	onChange: ( next: Choice ) => void;
 	disabled?: boolean;
+	showErrors?: boolean;
 } ) => {
+	const fieldset = useRef< HTMLFieldSetElement >( null );
+	const noTypes = 'custom' === value.job && ! value.everything && ! value.types.length;
+	useEffect( () => {
+		if ( showErrors && noTypes ) {
+			fieldset.current?.focus();
+		}
+	}, [ showErrors, noTypes ] );
 	const set = ( patch: Partial< Choice > ) => onChange( { ...value, ...patch } );
 	const publishing = [
 		{ value: 'draft', label: __( 'Save them as drafts. A person publishes.', 'botcreds-agent-access' ) },
@@ -51,14 +62,33 @@ const JobPicker = ( {
 				options={ options.jobs.map( job => ( { value: job, label: JOBS[ job ].title, description: JOBS[ job ].description } ) ) }
 				onChange={ job => set( { job: job as JobId } ) }
 			/>
-			{ ! options.jobs.includes( 'revenue' ) && (
+			{ ! options.jobs.includes( value.job ) && (
+				<Text variant="body-md" render={ <p /> } className="newspack-ai__muted">
+					{ sprintf(
+						/* translators: %s: a job, such as Report on revenue. */
+						__( 'Its job now is “%s”. Another administrator sets that job up. You can pick a different one.', 'botcreds-agent-access' ),
+						JOBS[ value.job ].title
+					) }
+				</Text>
+			) }
+			{ ! options.publish && (
 				<Text variant="body-md" render={ <p /> } className="newspack-ai__muted">
 					{ __( 'Reporting on revenue and improving search titles are set up by an administrator.', 'botcreds-agent-access' ) }
 				</Text>
 			) }
 			{ 'custom' === value.job && (
-				<fieldset className="newspack-ai__fieldset">
+				<fieldset
+					ref={ fieldset }
+					tabIndex={ -1 }
+					className="newspack-ai__fieldset"
+					aria-describedby={ showErrors && noTypes ? 'newspack-ai-types-error' : undefined }
+				>
 					<legend>{ __( 'What it can change', 'botcreds-agent-access' ) }</legend>
+					{ showErrors && noTypes && (
+						<Text variant="body-md" render={ <p id="newspack-ai-types-error" /> } className="newspack-ai__error">
+							{ __( 'Choose at least one thing it can change.', 'botcreds-agent-access' ) }
+						</Text>
+					) }
 					<Stack direction="column" gap="md">
 						{ options.everything && (
 							<CheckboxControl

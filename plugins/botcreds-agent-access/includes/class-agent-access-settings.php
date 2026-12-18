@@ -54,9 +54,33 @@ class Agent_Access_Settings {
 		add_action( 'admin_menu', array( $this, 'add_page' ), 20 );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
-		// These screens replace the plugin's own. Those stay reachable by address for support, but nothing links to them.
-		add_filter( 'agent_access_show_profile_section', '__return_false' );
+		if ( ! file_exists( AGENT_ACCESS_PLUGIN_DIR . 'dist/settings.asset.php' ) ) {
+			return;
+		}
+		// These screens replace the plugin's own for connecting your own app. An administrator's section on someone
+		// else's profile stays: it holds grants these screens don't offer. Nothing here links to the old screens.
+		add_filter( 'agent_access_show_profile_section', array( $this, 'show_profile_section' ), 10, 2 );
 		add_action( 'admin_menu', array( $this, 'hide_classic_screens' ), 999 );
+		// The own-profile form is gone, so its handler is too. It allowed grants these screens keep for administrators.
+		add_action( 'wp_ajax_agent_access_create', array( $this, 'refuse_classic_connect' ), 0 );
+	}
+
+	/**
+	 * Hide the section on your own profile, where Newspack AI replaces it.
+	 *
+	 * @param bool    $show Whether to show the section.
+	 * @param WP_User $user The profile being viewed.
+	 * @return bool
+	 */
+	public function show_profile_section( $show, $user ) {
+		return $show && get_current_user_id() !== $user->ID;
+	}
+
+	/**
+	 * Send anyone still posting the old own-profile form to Newspack AI.
+	 */
+	public function refuse_classic_connect() {
+		wp_send_json_error( array( 'message' => __( 'Connect your AI app from Newspack AI.', 'botcreds-agent-access' ) ), 403 );
 	}
 
 	/**
@@ -327,10 +351,10 @@ class Agent_Access_Settings {
 
 	/**
 	 * A person signed in to the site, who writes for it, connecting their own AI app. A connection
-	 * can't make another one: an agent credential is refused, as on the administrator routes.
+	 * can't make another one: an agent account or credential is refused, as on the administrator routes.
 	 */
 	public function can_connect() {
-		if ( ! current_user_can( 'edit_posts' ) ) {
+		if ( ! current_user_can( 'edit_posts' ) || in_array( Agent_Access_Role::ROLE_SLUG, wp_get_current_user()->roles, true ) ) {
 			return false;
 		}
 		if ( null !== Agent_Access_Scope::get_slugs_for_current_request() || ( function_exists( 'rest_get_authenticated_app_password' ) && rest_get_authenticated_app_password() ) ) {
@@ -363,7 +387,7 @@ class Agent_Access_Settings {
 				'uuid'       => $existing['uuid'],
 				'person'     => $user->display_name,
 				'job'        => self::get_job( $scope ),
-				'scopeLabel' => Agent_Access_Scope::get_label( $scope ),
+				'everything' => in_array( '*', $scope, true ),
 				'publishing' => self::get_publishing( $user->ID, $existing['uuid'], $scope ),
 				'status'     => Agent_Access_Approval_Queue::STATUS_PENDING === Agent_Access_Approval_Queue::get_status( $user->ID, $existing['uuid'] ) ? 'pending' : 'active',
 				'connected'  => gmdate( 'c', (int) $existing['created'] ),
@@ -377,7 +401,7 @@ class Agent_Access_Settings {
 	 * Name the job a connection's scope matches, or 'custom' when it matches none.
 	 *
 	 * @param array $scope The connection's scope.
-	 * @return string One of look, revenue, titles or custom.
+	 * @return string One of look, revenue, build, titles or custom.
 	 */
 	public static function get_job( $scope ) {
 		if ( in_array( '__read_only__', $scope, true ) ) {
@@ -386,9 +410,35 @@ class Agent_Access_Settings {
 		if ( Agent_Access_Yoast_SEO::has_scope( $scope ) ) {
 			return 'titles';
 		}
-		$types = self::get_types( $scope );
-		sort( $types );
-		return self::BUILD_TYPES === $types && ! in_array( '*', $scope, true ) ? 'build' : 'custom';
+		// Build means stories, pages and images and nothing more, so a connection holding other grants never reads as one.
+		$writes = array_values( array_diff( $scope, array( Agent_Access_User_Directory::SCOPE ) ) );
+		sort( $writes );
+		return self::BUILD_TYPES === $writes ? 'build' : 'custom';
+	}
+
+	/**
+	 * Whether a connection holds grants the job picker doesn't show, set on an administrator's profile screen.
+	 *
+	 * @param array $scope A connection's scope.
+	 * @return bool
+	 */
+	private static function has_extra( $scope ) {
+		return (bool) self::get_extra( $scope ) || ( 'revenue' === self::get_job( $scope ) && in_array( Agent_Access_Woo_Read::GRANTS['customers'], $scope, true ) );
+	}
+
+	/**
+	 * The grants in a scope that the job picker doesn't set, so changing the job keeps them.
+	 *
+	 * @param array $scope A connection's scope.
+	 * @return array
+	 */
+	private static function get_extra( $scope ) {
+		$picked = array_merge(
+			array_column( Agent_Access_Scope::get_available_post_types(), 'slug' ),
+			array( '*', '__read_only__', Agent_Access_Yoast_SEO::SCOPE, Agent_Access_Yoast_SEO::LEGACY_SCOPE, Agent_Access_User_Directory::SCOPE ),
+			array_values( Agent_Access_Woo_Read::GRANTS )
+		);
+		return array_values( array_diff( $scope, $picked ) );
 	}
 
 	/**
@@ -419,8 +469,8 @@ class Agent_Access_Settings {
 	/**
 	 * Turn a job and its choices into a scope and content policy, within what the person asking may grant.
 	 *
-	 * Grants the plugin offers beyond these screens (author assignment, user listing, custom routes) are kept
-	 * where the new job can hold them, so changing a job here never drops something set elsewhere.
+	 * Grants set on an administrator's profile screen (author assignment, user listing, custom routes, kinds
+	 * of content whose plugin is off for now, customer reads) are kept where the new job can hold them.
 	 *
 	 * @param WP_REST_Request $request   The job, types, everything and publishing choices.
 	 * @param int             $user_id   Whose connection it is.
@@ -436,17 +486,22 @@ class Agent_Access_Settings {
 			return array( array_merge( array( '__read_only__' ), $directory ), Agent_Access_Content_Policy::DEFAULT_POLICY );
 		}
 		if ( 'revenue' === $job ) {
-			if ( ! Agent_Access_Yoast_SEO::can_assign( $user_id ) ) {
+			if ( ! Agent_Access_Yoast_SEO::can_assign( $user_id ) || ! class_exists( 'WooCommerce' ) ) {
 				return $forbidden;
 			}
 			$reads = array( Agent_Access_Woo_Read::GRANTS['orders'], Agent_Access_Woo_Read::GRANTS['subscriptions'], Agent_Access_Woo_Read::GRANTS['products'] );
+			if ( in_array( Agent_Access_Woo_Read::GRANTS['customers'], $old_scope, true ) ) {
+				$reads[] = Agent_Access_Woo_Read::GRANTS['customers'];
+			}
 			return array( array_merge( array( '__read_only__' ), $reads, $directory ), Agent_Access_Content_Policy::DEFAULT_POLICY );
 		}
 		if ( 'titles' === $job ) {
 			if ( ! Agent_Access_Yoast_SEO::can_assign( $user_id ) ) {
 				return $forbidden;
 			}
-			return array( array_merge( array( Agent_Access_Yoast_SEO::SCOPE ), $directory ), Agent_Access_Content_Policy::DEFAULT_POLICY );
+			// A connection saved before the wider grant keeps the narrower one until an administrator picks it again.
+			$legacy = in_array( Agent_Access_Yoast_SEO::LEGACY_SCOPE, $old_scope, true ) && ! in_array( Agent_Access_Yoast_SEO::SCOPE, $old_scope, true );
+			return array( array_merge( array( $legacy ? Agent_Access_Yoast_SEO::LEGACY_SCOPE : Agent_Access_Yoast_SEO::SCOPE ), $directory ), Agent_Access_Content_Policy::DEFAULT_POLICY );
 		}
 
 		if ( 'allow' === $request['publishing'] && ! $this->can_manage() ) {
@@ -469,15 +524,7 @@ class Agent_Access_Settings {
 		if ( ! $types ) {
 			return new WP_Error( 'agent_access_no_types', __( 'Choose at least one thing it can change.', 'botcreds-agent-access' ), array( 'status' => 400 ) );
 		}
-		$kept = array_values(
-			array_filter(
-				$old_scope,
-				function ( $grant ) {
-					return Agent_Access_Authors::SCOPE === $grant || Agent_Access_Scope::ALL_CUSTOM_ENDPOINTS === $grant || ( is_string( $grant ) && isset( $grant[0] ) && '/' === $grant[0] );
-				}
-			)
-		);
-		return array( array_merge( $types, $kept, $directory ), self::POLICIES[ $request['publishing'] ] );
+		return array( array_merge( $types, self::get_extra( $old_scope ), $directory ), self::POLICIES[ $request['publishing'] ] );
 	}
 
 	/**
@@ -497,6 +544,7 @@ class Agent_Access_Settings {
 			'job'        => $job,
 			'types'      => self::get_types( $scope ),
 			'everything' => in_array( '*', $scope, true ),
+			'extra'      => self::has_extra( $scope ),
 			'publishing' => self::get_publishing( $user_id, $existing['uuid'], $scope ),
 			'status'     => Agent_Access_Approval_Queue::STATUS_PENDING === Agent_Access_Approval_Queue::get_status( $user_id, $existing['uuid'] ) ? 'pending' : 'active',
 			'connected'  => gmdate( 'c', (int) $existing['created'] ),
@@ -512,8 +560,9 @@ class Agent_Access_Settings {
 	 */
 	private function get_options( $user_id ) {
 		$admin_jobs = Agent_Access_Yoast_SEO::can_assign( $user_id );
+		$revenue    = $admin_jobs && class_exists( 'WooCommerce' );
 		return array(
-			'jobs'       => array_values( array_filter( array( 'look', $admin_jobs ? 'revenue' : '', 'build', $admin_jobs ? 'titles' : '', 'custom' ) ) ),
+			'jobs'       => array_values( array_filter( array( 'look', $revenue ? 'revenue' : '', 'build', $admin_jobs ? 'titles' : '', 'custom' ) ) ),
 			'everything' => $this->can_manage(),
 			'publish'    => $this->can_manage(),
 			'types'      => array_map(
@@ -711,9 +760,10 @@ class Agent_Access_Settings {
 	 * @param bool  $admin_action Whether an administrator removed someone else's.
 	 */
 	private function forget( $user_id, $existing, $admin_action ) {
-		$result = $this->api->revoke_password( $user_id );
+		// Revoke the credential that was checked, never whichever one the person holds by now.
+		$result = WP_Application_Passwords::delete_application_password( $user_id, $existing['uuid'] );
 		if ( is_wp_error( $result ) ) {
-			$result->add_data( array( 'status' => 'agent_access_not_found' === $result->get_error_code() ? 404 : 500 ) );
+			$result->add_data( array( 'status' => 'application_password_not_found' === $result->get_error_code() ? 404 : 500 ) );
 			return $result;
 		}
 		// Clear what the connection was given, as rejecting a pending one does.
@@ -721,7 +771,7 @@ class Agent_Access_Settings {
 		Agent_Access_Rate_Limiter::delete( $user_id, $existing['uuid'] );
 		Agent_Access_Content_Policy::delete( $user_id, $existing['uuid'] );
 		Agent_Access_Approval_Queue::delete( $user_id, $existing['uuid'] );
-		// The site management grant belongs to the person, not the credential, so it goes too.
+		// Site management is stored on the person, but only a connection can use it. A new connection asks for it again.
 		delete_user_meta( $user_id, Agent_Access_Site_Management::meta_key() );
 		do_action(
 			'agent_access_audit',
@@ -736,10 +786,10 @@ class Agent_Access_Settings {
 	}
 
 	/**
-	 * The person's connection, if it is still the one the administrator saw.
+	 * The person's connection, if it is still the one the person acting saw.
 	 *
-	 * @param int    $user_id The person.
-	 * @param string $uuid    The connection the administrator acted on.
+	 * @param int    $user_id Whose connection it is.
+	 * @param string $uuid    The connection that was seen.
 	 * @return array|WP_Error The connection, or why it can't be acted on.
 	 */
 	private function get_seen_connection( $user_id, $uuid ) {
@@ -748,7 +798,7 @@ class Agent_Access_Settings {
 			return new WP_Error( 'agent_access_not_found', __( 'This connection was removed.', 'botcreds-agent-access' ), array( 'status' => 404 ) );
 		}
 		if ( $existing['uuid'] !== $uuid ) {
-			return new WP_Error( 'agent_access_changed', __( 'This connection changed. Check what it can do now before you act on it.', 'botcreds-agent-access' ), array( 'status' => 409 ) );
+			return new WP_Error( 'agent_access_changed', __( 'This connection changed since it was shown. Check what it can do now.', 'botcreds-agent-access' ), array( 'status' => 409 ) );
 		}
 		return $existing;
 	}

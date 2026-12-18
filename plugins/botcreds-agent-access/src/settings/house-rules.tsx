@@ -2,14 +2,14 @@
  * WordPress dependencies
  */
 import apiFetch from '@wordpress/api-fetch';
-import { CheckboxControl, Spinner } from '@wordpress/components';
+import { CheckboxControl, Notice, Spinner } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
 /**
  * External dependencies
  */
-import { Notice, Page, SplitSection, useUnsavedChangesDialog } from 'newspack-components';
+import { Page, SplitSection, useUnsavedChangesDialog } from 'newspack-components';
 
 type Rules = { require_approval: boolean };
 
@@ -44,13 +44,14 @@ const HouseRules = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( me
 			return;
 		}
 		setIsSaving( true );
+		setError( '' );
 		apiFetch< Rules >( { path: PATH, method: 'POST', data: draft } )
 			.then( rules => {
 				setSaved( rules );
 				setDraft( rules );
 				onNotice( __( 'Settings saved.', 'botcreds-agent-access' ) );
 			} )
-			.catch( ( err: { message?: string } ) => onNotice( err.message || __( 'That didn’t save. Try again.', 'botcreds-agent-access' ) ) )
+			.catch( ( err: { message?: string } ) => setError( err.message || __( 'That didn’t save. Try again.', 'botcreds-agent-access' ) ) )
 			.finally( () => setIsSaving( false ) );
 	};
 
@@ -70,7 +71,11 @@ const HouseRules = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( me
 			tabbedNavigation={ tabs }
 		>
 			<div className="newspack-ai__content">
-				{ error && <Notice isError noticeText={ error } /> }
+				{ error && (
+					<Notice status="error" isDismissible={ false } politeness="polite">
+						{ error }
+					</Notice>
+				) }
 				{ ! draft && ! error && <Spinner /> }
 				{ draft && (
 					<SplitSection.Root>

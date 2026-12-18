@@ -7,12 +7,13 @@ declare global {
 	interface Window {
 		newspackAiSettings: {
 			imagesUrl: string;
-			isAdmin: boolean;
+			// wp_localize_script hands scalars over as strings: '1' or ''.
+			isAdmin: boolean | string;
 		};
 	}
 }
 
-export const SETTINGS = window.newspackAiSettings;
+export const SETTINGS = { ...window.newspackAiSettings, isAdmin: !! window.newspackAiSettings.isAdmin };
 
 export type JobId = 'look' | 'revenue' | 'build' | 'titles' | 'custom';
 export type AppId = 'claude' | 'chatgpt';
@@ -26,7 +27,7 @@ export type Connection = {
 	uuid: string;
 	person: string;
 	job: JobId;
-	scopeLabel: string;
+	everything: boolean;
 	publishing: Publishing | 'none';
 	status: 'pending' | 'active';
 	connected: string;
@@ -34,7 +35,7 @@ export type Connection = {
 };
 
 /** One connection, as the screens that change it read it. */
-export type Details = Omit< Connection, 'scopeLabel' > & { types: string[]; everything: boolean };
+export type Details = Connection & { types: string[]; extra: boolean };
 
 /** What the person asking may give a connection. */
 export type Options = {
@@ -139,13 +140,11 @@ export const JOBS: Record< JobId, Job > = {
 	},
 };
 
-/** What a "Something else" connection can be given, as the profile screen offers it today. */
+/** What the "Something else" picker offers. Revenue reads and search titles are jobs an administrator gives. */
 export const AREAS = [
 	[ __( 'Stories and pages', 'botcreds-agent-access' ), __( 'Write and edit drafts.', 'botcreds-agent-access' ) ],
 	[ __( 'Images and files', 'botcreds-agent-access' ), __( 'Upload them to your media library.', 'botcreds-agent-access' ) ],
-	[ __( 'Search titles', 'botcreds-agent-access' ), __( 'Update the titles and descriptions search engines show.', 'botcreds-agent-access' ) ],
-	[ __( 'Authors', 'botcreds-agent-access' ), __( 'Set who a story is by.', 'botcreds-agent-access' ) ],
-	[ __( 'Orders and subscriptions', 'botcreds-agent-access' ), __( 'Read them for reports.', 'botcreds-agent-access' ) ],
+	[ __( 'Other content', 'botcreds-agent-access' ), __( 'Such as events or listings, when your site has them.', 'botcreds-agent-access' ) ],
 ];
 
 /**
@@ -153,10 +152,16 @@ export const AREAS = [
  *
  * @param item            The connection.
  * @param item.job        Its job.
+ * @param item.everything Whether it can change anything its person can.
  * @param item.publishing What happens to its posts.
  */
-export const reachOf = ( item: { job: JobId; publishing: Publishing | 'none' } ): string => {
-	const { job, publishing } = item;
+export const reachOf = ( item: { job: JobId; everything: boolean; publishing: Publishing | 'none' } ): string => {
+	const { job, everything, publishing } = item;
+	if ( everything ) {
+		return 'allow' === publishing
+			? __( 'Can change anything its person can, and publish on its own.', 'botcreds-agent-access' )
+			: __( 'Can change anything its person can. A person publishes its posts.', 'botcreds-agent-access' );
+	}
 	switch ( publishing ) {
 		case 'allow':
 			return __( 'Can publish on its own.', 'botcreds-agent-access' );
