@@ -50,6 +50,7 @@ require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-approval-que
 require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-rollback.php';
 require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-content-policy.php';
 require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-connection.php';
+require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-settings.php';
 Agent_Access_Connection::init();
 
 /**
@@ -62,6 +63,7 @@ function agent_access_init() {
 	$mentions     = new Agent_Access_Mentions();
 	$activity_log = new Agent_Access_Activity_Log();
 	$admin->init();
+	( new Agent_Access_Settings( $api ) )->init();
 	$tracker->init();
 	$mentions->init();
 	$activity_log->init();
