@@ -452,23 +452,33 @@ $focus-color: var(--wp--custom--focus--color, var(--wp--preset--color--contrast)
 
 			> a + a:nth-child(#{$i}),
 			> .avatar + .avatar:nth-child(#{$i}) {
-				margin-left: calc(#{$i - 1} * #{$width} - #{$i - 1} * var(--wp--preset--spacing--20));
+				margin-inline-start: calc(#{$i - 1} * #{$width} - #{$i - 1} * var(--wp--preset--spacing--20));
 			}
 		}
 	}
 }
 
-/*
- * CAP Avatar Styles
- */
-@mixin cap-avatar($width, $amount: 5) {
-	@for $i from 1 through $amount {
-		&:has(.wp-block-co-authors-plus-coauthor:nth-of-type(#{$i})) {
-			padding-left: calc(#{$i} * #{$width} - #{$i - 1} * var(--wp--preset--spacing--20));
+@mixin avatar-cutout-mask($gap: 2px) {
+	mask-image:
+		radial-gradient(
+			ellipse 50% 50% at calc(150% - var(--wp--preset--spacing--20)) 50%,
+			transparent calc(100% + #{$gap}),
+			#000 calc(100% + #{$gap} + 0.5px)
+		);
 
-			.wp-block-co-authors-plus-coauthor:nth-of-type(#{$i}) .wp-block-co-authors-plus-avatar {
-				margin-left: calc(#{$i - 1} * #{$width} - #{$i - 1} * var(--wp--preset--spacing--20));
-			}
-		}
+	&:dir(rtl) {
+		mask-image:
+			radial-gradient(
+				ellipse 50% 50% at calc(-50% + var(--wp--preset--spacing--20)) 50%,
+				transparent calc(100% + #{$gap}),
+				#000 calc(100% + #{$gap} + 0.5px)
+			);
+	}
+}
+
+@mixin wpnbha-avatar-cutout {
+	> a:has(+ a) .avatar,
+	> .avatar:has(+ .avatar) {
+		@include avatar-cutout-mask;
 	}
 }
