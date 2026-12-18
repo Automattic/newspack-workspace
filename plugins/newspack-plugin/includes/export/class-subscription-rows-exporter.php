@@ -270,13 +270,14 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 	/**
 	 * The reader columns of a per-member row.
 	 *
-	 * @param int              $user_id        The reader's user ID.
-	 * @param string           $access_through 'owner', 'gift recipient' or 'group member'.
-	 * @param string           $group_name     The group's name, or '' when not a group.
-	 * @param \WC_Subscription $subscription   The subscription granting access.
+	 * @param int                   $user_id        The reader's user ID.
+	 * @param string                $access_through 'owner', 'gift recipient' or 'group member'.
+	 * @param string                $group_name     The group's name, or '' when not a group.
+	 * @param \WC_Subscription|null $subscription   The subscription granting access, or null for a
+	 *                                              reader who holds none.
 	 * @return array Values keyed by column id.
 	 */
-	protected function get_member_columns( int $user_id, string $access_through, string $group_name, \WC_Subscription $subscription ): array {
+	protected function get_member_columns( int $user_id, string $access_through, string $group_name, ?\WC_Subscription $subscription ): array {
 		$user = $user_id ? \get_user_by( 'id', $user_id ) : false;
 		return [
 			'member_id'         => $user ? $user_id : '',
@@ -287,7 +288,7 @@ abstract class Subscription_Rows_Exporter extends CSV_Batch_Exporter {
 			'last_active'       => $user ? $this->get_last_active( $user_id ) : '',
 			'access_through'    => $access_through,
 			'group_name'        => $group_name,
-			'member_since'      => $user ? $this->get_member_since( $user_id, $access_through, $subscription ) : '',
+			'member_since'      => $user && $subscription ? $this->get_member_since( $user_id, $access_through, $subscription ) : '',
 		];
 	}
 

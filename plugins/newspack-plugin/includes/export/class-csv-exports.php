@@ -15,7 +15,8 @@ require_once __DIR__ . '/class-user-meta-columns.php';
 
 /**
  * Batched CSV exports of WooCommerce Subscriptions and WP users, triggered
- * from the admin list tables and exporting the current filtered view.
+ * from the admin list tables and exporting the current filtered view, and of
+ * the readers the Audience > Readers screen lists, triggered from that screen.
  *
  * The export is AJAX-stepped (WooCommerce product-exporter style): the
  * browser drives one page per request against wp_ajax_newspack_csv_export,
@@ -135,10 +136,15 @@ final class CSV_Exports {
 	 * CSV carries WooCommerce billing PII (addresses, phone numbers) that
 	 * list_users alone does not imply access to.
 	 *
-	 * @param string $type Export type: 'subscriptions' or 'users'.
+	 * The readers export needs both the Readers screen's capability and the
+	 * store's, since it carries what each guards: who the readers are, and
+	 * their billing details. It also needs the content gates feature, which
+	 * the Readers screen itself depends on.
+	 *
+	 * @param string $type Export type: 'subscriptions', 'users' or 'readers'.
 	 * @return bool
 	 */
-	private static function current_user_can_export( string $type ): bool {
+	public static function current_user_can_export( string $type ): bool {
 		if ( 'subscriptions' === $type ) {
 			return \current_user_can( 'manage_woocommerce' ) && function_exists( 'wcs_get_subscriptions' );
 		}
@@ -148,7 +154,53 @@ final class CSV_Exports {
 			// deactivated, which would otherwise render a dead button.
 			return class_exists( 'WooCommerce' ) && \current_user_can( 'list_users' ) && \current_user_can( 'manage_woocommerce' );
 		}
+		if ( 'readers' === $type ) {
+			return class_exists( 'WooCommerce' )
+				&& function_exists( 'wcs_get_subscriptions' )
+				&& Content_Gate::is_newspack_feature_enabled()
+				&& \current_user_can( 'manage_woocommerce' )
+				&& \current_user_can( Capabilities::MANAGE_ACCESS_CONTROL );
+		}
 		return false;
+	}
+
+	/**
+	 * The delimiter and date-format choices the export dialogs offer.
+	 *
+	 * Both the PHP dialog on the WooCommerce screens and the Readers screen's
+	 * React dialog read this, so the two can't drift apart. Keys are what the
+	 * form posts (and what sanitize_export_config() accepts); values are the
+	 * labels to show.
+	 *
+	 * @return array{delimiters: array<string,string>, dateFormats: array<string,string>}
+	 */
+	public static function get_modal_options(): array {
+		$delimiter_labels = [
+			'comma'     => \__( 'Comma', 'newspack-plugin' ),
+			'semicolon' => \__( 'Semicolon', 'newspack-plugin' ),
+			'tab'       => \__( 'Tab', 'newspack-plugin' ),
+			'pipe'      => \__( 'Pipe', 'newspack-plugin' ),
+		];
+
+		$delimiters = [];
+		foreach ( array_keys( self::DELIMITERS ) as $key ) {
+			$delimiters[ $key ] = $delimiter_labels[ $key ] ?? $key;
+		}
+
+		$date_formats = [];
+		foreach ( self::DATE_FORMATS as $format ) {
+			$date_formats[ $format ] = sprintf(
+				/* translators: 1: a sample date, 2: the PHP date format producing it. */
+				\__( '%1$s (%2$s)', 'newspack-plugin' ),
+				gmdate( $format, self::DATE_FORMAT_SAMPLE ),
+				$format
+			);
+		}
+
+		return [
+			'delimiters'  => $delimiters,
+			'dateFormats' => $date_formats,
+		];
 	}
 
 	/**
@@ -158,8 +210,11 @@ final class CSV_Exports {
 	 * value that fails validation is dropped rather than reaching a query or a
 	 * date() call.
 	 *
+	 * The readers export keeps only the delimiter and the date format: the
+	 * Readers screen's own filters choose its rows.
+	 *
 	 * @param array  $raw  Raw config params.
-	 * @param string $type Export type: 'subscriptions' or 'users'.
+	 * @param string $type Export type: 'subscriptions', 'users' or 'readers'.
 	 * @return array Sanitized config.
 	 */
 	public static function sanitize_export_config( array $raw, string $type ): array {
@@ -189,6 +244,9 @@ final class CSV_Exports {
 
 		$config['date_format'] = self::sanitize_date_format( $raw );
 
+		if ( 'readers' === $type ) {
+			return array_intersect_key( $config, array_flip( [ 'delimiter', 'date_format' ] ) );
+		}
 		if ( 'users' === $type ) {
 			$config['meta_keys'] = User_Meta_Columns::sanitize_keys( self::collect_meta_keys( $raw ) );
 			$config['roles']     = self::sanitize_roles( $raw['roles'] ?? [] );
@@ -301,7 +359,7 @@ final class CSV_Exports {
 	 * in-progress file path unguessable; the type prefix binds the filename to
 	 * its export type (see validate_export_filename()).
 	 *
-	 * @param string $type Export type: 'subscriptions' or 'users'.
+	 * @param string $type Export type: 'subscriptions', 'users' or 'readers'.
 	 * @return string
 	 */
 	public static function generate_export_filename( string $type ): string {
@@ -316,7 +374,7 @@ final class CSV_Exports {
 	 * filename through the subscriptions download path).
 	 *
 	 * @param string $filename Sanitized filename.
-	 * @param string $type     Export type: 'subscriptions' or 'users'.
+	 * @param string $type     Export type: 'subscriptions', 'users' or 'readers'.
 	 * @return bool
 	 */
 	public static function validate_export_filename( string $filename, string $type ): bool {
@@ -345,6 +403,7 @@ final class CSV_Exports {
 		}
 		require_once __DIR__ . '/class-subscription-rows-exporter.php';
 		require_once __DIR__ . '/class-subscriptions-csv-exporter.php';
+		require_once __DIR__ . '/class-readers-csv-exporter.php';
 		require_once __DIR__ . '/class-users-csv-exporter.php';
 		return true;
 	}
@@ -352,7 +411,7 @@ final class CSV_Exports {
 	/**
 	 * Get an exporter instance for a type.
 	 *
-	 * @param string $type Export type: 'subscriptions' or 'users'.
+	 * @param string $type Export type: 'subscriptions', 'users' or 'readers'.
 	 * @return CSV_Batch_Exporter|null
 	 */
 	public static function get_exporter( string $type ): ?CSV_Batch_Exporter {
@@ -364,6 +423,9 @@ final class CSV_Exports {
 		}
 		if ( 'users' === $type ) {
 			return new Users_CSV_Exporter();
+		}
+		if ( 'readers' === $type ) {
+			return new Readers_CSV_Exporter();
 		}
 		return null;
 	}
@@ -455,6 +517,8 @@ final class CSV_Exports {
 	private static function render_export_modal( string $type ) {
 		$id     = 'newspack-csv-export-modal-' . $type;
 		$config = self::get_prefilled_config( $type );
+
+		$modal_options = self::get_modal_options();
 		?>
 		<dialog class="newspack-csv-export-modal" id="<?php echo \esc_attr( $id ); ?>" aria-labelledby="<?php echo \esc_attr( $id ); ?>-title" aria-describedby="<?php echo \esc_attr( $id ); ?>-desc">
 			<form method="dialog" class="newspack-csv-export-modal__form">
@@ -581,26 +645,18 @@ final class CSV_Exports {
 				<div class="newspack-csv-export-modal__field">
 					<label for="<?php echo \esc_attr( $id ); ?>-delimiter"><?php \esc_html_e( 'Separate fields by', 'newspack-plugin' ); ?></label>
 					<select id="<?php echo \esc_attr( $id ); ?>-delimiter" name="delimiter">
-						<option value="comma"><?php \esc_html_e( 'Comma', 'newspack-plugin' ); ?></option>
-						<option value="semicolon"><?php \esc_html_e( 'Semicolon', 'newspack-plugin' ); ?></option>
-						<option value="tab"><?php \esc_html_e( 'Tab', 'newspack-plugin' ); ?></option>
-						<option value="pipe"><?php \esc_html_e( 'Pipe', 'newspack-plugin' ); ?></option>
+						<?php foreach ( $modal_options['delimiters'] as $key => $label ) : ?>
+							<option value="<?php echo \esc_attr( $key ); ?>"><?php echo \esc_html( $label ); ?></option>
+						<?php endforeach; ?>
 					</select>
 				</div>
 
 				<div class="newspack-csv-export-modal__field">
 					<label for="<?php echo \esc_attr( $id ); ?>-date-format"><?php \esc_html_e( 'Date format', 'newspack-plugin' ); ?></label>
 					<select id="<?php echo \esc_attr( $id ); ?>-date-format" name="date_format" class="newspack-csv-export-modal__date-format">
-						<?php foreach ( self::DATE_FORMATS as $format ) : ?>
+						<?php foreach ( $modal_options['dateFormats'] as $format => $label ) : ?>
 							<option value="<?php echo \esc_attr( $format ); ?>">
-								<?php
-								printf(
-									/* translators: 1: a sample date, 2: the PHP date format producing it. */
-									\esc_html__( '%1$s (%2$s)', 'newspack-plugin' ),
-									\esc_html( gmdate( $format, self::DATE_FORMAT_SAMPLE ) ),
-									\esc_html( $format )
-								);
-								?>
+								<?php echo \esc_html( $label ); ?>
 							</option>
 						<?php endforeach; ?>
 						<option value="custom"><?php \esc_html_e( 'Custom…', 'newspack-plugin' ); ?></option>
@@ -830,6 +886,15 @@ final class CSV_Exports {
 		if ( ! empty( $_POST['list_args'] ) && is_string( $_POST['list_args'] ) ) {
 			\wp_parse_str( ltrim( \wp_unslash( $_POST['list_args'] ), '?' ), $list_params ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 			$list_params = \wc_clean( $list_params );
+		}
+		if ( 'readers' === $type ) {
+			// The Readers screen's route bounds and checks these filters, and the
+			// export takes the same ones, so it holds them to the same rules and
+			// reads them in the same shape.
+			$list_params = Subscribers_Wizard::prepare_list_params( $list_params );
+			if ( \is_wp_error( $list_params ) ) {
+				\wp_send_json_error( [ 'message' => $list_params->get_error_message() ], 400 );
+			}
 		}
 		$exporter->set_list_params( $list_params );
 

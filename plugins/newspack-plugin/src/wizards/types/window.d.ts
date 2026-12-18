@@ -1,4 +1,20 @@
 declare global {
+	/**
+	 * What the Readers screen's export modal needs, localized as
+	 * window.newspackSubscribers.export. The two option maps come from
+	 * CSV_Exports::get_modal_options(), the same source as the PHP export modal.
+	 */
+	interface NewspackReadersExportConfig {
+		ajaxUrl: string;
+		action: string;
+		nonce: string;
+		maxCustomDateFormatLength: number;
+		// Delimiter key (what the form posts) => translated label.
+		delimiters: Record< string, string >;
+		// PHP date format => "sample (format)" label.
+		dateFormats: Record< string, string >;
+	}
+
 	interface Window {
 		newspackWizardsAdminHeader: {
 			tabs: Array<{
@@ -166,6 +182,10 @@ declare global {
 			// Whether the site has plans, and donations through WooCommerce, to show.
 			hasPlans?: boolean;
 			tracksDonations?: boolean;
+			// Whether the current user may export readers. The settings below
+			// are sent only when they may.
+			canExport?: boolean;
+			export?: NewspackReadersExportConfig;
 		};
 		newspack_aux_data?: {
 			has_completed_setup?: boolean | string;

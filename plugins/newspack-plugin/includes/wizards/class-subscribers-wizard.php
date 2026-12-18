@@ -299,19 +299,6 @@ class Subscribers_Wizard extends Wizard {
 			]
 		);
 
-		$list_arg    = [
-			'type'              => 'array',
-			'items'             => [ 'type' => 'string' ],
-			'maxItems'          => 100,
-			'sanitize_callback' => 'rest_sanitize_request_arg',
-			'validate_callback' => 'rest_validate_request_arg',
-		];
-		$filter_args = [ 'plan_exclude' => $list_arg ];
-		foreach ( Subscribers_Support::FILTERS as $param => $values ) {
-			$list_arg['items']['enum'] = $values;
-			$filter_args              += array_fill_keys( [ $param, $param . '_exclude' ], $list_arg );
-		}
-
 		register_rest_route(
 			NEWSPACK_API_NAMESPACE,
 			'/wizard/' . $this->slug . '/subscribers',
@@ -319,80 +306,7 @@ class Subscribers_Wizard extends Wizard {
 				'methods'             => \WP_REST_Server::READABLE,
 				'callback'            => [ $this, 'api_get_subscribers' ],
 				'permission_callback' => [ $this, 'api_permissions_check' ],
-				'args'                => $filter_args + [
-					'page'       => [
-						'type'              => 'integer',
-						'default'           => 1,
-						'minimum'           => 1,
-						'sanitize_callback' => 'absint',
-						'validate_callback' => 'rest_validate_request_arg',
-					],
-					'per_page'   => [
-						'type'              => 'integer',
-						'default'           => 20,
-						'minimum'           => 1,
-						'maximum'           => 100,
-						'sanitize_callback' => 'absint',
-						'validate_callback' => 'rest_validate_request_arg',
-					],
-					'search'     => [
-						'type'              => 'string',
-						'sanitize_callback' => 'sanitize_text_field',
-						'validate_callback' => 'rest_validate_request_arg',
-					],
-					'orderby'    => [
-						'type'              => 'string',
-						'enum'              => [ 'name', 'memberSince' ],
-						'default'           => 'memberSince',
-						'validate_callback' => 'rest_validate_request_arg',
-					],
-					'order'      => [
-						'type'              => 'string',
-						'enum'              => [ 'asc', 'desc' ],
-						'default'           => 'desc',
-						'validate_callback' => 'rest_validate_request_arg',
-					],
-					'status'     => [
-						'type'              => 'array',
-						'items'             => [
-							'type' => 'string',
-							'enum' => [ 'active', 'pending', 'on-hold', 'cancelled' ],
-						],
-						'sanitize_callback' => 'rest_sanitize_request_arg',
-						'validate_callback' => 'rest_validate_request_arg',
-					],
-					'access'     => [
-						'type'              => 'array',
-						'items'             => [
-							'type' => 'string',
-							'enum' => [ 'complimentary' ],
-						],
-						'sanitize_callback' => 'rest_sanitize_request_arg',
-						'validate_callback' => 'rest_validate_request_arg',
-					],
-					'plan'       => [
-						'type'              => 'array',
-						'items'             => [ 'type' => 'string' ],
-						// Each name costs an unindexed post_title lookup plus a
-						// subscription scan, so the list is bounded. No real filter
-						// selects more plans than a site sells. /plans deliberately
-						// returns every name uncapped — the two are not a matched
-						// pair, and a site selling more than this many plans would
-						// offer options that a full selection cannot submit.
-						'maxItems'          => 100,
-						'sanitize_callback' => 'rest_sanitize_request_arg',
-						'validate_callback' => 'rest_validate_request_arg',
-					],
-					// Where a reader's subscriptions are managed: this site, or other
-					// network sites by name.
-					'managed_on' => [
-						'type'              => 'array',
-						'items'             => [ 'type' => 'string' ],
-						'maxItems'          => 100,
-						'sanitize_callback' => 'rest_sanitize_request_arg',
-						'validate_callback' => 'rest_validate_request_arg',
-					],
-				],
+				'args'                => self::subscribers_route_args(),
 			]
 		);
 
@@ -565,6 +479,134 @@ class Subscribers_Wizard extends Wizard {
 				'products' => $products,
 			]
 		);
+	}
+
+	/**
+	 * The /subscribers route's params: the Readers screen's filters, sort and
+	 * paging, with the bounds and allowed values each must meet.
+	 *
+	 * The Readers export takes the same filters through admin-ajax, so it holds
+	 * them to these rules too (see prepare_list_params()).
+	 *
+	 * @return array<string,array> Arg definitions keyed by param.
+	 */
+	public static function subscribers_route_args(): array {
+		$list_arg    = [
+			'type'              => 'array',
+			'items'             => [ 'type' => 'string' ],
+			'maxItems'          => 100,
+			'sanitize_callback' => 'rest_sanitize_request_arg',
+			'validate_callback' => 'rest_validate_request_arg',
+		];
+		$filter_args = [ 'plan_exclude' => $list_arg ];
+		foreach ( Subscribers_Support::FILTERS as $param => $values ) {
+			$list_arg['items']['enum'] = $values;
+			$filter_args              += array_fill_keys( [ $param, $param . '_exclude' ], $list_arg );
+		}
+
+		return $filter_args + [
+			'page'       => [
+				'type'              => 'integer',
+				'default'           => 1,
+				'minimum'           => 1,
+				'sanitize_callback' => 'absint',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			'per_page'   => [
+				'type'              => 'integer',
+				'default'           => 20,
+				'minimum'           => 1,
+				'maximum'           => 100,
+				'sanitize_callback' => 'absint',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			'search'     => [
+				'type'              => 'string',
+				'sanitize_callback' => 'sanitize_text_field',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			'orderby'    => [
+				'type'              => 'string',
+				'enum'              => [ 'name', 'memberSince' ],
+				'default'           => 'memberSince',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			'order'      => [
+				'type'              => 'string',
+				'enum'              => [ 'asc', 'desc' ],
+				'default'           => 'desc',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			'status'     => [
+				'type'              => 'array',
+				'items'             => [
+					'type' => 'string',
+					'enum' => [ 'active', 'pending', 'on-hold', 'cancelled' ],
+				],
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			'access'     => [
+				'type'              => 'array',
+				'items'             => [
+					'type' => 'string',
+					'enum' => [ 'complimentary' ],
+				],
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			'plan'       => [
+				'type'              => 'array',
+				'items'             => [ 'type' => 'string' ],
+				// Each name costs an unindexed post_title lookup plus a
+				// subscription scan, so the list is bounded. No real filter
+				// selects more plans than a site sells. /plans deliberately
+				// returns every name uncapped — the two are not a matched
+				// pair, and a site selling more than this many plans would
+				// offer options that a full selection cannot submit.
+				'maxItems'          => 100,
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+			// Where a reader's subscriptions are managed: this site, or other
+			// network sites by name.
+			'managed_on' => [
+				'type'              => 'array',
+				'items'             => [ 'type' => 'string' ],
+				'maxItems'          => 100,
+				'sanitize_callback' => 'rest_sanitize_request_arg',
+				'validate_callback' => 'rest_validate_request_arg',
+			],
+		];
+	}
+
+	/**
+	 * Validate and sanitize the Readers screen's params by the /subscribers
+	 * route's rules, for a caller that takes them some other way.
+	 *
+	 * Runs them through a REST request carrying the route's args, so each
+	 * param meets the checks and gets the shape the route gives it. A list
+	 * sent as one string is split on commas and spaces, as the route splits
+	 * it, so names that hold spaces must come as arrays. The route's defaults
+	 * aren't added.
+	 *
+	 * @param array $params The screen's params.
+	 * @return array|\WP_Error The params as the route would see them, or the error naming those that break a rule.
+	 */
+	public static function prepare_list_params( array $params ): array|\WP_Error {
+		$request = new \WP_REST_Request( 'GET' );
+		$request->set_attributes( [ 'args' => self::subscribers_route_args() ] );
+		$request->set_query_params( $params );
+
+		$valid = $request->has_valid_params();
+		if ( is_wp_error( $valid ) ) {
+			return $valid;
+		}
+		$sanitized = $request->sanitize_params();
+		if ( is_wp_error( $sanitized ) ) {
+			return $sanitized;
+		}
+		return $request->get_query_params();
 	}
 
 	/**
@@ -2561,6 +2603,68 @@ class Subscribers_Wizard extends Wizard {
 	}
 
 	/**
+	 * The data the Readers screen reads as window.newspackSubscribers.
+	 *
+	 * Call it only on the wizard page: it creates a nonce and, for a user who
+	 * may export, reads the export options.
+	 *
+	 * @return array
+	 */
+	public function get_script_data(): array {
+		// Ship the raw overrides, blank when unset, so the client can tell a custom noun
+		// from the default, plus the default nouns and the phrase that wraps them
+		// translated here: this bundle's JS strings are not localized, so anything the
+		// client composes itself would read in English beside a translated heading.
+		$group_label_singular = Group_Subscription::get_label_override( 'singular' );
+		$group_label_plural   = Group_Subscription::get_label_override( 'plural' );
+
+		$data = [
+			'groupLabel'              => $group_label_singular,
+			'groupLabelPlural'        => $group_label_plural,
+			'groupLabelDefault'       => Group_Subscription::get_default_label( 'singular' ),
+			'groupLabelDefaultPlural' => Group_Subscription::get_default_label( 'plural' ),
+			'groupPhrases'            => [
+				/* translators: 1: number of groups. 2: the group label, e.g. "Groups". Word order only; the noun already carries number. */
+				'count'      => __( '%1$s %2$s', 'newspack-plugin' ),
+				/* translators: %s: the group label, e.g. "Group". */
+				'role'       => __( '%s role', 'newspack-plugin' ),
+				/* translators: %s: the group label, e.g. "Group". */
+				'name'       => __( '%s name', 'newspack-plugin' ),
+				/* translators: 1: the group label, e.g. "Groups". 2: the error message. */
+				'loadFailed' => __( 'Could not load %1$s: %2$s', 'newspack-plugin' ),
+				/* translators: 1: the group label, e.g. "Group". 2: the group name. */
+				'view'       => __( 'View %1$s: %2$s', 'newspack-plugin' ),
+			],
+			// Drives the column layout synchronously; the avatar URLs
+			// themselves come from the /avatars REST endpoint.
+			'showAvatars'             => (bool) get_option( 'show_avatars', true ),
+			// The /avatars endpoint truncates anything past this cap rather
+			// than erroring, so the client must batch to the same number. It
+			// is published here so there is one authority instead of two
+			// constants that can drift apart silently.
+			'avatarBatchCap'          => self::AVATAR_BATCH_CAP,
+			'tracksDonations'         => Donations::is_platform_wc() && function_exists( 'wc_get_orders' ),
+			'hasPlans'                => $this->has_plans(),
+		];
+
+		// Only a user who may export needs the settings, and only they get a nonce.
+		$data['canExport'] = CSV_Exports::current_user_can_export( 'readers' );
+		if ( $data['canExport'] ) {
+			$data['export'] = array_merge(
+				[
+					'ajaxUrl'                   => admin_url( 'admin-ajax.php' ),
+					'action'                    => CSV_Exports::AJAX_ACTION,
+					'nonce'                     => wp_create_nonce( CSV_Exports::AJAX_NONCE_ACTION ),
+					'maxCustomDateFormatLength' => CSV_Exports::MAX_CUSTOM_DATE_FORMAT_LENGTH,
+				],
+				CSV_Exports::get_modal_options()
+			);
+		}
+
+		return $data;
+	}
+
+	/**
 	 * Enqueue Subscribers wizard scripts and styles.
 	 */
 	public function enqueue_scripts_and_styles() {
@@ -2583,45 +2687,9 @@ class Subscribers_Wizard extends Wizard {
 			true
 		);
 
-		// Ship the raw overrides, blank when unset, so the client can tell a custom noun
-		// from the default, plus the default nouns and the phrase that wraps them
-		// translated here: this bundle's JS strings are not localized, so anything the
-		// client composes itself would read in English beside a translated heading.
-		$group_label_singular = Group_Subscription::get_label_override( 'singular' );
-		$group_label_plural   = Group_Subscription::get_label_override( 'plural' );
-
 		wp_add_inline_script(
 			'newspack-subscribers',
-			'window.newspackSubscribers = ' . wp_json_encode(
-				[
-					'groupLabel'              => $group_label_singular,
-					'groupLabelPlural'        => $group_label_plural,
-					'groupLabelDefault'       => Group_Subscription::get_default_label( 'singular' ),
-					'groupLabelDefaultPlural' => Group_Subscription::get_default_label( 'plural' ),
-					'groupPhrases'            => [
-						/* translators: 1: number of groups. 2: the group label, e.g. "Groups". Word order only; the noun already carries number. */
-						'count'      => __( '%1$s %2$s', 'newspack-plugin' ),
-						/* translators: %s: the group label, e.g. "Group". */
-						'role'       => __( '%s role', 'newspack-plugin' ),
-						/* translators: %s: the group label, e.g. "Group". */
-						'name'       => __( '%s name', 'newspack-plugin' ),
-						/* translators: 1: the group label, e.g. "Groups". 2: the error message. */
-						'loadFailed' => __( 'Could not load %1$s: %2$s', 'newspack-plugin' ),
-						/* translators: 1: the group label, e.g. "Group". 2: the group name. */
-						'view'       => __( 'View %1$s: %2$s', 'newspack-plugin' ),
-					],
-					// Drives the column layout synchronously; the avatar URLs
-					// themselves come from the /avatars REST endpoint.
-					'showAvatars'             => (bool) get_option( 'show_avatars', true ),
-					// The /avatars endpoint truncates anything past this cap rather
-					// than erroring, so the client must batch to the same number. It
-					// is published here so there is one authority instead of two
-					// constants that can drift apart silently.
-					'avatarBatchCap'          => self::AVATAR_BATCH_CAP,
-					'tracksDonations'         => Donations::is_platform_wc() && function_exists( 'wc_get_orders' ),
-					'hasPlans'                => $this->has_plans(),
-				]
-			) . ';',
+			'window.newspackSubscribers = ' . wp_json_encode( $this->get_script_data() ) . ';',
 			'before'
 		);
 

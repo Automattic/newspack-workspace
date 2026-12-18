@@ -158,12 +158,69 @@ trait Readers_Export_Fixtures {
 	}
 
 	/**
+	 * Seed a variable subscription with two variations, and one active
+	 * subscription on its first variation.
+	 *
+	 * Kept out of seed_export_fixtures(), so the pinned export outputs that
+	 * seed feeds stay as they are. Call it after that seed. The products are
+	 * published as posts too, because the plan filter finds a plan's products
+	 * by post title.
+	 *
+	 * Product 15 is "Digital Plus". Its variations are 16, "Digital Plus -
+	 * Monthly", and 17, "Digital Plus - Annual". The subscription's line item
+	 * names the parent as its product and variation 16 as its variation, as
+	 * WooCommerce stores one.
+	 *
+	 * @param int $owner_id The subscriber's user ID.
+	 * @return int The subscription ID, 220.
+	 */
+	protected function seed_export_variation_fixture( int $owner_id ): int {
+		$variations = [
+			16 => 'Digital Plus - Monthly',
+			17 => 'Digital Plus - Annual',
+		];
+		$products   = [
+			15 => [ 'Digital Plus', 'variable-subscription', 'product', 0 ],
+		];
+		foreach ( $variations as $id => $name ) {
+			$products[ $id ] = [ $name, 'subscription_variation', 'product_variation', 15 ];
+		}
+		foreach ( $products as $id => [ $name, $type, $post_type, $parent_id ] ) {
+			wc_create_mock_product(
+				[
+					'id'        => $id,
+					'name'      => $name,
+					'type'      => $type,
+					'status'    => 'publish',
+					'virtual'   => true,
+					'parent_id' => $parent_id,
+					'children'  => 15 === $id ? array_keys( $variations ) : [],
+				]
+			);
+			$this->assertSame(
+				$id,
+				wp_insert_post(
+					[
+						'import_id'   => $id,
+						'post_type'   => $post_type,
+						'post_parent' => $parent_id,
+						'post_title'  => $name,
+						'post_status' => 'publish',
+					]
+				),
+				"Product post $id takes its fixed ID."
+			);
+		}
+		return $this->seed_export_subscription( 220, $owner_id, 'active', [ 15, 'Digital Plus - Monthly', 16 ] );
+	}
+
+	/**
 	 * Create one fixture subscription on a single product.
 	 *
 	 * @param int    $id       Fixed subscription ID.
 	 * @param int    $owner_id Owner's user ID.
 	 * @param string $status   Subscription status, without the `wc-` prefix.
-	 * @param array  $product  Product ID and name.
+	 * @param array  $product  Product ID and name, and a variation ID when the item is on a variation.
 	 * @param array  $dates    Schedule dates to set beyond the defaults.
 	 * @param array  $meta     Subscription meta.
 	 * @param array  $extra    Further subscription data.
@@ -189,7 +246,7 @@ trait Readers_Export_Fixtures {
 								'name'       => $product[1],
 								'product_id' => $product[0],
 								'quantity'   => 1,
-							]
+							] + ( isset( $product[2] ) ? [ 'variation_id' => $product[2] ] : [] )
 						),
 					],
 					'dates'              => array_merge(
