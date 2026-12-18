@@ -117,6 +117,9 @@ class Audience_Content_Gates extends Wizard {
 					// them: the stored value is what takes effect once Memberships is
 					// deactivated. See Content_Gate_Advanced_Settings::get_feed_restriction_mode().
 					'feeds_governed_by_memberships'       => Memberships::is_active(),
+					// Drives the warning on every screen that edits gates: while
+					// Memberships is active, gates apply only to blocks set to follow one.
+					'memberships_active'                  => Memberships::is_active(),
 					// Placeholder for the link text field, so an empty field shows what readers see.
 					'institutional_access_default_text'   => Institutional_Access_Prompt::get_default_text(),
 					// Placeholder for the comment restriction message field.

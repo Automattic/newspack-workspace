@@ -1,7 +1,8 @@
 /**
- * Warning shown on every Access Control screen while WooCommerce Memberships is
- * active, because Memberships then decides who can read what and published gates
- * restrict nothing. Without it, a gate looks live in the list and the editor.
+ * Warning shown on every screen that edits content gates while WooCommerce
+ * Memberships is active. Memberships then decides who can read what, and a
+ * published gate applies only where a block is set to follow it. Without the
+ * warning, a gate looks live in the list and the editor.
  */
 
 /**
@@ -15,19 +16,18 @@ import { Notice } from '@wordpress/components';
  */
 import { WizardBanner } from '../../../../../packages/components/src';
 
-export const isGovernedByMemberships = () => Boolean( window.newspackAudienceContentGates?.feeds_governed_by_memberships );
+// Read at render rather than at module scope, so a test can set the value per case.
+export const isMembershipsActive = () => Boolean( window.newspackAudienceContentGates?.memberships_active );
 
 export const MembershipsNotice = () => {
-	// Read at render: the value comes from `wp_localize_script()`, which may run
-	// after this bundle evaluates.
-	if ( ! isGovernedByMemberships() ) {
+	if ( ! isMembershipsActive() ) {
 		return null;
 	}
 	return (
 		<WizardBanner>
-			<Notice status="warning" isDismissible={ false } spokenMessage="">
+			<Notice status="warning" isDismissible={ false } spokenMessage="" className="newspack-wizard__memberships-notice">
 				{ __(
-					'WooCommerce Memberships is active on this site, so it controls who can read what. Content gates set up here won’t restrict any content until Memberships is deactivated.',
+					'WooCommerce Memberships is active on this site, so it controls who can read what. Until Memberships is deactivated, gates set up here only apply to blocks set to follow a gate in the editor.',
 					'newspack-plugin'
 				) }
 			</Notice>

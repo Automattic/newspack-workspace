@@ -236,6 +236,8 @@ class Premium_Newsletters_Wizard extends Wizard {
 					'available_content_rules' => Content_Rules::get_premium_newsletter_rules(),
 					'presave_checks_enabled'  => Content_Gate::get_presave_checks_enabled(),
 					'default_gate_status'     => Content_Gate::get_default_new_gate_status(),
+					// Drives the same warning the Access Control screens show.
+					'memberships_active'      => Memberships::is_active(),
 				],
 				$this->get_audience_management_script_data()
 			)

@@ -20,6 +20,7 @@ import { PREMIUM_NEWSLETTERS_WIZARD_SLUG, BASE_HEADER_TEXT } from './consts';
 import PremiumNewslettersList from './premium-newsletters-list';
 import Edit from '../../../audience/views/content-gates/edit';
 import { redirectWithoutAudienceManagement, requireAudienceManagement } from '../../../audience/components/audience-management-required';
+import { withMembershipsNotice } from '../../../audience/views/content-gates/memberships-notice';
 
 // Premium Newsletters localizes into the content-gates bag, which it shares with
 // the Access Control screen.
@@ -37,8 +38,8 @@ const PREMIUM_BREADCRUMBS = [ ...ROOT, { label: __( 'Premium Newsletters', 'news
 // renders. Only the landing route renders the prerequisite state; the editor
 // redirects to it.
 const GATES_ROUTE = '/content-gates';
-const GuardedPremiumNewslettersList = requireAudienceManagement( PremiumNewslettersList, REQUIRES_AUDIENCE_MANAGEMENT );
-const GuardedEdit = redirectWithoutAudienceManagement( Edit, GATES_ROUTE, getConfig );
+const GuardedPremiumNewslettersList = requireAudienceManagement( withMembershipsNotice( PremiumNewslettersList ), REQUIRES_AUDIENCE_MANAGEMENT );
+const GuardedEdit = redirectWithoutAudienceManagement( withMembershipsNotice( Edit ), GATES_ROUTE, getConfig );
 
 const PremiumNewsletters = ( props, ref ) => {
 	const { updateWizardSettings } = useDispatch( WIZARD_STORE_NAMESPACE );

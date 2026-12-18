@@ -211,4 +211,21 @@ describe( 'every gate-editing wizard section is guarded (NPPD-1846)', () => {
 		const landing = [ ...new Set( renderers ) ].filter( name => new RegExp( `const ${ name } = requireAudienceManagement\\(` ).test( source ) );
 		expect( landing ).toHaveLength( 1 );
 	} );
+
+	// While WooCommerce Memberships is active, gates edited on these screens apply only
+	// to blocks, and every section says so. A section added without the warning would
+	// let a gate look live there.
+	it.each( ROUTERS )( '%s shows the Memberships warning on every section', ( _name, routerPath ) => {
+		const source = fs.readFileSync( routerPath, 'utf8' );
+		const renderers = [ ...new Set( [ ...source.matchAll( /render:\s*([A-Za-z0-9_$]+)\s*[,\n}]/g ) ].map( m => m[ 1 ] ) ) ];
+
+		const unwarned = renderers.filter( name => {
+			const declaration = new RegExp(
+				`const ${ name } = (requireAudienceManagement|redirectWithoutAudienceManagement)\\( withMembershipsNotice\\(`
+			);
+			return ! declaration.test( source );
+		} );
+		expect( renderers.length ).toBeGreaterThan( 0 );
+		expect( unwarned ).toEqual( [] );
+	} );
 } );

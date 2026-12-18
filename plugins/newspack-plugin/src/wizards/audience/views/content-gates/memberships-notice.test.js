@@ -32,7 +32,7 @@ const Section = () => <div>the real section</div>;
 const WrappedSection = withMembershipsNotice( Section );
 
 const setMembershipsActive = value => {
-	window.newspackAudienceContentGates = { feeds_governed_by_memberships: value };
+	window.newspackAudienceContentGates = { memberships_active: value };
 };
 
 describe( 'withMembershipsNotice', () => {
@@ -40,11 +40,11 @@ describe( 'withMembershipsNotice', () => {
 		delete window.newspackAudienceContentGates;
 	} );
 
-	it( 'warns above the section while Memberships is active', () => {
+	it( 'warns alongside the section while Memberships is active', () => {
 		setMembershipsActive( '1' );
 		render( <WrappedSection /> );
 
-		expect( screen.getByRole( 'alert' ) ).toHaveTextContent( 'Content gates set up here won’t restrict any content' );
+		expect( screen.getByRole( 'alert' ) ).toHaveTextContent( 'gates set up here only apply to blocks set to follow a gate' );
 		expect( screen.getByText( 'the real section' ) ).toBeInTheDocument();
 	} );
 
