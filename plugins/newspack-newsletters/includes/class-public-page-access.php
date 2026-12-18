@@ -765,9 +765,9 @@ class Public_Page_Access {
 			$subject = get_post( $parent_id );
 		}
 
-		// `can_read_newsletter()` and not the capability alone: the subject is known here, so
-		// this reads the same gate as `restrict_item_reads()` and `close_comments_on_gated_newsletter()`,
-		// and an author keeps the feed for their own newsletter. `restrict_comment_feed_reads()`
+		// `can_read_newsletter()`, because the subject is known here: this reads the same gate
+		// as `restrict_item_reads()` and `close_comments_on_gated_newsletter()`, and an author
+		// keeps the feed for their own newsletter. `restrict_comment_feed_reads()`
 		// admits them too, through `post_author` in its clause; a clause cannot ask `edit_post`,
 		// so a co-author gets the document here and no comments in it, which is the same split
 		// those two surfaces already carry.
