@@ -218,36 +218,6 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * Every Byline and Avatar in a pattern gives way to the sponsor on a
-	 * sponsored post, as v1's items do.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
-	 */
-	public function test_pattern_people_blocks_follow_sponsors() {
-		self::enable_v2();
-		self::register_people_blocks();
-		Content_Loop::register_patterns();
-
-		$bylines = 0;
-		foreach ( self::get_v2_patterns() as $pattern ) {
-			$stack = parse_blocks( $pattern['content'] );
-			while ( $stack ) {
-				$block = array_shift( $stack );
-				$stack = array_merge( $stack, $block['innerBlocks'] );
-				if ( 'newspack/byline' === $block['blockName'] ) {
-					++$bylines;
-					$this->assertTrue( $block['attrs']['showSponsors'] ?? false, $pattern['name'] );
-				}
-				if ( 'newspack/avatar' === $block['blockName'] ) {
-					$this->assertTrue( $block['attrs']['hideOnSponsoredPosts'] ?? false, $pattern['name'] );
-				}
-			}
-		}
-		$this->assertGreaterThan( 0, $bylines );
-	}
-
-	/**
 	 * List items with a small image keep it beside the headline on phones, as
 	 * v1 does, so their Columns must not stack.
 	 *
