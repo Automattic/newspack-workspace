@@ -2,7 +2,7 @@
 	"$schema": "https://schemas.wp.org/trunk/block.json",
 	"apiVersion": 3,
 	"name": "newspack-blocks/content-loop",
-	"title": "Content Loop (v2)",
+	"title": "Content Loop",
 	"category": "newspack",
 	"description": "A list of posts, each built from blocks you arrange.",
 	"textdomain": "newspack-content-blocks",

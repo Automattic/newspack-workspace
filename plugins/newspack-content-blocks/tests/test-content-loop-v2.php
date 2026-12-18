@@ -129,6 +129,26 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * The v2 parent block is titled plain Content Loop.
+	 */
+	public function test_parent_block_title() {
+		$this->assertSame( 'Content Loop', WP_Block_Type_Registry::get_instance()->get_registered( Content_Loop::PARENT_BLOCK )->title );
+	}
+
+	/**
+	 * The v2 pattern category is labelled plain Content Loop.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_pattern_category_label() {
+		define( 'NEWSPACK_CONTENT_LOOP_V2', true ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing
+		Content_Loop::register_patterns();
+		$category = WP_Block_Pattern_Categories_Registry::get_instance()->get_registered( Content_Loop::PATTERN_CATEGORY );
+		$this->assertSame( 'Content Loop', $category['label'] );
+	}
+
+	/**
 	 * With the flag off a saved v2 block prints nothing: no layout markup and no
 	 * post block rendered against the page itself.
 	 */

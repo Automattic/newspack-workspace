@@ -17,7 +17,7 @@ jest.mock( '@wordpress/data', () => ( {
 			store === 'core/blocks'
 				? {
 						getBlockVariations: () => mockState.variations,
-						getBlockType: () => ( { title: 'Content Loop (v2)' } ),
+						getBlockType: () => ( { title: 'Content Loop' } ),
 				  }
 				: {
 						getBlockRootClientId: () => null,

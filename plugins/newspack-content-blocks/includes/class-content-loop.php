@@ -74,7 +74,7 @@ final class Content_Loop {
 		}
 		register_block_pattern_category(
 			self::PATTERN_CATEGORY,
-			[ 'label' => __( 'Content Loop (v2)', 'newspack-content-blocks' ) ]
+			[ 'label' => __( 'Content Loop', 'newspack-content-blocks' ) ]
 		);
 		$block_types = \WP_Block_Type_Registry::get_instance();
 		$patterns    = \WP_Block_Patterns_Registry::get_instance();
