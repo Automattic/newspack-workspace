@@ -563,6 +563,17 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 	}
 
 	/**
+	 * The editor's sponsor URL never carries an unsafe scheme: the preview
+	 * renders it as an href, so it arrives empty instead.
+	 */
+	public function test_editor_data_strips_unsafe_sponsor_url() {
+		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = [ self::sponsor( [ 'sponsor_url' => 'javascript:alert(1)' ] ) ];
+		$post_id = self::factory()->post->create();
+
+		$this->assertSame( '', Content_Loop_Sponsor_Byline::get_editor_data( $post_id )['sponsors'][0]['url'] );
+	}
+
+	/**
 	 * The editor posts endpoint's entry for a sponsored post.
 	 *
 	 * @return array

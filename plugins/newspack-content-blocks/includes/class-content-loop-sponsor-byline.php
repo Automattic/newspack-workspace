@@ -167,7 +167,7 @@ final class Content_Loop_Sponsor_Byline {
 					$logo = $sponsor['sponsor_logo'] ?? [];
 					return [
 						'name'   => (string) $sponsor['sponsor_name'],
-						'url'    => (string) ( $sponsor['sponsor_url'] ?? '' ),
+						'url'    => sanitize_url( (string) ( $sponsor['sponsor_url'] ?? '' ) ),
 						'byline' => (string) ( $sponsor['sponsor_byline'] ?? '' ),
 						'logo'   => empty( $logo['src'] ) ? null : [
 							'src'    => $logo['src'],
