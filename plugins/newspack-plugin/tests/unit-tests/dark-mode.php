@@ -128,7 +128,10 @@ class Newspack_Test_Dark_Mode extends WP_UnitTestCase {
 		);
 		$this->assertArrayNotHasKey( '--newspack-ui-surface-color-scheme', Newspack_UI_Theme_Style::get_site_properties() );
 		$this->assertSame( 'dark', $this->dark_rule()['--newspack-ui-surface-color-scheme'] );
-		$this->assertSame( 'initial', $this->dark_rule( 'DARK .newspack-keep-light' )['--newspack-ui-surface-color-scheme'] );
+		$kept = $this->dark_rule( 'DARK .newspack-keep-light' );
+		$this->assertSame( 'initial', $kept['--newspack-ui-surface-color-scheme'] ?? null );
+		// The stylesheet restates its own light tokens in a block that stays light, such as elevation.
+		$this->assertArrayNotHasKey( '--newspack-ui-elevation-ink', $kept );
 	}
 
 	/**
