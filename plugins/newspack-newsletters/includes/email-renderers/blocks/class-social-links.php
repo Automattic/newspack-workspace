@@ -32,16 +32,14 @@ class Social_Links extends Package_Social_Links {
 
 	/**
 	 * Horizontal margin, in pixels, applied to each side of an icon pill, so adjacent icons
-	 * sit 12px apart: this margin on each of the two facing sides. Untyped, as every constant
-	 * in this class is: a typed class constant is PHP 8.3 syntax and this plugin declares
-	 * `Requires PHP: 8.1`, where the file would not parse at all. The first and last pill
-	 * carry it on their outer side as well, which sets the row this far in from the content
-	 * edge wherever margins are read. Outlook has none there, since its padded cell sits
-	 * only between icons.
+	 * sit 12px apart: this margin on each of the two facing sides.
 	 *
-	 * Held as a number because the Outlook gap below is twice it. A CSS length here would
-	 * have to be parsed back to be doubled, and `(int) '0.5rem'` is 0, which would write
-	 * `padding-left: 0px;` into the Outlook cell with nothing to catch it.
+	 * It goes on both sides so the first and last pill carry it on their outer side as well,
+	 * which sets the row this far in from the content edge. When the icons wrap on a phone,
+	 * that keeps every row starting at the same edge. Outlook has no inset there, since its
+	 * padded cell sits only between icons.
+	 *
+	 * Held as a number because the Outlook gap below is twice it.
 	 */
 	private const ICON_SIDE_MARGIN_PX = 6;
 
@@ -82,14 +80,8 @@ class Social_Links extends Package_Social_Links {
 	 * margin where it follows. The package writes `margin-left:16px` on every icon after the
 	 * first (`margin-right` in a right-to-left newsletter), so a pill carries two
 	 * declarations of one property: ours, written at the marker, and the package's after it.
-	 * Only one survives into the shipped email, and the package's value is the one that wins,
-	 * which is how the gap became 22px (NPPD-2805). Taking the package's margin into the
-	 * match leaves ours as the only one on the pill.
-	 *
-	 * The collapse is verified, the component that does it is not named here on purpose: the
-	 * block's own output carries both declarations, and the finished email carries one,
-	 * holding the package's value in the position ours occupied, so it happens somewhere in
-	 * the CSS inlining the package runs over the assembled email.
+	 * One survives into the shipped email, and it holds the package's value. Taking the
+	 * package's margin into the match leaves ours as the only one on the pill.
 	 *
 	 * Couples to package-internal markup; `test_social_links_icons_are_spaced`
 	 * pins it and fails loudly if the markup changes.
