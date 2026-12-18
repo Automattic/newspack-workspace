@@ -84,7 +84,7 @@ export const getItemVariations = (): ItemVariation[] =>
 			title: __( 'Image on Top', 'newspack-content-blocks' ),
 			description: __( 'Featured image above the headline.', 'newspack-content-blocks' ),
 			icon: postFeaturedImage,
-			attributes: { layout: { type: 'grid', columnCount: 3 } },
+			attributes: { layout: { type: 'grid', columnCount: 3, minimumColumnWidth: '12rem' } },
 			innerBlocks: [
 				stack( [
 					[ 'core/post-featured-image', { isLink: true, aspectRatio: '3/2' } ],
@@ -124,7 +124,7 @@ export const getItemVariations = (): ItemVariation[] =>
 			title: __( 'Text over Image', 'newspack-content-blocks' ),
 			description: __( 'Headline on top of the featured image.', 'newspack-content-blocks' ),
 			icon: cover,
-			attributes: { layout: { type: 'grid', columnCount: 2 } },
+			attributes: { layout: { type: 'grid', columnCount: 2, minimumColumnWidth: '16rem' } },
 			innerBlocks: [
 				[
 					'core/cover',

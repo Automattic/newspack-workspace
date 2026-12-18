@@ -24,8 +24,15 @@ describe( 'Content Loop v2 layout helpers', () => {
 	} );
 
 	it( "keeps the loop's query and ID when the layout changes, and takes the pattern's look", () => {
-		const current = { categories: [ 7 ], postsToShow: 6, loopId: 'abc', align: 'wide', backgroundColor: 'accent' };
-		const pattern = { categories: [], postsToShow: 4, loopId: '', align: 'full', style: { spacing: { padding: '1rem' } } };
+		const current = { categories: [ 7 ], postsToShow: 6, loopId: 'abc', align: 'wide', backgroundColor: 'accent', metadata: { name: 'Top' } };
+		const pattern = {
+			categories: [],
+			postsToShow: 4,
+			loopId: '',
+			align: 'full',
+			style: { spacing: { padding: '1rem' } },
+			metadata: { patternName: 'newspack/content-loop-v2-grid-of-three' },
+		};
 
 		expect( getLayoutAttributes( current, pattern, { isFirstLayout: false } ) ).toEqual( {
 			align: 'full',

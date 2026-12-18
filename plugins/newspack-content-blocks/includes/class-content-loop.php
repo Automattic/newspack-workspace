@@ -21,12 +21,82 @@ final class Content_Loop {
 
 	const REST_ROUTE = 'newspack-content-blocks/v1/content-loop';
 
+	const PATTERN_CATEGORY = 'newspack-content-loop-v2';
+
+	const PATTERNS = [
+		'lead-story',
+		'lead-story-over-image',
+		'grid-of-three',
+		'grid-of-three-over-images',
+		'grid-of-four',
+		'grid-of-four-tall-images',
+		'two-over-images',
+		'list-with-image-left',
+		'compact-list',
+		'headline-list',
+		'headlines-in-two-columns',
+		'lead-story-with-list',
+		'lead-story-over-image-with-headlines',
+		'grid-with-headline-list',
+	];
+
 	/**
 	 * Add hooks.
 	 */
 	public static function init() {
 		add_action( 'init', [ __CLASS__, 'register_blocks' ] );
 		add_filter( 'block_type_metadata', [ __CLASS__, 'filter_block_metadata' ] );
+		// Late, so blocks other plugins register on init count as available.
+		add_action( 'init', [ __CLASS__, 'register_patterns' ], 100 );
+	}
+
+	/**
+	 * Register the Content Loop v2 patterns. Patterns that are one loop list
+	 * the parent block in `blockTypes`, so its layout picker offers them.
+	 * A pattern that uses a block this site lacks is left out.
+	 */
+	public static function register_patterns() {
+		if ( ! self::is_enabled() || ! function_exists( 'register_block_pattern' ) ) {
+			return;
+		}
+		register_block_pattern_category(
+			self::PATTERN_CATEGORY,
+			[ 'label' => __( 'Content Loop (v2)', 'newspack-content-blocks' ) ]
+		);
+		$block_types = \WP_Block_Type_Registry::get_instance();
+		$patterns    = \WP_Block_Patterns_Registry::get_instance();
+		foreach ( self::PATTERNS as $slug ) {
+			$name = 'newspack/content-loop-v2-' . $slug;
+			if ( $patterns->is_registered( $name ) ) {
+				continue;
+			}
+			$pattern = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/content-loop-v2/' . $slug . '.php';
+			foreach ( self::get_block_names( parse_blocks( $pattern['content'] ) ) as $block_name ) {
+				if ( ! $block_types->is_registered( $block_name ) ) {
+					continue 2;
+				}
+			}
+			register_block_pattern( $name, $pattern );
+		}
+	}
+
+	/**
+	 * Names of all blocks in a parsed block tree.
+	 *
+	 * @param array[] $blocks Parsed blocks.
+	 * @return string[]
+	 */
+	private static function get_block_names( array $blocks ) {
+		$names = [];
+		foreach ( $blocks as $block ) {
+			if ( ! empty( $block['blockName'] ) ) {
+				$names[ $block['blockName'] ] = true;
+			}
+			foreach ( self::get_block_names( $block['innerBlocks'] ?? [] ) as $name ) {
+				$names[ $name ] = true;
+			}
+		}
+		return array_keys( $names );
 	}
 
 	/**

@@ -20,6 +20,10 @@ export type LayoutPattern = {
 
 const OWN_ATTRIBUTES = Object.keys( metadata.attributes );
 
+// A pattern's `metadata` names the pattern it came from, which would make the
+// editor treat the whole loop as an inserted pattern.
+const KEPT_ATTRIBUTES = [ ...OWN_ATTRIBUTES, 'metadata', 'lock' ];
+
 /**
  * Whether the loop has an item template with blocks in it. Until it does, the
  * block offers the layout picker.
@@ -34,8 +38,8 @@ export const getLayoutPatterns = ( patterns: LayoutPattern[] ): LayoutPattern[] 
 	patterns.filter( pattern => pattern.blocks?.length === 1 && pattern.blocks[ 0 ].name === PARENT_BLOCK );
 
 /**
- * Attributes to set when a layout pattern is applied. The loop keeps its query
- * and its loop ID; the pattern brings its look (alignment, colors, spacing).
+ * Attributes to set when a layout pattern is applied. The loop keeps its query,
+ * loop ID and metadata; the pattern brings its look (alignment, colors, spacing).
  * A loop that had no layout yet also takes the pattern's number of posts,
  * since that number is part of how the layout reads.
  */
@@ -46,12 +50,12 @@ export const getLayoutAttributes = (
 ): Record< string, unknown > => {
 	const attributes: Record< string, unknown > = {};
 	Object.keys( current ).forEach( key => {
-		if ( ! OWN_ATTRIBUTES.includes( key ) ) {
+		if ( ! KEPT_ATTRIBUTES.includes( key ) ) {
 			attributes[ key ] = undefined;
 		}
 	} );
 	Object.keys( pattern ).forEach( key => {
-		if ( ! OWN_ATTRIBUTES.includes( key ) ) {
+		if ( ! KEPT_ATTRIBUTES.includes( key ) ) {
 			attributes[ key ] = pattern[ key ];
 		}
 	} );
