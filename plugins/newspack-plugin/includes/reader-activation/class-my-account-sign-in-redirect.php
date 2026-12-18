@@ -289,13 +289,11 @@ final class My_Account_Sign_In_Redirect {
 	 * Print the card that asks a reader who has not verified their email to do it,
 	 * on the My Account page, since every My Account page sends them to verify
 	 * first. The action opens the verify modal, or emails the reader a link when
-	 * the modal can't verify them.
-	 *
-	 * @return bool Whether the card was printed. False for a verified reader.
+	 * the modal can't verify them. Prints nothing for a verified reader.
 	 */
-	public static function print_verify_card(): bool {
+	public static function print_verify_card(): void {
 		if ( ! self::reader_must_verify() ) {
-			return false;
+			return;
 		}
 		$url       = self::get_verify_url();
 		$with_link = '' === $url;
@@ -321,7 +319,6 @@ final class My_Account_Sign_In_Redirect {
 			</div>
 		</div>
 		<?php
-		return true;
 	}
 
 	/**

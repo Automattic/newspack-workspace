@@ -274,8 +274,8 @@ final class My_Account_Alerts {
 	}
 
 	/**
-	 * A subscription's name as plain text. A name can be stored with entities; the page
-	 * escapes it again.
+	 * A subscription's name as plain text, since a name can be stored with entities and
+	 * get_alerts() returns its messages as text. The page escapes them on output.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @return string

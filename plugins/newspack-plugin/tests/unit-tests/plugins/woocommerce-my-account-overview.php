@@ -684,7 +684,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->set_overview( true );
 		$this->assertStringContainsString( '>Pay $12.00 <span', $page_alert( [ 'page' => '' ] ) );
 		$this->assertSame( '', $page_alert( [ 'edit-account' => '' ] ), 'Other pages follow Show Alerts.' );
-		$this->assertSame( [], My_Account_Alerts::get_alerts(), 'Alerts elsewhere follow Show Alerts.' );
+		$this->assertSame( [], My_Account_Alerts::get_alerts(), 'get_alerts() is empty with Show Alerts off.' );
 	}
 
 	/**
