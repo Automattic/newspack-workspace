@@ -22,6 +22,14 @@ defined( 'ABSPATH' ) || exit;
 final class Content_Loop_Controller extends \WP_REST_Controller {
 
 	/**
+	 * Parsed saved content of the locations looked at this request, by post ID
+	 * and template ID: the post's blocks, and the template's once loaded.
+	 *
+	 * @var array<string, array{post: array, template: array|null}>
+	 */
+	private static $locations = [];
+
+	/**
 	 * Register the route on `rest_api_init`.
 	 */
 	public static function init(): void {
@@ -190,7 +198,22 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 	 * @return bool
 	 */
 	public static function can_find_block( int $post_id, string $template_id, string $loop_id ): bool {
-		return null !== self::find_block_in( self::get_location_contents( $post_id, $template_id ), $loop_id );
+		$key = $post_id . '|' . $template_id;
+		if ( ! isset( self::$locations[ $key ] ) ) {
+			$post_content            = self::get_post_content( $post_id );
+			self::$locations[ $key ] = [
+				'post'     => null === $post_content ? [] : parse_blocks( $post_content ),
+				'template' => null,
+			];
+		}
+		if ( null !== Content_Loop::find_block( self::$locations[ $key ]['post'], $loop_id ) ) {
+			return true;
+		}
+		if ( null === self::$locations[ $key ]['template'] ) {
+			$template_content                    = self::get_template_content( $template_id );
+			self::$locations[ $key ]['template'] = null === $template_content ? [] : parse_blocks( $template_content );
+		}
+		return null !== Content_Loop::find_block( self::$locations[ $key ]['template'], $loop_id );
 	}
 
 	/**
@@ -219,18 +242,35 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 	 * @return string[]
 	 */
 	private static function get_location_contents( int $post_id, string $template_id ): array {
-		$contents = [];
-		$post     = $post_id ? get_post( $post_id ) : null;
+		return array_values( array_filter( [ self::get_post_content( $post_id ), self::get_template_content( $template_id ) ], 'is_string' ) );
+	}
+
+	/**
+	 * Saved content of the post a single view shows, if the visitor can read it.
+	 *
+	 * @param int $post_id Post ID, or 0.
+	 * @return string|null
+	 */
+	private static function get_post_content( int $post_id ): ?string {
+		$post = $post_id ? get_post( $post_id ) : null;
 		if ( $post && ( ( is_post_publicly_viewable( $post ) && ! post_password_required( $post ) ) || current_user_can( 'read_post', $post->ID ) ) ) {
-			$contents[] = $post->post_content;
+			return $post->post_content;
 		}
-		if ( '' !== $template_id && function_exists( 'get_block_template' ) ) {
-			$template = get_block_template( $template_id, 'wp_template' );
-			if ( $template && is_string( $template->content ) ) {
-				$contents[] = $template->content;
-			}
+		return null;
+	}
+
+	/**
+	 * Saved content of a block template.
+	 *
+	 * @param string $template_id Block template ID, or ''.
+	 * @return string|null
+	 */
+	private static function get_template_content( string $template_id ): ?string {
+		if ( '' === $template_id || ! function_exists( 'get_block_template' ) ) {
+			return null;
 		}
-		return $contents;
+		$template = get_block_template( $template_id, 'wp_template' );
+		return $template && is_string( $template->content ) ? $template->content : null;
 	}
 
 	/**

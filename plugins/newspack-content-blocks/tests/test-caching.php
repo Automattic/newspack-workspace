@@ -224,6 +224,9 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 			$property->setAccessible( true );
 			$property->setValue( null, $value );
 		}
+		$locations = new ReflectionProperty( Newspack_Content_Blocks\REST\Content_Loop_Controller::class, 'locations' );
+		$locations->setAccessible( true );
+		$locations->setValue( null, [] );
 	}
 
 	/**

@@ -40,6 +40,10 @@ class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	private static function reset_state() {
 		unset( $GLOBALS['newspack_blocks_post_id'], $GLOBALS['newspack_blocks_all_specific_posts_ids'] );
 		Contextual_Query::reset();
+		// A seam: locations are read once per request, and a test can run several.
+		$locations = new ReflectionProperty( \Newspack_Content_Blocks\REST\Content_Loop_Controller::class, 'locations' );
+		$locations->setAccessible( true );
+		$locations->setValue( null, [] );
 	}
 
 	/**
@@ -210,6 +214,83 @@ class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
 		$this->assertStringNotContainsString( 'data-next', $without_template );
 		$this->assertMatchesRegularExpression( '#data-next="[^"]*template=twentytwentyfive%2F%2Fhome#', $with_template );
+	}
+
+	/**
+	 * A published home template for the default block theme, holding the content.
+	 *
+	 * @param string $content Template content.
+	 */
+	private static function create_home_template( $content ) {
+		switch_theme( 'twentytwentyfive' );
+		add_theme_support( 'block-templates' );
+		$template_id = self::factory()->post->create(
+			[
+				'post_type'    => 'wp_template',
+				'post_name'    => 'home',
+				'post_title'   => 'Home',
+				'post_status'  => 'publish',
+				'post_content' => $content,
+			]
+		);
+		wp_set_object_terms( $template_id, 'twentytwentyfive', 'wp_theme' );
+	}
+
+	/**
+	 * Count the block template lookups made from now on.
+	 *
+	 * @return object Holds the count in `calls`.
+	 */
+	private static function count_template_lookups() {
+		$counter = (object) [ 'calls' => 0 ];
+		add_filter(
+			'pre_get_block_template',
+			function ( $template ) use ( $counter ) {
+				++$counter->calls;
+				return $template;
+			}
+		);
+		return $counter;
+	}
+
+	/**
+	 * A block found in the page's content gets its button without the block
+	 * template being loaded.
+	 */
+	public function test_load_more_button_for_a_block_in_post_content_skips_the_template() {
+		self::create_posts( 5 );
+		self::create_home_template( '<!-- wp:post-content /-->' );
+		$page_id = self::create_page( self::loop_markup() );
+		$this->go_to( get_permalink( $page_id ) );
+		$GLOBALS['_wp_current_template_id'] = 'twentytwentyfive//home'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$template_lookups                   = self::count_template_lookups();
+
+		$html = do_blocks( get_post( $page_id )->post_content );
+
+		$this->assertStringContainsString( 'data-next', $html );
+		$this->assertSame( 0, $template_lookups->calls );
+	}
+
+	/**
+	 * Several blocks in one template load it once between them.
+	 */
+	public function test_load_more_buttons_for_blocks_in_one_template_load_it_once() {
+		self::create_posts( 8 );
+		$template = self::loop_markup( [ 'postsToShow' => 2 ] ) . self::loop_markup(
+			[
+				'loopId'      => 'zz-loop-b',
+				'postsToShow' => 2,
+			]
+		);
+		self::create_home_template( $template );
+		$this->go_to( home_url( '/' ) );
+		$GLOBALS['_wp_current_template_id'] = 'twentytwentyfive//home'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$template_lookups                   = self::count_template_lookups();
+
+		$html = do_blocks( $template );
+
+		$this->assertSame( 2, substr_count( $html, 'data-next=' ) );
+		$this->assertSame( 1, $template_lookups->calls );
 	}
 
 	/**
