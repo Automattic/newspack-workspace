@@ -1,7 +1,7 @@
 /**
  * External dependencies
  */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 /**
  * Internal dependencies
@@ -29,14 +29,19 @@ jest.mock( '@wordpress/block-editor', () => {
 
 jest.mock( '@wordpress/blocks', () => ( { getBlockType: name => ( { name } ) } ) );
 
+jest.mock( '@wordpress/i18n', () => ( {
+	__: str => str,
+	sprintf: ( format, ...args ) => args.reduce( ( text, arg ) => text.replace( '%s', arg ), format ),
+} ) );
+
 jest.mock( '@wordpress/data', () => ( {
 	useSelect: () => [],
 } ) );
 
 const posts = [
-	{ id: 11, type: 'post' },
-	{ id: 12, type: 'post' },
-	{ id: 13, type: 'post' },
+	{ id: 11, type: 'post', post: { title: { rendered: 'First' } } },
+	{ id: 12, type: 'post', post: { title: { rendered: 'Fish &amp; <em>chips</em>' } } },
+	{ id: 13, type: 'post', post: { title: { rendered: '' } } },
 ];
 
 describe( 'Content Loop item template editor', () => {
@@ -64,5 +69,40 @@ describe( 'Content Loop item template editor', () => {
 
 		expect( screen.getAllByTestId( 'editable-item' ) ).toHaveLength( 1 );
 		expect( screen.queryAllByTestId( 'preview-item' ) ).toHaveLength( 0 );
+	} );
+
+	it( 'names each preview after its post', () => {
+		render(
+			<LoopPostsContext.Provider value={ posts }>
+				<ItemEdit clientId="item" attributes={ {} } />
+			</LoopPostsContext.Provider>
+		);
+
+		const labels = screen.getAllByTestId( 'preview-item' ).map( element => element.getAttribute( 'aria-label' ) );
+		expect( labels ).toEqual( [ 'Edit the layout on “First”', 'Edit the layout on “Fish & chips”', 'Edit the layout on an untitled post' ] );
+	} );
+
+	it.each( [ 'Enter', ' ' ] )( 'makes a preview editable with the %p key', key => {
+		render(
+			<LoopPostsContext.Provider value={ posts }>
+				<ItemEdit clientId="item" attributes={ {} } />
+			</LoopPostsContext.Provider>
+		);
+
+		fireEvent.keyDown( screen.getAllByTestId( 'preview-item' )[ 2 ], { key } );
+
+		expect( screen.getByTestId( 'editable-item' ).getAttribute( 'data-post-id' ) ).toBe( '13' );
+	} );
+
+	it( 'ignores other keys on a preview', () => {
+		render(
+			<LoopPostsContext.Provider value={ posts }>
+				<ItemEdit clientId="item" attributes={ {} } />
+			</LoopPostsContext.Provider>
+		);
+
+		fireEvent.keyDown( screen.getAllByTestId( 'preview-item' )[ 2 ], { key: 'a' } );
+
+		expect( screen.getByTestId( 'editable-item' ).getAttribute( 'data-post-id' ) ).toBe( '11' );
 	} );
 } );

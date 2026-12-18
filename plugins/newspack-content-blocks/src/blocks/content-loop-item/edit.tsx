@@ -11,6 +11,8 @@ import {
 } from '@wordpress/block-editor';
 import { useSelect } from '@wordpress/data';
 import { memo, useContext, useMemo, useState } from '@wordpress/element';
+import { decodeEntities } from '@wordpress/html-entities';
+import { __, sprintf } from '@wordpress/i18n';
 
 /**
  * Internal dependencies
@@ -32,6 +34,15 @@ const ItemInnerBlocks = () => {
 	return <article { ...innerBlocksProps } />;
 };
 
+const getPreviewLabel = ( post: LoopPost ): string => {
+	const title = ( post.post as { title?: string | { rendered?: string; raw?: string } } | undefined )?.title;
+	const text = typeof title === 'string' ? title : title?.rendered ?? title?.raw ?? '';
+	const plain = decodeEntities( text.replace( /<[^>]*>/g, '' ) ).trim();
+	return plain
+		? /* translators: %s: post title. */ sprintf( __( 'Edit the layout on “%s”', 'newspack-content-blocks' ), plain )
+		: __( 'Edit the layout on an untitled post', 'newspack-content-blocks' );
+};
+
 const ItemPreview = ( {
 	blocks,
 	post,
@@ -50,8 +61,14 @@ const ItemPreview = ( {
 			{ ...blockPreviewProps }
 			tabIndex={ 0 }
 			role="button"
+			aria-label={ getPreviewLabel( post ) }
 			onClick={ activate }
-			onKeyPress={ activate }
+			onKeyDown={ event => {
+				if ( event.key === 'Enter' || event.key === ' ' ) {
+					event.preventDefault();
+					activate();
+				}
+			} }
 			style={ { display: isHidden ? 'none' : undefined } }
 		/>
 	);
