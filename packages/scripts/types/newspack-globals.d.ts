@@ -26,6 +26,12 @@ interface NewspackRasConfig {
 	otp_rate_interval?: string | number;
 	auth_action_result?: string;
 	account_url?: string;
+	/** Whether sign-in opens the modal or goes to the sign-in page. */
+	sign_in_display?: 'modal' | 'page';
+	/** Whether this page shows the sign-in form. Localized, so read it by truthiness. */
+	sign_in_page?: boolean;
+	/** The page the sign-in page returns a reader to once they sign in. */
+	sign_in_return_url?: string;
 	/** The My Account URL this page returns a reader to once they have signed in or verified their email. */
 	account_return_url?: string;
 	/** Nonce for emailing a signed-in reader a verification code; present only while their email is unverified. */
