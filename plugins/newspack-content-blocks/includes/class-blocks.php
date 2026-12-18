@@ -906,6 +906,12 @@ class Blocks {
 		$per_page = max( 1, (int) $query->get( 'posts_per_page' ) );
 		$offset   = '' !== $query->get( 'offset' ) ? max( 0, (int) $query->get( 'offset' ) ) : ( max( 1, (int) $query->get( 'paged' ) ) - 1 ) * $per_page;
 		unset( $base['newspack_sticky_first'], $base['newspack_sticky_first_found'], $base['offset'], $base['paged'], $base['nopaging'] );
+		// WP_Query fills these from the first queried term before posts_pre_query; passed back in, they would narrow the query to that term.
+		foreach ( [ 'cat', 'category_name', 'tag_id', 'taxonomy', 'term', 'term_id' ] as $derived ) {
+			if ( ! isset( $query->query[ $derived ] ) ) {
+				unset( $base[ $derived ] );
+			}
+		}
 
 		// WP_Query drops post__not_in once post__in is set, so both limits apply to the candidates here.
 		$post__in   = array_map( 'intval', (array) $query->get( 'post__in' ) );
