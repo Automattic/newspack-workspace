@@ -44,19 +44,19 @@ describe( 'withMembershipsNotice', () => {
 		setMembershipsActive( '1' );
 		render( <WrappedSection /> );
 
-		expect( screen.getByRole( 'alert' ) ).toHaveTextContent( 'gates set up here only apply to blocks set to follow a gate' );
+		expect( screen.getByRole( 'alert' ) ).toHaveTextContent( 'Some Access Control settings won’t take effect' );
 		expect( screen.getByText( 'the real section' ) ).toBeInTheDocument();
 	} );
 
-	// Premium newsletter gates can't be picked by a block, so that screen supplies its own
-	// wording instead of the Access Control one.
+	// Premium newsletter gates take no effect at all under Memberships, so that screen
+	// supplies its own wording instead of the Access Control one.
 	it( "shows the screen's own message in place of the Access Control wording", () => {
 		setMembershipsActive( '1' );
 		const ScreenSection = withMembershipsNotice( Section, 'Newsletter gates restrict nothing yet.' );
 		render( <ScreenSection /> );
 
 		expect( screen.getByRole( 'alert' ) ).toHaveTextContent( 'Newsletter gates restrict nothing yet.' );
-		expect( screen.getByRole( 'alert' ) ).not.toHaveTextContent( 'only apply to blocks' );
+		expect( screen.getByRole( 'alert' ) ).not.toHaveTextContent( 'Some Access Control settings' );
 	} );
 
 	it.each( [

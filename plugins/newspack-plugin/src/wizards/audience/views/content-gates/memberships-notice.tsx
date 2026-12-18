@@ -1,8 +1,9 @@
 /**
  * Warning shown on every screen that edits content gates while WooCommerce
  * Memberships is active, because Memberships then decides who can read what.
- * Without it, a gate looks live in the list and the editor. What a gate still
- * does differs by screen, so each screen can supply its own message.
+ * Without it, a gate looks live in the list and the editor. The default wording
+ * holds on every Access Control screen; a screen whose gates take no effect at all
+ * can supply its own message.
  */
 
 /**
@@ -19,11 +20,12 @@ import { WizardBanner } from '../../../../../packages/components/src';
 // Read at render rather than at module scope, so a test can set the value per case.
 export const isMembershipsActive = () => Boolean( window.newspackAudienceContentGates?.memberships_active );
 
-// Access Control gates stand down under Memberships everywhere except on blocks
-// set to follow one, which Block_Visibility still enforces.
+// Deliberately general: what still applies under Memberships differs by screen
+// (blocks set to follow a gate, content gifting, the countdown banner), and no
+// single sentence names it all accurately.
 const getAccessControlMessage = () =>
 	__(
-		'WooCommerce Memberships is active on this site, so it controls who can read what. Until Memberships is deactivated, gates set up here only apply to blocks set to follow a gate in the editor.',
+		'WooCommerce Memberships is active on this site, so it controls who can read what. Some Access Control settings won’t take effect until Memberships is deactivated.',
 		'newspack-plugin'
 	);
 

@@ -12,9 +12,8 @@
  *    button. A new section added without the wrapper reintroduces exactly that hole,
  *    and nothing else in the suite would notice.
  * 3. Every section of both wizards also shows the WooCommerce Memberships warning, so
- *    no gate screen looks live while Memberships controls access. Premium Newsletters and
- *    Content Gifting pass their own wording, since the default (gates still apply to
- *    blocks) is false for them.
+ *    no gate screen looks live while Memberships controls access. Premium Newsletters
+ *    passes its own wording, since its gates take no effect at all until cutover.
  */
 
 /**
@@ -233,21 +232,13 @@ describe( 'every gate-editing wizard section is guarded (NPPD-1846)', () => {
 		expect( unwarned ).toEqual( [] );
 	} );
 
-	// The default wording says gates still apply to blocks, which is false for newsletter
-	// gates: no block can pick one. So both Premium Newsletters sections pass their own.
+	// Newsletter gates take no effect at all under Memberships, which the general Access
+	// Control wording doesn't say. So both Premium Newsletters sections pass their own.
 	it( 'Premium Newsletters gives the Memberships warning its own wording', () => {
 		const source = fs.readFileSync( ROUTERS[ 1 ][ 1 ], 'utf8' );
 		const wraps = [ ...source.matchAll( /withMembershipsNotice\(\s*[A-Za-z0-9_$]+\s*(,\s*MEMBERSHIPS_MESSAGE\s*)?\)/g ) ];
 
 		expect( wraps ).toHaveLength( ROUTERS[ 1 ][ 2 ] );
 		expect( wraps.filter( m => ! m[ 1 ] ) ).toEqual( [] );
-	} );
-
-	// Gifting keeps working under Memberships, so the default wording would call a live
-	// setting inert.
-	it( 'Access Control gives the Content Gifting warning its own wording', () => {
-		const source = fs.readFileSync( ROUTERS[ 0 ][ 1 ], 'utf8' );
-
-		expect( source ).toMatch( /withMembershipsNotice\(\s*ContentGifting\s*,\s*CONTENT_GIFTING_MEMBERSHIPS_MESSAGE\s*\)/ );
 	} );
 } );
