@@ -507,11 +507,13 @@ final class Content_Loop {
 			}
 
 			add_filter( 'render_block_context', $filter_context, 1 );
-			$item_content = ( new \WP_Block( $template ) )->render( [ 'dynamic' => false ] );
-			remove_filter( 'render_block_context', $filter_context, 1 );
-
-			if ( $hides_authors ) {
-				remove_filter( 'pre_render_block', $skip_author_block, 20 );
+			try {
+				$item_content = ( new \WP_Block( $template ) )->render( [ 'dynamic' => false ] );
+			} finally {
+				remove_filter( 'render_block_context', $filter_context, 1 );
+				if ( $hides_authors ) {
+					remove_filter( 'pre_render_block', $skip_author_block, 20 );
+				}
 			}
 
 			$items .= sprintf(

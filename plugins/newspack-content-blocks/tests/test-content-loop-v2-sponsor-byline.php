@@ -485,6 +485,44 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 	}
 
 	/**
+	 * An item whose render throws leaves no filter of its own behind.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_item_render_that_throws_removes_its_filters() {
+		self::enable_v2();
+		self::register_people_blocks();
+		register_block_type(
+			'newspack-test/throws',
+			[
+				'render_callback' => function () {
+					throw new RuntimeException( 'Render failed.' );
+				},
+			]
+		);
+		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = [ self::sponsor() ];
+		self::factory()->post->create( [ 'post_title' => 'Sponsored' ] );
+		$callback_count = function ( $hook ) {
+			return isset( $GLOBALS['wp_filter'][ $hook ] ) ? array_sum( array_map( 'count', $GLOBALS['wp_filter'][ $hook ]->callbacks ) ) : 0;
+		};
+		$pre_render_before = $callback_count( 'pre_render_block' );
+		$context_before    = $callback_count( 'render_block_context' );
+
+		try {
+			do_blocks( self::loop( self::ITEM_WITH_SPONSOR_BYLINE . '<!-- wp:newspack-test/throws /-->' ) );
+			$this->fail( 'The item render throws.' );
+		} catch ( RuntimeException $e ) {
+			$this->assertSame( 'Render failed.', $e->getMessage() );
+		} finally {
+			unregister_block_type( 'newspack-test/throws' );
+		}
+
+		$this->assertSame( $pre_render_before, $callback_count( 'pre_render_block' ) );
+		$this->assertSame( $context_before, $callback_count( 'render_block_context' ) );
+	}
+
+	/**
 	 * The editor gets the same sponsor byline, as data.
 	 *
 	 * @runInSeparateProcess
