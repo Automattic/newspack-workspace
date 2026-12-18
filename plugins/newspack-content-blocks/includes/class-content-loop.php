@@ -86,7 +86,8 @@ final class Content_Loop {
 	}
 
 	/**
-	 * Render the parent block.
+	 * Render the parent block: run the query, then render the item template with
+	 * the IDs of the posts it found.
 	 *
 	 * @param array     $attributes Block attributes.
 	 * @param string    $content    Saved inner content, unused.
@@ -94,14 +95,64 @@ final class Content_Loop {
 	 * @return string
 	 */
 	public static function render_parent( $attributes, $content, $block ) { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
-		if ( ! self::is_enabled() ) {
+		if ( ! self::is_enabled() || is_feed() || Blocks::is_rest_revision_or_autosave_render() ) {
 			return '';
 		}
-		return '';
+		if ( Contextual_Query::hides_on_paged( $attributes ) && Contextual_Query::is_paged_view() ) {
+			return '';
+		}
+
+		$inner_blocks = $block->parsed_block['innerBlocks'] ?? [];
+		if ( ! in_array( self::ITEM_BLOCK, array_column( $inner_blocks, 'blockName' ), true ) ) {
+			return '';
+		}
+
+		$is_contextual = Contextual_Query::is_contextual( $attributes );
+		if ( $is_contextual ) {
+			$attributes = Contextual_Query::with_stack_order( $attributes );
+			Contextual_Query::get_block_paging( $attributes );
+		}
+		$query = new \WP_Query( Blocks::build_articles_query( $attributes, self::PARENT_BLOCK ) );
+		if ( $is_contextual ) {
+			Contextual_Query::mark_rendered( $attributes );
+		}
+		if ( ! $query->have_posts() ) {
+			if ( $is_contextual && Contextual_Query::claim_no_results_message() ) {
+				return sprintf(
+					'<div %1$s><p class="wpnbha__no-results">%2$s</p></div>',
+					get_block_wrapper_attributes( [ 'class' => 'is-empty' ] ),
+					esc_html__( 'Nothing matched your search. Try different or fewer words.', 'newspack-content-blocks' )
+				);
+			}
+			return '';
+		}
+		if ( $is_contextual ) {
+			Contextual_Query::mark_results_shown();
+		}
+
+		$post_ids = array_map( 'intval', wp_list_pluck( $query->posts, 'ID' ) );
+
+		if ( self::uses_featured_image( $inner_blocks ) ) {
+			update_post_thumbnail_cache( $query );
+		}
+
+		$context = array_merge( $block->context, [ self::LOOP_POST_IDS_CONTEXT => $post_ids ] );
+		$items   = '';
+		foreach ( $inner_blocks as $inner_block ) {
+			$items .= ( new \WP_Block( $inner_block, $context ) )->render();
+		}
+
+		return sprintf(
+			'<div %1$s><div data-posts data-current-post-id="%2$d">%3$s</div></div>',
+			get_block_wrapper_attributes(),
+			is_singular() ? get_the_ID() : 0,
+			$items
+		);
 	}
 
 	/**
-	 * Render the item template block once per post.
+	 * Render the item template block once per post, with each post's ID and type
+	 * as block context, the way core's Post Template does.
 	 *
 	 * @param array     $attributes Block attributes.
 	 * @param string    $content    Saved inner content, unused.
@@ -109,9 +160,75 @@ final class Content_Loop {
 	 * @return string
 	 */
 	public static function render_item( $attributes, $content, $block ) { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
-		if ( ! self::is_enabled() ) {
+		$post_ids = $block->context[ self::LOOP_POST_IDS_CONTEXT ] ?? [];
+		if ( ! self::is_enabled() || empty( $post_ids ) || ! is_array( $post_ids ) ) {
 			return '';
 		}
-		return '';
+
+		$template = $block->parsed_block;
+
+		// A name with no block type renders no block supports for the copies.
+		$template['blockName'] = 'core/null';
+
+		// Only the child blocks repeat per post, never markup saved between them.
+		$template['innerContent'] = array_fill( 0, count( $template['innerBlocks'] ), null );
+
+		$previous_post = $GLOBALS['post'] ?? null;
+		$items         = '';
+		foreach ( $post_ids as $post_id ) {
+			$post = get_post( $post_id );
+			if ( ! $post ) {
+				continue;
+			}
+			$GLOBALS['post'] = $post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+			setup_postdata( $post );
+
+			$post_type      = $post->post_type;
+			$filter_context = static function ( $context ) use ( $post_id, $post_type ) {
+				$context['postType'] = $post_type;
+				$context['postId']   = $post_id;
+				return $context;
+			};
+
+			add_filter( 'render_block_context', $filter_context, 1 );
+			$item_content = ( new \WP_Block( $template ) )->render( [ 'dynamic' => false ] );
+			remove_filter( 'render_block_context', $filter_context, 1 );
+
+			$items .= sprintf(
+				'<article data-post-id="%1$d" class="%2$s">%3$s</article>',
+				$post_id,
+				esc_attr( implode( ' ', get_post_class( 'newspack-content-loop__item', $post ) ) ),
+				$item_content
+			);
+		}
+
+		$GLOBALS['post'] = $previous_post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		if ( $previous_post ) {
+			setup_postdata( $previous_post );
+		}
+
+		return sprintf( '<div %1$s>%2$s</div>', get_block_wrapper_attributes(), $items );
+	}
+
+	/**
+	 * Whether any block in the tree shows the featured image, so its thumbnails
+	 * can be loaded in one query. Mirrors core's Post Template check.
+	 *
+	 * @param array[] $parsed_blocks Parsed blocks.
+	 * @return bool
+	 */
+	private static function uses_featured_image( array $parsed_blocks ) {
+		foreach ( $parsed_blocks as $parsed_block ) {
+			if ( 'core/post-featured-image' === $parsed_block['blockName'] ) {
+				return true;
+			}
+			if ( 'core/cover' === $parsed_block['blockName'] && ! empty( $parsed_block['attrs']['useFeaturedImage'] ) ) {
+				return true;
+			}
+			if ( ! empty( $parsed_block['innerBlocks'] ) && self::uses_featured_image( $parsed_block['innerBlocks'] ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 }

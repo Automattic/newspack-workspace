@@ -14,6 +14,82 @@ use Newspack_Content_Blocks\Content_Loop;
 class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
 	/**
+	 * Set up.
+	 */
+	public function set_up() {
+		parent::set_up();
+		unset( $GLOBALS['newspack_blocks_post_id'], $GLOBALS['newspack_blocks_all_specific_posts_ids'] );
+	}
+
+	/**
+	 * Tear down.
+	 */
+	public function tear_down() {
+		unset( $GLOBALS['newspack_blocks_post_id'], $GLOBALS['newspack_blocks_all_specific_posts_ids'] );
+		wp_reset_postdata();
+		parent::tear_down();
+	}
+
+	/**
+	 * Turn the flag on. Only call from a test that runs in its own process.
+	 */
+	private static function enable_v2() {
+		define( 'NEWSPACK_CONTENT_LOOP_V2', true ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing
+	}
+
+	/**
+	 * Create published posts, newest first.
+	 *
+	 * @param int    $count  How many.
+	 * @param string $prefix Title prefix.
+	 * @return int[] Post IDs, newest first.
+	 */
+	private static function create_posts( $count, $prefix = 'Loop post' ) {
+		$ids = [];
+		for ( $i = 1; $i <= $count; $i++ ) {
+			$ids[] = self::factory()->post->create(
+				[
+					'post_status' => 'publish',
+					'post_title'  => "$prefix $i",
+					'post_date'   => gmdate( 'Y-m-d H:i:s', time() - $i * HOUR_IN_SECONDS ),
+				]
+			);
+		}
+		return $ids;
+	}
+
+	/**
+	 * Make a page holding the given content the current post.
+	 *
+	 * @param string $content Page content.
+	 * @return WP_Post
+	 */
+	private static function set_current_page( $content ) {
+		$page_id         = self::factory()->post->create(
+			[
+				'post_type'    => 'page',
+				'post_status'  => 'publish',
+				'post_title'   => 'The page title',
+				'post_content' => $content,
+			]
+		);
+		$GLOBALS['post'] = get_post( $page_id );
+		setup_postdata( $GLOBALS['post'] );
+		return $GLOBALS['post'];
+	}
+
+	/**
+	 * Post IDs in the order the output lists them.
+	 *
+	 * @param string $html Rendered markup.
+	 * @return int[]
+	 */
+	private static function rendered_post_ids( $html ) {
+		preg_match_all( '/<article[^>]*data-post-id="(\d+)"/', $html, $matches );
+		return array_map( 'intval', $matches[1] );
+	}
+
+	/**
 	 * Saved markup of a parent holding an item holding a Post Title block.
 	 *
 	 * @param string $item_inner Inner markup of the item template.
@@ -22,11 +98,11 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	 */
 	private static function loop_markup( $item_inner = '<!-- wp:post-title /-->', $attrs = [] ) {
 		$attrs_json = $attrs ? ' ' . wp_json_encode( $attrs ) : '';
-		return '<!-- wp:newspack-blocks/content-loop' . $attrs_json . ' --><div class="wp-block-newspack-blocks-content-loop">'
-			. '<!-- wp:newspack-blocks/content-loop-item --><div class="wp-block-newspack-blocks-content-loop-item">'
+		return '<!-- wp:newspack-blocks/content-loop' . $attrs_json . ' -->'
+			. '<!-- wp:newspack-blocks/content-loop-item -->'
 			. $item_inner
-			. '</div><!-- /wp:newspack-blocks/content-loop-item -->'
-			. '</div><!-- /wp:newspack-blocks/content-loop -->';
+			. '<!-- /wp:newspack-blocks/content-loop-item -->'
+			. '<!-- /wp:newspack-blocks/content-loop -->';
 	}
 
 	/**
@@ -90,5 +166,89 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			$this->assertNotNull( $block_type, "$name is registered." );
 			$this->assertNotFalse( $block_type->supports['inserter'] ?? true, "$name is offered in the inserter." );
 		}
+	}
+
+	/**
+	 * A parent whose item template was deleted renders nothing.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_parent_renders_nothing_without_item_child() {
+		self::enable_v2();
+		self::create_posts( 2 );
+		$markup = '<!-- wp:newspack-blocks/content-loop --><!-- /wp:newspack-blocks/content-loop -->';
+		self::set_current_page( $markup );
+
+		$this->assertSame( '', trim( do_blocks( $markup ) ) );
+	}
+
+	/**
+	 * The item template renders its inner blocks once per post, newest first, each
+	 * in an article carrying the post ID, inside one posts container.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_item_renders_inner_blocks_per_post() {
+		self::enable_v2();
+		$post_ids = self::create_posts( 3 );
+		$markup   = self::loop_markup();
+		self::set_current_page( $markup );
+
+		$output = do_blocks( $markup );
+
+		$this->assertSame( $post_ids, self::rendered_post_ids( $output ) );
+		$this->assertSame( 3, substr_count( $output, '<article' ) );
+		$this->assertSame( 1, substr_count( $output, 'data-posts' ) );
+		$title_positions = array_map(
+			function ( $title ) use ( $output ) {
+				return strpos( $output, $title );
+			},
+			[ 'Loop post 1', 'Loop post 2', 'Loop post 3' ]
+		);
+		$this->assertNotContains( false, $title_positions, 'Every post title is printed.' );
+		$sorted = $title_positions;
+		sort( $sorted );
+		$this->assertSame( $sorted, $title_positions, 'Titles are in date order.' );
+		$this->assertStringNotContainsString( 'The page title', $output );
+	}
+
+	/**
+	 * Post context reaches blocks nested inside other blocks in the item.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_item_receives_post_context() {
+		self::enable_v2();
+		self::create_posts( 2 );
+		$markup = self::loop_markup( '<!-- wp:group --><div class="wp-block-group"><!-- wp:post-title /--></div><!-- /wp:group -->' );
+		self::set_current_page( $markup );
+
+		$output = do_blocks( $markup );
+
+		$this->assertStringContainsString( 'Loop post 1', $output );
+		$this->assertStringContainsString( 'Loop post 2', $output );
+		$this->assertStringNotContainsString( 'The page title', $output );
+	}
+
+	/**
+	 * The global post is the page again once the loop has rendered.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_global_post_restored_after_render() {
+		self::enable_v2();
+		self::create_posts( 2 );
+		$markup = self::loop_markup();
+		$page   = self::set_current_page( $markup );
+
+		do_blocks( $markup );
+
+		$this->assertSame( $page->ID, get_the_ID() );
+		$this->assertSame( $page->ID, $GLOBALS['post']->ID );
+		$this->assertSame( $markup, get_the_content(), 'Post data is the page again, not the last item.' );
 	}
 }
