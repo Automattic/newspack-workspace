@@ -10,6 +10,8 @@ import { PanelBody, RangeControl, ToggleControl } from '@wordpress/components';
  */
 import type { AvatarAttributes } from './utils';
 
+const hasSponsors = (): boolean => typeof newspack_blocks !== 'undefined' && Boolean( newspack_blocks.has_sponsors );
+
 /**
  * Props for the Avatar block inspector controls.
  */
@@ -51,6 +53,15 @@ const AvatarInspectorControls = ( { setAttributes, attributes }: AvatarInspector
 				onChange={ () => setAttributes( { linkToAuthorArchive: ! attributes.linkToAuthorArchive } ) }
 				checked={ attributes.linkToAuthorArchive }
 			/>
+			{ hasSponsors() && (
+				<ToggleControl
+					__nextHasNoMarginBottom
+					label={ __( 'Hide on sponsored posts', 'newspack-plugin' ) }
+					help={ __( 'Hides the avatar when the byline names the sponsor instead of the author.', 'newspack-plugin' ) }
+					onChange={ () => setAttributes( { hideOnSponsoredPosts: ! attributes.hideOnSponsoredPosts } ) }
+					checked={ Boolean( attributes.hideOnSponsoredPosts ) }
+				/>
+			) }
 		</PanelBody>
 	</InspectorControls>
 );

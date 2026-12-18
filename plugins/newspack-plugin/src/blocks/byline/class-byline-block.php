@@ -58,6 +58,33 @@ final class Byline_Block {
 
 		Blocks::enqueue_frontend_style();
 
+		$sponsor_html = '';
+		$show_authors = true;
+		if ( ! empty( $attributes['showSponsors'] ) ) {
+			$sponsors = Sponsor_Byline::get_sponsors( (int) $post_id );
+			if ( ! empty( $sponsors ) ) {
+				$show_authors = Sponsor_Byline::shows_authors( $sponsors, (int) $post_id );
+				$sponsor_html = Sponsor_Byline::render( $sponsors, $show_authors );
+			}
+		}
+
+		$html = $show_authors ? self::render_authors( $attributes, (int) $post_id, $sponsor_html ) : '';
+		if ( '' === $html && '' !== $sponsor_html ) {
+			return sprintf( '<div %1$s>%2$s</div>', get_block_wrapper_attributes(), $sponsor_html );
+		}
+		return $html;
+	}
+
+	/**
+	 * Render the author byline.
+	 *
+	 * @param array  $attributes   The block attributes.
+	 * @param int    $post_id      The post ID.
+	 * @param string $sponsor_html Sponsor byline shown before the authors, if any.
+	 *
+	 * @return string The block HTML.
+	 */
+	private static function render_authors( array $attributes, int $post_id, string $sponsor_html ) {
 		// 1. Check for custom byline (use post meta check).
 		if ( class_exists( 'Newspack\Bylines' ) && Bylines::is_enabled() ) {
 			$byline_active = get_post_meta( $post_id, Bylines::META_KEY_ACTIVE, true );
@@ -66,7 +93,7 @@ final class Byline_Block {
 				// Pass false for include_avatars and byline_wrapper since we handle output ourselves.
 				$custom_byline = Bylines::get_post_byline_html( false, false, $post_id );
 				if ( ! empty( $custom_byline ) ) {
-					return self::render_custom_byline( $attributes, $custom_byline );
+					return self::render_custom_byline( $attributes, $custom_byline, $sponsor_html );
 				}
 			}
 		}
@@ -75,12 +102,12 @@ final class Byline_Block {
 		if ( function_exists( 'get_coauthors' ) ) {
 			$coauthors = get_coauthors( $post_id );
 			if ( ! empty( $coauthors ) ) {
-				return self::render_coauthors( $attributes, $coauthors );
+				return self::render_coauthors( $attributes, $coauthors, $sponsor_html );
 			}
 		}
 
 		// 3. Fallback to default author.
-		return self::render_default_author( $attributes, $post_id );
+		return self::render_default_author( $attributes, $post_id, $sponsor_html );
 	}
 
 	/**
@@ -88,16 +115,18 @@ final class Byline_Block {
 	 *
 	 * @param array  $attributes    The block attributes.
 	 * @param string $custom_byline The custom byline HTML from Bylines class.
+	 * @param string $sponsor_html  Sponsor byline shown first, if any.
 	 *
 	 * @return string The block HTML.
 	 */
-	private static function render_custom_byline( array $attributes, string $custom_byline ) {
+	private static function render_custom_byline( array $attributes, string $custom_byline, string $sponsor_html = '' ) {
 		// Custom bylines already include their prefix text, so we ignore the prefix attribute.
 		$wrapper_attributes = get_block_wrapper_attributes();
 
 		return sprintf(
-			'<div %1$s><span class="byline">%2$s</span></div>',
+			'<div %1$s>%2$s<span class="byline">%3$s</span></div>',
 			$wrapper_attributes,
+			$sponsor_html,
 			wp_kses_post( $custom_byline )
 		);
 	}
@@ -105,12 +134,13 @@ final class Byline_Block {
 	/**
 	 * Render CoAuthors Plus authors.
 	 *
-	 * @param array $attributes The block attributes.
-	 * @param array $coauthors  The coauthors array.
+	 * @param array  $attributes   The block attributes.
+	 * @param array  $coauthors    The coauthors array.
+	 * @param string $sponsor_html Sponsor byline shown first, if any.
 	 *
 	 * @return string The block HTML.
 	 */
-	private static function render_coauthors( array $attributes, array $coauthors ) {
+	private static function render_coauthors( array $attributes, array $coauthors, string $sponsor_html = '' ) {
 		$prefix             = self::get_translated_prefix( $attributes['prefix'] ?? 'By' );
 		$link_to_archive    = $attributes['linkToAuthorArchive'] ?? true;
 		$wrapper_attributes = get_block_wrapper_attributes();
@@ -140,8 +170,9 @@ final class Byline_Block {
 		$byline_content = self::format_author_list( $author_links );
 
 		return sprintf(
-			'<div %1$s><span class="byline">%2$s%3$s</span></div>',
+			'<div %1$s>%2$s<span class="byline">%3$s%4$s</span></div>',
 			$wrapper_attributes,
+			$sponsor_html,
 			'' !== $prefix ? esc_html( $prefix ) . ' ' : '',
 			$byline_content
 		);
@@ -197,12 +228,13 @@ final class Byline_Block {
 	/**
 	 * Render default WordPress author.
 	 *
-	 * @param array $attributes The block attributes.
-	 * @param int   $post_id    The post ID.
+	 * @param array  $attributes   The block attributes.
+	 * @param int    $post_id      The post ID.
+	 * @param string $sponsor_html Sponsor byline shown first, if any.
 	 *
 	 * @return string The block HTML.
 	 */
-	private static function render_default_author( array $attributes, int $post_id ) {
+	private static function render_default_author( array $attributes, int $post_id, string $sponsor_html = '' ) {
 		$prefix             = self::get_translated_prefix( $attributes['prefix'] ?? 'By' );
 		$link_to_archive    = $attributes['linkToAuthorArchive'] ?? true;
 		$wrapper_attributes = get_block_wrapper_attributes();
@@ -231,8 +263,9 @@ final class Byline_Block {
 		}
 
 		return sprintf(
-			'<div %1$s><span class="byline">%2$s%3$s</span></div>',
+			'<div %1$s>%2$s<span class="byline">%3$s%4$s</span></div>',
 			$wrapper_attributes,
+			$sponsor_html,
 			'' !== $prefix ? esc_html( $prefix ) . ' ' : '',
 			$author_html
 		);

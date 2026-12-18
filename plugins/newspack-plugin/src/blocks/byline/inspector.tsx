@@ -11,13 +11,16 @@ import { InspectorControls } from '@wordpress/block-editor';
 import { PanelBody, TextControl, ToggleControl } from '@wordpress/components';
 
 /**
- * Attributes of the Byline block. Both attributes have block.json defaults,
- * so they are always present.
+ * Attributes of the Byline block. All have block.json defaults, so they are
+ * always present.
  */
 export type BylineAttributes = {
 	prefix: string;
 	linkToAuthorArchive: boolean;
+	showSponsors: boolean;
 };
+
+const hasSponsors = (): boolean => typeof newspack_blocks !== 'undefined' && Boolean( newspack_blocks.has_sponsors );
 
 /**
  * Props for the Byline block inspector controls.
@@ -61,6 +64,18 @@ export function BylineInspectorControls( { attributes, setAttributes, isCustomBy
 						/>
 					</>
 				) }
+				{ hasSponsors() && (
+					<ToggleControl
+						__nextHasNoMarginBottom
+						label={ __( 'Show sponsors', 'newspack-plugin' ) }
+						help={ __(
+							"On sponsored posts, names the sponsor instead of the author, or alongside them, following the sponsor's settings.",
+							'newspack-plugin'
+						) }
+						checked={ attributes.showSponsors }
+						onChange={ () => setAttributes( { showSponsors: ! attributes.showSponsors } ) }
+					/>
+				) }
 				{ isCustomByline && (
 					<p className="components-base-control__help">
 						{ __( 'Prefix and link settings are controlled by the custom byline and cannot be changed here.', 'newspack-plugin' ) }
@@ -75,6 +90,7 @@ BylineInspectorControls.propTypes = {
 	attributes: PropTypes.shape( {
 		prefix: PropTypes.string,
 		linkToAuthorArchive: PropTypes.bool,
+		showSponsors: PropTypes.bool,
 	} ).isRequired,
 	setAttributes: PropTypes.func.isRequired,
 	isCustomByline: PropTypes.bool.isRequired,

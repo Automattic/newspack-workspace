@@ -18,6 +18,8 @@ import { parseBylineForDisplay, formatAuthorsList } from './utils';
 import { useCustomByline } from '../../shared/hooks/use-custom-byline';
 import { useCoAuthors } from '../../shared/hooks/use-coauthors';
 import { useDefaultAuthor } from './hooks/use-default-author';
+import { useSponsorByline } from './hooks/use-sponsor-byline';
+import { SponsorByline } from './sponsor-byline';
 import { BylineInspectorControls } from './inspector';
 import type { BylineAttributes } from './inspector';
 
@@ -58,6 +60,18 @@ export default function Edit( { attributes, context, setAttributes }: BylineEdit
 	// Get default WordPress author.
 	const { authorDetails: defaultAuthor, isLoading: isLoadingAuthor } = useDefaultAuthor( postId, postType );
 
+	const sponsorByline = useSponsorByline( postId, postType, Boolean( attributes.showSponsors ) );
+	const sponsorPreview = sponsorByline ? <SponsorByline sponsors={ sponsorByline.sponsors } plusAuthors={ sponsorByline.show_authors } /> : null;
+
+	if ( sponsorByline && ! sponsorByline.show_authors ) {
+		return (
+			<>
+				<BylineInspectorControls attributes={ attributes } setAttributes={ setAttributes } isCustomByline={ false } />
+				<div { ...blockProps }>{ sponsorPreview }</div>
+			</>
+		);
+	}
+
 	// Determine which byline to show.
 	const isCustomByline = bylineActive && bylineContent;
 	const hasCoAuthors = isCapAvailable && coAuthors?.length > 0;
@@ -78,6 +92,7 @@ export default function Edit( { attributes, context, setAttributes }: BylineEdit
 			<>
 				<BylineInspectorControls attributes={ attributes } setAttributes={ setAttributes } isCustomByline={ true } />
 				<div { ...blockProps }>
+					{ sponsorPreview }
 					<span className="byline">{ parsedByline }</span>
 				</div>
 			</>
@@ -90,6 +105,7 @@ export default function Edit( { attributes, context, setAttributes }: BylineEdit
 			<>
 				<BylineInspectorControls attributes={ attributes } setAttributes={ setAttributes } isCustomByline={ false } />
 				<div { ...blockProps }>
+					{ sponsorPreview }
 					<span className="byline">
 						{ attributes.prefix?.trim() && `${ attributes.prefix.trim() } ` }
 						{ formatAuthorsList( coAuthors, attributes.linkToAuthorArchive ) }
@@ -105,6 +121,7 @@ export default function Edit( { attributes, context, setAttributes }: BylineEdit
 		<>
 			<BylineInspectorControls attributes={ attributes } setAttributes={ setAttributes } isCustomByline={ false } />
 			<div { ...blockProps }>
+				{ sponsorPreview }
 				<span className="byline">
 					{ attributes.prefix?.trim() && `${ attributes.prefix.trim() } ` }
 					<span className="author vcard">
@@ -126,6 +143,7 @@ Edit.propTypes = {
 	attributes: PropTypes.shape( {
 		prefix: PropTypes.string,
 		linkToAuthorArchive: PropTypes.bool,
+		showSponsors: PropTypes.bool,
 	} ).isRequired,
 	context: PropTypes.shape( {
 		postId: PropTypes.number,

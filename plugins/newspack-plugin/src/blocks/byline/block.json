@@ -14,6 +14,10 @@
 		"linkToAuthorArchive": {
 			"type": "boolean",
 			"default": true
+		},
+		"showSponsors": {
+			"type": "boolean",
+			"default": false
 		}
 	},
 	"supports": {

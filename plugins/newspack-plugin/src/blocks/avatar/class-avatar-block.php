@@ -105,6 +105,10 @@ final class Avatar_Block {
 			return '';
 		}
 
+		if ( ! empty( $attributes['hideOnSponsoredPosts'] ) && \Newspack\Blocks\Byline\Sponsor_Byline::replaces_authors( (int) $post_id ) ) {
+			return '';
+		}
+
 		$authors = self::get_avatar_authors( $post_id );
 
 		if ( empty( $authors ) ) {
