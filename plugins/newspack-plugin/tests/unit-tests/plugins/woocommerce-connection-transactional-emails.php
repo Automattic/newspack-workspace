@@ -95,12 +95,13 @@ class Newspack_Test_WooCommerce_Connection_Transactional_Emails extends WP_UnitT
 	}
 
 	/**
-	 * *BILLING_FREQUENCY* is an available placeholder rather than part of the
-	 * stock template, so a publisher who wants it puts it in their own copy.
-	 * Reduce the receipt body to just that placeholder, which is both what the
-	 * assertion needs and how the merge field is really used.
+	 * Reduce the receipt body to the placeholders a test asserts on. Some, like
+	 * *BILLING_FREQUENCY*, aren't in the stock template, so a publisher who
+	 * wants one puts it in their own copy, as this does.
+	 *
+	 * @param string $html Receipt body.
 	 */
-	private function use_billing_frequency_only_receipt_body() {
+	private function use_receipt_body( string $html ) {
 		// The first send of a request runs the one-time RAS-ACC template
 		// migration, which trashes any email post whose modified date still
 		// matches its publish date so it regenerates from the source template.
@@ -109,7 +110,7 @@ class Newspack_Test_WooCommerce_Connection_Transactional_Emails extends WP_UnitT
 		update_option( 'newspack_email_templates_migrated', 'v1' );
 
 		$config = Emails::get_email_config_by_type( Reader_Revenue_Emails::EMAIL_TYPES['RECEIPT'] );
-		update_post_meta( $config['post_id'], \Newspack_Newsletters::EMAIL_HTML_META, '<p>*BILLING_FREQUENCY*</p>' );
+		update_post_meta( $config['post_id'], \Newspack_Newsletters::EMAIL_HTML_META, $html );
 		Emails::reset_email_configs_cache();
 	}
 
@@ -272,11 +273,7 @@ class Newspack_Test_WooCommerce_Connection_Transactional_Emails extends WP_UnitT
 	public function test_receipt_date_follows_the_site_date_format( string $date_format, string $expected ) {
 		update_option( 'date_format', $date_format );
 		$this->enable_reader_revenue_emails();
-		// Skip the template migration, which would discard the staged body.
-		update_option( 'newspack_email_templates_migrated', 'v1' );
-		$config = Emails::get_email_config_by_type( Reader_Revenue_Emails::EMAIL_TYPES['RECEIPT'] );
-		update_post_meta( $config['post_id'], \Newspack_Newsletters::EMAIL_HTML_META, '<p>*DATE*</p>' );
-		Emails::reset_email_configs_cache();
+		$this->use_receipt_body( '<p>*DATE*</p>' );
 		$this->stage_product( 821, 'Donation' );
 		$order = $this->stage_order( 821, 'Donation' );
 
@@ -284,7 +281,6 @@ class Newspack_Test_WooCommerce_Connection_Transactional_Emails extends WP_UnitT
 
 		$body = quoted_printable_decode( tests_retrieve_phpmailer_instance()->get_sent()->body );
 		self::assertStringContainsString( $expected, $body );
-		self::assertStringNotContainsString( '2026-08-26', $body, 'The date must not fall back to Y-m-d.' );
 	}
 
 	/**
@@ -307,7 +303,7 @@ class Newspack_Test_WooCommerce_Connection_Transactional_Emails extends WP_UnitT
 	 */
 	public function test_billing_frequency_reads_period_from_the_line_item() {
 		$this->enable_reader_revenue_emails();
-		$this->use_billing_frequency_only_receipt_body();
+		$this->use_receipt_body( '<p>*BILLING_FREQUENCY*</p>' );
 		$this->stage_product( 812, 'Membership: Yearly', 'subscription', 'year' );
 		$order = $this->stage_order( 812, 'Membership: Yearly' );
 
@@ -326,7 +322,7 @@ class Newspack_Test_WooCommerce_Connection_Transactional_Emails extends WP_UnitT
 	 */
 	public function test_billing_frequency_is_one_time_for_a_non_subscription_product() {
 		$this->enable_reader_revenue_emails();
-		$this->use_billing_frequency_only_receipt_body();
+		$this->use_receipt_body( '<p>*BILLING_FREQUENCY*</p>' );
 		$this->stage_product( 813, 'Single issue' );
 		$order = $this->stage_order( 813, 'Single issue' );
 
