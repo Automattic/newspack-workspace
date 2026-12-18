@@ -274,6 +274,9 @@ body.newspack-has-countdown-banner:has(.newspack-countdown-banner__cta.is-style-
 
 	&__gift-button {
 		float: right;
+		// The float is ignored when the meta row is a flex row, as in some child
+		// themes, so the margin is what keeps the button off the date there.
+		margin-left: var(--newspack-ui-spacer-4);
 
 		svg {
 			margin-left: -4px;
@@ -282,6 +285,34 @@ body.newspack-has-countdown-banner:has(.newspack-countdown-banner__cta.is-style-
 
 	&__copy-button {
 		margin-top: var(--newspack-ui-spacer-2) !important;
+	}
+}
+
+// The theme's Behind and Beside featured image layouts put the post header on a
+// coloured panel and set the entry meta colour to suit it. The gift button's
+// newspack-ui wrapper and outline style both set a fixed dark ink, so there the
+// button follows the meta colour instead, as the theme's trust indicators do.
+// The outline border already derives from the text colour.
+@mixin gift-button-on-dark-header {
+	color: inherit;
+
+	.newspack-ui__button {
+		--newspack-ui-button-ink: currentcolor;
+		--newspack-ui-button-bg-hover: color-mix(in oklab, transparent var(--newspack-ui-color-mix-hover), currentcolor);
+		--newspack-ui-button-bg-pressed: color-mix(in oklab, transparent var(--newspack-ui-color-mix-pressed), currentcolor);
+		--newspack-ui-button-focus: currentcolor;
+		--newspack-ui-button-focus-halo-color: color-mix(in oklab, currentcolor var(--newspack-ui-focus-halo-mix), transparent);
+	}
+}
+
+.featured-image-behind .newspack-content-gifting__gift-button {
+	@include gift-button-on-dark-header;
+}
+
+// The Beside panel is only dark from tablet width up, like the theme's own rules.
+@include mixins.media( tablet ) {
+	.featured-image-beside .newspack-content-gifting__gift-button {
+		@include gift-button-on-dark-header;
 	}
 }
 
