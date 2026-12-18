@@ -402,7 +402,6 @@ class API {
 				'newspack_featured_image_src'       => self::get_image_src( $data ),
 				'newspack_has_custom_excerpt'       => self::has_custom_excerpt( $data ),
 				'newspack_post_sponsors'            => self::sponsor_info( $data ),
-				'newspack_sponsor_byline'           => Content_Loop_Sponsor_Byline::get_editor_data( $post->ID ),
 				'newspack_sponsors_show_author'     => Blocks::newspack_display_sponsors_and_authors( $sponsors ),
 				'newspack_sponsors_show_categories' => Blocks::newspack_display_sponsors_and_categories( $sponsors ),
 				'newspack_tag_labels'               => self::get_tag_labels( $data ),
@@ -412,6 +411,10 @@ class API {
 				'post_type'                         => $post->post_type,
 				'post_link'                         => sanitize_url( (string) Blocks::get_post_link( $post->ID ) ),
 			];
+
+			if ( Content_Loop::is_enabled() ) {
+				$add_ons['newspack_sponsor_byline'] = Content_Loop_Sponsor_Byline::get_editor_data( $post->ID );
+			}
 
 			// Support Newspack Listings hide author/publish date options.
 			if ( class_exists( 'Newspack_Listings\Core' ) ) {

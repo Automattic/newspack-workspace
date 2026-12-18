@@ -468,6 +468,43 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 	}
 
 	/**
+	 * The editor posts endpoint's entry for a sponsored post.
+	 *
+	 * @return array
+	 */
+	private static function editor_posts_entry() {
+		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = [ self::sponsor() ];
+		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
+		$request = new WP_REST_Request( 'GET', '/newspack-blocks/v1/newspack-blocks-posts' );
+		$request->set_param( 'postsToShow', 10 );
+		$posts_by_id = array_column( rest_do_request( $request )->get_data(), null, 'id' );
+		return $posts_by_id[ $post_id ];
+	}
+
+	/**
+	 * With the flag off, the v1 editor's posts skip the sponsor byline lookup.
+	 */
+	public function test_editor_posts_endpoint_omits_sponsor_byline_when_flag_off() {
+		$this->assertArrayNotHasKey( 'newspack_sponsor_byline', self::editor_posts_entry() );
+	}
+
+	/**
+	 * With the flag on, the editor's posts carry the sponsor byline.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_editor_posts_endpoint_carries_sponsor_byline_when_flag_on() {
+		self::enable_v2();
+
+		$sponsor_byline = self::editor_posts_entry()['newspack_sponsor_byline'];
+
+		$this->assertSame( 'Riverbend Bank', $sponsor_byline['sponsors'][0]['name'] );
+	}
+
+	/**
 	 * The block is offered in items when newspack-sponsors is active.
 	 *
 	 * @runInSeparateProcess
