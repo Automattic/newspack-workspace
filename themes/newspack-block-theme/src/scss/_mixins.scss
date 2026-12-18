@@ -413,7 +413,7 @@ $focus-color: var(--wp--custom--focus--color, var(--wp--preset--color--contrast)
  * Notice Styles
  */
 @mixin notice($type, $margin: var(--wp--preset--spacing--50) 0) {
-	--np--notice--color--border: var(--wp--custom--color--neutral-90);
+	--np--notice--color--border: var(--wp--preset--color--contrast);
 	--np--notice--color--background: var(--newspack-ui-color-surface-subtle, var(--wp--custom--color--notice-tint));
 	@if $type == error {
 		--np--notice--color--border: var(--newspack-ui-color-error, var(--wp--custom--color--error));

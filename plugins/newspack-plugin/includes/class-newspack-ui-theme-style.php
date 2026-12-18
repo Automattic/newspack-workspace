@@ -98,6 +98,27 @@ class Newspack_UI_Theme_Style {
 	const FONT_FAMILY_PATTERN = '/^\s*(?:"[^"\r\n\f]*"|\'[^\'\r\n\f]*\'|[A-Za-z0-9 ._-]+)\s*(?:,\s*(?:"[^"\r\n\f]*"|\'[^\'\r\n\f]*\'|[A-Za-z0-9 ._-]+)\s*)*$/';
 
 	/**
+	 * Types whose values depend on the palette, so a dark palette can change them.
+	 */
+	const PALETTE_TYPES = [ 'color', 'color-mix', 'number', 'reference' ];
+
+	/**
+	 * Stylesheet values of the properties that a palette can leave out because they match the stylesheet.
+	 * The dark rule prints them where only the light palette sets the property.
+	 *
+	 * Keep in sync with src/newspack-ui/scss/variables/_colors.scss.
+	 */
+	const STYLESHEET_VALUES = [
+		'--newspack-ui-color-surface-subtle'        => 'color-mix(in oklab, var(--newspack-ui-color-text) 4%, var(--newspack-ui-color-surface))',
+		'--newspack-ui-color-focus-on-brand'        => 'var(--newspack-ui-color-btn-ink)',
+		'--newspack-ui-color-button-text-hover'     => 'var(--newspack-ui-color-button-text)',
+		'--newspack-ui-color-input-border'          => 'var(--newspack-ui-color-neutral-60)',
+		'--newspack-ui-color-input-border-hover'    => 'var(--newspack-ui-color-neutral-80)',
+		'--newspack-ui-color-input-border-disabled' => 'var(--newspack-ui-color-neutral-50)',
+		'--newspack-ui-field-caret'                 => 'var(--newspack-ui-field-caret-dark)',
+	];
+
+	/**
 	 * Most passes of reference resolution, for presets that are themselves references.
 	 */
 	const MAX_PASSES = 3;
@@ -131,6 +152,20 @@ class Newspack_UI_Theme_Style {
 	private static ?array $properties = null;
 
 	/**
+	 * The properties of the ':root' rule for `prefers-contrast: more`.
+	 *
+	 * @var array<string,string>|null
+	 */
+	private static ?array $high_contrast = null;
+
+	/**
+	 * The dark rules for this request.
+	 *
+	 * @var string|null
+	 */
+	private static ?string $dark_css = null;
+
+	/**
 	 * Register the hooks that drop the memoized global styles and print the rule.
 	 */
 	public static function init(): void {
@@ -140,10 +175,12 @@ class Newspack_UI_Theme_Style {
 		\add_action( 'save_post_wp_global_styles', [ __CLASS__, 'reset_cache' ], 10, 0 );
 		\add_action( 'switch_theme', [ __CLASS__, 'reset_cache' ], 10, 0 );
 		\add_action( 'switch_blog', [ __CLASS__, 'reset_cache' ], 10, 0 );
+		\add_action( 'add_option_' . Dark_Mode::OPTION, [ __CLASS__, 'reset_cache' ], 10, 0 );
+		\add_action( 'update_option_' . Dark_Mode::OPTION, [ __CLASS__, 'reset_cache' ], 10, 0 );
 	}
 
 	/**
-	 * Attach the ':root' rule to the newspack-ui stylesheet.
+	 * Attach the ':root' rule, then the dark rules, to the newspack-ui stylesheet.
 	 *
 	 * The guard reads the handle's own inline data rather than a static flag, because the editor collects
 	 * its iframe assets in a separate styles instance, possibly sharing registered handles.
@@ -153,17 +190,12 @@ class Newspack_UI_Theme_Style {
 			return;
 		}
 
-		$css = self::get_site_css();
-		if ( '' === $css ) {
-			return;
+		foreach ( [ self::get_site_css(), self::get_site_dark_css() ] as $css ) {
+			$inline = (array) \wp_styles()->get_data( 'newspack-ui', 'after' );
+			if ( '' !== $css && ! in_array( $css, $inline, true ) ) {
+				\wp_add_inline_style( 'newspack-ui', $css );
+			}
 		}
-
-		$inline = (array) \wp_styles()->get_data( 'newspack-ui', 'after' );
-		if ( in_array( $css, $inline, true ) ) {
-			return;
-		}
-
-		\wp_add_inline_style( 'newspack-ui', $css );
 	}
 
 	/**
@@ -174,6 +206,8 @@ class Newspack_UI_Theme_Style {
 		self::$css           = null;
 		self::$has_palette   = null;
 		self::$properties    = null;
+		self::$high_contrast = null;
+		self::$dark_css      = null;
 	}
 
 	/**
@@ -201,26 +235,8 @@ class Newspack_UI_Theme_Style {
 	 */
 	public static function get_global_styles(): array {
 		if ( null === self::$global_styles ) {
-			$styles = \wp_get_global_styles( [], [ 'transforms' => [ 'resolve-variables' ] ] );
-			$styles = is_array( $styles ) ? $styles : [];
-
-			$picked = [];
-			foreach ( self::READ_PATHS as $path ) {
-				$subtree = self::dig( $styles, $path );
-				if ( null === $subtree ) {
-					continue;
-				}
-				$target = &$picked;
-				foreach ( $path as $key ) {
-					if ( ! isset( $target[ $key ] ) || ! is_array( $target[ $key ] ) ) {
-						$target[ $key ] = [];
-					}
-					$target = &$target[ $key ];
-				}
-				$target = $subtree;
-				unset( $target );
-			}
-
+			$styles   = \wp_get_global_styles( [], [ 'transforms' => [ 'resolve-variables' ] ] );
+			$picked   = self::pick_read_paths( is_array( $styles ) ? $styles : [] );
 			$authored = self::get_authored_styles();
 			$picked   = self::apply_fluid_sizes( self::mask_to_authored( $picked, $authored ), $authored, self::get_settings() );
 
@@ -228,6 +244,34 @@ class Newspack_UI_Theme_Style {
 		}
 
 		return self::$global_styles;
+	}
+
+	/**
+	 * The subtrees of the global styles that the adapter reads.
+	 *
+	 * @param array $styles The global styles.
+	 *
+	 * @return array
+	 */
+	private static function pick_read_paths( array $styles ): array {
+		$picked = [];
+		foreach ( self::READ_PATHS as $path ) {
+			$subtree = self::dig( $styles, $path );
+			if ( null === $subtree ) {
+				continue;
+			}
+			$target = &$picked;
+			foreach ( $path as $key ) {
+				if ( ! isset( $target[ $key ] ) || ! is_array( $target[ $key ] ) ) {
+					$target[ $key ] = [];
+				}
+				$target = &$target[ $key ];
+			}
+			$target = $subtree;
+			unset( $target );
+		}
+
+		return $picked;
 	}
 
 	/**
@@ -247,12 +291,199 @@ class Newspack_UI_Theme_Style {
 				}
 			);
 
-			self::$has_palette = $solved['has_palette'];
-			self::$properties  = self::printable( $solved['properties'] );
-			self::$css         = self::render( $solved['properties'], $solved['high_contrast'] );
+			self::$has_palette   = $solved['has_palette'];
+			self::$properties    = self::printable( $solved['properties'] );
+			self::$high_contrast = self::printable( $solved['high_contrast'] );
+			self::$css           = self::render( $solved['properties'], $solved['high_contrast'] );
 		}
 
 		return self::$css;
+	}
+
+	/**
+	 * The rules that carry the site's dark palette, solved once per request.
+	 *
+	 * The first sets what the dark palette changes. The second gives a block that stays light its light values
+	 * back. Each has a `prefers-contrast: more` version.
+	 *
+	 * @return string The rules, or an empty string when this page has no dark version.
+	 */
+	public static function get_site_dark_css(): string {
+		if ( ! Dark_Mode::is_enabled() || ! self::has_color_properties() ) {
+			return '';
+		}
+
+		if ( null === self::$dark_css ) {
+			$settings = self::with_palette( self::get_settings(), Dark_Mode::get_palette() );
+			$solved   = self::solve(
+				self::get_dark_global_styles( $settings ),
+				$settings,
+				self::get_live_user_styles(),
+				static function () {
+					return self::get_live_variation_styles();
+				}
+			);
+
+			$light      = self::palette_properties( self::$properties ?? [] );
+			$light_more = self::$high_contrast ?? [];
+			$dark       = self::palette_properties( self::printable( $solved['properties'] ) );
+			$dark_more  = self::printable( $solved['high_contrast'] );
+
+			// The stylesheet sets every other token of a block that stays light. It has none for the caret.
+			$kept = $light + [ '--newspack-ui-field-caret' => self::STYLESHEET_VALUES['--newspack-ui-field-caret'] ];
+			$more = self::dark_rules( self::changed_properties( $light_more, $dark_more ), $dark_more, $light_more );
+
+			// For pages that load this stylesheet without the theme's, such as the checkout modal.
+			$changed = [ 'color-scheme' => 'dark' ] + self::changed_properties( $light, $dark );
+			$kept    = [ 'color-scheme' => 'light' ] + $kept;
+
+			self::$dark_css = self::dark_rules( $changed, $dark, $kept )
+				. ( '' === $more ? '' : '@media (prefers-contrast: more){' . $more . '}' );
+		}
+
+		return self::$dark_css;
+	}
+
+	/**
+	 * The theme's global styles with every color reference resolved against the dark palette.
+	 *
+	 * Only colors are read again, so every other value is the one the light rule prints.
+	 *
+	 * @param array $settings Merged global settings, with the dark palette.
+	 *
+	 * @return array
+	 */
+	private static function get_dark_global_styles( array $settings ): array {
+		$styles = \wp_get_global_styles();
+		$styles = self::mask_to_authored( self::pick_read_paths( is_array( $styles ) ? $styles : [] ), self::get_authored_styles() );
+
+		return self::replace_colors( self::get_global_styles(), self::resolve_references( $styles, $settings ) );
+	}
+
+	/**
+	 * Take the colors of one set of global styles and everything else of another.
+	 *
+	 * @param array $styles   The styles that keep their other values.
+	 * @param array $colors   The styles whose colors are taken.
+	 * @param bool  $in_color Whether the values are under a 'color' key.
+	 *
+	 * @return array
+	 */
+	private static function replace_colors( array $styles, array $colors, bool $in_color = false ): array {
+		foreach ( $styles as $key => $value ) {
+			if ( ! array_key_exists( $key, $colors ) ) {
+				continue;
+			}
+			$is_color = $in_color || 'color' === $key;
+			if ( is_array( $value ) && is_array( $colors[ $key ] ) ) {
+				$styles[ $key ] = self::replace_colors( $value, $colors[ $key ], $is_color );
+			} elseif ( $is_color ) {
+				$styles[ $key ] = $colors[ $key ];
+			}
+		}
+
+		return $styles;
+	}
+
+	/**
+	 * Global settings with other colors in the palette.
+	 *
+	 * @param array                $settings Merged global settings.
+	 * @param array<string,string> $palette  Hex color by slug.
+	 *
+	 * @return array
+	 */
+	private static function with_palette( array $settings, array $palette ): array {
+		foreach ( $settings['color']['palette'] ?? [] as $origin => $presets ) {
+			foreach ( is_array( $presets ) ? $presets : [] as $index => $preset ) {
+				if ( isset( $preset['slug'], $palette[ $preset['slug'] ] ) ) {
+					$settings['color']['palette'][ $origin ][ $index ]['color'] = $palette[ $preset['slug'] ];
+				}
+			}
+		}
+
+		return $settings;
+	}
+
+	/**
+	 * The properties a palette can change.
+	 *
+	 * @param array<string,string> $properties The properties.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function palette_properties( array $properties ): array {
+		return array_filter(
+			$properties,
+			static function ( $name ) {
+				return in_array( self::property_type( (string) $name ), self::PALETTE_TYPES, true );
+			},
+			ARRAY_FILTER_USE_KEY
+		);
+	}
+
+	/**
+	 * What the dark rule sets: the dark values that differ, and the stylesheet's value where only light has one.
+	 *
+	 * @param array<string,string> $light The light properties.
+	 * @param array<string,string> $dark  The dark properties.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function changed_properties( array $light, array $dark ): array {
+		$changed = array_diff_assoc( $dark, $light );
+		foreach ( array_keys( array_diff_key( $light, $dark ) ) as $name ) {
+			$token            = substr( $name, strlen( '--newspack-ui-color-' ) );
+			$changed[ $name ] = self::STYLESHEET_VALUES[ $name ]
+				?? Newspack_UI_Palette::STATUS_DEFAULTS[ $token ]
+				?? Newspack_UI_Palette::NEUTRAL_DEFAULTS[ $token ]
+				?? 'initial';
+		}
+
+		return $changed;
+	}
+
+	/**
+	 * The dark rule, then the rule for the blocks that stay light.
+	 *
+	 * The admin gets the rules of the editor canvas, which follows its own light and dark preview and leaves
+	 * the device's setting alone. Where the canvas isn't an iframe, its wrapper is the one that is dark.
+	 *
+	 * @param array<string,string> $changed What the dark rule sets.
+	 * @param array<string,string> $dark    Every dark property. The wrapper gets no light ones to build on.
+	 * @param array<string,string> $kept    The values of a block that stays light.
+	 *
+	 * @return string
+	 */
+	private static function dark_rules( array $changed, array $dark, array $kept ): string {
+		$page  = self::raw_declarations( $changed );
+		$light = self::raw_declarations( $kept );
+
+		if ( ! \is_admin() ) {
+			return Dark_Mode::scope_css( $page ) . Dark_Mode::scope_css( $light, ' .newspack-keep-light' );
+		}
+
+		$wrapper = ':root:root .editor-styles-wrapper[data-newspack-scheme="dark"]';
+		$canvas  = ':root:root[data-newspack-scheme="dark"]';
+
+		return ( '' === $page ? '' : $canvas . '{' . $page . '}' . $wrapper . '{' . self::raw_declarations( $changed + $dark ) . '}' )
+			. ( '' === $light ? '' : $canvas . ' .newspack-keep-light,' . $wrapper . ' .newspack-keep-light{' . $light . '}' );
+	}
+
+	/**
+	 * Declarations of values this class already checked or wrote itself.
+	 *
+	 * @param array<string,string> $properties The properties.
+	 *
+	 * @return string
+	 */
+	private static function raw_declarations( array $properties ): string {
+		$declarations = '';
+		foreach ( $properties as $name => $value ) {
+			$declarations .= $name . ':' . $value . ';';
+		}
+
+		return $declarations;
 	}
 
 	/**

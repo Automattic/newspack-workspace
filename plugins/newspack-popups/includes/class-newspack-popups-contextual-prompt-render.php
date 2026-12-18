@@ -1103,8 +1103,8 @@ final class Newspack_Popups_Contextual_Prompt_Render {
 	}
 
 	/**
-	 * Whether a CTA can render as stored: a donate block needs Newspack Blocks
-	 * active and a donation platform that renders it — the "other" platform
+	 * Whether a CTA can render as stored: a donate block needs to be registered
+	 * and to have a donation platform that renders it — the "other" platform
 	 * strips it from every render — and a button needs somewhere to send the
 	 * reader.
 	 *

@@ -34,7 +34,7 @@ This is a WordPress block theme. Global styles, layout, typography, and color ar
 
 ### Blocks
 
-This theme contains one custom block (`includes/blocks/subtitle-block/`) which is tightly coupled to theme-level post metadata. New blocks should not be added here — they belong in `newspack-plugin` (most cases) or `newspack-blocks`.
+This theme contains one custom block (`includes/blocks/subtitle-block/`) which is tightly coupled to theme-level post metadata. New blocks should not be added here — they belong in `newspack-plugin` (most cases) or `newspack-content-blocks`.
 
 ### Style variations
 

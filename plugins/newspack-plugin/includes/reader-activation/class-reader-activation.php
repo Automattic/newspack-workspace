@@ -805,9 +805,7 @@ final class Reader_Activation {
 	 * WooCommerce and Woo Subscriptions are required for Newspack, but not for RevEngine.
 	 */
 	public static function get_reader_revenue_required_plugins() {
-		$required_plugins = [
-			'newspack-blocks' => class_exists( '\Newspack_Blocks' ),
-		];
+		$required_plugins = [];
 
 		if ( Donations::is_platform_wc() ) {
 			$required_plugins['woocommerce'] = class_exists( 'WooCommerce' );
@@ -3147,11 +3145,13 @@ final class Reader_Activation {
 	/**
 	 * Send a magic link with special messaging to verify the user.
 	 *
-	 * @param \WP_User $user WP_User object to be verified.
+	 * @param \WP_User $user       WP_User object to be verified.
+	 * @param string   $email_type Optional. The email to carry the link, which must take the
+	 *                             `*VERIFICATION_URL*` placeholder. Default: the Verification email.
 	 *
 	 * @return bool|\WP_Error
 	 */
-	public static function send_verification_email( $user ) {
+	public static function send_verification_email( $user, $email_type = '' ) {
 		// Send reminder to non-reader accounts to use standard WP login.
 		if ( ! self::is_user_reader( $user ) ) {
 			self::send_non_reader_login_reminder( $user );
@@ -3171,7 +3171,7 @@ final class Reader_Activation {
 		}
 
 		return Emails::send_email(
-			Reader_Activation_Emails::EMAIL_TYPES['VERIFICATION'],
+			is_string( $email_type ) && '' !== $email_type ? $email_type : Reader_Activation_Emails::EMAIL_TYPES['VERIFICATION'],
 			$user->user_email,
 			[
 				[

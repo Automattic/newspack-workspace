@@ -47,5 +47,8 @@ define( 'NEWSPACK_LISTINGS_SELF_SERVE_ENABLED', true );
 // Load the composer autoloader.
 require_once __DIR__ . '/../vendor/autoload.php';
 
+// Stand in for newspack-sponsors, which the suite doesn't load.
+require_once __DIR__ . '/stubs/newspack-sponsors-stub.php';
+
 // Start up the WP testing environment.
 require $_tests_dir . '/includes/bootstrap.php';

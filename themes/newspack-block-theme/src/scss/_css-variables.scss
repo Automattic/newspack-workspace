@@ -3,11 +3,13 @@
 	--wp--preset--spacing--00: 0;
 }
 
+$shade: var(--newspack--shade, black);
+
 $colors: (
 	"primary": var(--wp--preset--color--accent),
-	"primary-variation": color-mix(in oklab, var(--wp--preset--color--accent) 85.5%, black),
+	"primary-variation": color-mix(in oklab, var(--wp--preset--color--accent) 85.5%, $shade),
 	"secondary": var(--wp--preset--color--accent-2),
-	"secondary-variation": color-mix(in oklab, var(--wp--preset--color--accent-2) 85%, black),
+	"secondary-variation": color-mix(in oklab, var(--wp--preset--color--accent-2) 85%, $shade),
 	"dark-gray": var(--wp--preset--color--contrast),
 	"medium-gray": var(--wp--preset--color--contrast-3),
 	"light-gray": var(--wp--preset--color--base-2),
