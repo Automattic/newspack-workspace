@@ -25,6 +25,11 @@ class Articles_Controller extends \WP_REST_Controller {
 	const CONTINUATION_WINDOW = 20;
 
 	/**
+	 * Largest post count or offset the articles route accepts.
+	 */
+	const MAX_OFFSET = 10000;
+
+	/**
 	 * Register the routes on `rest_api_init`.
 	 */
 	public static function init() {
@@ -72,10 +77,12 @@ class Articles_Controller extends \WP_REST_Controller {
 							'shown_count'   => [
 								'type'    => 'integer',
 								'minimum' => 0,
+								'maximum' => self::MAX_OFFSET,
 							],
 							'last_shown_id' => [
 								'type'    => 'integer',
 								'minimum' => 0,
+								'maximum' => PHP_INT_MAX,
 							],
 						]
 					),
@@ -255,6 +262,7 @@ class Articles_Controller extends \WP_REST_Controller {
 			);
 			$offset = self::find_continuation( $query, $offset + absint( $shown_count ), absint( $request->get_param( 'last_shown_id' ) ) );
 		} elseif ( ! empty( $exclude_ids ) ) {
+			// Kept for cached front-end scripts that predate shown_count.
 			// If using exclude_ids, don't worry about pagination. Just get the next postsToShow number of results without the excluded posts. Otherwise, use standard WP pagination.
 			$exclude_ids = array_map( 'intval', $exclude_ids );
 			if ( $is_contextual && $offset > 0 ) {
@@ -308,8 +316,7 @@ class Articles_Controller extends \WP_REST_Controller {
 
 		Blocks::remove_excerpt_filter();
 
-		// Provide next URL if posts remain after this response. With exclude_ids the query holds only
-		// unseen posts, so a second page means more remain; otherwise this response is page $page.
+		// Offset queries compare the total with the offset; paged ones count pages, with exclude_ids leaving only unseen posts.
 		if ( $uses_offset ) {
 			$show_next_button = $article_query->found_posts > $offset + $article_query->post_count;
 		} else {
@@ -480,6 +487,7 @@ class Articles_Controller extends \WP_REST_Controller {
 					'contextualOffset' => [
 						'type'    => 'integer',
 						'minimum' => 0,
+						'maximum' => self::MAX_OFFSET,
 						'default' => 0,
 					],
 				]
