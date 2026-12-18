@@ -691,12 +691,18 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		$xml = (string) ob_get_clean();
 
 		$this->assertNotEmpty( trim( $xml ), "the feed should render a document: $url ($template)" );
-		// Well-formedness as well: the suppression above covers the whole include, so a
-		// warning raised inside the template would otherwise leave a damaged document looking
-		// like a pass to every "does not contain" assertion.
+		// Well-formedness as well, so a truncated or malformed document cannot pass the
+		// negative assertions by being unreadable. libxml's own errors are captured rather
+		// than raised, since the suite turns a warning into a failure and that would report
+		// the parse instead of this assertion.
+		$use_internal = libxml_use_internal_errors( true );
+		$parsed       = simplexml_load_string( $xml );
+		libxml_clear_errors();
+		libxml_use_internal_errors( $use_internal );
+
 		$this->assertInstanceOf(
 			\SimpleXMLElement::class,
-			simplexml_load_string( $xml ),
+			$parsed,
 			"and it should be well-formed XML: $url ($template)"
 		);
 
@@ -786,7 +792,7 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A gated newsletter's `rdf` feed carries nothing of it.
+	 * A gated newsletter stays out of the feeds core renders from the posts loop.
 	 *
 	 * The route core marks as a comment feed and renders from the posts template. A singular
 	 * feed request without `withoutcomments` sets `is_comment_feed`, while `do_feed_rdf()`
@@ -927,7 +933,9 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	 *
 	 * The same rule as above, on the routes where it is easiest to lose: `is_comment_feed`
 	 * is set for these, so a gate that read the author exception off that flag would hand an
-	 * author their own gated newsletter's body here.
+	 * author their own gated newsletter's body on this singular shape. The non-singular
+	 * `/comments/feed/rdf/` reaches the loop through the comment clause instead, which is
+	 * tracked separately.
 	 *
 	 * @dataProvider posts_rendering_feed_provider
 	 *
@@ -942,8 +950,83 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 
 		$xml = $this->feed_document( '/?p=' . $mine . '&post_type=' . $cpt . '&feed=' . $feed, $template );
 
+		$this->assertTrue(
+			$GLOBALS['wp_query']->is_comment_feed,
+			"core marks this request a comment feed, which is the premise of this test: $feed"
+		);
 		$this->assertSame( [], wp_list_pluck( (array) $GLOBALS['wp_query']->posts, 'ID' ), "no items in the loop: $feed" );
 		$this->assertStringNotContainsString( 'My embargoed draft', $xml, "and nothing of it in the document: $feed" );
+		$this->assertStringNotContainsString(
+			get_post_field( 'post_name', $mine ),
+			$xml,
+			"nor its permalink, which carries the slug: $feed"
+		);
+	}
+
+	/**
+	 * The slug the clause reads is resolved the way core resolves it.
+	 *
+	 * Three cases, each pinning one line of `renders_comments()`. An author reaching their
+	 * own gated newsletter is the signal that the request resolved to a comments slug, since
+	 * only that clause carries the author exception; not reaching it means the strict clause
+	 * applied. Without these, the pad strip and the default-feed lookup can both be deleted
+	 * with every other test still green.
+	 */
+	public function test_the_feed_slug_is_resolved_the_way_core_resolves_it() {
+		$cpt       = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$mine      = $this->make_newsletter( 'My embargoed draft', false, $author_id );
+		wp_set_current_user( $author_id );
+
+		// The pad core strips before dispatching.
+		$ids = $this->feed_post_ids_allowing_comment_feed( '/?p=' . $mine . '&post_type=' . $cpt . '&feed=_rss2' );
+		$this->assertContains( $mine, $ids, 'a padded comments slug resolves to the comment-feed clause' );
+
+		// The default feed, which `feed=feed` defers to.
+		add_filter( 'default_feed', [ __CLASS__, 'return_atom' ] );
+		$ids = $this->feed_post_ids_allowing_comment_feed( '/?p=' . $mine . '&post_type=' . $cpt . '&feed=feed' );
+		remove_filter( 'default_feed', [ __CLASS__, 'return_atom' ] );
+		$this->assertContains( $mine, $ids, 'and `feed` defers to the site default, here a comments slug' );
+
+		// Core dispatches on the main query, so a secondary one takes the strict clause.
+		$secondary = new \WP_Query(
+			[
+				'p'         => $mine,
+				'post_type' => $cpt,
+				'feed'      => 'rss2',
+			]
+		);
+		$this->assertNotContains(
+			$mine,
+			wp_list_pluck( (array) $secondary->posts, 'ID' ),
+			'a secondary feed-shaped query takes the strict clause'
+		);
+	}
+
+	/**
+	 * Filter callback returning the atom slug.
+	 *
+	 * @return string
+	 */
+	public static function return_atom() {
+		return 'atom';
+	}
+
+	/**
+	 * The post IDs a feed request returns, for a request core marks as a comment feed.
+	 *
+	 * `feed_post_ids()` asserts the request is not one, which is the right guard for the
+	 * posts feeds it serves; these slug cases are comment feeds by construction.
+	 *
+	 * @param string $url Request URL.
+	 *
+	 * @return int[] Post IDs in the main query.
+	 */
+	private function feed_post_ids_allowing_comment_feed( $url ) {
+		$this->go_to( $url );
+		$this->assertTrue( $GLOBALS['wp_query']->is_feed, 'the request should resolve to a feed: ' . $url );
+
+		return wp_list_pluck( (array) $GLOBALS['wp_query']->posts, 'ID' );
 	}
 
 	/**
@@ -1046,7 +1129,7 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		wp_set_current_user( 0 );
 
 		$this->go_to( '/?p=' . $this->gated_id . '&post_type=' . $cpt . '&feed=rss2' );
-		$gated = wp_list_pluck( $GLOBALS['wp_query']->comments, 'comment_content' );
+		$gated = wp_list_pluck( (array) $GLOBALS['wp_query']->comments, 'comment_content' );
 
 		$this->assertTrue( $GLOBALS['wp_query']->is_singular, 'the request should resolve to the newsletter' );
 		$this->assertTrue( $GLOBALS['wp_query']->is_comment_feed, 'the request should resolve to a comment feed' );

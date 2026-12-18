@@ -495,7 +495,6 @@ class Public_Page_Access {
 		return $args;
 	}
 
-
 	/**
 	 * Refuse to embed a newsletter with no public page. oEmbed returns its title and author.
 	 *
@@ -749,6 +748,11 @@ class Public_Page_Access {
 		// syndication and takes the public-only clause, which also pins one cache entry for
 		// every unprivileged reader.
 		//
+		// One shape takes the marker and never reaches this clause: a comment feed that is
+		// not singular, where core throws the posts `WHERE` away after `posts_where` has run
+		// and rebuilds it from the comments that survived `comment_feed_where`. That document
+		// is governed by the comment clause, which carries the author exception.
+		//
 		// The sniff below guards against a callback reaching queries it did not mean to.
 		// `is_feed()` has already narrowed this to feed queries, and an `is_main_query()` test
 		// would add only a way for a later custom feed to slip the gate.
@@ -763,15 +767,23 @@ class Public_Page_Access {
 	 * Whether core will answer this feed request with the comments template.
 	 *
 	 * `is_comment_feed` alone does not decide it, so this resolves the feed slug the way
-	 * `do_feed()` does, pad and default included, and names the two handlers that take the
-	 * flag. Everything else renders the posts loop.
+	 * `do_feed()` does, pad and default included, and lists the two slugs whose handlers take
+	 * the flag. Core's other two render the posts loop; a slug registered with `add_feed()`
+	 * runs its own callback, and an unregistered one never reaches a template.
+	 *
+	 * An allowlist on purpose: anything this does not recognize, a plugin's own slug
+	 * included, takes the public-only clause. A denylist of `rdf` and `rss` would fail open
+	 * on the next slug core or a plugin adds.
+	 *
+	 * Core dispatches on the main query, so that is the only query this can model. A
+	 * secondary feed-shaped query takes the strict clause.
 	 *
 	 * @param \WP_Query $query Feed query.
 	 *
 	 * @return bool
 	 */
 	private static function renders_comments( \WP_Query $query ): bool {
-		if ( ! $query->is_comment_feed() ) {
+		if ( ! $query->is_comment_feed() || ! $query->is_main_query() ) {
 			return false;
 		}
 
