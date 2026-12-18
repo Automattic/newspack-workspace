@@ -57,13 +57,22 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 	}
 
 	/**
+	 * Titles of the posts the stand-in Byline and Avatar rendered for.
+	 *
+	 * @var string[]
+	 */
+	private static $people_rendered_for = [];
+
+	/**
 	 * Register stand-ins for newspack-plugin's Byline and Avatar blocks.
 	 */
 	private static function register_people_blocks() {
+		self::$people_rendered_for = [];
 		register_block_type(
 			'newspack/byline',
 			[
 				'render_callback' => function () {
+					self::$people_rendered_for[] = get_the_title();
 					return '<p class="test-author-byline">By ' . esc_html( get_the_title() ) . '</p>';
 				},
 			]
@@ -72,6 +81,7 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 			'newspack/avatar',
 			[
 				'render_callback' => function () {
+					self::$people_rendered_for[] = get_the_title();
 					return '<p class="test-author-avatar"></p>';
 				},
 			]
@@ -374,6 +384,31 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 	}
 
 	/**
+	 * A Byline or Avatar the sponsor replaces is skipped, not rendered and
+	 * thrown away, so its author lookups never run.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_hidden_author_blocks_never_render() {
+		self::enable_v2();
+		self::register_people_blocks();
+		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = [ self::sponsor() ];
+		self::factory()->post->create(
+			[
+				'post_title' => 'Unsponsored',
+				'post_date'  => gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ),
+				'meta_input' => [ 'newspack_sponsor_sponsorship_scope' => 'underwritten' ],
+			]
+		);
+		self::factory()->post->create( [ 'post_title' => 'Sponsored' ] );
+
+		do_blocks( self::loop( self::ITEM_WITH_SPONSOR_BYLINE ) );
+
+		$this->assertSame( [ 'Unsponsored', 'Unsponsored' ], self::$people_rendered_for );
+	}
+
+	/**
 	 * An item looks its post's sponsors up once, though both the item and its
 	 * Sponsor Byline need them.
 	 *
@@ -447,8 +482,6 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 		setup_postdata( $GLOBALS['post'] );
 
 		$this->assertStringContainsString( 'By Sponsored', do_blocks( '<!-- wp:newspack/byline /-->' ) );
-		$this->assertFalse( has_filter( 'render_block_newspack/byline' ) );
-		$this->assertFalse( has_filter( 'render_block_newspack/avatar' ) );
 	}
 
 	/**

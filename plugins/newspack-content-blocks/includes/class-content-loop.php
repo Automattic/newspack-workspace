@@ -480,8 +480,8 @@ final class Content_Loop {
 		$template['innerContent'] = array_fill( 0, count( $inner_blocks ), null );
 
 		$has_sponsor_byline = Content_Loop_Sponsor_Byline::is_in( $inner_blocks );
-		$hide_block         = static function () {
-			return '';
+		$skip_author_block  = static function ( $pre_render, $parsed_block ) {
+			return in_array( $parsed_block['blockName'] ?? '', Content_Loop_Sponsor_Byline::AUTHOR_BLOCKS, true ) ? '' : $pre_render;
 		};
 
 		$previous_post = $GLOBALS['post'] ?? null;
@@ -503,9 +503,7 @@ final class Content_Loop {
 
 			$hides_authors = $has_sponsor_byline && Content_Loop_Sponsor_Byline::replaces_authors( $post_id );
 			if ( $hides_authors ) {
-				foreach ( Content_Loop_Sponsor_Byline::AUTHOR_BLOCKS as $author_block ) {
-					add_filter( 'render_block_' . $author_block, $hide_block );
-				}
+				add_filter( 'pre_render_block', $skip_author_block, 20, 2 );
 			}
 
 			add_filter( 'render_block_context', $filter_context, 1 );
@@ -513,9 +511,7 @@ final class Content_Loop {
 			remove_filter( 'render_block_context', $filter_context, 1 );
 
 			if ( $hides_authors ) {
-				foreach ( Content_Loop_Sponsor_Byline::AUTHOR_BLOCKS as $author_block ) {
-					remove_filter( 'render_block_' . $author_block, $hide_block );
-				}
+				remove_filter( 'pre_render_block', $skip_author_block, 20 );
 			}
 
 			$items .= sprintf(
