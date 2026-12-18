@@ -2,7 +2,6 @@
 @use "~@wordpress/base-styles/variables" as wp-vars;
 
 .newspack-ai {
-
 	&__job-image {
 		display: block;
 		flex: none;
@@ -98,6 +97,32 @@
 
 	&__empty {
 		padding: wp-vars.$grid-unit-60 var(--wpds-dimension-padding-lg, #{wp-vars.$grid-unit-20});
+	}
+
+	&__narrow {
+		max-width: 720px;
+	}
+
+	&__fieldset {
+		margin: 0;
+		padding: 0;
+		border: 0;
+
+		legend {
+			margin-block-end: wp-vars.$grid-unit-15;
+			font-size: 11px;
+			font-weight: 500;
+			text-transform: uppercase;
+		}
+	}
+
+	&__reach {
+		color: wp-colors.$gray-700;
+		font-size: 12px;
+
+		&.is-open {
+			color: wp-colors.$alert-red;
+		}
 	}
 
 	&__toast {

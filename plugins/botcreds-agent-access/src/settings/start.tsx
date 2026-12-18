@@ -22,10 +22,12 @@ const APP_ORDER: AppId[] = [ 'claude', 'chatgpt' ];
 /* translators: %s: an AI app, such as Claude. */
 const connectLabel = ( app: AppId ) => sprintf( __( 'Connect %s', 'botcreds-agent-access' ), APPS[ app ] );
 
+const connectUrl = ( app: AppId, job?: JobId ) => `#/connect/${ app }${ job ? `/${ job }` : '' }`;
+
 const ConnectButtons = () => (
 	<>
 		{ APP_ORDER.map( app => (
-			<Button key={ app } __next40pxDefaultSize variant="secondary" icon={ <AppLogo app={ app } size={ 20 } /> } href={ SETTINGS.connectUrl }>
+			<Button key={ app } __next40pxDefaultSize variant="secondary" icon={ <AppLogo app={ app } size={ 20 } /> } href={ connectUrl( app ) }>
 				{ connectLabel( app ) }
 			</Button>
 		) ) }
@@ -131,9 +133,10 @@ const Start = () => {
 	return (
 		<Page
 			breadcrumbItems={ [
-				{ label: __( 'Newspack AI', 'botcreds-agent-access' ), url: '#/' },
+				{ label: __( 'Newspack AI', 'botcreds-agent-access' ), url: SETTINGS.isAdmin ? '#/' : '#/start' },
 				{ label: __( 'Add Connection', 'botcreds-agent-access' ) },
 			] }
+			actions={ [ { type: 'secondary', label: __( 'Your Connection', 'botcreds-agent-access' ), href: '#/connect' } ] }
 			subTitle={ __( 'Use Newspack from Claude or ChatGPT.', 'botcreds-agent-access' ) }
 		>
 			<Stack direction="column" className="newspack-ai__start">
@@ -208,7 +211,7 @@ const Start = () => {
 						{ __( 'Close', 'botcreds-agent-access' ) }
 					</Drawer.Action>
 					{ APP_ORDER.map( app => (
-						<Drawer.Action key={ app } variant="secondary" href={ SETTINGS.connectUrl }>
+						<Drawer.Action key={ app } variant="secondary" href={ connectUrl( app, example || shown ) }>
 							{ connectLabel( app ) }
 						</Drawer.Action>
 					) ) }

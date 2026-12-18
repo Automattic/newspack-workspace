@@ -74,6 +74,45 @@ try {
  st_check( ! Agent_Access_Site_Management::is_enabled( $person ), 'site management is gone' );
  st_check( 404 === st_rest( 'DELETE', '/settings/connections/' . $person, array( 'uuid' => $second ) )->get_status(), 'removing again is not found' );
 
+ // Anyone who writes connects their own app, within what they may grant themselves.
+ update_option( 'agent_access_require_approval', true );
+ st_actor( $editor, false );
+ st_check( 200 !== st_rest( 'POST', '/settings/me', array( 'job' => 'look' ) )->get_status(), 'connecting without a cookie is refused' );
+ st_actor( $editor ); $GLOBALS['wp_rest_application_password_uuid'] = wp_generate_uuid4();
+ st_check( 200 !== st_rest( 'POST', '/settings/me', array( 'job' => 'look' ) )->get_status(), 'a connection cannot make another' );
+ st_actor( $editor );
+ st_check( 403 === st_rest( 'POST', '/settings/me', array( 'job' => 'revenue' ) )->get_status(), 'a person cannot give themselves revenue reads' );
+ st_check( 403 === st_rest( 'POST', '/settings/me', array( 'job' => 'titles' ) )->get_status(), 'a person cannot give themselves search titles' );
+ st_check( 403 === st_rest( 'POST', '/settings/me', array( 'job' => 'custom', 'types' => array( 'post' ), 'publishing' => 'allow' ) )->get_status(), 'a person cannot let their connection publish' );
+ st_check( 403 === st_rest( 'POST', '/settings/me', array( 'job' => 'custom', 'everything' => true ) )->get_status(), 'a person cannot give their connection everything' );
+ st_check( 400 === st_rest( 'POST', '/settings/me', array( 'job' => 'custom', 'types' => array( 'not_a_type' ) ) )->get_status(), 'unknown kinds of content are refused' );
+ st_check( null === $api->get_existing_password( $editor ), 'refused attempts leave no connection' );
+ $made = st_rest( 'POST', '/settings/me', array( 'job' => 'custom', 'types' => array( 'post' ), 'publishing' => 'pending' ) );
+ st_check( 200 === $made->get_status(), 'a person connects with drafts sent for review' );
+ $mine = $api->get_existing_password( $editor );
+ st_check( false !== strpos( $made->get_data()['message'], '"password"' ) && 'no-store' === ( $made->get_headers()['Cache-Control'] ?? '' ), 'the message is handed over once and not cached' );
+ st_check( array( 'post' ) === Agent_Access_Scope::get( $editor, $mine['uuid'] ) && 'strict' === Agent_Access_Content_Policy::get( $editor, $mine['uuid'] ), 'its scope and policy are what was chosen' );
+ st_check( Agent_Access_Approval_Queue::STATUS_PENDING === Agent_Access_Approval_Queue::get_status( $editor, $mine['uuid'] ), 'it waits for approval' );
+ st_check( 409 === st_rest( 'POST', '/settings/me', array( 'job' => 'look' ) )->get_status(), 'connecting twice is refused' );
+
+ // An administrator changes what it can do, only on the connection they saw, keeping grants set elsewhere.
+ Agent_Access_Scope::save( $editor, $mine['uuid'], array( 'post', Agent_Access_Authors::SCOPE ) );
+ st_actor( $admin );
+ st_check( 409 === st_rest( 'POST', '/settings/connections/' . $editor . '/details', array( 'uuid' => wp_generate_uuid4(), 'job' => 'look' ) )->get_status(), 'changing a replaced connection is refused' );
+ $changed = st_rest( 'POST', '/settings/connections/' . $editor . '/details', array( 'uuid' => $mine['uuid'], 'job' => 'custom', 'types' => array( 'post', 'page' ), 'publishing' => 'allow' ) );
+ st_check( 200 === $changed->get_status() && 'allow' === $changed->get_data()['connection']['publishing'], 'an administrator lets it publish' );
+ st_check( in_array( Agent_Access_Authors::SCOPE, Agent_Access_Scope::get( $editor, $mine['uuid'] ), true ), 'author assignment set elsewhere is kept' );
+ st_check( 200 === st_rest( 'POST', '/settings/connections/' . $editor . '/details', array( 'uuid' => $mine['uuid'], 'job' => 'revenue' ) )->get_status(), 'an administrator gives revenue reads' );
+ st_check( 'revenue' === Agent_Access_Settings::get_job( Agent_Access_Scope::get( $editor, $mine['uuid'] ) ), 'it reads as a revenue job' );
+ st_check( Agent_Access_Approval_Queue::STATUS_PENDING === Agent_Access_Approval_Queue::get_status( $editor, $mine['uuid'] ), 'changing it does not approve it' );
+ st_actor( $editor );
+ st_check( 200 !== st_rest( 'POST', '/settings/connections/' . $editor . '/details', array( 'uuid' => $mine['uuid'], 'job' => 'custom', 'everything' => true ) )->get_status(), 'a person cannot change their own through the administrator route' );
+
+ // A person removes their own, only the one they saw.
+ st_check( 409 === st_rest( 'DELETE', '/settings/me', array( 'uuid' => wp_generate_uuid4() ) )->get_status(), 'removing a replaced connection of your own is refused' );
+ st_check( 200 === st_rest( 'DELETE', '/settings/me', array( 'uuid' => $mine['uuid'] ) )->get_status(), 'a person removes their own' );
+ st_check( null === $api->get_existing_password( $editor ) && '' === get_user_meta( $editor, Agent_Access_Scope::META_PREFIX . $mine['uuid'], true ), 'it and its scope are gone' );
+
  echo 'PASS ' . $GLOBALS['aa_st_checks'] . " checks\n";
 } finally {
  unset( $GLOBALS['_agent_access_pro_token_row'], $GLOBALS['wp_rest_application_password_uuid'], $_COOKIE[ LOGGED_IN_COOKIE ] );

@@ -16,7 +16,8 @@ import { Button, DataViews, Notice, Page, StatusBadge, formatSiteDateTime, useCo
 /**
  * Internal dependencies
  */
-import { JOBS, type Connection } from './data';
+import { JOBS, reachOf, type Connection } from './data';
+import ConnectionDrawer from './connection-drawer';
 import JobImage from './job-image';
 
 const NAMESPACE = '/agent-access/v1/settings/connections';
@@ -25,8 +26,7 @@ const removeMessage = ( person: string ) =>
 	/* translators: %s: a person's name. */
 	sprintf( __( '%s won’t be able to use their AI app with your site unless they connect it again.', 'botcreds-agent-access' ), person );
 
-// "Something else" names what the connection was given, as the profile screen describes it.
-const getTitle = ( item: Connection ) => ( 'custom' === item.job ? item.scopeLabel : JOBS[ item.job ].title );
+const getTitle = ( item: Connection ) => JOBS[ item.job ].title;
 
 /**
  * Every connection on the site, one per person.
@@ -39,6 +39,7 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 	const [ items, setItems ] = useState< Connection[] | null >( null );
 	const [ error, setError ] = useState( '' );
 	const [ target, setTarget ] = useState< Connection | null >( null );
+	const [ editing, setEditing ] = useState< Connection | null >( null );
 	const [ view, setView ] = useState< View >( {
 		type: 'table',
 		page: 1,
@@ -99,17 +100,26 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 				render: ( { item }: { item: Connection } ) => (
 					<Stack gap="md" align="start">
 						<JobImage job={ item.job } size="sm" />
-						<Link
-							href={ item.editUrl }
-							aria-label={ sprintf(
-								/* translators: 1: what the connection does, 2: a person's name. */
-								__( '%1$s, connected by %2$s: change what it can do', 'botcreds-agent-access' ),
-								getTitle( item ),
-								item.person
-							) }
-						>
-							{ getTitle( item ) }
-						</Link>
+						<Stack direction="column" gap="xs">
+							<Link
+								href="#/"
+								onClick={ ( event: React.MouseEvent ) => {
+									event.preventDefault();
+									setEditing( item );
+								} }
+								aria-label={ sprintf(
+									/* translators: 1: what the connection does, 2: a person's name. */
+									__( '%1$s, connected by %2$s: change what it can do', 'botcreds-agent-access' ),
+									getTitle( item ),
+									item.person
+								) }
+							>
+								{ getTitle( item ) }
+							</Link>
+							<span className={ 'allow' === item.publishing ? 'newspack-ai__reach is-open' : 'newspack-ai__reach' }>
+								{ reachOf( item ) }
+							</span>
+						</Stack>
 					</Stack>
 				),
 			},
@@ -182,7 +192,7 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 		{
 			id: 'edit',
 			label: __( 'Change What It Can Do', 'botcreds-agent-access' ),
-			callback: ( [ item ]: Connection[] ) => window.location.assign( item.editUrl ),
+			callback: ( [ item ]: Connection[] ) => setEditing( item ),
 		},
 		{
 			id: 'approve',
@@ -191,7 +201,11 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 			callback: ( [ item ]: Connection[] ) =>
 				act(
 					item.id,
-					() => apiFetch( { path: `${ NAMESPACE }/${ item.id }/approve`, method: 'POST', data: { uuid: item.uuid } } ),
+					() =>
+						apiFetch( { path: `${ NAMESPACE }/${ item.id }/approve`, method: 'POST', data: { uuid: item.uuid } } ).then( () =>
+							// Show the approval at once. The reload that follows takes a few seconds.
+							setItems( current => ( current || [] ).map( row => ( row.id === item.id ? { ...row, status: 'active' } : row ) ) )
+						),
 					__( 'Connection approved.', 'botcreds-agent-access' )
 				),
 		},
@@ -205,7 +219,12 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 				requestConfirm( () =>
 					act(
 						item.id,
-						() => apiFetch( { path: `${ NAMESPACE }/${ item.id }?uuid=${ encodeURIComponent( item.uuid ) }`, method: 'DELETE' } ),
+						() =>
+							apiFetch( { path: `${ NAMESPACE }/${ item.id }?uuid=${ encodeURIComponent( item.uuid ) }`, method: 'DELETE' } ).then(
+								() =>
+									// Drop the row at once. The reload that follows takes a few seconds.
+									setItems( current => ( current || [] ).filter( row => row.id !== item.id ) )
+							),
 						__( 'Connection removed.', 'botcreds-agent-access' )
 					)
 				);
@@ -273,6 +292,7 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 				</Stack>
 			) }
 			{ confirmDialog }
+			<ConnectionDrawer item={ editing } onClose={ () => setEditing( null ) } onChanged={ load } onNotice={ onNotice } />
 		</Page>
 	);
 };

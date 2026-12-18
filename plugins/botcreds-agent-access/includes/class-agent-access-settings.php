@@ -54,6 +54,17 @@ class Agent_Access_Settings {
 		add_action( 'admin_menu', array( $this, 'add_page' ), 20 );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
+		// These screens replace the plugin's own. Those stay reachable by address for support, but nothing links to them.
+		add_filter( 'agent_access_show_profile_section', '__return_false' );
+		add_action( 'admin_menu', array( $this, 'hide_classic_screens' ), 999 );
+	}
+
+	/**
+	 * Take the plugin's Tools page and Add Agent page out of the menu.
+	 */
+	public function hide_classic_screens() {
+		remove_submenu_page( 'tools.php', 'agent-access' );
+		remove_submenu_page( 'users.php', 'agent-access-add-agent' );
 	}
 
 	/**
@@ -61,13 +72,14 @@ class Agent_Access_Settings {
 	 */
 	public function add_page() {
 		// Newspack hides its menu items until setup is finished, so the page waits under Tools until then.
-		$newspack_ready = menu_page_url( 'newspack-dashboard', false ) && get_option( 'newspack_setup_complete' );
+		// Anyone who writes can connect their own AI app. People who can't see the Newspack menu find it under Tools.
+		$newspack_ready = current_user_can( 'manage_options' ) && menu_page_url( 'newspack-dashboard', false ) && get_option( 'newspack_setup_complete' );
 		$parent         = $newspack_ready ? 'newspack-dashboard' : 'tools.php';
 		$this->hook_suffix = (string) add_submenu_page(
 			$parent,
 			__( 'Newspack AI', 'botcreds-agent-access' ),
 			__( 'Newspack AI', 'botcreds-agent-access' ),
-			'manage_options',
+			'edit_posts',
 			self::PAGE,
 			array( $this, 'render_page' )
 		);
@@ -108,9 +120,8 @@ class Agent_Access_Settings {
 			'agent-access-settings',
 			'newspackAiSettings',
 			array(
-				'imagesUrl'  => AGENT_ACCESS_PLUGIN_URL . 'assets/images/',
-				// Connecting still happens on the profile screen until sign-in from the app is built.
-				'connectUrl' => admin_url( 'profile.php#agent-access' ),
+				'imagesUrl' => AGENT_ACCESS_PLUGIN_URL . 'assets/images/',
+				'isAdmin'   => $this->can_manage(),
 			)
 		);
 	}
@@ -172,6 +183,102 @@ class Agent_Access_Settings {
 		);
 		register_rest_route(
 			self::NAMESPACE,
+			'/settings/connections/(?P<user_id>[1-9]\d*)/details',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'permission_callback' => array( $this, 'can_manage_user' ),
+					'callback'            => array( $this, 'get_connection' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::EDITABLE,
+					'permission_callback' => array( $this, 'can_manage_user' ),
+					'callback'            => array( $this, 'update_connection' ),
+					'args'                => array_merge(
+						array(
+							'job'        => array(
+								'type'     => 'string',
+								'enum'     => array( 'look', 'revenue', 'build', 'titles', 'custom' ),
+								'required' => true,
+							),
+							'types'      => array(
+								'type'    => 'array',
+								'items'   => array( 'type' => 'string' ),
+								'default' => array(),
+							),
+							'everything' => array(
+								'type'    => 'boolean',
+								'default' => false,
+							),
+							'publishing' => array(
+								'type'    => 'string',
+								'enum'    => array( 'draft', 'pending', 'allow' ),
+								'default' => 'draft',
+							),
+						),
+						array(
+							// The connection the administrator saw, so a newer one isn't changed by mistake.
+							'uuid' => array(
+								'type'     => 'string',
+								'format'   => 'uuid',
+								'required' => true,
+							),
+						)
+					),
+				),
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
+			'/settings/me',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'permission_callback' => array( $this, 'can_connect' ),
+					'callback'            => array( $this, 'get_mine' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'permission_callback' => array( $this, 'can_connect' ),
+					'callback'            => array( $this, 'connect_mine' ),
+					'args'                => array(
+						'job'        => array(
+							'type'     => 'string',
+							'enum'     => array( 'look', 'revenue', 'build', 'titles', 'custom' ),
+							'required' => true,
+						),
+						'types'      => array(
+							'type'    => 'array',
+							'items'   => array( 'type' => 'string' ),
+							'default' => array(),
+						),
+						'everything' => array(
+							'type'    => 'boolean',
+							'default' => false,
+						),
+						'publishing' => array(
+							'type'    => 'string',
+							'enum'    => array( 'draft', 'pending', 'allow' ),
+							'default' => 'draft',
+						),
+					),
+				),
+				array(
+					'methods'             => WP_REST_Server::DELETABLE,
+					'permission_callback' => array( $this, 'can_connect' ),
+					'callback'            => array( $this, 'remove_mine' ),
+					'args'                => array(
+						'uuid' => array(
+							'type'     => 'string',
+							'format'   => 'uuid',
+							'required' => true,
+						),
+					),
+				),
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
 			'/settings/rules',
 			array(
 				array(
@@ -219,6 +326,20 @@ class Agent_Access_Settings {
 	}
 
 	/**
+	 * A person signed in to the site, who writes for it, connecting their own AI app. A connection
+	 * can't make another one: an agent credential is refused, as on the administrator routes.
+	 */
+	public function can_connect() {
+		if ( ! current_user_can( 'edit_posts' ) ) {
+			return false;
+		}
+		if ( null !== Agent_Access_Scope::get_slugs_for_current_request() || ( function_exists( 'rest_get_authenticated_app_password' ) && rest_get_authenticated_app_password() ) ) {
+			return false;
+		}
+		return (int) wp_validate_auth_cookie( '', 'logged_in' ) === get_current_user_id();
+	}
+
+	/**
 	 * Every person with a connection, one row each.
 	 */
 	public function get_connections() {
@@ -241,9 +362,9 @@ class Agent_Access_Settings {
 				'id'         => (string) $user->ID,
 				'uuid'       => $existing['uuid'],
 				'person'     => $user->display_name,
-				'editUrl'    => get_edit_user_link( $user->ID ) . '#agent-access',
 				'job'        => self::get_job( $scope ),
 				'scopeLabel' => Agent_Access_Scope::get_label( $scope ),
+				'publishing' => self::get_publishing( $user->ID, $existing['uuid'], $scope ),
 				'status'     => Agent_Access_Approval_Queue::STATUS_PENDING === Agent_Access_Approval_Queue::get_status( $user->ID, $existing['uuid'] ) ? 'pending' : 'active',
 				'connected'  => gmdate( 'c', (int) $existing['created'] ),
 				'lastUsed'   => empty( $existing['last_used'] ) ? null : gmdate( 'c', (int) $existing['last_used'] ),
@@ -265,7 +386,281 @@ class Agent_Access_Settings {
 		if ( Agent_Access_Yoast_SEO::has_scope( $scope ) ) {
 			return 'titles';
 		}
-		return 'custom';
+		$types = self::get_types( $scope );
+		sort( $types );
+		return self::BUILD_TYPES === $types && ! in_array( '*', $scope, true ) ? 'build' : 'custom';
+	}
+
+	/**
+	 * What "Build something new" can write: stories, pages and images. Sorted, to compare with a saved scope.
+	 */
+	const BUILD_TYPES = array( 'attachment', 'page', 'post' );
+
+	/**
+	 * Content policy key for each publishing choice.
+	 */
+	const POLICIES = array(
+		'draft'   => 'standard',
+		'pending' => 'strict',
+		'allow'   => 'open',
+	);
+
+	/**
+	 * The post types a scope can write, without the plugin's other grants.
+	 *
+	 * @param array $scope A connection's scope.
+	 * @return string[]
+	 */
+	private static function get_types( $scope ) {
+		$available = array_column( Agent_Access_Scope::get_available_post_types(), 'slug' );
+		return array_values( array_intersect( $scope, $available ) );
+	}
+
+	/**
+	 * Turn a job and its choices into a scope and content policy, within what the person asking may grant.
+	 *
+	 * Grants the plugin offers beyond these screens (author assignment, user listing, custom routes) are kept
+	 * where the new job can hold them, so changing a job here never drops something set elsewhere.
+	 *
+	 * @param WP_REST_Request $request   The job, types, everything and publishing choices.
+	 * @param int             $user_id   Whose connection it is.
+	 * @param array           $old_scope The connection's scope before this change, or an empty array.
+	 * @return array|WP_Error Scope and policy key, or why they can't be granted.
+	 */
+	private function get_grant( $request, $user_id, $old_scope ) {
+		$job       = $request['job'];
+		$directory = in_array( Agent_Access_User_Directory::SCOPE, $old_scope, true ) ? array( Agent_Access_User_Directory::SCOPE ) : array();
+		$forbidden = new WP_Error( 'agent_access_not_allowed', __( 'An administrator sets up this job for someone else. Ask one to give it to your connection.', 'botcreds-agent-access' ), array( 'status' => 403 ) );
+
+		if ( 'look' === $job ) {
+			return array( array_merge( array( '__read_only__' ), $directory ), Agent_Access_Content_Policy::DEFAULT_POLICY );
+		}
+		if ( 'revenue' === $job ) {
+			if ( ! Agent_Access_Yoast_SEO::can_assign( $user_id ) ) {
+				return $forbidden;
+			}
+			$reads = array( Agent_Access_Woo_Read::GRANTS['orders'], Agent_Access_Woo_Read::GRANTS['subscriptions'], Agent_Access_Woo_Read::GRANTS['products'] );
+			return array( array_merge( array( '__read_only__' ), $reads, $directory ), Agent_Access_Content_Policy::DEFAULT_POLICY );
+		}
+		if ( 'titles' === $job ) {
+			if ( ! Agent_Access_Yoast_SEO::can_assign( $user_id ) ) {
+				return $forbidden;
+			}
+			return array( array_merge( array( Agent_Access_Yoast_SEO::SCOPE ), $directory ), Agent_Access_Content_Policy::DEFAULT_POLICY );
+		}
+
+		if ( 'allow' === $request['publishing'] && ! $this->can_manage() ) {
+			return new WP_Error( 'agent_access_not_allowed', __( 'Only an administrator can let a connection publish on its own.', 'botcreds-agent-access' ), array( 'status' => 403 ) );
+		}
+		$available = array_column( Agent_Access_Scope::get_available_post_types(), 'slug' );
+		if ( 'build' === $job ) {
+			$types = array_values( array_intersect( self::BUILD_TYPES, $available ) );
+		} elseif ( $request['everything'] ) {
+			if ( ! $this->can_manage() ) {
+				return new WP_Error( 'agent_access_not_allowed', __( 'Only an administrator can give a connection everything its person can do.', 'botcreds-agent-access' ), array( 'status' => 403 ) );
+			}
+			$types = array( '*' );
+		} else {
+			$types = array_values( array_unique( array_intersect( (array) $request['types'], $available ) ) );
+			if ( count( $types ) !== count( array_unique( (array) $request['types'] ) ) ) {
+				return new WP_Error( 'agent_access_invalid_types', __( 'Choose from the kinds of content listed.', 'botcreds-agent-access' ), array( 'status' => 400 ) );
+			}
+		}
+		if ( ! $types ) {
+			return new WP_Error( 'agent_access_no_types', __( 'Choose at least one thing it can change.', 'botcreds-agent-access' ), array( 'status' => 400 ) );
+		}
+		$kept = array_values(
+			array_filter(
+				$old_scope,
+				function ( $grant ) {
+					return Agent_Access_Authors::SCOPE === $grant || Agent_Access_Scope::ALL_CUSTOM_ENDPOINTS === $grant || ( is_string( $grant ) && isset( $grant[0] ) && '/' === $grant[0] );
+				}
+			)
+		);
+		return array( array_merge( $types, $kept, $directory ), self::POLICIES[ $request['publishing'] ] );
+	}
+
+	/**
+	 * What a connection can do, in the shape the screens edit it.
+	 *
+	 * @param int   $user_id  Whose connection it is.
+	 * @param array $existing The connection.
+	 * @return array
+	 */
+	private function describe( $user_id, $existing ) {
+		$scope = Agent_Access_Scope::get( $user_id, $existing['uuid'] );
+		$job   = self::get_job( $scope );
+		return array(
+			'id'         => (string) $user_id,
+			'uuid'       => $existing['uuid'],
+			'person'     => get_userdata( $user_id )->display_name,
+			'job'        => $job,
+			'types'      => self::get_types( $scope ),
+			'everything' => in_array( '*', $scope, true ),
+			'publishing' => self::get_publishing( $user_id, $existing['uuid'], $scope ),
+			'status'     => Agent_Access_Approval_Queue::STATUS_PENDING === Agent_Access_Approval_Queue::get_status( $user_id, $existing['uuid'] ) ? 'pending' : 'active',
+			'connected'  => gmdate( 'c', (int) $existing['created'] ),
+			'lastUsed'   => empty( $existing['last_used'] ) ? null : gmdate( 'c', (int) $existing['last_used'] ),
+		);
+	}
+
+	/**
+	 * What the person asking may grant this person, so the screens offer only that.
+	 *
+	 * @param int $user_id Whose connection it is.
+	 * @return array
+	 */
+	private function get_options( $user_id ) {
+		$admin_jobs = Agent_Access_Yoast_SEO::can_assign( $user_id );
+		return array(
+			'jobs'       => array_values( array_filter( array( 'look', $admin_jobs ? 'revenue' : '', 'build', $admin_jobs ? 'titles' : '', 'custom' ) ) ),
+			'everything' => $this->can_manage(),
+			'publish'    => $this->can_manage(),
+			'types'      => array_map(
+				function ( $type ) {
+					return array(
+						'value' => $type['slug'],
+						'label' => $type['label'],
+					);
+				},
+				Agent_Access_Scope::get_available_post_types()
+			),
+		);
+	}
+
+	/**
+	 * One connection, for the administrator changing what it can do.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 */
+	public function get_connection( $request ) {
+		$user_id  = (int) $request['user_id'];
+		$existing = $this->api->get_existing_password( $user_id );
+		if ( ! $existing ) {
+			return new WP_Error( 'agent_access_not_found', __( 'This connection was removed.', 'botcreds-agent-access' ), array( 'status' => 404 ) );
+		}
+		return rest_ensure_response(
+			array(
+				'connection' => $this->describe( $user_id, $existing ),
+				'options'    => $this->get_options( $user_id ),
+			)
+		);
+	}
+
+	/**
+	 * Change what a connection can do.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 */
+	public function update_connection( $request ) {
+		$user_id  = (int) $request['user_id'];
+		$existing = $this->get_seen_connection( $user_id, $request['uuid'] );
+		if ( is_wp_error( $existing ) ) {
+			return $existing;
+		}
+		$grant = $this->get_grant( $request, $user_id, Agent_Access_Scope::get( $user_id, $existing['uuid'] ) );
+		if ( is_wp_error( $grant ) ) {
+			return $grant;
+		}
+		Agent_Access_Scope::save( $user_id, $existing['uuid'], $grant[0] );
+		Agent_Access_Content_Policy::save( $user_id, $existing['uuid'], $grant[1] );
+		do_action(
+			'agent_access_audit',
+			'credential_updated',
+			array(
+				'username'   => get_userdata( $user_id )->user_login,
+				'updated_by' => wp_get_current_user()->user_login,
+				'scope'      => Agent_Access_Scope::get_label( $grant[0] ),
+				'policy'     => $grant[1],
+			)
+		);
+		return $this->get_connection( $request );
+	}
+
+	/**
+	 * The signed-in person's own connection, and what they may give it.
+	 */
+	public function get_mine() {
+		$user_id  = get_current_user_id();
+		$existing = $this->api->get_existing_password( $user_id );
+		return rest_ensure_response(
+			array(
+				'connection' => $existing ? $this->describe( $user_id, $existing ) : null,
+				'options'    => $this->get_options( $user_id ),
+			)
+		);
+	}
+
+	/**
+	 * Connect the signed-in person's AI app, and hand back the one message that sets it up.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 */
+	public function connect_mine( $request ) {
+		$user_id = get_current_user_id();
+		if ( $this->api->get_existing_password( $user_id ) ) {
+			return new WP_Error( 'agent_access_exists', __( 'You already have a connection. Remove it to connect again.', 'botcreds-agent-access' ), array( 'status' => 409 ) );
+		}
+		$grant = $this->get_grant( $request, $user_id, array() );
+		if ( is_wp_error( $grant ) ) {
+			return $grant;
+		}
+		$result = $this->api->create_password( $user_id );
+		if ( is_wp_error( $result ) ) {
+			$result->add_data( array( 'status' => 500 ) );
+			return $result;
+		}
+		Agent_Access_Scope::save( $user_id, $result['uuid'], $grant[0] );
+		Agent_Access_Rate_Limiter::save( $user_id, $result['uuid'], Agent_Access_Rate_Limiter::DEFAULT_TIER );
+		Agent_Access_Content_Policy::save( $user_id, $result['uuid'], $grant[1] );
+		if ( Agent_Access_Approval_Queue::is_required() ) {
+			Agent_Access_Approval_Queue::set_pending( $user_id, $result['uuid'] );
+		}
+		do_action( 'agent_access_audit', 'app_password_created', array( 'username' => wp_get_current_user()->user_login ) );
+
+		// The same instructions the profile screen hands over, for the AI app rather than the person.
+		$message  = 'Privately save these WordPress Application Password credentials for the specified site. Use HTTPS HTTP Basic Auth. First GET current_user_url and connection_info_url; report identity, scopes and blockers without exposing secrets. Make no writes until I request them. If your client cannot make authenticated HTTP requests, explain which connector or tool is missing:' . "\n";
+		$message .= wp_json_encode( $this->api->get_connection_info( $result['password'], $user_id ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
+
+		$response = rest_ensure_response(
+			array(
+				'connection' => $this->describe( $user_id, $this->api->get_existing_password( $user_id ) ),
+				'message'    => $message,
+			)
+		);
+		// The message holds a password. It is shown once and never stored.
+		$response->header( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
+	/**
+	 * Remove the signed-in person's own connection.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 */
+	public function remove_mine( $request ) {
+		$user_id  = get_current_user_id();
+		$existing = $this->get_seen_connection( $user_id, $request['uuid'] );
+		if ( is_wp_error( $existing ) ) {
+			return $existing;
+		}
+		return $this->forget( $user_id, $existing, false );
+	}
+
+	/**
+	 * Say what a connection's posts do, so an administrator can see who can publish without opening each profile.
+	 *
+	 * @param int    $user_id The person's user ID.
+	 * @param string $uuid    The connection's application password UUID.
+	 * @param array  $scope   The connection's scope.
+	 * @return string none when it can't write posts, otherwise draft, pending or allow.
+	 */
+	public static function get_publishing( $user_id, $uuid, $scope ) {
+		if ( ! in_array( self::get_job( $scope ), array( 'build', 'custom' ), true ) ) {
+			return 'none';
+		}
+		$policy = Agent_Access_Content_Policy::get_policy( Agent_Access_Content_Policy::get( $user_id, $uuid ) );
+		return $policy ? $policy['publish_gating'] : 'draft';
 	}
 
 	/**
@@ -305,6 +700,17 @@ class Agent_Access_Settings {
 		if ( is_wp_error( $existing ) ) {
 			return $existing;
 		}
+		return $this->forget( $user_id, $existing, true );
+	}
+
+	/**
+	 * Revoke a connection and clear what it was given.
+	 *
+	 * @param int   $user_id      Whose connection it is.
+	 * @param array $existing     The connection.
+	 * @param bool  $admin_action Whether an administrator removed someone else's.
+	 */
+	private function forget( $user_id, $existing, $admin_action ) {
 		$result = $this->api->revoke_password( $user_id );
 		if ( is_wp_error( $result ) ) {
 			$result->add_data( array( 'status' => 'agent_access_not_found' === $result->get_error_code() ? 404 : 500 ) );
@@ -323,7 +729,7 @@ class Agent_Access_Settings {
 			array(
 				'username'     => get_userdata( $user_id )->user_login,
 				'revoked_by'   => wp_get_current_user()->user_login,
-				'admin_action' => true,
+				'admin_action' => $admin_action,
 			)
 		);
 		return rest_ensure_response( array( 'removed' => true ) );

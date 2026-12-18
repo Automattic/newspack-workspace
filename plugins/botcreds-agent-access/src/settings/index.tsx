@@ -13,7 +13,9 @@ import { Router, TabbedNavigation } from 'newspack-components';
 /**
  * Internal dependencies
  */
+import Connect from './connect';
 import Connections from './connections';
+import { SETTINGS } from './data';
 import HouseRules from './house-rules';
 import Start from './start';
 import './style.scss';
@@ -36,9 +38,16 @@ const App = () => {
 			<HashRouter hashType="slash">
 				<Switch>
 					<Route path="/start" component={ Start } />
-					<Route path="/house-rules" render={ () => <HouseRules tabs={ tabs } onNotice={ onNotice } /> } />
-					<Route path="/" exact render={ () => <Connections tabs={ tabs } onNotice={ onNotice } /> } />
-					<Redirect to="/" />
+					<Route
+						path="/connect/:app?/:job?"
+						render={ ( { match }: { match: { params: { app?: string; job?: string } } } ) => (
+							<Connect app={ match.params.app } job={ match.params.job } onNotice={ onNotice } />
+						) }
+					/>
+					{ SETTINGS.isAdmin && <Route path="/house-rules" render={ () => <HouseRules tabs={ tabs } onNotice={ onNotice } /> } /> }
+					{ SETTINGS.isAdmin && <Route path="/" exact render={ () => <Connections tabs={ tabs } onNotice={ onNotice } /> } /> }
+					{ /* People who aren't administrators connect their own app. The list and rules are for administrators. */ }
+					<Redirect to={ SETTINGS.isAdmin ? '/' : '/start' } />
 				</Switch>
 			</HashRouter>
 			<div className="newspack-ai__toast">

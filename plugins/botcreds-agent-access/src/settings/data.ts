@@ -7,7 +7,7 @@ declare global {
 	interface Window {
 		newspackAiSettings: {
 			imagesUrl: string;
-			connectUrl: string;
+			isAdmin: boolean;
 		};
 	}
 }
@@ -19,17 +19,40 @@ export type AppId = 'claude' | 'chatgpt';
 
 export const APPS: Record< AppId, string > = { claude: 'Claude', chatgpt: 'ChatGPT' };
 
+export type Publishing = 'draft' | 'pending' | 'allow';
+
 export type Connection = {
 	id: string;
 	uuid: string;
 	person: string;
-	editUrl: string;
-	job: 'look' | 'revenue' | 'titles' | 'custom';
+	job: JobId;
 	scopeLabel: string;
+	publishing: Publishing | 'none';
 	status: 'pending' | 'active';
 	connected: string;
 	lastUsed: string | null;
 };
+
+/** One connection, as the screens that change it read it. */
+export type Details = Omit< Connection, 'scopeLabel' > & { types: string[]; everything: boolean };
+
+/** What the person asking may give a connection. */
+export type Options = {
+	jobs: JobId[];
+	everything: boolean;
+	publish: boolean;
+	types: { value: string; label: string }[];
+};
+
+/** A job and its choices, as the screens send them. */
+export type Choice = { job: JobId; types: string[]; everything: boolean; publishing: Publishing };
+
+export const choiceOf = ( details: Details ): Choice => ( {
+	job: details.job,
+	types: details.types,
+	everything: details.everything,
+	publishing: 'none' === details.publishing ? 'draft' : details.publishing,
+} );
 
 export type Job = {
 	title: string;
@@ -124,3 +147,26 @@ export const AREAS = [
 	[ __( 'Authors', 'botcreds-agent-access' ), __( 'Set who a story is by.', 'botcreds-agent-access' ) ],
 	[ __( 'Orders and subscriptions', 'botcreds-agent-access' ), __( 'Read them for reports.', 'botcreds-agent-access' ) ],
 ];
+
+/**
+ * What a connection can do to the site, in plain words, so nobody has to open it to find out who can publish.
+ *
+ * @param item            The connection.
+ * @param item.job        Its job.
+ * @param item.publishing What happens to its posts.
+ */
+export const reachOf = ( item: { job: JobId; publishing: Publishing | 'none' } ): string => {
+	const { job, publishing } = item;
+	switch ( publishing ) {
+		case 'allow':
+			return __( 'Can publish on its own.', 'botcreds-agent-access' );
+		case 'pending':
+			return __( 'Sends its posts to an editor for review.', 'botcreds-agent-access' );
+		case 'draft':
+			return __( 'Saves drafts. A person publishes.', 'botcreds-agent-access' );
+		default:
+			return 'titles' === job
+				? __( 'Changes search titles. Can’t publish.', 'botcreds-agent-access' )
+				: __( 'Reads only. Can’t change anything.', 'botcreds-agent-access' );
+	}
+};

@@ -877,6 +877,10 @@ class Agent_Access_Admin {
 	 * @param WP_User $user The user being edited.
 	 */
 	public function render_profile_section( $user ) {
+		// Newspack AI's screens can replace this section. See Agent_Access_Settings.
+		if ( ! apply_filters( 'agent_access_show_profile_section', true ) ) {
+			return;
+		}
 		$is_own_profile = ( get_current_user_id() === $user->ID );
 		$is_admin       = current_user_can( 'manage_options' );
 

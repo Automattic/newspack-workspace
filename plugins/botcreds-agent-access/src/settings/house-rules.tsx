@@ -2,7 +2,7 @@
  * WordPress dependencies
  */
 import apiFetch from '@wordpress/api-fetch';
-import { CheckboxControl } from '@wordpress/components';
+import { CheckboxControl, Spinner } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
@@ -71,6 +71,7 @@ const HouseRules = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( me
 		>
 			<div className="newspack-ai__content">
 				{ error && <Notice isError noticeText={ error } /> }
+				{ ! draft && ! error && <Spinner /> }
 				{ draft && (
 					<SplitSection.Root>
 						<SplitSection.Header
