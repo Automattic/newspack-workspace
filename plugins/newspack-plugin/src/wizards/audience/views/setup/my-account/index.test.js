@@ -74,6 +74,8 @@ const NEWSLETTERS_SETTINGS = {
 	},
 };
 
+const SIGN_IN_MEDIA = { logo: null, image: { id: 34, url: 'https://example.test/image.jpg' } };
+
 const responses = {
 	[ CONTENT_GATING ]: { show_on_subscription_tab: false },
 	[ BILLING ]: BILLING_SETTINGS,
@@ -103,7 +105,10 @@ const renderTab = ( props = {}, failingReads = {} ) => {
 			}
 			if ( path === AUDIENCE_MANAGEMENT ) {
 				// The server answers with the whole config, including settings other tabs may be editing.
-				return Promise.resolve( { config: { enabled: true, verify_new_reader_accounts: false, oauth_redirect_to_ras: true, ...data } } );
+				return Promise.resolve( {
+					config: { enabled: true, verify_new_reader_accounts: false, oauth_redirect_to_ras: true, ...data },
+					sign_in_media: SIGN_IN_MEDIA,
+				} );
 			}
 			if ( path === NEWSLETTERS ) {
 				const settings = Object.fromEntries(
@@ -122,16 +127,19 @@ const renderTab = ( props = {}, failingReads = {} ) => {
 		return Promise.resolve( responses[ path ] );
 	} );
 	const mergeConfig = jest.fn();
+	const setSignInMedia = jest.fn();
 	const allProps = {
 		config: { enabled: true, my_account_avatar_upload: false, my_account_links_menu: '' },
 		inFlight: false,
 		error: false,
 		wizardApiFetch,
 		mergeConfig,
+		signInMedia: { logo: null, image: null },
+		setSignInMedia,
 		...props,
 	};
 	render( <MyAccount { ...allProps } />, { wrapper: MemoryRouter } );
-	return { wizardApiFetch, mergeConfig };
+	return { wizardApiFetch, mergeConfig, setSignInMedia };
 };
 
 // Notices and snackbars also echo into the a11y-speak live regions.
@@ -149,7 +157,7 @@ describe( 'Audience > My Account tab', () => {
 	it( 'shows every group the site supports', async () => {
 		renderTab();
 		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
-		[ 'Navigation', 'Newsletters Page', 'Subscriptions', 'Donations', 'Invoices and Statements' ].forEach( heading =>
+		[ 'Sign In', 'Navigation', 'Newsletters Page', 'Subscriptions', 'Donations', 'Invoices and Statements' ].forEach( heading =>
 			expect( screen.getByRole( 'heading', { name: heading } ) ).toBeInTheDocument()
 		);
 		expect( screen.getByRole( 'combobox', { name: 'Extra Links' } ) ).toHaveValue( '' );
@@ -416,9 +424,12 @@ describe( 'Audience > My Account tab', () => {
 		setGlobals( { can_use_reader_avatars: true } );
 		renderTab( { config: {}, error: { message: 'Server error' } } );
 		await waitFor( () => expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toBeInTheDocument() );
-		expect( screen.getByText( 'Couldn’t load “Navigation” and “Profile”. Reload the page to try again.', VISIBLE ) ).toBeInTheDocument();
+		expect(
+			screen.getByText( 'Couldn’t load “Sign In”, “Navigation”, and “Profile”. Reload the page to try again.', VISIBLE )
+		).toBeInTheDocument();
 		expect( screen.queryByRole( 'combobox', { name: 'Extra Links' } ) ).not.toBeInTheDocument();
 		expect( screen.queryByRole( 'checkbox', { name: 'Reader Profile Photos' } ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'radio', { name: 'Modal' } ) ).not.toBeInTheDocument();
 	} );
 
 	it( 'shows only its own save errors, not the wizard-wide error', async () => {
@@ -439,5 +450,118 @@ describe( 'Audience > My Account tab', () => {
 		);
 		expect( wizardApiFetch ).toHaveBeenCalledWith( expect.objectContaining( { path: BILLING } ) );
 		expect( screen.queryByRole( 'heading', { name: 'Donations' } ) ).not.toBeInTheDocument();
+	} );
+} );
+
+describe( 'Audience > My Account tab: Sign In', () => {
+	const pageConfig = { enabled: true, sign_in_display: 'page', sign_in_logo: 0, sign_in_image: 12, sign_in_image_position: 'left' };
+	const savedImage = { id: 12, url: 'https://example.test/saved.jpg' };
+
+	beforeEach( () =>
+		setGlobals( { has_memberships: false, can_use_billing_documents: false, emails: { dependencies: { newspackNewsletters: false } } } )
+	);
+
+	afterEach( () => {
+		delete global.wp;
+	} );
+
+	const mockMediaLibrary = attachment => {
+		global.wp = {
+			media: () => {
+				let onSelect;
+				return {
+					on: ( event, handler ) => {
+						onSelect = handler;
+					},
+					open: () => onSelect(),
+					state: () => ( { get: () => ( { first: () => ( { toJSON: () => attachment } ) } ) } ),
+				};
+			},
+		};
+	};
+
+	it( 'offers the modal or the page, and no images while the modal is chosen', async () => {
+		renderTab();
+		expect( await screen.findByRole( 'radio', { name: 'Modal' } ) ).toBeChecked();
+		expect( screen.getByRole( 'radio', { name: 'Page' } ) ).not.toBeChecked();
+		expect( screen.queryByRole( 'button', { name: 'Upload Logo' } ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'button', { name: 'Upload Image' } ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'offers a logo and an image for the page, and saves the choice behind Save', async () => {
+		const { wizardApiFetch, mergeConfig, setSignInMedia } = renderTab();
+		fireEvent.click( await screen.findByRole( 'radio', { name: 'Page' } ) );
+		expect( screen.getByRole( 'button', { name: 'Upload Logo' } ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'button', { name: 'Upload Image' } ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'radio', { name: 'Left' } ) ).not.toBeInTheDocument();
+		expect( wizardApiFetch ).not.toHaveBeenCalledWith( expect.objectContaining( { method: 'POST' } ) );
+
+		await save();
+
+		expect( wizardApiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( { path: AUDIENCE_MANAGEMENT, method: 'POST', data: { sign_in_display: 'page' } } )
+		);
+		expect( mergeConfig ).toHaveBeenCalledWith( { sign_in_display: 'page' } );
+		expect( setSignInMedia ).toHaveBeenCalledWith( SIGN_IN_MEDIA );
+		expect( await screen.findByText( 'Settings saved.', VISIBLE ) ).toBeInTheDocument();
+	} );
+
+	it( 'offers the image position once an image is set', async () => {
+		renderTab( { config: pageConfig, signInMedia: { logo: null, image: savedImage } } );
+		expect( await screen.findByRole( 'button', { name: 'Remove Image' } ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'radio', { name: 'Left' } ) ).toBeChecked();
+		expect( screen.getByRole( 'radio', { name: 'Right' } ) ).not.toBeChecked();
+	} );
+
+	it( 'saves the chosen image and position together', async () => {
+		mockMediaLibrary( { id: 34, url: 'https://example.test/image.jpg' } );
+		const { wizardApiFetch, mergeConfig } = renderTab( { config: { ...pageConfig, sign_in_image: 0, sign_in_image_position: 'right' } } );
+		fireEvent.click( await screen.findByRole( 'button', { name: 'Upload Image' } ) );
+		expect( screen.getByRole( 'radio', { name: 'Right' } ) ).toBeChecked();
+		fireEvent.click( screen.getByRole( 'radio', { name: 'Left' } ) );
+
+		await save();
+
+		const data = { sign_in_image: 34, sign_in_image_position: 'left' };
+		expect( wizardApiFetch ).toHaveBeenCalledWith( expect.objectContaining( { path: AUDIENCE_MANAGEMENT, method: 'POST', data } ) );
+		expect( mergeConfig ).toHaveBeenCalledWith( data );
+	} );
+
+	it( 'saves 0 and hides the image position when the image is removed', async () => {
+		const { wizardApiFetch } = renderTab( { config: pageConfig, signInMedia: { logo: null, image: savedImage } } );
+		fireEvent.click( await screen.findByRole( 'button', { name: 'Remove Image' } ) );
+		expect( screen.queryByRole( 'radio', { name: 'Left' } ) ).not.toBeInTheDocument();
+
+		await save();
+
+		expect( wizardApiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( { path: AUDIENCE_MANAGEMENT, method: 'POST', data: { sign_in_image: 0 } } )
+		);
+	} );
+
+	it( 'hides the image position when the saved image no longer exists, and sends nothing', async () => {
+		renderTab( { config: pageConfig } );
+		expect( await screen.findByRole( 'button', { name: 'Upload Image' } ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'radio', { name: 'Left' } ) ).not.toBeInTheDocument();
+		expect( screen.getByRole( 'button', { name: 'Save' } ) ).toHaveAttribute( 'aria-disabled', 'true' );
+	} );
+
+	it( 'sends nothing when a choice is changed back', async () => {
+		renderTab();
+		fireEvent.click( await screen.findByRole( 'radio', { name: 'Page' } ) );
+		expect( screen.getByRole( 'button', { name: 'Save' } ) ).not.toHaveAttribute( 'aria-disabled' );
+		fireEvent.click( screen.getByRole( 'radio', { name: 'Modal' } ) );
+		expect( screen.getByRole( 'button', { name: 'Save' } ) ).toHaveAttribute( 'aria-disabled', 'true' );
+	} );
+
+	it( 'names the section when its save fails', async () => {
+		const { wizardApiFetch } = renderTab();
+		fireEvent.click( await screen.findByRole( 'radio', { name: 'Page' } ) );
+		wizardApiFetch.mockImplementationOnce( () => Promise.reject( { message: 'Server error.' } ) );
+
+		await save();
+
+		expect( screen.getByText( 'Couldn’t save “Sign In”. Server error. Try again.', VISIBLE ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'radio', { name: 'Page' } ) ).toBeChecked();
 	} );
 } );

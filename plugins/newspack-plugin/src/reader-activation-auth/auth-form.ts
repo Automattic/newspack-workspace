@@ -40,6 +40,8 @@ interface DialogElement extends HTMLElement {
 
 const FORM_ALLOWED_ACTIONS = [ 'signin', 'pwd', 'otp', 'success' ];
 
+const NO_JS_FIELD = 'newspack_no_js';
+
 window.newspackRAS = window.newspackRAS || [];
 
 window.newspackRAS.push( function ( readerActivation ) {
@@ -697,6 +699,9 @@ window.newspackRAS.push( function ( readerActivation ) {
 					}
 				}
 			} );
+
+			container.classList.remove( 'newspack-reader-auth--no-js' );
+			form.querySelector( `input[name="${ NO_JS_FIELD }"]` )?.remove();
 		} );
 
 		// Dispatch an event to notify that the auth form is ready.

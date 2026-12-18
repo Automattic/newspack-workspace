@@ -596,6 +596,18 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The sidebar's exit link has a chevron, and its label sits in its own span so the story swap keeps the chevron.
+	 */
+	public function test_sidebar_exit_link_has_a_chevron_and_a_label_span() {
+		$this->sign_in_reader();
+		$html = $this->render_sidebar();
+
+		$this->assertSame( 1, preg_match( '#<a\b[^>]*class="newspack-my-account__home-link newspack-ui__link"[^>]*>(.*?)</a>#s', $html, $link ) );
+		$this->assertStringStartsWith( get_echo( [ Newspack\Newspack_UI_Icons::class, 'print_svg' ], [ 'chevronLeft' ] ), $link[1] );
+		$this->assertMatchesRegularExpression( '#<span class="newspack-my-account__home-link-label">[^<]+</span>$#', $link[1] );
+	}
+
+	/**
 	 * An unverified reader's sidebar keeps the homepage link and Sign out but lists no account pages, and a verified reader's lists them.
 	 */
 	public function test_sidebar_lists_no_account_pages_for_an_unverified_reader() {
