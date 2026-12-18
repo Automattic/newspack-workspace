@@ -68,7 +68,6 @@ const summary = overrides => ( {
 	registered: '2026-01-05',
 	orders: 0,
 	subscriptions: 0,
-	cards: 0,
 	plan: '',
 	card: null,
 	...overrides,
@@ -135,7 +134,6 @@ describe( 'merging from the possible-duplicate notice', () => {
 			'Merge Accounts: Reader Casey',
 		] );
 		expect( duplicatesNotice().closest( '.newspack-subscribers__profile-header' ) ).not.toBeNull();
-		expect( screen.queryByRole( 'heading', { name: 'Possible duplicate' } ) ).not.toBeInTheDocument();
 	} );
 
 	it( 'changes the subscriber’s email and deletes the empty account on screen, and only that one', async () => {
@@ -272,6 +270,22 @@ describe( 'moving a subscription', () => {
 		expect( moveSubscription ).toHaveBeenCalledWith( 40, FROM.id, TO.id );
 	} );
 
+	it( 'clears a failed search once a later one succeeds', async () => {
+		const searchReaders = jest.fn().mockRejectedValueOnce( {} ).mockResolvedValue( [] );
+		await act( async () => {
+			renderMove( { searchReaders, checkEmail: jest.fn().mockRejectedValue( {} ) } );
+		} );
+		fireEvent.click( screen.getByRole( 'combobox' ) );
+		const search = await screen.findByPlaceholderText( 'Search by name or email' );
+		const failure = () => screen.queryAllByText( 'Readers couldn’t be searched. Try again.' );
+
+		fireEvent.change( search, { target: { value: 'robin' } } );
+		await waitFor( () => expect( failure() ).not.toHaveLength( 0 ) );
+		fireEvent.change( search, { target: { value: 'robin s' } } );
+		await waitFor( () => expect( searchReaders ).toHaveBeenCalledTimes( 2 ) );
+		expect( failure() ).toHaveLength( 0 );
+	} );
+
 	it( 'waits for the account check before Move Subscription can be pressed', async () => {
 		const moveSubscription = jest.fn();
 		const checkEmail = jest.fn( () => new Promise( () => {} ) );
@@ -371,6 +385,23 @@ describe( 'changing an email', () => {
 		expect( screen.getByLabelText( 'New email' ) ).toBe( field );
 		expect( field ).toHaveFocus();
 		expect( screen.getByRole( 'button', { name: 'Cancel' } ) ).toBeInTheDocument();
+	} );
+
+	it( 'offers the move instead when the empty account gained history before the merge', async () => {
+		const refusal = 'The account that holds this email has orders of its own.';
+		const checkEmail = jest.fn().mockResolvedValueOnce( emptyCheck() ).mockResolvedValueOnce( historyCheck() );
+		const changeEmail = jest.fn().mockRejectedValue( { message: refusal, data: { status: 409 } } );
+		await act( async () => {
+			renderChange( { initialEmail: HOLDER.email, isMerge: true }, { checkEmail, changeEmail } );
+		} );
+
+		await act( async () => {
+			fireEvent.click( await screen.findByRole( 'button', { name: 'Merge Accounts' } ) );
+		} );
+
+		expect( await screen.findByRole( 'button', { name: 'Move Subscription Instead' } ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'button', { name: 'Merge Accounts' } ) ).not.toBeInTheDocument();
+		expect( screen.getAllByText( refusal )[ 0 ] ).toBeInTheDocument();
 	} );
 
 	it( 'clears the accounts when the email is edited, and ignores an answer for an older email', async () => {

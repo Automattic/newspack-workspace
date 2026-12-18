@@ -263,7 +263,6 @@ export interface AccountSummary {
 	registered?: string | null;
 	orders: number;
 	subscriptions: number;
-	cards: number;
 	/** The plan of the account's first live subscription, or an empty string. */
 	plan: string;
 	/** The saved card the account pays with: its default card, else its first. */

@@ -743,19 +743,19 @@ export default function PersonProfile() {
 	} else if ( pointsToSearch ) {
 		emptyDescription = sprintf(
 			// translators: %s: the reader's first name, or their display name.
-			__( "%s hasn't paid for anything on this site. If they say they did, the payment may be under another email.", 'newspack-plugin' ),
+			__( '%s hasn’t paid for anything on this site. If they say they did, the payment may be under another email.', 'newspack-plugin' ),
 			shortName
 		);
 	} else if ( hasUnlistedOrders ) {
 		emptyDescription = sprintf(
 			// translators: %s: the reader's first name, or their display name.
-			__( "%s has orders this profile doesn't list.", 'newspack-plugin' ),
+			__( '%s has orders this profile doesn’t list.', 'newspack-plugin' ),
 			shortName
 		);
 	} else if ( 'subscriptions' === subscriber.historyReason ) {
 		emptyDescription = sprintf(
 			// translators: %s: the reader's first name, or their display name.
-			__( "%s's access comes from a subscription this profile doesn't list, like a gift or a group plan.", 'newspack-plugin' ),
+			__( '%s’s access comes from a subscription this profile doesn’t list, like a gift or a group plan.', 'newspack-plugin' ),
 			shortName
 		);
 	} else if ( 'memberships' === subscriber.historyReason ) {

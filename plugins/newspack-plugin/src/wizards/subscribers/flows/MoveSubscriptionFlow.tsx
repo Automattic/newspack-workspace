@@ -11,8 +11,7 @@
  * together. Move stays available, because an empty account can belong to
  * someone else, such as a partner the reader hands the subscription to.
  *
- * The screen offers this only on an active or on-hold individual subscription
- * that is not a gift. The server enforces the same rules.
+ * The profile offers this only where the server's move rules allow it.
  */
 
 /**
@@ -21,7 +20,7 @@
 import { useEffect, useMemo, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { useDebounce } from '@wordpress/compose';
-import { Button, Notice, SearchableSelectControl, VisuallyHidden } from '@wordpress/ui';
+import { Button, Notice, SearchableSelectControl, Spinner, Stack, VisuallyHidden } from '@wordpress/ui';
 
 /**
  * Internal dependencies.
@@ -84,6 +83,7 @@ export default function MoveSubscriptionFlow( {
 			return;
 		}
 		let cancelled = false;
+		setError( '' );
 		actions
 			.searchReaders( search.trim() )
 			.then( matches => {
@@ -157,7 +157,6 @@ export default function MoveSubscriptionFlow( {
 		...reader,
 		orders: 0,
 		subscriptions: 0,
-		cards: 0,
 		plan: '',
 		card: null,
 	} );
@@ -240,6 +239,14 @@ export default function MoveSubscriptionFlow( {
 				onInputValueChange={ setSearchDebounced }
 				popupWidth="anchor"
 			/>
+			<div role="status">
+				{ checking && (
+					<Stack className="newspack-subscribers__email-check" direction="row" gap="sm" align="center">
+						<Spinner />
+						<span className="newspack-subscribers__muted">{ __( 'Checking this account…', 'newspack-plugin' ) }</span>
+					</Stack>
+				) }
+			</div>
 			<Notice.List className="newspack-subscribers__account-dialog-notices">
 				{ emptyWarning && (
 					<Notice.Root intent="warning">

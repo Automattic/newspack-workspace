@@ -11,7 +11,9 @@
  * @package Newspack\Tests
  */
 
+use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Settings;
+use Newspack\Guest_Contributor_Role;
 use Newspack\Subscribers_Accounts;
 
 /**
@@ -443,8 +445,35 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A payment link is emailed to the unpaid renewal order's billing email, so
+	 * that order follows the new email. A paid order keeps the one it was placed with.
+	 */
+	public function test_change_email_updates_unpaid_renewals_only() {
+		$subscriber   = $this->reader( 'lapsed@example.test' );
+		$subscription = $this->subscription( $subscriber, [ 'status' => 'on-hold' ] );
+		$renewal      = static fn( $status ) => new \WC_Order(
+			[
+				'customer_id'   => $subscriber,
+				'status'        => $status,
+				'total'         => 9,
+				'billing_email' => 'lapsed@example.test',
+			]
+		);
+		$unpaid       = $renewal( 'failed' );
+		$paid         = $renewal( 'completed' );
+		$subscription->data['related_orders']['renewal'] = [ $unpaid, $paid ];
+
+		$response = $this->call( 'POST', "/subscribers/$subscriber/email", [ 'email' => 'current@example.test' ] );
+
+		$this->assertSame( 200, $response->get_status(), wp_json_encode( $response->get_data() ) );
+		$this->assertSame( 'current@example.test', $unpaid->get_billing_email() );
+		$this->assertSame( 'lapsed@example.test', $paid->get_billing_email() );
+	}
+
+	/**
 	 * Nothing is deleted unless the admin confirmed that very account, and the
-	 * account is still empty: not staff, no orders, no subscriptions, no cards.
+	 * account is still empty: not staff, no orders, no subscriptions or group
+	 * membership, no posts and no co-author credit.
 	 *
 	 * @dataProvider provide_accounts_that_must_not_be_deleted
 	 *
@@ -538,17 +567,73 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 				},
 				'newspack_subscribers_account_not_empty',
 			],
+			// Co-Authors Plus credits live in a taxonomy, so no post names this reader as its author.
+			'enabled as a co-author'    => [
+				static function ( $test ) {
+					$coauthor = $test->factory()->user->create(
+						[
+							'role'       => 'subscriber',
+							'user_email' => 'new@example.test',
+						]
+					);
+					get_userdata( $coauthor )->add_cap( Guest_Contributor_Role::ASSIGNABLE_TO_POSTS_CAPABILITY_NAME );
+					return [ $coauthor, $coauthor ];
+				},
+				'newspack_subscribers_account_not_empty',
+			],
+			'is a group member'         => [
+				static function ( $test ) {
+					$member = $test->factory()->user->create(
+						[
+							'role'       => 'subscriber',
+							'user_email' => 'new@example.test',
+						]
+					);
+					add_user_meta( $member, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, 55 );
+					return [ $member, $member ];
+				},
+				'newspack_subscribers_account_not_empty',
+			],
+			// In the order store only: WooCommerce Subscriptions caches each customer's
+			// list, and a subscription imported straight into the database isn't on it.
+			'has an uncached plan'      => [
+				static function ( $test ) {
+					global $orders_database;
+					$imported          = $test->factory()->user->create(
+						[
+							'role'       => 'subscriber',
+							'user_email' => 'new@example.test',
+						]
+					);
+					$orders_database[] = new \WC_Subscription(
+						[
+							'id'          => 901,
+							'customer_id' => $imported,
+							'status'      => 'active',
+						]
+					);
+					return [ $imported, $imported ];
+				},
+				'newspack_subscribers_account_not_empty',
+			],
 		];
 	}
 
 	/**
-	 * A move changes the customer and the billing email. The previous reader
-	 * keeps the subscription's history but no longer holds it.
+	 * A move changes the customer, and the billing email and name that receipts
+	 * are sent and addressed to. The previous reader keeps the subscription's
+	 * history but no longer holds it.
 	 */
-	public function test_move_subscription_changes_customer_and_billing_email() {
+	public function test_move_subscription_changes_customer_and_billing_contact() {
 		$from         = $this->reader( 'old@example.test' );
-		$to           = $this->reader( 'other@example.test' );
-		$subscription = $this->subscription( $from );
+		$to           = $this->reader(
+			'other@example.test',
+			[
+				'first_name' => 'Robin',
+				'last_name'  => 'Reader',
+			]
+		);
+		$subscription = $this->subscription( $from, [ 'billing_first_name' => 'Casey' ] );
 
 		$response = $this->call(
 			'POST',
@@ -562,6 +647,8 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 		$this->assertSame( 200, $response->get_status(), wp_json_encode( $response->get_data() ) );
 		$this->assertSame( $to, $subscription->get_customer_id() );
 		$this->assertSame( 'other@example.test', $subscription->get_billing_email() );
+		$this->assertSame( 'Robin', $subscription->get_billing_first_name() );
+		$this->assertSame( 'Reader', $subscription->get_billing_last_name() );
 	}
 
 	/**
@@ -590,6 +677,38 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( $code, $response->get_data()['code'] );
+		$this->assertSame( $from, $subscription->get_customer_id() );
+	}
+
+	/**
+	 * While WooCommerce Memberships runs, access comes from a membership that has
+	 * its own owner and would stay with the previous reader, so the move is refused.
+	 */
+	public function test_move_subscription_refuses_when_a_membership_depends_on_it() {
+		$from         = $this->reader( 'member@example.test' );
+		$to           = $this->reader( 'other@example.test' );
+		$subscription = $this->subscription( $from );
+		$membership   = $this->factory()->post->create(
+			[
+				'post_type'   => 'wc_user_membership',
+				'post_author' => $from,
+			]
+		);
+		update_post_meta( $membership, '_subscription_id', $subscription->get_id() );
+		$this->assertTrue( Subscribers_Accounts::is_movable( $subscription ), 'A membership left behind by an inactive plugin does not count.' );
+
+		register_post_type( 'wc_user_membership' );
+		$response = $this->call(
+			'POST',
+			'/subscriptions/' . $subscription->get_id() . '/move',
+			[
+				'customer_id' => $from,
+				'to_user_id'  => $to,
+			]
+		);
+		unregister_post_type( 'wc_user_membership' );
+
+		$this->assertSame( 'newspack_subscribers_move_membership', $response->get_data()['code'] );
 		$this->assertSame( $from, $subscription->get_customer_id() );
 	}
 

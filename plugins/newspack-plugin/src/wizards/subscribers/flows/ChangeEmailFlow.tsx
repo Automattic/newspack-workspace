@@ -17,7 +17,7 @@
  * A check that runs on its own never commits: only the admin pressing Change
  * Email does.
  *
- * Opened from an empty account's "Possible duplicate" row, the flow is a merge:
+ * Opened from the notice on an empty account's profile, the flow is a merge:
  * there is no field, it starts at the check, and the account on screen is the
  * one deleted.
  *
@@ -92,6 +92,8 @@ export default function ChangeEmailFlow( {
 	const newEmail = email.trim();
 	const isValid = EMAIL_PATTERN.test( newEmail );
 	const showsField = ! isMerge || unusedOnOpen;
+	// Once the field shows, the email can be one that another empty account holds.
+	const mergesThisAccount = isMerge && ! unusedOnOpen;
 
 	function change( value: string, replaceUserId: number ) {
 		setBusy( true );
@@ -109,17 +111,25 @@ export default function ChangeEmailFlow( {
 			)
 			.catch( e => {
 				// The server's message is written for a publisher; show it as-is.
-				setError( ( e as ApiError )?.message || __( 'The email couldn’t be changed. Try again.', 'newspack-plugin' ) );
+				const message = ( e as ApiError )?.message || __( 'The email couldn’t be changed. Try again.', 'newspack-plugin' );
 				setBusy( false );
+				// A conflict means the account changed since the check, so what the
+				// dialog offers is out of date.
+				if ( 409 === ( e as ApiError )?.data?.status ) {
+					runCheck( value, { reason: message } );
+				} else {
+					setError( message );
+				}
 			} );
 	}
 
-	const runCheck = ( value: string, commitIfUnused = false ) => {
+	// `reason` is why the check runs again, and stays on screen with the new result.
+	function runCheck( value: string, { commitIfUnused = false, reason = '' } = {} ) {
 		clearTimeout( pendingCheck.current );
 		const request = ++latestCheck.current;
 		setChecking( true );
 		setCheckFailed( false );
-		setError( '' );
+		setError( reason );
 		actions
 			.checkEmail( reader.id, value )
 			.then( result => {
@@ -142,9 +152,10 @@ export default function ChangeEmailFlow( {
 				}
 				setChecking( false );
 				setCheckFailed( true );
+				setCheck( null );
 				setError( ( e as ApiError )?.message || __( 'The email couldn’t be checked. Try again.', 'newspack-plugin' ) );
 			} );
-	};
+	}
 
 	useEffect( () => {
 		const opening = ! opened.current;
@@ -188,6 +199,7 @@ export default function ChangeEmailFlow( {
 				<AccountDialog title={ title } step="checking" notices={ errorNotice } footer={ cancel }>
 					<Stack justify="center">
 						<Spinner />
+						<VisuallyHidden role="status">{ __( 'Checking for an account that uses this email…', 'newspack-plugin' ) }</VisuallyHidden>
 					</Stack>
 				</AccountDialog>
 			);
@@ -229,7 +241,7 @@ export default function ChangeEmailFlow( {
 			<AccountCard
 				{ ...heading }
 				account={ check.reader }
-				isCurrent={ ! isMerge }
+				isCurrent={ ! mergesThisAccount }
 				rows={ [
 					...( showsNewEmail
 						? [ { term: __( 'Sign-in email', 'newspack-plugin' ), value: <EmailChange from={ reader.email } to={ newEmail } /> } ]
@@ -245,8 +257,8 @@ export default function ChangeEmailFlow( {
 			key="change-submit"
 			size="compact"
 			loading={ busy }
-			disabled={ busy || ! isValid || ( ! check && ! checkFailed ) || ( !! check && 'unused' !== check.state ) }
-			onClick={ () => ( check ? change( newEmail, 0 ) : runCheck( newEmail, true ) ) }
+			disabled={ busy || checking || ! isValid || ( ! check && ! checkFailed ) || ( !! check && 'unused' !== check.state ) }
+			onClick={ () => ( check ? change( newEmail, 0 ) : runCheck( newEmail, { commitIfUnused: true } ) ) }
 		>
 			{ __( 'Change Email', 'newspack-plugin' ) }
 		</Button>
@@ -278,7 +290,7 @@ export default function ChangeEmailFlow( {
 			newEmail,
 			reader.name
 		);
-		if ( isMerge ) {
+		if ( mergesThisAccount ) {
 			lead = plan
 				? sprintf(
 						// translators: 1: reader's name, 2: their plan, 3: an email.
@@ -309,7 +321,7 @@ export default function ChangeEmailFlow( {
 				key="merge-submit"
 				size="compact"
 				loading={ busy }
-				disabled={ busy || ! canMerge }
+				disabled={ busy || checking || ! canMerge }
 				aria-describedby={ canMerge ? undefined : refusalNoteId }
 				onClick={ () => change( newEmail, account.id ) }
 			>
@@ -324,7 +336,7 @@ export default function ChangeEmailFlow( {
 						<AccountCard
 							badge={ { text: __( 'Delete', 'newspack-plugin' ), intent: 'high' } }
 							account={ account }
-							isCurrent={ isMerge }
+							isCurrent={ mergesThisAccount }
 							rows={ [
 								{ term: __( 'Sign-in email', 'newspack-plugin' ), value: account.email },
 								{ term: __( 'On the account', 'newspack-plugin' ), value: accountContentsWithDate( account ) },
@@ -432,12 +444,9 @@ export default function ChangeEmailFlow( {
 				notices={ errorNotice }
 				footer={
 					'has-history' === check?.state && 1 !== ( check.movableSubscriptions || [] ).length ? (
-						<>
-							{ cancel }
-							<Button key="close" variant="outline" size="compact" onClick={ onClose }>
-								{ __( 'Close', 'newspack-plugin' ) }
-							</Button>
-						</>
+						<Button key="close" variant="outline" size="compact" onClick={ onClose }>
+							{ __( 'Close', 'newspack-plugin' ) }
+						</Button>
 					) : (
 						footer
 					)
@@ -456,13 +465,13 @@ export default function ChangeEmailFlow( {
 
 	const submit = ( event: FormEvent ) => {
 		event.preventDefault();
-		if ( busy || ! isValid ) {
+		if ( busy || ! isValid || ( checking && check ) ) {
 			return;
 		}
 		if ( 'unused' === check?.state ) {
 			change( newEmail, 0 );
 		} else if ( ! check ) {
-			runCheck( newEmail, checkFailed );
+			runCheck( newEmail, { commitIfUnused: checkFailed } );
 		}
 	};
 
