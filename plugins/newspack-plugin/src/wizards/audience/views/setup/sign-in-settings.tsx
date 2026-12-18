@@ -12,7 +12,10 @@ import {
 	__experimentalToggleGroupControl as ToggleGroupControl,
 	// eslint-disable-next-line @wordpress/no-unsafe-wp-apis
 	__experimentalToggleGroupControlOption as ToggleGroupControlOption,
+	// eslint-disable-next-line @wordpress/no-unsafe-wp-apis
+	__experimentalToggleGroupControlOptionIcon as ToggleGroupControlOptionIcon,
 } from '@wordpress/components';
+import { alignLeft, alignRight } from '@wordpress/icons';
 
 /**
  * Internal dependencies
@@ -102,8 +105,8 @@ export default function SignInSettings( { config, updateConfig, media }: SignInS
 								value={ config.sign_in_image_position === 'left' ? 'left' : 'right' }
 								onChange={ value => updateConfig( 'sign_in_image_position', value ) }
 							>
-								<ToggleGroupControlOption value="left" label={ __( 'Left', 'newspack-plugin' ) } />
-								<ToggleGroupControlOption value="right" label={ __( 'Right', 'newspack-plugin' ) } />
+								<ToggleGroupControlOptionIcon value="left" icon={ alignLeft } label={ __( 'Left', 'newspack-plugin' ) } />
+								<ToggleGroupControlOptionIcon value="right" icon={ alignRight } label={ __( 'Right', 'newspack-plugin' ) } />
 							</ToggleGroupControl>
 						) }
 					</>
