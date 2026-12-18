@@ -23,7 +23,7 @@
 				<!-- /wp:newspack/overlay-menu-panel --></div>
 			<!-- /wp:newspack/overlay-menu -->
 
-			<!-- wp:site-logo {"width":256} /-->
+			<!-- wp:<?php echo esc_attr( \Newspack_Block_Theme\Site_Logo::block_name() ); ?> {"width":256} /-->
 
 			<!-- wp:navigation {"className":"primary-navigation","layout":{"type":"flex","setCascadingProperties":true,"justifyContent":"left","orientation":"horizontal","flexWrap":"wrap"},"style":{"typography":{"textTransform":"uppercase"}}} /-->
 		</div>

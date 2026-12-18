@@ -21,7 +21,7 @@
 
 		<!-- wp:column {"verticalAlignment":"center"} -->
 		<div class="wp-block-column is-vertically-aligned-center">
-			<!-- wp:site-logo {"width":256,"align":"center"} /-->
+			<!-- wp:<?php echo esc_attr( \Newspack_Block_Theme\Site_Logo::block_name() ); ?> {"width":256,"align":"center"} /-->
 		</div>
 		<!-- /wp:column -->
 

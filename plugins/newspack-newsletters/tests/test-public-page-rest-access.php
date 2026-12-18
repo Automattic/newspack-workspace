@@ -64,16 +64,18 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	 *
 	 * @param string $title     Post title, which for a newsletter is its subject line.
 	 * @param bool   $is_public Whether the newsletter has a public page.
+	 * @param int    $author_id Author id, 0 for none.
 	 *
 	 * @return int Newsletter post ID.
 	 */
-	private function make_newsletter( $title, $is_public ) {
+	private function make_newsletter( $title, $is_public, $author_id = 0 ) {
 		$post_id = self::factory()->post->create(
 			[
 				'post_type'    => \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
 				'post_status'  => 'publish',
 				'post_title'   => $title,
 				'post_content' => $title . ' Body',
+				'post_author'  => $author_id,
 			]
 		);
 		if ( $is_public ) {
@@ -292,7 +294,7 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	 * The filter runs last, so this is what it sees whenever another filter has added a
 	 * clause first.
 	 */
-	public function test_an_existing_meta_query_is_kept_and_narrowed() {
+	public function test_an_existing_meta_query_is_kept_and_the_query_is_marked() {
 		wp_set_current_user( 0 );
 
 		$incoming = [
@@ -312,9 +314,16 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 			new WP_REST_Request( 'GET', '/wp/v2/' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT )
 		);
 
-		$this->assertSame( 'AND', $args['meta_query']['relation'], 'The flag is required on top of what was asked for.' );
-		$this->assertSame( $incoming, $args['meta_query'][0], 'The incoming clause is nested whole, so its own relation survives.' );
-		$this->assertSame( 'is_public', $args['meta_query'][1]['key'] );
+		$this->assertSame(
+			$incoming,
+			$args['meta_query'],
+			'The request keeps its own meta query: the gate clause is SQL, because it has to name post_author.'
+		);
+		$this->assertSame(
+			\Newspack\Newsletters\Public_Page_Access::MARKER_NEWSLETTER_ROWS,
+			$args[ \Newspack\Newsletters\Public_Page_Access::QUERY_MARKER_KEY ],
+			'The query is marked, so `filter_marked_queries()` adds the clause in `posts_where`.'
+		);
 	}
 
 	/**
@@ -411,11 +420,23 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	/**
 	 * Roles that can edit newsletters, down to the lowest the editor serves.
 	 */
-	public function editor_provider() {
+	public function reads_every_newsletter_provider() {
+		return [
+			'editor'        => [ 'editor' ],
+			'administrator' => [ 'administrator' ],
+		];
+	}
+
+	/**
+	 * Roles that can author a newsletter but cannot read everyone else's.
+	 *
+	 * @return array[]
+	 */
+	public function below_the_bar_provider() {
 		return [
 			'contributor' => [ 'contributor' ],
 			'author'      => [ 'author' ],
-			'editor'      => [ 'editor' ],
+			'subscriber'  => [ 'subscriber' ],
 		];
 	}
 
@@ -424,10 +445,10 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	 * loads and saves this post type over REST, so a gate that reached authenticated
 	 * reads would break authoring to close a public read.
 	 *
-	 * @dataProvider editor_provider
+	 * @dataProvider reads_every_newsletter_provider
 	 * @param string $role Role.
 	 */
-	public function test_users_who_can_edit_newsletters_read_every_newsletter( $role ) {
+	public function test_users_who_can_edit_others_newsletters_read_every_newsletter( $role ) {
 		wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
 
 		$response = rest_do_request( new WP_REST_Request( 'GET', $this->item_route( $this->gated_id ) ) );
@@ -577,10 +598,10 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	/**
 	 * Users who can edit newsletters read their comments on every route.
 	 *
-	 * @dataProvider editor_provider
+	 * @dataProvider reads_every_newsletter_provider
 	 * @param string $role Role that can edit newsletters.
 	 */
-	public function test_users_who_can_edit_newsletters_read_every_comment( $role ) {
+	public function test_users_who_can_edit_others_newsletters_read_every_comment( $role ) {
 		$comment_id = $this->make_comment( $this->gated_id, 'Gated comment' );
 		wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
 
@@ -671,10 +692,10 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	/**
 	 * Anyone who can edit newsletters still sees every comment in the feed.
 	 *
-	 * @dataProvider editor_provider
+	 * @dataProvider reads_every_newsletter_provider
 	 * @param string $role Role.
 	 */
-	public function test_users_who_can_edit_newsletters_see_every_comment_in_the_feed( $role ) {
+	public function test_users_who_can_edit_others_newsletters_see_every_comment_in_the_feed( $role ) {
 		$this->make_comment( $this->gated_id, 'Gated comment' );
 		wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
 
@@ -858,13 +879,13 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		$access = \Newspack\Newsletters\Public_Page_Access::class;
 		$base   = [ 'post_type' => [ \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT, 'post' ] ];
 		$reads  = [
-			$access::MARKER_NEWSLETTER_ROWS => static function () use ( $base ) {
+			$access::MARKER_NEWSLETTER_ROWS_PUBLIC_ONLY => static function () use ( $base ) {
 				return apply_filters( 'newspack_blocks_build_articles_query', $base, [], 'newspack-blocks/homepage-articles' );
 			},
-			$access::MARKER_ATTACHMENTS     => static function () use ( $access ) {
+			$access::MARKER_ATTACHMENTS                 => static function () use ( $access ) {
 				return $access::restrict_attachment_collection_reads( [], null );
 			},
-			'search'                        => static function () use ( $access, $base ) {
+			'search'                                    => static function () use ( $access, $base ) {
 				return $access::restrict_search_reads( $base, null );
 			},
 		];
@@ -881,7 +902,7 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Run a posts block's query, as newspack-blocks builds it, over newsletters and posts.
+	 * Run a posts block's query, as newspack-content-blocks builds it, over newsletters and posts.
 	 *
 	 * @return int[] IDs the query returns.
 	 */
@@ -971,5 +992,459 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 			$wpdb->num_queries,
 			'comment-queries caching is not live here, so the cache assertions in this test prove nothing'
 		);
+	}
+
+	/**
+	 * Opens comments on a post, which `make_newsletter()` leaves at the site default.
+	 *
+	 * @param int $post_id Post ID.
+	 */
+	private function open_comments( $post_id ) {
+		wp_update_post(
+			[
+				'ID'             => $post_id,
+				'comment_status' => 'open',
+			]
+		);
+		$this->assertTrue(
+			comments_open( $post_id ) || ! current_user_can( 'edit_posts' ),
+			'the fixture should start with comments open'
+		);
+	}
+
+	/**
+	 * A reader cannot create a comment on a newsletter with no public page, through
+	 * either of the two doors that make one.
+	 */
+	public function test_a_reader_cannot_comment_on_a_gated_newsletter() {
+		$gated = $this->make_newsletter( 'Embargoed merger talks', false );
+		$this->open_comments( $gated );
+
+		$subscriber = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		wp_set_current_user( $subscriber );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/comments' );
+		$request->set_param( 'post', $gated );
+		$request->set_param( 'content', 'Is this true?' );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 403, $response->get_status(), 'the REST route should refuse' );
+		$this->assertSame( 'rest_comment_closed', $response->as_error()->get_error_code() );
+		$this->assertStringNotContainsString(
+			'embargoed-merger-talks',
+			(string) wp_json_encode( $response->get_data() ),
+			'the refusal must not carry the slug, which is the subject line'
+		);
+
+		// The form door, which `wp-comments-post.php` runs and no REST gate covers.
+		$submitted = wp_handle_comment_submission(
+			[
+				'comment_post_ID' => $gated,
+				'comment'         => 'Is this true?',
+			]
+		);
+		$this->assertWPError( $submitted, 'the form door should refuse too' );
+		$this->assertSame( 'comment_closed', $submitted->get_error_code() );
+
+		$this->assertSame(
+			0,
+			(int) get_comments(
+				[
+					'post_id' => $gated,
+					'count'   => true,
+				]
+			),
+			'neither door should have left a comment behind'
+		);
+	}
+
+	/**
+	 * A public newsletter still takes comments.
+	 */
+	public function test_a_public_newsletter_still_takes_comments() {
+		$public = $this->make_newsletter( 'Public weekly roundup', true );
+		$this->open_comments( $public );
+
+		$subscriber = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		wp_set_current_user( $subscriber );
+
+		$this->assertTrue( comments_open( $public ), 'comments should stay open on a public newsletter' );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/comments' );
+		$request->set_param( 'post', $public );
+		$request->set_param( 'content', 'Good issue.' );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 201, $response->get_status(), 'the gate should leave a public newsletter alone' );
+	}
+
+	/**
+	 * Whoever can read every newsletter keeps comments open on a gated one, so an editor
+	 * can still moderate and reply.
+	 */
+	public function test_an_editor_can_still_comment_on_a_gated_newsletter() {
+		$gated = $this->make_newsletter( 'Embargoed merger talks', false );
+		$this->open_comments( $gated );
+
+		$editor = self::factory()->user->create( [ 'role' => 'editor' ] );
+		wp_set_current_user( $editor );
+
+		$this->assertTrue( comments_open( $gated ), 'an editor should still see comments as open' );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/comments' );
+		$request->set_param( 'post', $gated );
+		$request->set_param( 'content', 'Noting the embargo date.' );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 201, $response->get_status(), 'an editor should still be able to comment' );
+	}
+
+	/**
+	 * An attachment of a gated newsletter takes no comments either: its own permalink is
+	 * built from the parent's, so a comment on it would carry the newsletter's slug.
+	 */
+	public function test_an_attachment_of_a_gated_newsletter_takes_no_comments() {
+		$gated      = $this->make_newsletter( 'Embargoed merger talks', false );
+		$attachment = self::factory()->attachment->create(
+			[
+				'post_parent'    => $gated,
+				'post_title'     => 'Embargo chart',
+				'comment_status' => 'open',
+			]
+		);
+
+		$subscriber = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		wp_set_current_user( $subscriber );
+
+		$this->assertFalse( comments_open( $attachment ), 'the attachment should take no comments' );
+
+		$submitted = wp_handle_comment_submission(
+			[
+				'comment_post_ID' => $attachment,
+				'comment'         => 'Which quarter is this?',
+			]
+		);
+		$this->assertWPError( $submitted, 'the attachment door should refuse' );
+	}
+
+	/**
+	 * The gate leaves every other post type alone.
+	 */
+	public function test_an_ordinary_post_still_takes_comments() {
+		$post = self::factory()->post->create(
+			[
+				'post_status'    => 'publish',
+				'post_title'     => 'An ordinary article',
+				'comment_status' => 'open',
+			]
+		);
+
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
+
+		$this->assertTrue( comments_open( $post ), 'an ordinary post should be untouched' );
+	}
+
+	/**
+	 * An author reads their own newsletter with no public page, and no one else's.
+	 *
+	 * This is the half of core's `read_post` check that the capability alone cannot
+	 * express: authorship.
+	 */
+	public function test_an_author_reads_their_own_gated_newsletter() {
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$mine      = $this->make_newsletter( 'My embargoed draft', false, $author_id );
+		$theirs    = $this->make_newsletter( 'Someone elses embargo', false );
+
+		wp_set_current_user( $author_id );
+
+		$this->assertSame(
+			200,
+			rest_do_request( new WP_REST_Request( 'GET', $this->item_route( $mine ) ) )->get_status(),
+			'an author should read their own gated newsletter'
+		);
+		$this->assertSame(
+			403,
+			rest_do_request( new WP_REST_Request( 'GET', $this->item_route( $theirs ) ) )->get_status(),
+			'and should still be refused someone elses'
+		);
+	}
+
+	/**
+	 * An author sees media on their own gated newsletter, and comments on it.
+	 *
+	 * The author exception runs in two more places: `public_attachments_sql()`, which
+	 * admits media whose parent is the author's own newsletter, and the comment gate,
+	 * which leaves comments open on it. Removing the exception from either one leaves this
+	 * test red, which is what the rest of the suite did not ask of them.
+	 */
+	public function test_an_author_sees_their_own_gated_media_and_may_comment() {
+		$author_id   = self::factory()->user->create( [ 'role' => 'author' ] );
+		$mine        = $this->make_newsletter( 'My embargoed draft', false, $author_id );
+		$theirs      = $this->make_newsletter( 'Someone elses embargo', false );
+		$my_media    = $this->make_attachment( $mine, 'Chart of my own' );
+		$their_media = $this->make_attachment( $theirs, 'Chart of theirs' );
+
+		$this->open_comments( $mine );
+
+		wp_set_current_user( $author_id );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/media' ) );
+		$this->assertSame( 200, $response->get_status() );
+
+		$listed = wp_list_pluck( $response->get_data(), 'id' );
+		$this->assertContains( $my_media, $listed, 'an author should see media on their own gated newsletter' );
+		$this->assertNotContains( $their_media, $listed, 'and should not see media on someone elses' );
+
+		$this->assertTrue( comments_open( $mine ), 'comments should stay open for the author' );
+
+		$submitted = wp_handle_comment_submission(
+			[
+				'comment_post_ID' => $mine,
+				'comment'         => 'Noting this for the next draft.',
+			]
+		);
+		$this->assertNotWPError( $submitted, 'the author should be able to comment on their own newsletter' );
+	}
+
+	/**
+	 * Someone allowed to edit a gated newsletter reads it, whoever `post_author` names.
+	 *
+	 * Co-Authors Plus records a co-author outside `post_author`, so a co-author below
+	 * `edit_others_posts` passes neither the capability nor the authorship test, and was
+	 * refused a newsletter they are allowed to edit. The filter here stands in for the
+	 * plugin, which keeps it out of this suite.
+	 */
+	public function test_a_user_who_may_edit_a_gated_newsletter_reads_it() {
+		$co_author = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		$theirs    = $this->make_newsletter( 'Someone elses embargo', false );
+		$other     = $this->make_newsletter( 'A second embargo', false );
+
+		add_filter(
+			'map_meta_cap',
+			static function ( $caps, $cap, $user_id, $args ) use ( $co_author, $theirs ) {
+				if ( 'edit_post' === $cap && (int) $user_id === $co_author && (int) ( $args[0] ?? 0 ) === $theirs ) {
+					return [ 'exist' ];
+				}
+				return $caps;
+			},
+			10,
+			4
+		);
+
+		wp_set_current_user( $co_author );
+
+		$this->assertSame(
+			200,
+			rest_do_request( new WP_REST_Request( 'GET', $this->item_route( $theirs ) ) )->get_status(),
+			'a co-author should read the newsletter they may edit'
+		);
+		$this->assertSame(
+			403,
+			rest_do_request( new WP_REST_Request( 'GET', $this->item_route( $other ) ) )->get_status(),
+			'and should still be refused one they may not edit'
+		);
+	}
+
+	/**
+	 * The collection gives an author the public newsletters plus their own gated ones, and
+	 * leaves everyone elses out.
+	 */
+	public function test_the_collection_gives_an_author_only_their_own_gated_newsletters() {
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$mine      = $this->make_newsletter( 'My embargoed draft', false, $author_id );
+		$theirs    = $this->make_newsletter( 'Someone elses embargo', false );
+		$public_id = $this->make_newsletter( 'Public weekly roundup', true );
+
+		wp_set_current_user( $author_id );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) );
+		$this->assertSame( 200, $response->get_status() );
+
+		$ids = wp_list_pluck( (array) $response->get_data(), 'id' );
+
+		$this->assertContains( $mine, $ids, 'their own gated newsletter should come back' );
+		$this->assertContains( $public_id, $ids, 'and so should a public one' );
+		$this->assertNotContains( $theirs, $ids, 'someone elses gated newsletter should not' );
+
+		// The count has to match the rows, or paging and `X-WP-Total` disagree with the body.
+		$this->assertSame(
+			count( $ids ),
+			(int) $response->get_headers()['X-WP-Total'],
+			'the total should count the same rows the body carries'
+		);
+	}
+
+	/**
+	 * An author reads the comments on their own gated newsletter, through the route and the
+	 * collection alike.
+	 */
+	public function test_an_author_reads_comments_on_their_own_gated_newsletter() {
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$mine      = $this->make_newsletter( 'My embargoed draft', false, $author_id );
+		$theirs    = $this->make_newsletter( 'Someone elses embargo', false );
+
+		$on_mine   = self::factory()->comment->create(
+			[
+				'comment_post_ID' => $mine,
+				'comment_content' => 'Comment on mine',
+			]
+		);
+		$on_theirs = self::factory()->comment->create(
+			[
+				'comment_post_ID' => $theirs,
+				'comment_content' => 'Comment on theirs',
+			]
+		);
+
+		wp_set_current_user( $author_id );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/comments' );
+		$request->set_param( 'post', $mine );
+		$this->assertSame(
+			200,
+			rest_do_request( $request )->get_status(),
+			'an author should read comments on their own gated newsletter'
+		);
+
+		$refused = new WP_REST_Request( 'GET', '/wp/v2/comments' );
+		$refused->set_param( 'post', $theirs );
+		$this->assertSame(
+			403,
+			rest_do_request( $refused )->get_status(),
+			'and should still be refused comments on someone elses'
+		);
+
+		// The unscoped collection: theirs is filtered out, mine stays.
+		$all      = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+		$comments = wp_list_pluck( (array) $all->get_data(), 'id' );
+		$this->assertContains( $on_mine, $comments, 'their own newsletters comment should be listed' );
+		$this->assertNotContains( $on_theirs, $comments, 'someone elses should not' );
+	}
+
+	/**
+	 * Everyone below the bar is refused a newsletter they did not write.
+	 *
+	 * @dataProvider below_the_bar_provider
+	 *
+	 * @param string $role Role to test.
+	 */
+	public function test_roles_below_the_bar_are_refused_someone_elses_gated_newsletter( $role ) {
+		$user = self::factory()->user->create( [ 'role' => $role ] );
+		wp_set_current_user( $user );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', $this->item_route( $this->gated_id ) ) );
+
+		$this->assertSame( 403, $response->get_status(), 'the item route should refuse' );
+
+		$body = (string) wp_json_encode( $response->get_data() );
+		$this->assertStringNotContainsString( 'Gated', $body, 'the refusal must not carry the subject line' );
+	}
+
+
+	/**
+	 * A logged-out request owns nothing, including a newsletter whose `post_author` is 0.
+	 *
+	 * The author comparison in the clauses has to use a value no row can carry. Comparing
+	 * against a plain 0 would make an unattributed newsletter read as the requester's own
+	 * and hand it to everyone.
+	 */
+	public function test_a_logged_out_request_owns_no_unattributed_newsletter() {
+		$orphan = $this->make_newsletter( 'Unattributed embargo', false, 0 );
+		$this->assertSame( 0, (int) get_post_field( 'post_author', $orphan ), 'the fixture should have no author' );
+
+		wp_set_current_user( 0 );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) );
+		$ids      = wp_list_pluck( (array) $response->get_data(), 'id' );
+
+		$this->assertNotContains( $orphan, $ids, 'an unattributed gated newsletter must stay out of the collection' );
+	}
+
+	/**
+	 * An author's own comment read does not prime the shared cache for everyone else.
+	 *
+	 * The comment query's cache key is an md5 of the registered query vars, and no SQL
+	 * enters it, so the gate partitions by `cache_domain`. The clause names the current
+	 * user, which makes the author a second axis that the domain has to carry.
+	 */
+	public function test_an_authors_read_does_not_prime_the_cache_for_everyone_else() {
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$mine      = $this->make_newsletter( 'My embargoed draft', false, $author_id );
+
+		$this->make_comment( $mine, 'Comment on my own newsletter' );
+		$this->make_comment( $this->public_id, 'Public comment' );
+
+		$this->assert_comment_query_cache_is_live();
+
+		wp_set_current_user( $author_id );
+		$primed = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+		$this->assertSame(
+			'2',
+			(string) $primed->get_headers()['X-WP-Total'],
+			'the author should see their own newsletters comment and the public one'
+		);
+
+		wp_set_current_user( 0 );
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+		$bodies   = array_map(
+			static function ( $comment ) {
+				return wp_strip_all_tags( $comment['content']['rendered'] );
+			},
+			$response->get_data()
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNotContains( 'Comment on my own newsletter', $bodies, 'the authors own newsletter must not reach a logged-out reader' );
+		$this->assertContains( 'Public comment', $bodies );
+		$this->assertSame( '1', (string) $response->get_headers()['X-WP-Total'] );
+	}
+
+	/**
+	 * The other direction: an anonymous read does not hide an author's own comments from
+	 * them on the next request.
+	 */
+	public function test_an_anonymous_read_does_not_prime_the_cache_for_an_author() {
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$mine      = $this->make_newsletter( 'My embargoed draft', false, $author_id );
+
+		$this->make_comment( $mine, 'Comment on my own newsletter' );
+		$this->make_comment( $this->public_id, 'Public comment' );
+
+		$this->assert_comment_query_cache_is_live();
+
+		wp_set_current_user( 0 );
+		rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+
+		wp_set_current_user( $author_id );
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+		$bodies   = array_map(
+			static function ( $comment ) {
+				return wp_strip_all_tags( $comment['content']['rendered'] );
+			},
+			$response->get_data()
+		);
+
+		$this->assertContains( 'Comment on my own newsletter', $bodies, 'the author should still get their own newsletters comment' );
+		$this->assertSame( '2', (string) $response->get_headers()['X-WP-Total'] );
+	}
+
+
+	/**
+	 * The posts blocks stay strictly public, so an author does not meet their own
+	 * newsletter with no public page on the front end.
+	 *
+	 * The blocks render for readers, so the gate there takes no author exception. This
+	 * also keeps the author id out of the homepage query's cache key.
+	 */
+	public function test_the_posts_blocks_do_not_give_an_author_their_own_gated_newsletter() {
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$mine      = $this->make_newsletter( 'My embargoed draft', false, $author_id );
+
+		wp_set_current_user( $author_id );
+
+		$ids = $this->block_article_ids();
+
+		$this->assertNotContains( $mine, $ids, 'a block should not carry the authors own gated newsletter' );
+		$this->assertContains( $this->public_id, $ids, 'a public newsletter should still be carried' );
 	}
 }

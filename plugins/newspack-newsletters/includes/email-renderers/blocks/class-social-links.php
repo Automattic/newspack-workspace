@@ -2,21 +2,17 @@
 /**
  * Newspack override of the WC email-editor core/social-links renderer.
  *
- * The package renders icons as `display: inline-table` pills concatenated with
- * no spacing — unlike the editor canvas, which spaces them with the block's gap.
- * The block's `spacing` attribute only affects the wrapper, never between icons,
- * so spacing must be injected into the rendered markup.
+ * The package renders icons as `display: inline-table` pills with a fixed 16px start
+ * margin on each one after the first. The block's `spacing` attribute only affects
+ * the wrapper, never the space between icons.
  *
  * This override defers to the package for the markup, then adjusts each icon pill:
- * a horizontal margin so the icons are spaced like the canvas, padding in px (the
+ * a horizontal margin on both sides, padding in px (the
  * package's `0.25em` resolves against a small font size), Newspack's style variants
  * (filled/circle, black/white), and black icons for a dark custom icon color.
  *
- * It also rewrites each icon's `width`/`height` to a bare integer. The package puts
- * a CSS length in those HTML presentational attributes (`width="24px"`), which is
- * invalid; browsers read the leading number, but Outlook discards the value and
- * falls back to the icon's intrinsic 96px. Found in the NPPD-1975 client review,
- * where Outlook Windows (classic) drew the icons at roughly four times their size.
+ * The package writes each icon's `width`/`height` as `24px`, which Outlook discards.
+ * Renderer_Controller::integer_dimension_attributes() fixes that for the whole email.
  *
  * @package Newspack
  */
@@ -35,15 +31,16 @@ defined( 'ABSPATH' ) || exit;
 class Social_Links extends Package_Social_Links {
 
 	/**
-	 * Horizontal margin applied to each side of an icon pill. 6px per side
-	 * yields a 12px gap between adjacent icons, matching the canvas block gap.
+	 * Horizontal margin applied to each side of an icon pill. The package's 16px start
+	 * margin overrides it on every icon after the first, so adjacent icons sit 22px
+	 * apart: that 16px plus the previous icon's 6px.
 	 */
 	const ICON_SIDE_MARGIN = '6px';
 
 	/**
-	 * Pattern matching each icon pill's style marker. The package ends each pill
-	 * style with `display:inline-table;float:none;` — a margin is appended to
-	 * this marker to space the icons. Whitespace-tolerant in case of formatting changes.
+	 * Pattern matching each icon pill's style marker, `display:inline-table;float:none;`.
+	 * Our margin goes right after it, ahead of the package's own start margin.
+	 * Whitespace-tolerant in case of formatting changes.
 	 *
 	 * Couples to package-internal markup; `test_social_links_icons_are_spaced`
 	 * pins it and fails loudly if the marker changes.
@@ -80,7 +77,6 @@ class Social_Links extends Package_Social_Links {
 		$parsed_block = self::apply_justification( $parsed_block );
 		$html         = parent::render_content( $block_content, $parsed_block, $rendering_context );
 		$html         = self::style_icons( $html, $parsed_block );
-		$html         = self::integer_icon_dimensions( $html );
 		return $this->space_icons( $html );
 	}
 
@@ -298,34 +294,7 @@ class Social_Links extends Package_Social_Links {
 	}
 
 	/**
-	 * Rewrite each icon's `width`/`height` attribute to a bare integer.
-	 *
-	 * HTML presentational attributes take a number of pixels, so the package's
-	 * `width="24px"` is invalid. Outlook's Word engine drops it and draws the icon
-	 * at its intrinsic size, which for the package's own PNGs is 96px. Runs on every
-	 * style, including the logos-only rows `style_icons()` leaves to the package.
-	 *
-	 * Only a px length is rewritten; a bare number or any other form is left alone.
-	 *
-	 * @param string $html Rendered social-links HTML.
-	 * @return string
-	 */
-	private static function integer_icon_dimensions( string $html ): string {
-		$processor = new \WP_HTML_Tag_Processor( $html );
-		while ( $processor->next_tag( 'IMG' ) ) {
-			foreach ( [ 'width', 'height' ] as $attribute ) {
-				$value = $processor->get_attribute( $attribute );
-				if ( ! is_string( $value ) || ! preg_match( '/^\s*(\d+(?:\.\d+)?)\s*px\s*$/i', $value, $matches ) ) {
-					continue;
-				}
-				$processor->set_attribute( $attribute, (string) (int) round( (float) $matches[1] ) );
-			}
-		}
-		return $processor->get_updated_html();
-	}
-
-	/**
-	 * Add a horizontal margin to each icon pill so icons are spaced like the editor.
+	 * Add ICON_SIDE_MARGIN to both sides of each icon pill.
 	 *
 	 * Returns HTML unchanged if the package marker is absent (no breakage).
 	 * Coalesces to input on PCRE error — a null return would violate the `: string`

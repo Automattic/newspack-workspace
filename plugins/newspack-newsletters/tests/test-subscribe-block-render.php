@@ -950,6 +950,29 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * On a block theme a palette color follows its preset variable, with the saved hex as the fallback.
+	 */
+	public function test_palette_button_color_falls_back_to_the_saved_hex() {
+		$this->use_theme( 'twentytwentyfive' );
+
+		$with_hex = $this->get_button_tag(
+			[
+				'backgroundColor'     => '#6c6c6c',
+				'backgroundColorName' => 'contrast',
+			]
+		);
+		$this->assertStringContainsString( 'background-color: var(--wp--preset--color--contrast, #6c6c6c);', $with_hex );
+
+		$without_hex = $this->get_button_tag(
+			[
+				'backgroundColor'     => 'var(--some-color)',
+				'backgroundColorName' => 'contrast',
+			]
+		);
+		$this->assertStringContainsString( 'background-color: var(--wp--preset--color--contrast);', $without_hex );
+	}
+
+	/**
 	 * Error codes a no-JS submit can redirect back with, and what the reader sees.
 	 *
 	 * @return array
