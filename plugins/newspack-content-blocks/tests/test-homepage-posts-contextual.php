@@ -1205,4 +1205,38 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 
 		$this->assertSame( [ $sticky, $second ], wp_list_pluck( $query->posts, 'ID' ) );
 	}
+	/**
+	 * On a single post, a default-order block in the post's content already
+	 * reads the stack in the sticky-first order a later block in the content,
+	 * or in a synced pattern it references, asks for, with no block template.
+	 */
+	public function test_post_content_blocks_share_the_sticky_first_order() {
+		$category_id = self::factory()->category->create();
+		$related     = $this->create_posts_in_category( 5, $category_id );
+		$sticky_id   = $related[4];
+		stick_post( $sticky_id );
+		$synced  = self::factory()->post->create(
+			[
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_content' => sprintf( '<!-- wp:%s {"contextualMode":true,"postsToShow":2,"stickyFirst":true} /-->', self::BLOCK_NAME ),
+			]
+		);
+		$current = self::factory()->post->create(
+			[
+				'post_category' => [ $category_id ],
+				'post_date'     => '2026-02-01 00:00:00',
+				'post_content'  => sprintf( '<!-- wp:%1$s {"contextualMode":true,"postsToShow":1} /--><!-- wp:block {"ref":%2$d} /-->', self::BLOCK_NAME, $synced ),
+			]
+		);
+		$this->go_to( get_permalink( $current ) );
+		the_post();
+
+		$lead = self::rendered_ids( Newspack_Content_Blocks\Homepage_Articles\render( self::render_attributes( self::contextual_attributes( [ 'postsToShow' => 1 ] ) ) ) );
+		$rest = self::rendered_ids( Newspack_Content_Blocks\Homepage_Articles\render( self::render_attributes( self::contextual_attributes( [ 'postsToShow' => 2, 'stickyFirst' => true ] ) ) ) );
+		unstick_post( $sticky_id );
+
+		$this->assertSame( [ $sticky_id ], $lead );
+		$this->assertSame( [ $related[0], $related[1] ], $rest );
+	}
 }

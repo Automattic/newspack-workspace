@@ -85,6 +85,14 @@ class Contextual_Query {
 	private static array $template_blocks_cache = [];
 
 	/**
+	 * Contextual blocks in the content of single posts, keyed by post ID and a
+	 * hash of the content.
+	 *
+	 * @var array<string, array[]>
+	 */
+	private static array $content_blocks_cache = [];
+
+	/**
 	 * Add hooks.
 	 */
 	public static function init(): void {
@@ -757,12 +765,13 @@ class Contextual_Query {
 	 *
 	 * Deduplicating contextual blocks split one sequence of posts by offset, so
 	 * they must all read it in the same order. When any of them puts sticky
-	 * posts first, they all do: the sticky posts then lead the stack, in the
-	 * block that asked for them when it comes first, and no block repeats or
-	 * skips a post. A block that allows duplicates keeps its own order.
+	 * posts first, they all do: sticky posts then lead the stack, whichever
+	 * block asked for them, and no block repeats or skips a post. A block that
+	 * allows duplicates keeps its own order.
 	 *
 	 * @param array      $attributes Block attributes.
-	 * @param array|null $blocks     Contextual blocks of the template; defaults to the current one.
+	 * @param array|null $blocks     Contextual blocks of the stack; defaults to those of the
+	 *                               current template and, on a single post, its content.
 	 * @return array
 	 */
 	public static function with_stack_order( array $attributes, ?array $blocks = null ): array {
@@ -770,7 +779,7 @@ class Contextual_Query {
 			return $attributes;
 		}
 		$sticky_first = self::$rendered_sticky_first;
-		foreach ( $blocks ?? self::get_template_blocks() as $block ) {
+		foreach ( $blocks ?? array_merge( self::get_template_blocks(), self::get_content_blocks() ) as $block ) {
 			$sticky_first = $sticky_first || ( $block['deduplicate'] && ! empty( $block['attributes']['stickyFirst'] ) );
 		}
 		if ( $sticky_first ) {
@@ -817,6 +826,7 @@ class Contextual_Query {
 		self::$rendered_count        = 0;
 		self::$rendered_sticky_first = false;
 		self::$template_blocks_cache = [];
+		self::$content_blocks_cache  = [];
 		self::$no_results_shown      = false;
 	}
 
@@ -828,6 +838,28 @@ class Contextual_Query {
 	 */
 	public static function get_template_blocks(): array {
 		return self::scan_current_template()['blocks'];
+	}
+
+	/**
+	 * Contextual Content Loop blocks in the content of the post a singular view
+	 * shows, including those in the synced patterns it references, in document order.
+	 *
+	 * @return array[] See self::get_template_blocks().
+	 */
+	public static function get_content_blocks(): array {
+		if ( ! is_singular() ) {
+			return [];
+		}
+		$post = get_queried_object();
+		if ( ! $post instanceof \WP_Post || ! has_blocks( $post->post_content ) ) {
+			return [];
+		}
+		$key = $post->ID . ':' . md5( $post->post_content );
+		if ( ! isset( self::$content_blocks_cache[ $key ] ) ) {
+			$block_name                         = apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' );
+			self::$content_blocks_cache[ $key ] = self::scan_blocks( parse_blocks( $post->post_content ), $block_name )['blocks'];
+		}
+		return self::$content_blocks_cache[ $key ];
 	}
 
 	/**
