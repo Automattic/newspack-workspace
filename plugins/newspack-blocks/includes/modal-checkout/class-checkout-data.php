@@ -224,7 +224,7 @@ final class Checkout_Data {
 	 * @param array $child_ids Option product IDs.
 	 * @return string Comma-separated IDs, empty when no option recurs.
 	 */
-	private static function get_recurring_child_ids( $child_ids ) {
+	private static function get_recurring_child_ids( array $child_ids ): string {
 		$recurring = array_filter(
 			array_map( 'strval', $child_ids ),
 			function ( $child_id ) {

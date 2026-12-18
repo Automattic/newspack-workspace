@@ -3627,13 +3627,13 @@ final class Modal_Checkout {
 	}
 
 	/**
-	 * Keep the billing email from choosing the order's customer.
+	 * Leave the order's customer as WooCommerce chose it, never taken from the billing email.
 	 *
 	 * WooCommerce passes the signed-in reader, or 0 for a guest, and this returns that
-	 * unchanged. It stays as a guard so the customer never comes from the billing
-	 * email, which is a submitted field and says nothing about who is checking out:
-	 * binding on it would put the order, and the billing details WooCommerce saves to
-	 * its customer, on an account the shopper may not own. A logged-out checkout on an
+	 * unchanged. The hook stays registered as the place where email binding must not
+	 * return: the billing email is a submitted field and says nothing about who is
+	 * checking out, so binding on it would put the order, and the billing details
+	 * WooCommerce saves to its customer, on an account the shopper may not own. A logged-out checkout on an
 	 * email that already has an account therefore becomes a guest order, and nothing
 	 * joins it to that account automatically. Access granted for a one-time purchase
 	 * is looked up by customer, so that reader doesn't receive it.
