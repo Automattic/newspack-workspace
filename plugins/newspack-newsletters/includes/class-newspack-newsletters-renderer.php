@@ -497,9 +497,19 @@ final class Newspack_Newsletters_Renderer {
 	 * sites, which is the whole of NPPD-2806 for them. ActiveCampaign's `%EMAIL%` needs no
 	 * entry: `%` is one of the characters the escaper keeps, so that tag survives untouched.
 	 * The escaper is not the only writer. It keeps `*` and `'`, and both still arrive encoded
-	 * because `Click::get_proxied_url()` puts the destination through `rawurlencode()` as a
-	 * query value, which is how `*|EMAIL|*` reaches the second pass as `%2A%7CEMAIL%7C%2A`.
-	 * `process_links()` writes an apostrophe as `%27` the same way.
+	 * from two other places: `Click::get_proxied_url()` runs the ad's destination through
+	 * `urlencode()` for the redirect's `url` argument, and `process_links()` runs the campaign
+	 * name and send list id through `rawurlencode()`. So a merge tag reaches the second pass
+	 * in whichever form its argument gave it: the redirect's `em` carries the tag as written,
+	 * since `add_query_arg()` emits its arguments verbatim and the escaper then encodes only
+	 * the pipes, while a tag inside the destination goes through `urlencode()` whole and
+	 * arrives as `%2A%7CEMAIL%7C%2A`. Both spellings are on one href, and the set covers both.
+	 *
+	 * The two encoders part company on one character the set decodes: `urlencode()` writes a
+	 * space as `+`, which the key leaves alone, where `rawurlencode()` writes `%20`, which it
+	 * decodes. Nothing rests on that, because `+` survives the escaper untouched and both
+	 * passes read it alike, so the `%20` entry is earned by the escaper and by
+	 * `process_links()`, not by the redirect.
 	 *
 	 * Decoding every percent sequence would reach further and collapse the key space across
 	 * structural boundaries: a link whose query value carries an encoded `%26utm_campaign%3D…`

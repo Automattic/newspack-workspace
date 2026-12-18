@@ -133,7 +133,18 @@ class Renderer_Controller {
 		// render-scoped `the_content` filter rather than the object cache — the package
 		// re-fetches the post by ID, and swapping the `posts` cache entry (a persistent
 		// group) would expose ad content to concurrent requests reading the post mid-render.
-		$filtered_content          = (string) apply_filters( 'newspack_newsletters_newsletter_content', $post->post_content, $post );
+		// This filter is publisher code, so a throw here would leave the register cleared and
+		// the saved copy dropped, which is the symptom this reset exists to prevent, one render
+		// up. It gets its own guard: the `try` below cannot start here, because its `finally`
+		// calls `Block_Normalizer::remove_hooks()`, which drops a depth an outer render is
+		// holding and takes that render's hooks with it.
+		try {
+			$filtered_content = (string) apply_filters( 'newspack_newsletters_newsletter_content', $post->post_content, $post );
+		} catch ( \Throwable $e ) {
+			\Newspack_Newsletters_Renderer::restore_processed_links( $previous_processed_links );
+			\Newspack_Newsletters_Logger::log( 'Email editor: newsletter-content filter failed — ' . $e->getMessage() );
+			return '';
+		}
 		$render_post               = clone $post;
 		$render_post->post_content = $filtered_content;
 

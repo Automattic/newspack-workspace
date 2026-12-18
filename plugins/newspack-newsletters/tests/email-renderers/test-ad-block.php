@@ -520,6 +520,49 @@ class Test_Ad_Block extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A newsletter rendered from inside the content filter keeps its links tagged once.
+	 *
+	 * `render_wc()` clears the register before applying `newspack_newsletters_newsletter_content`.
+	 * A consumer of that filter which renders another newsletter leaves that render's entries in
+	 * the register, and the outer pass reads them and skips those links. Clearing after the
+	 * filter instead would drop them, and the outer pass would tag each one a second time.
+	 *
+	 * The callback appends the inner render's own tagged href, which is what a consumer that
+	 * embeds rendered output into the newsletter puts in front of the outer pass.
+	 */
+	public function test_a_newsletter_rendered_from_the_content_filter_keeps_its_links_tagged_once() {
+		$shared_link = 'https://example.com/filter-rendered/';
+		$inner_href  = '';
+
+		$render_inner = function ( $content, $post ) use ( $shared_link, &$inner_href ) {
+			if ( 'Outer' !== $post->post_title ) {
+				return $content;
+			}
+			$inner      = $this->render_tagged_newsletter( 'Inner', $this->link_block( $shared_link ) );
+			$inner_href = $this->shared_link_href( $inner, $shared_link );
+
+			return $content . $this->link_block( htmlspecialchars( $inner_href, ENT_QUOTES ) );
+		};
+		add_filter( 'newspack_newsletters_newsletter_content', $render_inner, 10, 2 );
+
+		try {
+			$outer = $this->render_tagged_newsletter( 'Outer', '<!-- wp:paragraph --><p>Outer copy.</p><!-- /wp:paragraph -->' );
+		} finally {
+			remove_filter( 'newspack_newsletters_newsletter_content', $render_inner, 10 );
+		}
+
+		$this->assertNotSame( '', $inner_href, 'The inner render tagged the shared link: ' . $outer );
+		$this->assertStringContainsString( 'utm_campaign=Inner', $inner_href, 'Tagged for the inner newsletter: ' . $inner_href );
+
+		$href = $this->shared_link_href( $outer, $shared_link );
+		$this->assertSame(
+			1,
+			substr_count( $href, 'utm_campaign=' ),
+			'The outer pass left the inner render\'s tagged link alone: ' . $href
+		);
+	}
+
+	/**
 	 * Paragraph block markup wrapping one link.
 	 *
 	 * @param string $href The link address.
