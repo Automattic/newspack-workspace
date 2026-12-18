@@ -81,9 +81,10 @@ class Contextual_Query {
 	public static function init(): void {
 		add_filter( 'pre_handle_404', [ __CLASS__, 'handle_404' ], 10, 2 );
 		add_filter( 'render_block_context', [ __CLASS__, 'provide_pagination_context' ], 10, 2 );
-		foreach ( [ 'save_post_wp_template', 'save_post_wp_template_part', 'save_post_wp_block', 'deleted_post', 'switch_theme', 'upgrader_process_complete' ] as $hook ) {
+		foreach ( [ 'save_post_wp_template', 'save_post_wp_template_part', 'save_post_wp_block', 'switch_theme', 'upgrader_process_complete' ] as $hook ) {
 			add_action( $hook, [ __CLASS__, 'forget_pagination_flag' ] );
 		}
+		add_action( 'deleted_post', [ __CLASS__, 'forget_pagination_flag_on_delete' ], 10, 2 );
 	}
 
 	/**
@@ -188,6 +189,20 @@ class Contextual_Query {
 	 */
 	public static function forget_pagination_flag(): void {
 		delete_transient( self::PAGINATION_FLAG );
+	}
+
+	/**
+	 * Forget the cached answer when a template, template part or synced pattern
+	 * is deleted. Other deletions, such as revisions pruned on every post save,
+	 * leave it alone so archives don't rescan the site after each save.
+	 *
+	 * @param int           $post_id Deleted post ID.
+	 * @param \WP_Post|null $post    Deleted post.
+	 */
+	public static function forget_pagination_flag_on_delete( $post_id, $post = null ): void {
+		if ( $post instanceof \WP_Post && in_array( $post->post_type, [ 'wp_template', 'wp_template_part', 'wp_block' ], true ) ) {
+			self::forget_pagination_flag();
+		}
 	}
 
 	/**
@@ -447,13 +462,13 @@ class Contextual_Query {
 	}
 
 	/**
-	 * \WP_Query arguments for a sanitized context.
+	 * WP_Query arguments for a sanitized context.
 	 *
 	 * The post type is left to the caller, which restricts it to the types a
 	 * Content Loop may read.
 	 *
 	 * @param array $context Sanitized context.
-	 * @return array \WP_Query arguments.
+	 * @return array WP_Query arguments.
 	 */
 	public static function query_args_from_context( array $context ): array {
 		$args = [
@@ -915,7 +930,7 @@ class Contextual_Query {
 			return $preempt;
 		}
 
-		if ( ! self::site_has_contextual_pagination() ) {
+		if ( ! function_exists( 'wp_is_block_theme' ) || ! wp_is_block_theme() || ! self::site_has_contextual_pagination() ) {
 			return $preempt;
 		}
 
