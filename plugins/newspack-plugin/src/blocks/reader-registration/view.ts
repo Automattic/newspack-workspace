@@ -121,6 +121,7 @@ window.newspackRAS.push( function ( readerActivation: ReaderActivationApi ) {
 
 			let body = new FormData( form );
 			let flowCompleted = false; // Guard to prevent re-running endLoginFlow
+			let awaitingResponse = false; // Set while the form's own registration request is pending
 			// Present in the registration markup; assert type and non-null at the DOM boundary.
 			const messageElement = container.querySelector( '.newspack-registration__response' ) as HTMLElement;
 			const submitElement = form.querySelector( 'button[type="submit"]' );
@@ -328,6 +329,13 @@ window.newspackRAS.push( function ( readerActivation: ReaderActivationApi ) {
 				}
 
 				const submitForm = () => {
+					// The auth cookie arrives with the response headers, before the body is read. Keep the
+					// 'reader' listener from ending the flow as an existing reader's login until then.
+					awaitingResponse = true;
+					const endWithResponse = ( message: string, status: number, data: RegistrationResponseData | null = null ) => {
+						awaitingResponse = false;
+						form.endLoginFlow( message, status, data );
+					};
 					fetch( form.getAttribute( 'action' ) || window.location.pathname, {
 						method: 'POST',
 						headers: { Accept: 'application/json' },
@@ -335,11 +343,11 @@ window.newspackRAS.push( function ( readerActivation: ReaderActivationApi ) {
 					} )
 						.then( res => {
 							res.json()
-								.then( ( { message, data } ) => form.endLoginFlow( message, res.status, data ) )
-								.catch( () => form.endLoginFlow( 'An error occurred.', res.status || 400 ) );
+								.then( ( { message, data } ) => endWithResponse( message, res.status, data ) )
+								.catch( () => endWithResponse( 'An error occurred.', res.status || 400 ) );
 						} )
 						.catch( e => {
-							form.endLoginFlow( e?.message || 'An error occurred.', 400 );
+							endWithResponse( e?.message || 'An error occurred.', 400 );
 						} );
 				};
 
@@ -357,7 +365,7 @@ window.newspackRAS.push( function ( readerActivation: ReaderActivationApi ) {
 			} );
 
 			readerActivation.on( 'reader', ( { detail } ) => {
-				if ( detail.authenticated && ! flowCompleted ) {
+				if ( detail.authenticated && ! flowCompleted && ! awaitingResponse ) {
 					form.endLoginFlow( null, 200, { existing_user: true } );
 				}
 			} );
