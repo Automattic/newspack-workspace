@@ -644,4 +644,31 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<span class="newspack-my-account__signed-in-email" title="jane-doe">jane-doe</span>', $html );
 		$this->assertStringNotContainsString( 'jane.doe@example.test', $html );
 	}
+
+	/**
+	 * An empty name or email counts as a placeholder, and a name the reader saved
+	 * on purpose does not, even when it matches the email.
+	 */
+	public function test_email_derived_display_name_helper() {
+		$this->sign_in_reader(
+			[
+				'user_email'   => 'jane.doe@example.test',
+				'display_name' => 'jane-doe',
+			]
+		);
+		$reader = wp_get_current_user();
+		$this->assertTrue( Reader_Activation::has_email_derived_display_name( $reader ) );
+
+		update_user_meta( $reader->ID, Reader_Activation::READER_SAVED_GENERIC_DISPLAY_NAME, 1 );
+		$this->assertFalse( Reader_Activation::has_email_derived_display_name( $reader ) );
+
+		delete_user_meta( $reader->ID, Reader_Activation::READER_SAVED_GENERIC_DISPLAY_NAME );
+		$reader->display_name = 'Jane Doe';
+		$this->assertFalse( Reader_Activation::has_email_derived_display_name( $reader ) );
+		$reader->display_name = '';
+		$this->assertTrue( Reader_Activation::has_email_derived_display_name( $reader ) );
+		$reader->display_name = 'Jane Doe';
+		$reader->user_email   = '';
+		$this->assertTrue( Reader_Activation::has_email_derived_display_name( $reader ) );
+	}
 }
