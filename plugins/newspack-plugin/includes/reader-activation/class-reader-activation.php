@@ -1595,8 +1595,10 @@ final class Reader_Activation {
 		$pwd_echo_id = $id_prefix . '-pwd-echo';
 		$otp_id      = $id_prefix . '-otp-input';
 		$success_id  = $id_prefix . '-success-title';
+		$no_js       = ! $in_modal && ! \is_user_logged_in() && Sign_In_Page::is_page_request();
+		$notice      = $no_js ? Sign_In_Page::get_notice() : '';
 		?>
-		<div class="newspack-ui newspack-reader-auth">
+		<div class="newspack-ui newspack-reader-auth<?php echo $no_js ? ' newspack-reader-auth--no-js' : ''; ?>">
 			<?php if ( ! $in_modal ) { ?>
 				<h2 data-action="signin"><?php echo wp_kses_post( self::get_reader_activation_labels( 'title' ) ); ?></h2>
 			<?php } ?>
@@ -1611,7 +1613,12 @@ final class Reader_Activation {
 				<?php if ( ! empty( $referer['path'] ) ) : ?>
 					<input type="hidden" name="referer" value="<?php echo \esc_url( $referer['path'] ); ?>" />
 				<?php endif; ?>
-				<input type="hidden" name="action" />
+				<?php if ( $no_js ) : ?>
+					<input type="hidden" name="action" value="signin" />
+					<input type="hidden" name="<?php echo \esc_attr( Sign_In_Page::NO_JS_FIELD ); ?>" value="1" />
+				<?php else : ?>
+					<input type="hidden" name="action" />
+				<?php endif; ?>
 				<p id="<?php echo \esc_attr( $otp_lead_id ); ?>" class="newspack-ui__auth-lead newspack-ui__color-text-gray newspack-ui__spacing-bottom--4" data-action="otp">
 					<?php
 					echo wp_kses_post(
@@ -1653,8 +1660,16 @@ final class Reader_Activation {
 					</div>
 				</div>
 				<div class="response-container">
-					<div class="response">
-					</div>
+					<?php if ( '' !== $notice ) : ?>
+						<?php $notice_is_error = Sign_In_Page::NOTICES[ $notice ]; ?>
+						<div class="response <?php echo $notice_is_error ? 'newspack-ui__inline-error' : 'newspack-ui__helper-text newspack-ui__helper-text--success'; ?>" role="<?php echo $notice_is_error ? 'alert' : 'status'; ?>" style="display: block;">
+							<?php Newspack_UI_Icons::print_svg( Newspack_UI::get_notice_icons()[ $notice_is_error ? 'error' : 'check' ] ); ?>
+							<?php echo \esc_html( self::get_no_js_notice_message( $notice ) ); ?>
+						</div>
+					<?php else : ?>
+						<div class="response">
+						</div>
+					<?php endif; ?>
 				</div>
 				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-ui__spacing-top--5" data-action="signin pwd otp">
 					<button type="submit" class="newspack-ui__button newspack-ui__button--wide newspack-ui__button--primary" data-action="signin pwd otp"><?php echo \esc_html( $labels['continue'] ); ?></button>
@@ -2056,12 +2071,33 @@ final class Reader_Activation {
 	}
 
 	/**
-	 * Send the auth form response to the client.
+	 * Get the message for a notice the sign-in page shows after a submit without JavaScript.
+	 *
+	 * @param string $notice Notice code, one of Sign_In_Page::NOTICES.
+	 *
+	 * @return string
+	 */
+	private static function get_no_js_notice_message( string $notice ): string {
+		$labels = [
+			'sent'          => 'magic_link',
+			'invalid_email' => 'invalid_email',
+			'error'         => 'verification_error',
+		];
+		return (string) self::get_reader_activation_labels( $labels[ $notice ] ?? 'verification_error' );
+	}
+
+	/**
+	 * Send the auth form response to the client, or return a reader who
+	 * submitted the sign-in page without JavaScript to a page.
 	 *
 	 * @param array|WP_Error $data         The response to send to the client.
 	 * @param string         $message      Optional custom message.
 	 */
 	private static function send_auth_form_response( $data = [], $message = false ) {
+		if ( Sign_In_Page::is_no_js_submit() ) {
+			\wp_safe_redirect( Sign_In_Page::get_no_js_redirect_url( $data ) );
+			exit;
+		}
 		$is_error = \is_wp_error( $data );
 		if ( empty( $message ) ) {
 			$labels  = self::get_reader_activation_labels( 'signin' );
@@ -2255,6 +2291,10 @@ final class Reader_Activation {
 		$honeypot         = isset( $_POST['email'] ) ? \sanitize_text_field( $_POST['email'] ) : '';
 		$redirect_url     = isset( $_POST['redirect_url'] ) ? \esc_url_raw( $_POST['redirect_url'] ) : '';
 		// phpcs:enable
+		$is_no_js_submit = Sign_In_Page::is_no_js_submit();
+		if ( $is_no_js_submit && '' === $redirect_url ) {
+			$redirect_url = Sign_In_Page::get_url( Sign_In_Page::get_return_url() );
+		}
 
 		// Capture UTM params before reconstructing the URL (which drops query params).
 		$registration_utm = [];
@@ -2326,6 +2366,10 @@ final class Reader_Activation {
 		if ( 'signin' === $action && ! $user ) {
 			$action = 'register';
 		}
+		// The password and code steps need the auth form script, so the browser's own submit emails a link.
+		if ( 'signin' === $action && $is_no_js_submit ) {
+			$action = 'link';
+		}
 
 		// reCAPTCHA test on account registration only.
 		$should_verify_captcha = apply_filters( 'newspack_recaptcha_verify_captcha', Recaptcha::can_use_captcha(), $current_page_url, 'auth_modal' );
@@ -2394,6 +2438,10 @@ final class Reader_Activation {
 				break;
 			case 'link':
 				$sent = Magic_Link::send_email( $user, $redirect );
+				// Without the script there is no code step to resend from, and the link sent under a minute ago still works.
+				if ( $is_no_js_submit && \is_wp_error( $sent ) && 'rate_limit_exceeded' === $sent->get_error_code() ) {
+					$sent = true;
+				}
 				if ( true !== $sent ) {
 					return self::send_auth_form_response( new \WP_Error( 'unauthorized', \is_wp_error( $sent ) ? $sent->get_error_message() : __( 'We encountered an error sending an authentication link. Please try again.', 'newspack-plugin' ) ) );
 				}

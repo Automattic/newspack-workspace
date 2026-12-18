@@ -84,6 +84,11 @@
 	}
 
 	& &__form {
+		.newspack-reader-auth--no-js [data-action]:not([data-action~="signin"]),
+		.newspack-reader-auth--no-js .newspack-ui__stack:has(> .newspack-ui__button--google-oauth) {
+			display: none;
+		}
+
 		.newspack-reader-auth__inline-wrapper {
 			margin: 0;
 			max-inline-size: none;

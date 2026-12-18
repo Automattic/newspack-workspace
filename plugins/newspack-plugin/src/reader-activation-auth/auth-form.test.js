@@ -524,3 +524,24 @@ describe( 'auth form steps', () => {
 		} );
 	} );
 } );
+
+describe( 'auth form on the sign-in page', () => {
+	afterEach( () => {
+		delete window.newspackReaderActivation;
+	} );
+
+	it( 'hands the page form over from the browser once the script starts', () => {
+		window.newspack_ras_config = {};
+		window.newspack_reader_activation_labels = { signin: { title: 'Sign in' } };
+		renderPage(
+			AUTH_FORM.replace( 'class="newspack-reader-auth"', 'class="newspack-reader-auth newspack-reader-auth--no-js"' ).replace(
+				'<input type="email" name="npe" />',
+				'<input type="email" name="npe" /><input type="hidden" name="newspack_no_js" value="1" />'
+			)
+		);
+
+		const container = document.querySelector( '.newspack-reader-auth' );
+		expect( container.classList.contains( 'newspack-reader-auth--no-js' ) ).toBe( false );
+		expect( container.querySelector( 'input[name="newspack_no_js"]' ) ).toBeNull();
+	} );
+} );

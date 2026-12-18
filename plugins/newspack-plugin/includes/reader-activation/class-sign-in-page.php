@@ -45,6 +45,25 @@ final class Sign_In_Page {
 	const BLANK_IMAGE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 	/**
+	 * Field the page's form carries until the auth form script starts, so a submit without it is the browser's own.
+	 */
+	const NO_JS_FIELD = 'newspack_no_js';
+
+	/**
+	 * Query argument carrying the message for a reader returned to the page after a submit without JavaScript.
+	 */
+	const NOTICE_PARAM = 'newspack_auth_notice';
+
+	/**
+	 * Messages the page shows a reader returned to it: notice code => whether it is an error.
+	 */
+	const NOTICES = [
+		'sent'          => false,
+		'invalid_email' => true,
+		'error'         => true,
+	];
+
+	/**
 	 * Initialize hooks.
 	 */
 	public static function init(): void {
@@ -381,6 +400,50 @@ final class Sign_In_Page {
 			$robots['noindex'] = true;
 		}
 		return $robots;
+	}
+
+	/**
+	 * Whether the auth form was submitted from the page by the browser, without the auth form script.
+	 *
+	 * @return bool
+	 */
+	public static function is_no_js_submit(): bool {
+		return isset( $_POST[ self::NO_JS_FIELD ] ) && self::is_active() && ! \wp_is_json_request(); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- only checks whether the field is there.
+	}
+
+	/**
+	 * Get the URL to send the reader to after a submit without JavaScript.
+	 *
+	 * A signed-in reader goes where they were headed; anyone else back to the
+	 * page, keeping the page to return to, with the notice to show.
+	 *
+	 * @param array|\WP_Error $data The auth form's response data.
+	 *
+	 * @return string
+	 */
+	public static function get_no_js_redirect_url( $data ): string {
+		$page_url = self::get_url( self::get_return_url() );
+		if ( \is_wp_error( $data ) ) {
+			return \add_query_arg( self::NOTICE_PARAM, 'invalid_email' === $data->get_error_code() ? 'invalid_email' : 'error', $page_url );
+		}
+		if ( \is_user_logged_in() ) {
+			if ( ! empty( $data['redirect_to'] ) ) {
+				return (string) $data['redirect_to'];
+			}
+			$return_url = self::get_return_url();
+			return '' !== $return_url ? $return_url : My_Account::get_endpoint_url();
+		}
+		return \add_query_arg( self::NOTICE_PARAM, 'sent', $page_url );
+	}
+
+	/**
+	 * Get the notice code the page was loaded with.
+	 *
+	 * @return string The code, or '' when there is none the page knows.
+	 */
+	public static function get_notice(): string {
+		$code = isset( $_GET[ self::NOTICE_PARAM ] ) ? \sanitize_key( \wp_unslash( $_GET[ self::NOTICE_PARAM ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only; only known codes are used.
+		return isset( self::NOTICES[ $code ] ) ? $code : '';
 	}
 
 	/**
