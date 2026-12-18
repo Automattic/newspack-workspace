@@ -128,3 +128,55 @@ describe( 'subscription tiers form seats field', () => {
 		expect( seats.value ).toBe( '6' );
 	} );
 } );
+
+describe( 'subscription tiers form checkout', () => {
+	let ras;
+
+	beforeEach( () => {
+		ras = { getReader: jest.fn( () => null ), openAuthModal: jest.fn(), setPendingCheckout: jest.fn() };
+		window.newspackReaderActivation = {};
+		window.newspackRAS = { push: callback => callback( ras ) };
+		window.newspackOpenModalCheckout = jest.fn();
+	} );
+
+	afterEach( () => {
+		delete window.newspackReaderActivation;
+		delete window.newspackOpenModalCheckout;
+		window.newspackRAS = [];
+	} );
+
+	const submit = () => {
+		const { submit: button } = renderForm();
+		button.closest( 'form' ).requestSubmit( button );
+	};
+
+	it( 'asks a logged-out reader to sign in, then opens checkout', () => {
+		submit();
+		expect( ras.openAuthModal ).toHaveBeenCalledTimes( 1 );
+		expect( window.newspackOpenModalCheckout ).not.toHaveBeenCalled();
+		ras.openAuthModal.mock.calls[ 0 ][ 0 ].onSuccess();
+		expect( window.newspackOpenModalCheckout ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'saves the checkout before sign-in, so a reader returning from an emailed link resumes it', () => {
+		submit();
+		const checkoutUrl = ras.setPendingCheckout.mock.calls[ 0 ][ 0 ];
+		expect( new URL( checkoutUrl ).searchParams.get( 'product_id' ) ).toBe( '311' );
+		ras.openAuthModal.mock.calls[ 0 ][ 0 ].onDismiss();
+		expect( ras.setPendingCheckout ).toHaveBeenLastCalledWith();
+	} );
+
+	it( 'opens checkout straight away for a signed-in reader', () => {
+		ras.getReader.mockReturnValue( { authenticated: true } );
+		submit();
+		expect( ras.openAuthModal ).not.toHaveBeenCalled();
+		expect( window.newspackOpenModalCheckout ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'opens checkout when Audience Management is off', () => {
+		delete window.newspackReaderActivation;
+		submit();
+		expect( ras.openAuthModal ).not.toHaveBeenCalled();
+		expect( window.newspackOpenModalCheckout ).toHaveBeenCalledTimes( 1 );
+	} );
+} );

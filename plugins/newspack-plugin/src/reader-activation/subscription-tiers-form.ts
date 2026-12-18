@@ -208,13 +208,39 @@ export default function init() {
 				for ( const param of formData.entries() ) {
 					url.searchParams.append( param[ 0 ], param[ 1 ] as string );
 				}
-				window.newspackOpenModalCheckout( {
-					url: url.toString(),
-					title: form.dataset.title,
-					onCheckoutComplete: () => {
-						completed = true;
-					},
-					onClose: () => handleCheckoutClose( completed ),
+				const openCheckout = () =>
+					window.newspackOpenModalCheckout!( {
+						url: url.toString(),
+						title: form.dataset.title,
+						onCheckoutComplete: () => {
+							completed = true;
+						},
+						onClose: () => handleCheckoutClose( completed ),
+					} );
+				// A tier bills on a schedule, so checkout requires an account and turns away
+				// an email that already has one. A logged-out reader signs in or registers
+				// first, as the Checkout Button's own forms ask.
+				if ( ! window.newspackReaderActivation ) {
+					openCheckout();
+					return;
+				}
+				window.newspackRAS.push( ras => {
+					if ( ras.getReader()?.authenticated || ! ras.openAuthModal ) {
+						openCheckout();
+						return;
+					}
+					// A reader who signs in from an emailed link comes back on a new page load,
+					// where onSuccess never runs; the saved checkout is what reopens it there.
+					ras.setPendingCheckout?.( url.toString() );
+					ras.openAuthModal( {
+						skipSuccess: true,
+						skipNewslettersSignup: true,
+						onSuccess: openCheckout,
+						onDismiss: () => {
+							ras.setPendingCheckout?.();
+							modal?.setAttribute( 'data-state', 'open' );
+						},
+					} );
 				} );
 			} );
 
