@@ -122,7 +122,6 @@ class Public_Page_Access {
 		add_filter( 'is_post_embeddable', [ __CLASS__, 'restrict_embeds' ], 10, 2 );
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'restrict_comment_reads' ], 10, 3 );
 		add_filter( 'rest_comment_query', [ __CLASS__, 'restrict_comment_collection_reads' ], 10, 2 );
-		add_action( 'pre_get_posts', [ __CLASS__, 'restrict_feed_reads' ], PHP_INT_MAX );
 		add_filter( 'comment_feed_where', [ __CLASS__, 'restrict_comment_feed_reads' ], 10, 1 );
 		add_filter( 'comments_open', [ __CLASS__, 'close_comments_on_gated_newsletter' ], 10, 2 );
 		// Priority 1: ahead of `redirect_canonical()` at 10, which this handler unhooks, and
@@ -443,6 +442,21 @@ class Public_Page_Access {
 			return (string) $where;
 		}
 
+		// Every feed takes a clause, ahead of any marker. A feed item carries the subject
+		// line, the permalink and the full body, so a gated newsletter in a feed is the whole
+		// newsletter, and `Newspack_Newsletters::fix_public_status()` arrives a request late
+		// here, since an exit would truncate the XML.
+		//
+		// A comment feed keeps the author exception, matching `restrict_comment_feed_reads()`.
+		// `is_comment_feed` is set for any singular feed request without `withoutcomments`,
+		// `rdf` and `rss` included, whose handlers take no comments argument and render the
+		// posts loop, so an author sees their own newsletter as an item on those two. That is
+		// their own content, and it keeps this to one check.
+		if ( $query->is_feed() && ! self::can_read_every_newsletter() ) {
+			$author_id = $query->is_comment_feed() ? self::author_id_for_clause() : self::NO_AUTHOR;
+			return $where . ' AND ' . self::public_newsletter_rows_sql( $author_id );
+		}
+
 		switch ( $query->get( self::QUERY_MARKER_KEY ) ) {
 			case self::MARKER_NEWSLETTER_ROWS:
 				return $where . ' AND ' . self::public_newsletter_rows_sql( self::author_id_for_clause() );
@@ -705,107 +719,6 @@ class Public_Page_Access {
 	}
 
 	/**
-	 * Leave a newsletter with no public page out of a feed.
-	 *
-	 * A feed item carries the subject line, the permalink and the full body, so a gated
-	 * newsletter in a feed is the whole newsletter. Signed-out requests reached one through
-	 * the newsletter archive's feed, a search feed matching its words, the newsletter's own
-	 * `/feed/?withoutcomments=1`, a tag, category or author feed, since
-	 * `Newspack_Newsletters::display_newsletters_in_archives()` adds the post type to those
-	 * queries, and `/<slug>/feed/rdf/`, which core renders from the posts template whatever
-	 * `is_comment_feed` holds.
-	 *
-	 * Each one leaked once. `Newspack_Newsletters::fix_public_status()` moves such a
-	 * newsletter to `private` when the front end asks for it, and a feed serves the copy it
-	 * already held, because an exit there would truncate the XML mid-document. The
-	 * protection arrived one request late, and the first reader to ask got the newsletter.
-	 * This clause waits for no correction, which is how the REST, sitemap and block gates
-	 * already read.
-	 *
-	 * One consequence worth naming: a newsletter whose only traffic is its feed now stays at
-	 * `publish`, where before the first feed request corrected it. A surface this class does
-	 * not cover was relying on that correction and now has nothing to rely on. The status was
-	 * never a gate, so this is the right trade, and it narrows what the correction still
-	 * covers.
-	 *
-	 * @param mixed $query Query about to run.
-	 */
-	public static function restrict_feed_reads( $query ): void {
-		if ( ! $query instanceof \WP_Query || ! $query->is_feed() ) {
-			return;
-		}
-
-		if ( self::can_read_every_newsletter() ) {
-			return;
-		}
-
-		// Every feed, including one core marked as a comment feed. `is_comment_feed` says
-		// nothing about which template renders: `parse_query()` sets it for any feed request
-		// that is singular without `withoutcomments` or carries `withcomments`, while only
-		// `do_feed_rss2()` and `do_feed_atom()` take the flag and answer with the comments
-		// template. `do_feed_rdf()` and `do_feed_rss()` take no such argument and render the
-		// posts loop whatever the flag holds, which is what left `/<slug>/feed/rdf/` serving
-		// a whole newsletter.
-		//
-		// So the marker follows the slug core would dispatch on. A document that really is
-		// comments answers one reader, as `restrict_comment_feed_reads()` does, so its author
-		// keeps their own newsletter's comment feed. Anything rendered from the posts loop is
-		// syndication and takes the public-only clause, which also pins one cache entry for
-		// every unprivileged reader.
-		//
-		// One shape takes the marker and core then discards the clause it produces: a comment
-		// feed that is neither singular nor an archive or search, where core builds the
-		// comment query without the posts `WHERE`, then rebuilds the posts `WHERE` from the
-		// comments that survived `comment_feed_where`, after `posts_where` has already run.
-		// The sitewide `/comments/feed/` is that shape, governed by the comment clause,
-		// which carries the author exception. An archive or search comment feed keeps the
-		// posts `WHERE` in its comment query, so this clause does reach those.
-		//
-		// The sniff below guards against a callback reaching queries it did not mean to.
-		// `is_feed()` has already narrowed this to feed queries, and an `is_main_query()` test
-		// on this callback would add only a way for a later custom feed to slip the gate. The
-		// guard of that name inside `renders_comments()` is a different question: it picks
-		// which clause a marked query gets. Every marked query gets one.
-		// phpcs:ignore WordPressVIPMinimum.Hooks.PreGetPosts.PreGetPosts -- Deliberate, per the reasoning above.
-		$query->set(
-			self::QUERY_MARKER_KEY,
-			self::renders_comments( $query ) ? self::MARKER_NEWSLETTER_ROWS : self::MARKER_NEWSLETTER_ROWS_PUBLIC_ONLY
-		);
-	}
-
-	/**
-	 * Whether core will answer this feed request with the comments template.
-	 *
-	 * `is_comment_feed` alone does not decide it, so this resolves the feed slug the way
-	 * `do_feed()` does, pad and default included, and lists the two slugs whose handlers take
-	 * the flag. Core's other two render the posts loop; a slug registered with `add_feed()`
-	 * runs its own callback, and an unregistered one never reaches a template.
-	 *
-	 * An allowlist on purpose: anything this does not recognize, a plugin's own slug
-	 * included, takes the public-only clause. A denylist of `rdf` and `rss` would fail open
-	 * on the next slug core or a plugin adds.
-	 *
-	 * Core renders a feed from the main query, so that is the only query this can model.
-	 * A secondary feed-shaped query takes the strict clause.
-	 *
-	 * @param \WP_Query $query Feed query.
-	 *
-	 * @return bool
-	 */
-	private static function renders_comments( \WP_Query $query ): bool {
-		if ( ! $query->is_comment_feed() || ! $query->is_main_query() ) {
-			return false;
-		}
-
-		$feed = (string) preg_replace( '/^_+/', '', (string) $query->get( 'feed' ) );
-		if ( '' === $feed || 'feed' === $feed ) {
-			$feed = (string) get_default_feed();
-		}
-
-		return in_array( $feed, [ 'rss2', 'atom' ], true );
-	}
-
-	/**
 	 * Leave comments on newsletters with no public page out of the comment feeds,
 	 * which `WP_Query` builds as a separate comment query the route gates never see.
 	 *
@@ -856,10 +769,11 @@ class Public_Page_Access {
 		// stand in for it.
 		$queried = get_queried_object();
 		if ( ! $queried instanceof \WP_Post ) {
-			// `restrict_feed_reads()` has already emptied this request, which leaves no queried
-			// object to read the subject from. The document is answered, so the canonical
-			// redirect below is all that is left to drop: it builds its URL from `p` and needs
-			// no subject, and leaving it hooked would name the slug in a `Location` header.
+			// The feed clause in `filter_marked_queries()` has already emptied this request, which
+			// leaves no queried object to read the subject from. The document is answered, so the
+			// canonical redirect below is all that is left to drop: it builds its URL from `p`
+			// and needs no subject, and leaving it hooked would name the slug in a `Location`
+			// header.
 			if ( $GLOBALS['wp_query'] instanceof \WP_Query && 0 === (int) $GLOBALS['wp_query']->post_count ) {
 				remove_action( 'template_redirect', 'redirect_canonical' );
 			}
