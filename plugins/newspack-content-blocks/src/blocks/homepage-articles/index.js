@@ -44,11 +44,10 @@ export const settings = {
 		__( 'latest', 'newspack-content-blocks' ),
 		__( 'homepage', 'newspack-content-blocks' ),
 		__( 'query', 'newspack-content-blocks' ),
+		__( 'loop', 'newspack-content-blocks' ),
+		__( 'archive', 'newspack-content-blocks' ),
 	],
-	description: __(
-		'An advanced block that allows displaying content based on different parameters and visual configurations.',
-		'newspack-content-blocks'
-	),
+	description: __( 'Show content by category, tag, author or your own pick, or follow the page being viewed.', 'newspack-content-blocks' ),
 	styles: [
 		{
 			name: 'default',
