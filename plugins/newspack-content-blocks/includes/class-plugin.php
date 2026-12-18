@@ -28,6 +28,7 @@ final class Plugin {
 		'REST\Authors_Controller'  => 'includes/class-authors-controller.php',
 		'Caching'                  => 'includes/class-caching.php',
 		'Patterns'                 => 'includes/class-patterns.php',
+		'Content_Loop'             => 'includes/class-content-loop.php',
 		'Editor'                   => 'includes/class-editor.php',
 		'The_Events_Calendar'      => 'includes/plugins/class-the-events-calendar.php',
 	];
