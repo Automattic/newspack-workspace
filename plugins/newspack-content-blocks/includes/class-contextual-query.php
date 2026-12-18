@@ -68,12 +68,29 @@ class Contextual_Query {
 	private static int $rendered_count = 0;
 
 	/**
-	 * Scans of templates, keyed by a hash of their content: their contextual
-	 * blocks and whether a Pagination block outside a Query Loop pages them.
+	 * Whether a deduplicating contextual block that put sticky posts first has
+	 * rendered in this request.
 	 *
-	 * @var array<string, array{blocks: array[], pagination: bool}>
+	 * @var bool
+	 */
+	private static bool $rendered_sticky_first = false;
+
+	/**
+	 * Scans of templates, keyed by a hash of their content: their contextual
+	 * blocks, the posts their deduplicating Static blocks pick, and whether a
+	 * Pagination block outside a Query Loop pages them.
+	 *
+	 * @var array<string, array{blocks: array[], specific_posts: int[], pagination: bool}>
 	 */
 	private static array $template_blocks_cache = [];
+
+	/**
+	 * Contextual blocks in the content of single posts, keyed by post ID and a
+	 * hash of the content.
+	 *
+	 * @var array<string, array[]>
+	 */
+	private static array $content_blocks_cache = [];
 
 	/**
 	 * Add hooks.
@@ -738,8 +755,37 @@ class Contextual_Query {
 	 */
 	public static function mark_rendered( array $attributes ): void {
 		if ( Blocks::should_deduplicate_block( $attributes ) ) {
-			self::$rendered_count += max( 1, (int) ( $attributes['postsToShow'] ?? 3 ) );
+			self::$rendered_count        += max( 1, (int) ( $attributes['postsToShow'] ?? 3 ) );
+			self::$rendered_sticky_first = self::$rendered_sticky_first || ! empty( $attributes['stickyFirst'] );
 		}
+	}
+
+	/**
+	 * Attributes of a contextual block with the order of the stack it belongs to.
+	 *
+	 * Deduplicating contextual blocks split one sequence of posts by offset, so
+	 * they must all read it in the same order. When any of them puts sticky
+	 * posts first, they all do: sticky posts then lead the stack, whichever
+	 * block asked for them, and no block repeats or skips a post. A block that
+	 * allows duplicates keeps its own order.
+	 *
+	 * @param array      $attributes Block attributes.
+	 * @param array|null $blocks     Contextual blocks of the stack; defaults to those of the
+	 *                               current template and, on a single post, its content.
+	 * @return array
+	 */
+	public static function with_stack_order( array $attributes, ?array $blocks = null ): array {
+		if ( ! empty( $attributes['stickyFirst'] ) || ! Blocks::should_deduplicate_block( $attributes ) ) {
+			return $attributes;
+		}
+		$sticky_first = self::$rendered_sticky_first;
+		foreach ( $blocks ?? array_merge( self::get_template_blocks(), self::get_content_blocks() ) as $block ) {
+			$sticky_first = $sticky_first || ( $block['deduplicate'] && ! empty( $block['attributes']['stickyFirst'] ) );
+		}
+		if ( $sticky_first ) {
+			$attributes['stickyFirst'] = true;
+		}
+		return $attributes;
 	}
 
 	/**
@@ -778,7 +824,9 @@ class Contextual_Query {
 	 */
 	public static function reset(): void {
 		self::$rendered_count        = 0;
+		self::$rendered_sticky_first = false;
 		self::$template_blocks_cache = [];
+		self::$content_blocks_cache  = [];
 		self::$no_results_shown      = false;
 	}
 
@@ -793,6 +841,28 @@ class Contextual_Query {
 	}
 
 	/**
+	 * Contextual Content Loop blocks in the content of the post a singular view
+	 * shows, including those in the synced patterns it references, in document order.
+	 *
+	 * @return array[] See self::get_template_blocks().
+	 */
+	public static function get_content_blocks(): array {
+		if ( ! is_singular() ) {
+			return [];
+		}
+		$post = get_queried_object();
+		if ( ! $post instanceof \WP_Post || ! has_blocks( $post->post_content ) ) {
+			return [];
+		}
+		$key = $post->ID . ':' . md5( $post->post_content );
+		if ( ! isset( self::$content_blocks_cache[ $key ] ) ) {
+			$block_name                         = apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' );
+			self::$content_blocks_cache[ $key ] = self::scan_blocks( parse_blocks( $post->post_content ), $block_name )['blocks'];
+		}
+		return self::$content_blocks_cache[ $key ];
+	}
+
+	/**
 	 * Whether the current block template holds a Pagination block outside a
 	 * Query Loop, which pages its contextual blocks.
 	 *
@@ -803,16 +873,27 @@ class Contextual_Query {
 	}
 
 	/**
+	 * Posts that deduplicating Static Content Loop blocks of the current block
+	 * template pick, including those in the template parts and patterns it references.
+	 *
+	 * @return int[]
+	 */
+	public static function get_template_specific_posts(): array {
+		return self::scan_current_template()['specific_posts'];
+	}
+
+	/**
 	 * Contextual blocks and Pagination blocks of the current block template.
 	 *
-	 * @return array{blocks: array[], pagination: bool}
+	 * @return array{blocks: array[], specific_posts: int[], pagination: bool}
 	 */
 	private static function scan_current_template(): array {
 		global $_wp_current_template_content;
 		if ( empty( $_wp_current_template_content ) || ! is_string( $_wp_current_template_content ) ) {
 			return [
-				'blocks'     => [],
-				'pagination' => false,
+				'blocks'         => [],
+				'specific_posts' => [],
+				'pagination'     => false,
 			];
 		}
 		$key = md5( $_wp_current_template_content );
@@ -825,18 +906,20 @@ class Contextual_Query {
 
 	/**
 	 * Walk blocks, following template parts, synced patterns and patterns, to
-	 * find contextual Content Loop blocks and Pagination blocks outside a Query Loop.
+	 * find contextual Content Loop blocks, the posts deduplicating Static
+	 * Content Loop blocks pick, and Pagination blocks outside a Query Loop.
 	 *
 	 * @param array  $blocks     Parsed blocks.
 	 * @param string $block_name Content Loop block name.
 	 * @param int    $depth      Nesting depth of referenced content.
 	 * @param bool   $in_query   Whether the blocks are inside a Query Loop.
-	 * @return array{blocks: array[], pagination: bool}
+	 * @return array{blocks: array[], specific_posts: int[], pagination: bool}
 	 */
 	private static function scan_blocks( array $blocks, string $block_name, int $depth = 0, bool $in_query = false ): array {
 		$found = [
-			'blocks'     => [],
-			'pagination' => false,
+			'blocks'         => [],
+			'specific_posts' => [],
+			'pagination'     => false,
 		];
 		if ( $depth > 10 ) {
 			return $found;
@@ -851,6 +934,9 @@ class Contextual_Query {
 					'attributes'  => $attrs,
 				];
 			}
+			if ( $block_name === $block['blockName'] && ! empty( $attrs['specificMode'] ) && ! empty( $attrs['specificPosts'] ) && Blocks::should_deduplicate_block( $attrs ) ) {
+				$found['specific_posts'] = array_merge( $found['specific_posts'], self::int_list( $attrs['specificPosts'] ) );
+			}
 			if ( 'core/query-pagination' === $block['blockName'] && ! $in_query ) {
 				$found['pagination'] = true;
 			}
@@ -864,8 +950,9 @@ class Contextual_Query {
 				$nested[] = self::scan_blocks( $block['innerBlocks'], $block_name, $depth, $inner_in_query );
 			}
 			foreach ( $nested as $scan ) {
-				$found['blocks']     = array_merge( $found['blocks'], $scan['blocks'] );
-				$found['pagination'] = $found['pagination'] || $scan['pagination'];
+				$found['blocks']         = array_merge( $found['blocks'], $scan['blocks'] );
+				$found['specific_posts'] = array_merge( $found['specific_posts'], $scan['specific_posts'] );
+				$found['pagination']     = $found['pagination'] || $scan['pagination'];
 			}
 		}
 		return $found;
@@ -905,13 +992,14 @@ class Contextual_Query {
 	 * rendering it, so its contextual blocks can be read before the template
 	 * loader runs.
 	 *
-	 * @return array{blocks: array[], pagination: bool} See self::scan_current_template().
+	 * @return array{blocks: array[], specific_posts: int[], pagination: bool} See self::scan_current_template().
 	 */
 	private static function resolve_template(): array {
 		if ( ! function_exists( 'wp_is_block_theme' ) || ! wp_is_block_theme() ) {
 			return [
-				'blocks'     => [],
-				'pagination' => false,
+				'blocks'         => [],
+				'specific_posts' => [],
+				'pagination'     => false,
 			];
 		}
 		global $_wp_current_template_content, $_wp_current_template_id;

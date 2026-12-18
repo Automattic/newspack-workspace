@@ -209,4 +209,32 @@ describe( 'fetchPostsForBlocks', () => {
 		expect( getQueryArgs( apiFetch.mock.calls[ 2 ][ 0 ].url ).exclude ).toEqual( [ '1', '2', '3', '4' ] );
 		expect( postsByBlock ).toEqual( { a: [ 1 ], b: [ 2 ], c: [ 3 ], d: [ 4 ], e: [ 5 ] } );
 	} );
+	// Deduplicating contextual blocks read one sequence of posts, so on the front end a
+	// sticky-first block anywhere in the stack puts sticky posts first for all of them.
+	it( 're-fetches a cached contextual lead when a block below it puts sticky posts first', async () => {
+		const contextual = { contextualMode: true };
+		await run( [ block( 'a', 2, contextual ), block( 'b', 2, contextual ) ] );
+		await run( [ block( 'a', 2, contextual ), block( 'b', 2, { ...contextual, stickyFirst: true } ) ] );
+
+		expect( apiFetch ).toHaveBeenCalledTimes( 2 );
+		const { data } = apiFetch.mock.calls[ 1 ][ 0 ];
+		expect( data.queries.map( query => [ query.clientId, query.postsQuery.stickyFirst ] ) ).toEqual( [
+			[ 'a', true ],
+			[ 'b', true ],
+		] );
+	} );
+
+	it( 'sends the stack order to a contextual block loaded on its own', async () => {
+		window.newspack_content_blocks_data.posts_batch_max_queries = '1';
+		const contextual = { contextualMode: true };
+
+		await run( [
+			block( 'a', 2, contextual ),
+			block( 'b', 2, { ...contextual, stickyFirst: true } ),
+			{ ...block( 'c', 2, contextual ), deduplicate: false },
+		] );
+
+		const stickyFirstOf = call => getQueryArgs( call[ 0 ].url ).stickyFirst;
+		expect( apiFetch.mock.calls.map( stickyFirstOf ) ).toEqual( [ 'true', 'true', undefined ] );
+	} );
 } );

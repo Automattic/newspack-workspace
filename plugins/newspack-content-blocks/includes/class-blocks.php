@@ -669,6 +669,9 @@ class Blocks {
 		if ( ! is_array( $newspack_blocks_all_specific_posts_ids ) ) {
 			$blocks                                 = parse_blocks( get_the_content() );
 			$newspack_blocks_all_specific_posts_ids = self::get_specific_posts_from_blocks( $blocks, $block_name );
+			if ( is_singular() ) {
+				$newspack_blocks_all_specific_posts_ids = array_values( array_unique( array_merge( $newspack_blocks_all_specific_posts_ids, Contextual_Query::get_template_specific_posts() ) ) );
+			}
 		}
 
 		// Every block render goes through here, including core's block-renderer route and draft
@@ -885,7 +888,9 @@ class Blocks {
 	 * sticky posts and a second one reads the rest with the offset moved past
 	 * them, so offsets and Load More page through sticky posts like any other
 	 * post: they lead the first page and never repeat. Sorting the whole result
-	 * by stickiness instead would sort every matched row.
+	 * by stickiness instead would sort every matched row. Both queries start
+	 * from the query's current variables, so limits that `pre_get_posts`
+	 * callbacks added carry over.
 	 *
 	 * @param array|null $posts Posts supplied by an earlier filter, or null.
 	 * @param \WP_Query  $query The query.
@@ -897,11 +902,18 @@ class Blocks {
 			return $posts;
 		}
 
-		$base = (array) $query->query;
-		unset( $base['newspack_sticky_first'] );
+		$base     = (array) $query->query_vars;
 		$per_page = max( 1, (int) $query->get( 'posts_per_page' ) );
 		$offset   = '' !== $query->get( 'offset' ) ? max( 0, (int) $query->get( 'offset' ) ) : ( max( 1, (int) $query->get( 'paged' ) ) - 1 ) * $per_page;
-		unset( $base['offset'], $base['paged'] );
+		unset( $base['newspack_sticky_first'], $base['newspack_sticky_first_found'], $base['offset'], $base['paged'], $base['nopaging'] );
+		// WP_Query fills these from the first queried term before posts_pre_query; passed back in, they would narrow the query to that term.
+		foreach ( [ 'cat', 'category_name', 'tag_id', 'taxonomy', 'term', 'term_id' ] as $derived ) {
+			if ( isset( $query->query[ $derived ] ) ) {
+				$base[ $derived ] = $query->query[ $derived ];
+			} else {
+				unset( $base[ $derived ] );
+			}
+		}
 
 		// WP_Query drops post__not_in once post__in is set, so both limits apply to the candidates here.
 		$post__in   = array_map( 'intval', (array) $query->get( 'post__in' ) );

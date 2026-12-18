@@ -340,6 +340,7 @@ function render( $attributes ) {
 	$block_name = apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' );
 	$is_contextual = Contextual_Query::is_contextual( $attributes );
 	if ( $is_contextual ) {
+		$attributes        = Contextual_Query::with_stack_order( $attributes );
 		$contextual_paging = Contextual_Query::get_block_paging( $attributes );
 	}
 	$query_args    = Blocks::build_articles_query( $attributes, $block_name );
