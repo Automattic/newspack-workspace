@@ -29,7 +29,16 @@ final class Content_Loop_Sponsor_Byline {
 	const AUTHOR_BLOCKS = [ 'newspack/byline', 'newspack/avatar' ];
 
 	/**
+	 * Sponsors looked up this request, by post ID.
+	 *
+	 * @var array<int, array[]>
+	 */
+	private static $sponsors = [];
+
+	/**
 	 * The post's native sponsors, honoring the post's own sponsorship scope.
+	 * Looked up once per post per request: an item and its Sponsor Byline both
+	 * need them.
 	 *
 	 * @param int $post_id Post ID.
 	 * @return array[]
@@ -38,6 +47,19 @@ final class Content_Loop_Sponsor_Byline {
 		if ( ! $post_id || ! function_exists( '\Newspack_Sponsors\get_sponsors_for_post' ) ) {
 			return [];
 		}
+		if ( ! isset( self::$sponsors[ $post_id ] ) ) {
+			self::$sponsors[ $post_id ] = self::look_up_sponsors( $post_id );
+		}
+		return self::$sponsors[ $post_id ];
+	}
+
+	/**
+	 * Look the post's native sponsors up.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array[]
+	 */
+	private static function look_up_sponsors( int $post_id ): array {
 		$scope_override = get_post_meta( $post_id, 'newspack_sponsor_sponsorship_scope', true );
 		if ( 'underwritten' === $scope_override ) {
 			return [];

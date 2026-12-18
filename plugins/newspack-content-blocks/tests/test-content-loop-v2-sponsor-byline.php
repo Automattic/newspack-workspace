@@ -22,6 +22,10 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 		unset( $GLOBALS['newspack_blocks_post_id'], $GLOBALS['newspack_blocks_all_specific_posts_ids'] );
 		\Newspack_Content_Blocks\Blocks::reset_deduplication();
 		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = null;
+		// A seam: sponsors are looked up once per request, and the tests run several in one process.
+		$sponsors = new ReflectionProperty( Content_Loop_Sponsor_Byline::class, 'sponsors' );
+		$sponsors->setAccessible( true );
+		$sponsors->setValue( null, [] );
 	}
 
 	/**
@@ -367,6 +371,26 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 		$this->assertStringNotContainsString( 'Sponsored by', $articles[2] );
 		$this->assertStringContainsString( 'By Unsponsored', $articles[2] );
 		$this->assertStringContainsString( 'test-author-avatar', $articles[2] );
+	}
+
+	/**
+	 * An item looks its post's sponsors up once, though both the item and its
+	 * Sponsor Byline need them.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_item_looks_sponsors_up_once_per_post() {
+		self::enable_v2();
+		self::register_people_blocks();
+		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = [ self::sponsor() ];
+		self::factory()->post->create( [ 'post_title' => 'Sponsored' ] );
+		\Newspack_Sponsors\Sponsors_Stub::$sponsors_for_post_calls = 0;
+
+		$output = do_blocks( self::loop( self::ITEM_WITH_SPONSOR_BYLINE ) );
+
+		$this->assertStringContainsString( 'Sponsored by', $output );
+		$this->assertSame( 1, \Newspack_Sponsors\Sponsors_Stub::$sponsors_for_post_calls );
 	}
 
 	/**

@@ -31,6 +31,13 @@ class Sponsors_Stub {
 	 * @var bool
 	 */
 	public static $show_categories = false;
+
+	/**
+	 * How many times get_sponsors_for_post() was called.
+	 *
+	 * @var int
+	 */
+	public static $sponsors_for_post_calls = 0;
 }
 
 /**
@@ -43,6 +50,7 @@ class Sponsors_Stub {
  * @return array|false Stubbed sponsors, or false when none are set or match.
  */
 function get_sponsors_for_post( $post_id = null, $scope = null, $logo_options = [] ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found, VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable -- Signature parity with the real function.
+	++Sponsors_Stub::$sponsors_for_post_calls;
 	if ( null === Sponsors_Stub::$stub_sponsors ) {
 		return false;
 	}
