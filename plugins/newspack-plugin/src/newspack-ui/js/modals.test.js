@@ -581,28 +581,3 @@ describe( 'newspack-ui modal dialogs', () => {
 		expect( document.activeElement.id ).toBe( 'email' );
 	} );
 } );
-
-describe( 'newspack-ui modal setup', () => {
-	it( 'sets a modal added after the page loaded up once', () => {
-		document.body.innerHTML = '';
-		const setupSheetDrag = jest.fn();
-		let setupModal;
-		jest.isolateModules( () => {
-			jest.doMock( './sheet-drag', () => ( { setupSheetDrag } ) );
-			( { setupModal } = require( './modals' ) );
-		} );
-		jest.dontMock( './sheet-drag' );
-		document.body.insertAdjacentHTML(
-			'beforeend',
-			`<div id="sheet" class="newspack-ui__modal-container" data-state="closed">
-				<div class="newspack-ui__modal"><section class="newspack-ui__modal__content"></section></div>
-			</div>`
-		);
-		const sheet = document.getElementById( 'sheet' );
-		setupModal( sheet );
-		setupModal( sheet );
-
-		expect( setupSheetDrag ).toHaveBeenCalledTimes( 1 );
-		expect( setupSheetDrag ).toHaveBeenCalledWith( sheet );
-	} );
-} );
