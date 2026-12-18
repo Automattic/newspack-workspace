@@ -668,6 +668,34 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Render a feed and return its XML.
+	 *
+	 * `$require_once` is false on purpose: core's feed templates are included with it set,
+	 * so only the first feed rendered in a process would emit anything and every later
+	 * render would pass a "does not contain" assertion by being empty. The emptiness check
+	 * below guards against that, so a silent no-op cannot read as a pass.
+	 *
+	 * @param string $url      Feed URL to request.
+	 * @param string $template Feed template to render, e.g. `feed-rss2.php`.
+	 *
+	 * @return string The feed document.
+	 */
+	private function feed_document( $url, $template ) {
+		$this->go_to( $url );
+
+		ob_start();
+		// Suppressed because a feed template opens with `header()` and the harness has already
+		// sent output, which it would otherwise raise as an error. Core's own feed tests
+		// render this way for the same reason.
+		@load_template( ABSPATH . WPINC . '/' . $template, false ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- See above.
+		$xml = (string) ob_get_clean();
+
+		$this->assertNotEmpty( trim( $xml ), "the feed should render a document: $url ($template)" );
+
+		return $xml;
+	}
+
+	/**
 	 * The post IDs a feed request would render.
 	 *
 	 * The gate runs on the query, so the loop's contents answer for the document: a
@@ -706,6 +734,9 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		$ids = $this->feed_post_ids( '/?s=Newsletter&feed=rss2' );
 
 		$this->assertNotContains( $this->gated_id, $ids, 'a gated newsletter should not reach a search feed' );
+		// Both fixtures match this search, so the public one proves the clause left the rest
+		// of the feed in place.
+		$this->assertContains( $this->public_id, $ids, 'and a public one should still reach it' );
 	}
 
 	/**
@@ -720,10 +751,70 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		wp_set_current_user( 0 );
 
 		$ids = $this->feed_post_ids( '/?p=' . $this->gated_id . '&post_type=' . $cpt . '&feed=rss2&withoutcomments=1' );
-		$this->assertNotContains( $this->gated_id, $ids, 'a gated newsletter should not reach its own posts feed' );
+		$this->assertSame( [], $ids, 'a gated newsletter should leave its own posts feed with no items at all' );
 
 		$ids = $this->feed_post_ids( '/?p=' . $this->public_id . '&post_type=' . $cpt . '&feed=rss2&withoutcomments=1' );
 		$this->assertContains( $this->public_id, $ids, 'and a public one should keep it' );
+	}
+
+	/**
+	 * A gated newsletter's `rdf` feed carries nothing of it.
+	 *
+	 * The route core marks as a comment feed and renders from the posts template. A singular
+	 * feed request without `withoutcomments` sets `is_comment_feed`, while `do_feed_rdf()`
+	 * takes no comments argument and loads `feed-rdf.php`, which prints the title and the
+	 * body. A gate that skipped comment-feed queries therefore served the whole newsletter
+	 * here, on the same URL as the posts feed one query var away. `rss` behaves the same way.
+	 *
+	 * @dataProvider posts_rendering_feed_provider
+	 *
+	 * @param string $feed     Feed slug in the request.
+	 * @param string $template Template core renders for it.
+	 */
+	public function test_a_gated_newsletter_stays_out_of_a_feed_core_renders_from_the_loop( $feed, $template ) {
+		$cpt = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		wp_set_current_user( 0 );
+
+		$url = '/?p=' . $this->gated_id . '&post_type=' . $cpt . '&feed=' . $feed;
+		$xml = $this->feed_document( $url, $template );
+
+		$this->assertTrue(
+			$GLOBALS['wp_query']->is_comment_feed,
+			"core marks this request a comment feed, which is what made it a way around the gate: $feed"
+		);
+		$this->assertSame( [], wp_list_pluck( (array) $GLOBALS['wp_query']->posts, 'ID' ), "no items in the loop: $feed" );
+		$this->assertStringNotContainsString( 'Gated Newsletter', $xml, "no subject line in the document: $feed" );
+		$this->assertStringNotContainsString( 'Gated Newsletter Body', $xml, "and no body: $feed" );
+	}
+
+	/**
+	 * A public newsletter still renders in those same feeds.
+	 *
+	 * @dataProvider posts_rendering_feed_provider
+	 *
+	 * @param string $feed     Feed slug in the request.
+	 * @param string $template Template core renders for it.
+	 */
+	public function test_a_public_newsletter_still_renders_in_a_loop_feed( $feed, $template ) {
+		$cpt = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		wp_set_current_user( 0 );
+
+		$url = '/?p=' . $this->public_id . '&post_type=' . $cpt . '&feed=' . $feed;
+		$xml = $this->feed_document( $url, $template );
+
+		$this->assertStringContainsString( 'Public Newsletter', $xml, "a public newsletter keeps its feed: $feed" );
+	}
+
+	/**
+	 * The feeds core renders from the posts loop whatever `is_comment_feed` holds.
+	 *
+	 * @return array[]
+	 */
+	public function posts_rendering_feed_provider() {
+		return [
+			'rdf' => [ 'rdf', 'feed-rdf.php' ],
+			'rss' => [ 'rss', 'feed-rss.php' ],
+		];
 	}
 
 	/**
@@ -747,7 +838,8 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	 * The sitewide feed keeps its posts.
 	 *
 	 * The clause names the newsletter post type alone, so a feed mixing types loses none of
-	 * the rest. Without that, gating the main feed query would empty the site's own feed.
+	 * the rest. The ordinary post is what this pins: the sitewide feed asks for `post`, so
+	 * the newsletter was never a candidate for it and its absence here proves nothing.
 	 */
 	public function test_the_sitewide_feed_keeps_its_posts() {
 		$post_id = self::factory()->post->create( [ 'post_title' => 'An ordinary post' ] );

@@ -15,9 +15,10 @@ defined( 'ABSPATH' ) || exit;
  *
  * Sent newsletters sit at `publish`, which core treats as public. The front end corrects
  * that on `the_post`, but a REST response is built from the post already loaded, so the
- * correction comes too late and these gates run first. Covered: the item, collection,
- * search, oEmbed, media, comments and comment-feed routes, the core sitemap, and the
- * Homepage Posts and Carousel blocks with their `articles` route.
+ * correction comes too late and these gates run first. A feed cannot take the correction
+ * at all, since leaving the request there would truncate its XML. Covered: the item,
+ * collection, search, oEmbed, media and comments routes, every feed, the core sitemap,
+ * and the Homepage Posts and Carousel blocks with their `articles` route.
  *
  * `close_comments_on_gated_newsletter()` is the one gate here that governs a write rather
  * than a read, and the one that reaches a door outside REST: it closes comments, which
@@ -68,7 +69,9 @@ class Public_Page_Access {
 
 	/**
 	 * Marker for a query that must stay strictly public, with no author exception: the
-	 * front-end blocks, whose output a reader sees and where "mine" means nothing.
+	 * front-end blocks and posts feeds, whose output a reader sees and where "mine" means
+	 * nothing. Pinning the author id also keeps every unprivileged reader on one
+	 * `post-queries` cache entry.
 	 *
 	 * @var string
 	 */
@@ -491,53 +494,6 @@ class Public_Page_Access {
 		return $args;
 	}
 
-	/**
-	 * Leave a newsletter with no public page out of a posts feed.
-	 *
-	 * A feed item carries the subject line, the permalink and the full body, so a gated
-	 * newsletter in a feed is the whole newsletter. Four signed-out requests reached one: the
-	 * newsletter archive's feed, a search feed matching its words, the newsletter's own
-	 * `/feed/?withoutcomments=1`, which core answers as a posts feed, and a tag, category or
-	 * author feed, since `Newspack_Newsletters::display_newsletters_in_archives()` adds the
-	 * post type to those queries.
-	 *
-	 * Each one leaked once. `Newspack_Newsletters::fix_public_status()` moves such a
-	 * newsletter to `private` when the front end asks for it, and a feed serves the copy it
-	 * already held, because an exit there would truncate the XML mid-document. The feed's
-	 * protection therefore arrived one request late, and the first reader to ask got the
-	 * newsletter. This clause waits for no correction, which is how the REST, sitemap and
-	 * block gates already read.
-	 *
-	 * Strictly public, with no author exception, as the blocks and the sitemap are: a feed is
-	 * syndication, where a reader has no reason to meet someone else's unsent newsletter and
-	 * its author has no reason to meet their own. `restrict_comment_feed_reads()` does carry
-	 * the exception, so an author keeps the comments on their own newsletter. The body is what
-	 * separates them, since a comment feed carries none of it.
-	 *
-	 * Comment feeds are left to that method. The clause names this post type alone, so a feed
-	 * mixing newsletters with posts keeps every post in it.
-	 *
-	 * @param mixed $query Query about to run.
-	 */
-	public static function restrict_feed_reads( $query ): void {
-		if ( ! $query instanceof \WP_Query || ! $query->is_feed() || $query->is_comment_feed() ) {
-			return;
-		}
-
-		if ( self::can_read_every_newsletter() ) {
-			return;
-		}
-
-		// Secondary queries are covered as well as the main one. A feed's items can come from
-		// a query this class never sees registered, and the clause costs a query that returns
-		// no newsletters nothing.
-		//
-		// The sniff below guards against a callback reaching queries it did not mean to. The
-		// guards above leave only feed queries, and the clause withholds a newsletter this
-		// reader has no way to see, so breadth here withholds more and discloses nothing.
-		// phpcs:ignore WordPressVIPMinimum.Hooks.PreGetPosts.PreGetPosts -- Deliberate, per the reasoning above.
-		$query->set( self::QUERY_MARKER_KEY, self::MARKER_NEWSLETTER_ROWS_PUBLIC_ONLY );
-	}
 
 	/**
 	 * Refuse to embed a newsletter with no public page. oEmbed returns its title and author.
@@ -744,6 +700,63 @@ class Public_Page_Access {
 	}
 
 	/**
+	 * Leave a newsletter with no public page out of a feed.
+	 *
+	 * A feed item carries the subject line, the permalink and the full body, so a gated
+	 * newsletter in a feed is the whole newsletter. Signed-out requests reached one through
+	 * the newsletter archive's feed, a search feed matching its words, the newsletter's own
+	 * `/feed/?withoutcomments=1`, a tag, category or author feed, since
+	 * `Newspack_Newsletters::display_newsletters_in_archives()` adds the post type to those
+	 * queries, and `/<slug>/feed/rdf/`, which core renders from the posts template whatever
+	 * `is_comment_feed` holds.
+	 *
+	 * Each one leaked once. `Newspack_Newsletters::fix_public_status()` moves such a
+	 * newsletter to `private` when the front end asks for it, and a feed serves the copy it
+	 * already held, because an exit there would truncate the XML mid-document. The
+	 * protection arrived one request late, and the first reader to ask got the newsletter.
+	 * This clause waits for no correction, which is how the REST, sitemap and block gates
+	 * already read.
+	 *
+	 * One consequence worth naming: a newsletter whose only traffic is its feed now stays at
+	 * `publish`, where before the first feed request corrected it. A surface this class does
+	 * not cover was relying on that correction and now has nothing to rely on. The status was
+	 * never a gate, so this is the right trade, and it narrows what the correction still
+	 * covers.
+	 *
+	 * @param mixed $query Query about to run.
+	 */
+	public static function restrict_feed_reads( mixed $query ): void {
+		if ( ! $query instanceof \WP_Query || ! $query->is_feed() ) {
+			return;
+		}
+
+		if ( self::can_read_every_newsletter() ) {
+			return;
+		}
+
+		// Every feed, including one core marked as a comment feed. `is_comment_feed` does not
+		// say which template renders: `do_feed_rdf()` and `do_feed_rss()` take no comments
+		// argument and load the posts templates whatever it holds, while `parse_query()` sets
+		// it for any singular feed request without `withoutcomments`. Skipping those queries
+		// left `/<slug>/feed/rdf/` serving the whole newsletter.
+		//
+		// The marker differs by feed, which keeps the author exception where it belongs. A
+		// comment feed answers one reader, as `restrict_comment_feed_reads()` does, so an
+		// author keeps their own newsletter's comment feed. A posts feed is syndication and
+		// takes the public-only clause, which also pins one cache entry for every
+		// unprivileged reader.
+		//
+		// The sniff below guards against a callback reaching queries it did not mean to.
+		// `is_feed()` has already narrowed this to feed queries, and an `is_main_query()` test
+		// would add only a way for a later custom feed to slip the gate.
+		// phpcs:ignore WordPressVIPMinimum.Hooks.PreGetPosts.PreGetPosts -- Deliberate, per the reasoning above.
+		$query->set(
+			self::QUERY_MARKER_KEY,
+			$query->is_comment_feed() ? self::MARKER_NEWSLETTER_ROWS : self::MARKER_NEWSLETTER_ROWS_PUBLIC_ONLY
+		);
+	}
+
+	/**
 	 * Leave comments on newsletters with no public page out of the comment feeds,
 	 * which `WP_Query` builds as a separate comment query the route gates never see.
 	 *
@@ -760,10 +773,12 @@ class Public_Page_Access {
 	}
 
 	/**
-	 * Bump the comment caches when a newsletter's `is_public` flag changes.
+	 * Bump the query caches when a newsletter's `is_public` flag changes.
 	 *
 	 * Cached comment lists are salted on the comment group, which a meta write doesn't
-	 * touch, so a list cached while the newsletter had a page would outlive the page.
+	 * touch, so a list cached while the newsletter had a page would outlive the page. The
+	 * post-query cache has the same hole, and the body of this method says what reads
+	 * through it. The name stays as it was, since the hooks it answers are registered by it.
 	 *
 	 * @param int|int[] $meta_id  Meta row ID(s). Unused.
 	 * @param int       $post_id  Post the meta belongs to.
@@ -777,6 +792,14 @@ class Public_Page_Access {
 			return;
 		}
 		wp_cache_set_comments_last_changed();
+
+		// The post-query cache as well. `WP_Query::generate_cache_key()` hashes the assembled
+		// SQL, so a marked reader and an unmarked one never share an entry, but the key does
+		// not move when `is_public` does, and `update_post_meta()` bumps nothing. Without this
+		// a feed cached while the newsletter was public keeps serving its id after the flag is
+		// cleared, which is the leak-once shape the feed gate exists to remove. The blocks and
+		// the sitemap read through the same cache.
+		wp_cache_set_posts_last_changed();
 	}
 }
 // Boot only under the main plugin file.
