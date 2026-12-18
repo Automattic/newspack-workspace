@@ -1,3 +1,4 @@
+jest.mock( 'newspack-colors', () => ( { __esModule: true, default: { 'primary-400': '#3366ff' } } ) );
 jest.mock( '@wordpress/blocks', () => ( { registerBlockType: jest.fn(), registerBlockVariation: jest.fn(), registerBlockStyle: jest.fn() } ) );
 jest.mock( '@wordpress/hooks', () => ( { addFilter: jest.fn(), addAction: jest.fn() } ) );
 jest.mock( '@wordpress/block-editor', () => ( { InnerBlocks: { Content: () => null } } ) );
