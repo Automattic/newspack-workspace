@@ -110,12 +110,12 @@
 		&.has-accent-2-background-color {
 			@include motion.hover {
 				&:hover {
-					background-color: color-mix(in oklab, var(--wp--preset--color--accent-2) var(--wp--custom--state--hover), black) !important;
+					background-color: color-mix(in oklab, var(--wp--preset--color--accent-2) var(--wp--custom--state--hover), var(--newspack--shade, black)) !important;
 				}
 			}
 
 			&:active:where(:not([contenteditable="true"])) {
-				background-color: color-mix(in oklab, var(--wp--preset--color--accent-2) var(--wp--custom--state--pressed), black) !important;
+				background-color: color-mix(in oklab, var(--wp--preset--color--accent-2) var(--wp--custom--state--pressed), var(--newspack--shade, black)) !important;
 			}
 		}
 
