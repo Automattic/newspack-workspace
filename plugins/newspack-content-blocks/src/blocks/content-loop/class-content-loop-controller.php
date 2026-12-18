@@ -22,17 +22,19 @@ defined( 'ABSPATH' ) || exit;
 final class Content_Loop_Controller extends \WP_REST_Controller {
 
 	/**
-	 * Register the route on `rest_api_init`, while v2 is on.
+	 * Register the route on `rest_api_init`.
 	 */
-	public static function init() {
-		add_action(
-			'rest_api_init',
-			function () {
-				if ( Content_Loop::is_enabled() ) {
-					( new self() )->register_routes();
-				}
-			}
-		);
+	public static function init(): void {
+		add_action( 'rest_api_init', [ __CLASS__, 'register_route' ] );
+	}
+
+	/**
+	 * Register the route, while v2 is on.
+	 */
+	public static function register_route(): void {
+		if ( Content_Loop::is_enabled() ) {
+			( new self() )->register_routes();
+		}
 	}
 
 	/**
