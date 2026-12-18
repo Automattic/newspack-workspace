@@ -56,6 +56,102 @@ final class Sign_In_Page {
 	}
 
 	/**
+	 * Get a same-site URL to return the reader to after signing in.
+	 *
+	 * @param array $query_args Unslashed query arguments.
+	 *
+	 * @return string The URL, or '' when the arguments carry none that stays on the site.
+	 */
+	public static function get_return_url_from_query( array $query_args ): string {
+		$param = My_Account_Sign_In_Redirect::RETURN_PARAM;
+		if ( empty( $query_args[ $param ] ) || ! is_string( $query_args[ $param ] ) ) {
+			return '';
+		}
+		$url = \sanitize_url( $query_args[ $param ] );
+		if ( '' === $url || '' === \wp_validate_redirect( $url, '' ) ) {
+			return '';
+		}
+		$parts = \wp_parse_url( $url );
+		$host  = \wp_parse_url( \home_url(), PHP_URL_HOST );
+		if (
+			! is_array( $parts )
+			|| ! in_array( $parts['scheme'] ?? '', [ 'http', 'https' ], true )
+			|| isset( $parts['user'] )
+			|| isset( $parts['pass'] )
+			|| empty( $parts['host'] )
+			|| ! is_string( $host )
+			|| strtolower( $parts['host'] ) !== strtolower( $host )
+		) {
+			return '';
+		}
+		if ( isset( $parts['query'] ) && self::is_account_url( $url ) ) {
+			return '';
+		}
+		return $url;
+	}
+
+	/**
+	 * Get the same-site URL the current request returns the reader to after signing in.
+	 *
+	 * @return string The URL, or ''.
+	 */
+	public static function get_return_url(): string {
+		return self::get_return_url_from_query( \wp_unslash( $_GET ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- read-only; the URL is validated.
+	}
+
+	/**
+	 * Get the URL being viewed, to return the reader to after signing in.
+	 *
+	 * @return string The URL, or '' outside a page view and on the account page.
+	 */
+	public static function get_current_url(): string {
+		if (
+			\wp_doing_ajax()
+			|| \wp_doing_cron()
+			|| ( defined( 'WP_CLI' ) && WP_CLI )
+			|| \wp_is_serving_rest_request()
+			|| empty( $_SERVER['HTTP_HOST'] )
+			|| ! isset( $_SERVER['REQUEST_URI'] )
+		) {
+			return '';
+		}
+		$host = \sanitize_text_field( \wp_unslash( $_SERVER['HTTP_HOST'] ) );
+		$uri  = \esc_url_raw( \wp_unslash( $_SERVER['REQUEST_URI'] ) );
+		$url  = \remove_query_arg( My_Account_Sign_In_Redirect::RETURN_PARAM, \set_url_scheme( 'http://' . $host . $uri ) );
+		if ( self::is_account_url( $url ) ) {
+			return '';
+		}
+		return self::get_return_url_from_query( [ My_Account_Sign_In_Redirect::RETURN_PARAM => $url ] );
+	}
+
+	/**
+	 * Get the sign-in page URL, returning the reader to the given URL after signing in.
+	 *
+	 * @param string $return_url URL to return to; dropped unless it stays on the site.
+	 *
+	 * @return string
+	 */
+	public static function get_url( string $return_url = '' ): string {
+		$account_url = My_Account::get_endpoint_url();
+		$return_url  = self::get_return_url_from_query( [ My_Account_Sign_In_Redirect::RETURN_PARAM => $return_url ] );
+		if ( '' === $account_url || '' === $return_url ) {
+			return $account_url;
+		}
+		return \add_query_arg( My_Account_Sign_In_Redirect::RETURN_PARAM, rawurlencode( $return_url ), $account_url );
+	}
+
+	/**
+	 * Whether a URL is the account page or one of its endpoints, whatever its query.
+	 *
+	 * @param string $url URL.
+	 *
+	 * @return bool
+	 */
+	private static function is_account_url( string $url ): bool {
+		return My_Account_Sign_In_Redirect::is_account_url( strtok( $url, '?#' ) );
+	}
+
+	/**
 	 * An image attachment's ID and full-size URL.
 	 *
 	 * @param int $id Attachment ID.
