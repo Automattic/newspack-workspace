@@ -1195,6 +1195,10 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			$request->set_query_params( array_merge( $base, $params ) );
 			self::assertSame( 400, rest_do_request( $request )->get_status(), "An out-of-range $name is a bad request." );
 		}
+
+		$request = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_query_params( array_merge( $base, [ 'contextualOffset' => 50000 ] ) );
+		self::assertSame( 200, rest_do_request( $request )->get_status(), 'A deep archive page keeps its Load more.' );
 	}
 
 	/**
