@@ -550,7 +550,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	return (
 		<MyAccountScreen
 			{ ...props }
-			subHeaderText={ __( 'Choose what signed-in readers see in My Account.', 'newspack-plugin' ) }
+			subHeaderText={ __( 'Choose how readers sign in and what they see in My Account.', 'newspack-plugin' ) }
 			headerActions={ headerActions }
 		>
 			{ confirmDialog }
