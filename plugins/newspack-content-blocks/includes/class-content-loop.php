@@ -23,6 +23,8 @@ final class Content_Loop {
 
 	const PATTERN_CATEGORY = 'newspack-content-loop-v2';
 
+	const PATTERNS_TRANSIENT = 'newspack_content_loop_v2_patterns';
+
 	const PATTERNS = [
 		'lead-story',
 		'lead-story-over-image',
@@ -62,8 +64,11 @@ final class Content_Loop {
 	 * Register the Content Loop v2 patterns. Patterns that are one loop list
 	 * the parent block in `blockTypes`, so its layout picker offers them.
 	 * A pattern that uses a block this site lacks is left out.
+	 *
+	 * They are registered on every request, front end included, because a
+	 * block template can reference one through a Pattern block.
 	 */
-	public static function register_patterns() {
+	public static function register_patterns(): void {
 		if ( ! self::is_enabled() || ! function_exists( 'register_block_pattern' ) ) {
 			return;
 		}
@@ -71,23 +76,63 @@ final class Content_Loop {
 			self::PATTERN_CATEGORY,
 			[ 'label' => __( 'Content Loop (v2)', 'newspack-content-blocks' ) ]
 		);
-		$block_types        = \WP_Block_Type_Registry::get_instance();
-		$patterns           = \WP_Block_Patterns_Registry::get_instance();
-		$unavailable_labels = array_diff( Content_Loop_Labels::BLOCKS, Content_Loop_Labels::get_available_blocks() );
+		$block_types = \WP_Block_Type_Registry::get_instance();
+		$patterns    = \WP_Block_Patterns_Registry::get_instance();
+		$prepared    = self::get_prepared_patterns();
 		foreach ( self::PATTERNS as $slug ) {
 			$name = 'newspack/content-loop-v2-' . $slug;
-			if ( $patterns->is_registered( $name ) ) {
+			if ( $patterns->is_registered( $name ) || ! isset( $prepared[ $slug ] ) ) {
 				continue;
 			}
-			$pattern            = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/content-loop-v2/' . $slug . '.php';
-			$pattern['content'] = Content_Loop_Labels::strip_blocks( $pattern['content'], $unavailable_labels );
-			foreach ( self::get_block_names( parse_blocks( $pattern['content'] ) ) as $block_name ) {
+			foreach ( $prepared[ $slug ]['blocks'] as $block_name ) {
 				if ( ! $block_types->is_registered( $block_name ) ) {
 					continue 2;
 				}
 			}
+			$pattern            = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/content-loop-v2/' . $slug . '.php';
+			$pattern['content'] = $prepared[ $slug ]['content'];
 			register_block_pattern( $name, $pattern );
 		}
+	}
+
+	/**
+	 * Each pattern's markup, without the label blocks this site can't show, and
+	 * the blocks it uses. Kept in a transient, as preparing them means parsing
+	 * every pattern.
+	 *
+	 * @return array<string, array{content: string, blocks: string[]}> By pattern slug.
+	 */
+	private static function get_prepared_patterns(): array {
+		$dir                = NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/content-loop-v2/';
+		$unavailable_labels = array_values( array_diff( Content_Loop_Labels::BLOCKS, Content_Loop_Labels::get_available_blocks() ) );
+		$modified           = [];
+		foreach ( self::PATTERNS as $slug ) {
+			$modified[] = (int) filemtime( $dir . $slug . '.php' );
+		}
+		$hash   = md5( wp_json_encode( [ NEWSPACK_CONTENT_BLOCKS_VERSION, self::PATTERNS, $modified, $unavailable_labels ] ) );
+		$cached = get_transient( self::PATTERNS_TRANSIENT );
+		if ( is_array( $cached ) && ( $cached['hash'] ?? '' ) === $hash && is_array( $cached['patterns'] ?? null ) ) {
+			return $cached['patterns'];
+		}
+
+		$prepared = [];
+		foreach ( self::PATTERNS as $slug ) {
+			$pattern            = require $dir . $slug . '.php';
+			$content            = Content_Loop_Labels::strip_blocks( $pattern['content'], $unavailable_labels );
+			$prepared[ $slug ] = [
+				'content' => $content,
+				'blocks'  => self::get_block_names( parse_blocks( $content ) ),
+			];
+		}
+		set_transient(
+			self::PATTERNS_TRANSIENT,
+			[
+				'hash'     => $hash,
+				'patterns' => $prepared,
+			],
+			WEEK_IN_SECONDS
+		);
+		return $prepared;
 	}
 
 	/**

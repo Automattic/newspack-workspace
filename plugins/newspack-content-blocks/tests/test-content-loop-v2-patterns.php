@@ -116,6 +116,56 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * Patterns are prepared once and kept, so later requests register them
+	 * without parsing their markup again.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_prepared_patterns_are_reused() {
+		self::enable_v2();
+		self::register_people_blocks();
+		Content_Loop::register_patterns();
+		$prepared = get_transient( Content_Loop::PATTERNS_TRANSIENT );
+		$this->assertIsArray( $prepared );
+		$prepared['patterns']['lead-story']['content'] = '<!-- wp:paragraph --><p>Prepared</p><!-- /wp:paragraph -->';
+		set_transient( Content_Loop::PATTERNS_TRANSIENT, $prepared );
+		foreach ( self::get_v2_patterns() as $pattern ) {
+			\WP_Block_Patterns_Registry::get_instance()->unregister( $pattern['name'] );
+		}
+
+		Content_Loop::register_patterns();
+
+		$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/content-loop-v2-lead-story' );
+		$this->assertSame( $prepared['patterns']['lead-story']['content'], $pattern['content'] );
+		$this->assertCount( count( Content_Loop::PATTERNS ), self::get_v2_patterns() );
+	}
+
+	/**
+	 * Patterns are prepared again when the label blocks a site can show change.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_patterns_are_prepared_again_when_labels_change() {
+		self::enable_v2();
+		self::register_people_blocks();
+		Content_Loop::register_patterns();
+		$prepared = get_transient( Content_Loop::PATTERNS_TRANSIENT );
+		$prepared['patterns']['lead-story']['content'] = '<!-- wp:paragraph --><p>Prepared</p><!-- /wp:paragraph -->';
+		$prepared['hash'] = 'stale';
+		set_transient( Content_Loop::PATTERNS_TRANSIENT, $prepared );
+		foreach ( self::get_v2_patterns() as $pattern ) {
+			\WP_Block_Patterns_Registry::get_instance()->unregister( $pattern['name'] );
+		}
+
+		Content_Loop::register_patterns();
+
+		$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/content-loop-v2-lead-story' );
+		$this->assertStringContainsString( 'wp:newspack-blocks/content-loop', $pattern['content'] );
+	}
+
+	/**
 	 * Without newspack-plugin's people blocks, patterns that use them are left out.
 	 *
 	 * @runInSeparateProcess
