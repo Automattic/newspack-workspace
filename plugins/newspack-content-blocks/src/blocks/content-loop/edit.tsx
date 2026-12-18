@@ -6,6 +6,7 @@
 import { __ } from '@wordpress/i18n';
 import { InspectorControls, RichText, store as blockEditorStore, useBlockProps, useInnerBlocksProps } from '@wordpress/block-editor';
 import { Notice, PanelBody, SelectControl, Spinner, ToggleControl } from '@wordpress/components';
+import { store as coreStore } from '@wordpress/core-data';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useEffect, useMemo, useRef } from '@wordpress/element';
 
@@ -17,11 +18,9 @@ import { PostTypesPanel, PostStatusesPanel } from '../../components/editor-panel
 import { getContextualEditorSupport, isBlogPrivate, postsBlockSelector, shouldReflow } from '../homepage-articles/utils';
 import { STORE_NAMESPACE } from '../homepage-articles/store';
 import { LoopPostsContext } from './context';
+import { ChangeLayoutControl, LayoutPlaceholder } from './layout-picker';
+import { hasItemLayout, PARENT_BLOCK } from './layout';
 import { createLoopId, needsNewLoopId } from './loop-id';
-
-const PARENT_BLOCK = 'newspack-blocks/content-loop';
-const ITEM_BLOCK = 'newspack-blocks/content-loop-item';
-const TEMPLATE = [ [ ITEM_BLOCK ] ];
 
 type ContentLoopAttributes = HomepageArticlesAttributes & { loopId?: string };
 
@@ -71,14 +70,23 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 		}
 	}, [ attributes.loopId, earlierLoopIds ] );
 
-	const { latestPosts, error } = selected;
-	const loopPosts = useMemo( () => ( latestPosts || [] ).map( post => ( { id: post.id, type: post.post_type || 'post' } ) ), [ latestPosts ] );
+	const previewPosts = useSelect(
+		( select: any ) =>
+			selected.isEditorBlock
+				? null
+				: select( coreStore ).getEntityRecords( 'postType', 'post', { per_page: attributes.postsToShow, status: 'publish' } ),
+		[ selected.isEditorBlock, attributes.postsToShow ]
+	);
+	const { error } = selected;
+	const latestPosts = selected.isEditorBlock ? selected.latestPosts : previewPosts;
+	const loopPosts = useMemo(
+		() => ( latestPosts || [] ).map( ( post: any ) => ( { id: post.id, type: post.post_type || post.type || 'post' } ) ),
+		[ latestPosts ]
+	);
 
 	const blockProps = useBlockProps();
-	const innerBlocksProps = useInnerBlocksProps(
-		{ 'data-posts': '' },
-		{ allowedBlocks: [ ITEM_BLOCK ], template: TEMPLATE, templateLock: 'insert' }
-	);
+	const innerBlocksProps = useInnerBlocksProps( { 'data-posts': '' } );
+	const hasLayout = useSelect( ( select: any ) => hasItemLayout( select( blockEditorStore ).getBlocks( clientId ) ), [ clientId ] );
 
 	const handleAttributeChange = ( key: HomepageArticlesAttributesKey ) => ( value: any ) => setAttributes( { [ key ]: value } );
 	const {
@@ -199,17 +207,21 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 				<PostTypesPanel attributes={ attributes } setAttributes={ setAttributes } />
 				<PostStatusesPanel attributes={ attributes } setAttributes={ setAttributes } />
 			</InspectorControls>
+			{ hasLayout && <ChangeLayoutControl clientId={ clientId } attributes={ attributes } /> }
 			<div { ...blockProps }>
-				{ error && (
+				{ ! hasLayout && <LayoutPlaceholder clientId={ clientId } attributes={ attributes } /> }
+				{ hasLayout && error && (
 					<Notice status="error" isDismissible={ false }>
 						{ error }
 					</Notice>
 				) }
-				{ ! latestPosts && ! error && <Spinner /> }
-				<LoopPostsContext.Provider value={ loopPosts }>
-					<div { ...innerBlocksProps } />
-				</LoopPostsContext.Provider>
-				{ showsMoreButton && (
+				{ hasLayout && ! latestPosts && ! error && <Spinner /> }
+				{ hasLayout && (
+					<LoopPostsContext.Provider value={ loopPosts }>
+						<div { ...innerBlocksProps } />
+					</LoopPostsContext.Provider>
+				) }
+				{ hasLayout && showsMoreButton && (
 					<div className="wp-block-button">
 						<RichText
 							placeholder={ __( 'Load more posts', 'newspack-content-blocks' ) }

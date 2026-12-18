@@ -6,6 +6,9 @@
 	"category": "newspack",
 	"description": "A list of posts, each built from blocks you arrange.",
 	"textdomain": "newspack-content-blocks",
+	"allowedBlocks": [
+		"newspack-blocks/content-loop-item"
+	],
 	"attributes": {
 		"postType": {
 			"type": "array",

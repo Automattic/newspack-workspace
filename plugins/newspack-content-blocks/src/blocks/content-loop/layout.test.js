@@ -1,0 +1,46 @@
+/**
+ * Internal dependencies
+ */
+import { getLayoutAttributes, getLayoutPatterns, hasItemLayout, withItem } from './layout';
+
+const item = ( innerBlocks = [] ) => ( { name: 'newspack-blocks/content-loop-item', innerBlocks } );
+const heading = { name: 'core/heading', innerBlocks: [] };
+
+describe( 'Content Loop v2 layout helpers', () => {
+	it( 'needs a layout until the item template holds blocks', () => {
+		expect( hasItemLayout( [] ) ).toBe( false );
+		expect( hasItemLayout( [ heading, item() ] ) ).toBe( false );
+		expect( hasItemLayout( [ heading, item( [ { name: 'core/post-title', innerBlocks: [] } ] ) ] ) ).toBe( true );
+	} );
+
+	it( 'offers only patterns made of one Content Loop', () => {
+		const loop = { name: 'newspack-blocks/content-loop', attributes: {}, innerBlocks: [] };
+		const patterns = [
+			{ name: 'one-loop', blocks: [ loop ] },
+			{ name: 'two-loops', blocks: [ loop, loop ] },
+			{ name: 'columns', blocks: [ { name: 'core/columns', attributes: {}, innerBlocks: [ loop ] } ] },
+		];
+		expect( getLayoutPatterns( patterns ).map( pattern => pattern.name ) ).toEqual( [ 'one-loop' ] );
+	} );
+
+	it( "keeps the loop's query and ID when the layout changes, and takes the pattern's look", () => {
+		const current = { categories: [ 7 ], postsToShow: 6, loopId: 'abc', align: 'wide', backgroundColor: 'accent' };
+		const pattern = { categories: [], postsToShow: 4, loopId: '', align: 'full', style: { spacing: { padding: '1rem' } } };
+
+		expect( getLayoutAttributes( current, pattern, { isFirstLayout: false } ) ).toEqual( {
+			align: 'full',
+			backgroundColor: undefined,
+			style: { spacing: { padding: '1rem' } },
+		} );
+	} );
+
+	it( "takes the pattern's number of posts for a loop's first layout", () => {
+		expect( getLayoutAttributes( { postsToShow: 3 }, { postsToShow: 4 }, { isFirstLayout: true } ) ).toEqual( { postsToShow: 4 } );
+	} );
+
+	it( 'swaps the item template in place and keeps the other blocks', () => {
+		const newItem = item( [ { name: 'core/post-title', innerBlocks: [] } ] );
+		expect( withItem( [ heading, item(), heading ], newItem ) ).toEqual( [ heading, newItem, heading ] );
+		expect( withItem( [ heading ], newItem ) ).toEqual( [ heading, newItem ] );
+	} );
+} );

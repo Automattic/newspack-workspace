@@ -16,19 +16,18 @@ import { memo, useContext, useMemo, useState } from '@wordpress/element';
  * Internal dependencies
  */
 import { LoopPostsContext, LoopPost } from '../content-loop/context';
-import { getAllowedBlocks, getItemTemplate } from './allowed-blocks';
+import { getAllowedBlocks } from './allowed-blocks';
 
 type BlockList = unknown[];
 
 const ItemInnerBlocks = () => {
-	const template = useMemo( getItemTemplate, [] );
 	const allowedBlocks = useMemo( () => {
 		const allowed = getAllowedBlocks();
 		return allowed.length ? allowed : undefined;
 	}, [] );
 	const innerBlocksProps = useInnerBlocksProps(
 		{ className: 'newspack-content-loop__item' },
-		{ template, allowedBlocks, templateLock: false, __unstableDisableLayoutClassNames: true }
+		{ allowedBlocks, templateLock: false, __unstableDisableLayoutClassNames: true }
 	);
 	return <article { ...innerBlocksProps } />;
 };
@@ -60,14 +59,14 @@ const ItemPreview = ( {
 
 const MemoizedItemPreview = memo( ItemPreview );
 
-const Edit = ( { clientId }: { clientId: string } ) => {
+const Edit = ( { clientId, __unstableLayoutClassNames: layoutClassNames }: { clientId: string; __unstableLayoutClassNames?: string } ) => {
 	const posts = useContext( LoopPostsContext );
 	const [ activePostId, setActivePostId ] = useState< number | null >( null );
 	const blocks = useSelect(
 		select => ( select( blockEditorStore ) as unknown as { getBlocks: ( id: string ) => BlockList } ).getBlocks( clientId ),
 		[ clientId ]
 	);
-	const blockProps = useBlockProps();
+	const blockProps = useBlockProps( { className: layoutClassNames } );
 
 	const contexts = useMemo( () => posts.map( post => ( { postId: post.id, postType: post.type } ) ), [ posts ] );
 
