@@ -221,12 +221,15 @@ class Renderer_Controller {
 	 * @return string Finalized email HTML.
 	 */
 	private static function finalize_html( string $html, \WP_Post $post ): string {
-		// UTM + click-tracking link rewriting. Ad links are already processed with the
-		// ad's own post context inside the ad block renderer (click tracking only proxies
-		// ad links); the process_links() dedup skips them on this newsletter-context pass.
+		// UTM + click-tracking link rewriting. Ad links are already processed with the ad's
+		// own post context inside the ad block renderer (click tracking only proxies ad
+		// links), which then moves their address to `Blocks\Ad::LINK_ATTRIBUTE` so this pass
+		// leaves them alone. Put back on the next line, the only place that does so, so the
+		// attribute never reaches an email.
 		if ( class_exists( '\Newspack_Newsletters_Renderer' ) ) {
 			$html = (string) \Newspack_Newsletters_Renderer::process_links( $html, $post );
 		}
+		$html = str_replace( ' ' . Blocks\Ad::LINK_ATTRIBUTE . '="', ' href="', $html );
 		$html = self::undecorate_image_links( $html );
 		$html = Logo_Plate::apply( $html, $post );
 		$html = self::integer_dimension_attributes( $html );
