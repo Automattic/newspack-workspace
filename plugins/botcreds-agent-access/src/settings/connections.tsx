@@ -24,8 +24,14 @@ import JobImage from './job-image';
 const NAMESPACE = '/agent-access/v1/settings/connections';
 
 const removeMessage = ( person: string ) =>
-	/* translators: %s: a person's name. */
-	sprintf( __( '%s won’t be able to use their AI app with your site unless they connect it again.', 'botcreds-agent-access' ), person );
+	sprintf(
+		/* translators: %s: a person's name. */
+		__(
+			'%s won’t be able to use their AI app with your site. If they connect again, the House Rules decide whether it waits for your approval.',
+			'botcreds-agent-access'
+		),
+		person
+	);
 
 const getTitle = ( item: Connection ) => JOBS[ item.job ].title;
 
@@ -204,11 +210,11 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 			callback: ( [ item ]: Connection[] ) =>
 				act(
 					item.id,
-					() =>
-						apiFetch( { path: `${ NAMESPACE }/${ item.id }/approve`, method: 'POST', data: { uuid: item.uuid } } ).then( () =>
-							// Show the approval at once. The reload that follows takes a few seconds.
-							setItems( current => ( current || [] ).map( row => ( row.id === item.id ? { ...row, status: 'active' } : row ) ) )
-						),
+					() => {
+						// Show the approval at once. A failure reloads the list, which puts it back.
+						setItems( current => ( current || [] ).map( row => ( row.id === item.id ? { ...row, status: 'active' } : row ) ) );
+						return apiFetch( { path: `${ NAMESPACE }/${ item.id }/approve`, method: 'POST', data: { uuid: item.uuid } } );
+					},
 					__( 'Connection approved.', 'botcreds-agent-access' )
 				),
 		},
@@ -222,12 +228,11 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 				requestConfirm( () =>
 					act(
 						item.id,
-						() =>
-							apiFetch( { path: `${ NAMESPACE }/${ item.id }?uuid=${ encodeURIComponent( item.uuid ) }`, method: 'DELETE' } ).then(
-								() =>
-									// Drop the row at once. The reload that follows takes a few seconds.
-									setItems( current => ( current || [] ).filter( row => row.id !== item.id ) )
-							),
+						() => {
+							// Drop the row at once. A failure reloads the list, which puts it back.
+							setItems( current => ( current || [] ).filter( row => row.id !== item.id ) );
+							return apiFetch( { path: `${ NAMESPACE }/${ item.id }?uuid=${ encodeURIComponent( item.uuid ) }`, method: 'DELETE' } );
+						},
 						__( 'Connection removed.', 'botcreds-agent-access' )
 					)
 				);
@@ -279,6 +284,11 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 					countLabel={ countLabel }
 					search
 					inlineFilters
+					empty={
+						<Text variant="body-md" render={ <p /> } className="newspack-ai__muted">
+							{ __( 'No connections match.', 'botcreds-agent-access' ) }
+						</Text>
+					}
 				/>
 			) }
 			{ showEmpty && (

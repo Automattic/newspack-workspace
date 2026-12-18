@@ -27,6 +27,7 @@ const HouseRules = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( me
 	const [ draft, setDraft ] = useState< Rules | null >( null );
 	const [ isSaving, setIsSaving ] = useState( false );
 	const [ error, setError ] = useState( '' );
+	const [ done, setDone ] = useState( false );
 	const isDirty = !! saved && !! draft && saved.require_approval !== draft.require_approval;
 	const unsaved = useUnsavedChangesDialog( { when: isDirty } );
 
@@ -45,10 +46,12 @@ const HouseRules = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( me
 		}
 		setIsSaving( true );
 		setError( '' );
+		setDone( false );
 		apiFetch< Rules >( { path: PATH, method: 'POST', data: draft } )
 			.then( rules => {
 				setSaved( rules );
 				setDraft( rules );
+				setDone( true );
 				onNotice( __( 'Settings saved.', 'botcreds-agent-access' ) );
 			} )
 			.catch( ( err: { message?: string } ) => setError( err.message || __( 'That didn’t save. Try again.', 'botcreds-agent-access' ) ) )
@@ -76,6 +79,11 @@ const HouseRules = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( me
 						{ error }
 					</Notice>
 				) }
+				{ done && ! isDirty && (
+					<Notice status="success" isDismissible={ false } politeness="polite">
+						{ __( 'Saved. New connections follow these rules from now on.', 'botcreds-agent-access' ) }
+					</Notice>
+				) }
 				{ ! draft && ! error && <Spinner /> }
 				{ draft && (
 					<SplitSection.Root>
@@ -87,7 +95,10 @@ const HouseRules = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( me
 							<CheckboxControl
 								__nextHasNoMarginBottom
 								label={ __( 'An administrator approves each new connection', 'botcreds-agent-access' ) }
-								help={ __( 'Until then, a new connection can read but can’t change anything.', 'botcreds-agent-access' ) }
+								help={ __(
+									'Until then, a new connection can read but can’t change anything. Connections you already have keep working.',
+									'botcreds-agent-access'
+								) }
 								checked={ draft.require_approval }
 								disabled={ isSaving }
 								onChange={ value => setDraft( { require_approval: value } ) }

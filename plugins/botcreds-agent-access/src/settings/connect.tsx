@@ -32,8 +32,9 @@ type Mine = { connection: Details | null; options: Options };
  * @param props.app     The AI app it goes to.
  * @param props.message The message.
  * @param props.pending Whether an administrator still has to approve the connection.
+ * @param props.onDone  Leaves the message, once it's pasted.
  */
-const Handoff = ( { app, message, pending }: { app: AppId; message: string; pending: boolean } ) => {
+const Handoff = ( { app, message, pending, onDone }: { app: AppId; message: string; pending: boolean; onDone: () => void } ) => {
 	const [ copied, setCopied ] = useState( false );
 	const ref = useCopyToClipboard( message, () => {
 		setCopied( true );
@@ -63,9 +64,13 @@ const Handoff = ( { app, message, pending }: { app: AppId; message: string; pend
 				) }
 			</Text>
 			<Notice status="warning" isDismissible={ false }>
-				{ __(
-					'The message holds a password for your connection. This is the only time it’s shown, so don’t share it anywhere else.',
-					'botcreds-agent-access'
+				{ sprintf(
+					/* translators: %s: an AI app, such as Claude. */
+					__(
+						'The message holds a password for your connection, and this is the only time it’s shown. Paste it only into %s.',
+						'botcreds-agent-access'
+					),
+					APPS[ app ]
 				) }
 			</Notice>
 			<TextareaControl
@@ -81,12 +86,18 @@ const Handoff = ( { app, message, pending }: { app: AppId; message: string; pend
 				<Button __next40pxDefaultSize variant="primary" ref={ ref }>
 					{ copied ? __( 'Copied', 'botcreds-agent-access' ) : __( 'Copy Message', 'botcreds-agent-access' ) }
 				</Button>
-				{ pending && (
-					<Text variant="body-md" render={ <span /> } className="newspack-ai__muted">
-						{ __( 'An administrator approves it before it can change anything. Until then it can read.', 'botcreds-agent-access' ) }
-					</Text>
-				) }
+				<Button __next40pxDefaultSize variant="secondary" onClick={ onDone }>
+					{ __( 'Done', 'botcreds-agent-access' ) }
+				</Button>
 			</Stack>
+			{ pending && (
+				<Text variant="body-md" render={ <p /> } className="newspack-ai__muted">
+					{ __( 'An administrator approves it before it can change anything. Until then it can read.', 'botcreds-agent-access' ) }
+				</Text>
+			) }
+			<Text variant="body-md" render={ <p /> } className="newspack-ai__muted">
+				{ __( 'If you lose the message, remove this connection and connect again.', 'botcreds-agent-access' ) }
+			</Text>
 		</Stack>
 	);
 };
@@ -180,7 +191,9 @@ const Connect = ( { app: initialApp, job, onNotice }: { app?: string; job?: stri
 					</Notice>
 				) }
 				{ ! mine && ! error && <Spinner /> }
-				{ message && connection && <Handoff app={ app } message={ message } pending={ 'pending' === connection.status } /> }
+				{ message && connection && (
+					<Handoff app={ app } message={ message } pending={ 'pending' === connection.status } onDone={ () => setMessage( '' ) } />
+				) }
 				{ ! message && connection && (
 					<Card.Root>
 						<Card.Content render={ <Stack direction="column" gap="lg" align="start" /> }>

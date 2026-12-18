@@ -47,7 +47,7 @@ const JobPicker = ( {
 	const set = ( patch: Partial< Choice > ) => onChange( { ...value, ...patch } );
 	const publishing = [
 		{ value: 'draft', label: __( 'Save them as drafts. A person publishes.', 'botcreds-agent-access' ) },
-		{ value: 'pending', label: __( 'Send them to an editor for review.', 'botcreds-agent-access' ) },
+		{ value: 'pending', label: __( 'Send them for review. An editor publishes.', 'botcreds-agent-access' ) },
 		...( options.publish ? [ { value: 'allow', label: __( 'Publish them on its own.', 'botcreds-agent-access' ) } ] : [] ),
 	];
 	const toggleType = ( type: string, on: boolean ) =>
@@ -59,6 +59,7 @@ const JobPicker = ( {
 				label={ __( 'Its job', 'botcreds-agent-access' ) }
 				selected={ value.job }
 				disabled={ disabled }
+				help={ __( 'Every job can also read your site.', 'botcreds-agent-access' ) }
 				options={ options.jobs.map( job => ( { value: job, label: JOBS[ job ].title, description: JOBS[ job ].description } ) ) }
 				onChange={ job => set( { job: job as JobId } ) }
 			/>
@@ -71,9 +72,12 @@ const JobPicker = ( {
 					) }
 				</Text>
 			) }
-			{ ! options.publish && (
+			{ /* Search titles is missing only when this person can't give it, which is also when revenue is missing. */ }
+			{ ! options.jobs.includes( 'titles' ) && (
 				<Text variant="body-md" render={ <p /> } className="newspack-ai__muted">
-					{ __( 'Reporting on revenue and improving search titles are set up by an administrator.', 'botcreds-agent-access' ) }
+					{ options.publish
+						? __( 'Reporting on revenue and improving search titles are set up by another administrator.', 'botcreds-agent-access' )
+						: __( 'Reporting on revenue and improving search titles are set up by an administrator.', 'botcreds-agent-access' ) }
 				</Text>
 			) }
 			{ 'custom' === value.job && (
@@ -94,7 +98,10 @@ const JobPicker = ( {
 							<CheckboxControl
 								__nextHasNoMarginBottom
 								label={ __( 'Everything its person can change', 'botcreds-agent-access' ) }
-								help={ __( 'Includes settings and anything added to the site later.', 'botcreds-agent-access' ) }
+								help={ __(
+									'Includes settings and anything added to the site later. It still can’t change what it’s allowed to do.',
+									'botcreds-agent-access'
+								) }
 								checked={ value.everything }
 								disabled={ disabled }
 								onChange={ everything => set( { everything } ) }

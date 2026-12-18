@@ -34,6 +34,9 @@ const ConnectButtons = () => (
 	</>
 );
 
+// Jobs only an administrator can give, to someone else's connection.
+const ADMIN_JOBS: JobId[] = [ 'revenue', 'titles' ];
+
 const Example = ( { job }: { job: JobId } ) => {
 	const { ask, say, result, note } = JOBS[ job ];
 	return (
@@ -174,6 +177,11 @@ const Start = () => {
 											<Text variant="body-md" render={ <p /> } className="newspack-ai__muted">
 												{ JOBS[ job ].description }
 											</Text>
+											{ ! SETTINGS.isAdmin && ADMIN_JOBS.includes( job ) && (
+												<Text variant="body-sm" render={ <p /> } className="newspack-ai__muted">
+													{ __( 'An administrator sets this one up.', 'botcreds-agent-access' ) }
+												</Text>
+											) }
 										</Stack>
 									</Stack>
 									{ seeExample( job ) }

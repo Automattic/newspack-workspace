@@ -158,15 +158,20 @@ export const AREAS = [
 export const reachOf = ( item: { job: JobId; everything: boolean; publishing: Publishing | 'none' } ): string => {
 	const { job, everything, publishing } = item;
 	if ( everything ) {
-		return 'allow' === publishing
-			? __( 'Can change anything its person can, and publish on its own.', 'botcreds-agent-access' )
-			: __( 'Can change anything its person can. A person publishes its posts.', 'botcreds-agent-access' );
+		switch ( publishing ) {
+			case 'allow':
+				return __( 'Can change anything its person can, and publish on its own.', 'botcreds-agent-access' );
+			case 'pending':
+				return __( 'Can change anything its person can. Sends its posts for review.', 'botcreds-agent-access' );
+			default:
+				return __( 'Can change anything its person can. Saves its posts as drafts.', 'botcreds-agent-access' );
+		}
 	}
 	switch ( publishing ) {
 		case 'allow':
 			return __( 'Can publish on its own.', 'botcreds-agent-access' );
 		case 'pending':
-			return __( 'Sends its posts to an editor for review.', 'botcreds-agent-access' );
+			return __( 'Sends its posts for review. An editor publishes.', 'botcreds-agent-access' );
 		case 'draft':
 			return __( 'Saves drafts. A person publishes.', 'botcreds-agent-access' );
 		default:
