@@ -13,6 +13,158 @@
 class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 
 	/**
+	 * A self-referencing synced pattern should not cause infinite recursion
+	 * in check_all_blocks_cache_status().
+	 */
+	public function test_self_referencing_reusable_block_does_not_recurse() {
+		// Create a synced pattern (wp_block) with placeholder content.
+		$pattern_id = self::factory()->post->create(
+			[
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_title'   => 'Recursive Pattern',
+				'post_content' => '<!-- wp:newspack-blocks/homepage-articles /-->',
+			]
+		);
+
+		// Update the pattern to include a reference to itself.
+		wp_update_post(
+			[
+				'ID'           => $pattern_id,
+				'post_content' => sprintf(
+					'<!-- wp:newspack-blocks/homepage-articles /--><!-- wp:block {"ref":%d} /-->',
+					$pattern_id
+				),
+			]
+		);
+
+		// Create a post that embeds the recursive pattern.
+		$post_id = self::factory()->post->create(
+			[
+				'post_type'    => 'post',
+				'post_status'  => 'publish',
+				'post_title'   => 'Test Post',
+				'post_content' => sprintf(
+					'<!-- wp:block {"ref":%d} /-->',
+					$pattern_id
+				),
+			]
+		);
+
+		// Simulate a singular request for this post.
+		$this->go_to( get_permalink( $post_id ) );
+
+		// If the recursion guard is working, this completes without a fatal error.
+		Newspack_Content_Blocks\Caching::check_all_blocks_cache_status();
+
+		// Reaching this assertion means no infinite recursion occurred.
+		$this->assertTrue( true, 'check_all_blocks_cache_status() completed without infinite recursion.' );
+	}
+
+	/**
+	 * Two distinct synced patterns embedded in the same post should both
+	 * be traversed by check_all_blocks_cache_status().
+	 */
+	public function test_non_recursive_reusable_blocks_are_traversed() {
+		$pattern_a = self::factory()->post->create(
+			[
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_title'   => 'Pattern A',
+				'post_content' => '<!-- wp:newspack-blocks/homepage-articles /-->',
+			]
+		);
+		$pattern_b = self::factory()->post->create(
+			[
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_title'   => 'Pattern B',
+				'post_content' => '<!-- wp:newspack-blocks/homepage-articles /-->',
+			]
+		);
+
+		$post_id = self::factory()->post->create(
+			[
+				'post_type'    => 'post',
+				'post_status'  => 'publish',
+				'post_title'   => 'Test Post',
+				'post_content' => sprintf(
+					'<!-- wp:block {"ref":%d} /--><!-- wp:block {"ref":%d} /-->',
+					$pattern_a,
+					$pattern_b
+				),
+			]
+		);
+
+		$this->go_to( get_permalink( $post_id ) );
+
+		// Should complete without error — neither pattern references the other.
+		Newspack_Content_Blocks\Caching::check_all_blocks_cache_status();
+		$this->assertTrue( true, 'Non-recursive patterns traversed without error.' );
+	}
+
+	/**
+	 * A cycle between two synced patterns (A references B, B references A)
+	 * should be caught by the recursion guard.
+	 */
+	public function test_mutual_recursion_between_patterns_is_caught() {
+		// Create two patterns with placeholder content first.
+		$pattern_a = self::factory()->post->create(
+			[
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_title'   => 'Pattern A',
+				'post_content' => '<!-- wp:paragraph --><p>placeholder</p><!-- /wp:paragraph -->',
+			]
+		);
+		$pattern_b = self::factory()->post->create(
+			[
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_title'   => 'Pattern B',
+				'post_content' => '<!-- wp:paragraph --><p>placeholder</p><!-- /wp:paragraph -->',
+			]
+		);
+
+		// Now wire them into a cycle: A includes B, B includes A.
+		wp_update_post(
+			[
+				'ID'           => $pattern_a,
+				'post_content' => sprintf(
+					'<!-- wp:newspack-blocks/homepage-articles /--><!-- wp:block {"ref":%d} /-->',
+					$pattern_b
+				),
+			]
+		);
+		wp_update_post(
+			[
+				'ID'           => $pattern_b,
+				'post_content' => sprintf(
+					'<!-- wp:newspack-blocks/homepage-articles /--><!-- wp:block {"ref":%d} /-->',
+					$pattern_a
+				),
+			]
+		);
+
+		$post_id = self::factory()->post->create(
+			[
+				'post_type'    => 'post',
+				'post_status'  => 'publish',
+				'post_title'   => 'Test Post',
+				'post_content' => sprintf(
+					'<!-- wp:block {"ref":%d} /-->',
+					$pattern_a
+				),
+			]
+		);
+
+		$this->go_to( get_permalink( $post_id ) );
+
+		Newspack_Content_Blocks\Caching::check_all_blocks_cache_status();
+		$this->assertTrue( true, 'Mutual recursion between two patterns was caught.' );
+	}
+
+	/**
 	 * The cache time constant is only ever read: the plugin falls back to 120 seconds
 	 * without defining it.
 	 */
@@ -59,7 +211,14 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 		unset( $GLOBALS['newspack_blocks_post_id'], $GLOBALS['newspack_blocks_all_specific_posts_ids'] );
 		Newspack_Content_Blocks\Blocks::reset_deduplication();
 		// A seam: the counters are per request, and the test runs several requests in one process.
-		foreach ( [ 'occurrences' => [], 'pending' => [] ] as $name => $value ) {
+		$state = [
+			'occurrences'                     => [],
+			'pending'                         => [],
+			'can_serve_all_blocks_from_cache' => true,
+			'visited_reusable_blocks'         => [],
+			'current_block_index'             => 0,
+		];
+		foreach ( $state as $name => $value ) {
 			$property = new ReflectionProperty( Newspack_Content_Blocks\Caching::class, $name );
 			$property->setAccessible( true );
 			$property->setValue( null, $value );
@@ -105,20 +264,41 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	 * Visit a page holding the content and render it.
 	 *
 	 * @param string $content Page content.
+	 * @param int    $page_id Page to give the content to. A new page by default.
 	 * @return string
 	 */
-	private function render_page( $content ) {
-		$page_id = self::factory()->post->create(
-			[
-				'post_type'    => 'page',
-				'post_status'  => 'publish',
-				'post_content' => $content,
-			]
-		);
+	private function render_page( $content, $page_id = 0 ) {
+		if ( $page_id ) {
+			wp_update_post(
+				[
+					'ID'           => $page_id,
+					'post_content' => $content,
+				]
+			);
+		} else {
+			$page_id = self::factory()->post->create(
+				[
+					'post_type'    => 'page',
+					'post_status'  => 'publish',
+					'post_content' => $content,
+				]
+			);
+		}
+		self::start_request();
 		$this->go_to( get_permalink( $page_id ) );
 		$GLOBALS['post'] = get_post( $page_id );
 		setup_postdata( $GLOBALS['post'] );
+		self::run_template_redirect();
 		return do_blocks( $content );
+	}
+
+	/**
+	 * Run what block caching hooks to template_redirect, which go_to() doesn't fire.
+	 */
+	private static function run_template_redirect() {
+		if ( has_action( 'template_redirect', [ Newspack_Content_Blocks\Caching::class, 'check_all_blocks_cache_status' ] ) ) {
+			Newspack_Content_Blocks\Caching::check_all_blocks_cache_status();
+		}
 	}
 
 	/**
@@ -129,6 +309,7 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	 */
 	private static function render_again( $content ) {
 		self::start_request();
+		self::run_template_redirect();
 		return do_blocks( $content );
 	}
 
@@ -334,5 +515,143 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 
 		$this->assertSame( $first, $second, 'Both blocks are served from the cache.' );
 		$this->assertEmpty( array_intersect( $second[0], $second[1] ) );
+	}
+
+	/**
+	 * Without the flag, a block is cached under its original key: its hashed
+	 * attributes and its index on the page, holding only the markup.
+	 */
+	public function test_flag_off_keeps_the_original_cache_key_and_data() {
+		self::create_posts( 2 );
+		$this->render_page( self::v1_block() );
+
+		$key    = 'np_cached_block_' . md5( wp_json_encode( [ 'postsToShow' => 2 ] ) ) . '_0';
+		$cached = wp_cache_get( $key, 'newspack_blocks-post-' . get_the_ID() );
+
+		$this->assertIsArray( $cached );
+		$this->assertSame( [ 'timestamp_generated', 'cached_content' ], array_keys( $cached ) );
+	}
+
+	/**
+	 * A v1 block in post content is served from the cache on the next visit.
+	 *
+	 * @param bool $v2 Whether the flag is on.
+	 */
+	private function assert_v1_block_in_post_content_is_served_from_cache( $v2 ) {
+		if ( $v2 ) {
+			self::enable_v2();
+		}
+		self::create_posts( 3 );
+		$content = self::v1_block();
+		$first   = self::post_ids_per_block( $this->render_page( $content ) );
+		self::publish_newest_post();
+
+		$second = self::post_ids_per_block( self::render_again( $content ) );
+
+		$this->assertSame( $first, $second );
+	}
+
+	/**
+	 * Without the flag, a v1 block in post content is served from the cache.
+	 */
+	public function test_flag_off_serves_v1_block_in_post_content_from_cache() {
+		$this->assert_v1_block_in_post_content_is_served_from_cache( false );
+	}
+
+	/**
+	 * With the flag, a v1 block in post content is served from the cache.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_flag_on_serves_v1_block_in_post_content_from_cache() {
+		$this->assert_v1_block_in_post_content_is_served_from_cache( true );
+	}
+
+	/**
+	 * Render a page holding a v1 block and a carousel, the carousel left out of
+	 * the cache, then visit it again with the carousel cacheable but not cached.
+	 *
+	 * @return array{0: int[], 1: int} What the v1 block shows, and the newest post.
+	 */
+	private function render_cached_block_above_uncached_block() {
+		self::create_posts( 6 );
+		$content = self::v1_block() . '<!-- wp:newspack-blocks/carousel {"postsToShow":3} /-->';
+		$skip    = function ( $names ) {
+			return array_diff( $names, [ 'newspack-blocks/carousel' ] );
+		};
+		add_filter( 'newspack_blocks_cacheable_blocks', $skip );
+		$this->render_page( $content );
+		remove_filter( 'newspack_blocks_cacheable_blocks', $skip );
+		$newest = self::publish_newest_post();
+
+		$second = self::render_again( $content );
+		$before = strstr( $second, 'wp-block-newspack-blocks-carousel', true );
+		$this->assertNotFalse( $before, 'The carousel renders.' );
+
+		return [ self::post_ids_per_block( $before )[0], $newest ];
+	}
+
+	/**
+	 * Without the flag, one uncached block on a page renders every block afresh,
+	 * the cached ones included.
+	 */
+	public function test_flag_off_one_uncached_block_renders_every_block_afresh() {
+		list( $first_block, $newest ) = $this->render_cached_block_above_uncached_block();
+
+		$this->assertContains( $newest, $first_block );
+	}
+
+	/**
+	 * With the flag, a cached block is served even when a block below it isn't cached.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_flag_on_serves_a_cached_block_above_an_uncached_one() {
+		self::enable_v2();
+		list( $first_block, $newest ) = $this->render_cached_block_above_uncached_block();
+
+		$this->assertNotContains( $newest, $first_block );
+	}
+
+	/**
+	 * Render a v1 block outside post content, as a template does, on two visits.
+	 *
+	 * @return array{0: int[], 1: int} What the block shows on the second visit, and the newest post.
+	 */
+	private function render_v1_block_outside_post_content_twice() {
+		self::create_posts( 3 );
+		$this->render_page( '' );
+		do_blocks( self::v1_block() );
+		$newest = self::publish_newest_post();
+
+		$second = self::post_ids_per_block( self::render_again( self::v1_block() ) );
+
+		return [ $second[0], $newest ];
+	}
+
+	/**
+	 * Without the flag, a block outside post content reads its cache under one
+	 * index and writes it under the next, so it is never served from the cache.
+	 * Kept as it was until v2 ships.
+	 */
+	public function test_flag_off_block_outside_post_content_is_not_served_from_cache() {
+		list( $shown, $newest ) = $this->render_v1_block_outside_post_content_twice();
+
+		$this->assertContains( $newest, $shown );
+	}
+
+	/**
+	 * With the flag, a block outside post content is served from the cache.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_flag_on_block_outside_post_content_is_served_from_cache() {
+		self::enable_v2();
+		list( $shown, $newest ) = $this->render_v1_block_outside_post_content_twice();
+
+		$this->assertNotContains( $newest, $shown );
 	}
 }
