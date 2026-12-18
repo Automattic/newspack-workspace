@@ -88,6 +88,12 @@
 		.newspack-reader-auth > :first-child {
 			margin-block-start: 0;
 		}
+
+		.lost_reset_password .form-row-first,
+		.lost_reset_password .form-row-last {
+			float: none;
+			inline-size: 100%;
+		}
 	}
 
 	& &__media {
