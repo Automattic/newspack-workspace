@@ -879,7 +879,7 @@ class RAS_Contact_Sync {
 	 * : Label recorded as the sync context (e.g. in ESP activity logs). Defaults to a generic CLI context.
 	 *
 	 * [--skip-lists]
-	 * : Upsert each contact WITHOUT a master list, so an unsubscribed contact is not resubscribed. Contacts created under `--create-missing` join no list. Use for backfills that must not alter list membership. Honored only by integrations that read the sync options (the built-in ESP integration does); a third-party integration implementing the 3-argument `push_contact_data()` contract will still add to its own lists. Not supported on Mailchimp, which rejects a list-less upsert before writing any metadata — the pre-flight errors out.
+	 * : Upsert each contact WITHOUT a master list, so an unsubscribed contact is not resubscribed. Contacts created under `--create-missing` join no list. Use for backfills that must not alter list membership. Honored only by integrations that read the sync options (the built-in ESP integration does); a third-party integration implementing the 3-argument `push_contact_data()` contract will still add to its own lists. On Mailchimp, the push updates the fields of each reader's existing member of the synced audience and leaves the member's subscription status unchanged; readers with no member in that audience are skipped. It never creates a member, so the pre-flight refuses it together with `--create-missing`.
 	 *
 	 * [--fields=<name1,name2>]
 	 * : Comma-delimited metadata fields (raw keys or display labels, any case) to sync. Restricts both what is computed and what is pushed to just these fields; all other metadata — and the reader's name — is left untouched. Every requested field must be enabled as an outgoing field on each active integration. The `newspack_esp_sync_contact` filter still runs, but any metadata it adds outside `--fields` is dropped.
@@ -992,7 +992,7 @@ class RAS_Contact_Sync {
 	 * : Label recorded as the sync context on the push leg (e.g. in ESP activity logs); the pull leg does not record a context. Defaults to a generic CLI context.
 	 *
 	 * [--skip-lists]
-	 * : (push only) Upsert each contact WITHOUT a master list, so an unsubscribed contact is not resubscribed. Not supported on Mailchimp, which rejects a list-less upsert before writing any metadata — the pre-flight errors out.
+	 * : (push only) Upsert each contact WITHOUT a master list, so an unsubscribed contact is not resubscribed. On Mailchimp, the push updates the fields of each reader's existing member of the synced audience and leaves the member's subscription status unchanged; readers with no member in that audience are skipped. It never creates a member, so the pre-flight refuses it together with `--create-missing` when the ESP takes part in the run.
 	 *
 	 * [--fields=<name1,name2>]
 	 * : (push only) Comma-delimited metadata fields (raw keys or display labels, any case) to sync. Each field must be enabled as an outgoing field on every integration taking part in the run (just the `--integration` target when scoped).
@@ -1183,11 +1183,11 @@ class RAS_Contact_Sync {
 			'existing_only' => empty( $assoc_args['create-missing'] ),
 		];
 
-		// Mailchimp cannot do a list-less upsert: its upsert_contact() override
-		// returns a "No lists found." WP_Error before writing any merge fields, so a
-		// --skip-lists backfill on Mailchimp would push metadata for no one (every
-		// contact tallied as an error). Fail the pre-flight with an actionable message
-		// rather than letting the whole run fail contact-by-contact.
+		// On Mailchimp a --skip-lists push only updates the reader's existing
+		// member of the synced audience (see ESP::push_to_existing_member()):
+		// it never creates one. With --create-missing the run would create no
+		// one and count every reader without a member as an error, so refuse
+		// the pair before any batch.
 		//
 		// The guard only concerns the ESP integration, so a run scoped to some
 		// other integration via --integration is unaffected by the site's ESP
@@ -1198,13 +1198,14 @@ class RAS_Contact_Sync {
 		$esp_takes_part     = empty( $integration_id ) || ! $scoped_integration || $scoped_integration instanceof ESP;
 		if (
 			$options['skip_lists'] &&
+			! $options['existing_only'] &&
 			$esp_takes_part &&
 			class_exists( 'Newspack_Newsletters' ) &&
 			'mailchimp' === \Newspack_Newsletters::service_provider()
 		) {
 			return new \WP_Error(
-				'newspack_esp_sync_skip_lists_mailchimp',
-				__( 'The --skip-lists option is not supported on Mailchimp: a list-less upsert is rejected before any metadata is written, so no fields would be synced. Mailchimp requires each contact to belong to an audience.', 'newspack-plugin' )
+				'newspack_esp_sync_skip_lists_create_missing_mailchimp',
+				__( 'The --skip-lists and --create-missing options cannot be combined on Mailchimp: a --skip-lists push only updates readers who already have a member in the synced audience, so no contacts would be created. Drop --create-missing to update existing members only.', 'newspack-plugin' )
 			);
 		}
 
