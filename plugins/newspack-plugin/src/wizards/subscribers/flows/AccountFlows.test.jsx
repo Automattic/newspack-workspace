@@ -277,7 +277,9 @@ describe( 'moving a subscription', () => {
 		} );
 		fireEvent.click( screen.getByRole( 'combobox' ) );
 		const search = await screen.findByPlaceholderText( 'Search by name or email' );
-		const failure = () => screen.queryAllByText( 'Readers couldn’t be searched. Try again.' );
+		// The notice is also announced from a hidden live region, which can outlast it.
+		const failure = () =>
+			screen.queryAllByText( 'Readers couldn’t be searched. Try again.' ).filter( element => ! element.closest( '[aria-atomic]' ) );
 
 		fireEvent.change( search, { target: { value: 'robin' } } );
 		await waitFor( () => expect( failure() ).not.toHaveLength( 0 ) );
