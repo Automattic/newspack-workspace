@@ -668,6 +668,130 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The post IDs a feed request would render.
+	 *
+	 * The gate runs on the query, so the loop's contents answer for the document: a
+	 * newsletter the query never returns cannot reach an item. `set_up()` has removed the
+	 * `the_post` correction, so nothing here depends on the status being fixed first, which
+	 * is the point of the clause.
+	 *
+	 * @param string $url Request URL.
+	 *
+	 * @return int[] Post IDs in the main query.
+	 */
+	private function feed_post_ids( $url ) {
+		$this->go_to( $url );
+		$this->assertTrue( $GLOBALS['wp_query']->is_feed, 'the request should resolve to a feed: ' . $url );
+		$this->assertFalse( $GLOBALS['wp_query']->is_comment_feed, 'and to a posts feed: ' . $url );
+
+		return wp_list_pluck( (array) $GLOBALS['wp_query']->posts, 'ID' );
+	}
+
+	/**
+	 * The newsletter archive's feed leaves out a gated newsletter.
+	 */
+	public function test_the_newsletter_archive_feed_leaves_out_a_gated_newsletter() {
+		wp_set_current_user( 0 );
+		$ids = $this->feed_post_ids( '/?post_type=' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT . '&feed=rss2' );
+
+		$this->assertNotContains( $this->gated_id, $ids, 'a gated newsletter should not reach the archive feed' );
+		$this->assertContains( $this->public_id, $ids, 'and a public one should' );
+	}
+
+	/**
+	 * A search feed leaves out a gated newsletter matching the search.
+	 */
+	public function test_a_search_feed_leaves_out_a_gated_newsletter() {
+		wp_set_current_user( 0 );
+		$ids = $this->feed_post_ids( '/?s=Newsletter&feed=rss2' );
+
+		$this->assertNotContains( $this->gated_id, $ids, 'a gated newsletter should not reach a search feed' );
+	}
+
+	/**
+	 * A gated newsletter's own posts feed returns nothing.
+	 *
+	 * `withoutcomments=1` is what makes this a posts feed: core clears `is_comment_feed` for
+	 * it, so the comment-feed clause never sees the request and the document is built from
+	 * the loop.
+	 */
+	public function test_a_gated_newsletters_own_posts_feed_returns_nothing() {
+		$cpt = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		wp_set_current_user( 0 );
+
+		$ids = $this->feed_post_ids( '/?p=' . $this->gated_id . '&post_type=' . $cpt . '&feed=rss2&withoutcomments=1' );
+		$this->assertNotContains( $this->gated_id, $ids, 'a gated newsletter should not reach its own posts feed' );
+
+		$ids = $this->feed_post_ids( '/?p=' . $this->public_id . '&post_type=' . $cpt . '&feed=rss2&withoutcomments=1' );
+		$this->assertContains( $this->public_id, $ids, 'and a public one should keep it' );
+	}
+
+	/**
+	 * A tag feed leaves out a gated newsletter.
+	 *
+	 * `Newspack_Newsletters::display_newsletters_in_archives()` adds the post type to tag,
+	 * category and author queries, so those feeds carry newsletters without naming the type.
+	 */
+	public function test_a_tag_feed_leaves_out_a_gated_newsletter() {
+		wp_set_object_terms( $this->gated_id, 'embargo', 'post_tag' );
+		wp_set_object_terms( $this->public_id, 'embargo', 'post_tag' );
+		wp_set_current_user( 0 );
+
+		$ids = $this->feed_post_ids( '/?tag=embargo&feed=rss2' );
+
+		$this->assertNotContains( $this->gated_id, $ids, 'a gated newsletter should not reach a tag feed' );
+		$this->assertContains( $this->public_id, $ids, 'and a public one should' );
+	}
+
+	/**
+	 * The sitewide feed keeps its posts.
+	 *
+	 * The clause names the newsletter post type alone, so a feed mixing types loses none of
+	 * the rest. Without that, gating the main feed query would empty the site's own feed.
+	 */
+	public function test_the_sitewide_feed_keeps_its_posts() {
+		$post_id = self::factory()->post->create( [ 'post_title' => 'An ordinary post' ] );
+		wp_set_current_user( 0 );
+
+		$ids = $this->feed_post_ids( '/?feed=rss2' );
+
+		$this->assertContains( $post_id, $ids, 'an ordinary post should stay in the sitewide feed' );
+		$this->assertNotContains( $this->gated_id, $ids, 'and a gated newsletter should stay out of it' );
+	}
+
+	/**
+	 * Anyone who can read every newsletter still gets one in a feed.
+	 *
+	 * @dataProvider reads_every_newsletter_provider
+	 * @param string $role Role.
+	 */
+	public function test_users_who_can_read_every_newsletter_get_a_gated_newsletter_in_a_feed( $role ) {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
+
+		$ids = $this->feed_post_ids( '/?post_type=' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT . '&feed=rss2' );
+
+		$this->assertContains( $this->gated_id, $ids, $role . ' should still get it' );
+	}
+
+	/**
+	 * An author does not get their own gated newsletter in a feed.
+	 *
+	 * The one surface where the author exception is left out on purpose. A feed is
+	 * syndication, and this keeps the author out of the query's cache key, which is the same
+	 * call the blocks and the sitemap make. `restrict_comment_feed_reads()` goes the other
+	 * way, because a comment feed carries no newsletter body.
+	 */
+	public function test_an_author_does_not_get_their_own_gated_newsletter_in_a_feed() {
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$mine      = $this->make_newsletter( 'My embargoed draft', false, $author_id );
+		wp_set_current_user( $author_id );
+
+		$ids = $this->feed_post_ids( '/?post_type=' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT . '&feed=rss2' );
+
+		$this->assertNotContains( $mine, $ids, 'a feed is public output, so the author exception stays out of it' );
+	}
+
+	/**
 	 * The comment feed leaves out a gated newsletter.
 	 *
 	 * `WP_Query` assembles the feeds as a comment query of its own, so they filter a clause

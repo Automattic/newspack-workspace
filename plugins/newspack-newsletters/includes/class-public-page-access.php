@@ -116,6 +116,7 @@ class Public_Page_Access {
 		add_filter( 'is_post_embeddable', [ __CLASS__, 'restrict_embeds' ], 10, 2 );
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'restrict_comment_reads' ], 10, 3 );
 		add_filter( 'rest_comment_query', [ __CLASS__, 'restrict_comment_collection_reads' ], 10, 2 );
+		add_action( 'pre_get_posts', [ __CLASS__, 'restrict_feed_reads' ], PHP_INT_MAX );
 		add_filter( 'comment_feed_where', [ __CLASS__, 'restrict_comment_feed_reads' ], 10, 1 );
 		add_filter( 'comments_open', [ __CLASS__, 'close_comments_on_gated_newsletter' ], 10, 2 );
 		add_action( 'added_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
@@ -488,6 +489,54 @@ class Public_Page_Access {
 		];
 
 		return $args;
+	}
+
+	/**
+	 * Leave a newsletter with no public page out of a posts feed.
+	 *
+	 * A feed item carries the subject line, the permalink and the full body, so a gated
+	 * newsletter in a feed is the whole newsletter. Four signed-out requests reached one: the
+	 * newsletter archive's feed, a search feed matching its words, the newsletter's own
+	 * `/feed/?withoutcomments=1`, which core answers as a posts feed, and a tag, category or
+	 * author feed, since `Newspack_Newsletters::display_newsletters_in_archives()` adds the
+	 * post type to those queries.
+	 *
+	 * Each one leaked once. `Newspack_Newsletters::fix_public_status()` moves such a
+	 * newsletter to `private` when the front end asks for it, and a feed serves the copy it
+	 * already held, because an exit there would truncate the XML mid-document. The feed's
+	 * protection therefore arrived one request late, and the first reader to ask got the
+	 * newsletter. This clause waits for no correction, which is how the REST, sitemap and
+	 * block gates already read.
+	 *
+	 * Strictly public, with no author exception, as the blocks and the sitemap are: a feed is
+	 * syndication, where a reader has no reason to meet someone else's unsent newsletter and
+	 * its author has no reason to meet their own. `restrict_comment_feed_reads()` does carry
+	 * the exception, so an author keeps the comments on their own newsletter. The body is what
+	 * separates them, since a comment feed carries none of it.
+	 *
+	 * Comment feeds are left to that method. The clause names this post type alone, so a feed
+	 * mixing newsletters with posts keeps every post in it.
+	 *
+	 * @param mixed $query Query about to run.
+	 */
+	public static function restrict_feed_reads( $query ): void {
+		if ( ! $query instanceof \WP_Query || ! $query->is_feed() || $query->is_comment_feed() ) {
+			return;
+		}
+
+		if ( self::can_read_every_newsletter() ) {
+			return;
+		}
+
+		// Secondary queries are covered as well as the main one. A feed's items can come from
+		// a query this class never sees registered, and the clause costs a query that returns
+		// no newsletters nothing.
+		//
+		// The sniff below guards against a callback reaching queries it did not mean to. The
+		// guards above leave only feed queries, and the clause withholds a newsletter this
+		// reader has no way to see, so breadth here withholds more and discloses nothing.
+		// phpcs:ignore WordPressVIPMinimum.Hooks.PreGetPosts.PreGetPosts -- Deliberate, per the reasoning above.
+		$query->set( self::QUERY_MARKER_KEY, self::MARKER_NEWSLETTER_ROWS_PUBLIC_ONLY );
 	}
 
 	/**
