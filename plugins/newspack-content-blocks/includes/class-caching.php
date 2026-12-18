@@ -17,30 +17,20 @@ class Caching {
 	const CACHE_GROUP = 'newspack_blocks';
 
 	/**
-	 * Store the cache status for all blocks for this request.
+	 * How many blocks with each cache signature this request has rendered, so
+	 * identical blocks on one page get keys of their own.
 	 *
-	 * @var bool
+	 * @var array<string, int>
 	 */
-	private static $can_serve_all_blocks_from_cache = true;
+	private static $occurrences = [];
 
 	/**
-	 * Track visited reusable block IDs to spot recursion.
+	 * Blocks being rendered after a cache miss, each with its key and what the
+	 * request held before its render, so what it adds can be cached with it.
 	 *
-	 * @var array<int, bool>
+	 * @var array[]
 	 */
-	private static $visited_reusable_blocks = [];
-
-	/**
-	 * Store the current block index. This will be incremented with each cache reading,
-	 * in order to add specificity to the cache key. The cache key consists of the
-	 * hashed block attributes – which may be duplicated on a page – and a unique index.
-	 * With index only, replacing the block would *not* invalidate cache, which is undesired.
-	 * With hashed block attributes only, duplicated block configurations would result in
-	 * duplication of rendered posts.
-	 *
-	 * @var int
-	 */
-	private static $current_block_index = 0;
+	private static $pending = [];
 
 	/**
 	 * Add hooks and filters.
@@ -54,7 +44,6 @@ class Caching {
 	 */
 	public static function setup_block_caching() {
 		if ( ! is_user_logged_in() || ! current_user_can( 'edit_posts' ) ) {
-			add_action( 'template_redirect', [ __CLASS__, 'check_all_blocks_cache_status' ] );
 			add_filter( 'pre_render_block', [ __CLASS__, 'maybe_serve_cached_block' ], 10, 2 );
 			add_filter( 'render_block', [ __CLASS__, 'maybe_cache_block' ], 9999, 2 );
 		}
@@ -81,60 +70,6 @@ class Caching {
 	}
 
 	/**
-	 * Traverse all blocks on a page to check their cache status.
-	 * This has to happen before any blocks are rendered.
-	 */
-	public static function check_all_blocks_cache_status() {
-		if ( is_singular() ) {
-			$post = get_post();
-			if ( $post && property_exists( $post, 'post_content' ) ) {
-				self::$visited_reusable_blocks = [];
-				self::check_block_cache_status( parse_blocks( $post->post_content ) );
-				// Reset the index after initial checks.
-				self::$current_block_index = 0;
-			}
-		}
-	}
-
-	/**
-	 * Check if a block can be cached, recursively.
-	 *
-	 * @param array $blocks Array of block data.
-	 */
-	private static function check_block_cache_status( $blocks ) {
-		$cacheable_block_names = self::get_cacheable_blocks_names();
-		foreach ( $blocks as $block_data ) {
-			// Special treatment for reusable blocks, which are blocks stored in the posts table.
-			if ( $block_data['blockName'] === 'core/block' && ! empty( $block_data['attrs']['ref'] ) ) {
-				$ref = $block_data['attrs']['ref'];
-				// Skip blocks we've seen before to avoid infinite recursion.
-				// Based on core's render_block_core_block().
-				if ( isset( self::$visited_reusable_blocks[ $ref ] ) ) {
-					continue;
-				}
-				self::$visited_reusable_blocks[ $ref ] = true;
-				$reusable_block_post = get_post( $ref );
-				if ( $reusable_block_post && property_exists( $reusable_block_post, 'post_content' ) ) {
-					self::check_block_cache_status( parse_blocks( $reusable_block_post->post_content ) );
-				}
-				unset( self::$visited_reusable_blocks[ $ref ] );
-			}
-			// v2 is never cached, and a v1 block served from cache records no posts for it to skip.
-			if ( Content_Loop::PARENT_BLOCK === $block_data['blockName'] && Content_Loop::is_enabled() ) {
-				self::$can_serve_all_blocks_from_cache = false;
-			}
-			if ( in_array( $block_data['blockName'], $cacheable_block_names, true ) ) {
-				if ( ! self::get_cached_block_data( $block_data ) ) {
-					self::$can_serve_all_blocks_from_cache = false;
-				}
-			}
-			if ( ! empty( $block_data['innerBlocks'] ) ) {
-				self::check_block_cache_status( $block_data['innerBlocks'] );
-			}
-		}
-	}
-
-	/**
 	 * Get cacheable blocks' names.
 	 */
 	public static function get_cacheable_blocks_names() {
@@ -142,6 +77,9 @@ class Caching {
 			'newspack-blocks/homepage-articles',
 			'newspack-blocks/carousel',
 		];
+		if ( Content_Loop::is_enabled() ) {
+			$cacheable_blocks[] = Content_Loop::PARENT_BLOCK;
+		}
 		return apply_filters( 'newspack_blocks_cacheable_blocks', $cacheable_blocks );
 	}
 
@@ -165,16 +103,113 @@ class Caching {
 	}
 
 	/**
-	 * Get the cache key for a block's cache.
+	 * Get the cache key for a block's cache. Call once per block render.
+	 *
+	 * The key holds the block's attributes, a v2 block's item layout, and, for a
+	 * deduplicating block, the posts shown above it. So a cached block is only
+	 * served when the blocks above it show what they showed when it was cached,
+	 * and blocks keep their own cache wherever they sit: post content, templates,
+	 * template parts or synced patterns. Identical blocks are told apart by how
+	 * many came before them.
 	 *
 	 * @param array $block_data Parsed block data.
 	 * @return string Cache key.
 	 */
 	protected static function get_cache_key( $block_data ) {
-		$block_attributes = $block_data['attrs'];
-		$cache_key        = 'np_cached_block_' . md5( wp_json_encode( $block_attributes ) ) . '_' . self::$current_block_index;
-		self::$current_block_index++;
-		return $cache_key;
+		$attributes = $block_data['attrs'] ?? [];
+		$signature  = [ $attributes ];
+		if ( Content_Loop::PARENT_BLOCK === $block_data['blockName'] ) {
+			$signature[] = $block_data['innerBlocks'] ?? [];
+		}
+		if ( Blocks::should_deduplicate_block( $attributes ) ) {
+			$shown = self::get_shown_posts();
+			ksort( $shown );
+			$signature[] = $shown;
+		}
+		$hash       = md5( wp_json_encode( $signature ) );
+		$occurrence = self::$occurrences[ $hash ] ?? 0;
+
+		self::$occurrences[ $hash ] = $occurrence + 1;
+		return 'np_cached_block_' . $hash . '_' . $occurrence;
+	}
+
+	/**
+	 * Posts the blocks rendered so far have recorded for deduplication.
+	 *
+	 * @return array<int, mixed> Post ID => marker.
+	 */
+	private static function get_shown_posts() {
+		global $newspack_blocks_post_id;
+		return is_array( $newspack_blocks_post_id ) ? $newspack_blocks_post_id : [];
+	}
+
+	/**
+	 * What a block's render can add to the request, before it renders.
+	 *
+	 * @return array
+	 */
+	private static function get_request_state() {
+		return [
+			'posts'   => self::get_shown_posts(),
+			'styles'  => wp_styles()->queue,
+			'scripts' => wp_scripts()->queue,
+			'rules'   => array_keys( \WP_Style_Engine_CSS_Rules_Store::get_store( 'block-supports' )->get_all_rules() ),
+		];
+	}
+
+	/**
+	 * What a block's render added to the request: posts it recorded for
+	 * deduplication, stylesheets and scripts it enqueued, and layout and other
+	 * block support styles it generated. A cached block replays these.
+	 *
+	 * @param array $before Request state before the render.
+	 * @return array
+	 */
+	private static function get_rendered_additions( array $before ) {
+		$after = self::get_request_state();
+		$rules = [];
+		$store = \WP_Style_Engine_CSS_Rules_Store::get_store( 'block-supports' )->get_all_rules();
+		foreach ( array_diff( $after['rules'], $before['rules'] ) as $key ) {
+			$rules[] = [
+				'selector'     => $store[ $key ]->get_selector(),
+				'declarations' => $store[ $key ]->get_declarations()->get_declarations(),
+				'rules_group'  => $store[ $key ]->get_rules_group(),
+			];
+		}
+		return [
+			'post_ids' => array_diff_key( $after['posts'], $before['posts'] ),
+			'styles'   => array_values( array_diff( $after['styles'], $before['styles'] ) ),
+			'scripts'  => array_values( array_diff( $after['scripts'], $before['scripts'] ) ),
+			'rules'    => $rules,
+		];
+	}
+
+	/**
+	 * Replay what a cached block's render added to the request.
+	 *
+	 * @param array $cached_data Cached block data.
+	 */
+	private static function replay_rendered_additions( array $cached_data ) {
+		global $newspack_blocks_post_id;
+		if ( ! is_array( $newspack_blocks_post_id ) ) {
+			$newspack_blocks_post_id = [];
+		}
+		foreach ( (array) ( $cached_data['post_ids'] ?? [] ) as $post_id => $marker ) {
+			$newspack_blocks_post_id[ (int) $post_id ] = $marker;
+		}
+		foreach ( (array) ( $cached_data['styles'] ?? [] ) as $handle ) {
+			if ( wp_style_is( $handle, 'registered' ) ) {
+				wp_enqueue_style( $handle );
+			}
+		}
+		foreach ( (array) ( $cached_data['scripts'] ?? [] ) as $handle ) {
+			if ( wp_script_is( $handle, 'registered' ) ) {
+				wp_enqueue_script( $handle );
+			}
+		}
+		if ( ! empty( $cached_data['rules'] ) ) {
+			wp_style_engine_get_stylesheet_from_css_rules( $cached_data['rules'], [ 'context' => 'block-supports' ] );
+		}
 	}
 
 	/**
@@ -219,16 +254,12 @@ class Caching {
 	}
 
 	/**
-	 * Is the block available in the cache?
+	 * The cached data under a key, if it is still valid.
 	 *
-	 * @param array $block_data Parsed block data.
+	 * @param string $cache_key Cache key.
+	 * @return array|false
 	 */
-	public static function get_cached_block_data( $block_data ) {
-		if ( ! self::should_cache_block( $block_data ) ) {
-			return false;
-		}
-
-		$cache_key   = self::get_cache_key( $block_data );
+	private static function get_cached_data( $cache_key ) {
 		$cache_group = self::get_cache_group();
 		self::debug_log( sprintf( 'Checking cache for item %s in group %s', $cache_key, $cache_group ) );
 
@@ -258,25 +289,34 @@ class Caching {
 	 * @return string|null Block markup if served from cache. Default (usually null), otherwise.
 	 */
 	public static function maybe_serve_cached_block( $block_html, $block_data ) {
-		if ( ! self::should_cache_block( $block_data ) ) {
+		if ( null !== $block_html || ! self::should_cache_block( $block_data ) ) {
 			return $block_html;
 		}
 
-		// Equeue the styles needed to render the blocks.
-		Homepage_Articles\enqueue_styles();
-
-		if ( ! self::$can_serve_all_blocks_from_cache ) {
-			return $block_html;
+		$is_v2 = Content_Loop::PARENT_BLOCK === $block_data['blockName'];
+		if ( ! $is_v2 ) {
+			// Equeue the styles needed to render the blocks.
+			Homepage_Articles\enqueue_styles();
 		}
-		$cached_data = self::get_cached_block_data( $block_data );
+
+		$cache_key   = self::get_cache_key( $block_data );
+		$cached_data = self::get_cached_data( $cache_key );
 		if ( ! $cached_data ) {
+			self::$pending[] = [
+				'block' => $block_data,
+				'key'   => $cache_key,
+				'state' => self::get_request_state(),
+			];
 			return $block_html;
 		}
 
+		self::replay_rendered_additions( $cached_data );
 		if ( 'newspack-blocks/homepage-articles' === $block_data['blockName'] ) {
 			Blocks::enqueue_view_assets( 'homepage-articles', 'defer' );
 		} elseif ( 'newspack-blocks/carousel' === $block_data['blockName'] ) {
 			Blocks::enqueue_view_assets( 'carousel', 'defer' );
+		} elseif ( $is_v2 ) {
+			Content_Loop::note_cached_render( $cached_data['cached_content'] );
 		}
 
 		return $cached_data['cached_content'];
@@ -295,13 +335,28 @@ class Caching {
 			return $block_html;
 		}
 
-		$cache_key   = self::get_cache_key( $block_data );
+		$pending = null;
+		for ( $index = count( self::$pending ) - 1; $index >= 0; $index-- ) {
+			if ( self::$pending[ $index ]['block'] === $block_data ) {
+				$pending = self::$pending[ $index ];
+				array_splice( self::$pending, $index, 1 );
+				break;
+			}
+		}
+		if ( ! $pending ) {
+			return $block_html;
+		}
+
+		$cache_key   = $pending['key'];
 		$cache_group = self::get_cache_group();
 
-		$cache_data = [
-			'timestamp_generated' => time(),
-			'cached_content'      => $block_html,
-		];
+		$cache_data = array_merge(
+			[
+				'timestamp_generated' => time(),
+				'cached_content'      => $block_html,
+			],
+			self::get_rendered_additions( $pending['state'] )
+		);
 		wp_cache_set( $cache_key, $cache_data, $cache_group, self::get_cache_time() ); // phpcs:ignore WordPressVIPMinimum.Performance.LowExpiryCacheTime.CacheTimeUndetermined
 
 		self::debug_log( sprintf( 'Caching block: item %s in group %s', $cache_key, $cache_group ) );

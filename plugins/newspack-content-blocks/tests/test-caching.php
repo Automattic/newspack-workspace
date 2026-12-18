@@ -13,158 +13,6 @@
 class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 
 	/**
-	 * A self-referencing synced pattern should not cause infinite recursion
-	 * in check_all_blocks_cache_status().
-	 */
-	public function test_self_referencing_reusable_block_does_not_recurse() {
-		// Create a synced pattern (wp_block) with placeholder content.
-		$pattern_id = self::factory()->post->create(
-			[
-				'post_type'    => 'wp_block',
-				'post_status'  => 'publish',
-				'post_title'   => 'Recursive Pattern',
-				'post_content' => '<!-- wp:newspack-blocks/homepage-articles /-->',
-			]
-		);
-
-		// Update the pattern to include a reference to itself.
-		wp_update_post(
-			[
-				'ID'           => $pattern_id,
-				'post_content' => sprintf(
-					'<!-- wp:newspack-blocks/homepage-articles /--><!-- wp:block {"ref":%d} /-->',
-					$pattern_id
-				),
-			]
-		);
-
-		// Create a post that embeds the recursive pattern.
-		$post_id = self::factory()->post->create(
-			[
-				'post_type'    => 'post',
-				'post_status'  => 'publish',
-				'post_title'   => 'Test Post',
-				'post_content' => sprintf(
-					'<!-- wp:block {"ref":%d} /-->',
-					$pattern_id
-				),
-			]
-		);
-
-		// Simulate a singular request for this post.
-		$this->go_to( get_permalink( $post_id ) );
-
-		// If the recursion guard is working, this completes without a fatal error.
-		Newspack_Content_Blocks\Caching::check_all_blocks_cache_status();
-
-		// Reaching this assertion means no infinite recursion occurred.
-		$this->assertTrue( true, 'check_all_blocks_cache_status() completed without infinite recursion.' );
-	}
-
-	/**
-	 * Two distinct synced patterns embedded in the same post should both
-	 * be traversed by check_all_blocks_cache_status().
-	 */
-	public function test_non_recursive_reusable_blocks_are_traversed() {
-		$pattern_a = self::factory()->post->create(
-			[
-				'post_type'    => 'wp_block',
-				'post_status'  => 'publish',
-				'post_title'   => 'Pattern A',
-				'post_content' => '<!-- wp:newspack-blocks/homepage-articles /-->',
-			]
-		);
-		$pattern_b = self::factory()->post->create(
-			[
-				'post_type'    => 'wp_block',
-				'post_status'  => 'publish',
-				'post_title'   => 'Pattern B',
-				'post_content' => '<!-- wp:newspack-blocks/homepage-articles /-->',
-			]
-		);
-
-		$post_id = self::factory()->post->create(
-			[
-				'post_type'    => 'post',
-				'post_status'  => 'publish',
-				'post_title'   => 'Test Post',
-				'post_content' => sprintf(
-					'<!-- wp:block {"ref":%d} /--><!-- wp:block {"ref":%d} /-->',
-					$pattern_a,
-					$pattern_b
-				),
-			]
-		);
-
-		$this->go_to( get_permalink( $post_id ) );
-
-		// Should complete without error — neither pattern references the other.
-		Newspack_Content_Blocks\Caching::check_all_blocks_cache_status();
-		$this->assertTrue( true, 'Non-recursive patterns traversed without error.' );
-	}
-
-	/**
-	 * A cycle between two synced patterns (A references B, B references A)
-	 * should be caught by the recursion guard.
-	 */
-	public function test_mutual_recursion_between_patterns_is_caught() {
-		// Create two patterns with placeholder content first.
-		$pattern_a = self::factory()->post->create(
-			[
-				'post_type'    => 'wp_block',
-				'post_status'  => 'publish',
-				'post_title'   => 'Pattern A',
-				'post_content' => '<!-- wp:paragraph --><p>placeholder</p><!-- /wp:paragraph -->',
-			]
-		);
-		$pattern_b = self::factory()->post->create(
-			[
-				'post_type'    => 'wp_block',
-				'post_status'  => 'publish',
-				'post_title'   => 'Pattern B',
-				'post_content' => '<!-- wp:paragraph --><p>placeholder</p><!-- /wp:paragraph -->',
-			]
-		);
-
-		// Now wire them into a cycle: A includes B, B includes A.
-		wp_update_post(
-			[
-				'ID'           => $pattern_a,
-				'post_content' => sprintf(
-					'<!-- wp:newspack-blocks/homepage-articles /--><!-- wp:block {"ref":%d} /-->',
-					$pattern_b
-				),
-			]
-		);
-		wp_update_post(
-			[
-				'ID'           => $pattern_b,
-				'post_content' => sprintf(
-					'<!-- wp:newspack-blocks/homepage-articles /--><!-- wp:block {"ref":%d} /-->',
-					$pattern_a
-				),
-			]
-		);
-
-		$post_id = self::factory()->post->create(
-			[
-				'post_type'    => 'post',
-				'post_status'  => 'publish',
-				'post_title'   => 'Test Post',
-				'post_content' => sprintf(
-					'<!-- wp:block {"ref":%d} /-->',
-					$pattern_a
-				),
-			]
-		);
-
-		$this->go_to( get_permalink( $post_id ) );
-
-		Newspack_Content_Blocks\Caching::check_all_blocks_cache_status();
-		$this->assertTrue( true, 'Mutual recursion between two patterns was caught.' );
-	}
-
-	/**
 	 * The cache time constant is only ever read: the plugin falls back to 120 seconds
 	 * without defining it.
 	 */
@@ -179,74 +27,312 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
-	 * Set a private static of the caching class.
-	 *
-	 * @param string $name  Property name.
-	 * @param mixed  $value Value.
+	 * Set up: caching runs as for a logged-out visitor, from an empty cache.
 	 */
-	private static function set_caching_state( $name, $value ) {
-		$property = new ReflectionProperty( Newspack_Content_Blocks\Caching::class, $name );
-		$property->setAccessible( true );
-		$property->setValue( null, $value );
+	public function set_up() {
+		parent::set_up();
+		Newspack_Content_Blocks\Caching::setup_block_caching();
+		self::start_request();
 	}
 
 	/**
-	 * Whether every block on the page may be served from the cache.
-	 *
-	 * @return bool
+	 * Tear down.
 	 */
-	private static function can_serve_all_blocks_from_cache() {
-		// The public entry points serve or skip a cached block; reading the flag avoids rendering a page with an object cache.
-		$property = new ReflectionProperty( Newspack_Content_Blocks\Caching::class, 'can_serve_all_blocks_from_cache' );
-		$property->setAccessible( true );
-		return $property->getValue();
+	public function tear_down() {
+		remove_all_filters( 'newspack_blocks_cacheable_blocks' );
+		self::start_request();
+		wp_reset_postdata();
+		parent::tear_down();
 	}
 
 	/**
-	 * Visit a post whose content opens with a cached Content Loop, then check the
-	 * cache status of its blocks.
-	 *
-	 * @param string $more_content Content after the cached block.
+	 * Turn the flag on. Only call from a test that runs in its own process.
 	 */
-	private function check_page_with_cached_block( $more_content ) {
-		$v1_block = '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":2} /-->';
-		$post_id  = self::factory()->post->create(
+	private static function enable_v2() {
+		define( 'NEWSPACK_CONTENT_LOOP_V2', true ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing
+	}
+
+	/**
+	 * Forget what this request rendered, as a new page load would, keeping the cache.
+	 */
+	private static function start_request() {
+		unset( $GLOBALS['newspack_blocks_post_id'], $GLOBALS['newspack_blocks_all_specific_posts_ids'] );
+		Newspack_Content_Blocks\Blocks::reset_deduplication();
+		// A seam: the counters are per request, and the test runs several requests in one process.
+		foreach ( [ 'occurrences' => [], 'pending' => [] ] as $name => $value ) {
+			$property = new ReflectionProperty( Newspack_Content_Blocks\Caching::class, $name );
+			$property->setAccessible( true );
+			$property->setValue( null, $value );
+		}
+	}
+
+	/**
+	 * Publish posts, newest first, older than any published later.
+	 *
+	 * @param int $count How many.
+	 * @return int[]
+	 */
+	private static function create_posts( $count ) {
+		$ids = [];
+		for ( $i = 1; $i <= $count; $i++ ) {
+			$ids[] = self::factory()->post->create(
+				[
+					'post_status' => 'publish',
+					'post_title'  => "Cached post $i",
+					'post_date'   => gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS - $i * HOUR_IN_SECONDS ),
+				]
+			);
+		}
+		return $ids;
+	}
+
+	/**
+	 * Publish a post newer than every other.
+	 *
+	 * @return int
+	 */
+	private static function publish_newest_post() {
+		return self::factory()->post->create(
+			[
+				'post_status' => 'publish',
+				'post_title'  => 'Newest post',
+				'post_date'   => gmdate( 'Y-m-d H:i:s', time() - MINUTE_IN_SECONDS ),
+			]
+		);
+	}
+
+	/**
+	 * Visit a page holding the content and render it.
+	 *
+	 * @param string $content Page content.
+	 * @return string
+	 */
+	private function render_page( $content ) {
+		$page_id = self::factory()->post->create(
 			[
 				'post_type'    => 'page',
 				'post_status'  => 'publish',
-				'post_content' => $v1_block . $more_content,
+				'post_content' => $content,
 			]
 		);
-		$this->go_to( get_permalink( $post_id ) );
-
-		self::set_caching_state( 'can_serve_all_blocks_from_cache', true );
-		self::set_caching_state( 'current_block_index', 0 );
-		Newspack_Content_Blocks\Caching::maybe_cache_block( '<div>cached</div>', parse_blocks( $v1_block )[0] );
-		self::set_caching_state( 'current_block_index', 0 );
-
-		Newspack_Content_Blocks\Caching::check_all_blocks_cache_status();
+		$this->go_to( get_permalink( $page_id ) );
+		$GLOBALS['post'] = get_post( $page_id );
+		setup_postdata( $GLOBALS['post'] );
+		return do_blocks( $content );
 	}
 
 	/**
-	 * A page whose Content Loops are all cached is served from the cache.
+	 * Render the same content again in a new request.
+	 *
+	 * @param string $content Page content.
+	 * @return string
 	 */
-	public function test_cached_blocks_alone_can_be_served_from_cache() {
-		$this->check_page_with_cached_block( '' );
-
-		$this->assertTrue( self::can_serve_all_blocks_from_cache() );
+	private static function render_again( $content ) {
+		self::start_request();
+		return do_blocks( $content );
 	}
 
 	/**
-	 * A Content Loop v2 block is never cached yet, and a cached v1 block above it
-	 * would not record its posts for deduplication, so the page renders afresh.
+	 * Post IDs each top-level Content Loop shows, in order.
+	 *
+	 * @param string $html Rendered markup.
+	 * @return int[][]
+	 */
+	private static function post_ids_per_block( $html ) {
+		preg_match_all( '/<div[^>]*class="[^"]*wp-block-newspack-blocks-(?:homepage-articles|content-loop)[ "].*?(?=<div[^>]*class="[^"]*wp-block-newspack-blocks-(?:homepage-articles|content-loop)[ "]|$)/s', $html, $blocks );
+		return array_map(
+			function ( $block ) {
+				preg_match_all( '/<article[^>]*data-post-id="(\d+)"/', $block, $matches );
+				return array_map( 'intval', $matches[1] );
+			},
+			$blocks[0]
+		);
+	}
+
+	/**
+	 * Saved markup of a v1 block.
+	 *
+	 * @param array $attrs Attributes.
+	 * @return string
+	 */
+	private static function v1_block( $attrs = [] ) {
+		return '<!-- wp:newspack-blocks/homepage-articles ' . wp_json_encode( array_merge( [ 'postsToShow' => 2 ], $attrs ) ) . ' /-->';
+	}
+
+	/**
+	 * Saved markup of a v2 block.
+	 *
+	 * @param array  $attrs      Attributes.
+	 * @param string $item_inner Item template content.
+	 * @return string
+	 */
+	private static function v2_block( $attrs = [], $item_inner = '<!-- wp:post-title /-->' ) {
+		return '<!-- wp:newspack-blocks/content-loop ' . wp_json_encode( array_merge( [ 'postsToShow' => 2 ], $attrs ) ) . ' -->'
+			. '<!-- wp:newspack-blocks/content-loop-item -->' . $item_inner . '<!-- /wp:newspack-blocks/content-loop-item -->'
+			. '<!-- /wp:newspack-blocks/content-loop -->';
+	}
+
+	/**
+	 * A v1 block served from the cache still records its posts, so a v2 block
+	 * rendered below it doesn't repeat them.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_v2_block_disables_serving_all_blocks_from_cache() {
-		define( 'NEWSPACK_CONTENT_LOOP_V2', true ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing
-		$this->check_page_with_cached_block( '<!-- wp:group --><div class="wp-block-group"><!-- wp:newspack-blocks/content-loop --><!-- wp:newspack-blocks/content-loop-item --><!-- wp:post-title /--><!-- /wp:newspack-blocks/content-loop-item --><!-- /wp:newspack-blocks/content-loop --></div><!-- /wp:group -->' );
+	public function test_cached_v1_above_v2_does_not_repeat_posts() {
+		self::enable_v2();
+		self::create_posts( 5 );
+		$content = self::v1_block() . self::v2_block();
+		$first   = self::post_ids_per_block( $this->render_page( $content ) );
+		add_filter(
+			'newspack_blocks_cacheable_blocks',
+			function ( $names ) {
+				return array_diff( $names, [ 'newspack-blocks/content-loop' ] );
+			}
+		);
+		self::publish_newest_post();
 
-		$this->assertFalse( self::can_serve_all_blocks_from_cache() );
+		$second = self::post_ids_per_block( self::render_again( $content ) );
+
+		$this->assertSame( $first[0], $second[0], 'The v1 block is served from the cache.' );
+		$this->assertEmpty( array_intersect( $second[0], $second[1] ), 'The v2 block skips the cached v1 posts.' );
+	}
+
+	/**
+	 * A v2 block served from the cache still records its posts, so a v1 block
+	 * rendered below it doesn't repeat them.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_cached_v2_above_v1_does_not_repeat_posts() {
+		self::enable_v2();
+		self::create_posts( 5 );
+		$content = self::v2_block() . self::v1_block();
+		$first   = self::post_ids_per_block( $this->render_page( $content ) );
+		add_filter(
+			'newspack_blocks_cacheable_blocks',
+			function ( $names ) {
+				return array_diff( $names, [ 'newspack-blocks/homepage-articles' ] );
+			}
+		);
+		self::publish_newest_post();
+
+		$second = self::post_ids_per_block( self::render_again( $content ) );
+
+		$this->assertSame( $first[0], $second[0], 'The v2 block is served from the cache.' );
+		$this->assertEmpty( array_intersect( $second[0], $second[1] ), 'The v1 block skips the cached v2 posts.' );
+	}
+
+	/**
+	 * When a block above shows different posts than when the cache was filled,
+	 * the cached block below is rendered again rather than repeat one of them.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_block_below_a_changed_block_renders_again() {
+		self::enable_v2();
+		$post_ids = self::create_posts( 6 );
+		$content  = self::v1_block() . self::v2_block();
+		$first    = self::post_ids_per_block( $this->render_page( $content ) );
+		add_filter(
+			'newspack_blocks_cacheable_blocks',
+			function ( $names ) {
+				return array_diff( $names, [ 'newspack-blocks/homepage-articles' ] );
+			}
+		);
+		wp_trash_post( $post_ids[0] );
+
+		$second = self::post_ids_per_block( self::render_again( $content ) );
+
+		$this->assertContains( $first[1][0], $second[0], 'The block above now shows a post the cached block below showed.' );
+		$this->assertEmpty( array_intersect( $second[0], $second[1] ), 'The block below renders again without it.' );
+	}
+
+	/**
+	 * A v2 block whose item layout was edited, its settings unchanged, shows the
+	 * new layout rather than the cached one.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_v2_blocks_with_same_query_and_different_layout_get_different_keys() {
+		self::enable_v2();
+		self::create_posts( 2 );
+		$this->render_page( self::v2_block() );
+
+		$second = self::render_again( self::v2_block( [], '<!-- wp:paragraph --><p>Layout B</p><!-- /wp:paragraph -->' ) );
+
+		$this->assertSame( 2, substr_count( $second, 'Layout B' ) );
+		$this->assertStringNotContainsString( 'Cached post', $second );
+	}
+
+	/**
+	 * A contextual v2 block changes with the page being viewed, so it is never cached.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_v2_contextual_block_is_not_cached() {
+		self::enable_v2();
+		self::create_posts( 3 );
+		$content = self::v2_block( [ 'contextualMode' => true ] );
+		$this->render_page( $content );
+		$newest = self::publish_newest_post();
+
+		$second = self::post_ids_per_block( self::render_again( $content ) );
+
+		$this->assertContains( $newest, $second[0] );
+	}
+
+	/**
+	 * A v2 block served from the cache brings back the layout styles and the
+	 * stylesheets its render added, which only a render would otherwise add.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_cached_v2_restores_its_layout_styles() {
+		self::enable_v2();
+		self::create_posts( 2 );
+		$item    = '<!-- wp:group {"layout":{"type":"flex","flexWrap":"nowrap"}} --><div class="wp-block-group"><!-- wp:post-title /--></div><!-- /wp:group -->';
+		$content = self::v2_block( [], $item );
+		$this->render_page( $content );
+		WP_Style_Engine_CSS_Rules_Store::remove_all_stores();
+		wp_dequeue_style( 'newspack-content-blocks-content-loop' );
+
+		$second = self::render_again( $content );
+
+		preg_match( '/wp-container-core-group-is-layout-[a-z0-9]+/', $second, $container );
+		$this->assertNotEmpty( $container );
+		$this->assertStringContainsString( '.' . $container[0], wp_style_engine_get_stylesheet_from_context( 'block-supports' ) );
+		$this->assertTrue( wp_style_is( 'newspack-content-blocks-content-loop', 'enqueued' ) );
+	}
+
+	/**
+	 * Blocks inside a synced pattern are cached and deduplicated like any other.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_v2_in_synced_pattern_is_cached_and_deduplicated() {
+		self::enable_v2();
+		self::create_posts( 5 );
+		$pattern_id = self::factory()->post->create(
+			[
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_content' => self::v2_block(),
+			]
+		);
+		$content = self::v1_block() . '<!-- wp:block {"ref":' . $pattern_id . '} /-->';
+		$first   = self::post_ids_per_block( $this->render_page( $content ) );
+		self::publish_newest_post();
+
+		$second = self::post_ids_per_block( self::render_again( $content ) );
+
+		$this->assertSame( $first, $second, 'Both blocks are served from the cache.' );
+		$this->assertEmpty( array_intersect( $second[0], $second[1] ) );
 	}
 }

@@ -333,6 +333,19 @@ final class Content_Loop {
 	}
 
 	/**
+	 * Account for a v2 block served from the block cache: it counts as the first
+	 * loop with posts, and if it holds the prioritized image, no later image is.
+	 *
+	 * @param string $html Cached block markup.
+	 */
+	public static function note_cached_render( $html ) {
+		self::$has_rendered_posts = true;
+		if ( str_contains( $html, 'fetchpriority="high"' ) ) {
+			wp_high_priority_element_flag( false );
+		}
+	}
+
+	/**
 	 * Load an image first: high fetch priority, no lazy loading. Used once, on
 	 * the first image of the first v2 block, which is likely the page's lead.
 	 *
