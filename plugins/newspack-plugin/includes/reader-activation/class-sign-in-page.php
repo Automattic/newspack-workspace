@@ -428,7 +428,7 @@ final class Sign_In_Page {
 		}
 		if ( \is_user_logged_in() ) {
 			if ( ! empty( $data['redirect_to'] ) ) {
-				return (string) $data['redirect_to'];
+				return (string) \wp_validate_redirect( (string) $data['redirect_to'], My_Account::get_endpoint_url() );
 			}
 			$return_url = self::get_return_url();
 			return '' !== $return_url ? $return_url : My_Account::get_endpoint_url();

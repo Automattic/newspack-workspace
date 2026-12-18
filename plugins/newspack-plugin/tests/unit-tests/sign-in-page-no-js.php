@@ -242,6 +242,17 @@ class Newspack_Test_Sign_In_Page_No_Js extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A signed-in reader headed off the site goes to their account instead.
+	 */
+	public function test_off_site_redirect_goes_to_the_account() {
+		$this->go_to( $this->account_url() );
+		wp_set_current_user( self::factory()->user->create() );
+
+		$this->assertSame( My_Account::get_endpoint_url(), Sign_In_Page::get_no_js_redirect_url( [ 'redirect_to' => 'https://elsewhere.example/' ] ) );
+		$this->assertSame( home_url( '/story/' ), Sign_In_Page::get_no_js_redirect_url( [ 'redirect_to' => home_url( '/story/' ) ] ) );
+	}
+
+	/**
 	 * A missing email returns the reader to the page with the matching message.
 	 */
 	public function test_missing_email_returns_to_the_page() {
