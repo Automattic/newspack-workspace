@@ -196,7 +196,7 @@ final class Reader_Activation {
 			}
 		}
 		if ( Sign_In_Page::is_verify_request() ) {
-			$sign_in_return_url                        = Sign_In_Page::get_return_url();
+			$sign_in_return_url                        = Sign_In_Page::get_return_or_endpoint_url();
 			$script_data['account_verification_nonce'] = \wp_create_nonce( 'newspack_reader_registration_verification' );
 			$script_data['sign_in_return_url']         = '' !== $sign_in_return_url ? $sign_in_return_url : My_Account::get_endpoint_url();
 		}
@@ -2296,7 +2296,7 @@ final class Reader_Activation {
 		// phpcs:enable
 		$is_no_js_submit = Sign_In_Page::is_no_js_submit();
 		if ( $is_no_js_submit && '' === $redirect_url ) {
-			$redirect_url = Sign_In_Page::get_url( Sign_In_Page::get_return_url() );
+			$redirect_url = Sign_In_Page::get_current_page_url();
 		}
 
 		// Capture UTM params before reconstructing the URL (which drops query params).
@@ -2318,6 +2318,9 @@ final class Reader_Activation {
 		$page_return_url    = Sign_In_Page::get_return_url_from_page_url( (string) \wp_get_raw_referer() );
 		if ( '' === $page_return_url ) {
 			$page_return_url = Sign_In_Page::get_return_url_from_page_url( $redirect_url );
+		}
+		if ( '' === $page_return_url ) {
+			$page_return_url = Sign_In_Page::get_endpoint_return_url();
 		}
 		if ( '' === $sign_in_return_url ) {
 			$sign_in_return_url = $page_return_url;

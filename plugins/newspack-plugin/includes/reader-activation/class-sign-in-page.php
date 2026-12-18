@@ -335,6 +335,44 @@ final class Sign_In_Page {
 	}
 
 	/**
+	 * Get the account endpoint the page is shown on, to return the reader to
+	 * when the request carries no page to return to.
+	 *
+	 * @return string The URL, or '' outside page mode, on the account root and on endpoints for signed-out readers.
+	 */
+	public static function get_endpoint_return_url(): string {
+		if ( ! self::is_active() || ! My_Account_Sign_In_Redirect::is_account_page_request() ) {
+			return '';
+		}
+		return My_Account_Sign_In_Redirect::get_requested_endpoint_url();
+	}
+
+	/**
+	 * Get the URL the current request returns the reader to after signing in:
+	 * the page it carries, else the account endpoint the page is shown on.
+	 *
+	 * @return string The URL, or ''.
+	 */
+	public static function get_return_or_endpoint_url(): string {
+		$return_url = self::get_return_url();
+		return '' !== $return_url ? $return_url : self::get_endpoint_return_url();
+	}
+
+	/**
+	 * Get the URL of the sign-in page the current request shows, keeping the
+	 * page to return to, or the account endpoint it is shown on.
+	 *
+	 * @return string
+	 */
+	public static function get_current_page_url(): string {
+		$return_url = self::get_return_url();
+		if ( '' === $return_url && '' !== self::get_endpoint_return_url() ) {
+			return self::get_endpoint_return_url();
+		}
+		return self::get_url( $return_url );
+	}
+
+	/**
 	 * Get the URL being viewed, to return the reader to after signing in.
 	 *
 	 * @return string The URL, or '' outside a page view and on the account page.
@@ -423,7 +461,7 @@ final class Sign_In_Page {
 	 * @return string
 	 */
 	public static function get_no_js_redirect_url( $data ): string {
-		$page_url = self::get_url( self::get_return_url() );
+		$page_url = self::get_current_page_url();
 		if ( \is_wp_error( $data ) ) {
 			$notices = [
 				'invalid_email'                    => 'invalid_email',
@@ -435,7 +473,7 @@ final class Sign_In_Page {
 			if ( ! empty( $data['redirect_to'] ) ) {
 				return (string) \wp_validate_redirect( (string) $data['redirect_to'], My_Account::get_endpoint_url() );
 			}
-			$return_url = self::get_return_url();
+			$return_url = self::get_return_or_endpoint_url();
 			return '' !== $return_url ? $return_url : My_Account::get_endpoint_url();
 		}
 		return \add_query_arg( self::NOTICE_PARAM, 'sent', $page_url );

@@ -122,6 +122,20 @@ final class My_Account_Sign_In_Redirect {
 	}
 
 	/**
+	 * Get the URL of the account endpoint being viewed, to return a reader to once they sign in.
+	 *
+	 * @return string The URL, or '' on the account root and on the endpoints a signed-out reader uses.
+	 */
+	public static function get_requested_endpoint_url(): string {
+		$endpoint = self::get_requested_endpoint();
+		if ( '' === $endpoint || in_array( $endpoint, self::get_signed_out_endpoints(), true ) ) {
+			return '';
+		}
+		$url = self::get_requested_url();
+		return self::is_account_url( $url ) ? $url : '';
+	}
+
+	/**
 	 * Get the endpoints that keep My Account as it is.
 	 *
 	 * @return string[]
