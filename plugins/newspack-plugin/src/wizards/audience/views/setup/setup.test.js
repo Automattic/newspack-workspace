@@ -104,3 +104,63 @@ describe( 'Audience setup: My Account settings', () => {
 		[ 'my_account_avatar_upload', 'my_account_links_menu' ].forEach( key => expect( payload ).not.toHaveProperty( key ) );
 	} );
 } );
+
+describe( 'Audience setup: sign-in settings', () => {
+	beforeEach( () => {
+		global.newspack_aux_data = { is_debug_mode: false };
+		global.newspackAudience = {
+			available_newsletter_lists: [],
+			can_use_salesforce: false,
+		};
+	} );
+
+	const renderWithSignIn = async ( signInConfig, props = {} ) => {
+		await act( async () => {
+			render(
+				<Setup
+					{ ...baseProps }
+					config={ { ...baseProps.config, ...signInConfig } }
+					signInMedia={ { logo: null, image: null } }
+					{ ...props }
+				/>
+			);
+		} );
+	};
+
+	it( 'offers the modal or the page, and no images while the modal is chosen', async () => {
+		await renderWithSignIn( { sign_in_display: 'modal' } );
+		expect( screen.getByRole( 'radio', { name: 'Modal' } ) ).toBeChecked();
+		expect( screen.getByRole( 'radio', { name: 'Page' } ) ).not.toBeChecked();
+		expect( screen.queryByRole( 'button', { name: 'Upload Logo' } ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'button', { name: 'Upload Image' } ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'offers a logo and an image for the page', async () => {
+		await renderWithSignIn( { sign_in_display: 'page', sign_in_logo: 0, sign_in_image: 0 } );
+		expect( screen.getByRole( 'button', { name: 'Upload Logo' } ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'button', { name: 'Upload Image' } ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'radio', { name: 'Left' } ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'offers the image position once an image is set', async () => {
+		const image = { id: 12, url: 'https://example.test/image.jpg' };
+		await renderWithSignIn(
+			{ sign_in_display: 'page', sign_in_image: 12, sign_in_image_position: 'left' },
+			{ signInMedia: { logo: null, image } }
+		);
+		expect( screen.getByRole( 'button', { name: 'Remove Image' } ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'radio', { name: 'Left' } ) ).toBeChecked();
+		expect( screen.getByRole( 'radio', { name: 'Right' } ) ).not.toBeChecked();
+	} );
+
+	it( 'saves all four settings', async () => {
+		const saveConfig = jest.fn();
+		const signInConfig = { sign_in_display: 'page', sign_in_logo: 7, sign_in_image: 12, sign_in_image_position: 'left' };
+		await renderWithSignIn( signInConfig, { saveConfig } );
+
+		await act( async () => {
+			screen.getByRole( 'button', { name: 'Save Settings' } ).click();
+		} );
+		expect( saveConfig.mock.calls[ 0 ][ 0 ] ).toEqual( expect.objectContaining( signInConfig ) );
+	} );
+} );

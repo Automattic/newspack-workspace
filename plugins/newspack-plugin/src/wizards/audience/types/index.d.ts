@@ -81,6 +81,10 @@ type Config = {
 	my_account_avatar_upload?: boolean;
 	my_account_alerts?: boolean;
 	my_account_overview?: boolean;
+	sign_in_display?: 'modal' | 'page';
+	sign_in_logo?: number;
+	sign_in_image?: number;
+	sign_in_image_position?: 'left' | 'right';
 	metadata_fields?: string[];
 	// WooCommerce checkout / registration copy managed on the Setup screen.
 	woocommerce_registration_required?: boolean;
@@ -242,6 +246,19 @@ type AudienceManagementResponse = {
 		errors: Record< string, string > | string[];
 	};
 	verification_required_by_gates?: VerificationRequiredGate[];
+	sign_in_media: SignInMedia;
+};
+
+// An image attachment the sign-in page shows.
+type SignInMediaItem = {
+	id: number;
+	url: string;
+};
+
+// The sign-in page's logo and image, as returned by the audience-management endpoints.
+type SignInMedia = {
+	logo: SignInMediaItem | null;
+	image: SignInMediaItem | null;
 };
 
 /**
@@ -271,6 +288,7 @@ type AudienceSetupSharedProps = {
 	onChangePlatform: () => void;
 	platform?: string;
 	verificationRequiredByGates: VerificationRequiredGate[];
+	signInMedia?: SignInMedia;
 };
 
 /**

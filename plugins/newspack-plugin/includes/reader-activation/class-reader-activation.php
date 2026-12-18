@@ -449,6 +449,10 @@ final class Reader_Activation {
 			'my_account_avatar_upload'                     => false,
 			'my_account_alerts'                            => true,
 			'my_account_overview'                          => false,
+			'sign_in_display'                              => Sign_In_Page::DISPLAY_MODAL,
+			'sign_in_logo'                                 => 0,
+			'sign_in_image'                                => 0,
+			'sign_in_image_position'                       => 'right',
 		];
 
 		/**
@@ -556,6 +560,18 @@ final class Reader_Activation {
 		}
 		if ( is_bool( $value ) ) {
 			$value = intval( $value );
+		}
+		if ( 'sign_in_display' === $key && ! in_array( $value, [ Sign_In_Page::DISPLAY_MODAL, Sign_In_Page::DISPLAY_PAGE ], true ) ) {
+			$value = $config[ $key ];
+		}
+		if ( 'sign_in_image_position' === $key && ! in_array( $value, Sign_In_Page::POSITIONS, true ) ) {
+			$value = $config[ $key ];
+		}
+		if ( in_array( $key, [ 'sign_in_logo', 'sign_in_image' ], true ) ) {
+			$value = is_numeric( $value ) ? (int) $value : 0;
+			if ( $value <= 0 || ! \wp_attachment_is_image( $value ) ) {
+				$value = 0;
+			}
 		}
 
 		/**
