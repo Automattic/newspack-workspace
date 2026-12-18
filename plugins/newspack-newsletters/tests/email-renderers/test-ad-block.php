@@ -563,6 +563,41 @@ class Test_Ad_Block extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A throwing content filter leaves the register as it found it, and the throw reaches the caller.
+	 *
+	 * `render_wc()` clears the register before applying the filter, so a callback that throws
+	 * would otherwise strand it cleared and drop the saved copy. The throw itself belongs to the
+	 * publisher who wrote the callback, so it propagates once the register is back.
+	 */
+	public function test_a_throwing_content_filter_leaves_the_register_as_it_found_it() {
+		// A completed render leaves its own entries behind, which is what the next render saves.
+		$this->render_tagged_newsletter( 'Seed', $this->link_block( 'https://example.com/guarded/' ) );
+		$seeded = \Newspack_Newsletters_Renderer::reset_processed_links();
+		\Newspack_Newsletters_Renderer::restore_processed_links( $seeded );
+		$this->assertNotEmpty( $seeded, 'The completed render registered its link.' );
+
+		$boom = static function () {
+			throw new \RuntimeException( 'publisher callback failed' );
+		};
+		add_filter( 'newspack_newsletters_newsletter_content', $boom, 10, 2 );
+
+		$thrown = null;
+		try {
+			$this->render_tagged_newsletter( 'Guarded', $this->link_block( 'https://example.com/guarded/' ) );
+		} catch ( \Throwable $e ) {
+			$thrown = $e;
+		} finally {
+			remove_filter( 'newspack_newsletters_newsletter_content', $boom, 10 );
+		}
+
+		$this->assertInstanceOf( \RuntimeException::class, $thrown, 'The callback\'s throw reaches the caller.' );
+
+		$after = \Newspack_Newsletters_Renderer::reset_processed_links();
+		\Newspack_Newsletters_Renderer::restore_processed_links( $after );
+		$this->assertSame( $seeded, $after, 'The register came back as the failed render found it.' );
+	}
+
+	/**
 	 * Paragraph block markup wrapping one link.
 	 *
 	 * @param string $href The link address.

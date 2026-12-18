@@ -505,11 +505,12 @@ final class Newspack_Newsletters_Renderer {
 	 * the pipes, while a tag inside the destination goes through `urlencode()` whole and
 	 * arrives as `%2A%7CEMAIL%7C%2A`. Both spellings are on one href, and the set covers both.
 	 *
-	 * The two encoders part company on one character the set decodes: `urlencode()` writes a
-	 * space as `+`, which the key leaves alone, where `rawurlencode()` writes `%20`, which it
-	 * decodes. Nothing rests on that, because `+` survives the escaper untouched and both
-	 * passes read it alike, so the `%20` entry is earned by the escaper and by
-	 * `process_links()`, not by the redirect.
+	 * What those two encoders settle is which characters are present for the escaper to act on.
+	 * An entry earns its place in the set only where one pass stores a character in a different
+	 * form from the one the next pass reads, and between the two passes the only writers are the
+	 * CSS inliner's entity separators and libxml's escaper. `process_links()`'s own `%20` is
+	 * read back as `%20`, so the keys would agree with or without that entry; `urlencode()`
+	 * writes a space as `+`, which the key leaves alone and the escaper keeps.
 	 *
 	 * Decoding every percent sequence would reach further and collapse the key space across
 	 * structural boundaries: a link whose query value carries an encoded `%26utm_campaign%3D…`

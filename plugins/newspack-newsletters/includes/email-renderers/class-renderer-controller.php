@@ -97,11 +97,13 @@ class Renderer_Controller {
 	 * Render a newsletter to email-safe HTML via the WC email-editor engine.
 	 *
 	 * Sets $rendering_post before delegating so the theme.json filter can apply
-	 * per-newsletter colors; clears it in a finally block. Returns '' on any
-	 * failure (never fatals).
+	 * per-newsletter colors; clears it in a finally block. A failure inside the engine
+	 * returns ''. A throw from the `newspack_newsletters_newsletter_content` filter is
+	 * publisher code failing and propagates, with this render's state put back first.
 	 *
 	 * @param \WP_Post|null $post Newsletter post to render.
-	 * @return string Rendered email HTML, or '' on failure.
+	 * @return string Rendered email HTML, or '' when the engine fails.
+	 * @throws \Throwable Whatever a `newspack_newsletters_newsletter_content` callback raised.
 	 */
 	public static function render_wc( ?\WP_Post $post ): string {
 		if ( ! $post instanceof \WP_Post || ! class_exists( \Automattic\WooCommerce\EmailEditor\Email_Editor_Container::class ) ) {
@@ -133,17 +135,21 @@ class Renderer_Controller {
 		// render-scoped `the_content` filter rather than the object cache — the package
 		// re-fetches the post by ID, and swapping the `posts` cache entry (a persistent
 		// group) would expose ad content to concurrent requests reading the post mid-render.
-		// This filter is publisher code, so a throw here would leave the register cleared and
-		// the saved copy dropped, which is the symptom this reset exists to prevent, one render
-		// up. It gets its own guard: the `try` below cannot start here, because its `finally`
-		// calls `Block_Normalizer::remove_hooks()`, which drops a depth an outer render is
-		// holding and takes that render's hooks with it.
+		// This filter is publisher code, so a throw here would leave the register cleared and the
+		// saved copy dropped, which is the symptom this reset exists to prevent, one render up.
+		// Restored and rethrown: the throw is the publisher's to see, and the MJML path applies
+		// this same filter unguarded, so the failure keeps the shape it already has.
+		//
+		// The `try` below cannot start here instead. Its `finally` restores `$rendering_post`,
+		// `$newsletter_id` and the two render-scoped filters from variables that are not assigned
+		// until after this call, so it would null an outer render's post and id out from under it;
+		// and `Block_Normalizer::remove_hooks()` drops a depth, which strips the hooks of an outer
+		// render that has reached its own `add_hooks()`.
 		try {
 			$filtered_content = (string) apply_filters( 'newspack_newsletters_newsletter_content', $post->post_content, $post );
 		} catch ( \Throwable $e ) {
 			\Newspack_Newsletters_Renderer::restore_processed_links( $previous_processed_links );
-			\Newspack_Newsletters_Logger::log( 'Email editor: newsletter-content filter failed — ' . $e->getMessage() );
-			return '';
+			throw $e;
 		}
 		$render_post               = clone $post;
 		$render_post->post_content = $filtered_content;
