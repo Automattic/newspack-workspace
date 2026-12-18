@@ -639,6 +639,30 @@ class Subscribers_Accounts {
 	}
 
 	/**
+	 * Free an email held by an empty account, so another reader can take it.
+	 *
+	 * Newspack Network calls this when a reader's email change arrives from
+	 * another network site and this site has its own copy of the empty account
+	 * the other site deleted. The copy is deleted only when it is empty here
+	 * too, by the same checks the Subscribers wizard applies.
+	 *
+	 * It checks no capability, because a network event has no current user:
+	 * the caller authorizes the deletion, as Newspack Network does by verifying
+	 * the event's signature. On multisite it deletes nothing, because
+	 * wp_delete_user() would leave the email taken network-wide.
+	 *
+	 * @param \WP_User $account The account holding the email.
+	 *
+	 * @return bool Whether the account was deleted.
+	 */
+	public static function free_email( \WP_User $account ): bool {
+		if ( \is_multisite() || ! self::is_empty_account( $account ) ) {
+			return false;
+		}
+		return self::delete_empty_account( $account );
+	}
+
+	/**
 	 * Delete an empty account whose email another reader is about to take.
 	 *
 	 * The ESP contact sync and the Newspack Network deletion for a deleted reader
