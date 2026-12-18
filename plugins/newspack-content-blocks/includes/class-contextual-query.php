@@ -899,7 +899,7 @@ class Contextual_Query {
 		}
 		$key = md5( $_wp_current_template_content );
 		if ( ! isset( self::$template_blocks_cache[ $key ] ) ) {
-			self::$template_blocks_cache[ $key ] = self::scan_blocks( parse_blocks( $_wp_current_template_content ), Blocks::get_query_block_names() );
+			self::$template_blocks_cache[ $key ] = self::scan_blocks( parse_blocks( $_wp_current_template_content ), Blocks::get_query_block_names(), Blocks::get_specific_posts_block_names() );
 		}
 		return self::$template_blocks_cache[ $key ];
 	}
@@ -920,13 +920,14 @@ class Contextual_Query {
 	 * find contextual Content Loop blocks, the posts deduplicating Static
 	 * Content Loop blocks pick, and Pagination blocks outside a Query Loop.
 	 *
-	 * @param array    $blocks      Parsed blocks.
-	 * @param string[] $block_names Content Loop block names.
-	 * @param int      $depth       Nesting depth of referenced content.
-	 * @param bool     $in_query    Whether the blocks are inside a Query Loop.
+	 * @param array    $blocks             Parsed blocks.
+	 * @param string[] $block_names        Content Loop block names.
+	 * @param string[] $picks_block_names  Names of the blocks whose Static picks count; the Content Loop blocks by default.
+	 * @param int      $depth              Nesting depth of referenced content.
+	 * @param bool     $in_query           Whether the blocks are inside a Query Loop.
 	 * @return array{blocks: array[], specific_posts: int[], pagination: bool}
 	 */
-	private static function scan_blocks( array $blocks, array $block_names, int $depth = 0, bool $in_query = false ): array {
+	private static function scan_blocks( array $blocks, array $block_names, array $picks_block_names = [], int $depth = 0, bool $in_query = false ): array {
 		$found = [
 			'blocks'         => [],
 			'specific_posts' => [],
@@ -935,6 +936,7 @@ class Contextual_Query {
 		if ( $depth > 10 ) {
 			return $found;
 		}
+		$picks_block_names = $picks_block_names ? $picks_block_names : $block_names;
 		foreach ( $blocks as $block ) {
 			$attrs         = $block['attrs'] ?? [];
 			$is_loop_block = in_array( $block['blockName'], $block_names, true );
@@ -947,7 +949,7 @@ class Contextual_Query {
 					'attributes'  => $attrs,
 				];
 			}
-			if ( $is_loop_block && ! empty( $attrs['specificMode'] ) && ! empty( $attrs['specificPosts'] ) && Blocks::should_deduplicate_block( $attrs ) ) {
+			if ( in_array( $block['blockName'], $picks_block_names, true ) && ! empty( $attrs['specificMode'] ) && ! empty( $attrs['specificPosts'] ) && Blocks::should_deduplicate_block( $attrs ) ) {
 				$found['specific_posts'] = array_merge( $found['specific_posts'], self::int_list( $attrs['specificPosts'] ) );
 			}
 			if ( 'core/query-pagination' === $block['blockName'] && ! $in_query ) {
@@ -957,10 +959,10 @@ class Contextual_Query {
 			$nested         = [];
 			$referenced     = self::get_referenced_content( $block );
 			if ( '' !== $referenced ) {
-				$nested[] = self::scan_blocks( parse_blocks( $referenced ), $block_names, $depth + 1, $inner_in_query );
+				$nested[] = self::scan_blocks( parse_blocks( $referenced ), $block_names, $picks_block_names, $depth + 1, $inner_in_query );
 			}
 			if ( ! empty( $block['innerBlocks'] ) ) {
-				$nested[] = self::scan_blocks( $block['innerBlocks'], $block_names, $depth, $inner_in_query );
+				$nested[] = self::scan_blocks( $block['innerBlocks'], $block_names, $picks_block_names, $depth, $inner_in_query );
 			}
 			foreach ( $nested as $scan ) {
 				$found['blocks']         = array_merge( $found['blocks'], $scan['blocks'] );
