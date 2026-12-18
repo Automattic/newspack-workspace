@@ -491,9 +491,11 @@ class Test_Ad_Block extends WP_UnitTestCase {
 	 * without a per-render reset the second newsletter's pasted, already-tagged link matches
 	 * the first newsletter's entry, is skipped, and ships crediting the wrong newsletter.
 	 *
-	 * The titles are single words on purpose: `add_query_arg()` writes a space in a campaign
-	 * name as `+` where the editor's stored href has `%20`, so a multi-word title misses the
-	 * register for that reason instead and would pass whether or not the reset is there.
+	 * The titles are single words on purpose, because the paste below spells the first
+	 * newsletter's campaign literally. The register compares whole URLs, so a multi-word first
+	 * title would make the pasted link a different link, and the test would pass with the reset
+	 * removed. The campaign's own spaces are not the reason: `add_query_arg()` emits the args it
+	 * is given verbatim, so a space reaches the href as `%20` in both passes alike.
 	 */
 	public function test_a_newsletter_does_not_inherit_another_newsletters_tagged_link() {
 		$shared_link = 'https://example.com/shared/';

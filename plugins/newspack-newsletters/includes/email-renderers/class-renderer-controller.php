@@ -119,6 +119,15 @@ class Renderer_Controller {
 		Editor_Bootstrap::reset_theme_json_cache();
 		Nested_Blocks::reset_cache();
 
+		// Start this render with an empty processed-links register, so a newsletter cannot
+		// inherit a link another newsletter tagged earlier in the same request. Put back in the
+		// `finally` below, which keeps a nested render from discarding the outer one's entries.
+		//
+		// Ahead of the content filter on purpose: a consumer of that filter which renders
+		// another newsletter would have its entries unioned back and then cleared by a reset
+		// placed after it, leaving the outer pass to tag those links a second time.
+		$previous_processed_links = \Newspack_Newsletters_Renderer::reset_processed_links();
+
 		// Apply the newspack_newsletters_newsletter_content filter to inject ad blocks,
 		// mirroring what the MJML renderer does. Feed the result to the package via a
 		// render-scoped `the_content` filter rather than the object cache — the package
@@ -163,10 +172,6 @@ class Renderer_Controller {
 		// reads Newspack_Newsletters_Renderer::$newsletter_id when proxying ad links.
 		$previous_newsletter_id                        = \Newspack_Newsletters_Renderer::$newsletter_id;
 		\Newspack_Newsletters_Renderer::$newsletter_id = $post->ID;
-		// Start this render with an empty processed-links register, so a newsletter cannot
-		// inherit a link another newsletter tagged earlier in the same request. Saved and put
-		// back below, which keeps a nested render from discarding the outer one's entries.
-		$previous_processed_links = \Newspack_Newsletters_Renderer::reset_processed_links();
 		try {
 			$container = \Automattic\WooCommerce\EmailEditor\Email_Editor_Container::container();
 			$renderer  = $container->get( \Automattic\WooCommerce\EmailEditor\Engine\Renderer\Renderer::class );

@@ -1845,9 +1845,10 @@ class Newsletters_Renderer_Test extends WP_UnitTestCase {
 	/**
 	 * Pairs for the key test: what the pipeline re-encodes, and what it must not collapse.
 	 *
-	 * The first group is the serializer's escape set, one row per character, which is what
-	 * the ESP merge tags are built from. The second is the delimiters that stay encoded,
-	 * where collapsing would skip a real link and ship it untagged.
+	 * The first group is one row per character the key decodes: what the serializer escapes
+	 * inside an href, plus `*` and `'`, which it keeps and `rawurlencode()` encodes instead.
+	 * The second is the delimiters that stay encoded, where collapsing them would skip a real
+	 * link and ship it untagged.
 	 *
 	 * @return array<string, array{0:string,1:string,2:bool}>
 	 */

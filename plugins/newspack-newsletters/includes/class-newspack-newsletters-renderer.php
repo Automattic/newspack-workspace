@@ -496,7 +496,10 @@ final class Newspack_Newsletters_Renderer {
 	 * Keying on the written form let every click-tracked ad link miss the register on those
 	 * sites, which is the whole of NPPD-2806 for them. ActiveCampaign's `%EMAIL%` needs no
 	 * entry: `%` is one of the characters the escaper keeps, so that tag survives untouched.
-	 * `process_links()` also writes an apostrophe as `%27`.
+	 * The escaper is not the only writer. It keeps `*` and `'`, and both still arrive encoded
+	 * because `Click::get_proxied_url()` puts the destination through `rawurlencode()` as a
+	 * query value, which is how `*|EMAIL|*` reaches the second pass as `%2A%7CEMAIL%7C%2A`.
+	 * `process_links()` writes an apostrophe as `%27` the same way.
 	 *
 	 * Decoding every percent sequence would reach further and collapse the key space across
 	 * structural boundaries: a link whose query value carries an encoded `%26utm_campaign%3D…`
@@ -507,10 +510,11 @@ final class Newspack_Newsletters_Renderer {
 	 * `https://host%5C@elsewhere/` and `https://host\@elsewhere/` alike while they resolve to
 	 * different hosts.
 	 *
-	 * `"`, `<` and `>` are the escaper's remaining output and stay out: reaching them needs an
-	 * href that passed neither `esc_url()` nor KSES, which no editor path produces. A raw
-	 * non-ASCII character arrives percent-encoded from upstream, so both passes already read
-	 * one form of it.
+	 * `"` is the escaper's remaining output and stays out: reaching it needs an href that
+	 * passed neither `esc_url()` nor KSES, which no editor path produces. `<` and `>` leave the
+	 * escaper as entities, so they never arrive as percent sequences for this to decide about.
+	 * A raw non-ASCII character arrives percent-encoded from upstream, so both passes already
+	 * read one form of it.
 	 *
 	 * @param string $url A link URL as it appears in the HTML.
 	 * @return string The URL with its separators and encodings in one form.
