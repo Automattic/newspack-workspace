@@ -132,6 +132,13 @@ final class Content_Loop {
 
 		$post_ids = array_map( 'intval', wp_list_pluck( $query->posts, 'ID' ) );
 
+		if ( Blocks::should_deduplicate_block( $attributes ) ) {
+			global $newspack_blocks_post_id;
+			foreach ( $post_ids as $post_id ) {
+				$newspack_blocks_post_id[ $post_id ] = true;
+			}
+		}
+
 		if ( self::uses_featured_image( $inner_blocks ) ) {
 			update_post_thumbnail_cache( $query );
 		}

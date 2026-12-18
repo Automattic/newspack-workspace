@@ -19,6 +19,7 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	public function set_up() {
 		parent::set_up();
 		unset( $GLOBALS['newspack_blocks_post_id'], $GLOBALS['newspack_blocks_all_specific_posts_ids'] );
+		\Newspack_Content_Blocks\Blocks::reset_deduplication();
 	}
 
 	/**
@@ -250,5 +251,64 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$this->assertSame( $page->ID, get_the_ID() );
 		$this->assertSame( $page->ID, $GLOBALS['post']->ID );
 		$this->assertSame( $markup, get_the_content(), 'Post data is the page again, not the last item.' );
+	}
+
+	/**
+	 * Two deduplicating v2 blocks on one page show different posts.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_two_blocks_do_not_repeat_posts_when_deduplicating() {
+		self::enable_v2();
+		$post_ids = self::create_posts( 6 );
+		$markup   = self::loop_markup() . self::loop_markup();
+		self::set_current_page( $markup );
+
+		$rendered_ids = self::rendered_post_ids( do_blocks( $markup ) );
+
+		$this->assertSame( $post_ids, $rendered_ids );
+	}
+
+	/**
+	 * A v1 Content Loop below a v2 one skips the posts the v2 block showed.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_v1_block_below_v2_skips_its_posts() {
+		self::enable_v2();
+		$post_ids = self::create_posts( 6 );
+		$markup   = self::loop_markup() . '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":3} /-->';
+		self::set_current_page( $markup );
+
+		$rendered_ids = self::rendered_post_ids( do_blocks( $markup ) );
+
+		$this->assertSame( $post_ids, $rendered_ids );
+	}
+
+	/**
+	 * A post with no featured image and no excerpt still gets its item.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_post_without_image_or_excerpt_renders_item() {
+		self::enable_v2();
+		$post_id = self::factory()->post->create(
+			[
+				'post_status'  => 'publish',
+				'post_title'   => 'Bare post',
+				'post_content' => '',
+				'post_excerpt' => '',
+			]
+		);
+		$markup  = self::loop_markup( '<!-- wp:post-featured-image /--><!-- wp:post-title /--><!-- wp:post-excerpt /-->', [ 'postsToShow' => 1 ] );
+		self::set_current_page( $markup );
+
+		$output = do_blocks( $markup );
+
+		$this->assertSame( [ $post_id ], self::rendered_post_ids( $output ) );
+		$this->assertStringContainsString( 'Bare post', $output );
 	}
 }
