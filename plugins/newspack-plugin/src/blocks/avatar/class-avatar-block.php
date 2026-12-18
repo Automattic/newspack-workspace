@@ -45,23 +45,21 @@ final class Avatar_Block {
 	 * @return void
 	 */
 	public static function register_block_styles(): void {
-		if ( function_exists( 'get_coauthors' ) ) {
-			register_block_style(
-				'newspack/avatar',
-				[
-					'name'       => 'overlapped',
-					'label'      => __( 'Overlapped', 'newspack-plugin' ),
-					'is_default' => true,
-				]
-			);
-			register_block_style(
-				'newspack/avatar',
-				[
-					'name'  => 'spaced',
-					'label' => __( 'Spaced', 'newspack-plugin' ),
-				]
-			);
-		}
+		register_block_style(
+			'newspack/avatar',
+			[
+				'name'       => 'overlapped',
+				'label'      => __( 'Overlapped', 'newspack-plugin' ),
+				'is_default' => true,
+			]
+		);
+		register_block_style(
+			'newspack/avatar',
+			[
+				'name'  => 'spaced',
+				'label' => __( 'Spaced', 'newspack-plugin' ),
+			]
+		);
 	}
 
 	/**
@@ -115,7 +113,7 @@ final class Avatar_Block {
 
 		$wrapper_attributes = get_block_wrapper_attributes( [ 'style' => '--avatar-size: ' . esc_attr( $image_size ) . 'px;' ] );
 		// Set on each avatar, as in the editor: get_block_wrapper_attributes() drops url(data:...) values, since the data: scheme fails wp_kses_bad_protocol().
-		$overlap_mask_style = self::get_overlap_mask_style( $attributes );
+		$overlap_mask_style = count( $authors ) > 1 ? self::get_overlap_mask_style( $attributes ) : '';
 
 		ob_start();
 		?>
@@ -241,16 +239,16 @@ final class Avatar_Block {
 	}
 
 	/**
-	 * Whether the avatars overlap. Overlapped is the default style, so a block
-	 * without any block style class overlaps too.
+	 * Whether the avatars overlap. Overlapped is the default style, so every
+	 * block overlaps unless it uses the Spaced style, including blocks saved
+	 * with a style class that is no longer registered.
 	 *
 	 * @param array $attributes Block attributes.
 	 *
 	 * @return bool
 	 */
 	private static function is_overlapped( array $attributes ): bool {
-		$class_name = $attributes['className'] ?? '';
-		return false !== strpos( $class_name, 'is-style-overlapped' ) || false === strpos( $class_name, 'is-style-' );
+		return ! in_array( 'is-style-spaced', explode( ' ', $attributes['className'] ?? '' ), true );
 	}
 
 	/**

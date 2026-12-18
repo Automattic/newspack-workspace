@@ -51,8 +51,11 @@ describe( 'getOverlapMaskStyle', () => {
 		expect( style ).toEqual( {} );
 	} );
 
-	it( 'cuts the notch by default, without a block style class', () => {
-		expect( getOverlapMaskStyle( { size: 48, linkToAuthorArchive: false } ) ).toHaveProperty( '--overlap-mask' );
+	it.each( [
+		[ 'without a block style class', undefined ],
+		[ 'with the legacy default style class', 'is-style-default' ],
+	] )( 'cuts the notch by default, %s', ( _label, className ) => {
+		expect( getOverlapMaskStyle( { className, size: 48, linkToAuthorArchive: false } ) ).toHaveProperty( '--overlap-mask' );
 	} );
 
 	it( 'skips the notch with the Spaced style', () => {
