@@ -542,14 +542,23 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 		);
 		$first = $this->render_page( $above . $below );
 		$this->assertSame( 2, substr_count( $first, 'data-next=' ), 'Both blocks show a Load more button.' );
-		wp_dequeue_script( 'newspack-content-blocks-content-loop' );
 		self::publish_newest_post();
 
+		$requested = [];
+		add_filter(
+			'newspack_blocks_enqueue_view_assets',
+			function ( $path, $type ) use ( &$requested ) {
+				$requested[] = $type;
+				return $path;
+			},
+			10,
+			2
+		);
 		$second = self::render_again( $below );
 
 		$this->assertSame( self::post_ids_per_block( $first )[1], self::post_ids_per_block( $second )[0], 'The block is served from the cache.' );
 		$this->assertStringContainsString( 'data-next=', $second );
-		$this->assertTrue( wp_script_is( 'newspack-content-blocks-content-loop', 'enqueued' ) );
+		$this->assertContains( 'content-loop', $requested, 'The Load more view assets are requested on the cache hit.' );
 	}
 
 	/**
