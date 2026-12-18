@@ -11,10 +11,6 @@
 		"linkToAuthorArchive": {
 			"type": "boolean",
 			"default": false
-		},
-		"hideOnSponsoredPosts": {
-			"type": "boolean",
-			"default": false
 		}
 	},
 	"supports": {

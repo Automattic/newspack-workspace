@@ -61,7 +61,6 @@ interface NewspackBlocksScriptData {
 	dark_mode_settings_url: string;
 	corrections_enabled: boolean | string;
 	collections_enabled: boolean | string;
-	has_sponsors?: boolean | string;
 	has_memberships: boolean | string;
 	is_content_gate_countdown_active: boolean | string;
 	/** Present only when Memberships is active. */

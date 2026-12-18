@@ -14,7 +14,6 @@ import { useCustomByline, extractAuthorIdsFromByline } from '../../shared/hooks/
 import { getOverlapMaskStyle } from './utils';
 import AvatarWrapper from './avatar-wrapper';
 import AvatarInspectorControls from './inspector';
-import { useSponsorByline } from '../byline/hooks/use-sponsor-byline';
 import type { AvatarData } from './hooks';
 import type { AvatarAttributes } from './utils';
 
@@ -37,8 +36,6 @@ type AvatarEditProps = {
 	context: AvatarBlockContext;
 	/** Function to update block attributes. */
 	setAttributes: ( attributes: Partial< AvatarAttributes > ) => void;
-	/** Whether the block is selected. */
-	isSelected?: boolean;
 };
 
 /**
@@ -48,10 +45,9 @@ type AvatarEditProps = {
  * @param props.attributes    Block attributes.
  * @param props.context       Block context.
  * @param props.setAttributes Function to update block attributes.
- * @param props.isSelected    Whether the block is selected.
  * @return The edit component.
  */
-const Edit = ( { attributes, context, setAttributes, isSelected }: AvatarEditProps ) => {
+const Edit = ( { attributes, context, setAttributes }: AvatarEditProps ) => {
 	const overlapMaskStyle = useMemo(
 		() => getOverlapMaskStyle( attributes ),
 		[ attributes.className, attributes?.style?.border?.radius, attributes.size ]
@@ -71,7 +67,6 @@ const Edit = ( { attributes, context, setAttributes, isSelected }: AvatarEditPro
 	const allAuthors = usePostAuthors( { postId, postType } );
 	const { bylineActive, bylineContent } = useCustomByline( postId, postType );
 
-	const sponsorByline = useSponsorByline( postId, postType, Boolean( attributes.hideOnSponsoredPosts ) && ! authorFromParent );
 	// Memoize author ID extraction to avoid running regex on every render.
 	const authorIds: number[] = useMemo( () => extractAuthorIdsFromByline( bylineContent ), [ bylineContent ] );
 
@@ -108,7 +103,7 @@ const Edit = ( { attributes, context, setAttributes, isSelected }: AvatarEditPro
 			};
 			return (
 				<>
-					<AvatarInspectorControls attributes={ attributes } setAttributes={ setAttributes } isNested />
+					<AvatarInspectorControls attributes={ attributes } setAttributes={ setAttributes } />
 					<div { ...blockProps }>
 						{ fallbackAvatar.src ? (
 							renderAvatar( fallbackAvatar, 'nested-default' )
@@ -129,19 +124,8 @@ const Edit = ( { attributes, context, setAttributes, isSelected }: AvatarEditPro
 
 		return (
 			<>
-				<AvatarInspectorControls attributes={ attributes } setAttributes={ setAttributes } isNested />
-				<div { ...blockProps }>{ renderAvatar( parentAvatar, 'nested-author' ) }</div>
-			</>
-		);
-	}
-
-	if ( sponsorByline && ! sponsorByline.show_authors ) {
-		return (
-			<>
 				<AvatarInspectorControls attributes={ attributes } setAttributes={ setAttributes } />
-				<div { ...blockProps } style={ isSelected ? blockProps.style : { ...blockProps.style, display: 'none' } }>
-					{ isSelected && __( 'Hidden on this post. Its byline names the sponsor instead of the author.', 'newspack-plugin' ) }
-				</div>
+				<div { ...blockProps }>{ renderAvatar( parentAvatar, 'nested-author' ) }</div>
 			</>
 		);
 	}

@@ -11,7 +11,6 @@ type AvatarBorderRadius = string | number | Record< string, string | number >;
 export type AvatarAttributes = {
 	size: number;
 	linkToAuthorArchive: boolean;
-	hideOnSponsoredPosts?: boolean;
 	className?: string;
 	userId?: number;
 	style?: {

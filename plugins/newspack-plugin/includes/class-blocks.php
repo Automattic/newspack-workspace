@@ -38,7 +38,6 @@ final class Blocks {
 		require_once NEWSPACK_ABSPATH . 'src/blocks/content-gate/countdown-box/class-content-gate-countdown-box-block.php';
 		require_once NEWSPACK_ABSPATH . 'src/blocks/contribution-meter/index.php';
 		require_once NEWSPACK_ABSPATH . 'src/blocks/avatar/class-avatar-block.php';
-		require_once NEWSPACK_ABSPATH . 'src/blocks/byline/class-sponsor-byline.php';
 		require_once NEWSPACK_ABSPATH . 'src/blocks/byline/class-byline-block.php';
 		require_once NEWSPACK_ABSPATH . 'src/blocks/site-logo/class-site-logo-block.php';
 
@@ -180,7 +179,6 @@ final class Blocks {
 			'dark_mode_settings_url'           => \current_user_can( 'manage_options' ) ? admin_url( 'admin.php?page=newspack-settings#/theme-and-brand' ) : '',
 			'corrections_enabled'              => wp_is_block_theme() && class_exists( 'Newspack\Corrections' ),
 			'collections_enabled'              => Collections::is_module_active(),
-			'has_sponsors'                     => Blocks\Byline\Sponsor_Byline::is_available(),
 			'has_memberships'                  => Memberships::is_active(),
 			'is_content_gate_countdown_active' => Content_Gate_Countdown_Block::is_active(),
 			// Translated here because this plugin's scripts load no JS translations.

@@ -61,33 +61,4 @@ describe( 'BylineInspectorControls', () => {
 
 		expect( setAttributes ).toHaveBeenCalledWith( { linkToAuthorArchive: false } );
 	} );
-
-	describe( 'Show sponsors toggle', () => {
-		afterEach( () => {
-			delete global.newspack_blocks;
-		} );
-
-		it( 'is hidden without newspack-sponsors', () => {
-			global.newspack_blocks = { has_sponsors: '' };
-			render( <BylineInspectorControls { ...defaultProps } /> );
-
-			expect( screen.queryByLabelText( /show sponsors/i ) ).not.toBeInTheDocument();
-		} );
-
-		it( 'turns the sponsor byline on with newspack-sponsors', () => {
-			global.newspack_blocks = { has_sponsors: '1' };
-			const setAttributes = jest.fn();
-			render(
-				<BylineInspectorControls
-					{ ...defaultProps }
-					attributes={ { ...defaultProps.attributes, showSponsors: false } }
-					setAttributes={ setAttributes }
-				/>
-			);
-
-			fireEvent.click( screen.getByLabelText( /show sponsors/i ) );
-
-			expect( setAttributes ).toHaveBeenCalledWith( { showSponsors: true } );
-		} );
-	} );
 } );
