@@ -128,9 +128,12 @@ try {
  $drops = $details['connection']['dropsExtra'];
  st_check( false === $drops['build'] && false === $drops['custom'] && true === $drops['revenue'] && true === $drops['look'] && true === $drops['titles'], 'the drawer is told only build and custom keep profile-screen grants' );
  // Serve the pre-save scope to every read, as a stale object cache does, so the response has to come from the save.
- $old_scope = Agent_Access_Scope::get( $person, $kept );
- $stale     = function ( $value, $user_id, $key ) use ( $person, $kept, $old_scope ) {
-  return $person === (int) $user_id && Agent_Access_Scope::META_PREFIX . $kept === $key ? array( wp_json_encode( $old_scope ) ) : $value;
+ $old = array(
+  Agent_Access_Scope::META_PREFIX . $kept          => wp_json_encode( Agent_Access_Scope::get( $person, $kept ) ),
+  Agent_Access_Content_Policy::META_PREFIX . $kept => Agent_Access_Content_Policy::get( $person, $kept ),
+ );
+ $stale = function ( $value, $user_id, $key ) use ( $person, $old ) {
+  return $person === (int) $user_id && isset( $old[ $key ] ) ? array( $old[ $key ] ) : $value;
  };
  add_filter( 'get_user_metadata', $stale, 10, 3 );
  $told = st_rest( 'POST', '/settings/connections/' . $person . '/details', array( 'uuid' => $kept, 'job' => 'custom', 'types' => array( 'post' ), 'publishing' => 'pending' ) )->get_data()['connection'];

@@ -84,6 +84,18 @@ const ConnectionDrawer = ( {
 	const connection = loaded?.connection;
 	const isDirty = !! connection && !! choice && ! same( choiceOf( connection ), choice );
 	const invalid = !! choice && 'custom' === choice.job && ! choice.everything && ! choice.types.length;
+	// The warning is standing state when the drawer opens on a job that already drops access, and news once a pick
+	// makes it appear. Two notices that mount together cut each other off, so on a pending connection the save hint
+	// carries the warning's words too.
+	const WARNING = __(
+		'It also has access that an administrator gave it on its person’s profile. Saving it with this job removes some of that access.',
+		'botcreds-agent-access'
+	);
+	const SAVE_FIRST = __( 'Save your changes, then approve it.', 'botcreds-agent-access' );
+	const warningIsNews = !! connection?.extra && !! choice && connection.dropsExtra[ choice.job ] && choice.job !== connection.job;
+	const hintShown = 'pending' === connection?.status && isDirty;
+	const warningSpoken = warningIsNews && ! hintShown ? undefined : '';
+	const hintSpoken = warningIsNews ? `${ WARNING } ${ SAVE_FIRST }` : undefined;
 
 	const run = ( request: () => Promise< unknown >, message: string, close: boolean ) => {
 		setBusy( true );
@@ -175,12 +187,8 @@ const ConnectionDrawer = ( {
 				{ connection?.extra &&
 					choice &&
 					( connection.dropsExtra[ choice.job ] ? (
-						// Picking a job that takes access away is announced: the person has to act on it.
-						<Notice status="warning" isDismissible={ false }>
-							{ __(
-								'It also has access that an administrator gave it on its person’s profile. Saving it with this job removes some of that access.',
-								'botcreds-agent-access'
-							) }
+						<Notice status="warning" isDismissible={ false } spokenMessage={ warningSpoken }>
+							{ WARNING }
 						</Notice>
 					) : (
 						<Notice status="info" isDismissible={ false } spokenMessage="">
@@ -192,9 +200,8 @@ const ConnectionDrawer = ( {
 					) ) }
 				{ 'pending' === connection?.status &&
 					( isDirty ? (
-						// Announced, since it explains why Approve just became unavailable.
-						<Notice status="info" isDismissible={ false }>
-							{ __( 'Save your changes, then approve it.', 'botcreds-agent-access' ) }
+						<Notice status="info" isDismissible={ false } spokenMessage={ hintSpoken }>
+							{ SAVE_FIRST }
 						</Notice>
 					) : (
 						<Notice status="info" isDismissible={ false } spokenMessage="">

@@ -174,7 +174,7 @@ const Connect = ( { app: initialApp, job, onNotice }: { app?: string; job?: stri
 					onNotice( __( 'Connection removed.', 'botcreds-agent-access' ) );
 				} )
 				.catch( ( err: { message?: string } ) => {
-					// Shown on the card while it stays. Connecting again clears it, so it never lands on a new connection's card.
+					// Shown on the card while it stays. Connecting again clears it, so it doesn't carry over to a connection made here.
 					setRemoveFailed( err.message || __( 'That didn’t work. Try again.', 'botcreds-agent-access' ) );
 					load();
 				} );
