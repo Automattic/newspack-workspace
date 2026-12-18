@@ -6,8 +6,6 @@ import { __ } from '@wordpress/i18n';
 declare global {
 	interface Window {
 		newspackAiSettings: {
-			site: string;
-			pageUrl: string;
 			imagesUrl: string;
 			connectUrl: string;
 		};
@@ -23,6 +21,7 @@ export const APPS: Record< AppId, string > = { claude: 'Claude', chatgpt: 'ChatG
 
 export type Connection = {
 	id: string;
+	uuid: string;
 	person: string;
 	editUrl: string;
 	job: 'look' | 'revenue' | 'titles' | 'custom';

@@ -60,7 +60,9 @@ class Agent_Access_Settings {
 	 * Add the page under the Newspack menu when Newspack is active, or under Tools.
 	 */
 	public function add_page() {
-		$parent = menu_page_url( 'newspack-dashboard', false ) ? 'newspack-dashboard' : 'tools.php';
+		// Newspack hides its menu items until setup is finished, so the page waits under Tools until then.
+		$newspack_ready = menu_page_url( 'newspack-dashboard', false ) && get_option( 'newspack_setup_complete' );
+		$parent         = $newspack_ready ? 'newspack-dashboard' : 'tools.php';
 		$this->hook_suffix = (string) add_submenu_page(
 			$parent,
 			__( 'Newspack AI', 'botcreds-agent-access' ),
@@ -75,6 +77,10 @@ class Agent_Access_Settings {
 	 * The React app mounts here.
 	 */
 	public function render_page() {
+		if ( ! file_exists( AGENT_ACCESS_PLUGIN_DIR . 'dist/settings.asset.php' ) ) {
+			echo '<div class="notice notice-error"><p>' . esc_html__( 'This page needs its scripts built. Run the plugin build, then reload.', 'botcreds-agent-access' ) . '</p></div>';
+			return;
+		}
 		echo '<div id="newspack-ai-settings"></div>';
 	}
 
@@ -97,13 +103,11 @@ class Agent_Access_Settings {
 			wp_enqueue_style( 'agent-access-settings', AGENT_ACCESS_PLUGIN_URL . 'dist/settings.css', array( 'wp-components' ), $asset['version'] );
 			wp_style_add_data( 'agent-access-settings', 'rtl', 'replace' );
 		}
-		wp_set_script_translations( 'agent-access-settings', 'botcreds-agent-access' );
+		wp_set_script_translations( 'agent-access-settings', 'botcreds-agent-access', AGENT_ACCESS_PLUGIN_DIR . 'languages' );
 		wp_localize_script(
 			'agent-access-settings',
 			'newspackAiSettings',
 			array(
-				'site'       => get_bloginfo( 'name' ),
-				'pageUrl'    => admin_url( 'admin.php?page=' . self::PAGE ),
 				'imagesUrl'  => AGENT_ACCESS_PLUGIN_URL . 'assets/images/',
 				// Connecting still happens on the profile screen until sign-in from the app is built.
 				'connectUrl' => admin_url( 'profile.php#agent-access' ),
@@ -133,9 +137,14 @@ class Agent_Access_Settings {
 				'callback'            => array( $this, 'approve_connection' ),
 				'args'                => array(
 					'user_id' => array(
-						'type'              => 'integer',
-						'minimum'           => 1,
-						'validate_callback' => array( __CLASS__, 'validate_user_id' ),
+						'type'    => 'integer',
+						'minimum' => 1,
+					),
+					// The connection the administrator saw, so a newer one isn't acted on by mistake.
+					'uuid'    => array(
+						'type'     => 'string',
+						'format'   => 'uuid',
+						'required' => true,
 					),
 				),
 			)
@@ -149,9 +158,14 @@ class Agent_Access_Settings {
 				'callback'            => array( $this, 'remove_connection' ),
 				'args'                => array(
 					'user_id' => array(
-						'type'              => 'integer',
-						'minimum'           => 1,
-						'validate_callback' => array( __CLASS__, 'validate_user_id' ),
+						'type'    => 'integer',
+						'minimum' => 1,
+					),
+					// The connection the administrator saw, so a newer one isn't acted on by mistake.
+					'uuid'    => array(
+						'type'     => 'string',
+						'format'   => 'uuid',
+						'required' => true,
 					),
 				),
 			)
@@ -205,22 +219,12 @@ class Agent_Access_Settings {
 	}
 
 	/**
-	 * The person must exist.
-	 *
-	 * @param mixed $value The user ID from the route.
-	 */
-	public static function validate_user_id( $value ) {
-		return (int) $value > 0 && false !== get_userdata( (int) $value );
-	}
-
-	/**
 	 * Every person with a connection, one row each.
 	 */
 	public function get_connections() {
 		$items = array();
 		$users = get_users(
 			array(
-				'role__in'     => array( 'administrator', 'editor', 'author', 'agent' ),
 				'number'       => -1,
 				// Only people with an application password can have a connection.
 				'meta_key'     => '_application_passwords', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
@@ -235,6 +239,7 @@ class Agent_Access_Settings {
 			$scope   = Agent_Access_Scope::get( $user->ID, $existing['uuid'] );
 			$items[] = array(
 				'id'         => (string) $user->ID,
+				'uuid'       => $existing['uuid'],
 				'person'     => $user->display_name,
 				'editUrl'    => get_edit_user_link( $user->ID ) . '#agent-access',
 				'job'        => self::get_job( $scope ),
@@ -270,9 +275,12 @@ class Agent_Access_Settings {
 	 */
 	public function approve_connection( $request ) {
 		$user_id  = (int) $request['user_id'];
-		$existing = $this->api->get_existing_password( $user_id );
-		if ( ! $existing ) {
-			return new WP_Error( 'agent_access_not_found', __( 'This connection was removed.', 'botcreds-agent-access' ), array( 'status' => 404 ) );
+		$existing = $this->get_seen_connection( $user_id, $request['uuid'] );
+		if ( is_wp_error( $existing ) ) {
+			return $existing;
+		}
+		if ( Agent_Access_Approval_Queue::STATUS_PENDING !== Agent_Access_Approval_Queue::get_status( $user_id, $existing['uuid'] ) ) {
+			return new WP_Error( 'agent_access_not_pending', __( 'This connection is already approved.', 'botcreds-agent-access' ), array( 'status' => 409 ) );
 		}
 		Agent_Access_Approval_Queue::approve( $user_id, $existing['uuid'] );
 		do_action(
@@ -293,8 +301,11 @@ class Agent_Access_Settings {
 	 */
 	public function remove_connection( $request ) {
 		$user_id  = (int) $request['user_id'];
-		$existing = $this->api->get_existing_password( $user_id );
-		$result   = $this->api->revoke_password( $user_id );
+		$existing = $this->get_seen_connection( $user_id, $request['uuid'] );
+		if ( is_wp_error( $existing ) ) {
+			return $existing;
+		}
+		$result = $this->api->revoke_password( $user_id );
 		if ( is_wp_error( $result ) ) {
 			$result->add_data( array( 'status' => 'agent_access_not_found' === $result->get_error_code() ? 404 : 500 ) );
 			return $result;
@@ -316,6 +327,24 @@ class Agent_Access_Settings {
 			)
 		);
 		return rest_ensure_response( array( 'removed' => true ) );
+	}
+
+	/**
+	 * The person's connection, if it is still the one the administrator saw.
+	 *
+	 * @param int    $user_id The person.
+	 * @param string $uuid    The connection the administrator acted on.
+	 * @return array|WP_Error The connection, or why it can't be acted on.
+	 */
+	private function get_seen_connection( $user_id, $uuid ) {
+		$existing = $this->api->get_existing_password( $user_id );
+		if ( ! $existing ) {
+			return new WP_Error( 'agent_access_not_found', __( 'This connection was removed.', 'botcreds-agent-access' ), array( 'status' => 404 ) );
+		}
+		if ( $existing['uuid'] !== $uuid ) {
+			return new WP_Error( 'agent_access_changed', __( 'This connection changed. Check what it can do now before you act on it.', 'botcreds-agent-access' ), array( 'status' => 409 ) );
+		}
+		return $existing;
 	}
 
 	/**

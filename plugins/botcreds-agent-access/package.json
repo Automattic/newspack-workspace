@@ -32,5 +32,8 @@
 	},
 	"browserslist": [
 		"extends @wordpress/browserslist-config"
-	]
+	],
+	"dependencies": {
+		"@wordpress/ui": "^0.26.0"
+	}
 }

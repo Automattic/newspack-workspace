@@ -17,7 +17,7 @@ import { Button, DataViews, Notice, Page, StatusBadge, formatSiteDateTime, useCo
  * Internal dependencies
  */
 import { JOBS, type Connection } from './data';
-import { JobImage } from './start';
+import JobImage from './job-image';
 
 const NAMESPACE = '/agent-access/v1/settings/connections';
 
@@ -63,6 +63,10 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 
 	const load = () => {
 		const request = ++latest.current;
+		// Retrying a failed first load brings back the table's spinner.
+		if ( null === items ) {
+			setError( '' );
+		}
 		return apiFetch< Connection[] >( { path: NAMESPACE } ).then(
 			next => {
 				if ( request !== latest.current ) {
@@ -70,11 +74,6 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 				}
 				setItems( next );
 				setError( '' );
-				// Removing the last row on a page would otherwise leave that page empty.
-				setView( current => ( {
-					...current,
-					page: Math.min( current.page ?? 1, Math.max( 1, Math.ceil( next.length / ( current.perPage ?? 20 ) ) ) ),
-				} ) );
 			},
 			( err: { message?: string } ) => {
 				if ( request === latest.current ) {
@@ -83,8 +82,10 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 			}
 		);
 	};
+	// Load once on mount. Later loads follow a change or a retry.
 	useEffect( () => {
 		load();
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [] );
 
 	const fields = useMemo(
@@ -98,7 +99,17 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 				render: ( { item }: { item: Connection } ) => (
 					<Stack gap="md" align="start">
 						<JobImage job={ item.job } size="sm" />
-						<Link href={ item.editUrl }>{ getTitle( item ) }</Link>
+						<Link
+							href={ item.editUrl }
+							aria-label={ sprintf(
+								/* translators: 1: what the connection does, 2: a person's name. */
+								__( '%1$s, connected by %2$s: change what it can do', 'botcreds-agent-access' ),
+								getTitle( item ),
+								item.person
+							) }
+						>
+							{ getTitle( item ) }
+						</Link>
 					</Stack>
 				),
 			},
@@ -143,8 +154,15 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 		[ items ]
 	);
 	const { data, paginationInfo } = filterSortAndPaginate( items || [], view, fields );
+	// Removing or approving the last row on a page, filtered or not, would otherwise leave that page empty.
+	const lastPage = Math.max( 1, paginationInfo.totalPages );
+	useEffect( () => {
+		if ( ( view.page ?? 1 ) > lastPage ) {
+			setView( current => ( { ...current, page: lastPage } ) );
+		}
+	}, [ lastPage, view.page ] );
 
-	// A failed refresh after a change shows on the page as a load error, apart from the change's own toast.
+	// The list reloads either way, since a change that failed usually means the row is out of date.
 	const act = ( id: string, request: () => Promise< unknown >, message: string ) => {
 		setBusy( ids => [ ...ids, id ] );
 		return request()
@@ -153,7 +171,10 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 					onNotice( message );
 					return load();
 				},
-				( err: { message?: string } ) => onNotice( err.message || __( 'That didn’t work. Try again.', 'botcreds-agent-access' ) )
+				( err: { message?: string } ) => {
+					onNotice( err.message || __( 'That didn’t work. Try again.', 'botcreds-agent-access' ) );
+					return load();
+				}
 			)
 			.finally( () => setBusy( ids => ids.filter( busyId => busyId !== id ) ) );
 	};
@@ -170,7 +191,7 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 			callback: ( [ item ]: Connection[] ) =>
 				act(
 					item.id,
-					() => apiFetch( { path: `${ NAMESPACE }/${ item.id }/approve`, method: 'POST' } ),
+					() => apiFetch( { path: `${ NAMESPACE }/${ item.id }/approve`, method: 'POST', data: { uuid: item.uuid } } ),
 					__( 'Connection approved.', 'botcreds-agent-access' )
 				),
 		},
@@ -184,7 +205,7 @@ const Connections = ( { tabs, onNotice }: { tabs: React.ReactNode; onNotice: ( m
 				requestConfirm( () =>
 					act(
 						item.id,
-						() => apiFetch( { path: `${ NAMESPACE }/${ item.id }`, method: 'DELETE' } ),
+						() => apiFetch( { path: `${ NAMESPACE }/${ item.id }?uuid=${ encodeURIComponent( item.uuid ) }`, method: 'DELETE' } ),
 						__( 'Connection removed.', 'botcreds-agent-access' )
 					)
 				);

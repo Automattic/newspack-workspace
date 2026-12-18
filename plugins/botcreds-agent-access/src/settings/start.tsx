@@ -14,23 +14,13 @@ import { Button, Drawer, Grid, Page, StatCard } from 'newspack-components';
  * Internal dependencies
  */
 import AppLogo from './app-logo';
-import { APPS, AREAS, JOBS, SETTINGS, jobImage, type AppId, type JobId } from './data';
+import { APPS, AREAS, JOBS, SETTINGS, type AppId, type JobId } from './data';
+import JobImage from './job-image';
 
 const CREW: JobId[] = [ 'look', 'revenue', 'build', 'titles' ];
 const APP_ORDER: AppId[] = [ 'claude', 'chatgpt' ];
 /* translators: %s: an AI app, such as Claude. */
 const connectLabel = ( app: AppId ) => sprintf( __( 'Connect %s', 'botcreds-agent-access' ), APPS[ app ] );
-
-/**
- * Decorative: the job's name always sits beside it.
- *
- * @param props      Component props.
- * @param props.job  The job.
- * @param props.size Small, medium or large.
- */
-export const JobImage = ( { job, size = 'md' }: { job: JobId; size?: 'sm' | 'md' | 'lg' } ) => (
-	<img className={ `newspack-ai__job-image newspack-ai__job-image--${ size }` } src={ jobImage( job ) } alt="" />
-);
 
 const ConnectButtons = () => (
 	<>
