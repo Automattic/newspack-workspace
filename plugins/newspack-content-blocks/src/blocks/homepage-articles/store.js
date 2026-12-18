@@ -97,6 +97,25 @@ const createCacheKey = JSON.stringify;
 const effectiveQuery = ( block, exclude ) => ( block.deduplicate ? { ...block.postsQuery, exclude } : block.postsQuery );
 
 /**
+ * Block queries with the order of the stack of deduplicating contextual blocks. Those
+ * blocks split one sequence of posts, so when any of them puts sticky posts first, the
+ * front end has them all do so; the preview follows, so cache keys and both endpoints
+ * see the order each block actually renders in.
+ *
+ * @param {Array} blockQueries objects with clientId, postsQuery and deduplicate
+ * @return {Array} a new array of block queries
+ */
+const withStackOrder = blockQueries => {
+	const inStack = block => block.deduplicate && block.postsQuery.contextualMode;
+	const stickyFirst = blockQueries.some( block => inStack( block ) && block.postsQuery.stickyFirst );
+	return blockQueries.map( block =>
+		stickyFirst && inStack( block ) && ! block.postsQuery.stickyFirst
+			? { ...block, postsQuery: { ...block.postsQuery, stickyFirst: true } }
+			: block
+	);
+};
+
+/**
  * Fetch posts for blocks in document order, carrying the exclusion list from each
  * deduplicating block to the next. Contextual blocks, as on the front end, leave out
  * only the starting list and the posts of contextual blocks above them.
@@ -114,7 +133,7 @@ export function* fetchPostsForBlocks( blockQueries, exclude ) {
 	const { posts_rest_url: singleUrl, posts_batch_rest_url: url } = window.newspack_content_blocks_data;
 	// Localized as a string, and the server enforces its own limit either way.
 	const maxQueries = Number( window.newspack_content_blocks_data.posts_batch_max_queries );
-	const pending = [ ...blockQueries ];
+	const pending = withStackOrder( blockQueries );
 	let contextualExclude = exclude;
 	const excludeFor = block => ( block.postsQuery.contextualMode ? contextualExclude : exclude );
 
