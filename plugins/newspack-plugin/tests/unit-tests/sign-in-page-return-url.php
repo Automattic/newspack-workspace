@@ -97,8 +97,9 @@ class Newspack_Test_Sign_In_Page_Return_Url extends WP_UnitTestCase {
 			'array'                => [ [ home_url( '/' ) ] ],
 			'relative'             => [ '/story/' ],
 			'explicit port'        => [ 'https://' . $host . ':8443/' ],
-			'account via http'     => [ 'http://' . $host . '/my-account/?redirect=' . rawurlencode( home_url( '/story/' ) ) ],
 			'account via dot-dot'  => [ home_url( '/x/../my-account/?redirect=' . rawurlencode( home_url( '/story/' ) ) ) ],
+			'account via dot'      => [ home_url( '/./my-account/?redirect=' . rawurlencode( home_url( '/story/' ) ) ) ],
+			'account via %2e'      => [ home_url( '/%2e/my-account/?redirect=' . rawurlencode( home_url( '/story/' ) ) ) ],
 		];
 	}
 
@@ -111,6 +112,15 @@ class Newspack_Test_Sign_In_Page_Return_Url extends WP_UnitTestCase {
 	 */
 	public function test_rejected_return_urls( $url ) {
 		$this->assertSame( '', $this->return_url( $url ) );
+	}
+
+	/**
+	 * On an https site, the account page reached over http is still the sign-in page.
+	 */
+	public function test_rejects_the_sign_in_page_over_http_on_an_https_site() {
+		$host = wp_parse_url( home_url(), PHP_URL_HOST );
+		update_option( 'home', 'https://' . $host );
+		$this->assertSame( '', $this->return_url( 'http://' . $host . '/my-account/?redirect=' . rawurlencode( home_url( '/story/' ) ) ) );
 	}
 
 	/**

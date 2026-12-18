@@ -267,7 +267,7 @@ final class Sign_In_Page {
 			|| empty( $home['host'] )
 			|| strtolower( $parts['host'] ) !== strtolower( $home['host'] )
 			|| ( $parts['port'] ?? null ) !== ( $home['port'] ?? null )
-			|| preg_match( '#(^|/)(\.|%2e){2}(/|$)#i', $parts['path'] ?? '' )
+			|| preg_match( '#(^|/)(\.|%2e){1,2}(/|$)#i', $parts['path'] ?? '' )
 		) {
 			return '';
 		}
