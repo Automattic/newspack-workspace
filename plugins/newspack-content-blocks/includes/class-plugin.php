@@ -30,6 +30,7 @@ final class Plugin {
 		'Caching'                      => 'includes/class-caching.php',
 		'Patterns'                     => 'includes/class-patterns.php',
 		'Content_Loop'                 => 'includes/class-content-loop.php',
+		'Content_Loop_Labels'          => 'includes/class-content-loop-labels.php',
 		'REST\Content_Loop_Controller' => 'src/blocks/content-loop/class-content-loop-controller.php',
 		'Editor'                       => 'includes/class-editor.php',
 		'The_Events_Calendar'          => 'includes/plugins/class-the-events-calendar.php',

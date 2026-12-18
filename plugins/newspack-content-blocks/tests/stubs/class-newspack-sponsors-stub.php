@@ -24,6 +24,13 @@ class Sponsors_Stub {
 	 * @var array|null
 	 */
 	public static $stub_sponsors = null;
+
+	/**
+	 * Whether sponsored posts also show their categories.
+	 *
+	 * @var bool
+	 */
+	public static $show_categories = false;
 }
 
 /**
@@ -49,4 +56,14 @@ function get_sponsors_for_post( $post_id = null, $scope = null, $logo_options = 
  */
 function get_all_sponsors( $id = null, $scope = null, $type = null, $logo_options = [] ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found, VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable -- Signature parity with the real function; the stub ignores its arguments.
 	return get_sponsors_for_post();
+}
+
+/**
+ * Stub of newspack-sponsors' newspack_display_sponsors_and_categories().
+ *
+ * @param array $sponsors Sponsors (ignored by the stub).
+ * @return bool
+ */
+function newspack_display_sponsors_and_categories( $sponsors ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found, VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable -- Signature parity with the real function; the stub ignores its arguments.
+	return Sponsors_Stub::$show_categories;
 }

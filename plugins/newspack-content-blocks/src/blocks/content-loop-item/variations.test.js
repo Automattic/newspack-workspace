@@ -25,6 +25,8 @@ const ALL_ALLOWED = [
 	'newspack/byline',
 	'newspack/avatar',
 	'newspack/featured-image-caption',
+	'newspack-blocks/content-loop-sponsor',
+	'newspack-blocks/content-loop-tag-labels',
 ];
 
 const collect = ( template, found = [] ) => {
@@ -75,6 +77,17 @@ describe( 'Content Loop v2 item variations', () => {
 		dates.forEach( ( { attributes } ) =>
 			expect( attributes?.metadata?.bindings?.datetime ).toEqual( { source: 'core/post-data', args: { field: 'date' } } )
 		);
+	} );
+
+	it( 'shows the sponsor and tag labels right above every headline, as v1 does', () => {
+		getItemVariations().forEach( variation => {
+			const names = collect( variation.innerBlocks ).map( ( { name } ) => name );
+			const title = names.indexOf( 'core/post-title' );
+			expect( names.slice( title - 2, title ) ).toEqual( [
+				'newspack-blocks/content-loop-sponsor',
+				'newspack-blocks/content-loop-tag-labels',
+			] );
+		} );
 	} );
 
 	it( 'leaves out blocks this site does not allow', () => {

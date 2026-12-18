@@ -15,6 +15,10 @@ return [
 <!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"default"}} -->
 <div class="wp-block-group"><!-- wp:post-featured-image {"isLink":true,"aspectRatio":"3/2"} /-->
 
+<!-- wp:newspack-blocks/content-loop-sponsor /-->
+
+<!-- wp:newspack-blocks/content-loop-tag-labels /-->
+
 <!-- wp:post-title {"isLink":true,"fontSize":"xx-large"} /-->
 
 <!-- wp:post-excerpt {"excerptLength":30} /-->

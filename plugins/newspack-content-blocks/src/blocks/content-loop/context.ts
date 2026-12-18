@@ -1,8 +1,16 @@
 /**
  * WordPress dependencies
  */
-import { createContext } from '@wordpress/element';
+import { createContext, useContext } from '@wordpress/element';
 
-export type LoopPost = { id: number; type: string };
+/**
+ * Internal dependencies
+ */
+import type { LoopPostLabels } from './labels';
+
+export type LoopPost = { id: number; type: string; post?: LoopPostLabels };
 
 export const LoopPostsContext = createContext< LoopPost[] >( [] );
+
+export const useLoopPost = ( postId?: number ): LoopPostLabels | undefined =>
+	useContext( LoopPostsContext ).find( loopPost => loopPost.id === postId )?.post;

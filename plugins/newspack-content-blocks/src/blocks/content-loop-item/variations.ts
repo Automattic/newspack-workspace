@@ -40,6 +40,14 @@ const stack = ( innerBlocks: ItemTemplate, attributes: Record< string, unknown >
 	innerBlocks,
 ];
 
+const LABELS: ItemTemplate = [ [ 'newspack-blocks/content-loop-sponsor' ], [ 'newspack-blocks/content-loop-tag-labels' ] ];
+
+const withLabels = ( template: ItemTemplate ): ItemTemplate =>
+	template.flatMap( ( [ name, attributes, innerBlocks ] ): ItemTemplate => {
+		const entry: ItemTemplateEntry = innerBlocks ? [ name, attributes, withLabels( innerBlocks ) ] : [ name, attributes ];
+		return name === 'core/post-title' ? [ ...LABELS, entry ] : [ entry ];
+	} );
+
 const isAllowed = ( name: string ): boolean => {
 	const allowed = getAllowedBlocks();
 	return ! allowed.length || allowed.includes( name );
@@ -133,4 +141,8 @@ export const getItemVariations = (): ItemVariation[] =>
 				],
 			],
 		},
-	].map( variation => ( { ...variation, scope: [ 'block' ], innerBlocks: filterTemplate( variation.innerBlocks as ItemTemplate, isAllowed ) } ) );
+	].map( variation => ( {
+		...variation,
+		scope: [ 'block' ],
+		innerBlocks: filterTemplate( withLabels( variation.innerBlocks as ItemTemplate ), isAllowed ),
+	} ) );

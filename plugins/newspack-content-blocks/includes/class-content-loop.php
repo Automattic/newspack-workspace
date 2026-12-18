@@ -71,14 +71,16 @@ final class Content_Loop {
 			self::PATTERN_CATEGORY,
 			[ 'label' => __( 'Content Loop (v2)', 'newspack-content-blocks' ) ]
 		);
-		$block_types = \WP_Block_Type_Registry::get_instance();
-		$patterns    = \WP_Block_Patterns_Registry::get_instance();
+		$block_types        = \WP_Block_Type_Registry::get_instance();
+		$patterns           = \WP_Block_Patterns_Registry::get_instance();
+		$unavailable_labels = array_diff( Content_Loop_Labels::BLOCKS, Content_Loop_Labels::get_available_blocks() );
 		foreach ( self::PATTERNS as $slug ) {
 			$name = 'newspack/content-loop-v2-' . $slug;
 			if ( $patterns->is_registered( $name ) ) {
 				continue;
 			}
-			$pattern = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/content-loop-v2/' . $slug . '.php';
+			$pattern            = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/content-loop-v2/' . $slug . '.php';
+			$pattern['content'] = Content_Loop_Labels::strip_blocks( $pattern['content'], $unavailable_labels );
 			foreach ( self::get_block_names( parse_blocks( $pattern['content'] ) ) as $block_name ) {
 				if ( ! $block_types->is_registered( $block_name ) ) {
 					continue 2;
@@ -130,6 +132,13 @@ final class Content_Loop {
 	 * content keeps a render callback that prints nothing.
 	 */
 	public static function register_blocks() {
+		wp_register_style(
+			'newspack-content-blocks-content-loop',
+			plugins_url( 'dist/content-loop/view.css', NEWSPACK_CONTENT_BLOCKS_PLUGIN_FILE ),
+			[],
+			Blocks::asset_version( 'content-loop/view' )
+		);
+		wp_style_add_data( 'newspack-content-blocks-content-loop', 'rtl', 'replace' );
 		register_block_type(
 			NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/blocks/content-loop',
 			[
@@ -174,6 +183,7 @@ final class Content_Loop {
 			'newspack/featured-image-caption',
 			'newspack-block-theme/article-subtitle',
 		];
+		$blocks = array_merge( $blocks, Content_Loop_Labels::get_available_blocks() );
 
 		/**
 		 * Filters the blocks a Content Loop v2 item template may hold.
@@ -203,7 +213,7 @@ final class Content_Loop {
 	 * @return array
 	 */
 	public static function filter_block_metadata( $metadata ) {
-		if ( ! isset( $metadata['name'] ) || ! in_array( $metadata['name'], [ self::PARENT_BLOCK, self::ITEM_BLOCK ], true ) ) {
+		if ( ! isset( $metadata['name'] ) || ! in_array( $metadata['name'], array_merge( [ self::PARENT_BLOCK, self::ITEM_BLOCK ], Content_Loop_Labels::BLOCKS ), true ) ) {
 			return $metadata;
 		}
 		if ( ! self::is_enabled() ) {

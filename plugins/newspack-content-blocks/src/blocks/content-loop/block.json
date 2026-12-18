@@ -175,5 +175,6 @@
 			"blockGap": true
 		},
 		"html": false
-	}
+	},
+	"style": "newspack-content-blocks-content-loop"
 }

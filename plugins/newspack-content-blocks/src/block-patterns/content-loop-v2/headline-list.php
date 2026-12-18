@@ -13,7 +13,11 @@ return [
 	'content'       => '<!-- wp:newspack-blocks/content-loop {"postsToShow":4} -->
 <!-- wp:newspack-blocks/content-loop-item -->
 <!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"default"}} -->
-<div class="wp-block-group"><!-- wp:post-title {"isLink":true,"fontSize":"small"} /-->
+<div class="wp-block-group"><!-- wp:newspack-blocks/content-loop-sponsor /-->
+
+<!-- wp:newspack-blocks/content-loop-tag-labels /-->
+
+<!-- wp:post-title {"isLink":true,"fontSize":"small"} /-->
 
 <!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"fontSize":"small","layout":{"type":"flex","flexWrap":"wrap"}} -->
 <div class="wp-block-group has-small-font-size"><!-- wp:post-date {"metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"date"}}}}} /--></div>

@@ -80,7 +80,7 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 	const { error } = selected;
 	const latestPosts = selected.isEditorBlock ? selected.latestPosts : previewPosts;
 	const loopPosts = useMemo(
-		() => ( latestPosts || [] ).map( ( post: any ) => ( { id: post.id, type: post.post_type || post.type || 'post' } ) ),
+		() => ( latestPosts || [] ).map( ( post: any ) => ( { id: post.id, type: post.post_type || post.type || 'post', post } ) ),
 		[ latestPosts ]
 	);
 

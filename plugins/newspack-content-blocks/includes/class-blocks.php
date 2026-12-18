@@ -1111,6 +1111,43 @@ class Blocks {
 	}
 
 	/**
+	 * Link to a post's category for a label: the Yoast SEO primary category when
+	 * set, otherwise the post's first category.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string Linked category name, or '' when the post has no category.
+	 */
+	public static function get_primary_category_link( $post_id ) {
+		$category = false;
+		if ( class_exists( 'WPSEO_Primary_Term' ) ) {
+			$primary_term = new \WPSEO_Primary_Term( 'category', $post_id );
+			$category_id  = $primary_term->get_primary_term();
+			if ( $category_id ) {
+				$category = get_term( $category_id );
+			}
+		}
+		if ( ! $category ) {
+			$categories_list = get_the_category( $post_id );
+			if ( ! empty( $categories_list ) ) {
+				$category = $categories_list[0];
+			}
+		}
+
+		if ( ! is_a( $category, 'WP_Term' ) ) {
+			return '';
+		}
+
+		$category_link      = get_category_link( $category->term_id );
+		$category_formatted = esc_html( $category->name );
+
+		if ( ! empty( $category_link ) ) {
+			$category_formatted = '<a href="' . esc_url( $category_link ) . '">' . $category_formatted . '</a>';
+		}
+
+		return apply_filters( 'newspack_blocks_categories', $category_formatted );
+	}
+
+	/**
 	 * Function to check if plugin is enabled, and if there are sponsors.
 	 *
 	 * @see https://github.com/Automattic/newspack-sponsors/blob/8ebf72ec4fe744bca405a1f6fe8cd5bce3a29e6a/includes/newspack-sponsors-theme-helpers.php#L35

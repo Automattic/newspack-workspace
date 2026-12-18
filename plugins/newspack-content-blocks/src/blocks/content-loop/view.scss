@@ -1,3 +1,5 @@
+@use "../../shared/sass/variables";
+
 @keyframes newspack-content-loop-loading {
 	to {
 		transform: rotate(360deg);
@@ -46,5 +48,33 @@
 
 	&.is-error > .error {
 		display: block;
+	}
+}
+
+:where(.wp-block-newspack-blocks-content-loop) :where(.cat-links, .newspack-tag-labels) {
+	display: flex;
+	flex-wrap: wrap;
+	font-size: variables.$font__size-xxs;
+	font-weight: bold;
+
+	&.sponsor-label {
+		align-items: center;
+		gap: var(--wp--preset--spacing--20);
+	}
+
+	&.has-text-align-center {
+		justify-content: center;
+	}
+
+	&.has-text-align-right {
+		justify-content: flex-end;
+	}
+
+	a {
+		text-decoration: none;
+
+		&:hover {
+			text-decoration: underline;
+		}
 	}
 }
