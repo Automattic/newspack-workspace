@@ -27,6 +27,14 @@ class Premium_Newsletters {
 	private static $gates = null;
 
 	/**
+	 * Gated lists each reader passed just before their integration data
+	 * changed, keyed by user ID. Lives for the one store call it brackets.
+	 *
+	 * @var array<int, int[]>
+	 */
+	private static $lists_passed_before_change = [];
+
+	/**
 	 * Cache of restricted lists.
 	 *
 	 * @var string[]
@@ -60,8 +68,8 @@ class Premium_Newsletters {
 	const SCHEDULED_HOOK = 'newspack_premium_newsletters_access_check';
 
 	/**
-	 * WP option key for the pending user ID queue.
-	 * Stores: int[]
+	 * WP option key for the queue of pending access checks.
+	 * Stores one entry per reader; see normalize_queue_entry() for the shapes.
 	 */
 	const QUEUE_OPTION = 'newspack_premium_newsletters_access_check_queue';
 
@@ -83,12 +91,17 @@ class Premium_Newsletters {
 	 * enqueued it so that downstream logic (e.g. consulting the renewal snapshot)
 	 * can be scoped to the originating event instead of leaking into unrelated
 	 * flows that happen to dequeue the same user. Plan-switch,
-	 * one-time-purchase-ended and gift-removed entries are remove-only:
-	 * check_access() never adds lists for them, and they never replace another
-	 * entry for the same user. A one-time purchase that ends, or a gift handed to
-	 * someone else, can't grant access, so adding lists there would only re-add
-	 * lists the reader had left; maybe_enqueue_access_check() covers the
-	 * plan-switch case.
+	 * one-time-purchase-ended, gift-removed and access-kept entries are
+	 * remove-only: check_access() never adds lists for them, and they never
+	 * replace another entry for the same user. A one-time purchase that ends, or a
+	 * gift handed to someone else, can't grant access, and a status change between
+	 * two statuses that both grant it leaves access as it was, so adding lists
+	 * there would only re-add lists the reader had left;
+	 * maybe_enqueue_access_check() covers the plan-switch and access-kept cases.
+	 * A change to a reader's integration data is told apart the same way: it
+	 * queues an access-gained entry only when the reader now passes a list they
+	 * did not before, a remove-only access-lost entry when they only stopped
+	 * passing some, and nothing when their lists are as they were.
 	 */
 	const SOURCE_RENEWAL                 = 'renewal';
 	const SOURCE_SUBSCRIPTION_CHANGED    = 'subscription_changed';
@@ -100,6 +113,9 @@ class Premium_Newsletters {
 	const SOURCE_ONE_TIME_PURCHASE_ENDED = 'one_time_purchase_ended';
 	const SOURCE_GIFT_RECEIVED           = 'gift_received';
 	const SOURCE_GIFT_REMOVED            = 'gift_removed';
+	const SOURCE_ACCESS_KEPT             = 'access_kept';
+	const SOURCE_INTEGRATION_ACCESS_GAINED = 'integration_access_gained';
+	const SOURCE_INTEGRATION_ACCESS_LOST   = 'integration_access_lost';
 
 	/**
 	 * WP option key for how far the one-time purchase lapse sweep has checked.
@@ -152,8 +168,16 @@ class Premium_Newsletters {
 		// Tell the Newsletter Subscription Form block which lists are gated.
 		add_filter( 'newspack_newsletters_subscription_list_gates', [ __CLASS__, 'filter_list_gates' ] );
 
+		add_filter( 'newspack_newsletters_my_account_premium_cta_default_product', [ __CLASS__, 'filter_my_account_cta_default_product' ] );
+		add_filter( 'newspack_newsletters_my_account_premium_cta_products', [ __CLASS__, 'filter_my_account_cta_products' ] );
+		add_filter( 'newspack_newsletters_my_account_premium_cta_product_button', [ __CLASS__, 'filter_my_account_cta_product_button' ], 10, 5 );
+
 		// Register Data Events handlers.
 		add_action( 'init', [ __CLASS__, 'register_handlers' ] );
+
+		// Re-check a reader whose integration data changed which lists they pass.
+		add_action( 'newspack_integration_contact_data_before_change', [ __CLASS__, 'handle_integration_data_before_change' ], 10, 3 );
+		add_action( 'newspack_integration_contact_data_changed', [ __CLASS__, 'handle_integration_data_changed' ], 10, 3 );
 
 		// Register the scheduled-event callback (works for both WP cron and ActionScheduler).
 		add_action( 'init', [ __CLASS__, 'register_access_check_event' ] );
@@ -164,10 +188,8 @@ class Premium_Newsletters {
 		add_action( 'added_user_meta', [ __CLASS__, 'maybe_enqueue_group_membership_check' ], 10, 3 );
 		add_action( 'deleted_user_meta', [ __CLASS__, 'maybe_enqueue_group_membership_check' ], 10, 3 );
 
-		// Handing a gift to another reader fires no subscription event, so the hook
-		// WCS Gifting fires is the only trigger for both readers. It fires whenever
-		// WCS sets a gift's recipient, not only on a hand-off: see the handler.
-		add_action( 'woocommerce_subscriptions_gifting_recipient_changed', [ __CLASS__, 'handle_gift_recipient_changed' ], 10, 3 );
+		// Nor does handing a gift to another reader, or turning a group on or off.
+		add_action( 'newspack_subscription_readers_changed', [ __CLASS__, 'handle_readers_changed' ], 10, 3 );
 
 		// Clean up the queue option on plugin deactivation.
 		add_action( 'newspack_deactivation', [ __CLASS__, 'unschedule_access_check_event' ] );
@@ -504,6 +526,109 @@ class Premium_Newsletters {
 	}
 
 	/**
+	 * Remember which gated lists a reader passes before their integration data
+	 * changes, so the change can be judged by what it did to their access.
+	 *
+	 * @param int                                     $user_id     Reader whose data is about to change.
+	 * @param \Newspack\Reader_Activation\Integration $integration The integration the data came from.
+	 * @param string[]                                $keys        Field keys about to change.
+	 *
+	 * @return void
+	 */
+	public static function handle_integration_data_before_change( $user_id, $integration, $keys ) {
+		unset( self::$lists_passed_before_change[ $user_id ] );
+		if ( ! self::can_integration_data_change_access( $integration, $keys ) ) {
+			return;
+		}
+		self::$lists_passed_before_change[ $user_id ] = self::get_lists_reader_passes( (int) $user_id );
+	}
+
+	/**
+	 * Queue an access check for a reader whose integration data changed which
+	 * gated lists they pass.
+	 *
+	 * A reader who gained lists gets a check that can add those lists and no
+	 * others, so auto-signup reaches the new one without touching a list they
+	 * already had access to. One who only lost lists gets a remove-only check. One whose lists are as
+	 * they were gets none: a full check adds every auto-signup list the reader
+	 * passes and is not on, so running it for a change that left access alone
+	 * would sign readers back up to lists they had left.
+	 *
+	 * @param int                                     $user_id     Reader whose data changed.
+	 * @param \Newspack\Reader_Activation\Integration $integration The integration the data came from.
+	 * @param string[]                                $keys        Field keys that changed.
+	 *
+	 * @return void
+	 */
+	public static function handle_integration_data_changed( $user_id, $integration, $keys ) {
+		if ( ! isset( self::$lists_passed_before_change[ $user_id ] ) ) {
+			return;
+		}
+		$before = self::$lists_passed_before_change[ $user_id ];
+		unset( self::$lists_passed_before_change[ $user_id ] );
+
+		$after  = self::get_lists_reader_passes( (int) $user_id );
+		$gained = array_values( array_diff( $after, $before ) );
+		if ( ! empty( $gained ) ) {
+			self::add_users_to_queue( [ (int) $user_id ], self::SOURCE_INTEGRATION_ACCESS_GAINED, $gained );
+		} elseif ( ! empty( array_diff( $before, $after ) ) ) {
+			self::add_user_to_queue( $user_id, self::SOURCE_INTEGRATION_ACCESS_LOST );
+		}
+	}
+
+	/**
+	 * Whether a change to these fields of an integration can change a reader's
+	 * access: gates govern access on this site, a list is gated, and one of the
+	 * fields is exposed as an access rule.
+	 *
+	 * @param \Newspack\Reader_Activation\Integration $integration The integration the data came from.
+	 * @param string[]                                $keys        Field keys.
+	 *
+	 * @return bool
+	 */
+	private static function can_integration_data_change_access( $integration, $keys ): bool {
+		if ( ! $integration instanceof \Newspack\Reader_Activation\Integration || empty( $keys ) ) {
+			return false;
+		}
+		if ( ! self::is_access_control_active() || empty( self::get_restricted_lists() ) ) {
+			return false;
+		}
+		foreach ( $integration->get_enabled_incoming_fields() as $field ) {
+			if ( $field->is_access_rule() && in_array( $field->get_key(), $keys, true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The gated lists a reader passes right now.
+	 *
+	 * Asked twice in one request, either side of a change, so each answer has
+	 * to be worked out afresh: the restriction check remembers a refusal for
+	 * the rest of the request, which would hide access the change just granted
+	 * and would hand the earlier refusal to an access check run later in the
+	 * same request.
+	 *
+	 * @param int $user_id Reader.
+	 *
+	 * @return int[] List post IDs.
+	 */
+	private static function get_lists_reader_passes( int $user_id ): array {
+		return Content_Restriction_Control::with_gate_resolution_isolated(
+			function () use ( $user_id ) {
+				$passed = [];
+				foreach ( self::get_restricted_lists() as $list_id ) {
+					if ( ! Content_Restriction_Control::is_post_restricted( false, $list_id, $user_id ) ) {
+						$passed[] = (int) $list_id;
+					}
+				}
+				return $passed;
+			}
+		);
+	}
+
+	/**
 	 * Whether a queue entry from this source may only remove lists. See the
 	 * SOURCE_* constants.
 	 *
@@ -512,7 +637,7 @@ class Premium_Newsletters {
 	 * @return bool
 	 */
 	private static function is_remove_only_source( string $source ): bool {
-		return in_array( $source, [ self::SOURCE_PLAN_SWITCH, self::SOURCE_ONE_TIME_PURCHASE_ENDED, self::SOURCE_GIFT_REMOVED ], true );
+		return in_array( $source, [ self::SOURCE_PLAN_SWITCH, self::SOURCE_ONE_TIME_PURCHASE_ENDED, self::SOURCE_GIFT_REMOVED, self::SOURCE_ACCESS_KEPT, self::SOURCE_INTEGRATION_ACCESS_LOST ], true );
 	}
 
 	/**
@@ -720,7 +845,7 @@ class Premium_Newsletters {
 		// The Premium Newsletters wizard's capability and page slug. The link goes
 		// to the wizard's edit route rather than the gate's post editor, which
 		// edits the layout readers see and not the gate's rules.
-		$can_edit = current_user_can( 'manage_options' );
+		$can_edit = current_user_can( Capabilities::MANAGE_ACCESS_CONTROL );
 		foreach ( \Newspack\Newsletters\Subscription_Lists::get_all() as $list ) {
 			// The marker must mean the same thing as the sign-up check, which honors
 			// a list marked exempt. get_post_gates() alone would mark it as gated
@@ -752,6 +877,105 @@ class Premium_Newsletters {
 			);
 		}
 		return $list_gates;
+	}
+
+	/**
+	 * Default the Newsletters page's subscribe link to the primary subscription
+	 * tier product, as the countdown banner does.
+	 *
+	 * @param int $product_id Product ID, or 0 for none.
+	 *
+	 * @return int
+	 */
+	public static function filter_my_account_cta_default_product( $product_id ) {
+		if ( ! empty( $product_id ) || ! class_exists( 'Newspack\Subscriptions_Tiers' ) ) {
+			return $product_id;
+		}
+		$product = Subscriptions_Tiers::get_primary_subscription_tier_product();
+		return $product ? (int) $product->get_id() : $product_id;
+	}
+
+	/**
+	 * Offer the same products for the Newsletters page's subscribe link as the
+	 * content gate and countdown banner settings do, leaving out the unpublished
+	 * ones the link can't check out.
+	 *
+	 * @param array[] $products Each with a `label` and a `value`.
+	 *
+	 * @return array[]
+	 */
+	public static function filter_my_account_cta_products( $products ) {
+		if ( ! function_exists( 'wc_get_products' ) ) {
+			return $products;
+		}
+		$published = array_filter(
+			Content_Gate::get_purchasable_product_options(),
+			function ( $option ) {
+				$product = \wc_get_product( $option['value'] );
+				return $product && 'publish' === $product->get_status();
+			}
+		);
+		return array_merge( is_array( $products ) ? $products : [], array_values( $published ) );
+	}
+
+	/**
+	 * Render the Newsletters page's subscribe link as a modal checkout for a
+	 * published product, the way the countdown banner's button works. A reader who
+	 * already holds a tier of the primary subscription gets the upgrade flow instead.
+	 *
+	 * @param string $button     Button markup so far.
+	 * @param int    $product_id Product ID.
+	 * @param string $label      Link label, as plain text.
+	 * @param string $classes    Link classes.
+	 * @param string $page_url   URL of the Newsletters page, where the upgrade flow opens.
+	 *
+	 * @return string
+	 */
+	public static function filter_my_account_cta_product_button( $button, $product_id, $label, $classes, $page_url = '' ) {
+		// Both the checkout and the upgrade flow open in the modal checkout.
+		if ( '' !== $button || ! function_exists( 'wc_get_product' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout' ) ) {
+			return $button;
+		}
+		$product = \wc_get_product( $product_id );
+		if ( ! $product || 'publish' !== $product->get_status() ) {
+			return $button;
+		}
+		$icon = (string) Newspack_UI_Icons::get_svg( 'arrowRight' );
+		if ( self::should_upgrade_instead( $product ) ) {
+			return sprintf(
+				'<a href="%1$s" class="%2$s">%3$s</a>',
+				esc_url( Subscriptions_Tiers::get_upgrade_subscription_url( null, $page_url ) ),
+				esc_attr( $classes ),
+				Content_Gate::get_label_with_icon( (string) $label, $icon )
+			);
+		}
+		$markup = Content_Gate::get_modal_checkout_button( $product, (string) $label, (string) $classes, $icon );
+		return '' !== $markup ? $markup : $button;
+	}
+
+	/**
+	 * Whether the reader owns a tier of the primary subscription, so the subscribe
+	 * link should switch that subscription rather than sell a second one. A group
+	 * member sees the owner's subscription among their own but can't switch it, so
+	 * only a subscription the reader owns counts.
+	 *
+	 * @param \WC_Product $product Product the link checks out: the primary subscription or one of its tiers.
+	 *
+	 * @return bool
+	 */
+	private static function should_upgrade_instead( \WC_Product $product ): bool {
+		if ( ! is_user_logged_in() || ! class_exists( 'Newspack\Subscriptions_Tiers' ) ) {
+			return false;
+		}
+		$primary = Subscriptions_Tiers::get_primary_subscription_tier_product();
+		if ( ! $primary ) {
+			return false;
+		}
+		$tier_ids = array_map( 'intval', array_merge( [ $primary->get_id() ], $primary->get_children() ) );
+		if ( ! in_array( (int) $product->get_id(), $tier_ids, true ) ) {
+			return false;
+		}
+		return null !== Subscriptions_Tiers::get_owned_subscription( $primary );
 	}
 
 	/**
@@ -1054,10 +1278,14 @@ class Premium_Newsletters {
 	 * @param string $source  The originating event source for this queue entry.
 	 *                        One of the SOURCE_* constants, or empty string for
 	 *                        legacy/untagged entries.
+	 * @param int[]  $lists   The lists the reader gained from integration data. For
+	 *                        SOURCE_INTEGRATION_ACCESS_GAINED they are the only ones
+	 *                        the check may add; for SOURCE_RENEWAL they are added
+	 *                        even though the renewal snapshot cannot name them.
 	 *
 	 * @return void
 	 */
-	private static function check_access( $user_id, $source = '' ) {
+	private static function check_access( $user_id, $source = '', $lists = [] ) {
 		// Bail before any per-user or per-list lookup: see is_access_control_active().
 		if ( ! self::is_access_control_active() ) {
 			return;
@@ -1101,7 +1329,12 @@ class Premium_Newsletters {
 			if ( Content_Restriction_Control::is_post_restricted( false, $list_id, $user_id ) ) {
 				$lists_to_remove[] = $list_id;
 			} elseif ( $can_add_lists && self::is_auto_signup_list( (int) $list_id, (int) $user_id ) ) {
-				if ( ! is_array( $subscribed_lists ) ) {
+				// The reader passed every other list before the change too, so
+				// not being on one of them is their choice.
+				if ( self::SOURCE_INTEGRATION_ACCESS_GAINED === $source && ! in_array( (int) $list_id, $lists, true ) ) {
+					continue;
+				}
+				if ( ! is_array( $subscribed_lists ) || in_array( (int) $list_id, $lists, true ) ) {
 					$lists_to_add[] = $list_id;
 				} elseif (
 					isset( $restricted_public_ids[ $list_id ] )
@@ -1125,7 +1358,7 @@ class Premium_Newsletters {
 	}
 
 	/**
-	 * Normalize a queue entry into a [ user_id, source ] pair.
+	 * Normalize a queue entry into [ user_id, source, lists ].
 	 *
 	 * Entries persisted by older versions of this class were bare integers; current
 	 * entries are arrays carrying the originating event source. This helper hides
@@ -1133,13 +1366,15 @@ class Premium_Newsletters {
 	 *
 	 * @param mixed $entry Queue entry.
 	 *
-	 * @return array{0:int,1:string} [ user_id, source ]. user_id is 0 for invalid entries.
+	 * @return array{0:int,1:string,2:int[]} [ user_id, source, lists ]. user_id is 0 for
+	 *                                       invalid entries; lists holds the lists
+	 *                                       the reader gained from integration data.
 	 */
 	private static function normalize_queue_entry( $entry ) {
 		if ( is_array( $entry ) ) {
-			return [ (int) ( $entry['user_id'] ?? 0 ), (string) ( $entry['source'] ?? '' ) ];
+			return [ (int) ( $entry['user_id'] ?? 0 ), (string) ( $entry['source'] ?? '' ), array_map( 'intval', (array) ( $entry['lists'] ?? [] ) ) ];
 		}
-		return [ (int) $entry, '' ];
+		return [ (int) $entry, '', [] ];
 	}
 
 	/**
@@ -1167,13 +1402,20 @@ class Premium_Newsletters {
 	 * an existing entry either, so it can't cancel a pending check that would add
 	 * lists.
 	 *
+	 * An access-gained entry may add only the lists it names, so it yields to
+	 * any entry already queued that can add every list, and two of them for the
+	 * same user merge their lists. A renewal entry adds only the lists in its
+	 * snapshot, which never holds a list gained since, so the gained lists are
+	 * kept on whichever entry survives until a renewal check can use them.
+	 *
 	 * @param int[]  $user_ids The IDs of the users to schedule the access check for.
 	 * @param string $source   Source event tag (one of the SOURCE_* constants, or
 	 *                         empty string for an untagged enqueue).
+	 * @param int[]  $lists    For SOURCE_INTEGRATION_ACCESS_GAINED, the lists gained.
 	 *
 	 * @return void
 	 */
-	private static function add_users_to_queue( array $user_ids, string $source = '' ): void {
+	private static function add_users_to_queue( array $user_ids, string $source = '', array $lists = [] ): void {
 		// Guarded at the chokepoint rather than per handler: the renewal handler
 		// reaches this directly rather than through maybe_enqueue_access_check(), and
 		// any new entry point would otherwise have to remember on its own. Nothing
@@ -1193,22 +1435,38 @@ class Premium_Newsletters {
 			// Find an existing entry for this user (handles legacy int entries too).
 			$existing_index  = null;
 			$existing_source = '';
+			$existing_lists  = [];
 			foreach ( $queue as $i => $entry ) {
-				[ $entry_user_id, $entry_source ] = self::normalize_queue_entry( $entry );
+				[ $entry_user_id, $entry_source, $entry_lists ] = self::normalize_queue_entry( $entry );
 				if ( $entry_user_id === $user_id ) {
 					$existing_index  = $i;
 					$existing_source = $entry_source;
+					$existing_lists  = $entry_lists;
 					break;
 				}
 			}
 
-			$new_entry = [
+			// Gained lists stay with whichever entry survives: a renewal check queued
+			// later needs them, however many other entries came between.
+			$gained_lists = self::SOURCE_INTEGRATION_ACCESS_GAINED === $source ? array_map( 'intval', $lists ) : [];
+			$gained_lists = array_values( array_unique( array_merge( $existing_lists, $gained_lists ) ) );
+			$new_entry    = [
 				'user_id' => $user_id,
 				'source'  => $source,
 			];
+			if ( ! empty( $gained_lists ) || self::SOURCE_INTEGRATION_ACCESS_GAINED === $source ) {
+				$new_entry['lists'] = $gained_lists;
+			}
 
 			if ( null === $existing_index ) {
 				$queue[] = $new_entry;
+			} elseif ( self::SOURCE_INTEGRATION_ACCESS_GAINED === $source ) {
+				if ( self::SOURCE_INTEGRATION_ACCESS_GAINED !== $existing_source && ! self::is_remove_only_source( $existing_source ) ) {
+					// The entry queued can add more than these lists, so it keeps its
+					// source and only takes note of them.
+					$new_entry['source'] = $existing_source;
+				}
+				$queue[ $existing_index ] = $new_entry;
 			} elseif ( self::SOURCE_RENEWAL !== $existing_source && ! self::is_remove_only_source( $source ) ) {
 				// Never downgrade an existing renewal entry, and never let a remove-only
 				// entry replace a check that can add lists.
@@ -1326,12 +1584,12 @@ class Premium_Newsletters {
 			return;
 		}
 		foreach ( $queue as $entry ) {
-			[ $user_id, $source ] = self::normalize_queue_entry( $entry );
+			[ $user_id, $source, $lists ] = self::normalize_queue_entry( $entry );
 			if ( ! $user_id ) {
 				continue;
 			}
 			try {
-				self::check_access( $user_id, $source );
+				self::check_access( $user_id, $source, $lists );
 			} catch ( \Throwable $e ) {
 				Logger::log(
 					sprintf(
@@ -1449,17 +1707,14 @@ class Premium_Newsletters {
 	 *
 	 * @param array $data Data associated with the event.
 	 *
-	 * @return int[] Member user IDs, or an empty array when the event names no group subscription.
+	 * @return int[] Member user IDs, leaving out the owner and a gift recipient. Empty
+	 *               when the event names no enabled group subscription.
 	 */
 	private static function get_group_member_ids( $data ) {
-		if ( empty( $data['subscription_id'] ) || ! function_exists( 'wcs_get_subscription' ) ) {
+		if ( empty( $data['subscription_id'] ) ) {
 			return [];
 		}
-		$subscription = wcs_get_subscription( (int) $data['subscription_id'] );
-		if ( ! $subscription || ! Group_Subscription::is_group_subscription( $subscription ) ) {
-			return [];
-		}
-		return array_map( 'intval', Group_Subscription::get_members( $subscription ) );
+		return WooCommerce_Subscriptions::get_subscription_readers( (int) $data['subscription_id'] )['members'];
 	}
 
 	/**
@@ -1471,59 +1726,44 @@ class Premium_Newsletters {
 	 *
 	 * @param array $data Data associated with the event.
 	 *
-	 * @return int The recipient's user ID, or 0 when the event names no gifted
-	 *             subscription or its recipient is the user the event names.
+	 * @return int The recipient's user ID, or 0 when the event names no gift with a
+	 *             recipient account, or its recipient is the user the event names.
 	 */
 	private static function get_gift_recipient_id( array $data ): int {
-		if ( empty( $data['subscription_id'] ) || ! function_exists( 'wcs_get_subscription' ) ) {
+		if ( empty( $data['subscription_id'] ) ) {
 			return 0;
 		}
-		$subscription = wcs_get_subscription( (int) $data['subscription_id'] );
-		if ( ! $subscription ) {
-			return 0;
-		}
-		$recipient_id = WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription );
+		$recipient_id = WooCommerce_Subscriptions::get_subscription_readers( (int) $data['subscription_id'] )['recipient'];
 		return $recipient_id === (int) ( $data['user_id'] ?? 0 ) ? 0 : $recipient_id;
 	}
 
 	/**
-	 * Queue access checks for both readers when a gifted subscription changes
-	 * recipient, because no subscription event fires when an admin reassigns a gift.
+	 * Queue access checks for the readers a change of holder affects, because no
+	 * subscription event fires when a gift changes hands or a group is turned on or off.
 	 *
-	 * WCS fires this hook every time it saves a gift's recipient, changed or not:
-	 * when the gift's parent order or a switch order is marked processing or
-	 * completed, and when an admin reassigns the gift. Renewal orders never fire
-	 * it. Because one order can fire it more than once with the same reader, an
-	 * unchanged recipient is skipped: a recheck could let auto-signup re-add a
-	 * list they left.
+	 * Readers who gained the subscription are checked for lists to add: the members of a
+	 * group that is turned on, or a gift's holder, who is its recipient, or the buyer when
+	 * it isn't a gift any more. The others only lose lists: a remove-only check can't
+	 * re-add one they left. A gift that lost its recipient account but kept the address is
+	 * still a gift, which content gates give to no one.
 	 *
-	 * Clearing a recipient fires no hook, so a removal isn't covered here. After
-	 * an admin clears one, WCS sets the original recipient again the next time
-	 * the parent order or a switch order is marked processing or completed.
-	 *
-	 * @param \WC_Subscription $subscription     The gifted subscription.
-	 * @param int              $new_recipient_id The new recipient's user ID.
-	 * @param int              $old_recipient_id The previous recipient's user ID, or 0 if none.
+	 * @param int[]            $user_ids        Readers who may have gained or lost the subscription.
+	 * @param \WC_Subscription $subscription    The subscription.
+	 * @param bool             $is_group_toggle Whether a group was turned on or off.
 	 *
 	 * @return void
 	 */
-	public static function handle_gift_recipient_changed( $subscription, $new_recipient_id, $old_recipient_id ): void {
-		$new_recipient_id = (int) $new_recipient_id;
-		$old_recipient_id = (int) $old_recipient_id;
-		if ( $new_recipient_id === $old_recipient_id ) {
-			return;
+	public static function handle_readers_changed( $user_ids, $subscription, $is_group_toggle = false ): void {
+		$readers = WooCommerce_Subscriptions::get_subscription_readers( $subscription );
+		$gainers = [ $readers['recipient'] ];
+		if ( $is_group_toggle ) {
+			$gainers = $readers['members'];
+		} elseif ( ! $readers['recipient'] && ! ( class_exists( 'WCS_Gifting' ) && \WCS_Gifting::is_gifted_subscription( $subscription ) ) ) {
+			$gainers = [ $readers['purchaser'] ];
 		}
-		if ( $new_recipient_id > 0 ) {
-			self::add_user_to_queue( $new_recipient_id, self::SOURCE_GIFT_RECEIVED );
-		}
-		// The reader who held the subscription until now only loses lists: a
-		// remove-only check can't re-add one they left. With no previous recipient
-		// that's the buyer, who loses access when an admin first gives their own
-		// subscription a recipient.
-		$previous_holder_id = $old_recipient_id > 0 ? $old_recipient_id : (int) $subscription->get_customer_id();
-		if ( $previous_holder_id > 0 ) {
-			self::add_user_to_queue( $previous_holder_id, self::SOURCE_GIFT_REMOVED );
-		}
+		$user_ids = array_map( 'intval', (array) $user_ids );
+		self::add_users_to_queue( array_intersect( $user_ids, $gainers ), $is_group_toggle ? self::SOURCE_GROUP_MEMBERSHIP : self::SOURCE_GIFT_RECEIVED );
+		self::add_users_to_queue( array_diff( $user_ids, $gainers ), self::SOURCE_GIFT_REMOVED );
 	}
 
 	/**
@@ -1543,7 +1783,8 @@ class Premium_Newsletters {
 	/**
 	 * Maybe add or remove the user from restricted lists based on their access status.
 	 * The recipient of a gifted subscription is queued too, and so are a group
-	 * subscription's members when the event can change their access.
+	 * subscription's members when the event can change their access. When it
+	 * can't, the owner and the recipient get a remove-only check.
 	 *
 	 * @param int    $timestamp Timestamp of the event.
 	 * @param array  $data      Data associated with the event.
@@ -1557,15 +1798,22 @@ class Premium_Newsletters {
 		if ( empty( $data['user_id'] ) ) {
 			return;
 		}
-		self::add_user_to_queue( (int) $data['user_id'], $source );
+		// A move between two statuses that both grant access, Active to Pending
+		// cancel or back, leaves access as it was. With auto-signup on, a full check
+		// would re-add every premium list the reader had left, so the owner and the
+		// recipient get a remove-only check, which keeps the usual cleanup of lists
+		// they no longer have access to.
+		$changes_access = self::event_changes_access( $data );
+		$check_source   = $changes_access ? $source : self::SOURCE_ACCESS_KEPT;
+		self::add_user_to_queue( (int) $data['user_id'], $check_source );
 		// A gift's status decides its recipient's access, so the recipient is checked
 		// on every event like the owner, not skipped like a group member when the
 		// status keeps access.
 		$recipient_id = self::get_gift_recipient_id( $data );
 		if ( $recipient_id ) {
-			self::add_user_to_queue( $recipient_id, $source );
+			self::add_user_to_queue( $recipient_id, $check_source );
 		}
-		if ( ! self::event_changes_group_access( $data ) ) {
+		if ( ! $changes_access ) {
 			return;
 		}
 		// A plan switch keeps the same status on both sides, so the event can't tell
@@ -1581,30 +1829,15 @@ class Premium_Newsletters {
 	}
 
 	/**
-	 * Whether a subscription event can change what a group's members are entitled to.
-	 *
-	 * Members are skipped only when the status moves between the two statuses that
-	 * always grant access, Active and Pending cancel. Checking them then would
-	 * re-add every premium list a member had left whenever auto-signup is on. Any
-	 * other move may change access: On hold still grants it while a payment retry is
-	 * pending, so On hold to Expired, the last step of a lapse after failed
-	 * payments, ends it. A plan switch reports the same status on both sides but
-	 * may change the products, so it counts as a change too.
-	 *
-	 * The status pair can't show payment recovery, so On hold to Active after a
-	 * successful retry still checks members, as it does the owner.
+	 * Whether a subscription event can change what its readers are entitled to.
+	 * See WooCommerce_Connection::status_change_affects_access().
 	 *
 	 * @param array $data Data associated with the event.
 	 *
 	 * @return bool
 	 */
-	private static function event_changes_group_access( $data ) {
-		$status_before = $data['status_before'] ?? '';
-		$status_after  = $data['status_after'] ?? '';
-		if ( $status_before === $status_after ) {
-			return true;
-		}
-		return ! ( WooCommerce_Connection::is_subscription_active( $status_before ) && WooCommerce_Connection::is_subscription_active( $status_after ) );
+	private static function event_changes_access( $data ) {
+		return WooCommerce_Connection::status_change_affects_access( (string) ( $data['status_before'] ?? '' ), (string) ( $data['status_after'] ?? '' ) );
 	}
 }
 

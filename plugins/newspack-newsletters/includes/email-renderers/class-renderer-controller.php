@@ -29,6 +29,28 @@ class Renderer_Controller {
 	const ENGINE_WC = 'wc';
 
 	/**
+	 * Elements whose `width`/`height` attributes are a presentational pixel count.
+	 *
+	 * On SVG (which can arrive through a Custom HTML block) the same names are geometry,
+	 * where px and fractions are legal, so the dimension pass leaves everything else alone.
+	 *
+	 * @var string[]
+	 */
+	private const DIMENSION_ELEMENTS = [
+		'IMG',
+		'TABLE',
+		'TD',
+		'TH',
+		'COL',
+		'IFRAME',
+		'VIDEO',
+		'EMBED',
+		'OBJECT',
+		'CANVAS',
+		'INPUT',
+	];
+
+	/**
 	 * The newsletter post currently being rendered by render_wc().
 	 *
 	 * The `woocommerce_email_editor_theme_json` hook provides no post argument and
@@ -95,6 +117,7 @@ class Renderer_Controller {
 		// Reset the per-render theme.json memoization — it's keyed by post ID and
 		// process-global, so a repeated render must rebuild from current meta.
 		Editor_Bootstrap::reset_theme_json_cache();
+		Nested_Blocks::reset_cache();
 
 		// Apply the newspack_newsletters_newsletter_content filter to inject ad blocks,
 		// mirroring what the MJML renderer does. Feed the result to the package via a
@@ -128,6 +151,26 @@ class Renderer_Controller {
 			return $block_content;
 		};
 		add_filter( 'render_block', $wrap_conditionals, 20, 2 );
+
+		// Keep Photon off the email's images, mirroring the MJML path
+		// (Newspack_Newsletters_Renderer::get_valid_post_blocks). Photon rewrites each
+		// image through the CDN, strips the width and height the package writes and
+		// substitutes `height: auto`. The bundled social icons get no sizing parameter
+		// in exchange, so a 96px source PNG draws at 96px where the block asked for 24.
+		// Photon can also serve webp, which several email clients can't display.
+		// Removed in the `finally` below, so it stays scoped to this render. The callback is
+		// a closure this render owns. Hook entries are keyed by callback, so a second
+		// `__return_true` at the same priority would be the same entry the MJML path already
+		// registered, and removing it would take that one with it and leave an outer render
+		// of this one unguarded.
+		$skip_photon = static function () {
+			return true;
+		};
+		add_filter( 'jetpack_photon_skip_image', $skip_photon );
+
+		// Rewrite attributes the engine can't read (render-time block supports) before
+		// its own preprocessing of each parsed block list. See Block_Normalizer.
+		Block_Normalizer::add_hooks();
 
 		// Save/restore so nested render_wc() calls leave the outer post intact.
 		$previous             = self::$rendering_post;
@@ -164,6 +207,8 @@ class Renderer_Controller {
 			\Newspack_Newsletters_Renderer::$newsletter_id = $previous_newsletter_id;
 			remove_filter( 'the_content', $inject_content, 0 );
 			remove_filter( 'render_block', $wrap_conditionals, 20 );
+			remove_filter( 'jetpack_photon_skip_image', $skip_photon );
+			Block_Normalizer::remove_hooks();
 		}
 	}
 
@@ -176,15 +221,173 @@ class Renderer_Controller {
 	 * @return string Finalized email HTML.
 	 */
 	private static function finalize_html( string $html, \WP_Post $post ): string {
-		// UTM + click-tracking link rewriting. Ad links are already processed with the
-		// ad's own post context inside the ad block renderer (click tracking only proxies
-		// ad links); the process_links() dedup skips them on this newsletter-context pass.
+		// UTM + click-tracking link rewriting. Ad links are already processed with the ad's
+		// own post context inside the ad block renderer (click tracking only proxies ad
+		// links), which then moves their address to `Blocks\Ad::LINK_ATTRIBUTE` so this pass
+		// leaves them alone. Put back on the next line, the only place that does so, so the
+		// attribute never reaches an email.
 		if ( class_exists( '\Newspack_Newsletters_Renderer' ) ) {
 			$html = (string) \Newspack_Newsletters_Renderer::process_links( $html, $post );
 		}
+		$html = str_replace( ' ' . Blocks\Ad::LINK_ATTRIBUTE . '="', ' href="', $html );
+		$html = self::undecorate_image_links( $html );
+		$html = Logo_Plate::apply( $html, $post );
+		$html = self::integer_dimension_attributes( $html );
 		$html = self::inject_custom_css( $html, $post );
 		$html = self::inject_tracking_pixel( $html, $post );
 		return $html;
+	}
+
+	/**
+	 * Rewrite px and fractional `width`/`height` attributes to bare integers.
+	 *
+	 * Presentational dimensions are a whole number of pixels. Outlook's Word engine
+	 * discards `width="660px"`, which left social icons at their intrinsic size there
+	 * (NPPD-1975). The package writes px values at several sites (lane, columns, social
+	 * icons, images) and resolves auto columns to decimals such as `214.67`, with no
+	 * post-render filter, so the finished document is normalized here.
+	 *
+	 * The tag processor reads an `[if mso]` conditional as one comment token, so each
+	 * conditional's payload goes through the same tag pass and is spliced back. Only
+	 * attributes change: text, other attribute values, `style`, percentages and bare
+	 * integers are left as they are. On a PCRE failure the document is returned as is.
+	 *
+	 * Delete once the package writes bare integers and the `composer.json` pin is past
+	 * that release.
+	 *
+	 * @param string $html Email HTML.
+	 * @return string
+	 */
+	public static function integer_dimension_attributes( string $html ): string {
+		if ( ! preg_match( '/(?<![\w-])(?:width|height)\s*=\s*["\']?\s*(?:\d+(?:\.\d+)?\s*px|\d*\.\d+)/i', $html ) ) {
+			return $html;
+		}
+
+		$html = self::integer_dimension_tags( $html );
+
+		$normalized = preg_replace_callback(
+			'/(<!--\[if\b[^\]]*\]>)(.*?)(<!\[endif\]-->)/is',
+			static function ( array $conditional ): string {
+				return $conditional[1] . self::integer_dimension_tags( $conditional[2] ) . $conditional[3];
+			},
+			$html
+		);
+
+		return is_string( $normalized ) ? $normalized : $html;
+	}
+
+	/**
+	 * Rewrite the dimension attributes on every sized tag in a document or fragment.
+	 *
+	 * @param string $html Markup, whole or a fragment.
+	 * @return string
+	 */
+	private static function integer_dimension_tags( string $html ): string {
+		$processor = new \WP_HTML_Tag_Processor( $html );
+		while ( $processor->next_tag() ) {
+			if ( ! in_array( (string) $processor->get_tag(), self::DIMENSION_ELEMENTS, true ) ) {
+				continue;
+			}
+			foreach ( [ 'width', 'height' ] as $attribute ) {
+				$value = $processor->get_attribute( $attribute );
+				if ( ! is_string( $value ) || ! preg_match( '/^\s*(\d+(?:\.\d+)?|\.\d+)\s*(px)?\s*$/i', $value, $matches ) ) {
+					continue;
+				}
+				if ( empty( $matches[2] ) && false === strpos( $matches[1], '.' ) ) {
+					continue; // Already a bare integer.
+				}
+				$processor->set_attribute( $attribute, self::dimension_pixels( $matches[1] ) );
+			}
+		}
+
+		return $processor->get_updated_html();
+	}
+
+	/**
+	 * Floor a pixel length to a bare integer, never below 1.
+	 *
+	 * Outlook honors these values, and auto columns rounded up can sum past their lane,
+	 * which the Word engine answers by widening the table. Flooring always fits.
+	 *
+	 * @param string $length Pixel count: digits with an optional fraction.
+	 * @return string
+	 */
+	private static function dimension_pixels( string $length ): string {
+		$pixels = (float) $length;
+		$floor  = (int) floor( $pixels );
+		if ( $pixels > 0 && $floor < 1 ) {
+			$floor = 1;
+		}
+		return (string) $floor;
+	}
+
+	/**
+	 * Remove the text-link underline from links that hold only images.
+	 *
+	 * Links are underlined like text links in the editor (see Theme_Json_Builder), which
+	 * the CSS inliner applies to every link. On a link around an image, some email
+	 * clients draw that underline as a line under the image.
+	 *
+	 * @param string $html Email HTML.
+	 * @return string
+	 */
+	private static function undecorate_image_links( string $html ): string {
+		if ( false === stripos( $html, 'text-decoration: underline' ) && false === stripos( $html, 'text-decoration:underline' ) ) {
+			return $html;
+		}
+		// First pass: find the links whose content is images only. A link with any text,
+		// before or after its image (`<a>Read <img></a>`, `<a><img> Read more</a>`), is a
+		// text link and keeps its underline.
+		$image_links = [];
+		$scan        = new \WP_HTML_Tag_Processor( $html );
+		$link_index  = -1;
+		$link        = null;
+		while ( $scan->next_token() ) {
+			$type = $scan->get_token_type();
+			if ( '#text' === $type ) {
+				// A failed match (invalid UTF-8) counts as text, so the link keeps its underline.
+				if ( null !== $link && 0 !== preg_match( '/[^\s\x{00A0}]/u', $scan->get_modifiable_text() ) ) {
+					$link['text'] = true;
+				}
+				continue;
+			}
+			if ( '#tag' !== $type ) {
+				continue;
+			}
+			$tag = $scan->get_tag();
+			if ( 'A' === $tag && $scan->is_tag_closer() ) {
+				if ( null !== $link && $link['image'] && ! $link['text'] ) {
+					$image_links[ $link['index'] ] = true;
+				}
+				$link = null;
+			} elseif ( 'A' === $tag ) {
+				++$link_index;
+				$link = preg_match( '/text-decoration:\s*underline/i', (string) $scan->get_attribute( 'style' ) )
+					? [
+						'index' => $link_index,
+						'image' => false,
+						'text'  => false,
+					]
+					: null;
+			} elseif ( 'IMG' === $tag && null !== $link ) {
+				$link['image'] = true;
+			}
+		}
+		if ( empty( $image_links ) ) {
+			return $html;
+		}
+
+		// Second pass: rewrite those links.
+		$processor  = new \WP_HTML_Tag_Processor( $html );
+		$link_index = -1;
+		while ( $processor->next_tag( 'a' ) ) {
+			++$link_index;
+			if ( isset( $image_links[ $link_index ] ) ) {
+				$style = (string) $processor->get_attribute( 'style' );
+				$processor->set_attribute( 'style', (string) preg_replace( '/text-decoration:\s*underline/i', 'text-decoration: none', $style ) );
+			}
+		}
+		return $processor->get_updated_html();
 	}
 
 	/**

@@ -46,6 +46,15 @@ class Teams_Migration {
 	const TEAM_ROLE_META_KEY_TEMPLATE = '_wc_memberships_for_teams_team_%d_role';
 
 	/**
+	 * The WooCommerce Memberships for Teams user meta holding when a member was
+	 * added to a team, as a UTC `Y-m-d H:i:s` string. Interpolated with the team
+	 * post ID: `_wc_memberships_for_teams_team_{id}_added_date`.
+	 *
+	 * @var string
+	 */
+	const TEAM_ADDED_DATE_META_KEY_TEMPLATE = '_wc_memberships_for_teams_team_%d_added_date';
+
+	/**
 	 * Subscription statuses that count as "live" for the
 	 * --only-without-live-subscription member filter. Dead statuses deliberately
 	 * do not count — an active membership over a lapsed subscription is the
@@ -448,6 +457,7 @@ class Teams_Migration {
 			$errors         = [];
 			$members_added  = 0;
 			$recovering_sub = null;
+			$existing_sub   = null;
 
 			// Attempt to reuse the team's linked subscription if it still grants
 			// access. That is active *or* pending-cancel: a team riding out a period
@@ -543,6 +553,7 @@ class Teams_Migration {
 			// once it is active again or gone. Checked here rather than at the reuse
 			// lookup so a team that already has a group to re-update is unaffected.
 			if ( ! $subscription && $recovering_sub ) {
+				self::name_skipped_team_subscription( $recovering_sub, $team, $dry_run );
 				$errors[]  = sprintf( 'linked subscription %d is a paid subscription in payment recovery ("on-hold") and no migrated group exists for this team — skipped so the migration does not mint a free parallel subscription', $recovering_sub->get_id() );
 				$summary[] = self::summary_row( $team_id, 'ERROR', 0, 0, $group_limit, false, $errors );
 				WP_CLI::warning(
@@ -592,6 +603,7 @@ class Teams_Migration {
 					$skip_reason = 'nobody in the team has access today';
 				}
 				$no_access_reasons[ $team_id ] = $skip_reason;
+				self::name_skipped_team_subscription( $existing_sub instanceof \WC_Subscription ? $existing_sub : null, $team, $dry_run );
 				WP_CLI::line( sprintf( 'Team %d: nothing to reuse, and %s — skipping. Pass --team-ids=%d --include-ended-teams to create one anyway.', $team_id, $skip_reason, $team_id ) );
 				\WP_CLI\Utils\wp_clear_object_cache();
 				continue;
@@ -702,8 +714,8 @@ class Teams_Migration {
 			}
 
 			if ( ! $dry_run ) {
-				$subscription->update_meta_data( '_newspack_group_subscription_enabled', 'yes' );
-				$subscription->update_meta_data( '_newspack_group_subscription_name', $team->post_title );
+				$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+				$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', trim( (string) $team->post_title ) );
 				// Stamp the source team so re-runs reuse this subscription by team (see
 				// find_reusable_group_subscription() for the reuse rules and the dry-run
 				// caveat).
@@ -782,6 +794,7 @@ class Teams_Migration {
 					$errors[] = sprintf( 'add member %d: %s', $member_id, $status->get_error_message() );
 				} elseif ( 'added' === $status ) {
 					++$members_added;
+					self::carry_team_join_date( $subscription, $member_id, $team_id );
 				} elseif ( 'not_eligible' === $status ) {
 					++$not_eligible_skips;
 				}
@@ -1005,7 +1018,8 @@ class Teams_Migration {
 	 * setting already reserves one (see map_product_max_members_to_group_limit()). For
 	 * variable subscriptions, both the parent product and each subscription variation are
 	 * updated so the setting is available at whichever level WooCommerce Subscriptions
-	 * resolves the product ID.
+	 * resolves the product ID. Each variation's limit comes from its own "Maximum member
+	 * count", as Teams enforces it: a variation with none is unlimited, whatever the parent holds.
 	 *
 	 * A product sold with Teams' per-member pricing is switched to per-seat group
 	 * pricing, and its minimum and maximum member counts become its minimum and maximum
@@ -1076,60 +1090,77 @@ class Teams_Migration {
 				continue;
 			}
 
-			$max_members = (int) $product->get_meta( '_wc_memberships_for_teams_max_member_count', true );
-			// Match migrate-teams: the group limit counts the owner, so add their seat
-			// unless "Owners must be members" already reserves one on the product.
-			$limit = self::map_product_max_members_to_group_limit( $max_members );
-
 			// Teams keeps the pricing mode on the parent product only.
 			$per_member = 'per_member' === $product->get_meta( '_wc_memberships_for_teams_pricing', true );
 
-			// Collect the IDs to update: always the parent; plus any
+			// Collect the products to update: always the parent; plus any
 			// subscription_variation children for variable subscriptions.
-			$ids_to_update = [ $product_id ];
+			$products_to_update = [ $product_id => $product ];
 			if ( $product->is_type( 'variable-subscription' ) || $product->is_type( 'variable' ) ) {
 				foreach ( $product->get_children() as $variation_id ) {
 					$variation = \wc_get_product( $variation_id );
 					if ( $variation && $variation->is_type( 'subscription_variation' ) ) {
-						$ids_to_update[] = $variation_id;
+						$products_to_update[ $variation_id ] = $variation;
 					}
 				}
 			}
 
-			if ( ! $dry_run ) {
-				foreach ( $ids_to_update as $id ) {
-					$p = \wc_get_product( $id );
-					if ( ! $p ) {
-						continue;
-					}
-					$p->update_meta_data( '_newspack_group_subscription_enabled', 'yes' );
-					$p->update_meta_data( '_newspack_group_subscription_limit', $limit );
-					if ( $per_member ) {
-						// Teams reads the member counts off each product, variations included,
-						// so each one maps its own.
-						$seats = self::map_product_member_counts_to_seats(
-							(int) $p->get_meta( '_wc_memberships_for_teams_min_member_count', true ),
-							(int) $p->get_meta( '_wc_memberships_for_teams_max_member_count', true )
-						);
-						$p->update_meta_data( '_newspack_group_subscription_pricing_mode', Group_Subscription_Settings::PRICING_MODE_PER_SEAT );
-						$p->update_meta_data( '_newspack_group_subscription_min_seats', $seats['min'] );
-						$p->update_meta_data( '_newspack_group_subscription_max_seats', $seats['max'] );
-					}
-					$p->save();
+			$pricing          = $per_member ? 'per seat' : 'per group';
+			$parent_label     = '';
+			$variation_limits = [];
+			foreach ( $products_to_update as $id => $p ) {
+				// Teams reads the member counts off the purchased product, which for a variable
+				// product is the variation, with no parent fallback: a blank maximum is unlimited.
+				$max_members = (int) $p->get_meta( '_wc_memberships_for_teams_max_member_count', true );
+				// Match migrate-teams: the group limit counts the owner, so add their seat
+				// unless "Owners must be members" already reserves one on the product.
+				$limit = self::map_product_max_members_to_group_limit( $max_members );
+				$seats = self::map_product_member_counts_to_seats(
+					(int) $p->get_meta( '_wc_memberships_for_teams_min_member_count', true ),
+					$max_members
+				);
+				// A per-seat group's capacity is the seats bought, capped by the maximum, so that is the figure to check.
+				$cap   = $per_member ? $seats['max'] : $limit;
+				$label = 0 === $cap ? 'Unlimited' : $cap;
+
+				if ( $id === $product_id ) {
+					$parent_label = $label;
+				} else {
+					$variation_limits[] = sprintf( '%d=%s', $id, $label );
 				}
+				$summary[] = [
+					'product_id'   => $id,
+					'parent_id'    => $id === $product_id ? '' : $product_id,
+					'product_name' => $p->get_name(),
+					'pricing'      => $pricing,
+					'limit'        => $label,
+				];
+
+				if ( $dry_run ) {
+					continue;
+				}
+				$p->update_meta_data( '_newspack_group_subscription_enabled', 'yes' );
+				$p->update_meta_data( '_newspack_group_subscription_limit', $limit );
+				if ( $per_member ) {
+					$p->update_meta_data( '_newspack_group_subscription_pricing_mode', Group_Subscription_Settings::PRICING_MODE_PER_SEAT );
+					$p->update_meta_data( '_newspack_group_subscription_min_seats', $seats['min'] );
+					$p->update_meta_data( '_newspack_group_subscription_max_seats', $seats['max'] );
+				}
+				$p->save();
 			}
 
-			$variation_count = count( $ids_to_update ) - 1;
-			$pricing = $per_member ? 'per seat' : 'per group';
-			WP_CLI::success( sprintf( 'Product %d ("%s"): %s enabled=yes, pricing=%s, limit=%s%s.', $product_id, $product->get_name(), $dry_run ? 'would set' : 'set', $pricing, 0 === $limit ? 'Unlimited' : $limit, $variation_count > 0 ? sprintf( ' (+ %d variation(s))', $variation_count ) : '' ) );
-
-			$summary[] = [
-				'product_id'   => $product_id,
-				'product_name' => $product->get_name(),
-				'pricing'      => $pricing,
-				'limit'        => 0 === $limit ? 'Unlimited' : $limit,
-				'variations'   => $variation_count,
-			];
+			WP_CLI::success(
+				sprintf(
+					'Product %d ("%s"): %s enabled=yes, pricing=%s, %s=%s%s.',
+					$product_id,
+					$product->get_name(),
+					$dry_run ? 'would set' : 'set',
+					$pricing,
+					$per_member ? 'max seats' : 'limit',
+					$parent_label,
+					$variation_limits ? sprintf( '; variations: %s', implode( ', ', $variation_limits ) ) : ''
+				)
+			);
 
 			// Free the per-request object cache so memory stays bounded across a large
 			// product list.
@@ -1146,19 +1177,20 @@ class Teams_Migration {
 			'table',
 			array_map(
 				fn( $row ) => [
-					'Product'    => $row['product_id'],
-					'Name'       => $row['product_name'],
-					'Pricing'    => $row['pricing'],
-					'Limit'      => $row['limit'],
-					'Variations' => $row['variations'],
+					'Product'           => $row['product_id'],
+					'Parent'            => $row['parent_id'],
+					'Name'              => $row['product_name'],
+					'Pricing'           => $row['pricing'],
+					'Limit / max seats' => $row['limit'],
 				],
 				$summary
 			),
-			[ 'Product', 'Name', 'Pricing', 'Limit', 'Variations' ]
+			[ 'Product', 'Parent', 'Name', 'Pricing', 'Limit / max seats' ]
 		);
 
+		$parent_count = count( array_filter( $summary, fn( $row ) => '' === $row['parent_id'] ) );
 		WP_CLI::line( '' );
-		WP_CLI::success( sprintf( 'Done. %d product(s) %s.', count( $summary ), $dry_run ? 'would be updated' : 'updated' ) );
+		WP_CLI::success( sprintf( 'Done. %d product(s) and %d variation(s) %s.', $parent_count, count( $summary ) - $parent_count, $dry_run ? 'would be updated' : 'updated' ) );
 	}
 
 	/**
@@ -1646,6 +1678,7 @@ class Teams_Migration {
 						// only ever 'added' or 'already'.
 						if ( 'added' === $status ) {
 							$granted_user_ids[ $user_id ] = true;
+							self::carry_join_date( $group_subscription, $user_id, (string) \get_post_meta( $membership_id, '_start_date', true ), sprintf( 'Membership %d', $membership_id ) );
 							WP_CLI::line( sprintf( '  Membership %d → user %d (%s) added as group member.', $membership_id, $user_id, $user->user_email ) );
 						} else {
 							WP_CLI::line( sprintf( '  Membership %d → user %d (%s): skipped (%s).', $membership_id, $user_id, $user->user_email, $status ) );
@@ -2039,6 +2072,82 @@ class Teams_Migration {
 	}
 
 	/**
+	 * Date a member's group access from when Teams added them to the team.
+	 *
+	 * Adding a member records the migration time as their join date, which the
+	 * members export shows as Member Since. A member Teams recorded no valid
+	 * date for keeps the migration time.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 * @param int              $member_id    The member just added.
+	 * @param int              $team_id      The team they came from.
+	 */
+	private static function carry_team_join_date( \WC_Subscription $subscription, int $member_id, int $team_id ): void {
+		$added_date = (string) \get_user_meta( $member_id, sprintf( self::TEAM_ADDED_DATE_META_KEY_TEMPLATE, $team_id ), true );
+		self::carry_join_date( $subscription, $member_id, $added_date, sprintf( 'Team %d', $team_id ) );
+	}
+
+	/**
+	 * Record a member's group join date from the UTC `Y-m-d H:i:s` date their
+	 * WooCommerce Memberships access began, in place of the migration time.
+	 * An empty date leaves the migration time; an unreadable one does too, with
+	 * a warning.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 * @param int              $member_id    The member just added.
+	 * @param string           $utc_date     When their access began, UTC.
+	 * @param string           $source       What the date came from, for the warning.
+	 */
+	private static function carry_join_date( \WC_Subscription $subscription, int $member_id, string $utc_date, string $source ): void {
+		if ( '' === $utc_date ) {
+			return;
+		}
+		$joined = \DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', $utc_date, new \DateTimeZone( 'UTC' ) );
+		// A round trip rejects dates PHP would roll over, such as 2025-02-30.
+		if ( ! $joined || $joined->format( 'Y-m-d H:i:s' ) !== $utc_date || $joined->getTimestamp() <= 0 ) {
+			WP_CLI::warning( sprintf( '%s: member %d has an unreadable start date "%s"; dating their group access from the migration.', $source, $member_id, $utc_date ) );
+			return;
+		}
+		\update_user_meta( $member_id, Group_Subscription::get_member_joined_meta_key( $subscription->get_id() ), $joined->getTimestamp() );
+	}
+
+	/**
+	 * Give a skipped team's linked subscription the team's name.
+	 *
+	 * The team is not migrated, either because nobody has access or because its
+	 * paid subscription is on hold in payment recovery. When that subscription's
+	 * product has group subscriptions enabled, it still counts as a group and
+	 * lists in the members export under its Group Name, so it carries the team's
+	 * name there. Only the name is written, and only when the subscription has
+	 * none, so a name the publisher set survives. A dry run reports the write.
+	 * A run without --product-id stops a no-access team at an error before its
+	 * skip, so that team is named on the re-run the error asks for.
+	 *
+	 * @param \WC_Subscription|null $subscription The team's linked subscription, null for none.
+	 * @param \WP_Post              $team         The Teams team.
+	 * @param bool                  $dry_run      Whether to only report the write.
+	 */
+	private static function name_skipped_team_subscription( ?\WC_Subscription $subscription, \WP_Post $team, bool $dry_run ): void {
+		$team_name = trim( (string) $team->post_title );
+		$name_key  = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name';
+		if (
+			! $subscription
+			|| '' === $team_name
+			|| '' !== (string) $subscription->get_meta( $name_key, true )
+			|| empty( Group_Subscription_Settings::get_subscription_settings( $subscription )['enabled'] )
+		) {
+			return;
+		}
+		if ( $dry_run ) {
+			WP_CLI::line( sprintf( 'Team %d: a live run names subscription %d "%s" for the members export.', $team->ID, $subscription->get_id(), $team_name ) );
+			return;
+		}
+		$subscription->update_meta_data( $name_key, $team_name );
+		$subscription->save();
+		WP_CLI::line( sprintf( 'Team %d: named subscription %d "%s" for the members export.', $team->ID, $subscription->get_id(), $team_name ) );
+	}
+
+	/**
 	 * Add a user as a group member via the Group_Subscription data layer.
 	 *
 	 * Routing through update_members() (rather than a raw user-meta write) records
@@ -2275,7 +2384,7 @@ class Teams_Migration {
 		$raw_sub_id = (int) \get_post_meta( $team_id, '_subscription_id', true );
 		if ( $raw_sub_id ) {
 			$subscription = \wcs_get_subscription( $raw_sub_id );
-			if ( $subscription && 'active' === $subscription->get_status() && Group_Subscription::is_group_subscription( $subscription ) ) {
+			if ( $subscription && 'active' === $subscription->get_status() && ! empty( Group_Subscription_Settings::get_subscription_settings( $subscription )['enabled'] ) ) {
 				return array_merge( self::NO_REUSE, [ 'subscription' => $subscription ] );
 			}
 		}
@@ -2357,7 +2466,8 @@ class Teams_Migration {
 			// subscriptions on it, and the caller has to hear about it rather than pass
 			// over it and duplicate the team's group.
 			$marked_team_id = (int) $subscription->get_meta( self::MIGRATED_TEAM_ID_META_KEY );
-			$is_group_sub   = Group_Subscription::is_group_subscription( $subscription );
+			// The setting, not is_group(): a one-seat group is still the team's to reuse and resize.
+			$is_group_sub = ! empty( Group_Subscription_Settings::get_subscription_settings( $subscription )['enabled'] );
 			if ( ! $is_group_sub && $marked_team_id !== $team_id ) {
 				continue;
 			}

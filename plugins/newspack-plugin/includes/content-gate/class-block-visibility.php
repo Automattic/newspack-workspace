@@ -17,6 +17,18 @@ defined( 'ABSPATH' ) || exit;
 class Block_Visibility {
 
 	/**
+	 * Capability required to configure block visibility in the block editor.
+	 *
+	 * Also the read gate on the institution route, which fills the panel's
+	 * institution picker: Institution_REST_Controller::READ_CAPABILITY is defined
+	 * as this constant. Change it here and both move together. A role shown the
+	 * panel but refused the route gets an empty picker with nothing failing.
+	 *
+	 * @var string
+	 */
+	const CONFIGURE_CAPABILITY = 'edit_others_posts';
+
+	/**
 	 * Initialize hooks.
 	 */
 	public static function init() {
@@ -264,9 +276,9 @@ class Block_Visibility {
 	 * Remove blocks that are withheld from a logged-out reader.
 	 *
 	 * Evaluated against the anonymous reader (user 0) rather than the current
-	 * one. That is deliberate: Newspack_Blocks_Caching keys cached block markup
-	 * without a user dimension, so reader-varying output would be served across
-	 * readers. This does not guarantee an identical result for every anonymous
+	 * one. That is deliberate: Newspack_Content_Blocks\Caching keys cached block
+	 * markup without a user dimension, so reader-varying output would be served
+	 * across readers. This does not guarantee an identical result for every anonymous
 	 * visitor, though: the "institution" access rule supports anonymous
 	 * evaluation and depends on request context (IP/cookie), so it can still
 	 * vary between two anonymous requests.
@@ -397,7 +409,7 @@ class Block_Visibility {
 	 * Enqueue block editor assets.
 	 */
 	public static function enqueue_block_editor_assets() {
-		if ( ! current_user_can( 'edit_others_posts' ) ) {
+		if ( ! current_user_can( self::CONFIGURE_CAPABILITY ) ) {
 			return;
 		}
 

@@ -12,7 +12,7 @@ npm install newspack-icons
 
 ```js
 import { Icon } from '@wordpress/icons';
-import { ad, emailAd, gift } from 'newspack-icons';
+import { ad, emailAd, newspaper } from 'newspack-icons';
 
 // Use with WordPress Icon component
 <Icon icon={ ad } />
@@ -22,23 +22,24 @@ import { ad, emailAd, gift } from 'newspack-icons';
 
 - `ad` - Advertisement icon
 - `emailAd` - Email advertisement icon
-- `gift` - Gift icon
 - `newspaper` - Newspaper icon
 - And more...
 
 ## Development
 
-Icons are stored as JS files in the `src` directory that export React components containing SVG data. Each icon is exported through the main `index.js` file.
+Icons are stored as TSX files in the `src` directory, each exporting an SVG element. Each icon is exported through the main `index.ts` file.
 
 To add a new icon:
-1. Create a JS file in the `src` directory that exports a React component with SVG data
-2. Export it in `index.js`
+1. Create a TSX file in the `src` directory that exports the SVG element
+2. Export it in `index.ts`
 3. Follow the existing naming conventions
 
 ## Building
 
+Type declarations are generated from `index.ts` when the package is published. To generate them locally:
+
 ```bash
-npm run build
+npm run build-types
 ```
 
 ## License

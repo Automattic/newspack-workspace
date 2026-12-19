@@ -123,8 +123,16 @@ class Taxonomy {
 		Meta\Show_Page_On_Front::init();
 		Meta\Post_Primary_Brand::init();
 		Meta\Logo::init();
+		Meta\Logo_Reversed::init();
+		Meta\Logo_Alt::init();
+		Meta\Logo_Alt_Reversed::init();
+		Meta\Dark_Mode::init();
 		Meta\Theme_Colors::init();
 		Meta\Menus::init();
+		Meta\Block_Theme_Menus::init();
+		Meta\Block_Theme_Parts::init();
+		Meta\Block_Theme_Palette::init();
+		Meta\Block_Theme_Dark_Palette::init();
 		Meta\User_Primary_Brand::init();
 		Meta\Tag_Primary_Brand::init();
 		Meta\Category_Primary_Brand::init();

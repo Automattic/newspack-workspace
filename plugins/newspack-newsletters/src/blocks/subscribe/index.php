@@ -111,7 +111,7 @@ function enqueue_scripts() {
 		'newspack_newsletters_subscribe_block',
 		[
 			'recaptcha_error' => __( 'Error loading the reCaptcha library.', 'newspack-newsletters' ),
-			'invalid_email'   => __( 'Please enter a valid email address', 'newspack-newsletter' ),
+			'invalid_email'   => __( 'Please enter a valid email address', 'newspack-newsletters' ),
 		]
 	);
 	\wp_script_add_data( $handle, 'async', true );
@@ -147,11 +147,26 @@ function render_honeypot_field( $placeholder = '' ) {
 	}
 
 	if ( empty( $placeholder ) ) {
-		$placeholder = __( 'Enter your email address', 'newspack-plugin' );
+		$placeholder = __( 'Your email address', 'newspack-newsletters' );
 	}
 	?>
 	<input class="nphp" tabindex="-1" aria-hidden="true" name="email" type="email" autocomplete="off" placeholder="<?php echo \esc_attr( $placeholder ); ?>" />
 	<?php
+}
+
+/**
+ * The most columns the Modern Grid style may show its lists in.
+ *
+ * @param array $attrs Block attributes.
+ *
+ * @return int 2 to 4, or 0 for Auto, when the grid picks the count from its width.
+ */
+function get_list_columns( $attrs ) {
+	if ( empty( $attrs['className'] ) || ! preg_match( '/(^|\s)is-style-modern--grid(\s|$)/', (string) $attrs['className'] ) ) {
+		return 0;
+	}
+	$columns = isset( $attrs['listColumns'] ) && is_scalar( $attrs['listColumns'] ) ? filter_var( $attrs['listColumns'], FILTER_VALIDATE_INT ) : false;
+	return is_int( $columns ) && 2 <= $columns && 4 >= $columns ? $columns : 0;
 }
 
 /**
@@ -195,6 +210,110 @@ function render_premium_badge( $attrs, $decorative = false ) {
 }
 
 /**
+ * Whether the block shows each list's category and frequency.
+ *
+ * Legacy takes its look from the theme and keeps to a title and a description.
+ *
+ * @param array $attrs Block attributes.
+ *
+ * @return bool
+ */
+function shows_list_details( $attrs ) {
+	return ! empty( $attrs['displayListDetails'] ) && ! is_legacy_style( $attrs );
+}
+
+/**
+ * Print a list's category, above its title.
+ *
+ * @param array $list  List configuration, as in the lists config.
+ * @param array $attrs Block attributes.
+ */
+function render_list_category( $list, $attrs ) {
+	$category = isset( $list['category'] ) ? trim( (string) $list['category'] ) : '';
+	if ( '' === $category || ! shows_list_details( $attrs ) ) {
+		return;
+	}
+	?>
+	<span class="list-category"><?php echo \esc_html( $category ); ?></span>
+	<?php
+}
+
+/**
+ * Print how often a list is sent, as a badge beside its title.
+ *
+ * @param array $list  List configuration, as in the lists config.
+ * @param array $attrs Block attributes.
+ */
+function render_list_frequency( $list, $attrs ) {
+	$frequency = isset( $list['frequency'] ) ? trim( (string) $list['frequency'] ) : '';
+	if ( '' === $frequency || ! shows_list_details( $attrs ) ) {
+		return;
+	}
+	?>
+	<span class="list-frequency"><span class="newspack-ui__badge newspack-ui__badge--outline"><?php echo \esc_html( $frequency ); ?></span></span>
+	<?php
+}
+
+/**
+ * The submit button's label for a number of selected lists.
+ *
+ * @param array $attrs Block attributes.
+ * @param int   $count Number of selected lists.
+ *
+ * @return string
+ */
+function get_button_label( $attrs, $count ) {
+	$label = (string) $attrs['label'];
+	if ( empty( $attrs['showSelectedCount'] ) ) {
+		return $label;
+	}
+	if ( '' === trim( $label ) ) {
+		$label = __( 'Sign up', 'newspack-newsletters' );
+	}
+	if ( $count < 1 ) {
+		return $label;
+	}
+	return sprintf(
+		/* translators: 1: the form's button label, such as "Sign up". 2: how many newsletters the reader has selected. Reads as "Sign up to 3". */
+		_n( '%1$s to %2$s', '%1$s to %2$s', $count, 'newspack-newsletters' ),
+		$label,
+		\number_format_i18n( $count )
+	);
+}
+
+/**
+ * The line saying how many lists are selected.
+ *
+ * @param int $count Number of selected lists.
+ *
+ * @return string
+ */
+function get_selected_status( $count ) {
+	if ( $count < 1 ) {
+		return __( 'No newsletters selected', 'newspack-newsletters' );
+	}
+	return sprintf(
+		/* translators: %s: how many newsletters the reader has selected. */
+		_n( '%s newsletter selected', '%s newsletters selected', $count, 'newspack-newsletters' ),
+		\number_format_i18n( $count )
+	);
+}
+
+/**
+ * Every label a text takes as the reader selects lists, indexed by how many are selected.
+ *
+ * Built here so the view script needs no translations of its own.
+ *
+ * @param callable $build Builds the label for a count.
+ * @param int      $total Number of lists the reader can select.
+ *
+ * @return string[]
+ */
+function get_labels_by_count( $build, $total ) {
+	return array_map( $build, range( 0, max( 0, (int) $total ) ) );
+}
+
+/**
  * Render a list the reader can see but can't sign up for.
  *
  * The row's checkbox is disabled and has no name or value, so nothing in the
@@ -213,8 +332,10 @@ function render_gated_list_item( $list, $attrs, $checkbox_id ) {
 		</span>
 		<span class="list-details">
 			<label class="list-label" for="<?php echo \esc_attr( $checkbox_id ); ?>">
+				<?php render_list_category( $list, $attrs ); ?>
 				<span class="list-title">
 					<?php echo \esc_html( $list['title'] ); ?>
+					<?php render_list_frequency( $list, $attrs ); ?>
 					<?php render_premium_badge( $attrs ); ?>
 				</span>
 				<?php if ( $attrs['displayDescription'] ) : ?>
@@ -368,11 +489,26 @@ function render_block( $attrs ) {
  * @return string
  */
 function render_form( $attrs, $lists ) {
+	$default_attrs = [
+		'placeholder'         => __( 'Your email address', 'newspack-newsletters' ),
+		'emailLabel'          => __( 'Email address', 'newspack-newsletters' ),
+		'namePlaceholder'     => __( 'Your name', 'newspack-newsletters' ),
+		'nameLabel'           => __( 'Name', 'newspack-newsletters' ),
+		'lastNamePlaceholder' => __( 'Your last name', 'newspack-newsletters' ),
+		'lastNameLabel'       => __( 'Last name', 'newspack-newsletters' ),
+	];
+	foreach ( $default_attrs as $key => $value ) {
+		if ( empty( $attrs[ $key ] ) ) {
+			$attrs[ $key ] = $value;
+		}
+	}
+
 	$list_config     = $lists['config'];
 	$available_lists = $lists['accessible'];
 	$block_id        = \wp_rand( 0, 99999 );
 	$subscribed      = false;
 	$message         = '';
+	$is_email_error  = false;
 	$email           = '';
 	$list_map        = array_flip( array_keys( $list_config ) );
 	$gated_lists     = $lists['gated'];
@@ -396,11 +532,13 @@ function render_form( $attrs, $lists ) {
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended
 	if ( isset( $_REQUEST['newspack_newsletters_subscribed'] ) ) {
 		$subscribed = \absint( $_REQUEST['newspack_newsletters_subscribed'] );
-		if ( isset( $_REQUEST['message'] ) ) {
-			$message = \sanitize_text_field( $_REQUEST['message'] );
+		if ( ! $subscribed && isset( $_REQUEST['message'] ) ) {
+			$error_code     = \sanitize_text_field( \wp_unslash( $_REQUEST['message'] ) );
+			$message        = get_error_message( $error_code );
+			$is_email_error = 'invalid_email' === $error_code;
 		}
 		if ( isset( $_REQUEST['npe'] ) ) {
-			$email = \sanitize_text_field( $_REQUEST['npe'] );
+			$email = \sanitize_text_field( \wp_unslash( $_REQUEST['npe'] ) );
 		}
 		if ( isset( $_REQUEST['lists'] ) && is_array( $_REQUEST['lists'] ) ) {
 			$list_map = array_flip( array_map( 'sanitize_text_field', $_REQUEST['lists'] ) );
@@ -416,6 +554,20 @@ function render_form( $attrs, $lists ) {
 		}
 	}
 
+	$selectable_ids = [];
+	if ( $show_list_ui ) {
+		foreach ( $lists['order'] as $list_id ) {
+			if ( ! isset( $gated_lists[ $list_id ] ) && isset( $list_config[ $list_id ] ) ) {
+				$selectable_ids[] = $list_id;
+			}
+		}
+	}
+	$selected_count = count( array_intersect_key( array_flip( $selectable_ids ), $list_map ) );
+	$use_select_all = ! empty( $attrs['showSelectAll'] ) && 1 < count( $selectable_ids );
+	$use_count      = ! empty( $attrs['showSelectedCount'] ) && ! empty( $selectable_ids );
+	$list_ui_id     = sprintf( 'newspack-newsletters-%s-lists', $block_id );
+	$button_label   = $use_count ? get_button_label( $attrs, $selected_count ) : $attrs['label'];
+
 	$display_input_label = ! empty( $attrs['displayInputLabels'] );
 	$email_label         = $display_input_label ? $attrs['emailLabel'] : '';
 	$input_id            = sprintf( 'newspack-newsletters-subscribe-block-input-%s', $block_id );
@@ -426,19 +578,27 @@ function render_form( $attrs, $lists ) {
 	$after_success_behavior = $attrs['afterSuccessBehavior'] ?? '';
 	$after_success_url      = $attrs['afterSuccessURL'] ?? '';
 	$after_success_label    = $attrs['afterSuccessButtonLabel'] ?? '';
+	$list_columns           = get_list_columns( $attrs );
 	// phpcs:enable
 	ob_start();
 	?>
 	<div
 		class="wp-block-newspack-newsletters-subscribe newspack-newsletters-subscribe <?php echo esc_attr( get_block_classes( $attrs ) ); ?>"
 		data-success-message="<?php echo \esc_attr( $attrs['successMessage'] ); ?>"
+		<?php if ( $list_columns ) : ?>
+			style="<?php echo \esc_attr( '--newspack-newsletters-grid-columns: ' . $list_columns ); ?>"
+		<?php endif; ?>
 		<?php if ( $after_success_behavior ) : ?>
 			data-after-success-behavior="<?php echo \esc_attr( $after_success_behavior ); ?>"
 			<?php // The redirect URL is escaped with esc_url() rather than the Checkout Button's esc_attr(): it strips javascript:/data: schemes and only ever feeds window.location.href. This intentionally diverges from strict parity — esc_url() rewrites a schemeless relative path without a leading slash (e.g. "foo/bar" → "http://foo/bar"), so publishers should use a leading slash ("/foo/bar") or an absolute URL for a same-site destination. ?>
 			data-after-success-url="<?php echo \esc_url( $after_success_url ); ?>"
 			data-after-success-label="<?php echo \esc_attr( $after_success_label ); ?>"
 		<?php endif; ?>
-		<?php echo $subscribed ? 'data-status="200"' : ''; ?>
+		<?php if ( $subscribed ) : ?>
+			data-status="200"
+		<?php elseif ( $message ) : ?>
+			data-status="400"
+		<?php endif; ?>
 	>
 		<?php if ( ! $subscribed && empty( $available_lists ) ) : ?>
 			<?php // Nothing here can be signed up for, so there is no form. view.js skips a block without one. ?>
@@ -465,7 +625,25 @@ function render_form( $attrs, $lists ) {
 				?>
 				<?php if ( $show_list_ui ) : ?>
 					<div class="newspack-newsletters-lists">
-						<ul>
+						<?php if ( $use_select_all || $use_count ) : ?>
+							<div class="newspack-newsletters-lists__toolbar">
+								<p
+									class="newspack-newsletters-lists__status<?php echo $use_count ? '' : ' newspack-newsletters-lists__status--hidden'; ?>"
+									role="status"
+									data-labels="<?php echo \esc_attr( \wp_json_encode( get_labels_by_count( __NAMESPACE__ . '\get_selected_status', count( $selectable_ids ) ) ) ); ?>"
+								><?php echo \esc_html( get_selected_status( $selected_count ) ); ?></p>
+								<?php if ( $use_select_all ) : ?>
+									<button
+										type="button"
+										class="newspack-newsletters-lists__select-all newspack-newsletters-lists__select-all--pending"
+										aria-controls="<?php echo \esc_attr( $list_ui_id ); ?>"
+										data-select-label="<?php echo \esc_attr__( 'Select all', 'newspack-newsletters' ); ?>"
+										data-clear-label="<?php echo \esc_attr__( 'Clear all', 'newspack-newsletters' ); ?>"
+									><?php echo count( $selectable_ids ) === $selected_count ? \esc_html__( 'Clear all', 'newspack-newsletters' ) : \esc_html__( 'Select all', 'newspack-newsletters' ); ?></button>
+								<?php endif; ?>
+							</div>
+						<?php endif; ?>
+						<ul<?php echo $use_select_all ? ' id="' . \esc_attr( $list_ui_id ) . '"' : ''; ?>>
 						<?php
 						$gated_index = 0;
 						foreach ( $lists['order'] as $list_id ) :
@@ -498,9 +676,11 @@ function render_form( $attrs, $lists ) {
 								</span>
 								<span class="list-details">
 									<label for="<?php echo \esc_attr( $checkbox_id ); ?>">
+										<?php render_list_category( $list, $attrs ); ?>
 										<span class="list-title">
 											<?php echo \esc_html( $list['title'] ); ?>
 											<?php
+											render_list_frequency( $list, $attrs );
 											if ( isset( $premium_lists[ $list_id ] ) ) {
 												render_premium_badge( $attrs );
 											}
@@ -555,15 +735,27 @@ function render_form( $attrs, $lists ) {
 						name="npe"
 						autocomplete="email"
 						placeholder="<?php echo \esc_attr( $attrs['placeholder'] ); ?>"
-						value="<?php echo esc_attr( $email ); ?>"
+						<?php // Brackets are encoded so the later content filters keep the address as plain text. ?>
+						value="<?php echo \esc_attr( str_replace( [ '[', ']' ], [ '&#91;', '&#93;' ], (string) $email ) ); ?>"
+						<?php if ( $is_email_error ) : ?>
+							aria-invalid="true"
+							aria-describedby="<?php echo \esc_attr( $input_id . '-email-message' ); ?>"
+						<?php endif; ?>
 					/>
 					<?php render_honeypot_field( $attrs['placeholder'] ); ?>
 					<?php if ( $provider && 'mailchimp' === $provider->service && $attrs['mailchimpDoubleOptIn'] ) : ?>
 						<input type="hidden" name="double_optin" value="1" />
 					<?php endif; ?>
 
-					<button class="<?php echo \esc_attr( get_block_button_classes( $attrs ) ); ?>"type="submit" style="<?php echo \esc_attr( get_block_button_styles( $attrs ) ); ?>">
-						<span class="submit"><?php echo \esc_html( $attrs['label'] ); ?></span>
+					<button
+						class="<?php echo \esc_attr( get_block_button_classes( $attrs ) ); ?>"
+						type="submit"
+						style="<?php echo \esc_attr( get_block_button_styles( $attrs ) ); ?>"
+						<?php if ( $use_count ) : ?>
+							data-labels="<?php echo \esc_attr( \wp_json_encode( get_labels_by_count( fn( $count ) => get_button_label( $attrs, $count ), count( $selectable_ids ) ) ) ); ?>"
+						<?php endif; ?>
+					>
+						<span class="submit"><?php echo \esc_html( $button_label ); ?></span>
 					</button>
 				</div>
 			</form>
@@ -572,7 +764,11 @@ function render_form( $attrs, $lists ) {
 			<div class="newspack-newsletters-subscribe__icon"></div>
 			<div class="newspack-newsletters-subscribe__message">
 				<?php if ( ! empty( $message ) || $subscribed ) : ?>
-					<p><?php echo $subscribed ? \wp_kses_post( $attrs['successMessage'] ) : \esc_html( $message ); ?></p>
+					<?php if ( $subscribed ) : ?>
+						<p><?php echo \wp_kses_post( $attrs['successMessage'] ); ?></p>
+					<?php else : ?>
+						<p id="<?php echo \esc_attr( $input_id . '-email-message' ); ?>" class="message status-400" role="alert"><?php echo \wp_kses_post( $message ); ?></p>
+					<?php endif; ?>
 				<?php endif; ?>
 			</div>
 		</div>
@@ -602,6 +798,9 @@ function get_block_classes( $attrs = [] ) {
 	// The lists sit before the email field unless the block asks otherwise.
 	if ( 'after' === ( $attrs['listsPosition'] ?? 'before' ) ) {
 		$classes[] = 'has-lists-after';
+	}
+	if ( get_list_columns( $attrs ) ) {
+		$classes[] = 'has-list-columns';
 	}
 	return implode( ' ', $classes );
 }
@@ -678,13 +877,80 @@ function get_block_button_styles( $attrs = [] ) {
 	$style = '';
 
 	if ( ! is_button_text_default( $attrs ) ) {
-		$style .= 'color: ' . $attrs['textColor'] . ';';
+		$text_color = get_button_color( $attrs['textColor'], $attrs['textColorName'] );
+		if ( $text_color ) {
+			$style .= 'color: ' . $text_color . ';';
+		}
 	}
 
 	if ( ! is_button_background_default( $attrs ) ) {
-		$style .= 'background-color: ' . $attrs['backgroundColor'] . ';';
+		$background_color = get_button_color( $attrs['backgroundColor'], $attrs['backgroundColorName'] );
+		if ( $background_color ) {
+			$style .= 'background-color: ' . $background_color . ';';
+			$style .= '--newspack-newsletters-subscribe-button-bg: ' . $background_color . ';';
+		}
 	}
 	return $style;
+}
+
+/**
+ * The CSS value of a button color attribute.
+ *
+ * On a block theme a palette color is written as its preset variable, so it
+ * follows the palette, as the theme's dark mode does, instead of keeping the
+ * value it had when it was picked. The saved hex stays as the fallback for a
+ * slug that has since left the palette.
+ *
+ * @param mixed  $color The color value.
+ * @param string $name  The palette slug, or an empty string for a custom color.
+ * @return string The color, or an empty string if it is not a plain CSS color.
+ */
+function get_button_color( $color, $name ) {
+	if ( wp_is_block_theme() && is_string( $name ) && preg_match( '/^[a-z0-9-]+$/', $name ) ) {
+		$fallback = is_string( $color ) ? sanitize_hex_color( trim( $color ) ) : '';
+		return $fallback ? 'var(--wp--preset--color--' . $name . ', ' . $fallback . ')' : 'var(--wp--preset--color--' . $name . ')';
+	}
+	return sanitize_button_color( $color );
+}
+
+/**
+ * Validate a button color attribute before it is written into an inline style.
+ *
+ * The color picker stores the color value itself (a palette color's value or a
+ * custom one), which can be a hex code, a color function or a CSS variable.
+ *
+ * @param mixed $color Color attribute value.
+ * @return string The color, or an empty string if it is not a plain CSS color.
+ */
+function sanitize_button_color( $color ) {
+	if ( ! is_string( $color ) ) {
+		return '';
+	}
+	$color = trim( $color );
+	$pattern = '/^(#[0-9a-f]{3,8}|(rgba?|hsla?)\([0-9a-z.,%\s\/+-]+\)|var\(--[a-z0-9_-]+\)|[a-z]+)$/i';
+	return preg_match( $pattern, $color ) ? $color : '';
+}
+
+/**
+ * The reader-facing message for an error code from the form handler.
+ *
+ * The no-JS redirect carries only the code, so the page looks the message up
+ * here rather than printing text from the URL.
+ *
+ * @param string $code Error code.
+ * @return string
+ */
+function get_error_message( $code ) {
+	switch ( $code ) {
+		case 'invalid_email':
+			return __( 'You must enter a valid email address.', 'newspack-newsletters' );
+		case 'no_lists':
+			return __( 'You must select a list.', 'newspack-newsletters' );
+		default:
+			$provider = \Newspack_Newsletters::get_service_provider();
+			$message  = $provider ? $provider->get_reader_error_message() : '';
+			return $message ? $message : __( 'Sorry, an error has occurred. Please try again later or contact us for support.', 'newspack-newsletters' );
+	}
 }
 
 /**
@@ -768,15 +1034,18 @@ function process_form() {
 		}
 	}
 
-	if ( ! isset( $_REQUEST['npe'] ) || empty( $_REQUEST['npe'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		return send_form_response( new \WP_Error( 'invalid_email', __( 'You must enter a valid email address.', 'newspack-newsletters' ) ) );
+	// The "true" email address field is called `npe` due to the honeypot strategy.
+	// The browser accepts addresses WordPress does not, such as one without a dot
+	// in the domain, so the sanitized address is what must be valid.
+	$email = isset( $_REQUEST['npe'] ) && is_string( $_REQUEST['npe'] ) ? \sanitize_email( \wp_unslash( $_REQUEST['npe'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( ! \is_email( $email ) ) {
+		return send_form_response( new \WP_Error( 'invalid_email', get_error_message( 'invalid_email' ) ) );
 	}
 
 	if ( ! isset( $_REQUEST['lists'] ) || ! is_array( $_REQUEST['lists'] ) || empty( $_REQUEST['lists'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		return send_form_response( new \WP_Error( 'no_lists', __( 'You must select a list.', 'newspack-newsletters' ) ) );
+		return send_form_response( new \WP_Error( 'no_lists', get_error_message( 'no_lists' ) ) );
 	}
 
-	// The "true" email address field is called `npe` due to the honeypot strategy.
 	$last_name = isset( $_REQUEST['last_name'] ) ? \sanitize_text_field( $_REQUEST['last_name'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$name      = trim(
 		sprintf(
@@ -785,7 +1054,6 @@ function process_form() {
 			$last_name
 		)
 	);
-	$email     = \sanitize_email( $_REQUEST['npe'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$lists     = array_map( 'sanitize_text_field', $_REQUEST['lists'] ); // phpcs:ignore
 	$popup_id  = isset( $_REQUEST['newspack_popup_id'] ) ? (int) $_REQUEST['newspack_popup_id'] : false; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$gate_post_id = isset( $_REQUEST['gate_post_id'] ) ? (int) $_REQUEST['gate_post_id'] : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- See METADATA_KEYS.
@@ -846,16 +1114,26 @@ function process_form() {
 		}
 	}
 
-	$result = \Newspack_Newsletters_Contacts::subscribe(
-		[
-			'name'     => $name ?? null,
-			'email'    => $email,
-			'metadata' => $metadata,
-		],
-		$lists,
-		true, // Async.
-		'User subscribed via Newsletters Subscription block'
-	);
+	$contact = [
+		'name'     => $name ?? null,
+		'email'    => $email,
+		'metadata' => $metadata,
+	];
+
+	// The write path leaves out lists this address may not join. When none would
+	// remain, make no subscribe call and send the usual success response.
+	$provider_name = $provider ? $provider->service : '';
+	$has_open_list = ! empty( \apply_filters( 'newspack_newsletters_contact_lists', $lists, $contact, $provider_name ) );
+	if ( $has_open_list ) {
+		$result = \Newspack_Newsletters_Contacts::subscribe(
+			$contact,
+			$lists,
+			true, // Async.
+			'User subscribed via Newsletters Subscription block'
+		);
+	} else {
+		$result = new \WP_Error( 'newspack_newsletters_no_open_lists', 'None of the requested lists is open to this address.' );
+	}
 
 	/**
 	 * Fires after subscribing a user to a list.
@@ -865,6 +1143,10 @@ function process_form() {
 	 * @param array               $metadata Some metadata about the subscription. Always contains `current_page_url`, `newspack_popup_id` and `newsletters_subscription_method` keys.
 	 */
 	\do_action( 'newspack_newsletters_subscribe_form_processed', $email, $result, $metadata );
+
+	if ( ! $has_open_list ) {
+		$result = true;
+	}
 
 	// The async subscription strategy returns true.
 	if ( true === $result ) {

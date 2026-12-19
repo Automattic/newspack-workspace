@@ -1,39 +1,200 @@
-@use "sass:math";
+@use "newspack-motion" as motion;
+
+$focus-color: var(--wp--custom--focus--color, var(--wp--preset--color--contrast));
+
+$field-border-width: var(--newspack-block-theme-field-border-width, 1px);
+$field-border-style: var(--newspack-block-theme-field-border-style, solid);
+$field-border-color: var(--newspack-block-theme-field-border-color, var(--wp--preset--color--base-5));
+$field-border: $field-border-width $field-border-style $field-border-color;
+$field-radius: var(--newspack-block-theme-field-radius, var(--wp--custom--border--radius-large));
+$field-background: var(--newspack-block-theme-field-background, var(--wp--preset--color--base));
+$field-color: var(--newspack-block-theme-field-color, var(--wp--preset--color--contrast));
+$field-padding-top: var(--newspack-block-theme-field-padding-top, calc(var(--wp--custom--spacing--25) - 1px));
+$field-padding-right: var(--newspack-block-theme-field-padding-right, calc(var(--wp--custom--spacing--25) + 1px));
+$field-padding-bottom: var(--newspack-block-theme-field-padding-bottom, calc(var(--wp--custom--spacing--25) - 1px));
+$field-padding-left: var(--newspack-block-theme-field-padding-left, calc(var(--wp--custom--spacing--25) + 1px));
+$field-padding: $field-padding-top $field-padding-right $field-padding-bottom $field-padding-left;
+$field-min-height: var(--newspack-block-theme-field-min-height, var(--wp--custom--spacing--75));
+$field-font-family: var(--newspack-block-theme-field-font-family, var(--wp--preset--font-family--inter));
+$field-font-size: var(--newspack-block-theme-field-font-size, var(--wp--preset--font-size--small));
+$field-line-height: var(--newspack-block-theme-field-line-height, var(--wp--custom--line-height--small));
+$field-focus-color: var(--newspack-block-theme-field-focus-border-color, var(--wp--preset--color--contrast));
+$field-placeholder-color: var(--newspack-block-theme-field-placeholder-color, var(--wp--preset--color--contrast-3));
+$field-invalid-color: var(--newspack-block-theme-field-invalid-border-color, var(--wp--custom--color--error));
+$field-color-scheme: var(--wp--custom--color-scheme, light);
+$surface-color-scheme: var(--wp--custom--surface-color-scheme, #{$field-color-scheme});
+$select-border-width: var(--newspack-block-theme-select-border-width, #{$field-border-width});
+$select-border-style: var(--newspack-block-theme-select-border-style, #{$field-border-style});
+$select-border-color: var(--newspack-block-theme-select-border-color, #{$field-border-color});
+$select-border: $select-border-width $select-border-style $select-border-color;
+$select-radius: var(--newspack-block-theme-select-radius, #{$field-radius});
+$select-background: var(--newspack-block-theme-select-background, #{$field-background});
+$select-color: var(--newspack-block-theme-select-color, #{$field-color});
+$select-focus-color: var(--newspack-block-theme-select-focus-border-color, #{$field-focus-color});
+$select-padding:
+	var(--newspack-block-theme-select-padding-top, #{$field-padding-top})
+	var(--newspack-block-theme-select-padding-right, #{$field-padding-right})
+	var(--newspack-block-theme-select-padding-bottom, #{$field-padding-bottom})
+	var(--newspack-block-theme-select-padding-left, #{$field-padding-left});
+$select-min-height: var(--newspack-block-theme-select-min-height, #{$field-min-height});
+$select-font-family: var(--newspack-block-theme-select-font-family, #{$field-font-family});
+$select-font-size: var(--newspack-block-theme-select-font-size, #{$field-font-size});
+$select-line-height: var(--newspack-block-theme-select-line-height, #{$field-line-height});
+$label-color: var(--newspack-block-theme-label-color, var(--wp--preset--color--contrast));
+$label-font-family: var(--newspack-block-theme-label-font-family, var(--wp--preset--font-family--inter));
+$label-font-size: var(--newspack-block-theme-label-font-size, var(--wp--preset--font-size--small));
+$label-font-weight: var(--newspack-block-theme-label-font-weight, 500);
+$label-line-height: var(--newspack-block-theme-label-line-height, var(--wp--custom--line-height--small));
+
+@mixin focus-edge($color: var(--wp--preset--color--contrast), $important: null, $halo: $color, $width: 1px) {
+	border-color: $color $important;
+	box-shadow:
+		inset 0 0 0 $width $color,
+		0 0 0 var(--wp--custom--focus--halo-width) color-mix(in oklab, #{$halo} var(--wp--custom--focus--halo-mix), transparent) $important;
+	outline: 2px solid transparent $important;
+	transition: none $important;
+
+	@media (prefers-contrast: more) {
+		box-shadow:
+			inset 0 0 0 $width $color,
+			0 0 0 1px $halo,
+			0 0 0 calc(1px + var(--wp--custom--focus--halo-width)) color-mix(in oklab, #{$halo} var(--wp--custom--focus--halo-mix), transparent) $important;
+	}
+}
+
+@mixin focus-line($color: currentcolor, $important: null) {
+	box-shadow:
+		0 0 0 1px $color,
+		0 0 0 calc(1px + var(--wp--custom--focus--halo-width)) color-mix(in oklab, #{$color} var(--wp--custom--focus--halo-mix), transparent) $important;
+	outline: 2px solid transparent $important;
+	transition: none $important;
+}
+
+@mixin focus-line-inset($color: currentcolor, $important: null) {
+	box-shadow:
+		inset 0 0 0 1px $color,
+		inset 0 0 0 calc(1px + var(--wp--custom--focus--halo-width)) color-mix(in oklab, #{$color} var(--wp--custom--focus--halo-mix), transparent) $important;
+	outline: 2px solid transparent $important;
+	outline-offset: -2px $important;
+	transition: none $important;
+}
+
+@mixin focus-fill($color: currentcolor, $halo: $focus-color, $important: null, $inner: null, $width: 2px) {
+	border-color: $color $important;
+	box-shadow:
+		inset 0 0 0 $width $color,
+		$inner,
+		0 0 0 var(--wp--custom--focus--halo-width) color-mix(in oklab, #{$halo} var(--wp--custom--focus--halo-mix), transparent) $important;
+	outline: 2px solid transparent $important;
+	transition: none $important;
+
+	@media (prefers-contrast: more) {
+		box-shadow:
+			inset 0 0 0 $width $color,
+			$inner,
+			0 0 0 1px $halo,
+			0 0 0 calc(1px + var(--wp--custom--focus--halo-width)) color-mix(in oklab, #{$halo} var(--wp--custom--focus--halo-mix), transparent) $important;
+	}
+}
 
 /*
  * Input Styles
  */
-@mixin input {
+@mixin input-skin(
+	$background: $field-background,
+	$border: $field-border,
+	$radius: $field-radius,
+	$color: $field-color,
+	$font-family: $field-font-family,
+	$font-size: $field-font-size,
+	$line-height: $field-line-height,
+	$min-height: $field-min-height,
+	$padding: $field-padding
+) {
+	background-color: $background;
+	border: $border;
+	border-radius: $radius;
+	color: $color;
+	font-family: $font-family;
+	font-size: $font-size;
+	line-height: $line-height;
+	min-height: $min-height;
+	padding: $padding;
+}
+
+@mixin select-skin {
+	@include input-skin($select-background, $select-border, $select-radius, $select-color, $select-font-family, $select-font-size, $select-line-height, $select-min-height, $select-padding);
+}
+
+@mixin help-text {
+	color: var(--wp--custom--field--help--color);
+	display: block;
+	font-family: $field-font-family;
+	font-size: var(--wp--custom--field--help--font-size);
+	font-weight: 400;
+	line-height: var(--wp--custom--field--help--line-height);
+	margin-top: var(--wp--custom--field--help--margin-top);
+}
+
+@mixin input($fill: true, $edge-color: $field-focus-color, $color: $field-color, $background: $field-background) {
+	@at-root :where(#{&}) {
+		display: block;
+
+		@if $fill {
+			width: 100%;
+		}
+	}
+
+	box-shadow: none;
 	box-sizing: border-box;
-	background-color: var(--wp--preset--color--base);
-	border: 1px solid var(--wp--preset--color--base-4);
-	border-radius: var(--wp--custom--border--radius-medium);
-	font-family: var(--wp--preset--font-family--inter);
-	font-size: var(--wp--preset--font-size--small);
-	line-height: var(--wp--custom--line-height--small);
-	padding: calc(var(--wp--custom--spacing--25) - 1px);
+	color-scheme: $field-color-scheme;
 	transition:
-		background-color 125ms ease-in-out,
-		border-color 125ms ease-in-out,
-		outline 125ms ease-in-out;
+		background-color motion.$duration-color motion.$ease-color,
+		border-color motion.$duration-color motion.$ease-color,
+		box-shadow motion.$duration-color motion.$ease-color;
+
+	&::placeholder {
+		opacity: 1;
+	}
 
 	@media (prefers-contrast: more) {
 		border-color: var(--wp--preset--color--contrast-3);
 	}
 
-	&:focus {
-		border-color: var(--wp--preset--color--contrast);
-		outline: 2px solid var(--wp--preset--color--contrast);
-		outline-offset: -1px;
+	@include motion.hover {
+		&:hover:where(:not(:disabled, :focus, [aria-invalid="true"], :user-invalid)) {
+			border-color: var(--wp--preset--color--contrast-2);
+
+			@media (prefers-contrast: more) {
+				border-color: color-mix(in oklab, var(--wp--preset--color--contrast) 50%, var(--wp--preset--color--contrast-2));
+			}
+		}
+	}
+
+	&:focus-visible:where(:not(.newspack-ui *)) {
+		@include focus-edge($edge-color, $halo: $focus-color);
 	}
 
 	&:disabled {
-		background-color: var(--wp--preset--color--base-2);
-		border-color: var(--wp--preset--color--base-4);
+		-webkit-text-fill-color: currentcolor;
+		background-color: color-mix(in oklab, #{$color} var(--wp--custom--state--fill), #{$background});
+		border-color: var(--wp--preset--color--base-3);
+		color: var(--wp--preset--color--contrast-3);
+		cursor: not-allowed;
+		opacity: 1;
 
 		@media (prefers-contrast: more) {
-			background-color: var(--wp--preset--color--base-3);
-			border-color: var(--wp--preset--color--contrast-3);
+			background-color: color-mix(in oklab, #{$color} 19%, #{$background});
+			border-color: var(--wp--preset--color--base-5);
+		}
+	}
+
+	&:is([aria-invalid="true"], :user-invalid) {
+		border-color: $field-invalid-color;
+		box-shadow: inset 0 0 0 1px $field-invalid-color;
+
+		&:focus-visible:where(:not(.newspack-ui *)) {
+			@include focus-edge($field-invalid-color, $halo: var(--wp--preset--color--contrast), $width: 2px);
 		}
 	}
 }
@@ -41,103 +202,211 @@
 /*
  * Checkbox and Radio Styles
  */
-@mixin checkbox-radio {
+@mixin checkbox-radio($important: null, $margin: 0) {
 	appearance: none;
-	background: white 50% 50% no-repeat;
-	border: 1px solid var(--wp--preset--color--base-4);
+	background-color: $field-background;
+	border: $field-border;
 	box-shadow: none;
-	color: white;
+	color: $field-background;
 	cursor: pointer;
 	display: inline-grid;
+	flex-shrink: 0;
 	font: inherit;
 	height: var(--wp--custom--spacing--35) !important;
-	margin: 2px 0 0;
+	margin: $margin;
 	place-content: center;
 	transition:
-		background 125ms ease-in-out,
-		border-color 125ms ease-in-out,
-		outline 125ms ease-in-out;
+		background-color motion.$duration-color motion.$ease-color,
+		border-color motion.$duration-color motion.$ease-color,
+		box-shadow motion.$duration-color motion.$ease-color;
+	vertical-align: top;
 	width: var(--wp--custom--spacing--35) !important;
 
 	@media (prefers-contrast: more) {
 		border-color: var(--wp--preset--color--contrast-3);
 	}
 
-	&::before {
-		content: "";
-		display: block;
-		opacity: 0;
-	}
-
-	&:checked {
-		background-color: var(--wp--preset--color--contrast);
-
-		&::before {
-			content: "";
-			opacity: 1;
+	@include motion.hover {
+		&:hover:where(:not(:checked, :disabled, [aria-invalid="true"])) {
+			border-color: var(--wp--preset--color--contrast);
 		}
 	}
 
-	&:focus {
-		border-color: var(--wp--preset--color--base-4);
-		box-shadow: none !important;
-		outline: unset !important;
-	}
-
-	&:focus-visible {
-		outline: 2px solid var(--wp--preset--color--contrast) !important;
-		outline-offset: 1px;
-
-		&:not(:checked) {
-			border: 0;
-			outline-offset: -1px;
-		}
+	&[aria-invalid="true"] {
+		border-color: $field-invalid-color;
+		box-shadow: 0 0 0 1px $field-invalid-color;
 	}
 
 	&:disabled {
+		background-color: color-mix(in oklab, #{$field-color} var(--wp--custom--state--fill), #{$field-background});
+		border-color: var(--wp--preset--color--base-3);
+		border-style: dashed;
 		cursor: not-allowed;
-		opacity: 0.75;
+	}
+
+	&:where(:not(.newspack-ui *, .wp-block-newspack-newsletters-subscribe:not(.is-style-legacy) .newspack-newsletters-lists *)) {
+		&:focus:not(:focus-visible) {
+			outline: none $important;
+		}
+
+		&:focus-visible {
+			&:not(:checked) {
+				@include focus-edge($field-focus-color, $important, $halo: $focus-color);
+
+				transition: background-color motion.$duration-color motion.$ease-color $important;
+			}
+
+			&[aria-invalid="true"]:not(:checked) {
+				@include focus-edge($field-invalid-color, $important, $halo: $focus-color, $width: 2px);
+
+				transition: background-color motion.$duration-color motion.$ease-color $important;
+			}
+
+			&:checked {
+				@include focus-fill($field-background, $important: $important, $width: 1px);
+
+				transition: background-color motion.$duration-color motion.$ease-color $important;
+			}
+
+			@media (forced-colors: active) {
+				&:checked {
+					outline-color: CanvasText $important;
+				}
+			}
+		}
+	}
+
+	@media (forced-colors: active) {
+		&:checked {
+			background-color: Canvas;
+			forced-color-adjust: none;
+		}
 	}
 }
 
 /*
  * Checkbox Styles
  */
-@mixin checkbox {
-	border-radius: var(--wp--custom--border--radius-xx-small);
+@mixin checkbox($important: null) {
+	$jetpack-tick: ".contact-form .is-style-button-wrap .grunion-field";
 
-	&::before {
-		background:
-			transparent
-			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cpath d='M16.7 7.1l-6.3 8.5-3.3-2.5-.9 1.2 4.5 3.4L17.9 8z' fill='white'%3E%3C/path%3E%3C/svg%3E")
-			0 0 no-repeat;
-		height: var(--wp--preset--spacing--40);
-		margin: 0;
-		width: var(--wp--preset--spacing--40);
+	border-radius: var(--wp--custom--border--radius-small);
+
+	&:where(:not(#{$jetpack-tick}))::before {
+		background-color: currentcolor;
+		content: "";
+		display: block;
+		height: var(--wp--custom--spacing--35);
+		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M16.7 7.1l-6.3 8.5-3.3-2.5-.9 1.2 4.5 3.4L17.9 8z'/%3E%3C/svg%3E") center / contain no-repeat;
+		opacity: 0;
+		transform: scale(0.9);
+		transition:
+			opacity motion.$duration-press motion.$ease-out,
+			transform motion.$duration-press motion.$ease-out;
+		width: var(--wp--custom--spacing--35);
+
+		@include motion.reduced-motion {
+			transform: none;
+		}
 	}
 
 	&:checked {
-		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cpath d='M16.7 7.1l-6.3 8.5-3.3-2.5-.9 1.2 4.5 3.4L17.9 8z' fill='white'%3E%3C/path%3E%3C/svg%3E");
-		border-color: transparent;
+		background-color: $field-color;
+		border-color: $field-color;
+
+		&:where(:not(#{$jetpack-tick}))::before {
+			opacity: 1;
+			transform: scale(1);
+		}
+	}
+
+	&:checked:disabled {
+		background-color: var(--wp--preset--color--contrast-3);
+		border-color: var(--wp--preset--color--contrast-3);
+		border-style: solid;
+	}
+
+	@media (forced-colors: active) {
+		&:checked {
+			background-color: Highlight;
+			border-color: Highlight;
+
+			&:where(:not(#{$jetpack-tick}))::before {
+				background-color: HighlightText;
+			}
+
+			&:focus-visible {
+				border-color: Highlight $important;
+				box-shadow: none $important;
+			}
+		}
+
+		&:checked:disabled {
+			background-color: GrayText;
+			border-color: GrayText;
+
+			&:where(:not(#{$jetpack-tick}))::before {
+				background-color: Canvas;
+			}
+		}
 	}
 }
 
 /*
  * Radio Styles
  */
-@mixin radio {
+@mixin radio($important: null) {
 	border-radius: 100%;
 
-	&::before {
-		background: var(--newspack-ui-color-neutral-0);
-		border-radius: 100%;
-		height: var(--wp--preset--spacing--20);
-		width: var(--wp--preset--spacing--20);
+	&:checked {
+		border-color: $field-color;
+		box-shadow: inset 0 0 0 5px $field-color;
+
+		&[aria-invalid="true"] {
+			box-shadow:
+				inset 0 0 0 5px $field-color,
+				0 0 0 1px $field-invalid-color;
+		}
+
+		&:focus-visible:where(:not(.newspack-ui *)) {
+			@include focus-fill($field-background, $important: $important, $inner: inset 0 0 0 5px $field-color, $width: 1px);
+		}
 	}
 
-	&:checked {
-		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Ccircle cx='12' cy='12' r='4' fill='white'/%3E%3C/svg%3E");
-		border-color: var(--wp--preset--color--contrast);
+	&:checked:disabled {
+		background-color: $field-background;
+		border-color: var(--wp--preset--color--contrast-3);
+		border-style: solid;
+		box-shadow: inset 0 0 0 5px var(--wp--preset--color--contrast-3);
+	}
+
+	@media (forced-colors: active) {
+		&:checked,
+		&:checked:focus-visible {
+			border-color: Highlight $important;
+			box-shadow: inset 0 0 0 5px Highlight $important;
+		}
+
+		&:checked:disabled {
+			border-color: GrayText $important;
+			box-shadow: inset 0 0 0 5px GrayText $important;
+		}
+	}
+}
+
+@mixin choice-layout {
+	display: flow-root;
+	padding-inline-start: calc(var(--wp--custom--spacing--35) + var(--wp--custom--spacing--25));
+
+	> input:first-child {
+		float: inline-start;
+		margin-inline-start: calc(-1 * (var(--wp--custom--spacing--35) + var(--wp--custom--spacing--25)));
+		margin-top: calc((1lh - var(--wp--custom--spacing--35)) / 2);
+	}
+
+	&:has(input:disabled) {
+		color: var(--wp--preset--color--contrast-3);
+		cursor: not-allowed;
 	}
 }
 
@@ -146,22 +415,69 @@
  */
 @mixin button-icon {
 	background: transparent;
-	border-radius: var(--wp--custom--border--radius-small);
+	border-radius: var(--wp--custom--border--radius-large);
 	display: grid;
 	height: var(--wp--custom--spacing--55);
 	margin: 0;
 	padding: 0;
 	place-items: center;
-	transition: background-color 125ms ease-in-out;
+	transition:
+		background-color motion.$duration-color motion.$ease-color,
+		box-shadow motion.$duration-color motion.$ease-color,
+		transform motion.$duration-press motion.$ease-out;
 	width: var(--wp--custom--spacing--55);
 
-	&:hover {
-		background-color: var(--wp--preset--color--base-2);
-		background-color: color-mix(in srgb, var(--wp--preset--color--contrast) 3.5%, transparent);
+	@include motion.hover {
+		&:hover {
+			background-color: color-mix(in oklab, currentcolor var(--wp--custom--state--fill), transparent);
+		}
 	}
 
-	&:focus {
-		outline-color: var(--wp--preset--color--contrast) !important;
+	&:active:where(:not([contenteditable="true"])) {
+		background-color: color-mix(in oklab, currentcolor var(--wp--custom--state--fill-hover), transparent);
+	}
+
+	&:focus-visible {
+		@include focus-line;
+		transition:
+			background-color motion.$duration-color motion.$ease-color,
+			transform motion.$duration-press motion.$ease-out;
+	}
+}
+
+@mixin fill-overlay {
+	isolation: isolate;
+	position: relative;
+
+	&::before {
+		background: transparent;
+		border-radius: inherit;
+		content: "";
+		inset: 0;
+		pointer-events: none;
+		position: absolute;
+		transition: background-color motion.$duration-color motion.$ease-color;
+		z-index: -1;
+	}
+
+	@include motion.hover {
+		&:hover::before {
+			background: color-mix(in oklab, black calc(100% - var(--wp--custom--state--hover)), transparent);
+		}
+	}
+
+	&:active::before {
+		background: color-mix(in oklab, black calc(100% - var(--wp--custom--state--pressed)), transparent);
+	}
+
+	&:focus-visible::before {
+		inset: 2px;
+	}
+
+	@media (forced-colors: active) {
+		&::before {
+			display: none;
+		}
 	}
 }
 
@@ -169,23 +485,25 @@
  * Notice Styles
  */
 @mixin notice($type, $margin: var(--wp--preset--spacing--50) 0) {
-	--np--notice--color--border: var(--wp--custom--color--neutral-90);
-	--np--notice--color--background: var(--wp--custom--color--neutral-5);
+	--np--notice--color--border: var(--wp--preset--color--contrast);
+	--np--notice--color--background: var(--newspack-ui-color-surface-subtle, var(--wp--custom--color--notice-tint));
 	@if $type == error {
-		--np--notice--color--border: var(--wp--custom--color--error-50);
-		--np--notice--color--background: var(--wp--custom--color--error-0);
+		--np--notice--color--border: var(--newspack-ui-color-error, var(--wp--custom--color--error));
+		--np--notice--color--background: var(--newspack-ui-color-error-tint, var(--wp--custom--color--error-tint));
 	} @else if $type == success { // stylelint-disable-line block-closing-brace-newline-after
-		--np--notice--color--border: var(--wp--custom--color--success-50);
-		--np--notice--color--background: var(--wp--custom--color--success-0);
+		--np--notice--color--border: var(--newspack-ui-color-success, var(--wp--custom--color--success));
+		--np--notice--color--background: var(--newspack-ui-color-success-tint, var(--wp--custom--color--success-tint));
 	} @else if $type == warning { // stylelint-disable-line block-closing-brace-newline-after
-		--np--notice--color--border: var(--wp--custom--color--warning-30);
-		--np--notice--color--background: var(--wp--custom--color--warning-0);
+		--np--notice--color--border: var(--newspack-ui-color-warning, var(--wp--custom--color--warning));
+		--np--notice--color--background: var(--newspack-ui-color-warning-tint, var(--wp--custom--color--warning-tint));
 	}
 
 	background-color: var(--np--notice--color--background);
-	border-left: 3px solid var(--np--notice--color--border);
-	border-radius: var(--wp--custom--border--radius-x-small);
-	color: var(--wp--custom--color--neutral-90);
+	border-inline-start: 3px solid var(--np--notice--color--border);
+	border-radius: var(--wp--custom--border--radius-large);
+	border-end-start-radius: 0;
+	border-start-start-radius: 0;
+	color: var(--newspack-ui-color-text, var(--wp--preset--color--contrast));
 	font-family: var(--wp--preset--font-family--inter);
 	font-size: var(--wp--preset--font-size--x-small);
 	line-height: var(--wp--custom--line-height--x-small);
@@ -206,81 +524,33 @@
 
 			> a + a:nth-child(#{$i}),
 			> .avatar + .avatar:nth-child(#{$i}) {
-				margin-left: calc(#{$i - 1} * #{$width} - #{$i - 1} * var(--wp--preset--spacing--20));
+				margin-inline-start: calc(#{$i - 1} * #{$width} - #{$i - 1} * var(--wp--preset--spacing--20));
 			}
 		}
 	}
 }
 
-/*
- * CAP Avatar Styles
- */
-@mixin cap-avatar($width, $amount: 5) {
-	@for $i from 1 through $amount {
-		&:has(.wp-block-co-authors-plus-coauthor:nth-of-type(#{$i})) {
-			padding-left: calc(#{$i} * #{$width} - #{$i - 1} * var(--wp--preset--spacing--20));
+@mixin avatar-cutout-mask($gap: 2px) {
+	mask-image:
+		radial-gradient(
+			ellipse 50% 50% at calc(150% - var(--wp--preset--spacing--20)) 50%,
+			transparent calc(100% + #{$gap}),
+			#000 calc(100% + #{$gap} + 0.5px)
+		);
 
-			.wp-block-co-authors-plus-coauthor:nth-of-type(#{$i}) .wp-block-co-authors-plus-avatar {
-				margin-left: calc(#{$i - 1} * #{$width} - #{$i - 1} * var(--wp--preset--spacing--20));
-			}
-		}
+	&:dir(rtl) {
+		mask-image:
+			radial-gradient(
+				ellipse 50% 50% at calc(-50% + var(--wp--preset--spacing--20)) 50%,
+				transparent calc(100% + #{$gap}),
+				#000 calc(100% + #{$gap} + 0.5px)
+			);
 	}
 }
 
-/*
- * Columns grid layout
- * @param {number} $columns - Number of grid columns (default: 12)
- */
-@mixin columns-grid__layout($columns: 12) {
-	display: grid;
-	grid-template-columns: repeat($columns, 1fr);
-
-	> * {
-		grid-column: 1 / -1;
-		margin: 0 !important;
-	}
-
-	.wp-block-column {
-		grid-column: auto / span ($columns * 0.5);
-	}
-
-	.wp-block-column:only-child {
-		grid-column-end: span $columns;
-	}
-
-	.wp-block-column[style*="15%"] {
-		grid-column-end: span math.ceil($columns * 0.15);
-	}
-
-	.wp-block-column[style*="25%"] {
-		grid-column-end: span math.floor($columns * 0.25);
-	}
-
-	.wp-block-column[style*="33.33%"] {
-		grid-column-end: span math.round($columns * 0.3333);
-	}
-
-	.wp-block-column[style*="50%"] {
-		grid-column-end: span ($columns * 0.5);
-	}
-
-	.wp-block-column[style*="66.66%"],
-	.wp-block-column[style*="70%"] {
-		grid-column-end: span math.round($columns * 0.6666);
-	}
-}
-
-/*
- * Columns grid selectors
- * Only for supported combinations
- */
-@mixin columns-grid__selectors {
-	// Two columns.
-	&:has(> .wp-block-column:nth-last-child(2):first-child):has(.wp-block-column[style*="33.33%"]):has(.wp-block-column[style*="66.66%"]), // 33.33/66.66 and 66.66/33.33.
-
-	// Three columns.
-	&:has(> .wp-block-column:nth-last-child(3):first-child):has(.wp-block-column[style*="25%"]):has(.wp-block-column[style*="50%"]), // 25/50/25.
-	&:has(> .wp-block-column:nth-last-child(3):first-child):has(.wp-block-column[style*="15%"]):has(.wp-block-column[style*="70%"]) { // 15/70/15.
-		@content;
+@mixin wpnbha-avatar-cutout {
+	> a:has(+ a) .avatar,
+	> .avatar:has(+ .avatar) {
+		@include avatar-cutout-mask;
 	}
 }

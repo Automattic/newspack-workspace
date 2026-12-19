@@ -48,8 +48,12 @@ function gitCommitStep( assets ) {
 		{
 			path: '@semantic-release/git',
 			assets,
-			message:
-				'chore(release): ${nextRelease.version} [skip ci]\n\n${nextRelease.notes}',
+			// The notes stay out of the message. Once an earlier package's release
+			// commit has moved HEAD, semantic-release rebuilds them from every commit
+			// since this package's last tag, not only the package's own. For a first
+			// release that is the whole history, and `git commit` fails with E2BIG.
+			// CHANGELOG.md and the GitHub release still get the package's own notes.
+			message: 'chore(release): ${nextRelease.version} [skip ci]',
 		},
 	];
 }

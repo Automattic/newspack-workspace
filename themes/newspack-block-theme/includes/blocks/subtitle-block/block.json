@@ -4,6 +4,7 @@
 	"name": "newspack-block-theme/article-subtitle",
 	"title": "Article Subtitle",
 	"category": "newspack",
+	"textdomain": "newspack-block-theme",
 	"usesContext": [ "postId", "postType" ],
 	"attributes": {},
 	"supports": {

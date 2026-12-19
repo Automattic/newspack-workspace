@@ -116,7 +116,7 @@ call_user_func(
 								echo wp_kses_post(
 									sprintf(
 										'%1$s<img src="%2$s" width="%3$s" height="%4$s" />%5$s',
-										$has_url ? '<a href="' . esc_url( $logo['url'] ) . '" target="_blank" rel="noreferrer">' : '',
+										$has_url ? '<a href="' . esc_url( $logo['url'] ) . '" target="_blank" rel="sponsored nofollow noreferrer">' : '',
 										esc_url( $logo['src'] ),
 										esc_attr( $logo['img_width'] ),
 										esc_attr( $logo['img_height'] ),
@@ -138,7 +138,7 @@ call_user_func(
 									'%1$s%2$s%3$s%4$s%5$s%6$s',
 									0 === $sponsor_index ? esc_html( $sponsor['sponsor_byline'] ) . ' ' : '',
 									1 < $sponsor_count && $sponsor_index + 1 === $sponsor_count ? __( ' and ', 'newspack-listings' ) : '',
-									$has_url ? '<a href="' . esc_url( $sponsor['sponsor_url'] ) . '" target="_blank" rel="noreferrer">' : '',
+									$has_url ? '<a href="' . esc_url( $sponsor['sponsor_url'] ) . '" target="_blank" rel="sponsored nofollow noreferrer">' : '',
 									esc_html( $sponsor['sponsor_name'] ),
 									$has_url ? '</a>' : '',
 									2 < $sponsor_count && $sponsor_index + 1 < $sponsor_count ? _x( ', ', 'separator character', 'newspack-listings' ) : ''

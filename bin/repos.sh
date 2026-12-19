@@ -5,7 +5,6 @@
 
 newspack_plugins=(
 	"newspack-ads"
-	"newspack-blocks"
 	"newspack-listings"
 	"newspack-newsletters"
 	"newspack-plugin"
@@ -16,6 +15,7 @@ newspack_plugins=(
 	"newspack-multibranded-site"
 	"newspack-network"
 	"newspack-story-budget"
+	"newspack-content-blocks"
 )
 
 newspack_themes=(

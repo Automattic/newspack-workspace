@@ -77,7 +77,7 @@ class Content_Gate_Excerpt {
 		//
 		// The REST stand-down covers a read, not a render. The posts controller's
 		// shape is a read: it sets each item up with setup_postdata() and serves
-		// it, staging nothing. A route running a real loop — newspack-blocks'
+		// it, staging nothing. A route running a real loop — newspack-content-blocks'
 		// load-more endpoint is one — renders like a page, and
 		// Content_Gate::withhold_post_in_loop(), which restrict_post() hands the
 		// loop's posts to, has already staged the teaser. Answer for that post
@@ -372,7 +372,14 @@ class Content_Gate_Excerpt {
 	 * @return bool
 	 */
 	public static function has_overlay_ellipsis( string $teaser ): bool {
-		return str_ends_with( rtrim( wp_strip_all_tags( $teaser ) ), '[&hellip;]' );
+		// The overlay's "[&hellip;]" reaches here as the entity or as the character,
+		// depending on the WordPress version. Match only those two forms: decoding
+		// everything would also match an author's own "[...]", which wptexturize
+		// renders as "[&#8230;]", and drop their last free paragraph. From 7.2 that
+		// prints as the character too, so there it still counts, which only
+		// shortens the excerpt.
+		$text = rtrim( wp_strip_all_tags( $teaser ) );
+		return str_ends_with( $text, '[&hellip;]' ) || str_ends_with( $text, '[…]' );
 	}
 
 	/**

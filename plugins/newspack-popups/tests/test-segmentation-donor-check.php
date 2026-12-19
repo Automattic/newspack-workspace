@@ -5,8 +5,12 @@
  * @package Newspack_Popups
  */
 
+// Stand-ins for the cross-plugin classes the login handler calls.
+require_once __DIR__ . '/mocks/class-reader-data.php';
+require_once __DIR__ . '/mocks/class-newspack-newsletters-subscription.php';
+
 /**
- * Test the is_donor_merge_field_value method.
+ * Test the Mailchimp donor merge field checks.
  */
 class SegmentationDonorCheckTest extends WP_UnitTestCase {
 
@@ -111,5 +115,57 @@ class SegmentationDonorCheckTest extends WP_UnitTestCase {
 			Newspack_Popups_Segmentation::is_donor_merge_field_value( $value ),
 			"Value $description was a false positive under old behavior and should now be rejected."
 		);
+	}
+
+	/**
+	 * Mailchimp returns merge tags in uppercase, while the setting is typed by
+	 * hand. Each comma-separated entry in the setting matches on its own.
+	 */
+	public function test_merge_fields_match_setting_case_insensitively_and_per_entry() {
+		$merge_fields = [
+			'FNAME'      => 'Pat',
+			'ADDRESS'    => [ 'addr1' => '1 Main St' ],
+			'HUB-MEMBER' => 'yes',
+		];
+
+		self::assertTrue( Newspack_Popups_Segmentation::merge_fields_indicate_donor( $merge_fields, 'Hub-Member' ) );
+		self::assertTrue( Newspack_Popups_Segmentation::merge_fields_indicate_donor( $merge_fields, 'DONAT, hub-member' ) );
+		self::assertFalse( Newspack_Popups_Segmentation::merge_fields_indicate_donor( $merge_fields, 'DONAT' ) );
+		self::assertFalse( Newspack_Popups_Segmentation::merge_fields_indicate_donor( $merge_fields, 'ADDRESS' ), 'An address array is not a donor value.' );
+	}
+
+	/**
+	 * A blank setting, or a blank entry in it, matches no field.
+	 */
+	public function test_blank_setting_entries_match_nothing() {
+		$merge_fields = [ 'FNAME' => 'Pat' ];
+
+		self::assertFalse( Newspack_Popups_Segmentation::merge_fields_indicate_donor( $merge_fields, '' ) );
+		self::assertFalse( Newspack_Popups_Segmentation::merge_fields_indicate_donor( $merge_fields, 'DONAT, ' ) );
+	}
+
+	/**
+	 * At login, a reader is marked as a donor from the merge fields that the
+	 * Newsletters contact lookup returns. A reader with no contact is left alone.
+	 */
+	public function test_login_marks_donor_from_newsletters_contact() {
+		update_option( 'newspack_popups_mc_donor_merge_field', 'DONAT' );
+		\Newspack\Reader_Data::$donor_ids           = [];
+		Newspack_Newsletters_Subscription::$contacts = [
+			'donor+news@example.com' => [ 'metadata_by_list' => [ 'list1' => [ 'DONATED' => 'yes' ] ] ],
+			'reader@example.com'     => [ 'metadata_by_list' => [ 'list1' => [ 'DONATED' => 'no' ] ] ],
+		];
+
+		foreach ( [ 'donor+news@example.com', 'reader@example.com', 'no-contact@example.com' ] as $index => $email ) {
+			Newspack_Popups_Segmentation::reader_logged_in(
+				time(),
+				[
+					'user_id' => $index + 1,
+					'email'   => $email,
+				]
+			);
+		}
+
+		self::assertSame( [ 1 ], \Newspack\Reader_Data::$donor_ids );
 	}
 }

@@ -24,7 +24,7 @@
 		},
 		"panelWidth": {
 			"type": "string",
-			"enum": [ "x-small", "small", "medium", "large", "x-large" ],
+			"enum": [ "x-small", "small", "medium", "large", "x-large", "xx-large" ],
 			"default": "small"
 		},
 		"overlayColor": {

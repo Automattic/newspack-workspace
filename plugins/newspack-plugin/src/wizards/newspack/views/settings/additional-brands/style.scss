@@ -14,25 +14,13 @@
 		}
 	}
 
-	&__base-url-radio-control {
-		margin-bottom: 16px;
-
-		.components-base-control__field > div {
-			justify-content: flex-start;
-			flex-direction: row;
-
-			.components-radio-control__option {
-				margin-right: 32px;
-
-				&:last-child {
-					margin-right: 0;
-				}
-			}
-		}
+	&__palette-label {
+		margin: 0;
 	}
 
-	&__base-url-component {
+	&__colors {
 		display: flex;
-		align-items: baseline;
+		flex-wrap: wrap;
+		gap: var(--wpds-dimension-gap-md, #{wp-vars.$grid-unit-15});
 	}
 }
