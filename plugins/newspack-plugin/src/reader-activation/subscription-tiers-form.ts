@@ -252,6 +252,8 @@ export default function init() {
 					ras.openAuthModal( {
 						skipSuccess: true,
 						skipNewslettersSignup: true,
+						// Paying verifies the reader, so a new one goes straight on to checkout.
+						skipVerification: true,
 						onSuccess: openCheckout,
 						onDismiss: () => {
 							ras.setPendingCheckout?.();

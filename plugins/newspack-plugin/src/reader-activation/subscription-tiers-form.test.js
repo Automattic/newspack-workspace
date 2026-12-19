@@ -169,6 +169,7 @@ describe( 'subscription tiers form checkout', () => {
 	it( 'asks a logged-out reader to sign in, then opens checkout', () => {
 		submit();
 		expect( ras.openAuthModal ).toHaveBeenCalledTimes( 1 );
+		expect( ras.openAuthModal.mock.calls[ 0 ][ 0 ].skipVerification ).toBe( true );
 		expect( window.newspackOpenModalCheckout ).not.toHaveBeenCalled();
 		ras.openAuthModal.mock.calls[ 0 ][ 0 ].onSuccess();
 		expect( window.newspackOpenModalCheckout ).toHaveBeenCalledTimes( 1 );
