@@ -483,6 +483,12 @@
 	text-decoration: none;
 }
 
+// wp-admin strips list bullets; the unmarked print products read better as a list.
+.newspack-subscribers__print-notice ul {
+	list-style: disc;
+	margin-left: wp-vars.$grid-unit-30;
+}
+
 .newspack-subscribers__nowrap {
 	white-space: nowrap;
 }

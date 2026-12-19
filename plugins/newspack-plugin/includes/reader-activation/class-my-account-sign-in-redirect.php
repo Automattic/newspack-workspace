@@ -86,7 +86,7 @@ final class My_Account_Sign_In_Redirect {
 	 *
 	 * @return bool
 	 */
-	private static function is_account_page_request(): bool {
+	public static function is_account_page_request(): bool {
 		if ( My_Account::woocommerce_owns_shell() ) {
 			return \function_exists( 'wc_get_page_id' ) && \is_page( \wc_get_page_id( 'myaccount' ) );
 		}
@@ -119,6 +119,20 @@ final class My_Account_Sign_In_Redirect {
 			return My_Account::get_endpoint_url();
 		}
 		return My_Account::get_endpoint_url( $endpoint, (string) \get_query_var( $endpoint ) );
+	}
+
+	/**
+	 * Get the URL of the account endpoint being viewed, to return a reader to once they sign in.
+	 *
+	 * @return string The URL, or '' on the account root and on the endpoints a signed-out reader uses.
+	 */
+	public static function get_requested_endpoint_url(): string {
+		$endpoint = self::get_requested_endpoint();
+		if ( '' === $endpoint || in_array( $endpoint, self::get_signed_out_endpoints(), true ) ) {
+			return '';
+		}
+		$url = self::get_requested_url();
+		return self::is_account_url( $url ) ? $url : '';
 	}
 
 	/**
@@ -194,7 +208,7 @@ final class My_Account_Sign_In_Redirect {
 	 * @return string The homepage URL, or '' to keep the account page as it is.
 	 */
 	public static function get_redirect_url(): string {
-		if ( ! self::is_account_page_request() || ! self::signs_in_with_modal() ) {
+		if ( ! self::is_account_page_request() || ! self::signs_in_with_modal() || Sign_In_Page::is_active() ) {
 			return '';
 		}
 		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( \sanitize_text_field( \wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
@@ -268,6 +282,9 @@ final class My_Account_Sign_In_Redirect {
 	public static function get_verify_url(): string {
 		if ( ! self::verifies_with_modal() ) {
 			return '';
+		}
+		if ( Sign_In_Page::is_active() ) {
+			return My_Account::get_endpoint_url();
 		}
 		return self::build_modal_url( My_Account::get_endpoint_url(), self::VERIFY_MODAL_HASH );
 	}
@@ -343,7 +360,7 @@ final class My_Account_Sign_In_Redirect {
 	 * The query string keeps the account page's own verification prompt.
 	 */
 	public static function render_noscript_link(): void {
-		$return_url = self::get_sign_in_return_url();
+		$return_url = Sign_In_Page::is_verify_request() ? My_Account::get_endpoint_url() : self::get_sign_in_return_url();
 		if ( '' === $return_url || ! self::reader_must_verify() ) {
 			return;
 		}

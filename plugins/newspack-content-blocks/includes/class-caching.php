@@ -148,6 +148,15 @@ class Caching {
 	 * @return bool True if block should be cached. False otherwise.
 	 */
 	protected static function should_cache_block( $block_data ) {
+		$attributes = $block_data['attrs'] ?? [];
+		// The cache is keyed by attributes alone, but these blocks change with the page being viewed.
+		if ( Contextual_Query::is_contextual( $attributes ) || Contextual_Query::hides_on_paged( $attributes ) ) {
+			return false;
+		}
+		// Posts excluded after a contextual block depend on the archive and page too.
+		if ( Blocks::should_deduplicate_block( $attributes ) && Contextual_Query::has_shown_contextual_posts() ) {
+			return false;
+		}
 		return in_array( $block_data['blockName'], self::get_cacheable_blocks_names(), true );
 	}
 

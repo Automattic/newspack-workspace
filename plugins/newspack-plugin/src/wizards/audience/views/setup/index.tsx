@@ -43,6 +43,7 @@ function AudienceWizard( { pluginRequirements, wizardApiFetch }: WithWizardInjec
 	const [ requiredPlugins, setRequiredPlugins ] = useState< Record< string, boolean > >( {} );
 	const [ configLoaded, setConfigLoaded ] = useState( false );
 	const [ verificationRequiredByGates, setVerificationRequiredByGates ] = useState< VerificationRequiredGate[] >( [] );
+	const [ signInMedia, setSignInMedia ] = useState< SignInMedia >();
 
 	const fetchConfig = () => {
 		setError( false );
@@ -57,11 +58,13 @@ function AudienceWizard( { pluginRequirements, wizardApiFetch }: WithWizardInjec
 					required_plugins,
 					can_esp_sync,
 					verification_required_by_gates,
+					sign_in_media,
 				} = response as AudienceManagementResponse;
 				setPrerequisites( prerequisites_status );
 				setRequiredPlugins( required_plugins || {} );
 				setConfig( fetchedConfig );
 				setEspSyncErrors( can_esp_sync.errors );
+				setSignInMedia( sign_in_media );
 				setVerificationRequiredByGates( verification_required_by_gates || [] );
 				setConfigLoaded( true );
 			} )
@@ -87,11 +90,13 @@ function AudienceWizard( { pluginRequirements, wizardApiFetch }: WithWizardInjec
 					required_plugins,
 					can_esp_sync,
 					verification_required_by_gates,
+					sign_in_media,
 				} = response as AudienceManagementResponse;
 				setPrerequisites( prerequisites_status );
 				setRequiredPlugins( required_plugins || {} );
 				setConfig( fetchedConfig );
 				setEspSyncErrors( can_esp_sync.errors );
+				setSignInMedia( sign_in_media );
 				// The update endpoint omits verification_required_by_gates (saving an
 				// unrelated setting can't change the gate list), so preserve whatever the
 				// initial GET fetched. Skip + activate endpoints behave the same way.
@@ -214,6 +219,8 @@ function AudienceWizard( { pluginRequirements, wizardApiFetch }: WithWizardInjec
 		onChangePlatform: () => setShowChooser( true ),
 		platform,
 		verificationRequiredByGates,
+		signInMedia,
+		setSignInMedia,
 	};
 
 	return (

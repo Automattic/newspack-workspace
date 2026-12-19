@@ -849,6 +849,24 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 	}
 
 	/**
+	 * With sign-in on its own page, a reader sent to the root to verify by email keeps
+	 * that request on Account settings, so the page does not send them back to verify.
+	 */
+	public function test_root_redirect_keeps_a_verify_request_in_page_mode() {
+		$edit_account = wc_get_account_endpoint_url( 'edit-account' );
+		$this->sign_in_reader( false );
+		$_GET['verify'] = 'manual';
+		try {
+			$this->assertSame( $edit_account, $this->root_redirect(), 'Modal mode is unchanged.' );
+
+			Reader_Activation::update_setting( 'sign_in_display', 'page' );
+			$this->assertSame( add_query_arg( 'verify', 'manual', $edit_account ), $this->root_redirect() );
+		} finally {
+			unset( $_GET['verify'] );
+		}
+	}
+
+	/**
 	 * A site that takes the dashboard out of the menu keeps My Account opening on
 	 * Account settings, so the Overview never shows without its menu item.
 	 */

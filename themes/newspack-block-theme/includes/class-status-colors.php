@@ -89,6 +89,20 @@ final class Status_Colors {
 				$declarations .= sprintf( ' --wp--custom--color--%s: %s;', $role, $value );
 			}
 		}
+
+		$base = Contrast::resolve_color( 'var:preset|color|base' );
+		if ( '' === $base ) {
+			return;
+		}
+		$scheme = self::color_scheme( $base );
+		if ( \wp_get_global_settings( [ 'custom', 'color-scheme' ] ) !== $scheme ) {
+			$declarations .= sprintf( ' --wp--custom--color-scheme: %s;', $scheme );
+		}
+		$surface_scheme = self::is_dark( $base ) ? 'dark' : 'light';
+		if ( $surface_scheme !== $scheme ) {
+			$declarations .= sprintf( ' --wp--custom--surface-color-scheme: %s;', $surface_scheme );
+		}
+
 		if ( '' === $declarations ) {
 			return;
 		}
@@ -97,6 +111,23 @@ final class Status_Colors {
 		\wp_register_style( $handle, false, [], \wp_get_theme()->get( 'Version' ) );
 		\wp_enqueue_style( $handle );
 		\wp_add_inline_style( $handle, ':root:root, :root .editor-styles-wrapper {' . $declarations . ' }' );
+	}
+
+	/**
+	 * The color scheme native controls draw in: dark when the field background is dark, or the base when the fields
+	 * have no plain hex background and text pair of their own.
+	 *
+	 * @param string        $base    The base hex color.
+	 * @param string[]|null $palette Colors keyed by slug, or null for the site's palette.
+	 * @return string 'dark' or 'light'.
+	 */
+	public static function color_scheme( string $base, ?array $palette = null ): string {
+		$properties = Field_Styles::get_properties();
+		$background = Contrast::resolve_color( $properties['field-background'] ?? '', $palette );
+		$text       = Contrast::resolve_color( $properties['field-color'] ?? '', $palette );
+		$surface    = '' !== $background && '' !== $text ? $background : $base;
+
+		return self::is_dark( $surface ) ? 'dark' : 'light';
 	}
 
 	/**
@@ -109,6 +140,15 @@ final class Status_Colors {
 		$declarations = '';
 		foreach ( self::get_roles( $palette ) as $role => $value ) {
 			$declarations .= sprintf( ' --wp--custom--color--%s: %s;', $role, $value );
+		}
+
+		$base = Contrast::resolve_color( 'var:preset|color|base', $palette );
+		if ( '' !== $base ) {
+			$declarations .= sprintf(
+				' --wp--custom--color-scheme: %s; --wp--custom--surface-color-scheme: %s;',
+				self::color_scheme( $base, $palette ),
+				self::is_dark( $base ) ? 'dark' : 'light'
+			);
 		}
 
 		return $declarations;

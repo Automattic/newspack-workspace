@@ -31,6 +31,8 @@ const POST_QUERY_ATTRIBUTES = [
 	'showExcerpt',
 	'specificPosts',
 	'specificMode',
+	'contextualMode',
+	'stickyFirst',
 	'tagExclusions',
 	'categoryExclusions',
 	'customTaxonomyExclusions',
@@ -50,7 +52,52 @@ const POST_QUERY_ATTRIBUTES = [
  */
 export const shouldReflow = ( prevProps: HomepageArticlesProps, props: HomepageArticlesProps ): boolean =>
 	! isEqual( pick( prevProps.attributes, POST_QUERY_ATTRIBUTES ), pick( props.attributes, POST_QUERY_ATTRIBUTES ) ) ||
-	! isEqual( prevProps.topBlocksClientIdsInOrder, props.topBlocksClientIdsInOrder );
+	! isEqual( prevProps.topBlocksClientIdsInOrder, props.topBlocksClientIdsInOrder ) ||
+	( Boolean( props.attributes.contextualMode ) && ! isEqual( prevProps.editedCategories, props.editedCategories ) );
+
+const ARCHIVE_EDITOR_POST_TYPES = [ 'wp_template', 'wp_template_part', 'wp_block' ];
+
+/**
+ * Which archive-only contextual settings an editor offers. Templates, template parts
+ * and synced patterns can render on archives, where a Pagination block in the template
+ * pages their contextual blocks; widgets can render on archives too, but without a
+ * block template to hold a Pagination block; posts and pages never page.
+ */
+export const getContextualEditorSupport = ( postType: string | null | undefined ): ContextualEditorSupport => {
+	if ( postType && ARCHIVE_EDITOR_POST_TYPES.includes( postType ) ) {
+		return { isArchiveContext: true, isTemplateContext: true };
+	}
+	if ( ! postType ) {
+		return { isArchiveContext: true, isTemplateContext: false };
+	}
+	return { isArchiveContext: false, isTemplateContext: false };
+};
+
+/**
+ * Context a contextual block previews in the editor: in a post or page, posts that
+ * share the categories picked for it, leaving it out; in a template, the latest posts.
+ */
+export const getContextualPreviewQuery = (
+	postType: string | null | undefined,
+	postId: number | null | undefined,
+	categories: number[] | null | undefined
+): ContextualQuery | undefined => {
+	if ( ! postType || getContextualEditorSupport( postType ).isArchiveContext ) {
+		return undefined;
+	}
+	const context: ContextualQuery = {};
+	if ( postId ) {
+		context.exclude_id = postId;
+	}
+	if ( Array.isArray( categories ) ) {
+		context.post_type = [ postType ];
+		if ( categories.length ) {
+			context.taxonomy = 'category';
+			context.terms = categories;
+		}
+	}
+	return context;
+};
 
 /**
  * Builds query criteria from given attributes.
@@ -71,6 +118,8 @@ export const queryCriteriaFromAttributes = ( attributes: Block[ 'attributes' ] )
 		customTaxonomies,
 		specificPosts = [],
 		specificMode,
+		contextualMode,
+		stickyFirst,
 		tagExclusions,
 		categoryExclusions,
 		customTaxonomyExclusions,
@@ -79,30 +128,35 @@ export const queryCriteriaFromAttributes = ( attributes: Block[ 'attributes' ] )
 
 	const cleanPosts = sanitizePostList( specificPosts );
 	const isSpecificPostModeActive = specificMode && cleanPosts && cleanPosts.length;
-	const criteria: PostsQuery = pickBy(
-		isSpecificPostModeActive
-			? {
-					include: cleanPosts,
-					postsToShow: specificPosts.length,
-					postType,
-					includedPostStatuses,
-			  }
-			: {
-					postsToShow,
-					categories: validateAttributeCollection( categories ),
-					includeSubcategories,
-					categoryJoinType,
-					authors: validateAttributeCollection( authors ),
-					tags: validateAttributeCollection( tags ),
-					tagExclusions: validateAttributeCollection( tagExclusions ),
-					categoryExclusions: validateAttributeCollection( categoryExclusions ),
-					customTaxonomyExclusions,
-					customTaxonomies,
-					postType,
-					includedPostStatuses,
-			  },
-		( value: unknown ) => ! isUndefined( value )
-	);
+	const isContextualModeActive = ! specificMode && contextualMode;
+	let query: Record< string, unknown >;
+	if ( isSpecificPostModeActive ) {
+		query = {
+			include: cleanPosts,
+			postsToShow: specificPosts.length,
+			postType,
+			includedPostStatuses,
+		};
+	} else if ( isContextualModeActive ) {
+		query = { postsToShow, contextualMode: true, stickyFirst };
+	} else {
+		query = {
+			postsToShow,
+			categories: validateAttributeCollection( categories ),
+			includeSubcategories,
+			categoryJoinType,
+			authors: validateAttributeCollection( authors ),
+			tags: validateAttributeCollection( tags ),
+			tagExclusions: validateAttributeCollection( tagExclusions ),
+			categoryExclusions: validateAttributeCollection( categoryExclusions ),
+			customTaxonomyExclusions,
+			customTaxonomies,
+			postType,
+			includedPostStatuses,
+			stickyFirst,
+		};
+	}
+	const criteria: PostsQuery = pickBy( query, ( value: unknown ) => ! isUndefined( value ) );
 	criteria.excerptLength = excerptLength;
 	criteria.showExcerpt = showExcerpt;
 	criteria.showCaption = showCaption;
@@ -238,6 +292,7 @@ export const postsBlockSelector = (
 		isUIDisabled: isUIDisabled(),
 		error: getError( { clientId } ),
 		topBlocksClientIdsInOrder: blocks.map( block => block.clientId ),
+		editedCategories: ( getEditedPostAttribute( 'categories' ) as unknown as number[] | undefined ) || [],
 		latestPosts: isEditorBlock ? getPosts( { clientId } ) : getPreviewPosts( attributes ), // For block preview, display static content.
 	};
 
