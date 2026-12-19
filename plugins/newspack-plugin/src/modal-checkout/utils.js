@@ -540,7 +540,8 @@ export function getCheckoutData( element ) {
  * IDs of the options that recur, taken from the product the picker belongs to. A
  * product sold on subscription plans posts the chosen plan as `convert_to_sub_<id>`
  * (`0` for buying it once), and the same option can be sold both ways, so the plan
- * field decides.
+ * field decides. A product sold only on plans may post no plan at all, because the
+ * cart applies its default one, so its button marks it `subscription_only`.
  *
  * @param {Object} checkoutData      Submitted checkout fields.
  * @param {string} recurringChildIds Comma-separated IDs of a picker's recurring options.
@@ -550,6 +551,9 @@ export function getCheckoutData( element ) {
 export function isRecurringCheckout( checkoutData = {}, recurringChildIds = '' ) {
 	if ( checkoutData?.newspack_donate ) {
 		return !! checkoutData.donation_frequency && 'once' !== checkoutData.donation_frequency;
+	}
+	if ( checkoutData?.subscription_only ) {
+		return true;
 	}
 	if ( checkoutData?.recurrence ) {
 		return 'once' !== checkoutData.recurrence;

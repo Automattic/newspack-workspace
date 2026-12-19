@@ -676,6 +676,10 @@ describe( 'isRecurringCheckout', () => {
 		expect( isRecurringCheckout( { product_id: '11', convert_to_sub_10: '0' }, '11' ) ).toBe( false );
 	} );
 
+	it( 'treats a product sold only on plans as recurring, though its recurrence reads once', () => {
+		expect( isRecurringCheckout( { product_id: '14', recurrence: 'once', subscription_only: true } ) ).toBe( true );
+	} );
+
 	it( 'reads a plan picker submission by the chosen option', () => {
 		expect( isRecurringCheckout( { product_id: '11' }, '11,12' ) ).toBe( true );
 		expect( isRecurringCheckout( { product_id: '13' }, '11,12' ) ).toBe( false );

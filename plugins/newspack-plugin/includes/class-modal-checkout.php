@@ -1582,6 +1582,7 @@ final class Modal_Checkout {
 			<dialog
 				class="<?php echo esc_attr( "$class_prefix {$class_prefix}__modal-container newspack-blocks__modal-variation" ); ?>"
 				data-product-id="<?php echo esc_attr( $product_id ); ?>"
+				data-recurring-child-ids="<?php echo esc_attr( Checkout_Data::get_recurring_child_ids( Checkout_Data::get_children( $product ) ) ); ?>"
 				aria-labelledby="newspack-modal-variation-label-<?php echo esc_attr( $product_id ); ?>"
 			>
 				<div class="<?php echo esc_attr( "{$class_prefix}__modal-container__overlay" ); ?>"></div>

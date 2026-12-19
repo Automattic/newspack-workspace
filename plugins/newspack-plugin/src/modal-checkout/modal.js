@@ -391,6 +391,17 @@ domReady( () => {
 		( newspackBlocksModal?.is_registration_required || isRecurringCheckout( checkoutData, recurringChildIds ) ) &&
 		window?.newspackReaderActivation?.openAuthModal;
 
+	/**
+	 * The recurring options of the plan picker a form belongs to; empty for any other form.
+	 *
+	 * The picker posts only the chosen option's ID, so the sign-in check reads the
+	 * product's list from the picker's dialog. It is rendered there rather than copied
+	 * from the button, because a checkout link can open the picker without one.
+	 *
+	 * @param {HTMLFormElement} form Submitted form.
+	 */
+	const getRecurringChildIds = form => form.closest( '[data-recurring-child-ids]' )?.dataset.recurringChildIds || '';
+
 	// Snapshot the landing page's utm params: the form's own GET submission
 	// replaces the query string entirely, so the request the checkout sees
 	// carries only what rides the form. Captured once, applied to every form
@@ -477,7 +488,7 @@ domReady( () => {
 		const variationModals = document.querySelectorAll( `.${ VARIATON_MODAL_CLASS_PREFIX }` );
 		variationModals.forEach( variationModal => {
 			// Only close the variation picker if is the modal checkout, or if registration is required.
-			if ( shouldPromptRegistration( checkoutData, form.dataset.recurringChildIds ) || isModalCheckout ) {
+			if ( shouldPromptRegistration( checkoutData, getRecurringChildIds( form ) ) || isModalCheckout ) {
 				closeModal( variationModal );
 			}
 		} );
@@ -493,9 +504,6 @@ domReady( () => {
 					// The shared PICKER_CONTEXT_FIELDS list carries `after_success_token`, so
 					// the signed destination propagates through the picker with everything else.
 					applyContextFields( singleVariationForm, checkoutData );
-					// The picker posts only the chosen option's ID, so keep the product's list of
-					// recurring options on the form for the sign-in check when it submits.
-					singleVariationForm.dataset.recurringChildIds = checkoutData.recurring_child_ids || '';
 
 					// Append the product data hidden inputs.
 					const data = readCheckoutData( singleVariationForm );
@@ -528,7 +536,7 @@ domReady( () => {
 		}
 
 		// Populate cart and redirect to checkout if there is an unsupported payment gateway.
-		if ( ! isModalCheckout && ! shouldPromptRegistration( checkoutData, form.dataset.recurringChildIds ) ) {
+		if ( ! isModalCheckout && ! shouldPromptRegistration( checkoutData, getRecurringChildIds( form ) ) ) {
 			generateCart( checkoutData )
 				.then( url => {
 					// Remove modal checkout query string and trailing question mark (if any).
@@ -563,15 +571,18 @@ domReady( () => {
 		}
 		inCheckoutIntent = true;
 
-		if ( shouldPromptRegistration( checkoutData, form.dataset.recurringChildIds ) ) {
+		if ( shouldPromptRegistration( checkoutData, getRecurringChildIds( form ) ) ) {
 			ev.preventDefault();
 
 			// Generate cart asynchroneously.
 			const cartReq = generateCart( checkoutData );
 
-			// Update pending checkout URL.
+			// Update pending checkout URL, unless the reader closed sign-in before the cart was ready.
+			let checkoutDismissed = false;
 			cartReq.then( url => {
-				window.newspackReaderActivation?.setPendingCheckout?.( url );
+				if ( ! checkoutDismissed ) {
+					window.newspackReaderActivation?.setPendingCheckout?.( url );
+				}
 			} );
 			// Initialize auth flow if reader is not authenticated.
 			window.newspackReaderActivation.openAuthModal( {
@@ -604,6 +615,9 @@ domReady( () => {
 					// Analytics: Track a dismissal event (modal has been manually closed without completing the checkout).
 					manageDismissed( checkoutData );
 					inCheckoutIntent = false;
+					// Forget the abandoned checkout, so a later sign-in elsewhere doesn't resume it.
+					checkoutDismissed = true;
+					window.newspackReaderActivation?.setPendingCheckout?.();
 					document.getElementById( 'newspack_modal_checkout' ).removeAttribute( 'data-checkout' );
 				},
 				skipSuccess: true,
