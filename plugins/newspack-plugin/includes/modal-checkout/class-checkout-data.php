@@ -225,7 +225,7 @@ final class Checkout_Data {
 	 * @param int|string $product_id Product ID.
 	 * @return bool
 	 */
-	public static function is_subscription_only( $product_id ): bool {
+	public static function is_subscription_only( int|string $product_id ): bool {
 		if ( ! class_exists( 'Newspack\Subscription_Products' ) ) {
 			return false;
 		}
@@ -445,11 +445,9 @@ final class Checkout_Data {
 		if ( $is_variable ) {
 			$data['is_variable'] = true;
 			$data['variation_ids'] = $children;
-			$data['recurring_child_ids'] = self::get_recurring_child_ids( $children );
 		} elseif ( $is_grouped ) {
 			$data['is_grouped'] = true;
 			$data['child_ids'] = $children;
-			$data['recurring_child_ids'] = self::get_recurring_child_ids( $children );
 		} else {
 			// An order's amount is a line subtotal already scaled by quantity; a
 			// product's or cart item's is a per-unit price, so scale it here instead.

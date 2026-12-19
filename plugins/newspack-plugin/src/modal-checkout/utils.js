@@ -566,6 +566,21 @@ export function isRecurringCheckout( checkoutData = {}, recurringChildIds = '' )
 }
 
 /**
+ * The recurring options of the plan picker a form belongs to; empty for any other form.
+ *
+ * The picker posts only the chosen option's ID, so the sign-in check reads the
+ * product's list from the picker's dialog. It is rendered there rather than copied
+ * from the button, because a checkout link can open the picker without one.
+ *
+ * @param {HTMLFormElement} form Submitted form.
+ *
+ * @return {string} Comma-separated option IDs.
+ */
+export function getRecurringChildIds( form ) {
+	return form?.closest?.( '[data-recurring-child-ids]' )?.dataset.recurringChildIds || '';
+}
+
+/**
  * Get formatted amount for price summary display.
  *
  * @param {number} amount   The amount to format.

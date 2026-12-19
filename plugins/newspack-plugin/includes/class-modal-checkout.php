@@ -3696,7 +3696,7 @@ final class Modal_Checkout {
 	 *
 	 * @param int $customer_id Current customer ID.
 	 *
-	 * @return int Modified $customer_id
+	 * @return int The customer ID, unchanged.
 	 */
 	public static function associate_existing_user( $customer_id ) {
 		return $customer_id;

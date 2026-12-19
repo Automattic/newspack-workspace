@@ -32,6 +32,7 @@ import {
 	removeFrameProcessingScreen,
 	setCloseButtonsDisabled,
 	isRecurringCheckout,
+	getRecurringChildIds,
 } from './utils';
 import {
 	resolveCheckoutButtonForm,
@@ -390,17 +391,6 @@ domReady( () => {
 		! window?.newspackReaderActivation?.getReader?.()?.authenticated &&
 		( newspackBlocksModal?.is_registration_required || isRecurringCheckout( checkoutData, recurringChildIds ) ) &&
 		window?.newspackReaderActivation?.openAuthModal;
-
-	/**
-	 * The recurring options of the plan picker a form belongs to; empty for any other form.
-	 *
-	 * The picker posts only the chosen option's ID, so the sign-in check reads the
-	 * product's list from the picker's dialog. It is rendered there rather than copied
-	 * from the button, because a checkout link can open the picker without one.
-	 *
-	 * @param {HTMLFormElement} form Submitted form.
-	 */
-	const getRecurringChildIds = form => form.closest( '[data-recurring-child-ids]' )?.dataset.recurringChildIds || '';
 
 	// Snapshot the landing page's utm params: the form's own GET submission
 	// replaces the query string entirely, so the request the checkout sees

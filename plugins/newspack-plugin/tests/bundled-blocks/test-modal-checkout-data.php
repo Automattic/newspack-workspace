@@ -646,7 +646,7 @@ class Newspack_Blocks_Modal_Checkout_Data_Test extends WP_UnitTestCase_Blocks {
 
 	/**
 	 * The plan picker posts only the chosen option's ID, so the modal reads which
-	 * options recur from the product's checkout data.
+	 * options recur from the list rendered on the picker.
 	 */
 	public function test_grouped_product_lists_its_recurring_options() {
 		$product = new WC_Product( 1500, 'grouped', [ 1501, 1502 ], '', 'Plans' );
@@ -658,10 +658,7 @@ class Newspack_Blocks_Modal_Checkout_Data_Test extends WP_UnitTestCase_Blocks {
 		];
 		update_post_meta( 1501, '_subscription_period', 'month' );
 
-		$data = Checkout_Data::get_checkout_data( $product );
-
-		$this->assertTrue( $data['is_grouped'] );
-		$this->assertSame( '1501', $data['recurring_child_ids'] );
+		$this->assertSame( '1501', Checkout_Data::get_recurring_child_ids( Checkout_Data::get_children( $product ) ) );
 	}
 
 	/**
@@ -693,9 +690,7 @@ class Newspack_Blocks_Modal_Checkout_Data_Test extends WP_UnitTestCase_Blocks {
 		];
 		\Newspack\Subscription_Products::$stub_subscription_only_ids = [ 1521 ];
 
-		$data = Checkout_Data::get_checkout_data( $product );
-
-		$this->assertSame( '1521', $data['recurring_child_ids'] );
+		$this->assertSame( '1521', Checkout_Data::get_recurring_child_ids( Checkout_Data::get_children( $product ) ) );
 	}
 
 	/**

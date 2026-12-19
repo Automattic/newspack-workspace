@@ -19,6 +19,7 @@ import {
 	restorePaymentFocus,
 	setReadableBackground,
 	isRecurringCheckout,
+	getRecurringChildIds,
 } from './utils';
 
 afterEach( () => {
@@ -684,5 +685,13 @@ describe( 'isRecurringCheckout', () => {
 		expect( isRecurringCheckout( { product_id: '11' }, '11,12' ) ).toBe( true );
 		expect( isRecurringCheckout( { product_id: '13' }, '11,12' ) ).toBe( false );
 		expect( isRecurringCheckout( { product_id: '11' }, '' ) ).toBe( false );
+	} );
+} );
+
+describe( 'getRecurringChildIds', () => {
+	it( 'reads the recurring options from the picker dialog a form sits in', () => {
+		document.body.innerHTML = '<dialog data-recurring-child-ids="90,91"><form id="picker"></form></dialog><form id="button"></form>';
+		expect( getRecurringChildIds( document.getElementById( 'picker' ) ) ).toBe( '90,91' );
+		expect( getRecurringChildIds( document.getElementById( 'button' ) ) ).toBe( '' );
 	} );
 } );
