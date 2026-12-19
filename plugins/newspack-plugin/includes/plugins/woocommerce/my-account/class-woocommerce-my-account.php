@@ -1377,7 +1377,7 @@ class WooCommerce_My_Account {
 	 *
 	 * @param int $user_id User ID.
 	 */
-	private static function clear_pending_email_change( $user_id ) {
+	public static function clear_pending_email_change( $user_id ) {
 		\delete_user_meta( $user_id, self::PENDING_EMAIL_CHANGE_META );
 		\delete_user_meta( $user_id, self::PENDING_EMAIL_CHANGE_TOKENS_META );
 	}
