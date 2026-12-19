@@ -86,8 +86,17 @@ abstract class Woo_Store {
 			[
 				'post_type'      => static::get_post_type_slug(),
 				'post_status'    => 'any',
-				'meta_key'       => 'remote_id',
-				'meta_value'     => $woo_item_id, //phpcs:ignore
+				// Two sites can hold an item with the same ID.
+				'meta_query'     => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+					[
+						'key'   => 'remote_id',
+						'value' => $woo_item_id,
+					],
+					[
+						'key'   => 'node_id',
+						'value' => $woo_item->get_node_id(),
+					],
+				],
 				'posts_per_page' => 1,
 				'fields'         => 'ids',
 			]
@@ -96,6 +105,26 @@ abstract class Woo_Store {
 			return $stored[0];
 		}
 		return self::create_item( $woo_item );
+	}
+
+	/**
+	 * Names a moved item's new reader. The reader is written when the item is first
+	 * stored, so a move rewrites it.
+	 *
+	 * @param Woo_Item_Changed $woo_item The Woo_Item_Changed event.
+	 * @param int              $local_id The local post ID.
+	 * @param array            $update   The post update this store is about to make.
+	 * @return array The post update, with the new reader as author on a move.
+	 */
+	protected static function with_moved_reader( Woo_Item_Changed $woo_item, int $local_id, array $update ): array {
+		if ( ! $woo_item->get_previous_email() ) {
+			return $update;
+		}
+		$reader                = get_user_by( 'email', $woo_item->get_email() );
+		$update['post_author'] = $reader ? $reader->ID : 0;
+		update_post_meta( $local_id, 'user_email', $woo_item->get_email() );
+		update_post_meta( $local_id, 'user_name', $woo_item->get_user_name() );
+		return $update;
 	}
 
 	/**
