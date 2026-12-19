@@ -3688,23 +3688,17 @@ final class Modal_Checkout {
 	 * unchanged. The hook stays registered as the place where email binding must not
 	 * return: the billing email is a submitted field and says nothing about who is
 	 * checking out, so binding on it would put the order, and the billing details
-	 * WooCommerce saves to its customer, on an account the shopper may not own. A logged-out checkout on an
-	 * email that already has an account therefore becomes a guest order, and nothing
-	 * joins it to that account automatically. Access granted for a one-time purchase
-	 * is looked up by customer, so that reader doesn't receive it.
+	 * WooCommerce saves to its customer, on an account the shopper may not own. A
+	 * logged-out checkout on an email that already has an account therefore becomes
+	 * a guest order, and nothing joins it to that account automatically. Access
+	 * granted for a one-time purchase is looked up by customer, so that reader
+	 * doesn't receive it.
 	 *
 	 * @param int $customer_id Current customer ID.
 	 *
 	 * @return int Modified $customer_id
 	 */
 	public static function associate_existing_user( $customer_id ) {
-		if ( ! self::is_modal_checkout() ) {
-			return $customer_id;
-		}
-		$id_from_email = self::get_user_id_from_email();
-		if ( $id_from_email && \get_current_user_id() === $id_from_email ) {
-			return $id_from_email;
-		}
 		return $customer_id;
 	}
 

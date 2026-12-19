@@ -2974,8 +2974,6 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	 * The subscription gate takes precedence over the guest-checkout path. A logged-out
 	 * reader buying a subscription whose email already has an account must still be required
 	 * to register, so the order never reaches WooCommerce Subscriptions without a customer.
-	 * The subscription branch runs before the existing-email branch, so it wins; this is the
-	 * case where the two could disagree.
 	 */
 	public function test_skip_account_creation_requires_registration_for_logged_out_subscription_with_existing_account() {
 		self::factory()->user->create( [ 'user_email' => 'returning@example.test' ] );
