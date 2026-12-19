@@ -3,8 +3,7 @@
 	display: flex;
 	gap: 0.5rem;
 
-	&.is-style-overlapped,
-	&[class*="is-style-overlapped"] {
+	&:not(.is-style-spaced) {
 		gap: 0;
 
 		.newspack-avatar-wrapper:not(:last-of-type) {

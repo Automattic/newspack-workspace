@@ -15,6 +15,7 @@ import WizardsTab from '../../../../wizards-tab';
 import { formatList } from '../../../../utils';
 import NewslettersPageFields from '../../../../newsletters/views/settings/my-account-fields';
 import type { NewslettersSetting, NewslettersWizardData } from '../../../../newsletters/types';
+import SignInSettings, { type SignInValues } from './sign-in-settings';
 
 const AUDIENCE_MANAGEMENT_PATH = '/newspack/v1/wizard/newspack-audience/audience-management';
 const CONTENT_GATING_PATH = '/newspack/v1/wizard/newspack-audience/content-gating';
@@ -22,7 +23,7 @@ const BILLING_PATH = '/newspack/v1/wizard/newspack-audience-donations/billing';
 const NEWSLETTERS_SETTINGS_PATH = '/newspack/v1/wizard/newspack-newsletters/settings';
 const NEWSLETTERS_GROUP = 'my_account';
 
-type ReaderActivationValues = {
+type ReaderActivationValues = SignInValues & {
 	my_account_avatar_upload: boolean;
 	my_account_links_menu: string;
 	my_account_alerts: boolean;
@@ -42,11 +43,15 @@ type BillingValues = {
 
 type NewslettersValues = Record< string, string >;
 
-type SectionKey = 'navigation' | 'profile' | 'newsletters' | 'subscriptions' | 'donations' | 'invoices';
+type SectionKey = 'sign_in' | 'navigation' | 'profile' | 'newsletters' | 'subscriptions' | 'donations' | 'invoices';
 
-const SECTION_ORDER: SectionKey[] = [ 'navigation', 'profile', 'newsletters', 'subscriptions', 'donations', 'invoices' ];
+const SECTION_ORDER: SectionKey[] = [ 'sign_in', 'navigation', 'profile', 'newsletters', 'subscriptions', 'donations', 'invoices' ];
 
 const FIELD_SECTIONS: Record< string, SectionKey > = {
+	sign_in_display: 'sign_in',
+	sign_in_logo: 'sign_in',
+	sign_in_image: 'sign_in',
+	sign_in_image_position: 'sign_in',
 	my_account_links_menu: 'navigation',
 	my_account_alerts: 'navigation',
 	my_account_overview: 'navigation',
@@ -70,6 +75,10 @@ const toReaderActivationValues = ( config: Config ): ReaderActivationValues => (
 	my_account_links_menu: config.my_account_links_menu || '',
 	my_account_alerts: Boolean( config.my_account_alerts ?? true ),
 	my_account_overview: Boolean( config.my_account_overview ),
+	sign_in_display: config.sign_in_display === 'page' ? 'page' : 'modal',
+	sign_in_logo: Number( config.sign_in_logo ) || 0,
+	sign_in_image: Number( config.sign_in_image ) || 0,
+	sign_in_image_position: config.sign_in_image_position === 'left' ? 'left' : 'right',
 } );
 
 const toNewslettersValues = ( settings: NewslettersSetting[] ): NewslettersValues =>
@@ -96,7 +105,7 @@ function changedFields< T extends object >( draft: Partial< T >, saved: T | null
 const hasFields = ( fields: object ) => Object.keys( fields ).length > 0;
 
 export default function MyAccount( props: AudienceSetupSharedProps ) {
-	const { config, mergeConfig, wizardApiFetch, inFlight, error } = props;
+	const { config, mergeConfig, wizardApiFetch, inFlight, error, signInMedia, setSignInMedia } = props;
 	const configFailed = Boolean( error ) && config.enabled === undefined;
 
 	const canUseReaderAvatars = Boolean( newspackAudience.can_use_reader_avatars );
@@ -196,6 +205,9 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 					mergeConfig(
 						Object.fromEntries( Object.keys( readerActivationChanges ).map( key => [ key, data.config[ key as keyof Config ] ] ) )
 					);
+					if ( data.sign_in_media ) {
+						setSignInMedia( data.sign_in_media );
+					}
 					setReaderActivationDraft( {} );
 				},
 			} );
@@ -262,6 +274,17 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	const sections: { key: string; content: React.ReactNode }[] = [];
 
 	if ( ! configFailed ) {
+		sections.push( {
+			key: 'sign_in',
+			content: (
+				<SignInSettings
+					values={ readerActivation }
+					onChange={ ( key, value ) => setReaderActivationDraft( draft => ( { ...draft, [ key ]: value } ) ) }
+					media={ signInMedia }
+					disabled={ isBusy }
+				/>
+			),
+		} );
 		sections.push( {
 			key: 'navigation',
 			content: (
@@ -479,6 +502,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	}
 
 	const sectionTitles: Record< SectionKey, string > = {
+		sign_in: __( 'Sign In', 'newspack-plugin' ),
 		navigation: __( 'Navigation', 'newspack-plugin' ),
 		profile: __( 'Profile', 'newspack-plugin' ),
 		newsletters: __( 'Newsletters Page', 'newspack-plugin' ),
@@ -497,7 +521,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 			)
 		);
 	const unloadedSections: SectionKey[] = configFailed
-		? [ 'navigation', ...( canUseReaderAvatars ? ( [ 'profile' ] as SectionKey[] ) : [] ), ...loadFailures ]
+		? [ 'sign_in', 'navigation', ...( canUseReaderAvatars ? ( [ 'profile' ] as SectionKey[] ) : [] ), ...loadFailures ]
 		: loadFailures;
 
 	const reason = saveFailure?.message?.trim();
@@ -526,7 +550,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	return (
 		<MyAccountScreen
 			{ ...props }
-			subHeaderText={ __( 'Choose what signed-in readers see in My Account.', 'newspack-plugin' ) }
+			subHeaderText={ __( 'Choose how readers sign in and what they see in My Account.', 'newspack-plugin' ) }
 			headerActions={ headerActions }
 		>
 			{ confirmDialog }

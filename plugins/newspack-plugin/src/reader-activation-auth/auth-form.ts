@@ -40,6 +40,8 @@ interface DialogElement extends HTMLElement {
 
 const FORM_ALLOWED_ACTIONS = [ 'signin', 'pwd', 'otp', 'success' ];
 
+const NO_JS_FIELD = 'newspack_no_js';
+
 window.newspackRAS = window.newspackRAS || [];
 
 window.newspackRAS.push( function ( readerActivation ) {
@@ -502,6 +504,9 @@ window.newspackRAS.push( function ( readerActivation ) {
 						openVerificationModal( {
 							email: data.email,
 							verificationNonce: data.verification_nonce,
+							// needsVerification requires data.registered, so the email this branch sees always just
+							// became a new account.
+							newAccount: true,
 							setOTPTimer: readerActivation.setOTPTimer,
 							onSendCode: () => {
 								restoreAuthModal();
@@ -694,6 +699,9 @@ window.newspackRAS.push( function ( readerActivation ) {
 					}
 				}
 			} );
+
+			container.classList.remove( 'newspack-reader-auth--no-js' );
+			form.querySelector( `input[name="${ NO_JS_FIELD }"]` )?.remove();
 		} );
 
 		// Dispatch an event to notify that the auth form is ready.

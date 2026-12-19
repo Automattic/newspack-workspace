@@ -475,6 +475,13 @@ final class Dark_Mode {
 		$elevation = self::flatten( $custom['elevation'] ?? [], '--wp--custom--elevation' );
 		$aliases   = array_merge( $elevation, array_filter( self::flatten( $custom, '--wp--custom' ), [ __CLASS__, 'is_made_from_color' ] ) );
 
+		// Field values can also point at the status colors, which the dark scope changes too.
+		foreach ( Field_Styles::get_properties() as $name => $value ) {
+			if ( self::is_made_from_color( $value ) || 1 === preg_match( '/var\(\s*--wp--custom--color--/', $value ) ) {
+				$aliases[ Field_Styles::PREFIX . $name ] = $value;
+			}
+		}
+
 		$presets = [
 			'--wp--preset--shadow'   => [ $settings['shadow']['presets'] ?? [], 'shadow' ],
 			'--wp--preset--gradient' => [ $settings['color']['gradients'] ?? [], 'gradient' ],

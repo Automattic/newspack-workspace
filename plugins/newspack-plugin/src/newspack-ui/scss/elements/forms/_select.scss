@@ -16,16 +16,17 @@ $caret-disabled: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 		border: var(--newspack-ui-field-border-width) solid var(--newspack-ui-field-border-color, var(--newspack-ui-color-input-border));
 		border-radius: var(--newspack-ui-field-radius);
 		color: var(--newspack-ui-field-ink);
+		color-scheme: var(--newspack-ui-color-scheme, light);
 		cursor: pointer;
 		display: block;
 		font-family: var(--newspack-ui-field-font-family);
-		font-size: var(--newspack-ui-font-size-body);
-		line-height: var(--newspack-ui-line-height-body);
+		font-size: var(--newspack-ui-field-font-size, var(--newspack-ui-font-size-body));
+		line-height: var(--newspack-ui-field-line-height, var(--newspack-ui-line-height-body));
 		margin: 0;
-		min-height: var(--newspack-ui-spacer-9);
+		min-height: var(--newspack-ui-field-min-height, var(--newspack-ui-spacer-9));
 		outline: 0;
-		padding-block: calc(var(--newspack-ui-spacer-2) - 1px);
-		padding-inline: var(--newspack-ui-control-padding-inline) calc(var(--newspack-ui-select-caret-inset) + var(--newspack-ui-spacer-5) + var(--newspack-ui-select-caret-gap));
+		padding-block: var(--newspack-ui-field-padding-block, calc(var(--newspack-ui-spacer-2) - 1px));
+		padding-inline: var(--newspack-ui-field-padding-inline, var(--newspack-ui-control-padding-inline)) calc(var(--newspack-ui-select-caret-inset) + var(--newspack-ui-spacer-5) + var(--newspack-ui-select-caret-gap));
 		transition:
 			border-color var(--newspack-ui-duration-color) ease,
 			box-shadow var(--newspack-ui-duration-color) ease;
@@ -47,7 +48,7 @@ $caret-disabled: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 
 		&:focus,
 		&:focus-visible {
-			@include mixins.focus-edge( var(--newspack-ui-color-input-border-focus) );
+			@include mixins.focus-edge( var(--newspack-ui-field-border-focus, var(--newspack-ui-color-input-border-focus)), $halo: var(--newspack-ui-color-input-border-focus) );
 		}
 
 		&:disabled {
@@ -73,10 +74,10 @@ $caret-disabled: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 			display: flex;
 			height: auto;
 			margin: 0;
-			min-height: var(--newspack-ui-spacer-9);
+			min-height: var(--newspack-ui-field-min-height, var(--newspack-ui-spacer-9));
 			outline: 0;
 			padding-block: 0;
-			padding-inline: var(--newspack-ui-control-padding-inline) calc(var(--newspack-ui-select-caret-inset) + var(--newspack-ui-spacer-5) + var(--newspack-ui-select-caret-gap));
+			padding-inline: var(--newspack-ui-field-padding-inline, var(--newspack-ui-control-padding-inline)) calc(var(--newspack-ui-select-caret-inset) + var(--newspack-ui-spacer-5) + var(--newspack-ui-select-caret-gap));
 			transition:
 				border-color var(--newspack-ui-duration-color) ease,
 				box-shadow var(--newspack-ui-duration-color) ease;
@@ -89,13 +90,13 @@ $caret-disabled: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 				color: var(--newspack-ui-field-ink);
 				flex: 1;
 				font-family: var(--newspack-ui-field-font-family);
-				font-size: var(--newspack-ui-font-size-body);
-				line-height: var(--newspack-ui-line-height-body);
+				font-size: var(--newspack-ui-field-font-size, var(--newspack-ui-font-size-body));
+				line-height: var(--newspack-ui-field-line-height, var(--newspack-ui-line-height-body));
 				padding: 0;
 			}
 
 			.select2-selection__placeholder {
-				color: var(--newspack-ui-field-ink-subtle, var(--newspack-ui-color-text-subtle));
+				color: var(--newspack-ui-field-placeholder, var(--newspack-ui-field-ink-subtle, var(--newspack-ui-color-text-subtle)));
 			}
 
 			.select2-selection__arrow {
@@ -133,7 +134,7 @@ $caret-disabled: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 		&.select2-container--focus .select2-selection--single,
 		&.select2-container--open .select2-selection--single,
 		.select2-selection--single:focus {
-			@include mixins.focus-edge( var(--newspack-ui-color-input-border-focus) );
+			@include mixins.focus-edge( var(--newspack-ui-field-border-focus, var(--newspack-ui-color-input-border-focus)), $halo: var(--newspack-ui-color-input-border-focus) );
 		}
 
 		&.select2-container--open:is(.select2-container--above, .select2-container--below) .select2-selection--single {
