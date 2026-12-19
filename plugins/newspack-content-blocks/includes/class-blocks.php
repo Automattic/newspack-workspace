@@ -523,6 +523,28 @@ class Blocks {
 	}
 
 	/**
+	 * Most posts a Content Loop block shows per page, on first render and through the
+	 * public articles route.
+	 *
+	 * In its normal query mode the editor caps a block at 30 posts, but before 2025 it
+	 * allowed up to 100, so saved blocks can ask for that many. The first render, Load More
+	 * and the contextual page math all apply the same cap, so a block's pages line up.
+	 * Site code can still raise it, since newspack_blocks_build_articles_query runs after
+	 * the cap and may change posts_per_page.
+	 */
+	const MAX_POSTS_TO_SHOW = 100;
+
+	/**
+	 * Bound a postsToShow value to 1 through MAX_POSTS_TO_SHOW.
+	 *
+	 * @param mixed $posts_to_show Requested number of posts.
+	 * @return int
+	 */
+	public static function cap_posts_to_show( $posts_to_show ) {
+		return min( self::MAX_POSTS_TO_SHOW, max( 1, (int) $posts_to_show ) );
+	}
+
+	/**
 	 * Whether the current render is happening while a revision or autosave is being
 	 * prepared for the REST API.
 	 *

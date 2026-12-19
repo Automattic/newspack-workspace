@@ -1507,6 +1507,36 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * A block saved above the cap shows a capped first page, and Load More carries on after it.
+	 *
+	 * @group articles-posts-cap
+	 */
+	public function test_first_page_and_load_more_do_not_overlap_above_cap() {
+		$this->create_dated_posts( 160 );
+		$controller = new \Newspack_Content_Blocks\REST\Articles_Controller();
+		$attributes = wp_parse_args(
+			[
+				'postsToShow' => 150,
+				'moreButton'  => true,
+				'deduplicate' => false,
+			],
+			wp_list_pluck( $controller->get_attribute_schema(), 'default' )
+		);
+		$html = \Newspack_Content_Blocks\Homepage_Articles\render( $attributes );
+
+		preg_match_all( '/data-post-id="(\d+)"/', $html, $matches );
+		$first_page = array_map( 'intval', $matches[1] );
+		self::assertCount( 100, $first_page, 'The first page shows at most 100 posts.' );
+
+		self::assertSame( 1, preg_match( '/data-next="([^"]+)"/', $html, $next ), 'The block has a Load More URL.' );
+		wp_parse_str( (string) wp_parse_url( html_entity_decode( $next[1] ), PHP_URL_QUERY ), $next_params );
+		$data = self::articles_route_data( $next_params );
+
+		self::assertNotEmpty( $data['ids'], 'Load More returns the next posts.' );
+		self::assertSame( [], array_values( array_intersect( $first_page, $data['ids'] ) ), 'Load More repeats no post from the first page.' );
+	}
+
+	/**
 	 * The editor posts payload never carries an unsafe URL scheme.
 	 *
 	 * post_link resolves from the newspack_sponsor_url / newspack_supporter_url

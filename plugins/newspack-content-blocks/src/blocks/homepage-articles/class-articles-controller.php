@@ -36,16 +36,6 @@ class Articles_Controller extends \WP_REST_Controller {
 	const MAX_CONTEXTUAL_OFFSET = 1000000;
 
 	/**
-	 * Most posts the public articles route renders in one request.
-	 *
-	 * In its normal query mode the editor caps a block at 30 posts, but before 2025 it
-	 * allowed up to 100, so saved blocks can ask for that many. The clamp in get_items()
-	 * stops request input from raising the cap; site code still can, since
-	 * newspack_blocks_build_articles_query runs after the clamp and may change posts_per_page.
-	 */
-	const MAX_POSTS_TO_SHOW = 100;
-
-	/**
 	 * Register the routes on `rest_api_init`.
 	 */
 	public static function init() {
@@ -246,9 +236,9 @@ class Articles_Controller extends \WP_REST_Controller {
 
 		// Clamp here rather than bounding the route args: an out-of-range arg is a 400, which
 		// would break Load More for saved blocks, and bounds in block.json reset saved blocks.
-		$attributes['postsToShow'] = min( self::MAX_POSTS_TO_SHOW, max( 1, (int) $attributes['postsToShow'] ) );
+		$attributes['postsToShow'] = Blocks::cap_posts_to_show( $attributes['postsToShow'] );
 		if ( is_array( $attributes['specificPosts'] ) ) {
-			$attributes['specificPosts'] = array_slice( $attributes['specificPosts'], 0, self::MAX_POSTS_TO_SHOW );
+			$attributes['specificPosts'] = array_slice( $attributes['specificPosts'], 0, Blocks::MAX_POSTS_TO_SHOW );
 		}
 
 		$deduplicate = $request->get_param( 'deduplicate' ) ?? 1;
