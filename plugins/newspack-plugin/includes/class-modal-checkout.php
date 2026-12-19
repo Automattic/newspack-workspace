@@ -1582,6 +1582,7 @@ final class Modal_Checkout {
 			<dialog
 				class="<?php echo esc_attr( "$class_prefix {$class_prefix}__modal-container newspack-blocks__modal-variation" ); ?>"
 				data-product-id="<?php echo esc_attr( $product_id ); ?>"
+				data-recurring-child-ids="<?php echo esc_attr( Checkout_Data::get_recurring_child_ids( Checkout_Data::get_children( $product ) ) ); ?>"
 				aria-labelledby="newspack-modal-variation-label-<?php echo esc_attr( $product_id ); ?>"
 			>
 				<div class="<?php echo esc_attr( "{$class_prefix}__modal-container__overlay" ); ?>"></div>
@@ -3681,51 +3682,78 @@ final class Modal_Checkout {
 	}
 
 	/**
-	 * If a reader tries to make a purchase with an email address that
-	 * has been previously registered, automatically associate the transaction
-	 * with the user.
+	 * Leave the order's customer as WooCommerce chose it, never taken from the billing email.
+	 *
+	 * WooCommerce passes the signed-in reader, or 0 for a guest, and this returns that
+	 * unchanged. The hook stays registered as the place where email binding must not
+	 * return: the billing email is a submitted field and says nothing about who is
+	 * checking out, so binding on it would put the order, and the billing details
+	 * WooCommerce saves to its customer, on an account the shopper may not own. A
+	 * logged-out checkout on an email that already has an account therefore becomes
+	 * a guest order, and nothing joins it to that account automatically. Access
+	 * granted for a one-time purchase is looked up by customer, so that reader
+	 * doesn't receive it.
 	 *
 	 * @param int $customer_id Current customer ID.
 	 *
-	 * @return int Modified $customer_id
+	 * @return int The customer ID, unchanged.
 	 */
 	public static function associate_existing_user( $customer_id ) {
-		if ( ! self::is_modal_checkout() ) {
-			return $customer_id;
-		}
-		$id_from_email = self::get_user_id_from_email();
-		if ( $id_from_email ) {
-			return $id_from_email;
-		}
 		return $customer_id;
 	}
 
 	/**
-	 * Don't force account registration/login on Woo purchases for existing users.
+	 * Decide whether a modal checkout has to create or sign in to an account.
 	 *
 	 * @param array $data Array of Woo checkout data.
 	 *
 	 * @return array Modified $data.
 	 */
 	public static function skip_account_creation( $data ) {
-		$should_skip_account_creation = false;
-
-		// Always skip account creation during validation-only requests.
+		// A validation-only request never creates an order, so it always skips.
 		if ( self::is_validation_only() ) {
-			$should_skip_account_creation = true;
-		} elseif ( self::is_modal_checkout() && ! empty( $data['billing_email'] ) ) {
-			$customer = \get_user_by( 'email', $data['billing_email'] );
-			if ( $customer ) {
-				$should_skip_account_creation = true;
-			}
+			$data['createaccount'] = 0;
+			\add_filter( 'woocommerce_checkout_registration_required', '__return_false', 9999 );
+			return $data;
 		}
 
-		if ( $should_skip_account_creation ) {
+		if ( ! self::is_modal_checkout() ) {
+			return $data;
+		}
+
+		// A logged-out reader buying a subscription has to sign in or register first: a
+		// subscription needs a customer, and a logged-out session is never bound to an
+		// existing account (see associate_existing_user()). With Reader Activation on, the
+		// modal asks the reader to sign in before checkout opens, and this covers a request
+		// that skipped that step. With it off there is no sign-in step, so a reader whose
+		// email already has an account can't complete this checkout.
+		if ( ! \is_user_logged_in() && self::cart_contains_subscription() ) {
+			\add_filter( 'woocommerce_checkout_registration_required', '__return_true', 9999 );
+			return $data;
+		}
+
+		// For everything else, an email that already has an account passes through as a guest
+		// order; the order joins that account only when the session owns it.
+		if ( ! empty( $data['billing_email'] ) && \get_user_by( 'email', $data['billing_email'] ) ) {
 			$data['createaccount'] = 0;
 			\add_filter( 'woocommerce_checkout_registration_required', '__return_false', 9999 );
 		}
 
 		return $data;
+	}
+
+	/**
+	 * Whether the current cart contains a subscription product.
+	 *
+	 * Recurring donations are subscription products, so this covers them too. A site without
+	 * WooCommerce Subscriptions can hold no subscription in its cart.
+	 *
+	 * @return bool
+	 */
+	private static function cart_contains_subscription(): bool {
+		return class_exists( 'WC_Subscriptions_Cart' )
+			&& method_exists( 'WC_Subscriptions_Cart', 'cart_contains_subscription' )
+			&& \WC_Subscriptions_Cart::cart_contains_subscription();
 	}
 
 	/**

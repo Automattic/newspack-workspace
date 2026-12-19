@@ -7,6 +7,8 @@
 
 use Newspack_Blocks\Modal_Checkout\Checkout_Data;
 
+require_once __DIR__ . '/class-newspack-subscription-products-stub.php';
+
 // These stubs assume WooCommerce is absent from the blocks PHPUnit bootstrap.
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedClassFound, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound, Generic.Files.OneObjectStructurePerFile.MultipleFound, Universal.Files.SeparateFunctionsFromOO.Mixed
 if ( ! class_exists( 'WC_Product' ) ) {
@@ -346,6 +348,7 @@ class Newspack_Blocks_Modal_Checkout_Data_Test extends WP_UnitTestCase_Blocks {
 			$GLOBALS['newspack_blocks_test_sign_up_fee'],
 			$GLOBALS['newspack_blocks_test_last_wcs_price_string_args']
 		);
+		\Newspack\Subscription_Products::$stub_subscription_only_ids = [];
 		parent::tear_down();
 	}
 
@@ -639,6 +642,55 @@ class Newspack_Blocks_Modal_Checkout_Data_Test extends WP_UnitTestCase_Blocks {
 		$this->assertTrue( $data['is_variable'] );
 		$this->assertSame( [ 1407, 1408 ], $data['variation_ids'] );
 		$this->assertArrayNotHasKey( 'amount', $data );
+	}
+
+	/**
+	 * The plan picker posts only the chosen option's ID, so the modal reads which
+	 * options recur from the list rendered on the picker.
+	 */
+	public function test_grouped_product_lists_its_recurring_options() {
+		$product = new WC_Product( 1500, 'grouped', [ 1501, 1502 ], '', 'Plans' );
+
+		$GLOBALS['newspack_blocks_test_products'] = [
+			1500 => $product,
+			1501 => new WC_Product( 1501, 'subscription', [], '10', 'Monthly' ),
+			1502 => new WC_Product( 1502, 'simple', [], '50', 'One-time' ),
+		];
+		update_post_meta( 1501, '_subscription_period', 'month' );
+
+		$this->assertSame( '1501', Checkout_Data::get_recurring_child_ids( Checkout_Data::get_children( $product ) ) );
+	}
+
+	/**
+	 * A product sold only on subscription plans has no billing period of its own, so
+	 * its recurrence reads "once"; the flag is what tells the modal it recurs.
+	 */
+	public function test_subscription_only_product_is_flagged() {
+		$product = new WC_Product( 1510, 'simple', [], '10', 'Plan only' );
+
+		$GLOBALS['newspack_blocks_test_products'] = [ 1510 => $product ];
+		\Newspack\Subscription_Products::$stub_subscription_only_ids = [ 1510 ];
+
+		$data = Checkout_Data::get_checkout_data( $product );
+
+		$this->assertSame( 'once', $data['recurrence'] );
+		$this->assertTrue( $data['subscription_only'] );
+	}
+
+	/**
+	 * A plan picker's option sold only on plans counts as recurring.
+	 */
+	public function test_grouped_product_lists_subscription_only_options() {
+		$product = new WC_Product( 1520, 'grouped', [ 1521, 1522 ], '', 'Plans' );
+
+		$GLOBALS['newspack_blocks_test_products'] = [
+			1520 => $product,
+			1521 => new WC_Product( 1521, 'simple', [], '10', 'Plan only' ),
+			1522 => new WC_Product( 1522, 'simple', [], '50', 'One-time' ),
+		];
+		\Newspack\Subscription_Products::$stub_subscription_only_ids = [ 1521 ];
+
+		$this->assertSame( '1521', Checkout_Data::get_recurring_child_ids( Checkout_Data::get_children( $product ) ) );
 	}
 
 	/**

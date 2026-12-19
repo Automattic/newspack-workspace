@@ -556,6 +556,30 @@ if ( class_exists( 'WC_Cart' ) && ! class_exists( 'Newspack_Blocks_Test_Mutable_
 	}
 }
 
+if ( ! class_exists( 'WC_Subscriptions_Cart' ) ) {
+	/**
+	 * Double for the WooCommerce Subscriptions cart helper, so a test can say whether the
+	 * current cart holds a subscription. Set the static before the call, reset in tear_down.
+	 */
+	class WC_Subscriptions_Cart { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedClassFound -- WooCommerce Subscriptions global.
+		/**
+		 * What cart_contains_subscription() returns.
+		 *
+		 * @var bool
+		 */
+		public static $contains = false;
+
+		/**
+		 * Whether the cart holds a subscription product.
+		 *
+		 * @return bool
+		 */
+		public static function cart_contains_subscription() {
+			return self::$contains;
+		}
+	}
+}
+
 class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	/**
 	 * Reset coupon/notice test state to deterministic defaults before each test.
@@ -591,6 +615,10 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		remove_all_filters( 'newspack_blocks_donate_billing_fields_keys' );
 		remove_all_filters( 'newspack_blocks_modal_checkout_quantity_field' );
 		remove_all_filters( 'newspack_blocks_modal_checkout_quantity' );
+		// skip_account_creation() adds this at priority 9999; drop it so it never leaks
+		// into a later test's checkout.
+		remove_all_filters( 'woocommerce_checkout_registration_required' );
+		\WC_Subscriptions_Cart::$contains = false;
 		unset(
 			$_POST['billing_email'],
 			$_POST['post_data'],
@@ -776,18 +804,40 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * It associates modal checkout with an existing user found in serialized post_data.
+	 * A logged-out checkout stays a guest order even when its billing email belongs
+	 * to an account.
 	 */
-	public function test_associate_existing_user_reads_serialized_post_data() {
-		$user_id = self::factory()->user->create(
+	public function test_associate_existing_user_does_not_adopt_account_for_logged_out_request() {
+		self::factory()->user->create(
 			[
 				'user_email' => 'repeat@example.com',
 			]
 		);
-
+		wp_set_current_user( 0 );
 		$this->set_serialized_post_data( 'billing_first_name=Repeat&billing_email=repeat%40example.com&modal_checkout=1' );
 
-		$this->assertSame( $user_id, \Newspack_Blocks\Modal_Checkout::associate_existing_user( 0 ) );
+		$this->assertSame( 0, \Newspack_Blocks\Modal_Checkout::associate_existing_user( 0 ) );
+	}
+
+	/**
+	 * A signed-in reader's order stays on their own account, whatever billing email
+	 * they enter.
+	 */
+	public function test_associate_existing_user_does_not_rebind_to_a_different_account() {
+		$signed_in = self::factory()->user->create(
+			[
+				'user_email' => 'signed-in@example.com',
+			]
+		);
+		self::factory()->user->create(
+			[
+				'user_email' => 'someone-else@example.com',
+			]
+		);
+		wp_set_current_user( $signed_in );
+		$this->set_serialized_post_data( 'billing_first_name=Other&billing_email=someone-else%40example.com&modal_checkout=1' );
+
+		$this->assertSame( $signed_in, \Newspack_Blocks\Modal_Checkout::associate_existing_user( $signed_in ) );
 	}
 
 	/**
@@ -2853,6 +2903,95 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$this->assertTrue( \Newspack_Blocks\Modal_Checkout::cart_needs_payment( true ) );
 		$this->assertArrayNotHasKey( 'woocommerce_checkout_update_totals', $_POST );
 		$this->assertFalse( has_action( 'shutdown', [ \Newspack_Blocks\Modal_Checkout::class, 'merge_concurrent_session_writes' ] ) );
+	}
+
+	/**
+	 * A logged-out reader whose cart holds a subscription has to register or sign in:
+	 * WooCommerce Subscriptions needs a customer on the order, so the purchase cannot
+	 * complete as a guest. This backstops the modal's own auth prompt for a request that
+	 * reaches checkout without it.
+	 */
+	public function test_skip_account_creation_requires_registration_for_logged_out_subscription() {
+		$_REQUEST['modal_checkout']       = '1';
+		\WC_Subscriptions_Cart::$contains = true;
+		wp_set_current_user( 0 );
+
+		\Newspack_Blocks\Modal_Checkout::skip_account_creation( [ 'createaccount' => 1 ] );
+
+		$this->assertTrue(
+			(bool) apply_filters( 'woocommerce_checkout_registration_required', false ),
+			'A logged-out subscription checkout must require registration.'
+		);
+	}
+
+	/**
+	 * The subscription gate is for logged-out readers only. A signed-in subscriber already
+	 * has a customer to bill against, so registration is not forced on them.
+	 */
+	public function test_skip_account_creation_does_not_require_registration_for_logged_in_subscriber() {
+		$subscriber_id                    = self::factory()->user->create( [ 'user_email' => 'subscriber@example.test' ] );
+		$_REQUEST['modal_checkout']       = '1';
+		\WC_Subscriptions_Cart::$contains = true;
+		wp_set_current_user( $subscriber_id );
+
+		// No billing_email: posting the subscriber's own existing address would let the
+		// generic existing-email branch skip registration too, masking whether the
+		// logged-out guard is what holds. Omitting it isolates the subscription gate.
+		\Newspack_Blocks\Modal_Checkout::skip_account_creation( [ 'createaccount' => 1 ] );
+
+		$this->assertFalse(
+			(bool) apply_filters( 'woocommerce_checkout_registration_required', false ),
+			'A signed-in subscriber must not be forced to register.'
+		);
+	}
+
+	/**
+	 * A one-time purchase on an email that already has an account still completes as a guest
+	 * order; only a subscription forces authentication. Nothing joins that order to the
+	 * account automatically.
+	 */
+	public function test_skip_account_creation_keeps_guest_checkout_for_non_subscription_existing_email() {
+		self::factory()->user->create( [ 'user_email' => 'returning@example.test' ] );
+		$_REQUEST['modal_checkout']       = '1';
+		\WC_Subscriptions_Cart::$contains = false;
+		wp_set_current_user( 0 );
+
+		$data = \Newspack_Blocks\Modal_Checkout::skip_account_creation(
+			[
+				'createaccount' => 1,
+				'billing_email' => 'returning@example.test',
+			]
+		);
+
+		$this->assertSame( 0, $data['createaccount'] );
+		$this->assertFalse(
+			(bool) apply_filters( 'woocommerce_checkout_registration_required', false ),
+			'A one-time existing-email checkout stays a guest order.'
+		);
+	}
+
+	/**
+	 * The subscription gate takes precedence over the guest-checkout path. A logged-out
+	 * reader buying a subscription whose email already has an account must still be required
+	 * to register, so the order never reaches WooCommerce Subscriptions without a customer.
+	 */
+	public function test_skip_account_creation_requires_registration_for_logged_out_subscription_with_existing_account() {
+		self::factory()->user->create( [ 'user_email' => 'returning@example.test' ] );
+		$_REQUEST['modal_checkout']       = '1';
+		\WC_Subscriptions_Cart::$contains = true;
+		wp_set_current_user( 0 );
+
+		\Newspack_Blocks\Modal_Checkout::skip_account_creation(
+			[
+				'createaccount' => 1,
+				'billing_email' => 'returning@example.test',
+			]
+		);
+
+		$this->assertTrue(
+			(bool) apply_filters( 'woocommerce_checkout_registration_required', false ),
+			'A logged-out subscription checkout must require registration even when the email already has an account.'
+		);
 	}
 
 	// Runs the handler to completion, which defines WOOCOMMERCE_CHECKOUT process-globally
