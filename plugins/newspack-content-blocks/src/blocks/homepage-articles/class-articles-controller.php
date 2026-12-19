@@ -234,6 +234,13 @@ class Articles_Controller extends \WP_REST_Controller {
 			wp_list_pluck( $this->get_attribute_schema(), 'default' )
 		);
 
+		// Clamp here rather than bounding the route args: an out-of-range arg is a 400, which
+		// would break Load More for saved blocks, and bounds in block.json reset saved blocks.
+		$attributes['postsToShow'] = Blocks::cap_posts_to_show( $attributes['postsToShow'] );
+		if ( is_array( $attributes['specificPosts'] ) ) {
+			$attributes['specificPosts'] = array_slice( $attributes['specificPosts'], 0, Blocks::MAX_POSTS_TO_SHOW );
+		}
+
 		$deduplicate = $request->get_param( 'deduplicate' ) ?? 1;
 		if ( ! $deduplicate ) {
 			$exclude_ids = [];
