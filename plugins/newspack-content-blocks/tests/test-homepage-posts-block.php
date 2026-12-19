@@ -1512,9 +1512,9 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	 * @group articles-posts-cap
 	 */
 	public function test_first_page_and_load_more_do_not_overlap_above_cap() {
-		$this->create_dated_posts( 160 );
-		$controller = new \Newspack_Content_Blocks\REST\Articles_Controller();
-		$attributes = wp_parse_args(
+		$newest_first = array_reverse( $this->create_dated_posts( 160 ) );
+		$controller   = new \Newspack_Content_Blocks\REST\Articles_Controller();
+		$attributes   = wp_parse_args(
 			[
 				'postsToShow' => 150,
 				'moreButton'  => true,
@@ -1526,14 +1526,13 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
 		preg_match_all( '/data-post-id="(\d+)"/', $html, $matches );
 		$first_page = array_map( 'intval', $matches[1] );
-		self::assertCount( 100, $first_page, 'The first page shows at most 100 posts.' );
+		self::assertSame( array_slice( $newest_first, 0, 100 ), $first_page, 'The first page shows the newest 100 posts.' );
 
 		self::assertSame( 1, preg_match( '/data-next="([^"]+)"/', $html, $next ), 'The block has a Load More URL.' );
 		wp_parse_str( (string) wp_parse_url( html_entity_decode( $next[1] ), PHP_URL_QUERY ), $next_params );
 		$data = self::articles_route_data( $next_params );
 
-		self::assertNotEmpty( $data['ids'], 'Load More returns the next posts.' );
-		self::assertSame( [], array_values( array_intersect( $first_page, $data['ids'] ) ), 'Load More repeats no post from the first page.' );
+		self::assertSame( array_slice( $newest_first, 100 ), array_map( 'intval', $data['ids'] ), 'Load More returns the next posts in order, repeating and skipping none.' );
 	}
 
 	/**

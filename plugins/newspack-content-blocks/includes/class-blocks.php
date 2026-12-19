@@ -523,8 +523,8 @@ class Blocks {
 	}
 
 	/**
-	 * Most posts a Content Loop block shows per page, on first render and through the
-	 * public articles route.
+	 * Largest postsToShow a Content Loop block uses, on first render and through the
+	 * public articles route. The route also limits a specific-posts list to this many.
 	 *
 	 * In its normal query mode the editor caps a block at 30 posts, but before 2025 it
 	 * allowed up to 100, so saved blocks can ask for that many. The first render, Load More

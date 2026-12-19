@@ -285,6 +285,23 @@ class HomepagePostsContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * A block saved above the posts cap counts as the capped size in the page math, as it renders.
+	 *
+	 * @group articles-posts-cap
+	 */
+	public function test_page_shares_use_the_capped_posts_to_show() {
+		$GLOBALS['_wp_current_template_content'] = self::contextual_block_markup( 150 ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$this->assertSame(
+			[
+				'first' => 100,
+				'later' => 100,
+			],
+			Newspack_Content_Blocks\Contextual_Query::get_page_shares()
+		);
+	}
+
+	/**
 	 * Sticky posts lead the ordered list once and never repeat on later pages.
 	 */
 	public function test_sticky_posts_come_first_and_page_with_the_rest() {
