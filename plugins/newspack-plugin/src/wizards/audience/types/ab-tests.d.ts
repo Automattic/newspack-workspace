@@ -33,6 +33,18 @@ type ABTestDuplicate = {
 };
 
 /**
+ * A published overlay that can show in place of a running overlay test for
+ * some readers. `segments` names the segments whose readers it can take, and
+ * is empty when it can take all of the test's readers.
+ */
+type ABTestCompetitor = {
+	id: number;
+	title: string;
+	edit_link?: string | null;
+	segments: string[];
+};
+
+/**
  * A test from the list route.
  */
 type ABTest = {
@@ -45,6 +57,7 @@ type ABTest = {
 	started_at?: string;
 	ended_at?: string;
 	duplicates?: ABTestDuplicate[];
+	competitors?: ABTestCompetitor[];
 	prompt_count?: number;
 	goal?: string;
 	goal_label?: string;
