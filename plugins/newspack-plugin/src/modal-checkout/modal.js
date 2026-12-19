@@ -577,12 +577,9 @@ domReady( () => {
 			// Generate cart asynchroneously.
 			const cartReq = generateCart( checkoutData );
 
-			// Update pending checkout URL, unless the reader closed sign-in before the cart was ready.
-			let checkoutDismissed = false;
+			// Update pending checkout URL.
 			cartReq.then( url => {
-				if ( ! checkoutDismissed ) {
-					window.newspackReaderActivation?.setPendingCheckout?.( url );
-				}
+				window.newspackReaderActivation?.setPendingCheckout?.( url );
 			} );
 			// Initialize auth flow if reader is not authenticated.
 			window.newspackReaderActivation.openAuthModal( {
@@ -615,9 +612,6 @@ domReady( () => {
 					// Analytics: Track a dismissal event (modal has been manually closed without completing the checkout).
 					manageDismissed( checkoutData );
 					inCheckoutIntent = false;
-					// Forget the abandoned checkout, so a later sign-in elsewhere doesn't resume it.
-					checkoutDismissed = true;
-					window.newspackReaderActivation?.setPendingCheckout?.();
 					document.getElementById( 'newspack_modal_checkout' ).removeAttribute( 'data-checkout' );
 				},
 				skipSuccess: true,

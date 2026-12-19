@@ -179,8 +179,9 @@ describe( 'subscription tiers form checkout', () => {
 		submit();
 		const checkoutUrl = ras.setPendingCheckout.mock.calls[ 0 ][ 0 ];
 		expect( new URL( checkoutUrl ).searchParams.get( 'product_id' ) ).toBe( '311' );
+		// A reader who asks for a sign-in link closes the dialog to go read it, so closing keeps the checkout.
 		ras.openAuthModal.mock.calls[ 0 ][ 0 ].onDismiss();
-		expect( ras.setPendingCheckout ).toHaveBeenLastCalledWith();
+		expect( ras.setPendingCheckout ).toHaveBeenCalledTimes( 1 );
 	} );
 
 	it( 'opens checkout straight away for a signed-in reader', () => {

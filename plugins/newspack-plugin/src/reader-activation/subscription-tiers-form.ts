@@ -256,7 +256,6 @@ export default function init() {
 						skipVerification: true,
 						onSuccess: openCheckout,
 						onDismiss: () => {
-							ras.setPendingCheckout?.();
 							modal?.setAttribute( 'data-state', 'open' );
 						},
 					} );
