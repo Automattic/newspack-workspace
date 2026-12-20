@@ -6,6 +6,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 /**
  * Internal dependencies
  */
+import { blockIcon } from './icon';
 import { ChangeLayoutControl, LayoutPlaceholder } from './layout-picker';
 
 const mockDispatch = { replaceInnerBlocks: jest.fn(), updateBlockAttributes: jest.fn() };
@@ -30,6 +31,7 @@ jest.mock( '@wordpress/data', () => ( {
 
 jest.mock( '@wordpress/block-editor', () => ( {
 	store: 'core/block-editor',
+	BlockIcon: ( { icon } ) => <i data-testid="block-icon" data-foreground={ icon.foreground } />,
 	BlockControls: ( { children } ) => <div data-testid="toolbar">{ children }</div>,
 	__experimentalBlockPatternsList: ( { blockPatterns, onClickPattern } ) =>
 		blockPatterns.map( pattern => (
@@ -45,11 +47,14 @@ jest.mock( '@wordpress/block-editor', () => ( {
 		) ),
 } ) );
 
+jest.mock( 'newspack-colors', () => ( { __esModule: true, default: { 'primary-400': '#3366ff' } } ) );
+
 jest.mock( '@wordpress/components', () => ( {
 	Button: ( { children, onClick } ) => <button onClick={ onClick }>{ children }</button>,
 	ToolbarButton: ( { children, onClick } ) => <button onClick={ onClick }>{ children }</button>,
-	Placeholder: ( { label, instructions, children } ) => (
+	Placeholder: ( { icon, label, instructions, children } ) => (
 		<div>
+			{ icon }
 			<p>{ label }</p>
 			<p>{ instructions }</p>
 			{ children }
@@ -95,6 +100,12 @@ describe( 'Content Loop v2 layout picker', () => {
 
 		expect( screen.getByText( 'Choose Layout' ) ).toBeTruthy();
 		expect( screen.getByText( 'Start Blank' ) ).toBeTruthy();
+	} );
+
+	it( "shows the block's own icon", () => {
+		render( <LayoutPlaceholder clientId="loop" attributes={ {} } /> );
+
+		expect( screen.getByTestId( 'block-icon' ).getAttribute( 'data-foreground' ) ).toBe( blockIcon.foreground );
 	} );
 
 	it( "fills the loop with the chosen pattern's blocks and its number of posts", () => {

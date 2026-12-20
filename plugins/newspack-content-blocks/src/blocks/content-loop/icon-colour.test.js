@@ -32,5 +32,6 @@ describe( 'content-loop parent block icon', () => {
 		const { settings } = require( '../content-loop' );
 
 		expect( settings.icon.src ).toBe( pages );
+		expect( settings.icon ).toBe( require( './icon' ).blockIcon );
 	} );
 } );
