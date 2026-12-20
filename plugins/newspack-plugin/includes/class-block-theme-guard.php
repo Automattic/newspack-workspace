@@ -148,7 +148,7 @@ class Block_Theme_Guard {
 	 * @return mixed
 	 */
 	public static function hold_back_customizer_switch( $value, $old_value ) {
-		return empty( get_option( 'theme_switched' ) ) ? $old_value : $value;
+		return self::is_active() && empty( get_option( 'theme_switched' ) ) ? $old_value : $value;
 	}
 
 	/**
@@ -227,12 +227,13 @@ class Block_Theme_Guard {
 	/**
 	 * Turn back a Customizer preview of Newspack Theme, whose Activate button would switch to it.
 	 *
-	 * Core reads `theme` from GET and `customize_theme` from GET or POST.
+	 * Mirrors how core resolves the theme: GET and POST are merged with POST winning, and `theme` is read before `customize_theme`.
 	 */
 	public static function refuse_customize_request() {
 		// phpcs:disable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		$theme = $_GET['theme'] ?? $_GET['customize_theme'] ?? $_POST['customize_theme'] ?? null;
-		// phpcs:enable WordPress.Security.NonceVerification
+		$input = array_merge( $_GET, $_POST );
+		// phpcs:enable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$theme = $input['theme'] ?? $input['customize_theme'] ?? null;
 		if ( ! is_string( $theme ) ) {
 			return;
 		}

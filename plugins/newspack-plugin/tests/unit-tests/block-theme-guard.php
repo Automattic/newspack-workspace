@@ -189,7 +189,7 @@ class Newspack_Test_Block_Theme_Guard extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A refusal does not run autoload restoration for a switch that was never refused.
+	 * An allowed switch leaves core's autoload values alone.
 	 */
 	public function test_allowed_switch_does_not_touch_autoload() {
 		$this->set_active( 'newspack-block-theme', 'newspack-block-theme' );
