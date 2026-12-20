@@ -53,7 +53,7 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 	 * Make v2 available, as Newspack Block Theme does.
 	 */
 	private static function enable_v2() {
-		add_filter( 'newspack_content_loop_v2_enabled', '__return_true' );
+		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_true' );
 	}
 
 	/**
@@ -596,9 +596,6 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 	/**
 	 * The editor's posts carry the sponsor byline whether or not v2 is
 	 * available, so a saved v2 block previews it on any theme.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
 	 */
 	public function test_editor_posts_endpoint_carries_sponsor_byline() {
 		$sponsor_byline = self::editor_posts_entry()['newspack_sponsor_byline'];

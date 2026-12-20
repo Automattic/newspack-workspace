@@ -3,7 +3,7 @@
  */
 import { __ } from '@wordpress/i18n';
 import { useState } from '@wordpress/element';
-import { useDispatch } from '@wordpress/data';
+import { useDispatch, useSelect } from '@wordpress/data';
 import { store as blockEditorStore } from '@wordpress/block-editor';
 // eslint-disable-next-line @wordpress/no-unsafe-wp-apis
 import { Button, PanelBody, __experimentalConfirmDialog as ConfirmDialog } from '@wordpress/components';
@@ -11,7 +11,8 @@ import { Button, PanelBody, __experimentalConfirmDialog as ConfirmDialog } from 
 /**
  * Internal dependencies
  */
-import { transformFromV1, type V1Attributes } from '../content-loop/transform-from-v1';
+import { PARENT_BLOCK } from '../content-loop/layout';
+import { canConvertFromV1, transformFromV1, type V1Attributes } from '../content-loop/transform-from-v1';
 
 type ConvertToV2PanelProps = {
 	clientId: string;
@@ -24,6 +25,21 @@ type ConvertToV2PanelProps = {
 const ConvertToV2Panel = ( { clientId, attributes }: ConvertToV2PanelProps ) => {
 	const [ isConfirming, setIsConfirming ] = useState( false );
 	const { replaceBlocks } = useDispatch( blockEditorStore );
+	const canConvert = useSelect(
+		select => {
+			const { canRemoveBlock, canInsertBlockType, getBlockRootClientId } = select( blockEditorStore ) as unknown as {
+				canRemoveBlock: ( id: string ) => boolean;
+				canInsertBlockType: ( name: string, rootClientId?: string | null ) => boolean;
+				getBlockRootClientId: ( id: string ) => string | null;
+			};
+			return canRemoveBlock( clientId ) && canInsertBlockType( PARENT_BLOCK, getBlockRootClientId( clientId ) );
+		},
+		[ clientId ]
+	);
+
+	if ( ! canConvert || ! canConvertFromV1( attributes ) ) {
+		return null;
+	}
 
 	return (
 		<PanelBody>
@@ -43,7 +59,10 @@ const ConvertToV2Panel = ( { clientId, attributes }: ConvertToV2PanelProps ) => 
 				confirmButtonText={ __( 'Convert', 'newspack-content-blocks' ) }
 				cancelButtonText={ __( 'Cancel', 'newspack-content-blocks' ) }
 				onCancel={ () => setIsConfirming( false ) }
-				onConfirm={ () => replaceBlocks( clientId, transformFromV1( attributes ) ) }
+				onConfirm={ () => {
+					setIsConfirming( false );
+					replaceBlocks( clientId, transformFromV1( attributes ) );
+				} }
 			>
 				{ __(
 					'This list keeps showing the same posts. Its look is rebuilt from blocks, so it may differ a little. Check it before you save, or undo to bring this block back.',

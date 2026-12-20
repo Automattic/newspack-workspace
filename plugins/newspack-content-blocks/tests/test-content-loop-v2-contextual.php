@@ -24,7 +24,7 @@ class ContentLoopV2ContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 
 	public function set_up() { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
 		parent::set_up();
-		add_filter( 'newspack_content_loop_v2_enabled', '__return_true' );
+		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_true' );
 		$this->set_permalink_structure( '/%postname%/' );
 		$GLOBALS['coauthors_plus'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		self::reset_state();

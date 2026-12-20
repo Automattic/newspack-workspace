@@ -1,7 +1,13 @@
 /**
+ * External dependencies
+ */
+import fs from 'fs';
+import path from 'path';
+
+/**
  * Internal dependencies
  */
-import { QUERY_ATTRIBUTES, getV2BlockFromV1, transformFromV1 } from './transform-from-v1';
+import { QUERY_ATTRIBUTES, canConvertFromV1, getV2BlockFromV1, transformFromV1 } from './transform-from-v1';
 
 jest.mock( '@wordpress/blocks', () => ( {
 	getBlockType: name => ( name === 'newspack-block-theme/article-subtitle' ? undefined : { name } ),
@@ -55,7 +61,17 @@ const find = ( result, blockName ) => flatten( result.innerBlocks ).filter( ( [ 
 
 const names = result => flatten( getItem( result )[ 2 ] ).map( ( [ name ] ) => name );
 
+const blockAttributes = dir => Object.keys( JSON.parse( fs.readFileSync( path.join( __dirname, '..', dir, 'block.json' ), 'utf8' ) ).attributes );
+
 describe( 'Content Loop v1 to v2 conversion', () => {
+	it( 'copies exactly the v2 query attributes, all of which v1 has', () => {
+		const v2 = blockAttributes( 'content-loop' ).filter( key => key !== 'loopId' );
+		const v1 = blockAttributes( 'homepage-articles' );
+
+		expect( [ ...QUERY_ATTRIBUTES ].sort() ).toEqual( v2.sort() );
+		QUERY_ATTRIBUTES.forEach( key => expect( v1 ).toContain( key ) );
+	} );
+
 	it( 'carries every query attribute over by name', () => {
 		const query = {
 			postType: [ 'post', 'page' ],
@@ -159,11 +175,9 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 		expect( find( convert( { showCredit: true } ), 'newspack/featured-image-caption' ) ).toHaveLength( 1 );
 	} );
 
-	it( 'drops the excerpt and read more link when v1 shows full content', () => {
-		const result = convert( { showFullContent: true, showReadMore: true } );
-
-		expect( find( result, 'core/post-excerpt' ) ).toHaveLength( 0 );
-		expect( find( result, 'core/read-more' ) ).toHaveLength( 0 );
+	it( 'does not offer a conversion that would drop the full content', () => {
+		expect( canConvertFromV1( { ...V1_DEFAULTS, showFullContent: true } ) ).toBe( false );
+		expect( canConvertFromV1( V1_DEFAULTS ) ).toBe( true );
 	} );
 
 	it( 'maps the image shape to an aspect ratio', () => {
@@ -248,6 +262,36 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 	it( 'shows the subtitle only where the theme has the subtitle block', () => {
 		expect( find( convert( { showSubtitle: true } ), 'newspack-block-theme/article-subtitle' ) ).toHaveLength( 1 );
 		expect( find( getV2BlockFromV1( { ...V1_DEFAULTS, showSubtitle: true } ), 'newspack-block-theme/article-subtitle' ) ).toHaveLength( 0 );
+	} );
+
+	it( 'colours meta, date, byline, labels and caption like the text colour', () => {
+		const result = convert( { textColor: 'primary', showCategory: true, showCaption: true, showReadMore: true } );
+		const inherits = entry => entry[ 1 ].style.elements.link.color.text === 'inherit';
+
+		expect( find( result, 'core/post-date' ).every( entry => entry[ 1 ].style.color.text === 'inherit' ) ).toBe( true );
+		[
+			'newspack/byline',
+			'newspack/featured-image-caption',
+			'newspack-blocks/content-loop-category',
+			'core/post-title',
+			'core/read-more',
+		].forEach( name => expect( inherits( find( result, name )[ 0 ] ) ).toBe( true ) );
+		expect( find( convert( { showCaption: true } ), 'newspack/byline' )[ 0 ][ 1 ] ).toEqual( {} );
+	} );
+
+	it( 'aligns the read more link and the subtitle', () => {
+		const result = getV2BlockFromV1( { ...V1_DEFAULTS, textAlign: 'right', showReadMore: true, showSubtitle: true } );
+
+		expect( find( result, 'core/read-more' )[ 0 ][ 1 ].style.typography.textAlign ).toBe( 'right' );
+	} );
+
+	it( 'carries the block name and lock to the parent', () => {
+		const metadata = { name: 'Top stories' };
+		const lock = { move: true };
+		const { attributes } = convert( { metadata, lock } );
+
+		expect( attributes ).toMatchObject( { metadata, lock } );
+		expect( convert().attributes ).not.toHaveProperty( 'metadata' );
 	} );
 
 	it( 'creates a v2 parent holding the item template', () => {

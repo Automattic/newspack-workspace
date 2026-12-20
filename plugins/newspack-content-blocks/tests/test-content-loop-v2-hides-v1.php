@@ -31,6 +31,8 @@ class ContentLoopV2HidesV1Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			}
 		}
 		remove_filter( 'template', [ __CLASS__, 'newspack_block_theme' ] );
+		remove_all_filters( 'newspack_content_blocks_content_loop_v2_available' );
+		self::reregister_v1();
 		parent::tear_down();
 	}
 
@@ -109,7 +111,7 @@ class ContentLoopV2HidesV1Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	 * the inserter, on Newspack Block Theme too.
 	 */
 	public function test_homepage_patterns_insertable_when_v2_turned_off() {
-		add_filter( 'newspack_content_loop_v2_enabled', '__return_false' );
+		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_false' );
 		self::register_patterns();
 		$registry = WP_Block_Patterns_Registry::get_instance();
 		foreach ( self::homepage_pattern_names() as $name ) {

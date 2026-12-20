@@ -35,7 +35,7 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	 * Make v2 available, as Newspack Block Theme does.
 	 */
 	private static function enable_v2() {
-		add_filter( 'newspack_content_loop_v2_enabled', '__return_true' );
+		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_true' );
 	}
 
 	/**
@@ -166,12 +166,12 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 				return 'newspack-block-theme';
 			}
 		);
-		add_filter( 'newspack_content_loop_v2_enabled', '__return_false' );
+		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_false' );
 		$this->assertFalse( Content_Loop::is_available() );
 
 		remove_all_filters( 'template' );
-		remove_all_filters( 'newspack_content_loop_v2_enabled' );
-		add_filter( 'newspack_content_loop_v2_enabled', '__return_true' );
+		remove_all_filters( 'newspack_content_blocks_content_loop_v2_available' );
+		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_true' );
 		$this->assertTrue( Content_Loop::is_available() );
 	}
 
@@ -203,7 +203,7 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	 * @preserveGlobalState disabled
 	 */
 	public function test_pattern_category_label() {
-		add_filter( 'newspack_content_loop_v2_enabled', '__return_true' );
+		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_true' );
 		Content_Loop::register_patterns();
 		$category = WP_Block_Pattern_Categories_Registry::get_instance()->get_registered( Content_Loop::PATTERN_CATEGORY );
 		$this->assertSame( 'Content Loop', $category['label'] );
@@ -258,7 +258,7 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	 * @preserveGlobalState disabled
 	 */
 	public function test_blocks_insertable_when_available() {
-		add_filter( 'newspack_content_loop_v2_enabled', '__return_true' );
+		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_true' );
 		unregister_block_type( Content_Loop::PARENT_BLOCK );
 		unregister_block_type( Content_Loop::ITEM_BLOCK );
 		Content_Loop::register_blocks();

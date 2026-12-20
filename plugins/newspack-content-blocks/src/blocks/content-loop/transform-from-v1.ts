@@ -9,13 +9,15 @@ import { createBlock, createBlocksFromInnerBlocksTemplate } from '@wordpress/blo
 import { ITEM_BLOCK, PARENT_BLOCK } from './layout';
 import { filterTemplate, postDate, stack, type ItemTemplate, type ItemTemplateEntry } from '../content-loop-item/variations';
 
+type Attributes = Record< string, unknown >;
+
 export type V1Attributes = Partial< HomepageArticlesAttributes > & {
 	align?: string;
 	textColor?: string;
 	customTextColor?: string;
+	metadata?: Attributes;
+	lock?: Attributes;
 };
-
-type Attributes = Record< string, unknown >;
 
 export const QUERY_ATTRIBUTES = [
 	'postType',
@@ -81,6 +83,16 @@ const withStyle = ( attributes: Attributes, style: Attributes ): Attributes => {
 	return { ...attributes, style: merged };
 };
 
+const INHERIT_TEXT_COLOR = { color: { text: 'inherit' }, ...INHERIT_LINK_COLOR };
+
+/**
+ * Whether a v1 block converts without losing content. v2 has no block for the
+ * full post content.
+ *
+ * @param attributes v1 block attributes.
+ */
+export const canConvertFromV1 = ( attributes: V1Attributes ): boolean => ! attributes.showFullContent;
+
 const getClassNames = ( className = '' ): { borders: boolean; rest: string } => {
 	const names = className.split( /\s+/ ).filter( Boolean );
 	return {
@@ -93,10 +105,12 @@ const getClassNames = ( className = '' ): { borders: boolean; rest: string } => 
  * The text of one item, top to bottom, as v1 prints it.
  */
 const getTextBlocks = ( attributes: V1Attributes, overImage: boolean ): ItemTemplate => {
+	const tinted = Boolean( attributes.textColor || attributes.customTextColor );
+	const inherits = overImage || tinted;
 	const textAlign = attributes.textAlign && JUSTIFY[ attributes.textAlign ] ? attributes.textAlign : '';
 	const align = ( entryAttributes: Attributes ): Attributes =>
 		textAlign ? withStyle( entryAttributes, { typography: { textAlign } } ) : entryAttributes;
-	const onImage = ( entryAttributes: Attributes ): Attributes => ( overImage ? withStyle( entryAttributes, INHERIT_LINK_COLOR ) : entryAttributes );
+	const onImage = ( entryAttributes: Attributes ): Attributes => ( inherits ? withStyle( entryAttributes, INHERIT_LINK_COLOR ) : entryAttributes );
 	const typeScale = attributes.typeScale ?? 4;
 	const showFullContent = Boolean( attributes.showFullContent );
 	const textSize = typeScale <= 4 ? { fontSize: 'small' } : {};
@@ -119,22 +133,22 @@ const getTextBlocks = ( attributes: V1Attributes, overImage: boolean ): ItemTemp
 		),
 	] );
 	if ( attributes.showSubtitle ) {
-		blocks.push( [ 'newspack-block-theme/article-subtitle', {} ] );
+		blocks.push( [ 'newspack-block-theme/article-subtitle', align( {} ) ] );
 	}
 	if ( ( attributes.showExcerpt ?? true ) && ! showFullContent ) {
 		blocks.push( [ 'core/post-excerpt', align( { excerptLength: attributes.excerptLength ?? 55, ...textSize } ) ] );
 	}
 	if ( attributes.showReadMore && ! showFullContent ) {
-		blocks.push( [ 'core/read-more', onImage( { content: attributes.readMoreLabel || '', ...textSize } ) ] );
+		blocks.push( [ 'core/read-more', onImage( align( { content: attributes.readMoreLabel || '', ...textSize } ) ) ] );
 	}
 
 	const showAuthor = attributes.showAuthor ?? true;
 	const byline: ItemTemplate = [
 		[ 'newspack-blocks/content-loop-sponsor-byline' ],
-		...( showAuthor ? [ [ 'newspack/byline' ] as ItemTemplateEntry ] : [] ),
+		...( showAuthor ? [ [ 'newspack/byline', tinted ? { style: INHERIT_TEXT_COLOR } : {} ] as ItemTemplateEntry ] : [] ),
 	];
 	if ( attributes.showDate ?? true ) {
-		byline.push( postDate( overImage ? { style: { color: { text: 'inherit' }, ...INHERIT_LINK_COLOR } } : {} ) );
+		byline.push( postDate( inherits ? { style: INHERIT_TEXT_COLOR } : {} ) );
 	}
 	const justifyContent = textAlign ? JUSTIFY[ textAlign ] : undefined;
 	const metaSize = typeScale <= 3 ? 'x-small' : 'small';
@@ -166,12 +180,15 @@ const getTextBlocks = ( attributes: V1Attributes, overImage: boolean ): ItemTemp
 };
 
 const getImageBlocks = ( attributes: V1Attributes ): ItemTemplate => {
+	const tinted = Boolean( attributes.textColor || attributes.customTextColor );
 	const shape = attributes.imageShape ?? 'landscape';
 	const image: ItemTemplateEntry = [
 		'core/post-featured-image',
 		{ isLink: true, ...( ASPECT_RATIOS[ shape ] ? { aspectRatio: ASPECT_RATIOS[ shape ] } : {} ) },
 	];
-	return attributes.showCaption || attributes.showCredit ? [ image, [ 'newspack/featured-image-caption' ] ] : [ image ];
+	return attributes.showCaption || attributes.showCredit
+		? [ image, [ 'newspack/featured-image-caption', tinted ? { style: INHERIT_TEXT_COLOR } : {} ] ]
+		: [ image ];
 };
 
 /**
@@ -252,6 +269,12 @@ export const getParentAttributesFromV1 = ( attributes: V1Attributes ): Attribute
 	const { rest } = getClassNames( attributes.className );
 	if ( rest ) {
 		parentAttributes.className = rest;
+	}
+	if ( attributes.metadata ) {
+		parentAttributes.metadata = attributes.metadata;
+	}
+	if ( attributes.lock ) {
+		parentAttributes.lock = attributes.lock;
 	}
 	if ( attributes.textColor ) {
 		parentAttributes.textColor = attributes.textColor;

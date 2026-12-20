@@ -170,11 +170,12 @@ final class Content_Loop {
 	public static function is_available(): bool {
 		/**
 		 * Filters whether the site offers Content Loop v2 in the inserter, with
-		 * its patterns, in place of the Content Loop v1 block.
+		 * its patterns, in place of the Content Loop v1 block. It also selects
+		 * the cache strategy. Saved v2 blocks render either way.
 		 *
 		 * @param bool $available Whether the active theme is Newspack Block Theme or a child of it.
 		 */
-		return (bool) apply_filters( 'newspack_content_loop_v2_enabled', 'newspack-block-theme' === get_template() );
+		return (bool) apply_filters( 'newspack_content_blocks_content_loop_v2_available', 'newspack-block-theme' === get_template() );
 	}
 
 	/**

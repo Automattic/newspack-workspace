@@ -2,7 +2,9 @@ jest.mock( '@wordpress/blocks', () => ( { registerBlockType: jest.fn(), createBl
 jest.mock( '.', () => ( { name: 'homepage-articles', settings: { title: 'Content Loop', supports: { html: false, align: [ 'wide', 'full' ] } } } ) );
 jest.mock( './store', () => ( { QUERY_BLOCK_NAMES: [], registerQueryStore: jest.fn() } ) );
 jest.mock( './standalone-pagination', () => ( {} ) );
-jest.mock( '@wordpress/i18n', () => ( { __: text => text } ) );
+jest.mock( 'newspack-colors', () => ( {} ) );
+jest.mock( './edit', () => () => null );
+jest.mock( '@wordpress/i18n', () => ( { __: text => text, _x: text => text } ) );
 
 const loadEditor = isEnabled => {
 	window.newspack_content_blocks_data = { content_loop_v2: isEnabled };
@@ -44,5 +46,32 @@ describe( 'Content Loop v1 editor registration', () => {
 		const [ , settings ] = loadEditor( false );
 
 		expect( settings.title ).toBe( 'Content Loop' );
+	} );
+} );
+
+describe( 'Content Loop v1 transform to v2', () => {
+	const loadTransform = isAvailable => {
+		window.newspack_content_blocks_data = { content_loop_v2: isAvailable };
+		let settings;
+		jest.isolateModules( () => {
+			settings = jest.requireActual( '.' ).settings;
+		} );
+		return settings.transforms.to.find( ( { blocks } ) => blocks.includes( 'newspack-blocks/content-loop' ) );
+	};
+
+	afterEach( () => {
+		delete window.newspack_content_blocks_data;
+	} );
+
+	it( 'is offered when v2 is available', () => {
+		expect( loadTransform( true ).isMatch( {} ) ).toBe( true );
+	} );
+
+	it( 'is not offered when v2 is not available', () => {
+		expect( loadTransform( false ).isMatch( {} ) ).toBe( false );
+	} );
+
+	it( 'is not offered for a block that shows the full content', () => {
+		expect( loadTransform( true ).isMatch( { showFullContent: true } ) ).toBe( false );
 	} );
 } );

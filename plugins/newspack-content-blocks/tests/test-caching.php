@@ -201,7 +201,7 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	 * Make v2 available, as Newspack Block Theme does.
 	 */
 	private static function enable_v2() {
-		add_filter( 'newspack_content_loop_v2_enabled', '__return_true' );
+		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_true' );
 	}
 
 	/**
