@@ -180,9 +180,9 @@ class Patterns {
 	}
 
 	/**
-	 * Registers block patterns and categories. Where Content Loop v2 is available, the
-	 * Homepage Posts patterns are hidden from the inserter but stay registered,
-	 * because templates can reference them.
+	 * Registers block patterns and categories, on admin requests only (see init()).
+	 * Where Content Loop v2 is available, the Homepage Posts patterns are
+	 * registered hidden from the inserter, so v2 is offered in their place.
 	 */
 	public static function register_block_patterns_and_categories() {
 		if ( function_exists( 'register_block_pattern' ) && self::should_register_patterns() ) {
