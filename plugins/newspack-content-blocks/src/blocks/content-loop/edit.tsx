@@ -21,6 +21,7 @@ import { LoopPostsContext } from './context';
 import { ChangeLayoutControl, LayoutPlaceholder } from './layout-picker';
 import { hasItemLayout, PARENT_BLOCK } from './layout';
 import { createLoopId, needsNewLoopId } from './loop-id';
+import { getSamplePosts } from './preview/sample-posts';
 
 type ContentLoopAttributes = HomepageArticlesAttributes & { loopId?: string };
 
@@ -32,6 +33,7 @@ type EditProps = {
 
 const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 	const selected = useSelect( ( select: any ) => postsBlockSelector( select, { clientId, attributes } ), [ clientId, attributes ] );
+	const isPreview = useSelect( ( select: any ) => Boolean( select( blockEditorStore ).getSettings().isPreviewMode ), [] );
 	const { reflow } = useDispatch( STORE_NAMESPACE ) as { reflow: () => void };
 	const { isArchiveContext, isTemplateContext } = useSelect(
 		( select: any ) => getContextualEditorSupport( select( 'core/editor' )?.getCurrentPostType?.() ),
@@ -41,7 +43,7 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 	const previous = useRef< ( { attributes: HomepageArticlesAttributes } & typeof selected ) | null >( null );
 	useEffect( () => {
 		const current = { attributes, ...selected };
-		if ( ! selected.isEditorBlock ) {
+		if ( isPreview || ! selected.isEditorBlock ) {
 			return;
 		}
 		if ( ! previous.current || shouldReflow( previous.current as any, current as any ) ) {
@@ -49,7 +51,14 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 		}
 		previous.current = current;
 	} );
-	useEffect( () => () => reflow(), [] );
+	useEffect(
+		() => () => {
+			if ( ! isPreview ) {
+				reflow();
+			}
+		},
+		[]
+	);
 
 	const earlierLoopIds = useSelect(
 		( select: any ) => {
@@ -70,18 +79,36 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 		}
 	}, [ attributes.loopId, earlierLoopIds ] );
 
+	const isEditorBlock = selected.isEditorBlock && ! isPreview;
 	const previewPosts = useSelect(
 		( select: any ) =>
-			selected.isEditorBlock
+			isEditorBlock || isPreview
 				? null
 				: select( coreStore ).getEntityRecords( 'postType', 'post', { per_page: attributes.postsToShow, status: 'publish' } ),
-		[ selected.isEditorBlock, attributes.postsToShow ]
+		[ isEditorBlock, isPreview, attributes.postsToShow ]
 	);
-	const { error } = selected;
-	const latestPosts = selected.isEditorBlock ? selected.latestPosts : previewPosts;
+	const sampleOffset = useSelect(
+		( select: any ) => {
+			if ( ! isPreview ) {
+				return 0;
+			}
+			const store = select( blockEditorStore );
+			const clientIds: string[] = store.getBlocksByName?.( PARENT_BLOCK ) ?? [];
+			return clientIds
+				.slice( 0, Math.max( 0, clientIds.indexOf( clientId ) ) )
+				.reduce( ( total, id ) => total + ( store.getBlockAttributes( id )?.postsToShow ?? 0 ), 0 );
+		},
+		[ isPreview, clientId ]
+	);
+	const samplePosts = useMemo(
+		() => ( isPreview ? getSamplePosts( attributes.postsToShow, sampleOffset ) : null ),
+		[ isPreview, attributes.postsToShow, sampleOffset ]
+	);
+	const error = isPreview ? undefined : selected.error;
+	const latestPosts = samplePosts ?? ( isEditorBlock ? selected.latestPosts : previewPosts );
 	const loopPosts = useMemo(
-		() => ( latestPosts || [] ).map( ( post: any ) => ( { id: post.id, type: post.post_type || post.type || 'post', post } ) ),
-		[ latestPosts ]
+		() => samplePosts ?? ( latestPosts || [] ).map( ( post: any ) => ( { id: post.id, type: post.post_type || post.type || 'post', post } ) ),
+		[ samplePosts, latestPosts ]
 	);
 
 	const innerBlocksProps = useInnerBlocksProps( { 'data-posts': '' } );
