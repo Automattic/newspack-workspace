@@ -268,26 +268,30 @@ export const postsBlockSelector = (
 	const { getBlocks } = select( 'core/block-editor' );
 	const { getEditedPostAttribute } = select( 'core/editor' );
 
-	const editorBlocks = getEditedPostAttribute( 'blocks' ) || [];
-	const allEditorBlocks = [];
-
-	for ( const block of editorBlocks ) {
-		// Get pattern blocks as well.
-		if ( block.name === 'core/block' ) {
-			allEditorBlocks.push( ...getBlocks( block.clientId ) );
-		} else {
-			allEditorBlocks.push( block );
-		}
-	}
-
-	const editorBlocksIds = getEditorBlocksIds( allEditorBlocks );
 	const blocks = getBlocks();
 	const isWidgetEditor = blocks.some( block => block.name === 'core/widget-area' );
 
-	// Block previews render in a registry of their own. Within the page's own registry, the edited post's
-	// blocks can be clones with new clientIds, as when the template is shown.
+	// The posts store collects queries through the global block-editor selector, so only blocks in the page's own
+	// registry ever get posts. Template-locked rendering clones blocks with new clientIds, so a clientId test is not enough.
 	const isInPageEditor = Object.is( select( 'core/block-editor' ), selectFromPage( 'core/block-editor' ) );
-	const isEditorBlock = isInPageEditor || editorBlocksIds.length === 0 || editorBlocksIds.indexOf( clientId ) >= 0 || isWidgetEditor;
+
+	let isEditorBlock = true;
+	if ( ! isInPageEditor ) {
+		const editorBlocks = getEditedPostAttribute( 'blocks' ) || [];
+		const allEditorBlocks = [];
+
+		for ( const block of editorBlocks ) {
+			// Get pattern blocks as well.
+			if ( block.name === 'core/block' ) {
+				allEditorBlocks.push( ...getBlocks( block.clientId ) );
+			} else {
+				allEditorBlocks.push( block );
+			}
+		}
+
+		const editorBlocksIds = getEditorBlocksIds( allEditorBlocks );
+		isEditorBlock = editorBlocksIds.length === 0 || editorBlocksIds.indexOf( clientId ) >= 0 || isWidgetEditor;
+	}
 
 	const { getPosts, getError, isUIDisabled } = select( STORE_NAMESPACE );
 	const props = {
