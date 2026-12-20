@@ -354,6 +354,7 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	private static function v2_block( $attrs = [], $item_inner = '<!-- wp:post-title /-->' ) {
 		return '<!-- wp:newspack-blocks/content-loop ' . wp_json_encode( array_merge( [ 'postsToShow' => 2 ], $attrs ) ) . ' -->'
 			. '<!-- wp:newspack-blocks/content-loop-item -->' . $item_inner . '<!-- /wp:newspack-blocks/content-loop-item -->'
+			. ( empty( $attrs['moreButton'] ) ? '' : WP_UnitTestCase_Blocks::LOAD_MORE_MARKUP )
 			. '<!-- /wp:newspack-blocks/content-loop -->';
 	}
 

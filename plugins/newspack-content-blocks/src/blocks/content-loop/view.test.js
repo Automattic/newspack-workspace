@@ -14,7 +14,9 @@ const v1Block = ids =>
 const v2Block = ( ids, next = 'https://example.test/wp-json/newspack-content-blocks/v1/content-loop?loop_id=zz' ) =>
 	`<div class="alignwide wp-block-newspack-blocks-content-loop has-more-button"><div data-posts data-current-post-id="0"><div class="wp-block-newspack-blocks-content-loop-item is-layout-grid">${ ids
 		.map( id => `<article data-post-id="${ id }" class="newspack-content-loop__item"></article>` )
-		.join( '' ) }</div></div><button type="button" data-next="${ next }"><span class="label">More</span></button><p class="error"></p></div>`;
+		.join(
+			''
+		) }</div></div><div class="wp-block-newspack-blocks-content-loop-load-more"><div class="wp-block-buttons"><div class="wp-block-button"><button type="button" class="wp-block-button__link wp-element-button" data-next="${ next }"><span class="label">More</span><span class="loading"></span></button></div></div><p class="error"></p></div></div>`;
 
 const flush = () => new Promise( resolve => setTimeout( resolve, 0 ) );
 

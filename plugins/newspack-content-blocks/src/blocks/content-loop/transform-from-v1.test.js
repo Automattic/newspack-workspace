@@ -93,7 +93,6 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 			includedPostStatuses: [ 'publish', 'future' ],
 			deduplicate: false,
 			moreButton: true,
-			moreButtonText: 'More stories',
 			infiniteScroll: true,
 		};
 		expect( Object.keys( query ).sort() ).toEqual( [ ...QUERY_ATTRIBUTES ].sort() );
@@ -363,5 +362,28 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 		expect( block.attributes.categories ).toEqual( [ 4 ] );
 		expect( block.innerBlocks.map( ( { name } ) => name ) ).toEqual( [ 'newspack-blocks/content-loop-item' ] );
 		expect( block.innerBlocks[ 0 ].innerBlocks[ 0 ].name ).toBe( 'core/group' );
+	} );
+
+	it( 'puts a Load more block holding a button element with the v1 text after the item template', () => {
+		const { innerBlocks } = convert( { moreButton: true, moreButtonText: 'More stories', sectionHeader: 'Latest' } );
+
+		expect( innerBlocks.map( ( [ name ] ) => name ) ).toEqual( [
+			'core/heading',
+			'newspack-blocks/content-loop-item',
+			'newspack-blocks/content-loop-load-more',
+		] );
+		expect( innerBlocks[ 2 ][ 2 ] ).toEqual( [ [ 'core/buttons', {}, [ [ 'core/button', { tagName: 'button', text: 'More stories' } ] ] ] ] );
+	} );
+
+	it( 'gives the Load more button the default text when v1 had none', () => {
+		const [ button ] = find( convert( { moreButton: true, moreButtonText: '' } ), 'core/button' );
+
+		expect( button[ 1 ] ).toEqual( { tagName: 'button', text: 'Load more posts' } );
+	} );
+
+	it( 'adds no Load more block without a v1 Load more button', () => {
+		expect( find( convert( { moreButton: false, moreButtonText: 'More stories' } ), 'newspack-blocks/content-loop-load-more' ) ).toHaveLength(
+			0
+		);
 	} );
 } );

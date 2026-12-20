@@ -7,23 +7,27 @@
 }
 
 .wp-block-newspack-blocks-content-loop {
-	> button,
-	> .error {
+	> .wp-block-newspack-blocks-content-loop-load-more {
 		display: none;
 	}
 
-	&.has-more-button > button {
+	&.has-more-button > .wp-block-newspack-blocks-content-loop-load-more {
 		display: block;
-		margin-top: 1em;
-		position: relative;
 	}
 
-	.loading {
-		display: none;
+	.wp-block-newspack-blocks-content-loop-load-more {
+		[data-next] {
+			position: relative;
+		}
+
+		.loading,
+		.error {
+			display: none;
+		}
 	}
 
-	&.is-loading {
-		> button {
+	&.is-loading .wp-block-newspack-blocks-content-loop-load-more {
+		[data-next] {
 			pointer-events: none;
 		}
 
@@ -46,9 +50,13 @@
 		}
 	}
 
-	&.is-error > .error {
+	&.is-error .wp-block-newspack-blocks-content-loop-load-more .error {
 		display: block;
 	}
+}
+
+:where(.wp-block-newspack-blocks-content-loop .wp-block-newspack-blocks-content-loop-load-more) {
+	margin-block-start: var(--wp--preset--spacing--50, 1em);
 }
 
 :where(.wp-block-newspack-blocks-content-loop) :where(.cat-links, .newspack-tag-labels) {

@@ -50,7 +50,7 @@ const fetchWithRetry = async ( url: string, retries: number ): Promise< unknown 
  * @param blockEl The block's wrapper element.
  */
 export const setUpLoadMore = ( blockEl: HTMLElement ): void => {
-	const button = blockEl.querySelector< HTMLButtonElement >( ':scope > [data-next]' );
+	const button = blockEl.querySelector< HTMLButtonElement >( ':scope > .wp-block-newspack-blocks-content-loop-load-more button[data-next]' );
 	const itemsEl = blockEl.querySelector( ':scope > [data-posts] > .wp-block-newspack-blocks-content-loop-item' );
 	if ( ! button || ! itemsEl ) {
 		return;

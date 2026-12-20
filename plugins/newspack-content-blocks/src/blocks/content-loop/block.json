@@ -8,6 +8,7 @@
 	"textdomain": "newspack-content-blocks",
 	"allowedBlocks": [
 		"newspack-blocks/content-loop-item",
+		"newspack-blocks/content-loop-load-more",
 		"core/heading"
 	],
 	"attributes": {
@@ -146,10 +147,6 @@
 		"moreButton": {
 			"type": "boolean",
 			"default": false
-		},
-		"moreButtonText": {
-			"type": "string",
-			"default": ""
 		},
 		"infiniteScroll": {
 			"type": "boolean",

@@ -17,6 +17,7 @@ import {
 	type ItemTemplate,
 	type ItemTemplateEntry,
 } from '../content-loop-item/variations';
+import { getLoadMoreBlockTemplate } from '../content-loop-load-more/template';
 
 type Attributes = Record< string, unknown >;
 
@@ -48,7 +49,6 @@ export const QUERY_ATTRIBUTES = [
 	'includedPostStatuses',
 	'deduplicate',
 	'moreButton',
-	'moreButtonText',
 	'infiniteScroll',
 ] as const;
 
@@ -298,8 +298,9 @@ export const getParentAttributesFromV1 = ( attributes: V1Attributes ): Attribute
 
 /**
  * Everything a v2 block needs to stand in for a v1 block: the parent's
- * attributes, and its inner blocks as a template, an optional heading above the
- * item template.
+ * attributes, and its inner blocks as a template: an optional heading above the
+ * item template, and the Load more block below it when v1 had a Load more
+ * button, with v1's button text.
  *
  * @param attributes v1 block attributes.
  * @param keep       Whether a block in the item is kept. By default, blocks this site lacks are left out.
@@ -316,6 +317,7 @@ export const getV2BlockFromV1 = (
 		innerBlocks: [
 			...heading,
 			[ ITEM_BLOCK, getItemAttributesFromV1( attributes ), filterTemplate( getItemTemplateFromV1( attributes ), keep ) ],
+			...( attributes.moreButton ? [ getLoadMoreBlockTemplate( attributes.moreButtonText ) as ItemTemplateEntry ] : [] ),
 		],
 	};
 };

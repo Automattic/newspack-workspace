@@ -261,6 +261,7 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_true' );
 		unregister_block_type( Content_Loop::PARENT_BLOCK );
 		unregister_block_type( Content_Loop::ITEM_BLOCK );
+		unregister_block_type( Content_Loop::LOAD_MORE_BLOCK );
 		Content_Loop::register_blocks();
 
 		$registry = WP_Block_Type_Registry::get_instance();

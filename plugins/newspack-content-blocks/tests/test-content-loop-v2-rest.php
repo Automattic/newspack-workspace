@@ -75,17 +75,17 @@ class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	 * @return string
 	 */
 	private static function loop_markup( $attrs = [], $item_inner = '<!-- wp:post-title /--><!-- wp:post-date /-->' ) {
-		$json = wp_json_encode(
-			array_merge(
-				[
-					'loopId'      => 'zz-loop-a',
-					'postsToShow' => 3,
-					'moreButton'  => true,
-				],
-				$attrs
-			)
+		$attrs = array_merge(
+			[
+				'loopId'      => 'zz-loop-a',
+				'postsToShow' => 3,
+				'moreButton'  => true,
+			],
+			$attrs
 		);
-		return "<!-- wp:newspack-blocks/content-loop $json --><!-- wp:newspack-blocks/content-loop-item -->$item_inner<!-- /wp:newspack-blocks/content-loop-item --><!-- /wp:newspack-blocks/content-loop -->";
+		$json      = wp_json_encode( $attrs );
+		$load_more = empty( $attrs['moreButton'] ) ? '' : self::LOAD_MORE_MARKUP;
+		return "<!-- wp:newspack-blocks/content-loop $json --><!-- wp:newspack-blocks/content-loop-item -->$item_inner<!-- /wp:newspack-blocks/content-loop-item -->$load_more<!-- /wp:newspack-blocks/content-loop -->";
 	}
 
 	/**
@@ -155,6 +155,65 @@ class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$this->assertStringContainsString( 'post_id=' . $page_id, $html );
 		$this->assertStringNotContainsString( 'postsToShow', $html );
 		$this->assertStringContainsString( 'has-more-button', $html );
+	}
+
+	/**
+	 * The Load more block prints its Button block, with the block's own styles,
+	 * as a button element after the posts, wired for the Load more script.
+	 */
+	public function test_load_more_block_prints_its_button_block() {
+		self::create_posts( 5 );
+		$styled  = str_replace(
+			[ '<!-- wp:buttons -->', '{"tagName":"button"}', 'wp-element-button"' ],
+			[ '<!-- wp:buttons {"layout":{"type":"flex","justifyContent":"center"}} -->', '{"tagName":"button","backgroundColor":"accent","style":{"dimensions":{"width":"100%"}}}', 'wp-element-button has-accent-background-color has-background"' ],
+			self::LOAD_MORE_MARKUP
+		);
+		$markup  = str_replace( self::LOAD_MORE_MARKUP, $styled, self::loop_markup( [ 'infiniteScroll' => true ] ) );
+		$page_id = self::create_page( $markup );
+		$this->go_to( get_permalink( $page_id ) );
+
+		$html = do_blocks( get_post( $page_id )->post_content );
+
+		$this->assertMatchesRegularExpression( '#</article></div></div><div class="wp-block-newspack-blocks-content-loop-load-more[^"]*"><div class="wp-block-buttons is-content-justification-center#', $html );
+		$this->assertMatchesRegularExpression( '#<div [^>]*class="wp-block-button [^"]*wp-block-button__width-100[^"]*"><button [^>]+><span class="label">More stories</span><span class="loading"></span></button></div></div><p class="error">#', $html );
+		$processor = new WP_HTML_Tag_Processor( $html );
+		$processor->next_tag( 'button' );
+		$this->assertSame( 'button', $processor->get_attribute( 'type' ) );
+		$this->assertSame( 'wp-block-button__link wp-element-button has-accent-background-color has-background', $processor->get_attribute( 'class' ) );
+		$this->assertStringContainsString( 'loop_id=zz-loop-a', $processor->get_attribute( 'data-next' ) );
+		$this->assertSame( 'true', $processor->get_attribute( 'data-infinite-scroll' ) );
+		$this->assertSame( 1, substr_count( $html, '<button' ), 'The button prints once, not once per post.' );
+	}
+
+	/**
+	 * Without a Load more block, a loop set to Load more shows no button.
+	 */
+	public function test_no_load_more_button_without_the_load_more_block() {
+		self::create_posts( 5 );
+		$page_id = self::create_page( str_replace( self::LOAD_MORE_MARKUP, '', self::loop_markup() ) );
+		$this->go_to( get_permalink( $page_id ) );
+
+		$html = do_blocks( get_post( $page_id )->post_content );
+
+		$this->assertStringContainsString( '<article', $html );
+		$this->assertStringNotContainsString( 'data-next', $html );
+		$this->assertStringNotContainsString( 'has-more-button', $html );
+	}
+
+	/**
+	 * The Load more block prints nothing when there are no more posts, or when
+	 * the loop isn't set to Load more.
+	 */
+	public function test_load_more_block_hidden_without_more_posts() {
+		self::create_posts( 3 );
+		$page_id = self::create_page( self::loop_markup() );
+		$this->go_to( get_permalink( $page_id ) );
+		$this->assertStringNotContainsString( 'content-loop-load-more', do_blocks( get_post( $page_id )->post_content ) );
+
+		self::create_posts( 3 );
+		$markup = str_replace( '"moreButton":true', '"moreButton":false', self::loop_markup() );
+		$this->assertStringContainsString( self::LOAD_MORE_MARKUP, $markup );
+		$this->assertStringNotContainsString( 'content-loop-load-more', do_blocks( $markup ) );
 	}
 
 	/**
