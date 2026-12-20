@@ -1,7 +1,7 @@
 /**
  * Internal dependencies
  */
-import { getSamplePosts, getSampleRecord, isSamplePostId, sampleRecordsMiddleware } from './sample-posts';
+import { getSamplePosts, getSampleRecord, sampleRecordsMiddleware } from './sample-posts';
 import { SAMPLE_AUTHORS, SAMPLE_STORIES } from './stories';
 
 jest.mock( '@wordpress/i18n', () => ( { __: text => text } ) );
@@ -24,9 +24,7 @@ describe( 'Content Loop sample posts', () => {
 			expect( post.id ).toBeLessThan( 0 );
 			expect( post.type ).toBe( 'post' );
 			expect( post.post.id ).toBe( post.id );
-			expect( isSamplePostId( post.id ) ).toBe( true );
 		} );
-		expect( isSamplePostId( 12 ) ).toBe( false );
 	} );
 
 	it( 'starts at the offset and wraps around the stories', () => {
@@ -84,11 +82,28 @@ describe( 'Content Loop sample posts', () => {
 		expect( getSampleRecord( `/wp/v2/posts/${ -1001 - SAMPLE_STORIES.length }` ) ).toBeUndefined();
 		expect( getSampleRecord( `/wp/v2/users/${ -3001 - SAMPLE_AUTHORS.length }` ) ).toBeUndefined();
 		expect( getSampleRecord( '/wp/v2/pages/-1001' ) ).toBeUndefined();
+		expect( getSampleRecord( '/wp/v2/posts/-1001/autosaves' ) ).toBeUndefined();
+		expect( getSampleRecord( '/wp/v2/posts/-1001/revisions?per_page=1' ) ).toBeUndefined();
+		expect( getSampleRecord( '/wp/v2/posts/-1001/' ) ).toBeUndefined();
 		expect( getSampleRecord( '/newspack-blocks/v1/newspack-blocks-posts?postsToShow=3' ) ).toBeUndefined();
 	} );
 } );
 
 describe( 'Content Loop sample records middleware', () => {
+	beforeEach( () => {
+		window.Response = class {
+			constructor( body, init ) {
+				this.body = body;
+				this.status = init.status;
+				this.headers = { get: name => init.headers[ name ] };
+			}
+		};
+	} );
+
+	afterEach( () => {
+		delete window.Response;
+	} );
+
 	it( 'passes requests for real content to the next middleware', async () => {
 		const next = jest.fn( () => Promise.resolve( 'real' ) );
 		const options = { path: '/wp/v2/posts/12?context=edit' };
@@ -104,19 +119,30 @@ describe( 'Content Loop sample records middleware', () => {
 	} );
 
 	it( 'answers a permission check with a response that allows reading only', async () => {
-		window.Response = class {
-			constructor( body, init ) {
-				this.body = body;
-				this.status = init.status;
-				this.headers = { get: name => init.headers[ name ] };
-			}
-		};
 		const next = jest.fn();
 		const response = await sampleRecordsMiddleware( { path: '/wp/v2/posts/-1001', method: 'OPTIONS', parse: false }, next );
 		expect( response.status ).toBe( 200 );
 		expect( response.headers.get( 'Allow' ) ).toBe( 'GET' );
 		expect( next ).not.toHaveBeenCalled();
-		delete window.Response;
+	} );
+
+	it( 'reads the request method in any case', async () => {
+		const next = jest.fn();
+		await expect( sampleRecordsMiddleware( { path: '/wp/v2/posts/-1001', method: 'get' }, next ) ).resolves.toEqual(
+			expect.objectContaining( { id: -1001 } )
+		);
+		await expect( sampleRecordsMiddleware( { path: '/wp/v2/posts/-1001', method: 'delete' }, next ) ).rejects.toEqual(
+			expect.objectContaining( { code: 'rest_forbidden' } )
+		);
+		expect( next ).not.toHaveBeenCalled();
+	} );
+
+	it( 'refuses an unparsed write with an error body, not the record', async () => {
+		const next = jest.fn();
+		const response = await sampleRecordsMiddleware( { path: '/wp/v2/posts/-1001', method: 'POST', data: {}, parse: false }, next );
+		expect( response.status ).toBe( 403 );
+		expect( JSON.parse( response.body ) ).toEqual( { code: 'rest_forbidden', message: '' } );
+		expect( next ).not.toHaveBeenCalled();
 	} );
 
 	it( 'refuses to change a sample record', async () => {

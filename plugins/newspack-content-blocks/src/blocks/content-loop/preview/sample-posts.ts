@@ -106,14 +106,7 @@ export const getSamplePosts = ( count: number, offset = 0, now = Date.now() ): L
 		return { id: post.id, type: 'post', post };
 	} );
 
-/**
- * Whether a post ID is one of the sample posts.
- *
- * @param id Post ID.
- */
-export const isSamplePostId = ( id: unknown ): boolean => typeof id === 'number' && id < POST_ID_BASE && id >= POST_ID_BASE - SAMPLE_STORIES.length;
-
-const SAMPLE_PATH = /^\/wp\/v2\/(posts|media|users)\/(-\d+)(?:[/?]|$)/;
+const SAMPLE_PATH = /^\/wp\/v2\/(posts|media|users)\/(-\d+)(?:\?|$)/;
 
 /**
  * The REST record a sample ID stands for, or undefined when the path is not a
@@ -153,8 +146,15 @@ export const sampleRecordsMiddleware: APIFetchMiddleware = ( options: APIFetchOp
 	if ( ! record ) {
 		return next( options );
 	}
-	const isRead = ! options.method || options.method === 'GET' || options.method === 'OPTIONS';
-	const body = options.method === 'OPTIONS' ? {} : record;
+	const method = ( options.method ?? 'GET' ).toUpperCase();
+	const isRead = method === 'GET' || method === 'OPTIONS';
+	const forbidden = { code: 'rest_forbidden', message: '' };
+	let body: unknown = record;
+	if ( ! isRead ) {
+		body = forbidden;
+	} else if ( method === 'OPTIONS' ) {
+		body = {};
+	}
 	if ( options.parse === false ) {
 		return Promise.resolve(
 			new window.Response( JSON.stringify( body ), {
@@ -163,5 +163,5 @@ export const sampleRecordsMiddleware: APIFetchMiddleware = ( options: APIFetchOp
 			} )
 		);
 	}
-	return isRead ? Promise.resolve( body ) : Promise.reject( { code: 'rest_forbidden', message: '' } );
+	return isRead ? Promise.resolve( body ) : Promise.reject( forbidden );
 };
