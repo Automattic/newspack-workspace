@@ -7,6 +7,9 @@
 
 use Newspack\Access_Rules;
 use Newspack\Content_Gate;
+use Newspack\Group_Subscription;
+use Newspack\Group_Subscription_Settings;
+use Newspack\Member_Body_Class;
 
 /**
  * Member_Body_Class test case.
@@ -512,6 +515,33 @@ class Newspack_Test_Member_Body_Class extends WP_UnitTestCase {
 		wp_set_current_user( $this->reader_id );
 
 		$this->assertContains( self::MEMBER_CLASS, $this->body_classes() );
+	}
+
+	/**
+	 * A status change re-checks a gift's recipient and a group's members as well as the
+	 * customer, and a change of holder or of group membership re-checks the readers it names.
+	 */
+	public function test_reader_changes_clear_cached_results() {
+		require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
+		require_once dirname( __DIR__, 2 ) . '/mocks/wcs-gifting-mock.php';
+		global $subscriptions_database;
+		$subscriptions_database = [];
+		[ $recipient_id, $member_id, $holder_id, $joiner_id ] = self::factory()->user->create_many( 4 );
+		$subscription = wcs_create_subscription( [ 'customer_id' => $this->reader_id ] );
+		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		add_user_meta( $member_id, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $subscription->get_id() );
+		\WCS_Gifting::$recipients[ $subscription->get_id() ] = $recipient_id;
+		$user_ids = [ $this->reader_id, $recipient_id, $member_id, $holder_id, $joiner_id ];
+		foreach ( $user_ids as $user_id ) {
+			wp_cache_set( $user_id, 'yes', Member_Body_Class::CACHE_GROUP );
+		}
+
+		$this->fire_with_only_member_body_class_listening( 'woocommerce_subscription_status_updated', $subscription, 'on-hold', 'active' );
+		$this->fire_with_only_member_body_class_listening( 'newspack_subscription_readers_changed', [ $holder_id ], $subscription );
+		$this->fire_with_only_member_body_class_listening( 'newspack_group_subscription_memberships_changed', $joiner_id );
+		\WCS_Gifting::$recipients = [];
+
+		$this->assertSame( array_fill( 0, 5, false ), array_map( fn( $user_id ) => wp_cache_get( $user_id, Member_Body_Class::CACHE_GROUP ), $user_ids ) );
 	}
 
 	/**

@@ -124,6 +124,35 @@ class Test_Custom_Key_Integration extends Integration {
 }
 
 /**
+ * Test integration that declares the registration metadata key it accepts.
+ */
+class Test_Meta_Keys_Integration extends Test_Frontend_Integration {
+	/**
+	 * User meta keys a registration request may set through this integration.
+	 *
+	 * @return string[]
+	 */
+	public function get_registration_meta_keys(): array {
+		return [ 'partner_member_id' ];
+	}
+}
+
+/**
+ * Test integration that declares a metadata key while reporting no frontend
+ * registration support, as a disabled integration does.
+ */
+class Test_Unsupported_Meta_Keys_Integration extends Test_Meta_Keys_Integration {
+	/**
+	 * Whether this integration supports frontend registration.
+	 *
+	 * @return bool
+	 */
+	public function supports_frontend_registration(): bool {
+		return false;
+	}
+}
+
+/**
  * Tests the Frontend Reader Registration REST endpoint.
  *
  * @group frontend-registration
@@ -1323,29 +1352,54 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 
 		$caps_key = $wpdb->get_blog_prefix() . 'capabilities';
 
+		$reserved_metadata = [
+			'np_reader_email_verified'           => '1',
+			'_np_reader_email_verified'          => '1',
+			'newspack_reader_data_item_is_donor' => 'injected-reader-data',
+			'newspack_reader_data_keys'          => 'injected-key-list',
+			'_newspack_group_subscription'       => 'injected-subscription',
+			$caps_key                            => 'administrator',
+			'wpcom_user_id'                      => '12345',
+			'_stripe_customer_id'                => 'cus_attacker',
+			'_wcpay_customer_id'                 => 'cus_attacker',
+			'_wcpay_customer_id_live'            => 'cus_attacker',
+			'_wcpay_customer_id_test'            => 'cus_attacker',
+			'session_tokens'                     => 'injected-session',
+			'_application_passwords'             => 'injected-password',
+		];
+
+		// Declaring a reserved key does not make it writable, so declare every one
+		// the request sends.
+		$declare = function ( $keys ) use ( $reserved_metadata ) {
+			return array_merge( $keys, array_keys( $reserved_metadata ), [ 'partner_member_id' ] );
+		};
+		add_filter( 'newspack_frontend_registration_meta_keys', $declare );
+
+		$logged = [];
+		$spy    = function ( $code, $message, $data ) use ( &$logged ) {
+			if ( 0 === strpos( $code, 'newspack_frontend_registration_' ) ) {
+				$logged[ $code ] = $data;
+			}
+		};
+		add_action( 'newspack_log', $spy, 10, 3 );
+
 		$response = $this->do_register_request(
 			[
 				'npe'             => self::$reader_email,
 				'integration_id'  => self::$integration_id,
 				'integration_key' => self::generate_key( self::$integration_id ),
-				'metadata'        => [
-					'np_reader_email_verified'           => '1',
-					'_np_reader_email_verified'          => '1',
-					'newspack_reader_data_item_is_donor' => 'injected-reader-data',
-					'newspack_reader_data_keys'          => 'injected-key-list',
-					'_newspack_group_subscription'       => 'injected-subscription',
-					$caps_key                            => 'administrator',
-					'wpcom_user_id'                      => '12345',
-					'_stripe_customer_id'                => 'cus_attacker',
-					'_wcpay_customer_id'                 => 'cus_attacker',
-					'_wcpay_customer_id_live'            => 'cus_attacker',
-					'_wcpay_customer_id_test'            => 'cus_attacker',
-					'session_tokens'                     => 'injected-session',
-					'_application_passwords'             => 'injected-password',
-					'partner_member_id'                  => 'abc-123',
-				],
+				'metadata'        => array_merge(
+					$reserved_metadata,
+					[
+						'zz_capabilities'   => 'administrator',
+						'partner_member_id' => 'abc-123',
+					]
+				),
 			]
 		);
+
+		remove_action( 'newspack_log', $spy );
+		remove_filter( 'newspack_frontend_registration_meta_keys', $declare );
 
 		$this->assertEquals( 201, $response->get_status() );
 		$user = get_user_by( 'email', self::$reader_email );
@@ -1408,21 +1462,242 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 		$this->assertContains( 'np_reader_email_verified', $data['skipped_metadata_keys'] );
 		$this->assertNotContains( 'partner_member_id', $data['skipped_metadata_keys'] );
 
-		// The prefixed account keys are blocked but not echoed. Echoing only the one
-		// matching this install would tell an unauthenticated caller the table prefix.
-		$this->assertNotContains(
-			$caps_key,
-			$data['skipped_metadata_keys'],
-			'The response must not disclose which table prefix matched.'
+		// The capabilities key under this install's table prefix and one under a
+		// prefix this install does not use are reported alike. Reporting only one of
+		// them would tell a caller with no account which table prefix the site uses.
+		$this->assertContains( $caps_key, $data['skipped_metadata_keys'] );
+		$this->assertContains( 'zz_capabilities', $data['skipped_metadata_keys'] );
+
+		// A request for reserved keys is the one worth an operator's attention, so it
+		// is logged apart from keys that are only undeclared, and at a higher level.
+		$this->assertSame( 'warning', $logged['newspack_frontend_registration_reserved_metadata']['type'] );
+		$this->assertSame(
+			array_map( 'strval', array_keys( $reserved_metadata ) ),
+			$logged['newspack_frontend_registration_reserved_metadata']['data']['keys']
+		);
+		$this->assertSame(
+			[ 'zz_capabilities' ],
+			$logged['newspack_frontend_registration_undeclared_metadata']['data']['keys']
 		);
 
-		// Keys outside the reserved set still write: the metadata contract that
-		// integrations rely on is unchanged.
 		$this->assertSame(
 			'abc-123',
 			get_user_meta( $user->ID, 'partner_member_id', true ),
-			'Non-reserved metadata keys must still be saved.'
+			'A declared key outside the reserved set must be saved.'
 		);
+	}
+
+	/**
+	 * Metadata keys no integration declared are not written, whatever they are
+	 * named: another plugin may read any user meta key as proof of something.
+	 */
+	public function test_register_metadata_skips_undeclared_keys() {
+		$captured = [];
+		$spy      = function ( $code, $message, $data ) use ( &$captured ) {
+			if ( 0 === strpos( $code, 'newspack_frontend_registration_' ) ) {
+				$captured[ $code ] = $data;
+			}
+		};
+		add_action( 'newspack_log', $spy, 10, 3 );
+
+		$response = $this->do_register_request(
+			[
+				'npe'             => self::$reader_email,
+				'integration_id'  => self::$integration_id,
+				'integration_key' => self::generate_key( self::$integration_id ),
+				'metadata'        => [
+					'partner_member_id'           => 'abc-123',
+					'other_plugin_verified_email' => self::$reader_email,
+				],
+			]
+		);
+
+		remove_action( 'newspack_log', $spy );
+
+		$this->assertEquals( 201, $response->get_status() );
+		$user = get_user_by( 'email', self::$reader_email );
+		$this->assertInstanceOf( 'WP_User', $user );
+
+		foreach ( [ 'partner_member_id', 'other_plugin_verified_email' ] as $key ) {
+			$this->assertSame(
+				[],
+				get_user_meta( $user->ID, $key, false ),
+				sprintf( 'Undeclared metadata key "%s" must not be written.', $key )
+			);
+		}
+		$this->assertSame(
+			[ 'partner_member_id', 'other_plugin_verified_email' ],
+			$response->get_data()['skipped_metadata_keys']
+		);
+
+		// An integration that has yet to declare its keys leaves a trail, at the
+		// level kept for routine visitor-triggered conditions.
+		$this->assertArrayHasKey( 'newspack_frontend_registration_undeclared_metadata', $captured );
+		$this->assertSame( 'debug', $captured['newspack_frontend_registration_undeclared_metadata']['type'] );
+		$this->assertArrayNotHasKey( 'newspack_frontend_registration_reserved_metadata', $captured );
+	}
+
+	/**
+	 * The caller chooses the key names, so a log entry takes a bounded slice of
+	 * each one. The response still returns the key whole.
+	 */
+	public function test_register_metadata_log_truncates_long_keys() {
+		$long_key = str_repeat( 'k', 200 );
+		$logged   = null;
+		$spy      = function ( $code, $message, $data ) use ( &$logged ) {
+			if ( 'newspack_frontend_registration_undeclared_metadata' === $code ) {
+				$logged = $data['data']['keys'];
+			}
+		};
+		add_action( 'newspack_log', $spy, 10, 3 );
+
+		$response = $this->do_register_request(
+			[
+				'npe'             => self::$reader_email,
+				'integration_id'  => self::$integration_id,
+				'integration_key' => self::generate_key( self::$integration_id ),
+				'metadata'        => [ $long_key => 'abc-123' ],
+			]
+		);
+
+		remove_action( 'newspack_log', $spy );
+
+		$this->assertEquals( 201, $response->get_status() );
+		$this->assertSame( [ substr( $long_key, 0, 64 ) ], $logged );
+		$this->assertSame( [ $long_key ], $response->get_data()['skipped_metadata_keys'] );
+	}
+
+	/**
+	 * An integration registered through the filter declares its keys through the
+	 * keys filter, and only those are written.
+	 */
+	public function test_register_metadata_writes_keys_declared_by_filter() {
+		$declare = function ( $keys, $integration_id ) {
+			return self::$integration_id === $integration_id ? array_merge( $keys, [ 'partner_member_id' ] ) : $keys;
+		};
+		add_filter( 'newspack_frontend_registration_meta_keys', $declare, 10, 2 );
+
+		$response = $this->do_register_request(
+			[
+				'npe'             => self::$reader_email,
+				'integration_id'  => self::$integration_id,
+				'integration_key' => self::generate_key( self::$integration_id ),
+				'metadata'        => [
+					'partner_member_id'           => 'abc-123',
+					'other_plugin_verified_email' => self::$reader_email,
+				],
+			]
+		);
+
+		remove_filter( 'newspack_frontend_registration_meta_keys', $declare, 10 );
+
+		$this->assertEquals( 201, $response->get_status() );
+		$user = get_user_by( 'email', self::$reader_email );
+		$this->assertInstanceOf( 'WP_User', $user );
+
+		$this->assertSame( 'abc-123', get_user_meta( $user->ID, 'partner_member_id', true ) );
+		$this->assertSame( [], get_user_meta( $user->ID, 'other_plugin_verified_email', false ) );
+		$this->assertSame( [ 'other_plugin_verified_email' ], $response->get_data()['skipped_metadata_keys'] );
+	}
+
+	/**
+	 * An Integration subclass declares its keys on the class, and the declaration
+	 * covers that integration's requests only.
+	 */
+	public function test_register_metadata_writes_keys_declared_by_integration() {
+		$integration = new Test_Meta_Keys_Integration( 'meta-keys-test', 'Meta Keys Test' );
+		Integrations::register( $integration );
+
+		$response = $this->do_register_request(
+			[
+				'npe'             => 'meta-keys@example.test',
+				'integration_id'  => 'meta-keys-test',
+				'integration_key' => $integration->get_registration_key(),
+				'metadata'        => [ 'partner_member_id' => 'abc-123' ],
+			]
+		);
+		$this->assertEquals( 201, $response->get_status() );
+		$this->assertSame( [], $response->get_data()['skipped_metadata_keys'] );
+		$declared_user = get_user_by( 'email', 'meta-keys@example.test' );
+		$this->assertInstanceOf( 'WP_User', $declared_user );
+		$this->assertSame( 'abc-123', get_user_meta( $declared_user->ID, 'partner_member_id', true ) );
+
+		wp_set_current_user( 0 );
+		$response = $this->do_register_request(
+			[
+				'npe'             => self::$reader_email,
+				'integration_id'  => self::$integration_id,
+				'integration_key' => self::generate_key( self::$integration_id ),
+				'metadata'        => [ 'partner_member_id' => 'abc-123' ],
+			]
+		);
+		$this->assertEquals( 201, $response->get_status() );
+		$other_user = get_user_by( 'email', self::$reader_email );
+		$this->assertInstanceOf( 'WP_User', $other_user );
+		$this->assertSame(
+			[],
+			get_user_meta( $other_user->ID, 'partner_member_id', false ),
+			'A key one integration declared must not be writable through another.'
+		);
+
+		wp_delete_user( $declared_user->ID );
+	}
+
+	/**
+	 * A class's declaration covers the requests its validator checked. When the
+	 * class reports no frontend support and its ID is also registered through the
+	 * filter, the request is accepted on the filter's key alone, so the class's
+	 * keys must not apply.
+	 */
+	public function test_register_metadata_ignores_keys_declared_by_unsupported_integration() {
+		$integration_id = 'unsupported-meta-keys-test';
+		Integrations::register( new Test_Unsupported_Meta_Keys_Integration( $integration_id, 'Unsupported Meta Keys Test' ) );
+		$register_by_filter = function ( $integrations ) use ( $integration_id ) {
+			$integrations[ $integration_id ] = 'Unsupported Meta Keys Test';
+			return $integrations;
+		};
+		add_filter( 'newspack_frontend_registration_integrations', $register_by_filter );
+
+		$response = $this->do_register_request(
+			[
+				'npe'             => self::$reader_email,
+				'integration_id'  => $integration_id,
+				'integration_key' => self::generate_key( $integration_id ),
+				'metadata'        => [ 'partner_member_id' => 'abc-123' ],
+			]
+		);
+
+		remove_filter( 'newspack_frontend_registration_integrations', $register_by_filter );
+
+		$this->assertEquals( 201, $response->get_status() );
+		$user = get_user_by( 'email', self::$reader_email );
+		$this->assertInstanceOf( 'WP_User', $user );
+		$this->assertSame(
+			[],
+			get_user_meta( $user->ID, 'partner_member_id', false ),
+			'A key declared by a class whose validator did not run must not be written.'
+		);
+		$this->assertSame( [ 'partner_member_id' ], $response->get_data()['skipped_metadata_keys'] );
+	}
+
+	/**
+	 * The declared keys are normalized the way request keys are, and never include
+	 * a reserved key.
+	 */
+	public function test_declared_meta_keys_are_normalized_and_never_reserved() {
+		$declare = function () {
+			return [ 'Partner_Member_ID', 'np_reader_email_verified', 123, [ 'nested' ], '', 'partner_member_id', 'crm_contact_id' ];
+		};
+		add_filter( 'newspack_frontend_registration_meta_keys', $declare );
+		$keys = Reader_Registration::get_frontend_registration_meta_keys( self::$integration_id );
+		remove_filter( 'newspack_frontend_registration_meta_keys', $declare );
+
+		$this->assertSame( [ 'partner_member_id', 'crm_contact_id' ], $keys );
+
+		add_filter( 'newspack_frontend_registration_meta_keys', '__return_false' );
+		$keys = Reader_Registration::get_frontend_registration_meta_keys( self::$integration_id );
+		remove_filter( 'newspack_frontend_registration_meta_keys', '__return_false' );
+		$this->assertSame( [], $keys, 'A filter that returns a non-array declares nothing.' );
 	}
 
 	/**
@@ -1483,7 +1758,7 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 		foreach ( $allowed as $key ) {
 			$this->assertFalse(
 				Reader_Registration::is_reserved_meta_key( $key ),
-				sprintf( 'Key "%s" must remain writable.', $key )
+				sprintf( 'Key "%s" must stay declarable.', $key )
 			);
 		}
 	}

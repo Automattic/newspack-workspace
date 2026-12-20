@@ -7,8 +7,6 @@
 
 defined( 'ABSPATH' ) || exit;
 
-use DrewM\MailChimp\MailChimp;
-
 /**
  * Main Newspack Segmentation Plugin Class.
  */
@@ -349,10 +347,10 @@ final class Newspack_Popups_Segmentation {
 		// This feature is opt-in: without an explicitly configured field, do nothing.
 		$donor_merge_field = get_option( 'newspack_popups_mc_donor_merge_field', '' );
 		// This setting is a comma-delimited list of name fragments used for substring
-		// matching at login (see reader_logged_in()). Building a query-param merge tag
-		// instead needs a single exact ESP merge tag — a multi-value list can't map to
-		// one — so use the first entry. The value must be the exact merge tag (not a
-		// display label or partial name) for the ESP to substitute it.
+		// matching at login (see merge_fields_indicate_donor()). Building a query-param
+		// merge tag instead needs a single exact ESP merge tag — a multi-value list
+		// can't map to one — so use the first entry. The value must be the exact merge
+		// tag (not a display label or partial name) for the ESP to substitute it.
 		$donor_merge_field = trim( explode( ',', (string) $donor_merge_field )[0] );
 		if ( empty( $donor_merge_field ) ) {
 			return $url;
@@ -599,7 +597,7 @@ final class Newspack_Popups_Segmentation {
 	 * Whether a query-param value is still raw ESP merge-tag syntax — i.e. the
 	 * sending service never replaced it with the recipient's value.
 	 *
-	 * Mirrors isUnsubstitutedMergeTag() in src/criteria/default/donation.js —
+	 * Mirrors isUnsubstitutedMergeTag() in src/criteria/default/donation.ts —
 	 * keep the two in sync. The JS side uses this to ignore the value for
 	 * segmentation; this side uses it to decide the param is safe to drop.
 	 *
@@ -1147,58 +1145,67 @@ final class Newspack_Popups_Segmentation {
 	}
 
 	/**
+	 * Whether a Mailchimp contact's merge fields mark them as a donor.
+	 *
+	 * The setting is a comma-delimited list of name fragments. Matching ignores
+	 * case because Mailchimp returns merge tags in uppercase while publishers type
+	 * the setting by hand.
+	 *
+	 * Values are not always strings: Mailchimp returns an address field as an
+	 * array, which never counts as a donor value.
+	 *
+	 * @param array<string, mixed> $merge_fields      The contact's merge fields, keyed by merge tag.
+	 * @param string               $donor_merge_field The donor merge field setting.
+	 * @return bool
+	 */
+	public static function merge_fields_indicate_donor( array $merge_fields, string $donor_merge_field ): bool {
+		$fragments = array_filter( array_map( 'trim', explode( ',', $donor_merge_field ) ), 'strlen' );
+		foreach ( $merge_fields as $field_name => $field_value ) {
+			foreach ( $fragments as $fragment ) {
+				if ( false !== stripos( (string) $field_name, $fragment ) ) {
+					if ( is_scalar( $field_value ) && self::is_donor_merge_field_value( $field_value ) ) {
+						return true;
+					}
+					break;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * When a reader logs in and the connected ESP is Mailchimp, check their donation status.
-	 * If they have a non-empty value in a merge field which matches the newspack_popups_mc_donor_merge_field
-	 * setting, then they should be segmented as a donor.
+	 * A reader whose donor merge field (see merge_fields_indicate_donor()) holds a donor
+	 * value is segmented as a donor.
 	 *
 	 * @param int   $timestamp Timestamp of the event.
 	 * @param array $data      Data associated with the event.
 	 */
 	public static function reader_logged_in( $timestamp, $data ) {
-		// See newspack-newsletters/includes/class-newspack-newsletters.php:827.
-		$api_key = \get_option( 'newspack_mailchimp_api_key', false );
-
-		if ( ! $api_key ) {
-			return;
-		}
-
-		try {
-			$mailchimp = new Mailchimp( $api_key );
-		} catch ( \Exception $th ) {
-			return;
-		}
-
 		$user_id = $data['user_id'];
 		$email   = $data['email'];
 
-		$contacts = $mailchimp->get(
-			'search-members',
-			[
-				'fields' => [ 'members.email_address', 'members.merge_fields' ],
-				'query'  => $email,
-			]
-		);
+		$contact = \Newspack_Newsletters_Subscription::get_contact_data( $email, true );
+		if ( is_wp_error( $contact ) || empty( $contact['metadata_by_list'] ) ) {
+			return;
+		}
 
-		if ( isset( $contacts['exact_matches']['members'][0] ) ) {
-			$contact           = $contacts['exact_matches']['members'][0];
-			$merge_fields      = $contact['merge_fields'];
-			$donor_merge_field = Newspack_Popups_Settings::get_setting( 'newspack_popups_mc_donor_merge_field' );
+		// Only the first audience that has the contact is checked, even if its fields are empty.
+		$merge_fields      = reset( $contact['metadata_by_list'] );
+		$donor_merge_field = get_option( 'newspack_popups_mc_donor_merge_field', Newspack_Popups_Settings::DEFAULT_DONOR_MERGE_FIELD );
 
-			foreach ( $merge_fields as $field_name => $field_value ) {
-				if ( false !== strpos( $field_name, $donor_merge_field ) && self::is_donor_merge_field_value( $field_value ) ) {
-					if ( method_exists( '\Newspack\Logger', 'log' ) ) {
-						\Newspack\Logger::log(
-							sprintf(
-								'Setting reader %d with email %s as a donor due to Mailchimp merge tag match.',
-								$user_id,
-								$email
-							),
-							'NEWSPACK-POPUPS'
-						);
-					}
-					\Newspack\Reader_Data::set_is_donor( time(), [ 'user_id' => $user_id ] );
-				}
+		if ( self::merge_fields_indicate_donor( $merge_fields, (string) $donor_merge_field ) ) {
+			if ( method_exists( '\Newspack\Logger', 'log' ) ) {
+				\Newspack\Logger::log(
+					sprintf(
+						'Setting reader %d with email %s as a donor due to Mailchimp merge tag match.',
+						$user_id,
+						$email
+					),
+					'NEWSPACK-POPUPS'
+				);
 			}
+			\Newspack\Reader_Data::set_is_donor( time(), [ 'user_id' => $user_id ] );
 		}
 	}
 }

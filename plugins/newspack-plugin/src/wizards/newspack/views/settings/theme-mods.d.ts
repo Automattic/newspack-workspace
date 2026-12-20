@@ -13,7 +13,6 @@ type NewspackThemes = `newspack-${ ThemeNames }`;
  */
 interface Etc {
 	post_count: string;
-	has_pwa_plugin?: boolean;
 }
 
 /**
@@ -24,6 +23,40 @@ interface ThemeData< T = {} > {
 	theme: '' | NewspackThemes;
 	theme_mods: ThemeMods< T >;
 	homepage_patterns: HomepagePattern[];
+	// Null on a classic theme.
+	block_theme?: BlockThemeStyles | null;
+	// The palettes as edited on screen. Not part of the server's response.
+	palette?: BlockThemePalette;
+}
+
+/**
+ * One color of a block theme's palette.
+ */
+interface BlockThemeColor {
+	slug: string;
+	name: string;
+	color: string;
+	// The theme's own color, before the site changed it. Empty for a color the theme doesn't have.
+	default?: string;
+}
+
+/**
+ * The light colors of a block theme, and the dark colors picked by hand, keyed by slug.
+ */
+interface BlockThemePalette {
+	light: Record< string, string >;
+	dark: Record< string, string >;
+}
+
+/**
+ * The active block theme's colors and fonts. `dark` is null when the theme has no second palette to show.
+ */
+interface BlockThemeStyles {
+	has_dark_mode: boolean;
+	light: BlockThemeColor[];
+	dark: BlockThemeColor[] | null;
+	dark_picks?: Record< string, string >;
+	fonts: string[];
 }
 
 /**
@@ -33,6 +66,13 @@ type HomepagePattern = {
 	content: string;
 	image: string;
 };
+
+/**
+ * A logo theme mod: an empty string when unset, an attachment object once a
+ * logo is selected (via ImageUpload) or loaded from the server, or null when
+ * the upload is cleared.
+ */
+type ThemeModLogo = string | { id?: number; url?: string; width?: number; height?: number; [ key: string ]: unknown } | null;
 
 /**
  * Theme and Brand.
@@ -58,7 +98,7 @@ interface ThemeAndBrand {
 	header_simplified: boolean;
 	header_solid_background: boolean;
 	header_color_hex: string;
-	custom_logo: string;
+	custom_logo: ThemeModLogo;
 	logo_size: number;
 	header_text: boolean;
 	header_display_tagline: boolean;
@@ -67,11 +107,19 @@ interface ThemeAndBrand {
 	footer_copyright: string;
 	footer_color: string;
 	footer_color_hex: string;
-	newspack_footer_logo: string;
+	newspack_footer_logo: ThemeModLogo;
 	footer_logo_size: string;
 
 	// Homepage pattern.
 	homepage_pattern_index: number;
+
+	// Dark mode (present when the theme has one).
+	newspack_dark_mode?: boolean;
+
+	// A block theme's other logos.
+	newspack_logo_reversed?: ThemeModLogo;
+	newspack_logo_alt?: ThemeModLogo;
+	newspack_logo_alt_reversed?: ThemeModLogo;
 }
 
 /**
@@ -132,7 +180,7 @@ interface AdvancedSettings {
 	post_updated_date: boolean;
 	post_updated_date_threshold: number;
 
-	// PWA Display Mode.
+	// Web app display mode.
 	pwa_display_mode: string;
 
 	// Post content fallback image.

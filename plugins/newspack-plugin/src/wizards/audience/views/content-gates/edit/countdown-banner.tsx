@@ -27,7 +27,8 @@ import { Stack } from '@wordpress/ui';
 /**
  * Internal dependencies
  */
-import { Grid, SectionHeader, SelectControl, TextControl } from '../../../../../../packages/components/src';
+import { SelectControl, SplitSection, TextControl } from '../../../../../../packages/components/src';
+import BannerStyleControl, { getBannerPreviewProps } from '../../../components/banner-style';
 
 interface CountdownBannerProps {
 	countdown: MeteringCountdownConfig;
@@ -104,16 +105,15 @@ export default function CountdownBanner( {
 	const update = ( value: Partial< MeteringCountdownConfig > ) => onChange( { ...countdown, ...value } );
 	// Sanitized to an int by REST, so a bare `enabled && ...` would render a literal 0.
 	const isEnabled = !! countdown.enabled;
+	const preview = getBannerPreviewProps( countdown );
 
 	return (
 		<Stack direction="column" gap="xl">
-			<Grid columns={ 2 } noMargin>
-				<Stack direction="column" gap="xl">
-					<SectionHeader
-						heading={ 2 }
-						title={ __( 'Countdown Banner', 'newspack-plugin' ) }
-						description={ __( 'Tell readers how many free views they have left before a gate applies.', 'newspack-plugin' ) }
-					/>
+			<SplitSection.Root>
+				<SplitSection.Header
+					title={ __( 'Countdown Banner', 'newspack-plugin' ) }
+					description={ __( 'Tell readers how many free views they have left before a gate applies.', 'newspack-plugin' ) }
+				>
 					{ isEnabled && ! hasActiveMetering && (
 						<Notice status="warning" isDismissible={ false } spokenMessage="">
 							{ __(
@@ -122,8 +122,8 @@ export default function CountdownBanner( {
 							) }
 						</Notice>
 					) }
-				</Stack>
-				<Stack direction="column" gap="xl">
+				</SplitSection.Header>
+				<SplitSection.Content>
 					<ToggleGroupControl
 						label={ __( 'Banner', 'newspack-plugin' ) }
 						value={ isEnabled ? 'enabled' : 'disabled' }
@@ -154,19 +154,9 @@ export default function CountdownBanner( {
 								__next40pxDefaultSize
 							/>
 							<ToggleGroupControl
-								label={ __( 'Style', 'newspack-plugin' ) }
-								value={ countdown.style || 'light' }
-								onChange={ value => update( { style: value as string } ) }
-								isBlock
-								__next40pxDefaultSize
-							>
-								<ToggleGroupControlOption label={ __( 'Light', 'newspack-plugin' ) } value="light" />
-								<ToggleGroupControlOption label={ __( 'Dark', 'newspack-plugin' ) } value="dark" />
-							</ToggleGroupControl>
-							<ToggleGroupControl
 								label={ __( 'Subscribe button action', 'newspack-plugin' ) }
 								help={ __(
-									'Whether the subscribe button should start a product checkout or redirect to a landing page.',
+									'Whether the subscribe button should start a product checkout, redirect to a landing page, or open the sign-in modal where signed-out readers can sign in or create an account.',
 									'newspack-plugin'
 								) }
 								value={ countdown.cta_type || 'product' }
@@ -176,6 +166,7 @@ export default function CountdownBanner( {
 							>
 								<ToggleGroupControlOption label={ __( 'Product', 'newspack-plugin' ) } value="product" />
 								<ToggleGroupControlOption label={ __( 'Landing page', 'newspack-plugin' ) } value="url" />
+								<ToggleGroupControlOption label={ __( 'Sign-in modal', 'newspack-plugin' ) } value="signin" />
 							</ToggleGroupControl>
 							{ countdown.cta_type === 'product' && (
 								<SelectControl
@@ -201,10 +192,11 @@ export default function CountdownBanner( {
 									__next40pxDefaultSize
 								/>
 							) }
+							<BannerStyleControl settings={ countdown } onChange={ update } disabled={ ! isEnabled } />
 						</Stack>
 					</fieldset>
-				</Stack>
-			</Grid>
+				</SplitSection.Content>
+			</SplitSection.Root>
 			<div
 				className={ classnames( 'newspack-countdown-banner__preview', {
 					'newspack-countdown-banner__preview--disabled': ! isEnabled,
@@ -217,7 +209,7 @@ export default function CountdownBanner( {
 				>
 					<div className="newspack-countdown-banner__cta-preview" inert="true">
 						<div className="newspack-ui">
-							<div className={ `banner newspack-countdown-banner__cta is-style-${ countdown.style || 'light' }` }>
+							<div className={ `banner newspack-countdown-banner__cta ${ preview.bannerClassName }` } style={ preview.bannerStyle }>
 								<div className="wrapper newspack-countdown-banner__cta__content">
 									<div className="newspack-countdown-banner__cta__content__wrapper">
 										<span className="newspack-countdown-banner__cta__content__countdown newspack-ui__font--s">
@@ -229,14 +221,9 @@ export default function CountdownBanner( {
 										</span>
 									</div>
 									{ ( ( countdown.cta_type === 'product' && countdown.cta_product_id ) ||
-										( countdown.cta_type === 'url' && countdown.cta_url ) ) && (
-										<button
-											className={ `newspack-ui__button newspack-ui__button--x-small ${
-												( countdown.style || 'light' ) === 'dark'
-													? 'newspack-ui__button--primary-light'
-													: 'newspack-ui__button--accent'
-											}` }
-										>
+										( countdown.cta_type === 'url' && countdown.cta_url ) ||
+										countdown.cta_type === 'signin' ) && (
+										<button className={ `newspack-ui__button ${ preview.buttonClassName }` }>
 											{ countdown.button_label || __( 'Subscribe now', 'newspack-plugin' ) }
 										</button>
 									) }

@@ -46,12 +46,17 @@ class Post_Date {
 	 */
 	public static function init() {
 		add_action( 'init', [ __CLASS__, 'register_meta' ] );
+		add_filter( 'is_protected_meta', [ __CLASS__, 'protect_toggle_meta' ], 10, 3 );
 		add_action( 'after_switch_theme', [ __CLASS__, 'migrate_date_settings' ], 10, 2 );
 		add_filter( 'render_block_core/post-date', [ __CLASS__, 'filter_post_date_block' ], 10, 2 );
 		add_filter( 'get_the_date', [ __CLASS__, 'filter_get_the_date' ], 10, 3 );
 		add_filter( 'newspack_blocks_formatted_displayed_post_date', [ __CLASS__, 'filter_blocks_formatted_date' ], 10, 2 );
+		add_filter( 'newspack_blocks_formatted_displayed_updated_date', [ __CLASS__, 'filter_blocks_formatted_updated_date' ], 10, 2 );
+		// After other plugins have asked, so these rules have the last word.
+		add_filter( 'newspack_blocks_display_updated_date', [ __CLASS__, 'filter_blocks_display_updated_date' ], 100, 2 );
 		add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_scripts' ] );
 		add_action( 'enqueue_block_editor_assets', [ __CLASS__, 'enqueue_editor_assets' ] );
+		add_action( 'enqueue_block_assets', [ __CLASS__, 'enqueue_block_assets' ] );
 		add_action( 'newspack_theme_posted_on', [ __CLASS__, 'render_updated_date_classic' ] );
 		add_filter( 'body_class', [ __CLASS__, 'add_body_show_updated' ] );
 		add_filter( 'newspack_theme_include_hidden_updated_time', [ __CLASS__, 'suppress_theme_hidden_updated_time' ] );
@@ -111,24 +116,74 @@ class Post_Date {
 			return true;
 		}
 
-		if ( $sitewide ) {
-			if ( $hide_meta ) {
-				return false;
-			}
-		} else {
+		// The editor offers this flag only while the sitewide setting is on, so
+		// a flag saved before the setting was turned off can't hide anything.
+		if ( $sitewide && $hide_meta ) {
+			return false;
+		}
+
+		/**
+		 * Filters whether a post shows its updated date, before the sitewide
+		 * setting and its threshold decide. The per-post toggle the editor
+		 * offers still wins: "Show last updated date" while the setting is
+		 * off, "Hide last updated date" while it is on.
+		 *
+		 * @param bool|null $override True to show the updated date, false to hide it, or null to leave it to the site's settings.
+		 * @param \WP_Post  $post     Post.
+		 */
+		$override = apply_filters( 'newspack_updated_date_override', null, $post );
+		if ( null !== $override ) {
+			return (bool) $override;
+		}
+
+		if ( ! $sitewide ) {
 			return false;
 		}
 
 		// Apply threshold.
 		$threshold = (int) get_theme_mod( 'post_updated_date_threshold', 24 );
-		$published = strtotime( $post->post_date_gmt );
-		$modified  = strtotime( $post->post_modified_gmt );
+		$published = self::get_timestamp( $post, 'date' );
+		$modified  = self::get_timestamp( $post, 'modified' );
+
+		if ( false === $published || false === $modified ) {
+			return false;
+		}
 
 		if ( ( $modified - $published ) < $threshold * HOUR_IN_SECONDS ) {
 			return false;
 		}
 
 		return true;
+	}
+
+	/**
+	 * Get when a post was published or last modified, as plugins report it.
+	 *
+	 * Reads through `get_the_date()` and `get_the_modified_date()` rather than
+	 * the stored columns, so a plugin that dates a post by something saved
+	 * elsewhere (a live blog's newest update, for example) is respected.
+	 *
+	 * @param \WP_Post $post  Post.
+	 * @param string   $field 'date' or 'modified'.
+	 * @return int|false Unix timestamp, or false when the post has no such date.
+	 */
+	private static function get_timestamp( $post, $field ) {
+		$date = 'modified' === $field ? get_the_modified_date( DATE_W3C, $post ) : get_the_date( DATE_W3C, $post );
+		return is_string( $date ) && '' !== $date ? strtotime( $date ) : false;
+	}
+
+	/**
+	 * Convert a post's modified date to "X ago" format if within cutoff.
+	 *
+	 * @param \WP_Post $post Post.
+	 * @return string|null Relative date string or null if beyond cutoff.
+	 */
+	private static function modified_time_ago( $post ) {
+		$modified = self::get_timestamp( $post, 'modified' );
+		if ( false === $modified ) {
+			return null;
+		}
+		return self::convert_to_time_ago( gmdate( 'Y-m-d H:i:s', $modified ), self::get_time_ago_cutoff_days() );
 	}
 
 	/**
@@ -174,7 +229,7 @@ class Post_Date {
 	 * @return string Block content with time-ago applied, or unchanged.
 	 */
 	private static function maybe_apply_time_ago_to_block( $block_content ) {
-		if ( ! get_theme_mod( 'post_time_ago', false ) ) {
+		if ( ! get_theme_mod( 'post_time_ago', false ) || str_contains( $block_content, 'data-newspack-absolute-date' ) ) {
 			return $block_content;
 		}
 
@@ -196,6 +251,11 @@ class Post_Date {
 	/**
 	 * Filter the render output of core/post-date blocks.
 	 * Handles time-ago conversion, modified date visibility, and "Updated" label.
+	 *
+	 * Other plugins can keep a block's absolute date by putting a data-newspack-absolute-date
+	 * attribute on the block's wrapper or its <time> element in a render_block_core/post-date
+	 * filter that runs before this one (priority 10). The relative-time script honors the
+	 * same attribute on cached pages.
 	 *
 	 * @param string $block_content Rendered block content.
 	 * @param array  $block         Block data.
@@ -288,6 +348,37 @@ class Post_Date {
 	}
 
 	/**
+	 * Keeps a Homepage Posts card from showing an updated date its byline
+	 * wouldn't (should_display_updated_date()), such as one the editor hid.
+	 * Only a `newspack_blocks_display_updated_date` callback turns it on; the
+	 * sitewide setting alone leaves cards on their publish date.
+	 *
+	 * @param bool     $display Whether the card shows the post's updated date.
+	 * @param \WP_Post $post    Post object.
+	 * @return bool
+	 */
+	public static function filter_blocks_display_updated_date( $display, $post ) {
+		return $display && $post instanceof \WP_Post && self::should_display_updated_date( $post->ID );
+	}
+
+	/**
+	 * Filter formatted updated date for Newspack Blocks Homepage Posts.
+	 *
+	 * @param string   $date Formatted date.
+	 * @param \WP_Post $post Post object.
+	 * @return string
+	 */
+	public static function filter_blocks_formatted_updated_date( $date, $post ) {
+		if ( ! get_theme_mod( 'post_time_ago', false ) || ! $post instanceof \WP_Post ) {
+			return $date;
+		}
+
+		$time_ago = self::modified_time_ago( $post );
+
+		return null !== $time_ago ? $time_ago : $date;
+	}
+
+	/**
 	 * Render updated date for classic (non-block) themes.
 	 * Hooked to `newspack_theme_posted_on` which fires inside `newspack_posted_on()`.
 	 */
@@ -308,7 +399,7 @@ class Post_Date {
 
 		$modified_date = get_the_modified_date( '', $post );
 		if ( get_theme_mod( 'post_time_ago', false ) ) {
-			$time_ago = self::convert_to_time_ago( $post->post_modified_gmt, self::get_time_ago_cutoff_days() );
+			$time_ago = self::modified_time_ago( $post );
 			if ( null !== $time_ago ) {
 				$modified_date = $time_ago;
 			}
@@ -403,6 +494,27 @@ class Post_Date {
 	}
 
 	/**
+	 * Keep the updated-date toggles out of the block editor's Custom Fields panel.
+	 *
+	 * The panel posts the value each field had when the editor loaded, after the
+	 * post itself saves. Left unprotected, that stale value overwrites whatever a
+	 * toggle just saved. Protected meta is neither listed in the panel nor written
+	 * from its form, while the toggles' REST saves still answer to the
+	 * auth_callback registered in register_meta().
+	 *
+	 * @param bool   $is_protected Whether the key is protected.
+	 * @param string $meta_key     Meta key.
+	 * @param string $meta_type    Object type the meta belongs to.
+	 * @return bool
+	 */
+	public static function protect_toggle_meta( $is_protected, $meta_key, $meta_type ) {
+		if ( 'post' === $meta_type && in_array( $meta_key, [ 'newspack_hide_updated_date', 'newspack_show_updated_date' ], true ) ) {
+			return true;
+		}
+		return $is_protected;
+	}
+
+	/**
 	 * Migrate date settings from old theme to new theme on theme switch.
 	 *
 	 * @param string    $old_name  Old theme name.
@@ -493,6 +605,27 @@ class Post_Date {
 				'mode'      => $mode,
 				'postTypes' => $post_types,
 			]
+		);
+	}
+
+	/**
+	 * Draw the "Updated" label on modified dates in the editor, from the data
+	 * attributes src/blocks/core-post-date adds, so the preview matches the
+	 * label filter_post_date_block() renders on the front end.
+	 *
+	 * Hooked to `enqueue_block_assets` so it also reaches the iframed editor.
+	 */
+	public static function enqueue_block_assets() {
+		if ( ! is_admin() ) {
+			return;
+		}
+		$handle = 'newspack-post-date-editor-label';
+		wp_register_style( $handle, false, [], NEWSPACK_PLUGIN_VERSION );
+		wp_enqueue_style( $handle );
+		wp_add_inline_style(
+			$handle,
+			'.wp-block-post-date[data-newspack-updated-before]::before{content:attr(data-newspack-updated-before)}' .
+			'.wp-block-post-date[data-newspack-updated-after]::after{content:attr(data-newspack-updated-after)}'
 		);
 	}
 }

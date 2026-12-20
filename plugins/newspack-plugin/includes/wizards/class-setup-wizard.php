@@ -7,24 +7,19 @@
 
 namespace Newspack;
 
-use WP_Error, WP_REST_Server;
+use WP_Error, WP_REST_Request, WP_REST_Response, WP_REST_Server;
 defined( 'ABSPATH' ) || exit;
 
 /**
  * Setup Newspack.
  */
 class Setup_Wizard extends Wizard {
-	const SERVICE_ENABLED_OPTION_PREFIX = 'newspack_service_enabled_';
+	const INSTALL_STATE_OPTION = 'newspack_setup_install_state';
 
-	const SERVICE_ENDPOINT_SCHEMA_BASE = [
-		'type'       => 'object',
-		'properties' => [
-			'is_service_enabled' => [
-				'type'     => 'boolean',
-				'required' => true,
-			],
-		],
-	];
+	/**
+	 * Query arg that renders the front end as the setup wizard's site preview.
+	 */
+	const DESIGN_PREVIEW_QUERY_ARG = 'newspack_design_preview';
 
 	/**
 	 * The slug of this wizard.
@@ -72,6 +67,7 @@ class Setup_Wizard extends Wizard {
 			add_action( 'admin_menu', [ $this, 'hide_non_setup_menu_items' ], 1000 );
 		}
 		add_filter( 'show_admin_bar', [ $this, 'show_admin_bar' ], 10, 2 ); // phpcs:ignore WordPressVIPMinimum.UserExperience.AdminBarRemoval.RemovalDetected
+		add_filter( 'newspack_popups_assess_has_disabled_popups', [ __CLASS__, 'disable_prompts_in_design_preview' ] );
 		$this->hidden = get_option( NEWSPACK_SETUP_COMPLETE, false );
 	}
 
@@ -130,6 +126,20 @@ class Setup_Wizard extends Wizard {
 					'theme'      => [
 						'sanitize_callback' => 'sanitize_text_field',
 					],
+					'palette'    => [
+						'type'                 => 'object',
+						'properties'           => [
+							'light' => [
+								'type'                 => 'object',
+								'additionalProperties' => [ 'type' => 'string' ],
+							],
+							'dark'  => [
+								'type'                 => 'object',
+								'additionalProperties' => [ 'type' => 'string' ],
+							],
+						],
+						'additionalProperties' => false,
+					],
 				],
 			]
 		);
@@ -167,29 +177,40 @@ class Setup_Wizard extends Wizard {
 				'methods'             => WP_REST_Server::EDITABLE,
 				'callback'            => [ $this, 'api_starter_content_homepage' ],
 				'permission_callback' => [ $this, 'api_permissions_check' ],
+				'args'                => [
+					'layout_only' => [
+						'type'    => 'boolean',
+						'default' => false,
+					],
+				],
 			]
 		);
 		register_rest_route(
 			NEWSPACK_API_NAMESPACE,
-			'/wizard/' . $this->slug . '/services',
-			[
-				'methods'             => WP_REST_Server::READABLE,
-				'callback'            => [ $this, 'api_get_services' ],
-				'permission_callback' => [ $this, 'api_permissions_check' ],
-			]
-		);
-		register_rest_route(
-			NEWSPACK_API_NAMESPACE,
-			'/wizard/' . $this->slug . '/services',
+			'/wizard/' . $this->slug . '/starter-content/identity',
 			[
 				'methods'             => WP_REST_Server::EDITABLE,
-				'callback'            => [ $this, 'api_update_services' ],
+				'callback'            => [ $this, 'api_starter_content_identity' ],
+				'permission_callback' => [ $this, 'api_permissions_check' ],
+			]
+		);
+		register_rest_route(
+			NEWSPACK_API_NAMESPACE,
+			'/wizard/' . $this->slug . '/install-state',
+			[
+				'methods'             => WP_REST_Server::EDITABLE,
+				'callback'            => [ $this, 'api_update_install_state' ],
 				'permission_callback' => [ $this, 'api_permissions_check' ],
 				'args'                => [
-					'reader-revenue'    => self::SERVICE_ENDPOINT_SCHEMA_BASE,
-					'newsletters'       => self::SERVICE_ENDPOINT_SCHEMA_BASE,
-					'google-ad-sense'   => self::SERVICE_ENDPOINT_SCHEMA_BASE,
-					'google-ad-manager' => self::SERVICE_ENDPOINT_SCHEMA_BASE,
+					'approach' => [
+						'type'     => 'string',
+						'enum'     => [ 'generated', 'import' ],
+						'required' => true,
+					],
+					'complete' => [
+						'type'     => 'boolean',
+						'required' => true,
+					],
 				],
 			]
 		);
@@ -204,10 +225,9 @@ class Setup_Wizard extends Wizard {
 		$required_plugins_slugs = [
 			'akismet',
 			'jetpack',
-			'pwa',
 			'wordpress-seo',
 			'google-site-kit',
-			'newspack-blocks',
+			'newspack-content-blocks',
 			'newspack-newsletters',
 			'newspack-theme',
 		];
@@ -221,10 +241,23 @@ class Setup_Wizard extends Wizard {
 			$plugin_info[]        = $plugin;
 		}
 
+		$homepage_edit_url = null;
+		$front_page_id     = (int) get_option( 'page_on_front' );
+		if ( 'page' === get_option( 'show_on_front' ) && $front_page_id && get_post( $front_page_id ) ) {
+			$homepage_edit_url = get_edit_post_link( $front_page_id, 'raw' );
+		}
+
 		return rest_ensure_response(
 			[
-				'plugins' => $plugin_info,
-				'is_ssl'  => is_ssl() || Starter_Content::is_e2e(),
+				'plugins'           => $plugin_info,
+				'is_ssl'            => is_ssl() || Starter_Content::is_e2e(),
+				'install_state'     => self::get_install_state(),
+				'homepage_edit_url' => $homepage_edit_url ? $homepage_edit_url : null,
+				'next_steps'        => [
+					'reader_revenue' => admin_url( 'admin.php?page=newspack-audience' ),
+					'newsletters'    => class_exists( 'Newspack_Newsletters' ) ? admin_url( 'edit.php?post_type=newspack_nl_cpt' ) : null,
+					'ads'            => class_exists( 'Newspack_Ads\Core' ) ? admin_url( 'admin.php?page=newspack-ads-display-ads' ) : null,
+				],
 			]
 		);
 	}
@@ -236,6 +269,7 @@ class Setup_Wizard extends Wizard {
 	 */
 	public function api_complete() {
 		update_option( NEWSPACK_SETUP_COMPLETE, true );
+		delete_option( Starter_Content::IMPORTED_CURRENCY_OPTION );
 		return rest_ensure_response( [ 'complete' => true ] );
 	}
 
@@ -270,7 +304,11 @@ class Setup_Wizard extends Wizard {
 			return $result;
 		}
 
-		return rest_ensure_response( [ 'status' => 200 ] );
+		$response = [ 'status' => 200 ];
+		if ( 'import' === $starter_content_type ) {
+			$response['post_count'] = Starter_Content_WordPress::get_post_count();
+		}
+		return rest_ensure_response( $response );
 	}
 
 	/**
@@ -292,21 +330,45 @@ class Setup_Wizard extends Wizard {
 	/**
 	 * Set up initial theme mods
 	 *
-	 * @return WP_REST_Response containing info.
+	 * @return WP_REST_Response|WP_Error containing info, or an error if the theme could not be installed.
 	 */
 	public function api_starter_content_theme() {
 		$status = Starter_Content::initialize_theme();
+		if ( is_wp_error( $status ) ) {
+			return $status;
+		}
 		return rest_ensure_response( [ 'status' => $status ] );
 	}
 
 	/**
 	 * Set up Homepage
 	 *
-	 * @return WP_REST_Response containing info.
+	 * @param WP_REST_Request $request Full details about the request.
+	 * @return WP_REST_Response|WP_Error containing info.
 	 */
-	public function api_starter_content_homepage() {
+	public function api_starter_content_homepage( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		if ( $request['layout_only'] ) {
+			$status = Starter_Content::create_layout_homepage();
+			if ( is_wp_error( $status ) ) {
+				return $status;
+			}
+			return rest_ensure_response( [ 'status' => true ] );
+		}
 		$status = Starter_Content::create_homepage();
 		return rest_ensure_response( [ 'status' => $status ] );
+	}
+
+	/**
+	 * Import the identity of the site being moved.
+	 *
+	 * @return WP_REST_Response|WP_Error Imported items.
+	 */
+	public function api_starter_content_identity(): WP_REST_Response|WP_Error {
+		$result = Starter_Content::import_identity();
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		return rest_ensure_response( $result );
 	}
 
 	/**
@@ -350,7 +412,7 @@ class Setup_Wizard extends Wizard {
 		}
 
 		// Set custom header color to primary, if not set.
-		if ( ! isset( $theme_mods['header_color_hex'] ) ) {
+		if ( ! isset( $theme_mods['header_color_hex'] ) && isset( $theme_mods['primary_color_hex'] ) ) {
 			set_theme_mod( 'header_color_hex', $theme_mods['primary_color_hex'] );
 			$theme_mods['header_color_hex'] = get_theme_mod( 'header_color_hex' );
 		}
@@ -368,8 +430,8 @@ class Setup_Wizard extends Wizard {
 			$theme_mods['footer_copyright'] = get_theme_mod( 'footer_copyright', '' );
 		}
 
-		$theme_mods['header_text']            = get_theme_mod( 'header_text', '' );
-		$theme_mods['header_display_tagline'] = get_theme_mod( 'header_display_tagline', '' );
+		$theme_mods['header_text']            = get_theme_mod( 'header_text', true );
+		$theme_mods['header_display_tagline'] = get_theme_mod( 'header_display_tagline', true );
 
 		// Append media credits settings.
 		$media_credits_settings = Newspack_Image_Credits::get_settings();
@@ -384,8 +446,8 @@ class Setup_Wizard extends Wizard {
 			}
 		}
 
-		// Append PWA display mode option.
-		$theme_mods['pwa_display_mode'] = get_option( 'newspack_pwa_display_mode', 'minimal-ui' );
+		// Web app display mode is an option, not a theme mod, so the manifest keeps it when the theme changes.
+		$theme_mods['pwa_display_mode'] = Web_App_Manifest::get_display_mode();
 
 		// Append post content fallback image option.
 		$theme_mods['post_content_fallback_image'] = get_option( Default_Image::OPTION_NAME, null );
@@ -404,110 +466,237 @@ class Setup_Wizard extends Wizard {
 			[
 				'theme'             => Starter_Content::get_theme(),
 				'theme_mods'        => $theme_mods,
-				'homepage_patterns' => $this->get_homepage_patterns(),
+				'homepage_patterns' => Starter_Content::get_homepage_patterns(),
+				'block_theme'       => self::get_block_theme_styles(),
 				'etc'               => [
-					'post_count'     => wp_count_posts()->publish,
-					'has_pwa_plugin' => defined( 'PWA_PLUGIN_FILE' ),
+					'post_count' => wp_count_posts()->publish,
 				],
 			]
 		);
 	}
 
 	/**
-	 * Load homepage pattern.
+	 * The active block theme's colors and fonts, to show beside the settings that still apply to it.
 	 *
-	 * @param string $file_path File path of the pattern.
-	 * @return string The pattern markup.
+	 * @return array|null Null on a classic theme, which has its own color and font settings. 'dark' is null when
+	 *                    the theme has no dark mode, or when its colors are dark to begin with.
 	 */
-	private function load_homepage_pattern( $file_path ) {
-		$has_donations   = $this->check_service_enabled( 'reader-revenue' );
-		$has_newsletters = $this->check_service_enabled( 'newsletters' );
-		$donate_block    = $has_donations ? '
-		<!-- wp:group {"align":"full","backgroundColor":"primary","className":"has-white-color has-text-color"} -->
-		<div class="wp-block-group alignfull has-white-color has-text-color has-primary-background-color has-background"><div class="wp-block-group__inner-container"><!-- wp:spacer {"height":20} -->
-		<div style="height:20px" aria-hidden="true" class="wp-block-spacer"></div>
-		<!-- /wp:spacer -->
+	private static function get_block_theme_styles(): ?array {
+		if ( ! wp_is_block_theme() ) {
+			return null;
+		}
 
-		<!-- wp:columns -->
-		<div class="wp-block-columns"><!-- wp:column {"verticalAlignment":"center","width":"25%"} -->
-		<div class="wp-block-column is-vertically-aligned-center" style="flex-basis:25%"><!-- wp:heading -->
-		<h2>' . __( 'Support our publication', 'newspack' ) . '</h2>
-		<!-- /wp:heading --></div>
-		<!-- /wp:column -->
+		$colors   = self::get_authored_presets( [ 'color', 'palette' ] );
+		$defaults = array_column( self::get_theme_palette(), 'color', 'slug' );
+		$light    = [];
+		$dark     = [];
+		$shades   = Dark_Mode::is_light_base() ? Dark_Mode::get_palette() : [];
+		foreach ( $colors as $slug => $preset ) {
+			$color   = [
+				'slug'  => $slug,
+				'name'  => $preset['name'] ?? $slug,
+				'color' => $preset['color'] ?? '',
+			];
+			$dark[]  = [ 'color' => $shades[ $slug ] ?? $color['color'] ] + $color;
+			$light[] = $color + [ 'default' => $defaults[ $slug ] ?? '' ];
+		}
 
-		<!-- wp:column {"width":"75%"} -->
-		<div class="wp-block-column" style="flex-basis:75%"><!-- wp:newspack-blocks/donate /--></div>
-		<!-- /wp:column --></div>
+		$families = [];
+		foreach ( self::get_authored_presets( [ 'typography', 'fontFamilies' ] ) as $preset ) {
+			$families[ $preset['fontFamily'] ?? '' ] = $preset['name'] ?? '';
+		}
+		$styles = wp_get_global_styles( [], [ 'transforms' => [ 'resolve-variables' ] ] );
+		$fonts  = [];
+		foreach ( [ $styles['elements']['heading']['typography']['fontFamily'] ?? '', $styles['typography']['fontFamily'] ?? '' ] as $family ) {
+			$fonts[] = $families[ $family ] ?? '';
+		}
 
-		<!-- wp:spacer {"height":20} -->
-		<div style="height:20px" aria-hidden="true" class="wp-block-spacer"></div>
-		<!-- /wp:spacer --></div></div>
-		<!-- /wp:group -->
-		' : '';
-		$image_url       = 'https://picsum.photos/id/424/600/400	';
-		$subscribe_block = $has_newsletters ? '<!-- wp:group {"className":"newspack-pattern subscribe__style-1"} -->
-		<div class="wp-block-group newspack-pattern subscribe__style-1"><div class="wp-block-group__inner-container"><!-- wp:media-text {"align":"","mediaPosition":"right","mediaId":131,"mediaType":"image","verticalAlignment":"center","imageFill":true,"backgroundColor":"light-gray"} -->
-		<div class="wp-block-media-text has-media-on-the-right is-stacked-on-mobile is-vertically-aligned-center is-image-fill has-light-gray-background-color has-background"><figure class="wp-block-media-text__media" style="background-image:url(' . $image_url . ');background-position:50% 50%"><img src="' . $image_url . '" alt="" class="wp-image-131 size-full"/></figure><div class="wp-block-media-text__content"><!-- wp:spacer {"height":32} -->
-		<div style="height:32px" aria-hidden="true" class="wp-block-spacer"></div>
-		<!-- /wp:spacer -->
-
-		<!-- wp:heading -->
-		<h2>' . __( 'Subscribe', 'newspack' ) . '</h2>
-		<!-- /wp:heading -->
-
-		<!-- wp:jetpack/mailchimp {"interests":[]} -->
-		<!-- wp:jetpack/button {"element":"button","uniqueId":"mailchimp-widget-id","text":"Join my email list"} /-->
-		<!-- /wp:jetpack/mailchimp -->
-
-		<!-- wp:spacer {"height":32} -->
-		<div style="height:32px" aria-hidden="true" class="wp-block-spacer"></div>
-		<!-- /wp:spacer --></div></div>
-		<!-- /wp:media-text --></div></div>
-		<!-- /wp:group -->' : '';
-		return require $file_path;
+		return [
+			'has_dark_mode' => Dark_Mode::is_supported(),
+			'light'         => $light,
+			'dark'          => [] === $shades ? null : $dark,
+			'dark_picks'    => (object) Dark_Mode::get_overrides(),
+			'fonts'         => array_values( array_unique( array_filter( $fonts ) ) ),
+		];
 	}
 
 	/**
-	 * Get homepage patterns registered by the Newspack Blocks plugin.
+	 * The palette in the theme's theme.json, before the publisher's changes.
 	 *
-	 * @param int $index Pattern ID.
-	 * @return array|object|bool Homepage pattern (false if not found) or all patterns.
+	 * @return array[] Palette entries with slug, name and color.
 	 */
-	private function get_homepage_patterns( $index = null ) {
-		$patterns_directory = dirname( NEWSPACK_PLUGIN_FILE ) . '/includes/templates/block-patterns/homepage/';
+	private static function get_theme_palette(): array {
+		$palette = \WP_Theme_JSON_Resolver::get_theme_data()->get_settings()['color']['palette'] ?? [];
 
-		// Load a single homepage pattern.
-		if ( null !== $index ) {
-			$index_padded = str_pad( $index + 1, 2, '0', STR_PAD_LEFT );
-			$file_path    = $patterns_directory . $index_padded . '.php';
-			if ( file_exists( $file_path ) ) {
-				return $this->load_homepage_pattern( $file_path );
+		return array_values( array_filter( $palette['theme'] ?? [], fn( $entry ) => isset( $entry['slug'], $entry['color'] ) ) );
+	}
+
+	/**
+	 * Hex colors keyed by slug, without anything else.
+	 *
+	 * @param mixed $colors Colors keyed by slug.
+	 *
+	 * @return string[]
+	 */
+	private static function sanitize_palette_colors( $colors ): array {
+		$clean = [];
+		foreach ( is_array( $colors ) ? $colors : [] as $slug => $color ) {
+			$hex = is_string( $color ) ? sanitize_hex_color( $color ) : null;
+			if ( $hex && 1 === preg_match( '/^[a-z0-9_-]+$/i', (string) $slug ) ) {
+				$clean[ (string) $slug ] = $hex;
+			}
+		}
+
+		return $clean;
+	}
+
+	/**
+	 * Save the site's light palette and the dark colors the publisher picked, in the user global styles, as Styles
+	 * in the Site Editor does. Everything else in them is kept.
+	 *
+	 * @param array $palette {
+	 *     The palettes.
+	 *
+	 *     @type string[] $light Light colors keyed by slug. A slug left out keeps its color.
+	 *     @type string[] $dark  Every dark color the publisher picked, keyed by slug. The others follow the light ones.
+	 * }
+	 *
+	 * @return true|WP_Error
+	 */
+	public static function update_block_theme_palette( array $palette ) {
+		$post = \WP_Theme_JSON_Resolver::get_user_data_from_wp_global_styles( wp_get_theme(), true );
+		if ( empty( $post['ID'] ) ) {
+			return new WP_Error( 'newspack_global_styles_missing', __( 'The site’s styles could not be saved.', 'newspack-plugin' ) );
+		}
+		$data = json_decode( $post['post_content'] ?? '', true );
+		$data = is_array( $data ) ? $data : [];
+
+		$light    = self::sanitize_palette_colors( $palette['light'] ?? [] );
+		$defaults = self::get_theme_palette();
+		$origins  = $data['settings']['color']['palette'] ?? [];
+		// Stored without origins, the palette is the theme's.
+		if ( array_is_list( $origins ) && [] !== $origins ) {
+			$origins = [ 'theme' => $origins ];
+		}
+		$custom_slugs = array_column( $origins['custom'] ?? [], 'slug' );
+		$slugs        = [];
+		foreach ( [ 'theme', 'custom' ] as $origin ) {
+			$entries = $origins[ $origin ] ?? ( 'theme' === $origin ? $defaults : [] );
+			foreach ( $entries as $index => $entry ) {
+				$slug = $entry['slug'] ?? '';
+				// A custom color with the same slug is the one the site shows.
+				if ( isset( $light[ $slug ] ) && ( 'custom' === $origin || ! in_array( $slug, $custom_slugs, true ) ) ) {
+					$entries[ $index ]['color'] = $light[ $slug ];
+				}
+				$slugs[ $slug ] = true;
+			}
+			if ( 'custom' === $origin || ! self::is_theme_palette( $entries, $defaults ) ) {
+				if ( $entries || isset( $origins[ $origin ] ) ) {
+					$origins[ $origin ] = $entries;
+				}
 			} else {
-				return false;
+				unset( $origins[ $origin ] );
+			}
+		}
+		if ( $origins ) {
+			$data['settings']['color']['palette'] = $origins;
+		} else {
+			unset( $data['settings']['color']['palette'] );
+		}
+
+		$dark = array_intersect_key( self::sanitize_palette_colors( $palette['dark'] ?? [] ), $slugs );
+		if ( $dark ) {
+			$data['settings']['custom'][ Dark_Mode::OVERRIDES_SETTING ] = $dark;
+		} else {
+			unset( $data['settings']['custom'][ Dark_Mode::OVERRIDES_SETTING ] );
+		}
+
+		foreach ( [ 'color', 'custom' ] as $key ) {
+			if ( isset( $data['settings'][ $key ] ) && [] === $data['settings'][ $key ] ) {
+				unset( $data['settings'][ $key ] );
+			}
+		}
+		if ( isset( $data['settings'] ) && [] === $data['settings'] ) {
+			unset( $data['settings'] );
+		}
+		$data['version']                     = $data['version'] ?? \WP_Theme_JSON::LATEST_SCHEMA;
+		$data['isGlobalStylesUserThemeJSON'] = true;
+
+		$content = wp_json_encode( $data );
+		if ( json_decode( $post['post_content'] ?? '', true ) === $data ) {
+			return true;
+		}
+		$result = wp_update_post(
+			wp_slash(
+				[
+					'ID'           => $post['ID'],
+					'post_content' => $content,
+				]
+			),
+			true
+		);
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		wp_clean_theme_json_cache();
+
+		return true;
+	}
+
+	/**
+	 * Whether a palette is the theme's own, so the site need not store it.
+	 *
+	 * @param array $entries  Palette entries.
+	 * @param array $defaults The theme's palette entries.
+	 *
+	 * @return bool
+	 */
+	private static function is_theme_palette( array $entries, array $defaults ): bool {
+		$normalize = fn( $list ) => array_map(
+			fn( $entry ) => [ $entry['slug'] ?? '', $entry['name'] ?? '', strtolower( $entry['color'] ?? '' ) ],
+			array_values( $list )
+		);
+
+		return $normalize( $entries ) === $normalize( $defaults );
+	}
+
+	/**
+	 * The presets of the theme, with the publisher's own over them. Core's defaults are left out.
+	 *
+	 * @param string[] $path Path of the presets in the global settings.
+	 *
+	 * @return array Presets by slug.
+	 */
+	private static function get_authored_presets( array $path ): array {
+		$settings = wp_get_global_settings( $path );
+		$presets  = [];
+		foreach ( [ 'theme', 'custom' ] as $origin ) {
+			foreach ( $settings[ $origin ] ?? [] as $preset ) {
+				$presets[ $preset['slug'] ] = $preset;
 			}
 		}
 
-		// Load all homepage patterns.
-		foreach ( scandir( $patterns_directory ) as $file_name ) {
-			if ( '.' !== $file_name && '..' !== $file_name ) {
-				$file_path           = $patterns_directory . $file_name;
-				$homepage_patterns[] = $this->load_homepage_pattern( $file_path );
-			}
-		}
-
-		return $homepage_patterns;
+		return $presets;
 	}
 
 	/**
 	 * Update theme
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
-	 * @return WP_REST_Response containing info.
+	 * @return WP_REST_Response|WP_Error containing info, or an error if the theme could not be installed.
 	 */
 	public function api_update_theme_with_mods( $request ) {
+		if ( isset( $request['palette'] ) && ! current_user_can( 'edit_theme_options' ) ) {
+			return new WP_Error( 'newspack_rest_forbidden', __( 'You can’t change the site’s colors.', 'newspack-plugin' ), [ 'status' => 403 ] );
+		}
+
 		// Set theme before updating theme mods, since a theme might be setting theme mod defaults.
-		$theme = $request['theme'];
-		Theme_Manager::install_activate_theme( $theme );
+		$theme  = $request['theme'];
+		$result = Theme_Manager::install_activate_theme( $theme );
+		// Don't switch to a theme that isn't installed, or the site is left without a working theme.
+		if ( is_wp_error( $result ) && ! empty( $theme ) && ! wp_get_theme( $theme )->exists() ) {
+			return $result;
+		}
 		// If the theme has to be installed, the set_theme_mod calls below will – for some reason – have no effect
 		// If there's a switch_theme call here, even though it's already called in Theme_Manager::install_activate_theme,
 		// correct mods will be saved.
@@ -518,10 +707,10 @@ class Setup_Wizard extends Wizard {
 		// Set homepage pattern.
 		if ( isset( $request['theme_mods']['homepage_pattern_index'] ) ) {
 			$homepage_pattern_index = (int) $request['theme_mods']['homepage_pattern_index'];
-			$homepage_pattern       = $this->get_homepage_patterns( $homepage_pattern_index );
+			$homepage_pattern       = Starter_Content::get_homepage_pattern( $homepage_pattern_index );
 			if ( false !== $homepage_pattern ) {
-				$homepage_id = get_option( 'page_on_front', false );
-				if ( $homepage_id && ! get_option( NEWSPACK_SETUP_COMPLETE ) ) {
+				$homepage_id = (int) get_option( 'page_on_front', 0 );
+				if ( ! get_option( NEWSPACK_SETUP_COMPLETE ) && Starter_Content::is_setup_homepage( $homepage_id ) ) {
 					wp_update_post(
 						[
 							'ID'           => $homepage_id,
@@ -532,7 +721,14 @@ class Setup_Wizard extends Wizard {
 			}
 		}
 
-		$theme_mods = $request['theme_mods'];
+		if ( isset( $request['palette'] ) && wp_is_block_theme() ) {
+			$saved = self::update_block_theme_palette( (array) $request['palette'] );
+			if ( is_wp_error( $saved ) ) {
+				return $saved;
+			}
+		}
+
+		$theme_mods = $request['theme_mods'] ?? [];
 		foreach ( $theme_mods as $key => $value ) {
 			/**
 			 * Filters whether a setting was already handled by a hooked callback.
@@ -554,7 +750,7 @@ class Setup_Wizard extends Wizard {
 				continue;
 			}
 
-			// PWA display mode is an option, not a theme mod.
+			// Web app display mode is an option, not a theme mod.
 			if ( 'pwa_display_mode' === $key ) {
 				update_option( 'newspack_pwa_display_mode', $value );
 				continue;
@@ -630,74 +826,42 @@ class Setup_Wizard extends Wizard {
 	}
 
 	/**
-	 * Check if a particular service is enabled.
+	 * Get the stored install state.
 	 *
-	 * @param string $service_name Name of the service.
-	 * @return bool True if the service is enabled.
-	 */
-	private function check_service_enabled( $service_name ) {
-		return (bool) get_option( self::SERVICE_ENABLED_OPTION_PREFIX . $service_name, false );
-	}
-
-	/**
-	 * Get Services step initial data.
+	 * A site that finished setup before the install state was stored counts as installed.
 	 *
-	 * @return WP_REST_Response containing info.
+	 * @return array{approach: string|null, complete: bool}
 	 */
-	public function api_get_services() {
-		$response = [
-			'reader-revenue'    => [ 'configuration' => [ 'is_service_enabled' => $this->check_service_enabled( 'reader-revenue' ) ] ],
-			'newsletters'       => [ 'configuration' => [ 'is_service_enabled' => $this->check_service_enabled( 'newsletters' ) ] ],
-			'google-ad-manager' => [ 'configuration' => [ 'is_service_enabled' => $this->check_service_enabled( 'google-ad-manager' ) ] ],
+	public static function get_install_state(): array {
+		$state = get_option( self::INSTALL_STATE_OPTION, false );
+		if ( false === $state ) {
+			return [
+				'approach' => null,
+				'complete' => (bool) get_option( NEWSPACK_SETUP_COMPLETE, false ),
+			];
+		}
+		$state = is_array( $state ) ? $state : [];
+		return [
+			'approach' => isset( $state['approach'] ) && in_array( $state['approach'], [ 'generated', 'import' ], true ) ? $state['approach'] : null,
+			'complete' => ! empty( $state['complete'] ),
 		];
-		return rest_ensure_response( $response );
 	}
 
 	/**
-	 * Update Services step.
+	 * Store the install state.
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
-	 * @return WP_REST_Response containing info.
+	 * @return WP_REST_Response containing the stored state.
 	 */
-	public function api_update_services( $request ) {
-		if ( true === $request['newsletters']['is_service_enabled'] ) {
-			$newsletters_configuration_manager = Configuration_Managers::configuration_manager_class_for_plugin_slug( 'newspack-newsletters' );
-			$newsletters_configuration_manager->update_settings( $request['newsletters'] );
-		}
-		if ( true === $request['reader-revenue']['is_service_enabled'] ) {
-			Plugin_Manager::activate( 'woocommerce' );
-			if ( isset( $request['reader-revenue']['donation_data'] ) ) {
-				$rr_wizard = new Audience_Donations();
-				$rr_wizard->update_donation_settings( $request['reader-revenue']['donation_data'] );
-			}
-			if ( ! empty( $request['reader-revenue']['payment_gateways']['stripe'] ) ) {
-				$audience_wizard = new Audience_Wizard();
-				$stripe_settings            = $request['reader-revenue']['payment_gateways']['stripe'];
-				$stripe_settings['enabled'] = true;
-				$audience_wizard->update_stripe_settings( $stripe_settings );
-			}
-		}
-		if ( true === $request['google-ad-manager']['is_service_enabled'] ) {
-			$service = 'google_ad_manager';
-			update_option( Advertising_Display_Ads::NEWSPACK_ADVERTISING_SERVICE_PREFIX . $service, true );
-			if ( isset( $request['google-ad-manager']['networkCode'] ) && ! empty( $request['google-ad-manager']['networkCode'] ) ) {
-				$network_code = $request['google-ad-manager']['networkCode'];
-				// Update legacy network code in case service account credentials are not set.
-				update_option( Advertising_Display_Ads::OPTION_NAME_LEGACY_NETWORK_CODE, $network_code );
-				// Update network code used by authenticated credentials. Ensures use of desired code in case the credentials are for multiple networks.
-				update_option( Advertising_Display_Ads::OPTION_NAME_GAM_NETWORK_CODE, $network_code );
-			}
-			Plugin_Manager::activate( 'newspack-ads' );
-		}
-
-		$available_services = [ 'newsletters', 'reader-revenue', 'google-ad-sense', 'google-ad-manager' ];
-		foreach ( $available_services as $service_name ) {
-			if ( isset( $request[ $service_name ] ) ) {
-				update_option( self::SERVICE_ENABLED_OPTION_PREFIX . $service_name, $request[ $service_name ]['is_service_enabled'] );
-			}
-		}
-
-		return rest_ensure_response( [] );
+	public function api_update_install_state( WP_REST_Request $request ): WP_REST_Response {
+		update_option(
+			self::INSTALL_STATE_OPTION,
+			[
+				'approach' => $request['approach'],
+				'complete' => (bool) $request['complete'],
+			]
+		);
+		return rest_ensure_response( self::get_install_state() );
 	}
 
 	/**
@@ -720,13 +884,6 @@ class Setup_Wizard extends Wizard {
 			Newspack::plugin_url() . '/dist/setup.css',
 			$this->get_style_dependencies(),
 			Newspack::asset_version( 'setup' )
-		);
-		\wp_localize_script(
-			'newspack-setup-wizard',
-			'newspack_ads_wizard',
-			array(
-				'can_connect_google' => OAuth::is_proxy_configured( 'google' ),
-			)
 		);
 		wp_style_add_data( 'newspack-setup-wizard', 'rtl', 'replace' );
 		wp_enqueue_style( 'newspack-setup-wizard' );
@@ -766,10 +923,32 @@ class Setup_Wizard extends Wizard {
 	 * @return boolean Whether admin bar should be shown.
 	 */
 	public static function show_admin_bar( $show ) {
-		if ( $show && isset( $_GET['newspack_design_preview'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( $show && self::is_design_preview() ) {
 			return false;
 		}
 		return $show;
+	}
+
+	/**
+	 * Whether this request renders the front end as the setup wizard's site preview.
+	 *
+	 * Only someone who can run the setup gets the preview, so a visitor adding the
+	 * query arg sees the page as usual.
+	 *
+	 * @return bool
+	 */
+	public static function is_design_preview(): bool {
+		return isset( $_GET[ self::DESIGN_PREVIEW_QUERY_ARG ] ) && current_user_can( 'manage_options' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	}
+
+	/**
+	 * Keep Campaigns prompts out of the site preview.
+	 *
+	 * @param mixed $disabled Whether prompts are disabled for this request.
+	 * @return mixed True in the preview, otherwise the value as filtered so far.
+	 */
+	public static function disable_prompts_in_design_preview( mixed $disabled ): mixed {
+		return self::is_design_preview() ? true : $disabled;
 	}
 
 	/**
@@ -778,6 +957,10 @@ class Setup_Wizard extends Wizard {
 	 * @param array $theme_mods An array of theme mods.
 	 */
 	public function sanitize_theme_mods( $theme_mods ) {
+		// PWA passes the stored display mode straight into its manifest, so only a mode a manifest can declare is saved.
+		if ( is_array( $theme_mods ) && array_key_exists( 'pwa_display_mode', $theme_mods ) && ! in_array( $theme_mods['pwa_display_mode'], Web_App_Manifest::DISPLAY_MODES, true ) ) {
+			unset( $theme_mods['pwa_display_mode'] );
+		}
 		return $theme_mods;
 	}
 }

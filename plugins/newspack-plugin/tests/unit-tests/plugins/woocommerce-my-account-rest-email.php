@@ -70,6 +70,23 @@ class Newspack_Test_WooCommerce_My_Account_REST_Email extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A reader cannot set a new password through either users route, which would
+	 * skip the current password My Account asks for.
+	 */
+	public function test_reader_cannot_change_own_password() {
+		wp_set_current_user( $this->user_id );
+		$hash = get_userdata( $this->user_id )->user_pass;
+
+		foreach ( [ '/wp/v2/users/me', '/wp/v2/users/' . $this->user_id ] as $route ) {
+			$response = $this->update_user( $route, [ 'password' => 'New-Password-1' ] );
+
+			$this->assertSame( 403, $response->get_status(), $route );
+			$this->assertSame( 'newspack_rest_password_update_not_allowed', $response->get_data()['code'], $route );
+			$this->assertSame( $hash, get_userdata( $this->user_id )->user_pass, $route );
+		}
+	}
+
+	/**
 	 * Accounts below editor are refused too: the email domain rule treats a
 	 * non-reader as verified, so an author's unverified address would count.
 	 */

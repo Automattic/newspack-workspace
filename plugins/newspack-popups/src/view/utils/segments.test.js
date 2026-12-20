@@ -7,7 +7,7 @@ import {
 	getOverride,
 	shouldPromptBeDisplayed,
 	periods,
-} from './index.js';
+} from './index';
 
 // Mock the window.location object. See: https://developer.mozilla.org/en-US/docs/Web/API/Location
 const setWindowLocation = ( domain = 'example.com', search = '' ) => {

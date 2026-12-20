@@ -30,7 +30,8 @@ type Endpoint = {
 	url: string;
 	label: string;
 	requests: {
-		errors: any[];
+		// An empty string until the request records its first error.
+		errors: string[] | '';
 		id: string;
 		status: 'pending' | 'finished' | 'killed';
 		scheduled: string;
@@ -64,14 +65,17 @@ type ModalComponentProps = {
 	action: WebhookActions;
 	setError: ( err: WizardErrorType | null | string ) => void;
 	setAction: ( action: WebhookActions, id: number | string ) => void;
-	wizardApiFetch: < T = any >( opts: ApiFetchOptions, callbacks?: ApiFetchCallbacks< T > ) => void;
+	wizardApiFetch: < T = unknown >( opts: ApiFetchOptions, callbacks?: ApiFetchCallbacks< T > ) => void;
 	setEndpoints: ( endpoints: Endpoint[] ) => void;
 };
 
 /*
  * Google Analytics 4 credentials Type.
  */
-type Ga4Credentials = Record< string, string >;
+type Ga4Credentials = {
+	measurement_id: string;
+	measurement_protocol_secret: string;
+};
 
 /** Social */
 type PixelData = {

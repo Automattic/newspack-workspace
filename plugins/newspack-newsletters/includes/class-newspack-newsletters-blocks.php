@@ -82,6 +82,11 @@ final class Newspack_Newsletters_Blocks {
 				'list_gates'         => (object) self::get_list_gates(),
 			]
 		);
+		wp_add_inline_script(
+			$handle,
+			'if ( undefined === window.newspackIsBlockTheme ) { window.newspackIsBlockTheme = ' . ( wp_is_block_theme() ? 'true' : 'false' ) . '; }',
+			'before'
+		);
 		wp_enqueue_style(
 			$handle,
 			plugins_url( '../dist/blocks.css', __FILE__ ),
@@ -90,4 +95,7 @@ final class Newspack_Newsletters_Blocks {
 		);
 	}
 }
-Newspack_Newsletters_Blocks::init();
+// Boot only when the main plugin file loaded this, not another plugin's autoloader.
+if ( defined( 'NEWSPACK_NEWSLETTERS_PLUGIN_FILE' ) ) { // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing -- Internal path constant, set by the main plugin file.
+	Newspack_Newsletters_Blocks::init();
+}

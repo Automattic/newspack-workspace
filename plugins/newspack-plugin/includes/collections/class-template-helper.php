@@ -407,7 +407,7 @@ class Template_Helper {
 	 * Render articles block.
 	 * Reuses the Content Loop block.
 	 *
-	 * @uses newspack-blocks/homepage-articles Content Loop block from newspack-blocks plugin.
+	 * @uses newspack-blocks/homepage-articles Content Loop block from the Newspack Content Blocks plugin.
 	 *
 	 * @param array  $post_ids       Array of post IDs.
 	 * @param string $section_header The header of the section.
@@ -428,7 +428,7 @@ class Template_Helper {
 			// Surface dependency for logged-in editors.
 			return ( current_user_can( 'edit_posts' ) )
 				/* translators: %s is the block name */
-				? sprintf( esc_html__( 'The %s block is required but not available. Please install and activate the Newspack Blocks plugin.', 'newspack-plugin' ), '<code>' . esc_html( $block_name ) . '</code>' )
+				? sprintf( esc_html__( 'The %s block is required but not available. Please install and activate the Newspack Content Blocks plugin.', 'newspack-plugin' ), '<code>' . esc_html( $block_name ) . '</code>' )
 				: '';
 		}
 

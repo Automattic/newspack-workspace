@@ -180,13 +180,22 @@ class Newspack_Test_Overlay_Menu_Panel_Block extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Boundary width values (x-small, x-large) produce their matching classes.
+	 * Boundary width values (x-small, xx-large) produce their matching classes.
 	 */
 	public function test_boundary_width_values() {
 		$x_small = $this->get_class_string( $this->render( [ 'panelWidth' => 'x-small' ] ) );
 		$this->assertStringContainsString( 'overlay-menu__panel--width--x-small', $x_small );
 
-		$x_large = $this->get_class_string( $this->render( [ 'panelWidth' => 'x-large' ] ) );
-		$this->assertStringContainsString( 'overlay-menu__panel--width--x-large', $x_large );
+		$xx_large = $this->get_class_string( $this->render( [ 'panelWidth' => 'xx-large' ] ) );
+		$this->assertStringContainsString( 'overlay-menu__panel--width--xx-large', $xx_large );
+	}
+
+	/**
+	 * The panel text color also sets the focus color, so focus indicators follow the panel's text.
+	 */
+	public function test_text_color_sets_focus_color() {
+		$output = $this->render( [ 'panelTextColor' => '#ffffff' ] );
+
+		$this->assertMatchesRegularExpression( '/style="[^"]*--wp--custom--focus--color:\s*#ffffff/', $output );
 	}
 }

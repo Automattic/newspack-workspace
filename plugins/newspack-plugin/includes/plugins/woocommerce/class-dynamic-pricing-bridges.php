@@ -21,10 +21,10 @@ defined( 'ABSPATH' ) || exit;
  * filter to opt specific products / subscriptions out of dynamic pricing:
  *
  *  - Donation products (via Newspack\Donations::is_donation_product).
- *  - Group subscriptions (via Newspack\Group_Subscription::is_group_subscription).
+ *  - Group subscriptions (via the `enabled` group setting, so a one-seat subscription is still excluded).
  *
  * Also bridges the standalone plugin's reader-facing annotation onto the
- * Newspack Blocks Modal Checkout summary line — the modal's JS does
+ * modal checkout summary line — the modal's JS does
  * `textContent = price_summary`, so the plugin's HTML-filter annotations
  * never reach it; we hook the modal's own summary filter and emit plain text
  * built from the surface's public API.
@@ -130,9 +130,9 @@ final class Dynamic_Pricing_Bridges {
 		}
 		if (
 			$target instanceof \WC_Subscription
-			&& class_exists( '\Newspack\Group_Subscription' )
-			&& method_exists( '\Newspack\Group_Subscription', 'is_group_subscription' )
-			&& Group_Subscription::is_group_subscription( $target )
+			&& class_exists( '\Newspack\Group_Subscription_Settings' )
+			// The setting rather than is_group_subscription(): a one-seat subscription is still billed per seat.
+			&& ! empty( Group_Subscription_Settings::get_subscription_settings( $target )['enabled'] )
 		) {
 			return true;
 		}
@@ -140,7 +140,7 @@ final class Dynamic_Pricing_Bridges {
 	}
 
 	/**
-	 * Annotate the Newspack Blocks Modal Checkout price summary with the
+	 * Annotate the modal checkout price summary with the
 	 * dynamic-pricing rule (regular-price comparison, rule label, first-cycle
 	 * qualifier when the charged price doesn't recur). Output is plain text —
 	 * the modal's JS assigns it via `textContent`, so HTML would be stripped.

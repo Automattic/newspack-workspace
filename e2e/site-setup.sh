@@ -249,11 +249,11 @@ wp plugin activate newspack-plugin || {
 }
 log_success "Newspack plugin activated"
 
-wp plugin activate newspack-blocks || {
-    log_error "Failed to activate Newspack Blocks plugin"
+wp plugin activate newspack-content-blocks || {
+    log_error "Failed to activate Newspack Content Blocks plugin"
     exit 1
 }
-log_success "Newspack Blocks plugin activated"
+log_success "Newspack Content Blocks plugin activated"
 
 wp plugin activate newspack-popups || {
     log_error "Failed to activate Newspack Popups plugin"

@@ -75,8 +75,7 @@ export default function OneTimePurchaseRuleControl( {
 	onChange: ( value: OneTimePurchaseValue ) => void;
 	options: AccessRuleOption[];
 	productsLabel?: string;
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	TokenField?: React.ComponentType< any >;
+	TokenField?: React.ComponentType< React.ComponentProps< typeof CoreFormTokenField > >;
 } ) {
 	const currentValue = normalizeOneTimePurchaseValue( value );
 	const isFiniteDuration = 'days' === currentValue.duration_unit || 'months' === currentValue.duration_unit;

@@ -8,7 +8,7 @@
  * A prompt renders as body content, so it can't use the prompt-keyed GA event —
  * the stamped attributes are what the view script reads instead.
  *
- * Newspack Blocks is not loaded in this test env, so set_up() registers a stub
+ * This test env does not load newspack-plugin, so set_up() registers a stub
  * donate block whose markup carries the class the CTA type is read from.
  *
  * @package Newspack_Popups

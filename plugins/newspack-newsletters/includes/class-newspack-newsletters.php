@@ -57,6 +57,13 @@ final class Newspack_Newsletters {
 	protected static $provider = null;
 
 	/**
+	 * Per-request memoization for self::asset_version().
+	 *
+	 * @var array<string, string>
+	 */
+	private static $asset_version_cache = [];
+
+	/**
 	 * Main Newspack Newsletter Author Instance.
 	 * Ensures only one instance of Newspack Author Instance is loaded or can be loaded.
 	 *
@@ -697,9 +704,21 @@ final class Newspack_Newsletters {
 			'show_in_rest'     => true,
 			'supports'         => $supports,
 			'taxonomies'       => [ 'category', 'post_tag' ],
-			'menu_icon'        => 'data:image/svg+xml;base64,' . base64_encode( '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M3 7c0-1.1.9-2 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm2-.5h14c.3 0 .5.2.5.5v1L12 13.5 4.5 7.9V7c0-.3.2-.5.5-.5Zm-.5 3.3V17c0 .3.2.5.5.5h14c.3 0 .5-.2.5-.5V9.8L12 15.4 4.5 9.8Z"></path></svg>' ),
+			'menu_icon'        => self::get_menu_icon(),
 		];
 		\register_post_type( self::NEWSPACK_NEWSLETTERS_CPT, $cpt_args );
+	}
+
+	/**
+	 * The admin menu icon for newsletter screens, as a data URI.
+	 *
+	 * The drawing is the WordPress envelope with its strokes outlined, because the
+	 * admin menu repaints icons by rewriting their fill.
+	 *
+	 * @return string
+	 */
+	public static function get_menu_icon() {
+		return 'data:image/svg+xml;base64,' . base64_encode( '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none"><path d="M19.5 9.97266L12 15.4277L4.5 9.97266V17C4.5 17.2762 4.72384 17.5 5 17.5H19C19.2762 17.5 19.5 17.2762 19.5 17V9.97266ZM19.5 7C19.5 6.72384 19.2762 6.5 19 6.5H5C4.72385 6.5 4.5 6.72385 4.5 7V8.11719L12 13.5723L19.5 8.11719V7ZM21 17C21 18.1046 20.1046 19 19 19H5C3.89544 19 3 18.1046 3 17V7C3 5.89543 3.89543 5 5 5H19C20.1046 5 21 5.89544 21 7V17Z"></path></svg>' );
 	}
 
 	/**
@@ -1440,6 +1459,62 @@ final class Newspack_Newsletters {
 	}
 
 	/**
+	 * Resolve the cache-busting version for a built dist asset.
+	 *
+	 * Reads the content hash the build writes to `dist/<name>.asset.php`, so an
+	 * asset's URL changes when its file changes, and only then. The plugin
+	 * version can't do that: it stays the same when a build is reinstalled
+	 * without a version bump, so browsers keep the cached file. The hash covers
+	 * every file in the entry, so an entry's `.css` can use the same name as
+	 * its `.js`.
+	 *
+	 * A trimmed copy of `Newspack::asset_version()` in newspack-plugin, without
+	 * its cache reset or logging. This plugin must work without newspack-plugin,
+	 * so it can't call that one. newspack-ads, newspack-content-blocks,
+	 * newspack-listings, newspack-newsletters and newspack-plugin's
+	 * Newspack_Blocks class each carry this copy; a change to the name check
+	 * belongs in all of them and in the original.
+	 *
+	 * @param string $name Asset path relative to `dist/`, without the extension.
+	 *                     Examples: 'admin', 'branding'.
+	 * @return string The content hash, or the plugin version when the
+	 *                `.asset.php` file is missing or malformed.
+	 */
+	public static function asset_version( string $name ): string {
+		if ( isset( self::$asset_version_cache[ $name ] ) ) {
+			return self::$asset_version_cache[ $name ];
+		}
+		$version = '';
+		// Accept only entry-shaped names, so a caller can't include a file
+		// outside dist/. The second pattern rejects `..` segments, which the
+		// first pattern's character set would otherwise let through.
+		if (
+			preg_match( '#^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$#', $name )
+			&& ! preg_match( '#(^|/)\.\.(/|$)#', $name )
+		) {
+			/**
+			 * Filters the directory asset_version() reads `.asset.php` files from.
+			 * Tests point this at a temp dir instead of writing into dist/.
+			 *
+			 * @param string $dir  Absolute path with a trailing slash.
+			 * @param string $name Asset name being resolved.
+			 */
+			$dist_dir = apply_filters( 'newspack_newsletters_asset_dist_dir', NEWSPACK_NEWSLETTERS_PLUGIN_FILE . 'dist/', $name );
+			$path     = $dist_dir . $name . '.asset.php';
+			$asset    = file_exists( $path ) ? include $path : null;
+			if ( is_array( $asset ) && ! empty( $asset['version'] ) && is_string( $asset['version'] ) ) {
+				$version = $asset['version'];
+			}
+		}
+		if ( '' === $version ) {
+			// This plugin defines no version constant, so read its header.
+			$version = get_file_data( NEWSPACK_NEWSLETTERS_PLUGIN_FILE . 'newspack-newsletters.php', [ 'Version' => 'Version' ] )['Version'];
+		}
+		self::$asset_version_cache[ $name ] = $version;
+		return $version;
+	}
+
+	/**
 	 * Enqueue style to handle Newspack branding.
 	 */
 	public static function branding_scripts() {
@@ -1466,14 +1541,14 @@ final class Newspack_Newsletters {
 			$script,
 			plugins_url( '../dist/branding.js', __FILE__ ),
 			[ 'jquery' ],
-			'1.0',
+			self::asset_version( 'branding' ),
 			false
 		);
 		wp_enqueue_style(
 			$script,
 			plugins_url( '../dist/branding.css', __FILE__ ),
 			[],
-			'1.0',
+			self::asset_version( 'branding' ),
 			'screen'
 		);
 	}
@@ -1487,7 +1562,7 @@ final class Newspack_Newsletters {
 			$script,
 			plugins_url( '../dist/admin.js', __FILE__ ),
 			[ 'jquery' ],
-			'1.0',
+			self::asset_version( 'admin' ),
 			false
 		);
 		wp_localize_script(
@@ -1690,9 +1765,22 @@ final class Newspack_Newsletters {
 	 * Fix the post status of a newsletter. Ensures a newsletter is 'private' if
 	 * the 'is_public' is not found or false.
 	 *
-	 * @param WP_Post $post The post object.
+	 * @param WP_Post $post    The post object.
+	 * @param bool    $refresh Whether to end the request with a refresh once the
+	 *                         status is corrected. True for a request whose own main
+	 *                         query already loaded this post at its old status: the
+	 *                         loop would render the stale object, because
+	 *                         `wp_update_post()` clears the post cache but leaves the
+	 *                         `WP_Post` already held in `$wp_query` untouched. False
+	 *                         when the request is for something else and correcting
+	 *                         the row is enough on its own.
+	 *                         The `the_post` registration above must stay at the
+	 *                         default one accepted argument: core fires that hook with
+	 *                         the `WP_Query` second, and a `WP_Query` is truthy, so
+	 *                         widening the arg count would restore the refresh on the
+	 *                         route that must not take it.
 	 */
-	public static function fix_public_status( $post ) {
+	public static function fix_public_status( $post, $refresh = true ) {
 		// Only run if it's a newsletter post.
 		if ( ! self::validate_newsletter_id( $post->ID ) ) {
 			return;
@@ -1707,6 +1795,12 @@ final class Newspack_Newsletters {
 			// `'future'`) fires. This matters because, with the `exit` below now
 			// scoped to page views, a single request can correct many rows
 			// instead of stopping at the first — many corrections, still no sends.
+			//
+			// The third argument is `$fire_after_hooks`, and it carries weight here:
+			// it suppresses `wp_after_insert_post`, which is where newspack-network
+			// hooks content distribution. An anonymous page view drives this write, so
+			// keep it false, and keep the arguments positionally correct: letting
+			// `wp_after_insert_post` fire would turn that page view into a node push.
 			wp_update_post(
 				[
 					'ID'          => $post->ID,
@@ -1719,8 +1813,21 @@ final class Newspack_Newsletters {
 			// During REST, AJAX, cron or WP-CLI the `exit` would truncate the
 			// current request (e.g. a REST collection would return a partial,
 			// short-circuited response), so restrict it to real page loads.
-			if ( self::is_front_end_page_request() ) {
-				header( 'Refresh:0' );
+			if ( $refresh && self::is_front_end_page_request() ) {
+				// This response carries a refresh for the URL that produced it, so no
+				// cache should keep it and hand it to a later reader in place of the
+				// corrected page. Batcache declines the flag-on shape on its own (a
+				// blank body that is not an HTTP redirect, see its "Do not batcache
+				// blank pages" check), but it would store the flag-off shape, where the
+				// exit lands mid-template with partial markup, under the default
+				// max-age. The headers cover that case plus the browser and any edge
+				// cache. Skipped once output has begun, where `header()` would warn and
+				// the headers are moot; the exit still runs, since cutting the response
+				// short is the point.
+				if ( ! headers_sent() ) {
+					nocache_headers();
+					header( 'Refresh:0' );
+				}
 				exit;
 			}
 		}
@@ -1868,4 +1975,7 @@ final class Newspack_Newsletters {
 		return false;
 	}
 }
-Newspack_Newsletters::instance();
+// Boot only when the main plugin file loaded this, not another plugin's autoloader.
+if ( defined( 'NEWSPACK_NEWSLETTERS_PLUGIN_FILE' ) ) { // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing -- Internal path constant, set by the main plugin file.
+	Newspack_Newsletters::instance();
+}

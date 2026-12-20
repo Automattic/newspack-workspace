@@ -45,6 +45,11 @@ final class Comments_Panel_Trigger_Block {
 	 * @return string Block HTML.
 	 */
 	public static function render_block( array $attributes ) {
+		// Like the panel, the trigger only renders from templates.
+		if ( doing_filter( 'the_content' ) ) {
+			return '';
+		}
+
 		$default_text = __( 'Comments', 'newspack-plugin' );
 		$trigger_text = $attributes['triggerText'] ?? $default_text;
 		if ( '' === trim( (string) $trigger_text ) ) {

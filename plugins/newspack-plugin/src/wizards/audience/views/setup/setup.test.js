@@ -76,3 +76,34 @@ describe( 'Audience setup: initial list size', () => {
 		expect( slider() ).toHaveValue( '2' );
 	} );
 } );
+
+describe( 'Audience setup: My Account settings', () => {
+	beforeEach( () => {
+		global.newspack_aux_data = { is_debug_mode: false };
+		global.newspackAudience = {
+			available_newsletter_lists: [],
+			can_use_salesforce: false,
+			can_use_reader_avatars: true,
+			show_avatars: true,
+			my_account_links_menus: [ { value: '7', label: 'Account links' } ],
+		};
+	} );
+
+	it( 'leaves them to the My Account tab, and out of its save', async () => {
+		const saveConfig = jest.fn();
+		await act( async () => {
+			render( <Setup { ...baseProps } saveConfig={ saveConfig } /> );
+		} );
+		expect( screen.queryByText( 'Reader Profile Photos' ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'combobox', { name: /Links/ } ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'radio', { name: 'Modal' } ) ).not.toBeInTheDocument();
+
+		await act( async () => {
+			screen.getByRole( 'button', { name: 'Save Settings' } ).click();
+		} );
+		const payload = saveConfig.mock.calls[ 0 ][ 0 ];
+		[ 'my_account_avatar_upload', 'my_account_links_menu', 'sign_in_display', 'sign_in_logo', 'sign_in_image', 'sign_in_image_position' ].forEach(
+			key => expect( payload ).not.toHaveProperty( key )
+		);
+	} );
+} );

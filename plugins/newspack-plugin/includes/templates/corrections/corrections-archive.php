@@ -22,8 +22,8 @@
 	</div>
 	<!-- /wp:group -->
 
-	<!-- wp:columns {"align":"wide","className":"is-style-first-col-to-second newspack-grid"} -->
-	<div class="wp-block-columns alignwide is-style-first-col-to-second newspack-grid">
+	<!-- wp:columns {"align":"wide","className":"is-style-first-col-to-second"} -->
+	<div class="wp-block-columns alignwide is-style-first-col-to-second">
 		<!-- wp:column {"width":"50%","metadata":{"name":"Post"}} -->
 		<div class="wp-block-column" style="flex-basis:50%">
 			<!-- wp:post-template {"layout":{"type":"default"}} -->

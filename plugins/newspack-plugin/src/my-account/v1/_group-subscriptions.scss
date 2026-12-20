@@ -1,3 +1,5 @@
+@use "../../newspack-ui/scss/mixins";
+
 .newspack-ui .newspack-my-account__group_subscription {
 	&__tabs {
 		margin-bottom: var(--newspack-ui-spacer-5);
@@ -11,10 +13,18 @@
 
 	// Enter animation for invite-link controls revealed after the link is created.
 	&__entering {
-		animation: newspack-group-subscription-enter 125ms ease both;
+		animation: newspack-group-subscription-enter var(--newspack-ui-duration-reveal) var(--newspack-ui-ease-out) both;
 
 		@media (prefers-reduced-motion: reduce) {
 			animation: none;
+		}
+	}
+
+	&__tabs .newspack-ui__tabs__panel:has(> table:first-child) {
+		margin-top: var(--newspack-ui-spacer-1);
+
+		> table:first-child {
+			margin-top: var(--newspack-ui-spacer-1);
 		}
 	}
 
@@ -29,6 +39,69 @@
 		}
 	}
 
+	&__people {
+		td {
+			vertical-align: middle;
+		}
+
+		a {
+			overflow-wrap: anywhere;
+		}
+
+		.newspack-ui__dropdown {
+			vertical-align: middle;
+		}
+	}
+
+	&__person.newspack-ui__stack {
+		display: inline-flex;
+		min-width: 0;
+		padding-block: var(--newspack-ui-spacer-1);
+		vertical-align: middle;
+	}
+
+	&__content {
+		container: group-people / inline-size;
+	}
+
+	@container group-people ( width >= 560px ) {
+		&__narrow-only {
+			display: none;
+		}
+	}
+
+	@container group-people ( width < 560px ) {
+		&__wide-only {
+			display: none;
+		}
+
+		&__people thead {
+			@include mixins.visually-hidden;
+		}
+	}
+
+	&__search-field {
+		position: relative;
+
+		input[type="search"] {
+			padding-inline-end: calc(var(--newspack-ui-target-size) + var(--newspack-ui-spacer-1));
+		}
+	}
+
+	&__search-button.newspack-ui__button {
+		aspect-ratio: 1;
+		block-size: min(var(--newspack-ui-target-size), calc(100% - 2 * var(--newspack-ui-spacer-half)));
+		border-radius: max(0px, calc(var(--newspack-ui-field-radius) - var(--newspack-ui-spacer-half)));
+		inline-size: auto;
+		inset-block: 0;
+		inset-inline-end: var(--newspack-ui-spacer-half);
+		margin-block: auto;
+		margin-inline: 0;
+		min-block-size: 0;
+		min-inline-size: 0;
+		position: absolute;
+	}
+
 	&__search {
 		margin-top: var(--newspack-ui-spacer-5);
 
@@ -37,31 +110,52 @@
 		}
 	}
 
-	// The live region stays in the accessibility tree while empty (no display: none),
-	// so screen readers announce the first count after a search starts.
-	&__search-status:empty {
-		margin: 0;
-	}
-
 	// Per-tab info line shown when one tab is empty but the other has content
 	// (e.g. "No pending invitations." on the Invitations tab when members exist).
 	&__panel-info {
-		color: var(--newspack-ui-color-neutral-60);
+		color: var(--newspack-ui-color-text-muted);
 		margin: var(--newspack-ui-spacer-5) 0;
 		text-align: center;
 	}
 
-	// Stacked buttons inside the big empty state — capped width so the buttons
-	// don't span the full container width on wide layouts.
+	&__empty {
+		h2,
+		p {
+			text-wrap: balance;
+		}
+	}
+
 	&__empty-actions {
-		max-width: 410px;
-		width: 100%;
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--newspack-ui-spacer-2);
+		justify-content: center;
+
+		.newspack-ui__button {
+			margin: 0;
+		}
+	}
+
+	@container group-people ( width < 560px ) {
+		&__empty.newspack-ui__box {
+			padding: var(--newspack-ui-spacer-6) var(--newspack-ui-spacer-5);
+		}
+
+		&__empty-actions {
+			align-self: stretch;
+			flex-direction: column;
+
+			.newspack-ui__button {
+				justify-content: center;
+				width: 100%;
+			}
+		}
 	}
 	&__members--actions,
 	&__invites--actions {
 		&--manager {
 			display: none !important;
-			@media ( min-width: 768px ) {
+			@include mixins.media( tablet ) {
 				display: table-cell !important;
 				&::after {
 					content: '';
@@ -82,20 +176,5 @@
 	to {
 		opacity: 1;
 		transform: translateY(0);
-	}
-}
-
-.newspack-ui .newspack-my-account__group_subscription__invite-bulk__input .newspack-my-account__group_subscription__invite-bulk__file-row {
-	align-items: center;
-	display: flex;
-	gap: var(--newspack-ui-spacer-2);
-	justify-content: space-between;
-
-	.newspack-my-account__group_subscription__invite-bulk__remove-file.newspack-ui__button {
-		margin: 0;
-	}
-
-	&:has(.newspack-my-account__group_subscription__invite-bulk__remove-file:not(.hidden)) {
-		margin-bottom: var(--newspack-ui-spacer-2);
 	}
 }

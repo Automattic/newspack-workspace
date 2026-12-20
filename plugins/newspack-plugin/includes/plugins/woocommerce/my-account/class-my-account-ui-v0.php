@@ -93,10 +93,7 @@ class My_Account_UI_V0 {
 		}
 		\wp_safe_redirect(
 			\add_query_arg(
-				[
-					'message'  => \wp_strip_all_tags( \wp_unslash( $message ) ),
-					'is_error' => ! $sent || \is_wp_error( $sent ),
-				],
+				My_Account_Flash_Notice::query_args( $message, ! $sent || \is_wp_error( $sent ) ? 'error' : 'notice' ),
 				\remove_query_arg( WooCommerce_My_Account::DELETE_ACCOUNT_URL_PARAM )
 			)
 		);
