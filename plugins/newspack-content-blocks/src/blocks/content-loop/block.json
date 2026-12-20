@@ -176,5 +176,57 @@
 		},
 		"html": false
 	},
+	"example": {
+		"viewportWidth": 800,
+		"innerBlocks": [
+			{
+				"name": "newspack-blocks/content-loop-item",
+				"attributes": {
+					"layout": {
+						"type": "grid",
+						"columnCount": 3,
+						"minimumColumnWidth": "12rem"
+					}
+				},
+				"innerBlocks": [
+					{
+						"name": "core/group",
+						"attributes": {
+							"layout": {
+								"type": "default"
+							}
+						},
+						"innerBlocks": [
+							{
+								"name": "core/post-featured-image",
+								"attributes": {
+									"aspectRatio": "4/3"
+								}
+							},
+							{
+								"name": "core/post-title",
+								"attributes": {
+									"fontSize": "medium"
+								}
+							},
+							{
+								"name": "core/post-excerpt",
+								"attributes": {
+									"fontSize": "small",
+									"excerptLength": 15
+								}
+							},
+							{
+								"name": "core/post-date",
+								"attributes": {
+									"fontSize": "small"
+								}
+							}
+						]
+					}
+				]
+			}
+		]
+	},
 	"style": "newspack-content-blocks-content-loop"
 }
