@@ -267,30 +267,54 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 	it( 'colours meta, date, byline, labels and caption like the text colour', () => {
 		const result = convert( { textColor: 'primary', showCategory: true, showCaption: true, showReadMore: true } );
 		const inherits = entry => entry[ 1 ].style.elements.link.color.text === 'inherit';
+		const dates = find( result, 'core/post-date' );
 
-		expect( find( result, 'core/post-date' ).every( entry => entry[ 1 ].style.color.text === 'inherit' ) ).toBe( true );
+		expect( dates ).toHaveLength( 1 );
+		expect( dates.every( entry => entry[ 1 ].style.color.text === 'inherit' ) ).toBe( true );
 		[
+			'newspack-blocks/content-loop-sponsor-byline',
 			'newspack/byline',
 			'newspack/featured-image-caption',
 			'newspack-blocks/content-loop-category',
 			'core/post-title',
-			'core/read-more',
 		].forEach( name => expect( inherits( find( result, name )[ 0 ] ) ).toBe( true ) );
+		expect( find( result, 'newspack-blocks/content-loop-sponsor-byline' )[ 0 ][ 1 ].style.color.text ).toBe( 'inherit' );
+		expect( find( result, 'core/read-more' )[ 0 ][ 1 ].style.color.text ).toBe( 'inherit' );
+		expect( find( result, 'core/read-more' )[ 0 ][ 1 ].style ).not.toHaveProperty( 'elements' );
 		expect( find( convert( { showCaption: true } ), 'newspack/byline' )[ 0 ][ 1 ] ).toEqual( {} );
 	} );
 
-	it( 'aligns the read more link and the subtitle', () => {
-		const result = getV2BlockFromV1( { ...V1_DEFAULTS, textAlign: 'right', showReadMore: true, showSubtitle: true } );
+	it( 'colours the byline row and read more on the image in the cover', () => {
+		const result = convert( { mediaPosition: 'behind', showReadMore: true } );
 
-		expect( find( result, 'core/read-more' )[ 0 ][ 1 ].style.typography.textAlign ).toBe( 'right' );
+		[ 'newspack-blocks/content-loop-sponsor-byline', 'newspack/byline', 'core/post-date' ].forEach( name => {
+			const [ [ , attributes ] ] = find( result, name );
+			expect( attributes.style.color.text ).toBe( 'inherit' );
+			expect( attributes.style.elements.link.color.text ).toBe( 'inherit' );
+		} );
+		expect( find( result, 'core/read-more' )[ 0 ][ 1 ].style.color.text ).toBe( 'inherit' );
 	} );
 
-	it( 'carries the block name and lock to the parent', () => {
-		const metadata = { name: 'Top stories' };
-		const lock = { move: true };
-		const { attributes } = convert( { metadata, lock } );
+	it( 'leaves the byline row uncoloured without a text colour or cover', () => {
+		const result = convert();
 
-		expect( attributes ).toMatchObject( { metadata, lock } );
+		expect( find( result, 'newspack-blocks/content-loop-sponsor-byline' )[ 0 ][ 1 ] ).toEqual( {} );
+		expect( find( result, 'newspack/byline' )[ 0 ][ 1 ] ).toEqual( {} );
+	} );
+
+	it( 'aligns the read more link and the subtitle', () => {
+		const result = convert( { textAlign: 'right', showReadMore: true, showSubtitle: true }, () => true );
+
+		expect( find( result, 'core/read-more' )[ 0 ][ 1 ].style.typography.textAlign ).toBe( 'right' );
+		expect( find( result, 'newspack-block-theme/article-subtitle' )[ 0 ][ 1 ].style.typography.textAlign ).toBe( 'right' );
+	} );
+
+	it( 'carries only the block name and note, and the lock, to the parent', () => {
+		const lock = { move: true };
+		const { attributes } = convert( { metadata: { name: 'Top stories', noteId: 7, bindings: { x: 1 } }, lock } );
+
+		expect( attributes ).toMatchObject( { metadata: { name: 'Top stories', noteId: 7 }, lock } );
+		expect( attributes.metadata ).not.toHaveProperty( 'bindings' );
 		expect( convert().attributes ).not.toHaveProperty( 'metadata' );
 	} );
 

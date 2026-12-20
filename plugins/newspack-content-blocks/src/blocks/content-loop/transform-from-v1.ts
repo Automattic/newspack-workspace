@@ -139,13 +139,14 @@ const getTextBlocks = ( attributes: V1Attributes, overImage: boolean ): ItemTemp
 		blocks.push( [ 'core/post-excerpt', align( { excerptLength: attributes.excerptLength ?? 55, ...textSize } ) ] );
 	}
 	if ( attributes.showReadMore && ! showFullContent ) {
-		blocks.push( [ 'core/read-more', onImage( align( { content: attributes.readMoreLabel || '', ...textSize } ) ) ] );
+		const readMore = align( { content: attributes.readMoreLabel || '', ...textSize } );
+		blocks.push( [ 'core/read-more', inherits ? withStyle( readMore, { color: { text: 'inherit' } } ) : readMore ] );
 	}
 
 	const showAuthor = attributes.showAuthor ?? true;
 	const byline: ItemTemplate = [
-		[ 'newspack-blocks/content-loop-sponsor-byline' ],
-		...( showAuthor ? [ [ 'newspack/byline', tinted ? { style: INHERIT_TEXT_COLOR } : {} ] as ItemTemplateEntry ] : [] ),
+		[ 'newspack-blocks/content-loop-sponsor-byline', inherits ? { style: INHERIT_TEXT_COLOR } : {} ],
+		...( showAuthor ? [ [ 'newspack/byline', inherits ? { style: INHERIT_TEXT_COLOR } : {} ] as ItemTemplateEntry ] : [] ),
 	];
 	if ( attributes.showDate ?? true ) {
 		byline.push( postDate( inherits ? { style: INHERIT_TEXT_COLOR } : {} ) );
@@ -270,8 +271,11 @@ export const getParentAttributesFromV1 = ( attributes: V1Attributes ): Attribute
 	if ( rest ) {
 		parentAttributes.className = rest;
 	}
-	if ( attributes.metadata ) {
-		parentAttributes.metadata = attributes.metadata;
+	if ( attributes.metadata?.name || attributes.metadata?.noteId ) {
+		parentAttributes.metadata = {
+			...( attributes.metadata.name ? { name: attributes.metadata.name } : {} ),
+			...( attributes.metadata.noteId ? { noteId: attributes.metadata.noteId } : {} ),
+		};
 	}
 	if ( attributes.lock ) {
 		parentAttributes.lock = attributes.lock;
