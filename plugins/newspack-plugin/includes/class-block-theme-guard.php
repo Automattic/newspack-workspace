@@ -62,7 +62,18 @@ class Block_Theme_Guard {
 	 * @return bool
 	 */
 	private static function is_block_theme_active() {
-		return self::BLOCK_THEME_SLUG === get_option( 'template' );
+		return self::BLOCK_THEME_SLUG === self::get_stored_option( 'template' );
+	}
+
+	/**
+	 * Read an autoloaded option as stored, bypassing the preview filters the Customizer adds to `template` and `stylesheet` for a previewed theme.
+	 *
+	 * @param string $name Option name.
+	 * @return mixed
+	 */
+	private static function get_stored_option( $name ) {
+		$alloptions = wp_load_alloptions();
+		return array_key_exists( $name, $alloptions ) ? maybe_unserialize( $alloptions[ $name ] ) : get_option( $name );
 	}
 
 	/**
@@ -204,11 +215,9 @@ class Block_Theme_Guard {
 		if ( ! self::is_active() || ! is_array( $themes ) ) {
 			return $themes;
 		}
-		return array_values(
-			array_filter(
-				$themes,
-				fn( $theme ) => ! self::is_classic_theme( (string) ( $theme['id'] ?? '' ) )
-			)
+		return array_filter(
+			$themes,
+			fn( $theme ) => ! self::is_classic_theme( (string) ( $theme['id'] ?? '' ) )
 		);
 	}
 

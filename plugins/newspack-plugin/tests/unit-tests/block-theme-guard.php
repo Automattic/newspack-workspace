@@ -302,34 +302,85 @@ class Newspack_Test_Block_Theme_Guard extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Activation links and Customizer previews for Newspack Theme redirect with a notice.
+	 * Request shapes that reach a load hook.
+	 *
+	 * @return array
 	 */
-	public function test_load_hooks_redirect_refused_requests() {
+	public function refused_requests() {
+		return [
+			'activation link'            => [
+				'refuse_activation_request',
+				[
+					'action'     => 'activate',
+					'stylesheet' => 'newspack-theme',
+				],
+				[],
+			],
+			'customizer theme (GET)'     => [ 'refuse_customize_request', [ 'theme' => 'newspack-scott' ], [] ],
+			'customizer theme (POST)'    => [ 'refuse_customize_request', [], [ 'theme' => 'newspack-scott' ] ],
+			'customizer customize_theme' => [ 'refuse_customize_request', [ 'customize_theme' => 'newspack-theme' ], [] ],
+			'customize_theme (POST)'     => [ 'refuse_customize_request', [], [ 'customize_theme' => 'newspack-scott' ] ],
+		];
+	}
+
+	/**
+	 * Activation links and Customizer previews for Newspack Theme redirect with a notice.
+	 *
+	 * @dataProvider refused_requests
+	 *
+	 * @param string $hook Guard method to call.
+	 * @param array  $get  GET parameters.
+	 * @param array  $post POST parameters.
+	 */
+	public function test_load_hooks_redirect_refused_requests( $hook, $get, $post ) {
 		$user_id = self::factory()->user->create( [ 'role' => 'administrator' ] );
 		wp_set_current_user( $user_id );
 		$this->set_active( 'newspack-block-theme', 'newspack-block-theme' );
-
-		$_GET = [
-			'action'     => 'activate',
-			'stylesheet' => 'newspack-theme',
-		];
-		$this->assertSame( admin_url( 'themes.php' ), $this->capture_redirect( [ Block_Theme_Guard::class, 'refuse_activation_request' ] ) );
+		$_GET  = $get;
+		$_POST = $post;
+		$this->assertSame( admin_url( 'themes.php' ), $this->capture_redirect( [ Block_Theme_Guard::class, $hook ] ) );
 		$this->assertSame( Block_Theme_Guard::get_message(), get_transient( Block_Theme_Guard::NOTICE_TRANSIENT . $user_id ) );
+	}
 
-		delete_transient( Block_Theme_Guard::NOTICE_TRANSIENT . $user_id );
-		$_GET = [ 'theme' => 'newspack-scott' ];
+	/**
+	 * A Customizer preview of an allowed theme does not hide the stored block theme from the guard.
+	 */
+	public function test_customize_request_ignores_previewed_theme() {
+		$user_id = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		wp_set_current_user( $user_id );
+		$this->set_active( 'newspack-block-theme', 'newspack-block-theme' );
+		$preview = fn() => 'some-other-theme';
+		add_filter( 'pre_option_template', $preview );
+		add_filter( 'pre_option_stylesheet', $preview );
+		$_GET = [ 'theme' => 'newspack-theme' ];
 		$this->assertSame( admin_url( 'themes.php' ), $this->capture_redirect( [ Block_Theme_Guard::class, 'refuse_customize_request' ] ) );
-		$this->assertSame( Block_Theme_Guard::get_message(), get_transient( Block_Theme_Guard::NOTICE_TRANSIENT . $user_id ) );
+		$this->assertTrue( Block_Theme_Guard::is_active() );
+		remove_filter( 'pre_option_template', $preview );
+		remove_filter( 'pre_option_stylesheet', $preview );
+	}
 
+	/**
+	 * Allowed themes are not turned back.
+	 */
+	public function test_customize_request_allows_third_party_theme() {
+		$this->set_active( 'newspack-block-theme', 'newspack-block-theme' );
 		$_GET = [ 'theme' => 'some-other-theme' ];
 		$this->assertNull( $this->capture_redirect( [ Block_Theme_Guard::class, 'refuse_customize_request' ] ) );
+	}
 
-		$_GET  = [];
-		$_POST = [ 'customize_theme' => 'newspack-scott' ];
-		$this->assertSame( admin_url( 'themes.php' ), $this->capture_redirect( [ Block_Theme_Guard::class, 'refuse_customize_request' ] ) );
-		$_POST = [];
-		$_GET  = [ 'customize_theme' => 'newspack-theme' ];
-		$this->assertSame( admin_url( 'themes.php' ), $this->capture_redirect( [ Block_Theme_Guard::class, 'refuse_customize_request' ] ) );
+	/**
+	 * Classic themes stay hidden while an allowed theme is previewed.
+	 */
+	public function test_hides_classic_themes_while_previewing() {
+		$list = array_map( fn( $id ) => [ 'id' => $id ], [ 'newspack-theme', 'newspack-scott', 'some-other-theme' ] );
+		$this->set_active( 'newspack-block-theme', 'newspack-block-theme' );
+		$preview = fn() => 'some-other-theme';
+		add_filter( 'pre_option_template', $preview );
+		add_filter( 'pre_option_stylesheet', $preview );
+		$hidden = Block_Theme_Guard::hide_classic_themes( $list );
+		remove_filter( 'pre_option_template', $preview );
+		remove_filter( 'pre_option_stylesheet', $preview );
+		$this->assertSame( [ 'some-other-theme' ], array_column( $hidden, 'id' ) );
 	}
 
 	/**
