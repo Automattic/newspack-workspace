@@ -16,7 +16,7 @@ const v2Block = ( ids, next = 'https://example.test/wp-json/newspack-content-blo
 		.map( id => `<article data-post-id="${ id }" class="newspack-content-loop__item"></article>` )
 		.join(
 			''
-		) }</div></div><div class="wp-block-newspack-blocks-content-loop-load-more"><div class="wp-block-buttons"><div class="wp-block-button"><button type="button" class="wp-block-button__link wp-element-button" data-next="${ next }"><span class="label">More</span><span class="loading"></span></button></div></div><p class="error" role="alert"></p><p class="status" role="status" aria-live="polite" data-loading="Loading more posts" data-loaded-one="1 more post loaded" data-loaded-many="%d more posts loaded" data-end="No more posts"></p></div></div>`;
+		) }</div></div><div class="wp-block-newspack-blocks-content-loop-load-more"><div class="wp-block-buttons"><div class="wp-block-button"><button type="button" class="wp-block-button__link wp-element-button" data-next="${ next }"><span class="label">More</span><span class="loading"></span></button></div></div><p class="error" role="alert" data-message="Could not load more."></p><p class="status" role="status" aria-live="polite" data-loading="Loading more posts" data-loaded="More posts loaded" data-end="No more posts" data-loaded-end="More posts loaded. No more posts."></p></div></div>`;
 
 const flush = () => new Promise( resolve => setTimeout( resolve, 0 ) );
 
@@ -148,28 +148,20 @@ describe( 'Content Loop v2 Load more', () => {
 		};
 		const click = ( button, detail ) => button.dispatchEvent( new MouseEvent( 'click', { bubbles: true, detail } ) );
 
-		it( 'marks the button busy and announces progress while loading', async () => {
+		it( 'marks the posts busy and announces progress while loading', async () => {
 			global.fetch = respond( 2, 'https://example.test/n' );
-			const { button, status } = setUp();
+			const { blockEl, button, status } = setUp();
+			const posts = blockEl.querySelector( '[data-posts]' );
 
 			click( button, 0 );
-			expect( button.getAttribute( 'aria-busy' ) ).toBe( 'true' );
+			expect( posts.getAttribute( 'aria-busy' ) ).toBe( 'true' );
+			expect( button.hasAttribute( 'aria-busy' ) ).toBe( false );
 			expect( button.disabled ).toBe( false );
 			expect( status.textContent ).toBe( 'Loading more posts' );
 			await flush();
 
-			expect( button.hasAttribute( 'aria-busy' ) ).toBe( false );
-			expect( status.textContent ).toBe( '2 more posts loaded' );
-		} );
-
-		it( 'announces a single post in the singular', async () => {
-			global.fetch = respond( 1, 'https://example.test/n' );
-			const { button, status } = setUp();
-
-			click( button, 0 );
-			await flush();
-
-			expect( status.textContent ).toBe( '1 more post loaded' );
+			expect( posts.hasAttribute( 'aria-busy' ) ).toBe( false );
+			expect( status.textContent ).toBe( 'More posts loaded' );
 		} );
 
 		it( 'moves focus to the first new item link after a keyboard activation', async () => {
@@ -204,7 +196,7 @@ describe( 'Content Loop v2 Load more', () => {
 
 			expect( document.activeElement.getAttribute( 'href' ) ).toBe( '/p10' );
 			expect( blockEl.classList.contains( 'has-more-button' ) ).toBe( false );
-			expect( status.textContent ).toBe( '2 more posts loaded. No more posts' );
+			expect( status.textContent ).toBe( 'More posts loaded. No more posts.' );
 		} );
 
 		it( 'falls back to the posts container when nothing new can take focus', async () => {
@@ -240,16 +232,41 @@ describe( 'Content Loop v2 Load more', () => {
 			delete window.IntersectionObserver;
 		} );
 
-		it( 'leaves the error exposed as an alert', async () => {
+		it( 'writes the error into the alert so it is announced, and clears it on the next try', async () => {
 			global.fetch = jest.fn( () => Promise.resolve( { ok: false, status: 400 } ) );
 			const { blockEl, button } = setUp();
+			const alert = blockEl.querySelector( '.error' );
+			expect( alert.textContent ).toBe( '' );
 
 			click( button, 0 );
 			await flush();
 
 			expect( blockEl.classList.contains( 'is-error' ) ).toBe( true );
-			expect( blockEl.querySelector( '.error' ).getAttribute( 'role' ) ).toBe( 'alert' );
-			expect( button.hasAttribute( 'aria-busy' ) ).toBe( false );
+			expect( alert.getAttribute( 'role' ) ).toBe( 'alert' );
+			expect( alert.textContent ).toBe( 'Could not load more.' );
+			expect( blockEl.querySelector( '[data-posts]' ).hasAttribute( 'aria-busy' ) ).toBe( false );
+
+			global.fetch = respond( 2, 'https://example.test/n' );
+			click( button, 0 );
+			expect( alert.textContent ).toBe( '' );
+			await flush();
+			expect( blockEl.classList.contains( 'is-error' ) ).toBe( false );
+		} );
+
+		it( 'announces the error again when a later try fails too', async () => {
+			global.fetch = jest.fn( () => Promise.resolve( { ok: false, status: 400 } ) );
+			const { blockEl, button } = setUp();
+			const alert = blockEl.querySelector( '.error' );
+			const writes = [];
+			new MutationObserver( records => records.forEach( () => writes.push( alert.textContent ) ) ).observe( alert, { childList: true } );
+
+			click( button, 0 );
+			await flush();
+			click( button, 0 );
+			await flush();
+			await flush();
+
+			expect( writes.filter( Boolean ).length ).toBe( 2 );
 		} );
 	} );
 } );

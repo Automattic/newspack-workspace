@@ -59,15 +59,12 @@ export const setUpLoadMore = ( blockEl: HTMLElement ): void => {
 	window.newspackBlocksFetchQueue = window.newspackBlocksFetchQueue || [];
 
 	const status = blockEl.querySelector< HTMLElement >( ':scope > .wp-block-newspack-blocks-content-loop-load-more > .status' );
-	const say = ( key: string, count = 0 ) => {
-		if ( ! status ) {
-			return;
+	const error = blockEl.querySelector< HTMLElement >( ':scope > .wp-block-newspack-blocks-content-loop-load-more > .error' );
+	const posts = blockEl.querySelector< HTMLElement >( ':scope > [data-posts]' );
+	const say = ( key: string ) => {
+		if ( status ) {
+			status.textContent = status.dataset[ key ] ?? '';
 		}
-		const text =
-			key === 'loaded'
-				? ( count === 1 ? status.dataset.loadedOne : status.dataset.loadedMany?.replace( '%d', String( count ) ) ) ?? ''
-				: status.dataset[ key ] ?? '';
-		status.textContent = text;
 	};
 
 	let isPending = false;
@@ -92,7 +89,7 @@ export const setUpLoadMore = ( blockEl: HTMLElement ): void => {
 	const finish = () => {
 		window.newspackBlocksIsFetching = false;
 		blockEl.classList.remove( 'is-loading' );
-		button.removeAttribute( 'aria-busy' );
+		posts?.removeAttribute( 'aria-busy' );
 		isKeyboard = false;
 		isPending = false;
 		window.newspackBlocksFetchQueue?.shift()?.();
@@ -110,7 +107,10 @@ export const setUpLoadMore = ( blockEl: HTMLElement ): void => {
 		window.newspackBlocksIsFetching = true;
 		blockEl.classList.remove( 'is-error' );
 		blockEl.classList.add( 'is-loading' );
-		button.setAttribute( 'aria-busy', 'true' );
+		posts?.setAttribute( 'aria-busy', 'true' );
+		if ( error ) {
+			error.textContent = '';
+		}
 		say( 'loading' );
 
 		const url = button.getAttribute( 'data-next' ) + '&' + getLoadMoreParams( blockEl );
@@ -137,18 +137,16 @@ export const setUpLoadMore = ( blockEl: HTMLElement ): void => {
 					blockEl.classList.remove( 'has-more-button' );
 				}
 				if ( newItems.length ) {
-					say( 'loaded', newItems.length );
-				}
-				if ( isEnd ) {
-					const loaded = status?.textContent ?? '';
+					say( isEnd ? 'loadedEnd' : 'loaded' );
+				} else if ( isEnd ) {
 					say( 'end' );
-					if ( newItems.length && status ) {
-						status.textContent = loaded + '. ' + status.textContent;
-					}
 				}
 			} )
 			.catch( () => {
 				blockEl.classList.add( 'is-error' );
+				if ( error ) {
+					error.textContent = error.dataset.message ?? '';
+				}
 				if ( status ) {
 					status.textContent = '';
 				}

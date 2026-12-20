@@ -398,10 +398,10 @@ final class Content_Loop {
 	}
 
 	/**
-	 * Render the Load more block: its Button block as a `<button>` that names
-	 * the next posts' URL, with the loading spinner, the error message and the
-	 * live region the Load more script shows. Nothing when the loop has no more posts, or its
-	 * Button block has no text.
+	 * Render the Load more block: its Button block as a `<button>` that names the
+	 * next posts' URL, with the loading spinner, an alert for failed loads and
+	 * the live region the Load more script writes to. Nothing when the loop has
+	 * no more posts, or its Button block has no text.
 	 *
 	 * @param array     $attributes Block attributes.
 	 * @param string    $content    Rendered Buttons block.
@@ -430,15 +430,14 @@ final class Content_Loop {
 		);
 
 		return sprintf(
-			'<div %1$s>%2$s<p class="error" role="alert">%3$s</p><p class="status" role="status" aria-live="polite" data-loading="%4$s" data-loaded-one="%5$s" data-loaded-many="%6$s" data-end="%7$s"></p></div>',
+			'<div %1$s>%2$s<p class="error" role="alert" data-message="%3$s"></p><p class="status" role="status" aria-live="polite" data-loading="%4$s" data-loaded="%5$s" data-end="%6$s" data-loaded-end="%7$s"></p></div>',
 			get_block_wrapper_attributes(),
 			$html,
-			esc_html__( "Couldn't load more. Try again.", 'newspack-content-blocks' ),
+			esc_attr__( "Couldn't load more. Try again.", 'newspack-content-blocks' ),
 			esc_attr__( 'Loading more posts', 'newspack-content-blocks' ),
-			esc_attr__( '1 more post loaded', 'newspack-content-blocks' ),
-			/* translators: %d: number of posts loaded. */
-			esc_attr__( '%d more posts loaded', 'newspack-content-blocks' ),
-			esc_attr__( 'No more posts', 'newspack-content-blocks' )
+			esc_attr__( 'More posts loaded', 'newspack-content-blocks' ),
+			esc_attr__( 'No more posts', 'newspack-content-blocks' ),
+			esc_attr__( 'More posts loaded. No more posts.', 'newspack-content-blocks' )
 		);
 	}
 

@@ -175,8 +175,8 @@ class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$html = do_blocks( get_post( $page_id )->post_content );
 
 		$this->assertMatchesRegularExpression( '#</article></div></div><div class="wp-block-newspack-blocks-content-loop-load-more[^"]*"><div class="wp-block-buttons is-content-justification-center#', $html );
-		$this->assertMatchesRegularExpression( '#<div [^>]*class="wp-block-button [^"]*wp-block-button__width-100[^"]*"><button [^>]+><span class="label">More stories</span><span class="loading"></span></button></div></div><p class="error" role="alert">#', $html );
-		$this->assertMatchesRegularExpression( '#<p class="status" role="status" aria-live="polite" data-loading="Loading more posts" data-loaded-one="1 more post loaded" data-loaded-many="%d more posts loaded" data-end="No more posts"></p></div>#', $html );
+		$this->assertMatchesRegularExpression( '~<div [^>]*class="wp-block-button [^"]*wp-block-button__width-100[^"]*"><button [^>]+><span class="label">More stories</span><span class="loading"></span></button></div></div><p class="error" role="alert" data-message="Couldn&\#039;t load more\. Try again\."></p>~', $html );
+		$this->assertMatchesRegularExpression( '#<p class="status" role="status" aria-live="polite" data-loading="Loading more posts" data-loaded="More posts loaded" data-end="No more posts" data-loaded-end="More posts loaded\. No more posts\."></p></div>#', $html );
 		$processor = new WP_HTML_Tag_Processor( $html );
 		$processor->next_tag( 'button' );
 		$this->assertSame( 'button', $processor->get_attribute( 'type' ) );
@@ -199,6 +199,32 @@ class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$this->assertStringContainsString( '<article', $html );
 		$this->assertStringNotContainsString( 'data-next', $html );
 		$this->assertStringNotContainsString( 'has-more-button', $html );
+	}
+
+	/**
+	 * A Load more button without a label, or saved as a link, prints no button
+	 * and leaves the loop without the Load more state.
+	 */
+	public function test_load_more_block_without_a_usable_button_prints_nothing() {
+		self::create_posts( 5 );
+		$variants = [
+			'empty label' => str_replace( 'More stories</button>', '</button>', self::LOAD_MORE_MARKUP ),
+			'link'        => str_replace(
+				[ '{"tagName":"button"}', '<button type="button" class="wp-block-button__link wp-element-button">More stories</button>' ],
+				[ '{"tagName":"a"}', '<a class="wp-block-button__link wp-element-button">More stories</a>' ],
+				self::LOAD_MORE_MARKUP
+			),
+		];
+		foreach ( $variants as $name => $load_more ) {
+			$page_id = self::create_page( str_replace( self::LOAD_MORE_MARKUP, $load_more, self::loop_markup() ) );
+			$this->go_to( get_permalink( $page_id ) );
+
+			$html = do_blocks( get_post( $page_id )->post_content );
+
+			$this->assertStringContainsString( '<article', $html, $name );
+			$this->assertStringNotContainsString( 'data-next', $html, $name );
+			$this->assertStringNotContainsString( 'has-more-button', $html, $name );
+		}
 	}
 
 	/**
