@@ -22,6 +22,7 @@ import { ChangeLayoutControl, LayoutPlaceholder } from './layout-picker';
 import { hasItemLayout, PARENT_BLOCK } from './layout';
 import { createLoopId, needsNewLoopId } from './loop-id';
 import { getSamplePosts } from './preview/sample-posts';
+import { isInPageEditor, isSamplePreview } from './preview/is-sample-preview';
 
 type ContentLoopAttributes = HomepageArticlesAttributes & { loopId?: string };
 
@@ -33,7 +34,13 @@ type EditProps = {
 
 const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 	const selected = useSelect( ( select: any ) => postsBlockSelector( select, { clientId, attributes } ), [ clientId, attributes ] );
-	const isPreview = useSelect( ( select: any ) => Boolean( select( blockEditorStore ).getSettings().isPreviewMode ), [] );
+	const { isPreview, isInPage } = useSelect(
+		( _select: any, registry: any ) => ( { isPreview: isSamplePreview( registry ), isInPage: isInPageEditor( registry ) } ),
+		[]
+	);
+	const isEditorBlock = selected.isEditorBlock && isInPage;
+	const isInPageRef = useRef( isInPage );
+	isInPageRef.current = isInPage;
 	const { reflow } = useDispatch( STORE_NAMESPACE ) as { reflow: () => void };
 	const { isArchiveContext, isTemplateContext } = useSelect(
 		( select: any ) => getContextualEditorSupport( select( 'core/editor' )?.getCurrentPostType?.() ),
@@ -43,7 +50,7 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 	const previous = useRef< ( { attributes: HomepageArticlesAttributes } & typeof selected ) | null >( null );
 	useEffect( () => {
 		const current = { attributes, ...selected };
-		if ( isPreview || ! selected.isEditorBlock ) {
+		if ( ! isEditorBlock ) {
 			return;
 		}
 		if ( ! previous.current || shouldReflow( previous.current as any, current as any ) ) {
@@ -53,7 +60,7 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 	} );
 	useEffect(
 		() => () => {
-			if ( ! isPreview ) {
+			if ( isInPageRef.current ) {
 				reflow();
 			}
 		},
@@ -79,7 +86,6 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 		}
 	}, [ attributes.loopId, earlierLoopIds ] );
 
-	const isEditorBlock = selected.isEditorBlock && ! isPreview;
 	const previewPosts = useSelect(
 		( select: any ) =>
 			isEditorBlock || isPreview

@@ -9,26 +9,44 @@ import { render, screen } from '@testing-library/react';
 import Edit from './edit';
 
 const mockState = {
-	isPreviewMode: false,
+	context: 'canvas',
 	loops: [],
 	realPosts: [],
-	getEntityRecords: jest.fn( () => [] ),
+	getEntityRecords: jest.fn( () => mockState.realPosts ),
 };
 const mockReflow = jest.fn();
 
+// Where each editor context renders a loop: the block-editor store it reads,
+// whether that store is in preview mode, and the editor's own preview mode.
+const mockContexts = {
+	canvas: { store: 'page', isPreviewMode: false, isEditorPreview: false },
+	'site-editor-view-canvas': { store: 'page', isPreviewMode: true, isEditorPreview: true },
+	revisions: { store: 'page', isPreviewMode: true, isEditorPreview: false },
+	'block-preview': { store: 'preview', isPreviewMode: true, isEditorPreview: false },
+	'template-thumbnail': { store: 'preview', isPreviewMode: true, isEditorPreview: true },
+};
+
+const mockBlockEditor = () => ( {
+	getSettings: () => ( { isPreviewMode: mockContexts[ mockState.context ].isPreviewMode } ),
+	getBlocksByName: () => mockState.loops.map( loop => loop.clientId ),
+	getBlockAttributes: id => mockState.loops.find( loop => loop.clientId === id )?.attributes,
+	getBlocks: () => [ { name: 'newspack-blocks/content-loop-item', innerBlocks: [ { name: 'core/post-title', innerBlocks: [] } ] } ],
+} );
+const mockStores = { page: mockBlockEditor(), preview: mockBlockEditor() };
+
+const mockSelect = store => {
+	if ( store === 'core' ) {
+		return { getEntityRecords: mockState.getEntityRecords };
+	}
+	if ( store === 'core/editor' ) {
+		return { getEditorSettings: () => ( { isPreviewMode: mockContexts[ mockState.context ].isEditorPreview } ) };
+	}
+	return mockStores[ mockContexts[ mockState.context ].store ];
+};
+
 jest.mock( '@wordpress/data', () => ( {
-	useSelect: mapSelect =>
-		mapSelect( store => {
-			if ( store === 'core' ) {
-				return { getEntityRecords: mockState.getEntityRecords };
-			}
-			return {
-				getSettings: () => ( { isPreviewMode: mockState.isPreviewMode } ),
-				getBlocksByName: () => mockState.loops.map( loop => loop.clientId ),
-				getBlockAttributes: id => mockState.loops.find( loop => loop.clientId === id )?.attributes,
-				getBlocks: () => [ { name: 'newspack-blocks/content-loop-item', innerBlocks: [ { name: 'core/post-title', innerBlocks: [] } ] } ],
-			};
-		} ),
+	select: store => ( store === 'core/block-editor' ? mockStores.page : undefined ),
+	useSelect: mapSelect => mapSelect( mockSelect, { select: mockSelect } ),
 	useDispatch: () => ( { reflow: mockReflow } ),
 } ) );
 
@@ -81,7 +99,7 @@ const renderLoop = ( props = {} ) => {
 
 describe( 'Content Loop posts', () => {
 	beforeEach( () => {
-		mockState.isPreviewMode = false;
+		mockState.context = 'canvas';
 		mockState.loops = [ { clientId: 'a', attributes } ];
 		mockState.realPosts = [
 			{ id: 7, type: 'post' },
@@ -104,7 +122,7 @@ describe( 'Content Loop posts', () => {
 	} );
 
 	it( 'shows sample posts in a preview, without querying or reflowing the site', () => {
-		mockState.isPreviewMode = true;
+		mockState.context = 'block-preview';
 		const ids = renderLoop();
 		expect( ids ).toHaveLength( 3 );
 		expect( ids.every( id => id < 0 ) ).toBe( true );
@@ -113,11 +131,36 @@ describe( 'Content Loop posts', () => {
 	} );
 
 	it( 'starts a later loop in a preview after the stories earlier loops show', () => {
-		mockState.isPreviewMode = true;
+		mockState.context = 'block-preview';
 		mockState.loops = [
 			{ clientId: 'lead', attributes: { postsToShow: 1 } },
 			{ clientId: 'a', attributes },
 		];
 		expect( renderLoop() ).toEqual( [ -1002, -1003, -1004 ] );
+	} );
+
+	it.each( [ 'site-editor-view-canvas', 'revisions', 'template-thumbnail' ] )(
+		'shows the real posts of a placed loop in the %s, though the block editor is in preview mode',
+		context => {
+			mockState.context = context;
+			expect( renderLoop() ).toEqual( [ 7, 8, 9 ] );
+		}
+	);
+
+	it( 'queries the posts of a placed loop in a template thumbnail without reflowing the page', () => {
+		mockState.context = 'template-thumbnail';
+		expect( renderLoop() ).toEqual( [ 7, 8, 9 ] );
+		expect( mockState.getEntityRecords ).toHaveBeenCalled();
+		expect( mockReflow ).not.toHaveBeenCalled();
+	} );
+
+	it( 'reflows when a loop that mounted in a preview context is deleted after it stops being one', () => {
+		mockState.context = 'block-preview';
+		const { rerender, unmount } = render( <Edit clientId="a" attributes={ attributes } setAttributes={ jest.fn() } /> );
+		mockState.context = 'canvas';
+		rerender( <Edit clientId="a" attributes={ { ...attributes } } setAttributes={ jest.fn() } /> );
+		mockReflow.mockClear();
+		unmount();
+		expect( mockReflow ).toHaveBeenCalled();
 	} );
 } );
