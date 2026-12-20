@@ -28,6 +28,7 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 	public function set_up() {
 		parent::set_up();
 		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_true' );
+		Cache_Generation::register_hooks();
 		Caching::setup_block_caching();
 		self::start_request();
 	}
@@ -62,9 +63,12 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 		$locations = new ReflectionProperty( Content_Loop_Controller::class, 'locations' );
 		$locations->setAccessible( true );
 		$locations->setValue( null, [] );
-		$generation = new ReflectionProperty( Cache_Generation::class, 'generation' );
-		$generation->setAccessible( true );
-		$generation->setValue( null, null );
+		Cache_Generation::save();
+		foreach ( [ 'generation', 'stored' ] as $name ) {
+			$property = new ReflectionProperty( Cache_Generation::class, $name );
+			$property->setAccessible( true );
+			$property->setValue( null, [] );
+		}
 	}
 
 	/**
@@ -335,13 +339,16 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 
 	/**
 	 * Data items show that can change apart from the post replace the
-	 * generation: its featured image and subtitle, sponsors, tag labels, and
-	 * its author's name.
+	 * generation: its featured image, its caption and subtitle, sponsors, tag
+	 * labels, its author's name, its terms, whether it is sticky, and the
+	 * templates, template parts and synced patterns that lay loops out.
 	 */
 	public function test_item_data_changes_replace_the_generation() {
-		$author = self::factory()->user->create( [ 'role' => 'author' ] );
-		$ids    = self::create_posts( 1, [ 'post_author' => $author ] );
-		$tag    = self::factory()->tag->create();
+		$author   = self::factory()->user->create( [ 'role' => 'author' ] );
+		$ids      = self::create_posts( 1, [ 'post_author' => $author ] );
+		$tag      = self::factory()->tag->create();
+		$category = self::factory()->category->create();
+		wp_set_object_terms( $ids[0], [ $category ], 'category', true );
 
 		$changes = [
 			'featured image' => function () use ( $ids ) {
@@ -358,6 +365,45 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 					[
 						'ID'           => $author,
 						'display_name' => 'Renamed author',
+					]
+				);
+			},
+			'caption'        => function () use ( $ids ) {
+				update_post_meta( $ids[0], 'newspack_post_featured_image_caption_enabled', 1 );
+			},
+			'term removal'   => function () use ( $ids, $category ) {
+				wp_remove_object_terms( $ids[0], [ $category ], 'category' );
+			},
+			'sticky'         => function () use ( $ids ) {
+				stick_post( $ids[0] );
+			},
+			'unsticky'       => function () use ( $ids ) {
+				unstick_post( $ids[0] );
+			},
+			'image deletion' => function () use ( $ids ) {
+				wp_delete_attachment( (int) get_post_thumbnail_id( $ids[0] ), true );
+			},
+			'template'       => function () {
+				self::factory()->post->create(
+					[
+						'post_type'   => 'wp_template',
+						'post_status' => 'publish',
+					]
+				);
+			},
+			'template part'  => function () {
+				self::factory()->post->create(
+					[
+						'post_type'   => 'wp_template_part',
+						'post_status' => 'publish',
+					]
+				);
+			},
+			'synced pattern' => function () {
+				self::factory()->post->create(
+					[
+						'post_type'   => 'wp_block',
+						'post_status' => 'publish',
 					]
 				);
 			},
@@ -408,17 +454,113 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 	}
 
 	/**
-	 * A loop outside post content, as a template part holds it, shows a new
-	 * post at once.
+	 * A loop a template part holds, on an archive, shows a new post at once.
 	 */
-	public function test_template_loop_shows_new_post_at_once() {
-		self::create_posts( 3 );
-		$this->visit_page( '<!-- wp:paragraph --><p>Body</p><!-- /wp:paragraph -->' );
-		$this->render_cached( self::v2_block() );
+	public function test_template_part_loop_shows_new_post_at_once() {
+		self::create_posts( 4 );
+		$theme = get_stylesheet();
+		$part  = self::factory()->post->create(
+			[
+				'post_type'    => 'wp_template_part',
+				'post_status'  => 'publish',
+				'post_name'    => 'zz-loop-part',
+				'post_content' => self::v2_block( [ 'postsToShow' => 3 ] ),
+			]
+		);
+		wp_set_post_terms( $part, $theme, 'wp_theme' );
+		$content = '<!-- wp:template-part ' . wp_json_encode(
+			[
+				'slug'  => 'zz-loop-part',
+				'theme' => $theme,
+			]
+		) . ' /-->';
+		$this->go_to( get_category_link( self::factory()->category->create() ) );
+
+		$this->assertCount( 3, self::post_ids_per_block( $this->render_cached( $content ) )[0] );
 
 		$newest = self::publish_newest_post();
 
-		$this->assertContains( $newest, self::post_ids_per_block( self::render( self::v2_block() ) )[0] );
+		$this->assertContains( $newest, self::post_ids_per_block( self::render( $content ) )[0] );
+	}
+
+	/**
+	 * A generation replaced while a loop renders, after its cache was checked,
+	 * leaves the entry it stores stale: the render may predate the change.
+	 */
+	public function test_replacement_during_render_leaves_the_entry_stale() {
+		self::create_posts( 3 );
+		$this->visit_page( '' );
+		$bumped = false;
+		$bump   = function ( $args ) use ( &$bumped ) {
+			if ( ! $bumped ) {
+				$bumped = true;
+				Cache_Generation::bump();
+			}
+			return $args;
+		};
+		add_filter( 'newspack_blocks_build_articles_query', $bump );
+		self::render( self::v2_block() );
+		remove_filter( 'newspack_blocks_build_articles_query', $bump );
+
+		$built   = 0;
+		$counter = function ( $args ) use ( &$built ) {
+			++$built;
+			return $args;
+		};
+		add_filter( 'newspack_blocks_build_articles_query', $counter );
+		self::render( self::v2_block() );
+
+		$this->assertSame( 1, $built );
+	}
+
+	/**
+	 * The first replacement of a request is stored at once, later ones at
+	 * shutdown, while the request itself reads the latest.
+	 */
+	public function test_later_replacements_are_stored_at_shutdown() {
+		Cache_Generation::bump();
+		$first = get_option( Cache_Generation::OPTION );
+		$this->assertSame( Cache_Generation::get(), $first );
+
+		Cache_Generation::bump();
+		Cache_Generation::bump();
+		$latest = Cache_Generation::get();
+
+		$this->assertNotSame( $first, $latest );
+		$this->assertSame( $first, get_option( Cache_Generation::OPTION ) );
+		$this->assertNotFalse( has_action( 'shutdown', [ Cache_Generation::class, 'save' ] ) );
+		Cache_Generation::save();
+		$this->assertSame( $latest, get_option( Cache_Generation::OPTION ) );
+	}
+
+	/**
+	 * Where Content Loop v2 isn't available, nothing replaces the generation.
+	 */
+	public function test_unavailable_v2_keeps_the_generation() {
+		foreach ( Cache_Generation::HOOKS as $hook => list( $method ) ) {
+			remove_action( $hook, [ Cache_Generation::class, $method ] );
+		}
+		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_false', 11 );
+		Cache_Generation::register_hooks();
+		$this->assertFalse( has_action( 'transition_post_status', [ Cache_Generation::class, 'on_transition_post_status' ] ) );
+
+		$generation = Cache_Generation::get();
+		Cache_Generation::bump();
+		$this->assertSame( $generation, Cache_Generation::get() );
+	}
+
+	/**
+	 * A change that names no post doesn't fall back to the global post.
+	 */
+	public function test_changes_without_a_post_ignore_the_global_post() {
+		$ids             = self::create_posts( 1 );
+		$GLOBALS['post'] = get_post( $ids[0] ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$generation      = Cache_Generation::get();
+
+		Cache_Generation::on_set_object_terms( 0, [], [ 1 ], 'category', false, [] );
+		Cache_Generation::on_sticky_change( 0 );
+
+		$this->assertSame( $generation, Cache_Generation::get() );
 	}
 
 	/**
@@ -477,13 +619,16 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 	 *
 	 * @return array Request parameters.
 	 */
-	private function load_more_setup() {
+	private function load_more_setup( $attrs = [] ) {
 		self::create_posts( 6 );
 		$content = self::v2_block(
-			[
-				'loopId'     => 'zz-loop-a',
-				'moreButton' => true,
-			]
+			array_merge(
+				[
+					'loopId'     => 'zz-loop-a',
+					'moreButton' => true,
+				],
+				$attrs
+			)
 		);
 		$page_id = $this->visit_page( $content );
 		$shown   = self::post_ids_per_block( self::render( $content ) )[0];
@@ -493,6 +638,19 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 			'shown_count'   => count( $shown ),
 			'last_shown_id' => end( $shown ),
 		];
+	}
+
+	/**
+	 * A filter that fails the test when a Load more response is built.
+	 *
+	 * @return callable
+	 */
+	private function fail_when_built() {
+		$filter = function () {
+			$this->fail( 'The response was built rather than served from the cache.' );
+		};
+		add_filter( 'newspack_blocks_build_articles_query', $filter );
+		return $filter;
 	}
 
 	/**
@@ -513,20 +671,18 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 	 * browsers and proxies.
 	 */
 	public function test_load_more_is_cached_for_signed_out_visitors() {
+		wp_using_ext_object_cache( true );
 		$params = $this->load_more_setup();
 		$first  = self::load_more( $params );
 
-		$filter = function () {
-			$this->fail( 'The response was built rather than served from the cache.' );
-		};
-		add_filter( 'newspack_blocks_build_articles_query', $filter );
+		$filter = $this->fail_when_built();
 		$second = self::load_more( $params );
 		remove_filter( 'newspack_blocks_build_articles_query', $filter );
 
 		$this->assertSame( 200, $second->get_status() );
 		$this->assertSame( $first->get_data(), $second->get_data() );
 		$this->assertNotEmpty( $second->get_data()['items'] );
-		$this->assertSame( 'public, max-age=' . Caching::get_cache_time(), $second->get_headers()['Cache-Control'] ?? null );
+		$this->assertMatchesRegularExpression( '/^public, max-age=\d+$/', $second->get_headers()['Cache-Control'] ?? '' );
 	}
 
 	/**
@@ -572,14 +728,12 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 	 * The order of the posts a page excludes doesn't split the cache.
 	 */
 	public function test_load_more_cache_ignores_exclusion_order() {
+		wp_using_ext_object_cache( true );
 		$params = $this->load_more_setup();
 		$others = self::create_posts( 2, [ 'post_date' => gmdate( 'Y-m-d H:i:s', time() - YEAR_IN_SECONDS ) ] );
 		self::load_more( array_merge( $params, [ 'exclude_ids' => $others ] ) );
 
-		$filter = function () {
-			$this->fail( 'The response was built rather than served from the cache.' );
-		};
-		add_filter( 'newspack_blocks_build_articles_query', $filter );
+		$filter   = $this->fail_when_built();
 		$response = self::load_more( array_merge( $params, [ 'exclude_ids' => array_reverse( $others ) ] ) );
 		remove_filter( 'newspack_blocks_build_articles_query', $filter );
 

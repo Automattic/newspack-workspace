@@ -267,7 +267,7 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 				'post_date'   => gmdate( 'Y-m-d H:i:s', time() - MINUTE_IN_SECONDS ),
 			]
 		);
-		Newspack_Content_Blocks\Cache_Generation::init();
+		Newspack_Content_Blocks\Cache_Generation::register_hooks();
 		return $post_id;
 	}
 
