@@ -693,7 +693,7 @@ class Setup_Wizard extends Wizard {
 		// Set theme before updating theme mods, since a theme might be setting theme mod defaults.
 		$theme  = $request['theme'];
 		$result = Theme_Manager::install_activate_theme( $theme );
-		if ( is_wp_error( $result ) && 'newspack_theme_switch_refused' === $result->get_error_code() ) {
+		if ( is_wp_error( $result ) && Block_Theme_Guard::ERROR_CODE === $result->get_error_code() ) {
 			return $result;
 		}
 		// Don't switch to a theme that isn't installed, or the site is left without a working theme.

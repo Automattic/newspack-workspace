@@ -375,7 +375,7 @@ class Plugin_Manager {
 			$status = self::get_managed_plugin_status( $plugin_slug );
 
 			if ( 'newspack-theme' === $plugin_slug ) {
-				if ( 'newspack-theme' === \get_stylesheet() ) {
+				if ( 'newspack-theme' === \get_stylesheet() || Block_Theme_Guard::is_active() ) {
 					$status = 'active';
 				}
 			}

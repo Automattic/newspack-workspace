@@ -6,6 +6,7 @@
  */
 
 use Newspack\Block_Theme_Guard;
+use Newspack\Plugin_Manager;
 use Newspack\Setup_Wizard;
 use Newspack\Starter_Content;
 use Newspack\Theme_Manager;
@@ -32,6 +33,7 @@ class Newspack_Test_Block_Theme_Guard extends WP_UnitTestCase {
 		$this->theme_root = sys_get_temp_dir() . '/newspack-guard-themes-' . uniqid();
 		$themes           = [
 			'my-classic-child' => 'newspack-theme',
+			'newspack-scott'   => 'newspack-theme',
 			'my-block-child'   => 'newspack-block-theme',
 			'some-other-theme' => '',
 		];
@@ -58,6 +60,8 @@ class Newspack_Test_Block_Theme_Guard extends WP_UnitTestCase {
 		global $wp_theme_directories;
 		$wp_theme_directories = array_values( array_diff( $wp_theme_directories, [ $this->theme_root ] ) ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		Block_Theme_Guard::reset();
+		$_GET  = [];
+		$_POST = [];
 		wp_clean_themes_cache();
 		parent::tear_down();
 	}
@@ -154,10 +158,55 @@ class Newspack_Test_Block_Theme_Guard extends WP_UnitTestCase {
 	public function test_refusal_keeps_theme_mods_autoloaded() {
 		$this->set_active( 'newspack-block-theme', 'newspack-block-theme' );
 		update_option( 'theme_mods_newspack-block-theme', [ 'a' => 1 ], true );
-		switch_theme( 'newspack-theme' );
+		update_option( 'theme_mods_newspack-scott', [ 'b' => 1 ], true );
+		switch_theme( 'newspack-scott' );
+		$this->assertContains( $this->get_autoload( 'theme_mods_newspack-block-theme' ), [ 'yes', 'on', 'auto-on' ] );
+		$this->assertContains( $this->get_autoload( 'theme_mods_newspack-scott' ), [ 'no', 'off', 'auto-off' ] );
+	}
+
+	/**
+	 * The theme root options are unchanged after a refusal.
+	 */
+	public function test_refusal_keeps_theme_roots() {
+		$this->set_active( 'newspack-block-theme', 'newspack-block-theme' );
+		update_option( 'template_root', 'block-root' );
+		update_option( 'stylesheet_root', 'block-root' );
+		$this->assertNotSame( 'block-root', get_raw_theme_root( 'newspack-scott', true ) );
+		switch_theme( 'newspack-scott' );
+		$this->assertSame( 'block-root', get_option( 'template_root' ) );
+		$this->assertSame( 'block-root', get_option( 'stylesheet_root' ) );
+	}
+
+	/**
+	 * Read an option's autoload value.
+	 *
+	 * @param string $name Option name.
+	 * @return string|null
+	 */
+	private function get_autoload( $name ) {
 		global $wpdb;
-		$autoload = $wpdb->get_var( $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", 'theme_mods_newspack-block-theme' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$this->assertContains( $autoload, [ 'yes', 'on', 'auto-on' ] );
+		return $wpdb->get_var( $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	}
+
+	/**
+	 * A refusal does not run autoload restoration for a switch that was never refused.
+	 */
+	public function test_allowed_switch_does_not_touch_autoload() {
+		$this->set_active( 'newspack-block-theme', 'newspack-block-theme' );
+		update_option( 'theme_mods_some-other-theme', [ 'a' => 1 ], false );
+		switch_theme( 'some-other-theme' );
+		$this->assertContains( $this->get_autoload( 'theme_mods_some-other-theme' ), [ 'yes', 'on', 'auto-on' ] );
+	}
+
+	/**
+	 * Newspack Theme counts as active for the setup wizard on a block theme site, and nothing changes otherwise.
+	 */
+	public function test_managed_plugin_status_of_classic_theme() {
+		$this->set_active( 'newspack-block-theme', 'newspack-block-theme' );
+		$this->assertSame( 'active', Plugin_Manager::get_managed_plugins()['newspack-theme']['Status'] );
+
+		$this->set_active( 'some-other-theme', 'some-other-theme' );
+		$this->assertNotSame( 'active', Plugin_Manager::get_managed_plugins()['newspack-theme']['Status'] );
 	}
 
 	/**
@@ -224,7 +273,7 @@ class Newspack_Test_Block_Theme_Guard extends WP_UnitTestCase {
 		$this->set_active( 'newspack-block-theme', 'newspack-block-theme' );
 		$result = Theme_Manager::install_activate_theme( 'newspack-theme' );
 		$this->assertWPError( $result );
-		$this->assertSame( 'newspack_theme_switch_refused', $result->get_error_code() );
+		$this->assertSame( Block_Theme_Guard::ERROR_CODE, $result->get_error_code() );
 	}
 
 	/**
@@ -232,17 +281,21 @@ class Newspack_Test_Block_Theme_Guard extends WP_UnitTestCase {
 	 *
 	 * @param callable $hook Hook callback.
 	 * @return string|null Redirect location.
+	 * @throws \RuntimeException When the hook throws something other than the redirect marker.
 	 */
 	private function capture_redirect( $hook ) {
 		$location = null;
 		$filter   = function ( $url ) use ( &$location ) {
 			$location = $url;
-			throw new \Exception( 'redirected' );
+			throw new \RuntimeException( 'newspack-guard-redirected' );
 		};
 		add_filter( 'wp_redirect', $filter );
 		try {
 			call_user_func( $hook );
-		} catch ( \Exception $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch
+		} catch ( \RuntimeException $e ) {
+			if ( 'newspack-guard-redirected' !== $e->getMessage() ) {
+				throw $e;
+			}
 		}
 		remove_filter( 'wp_redirect', $filter );
 		return $location;
@@ -270,7 +323,29 @@ class Newspack_Test_Block_Theme_Guard extends WP_UnitTestCase {
 
 		$_GET = [ 'theme' => 'some-other-theme' ];
 		$this->assertNull( $this->capture_redirect( [ Block_Theme_Guard::class, 'refuse_customize_request' ] ) );
-		$_GET = [];
+
+		$_GET  = [];
+		$_POST = [ 'customize_theme' => 'newspack-scott' ];
+		$this->assertSame( admin_url( 'themes.php' ), $this->capture_redirect( [ Block_Theme_Guard::class, 'refuse_customize_request' ] ) );
+		$_POST = [];
+		$_GET  = [ 'customize_theme' => 'newspack-theme' ];
+		$this->assertSame( admin_url( 'themes.php' ), $this->capture_redirect( [ Block_Theme_Guard::class, 'refuse_customize_request' ] ) );
+	}
+
+	/**
+	 * The Customizer's switch flag is not set when the switch was refused.
+	 */
+	public function test_customizer_switch_flag_held_back() {
+		$this->set_active( 'newspack-block-theme', 'newspack-block-theme' );
+		delete_option( 'theme_switched' );
+		delete_option( 'theme_switched_via_customizer' );
+		switch_theme( 'newspack-scott' );
+		update_option( 'theme_switched_via_customizer', true );
+		$this->assertEmpty( get_option( 'theme_switched_via_customizer' ) );
+
+		switch_theme( 'some-other-theme' );
+		update_option( 'theme_switched_via_customizer', true );
+		$this->assertNotEmpty( get_option( 'theme_switched_via_customizer' ) );
 	}
 
 	/**
@@ -285,7 +360,7 @@ class Newspack_Test_Block_Theme_Guard extends WP_UnitTestCase {
 		$request->set_header( 'content-type', 'application/json' );
 		$request->set_body( wp_json_encode( [ 'theme' => 'newspack-scott' ] ) );
 		$response = rest_do_request( $request );
-		$this->assertSame( 'newspack_theme_switch_refused', $response->as_error()->get_error_code() );
+		$this->assertSame( Block_Theme_Guard::ERROR_CODE, $response->as_error()->get_error_code() );
 		$this->assertSame( 403, $response->get_status() );
 		$this->assertSame( 'newspack-block-theme', get_option( 'stylesheet' ) );
 	}
@@ -296,7 +371,7 @@ class Newspack_Test_Block_Theme_Guard extends WP_UnitTestCase {
 	public function test_initialize_theme_on_block_theme() {
 		$this->set_active( 'newspack-block-theme', 'newspack-block-theme' );
 		$this->assertTrue( Starter_Content::initialize_theme() );
-		$this->assertFalse( get_theme_mod( 'header_solid_background', false ) );
+		$this->assertNull( get_theme_mod( 'header_solid_background', null ) );
 		$this->assertNull( get_theme_mod( 'header_simplified', null ) );
 	}
 

@@ -18,6 +18,8 @@ class Block_Theme_Guard {
 
 	const CLASSIC_THEME_SLUG = 'newspack-theme';
 
+	const ERROR_CODE = 'newspack_theme_switch_refused';
+
 	const NOTICE_TRANSIENT = 'newspack_theme_guard_notice_';
 
 	/**
@@ -37,7 +39,8 @@ class Block_Theme_Guard {
 		add_filter( 'pre_update_option_template_root', [ __CLASS__, 'hold_back_while_refusing' ], 10, 2 );
 		add_filter( 'pre_update_option_stylesheet_root', [ __CLASS__, 'hold_back_while_refusing' ], 10, 2 );
 		add_filter( 'pre_update_option_theme_switched', [ __CLASS__, 'hold_back_while_refusing' ], 10, 2 );
-		add_action( 'switch_theme', [ __CLASS__, 'finish_refusal' ] );
+		add_action( 'switch_theme', [ __CLASS__, 'finish_refusal' ], 10, 2 );
+		add_filter( 'pre_update_option_theme_switched_via_customizer', [ __CLASS__, 'hold_back_customizer_switch' ], 10, 2 );
 		add_filter( 'wp_prepare_themes_for_js', [ __CLASS__, 'hide_classic_themes' ] );
 		add_action( 'load-themes.php', [ __CLASS__, 'refuse_activation_request' ] );
 		add_action( 'load-customize.php', [ __CLASS__, 'refuse_customize_request' ] );
@@ -105,7 +108,7 @@ class Block_Theme_Guard {
 	 * @return mixed
 	 */
 	public static function guard_template( $value, $old_value ) {
-		if ( self::BLOCK_THEME_SLUG === $old_value && self::is_switch_refused( $value ) ) {
+		if ( self::is_switch_refused( $value ) ) {
 			return self::refuse( $old_value );
 		}
 		self::$refusing = false;
@@ -138,11 +141,32 @@ class Block_Theme_Guard {
 	}
 
 	/**
-	 * Stop holding options back once switch_theme() has finished.
+	 * Keep the Customizer's switch flag unset when no switch happened.
+	 *
+	 * @param mixed $value     New value.
+	 * @param mixed $old_value Old value.
+	 * @return mixed
 	 */
-	public static function finish_refusal() {
+	public static function hold_back_customizer_switch( $value, $old_value ) {
+		return empty( get_option( 'theme_switched' ) ) ? $old_value : $value;
+	}
+
+	/**
+	 * Stop holding options back once switch_theme() has finished, and restore the autoload values it changed.
+	 *
+	 * @param string         $new_name  Name of the refused theme.
+	 * @param \WP_Theme|null $new_theme The refused theme.
+	 */
+	public static function finish_refusal( $new_name = '', $new_theme = null ) {
+		if ( ! self::$refusing ) {
+			return;
+		}
 		self::$refusing = false;
-		wp_set_option_autoload_values( [ 'theme_mods_' . get_option( 'stylesheet' ) => 'yes' ] );
+		$autoload       = [ 'theme_mods_' . get_option( 'stylesheet' ) => 'yes' ];
+		if ( $new_theme instanceof \WP_Theme ) {
+			$autoload[ 'theme_mods_' . $new_theme->get_stylesheet() ] = 'no';
+		}
+		wp_set_option_autoload_values( $autoload );
 	}
 
 	/**
@@ -202,14 +226,17 @@ class Block_Theme_Guard {
 
 	/**
 	 * Turn back a Customizer preview of Newspack Theme, whose Activate button would switch to it.
+	 *
+	 * Core reads `theme` from GET and `customize_theme` from GET or POST.
 	 */
 	public static function refuse_customize_request() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( ! isset( $_GET['theme'] ) ) {
+		// phpcs:disable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$theme = $_GET['theme'] ?? $_GET['customize_theme'] ?? $_POST['customize_theme'] ?? null;
+		// phpcs:enable WordPress.Security.NonceVerification
+		if ( ! is_string( $theme ) ) {
 			return;
 		}
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		self::redirect_if_refused( sanitize_text_field( wp_unslash( $_GET['theme'] ) ) );
+		self::redirect_if_refused( sanitize_text_field( wp_unslash( $theme ) ) );
 	}
 
 	/**

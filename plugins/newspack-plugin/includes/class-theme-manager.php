@@ -37,7 +37,7 @@ class Theme_Manager {
 	 */
 	public static function install_activate_theme( $slug = 'newspack-theme' ) {
 		if ( Block_Theme_Guard::is_switch_refused( $slug ) ) {
-			return new WP_Error( 'newspack_theme_switch_refused', Block_Theme_Guard::get_message(), [ 'status' => 403 ] );
+			return new WP_Error( Block_Theme_Guard::ERROR_CODE, Block_Theme_Guard::get_message(), [ 'status' => 403 ] );
 		}
 
 		if ( ! self::can_install_themes() ) {

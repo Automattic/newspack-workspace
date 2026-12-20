@@ -298,7 +298,7 @@ class Starter_Content {
 	 */
 	public static function initialize_theme() {
 		$result = Theme_Manager::install_activate_theme();
-		if ( is_wp_error( $result ) && 'newspack_theme_switch_refused' === $result->get_error_code() ) {
+		if ( is_wp_error( $result ) && Block_Theme_Guard::ERROR_CODE === $result->get_error_code() ) {
 			return true;
 		}
 		// The install also errors when file mods are disallowed, which is fine if the theme is already there.
