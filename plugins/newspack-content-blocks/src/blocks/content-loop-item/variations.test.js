@@ -115,6 +115,35 @@ describe( 'Content Loop v2 item variations', () => {
 		expect( bylines ).toBeGreaterThan( 0 );
 	} );
 
+	it( 'stacks the date under the author beside an avatar in every layout, as v1 does', () => {
+		let bylines = 0;
+		const check = ( template, parent, grandparent ) =>
+			template.forEach( entry => {
+				const [ name, , inner ] = entry;
+				if ( name === 'newspack/byline' ) {
+					bylines++;
+					expect( parent[ 1 ].layout ).toMatchObject( { type: 'flex', orientation: 'vertical' } );
+					expect( parent[ 1 ].style.spacing.blockGap ).toBe( 'var(--wp--custom--spacing--10)' );
+					expect( grandparent[ 2 ][ 0 ] ).toEqual( [ 'newspack/avatar' ] );
+				}
+				if ( inner ) {
+					check( inner, entry, parent );
+				}
+			} );
+		getItemVariations().forEach( variation => check( variation.innerBlocks ) );
+		expect( bylines ).toBeGreaterThan( 0 );
+	} );
+
+	it( 'leaves v1 space under a featured image that sits above the text', () => {
+		const imageTop = getItemVariations().find( variation => variation.name === 'image-top' );
+		const [ image ] = collect( imageTop.innerBlocks ).filter( ( { name } ) => name === 'core/post-featured-image' );
+		expect( image.attributes.style.spacing.margin.bottom ).toBe( 'var:preset|spacing|30' );
+
+		const imageLeft = getItemVariations().find( variation => variation.name === 'image-left' );
+		const [ columns ] = collect( imageLeft.innerBlocks ).filter( ( { name } ) => name === 'core/columns' );
+		expect( columns.attributes.style.spacing.blockGap.left ).toBe( 'var:preset|spacing|30' );
+	} );
+
 	it( 'leaves out blocks this site does not allow', () => {
 		window.newspack_content_blocks_data.content_loop_allowed_blocks = ALL_ALLOWED.filter( name => name !== 'newspack/byline' );
 		const names = getItemVariations().flatMap( variation => collect( variation.innerBlocks ).map( ( { name } ) => name ) );

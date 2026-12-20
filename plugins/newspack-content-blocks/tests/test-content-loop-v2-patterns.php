@@ -284,4 +284,97 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		}
 		$this->assertGreaterThan( 0, $excerpts );
 	}
+
+	/**
+	 * Every block in a parsed block tree with its parent and grandparent.
+	 *
+	 * @param array[]    $blocks      Parsed blocks.
+	 * @param array|null $parent      Parent block.
+	 * @param array|null $grandparent Grandparent block.
+	 * @return array[] Each entry: [ block, parent, grandparent ].
+	 */
+	private static function with_ancestors( array $blocks, $parent = null, $grandparent = null ) {
+		$found = [];
+		foreach ( $blocks as $block ) {
+			$found[] = [ $block, $parent, $grandparent ];
+			$found   = array_merge( $found, self::with_ancestors( $block['innerBlocks'], $block, $parent ) );
+		}
+		return $found;
+	}
+
+	/**
+	 * Every Byline in a pattern sits over the date with v1's spacing, beside an
+	 * avatar, the way v1 prints a byline by default.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_pattern_bylines_stack_the_date_under_the_author_beside_an_avatar() {
+		self::enable_v2();
+		self::register_people_blocks();
+		Content_Loop::register_patterns();
+
+		$bylines = 0;
+		foreach ( self::get_v2_patterns() as $pattern ) {
+			foreach ( self::with_ancestors( parse_blocks( $pattern['content'] ) ) as [ $block, $stack, $row ] ) {
+				if ( 'newspack/byline' !== $block['blockName'] ) {
+					continue;
+				}
+				++$bylines;
+				$this->assertSame( 'vertical', $stack['attrs']['layout']['orientation'] ?? null, $pattern['name'] );
+				$this->assertSame( 'var(--wp--custom--spacing--10)', $stack['attrs']['style']['spacing']['blockGap'] ?? null, $pattern['name'] );
+				$this->assertSame( 'newspack/avatar', $row['innerBlocks'][0]['blockName'] ?? null, $pattern['name'] );
+			}
+		}
+		$this->assertGreaterThan( 0, $bylines );
+	}
+
+	/**
+	 * A featured image stacked above the text leaves v1's space under it.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_pattern_images_above_the_text_leave_v1_space() {
+		self::enable_v2();
+		self::register_people_blocks();
+		Content_Loop::register_patterns();
+
+		$images = 0;
+		foreach ( self::get_v2_patterns() as $pattern ) {
+			foreach ( self::with_ancestors( parse_blocks( $pattern['content'] ) ) as [ $block, $parent ] ) {
+				if ( 'core/post-featured-image' !== $block['blockName'] || 'core/group' !== ( $parent['blockName'] ?? '' ) ) {
+					continue;
+				}
+				++$images;
+				$this->assertSame( 'var:preset|spacing|30', $block['attrs']['style']['spacing']['margin']['bottom'] ?? null, $pattern['name'] );
+			}
+		}
+		$this->assertGreaterThan( 0, $images );
+	}
+
+	/**
+	 * Covers keep the overlay the pattern sets. Without isUserOverlayColor the
+	 * editor replaces it with the first post's average image color, which the
+	 * front end never shows and which a save would store for every post.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_pattern_covers_keep_their_overlay_in_the_editor() {
+		self::enable_v2();
+		self::register_people_blocks();
+		Content_Loop::register_patterns();
+
+		$covers = 0;
+		foreach ( self::get_v2_patterns() as $pattern ) {
+			foreach ( self::with_ancestors( parse_blocks( $pattern['content'] ) ) as [ $block ] ) {
+				if ( 'core/cover' === $block['blockName'] ) {
+					++$covers;
+					$this->assertTrue( $block['attrs']['isUserOverlayColor'] ?? false, $pattern['name'] );
+				}
+			}
+		}
+		$this->assertGreaterThan( 0, $covers );
+	}
 }

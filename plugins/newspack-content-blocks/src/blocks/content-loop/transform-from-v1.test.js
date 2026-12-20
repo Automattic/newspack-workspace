@@ -151,6 +151,29 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 		] );
 	} );
 
+	it( 'stacks the date under the author with v1 spacing, beside the avatar or alone', () => {
+		[ true, false ].forEach( showAvatar => {
+			const result = convert( { showAvatar } );
+			const [ stack ] = find( result, 'core/group' ).filter( ( [ , , inner ] ) => inner.some( ( [ name ] ) => name === 'newspack/byline' ) );
+
+			expect( stack[ 1 ].layout ).toMatchObject( { type: 'flex', orientation: 'vertical' } );
+			expect( stack[ 1 ].style.spacing.blockGap ).toBe( 'var(--wp--custom--spacing--10)' );
+			expect( stack[ 2 ].map( ( [ name ] ) => name ) ).toEqual( [
+				'newspack-blocks/content-loop-sponsor-byline',
+				'newspack/byline',
+				'core/post-date',
+			] );
+		} );
+	} );
+
+	it( 'leaves v1 space under a top image and between an image column and the text', () => {
+		expect( find( convert(), 'core/post-featured-image' )[ 0 ][ 1 ].style.spacing.margin.bottom ).toBe( 'var:preset|spacing|30' );
+
+		const columns = find( convert( { mediaPosition: 'left' } ), 'core/columns' )[ 0 ];
+		expect( columns[ 1 ].style.spacing.blockGap.left ).toBe( 'var:preset|spacing|30' );
+		expect( find( convert( { mediaPosition: 'left' } ), 'core/post-featured-image' )[ 0 ][ 1 ] ).not.toHaveProperty( 'style' );
+	} );
+
 	it( 'drops the avatar when showAvatar is off', () => {
 		const result = convert( { showAvatar: false } );
 

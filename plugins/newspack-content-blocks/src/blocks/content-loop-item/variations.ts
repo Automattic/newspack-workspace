@@ -31,11 +31,57 @@ export const postDate = ( attributes: Record< string, unknown > = {} ): ItemTemp
 	{ ...attributes, ...POST_DATE_BINDING },
 ];
 
-const meta = ( fontSize = 'small' ): ItemTemplateEntry => [
-	'core/group',
-	{ layout: { type: 'flex', flexWrap: 'wrap' }, style: { spacing: { blockGap: 'var:preset|spacing|20' } }, fontSize },
-	[ [ 'newspack-blocks/content-loop-sponsor-byline' ], [ 'newspack/byline' ], postDate() ],
-];
+/**
+ * Space under a featured image that stacks above the text, as v1 leaves it.
+ */
+export const IMAGE_SPACING = { margin: { bottom: 'var:preset|spacing|30' } };
+
+/**
+ * Space between a featured image column and the text beside it, as v1 leaves it.
+ */
+export const MEDIA_COLUMN_GAP = 'var:preset|spacing|30';
+
+/**
+ * Space between the author and the date under it. v1 uses the theme's custom
+ * spacing step, which has no preset.
+ */
+export const BYLINE_STACK_GAP = 'var(--wp--custom--spacing--10)';
+
+/**
+ * The byline as v1 prints it: the author over the date, with the avatar beside
+ * them when there is one. The blocks stay unlocked, so a publisher can still
+ * put the date on the author's line.
+ *
+ * @param byline                 Sponsor byline, byline and date blocks, top to bottom.
+ * @param options                Group settings.
+ * @param options.fontSize       Font size preset of the byline.
+ * @param options.justifyContent Horizontal alignment, when the text is aligned.
+ * @param options.avatar         Whether the avatar shows beside the byline.
+ */
+export const bylineGroup = (
+	byline: ItemTemplate,
+	{ fontSize = 'small', justifyContent, avatar = true }: { fontSize?: string; justifyContent?: string; avatar?: boolean } = {}
+): ItemTemplateEntry => {
+	const stacked: Record< string, unknown > = {
+		layout: { type: 'flex', orientation: 'vertical', ...( justifyContent ? { justifyContent } : {} ) },
+		style: { spacing: { blockGap: BYLINE_STACK_GAP } },
+	};
+	if ( ! avatar ) {
+		return [ 'core/group', { ...stacked, fontSize }, byline ];
+	}
+	return [
+		'core/group',
+		{
+			layout: { type: 'flex', flexWrap: 'nowrap', verticalAlignment: 'center', ...( justifyContent ? { justifyContent } : {} ) },
+			style: { spacing: { blockGap: 'var:preset|spacing|20' } },
+			fontSize,
+		},
+		[ [ 'newspack/avatar' ], [ 'core/group', stacked, byline ] ],
+	];
+};
+
+const meta = ( fontSize = 'small' ): ItemTemplateEntry =>
+	bylineGroup( [ [ 'newspack-blocks/content-loop-sponsor-byline' ], [ 'newspack/byline' ], postDate() ], { fontSize } );
 
 export const stack = ( innerBlocks: ItemTemplate, attributes: Record< string, unknown > = {} ): ItemTemplateEntry => [
 	'core/group',
@@ -102,7 +148,7 @@ export const getItemVariations = (): ItemVariation[] =>
 			attributes: { layout: { type: 'grid', columnCount: 3, minimumColumnWidth: '12rem' } },
 			innerBlocks: [
 				stack( [
-					[ 'core/post-featured-image', { isLink: true, aspectRatio: '3/2' } ],
+					[ 'core/post-featured-image', { isLink: true, aspectRatio: '3/2', style: { spacing: IMAGE_SPACING } } ],
 					[ 'core/post-title', { isLink: true, fontSize: 'medium' } ],
 					meta(),
 				] ),
@@ -116,7 +162,7 @@ export const getItemVariations = (): ItemVariation[] =>
 			innerBlocks: [
 				[
 					'core/columns',
-					{ style: { spacing: { blockGap: { left: 'var:preset|spacing|40' } } } },
+					{ style: { spacing: { blockGap: { left: MEDIA_COLUMN_GAP } } } },
 					[
 						[ 'core/column', { width: '33.33%' }, [ [ 'core/post-featured-image', { isLink: true, aspectRatio: '3/2' } ] ] ],
 						[

@@ -7,7 +7,16 @@ import { createBlock, createBlocksFromInnerBlocksTemplate } from '@wordpress/blo
  * Internal dependencies
  */
 import { ITEM_BLOCK, PARENT_BLOCK } from './layout';
-import { filterTemplate, postDate, stack, type ItemTemplate, type ItemTemplateEntry } from '../content-loop-item/variations';
+import {
+	bylineGroup,
+	filterTemplate,
+	IMAGE_SPACING,
+	MEDIA_COLUMN_GAP,
+	postDate,
+	stack,
+	type ItemTemplate,
+	type ItemTemplateEntry,
+} from '../content-loop-item/variations';
 
 type Attributes = Record< string, unknown >;
 
@@ -155,39 +164,20 @@ const getTextBlocks = ( attributes: V1Attributes, overImage: boolean ): ItemTemp
 	}
 	const justifyContent = textAlign ? JUSTIFY[ textAlign ] : undefined;
 	const metaSize = typeScale <= 3 ? 'x-small' : 'small';
-	if ( showAuthor && ( attributes.showAvatar ?? true ) ) {
-		blocks.push( [
-			'core/group',
-			{
-				layout: { type: 'flex', flexWrap: 'nowrap', verticalAlignment: 'center', ...( justifyContent ? { justifyContent } : {} ) },
-				style: { spacing: { blockGap: 'var:preset|spacing|20' } },
-				fontSize: metaSize,
-			},
-			[
-				[ 'newspack/avatar' ],
-				[ 'core/group', { layout: { type: 'flex', orientation: 'vertical' }, style: { spacing: { blockGap: '0' } } }, byline ],
-			],
-		] );
-	} else {
-		blocks.push( [
-			'core/group',
-			{
-				layout: { type: 'flex', flexWrap: 'wrap', ...( justifyContent ? { justifyContent } : {} ) },
-				style: { spacing: { blockGap: 'var:preset|spacing|20' } },
-				fontSize: metaSize,
-			},
-			byline,
-		] );
-	}
+	blocks.push( bylineGroup( byline, { fontSize: metaSize, justifyContent, avatar: showAuthor && ( attributes.showAvatar ?? true ) } ) );
 	return blocks;
 };
 
-const getImageBlocks = ( attributes: V1Attributes ): ItemTemplate => {
+const getImageBlocks = ( attributes: V1Attributes, above = false ): ItemTemplate => {
 	const tinted = Boolean( attributes.textColor || attributes.customTextColor );
 	const shape = attributes.imageShape ?? 'landscape';
 	const image: ItemTemplateEntry = [
 		'core/post-featured-image',
-		{ isLink: true, ...( ASPECT_RATIOS[ shape ] ? { aspectRatio: ASPECT_RATIOS[ shape ] } : {} ) },
+		{
+			isLink: true,
+			...( ASPECT_RATIOS[ shape ] ? { aspectRatio: ASPECT_RATIOS[ shape ] } : {} ),
+			...( above ? { style: { spacing: IMAGE_SPACING } } : {} ),
+		},
 	];
 	return attributes.showCaption || attributes.showCredit
 		? [ image, [ 'newspack/featured-image-caption', tinted ? { style: INHERIT_TEXT_COLOR } : {} ] ]
@@ -231,13 +221,13 @@ export const getItemTemplateFromV1 = ( attributes: V1Attributes ): ItemTemplate 
 		return [
 			[
 				'core/columns',
-				{ isStackedOnMobile: Boolean( attributes.mobileStack ), style: { spacing: { blockGap: { left: 'var:preset|spacing|40' } } } },
+				{ isStackedOnMobile: Boolean( attributes.mobileStack ), style: { spacing: { blockGap: { left: MEDIA_COLUMN_GAP } } } },
 				position === 'left' ? [ imageColumn, textColumn ] : [ textColumn, imageColumn ],
 			],
 		];
 	}
 
-	return [ stack( [ ...( showImage ? getImageBlocks( attributes ) : [] ), ...getTextBlocks( attributes, false ) ] ) ];
+	return [ stack( [ ...( showImage ? getImageBlocks( attributes, true ) : [] ), ...getTextBlocks( attributes, false ) ] ) ];
 };
 
 /**
