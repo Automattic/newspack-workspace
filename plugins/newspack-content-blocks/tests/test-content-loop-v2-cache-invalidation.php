@@ -12,13 +12,15 @@ use Newspack_Content_Blocks\Contextual_Query;
 use Newspack_Content_Blocks\REST\Content_Loop_Controller;
 
 /**
- * Where Content Loop v2 is available, cached loops follow content changes at
- * once, and keep deduplicating.
+ * Where Content Loop v2 is available, cached loops and Load more responses
+ * follow content changes at once, and keep deduplicating.
  *
  * @runTestsInSeparateProcesses
  * @preserveGlobalState disabled
  */
 class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
+
+	const ROUTE = '/newspack-content-blocks/v1/content-loop';
 
 	/**
 	 * Set up: v2 available, caching as for a signed-out visitor.
@@ -468,5 +470,119 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 		self::render( self::v2_block() );
 
 		$this->assertSame( 2, $built );
+	}
+
+	/**
+	 * A page with a Load more loop, and the route's parameters for its next posts.
+	 *
+	 * @return array Request parameters.
+	 */
+	private function load_more_setup() {
+		self::create_posts( 6 );
+		$content = self::v2_block(
+			[
+				'loopId'     => 'zz-loop-a',
+				'moreButton' => true,
+			]
+		);
+		$page_id = $this->visit_page( $content );
+		$shown   = self::post_ids_per_block( self::render( $content ) )[0];
+		return [
+			'loop_id'       => 'zz-loop-a',
+			'post_id'       => $page_id,
+			'shown_count'   => count( $shown ),
+			'last_shown_id' => end( $shown ),
+		];
+	}
+
+	/**
+	 * Ask the route for more posts.
+	 *
+	 * @param array $params Query parameters.
+	 * @return WP_REST_Response
+	 */
+	private static function load_more( $params ) {
+		self::start_request();
+		$request = new WP_REST_Request( 'GET', self::ROUTE );
+		$request->set_query_params( $params );
+		return rest_do_request( $request );
+	}
+
+	/**
+	 * Load more responses are cached for signed-out visitors, and say so to
+	 * browsers and proxies.
+	 */
+	public function test_load_more_is_cached_for_signed_out_visitors() {
+		$params = $this->load_more_setup();
+		$first  = self::load_more( $params );
+
+		$filter = function () {
+			$this->fail( 'The response was built rather than served from the cache.' );
+		};
+		add_filter( 'newspack_blocks_build_articles_query', $filter );
+		$second = self::load_more( $params );
+		remove_filter( 'newspack_blocks_build_articles_query', $filter );
+
+		$this->assertSame( 200, $second->get_status() );
+		$this->assertSame( $first->get_data(), $second->get_data() );
+		$this->assertNotEmpty( $second->get_data()['items'] );
+		$this->assertSame( 'public, max-age=' . Caching::get_cache_time(), $second->get_headers()['Cache-Control'] ?? null );
+	}
+
+	/**
+	 * A cached Load more response is replaced once content changes.
+	 */
+	public function test_load_more_follows_content_changes() {
+		$params = $this->load_more_setup();
+		$first  = self::load_more( $params )->get_data();
+
+		wp_update_post(
+			[
+				'ID'         => $first['ids'][0],
+				'post_title' => 'Edited in load more',
+			]
+		);
+
+		$this->assertStringContainsString( 'Edited in load more', self::load_more( $params )->get_data()['items'][0]['html'] );
+	}
+
+	/**
+	 * Signed-in requests are neither served from nor kept in the cache, and
+	 * carry no public cache header.
+	 */
+	public function test_load_more_is_not_cached_when_signed_in() {
+		$params = $this->load_more_setup();
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		$built  = 0;
+		$filter = function ( $args ) use ( &$built ) {
+			++$built;
+			return $args;
+		};
+		add_filter( 'newspack_blocks_build_articles_query', $filter );
+		self::load_more( $params );
+		$response = self::load_more( $params );
+		remove_filter( 'newspack_blocks_build_articles_query', $filter );
+
+		$this->assertSame( 2, $built );
+		$this->assertArrayNotHasKey( 'Cache-Control', $response->get_headers() );
+	}
+
+	/**
+	 * The order of the posts a page excludes doesn't split the cache.
+	 */
+	public function test_load_more_cache_ignores_exclusion_order() {
+		$params = $this->load_more_setup();
+		$others = self::create_posts( 2, [ 'post_date' => gmdate( 'Y-m-d H:i:s', time() - YEAR_IN_SECONDS ) ] );
+		self::load_more( array_merge( $params, [ 'exclude_ids' => $others ] ) );
+
+		$filter = function () {
+			$this->fail( 'The response was built rather than served from the cache.' );
+		};
+		add_filter( 'newspack_blocks_build_articles_query', $filter );
+		$response = self::load_more( array_merge( $params, [ 'exclude_ids' => array_reverse( $others ) ] ) );
+		remove_filter( 'newspack_blocks_build_articles_query', $filter );
+
+		$this->assertSame( 200, $response->get_status() );
 	}
 }

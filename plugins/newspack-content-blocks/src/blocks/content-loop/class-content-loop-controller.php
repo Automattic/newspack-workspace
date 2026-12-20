@@ -8,6 +8,8 @@
 namespace Newspack_Content_Blocks\REST;
 
 use Newspack_Content_Blocks\Blocks;
+use Newspack_Content_Blocks\Cache_Generation;
+use Newspack_Content_Blocks\Caching;
 use Newspack_Content_Blocks\Content_Loop;
 use Newspack_Content_Blocks\Contextual_Query;
 use Newspack_Content_Blocks\Load_More;
@@ -20,6 +22,11 @@ defined( 'ABSPATH' ) || exit;
  * request.
  */
 final class Content_Loop_Controller extends \WP_REST_Controller {
+
+	/**
+	 * Cache group of Load more responses.
+	 */
+	const CACHE_GROUP = 'newspack_blocks-load-more';
 
 	/**
 	 * Parsed saved content of the locations looked at this request, by post ID
@@ -123,6 +130,20 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 	 * @return \WP_REST_Response|\WP_Error
 	 */
 	public function get_items( $request ): \WP_REST_Response|\WP_Error {
+		$cache_key = self::get_response_cache_key( $request );
+		if ( null !== $cache_key ) {
+			$cached = Caching::get_entry( $cache_key, self::CACHE_GROUP );
+			if (
+				is_array( $cached )
+				&& is_array( $cached['data'] ?? null )
+				&& ( $cached['generation'] ?? null ) === Cache_Generation::get()
+				&& (int) ( $cached['timestamp_generated'] ?? 0 ) + Caching::get_cache_time() >= time()
+			) {
+				return self::with_cache_headers( rest_ensure_response( $cached['data'] ) );
+			}
+		}
+		$generation = Cache_Generation::get();
+
 		$contents   = self::get_location_contents( (int) $request->get_param( 'post_id' ), (string) $request->get_param( 'template' ) );
 		$block      = self::find_block_in( $contents, (string) $request->get_param( 'loop_id' ) );
 		$item_block = $block ? self::get_item_block( $block ) : null;
@@ -149,6 +170,7 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 		$args                   = Blocks::build_articles_query( $attributes, Content_Loop::PARENT_BLOCK );
 		list( $query, $offset ) = Load_More::continue_after_shown( $args, $exclude_ids, (int) $request->get_param( 'shown_count' ), (int) $request->get_param( 'last_shown_id' ), $offset );
 		$posts_query            = new \WP_Query( $query );
+		Content_Loop::prime_items( $posts_query, $item_block['innerBlocks'] ?? [] );
 
 		$ids   = array_map( 'intval', wp_list_pluck( $posts_query->posts, 'ID' ) );
 		$items = [];
@@ -178,13 +200,66 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 			);
 		}
 
-		return rest_ensure_response(
-			[
-				'items' => $items,
-				'ids'   => $ids,
-				'next'  => $next,
-			]
-		);
+		$data = [
+			'items' => $items,
+			'ids'   => $ids,
+			'next'  => $next,
+		];
+		if ( null !== $cache_key ) {
+			Caching::set_entry(
+				$cache_key,
+				[
+					'timestamp_generated' => time(),
+					'generation'          => $generation,
+					'data'                => $data,
+				],
+				self::CACHE_GROUP,
+				Caching::get_cache_time()
+			);
+		}
+		return self::with_cache_headers( rest_ensure_response( $data ) );
+	}
+
+	/**
+	 * Cache key of a request's response, or null when the response isn't
+	 * cached: for signed-in visitors, where Content Loop v2 isn't available, or
+	 * when block caching is off. A response depends only on the request's
+	 * parameters and the site's content, which the cache generation follows.
+	 *
+	 * @param \WP_REST_Request $request Request object.
+	 * @return string|null
+	 */
+	private static function get_response_cache_key( $request ): ?string {
+		if ( is_user_logged_in() || Caching::get_cache_time() <= 0 || ! Content_Loop::is_available() ) {
+			return null;
+		}
+		$exclude_ids = array_values( array_unique( array_map( 'intval', (array) $request->get_param( 'exclude_ids' ) ) ) );
+		sort( $exclude_ids );
+		$params = [
+			(string) $request->get_param( 'loop_id' ),
+			(int) $request->get_param( 'post_id' ),
+			(string) $request->get_param( 'template' ),
+			$exclude_ids,
+			(int) $request->get_param( 'shown_count' ),
+			(int) $request->get_param( 'last_shown_id' ),
+			$request->get_param( 'contextualQuery' ),
+			(int) $request->get_param( 'contextualOffset' ),
+		];
+		return 'np_load_more_' . md5( (string) wp_json_encode( $params ) );
+	}
+
+	/**
+	 * Let browsers and caching proxies keep a response for signed-out visitors
+	 * as long as the server keeps it.
+	 *
+	 * @param \WP_REST_Response $response Response.
+	 * @return \WP_REST_Response
+	 */
+	private static function with_cache_headers( \WP_REST_Response $response ): \WP_REST_Response {
+		if ( ! is_user_logged_in() && Caching::get_cache_time() > 0 && Content_Loop::is_available() ) {
+			$response->header( 'Cache-Control', 'public, max-age=' . Caching::get_cache_time() );
+		}
+		return $response;
 	}
 
 	/**
