@@ -41,9 +41,14 @@ describe( 'Content Loop sample posts', () => {
 		expect( post.featured_media ).toBeLessThan( 0 );
 		expect( post.author ).toBeLessThan( 0 );
 		expect( post.newspack_category_info ).toBe( SAMPLE_STORIES[ 0 ].category );
-		expect( post.newspack_tag_labels ).toEqual( [ { flag: 'Analysis' } ] );
+		expect( post.newspack_tag_labels ).toBe( false );
 		expect( post.newspack_post_sponsors ).toBe( false );
 		expect( post.newspack_sponsor_byline ).toBeNull();
+	} );
+
+	it( 'flags long reads with a tag label', () => {
+		const labelled = getSamplePosts( SAMPLE_STORIES.length, 0, NOW ).find( post => post.post.newspack_tag_labels );
+		expect( labelled.post.newspack_tag_labels ).toEqual( [ { flag: 'Long read' } ] );
 	} );
 
 	it( 'dates the stories newest first', () => {
@@ -56,7 +61,7 @@ describe( 'Content Loop sample posts', () => {
 		expect( sponsored.post.newspack_post_sponsors ).toEqual( [ { flag: 'Sponsored' } ] );
 		expect( sponsored.post.newspack_sponsor_byline ).toEqual( {
 			show_authors: false,
-			sponsors: [ { name: 'Pellmont Tire and Brake', url: '', byline: 'Sponsored by', logo: null } ],
+			sponsors: [ { name: 'Halloway Grain', url: '', byline: 'Sponsored by', logo: null } ],
 		} );
 	} );
 
@@ -72,7 +77,7 @@ describe( 'Content Loop sample posts', () => {
 
 		const user = getSampleRecord( `/wp/v2/users/${ post.author }` );
 		expect( user.name ).toBe( SAMPLE_STORIES[ 0 ].author.name );
-		expect( user.avatar_urls[ 96 ] ).toMatch( /content-loop-previews\/avatar-marcus-reilly\.svg$/ );
+		expect( user.avatar_urls[ 96 ] ).toMatch( /content-loop-previews\/avatar-marcus-reilly\.webp$/ );
 	} );
 
 	it( 'leaves every other path alone', () => {

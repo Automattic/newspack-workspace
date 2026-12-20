@@ -25,7 +25,7 @@ const getImageUrl = ( story: SampleStory ): string => `${ getAssetsUrl() }/${ st
 
 const getAuthorId = ( author: SampleAuthor ): number => USER_ID_BASE - SAMPLE_AUTHORS.indexOf( author ) - 1;
 
-const getAvatarUrl = ( author: SampleAuthor ): string => `${ getAssetsUrl() }/avatar-${ author.slug }.svg`;
+const getAvatarUrl = ( author: SampleAuthor ): string => `${ getAssetsUrl() }/avatar-${ author.slug }.webp`;
 
 const getUserRecord = ( author: SampleAuthor ) => {
 	const avatar = getAvatarUrl( author );
