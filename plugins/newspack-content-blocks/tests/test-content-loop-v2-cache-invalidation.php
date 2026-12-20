@@ -1,0 +1,472 @@
+<?php // phpcs:ignore WordPress.Files.FileName.InvalidClassFileName
+/**
+ * Class ContentLoopV2CacheInvalidationTest
+ *
+ * @package Newspack_Content_Blocks
+ */
+
+use Newspack_Content_Blocks\Blocks;
+use Newspack_Content_Blocks\Cache_Generation;
+use Newspack_Content_Blocks\Caching;
+use Newspack_Content_Blocks\Contextual_Query;
+use Newspack_Content_Blocks\REST\Content_Loop_Controller;
+
+/**
+ * Where Content Loop v2 is available, cached loops follow content changes at
+ * once, and keep deduplicating.
+ *
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
+ */
+class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
+
+	/**
+	 * Set up: v2 available, caching as for a signed-out visitor.
+	 */
+	public function set_up() {
+		parent::set_up();
+		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_true' );
+		Caching::setup_block_caching();
+		self::start_request();
+	}
+
+	/**
+	 * Tear down.
+	 */
+	public function tear_down() {
+		self::start_request();
+		wp_using_ext_object_cache( false );
+		wp_reset_postdata();
+		parent::tear_down();
+	}
+
+	/**
+	 * Forget what this request rendered, as a new page load would, keeping the cache.
+	 */
+	private static function start_request() {
+		unset( $GLOBALS['newspack_blocks_post_id'], $GLOBALS['newspack_blocks_all_specific_posts_ids'] );
+		Blocks::reset_deduplication();
+		Contextual_Query::reset();
+		$state = [
+			'occurrences' => [],
+			'pending'     => [],
+			'missed'      => null,
+		];
+		foreach ( $state as $name => $value ) {
+			$property = new ReflectionProperty( Caching::class, $name );
+			$property->setAccessible( true );
+			$property->setValue( null, $value );
+		}
+		$locations = new ReflectionProperty( Content_Loop_Controller::class, 'locations' );
+		$locations->setAccessible( true );
+		$locations->setValue( null, [] );
+		$generation = new ReflectionProperty( Cache_Generation::class, 'generation' );
+		$generation->setAccessible( true );
+		$generation->setValue( null, null );
+	}
+
+	/**
+	 * Publish posts, newest first.
+	 *
+	 * @param int   $count How many.
+	 * @param array $args  Extra post arguments.
+	 * @return int[]
+	 */
+	private static function create_posts( $count, $args = [] ) {
+		$ids = [];
+		for ( $i = 1; $i <= $count; $i++ ) {
+			$ids[] = self::factory()->post->create(
+				array_merge(
+					[
+						'post_status' => 'publish',
+						'post_title'  => "Cached post $i",
+						'post_date'   => gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS - $i * HOUR_IN_SECONDS ),
+					],
+					$args
+				)
+			);
+		}
+		return $ids;
+	}
+
+	/**
+	 * Publish a post newer than every other.
+	 *
+	 * @param array $args Extra post arguments.
+	 * @return int
+	 */
+	private static function publish_newest_post( $args = [] ) {
+		return self::factory()->post->create(
+			array_merge(
+				[
+					'post_status' => 'publish',
+					'post_title'  => 'Newest post',
+					'post_date'   => gmdate( 'Y-m-d H:i:s', time() - MINUTE_IN_SECONDS ),
+				],
+				$args
+			)
+		);
+	}
+
+	/**
+	 * Saved markup of a v2 block.
+	 *
+	 * @param array  $attrs      Attributes.
+	 * @param string $item_inner Item template content.
+	 * @return string
+	 */
+	private static function v2_block( $attrs = [], $item_inner = '<!-- wp:post-title /-->' ) {
+		return '<!-- wp:newspack-blocks/content-loop ' . wp_json_encode( array_merge( [ 'postsToShow' => 2 ], $attrs ) ) . ' -->'
+			. '<!-- wp:newspack-blocks/content-loop-item -->' . $item_inner . '<!-- /wp:newspack-blocks/content-loop-item -->'
+			. '<!-- /wp:newspack-blocks/content-loop -->';
+	}
+
+	/**
+	 * Saved markup of a v1 block.
+	 *
+	 * @param array $attrs Attributes.
+	 * @return string
+	 */
+	private static function v1_block( $attrs = [] ) {
+		return '<!-- wp:newspack-blocks/homepage-articles ' . wp_json_encode( array_merge( [ 'postsToShow' => 2 ], $attrs ) ) . ' /-->';
+	}
+
+	/**
+	 * Visit a new page holding the content and render it.
+	 *
+	 * @param string $content Page content.
+	 * @return int Page ID.
+	 */
+	private function visit_page( $content ) {
+		$page_id = self::factory()->post->create(
+			[
+				'post_type'    => 'page',
+				'post_status'  => 'publish',
+				'post_content' => $content,
+			]
+		);
+		$this->go_to( get_permalink( $page_id ) );
+		$GLOBALS['post'] = get_post( $page_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		setup_postdata( $GLOBALS['post'] );
+		return $page_id;
+	}
+
+	/**
+	 * Render content as a new request would.
+	 *
+	 * @param string $content Content.
+	 * @return string
+	 */
+	private static function render( $content ) {
+		self::start_request();
+		return do_blocks( $content );
+	}
+
+	/**
+	 * Post IDs each top-level Content Loop shows, in order.
+	 *
+	 * @param string $html Rendered markup.
+	 * @return int[][]
+	 */
+	private static function post_ids_per_block( $html ) {
+		preg_match_all( '/<div[^>]*class="[^"]*wp-block-newspack-blocks-(?:homepage-articles|content-loop)[ "].*?(?=<div[^>]*class="[^"]*wp-block-newspack-blocks-(?:homepage-articles|content-loop)[ "]|$)/s', $html, $blocks );
+		return array_map(
+			function ( $block ) {
+				preg_match_all( '/<article[^>]*data-post-id="(\d+)"/', $block, $matches );
+				return array_map( 'intval', $matches[1] );
+			},
+			$blocks[0]
+		);
+	}
+
+	/**
+	 * Render the content twice, so the second render is served from the cache,
+	 * and check it was.
+	 *
+	 * @param string $content Content.
+	 * @return string The cached render.
+	 */
+	private function render_cached( $content ) {
+		$first  = self::render( $content );
+		$filter = function () {
+			$this->fail( 'The loop was rendered rather than served from the cache.' );
+		};
+		add_filter( 'newspack_blocks_build_articles_query', $filter );
+		$second = self::render( $content );
+		remove_filter( 'newspack_blocks_build_articles_query', $filter );
+		$this->assertSame( $first, $second );
+		return $second;
+	}
+
+	/**
+	 * A post published after a loop was cached shows on the next view.
+	 */
+	public function test_new_post_shows_at_once() {
+		self::create_posts( 3 );
+		$this->visit_page( '' );
+		$this->render_cached( self::v2_block() );
+
+		$newest = self::publish_newest_post();
+
+		$this->assertContains( $newest, self::post_ids_per_block( self::render( self::v2_block() ) )[0] );
+	}
+
+	/**
+	 * An edit to a shown post shows on the next view.
+	 */
+	public function test_edited_post_shows_at_once() {
+		$ids = self::create_posts( 2 );
+		$this->visit_page( '' );
+		$this->render_cached( self::v2_block() );
+
+		wp_update_post(
+			[
+				'ID'         => $ids[0],
+				'post_title' => 'Edited title',
+			]
+		);
+
+		$this->assertStringContainsString( 'Edited title', self::render( self::v2_block() ) );
+	}
+
+	/**
+	 * A trashed post leaves the loop on the next view.
+	 */
+	public function test_trashed_post_leaves_at_once() {
+		$ids = self::create_posts( 3 );
+		$this->visit_page( '' );
+		$this->render_cached( self::v2_block() );
+
+		wp_trash_post( $ids[0] );
+
+		$this->assertNotContains( $ids[0], self::post_ids_per_block( self::render( self::v2_block() ) )[0] );
+	}
+
+	/**
+	 * A published post deleted without the trash leaves the loop on the next view.
+	 */
+	public function test_deleted_post_leaves_at_once() {
+		$ids = self::create_posts( 3 );
+		$this->visit_page( '' );
+		$this->render_cached( self::v2_block() );
+
+		wp_delete_post( $ids[0], true );
+
+		$this->assertNotContains( $ids[0], self::post_ids_per_block( self::render( self::v2_block() ) )[0] );
+	}
+
+	/**
+	 * A post unpublished back to draft leaves the loop on the next view.
+	 */
+	public function test_unpublished_post_leaves_at_once() {
+		$ids = self::create_posts( 3 );
+		$this->visit_page( '' );
+		$this->render_cached( self::v2_block() );
+
+		wp_update_post(
+			[
+				'ID'          => $ids[0],
+				'post_status' => 'draft',
+			]
+		);
+
+		$this->assertNotContains( $ids[0], self::post_ids_per_block( self::render( self::v2_block() ) )[0] );
+	}
+
+	/**
+	 * A category added to a shown post shows in its item on the next view.
+	 */
+	public function test_term_assignment_shows_at_once() {
+		$ids      = self::create_posts( 2 );
+		$category = self::factory()->category->create( [ 'name' => 'Breaking' ] );
+		$content  = self::v2_block( [], '<!-- wp:post-title /--><!-- wp:post-terms {"term":"category"} /-->' );
+		$this->visit_page( '' );
+		$this->assertStringNotContainsString( 'Breaking', $this->render_cached( $content ) );
+
+		wp_set_object_terms( $ids[0], [ $category ], 'category' );
+
+		$this->assertStringContainsString( 'Breaking', self::render( $content ) );
+	}
+
+	/**
+	 * A renamed category shows in the items that print it on the next view.
+	 */
+	public function test_renamed_term_shows_at_once() {
+		$category = self::factory()->category->create( [ 'name' => 'Old name' ] );
+		self::create_posts( 2, [ 'post_category' => [ $category ] ] );
+		$content = self::v2_block( [], '<!-- wp:post-title /--><!-- wp:post-terms {"term":"category"} /-->' );
+		$this->visit_page( '' );
+		$this->assertStringContainsString( 'Old name', $this->render_cached( $content ) );
+
+		wp_update_term( $category, 'category', [ 'name' => 'New name' ] );
+
+		$this->assertStringContainsString( 'New name', self::render( $content ) );
+	}
+
+	/**
+	 * Changes that can't show in a loop keep the cache: drafts, revisions,
+	 * edit locks, other meta and readers' profiles.
+	 */
+	public function test_unrelated_changes_keep_the_generation() {
+		$ids        = self::create_posts( 1 );
+		$generation = Cache_Generation::get();
+		$reader     = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+
+		$draft = self::factory()->post->create( [ 'post_status' => 'draft' ] );
+		wp_update_post(
+			[
+				'ID'         => $draft,
+				'post_title' => 'Still a draft',
+			]
+		);
+		update_post_meta( $ids[0], '_edit_lock', time() . ':1' );
+		update_post_meta( $ids[0], 'some_counter', 5 );
+		wp_update_user(
+			[
+				'ID'           => $reader,
+				'display_name' => 'Reader',
+			]
+		);
+
+		$this->assertSame( $generation, Cache_Generation::get() );
+	}
+
+	/**
+	 * Data items show that can change apart from the post replace the
+	 * generation: its featured image and subtitle, sponsors, tag labels, and
+	 * its author's name.
+	 */
+	public function test_item_data_changes_replace_the_generation() {
+		$author = self::factory()->user->create( [ 'role' => 'author' ] );
+		$ids    = self::create_posts( 1, [ 'post_author' => $author ] );
+		$tag    = self::factory()->tag->create();
+
+		$changes = [
+			'featured image' => function () use ( $ids ) {
+				update_post_meta( $ids[0], '_thumbnail_id', self::factory()->attachment->create() );
+			},
+			'subtitle'       => function () use ( $ids ) {
+				update_post_meta( $ids[0], 'newspack_post_subtitle', 'A subtitle' );
+			},
+			'tag label'      => function () use ( $tag ) {
+				update_term_meta( $tag, '_np_label_enabled', 1 );
+			},
+			'author name'    => function () use ( $author ) {
+				wp_update_user(
+					[
+						'ID'           => $author,
+						'display_name' => 'Renamed author',
+					]
+				);
+			},
+		];
+		foreach ( $changes as $label => $change ) {
+			$generation = Cache_Generation::get();
+			$change();
+			$this->assertNotSame( $generation, Cache_Generation::get(), "A $label change replaces the generation." );
+		}
+	}
+
+	/**
+	 * A sponsor published or edited replaces the generation, though sponsors
+	 * aren't viewable posts.
+	 */
+	public function test_sponsor_change_replaces_the_generation() {
+		register_post_type( 'newspack_spnsrs_cpt', [ 'public' => false ] );
+		$generation = Cache_Generation::get();
+
+		self::factory()->post->create(
+			[
+				'post_type'   => 'newspack_spnsrs_cpt',
+				'post_status' => 'publish',
+			]
+		);
+
+		$this->assertNotSame( $generation, Cache_Generation::get() );
+	}
+
+	/**
+	 * After a new post replaces the generation, loops render afresh together
+	 * and still never repeat a post, then are served from the cache again.
+	 */
+	public function test_loops_stay_deduplicated_across_a_new_generation() {
+		self::create_posts( 6 );
+		$content = self::v1_block() . self::v2_block() . self::v2_block( [], '<!-- wp:post-date /-->' );
+		$this->visit_page( '' );
+		self::render( $content );
+
+		$newest = self::publish_newest_post();
+		$fresh  = self::post_ids_per_block( self::render( $content ) );
+		$cached = self::post_ids_per_block( $this->render_cached( $content ) );
+
+		$this->assertContains( $newest, $fresh[0] );
+		$this->assertSame( $fresh, $cached );
+		$all = array_merge( ...$fresh );
+		$this->assertSame( array_values( array_unique( $all ) ), $all, 'No post shows twice.' );
+	}
+
+	/**
+	 * A loop outside post content, as a template part holds it, shows a new
+	 * post at once.
+	 */
+	public function test_template_loop_shows_new_post_at_once() {
+		self::create_posts( 3 );
+		$this->visit_page( '<!-- wp:paragraph --><p>Body</p><!-- /wp:paragraph -->' );
+		$this->render_cached( self::v2_block() );
+
+		$newest = self::publish_newest_post();
+
+		$this->assertContains( $newest, self::post_ids_per_block( self::render( self::v2_block() ) )[0] );
+	}
+
+	/**
+	 * Without a persistent object cache, loops are kept in transients, and
+	 * the generation in an option.
+	 */
+	public function test_without_object_cache_uses_transients() {
+		global $wpdb;
+		self::create_posts( 2 );
+		$this->visit_page( '' );
+
+		$this->render_cached( self::v2_block() );
+
+		$transients = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE '\\_transient\\_np\\_cb\\_%'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$this->assertGreaterThan( 0, $transients );
+		$this->assertSame( Cache_Generation::get(), get_option( Cache_Generation::OPTION ) );
+	}
+
+	/**
+	 * With a persistent object cache, loops and the generation are kept there.
+	 */
+	public function test_with_object_cache_uses_the_object_cache() {
+		wp_using_ext_object_cache( true );
+		$option = get_option( Cache_Generation::OPTION );
+		self::create_posts( 2 );
+		$this->visit_page( '' );
+
+		$this->render_cached( self::v2_block() );
+
+		$this->assertSame( Cache_Generation::get(), wp_cache_get( Cache_Generation::CACHE_KEY, Caching::CACHE_GROUP ) );
+		$this->assertSame( $option, get_option( Cache_Generation::OPTION ), 'The option is left alone.' );
+	}
+
+	/**
+	 * A cache time of zero turns loop caching off.
+	 */
+	public function test_zero_cache_time_turns_caching_off() {
+		define( 'NEWSPACK_BLOCKS_CACHE_BLOCKS_TIME', 0 ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing -- Documented in Caching::get_cache_time().
+		self::create_posts( 2 );
+		$this->visit_page( '' );
+		$built  = 0;
+		$filter = function ( $args ) use ( &$built ) {
+			++$built;
+			return $args;
+		};
+		add_filter( 'newspack_blocks_build_articles_query', $filter );
+
+		self::render( self::v2_block() );
+		self::render( self::v2_block() );
+
+		$this->assertSame( 2, $built );
+	}
+}

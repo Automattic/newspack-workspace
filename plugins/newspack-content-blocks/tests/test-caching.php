@@ -250,18 +250,25 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
-	 * Publish a post newer than every other.
+	 * Publish a post newer than every other, without changing the cache
+	 * generation, so a block served from the cache can be told apart from one
+	 * rendered afresh.
 	 *
 	 * @return int
 	 */
 	private static function publish_newest_post() {
-		return self::factory()->post->create(
+		foreach ( Newspack_Content_Blocks\Cache_Generation::HOOKS as $hook => list( $method ) ) {
+			remove_action( $hook, [ Newspack_Content_Blocks\Cache_Generation::class, $method ] );
+		}
+		$post_id = self::factory()->post->create(
 			[
 				'post_status' => 'publish',
 				'post_title'  => 'Newest post',
 				'post_date'   => gmdate( 'Y-m-d H:i:s', time() - MINUTE_IN_SECONDS ),
 			]
 		);
+		Newspack_Content_Blocks\Cache_Generation::init();
+		return $post_id;
 	}
 
 	/**
