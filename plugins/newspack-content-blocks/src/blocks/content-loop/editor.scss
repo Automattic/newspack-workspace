@@ -2,6 +2,16 @@
 	display: none;
 }
 
+.wp-block-newspack-blocks-content-loop.has-more-button > .wp-block-button {
+	display: flex;
+
+	> .wp-block-button__link {
+		display: block;
+		margin-top: 1em;
+		position: relative;
+	}
+}
+
 .wp-block-newspack-blocks-content-loop > .wp-block-button [data-rich-text-placeholder]::after {
 	opacity: 1;
 }

@@ -12,15 +12,10 @@
 		display: none;
 	}
 
-	&.has-more-button > button,
-	&.has-more-button > .wp-block-button > .wp-block-button__link {
+	&.has-more-button > button {
 		display: block;
 		margin-top: 1em;
 		position: relative;
-	}
-
-	&.has-more-button > .wp-block-button {
-		display: flex;
 	}
 
 	.loading {
