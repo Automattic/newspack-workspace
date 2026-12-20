@@ -1,6 +1,6 @@
 @use "../../../shared/sass/mixins";
 
-div.wp-block-columns {
+body:not(.is-block-theme) div.wp-block-columns {
 	gap: 32px;
 
 	&.is-style-borders {
@@ -15,5 +15,13 @@ div.wp-block-columns {
 				gap: 40px;
 			}
 		}
+	}
+}
+
+body:not(.is-block-theme) .editor-styles-wrapper div.wp-block-columns {
+	gap: 32px;
+
+	&.is-style-borders {
+		gap: 64px;
 	}
 }
