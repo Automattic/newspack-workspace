@@ -87,7 +87,11 @@ export const getItemVariations = (): ItemVariation[] =>
 			description: __( 'Headline and a short summary.', 'newspack-content-blocks' ),
 			icon: postExcerpt,
 			innerBlocks: [
-				stack( [ [ 'core/post-title', { isLink: true, fontSize: 'large' } ], [ 'core/post-excerpt', { excerptLength: 25 } ], meta() ] ),
+				stack( [
+					[ 'core/post-title', { isLink: true, fontSize: 'large' } ],
+					[ 'core/post-excerpt', { excerptLength: 25, showMoreOnNewLine: false } ],
+					meta(),
+				] ),
 			],
 		},
 		{
@@ -121,7 +125,7 @@ export const getItemVariations = (): ItemVariation[] =>
 							[
 								stack( [
 									[ 'core/post-title', { isLink: true, fontSize: 'large' } ],
-									[ 'core/post-excerpt', { excerptLength: 25 } ],
+									[ 'core/post-excerpt', { excerptLength: 25, showMoreOnNewLine: false } ],
 									meta(),
 								] ),
 							],

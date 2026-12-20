@@ -138,7 +138,7 @@ const getTextBlocks = ( attributes: V1Attributes, overImage: boolean ): ItemTemp
 		blocks.push( [ 'newspack-block-theme/article-subtitle', align( {} ) ] );
 	}
 	if ( ( attributes.showExcerpt ?? true ) && ! showFullContent ) {
-		blocks.push( [ 'core/post-excerpt', align( { excerptLength: attributes.excerptLength ?? 55, ...textSize } ) ] );
+		blocks.push( [ 'core/post-excerpt', align( { excerptLength: attributes.excerptLength ?? 55, showMoreOnNewLine: false, ...textSize } ) ] );
 	}
 	if ( attributes.showReadMore && ! showFullContent ) {
 		const readMore = align( { content: attributes.readMoreLabel || '', ...textSize } );

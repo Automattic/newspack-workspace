@@ -22,7 +22,7 @@ return [
 
 <!-- wp:post-title {"isLink":true,"fontSize":"xx-large"} /-->
 
-<!-- wp:post-excerpt {"excerptLength":30} /-->
+<!-- wp:post-excerpt {"excerptLength":30,"showMoreOnNewLine":false} /-->
 
 <!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"fontSize":"small","layout":{"type":"flex","flexWrap":"nowrap","verticalAlignment":"center"}} -->
 <div class="wp-block-group has-small-font-size"><!-- wp:newspack/avatar /-->

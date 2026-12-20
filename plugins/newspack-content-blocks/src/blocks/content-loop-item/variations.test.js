@@ -80,6 +80,14 @@ describe( 'Content Loop v2 item variations', () => {
 		);
 	} );
 
+	it( 'hides the editor-only read more line on every Post Excerpt', () => {
+		const excerpts = getItemVariations().flatMap( variation =>
+			collect( variation.innerBlocks ).filter( ( { name } ) => name === 'core/post-excerpt' )
+		);
+		expect( excerpts.length ).toBeGreaterThan( 0 );
+		excerpts.forEach( ( { attributes } ) => expect( attributes.showMoreOnNewLine ).toBe( false ) );
+	} );
+
 	it( 'shows the sponsor and tag labels right above every headline, as v1 does', () => {
 		getItemVariations().forEach( variation => {
 			const names = collect( variation.innerBlocks ).map( ( { name } ) => name );

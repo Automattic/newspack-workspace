@@ -25,7 +25,7 @@ return [
 
 <!-- wp:post-title {"isLink":true,"fontSize":"small"} /-->
 
-<!-- wp:post-excerpt {"excerptLength":10} /-->
+<!-- wp:post-excerpt {"excerptLength":10,"showMoreOnNewLine":false} /-->
 
 <!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"fontSize":"small","layout":{"type":"flex","flexWrap":"wrap"}} -->
 <div class="wp-block-group has-small-font-size"><!-- wp:newspack-blocks/content-loop-sponsor-byline /-->

@@ -177,7 +177,7 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 		expect( find( on, 'newspack-blocks/content-loop-category' ) ).toHaveLength( 1 );
 		expect( find( on, 'newspack/featured-image-caption' ) ).toHaveLength( 1 );
 		expect( find( on, 'core/read-more' )[ 0 ][ 1 ] ).toEqual( { content: 'Read on', fontSize: 'small' } );
-		expect( find( on, 'core/post-excerpt' )[ 0 ][ 1 ] ).toEqual( { excerptLength: 20, fontSize: 'small' } );
+		expect( find( on, 'core/post-excerpt' )[ 0 ][ 1 ] ).toEqual( { excerptLength: 20, showMoreOnNewLine: false, fontSize: 'small' } );
 	} );
 
 	it( 'shows the caption block for credits alone too', () => {

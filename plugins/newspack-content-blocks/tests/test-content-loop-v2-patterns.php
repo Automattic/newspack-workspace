@@ -258,4 +258,30 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			$this->assertSame( 1, $columns, $name );
 		}
 	}
+
+	/**
+	 * Every Post Excerpt in a pattern leaves out the editor's extra read more line.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_pattern_excerpts_hide_the_editor_read_more_line() {
+		self::enable_v2();
+		self::register_people_blocks();
+		Content_Loop::register_patterns();
+
+		$excerpts = 0;
+		foreach ( self::get_v2_patterns() as $pattern ) {
+			$stack = parse_blocks( $pattern['content'] );
+			while ( $stack ) {
+				$block = array_shift( $stack );
+				$stack = array_merge( $stack, $block['innerBlocks'] );
+				if ( 'core/post-excerpt' === $block['blockName'] ) {
+					++$excerpts;
+					$this->assertFalse( $block['attrs']['showMoreOnNewLine'] ?? true, $pattern['name'] );
+				}
+			}
+		}
+		$this->assertGreaterThan( 0, $excerpts );
+	}
 }
