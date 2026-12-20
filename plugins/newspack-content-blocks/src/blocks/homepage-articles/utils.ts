@@ -6,6 +6,7 @@ import { times, isEqual, isNull, isUndefined, pick, pickBy } from 'lodash';
 /**
  * WordPress dependencies
  */
+import { select as selectFromPage } from '@wordpress/data';
 import { __ } from '@wordpress/i18n';
 
 import { STORE_NAMESPACE } from './store';
@@ -283,8 +284,10 @@ export const postsBlockSelector = (
 	const blocks = getBlocks();
 	const isWidgetEditor = blocks.some( block => block.name === 'core/widget-area' );
 
-	// The block might be rendered in the block styles preview, not in the editor.
-	const isEditorBlock = editorBlocksIds.length === 0 || editorBlocksIds.indexOf( clientId ) >= 0 || isWidgetEditor;
+	// Block previews render in a registry of their own. Within the page's own registry, the edited post's
+	// blocks can be clones with new clientIds, as when the template is shown.
+	const isInPageEditor = Object.is( select( 'core/block-editor' ), selectFromPage( 'core/block-editor' ) );
+	const isEditorBlock = isInPageEditor || editorBlocksIds.length === 0 || editorBlocksIds.indexOf( clientId ) >= 0 || isWidgetEditor;
 
 	const { getPosts, getError, isUIDisabled } = select( STORE_NAMESPACE );
 	const props = {
