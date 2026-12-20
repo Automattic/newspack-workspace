@@ -739,4 +739,114 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 
 		$this->assertSame( 200, $response->get_status() );
 	}
+
+	/**
+	 * Without a persistent object cache, Load more responses aren't kept on
+	 * the server, where each would add option rows, but browsers may keep them.
+	 */
+	public function test_load_more_without_object_cache_is_not_kept_on_the_server() {
+		global $wpdb;
+		$params = $this->load_more_setup();
+		$count  = "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE '\\_transient\\_np\\_cb\\_%'";
+		$before = (int) $wpdb->get_var( $count ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared
+
+		$built  = 0;
+		$filter = function ( $args ) use ( &$built ) {
+			++$built;
+			return $args;
+		};
+		add_filter( 'newspack_blocks_build_articles_query', $filter );
+		self::load_more( $params );
+		$response = self::load_more( $params );
+
+		$this->assertSame( 2, $built );
+		$this->assertSame( $before, (int) $wpdb->get_var( $count ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared
+		$this->assertSame( 'public, max-age=' . Caching::get_cache_time(), $response->get_headers()['Cache-Control'] ?? null );
+	}
+
+	/**
+	 * Posts excluded from a loop that doesn't deduplicate don't split the cache.
+	 */
+	public function test_load_more_cache_ignores_unused_parameters() {
+		wp_using_ext_object_cache( true );
+		$params = $this->load_more_setup( [ 'deduplicate' => false ] );
+		self::load_more( array_merge( $params, [ 'exclude_ids' => [ 1 ] ] ) );
+
+		$filter   = $this->fail_when_built();
+		$response = self::load_more( array_merge( $params, [ 'exclude_ids' => [ 2 ] ] ) );
+		remove_filter( 'newspack_blocks_build_articles_query', $filter );
+
+		$this->assertSame( 200, $response->get_status() );
+	}
+
+	/**
+	 * A cached Load more response tells browsers how long it has left, not
+	 * the full cache time.
+	 */
+	public function test_cached_load_more_advertises_its_remaining_lifetime() {
+		wp_using_ext_object_cache( true );
+		$params = $this->load_more_setup();
+		$this->assertSame( 'public, max-age=' . Caching::get_cache_time(), self::load_more( $params )->get_headers()['Cache-Control'] ?? null );
+
+		sleep( 2 );
+		$filter   = $this->fail_when_built();
+		$response = self::load_more( $params );
+		remove_filter( 'newspack_blocks_build_articles_query', $filter );
+
+		$this->assertMatchesRegularExpression( '/^public, max-age=\d+$/', $response->get_headers()['Cache-Control'] ?? '' );
+		$this->assertLessThan( Caching::get_cache_time(), (int) substr( $response->get_headers()['Cache-Control'], strlen( 'public, max-age=' ) ) );
+	}
+
+	/**
+	 * A Load more response for a password-protected post isn't cached, so a
+	 * visitor with the password doesn't open it to visitors without.
+	 */
+	public function test_load_more_for_password_protected_post_is_not_cached() {
+		wp_using_ext_object_cache( true );
+		$params = $this->load_more_setup();
+		wp_update_post(
+			[
+				'ID'            => $params['post_id'],
+				'post_password' => 'zz-secret',
+			]
+		);
+
+		add_filter( 'post_password_required', '__return_false' );
+		$with_password = self::load_more( $params );
+		remove_filter( 'post_password_required', '__return_false' );
+
+		$this->assertSame( 200, $with_password->get_status() );
+		$this->assertArrayNotHasKey( 'Cache-Control', $with_password->get_headers() );
+		$this->assertSame( 400, self::load_more( $params )->get_status() );
+	}
+
+	/**
+	 * A generation replaced while a Load more response is built leaves the
+	 * entry it stores stale.
+	 */
+	public function test_load_more_replacement_during_build_leaves_the_entry_stale() {
+		wp_using_ext_object_cache( true );
+		$params = $this->load_more_setup();
+		$bumped = false;
+		$bump   = function ( $args ) use ( &$bumped ) {
+			if ( ! $bumped ) {
+				$bumped = true;
+				Cache_Generation::bump();
+			}
+			return $args;
+		};
+		add_filter( 'newspack_blocks_build_articles_query', $bump );
+		self::load_more( $params );
+		remove_filter( 'newspack_blocks_build_articles_query', $bump );
+
+		$built   = 0;
+		$counter = function ( $args ) use ( &$built ) {
+			++$built;
+			return $args;
+		};
+		add_filter( 'newspack_blocks_build_articles_query', $counter );
+		self::load_more( $params );
+
+		$this->assertSame( 1, $built );
+	}
 }
