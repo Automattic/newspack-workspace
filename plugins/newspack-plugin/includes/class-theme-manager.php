@@ -47,6 +47,10 @@ class Theme_Manager {
 			);
 		}
 
+		if ( Block_Theme_Guard::is_switch_refused( $slug ) ) {
+			return new WP_Error( 'newspack_theme_switch_refused', Block_Theme_Guard::get_message() );
+		}
+
 		$theme_url = "https://newspack.com/downloads/{$slug}/latest";
 
 		$theme_object = wp_get_theme( $slug );
