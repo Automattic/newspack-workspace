@@ -65,21 +65,20 @@ final class Content_Loop {
 	 * the parent block in `blockTypes`, so its layout picker offers them.
 	 * A pattern that uses a block this site lacks is left out.
 	 *
-	 * They are registered on every request, front end included, because a
-	 * block template can reference one through a Pattern block. Where v2 is not
-	 * available they stay registered but out of the inserter.
+	 * Only where v2 is available: elsewhere the inserter does not offer them,
+	 * and a Pattern block can only reference one from a block template, which
+	 * belongs to the active theme, so to Newspack Block Theme or a child of it.
+	 * Where available they are registered on every request, front end
+	 * included, for those templates.
 	 */
 	public static function register_patterns(): void {
-		if ( ! function_exists( 'register_block_pattern' ) ) {
+		if ( ! function_exists( 'register_block_pattern' ) || ! self::is_available() ) {
 			return;
 		}
-		$is_available = self::is_available();
-		if ( $is_available ) {
-			register_block_pattern_category(
-				self::PATTERN_CATEGORY,
-				[ 'label' => __( 'Content Loop', 'newspack-content-blocks' ) ]
-			);
-		}
+		register_block_pattern_category(
+			self::PATTERN_CATEGORY,
+			[ 'label' => __( 'Content Loop', 'newspack-content-blocks' ) ]
+		);
 		$block_types = \WP_Block_Type_Registry::get_instance();
 		$patterns    = \WP_Block_Patterns_Registry::get_instance();
 		$prepared    = self::get_prepared_patterns();
@@ -95,9 +94,6 @@ final class Content_Loop {
 			}
 			$pattern            = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/content-loop-v2/' . $slug . '.php';
 			$pattern['content'] = $prepared[ $slug ]['content'];
-			if ( ! $is_available ) {
-				$pattern['inserter'] = false;
-			}
 			register_block_pattern( $name, $pattern );
 		}
 	}

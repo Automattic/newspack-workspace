@@ -79,19 +79,14 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * Where v2 is not available, its patterns stay registered, so a template
-	 * can still reference one, but the inserter does not offer them or their
-	 * category.
+	 * Where v2 is not available, its patterns and their category are not
+	 * registered.
 	 */
-	public function test_patterns_hidden_when_not_available() {
+	public function test_patterns_not_registered_when_not_available() {
 		self::register_people_blocks();
 		Content_Loop::register_patterns();
 
-		$patterns = self::get_v2_patterns();
-		$this->assertCount( count( Content_Loop::PATTERNS ), $patterns );
-		foreach ( $patterns as $pattern ) {
-			$this->assertFalse( $pattern['inserter'], "{$pattern['name']} is hidden from the inserter." );
-		}
+		$this->assertSame( [], self::get_v2_patterns() );
 		$this->assertFalse( \WP_Block_Pattern_Categories_Registry::get_instance()->is_registered( Content_Loop::PATTERN_CATEGORY ) );
 	}
 
