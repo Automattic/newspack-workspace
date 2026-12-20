@@ -226,8 +226,9 @@ class Caching {
 	 * per block render.
 	 *
 	 * The key holds the block's attributes, a v2 block's item layout, and, for a
-	 * deduplicating block, the posts shown above it. So a cached block is only
-	 * served when the blocks above it show what they showed when it was cached,
+	 * deduplicating block, the posts shown above it and the single post being
+	 * viewed, which it leaves out. So a cached block is only served when the
+	 * blocks above it show what they showed when it was cached,
 	 * and blocks keep their own cache wherever they sit: post content, templates,
 	 * template parts or synced patterns. Identical blocks are told apart by how
 	 * many came before them.
@@ -245,6 +246,7 @@ class Caching {
 			$shown = self::get_shown_posts();
 			ksort( $shown );
 			$signature[] = $shown;
+			$signature[] = is_singular() ? get_queried_object_id() : 0;
 		}
 		$hash       = md5( wp_json_encode( $signature ) );
 		$occurrence = self::$occurrences[ $hash ] ?? 0;

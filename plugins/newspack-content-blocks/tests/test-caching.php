@@ -807,4 +807,128 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 
 		$this->assertNotContains( $newest, $shown );
 	}
+
+	/**
+	 * Visit a view and render content on it, keeping the cache, which go_to() flushes.
+	 *
+	 * @param array  $query   Main query of the view.
+	 * @param string $content Content to render.
+	 * @return string
+	 */
+	private static function render_on_view( $query, $content ) {
+		self::start_request();
+		$GLOBALS['wp_query']                = new WP_Query( $query ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$GLOBALS['wp_the_query']            = $GLOBALS['wp_query']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$GLOBALS['post']                    = $GLOBALS['wp_query']->posts[0]; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$GLOBALS['_wp_current_template_id'] = $GLOBALS['wp_query']->is_singular() ? 'twentytwentyfive//single' : ''; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		setup_postdata( $GLOBALS['post'] );
+		self::run_template_redirect();
+		return do_blocks( $content );
+	}
+
+	/**
+	 * Publish the default block theme's single template, holding the content.
+	 *
+	 * @param string $content Template content.
+	 */
+	private static function create_single_template( $content ) {
+		switch_theme( 'twentytwentyfive' );
+		add_theme_support( 'block-templates' );
+		$template_id = self::factory()->post->create(
+			[
+				'post_type'    => 'wp_template',
+				'post_name'    => 'single',
+				'post_title'   => 'Single',
+				'post_status'  => 'publish',
+				'post_content' => $content,
+			]
+		);
+		wp_set_object_terms( $template_id, 'twentytwentyfive', 'wp_theme' );
+	}
+
+	/**
+	 * The post ID a block's Load more URL names.
+	 *
+	 * @param string $html Rendered markup.
+	 * @return int
+	 */
+	private function load_more_post_id( $html ) {
+		preg_match( '/data-next="([^"]*)"/', $html, $next );
+		$this->assertNotEmpty( $next, 'The block shows a Load more button.' );
+		wp_parse_str( (string) wp_parse_url( html_entity_decode( $next[1] ), PHP_URL_QUERY ), $params );
+		return (int) $params['post_id'];
+	}
+
+	/**
+	 * A deduplicating block in a single template, which leaves out the post being
+	 * viewed, gets a cache entry per post, each with that post's data.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_deduplicating_block_in_single_template_is_cached_per_post() {
+		self::enable_v2();
+		list( $post_a, $post_b ) = self::create_posts( 6 );
+		$template                = self::v2_block(
+			[
+				'moreButton' => true,
+				'loopId'     => 'loop-single',
+			]
+		);
+		self::create_single_template( $template );
+
+		$on_a = self::render_on_view( [ 'p' => $post_a ], $template );
+		$on_b = self::render_on_view( [ 'p' => $post_b ], $template );
+		self::publish_newest_post();
+		$on_b_again = self::render_on_view( [ 'p' => $post_b ], $template );
+
+		$this->assertNotContains( $post_a, self::post_ids_per_block( $on_a )[0] );
+		$this->assertNotContains( $post_b, self::post_ids_per_block( $on_b )[0], 'The block never lists the post being viewed.' );
+		$this->assertStringContainsString( 'data-current-post-id="' . $post_a . '"', $on_a );
+		$this->assertStringContainsString( 'data-current-post-id="' . $post_b . '"', $on_b );
+		$this->assertSame( $post_a, $this->load_more_post_id( $on_a ) );
+		$this->assertSame( $post_b, $this->load_more_post_id( $on_b ) );
+		$this->assertSame( $on_b, $on_b_again, 'Each post is served its own entry from the cache.' );
+	}
+
+	/**
+	 * A block in a single template that does not deduplicate shows the same posts
+	 * on every post, so every post shares one cache entry.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_non_deduplicating_block_in_single_template_shares_one_entry() {
+		self::enable_v2();
+		list( $post_a, $post_b ) = self::create_posts( 4 );
+		$template                = self::v2_block( [ 'deduplicate' => false ] );
+		self::create_single_template( $template );
+
+		$on_a = self::post_ids_per_block( self::render_on_view( [ 'p' => $post_a ], $template ) );
+		self::publish_newest_post();
+		$on_b = self::post_ids_per_block( self::render_on_view( [ 'p' => $post_b ], $template ) );
+
+		$this->assertSame( $on_a, $on_b, 'The second post is served the first post\'s entry.' );
+	}
+
+	/**
+	 * A deduplicating block on archives, where no post is left out, shares one
+	 * cache entry between them.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_deduplicating_block_on_archives_shares_one_entry() {
+		self::enable_v2();
+		$posts    = self::create_posts( 4 );
+		$category = self::factory()->category->create();
+		wp_set_post_categories( $posts[0], [ $category ] );
+		$content = self::v2_block();
+
+		$on_home = self::post_ids_per_block( self::render_on_view( [ 'posts_per_page' => 10 ], $content ) );
+		self::publish_newest_post();
+		$on_category = self::post_ids_per_block( self::render_on_view( [ 'cat' => $category ], $content ) );
+
+		$this->assertSame( $on_home, $on_category );
+	}
 }
