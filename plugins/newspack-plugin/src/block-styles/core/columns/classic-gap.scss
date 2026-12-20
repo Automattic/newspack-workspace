@@ -1,0 +1,19 @@
+@use "../../../shared/sass/mixins";
+
+div.wp-block-columns {
+	gap: 32px;
+
+	&.is-style-borders {
+		gap: 64px;
+	}
+
+	@include mixins.media( tabletonly ) {
+		&.is-not-stacked-on-mobile {
+			gap: 20px;
+
+			&.is-style-borders {
+				gap: 40px;
+			}
+		}
+	}
+}
