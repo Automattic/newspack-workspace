@@ -26,7 +26,10 @@ export type ItemVariation = {
 
 const POST_DATE_BINDING = { metadata: { bindings: { datetime: { source: 'core/post-data', args: { field: 'date' } } } } };
 
-const postDate = ( attributes: Record< string, unknown > = {} ): ItemTemplateEntry => [ 'core/post-date', { ...attributes, ...POST_DATE_BINDING } ];
+export const postDate = ( attributes: Record< string, unknown > = {} ): ItemTemplateEntry => [
+	'core/post-date',
+	{ ...attributes, ...POST_DATE_BINDING },
+];
 
 const meta = ( fontSize = 'small' ): ItemTemplateEntry => [
 	'core/group',
@@ -34,7 +37,7 @@ const meta = ( fontSize = 'small' ): ItemTemplateEntry => [
 	[ [ 'newspack-blocks/content-loop-sponsor-byline' ], [ 'newspack/byline' ], postDate() ],
 ];
 
-const stack = ( innerBlocks: ItemTemplate, attributes: Record< string, unknown > = {} ): ItemTemplateEntry => [
+export const stack = ( innerBlocks: ItemTemplate, attributes: Record< string, unknown > = {} ): ItemTemplateEntry => [
 	'core/group',
 	{ layout: { type: 'default' }, style: { spacing: { blockGap: 'var:preset|spacing|20' } }, ...attributes },
 	innerBlocks,

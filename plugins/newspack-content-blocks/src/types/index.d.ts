@@ -169,6 +169,7 @@ declare global {
 		};
 		setTextColor: (color: string) => void;
 		triggerReflow: () => void;
+		clientId: string;
 		className: string;
 		isSelected: boolean;
 		contextualSupport?: ContextualEditorSupport;

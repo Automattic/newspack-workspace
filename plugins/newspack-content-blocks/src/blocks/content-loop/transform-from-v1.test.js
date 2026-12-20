@@ -1,0 +1,261 @@
+/**
+ * Internal dependencies
+ */
+import { QUERY_ATTRIBUTES, getV2BlockFromV1, transformFromV1 } from './transform-from-v1';
+
+jest.mock( '@wordpress/blocks', () => ( {
+	getBlockType: name => ( name === 'newspack-block-theme/article-subtitle' ? undefined : { name } ),
+	createBlock: ( name, attributes = {}, innerBlocks = [] ) => ( { name, attributes, innerBlocks } ),
+	createBlocksFromInnerBlocksTemplate: template =>
+		template.map( ( [ name, attributes = {}, innerBlocks = [] ] ) => ( {
+			name,
+			attributes,
+			innerBlocks: jest.requireMock( '@wordpress/blocks' ).createBlocksFromInnerBlocksTemplate( innerBlocks ),
+		} ) ),
+} ) );
+
+const V1_DEFAULTS = {
+	showExcerpt: true,
+	showFullContent: false,
+	excerptLength: 55,
+	showReadMore: false,
+	readMoreLabel: 'Keep reading',
+	showDate: true,
+	showImage: true,
+	showCaption: false,
+	showCredit: false,
+	imageShape: 'landscape',
+	minHeight: 0,
+	showAuthor: true,
+	showAvatar: true,
+	showCategory: false,
+	showTagLabels: true,
+	postLayout: 'list',
+	columns: 3,
+	colGap: 3,
+	postsToShow: 3,
+	mediaPosition: 'top',
+	typeScale: 4,
+	imageScale: 3,
+	mobileStack: false,
+	sectionHeader: '',
+	textAlign: '',
+};
+
+const keepAll = () => true;
+
+const convert = ( attributes = {}, keep = keepAll ) => getV2BlockFromV1( { ...V1_DEFAULTS, ...attributes }, keep );
+
+const getItem = result => result.innerBlocks.find( ( [ name ] ) => name === 'newspack-blocks/content-loop-item' );
+
+/** Every entry in a template, depth first. */
+const flatten = template => template.flatMap( entry => [ entry, ...flatten( entry[ 2 ] ?? [] ) ] );
+
+const find = ( result, blockName ) => flatten( result.innerBlocks ).filter( ( [ name ] ) => name === blockName );
+
+const names = result => flatten( getItem( result )[ 2 ] ).map( ( [ name ] ) => name );
+
+describe( 'Content Loop v1 to v2 conversion', () => {
+	it( 'carries every query attribute over by name', () => {
+		const query = {
+			postType: [ 'post', 'page' ],
+			postsToShow: 7,
+			authors: [ 3 ],
+			categories: [ 4, 5 ],
+			categoryJoinType: 'all',
+			includeSubcategories: false,
+			tags: [ 6 ],
+			customTaxonomies: [ { slug: 'genre', terms: [ 8 ] } ],
+			tagExclusions: [ 9 ],
+			categoryExclusions: [ 10 ],
+			customTaxonomyExclusions: [ { slug: 'genre', terms: [ 11 ] } ],
+			specificPosts: [ 12, 13 ],
+			specificMode: true,
+			contextualMode: false,
+			hideOnPaged: true,
+			stickyFirst: true,
+			includedPostStatuses: [ 'publish', 'future' ],
+			deduplicate: false,
+			moreButton: true,
+			moreButtonText: 'More stories',
+			infiniteScroll: true,
+		};
+		expect( Object.keys( query ).sort() ).toEqual( [ ...QUERY_ATTRIBUTES ].sort() );
+
+		const { attributes } = convert( query );
+
+		expect( attributes ).toEqual( query );
+	} );
+
+	it( 'leaves display settings off the parent', () => {
+		const { attributes } = convert( { showAvatar: false, typeScale: 7, postLayout: 'grid' } );
+
+		expect( attributes ).not.toHaveProperty( 'showAvatar' );
+		expect( attributes ).not.toHaveProperty( 'typeScale' );
+		expect( attributes ).not.toHaveProperty( 'postLayout' );
+	} );
+
+	it( 'keeps alignment, custom classes and text color on the parent', () => {
+		expect( convert( { align: 'wide', className: 'my-loop is-style-borders', textColor: 'primary' } ).attributes ).toMatchObject( {
+			align: 'wide',
+			className: 'my-loop',
+			textColor: 'primary',
+		} );
+		expect( convert( { customTextColor: '#123456' } ).attributes.style ).toEqual( { color: { text: '#123456' } } );
+	} );
+
+	it( 'moves the Borders style to the item template', () => {
+		expect( getItem( convert( { className: 'is-style-borders' } ) )[ 1 ].className ).toBe( 'is-style-borders' );
+		expect( getItem( convert() )[ 1 ] ).not.toHaveProperty( 'className' );
+	} );
+
+	it( 'builds the default v1 item: image, labels, title, excerpt, then avatar beside byline and date', () => {
+		expect( names( convert() ) ).toEqual( [
+			'core/group',
+			'core/post-featured-image',
+			'newspack-blocks/content-loop-sponsor',
+			'newspack-blocks/content-loop-tag-labels',
+			'core/post-title',
+			'core/post-excerpt',
+			'core/group',
+			'newspack/avatar',
+			'core/group',
+			'newspack-blocks/content-loop-sponsor-byline',
+			'newspack/byline',
+			'core/post-date',
+		] );
+	} );
+
+	it( 'drops the avatar when showAvatar is off', () => {
+		const result = convert( { showAvatar: false } );
+
+		expect( find( result, 'newspack/avatar' ) ).toHaveLength( 0 );
+		expect( find( result, 'newspack/byline' ) ).toHaveLength( 1 );
+	} );
+
+	it( 'drops byline and avatar without the author, and keeps the sponsor byline', () => {
+		const result = convert( { showAuthor: false } );
+
+		expect( find( result, 'newspack/byline' ) ).toHaveLength( 0 );
+		expect( find( result, 'newspack/avatar' ) ).toHaveLength( 0 );
+		expect( find( result, 'newspack-blocks/content-loop-sponsor-byline' ) ).toHaveLength( 1 );
+	} );
+
+	it( 'maps each display toggle to its block', () => {
+		const off = convert( { showImage: false, showExcerpt: false, showDate: false, showTagLabels: false } );
+		expect( find( off, 'core/post-featured-image' ) ).toHaveLength( 0 );
+		expect( find( off, 'core/post-excerpt' ) ).toHaveLength( 0 );
+		expect( find( off, 'core/post-date' ) ).toHaveLength( 0 );
+		expect( find( off, 'newspack-blocks/content-loop-tag-labels' ) ).toHaveLength( 0 );
+
+		const on = convert( { showCategory: true, showCaption: true, showReadMore: true, readMoreLabel: 'Read on', excerptLength: 20 } );
+		expect( find( on, 'newspack-blocks/content-loop-category' ) ).toHaveLength( 1 );
+		expect( find( on, 'newspack/featured-image-caption' ) ).toHaveLength( 1 );
+		expect( find( on, 'core/read-more' )[ 0 ][ 1 ] ).toEqual( { content: 'Read on', fontSize: 'small' } );
+		expect( find( on, 'core/post-excerpt' )[ 0 ][ 1 ] ).toEqual( { excerptLength: 20, fontSize: 'small' } );
+	} );
+
+	it( 'shows the caption block for credits alone too', () => {
+		expect( find( convert( { showCredit: true } ), 'newspack/featured-image-caption' ) ).toHaveLength( 1 );
+	} );
+
+	it( 'drops the excerpt and read more link when v1 shows full content', () => {
+		const result = convert( { showFullContent: true, showReadMore: true } );
+
+		expect( find( result, 'core/post-excerpt' ) ).toHaveLength( 0 );
+		expect( find( result, 'core/read-more' ) ).toHaveLength( 0 );
+	} );
+
+	it( 'maps the image shape to an aspect ratio', () => {
+		const ratio = imageShape => find( convert( { imageShape } ), 'core/post-featured-image' )[ 0 ][ 1 ].aspectRatio;
+
+		expect( ratio( 'landscape' ) ).toBe( '4/3' );
+		expect( ratio( 'portrait' ) ).toBe( '3/4' );
+		expect( ratio( 'square' ) ).toBe( '1' );
+		expect( ratio( 'uncropped' ) ).toBeUndefined();
+	} );
+
+	it( 'puts the image behind the text in a cover for mediaPosition behind', () => {
+		const result = convert( { mediaPosition: 'behind', minHeight: 40 } );
+		const [ [ name, attributes ] ] = getItem( result )[ 2 ];
+
+		expect( name ).toBe( 'core/cover' );
+		expect( attributes ).toMatchObject( { useFeaturedImage: true, minHeight: 40, minHeightUnit: 'vh', isDark: true } );
+		expect( find( result, 'core/post-featured-image' ) ).toHaveLength( 0 );
+		expect( find( result, 'core/post-title' )[ 0 ][ 1 ].style.elements.link.color.text ).toBe( 'inherit' );
+	} );
+
+	it( 'leaves the cover at its own height when v1 has no minimum height', () => {
+		const [ [ , attributes ] ] = getItem( convert( { mediaPosition: 'behind', minHeight: 0 } ) )[ 2 ];
+
+		expect( attributes ).not.toHaveProperty( 'minHeight' );
+	} );
+
+	it( 'puts the image in a column on the left or right, sized by image scale', () => {
+		const left = getItem( convert( { mediaPosition: 'left', imageScale: 1, mobileStack: true } ) )[ 2 ][ 0 ];
+		expect( left[ 0 ] ).toBe( 'core/columns' );
+		expect( left[ 1 ].isStackedOnMobile ).toBe( true );
+		expect( left[ 2 ].map( column => column[ 1 ].width ) ).toEqual( [ '25%', '75%' ] );
+		expect( left[ 2 ][ 0 ][ 2 ][ 0 ][ 0 ] ).toBe( 'core/post-featured-image' );
+
+		const right = getItem( convert( { mediaPosition: 'right', imageScale: 2 } ) )[ 2 ][ 0 ];
+		expect( right[ 1 ].isStackedOnMobile ).toBe( false );
+		expect( right[ 2 ].map( column => column[ 1 ].width ) ).toEqual( [ '66.67%', '33.33%' ] );
+		expect( right[ 2 ][ 1 ][ 2 ][ 0 ][ 0 ] ).toBe( 'core/post-featured-image' );
+	} );
+
+	it( 'turns the grid layout into a grid item template with the column count and gap', () => {
+		const [ , attributes ] = getItem( convert( { postLayout: 'grid', columns: 4, colGap: 1 } ) );
+
+		expect( attributes.layout ).toEqual( { type: 'grid', columnCount: 4, minimumColumnWidth: '8rem' } );
+		expect( attributes.style ).toEqual( { spacing: { blockGap: 'var:preset|spacing|20' } } );
+		expect( getItem( convert() )[ 1 ] ).not.toHaveProperty( 'layout' );
+	} );
+
+	it( 'sets the excerpt in small text up to the default type scale', () => {
+		expect( find( convert( { typeScale: 4 } ), 'core/post-excerpt' )[ 0 ][ 1 ].fontSize ).toBe( 'small' );
+		expect( find( convert( { typeScale: 5 } ), 'core/post-excerpt' )[ 0 ][ 1 ] ).not.toHaveProperty( 'fontSize' );
+	} );
+
+	it( 'sizes the title by type scale', () => {
+		const size = typeScale => find( convert( { typeScale } ), 'core/post-title' )[ 0 ][ 1 ].fontSize;
+
+		expect( size( 1 ) ).toBe( 'small' );
+		expect( size( 4 ) ).toBe( 'large' );
+		expect( size( 10 ) ).toBe( 'xxxxxx-large' );
+	} );
+
+	it( 'turns the section header into a heading and the titles into level 3', () => {
+		const result = convert( { sectionHeader: 'Latest <em>news</em>' } );
+
+		expect( result.innerBlocks[ 0 ] ).toEqual( [
+			'core/heading',
+			{ content: 'Latest <em>news</em>', fontSize: 'medium', style: { typography: { fontWeight: '400' } } },
+		] );
+		expect( find( result, 'core/post-title' )[ 0 ][ 1 ].level ).toBe( 3 );
+		expect( find( convert(), 'core/post-title' )[ 0 ][ 1 ] ).not.toHaveProperty( 'level' );
+		expect( find( convert(), 'core/heading' ) ).toHaveLength( 0 );
+	} );
+
+	it( 'aligns the text and the meta row', () => {
+		const result = convert( { textAlign: 'center', showAvatar: false } );
+
+		expect( find( result, 'core/post-title' )[ 0 ][ 1 ].style.typography.textAlign ).toBe( 'center' );
+		expect( find( result, 'core/post-excerpt' )[ 0 ][ 1 ].style.typography.textAlign ).toBe( 'center' );
+		expect( find( result, 'core/group' ).pop()[ 1 ].layout.justifyContent ).toBe( 'center' );
+	} );
+
+	it( 'shows the subtitle only where the theme has the subtitle block', () => {
+		expect( find( convert( { showSubtitle: true } ), 'newspack-block-theme/article-subtitle' ) ).toHaveLength( 1 );
+		expect( find( getV2BlockFromV1( { ...V1_DEFAULTS, showSubtitle: true } ), 'newspack-block-theme/article-subtitle' ) ).toHaveLength( 0 );
+	} );
+
+	it( 'creates a v2 parent holding the item template', () => {
+		const block = transformFromV1( { ...V1_DEFAULTS, categories: [ 4 ] } );
+
+		expect( block.name ).toBe( 'newspack-blocks/content-loop' );
+		expect( block.attributes.categories ).toEqual( [ 4 ] );
+		expect( block.innerBlocks.map( ( { name } ) => name ) ).toEqual( [ 'newspack-blocks/content-loop-item' ] );
+		expect( block.innerBlocks[ 0 ].innerBlocks[ 0 ].name ).toBe( 'core/group' );
+	} );
+} );
