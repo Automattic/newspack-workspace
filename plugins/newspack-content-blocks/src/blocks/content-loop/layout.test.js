@@ -1,7 +1,7 @@
 /**
  * Internal dependencies
  */
-import { getLayoutAttributes, getLayoutPatterns, hasItemLayout, withItem } from './layout';
+import { getLayoutAttributes, getLayoutPatterns, hasItemLayout, withItem, withLoadMore } from './layout';
 
 const item = ( innerBlocks = [] ) => ( { name: 'newspack-blocks/content-loop-item', innerBlocks } );
 const heading = { name: 'core/heading', innerBlocks: [] };
@@ -49,5 +49,14 @@ describe( 'Content Loop v2 layout helpers', () => {
 		const newItem = item( [ { name: 'core/post-title', innerBlocks: [] } ] );
 		expect( withItem( [ heading, item(), heading ], newItem ) ).toEqual( [ heading, newItem, heading ] );
 		expect( withItem( [ heading ], newItem ) ).toEqual( [ heading, newItem ] );
+	} );
+
+	it( "carries the loop's Load more block after a new layout and drops the layout's own", () => {
+		const loadMore = { name: 'newspack-blocks/content-loop-load-more', innerBlocks: [], id: 'current' };
+		const patternLoadMore = { name: 'newspack-blocks/content-loop-load-more', innerBlocks: [], id: 'pattern' };
+		const newItem = item( [ { name: 'core/post-title', innerBlocks: [] } ] );
+		expect( withLoadMore( [ newItem ], [ heading, item(), loadMore ] ) ).toEqual( [ newItem, loadMore ] );
+		expect( withLoadMore( [ newItem, patternLoadMore ], [ item(), loadMore ] ) ).toEqual( [ newItem, loadMore ] );
+		expect( withLoadMore( [ newItem, patternLoadMore ], [ item() ] ) ).toEqual( [ newItem ] );
 	} );
 } );

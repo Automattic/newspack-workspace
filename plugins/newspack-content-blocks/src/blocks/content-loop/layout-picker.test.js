@@ -138,6 +138,17 @@ describe( 'Content Loop v2 layout picker', () => {
 		expect( mockDispatch.replaceInnerBlocks ).toHaveBeenCalled();
 	} );
 
+	it( "keeps the loop's Load more block when the layout changes", () => {
+		const loadMore = { name: 'newspack-blocks/content-loop-load-more', attributes: {}, innerBlocks: [] };
+		mockState.innerBlocks = [ { name: 'newspack-blocks/content-loop-item', attributes: {}, innerBlocks: [] }, loadMore ];
+		render( <ChangeLayoutControl clientId="loop" attributes={ { moreButton: true } } /> );
+		fireEvent.click( screen.getByText( 'Change Layout' ) );
+		fireEvent.click( screen.getByText( 'Grid of three' ) );
+
+		const [ , innerBlocks ] = mockDispatch.replaceInnerBlocks.mock.calls[ 0 ];
+		expect( innerBlocks ).toEqual( [ { ...loopPattern.blocks[ 0 ].innerBlocks[ 0 ], cloned: true }, loadMore ] );
+	} );
+
 	it( 'hides Change Layout when no layouts are registered', () => {
 		mockState.patterns = [];
 		render( <ChangeLayoutControl clientId="loop" attributes={ {} } /> );

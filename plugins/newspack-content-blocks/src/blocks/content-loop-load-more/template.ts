@@ -19,8 +19,9 @@ export const getLoadMoreTemplate = ( text?: string ): Template[] => [
 ];
 
 /**
- * The Load more block, with its inner blocks, as a block template entry.
+ * The Load more block, with its inner blocks, as a block template entry. It
+ * can't be moved because the front end always prints it after the posts.
  *
  * @param text Button text. Defaults to "Load more posts".
  */
-export const getLoadMoreBlockTemplate = ( text?: string ): Template => [ LOAD_MORE_BLOCK, {}, getLoadMoreTemplate( text ) ];
+export const getLoadMoreBlockTemplate = ( text?: string ): Template => [ LOAD_MORE_BLOCK, { lock: { move: true } }, getLoadMoreTemplate( text ) ];

@@ -5,6 +5,7 @@ import metadata from './block.json';
 
 export const PARENT_BLOCK = 'newspack-blocks/content-loop';
 export const ITEM_BLOCK = 'newspack-blocks/content-loop-item';
+const LOAD_MORE_BLOCK = 'newspack-blocks/content-loop-load-more';
 
 export type LayoutBlock = {
 	name: string;
@@ -76,3 +77,13 @@ export const withItem = < T extends { name: string } >( innerBlocks: T[], item: 
 	}
 	return [ ...innerBlocks.slice( 0, index ), item, ...innerBlocks.slice( index + 1 ) ];
 };
+
+/**
+ * A layout's blocks with the loop's own Load more block last, since the
+ * Pagination setting depends on it and the front end prints it after the posts.
+ * A Load more block the layout brings is dropped.
+ */
+export const withLoadMore = < T extends { name: string } >( layoutBlocks: T[], currentBlocks: T[] ): T[] => [
+	...layoutBlocks.filter( block => block.name !== LOAD_MORE_BLOCK ),
+	...currentBlocks.filter( block => block.name === LOAD_MORE_BLOCK ),
+];
