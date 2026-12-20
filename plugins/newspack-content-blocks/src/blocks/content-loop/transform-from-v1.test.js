@@ -203,7 +203,7 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 		const [ [ name, attributes ] ] = getItem( result )[ 2 ];
 
 		expect( name ).toBe( 'core/cover' );
-		expect( attributes ).toMatchObject( { useFeaturedImage: true, minHeight: 40, minHeightUnit: 'vh', isDark: true } );
+		expect( attributes ).toMatchObject( { useFeaturedImage: true, minHeight: 40, minHeightUnit: 'vh', isDark: true, isUserOverlayColor: true } );
 		expect( find( result, 'core/post-featured-image' ) ).toHaveLength( 0 );
 		expect( find( result, 'core/post-title' )[ 0 ][ 1 ].style.elements.link.color.text ).toBe( 'inherit' );
 	} );

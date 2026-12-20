@@ -143,7 +143,7 @@ export const getItemVariations = (): ItemVariation[] =>
 			innerBlocks: [
 				[
 					'core/cover',
-					{ useFeaturedImage: true, dimRatio: 50, isDark: true, minHeight: 320, contentPosition: 'bottom left' },
+					{ useFeaturedImage: true, dimRatio: 50, isUserOverlayColor: true, isDark: true, minHeight: 320, contentPosition: 'bottom left' },
 					[ stack( [ [ 'core/post-title', { isLink: true, fontSize: 'x-large' } ], meta() ] ) ],
 				],
 			],

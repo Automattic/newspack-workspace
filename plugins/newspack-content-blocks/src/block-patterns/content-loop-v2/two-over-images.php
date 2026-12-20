@@ -12,7 +12,7 @@ return [
 	'viewportWidth' => 1000,
 	'content'       => '<!-- wp:newspack-blocks/content-loop {"postsToShow":2} -->
 <!-- wp:newspack-blocks/content-loop-item {"layout":{"type":"grid","columnCount":2,"minimumColumnWidth":"16rem"}} -->
-<!-- wp:cover {"useFeaturedImage":true,"dimRatio":50,"minHeight":60,"minHeightUnit":"vh","contentPosition":"bottom left","style":{"elements":{"heading":{"color":{"text":"inherit"}}}}} -->
+<!-- wp:cover {"useFeaturedImage":true,"dimRatio":50,"isUserOverlayColor":true,"minHeight":60,"minHeightUnit":"vh","contentPosition":"bottom left","style":{"elements":{"heading":{"color":{"text":"inherit"}}}}} -->
 <div class="wp-block-cover has-custom-content-position is-position-bottom-left" style="min-height:60vh"><span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span><div class="wp-block-cover__inner-container"><!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"default"}} -->
 <div class="wp-block-group"><!-- wp:newspack-blocks/content-loop-sponsor /-->
 

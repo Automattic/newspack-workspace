@@ -209,6 +209,7 @@ export const getItemTemplateFromV1 = ( attributes: V1Attributes ): ItemTemplate 
 				{
 					useFeaturedImage: true,
 					dimRatio: 50,
+					isUserOverlayColor: true,
 					isDark: true,
 					contentPosition: 'bottom left',
 					...( minHeight > 0 ? { minHeight, minHeightUnit: 'vh' } : {} ),
