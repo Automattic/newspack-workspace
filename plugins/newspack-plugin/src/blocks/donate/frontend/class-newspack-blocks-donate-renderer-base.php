@@ -287,8 +287,11 @@ abstract class Newspack_Blocks_Donate_Renderer_Base {
 			$donate_child_ids['month'] = Newspack\Donations::get_donation_product( 'month' );
 			$donate_child_ids['once']  = Newspack\Donations::get_donation_product( 'once' );
 		}
-		wp_referer_field();
+		// Core's referer field, with square brackets encoded so the later content filters
+		// keep the address as plain text. The browser decodes them on submit.
+		$referer = str_replace( [ '[', ']' ], [ '&#91;', '&#93;' ], esc_url( remove_query_arg( '_wp_http_referer' ) ) );
 		?>
+			<input type="hidden" name="_wp_http_referer" value="<?php echo esc_attr( $referer ); ?>" />
 			<input type='hidden' name='newspack_donate' value='1' />
 			<input type='hidden' name='donation_currency' value='<?php echo esc_attr( $currency ); ?>' />
 			<input type='hidden' name='frequency_ids' value='<?php echo esc_attr( wp_json_encode( $donate_child_ids ) ); ?>' />

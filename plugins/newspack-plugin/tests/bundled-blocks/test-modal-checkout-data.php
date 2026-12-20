@@ -739,5 +739,40 @@ class Newspack_Blocks_Modal_Checkout_Data_Test extends WP_UnitTestCase_Blocks {
 			json_decode( html_entity_decode( $inner, ENT_QUOTES ), true )
 		);
 	}
+
+	/**
+	 * Text with square brackets in the payload stays text after the content
+	 * filters run, and still decodes to the same payload.
+	 */
+	public function test_data_checkout_attr_keeps_bracketed_text_as_text() {
+		$calls = 0;
+		add_shortcode(
+			'newspack_test_probe',
+			function () use ( &$calls ) {
+				++$calls;
+				return 'probe output';
+			}
+		);
+
+		$data = [
+			'referrer'     => 'category/[newspack_test_probe]',
+			'prompt_title' => '[newspack_test_probe x="1"]',
+			'action_type'  => '[newspack_test_probe]',
+			'child_ids'    => [ 1, 2 ],
+		];
+
+		$attr   = Checkout_Data::data_checkout_attr( $data );
+		$markup = '<div ' . $attr . '></div>';
+		$output = do_shortcode( do_shortcode( $markup ) );
+		remove_shortcode( 'newspack_test_probe' );
+
+		$this->assertSame( 0, $calls );
+		$this->assertSame( $markup, $output );
+
+		$inner = substr( $attr, strlen( "data-checkout='" ), -1 );
+		$this->assertStringNotContainsString( '[', $inner );
+		$this->assertStringNotContainsString( ']', $inner );
+		$this->assertSame( $data, json_decode( html_entity_decode( $inner, ENT_QUOTES ), true ) );
+	}
 }
 // phpcs:enable Generic.Files.OneObjectStructurePerFile.MultipleFound
