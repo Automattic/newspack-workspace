@@ -20,27 +20,27 @@ describe( 'Content Loop v1 editor registration', () => {
 		jest.clearAllMocks();
 	} );
 
-	it( 'offers the block in the inserter when content_loop_v2 is false', () => {
+	it( 'offers the block in the inserter when v2 is not available', () => {
 		const [ name, settings ] = loadEditor( false );
 
 		expect( name ).toBe( 'newspack-blocks/homepage-articles' );
 		expect( settings.supports.inserter ).not.toBe( false );
 	} );
 
-	it( 'hides the block from the inserter when content_loop_v2 is true', () => {
+	it( 'hides the block from the inserter when v2 is available', () => {
 		const [ , settings ] = loadEditor( true );
 
 		expect( settings.supports.inserter ).toBe( false );
 		expect( settings.supports.align ).toEqual( [ 'wide', 'full' ] );
 	} );
 
-	it( 'titles the block "Content Loop (Legacy)" when content_loop_v2 is true', () => {
+	it( 'titles the block "Content Loop (Legacy)" when v2 is available', () => {
 		const [ , settings ] = loadEditor( true );
 
 		expect( settings.title ).toBe( 'Content Loop (Legacy)' );
 	} );
 
-	it( 'keeps the title "Content Loop" when content_loop_v2 is false', () => {
+	it( 'keeps the title "Content Loop" when v2 is not available', () => {
 		const [ , settings ] = loadEditor( false );
 
 		expect( settings.title ).toBe( 'Content Loop' );

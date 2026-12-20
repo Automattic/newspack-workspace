@@ -54,7 +54,7 @@ final class Editor {
 					'assets_path'                 => plugins_url( '/src/assets', NEWSPACK_CONTENT_BLOCKS_PLUGIN_FILE ),
 					'post_subtitle'               => get_theme_support( 'post-subtitle' ),
 					'custom_taxonomies'           => Blocks::get_custom_taxonomies(),
-					'content_loop_v2'             => Content_Loop::is_enabled(),
+					'content_loop_v2'             => Content_Loop::is_available(),
 					'content_loop_allowed_blocks' => Content_Loop::get_allowed_child_blocks(),
 				]
 			);

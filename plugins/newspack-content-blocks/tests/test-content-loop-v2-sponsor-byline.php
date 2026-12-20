@@ -50,10 +50,10 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 	}
 
 	/**
-	 * Turn the flag on. Only call from a test that runs in its own process.
+	 * Make v2 available, as Newspack Block Theme does.
 	 */
 	private static function enable_v2() {
-		define( 'NEWSPACK_CONTENT_LOOP_V2', true ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing
+		add_filter( 'newspack_content_loop_v2_enabled', '__return_true' );
 	}
 
 	/**
@@ -155,7 +155,8 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 	const ITEM_WITH_SPONSOR_BYLINE = '<!-- wp:post-title /--><!-- wp:newspack/avatar /--><!-- wp:newspack-blocks/content-loop-sponsor-byline /--><!-- wp:newspack/byline /-->';
 
 	/**
-	 * The block is registered with the flag off too, and reads the item's post.
+	 * The block is registered whether or not v2 is available, and reads the
+	 * item's post.
 	 */
 	public function test_block_registered() {
 		$block_type = WP_Block_Type_Registry::get_instance()->get_registered( Content_Loop_Labels::SPONSOR_BYLINE_BLOCK );
@@ -166,13 +167,16 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 	}
 
 	/**
-	 * With the flag off, the block prints nothing.
+	 * Where v2 is not available, the block still renders.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
-	public function test_renders_nothing_when_flag_off() {
+	public function test_renders_when_not_available() {
 		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = [ self::sponsor() ];
 		$post_id = self::factory()->post->create();
 
-		$this->assertSame( '', self::render_sponsor_byline( $post_id ) );
+		$this->assertStringContainsString( 'Riverbend Bank', self::render_sponsor_byline( $post_id ) );
 	}
 
 	/**
@@ -590,21 +594,13 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 	}
 
 	/**
-	 * With the flag off, the v1 editor's posts skip the sponsor byline lookup.
-	 */
-	public function test_editor_posts_endpoint_omits_sponsor_byline_when_flag_off() {
-		$this->assertArrayNotHasKey( 'newspack_sponsor_byline', self::editor_posts_entry() );
-	}
-
-	/**
-	 * With the flag on, the editor's posts carry the sponsor byline.
+	 * The editor's posts carry the sponsor byline whether or not v2 is
+	 * available, so a saved v2 block previews it on any theme.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_editor_posts_endpoint_carries_sponsor_byline_when_flag_on() {
-		self::enable_v2();
-
+	public function test_editor_posts_endpoint_carries_sponsor_byline() {
 		$sponsor_byline = self::editor_posts_entry()['newspack_sponsor_byline'];
 
 		$this->assertSame( 'Riverbend Bank', $sponsor_byline['sponsors'][0]['name'] );

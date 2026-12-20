@@ -112,7 +112,7 @@ final class Content_Loop_Sponsor_Byline {
 	 * @return string
 	 */
 	public static function render( array $attributes, string $content, \WP_Block $block ): string { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
-		$post_id = Content_Loop::is_enabled() ? (int) ( $block->context['postId'] ?? 0 ) : 0;
+		$post_id  = (int) ( $block->context['postId'] ?? 0 );
 		$sponsors = self::get_sponsors( $post_id );
 		if ( empty( $sponsors ) ) {
 			return '';

@@ -66,16 +66,20 @@ final class Content_Loop {
 	 * A pattern that uses a block this site lacks is left out.
 	 *
 	 * They are registered on every request, front end included, because a
-	 * block template can reference one through a Pattern block.
+	 * block template can reference one through a Pattern block. Where v2 is not
+	 * available they stay registered but out of the inserter.
 	 */
 	public static function register_patterns(): void {
-		if ( ! self::is_enabled() || ! function_exists( 'register_block_pattern' ) ) {
+		if ( ! function_exists( 'register_block_pattern' ) ) {
 			return;
 		}
-		register_block_pattern_category(
-			self::PATTERN_CATEGORY,
-			[ 'label' => __( 'Content Loop', 'newspack-content-blocks' ) ]
-		);
+		$is_available = self::is_available();
+		if ( $is_available ) {
+			register_block_pattern_category(
+				self::PATTERN_CATEGORY,
+				[ 'label' => __( 'Content Loop', 'newspack-content-blocks' ) ]
+			);
+		}
 		$block_types = \WP_Block_Type_Registry::get_instance();
 		$patterns    = \WP_Block_Patterns_Registry::get_instance();
 		$prepared    = self::get_prepared_patterns();
@@ -91,6 +95,9 @@ final class Content_Loop {
 			}
 			$pattern            = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/content-loop-v2/' . $slug . '.php';
 			$pattern['content'] = $prepared[ $slug ]['content'];
+			if ( ! $is_available ) {
+				$pattern['inserter'] = false;
+			}
 			register_block_pattern( $name, $pattern );
 		}
 	}
@@ -155,26 +162,24 @@ final class Content_Loop {
 	}
 
 	/**
-	 * Whether Content Loop v2 is turned on for this site.
+	 * Whether this site offers Content Loop v2 in the inserter: it runs Newspack
+	 * Block Theme or a child of it. Saved v2 blocks render and edit either way.
 	 *
 	 * @return bool
 	 */
-	public static function is_enabled(): bool {
+	public static function is_available(): bool {
 		/**
-		 * Turns on the Content Loop v2 blocks.
+		 * Filters whether the site offers Content Loop v2 in the inserter, with
+		 * its patterns, in place of the Content Loop v1 block.
 		 *
-		 * @constant NEWSPACK_CONTENT_LOOP_V2
-		 * @type bool
-		 * @default false
-		 * @status draft
-		 * @example define( 'NEWSPACK_CONTENT_LOOP_V2', true );
+		 * @param bool $available Whether the active theme is Newspack Block Theme or a child of it.
 		 */
-		return defined( 'NEWSPACK_CONTENT_LOOP_V2' ) && NEWSPACK_CONTENT_LOOP_V2;
+		return (bool) apply_filters( 'newspack_content_loop_v2_enabled', 'newspack-block-theme' === get_template() );
 	}
 
 	/**
-	 * Register both blocks. They are registered with the flag off too, so saved
-	 * content keeps a render callback that prints nothing.
+	 * Register both blocks, on every site, so saved v2 content renders whatever
+	 * the theme.
 	 */
 	public static function register_blocks(): void {
 		wp_register_style(
@@ -250,7 +255,7 @@ final class Content_Loop {
 	}
 
 	/**
-	 * Hide both blocks from the inserter while the flag is off. Done on the
+	 * Hide the v2 blocks from the inserter where v2 is not available. Done on the
 	 * metadata, because `supports` passed to `register_block_type` would replace
 	 * the whole block.json `supports`.
 	 *
@@ -261,7 +266,7 @@ final class Content_Loop {
 		if ( ! isset( $metadata['name'] ) || ! in_array( $metadata['name'], array_merge( [ self::PARENT_BLOCK, self::ITEM_BLOCK ], Content_Loop_Labels::BLOCKS ), true ) ) {
 			return $metadata;
 		}
-		if ( ! self::is_enabled() ) {
+		if ( ! self::is_available() ) {
 			$metadata['supports']             = $metadata['supports'] ?? [];
 			$metadata['supports']['inserter'] = false;
 		}
@@ -278,7 +283,7 @@ final class Content_Loop {
 	 * @return string
 	 */
 	public static function render_parent( array $attributes, string $content, \WP_Block $block ): string { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
-		if ( ! self::is_enabled() || is_feed() || Blocks::is_rest_revision_or_autosave_render() ) {
+		if ( is_feed() || Blocks::is_rest_revision_or_autosave_render() ) {
 			return '';
 		}
 		if ( Contextual_Query::hides_on_paged( $attributes ) && Contextual_Query::is_paged_view() ) {
@@ -571,7 +576,7 @@ final class Content_Loop {
 	 */
 	public static function render_item( array $attributes, string $content, \WP_Block $block ): string { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
 		$post_ids = $block->context[ self::LOOP_POST_IDS_CONTEXT ] ?? [];
-		if ( ! self::is_enabled() || empty( $post_ids ) || ! is_array( $post_ids ) ) {
+		if ( empty( $post_ids ) || ! is_array( $post_ids ) ) {
 			return '';
 		}
 

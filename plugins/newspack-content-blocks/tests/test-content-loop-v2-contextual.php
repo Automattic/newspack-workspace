@@ -8,8 +8,8 @@
 use Newspack_Content_Blocks\Contextual_Query;
 
 /**
- * Contextual mode of Content Loop v2, alone and stacked with v1. Every test
- * turns the flag on, so each runs in its own process.
+ * Contextual mode of Content Loop v2, alone and stacked with v1, with v2
+ * available.
  *
  * @runTestsInSeparateProcesses
  * @preserveGlobalState disabled
@@ -24,9 +24,7 @@ class ContentLoopV2ContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 
 	public function set_up() { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
 		parent::set_up();
-		if ( ! defined( 'NEWSPACK_CONTENT_LOOP_V2' ) ) {
-			define( 'NEWSPACK_CONTENT_LOOP_V2', true ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing
-		}
+		add_filter( 'newspack_content_loop_v2_enabled', '__return_true' );
 		$this->set_permalink_structure( '/%postname%/' );
 		$GLOBALS['coauthors_plus'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		self::reset_state();

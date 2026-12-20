@@ -9,12 +9,12 @@ import { __ } from '@wordpress/i18n';
  */
 import { settings, name } from '.';
 import { QUERY_BLOCK_NAMES, registerQueryStore } from './store';
-import { isContentLoopV2Enabled } from '../content-loop/is-enabled';
+import { isContentLoopV2Available } from '../content-loop/is-available';
 import './standalone-pagination';
 
 const BLOCK_NAME = `newspack-blocks/${ name }`;
 
-const isV2 = isContentLoopV2Enabled();
+const isV2 = isContentLoopV2Available();
 
 registerBlockType( BLOCK_NAME, {
 	...settings,

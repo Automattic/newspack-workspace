@@ -566,7 +566,7 @@ function register() {
 				'api_version'     => $block['apiVersion'],
 				'attributes'      => $block['attributes'],
 				'render_callback' => __NAMESPACE__ . '\\render',
-				'supports'        => Content_Loop::is_enabled() ? [ 'inserter' => false ] : [],
+				'supports'        => Content_Loop::is_available() ? [ 'inserter' => false ] : [],
 			),
 			$block['name']
 		)

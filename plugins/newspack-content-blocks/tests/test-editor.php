@@ -58,10 +58,11 @@ class EditorTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
-	 * The editor learns whether Content Loop v2 is on. Off here, because the test
-	 * config does not define the constant; wp_localize_script() makes false "".
+	 * The editor learns whether Content Loop v2 is available. Not here, because
+	 * the test theme is not Newspack Block Theme; wp_localize_script() makes
+	 * false "".
 	 */
-	public function test_localizes_content_loop_v2_flag() {
+	public function test_localizes_content_loop_v2_availability() {
 		do_action( 'enqueue_block_assets' );
 
 		$data = wp_scripts()->get_data( 'newspack-content-blocks-editor', 'data' );

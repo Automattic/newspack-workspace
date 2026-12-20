@@ -198,10 +198,10 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
-	 * Turn the flag on. Only call from a test that runs in its own process.
+	 * Make v2 available, as Newspack Block Theme does.
 	 */
 	private static function enable_v2() {
-		define( 'NEWSPACK_CONTENT_LOOP_V2', true ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing
+		add_filter( 'newspack_content_loop_v2_enabled', '__return_true' );
 	}
 
 	/**
@@ -381,6 +381,24 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 
 		$this->assertSame( $first[0], $second[0], 'The v1 block is served from the cache.' );
 		$this->assertEmpty( array_intersect( $second[0], $second[1] ), 'The v2 block skips the cached v1 posts.' );
+	}
+
+	/**
+	 * Where v2 is not available, the cache doesn't record the posts a cached
+	 * block showed, so a page holding a saved v2 block renders every block
+	 * afresh rather than let the v2 block repeat them.
+	 */
+	public function test_legacy_cache_v2_below_v1_does_not_repeat_posts() {
+		self::create_posts( 5 );
+		$content = self::v1_block() . self::v2_block();
+		$this->render_page( $content );
+		$newest = self::publish_newest_post();
+
+		$second = self::post_ids_per_block( self::render_again( $content ) );
+
+		$this->assertContains( $newest, $second[0], 'The v1 block renders afresh.' );
+		$this->assertCount( 2, $second[1], 'The v2 block renders.' );
+		$this->assertEmpty( array_intersect( $second[0], $second[1] ), 'The v2 block skips the v1 posts.' );
 	}
 
 	/**
@@ -653,10 +671,10 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
-	 * Without the flag, a block is cached under its original key: its hashed
+	 * Where v2 is not available, a block is cached under its original key: its hashed
 	 * attributes and its index on the page, holding only the markup.
 	 */
-	public function test_flag_off_keeps_the_original_cache_key_and_data() {
+	public function test_legacy_cache_keeps_the_original_cache_key_and_data() {
 		self::create_posts( 2 );
 		$this->render_page( self::v1_block() );
 
@@ -670,7 +688,7 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	/**
 	 * A v1 block in post content is served from the cache on the next visit.
 	 *
-	 * @param bool $v2 Whether the flag is on.
+	 * @param bool $v2 Whether v2 is available.
 	 */
 	private function assert_v1_block_in_post_content_is_served_from_cache( $v2 ) {
 		if ( $v2 ) {
@@ -687,19 +705,19 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
-	 * Without the flag, a v1 block in post content is served from the cache.
+	 * Where v2 is not available, a v1 block in post content is served from the cache.
 	 */
-	public function test_flag_off_serves_v1_block_in_post_content_from_cache() {
+	public function test_legacy_cache_serves_v1_block_in_post_content_from_cache() {
 		$this->assert_v1_block_in_post_content_is_served_from_cache( false );
 	}
 
 	/**
-	 * With the flag, a v1 block in post content is served from the cache.
+	 * Where v2 is available, a v1 block in post content is served from the cache.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_flag_on_serves_v1_block_in_post_content_from_cache() {
+	public function test_signature_cache_serves_v1_block_in_post_content_from_cache() {
 		$this->assert_v1_block_in_post_content_is_served_from_cache( true );
 	}
 
@@ -728,22 +746,22 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
-	 * Without the flag, one uncached block on a page renders every block afresh,
+	 * Where v2 is not available, one uncached block on a page renders every block afresh,
 	 * the cached ones included.
 	 */
-	public function test_flag_off_one_uncached_block_renders_every_block_afresh() {
+	public function test_legacy_cache_one_uncached_block_renders_every_block_afresh() {
 		list( $first_block, $newest ) = $this->render_cached_block_above_uncached_block();
 
 		$this->assertContains( $newest, $first_block );
 	}
 
 	/**
-	 * With the flag, a cached block is served even when a block below it isn't cached.
+	 * Where v2 is available, a cached block is served even when a block below it isn't cached.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_flag_on_serves_a_cached_block_above_an_uncached_one() {
+	public function test_signature_cache_serves_a_cached_block_above_an_uncached_one() {
 		self::enable_v2();
 		list( $first_block, $newest ) = $this->render_cached_block_above_uncached_block();
 
@@ -767,23 +785,23 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
-	 * Without the flag, a block outside post content reads its cache under one
+	 * Where v2 is not available, a block outside post content reads its cache under one
 	 * index and writes it under the next, so it is never served from the cache.
-	 * Kept as it was until v2 ships.
+	 * Kept as it was before v2.
 	 */
-	public function test_flag_off_block_outside_post_content_is_not_served_from_cache() {
+	public function test_legacy_cache_block_outside_post_content_is_not_served_from_cache() {
 		list( $shown, $newest ) = $this->render_v1_block_outside_post_content_twice();
 
 		$this->assertContains( $newest, $shown );
 	}
 
 	/**
-	 * With the flag, a block outside post content is served from the cache.
+	 * Where v2 is available, a block outside post content is served from the cache.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_flag_on_block_outside_post_content_is_served_from_cache() {
+	public function test_signature_cache_block_outside_post_content_is_served_from_cache() {
 		self::enable_v2();
 		list( $shown, $newest ) = $this->render_v1_block_outside_post_content_twice();
 

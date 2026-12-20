@@ -43,7 +43,7 @@ class Caching {
 	private static $current_block_index = 0;
 
 	/**
-	 * With Content Loop v2 on: how many blocks with each cache signature this
+	 * Where Content Loop v2 is available: how many blocks with each cache signature this
 	 * request has rendered, so identical blocks on one page get keys of their own.
 	 *
 	 * @var array<string, int>
@@ -51,7 +51,7 @@ class Caching {
 	private static $occurrences = [];
 
 	/**
-	 * With Content Loop v2 on: blocks being rendered after a cache miss, by
+	 * Where Content Loop v2 is available: blocks being rendered after a cache miss, by
 	 * render ID, each with its key and what the request held before its render,
 	 * so what it adds can be cached with it.
 	 *
@@ -60,7 +60,7 @@ class Caching {
 	private static $pending = [];
 
 	/**
-	 * With Content Loop v2 on: the block that just missed the cache, until core
+	 * Where Content Loop v2 is available: the block that just missed the cache, until core
 	 * starts rendering it.
 	 *
 	 * @var array|null
@@ -68,7 +68,7 @@ class Caching {
 	private static $missed = null;
 
 	/**
-	 * With Content Loop v2 on: the last render ID given out.
+	 * Where Content Loop v2 is available: the last render ID given out.
 	 *
 	 * @var int
 	 */
@@ -123,7 +123,7 @@ class Caching {
 	 * This has to happen before any blocks are rendered.
 	 */
 	public static function check_all_blocks_cache_status() {
-		if ( Content_Loop::is_enabled() ) {
+		if ( Content_Loop::is_available() ) {
 			return;
 		}
 		if ( is_singular() ) {
@@ -160,6 +160,10 @@ class Caching {
 				}
 				unset( self::$visited_reusable_blocks[ $ref ] );
 			}
+			// This cache does not replay the posts a cached block showed, so a v2 block below one would repeat them.
+			if ( Content_Loop::PARENT_BLOCK === $block_data['blockName'] ) {
+				self::$can_serve_all_blocks_from_cache = false;
+			}
 			if ( in_array( $block_data['blockName'], $cacheable_block_names, true ) ) {
 				if ( ! self::get_cached_block_data( $block_data ) ) {
 					self::$can_serve_all_blocks_from_cache = false;
@@ -179,7 +183,7 @@ class Caching {
 			'newspack-blocks/homepage-articles',
 			'newspack-blocks/carousel',
 		];
-		if ( Content_Loop::is_enabled() ) {
+		if ( Content_Loop::is_available() ) {
 			$cacheable_blocks[] = Content_Loop::PARENT_BLOCK;
 		}
 		return apply_filters( 'newspack_blocks_cacheable_blocks', $cacheable_blocks );
@@ -218,7 +222,7 @@ class Caching {
 	}
 
 	/**
-	 * With Content Loop v2 on, get the cache key for a block's cache. Call once
+	 * Where Content Loop v2 is available, get the cache key for a block's cache. Call once
 	 * per block render.
 	 *
 	 * The key holds the block's attributes, a v2 block's item layout, and, for a
@@ -437,7 +441,7 @@ class Caching {
 	 * @return string|null Block markup if served from cache. Default (usually null), otherwise.
 	 */
 	public static function maybe_serve_cached_block( $block_html, $block_data ) {
-		if ( Content_Loop::is_enabled() ) {
+		if ( Content_Loop::is_available() ) {
 			self::$missed = null;
 			return self::serve_cached_block_by_signature( $block_html, $block_data );
 		}
@@ -474,7 +478,7 @@ class Caching {
 	 * @return string Unmodified $block_html.
 	 */
 	public static function maybe_cache_block( $block_html, $block_data ) {
-		if ( Content_Loop::is_enabled() ) {
+		if ( Content_Loop::is_available() ) {
 			return self::cache_block_by_signature( $block_html, $block_data );
 		}
 		if ( ! self::should_cache_block( $block_data ) ) {
@@ -496,7 +500,7 @@ class Caching {
 	}
 
 	/**
-	 * With Content Loop v2 on, serve a cached block if a valid one exists, and
+	 * Where Content Loop v2 is available, serve a cached block if a valid one exists, and
 	 * replay what its render added to the request.
 	 *
 	 * @param string|null $block_html Block HTML. If you return something non-null here it will short-circuit block rendering.
@@ -538,7 +542,7 @@ class Caching {
 	}
 
 	/**
-	 * With Content Loop v2 on, tag a block that missed the cache as core starts
+	 * Where Content Loop v2 is available, tag a block that missed the cache as core starts
 	 * rendering it, so its render can be matched to its key. Core changes the
 	 * parsed block between pre_render_block and render_block (parentLayout,
 	 * class names from block supports), so the block itself can't be matched.
@@ -559,7 +563,7 @@ class Caching {
 	}
 
 	/**
-	 * With Content Loop v2 on, save the markup of a block that missed the cache,
+	 * Where Content Loop v2 is available, save the markup of a block that missed the cache,
 	 * with what its render added to the request.
 	 *
 	 * @param string $block_html Block markup ready for rendering.

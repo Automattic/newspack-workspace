@@ -40,10 +40,10 @@ class ContentLoopV2LabelsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * Turn the flag on. Only call from a test that runs in its own process.
+	 * Make v2 available, as Newspack Block Theme does.
 	 */
 	private static function enable_v2() {
-		define( 'NEWSPACK_CONTENT_LOOP_V2', true ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing
+		add_filter( 'newspack_content_loop_v2_enabled', '__return_true' );
 	}
 
 	/**
@@ -90,7 +90,7 @@ class ContentLoopV2LabelsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * The three blocks are registered, with the flag off too.
+	 * The label blocks are registered whether or not v2 is available.
 	 */
 	public function test_label_blocks_registered() {
 		$registry = WP_Block_Type_Registry::get_instance();
@@ -101,12 +101,15 @@ class ContentLoopV2LabelsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * With the flag off, the blocks print nothing.
+	 * Where v2 is not available, the blocks still render.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
-	public function test_labels_render_nothing_when_flag_off() {
+	public function test_labels_render_when_not_available() {
 		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = self::sponsor();
 		$post_id = self::factory()->post->create();
-		$this->assertSame( '', self::render_label( Content_Loop_Labels::SPONSOR_BLOCK, $post_id ) );
+		$this->assertStringContainsString( '<span class="flag">Paid Content</span>', self::render_label( Content_Loop_Labels::SPONSOR_BLOCK, $post_id ) );
 	}
 
 	/**

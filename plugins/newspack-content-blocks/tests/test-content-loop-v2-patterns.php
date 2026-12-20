@@ -8,8 +8,8 @@
 use Newspack_Content_Blocks\Content_Loop;
 
 /**
- * Content Loop v2 pattern registration. Tests that need the flag on define it,
- * so they run in their own process.
+ * Content Loop v2 pattern registration. The test site's theme is not Newspack
+ * Block Theme, so v2 is not available unless a test makes it so.
  */
 class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
@@ -30,10 +30,10 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * Turn the flag on. Only call from a test that runs in its own process.
+	 * Make v2 available, as Newspack Block Theme does.
 	 */
 	private static function enable_v2() {
-		define( 'NEWSPACK_CONTENT_LOOP_V2', true ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing
+		add_filter( 'newspack_content_loop_v2_enabled', '__return_true' );
 	}
 
 	/**
@@ -79,13 +79,20 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * With the flag off, no v2 pattern exists.
+	 * Where v2 is not available, its patterns stay registered, so a template
+	 * can still reference one, but the inserter does not offer them or their
+	 * category.
 	 */
-	public function test_no_patterns_when_flag_off() {
+	public function test_patterns_hidden_when_not_available() {
 		self::register_people_blocks();
 		Content_Loop::register_patterns();
 
-		$this->assertSame( [], self::get_v2_patterns() );
+		$patterns = self::get_v2_patterns();
+		$this->assertCount( count( Content_Loop::PATTERNS ), $patterns );
+		foreach ( $patterns as $pattern ) {
+			$this->assertFalse( $pattern['inserter'], "{$pattern['name']} is hidden from the inserter." );
+		}
+		$this->assertFalse( \WP_Block_Pattern_Categories_Registry::get_instance()->is_registered( Content_Loop::PATTERN_CATEGORY ) );
 	}
 
 	/**

@@ -574,17 +574,13 @@ class Blocks {
 	}
 
 	/**
-	 * Names of the Content Loop blocks the query engine serves: v1, and v2 while
-	 * its flag is on. They share deduplication, contextual stacks and paging.
+	 * Names of the Content Loop blocks the query engine serves: v1 and v2. They
+	 * share deduplication, contextual stacks and paging.
 	 *
 	 * @return string[]
 	 */
 	public static function get_query_block_names() {
-		$names = [ apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' ) ];
-		if ( Content_Loop::is_enabled() ) {
-			$names[] = Content_Loop::PARENT_BLOCK;
-		}
-		return $names;
+		return [ apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' ), Content_Loop::PARENT_BLOCK ];
 	}
 
 	/**

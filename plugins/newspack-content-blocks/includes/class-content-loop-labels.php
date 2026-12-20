@@ -34,8 +34,8 @@ final class Content_Loop_Labels {
 	}
 
 	/**
-	 * Register the blocks. They are registered with the flag off too, so saved
-	 * content keeps a render callback that prints nothing.
+	 * Register the blocks, on every site, so saved v2 content renders whatever
+	 * the theme.
 	 */
 	public static function register_blocks(): void {
 		$callbacks = [
@@ -126,7 +126,7 @@ final class Content_Loop_Labels {
 	 * @return int
 	 */
 	private static function get_post_id( $block ) {
-		if ( ! Content_Loop::is_enabled() || ! $block instanceof \WP_Block ) {
+		if ( ! $block instanceof \WP_Block ) {
 			return 0;
 		}
 		return (int) ( $block->context['postId'] ?? 0 );

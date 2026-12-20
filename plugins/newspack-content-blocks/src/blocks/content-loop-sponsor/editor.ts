@@ -7,9 +7,9 @@ import { registerBlockType } from '@wordpress/blocks';
  * Internal dependencies
  */
 import { metadata, settings } from '.';
-import { isContentLoopV2Enabled } from '../content-loop/is-enabled';
+import { isContentLoopV2Available } from '../content-loop/is-available';
 
 registerBlockType(
-	{ ...metadata, supports: { ...metadata.supports, ...( isContentLoopV2Enabled() ? {} : { inserter: false } ) } } as never,
+	{ ...metadata, supports: { ...metadata.supports, ...( isContentLoopV2Available() ? {} : { inserter: false } ) } } as never,
 	settings as never
 );

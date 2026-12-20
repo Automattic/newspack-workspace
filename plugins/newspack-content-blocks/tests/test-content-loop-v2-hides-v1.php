@@ -8,8 +8,8 @@
 use Newspack_Content_Blocks\Patterns;
 
 /**
- * With Content Loop v2 on, the v1 block and its patterns leave the inserter.
- * Tests that need the flag on define it, so they run in their own process.
+ * Where Content Loop v2 is available, the v1 block and its patterns leave the
+ * inserter.
  */
 class ContentLoopV2HidesV1Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
@@ -82,21 +82,19 @@ class ContentLoopV2HidesV1Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * With the flag off the v1 block is offered in the inserter.
+	 * Where v2 is not available the v1 block is offered in the inserter.
 	 */
-	public function test_v1_block_insertable_when_flag_off() {
+	public function test_v1_block_insertable_when_v2_not_available() {
 		$block_type = self::reregister_v1();
 		$this->assertNotFalse( $block_type->supports['inserter'] ?? true );
 	}
 
 	/**
-	 * With the flag on the v1 block is hidden from the inserter but still renders.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
+	 * On Newspack Block Theme the v1 block is hidden from the inserter but still
+	 * renders.
 	 */
-	public function test_v1_block_hidden_but_renders_when_flag_on() {
-		define( 'NEWSPACK_CONTENT_LOOP_V2', true ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing
+	public function test_v1_block_hidden_but_renders_on_block_theme() {
+		add_filter( 'template', [ __CLASS__, 'newspack_block_theme' ] );
 		$block_type = self::reregister_v1();
 		$this->assertFalse( $block_type->supports['inserter'] );
 		$this->assertIsCallable( $block_type->render_callback );
@@ -107,9 +105,11 @@ class ContentLoopV2HidesV1Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * With the flag off the Homepage Posts patterns are offered in the inserter.
+	 * Where the filter turns v2 off, the Homepage Posts patterns are offered in
+	 * the inserter, on Newspack Block Theme too.
 	 */
-	public function test_homepage_patterns_insertable_when_flag_off() {
+	public function test_homepage_patterns_insertable_when_v2_turned_off() {
+		add_filter( 'newspack_content_loop_v2_enabled', '__return_false' );
 		self::register_patterns();
 		$registry = WP_Block_Patterns_Registry::get_instance();
 		foreach ( self::homepage_pattern_names() as $name ) {
@@ -119,15 +119,11 @@ class ContentLoopV2HidesV1Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * With the flag on the Homepage Posts patterns stay registered, so templates
-	 * can reference them, but the inserter does not offer them. The archive
-	 * patterns are unaffected.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
+	 * On Newspack Block Theme the Homepage Posts patterns stay registered, so
+	 * templates can reference them, but the inserter does not offer them. The
+	 * archive patterns are unaffected.
 	 */
-	public function test_homepage_patterns_hidden_but_archive_patterns_untouched_when_flag_on() {
-		define( 'NEWSPACK_CONTENT_LOOP_V2', true ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing
+	public function test_homepage_patterns_hidden_but_archive_patterns_untouched_on_block_theme() {
 		self::register_patterns();
 		$registry = WP_Block_Patterns_Registry::get_instance();
 		foreach ( self::homepage_pattern_names() as $name ) {

@@ -25,17 +25,17 @@ describe( 'Content Loop v2 editor registration', () => {
 		jest.clearAllMocks();
 	} );
 
-	it( 'registers nothing but the two blocks when content_loop_v2 is false', () => {
+	it( 'keeps saved v2 blocks editable when v2 is not available', () => {
 		const { blocks, hooks } = loadEditors( false );
 
 		expect( blocks.registerBlockType ).toHaveBeenCalledTimes( 2 );
-		expect( blocks.registerBlockVariation ).not.toHaveBeenCalled();
-		expect( blocks.registerBlockStyle ).not.toHaveBeenCalled();
-		expect( hooks.addFilter ).not.toHaveBeenCalled();
-		expect( hooks.addAction ).not.toHaveBeenCalled();
+		expect( blocks.registerBlockVariation ).toHaveBeenCalled();
+		expect( hooks.addFilter.mock.calls.map( ( [ hook ] ) => hook ) ).toEqual(
+			expect.arrayContaining( [ 'blockEditor.__unstableCanInsertBlockType', 'editor.BlockListBlock' ] )
+		);
 	} );
 
-	it( 'hides the blocks from the inserter when content_loop_v2 is false', () => {
+	it( 'hides the blocks from the inserter when v2 is not available', () => {
 		const { registered } = loadEditors( false );
 
 		expect( Object.keys( registered ).sort() ).toEqual( [ 'newspack-blocks/content-loop', 'newspack-blocks/content-loop-item' ] );
@@ -43,7 +43,7 @@ describe( 'Content Loop v2 editor registration', () => {
 		expect( registered[ 'newspack-blocks/content-loop-item' ].supports.inserter ).toBe( false );
 	} );
 
-	it( 'offers the parent block in the inserter when content_loop_v2 is true', () => {
+	it( 'offers the parent block in the inserter when v2 is available', () => {
 		const { registered } = loadEditors( true );
 
 		expect( registered[ 'newspack-blocks/content-loop' ].supports.inserter ).not.toBe( false );

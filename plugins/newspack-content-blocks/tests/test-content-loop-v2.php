@@ -8,8 +8,8 @@
 use Newspack_Content_Blocks\Content_Loop;
 
 /**
- * Content Loop v2 tests. Tests that need the flag on define it, so they run in
- * their own process.
+ * Content Loop v2 tests. The test site's theme is not Newspack Block Theme, so
+ * v2 is not available unless a test makes it so.
  */
 class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
@@ -32,10 +32,10 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * Turn the flag on. Only call from a test that runs in its own process.
+	 * Make v2 available, as Newspack Block Theme does.
 	 */
 	private static function enable_v2() {
-		define( 'NEWSPACK_CONTENT_LOOP_V2', true ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing
+		add_filter( 'newspack_content_loop_v2_enabled', '__return_true' );
 	}
 
 	/**
@@ -107,18 +107,79 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * Without the constant, v2 is off.
+	 * v2 is not available on a theme other than Newspack Block Theme.
 	 */
-	public function test_is_enabled_false_without_constant() {
-		$this->assertFalse( defined( 'NEWSPACK_CONTENT_LOOP_V2' ) );
-		$this->assertFalse( Content_Loop::is_enabled() );
+	public function test_not_available_on_other_theme() {
+		$this->assertNotSame( 'newspack-block-theme', get_template() );
+		$this->assertFalse( Content_Loop::is_available() );
 	}
 
 	/**
-	 * With the flag off both blocks stay registered, so saved content keeps a render
-	 * callback, but the inserter does not offer them.
+	 * v2 is available on Newspack Block Theme and its child themes, whose template
+	 * is Newspack Block Theme, and not on another block theme or a classic theme.
+	 *
+	 * @dataProvider data_themes
+	 *
+	 * @param string $template   Active theme's template: the parent theme, or the theme itself.
+	 * @param string $stylesheet Active theme.
+	 * @param bool   $available  Whether v2 is available.
 	 */
-	public function test_blocks_registered_and_hidden_when_flag_off() {
+	public function test_availability_follows_the_parent_theme( $template, $stylesheet, $available ) {
+		add_filter(
+			'template',
+			function () use ( $template ) {
+				return $template;
+			}
+		);
+		add_filter(
+			'stylesheet',
+			function () use ( $stylesheet ) {
+				return $stylesheet;
+			}
+		);
+		$this->assertSame( $available, Content_Loop::is_available() );
+	}
+
+	/**
+	 * Themes and whether v2 is available with them.
+	 *
+	 * @return array
+	 */
+	public function data_themes() {
+		return [
+			'Newspack Block Theme'               => [ 'newspack-block-theme', 'newspack-block-theme', true ],
+			'a child of Newspack Block Theme'    => [ 'newspack-block-theme', 'publisher-child', true ],
+			'another block theme'                => [ 'twentytwentyfive', 'twentytwentyfive', false ],
+			'Newspack Theme'                     => [ 'newspack-theme', 'newspack-theme', false ],
+			'a child of Newspack Theme'          => [ 'newspack-theme', 'newspack-sacha', false ],
+			'a child named like the block theme' => [ 'twentytwentyfive', 'newspack-block-theme', false ],
+		];
+	}
+
+	/**
+	 * The filter can turn v2 off on Newspack Block Theme, or on elsewhere.
+	 */
+	public function test_filter_overrides_availability() {
+		add_filter(
+			'template',
+			function () {
+				return 'newspack-block-theme';
+			}
+		);
+		add_filter( 'newspack_content_loop_v2_enabled', '__return_false' );
+		$this->assertFalse( Content_Loop::is_available() );
+
+		remove_all_filters( 'template' );
+		remove_all_filters( 'newspack_content_loop_v2_enabled' );
+		add_filter( 'newspack_content_loop_v2_enabled', '__return_true' );
+		$this->assertTrue( Content_Loop::is_available() );
+	}
+
+	/**
+	 * Where v2 is not available both blocks stay registered, so saved content keeps
+	 * a render callback, but the inserter does not offer them.
+	 */
+	public function test_blocks_registered_and_hidden_when_not_available() {
 		$registry = WP_Block_Type_Registry::get_instance();
 		foreach ( [ Content_Loop::PARENT_BLOCK, Content_Loop::ITEM_BLOCK ] as $name ) {
 			$block_type = $registry->get_registered( $name );
@@ -142,41 +203,62 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	 * @preserveGlobalState disabled
 	 */
 	public function test_pattern_category_label() {
-		define( 'NEWSPACK_CONTENT_LOOP_V2', true ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing
+		add_filter( 'newspack_content_loop_v2_enabled', '__return_true' );
 		Content_Loop::register_patterns();
 		$category = WP_Block_Pattern_Categories_Registry::get_instance()->get_registered( Content_Loop::PATTERN_CATEGORY );
 		$this->assertSame( 'Content Loop', $category['label'] );
 	}
 
 	/**
-	 * With the flag off a saved v2 block prints nothing: no layout markup and no
-	 * post block rendered against the page itself.
+	 * Where v2 is not available, as after switching away from Newspack Block
+	 * Theme, a saved v2 block still renders its posts.
 	 */
-	public function test_blocks_render_nothing_when_flag_off() {
-		$page_id         = self::factory()->post->create(
-			[
-				'post_type'  => 'page',
-				'post_title' => 'The page title',
-			]
-		);
-		$GLOBALS['post'] = get_post( $page_id );
-		setup_postdata( $GLOBALS['post'] );
+	public function test_blocks_render_when_not_available() {
+		$post_ids = self::create_posts( 2 );
+		$markup   = self::loop_markup( '<!-- wp:group --><div class="wp-block-group"><!-- wp:post-title /--></div><!-- /wp:group -->' );
+		self::set_current_page( $markup );
 
-		$output = do_blocks( self::loop_markup( '<!-- wp:group --><div class="wp-block-group"><!-- wp:post-title /--></div><!-- /wp:group -->' ) );
+		$this->assertFalse( Content_Loop::is_available() );
+		$output = do_blocks( $markup );
 
-		$this->assertSame( '', trim( $output ) );
+		$this->assertSame( $post_ids, self::rendered_post_ids( $output ) );
+		$this->assertStringContainsString( 'Loop post 1', $output );
 		$this->assertStringNotContainsString( 'The page title', $output );
-		wp_reset_postdata();
 	}
 
 	/**
-	 * With the flag on both blocks are offered in the inserter.
+	 * Switching theme changes what the inserter offers, not what a saved v2
+	 * block renders.
+	 */
+	public function test_theme_switch_does_not_change_rendering() {
+		self::create_posts( 3 );
+		$markup = self::loop_markup();
+		self::set_current_page( $markup );
+		$without = do_blocks( $markup );
+
+		unset( $GLOBALS['newspack_blocks_post_id'] );
+		\Newspack_Content_Blocks\Blocks::reset_deduplication();
+		add_filter(
+			'template',
+			function () {
+				return 'newspack-block-theme';
+			}
+		);
+		$this->assertTrue( Content_Loop::is_available() );
+		$with = do_blocks( $markup );
+
+		$this->assertNotEmpty( self::rendered_post_ids( $without ) );
+		$this->assertSame( $without, $with );
+	}
+
+	/**
+	 * Where v2 is available both blocks are offered in the inserter.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_blocks_insertable_when_flag_on() {
-		define( 'NEWSPACK_CONTENT_LOOP_V2', true ); // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing
+	public function test_blocks_insertable_when_available() {
+		add_filter( 'newspack_content_loop_v2_enabled', '__return_true' );
 		unregister_block_type( Content_Loop::PARENT_BLOCK );
 		unregister_block_type( Content_Loop::ITEM_BLOCK );
 		Content_Loop::register_blocks();
@@ -333,20 +415,10 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * The query engine sees only v1 while the flag is off.
+	 * The query engine serves both versions, whether or not v2 is available.
 	 */
-	public function test_query_block_names_exclude_v2_when_flag_off() {
-		$this->assertSame( [ 'newspack-blocks/homepage-articles' ], \Newspack_Content_Blocks\Blocks::get_query_block_names() );
-	}
-
-	/**
-	 * The query engine sees both versions with the flag on.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
-	 */
-	public function test_query_block_names_include_v2_when_flag_on() {
-		self::enable_v2();
+	public function test_query_block_names_include_v2() {
+		$this->assertFalse( Content_Loop::is_available() );
 		$this->assertSame( [ 'newspack-blocks/homepage-articles', Content_Loop::PARENT_BLOCK ], \Newspack_Content_Blocks\Blocks::get_query_block_names() );
 	}
 
@@ -417,9 +489,9 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * With the flag off, a saved v2 Static block claims no posts.
+	 * Where v2 is not available, a saved v2 Static block still claims its picks.
 	 */
-	public function test_specific_posts_of_v2_block_ignored_when_flag_off() {
+	public function test_specific_posts_of_v2_block_claimed_when_not_available() {
 		$post_ids = self::create_posts( 4 );
 		$markup   = '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":3} /-->'
 			. self::loop_markup(
@@ -431,7 +503,7 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			);
 		self::set_current_page( $markup );
 
-		$this->assertSame( array_slice( $post_ids, 0, 3 ), self::rendered_post_ids( do_blocks( $markup ) ) );
+		$this->assertSame( [ $post_ids[1], $post_ids[2], $post_ids[3], $post_ids[0] ], self::rendered_post_ids( do_blocks( $markup ) ) );
 	}
 
 	/**

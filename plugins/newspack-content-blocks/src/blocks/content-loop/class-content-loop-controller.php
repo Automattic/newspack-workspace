@@ -37,12 +37,10 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 	}
 
 	/**
-	 * Register the route, while v2 is on.
+	 * Register the route.
 	 */
 	public static function register_route(): void {
-		if ( Content_Loop::is_enabled() ) {
-			( new self() )->register_routes();
-		}
+		( new self() )->register_routes();
 	}
 
 	/**
