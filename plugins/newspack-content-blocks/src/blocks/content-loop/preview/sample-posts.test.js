@@ -1,0 +1,129 @@
+/**
+ * Internal dependencies
+ */
+import { getSamplePosts, getSampleRecord, isSamplePostId, sampleRecordsMiddleware } from './sample-posts';
+import { SAMPLE_AUTHORS, SAMPLE_STORIES } from './stories';
+
+jest.mock( '@wordpress/i18n', () => ( { __: text => text } ) );
+
+const NOW = Date.UTC( 2026, 11, 20, 12 );
+
+describe( 'Content Loop sample posts', () => {
+	beforeEach( () => {
+		window.newspack_content_blocks_data = { assets_path: 'https://example.test/wp-content/plugins/newspack-content-blocks/src/assets' };
+	} );
+
+	afterEach( () => {
+		delete window.newspack_content_blocks_data;
+	} );
+
+	it( 'gives as many posts as the loop shows, with IDs no real post can have', () => {
+		const posts = getSamplePosts( 4, 0, NOW );
+		expect( posts ).toHaveLength( 4 );
+		posts.forEach( post => {
+			expect( post.id ).toBeLessThan( 0 );
+			expect( post.type ).toBe( 'post' );
+			expect( post.post.id ).toBe( post.id );
+			expect( isSamplePostId( post.id ) ).toBe( true );
+		} );
+		expect( isSamplePostId( 12 ) ).toBe( false );
+	} );
+
+	it( 'starts at the offset and wraps around the stories', () => {
+		const ids = getSamplePosts( 3, SAMPLE_STORIES.length - 1, NOW ).map( post => post.id );
+		expect( ids ).toEqual( [ -1000 - SAMPLE_STORIES.length, -1001, -1002 ] );
+	} );
+
+	it( 'fills every field the item blocks read', () => {
+		const [ { post } ] = getSamplePosts( 1, 0, NOW );
+		expect( post.title.rendered ).toBe( SAMPLE_STORIES[ 0 ].title );
+		expect( post.excerpt.rendered ).toContain( SAMPLE_STORIES[ 0 ].excerpt );
+		expect( post.link ).toMatch( /^https:\/\/yourgroovydomain\.com\// );
+		expect( post.date ).toMatch( /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/ );
+		expect( post.featured_media ).toBeLessThan( 0 );
+		expect( post.author ).toBeLessThan( 0 );
+		expect( post.newspack_category_info ).toBe( SAMPLE_STORIES[ 0 ].category );
+		expect( post.newspack_tag_labels ).toEqual( [ { flag: 'Analysis' } ] );
+		expect( post.newspack_post_sponsors ).toBe( false );
+		expect( post.newspack_sponsor_byline ).toBeNull();
+	} );
+
+	it( 'dates the stories newest first', () => {
+		const dates = getSamplePosts( SAMPLE_STORIES.length, 0, NOW ).map( post => post.post.date_gmt );
+		expect( [ ...dates ].sort().reverse() ).toEqual( dates );
+	} );
+
+	it( 'includes a sponsored story whose sponsor replaces its author', () => {
+		const sponsored = getSamplePosts( SAMPLE_STORIES.length, 0, NOW ).find( post => post.post.newspack_post_sponsors );
+		expect( sponsored.post.newspack_post_sponsors ).toEqual( [ { flag: 'Sponsored' } ] );
+		expect( sponsored.post.newspack_sponsor_byline ).toEqual( {
+			show_authors: false,
+			sponsors: [ { name: 'Dunmore Tire and Brake', url: '', byline: 'Sponsored by', logo: null } ],
+		} );
+	} );
+
+	it( 'answers the REST paths core-data requests for a sample post, its image and its author', () => {
+		const [ { post } ] = getSamplePosts( 1, 0, NOW );
+		expect( getSampleRecord( `/wp/v2/posts/${ post.id }?context=edit`, NOW ) ).toEqual( post );
+
+		const media = getSampleRecord( `/wp/v2/media/${ post.featured_media }?context=view` );
+		expect( media.source_url ).toBe(
+			'https://example.test/wp-content/plugins/newspack-content-blocks/src/assets/content-loop-previews/culvert.webp'
+		);
+		expect( media.alt_text ).toBe( SAMPLE_STORIES[ 0 ].alt );
+
+		const user = getSampleRecord( `/wp/v2/users/${ post.author }` );
+		expect( user.name ).toBe( SAMPLE_STORIES[ 0 ].author.name );
+		expect( user.avatar_urls[ 96 ] ).toMatch( /content-loop-previews\/avatar-marcus-reilly\.svg$/ );
+	} );
+
+	it( 'leaves every other path alone', () => {
+		expect( getSampleRecord( '/wp/v2/posts/12?context=edit' ) ).toBeUndefined();
+		expect( getSampleRecord( '/wp/v2/posts?per_page=3' ) ).toBeUndefined();
+		expect( getSampleRecord( '/wp/v2/posts/-1' ) ).toBeUndefined();
+		expect( getSampleRecord( `/wp/v2/posts/${ -1001 - SAMPLE_STORIES.length }` ) ).toBeUndefined();
+		expect( getSampleRecord( `/wp/v2/users/${ -3001 - SAMPLE_AUTHORS.length }` ) ).toBeUndefined();
+		expect( getSampleRecord( '/wp/v2/pages/-1001' ) ).toBeUndefined();
+		expect( getSampleRecord( '/newspack-blocks/v1/newspack-blocks-posts?postsToShow=3' ) ).toBeUndefined();
+	} );
+} );
+
+describe( 'Content Loop sample records middleware', () => {
+	it( 'passes requests for real content to the next middleware', async () => {
+		const next = jest.fn( () => Promise.resolve( 'real' ) );
+		const options = { path: '/wp/v2/posts/12?context=edit' };
+		await expect( sampleRecordsMiddleware( options, next ) ).resolves.toBe( 'real' );
+		expect( next ).toHaveBeenCalledWith( options );
+	} );
+
+	it( 'answers a sample record without a request', async () => {
+		const next = jest.fn();
+		const record = await sampleRecordsMiddleware( { path: '/wp/v2/posts/-1001?context=edit' }, next );
+		expect( record.id ).toBe( -1001 );
+		expect( next ).not.toHaveBeenCalled();
+	} );
+
+	it( 'answers a permission check with a response that allows reading only', async () => {
+		window.Response = class {
+			constructor( body, init ) {
+				this.body = body;
+				this.status = init.status;
+				this.headers = { get: name => init.headers[ name ] };
+			}
+		};
+		const next = jest.fn();
+		const response = await sampleRecordsMiddleware( { path: '/wp/v2/posts/-1001', method: 'OPTIONS', parse: false }, next );
+		expect( response.status ).toBe( 200 );
+		expect( response.headers.get( 'Allow' ) ).toBe( 'GET' );
+		expect( next ).not.toHaveBeenCalled();
+		delete window.Response;
+	} );
+
+	it( 'refuses to change a sample record', async () => {
+		const next = jest.fn();
+		await expect( sampleRecordsMiddleware( { path: '/wp/v2/posts/-1001', method: 'POST', data: {} }, next ) ).rejects.toEqual(
+			expect.objectContaining( { code: 'rest_forbidden' } )
+		);
+		expect( next ).not.toHaveBeenCalled();
+	} );
+} );
