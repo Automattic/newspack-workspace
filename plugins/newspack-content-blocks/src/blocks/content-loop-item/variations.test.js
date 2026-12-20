@@ -123,7 +123,7 @@ describe( 'Content Loop v2 item variations', () => {
 				if ( name === 'newspack/byline' ) {
 					bylines++;
 					expect( parent[ 1 ].layout ).toMatchObject( { type: 'flex', orientation: 'vertical' } );
-					expect( parent[ 1 ].style.spacing.blockGap ).toBe( 'var(--wp--custom--spacing--10)' );
+					expect( parent[ 1 ].style.spacing.blockGap ).toBe( '0.25rem' );
 					expect( grandparent[ 2 ][ 0 ] ).toEqual( [ 'newspack/avatar' ] );
 				}
 				if ( inner ) {

@@ -317,11 +317,46 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 				}
 				++$bylines;
 				$this->assertSame( 'vertical', $stack['attrs']['layout']['orientation'] ?? null, $pattern['name'] );
-				$this->assertSame( 'var(--wp--custom--spacing--10)', $stack['attrs']['style']['spacing']['blockGap'] ?? null, $pattern['name'] );
+				$this->assertSame( '0.25rem', $stack['attrs']['style']['spacing']['blockGap'] ?? null, $pattern['name'] );
 				$this->assertSame( 'newspack/avatar', $row['innerBlocks'][0]['blockName'] ?? null, $pattern['name'] );
 			}
 		}
 		$this->assertGreaterThan( 0, $bylines );
+	}
+
+	/**
+	 * The byline stack's gap survives WordPress's block gap sanitising, so it
+	 * is printed on any theme that supports block gap.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_pattern_byline_stack_gap_is_printed_by_the_layout_support() {
+		self::enable_v2();
+		self::register_people_blocks();
+		add_filter(
+			'wp_theme_json_data_theme',
+			function ( $theme_json ) {
+				return $theme_json->update_with( [ 'version' => \WP_Theme_JSON::LATEST_SCHEMA, 'settings' => [ 'spacing' => [ 'blockGap' => true ] ] ] );
+			}
+		);
+		Content_Loop::register_patterns();
+
+		$stacks = 0;
+		foreach ( self::get_v2_patterns() as $pattern ) {
+			foreach ( self::with_ancestors( parse_blocks( $pattern['content'] ) ) as [ $block, $stack ] ) {
+				if ( 'newspack/byline' !== $block['blockName'] ) {
+					continue;
+				}
+				++$stacks;
+				$html = do_blocks( serialize_block( $stack ) );
+				preg_match( '/wp-container-core-group-is-layout-[a-z0-9]+/', $html, $matches );
+				$this->assertNotEmpty( $matches, $pattern['name'] );
+				$css = wp_style_engine_get_stylesheet_from_context( 'block-supports', [ 'prettify' => false ] );
+				$this->assertMatchesRegularExpression( '/\.' . preg_quote( $matches[0], '/' ) . '\{[^}]*gap:0\.25rem/', $css, $pattern['name'] );
+			}
+		}
+		$this->assertGreaterThan( 0, $stacks );
 	}
 
 	/**

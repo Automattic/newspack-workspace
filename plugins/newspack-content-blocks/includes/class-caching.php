@@ -363,7 +363,8 @@ class Caching {
 	 * are in the sidebar, below-content, or (if within content) fetching specific posts. We want an article block in
 	 * the e.g. sidebar to be served from cache across all posts.
 	 *
-	 * The tradeoff is that occasionally the current post may show up in an article block on a post.
+	 * The tradeoff is that occasionally the current post may show up in an article block on a post. This applies to
+	 * deduplicating blocks cached through the legacy path; where v2 is available, the signature key includes the queried post.
 	 * Archives should all use a global cache group, because there is nothing that would need de-duplication.
 	 * Feeds have their own cache group because some blocks have (e.g. content loop) have different markup in feeds vs. site frontend.
 	 *

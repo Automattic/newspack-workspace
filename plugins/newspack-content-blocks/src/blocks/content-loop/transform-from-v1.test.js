@@ -157,7 +157,7 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 			const [ stack ] = find( result, 'core/group' ).filter( ( [ , , inner ] ) => inner.some( ( [ name ] ) => name === 'newspack/byline' ) );
 
 			expect( stack[ 1 ].layout ).toMatchObject( { type: 'flex', orientation: 'vertical' } );
-			expect( stack[ 1 ].style.spacing.blockGap ).toBe( 'var(--wp--custom--spacing--10)' );
+			expect( stack[ 1 ].style.spacing.blockGap ).toBe( '0.25rem' );
 			expect( stack[ 2 ].map( ( [ name ] ) => name ) ).toEqual( [
 				'newspack-blocks/content-loop-sponsor-byline',
 				'newspack/byline',

@@ -42,10 +42,12 @@ export const IMAGE_SPACING = { margin: { bottom: 'var:preset|spacing|30' } };
 export const MEDIA_COLUMN_GAP = 'var:preset|spacing|30';
 
 /**
- * Space between the author and the date under it. v1 uses the theme's custom
- * spacing step, which has no preset.
+ * Space between the author and the date under it. This equals v1's custom
+ * spacing step, which has no preset. It stays a literal length because the
+ * custom property exists only in Newspack Block Theme, and WordPress drops a
+ * block gap that is a var() with a fallback.
  */
-export const BYLINE_STACK_GAP = 'var(--wp--custom--spacing--10)';
+export const BYLINE_STACK_GAP = '0.25rem';
 
 /**
  * The byline as v1 prints it: the author over the date, with the avatar beside
