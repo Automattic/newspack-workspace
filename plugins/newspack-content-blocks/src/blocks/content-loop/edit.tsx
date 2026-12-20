@@ -84,7 +84,6 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 		[ latestPosts ]
 	);
 
-	const blockProps = useBlockProps();
 	const innerBlocksProps = useInnerBlocksProps( { 'data-posts': '' } );
 	const hasLayout = useSelect( ( select: any ) => hasItemLayout( select( blockEditorStore ).getBlocks( clientId ) ), [ clientId ] );
 
@@ -114,6 +113,7 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 		pagination = infiniteScroll ? 'infinite-scroll' : 'load-more';
 	}
 	const showsMoreButton = moreButton && ! specificMode && ! isPagedByTemplate && ! isBlogPrivate();
+	const blockProps = useBlockProps( { className: hasLayout && showsMoreButton ? 'has-more-button' : undefined } );
 
 	return (
 		<>
