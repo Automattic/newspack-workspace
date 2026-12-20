@@ -56,7 +56,7 @@ describe( 'Content Loop sample posts', () => {
 		expect( sponsored.post.newspack_post_sponsors ).toEqual( [ { flag: 'Sponsored' } ] );
 		expect( sponsored.post.newspack_sponsor_byline ).toEqual( {
 			show_authors: false,
-			sponsors: [ { name: 'Dunmore Tire and Brake', url: '', byline: 'Sponsored by', logo: null } ],
+			sponsors: [ { name: 'Pellmont Tire and Brake', url: '', byline: 'Sponsored by', logo: null } ],
 		} );
 	} );
 

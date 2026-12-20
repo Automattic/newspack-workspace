@@ -55,10 +55,10 @@ export const SAMPLE_STORIES: SampleStory[] = [
 		hoursAgo: 5,
 	},
 	{
-		title: "The Marlowe's Tuesday films are the city's best cheap night",
+		title: "The Orvanne's Tuesday films are the city's best cheap night",
 		excerpt:
 			'For less than the price of a weekend show, the 1927 movie palace puts a film on its big screen every Tuesday, and the room fills with regulars.',
-		slug: 'marlowe-tuesdays',
+		slug: 'orvanne-tuesdays',
 		image: 'cinema',
 		alt: 'Rows of red velvet cinema seats with wooden armrests stand empty.',
 		category: 'Arts',
@@ -68,8 +68,8 @@ export const SAMPLE_STORIES: SampleStory[] = [
 	{
 		title: 'How a valve shop became the room bands route around',
 		excerpt:
-			"The Foundry's booker works the gap between bigger cities, selling touring acts a 600-capacity machine shop with a crane still bolted to the ceiling.",
-		slug: 'foundry-booking',
+			"The Valvery's booker works the gap between bigger cities, selling touring acts a 600-capacity machine shop with a crane still bolted to the ceiling.",
+		slug: 'valvery-booking',
 		image: 'stage',
 		alt: 'A single microphone stands lit on a dark, empty stage.',
 		category: 'Music',
@@ -79,14 +79,14 @@ export const SAMPLE_STORIES: SampleStory[] = [
 	{
 		title: 'Get the car ready for a winter of snow on the interstate',
 		excerpt:
-			'The busiest week of the year at Dunmore Tire and Brake is the one after a big snow. Here is what to check now: tread, tire pressure, the battery, the wipers and the brakes.',
+			'The busiest week of the year at Pellmont Tire and Brake is the one after a big snow. Here is what to check now: tread, tire pressure, the battery, the wipers and the brakes.',
 		slug: 'winter-car-checklist',
 		image: 'snow',
 		alt: 'A city street with parked cars dusted in snow runs between frosted trees.',
 		category: 'Sponsored',
 		author: ERIN,
 		hoursAgo: 20,
-		sponsor: 'Dunmore Tire and Brake',
+		sponsor: 'Pellmont Tire and Brake',
 	},
 	{
 		title: "Interpreters carry the county court's other languages",
@@ -112,10 +112,10 @@ export const SAMPLE_STORIES: SampleStory[] = [
 		hoursAgo: 31,
 	},
 	{
-		title: 'Otters sign hometown left-hander Cody Merrick',
+		title: 'Ridgecats sign hometown lefty Jory Pellwick',
 		excerpt:
 			'The 23-year-old pitched at the local high school before four years of college ball downstate, and joins the bullpen as the staff’s only left-handed arm.',
-		slug: 'otters-sign-merrick',
+		slug: 'ridgecats-sign-pellwick',
 		image: 'baseball',
 		alt: 'A scuffed baseball rests on a dark surface.',
 		category: 'Sports',
