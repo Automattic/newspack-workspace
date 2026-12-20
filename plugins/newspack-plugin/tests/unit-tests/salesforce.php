@@ -154,7 +154,7 @@ class Newspack_Test_Salesforce extends WP_UnitTestCase {
 		$this->connect_salesforce();
 		delete_option( 'newspack_salesforce_webhook_id' );
 
-		// is_platform_wc() defaults to true, so this creates the sync webhook.
+		// Salesforce is connected and is_platform_wc() defaults to true, so this creates the sync webhook.
 		Salesforce::platform_check();
 
 		$webhook_id = (int) get_option( 'newspack_salesforce_webhook_id' );
