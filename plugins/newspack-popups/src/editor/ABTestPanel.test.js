@@ -354,6 +354,19 @@ describe( 'version A', () => {
 		await screen.findByText( 'Spring drive (B)' );
 		expect( screen.queryByRole( 'button', { name: 'Create Version B' } ) ).toBeNull();
 	} );
+
+	it.each( [
+		[ 'tells someone who cannot open the results where they are while the test runs', 'publish', true ],
+		[ 'keeps that note off while B is a draft, since the test has no results yet', 'draft', false ],
+	] )( '%s', async ( _, bStatus, shown ) => {
+		Object.assign( window.newspack_popups_data.ab_testing, { can_view_results: false, results_url: '' } );
+		mockEditor.status = 'publish';
+		apiFetch.mockResolvedValue( [ versionA(), versionB( { status: bStatus } ) ] );
+		inTest( 'a', { postId: 1 } );
+		await screen.findByText( 'Spring drive (B)' );
+
+		expect( !! screen.queryByText( 'Ask an administrator to see this test’s results or end it.' ) ).toBe( shown );
+	} );
 } );
 
 describe( 'version B', () => {
