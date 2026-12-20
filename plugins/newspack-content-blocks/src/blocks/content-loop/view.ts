@@ -58,12 +58,42 @@ export const setUpLoadMore = ( blockEl: HTMLElement ): void => {
 	window.newspackBlocksIsFetching = window.newspackBlocksIsFetching || false;
 	window.newspackBlocksFetchQueue = window.newspackBlocksFetchQueue || [];
 
+	const status = blockEl.querySelector< HTMLElement >( ':scope > .wp-block-newspack-blocks-content-loop-load-more > .status' );
+	const say = ( key: string, count = 0 ) => {
+		if ( ! status ) {
+			return;
+		}
+		const text =
+			key === 'loaded'
+				? ( count === 1 ? status.dataset.loadedOne : status.dataset.loadedMany?.replace( '%d', String( count ) ) ) ?? ''
+				: status.dataset[ key ] ?? '';
+		status.textContent = text;
+	};
+
 	let isPending = false;
 	let isEnd = false;
+	let isKeyboard = false;
+
+	const focusFirstNewItem = ( newItems: Element[] ) => {
+		const first = newItems[ 0 ];
+		const target =
+			first?.querySelector< HTMLElement >( 'h1 a, h2 a, h3 a, h4 a, h5 a, h6 a' ) ?? first?.querySelector< HTMLElement >( 'a[href]' );
+		if ( target ) {
+			target.focus();
+			return;
+		}
+		const container = itemsEl.closest< HTMLElement >( '[data-posts]' );
+		if ( container ) {
+			container.setAttribute( 'tabindex', '-1' );
+			container.focus();
+		}
+	};
 
 	const finish = () => {
 		window.newspackBlocksIsFetching = false;
 		blockEl.classList.remove( 'is-loading' );
+		button.removeAttribute( 'aria-busy' );
+		isKeyboard = false;
 		isPending = false;
 		window.newspackBlocksFetchQueue?.shift()?.();
 	};
@@ -80,6 +110,8 @@ export const setUpLoadMore = ( blockEl: HTMLElement ): void => {
 		window.newspackBlocksIsFetching = true;
 		blockEl.classList.remove( 'is-error' );
 		blockEl.classList.add( 'is-loading' );
+		button.setAttribute( 'aria-busy', 'true' );
+		say( 'loading' );
 
 		const url = button.getAttribute( 'data-next' ) + '&' + getLoadMoreParams( blockEl );
 		fetchWithRetry( url, FETCH_RETRIES )
@@ -89,16 +121,38 @@ export const setUpLoadMore = ( blockEl: HTMLElement ): void => {
 				}
 				const template = document.createElement( 'template' );
 				template.innerHTML = data.items.map( item => item.html ).join( '' );
+				const newItems = Array.from( template.content.children );
 				itemsEl.append( template.content );
 				if ( data.next ) {
 					button.setAttribute( 'data-next', data.next );
 				}
 				if ( ! data.items.length || ! data.next ) {
 					isEnd = true;
+				}
+				const hadFocus = button.contains( button.ownerDocument.activeElement );
+				if ( isKeyboard || ( isEnd && hadFocus ) ) {
+					focusFirstNewItem( newItems );
+				}
+				if ( isEnd ) {
 					blockEl.classList.remove( 'has-more-button' );
 				}
+				if ( newItems.length ) {
+					say( 'loaded', newItems.length );
+				}
+				if ( isEnd ) {
+					const loaded = status?.textContent ?? '';
+					say( 'end' );
+					if ( newItems.length && status ) {
+						status.textContent = loaded + '. ' + status.textContent;
+					}
+				}
 			} )
-			.catch( () => blockEl.classList.add( 'is-error' ) )
+			.catch( () => {
+				blockEl.classList.add( 'is-error' );
+				if ( status ) {
+					status.textContent = '';
+				}
+			} )
 			.finally( finish );
 	};
 
@@ -109,7 +163,10 @@ export const setUpLoadMore = ( blockEl: HTMLElement ): void => {
 		}
 	};
 
-	button.addEventListener( 'click', maybeLoad );
+	button.addEventListener( 'click', event => {
+		isKeyboard = event.detail === 0;
+		maybeLoad();
+	} );
 
 	if ( button.hasAttribute( 'data-infinite-scroll' ) && 'IntersectionObserver' in window ) {
 		new IntersectionObserver( entries => entries.forEach( entry => entry.isIntersecting && maybeLoad() ), { threshold: 1 } ).observe( button );

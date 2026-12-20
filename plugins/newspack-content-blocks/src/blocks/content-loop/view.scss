@@ -7,12 +7,18 @@
 }
 
 .wp-block-newspack-blocks-content-loop {
-	> .wp-block-newspack-blocks-content-loop-load-more {
-		display: none;
-	}
+	&:not(.has-more-button) > .wp-block-newspack-blocks-content-loop-load-more {
+		clip-path: inset(50%);
+		height: 1px;
+		margin: 0;
+		overflow: hidden;
+		position: absolute;
+		width: 1px;
 
-	&.has-more-button > .wp-block-newspack-blocks-content-loop-load-more {
-		display: block;
+		.wp-block-buttons,
+		.error {
+			display: none;
+		}
 	}
 
 	.wp-block-newspack-blocks-content-loop-load-more {
@@ -24,6 +30,15 @@
 		.error {
 			display: none;
 		}
+
+		.status {
+			clip-path: inset(50%);
+			height: 1px;
+			margin: 0;
+			overflow: hidden;
+			position: absolute;
+			width: 1px;
+		}
 	}
 
 	&.is-loading .wp-block-newspack-blocks-content-loop-load-more {
@@ -32,7 +47,7 @@
 		}
 
 		.label {
-			visibility: hidden;
+			opacity: 0;
 		}
 
 		.loading {

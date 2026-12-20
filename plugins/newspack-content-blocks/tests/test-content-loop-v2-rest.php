@@ -175,7 +175,8 @@ class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$html = do_blocks( get_post( $page_id )->post_content );
 
 		$this->assertMatchesRegularExpression( '#</article></div></div><div class="wp-block-newspack-blocks-content-loop-load-more[^"]*"><div class="wp-block-buttons is-content-justification-center#', $html );
-		$this->assertMatchesRegularExpression( '#<div [^>]*class="wp-block-button [^"]*wp-block-button__width-100[^"]*"><button [^>]+><span class="label">More stories</span><span class="loading"></span></button></div></div><p class="error">#', $html );
+		$this->assertMatchesRegularExpression( '#<div [^>]*class="wp-block-button [^"]*wp-block-button__width-100[^"]*"><button [^>]+><span class="label">More stories</span><span class="loading"></span></button></div></div><p class="error" role="alert">#', $html );
+		$this->assertMatchesRegularExpression( '#<p class="status" role="status" aria-live="polite" data-loading="Loading more posts" data-loaded-one="1 more post loaded" data-loaded-many="%d more posts loaded" data-end="No more posts"></p></div>#', $html );
 		$processor = new WP_HTML_Tag_Processor( $html );
 		$processor->next_tag( 'button' );
 		$this->assertSame( 'button', $processor->get_attribute( 'type' ) );
