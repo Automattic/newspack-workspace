@@ -60,6 +60,9 @@ final class Content_Loop_Sponsor_Byline {
 	 * @return array[]
 	 */
 	private static function look_up_sponsors( int $post_id ): array {
+		if ( ! Blocks::post_may_have_sponsors( $post_id ) ) {
+			return [];
+		}
 		$scope_override = get_post_meta( $post_id, 'newspack_sponsor_sponsorship_scope', true );
 		if ( 'underwritten' === $scope_override ) {
 			return [];
