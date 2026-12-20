@@ -53,7 +53,7 @@ export const QUERY_ATTRIBUTES = [
 ] as const;
 
 const TITLE_FONT_SIZES: Record< number, string > = {
-	1: 'small',
+	1: 'x-small',
 	2: 'small',
 	3: 'medium',
 	4: 'large',
@@ -63,6 +63,17 @@ const TITLE_FONT_SIZES: Record< number, string > = {
 	8: 'xxxx-large',
 	9: 'xxxxx-large',
 	10: 'xxxxxx-large',
+};
+
+const TEXT_FONT_SIZES: Record< number, string > = {
+	1: 'x-small',
+	2: 'small',
+	3: 'small',
+	4: 'small',
+	7: 'large',
+	8: 'large',
+	9: 'x-large',
+	10: 'x-large',
 };
 
 const ASPECT_RATIOS: Record< string, string > = {
@@ -124,7 +135,7 @@ const getTextBlocks = ( attributes: V1Attributes, overImage: boolean ): ItemTemp
 	const onImage = ( entryAttributes: Attributes ): Attributes => ( inherits ? withStyle( entryAttributes, INHERIT_LINK_COLOR ) : entryAttributes );
 	const typeScale = attributes.typeScale ?? 4;
 	const showFullContent = Boolean( attributes.showFullContent );
-	const textSize = typeScale <= 4 ? { fontSize: 'small' } : {};
+	const textSize = TEXT_FONT_SIZES[ typeScale ] ? { fontSize: TEXT_FONT_SIZES[ typeScale ] } : {};
 
 	const blocks: ItemTemplate = [ [ 'newspack-blocks/content-loop-sponsor', align( {} ) ] ];
 	if ( attributes.showCategory ) {

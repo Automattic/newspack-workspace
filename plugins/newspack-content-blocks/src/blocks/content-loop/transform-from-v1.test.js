@@ -258,17 +258,23 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 		expect( getItem( convert() )[ 1 ] ).not.toHaveProperty( 'layout' );
 	} );
 
-	it( 'sets the excerpt in small text up to the default type scale', () => {
-		expect( find( convert( { typeScale: 4 } ), 'core/post-excerpt' )[ 0 ][ 1 ].fontSize ).toBe( 'small' );
-		expect( find( convert( { typeScale: 5 } ), 'core/post-excerpt' )[ 0 ][ 1 ] ).not.toHaveProperty( 'fontSize' );
-	} );
+	it.each( [
+		[ 1, 'x-small', 'x-small' ],
+		[ 2, 'small', 'small' ],
+		[ 3, 'medium', 'small' ],
+		[ 4, 'large', 'small' ],
+		[ 5, 'x-large', undefined ],
+		[ 6, 'xx-large', undefined ],
+		[ 7, 'xxx-large', 'large' ],
+		[ 8, 'xxxx-large', 'large' ],
+		[ 9, 'xxxxx-large', 'x-large' ],
+		[ 10, 'xxxxxx-large', 'x-large' ],
+	] )( 'sizes type scale %i as v1 does: title %s, excerpt and read more %s', ( typeScale, title, text ) => {
+		const result = convert( { typeScale, showReadMore: true } );
 
-	it( 'sizes the title by type scale', () => {
-		const size = typeScale => find( convert( { typeScale } ), 'core/post-title' )[ 0 ][ 1 ].fontSize;
-
-		expect( size( 1 ) ).toBe( 'small' );
-		expect( size( 4 ) ).toBe( 'large' );
-		expect( size( 10 ) ).toBe( 'xxxxxx-large' );
+		expect( find( result, 'core/post-title' )[ 0 ][ 1 ].fontSize ).toBe( title );
+		expect( find( result, 'core/post-excerpt' )[ 0 ][ 1 ].fontSize ).toBe( text );
+		expect( find( result, 'core/read-more' )[ 0 ][ 1 ].fontSize ).toBe( text );
 	} );
 
 	it( 'turns the section header into a heading and the titles into level 3', () => {
