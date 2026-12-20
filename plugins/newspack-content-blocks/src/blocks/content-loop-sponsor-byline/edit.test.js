@@ -42,7 +42,7 @@ describe( 'Sponsor Byline in the editor', () => {
 	} );
 
 	it( 'takes no room on a post without sponsors until selected', () => {
-		expect( renderFor( { newspack_sponsor_byline: null } ).style.display ).toBe( 'none' );
+		expect( renderFor( { newspack_sponsor_byline: null } ) ).toBeNull();
 		expect( renderFor( { newspack_sponsor_byline: null }, true ).textContent ).toBe( "This post isn't sponsored." );
 	} );
 

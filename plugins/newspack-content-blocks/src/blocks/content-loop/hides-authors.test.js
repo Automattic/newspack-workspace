@@ -8,7 +8,7 @@ import { render } from '@testing-library/react';
  */
 import { HidesAuthorsContext, withHiddenAuthors } from './hides-authors';
 
-const BlockListBlock = ( { name, wrapperProps } ) => <div data-name={ name } style={ wrapperProps?.style } />;
+const BlockListBlock = ( { name } ) => <div data-name={ name } />;
 const Filtered = withHiddenAuthors( BlockListBlock );
 
 const renderBlock = ( props, hidesAuthors ) =>
@@ -19,14 +19,14 @@ const renderBlock = ( props, hidesAuthors ) =>
 	).container.firstChild;
 
 describe( 'Byline and Avatar in a sponsored item', () => {
-	it( 'hides the Byline and Avatar where the sponsor replaces the author', () => {
-		expect( renderBlock( { name: 'newspack/byline' }, true ).style.display ).toBe( 'none' );
-		expect( renderBlock( { name: 'newspack/avatar', wrapperProps: { style: { color: 'red' } } }, true ).style.display ).toBe( 'none' );
+	it( 'leaves the Byline and Avatar out where the sponsor replaces the author', () => {
+		expect( renderBlock( { name: 'newspack/byline' }, true ) ).toBeNull();
+		expect( renderBlock( { name: 'newspack/avatar' }, true ) ).toBeNull();
 	} );
 
 	it( 'leaves other blocks, other posts and a selected block alone', () => {
-		expect( renderBlock( { name: 'core/post-title' }, true ).style.display ).toBe( '' );
-		expect( renderBlock( { name: 'newspack/byline' }, false ).style.display ).toBe( '' );
-		expect( renderBlock( { name: 'newspack/byline', isSelected: true }, true ).style.display ).toBe( '' );
+		expect( renderBlock( { name: 'core/post-title' }, true ).dataset.name ).toBe( 'core/post-title' );
+		expect( renderBlock( { name: 'newspack/byline' }, false ).dataset.name ).toBe( 'newspack/byline' );
+		expect( renderBlock( { name: 'newspack/byline', isSelected: true }, true ).dataset.name ).toBe( 'newspack/byline' );
 	} );
 } );
