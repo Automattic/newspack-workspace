@@ -3,8 +3,6 @@
  */
 import { __ } from '@wordpress/i18n';
 import { useBlockProps } from '@wordpress/block-editor';
-import { RawHTML } from '@wordpress/element';
-import { decodeEntities } from '@wordpress/html-entities';
 
 /**
  * Internal dependencies
@@ -27,11 +25,7 @@ const Edit = ( { context: { postId }, isSelected }: EditProps ) => {
 	}
 	const category = getCategoryLabel( post );
 	if ( category ) {
-		return (
-			<div { ...blockProps }>
-				<RawHTML>{ decodeEntities( category ) }</RawHTML>
-			</div>
-		);
+		return <div { ...blockProps } dangerouslySetInnerHTML={ { __html: category } } />;
 	}
 	return <EmptyLabel blockProps={ blockProps } isSelected={ isSelected } note={ __( 'This post has no category.', 'newspack-content-blocks' ) } />;
 };
