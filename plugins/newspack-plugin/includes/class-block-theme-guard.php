@@ -34,10 +34,13 @@ class Block_Theme_Guard {
 		add_filter( 'pre_update_option_template', [ __CLASS__, 'guard_template' ], 10, 2 );
 		add_filter( 'pre_update_option_stylesheet', [ __CLASS__, 'guard_stylesheet' ], 10, 2 );
 		add_filter( 'pre_update_option_current_theme', [ __CLASS__, 'hold_back_while_refusing' ], 10, 2 );
+		add_filter( 'pre_update_option_template_root', [ __CLASS__, 'hold_back_while_refusing' ], 10, 2 );
+		add_filter( 'pre_update_option_stylesheet_root', [ __CLASS__, 'hold_back_while_refusing' ], 10, 2 );
 		add_filter( 'pre_update_option_theme_switched', [ __CLASS__, 'hold_back_while_refusing' ], 10, 2 );
 		add_action( 'switch_theme', [ __CLASS__, 'finish_refusal' ] );
 		add_filter( 'wp_prepare_themes_for_js', [ __CLASS__, 'hide_classic_themes' ] );
 		add_action( 'load-themes.php', [ __CLASS__, 'refuse_activation_request' ] );
+		add_action( 'load-customize.php', [ __CLASS__, 'refuse_customize_request' ] );
 		add_action( 'admin_notices', [ __CLASS__, 'render_notice' ] );
 	}
 
@@ -105,6 +108,7 @@ class Block_Theme_Guard {
 		if ( self::BLOCK_THEME_SLUG === $old_value && self::is_switch_refused( $value ) ) {
 			return self::refuse( $old_value );
 		}
+		self::$refusing = false;
 		return $value;
 	}
 
@@ -137,6 +141,14 @@ class Block_Theme_Guard {
 	 * Stop holding options back once switch_theme() has finished.
 	 */
 	public static function finish_refusal() {
+		self::$refusing = false;
+		wp_set_option_autoload_values( [ 'theme_mods_' . get_option( 'stylesheet' ) => 'yes' ] );
+	}
+
+	/**
+	 * Clear the refusal state.
+	 */
+	public static function reset() {
 		self::$refusing = false;
 	}
 
@@ -185,7 +197,27 @@ class Block_Theme_Guard {
 			return;
 		}
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$stylesheet = sanitize_text_field( wp_unslash( $_GET['stylesheet'] ) );
+		self::redirect_if_refused( sanitize_text_field( wp_unslash( $_GET['stylesheet'] ) ) );
+	}
+
+	/**
+	 * Turn back a Customizer preview of Newspack Theme, whose Activate button would switch to it.
+	 */
+	public static function refuse_customize_request() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( ! isset( $_GET['theme'] ) ) {
+			return;
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		self::redirect_if_refused( sanitize_text_field( wp_unslash( $_GET['theme'] ) ) );
+	}
+
+	/**
+	 * Redirect to the Themes screen with the refusal notice when switching to the theme is refused.
+	 *
+	 * @param string $stylesheet Theme stylesheet (directory name).
+	 */
+	private static function redirect_if_refused( $stylesheet ) {
 		if ( ! self::is_switch_refused( $stylesheet ) ) {
 			return;
 		}
