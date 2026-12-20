@@ -68,6 +68,8 @@ interface NewspackPopupsPostType {
 interface NewspackPopupsAbTesting {
 	enabled?: boolean;
 	can_manage_tests?: boolean;
+	/** Whether this user may see results and end tests, which only the A/B Tests tab offers. */
+	can_view_results?: boolean;
 	/** Goal key to human label. */
 	goals?: Record< string, string >;
 	/** Placements the server refuses for a test. */

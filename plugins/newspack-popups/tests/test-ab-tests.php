@@ -2022,10 +2022,12 @@ class ABTestsTest extends WP_UnitTestCase_PageWithPopups {
 		self::assertContains( 'manual', $data['ineligible_placements'] );
 		self::assertContains( 'custom1', $data['ineligible_placements'] );
 		self::assertSame( '', $data['results_url'], 'The results page is for administrators only.' );
+		self::assertFalse( $data['can_view_results'], 'An Editor can run a test but not see its results.' );
 
 		$editor_id = get_current_user_id();
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 		self::assertSame( '', Newspack_Popups_AB_Tests::get_editor_data( $prompt_id )['results_url'], 'Without the Audience menu there is no results page.' );
+		self::assertTrue( Newspack_Popups_AB_Tests::get_editor_data( $prompt_id )['can_view_results'], 'An administrator is not told to ask one, results page or not.' );
 		$GLOBALS['admin_page_hooks']['newspack-audience'] = 'audience'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Stands in for newspack-plugin's Audience menu.
 		self::assertStringEndsWith( 'page=newspack-audience-campaigns#/ab-tests', Newspack_Popups_AB_Tests::get_editor_data( $prompt_id )['results_url'] );
 		wp_set_current_user( $editor_id );

@@ -53,6 +53,7 @@ const ABTestPanel = ( {
 }: PromptEditorProps ) => {
 	const {
 		can_manage_tests: canManage = false,
+		can_view_results: canViewResults = false,
 		goals = {},
 		ineligible_placements: ineligible = [],
 		results_url: resultsUrl = '',
@@ -417,6 +418,12 @@ const ABTestPanel = ( {
 			) }
 			{ resultsUrl && ( isControl || 'publish' === status ) && (
 				<ExternalLink href={ resultsUrl }>{ __( 'View results', 'newspack-popups' ) }</ExternalLink>
+			) }
+			{ /* Someone who can run a test but not open the tab would otherwise have no way to know where its results are. */ }
+			{ ! canViewResults && ( isControl || 'publish' === status ) && (
+				<p className="newspack-popups-ab-test__results-note">
+					{ __( 'Ask an administrator to see this test’s results or end it.', 'newspack-popups' ) }
+				</p>
 			) }
 		</Stack>
 	);

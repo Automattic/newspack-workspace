@@ -98,6 +98,7 @@ import ABTestPanel from './ABTestPanel';
 const AB_TESTING = {
 	enabled: true,
 	can_manage_tests: true,
+	can_view_results: true,
 	goals: {
 		form_submission: 'Form submission',
 		link_click: 'Link or button click',
@@ -402,6 +403,36 @@ describe( 'version B', () => {
 		expect( await screen.findByRole( 'link', { name: 'View results' } ) ).toBeTruthy();
 		expect( screen.queryByRole( 'note' ) ).toBeNull();
 		expect( screen.queryByRole( 'link', { name: 'Change these on version A' } ) ).toBeNull();
+	} );
+
+	it( 'tells someone who cannot open the results where they are, once B is live', async () => {
+		Object.assign( window.newspack_popups_data.ab_testing, { can_view_results: false, results_url: '' } );
+		mockEditor.status = 'publish';
+		apiFetch.mockResolvedValue( [ versionA(), versionB( { status: 'publish' } ) ] );
+		inTest( 'b', { postId: 3 } );
+
+		expect( await screen.findByText( 'Ask an administrator to see this test’s results or end it.' ) ).toBeTruthy();
+		expect( screen.queryByRole( 'link', { name: 'View results' } ) ).toBeNull();
+	} );
+
+	it( 'keeps that note off a draft B, where the panel asks for B to be published instead', async () => {
+		Object.assign( window.newspack_popups_data.ab_testing, { can_view_results: false, results_url: '' } );
+		apiFetch.mockResolvedValue( [ versionA(), versionB() ] );
+		inTest( 'b', { postId: 3 } );
+
+		expect( await screen.findByText( 'Publish B to start the test.' ) ).toBeTruthy();
+		expect( screen.queryByText( /Ask an administrator/ ) ).toBeNull();
+	} );
+
+	it( 'does not tell an administrator to ask one when the site has no results tab', async () => {
+		window.newspack_popups_data.ab_testing.results_url = '';
+		mockEditor.status = 'publish';
+		apiFetch.mockResolvedValue( [ versionA(), versionB( { status: 'publish' } ) ] );
+		inTest( 'b', { postId: 3 } );
+
+		await screen.findByText( 'Version B in the Spring drive test.' );
+		expect( screen.queryByText( /Ask an administrator/ ) ).toBeNull();
+		expect( screen.queryByRole( 'link', { name: 'View results' } ) ).toBeNull();
 	} );
 
 	it( 'asks for another placement on an older B that sits on a manual or custom one', async () => {
