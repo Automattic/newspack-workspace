@@ -21,6 +21,7 @@ import { LoopPostsContext, LoopPost } from '../content-loop/context';
 import { HidesAuthorsContext } from '../content-loop/hides-authors';
 import { hasSponsorBylineBlock, replacesAuthors } from '../content-loop/sponsor-byline';
 import { getAllowedBlocks } from './allowed-blocks';
+import { hasSeparators, SEPARATOR_CLASS_NAME, type ItemAttributes } from './separator';
 
 type BlockList = unknown[];
 
@@ -78,7 +79,15 @@ const ItemPreview = ( {
 
 const MemoizedItemPreview = memo( ItemPreview );
 
-const Edit = ( { clientId, __unstableLayoutClassNames: layoutClassNames }: { clientId: string; __unstableLayoutClassNames?: string } ) => {
+const Edit = ( {
+	clientId,
+	attributes,
+	__unstableLayoutClassNames: layoutClassNames,
+}: {
+	clientId: string;
+	attributes?: ItemAttributes;
+	__unstableLayoutClassNames?: string;
+} ) => {
 	const posts = useContext( LoopPostsContext );
 	const [ activePostId, setActivePostId ] = useState< number | null >( null );
 	const blocks = useSelect(
@@ -99,11 +108,13 @@ const Edit = ( { clientId, __unstableLayoutClassNames: layoutClassNames }: { cli
 	}
 
 	const editablePostId = posts.some( post => post.id === activePostId ) ? activePostId : posts[ 0 ].id;
+	const showsSeparators = hasSeparators( attributes );
 
 	return (
 		<div { ...blockProps }>
 			{ posts.map( ( post, index ) => (
 				<BlockContextProvider key={ post.id } value={ contexts[ index ] }>
+					{ showsSeparators && index > 0 ? <hr className={ SEPARATOR_CLASS_NAME } /> : null }
 					<HidesAuthorsContext.Provider value={ showsSponsorByline && replacesAuthors( post.post ) }>
 						{ post.id === editablePostId ? <ItemInnerBlocks /> : null }
 						<MemoizedItemPreview blocks={ blocks } post={ post } isHidden={ post.id === editablePostId } onActivate={ setActivePostId } />

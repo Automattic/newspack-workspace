@@ -469,15 +469,52 @@ final class Content_Loop {
 	}
 
 	/**
-	 * Render the item template once per post, each in an article carrying the
-	 * post ID. Shared by the page and the Load more route, so both print the
-	 * same markup.
+	 * The Separator block printed between posts when the item template has the
+	 * Borders style and stacks its posts, or '' when it doesn't. A grid or a row
+	 * would give the separator a cell or a column of its own.
 	 *
-	 * @param int[] $post_ids   Post IDs.
 	 * @param array $item_block Parsed item template block.
 	 * @return string
 	 */
-	public static function render_items( array $post_ids, array $item_block ): string {
+	public static function get_item_separator( array $item_block ): string {
+		$attributes = $item_block['attrs'] ?? [];
+		$classes    = preg_split( '/\s+/', is_string( $attributes['className'] ?? null ) ? $attributes['className'] : '' );
+		if ( ! in_array( 'is-style-borders', $classes, true ) ) {
+			return '';
+		}
+		$layout = $attributes['layout'] ?? null;
+		if ( ! is_array( $layout ) ) {
+			$block_type = \WP_Block_Type_Registry::get_instance()->get_registered( self::ITEM_BLOCK );
+			$layout     = $block_type->supports['layout']['default'] ?? [];
+		}
+		$type   = $layout['type'] ?? 'default';
+		$stacks = 'flex' === $type ? 'vertical' === ( $layout['orientation'] ?? 'horizontal' ) : in_array( $type, [ 'default', 'constrained' ], true );
+		if ( ! $stacks ) {
+			return '';
+		}
+		$separator = '<hr class="wp-block-separator has-alpha-channel-opacity is-style-wide"/>';
+		return render_block(
+			[
+				'blockName'    => 'core/separator',
+				'attrs'        => [ 'className' => 'is-style-wide' ],
+				'innerBlocks'  => [],
+				'innerHTML'    => $separator,
+				'innerContent' => [ $separator ],
+			]
+		);
+	}
+
+	/**
+	 * Render the item template once per post, each in an article carrying the
+	 * post ID. Shared by the page and the Load more route, so both print the
+	 * same markup. With the Borders style, a Separator block goes between posts.
+	 *
+	 * @param int[] $post_ids       Post IDs.
+	 * @param array $item_block     Parsed item template block.
+	 * @param bool  $follows_a_post Whether the posts follow one already shown, so the first gets a separator too.
+	 * @return string
+	 */
+	public static function render_items( array $post_ids, array $item_block, bool $follows_a_post = false ): string {
 		$template              = $item_block;
 		$template['blockName'] = 'core/null';
 		$inner_blocks          = $template['innerBlocks'] ?? [];
@@ -490,6 +527,7 @@ final class Content_Loop {
 			return in_array( $parsed_block['blockName'] ?? '', Content_Loop_Sponsor_Byline::AUTHOR_BLOCKS, true ) ? '' : $pre_render;
 		};
 
+		$separator     = self::get_item_separator( $item_block );
 		$previous_post = $GLOBALS['post'] ?? null;
 		$items         = '';
 		foreach ( $post_ids as $post_id ) {
@@ -522,6 +560,9 @@ final class Content_Loop {
 				}
 			}
 
+			if ( '' !== $items || $follows_a_post ) {
+				$items .= $separator;
+			}
 			$items .= sprintf(
 				'<article data-post-id="%1$d" class="%2$s">%3$s</article>',
 				$post_id,

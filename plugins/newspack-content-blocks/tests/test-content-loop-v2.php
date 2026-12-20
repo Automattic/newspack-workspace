@@ -356,6 +356,67 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * Item template attributes, and how many separators three stacked posts get.
+	 *
+	 * @return array[]
+	 */
+	public function data_item_separators() {
+		return [
+			'Borders, stacked by default'  => [ [ 'className' => 'is-style-borders' ], 2 ],
+			'Borders, flow layout'         => [
+				[
+					'className' => 'is-style-borders',
+					'layout'    => [ 'type' => 'default' ],
+				],
+				2,
+			],
+			'Default style'                => [ [], 0 ],
+			'Borders, grid'                => [
+				[
+					'className' => 'is-style-borders',
+					'layout'    => [
+						'type'        => 'grid',
+						'columnCount' => 3,
+					],
+				],
+				0,
+			],
+			'Borders, row'                 => [
+				[
+					'className' => 'is-style-borders',
+					'layout'    => [ 'type' => 'flex' ],
+				],
+				0,
+			],
+			'Borders among other classes'  => [ [ 'className' => 'my-loop is-style-borders' ], 2 ],
+		];
+	}
+
+	/**
+	 * With the Borders style, stacked posts get a wide Separator block between
+	 * them, never after the last one. A grid or a row gets none.
+	 *
+	 * @dataProvider data_item_separators
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 *
+	 * @param array $item_attrs         Item template attributes.
+	 * @param int   $expected_separators Separators expected.
+	 */
+	public function test_borders_put_a_separator_between_stacked_posts( $item_attrs, $expected_separators ) {
+		self::enable_v2();
+		self::create_posts( 3 );
+		$item_json = $item_attrs ? ' ' . wp_json_encode( $item_attrs ) : '';
+		$markup    = '<!-- wp:newspack-blocks/content-loop --><!-- wp:newspack-blocks/content-loop-item' . $item_json . ' --><!-- wp:post-title /--><!-- /wp:newspack-blocks/content-loop-item --><!-- /wp:newspack-blocks/content-loop -->';
+		self::set_current_page( $markup );
+
+		$output = do_blocks( $markup );
+
+		$this->assertSame( $expected_separators, preg_match_all( '#<hr class="wp-block-separator has-alpha-channel-opacity is-style-wide"\s*/?>#', $output ) );
+		$this->assertSame( $expected_separators, preg_match_all( '#</article>\s*<hr[^>]*>\s*<article#', $output ), 'Each separator sits between two posts.' );
+	}
+
+	/**
 	 * Two deduplicating v2 blocks on one page show different posts.
 	 *
 	 * @runInSeparateProcess

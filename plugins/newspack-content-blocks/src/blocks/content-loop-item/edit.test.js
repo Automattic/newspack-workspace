@@ -63,6 +63,25 @@ describe( 'Content Loop item template editor', () => {
 		expect( visiblePreviews.map( element => element.getAttribute( 'data-post-id' ) ) ).toEqual( [ '12', '13' ] );
 	} );
 
+	it.each( [
+		[ 'puts a wide Separator between stacked posts with the Borders style', { className: 'is-style-borders' }, 2 ],
+		[ 'leaves separators out without the Borders style', {}, 0 ],
+		[ 'leaves separators out of a grid', { className: 'is-style-borders', layout: { type: 'grid' } }, 0 ],
+		[ 'leaves separators out of a row', { className: 'is-style-borders', layout: { type: 'flex' } }, 0 ],
+		[ 'puts separators between posts of a flow layout', { className: 'is-style-borders', layout: { type: 'default' } }, 2 ],
+	] )( '%s', ( _name, attributes, count ) => {
+		const { container } = render(
+			<LoopPostsContext.Provider value={ posts }>
+				<ItemEdit clientId="item" attributes={ attributes } />
+			</LoopPostsContext.Provider>
+		);
+
+		const separators = container.querySelectorAll( 'hr.wp-block-separator.is-style-wide' );
+		expect( separators ).toHaveLength( count );
+		separators.forEach( separator => expect( separator.previousElementSibling ).not.toBeNull() );
+		expect( container.firstElementChild.lastElementChild.tagName ).not.toBe( 'HR' );
+	} );
+
 	it( 'keeps the layout editable when the query found no posts', () => {
 		render(
 			<LoopPostsContext.Provider value={ [] }>

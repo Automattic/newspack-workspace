@@ -313,6 +313,30 @@ class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * With the Borders style, each loaded post starts with a separator, since it
+	 * always follows a post the page already shows.
+	 */
+	public function test_loaded_posts_with_borders_follow_a_separator() {
+		self::create_posts( 5 );
+		$markup  = str_replace( '<!-- wp:newspack-blocks/content-loop-item -->', '<!-- wp:newspack-blocks/content-loop-item {"className":"is-style-borders"} -->', self::loop_markup( [ 'postsToShow' => 2 ] ) );
+		$page_id = self::create_page( $markup );
+
+		$response = self::load_more(
+			[
+				'post_id'     => $page_id,
+				'shown_count' => 2,
+			]
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$loaded_items = wp_list_pluck( $response->get_data()['items'], 'html' );
+		$this->assertCount( 2, $loaded_items );
+		foreach ( $loaded_items as $html ) {
+			$this->assertMatchesRegularExpression( '#^<hr class="wp-block-separator has-alpha-channel-opacity is-style-wide"\s*/?>\s*<article#', $html );
+		}
+	}
+
+	/**
 	 * A loop ID the location doesn't hold is refused.
 	 */
 	public function test_unknown_loop_id_returns_400() {

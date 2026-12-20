@@ -153,7 +153,7 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 		$ids   = array_map( 'intval', wp_list_pluck( $posts_query->posts, 'ID' ) );
 		$items = [];
 		foreach ( $ids as $id ) {
-			$items[] = [ 'html' => Content_Loop::render_items( [ $id ], $item_block ) ];
+			$items[] = [ 'html' => Content_Loop::render_items( [ $id ], $item_block, true ) ];
 		}
 
 		$next = '';

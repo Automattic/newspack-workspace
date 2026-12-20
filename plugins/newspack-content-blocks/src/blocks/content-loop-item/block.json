@@ -15,7 +15,9 @@
 	"supports": {
 		"layout": {
 			"default": {
-				"type": "default"
+				"type": "flex",
+				"orientation": "vertical",
+				"justifyContent": "stretch"
 			},
 			"allowSwitching": true
 		},

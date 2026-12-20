@@ -70,6 +70,8 @@ const GRID_GAPS: Record< number, string > = {
 	3: 'var:preset|spacing|50',
 };
 
+const BORDERS_GAP = 'var:preset|spacing|30';
+
 const INHERIT_LINK_COLOR = { elements: { link: { color: { text: 'inherit' } } } };
 
 const JUSTIFY: Record< string, string > = { left: 'left', center: 'center', right: 'right' };
@@ -238,7 +240,9 @@ export const getItemTemplateFromV1 = ( attributes: V1Attributes ): ItemTemplate 
 };
 
 /**
- * The item template's own attributes: grid or list, and the Borders style.
+ * The item template's own attributes: grid or list, and the Borders style. A
+ * list stacks its posts, and with Borders puts a Separator block between them;
+ * a grid has no separators, so it drops Borders.
  */
 export const getItemAttributesFromV1 = ( attributes: V1Attributes ): Attributes => {
 	const itemAttributes: Attributes = {};
@@ -246,9 +250,11 @@ export const getItemAttributesFromV1 = ( attributes: V1Attributes ): Attributes 
 		const columnCount = attributes.columns ?? 3;
 		itemAttributes.layout = { type: 'grid', columnCount, minimumColumnWidth: columnCount > 3 ? '8rem' : '12rem' };
 		itemAttributes.style = { spacing: { blockGap: GRID_GAPS[ attributes.colGap ?? 3 ] ?? GRID_GAPS[ 3 ] } };
+		return itemAttributes;
 	}
 	if ( getClassNames( attributes.className ).borders ) {
 		itemAttributes.className = 'is-style-borders';
+		itemAttributes.style = { spacing: { blockGap: BORDERS_GAP } };
 	}
 	return itemAttributes;
 };

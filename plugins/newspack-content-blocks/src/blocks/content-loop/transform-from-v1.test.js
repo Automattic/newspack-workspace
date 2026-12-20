@@ -120,9 +120,18 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 		expect( convert( { customTextColor: '#123456' } ).attributes.style ).toEqual( { color: { text: '#123456' } } );
 	} );
 
-	it( 'moves the Borders style to the item template', () => {
-		expect( getItem( convert( { className: 'is-style-borders' } ) )[ 1 ].className ).toBe( 'is-style-borders' );
+	it( 'moves the Borders style of a list to the item template, stacked with the separator gap', () => {
+		const item = getItem( convert( { className: 'is-style-borders' } ) )[ 1 ];
+		expect( item.className ).toBe( 'is-style-borders' );
+		expect( item.style ).toEqual( { spacing: { blockGap: 'var:preset|spacing|30' } } );
+		expect( item ).not.toHaveProperty( 'layout' );
 		expect( getItem( convert() )[ 1 ] ).not.toHaveProperty( 'className' );
+	} );
+
+	it( 'drops the Borders style of a grid, which has no separators', () => {
+		const item = getItem( convert( { className: 'is-style-borders', postLayout: 'grid' } ) )[ 1 ];
+		expect( item ).not.toHaveProperty( 'className' );
+		expect( item.layout ).toMatchObject( { type: 'grid' } );
 	} );
 
 	it( 'builds the default v1 item: image, labels, title, excerpt, then avatar beside byline and date', () => {
