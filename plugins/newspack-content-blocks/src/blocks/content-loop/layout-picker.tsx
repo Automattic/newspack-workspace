@@ -90,7 +90,7 @@ const ItemVariationPicker = ( { clientId }: { clientId: string } ) => {
 	const { replaceInnerBlocks } = useDispatch( blockEditorStore ) as any;
 	return (
 		<BlockVariationPicker
-			icon={ <BlockIcon icon={ blockIcon } /> }
+			icon={ <BlockIcon icon={ blockIcon } showColors /> }
 			label={ useBlockTitle() }
 			instructions={ __( 'Pick what each post shows. You can add blocks later.', 'newspack-content-blocks' ) }
 			variations={ variations }
@@ -121,7 +121,7 @@ export const LayoutPlaceholder = ( { clientId, attributes }: PickerProps ) => {
 	return (
 		<>
 			<Placeholder
-				icon={ <BlockIcon icon={ blockIcon } /> }
+				icon={ <BlockIcon icon={ blockIcon } showColors /> }
 				label={ label }
 				instructions={ __( 'Pick how these posts look, or start blank and build it from blocks.', 'newspack-content-blocks' ) }
 			>

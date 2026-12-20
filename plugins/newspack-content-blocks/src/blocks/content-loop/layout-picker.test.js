@@ -31,7 +31,7 @@ jest.mock( '@wordpress/data', () => ( {
 
 jest.mock( '@wordpress/block-editor', () => ( {
 	store: 'core/block-editor',
-	BlockIcon: ( { icon } ) => <i data-testid="block-icon" data-foreground={ icon.foreground } />,
+	BlockIcon: ( { icon, showColors } ) => <i data-testid="block-icon" data-foreground={ showColors ? icon.foreground : '' } />,
 	BlockControls: ( { children } ) => <div data-testid="toolbar">{ children }</div>,
 	__experimentalBlockPatternsList: ( { blockPatterns, onClickPattern } ) =>
 		blockPatterns.map( pattern => (
