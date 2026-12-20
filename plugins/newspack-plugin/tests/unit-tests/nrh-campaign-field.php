@@ -12,6 +12,14 @@ use Newspack\NRH;
  */
 class Newspack_Test_NRH_Campaign_Field extends WP_UnitTestCase {
 	/**
+	 * Remove the probe shortcode a test registered.
+	 */
+	public function tear_down() {
+		remove_shortcode( 'newspack_test_probe' );
+		parent::tear_down();
+	}
+
+	/**
 	 * The field carries the campaign as its value.
 	 */
 	public function test_campaign_field_carries_the_campaign() {
@@ -38,7 +46,6 @@ class Newspack_Test_NRH_Campaign_Field extends WP_UnitTestCase {
 		$campaign = '[newspack_test_probe x=1]';
 		$markup   = '<form>' . NRH::get_campaign_field( $campaign ) . '</form>';
 		$output   = do_shortcode( do_shortcode( $markup ) );
-		remove_shortcode( 'newspack_test_probe' );
 
 		$this->assertSame( 0, $calls );
 		$this->assertSame( $markup, $output );
@@ -46,12 +53,5 @@ class Newspack_Test_NRH_Campaign_Field extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '[', $matches[1] );
 		$this->assertStringNotContainsString( ']', $matches[1] );
 		$this->assertSame( $campaign, html_entity_decode( $matches[1], ENT_QUOTES ) );
-	}
-
-	/**
-	 * A missing campaign gives an empty value, not an error.
-	 */
-	public function test_campaign_field_accepts_a_null_campaign() {
-		$this->assertSame( '<input type="hidden" name="campaign" value=""/>', NRH::get_campaign_field( null ) );
 	}
 }

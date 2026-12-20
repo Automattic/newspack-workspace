@@ -117,6 +117,7 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	 * Tear down after each test.
 	 */
 	public function tear_down() {
+		remove_shortcode( 'newspack_test_probe' );
 		foreach ( $this->gate_ids as $id ) {
 			wp_delete_post( $id, true );
 		}
@@ -3528,7 +3529,6 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 		];
 		$html   = Content_Gate::render_modal_checkout_button( 541, $data, 'Join', 'button' );
 		$output = do_shortcode( do_shortcode( $html ) );
-		remove_shortcode( 'newspack_test_probe' );
 
 		$this->assertSame( 0, $calls );
 		$this->assertSame( $html, $output );

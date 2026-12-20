@@ -346,6 +346,7 @@ class Newspack_Blocks_Modal_Checkout_Data_Test extends WP_UnitTestCase_Blocks {
 			$GLOBALS['newspack_blocks_test_sign_up_fee'],
 			$GLOBALS['newspack_blocks_test_last_wcs_price_string_args']
 		);
+		remove_shortcode( 'newspack_test_probe' );
 		parent::tear_down();
 	}
 
@@ -764,7 +765,6 @@ class Newspack_Blocks_Modal_Checkout_Data_Test extends WP_UnitTestCase_Blocks {
 		$attr   = Checkout_Data::data_checkout_attr( $data );
 		$markup = '<div ' . $attr . '></div>';
 		$output = do_shortcode( do_shortcode( $markup ) );
-		remove_shortcode( 'newspack_test_probe' );
 
 		$this->assertSame( 0, $calls );
 		$this->assertSame( $markup, $output );

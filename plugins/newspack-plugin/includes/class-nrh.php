@@ -196,11 +196,11 @@ class NRH {
 	 * Square brackets are encoded so the later content filters keep the campaign
 	 * as plain text. The browser decodes them, so the form submits the same value.
 	 *
-	 * @param string|null $campaign Campaign ID.
+	 * @param string $campaign Campaign ID.
 	 * @return string Hidden input markup.
 	 */
-	public static function get_campaign_field( $campaign ) {
-		$campaign = str_replace( [ '[', ']' ], [ '&#91;', '&#93;' ], (string) $campaign );
+	public static function get_campaign_field( string $campaign ): string {
+		$campaign = str_replace( [ '[', ']' ], [ '&#91;', '&#93;' ], $campaign );
 		return '<input type="hidden" name="campaign" value="' . esc_attr( $campaign ) . '"/>';
 	}
 
