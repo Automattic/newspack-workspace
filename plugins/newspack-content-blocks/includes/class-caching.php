@@ -624,7 +624,7 @@ class Caching {
 		if ( ! $is_v2 ) {
 			Homepage_Articles\enqueue_styles();
 		}
-		// Without a persistent object cache, entries would be option rows written by any visitor's page view.
+		// Without a persistent object cache an entry lasts one request, and a transient fallback would let any page view write option rows.
 		if ( ! wp_using_ext_object_cache() ) {
 			return $block_html;
 		}

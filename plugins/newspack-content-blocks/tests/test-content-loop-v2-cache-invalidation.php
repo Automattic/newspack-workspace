@@ -519,9 +519,11 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 	 * shutdown, while the request itself reads the latest.
 	 */
 	public function test_later_replacements_are_stored_at_shutdown() {
-		wp_using_ext_object_cache( false );
+		$stored = function () {
+			return wp_cache_get( Cache_Generation::CACHE_KEY, Caching::CACHE_GROUP );
+		};
 		Cache_Generation::bump();
-		$first = get_option( Cache_Generation::OPTION );
+		$first = $stored();
 		$this->assertSame( Cache_Generation::get(), $first );
 
 		Cache_Generation::bump();
@@ -529,10 +531,10 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 		$latest = Cache_Generation::get();
 
 		$this->assertNotSame( $first, $latest );
-		$this->assertSame( $first, get_option( Cache_Generation::OPTION ) );
+		$this->assertSame( $first, $stored() );
 		$this->assertNotFalse( has_action( 'shutdown', [ Cache_Generation::class, 'save' ] ) );
 		Cache_Generation::save();
-		$this->assertSame( $latest, get_option( Cache_Generation::OPTION ) );
+		$this->assertSame( $latest, $stored() );
 	}
 
 	/**
@@ -566,8 +568,9 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 	}
 
 	/**
-	 * Without a persistent object cache, loops aren't cached: each entry would
-	 * add option rows any visitor's page view could write.
+	 * Without a persistent object cache, loops aren't cached, and nothing
+	 * stores a generation: each would add option rows any visitor's page view
+	 * could write.
 	 */
 	public function test_without_object_cache_loops_are_not_cached() {
 		global $wpdb;
@@ -584,25 +587,25 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 		add_filter( 'newspack_blocks_build_articles_query', $filter );
 
 		self::render( self::v2_block() );
+		self::publish_newest_post();
 		self::render( self::v2_block() );
 
 		$this->assertSame( 2, $built );
 		$this->assertSame( $before, (int) $wpdb->get_var( $count ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared
+		$this->assertFalse( get_option( 'newspack_content_blocks_cache_generation' ) );
+		$this->assertFalse( has_action( 'shutdown', [ Cache_Generation::class, 'save' ] ) );
 	}
 
 	/**
 	 * With a persistent object cache, loops and the generation are kept there.
 	 */
 	public function test_with_object_cache_uses_the_object_cache() {
-		wp_using_ext_object_cache( true );
-		$option = get_option( Cache_Generation::OPTION );
 		self::create_posts( 2 );
 		$this->visit_page( '' );
 
 		$this->render_cached( self::v2_block() );
 
 		$this->assertSame( Cache_Generation::get(), wp_cache_get( Cache_Generation::CACHE_KEY, Caching::CACHE_GROUP ) );
-		$this->assertSame( $option, get_option( Cache_Generation::OPTION ), 'The option is left alone.' );
 	}
 
 	/**

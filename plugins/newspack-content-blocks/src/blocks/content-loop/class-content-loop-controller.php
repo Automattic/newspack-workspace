@@ -135,8 +135,8 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 	 * @return \WP_REST_Response|\WP_Error
 	 */
 	public function get_items( $request ): \WP_REST_Response|\WP_Error {
-		$generation   = Cache_Generation::get();
 		$location_key = self::get_location_cache_key( $request );
+		$generation   = null === $location_key ? '' : Cache_Generation::get();
 		if ( null !== $location_key ) {
 			$location = self::get_valid_entry( Caching::get_entry( $location_key, self::CACHE_GROUP ), $generation );
 			if ( null !== $location && is_array( $location['data'] ?? null ) ) {

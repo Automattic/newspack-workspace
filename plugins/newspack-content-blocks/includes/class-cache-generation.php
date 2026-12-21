@@ -16,7 +16,12 @@ defined( 'ABSPATH' ) || exit;
  * a sponsor, or an author. An entry stored under an older generation is a miss,
  * so changes show on the next page view rather than when the entry expires.
  * Editing an image's caption in the media library leaves the generation alone,
- * so loops show the new caption once their entries expire.
+ * so loops show the new caption once their entries expire. A page cache such
+ * as Batcache keeps pages and Load more responses for its own max_age, which
+ * the generation doesn't reach.
+ *
+ * The loop caches only run with a persistent object cache, where the
+ * generation lives; without one, nothing reads or replaces it.
  */
 final class Cache_Generation {
 
@@ -24,11 +29,6 @@ final class Cache_Generation {
 	 * Object cache key of the generation, in the block cache group.
 	 */
 	const CACHE_KEY = 'generation';
-
-	/**
-	 * Option holding the generation where there is no persistent object cache.
-	 */
-	const OPTION = 'newspack_content_blocks_cache_generation';
 
 	/**
 	 * Actions that replace the generation: hook => [ method, accepted args ].
@@ -103,10 +103,10 @@ final class Cache_Generation {
 
 	/**
 	 * Add the hooks that replace the generation, where Content Loop v2 is
-	 * available: elsewhere nothing reads it.
+	 * available and the object cache persists: elsewhere nothing reads it.
 	 */
 	public static function register_hooks(): void {
-		if ( ! Content_Loop::is_available() ) {
+		if ( ! Content_Loop::is_available() || ! wp_using_ext_object_cache() ) {
 			return;
 		}
 		foreach ( self::HOOKS as $hook => list( $method, $args ) ) {
@@ -125,12 +125,8 @@ final class Cache_Generation {
 			$stored = self::read();
 			if ( null === $stored ) {
 				$seed = wp_generate_uuid4();
-				if ( wp_using_ext_object_cache() ) {
-					// Concurrent first readers keep whichever seed landed first.
-					wp_cache_add( self::CACHE_KEY, $seed, Caching::CACHE_GROUP );
-				} else {
-					add_option( self::OPTION, $seed, '', true );
-				}
+				// Concurrent first readers keep whichever seed landed first.
+				wp_cache_add( self::CACHE_KEY, $seed, Caching::CACHE_GROUP );
 				$stored = self::read() ?? $seed;
 			}
 			self::$generation[ $blog_id ] = $stored;
@@ -144,7 +140,7 @@ final class Cache_Generation {
 	 * @return string|null
 	 */
 	private static function read(): ?string {
-		$stored = wp_using_ext_object_cache() ? wp_cache_get( self::CACHE_KEY, Caching::CACHE_GROUP ) : get_option( self::OPTION );
+		$stored = wp_cache_get( self::CACHE_KEY, Caching::CACHE_GROUP );
 		return is_string( $stored ) && '' !== $stored ? $stored : null;
 	}
 
@@ -154,11 +150,7 @@ final class Cache_Generation {
 	 * @param string $generation Generation.
 	 */
 	private static function write( string $generation ): void {
-		if ( wp_using_ext_object_cache() ) {
-			wp_cache_set( self::CACHE_KEY, $generation, Caching::CACHE_GROUP );
-		} else {
-			update_option( self::OPTION, $generation, true );
-		}
+		wp_cache_set( self::CACHE_KEY, $generation, Caching::CACHE_GROUP );
 	}
 
 	/**
@@ -171,7 +163,7 @@ final class Cache_Generation {
 	 * at most a cache time old, as without the generation.
 	 */
 	public static function bump(): void {
-		if ( ! Content_Loop::is_available() ) {
+		if ( ! Content_Loop::is_available() || ! wp_using_ext_object_cache() ) {
 			return;
 		}
 		$blog_id                      = get_current_blog_id();
@@ -193,6 +185,9 @@ final class Cache_Generation {
 	 * Store the generations replaced since the first replacement of the request.
 	 */
 	public static function save(): void {
+		if ( ! wp_using_ext_object_cache() ) {
+			return;
+		}
 		$unsaved       = self::$unsaved;
 		self::$unsaved = [];
 		foreach ( $unsaved as $blog_id => $generation ) {
