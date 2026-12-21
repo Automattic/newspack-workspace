@@ -16,8 +16,6 @@ if ( ! file_exists( "{$test_dir}/includes/functions.php" ) ) {
 	exit( 1 );
 }
 
-define( 'IS_TEST_ENV', 1 );
-
 // Give access to tests_add_filter() function.
 require_once "{$test_dir}/includes/functions.php";
 
@@ -30,7 +28,24 @@ function newspack_sponsors_manually_load_plugin() {
 
 tests_add_filter( 'muplugins_loaded', 'newspack_sponsors_manually_load_plugin' );
 
-require_once __DIR__ . '/../vendor/yoast/phpunit-polyfills/phpunitpolyfills-autoload.php';
+// Load the composer autoloader, which loads the PHPUnit polyfills. Use the
+// plugin's own vendor directory if available, otherwise the monorepo root's.
+$autoloader_paths  = [
+	__DIR__ . '/../vendor/autoload.php',
+	dirname( __DIR__, 3 ) . '/vendor/autoload.php',
+];
+$autoloader_loaded = false;
+foreach ( $autoloader_paths as $autoloader_path ) {
+	if ( file_exists( $autoloader_path ) ) {
+		require_once $autoloader_path;
+		$autoloader_loaded = true;
+		break;
+	}
+}
+if ( ! $autoloader_loaded ) {
+	fwrite( STDERR, "Composer autoloader not found. Run `composer install` in plugins/newspack-sponsors or at the monorepo root.\n" ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_fwrite
+	exit( 1 );
+}
 
 // Start up the WP testing environment.
 require "{$test_dir}/includes/bootstrap.php";
