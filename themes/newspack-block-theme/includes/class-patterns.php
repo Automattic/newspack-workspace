@@ -128,6 +128,14 @@ final class Patterns {
 				'description' => __( 'Patterns bundled with the Newspack Block Theme, specifically built for the post meta.', 'newspack-block-theme' ),
 			)
 		);
+
+		register_block_pattern_category(
+			'newspack-block-theme-sections',
+			array(
+				'label'       => __( 'Newspack Theme - Sections', 'newspack-block-theme' ),
+				'description' => __( 'Full-width sections for building a front page or landing page, such as a lead story banner, an opinion strip or a newsletter sign-up.', 'newspack-block-theme' ),
+			)
+		);
 	}
 
 	/**
