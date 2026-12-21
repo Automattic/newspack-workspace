@@ -10,20 +10,11 @@
  * @package Newspack_Block_Theme
  */
 
-$registry = WP_Block_Type_Registry::get_instance();
 ?>
 <!-- wp:group {"metadata":{"name":"Post Meta"},"className":"post-meta","style":{"spacing":{"blockGap":"4px"}},"layout":{"type":"flex","orientation":"vertical"}} -->
 <div class="wp-block-group post-meta">
 
-<?php if ( $registry->get_registered( 'newspack/byline' ) ) : ?>
-
 	<!-- wp:newspack/byline {"fontSize":"x-small"} /-->
-
-<?php else : ?>
-
-	<!-- wp:post-author {"showAvatar":false,"byline":"By","isLink":true,"fontSize":"x-small"} /-->
-
-<?php endif; ?>
 
 <!-- wp:post-date {"fontSize":"x-small"} /-->
 

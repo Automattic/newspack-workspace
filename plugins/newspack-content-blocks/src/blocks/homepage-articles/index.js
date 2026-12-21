@@ -15,6 +15,8 @@ import { pages as icon } from '@wordpress/icons';
  * Internal dependencies
  */
 import edit from './edit';
+import { isContentLoopV2Available } from '../content-loop/is-available';
+import { canConvertFromV1, transformFromV1 } from '../content-loop/transform-from-v1';
 
 /**
  * Style dependencies - will load in editor
@@ -44,11 +46,10 @@ export const settings = {
 		__( 'latest', 'newspack-content-blocks' ),
 		__( 'homepage', 'newspack-content-blocks' ),
 		__( 'query', 'newspack-content-blocks' ),
+		__( 'loop', 'newspack-content-blocks' ),
+		__( 'archive', 'newspack-content-blocks' ),
 	],
-	description: __(
-		'An advanced block that allows displaying content based on different parameters and visual configurations.',
-		'newspack-content-blocks'
-	),
+	description: __( 'Show content by category, tag, author or your own pick, or follow the page being viewed.', 'newspack-content-blocks' ),
 	styles: [
 		{
 			name: 'default',
@@ -86,6 +87,12 @@ export const settings = {
 			},
 		],
 		to: [
+			{
+				type: 'block',
+				blocks: [ 'newspack-blocks/content-loop' ],
+				isMatch: blockAttributes => isContentLoopV2Available() && canConvertFromV1( blockAttributes ),
+				transform: transformFromV1,
+			},
 			{
 				type: 'block',
 				blocks: [ 'core/latest-posts' ],

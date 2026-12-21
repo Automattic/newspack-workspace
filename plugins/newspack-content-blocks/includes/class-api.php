@@ -225,8 +225,9 @@ class API {
 	 * @return WP_REST_Response List of { clientId, posts } or { clientId, error }, in request order.
 	 */
 	public static function posts_batch_endpoint( $request ) {
-		$exclude = array_map( 'intval', (array) $request->get_param( 'exclude' ) );
-		$results = [];
+		$exclude            = array_map( 'intval', (array) $request->get_param( 'exclude' ) );
+		$contextual_exclude = null === $request->get_param( 'contextual_exclude' ) ? $exclude : array_map( 'intval', (array) $request->get_param( 'contextual_exclude' ) );
+		$results            = [];
 		// Each query must start from the state a standalone request would, because two pieces of
 		// per-request state outlive one: the global post, which posts_endpoint() leaves on the last
 		// post it formatted, and the deduplication list, which a Homepage Posts or Carousel block
@@ -234,12 +235,28 @@ class API {
 		// in place, that list lands in the next query's post__not_in and silently drops posts.
 		$original_post = $GLOBALS['post'] ?? null;
 
+		$stack = [];
+		foreach ( $request->get_param( 'queries' ) as $query ) {
+			$params = (array) ( $query['postsQuery'] ?? [] );
+			if ( Contextual_Query::is_contextual( $params ) ) {
+				$stack[] = [
+					'deduplicate' => ! empty( $query['deduplicate'] ),
+					'attributes'  => $params,
+				];
+			}
+		}
+
 		foreach ( $request->get_param( 'queries' ) as $query ) {
 			$client_id   = $query['clientId'];
 			$deduplicate = ! empty( $query['deduplicate'] );
 			$params      = (array) ( $query['postsQuery'] ?? [] );
+			// As on the front end, contextual blocks only leave out the starting list and other contextual blocks' posts.
+			$is_contextual = Contextual_Query::is_contextual( $params );
 			if ( $deduplicate ) {
-				$params['exclude'] = $exclude; // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude
+				$params['exclude'] = $is_contextual ? $contextual_exclude : $exclude; // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude
+				if ( $is_contextual ) {
+					$params = Contextual_Query::with_stack_order( $params, $stack );
+				}
 			}
 
 			$single = new \WP_REST_Request( 'GET', '/newspack-blocks/v1/newspack-blocks-posts' );
@@ -256,7 +273,7 @@ class API {
 				error_log( 'Newspack Content Blocks batch query failed: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
 				$results[] = [
 					'clientId' => $client_id,
-					'error'    => __( 'The posts for this block could not be loaded.', 'newspack-content-blocks' ),
+					'error'    => __( "Couldn't load content for this block.", 'newspack-content-blocks' ),
 				];
 				continue;
 			}
@@ -272,7 +289,11 @@ class API {
 
 			$posts = $response->get_data();
 			if ( $deduplicate ) {
-				$exclude = array_merge( $exclude, array_map( 'intval', wp_list_pluck( $posts, 'id' ) ) );
+				$ids     = array_map( 'intval', wp_list_pluck( $posts, 'id' ) );
+				$exclude = array_merge( $exclude, $ids );
+				if ( $is_contextual ) {
+					$contextual_exclude = array_merge( $contextual_exclude, $ids );
+				}
 			}
 			$results[] = [
 				'clientId' => $client_id,
@@ -311,7 +332,9 @@ class API {
 		$args = Blocks::build_articles_query( $attributes, apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' ) );
 
 		if ( $attributes['exclude'] && count( $attributes['exclude'] ) ) {
-			$args['post__not_in'] = $attributes['exclude']; // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+			$args['post__not_in'] = Contextual_Query::is_contextual( $attributes ) // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+				? array_values( array_unique( array_merge( $args['post__not_in'] ?? [], $attributes['exclude'] ) ) )
+				: $attributes['exclude'];
 		}
 
 		if ( $attributes['include'] && count( $attributes['include'] ) ) {
@@ -388,6 +411,8 @@ class API {
 				'post_type'                         => $post->post_type,
 				'post_link'                         => sanitize_url( (string) Blocks::get_post_link( $post->ID ) ),
 			];
+
+			$add_ons['newspack_sponsor_byline'] = Content_Loop_Sponsor_Byline::get_editor_data( $post->ID );
 
 			// Support Newspack Listings hide author/publish date options.
 			if ( class_exists( 'Newspack_Listings\Core' ) ) {

@@ -101,6 +101,7 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/emails/class-reader-lifecycle-emails.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-plugin-manager.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-theme-manager.php';
+		include_once NEWSPACK_ABSPATH . 'includes/class-block-theme-guard.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-admin-plugins-screen.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-admin-list-table-layout.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-reader-activation.php';
@@ -122,7 +123,7 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-flash-notice.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-sign-in-redirect.php';
-		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-drawer.php';
+		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-sign-in-page.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-links.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-avatar.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-promoted-fields.php';
@@ -360,6 +361,8 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/class-newspack-ui.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-newspack-ui-icons.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-newspack-ui-palette.php';
+		include_once NEWSPACK_ABSPATH . 'includes/class-dark-mode.php';
+		include_once NEWSPACK_ABSPATH . 'includes/class-site-logos.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-newspack-ui-theme-style.php';
 
 		\Newspack\CLI\Initializer::init();

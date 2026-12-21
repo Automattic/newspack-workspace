@@ -2,14 +2,14 @@
 # This file is distributed under the GPL2.
 msgid ""
 msgstr ""
-"Project-Id-Version: Newspack Newsletters 3.46.3\n"
+"Project-Id-Version: Newspack Newsletters 3.46.4\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-newsletters\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-08T19:46:16+00:00\n"
+"POT-Creation-Date: 2026-12-17T12:09:28+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: newspack-newsletters\n"
@@ -1928,11 +1928,11 @@ msgstr ""
 msgid "Sorry, an error has occurred. Please try again later or contact us for support."
 msgstr ""
 
-#: includes/service-providers/class-newspack-newsletters-service-provider.php:813
+#: includes/service-providers/class-newspack-newsletters-service-provider.php:833
 msgid "Local list not properly configured for the provider"
 msgstr ""
 
-#: includes/service-providers/class-newspack-newsletters-service-provider.php:839
+#: includes/service-providers/class-newspack-newsletters-service-provider.php:859
 msgid "Local list not found"
 msgstr ""
 
@@ -2203,276 +2203,280 @@ msgstr ""
 msgid "Error deleting existing contact."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2356
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2377
 msgid "Error reaching to search-members endpoint"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2361
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2388
+msgid "Error reading the contact from Mailchimp."
+msgstr ""
+
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2411
 msgid "Contact not found"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2503
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2553
 msgid "audience"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2504
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2554
 msgid "audiences"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2505
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2555
 msgid "group, segment, or tag"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2506
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2556
 msgid "Audience"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2507
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2557
 msgid "Audiences"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2508
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2558
 msgid "Group, Segment, or Tag"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2509
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2559
 msgid "Mailchimp Audience"
 msgstr ""
 
 #. translators: %s is the name of the group category. "Newspack newsletters" by default.
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2511
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2561
 #, php-format
 msgid "Mailchimp Group under the %s category"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2513
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2563
 msgid "Once this list is saved, a Group will be created for it."
 msgstr ""
 
 #. translators: %s is the name of the group category. "Newspack newsletters" by default.
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2515
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2565
 #, php-format
 msgid "Group created for this list under %s:"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2518
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2568
 msgid "Mailchimp Group"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2521
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2571
 msgid "Mailchimp Tag"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2533
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2583
 #: src/editor/blocks/merge-tags/utils.js:28
 msgid "merge tag"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2539
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2589
 msgid "Creates a \"View this email in your browser link\" to your campaign page."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2543
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2593
 msgid "Displays the unique ID for your campaign."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2547
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2597
 msgid "Adds the Referral badge to your campaign."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2551
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2601
 msgid "Adds a text-only version of the Rewards link."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2555
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2605
 msgid "Inserts links to translate your sent campaign into different languages."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2559
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2609
 msgid "Adds a list of links to translate the content in your campaign. Replace xx with the code for the language your campaign is written in, and we'll display other available languages."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2563
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2613
 msgid "Displays the language code for a particular subscriber. For example, if your subscriber's language is set to English, the merge tag output will display the code en."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2567
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2617
 msgid "Displays the plain-text language for a particular subscriber. All languages are written English, so if your subscriber's language is set to German we'll display \"German\" instead of Deutsch."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2571
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2621
 msgid "Use to show the current date in a given format. Replace X with the format of your choice."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2575
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2625
 msgid "Displays a list of links to recent campaigns sent to the audience indicated. Replace X with the number of campaigns to show."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2579
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2629
 msgid "Creates a linked table of contents in your campaign."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2583
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2633
 msgid "Creates a table of contents in your campaigns as plain-text."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2587
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2637
 msgid "Use this merge tag to generate preview text in a custom-coded campaign."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2591
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2641
 msgid "Creates a poll to record subscriber ratings of 1–10."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2595
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2645
 msgid "Creates a one-question survey with a set number of responses that subscribers can choose from."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2599
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2649
 msgid "Use this tag to include a promo code in a campaign. Replace the \"x\" variables in your Promo Code merge tag to specify what promo code to display."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2604
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2654
 msgid "Inserts your subscriber's first name if it's available in your audience."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2609
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2659
 msgid "Inserts your subscriber's last name if it's available in your audience."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2614
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2664
 msgid "Inserts your subscriber's email address."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2618
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2668
 msgid "Inserts your subscriber’s phone number if it’s available in your audience."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2622
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2672
 msgid "Inserts your subscriber’s address if it’s available in your audience."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2627
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2677
 msgid "Inserts the name of your audience."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2631
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2681
 msgid "Inserts the name of your company or organization that's listed in the required email footer content for your audience."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2635
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2685
 msgid "Inserts the number of subscribers in your audience in plain-text."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2639
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2689
 msgid "Inserts the company or organization name listed under Primary Account Contact info in your Mailchimp account."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2643
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2693
 msgid "Displays MM/DD/YYYY or DD/MM/YYYY based on your settings in your account Details."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2647
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2697
 msgid "Displays the current year. This is great if you include a copyright date in your campaign, because it will update automatically every year."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2652
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2702
 msgid "Gives your subscribers the opportunity to unsubscribe from your emails. (Required by law and Mailchimp's Terms of Use.)"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2656
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2706
 msgid "Inserts your audience's permission reminder"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2660
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2710
 msgid "Inserts in your mailing address and the \"Add us to your address book\" link that points to the vcard (.vcf) file with your address details."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2664
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2714
 msgid "Inserts an \"Add us to your address book\" link to your campaign."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2668
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2718
 msgid "Inserts a text URL that points to your vcard (.vcf) file of your address details. Use this as a link's Web Address to create a linked version."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2672
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2722
 msgid "Creates a link to the About Your List page."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2676
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2726
 msgid "Inserts your audience's unique ID from your audience's hosted forms."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2680
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2730
 msgid "Inserts the website URL set in the Required Email Footer Content for this audience."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2684
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2734
 msgid "Inserts your company or organization postal mailing address or P.O. Box as plain text."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2688
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2738
 msgid "Inserts your mailing address as plain text on a single line."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2692
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2742
 msgid "Inserts your company or organization telephone number."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2696
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2746
 msgid "Inserts the email address located in the Required Email Footer Content for this audience."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2700
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2750
 msgid "Inserts the URL for your audience's hosted signup form."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2704
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2754
 msgid "Inserts a link to the contact's update profile page."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2708
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2758
 msgid "Inserts the URL to your audience's Forward to a Friend form."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2713
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2763
 msgid "Inserts your X (formerly Twitter) avatar, follower, post, and following counts; a follow link; and your latest posts."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2718
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2768
 msgid "Inserts your X (formerly Twitter) avatar, follower, post, and following counts, and a follow link. Excludes your latest posts."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2723
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2773
 msgid "Displays your X (formerly Twitter) profile URL."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2728
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2778
 msgid "Sets the number of X (formerly Twitter) posts to show. Replace 2 with the number you'd like to display."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2733
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2783
 msgid "Inserts another user's X (formerly Twitter) profile. Replace TWITTERUSERNAME with their handle."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2738
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2788
 msgid "Adds a Share button that lets subscribers post a link to your campaign on X (formerly Twitter)."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2743
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2793
 msgid "Posts custom text (instead of your subject line) alongside a link to your campaign on X (formerly Twitter)."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2761
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2811
 msgid "Note for Mailchimp: The group is a subset of the Audience selected above. When a reader subscribes to this List, they will also be subscribed to the selected Audience."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2776
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2826
 msgid "Error sending test email. Please enter a name and email in the \"FROM\" section."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2798
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2848
 msgid "List ID is required."
 msgstr ""
 

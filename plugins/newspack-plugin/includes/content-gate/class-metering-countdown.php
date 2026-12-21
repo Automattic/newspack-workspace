@@ -94,7 +94,7 @@ class Metering_Countdown {
 		if ( $key === 'shadow' ) {
 			return (int) filter_var( $value, FILTER_VALIDATE_BOOLEAN );
 		}
-		if ( $key === 'cta_type' && ! in_array( $value, [ 'product', 'url' ], true ) ) {
+		if ( $key === 'cta_type' && ! in_array( $value, [ 'product', 'url', 'signin' ], true ) ) {
 			return $default_settings[ $key ];
 		}
 		if ( $key === 'cta_product_id' && ! is_numeric( $value ) ) {
@@ -171,14 +171,25 @@ class Metering_Countdown {
 	 * Print the subscribe button.
 	 */
 	public static function print_subscribe_button() {
-		if ( ! class_exists( 'Newspack_Blocks' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout\Checkout_Data' ) || ! function_exists( 'wc_get_product' ) ) {
-			return;
-		}
 		$settings     = self::get_settings();
 		$button_label = $settings['button_label'];
 		$button_class = Content_Banner_Style::get_button_class( Content_Banner_Style::get_render_style( $settings['style'] ) );
+		$cta_type     = $settings['cta_type'];
 
-		$cta_type = $settings['cta_type'];
+		// Opening the sign-in modal needs no checkout, only the modal on the page and a signed-out reader.
+		if ( $cta_type === 'signin' ) {
+			if ( ! \is_user_logged_in() && Reader_Activation::should_render_auth_modal() ) {
+				?>
+				<a href="#register_modal" class="newspack-ui__button <?php echo esc_attr( $button_class ); ?>"><?php echo esc_html( $button_label ); ?></a>
+				<?php
+			}
+			return;
+		}
+
+		if ( ! class_exists( 'Newspack_Blocks' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout\Checkout_Data' ) || ! function_exists( 'wc_get_product' ) ) {
+			return;
+		}
+
 		if ( $cta_type === 'url' ) {
 			$cta_url = $settings['cta_url'];
 			if ( $cta_url ) {

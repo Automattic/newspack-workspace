@@ -4,7 +4,7 @@
  * Slug: newspack-block-theme/footer-mobile-style-1
  * Viewport Width: 800
  * Inserter: no
- * Block Types: core/template-part/footer
+ * Block Types: core/template-part/footer-mobile
  *
  * @package Newspack_Block_Theme
  */
@@ -52,9 +52,15 @@
 			<div class="wp-block-group has-x-small-font-size" style="padding-bottom:var(--wp--preset--spacing--30)">
 				<!-- wp:newspack/copyright {"showSiteTitle":true} /-->
 
-				<!-- wp:paragraph {"metadata":{"name":"<?php esc_html_e( 'Powered By', 'newspack-block-theme' ); ?>"},"className":"powered-by"} -->
-				<p class="powered-by"><a href="https://newspack.com"><?php esc_html_e( 'Powered by Newspack', 'newspack-block-theme' ); ?></a></p>
-				<!-- /wp:paragraph -->
+				<!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|30"}},"layout":{"type":"flex","flexWrap":"wrap"}} -->
+				<div class="wp-block-group">
+					<!-- wp:paragraph {"metadata":{"name":"<?php esc_html_e( 'Powered By', 'newspack-block-theme' ); ?>"},"className":"powered-by"} -->
+					<p class="powered-by"><a href="https://newspack.com"><?php esc_html_e( 'Powered by Newspack', 'newspack-block-theme' ); ?></a></p>
+					<!-- /wp:paragraph -->
+
+					<!-- wp:newspack/color-scheme-switch {"className":"is-style-day-night"} /-->
+				</div>
+				<!-- /wp:group -->
 			</div>
 			<!-- /wp:group -->
 		</div>

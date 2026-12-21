@@ -1,3 +1,25 @@
+## newspack [6.63.1](https://github.com/Automattic/newspack-workspace/compare/newspack@6.63.0...newspack@6.63.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **recaptcha:** check reCAPTCHA on the block checkout API ([#1482](https://github.com/Automattic/newspack-workspace/issues/1482)) ([0500776](https://github.com/Automattic/newspack-workspace/commit/050077687392b5678ad783d6e59267cfd817d3a8))
+
+# newspack [6.63.0](https://github.com/Automattic/newspack-workspace/compare/newspack@6.62.2...newspack@6.63.0) (2026-12-21)
+
+
+### Features
+
+* **content-gate:** make Access Control available on every site ([#1940](https://github.com/Automattic/newspack-workspace/issues/1940)) ([e1497b8](https://github.com/Automattic/newspack-workspace/commit/e1497b8b51e4ade33b3be4e68cdbc893038b3a0c))
+
+## newspack [6.62.2](https://github.com/Automattic/newspack-workspace/compare/newspack@6.62.1...newspack@6.62.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **newsletters:** find Mailchimp contacts with "+" (NPPM-4118, [#1948](https://github.com/Automattic/newspack-workspace/issues/1948)) ([b398d2c](https://github.com/Automattic/newspack-workspace/commit/b398d2c64679e4cb24b91e23dcfb35db83be4305))
+* **reader-activation:** allow Mailchimp --skip-lists backfills ([#1947](https://github.com/Automattic/newspack-workspace/issues/1947)) ([b0a9e8c](https://github.com/Automattic/newspack-workspace/commit/b0a9e8cc61da3675866dea6b651b5f1d8cce9a5e))
+
 ## newspack [6.62.1](https://github.com/Automattic/newspack-workspace/compare/newspack@6.62.0...newspack@6.62.1) (2026-12-16)
 
 

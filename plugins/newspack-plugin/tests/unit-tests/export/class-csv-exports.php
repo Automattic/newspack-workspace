@@ -6,6 +6,7 @@
  */
 
 use Newspack\CSV_Exports;
+use Newspack\Print_Products;
 use Newspack\CSV_Batch_Exporter;
 use Newspack\Users_CSV_Exporter;
 use Newspack\User_Meta_Columns;
@@ -30,6 +31,21 @@ class Newspack_Test_CSV_Exports extends WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 		User_Meta_Columns::flush_available_keys();
+		global $products_database;
+		$products_database = [];
+		Print_Products::reset_cache();
+	}
+
+	/**
+	 * Forget the products, the print lookups and the dialogs a test rendered.
+	 */
+	public function tear_down() {
+		global $products_database;
+		$products_database = [];
+		Print_Products::reset_cache();
+		// The rendered-dialog list lasts a request; clear it as a new request would.
+		( new ReflectionProperty( CSV_Exports::class, 'rendered_types' ) )->setValue( null, [] );
+		parent::tear_down();
 	}
 
 	/**
@@ -141,6 +157,7 @@ class Newspack_Test_CSV_Exports extends WP_UnitTestCase {
 				'meta_keys'             => [ 'never_written' ],
 				'per_member'            => '1',
 				'include_complimentary' => '1',
+				'print_only'            => '1',
 			],
 			'users'
 		);
@@ -153,6 +170,7 @@ class Newspack_Test_CSV_Exports extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'statuses', $config, 'Statuses belong to the subscriptions export only.' );
 		$this->assertArrayNotHasKey( 'per_member', $config, 'Per-member rows belong to the subscriptions export only.' );
 		$this->assertArrayNotHasKey( 'include_complimentary', $config, 'Complimentary subscriptions belong to the subscriptions export only.' );
+		$this->assertArrayNotHasKey( 'print_only', $config, 'Print only belongs to the exports of subscription rows.' );
 		$this->assertSame( [], $config['meta_keys'], 'A meta key the site does not store is not exportable.' );
 
 		$subscriptions = CSV_Exports::sanitize_export_config(
@@ -160,13 +178,46 @@ class Newspack_Test_CSV_Exports extends WP_UnitTestCase {
 				'statuses'              => [ 'active', 'not_a_status' ],
 				'per_member'            => '1',
 				'include_complimentary' => '1',
+				'print_only'            => '1',
 			],
 			'subscriptions'
 		);
 		$this->assertSame( [ 'wc-active' ], $subscriptions['statuses'] );
 		$this->assertTrue( $subscriptions['per_member'] );
 		$this->assertTrue( $subscriptions['include_complimentary'] );
+		$this->assertTrue( $subscriptions['print_only'] );
 		$this->assertArrayNotHasKey( 'roles', $subscriptions );
+	}
+
+	/**
+	 * The Readers screen's own filters choose the readers export's rows, so its
+	 * config keeps only how the file is written, the delimiter and the date
+	 * format, and "Print only", which the screen has no filter for.
+	 */
+	public function test_sanitize_export_config_readers_keeps_only_file_format_and_print_only() {
+		$config = CSV_Exports::sanitize_export_config(
+			[
+				'selection_submitted'   => '1',
+				'date_from'             => '2026-01-01',
+				'delimiter'             => 'semicolon',
+				'date_format'           => 'd/m/Y',
+				'roles'                 => [ 'subscriber' ],
+				'statuses'              => [ 'active' ],
+				'per_member'            => '1',
+				'include_complimentary' => '1',
+				'print_only'            => '1',
+			],
+			'readers'
+		);
+
+		$this->assertSame(
+			[
+				'delimiter'   => ';',
+				'date_format' => 'd/m/Y',
+				'print_only'  => true,
+			],
+			$config
+		);
 	}
 
 	/**
@@ -273,5 +324,106 @@ class Newspack_Test_CSV_Exports extends WP_UnitTestCase {
 
 		$exporter->set_export_config( CSV_Exports::sanitize_export_config( [ 'delimiter' => 'semicolon' ], 'users' ) );
 		$this->assertSame( ';', $exporter->get_delimiter() );
+	}
+
+	/**
+	 * The modal options the PHP dialog and the Readers modal share list exactly
+	 * the delimiters and date formats the sanitizer accepts, in the same order.
+	 */
+	public function test_modal_options_match_constants() {
+		$options = CSV_Exports::get_modal_options();
+
+		$this->assertSame( array_keys( CSV_Exports::DELIMITERS ), array_keys( $options['delimiters'] ) );
+		$this->assertSame( CSV_Exports::DATE_FORMATS, array_keys( $options['dateFormats'] ) );
+		$this->assertSame( 'Comma', $options['delimiters']['comma'] );
+		$this->assertSame( gmdate( 'Y-m-d', CSV_Exports::DATE_FORMAT_SAMPLE ) . ' (Y-m-d)', $options['dateFormats']['Y-m-d'] );
+		$this->assertSame(
+			[
+				'hasAny'   => false,
+				'unmarked' => [
+					'items' => [],
+					'total' => 0,
+				],
+			],
+			$options['printProducts']
+		);
+	}
+
+	/**
+	 * Register a mock subscription product that ships.
+	 *
+	 * @param int    $id   Product ID.
+	 * @param string $name Product name.
+	 */
+	private function create_shipping_product( int $id, string $name ): void {
+		wc_create_mock_product(
+			[
+				'id'      => $id,
+				'name'    => $name,
+				'type'    => 'subscription',
+				'status'  => 'publish',
+				'virtual' => false,
+			]
+		);
+	}
+
+	/**
+	 * Render the subscriptions list's export button and the dialogs the footer
+	 * then prints, as an admin who may export subscriptions.
+	 *
+	 * @return string The dialogs' HTML.
+	 */
+	private function render_subscriptions_modal(): string {
+		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		wp_set_current_user( $admin );
+		wp_get_current_user()->add_cap( 'manage_woocommerce' );
+		ob_start();
+		CSV_Exports::render_subscriptions_button_hpos( 'shop_subscription', 'top' );
+		ob_end_clean();
+		ob_start();
+		CSV_Exports::render_export_modals();
+		return ob_get_clean();
+	}
+
+	/**
+	 * With no product marked print, the subscriptions dialog lists the shipping
+	 * products nobody marked, each linked to its editor. Once one is marked the
+	 * notice goes, and the "Print only" option stays.
+	 */
+	public function test_modal_lists_unmarked_products_when_none_marked() {
+		$this->create_shipping_product( 12, 'Print Weekly' );
+
+		$modal = $this->render_subscriptions_modal();
+		$this->assertStringContainsString( 'name="print_only"', $modal );
+		$this->assertStringContainsString( 'Print subscriptions only', $modal );
+		$this->assertStringContainsString( 'Print rows come from subscription products marked “Includes print delivery”.', $modal );
+		$this->assertStringContainsString( 'No subscription product is marked “Includes print delivery” yet, so “Print subscriptions only” exports an empty file.', $modal );
+		$this->assertStringContainsString( 'These subscription products ship but aren’t marked:', $modal );
+		$this->assertStringContainsString( 'Print Weekly', $modal );
+		$this->assertStringContainsString( 'href="' . esc_url( admin_url( 'post.php?post=12&action=edit' ) ) . '"', $modal );
+		// The checkbox names the warning as a description, so a screen reader hears it with the option.
+		$this->assertStringContainsString( 'aria-describedby="newspack-csv-export-modal-subscriptions-print-only-desc newspack-csv-export-modal-subscriptions-print-only-warning"', $modal );
+		$this->assertStringContainsString( '<p id="newspack-csv-export-modal-subscriptions-print-only-warning">No subscription product is marked', $modal );
+
+		wc_get_product( 12 )->update_meta_data( Print_Products::META_KEY, 'yes' );
+		Print_Products::reset_cache();
+		$modal = $this->render_subscriptions_modal();
+		$this->assertStringContainsString( 'name="print_only"', $modal );
+		$this->assertStringContainsString( 'aria-describedby="newspack-csv-export-modal-subscriptions-print-only-desc"', $modal );
+		$this->assertStringNotContainsString( 'newspack-csv-export-modal__print-notice', $modal );
+	}
+
+	/**
+	 * The notice lists ten products, then counts the rest.
+	 */
+	public function test_modal_counts_unmarked_products_past_ten() {
+		for ( $id = 501; $id <= 512; $id++ ) {
+			$this->create_shipping_product( $id, 'Weekly ' . $id );
+		}
+
+		$modal = $this->render_subscriptions_modal();
+		$this->assertStringContainsString( 'Weekly 510', $modal );
+		$this->assertStringNotContainsString( 'Weekly 511', $modal );
+		$this->assertStringContainsString( 'and 2 more', $modal );
 	}
 }

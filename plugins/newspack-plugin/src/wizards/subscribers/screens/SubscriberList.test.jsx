@@ -48,6 +48,8 @@ jest.mock( '../../../../packages/components/src', () => ( {
 	Router: { useHistory: () => ( { push: jest.fn() } ), useLocation: () => ( { pathname: '/' } ) },
 } ) );
 
+jest.mock( '../flows/ExportReadersFlow', () => () => require( 'react' ).createElement( 'div', null, 'Export readers' ) );
+
 jest.mock( '../data/use-avatars', () => ( { SHOW_AVATARS: false, useAvatars: () => ( { avatars: {}, loading: false } ) } ) );
 
 let headerCalls = [];
@@ -897,5 +899,58 @@ describe( 'the Support, Subscription and Donation columns', () => {
 		} );
 
 		expect( field( 'plans' ).elements.map( ( { value } ) => value ) ).toEqual( values );
+	} );
+} );
+
+describe( 'the Export header action', () => {
+	beforeEach( () => {
+		headerCalls = [];
+		apiFetch.mockReset();
+		apiFetch.mockResolvedValue( page( 2 ) );
+	} );
+	afterEach( () => {
+		delete window.newspackSubscribers;
+	} );
+
+	it( 'offers Export only when canExport', async () => {
+		window.newspackSubscribers = { canExport: true };
+		await act( async () => {
+			render( <SubscriberList /> );
+		} );
+		expect( lastHeaderCall().actions.map( a => a.label ) ).toEqual( [ 'Export' ] );
+
+		headerCalls = [];
+		delete window.newspackSubscribers;
+		await act( async () => {
+			render( <SubscriberList /> );
+		} );
+		expect( lastHeaderCall().actions ).toBeUndefined();
+	} );
+
+	it( 'disables Export while loading', async () => {
+		window.newspackSubscribers = { canExport: true };
+		apiFetch.mockReturnValue( new Promise( () => {} ) );
+		render( <SubscriberList /> );
+		expect( lastHeaderCall().actions[ 0 ].disabled ).toBe( true );
+	} );
+
+	it( 'disables Export when the read fails', async () => {
+		window.newspackSubscribers = { canExport: true };
+		apiFetch.mockRejectedValue( new Error( 'nope' ) );
+		await act( async () => {
+			render( <SubscriberList /> );
+		} );
+		expect( lastHeaderCall().actions[ 0 ].disabled ).toBe( true );
+	} );
+
+	it( 'opens the export modal from the action', async () => {
+		window.newspackSubscribers = { canExport: true };
+		await act( async () => {
+			render( <SubscriberList /> );
+		} );
+		expect( lastHeaderCall().actions[ 0 ].disabled ).toBe( false );
+		expect( screen.queryByText( 'Export readers' ) ).toBeNull();
+		act( () => lastHeaderCall().actions[ 0 ].action() );
+		expect( screen.getByText( 'Export readers' ) ).toBeInTheDocument();
 	} );
 } );
