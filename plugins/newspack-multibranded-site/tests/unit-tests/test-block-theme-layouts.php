@@ -5,6 +5,7 @@
  * @package Newspack_Multibranded_Site
  */
 
+use Newspack_Multibranded_Site\Block_Theme\Api;
 use Newspack_Multibranded_Site\Block_Theme\Block_Theme;
 use Newspack_Multibranded_Site\Block_Theme\Editor_Notices;
 use Newspack_Multibranded_Site\Block_Theme\Layouts;
@@ -271,27 +272,60 @@ class TestBlockThemeLayouts extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Registers the desktop header's own area, as the Newspack Block Theme does.
+	 */
+	private function register_header_desktop_area() {
+		add_filter(
+			'default_wp_template_part_areas',
+			function ( $areas ) {
+				$areas[] = [
+					'area'     => 'header-desktop',
+					'label'    => 'Header (Desktop)',
+					'icon'     => 'header',
+					'area_tag' => 'div',
+				];
+				return $areas;
+			}
+		);
+	}
+
+	/**
 	 * A slot uses its own area when the theme registers one, and its wrapper's area otherwise.
 	 */
-	public function test_slot_area_prefers_the_slot_own_area() {
+	public function test_slot_uses_its_own_area_when_the_theme_registers_one() {
 		$this->assertSame( 'header', Block_Theme::slot_area( 'header-desktop' ) );
 		$this->assertSame( 'footer', Block_Theme::slot_area( 'footer-mobile' ) );
 
-		$add_area = function ( $areas ) {
-			$areas[] = [
-				'area'     => 'header-desktop',
-				'label'    => 'Header (Desktop)',
-				'icon'     => 'header',
-				'area_tag' => 'div',
-			];
-			return $areas;
-		};
 		$this->make_part( 'header-desktop' );
-		add_filter( 'default_wp_template_part_areas', $add_area );
+		$this->register_header_desktop_area();
 		$this->assertSame( 'header-desktop', Block_Theme::slot_area( 'header-desktop' ) );
 		$this->assertSame( 'header', Block_Theme::slot_area( 'header-mobile' ) );
 		$this->assertSame( 'header-desktop', Layouts::copy_part( $this->brand, 'header-desktop' )->area );
-		remove_filter( 'default_wp_template_part_areas', $add_area );
+	}
+
+	/**
+	 * Parts still in the Header area, such as a brand's choice saved before the desktop
+	 * header had its own area, stay on offer for the slot; wrappers never are.
+	 */
+	public function test_slot_still_offers_parts_left_in_the_header_area() {
+		if ( ! wp_get_theme( 'twentytwentyfive' )->exists() ) {
+			$this->markTestSkipped( 'Needs a block theme.' );
+		}
+		switch_theme( 'twentytwentyfive' );
+		$this->register_header_desktop_area();
+		$this->make_part( 'header-desktop', '<!-- wp:paragraph --><p>Main</p><!-- /wp:paragraph -->', 'header-desktop' );
+		$this->make_part( 'publisher-header' );
+		$this->make_part( 'header', '<!-- wp:template-part {"slug":"header-desktop","className":"header-desktop"} /-->' );
+
+		$this->assertSame( [ 'header-desktop', 'header' ], Block_Theme::slot_choice_areas( 'header-desktop' ) );
+		$this->assertSame( [ 'sidebar' ], Block_Theme::slot_choice_areas( 'sidebar' ) );
+
+		$data = Api::get_wizard_data();
+		$slot = wp_list_filter( $data['slots'], [ 'slot' => 'header-desktop' ] );
+		$slot = reset( $slot );
+		$this->assertArrayHasKey( 'publisher-header', $data['parts'] );
+		$this->assertContains( $data['parts']['publisher-header']['area'], $slot['areas'] );
+		$this->assertArrayNotHasKey( 'header', $data['parts'] );
 	}
 
 	/**

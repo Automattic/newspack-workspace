@@ -61,6 +61,7 @@ type BlockThemeSlot = {
 	slot: string;
 	label: string;
 	area: string;
+	areas?: string[];
 	main: string;
 };
 

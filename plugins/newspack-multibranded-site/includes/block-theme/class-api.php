@@ -200,6 +200,7 @@ class Api {
 				'slot'  => $slot,
 				'label' => $labels[ $slot ],
 				'area'  => $area,
+				'areas' => Block_Theme::slot_choice_areas( $slot ),
 				'main'  => Block_Theme::main_part_slug( $slot ),
 			];
 		}

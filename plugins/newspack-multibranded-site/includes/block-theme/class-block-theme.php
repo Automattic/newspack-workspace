@@ -147,12 +147,24 @@ class Block_Theme {
 	}
 
 	/**
-	 * Template part areas of all slots.
+	 * Template part areas a brand can choose a slot's part from: the slot's own area, and
+	 * the Header or Footer area, where parts saved before the slot had its own area stay.
+	 *
+	 * @param string $slot Slot.
+	 * @return string[]
+	 */
+	public static function slot_choice_areas( $slot ) {
+		$parent = 'sidebar' === $slot ? 'sidebar' : self::wrapper_slug( $slot );
+		return array_values( array_unique( [ self::slot_area( $slot ), $parent ] ) );
+	}
+
+	/**
+	 * Template part areas brands choose parts from, across all slots.
 	 *
 	 * @return string[]
 	 */
 	public static function slot_areas() {
-		return array_values( array_unique( array_map( [ __CLASS__, 'slot_area' ], self::SLOTS ) ) );
+		return array_values( array_unique( array_merge( ...array_map( [ __CLASS__, 'slot_choice_areas' ], self::SLOTS ) ) ) );
 	}
 
 	/**
