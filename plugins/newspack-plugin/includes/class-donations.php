@@ -1681,11 +1681,12 @@ class Donations {
 	 * @param string $text The button text.
 	 * @return string
 	 */
-	public static function resubscribe_order_button_text( $text ) {
-		if ( function_exists( 'wcs_cart_contains_resubscribe' ) && \wcs_cart_contains_resubscribe() && self::is_donation_cart() ) {
+	public static function resubscribe_order_button_text( $text ): string {
+		$resubscribe_item = function_exists( 'wcs_cart_contains_resubscribe' ) ? \wcs_cart_contains_resubscribe() : false;
+		if ( self::is_platform_wc() && ! empty( $resubscribe_item['product_id'] ) && self::is_donation_product( $resubscribe_item['product_id'] ) ) {
 			return __( 'Restart donation', 'newspack-plugin' );
 		}
-		return $text;
+		return (string) $text;
 	}
 }
 Donations::init();
