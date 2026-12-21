@@ -291,12 +291,12 @@ class Post_Date {
 	 * Append the post's updated date to a published date block, on the same
 	 * line or the next one, as the block's updated date setting asks.
 	 *
-	 * @param string    $block_content Rendered block content.
-	 * @param array     $block         Block data.
-	 * @param \WP_Block $instance      Block instance, when available.
+	 * @param string         $block_content Rendered block content.
+	 * @param array          $block         Block data.
+	 * @param \WP_Block|null $instance      Block instance, when available.
 	 * @return string Block content with the updated date, or unchanged.
 	 */
-	private static function maybe_append_updated_date( $block_content, $block, $instance ) {
+	private static function maybe_append_updated_date( string $block_content, array $block, ?\WP_Block $instance = null ): string {
 		$position = $block['attrs'][ self::UPDATED_DATE_ATTRIBUTE ] ?? 'hide';
 		if ( ! in_array( $position, [ 'same-line', 'next-line' ], true ) || '' === $block_content ) {
 			return $block_content;
