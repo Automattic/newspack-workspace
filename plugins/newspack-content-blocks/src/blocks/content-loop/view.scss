@@ -292,6 +292,7 @@ $rule: 1px solid var(--wp--preset--color--base-3);
 		.wp-block-newspack-blocks-content-loop-item {
 			gap: var(--wp--preset--spacing--50);
 			overflow: clip;
+			overflow-clip-margin: 0.25rem;
 		}
 
 		#{$item} {
