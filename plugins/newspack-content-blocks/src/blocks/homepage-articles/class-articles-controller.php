@@ -22,13 +22,13 @@ class Articles_Controller extends \WP_REST_Controller {
 	/**
 	 * Largest number of posts one block can have shown that the articles route accepts.
 	 */
-	const MAX_SHOWN_COUNT = Load_More::MAX_SHOWN_COUNT;
+	const MAX_SHOWN_COUNT = 10000;
 
 	/**
 	 * Largest contextual offset the articles route accepts. Deep archive pages
 	 * reach large offsets; the cap only keeps offset arithmetic in integers.
 	 */
-	const MAX_CONTEXTUAL_OFFSET = Load_More::MAX_CONTEXTUAL_OFFSET;
+	const MAX_CONTEXTUAL_OFFSET = 1000000;
 
 	/**
 	 * Register the routes on `rest_api_init`.

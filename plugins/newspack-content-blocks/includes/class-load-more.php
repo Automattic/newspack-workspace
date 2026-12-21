@@ -21,15 +21,38 @@ final class Load_More {
 	const CONTINUATION_WINDOW = 20;
 
 	/**
-	 * Largest number of posts one block can have shown that the routes accept.
+	 * Largest number of posts one block can have shown that the Content Loop v2
+	 * route accepts: a hundred loads of ten posts.
 	 */
-	const MAX_SHOWN_COUNT = 10000;
+	const MAX_SHOWN_COUNT = 1000;
 
 	/**
-	 * Largest contextual offset the routes accept. Deep archive pages reach large
-	 * offsets; the cap only keeps offset arithmetic in integers.
+	 * Largest contextual offset the Content Loop v2 route accepts: page 1,000 of
+	 * an archive showing ten posts a page.
 	 */
-	const MAX_CONTEXTUAL_OFFSET = 1000000;
+	const MAX_CONTEXTUAL_OFFSET = 10000;
+
+	/**
+	 * How many posts a block's query matches, from one cheap query. A request
+	 * whose shown posts reach past it has nothing to load.
+	 *
+	 * @param array $args Query arguments of the block.
+	 * @return int
+	 */
+	public static function count_posts( array $args ): int {
+		$query = new \WP_Query(
+			array_merge(
+				$args,
+				[
+					'fields'         => 'ids',
+					'posts_per_page' => 1,
+					'offset'         => 0,
+					'no_found_rows'  => false,
+				]
+			)
+		);
+		return (int) $query->found_posts;
+	}
 
 	/**
 	 * Query for the posts after those a block shows. The script sends only posts

@@ -833,7 +833,7 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 
 		$this->assertSame( 200, $with_password->get_status() );
 		$this->assertArrayNotHasKey( 'Cache-Control', $with_password->get_headers() );
-		$this->assertSame( 400, self::load_more( $params )->get_status() );
+		$this->assertSame( 404, self::load_more( $params )->get_status() );
 	}
 
 	/**
