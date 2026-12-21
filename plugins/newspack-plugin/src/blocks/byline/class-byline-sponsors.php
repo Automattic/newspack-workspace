@@ -121,14 +121,13 @@ final class Byline_Sponsors {
 	}
 
 	/**
-	 * Whether the post's sponsors replace its authors.
+	 * Whether a post's sponsors replace its authors.
 	 *
-	 * @param int $post_id Post ID.
+	 * @param array|null $sponsors The post's sponsors, from get().
 	 * @return bool
 	 */
-	public static function replaces_authors( int $post_id ): bool {
-		$data = self::get( $post_id );
-		return null !== $data && ! $data['show_authors'];
+	public static function replaces_authors( ?array $sponsors ): bool {
+		return null !== $sponsors && empty( $sponsors['show_authors'] );
 	}
 }
 

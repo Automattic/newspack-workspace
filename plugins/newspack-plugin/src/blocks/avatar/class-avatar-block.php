@@ -107,7 +107,7 @@ final class Avatar_Block {
 		}
 
 		$sponsors = Byline_Sponsors::get( (int) $post_id );
-		if ( $sponsors && ! $sponsors['show_authors'] ) {
+		if ( Byline_Sponsors::replaces_authors( $sponsors ) ) {
 			return self::render_sponsor_logos( $sponsors['sponsors'], $attributes );
 		}
 

@@ -59,7 +59,7 @@ final class Byline_Block {
 		Blocks::enqueue_frontend_style();
 
 		$sponsors       = Byline_Sponsors::get( $post_id );
-		$author_byline  = $sponsors && ! $sponsors['show_authors'] ? '' : self::get_author_byline( $attributes, $post_id );
+		$author_byline  = Byline_Sponsors::replaces_authors( $sponsors ) ? '' : self::get_author_byline( $attributes, $post_id );
 		$sponsor_byline = $sponsors ? self::get_sponsor_byline( $sponsors['sponsors'] ) : '';
 
 		if ( '' === $author_byline && '' === $sponsor_byline ) {
