@@ -31,7 +31,7 @@ describe( 'Content Loop v2 layout helpers', () => {
 			loopId: '',
 			align: 'full',
 			style: { spacing: { padding: '1rem' } },
-			metadata: { patternName: 'newspack/content-loop-v2-grid-of-three' },
+			metadata: { patternName: 'newspack/content-loop-v2-ruled-columns' },
 		};
 
 		expect( getLayoutAttributes( current, pattern, { isFirstLayout: false } ) ).toEqual( {

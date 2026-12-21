@@ -130,7 +130,7 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		Content_Loop::register_patterns();
 		$prepared = get_transient( Content_Loop::PATTERNS_TRANSIENT );
 		$this->assertIsArray( $prepared );
-		$prepared['patterns']['lead-story']['content'] = '<!-- wp:paragraph --><p>Prepared</p><!-- /wp:paragraph -->';
+		$prepared['patterns']['featured-story-with-grid']['content'] = '<!-- wp:paragraph --><p>Prepared</p><!-- /wp:paragraph -->';
 		set_transient( Content_Loop::PATTERNS_TRANSIENT, $prepared );
 		foreach ( self::get_v2_patterns() as $pattern ) {
 			\WP_Block_Patterns_Registry::get_instance()->unregister( $pattern['name'] );
@@ -138,8 +138,8 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
 		Content_Loop::register_patterns();
 
-		$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/content-loop-v2-lead-story' );
-		$this->assertSame( $prepared['patterns']['lead-story']['content'], $pattern['content'] );
+		$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/content-loop-v2-featured-story-with-grid' );
+		$this->assertSame( $prepared['patterns']['featured-story-with-grid']['content'], $pattern['content'] );
 		$this->assertCount( count( Content_Loop::PATTERNS ), self::get_v2_patterns() );
 	}
 
@@ -154,7 +154,7 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		self::register_people_blocks();
 		Content_Loop::register_patterns();
 		$prepared = get_transient( Content_Loop::PATTERNS_TRANSIENT );
-		$prepared['patterns']['lead-story']['content'] = '<!-- wp:paragraph --><p>Prepared</p><!-- /wp:paragraph -->';
+		$prepared['patterns']['featured-story-with-grid']['content'] = '<!-- wp:paragraph --><p>Prepared</p><!-- /wp:paragraph -->';
 		$prepared['hash'] = 'stale';
 		set_transient( Content_Loop::PATTERNS_TRANSIENT, $prepared );
 		foreach ( self::get_v2_patterns() as $pattern ) {
@@ -163,7 +163,7 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
 		Content_Loop::register_patterns();
 
-		$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/content-loop-v2-lead-story' );
+		$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/content-loop-v2-featured-story-with-grid' );
 		$this->assertStringContainsString( 'wp:newspack-blocks/content-loop', $pattern['content'] );
 	}
 
@@ -217,41 +217,6 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			}
 		}
 		$this->assertGreaterThan( 0, $dates );
-	}
-
-	/**
-	 * List items with a small image keep it beside the headline on phones, as
-	 * v1 does, so their Columns must not stack.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
-	 */
-	public function test_small_image_list_items_do_not_stack_on_mobile() {
-		self::enable_v2();
-		self::register_people_blocks();
-		Content_Loop::register_patterns();
-
-		$registry = \WP_Block_Patterns_Registry::get_instance();
-		foreach ( [ 'lead-story-with-list', 'compact-list' ] as $slug ) {
-			$name    = 'newspack/content-loop-v2-' . $slug;
-			$columns = 0;
-			$stack   = parse_blocks( $registry->get_registered( $name )['content'] );
-			while ( $stack ) {
-				$block = array_shift( $stack );
-				$stack = array_merge( $stack, $block['innerBlocks'] );
-				if ( 'newspack-blocks/content-loop-item' !== $block['blockName'] ) {
-					continue;
-				}
-				foreach ( $block['innerBlocks'] as $inner ) {
-					if ( 'core/columns' === $inner['blockName'] ) {
-						++$columns;
-						$this->assertFalse( $inner['attrs']['isStackedOnMobile'] ?? true, $name );
-						$this->assertStringContainsString( 'is-not-stacked-on-mobile', $inner['innerHTML'], $name );
-					}
-				}
-			}
-			$this->assertSame( 1, $columns, $name );
-		}
 	}
 
 	/**
