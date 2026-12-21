@@ -319,6 +319,55 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * The parent's children go through the filters core applies to inner
+	 * blocks, which name the parent: one can skip a child, or change it.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_children_render_through_core_inner_block_filters() {
+		self::enable_v2();
+		self::create_posts( 2 );
+		$markup = str_replace(
+			'<!-- wp:newspack-blocks/content-loop-item -->',
+			'<!-- wp:paragraph --><p>Skipped heading</p><!-- /wp:paragraph --><!-- wp:newspack-blocks/content-loop-item -->',
+			self::loop_markup()
+		);
+		self::set_current_page( $markup );
+		$parents = [];
+		add_filter(
+			'pre_render_block',
+			function ( $pre_render, $parsed_block, $parent_block ) use ( &$parents ) {
+				if ( 'core/paragraph' !== $parsed_block['blockName'] ) {
+					return $pre_render;
+				}
+				$parents[] = $parent_block ? $parent_block->name : null;
+				return '<p>Replaced heading</p>';
+			},
+			10,
+			3
+		);
+		add_filter(
+			'render_block_data',
+			function ( $parsed_block, $source_block, $parent_block ) {
+				if ( Newspack_Content_Blocks\Content_Loop::ITEM_BLOCK === $parsed_block['blockName'] && $parent_block ) {
+					$parsed_block['attrs']['className'] = 'zz-filtered-item';
+				}
+				return $parsed_block;
+			},
+			10,
+			3
+		);
+
+		$output = do_blocks( $markup );
+
+		$this->assertSame( [ Newspack_Content_Blocks\Content_Loop::PARENT_BLOCK ], $parents );
+		$this->assertStringContainsString( 'Replaced heading', $output );
+		$this->assertStringNotContainsString( 'Skipped heading', $output );
+		$this->assertStringContainsString( 'zz-filtered-item', $output );
+	}
+
+	/**
 	 * Post context reaches blocks nested inside other blocks in the item.
 	 *
 	 * @runInSeparateProcess

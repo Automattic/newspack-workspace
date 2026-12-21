@@ -389,7 +389,7 @@ final class Content_Loop {
 				$load_more = $inner_block;
 				continue;
 			}
-			$html = ( new \WP_Block( $inner_block, $context ) )->render();
+			$html = self::render_child( $inner_block, $context, $block );
 			if ( self::ITEM_BLOCK === $inner_block['blockName'] ) {
 				$items  .= $html;
 				$is_item = true;
@@ -412,7 +412,7 @@ final class Content_Loop {
 					self::INFINITE_SCROLL_CONTEXT => ! empty( $attributes['infiniteScroll'] ),
 				]
 			);
-			$button = ( new \WP_Block( $load_more, $load_more_context ) )->render();
+			$button = self::render_child( $load_more, $load_more_context, $block );
 		}
 		if ( $button ) {
 			Blocks::enqueue_view_assets( 'content-loop', 'defer' );
@@ -427,6 +427,41 @@ final class Content_Loop {
 			$after,
 			$button
 		);
+	}
+
+	/**
+	 * Render a child of the parent block the way core renders inner blocks,
+	 * through the filters that let plugins skip, change or give context to it.
+	 *
+	 * @param array     $parsed_block Parsed child block.
+	 * @param array     $context      Context available to the child.
+	 * @param \WP_Block $parent_block Parent block instance.
+	 * @return string
+	 */
+	private static function render_child( array $parsed_block, array $context, \WP_Block $parent_block ): string {
+		$child = new \WP_Block( $parsed_block, $context );
+
+		/** This filter is documented in wp-includes/blocks.php */
+		$pre_render = apply_filters( 'pre_render_block', null, $child->parsed_block, $parent_block );
+		if ( null !== $pre_render ) {
+			return (string) $pre_render;
+		}
+
+		$source_block  = $child->parsed_block;
+		$child_context = $child->context;
+
+		/** This filter is documented in wp-includes/blocks.php */
+		$child->parsed_block = apply_filters( 'render_block_data', $child->parsed_block, $source_block, $parent_block );
+
+		/** This filter is documented in wp-includes/blocks.php */
+		$child->context = apply_filters( 'render_block_context', $child->context, $child->parsed_block, $parent_block );
+
+		if ( $child->context !== $child_context ) {
+			$child->refresh_context_dependents();
+		} elseif ( $child->parsed_block !== $source_block ) {
+			$child->refresh_parsed_block_dependents();
+		}
+		return $child->render();
 	}
 
 	/**
