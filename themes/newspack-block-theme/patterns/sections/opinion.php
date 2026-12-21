@@ -5,7 +5,6 @@
  * Categories: newspack-block-theme-sections
  * Keywords: opinion, columns, commentary, voices
  * Viewport Width: 1400
- * Inserter: yes
  *
  * @package Newspack_Block_Theme
  */

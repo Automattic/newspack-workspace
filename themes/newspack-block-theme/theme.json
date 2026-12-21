@@ -7,13 +7,9 @@
 		"blocks": {
 			"core/image": {
 				"lightbox": {
-					"allowEditing": true,
 					"enabled": true
 				}
 			}
-		},
-		"blockVisibility": {
-			"allowEditing": true
 		},
 		"border": {
 			"radiusSizes": [

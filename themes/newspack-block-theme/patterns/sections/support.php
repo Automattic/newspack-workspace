@@ -5,7 +5,6 @@
  * Categories: newspack-block-theme-sections
  * Keywords: donate, support, membership, contribution
  * Viewport Width: 1400
- * Inserter: yes
  *
  * @package Newspack_Block_Theme
  */
