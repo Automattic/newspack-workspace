@@ -255,10 +255,18 @@ final class My_Account_Sign_In_Redirect {
 	 * @return string
 	 */
 	public static function get_sign_in_url( string $return_url, array $query_args = [] ): string {
+		$url = '';
 		if ( self::signs_in_with_modal() && ! Sign_In_Page::is_active() && self::is_account_url( $return_url ) ) {
-			return \add_query_arg( $query_args, \add_query_arg( self::RETURN_PARAM, rawurlencode( $return_url ), \home_url( '/' ) ) ) . '#' . self::MODAL_HASH;
+			/** This filter is documented in get_redirect_url(). */
+			$url = (string) \apply_filters( 'newspack_my_account_sign_in_redirect_url', self::build_modal_url( $return_url, self::MODAL_HASH ), $return_url, false );
+			$url = '' === $url ? '' : (string) \wp_validate_redirect( $url, '' );
 		}
-		return \add_query_arg( $query_args, $return_url );
+		if ( '' === $url ) {
+			return \add_query_arg( $query_args, $return_url );
+		}
+		$fragment = (string) \wp_parse_url( $url, PHP_URL_FRAGMENT );
+		$url      = \add_query_arg( $query_args, strtok( $url, '#' ) );
+		return '' === $fragment ? $url : $url . '#' . $fragment;
 	}
 
 	/**
