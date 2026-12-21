@@ -15,6 +15,28 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Core {
 	/**
+	 * Theme mod recording that saved template parts were moved to the theme's own areas.
+	 */
+	const TEMPLATE_PART_AREAS_MIGRATED = 'newspack_template_part_areas_migrated';
+
+	/**
+	 * Template parts the migration reads at a time.
+	 */
+	const MIGRATION_PAGE_SIZE = 100;
+
+	/**
+	 * Areas of the desktop and mobile parts, which are also the class names marking the
+	 * blocks that load them in the Header and Footer.
+	 */
+	const SLOT_AREAS = [ 'header-desktop', 'header-mobile', 'footer-desktop', 'footer-mobile' ];
+
+	/**
+	 * Post meta Newspack Multibranded Site stores on a per-brand copy of a part: the brand's
+	 * term ID and the slot, as `<term ID>:<slot>`.
+	 */
+	const BRAND_COPY_META_KEY = '_newspack_brand_copy';
+
+	/**
 	 * Initializer.
 	 */
 	public static function init() {
@@ -25,7 +47,8 @@ final class Core {
 		\add_filter( 'body_class', [ __CLASS__, 'body_class' ] );
 		\add_filter( 'block_type_metadata', [ __CLASS__, 'block_variations' ] );
 		\add_filter( 'default_template_types', [ __CLASS__, 'register_newsletter_template_types' ] );
-		\add_filter( 'default_wp_template_part_areas', [ __CLASS__, 'register_sidebar_area' ] );
+		\add_filter( 'default_wp_template_part_areas', [ __CLASS__, 'register_template_part_areas' ] );
+		\add_action( 'init', [ __CLASS__, 'migrate_template_part_areas' ] );
 		\add_filter( 'frontpage_template_hierarchy', [ __CLASS__, 'frontpage_template_hierarchy' ] );
 	}
 
@@ -53,21 +76,179 @@ final class Core {
 	}
 
 	/**
-	 * Adds a Sidebar template part area, so sidebars are grouped in the Site Editor and
-	 * anything listing template parts by area (such as per-brand sidebars) can offer only sidebars.
+	 * Adds the theme's template part areas: a Sidebar area, and one area for each of the
+	 * desktop and mobile parts the Header and Footer load. Separate areas keep the Site
+	 * Editor from offering a desktop or mobile design as a replacement for the Header or
+	 * Footer itself, and let anything listing template parts by area (such as per-brand
+	 * parts) offer only parts that fit.
 	 *
 	 * @param array $areas Template part areas.
 	 * @return array
 	 */
-	public static function register_sidebar_area( $areas ) {
+	public static function register_template_part_areas( $areas ) {
+		$areas[] = [
+			'area'        => 'header-desktop',
+			'label'       => \__( 'Header (Desktop)', 'newspack-block-theme' ),
+			'description' => \__( 'Shown inside the Header on larger screens.', 'newspack-block-theme' ),
+			'icon'        => 'header',
+			'area_tag'    => 'div',
+		];
+		$areas[] = [
+			'area'        => 'header-mobile',
+			'label'       => \__( 'Header (Mobile)', 'newspack-block-theme' ),
+			'description' => \__( 'Shown inside the Header on smaller screens.', 'newspack-block-theme' ),
+			'icon'        => 'header',
+			'area_tag'    => 'div',
+		];
+		$areas[] = [
+			'area'        => 'footer-desktop',
+			'label'       => \__( 'Footer (Desktop)', 'newspack-block-theme' ),
+			'description' => \__( 'Shown inside the Footer on larger screens.', 'newspack-block-theme' ),
+			'icon'        => 'footer',
+			'area_tag'    => 'div',
+		];
+		$areas[] = [
+			'area'        => 'footer-mobile',
+			'label'       => \__( 'Footer (Mobile)', 'newspack-block-theme' ),
+			'description' => \__( 'Shown inside the Footer on smaller screens.', 'newspack-block-theme' ),
+			'icon'        => 'footer',
+			'area_tag'    => 'div',
+		];
 		$areas[] = [
 			'area'        => 'sidebar',
-			'label'       => \esc_html__( 'Sidebar', 'newspack-block-theme' ),
-			'description' => \esc_html__( 'Sidebars hold content shown next to a post, such as on the Sidebar Layout post template.', 'newspack-block-theme' ),
+			'label'       => \__( 'Sidebar', 'newspack-block-theme' ),
+			'description' => \__( 'Sidebars hold content shown next to a post, such as on the Sidebar Layout post template.', 'newspack-block-theme' ),
 			'icon'        => 'sidebar',
 			'area_tag'    => 'aside',
 		];
 		return $areas;
+	}
+
+	/**
+	 * Moves desktop and mobile header and footer parts saved before they had their own
+	 * areas out of the Header and Footer areas. A saved part keeps the area it was saved
+	 * with, so without this a customized part would stay listed, and offered as a
+	 * replacement, with the Header or Footer. A part moves when the saved Header or Footer
+	 * loads it in a desktop or mobile slot, when it is a per-brand copy made for one, or
+	 * when its slug starts with the part it was copied from.
+	 */
+	public static function migrate_template_part_areas() {
+		if ( \get_theme_mod( self::TEMPLATE_PART_AREAS_MIGRATED ) ) {
+			return;
+		}
+
+		$loaded = self::parts_loaded_in_slots();
+		$page   = 1;
+		do {
+			$parts = \get_posts(
+				[
+					'post_type'      => 'wp_template_part',
+					'post_status'    => [ 'publish', 'draft', 'auto-draft' ],
+					'posts_per_page' => self::MIGRATION_PAGE_SIZE,
+					'paged'          => $page,
+					'orderby'        => 'ID',
+					'order'          => 'ASC',
+					'no_found_rows'  => true,
+					// Not narrowed to the Header and Footer areas: moving parts out of them while paging would shift later pages.
+					'tax_query'      => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+						[
+							'taxonomy' => 'wp_theme',
+							'field'    => 'name',
+							'terms'    => \get_stylesheet(),
+						],
+					],
+				]
+			);
+
+			foreach ( $parts as $part ) {
+				$areas = \get_the_terms( $part, 'wp_template_part_area' );
+				if ( ! is_array( $areas ) || ! array_intersect( [ 'header', 'footer' ], \wp_list_pluck( $areas, 'name' ) ) ) {
+					continue;
+				}
+				$slot = self::slot_of_saved_part( $part, $loaded );
+				if ( $slot ) {
+					\wp_set_post_terms( $part->ID, $slot, 'wp_template_part_area' );
+				}
+			}
+			++$page;
+			$full_page = count( $parts ) === self::MIGRATION_PAGE_SIZE;
+		} while ( $full_page );
+
+		\set_theme_mod( self::TEMPLATE_PART_AREAS_MIGRATED, true );
+	}
+
+	/**
+	 * The slot a saved part fills, if it is a desktop or mobile part.
+	 *
+	 * @param \WP_Post $part   Saved template part.
+	 * @param array    $loaded Slugs of the parts the saved Header and Footer load, keyed to their slot.
+	 * @return string Slot, or '' when the part isn't a desktop or mobile part.
+	 */
+	private static function slot_of_saved_part( $part, $loaded ) {
+		if ( in_array( $part->post_name, [ 'header', 'footer' ], true ) ) {
+			return '';
+		}
+		if ( isset( $loaded[ $part->post_name ] ) ) {
+			return $loaded[ $part->post_name ];
+		}
+		if ( preg_match( '/^\d+:(.+)$/', (string) \get_post_meta( $part->ID, self::BRAND_COPY_META_KEY, true ), $matches ) && in_array( $matches[1], self::SLOT_AREAS, true ) ) {
+			return $matches[1];
+		}
+		if ( preg_match( '/^(header|footer)-(desktop|mobile)(-|$)/', $part->post_name, $matches ) ) {
+			return $matches[1] . '-' . $matches[2];
+		}
+		return '';
+	}
+
+	/**
+	 * Slugs of the parts the saved Header and Footer load in their desktop and mobile slots,
+	 * which may have been replaced by parts with any slug.
+	 *
+	 * @return array Slug => slot.
+	 */
+	private static function parts_loaded_in_slots() {
+		$wrappers = \get_posts(
+			[
+				'post_type'      => 'wp_template_part',
+				'post_status'    => [ 'publish', 'draft', 'auto-draft' ],
+				'post_name__in'  => [ 'header', 'footer' ],
+				'posts_per_page' => 10,
+				'no_found_rows'  => true,
+				'tax_query'      => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+					[
+						'taxonomy' => 'wp_theme',
+						'field'    => 'name',
+						'terms'    => \get_stylesheet(),
+					],
+				],
+			]
+		);
+
+		$loaded = [];
+		foreach ( $wrappers as $wrapper ) {
+			self::collect_slot_parts( \parse_blocks( $wrapper->post_content ), $loaded );
+		}
+		return $loaded;
+	}
+
+	/**
+	 * Adds the template part blocks marked with a slot class to a slug => slot map.
+	 *
+	 * @param array $blocks Parsed blocks.
+	 * @param array $loaded Slug => slot map to add to.
+	 */
+	private static function collect_slot_parts( $blocks, &$loaded ) {
+		foreach ( $blocks as $block ) {
+			if ( 'core/template-part' === ( $block['blockName'] ?? '' ) && ! empty( $block['attrs']['slug'] ) ) {
+				$slots = array_values( array_intersect( self::SLOT_AREAS, preg_split( '/\s+/', (string) ( $block['attrs']['className'] ?? '' ) ) ) );
+				if ( $slots ) {
+					$loaded[ $block['attrs']['slug'] ] = $slots[0];
+				}
+			}
+			if ( ! empty( $block['innerBlocks'] ) ) {
+				self::collect_slot_parts( $block['innerBlocks'], $loaded );
+			}
+		}
 	}
 
 	/**

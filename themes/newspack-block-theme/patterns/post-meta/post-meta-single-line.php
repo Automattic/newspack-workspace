@@ -10,7 +10,6 @@
  * @package Newspack_Block_Theme
  */
 
-$registry = WP_Block_Type_Registry::get_instance();
 ?>
 <!-- wp:group {"metadata":{"name":"Post Meta"},"style":{"spacing":{"blockGap":"var:preset|spacing|30"}},"className":"post-meta","layout":{"type":"constrained"}} -->
 <div class="wp-block-group post-meta">
@@ -18,15 +17,7 @@ $registry = WP_Block_Type_Registry::get_instance();
 <!-- wp:group {"metadata":{"name":"Meta"},"style":{"spacing":{"blockGap":"var:preset|spacing|30"}},"layout":{"type":"flex","flexWrap":"nowrap","justifyContent":"center","verticalAlignment":"center"}} -->
 <div class="wp-block-group">
 
-<?php if ( $registry->get_registered( 'newspack/byline' ) ) : ?>
-
 	<!-- wp:newspack/byline /-->
-
-<?php else : ?>
-
-	<!-- wp:post-author {"showAvatar":false,"byline":"By","isLink":true} /-->
-
-<?php endif; ?>
 
 <!-- wp:separator {"style":{"layout":{"selfStretch":"fixed","flexSize":"1px"},"spacing":{"margin":{"top":"0","bottom":"0"}}},"className":"is-style-thick"} -->
 <hr class="wp-block-separator has-alpha-channel-opacity is-style-thick" style="margin-top:0;margin-bottom:0"/>

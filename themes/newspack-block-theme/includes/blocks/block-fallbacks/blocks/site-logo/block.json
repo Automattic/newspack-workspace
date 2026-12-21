@@ -1,0 +1,76 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "newspack/site-logo",
+	"title": "Site Logo",
+	"category": "widgets",
+	"textdomain": "newspack-block-theme",
+	"attributes": {
+		"logo": {
+			"type": "string",
+			"enum": [
+				"logo",
+				"logo-reversed",
+				"alt",
+				"alt-reversed"
+			],
+			"default": "logo"
+		},
+		"inDarkMode": {
+			"type": "string",
+			"enum": [
+				"switch",
+				"keep"
+			],
+			"default": "switch"
+		},
+		"width": {
+			"type": "number"
+		},
+		"isLink": {
+			"type": "boolean",
+			"default": true
+		},
+		"linkTarget": {
+			"type": "string",
+			"default": "_self"
+		},
+		"fallbackUrl": {
+			"type": "string",
+			"source": "attribute",
+			"selector": "img",
+			"attribute": "src"
+		},
+		"fallbackAlt": {
+			"type": "string",
+			"source": "attribute",
+			"selector": "img",
+			"attribute": "alt"
+		},
+		"fallbackHref": {
+			"type": "string",
+			"source": "attribute",
+			"selector": "a",
+			"attribute": "href"
+		}
+	},
+	"supports": {
+		"anchor": true,
+		"html": false,
+		"align": true,
+		"alignWide": false,
+		"spacing": {
+			"margin": true,
+			"padding": true,
+			"__experimentalDefaultControls": {
+				"margin": false,
+				"padding": false
+			}
+		},
+		"interactivity": {
+			"clientNavigation": true
+		},
+		"inserter": false,
+		"reusable": false
+	}
+}

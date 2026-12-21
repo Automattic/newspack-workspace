@@ -3,7 +3,7 @@
  * Title: Footer (Desktop) - Style 5
  * Slug: newspack-block-theme/footer-desktop-style-5
  * Inserter: no
- * Block Types: core/template-part/footer
+ * Block Types: core/template-part/footer-desktop
  *
  * @package Newspack_Block_Theme
  */
@@ -86,9 +86,7 @@
 					<p class="powered-by"><a href="https://newspack.com"><?php esc_html_e( 'Powered by Newspack', 'newspack-block-theme' ); ?></a></p>
 					<!-- /wp:paragraph -->
 
-					<?php if ( \Newspack_Block_Theme\Color_Scheme_Switch::is_available() ) : ?>
-						<!-- wp:newspack/color-scheme-switch {"className":"is-style-day-night"} /-->
-					<?php endif; ?>
+					<!-- wp:newspack/color-scheme-switch {"className":"is-style-day-night"} /-->
 				</div>
 				<!-- /wp:group -->
 			</div>

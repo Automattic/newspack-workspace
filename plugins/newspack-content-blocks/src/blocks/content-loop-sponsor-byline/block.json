@@ -1,0 +1,36 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "newspack-blocks/content-loop-sponsor-byline",
+	"title": "Sponsor Byline",
+	"category": "newspack",
+	"description": "Tells readers who paid for a sponsored post, with the sponsor's logo. When the sponsor replaces the author, the post's Byline and Avatar are hidden.",
+	"textdomain": "newspack-content-blocks",
+	"ancestor": [
+		"newspack-blocks/content-loop-item"
+	],
+	"usesContext": [
+		"postId",
+		"postType"
+	],
+	"supports": {
+		"html": false,
+		"reusable": false,
+		"color": {
+			"text": true,
+			"background": false,
+			"link": true
+		},
+		"typography": {
+			"fontSize": true,
+			"lineHeight": true,
+			"__experimentalFontWeight": true,
+			"__experimentalTextTransform": true,
+			"__experimentalLetterSpacing": true
+		},
+		"spacing": {
+			"margin": true,
+			"padding": true
+		}
+	}
+}

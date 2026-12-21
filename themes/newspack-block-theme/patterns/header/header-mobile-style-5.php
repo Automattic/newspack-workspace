@@ -4,7 +4,7 @@
  * Slug: newspack-block-theme/header-mobile-style-5
  * Viewport Width: 800
  * Inserter: no
- * Block Types: core/template-part/header
+ * Block Types: core/template-part/header-mobile
  *
  * @package Newspack_Block_Theme
  */
@@ -18,7 +18,7 @@
 
 		<!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|30"}},"layout":{"type":"flex","flexWrap":"nowrap"}} -->
 		<div class="wp-block-group">
-			<!-- wp:<?php echo esc_attr( \Newspack_Block_Theme\Site_Logo::block_name() ); ?> {"width":256} /-->
+			<!-- wp:newspack/site-logo {"width":256} /-->
 		</div>
 		<!-- /wp:group -->
 

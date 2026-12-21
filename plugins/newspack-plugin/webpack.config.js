@@ -43,6 +43,7 @@ const bundledBlocksEntries = {
 	placeholder_blocks: resolveSource( 'src', 'setup', 'placeholder-blocks' ),
 	editor: [ resolveSource( 'src', 'setup', 'editor' ), ...BUNDLED_BLOCKS.map( block => resolveSource( 'src', 'blocks', block, 'editor' ) ) ],
 	block_styles: resolveSource( 'src', 'block-styles', 'view' ),
+	block_styles_classic: resolveSource( 'src', 'block-styles', 'classic' ),
 	modal: resolveSource( 'src', 'modal-checkout', 'modal' ),
 	modalCheckout: resolveSource( 'src', 'modal-checkout', 'index' ),
 	frequencyBased: resolveSource( 'src', 'blocks', 'donate', 'frequency-based', 'index' ),

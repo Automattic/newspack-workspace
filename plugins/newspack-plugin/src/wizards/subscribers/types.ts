@@ -112,6 +112,8 @@ export interface ProfileSubscription {
 	canChangePlan?: boolean;
 	canCharge?: boolean;
 	canReactivate?: boolean;
+	/** Whether "Move to another reader" applies: a live individual subscription that is not a gift. */
+	canMove?: boolean;
 	/** The gateway the subscription renews through. */
 	paymentGatewayId?: string;
 	/** The saved card the subscription charges, if any. */
@@ -210,11 +212,13 @@ export type Group = GroupSubscription;
 export interface Subscriber {
 	id: number;
 	name?: string;
+	firstName?: string;
 	email?: string;
 	status?: string;
 	support: string;
 	editUrl?: string;
 	memberSince?: string;
+	lastSeen?: string | null;
 	// The network site where the reader created their account, when not this one.
 	signedUpOn?: NetworkRef;
 	subscriptions?: ProfileSubscription[];
@@ -223,6 +227,79 @@ export interface Subscriber {
 	donations?: Donation[];
 	donationsMore?: boolean;
 	integrations?: ReaderIntegration[];
+	// Whether the account has nothing at all on file: it isn't staff, and has no orders, subscriptions, memberships, authored posts, saved cards or network subscriptions, listed or not.
+	isEmptyAccount?: boolean;
+	// When the account isn't empty: the first thing that keeps it from being empty.
+	historyReason?: 'staff' | 'orders' | 'subscriptions' | 'memberships' | 'posts' | 'paymentMethods' | 'network';
+	// When the account isn't empty and the admin may edit orders: the reader's orders in WooCommerce.
+	ordersUrl?: string;
+	// On an empty account only: the accounts with a live subscription it most likely duplicates.
+	likelyAccounts?: LikelyAccount[];
+	// Whether the current admin may change this reader's email from the profile.
+	canChangeEmail?: boolean;
+	// On an empty account only: whether the current admin may delete it to merge it into a likely account.
+	canMerge?: boolean;
+	// Without canMerge: why not, as EmailCheck's deleteRefusalReason and deleteRefusal say it.
+	mergeRefusalReason?: 'permission' | 'unavailable';
+	mergeRefusal?: string;
+	// With canChangeEmail: the plans whose billing email follows the reader's.
+	billingPlans?: string[];
+}
+
+/** An account an empty account most likely duplicates, and why it matched. */
+export interface LikelyAccount {
+	id: number;
+	name: string;
+	email: string;
+	plan: string;
+	reason: 'billing-email' | 'name' | 'email-prefix';
+}
+
+/** Another account, as the change-email dialog shows it. */
+export interface AccountSummary {
+	id: number;
+	name: string;
+	email: string;
+	registered?: string | null;
+	orders: number;
+	subscriptions: number;
+	/** The plan of the account's first live subscription, or an empty string. */
+	plan: string;
+	/** The saved card the account pays with: its default card, else its first. */
+	card: { brand: string; last4: string } | null;
+}
+
+/** What changing a reader's email to an address would do. */
+export interface EmailCheck {
+	// unused: no account holds it; empty: an empty account holds it and is deleted;
+	// has-history: the change is refused, and a subscription can move there instead.
+	state: 'unused' | 'empty' | 'has-history';
+	// On `empty`: whether the current admin may delete that account, and why not.
+	canDelete?: boolean;
+	deleteRefusal?: string;
+	// permission: the admin may not delete users; unavailable: deleting isn't possible here, e.g. on multisite.
+	deleteRefusalReason?: 'permission' | 'unavailable';
+	billingSubscriptions: number;
+	// The reader whose email changes.
+	reader: AccountSummary;
+	account?: AccountSummary;
+	movableSubscriptions?: Array< { id: number; plan: string } >;
+}
+
+/** A newsletter service that was not updated when a reader's email changed. */
+export interface ContactSyncFailure {
+	// The service's name, or an empty string when the failure was not in one service.
+	service: string;
+	reason: string;
+	// Whether Newspack scheduled another attempt.
+	willRetry: boolean;
+}
+
+/** The outcome of changing a reader's email. */
+export interface EmailChangeResult {
+	email: string;
+	deletedUserId: number;
+	contactSyncFailures: ContactSyncFailure[];
 }
 
 /** An active integration, with what it has stored on the reader. */
@@ -420,4 +497,12 @@ export interface SubscriptionActions {
 		mode: string
 	) => Promise< { status?: string; nextBillingDate?: string | null; pendingConfirmation?: boolean } >;
 	sendPaymentLink: ( subscriptionId: number | string ) => Promise< { paymentUrl?: string; emailSent?: boolean } >;
+}
+
+/** The account-fix calls (the return of `useAccountActions`). */
+export interface AccountActions {
+	checkEmail: ( readerId: number, email: string ) => Promise< EmailCheck >;
+	changeEmail: ( readerId: number, email: string, replaceUserId?: number ) => Promise< EmailChangeResult >;
+	moveSubscription: ( subscriptionId: number, customerId: number, toUserId: number ) => Promise< unknown >;
+	searchReaders: ( search: string ) => Promise< Array< { id: number; name?: string; email?: string } > >;
 }

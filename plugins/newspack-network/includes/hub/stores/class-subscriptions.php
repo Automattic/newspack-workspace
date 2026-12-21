@@ -53,6 +53,20 @@ class Subscriptions extends Woo_Store {
 	}
 
 	/**
+	 * Removes the local post of a subscription its site deleted.
+	 *
+	 * @param Subscription_Changed $subscription The Subscription_Changed event.
+	 * @return void
+	 */
+	public static function remove( Subscription_Changed $subscription ): void {
+		$local_id = self::find_local_id( $subscription );
+		if ( $local_id ) {
+			Debugger::log( 'Removing subscription ' . $subscription->get_id() . ', local ID: ' . $local_id );
+			wp_delete_post( $local_id, true );
+		}
+	}
+
+	/**
 	 * Persists a Subscription_Changed event by creating or updating a Subscription post.
 	 *
 	 * @param Subscription_Changed $subscription The Subscription_Changed event.
@@ -94,7 +108,7 @@ class Subscriptions extends Woo_Store {
 			'ID'          => $local_id,
 			'post_status' => self::get_post_status_for_db( $subscription->get_status_after() ),
 		];
-		$update       = wp_update_post( $update_array );
+		$update       = wp_update_post( self::with_moved_reader( $subscription, $local_id, $update_array ) );
 		Debugger::log( 'Updated post status: ' . $update );
 
 		return $local_id;

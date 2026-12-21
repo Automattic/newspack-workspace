@@ -47,6 +47,7 @@ class Settings_REST_Test extends WP_UnitTestCase {
 		$keys = [
 			'newspack_newsletters_service_provider',
 			'newspack_newsletters_public_posts_slug',
+			'newspack_newsletters_public_template',
 			'newspack_newsletters_support_comments',
 			'newspack_newsletters_use_click_tracking',
 			'newspack_newsletters_use_tracking_pixel',
@@ -194,6 +195,28 @@ class Settings_REST_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 'my-custom-slug', get_option( 'newspack_newsletters_public_posts_slug' ) );
 		$this->assertFalse( get_option( 'definitely_not_a_setting' ), 'Unknown keys must not be written.' );
+	}
+
+	/**
+	 * The public template setting is offered only with the WC renderer on,
+	 * defaults to the theme, and rejects unknown values.
+	 */
+	public function test_public_template_setting() {
+		$this->become_admin();
+		$key  = 'newspack_newsletters_public_template';
+		$save = function ( $value ) use ( $key ) {
+			$request = $this->rest_request( 'POST', [ 'options' => [ $key => $value ] ] );
+			return Settings_REST::update_settings( $request )->get_data()['options'][ $key ] ?? null;
+		};
+
+		$this->assertNull( $save( 'minimal' ) );
+		$this->assertFalse( get_option( $key ), 'The setting must not be writable with the renderer off.' );
+
+		add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+		$options = Settings_REST::get_settings( $this->rest_request( 'GET' ) )->get_data()['options'];
+		$this->assertSame( 'theme', $options[ $key ] );
+		$this->assertSame( 'minimal', $save( 'minimal' ) );
+		$this->assertSame( 'theme', $save( 'nonsense' ) );
 	}
 
 	/**

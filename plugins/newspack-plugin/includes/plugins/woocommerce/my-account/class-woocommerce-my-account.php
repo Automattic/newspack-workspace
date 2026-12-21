@@ -1377,7 +1377,7 @@ class WooCommerce_My_Account {
 	 *
 	 * @param int $user_id User ID.
 	 */
-	private static function clear_pending_email_change( $user_id ) {
+	public static function clear_pending_email_change( $user_id ) {
 		\delete_user_meta( $user_id, self::PENDING_EMAIL_CHANGE_META );
 		\delete_user_meta( $user_id, self::PENDING_EMAIL_CHANGE_TOKENS_META );
 	}
@@ -1708,16 +1708,23 @@ class WooCommerce_My_Account {
 	 * @param int    $user_id User ID.
 	 * @param string $new_email New email address.
 	 * @param string $old_email Old email address.
+	 *
+	 * @return true|\WP_Error True when every ESP was updated or there is none to update. A
+	 *                        failure carries the data Contact_Sync::sync() describes.
 	 */
 	public static function sync_email_change_with_esp( $user_id, $new_email, $old_email ) {
 		if ( ! Contact_Sync::has_one_syncable_integration() ) {
-			return;
+			return true;
 		}
 		$contact = Contact_Sync::get_contact_data( $user_id );
-		if ( ! $contact || is_wp_error( $contact ) ) {
-			return;
+		if ( is_wp_error( $contact ) ) {
+			return $contact;
 		}
-		Contact_Sync::sync( $contact, 'Email_Change', array_merge( $contact, [ 'email' => $old_email ] ) );
+		// A site can filter the contact away to leave a reader out of the sync.
+		if ( ! $contact ) {
+			return true;
+		}
+		return Contact_Sync::sync( $contact, 'Email_Change', array_merge( $contact, [ 'email' => $old_email ] ) );
 	}
 
 	/**

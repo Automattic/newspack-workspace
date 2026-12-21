@@ -45,9 +45,23 @@ class Test_Global_Styles extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Every JSON file that defines global styles, partials and block styles included.
+	 *
+	 * @return array
+	 */
+	public function all_style_files(): array {
+		$files = $this->style_files();
+		foreach ( glob( dirname( __DIR__ ) . '/styles/*/*.json' ) as $path ) {
+			$relative           = 'styles/' . basename( dirname( $path ) ) . '/' . basename( $path );
+			$files[ $relative ] = [ $relative ];
+		}
+		return $files;
+	}
+
+	/**
 	 * Spaces inside var() stop core's resolver from matching the reference.
 	 *
-	 * @dataProvider style_files
+	 * @dataProvider all_style_files
 	 *
 	 * @param string $file Path relative to the theme root.
 	 */
@@ -336,5 +350,55 @@ class Test_Global_Styles extends WP_UnitTestCase {
 
 		$this->assertNotEmpty( $link['color']['text'] ?? '', $file );
 		$this->assertSame( 'none', $link[':hover']['typography']['textDecoration'] ?? '', $file );
+	}
+
+	/**
+	 * Each colour and typography partial paired with the full style variation it is taken from.
+	 *
+	 * @return array
+	 */
+	public function partial_files(): array {
+		$pairs = [];
+		foreach ( glob( dirname( __DIR__ ) . '/styles/[0-9][0-9]-*.json' ) as $path ) {
+			$name = preg_replace( '/^\d+-/', '', basename( $path, '.json' ) );
+			$full = 'styles/' . basename( $path );
+			$pairs[ 'colors/' . $name ]     = [ 'styles/colors/' . $name . '.json', $full, [ 'color', 'palette' ] ];
+			$pairs[ 'typography/' . $name ] = [ 'styles/typography/' . $name . '.json', $full, [ 'typography', 'fontFamilies' ] ];
+		}
+		return $pairs;
+	}
+
+	/**
+	 * A partial offers the same palette or fonts as its full style variation.
+	 *
+	 * @dataProvider partial_files
+	 *
+	 * @param string $partial Partial path relative to the theme root.
+	 * @param string $full    Full variation path relative to the theme root.
+	 * @param array  $path    Settings path to compare.
+	 */
+	public function test_partial_matches_its_variation( $partial, $full, $path ) {
+		$this->assertFileExists( dirname( __DIR__ ) . '/' . $partial );
+		$read = function ( $file ) use ( $path ) {
+			$settings = wp_json_file_decode( dirname( __DIR__ ) . '/' . $file, [ 'associative' => true ] )['settings'] ?? [];
+			return $settings[ $path[0] ][ $path[1] ] ?? null;
+		};
+
+		$this->assertNotEmpty( $read( $full ), $full );
+		$this->assertSame( $read( $full ), $read( $partial ), $partial );
+	}
+
+	/**
+	 * Radius and dimension presets are plain lengths, so newspack-ui and the
+	 * editor's controls can read a preset picked in Global Styles.
+	 */
+	public function test_size_presets_are_literal_lengths() {
+		$settings = wp_json_file_decode( dirname( __DIR__ ) . '/theme.json', [ 'associative' => true ] )['settings'];
+		$presets  = array_merge( $settings['border']['radiusSizes'], $settings['dimensions']['dimensionSizes'] );
+
+		$this->assertNotEmpty( $presets );
+		foreach ( $presets as $preset ) {
+			$this->assertMatchesRegularExpression( '/^\d+(\.\d+)?(px|rem)$/', $preset['size'], $preset['slug'] );
+		}
 	}
 }

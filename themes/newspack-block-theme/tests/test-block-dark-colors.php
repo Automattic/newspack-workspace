@@ -7,6 +7,7 @@
 
 use Newspack_Block_Theme\Block_Dark_Colors;
 use Newspack_Block_Theme\Dark_Mode;
+use Newspack_Block_Theme\Dark_Palette;
 
 /**
  * Tests the newspackDark attribute and its render_block filter.
@@ -167,6 +168,136 @@ class Test_Block_Dark_Colors extends WP_UnitTestCase {
 		$html = $this->render( 'core/navigation', [ 'customBackgroundColor' => '#fff3c4' ], '<nav class="wp-block-navigation"></nav>' );
 
 		$this->assertStringContainsString( 'newspack-keep-light', $html );
+	}
+
+	/**
+	 * A footer on a dark palette color keeps the light palette, so it stays dark on the dark page.
+	 *
+	 * @dataProvider data_footers
+	 *
+	 * @param array $attrs  The block attributes.
+	 * @param bool  $pinned Whether the footer is pinned.
+	 */
+	public function test_footer_surface( $attrs, $pinned ) {
+		$html = $this->render( 'core/group', $attrs );
+
+		$this->assertSame( $pinned, str_contains( $html, 'newspack-keep-light' ) );
+	}
+
+	/**
+	 * Footers and blocks like them.
+	 *
+	 * @return array[]
+	 */
+	public function data_footers() {
+		$footer = [ 'className' => 'is-footer' ];
+		$picked = [ 'newspackDark' => [ 'background' => 'var:preset|color|base-2' ] ];
+
+		return [
+			'dark palette color'       => [ $footer + [ 'backgroundColor' => 'contrast' ], true ],
+			'dark palette reference'   => [ $footer + [ 'style' => [ 'color' => [ 'background' => 'var:preset|color|contrast-2' ] ] ], true ],
+			'among other classes'      => [ [ 'className' => 'alignfull is-footer' ] + [ 'backgroundColor' => 'accent' ], true ],
+			'light palette color'      => [ $footer + [ 'backgroundColor' => 'base-2' ], false ],
+			'no background'            => [ $footer, false ],
+			'dark background picked'   => [ $footer + $picked + [ 'backgroundColor' => 'contrast' ], false ],
+			'not a footer'             => [ [ 'backgroundColor' => 'contrast' ], false ],
+			'class that only contains' => [ [ 'className' => 'is-footer-note' ] + [ 'backgroundColor' => 'contrast' ], false ],
+		];
+	}
+
+	/**
+	 * Only a block pinned as a dark surface gets the class that draws its edge.
+	 */
+	public function test_dark_surface_class() {
+		$surface = $this->render(
+			'core/group',
+			[
+				'className'       => 'is-footer',
+				'backgroundColor' => 'contrast',
+			]
+		);
+		$custom  = $this->render(
+			'core/group',
+			[
+				'className' => 'is-footer',
+				'style'     => [ 'color' => [ 'background' => '#123456' ] ],
+			]
+		);
+		$kept    = $this->render(
+			'core/group',
+			[
+				'backgroundColor' => 'contrast',
+				'newspackDark'    => [ 'keepLight' => true ],
+			]
+		);
+
+		$this->assertStringContainsString( 'class="wp-block-group newspack-keep-light newspack-dark-surface"', $surface );
+		$this->assertStringContainsString( 'class="wp-block-group newspack-keep-light"', $custom );
+		$this->assertStringContainsString( 'class="wp-block-group newspack-keep-light"', $kept );
+		$gradient = $this->render(
+			'core/group',
+			[
+				'className'       => 'is-footer',
+				'backgroundColor' => 'contrast',
+				'style'           => [ 'background' => [ 'gradient' => 'linear-gradient(90deg,#000,#333)' ] ],
+			]
+		);
+		$this->assertStringContainsString( 'class="wp-block-group newspack-keep-light"', $gradient );
+		$this->assertStringNotContainsString( 'newspack-dark-surface', $gradient );
+	}
+
+	/**
+	 * The edge is drawn only on a dark surface, and only when it has no border of its own.
+	 */
+	public function test_dark_surface_edge_rule() {
+		$css = Dark_Mode::get_css( Dark_Palette::LIGHT, Dark_Palette::DARK );
+
+		$this->assertSame( 1, preg_match( '/ \.newspack-dark-surface\.newspack-keep-light(:not\([^{]*\)) \{ border-top: 1px solid/', $css, $matches ) );
+		$exclusions = $matches[1];
+		foreach ( [ '.has-border-color', '[style*="border:"]', '[style*="border-width"]', '[style*="border-style"]', '[style*="border-color"]', '[style*="border-top:"]', '[style*="border-top-width"]', '[style*="border-top-style"]', '[style*="border-top-color"]' ] as $exclusion ) {
+			$this->assertStringContainsString( $exclusion, $exclusions );
+		}
+		$this->assertStringNotContainsString( 'radius', $exclusions );
+		$this->assertStringNotContainsString( '[style*="border"]', $exclusions );
+		$this->assertStringNotContainsString( '.is-footer.newspack-keep-light', $css );
+	}
+
+	/**
+	 * The dark slugs of the theme's palette.
+	 */
+	public function test_dark_slugs() {
+		$this->assertSame( [ 'accent', 'accent-2', 'base-5', 'contrast', 'contrast-2', 'contrast-3' ], Block_Dark_Colors::get_dark_slugs( Dark_Palette::LIGHT ) );
+	}
+
+	/**
+	 * A palette color that points at another one is measured as that palette's color, not the site's.
+	 */
+	public function test_dark_slugs_follow_references() {
+		$palette = [
+			'base'   => '#111111',
+			'footer' => 'var(--wp--preset--color--base)',
+		];
+
+		$this->assertSame( [ 'base', 'footer' ], Block_Dark_Colors::get_dark_slugs( $palette ) );
+	}
+
+	/**
+	 * Nothing is marked when the page has no dark version.
+	 */
+	public function test_untouched_without_dark_mode() {
+		add_filter( 'newspack_dark_mode_enabled', '__return_false' );
+		$html = '<div class="wp-block-group"><p>Text</p></div>';
+		$out  = $this->render(
+			'core/group',
+			[
+				'className'       => 'is-footer',
+				'backgroundColor' => 'contrast',
+			],
+			$html
+		);
+		remove_filter( 'newspack_dark_mode_enabled', '__return_false' );
+
+		$this->assertSame( $html, $out );
 	}
 
 	/**
