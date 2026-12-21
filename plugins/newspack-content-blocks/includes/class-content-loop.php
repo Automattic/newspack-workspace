@@ -534,7 +534,8 @@ final class Content_Loop {
 	 * The cached additions can miss that script when a block above had already
 	 * enqueued it. Its image keeps the high fetch priority only while nothing
 	 * else on the page has taken it; otherwise it loads lazily, as it would
-	 * have rendered.
+	 * have rendered. The Separator block's stylesheet loads for the separators
+	 * printed between posts, which aren't in the parsed block.
 	 *
 	 * @param string $html Cached block markup.
 	 * @return string Markup to serve.
@@ -544,6 +545,9 @@ final class Content_Loop {
 		self::$has_rendered_posts = true;
 		if ( str_contains( $html, ' data-next="' ) ) {
 			Blocks::enqueue_view_assets( 'content-loop', 'defer' );
+		}
+		if ( str_contains( $html, 'wp-block-separator' ) && wp_style_is( 'wp-block-separator', 'registered' ) ) {
+			wp_enqueue_style( 'wp-block-separator' );
 		}
 		if ( ! str_contains( $html, 'fetchpriority="high"' ) ) {
 			return $html;

@@ -638,7 +638,9 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 
 	/**
 	 * A v2 block cached as the page's first loop, served below another loop,
-	 * gives up its image's high fetch priority and loads it lazily.
+	 * gives up its image's high fetch priority and loads it lazily, and loads
+	 * the stylesheet of the separators between its posts, though a block above
+	 * had loaded it when it was cached.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -651,7 +653,7 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 			set_post_thumbnail( $post_id, $image_id );
 		}
 		$item   = '<!-- wp:post-featured-image /--><!-- wp:post-title /-->';
-		$cached = '<!-- wp:newspack-blocks/content-loop {"postsToShow":2,"deduplicate":false} --><!-- wp:newspack-blocks/content-loop-item {"layout":{"type":"default"}} -->' . $item . '<!-- /wp:newspack-blocks/content-loop-item --><!-- /wp:newspack-blocks/content-loop -->';
+		$cached = '<!-- wp:newspack-blocks/content-loop {"postsToShow":2,"deduplicate":false} --><!-- wp:newspack-blocks/content-loop-item {"className":"is-style-borders","layout":{"type":"default"}} -->' . $item . '<!-- /wp:newspack-blocks/content-loop-item --><!-- /wp:newspack-blocks/content-loop -->';
 		$above  = self::v2_block(
 			[
 				'postsToShow' => 1,
@@ -659,12 +661,14 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 			],
 			$item
 		);
-		$first  = $this->render_page( $cached );
+		$first  = $this->render_page( '<!-- wp:separator --><hr class="wp-block-separator has-alpha-channel-opacity"/><!-- /wp:separator -->' . $cached );
 		$this->assertStringContainsString( 'fetchpriority="high"', $first );
+		$this->assertStringContainsString( 'wp-block-separator', $first );
 		$has_rendered = new ReflectionProperty( Newspack_Content_Blocks\Content_Loop::class, 'has_rendered_posts' );
 		$has_rendered->setAccessible( true );
 		$has_rendered->setValue( null, false );
 		wp_high_priority_element_flag( true );
+		wp_dequeue_style( 'wp-block-separator' );
 		$built  = 0;
 		$filter = function ( $args ) use ( &$built ) {
 			++$built;
@@ -682,6 +686,7 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 			$this->assertStringNotContainsString( 'fetchpriority', $image );
 			$this->assertStringContainsString( 'loading="lazy"', $image );
 		}
+		$this->assertTrue( wp_style_is( 'wp-block-separator', 'enqueued' ) );
 	}
 
 	/**
