@@ -26,8 +26,8 @@ class Subscription_Changed extends Woo_Item_Changed {
 	 * @return void
 	 */
 	public function always_process_in_hub() {
-		$email = $this->get_email();
-		if ( ! $email ) {
+		// A move to a guest with no email still has to stop naming the previous reader.
+		if ( ! $this->get_email() && ! $this->get_previous_email() ) {
 			return;
 		}
 
@@ -72,6 +72,12 @@ class Subscription_Changed extends Woo_Item_Changed {
 	 * @return void
 	 */
 	public function maybe_update_user_meta() {
+		$applies = $this->claim_turn();
+
+		// Comes before the checks below: a move that arrives late still has to end the
+		// previous reader's access, and a subscription can move to a guest with no email.
+		$this->remove_previous_reader_record();
+
 		$email = $this->get_email();
 
 		if ( ! $email ) {
@@ -80,7 +86,7 @@ class Subscription_Changed extends Woo_Item_Changed {
 
 		Debugger::log( 'Processing subscription_changed with email: ' . $email );
 
-		if ( ! $this->claim_turn() ) {
+		if ( ! $applies ) {
 			return;
 		}
 		if ( $this->is_deleted() ) {
@@ -97,7 +103,10 @@ class Subscription_Changed extends Woo_Item_Changed {
 		// accounts their sites deleted.
 		$existing_user = get_user_by( 'email', $email );
 		if ( ! $existing_user ) {
-			if ( ! in_array( $this->get_status_after(), Access::ACTIVE_STATUSES, true ) || $this->get_status_before() === $this->get_status_after() ) {
+			// A move to another reader also keeps its status, but its new reader is as new
+			// here as a new subscriber, so it is not treated as a resend.
+			$is_resend = $this->get_status_before() === $this->get_status_after() && ! $this->get_previous_email();
+			if ( ! in_array( $this->get_status_after(), Access::ACTIVE_STATUSES, true ) || $is_resend ) {
 				return;
 			}
 			User_Update_Watcher::$enabled = false;
@@ -138,6 +147,24 @@ class Subscription_Changed extends Woo_Item_Changed {
 	}
 
 	/**
+	 * Removes the subscription from the record of the reader it moved away from, so
+	 * it stops granting them access here.
+	 *
+	 * The reader named by the latest event applied keeps it: the subscription can have
+	 * moved back to them before this move arrived.
+	 *
+	 * @return void
+	 */
+	private function remove_previous_reader_record(): void {
+		$previous_email = $this->get_previous_email();
+		$latest         = get_transient( $this->get_latest_event_key() );
+		$current_email  = (string) ( $latest['email'] ?? $this->get_email() );
+		if ( $previous_email && 0 !== strcasecmp( $previous_email, $current_email ) ) {
+			$this->remove_record( $previous_email );
+		}
+	}
+
+	/**
 	 * Whether the subscription was trashed or deleted on its own site.
 	 *
 	 * @return bool
@@ -163,7 +190,7 @@ class Subscription_Changed extends Woo_Item_Changed {
 		if ( empty( $records[ $this->get_site() ] ) ) {
 			unset( $records[ $this->get_site() ] );
 		}
-		Debugger::log( sprintf( 'Removing deleted subscription %d of site %s from user %d', $this->get_id(), $this->get_site(), $reader->ID ) );
+		Debugger::log( sprintf( 'Removing subscription %d of site %s from user %d', $this->get_id(), $this->get_site(), $reader->ID ) );
 		update_user_meta( $reader->ID, self::USER_SUBSCRIPTIONS_META_KEY, $records );
 	}
 
@@ -189,13 +216,16 @@ class Subscription_Changed extends Woo_Item_Changed {
 			return true;
 		}
 
-		$key       = 'np_network_sub_latest_' . md5( $this->get_site() . '|' . $this->get_id() );
+		$key       = $this->get_latest_event_key();
 		$latest    = get_transient( $key );
 		$timestamp = (int) $this->get_timestamp();
 
 		if ( is_array( $latest ) ) {
 			$is_same_second_cancellation = $timestamp === $latest['timestamp'] && $latest['is_deleted'] && ! $this->is_deleted() && 'trash' !== $this->get_status_before();
-			if ( $timestamp < $latest['timestamp'] || $is_same_second_cancellation ) {
+			// One admin save can move a subscription and change its status. The status event
+			// already names the new reader, so the move has nothing newer to say.
+			$is_same_second_move = $timestamp === $latest['timestamp'] && $this->get_previous_email() && empty( $latest['is_move'] ) && 0 === strcasecmp( (string) $this->get_email(), $latest['email'] ?? '' );
+			if ( $timestamp < $latest['timestamp'] || $is_same_second_cancellation || $is_same_second_move ) {
 				Debugger::log( sprintf( 'Ignoring an event for subscription %d of site %s, older than the latest one applied.', $this->get_id(), $this->get_site() ) );
 				return false;
 			}
@@ -206,10 +236,21 @@ class Subscription_Changed extends Woo_Item_Changed {
 			[
 				'timestamp'  => $timestamp,
 				'is_deleted' => $this->is_deleted(),
+				'email'      => (string) $this->get_email(),
+				'is_move'    => (bool) $this->get_previous_email(),
 			],
 			WEEK_IN_SECONDS
 		);
 		return true;
+	}
+
+	/**
+	 * The transient that holds the latest event applied for this subscription.
+	 *
+	 * @return string
+	 */
+	private function get_latest_event_key(): string {
+		return 'np_network_sub_latest_' . md5( $this->get_site() . '|' . $this->get_id() );
 	}
 
 	/**
