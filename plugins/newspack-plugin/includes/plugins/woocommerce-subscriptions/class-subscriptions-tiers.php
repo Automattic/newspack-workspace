@@ -580,14 +580,9 @@ class Subscriptions_Tiers {
 	 * @return bool
 	 */
 	private static function is_unpriced_nyp( $product ) {
-		if ( class_exists( '\WC_Name_Your_Price_Helpers' ) ) {
-			return \WC_Name_Your_Price_Helpers::is_nyp( $product )
-				&& (float) \WC_Name_Your_Price_Helpers::get_suggested_price( $product ) <= 0
-				&& (float) \WC_Name_Your_Price_Helpers::get_minimum_price( $product ) <= 0;
-		}
-		return 'yes' === $product->get_meta( '_nyp' )
-			&& (float) $product->get_meta( '_suggested_price' ) <= 0
-			&& (float) $product->get_meta( '_min_price' ) <= 0;
+		return self::is_nyp_product( $product )
+			&& (float) \WC_Name_Your_Price_Helpers::get_suggested_price( $product ) <= 0
+			&& (float) \WC_Name_Your_Price_Helpers::get_minimum_price( $product ) <= 0;
 	}
 
 	/**
@@ -1659,8 +1654,7 @@ class Subscriptions_Tiers {
 		// misread it on comma-decimal stores.
 		$target_amount  = null;
 		$current_amount = null;
-		// The helper resolves the variation/parent lookup. Without the plugin no amount
-		// can be applied, so the tier is fixed-price.
+		// Without the plugin no amount can be applied, so the tier is fixed-price.
 		$target_is_nyp = $target_product && class_exists( '\WC_Name_Your_Price_Helpers' ) && \WC_Name_Your_Price_Helpers::is_nyp( $target_id );
 		if ( $target_is_nyp && isset( $_REQUEST['price'] ) ) {
 			$price_param = sanitize_text_field( wp_unslash( $_REQUEST['price'] ) );

@@ -1502,10 +1502,13 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 	 * minimum price, which has nothing to charge.
 	 *
 	 * @dataProvider unpriced_nyp_meta
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 *
 	 * @param array $nyp_meta Meta that leaves the tier without a price.
 	 */
 	public function test_purchase_form_leaves_out_unpriced_nyp_tier( $nyp_meta ) {
+		$this->activate_name_your_price();
 		$html = $this->render_tier_form( $this->make_group_with_nyp_tier( $nyp_meta ) );
 
 		$this->assertStringContainsString( 'value="701"', $html );
@@ -1575,8 +1578,12 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 	/**
 	 * A product whose only tiers are unpriced Name Your Price ones has nothing to
 	 * sell, which is what lets the Checkout Button hide itself.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
 	public function test_purchasable_tiers_are_empty_when_every_tier_is_unpriced_nyp() {
+		$this->activate_name_your_price();
 		$this->make_tier_product( 711, [ '_nyp' => 'yes' ] );
 		$product = wc_create_mock_product(
 			[
@@ -1589,6 +1596,16 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 		$this->assertNotEmpty( Subscriptions_Tiers::get_tiers_by_frequency( $product ) );
 		$this->assertSame( [], Subscriptions_Tiers::get_purchasable_tiers( $product ) );
 		$this->assertSame( '', $this->render_tier_form( $product ) );
+	}
+
+	/**
+	 * Without the Name Your Price plugin, a flagged tier with no suggested or minimum price
+	 * sells at its regular price, so it's still offered.
+	 */
+	public function test_flagged_tier_with_a_price_is_offered_without_the_plugin() {
+		$html = $this->render_tier_form( $this->make_group_with_nyp_tier() );
+
+		$this->assertStringContainsString( 'value="702"', $html );
 	}
 
 	/**
