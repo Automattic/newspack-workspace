@@ -64,36 +64,36 @@ final class Core {
 	public static function register_template_part_areas( $areas ) {
 		$areas[] = [
 			'area'        => 'header-desktop',
-			'label'       => \esc_html__( 'Header (Desktop)', 'newspack-block-theme' ),
-			'description' => \esc_html__( 'The header shown on larger screens. The Header template part loads it.', 'newspack-block-theme' ),
+			'label'       => \__( 'Header (Desktop)', 'newspack-block-theme' ),
+			'description' => \__( 'Shown inside the Header on larger screens.', 'newspack-block-theme' ),
 			'icon'        => 'header',
 			'area_tag'    => 'div',
 		];
 		$areas[] = [
 			'area'        => 'header-mobile',
-			'label'       => \esc_html__( 'Header (Mobile)', 'newspack-block-theme' ),
-			'description' => \esc_html__( 'The header shown on smaller screens. The Header template part loads it.', 'newspack-block-theme' ),
+			'label'       => \__( 'Header (Mobile)', 'newspack-block-theme' ),
+			'description' => \__( 'Shown inside the Header on smaller screens.', 'newspack-block-theme' ),
 			'icon'        => 'header',
 			'area_tag'    => 'div',
 		];
 		$areas[] = [
 			'area'        => 'footer-desktop',
-			'label'       => \esc_html__( 'Footer (Desktop)', 'newspack-block-theme' ),
-			'description' => \esc_html__( 'The footer shown on larger screens. The Footer template part loads it.', 'newspack-block-theme' ),
+			'label'       => \__( 'Footer (Desktop)', 'newspack-block-theme' ),
+			'description' => \__( 'Shown inside the Footer on larger screens.', 'newspack-block-theme' ),
 			'icon'        => 'footer',
 			'area_tag'    => 'div',
 		];
 		$areas[] = [
 			'area'        => 'footer-mobile',
-			'label'       => \esc_html__( 'Footer (Mobile)', 'newspack-block-theme' ),
-			'description' => \esc_html__( 'The footer shown on smaller screens. The Footer template part loads it.', 'newspack-block-theme' ),
+			'label'       => \__( 'Footer (Mobile)', 'newspack-block-theme' ),
+			'description' => \__( 'Shown inside the Footer on smaller screens.', 'newspack-block-theme' ),
 			'icon'        => 'footer',
 			'area_tag'    => 'div',
 		];
 		$areas[] = [
 			'area'        => 'sidebar',
-			'label'       => \esc_html__( 'Sidebar', 'newspack-block-theme' ),
-			'description' => \esc_html__( 'Sidebars hold content shown next to a post, such as on the Sidebar Layout post template.', 'newspack-block-theme' ),
+			'label'       => \__( 'Sidebar', 'newspack-block-theme' ),
+			'description' => \__( 'Sidebars hold content shown next to a post, such as on the Sidebar Layout post template.', 'newspack-block-theme' ),
 			'icon'        => 'sidebar',
 			'area_tag'    => 'aside',
 		];
