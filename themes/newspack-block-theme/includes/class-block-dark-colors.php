@@ -44,6 +44,13 @@ final class Block_Dark_Colors {
 	const COLOR_FUNCTIONS = 'rgba?|hsla?|hwb|lab|lch|oklab|oklch|color';
 
 	/**
+	 * Dark slugs of the palettes of this request, keyed by a hash of the palette.
+	 *
+	 * @var array[]
+	 */
+	private static $dark_slugs = [];
+
+	/**
 	 * Initializer.
 	 */
 	public static function init(): void {
@@ -105,7 +112,7 @@ final class Block_Dark_Colors {
 	 * @return mixed The markup.
 	 */
 	public static function render_block( $block_content, $block ) {
-		if ( ! is_string( $block_content ) || '' === $block_content || empty( $block['blockName'] ) ) {
+		if ( ! is_string( $block_content ) || '' === $block_content || empty( $block['blockName'] ) || ! Dark_Mode::is_enabled() ) {
 			return $block_content;
 		}
 
@@ -113,7 +120,7 @@ final class Block_Dark_Colors {
 		$attrs  = is_array( $block['attrs'] ?? null ) ? $block['attrs'] : [];
 		$colors = self::get_dark_colors( $name, $attrs );
 		$pinned = self::is_pinned( $name, $attrs, $colors );
-		if ( ( ! $pinned && ! $colors ) || ! Dark_Mode::is_enabled() ) {
+		if ( ! $pinned && ! $colors ) {
 			return $block_content;
 		}
 
@@ -228,15 +235,19 @@ final class Block_Dark_Colors {
 	 * @return string[]
 	 */
 	public static function get_dark_slugs( array $palette ): array {
-		$dark = [];
-		foreach ( $palette as $slug => $color ) {
-			$hex = Contrast::resolve_color( $color );
-			if ( '' !== $hex && Status_Colors::is_dark( $hex ) ) {
-				$dark[] = (string) $slug;
+		$key = md5( (string) \wp_json_encode( $palette ) );
+		if ( ! isset( self::$dark_slugs[ $key ] ) ) {
+			$dark = [];
+			foreach ( $palette as $slug => $color ) {
+				$hex = Contrast::resolve_color( $color, $palette );
+				if ( '' !== $hex && Status_Colors::is_dark( $hex ) ) {
+					$dark[] = (string) $slug;
+				}
 			}
+			self::$dark_slugs[ $key ] = $dark;
 		}
 
-		return $dark;
+		return self::$dark_slugs[ $key ];
 	}
 
 	/**

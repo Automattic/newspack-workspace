@@ -213,6 +213,37 @@ class Test_Block_Dark_Colors extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A palette color that points at another one is measured as that palette's color, not the site's.
+	 */
+	public function test_dark_slugs_follow_references() {
+		$palette = [
+			'base'   => '#111111',
+			'footer' => 'var(--wp--preset--color--base)',
+		];
+
+		$this->assertSame( [ 'base', 'footer' ], Block_Dark_Colors::get_dark_slugs( $palette ) );
+	}
+
+	/**
+	 * Nothing is marked when the page has no dark version.
+	 */
+	public function test_untouched_without_dark_mode() {
+		add_filter( 'newspack_dark_mode_enabled', '__return_false' );
+		$html = '<div class="wp-block-group"><p>Text</p></div>';
+		$out  = $this->render(
+			'core/group',
+			[
+				'className'       => 'is-footer',
+				'backgroundColor' => 'contrast',
+			],
+			$html
+		);
+		remove_filter( 'newspack_dark_mode_enabled', '__return_false' );
+
+		$this->assertSame( $html, $out );
+	}
+
+	/**
 	 * Dark colors become classes and custom properties after the block's own style.
 	 */
 	public function test_dark_colors() {
