@@ -63,6 +63,48 @@ final class Byline_Sponsors {
 					'type'        => [ 'object', 'null' ],
 					'context'     => [ 'view', 'edit' ],
 					'readonly'    => true,
+					'properties'  => [
+						'show_authors' => [
+							'description' => __( 'Whether the authors show alongside the sponsors.', 'newspack-plugin' ),
+							'type'        => 'boolean',
+						],
+						'sponsors'     => [
+							'description' => __( 'Sponsors, in byline order.', 'newspack-plugin' ),
+							'type'        => 'array',
+							'items'       => [
+								'type'       => 'object',
+								'properties' => [
+									'name'   => [
+										'description' => __( 'Sponsor name.', 'newspack-plugin' ),
+										'type'        => 'string',
+									],
+									'url'    => [
+										'description' => __( 'Sponsor website URL.', 'newspack-plugin' ),
+										'type'        => 'string',
+									],
+									'byline' => [
+										'description' => __( 'Label before the sponsor name, such as "Sponsored by".', 'newspack-plugin' ),
+										'type'        => 'string',
+									],
+									'logo'   => [
+										'description' => __( 'Sponsor logo, or null without one.', 'newspack-plugin' ),
+										'type'        => [ 'object', 'null' ],
+										'properties'  => [
+											'src'    => [
+												'type' => 'string',
+											],
+											'width'  => [
+												'type' => 'integer',
+											],
+											'height' => [
+												'type' => 'integer',
+											],
+										],
+									],
+								],
+							],
+						],
+					],
 				],
 			]
 		);
