@@ -8,6 +8,7 @@
 namespace Newspack_Content_Blocks\Homepage_Articles;
 
 use Newspack_Content_Blocks\Blocks;
+use Newspack_Content_Blocks\Content_Loop;
 use Newspack_Content_Blocks\Contextual_Query;
 
 defined( 'ABSPATH' ) || exit;
@@ -568,7 +569,7 @@ function register() {
 				'api_version'     => $block['apiVersion'],
 				'attributes'      => $block['attributes'],
 				'render_callback' => __NAMESPACE__ . '\\render',
-				'supports'        => [],
+				'supports'        => Content_Loop::is_available() ? [ 'inserter' => false ] : [],
 			),
 			$block['name']
 		)
@@ -655,32 +656,5 @@ function format_byline( $author_info ) {
  * @param string $post_id Post ID.
  */
 function format_categories( $post_id ) {
-	$category = false;
-	// Use Yoast primary category if set.
-	if ( class_exists( 'WPSEO_Primary_Term' ) ) {
-		$primary_term = new \WPSEO_Primary_Term( 'category', $post_id );
-		$category_id  = $primary_term->get_primary_term();
-		if ( $category_id ) {
-			$category = get_term( $category_id );
-		}
-	}
-	if ( ! $category ) {
-		$categories_list = get_the_category();
-		if ( ! empty( $categories_list ) ) {
-			$category = $categories_list[0];
-		}
-	}
-
-	if ( ! is_a( $category, 'WP_Term' ) ) {
-		return '';
-	}
-
-	$category_link      = get_category_link( $category->term_id );
-	$category_formatted = esc_html( $category->name );
-
-	if ( ! empty( $category_link ) ) {
-		$category_formatted = '<a href="' . esc_url( $category_link ) . '">' . $category_formatted . '</a>';
-	}
-
-	return apply_filters( 'newspack_blocks_categories', $category_formatted );
+	return Blocks::get_primary_category_link( (int) $post_id );
 }

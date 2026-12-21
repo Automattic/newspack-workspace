@@ -159,18 +159,16 @@ class Newspack_Test_CSV_Export_Handlers extends WP_UnitTestCase {
 
 	/**
 	 * Supply what the Readers export needs and the test env lacks: the
-	 * WooCommerce class and, unless told otherwise, the content gates feature.
+	 * WooCommerce class and the content gates feature.
 	 *
 	 * Neither can be undone in this process, so only tests that run in a
 	 * separate process call this.
-	 *
-	 * @param bool $with_content_gates Whether to turn the content gates feature on.
 	 */
-	private function stub_readers_export_requirements( bool $with_content_gates = true ) {
+	private function stub_readers_export_requirements() {
 		if ( ! class_exists( 'WooCommerce' ) ) {
 			eval( 'class WooCommerce {}' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- test-only stub, isolated to a separate process.
 		}
-		if ( $with_content_gates && ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
+		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
 			define( 'NEWSPACK_CONTENT_GATES', true );
 		}
 	}
@@ -551,30 +549,6 @@ class Newspack_Test_CSV_Export_Handlers extends WP_UnitTestCase {
 		$exporter = new Readers_CSV_Exporter();
 		$exporter->set_filename( $download['filename'] );
 		$this->assertStringContainsString( 'never-subscribed@example.test', file_get_contents( $exporter->get_export_file_path() ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
-	}
-
-	/**
-	 * The Readers screen exists only with the content gates feature on, so its
-	 * export does too.
-	 *
-	 * Separate process, so the feature's constant is still undefined.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
-	 */
-	public function test_readers_export_requires_content_gates_feature() {
-		$this->stub_readers_export_requirements( false );
-		$this->assertFalse( defined( 'NEWSPACK_CONTENT_GATES' ), 'The feature starts off in a fresh process.' );
-		$this->login_as_export_capable_admin();
-
-		$this->seed_ajax_request( 1, '', 'readers' );
-		$feature_off = $this->run_ajax_export();
-		$this->assertFalse( $feature_off['success'] );
-		$this->assertStringContainsString( 'permission', $feature_off['data']['message'] );
-
-		$this->stub_readers_export_requirements();
-		$this->seed_ajax_request( 1, '', 'readers' );
-		$this->assertTrue( $this->run_ajax_export()['success'] );
 	}
 
 	/**

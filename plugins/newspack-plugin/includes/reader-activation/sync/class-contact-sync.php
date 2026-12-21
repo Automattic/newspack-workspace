@@ -226,7 +226,9 @@ class Contact_Sync extends Sync {
 	 *                                 of them always takes the direct push path, even inside a
 	 *                                 data event.
 	 *
-	 * @return true|\WP_Error True if succeeded or WP_Error.
+	 * @return true|\WP_Error True if succeeded or WP_Error. When a push failed, the error data lists
+	 *                        each integration whose push failed under `failures`, with its
+	 *                        `integration_id`, the `reason` and whether it `will_retry`.
 	 */
 	public static function sync( $contact, $context = '', $existing_contact = null, $options = [] ) {
 		$can_sync = static::can_sync( true );
@@ -440,9 +442,10 @@ class Contact_Sync extends Sync {
 		if ( ! empty( $options['exclude_integrations'] ) ) {
 			$integrations = array_diff_key( $integrations, array_flip( (array) $options['exclude_integrations'] ) );
 		}
-		$errors  = [];
-		$skipped = [];
-		$pushed  = 0;
+		$errors   = [];
+		$failures = [];
+		$skipped  = [];
+		$pushed   = 0;
 
 		// Resolve user ID for retry scheduling.
 		$user    = ! empty( $contact['email'] ) ? \get_user_by( 'email', $contact['email'] ) : false;
@@ -535,12 +538,18 @@ class Contact_Sync extends Sync {
 						'error_class'    => self::classify_error( $result ),
 					]
 				);
+				$retry_action_id = 0;
 				if ( self::options_are_default( $options ) ) {
-					self::schedule_integration_retry( $integration_id, $user_id, $context, 0, $result, $previous_email, $log_id );
+					$retry_action_id = self::schedule_integration_retry( $integration_id, $user_id, $context, 0, $result, $previous_email, $log_id );
 				} else {
 					static::log( sprintf( 'Retry skipped for integration "%s" sync of %s: scoped CLI sync (update-only, --skip-lists or --fields). Re-run the affected batch to retry.', $integration_id, $contact['email'] ?? 'unknown' ) );
 				}
-				$errors[] = sprintf( '[%s] %s', $integration_id, $result->get_error_message() );
+				$errors[]   = sprintf( '[%s] %s', $integration_id, $result->get_error_message() );
+				$failures[] = [
+					'integration_id' => $integration_id,
+					'reason'         => implode( '; ', $result->get_error_messages() ),
+					'will_retry'     => $retry_action_id > 0,
+				];
 				if ( self::$current_as_action_id ) {
 					\ActionScheduler_Logger::instance()->log(
 						self::$current_as_action_id,
@@ -555,7 +564,7 @@ class Contact_Sync extends Sync {
 			}
 		}
 
-		return self::resolve_push_result( $contact['email'] ?? 'unknown', $errors, $skipped, $pushed );
+		return self::resolve_push_result( $contact['email'] ?? 'unknown', $errors, $skipped, $pushed, $failures );
 	}
 
 	/**
@@ -595,12 +604,13 @@ class Contact_Sync extends Sync {
 	 * @param string[] $errors  Per-integration error messages.
 	 * @param string[] $skipped Ids of integrations that declined the contact.
 	 * @param int      $pushed  Number of integrations that received a push.
+	 * @param array[]  $failures Failed integrations, for the error's data; see sync().
 	 *
 	 * @return true|\WP_Error
 	 */
-	private static function resolve_push_result( string $email, array $errors, array $skipped, int $pushed ): bool|\WP_Error {
+	private static function resolve_push_result( string $email, array $errors, array $skipped, int $pushed, array $failures = [] ): bool|\WP_Error {
 		if ( ! empty( $errors ) ) {
-			return new \WP_Error( 'newspack_esp_sync_failed', implode( '; ', $errors ) );
+			return new \WP_Error( 'newspack_esp_sync_failed', implode( '; ', $errors ), $failures ? [ 'failures' => $failures ] : '' );
 		}
 
 		if ( ! empty( $skipped ) && 0 === $pushed ) {
@@ -1029,16 +1039,14 @@ class Contact_Sync extends Sync {
 	 * @param int              $log_id         Optional. The push log row of this sync, carried by the
 	 *                                         retry so its attempt lands on the same row.
 	 *
-	 * @return string The error classification that decided the retry handling — one of
-	 *                'benign', 'permanent_contact', 'permanent_config' or 'transient'.
-	 *                Callers use 'benign' to detect a deliberately-ended retry chain.
+	 * @return int The scheduled retry's action ID, or 0 when the failure is not retried.
 	 */
 	private static function schedule_integration_retry( $integration_id, $user_id, $context, $retry_count, $error, $previous_email = '', $log_id = 0 ) {
 		$error_message = $error instanceof \WP_Error ? $error->get_error_message() : (string) $error;
 		$error_class   = self::classify_error( $error );
 
 		if ( ! function_exists( 'as_schedule_single_action' ) ) {
-			return $error_class;
+			return 0;
 		}
 
 		// Classification handling runs before the user-existence bail below so
@@ -1064,7 +1072,7 @@ class Contact_Sync extends Sync {
 					'Benign result (contact already synced); retry chain deliberately ended.'
 				);
 			}
-			return $error_class;
+			return 0;
 		}
 		if ( 'transient' !== $error_class ) {
 			static::log(
@@ -1120,12 +1128,12 @@ class Contact_Sync extends Sync {
 					]
 				);
 			}
-			return $error_class;
+			return 0;
 		}
 
 		if ( ! $user ) {
 			static::log( sprintf( 'Cannot schedule retry for integration "%s": user %d not found.', $integration_id, $user_id ) );
-			return $error_class;
+			return 0;
 		}
 
 		$next_retry = $retry_count + 1;
@@ -1169,7 +1177,7 @@ class Contact_Sync extends Sync {
 					'reason'         => $error_message,
 				]
 			);
-			return $error_class;
+			return 0;
 		}
 
 		$backoff_index   = min( $retry_count, count( self::RETRY_BACKOFF ) - 1 );
@@ -1206,7 +1214,7 @@ class Contact_Sync extends Sync {
 				$error_message
 			)
 		);
-		return $error_class;
+		return (int) $action_id;
 	}
 
 	/**
@@ -1326,7 +1334,7 @@ class Contact_Sync extends Sync {
 					$error_messages
 				)
 			);
-			$error_class   = self::schedule_integration_retry(
+			self::schedule_integration_retry(
 				$integration_id,
 				$user_id,
 				$context,
@@ -1354,7 +1362,7 @@ class Contact_Sync extends Sync {
 			// Intermediate retries schedule the next attempt and complete normally.
 			// A benign result is an effectively-synced outcome, not a failure, so
 			// its deliberately-ended chain must not mark the action as failed.
-			if ( $retry_count >= self::MAX_RETRIES && 'benign' !== $error_class ) {
+			if ( $retry_count >= self::MAX_RETRIES && 'benign' !== self::classify_error( $result ) ) {
 				throw new \Exception( esc_html( $error_message ) );
 			}
 		} else {

@@ -10,6 +10,7 @@ namespace Newspack\Blocks\Avatar;
 use Newspack;
 use Newspack\Blocks;
 use Newspack\Bylines;
+use Newspack\Blocks\Byline\Byline_Sponsors;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -105,6 +106,11 @@ final class Avatar_Block {
 			return '';
 		}
 
+		$sponsors = Byline_Sponsors::get( (int) $post_id );
+		if ( Byline_Sponsors::replaces_authors( $sponsors ) ) {
+			return self::render_sponsor_logos( $sponsors['sponsors'], $attributes );
+		}
+
 		$authors = self::get_avatar_authors( $post_id );
 
 		if ( empty( $authors ) ) {
@@ -132,6 +138,51 @@ final class Avatar_Block {
 					$link_to_author,
 					$attributes,
 					$overlap_mask_style
+				);
+			endforeach;
+			?>
+		</div>
+		<?php
+		return ob_get_clean();
+	}
+
+	/**
+	 * Render the logos of sponsors that replace the post's authors, in the avatars' place.
+	 *
+	 * @param array[] $sponsors   Sponsors from Byline_Sponsors::get().
+	 * @param array   $attributes Block attributes.
+	 *
+	 * @return string The logos HTML, or an empty string when no sponsor has a logo.
+	 */
+	private static function render_sponsor_logos( array $sponsors, array $attributes ): string {
+		$sponsors = array_values( array_filter( $sponsors, fn( array $sponsor ) => ! empty( $sponsor['logo'] ) ) );
+		if ( empty( $sponsors ) ) {
+			return '';
+		}
+
+		$image_size         = $attributes['size'] ?? 48;
+		$wrapper_attributes = get_block_wrapper_attributes(
+			[
+				'class' => 'has-sponsor-logos',
+				'style' => '--avatar-size: ' . esc_attr( $image_size ) . 'px;',
+			]
+		);
+		$overlap_mask_style = count( $sponsors ) > 1 ? self::get_overlap_mask_style( $attributes ) : '';
+
+		ob_start();
+		?>
+		<div <?php echo $wrapper_attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>>
+			<?php
+			foreach ( $sponsors as $sponsor ) :
+				self::render_avatar_image(
+					$sponsor['logo']['src'],
+					$sponsor['name'],
+					$sponsor['url'],
+					$image_size,
+					! empty( $attributes['linkToAuthorArchive'] ),
+					$attributes,
+					$overlap_mask_style,
+					true
 				);
 			endforeach;
 			?>
@@ -205,10 +256,11 @@ final class Avatar_Block {
 	 * @param bool   $link_to_author  Whether to wrap the image in a link.
 	 * @param array  $attributes      Block attributes (for border props).
 	 * @param string $mask_style      Overlap mask declaration for the avatar wrapper, or empty.
+	 * @param bool   $is_sponsor      Whether the image is a sponsor's logo, linked to the sponsor's site.
 	 *
 	 * @return void Outputs directly (callers are inside ob_start).
 	 */
-	private static function render_avatar_image( string $avatar_url, string $author_name, string $author_url, int $image_size, bool $link_to_author, array $attributes, string $mask_style = '' ): void {
+	private static function render_avatar_image( string $avatar_url, string $author_name, string $author_url, int $image_size, bool $link_to_author, array $attributes, string $mask_style = '', bool $is_sponsor = false ): void {
 		$border_attributes = function_exists( 'get_block_core_avatar_border_attributes' )
 			? get_block_core_avatar_border_attributes( $attributes )
 			: [
@@ -216,12 +268,12 @@ final class Avatar_Block {
 				'style' => '',
 			];
 
-		$class     = 'avatar avatar-' . esc_attr( $image_size ) . ' photo wp-block-newspack-avatar__image ' . ( $border_attributes['class'] ?? '' );
+		$class     = 'avatar avatar-' . esc_attr( $image_size ) . ' photo wp-block-newspack-avatar__image ' . ( $is_sponsor ? 'is-sponsor-logo ' : '' ) . ( $border_attributes['class'] ?? '' );
 		$show_link = $link_to_author && ! empty( $author_url );
 		?>
 		<div class="newspack-avatar-wrapper"<?php echo $mask_style ? ' style="' . esc_attr( $mask_style ) . '"' : ''; ?>>
 			<?php if ( $show_link ) : ?>
-				<a href="<?php echo esc_url( $author_url ); ?>" class="wp-block-newspack-avatar__link">
+				<a href="<?php echo esc_url( $author_url ); ?>" class="wp-block-newspack-avatar__link"<?php echo $is_sponsor ? ' target="_blank" rel="sponsored nofollow"' : ''; ?>>
 			<?php endif; ?>
 			<img
 				src="<?php echo esc_url( $avatar_url ); ?>"

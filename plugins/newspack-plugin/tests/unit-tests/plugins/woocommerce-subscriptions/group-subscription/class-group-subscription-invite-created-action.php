@@ -73,6 +73,10 @@ class Test_Group_Subscription_Invite_Created_Action extends WP_UnitTestCase {
 		Group_Subscription::reset_cache();
 		reset_phpmailer_instance();
 		wp_set_current_user( 0 );
+		// The plugin registers the invitation email at boot. Unregister it so each
+		// test opts in through make_invite_email_sendable(), and a send fails without it.
+		remove_filter( 'newspack_email_configs', [ Group_Subscription_Invite::class, 'add_email_config' ] );
+		Emails::reset_email_configs_cache();
 		$this->fired = [];
 		add_action(
 			'newspack_group_subscription_invite_created',

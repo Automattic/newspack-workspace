@@ -485,13 +485,25 @@ class Test_Dark_Mode extends WP_UnitTestCase {
 		$palette  = (array) $data['palette'];
 
 		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( [ 'palette', 'css', 'isDarkBase' ], array_keys( $data ) );
+		$this->assertEqualsCanonicalizing( [ 'palette', 'css', 'isDarkBase', 'darkSlugs' ], array_keys( $data ) );
 		$this->assertSame( '#ffa496', $palette['accent'] );
 		$this->assertSame( '#abcdef', $palette['accent-2'] );
 		$this->assertArrayNotHasKey( 'evil', $palette );
 		$this->assertFalse( $data['isDarkBase'] );
 		$this->assertStringContainsString( '--wp--preset--color--accent: #ffa496;', $data['css'] );
 		$this->assertStringNotContainsString( 'prefers-color-scheme', $data['css'] );
+		$this->assertSame( [ 'accent', 'accent-2', 'base-5', 'contrast', 'contrast-2', 'contrast-3' ], $data['darkSlugs'] );
+	}
+
+	/**
+	 * The dark slugs come from the colors sent, so a Styles edit moves them before it is saved.
+	 */
+	public function test_rest_dark_slugs_follow_the_palette() {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$data = $this->request_palette( [ 'palette' => [ 'accent' => '#ffe08a' ] + Dark_Palette::LIGHT ] )->get_data();
+
+		$this->assertNotContains( 'accent', $data['darkSlugs'] );
+		$this->assertContains( 'contrast', $data['darkSlugs'] );
 	}
 
 	/**

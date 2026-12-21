@@ -596,25 +596,38 @@ class Blocks {
 	}
 
 	/**
+	 * Names of the Content Loop blocks the query engine serves: v1 and v2. They
+	 * share deduplication, contextual stacks and paging.
+	 *
+	 * @return string[]
+	 */
+	public static function get_query_block_names() {
+		return [ apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' ), Content_Loop::PARENT_BLOCK ];
+	}
+
+	/**
+	 * Names of the blocks whose deduplicating Static picks other blocks skip:
+	 * the Content Loop blocks and the Carousel.
+	 *
+	 * @return string[]
+	 */
+	public static function get_specific_posts_block_names(): array {
+		return array_merge( self::get_query_block_names(), [ apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/carousel' ) ] );
+	}
+
+	/**
 	 * Get all "specificPosts" ids from given blocks.
 	 *
-	 * @param array  $blocks     An array of blocks.
-	 * @param string $block_name Name of the block requesting the query.
+	 * @param array    $blocks      An array of blocks.
+	 * @param string[] $block_names Names of the blocks whose picks count.
 	 *
 	 * @return array All "specificPosts" ids from all eligible blocks.
 	 */
-	private static function get_specific_posts_from_blocks( $blocks, $block_name ) {
+	private static function get_specific_posts_from_blocks( $blocks, $block_names ) {
 		$specific_posts = [];
 		foreach ( $blocks as $block ) {
-			if ( ! empty( $block['innerBlocks'] ) ) {
-				$specific_posts = array_merge(
-					$specific_posts,
-					self::get_specific_posts_from_blocks( $block['innerBlocks'], $block_name )
-				);
-				continue;
-			}
 			if (
-				$block_name === $block['blockName'] &&
+				in_array( $block['blockName'], $block_names, true ) &&
 				self::should_deduplicate_block( $block['attrs'] ) &&
 				! empty( $block['attrs']['specificMode'] ) &&
 				! empty( $block['attrs']['specificPosts'] )
@@ -622,6 +635,12 @@ class Blocks {
 				$specific_posts = array_merge(
 					$specific_posts,
 					$block['attrs']['specificPosts']
+				);
+			}
+			if ( ! empty( $block['innerBlocks'] ) ) {
+				$specific_posts = array_merge(
+					$specific_posts,
+					self::get_specific_posts_from_blocks( $block['innerBlocks'], $block_names )
 				);
 			}
 		}
@@ -690,7 +709,8 @@ class Blocks {
 		global $newspack_blocks_all_specific_posts_ids;
 		if ( ! is_array( $newspack_blocks_all_specific_posts_ids ) ) {
 			$blocks                                 = parse_blocks( get_the_content() );
-			$newspack_blocks_all_specific_posts_ids = self::get_specific_posts_from_blocks( $blocks, $block_name );
+			$block_names                            = array_unique( array_merge( self::get_specific_posts_block_names(), [ $block_name ] ) );
+			$newspack_blocks_all_specific_posts_ids = self::get_specific_posts_from_blocks( $blocks, $block_names );
 			if ( is_singular() ) {
 				$newspack_blocks_all_specific_posts_ids = array_values( array_unique( array_merge( $newspack_blocks_all_specific_posts_ids, Contextual_Query::get_template_specific_posts() ) ) );
 			}
@@ -758,7 +778,7 @@ class Blocks {
 				if ( count( $newspack_blocks_all_specific_posts_ids ) ) {
 					$args['post__not_in'] = $newspack_blocks_all_specific_posts_ids; // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
 				}
-				$current_post_id = get_the_ID();
+				$current_post_id = (int) get_queried_object_id();
 				$args['post__not_in'] = array_merge( // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
 					$args['post__not_in'] ?? [],
 					array_keys( $newspack_blocks_post_id ),
@@ -1114,6 +1134,43 @@ class Blocks {
 	}
 
 	/**
+	 * Link to a post's category for a label: the Yoast SEO primary category when
+	 * set, otherwise the post's first category.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string Linked category name, or '' when the post has no category.
+	 */
+	public static function get_primary_category_link( $post_id ) {
+		$category = false;
+		if ( class_exists( 'WPSEO_Primary_Term' ) ) {
+			$primary_term = new \WPSEO_Primary_Term( 'category', $post_id );
+			$category_id  = $primary_term->get_primary_term();
+			if ( $category_id ) {
+				$category = get_term( $category_id );
+			}
+		}
+		if ( ! $category ) {
+			$categories_list = get_the_category( $post_id );
+			if ( ! empty( $categories_list ) ) {
+				$category = $categories_list[0];
+			}
+		}
+
+		if ( ! is_a( $category, 'WP_Term' ) ) {
+			return '';
+		}
+
+		$category_link      = get_category_link( $category->term_id );
+		$category_formatted = esc_html( $category->name );
+
+		if ( ! empty( $category_link ) ) {
+			$category_formatted = '<a href="' . esc_url( $category_link ) . '">' . $category_formatted . '</a>';
+		}
+
+		return apply_filters( 'newspack_blocks_categories', $category_formatted );
+	}
+
+	/**
 	 * Function to check if plugin is enabled, and if there are sponsors.
 	 *
 	 * @see https://github.com/Automattic/newspack-sponsors/blob/8ebf72ec4fe744bca405a1f6fe8cd5bce3a29e6a/includes/newspack-sponsors-theme-helpers.php#L35
@@ -1135,6 +1192,9 @@ class Blocks {
 		'maxwidth'  => 80,
 		'maxheight' => 40,
 	) ) {
+		if ( 'post' === $type && $id && ! self::post_may_have_sponsors( (int) $id ) ) {
+			return false;
+		}
 		if ( function_exists( '\Newspack_Sponsors\get_sponsors_for_post' ) ) {
 			if ( is_singular() ) {
 				$scope_override = get_post_meta( $id, 'newspack_sponsor_sponsorship_scope', true );
@@ -1154,6 +1214,100 @@ class Blocks {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Whether a post can have sponsors: a sponsor is assigned to it, or to one
+	 * of its categories or tags. newspack-sponsors runs two queries per post to
+	 * find the sponsors of its categories and tags, which most posts don't
+	 * have, so this answers from the post's cached terms and one lookup of the
+	 * sponsored terms per request.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool False only when the post certainly has no sponsors.
+	 */
+	public static function post_may_have_sponsors( int $post_id ): bool {
+		if ( ! class_exists( '\Newspack_Sponsors\Core' ) || ! defined( '\Newspack_Sponsors\Core::NEWSPACK_SPONSORS_TAX' ) ) {
+			return true;
+		}
+		$direct = get_the_terms( $post_id, \Newspack_Sponsors\Core::NEWSPACK_SPONSORS_TAX );
+		if ( is_wp_error( $direct ) || ! empty( $direct ) ) {
+			return true;
+		}
+		$sponsored = self::get_sponsored_term_ids();
+		if ( null === $sponsored ) {
+			return true;
+		}
+		if ( empty( $sponsored ) ) {
+			return false;
+		}
+		$terms = array_merge( (array) get_the_category( $post_id ), (array) get_the_tags( $post_id ) );
+		foreach ( $terms as $term ) {
+			if ( $term instanceof \WP_Term && isset( $sponsored[ $term->term_id ] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Most published sponsors the sponsored terms lookup reads. Past it, every
+	 * post is looked up in full.
+	 */
+	const MAX_SPONSORS_LOOKUP = 500;
+
+	/**
+	 * Categories and tags that published sponsors are assigned to, looked up
+	 * this request: false when they can't all be read, null before the lookup.
+	 *
+	 * @var array<int, true>|false|null
+	 */
+	private static $sponsored_term_ids = null;
+
+	/**
+	 * IDs of the categories and tags published sponsors are assigned to.
+	 *
+	 * @return array<int, true>|null Term ID => true, or null if they can't all be read.
+	 */
+	private static function get_sponsored_term_ids(): ?array {
+		if ( null !== self::$sponsored_term_ids ) {
+			return false === self::$sponsored_term_ids ? null : self::$sponsored_term_ids;
+		}
+		$sponsor_ids = ( new \WP_Query(
+			[
+				'is_sponsors'    => 1,
+				'post_type'      => \Newspack_Sponsors\Core::NEWSPACK_SPONSORS_CPT,
+				'post_status'    => 'publish',
+				'fields'         => 'ids',
+				'posts_per_page' => self::MAX_SPONSORS_LOOKUP + 1,
+				'no_found_rows'  => true,
+			]
+		) )->posts;
+		if ( count( $sponsor_ids ) > self::MAX_SPONSORS_LOOKUP ) {
+			self::$sponsored_term_ids = false;
+			return null;
+		}
+		$term_ids = empty( $sponsor_ids ) ? [] : get_terms(
+			[
+				'taxonomy'   => [ 'category', 'post_tag' ],
+				'object_ids' => $sponsor_ids,
+				'fields'     => 'ids',
+				'hide_empty' => false,
+			]
+		);
+		if ( is_wp_error( $term_ids ) ) {
+			self::$sponsored_term_ids = false;
+			return null;
+		}
+		self::$sponsored_term_ids = array_fill_keys( array_map( 'intval', $term_ids ), true );
+		return self::$sponsored_term_ids;
+	}
+
+	/**
+	 * Forget the sponsored terms looked up this request.
+	 */
+	public static function reset_sponsored_terms(): void {
+		self::$sponsored_term_ids = null;
 	}
 
 	/**
