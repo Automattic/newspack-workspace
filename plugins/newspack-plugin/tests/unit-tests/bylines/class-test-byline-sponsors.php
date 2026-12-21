@@ -237,4 +237,24 @@ class Test_Byline_Sponsors extends \WP_UnitTestCase {
 		$this->assertArrayHasKey( Byline_Sponsors::REST_FIELD, $wp_rest_additional_fields['post'] );
 		$this->assertArrayNotHasKey( Byline_Sponsors::REST_FIELD, $wp_rest_additional_fields['attachment'] ?? [] );
 	}
+
+	/**
+	 * A sponsor whose name, URL or label isn't text is left out rather than
+	 * shown as "Array".
+	 */
+	public function test_sponsor_with_non_text_fields_is_left_out() {
+		$this->sponsors = [
+			'show_authors' => false,
+			'sponsors'     => [
+				array_merge( self::sponsor( 'Acme' ), [ 'name' => [ 'Acme' ] ] ),
+				array_merge( self::sponsor( 'Globex' ), [ 'url' => [ 'https://example.com' ] ] ),
+				array_merge( self::sponsor( 'Initech' ), [ 'byline' => (object) [] ] ),
+				self::sponsor( 'Hooli' ),
+			],
+		];
+
+		$data = Byline_Sponsors::get( $this->post_id );
+
+		$this->assertSame( [ 'Hooli' ], array_column( $data['sponsors'], 'name' ) );
+	}
 }

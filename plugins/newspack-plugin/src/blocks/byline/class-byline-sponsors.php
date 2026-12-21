@@ -95,7 +95,7 @@ final class Byline_Sponsors {
 
 		$sponsors = [];
 		foreach ( $data['sponsors'] as $sponsor ) {
-			if ( ! is_array( $sponsor ) || '' === (string) ( $sponsor['name'] ?? '' ) ) {
+			if ( ! is_array( $sponsor ) || ! self::has_scalar_fields( $sponsor ) || '' === (string) ( $sponsor['name'] ?? '' ) ) {
 				continue;
 			}
 			$logo       = $sponsor['logo'] ?? null;
@@ -103,7 +103,7 @@ final class Byline_Sponsors {
 				'name'   => (string) $sponsor['name'],
 				'url'    => sanitize_url( (string) ( $sponsor['url'] ?? '' ) ),
 				'byline' => (string) ( $sponsor['byline'] ?? '' ),
-				'logo'   => is_array( $logo ) && ! empty( $logo['src'] ) ? [
+				'logo'   => is_array( $logo ) && ! empty( $logo['src'] ) && is_scalar( $logo['src'] ) ? [
 					'src'    => sanitize_url( (string) $logo['src'] ),
 					'width'  => (int) round( (float) ( $logo['width'] ?? 0 ) ),
 					'height' => (int) round( (float) ( $logo['height'] ?? 0 ) ),
@@ -118,6 +118,21 @@ final class Byline_Sponsors {
 			'show_authors' => ! empty( $data['show_authors'] ),
 			'sponsors'     => $sponsors,
 		];
+	}
+
+	/**
+	 * Whether a sponsor's text fields, where set, are scalar values.
+	 *
+	 * @param array $sponsor Sponsor from the filter.
+	 * @return bool
+	 */
+	private static function has_scalar_fields( array $sponsor ): bool {
+		foreach ( [ 'name', 'url', 'byline' ] as $key ) {
+			if ( isset( $sponsor[ $key ] ) && ! is_scalar( $sponsor[ $key ] ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
