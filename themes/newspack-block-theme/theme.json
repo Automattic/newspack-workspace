@@ -778,6 +778,50 @@
 					}
 				}
 			},
+			"core/accordion": {
+				"border": {
+					"top": {
+						"color": "var(--wp--preset--color--base-3)",
+						"style": "solid",
+						"width": "1px"
+					}
+				},
+				"spacing": {
+					"blockGap": "0"
+				}
+			},
+			"core/accordion-heading": {
+				"spacing": {
+					"padding": {
+						"bottom": "var:preset|spacing|30",
+						"top": "var:preset|spacing|30"
+					}
+				},
+				"typography": {
+					"fontSize": "var(--wp--preset--font-size--medium)",
+					"fontWeight": "700",
+					"lineHeight": "var(--wp--custom--line-height--medium)"
+				}
+			},
+			"core/accordion-item": {
+				"border": {
+					"bottom": {
+						"color": "var(--wp--preset--color--base-3)",
+						"style": "solid",
+						"width": "1px"
+					}
+				},
+				"spacing": {
+					"blockGap": "0"
+				}
+			},
+			"core/accordion-panel": {
+				"spacing": {
+					"padding": {
+						"bottom": "var:preset|spacing|40"
+					}
+				}
+			},
 			"core/button": {
 				":hover": {
 					"color": {
@@ -952,6 +996,15 @@
 					"fontSize": "var(--wp--preset--font-size--medium)",
 					"fontWeight": "600",
 					"lineHeight": "var(--wp--custom--line-height--medium)"
+				}
+			},
+			"core/post-comments-count": {
+				"color": {
+					"text": "var(--wp--preset--color--contrast-3)"
+				},
+				"typography": {
+					"fontSize": "var(--wp--preset--font-size--small)",
+					"lineHeight": "var(--wp--custom--line-height--small)"
 				}
 			},
 			"core/post-comments-form": {
@@ -1337,10 +1390,29 @@
 					"lineHeight": "var(--wp--custom--line-height--small)"
 				}
 			},
+			"core/term-count": {
+				"color": {
+					"text": "var(--wp--preset--color--contrast-3)"
+				},
+				"typography": {
+					"fontSize": "var(--wp--preset--font-size--x-small)",
+					"lineHeight": "var(--wp--custom--line-height--x-small)"
+				}
+			},
 			"core/term-description": {
 				"typography": {
 					"fontSize": "var(--wp--preset--font-size--large)",
 					"lineHeight": "var(--wp--custom--line-height--large)"
+				}
+			},
+			"core/term-name": {
+				"typography": {
+					"fontWeight": "600"
+				}
+			},
+			"core/term-template": {
+				"spacing": {
+					"blockGap": "var(--wp--preset--spacing--30)"
 				}
 			},
 			"core/verse": {
