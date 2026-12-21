@@ -225,5 +225,36 @@
 			}
 		]
 	},
+	"styles": [
+		{
+			"name": "default",
+			"label": "Default",
+			"isDefault": true
+		},
+		{
+			"name": "featured",
+			"label": "Featured first"
+		},
+		{
+			"name": "lead-and-headlines",
+			"label": "Lead and headlines"
+		},
+		{
+			"name": "mosaic",
+			"label": "Mosaic"
+		},
+		{
+			"name": "alternating",
+			"label": "Alternating"
+		},
+		{
+			"name": "numbered",
+			"label": "Numbered"
+		},
+		{
+			"name": "ruled",
+			"label": "Ruled columns"
+		}
+	],
 	"style": "newspack-content-blocks-content-loop"
 }

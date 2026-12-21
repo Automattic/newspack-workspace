@@ -32,6 +32,16 @@ final class Content_Loop {
 	const PATTERNS_TRANSIENT = 'newspack_content_loop_v2_patterns';
 
 	const PATTERNS = [
+		'featured-story-with-grid',
+		'lead-story-beside-image',
+		'lead-and-headlines',
+		'mosaic',
+		'alternating-image-and-text',
+		'numbered-headlines',
+		'numbered-grid',
+		'ruled-columns',
+		'opinion-columns',
+		'feature-band',
 		'lead-story',
 		'lead-story-over-image',
 		'grid-of-three',
@@ -46,6 +56,9 @@ final class Content_Loop {
 		'lead-story-with-list',
 		'lead-story-over-image-with-headlines',
 		'grid-with-headline-list',
+		'featured-story-with-numbered-rail',
+		'mosaic-with-ruled-columns',
+		'alternating-with-headlines',
 	];
 
 	/**
