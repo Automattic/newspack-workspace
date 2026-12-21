@@ -17,6 +17,18 @@ defined( 'ABSPATH' ) || exit;
 class Block_Visibility {
 
 	/**
+	 * Capability required to configure block visibility in the block editor.
+	 *
+	 * Also the read gate on the institution route, which fills the panel's
+	 * institution picker: Institution_REST_Controller::READ_CAPABILITY is defined
+	 * as this constant. Change it here and both move together. A role shown the
+	 * panel but refused the route gets an empty picker with nothing failing.
+	 *
+	 * @var string
+	 */
+	const CONFIGURE_CAPABILITY = 'edit_others_posts';
+
+	/**
 	 * Initialize hooks.
 	 */
 	public static function init() {
@@ -176,26 +188,17 @@ class Block_Visibility {
 		// `newspack_is_post_restricted`, so it needs the dependency stated explicitly.
 		// Without it, with Audience Management off, a members-only block stayed hidden
 		// while the article around it rendered in full — a hole in the page and no
-		// registration surface to fill it.
-		//
-		// Reader Activation alone, NOT Content_Gate::is_gating_active(): block
-		// visibility is flag-independent by design — this class registers
-		// unconditionally, its editor panel loads without `NEWSPACK_CONTENT_GATES`,
-		// and in `custom` mode a block needs no gate at all, just a registration rule.
-		// So the feature is live on sites that never enabled content gates, and ANDing
-		// in the constant would make blocks they deliberately hid render to everyone.
-		// What this rule actually depends on is a reader's ability to register, which
-		// is Reader Activation. So on a constant-off site with Reader Activation on,
-		// blocks keep hiding while page-level gating is off — that asymmetry is left
-		// in place knowingly, because block visibility predates the flag and is used
-		// without it.
+		// registration surface to fill it. Asking the same question page-level gating
+		// asks keeps the two in step when Audience Management is switched off. Unlike
+		// page-level gating, this does not stand down while WooCommerce Memberships is
+		// active, so a block set to follow a gate still applies it there.
 		//
 		// Lives in this shared predicate rather than in filter_render_block() so the
 		// excerpt path answers the same way: with Reader Activation off, an excerpt
 		// must not withhold a block the page around it renders in full.
 		// filter_render_block()'s authoring bypass still returns before reaching here,
 		// so a render for someone editing the post doesn't pay for the option read.
-		if ( ! Reader_Activation::is_enabled() ) {
+		if ( ! Content_Gate::is_gating_active() ) {
 			return false;
 		}
 
@@ -397,7 +400,7 @@ class Block_Visibility {
 	 * Enqueue block editor assets.
 	 */
 	public static function enqueue_block_editor_assets() {
-		if ( ! current_user_can( 'edit_others_posts' ) ) {
+		if ( ! current_user_can( self::CONFIGURE_CAPABILITY ) ) {
 			return;
 		}
 
@@ -421,7 +424,7 @@ class Block_Visibility {
 		// re-save; keep the PHP registration primary. The same caveat applies to any
 		// block added through `newspack_content_gate_block_visibility_blocks` that is
 		// not registered in PHP.
-		if ( ! Reader_Activation::is_enabled() ) {
+		if ( ! Content_Gate::is_gating_active() ) {
 			return;
 		}
 

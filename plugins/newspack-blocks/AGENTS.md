@@ -1,5 +1,18 @@
 # AI Agent Instructions for newspack-blocks
 
+## This plugin is retired: don't change it
+
+newspack-blocks is being retired, and its blocks now live in other plugins. Sites switch to those copies, so a fix made here won't reach them. Make every fix, feature or refactor in the copy that's still maintained:
+
+| What | Maintained copy |
+|---|---|
+| Content Loop (`homepage-articles`) and Carousel blocks | `plugins/newspack-content-blocks/` (see its `AGENTS.md`) |
+| Author List, Author Profile, Iframe, Video Playlist, Donate and Checkout Button blocks, modal checkout, block patterns, and the rest of the plugin | newspack-plugin's bundled copy (`plugins/newspack-plugin/`, loaded by `includes/class-bundled-blocks.php`), which keeps this plugin's file layout, e.g. `src/blocks/donate/` and `includes/class-modal-checkout.php` |
+
+Change this plugin only to support the retirement itself (the deprecation notice, for one), or when you're explicitly asked to. If a bug report or stack trace points at a `newspack-blocks/` path, find the same file in the maintained copy and fix it there.
+
+The rest of this file describes the plugin's architecture. The maintained copies keep the same names and layout, so it still applies to them.
+
 This file supplements the workspace-level instructions in [`../../AGENTS.md`](../../AGENTS.md). See that file for shared conventions (coding standards, commit format, build/test commands, git workflow, Docker environment). This document covers patterns and architecture specific to this plugin.
 
 ## Overview
@@ -162,6 +175,7 @@ Defined in `webpack.config.js` using `newspack-scripts/config/getWebpackConfig`:
 - **`newspack-scripts`**: Shared toolchain (ESLint, Stylelint, Prettier, Babel, Webpack, commitlint, semantic-release)
 - **`newspack-components`**: Shared React UI components
 - **`newspack-colors`** / **`newspack-icons`**: Shared color palette and SVG icons
+- **`newspack-motion`**: Shared motion tokens, `prefersReducedMotion()` and `travelDuration()`; SCSS can `@use "newspack-motion"`
 - **`swiper`** (12.x): Carousel slider
 - **`redux`** + **`redux-saga`**: Homepage Articles block store
 

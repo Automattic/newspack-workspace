@@ -32,6 +32,13 @@ class Premium_Newsletters_Wizard extends Wizard {
 	protected $parent_slug = 'newspack-newsletters';
 
 	/**
+	 * Capability required to use this wizard. See Capabilities::MANAGE_ACCESS_CONTROL.
+	 *
+	 * @var string
+	 */
+	protected $capability = Capabilities::MANAGE_ACCESS_CONTROL;
+
+	/**
 	 * The parent menu item name.
 	 *
 	 * @var string
@@ -229,6 +236,8 @@ class Premium_Newsletters_Wizard extends Wizard {
 					'available_content_rules' => Content_Rules::get_premium_newsletter_rules(),
 					'presave_checks_enabled'  => Content_Gate::get_presave_checks_enabled(),
 					'default_gate_status'     => Content_Gate::get_default_new_gate_status(),
+					// Drives the Memberships warning on these screens, worded for newsletter gates.
+					'memberships_active'      => Memberships::is_active(),
 				],
 				$this->get_audience_management_script_data()
 			)

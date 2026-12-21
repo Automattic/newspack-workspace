@@ -1,3 +1,22 @@
+## newspack-colors [1.2.1](https://github.com/Automattic/newspack-workspace/compare/newspack-colors@1.2.0...newspack-colors@1.2.1) (2026-12-07)
+
+
+### Dependencies
+
+* **newspack-scripts:** upgraded to 5.13.0
+
+# newspack-colors [1.2.0](https://github.com/Automattic/newspack-workspace/compare/newspack-colors@1.1.5...newspack-colors@1.2.0) (2026-12-07)
+
+
+### Features
+
+* **newspack-ui:** restyle reader surfaces in a neutral style ([#1424](https://github.com/Automattic/newspack-workspace/issues/1424)) ([55b47a5](https://github.com/Automattic/newspack-workspace/commit/55b47a5809a5b16837552001ed932aeca1617e35))
+
+
+### Dependencies
+
+* **newspack-scripts:** upgraded to 5.13.0
+
 ## newspack-colors [1.1.5](https://github.com/Automattic/newspack-workspace/compare/newspack-colors@1.1.4...newspack-colors@1.1.5) (2026-10-12)
 
 

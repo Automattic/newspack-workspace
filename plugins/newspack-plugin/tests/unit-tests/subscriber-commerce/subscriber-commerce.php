@@ -38,27 +38,12 @@ class Test_Subscriber_Commerce extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Turn the feature flag on for a test that needs it.
-	 *
-	 * Deliberately not in set_up(): NEWSPACK_CONTENT_GATES is a constant, so
-	 * defining it for every test would also define it inside the separate
-	 * process the feature-disabled test runs in, and that test would then be
-	 * asserting against a feature that is switched on.
-	 */
-	private function enable_gates() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-	}
-
-	/**
 	 * The admin is reachable on a gated Woo site. This is what the page's
 	 * registration turns on, and it deliberately does not consult Memberships:
 	 * a publisher migrating off Memberships configures rules first and
 	 * deactivates it afterwards.
 	 */
 	public function test_admin_is_available_with_gates_and_woocommerce() {
-		$this->enable_gates();
 		$this->assertTrue( Subscriber_Commerce::is_admin_available() );
 	}
 
@@ -67,7 +52,6 @@ class Test_Subscriber_Commerce extends \WP_UnitTestCase {
 	 * follows admin availability.
 	 */
 	public function test_enforcement_is_active_without_memberships() {
-		$this->enable_gates();
 		$this->assertTrue( Subscriber_Commerce::is_enforcement_active() );
 	}
 
@@ -84,7 +68,6 @@ class Test_Subscriber_Commerce extends \WP_UnitTestCase {
 	 * the same split is_admin_available() already draws for Memberships.
 	 */
 	public function test_enforcement_stands_down_without_audience_management() {
-		$this->enable_gates();
 		add_filter( 'newspack_reader_activation_enabled', '__return_false' );
 
 		$this->assertFalse( Subscriber_Commerce::is_enforcement_active() );
@@ -96,27 +79,18 @@ class Test_Subscriber_Commerce extends \WP_UnitTestCase {
 	 * mid-migration uses, so it has to keep working.
 	 */
 	public function test_filter_can_stand_enforcement_down() {
-		$this->enable_gates();
 		add_filter( 'newspack_subscriber_commerce_enforcement_active', '__return_false' );
 		$this->assertFalse( Subscriber_Commerce::is_enforcement_active() );
 	}
 
 	/**
-	 * The filter cannot turn enforcement on when the feature is off.
-	 *
-	 * Features read this as their licence to call WooCommerce APIs, so a filter
-	 * answering yes where the underlying conditions say no would turn a
-	 * stand-down into a fatal rather than a no-op.
-	 *
-	 * Runs in a separate process so the NEWSPACK_CONTENT_GATES constant other
-	 * suites define cannot leak in and make the feature look enabled.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
+	 * The filter cannot turn enforcement on where the underlying conditions say no.
+	 * With Audience Management off, a refused buyer has no way to register or buy
+	 * the subscription the notice names, so enforcing would strand them there.
 	 */
-	public function test_filter_cannot_enable_enforcement_when_feature_is_disabled() {
+	public function test_filter_cannot_enable_enforcement_without_audience_management() {
+		add_filter( 'newspack_reader_activation_enabled', '__return_false' );
 		add_filter( 'newspack_subscriber_commerce_enforcement_active', '__return_true' );
-		$this->assertFalse( Subscriber_Commerce::is_admin_available() );
 		$this->assertFalse( Subscriber_Commerce::is_enforcement_active() );
 	}
 
@@ -181,7 +155,27 @@ class Test_Subscriber_Commerce extends \WP_UnitTestCase {
 				'created_at' => '2026-13-99',
 			]
 		);
-		$this->assertSame( gmdate( 'Y-m-d' ), $rule['created_at'] );
+		$this->assertSame( wp_date( 'Y-m-d' ), $rule['created_at'] );
+	}
+
+	/**
+	 * Category names come back as plain text, since WordPress stores "&" in a
+	 * term name as "&amp;" and the lists render the names as text.
+	 */
+	public function test_get_rule_names_decodes_category_names() {
+		if ( ! taxonomy_exists( 'product_cat' ) ) {
+			register_taxonomy( 'product_cat', 'product', [ 'hierarchical' => true ] );
+		}
+		$category_id = $this->factory->term->create(
+			[
+				'taxonomy' => 'product_cat',
+				'name'     => 'Arts & Culture',
+			]
+		);
+
+		$names = Subscriber_Commerce::get_rule_names( [ [ 'category_ids' => [ $category_id ] ] ] );
+
+		$this->assertSame( 'Arts & Culture', $names['categories'][ $category_id ] );
 	}
 
 	/**

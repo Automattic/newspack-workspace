@@ -46,6 +46,7 @@ class Post_Date {
 	 */
 	public static function init() {
 		add_action( 'init', [ __CLASS__, 'register_meta' ] );
+		add_filter( 'is_protected_meta', [ __CLASS__, 'protect_toggle_meta' ], 10, 3 );
 		add_action( 'after_switch_theme', [ __CLASS__, 'migrate_date_settings' ], 10, 2 );
 		add_filter( 'render_block_core/post-date', [ __CLASS__, 'filter_post_date_block' ], 10, 2 );
 		add_filter( 'get_the_date', [ __CLASS__, 'filter_get_the_date' ], 10, 3 );
@@ -55,6 +56,7 @@ class Post_Date {
 		add_filter( 'newspack_blocks_display_updated_date', [ __CLASS__, 'filter_blocks_display_updated_date' ], 100, 2 );
 		add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_scripts' ] );
 		add_action( 'enqueue_block_editor_assets', [ __CLASS__, 'enqueue_editor_assets' ] );
+		add_action( 'enqueue_block_assets', [ __CLASS__, 'enqueue_block_assets' ] );
 		add_action( 'newspack_theme_posted_on', [ __CLASS__, 'render_updated_date_classic' ] );
 		add_filter( 'body_class', [ __CLASS__, 'add_body_show_updated' ] );
 		add_filter( 'newspack_theme_include_hidden_updated_time', [ __CLASS__, 'suppress_theme_hidden_updated_time' ] );
@@ -487,6 +489,27 @@ class Post_Date {
 	}
 
 	/**
+	 * Keep the updated-date toggles out of the block editor's Custom Fields panel.
+	 *
+	 * The panel posts the value each field had when the editor loaded, after the
+	 * post itself saves. Left unprotected, that stale value overwrites whatever a
+	 * toggle just saved. Protected meta is neither listed in the panel nor written
+	 * from its form, while the toggles' REST saves still answer to the
+	 * auth_callback registered in register_meta().
+	 *
+	 * @param bool   $is_protected Whether the key is protected.
+	 * @param string $meta_key     Meta key.
+	 * @param string $meta_type    Object type the meta belongs to.
+	 * @return bool
+	 */
+	public static function protect_toggle_meta( $is_protected, $meta_key, $meta_type ) {
+		if ( 'post' === $meta_type && in_array( $meta_key, [ 'newspack_hide_updated_date', 'newspack_show_updated_date' ], true ) ) {
+			return true;
+		}
+		return $is_protected;
+	}
+
+	/**
 	 * Migrate date settings from old theme to new theme on theme switch.
 	 *
 	 * @param string    $old_name  Old theme name.
@@ -577,6 +600,27 @@ class Post_Date {
 				'mode'      => $mode,
 				'postTypes' => $post_types,
 			]
+		);
+	}
+
+	/**
+	 * Draw the "Updated" label on modified dates in the editor, from the data
+	 * attributes src/blocks/core-post-date adds, so the preview matches the
+	 * label filter_post_date_block() renders on the front end.
+	 *
+	 * Hooked to `enqueue_block_assets` so it also reaches the iframed editor.
+	 */
+	public static function enqueue_block_assets() {
+		if ( ! is_admin() ) {
+			return;
+		}
+		$handle = 'newspack-post-date-editor-label';
+		wp_register_style( $handle, false, [], NEWSPACK_PLUGIN_VERSION );
+		wp_enqueue_style( $handle );
+		wp_add_inline_style(
+			$handle,
+			'.wp-block-post-date[data-newspack-updated-before]::before{content:attr(data-newspack-updated-before)}' .
+			'.wp-block-post-date[data-newspack-updated-after]::after{content:attr(data-newspack-updated-after)}'
 		);
 	}
 }

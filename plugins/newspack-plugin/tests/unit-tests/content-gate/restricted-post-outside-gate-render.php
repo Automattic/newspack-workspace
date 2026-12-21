@@ -552,7 +552,8 @@ class Test_Restricted_Post_Outside_Gate_Render extends \WP_UnitTestCase {
 
 		$this->assertStringEndsWith( ' MORELINK', $excerpt );
 		$this->assertStringNotContainsString( '[&hellip;]', $excerpt );
-		$this->assertStringContainsString( '[&hellip;]', Content_Gate::get_teaser_outside_article( get_post( $post_id ) ) );
+		$teaser = Content_Gate::get_teaser_outside_article( get_post( $post_id ) );
+		$this->assertStringContainsString( '[…]', html_entity_decode( $teaser, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
 	}
 
 	/**
@@ -985,7 +986,7 @@ class Test_Restricted_Post_Outside_Gate_Render extends \WP_UnitTestCase {
 	 * Each loop is handed its own WP_Post instance, so staging the teaser once and
 	 * returning early would leave the second instance carrying the body. A card
 	 * that builds its own summary reads `post_content` directly, as
-	 * newspack-blocks' Homepage Posts does.
+	 * the Content Loop block does.
 	 */
 	public function test_a_post_in_two_loops_is_withheld_in_both() {
 		$post_id = $this->create_restricted_post();

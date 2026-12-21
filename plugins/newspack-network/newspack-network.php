@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Newspack Network
  * Description: The Newspack Network plugin.
- * Version: 2.23.0
+ * Version: 2.24.1
  * Author: Automattic
  * Author URI: https://newspack.com/
  * License: GPLv2 or later

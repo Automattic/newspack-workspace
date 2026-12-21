@@ -30,12 +30,37 @@ class My_Account_UI_V1_Passwords {
 		\add_filter( 'validate_password_reset', [ __CLASS__, 'validate_password_reset' ], 10, 2 );
 		\add_action( 'wp_loaded', [ __CLASS__, 'maybe_password_reset_success' ] );
 		\add_action( 'newspack_woocommerce_after_edit_account_form', [ __CLASS__, 'add_reset_password_modal' ] );
+		\add_filter( 'woocommerce_lost_password_message', [ __CLASS__, 'lost_password_message' ] );
+	}
+
+	/**
+	 * Put the second sentence of WooCommerce's lost password instructions on its own line.
+	 * A customized message, and WooCommerce's translation on a site whose language does not have these
+	 * strings translated yet, are left as they are.
+	 *
+	 * @param string $message The message, already escaped.
+	 *
+	 * @return string
+	 */
+	public static function lost_password_message( $message ) {
+		if ( \esc_html__( 'Lost your password? Please enter your username or email address. You will receive a link to create a new password via email.', 'woocommerce' ) !== $message ) {
+			return $message;
+		}
+		$first = \esc_html__( 'Lost your password? Please enter your username or email address.', 'newspack-plugin' );
+		if ( ! str_starts_with( \determine_locale(), 'en' ) && 'Lost your password? Please enter your username or email address.' === $first ) {
+			return $message;
+		}
+		return $first . '<br />' . \esc_html__( 'You will receive a link to create a new password via email.', 'newspack-plugin' );
 	}
 
 	/**
 	 * Intercept a password reset request from Account Settings page.
-	 * The key must be generated before the user's password can be reset,
+	 * The key must be set before the user's password can be reset,
 	 * but not before submitting the form, otherwise it will break the Forgot Password flow.
+	 *
+	 * From the modal opened by the password reset email, the key is the one from that email.
+	 * From the Update password form, a new key is generated, and the current password is
+	 * checked in validate_password_reset().
 	 */
 	public static function maybe_generate_password_reset_key() {
 		// Only if the user is logged in and a reader.
@@ -51,9 +76,27 @@ class My_Account_UI_V1_Passwords {
 			return;
 		}
 
-		// Generate a password reset key.
-		$key   = \get_password_reset_key( $user );
 		$login = $user->data->user_login;
+
+		// From the modal opened by the password reset email: only the emailed key, for this reader, allows the reset.
+		if ( ! empty( filter_input( INPUT_GET, self::RESET_PASSWORD_URL_PARAM, FILTER_SANITIZE_FULL_SPECIAL_CHARS ) ) ) {
+			$key = self::get_password_reset_cookie_key();
+			if ( ! $key ) {
+				unset( $_POST['reset_key'], $_POST['reset_login'] );
+				My_Account::add_notice( __( 'This password reset link is no longer valid. Please request a new one.', 'newspack-plugin' ), 'error' );
+				return;
+			}
+			$_POST['reset_key']   = $key;
+			$_POST['reset_login'] = $login;
+			return;
+		}
+
+		// Email verification belongs to the emailed reset flow, not to this form.
+		\remove_action( 'password_reset', [ Reader_Activation::class, 'set_reader_verified' ] );
+		\remove_action( 'password_reset', [ 'Newspack_Newsletters_Subscription', 'set_current_user_email_verified' ] );
+
+		// Generate a password reset key.
+		$key = \get_password_reset_key( $user );
 		if ( \is_wp_error( $key ) ) {
 			return;
 		}
@@ -64,22 +107,37 @@ class My_Account_UI_V1_Passwords {
 	}
 
 	/**
-	 * Check if the user has a valid password reset key.
+	 * Check if the signed-in user has a valid password reset key of their own.
 	 *
 	 * @return bool True if the user has a valid password reset key, false otherwise.
 	 */
 	public static function check_password_reset_key() {
+		return '' !== self::get_password_reset_cookie_key();
+	}
+
+	/**
+	 * Get the key from the password reset cookie, which WooCommerce sets from the emailed reset link.
+	 * A key for any account other than the signed-in user's is ignored.
+	 *
+	 * @return string The key, or an empty string if the cookie holds no valid key for the signed-in user.
+	 */
+	private static function get_password_reset_cookie_key(): string {
 		if ( isset( $_COOKIE[ 'wp-resetpass-' . COOKIEHASH ] ) && 0 < strpos( $_COOKIE[ 'wp-resetpass-' . COOKIEHASH ], ':' ) ) {  // @codingStandardsIgnoreLine
 			list( $rp_id, $rp_key ) = array_map( 'wc_clean', explode( ':', \wp_unslash( $_COOKIE[ 'wp-resetpass-' . COOKIEHASH ] ), 2 ) ); // @codingStandardsIgnoreLine
-			$userdata               = \get_userdata( absint( $rp_id ) );
-			$rp_login               = $userdata ? $userdata->user_login : '';
-			$user                   = \check_password_reset_key( $rp_key, $rp_login );
+			$user_id                = \get_current_user_id();
+			if ( ! $user_id || absint( $rp_id ) !== $user_id ) {
+				return '';
+			}
+
+			$userdata = \get_userdata( $user_id );
+			$rp_login = $userdata ? $userdata->user_login : '';
+			$user     = \check_password_reset_key( $rp_key, $rp_login );
 
 			if ( is_a( $user, 'WP_User' ) ) {
-				return true;
+				return $rp_key;
 			}
 		}
-		return false;
+		return '';
 	}
 
 	/**
@@ -101,16 +159,26 @@ class My_Account_UI_V1_Passwords {
 			return;
 		}
 
-		// Only if the user has a valid password reset key.
-		if ( ! self::check_password_reset_key() ) {
+		// Only if the user has a valid password reset key of their own.
+		$reset_key = self::get_password_reset_cookie_key();
+		if ( ! $reset_key ) {
 			return;
 		}
+
+		$redirect_url = My_Account::get_endpoint_url( My_Account::ENDPOINT_EDIT_ACCOUNT );
+
+		// The modal posts the new password to Account Settings, so the emailed key must reach that page too.
+		// WooCommerce clears this cookie there once the password is reset.
+		$cookie_path = \wp_parse_url( $redirect_url, PHP_URL_PATH );
+		$cookie_path = $cookie_path ? $cookie_path : COOKIEPATH;
+		// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.cookies_setcookie
+		setcookie( 'wp-resetpass-' . COOKIEHASH, \get_current_user_id() . ':' . $reset_key, 0, $cookie_path, COOKIE_DOMAIN, \is_ssl(), true );
 
 		\wp_safe_redirect(
 			\add_query_arg(
 				self::RESET_PASSWORD_URL_PARAM,
 				\wp_create_nonce( 'newspack_my_account_reset_password' ),
-				My_Account::get_endpoint_url( My_Account::ENDPOINT_EDIT_ACCOUNT )
+				$redirect_url
 			)
 		);
 		exit;
@@ -191,30 +259,38 @@ class My_Account_UI_V1_Passwords {
 
 		ob_start();
 		?>
-		<p>
-			<label for="password_1"><?php esc_html_e( 'New password', 'newspack-plugin' ); ?>&nbsp;<span class="required" aria-hidden="true">*</span><span class="screen-reader-text"><?php esc_html_e( 'Required', 'newspack-plugin' ); ?></span></label>
-			<input
-				type="password"
-				class="woocommerce-Input woocommerce-Input--text input-text"
-				name="password_1"
-				id="password_1"
-				autocomplete="new-password"
-				required
-				aria-required="true"
-			/>
-		</p>
-		<p>
-			<label for="password_2"><?php esc_html_e( 'Re-enter new password', 'newspack-plugin' ); ?>&nbsp;<span class="required" aria-hidden="true">*</span><span class="screen-reader-text"><?php esc_html_e( 'Required', 'newspack-plugin' ); ?></span></label>
-			<input
-				type="password"
-				class="woocommerce-Input woocommerce-Input--text input-text"
-				name="password_2"
-				id="password_2"
-				autocomplete="new-password"
-				required
-				aria-required="true"
-			/>
-		</p>
+		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-5">
+			<div>
+				<label for="password_1"><?php esc_html_e( 'New password', 'newspack-plugin' ); ?>&nbsp;<span class="required" aria-hidden="true">*</span><span class="screen-reader-text"><?php esc_html_e( 'Required', 'newspack-plugin' ); ?></span></label>
+				<div class="newspack-ui__password-field">
+					<input
+						type="password"
+						class="woocommerce-Input--text input-text"
+						name="password_1"
+						id="password_1"
+						autocomplete="new-password"
+						required
+						aria-required="true"
+					/>
+					<?php Newspack_UI::print_password_toggle(); ?>
+				</div>
+			</div>
+			<div>
+				<label for="password_2"><?php esc_html_e( 'Re-enter new password', 'newspack-plugin' ); ?>&nbsp;<span class="required" aria-hidden="true">*</span><span class="screen-reader-text"><?php esc_html_e( 'Required', 'newspack-plugin' ); ?></span></label>
+				<div class="newspack-ui__password-field">
+					<input
+						type="password"
+						class="woocommerce-Input--text input-text"
+						name="password_2"
+						id="password_2"
+						autocomplete="new-password"
+						required
+						aria-required="true"
+					/>
+					<?php Newspack_UI::print_password_toggle(); ?>
+				</div>
+			</div>
+		</div>
 
 		<?php do_action( 'newspack_woocommerce_resetpassword_form' ); ?>
 
@@ -244,7 +320,7 @@ class My_Account_UI_V1_Passwords {
 					],
 					'cancel'   => [
 						'label'  => __( 'Cancel', 'newspack-plugin' ),
-						'type'   => 'ghost',
+						'type'   => 'outline',
 						'action' => 'close',
 					],
 				],

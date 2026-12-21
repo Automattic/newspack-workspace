@@ -63,7 +63,9 @@ function renderV2Widget( form, onSuccess = null, onError = null ) {
 			grecaptcha.execute( form.getAttribute( 'data-recaptcha-widget-id' ) );
 			form.setAttribute( 'data-recaptcha-retry-count', retryCount + 1 );
 		} else {
-			const message = wp.i18n.__( 'There was an error connecting with reCAPTCHA. Please reload the page and try again.', 'newspack-plugin' );
+			const message =
+				newspack_recaptcha_data.error ||
+				wp.i18n.__( 'There was an error connecting with reCAPTCHA. Please reload the page and try again.', 'newspack-plugin' );
 			if ( onError ) {
 				onError( message );
 			} else {
@@ -130,6 +132,27 @@ function renderV2Widget( form, onSuccess = null, onError = null ) {
 }
 
 /**
+ * Run a callback once the reCAPTCHA API is ready.
+ *
+ * A consent tool can hold back Google's API script and add it to the page after this one has run,
+ * so grecaptcha may not exist yet. In that case, queue the callback through Google's documented pre-load
+ * hook: the API script runs every callback in window.___grecaptcha_cfg.fns once it loads.
+ *
+ * @see https://developers.google.com/recaptcha/docs/loading
+ *
+ * @param {Function} callback Called when the reCAPTCHA API is ready.
+ */
+function whenGrecaptchaReady( callback ) {
+	if ( typeof grecaptcha !== 'undefined' ) {
+		grecaptcha.ready( callback );
+		return;
+	}
+	window.___grecaptcha_cfg = window.___grecaptcha_cfg || {};
+	window.___grecaptcha_cfg.fns = window.___grecaptcha_cfg.fns || [];
+	window.___grecaptcha_cfg.fns.push( callback );
+}
+
+/**
  * Render reCAPTCHA elements.
  *
  * @param {Array}         forms     Array of form elements to render reCAPTCHA on.
@@ -138,8 +161,9 @@ function renderV2Widget( form, onSuccess = null, onError = null ) {
  */
 function render( forms = [], onSuccess = null, onError = null ) {
 	// In case some other file calls this function before the reCAPTCHA API is ready.
-	if ( ! grecaptcha ) {
-		return domReady( () => grecaptcha.ready( () => render( forms, onSuccess, onError ) ) );
+	// typeof, because reading an undeclared global throws a ReferenceError.
+	if ( typeof grecaptcha === 'undefined' ) {
+		return domReady( () => whenGrecaptchaReady( () => render( forms, onSuccess, onError ) ) );
 	}
 
 	const formsToHandle = forms.length
@@ -163,5 +187,5 @@ function render( forms = [], onSuccess = null, onError = null ) {
  * Invoke only after reCAPTCHA API is ready.
  */
 domReady( function () {
-	grecaptcha.ready( render );
+	whenGrecaptchaReady( () => render() );
 } );

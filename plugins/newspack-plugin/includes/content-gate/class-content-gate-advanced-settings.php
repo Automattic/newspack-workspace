@@ -122,8 +122,7 @@ class Content_Gate_Advanced_Settings {
 	 * either, feed restriction is guaranteed to be a no-op, and doing the work
 	 * anyway would make every Newspack site pay for the over-fetch and a
 	 * per-item restriction evaluation on every uncached feed request — including
-	 * sites that have never opened Access Control and have no UI to turn it off
-	 * (the wizard only registers behind the NEWSPACK_CONTENT_GATES constant).
+	 * sites that have never opened Access Control.
 	 *
 	 * The gates half of this (and the `newspack_content_gate_has_restriction_source`
 	 * filter) lives in {@see Content_Gate::has_first_party_restriction_source()},
@@ -252,6 +251,8 @@ class Content_Gate_Advanced_Settings {
 			'comment_restriction_gate_id'      => (int) get_option( self::OPTION_PREFIX . 'comment_restriction_gate_id', 0 ),
 			'comment_restriction_message'      => (string) get_option( self::OPTION_PREFIX . 'comment_restriction_message', '' ),
 			'comment_restriction_purchase_url' => (string) get_option( self::OPTION_PREFIX . 'comment_restriction_purchase_url', '' ),
+			// See Reader_Activation\Comment_Display_Name.
+			'comment_require_full_name'        => (int) get_option( self::OPTION_PREFIX . 'comment_require_full_name', 0 ),
 		];
 
 		self::$settings = $settings;
@@ -336,6 +337,9 @@ class Content_Gate_Advanced_Settings {
 				flush_page_cache();
 			}
 		}
+		if ( isset( $settings['comment_require_full_name'] ) ) {
+			update_option( self::OPTION_PREFIX . 'comment_require_full_name', boolval( $settings['comment_require_full_name'] ) ? 1 : 0, false );
+		}
 		$comment_restriction = [
 			'comment_restriction_gate_id'      => fn( $value ) => max( 0, (int) $value ),
 			'comment_restriction_message'      => 'sanitize_text_field',
@@ -413,11 +417,9 @@ class Content_Gate_Advanced_Settings {
 		// While WooCommerce Memberships is active, Access Control's restriction
 		// strategy already stands down site-wide — see
 		// Content_Restriction_Control::is_post_restricted() — and WCM applies its
-		// own feed handling. Acting here would add a second layer the publisher
-		// cannot control: a Memberships-only site inherits the shipped
-		// restrict_feeds/exclude defaults but has no Access Control UI to change
-		// them, because the wizard registers only behind NEWSPACK_CONTENT_GATES.
-		// See NPPM-3204.
+		// own feed handling. Acting here would add a second layer on top of it.
+		// The saved mode takes effect once Memberships is deactivated, like the
+		// gates themselves. See NPPM-3204.
 		if ( Memberships::is_active() ) {
 			return self::FEED_MODE_OFF;
 		}

@@ -130,10 +130,7 @@ class Newsletters_Access {
 		// Audience Management off keeps calling batcache_cancel() and nocache_headers()
 		// on every singular ?utm_medium=email request, and keeps redirecting newsletter
 		// links to set bypass cookies — all to grant a bypass past a restriction that no
-		// longer exists. That is also the one place "Audience Management off is
-		// indistinguishable from the constant being undefined" would otherwise be
-		// measurably false, since a constant-undefined site has this toggle off and pays
-		// nothing.
+		// longer exists.
 		if ( ! self::is_verification_enabled() || ! Content_Gate::is_gating_active() ) {
 			return;
 		}
@@ -345,8 +342,8 @@ class Newsletters_Access {
 	 * Base64url decode. Returns false on malformed input.
 	 *
 	 * Re-pads to a multiple of 4 before calling base64_decode in strict mode,
-	 * because base64url_encode strips padding ("=") and strict-mode
-	 * base64_decode returns false for unpadded input.
+	 * because base64url_encode strips padding ("="). PHP's strict mode accepts
+	 * unpadded input as well, so the re-padding is defensive.
 	 *
 	 * @param string $data URL-safe base64 string.
 	 *

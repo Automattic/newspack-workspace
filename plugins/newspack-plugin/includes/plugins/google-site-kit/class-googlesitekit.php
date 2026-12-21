@@ -310,16 +310,18 @@ class GoogleSiteKit {
 		$params['is_newsletter_subscriber'] = Reader_Data::get_bool( $current_user->ID, 'is_newsletter_subscriber' ) ? 'yes' : 'no';
 		// If the reader is a donor. Cancelling a recurring donation makes them a former donor instead.
 		$params['is_donor'] = Reader_Data::get_bool( $current_user->ID, 'is_donor' ) ? 'yes' : 'no';
-		// If reader has any currently active non-donation subscriptions.
+		// If the reader holds a non-donation subscription: one they own, a gift they received,
+		// or a seat in an enabled group. Buying a gift for someone else doesn't count, so a buyer
+		// who owns no subscription of their own reports "no".
 		$params['is_subscriber'] = empty( Reader_Data::get_active_subscriptions( $current_user->ID ) ) ? 'no' : 'yes';
 
 		// Content access groups: anonymized identifiers for the user's active group
 		// subscriptions and matching institutions. See get_user_group_labels() for
 		// why we send IDs to GA4 rather than the human-readable names.
-		// Gating rather than the flag alone: with Audience Management off nothing is
-		// access-controlled, so the dimension would report memberships that grant
-		// nothing — and computing it costs a group-subscription lookup plus an IP-based
-		// institution match on every pageview, including for anonymous readers.
+		// With Audience Management off nothing is access-controlled, so the dimension
+		// would report memberships that grant nothing — and computing it costs a
+		// group-subscription lookup plus an IP-based institution match on every
+		// pageview, including for anonymous readers.
 		if ( Content_Gate::is_gating_active() ) {
 			$group_labels    = self::get_user_group_labels( $current_user );
 			$params['group'] = empty( $group_labels ) ? 'none' : implode( ', ', $group_labels );
