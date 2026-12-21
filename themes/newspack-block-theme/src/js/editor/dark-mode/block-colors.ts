@@ -64,6 +64,18 @@ const FIXED_SLUGS = [
 	'vivid-purple',
 ];
 
+/**
+ * Marks the theme's footers. A block with this class on a dark palette color
+ * is a dark surface in both schemes.
+ */
+const FOOTER_CLASS = 'is-footer';
+
+/**
+ * Added next to the pinned class when a block is pinned because it is a dark
+ * surface.
+ */
+const DARK_SURFACE_CLASS = 'newspack-dark-surface';
+
 const toPreset = ( type: PresetType, slug: string ) => `var:preset|${ type }|${ slug }`;
 
 /**
@@ -265,9 +277,26 @@ export const setDarkColor = ( attributes: ColorAttributes, key: DarkColorKey, va
 };
 
 /**
- * Whether a block keeps its light colors on a dark page.
+ * Whether a block has the footer class and a background that is a dark color
+ * of the light palette, which keeps that palette on a dark page instead of
+ * turning light.
  */
-export const isPinned = ( name: string, attributes: ColorAttributes ): boolean => {
+export const isDarkSurface = ( attributes: ColorAttributes, darkSlugs = getConfig().darkSlugs ): boolean => {
+	if ( ! attributes.className?.split( /\s+/ ).includes( FOOTER_CLASS ) ) {
+		return false;
+	}
+	const slug = attributes.backgroundColor || getPresetSlug( attributes.style?.color?.background, 'color' );
+	return !! slug && !! darkSlugs?.includes( slug );
+};
+
+/**
+ * Whether a block keeps its light colors on a dark page.
+ *
+ * @param name       The block name.
+ * @param attributes The block's attributes.
+ * @param darkSlugs  The light palette's dark slugs, live from Styles when it changed.
+ */
+export const isPinned = ( name: string, attributes: ColorAttributes, darkSlugs = getConfig().darkSlugs ): boolean => {
 	if ( name === ALWAYS_LIGHT_BLOCK ) {
 		return true;
 	}
@@ -276,15 +305,26 @@ export const isPinned = ( name: string, attributes: ColorAttributes ): boolean =
 		return false;
 	}
 	const kind = getBackgroundKind( attributes );
-	return kind === 'custom' || ( kind === 'palette' && !! dark?.keepLight );
+	return kind === 'custom' || ( kind === 'palette' && ( !! dark?.keepLight || isDarkSurface( attributes, darkSlugs ) ) );
 };
+
+/**
+ * Whether a block is pinned because it is a dark surface, and not for a color
+ * with no dark version.
+ */
+export const isDarkSurfacePin = ( name: string, attributes: ColorAttributes, darkSlugs = getConfig().darkSlugs ): boolean =>
+	name !== ALWAYS_LIGHT_BLOCK &&
+	! attributes.newspackDark?.background &&
+	! attributes.newspackDark?.gradient &&
+	getBackgroundKind( attributes ) === 'palette' &&
+	isDarkSurface( attributes, darkSlugs );
 
 /**
  * Whether a pinned block has a palette background it could follow in dark.
  */
-export const canUseDarkPalette = ( name: string, attributes: ColorAttributes ): boolean =>
-	isPinned( name, attributes ) &&
-	! isPinned( name, { ...attributes, newspackDark: updateDarkColors( attributes.newspackDark, { keepLight: false } ) } );
+export const canUseDarkPalette = ( name: string, attributes: ColorAttributes, darkSlugs = getConfig().darkSlugs ): boolean =>
+	isPinned( name, attributes, darkSlugs ) &&
+	! isPinned( name, { ...attributes, newspackDark: updateDarkColors( attributes.newspackDark, { keepLight: false } ) }, darkSlugs );
 
 /**
  * Whether a block has a text color with no dark version.
@@ -320,12 +360,16 @@ export const toCssValue = ( value: string ): string => {
 export const getDarkWrapperProps = (
 	name: string,
 	attributes: ColorAttributes,
-	hasDarkRows: boolean
+	hasDarkRows: boolean,
+	darkSlugs = getConfig().darkSlugs
 ): { className: string; style: Record< string, string > } => {
 	const classes: string[] = [];
 	const style: Record< string, string > = {};
-	if ( isPinned( name, attributes ) ) {
+	if ( isPinned( name, attributes, darkSlugs ) ) {
 		classes.push( 'newspack-keep-light' );
+		if ( isDarkSurfacePin( name, attributes, darkSlugs ) ) {
+			classes.push( DARK_SURFACE_CLASS );
+		}
 	}
 	if ( hasDarkRows ) {
 		DARK_KEYS.forEach( key => {

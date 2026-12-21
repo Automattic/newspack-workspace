@@ -144,19 +144,20 @@ class TestSubscriptionMove extends WP_UnitTestCase {
 	 * @param array  $extra       Fields added to the event.
 	 * @param int    $id          Item ID.
 	 * @param string $site        Sending site.
+	 * @param int    $sent        Seconds from now the event was sent.
 	 * @return Subscription_Changed|Order_Changed
 	 */
-	private function incoming_as( $event_class, $email, $extra = [], $id = 42, $site = self::SITE ) {
+	private function incoming_as( $event_class, $email, $extra = [], $id = 42, $site = self::SITE, $sent = 0 ) {
 		return new $event_class(
 			$site,
-			[
+			$extra + [
 				'email'         => $email,
 				'id'            => $id,
 				'status_before' => 'active',
 				'status_after'  => 'active',
 				'products'      => [],
-			] + $extra,
-			time()
+			],
+			time() + $sent
 		);
 	}
 
@@ -245,6 +246,70 @@ class TestSubscriptionMove extends WP_UnitTestCase {
 
 		$this->incoming( '', [ 'previous_email' => 'to@example.test' ] )->process_in_node();
 		$this->assertSame( [], $this->records( $to ), 'Moved to a guest with no email.' );
+	}
+
+	/**
+	 * Delivers a subscription event to the hub.
+	 *
+	 * @param int    $sent  Seconds from now the event was sent.
+	 * @param string $email Reader email.
+	 * @param array  $extra Fields added to the event.
+	 */
+	private function deliver_to_hub( $sent, $email, $extra = [] ) {
+		$event = $this->incoming_as( Subscription_Changed::class, $email, $extra, 42, self::SITE, $sent );
+		$event->always_process_in_hub();
+		$event->post_process_in_hub();
+	}
+
+	/**
+	 * The reader the hub's list names for the subscription.
+	 *
+	 * @return string
+	 */
+	private function listed_reader() {
+		$posts = get_posts(
+			[
+				'post_type'   => 'np_hub_subscriptions',
+				'post_status' => 'any',
+				'title'       => '#42',
+			]
+		);
+		$this->assertCount( 1, $posts );
+		return get_post_meta( $posts[0]->ID, 'user_email', true );
+	}
+
+	/**
+	 * A move that arrives after a newer event still ends the previous reader's access,
+	 * and the newer event has already named the new reader in the hub's list.
+	 */
+	public function test_late_move_still_ends_the_previous_readers_access() {
+		$from = self::factory()->user->create( [ 'user_email' => 'from@example.test' ] );
+		$to   = self::factory()->user->create( [ 'user_email' => 'to@example.test' ] );
+		$this->deliver_to_hub( 0, 'from@example.test' );
+
+		$this->deliver_to_hub( 20, 'to@example.test', [ 'status_after' => 'on-hold' ] );
+		$this->assertSame( 'to@example.test', $this->listed_reader() );
+		$this->deliver_to_hub( 10, 'to@example.test', [ 'previous_email' => 'from@example.test' ] );
+
+		$this->assertSame( [], $this->records( $from ) );
+		$this->assertSame( 'on-hold', $this->records( $to )[42]['status'], 'The newer status stays.' );
+	}
+
+	/**
+	 * When a subscription moved away and back, the first move arriving last doesn't
+	 * take it from the reader who has it now.
+	 */
+	public function test_late_move_keeps_a_subscription_that_moved_back() {
+		$owner = self::factory()->user->create( [ 'user_email' => 'from@example.test' ] );
+		$other = self::factory()->user->create( [ 'user_email' => 'to@example.test' ] );
+		$this->deliver_to_hub( 0, 'from@example.test' );
+
+		$this->deliver_to_hub( 20, 'from@example.test', [ 'previous_email' => 'to@example.test' ] );
+		$this->deliver_to_hub( 10, 'to@example.test', [ 'previous_email' => 'from@example.test' ] );
+
+		$this->assertSame( [ 42 ], array_keys( $this->records( $owner ) ) );
+		$this->assertSame( [], $this->records( $other ) );
+		$this->assertSame( 'from@example.test', $this->listed_reader() );
 	}
 
 	/**

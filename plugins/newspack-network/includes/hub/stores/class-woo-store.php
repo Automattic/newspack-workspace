@@ -81,8 +81,17 @@ abstract class Woo_Store {
 	 * @return int The local post ID.
 	 */
 	protected static function get_local_id( Woo_Item_Changed $woo_item ) {
-		$woo_item_id = $woo_item->get_id();
-		$stored      = get_posts(
+		return self::find_local_id( $woo_item ) ?? self::create_item( $woo_item );
+	}
+
+	/**
+	 * Returns the local post ID for a given Woo_Item_Changed event, if there is one.
+	 *
+	 * @param Woo_Item_Changed $woo_item The Woo_Item_Changed event.
+	 * @return int|null
+	 */
+	protected static function find_local_id( Woo_Item_Changed $woo_item ): ?int {
+		$stored = get_posts(
 			[
 				'post_type'      => static::get_post_type_slug(),
 				'post_status'    => 'any',
@@ -90,7 +99,7 @@ abstract class Woo_Store {
 				'meta_query'     => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
 					[
 						'key'   => 'remote_id',
-						'value' => $woo_item_id,
+						'value' => $woo_item->get_id(),
 					],
 					[
 						'key'   => 'node_id',
@@ -101,28 +110,28 @@ abstract class Woo_Store {
 				'fields'         => 'ids',
 			]
 		);
-		if ( ! empty( $stored ) ) {
-			return $stored[0];
-		}
-		return self::create_item( $woo_item );
+		return $stored[0] ?? null;
 	}
 
 	/**
-	 * Names a moved item's new reader. The reader is written when the item is first
-	 * stored, so a move rewrites it.
+	 * Names the reader an item belongs to now, if it has moved since it was stored.
+	 *
+	 * Any event can be the first to name the new reader, as the move itself can arrive
+	 * late and be ignored, or never arrive.
 	 *
 	 * @param Woo_Item_Changed $woo_item The Woo_Item_Changed event.
 	 * @param int              $local_id The local post ID.
 	 * @param array            $update   The post update this store is about to make.
-	 * @return array The post update, with the new reader as author on a move.
+	 * @return array The post update, with the new reader as author if it moved.
 	 */
 	protected static function with_moved_reader( Woo_Item_Changed $woo_item, int $local_id, array $update ): array {
-		if ( ! $woo_item->get_previous_email() ) {
+		$email = (string) $woo_item->get_email();
+		if ( 0 === strcasecmp( $email, (string) get_post_meta( $local_id, 'user_email', true ) ) ) {
 			return $update;
 		}
-		$reader                = get_user_by( 'email', $woo_item->get_email() );
+		$reader                = get_user_by( 'email', $email );
 		$update['post_author'] = $reader ? $reader->ID : 0;
-		update_post_meta( $local_id, 'user_email', $woo_item->get_email() );
+		update_post_meta( $local_id, 'user_email', $email );
 		update_post_meta( $local_id, 'user_name', $woo_item->get_user_name() );
 		return $update;
 	}

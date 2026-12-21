@@ -39,6 +39,12 @@ class Events {
 		Data_Events::register_listener( 'woocommerce_order_status_changed', 'newspack_node_order_changed', [ __CLASS__, 'item_changed' ] );
 		Data_Events::register_listener( 'woocommerce_subscription_status_changed', 'newspack_node_subscription_changed', [ __CLASS__, 'subscription_changed' ] );
 		Data_Events::register_listener( 'woocommerce_order_status_changed', 'newspack_node_one_time_purchase_changed', [ __CLASS__, 'one_time_purchase_changed' ] );
+		// Trashing fires one hook for both order storages. Permanent deletion is reported before it
+		// happens, while the subscription can still be read, and that hook differs by storage.
+		Data_Events::register_listener( 'woocommerce_subscription_trashed', 'newspack_node_subscription_changed', [ __CLASS__, 'subscription_deleted' ] );
+		Data_Events::register_listener( 'woocommerce_before_delete_subscription', 'newspack_node_subscription_changed', [ __CLASS__, 'subscription_deleted' ] );
+		Data_Events::register_listener( 'before_delete_post', 'newspack_node_subscription_changed', [ __CLASS__, 'subscription_post_deleted' ] );
+		Data_Events::register_listener( 'untrashed_post', 'newspack_node_subscription_changed', [ __CLASS__, 'subscription_post_restored' ] );
 		Data_Events::register_listener( 'newspack_network_save_product', 'newspack_network_product_updated', [ __CLASS__, 'product_updated' ] );
 
 		// A subscription or order moved to another customer changes no status, so nothing above reports it.
@@ -455,8 +461,66 @@ class Events {
 		$result['products'] = self::get_subscription_products( $item );
 		// A gift names its buyer as customer; flag it so other sites don't grant the buyer access.
 		$result['is_gift'] = class_exists( 'WCS_Gifting' ) && (bool) \WCS_Gifting::is_gifted_subscription( $item );
+		// The hub drops an event identical to one logged seconds earlier. These times keep a second
+		// deletion or restore distinct from the first. Any event about a subscription in the trash,
+		// such as a restamp, keeps it removed elsewhere.
+		if ( 'trash' === $item->get_status() ) {
+			$result['deleted_at'] = time();
+		} elseif ( 'trash' === $status_from ) {
+			$result['restored_at'] = time();
+		}
 
 		return $result;
+	}
+
+	/**
+	 * The event that tells the other sites a subscription was trashed or is about to be deleted.
+	 *
+	 * It is a subscription event with a mark, not an action of its own: a hub running an older
+	 * version rejects an action it doesn't know, and repeated rejections disable the site's
+	 * webhook. Such a hub ignores the mark and goes on showing the subscription, with the
+	 * status sent here.
+	 *
+	 * @param int $subscription_id The subscription ID.
+	 * @return array|null Null when there is no such subscription, or it names no reader, as a draft doesn't.
+	 */
+	public static function subscription_deleted( $subscription_id ) {
+		$subscription = function_exists( 'wcs_get_subscription' ) ? wcs_get_subscription( $subscription_id ) : false;
+		if ( ! $subscription || ! self::get_reader_email( $subscription ) ) {
+			return null;
+		}
+		$status = 'trash' === $subscription->get_status() ? 'cancelled' : $subscription->get_status();
+		$event  = self::subscription_changed( $subscription->get_id(), $status, $status, $subscription );
+
+		$event['deleted_at'] = time();
+		return $event;
+	}
+
+	/**
+	 * The deletion event for a subscription stored as a post.
+	 *
+	 * @param int $post_id ID of the post about to be deleted, of any type.
+	 * @return array|null Null when the post is not a subscription.
+	 */
+	public static function subscription_post_deleted( $post_id ) {
+		return 'shop_subscription' === get_post_type( $post_id ) ? self::subscription_deleted( $post_id ) : null;
+	}
+
+	/**
+	 * The event for a subscription restored from the trash by WordPress, as the legacy
+	 * subscriptions screen does, which fires no status change.
+	 *
+	 * WooCommerce's own restore can fire both. The second event then changes nothing.
+	 *
+	 * @param int $post_id ID of the restored post, of any type.
+	 * @return array|null Null when the post is not a subscription.
+	 */
+	public static function subscription_post_restored( $post_id ) {
+		if ( 'shop_subscription' !== get_post_type( $post_id ) || ! function_exists( 'wcs_get_subscription' ) ) {
+			return null;
+		}
+		$subscription = wcs_get_subscription( $post_id );
+		return $subscription ? self::subscription_changed( $subscription->get_id(), 'trash', $subscription->get_status(), $subscription ) : null;
 	}
 
 	/**
