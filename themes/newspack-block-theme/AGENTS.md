@@ -24,6 +24,8 @@ Readers get a dark version of the site that follows their device or their stored
 
 Do not add new blocks to this repo. New blocks should be added to `newspack-plugin` (most cases) or `newspack-content-blocks`. The existing `includes/blocks/subtitle-block/` is the only block that belongs here as it is tightly coupled to theme-level post metadata.
 
+The exception is stand-ins. `includes/blocks/block-fallbacks/` registers a block under the same name as each plugin block the theme's own templates, parts and patterns use, only when the plugin hasn't registered it, and keeps it out of the inserter. A stand-in renders the closest core equivalent, or nothing, so the editor shows no unsupported blocks and the real block takes over when the plugin is activated. Its `block.json` copies the real block's attributes and supports, which `tests/test-block-fallbacks.php` compares. When theme markup starts using another plugin block, add a stand-in for it: an entry in `Block_Fallbacks::get_fallbacks()`, its `blocks/<name>/block.json`, and its line in the test's `REAL_METADATA`. Patterns always write the plugin's block, never a check for whether it is registered.
+
 ## Gotchas
 
 - **`npm run lint` skips PHP.** Lint PHP from the workspace root (see the root guide).
