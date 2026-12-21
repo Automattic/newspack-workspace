@@ -6,7 +6,7 @@ import { domReady, setButtonLoading } from '../../utils';
 import { openAuthModal } from '../../reader-activation-auth/auth-modal';
 import { openVerificationModal } from '../../reader-activation-auth/verification-modal';
 import { maybeConfirmRegistration } from '../../reader-activation-auth/confirmation-modal';
-import { openNewslettersSignupModal } from '../../reader-activation-newsletters/newsletters-modal';
+import { getModalContainer as getNewslettersModal, openNewslettersSignupModal } from '../../reader-activation-newsletters/newsletters-modal';
 import { wireInlineVerificationBox } from '../../reader-activation-auth/inline-verification';
 import { getNoticeIcon } from '../../newspack-ui/js/icons';
 import { announce } from '../../newspack-ui/js/announce';
@@ -77,17 +77,21 @@ window.newspackRAS.push( function ( readerActivation: ReaderActivationApi ) {
 			onDismiss: () => window.location.reload(),
 			closeOnSuccess: true,
 			signupMethod: 'reader-registration',
+			replacesAuthModal: true,
 		} );
 	};
 
 	/**
 	 * Open the auth modal in OTP state to finish the post-registration verification flow.
 	 * Whether the reader submits the OTP form or dismisses it, the newsletters signup modal
-	 * is offered (if configured) before the page reload.
+	 * is offered (if configured) before the page reload, in place of the success step.
 	 */
 	const openAuthForVerification = () => {
 		openAuth( 'otp', {
 			onClose: null,
+			// The reader is signed in already, so only the code finishes this.
+			verifyingAccount: true,
+			skipSuccess: !! getNewslettersModal(),
 			onSuccess: reloadAfterNewslettersSignup,
 			onDismiss: reloadAfterNewslettersSignup,
 		} );

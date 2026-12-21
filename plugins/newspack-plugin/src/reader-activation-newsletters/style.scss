@@ -19,6 +19,11 @@
 	}
 }
 
+// Taking over from another modal, it appears in place. A fade would show the page undimmed between the two.
+.newspack-newsletters-signup-modal[data-replaces-modal][data-state="open"] :is(.newspack-ui__modal, .newspack-ui__modal-container__overlay) {
+	transition: none !important;
+}
+
 .newspack-newsletters-signup .newsletter-list-container {
 	interpolate-size: allow-keywords;
 	transition: max-height var(--newspack-ui-duration-reveal, 200ms) var(--newspack-ui-ease-out, cubic-bezier(0.23, 1, 0.32, 1));

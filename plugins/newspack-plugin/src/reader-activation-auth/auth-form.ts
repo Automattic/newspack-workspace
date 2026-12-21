@@ -5,7 +5,7 @@
  */
 import { domReady, formatTime, isButtonLoading, setButtonLoading } from '../utils';
 import { getPendingCheckout } from '../reader-activation/checkout';
-import { openNewslettersSignupModal } from '../reader-activation-newsletters/newsletters-modal';
+import { getModalContainer as getNewslettersModal, openNewslettersSignupModal } from '../reader-activation-newsletters/newsletters-modal';
 import { openVerificationModal } from './verification-modal';
 import { maybeConfirmRegistration } from './confirmation-modal';
 import { shouldReuseActiveCode } from './auth-form-helpers';
@@ -451,6 +451,7 @@ window.newspackRAS.push( function ( readerActivation ) {
 						data?.verification_nonce;
 
 					let callback: ( ( message?: string | null, data?: NewspackAuthResponseData | null ) => void ) | undefined;
+					let offersNewsletters = false;
 					if ( ! container.config?.skipNewslettersSignup && data?.registered && container.authCallback ) {
 						// One-shot guard: this callback may run twice — once from the "Continue"
 						// click on the success screen, and again when `container.authCallback()`
@@ -469,6 +470,7 @@ window.newspackRAS.push( function ( readerActivation ) {
 								},
 								closeOnSuccess: true,
 								signupMethod: 'reader-registration',
+								replacesAuthModal: true,
 								onDismiss: () => window.location.reload(),
 							} );
 						};
@@ -476,6 +478,8 @@ window.newspackRAS.push( function ( readerActivation ) {
 						// / backdrop / close button without clicking Continue. The guard above
 						// prevents the double-fire when they did click Continue.
 						container.config!.onClose = callback;
+						// A `redirect` query parameter takes the reader away from the success step instead.
+						offersNewsletters = !! getNewslettersModal() && ! hasRedirectInUrl();
 					} else {
 						callback = container.authCallback;
 					}
@@ -531,6 +535,14 @@ window.newspackRAS.push( function ( readerActivation ) {
 								form.isVerifying = false;
 							},
 						} );
+						return;
+					}
+
+					// The newsletters modal is the success step of a registration that offers one. The form
+					// still moves to its own, unseen, so nothing resolves the flow again.
+					if ( offersNewsletters && callback ) {
+						container.setFormAction( 'success' );
+						callback( message, data );
 						return;
 					}
 

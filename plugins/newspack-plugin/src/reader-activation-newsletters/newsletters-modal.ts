@@ -221,6 +221,14 @@ export function openNewslettersSignupModal( config: NewspackNewslettersSignupMod
 		}
 	};
 
+	if ( config?.replacesAuthModal ) {
+		const authModal = document.querySelector< HTMLElement >( '.newspack-reader-auth-modal' );
+		if ( authModal ) {
+			authModal.style.display = 'none';
+		}
+	}
+	modal.toggleAttribute( 'data-replaces-modal', !! config?.replacesAuthModal );
+
 	container.classList.toggle( LOADING_CLASS, !! container.outdated );
 	if ( ! container.outdated ) {
 		prepareForm();
