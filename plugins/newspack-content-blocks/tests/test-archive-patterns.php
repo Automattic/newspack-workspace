@@ -90,17 +90,18 @@ class ArchivePatternsTest extends WP_UnitTestCase { // phpcs:ignore
 	/**
 	 * Content Loop blocks of a block list, in document order.
 	 *
-	 * @param array $blocks Parsed blocks.
+	 * @param array  $blocks     Parsed blocks.
+	 * @param string $block_name Content Loop block name.
 	 * @return array[] Attributes of each Content Loop block.
 	 */
-	private function find_content_loops( array $blocks ) {
+	private function find_content_loops( array $blocks, $block_name = Newspack_Content_Blocks\Content_Loop::PARENT_BLOCK ) {
 		$found = [];
 		foreach ( $blocks as $block ) {
-			if ( 'newspack-blocks/homepage-articles' === $block['blockName'] ) {
+			if ( $block_name === $block['blockName'] ) {
 				$found[] = $block['attrs'];
 			}
 			if ( ! empty( $block['innerBlocks'] ) ) {
-				$found = array_merge( $found, $this->find_content_loops( $block['innerBlocks'] ) );
+				$found = array_merge( $found, $this->find_content_loops( $block['innerBlocks'], $block_name ) );
 			}
 		}
 		return $found;
@@ -170,6 +171,7 @@ class ArchivePatternsTest extends WP_UnitTestCase { // phpcs:ignore
 			}
 		}
 
+		$this->assertSame( [], $this->find_content_loops( $blocks, 'newspack-blocks/homepage-articles' ), "$slug has no Content Loop v1 block." );
 		$loops      = $this->find_content_loops( $blocks );
 		$contextual = array_values(
 			array_filter(

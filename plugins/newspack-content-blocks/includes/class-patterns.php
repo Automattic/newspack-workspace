@@ -153,7 +153,7 @@ class Patterns {
 			return;
 		}
 		$block_types = \WP_Block_Type_Registry::get_instance();
-		if ( ! $block_types->is_registered( 'newspack-blocks/homepage-articles' ) ) {
+		if ( ! $block_types->is_registered( Content_Loop::PARENT_BLOCK ) ) {
 			return;
 		}
 
