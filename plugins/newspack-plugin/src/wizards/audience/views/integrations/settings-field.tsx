@@ -88,6 +88,18 @@ export const settingsFieldRenders = ( field: IntegrationSettingsField ): boolean
  */
 export const hasSettingsToShow = ( settings?: IntegrationSettingsField[] ): boolean => ( settings || [] ).some( settingsFieldRenders );
 
+/**
+ * Whether an integration has a settings page worth opening: a field to render,
+ * or webhook endpoints, whose URLs are listed there.
+ *
+ * @param [integration]          The integration.
+ * @param [integration.settings] Its field declarations.
+ * @param [integration.webhooks] Its webhook endpoints.
+ * @return True when the page would show something.
+ */
+export const hasSettingsPage = ( integration?: { settings?: IntegrationSettingsField[]; webhooks?: unknown[] } | null ): boolean =>
+	hasSettingsToShow( integration?.settings ) || ( integration?.webhooks?.length ?? 0 ) > 0;
+
 type SettingsFieldProps = {
 	/** Field declaration. */
 	field: IntegrationSettingsField;

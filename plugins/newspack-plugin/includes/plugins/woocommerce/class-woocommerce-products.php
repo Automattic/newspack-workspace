@@ -94,6 +94,10 @@ class WooCommerce_Products {
 		\add_action( 'woocommerce_process_product_meta', [ __CLASS__, 'save_custom_product_options' ] );
 		\add_action( 'woocommerce_admin_process_variation_object', [ __CLASS__, 'save_custom_variation_options' ], 30, 2 );
 		\add_filter( 'woocommerce_order_item_needs_processing', [ __CLASS__, 'require_order_processing' ], 10, 2 );
+		// Hooked on the data store, so a product saved through REST, WP-CLI or code clears the print lookups too.
+		foreach ( [ 'woocommerce_new_product', 'woocommerce_update_product', 'woocommerce_new_product_variation', 'woocommerce_update_product_variation' ] as $product_saved ) {
+			\add_action( $product_saved, [ Print_Products::class, 'reset_cache' ] );
+		}
 		\add_filter( 'woocommerce_product_description_heading', '__return_false', 10, 2 );
 		\add_filter( 'woocommerce_product_additional_information_heading', '__return_false', 10, 2 );
 	}
@@ -142,6 +146,19 @@ class WooCommerce_Products {
 				'description'   => __( 'Flag this product as a donation. Donation products use donation-specific checkout, reporting, and Audience Management behaviors. For variable products, set on the parent and all variations inherit.', 'newspack-plugin' ),
 				'default'       => 'no',
 				'product_types' => [ 'simple', 'subscription', 'grouped', 'variable', 'variable-subscription' ],
+				'type'          => 'boolean',
+			],
+			// Defaults to "no" on purpose: a shipping product may be merch, so print is never guessed from shipping.
+			// A new product shows every option whatever its type, so the box hides on the types it isn't saved for;
+			// otherwise a tick on a variable parent would vanish on save, while the variations carry the mark.
+			// Donation products never get the box, since the exports never count them as print.
+			Print_Products::OPTION         => [
+				'id'            => Print_Products::META_KEY,
+				'wrapper_class' => 'hide_if_virtual hide_if_variable hide_if_variable-subscription hide_if_grouped hide_if_external',
+				'label'         => __( 'Includes print delivery', 'newspack-plugin' ),
+				'description'   => __( 'Readers of this product get a printed copy. Subscription and reader exports use this to find print subscribers.', 'newspack-plugin' ),
+				'default'       => 'no',
+				'product_types' => [ 'simple', 'variation', 'subscription', 'subscription_variation' ],
 				'type'          => 'boolean',
 			],
 		];
@@ -363,6 +380,9 @@ class WooCommerce_Products {
 			if ( isset( $option_config['product_types'] ) && ! $is_new_product && ! in_array( $product_type, $option_config['product_types'], true ) ) {
 				continue;
 			}
+			if ( Print_Products::OPTION === $option_key && Donations::is_donation_product( $product->get_id() ) ) {
+				continue;
+			}
 			if ( ! isset( $options[ $option_key ] ) ) {
 				$options[ $option_key ] = $option_config;
 			}
@@ -389,9 +409,15 @@ class WooCommerce_Products {
 			if ( isset( $option_config['product_types'] ) && ! in_array( $variation->get_type(), $option_config['product_types'], true ) ) {
 				continue;
 			}
+			// A variation takes the donation flag from its parent.
+			if ( Print_Products::OPTION === $option_key && Donations::is_donation_product( $variation->get_id() ) ) {
+				continue;
+			}
 			$meta_key = $option_config['id'];
+			// A virtual variation ships nothing, so the print checkbox hides with WooCommerce's own class.
+			$label_class = Print_Products::OPTION === $option_key ? 'tips hide_if_variation_virtual' : 'tips';
 			?>
-			<label class="tips" data-tip="<?php echo esc_attr( $option_config['description'] ); ?>">
+			<label class="<?php echo esc_attr( $label_class ); ?>" data-tip="<?php echo esc_attr( $option_config['description'] ); ?>">
 				<?php echo esc_html( $option_config['label'] ); ?>
 				<input
 					type="checkbox" class="checkbox variable_<?php echo esc_attr( $option_key ); ?>"

@@ -1,6 +1,6 @@
 {
 	"name": "newspack-block-theme",
-	"version": "1.34.0",
+	"version": "1.34.1",
 	"description": "A forward-looking news theme designed and developed to be highly customizable with the WordPress block editor. Brought to you by Newspack: https://newspack.com",
 	"repository": {
 		"type": "git",
@@ -29,6 +29,7 @@
 		"build": "npm run clean && newspack-scripts wp-scripts build",
 		"watch": "npm run clean && newspack-scripts wp-scripts start",
 		"lint": "npm run lint:scss && npm run lint:js",
+		"test": "newspack-scripts test",
 		"lint:js": "newspack-scripts wp-scripts lint-js '**/{src,includes}/**/*.{js,jsx,ts,tsx}'",
 		"lint:js:staged": "newspack-scripts wp-scripts lint-js --ext .js,.jsx,.ts,.tsx",
 		"fix:js": "newspack-scripts wp-scripts lint-js --fix '**/{src,includes}/**/*.{js,jsx,ts,tsx}'",
@@ -41,7 +42,11 @@
 		"format:scss": "newspack-scripts wp-scripts lint-style '**/src/**/*.scss' --customSyntax postcss-scss --fix",
 		"release:archive": "rm -rf release && mkdir -p release && rsync -r . ./release/newspack-block-theme --exclude-from='./.distignore' && cd release && zip -r newspack-block-theme.zip newspack-block-theme",
 		"release": "npm run build && npm run semantic-release",
+		"test": "newspack-scripts test",
 		"typescript:check": "newspack-scripts typescript-check"
+	},
+	"dependencies": {
+		"@wordpress/ui": "^0.26.0"
 	},
 	"devDependencies": {
 		"@rushstack/eslint-patch": "^1.16.1",

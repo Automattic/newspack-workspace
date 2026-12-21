@@ -769,14 +769,20 @@ class WooCommerce_My_Account {
 			! $is_renewal_request &&
 			! $is_cancel_membership_request &&
 			! $is_checkout_request &&
-			! self::is_myaccount_url()
+			! self::is_myaccount_url() &&
+			! Sign_In_Page::is_verify_request()
 		) {
 			global $wp;
 			$current_url               = \home_url( $wp->request );
 			$my_account_page_permalink = \wc_get_page_permalink( 'myaccount' );
 			$logout_url                = \wc_get_account_endpoint_url( 'customer-logout' );
 			if ( \trailingslashit( $current_url ) === \trailingslashit( $my_account_page_permalink ) && ! My_Account_Overview::is_shown_to_current_reader() ) {
-				\wp_safe_redirect( \wc_get_account_endpoint_url( 'edit-account' ) );
+				$account_details_url = \wc_get_account_endpoint_url( 'edit-account' );
+				// Keep `verify` on the redirect, or the sign-in page would ask the reader to verify again.
+				if ( Sign_In_Page::is_active() && ! empty( $_GET['verify'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+					$account_details_url = \add_query_arg( 'verify', \sanitize_key( \wp_unslash( $_GET['verify'] ) ), $account_details_url ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				}
+				\wp_safe_redirect( $account_details_url );
 				exit;
 			}
 		}

@@ -584,8 +584,6 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		remove_filter( 'newspack_reader_activation_enabled', '__return_false' );
 		add_filter( 'newspack_reader_activation_enabled', '__return_true' );
 
-		$this->assertSame( 'Gifts need Access Control, which isn’t on for this site.', $reason() );
-		define( 'NEWSPACK_CONTENT_GATES', true );
 		$this->assertSame( '', $reason() );
 		$this->assertTrue( Gift_Subscriptions::is_available() );
 

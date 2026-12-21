@@ -37,7 +37,7 @@ class RestRoutesTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		] as $route ) {
 			self::assertArrayHasKey( $route, $routes, "$route is registered." );
 		}
-		self::assertArrayNotHasKey( '/newspack-blocks/v1/video-playlist', $routes, 'The video playlist route stays in newspack-blocks.' );
+		self::assertArrayNotHasKey( '/newspack-blocks/v1/video-playlist', $routes, 'The video playlist route belongs to newspack-plugin.' );
 	}
 
 	/**

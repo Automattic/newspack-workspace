@@ -53,18 +53,6 @@ if ( ! function_exists( 'wc_get_order_status_name' ) ) {
 	}
 }
 
-if ( ! function_exists( 'wc_format_datetime' ) ) {
-	/**
-	 * Stub for WooCommerce wc_format_datetime().
-	 *
-	 * @param WC_DateTime $date Date.
-	 * @return string
-	 */
-	function wc_format_datetime( $date ) {
-		return $date->date( 'F j, Y' );
-	}
-}
-
 /**
  * Invoices and statements: who may see an invoice, what a statement counts, how
  * the documents are titled and laid out, and the publisher's footer.

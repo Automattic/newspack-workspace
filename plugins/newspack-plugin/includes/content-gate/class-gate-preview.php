@@ -170,8 +170,7 @@ class Gate_Preview {
 	 * may not be established when the first hot filter fires — caching a `false`
 	 * from an early call would silently disable the preview for the whole
 	 * request. The cache is skipped under IS_TEST_ENV, where a single suite
-	 * drives multiple users and query states through this method (precedent:
-	 * Content_Gate::is_newspack_feature_enabled()).
+	 * drives multiple users and query states through this method.
 	 *
 	 * @return bool
 	 */
@@ -277,7 +276,7 @@ class Gate_Preview {
 			case 'overlay_position':
 				return in_array( $raw, [ 'center', 'bottom' ], true ) ? $raw : null;
 			case 'overlay_size':
-				return in_array( $raw, [ 'x-small', 'small', 'medium', 'large', 'full-width' ], true ) ? $raw : null;
+				return in_array( $raw, [ 'x-small', 'small', 'medium', 'large', 'x-large', 'xx-large', 'full-width' ], true ) ? $raw : null;
 			default:
 				return null;
 		}
@@ -295,8 +294,7 @@ class Gate_Preview {
 	 * from filter_gate_post_id, which fires many times per preview render
 	 * (has_gate, metering, analytics, overlay), and each scan runs two uncached
 	 * `get_gates()` queries. The cache is skipped under IS_TEST_ENV, where a
-	 * single suite creates and deletes gates across tests (precedent:
-	 * Content_Gate::is_newspack_feature_enabled()).
+	 * single suite creates and deletes gates across tests.
 	 *
 	 * @param int $layout_id Gate layout post ID.
 	 *

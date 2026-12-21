@@ -15,7 +15,7 @@ test( 'the deck motion values are the newspack-motion values', () => {
 	for ( const name of [ 'EASE_DRAWER', 'DURATION_MODAL', 'TRAVEL_BASE_DISTANCE', 'TRAVEL_PX_PER_MS', 'DURATION_TRAVEL_MAX', 'REDUCED_MOTION_QUERY' ] ) {
 		assert.equal( kit[ name ], motion[ name ], name );
 	}
-	for ( const distance of [ 0, 120, 240, 241, 300, 410, 632, 800, 964, 1040, 5000, Infinity, NaN ] ) {
+	for ( const distance of [ 0, 120, 240, 241, 280, 384, 592, 800, 904, 1040, 1216, 5000, Infinity, NaN ] ) {
 		for ( const base of [ undefined, 150, 250, 500 ] ) {
 			assert.equal( kit.travelDuration( distance, base ), motion.travelDuration( distance, base ), `${ distance }px from ${ base }` );
 		}

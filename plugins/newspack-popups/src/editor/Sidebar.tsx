@@ -89,10 +89,10 @@ const Sidebar = ( props: SidebarProps ) => {
 		}
 	};
 	const customPlacements = window.newspack_popups_data?.custom_placements || {};
-	// Pre-existing bug (not introduced by this migration, left as-is): the fallback is `{}`
-	// though `popup_size_options` is an array and `SelectControl` expects an options array;
-	// only reachable if `newspack_popups_data` is unset, which shouldn't happen on this screen.
-	const popupSizeOptions = window.newspack_popups_data?.popup_size_options || ( {} as NewspackPopupsSizeOption[] );
+	const isBlockTheme = !! window.newspack_popups_data?.is_block_theme;
+	const popupSizeOptions = ( window.newspack_popups_data?.popup_size_options || [] )
+		.filter( size => ! size.block_theme_only || isBlockTheme || size.value === overlay_size )
+		.map( ( { value, label } ) => ( { value, label } ) );
 	const availableArchivePageTypes = window.newspack_popups_data?.available_archive_page_types || [];
 
 	const helpMessage = getPlacementHelpMessage( props );

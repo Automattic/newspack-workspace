@@ -52,7 +52,7 @@ final class Gift_Group_Subscriptions {
 	 * @return bool
 	 */
 	public static function is_available(): bool {
-		return Content_Gate::is_newspack_feature_enabled() && Group_Subscription_MyAccount::is_group_page_available();
+		return Group_Subscription_MyAccount::is_group_page_available();
 	}
 
 	/**
@@ -467,7 +467,7 @@ final class Gift_Group_Subscriptions {
 				return Group_Subscription_MyAccount::get_group_line( $subscription, $user_id );
 			}
 			$parts = [ \esc_html( Group_Subscription_MyAccount::get_seats_label( Group_Subscription_MyAccount::get_seats( $subscription ) ) ) ];
-			if ( Content_Gate::is_newspack_feature_enabled() && Group_Subscription_MyAccount::is_group_page_available() ) {
+			if ( Group_Subscription_MyAccount::is_group_page_available() ) {
 				$parts[] = sprintf(
 					'<a href="%1$s" class="newspack-ui__link newspack-my-account__overview-nowrap">%2$s</a>',
 					\esc_url( Group_Subscription_MyAccount::get_group_url( $subscription ) ),

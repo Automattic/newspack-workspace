@@ -344,6 +344,7 @@
 						"avatar date";
 
 					@include mixins.wpnbha-avatar($width: 48px);
+					@include mixins.wpnbha-avatar-cutout;
 
 					&:not(:has(.entry-date)) {
 						@include mixins.wpnbha-avatar($width: 24px);

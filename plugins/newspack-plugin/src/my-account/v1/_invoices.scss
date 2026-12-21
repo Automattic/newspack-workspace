@@ -49,17 +49,21 @@
 }
 
 .newspack-billing-document {
+	--newspack-billing-document-padding-inline: var(--newspack-ui-spacer-3);
+
 	box-sizing: border-box;
 	color: var(--newspack-ui-color-text);
 	font-family: var(--newspack-ui-font-family-body);
 	font-size: var(--newspack-ui-font-size-xs);
 	line-height: var(--newspack-ui-line-height-xs);
 	margin: 0 auto;
-	max-width: var(--newspack-ui-width-l);
-	padding: var(--newspack-ui-spacer-5) var(--newspack-ui-spacer-3) var(--newspack-ui-spacer-9);
+	max-width: calc(var(--newspack-ui-width-xl) + 2 * var(--newspack-billing-document-padding-inline));
+	padding: var(--newspack-ui-spacer-5) var(--newspack-billing-document-padding-inline) var(--newspack-ui-spacer-9);
 
 	@include mixins.media( tablet ) {
-		padding: var(--newspack-ui-spacer-9);
+		--newspack-billing-document-padding-inline: var(--newspack-ui-spacer-11);
+
+		padding: var(--newspack-ui-spacer-9) var(--newspack-billing-document-padding-inline);
 	}
 
 	.newspack-billing-document-page & :where(h1, h2, p, dl, dd, address, table) {

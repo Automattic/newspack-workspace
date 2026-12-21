@@ -33,18 +33,6 @@ if ( ! function_exists( 'wc_get_account_endpoint_url' ) ) {
 	}
 }
 
-if ( ! function_exists( 'wc_format_datetime' ) ) {
-	/**
-	 * Stub for WooCommerce wc_format_datetime().
-	 *
-	 * @param WC_DateTime $date Date.
-	 * @return string
-	 */
-	function wc_format_datetime( $date ) {
-		return $date->date( 'F j, Y' );
-	}
-}
-
 if ( ! function_exists( 'wc_get_order_status_name' ) ) {
 	/**
 	 * Stub for WooCommerce wc_get_order_status_name().

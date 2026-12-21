@@ -1,0 +1,32 @@
+@use "newspack-motion" as motion;
+
+.wp-block-playlist {
+	.waveform-title,
+	.wp-block-playlist-track__title {
+		font-weight: 600;
+	}
+
+	.waveform-info :is(.waveform-artist, .waveform-time),
+	.wp-block-playlist-track .wp-block-playlist-track__button :is(.wp-block-playlist-track__artist, .wp-block-playlist-track__length) {
+		font-size: var(--wp--preset--font-size--x-small);
+	}
+
+	.wp-block-playlist-track {
+		border-radius: var(--wp--preset--border-radius--large);
+		transition: background-color motion.$duration-color motion.$ease-color;
+
+		&:has([aria-current="true"]) {
+			background-color: color-mix(in oklab, currentcolor var(--wp--custom--state--fill-hover), transparent);
+		}
+
+		@include motion.hover {
+			&:hover {
+				background-color: color-mix(in oklab, currentcolor var(--wp--custom--state--fill-pressed), transparent);
+			}
+
+			&:not(:has([aria-current="true"])):hover {
+				background-color: color-mix(in oklab, currentcolor var(--wp--custom--state--fill), transparent);
+			}
+		}
+	}
+}

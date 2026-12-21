@@ -84,18 +84,6 @@ if ( ! function_exists( 'wc_get_account_orders_columns' ) ) {
 	}
 }
 
-if ( ! function_exists( 'wc_format_datetime' ) ) {
-	/**
-	 * Stub for WooCommerce wc_format_datetime().
-	 *
-	 * @param WC_DateTime $date Date.
-	 * @return string
-	 */
-	function wc_format_datetime( $date ) {
-		return $date ? $date->date_i18n( wc_date_format() ) : '';
-	}
-}
-
 /**
  * A donation or subscription payment opens its invoice, and its order page sends its
  * owner on to the invoice, the page to pay, or the subscription or section it belongs

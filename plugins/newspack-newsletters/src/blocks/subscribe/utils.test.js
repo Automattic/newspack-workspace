@@ -1,7 +1,16 @@
 /**
  * Internal dependencies
  */
-import { hasGatedLists, isListGated, listsToKeep, shouldOfferVerification, syncListOrder, usesSiteButtonStyle } from './utils';
+import {
+	getListColumns,
+	hasGatedLists,
+	isGridStyle,
+	isListGated,
+	listsToKeep,
+	shouldOfferVerification,
+	syncListOrder,
+	usesSiteButtonStyle,
+} from './utils';
 
 describe( 'syncListOrder', () => {
 	it( 'builds the order on first load: lists that are on first, in form order, then the rest', () => {
@@ -125,5 +134,40 @@ describe( 'shouldOfferVerification', () => {
 	it( 'does not offer it to a verified reader or when the site sends no nonce', () => {
 		expect( shouldOfferVerification( 200, { ...unverified, verified: true }, true ) ).toBe( false );
 		expect( shouldOfferVerification( 200, { ...unverified, verification_nonce: '' }, true ) ).toBe( false );
+	} );
+} );
+
+describe( 'getListColumns', () => {
+	it( 'returns the chosen count on the Modern Grid style', () => {
+		expect( getListColumns( 'is-style-modern--grid', 4 ) ).toBe( 4 );
+		expect( getListColumns( 'foo is-style-modern--grid bar', 2 ) ).toBe( 2 );
+		expect( getListColumns( 'is-style-modern--grid', 3 ) ).toBe( 3 );
+	} );
+
+	it( 'is Auto on any other style', () => {
+		expect( getListColumns( 'is-style-modern', 4 ) ).toBe( 0 );
+		expect( getListColumns( 'is-style-legacy', 4 ) ).toBe( 0 );
+		expect( getListColumns( undefined, 4 ) ).toBe( 0 );
+	} );
+
+	it( 'is Auto for a count outside 2 to 4', () => {
+		[ 0, 1, 5, 6, -3, 2.5, 'abc', null, undefined, NaN ].forEach( value => {
+			expect( getListColumns( 'is-style-modern--grid', value ) ).toBe( 0 );
+		} );
+	} );
+} );
+
+describe( 'isGridStyle', () => {
+	it( 'is true when the grid style class is present', () => {
+		expect( isGridStyle( 'is-style-modern--grid' ) ).toBe( true );
+		expect( isGridStyle( 'foo is-style-modern--grid bar' ) ).toBe( true );
+	} );
+
+	it( 'is false for other styles, partial matches and no class', () => {
+		expect( isGridStyle( 'is-style-modern' ) ).toBe( false );
+		expect( isGridStyle( 'is-style-legacy' ) ).toBe( false );
+		expect( isGridStyle( 'is-style-modern--grid-x' ) ).toBe( false );
+		expect( isGridStyle( '' ) ).toBe( false );
+		expect( isGridStyle( undefined ) ).toBe( false );
 	} );
 } );

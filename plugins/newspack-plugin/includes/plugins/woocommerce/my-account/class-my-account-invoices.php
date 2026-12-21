@@ -1400,7 +1400,8 @@ class My_Account_Invoices {
 	 */
 	public static function get_site_icon_url(): string {
 		/**
-		 * Filters the site icon URL My Account shows, here and in its navigation.
+		 * Filters the site icon URL My Account shows, here and in its navigation. The sign-in page
+		 * shows it too when no sign-in logo is chosen.
 		 *
 		 * @param string $url Site icon URL, or an empty string.
 		 */
@@ -1469,6 +1470,7 @@ class My_Account_Invoices {
 	 */
 	private static function render_document( string $template, array $args ): string {
 		\add_filter( 'newspack_ui_theme_style_active', '__return_false' );
+		\add_filter( 'newspack_dark_mode_enabled', '__return_false' );
 		self::$document_title = \esc_html( $args['document_title'] );
 		\add_filter( 'pre_get_document_title', [ __CLASS__, 'filter_document_title' ], PHP_INT_MAX );
 		if ( ! self::theme_prints_title_tag() ) {

@@ -295,9 +295,6 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 	 * manage the group. A plan priced per seat can't, since the giver would choose the seats.
 	 */
 	public function test_only_fixed_seat_group_plans_are_giftable() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		update_option( Gift_Subscriptions::ENABLE_OPTION, 'yes' );
 
 		$this->assertTrue( Gift_Group_Subscriptions::is_available() );
@@ -310,9 +307,6 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 	 * of seats.
 	 */
 	public function test_unlimited_group_plans_are_not_giftable() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		update_option( Gift_Subscriptions::ENABLE_OPTION, 'yes' );
 		wc_create_mock_product(
 			[
@@ -335,9 +329,6 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 	 * trial.
 	 */
 	public function test_group_plan_with_a_trial_is_given_without_its_trial() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		update_option( Gift_Subscriptions::ENABLE_OPTION, 'yes' );
 		$plan = wc_create_mock_product(
 			[
@@ -865,9 +856,6 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 	 * to the group page only to the recipient once the gift is started.
 	 */
 	public function test_group_gift_page_shows_group_details_by_viewer() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		update_option( Gift_Subscriptions::ENABLE_OPTION, 'yes' );
 		$gift = $this->create_waiting_gift();
 		$page = function ( int $user_id ) use ( $gift ): string {

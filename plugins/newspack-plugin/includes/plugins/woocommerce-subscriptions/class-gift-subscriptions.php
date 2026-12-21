@@ -517,9 +517,6 @@ final class Gift_Subscriptions {
 		if ( ! Reader_Activation::is_enabled() ) {
 			return __( 'Turn on Audience Management to offer gifts.', 'newspack-plugin' );
 		}
-		if ( ! Content_Gate::is_gating_active() ) {
-			return __( 'Gifts need Access Control, which isn’t on for this site.', 'newspack-plugin' );
-		}
 		if ( Memberships::is_active() ) {
 			return __( 'Gifts aren’t available while WooCommerce Memberships is active.', 'newspack-plugin' );
 		}

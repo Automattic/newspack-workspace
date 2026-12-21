@@ -15,7 +15,6 @@
 
 namespace Newspack\CLI;
 
-use Newspack\Content_Gate;
 use Newspack\Content_Gate\IP_Access_Rule;
 use Newspack\Institution;
 use WP_CLI;
@@ -146,10 +145,6 @@ class Institutions_Migration {
 			if ( empty( $domains_map ) ) {
 				WP_CLI::error( sprintf( 'The domains CSV (%s) yielded no team → domain rows. Aborting so an empty or wrongly-pathed file cannot silently migrate zero domains — fix the CSV, or run without --domains-csv.', $csv_path ) );
 			}
-		}
-
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			WP_CLI::warning( 'The content gates feature (NEWSPACK_CONTENT_GATES) is not enabled on this site: institutions will be created but will remain dormant until it is enabled.' );
 		}
 
 		if ( $dry_run ) {

@@ -11,6 +11,7 @@ use Newspack\Access_Rules;
 use Newspack\Data_Events;
 use Newspack\Gift_Subscriptions;
 use Newspack\Reader_Activation\Contact_Sync;
+use Newspack\Reader_Activation\Integrations\Contact_Pull;
 use Newspack\WooCommerce_Connection;
 use Newspack\WooCommerce_Subscriptions;
 use Newspack\Reader_Activation\Sync\WooCommerce as Sync_WooCommerce;
@@ -98,6 +99,9 @@ class Contact_Sync_Connector {
 			return;
 		}
 
+		$metadata     = isset( $data['metadata'] ) && is_array( $data['metadata'] ) ? $data['metadata'] : [];
+		$from_webhook = Contact_Pull::REGISTRATION_METHOD === ( $metadata['registration_method'] ?? '' );
+
 		/**
 		 * Filters the context of the contact sync a new reader's registration
 		 * triggers, which Sync Activity shows as the push's trigger.
@@ -105,8 +109,19 @@ class Contact_Sync_Connector {
 		 * @param string $context The context of the sync.
 		 * @param array  $data    The event data: `user_id`, `email` and `metadata`.
 		 */
-		$context = \apply_filters( 'newspack_reader_registered_sync_context', 'RAS Reader registration', $data );
-		Contact_Sync::sync_contact( $data['user_id'], $context );
+		$context = \apply_filters(
+			'newspack_reader_registered_sync_context',
+			$from_webhook ? Contact_Pull::NEW_READER_SYNC_CONTEXT : 'RAS Reader registration',
+			$data
+		);
+
+		// A reader an integration's webhook created is announced to the other
+		// integrations, not back to the platform that reported them.
+		$options = [];
+		if ( $from_webhook && ! empty( $metadata['integration_id'] ) ) {
+			$options['exclude_integrations'] = [ (string) $metadata['integration_id'] ];
+		}
+		Contact_Sync::sync_contact( $data['user_id'], $context, false, $options );
 	}
 
 	/**

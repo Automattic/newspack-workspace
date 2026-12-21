@@ -171,7 +171,7 @@ function render( $attributes ) {
 										<?php
 										foreach ( $logos as $logo ) {
 											if ( '' !== $logo['url'] ) {
-												echo '<a href="' . esc_url( $logo['url'] ) . '" target="_blank">';
+												echo '<a href="' . esc_url( $logo['url'] ) . '" target="_blank" rel="sponsored nofollow">';
 											}
 											echo '<img src="' . esc_url( $logo['src'] ) . '" alt="' . esc_attr( $logo['alt'] ) . '" width="' . esc_attr( $logo['width'] ) . '" height="' . esc_attr( $logo['height'] ) . '">';
 											if ( '' !== $logo['url'] ) {
@@ -189,7 +189,7 @@ function render( $attributes ) {
 										foreach ( $bylines as $byline ) {
 											echo '<span class="author">';
 											if ( '' !== $byline['url'] ) {
-												echo '<a target="_blank" href="' . esc_url( $byline['url'] ) . '">';
+												echo '<a target="_blank" rel="sponsored nofollow" href="' . esc_url( $byline['url'] ) . '">';
 											}
 											echo esc_html( $byline['name'] );
 											if ( '' !== $byline['url'] ) {
@@ -224,7 +224,7 @@ function render( $attributes ) {
 								);
 							endif;
 							if ( $show_caption || $show_credit ) :
-								$full_caption = Blocks::get_image_caption( get_post_thumbnail_id(), $show_caption, $show_credit );
+								$full_caption = Blocks::get_image_caption( get_post_thumbnail_id(), $show_caption, $show_credit, get_the_ID() );
 								if ( $full_caption ) :
 									?>
 									<div class="entry-caption">
