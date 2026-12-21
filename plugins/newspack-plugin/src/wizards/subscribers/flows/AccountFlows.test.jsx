@@ -459,7 +459,9 @@ describe( 'changing an email', () => {
 			renderChange( {}, { checkEmail, changeEmail: jest.fn() } );
 		} );
 
-		const help = 'There’s no confirmation step, so check for typos. Also updates the email in Stripe and in your newsletter service.';
+		const help =
+			'There’s no confirmation step, so check for typos. Also updates the email in Stripe and in your newsletter service. ' +
+			'If your newsletter service already has a contact with the new email, the two may be combined. You can’t undo this.';
 		expect( screen.getByText( help ) ).toBeInTheDocument();
 		await typeEmail( HOLDER.email );
 		await waitFor( () => expect( screen.queryByText( 'Checking for an account that uses this email…' ) ).not.toBeInTheDocument() );
@@ -504,6 +506,20 @@ describe( 'changing an email', () => {
 		expect( field ).toHaveAttribute( 'readonly' );
 		expect( field ).toBeEnabled();
 		expect( field ).toHaveFocus();
+	} );
+
+	it.each( [
+		[ 'can be merged', {}, true ],
+		[ 'can’t be merged by this admin', { canDelete: false, deleteRefusalReason: 'permission' }, false ],
+	] )( 'warns that newsletter contacts may be combined only when the accounts %s', async ( _, overrides, shown ) => {
+		const checkEmail = jest.fn().mockResolvedValue( { ...emptyCheck(), ...overrides } );
+		await act( async () => {
+			renderChange( { initialEmail: HOLDER.email, isMerge: true }, { checkEmail, changeEmail: jest.fn() } );
+		} );
+
+		await screen.findByRole( 'button', { name: 'Merge Accounts' } );
+		const warning = screen.queryByText( /already has a contact with the new email, the two may be combined\. You can’t undo the merge\.$/ );
+		expect( !! warning ).toBe( shown );
 	} );
 
 	it( 'makes the email field read-only while a merge runs', async () => {
