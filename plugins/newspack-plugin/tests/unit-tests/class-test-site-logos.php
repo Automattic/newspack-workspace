@@ -39,6 +39,13 @@ class Newspack_Test_Site_Logos extends WP_UnitTestCase {
 	private $heading_font = null;
 
 	/**
+	 * Post type the test registered.
+	 *
+	 * @var string
+	 */
+	private $registered_post_type = '';
+
+	/**
 	 * Setup.
 	 */
 	public function set_up(): void {
@@ -64,6 +71,10 @@ class Newspack_Test_Site_Logos extends WP_UnitTestCase {
 		}
 		switch_theme( $this->original_theme );
 		$this->forget_heading_font();
+		if ( $this->registered_post_type ) {
+			unregister_post_type( $this->registered_post_type );
+			$this->registered_post_type = '';
+		}
 		remove_theme_support( \Newspack\Dark_Mode::THEME_SUPPORT );
 		remove_theme_support( \Newspack\Newspack_UI_Theme_Style::THEME_SUPPORT );
 		parent::tear_down();
@@ -350,6 +361,28 @@ class Newspack_Test_Site_Logos extends WP_UnitTestCase {
 		$html = $this->render();
 		$this->assertStringContainsString( 'logo.png', $html );
 		$this->assertStringNotContainsString( 'wp-block-site-title', $html );
+	}
+
+	/**
+	 * A newsletter prints nothing without a logo in its email, so its web view does the same; the site's header
+	 * around it still shows the title.
+	 */
+	public function test_newsletter_content_shows_no_title() {
+		$this->use_block_theme();
+		if ( ! post_type_exists( 'newspack_nl_cpt' ) ) {
+			register_post_type( 'newspack_nl_cpt', [ 'public' => true ] );
+			$this->registered_post_type = 'newspack_nl_cpt';
+		}
+		$newsletter = self::factory()->post->create( [ 'post_type' => 'newspack_nl_cpt' ] );
+		$this->go_to( get_permalink( $newsletter ) );
+		$this->assertTrue( is_singular( 'newspack_nl_cpt' ) );
+
+		$this->assertSame( '', trim( apply_filters( 'the_content', '<!-- wp:newspack/site-logo /-->' ) ) );
+		$this->assertStringContainsString( 'wp-block-site-title', $this->render(), 'The header is not post content.' );
+
+		$post = self::factory()->post->create();
+		$this->go_to( get_permalink( $post ) );
+		$this->assertStringContainsString( 'wp-block-site-title', apply_filters( 'the_content', '<!-- wp:newspack/site-logo /-->' ) );
 	}
 
 	/**
