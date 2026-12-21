@@ -1373,8 +1373,8 @@ class Newspack_Newsletters_Subscription {
 	 * Get current user email verification transient key.
 	 *
 	 * @param string $email Email address being verified. Default is the current user's email.
-	 * @param string $algo  HMAC algorithm for the email hash. Links sent before the switch to
-	 *                      SHA-256 are stored under the MD5 name.
+	 * @param string $algo  HMAC algorithm for the email hash. Links are stored under the SHA-256
+	 *                      name; process_email_verification() also accepts the MD5 name.
 	 */
 	private static function get_email_verification_transient_key( $email = '', $algo = 'sha256' ) {
 		$user_id = get_current_user_id();

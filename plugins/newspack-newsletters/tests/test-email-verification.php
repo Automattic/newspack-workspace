@@ -19,8 +19,8 @@ class Email_Verification_Test extends WP_UnitTestCase {
 	private $reader;
 
 	/**
-	 * Log a reader in and stop the request at the redirect that ends a
-	 * successful verification, since it is followed by `exit`.
+	 * Log a reader in and stop each request at its final redirect, since that
+	 * is followed by `exit`.
 	 */
 	public function set_up() {
 		parent::set_up();
@@ -38,13 +38,17 @@ class Email_Verification_Test extends WP_UnitTestCase {
 	 * Clean up request globals.
 	 */
 	public function tear_down() {
-		unset( $_GET[ Newspack_Newsletters_Subscription::EMAIL_VERIFIED_CONFIRM ], $_GET['token'] );
+		unset(
+			$_GET[ Newspack_Newsletters_Subscription::EMAIL_VERIFIED_CONFIRM ],
+			$_GET[ Newspack_Newsletters_Subscription::EMAIL_VERIFIED_REQUEST ],
+			$_GET['token']
+		);
 		parent::tear_down();
 	}
 
 	/**
-	 * Transient names the link may have been stored under: the current
-	 * HMAC-SHA256 form, and the HMAC-MD5 form of links sent before it.
+	 * Transient names a link can be stored under: the HMAC-SHA256 form new
+	 * links use, and the legacy HMAC-MD5 form.
 	 */
 	public function transient_hash_algorithms() {
 		return [
@@ -54,8 +58,7 @@ class Email_Verification_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A link verifies whichever hash its transient was stored under, so links
-	 * emailed before the switch to SHA-256 keep working until they expire.
+	 * A link verifies whichever of the two names its transient is stored under.
 	 *
 	 * @dataProvider transient_hash_algorithms
 	 *
@@ -79,14 +82,18 @@ class Email_Verification_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A new link is stored under the HMAC-SHA256 name.
+	 * Requesting a link stores its token under the HMAC-SHA256 name.
 	 */
-	public function test_new_link_uses_sha256_transient_name() {
-		$get_transient_key_method = new ReflectionMethod( Newspack_Newsletters_Subscription::class, 'get_email_verification_transient_key' );
-		$get_transient_key_method->setAccessible( true );
-		$this->assertSame(
-			sprintf( 'newspack_newsletters_email_verification_%d_%s', $this->reader->ID, wp_hash( $this->reader->user_email, 'auth', 'sha256' ) ),
-			$get_transient_key_method->invoke( null )
-		);
+	public function test_requested_link_is_stored_under_sha256_name() {
+		$_GET[ Newspack_Newsletters_Subscription::EMAIL_VERIFIED_REQUEST ] = wp_create_nonce( Newspack_Newsletters_Subscription::EMAIL_VERIFIED_REQUEST );
+
+		try {
+			Newspack_Newsletters_Subscription::process_email_verification_request();
+			$this->fail( 'Expected the request to redirect.' );
+		} catch ( Exception $e ) {
+			$this->assertSame( 'redirected', $e->getMessage() );
+		}
+
+		$this->assertNotEmpty( get_transient( sprintf( 'newspack_newsletters_email_verification_%d_%s', $this->reader->ID, wp_hash( $this->reader->user_email, 'auth', 'sha256' ) ) ) );
 	}
 }

@@ -388,8 +388,8 @@ class Test_Jetpack extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Pages cached before tokens moved to HMAC-SHA256 carry the HMAC-MD5 form. It still verifies
-	 * inside the same window, so their share buttons keep working until the cache turns over.
+	 * Cached pages can carry the HMAC-MD5 form of the token. It verifies inside the same window
+	 * as the HMAC-SHA256 form, so share buttons on those pages work.
 	 */
 	public function test_md5_share_token_is_accepted_inside_window_only() {
 		$md5_share_token = function ( $bucket_offset ) {

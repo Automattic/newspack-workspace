@@ -596,8 +596,8 @@ class Jetpack {
 		if ( ! is_string( $token ) || '' === $token ) {
 			return false;
 		}
-		// Pages cached before tokens moved to HMAC-SHA256 carry the HMAC-MD5 form, which stays
-		// valid for the same window so their share buttons keep working until the cache turns over.
+		// A 32-character token is the HMAC-MD5 form, which cached pages can carry. It is valid for
+		// the same window as the HMAC-SHA256 form.
 		$algo = 32 === strlen( $token ) ? 'md5' : 'sha256';
 		for ( $offset = 0; $offset <= 2; $offset++ ) {
 			if ( hash_equals( self::share_token( $offset, $algo ), $token ) ) {
