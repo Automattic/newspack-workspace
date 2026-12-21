@@ -1,6 +1,14 @@
 {
 	"settings": {
 		"appearanceTools": true,
+		"blocks": {
+			"core/image": {
+				"lightbox": {
+					"allowEditing": true,
+					"enabled": true
+				}
+			}
+		},
 		"border": {
 			"radiusSizes": [
 				{
