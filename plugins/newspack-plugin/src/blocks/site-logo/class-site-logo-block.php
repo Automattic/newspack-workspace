@@ -172,6 +172,10 @@ final class Site_Logo_Block {
 		}
 		/** This filter is documented in src/blocks/copyright/class-copyright-block.php */
 		$home_url = apply_filters( 'newspack_site_title_url', home_url( '/' ) );
+		if ( ! is_string( $home_url ) || '' === $home_url ) {
+			// A brand's term link can be a WP_Error.
+			$home_url = home_url( '/' );
+		}
 		return sprintf( '<a href="%s" rel="home"%s>%s</a>', esc_url( $home_url ), $link, $content );
 	}
 

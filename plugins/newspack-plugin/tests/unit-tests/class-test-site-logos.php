@@ -341,6 +341,24 @@ class Newspack_Test_Site_Logos extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A home page filter that fails, as a brand's term link can, leaves the link on the site's home page.
+	 */
+	public function test_link_survives_a_failing_home_page_filter() {
+		$failing_home = function () {
+			return new WP_Error( 'invalid_term', 'Empty Term.' );
+		};
+		add_filter( 'newspack_site_title_url', $failing_home );
+		$this->use_block_theme();
+		$title = $this->render();
+		$this->set_logos( [ 'logo' ] );
+		$logo = $this->render();
+		remove_filter( 'newspack_site_title_url', $failing_home );
+
+		$this->assertStringContainsString( 'href="' . home_url( '/' ) . '"', $title );
+		$this->assertStringContainsString( 'href="' . home_url( '/' ) . '"', $logo );
+	}
+
+	/**
 	 * The title fallback marks the home page as current.
 	 */
 	public function test_site_title_is_current_on_the_home_page() {
