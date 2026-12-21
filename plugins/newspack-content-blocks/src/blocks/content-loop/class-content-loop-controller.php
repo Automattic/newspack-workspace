@@ -174,23 +174,19 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 		$deduplicate = Blocks::should_deduplicate_block( $attributes );
 		$exclude_ids = $deduplicate ? array_map( 'intval', (array) $request->get_param( 'exclude_ids' ) ) : [];
 
-		$args        = Blocks::build_articles_query( $attributes, Content_Loop::PARENT_BLOCK );
-		$shown_count = (int) $request->get_param( 'shown_count' );
-		$ids         = [];
-		$items       = [];
-		$next        = '';
-		if ( $offset + $shown_count < Load_More::count_posts( $args ) ) {
-			list( $query, $offset ) = Load_More::continue_after_shown( $args, $exclude_ids, $shown_count, (int) $request->get_param( 'last_shown_id' ), $offset );
-			$posts_query            = new \WP_Query( $query );
-			Content_Loop::prime_items( $posts_query, $item_block['innerBlocks'] ?? [] );
+		$args                   = Blocks::build_articles_query( $attributes, Content_Loop::PARENT_BLOCK );
+		list( $query, $offset ) = Load_More::continue_after_shown( $args, $exclude_ids, (int) $request->get_param( 'shown_count' ), (int) $request->get_param( 'last_shown_id' ), $offset );
+		$posts_query            = new \WP_Query( $query );
+		Content_Loop::prime_items( $posts_query, $item_block['innerBlocks'] ?? [] );
 
-			$ids = array_map( 'intval', wp_list_pluck( $posts_query->posts, 'ID' ) );
-			foreach ( $ids as $id ) {
-				$items[] = [ 'html' => Content_Loop::render_items( [ $id ], $item_block, true ) ];
-			}
+		$ids   = array_map( 'intval', wp_list_pluck( $posts_query->posts, 'ID' ) );
+		$items = [];
+		foreach ( $ids as $id ) {
+			$items[] = [ 'html' => Content_Loop::render_items( [ $id ], $item_block, true ) ];
 		}
 
-		if ( isset( $posts_query ) && $posts_query->found_posts > $offset + $posts_query->post_count ) {
+		$next = '';
+		if ( $posts_query->found_posts > $offset + $posts_query->post_count ) {
 			$next = add_query_arg(
 				map_deep(
 					array_filter(

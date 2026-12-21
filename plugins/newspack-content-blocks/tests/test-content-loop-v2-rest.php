@@ -581,16 +581,11 @@ class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
 	/**
 	 * A request whose shown posts reach past every post the block matches gets
-	 * nothing back from one count query, without looking for where it continues.
+	 * nothing back, and no further URL.
 	 */
-	public function test_shown_count_past_the_end_returns_nothing_from_one_query() {
+	public function test_shown_count_past_the_end_returns_nothing() {
 		$posts   = self::create_posts( 4 );
 		$page_id = self::create_page( self::loop_markup() );
-		$queries = 0;
-		$counter = function () use ( &$queries ) {
-			++$queries;
-		};
-		add_action( 'pre_get_posts', $counter );
 
 		$data = self::load_more(
 			[
@@ -599,12 +594,10 @@ class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 				'last_shown_id' => $posts[3],
 			]
 		)->get_data();
-		remove_action( 'pre_get_posts', $counter );
 
 		$this->assertSame( [], $data['ids'] );
 		$this->assertSame( [], $data['items'] );
 		$this->assertSame( '', $data['next'] );
-		$this->assertSame( 1, $queries );
 	}
 
 	/**

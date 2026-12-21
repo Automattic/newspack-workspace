@@ -33,28 +33,6 @@ final class Load_More {
 	const MAX_CONTEXTUAL_OFFSET = 10000;
 
 	/**
-	 * How many posts a block's query matches, from one cheap query. A request
-	 * whose shown posts reach past it has nothing to load.
-	 *
-	 * @param array $args Query arguments of the block.
-	 * @return int
-	 */
-	public static function count_posts( array $args ): int {
-		$query = new \WP_Query(
-			array_merge(
-				$args,
-				[
-					'fields'         => 'ids',
-					'posts_per_page' => 1,
-					'offset'         => 0,
-					'no_found_rows'  => false,
-				]
-			)
-		);
-		return (int) $query->found_posts;
-	}
-
-	/**
 	 * Query for the posts after those a block shows. The script sends only posts
 	 * shown outside the block, and how many the block shows, so the request stays
 	 * the same size however many pages load.
