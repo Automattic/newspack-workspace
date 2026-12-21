@@ -86,11 +86,19 @@ addFilter(
  *
  * @param clientId   Block client ID.
  * @param attributes Block attributes.
+ * @param enabled    Whether the block previews an updated date at all.
  * @return Date to preview.
  */
-const usePreviewModifiedDate = ( clientId: string, attributes: PostDateAttributes ): { date: string | Date; siteFormat: string } => {
+const usePreviewModifiedDate = (
+	clientId: string,
+	attributes: PostDateAttributes,
+	enabled: boolean
+): { date: string | Date; siteFormat: string } => {
 	const { modified, siteFormat } = useSelect(
 		select => {
+			if ( ! enabled ) {
+				return { modified: undefined, siteFormat: '' };
+			}
 			const editor = select( 'core/editor' ) as
 				| { getCurrentPostType?: () => string | null; getEditedPostAttribute?: ( key: string ) => string | undefined }
 				| undefined;
@@ -105,7 +113,7 @@ const usePreviewModifiedDate = ( clientId: string, attributes: PostDateAttribute
 				siteFormat: core.getEntityRecord( 'root', 'site' )?.date_format || getDateSettings().formats.date,
 			};
 		},
-		[ clientId ]
+		[ clientId, enabled ]
 	);
 	return { date: modified || attributes.datetime || new Date(), siteFormat };
 };
@@ -122,16 +130,30 @@ addFilter(
 	'editor.BlockListBlock',
 	'newspack-plugin/core-post-date/updated-label',
 	createHigherOrderComponent( ( BlockListBlock: React.ComponentType< BlockListBlockProps > ) => {
-		const PublishedDate = ( props: BlockListBlockProps ) => {
+		const PostDate = ( props: BlockListBlockProps ) => {
 			const { post_date_updated_label: label = '', post_date_separator: separator = '' } = getBlocksData();
+			const isModified = isModifiedDate( props.attributes );
 			const position = getUpdatedDatePosition( props.attributes );
-			const { date, siteFormat } = usePreviewModifiedDate( props.clientId, props.attributes );
-			const format = props.attributes.format;
-			const dateText = format === 'human-diff' ? humanTimeDiff( date ) : dateI18n( format || siteFormat, date, undefined );
-			const preview = hasCustomDate( props.attributes ) ? '' : getUpdatedDatePreview( position, label, separator, dateText );
-			if ( ! preview ) {
+			const showsUpdatedDate = !! label && ! isModified && position !== 'hide' && ! hasCustomDate( props.attributes );
+			const { date, siteFormat } = usePreviewModifiedDate( props.clientId, props.attributes, showsUpdatedDate );
+			if ( ! label ) {
 				return <BlockListBlock { ...props } />;
 			}
+			if ( isModified ) {
+				const { before, after } = getLabelParts( label );
+				const wrapperProps = {
+					...props.wrapperProps,
+					'data-newspack-updated-before': before || undefined,
+					'data-newspack-updated-after': after || undefined,
+				};
+				return <BlockListBlock { ...props } wrapperProps={ wrapperProps } />;
+			}
+			if ( ! showsUpdatedDate ) {
+				return <BlockListBlock { ...props } />;
+			}
+			const format = props.attributes.format;
+			const dateText = format === 'human-diff' ? humanTimeDiff( date ) : dateI18n( format || siteFormat, date, undefined );
+			const preview = getUpdatedDatePreview( position, label, separator, dateText );
 			const wrapperProps = {
 				...props.wrapperProps,
 				'data-newspack-updated-date': position,
@@ -142,24 +164,6 @@ addFilter(
 			};
 			return <BlockListBlock { ...props } wrapperProps={ wrapperProps } />;
 		};
-		return ( props: BlockListBlockProps ) => {
-			if ( props.name !== 'core/post-date' ) {
-				return <BlockListBlock { ...props } />;
-			}
-			const label = getBlocksData().post_date_updated_label;
-			if ( ! label ) {
-				return <BlockListBlock { ...props } />;
-			}
-			if ( ! isModifiedDate( props.attributes ) ) {
-				return getUpdatedDatePosition( props.attributes ) === 'hide' ? <BlockListBlock { ...props } /> : <PublishedDate { ...props } />;
-			}
-			const { before, after } = getLabelParts( label );
-			const wrapperProps = {
-				...props.wrapperProps,
-				'data-newspack-updated-before': before || undefined,
-				'data-newspack-updated-after': after || undefined,
-			};
-			return <BlockListBlock { ...props } wrapperProps={ wrapperProps } />;
-		};
+		return ( props: BlockListBlockProps ) => ( props.name === 'core/post-date' ? <PostDate { ...props } /> : <BlockListBlock { ...props } /> );
 	}, 'withUpdatedDateLabel' )
 );
