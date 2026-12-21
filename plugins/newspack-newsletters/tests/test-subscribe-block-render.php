@@ -59,6 +59,7 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 		$this->hidden_list_ids    = [];
 		$this->premium_public_ids = [];
 		unset( $_REQUEST['newspack_newsletters_subscribed'], $_REQUEST['message'], $_REQUEST['npe'] );
+		remove_shortcode( 'newspack_test_probe' );
 		parent::tear_down();
 	}
 
@@ -950,6 +951,29 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * On a block theme a palette color follows its preset variable, with the saved hex as the fallback.
+	 */
+	public function test_palette_button_color_falls_back_to_the_saved_hex() {
+		$this->use_theme( 'twentytwentyfive' );
+
+		$with_hex = $this->get_button_tag(
+			[
+				'backgroundColor'     => '#6c6c6c',
+				'backgroundColorName' => 'contrast',
+			]
+		);
+		$this->assertStringContainsString( 'background-color: var(--wp--preset--color--contrast, #6c6c6c);', $with_hex );
+
+		$without_hex = $this->get_button_tag(
+			[
+				'backgroundColor'     => 'var(--some-color)',
+				'backgroundColorName' => 'contrast',
+			]
+		);
+		$this->assertStringContainsString( 'background-color: var(--wp--preset--color--contrast);', $without_hex );
+	}
+
+	/**
 	 * Error codes a no-JS submit can redirect back with, and what the reader sees.
 	 *
 	 * @return array
@@ -1016,6 +1040,30 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 		$html = $this->render( $this->get_attrs( [ 'lists' => [ $this->get_list( 'only_mailchimp' )->get_public_id() ] ] ) );
 
 		$this->assertStringContainsString( 'value="o&#039;brien@example.test"', $html );
+	}
+
+	/**
+	 * A typed address with square brackets comes back as plain text after the
+	 * content filters run.
+	 */
+	public function test_no_js_error_keeps_a_bracketed_address_as_text() {
+		$calls = 0;
+		$probe = function () use ( &$calls ) {
+			++$calls;
+			return 'probe output';
+		};
+		add_shortcode( 'newspack_test_probe', $probe );
+		$_REQUEST['newspack_newsletters_subscribed'] = '0';
+		$_REQUEST['message']                         = 'invalid_email';
+		$_REQUEST['npe']                             = wp_slash( '[newspack_test_probe x="1"]' );
+
+		$html = do_shortcode( $this->render( $this->get_attrs( [ 'lists' => [ $this->get_list( 'only_mailchimp' )->get_public_id() ] ] ) ) );
+
+		$this->assertSame( 0, $calls );
+		$this->assertSame( 1, preg_match( '/<input[^>]*name="npe"[^>]*value="([^"]*)"/s', $html, $matches ) );
+		$this->assertStringNotContainsString( '[', $matches[1] );
+		$this->assertStringNotContainsString( ']', $matches[1] );
+		$this->assertSame( '[newspack_test_probe x="1"]', html_entity_decode( $matches[1], ENT_QUOTES ) );
 	}
 
 	/**

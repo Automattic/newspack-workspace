@@ -711,6 +711,8 @@ function blocks( root ) {
 	const out = [];
 	out.push( `${ root } {` );
 	out.push( '\tcolor-scheme: dark;' );
+	out.push( decl( '--newspack-ui-color-scheme', 'dark' ) );
+	out.push( decl( '--newspack-ui-surface-color-scheme', 'dark' ) );
 	for ( const [ name, value ] of Object.entries( DARK_PRIMITIVES ) ) out.push( decl( name, value ) );
 	out.push( ...ALIAS_LINES );
 	for ( const o of OVERRIDES ) out.push( decl( o.token, o.value ) );

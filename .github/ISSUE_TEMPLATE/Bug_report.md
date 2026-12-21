@@ -4,7 +4,7 @@ about: Report a bug if something isn't working as expected.
 ---
 
 **Plugin/theme affected**
-<!-- e.g., newspack-plugin, newspack-blocks, newspack-theme -->
+<!-- e.g., newspack-plugin, newspack-content-blocks, newspack-theme -->
 
 **Describe the bug**
 A clear and concise description of what the bug is.

@@ -3,7 +3,7 @@
  * Title: Header (Desktop) - Style 2
  * Slug: newspack-block-theme/header-desktop-style-2
  * Inserter: no
- * Block Types: core/template-part/header
+ * Block Types: core/template-part/header-desktop
  *
  * @package Newspack_Block_Theme
  */
@@ -21,7 +21,7 @@
 
 		<!-- wp:column {"verticalAlignment":"center"} -->
 		<div class="wp-block-column is-vertically-aligned-center">
-			<!-- wp:site-logo {"width":256,"align":"center"} /-->
+			<!-- wp:<?php echo esc_attr( \Newspack_Block_Theme\Site_Logo::block_name() ); ?> {"width":256,"align":"center"} /-->
 		</div>
 		<!-- /wp:column -->
 

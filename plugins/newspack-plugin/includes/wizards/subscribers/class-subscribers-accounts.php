@@ -53,8 +53,17 @@ class Subscribers_Accounts {
 	const LIKELY_ACCOUNTS_LIMIT = 5;
 
 	/**
+	 * How many accounts with a matching name or email are considered for that
+	 * list. Most hold no subscription and are dropped, so a common name needs
+	 * more candidates than the list shows.
+	 *
+	 * @var int
+	 */
+	const LIKELY_ACCOUNTS_CANDIDATES = 50;
+
+	/**
 	 * The shortest email local part that is matched against other accounts.
-	 * Shorter ones ("jo@", "info@") match unrelated people too often.
+	 * Shorter ones ("jo@") match unrelated people too often.
 	 *
 	 * @var int
 	 */
@@ -164,24 +173,29 @@ class Subscribers_Accounts {
 		$response = [
 			'state'                => 'unused',
 			'billingSubscriptions' => count( self::paid_live_subscriptions( (int) $reader->ID ) ),
+			'reader'               => self::account_summary( $reader ),
 		];
 		if ( $holder ) {
 			$is_empty            = self::is_empty_account( $holder );
 			$response['state']   = $is_empty ? 'empty' : 'has-history';
 			$response['account'] = self::account_summary( $holder );
 			if ( $is_empty ) {
-				$refusal               = self::delete_refusal( $holder );
+				$refusal               = self::delete_refusal_summary( $holder );
 				$response['canDelete'] = ! $refusal;
 				if ( $refusal ) {
-					$response['deleteRefusal'] = $refusal->get_error_message();
+					$response['deleteRefusal']       = $refusal['message'];
+					$response['deleteRefusalReason'] = $refusal['reason'];
 				}
 			} else {
 				$response['movableSubscriptions'] = array_values(
 					array_map(
-						static fn( $subscription ) => [
-							'id'   => (int) $subscription->get_id(),
-							'plan' => self::plan_name( $subscription ),
-						],
+						static function ( $subscription ) {
+							$plan = self::plan_name( $subscription );
+							return [
+								'id'   => (int) $subscription->get_id(),
+								'plan' => '' !== $plan ? $plan : __( '(Subscription)', 'newspack-plugin' ),
+							];
+						},
 						array_filter( self::paid_live_subscriptions( (int) $reader->ID ), [ __CLASS__, 'is_movable' ] )
 					)
 				);
@@ -279,13 +293,14 @@ class Subscribers_Accounts {
 	/**
 	 * POST one individual subscription to another reader.
 	 *
-	 * The subscription changes customer, and its billing email becomes the new
-	 * reader's. Past orders stay with the previous reader. The payment method
+	 * The subscription changes customer, and its billing email and name become the
+	 * new reader's. Past orders stay with the previous reader. The payment method
 	 * stays on the subscription, so renewals keep charging it.
 	 *
 	 * Refused for group subscriptions (they have their own change-owner flow,
 	 * which keeps members and seats consistent), gifts (the buyer and the
-	 * recipient are two readers already) and subscriptions that no longer renew.
+	 * recipient are two readers already), subscriptions that no longer renew, and
+	 * subscriptions that a WooCommerce Memberships membership depends on.
 	 *
 	 * @param \WP_REST_Request $request The request.
 	 *
@@ -323,18 +338,22 @@ class Subscribers_Accounts {
 		$from = \get_userdata( $from_id );
 		// An unpaid renewal order is paid by its customer, so it moves too: the
 		// new reader can then pay the order that reactivates an on-hold plan.
-		// Paid orders are history and stay with whoever paid them.
-		$unpaid_renewals = array_filter(
-			(array) $subscription->get_related_orders( 'all', 'renewal' ),
-			static fn( $order ) => is_object( $order ) && $order->needs_payment()
-		);
-		$orders          = array_merge( [ $subscription ], $unpaid_renewals );
+		$orders = array_merge( [ $subscription ], self::unpaid_renewals( $subscription ) );
+		// Receipts greet the billing name. The billing address stays with the card.
+		$first_name = (string) \get_user_meta( (int) $target->ID, 'billing_first_name', true );
+		$last_name  = (string) \get_user_meta( (int) $target->ID, 'billing_last_name', true );
+		if ( '' === $first_name . $last_name ) {
+			$first_name = (string) $target->first_name;
+			$last_name  = (string) $target->last_name;
+		}
 		// Every change is made in memory first: a WooCommerce setter refuses
 		// invalid data by throwing, and nothing may be written by then.
 		try {
 			foreach ( $orders as $order ) {
 				$order->set_customer_id( (int) $target->ID );
 				$order->set_billing_email( $target->user_email );
+				$order->set_billing_first_name( $first_name );
+				$order->set_billing_last_name( $last_name );
 			}
 		} catch ( \WC_Data_Exception $e ) {
 			return new \WP_Error( 'newspack_subscribers_move_failed', $e->getMessage(), [ 'status' => 400 ] );
@@ -369,18 +388,30 @@ class Subscribers_Accounts {
 
 	/**
 	 * Whether an account has nothing on it worth keeping, so it can be deleted to
-	 * free its email: a reader, not staff, with no orders, no subscriptions (held,
-	 * gifted or as a group member), no saved cards and no subscriptions on other
-	 * network sites.
+	 * free its email: a reader, not staff or a co-author, with no orders, no
+	 * subscriptions (held, gifted or as a group member), no memberships, no posts,
+	 * no saved cards and no subscriptions on other network sites.
 	 *
 	 * @param \WP_User $user The account.
 	 *
 	 * @return bool
 	 */
 	public static function is_empty_account( \WP_User $user ): bool {
+		return null === self::history_reason( $user );
+	}
+
+	/**
+	 * The first thing that keeps an account from being empty, in the order
+	 * is_empty_account() checks them.
+	 *
+	 * @param \WP_User $user The account.
+	 *
+	 * @return string|null 'staff', 'orders', 'subscriptions', 'memberships', 'posts', 'paymentMethods' or 'network'; null when the account is empty.
+	 */
+	public static function history_reason( \WP_User $user ): ?string {
 		$user_id = (int) $user->ID;
 		if ( self::is_staff( $user ) ) {
-			return false;
+			return 'staff';
 		}
 		if ( function_exists( 'wc_get_orders' ) && ! empty(
 			\wc_get_orders(
@@ -392,34 +423,54 @@ class Subscribers_Accounts {
 				] 
 			) 
 		) ) {
-			return false;
+			return 'orders';
 		}
 		// The WCS lookup is filtered to include gifts the reader received. Group
 		// membership is read from user meta below.
 		if ( function_exists( 'wcs_get_users_subscriptions' ) && ! empty( \wcs_get_users_subscriptions( $user_id ) ) ) {
-			return false;
+			return 'subscriptions';
+		}
+		// WCS answers from a per-customer cache, which misses a subscription written
+		// straight to the database. A wrong "none" here deletes the account for good.
+		if ( function_exists( 'wc_get_orders' ) && function_exists( 'wcs_get_subscription_statuses' ) && ! empty(
+			\wc_get_orders(
+				[
+					'customer_id' => (int) $user->ID,
+					'type'        => 'shop_subscription',
+					'status'      => array_keys( \wcs_get_subscription_statuses() ),
+					'limit'       => 1,
+					'return'      => 'ids',
+				]
+			)
+		) ) {
+			return 'subscriptions';
 		}
 		if ( class_exists( Group_Subscription::class ) ) {
 			foreach ( [ Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, Group_Subscription::GROUP_SUBSCRIPTION_MANAGER_USER_META_KEY ] as $meta_key ) {
 				if ( ! empty( \get_user_meta( $user_id, $meta_key, false ) ) ) {
-					return false;
+					return 'subscriptions';
 				}
 			}
 		}
 		// A WooCommerce Memberships membership granted by hand has no order and no
 		// subscription, and deleting the user deletes it.
-		if ( function_exists( 'wc_memberships_get_user_memberships' ) && ! empty( \wc_memberships_get_user_memberships( (int) $user->ID ) ) ) {
-			return false;
+		if ( function_exists( 'wc_memberships_get_user_memberships' ) && ! empty( \wc_memberships_get_user_memberships( $user_id ) ) ) {
+			return 'memberships';
 		}
-		if ( self::has_authored_posts( (int) $user->ID ) ) {
-			return false;
+		// Co-Authors Plus keeps its credits in a taxonomy, so a credited reader need
+		// not be the author of any post.
+		if ( class_exists( Guest_Contributor_Role::class ) && \user_can( $user, Guest_Contributor_Role::ASSIGNABLE_TO_POSTS_CAPABILITY_NAME ) ) {
+			return 'posts';
+		}
+		if ( self::has_authored_posts( $user_id ) ) {
+			return 'posts';
 		}
 		if ( class_exists( 'WC_Payment_Tokens' ) && ! empty( \WC_Payment_Tokens::get_customer_tokens( $user_id ) ) ) {
-			return false;
+			return 'paymentMethods';
 		}
 		/** This filter is documented in includes/wizards/class-subscribers-wizard.php */
 		$network = apply_filters( 'newspack_subscribers_network_subscriptions', [], $user_id );
-		return empty( $network );
+		return empty( $network ) ? null : 'network';
 	}
 
 	/**
@@ -466,7 +517,7 @@ class Subscribers_Accounts {
 					'search_columns' => [ 'display_name' ],
 					'fields'         => 'ID',
 					'count_total'    => false,
-					'number'         => self::LIKELY_ACCOUNTS_LIMIT * 2,
+					'number'         => self::LIKELY_ACCOUNTS_CANDIDATES,
 				]
 			);
 			foreach ( $by_name->get_results() as $user_id ) {
@@ -482,7 +533,7 @@ class Subscribers_Accounts {
 					'search_columns' => [ 'user_email' ],
 					'fields'         => 'ID',
 					'count_total'    => false,
-					'number'         => self::LIKELY_ACCOUNTS_LIMIT * 2,
+					'number'         => self::LIKELY_ACCOUNTS_CANDIDATES,
 				]
 			);
 			foreach ( $by_local_part->get_results() as $user_id ) {
@@ -540,7 +591,58 @@ class Subscribers_Accounts {
 				[ 'status' => 409 ]
 			);
 		}
+		if ( self::has_linked_membership( $subscription ) ) {
+			return new \WP_Error(
+				'newspack_subscribers_move_membership',
+				__( 'A WooCommerce Memberships membership depends on this subscription and would stay with the previous reader, so the subscription can\'t move from here.', 'newspack-plugin' ),
+				[ 'status' => 409 ]
+			);
+		}
 		return null;
+	}
+
+	/**
+	 * Whether a WooCommerce Memberships membership, or a team, takes its access
+	 * from this subscription. Each has an owner of its own, which a change of
+	 * customer doesn't update. The post types exist only while the plugins are
+	 * active, so records left behind by a deactivated plugin don't count.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 *
+	 * @return bool
+	 */
+	private static function has_linked_membership( $subscription ): bool {
+		$post_types = array_filter( [ 'wc_user_membership', 'wc_memberships_team' ], 'post_type_exists' );
+		if ( ! $post_types ) {
+			return false;
+		}
+		return ! empty(
+			\get_posts(
+				[
+					'post_type'      => array_values( $post_types ),
+					'post_status'    => array_values( array_diff( \get_post_stati(), [ 'trash', 'auto-draft' ] ) ),
+					'meta_key'       => '_subscription_id', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+					'meta_value'     => (string) $subscription->get_id(), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+					'fields'         => 'ids',
+					'posts_per_page' => 1,
+				]
+			)
+		);
+	}
+
+	/**
+	 * A subscription's renewal orders still waiting for payment. They follow the
+	 * reader who will pay them; paid orders are history and stay as they are.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 *
+	 * @return \WC_Order[]
+	 */
+	private static function unpaid_renewals( $subscription ): array {
+		return array_filter(
+			(array) $subscription->get_related_orders( 'all', 'renewal' ),
+			static fn( $order ) => is_object( $order ) && $order->needs_payment()
+		);
 	}
 
 	/**
@@ -609,6 +711,46 @@ class Subscribers_Accounts {
 	 */
 	public static function can_change_email( \WP_User $reader ): bool {
 		return ! \is_wp_error( self::get_editable_reader( (int) $reader->ID ) );
+	}
+
+	/**
+	 * The plans whose billing email follows the reader's when their email changes.
+	 *
+	 * @param \WP_User $reader The reader.
+	 *
+	 * @return string[] Plan names.
+	 */
+	public static function billing_plans( \WP_User $reader ): array {
+		return array_values( array_filter( array_map( static fn( $subscription ) => self::plan_name( $subscription ), self::paid_live_subscriptions( (int) $reader->ID ) ) ) );
+	}
+
+	/**
+	 * Why an empty account can't be deleted from here, as the dialogs show it, or null when it can.
+	 *
+	 * @param \WP_User $account The empty account.
+	 *
+	 * @return array|null { reason: 'permission'|'unavailable', message }. `permission`: the admin
+	 *                    may not delete users; `unavailable`: nobody can from here, e.g. on multisite.
+	 */
+	public static function delete_refusal_summary( \WP_User $account ): ?array {
+		return self::summarize_delete_refusal( self::delete_refusal( $account ) );
+	}
+
+	/**
+	 * A refusal to delete an account, as the dialogs show it.
+	 *
+	 * @param \WP_Error|null $refusal The refusal, or null when the account can be deleted.
+	 *
+	 * @return array|null { reason: 'permission'|'unavailable', message }, or null without a refusal.
+	 */
+	private static function summarize_delete_refusal( ?\WP_Error $refusal ): ?array {
+		if ( ! $refusal ) {
+			return null;
+		}
+		return [
+			'reason'  => 'newspack_subscribers_cannot_delete' === $refusal->get_error_code() ? 'permission' : 'unavailable',
+			'message' => $refusal->get_error_message(),
+		];
 	}
 
 	/**
@@ -703,7 +845,8 @@ class Subscribers_Accounts {
 
 	/**
 	 * Point the reader's billing email at the new address: on the WooCommerce
-	 * customer and on every live subscription they pay for.
+	 * customer, on every live subscription they pay for, and on those
+	 * subscriptions' unpaid renewal orders, whose payment link is emailed there.
 	 *
 	 * @param \WP_User $reader    The reader.
 	 * @param string   $email     The new email.
@@ -719,6 +862,10 @@ class Subscribers_Accounts {
 		foreach ( self::paid_live_subscriptions( (int) $reader->ID ) as $subscription ) {
 			$subscription->set_billing_email( $email );
 			$subscription->save();
+			foreach ( self::unpaid_renewals( $subscription ) as $order ) {
+				$order->set_billing_email( $email );
+				$order->save();
+			}
 			$subscription->add_order_note(
 				sprintf(
 					/* translators: 1: previous email, 2: new email, 3: the acting admin's login. */
@@ -735,16 +882,20 @@ class Subscribers_Accounts {
 	 * The live subscriptions a reader pays for: they are the customer, gifts they
 	 * bought for someone else included, and the subscription still renews.
 	 *
-	 * @param int $user_id The reader's user ID.
+	 * @param int        $user_id       The reader's user ID.
+	 * @param array|null $subscriptions The reader's subscriptions, when the caller already has them.
 	 *
 	 * @return \WC_Subscription[]
 	 */
-	private static function paid_live_subscriptions( int $user_id ): array {
-		if ( ! function_exists( 'wcs_get_users_subscriptions' ) ) {
-			return [];
+	private static function paid_live_subscriptions( int $user_id, ?array $subscriptions = null ): array {
+		if ( null === $subscriptions ) {
+			if ( ! function_exists( 'wcs_get_users_subscriptions' ) ) {
+				return [];
+			}
+			$subscriptions = \wcs_get_users_subscriptions( $user_id );
 		}
 		return array_filter(
-			\wcs_get_users_subscriptions( $user_id ),
+			$subscriptions,
 			static fn( $subscription ) => $subscription instanceof \WC_Subscription
 				&& (int) $subscription->get_customer_id() === $user_id
 				&& in_array( $subscription->get_status(), self::LIVE_STATUSES, true )
@@ -756,7 +907,7 @@ class Subscribers_Accounts {
 	 *
 	 * @param \WP_User $user The account.
 	 *
-	 * @return array { id, name, email, registered, orders, subscriptions, cards }.
+	 * @return array { id, name, email, registered, orders, subscriptions, plan, card }.
 	 */
 	private static function account_summary( \WP_User $user ): array {
 		$user_id    = (int) $user->ID;
@@ -770,14 +921,43 @@ class Subscribers_Accounts {
 				'return'      => 'ids',
 			] 
 		) : null;
+		$all        = function_exists( 'wcs_get_users_subscriptions' ) ? \wcs_get_users_subscriptions( $user_id ) : [];
+		$live       = self::paid_live_subscriptions( $user_id, $all );
+		$tokens     = class_exists( 'WC_Payment_Tokens' ) ? \WC_Payment_Tokens::get_customer_tokens( $user_id ) : [];
 		return [
 			'id'            => $user_id,
 			'name'          => self::person_name( $user ),
 			'email'         => $user->user_email,
 			'registered'    => $registered ? \wp_date( 'Y-m-d', $registered ) : null,
 			'orders'        => $orders ? (int) $orders->total : 0,
-			'subscriptions' => function_exists( 'wcs_get_users_subscriptions' ) ? count( \wcs_get_users_subscriptions( $user_id ) ) : 0,
-			'cards'         => class_exists( 'WC_Payment_Tokens' ) ? count( \WC_Payment_Tokens::get_customer_tokens( $user_id ) ) : 0,
+			'subscriptions' => count( $all ),
+			'plan'          => $live ? self::plan_name( reset( $live ) ) : '',
+			'card'          => self::saved_card( $tokens ),
+		];
+	}
+
+	/**
+	 * An account's default saved card, else its first one.
+	 *
+	 * @param \WC_Payment_Token[] $tokens The account's payment tokens.
+	 *
+	 * @return array|null { brand, last4 }, or null when the account has no saved card.
+	 */
+	private static function saved_card( array $tokens ): ?array {
+		$cards = array_values(
+			array_filter(
+				$tokens,
+				static fn( $token ) => $token instanceof \WC_Payment_Token_CC
+			)
+		);
+		if ( ! $cards ) {
+			return null;
+		}
+		$defaults = array_values( array_filter( $cards, static fn( $token ) => $token->is_default() ) );
+		$card     = $defaults ? $defaults[0] : $cards[0];
+		return [
+			'brand' => (string) $card->get_card_type(),
+			'last4' => (string) $card->get_last4(),
 		];
 	}
 

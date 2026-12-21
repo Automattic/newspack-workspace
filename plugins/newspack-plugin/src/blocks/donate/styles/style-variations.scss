@@ -778,7 +778,14 @@
 	}
 
 	.wpbnbd__tiers__recommend-label {
+		background-color: var(--newspack-ui-color-inverse-bg, #{np-colors.$neutral-900});
 		border-radius: var(--newspack-ui-radius-badge, 4px);
+		color: var(--newspack-ui-color-inverse-ink, #{np-colors.$neutral-000});
+	}
+
+	&.tiered .tiers input[type="radio"]:checked + .tier-label {
+		background-color: var(--newspack-ui-color-selected, #{np-colors.$neutral-900});
+		color: var(--newspack-ui-color-on-selected, #{np-colors.$neutral-000});
 	}
 
 	.money-input {

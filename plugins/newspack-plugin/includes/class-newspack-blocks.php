@@ -190,11 +190,11 @@ class Newspack_Blocks {
 	 * every file in the entry, so an entry's `.css` can use the same name as
 	 * its `.js`.
 	 *
-	 * A trimmed copy of `Newspack::asset_version()` in newspack-plugin, without
-	 * its cache reset or logging. This plugin must work without newspack-plugin,
-	 * so it can't call that one. newspack-ads, newspack-blocks, newspack-listings
-	 * and newspack-newsletters each carry this copy; a change to the name check
-	 * belongs in all of them and in the original.
+	 * A trimmed copy of `Newspack::asset_version()`, without its cache reset or
+	 * logging. The bundled blocks' tests load this class without the rest of the
+	 * plugin, so it can't call that one. newspack-ads, newspack-content-blocks,
+	 * newspack-listings and newspack-newsletters each carry this copy too; a
+	 * change to the name check belongs in all of them and in the original.
 	 *
 	 * @param string $name Asset path relative to `dist/`, without the extension.
 	 *                     Examples: 'modal', 'donate/view'.
@@ -393,6 +393,18 @@ class Newspack_Blocks {
 				self::asset_version( 'block_styles' )
 			);
 			wp_style_add_data( $handle, 'rtl', 'replace' );
+		}
+
+		$classic_path = NEWSPACK_BLOCKS__BLOCKS_DIRECTORY . 'block_styles_classic.css';
+		if ( ! wp_is_block_theme() && file_exists( NEWSPACK_BLOCKS__PLUGIN_DIR . $classic_path ) ) {
+			$classic_handle = 'newspack-blocks-block-styles-classic-stylesheet';
+			wp_enqueue_style(
+				$classic_handle,
+				plugins_url( $classic_path, NEWSPACK_BLOCKS__PLUGIN_FILE ),
+				[],
+				self::asset_version( 'block_styles_classic' )
+			);
+			wp_style_add_data( $classic_handle, 'rtl', 'replace' );
 		}
 	}
 
@@ -613,6 +625,26 @@ class Newspack_Blocks {
 		}
 		$color = strtolower( (string) ( $attributes['buttonColor'] ?? '' ) );
 		return '' === $color || '#dd3333' === $color;
+	}
+
+	/**
+	 * Whether a Donate button color is too faint for outline text on the site's dark page.
+	 *
+	 * Uses the bar of the block theme's Outline button guard: APCA Lc 45 on the dark base color.
+	 *
+	 * @param string $color The button color.
+	 * @return bool
+	 */
+	public static function donate_outline_fades_in_dark( $color ): bool {
+		if ( ! class_exists( '\Newspack\Dark_Mode' ) || ! \Newspack\Dark_Mode::is_enabled() ) {
+			return false;
+		}
+		$base = \Newspack\Dark_Mode::get_palette()['base'] ?? '';
+		if ( null === self::parse_hex_channels( $base ) || null === self::parse_hex_channels( $color ) ) {
+			return false;
+		}
+
+		return abs( self::get_apca_contrast( self::get_apca_luminance( $base ), self::get_apca_luminance( $color ) ) ) < 45;
 	}
 
 	/**
