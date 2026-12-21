@@ -3028,7 +3028,10 @@ final class Modal_Checkout {
 		if ( 'checkout' !== $context ) {
 			return $should_verify;
 		}
-		if ( self::is_validation_only() ) {
+		// The validation pass never creates an order on the classic checkout, which is
+		// what makes skipping reCAPTCHA safe there. A REST request can carry the same
+		// flag into the Store API checkout, which does create one, so it never qualifies.
+		if ( self::is_validation_only() && ! ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 			return false;
 		}
 		return $should_verify;
