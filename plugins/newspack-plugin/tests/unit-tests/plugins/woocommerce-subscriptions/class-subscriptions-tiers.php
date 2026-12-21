@@ -1532,10 +1532,13 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 	 * A Name Your Price tier with a suggested or a minimum price is still offered.
 	 *
 	 * @dataProvider priced_nyp_meta
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 *
 	 * @param array $nyp_meta Meta that gives the tier a price.
 	 */
 	public function test_purchase_form_keeps_priced_nyp_tier( $nyp_meta ) {
+		$this->activate_name_your_price();
 		$html = $this->render_tier_form( $this->make_group_with_nyp_tier( $nyp_meta ) );
 
 		$this->assertStringContainsString( 'value="701"', $html );
@@ -1563,8 +1566,12 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 	/**
 	 * The switch modal keeps every tier: the reader names an amount there, and the
 	 * modal starts from what they already pay.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
 	public function test_switch_form_keeps_unpriced_nyp_tier() {
+		$this->activate_name_your_price();
 		$user_id = self::factory()->user->create();
 		wp_set_current_user( $user_id );
 		$product     = $this->make_group_with_nyp_tier();
