@@ -38,9 +38,7 @@ final class Content_Loop {
 		'mosaic',
 		'alternating-image-and-text',
 		'numbered-headlines',
-		'numbered-grid',
 		'ruled-columns',
-		'opinion-columns',
 		'feature-band',
 		'lead-story',
 		'lead-story-over-image',
@@ -57,8 +55,6 @@ final class Content_Loop {
 		'lead-story-over-image-with-headlines',
 		'grid-with-headline-list',
 		'featured-story-with-numbered-rail',
-		'mosaic-with-ruled-columns',
-		'alternating-with-headlines',
 	];
 
 	/**

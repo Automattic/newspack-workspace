@@ -95,7 +95,6 @@ $rule: 1px solid var(--wp--preset--color--base-3);
 	}
 
 	&.is-style-featured,
-	&.is-style-mosaic,
 	&.is-style-alternating {
 		.wp-block-newspack-blocks-content-loop-item {
 			container-type: inline-size;
@@ -139,13 +138,37 @@ $rule: 1px solid var(--wp--preset--color--base-3);
 		@container (min-width: 40rem) {
 			#{$lead} {
 				@include split;
+
+				#{$split} > .wp-block-post-featured-image {
+					align-self: stretch;
+
+					> a,
+					img {
+						height: 100%;
+					}
+
+					img {
+						object-fit: cover;
+					}
+				}
+			}
+
+			&.is-image-end #{$lead} #{$split} {
+				grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+
+				> .wp-block-post-featured-image {
+					order: 2;
+				}
 			}
 		}
 	}
 
 	&.is-style-mosaic {
+		container-type: inline-size;
+
 		.wp-block-newspack-blocks-content-loop-item {
 			grid-auto-flow: dense;
+			grid-template-columns: minmax(0, 1fr);
 		}
 
 		#{$item} {
@@ -171,6 +194,24 @@ $rule: 1px solid var(--wp--preset--color--base-3);
 		}
 
 		@container (min-width: 36rem) {
+			.wp-block-newspack-blocks-content-loop-item {
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+			}
+
+			#{$lead} {
+				grid-column: 1 / -1;
+
+				> .wp-block-cover {
+					aspect-ratio: 16 / 9;
+				}
+			}
+		}
+
+		@container (min-width: 52rem) {
+			.wp-block-newspack-blocks-content-loop-item {
+				grid-template-columns: repeat(4, minmax(0, 1fr));
+			}
+
 			#{$lead} {
 				grid-column: span 2;
 				grid-row: span 2;
@@ -198,7 +239,7 @@ $rule: 1px solid var(--wp--preset--color--base-3);
 
 		#{$item} {
 			align-items: start;
-			column-gap: var(--wp--preset--spacing--30);
+			column-gap: var(--wp--preset--spacing--40);
 			counter-increment: newspack-content-loop;
 			display: grid;
 			grid-template-columns: auto minmax(0, 1fr);
@@ -217,16 +258,6 @@ $rule: 1px solid var(--wp--preset--color--base-3);
 			> * {
 				grid-column: 2;
 				margin-block-start: 0;
-			}
-		}
-
-		.is-layout-grid > #{$item} {
-			display: block;
-
-			&::before {
-				display: block;
-				margin-block-end: var(--wp--preset--spacing--20);
-				text-align: start;
 			}
 		}
 	}
