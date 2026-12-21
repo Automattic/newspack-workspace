@@ -368,8 +368,6 @@ class Test_Post_Date extends \WP_UnitTestCase {
 		$this->assertStringContainsString( '<a href="/2026/03/15/test/">', $result, 'Anchor tag should be preserved on modified date.' );
 	}
 
-	// ─── Updated date in a published date block ───
-
 	/**
 	 * Helper: a published date block's content and data, with the given updated
 	 * date setting, for a post set up as the global post.
