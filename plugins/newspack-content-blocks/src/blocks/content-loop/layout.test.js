@@ -45,6 +45,11 @@ describe( 'Content Loop v2 layout helpers', () => {
 		expect( getLayoutAttributes( { postsToShow: 3 }, { postsToShow: 4 }, { isFirstLayout: true } ) ).toEqual( { postsToShow: 4 } );
 	} );
 
+	it( "takes a single-story layout's one post when the layout changes", () => {
+		expect( getLayoutAttributes( { postsToShow: 6 }, { postsToShow: 1 }, { isFirstLayout: false } ) ).toEqual( { postsToShow: 1 } );
+		expect( getLayoutAttributes( { postsToShow: 6 }, { postsToShow: 4 }, { isFirstLayout: false } ) ).toEqual( {} );
+	} );
+
 	it( 'swaps the item template in place and keeps the other blocks', () => {
 		const newItem = item( [ { name: 'core/post-title', innerBlocks: [] } ] );
 		expect( withItem( [ heading, item(), heading ], newItem ) ).toEqual( [ heading, newItem, heading ] );
