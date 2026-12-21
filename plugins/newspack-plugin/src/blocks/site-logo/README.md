@@ -51,7 +51,7 @@ Core's Site Logo block switches to the reversed logo in the same way.
 
 ## Without a logo
 
-On a block theme, a site with no logo gets its title in the logo's place, so the header is not left empty. The block prints the markup of core's Site Title block (`<p class="wp-block-site-title">`, linked home as the logo would be), so the theme's styles for the site title apply, and sets the font of the theme's headings on its wrapper. A font set on the Site Title block in Global Styles still wins. The text follows the theme's colors, so it changes with dark mode, and the block's width, which is the width of an image, does not apply. The editor shows the same, with the font of the style variation being edited, and an "Add logo" button in the toolbar. Classic themes print the site title themselves, and emails print nothing.
+On a block theme, a site with no logo gets its title in the logo's place, so the header is not left empty. The block prints the markup of core's Site Title block (`<p class="wp-block-site-title">`, linked home as the logo would be), so the theme's styles for the site title apply, and sets the font of the theme's top-level headings (`h1`, else all headings) on its wrapper. A font set on the Site Title block in Global Styles still wins. The text follows the theme's colors and line height, so it changes with dark mode, and the image settings (width, "In dark mode") are hidden while it shows. The editor shows the same, with the font of the style variation being edited, and an "Add Logo" button in the toolbar. Classic themes print the site title themselves. Emails print nothing, and so does a newsletter's web view, in its content, and a site without a title.
 
 ## Saved markup
 
