@@ -4511,4 +4511,208 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 
 		$this->assertSame( [ 'newspack-' . $later_list_id ], $this->get_lists_added_for( get_userdata( $user_id )->user_email ) );
 	}
+
+	/*
+	 * Group M: premium lists in the newsletter sign-up modal.
+	 */
+
+	/**
+	 * Lists as the modal gets them: keyed by public ID, with the publisher's
+	 * own pre-selection.
+	 *
+	 * @param bool[] $checked Publisher's pre-selection, keyed by list post ID.
+	 *
+	 * @return array[]
+	 */
+	private function get_modal_lists( array $checked ): array {
+		$lists = [];
+		foreach ( $checked as $list_id => $is_checked ) {
+			$lists[ 'newspack-' . $list_id ] = [
+				'id'      => 'newspack-' . $list_id,
+				'db_id'   => $list_id,
+				'title'   => 'List ' . $list_id,
+				'checked' => $is_checked,
+			];
+		}
+		return apply_filters( 'newspack_post_registration_newsletters_lists', $lists, '' );
+	}
+
+	/**
+	 * The modal ticks the premium lists automatic sign-up would add and puts them
+	 * first. A premium list it would not add keeps its place and the publisher's
+	 * pre-selection. Both are marked premium.
+	 */
+	public function test_modal_preselects_lists_auto_signup_would_add() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$free_list_id   = $this->create_premium_list();
+		$opt_in_list_id = $this->create_premium_list();
+		$opt_in_gate_id = $this->create_newsletter_gate( [ 100 ], [ $opt_in_list_id ] );
+		$this->set_gate_list_settings( $opt_in_gate_id, [ 'auto_signup' => 'off' ] );
+		$auto_list_id = $this->create_gated_list();
+		wp_set_current_user( $this->create_reader( true ) );
+
+		$lists = $this->get_modal_lists(
+			[
+				$free_list_id   => true,
+				$opt_in_list_id => true,
+				$auto_list_id   => false,
+			]
+		);
+
+		$this->assertSame( [ 'newspack-' . $auto_list_id, 'newspack-' . $free_list_id, 'newspack-' . $opt_in_list_id ], array_keys( $lists ) );
+		$this->assertSame( [ true, true, true ], array_column( $lists, 'checked' ) );
+		$this->assertSame( [ true, false, true ], array_column( $lists, 'premium' ) );
+	}
+
+	/**
+	 * A list the reader left is offered again, but never pre-selected, even when
+	 * the publisher pre-selects it for everyone.
+	 */
+	public function test_modal_does_not_preselect_a_list_the_reader_left() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$list_id   = $this->create_gated_list();
+		$reader_id = $this->create_reader( true );
+		$this->run_access_check( $reader_id );
+		wp_set_current_user( $reader_id );
+
+		$lists = $this->get_modal_lists( [ $list_id => true ] );
+
+		$this->assertFalse( $lists[ 'newspack-' . $list_id ]['checked'] );
+		$this->assertTrue( $lists[ 'newspack-' . $list_id ]['premium'] );
+	}
+
+	/**
+	 * Submit the modal as the current user with a pre-selected list unticked and
+	 * nothing else ticked.
+	 *
+	 * @param int         $list_id List post ID.
+	 * @param string      $email   Address the form is submitted for.
+	 * @param string|null $nonce   Nonce to submit. Defaults to the one the form has.
+	 */
+	private function submit_modal_without( int $list_id, string $email, ?string $nonce = null ): void {
+		require_once dirname( __DIR__, 2 ) . '/mocks/filter-input-mock.php';
+		update_option( 'newspack_reader_activation_use_custom_lists', true );
+		$_POST = [
+			\Newspack\Reader_Activation::NEWSLETTERS_SIGNUP_FORM_ACTION => '1',
+			'email_address'     => $email,
+			'preselected_lists' => [ 'newspack-' . $list_id ],
+			'preselected_nonce' => $nonce ?? wp_create_nonce( \Newspack\Reader_Activation::NEWSLETTERS_SIGNUP_FORM_ACTION ),
+		];
+		\Newspack\Reader_Activation::newsletters_signup();
+		$_POST = [];
+	}
+
+	/**
+	 * A reader who unticks a pre-selected list and continues is not signed up by the
+	 * access check. A submission for somebody else's address, or one that did not
+	 * come from the form, records nothing.
+	 */
+	public function test_list_declined_in_the_modal_is_not_added() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$list_id         = $this->create_gated_list();
+		$declined_reader = $this->create_reader( true );
+		$other_reader    = $this->create_reader( true );
+		$declined_email  = get_userdata( $declined_reader )->user_email;
+		$other_email     = get_userdata( $other_reader )->user_email;
+		wp_set_current_user( $declined_reader );
+
+		$this->submit_modal_without( $list_id, $other_email );
+		$this->submit_modal_without( $list_id, $declined_email, 'forged' );
+		$this->assertFalse( Premium_Newsletters::is_auto_signup_spent( $list_id, $declined_reader ) );
+
+		$this->submit_modal_without( $list_id, $declined_email );
+		$this->run_access_check( $declined_reader );
+		$this->run_access_check( $other_reader );
+
+		$this->assertEmpty( $this->get_lists_added_for( $declined_email ) );
+		$this->assertSame( [ 'newspack-' . $list_id ], $this->get_lists_added_for( $other_email ) );
+	}
+
+	/**
+	 * The access check can run while the modal is open. Declining a list it has
+	 * just added takes the reader off it.
+	 */
+	public function test_declining_a_list_the_check_just_added_removes_it() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$list_id   = $this->create_gated_list();
+		$reader_id = $this->create_reader( true );
+		$email     = get_userdata( $reader_id )->user_email;
+		wp_set_current_user( $reader_id );
+		$this->run_access_check( $reader_id );
+		\Newspack_Newsletters_Subscription::$contact_lists[ $email ] = [ 'newspack-' . $list_id ];
+		\Newspack_Newsletters_Contacts::reset_calls();
+
+		$this->submit_modal_without( $list_id, $email );
+
+		$this->assertSame( [ 'newspack-' . $list_id ], $this->get_list_calls_for( $email )[0]['lists_to_remove'] );
+	}
+
+	/**
+	 * Declining a list before the seed reaches the reader seeds them first, so a
+	 * premium list they left earlier stays off too.
+	 */
+	public function test_declining_a_list_seeds_the_reader_first() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$left_list_id     = $this->create_gated_list();
+		$declined_list_id = $this->create_gated_list();
+		$reader_id        = $this->create_reader( true );
+		$this->reset_gate_lookups();
+		$this->reset_seed();
+		wp_set_current_user( $reader_id );
+
+		$this->submit_modal_without( $declined_list_id, get_userdata( $reader_id )->user_email );
+
+		$this->assertEqualSets( [ $left_list_id, $declined_list_id ], get_user_meta( $reader_id, Premium_Newsletters::AUTO_ADDED_LISTS_META_KEY, true ) );
+	}
+
+	/**
+	 * However few lists the modal shows by default, "See all" hides no ticked premium
+	 * list, and no list the publisher's initial size would have shown.
+	 */
+	public function test_modal_never_hides_a_ticked_premium_list() {
+		$auto      = [
+			'premium'     => true,
+			'checked'     => true,
+			'preselected' => true,
+		];
+		$publisher = [
+			'premium' => true,
+			'checked' => true,
+		];
+		$free      = [ 'checked' => true ];
+		// A site's own callback can untick a list after it was pre-selected.
+		$unticked = [ 'checked' => false ] + $auto;
+
+		$html = $this->render_modal_form( [ $auto, $unticked, $free, [], [] ] );
+		$this->assertSame( 2, substr_count( $html, ' inert' ), 'The lists moved to the front do not push the free one out of sight.' );
+		$this->assertSame( 1, substr_count( $html, 'name="preselected_lists[]"' ), 'A list shown unticked cannot be declined.' );
+
+		$html = $this->render_modal_form( [ $auto, $free, [], $publisher, [ 'premium' => true ] ] );
+		$this->assertSame( 1, substr_count( $html, ' inert' ), 'The list the publisher ticked is in sight.' );
+		$this->assertSame( 3, substr_count( $html, '>Subscriber-only</span>' ) );
+	}
+
+	/**
+	 * Render the modal's form with an initial size of one list.
+	 *
+	 * The form is private, and the public modal reads its lists from Newspack Newsletters,
+	 * which these tests mock without a list configuration.
+	 *
+	 * @param array[] $lists List settings. IDs and titles are filled in.
+	 *
+	 * @return string
+	 */
+	private function render_modal_form( array $lists ): string {
+		foreach ( $lists as $index => $list ) {
+			$lists[ $index ] = $list + [
+				'id'    => 'list-' . $index,
+				'title' => 'List ' . $index,
+			];
+		}
+		$render_form = new \ReflectionMethod( \Newspack\Reader_Activation::class, 'render_newsletters_signup_form' );
+		$render_form->setAccessible( true );
+		ob_start();
+		$render_form->invoke( null, 'reader@example.com', $lists, 1 );
+		return ob_get_clean();
+	}
 }
