@@ -24,9 +24,7 @@
 
 	<!-- wp:newspack/byline /-->
 
-<!-- wp:post-date {"format":"F j, Y"} /-->
-
-<!-- wp:post-date {"metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"modified"}}}},"className":"wp-block-post-date__modified-date","format":"F j, Y"} /--></div>
+<!-- wp:post-date {"format":"F j, Y","newspackUpdatedDate":"same-line"} /--></div>
 <!-- /wp:group --></div>
 <!-- /wp:group -->
 

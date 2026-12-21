@@ -16,9 +16,7 @@
 
 	<!-- wp:newspack/byline {"fontSize":"x-small"} /-->
 
-<!-- wp:post-date {"fontSize":"x-small"} /-->
-
-<!-- wp:post-date {"metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"modified"}}}},"className":"wp-block-post-date__modified-date","fontSize":"x-small"} /-->
+<!-- wp:post-date {"fontSize":"x-small","newspackUpdatedDate":"same-line"} /-->
 
 </div>
 <!-- /wp:group -->
