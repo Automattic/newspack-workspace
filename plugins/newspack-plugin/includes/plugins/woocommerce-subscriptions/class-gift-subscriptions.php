@@ -1,7 +1,8 @@
 <?php
 /**
- * Gift subscriptions: one billing period of a plan, paid once by the giver,
- * that starts when the recipient opens it and never renews.
+ * Gift subscriptions: a plan for one billing period, or the gift length the
+ * publisher sets on it, paid once by the giver, that starts when the recipient
+ * opens it and never renews.
  *
  * Built on the gifting that WooCommerce Subscriptions bundles, which records
  * the recipient on the subscription. A gift stays `pending`, with its parent
@@ -20,8 +21,7 @@ defined( 'ABSPATH' ) || exit;
  * Gift subscriptions.
  */
 final class Gift_Subscriptions {
-	const ENABLE_OPTION         = 'woocommerce_subscriptions_gifting_enable_gifting';
-	const DEFAULT_OPTION        = 'woocommerce_subscriptions_gifting_default_option';
+	const ENABLE_OPTION         = 'newspack_gift_subscriptions_enabled';
 	const META_GIFT             = '_newspack_gift';
 	const META_RECIPIENT_NAME   = '_newspack_gift_recipient_name';
 	const META_RECIPIENT_FIRST  = '_newspack_gift_recipient_first_name';
@@ -50,7 +50,7 @@ final class Gift_Subscriptions {
 	const EMAIL_OPENED          = 'gift-subscription-opened';
 	const EMAIL_ENDING          = 'gift-subscription-ending';
 	const ENDING_ACTION         = 'newspack_gift_subscription_ending';
-	const ENDING_ACTION_GROUP   = 'newspack';
+	const ACTION_GROUP          = 'newspack';
 	const ENDING_EMAIL_DAYS     = 7;
 	const ENDING_RETRY_DELAY    = 6 * HOUR_IN_SECONDS;
 	const META_ENDING_SENT      = '_newspack_gift_ending_sent';
@@ -67,9 +67,70 @@ final class Gift_Subscriptions {
 	const SETTING               = 'gift_subscriptions';
 	const DESCRIPTION_SETTING   = 'gift_subscriptions_description';
 	const DESCRIPTION_OPTION    = 'newspack_reader_activation_gift_subscriptions_description';
+	const OFFER_SETTING         = 'gift_subscriptions_offer_coupon';
+	const OFFER_OPTION          = 'newspack_reader_activation_gift_subscriptions_offer_coupon';
+	const OFFER_PARAGRAPH_CLASS = 'newspack-gift-offer';
+	const OFFER_COUPON_LIMIT    = 200;
+	const OFFER_PERCENT_TYPES   = [ 'percent', 'recurring_percent' ];
+	const OFFER_FIXED_TYPES     = [ 'fixed_cart', 'fixed_product', 'recurring_fee' ];
+	const OFFER_RECURRING_TYPES = [ 'recurring_percent', 'recurring_fee' ];
+	const OFFER_PAYMENTS_META   = '_wcs_number_payments';
 	const OFFER_DAYS            = 14;
 	const EXTENSION_ERASER      = 'woocommerce-gifted-subscriptions-data';
 	const CUSTOMER_ERASER       = 'woocommerce-subscriptions-data';
+	const META_TERMS            = '_newspack_gift_terms';
+	const PRODUCT_PRICE         = '_newspack_gift_price';
+	const PRODUCT_LENGTH        = '_newspack_gift_length';
+	const PRODUCT_LENGTH_PERIOD = '_newspack_gift_length_period';
+	const PRODUCT_EMAIL_MESSAGE = '_newspack_gift_email_message';
+	const PRODUCT_GIFT_ONLY     = '_newspack_gift_only';
+	const PRODUCT_KEPT_VISIBILITY = '_newspack_gift_only_kept_visibility';
+	const LENGTH_MAX            = 24;
+	const EMAIL_MESSAGE_MAX     = 1000;
+	const LENGTH_PERIODS        = [ 'day', 'week', 'month', 'year' ];
+	const FIELD_DELIVERY        = 'newspack_gift_delivery';
+	const FIELD_SEND_DATE       = 'newspack_gift_send_date';
+	const META_DELIVERY         = '_newspack_gift_delivery';
+	const META_SEND_AT          = '_newspack_gift_send_at';
+	const DELIVERY_EMAIL        = 'email';
+	const DELIVERY_SCHEDULED    = 'scheduled';
+	const DELIVERY_SELF         = 'self';
+	const DELIVERY_CHOICES      = [
+		'now'  => self::DELIVERY_EMAIL,
+		'date' => self::DELIVERY_SCHEDULED,
+		'self' => self::DELIVERY_SELF,
+	];
+	const SEND_TIME             = '08:00';
+	const SHIPPING_FIELDS       = [ 'first_name', 'last_name', 'company', 'address_1', 'address_2', 'city', 'state', 'postcode', 'country', 'phone' ];
+	const META_DELIVERED        = '_newspack_gift_delivered';
+	const META_LINK_KEY         = '_newspack_gift_link_key';
+
+	/**
+	 * The delivery address the giver typed, kept until the recipient starts the gift.
+	 */
+	const META_SHIPPING         = '_newspack_gift_shipping';
+	const USER_META_UNANNOUNCED = '_newspack_gift_registration_pending';
+	const EMAIL_REMINDER        = 'gift-subscription-reminder';
+	const SEND_ACTION           = 'newspack_gift_subscription_send';
+	const SEND_RETRY_DELAY      = HOUR_IN_SECONDS;
+	const SEND_RETRY_LIMIT      = 3;
+	const REMINDER_ACTION       = 'newspack_gift_subscription_reminder';
+	const REMINDER_DAYS         = [ 7, 30 ];
+	const KEY_LIMIT             = 3;
+	const MESSAGE_CLASS         = 'newspack-gift-message';
+	const META_CANCELLED        = '_newspack_gift_cancelled';
+	const META_CHANGED          = '_newspack_gift_changed';
+	const ORDER_META_REFUND     = '_newspack_gift_refund_needed';
+	const REFUND_QUERY_ARG      = 'newspack_gift_refund_needed';
+	const FIELD_NEW_EMAIL       = 'newspack_gift_new_email';
+	const GIVER_ACTIONS         = [ 'resend', 'send-now', 'change-recipient', 'cancel' ];
+	const UNPAID_ACTION         = 'newspack_gift_subscription_unpaid_check';
+	const UNPAID_DAYS           = 7;
+	const META_UNPAID_CANCELLED = '_newspack_gift_unpaid_cancelled';
+	const GIVER_DAILY_LIMIT     = 5;
+	const FREE_DAILY_LIMIT      = 2;
+	const UNOPENED_LIMIT        = 3;
+	const IP_TRANSIENT_PREFIX   = 'newspack_gift_ip_';
 
 	/**
 	 * Whether the "Start gift" form is signing the recipient in on this request.
@@ -114,6 +175,21 @@ final class Gift_Subscriptions {
 	private static bool $placing_store_api_order = false;
 
 	/**
+	 * Gift length and period each product or variation stored before the request saving it.
+	 *
+	 * @var array<int, array{0: mixed, 1: mixed}>
+	 */
+	private static array $saved_gift_lengths = [];
+
+	/**
+	 * Transient that counts the gifts bought from the signed-out giver's IP address on this
+	 * request, once the gift limits have been checked for them.
+	 *
+	 * @var string
+	 */
+	private static string $guest_ip_transient = '';
+
+	/**
 	 * Hooks.
 	 */
 	public static function init(): void {
@@ -122,10 +198,22 @@ final class Gift_Subscriptions {
 		\add_filter( 'newspack_reader_activation_setting', [ __CLASS__, 'filter_setting_value' ], 10, 2 );
 		\add_action( 'newspack_reader_activation_update_setting', [ __CLASS__, 'save_setting' ], 10, 2 );
 		\add_filter( 'sanitize_option_' . self::DESCRIPTION_OPTION, [ __CLASS__, 'sanitize_description' ] );
+		\add_filter( 'sanitize_option_' . self::OFFER_OPTION, [ __CLASS__, 'sanitize_offer_code' ] );
 		\add_filter( 'woocommerce_add_cart_item_data', [ __CLASS__, 'add_cart_item_data' ], 10, 3 );
-		\add_filter( 'woocommerce_add_cart_item', [ __CLASS__, 'drop_gift_trial' ] );
-		\add_filter( 'woocommerce_get_cart_item_from_session', [ __CLASS__, 'drop_gift_trial' ], 20 );
+		\add_filter( 'newspack_custom_product_options', [ __CLASS__, 'add_product_options' ] );
+		\add_filter( 'newspack_custom_product_pricing_options', [ __CLASS__, 'add_product_pricing_options' ] );
+		\add_action( 'woocommerce_process_product_meta', [ __CLASS__, 'remember_gift_length' ], 5 );
+		\add_action( 'woocommerce_process_product_meta', [ __CLASS__, 'require_gift_price' ], 30 );
+		\add_action( 'woocommerce_admin_process_variation_object', [ __CLASS__, 'remember_gift_length' ], 25 );
+		\add_action( 'woocommerce_save_product_variation', [ __CLASS__, 'require_gift_price' ], 30 );
+		\add_filter( 'woocommerce_add_cart_item', [ __CLASS__, 'apply_gift_terms' ] );
+		\add_filter( 'woocommerce_get_cart_item_from_session', [ __CLASS__, 'apply_gift_terms' ], 20 );
+		\add_filter( 'woocommerce_product_is_visible', [ __CLASS__, 'hide_gift_only_product' ], 10, 2 );
+		\add_action( 'woocommerce_after_product_object_save', [ __CLASS__, 'sync_gift_only_visibility' ] );
+		\add_action( 'woocommerce_product_set_visibility', [ __CLASS__, 'sync_gift_only_visibility' ] );
+		\add_filter( 'woocommerce_add_to_cart_validation', [ __CLASS__, 'refuse_gift_only_purchase' ], 10, 4 );
 		\add_action( 'woocommerce_check_cart_items', [ __CLASS__, 'check_cart_items' ] );
+		\add_filter( 'woocommerce_cart_needs_payment', [ __CLASS__, 'free_gift_needs_no_payment' ], 20, 2 );
 		\add_action( 'woocommerce_after_checkout_validation', [ __CLASS__, 'validate_checkout' ], 10, 2 );
 		\add_action( 'woocommerce_after_checkout_validation', [ __CLASS__, 'save_checkout_recipient' ], 100, 2 );
 		\add_action( 'woocommerce_add_to_cart', [ __CLASS__, 'clear_saved_recipient' ] );
@@ -137,9 +225,19 @@ final class Gift_Subscriptions {
 		\add_action( 'woocommerce_subscription_status_active', [ __CLASS__, 'start_unopened_gift' ] );
 		\add_action( 'woocommerce_order_status_processing', [ __CLASS__, 'prepare_paid_gifts' ], 7 );
 		\add_action( 'woocommerce_order_status_completed', [ __CLASS__, 'prepare_paid_gifts' ], 7 );
+		\add_action( 'woocommerce_order_status_processing', [ __CLASS__, 'restore_gift_shipping' ], 9 );
+		\add_action( 'woocommerce_order_status_completed', [ __CLASS__, 'restore_gift_shipping' ], 9 );
+		\add_filter( 'woocommerce_ship_to_different_address_checked', [ __CLASS__, 'ship_gift_to_recipient' ], 110 );
+		\add_action( 'woocommerce_checkout_process', [ __CLASS__, 'post_gift_shipping' ], 1 );
+		\add_filter( 'woocommerce_checkout_get_value', [ __CLASS__, 'blank_gift_shipping_field' ], 10, 2 );
+		\add_action( 'woocommerce_checkout_update_customer', [ __CLASS__, 'keep_giver_shipping' ] );
+		\add_action( 'woocommerce_store_api_checkout_update_order_from_request', [ __CLASS__, 'apply_saved_shipping' ], 20 );
 		\add_action( 'woocommerce_order_status_processing', [ __CLASS__, 'send_paid_gift_emails' ], 20 );
 		\add_action( 'woocommerce_order_status_completed', [ __CLASS__, 'send_paid_gift_emails' ], 20 );
 		\add_filter( 'wcsg_is_giftable_product', [ __CLASS__, 'filter_giftable_product' ], 20, 2 );
+		\add_filter( 'wcsg_enable_gifting', [ __CLASS__, 'force_extension_on' ], 20 );
+		\add_filter( 'wcsg_is_enabled_for_all_products', [ __CLASS__, 'force_extension_on' ], 20 );
+		\add_filter( 'woocommerce_subscription_settings', [ __CLASS__, 'explain_extension_setting' ], 20 );
 		\add_filter( 'wcs_view_subscription_actions', [ __CLASS__, 'remove_actions' ], 20, 2 );
 		\add_filter( 'woocommerce_subscriptions_can_item_be_switched', [ __CLASS__, 'deny_for_gift' ], 20, 3 );
 		\add_filter( 'wcs_can_user_resubscribe_to_subscription', [ __CLASS__, 'deny_for_gift' ], 20, 2 );
@@ -156,11 +254,23 @@ final class Gift_Subscriptions {
 		\add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'note_store_api_order_request' ], 5, 3 );
 		\add_filter( 'rest_request_after_callbacks', [ __CLASS__, 'forget_store_api_order_request' ] );
 		\add_action( self::ENDING_ACTION, [ __CLASS__, 'send_ending_email' ], 10, 2 );
+		\add_action( self::SEND_ACTION, [ __CLASS__, 'send_scheduled_gift' ], 10, 2 );
+		\add_action( self::REMINDER_ACTION, [ __CLASS__, 'send_reminder' ], 10, 2 );
+		\add_action( self::UNPAID_ACTION, [ __CLASS__, 'cancel_unpaid_gift' ] );
+		\add_filter( 'woocommerce_cancel_unpaid_order', [ __CLASS__, 'keep_unpaid_gift_order' ], 10, 2 );
+		\add_action( 'woocommerce_subscription_status_updated', [ __CLASS__, 'stop_delivery_of_unwaiting_gift' ] );
+		\add_action( 'woocommerce_order_status_refunded', [ __CLASS__, 'stop_delivery_of_order_gifts' ] );
+		\add_action( 'woocommerce_order_status_cancelled', [ __CLASS__, 'stop_delivery_of_order_gifts' ] );
+		\add_action( 'woocommerce_order_status_failed', [ __CLASS__, 'stop_delivery_of_order_gifts' ] );
 		\add_action( 'woocommerce_subscription_date_updated', [ __CLASS__, 'reschedule_ending_email' ], 10, 2 );
 		\add_filter( 'woocommerce_email_enabled_customer_notification_subscription_expiry', [ __CLASS__, 'hold_back_expiry_reminder' ], 20, 2 );
 		\add_filter( 'newspack_action_scheduler_hook_labels', [ __CLASS__, 'register_hook_labels' ] );
 		\add_filter( 'newspack_my_account_invoice_item_lines', [ __CLASS__, 'filter_invoice_item_lines' ], 10, 3 );
 		\add_filter( 'newspack_my_account_sign_in_return_query_args', [ __CLASS__, 'allow_sign_in_return_args' ] );
+		\add_action( 'admin_notices', [ __CLASS__, 'render_refund_notice' ] );
+		\add_filter( 'woocommerce_order_list_table_prepare_items_query_args', [ __CLASS__, 'filter_refund_needed_orders' ] );
+		\add_action( 'pre_get_posts', [ __CLASS__, 'filter_refund_needed_order_posts' ] );
+		\add_action( 'woocommerce_order_refunded', [ __CLASS__, 'clear_refund_needed' ] );
 		\add_action( 'wp_login', [ __CLASS__, 'note_other_sign_in' ], 10, 2 );
 		\add_action( 'woocommerce_privacy_before_remove_subscription_personal_data', [ __CLASS__, 'remove_personal_data' ] );
 		\add_filter( 'wp_privacy_personal_data_erasers', [ __CLASS__, 'register_recipient_eraser' ] );
@@ -176,7 +286,10 @@ final class Gift_Subscriptions {
 	 * @return array
 	 */
 	public static function register_hook_labels( $labels ) {
-		$labels[ self::ENDING_ACTION ] = __( 'Gift Ending Reminder', 'newspack-plugin' );
+		$labels[ self::ENDING_ACTION ]   = __( 'Gift Ending Reminder', 'newspack-plugin' );
+		$labels[ self::SEND_ACTION ]     = __( 'Scheduled Gift Email', 'newspack-plugin' );
+		$labels[ self::REMINDER_ACTION ] = __( 'Unopened Gift Reminder', 'newspack-plugin' );
+		$labels[ self::UNPAID_ACTION ]   = __( 'Unpaid Gift Cancellation', 'newspack-plugin' );
 		return $labels;
 	}
 
@@ -192,8 +305,8 @@ final class Gift_Subscriptions {
 			return 0;
 		}
 		$args = [ (int) $subscription->get_id() ];
-		\as_unschedule_all_actions( self::ENDING_ACTION, $args, self::ENDING_ACTION_GROUP );
-		\as_unschedule_all_actions( self::ENDING_ACTION, array_merge( $args, [ true ] ), self::ENDING_ACTION_GROUP );
+		\as_unschedule_all_actions( self::ENDING_ACTION, $args, self::ACTION_GROUP );
+		\as_unschedule_all_actions( self::ENDING_ACTION, array_merge( $args, [ true ] ), self::ACTION_GROUP );
 		$end = (int) $subscription->get_time( 'end' );
 		if ( ! self::is_gift( $subscription ) || ! $end ) {
 			return 0;
@@ -202,7 +315,7 @@ final class Gift_Subscriptions {
 		if ( $send_time <= time() ) {
 			return 0;
 		}
-		\as_schedule_single_action( $send_time, self::ENDING_ACTION, $args, self::ENDING_ACTION_GROUP );
+		\as_schedule_single_action( $send_time, self::ENDING_ACTION, $args, self::ACTION_GROUP );
 		return $send_time;
 	}
 
@@ -247,8 +360,9 @@ final class Gift_Subscriptions {
 
 		$subscription->update_meta_data( self::META_ENDING_SENT, $end );
 		$subscription->save();
-		$giver = self::get_giver_name( $subscription );
-		$sent  = self::send_email(
+		$giver  = self::get_giver_name( $subscription );
+		$coupon = self::get_offer_coupon( $product, $recipient_id );
+		$sent   = self::send_email(
 			self::EMAIL_ENDING,
 			$email,
 			[
@@ -258,6 +372,8 @@ final class Gift_Subscriptions {
 				'*END_DATE*'         => My_Account_Donations::format_timestamp( $end ),
 				'*SUBSCRIBE_URL*'    => \add_query_arg( My_Account_Gift_Subscriptions::SUBSCRIBE_QUERY_ARG, 1, $subscription->get_view_order_url() ),
 				'*GROUP_LABEL*'      => Group_Subscription::get_label_lower( 'singular' ),
+				/* translators: %s: discount, such as "20% off your first payment". */
+				'*GIFT_OFFER*'       => $coupon ? sprintf( __( 'Subscribe before it ends and you’ll get %s.', 'newspack-plugin' ), self::get_offer_label( $coupon ) ) : '',
 			],
 			Group_Subscription::is_group( $subscription )
 		);
@@ -265,7 +381,7 @@ final class Gift_Subscriptions {
 			$subscription->delete_meta_data( self::META_ENDING_SENT );
 			$subscription->save();
 			if ( ! $is_retry && function_exists( 'as_schedule_single_action' ) ) {
-				\as_schedule_single_action( time() + self::ENDING_RETRY_DELAY, self::ENDING_ACTION, [ (int) $subscription->get_id(), true ], self::ENDING_ACTION_GROUP );
+				\as_schedule_single_action( time() + self::ENDING_RETRY_DELAY, self::ENDING_ACTION, [ (int) $subscription->get_id(), true ], self::ACTION_GROUP );
 			}
 			return false;
 		}
@@ -305,6 +421,7 @@ final class Gift_Subscriptions {
 		if ( function_exists( 'wcs_get_users_subscriptions' ) ) {
 			foreach ( \wcs_get_users_subscriptions( (int) $user_id ) as $subscription ) {
 				if ( self::is_giver( $subscription, (int) $user_id ) ) {
+					$subscription->delete_meta_data( self::META_SHIPPING );
 					$subscription->update_meta_data( self::META_BUYER_DELETED, time() );
 					$subscription->save();
 				}
@@ -362,23 +479,56 @@ final class Gift_Subscriptions {
 	 * @return bool
 	 */
 	public static function is_available(): bool {
-		$available = WooCommerce_Subscriptions::is_active()
-			&& WooCommerce_Subscriptions_Gifting::is_active()
-			&& version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '>=' )
-			&& Content_Gate::is_gating_active()
-			&& ! Memberships::is_active();
+		return '' === self::get_unavailable_reason();
+	}
+
+	/**
+	 * Why gift subscriptions can't be offered on this site, for the publisher: the
+	 * first requirement the site doesn't meet, or empty when it meets them all.
+	 *
+	 * @return string
+	 */
+	public static function get_unavailable_reason(): string {
+		$reason = self::get_unmet_requirement();
 
 		/**
 		 * Filters whether gift subscriptions can be offered on this site.
 		 *
 		 * @param bool $available Whether the site meets the requirements.
 		 */
-		return (bool) \apply_filters( 'newspack_gift_subscriptions_available', $available );
+		if ( \apply_filters( 'newspack_gift_subscriptions_available', '' === $reason ) ) {
+			return '';
+		}
+		return '' !== $reason ? $reason : __( 'Gifts aren’t available on this site.', 'newspack-plugin' );
 	}
 
 	/**
-	 * Whether the publisher turned gifting on. Reads the WooCommerce
-	 * Subscriptions switch, so a site that already gifts keeps doing so.
+	 * The first requirement for gift subscriptions the site doesn't meet, or empty.
+	 *
+	 * @return string
+	 */
+	private static function get_unmet_requirement(): string {
+		if ( ! WooCommerce_Subscriptions::is_active() || ! WooCommerce_Subscriptions_Gifting::is_active() ) {
+			return __( 'Install and activate WooCommerce Subscriptions to offer gifts.', 'newspack-plugin' );
+		}
+		if ( version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '<' ) ) {
+			return __( 'Gifts need Newspack’s My Account pages, and this site uses WooCommerce’s own.', 'newspack-plugin' );
+		}
+		if ( ! Reader_Activation::is_enabled() ) {
+			return __( 'Turn on Audience Management to offer gifts.', 'newspack-plugin' );
+		}
+		if ( ! Content_Gate::is_gating_active() ) {
+			return __( 'Gifts need Access Control, which isn’t on for this site.', 'newspack-plugin' );
+		}
+		if ( Memberships::is_active() ) {
+			return __( 'Gifts aren’t available while WooCommerce Memberships is active.', 'newspack-plugin' );
+		}
+		return '';
+	}
+
+	/**
+	 * Whether the publisher turned gift subscriptions on, in our own setting. The
+	 * gifting extension's own switch is left as the publisher set it.
 	 *
 	 * @return bool
 	 */
@@ -387,18 +537,42 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Turn gifting on or off.
+	 * Turn gift subscriptions on or off.
 	 *
-	 * Turning it on also makes every product giftable by default, since the
-	 * plans readers pick from are the site's subscription products.
-	 *
-	 * @param bool $enabled Whether gifting is on.
+	 * @param bool $enabled Whether gifts are on.
 	 */
 	public static function update_setting( bool $enabled ): void {
-		if ( $enabled && ! self::get_setting() ) {
-			\update_option( self::DEFAULT_OPTION, 'enabled' );
-		}
 		\update_option( self::ENABLE_OPTION, $enabled ? 'yes' : 'no' );
+	}
+
+	/**
+	 * While gifts are on, keep the gifting extension running, whatever its own switch
+	 * says, since our gifts record their recipient through it, and have every plan that
+	 * follows its default count as giftable. With gifts off, the extension decides.
+	 *
+	 * @param bool $enabled What the extension's own setting says.
+	 * @return bool
+	 */
+	public static function force_extension_on( $enabled ) {
+		return self::is_enabled() ? true : $enabled;
+	}
+
+	/**
+	 * While gifts are on, say on the gifting extension's own switch that it has no effect.
+	 *
+	 * @param array $settings WooCommerce Subscriptions settings.
+	 * @return array
+	 */
+	public static function explain_extension_setting( $settings ) {
+		if ( ! is_array( $settings ) || ! self::is_enabled() ) {
+			return $settings;
+		}
+		foreach ( $settings as $index => $setting ) {
+			if ( is_array( $setting ) && 'woocommerce_subscriptions_gifting_enable_gifting' === ( $setting['id'] ?? '' ) ) {
+				$settings[ $index ]['desc_tip'] = __( 'Newspack gift subscriptions are on, so this setting is ignored. To use it, turn them off in Audience > My Account.', 'newspack-plugin' );
+			}
+		}
+		return $settings;
 	}
 
 	/**
@@ -409,11 +583,184 @@ final class Gift_Subscriptions {
 	 * @return array
 	 */
 	public static function add_setting_config( $config ) {
-		if ( self::is_available() ) {
-			$config[ self::SETTING ]             = false;
-			$config[ self::DESCRIPTION_SETTING ] = '';
-		}
+		$config[ self::SETTING ]             = false;
+		$config[ self::DESCRIPTION_SETTING ] = '';
+		$config[ self::OFFER_SETTING ]       = '';
 		return $config;
+	}
+
+	/**
+	 * Keep the offer setting to a coupon code.
+	 *
+	 * @param mixed $value Value to save.
+	 * @return string
+	 */
+	public static function sanitize_offer_code( $value ): string {
+		if ( ! is_string( $value ) ) {
+			return '';
+		}
+		$code = \sanitize_text_field( $value );
+		return function_exists( 'wc_format_coupon_code' ) ? \wc_format_coupon_code( $code ) : trim( $code );
+	}
+
+	/**
+	 * The coupons a publisher can offer gift recipients: published coupons that take money
+	 * off a plan's price, as options for the settings screen.
+	 *
+	 * @return array<int, array{value: string, label: string}>
+	 */
+	public static function get_offer_coupon_options(): array {
+		if ( ! class_exists( 'WC_Coupon' ) ) {
+			return [];
+		}
+		$posts   = \get_posts(
+			[
+				'post_type'      => 'shop_coupon',
+				'post_status'    => 'publish',
+				'posts_per_page' => self::OFFER_COUPON_LIMIT,
+				'orderby'        => 'title',
+				'order'          => 'ASC',
+			]
+		);
+		$options = [];
+		foreach ( $posts as $post ) {
+			$coupon = new \WC_Coupon( $post->ID );
+			$label  = self::get_offer_label( $coupon );
+			if ( '' === $label ) {
+				continue;
+			}
+			$options[] = [
+				'value' => $coupon->get_code(),
+				/* translators: 1: coupon code, 2: its discount, such as "20% off". */
+				'label' => sprintf( __( '%1$s (%2$s)', 'newspack-plugin' ), $coupon->get_code(), $label ),
+			];
+		}
+		return $options;
+	}
+
+	/**
+	 * The coupon offered to a gift's recipient when they subscribe to a plan: the one the
+	 * publisher chose, while it can still be used on the plan, and by the reader when given.
+	 *
+	 * @param \WC_Product $product Plan.
+	 * @param int         $user_id Reader, or 0 to skip their own limits.
+	 * @return \WC_Coupon|null
+	 */
+	public static function get_offer_coupon( \WC_Product $product, int $user_id = 0 ): ?\WC_Coupon {
+		$code = self::sanitize_offer_code( \get_option( self::OFFER_OPTION, '' ) );
+		if ( '' === $code || ! class_exists( 'WC_Coupon' ) ) {
+			return null;
+		}
+		try {
+			$coupon = new \WC_Coupon( $code );
+		} catch ( \Exception $e ) {
+			return null;
+		}
+		if ( ! $coupon->get_id() || 'publish' !== $coupon->get_status() || '' === self::get_offer_label( $coupon ) ) {
+			return null;
+		}
+		$expires = $coupon->get_date_expires();
+		if ( $expires && $expires->getTimestamp() <= time() ) {
+			return null;
+		}
+		if ( $coupon->get_usage_limit() && $coupon->get_usage_count() >= $coupon->get_usage_limit() ) {
+			return null;
+		}
+		$ids     = array_filter( [ (int) $product->get_id(), (int) $product->get_parent_id() ] );
+		$allowed = array_map( 'intval', (array) $coupon->get_product_ids() );
+		if ( ( $allowed && ! array_intersect( $ids, $allowed ) ) || array_intersect( $ids, array_map( 'intval', (array) $coupon->get_excluded_product_ids() ) ) ) {
+			return null;
+		}
+		$categories = function_exists( 'wc_get_product_cat_ids' ) ? array_map( 'intval', \wc_get_product_cat_ids( $product->get_parent_id() ? $product->get_parent_id() : $product->get_id() ) ) : [];
+		$included   = array_map( 'intval', (array) $coupon->get_product_categories() );
+		if ( ( $included && ! array_intersect( $categories, $included ) ) || array_intersect( $categories, array_map( 'intval', (array) $coupon->get_excluded_product_categories() ) ) ) {
+			return null;
+		}
+		$user = $user_id ? \get_userdata( $user_id ) : null;
+		if ( $user ) {
+			$per_user = (int) $coupon->get_usage_limit_per_user();
+			if ( $per_user && count( array_keys( array_map( 'strval', (array) $coupon->get_used_by() ), (string) $user_id, true ) ) >= $per_user ) {
+				return null;
+			}
+			$restrictions = array_filter( (array) $coupon->get_email_restrictions() );
+			if ( $restrictions && ! self::email_matches( (string) $user->user_email, $restrictions ) ) {
+				return null;
+			}
+		}
+		return $coupon;
+	}
+
+	/**
+	 * Whether an email address matches one of a coupon's allowed addresses, which can hold
+	 * a `*` wildcard.
+	 *
+	 * @param string   $email   Address.
+	 * @param string[] $allowed Allowed addresses.
+	 * @return bool
+	 */
+	private static function email_matches( string $email, array $allowed ): bool {
+		$email = strtolower( $email );
+		foreach ( $allowed as $pattern ) {
+			$regex = '/^' . str_replace( '\\*', '.*', preg_quote( strtolower( trim( (string) $pattern ) ), '/' ) ) . '$/';
+			if ( preg_match( $regex, $email ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * What a coupon takes off, such as "20% off" or "$5 off your first payment", or an empty
+	 * string for a coupon that doesn't take money off a plan's price, such as one for a
+	 * sign-up fee.
+	 *
+	 * @param \WC_Coupon $coupon Coupon.
+	 * @return string Plain text.
+	 */
+	public static function get_offer_label( \WC_Coupon $coupon ): string {
+		$amount = (float) $coupon->get_amount();
+		if ( 0 >= $amount ) {
+			return '';
+		}
+		$type     = $coupon->get_discount_type();
+		$decimals = floor( $amount ) === $amount ? 0 : 2;
+		if ( in_array( $type, self::OFFER_PERCENT_TYPES, true ) ) {
+			/* translators: %s: percentage taken off, such as "20". */
+			$discount = sprintf( __( '%s%%', 'newspack-plugin' ), \number_format_i18n( $amount, $decimals ) );
+		} elseif ( in_array( $type, self::OFFER_FIXED_TYPES, true ) ) {
+			$discount = html_entity_decode( \wp_strip_all_tags( \wc_price( $amount, [ 'decimals' => $decimals ] ) ), ENT_QUOTES, 'UTF-8' );
+		} else {
+			return '';
+		}
+		$payments = self::get_offer_payments( $coupon );
+		if ( 0 === $payments ) {
+			/* translators: %s: amount taken off every payment, such as "20%" or "$5". */
+			return sprintf( __( '%s off', 'newspack-plugin' ), $discount );
+		}
+		if ( 1 === $payments ) {
+			/* translators: %s: amount taken off, such as "20%" or "$5". */
+			return sprintf( __( '%s off your first payment', 'newspack-plugin' ), $discount );
+		}
+		return sprintf(
+			/* translators: 1: amount taken off each payment, such as "20%" or "$5", 2: number of payments. */
+			_n( '%1$s off your first %2$d payment', '%1$s off your first %2$d payments', $payments, 'newspack-plugin' ),
+			$discount,
+			$payments
+		);
+	}
+
+	/**
+	 * How many of a subscription's payments a coupon takes money off: a WooCommerce coupon
+	 * only the first, a recurring one each payment up to its limit, and 0 for every payment.
+	 *
+	 * @param \WC_Coupon $coupon Coupon.
+	 * @return int
+	 */
+	public static function get_offer_payments( \WC_Coupon $coupon ): int {
+		if ( ! in_array( $coupon->get_discount_type(), self::OFFER_RECURRING_TYPES, true ) ) {
+			return 1;
+		}
+		return max( 0, (int) $coupon->get_meta( self::OFFER_PAYMENTS_META ) );
 	}
 
 	/**
@@ -446,25 +793,25 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Read the setting from the WooCommerce Subscriptions switch it wraps.
+	 * Read the setting, which reads as off while the site can't offer gifts.
 	 *
 	 * @param mixed  $value Setting value.
 	 * @param string $name  Setting name.
 	 * @return mixed
 	 */
 	public static function filter_setting_value( $value, $name ) {
-		return self::SETTING === $name ? self::get_setting() : $value;
+		return self::SETTING === $name ? self::is_enabled() : $value;
 	}
 
 	/**
-	 * Write the setting to the WooCommerce Subscriptions switch it wraps.
+	 * Save the setting. It can't be turned on while the site can't offer gifts.
 	 *
 	 * @param string $key   Setting name.
 	 * @param mixed  $value Setting value.
 	 */
 	public static function save_setting( $key, $value ): void {
 		if ( self::SETTING === $key ) {
-			self::update_setting( (bool) $value );
+			self::update_setting( (bool) $value && self::is_available() );
 		}
 	}
 
@@ -491,7 +838,7 @@ final class Gift_Subscriptions {
 	 * Whether a product can be bought as a gift: a published subscription that
 	 * is not a donation, with no synced renewal date, subscription limit or
 	 * name-your-price amount, so one payment buys exactly one billing period at
-	 * a set price, and that the gifting extension lets readers give. A plan's
+	 * a set price, whose own gifting option doesn't turn gifting off. A plan's
 	 * free trial doesn't apply to a gift of it. A group plan qualifies only
 	 * when the product sets its number of seats, never unlimited or chosen by
 	 * the buyer as with per-seat pricing, and where its recipient can manage
@@ -532,9 +879,7 @@ final class Gift_Subscriptions {
 		if ( '' !== $gifting ) {
 			return 'enabled' === $gifting;
 		}
-		return method_exists( 'WCSG_Admin', 'is_gifting_enabled_for_all_products' )
-			? (bool) \WCSG_Admin::is_gifting_enabled_for_all_products()
-			: 'enabled' === \get_option( self::DEFAULT_OPTION, 'disabled' );
+		return self::is_enabled();
 	}
 
 	/**
@@ -570,19 +915,477 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Plans offered as gifts, grouped by billing frequency.
+	 * Plans offered as gifts, as the gift picker lays them out. When every gift lasts one
+	 * month or one year, the picker keeps its Monthly and Yearly tabs (`tabs`, grouped
+	 * under `month_1` and `year_1`); otherwise every plan is in one list (`list`), the
+	 * shortest gift first, then the cheapest. A plan hidden from the shop is offered only
+	 * when it's sold only as a gift.
 	 *
-	 * @return array<string, \WC_Product[]>
+	 * @return array{layout: string, groups: array<string, \WC_Product[]>}
 	 */
 	public static function get_plans(): array {
-		$plans = [];
-		foreach ( Subscriptions_Tiers::get_tiers_by_frequency() as $frequency => $products ) {
-			$products = array_values( array_filter( $products, [ __CLASS__, 'is_giftable_product' ] ) );
-			if ( $products ) {
-				$plans[ $frequency ] = $products;
+		$products = [];
+		foreach ( Subscriptions_Tiers::get_tiers_by_frequency( null, null, true ) as $tier_products ) {
+			foreach ( $tier_products as $product ) {
+				if ( self::is_giftable_product( $product ) && self::is_offered_in_gift_picker( $product ) ) {
+					$products[] = $product;
+				}
 			}
 		}
-		return $plans;
+		return self::group_plans( $products );
+	}
+
+	/**
+	 * Tiers a gift button's variation picker offers for a product, laid out like the gift
+	 * picker: by gift length rather than billing frequency, so a 3-month gift of a monthly
+	 * plan never sits under a Monthly tab. Plans sold only as a gift are kept.
+	 *
+	 * @param \WC_Product|null $product Variable or grouped product the button sells.
+	 * @return array<string, \WC_Product[]>
+	 */
+	public static function get_gift_form_tiers( $product ): array {
+		if ( ! $product instanceof \WC_Product ) {
+			return [];
+		}
+		$products = [];
+		foreach ( Subscriptions_Tiers::get_tiers_by_frequency( $product, null, true ) as $tier_products ) {
+			foreach ( $tier_products as $tier_product ) {
+				if ( self::is_giftable_product( $tier_product ) ) {
+					$products[] = $tier_product;
+				}
+			}
+		}
+		return self::group_plans( $products )['groups'];
+	}
+
+	/**
+	 * Lay out plans as a gift picker shows them. When every gift lasts one month or one
+	 * year, `tabs` grouped under `month_1` and `year_1`; otherwise `list`, one group with
+	 * the shortest gift first, then the cheapest.
+	 *
+	 * @param \WC_Product[] $products Plans.
+	 * @return array{layout: string, groups: array<string, \WC_Product[]>}
+	 */
+	private static function group_plans( array $products ): array {
+		$plans = [];
+		foreach ( $products as $product ) {
+			$terms   = self::get_gift_terms( $product );
+			$plans[] = [
+				'product' => $product,
+				'length'  => $terms['period'] . '_' . $terms['interval'],
+				'days'    => self::get_length_in_days( $terms['period'], $terms['interval'] ),
+				'price'   => (float) ( $terms['price'] ?? $product->get_price() ),
+			];
+		}
+		usort( $plans, fn( $a, $b ) => [ $a['days'], $a['price'] ] <=> [ $b['days'], $b['price'] ] );
+		$tabbed = ! array_diff( array_column( $plans, 'length' ), [ 'month_1', 'year_1' ] );
+		$groups = [];
+		foreach ( $plans as $plan ) {
+			$groups[ $tabbed ? $plan['length'] : 'all' ][] = $plan['product'];
+		}
+		return [
+			'layout' => $tabbed ? 'tabs' : 'list',
+			'groups' => $groups,
+		];
+	}
+
+	/**
+	 * Whether the gift picker offers a plan: one the shop shows, or one sold only as a gift.
+	 * A variation follows its plan.
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 * @return bool
+	 */
+	private static function is_offered_in_gift_picker( \WC_Product $product ): bool {
+		if ( self::is_gift_only( $product ) ) {
+			return true;
+		}
+		$parent = $product->get_parent_id() ? \wc_get_product( $product->get_parent_id() ) : $product;
+		return $parent instanceof \WC_Product && in_array( $parent->get_catalog_visibility( 'edit' ), [ 'visible', 'catalog' ], true );
+	}
+
+	/**
+	 * Roughly how many days a length lasts, to put gifts in order.
+	 *
+	 * @param string $period   Period.
+	 * @param int    $interval Number of periods.
+	 * @return int
+	 */
+	private static function get_length_in_days( string $period, int $interval ): int {
+		$days = [
+			'day'   => 1,
+			'week'  => 7,
+			'month' => 30,
+			'year'  => 365,
+		];
+		return ( $days[ $period ] ?? 30 ) * max( 1, $interval );
+	}
+
+	/**
+	 * Price line of a plan bought as a gift, such as "3 months for $45.00": the gift price
+	 * and length the publisher set, or else the plan's price and one billing period.
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 * @return string Escaped.
+	 */
+	public static function get_gift_price_label( \WC_Product $product ): string {
+		$terms = self::get_gift_terms( $product );
+		$price = null === $terms['price'] ? \wc_get_price_to_display( $product ) : \wc_get_price_to_display( $product, [ 'price' => $terms['price'] ] );
+		/* translators: 1: how long the gift lasts, such as "1 month", 2: price. */
+		return wp_kses_post( sprintf( __( '%1$s for %2$s', 'newspack-plugin' ), esc_html( self::get_length_label( $terms['period'], $terms['interval'] ) ), \wc_price( $price ) ) );
+	}
+
+	/**
+	 * What a gift of a product sells for and how long it lasts, as plain text, when the
+	 * product or its plan sets a gift price or length. Null otherwise.
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 * @return string|null
+	 */
+	public static function get_gift_summary( \WC_Product $product ): ?string {
+		$parent     = $product->get_parent_id() ? \wc_get_product( $product->get_parent_id() ) : null;
+		$has_length = false;
+		foreach ( array_filter( [ $product, $parent ] ) as $candidate ) {
+			$has_length = $has_length || ( (int) $candidate->get_meta( self::PRODUCT_LENGTH ) > 0 && in_array( $candidate->get_meta( self::PRODUCT_LENGTH_PERIOD ), self::LENGTH_PERIODS, true ) );
+		}
+		if ( ! $has_length && null === self::get_gift_terms( $product )['price'] ) {
+			return null;
+		}
+		return html_entity_decode( wp_strip_all_tags( self::get_gift_price_label( $product ) ), ENT_QUOTES, get_bloginfo( 'charset' ) );
+	}
+
+	/**
+	 * The publisher's gift fields on a subscription product: Gift Only on the plan, and
+	 * on each plan or variation its gift price, length and email message.
+	 *
+	 * @param array $options Keyed array of custom product options.
+	 * @return array
+	 */
+	public static function add_product_options( $options ) {
+		if ( ! self::is_available() ) {
+			return $options;
+		}
+		$options['newspack_gift_only'] = [
+			'id'            => self::PRODUCT_GIFT_ONLY,
+			'wrapper_class' => 'show_if_subscription show_if_variable-subscription',
+			'label'         => __( 'Gift Only', 'newspack-plugin' ),
+			'description'   => __( 'Hides this plan from the shop and sells it only as a gift.', 'newspack-plugin' ),
+			'default'       => 'no',
+			'product_types' => [ 'subscription', 'variable-subscription' ],
+			'type'          => 'boolean',
+		];
+		return $options;
+	}
+
+	/**
+	 * The gift price, length and email message fields, beside a plan's own pricing.
+	 *
+	 * @param array $options Keyed array of custom product pricing options.
+	 * @return array
+	 */
+	public static function add_product_pricing_options( $options ) {
+		if ( ! self::is_available() ) {
+			return $options;
+		}
+		$common = [
+			'wrapper_class'           => 'show_if_subscription',
+			'variation_wrapper_class' => '',
+			'desc_tip'                => true,
+			'default'                 => '',
+			'product_types'           => [ 'subscription', 'subscription_variation' ],
+		];
+		$options['newspack_gift_price']         = [ 'desc_tip' => false ] + $common + [
+			'id'                => self::PRODUCT_PRICE,
+			'label'             => function_exists( 'get_woocommerce_currency_symbol' ) ? __( 'Gift Price', 'newspack-plugin' ) . ' (' . \get_woocommerce_currency_symbol() . ')' : __( 'Gift Price', 'newspack-plugin' ),
+			'description'       => __( 'Leave empty to charge the plan’s price. A gift price replaces any sign-up fee.', 'newspack-plugin' ),
+			'type'              => 'text',
+			'data_type'         => 'price',
+			'sanitize_callback' => [ __CLASS__, 'sanitize_gift_price' ],
+		];
+		$options['newspack_gift_length']        = [ 'desc_tip' => false ] + $common + [
+			'id'                => self::PRODUCT_LENGTH,
+			'label'             => __( 'Gift Length', 'newspack-plugin' ),
+			'description'       => __( 'Leave empty for one billing period. Any other length needs a Gift Price.', 'newspack-plugin' ),
+			'type'              => 'number',
+			'allow_empty'       => true,
+			'custom_attributes' => [
+				'step' => 1,
+				'min'  => 1,
+				'max'  => self::LENGTH_MAX,
+			],
+			'sanitize_callback' => [ __CLASS__, 'sanitize_gift_length' ],
+		];
+		$options['newspack_gift_length_period'] = $common + [
+			'id'      => self::PRODUCT_LENGTH_PERIOD,
+			'label'   => __( 'Gift Length Period', 'newspack-plugin' ),
+			'type'    => 'select',
+			'default' => 'month',
+			'options' => [
+				'day'   => __( 'Days', 'newspack-plugin' ),
+				'week'  => __( 'Weeks', 'newspack-plugin' ),
+				'month' => __( 'Months', 'newspack-plugin' ),
+				'year'  => __( 'Years', 'newspack-plugin' ),
+			],
+		];
+		$options['newspack_gift_email_message'] = $common + [
+			'id'                => self::PRODUCT_EMAIL_MESSAGE,
+			'label'             => __( 'Gift Email Message', 'newspack-plugin' ),
+			'description'       => __( 'Shown to the recipient in their gift email, such as what the plan includes. Leave empty to add nothing.', 'newspack-plugin' ),
+			'type'              => 'textarea',
+			'custom_attributes' => [ 'maxlength' => self::EMAIL_MESSAGE_MAX ],
+		];
+		return $options;
+	}
+
+	/**
+	 * A gift price as saved: a decimal above zero, or empty for the plan's own price. Only
+	 * a coupon makes a gift free.
+	 *
+	 * @param mixed $value Submitted value.
+	 * @return string
+	 */
+	public static function sanitize_gift_price( $value ): string {
+		$price = \wc_format_decimal( is_scalar( $value ) ? (string) $value : '' );
+		return is_numeric( $price ) && (float) $price > 0 ? (string) $price : '';
+	}
+
+	/**
+	 * A gift length as saved: from 1 to the most a gift can last, or empty for one
+	 * billing period.
+	 *
+	 * @param mixed $value Submitted value.
+	 * @return int|string
+	 */
+	public static function sanitize_gift_length( $value ) {
+		if ( '' === $value || null === $value || (int) $value <= 0 ) {
+			return '';
+		}
+		return min( self::LENGTH_MAX, (int) $value );
+	}
+
+	/**
+	 * Note the gift length a product or variation stores before its save request changes
+	 * it, so a length that can't be saved goes back to it.
+	 *
+	 * @param \WC_Product|int $product Product, variation or ID.
+	 */
+	public static function remember_gift_length( $product ): void {
+		$product = $product instanceof \WC_Product ? $product : \wc_get_product( $product );
+		if ( ! $product instanceof \WC_Product ) {
+			return;
+		}
+		self::$saved_gift_lengths[ $product->get_id() ] = [ $product->get_meta( self::PRODUCT_LENGTH ), $product->get_meta( self::PRODUCT_LENGTH_PERIOD ) ];
+	}
+
+	/**
+	 * Refuse a gift length other than one billing period of the plan when the plan has no
+	 * gift price, since the gift would sell at the price of one billing period. The length
+	 * goes back to what it was, or to one billing period when that needs a gift price too,
+	 * and the publisher is told why.
+	 *
+	 * @param int $product_id Product or variation ID, once every field of it is saved.
+	 */
+	public static function require_gift_price( $product_id ): void {
+		$product = \wc_get_product( $product_id );
+		if ( ! $product instanceof \WC_Product || ! self::needs_gift_price( $product ) ) {
+			return;
+		}
+		[ $length, $period ] = self::$saved_gift_lengths[ $product->get_id() ] ?? [ '', '' ];
+		if ( self::needs_gift_price( $product, $length, $period ) ) {
+			$length = '';
+		}
+		$product->update_meta_data( self::PRODUCT_LENGTH, $length );
+		$product->update_meta_data( self::PRODUCT_LENGTH_PERIOD, '' === $length ? ( $period ? $period : 'month' ) : $period );
+		$product->save();
+		if ( class_exists( 'WC_Admin_Meta_Boxes' ) ) {
+			\WC_Admin_Meta_Boxes::add_error(
+				sprintf(
+					/* translators: %s: product or variation name. */
+					__( 'Gift Length wasn’t saved for %s. Add a Gift Price to sell a gift that’s longer or shorter than one billing period.', 'newspack-plugin' ),
+					esc_html( $product->get_name() )
+				)
+			);
+		}
+	}
+
+	/**
+	 * Whether a product's own gift length, or the one given, is something other than one
+	 * billing period of its plan while it has no gift price.
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 * @param mixed       $length  Gift length, or null for the product's own.
+	 * @param mixed       $period  Gift length period, or null for the product's own.
+	 * @return bool
+	 */
+	private static function needs_gift_price( \WC_Product $product, $length = null, $period = null ): bool {
+		if ( ! class_exists( 'WC_Subscriptions_Product' ) || null !== self::get_gift_terms( $product )['price'] ) {
+			return false;
+		}
+		$length = (int) ( $length ?? $product->get_meta( self::PRODUCT_LENGTH ) );
+		$period = (string) ( $period ?? $product->get_meta( self::PRODUCT_LENGTH_PERIOD ) );
+		if ( $length <= 0 || ! in_array( $period, self::LENGTH_PERIODS, true ) ) {
+			return false;
+		}
+		$plan_period   = (string) \WC_Subscriptions_Product::get_period( $product );
+		$plan_interval = max( 1, (int) \WC_Subscriptions_Product::get_interval( $product ) );
+		return self::get_length_in_months( $period, $length ) !== self::get_length_in_months( $plan_period, $plan_interval )
+			|| ( null === self::get_length_in_months( $period, $length ) && [ $period, $length ] !== [ $plan_period, $plan_interval ] );
+	}
+
+	/**
+	 * A length in months, so 12 months and 1 year compare equal, or null for days and weeks.
+	 *
+	 * @param string $period   Period.
+	 * @param int    $interval Number of periods.
+	 * @return int|null
+	 */
+	private static function get_length_in_months( string $period, int $interval ): ?int {
+		if ( 'year' === $period ) {
+			return 12 * $interval;
+		}
+		return 'month' === $period ? $interval : null;
+	}
+
+	/**
+	 * What a gift of a product sells for and how long it lasts, as the publisher set them
+	 * on the variation or else its plan. A null price is the plan's own price; without a
+	 * gift length, the gift lasts one billing period.
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 * @return array{price: ?float, interval: int, period: string, message: string, gift_only: bool}
+	 */
+	public static function get_gift_terms( \WC_Product $product ): array {
+		$parent     = $product->get_parent_id() ? \wc_get_product( $product->get_parent_id() ) : null;
+		$candidates = array_filter( [ $product, $parent ] );
+		$terms      = [
+			'price'     => null,
+			'interval'  => 0,
+			'period'    => '',
+			'message'   => '',
+			'gift_only' => self::is_gift_only( $product ),
+		];
+		foreach ( $candidates as $candidate ) {
+			$price = $candidate->get_meta( self::PRODUCT_PRICE );
+			if ( null === $terms['price'] && is_numeric( $price ) && (float) $price > 0 ) {
+				$terms['price'] = (float) $price;
+			}
+			$length = (int) $candidate->get_meta( self::PRODUCT_LENGTH );
+			$period = (string) $candidate->get_meta( self::PRODUCT_LENGTH_PERIOD );
+			if ( ! $terms['interval'] && $length > 0 && in_array( $period, self::LENGTH_PERIODS, true ) ) {
+				$terms['interval'] = min( self::LENGTH_MAX, $length );
+				$terms['period']   = $period;
+			}
+			$message = trim( (string) $candidate->get_meta( self::PRODUCT_EMAIL_MESSAGE ) );
+			if ( '' === $terms['message'] && '' !== $message ) {
+				$terms['message'] = $message;
+			}
+		}
+		if ( ! $terms['interval'] ) {
+			$terms['interval'] = class_exists( 'WC_Subscriptions_Product' ) ? max( 1, (int) \WC_Subscriptions_Product::get_interval( $product ) ) : 1;
+			$terms['period']   = class_exists( 'WC_Subscriptions_Product' ) ? (string) \WC_Subscriptions_Product::get_period( $product ) : 'month';
+		}
+		return $terms;
+	}
+
+	/**
+	 * Whether a plan is sold only as a gift. A variation follows its plan.
+	 *
+	 * @param \WC_Product|int $product Product, variation or ID.
+	 * @return bool
+	 */
+	public static function is_gift_only( $product ): bool {
+		$product = $product instanceof \WC_Product ? $product : \wc_get_product( $product );
+		if ( ! $product instanceof \WC_Product ) {
+			return false;
+		}
+		$parent = $product->get_parent_id() ? \wc_get_product( $product->get_parent_id() ) : $product;
+		return $parent instanceof \WC_Product && 'yes' === $parent->get_meta( self::PRODUCT_GIFT_ONLY );
+	}
+
+	/**
+	 * Keep a gift-only plan out of the shop, search results and related products, whatever
+	 * its catalog visibility.
+	 *
+	 * @param bool $visible    Whether the product is visible.
+	 * @param int  $product_id Product ID.
+	 * @return bool
+	 */
+	public static function hide_gift_only_product( $visible, $product_id ) {
+		return $visible && self::is_gift_only( (int) $product_id ) ? false : $visible;
+	}
+
+	/**
+	 * Keep a gift-only plan out of every catalog that queries products rather than asking
+	 * each one whether it's visible, such as the product blocks and the Store API: it gets
+	 * the visibility terms of a hidden product. WooCommerce reads a product's catalog
+	 * visibility back from those terms, so the visibility the plan had is kept aside and
+	 * put back once it stops being gift-only. Runs after WooCommerce sets a product's
+	 * visibility terms, which replaces them.
+	 *
+	 * @param \WC_Product|int $product Product or ID.
+	 */
+	public static function sync_gift_only_visibility( $product ): void {
+		$product = $product instanceof \WC_Product ? $product : \wc_get_product( $product );
+		if ( ! $product instanceof \WC_Product || $product->get_parent_id() || ! \taxonomy_exists( 'product_visibility' ) ) {
+			return;
+		}
+		$gift_only = self::is_gift_only( $product );
+		$kept      = (string) \get_post_meta( $product->get_id(), self::PRODUCT_KEPT_VISIBILITY, true );
+		if ( $gift_only && '' === $kept ) {
+			\update_post_meta( $product->get_id(), self::PRODUCT_KEPT_VISIBILITY, $product->get_catalog_visibility( 'edit' ) );
+		} elseif ( ! $gift_only && '' !== $kept ) {
+			\delete_post_meta( $product->get_id(), self::PRODUCT_KEPT_VISIBILITY );
+			$product->set_catalog_visibility( $kept );
+		}
+		$hidden        = [ 'exclude-from-catalog', 'exclude-from-search' ];
+		$by_visibility = [
+			'hidden'  => $hidden,
+			'catalog' => [ 'exclude-from-search' ],
+			'search'  => [ 'exclude-from-catalog' ],
+		];
+		$required      = $gift_only ? $hidden : ( $by_visibility[ $product->get_catalog_visibility( 'edit' ) ] ?? [] );
+		$current       = \wp_get_object_terms( $product->get_id(), 'product_visibility', [ 'fields' => 'slugs' ] );
+		$current       = is_array( $current ) ? array_intersect( $hidden, $current ) : [];
+		$add           = array_diff( $required, $current );
+		$remove        = array_diff( $current, $required );
+		if ( $add ) {
+			\wp_add_object_terms( $product->get_id(), array_values( $add ), 'product_visibility' );
+		}
+		if ( $remove ) {
+			\wp_remove_object_terms( $product->get_id(), array_values( $remove ), 'product_visibility' );
+		}
+	}
+
+	/**
+	 * Refuse a gift-only plan added to the cart from the shop, unless it is added as a gift.
+	 *
+	 * @param bool $passed       Whether the product can be added.
+	 * @param int  $product_id   Product ID.
+	 * @param int  $quantity     Quantity.
+	 * @param int  $variation_id Variation ID, or 0.
+	 * @return bool
+	 */
+	public static function refuse_gift_only_purchase( $passed, $product_id, $quantity = 1, $variation_id = 0 ) {
+		if ( ! $passed || ! self::is_gift_only( (int) $product_id ) ) {
+			return $passed;
+		}
+		$requested = isset( $_GET[ self::CART_ITEM_KEY ] ) && absint( $_GET[ self::CART_ITEM_KEY ] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only decides whether a gift was asked for; checkout checks the gift.
+		if ( $requested && self::is_enabled() && self::is_giftable_product( $variation_id ? (int) $variation_id : (int) $product_id ) ) {
+			return $passed;
+		}
+		if ( function_exists( 'wc_add_notice' ) ) {
+			\wc_add_notice( self::get_gift_only_notice(), 'error' );
+		}
+		return false;
+	}
+
+	/**
+	 * What a reader is told when they try to buy a gift-only plan for themselves.
+	 *
+	 * @return string
+	 */
+	private static function get_gift_only_notice(): string {
+		return __( 'This plan can only be given as a gift. Remove it from your cart to continue.', 'newspack-plugin' );
 	}
 
 	/**
@@ -593,6 +1396,56 @@ final class Gift_Subscriptions {
 	 */
 	public static function is_gift( $subscription ): bool {
 		return $subscription instanceof \WC_Subscription && (bool) $subscription->get_meta( self::META_GIFT );
+	}
+
+	/**
+	 * Whether a gift hasn't been started by its recipient, delivered to them or not. Until
+	 * it starts, nothing about it reaches the recipient's contact in the ESP, where a
+	 * campaign could spoil a gift that's still a surprise.
+	 *
+	 * @param \WC_Subscription|mixed $subscription Subscription.
+	 * @return bool
+	 */
+	public static function is_unstarted( $subscription ): bool {
+		return self::is_gift( $subscription ) && ! $subscription->get_meta( self::META_OPENED );
+	}
+
+	/**
+	 * Whether a gift's giver canceled it before it was opened. Its recipient never sees it.
+	 *
+	 * @param \WC_Subscription|mixed $subscription Subscription.
+	 * @return bool
+	 */
+	public static function is_canceled_by_giver( $subscription ): bool {
+		return self::is_gift( $subscription ) && $subscription->get_meta( self::META_CANCELLED ) && ! $subscription->get_meta( self::META_OPENED );
+	}
+
+	/**
+	 * Whether a gift was canceled before it was ever paid for, because its order wasn't
+	 * paid in time or was canceled. It never reached its recipient.
+	 *
+	 * @param \WC_Subscription|mixed $subscription Subscription.
+	 * @return bool
+	 */
+	public static function is_canceled_unpaid( $subscription ): bool {
+		if ( ! self::is_gift( $subscription ) || $subscription->get_meta( self::META_PAID ) || $subscription->get_meta( self::META_OPENED ) ) {
+			return false;
+		}
+		if ( $subscription->get_meta( self::META_UNPAID_CANCELLED ) ) {
+			return true;
+		}
+		$order = $subscription->get_parent();
+		return $order && $order->has_status( 'cancelled' );
+	}
+
+	/**
+	 * When a gift was canceled, by its giver or for not being paid, or 0.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return int
+	 */
+	public static function get_canceled_time( \WC_Subscription $subscription ): int {
+		return (int) ( $subscription->get_meta( self::META_CANCELLED ) ? $subscription->get_meta( self::META_CANCELLED ) : $subscription->get_meta( self::META_UNPAID_CANCELLED ) );
 	}
 
 	/**
@@ -615,14 +1468,17 @@ final class Gift_Subscriptions {
 
 	/**
 	 * The state of a gift as its giver sees it: `unpaid`, `sent`, `active` (opened),
-	 * `suspended` (opened, then put on hold) or `ended`. Besides the state, the giver sees
-	 * only when an opened gift started and when it ends or ended, never anything else
-	 * about the recipient's account.
+	 * `suspended` (opened, then put on hold), `canceled` (canceled by its giver before it
+	 * was opened) or `ended`. Besides the state, the giver sees only when an opened gift
+	 * started and when it ends or ended, never anything else about the recipient's account.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @return string
 	 */
 	public static function get_giver_state( \WC_Subscription $subscription ): string {
+		if ( self::is_canceled_by_giver( $subscription ) || self::is_canceled_unpaid( $subscription ) ) {
+			return 'canceled';
+		}
 		if ( ! $subscription->get_meta( self::META_OPENED ) && $subscription->has_status( 'pending' ) ) {
 			$order = $subscription->get_parent();
 			if ( $order && ( $order->has_status( [ 'refunded', 'cancelled' ] ) || ( $order->has_status( 'failed' ) && ! $order->needs_payment() ) ) ) {
@@ -641,10 +1497,10 @@ final class Gift_Subscriptions {
 
 	/**
 	 * Color of a gift's state, as a `newspack-ui__status` or `newspack-ui__badge` modifier:
-	 * an opened gift reads as success, an unpaid one as a warning, and, for the giver, an
-	 * ended one as an error, as other ended subscriptions do. A suspended gift is a warning
-	 * for the recipient, who has lost access, as their own on-hold subscriptions are; for
-	 * the giver it is still opened. Anything else, an ended gift the recipient reads
+	 * an opened gift reads as success and an unpaid one as a warning. A suspended gift is a
+	 * warning for the recipient, who has lost access, as their own on-hold subscriptions
+	 * are; for the giver it is still opened. A gift its giver sees as canceled is an error,
+	 * as canceled subscriptions are elsewhere in My Account. Anything else, an ended gift
 	 * included, is neutral.
 	 *
 	 * @param string $state     State from get_giver_state().
@@ -658,8 +1514,8 @@ final class Gift_Subscriptions {
 			'suspended' => 'warning',
 		];
 		if ( $for_giver ) {
-			$modifiers['ended']     = 'error';
 			$modifiers['suspended'] = 'success';
+			$modifiers['canceled']  = 'error';
 		}
 		return $modifiers[ $state ] ?? '';
 	}
@@ -682,6 +1538,7 @@ final class Gift_Subscriptions {
 				'sent'      => __( 'Unopened', 'newspack-plugin' ),
 				'active'    => __( 'Opened', 'newspack-plugin' ),
 				'suspended' => __( 'Opened', 'newspack-plugin' ),
+				'canceled'  => __( 'Canceled', 'newspack-plugin' ),
 				'ended'     => __( 'Ended', 'newspack-plugin' ),
 			]
 			: [
@@ -726,10 +1583,8 @@ final class Gift_Subscriptions {
 	 * @return string
 	 */
 	public static function get_product_length_label( \WC_Product $product ): string {
-		return self::get_length_label(
-			(string) \WC_Subscriptions_Product::get_period( $product ),
-			(int) \WC_Subscriptions_Product::get_interval( $product )
-		);
+		$terms = self::get_gift_terms( $product );
+		return self::get_length_label( $terms['period'], $terms['interval'] );
 	}
 
 	/**
@@ -958,7 +1813,7 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Gifts a reader received.
+	 * Gifts a reader received, leaving out any their giver canceled before they opened it.
 	 *
 	 * @param int $user_id Reader.
 	 * @return \WC_Subscription[]
@@ -987,7 +1842,14 @@ final class Gift_Subscriptions {
 				],
 			]
 		);
-		$gifts = array_values( array_filter( $gifts, [ __CLASS__, 'is_gift' ] ) );
+		$gifts = array_values(
+			array_filter(
+				$gifts,
+				function ( $subscription ) {
+					return self::is_gift( $subscription ) && ! self::is_canceled_by_giver( $subscription );
+				}
+			)
+		);
 		usort(
 			$gifts,
 			function ( $a, $b ) {
@@ -1008,13 +1870,22 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Gifts waiting for a reader to open them, oldest first.
+	 * Gifts waiting for a reader to open them, oldest first. A gift that hasn't reached them
+	 * yet isn't among them, so it isn't spoiled before its send date or before its giver
+	 * hands it over.
 	 *
 	 * @param int $user_id Reader.
 	 * @return \WC_Subscription[]
 	 */
 	public static function get_waiting_gifts( int $user_id ): array {
-		return array_values( array_filter( self::get_received_gifts( $user_id ), [ __CLASS__, 'is_waiting' ] ) );
+		return array_values(
+			array_filter(
+				self::get_received_gifts( $user_id ),
+				function ( $subscription ) {
+					return self::is_waiting( $subscription ) && self::is_delivered( $subscription );
+				}
+			)
+		);
 	}
 
 	/**
@@ -1064,7 +1935,7 @@ final class Gift_Subscriptions {
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @param int              $user_id      Reader.
-	 * @return array{product: \WC_Product, end: int, ended: bool}|null
+	 * @return array{product: \WC_Product, end: int, ended: bool, coupon: \WC_Coupon|null}|null
 	 */
 	public static function get_subscribe_offer( \WC_Subscription $subscription, int $user_id ): ?array {
 		if ( ! self::is_recipient( $subscription, $user_id ) || ! $subscription->get_meta( self::META_OPENED ) ) {
@@ -1088,6 +1959,7 @@ final class Gift_Subscriptions {
 			'product' => $product,
 			'end'     => $end,
 			'ended'   => $ended,
+			'coupon'  => self::get_offer_coupon( $product, $user_id ),
 		];
 	}
 
@@ -1114,7 +1986,7 @@ final class Gift_Subscriptions {
 
 	/**
 	 * Whether a reader can buy a product as their own subscription: a published, purchasable
-	 * subscription that isn't a donation.
+	 * subscription that isn't a donation or sold only as a gift.
 	 *
 	 * @param \WC_Product $product Product.
 	 * @return bool
@@ -1127,6 +1999,7 @@ final class Gift_Subscriptions {
 		return $parent
 			&& 'publish' === $parent->get_status()
 			&& ! Donations::is_donation_product( $parent->get_id() )
+			&& ! self::is_gift_only( $product )
 			&& $product->is_purchasable();
 	}
 
@@ -1163,19 +2036,21 @@ final class Gift_Subscriptions {
 
 	/**
 	 * Where the button that offers a gift's recipient a subscription goes: the modal
-	 * checkout for the product.
+	 * checkout for the product, with the offer's coupon when there is one.
 	 *
-	 * @param \WC_Product $product Product.
+	 * @param \WC_Product     $product Product.
+	 * @param \WC_Coupon|null $coupon  Coupon to apply.
 	 * @return string
 	 */
-	public static function get_subscribe_url( \WC_Product $product ): string {
-		return \add_query_arg(
-			[
-				'newspack_checkout' => 1,
-				'product_id'        => $product->get_id(),
-			],
-			\home_url( '/' )
-		);
+	public static function get_subscribe_url( \WC_Product $product, ?\WC_Coupon $coupon = null ): string {
+		$args = [
+			'newspack_checkout' => 1,
+			'product_id'        => $product->get_id(),
+		];
+		if ( $coupon ) {
+			$args['coupon'] = rawurlencode( $coupon->get_code() );
+		}
+		return \add_query_arg( $args, \home_url( '/' ) );
 	}
 
 	/**
@@ -1198,32 +2073,54 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Take the plan's free trial off a cart item bought as a gift, so the giver pays for
-	 * the one billing period the gift covers, and the gift starts with no trial. Only the
-	 * cart's copy of the plan changes.
+	 * Sell a cart item bought as a gift on the plan's gift terms. The gift has no free
+	 * trial, its billing period is the gift length, so the subscription carries how long
+	 * the gift lasts, and a gift price replaces the plan's price and any sign-up fee. Only
+	 * the cart's copy of the plan changes.
 	 *
 	 * @param array $cart_item Cart item.
 	 * @return array
 	 */
-	public static function drop_gift_trial( $cart_item ) {
-		if ( is_array( $cart_item ) && ! empty( $cart_item[ self::CART_ITEM_KEY ] ) && ( $cart_item['data'] ?? null ) instanceof \WC_Product ) {
-			$cart_item['data']->update_meta_data( '_subscription_trial_length', 0 );
+	public static function apply_gift_terms( $cart_item ) {
+		if ( ! is_array( $cart_item ) || empty( $cart_item[ self::CART_ITEM_KEY ] ) || ! ( $cart_item['data'] ?? null ) instanceof \WC_Product ) {
+			return $cart_item;
+		}
+		$product = $cart_item['data'];
+		$terms   = self::get_gift_terms( $product );
+		$product->update_meta_data( '_subscription_trial_length', 0 );
+		$product->update_meta_data( '_subscription_period', $terms['period'] );
+		$product->update_meta_data( '_subscription_period_interval', $terms['interval'] );
+		if ( null !== $terms['price'] ) {
+			$product->set_price( $terms['price'] );
+			$product->update_meta_data( '_subscription_price', $terms['price'] );
+			$product->update_meta_data( '_subscription_sign_up_fee', 0 );
 		}
 		return $cart_item;
 	}
 
 	/**
-	 * The plan's own free trial, back on a cart item that is no longer a gift.
+	 * The plan's own terms, back on a cart item that is no longer a gift.
 	 *
 	 * @param array $cart_item Cart item.
 	 */
-	private static function restore_trial( array $cart_item ): void {
+	private static function restore_plan_terms( array $cart_item ): void {
 		$product = $cart_item['data'] ?? null;
 		if ( ! $product instanceof \WC_Product || ! class_exists( 'WC_Subscriptions_Product' ) ) {
 			return;
 		}
 		$plan = \wc_get_product( $product->get_id() );
-		$product->update_meta_data( '_subscription_trial_length', $plan ? \WC_Subscriptions_Product::get_trial_length( $plan ) : 0 );
+		if ( ! $plan instanceof \WC_Product ) {
+			$product->update_meta_data( '_subscription_trial_length', 0 );
+			return;
+		}
+		$product->update_meta_data( '_subscription_trial_length', \WC_Subscriptions_Product::get_trial_length( $plan ) );
+		$product->update_meta_data( '_subscription_period', \WC_Subscriptions_Product::get_period( $plan ) );
+		$product->update_meta_data( '_subscription_period_interval', \WC_Subscriptions_Product::get_interval( $plan ) );
+		if ( null !== self::get_gift_terms( $plan )['price'] ) {
+			$product->set_price( $plan->get_price( 'edit' ) );
+			$product->update_meta_data( '_subscription_price', $plan->get_meta( '_subscription_price' ) );
+			$product->update_meta_data( '_subscription_sign_up_fee', $plan->get_meta( '_subscription_sign_up_fee' ) );
+		}
 	}
 
 	/**
@@ -1268,7 +2165,8 @@ final class Gift_Subscriptions {
 	/**
 	 * Turn the cart's one item into a gift, or back, from the "This is a gift" checkbox.
 	 * Only a plan that can be given becomes a gift, and only a gift made with the
-	 * checkbox can be turned back, so a gift from the plan picker stays one.
+	 * checkbox can be turned back, so a gift from the plan picker, or of a plan sold
+	 * only as a gift, stays one.
 	 *
 	 * @param bool $gift Whether the item becomes a gift.
 	 * @return bool Whether the cart now matches the request.
@@ -1293,9 +2191,12 @@ final class Gift_Subscriptions {
 			}
 			\WC()->cart->cart_contents[ $key ][ self::CART_ITEM_KEY ]      = 1;
 			\WC()->cart->cart_contents[ $key ][ self::CART_ITEM_CHECKBOX ] = 1;
-			self::drop_gift_trial( \WC()->cart->cart_contents[ $key ] );
+			self::apply_gift_terms( \WC()->cart->cart_contents[ $key ] );
 		} else {
 			if ( ! empty( $item[ self::CART_ITEM_KEY ] ) && empty( $item[ self::CART_ITEM_CHECKBOX ] ) ) {
+				return false;
+			}
+			if ( self::is_gift_only( ! empty( $item['variation_id'] ) ? (int) $item['variation_id'] : (int) ( $item['product_id'] ?? 0 ) ) ) {
 				return false;
 			}
 			unset(
@@ -1303,7 +2204,7 @@ final class Gift_Subscriptions {
 				\WC()->cart->cart_contents[ $key ][ self::CART_ITEM_CHECKBOX ],
 				\WC()->cart->cart_contents[ $key ]['wcsg_gift_recipients_email']
 			);
-			self::restore_trial( \WC()->cart->cart_contents[ $key ] );
+			self::restore_plan_terms( \WC()->cart->cart_contents[ $key ] );
 		}
 		if ( method_exists( \WC()->cart, 'set_session' ) ) {
 			\WC()->cart->set_session();
@@ -1356,7 +2257,8 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * A gift is bought on its own, and only while its plan can still be given. Through the
+	 * A gift is bought on its own, and only while its plan can still be given. A plan sold
+	 * only as a gift is bought as nothing else, though an earlier subscription to it renews. Through the
 	 * Store API, which express checkout uses, only once the checkout's recipient step has
 	 * passed, since that request never sends who the gift is for. Runs for the classic and
 	 * the block checkout.
@@ -1367,6 +2269,12 @@ final class Gift_Subscriptions {
 		}
 		if ( self::has_extension_gift_in_cart() ) {
 			\wc_add_notice( __( 'This gift can’t be bought this way. Remove it from your cart, then add it again.', 'newspack-plugin' ), 'error' );
+		}
+		foreach ( \WC()->cart->get_cart() as $cart_item ) {
+			if ( empty( $cart_item[ self::CART_ITEM_KEY ] ) && ! isset( $cart_item['subscription_renewal'] ) && self::is_gift_only( ! empty( $cart_item['variation_id'] ) ? (int) $cart_item['variation_id'] : (int) ( $cart_item['product_id'] ?? 0 ) ) ) {
+				\wc_add_notice( self::get_gift_only_notice(), 'error' );
+				break;
+			}
 		}
 		$item     = null;
 		$item_key = '';
@@ -1390,6 +2298,21 @@ final class Gift_Subscriptions {
 		if ( self::is_store_api_checkout_request() ) {
 			self::check_store_api_gift( $item_key );
 		}
+	}
+
+	/**
+	 * A free gift needs no card. WooCommerce Subscriptions asks for one at $0 to charge
+	 * later renewals, but a gift never renews.
+	 *
+	 * @param bool          $needs_payment Whether the cart needs payment.
+	 * @param \WC_Cart|null $cart          Cart.
+	 * @return bool
+	 */
+	public static function free_gift_needs_no_payment( $needs_payment, $cart = null ) {
+		if ( ! $needs_payment || ! $cart || 0 < (float) $cart->get_total( 'edit' ) || ! self::is_gift_cart() ) {
+			return $needs_payment;
+		}
+		return false;
 	}
 
 	/**
@@ -1434,7 +2357,7 @@ final class Gift_Subscriptions {
 	/**
 	 * The checks the classic checkout runs on a gift, for one bought through the Store API,
 	 * which only has what the recipient step kept: who it's for, that it isn't the buyer's
-	 * own address, and that it isn't free.
+	 * own address, the gift limits, and where a plan that ships goes.
 	 *
 	 * @param string $item_key Cart item key of the gift.
 	 */
@@ -1449,8 +2372,13 @@ final class Gift_Subscriptions {
 			\wc_add_notice( __( 'Enter someone else’s email address. You can’t send a gift to yourself.', 'newspack-plugin' ), 'error' );
 			return;
 		}
-		if ( 0 >= (float) \WC()->cart->get_total( 'edit' ) ) {
-			\wc_add_notice( __( 'A gift can’t be free. Remove the coupon, or choose another plan.', 'newspack-plugin' ), 'error' );
+		$limit_error = self::get_limit_error( $recipient['email'], $billing_email, 0 >= (float) \WC()->cart->get_total( 'edit' ) );
+		if ( '' !== $limit_error ) {
+			\wc_add_notice( $limit_error, 'error' );
+			return;
+		}
+		if ( \WC()->cart->needs_shipping_address() && empty( $recipient['shipping'] ) ) {
+			\wc_add_notice( __( 'Fill in the delivery address first, then try again.', 'newspack-plugin' ), 'error' );
 			return;
 		}
 		\WC()->cart->cart_contents[ $item_key ]['wcsg_gift_recipients_email'] = $recipient['email'];
@@ -1498,9 +2426,194 @@ final class Gift_Subscriptions {
 		if ( '' === $fields['last_name'] ) {
 			$errors->add( 'newspack_gift_last_name', __( 'Enter their last name.', 'newspack-plugin' ) );
 		}
-		if ( 0 >= (float) \WC()->cart->get_total( 'edit' ) ) {
-			$errors->add( 'newspack_gift_free', __( 'A gift can’t be free. Remove the coupon, or choose another plan.', 'newspack-plugin' ) );
+		$send_date_error = self::get_send_date_error( $fields );
+		if ( '' !== $send_date_error ) {
+			$errors->add( 'newspack_gift_send_date', $send_date_error );
 		}
+		$email = isset( $_POST['wcsg_gift_recipients_email'] ) ? \sanitize_email( \wp_unslash( $_POST['wcsg_gift_recipients_email'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- WooCommerce checks the checkout nonce; sanitize_email() sanitizes it.
+		$free  = 0 >= (float) \WC()->cart->get_total( 'edit' );
+		$error = self::get_giver_limit_error( (string) ( $data['billing_email'] ?? '' ), $free );
+		if ( '' !== $error ) {
+			$errors->add( 'newspack_gift_limit', $error );
+		} elseif ( '' !== $email && self::has_reached_unopened_limit( $email ) ) {
+			$errors->add( 'newspack_gift_recipient_limit', self::get_unopened_limit_notice(), [ 'id' => 'wcsg_gift_recipients_email' ] );
+		}
+	}
+
+	/**
+	 * What stops a new gift going through for the limits on gifts, if anything.
+	 *
+	 * @param string $recipient_email Address the gift goes to.
+	 * @param string $billing_email   Giver's billing address.
+	 * @param bool   $free            Whether the gift costs nothing.
+	 * @return string Error, or an empty string.
+	 */
+	private static function get_limit_error( string $recipient_email, string $billing_email, bool $free ): string {
+		$error = self::get_giver_limit_error( $billing_email, $free );
+		if ( '' === $error && self::has_reached_unopened_limit( $recipient_email ) ) {
+			$error = self::get_unopened_limit_notice();
+		}
+		return $error;
+	}
+
+	/**
+	 * Whether the giver has given as many gifts as allowed in the last 24 hours, or as many
+	 * free ones when this one is free. A signed-in giver is counted by account; a signed-out
+	 * one by the account with their billing address and by their IP address. Gifts whose
+	 * order failed or was canceled don't count.
+	 *
+	 * @param string $billing_email Giver's billing address.
+	 * @param bool   $free          Whether the gift costs nothing.
+	 * @return string Error, or an empty string.
+	 */
+	public static function get_giver_limit_error( string $billing_email, bool $free ): string {
+		$user_id = \get_current_user_id();
+		$guest   = ! $user_id;
+		if ( $guest && \is_email( $billing_email ) ) {
+			$user_id = (int) \email_exists( $billing_email );
+		}
+		$since = time() - DAY_IN_SECONDS;
+		$sets  = [];
+		if ( $user_id && function_exists( 'wcs_get_subscriptions' ) ) {
+			$sets[] = (array) \wcs_get_subscriptions(
+				[
+					'customer_id'            => $user_id,
+					'subscriptions_per_page' => -1,
+					'subscription_status'    => 'any',
+					'date_created'           => '>=' . $since,
+					'meta_query'             => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+						[
+							'key'   => self::META_GIFT,
+							'value' => '1',
+						],
+					],
+				]
+			);
+		}
+		self::$guest_ip_transient = '';
+		if ( $guest ) {
+			$ip = self::get_client_ip();
+			if ( $ip ) {
+				self::$guest_ip_transient = self::IP_TRANSIENT_PREFIX . \wp_hash( $ip );
+				$sets[]                   = array_filter( array_map( 'wcs_get_subscription', array_keys( self::get_ip_gifts( self::$guest_ip_transient ) ) ) );
+			}
+		}
+		/**
+		 * Filters how many gifts one giver can give in 24 hours.
+		 *
+		 * @param int $limit   Gifts.
+		 * @param int $user_id Giver, or 0 when signed out without an account.
+		 */
+		$limit = (int) \apply_filters( 'newspack_gift_subscriptions_giver_daily_limit', self::GIVER_DAILY_LIMIT, $user_id );
+		/**
+		 * Filters how many free gifts one giver can give in 24 hours.
+		 *
+		 * @param int $limit   Free gifts.
+		 * @param int $user_id Giver, or 0 when signed out without an account.
+		 */
+		$free_limit = (int) \apply_filters( 'newspack_gift_subscriptions_free_daily_limit', self::FREE_DAILY_LIMIT, $user_id );
+		foreach ( $sets as $gifts ) {
+			$count      = 0;
+			$free_count = 0;
+			foreach ( $gifts as $gift ) {
+				$created = self::is_gift( $gift ) ? $gift->get_date_created() : null;
+				if ( ! $created || $created->getTimestamp() < $since ) {
+					continue;
+				}
+				$order = $gift->get_parent();
+				if ( $order && $order->has_status( [ 'failed', 'cancelled' ] ) ) {
+					continue;
+				}
+				++$count;
+				if ( $order && 0 >= (float) $order->get_total() ) {
+					++$free_count;
+				}
+			}
+			if ( $count >= $limit || ( $free && $free_count >= $free_limit ) ) {
+				return __( 'You’ve given as many gifts as you can for now. Try again in 24 hours.', 'newspack-plugin' );
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * The IP address a signed-out giver's gifts are counted against: the address the request
+	 * came from, since forwarding headers can be set by anyone.
+	 *
+	 * @return string IP address, or an empty string.
+	 */
+	private static function get_client_ip(): string {
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? \sanitize_text_field( \wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : ''; // phpcs:ignore WordPressVIPMinimum.Variables.ServerVariables.UserControlledHeaders, WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___SERVER__REMOTE_ADDR__ -- Counts gifts per address; not used for caching.
+		/**
+		 * Filters the IP address a signed-out giver's gifts are counted against, for a site
+		 * behind a trusted proxy that passes on the client's own address.
+		 *
+		 * @param string $ip IP address the request came from.
+		 */
+		$ip = (string) \apply_filters( 'newspack_gift_subscriptions_client_ip', $ip );
+		return false !== filter_var( $ip, FILTER_VALIDATE_IP ) ? $ip : '';
+	}
+
+	/**
+	 * Gifts bought from an IP address in the last 24 hours.
+	 *
+	 * @param string $transient Transient name for the address.
+	 * @return array<int, int> Gift ID => when it was bought.
+	 */
+	private static function get_ip_gifts( string $transient ): array {
+		$gifts = \get_transient( $transient );
+		$since = time() - DAY_IN_SECONDS;
+		return is_array( $gifts ) ? array_filter(
+			$gifts,
+			function ( $time ) use ( $since ) {
+				return (int) $time >= $since;
+			}
+		) : [];
+	}
+
+	/**
+	 * Count a new gift against its signed-out giver's IP address.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	private static function count_guest_ip_gift( \WC_Subscription $subscription ): void {
+		if ( '' === self::$guest_ip_transient ) {
+			return;
+		}
+		$gifts                              = self::get_ip_gifts( self::$guest_ip_transient );
+		$gifts[ (int) $subscription->get_id() ] = time();
+		\set_transient( self::$guest_ip_transient, $gifts, DAY_IN_SECONDS );
+	}
+
+	/**
+	 * Whether an address already has as many unopened gifts waiting as allowed, from any giver.
+	 *
+	 * @param string $email Recipient's address.
+	 * @return bool
+	 */
+	public static function has_reached_unopened_limit( string $email ): bool {
+		if ( ! \is_email( $email ) ) {
+			return false;
+		}
+		/**
+		 * Filters how many unopened gifts can wait for one email address.
+		 *
+		 * @param int    $limit Gifts.
+		 * @param string $email Recipient's address.
+		 */
+		$limit   = (int) \apply_filters( 'newspack_gift_subscriptions_unopened_limit', self::UNOPENED_LIMIT, $email );
+		$waiting = array_filter( self::get_gifts_received_by_email( $email ), [ __CLASS__, 'is_waiting' ] );
+		return count( $waiting ) >= $limit;
+	}
+
+	/**
+	 * The error for an address with too many unopened gifts. It says nothing about the
+	 * address or whether it has an account.
+	 *
+	 * @return string
+	 */
+	private static function get_unopened_limit_notice(): string {
+		return __( 'We can’t send a gift to this email address right now. Try another address, or try again later.', 'newspack-plugin' );
 	}
 
 	/**
@@ -1536,21 +2649,174 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * The recipient's name and the note the giver entered at checkout.
+	 * The recipient's name, the note and how the gift reaches them, as the giver entered
+	 * them at checkout. `delivery` is `now`, `date` or `self`; `send_date` is only kept for
+	 * `date`.
 	 *
-	 * @return array{first_name: string, last_name: string, note: string}
+	 * @return array{first_name: string, last_name: string, note: string, delivery: string, send_date: string}
 	 */
 	public static function get_posted_fields(): array {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Read during WooCommerce checkout, which checks its own nonce.
 		$first_name = isset( $_POST[ self::FIELD_FIRST_NAME ] ) ? \sanitize_text_field( \wp_unslash( $_POST[ self::FIELD_FIRST_NAME ] ) ) : '';
 		$last_name  = isset( $_POST[ self::FIELD_LAST_NAME ] ) ? \sanitize_text_field( \wp_unslash( $_POST[ self::FIELD_LAST_NAME ] ) ) : '';
 		$note       = isset( $_POST[ self::FIELD_NOTE ] ) ? \sanitize_textarea_field( \wp_unslash( $_POST[ self::FIELD_NOTE ] ) ) : '';
+		$delivery   = isset( $_POST[ self::FIELD_DELIVERY ] ) ? \sanitize_key( \wp_unslash( $_POST[ self::FIELD_DELIVERY ] ) ) : '';
+		$send_date  = isset( $_POST[ self::FIELD_SEND_DATE ] ) ? \sanitize_text_field( \wp_unslash( $_POST[ self::FIELD_SEND_DATE ] ) ) : '';
 		// phpcs:enable
+		$delivery = isset( self::DELIVERY_CHOICES[ $delivery ] ) ? $delivery : 'now';
 		return [
 			'first_name' => trim( $first_name ),
 			'last_name'  => trim( $last_name ),
 			'note'       => trim( mb_substr( $note, 0, self::NOTE_MAX_LENGTH ) ),
+			'delivery'   => $delivery,
+			'send_date'  => 'date' === $delivery ? trim( $send_date ) : '',
 		];
+	}
+
+	/**
+	 * The dates a gift can be sent on, in the site's time zone: from tomorrow to a year
+	 * from today.
+	 *
+	 * @return array{min: string, max: string} Dates as Y-m-d.
+	 */
+	public static function get_send_date_range(): array {
+		$today = new \DateTimeImmutable( 'today', \wp_timezone() );
+		return [
+			'min' => $today->modify( '+1 day' )->format( 'Y-m-d' ),
+			'max' => $today->modify( '+1 year' )->format( 'Y-m-d' ),
+		];
+	}
+
+	/**
+	 * What's wrong with the date a gift is to be sent on, if anything.
+	 *
+	 * @param array $fields Gift fields, as get_posted_fields() returns them.
+	 * @return string Error message, or '' when the date is fine or none is needed.
+	 */
+	private static function get_send_date_error( array $fields ): string {
+		if ( 'date' !== ( $fields['delivery'] ?? '' ) ) {
+			return '';
+		}
+		$date = (string) ( $fields['send_date'] ?? '' );
+		if ( '' === $date ) {
+			return __( 'Choose a date to send it.', 'newspack-plugin' );
+		}
+		$range  = self::get_send_date_range();
+		$parsed = \DateTimeImmutable::createFromFormat( '!Y-m-d', $date, \wp_timezone() );
+		if ( ! $parsed || $parsed->format( 'Y-m-d' ) !== $date || $date < $range['min'] || $date > $range['max'] ) {
+			$max = \DateTimeImmutable::createFromFormat( '!Y-m-d', $range['max'], \wp_timezone() );
+			/* translators: %s: the last date a gift can be sent on. */
+			return sprintf( __( 'Choose a date between tomorrow and %s.', 'newspack-plugin' ), \wp_date( (string) \get_option( 'date_format' ), $max->getTimestamp() ) );
+		}
+		return '';
+	}
+
+	/**
+	 * When a gift sent on a date goes out: that morning in the site's time zone.
+	 *
+	 * @param string $date Date, Y-m-d.
+	 * @return int Timestamp.
+	 */
+	public static function get_send_time( string $date ): int {
+		return ( new \DateTimeImmutable( $date . ' ' . self::SEND_TIME, \wp_timezone() ) )->getTimestamp();
+	}
+
+	/**
+	 * The delivery address the giver typed, from the posted checkout data, when the gift
+	 * ships.
+	 *
+	 * @param array $data Posted checkout data.
+	 * @return array<string, string> Shipping fields without their prefix, or [] when there's none.
+	 */
+	private static function get_posted_shipping( array $data ): array {
+		if ( ! \WC()->cart || ! \WC()->cart->needs_shipping_address() ) {
+			return [];
+		}
+		$shipping = [];
+		foreach ( self::SHIPPING_FIELDS as $field ) {
+			if ( isset( $data[ 'shipping_' . $field ] ) && '' !== (string) $data[ 'shipping_' . $field ] ) {
+				$shipping[ $field ] = (string) $data[ 'shipping_' . $field ];
+			}
+		}
+		return empty( $shipping['address_1'] ) ? [] : $shipping;
+	}
+
+	/**
+	 * A gift that ships always goes to the address the giver types for its recipient.
+	 *
+	 * @param bool $checked Whether the checkout ships to a different address.
+	 * @return bool
+	 */
+	public static function ship_gift_to_recipient( $checked ) {
+		return self::is_gift_cart() ? true : $checked;
+	}
+
+	/**
+	 * Read the delivery address for a gift that ships, whatever the checkbox the checkout
+	 * hides in gift mode sends: without it, WooCommerce ships to the billing address.
+	 */
+	public static function post_gift_shipping(): void {
+		if ( self::is_gift_cart() && \WC()->cart->needs_shipping_address() ) {
+			$_POST['ship_to_different_address'] = '1';
+		}
+	}
+
+	/**
+	 * Start a gift's delivery address empty rather than filled with the giver's own, so the
+	 * giver doesn't send it to themselves by mistake. The country stays, as the store's or
+	 * the giver's, since most gifts ship within it.
+	 *
+	 * @param mixed  $value Value, or null to let WooCommerce fill it in.
+	 * @param string $input Field name.
+	 * @return mixed
+	 */
+	public static function blank_gift_shipping_field( $value, $input ) {
+		if ( null !== $value || ! is_string( $input ) || 0 !== strpos( $input, 'shipping_' ) || 'shipping_country' === $input || ! self::is_gift_cart() ) {
+			return $value;
+		}
+		return '';
+	}
+
+	/**
+	 * Keep the giver's own shipping address on their account when they buy a gift that
+	 * ships: the address they typed is the recipient's.
+	 *
+	 * @param \WC_Customer $customer Giver's account, about to be saved.
+	 */
+	public static function keep_giver_shipping( $customer ): void {
+		if ( ! $customer instanceof \WC_Customer || ! $customer->get_id() || ! self::is_gift_cart() ) {
+			return;
+		}
+		$stored = new \WC_Customer( $customer->get_id() );
+		foreach ( self::SHIPPING_FIELDS as $field ) {
+			$getter = 'get_shipping_' . $field;
+			$setter = 'set_shipping_' . $field;
+			if ( is_callable( [ $stored, $getter ] ) && is_callable( [ $customer, $setter ] ) ) {
+				$customer->$setter( $stored->$getter() );
+			}
+		}
+	}
+
+	/**
+	 * Ship a gift bought through the Store API, which express checkout uses, to the
+	 * address the giver typed, rather than to the one a wallet sends.
+	 *
+	 * @param \WC_Order $order Order being placed.
+	 */
+	public static function apply_saved_shipping( $order ): void {
+		if ( ! $order instanceof \WC_Order || ! \WC()->cart || ! \WC()->cart->needs_shipping_address() ) {
+			return;
+		}
+		$recipient = self::get_saved_recipient( false );
+		if ( empty( $recipient['shipping'] ) ) {
+			return;
+		}
+		foreach ( self::SHIPPING_FIELDS as $field ) {
+			$setter = 'set_shipping_' . $field;
+			if ( is_callable( [ $order, $setter ] ) ) {
+				$order->$setter( (string) ( $recipient['shipping'][ $field ] ?? '' ) );
+			}
+		}
 	}
 
 	/**
@@ -1566,8 +2832,14 @@ final class Gift_Subscriptions {
 			return;
 		}
 		$email     = isset( $_POST['wcsg_gift_recipients_email'] ) ? \sanitize_email( \wp_unslash( $_POST['wcsg_gift_recipients_email'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- WooCommerce checks the checkout nonce; sanitize_email() sanitizes it.
-		$recipient = array_merge( self::get_posted_fields(), [ 'email' => $email ] );
-		$failed    = $errors instanceof \WP_Error && ( $errors->get_error_message( 'newspack_gift_first_name' ) || $errors->get_error_message( 'newspack_gift_last_name' ) );
+		$recipient = array_merge(
+			self::get_posted_fields(),
+			[
+				'email'    => $email,
+				'shipping' => self::get_posted_shipping( is_array( $data ) ? $data : [] ),
+			]
+		);
+		$failed    = $errors instanceof \WP_Error && ( $errors->get_error_message( 'newspack_gift_first_name' ) || $errors->get_error_message( 'newspack_gift_last_name' ) || $errors->get_error_message( 'newspack_gift_send_date' ) );
 		if ( $failed || ! self::is_valid_recipient( $recipient ) ) {
 			self::clear_saved_recipient();
 			return;
@@ -1582,7 +2854,7 @@ final class Gift_Subscriptions {
 	 * @param bool $check Whether to check it again. Once the order exists, the buyer may be
 	 *                    signed in to a new account, so a check could disagree with the one
 	 *                    that let the order through.
-	 * @return array{first_name: string, last_name: string, note: string, email: string}|null Null when nothing valid was kept for this cart's gift.
+	 * @return array{first_name: string, last_name: string, note: string, email: string, delivery: string, send_date: string, shipping: array}|null Null when nothing valid was kept for this cart's gift.
 	 */
 	public static function get_saved_recipient( bool $check = true ): ?array {
 		if ( ! function_exists( 'WC' ) || empty( \WC()->session ) || ! self::is_gift_cart() ) {
@@ -1598,6 +2870,9 @@ final class Gift_Subscriptions {
 			'last_name'  => (string) ( $saved['last_name'] ?? '' ),
 			'note'       => (string) ( $saved['note'] ?? '' ),
 			'email'      => (string) ( $saved['email'] ?? '' ),
+			'delivery'   => isset( self::DELIVERY_CHOICES[ $saved['delivery'] ?? '' ] ) ? (string) $saved['delivery'] : 'now',
+			'send_date'  => (string) ( $saved['send_date'] ?? '' ),
+			'shipping'   => is_array( $saved['shipping'] ?? null ) ? $saved['shipping'] : [],
 		];
 		if ( ! $check ) {
 			return '' !== $recipient['email'] ? $recipient : null;
@@ -1615,15 +2890,15 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Whether a recipient passes the checkout's checks: both names, and a valid email
-	 * address that isn't the giver's own.
+	 * Whether a recipient passes the checkout's checks: both names, a valid email address
+	 * that isn't the giver's own, and a date to send it on that can be used.
 	 *
 	 * @param array $recipient Recipient fields.
 	 * @return bool
 	 */
 	private static function is_valid_recipient( array $recipient ): bool {
 		$email = (string) ( $recipient['email'] ?? '' );
-		if ( '' === (string) ( $recipient['first_name'] ?? '' ) || '' === (string) ( $recipient['last_name'] ?? '' ) || ! \is_email( $email ) ) {
+		if ( '' === (string) ( $recipient['first_name'] ?? '' ) || '' === (string) ( $recipient['last_name'] ?? '' ) || ! \is_email( $email ) || '' !== self::get_send_date_error( $recipient ) ) {
 			return false;
 		}
 		return ! ( method_exists( 'WCS_Gifting', 'email_belongs_to_current_user' ) && \WCS_Gifting::email_belongs_to_current_user( $email ) );
@@ -1663,10 +2938,26 @@ final class Gift_Subscriptions {
 		if ( '' !== $fields['note'] ) {
 			$subscription->update_meta_data( self::META_NOTE, $fields['note'] );
 		}
+		$delivery = self::DELIVERY_CHOICES[ $fields['delivery'] ?? 'now' ] ?? self::DELIVERY_EMAIL;
+		$subscription->update_meta_data( self::META_DELIVERY, $delivery );
+		if ( self::DELIVERY_SCHEDULED === $delivery && '' !== ( $fields['send_date'] ?? '' ) ) {
+			$subscription->update_meta_data( self::META_SEND_AT, self::get_send_time( $fields['send_date'] ) );
+		}
+		$product = \wc_get_product( $product_id );
+		$subscription->update_meta_data(
+			self::META_TERMS,
+			[
+				'price'    => $product ? self::get_gift_terms( $product )['price'] : null,
+				'interval' => (int) $subscription->get_billing_interval(),
+				'period'   => (string) $subscription->get_billing_period(),
+			]
+		);
 		$subscription->set_requires_manual_renewal( true );
 		$subscription->save();
 		$subscription->delete_date( 'next_payment' );
 		self::flush_cache();
+		self::count_guest_ip_gift( $subscription );
+		self::schedule_unpaid_check( $subscription );
 		$subscription->add_order_note( __( 'One billing period, paid once. The recipient chooses when it starts, and it doesn’t renew.', 'newspack-plugin' ) );
 	}
 
@@ -1695,7 +2986,8 @@ final class Gift_Subscriptions {
 	/**
 	 * A gift made active some other way than its recipient opening it, by an
 	 * admin for example, still runs one billing period from now and never
-	 * renews.
+	 * renews. Its delivery address stays off the account, which nobody has
+	 * proven is the recipient's.
 	 *
 	 * @param \WC_Subscription $subscription Subscription made active.
 	 */
@@ -1707,6 +2999,7 @@ final class Gift_Subscriptions {
 		$end = self::get_end_time( $subscription, $now );
 		$subscription->update_meta_data( self::META_OPENED, $now );
 		$subscription->delete_meta_data( self::META_KEY );
+		$subscription->delete_meta_data( self::META_LINK_KEY );
 		$subscription->set_requires_manual_renewal( true );
 		try {
 			$subscription->delete_date( 'next_payment' );
@@ -1721,7 +3014,9 @@ final class Gift_Subscriptions {
 		}
 		$subscription->save();
 		self::flush_cache();
+		self::forget_typed_shipping( $subscription );
 		Gift_Group_Subscriptions::hand_over( $subscription );
+		self::unschedule_delivery( $subscription );
 		self::schedule_ending_email( $subscription );
 		/* translators: %s: date the gift ends. */
 		$subscription->add_order_note( sprintf( __( 'Gift started by someone other than the recipient. It runs until %s.', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $end ) ) );
@@ -1754,18 +3049,17 @@ final class Gift_Subscriptions {
 	 * @param int $order_id Order ID.
 	 */
 	public static function prepare_paid_gifts( $order_id ): void {
-		$order = \wc_get_order( $order_id );
 		foreach ( self::get_unopened_order_gifts( (int) $order_id ) as $subscription ) {
-			if ( ! $order || 0 >= (float) $order->get_total() ) {
-				self::refuse_free_gift( $subscription );
-				continue;
+			if ( function_exists( 'as_unschedule_all_actions' ) ) {
+				\as_unschedule_all_actions( self::UNPAID_ACTION, [ (int) $subscription->get_id() ], self::ACTION_GROUP );
 			}
 			if ( ! $subscription->get_meta( self::META_PAID ) ) {
 				$subscription->update_meta_data( self::META_PAID, time() );
 				$subscription->save();
 			}
-			$email = (string) $subscription->get_meta( '_recipient_user_email_address' );
-			if ( $email && ! \email_exists( $email ) ) {
+			$email   = (string) $subscription->get_meta( '_recipient_user_email_address' );
+			$user_id = $email ? (int) \email_exists( $email ) : 0;
+			if ( $email && ! $user_id ) {
 				$user_id = self::create_recipient_account( $email );
 				if ( $user_id ) {
 					$subscription->update_meta_data( self::META_CREATED_ACCOUNT, $user_id );
@@ -1776,28 +3070,158 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Cancel a gift whose order cost nothing, so a coupon can't send branded
-	 * emails and create accounts for free. Without the recipient's address, the
-	 * gifting extension, which runs next, doesn't create their account either.
+	 * Give a started gift's recipient the delivery address the giver typed, only when their
+	 * account has no shipping address yet, so an address they keep themselves is never
+	 * overwritten or mixed with another. A field the giver left empty keeps the account's. It waits for the start because
+	 * only then is the account proven to be the recipient's. The address is the one kept
+	 * when the gift was paid for, never the gift's own, which the gifting extension may have
+	 * given another account's address, and never one whose giver's data was erased.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 */
-	private static function refuse_free_gift( \WC_Subscription $subscription ): void {
-		$subscription->delete_meta_data( '_recipient_user_email_address' );
+	private static function fill_recipient_shipping( \WC_Subscription $subscription ): void {
+		$user_id  = WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription );
+		$shipping = (array) $subscription->get_meta( self::META_SHIPPING );
+		self::forget_typed_shipping( $subscription );
+		if ( $subscription->get_meta( self::META_BUYER_DELETED ) || ! $user_id || empty( $shipping['address_1'] ) || '' !== (string) \get_user_meta( $user_id, 'shipping_address_1', true ) ) {
+			return;
+		}
+		foreach ( self::SHIPPING_FIELDS as $field ) {
+			$value = (string) ( $shipping[ $field ] ?? '' );
+			if ( '' !== $value ) {
+				\update_user_meta( $user_id, 'shipping_' . $field, $value );
+			}
+		}
+	}
+
+	/**
+	 * Drop the delivery address the giver typed from a gift.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	private static function forget_typed_shipping( \WC_Subscription $subscription ): void {
+		if ( $subscription->get_meta( self::META_SHIPPING ) ) {
+			$subscription->delete_meta_data( self::META_SHIPPING );
+			$subscription->save();
+		}
+	}
+
+	/**
+	 * Put the delivery address the giver typed back on each gift once it's paid, and keep it
+	 * for the recipient's account. The gifting extension, just before, copies the recipient
+	 * account's own shipping address onto the subscription, which is empty for a new account
+	 * and may be another address for an existing one.
+	 *
+	 * @param int $order_id Order ID.
+	 */
+	public static function restore_gift_shipping( $order_id ): void {
+		$order = \wc_get_order( $order_id );
+		if ( ! $order ) {
+			return;
+		}
+		$shipping = $order->get_address( 'shipping' );
+		if ( empty( $shipping['address_1'] ) ) {
+			return;
+		}
+		$typed = [];
+		foreach ( self::SHIPPING_FIELDS as $field ) {
+			$value = (string) ( $shipping[ $field ] ?? '' );
+			if ( '' !== $value ) {
+				$typed[ $field ] = $value;
+			}
+		}
+		foreach ( self::get_unopened_order_gifts( (int) $order_id ) as $subscription ) {
+			foreach ( self::SHIPPING_FIELDS as $field ) {
+				$setter = 'set_shipping_' . $field;
+				if ( is_callable( [ $subscription, $setter ] ) ) {
+					$subscription->$setter( (string) ( $shipping[ $field ] ?? '' ) );
+				}
+			}
+			if ( ! $subscription->get_meta( self::META_BUYER_DELETED ) ) {
+				$subscription->update_meta_data( self::META_SHIPPING, $typed );
+			}
+			$subscription->save();
+		}
+	}
+
+	/**
+	 * Check, a week after its order was placed, that a gift was paid for.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	private static function schedule_unpaid_check( \WC_Subscription $subscription ): void {
+		$order = $subscription->get_parent();
+		if ( ! $order || ! $order->needs_payment() || ! function_exists( 'as_schedule_single_action' ) ) {
+			return;
+		}
+		$created = $order->get_date_created();
+		$from    = $created ? $created->getTimestamp() : time();
+		$args    = [ (int) $subscription->get_id() ];
+		\as_unschedule_all_actions( self::UNPAID_ACTION, $args, self::ACTION_GROUP );
+		\as_schedule_single_action( $from + self::UNPAID_DAYS * DAY_IN_SECONDS, self::UNPAID_ACTION, $args, self::ACTION_GROUP );
+	}
+
+	/**
+	 * Cancel a gift, and its order, still unpaid a week after the order was placed. Its giver
+	 * then sees it as canceled, and no longer sees the alert asking them to pay.
+	 *
+	 * @param int $subscription_id Gift ID.
+	 * @return bool Whether it was canceled.
+	 */
+	public static function cancel_unpaid_gift( $subscription_id ): bool {
+		$subscription = function_exists( 'wcs_get_subscription' ) ? \wcs_get_subscription( (int) $subscription_id ) : null;
+		if ( ! self::is_gift( $subscription ) || 'unpaid' !== self::get_giver_state( $subscription ) ) {
+			return false;
+		}
+		$order = $subscription->get_parent();
+		if ( ! $order || ! $order->needs_payment() ) {
+			return false;
+		}
+		$created = $order->get_date_created();
+		if ( $created && time() < $created->getTimestamp() + self::UNPAID_DAYS * DAY_IN_SECONDS ) {
+			self::schedule_unpaid_check( $subscription );
+			return false;
+		}
+		$subscription->update_meta_data( self::META_UNPAID_CANCELLED, time() );
 		$subscription->save();
-		try {
-			$subscription->update_status( 'cancelled', __( 'Gift canceled: its order cost nothing.', 'newspack-plugin' ) );
-		} catch ( \Exception $e ) {
-			Logger::error( 'Free gift subscription could not be canceled: ' . $e->getMessage() );
+		/* translators: %d: number of days the giver has to pay. */
+		$order->update_status( 'cancelled', sprintf( __( 'Gift order canceled: not paid within %d days.', 'newspack-plugin' ), self::UNPAID_DAYS ) );
+		$subscription = \wcs_get_subscription( (int) $subscription_id );
+		if ( $subscription && ! $subscription->has_status( 'cancelled' ) ) {
+			try {
+				/* translators: %d: number of days the giver has to pay. */
+				$subscription->update_status( 'cancelled', sprintf( __( 'Gift canceled: its order wasn’t paid within %d days.', 'newspack-plugin' ), self::UNPAID_DAYS ) );
+			} catch ( \Exception $e ) {
+				Logger::error( 'Unpaid gift subscription could not be canceled: ' . $e->getMessage() );
+			}
 		}
 		self::flush_cache();
+		return true;
+	}
+
+	/**
+	 * Keep WooCommerce from canceling an unpaid order of gifts when it holds stock, for the
+	 * week its giver has to pay for it.
+	 *
+	 * @param bool            $cancel Whether WooCommerce cancels the order.
+	 * @param \WC_Order|mixed $order  Order.
+	 * @return bool
+	 */
+	public static function keep_unpaid_gift_order( $cancel, $order ) {
+		if ( ! $cancel || ! $order instanceof \WC_Order || ! self::get_unopened_order_gifts( (int) $order->get_id() ) ) {
+			return $cancel;
+		}
+		$created = $order->get_date_created();
+		return $created && time() >= $created->getTimestamp() + self::UNPAID_DAYS * DAY_IN_SECONDS;
 	}
 
 	/**
 	 * Create a reader account for a gift recipient. It has no password:
 	 * opening the gift from its email signs them in. The checkout that paid
-	 * for the gift doesn't claim it as the buyer's registration. The account
-	 * gets the name the giver entered only once its owner opens the gift.
+	 * for the gift doesn't claim it as the buyer's registration, and it is
+	 * announced as a new reader only once the gift reaches them (see
+	 * mark_delivered()). The account gets the name the giver entered only
+	 * once its owner opens the gift.
 	 *
 	 * @param string $email Email address.
 	 * @return int User ID, or 0 on failure.
@@ -1828,49 +3252,357 @@ final class Gift_Subscriptions {
 		}
 		Reader_Activation::add_default_reader_metadata( $user_id );
 		\update_user_meta( $user_id, Reader_Activation::REGISTRATION_METHOD, self::REGISTRATION_METHOD );
+		\update_user_meta( $user_id, self::USER_META_UNANNOUNCED, 1 );
 		return (int) $user_id;
 	}
 
 	/**
-	 * Email each recipient once their gift is paid for.
+	 * Deliver each gift once it is paid for, the way its giver chose: by email now, by email
+	 * on the date they picked, or by a link they give the recipient themselves.
 	 *
 	 * @param int $order_id Order ID.
 	 */
 	public static function send_paid_gift_emails( $order_id ): void {
 		foreach ( self::get_unopened_order_gifts( (int) $order_id ) as $subscription ) {
-			if ( $subscription->get_meta( self::META_PAID ) && ! $subscription->get_meta( self::META_EMAIL_SENT ) ) {
-				self::send_received_email( $subscription );
+			if ( $subscription->get_meta( self::META_PAID ) && ! $subscription->get_meta( self::META_EMAIL_SENT ) && ! $subscription->get_meta( self::META_DELIVERED ) ) {
+				self::deliver( $subscription );
 			}
 		}
 	}
 
 	/**
-	 * Email the recipient a link to open the gift. Once it is sent, its link
-	 * replaces any sent before; if sending fails, the earlier link keeps working.
+	 * Deliver a paid gift: email it now, schedule its email for the date the giver picked (or
+	 * email it now once that date has passed), or make the link the giver hands over.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return bool Whether it was emailed, scheduled or given its link.
+	 */
+	public static function deliver( \WC_Subscription $subscription ): bool {
+		$delivery = self::get_delivery( $subscription );
+		if ( self::DELIVERY_SELF === $delivery ) {
+			return '' !== self::create_link_key( $subscription );
+		}
+		$send_at = (int) $subscription->get_meta( self::META_SEND_AT );
+		if ( self::DELIVERY_SCHEDULED === $delivery && $send_at > time() && function_exists( 'as_schedule_single_action' ) ) {
+			$args = [ (int) $subscription->get_id() ];
+			if ( ! \as_next_scheduled_action( self::SEND_ACTION, $args, self::ACTION_GROUP ) ) {
+				\as_schedule_single_action( $send_at, self::SEND_ACTION, $args, self::ACTION_GROUP );
+			}
+			return true;
+		}
+		return self::send_received_email( $subscription );
+	}
+
+	/**
+	 * How a gift reaches its recipient: `email`, `scheduled` or `self`. Gifts bought before
+	 * the giver could choose went by email.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return string
+	 */
+	public static function get_delivery( \WC_Subscription $subscription ): string {
+		$delivery = (string) $subscription->get_meta( self::META_DELIVERY );
+		return in_array( $delivery, [ self::DELIVERY_SCHEDULED, self::DELIVERY_SELF ], true ) ? $delivery : self::DELIVERY_EMAIL;
+	}
+
+	/**
+	 * Whether a gift has reached its recipient. One that waits for its send date, or for its
+	 * giver to hand over its link, hasn't, so its recipient doesn't see it yet. A gift sent by
+	 * email counts as delivered once paid for.
+	 *
+	 * @param \WC_Subscription|mixed $subscription Gift.
+	 * @return bool
+	 */
+	public static function is_delivered( $subscription ): bool {
+		if ( ! self::is_gift( $subscription ) ) {
+			return false;
+		}
+		if ( $subscription->get_meta( self::META_DELIVERED ) || $subscription->get_meta( self::META_OPENED ) || $subscription->get_meta( self::META_EMAIL_SENT ) ) {
+			return true;
+		}
+		return self::DELIVERY_EMAIL === self::get_delivery( $subscription );
+	}
+
+	/**
+	 * When a waiting gift's email is due to go out, or 0 when it isn't waiting for a date.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return int
+	 */
+	public static function get_send_at( \WC_Subscription $subscription ): int {
+		if ( self::DELIVERY_SCHEDULED !== self::get_delivery( $subscription ) || self::is_delivered( $subscription ) || ! self::is_waiting( $subscription ) ) {
+			return 0;
+		}
+		return (int) $subscription->get_meta( self::META_SEND_AT );
+	}
+
+	/**
+	 * Send a scheduled gift's email on its date. A send that fails is tried again an hour
+	 * later, a few times.
+	 *
+	 * @param int $subscription_id Gift ID.
+	 * @param int $attempt         Retries made so far.
+	 * @return bool Whether the email was sent.
+	 */
+	public static function send_scheduled_gift( $subscription_id, $attempt = 0 ): bool {
+		$subscription = function_exists( 'wcs_get_subscription' ) ? \wcs_get_subscription( (int) $subscription_id ) : null;
+		if ( ! self::is_waiting( $subscription ) || self::is_delivered( $subscription ) ) {
+			return false;
+		}
+		if ( self::send_received_email( $subscription ) ) {
+			return true;
+		}
+		if ( (int) $attempt < self::SEND_RETRY_LIMIT && function_exists( 'as_schedule_single_action' ) ) {
+			\as_schedule_single_action( time() + self::SEND_RETRY_DELAY, self::SEND_ACTION, [ (int) $subscription->get_id(), (int) $attempt + 1 ], self::ACTION_GROUP );
+		}
+		return false;
+	}
+
+	/**
+	 * Record that a gift reached its recipient, the first time it does: by its first email,
+	 * or by the first visit of the link its giver handed over. That's when an emailed gift's
+	 * reminders are scheduled, and when the account the gift made for its recipient is
+	 * announced as a new reader, so nothing reaches them before the gift does.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	public static function mark_delivered( \WC_Subscription $subscription ): void {
+		if ( $subscription->get_meta( self::META_DELIVERED ) ) {
+			return;
+		}
+		$now = time();
+		$subscription->update_meta_data( self::META_DELIVERED, $now );
+		$subscription->save();
+		self::flush_cache();
+		if ( self::DELIVERY_SELF !== self::get_delivery( $subscription ) ) {
+			self::schedule_reminders( $subscription, $now );
+		}
+		self::announce_registration( $subscription );
+	}
+
+	/**
+	 * Schedule the reminders to a recipient who hasn't started their gift, a week and a
+	 * month after it reached them.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param int              $from         When it reached them.
+	 */
+	private static function schedule_reminders( \WC_Subscription $subscription, int $from ): void {
+		if ( ! function_exists( 'as_schedule_single_action' ) ) {
+			return;
+		}
+		foreach ( self::REMINDER_DAYS as $days ) {
+			$args = [ (int) $subscription->get_id(), $days ];
+			\as_unschedule_all_actions( self::REMINDER_ACTION, $args, self::ACTION_GROUP );
+			\as_schedule_single_action( $from + $days * DAY_IN_SECONDS, self::REMINDER_ACTION, $args, self::ACTION_GROUP );
+		}
+	}
+
+	/**
+	 * Remind the recipient their gift is waiting, while it still is. A gift handed over by its
+	 * giver gets no reminder.
+	 *
+	 * @param int $subscription_id Gift ID.
+	 * @param int $days            Days since it reached them.
+	 * @return bool Whether the reminder was sent.
+	 */
+	public static function send_reminder( $subscription_id, $days = 0 ): bool {
+		$subscription = function_exists( 'wcs_get_subscription' ) ? \wcs_get_subscription( (int) $subscription_id ) : null;
+		if ( ! self::is_waiting( $subscription ) || ! $subscription->get_meta( self::META_DELIVERED ) || self::DELIVERY_SELF === self::get_delivery( $subscription ) ) {
+			return false;
+		}
+		return self::send_gift_email( $subscription, self::EMAIL_REMINDER );
+	}
+
+	/**
+	 * Cancel a gift's scheduled email and reminders.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	public static function unschedule_delivery( \WC_Subscription $subscription ): void {
+		if ( ! function_exists( 'as_unschedule_all_actions' ) ) {
+			return;
+		}
+		$id = (int) $subscription->get_id();
+		\as_unschedule_all_actions( self::SEND_ACTION, [ $id ], self::ACTION_GROUP );
+		for ( $attempt = 1; $attempt <= self::SEND_RETRY_LIMIT; $attempt++ ) {
+			\as_unschedule_all_actions( self::SEND_ACTION, [ $id, $attempt ], self::ACTION_GROUP );
+		}
+		foreach ( self::REMINDER_DAYS as $days ) {
+			\as_unschedule_all_actions( self::REMINDER_ACTION, [ $id, $days ], self::ACTION_GROUP );
+		}
+	}
+
+	/**
+	 * Stop delivering a gift once it stops waiting: started, canceled or no longer paid. A
+	 * gift that ended unstarted drops the delivery address the giver typed.
+	 *
+	 * @param \WC_Subscription|mixed $subscription Subscription whose status changed.
+	 */
+	public static function stop_delivery_of_unwaiting_gift( $subscription ): void {
+		if ( self::is_gift( $subscription ) && ! self::is_waiting( $subscription ) ) {
+			self::unschedule_delivery( $subscription );
+			if ( $subscription->has_status( [ 'cancelled', 'pending-cancel', 'expired' ] ) ) {
+				self::forget_typed_shipping( $subscription );
+			}
+		}
+	}
+
+	/**
+	 * Stop delivering the gifts of an order that was refunded, canceled or failed, and drop
+	 * the delivery address the giver typed for the unstarted ones.
+	 *
+	 * @param int $order_id Order ID.
+	 */
+	public static function stop_delivery_of_order_gifts( $order_id ): void {
+		if ( ! function_exists( 'wcs_get_subscriptions_for_order' ) ) {
+			return;
+		}
+		foreach ( \wcs_get_subscriptions_for_order( (int) $order_id, [ 'order_type' => 'parent' ] ) as $subscription ) {
+			self::stop_delivery_of_unwaiting_gift( $subscription );
+			if ( self::is_gift( $subscription ) && ! $subscription->get_meta( self::META_OPENED ) ) {
+				self::forget_typed_shipping( $subscription );
+			}
+		}
+	}
+
+	/**
+	 * Announce the account a gift made for its recipient as a new reader, once the gift
+	 * reaches them. It goes out once, and never for an account they already had. It isn't
+	 * the giver's registration, so nobody is signed in by it.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	private static function announce_registration( \WC_Subscription $subscription ): void {
+		$user = \get_userdata( WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) );
+		if ( ! $user || ! \get_user_meta( $user->ID, self::USER_META_UNANNOUNCED, true ) ) {
+			return;
+		}
+		\delete_user_meta( $user->ID, self::USER_META_UNANNOUNCED );
+		/** This action is documented in includes/reader-activation/class-reader-activation.php */
+		\do_action(
+			'newspack_registered_reader',
+			$user->user_email,
+			false,
+			(int) $user->ID,
+			false,
+			[
+				'registration_method' => self::REGISTRATION_METHOD,
+				'current_page_url'    => \home_url(),
+			]
+		);
+	}
+
+	/**
+	 * The key of the link a giver hands over themselves, made once the gift is paid for.
+	 * It's kept readable so the giver can copy the link again.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return string Key, or an empty string when the gift has none.
+	 */
+	private static function create_link_key( \WC_Subscription $subscription ): string {
+		$key = (string) $subscription->get_meta( self::META_LINK_KEY );
+		if ( '' !== $key ) {
+			return $key;
+		}
+		$key = \wp_generate_password( 32, false );
+		$subscription->update_meta_data( self::META_LINK_KEY, $key );
+		self::add_key( $subscription, $key );
+		$subscription->save();
+		/* translators: %s: email address. */
+		$subscription->add_order_note( sprintf( __( 'Gift link ready for the giver to hand to %s.', 'newspack-plugin' ), self::get_recipient_email( $subscription ) ) );
+		return $key;
+	}
+
+	/**
+	 * The link a giver who delivers the gift themselves hands over, while the gift waits.
+	 * Following it signs no one in: the recipient signs in with their own address.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return string URL, or an empty string.
+	 */
+	public static function get_gift_link( \WC_Subscription $subscription ): string {
+		$key = (string) $subscription->get_meta( self::META_LINK_KEY );
+		if ( '' === $key || self::DELIVERY_SELF !== self::get_delivery( $subscription ) || ! self::is_valid_key( $subscription, $key ) ) {
+			return '';
+		}
+		return self::get_open_url( $subscription, $key );
+	}
+
+	/**
+	 * Hashes of the keys that open a gift, newest first. A gift stored before it kept
+	 * several had one.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return string[]
+	 */
+	private static function get_key_hashes( \WC_Subscription $subscription ): array {
+		$stored = $subscription->get_meta( self::META_KEY );
+		$hashes = is_array( $stored ) ? $stored : [ $stored ];
+		return array_values( array_filter( array_map( 'strval', $hashes ) ) );
+	}
+
+	/**
+	 * Let a new key open the gift beside the last few, so a reminder doesn't stop the link
+	 * in an earlier email working.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param string           $key          New key.
+	 */
+	private static function add_key( \WC_Subscription $subscription, string $key ): void {
+		$hashes = self::get_key_hashes( $subscription );
+		array_unshift( $hashes, \wp_hash( $key ) );
+		$subscription->update_meta_data( self::META_KEY, array_slice( $hashes, 0, self::KEY_LIMIT ) );
+	}
+
+	/**
+	 * Email the recipient a link to open the gift. Its link opens the gift beside the links
+	 * of the last few emails; if sending fails, those keep working.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @return bool Whether the email was sent.
 	 */
 	public static function send_received_email( \WC_Subscription $subscription ): bool {
+		if ( ! self::send_gift_email( $subscription, self::EMAIL_RECEIVED ) ) {
+			return false;
+		}
+		$subscription->update_meta_data( self::META_EMAIL_SENT, time() );
+		$subscription->save();
+		self::mark_delivered( $subscription );
+		return true;
+	}
+
+	/**
+	 * Send the recipient the gift email or a reminder, with a new key to open the gift.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param string           $type         Email type.
+	 * @return bool Whether the email was sent.
+	 */
+	private static function send_gift_email( \WC_Subscription $subscription, string $type ): bool {
 		$email = self::get_recipient_email( $subscription );
 		if ( ! $email ) {
 			return false;
 		}
-		$key  = \wp_generate_password( 32, false );
-		$note = (string) $subscription->get_meta( self::META_NOTE );
-		$sent = self::send_email(
-			self::EMAIL_RECEIVED,
+		$key     = \wp_generate_password( 32, false );
+		$note    = (string) $subscription->get_meta( self::META_NOTE );
+		$giver   = self::get_giver_name( $subscription );
+		$plan_id = WooCommerce_Subscriptions::get_subscription_product_id( $subscription );
+		$plan    = $plan_id ? \wc_get_product( $plan_id ) : null;
+		$sent    = self::send_email(
+			$type,
 			$email,
 			[
-				'*GIVER_NAME*'       => self::get_giver_name( $subscription ),
-				'*GIVER_FIRST_NAME*' => self::get_first_word( self::get_giver_name( $subscription ) ),
+				'*GIVER_NAME*'       => $giver,
+				'*GIVER_FIRST_NAME*' => self::get_first_word( $giver ),
 				'*GIFT_DESCRIPTION*' => self::get_description( $subscription ),
 				'*GIFT_NOTE*'        => '' === $note ? '' : sprintf(
 					/* translators: 1: first name of the giver, 2: the note they wrote. */
 					__( '%1$s wrote: “%2$s”', 'newspack-plugin' ),
-					self::get_first_word( self::get_giver_name( $subscription ) ),
+					self::get_first_word( $giver ),
 					$note
 				),
+				'*GIFT_MESSAGE*'     => $plan ? self::get_gift_terms( $plan )['message'] : '',
 				'*GIFT_URL*'         => self::get_open_url( $subscription, $key ),
 				'*GIFT_SIGN_IN*'     => self::get_sign_in_text( $subscription, $email ),
 				'*RECIPIENT_EMAIL*'  => $email,
@@ -1879,11 +3611,18 @@ final class Gift_Subscriptions {
 		if ( ! $sent ) {
 			return false;
 		}
-		$subscription->update_meta_data( self::META_KEY, \wp_hash( $key ) );
-		$subscription->update_meta_data( self::META_EMAIL_SENT, time() );
+		self::add_key( $subscription, $key );
 		$subscription->save();
-		/* translators: %s: email address. */
-		$subscription->add_order_note( sprintf( __( 'Gift email sent to %s.', 'newspack-plugin' ), $email ) );
+		$subscription->add_order_note(
+			sprintf(
+				self::EMAIL_REMINDER === $type
+					/* translators: %s: email address. */
+					? __( 'Gift reminder sent to %s.', 'newspack-plugin' )
+					/* translators: %s: email address. */
+					: __( 'Gift email sent to %s.', 'newspack-plugin' ),
+				$email
+			)
+		);
 		return true;
 	}
 
@@ -1935,8 +3674,13 @@ final class Gift_Subscriptions {
 		if ( '' === $key || ! self::is_waiting( $subscription ) || ! WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) ) {
 			return false;
 		}
-		$stored_key = (string) $subscription->get_meta( self::META_KEY );
-		return '' !== $stored_key && hash_equals( $stored_key, \wp_hash( $key ) );
+		$hash = \wp_hash( $key );
+		foreach ( self::get_key_hashes( $subscription ) as $stored ) {
+			if ( hash_equals( $stored, $hash ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -1954,7 +3698,9 @@ final class Gift_Subscriptions {
 	private static function send_email( string $type, string $to, array $placeholders, bool $is_group = false ): bool {
 		$tidy_message = function ( $args ) use ( $is_group ) {
 			if ( isset( $args['message'] ) && is_string( $args['message'] ) ) {
-				$args['message'] = self::remove_empty_note( $args['message'] );
+				$args['message'] = self::remove_empty_paragraph( $args['message'], self::NOTE_PARAGRAPH_CLASS );
+				$args['message'] = self::remove_empty_paragraph( $args['message'], self::MESSAGE_CLASS );
+				$args['message'] = self::remove_empty_paragraph( $args['message'], self::OFFER_PARAGRAPH_CLASS );
 				if ( ! $is_group ) {
 					$args['message'] = self::remove_group_line( $args['message'] );
 				}
@@ -1965,7 +3711,7 @@ final class Gift_Subscriptions {
 		foreach ( $placeholders as $template => $value ) {
 			if ( '_URL*' === substr( $template, -5 ) ) {
 				$value = \esc_url( $value );
-			} elseif ( '*GIFT_NOTE*' === $template ) {
+			} elseif ( in_array( $template, [ '*GIFT_NOTE*', '*GIFT_MESSAGE*' ], true ) ) {
 				$value = \nl2br( \esc_html( $value ), false );
 			} else {
 				$value = \esc_html( $value );
@@ -1984,14 +3730,15 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Take the note's paragraph out of an email when the giver wrote no note, so the
-	 * email has no empty paragraph or gap where it would be.
+	 * Take a paragraph left empty out of an email, such as the note's when the giver wrote
+	 * none, so the email has no empty paragraph or gap where it would be.
 	 *
-	 * @param string $html Email body.
+	 * @param string $html       Email body.
+	 * @param string $class_name Class of the paragraph.
 	 * @return string
 	 */
-	public static function remove_empty_note( string $html ): string {
-		$pattern = '#<p\b[^>]*\bclass="[^"]*\b' . preg_quote( self::NOTE_PARAGRAPH_CLASS, '#' ) . '\b[^"]*"[^>]*>\s*</p>#';
+	public static function remove_empty_paragraph( string $html, string $class_name ): string {
+		$pattern = '#<p\b[^>]*\bclass="[^"]*\b' . preg_quote( $class_name, '#' ) . '\b[^"]*"[^>]*>\s*</p>#';
 		return (string) preg_replace( $pattern, '', $html );
 	}
 
@@ -2063,10 +3810,13 @@ final class Gift_Subscriptions {
 			\remove_filter( 'woocommerce_can_subscription_be_updated_to_active', $allow_start, 10 );
 		}
 		$subscription->delete_meta_data( self::META_KEY );
+		$subscription->delete_meta_data( self::META_LINK_KEY );
 		$subscription->set_requires_manual_renewal( true );
 		$subscription->save();
 		self::flush_cache();
+		self::fill_recipient_shipping( $subscription );
 		Gift_Group_Subscriptions::hand_over( $subscription );
+		self::unschedule_delivery( $subscription );
 		self::schedule_ending_email( $subscription );
 		self::send_opened_email( $subscription );
 
@@ -2233,7 +3983,9 @@ final class Gift_Subscriptions {
 			return self::get_sign_in_url( $subscription );
 		}
 
-		Reader_Activation::set_reader_verified( $recipient );
+		if ( self::DELIVERY_SELF !== self::get_delivery( $subscription ) ) {
+			Reader_Activation::set_reader_verified( $recipient );
+		}
 		$started = self::activate( $subscription );
 		self::forget_link();
 		return \add_query_arg(
@@ -2399,14 +4151,16 @@ final class Gift_Subscriptions {
 	 * gift created, only while that account can use magic links, and only until
 	 * the account is used another way, by setting a password or signing in other
 	 * than through the gift link. After that the link still shows the gift, and
-	 * the reader signs in as usual.
+	 * the reader signs in as usual. A link the giver hands over never signs anyone
+	 * in, since the giver holds it too.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @param \WP_User         $recipient    Recipient.
 	 * @return bool
 	 */
 	private static function can_sign_in_from_link( \WC_Subscription $subscription, \WP_User $recipient ): bool {
-		return (int) $subscription->get_meta( self::META_CREATED_ACCOUNT ) === (int) $recipient->ID
+		return self::DELIVERY_SELF !== self::get_delivery( $subscription )
+			&& (int) $subscription->get_meta( self::META_CREATED_ACCOUNT ) === (int) $recipient->ID
 			&& Magic_Link::can_magic_link( $recipient->ID )
 			&& true === Reader_Activation::is_reader_without_password( $recipient )
 			&& ! \get_user_meta( $recipient->ID, self::USER_META_SIGNED_IN, true );
@@ -2422,7 +4176,7 @@ final class Gift_Subscriptions {
 		if ( ! self::is_gift( $subscription ) ) {
 			return;
 		}
-		foreach ( [ self::META_RECIPIENT_FIRST, self::META_RECIPIENT_LAST, self::META_RECIPIENT_NAME, self::META_RECIPIENT_EMAIL, self::META_NOTE, '_recipient_user_email_address' ] as $key ) {
+		foreach ( [ self::META_RECIPIENT_FIRST, self::META_RECIPIENT_LAST, self::META_RECIPIENT_NAME, self::META_RECIPIENT_EMAIL, self::META_NOTE, self::META_SHIPPING, '_recipient_user_email_address' ] as $key ) {
 			$subscription->delete_meta_data( $key );
 		}
 		$subscription->save();
@@ -2667,7 +4421,8 @@ final class Gift_Subscriptions {
 	 * IP address and the user agent. The gift carries on for its recipient, who no longer
 	 * sees the giver's name or email, and the giver is no longer told when it is opened, as
 	 * when the giver deletes their account. The note is the giver's own writing, so it goes.
-	 * The recipient's details stay, so an unopened gift can still be delivered.
+	 * The recipient's details stay, so an unopened gift can still be delivered, but not the
+	 * delivery address the giver typed.
 	 *
 	 * Not touched: the subscription's order notes, which can name the giver; what other
 	 * extensions erase through their own hooks, which don't fire for a gift; and the
@@ -2689,6 +4444,7 @@ final class Gift_Subscriptions {
 		$subscription->set_customer_user_agent( '' );
 		$subscription->set_customer_id( 0 );
 		$subscription->delete_meta_data( self::META_NOTE );
+		$subscription->delete_meta_data( self::META_SHIPPING );
 		$subscription->update_meta_data( self::META_BUYER_DELETED, time() );
 		$subscription->save();
 		self::flush_cache();
@@ -2765,7 +4521,8 @@ final class Gift_Subscriptions {
 	 * modal, otherwise on My Account. Anyone else signed out goes straight to the sign-in
 	 * modal on the homepage, when the site has it, and comes back to the gift. Anyone
 	 * signed in to another account is asked to sign out. Without the gift link cookie,
-	 * which lasts an hour, the reader is asked to follow the link in the email again.
+	 * which lasts an hour, the reader is asked to follow the link in the email again. The
+	 * link of a gift its giver canceled only says the gift is no longer available.
 	 *
 	 * @param int $user_id Current reader.
 	 */
@@ -2777,8 +4534,19 @@ final class Gift_Subscriptions {
 		self::prevent_caching();
 		$link         = self::get_link();
 		$subscription = \wcs_get_subscription( $subscription_id );
+		if ( self::is_canceled_by_giver( $subscription ) && ! self::is_giver( $subscription, $user_id ) && ( $link['gift'] === $subscription_id || self::is_recipient( $subscription, $user_id ) ) ) {
+			\wc_add_notice( self::get_link_notice( 'gift-canceled' ), 'notice' );
+			if ( $link['gift'] === $subscription_id ) {
+				self::forget_link();
+			}
+			return;
+		}
+		$handed_over = $subscription && self::DELIVERY_SELF === self::get_delivery( $subscription );
+		if ( $handed_over && $link['gift'] === $subscription_id && ! self::is_giver( $subscription, $user_id ) && self::is_valid_key( $subscription, $link['key'] ) ) {
+			self::mark_delivered( $subscription );
+		}
 		if ( $subscription && self::is_recipient( $subscription, $user_id ) ) {
-			if ( self::must_verify( $user_id ) && $link['gift'] === $subscription_id && self::is_valid_key( $subscription, $link['key'] ) ) {
+			if ( ! $handed_over && self::must_verify( $user_id ) && $link['gift'] === $subscription_id && self::is_valid_key( $subscription, $link['key'] ) ) {
 				// The key only ever reaches the recipient's inbox, so it proves access to their address.
 				Reader_Activation::set_reader_verified( $user_id );
 			}
@@ -2936,12 +4704,13 @@ final class Gift_Subscriptions {
 	 */
 	public static function get_link_notice( string $notice, bool $signed_in = false ): string {
 		$notices = [
-			'link-used'    => $signed_in
+			'link-used'     => $signed_in
 				? __( 'This gift link no longer works. To find the gift, sign out, then sign in with the address it was sent to.', 'newspack-plugin' )
 				: __( 'This gift link no longer works. Sign in to see your gift.', 'newspack-plugin' ),
-			'link-expired' => __( 'To see your gift, use the link in the gift email again.', 'newspack-plugin' ),
-			'signed-in'    => __( 'You’re signed in to a different account. Sign out, then use the gift link again.', 'newspack-plugin' ),
-			'sign-in'      => __( 'Sign in to see your gift.', 'newspack-plugin' ),
+			'link-expired'  => __( 'To see your gift, use the link in the gift email again.', 'newspack-plugin' ),
+			'signed-in'     => __( 'You’re signed in to a different account. Sign out, then use the gift link again.', 'newspack-plugin' ),
+			'sign-in'       => __( 'Sign in to see your gift.', 'newspack-plugin' ),
+			'gift-canceled' => __( 'This gift is no longer available.', 'newspack-plugin' ),
 		];
 		return $notices[ $notice ] ?? '';
 	}
@@ -2989,8 +4758,8 @@ final class Gift_Subscriptions {
 			$subscription = \wcs_get_subscription( $subscription_id );
 			if ( 'start' === $action ) {
 				self::handle_start( $subscription, $user_id );
-			} elseif ( 'resend' === $action ) {
-				self::handle_resend( $subscription, $user_id );
+			} elseif ( in_array( $action, self::GIVER_ACTIONS, true ) ) {
+				self::handle_giver_action( $action, $subscription, $user_id );
 			}
 			return;
 		}
@@ -3056,16 +4825,28 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Send the gift email again.
+	 * Handle a giver's form on an unopened gift's page: send its email again, send it now,
+	 * change the address it goes to, or cancel it. Each one says how it went, back on the
+	 * gift's page.
 	 *
+	 * @param string                 $action       Action.
 	 * @param \WC_Subscription|false $subscription Gift.
 	 * @param int                    $user_id      Reader.
 	 */
-	private static function handle_resend( $subscription, int $user_id ): void {
+	private static function handle_giver_action( string $action, $subscription, int $user_id ): void {
 		if ( ! $subscription || ! self::is_giver( $subscription, $user_id ) ) {
 			return;
 		}
-		self::resend_email( $subscription, $user_id );
+		if ( 'resend' === $action ) {
+			self::resend_email( $subscription, $user_id );
+		} elseif ( 'send-now' === $action ) {
+			self::send_now( $subscription, $user_id );
+		} elseif ( 'change-recipient' === $action ) {
+			$email = isset( $_POST[ self::FIELD_NEW_EMAIL ] ) ? \sanitize_email( \wp_unslash( $_POST[ self::FIELD_NEW_EMAIL ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified in process_account_requests().
+			self::change_recipient( $subscription, $email, $user_id );
+		} elseif ( 'cancel' === $action ) {
+			self::cancel_gift( $subscription, $user_id );
+		}
 		\wp_safe_redirect( $subscription->get_view_order_url() );
 		exit;
 	}
@@ -3090,7 +4871,7 @@ final class Gift_Subscriptions {
 	 * @return bool Whether the email was sent.
 	 */
 	public static function resend_email( \WC_Subscription $subscription, int $user_id ): bool {
-		if ( ! self::is_giver( $subscription, $user_id ) || ! self::is_waiting( $subscription ) ) {
+		if ( ! self::is_giver( $subscription, $user_id ) || ! self::is_waiting( $subscription ) || ! self::is_delivered( $subscription ) || self::DELIVERY_SELF === self::get_delivery( $subscription ) ) {
 			return false;
 		}
 		if ( ! self::can_resend( $subscription ) ) {
@@ -3128,17 +4909,499 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * While gifts are on, the gifting extension's "This is a gift" checkbox shows only
-	 * on plans that can be given, and ticking it makes one of our gifts. A variable
-	 * plan keeps it while any of its variations can be given; each variation is
-	 * checked on its own. With gifts off, the extension decides as before.
+	 * Whether the giver can have a gift emailed now: one they meant to hand over
+	 * themselves, or one whose email waits for its date.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return bool
+	 */
+	public static function can_send_now( \WC_Subscription $subscription ): bool {
+		if ( ! self::is_waiting( $subscription ) ) {
+			return false;
+		}
+		$delivery = self::get_delivery( $subscription );
+		return self::DELIVERY_SELF === $delivery || ( self::DELIVERY_SCHEDULED === $delivery && ! $subscription->get_meta( self::META_EMAIL_SENT ) );
+	}
+
+	/**
+	 * Email a gift now for its giver, in place of the link they were to hand over or of the
+	 * email waiting for its date. A link they copied stops working once the email is sent.
+	 * Within the same limits as sending the email again.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param int              $user_id      Reader asking.
+	 * @return bool Whether the email was sent.
+	 */
+	public static function send_now( \WC_Subscription $subscription, int $user_id ): bool {
+		if ( ! self::is_giver( $subscription, $user_id ) || ! self::can_send_now( $subscription ) ) {
+			return false;
+		}
+		if ( ! self::can_resend( $subscription ) ) {
+			\wc_add_notice( self::get_resend_limit_text( $subscription ), 'notice' );
+			return false;
+		}
+		$delivery      = self::get_delivery( $subscription );
+		$link_key      = (string) $subscription->get_meta( self::META_LINK_KEY );
+		$hashes        = $subscription->get_meta( self::META_KEY );
+		$was_delivered = (bool) $subscription->get_meta( self::META_DELIVERED );
+		self::unschedule_delivery( $subscription );
+		$subscription->update_meta_data( self::META_DELIVERY, self::DELIVERY_EMAIL );
+		if ( self::DELIVERY_SELF === $delivery ) {
+			$subscription->delete_meta_data( self::META_LINK_KEY );
+			$subscription->delete_meta_data( self::META_KEY );
+		}
+		$subscription->save();
+		if ( ! self::send_received_email( $subscription ) ) {
+			$subscription->update_meta_data( self::META_DELIVERY, $delivery );
+			if ( '' !== $link_key ) {
+				$subscription->update_meta_data( self::META_LINK_KEY, $link_key );
+				$subscription->update_meta_data( self::META_KEY, $hashes );
+			}
+			$subscription->save();
+			if ( self::DELIVERY_SCHEDULED === $delivery ) {
+				self::deliver( $subscription );
+			}
+			\wc_add_notice( __( 'We couldn’t send the email. Try again later.', 'newspack-plugin' ), 'error' );
+			return false;
+		}
+		if ( $was_delivered ) {
+			self::schedule_reminders( $subscription, time() );
+		}
+		/* translators: %s: email address the gift went to. */
+		\wc_add_notice( sprintf( __( 'We emailed the gift to %s.', 'newspack-plugin' ), self::get_gift_email( $subscription ) ), 'success' );
+		return true;
+	}
+
+	/**
+	 * Why a giver can't send an unopened gift to a new address, or an empty string when they
+	 * can. It never says whether the address has an account. Changing the address counts
+	 * towards the times the gift email can be sent again, and waits a few minutes after the
+	 * last change.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param string           $email        New address.
+	 * @param int              $user_id      Giver.
+	 * @return string
+	 */
+	public static function get_new_recipient_error( \WC_Subscription $subscription, string $email, int $user_id ): string {
+		if ( ! \is_email( $email ) ) {
+			return __( 'Enter a valid email address.', 'newspack-plugin' );
+		}
+		$giver = \get_userdata( $user_id );
+		foreach ( [ self::get_gift_email( $subscription ), self::get_recipient_email( $subscription ), $giver ? $giver->user_email : '' ] as $taken ) {
+			if ( '' !== (string) $taken && 0 === strcasecmp( $email, (string) $taken ) ) {
+				return __( 'Enter a different email address.', 'newspack-plugin' );
+			}
+		}
+		if ( (int) $subscription->get_meta( self::META_RESENDS ) >= self::RESEND_LIMIT ) {
+			return __( 'You can’t change this gift’s email address again.', 'newspack-plugin' );
+		}
+		$changed = (int) $subscription->get_meta( self::META_CHANGED );
+		if ( $changed && time() - $changed < self::RESEND_INTERVAL ) {
+			return __( 'You changed this gift a few minutes ago. Try again later.', 'newspack-plugin' );
+		}
+		if ( self::has_reached_unopened_limit( $email ) ) {
+			return self::get_unopened_limit_notice();
+		}
+		return '';
+	}
+
+	/**
+	 * Send an unopened gift to a new address for its giver. The gift moves to the account
+	 * with that address, or to a new one, and reaches it the way the giver chose: emailed
+	 * now, emailed on its date, or by a new link for the giver to hand over. Links to the
+	 * old address stop working, and the account the gift made for it is removed if it was
+	 * never used.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param string           $email        New address.
+	 * @param int              $user_id      Reader asking.
+	 * @return bool Whether the gift moved to the new address.
+	 */
+	public static function change_recipient( \WC_Subscription $subscription, string $email, int $user_id ): bool {
+		if ( ! self::is_giver( $subscription, $user_id ) || ! self::is_waiting( $subscription ) ) {
+			return false;
+		}
+		$error = self::get_new_recipient_error( $subscription, $email, $user_id );
+		if ( '' !== $error ) {
+			\wc_add_notice( $error, 'error' );
+			return false;
+		}
+		$old_email = self::get_gift_email( $subscription );
+		$old_id    = WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription );
+		$created   = (int) $subscription->get_meta( self::META_CREATED_ACCOUNT );
+		$new_id    = (int) \email_exists( $email );
+		$is_new    = false;
+		if ( ! $new_id ) {
+			$new_id = self::create_recipient_account( $email );
+			$is_new = (bool) $new_id;
+		}
+		if ( ! $new_id || ! class_exists( 'WCS_Gifting' ) ) {
+			\wc_add_notice( __( 'We couldn’t change the email address. Try again later.', 'newspack-plugin' ), 'error' );
+			return false;
+		}
+		self::unschedule_delivery( $subscription );
+		foreach ( [ self::META_KEY, self::META_LINK_KEY, self::META_DELIVERED, self::META_EMAIL_SENT ] as $key ) {
+			$subscription->delete_meta_data( $key );
+		}
+		$subscription->update_meta_data( '_recipient_user_email_address', $email );
+		$subscription->update_meta_data( self::META_RECIPIENT_EMAIL, $email );
+		if ( $is_new ) {
+			$subscription->update_meta_data( self::META_CREATED_ACCOUNT, $new_id );
+		} else {
+			$subscription->delete_meta_data( self::META_CREATED_ACCOUNT );
+		}
+		$subscription->update_meta_data( self::META_CHANGED, time() );
+		$subscription->update_meta_data( self::META_RESENDS, (int) $subscription->get_meta( self::META_RESENDS ) + 1 );
+		$subscription->save();
+		\WCS_Gifting::set_recipient_user( $subscription, $new_id );
+		self::flush_cache();
+		/* translators: 1: email address the gift was for, 2: email address it is for now. */
+		$subscription->add_order_note( sprintf( __( 'Gift recipient changed from %1$s to %2$s by the giver.', 'newspack-plugin' ), $old_email, $email ) );
+		if ( $old_id && $old_id !== $new_id ) {
+			self::maybe_remove_unused_recipient_account( $old_id, $created, $subscription );
+		}
+		$delivered = self::deliver( $subscription );
+		$send_at   = self::get_send_at( $subscription );
+		if ( self::DELIVERY_SELF === self::get_delivery( $subscription ) ) {
+			$delivered
+				? \wc_add_notice( __( 'Email address changed. Copy the new link to give them.', 'newspack-plugin' ), 'success' )
+				: \wc_add_notice( __( 'We couldn’t change the email address. Try again later.', 'newspack-plugin' ), 'error' );
+		} elseif ( $send_at ) {
+			/* translators: 1: email address the gift goes to, 2: date it is emailed. */
+			\wc_add_notice( sprintf( __( 'We’ll email the gift to %1$s on %2$s.', 'newspack-plugin' ), $email, My_Account_Donations::format_timestamp( $send_at ) ), 'success' );
+		} elseif ( $delivered ) {
+			/* translators: %s: email address the gift went to. */
+			\wc_add_notice( sprintf( __( 'We emailed the gift to %s.', 'newspack-plugin' ), $email ), 'success' );
+		} else {
+			\wc_add_notice( __( 'We changed the email address but couldn’t send the email. Try again later.', 'newspack-plugin' ), 'error' );
+		}
+		return true;
+	}
+
+	/**
+	 * Delete the account a gift made for its recipient once the gift no longer goes to it,
+	 * when nobody ever used it: it was never signed in to, never verified, never given a
+	 * password, never announced as a new reader, and holds no order, subscription or other
+	 * gift. Any other account is kept, just without the gift.
+	 *
+	 * @param int              $user_id      Account the gift went to.
+	 * @param int              $created      Account the gift made, if any.
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return bool Whether the account was deleted.
+	 */
+	public static function maybe_remove_unused_recipient_account( int $user_id, int $created, \WC_Subscription $subscription ): bool {
+		$user = $user_id && $created === $user_id ? \get_userdata( $user_id ) : false;
+		if ( ! $user || ! Reader_Activation::is_user_reader( $user ) ) {
+			return false;
+		}
+		if ( \get_user_meta( $user_id, self::USER_META_SIGNED_IN, true )
+			|| ! \get_user_meta( $user_id, self::USER_META_UNANNOUNCED, true )
+			|| \get_user_meta( $user_id, Reader_Activation::EMAIL_VERIFIED, true )
+			|| true !== Reader_Activation::is_reader_without_password( $user ) ) {
+			return false;
+		}
+		if ( function_exists( 'wc_get_orders' ) && \wc_get_orders(
+			[
+				'customer_id' => $user_id,
+				'limit'       => 1,
+				'return'      => 'ids',
+			]
+		) ) {
+			return false;
+		}
+		self::flush_cache();
+		$others = function ( $subscriptions ) use ( $subscription ) {
+			foreach ( (array) $subscriptions as $other ) {
+				if ( $other && (int) $other->get_id() !== (int) $subscription->get_id() ) {
+					return true;
+				}
+			}
+			return false;
+		};
+		if ( ( function_exists( 'wcs_get_users_subscriptions' ) && $others( \wcs_get_users_subscriptions( $user_id ) ) ) || $others( self::get_received_gifts( $user_id ) ) ) {
+			return false;
+		}
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+		// Nobody ever used the account, so its email's ESP contact and its accounts on other
+		// network sites aren't this deletion's to remove or blank.
+		\add_filter( 'newspack_reader_delete_sync', '__return_false' );
+		\add_filter( 'newspack_network_process_user_deleted', '__return_false' );
+		$watcher = class_exists( '\Newspack_Network\User_Update_Watcher' );
+		if ( $watcher ) {
+			$watching = \Newspack_Network\User_Update_Watcher::$enabled;
+			\Newspack_Network\User_Update_Watcher::$enabled = false;
+		}
+		try {
+			$deleted = \wp_delete_user( $user_id );
+		} finally {
+			\remove_filter( 'newspack_reader_delete_sync', '__return_false' );
+			\remove_filter( 'newspack_network_process_user_deleted', '__return_false' );
+			if ( $watcher ) {
+				\Newspack_Network\User_Update_Watcher::$enabled = $watching;
+			}
+		}
+		if ( ! $deleted ) {
+			return false;
+		}
+		self::flush_cache();
+		/* translators: %s: email address. */
+		$subscription->add_order_note( sprintf( __( 'The unused account made for %s was deleted.', 'newspack-plugin' ), $user->user_email ) );
+		return true;
+	}
+
+	/**
+	 * Cancel an unopened gift for its giver, and refund its payment: through the payment
+	 * gateway when it can refund, otherwise by flagging the order for the publisher to
+	 * refund by hand. Its links stop working, and the account the gift made for its
+	 * recipient is removed if it was never used.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param int              $user_id      Reader asking.
+	 * @return string `refunded`, `refund-needed` or `free` once canceled, or an empty string.
+	 */
+	public static function cancel_gift( \WC_Subscription $subscription, int $user_id ): string {
+		if ( ! self::is_giver( $subscription, $user_id ) || ! self::is_waiting( $subscription ) ) {
+			return '';
+		}
+		$recipient_id = WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription );
+		$created      = (int) $subscription->get_meta( self::META_CREATED_ACCOUNT );
+		$subscription->update_meta_data( self::META_CANCELLED, time() );
+		$subscription->save();
+		try {
+			$subscription->update_status( 'cancelled', __( 'Gift canceled by the giver.', 'newspack-plugin' ) );
+		} catch ( \Exception $e ) {
+			Logger::error( 'Gift subscription could not be canceled: ' . $e->getMessage() );
+			$subscription->delete_meta_data( self::META_CANCELLED );
+			$subscription->save();
+			\wc_add_notice( __( 'We couldn’t cancel the gift. Try again later.', 'newspack-plugin' ), 'error' );
+			return '';
+		}
+		$subscription->delete_meta_data( self::META_KEY );
+		$subscription->delete_meta_data( self::META_LINK_KEY );
+		$subscription->save();
+		self::unschedule_delivery( $subscription );
+		$price   = self::format_refund_amount( $subscription );
+		$outcome = self::refund_canceled_gift( $subscription );
+		self::maybe_remove_unused_recipient_account( $recipient_id, $created, $subscription );
+		self::flush_cache();
+		$notices = [
+			/* translators: %s: amount refunded. */
+			'refunded'      => sprintf( __( 'Gift canceled. We’ve refunded your %s.', 'newspack-plugin' ), $price ),
+			/* translators: %s: amount to be refunded. */
+			'refund-needed' => sprintf( __( 'Gift canceled. You’ll get your %s back.', 'newspack-plugin' ), $price ),
+			'free'          => __( 'Gift canceled.', 'newspack-plugin' ),
+		];
+		\wc_add_notice( $notices[ $outcome ], 'success' );
+		return $outcome;
+	}
+
+	/**
+	 * A gift's refundable amount as plain text in the order's currency, for reader copy.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return string
+	 */
+	public static function format_refund_amount( \WC_Subscription $subscription ): string {
+		$order    = $subscription->get_parent();
+		$currency = $order ? $order->get_currency() : '';
+		return html_entity_decode( \wp_strip_all_tags( \wc_price( self::get_refundable_amount( $subscription ), [ 'currency' => $currency ] ) ), ENT_QUOTES, 'UTF-8' );
+	}
+
+	/**
+	 * How much of a gift's payment can be refunded.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return float
+	 */
+	public static function get_refundable_amount( \WC_Subscription $subscription ): float {
+		$order = $subscription->get_parent();
+		return $order ? max( 0.0, (float) $order->get_total() - (float) $order->get_total_refunded() ) : 0.0;
+	}
+
+	/**
+	 * Whether the payment gateway of a gift's order can refund it.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return bool
+	 */
+	public static function can_refund_automatically( \WC_Subscription $subscription ): bool {
+		$order   = $subscription->get_parent();
+		$gateway = $order && function_exists( 'wc_get_payment_gateway_by_order' ) ? \wc_get_payment_gateway_by_order( $order ) : false;
+		return $gateway && is_callable( [ $gateway, 'supports' ] ) && $gateway->supports( 'refunds' ) && function_exists( 'wc_create_refund' );
+	}
+
+	/**
+	 * Refund what was paid for a canceled gift, or flag its order for a refund by hand when
+	 * the gateway can't refund it or the refund fails.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return string `refunded`, `refund-needed` or `free`.
+	 */
+	private static function refund_canceled_gift( \WC_Subscription $subscription ): string {
+		$order  = $subscription->get_parent();
+		$amount = self::get_refundable_amount( $subscription );
+		if ( ! $order || $amount <= 0 ) {
+			return 'free';
+		}
+		if ( self::can_refund_automatically( $subscription ) ) {
+			try {
+				$refund = \wc_create_refund(
+					[
+						'order_id'       => $order->get_id(),
+						'amount'         => $amount,
+						'reason'         => __( 'Gift canceled by the giver.', 'newspack-plugin' ),
+						'refund_payment' => true,
+						'restock_items'  => false,
+					]
+				);
+			} catch ( \Exception $e ) {
+				$refund = new \WP_Error( 'newspack_gift_refund', $e->getMessage() );
+			}
+			if ( ! \is_wp_error( $refund ) ) {
+				return 'refunded';
+			}
+			Logger::error( 'Gift refund failed: ' . $refund->get_error_message() );
+		}
+		$order->update_meta_data( self::ORDER_META_REFUND, 1 );
+		$order->save();
+		/* translators: %s: amount to refund. */
+		$order->add_order_note( sprintf( __( 'The giver canceled this gift. Refund %s by hand.', 'newspack-plugin' ), self::format_refund_amount( $subscription ) ) );
+		return 'refund-needed';
+	}
+
+	/**
+	 * How many orders of canceled gifts still need a refund by hand.
+	 *
+	 * @return int
+	 */
+	public static function count_refund_needed_orders(): int {
+		if ( ! function_exists( 'wc_get_orders' ) ) {
+			return 0;
+		}
+		$result = \wc_get_orders(
+			[
+				'limit'      => 1,
+				'paginate'   => true,
+				'return'     => 'ids',
+				'type'       => 'shop_order',
+				'meta_query' => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+					[
+						'key'   => self::ORDER_META_REFUND,
+						'value' => '1',
+					],
+				],
+			]
+		);
+		return is_object( $result ) ? (int) $result->total : 0;
+	}
+
+	/**
+	 * Orders screen listing only the orders of canceled gifts that need a refund.
+	 *
+	 * @return string
+	 */
+	public static function get_refund_needed_orders_url(): string {
+		$uses_hpos = class_exists( '\Automattic\WooCommerce\Utilities\OrderUtil' ) && \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
+		return \add_query_arg( self::REFUND_QUERY_ARG, '1', \admin_url( $uses_hpos ? 'admin.php?page=wc-orders' : 'edit.php?post_type=shop_order' ) );
+	}
+
+	/**
+	 * Tell the publisher, on the dashboard and the orders screen, how many canceled gifts
+	 * they still have to refund by hand.
+	 */
+	public static function render_refund_notice(): void {
+		$screen = function_exists( 'get_current_screen' ) ? \get_current_screen() : null;
+		if ( ! $screen || ! in_array( $screen->id, [ 'dashboard', 'woocommerce_page_wc-orders', 'edit-shop_order' ], true ) || ! \current_user_can( 'manage_woocommerce' ) ) {
+			return;
+		}
+		$count = self::count_refund_needed_orders();
+		if ( ! $count ) {
+			return;
+		}
+		?>
+		<div class="notice notice-warning is-dismissible">
+			<p>
+				<?php
+				/* translators: %s: number of canceled gifts. */
+				echo esc_html( sprintf( _n( '%s canceled gift needs a refund.', '%s canceled gifts need a refund.', $count, 'newspack-plugin' ), number_format_i18n( $count ) ) );
+				?>
+			</p>
+			<p><a class="button" href="<?php echo esc_url( self::get_refund_needed_orders_url() ); ?>"><?php esc_html_e( 'View Orders', 'newspack-plugin' ); ?></a></p>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Whether the orders screen is asked for the orders of canceled gifts that need a refund.
+	 *
+	 * @return bool
+	 */
+	private static function is_refund_needed_filter(): bool {
+		return \is_admin() && isset( $_GET[ self::REFUND_QUERY_ARG ] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only: it filters a list.
+	}
+
+	/**
+	 * List only the orders of canceled gifts that need a refund, on the orders screen.
+	 *
+	 * @param array $args Order query arguments.
+	 * @return array
+	 */
+	public static function filter_refund_needed_orders( $args ) {
+		if ( ! self::is_refund_needed_filter() ) {
+			return $args;
+		}
+		$args['meta_query']   = (array) ( $args['meta_query'] ?? [] ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+		$args['meta_query'][] = [
+			'key'   => self::ORDER_META_REFUND,
+			'value' => '1',
+		];
+		return $args;
+	}
+
+	/**
+	 * The same, on the orders screen of a site that keeps orders as posts.
+	 *
+	 * @param \WP_Query $query Query.
+	 */
+	public static function filter_refund_needed_order_posts( $query ): void {
+		if ( ! $query instanceof \WP_Query || ! $query->is_main_query() || 'shop_order' !== $query->get( 'post_type' ) || ! self::is_refund_needed_filter() ) {
+			return;
+		}
+		$query->set( 'meta_key', self::ORDER_META_REFUND ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+		$query->set( 'meta_value', '1' ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+	}
+
+	/**
+	 * Stop asking for a refund once the refunds recorded on the order cover what was paid.
+	 *
+	 * @param int $order_id Order ID.
+	 */
+	public static function clear_refund_needed( $order_id ): void {
+		$order = function_exists( 'wc_get_order' ) ? \wc_get_order( $order_id ) : null;
+		if ( ! $order || ! $order->get_meta( self::ORDER_META_REFUND ) ) {
+			return;
+		}
+		$decimals = function_exists( 'wc_get_price_decimals' ) ? (int) \wc_get_price_decimals() : 2;
+		if ( round( (float) $order->get_total() - (float) $order->get_total_refunded(), $decimals ) <= 0 ) {
+			$order->delete_meta_data( self::ORDER_META_REFUND );
+			$order->save();
+		}
+	}
+
+	/**
+	 * While gifts are on, we decide which plans can be given, whatever the gifting
+	 * extension's own default says: its "This is a gift" checkbox shows only on plans
+	 * that can be given, and ticking it makes one of our gifts. A variable plan keeps it
+	 * while any of its variations can be given; each variation is checked on its own.
+	 * With gifts off, the extension decides as before.
 	 *
 	 * @param bool        $is_giftable Whether the product is giftable.
 	 * @param \WC_Product $product     Product.
 	 * @return bool
 	 */
 	public static function filter_giftable_product( $is_giftable, $product ) {
-		if ( ! $is_giftable || ! self::is_enabled() || ! $product instanceof \WC_Product ) {
+		if ( ! self::is_enabled() || ! $product instanceof \WC_Product ) {
 			return $is_giftable;
 		}
 		if ( $product->is_type( 'variable-subscription' ) ) {
@@ -3284,43 +5547,60 @@ final class Gift_Subscriptions {
 			],
 		];
 
+		$received_placeholders = array_merge(
+			$common,
+			[
+				[
+					'label'    => __( 'the giver name', 'newspack-plugin' ),
+					'template' => '*GIVER_NAME*',
+				],
+				[
+					'label'    => __( 'the giver first name', 'newspack-plugin' ),
+					'template' => '*GIVER_FIRST_NAME*',
+				],
+				[
+					'label'    => __( 'the note from the giver, if they wrote one', 'newspack-plugin' ),
+					'template' => '*GIFT_NOTE*',
+				],
+				[
+					'label'    => __( 'the plan’s gift email message, if it has one', 'newspack-plugin' ),
+					'template' => '*GIFT_MESSAGE*',
+				],
+				[
+					'label'    => __( 'the link to see the gift', 'newspack-plugin' ),
+					'template' => '*GIFT_URL*',
+				],
+				[
+					'label'    => __( 'how the recipient signs in to see the gift', 'newspack-plugin' ),
+					'template' => '*GIFT_SIGN_IN*',
+				],
+				[
+					'label'    => __( 'the recipient email address', 'newspack-plugin' ),
+					'template' => '*RECIPIENT_EMAIL*',
+				],
+			]
+		);
+
 		$configs[ self::EMAIL_RECEIVED ] = [
 			'name'                   => self::EMAIL_RECEIVED,
 			'category'               => 'reader-revenue',
 			'label'                  => __( 'Gift Subscription Received', 'newspack-plugin' ),
 			'description'            => __( 'Sent to the person who receives a gift subscription, with a link to see it and start it.', 'newspack-plugin' ),
 			'template'               => $templates . 'gift-subscription-received.php',
-			'editor_notice'          => __( 'This email is sent when a reader buys a gift subscription, and again each time the buyer resends it.', 'newspack-plugin' ),
-			'trigger_description'    => __( 'Sent when a gift subscription is paid for.', 'newspack-plugin' ),
-			'available_placeholders' => array_merge(
-				$common,
-				[
-					[
-						'label'    => __( 'the giver name', 'newspack-plugin' ),
-						'template' => '*GIVER_NAME*',
-					],
-					[
-						'label'    => __( 'the giver first name', 'newspack-plugin' ),
-						'template' => '*GIVER_FIRST_NAME*',
-					],
-					[
-						'label'    => __( 'the note from the giver, if they wrote one', 'newspack-plugin' ),
-						'template' => '*GIFT_NOTE*',
-					],
-					[
-						'label'    => __( 'the link to see the gift', 'newspack-plugin' ),
-						'template' => '*GIFT_URL*',
-					],
-					[
-						'label'    => __( 'how the recipient signs in to see the gift', 'newspack-plugin' ),
-						'template' => '*GIFT_SIGN_IN*',
-					],
-					[
-						'label'    => __( 'the recipient email address', 'newspack-plugin' ),
-						'template' => '*RECIPIENT_EMAIL*',
-					],
-				]
-			),
+			'editor_notice'          => __( 'This email is sent when a reader buys a gift subscription, or on the date the buyer chose, and again each time the buyer resends it. The plan’s gift email message paragraph is left out when the plan has none.', 'newspack-plugin' ),
+			'trigger_description'    => __( 'Sent when a gift subscription is paid for, or on the date the buyer chose.', 'newspack-plugin' ),
+			'available_placeholders' => $received_placeholders,
+		];
+
+		$configs[ self::EMAIL_REMINDER ] = [
+			'name'                   => self::EMAIL_REMINDER,
+			'category'               => 'reader-revenue',
+			'label'                  => __( 'Gift Subscription Reminder', 'newspack-plugin' ),
+			'description'            => __( 'Sent to the person who received a gift subscription when they haven’t started it a week, and again a month, after it reached them.', 'newspack-plugin' ),
+			'template'               => $templates . 'gift-subscription-reminder.php',
+			'editor_notice'          => __( 'This email is sent a week and a month after a gift subscription reaches its recipient, until they start it. Gifts the buyer hands over in person don’t get it.', 'newspack-plugin' ),
+			'trigger_description'    => __( 'Sent a week and a month after an unstarted gift subscription reaches its recipient.', 'newspack-plugin' ),
+			'available_placeholders' => $received_placeholders,
 		];
 
 		$configs[ self::EMAIL_OPENED ] = [
@@ -3356,7 +5636,7 @@ final class Gift_Subscriptions {
 			'label'                  => __( 'Gift Subscription Ending', 'newspack-plugin' ),
 			'description'            => __( 'Sent to the person who received a gift subscription a week before it ends, with a link to subscribe.', 'newspack-plugin' ),
 			'template'               => $templates . 'gift-subscription-ending.php',
-			'editor_notice'          => __( 'This email is sent once, a week before a gift subscription ends. It isn’t sent to a recipient who already pays for the plan. The paragraph about the people the recipient added is sent only for a group plan.', 'newspack-plugin' ),
+			'editor_notice'          => __( 'This email is sent once, a week before a gift subscription ends. It isn’t sent to a recipient who already pays for the plan. The paragraph about the people the recipient added is sent only for a group plan, and the offer only when one is set in the My Account settings.', 'newspack-plugin' ),
 			'trigger_description'    => __( 'Sent a week before a gift subscription ends.', 'newspack-plugin' ),
 			'available_placeholders' => array_merge(
 				$common,
@@ -3376,6 +5656,10 @@ final class Gift_Subscriptions {
 					[
 						'label'    => __( 'the link to subscribe to the plan', 'newspack-plugin' ),
 						'template' => '*SUBSCRIBE_URL*',
+					],
+					[
+						'label'    => __( 'the offer for subscribing, when there is one', 'newspack-plugin' ),
+						'template' => '*GIFT_OFFER*',
 					],
 					Group_Subscription::get_label_placeholder(),
 				]

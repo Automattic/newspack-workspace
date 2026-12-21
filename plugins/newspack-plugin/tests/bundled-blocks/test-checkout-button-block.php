@@ -24,7 +24,8 @@ class CheckoutButtonBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		\Newspack\Donations::$stub_calls                = [];
 		\Newspack\Gift_Subscriptions::$stub_available            = true;
 		\Newspack\Gift_Subscriptions::$stub_enabled              = true;
-		\Newspack\Gift_Subscriptions::$stub_giftable_product_ids = [];
+		\Newspack\Gift_Subscriptions::$stub_giftable_product_ids  = [];
+		\Newspack\Gift_Subscriptions::$stub_gift_only_product_ids = [];
 	}
 
 	/**
@@ -297,6 +298,20 @@ class CheckoutButtonBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$output = $this->render( [ 'gift' => true ] );
 		$this->assertStringContainsString( '<button', $output );
 		$this->assertStringNotContainsString( 'name="newspack_gift"', $output );
+	}
+
+	/**
+	 * A product sold only as a gift sells only from a gift button: a regular button for
+	 * it, or a gift button while gifts are off, renders nothing.
+	 */
+	public function test_gift_only_product_sells_only_from_a_gift_button() {
+		\Newspack\Gift_Subscriptions::$stub_giftable_product_ids  = [ 1 ];
+		\Newspack\Gift_Subscriptions::$stub_gift_only_product_ids = [ 1 ];
+		$this->assertSame( '', $this->render() );
+		$this->assertStringContainsString( 'name="newspack_gift"', $this->render( [ 'gift' => true ] ) );
+
+		\Newspack\Gift_Subscriptions::$stub_enabled = false;
+		$this->assertSame( '', $this->render( [ 'gift' => true ] ) );
 	}
 
 	/**

@@ -11,6 +11,8 @@ defined( 'ABSPATH' ) || exit;
 $is_gift_mode     = ! empty( $is_gift_mode );
 $gift_mode_toggle = ! empty( $gift_mode_toggle );
 $note_max     = class_exists( '\Newspack\Gift_Subscriptions' ) ? \Newspack\Gift_Subscriptions::NOTE_MAX_LENGTH : 500;
+$has_delivery = $is_gift_mode && method_exists( '\Newspack\Gift_Subscriptions', 'get_send_date_range' );
+$send_dates   = $has_delivery ? \Newspack\Gift_Subscriptions::get_send_date_range() : [];
 $required_tag = '<abbr class="required" title="' . esc_attr__( 'required', 'newspack-plugin' ) . '">*</abbr>';
 $allowed_tags = [
 	'abbr' => [
@@ -71,7 +73,7 @@ $allowed_tags = [
 					<input type="email" class="input-text" id="wcsg_gift_recipients_email" name="wcsg_gift_recipients_email" autocomplete="off" <?php echo $is_gift_mode ? 'aria-required="true" aria-describedby="wcsg_gift_recipients_email_help" data-helper-text="wcsg_gift_recipients_email_help"' : 'placeholder="' . esc_attr__( 'Recipient’s email address', 'newspack-plugin' ) . '"'; ?> value="<?php echo esc_attr( $email ); ?>"/>
 				</span>
 				<?php if ( $is_gift_mode ) : ?>
-				<span id="wcsg_gift_recipients_email_help" class="newspack-ui__helper-text"><?php esc_html_e( 'We’ll email them a link to their gift.', 'newspack-plugin' ); ?></span>
+				<span id="wcsg_gift_recipients_email_help" class="newspack-ui__helper-text" data-self="<?php esc_attr_e( 'We use this to set up their gift.', 'newspack-plugin' ); ?>"><?php esc_html_e( 'We’ll email them a link to their gift.', 'newspack-plugin' ); ?></span>
 				<?php endif; ?>
 			</p>
 			<?php if ( $is_gift_mode ) : ?>
@@ -81,6 +83,36 @@ $allowed_tags = [
 					<textarea class="input-text" id="newspack_gift_note" name="newspack_gift_note" rows="3" maxlength="<?php echo esc_attr( $note_max ); ?>" aria-describedby="newspack_gift_note_help" data-helper-text="newspack_gift_note_help"></textarea>
 				</span>
 				<span id="newspack_gift_note_help" class="newspack-ui__helper-text"><?php esc_html_e( 'We’ll add this to the email they get.', 'newspack-plugin' ); ?></span>
+			</p>
+			<?php endif; ?>
+			<?php if ( $has_delivery ) : ?>
+			<fieldset id="newspack_gift_delivery_field" class="form-row form-row-wide newspack-wcsg--delivery">
+				<legend><?php esc_html_e( 'When should they get it?', 'newspack-plugin' ); ?></legend>
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2">
+					<label class="newspack-ui__input-card">
+						<input type="radio" name="newspack_gift_delivery" value="now" checked />
+						<strong><?php esc_html_e( 'Send now', 'newspack-plugin' ); ?></strong>
+					</label>
+					<label class="newspack-ui__input-card">
+						<input type="radio" name="newspack_gift_delivery" value="date" />
+						<strong><?php esc_html_e( 'Send on a date', 'newspack-plugin' ); ?></strong>
+						<span id="newspack_gift_delivery_date_help" class="newspack-ui__helper-text"><?php esc_html_e( 'We’ll email them that morning.', 'newspack-plugin' ); ?></span>
+					</label>
+					<label class="newspack-ui__input-card">
+						<input type="radio" name="newspack_gift_delivery" value="self" />
+						<strong><?php esc_html_e( 'I’ll give it myself', 'newspack-plugin' ); ?></strong>
+						<span id="newspack_gift_delivery_self_help" class="newspack-ui__helper-text"><?php esc_html_e( 'We won’t email them. You’ll get a link to give them yourself.', 'newspack-plugin' ); ?></span>
+					</label>
+				</div>
+			</fieldset>
+			<p id="newspack_gift_send_date_field" class="form-row form-row-wide validate-required newspack-wcsg--send-date" hidden>
+				<label for="newspack_gift_send_date">
+					<?php esc_html_e( 'Date', 'newspack-plugin' ); ?>
+					<?php echo wp_kses( $required_tag, $allowed_tags ); ?>
+				</label>
+				<span class="woocommerce-input-wrapper">
+					<input type="date" class="input-text" id="newspack_gift_send_date" name="newspack_gift_send_date" min="<?php echo esc_attr( $send_dates['min'] ); ?>" max="<?php echo esc_attr( $send_dates['max'] ); ?>" aria-required="true" disabled />
+				</span>
 			</p>
 			<?php endif; ?>
 		</div>

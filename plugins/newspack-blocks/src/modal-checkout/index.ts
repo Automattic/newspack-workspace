@@ -11,8 +11,10 @@ import {
 	afterDeferredScripts,
 	domReady,
 	getFieldErrors,
+	GIFT_RECIPIENT_ERROR_IDS,
 	getFirstField,
 	getGiftModeUrl,
+	getNextGiftStep,
 	getPaymentFocus,
 	getTabbableElements,
 	isPaymentChallengeShown,
@@ -26,9 +28,11 @@ import {
 	setExpressCheckoutHidden,
 	setReadableBackground,
 	stashCheckoutFields,
+	syncGiftDelivery,
 } from './utils';
-import type { CheckoutContainer } from './utils';
+import type { CheckoutContainer, GiftStep } from './utils';
 import { initGroupSetup } from './group-setup';
+import { initGiftLink } from './gift-link';
 
 /**
  * Minimal jQuery typings for this checkout-page bootstrap script. No `@types/jquery`
@@ -187,6 +191,8 @@ declare const newspackBlocksModalCheckout: {
 		gift_last_name_required: string;
 		gift_email_required: string;
 		gift_email_invalid: string;
+		gift_send_date_required: string;
+		gift_delivery_address: string;
 	};
 };
 
@@ -279,6 +285,7 @@ declare const wc_checkout_params: {
 		if ( newspackBlocksModalCheckout.is_checkout_complete ) {
 			manageCheckoutSuccess();
 			initGroupSetup();
+			initGiftLink();
 
 			/**
 			 * Set the checkout as complete so the modal can resolve post checkout flows.
@@ -313,13 +320,15 @@ declare const wc_checkout_params: {
 				const $gift_options = $( '.newspack-wcsg--wrapper' );
 				const $gift_recipient = $customer_details.children( '.newspack-wcsg--gift-mode' );
 				const hasGiftSteps = Boolean( $gift_recipient.length && $( '#checkout_gift_continue' ).length );
-				const GIFT_RECIPIENT_FIELDS = [
-					'newspack_gift_recipient_first_name',
-					'newspack_gift_recipient_last_name',
-					'wcsg_gift_recipients_email',
-					'newspack_gift_note',
-				];
-				let giftStep: 'recipient' | 'billing' = 'recipient';
+				const $gift_delivery = $customer_details
+					.children( '.woocommerce-shipping-fields' )
+					.filter( ( i: number, element: HTMLElement ) => hasGiftSteps && !! element.querySelector( '.newspack-wcsg--delivery-heading' ) );
+				const hasDeliveryStep = $gift_delivery.length > 0;
+				const GIFT_DELIVERY_FIELDS: string[] = $gift_delivery
+					.find( '[name^="shipping_"]' )
+					.get()
+					.map( ( element: HTMLElement ) => element.getAttribute( 'name' ) || '' );
+				let giftStep: GiftStep = 'recipient';
 
 				/**
 				 * Handle styling update for selected payment method.
@@ -734,6 +743,8 @@ declare const wc_checkout_params: {
 				 */
 				if ( hasGiftSteps ) {
 					$( '#checkout_gift_continue, #checkout_edit_gift_actions' ).prop( 'hidden', false );
+					syncGiftDelivery( $gift_recipient[ 0 ] );
+					$gift_recipient.on( 'change', 'input[name="newspack_gift_delivery"]', () => syncGiftDelivery( $gift_recipient[ 0 ] ) );
 					$form.on( 'click', '#checkout_edit_gift', function ( ev ) {
 						ev.preventDefault();
 						showGiftStep( 'recipient' );
@@ -1099,16 +1110,31 @@ declare const wc_checkout_params: {
 				}
 
 				/**
-				 * Show one step of the gift details: who the gift is for, or the billing details.
+				 * The root of a gift step that shows only its own fields: who the gift is for, or
+				 * where it ships. The billing step shows the rest.
+				 *
+				 * @param step The step.
+				 * @return The step's root, if it has one of its own.
+				 */
+				function getGiftStepRoot( step: GiftStep ): HTMLElement | undefined {
+					if ( 'recipient' === step ) {
+						return $gift_recipient[ 0 ];
+					}
+					return 'delivery' === step ? $gift_delivery[ 0 ] : undefined;
+				}
+
+				/**
+				 * Show one step of the gift details: who the gift is for, where it ships, or the
+				 * billing details.
 				 *
 				 * @param step The step to show.
 				 */
-				function showGiftStep( step: 'recipient' | 'billing' ) {
+				function showGiftStep( step: GiftStep ) {
 					giftStep = step;
 					clearNotices();
-					setExpressCheckoutHidden( document.body, 'recipient' === step );
+					setExpressCheckoutHidden( document.body, 'billing' !== step );
 					$customer_details.attr( 'data-gift-step', step );
-					const root = 'recipient' === step ? $gift_recipient[ 0 ] : $customer_details[ 0 ];
+					const root: HTMLElement = getGiftStepRoot( step ) || $customer_details[ 0 ];
 					// Both steps start with "First name", so the step's heading is what tells a screen reader it changed.
 					const heading = [ ...root.querySelectorAll< HTMLElement >( 'h3' ) ].find( element => element.getClientRects().length > 0 );
 					heading?.setAttribute( 'tabindex', '-1' );
@@ -1127,11 +1153,16 @@ declare const wc_checkout_params: {
 					if ( ! hasGiftSteps ) {
 						return $fields;
 					}
-					const $hiddenStep =
-						'recipient' === giftStep
-							? $customer_details.children().filter( ( i, element ) => element !== $gift_recipient[ 0 ] )
-							: $gift_recipient;
-					const hidden = $hiddenStep.find( '.input-text, select, input:checkbox' ).get();
+					const shown = getGiftStepRoot( giftStep );
+					const hiddenRoots: HTMLElement[] = shown
+						? $customer_details
+								.children()
+								.get()
+								.filter( ( element: HTMLElement ) => element !== shown )
+						: [ $gift_recipient[ 0 ], $gift_delivery[ 0 ] ].filter( ( element ): element is HTMLElement => !! element );
+					const hidden = hiddenRoots.flatMap( root => [
+						...root.querySelectorAll< HTMLElement >( '.input-text, select, input[type="checkbox"]' ),
+					] );
 					return $fields.filter( ( i, element ) => ! hidden.includes( element ) );
 				}
 
@@ -1156,6 +1187,12 @@ declare const wc_checkout_params: {
 						errors.push( [ 'wcsg_gift_recipients_email', labels.gift_email_required ] );
 					} else if ( email?.validity.typeMismatch ) {
 						errors.push( [ 'wcsg_gift_recipients_email', labels.gift_email_invalid ] );
+					}
+					if (
+						'date' === $gift_recipient.find( 'input[name="newspack_gift_delivery"]:checked' ).val() &&
+						isEmpty( 'newspack_gift_send_date' )
+					) {
+						errors.push( [ 'newspack_gift_send_date', labels.gift_send_date_required ] );
 					}
 					if ( ! errors.length ) {
 						return '';
@@ -1327,7 +1364,13 @@ declare const wc_checkout_params: {
 					// Shipping details.
 					if ( data.hasOwnProperty( 'shipping_address_1' ) ) {
 						const $shipping = $( '<div class="shipping-details" />' ).appendTo( $details );
-						$( '<h3 />' ).text( newspackBlocksModalCheckout.labels.shipping_details ).appendTo( $shipping );
+						$( '<h3 />' )
+							.text(
+								hasDeliveryStep
+									? newspackBlocksModalCheckout.labels.gift_delivery_address
+									: newspackBlocksModalCheckout.labels.shipping_details
+							)
+							.appendTo( $shipping );
 						const shippingAddress = data.ship_to_different_address ? getAddressLines( 'shipping' ) : billingAddress;
 						if ( shippingAddress ) {
 							$shipping.append( makeParagraph( shippingAddress ) );
@@ -1413,7 +1456,7 @@ declare const wc_checkout_params: {
 
 							if ( hasGiftSteps && ! silent ) {
 								// A recipient error, such as their email being the reader's own, is fixed on the recipient step.
-								const recipientErrors = getFieldErrors( result.messages, GIFT_RECIPIENT_FIELDS );
+								const recipientErrors = getFieldErrors( result.messages, GIFT_RECIPIENT_ERROR_IDS );
 								if ( recipientErrors ) {
 									if ( 'recipient' !== giftStep ) {
 										showGiftStep( 'recipient' );
@@ -1422,8 +1465,22 @@ declare const wc_checkout_params: {
 									cb( result );
 									return;
 								}
-								// The billing fields' errors wait for the billing step's own Continue.
+								// The next step's errors wait for that step's own Continue.
 								if ( 'recipient' === giftStep ) {
+									showGiftStep( getNextGiftStep( giftStep, hasDeliveryStep ) );
+									cb( result );
+									return;
+								}
+								const deliveryErrors = hasDeliveryStep ? getFieldErrors( result.messages, GIFT_DELIVERY_FIELDS ) : '';
+								if ( deliveryErrors ) {
+									if ( 'delivery' !== giftStep ) {
+										showGiftStep( 'delivery' );
+									}
+									handleFormError( deliveryErrors );
+									cb( result );
+									return;
+								}
+								if ( 'delivery' === giftStep ) {
 									showGiftStep( 'billing' );
 									cb( result );
 									return;

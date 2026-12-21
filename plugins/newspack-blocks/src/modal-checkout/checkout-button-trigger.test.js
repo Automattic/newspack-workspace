@@ -5,6 +5,7 @@
 import {
 	readCheckoutData,
 	findCheckoutButtonForm,
+	findVariationModal,
 	selectPickerForm,
 	resolveCheckoutButtonForm,
 	copyContextFields,
@@ -643,5 +644,34 @@ describe( 'resolveCheckoutButtonForm — gift buttons', () => {
 		const root = render( checkoutButton( { product_id: '1406' } ) + synthesized );
 		const synthesizedForm = root.querySelector( `${ SYNTHESIZED_CONTAINER_SELECTOR } form` );
 		expect( resolveCheckoutButtonForm( root, '1406', null, { ...PICKER_OPTIONS, gift: true } ) ).toBe( synthesizedForm );
+	} );
+} );
+
+describe( 'findVariationModal', () => {
+	const modals = () => {
+		document.body.innerHTML = `
+			<dialog class="${ VARIATION_MODAL_CLASS_PREFIX }" data-product-id="10" id="regular"></dialog>
+			<dialog class="${ VARIATION_MODAL_CLASS_PREFIX }" data-product-id="10" data-gift="1" id="gift"></dialog>
+			<dialog class="${ VARIATION_MODAL_CLASS_PREFIX }" data-product-id="20" data-gift="1" id="gift-only"></dialog>
+		`;
+		return document.querySelectorAll( `.${ VARIATION_MODAL_CLASS_PREFIX }` );
+	};
+
+	it( 'picks the gift picker for a gift button and the regular one otherwise', () => {
+		expect( findVariationModal( modals(), '10', true ).id ).toBe( 'gift' );
+		expect( findVariationModal( modals(), '10', false ).id ).toBe( 'regular' );
+	} );
+
+	it( 'falls back to the only picker the product has', () => {
+		expect( findVariationModal( modals(), '20', false ).id ).toBe( 'gift-only' );
+		expect( findVariationModal( modals(), '30', false ) ).toBeUndefined();
+	} );
+
+	it( 'opens the gift picker for a gift link', () => {
+		modals().forEach( modal => {
+			modal.innerHTML = `<form target="${ IFRAME_NAME }"><input type="radio" name="product_id" value="11"></form>`;
+		} );
+		expect( selectPickerForm( document, '10', '11', { ...PICKER_OPTIONS, gift: true } ).closest( 'dialog' ).id ).toBe( 'gift' );
+		expect( selectPickerForm( document, '10', '11', PICKER_OPTIONS ).closest( 'dialog' ).id ).toBe( 'regular' );
 	} );
 } );

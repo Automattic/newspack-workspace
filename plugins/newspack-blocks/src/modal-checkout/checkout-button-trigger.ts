@@ -178,6 +178,22 @@ function findContextDonorForm( root: Document | HTMLElement, productId: string, 
 }
 
 /**
+ * The variation picker for a product. A gift button gets its own picker, which shows
+ * gift prices, so the picker for the kind of button asked for wins, and the other
+ * serves when it's the only one.
+ *
+ * @param {Iterable<HTMLElement>} modals    Variation pickers on the page.
+ * @param {string}                productId The parent product ID.
+ * @param {boolean}               gift      Whether a gift button asks for it.
+ *
+ * @return {HTMLElement|undefined} The picker.
+ */
+export function findVariationModal< T extends HTMLElement >( modals: Iterable< T >, productId: string, gift: boolean ): T | undefined {
+	const productModals = [ ...modals ].filter( el => String( el.dataset.productId ) === String( productId ) );
+	return productModals.find( el => Boolean( el.dataset.gift ) === gift ) || productModals[ 0 ];
+}
+
+/**
  * Select the requested variation in a product picker.
  * Picker forms use the selected radio value instead of `data-checkout`.
  *
@@ -190,6 +206,7 @@ function findContextDonorForm( root: Document | HTMLElement, productId: string, 
  * @param {Object}               options                           Options.
  * @param {string}               options.variationModalClassPrefix Class of the picker container.
  * @param {string}               options.iframeName                The checkout iframe name (form target).
+ * @param {boolean}              options.gift                      Whether a gift button asks for the picker.
  *
  * @return {HTMLFormElement|null} The picker form, or null.
  */
@@ -199,9 +216,8 @@ export function selectPickerForm(
 	variationId: string | null | undefined,
 	options: CheckoutButtonFormOptions = {}
 ): HTMLFormElement | null {
-	const { variationModalClassPrefix, iframeName } = options;
-	const modals = root.querySelectorAll< HTMLElement >( `.${ variationModalClassPrefix }` );
-	const modal = [ ...modals ].find( el => String( el.dataset.productId ) === String( productId ) );
+	const { variationModalClassPrefix, iframeName, gift = false } = options;
+	const modal = findVariationModal( root.querySelectorAll< HTMLElement >( `.${ variationModalClassPrefix }` ), productId, gift );
 	if ( ! modal ) {
 		return null;
 	}

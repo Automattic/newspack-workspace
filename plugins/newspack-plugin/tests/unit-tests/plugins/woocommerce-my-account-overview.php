@@ -127,6 +127,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		remove_filter( 'newspack_test_wc_account_url', [ $this, 'account_endpoint_url' ], 10 );
 		remove_all_filters( 'newspack_test_wc_account_menu_items' );
 		remove_all_filters( 'newspack_my_account_tabs' );
+		remove_all_filters( 'newspack_my_account_subscribe_tiers' );
 		delete_option( My_Account::PAGE_ID_OPTION );
 		$this->reset_caches();
 		wp_set_current_user( 0 );
@@ -644,6 +645,28 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 			self::layout( $this->overview_html( $user_id ) )
 		);
 		remove_filter( 'woocommerce_account_menu_items', $without_newsletters, 2000 );
+	}
+
+	/**
+	 * While the site has plans to subscribe to, a reader with nothing sees a Subscriptions
+	 * card that says so and leads to the plans.
+	 */
+	public function test_reader_with_nothing_gets_a_card_to_the_plans() {
+		$user_id = $this->sign_in_reader();
+		$this->set_overview( true );
+		$plan = wc_create_mock_product(
+			[
+				'id'   => 9990,
+				'type' => 'subscription',
+			]
+		);
+		add_filter( 'newspack_my_account_subscribe_tiers', fn() => [ 'month_1' => [ $plan ] ] );
+
+		$cards = $this->cards( $user_id );
+		$this->assertSame( [ 'subscription', 'newsletters', 'account' ], array_column( $cards, 'key' ) );
+		$this->assertSame( [ 'You don’t have a subscription yet.' ], $cards[0]['lines'] );
+		$this->assertSame( 'See plans', $cards[0]['actions'][0]['label'] );
+		$this->assertSame( wc_get_account_endpoint_url( 'subscriptions' ), $cards[0]['actions'][0]['url'] );
 	}
 
 	/**

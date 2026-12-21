@@ -276,7 +276,46 @@
 	}
 
 	[data-gift-step="recipient"] > :not(.newspack-wcsg--gift-mode),
-	[data-gift-step="billing"] > .newspack-wcsg--gift-mode {
+	[data-gift-step="delivery"] > :not(.woocommerce-shipping-fields, .newspack-ui__button--primary, .newspack-wcsg--step-action),
+	[data-gift-step="billing"] > :is(.newspack-wcsg--gift-mode, .woocommerce-shipping-fields) {
+		display: none;
+	}
+
+	.woocommerce-shipping-fields:has(.newspack-wcsg--delivery-heading) {
+		#ship-to-different-address {
+			display: none;
+		}
+
+		.shipping_address {
+			margin-top: 0;
+		}
+	}
+
+	.newspack-wcsg--delivery-heading {
+		margin-bottom: var(--newspack-ui-spacer-5, 24px);
+
+		h3 {
+			margin-bottom: var(--newspack-ui-spacer-base, 8px);
+		}
+
+		.newspack-ui__helper-text {
+			margin: 0;
+		}
+	}
+
+	.newspack-wcsg--delivery {
+		border: 0;
+		margin: 0 0 var(--newspack-ui-spacer-5, 24px);
+		padding: 0;
+
+		legend {
+			font-weight: 600;
+			margin-bottom: var(--newspack-ui-spacer-base, 8px);
+			padding: 0;
+		}
+	}
+
+	.newspack-wcsg--send-date[hidden] {
 		display: none;
 	}
 

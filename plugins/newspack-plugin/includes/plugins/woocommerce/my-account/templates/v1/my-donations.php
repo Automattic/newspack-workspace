@@ -164,18 +164,30 @@ if ( $giving_summary ) :
 		</thead>
 		<tbody>
 			<?php
-			foreach ( $previous_donations as $donation ) :
+			foreach ( My_Account_UI_V1::get_billing_rows( $previous_donations, [ My_Account_Donations::class, 'get_history_timestamp' ] ) as $billing_row ) :
+				$donation        = $billing_row['item'];
+				$is_payment      = 'payment' === $billing_row['type'];
 				$is_subscription = is_a( $donation, 'WC_Subscription' );
-				$date_label      = My_Account_Donations::get_history_date_label( $donation );
+				$date_label      = $is_payment ? My_Account_Donations::get_history_date_label( $donation ) : My_Account_Donations::format_timestamp( $billing_row['timestamp'] );
 				$hide_billing    = $is_subscription && My_Account_Subscriptions::hides_billing( $donation, $user_id );
 				$invoice_url     = $is_subscription ? '' : My_Account_Invoices::get_row_invoice_url( $donation );
+				if ( 'refund' === $billing_row['type'] ) {
+					/* translators: %s: the date of the refund. */
+					$invoice_label = sprintf( __( 'View invoice for donation refunded on %s (opens in a new tab)', 'newspack-plugin' ), $date_label );
+				} elseif ( 'refund-pending' === $billing_row['type'] ) {
+					/* translators: %s: the date the refund was due from. */
+					$invoice_label = sprintf( __( 'View invoice for donation with a refund pending since %s (opens in a new tab)', 'newspack-plugin' ), $date_label );
+				} else {
+					/* translators: %s: the date of the donation. */
+					$invoice_label = sprintf( __( 'View invoice for donation from %s (opens in a new tab)', 'newspack-plugin' ), $date_label );
+				}
 				?>
-			<tr class="order woocommerce-orders-table__row woocommerce-orders-table__row--status-<?php echo esc_attr( $donation->get_status() ); ?>">
+			<tr class="order woocommerce-orders-table__row woocommerce-orders-table__row--status-<?php echo esc_attr( $is_payment ? $donation->get_status() : $billing_row['type'] ); ?>">
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-product-name" data-title="<?php esc_attr_e( 'Date', 'newspack-plugin' ); ?>">
 					<?php if ( $is_subscription ) : ?>
 						<a href="<?php echo esc_url( $donation->get_view_order_url() ); ?>" aria-label="<?php /* translators: %s: the date of the donation. */ echo esc_attr( sprintf( __( 'View donation from %s', 'newspack-plugin' ), $date_label ) ); ?>"><?php echo esc_html( $date_label ); ?><?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?></a>
 					<?php elseif ( $invoice_url ) : ?>
-						<a href="<?php echo esc_url( $invoice_url ); ?>" target="_blank" rel="noopener" aria-label="<?php /* translators: %s: the date of the donation. */ echo esc_attr( sprintf( __( 'View invoice for donation from %s (opens in a new tab)', 'newspack-plugin' ), $date_label ) ); ?>"><?php echo esc_html( $date_label ); ?><?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?></a>
+						<a href="<?php echo esc_url( $invoice_url ); ?>" target="_blank" rel="noopener" aria-label="<?php echo esc_attr( $invoice_label ); ?>"><?php echo esc_html( $date_label ); ?><?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?></a>
 					<?php else : ?>
 						<?php echo esc_html( $date_label ); ?>
 					<?php endif; ?>
@@ -187,8 +199,10 @@ if ( $giving_summary ) :
 					<?php
 					if ( $is_subscription ) {
 						My_Account_UI_V1::render_subscription_status_inline( $donation );
+					} elseif ( $is_payment ) {
+						My_Account_UI_V1::render_payment_status( $donation, My_Account_UI_V1::order_can_be_paid( $donation ) );
 					} else {
-						My_Account_UI_V1::render_order_status( $donation, My_Account_UI_V1::get_order_status_label( $donation ), My_Account_UI_V1::order_can_be_paid( $donation ) );
+						My_Account_UI_V1::render_refund_status( $billing_row );
 					}
 					?>
 				</td>
@@ -198,8 +212,10 @@ if ( $giving_summary ) :
 						echo esc_html( '—' );
 					} elseif ( $is_subscription ) {
 						echo wp_kses_post( wc_price( $donation->get_total(), [ 'currency' => $donation->get_currency() ] ) );
+					} elseif ( $is_payment ) {
+						My_Account_UI_V1::render_payment_amount( $donation );
 					} else {
-						echo wp_kses_post( $donation->get_formatted_order_total() );
+						My_Account_UI_V1::render_refund_amount( $billing_row );
 					}
 					?>
 				</td>
@@ -221,7 +237,11 @@ if ( $giving_summary ) :
 </section>
 <?php endif; ?>
 
-<?php if ( empty( $recurring_donations ) && empty( $previous_donations ) && ! $lead_ended ) : ?>
+<?php
+if ( empty( $recurring_donations ) && empty( $previous_donations ) && ! $lead_ended && 1 === (int) ( $current_page ?? 1 ) && ! $is_hosted ) :
+	My_Account_Donations::render_donate_callout();
+elseif ( empty( $recurring_donations ) && empty( $previous_donations ) && ! $lead_ended ) :
+	?>
 <p class="woocommerce-message woocommerce-message--info woocommerce-Message woocommerce-Message--info woocommerce-info">
 	<?php
 	printf(
