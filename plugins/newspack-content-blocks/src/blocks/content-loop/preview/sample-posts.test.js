@@ -80,13 +80,13 @@ describe( 'Content Loop sample posts', () => {
 
 		const media = getSampleRecord( `/wp/v2/media/${ post.featured_media }?context=view` );
 		expect( media.source_url ).toBe(
-			'https://example.test/wp-content/plugins/newspack-content-blocks/src/assets/content-loop-previews/ridgeline.webp'
+			'https://example.test/wp-content/plugins/newspack-content-blocks/src/assets/content-loop-previews/rivermill.webp'
 		);
 		expect( media.alt_text ).toBe( SAMPLE_STORIES[ 0 ].alt );
 
 		const user = getSampleRecord( `/wp/v2/users/${ post.author }` );
 		expect( user.name ).toBe( SAMPLE_STORIES[ 0 ].author.name );
-		expect( user.avatar_urls[ 96 ] ).toMatch( /content-loop-previews\/avatar-curtis-falk\.webp$/ );
+		expect( user.avatar_urls[ 96 ] ).toMatch( /content-loop-previews\/avatar-james-smith\.webp$/ );
 	} );
 
 	it( 'leaves every other path alone', () => {
