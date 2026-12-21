@@ -348,10 +348,45 @@ class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$GLOBALS['_wp_current_template_id'] = 'twentytwentyfive//home'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		$template_lookups                   = self::count_template_lookups();
 
-		$html = do_blocks( get_post( $page_id )->post_content );
+		$html = do_blocks( '<!-- wp:post-content /-->' );
 
 		$this->assertStringContainsString( 'data-next', $html );
 		$this->assertSame( 0, $template_lookups->calls );
+	}
+
+	/**
+	 * A block in the template and one copied into the page's content share a
+	 * loop ID; each Load more button loads its own block's posts.
+	 */
+	public function test_load_more_finds_the_block_where_it_lives() {
+		$posts    = self::create_posts( 8 );
+		$template = self::loop_markup( [], '<!-- wp:post-date /-->' ) . '<!-- wp:post-content /-->';
+		self::create_home_template( $template );
+		$page_id = self::create_page( self::loop_markup( [], '<!-- wp:post-title /-->' ) );
+		$this->go_to( get_permalink( $page_id ) );
+		$GLOBALS['_wp_current_template_id'] = 'twentytwentyfive//home'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		preg_match_all( '/data-next="([^"]+)"/', do_blocks( $template ), $urls );
+		$this->assertCount( 2, $urls[1] );
+		self::reset_state();
+		$loaded = [];
+		foreach ( $urls[1] as $url ) {
+			wp_parse_str( (string) wp_parse_url( html_entity_decode( $url ), PHP_URL_QUERY ), $params );
+			$loaded[] = self::load_more(
+				array_merge(
+					$params,
+					[
+						'shown_count'   => 3,
+						'last_shown_id' => $posts[2],
+					]
+				)
+			)->get_data()['items'][0]['html'];
+		}
+
+		$this->assertStringContainsString( 'wp-block-post-date', $loaded[0] );
+		$this->assertStringNotContainsString( 'wp-block-post-title', $loaded[0] );
+		$this->assertStringContainsString( 'wp-block-post-title', $loaded[1] );
+		$this->assertStringNotContainsString( 'wp-block-post-date', $loaded[1] );
 	}
 
 	/**

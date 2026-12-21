@@ -29,10 +29,10 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 	const CACHE_GROUP = 'newspack_blocks-load-more';
 
 	/**
-	 * Parsed saved content of the locations looked at this request, by post ID
-	 * and template ID: the post's blocks, and the template's once loaded.
+	 * Parsed saved content of the places blocks live looked at this request,
+	 * by post ID or template ID.
 	 *
-	 * @var array<string, array{post: array, template: array|null}>
+	 * @var array<string, array>
 	 */
 	private static $locations = [];
 
@@ -84,6 +84,11 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 						'template'         => [
 							'type'    => 'string',
 							'pattern' => '^([^/]+//[^/]+)?$',
+							'default' => '',
+						],
+						'source'           => [
+							'type'    => 'string',
+							'enum'    => [ '', 'post', 'template' ],
 							'default' => '',
 						],
 						'exclude_ids'      => [
@@ -142,9 +147,12 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 			}
 		}
 
-		$contents   = self::get_location_contents( (int) $request->get_param( 'post_id' ), (string) $request->get_param( 'template' ) );
-		$block      = self::find_block_in( $contents, (string) $request->get_param( 'loop_id' ) );
-		$item_block = $block ? self::get_item_block( $block ) : null;
+		$post_id     = (int) $request->get_param( 'post_id' );
+		$template_id = (string) $request->get_param( 'template' );
+		$contents    = self::get_location_contents( $post_id, $template_id );
+		$source      = self::get_source_content( $post_id, $template_id, self::get_source( $request ) );
+		$block       = null === $source ? null : Content_Loop::find_block( parse_blocks( $source ), (string) $request->get_param( 'loop_id' ) );
+		$item_block  = $block ? self::get_item_block( $block ) : null;
 		if ( ! $item_block ) {
 			return new \WP_Error( 'newspack_content_blocks_loop_not_found', __( 'Content Loop not found.', 'newspack-content-blocks' ), [ 'status' => 404 ] );
 		}
@@ -190,6 +198,7 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 							'loop_id'          => $request->get_param( 'loop_id' ),
 							'post_id'          => $request->get_param( 'post_id' ),
 							'template'         => $request->get_param( 'template' ),
+							'source'           => self::get_source( $request ),
 							'contextualQuery'  => $is_contextual ? $request->get_param( 'contextualQuery' ) : null,
 							'contextualOffset' => $is_contextual ? $request->get_param( 'contextualOffset' ) : null,
 						],
@@ -279,6 +288,7 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 			(string) $request->get_param( 'loop_id' ),
 			(int) $request->get_param( 'post_id' ),
 			(string) $request->get_param( 'template' ),
+			self::get_source( $request ),
 		];
 		return 'np_load_more_loop_' . md5( (string) wp_json_encode( $location ) );
 	}
@@ -315,6 +325,7 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 			(string) $request->get_param( 'loop_id' ),
 			(int) $request->get_param( 'post_id' ),
 			(string) $request->get_param( 'template' ),
+			self::get_source( $request ),
 			$exclude_ids,
 			(int) $request->get_param( 'shown_count' ),
 			(int) $request->get_param( 'last_shown_id' ),
@@ -346,48 +357,51 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 	 *
 	 * @param int    $post_id     Post ID, or 0.
 	 * @param string $template_id Block template ID, or ''.
+	 * @param string $source      Where the block lives: 'post' or 'template'.
 	 * @param string $loop_id     Loop ID.
 	 * @return bool
 	 */
-	public static function can_find_block( int $post_id, string $template_id, string $loop_id ): bool {
-		$key = $post_id . '|' . $template_id;
-		if ( ! isset( self::$locations[ $key ] ) ) {
-			$post_content            = self::get_post_content( $post_id );
-			self::$locations[ $key ] = [
-				'post'     => null === $post_content ? [] : parse_blocks( $post_content ),
-				'template' => null,
-			];
+	public static function can_find_block( int $post_id, string $template_id, string $source, string $loop_id ): bool {
+		$key = 'template' === $source ? 'template|' . $template_id : 'post|' . $post_id;
+		if ( ! array_key_exists( $key, self::$locations ) ) {
+			$content                 = self::get_source_content( $post_id, $template_id, $source );
+			self::$locations[ $key ] = null === $content ? [] : parse_blocks( $content );
 		}
-		if ( null !== Content_Loop::find_block( self::$locations[ $key ]['post'], $loop_id ) ) {
-			return true;
-		}
-		if ( null === self::$locations[ $key ]['template'] ) {
-			$template_content                    = self::get_template_content( $template_id );
-			self::$locations[ $key ]['template'] = null === $template_content ? [] : parse_blocks( $template_content );
-		}
-		return null !== Content_Loop::find_block( self::$locations[ $key ]['template'], $loop_id );
+		return null !== Content_Loop::find_block( self::$locations[ $key ], $loop_id );
 	}
 
 	/**
-	 * Find a v2 block by its loop ID in saved contents.
+	 * Where a request says its block lives: 'post' or 'template'. Requests that
+	 * don't say, made before blocks named it, mean the post when they name one.
 	 *
-	 * @param string[] $contents Saved contents, searched in order.
-	 * @param string   $loop_id  Loop ID.
-	 * @return array|null Parsed block.
+	 * @param \WP_REST_Request $request Request object.
+	 * @return string
 	 */
-	private static function find_block_in( array $contents, string $loop_id ): ?array {
-		foreach ( $contents as $content ) {
-			$block = Content_Loop::find_block( parse_blocks( $content ), $loop_id );
-			if ( $block ) {
-				return $block;
-			}
+	private static function get_source( $request ): string {
+		$source = (string) $request->get_param( 'source' );
+		if ( '' !== $source ) {
+			return $source;
 		}
-		return null;
+		return (int) $request->get_param( 'post_id' ) > 0 ? 'post' : 'template';
 	}
 
 	/**
-	 * Saved content where the block may live: the post a single view shows, if
-	 * the visitor can read it, and the block template.
+	 * Saved content of the place a block lives: the post a single view shows,
+	 * if the visitor can read it, or the block template.
+	 *
+	 * @param int    $post_id     Post ID, or 0.
+	 * @param string $template_id Block template ID, or ''.
+	 * @param string $source      'post' or 'template'.
+	 * @return string|null
+	 */
+	private static function get_source_content( int $post_id, string $template_id, string $source ): ?string {
+		return 'template' === $source ? self::get_template_content( $template_id ) : self::get_post_content( $post_id );
+	}
+
+	/**
+	 * Saved content around the block: the post a single view shows, if the
+	 * visitor can read it, and the block template. A contextual block's place
+	 * among contextual blocks spans both.
 	 *
 	 * @param int    $post_id     Post ID, or 0.
 	 * @param string $template_id Block template ID, or ''.

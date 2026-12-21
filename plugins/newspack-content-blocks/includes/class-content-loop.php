@@ -57,13 +57,47 @@ final class Content_Loop {
 	private static $has_rendered_posts = false;
 
 	/**
+	 * How many Post Content blocks are rendering, so a v2 block knows whether it
+	 * lives in the post's content or the block template.
+	 *
+	 * @var int
+	 */
+	private static $post_content_depth = 0;
+
+	/**
 	 * Add hooks.
 	 */
 	public static function init(): void {
 		add_action( 'init', [ __CLASS__, 'register_blocks' ] );
 		add_filter( 'block_type_metadata', [ __CLASS__, 'filter_block_metadata' ] );
+		add_filter( 'render_block_data', [ __CLASS__, 'enter_post_content' ] );
+		add_filter( 'render_block_core/post-content', [ __CLASS__, 'leave_post_content' ] );
 		// Late, so blocks other plugins register on init count as available.
 		add_action( 'init', [ __CLASS__, 'register_patterns' ], 100 );
+	}
+
+	/**
+	 * Note that a Post Content block starts rendering.
+	 *
+	 * @param array $parsed_block Parsed block.
+	 * @return array
+	 */
+	public static function enter_post_content( array $parsed_block ): array {
+		if ( 'core/post-content' === ( $parsed_block['blockName'] ?? '' ) ) {
+			++self::$post_content_depth;
+		}
+		return $parsed_block;
+	}
+
+	/**
+	 * Note that a Post Content block finished rendering.
+	 *
+	 * @param string $block_content Rendered block.
+	 * @return string
+	 */
+	public static function leave_post_content( $block_content ) {
+		self::$post_content_depth = max( 0, self::$post_content_depth - 1 );
+		return $block_content;
 	}
 
 	/**
@@ -491,10 +525,12 @@ final class Content_Loop {
 			return '';
 		}
 		global $_wp_current_template_id;
-		$params = [
+		$template = is_string( $_wp_current_template_id ) ? $_wp_current_template_id : '';
+		$params   = [
 			'loop_id'  => $attributes['loopId'],
 			'post_id'  => is_singular() ? (int) get_queried_object_id() : 0,
-			'template' => is_string( $_wp_current_template_id ) ? $_wp_current_template_id : '',
+			'template' => $template,
+			'source'   => '' === $template || self::$post_content_depth > 0 ? 'post' : 'template',
 		];
 
 		if ( null !== $paging ) {
@@ -517,7 +553,7 @@ final class Content_Loop {
 			return '';
 		}
 
-		if ( ! REST\Content_Loop_Controller::can_find_block( $params['post_id'], $params['template'], $params['loop_id'] ) ) {
+		if ( ! REST\Content_Loop_Controller::can_find_block( $params['post_id'], $params['template'], $params['source'], $params['loop_id'] ) ) {
 			return '';
 		}
 
