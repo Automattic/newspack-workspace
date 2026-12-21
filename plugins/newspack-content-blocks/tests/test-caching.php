@@ -557,6 +557,86 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
+	 * A v2 block whose items carry element colours, numbered per request, is
+	 * rendered afresh on every view, so a block after it keeps its own colour.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_v2_with_per_request_element_classes_is_not_cached() {
+		self::enable_v2();
+		self::create_posts( 2 );
+		$item      = '<!-- wp:post-title {"isLink":true,"style":{"elements":{"link":{"color":{"text":"#0000ff"}}}}} /-->';
+		$paragraph = '<!-- wp:paragraph {"style":{"elements":{"link":{"color":{"text":"#ff0000"}}}}} --><p class="has-link-color"><a href="#zz">ZZ link</a></p><!-- /wp:paragraph -->';
+		$content   = self::v2_block( [], $item ) . $paragraph;
+		$built     = 0;
+		$filter    = function ( $args ) use ( &$built ) {
+			++$built;
+			return $args;
+		};
+		add_filter( 'newspack_blocks_build_articles_query', $filter );
+		$this->render_page( $content );
+		WP_Style_Engine_CSS_Rules_Store::remove_all_stores();
+
+		$second = self::render_again( $content );
+
+		$this->assertSame( 2, $built, 'The loop renders afresh.' );
+		$this->assertMatchesRegularExpression( '/<p class="[^"]*\\b(wp-elements-\\d+)\\b/', $second );
+		preg_match( '/<p class="[^"]*\\b(wp-elements-\\d+)\\b/', $second, $paragraph_class );
+		$this->assertMatchesRegularExpression( '/\\.' . $paragraph_class[1] . ' a[^{]*\\{color: ?#ff0000/', wp_style_engine_get_stylesheet_from_context( 'block-supports' ) );
+	}
+
+	/**
+	 * A v2 block whose items use a block style variation, styled per request,
+	 * keeps the variation's styles on every view.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_v2_with_block_style_variation_keeps_its_styles() {
+		self::enable_v2();
+		self::create_posts( 2 );
+		register_block_style(
+			'core/post-title',
+			[
+				'name'       => 'zz-variation',
+				'label'      => 'ZZ variation',
+				'style_data' => [ 'color' => [ 'text' => '#00ff00' ] ],
+			]
+		);
+		$content = self::v2_block( [], '<!-- wp:post-title {"className":"is-style-zz-variation"} /-->' );
+		$this->render_page( $content );
+		wp_styles()->add_data( 'block-style-variation-styles', 'after', [] );
+
+		$second = self::render_again( $content );
+
+		preg_match( '/\\bis-style-zz-variation--\\d+\\b/', $second, $variation );
+		$this->assertNotEmpty( $variation );
+		$this->assertStringContainsString( '.' . $variation[0], implode( '', (array) wp_styles()->get_data( 'block-style-variation-styles', 'after' ) ) );
+	}
+
+	/**
+	 * A v2 block whose items have custom CSS, printed outside the style store,
+	 * keeps that CSS on every view.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_v2_with_custom_css_keeps_it() {
+		self::enable_v2();
+		self::create_posts( 2 );
+		$content = self::v2_block( [], '<!-- wp:post-title {"style":{"css":"color: #00ffaa;"}} /-->' );
+		$this->render_page( $content );
+		wp_styles()->add_data( 'wp-block-custom-css', 'after', [] );
+
+		$second = self::render_again( $content );
+
+		preg_match( '/\\bwp-custom-css-[\\w-]+/', $second, $custom );
+		$this->assertNotEmpty( $custom );
+		$this->assertStringContainsString( '.' . $custom[0], implode( '', (array) wp_styles()->get_data( 'wp-block-custom-css', 'after' ) ) );
+	}
+
+	/**
 	 * A v2 block cached on a page where a block above already enqueued its
 	 * stylesheet still enqueues it when served from the cache on its own.
 	 *
@@ -702,15 +782,25 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
-	 * A v2 block with a link colour, which rewrites its class name as it
-	 * renders, is served from the cache.
+	 * A v2 block with a link colour, numbered per request, renders afresh and
+	 * leaves no render waiting to be cached.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_v2_with_link_color_is_served_from_cache() {
+	public function test_v2_with_link_color_renders_afresh() {
 		self::enable_v2();
-		$this->assert_served_from_cache( self::v2_block( [ 'style' => [ 'elements' => [ 'link' => [ 'color' => [ 'text' => '#cc0000' ] ] ] ] ] ) );
+		self::create_posts( 3 );
+		$content = self::v2_block( [ 'style' => [ 'elements' => [ 'link' => [ 'color' => [ 'text' => '#cc0000' ] ] ] ] ] );
+		$this->render_page( $content );
+		$newest = self::publish_newest_post();
+
+		$second = self::post_ids_per_block( self::render_again( $content ) );
+
+		$this->assertContains( $newest, $second[0] );
+		$pending = new ReflectionProperty( Newspack_Content_Blocks\Caching::class, 'pending' );
+		$pending->setAccessible( true );
+		$this->assertSame( [], $pending->getValue(), 'No render is left waiting to be cached.' );
 	}
 
 	/**

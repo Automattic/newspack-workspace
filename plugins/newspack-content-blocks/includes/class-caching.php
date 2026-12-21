@@ -80,6 +80,15 @@ class Caching {
 	const RENDER_ID_KEY = 'newspackBlocksCacheRenderId';
 
 	/**
+	 * Class names whose styles a cached block can't bring back: those block
+	 * supports number per request (element colours, sticky positions, block
+	 * style variations, duotone filters), which another block can reuse on the
+	 * page the entry is served to, and custom CSS, printed outside the style
+	 * store. Markup carrying one is never cached.
+	 */
+	const PER_REQUEST_CLASSES = '/\bwp-elements-\d+\b|\bwp-container-\d+\b|\bis-style-[\w-]+--\d+\b|\bwp-duotone-|\bwp-custom-css-/';
+
+	/**
 	 * Add hooks and filters.
 	 */
 	public static function init() {
@@ -681,6 +690,9 @@ class Caching {
 		}
 		$pending = self::$pending[ $id ];
 		unset( self::$pending[ $id ] );
+		if ( preg_match( self::PER_REQUEST_CLASSES, $block_html ) ) {
+			return $block_html;
+		}
 
 		$cache_key   = $pending['key'];
 		$cache_group = self::get_cache_group();
