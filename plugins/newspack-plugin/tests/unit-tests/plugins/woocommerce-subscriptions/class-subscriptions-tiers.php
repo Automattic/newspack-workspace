@@ -297,6 +297,14 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Stand in for an active Name Your Price plugin. Only call from a test run in a
+	 * separate process, since the class can't be undefined.
+	 */
+	private function activate_name_your_price() {
+		require_once __DIR__ . '/../../../mocks/wc-name-your-price-mock.php';
+	}
+
+	/**
 	 * The pure decision helper: a different product is never a "same" switch.
 	 */
 	public function test_is_same_subscription_switch_different_product() {
@@ -365,8 +373,12 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 
 	/**
 	 * A name-your-price amount change on the same product is allowed.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
 	public function test_prevent_switch_allows_nyp_amount_change() {
+		$this->activate_name_your_price();
 		$user_id = self::factory()->user->create();
 		wp_set_current_user( $user_id );
 		$subscription                = $this->make_subscription( $user_id, 'active', 102, 10.00, [ '_nyp' => 'yes' ] );
@@ -378,8 +390,12 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 
 	/**
 	 * A name-your-price "switch" to the same product and amount is blocked.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
 	public function test_prevent_switch_blocks_nyp_same_amount() {
+		$this->activate_name_your_price();
 		$user_id = self::factory()->user->create();
 		wp_set_current_user( $user_id );
 		$subscription                = $this->make_subscription( $user_id, 'active', 102, 10.00, [ '_nyp' => 'yes' ] );
@@ -448,8 +464,12 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 	 * Name-your-price billed every N>1 periods: the amount is compared per period, so an
 	 * unchanged per-period amount is blocked even though it differs from the full-cycle
 	 * line total.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
 	public function test_prevent_switch_blocks_nyp_same_amount_multi_interval() {
+		$this->activate_name_your_price();
 		$user_id = self::factory()->user->create();
 		wp_set_current_user( $user_id );
 		// $20 billed every 2 months → $10 per period.
@@ -472,8 +492,12 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 	/**
 	 * The same multi-interval name-your-price subscription allows a genuine per-period
 	 * change.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
 	public function test_prevent_switch_allows_nyp_changed_amount_multi_interval() {
+		$this->activate_name_your_price();
 		$user_id = self::factory()->user->create();
 		wp_set_current_user( $user_id );
 		$subscription                    = $this->make_subscription(
@@ -664,8 +688,12 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 	 * Name-your-price with quantity > 1: the line total is normalized per unit
 	 * before comparing, so an unchanged per-unit amount is blocked and a changed
 	 * one is allowed.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
 	public function test_prevent_switch_nyp_compares_per_unit_amount() {
+		$this->activate_name_your_price();
 		$user_id = self::factory()->user->create();
 		wp_set_current_user( $user_id );
 		// 2 seats at $10/unit → $20 line total, monthly.
@@ -683,8 +711,12 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 	 * The name-your-price comparison uses the pre-discount subtotal: a coupon on
 	 * the existing subscription discounts the line total, which must not make an
 	 * unchanged amount re-submission look like a genuine change.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
 	public function test_prevent_switch_nyp_compares_pre_discount_amount() {
+		$this->activate_name_your_price();
 		$user_id = self::factory()->user->create();
 		wp_set_current_user( $user_id );
 		wc_create_mock_product(
@@ -1557,5 +1589,62 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 		$this->assertNotEmpty( Subscriptions_Tiers::get_tiers_by_frequency( $product ) );
 		$this->assertSame( [], Subscriptions_Tiers::get_purchasable_tiers( $product ) );
 		$this->assertSame( '', $this->render_tier_form( $product ) );
+	}
+
+	/**
+	 * Without the Name Your Price plugin, a flagged product's amount can't be applied, so
+	 * a "switch" to the same product with a new amount is blocked as the same subscription.
+	 */
+	public function test_prevent_switch_blocks_nyp_amount_change_without_the_plugin() {
+		$user_id = self::factory()->user->create();
+		wp_set_current_user( $user_id );
+		$subscription                    = $this->make_subscription( $user_id, 'active', 102, 10.00, [ '_nyp' => 'yes' ] );
+		$_REQUEST['switch-subscription'] = (string) $subscription->get_id();
+		$_REQUEST['price']               = '15';
+
+		$this->assertFalse( Subscriptions_Tiers::prevent_switch_to_same_subscription( true, 102 ) );
+	}
+
+	/**
+	 * Render the tiers form for a product whose only tier is flagged name-your-price.
+	 *
+	 * @return string The form markup.
+	 */
+	private function render_single_nyp_tier_form() {
+		$product = $this->make_tier_product(
+			301,
+			[
+				'_nyp'             => 'yes',
+				'_suggested_price' => '10',
+			]
+		);
+		return $this->render_tier_form( $product );
+	}
+
+	/**
+	 * Without the Name Your Price plugin, the form doesn't ask for an amount it can't
+	 * charge: it offers the tier at its regular price.
+	 */
+	public function test_form_asks_for_no_amount_without_the_plugin() {
+		$html = $this->render_single_nyp_tier_form();
+
+		$this->assertStringNotContainsString( 'name="price"', $html );
+		$this->assertStringNotContainsString( 'newspack__subscription-tiers__form nyp', $html );
+		$this->assertStringContainsString( 'name="product_id" value="301"', $html );
+	}
+
+	/**
+	 * With the plugin active, the same tier asks for an amount.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_form_asks_for_an_amount_with_the_plugin() {
+		$this->activate_name_your_price();
+
+		$html = $this->render_single_nyp_tier_form();
+
+		$this->assertStringContainsString( 'name="price"', $html );
+		$this->assertStringContainsString( 'newspack__subscription-tiers__form nyp', $html );
 	}
 }
