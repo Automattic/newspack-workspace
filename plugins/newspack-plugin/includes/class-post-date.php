@@ -399,7 +399,7 @@ class Post_Date {
 		}
 
 		$block_content = self::maybe_apply_time_ago_to_block( $block_content );
-		return self::maybe_append_updated_date( $block_content, $block, $instance );
+		return self::maybe_append_updated_date( (string) $block_content, $block, $instance );
 	}
 
 	/**
