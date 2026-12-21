@@ -822,6 +822,33 @@
 					}
 				}
 			},
+			"core/breadcrumbs": {
+				"color": {
+					"text": "var(--wp--preset--color--contrast-3)"
+				},
+				"elements": {
+					"link": {
+						"color": {
+							"text": "var(--wp--preset--color--contrast-3)"
+						},
+						"typography": {
+							"textDecoration": "none"
+						},
+						":hover": {
+							"color": {
+								"text": "var(--wp--preset--color--contrast)"
+							},
+							"typography": {
+								"textDecoration": "underline"
+							}
+						}
+					}
+				},
+				"typography": {
+					"fontSize": "var(--wp--preset--font-size--x-small)",
+					"lineHeight": "var(--wp--custom--line-height--x-small)"
+				}
+			},
 			"core/button": {
 				":hover": {
 					"color": {
