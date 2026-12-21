@@ -2,8 +2,9 @@
 /**
  * Primary Category utility.
  *
- * Provides a shared API for retrieving a post's Yoast SEO primary category
- * and filters the core/post-terms block output to show only the primary category.
+ * Provides a shared API for retrieving a post's Yoast SEO primary category,
+ * filters the core/post-terms block output to show only the primary category,
+ * and leads the core/breadcrumbs trail through the primary category.
  *
  * @package Newspack
  */
@@ -27,6 +28,7 @@ final class Primary_Category {
 	 */
 	public static function init() {
 		add_filter( 'render_block_core/post-terms', [ __CLASS__, 'filter_post_terms_block' ], 10, 3 );
+		add_filter( 'block_core_breadcrumbs_post_type_settings', [ __CLASS__, 'filter_breadcrumbs_settings' ], 10, 3 );
 	}
 
 	/**
@@ -92,6 +94,30 @@ final class Primary_Category {
 		}
 
 		return $term;
+	}
+
+	/**
+	 * Lead the Breadcrumbs block's trail through the primary category.
+	 *
+	 * @param mixed  $settings  The breadcrumb settings, with optional `taxonomy` and `term` keys.
+	 * @param string $post_type The post type.
+	 * @param int    $post_id   The post ID.
+	 * @return mixed The breadcrumb settings.
+	 */
+	public static function filter_breadcrumbs_settings( $settings, $post_type, $post_id ) {
+		if ( ! is_array( $settings ) || ! empty( $settings['taxonomy'] ) || ! is_object_in_taxonomy( (string) $post_type, 'category' ) ) {
+			return $settings;
+		}
+
+		$primary_category = self::get( (int) $post_id );
+		if ( ! $primary_category ) {
+			return $settings;
+		}
+
+		$settings['taxonomy'] = 'category';
+		$settings['term']     = $primary_category->slug;
+
+		return $settings;
 	}
 
 	/**

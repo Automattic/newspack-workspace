@@ -65,7 +65,7 @@ export const statusRank = ( status?: string ): number => STATUS_RANK[ status as 
  * invariant is documented once, on the PHP side, in
  * Subscribers_Wizard::reduced_status(). It is re-encoded in three other places
  * that must stay in lockstep with it, each carrying a pointer back:
- * Subscribers_Wizard::customer_ids_for_statuses() (the endpoint's status
+ * Subscribers_Filters::customer_ids_for_statuses() (the endpoint's status
  * filter), this function (the row's status badges), and `visiblePlanEntries`
  * in SubscriberList.jsx (the Subscription column, which leaves donations aside).
  * Change one, change all four, or the filter will contradict the badge it filters on.
