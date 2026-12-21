@@ -240,12 +240,15 @@ final class Content_Loop {
 		if ( ! self::is_available() ) {
 			return $content;
 		}
-		if ( ! isset( $loaded[ $replacements ] ) ) {
-			$loaded[ $replacements ] = require $replacements;
-		}
-		$content            = strtr( $content, $loaded[ $replacements ] );
 		$unavailable_labels = array_values( array_diff( Content_Loop_Labels::BLOCKS, Content_Loop_Labels::get_available_blocks() ) );
-		return Content_Loop_Labels::strip_blocks( $content, $unavailable_labels );
+		$key                = $replacements . '|' . implode( ',', $unavailable_labels );
+		if ( ! isset( $loaded[ $key ] ) ) {
+			$loaded[ $key ] = array_map(
+				fn( string $v2_block ): string => Content_Loop_Labels::strip_blocks( $v2_block, $unavailable_labels ),
+				require $replacements
+			);
+		}
+		return strtr( $content, $loaded[ $key ] );
 	}
 
 	/**
