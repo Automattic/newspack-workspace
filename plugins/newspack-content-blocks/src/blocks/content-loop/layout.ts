@@ -61,7 +61,7 @@ export const getLayoutAttributes = (
 			attributes[ key ] = pattern[ key ];
 		}
 	} );
-	if ( typeof pattern.postsToShow === 'number' && ( isFirstLayout || pattern.postsToShow === 1 ) ) {
+	if ( typeof pattern.postsToShow === 'number' && ( isFirstLayout || pattern.postsToShow === 1 || current.postsToShow === 1 ) ) {
 		attributes.postsToShow = pattern.postsToShow;
 	}
 	return attributes;

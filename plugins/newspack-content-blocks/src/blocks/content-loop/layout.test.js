@@ -58,6 +58,7 @@ describe( 'Content Loop v2 layout helpers', () => {
 	it( "takes a single-story layout's one post when the layout changes", () => {
 		expect( getLayoutAttributes( { postsToShow: 6 }, { postsToShow: 1 }, { isFirstLayout: false } ) ).toEqual( { postsToShow: 1 } );
 		expect( getLayoutAttributes( { postsToShow: 6 }, { postsToShow: 4 }, { isFirstLayout: false } ) ).toEqual( {} );
+		expect( getLayoutAttributes( { postsToShow: 1 }, { postsToShow: 7 }, { isFirstLayout: false } ) ).toEqual( { postsToShow: 7 } );
 	} );
 
 	it( 'swaps the item template in place and keeps the other blocks', () => {
