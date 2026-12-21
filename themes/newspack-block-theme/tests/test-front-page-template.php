@@ -60,8 +60,8 @@ class Test_Front_Page_Template extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Post Content only gets the root padding that full width blocks break out of when
-	 * its parent lays it out as a constrained, full width child.
+	 * Full width blocks can only reach the screen edges when Post Content sits directly
+	 * inside a constrained main group.
 	 */
 	public function test_front_page_content_sits_in_a_constrained_main_group() {
 		$main = null;
