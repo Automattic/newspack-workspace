@@ -41,3 +41,4 @@ require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/class-color-scheme-swit
 require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/class-jetpack.php';
 require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/class-woocommerce.php';
 require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/class-newspack-newsletters.php';
+require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/class-template-picker.php';
