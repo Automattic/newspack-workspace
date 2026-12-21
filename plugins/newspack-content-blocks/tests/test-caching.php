@@ -949,9 +949,11 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 
 		$on_a = self::post_ids_per_block( self::render_on_view( [ 'p' => $post_a ], $template ) );
 		self::publish_newest_post();
-		$on_b = self::post_ids_per_block( self::render_on_view( [ 'p' => $post_b ], $template ) );
+		$html_b = self::render_on_view( [ 'p' => $post_b ], $template );
+		$on_b   = self::post_ids_per_block( $html_b );
 
 		$this->assertSame( $on_a, $on_b, 'The second post is served the first post\'s entry.' );
+		$this->assertStringContainsString( 'data-current-post-id="0"', $html_b );
 	}
 
 	/**

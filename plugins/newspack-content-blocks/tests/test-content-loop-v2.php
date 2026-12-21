@@ -319,6 +319,27 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * The current post a deduplicating block names is the post being viewed,
+	 * whatever the global post is while it renders.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_current_post_id_is_the_viewed_post() {
+		self::enable_v2();
+		$post_ids = self::create_posts( 3 );
+		$markup   = self::loop_markup();
+		$page     = self::set_current_page( $markup );
+		$this->go_to( get_permalink( $page ) );
+		$GLOBALS['post'] = get_post( $post_ids[2] ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		setup_postdata( $GLOBALS['post'] );
+
+		$output = do_blocks( $markup );
+
+		$this->assertStringContainsString( 'data-current-post-id="' . $page->ID . '"', $output );
+	}
+
+	/**
 	 * The parent's children go through the filters core applies to inner
 	 * blocks, which name the parent: one can skip a child, or change it.
 	 *

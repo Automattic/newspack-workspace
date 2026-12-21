@@ -422,7 +422,7 @@ final class Content_Loop {
 			'<div %1$s>%2$s<div data-posts data-current-post-id="%3$d">%4$s</div>%5$s%6$s</div>',
 			get_block_wrapper_attributes( $button ? [ 'class' => 'has-more-button' ] : [] ),
 			$before,
-			is_singular() ? get_the_ID() : 0,
+			is_singular() && Blocks::should_deduplicate_block( $attributes ) ? (int) get_queried_object_id() : 0,
 			$items,
 			$after,
 			$button
