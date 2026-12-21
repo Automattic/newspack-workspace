@@ -169,7 +169,7 @@ final class Content_Loop {
 		foreach ( self::PATTERNS as $slug ) {
 			$modified[] = (int) filemtime( $dir . $slug . '.php' );
 		}
-		$hash   = md5( wp_json_encode( [ NEWSPACK_CONTENT_BLOCKS_VERSION, self::PATTERNS, $modified, $unavailable_labels ] ) );
+		$hash   = md5( wp_json_encode( [ NEWSPACK_CONTENT_BLOCKS_VERSION, self::PATTERNS, $modified, $unavailable_labels, determine_locale() ] ) );
 		$cached = get_transient( self::PATTERNS_TRANSIENT );
 		if ( is_array( $cached ) && ( $cached['hash'] ?? '' ) === $hash && is_array( $cached['patterns'] ?? null ) ) {
 			return $cached['patterns'];

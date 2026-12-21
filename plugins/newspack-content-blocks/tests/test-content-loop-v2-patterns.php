@@ -168,6 +168,30 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * Patterns are prepared again in another locale, as they hold translated text.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_patterns_are_prepared_again_in_another_locale() {
+		self::enable_v2();
+		self::register_people_blocks();
+		Content_Loop::register_patterns();
+		$prepared = get_transient( Content_Loop::PATTERNS_TRANSIENT );
+		$prepared['patterns']['featured-story-with-grid']['content'] = '<!-- wp:paragraph --><p>Prepared</p><!-- /wp:paragraph -->';
+		set_transient( Content_Loop::PATTERNS_TRANSIENT, $prepared );
+		foreach ( self::get_v2_patterns() as $pattern ) {
+			\WP_Block_Patterns_Registry::get_instance()->unregister( $pattern['name'] );
+		}
+		add_filter( 'determine_locale', fn() => 'fr_FR' );
+
+		Content_Loop::register_patterns();
+
+		$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/content-loop-v2-featured-story-with-grid' );
+		$this->assertStringContainsString( 'wp:newspack-blocks/content-loop', $pattern['content'] );
+	}
+
+	/**
 	 * Without newspack-plugin's people blocks, patterns that use them are left out.
 	 *
 	 * @runInSeparateProcess
