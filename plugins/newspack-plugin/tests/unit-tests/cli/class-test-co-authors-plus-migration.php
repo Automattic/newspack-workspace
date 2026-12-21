@@ -238,6 +238,56 @@ class Newspack_Test_Co_Authors_Plus_Migration extends WP_UnitTestCase {
 		$this->assertSame( 'https://old.example/', $backup['user_url'] );
 	}
 
+	/**
+	 * WordPress escapes the website before checking its length, so a website that grows past 100 characters
+	 * would make the whole user update fail, nicename included, after the guest author is gone.
+	 */
+	public function test_live_run_skips_a_guest_website_wordpress_would_refuse() {
+		$user_id = self::factory()->user->create(
+			[
+				'user_login' => 'linked123',
+				'user_url'   => 'https://old.example/',
+			]
+		);
+		wp_insert_term( 'jane-doe', 'author', [ 'slug' => 'cap-jane-doe' ] );
+		$website = str_pad( 'https://example.org/profile?id=1&ref=', 97, 'x' );
+		$this->create_guest_author(
+			'jane-doe',
+			[
+				'linked_account' => 'linked123',
+				'website'        => $website,
+			]
+		);
+
+		$this->migrate( [ 'live' => true ] );
+
+		$user = get_userdata( $user_id );
+		$this->assertSame( 'jane-doe', $user->user_nicename );
+		$this->assertSame( 'https://old.example/', $user->user_url );
+		$this->assertStringContainsString( 'Not copying the guest author website ' . $website, implode( "\n", WP_CLI::$warnings ) );
+	}
+
+	public function test_live_run_keeps_the_linked_user_website_when_the_guest_website_is_not_a_url() {
+		$user_id = self::factory()->user->create(
+			[
+				'user_login' => 'linked123',
+				'user_url'   => 'https://old.example/',
+			]
+		);
+		wp_insert_term( 'jane-doe', 'author', [ 'slug' => 'cap-jane-doe' ] );
+		$this->create_guest_author(
+			'jane-doe',
+			[
+				'linked_account' => 'linked123',
+				'website'        => 'Twitter: @jane',
+			]
+		);
+
+		$this->migrate( [ 'live' => true ] );
+
+		$this->assertSame( 'https://old.example/', get_userdata( $user_id )->user_url );
+	}
+
 	public function test_live_run_keeps_the_linked_user_website_when_the_guest_has_none() {
 		$user_id = self::factory()->user->create(
 			[
@@ -500,7 +550,13 @@ class Newspack_Test_Co_Authors_Plus_Migration extends WP_UnitTestCase {
 	public function test_live_run_reports_a_failed_update_of_a_linked_user() {
 		self::factory()->user->create( [ 'user_login' => 'linked123' ] );
 		wp_insert_term( 'jane-doe', 'author', [ 'slug' => 'cap-jane-doe' ] );
-		$this->create_guest_author( 'jane-doe', [ 'linked_account' => 'linked123' ] );
+		$this->create_guest_author(
+			'jane-doe',
+			[
+				'linked_account' => 'linked123',
+				'website'        => 'https://guest.example/',
+			]
+		);
 		// An empty result from this filter makes WordPress refuse the user write.
 		add_filter( 'wp_pre_insert_user_data', '__return_empty_array' );
 
@@ -510,6 +566,7 @@ class Newspack_Test_Co_Authors_Plus_Migration extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Could not update user', $warnings );
 		$this->assertStringContainsString( 'nicename jane-doe', $warnings );
 		$this->assertStringContainsString( 'display name Guest jane-doe', $warnings );
+		$this->assertStringContainsString( 'website https://guest.example/', $warnings );
 	}
 
 	public function test_live_run_backs_up_the_linked_user_name_and_nicename() {

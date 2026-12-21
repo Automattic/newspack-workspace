@@ -589,7 +589,9 @@ class Co_Authors_Plus {
 	 */
 	private static function assign_user_props( $guest_author_data, $user_id, $author_slug ) {
 		$display_name = trim( $guest_author_data['cap-display_name'][0] ?? '' );
-		$website      = trim( $guest_author_data['cap-website'][0] ?? '' );
+		$raw_website  = trim( $guest_author_data['cap-website'][0] ?? '' );
+		// Measure the website as WordPress will save it: its filters can lengthen or empty it, and a URL it refuses fails the whole user update.
+		$website      = '' === $raw_website ? '' : (string) apply_filters( 'pre_user_url', $raw_website );
 		$user_data    = [
 			'ID'            => $user_id,
 			'user_nicename' => $author_slug,
@@ -598,9 +600,11 @@ class Co_Authors_Plus {
 		if ( '' !== $display_name ) {
 			$user_data['display_name'] = $display_name;
 		}
-		// The guest author is deleted after this, so its website survives only on the user. WordPress refuses a URL over 100 characters.
-		if ( '' !== $website && strlen( $website ) <= 100 ) {
-			$user_data['user_url'] = $website;
+		// The guest author is deleted after this, so its website survives only on the user.
+		if ( '' !== $website && mb_strlen( $website ) <= 100 ) {
+			$user_data['user_url'] = $raw_website;
+		} elseif ( '' !== $raw_website ) {
+			WP_CLI::warning( sprintf( 'Not copying the guest author website %s to user #%d: WordPress would not save it as a website.', $raw_website, $user_id ) );
 		}
 
 		if ( self::$verbose ) {
