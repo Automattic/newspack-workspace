@@ -445,23 +445,20 @@ class Caching {
 	}
 
 	/**
-	 * Read an entry of the cache Content Loop v2 sites use: the object cache when
-	 * it persists, otherwise a transient, as the object cache then lasts one
-	 * request only.
+	 * Read an entry of the cache Content Loop v2 sites use. Callers only use it
+	 * with a persistent object cache.
 	 *
 	 * @param string $key   Cache key.
 	 * @param string $group Cache group.
 	 * @return mixed False when missing.
 	 */
 	public static function get_entry( string $key, string $group ) {
-		if ( wp_using_ext_object_cache() ) {
-			return wp_cache_get( $key, $group );
-		}
-		return get_transient( self::get_transient_name( $key, $group ) );
+		return wp_cache_get( $key, $group );
 	}
 
 	/**
-	 * Store an entry of the cache Content Loop v2 sites use.
+	 * Store an entry of the cache Content Loop v2 sites use. Callers only use it
+	 * with a persistent object cache.
 	 *
 	 * @param string $key   Cache key.
 	 * @param mixed  $data  Data.
@@ -469,23 +466,7 @@ class Caching {
 	 * @param int    $ttl   Seconds to keep it.
 	 */
 	public static function set_entry( string $key, $data, string $group, int $ttl ): void {
-		if ( wp_using_ext_object_cache() ) {
-			wp_cache_set( $key, $data, $group, $ttl ); // phpcs:ignore WordPressVIPMinimum.Performance.LowExpiryCacheTime.CacheTimeUndetermined
-			return;
-		}
-		set_transient( self::get_transient_name( $key, $group ), $data, $ttl );
-	}
-
-	/**
-	 * Transient name of a cache entry. Transients have no groups, and their
-	 * names are limited in length.
-	 *
-	 * @param string $key   Cache key.
-	 * @param string $group Cache group.
-	 * @return string
-	 */
-	private static function get_transient_name( string $key, string $group ): string {
-		return 'np_cb_' . md5( $group . '|' . $key );
+		wp_cache_set( $key, $data, $group, $ttl ); // phpcs:ignore WordPressVIPMinimum.Performance.LowExpiryCacheTime.CacheTimeUndetermined
 	}
 
 	/**
@@ -633,6 +614,10 @@ class Caching {
 		$is_v2 = Content_Loop::PARENT_BLOCK === $block_data['blockName'];
 		if ( ! $is_v2 ) {
 			Homepage_Articles\enqueue_styles();
+		}
+		// Without a persistent object cache, entries would be option rows written by any visitor's page view.
+		if ( ! wp_using_ext_object_cache() ) {
+			return $block_html;
 		}
 
 		$cache_key   = self::get_signature_cache_key( $block_data );

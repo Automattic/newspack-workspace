@@ -28,6 +28,7 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 	public function set_up() {
 		parent::set_up();
 		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_true' );
+		wp_using_ext_object_cache( true );
 		Cache_Generation::register_hooks();
 		Caching::setup_block_caching();
 		self::start_request();
@@ -518,6 +519,7 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 	 * shutdown, while the request itself reads the latest.
 	 */
 	public function test_later_replacements_are_stored_at_shutdown() {
+		wp_using_ext_object_cache( false );
 		Cache_Generation::bump();
 		$first = get_option( Cache_Generation::OPTION );
 		$this->assertSame( Cache_Generation::get(), $first );
@@ -564,19 +566,28 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 	}
 
 	/**
-	 * Without a persistent object cache, loops are kept in transients, and
-	 * the generation in an option.
+	 * Without a persistent object cache, loops aren't cached: each entry would
+	 * add option rows any visitor's page view could write.
 	 */
-	public function test_without_object_cache_uses_transients() {
+	public function test_without_object_cache_loops_are_not_cached() {
 		global $wpdb;
+		wp_using_ext_object_cache( false );
 		self::create_posts( 2 );
 		$this->visit_page( '' );
+		$count  = "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE '\\_transient\\_%'";
+		$before = (int) $wpdb->get_var( $count ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared
+		$built  = 0;
+		$filter = function ( $args ) use ( &$built ) {
+			++$built;
+			return $args;
+		};
+		add_filter( 'newspack_blocks_build_articles_query', $filter );
 
-		$this->render_cached( self::v2_block() );
+		self::render( self::v2_block() );
+		self::render( self::v2_block() );
 
-		$transients = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE '\\_transient\\_np\\_cb\\_%'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$this->assertGreaterThan( 0, $transients );
-		$this->assertSame( Cache_Generation::get(), get_option( Cache_Generation::OPTION ) );
+		$this->assertSame( 2, $built );
+		$this->assertSame( $before, (int) $wpdb->get_var( $count ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	/**
@@ -750,6 +761,7 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 	 */
 	public function test_load_more_without_object_cache_is_not_kept_on_the_server() {
 		global $wpdb;
+		wp_using_ext_object_cache( false );
 		$params = $this->load_more_setup();
 		$count  = "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE '\\_transient\\_np\\_cb\\_%'";
 		$before = (int) $wpdb->get_var( $count ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared

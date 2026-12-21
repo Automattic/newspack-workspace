@@ -192,6 +192,7 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	 */
 	public function tear_down() {
 		remove_all_filters( 'newspack_blocks_cacheable_blocks' );
+		wp_using_ext_object_cache( false );
 		self::start_request();
 		wp_reset_postdata();
 		parent::tear_down();
@@ -202,6 +203,7 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	 */
 	private static function enable_v2() {
 		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_true' );
+		wp_using_ext_object_cache( true );
 	}
 
 	/**
