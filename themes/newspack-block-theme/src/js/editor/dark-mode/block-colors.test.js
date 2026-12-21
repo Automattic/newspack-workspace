@@ -86,6 +86,18 @@ describe( 'isPinned', () => {
 		expect( isPinned( GROUP, attributes ) ).toBe( expected );
 	} );
 
+	it( 'pins a footer on a dark palette color', () => {
+		window.newspackBlockThemeDarkMode = { darkSlugs: [ 'contrast', 'accent' ] };
+		expect( isPinned( GROUP, { className: 'is-footer', backgroundColor: 'contrast' } ) ).toBe( true );
+		expect( isPinned( GROUP, { className: 'alignfull is-footer', style: { color: { background: 'var:preset|color|accent' } } } ) ).toBe( true );
+		expect( isPinned( GROUP, { className: 'is-footer', backgroundColor: 'base-2' } ) ).toBe( false );
+		expect( isPinned( GROUP, { className: 'is-footer-note', backgroundColor: 'contrast' } ) ).toBe( false );
+		expect( isPinned( GROUP, { backgroundColor: 'contrast' } ) ).toBe( false );
+		expect( isPinned( GROUP, { className: 'is-footer', backgroundColor: 'contrast', newspackDark: { background: '#333' } } ) ).toBe( false );
+		expect( canUseDarkPalette( GROUP, { className: 'is-footer', backgroundColor: 'contrast' } ) ).toBe( false );
+		delete window.newspackBlockThemeDarkMode;
+	} );
+
 	it( 'always pins Cover', () => {
 		expect( isPinned( 'core/cover', {} ) ).toBe( true );
 	} );

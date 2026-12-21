@@ -64,6 +64,12 @@ const FIXED_SLUGS = [
 	'vivid-purple',
 ];
 
+/**
+ * Marks the theme's footers. A footer on a dark palette color is a dark
+ * surface in both schemes.
+ */
+const DARK_SURFACE_CLASS = 'is-footer';
+
 const toPreset = ( type: PresetType, slug: string ) => `var:preset|${ type }|${ slug }`;
 
 /**
@@ -265,6 +271,18 @@ export const setDarkColor = ( attributes: ColorAttributes, key: DarkColorKey, va
 };
 
 /**
+ * Whether a block is a footer whose background is a dark color of the light
+ * palette, which keeps that palette on a dark page instead of turning light.
+ */
+export const isDarkSurface = ( attributes: ColorAttributes ): boolean => {
+	if ( ! attributes.className?.split( /\s+/ ).includes( DARK_SURFACE_CLASS ) ) {
+		return false;
+	}
+	const slug = attributes.backgroundColor || getPresetSlug( attributes.style?.color?.background, 'color' );
+	return !! slug && !! getConfig().darkSlugs?.includes( slug );
+};
+
+/**
  * Whether a block keeps its light colors on a dark page.
  */
 export const isPinned = ( name: string, attributes: ColorAttributes ): boolean => {
@@ -276,7 +294,7 @@ export const isPinned = ( name: string, attributes: ColorAttributes ): boolean =
 		return false;
 	}
 	const kind = getBackgroundKind( attributes );
-	return kind === 'custom' || ( kind === 'palette' && !! dark?.keepLight );
+	return kind === 'custom' || ( kind === 'palette' && ( !! dark?.keepLight || isDarkSurface( attributes ) ) );
 };
 
 /**

@@ -7,6 +7,7 @@
 
 use Newspack_Block_Theme\Block_Dark_Colors;
 use Newspack_Block_Theme\Dark_Mode;
+use Newspack_Block_Theme\Dark_Palette;
 
 /**
  * Tests the newspackDark attribute and its render_block filter.
@@ -167,6 +168,48 @@ class Test_Block_Dark_Colors extends WP_UnitTestCase {
 		$html = $this->render( 'core/navigation', [ 'customBackgroundColor' => '#fff3c4' ], '<nav class="wp-block-navigation"></nav>' );
 
 		$this->assertStringContainsString( 'newspack-keep-light', $html );
+	}
+
+	/**
+	 * A footer on a dark palette color keeps the light palette, so it stays dark on the dark page.
+	 *
+	 * @dataProvider data_footers
+	 *
+	 * @param array $attrs  The block attributes.
+	 * @param bool  $pinned Whether the footer is pinned.
+	 */
+	public function test_footer_surface( $attrs, $pinned ) {
+		$html = $this->render( 'core/group', $attrs );
+
+		$this->assertSame( $pinned, str_contains( $html, 'newspack-keep-light' ) );
+	}
+
+	/**
+	 * Footers and blocks like them.
+	 *
+	 * @return array[]
+	 */
+	public function data_footers() {
+		$footer = [ 'className' => 'is-footer' ];
+		$picked = [ 'newspackDark' => [ 'background' => 'var:preset|color|base-2' ] ];
+
+		return [
+			'dark palette color'       => [ $footer + [ 'backgroundColor' => 'contrast' ], true ],
+			'dark palette reference'   => [ $footer + [ 'style' => [ 'color' => [ 'background' => 'var:preset|color|contrast-2' ] ] ], true ],
+			'among other classes'      => [ [ 'className' => 'alignfull is-footer' ] + [ 'backgroundColor' => 'accent' ], true ],
+			'light palette color'      => [ $footer + [ 'backgroundColor' => 'base-2' ], false ],
+			'no background'            => [ $footer, false ],
+			'dark background picked'   => [ $footer + $picked + [ 'backgroundColor' => 'contrast' ], false ],
+			'not a footer'             => [ [ 'backgroundColor' => 'contrast' ], false ],
+			'class that only contains' => [ [ 'className' => 'is-footer-note' ] + [ 'backgroundColor' => 'contrast' ], false ],
+		];
+	}
+
+	/**
+	 * The dark slugs of the theme's palette.
+	 */
+	public function test_dark_slugs() {
+		$this->assertSame( [ 'accent', 'accent-2', 'base-5', 'contrast', 'contrast-2', 'contrast-3' ], Block_Dark_Colors::get_dark_slugs( Dark_Palette::LIGHT ) );
 	}
 
 	/**

@@ -32,6 +32,11 @@ final class Block_Dark_Colors {
 	const PINNED_CLASS = 'newspack-keep-light';
 
 	/**
+	 * Marks the theme's footers. A footer on a dark palette color is a dark surface in both schemes.
+	 */
+	const DARK_SURFACE_CLASS = 'is-footer';
+
+	/**
 	 * Palette slugs of the classic theme. The stylesheet maps their classes to palette colors.
 	 */
 	const LEGACY_SLUGS = [ 'primary', 'primary-variation', 'secondary', 'secondary-variation', 'dark-gray', 'medium-gray', 'light-gray', 'white' ];
@@ -188,9 +193,50 @@ final class Block_Dark_Colors {
 
 		return match ( self::get_light_background( $attrs ) ) {
 			'custom'  => true,
-			'palette' => is_array( $dark ) && true === ( $dark['keepLight'] ?? false ),
+			'palette' => ( is_array( $dark ) && true === ( $dark['keepLight'] ?? false ) ) || self::is_dark_surface( $attrs ),
 			default   => false,
 		};
+	}
+
+	/**
+	 * Whether a block is a footer whose background is a dark color of the light palette.
+	 *
+	 * Such a footer is dark on the light page already, so it keeps that palette on the dark page instead of turning light.
+	 *
+	 * @param array $attrs The block attributes.
+	 * @return bool
+	 */
+	private static function is_dark_surface( array $attrs ): bool {
+		$class_name = is_string( $attrs['className'] ?? null ) ? $attrs['className'] : '';
+		if ( ! in_array( self::DARK_SURFACE_CLASS, preg_split( '/\s+/', $class_name ), true ) ) {
+			return false;
+		}
+
+		$slug = $attrs['backgroundColor'] ?? '';
+		if ( ! is_string( $slug ) || '' === $slug ) {
+			$value = $attrs['style']['color']['background'] ?? '';
+			$slug  = is_string( $value ) ? self::get_preset_slug( $value, 'color' ) : '';
+		}
+
+		return '' !== $slug && in_array( $slug, self::get_dark_slugs( Dark_Mode::get_light_palette() ), true );
+	}
+
+	/**
+	 * The slugs of a palette's colors that take white text.
+	 *
+	 * @param string[] $palette Colors keyed by slug.
+	 * @return string[]
+	 */
+	public static function get_dark_slugs( array $palette ): array {
+		$dark = [];
+		foreach ( $palette as $slug => $color ) {
+			$hex = Contrast::resolve_color( $color );
+			if ( '' !== $hex && Status_Colors::is_dark( $hex ) ) {
+				$dark[] = (string) $slug;
+			}
+		}
+
+		return $dark;
 	}
 
 	/**
