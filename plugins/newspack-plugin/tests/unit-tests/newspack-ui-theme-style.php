@@ -883,6 +883,37 @@ class Newspack_Test_UI_Theme_Style extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A theme radius preset picked for buttons in Global Styles gives newspack-ui its length.
+	 */
+	public function test_button_radius_from_theme_preset(): void {
+		add_filter(
+			'wp_theme_json_data_theme',
+			function ( $data ) {
+				return $data->update_with(
+					[
+						'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+						'settings' => [
+							'border' => [
+								'radiusSizes' => [
+									[
+										'name' => 'Large',
+										'slug' => 'large',
+										'size' => '0.5rem',
+									],
+								],
+							],
+						],
+					]
+				);
+			}
+		);
+		$this->set_user_styles( [ 'elements' => [ 'button' => [ 'border' => [ 'radius' => 'var:preset|border-radius|large' ] ] ] ] );
+
+		$this->assertSame( '0.5rem', Newspack_UI_Theme_Style::get_button_radius() );
+		remove_all_filters( 'wp_theme_json_data_theme' );
+	}
+
+	/**
 	 * A radius that is not a plain length prints no radius role.
 	 *
 	 * @dataProvider data_invalid_radius

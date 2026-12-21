@@ -116,4 +116,69 @@ class Newspack_AMP_Polyfills extends WP_UnitTestCase {
 		$actual = preg_replace( '/\s+/', '', AMP_Polyfills::amp_tags( $input ) );
 		$this->assertSame( preg_replace( '/\s+/', '', $expected ), $actual );
 	}
+
+	/**
+	 * An image block with the AMP lightbox and core's lightbox set as given.
+	 *
+	 * @param bool $core_lightbox Whether core's lightbox is enabled on the block.
+	 * @return string Rendered block.
+	 */
+	private function render_amp_lightbox_image( $core_lightbox ) {
+		$attrs = wp_json_encode(
+			[
+				'ampLightbox' => true,
+				'lightbox'    => [ 'enabled' => $core_lightbox ],
+			]
+		);
+		return do_blocks( '<!-- wp:image ' . $attrs . ' --><figure class="wp-block-image"><img src="https://example.com/image.jpg" alt=""/></figure><!-- /wp:image -->' );
+	}
+
+	/**
+	 * An image core already opens in its lightbox doesn't get the AMP lightbox too.
+	 */
+	public function test_amp_lightbox_skips_core_lightbox_images() {
+		$html = $this->render_amp_lightbox_image( true );
+
+		$this->assertStringContainsString( 'wp-lightbox-container', $html );
+		$this->assertStringNotContainsString( 'data-lightbox', $html );
+	}
+
+	/**
+	 * An image without core's lightbox still gets the AMP lightbox.
+	 */
+	public function test_amp_lightbox_without_core_lightbox() {
+		$html = $this->render_amp_lightbox_image( false );
+
+		$this->assertStringNotContainsString( 'wp-lightbox-container', $html );
+		$this->assertStringContainsString( '<figure data-lightbox', $html );
+	}
+
+	/**
+	 * A link in the caption, such as a linked image credit, doesn't stop the AMP lightbox.
+	 */
+	public function test_amp_lightbox_with_linked_credit() {
+		$attachment_id = self::factory()->attachment->create_object( 'image.jpg', 0, [ 'post_mime_type' => 'image/jpeg' ] );
+		update_post_meta( $attachment_id, '_media_credit', 'Jane Doe' );
+		update_post_meta( $attachment_id, '_media_credit_url', 'https://example.com/jane' );
+		$attrs = wp_json_encode(
+			[
+				'id'          => $attachment_id,
+				'ampLightbox' => true,
+				'lightbox'    => [ 'enabled' => false ],
+			]
+		);
+		$html  = do_blocks( '<!-- wp:image ' . $attrs . ' --><figure class="wp-block-image"><img src="https://example.com/image.jpg" alt="" class="wp-image-' . $attachment_id . '"/></figure><!-- /wp:image -->' );
+
+		$this->assertStringContainsString( 'href="https://example.com/jane"', $html );
+		$this->assertStringContainsString( '<figure data-lightbox', $html );
+	}
+
+	/**
+	 * An image wrapped in a link doesn't get the AMP lightbox.
+	 */
+	public function test_amp_lightbox_skips_linked_images() {
+		$html = do_blocks( '<!-- wp:image {"ampLightbox":true,"linkDestination":"custom"} --><figure class="wp-block-image"><a href="https://example.com/"><img src="https://example.com/image.jpg" alt=""/></a></figure><!-- /wp:image -->' );
+
+		$this->assertStringNotContainsString( 'data-lightbox', $html );
+	}
 }
