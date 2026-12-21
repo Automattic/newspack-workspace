@@ -10,7 +10,7 @@ return [
 	'categories'    => [ 'newspack-content-loop-v2' ],
 	'blockTypes'    => [ 'newspack-blocks/content-loop' ],
 	'viewportWidth' => 1000,
-	'content'       => '<!-- wp:newspack-blocks/content-loop {"postsToShow":1,"className":"is-style-featured is-image-end"} -->
+	'content'       => '<!-- wp:newspack-blocks/content-loop {"postsToShow":1,"className":"is-style-featured-image-end"} -->
 <!-- wp:newspack-blocks/content-loop-item -->
 <!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"default"}} -->
 <div class="wp-block-group"><!-- wp:post-featured-image {"isLink":true,"aspectRatio":"3/2","style":{"spacing":{"margin":{"bottom":"var:preset|spacing|30"}}}} /-->

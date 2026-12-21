@@ -95,6 +95,7 @@ $rule: 1px solid var(--wp--preset--color--base-3);
 	}
 
 	&.is-style-featured,
+	&.is-style-featured-image-end,
 	&.is-style-alternating {
 		.wp-block-newspack-blocks-content-loop-item {
 			container-type: inline-size;
@@ -102,6 +103,7 @@ $rule: 1px solid var(--wp--preset--color--base-3);
 	}
 
 	&.is-style-featured,
+	&.is-style-featured-image-end,
 	&.is-style-lead-and-headlines,
 	&.is-style-numbered {
 		.wp-block-newspack-blocks-content-loop-item > .wp-block-separator {
@@ -109,7 +111,7 @@ $rule: 1px solid var(--wp--preset--color--base-3);
 		}
 	}
 
-	&.is-style-featured {
+	&:is(.is-style-featured, .is-style-featured-image-end) {
 		#{$lead} {
 			grid-column: 1 / -1;
 
@@ -153,7 +155,7 @@ $rule: 1px solid var(--wp--preset--color--base-3);
 				}
 			}
 
-			&.is-image-end #{$lead} #{$split} {
+			&.is-style-featured-image-end #{$lead} #{$split} {
 				grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
 
 				> .wp-block-post-featured-image {

@@ -236,6 +236,10 @@
 			"label": "Featured first"
 		},
 		{
+			"name": "featured-image-end",
+			"label": "Featured first, image after"
+		},
+		{
 			"name": "lead-and-headlines",
 			"label": "Lead and headlines"
 		},
