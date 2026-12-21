@@ -17,10 +17,24 @@ import type { LogoImages } from '../../site-logos';
 import useSiteLogos, { getEditorData } from './use-site-logos';
 
 jest.mock( './use-site-logos', () => ( { __esModule: true, default: jest.fn(), getEditorData: jest.fn() } ) );
+jest.mock( './site-title', () => {
+	const actual = jest.requireActual( './site-title' );
+	const useSiteTitle = () => ( { title: 'The Riverbend Gazette', fontFamily: 'var(--wp--preset--font-family--fraunces)' } );
+	return {
+		__esModule: true,
+		...actual,
+		useSiteTitle,
+		default: function MockSiteTitle( { isLink }: { isLink: boolean } ) {
+			const { title } = useSiteTitle();
+			return <p className="wp-block-site-title">{ isLink ? <a href="https://example.com/">{ title }</a> : title }</p>;
+		},
+	};
+} );
 jest.mock( '@wordpress/blocks', () => ( { getBlockType: jest.fn(), switchToBlockType: jest.fn() } ) );
 jest.mock( '@wordpress/block-editor', () => ( {
 	store: 'core/block-editor',
-	useBlockProps: () => ( {} ),
+	useBlockProps: ( props = {} ) => props,
+	BlockControls: ( { children }: { children: React.ReactNode } ) => <div>{ children }</div>,
 	useSettings: () => [ undefined ],
 	InspectorControls: ( { children }: { children: React.ReactNode } ) => <div>{ children }</div>,
 	BlockSettingsMenuControls: () => null,
@@ -87,8 +101,33 @@ describe( 'Site Logo block', () => {
 		expect( screen.queryByRole( 'button', { name: /Actions for/ } ) ).not.toBeInTheDocument();
 	} );
 
-	it( 'asks for a logo when the site has none', () => {
+	it( 'shows the site title in the heading font when the site has no logo', () => {
 		setup();
+		expect( screen.getByRole( 'link', { name: 'The Riverbend Gazette' } ) ).toBeInTheDocument();
+		expect( document.querySelector( '.wp-block-site-title' )?.parentElement ).toHaveStyle( {
+			fontFamily: 'var(--wp--preset--font-family--fraunces)',
+		} );
 		expect( screen.getByRole( 'button', { name: 'Add logo' } ) ).toBeInTheDocument();
+	} );
+
+	it( 'shows the title as plain text when the block does not link', () => {
+		( useSiteLogos as jest.Mock ).mockReturnValue( { logos: {}, setLogo: undefined } );
+		( getEditorData as jest.Mock ).mockReturnValue( { has_dark_mode: false, is_email: false } );
+		render( <Edit attributes={ { ...attributes, isLink: false } } setAttributes={ jest.fn() } clientId="1" isSelected={ false } /> );
+		expect( screen.getByText( 'The Riverbend Gazette' ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'link' ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'button', { name: 'Add logo' } ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'asks for a logo in an email, which prints nothing without one', () => {
+		setup( { data: { is_email: true } } );
+		expect( screen.queryByText( 'The Riverbend Gazette' ) ).not.toBeInTheDocument();
+		expect( screen.getByRole( 'button', { name: 'Add logo' } ) ).toBeInTheDocument();
+	} );
+
+	it( 'shows the logo, not the title, once one is set', () => {
+		setup( { logos: { logo } } );
+		expect( screen.queryByText( 'The Riverbend Gazette' ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'button', { name: 'Add logo' } ) ).not.toBeInTheDocument();
 	} );
 } );

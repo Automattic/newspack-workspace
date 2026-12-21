@@ -25,10 +25,25 @@ class Newspack_Test_Site_Logos extends WP_UnitTestCase {
 	private $ids = [];
 
 	/**
+	 * Theme before the test.
+	 *
+	 * @var string
+	 */
+	private $original_theme = '';
+
+	/**
+	 * Filter that sets the heading font.
+	 *
+	 * @var callable|null
+	 */
+	private $heading_font = null;
+
+	/**
 	 * Setup.
 	 */
 	public function set_up(): void {
 		parent::set_up();
+		$this->original_theme = get_stylesheet();
 		update_option( 'blogname', 'The Riverbend Gazette' );
 		foreach ( [ 'logo', 'logo-reversed', 'alt', 'alt-reversed' ] as $slot ) {
 			$this->ids[ $slot ] = $this->create_image( $slot . '.png' );
@@ -43,6 +58,12 @@ class Newspack_Test_Site_Logos extends WP_UnitTestCase {
 	 */
 	public function tear_down(): void {
 		remove_theme_mod( 'custom_logo' );
+		if ( $this->heading_font ) {
+			remove_filter( 'wp_theme_json_data_theme', $this->heading_font );
+			$this->heading_font = null;
+		}
+		switch_theme( $this->original_theme );
+		wp_clean_theme_json_cache();
 		remove_theme_support( \Newspack\Dark_Mode::THEME_SUPPORT );
 		remove_theme_support( \Newspack\Newspack_UI_Theme_Style::THEME_SUPPORT );
 		parent::tear_down();
@@ -235,6 +256,124 @@ class Newspack_Test_Site_Logos extends WP_UnitTestCase {
 	 */
 	public function test_block_without_a_logo() {
 		$this->assertSame( '', $this->render() );
+	}
+
+	/**
+	 * Switch to a block theme whose headings use the given font.
+	 *
+	 * @param string $font Font family, as theme.json holds it.
+	 */
+	private function use_block_theme( string $font = 'var:preset|font-family|fraunces' ) {
+		switch_theme( 'twentytwentyfive' );
+		$this->assertTrue( wp_is_block_theme() );
+		$this->heading_font = static function ( $theme_json ) use ( $font ) {
+			return $theme_json->update_with(
+				[
+					'version' => 3,
+					'styles'  => [ 'elements' => [ 'heading' => [ 'typography' => [ 'fontFamily' => $font ] ] ] ],
+				]
+			);
+		};
+		add_filter( 'wp_theme_json_data_theme', $this->heading_font );
+		wp_clean_theme_json_cache();
+	}
+
+	/**
+	 * On a block theme without a logo, the block shows the site title in the heading font, linked home.
+	 */
+	public function test_block_theme_without_a_logo_shows_the_site_title() {
+		$this->use_block_theme();
+		$html = $this->render( [ 'align' => 'center' ] );
+
+		$this->assertStringContainsString( '<p class="wp-block-site-title"><a href="' . home_url( '/' ) . '" rel="home">The Riverbend Gazette</a></p>', $html );
+		$this->assertStringContainsString( 'font-family:var(--wp--preset--font-family--fraunces)', $html );
+		$this->assertStringContainsString( 'aligncenter', $html );
+		$this->assertStringNotContainsString( '<img', $html );
+		$this->assertStringNotContainsString( '<h', $html, 'The title is not a heading, so the page keeps its own.' );
+		$this->assertTrue( wp_style_is( 'wp-block-site-title', 'enqueued' ), 'Core Site Title styles load with it.' );
+	}
+
+	/**
+	 * The title fallback links as the logo does, and can be left unlinked.
+	 */
+	public function test_site_title_link_follows_the_block() {
+		$this->use_block_theme( 'Georgia, serif' );
+		$brand_home = function () {
+			return 'https://example.com/brand/';
+		};
+		add_filter( 'newspack_site_title_url', $brand_home );
+		$html = $this->render( [ 'linkTarget' => '_blank' ] );
+		remove_filter( 'newspack_site_title_url', $brand_home );
+
+		$this->assertStringContainsString( 'href="https://example.com/brand/"', $html );
+		$this->assertStringContainsString( 'aria-label="The Riverbend Gazette (opens in a new tab)"', $html );
+		$this->assertStringContainsString( 'font-family:Georgia, serif', $html );
+
+		$unlinked = $this->render( [ 'isLink' => false ] );
+		$this->assertStringContainsString( '<p class="wp-block-site-title">The Riverbend Gazette</p>', $unlinked );
+		$this->assertStringNotContainsString( '<a', $unlinked );
+	}
+
+	/**
+	 * The title fallback marks the home page as current.
+	 */
+	public function test_site_title_is_current_on_the_home_page() {
+		$this->use_block_theme();
+		$this->go_to( home_url( '/' ) );
+		$this->assertStringContainsString( 'aria-current="page"', $this->render() );
+	}
+
+	/**
+	 * A logo that is set wins over the title, and the title escapes the site name.
+	 */
+	public function test_logo_wins_over_the_site_title() {
+		$this->use_block_theme();
+		update_option( 'blogname', 'News & <b>Views</b>' );
+		$this->assertStringContainsString( 'News &amp; &lt;b&gt;Views&lt;/b&gt;', $this->render() );
+
+		$this->set_logos( [ 'logo' ] );
+		$html = $this->render();
+		$this->assertStringContainsString( 'logo.png', $html );
+		$this->assertStringNotContainsString( 'wp-block-site-title', $html );
+	}
+
+	/**
+	 * A site without a title shows nothing.
+	 */
+	public function test_block_theme_without_a_title_shows_nothing() {
+		$this->use_block_theme();
+		update_option( 'blogname', '' );
+		$this->assertSame( '', $this->render() );
+	}
+
+	/**
+	 * A theme that sets no heading font leaves the title in the font it inherits.
+	 */
+	public function test_site_title_without_a_heading_font() {
+		$this->use_block_theme( '' );
+		$html = $this->render();
+		$this->assertStringContainsString( 'wp-block-site-title', $html );
+		$this->assertStringNotContainsString( 'font-family', $html );
+	}
+
+	/**
+	 * Classic themes print the site title themselves, so the block leaves it out there.
+	 */
+	public function test_classic_theme_without_a_logo_shows_nothing() {
+		register_theme_directory( DIR_TESTDATA . '/themedir1' );
+		search_theme_directories( true );
+		switch_theme( 'theme1' );
+		$this->assertFalse( wp_is_block_theme() );
+		$this->assertSame( '', $this->render() );
+		$this->assertSame( '', Site_Logo_Block::get_heading_font() );
+	}
+
+	/**
+	 * The editor gets the heading font, so its preview matches the page.
+	 */
+	public function test_editor_data_has_the_heading_font() {
+		$this->use_block_theme();
+		$this->assertSame( 'var(--wp--preset--font-family--fraunces)', Site_Logo_Block::get_editor_data()['heading_font'] );
 	}
 
 	/**

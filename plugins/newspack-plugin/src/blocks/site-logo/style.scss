@@ -2,7 +2,7 @@
 	box-sizing: border-box;
 	line-height: 0;
 
-	a {
+	> a {
 		display: inline-block;
 		line-height: 0;
 	}
@@ -22,6 +22,11 @@
 	.newspack-site-logo-placeholder {
 		line-height: 1.4;
 	}
+}
+
+:where(.wp-block-newspack-site-logo > .wp-block-site-title) {
+	line-height: normal;
+	margin: 0;
 }
 
 @mixin show-dark( $light, $dark ) {
