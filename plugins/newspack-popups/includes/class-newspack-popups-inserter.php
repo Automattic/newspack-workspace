@@ -334,22 +334,61 @@ final class Newspack_Popups_Inserter {
 	 * unsegmented "show to everyone" overlays, since only one overlay can be displayed
 	 * at a time and the first eligible one in the DOM wins.
 	 *
-	 * @param array $overlays Array of overlay popup objects.
+	 * Within a segment tier, overlays keep the order they arrive in, newest first,
+	 * except that every version of a running A/B test takes the place of the
+	 * oldest version in that tier. Otherwise version B, a copy made when the test
+	 * starts, would outrank an overlay published between the two versions while
+	 * version A lost to it, and only A's readers would see the other overlay.
+	 * Ranking the versions together means another overlay beats both or neither,
+	 * but only for versions sorted in the same call and tier. Versions with
+	 * different segment counts, or different trigger types (time-triggered
+	 * overlays are sorted with the header markup, others with the page content,
+	 * or after the header on archives), are ranked apart and can still be split.
+	 * A version only carries `ab_test_id` while A/B testing is on and its test is
+	 * running, so with the feature off, overlays in a tier stay newest first.
+	 *
+	 * @param array $overlays Array of overlay popup objects, newest first.
 	 * @return array Sorted array, segment-assigned overlays first by ascending segment count.
 	 */
-	private static function sort_overlays_by_specificity( $overlays ) {
-		usort(
-			$overlays,
-			function( $a, $b ) {
-				$a_count = isset( $a['segments'] ) && is_array( $a['segments'] ) ? count( $a['segments'] ) : 0;
-				$b_count = isset( $b['segments'] ) && is_array( $b['segments'] ) ? count( $b['segments'] ) : 0;
+	private static function sort_overlays_by_specificity( array $overlays ): array {
+		$overlays = array_values( $overlays );
+		$tiers    = array_map(
+			function( $overlay ) {
+				$count = isset( $overlay['segments'] ) && is_array( $overlay['segments'] ) ? count( $overlay['segments'] ) : 0;
 				// Map zero-segment overlays to PHP_INT_MAX so they sort last.
-				$a_key = 0 === $a_count ? PHP_INT_MAX : $a_count;
-				$b_key = 0 === $b_count ? PHP_INT_MAX : $b_count;
-				return $a_key - $b_key;
+				return 0 === $count ? PHP_INT_MAX : $count;
+			},
+			$overlays
+		);
+
+		// The oldest version is the last one in the incoming order, so each
+		// version takes the position of its test's last-listed version in its tier.
+		$test_positions = [];
+		foreach ( $overlays as $index => $overlay ) {
+			if ( ! empty( $overlay['ab_test_id'] ) ) {
+				$test_positions[ $tiers[ $index ] . '|' . $overlay['ab_test_id'] ] = $index;
+			}
+		}
+
+		$keys = [];
+		foreach ( $overlays as $index => $overlay ) {
+			$group_key = empty( $overlay['ab_test_id'] ) ? null : $tiers[ $index ] . '|' . $overlay['ab_test_id'];
+			$keys[]    = [ $tiers[ $index ], null === $group_key ? $index : $test_positions[ $group_key ], $index ];
+		}
+
+		$order = array_keys( $overlays );
+		usort(
+			$order,
+			function( $a, $b ) use ( $keys ) {
+				return $keys[ $a ] <=> $keys[ $b ];
 			}
 		);
-		return $overlays;
+		return array_map(
+			function( $index ) use ( $overlays ) {
+				return $overlays[ $index ];
+			},
+			$order
+		);
 	}
 
 	/**

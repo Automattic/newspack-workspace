@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+use Newspack\Newsletters\Email_Renderers\Editor_Bootstrap;
+use Newspack\Newsletters\Email_Renderers\Feature_Flag;
 use Newspack\Newsletters\Subscription_Lists;
 
 /**
@@ -57,7 +59,7 @@ class Newspack_Newsletters_Settings {
 
 		$esp_list = [
 			[
-				'name'  => esc_html__( 'Select service provider', 'newspack-newsletter' ),
+				'name'  => esc_html__( 'Select service provider', 'newspack-newsletters' ),
 				'value' => '',
 			],
 		];
@@ -90,7 +92,7 @@ class Newspack_Newsletters_Settings {
 				'default'           => get_option( 'newspack_mailchimp_api_key', get_option( 'newspack_newsletters_mailchimp_api_key' ) ),
 				'provider'          => 'mailchimp',
 				'placeholder'       => esc_attr( '123457103961b1f4dc0b2b2fd59c137b-us1' ),
-				'help'              => esc_html__( 'Find or generate your API key', 'newspack-newsletter' ),
+				'help'              => esc_html__( 'Find or generate your API key', 'newspack-newsletters' ),
 				'helpURL'           => esc_url( 'https://mailchimp.com/help/about-api-keys/#Find_or_generate_your_API_key' ),
 				'onboarding'        => true,
 			),
@@ -199,7 +201,7 @@ class Newspack_Newsletters_Settings {
 				'key'               => Newspack_Newsletters_Letterhead::LETTERHEAD_WP_OPTION_KEY,
 				'sanitize_callback' => [ __CLASS__, 'sanitize_credential' ],
 				'type'              => 'text',
-				'help'              => esc_html__( 'Promotions API reference', 'newspack-newsletter' ),
+				'help'              => esc_html__( 'Promotions API reference', 'newspack-newsletters' ),
 				'helpURL'           => esc_url( 'https://help.tryletterhead.com/promotions-api-reference' ),
 				'onboarding'        => false,
 			),
@@ -216,6 +218,26 @@ class Newspack_Newsletters_Settings {
 				'onboarding'        => false,
 			),
 
+			array(
+				'default'           => 'list',
+				'description'       => esc_html__( 'Layout', 'newspack-newsletters' ),
+				'key'               => Newspack_Newsletters_Subscription::MY_ACCOUNT_LAYOUT_OPTION,
+				'sanitize_callback' => [ 'Newspack_Newsletters_Subscription', 'sanitize_my_account_layout' ],
+				'type'              => 'toggle',
+				'options'           => [
+					[
+						'name'  => _x( 'List', 'Newsletters page layout', 'newspack-newsletters' ),
+						'value' => 'list',
+					],
+					[
+						'name'  => _x( 'Grid', 'Newsletters page layout', 'newspack-newsletters' ),
+						'value' => 'grid',
+					],
+				],
+				'help'              => __( "Grid shows each newsletter's image above its name. It works best when every newsletter has an image.", 'newspack-newsletters' ),
+				'group'             => 'my_account',
+				'onboarding'        => false,
+			),
 			array(
 				'default'           => '',
 				'description'       => esc_html__( 'Newsletters Page Title', 'newspack-newsletters' ),
@@ -298,6 +320,29 @@ class Newspack_Newsletters_Settings {
 				'onboarding'        => false,
 			),
 		);
+
+		// The legacy renderer always uses the theme template, so there is nothing to choose.
+		if ( Feature_Flag::is_enabled() ) {
+			$settings_list[] = array(
+				'default'           => Editor_Bootstrap::PUBLIC_TEMPLATE_THEME,
+				'description'       => esc_html__( 'Public newsletter template', 'newspack-newsletters' ),
+				'key'               => Editor_Bootstrap::PUBLIC_TEMPLATE_OPTION,
+				'sanitize_callback' => [ Editor_Bootstrap::class, 'sanitize_public_template' ],
+				'type'              => 'select',
+				'options'           => [
+					[
+						'name'  => esc_html__( 'Theme template', 'newspack-newsletters' ),
+						'value' => Editor_Bootstrap::PUBLIC_TEMPLATE_THEME,
+					],
+					[
+						'name'  => esc_html__( 'Minimal', 'newspack-newsletters' ),
+						'value' => Editor_Bootstrap::PUBLIC_TEMPLATE_MINIMAL,
+					],
+				],
+				'help'              => __( "Theme template shows newsletters on your site with its header, navigation and footer. Minimal shows only the email: metered paywalls won't limit reading, and sign-in windows and analytics won't load. This doesn't change the emails you send.", 'newspack-newsletters' ),
+				'onboarding'        => false,
+			);
+		}
 
 		if ( class_exists( 'Jetpack' ) && \Jetpack::is_module_active( 'related-posts' ) ) {
 			$settings_list[] = array(

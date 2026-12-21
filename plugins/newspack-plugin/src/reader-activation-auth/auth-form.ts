@@ -5,7 +5,7 @@
  */
 import { domReady, formatTime, isButtonLoading, setButtonLoading } from '../utils';
 import { getPendingCheckout } from '../reader-activation/checkout';
-import { openNewslettersSignupModal } from '../reader-activation-newsletters/newsletters-modal';
+import { getModalContainer as getNewslettersModal, openNewslettersSignupModal } from '../reader-activation-newsletters/newsletters-modal';
 import { openVerificationModal } from './verification-modal';
 import { maybeConfirmRegistration } from './confirmation-modal';
 import { shouldReuseActiveCode } from './auth-form-helpers';
@@ -39,6 +39,8 @@ interface DialogElement extends HTMLElement {
 }
 
 const FORM_ALLOWED_ACTIONS = [ 'signin', 'pwd', 'otp', 'success' ];
+
+const NO_JS_FIELD = 'newspack_no_js';
 
 window.newspackRAS = window.newspackRAS || [];
 
@@ -85,6 +87,26 @@ window.newspackRAS.push( function ( readerActivation ) {
 			const hasRedirectInUrl = () => {
 				const urlParams = new URLSearchParams( window.location.search );
 				return urlParams.has( 'redirect' );
+			};
+
+			/**
+			 * The page to return the reader to after authenticating, when the server
+			 * needs telling: a pending checkout, or a `redirect` query parameter.
+			 *
+			 * @return {string|null} The URL, or null to let the server use the current page.
+			 */
+			const getRedirectUrl = (): string | null => {
+				const pendingCheckout = getPendingCheckout();
+				if ( ! pendingCheckout && ! hasRedirectInUrl() ) {
+					return null;
+				}
+				const url = new URL( window.location.href );
+				// A fragment such as #signin_modal would reopen the sign-in modal from the emailed link.
+				url.hash = '';
+				if ( pendingCheckout ) {
+					url.searchParams.set( 'checkout', '1' );
+				}
+				return url.toString();
 			};
 
 			/**
@@ -242,7 +264,9 @@ window.newspackRAS.push( function ( readerActivation ) {
 					// verification step. Resolving the flow here would report success to the
 					// opener while the verification modal is up, and modal checkout answers
 					// that by opening the checkout over it.
-					if ( reader?.authenticated && formAction !== 'success' && ! form.isVerifying ) {
+					// A modal opened for a reader who is already signed in, to verify their email, has
+					// nothing to resolve until they enter the code.
+					if ( reader?.authenticated && formAction !== 'success' && ! form.isVerifying && ! container.config?.verifyingAccount ) {
 						form.endLoginFlow( null, 200 );
 					}
 				}, 1000 );
@@ -317,13 +341,9 @@ window.newspackRAS.push( function ( readerActivation ) {
 						body.set( 'reader-activation-auth-form', '1' );
 						body.set( 'npe', emailInput.value );
 						body.set( 'action', 'link' );
-						const pendingCheckout = getPendingCheckout();
-						if ( pendingCheckout || hasRedirectInUrl() ) {
-							const url = new URL( window.location.href );
-							if ( pendingCheckout ) {
-								url.searchParams.set( 'checkout', '1' );
-							}
-							body.set( 'redirect_url', url.toString() );
+						const redirectUrl = getRedirectUrl();
+						if ( redirectUrl ) {
+							body.set( 'redirect_url', redirectUrl );
 						}
 						fetch( form.getAttribute( 'action' ) || window.location.pathname, {
 							method: 'POST',
@@ -390,6 +410,11 @@ window.newspackRAS.push( function ( readerActivation ) {
 					if ( data?.email ) {
 						readerActivation.setReaderEmail( data.email );
 						readerActivation.setAuthenticated( !! data.authenticated );
+						if ( data.authenticated ) {
+							// The newsletters modal was rendered for a visitor, or before the reader's email was
+							// verified. It can open before the page notices the new session, so refresh it now.
+							readerActivation.refreshNewslettersSignupModal?.();
+						}
 						const activity: Record< string, unknown > = { email: data.email };
 						const body = new FormData( form );
 						if ( data.metadata?.gate_post_id || body.has( 'gate_post_id' ) ) {
@@ -426,6 +451,7 @@ window.newspackRAS.push( function ( readerActivation ) {
 						data?.verification_nonce;
 
 					let callback: ( ( message?: string | null, data?: NewspackAuthResponseData | null ) => void ) | undefined;
+					let offersNewsletters = false;
 					if ( ! container.config?.skipNewslettersSignup && data?.registered && container.authCallback ) {
 						// One-shot guard: this callback may run twice — once from the "Continue"
 						// click on the success screen, and again when `container.authCallback()`
@@ -444,6 +470,7 @@ window.newspackRAS.push( function ( readerActivation ) {
 								},
 								closeOnSuccess: true,
 								signupMethod: 'reader-registration',
+								replacesAuthModal: true,
 								onDismiss: () => window.location.reload(),
 							} );
 						};
@@ -451,6 +478,8 @@ window.newspackRAS.push( function ( readerActivation ) {
 						// / backdrop / close button without clicking Continue. The guard above
 						// prevents the double-fire when they did click Continue.
 						container.config!.onClose = callback;
+						// A `redirect` query parameter takes the reader away from the success step instead.
+						offersNewsletters = !! getNewslettersModal() && ! hasRedirectInUrl();
 					} else {
 						callback = container.authCallback;
 					}
@@ -484,6 +513,9 @@ window.newspackRAS.push( function ( readerActivation ) {
 						openVerificationModal( {
 							email: data.email,
 							verificationNonce: data.verification_nonce,
+							// needsVerification requires data.registered, so the email this branch sees always just
+							// became a new account.
+							newAccount: true,
 							setOTPTimer: readerActivation.setOTPTimer,
 							onSendCode: () => {
 								restoreAuthModal();
@@ -506,15 +538,24 @@ window.newspackRAS.push( function ( readerActivation ) {
 						return;
 					}
 
+					// The newsletters modal is the success step of a registration that offers one. The form
+					// still moves to its own, unseen, so nothing resolves the flow again.
+					if ( offersNewsletters && callback ) {
+						container.setFormAction( 'success' );
+						callback( message, data );
+						return;
+					}
+
 					/** Resolve the modal immediately or display the "success" state. */
 					if ( container.config?.skipSuccess ) {
 						if ( callback ) {
 							callback( message, data );
 						}
 					} else {
-						let labels = newspack_reader_activation_labels.signin;
+						let labels: Record< string, string > = ( container.config?.labels?.signin ||
+							newspack_reader_activation_labels.signin ) as Record< string, string >;
 						if ( data?.registered ) {
-							labels = newspack_reader_activation_labels.register;
+							labels = newspack_reader_activation_labels.register as Record< string, string >;
 						}
 						container.setFormAction( 'success' );
 						( container.querySelector( '.success-title' ) as HTMLElement ).innerHTML = labels.success_title || '';
@@ -597,13 +638,9 @@ window.newspackRAS.push( function ( readerActivation ) {
 				if ( ! body.has( 'npe' ) || ! body.get( 'npe' ) ) {
 					return form.endLoginFlow( newspack_reader_activation_labels.invalid_email, 400 );
 				}
-				const pendingCheckout = getPendingCheckout();
-				if ( pendingCheckout || hasRedirectInUrl() ) {
-					const url = new URL( window.location.href );
-					if ( pendingCheckout ) {
-						url.searchParams.set( 'checkout', '1' );
-					}
-					body.set( 'redirect_url', url.toString() );
+				const redirectUrl = getRedirectUrl();
+				if ( redirectUrl ) {
+					body.set( 'redirect_url', redirectUrl );
 				}
 
 				if ( 'otp' === action ) {
@@ -679,6 +716,9 @@ window.newspackRAS.push( function ( readerActivation ) {
 					}
 				}
 			} );
+
+			container.classList.remove( 'newspack-reader-auth--no-js' );
+			form.querySelector( `input[name="${ NO_JS_FIELD }"]` )?.remove();
 		} );
 
 		// Dispatch an event to notify that the auth form is ready.

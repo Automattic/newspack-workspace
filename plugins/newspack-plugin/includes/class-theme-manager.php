@@ -36,6 +36,10 @@ class Theme_Manager {
 	 * @param string $slug Slug of the theme to install.
 	 */
 	public static function install_activate_theme( $slug = 'newspack-theme' ) {
+		if ( Block_Theme_Guard::is_switch_refused( $slug ) ) {
+			return new WP_Error( Block_Theme_Guard::ERROR_CODE, Block_Theme_Guard::get_message(), [ 'status' => 403 ] );
+		}
+
 		if ( ! self::can_install_themes() ) {
 			return new WP_Error( 'newspack_theme_failed_install', __( 'Themes cannot be installed.', 'newspack' ) );
 		}
@@ -47,7 +51,7 @@ class Theme_Manager {
 			);
 		}
 
-		$theme_url = "https://github.com/Automattic/newspack-theme/releases/latest/download/{$slug}.zip";
+		$theme_url = "https://newspack.com/downloads/{$slug}/latest";
 
 		$theme_object = wp_get_theme( $slug );
 		if ( ! $theme_object->exists() ) {

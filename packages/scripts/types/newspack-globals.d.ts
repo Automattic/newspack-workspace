@@ -26,6 +26,20 @@ interface NewspackRasConfig {
 	otp_rate_interval?: string | number;
 	auth_action_result?: string;
 	account_url?: string;
+	/** Whether sign-in opens the modal or goes to the sign-in page. */
+	sign_in_display?: 'modal' | 'page';
+	/** Whether this page shows the sign-in form. Localized, so read it by truthiness. */
+	sign_in_page?: boolean | string;
+	/** The page the sign-in page returns a reader to once they sign in. */
+	sign_in_return_url?: string;
+	/** The My Account URL this page returns a reader to once they have signed in or verified their email. */
+	account_return_url?: string;
+	/** Nonce for emailing a signed-in reader a verification code; present only while their email is unverified. */
+	account_verification_nonce?: string;
+	/** What this page view means for My Account's exit link (My_Account::get_exit_link_page_role()). */
+	exit_link_page_role?: 'story' | 'keep' | 'forget';
+	/** The story's own URL for My Account's exit link, or '' when this page is not a story. */
+	exit_link_story_url?: string;
 	is_ras_enabled?: string | boolean;
 	/** admin-ajax URL for the post-registration verification OTP request. */
 	verification_url?: string;
@@ -183,6 +197,8 @@ interface NewspackAuthModalConfig {
 	skipSuccess?: boolean;
 	skipNewslettersSignup?: boolean;
 	skipAuthenticatedCheck?: boolean;
+	/** The modal verifies the email of a reader who is already signed in, so nothing resolves until they enter the code. */
+	verifyingAccount?: boolean;
 	/** Skip the post-registration verification step (the opener's own flow verifies the reader, e.g. a checkout). */
 	skipVerification?: boolean;
 	/** Make the form's "Back" button close the modal instead of returning to the sign-in step. */
@@ -206,6 +222,8 @@ interface NewspackNewslettersSignupModalConfig {
 	content?: string | null;
 	closeOnSuccess?: boolean;
 	signupMethod?: string;
+	/** Hide the auth modal and appear in its place, for an opener that reloads the page afterwards. */
+	replacesAuthModal?: boolean;
 }
 
 /**
@@ -215,6 +233,8 @@ interface NewspackNewslettersSignupModalConfig {
 interface NewspackVerificationModalConfig {
 	email?: string;
 	verificationNonce?: string;
+	/** Whether the reader's email has just become a new account, which shows the note saying so. */
+	newAccount?: boolean;
 	setOTPTimer?: () => void;
 	onSendCode?: () => void;
 	onDismiss?: () => void;
@@ -323,7 +343,7 @@ interface Window {
 	/** Audience Management front-end config; seeded to `{}` by consumers when absent. */
 	newspack_ras_config?: NewspackRasConfig;
 	/**
-	 * Modal checkout opener, exposed by newspack-blocks' modal-checkout script
+	 * Modal checkout opener, exposed by newspack-plugin's modal-checkout script
 	 * when reader checkout is enabled — gate on presence before calling.
 	 */
 	newspackOpenModalCheckout?( config: {

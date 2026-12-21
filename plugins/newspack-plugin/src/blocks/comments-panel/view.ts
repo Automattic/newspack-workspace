@@ -24,6 +24,76 @@ import { getTransitionTime } from '../../newspack-ui/js/utils';
 const PANEL_ID = 'newspack-comments-panel';
 const BODY_OPEN_CLASS = 'comments-panel-open';
 
+// Authors can type any id or class into post content, so panel and trigger
+// markup found inside it is skipped. This narrows what the script picks up but
+// isn't a boundary: stray closing tags can move markup out of the wrapper. The
+// URL and response-type checks below are what limit what the panel can load.
+const POST_CONTENT_SELECTOR = '.wp-block-post-content, .entry-content';
+const isOutsidePostContent = ( el: Element ) => ! el.closest( POST_CONTENT_SELECTOR );
+
+/**
+ * Returns the server-rendered panel in a document, skipping copies in post content.
+ *
+ * @param root Document to search.
+ * @return The panel element, or undefined.
+ */
+const findPanel = ( root: Document ): HTMLElement | undefined =>
+	Array.from( root.querySelectorAll< HTMLElement >( `[id="${ PANEL_ID }"]` ) ).find( isOutsidePostContent );
+
+const isSameOrigin = ( href: string ): boolean => new URL( href, window.location.href ).origin === window.location.origin;
+
+const sameValues = ( a: string[], b: string[] ) => a.length === b.length && a.every( ( value, i ) => value === b[ i ] );
+
+/**
+ * Whether a URL is one of the post's comment pages: the post's permalink plus a
+ * comment page number. Core's numbered page links carry over the reader's own
+ * query parameters (a `utm_source`, say) while its next/previous links don't,
+ * so a link may also carry parameters from the reader's address, but only for
+ * keys the permalink doesn't use. Keys the permalink does use (`p` on plain
+ * permalinks) must match it exactly, every value included.
+ *
+ * @param href URL to check.
+ * @return Whether the URL can be loaded into the panel.
+ */
+const isOwnCommentPage = ( href: string ): boolean => {
+	// Printed by the panel's render callback in an inline script, which post
+	// content can't write; panel markup can be faked from post content.
+	const permalink = window.newspackCommentsPanel?.permalink;
+	if ( typeof permalink !== 'string' || ! permalink ) {
+		return false;
+	}
+	const link = new URL( href, window.location.href );
+	const post = new URL( permalink, window.location.href );
+	const basePath = ( url: URL ) => url.pathname.replace( /\/comment-page-\d+\/?$/i, '' ).replace( /\/+$/, '' );
+	if ( ! isSameOrigin( link.href ) || link.origin !== post.origin || basePath( link ) !== basePath( post ) ) {
+		return false;
+	}
+	const current = new URLSearchParams( window.location.search );
+	const linkParams = new URLSearchParams( link.search );
+	const postParams = new URLSearchParams( post.search );
+	const keys = new Set( [ ...linkParams.keys(), ...postParams.keys() ] );
+	keys.delete( 'cpage' );
+	return Array.from( keys ).every( key =>
+		postParams.has( key )
+			? sameValues( linkParams.getAll( key ), postParams.getAll( key ) )
+			: sameValues( linkParams.getAll( key ), current.getAll( key ) )
+	);
+};
+
+/**
+ * Whether a form action is this site's comment handler.
+ *
+ * @param action Form action URL.
+ * @return Whether the form can be submitted inline.
+ */
+const isCommentHandler = ( action: string ): boolean => {
+	return isSameOrigin( action ) && new URL( action, window.location.href ).pathname.endsWith( '/wp-comments-post.php' );
+};
+
+// Only HTML pages are parsed and swapped in; any other response type could carry
+// markup that becomes live once parsed as HTML.
+const isHtmlResponse = ( response: Response ): boolean => ( response.headers.get( 'content-type' ) || '' ).toLowerCase().startsWith( 'text/html' );
+
 const getScrollBehavior = () => ( window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches ? 'auto' : 'smooth' );
 
 // Focusable element selector.
@@ -232,7 +302,7 @@ const createCommentsPanel = ( panel: HTMLElement, triggers: HTMLElement[] ) => {
 		if ( ! commentsBlock ) {
 			return false;
 		}
-		const newBlock = doc.querySelector( '#newspack-comments-panel .wp-block-comments' ) || doc.querySelector( '.wp-block-comments' );
+		const newBlock = findPanel( doc )?.querySelector( '.wp-block-comments' );
 		if ( ! newBlock ) {
 			return false;
 		}
@@ -291,7 +361,8 @@ const createCommentsPanel = ( panel: HTMLElement, triggers: HTMLElement[] ) => {
 		setLoading( commentsBlock, true );
 		fetch( url )
 			.then( response => {
-				if ( ! response.ok ) {
+				// A redirect can land elsewhere, so check where the response came from too.
+				if ( ! response.ok || ! isHtmlResponse( response ) || ! isSameOrigin( response.url ) ) {
 					throw new Error( response.statusText );
 				}
 				const finalUrl = response.url;
@@ -353,6 +424,18 @@ const createCommentsPanel = ( panel: HTMLElement, triggers: HTMLElement[] ) => {
 					showError( panel.dataset.rateLimitMessage );
 					return;
 				}
+				// Core only redirects once the comment is saved, so a redirect is followed
+				// rather than reported as a failure. A redirect to another site usually
+				// never gets here: the browser blocks reading it and the request fails.
+				if ( ! isHtmlResponse( response ) || ! isSameOrigin( response.url ) ) {
+					// Never parse a body from here.
+					if ( response.ok && response.redirected ) {
+						window.location.href = response.url;
+						return;
+					}
+					showError();
+					return;
+				}
 				// The server has handled the comment from here on, so never re-submit it:
 				// that would post it twice or replay the same error. Validation and
 				// duplicate errors come back as a wp_die() page, so surface its message.
@@ -364,8 +447,8 @@ const createCommentsPanel = ( panel: HTMLElement, triggers: HTMLElement[] ) => {
 							isSubmitting = false;
 							return;
 						}
-						// Core only redirects once the comment is saved; if the destination has
-						// no comments to swap in (e.g. a filtered thank-you page), go there.
+						// The destination has no comments to swap in (e.g. a filtered thank-you
+						// page), so go there.
 						if ( response.ok && response.redirected ) {
 							window.location.href = response.url;
 							return;
@@ -383,26 +466,20 @@ const createCommentsPanel = ( panel: HTMLElement, triggers: HTMLElement[] ) => {
 		);
 	};
 
-	// Intercept pagination clicks (same-origin) and load inline.
+	// Load this post's comment pages inline; any other link navigates normally.
 	panel.addEventListener( 'click', event => {
 		const link = ( event.target as Element ).closest< HTMLAnchorElement >( '.wp-block-comments-pagination a' );
-		if ( ! link ) {
-			return;
-		}
-		if ( new URL( link.href ).origin !== window.location.origin ) {
+		if ( ! link || ! isOwnCommentPage( link.href ) ) {
 			return;
 		}
 		event.preventDefault();
 		loadCommentPage( link.href );
 	} );
 
-	// Intercept comment form submission (same-origin) to keep the panel open.
+	// Submit comments inline to keep the panel open; any other form submits normally.
 	panel.addEventListener( 'submit', event => {
 		const form = ( event.target as Element ).closest< HTMLFormElement >( '#commentform' );
-		if ( ! form ) {
-			return;
-		}
-		if ( new URL( form.action ).origin !== window.location.origin ) {
+		if ( ! form || ! isCommentHandler( form.action ) ) {
 			return;
 		}
 		event.preventDefault();
@@ -435,8 +512,8 @@ const createCommentsPanel = ( panel: HTMLElement, triggers: HTMLElement[] ) => {
 
 // Initialization.
 domReady( () => {
-	const panel = document.getElementById( PANEL_ID );
-	const triggers = Array.from( document.querySelectorAll< HTMLElement >( '.comments-panel__trigger' ) );
+	const panel = findPanel( document );
+	const triggers = Array.from( document.querySelectorAll< HTMLElement >( '.comments-panel__trigger' ) ).filter( isOutsidePostContent );
 	if ( ! panel || ! triggers.length ) {
 		return;
 	}

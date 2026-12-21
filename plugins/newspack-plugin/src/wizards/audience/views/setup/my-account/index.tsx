@@ -15,6 +15,7 @@ import WizardsTab from '../../../../wizards-tab';
 import { formatList } from '../../../../utils';
 import NewslettersPageFields from '../../../../newsletters/views/settings/my-account-fields';
 import type { NewslettersSetting, NewslettersWizardData } from '../../../../newsletters/types';
+import SignInSettings, { type SignInValues } from './sign-in-settings';
 
 const AUDIENCE_MANAGEMENT_PATH = '/newspack/v1/wizard/newspack-audience/audience-management';
 const CONTENT_GATING_PATH = '/newspack/v1/wizard/newspack-audience/content-gating';
@@ -22,10 +23,11 @@ const BILLING_PATH = '/newspack/v1/wizard/newspack-audience-donations/billing';
 const NEWSLETTERS_SETTINGS_PATH = '/newspack/v1/wizard/newspack-newsletters/settings';
 const NEWSLETTERS_GROUP = 'my_account';
 
-type ReaderActivationValues = {
-	my_account_drawer: boolean;
+type ReaderActivationValues = SignInValues & {
 	my_account_avatar_upload: boolean;
 	my_account_links_menu: string;
+	my_account_alerts: boolean;
+	my_account_overview: boolean;
 };
 
 type MembershipsValues = {
@@ -35,19 +37,28 @@ type MembershipsValues = {
 type BillingValues = {
 	footer: string;
 	cancel_message: string;
+	giving_summary: boolean;
+	statements: boolean;
 };
 
 type NewslettersValues = Record< string, string >;
 
-type SectionKey = 'navigation' | 'profile' | 'newsletters' | 'subscriptions' | 'donations' | 'invoices';
+type SectionKey = 'sign_in' | 'navigation' | 'profile' | 'newsletters' | 'subscriptions' | 'donations' | 'invoices';
 
-const SECTION_ORDER: SectionKey[] = [ 'navigation', 'profile', 'newsletters', 'subscriptions', 'donations', 'invoices' ];
+const SECTION_ORDER: SectionKey[] = [ 'sign_in', 'navigation', 'profile', 'newsletters', 'subscriptions', 'donations', 'invoices' ];
 
 const FIELD_SECTIONS: Record< string, SectionKey > = {
-	my_account_drawer: 'navigation',
+	sign_in_display: 'sign_in',
+	sign_in_logo: 'sign_in',
+	sign_in_image: 'sign_in',
+	sign_in_image_position: 'sign_in',
 	my_account_links_menu: 'navigation',
+	my_account_alerts: 'navigation',
+	my_account_overview: 'navigation',
 	my_account_avatar_upload: 'profile',
 	cancel_message: 'donations',
+	giving_summary: 'donations',
+	statements: 'donations',
 	footer: 'invoices',
 };
 
@@ -60,9 +71,14 @@ type SaveFailure = {
 const MyAccountScreen = withWizardScreen( ( { children }: { children?: React.ReactNode } ) => <>{ children }</> );
 
 const toReaderActivationValues = ( config: Config ): ReaderActivationValues => ( {
-	my_account_drawer: Boolean( config.my_account_drawer ),
 	my_account_avatar_upload: Boolean( config.my_account_avatar_upload ),
 	my_account_links_menu: config.my_account_links_menu || '',
+	my_account_alerts: Boolean( config.my_account_alerts ?? true ),
+	my_account_overview: Boolean( config.my_account_overview ),
+	sign_in_display: config.sign_in_display === 'page' ? 'page' : 'modal',
+	sign_in_logo: Number( config.sign_in_logo ) || 0,
+	sign_in_image: Number( config.sign_in_image ) || 0,
+	sign_in_image_position: config.sign_in_image_position === 'left' ? 'left' : 'right',
 } );
 
 const toNewslettersValues = ( settings: NewslettersSetting[] ): NewslettersValues =>
@@ -89,10 +105,9 @@ function changedFields< T extends object >( draft: Partial< T >, saved: T | null
 const hasFields = ( fields: object ) => Object.keys( fields ).length > 0;
 
 export default function MyAccount( props: AudienceSetupSharedProps ) {
-	const { config, mergeConfig, wizardApiFetch, inFlight, error } = props;
+	const { config, mergeConfig, wizardApiFetch, inFlight, error, signInMedia, setSignInMedia } = props;
 	const configFailed = Boolean( error ) && config.enabled === undefined;
 
-	const isBlockTheme = Boolean( newspackAudience.is_block_theme );
 	const canUseReaderAvatars = Boolean( newspackAudience.can_use_reader_avatars );
 	const showAvatars = Boolean( newspackAudience.show_avatars );
 	const linksMenus = newspackAudience.my_account_links_menus || [];
@@ -121,7 +136,12 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	const [ savedCount, setSavedCount ] = useState( 0 );
 
 	const applyBilling = ( data: AudienceBillingData ) => {
-		setBillingSaved( { footer: data.footer || '', cancel_message: data.cancel_message || '' } );
+		setBillingSaved( {
+			footer: data.footer || '',
+			cancel_message: data.cancel_message || '',
+			giving_summary: data.giving_summary !== false,
+			statements: data.statements !== false,
+		} );
 		setCancelMessageDefault( data.cancel_message_default || '' );
 	};
 
@@ -185,6 +205,9 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 					mergeConfig(
 						Object.fromEntries( Object.keys( readerActivationChanges ).map( key => [ key, data.config[ key as keyof Config ] ] ) )
 					);
+					if ( data.sign_in_media ) {
+						setSignInMedia( data.sign_in_media );
+					}
 					setReaderActivationDraft( {} );
 				},
 			} );
@@ -252,31 +275,39 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 
 	if ( ! configFailed ) {
 		sections.push( {
+			key: 'sign_in',
+			content: (
+				<SignInSettings
+					values={ readerActivation }
+					onChange={ ( key, value ) => setReaderActivationDraft( draft => ( { ...draft, [ key ]: value } ) ) }
+					media={ signInMedia }
+					disabled={ isBusy }
+				/>
+			),
+		} );
+		sections.push( {
 			key: 'navigation',
 			content: (
 				<SplitSection.Root>
 					<SplitSection.Header
 						title={ __( 'Navigation', 'newspack-plugin' ) }
-						description={
-							isBlockTheme
-								? __( 'Add your own links to the My Account menu.', 'newspack-plugin' )
-								: __( 'How readers open My Account, and the extra links it shows.', 'newspack-plugin' )
-						}
+						description={ __(
+							'Choose which page My Account starts on, which links its menu shows and whether it alerts readers to payment problems.',
+							'newspack-plugin'
+						) }
 					/>
 					<SplitSection.Content>
-						{ ! isBlockTheme && (
-							<CheckboxControl
-								__nextHasNoMarginBottom
-								label={ __( 'Open in a Side Panel', 'newspack-plugin' ) }
-								help={ __(
-									'When signed-in readers select My Account, their account links open in a side panel instead of the My Account page.',
-									'newspack-plugin'
-								) }
-								checked={ readerActivation.my_account_drawer }
-								onChange={ value => setReaderActivationDraft( draft => ( { ...draft, my_account_drawer: value } ) ) }
-								disabled={ isBusy }
-							/>
-						) }
+						<CheckboxControl
+							__nextHasNoMarginBottom
+							label={ __( 'Show Overview', 'newspack-plugin' ) }
+							help={ __(
+								'My Account opens on a summary of each reader’s subscriptions, donations and newsletters. Account settings move to the end of the menu. The Overview shows payment problems even when Show Alerts is off.',
+								'newspack-plugin'
+							) }
+							checked={ readerActivation.my_account_overview }
+							onChange={ value => setReaderActivationDraft( draft => ( { ...draft, my_account_overview: value } ) ) }
+							disabled={ isBusy }
+						/>
 						<SelectControl
 							__next40pxDefaultSize
 							__nextHasNoMarginBottom
@@ -289,6 +320,17 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 							}
 							options={ [ { value: '', label: __( 'None', 'newspack-plugin' ) }, ...linksMenus ] }
 							onChange={ value => setReaderActivationDraft( draft => ( { ...draft, my_account_links_menu: value } ) ) }
+							disabled={ isBusy }
+						/>
+						<CheckboxControl
+							__nextHasNoMarginBottom
+							label={ __( 'Show Alerts', 'newspack-plugin' ) }
+							help={ __(
+								'When a payment fails or is due, or a card is about to expire, readers see a notice with a button to fix it. It sits at the top of every My Account page.',
+								'newspack-plugin'
+							) }
+							checked={ readerActivation.my_account_alerts }
+							onChange={ value => setReaderActivationDraft( draft => ( { ...draft, my_account_alerts: value } ) ) }
 							disabled={ isBusy }
 						/>
 					</SplitSection.Content>
@@ -337,7 +379,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 					<SplitSection.Header
 						title={ __( 'Newsletters Page', 'newspack-plugin' ) }
 						description={ __(
-							'Optional. Change the wording of the Newsletters page in My Account, and where its subscribe link goes.',
+							'Optional. Change the layout and wording of the Newsletters page in My Account, and where its subscribe link goes.',
 							'newspack-plugin'
 						) }
 					/>
@@ -390,11 +432,30 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						<SplitSection.Header
 							title={ __( 'Donations', 'newspack-plugin' ) }
 							description={ __(
-								'Readers see a thank-you message before they cancel a recurring donation. Replace the default with your own.',
+								'Show donors what they’ve given, and choose how you thank them before they cancel a recurring donation.',
 								'newspack-plugin'
 							) }
 						/>
 						<SplitSection.Content>
+							<CheckboxControl
+								__nextHasNoMarginBottom
+								label={ __( 'Show Giving Summary', 'newspack-plugin' ) }
+								help={ __( 'Shows donors their total giving at the top of the Donations page.', 'newspack-plugin' ) }
+								checked={ billing.giving_summary }
+								onChange={ value => setBillingDraft( draft => ( { ...draft, giving_summary: value } ) ) }
+								disabled={ isBusy }
+							/>
+							<CheckboxControl
+								__nextHasNoMarginBottom
+								label={ __( 'Donation Statements', 'newspack-plugin' ) }
+								help={ __(
+									'Donors can print a statement of their donations for a year or for all time, and get an email each January linking to last year’s. While this is off, donors see no statements in My Account and get no January email. Invoices for each donation stay available.',
+									'newspack-plugin'
+								) }
+								checked={ billing.statements }
+								onChange={ value => setBillingDraft( draft => ( { ...draft, statements: value } ) ) }
+								disabled={ isBusy }
+							/>
 							<TextareaControl
 								__nextHasNoMarginBottom
 								label={ __( 'Cancellation Message', 'newspack-plugin' ) }
@@ -416,7 +477,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						<SplitSection.Header
 							title={ __( 'Invoices and Statements', 'newspack-plugin' ) }
 							description={ __(
-								'Readers can print an invoice for each donation and a statement of their donations for any year.',
+								'Readers can print an invoice for each donation, plus statements when Donation Statements is on.',
 								'newspack-plugin'
 							) }
 						/>
@@ -441,6 +502,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	}
 
 	const sectionTitles: Record< SectionKey, string > = {
+		sign_in: __( 'Sign In', 'newspack-plugin' ),
 		navigation: __( 'Navigation', 'newspack-plugin' ),
 		profile: __( 'Profile', 'newspack-plugin' ),
 		newsletters: __( 'Newsletters Page', 'newspack-plugin' ),
@@ -459,7 +521,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 			)
 		);
 	const unloadedSections: SectionKey[] = configFailed
-		? [ 'navigation', ...( canUseReaderAvatars ? ( [ 'profile' ] as SectionKey[] ) : [] ), ...loadFailures ]
+		? [ 'sign_in', 'navigation', ...( canUseReaderAvatars ? ( [ 'profile' ] as SectionKey[] ) : [] ), ...loadFailures ]
 		: loadFailures;
 
 	const reason = saveFailure?.message?.trim();
@@ -488,7 +550,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	return (
 		<MyAccountScreen
 			{ ...props }
-			subHeaderText={ __( 'Choose what signed-in readers see in My Account.', 'newspack-plugin' ) }
+			subHeaderText={ __( 'Choose how readers sign in and what they see in My Account.', 'newspack-plugin' ) }
 			headerActions={ headerActions }
 		>
 			{ confirmDialog }

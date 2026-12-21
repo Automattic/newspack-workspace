@@ -3,7 +3,7 @@
  * Title: Header (Desktop) - Style 4
  * Slug: newspack-block-theme/header-desktop-style-4
  * Inserter: no
- * Block Types: core/template-part/header
+ * Block Types: core/template-part/header-desktop
  *
  * @package Newspack_Block_Theme
  */
@@ -23,7 +23,7 @@
 				<!-- /wp:newspack/overlay-menu-panel --></div>
 			<!-- /wp:newspack/overlay-menu -->
 
-			<!-- wp:site-logo {"width":256} /-->
+			<!-- wp:newspack/site-logo {"width":256} /-->
 
 			<!-- wp:navigation {"className":"primary-navigation","layout":{"type":"flex","setCascadingProperties":true,"justifyContent":"left","orientation":"horizontal","flexWrap":"wrap"},"style":{"typography":{"textTransform":"uppercase"}}} /-->
 		</div>

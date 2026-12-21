@@ -126,6 +126,20 @@ class Setup_Wizard extends Wizard {
 					'theme'      => [
 						'sanitize_callback' => 'sanitize_text_field',
 					],
+					'palette'    => [
+						'type'                 => 'object',
+						'properties'           => [
+							'light' => [
+								'type'                 => 'object',
+								'additionalProperties' => [ 'type' => 'string' ],
+							],
+							'dark'  => [
+								'type'                 => 'object',
+								'additionalProperties' => [ 'type' => 'string' ],
+							],
+						],
+						'additionalProperties' => false,
+					],
 				],
 			]
 		);
@@ -213,7 +227,7 @@ class Setup_Wizard extends Wizard {
 			'jetpack',
 			'wordpress-seo',
 			'google-site-kit',
-			'newspack-blocks',
+			'newspack-content-blocks',
 			'newspack-newsletters',
 			'newspack-theme',
 		];
@@ -316,10 +330,13 @@ class Setup_Wizard extends Wizard {
 	/**
 	 * Set up initial theme mods
 	 *
-	 * @return WP_REST_Response containing info.
+	 * @return WP_REST_Response|WP_Error containing info, or an error if the theme could not be installed.
 	 */
 	public function api_starter_content_theme() {
 		$status = Starter_Content::initialize_theme();
+		if ( is_wp_error( $status ) ) {
+			return $status;
+		}
 		return rest_ensure_response( [ 'status' => $status ] );
 	}
 
@@ -395,7 +412,7 @@ class Setup_Wizard extends Wizard {
 		}
 
 		// Set custom header color to primary, if not set.
-		if ( ! isset( $theme_mods['header_color_hex'] ) ) {
+		if ( ! isset( $theme_mods['header_color_hex'] ) && isset( $theme_mods['primary_color_hex'] ) ) {
 			set_theme_mod( 'header_color_hex', $theme_mods['primary_color_hex'] );
 			$theme_mods['header_color_hex'] = get_theme_mod( 'header_color_hex' );
 		}
@@ -450,6 +467,7 @@ class Setup_Wizard extends Wizard {
 				'theme'             => Starter_Content::get_theme(),
 				'theme_mods'        => $theme_mods,
 				'homepage_patterns' => Starter_Content::get_homepage_patterns(),
+				'block_theme'       => self::get_block_theme_styles(),
 				'etc'               => [
 					'post_count' => wp_count_posts()->publish,
 				],
@@ -458,15 +476,230 @@ class Setup_Wizard extends Wizard {
 	}
 
 	/**
+	 * The active block theme's colors and fonts, to show beside the settings that still apply to it.
+	 *
+	 * @return array|null Null on a classic theme, which has its own color and font settings. 'dark' is null when
+	 *                    the theme has no dark mode, or when its colors are dark to begin with.
+	 */
+	private static function get_block_theme_styles(): ?array {
+		if ( ! wp_is_block_theme() ) {
+			return null;
+		}
+
+		$colors   = self::get_authored_presets( [ 'color', 'palette' ] );
+		$defaults = array_column( self::get_theme_palette(), 'color', 'slug' );
+		$light    = [];
+		$dark     = [];
+		$shades   = Dark_Mode::is_light_base() ? Dark_Mode::get_palette() : [];
+		foreach ( $colors as $slug => $preset ) {
+			$color   = [
+				'slug'  => $slug,
+				'name'  => $preset['name'] ?? $slug,
+				'color' => $preset['color'] ?? '',
+			];
+			$dark[]  = [ 'color' => $shades[ $slug ] ?? $color['color'] ] + $color;
+			$light[] = $color + [ 'default' => $defaults[ $slug ] ?? '' ];
+		}
+
+		$families = [];
+		foreach ( self::get_authored_presets( [ 'typography', 'fontFamilies' ] ) as $preset ) {
+			$families[ $preset['fontFamily'] ?? '' ] = $preset['name'] ?? '';
+		}
+		$styles = wp_get_global_styles( [], [ 'transforms' => [ 'resolve-variables' ] ] );
+		$fonts  = [];
+		foreach ( [ $styles['elements']['heading']['typography']['fontFamily'] ?? '', $styles['typography']['fontFamily'] ?? '' ] as $family ) {
+			$fonts[] = $families[ $family ] ?? '';
+		}
+
+		return [
+			'has_dark_mode' => Dark_Mode::is_supported(),
+			'light'         => $light,
+			'dark'          => [] === $shades ? null : $dark,
+			'dark_picks'    => (object) Dark_Mode::get_overrides(),
+			'fonts'         => array_values( array_unique( array_filter( $fonts ) ) ),
+		];
+	}
+
+	/**
+	 * The palette in the theme's theme.json, before the publisher's changes.
+	 *
+	 * @return array[] Palette entries with slug, name and color.
+	 */
+	private static function get_theme_palette(): array {
+		$palette = \WP_Theme_JSON_Resolver::get_theme_data()->get_settings()['color']['palette'] ?? [];
+
+		return array_values( array_filter( $palette['theme'] ?? [], fn( $entry ) => isset( $entry['slug'], $entry['color'] ) ) );
+	}
+
+	/**
+	 * Hex colors keyed by slug, without anything else.
+	 *
+	 * @param mixed $colors Colors keyed by slug.
+	 *
+	 * @return string[]
+	 */
+	private static function sanitize_palette_colors( $colors ): array {
+		$clean = [];
+		foreach ( is_array( $colors ) ? $colors : [] as $slug => $color ) {
+			$hex = is_string( $color ) ? sanitize_hex_color( $color ) : null;
+			if ( $hex && 1 === preg_match( '/^[a-z0-9_-]+$/i', (string) $slug ) ) {
+				$clean[ (string) $slug ] = $hex;
+			}
+		}
+
+		return $clean;
+	}
+
+	/**
+	 * Save the site's light palette and the dark colors the publisher picked, in the user global styles, as Styles
+	 * in the Site Editor does. Everything else in them is kept.
+	 *
+	 * @param array $palette {
+	 *     The palettes.
+	 *
+	 *     @type string[] $light Light colors keyed by slug. A slug left out keeps its color.
+	 *     @type string[] $dark  Every dark color the publisher picked, keyed by slug. The others follow the light ones.
+	 * }
+	 *
+	 * @return true|WP_Error
+	 */
+	public static function update_block_theme_palette( array $palette ) {
+		$post = \WP_Theme_JSON_Resolver::get_user_data_from_wp_global_styles( wp_get_theme(), true );
+		if ( empty( $post['ID'] ) ) {
+			return new WP_Error( 'newspack_global_styles_missing', __( 'The site’s styles could not be saved.', 'newspack-plugin' ) );
+		}
+		$data = json_decode( $post['post_content'] ?? '', true );
+		$data = is_array( $data ) ? $data : [];
+
+		$light    = self::sanitize_palette_colors( $palette['light'] ?? [] );
+		$defaults = self::get_theme_palette();
+		$origins  = $data['settings']['color']['palette'] ?? [];
+		// Stored without origins, the palette is the theme's.
+		if ( array_is_list( $origins ) && [] !== $origins ) {
+			$origins = [ 'theme' => $origins ];
+		}
+		$custom_slugs = array_column( $origins['custom'] ?? [], 'slug' );
+		$slugs        = [];
+		foreach ( [ 'theme', 'custom' ] as $origin ) {
+			$entries = $origins[ $origin ] ?? ( 'theme' === $origin ? $defaults : [] );
+			foreach ( $entries as $index => $entry ) {
+				$slug = $entry['slug'] ?? '';
+				// A custom color with the same slug is the one the site shows.
+				if ( isset( $light[ $slug ] ) && ( 'custom' === $origin || ! in_array( $slug, $custom_slugs, true ) ) ) {
+					$entries[ $index ]['color'] = $light[ $slug ];
+				}
+				$slugs[ $slug ] = true;
+			}
+			if ( 'custom' === $origin || ! self::is_theme_palette( $entries, $defaults ) ) {
+				if ( $entries || isset( $origins[ $origin ] ) ) {
+					$origins[ $origin ] = $entries;
+				}
+			} else {
+				unset( $origins[ $origin ] );
+			}
+		}
+		if ( $origins ) {
+			$data['settings']['color']['palette'] = $origins;
+		} else {
+			unset( $data['settings']['color']['palette'] );
+		}
+
+		$dark = array_intersect_key( self::sanitize_palette_colors( $palette['dark'] ?? [] ), $slugs );
+		if ( $dark ) {
+			$data['settings']['custom'][ Dark_Mode::OVERRIDES_SETTING ] = $dark;
+		} else {
+			unset( $data['settings']['custom'][ Dark_Mode::OVERRIDES_SETTING ] );
+		}
+
+		foreach ( [ 'color', 'custom' ] as $key ) {
+			if ( isset( $data['settings'][ $key ] ) && [] === $data['settings'][ $key ] ) {
+				unset( $data['settings'][ $key ] );
+			}
+		}
+		if ( isset( $data['settings'] ) && [] === $data['settings'] ) {
+			unset( $data['settings'] );
+		}
+		$data['version']                     = $data['version'] ?? \WP_Theme_JSON::LATEST_SCHEMA;
+		$data['isGlobalStylesUserThemeJSON'] = true;
+
+		$content = wp_json_encode( $data );
+		if ( json_decode( $post['post_content'] ?? '', true ) === $data ) {
+			return true;
+		}
+		$result = wp_update_post(
+			wp_slash(
+				[
+					'ID'           => $post['ID'],
+					'post_content' => $content,
+				]
+			),
+			true
+		);
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		wp_clean_theme_json_cache();
+
+		return true;
+	}
+
+	/**
+	 * Whether a palette is the theme's own, so the site need not store it.
+	 *
+	 * @param array $entries  Palette entries.
+	 * @param array $defaults The theme's palette entries.
+	 *
+	 * @return bool
+	 */
+	private static function is_theme_palette( array $entries, array $defaults ): bool {
+		$normalize = fn( $list ) => array_map(
+			fn( $entry ) => [ $entry['slug'] ?? '', $entry['name'] ?? '', strtolower( $entry['color'] ?? '' ) ],
+			array_values( $list )
+		);
+
+		return $normalize( $entries ) === $normalize( $defaults );
+	}
+
+	/**
+	 * The presets of the theme, with the publisher's own over them. Core's defaults are left out.
+	 *
+	 * @param string[] $path Path of the presets in the global settings.
+	 *
+	 * @return array Presets by slug.
+	 */
+	private static function get_authored_presets( array $path ): array {
+		$settings = wp_get_global_settings( $path );
+		$presets  = [];
+		foreach ( [ 'theme', 'custom' ] as $origin ) {
+			foreach ( $settings[ $origin ] ?? [] as $preset ) {
+				$presets[ $preset['slug'] ] = $preset;
+			}
+		}
+
+		return $presets;
+	}
+
+	/**
 	 * Update theme
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
-	 * @return WP_REST_Response containing info.
+	 * @return WP_REST_Response|WP_Error containing info, or an error if the theme could not be installed.
 	 */
 	public function api_update_theme_with_mods( $request ) {
+		if ( isset( $request['palette'] ) && ! current_user_can( 'edit_theme_options' ) ) {
+			return new WP_Error( 'newspack_rest_forbidden', __( 'You can’t change the site’s colors.', 'newspack-plugin' ), [ 'status' => 403 ] );
+		}
+
 		// Set theme before updating theme mods, since a theme might be setting theme mod defaults.
-		$theme = $request['theme'];
-		Theme_Manager::install_activate_theme( $theme );
+		$theme  = $request['theme'];
+		$result = Theme_Manager::install_activate_theme( $theme );
+		if ( is_wp_error( $result ) && Block_Theme_Guard::ERROR_CODE === $result->get_error_code() ) {
+			return $result;
+		}
+		// Don't switch to a theme that isn't installed, or the site is left without a working theme.
+		if ( is_wp_error( $result ) && ! empty( $theme ) && ! wp_get_theme( $theme )->exists() ) {
+			return $result;
+		}
 		// If the theme has to be installed, the set_theme_mod calls below will – for some reason – have no effect
 		// If there's a switch_theme call here, even though it's already called in Theme_Manager::install_activate_theme,
 		// correct mods will be saved.
@@ -491,7 +724,14 @@ class Setup_Wizard extends Wizard {
 			}
 		}
 
-		$theme_mods = $request['theme_mods'];
+		if ( isset( $request['palette'] ) && wp_is_block_theme() ) {
+			$saved = self::update_block_theme_palette( (array) $request['palette'] );
+			if ( is_wp_error( $saved ) ) {
+				return $saved;
+			}
+		}
+
+		$theme_mods = $request['theme_mods'] ?? [];
 		foreach ( $theme_mods as $key => $value ) {
 			/**
 			 * Filters whether a setting was already handled by a hooked callback.

@@ -244,6 +244,20 @@ class Newspack_Test_Copyright_Block extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A home page filter that fails, as a brand's term link can, leaves the site title linked to the home page.
+	 */
+	public function test_site_title_link_survives_a_failing_home_page_filter() {
+		$failing_home = function () {
+			return new WP_Error( 'invalid_term', 'Empty Term.' );
+		};
+		add_filter( 'newspack_site_title_url', $failing_home );
+		$linked = $this->render_block( [ 'showSiteTitle' => true ] );
+		remove_filter( 'newspack_site_title_url', $failing_home );
+
+		$this->assertStringContainsString( '<a href="' . home_url( '/' ) . '" rel="home">', $linked );
+	}
+
+	/**
 	 * Test a suffix starting with punctuation follows the site title without a space.
 	 */
 	public function test_render_suffix_separator() {

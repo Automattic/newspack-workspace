@@ -158,7 +158,7 @@ const Sidebar = ( {
 						authWindow!.opener = { verify: once( onAuthorize ) };
 					} }
 				>
-					{ __( 'Authorize', 'newspack-newsletter' ) }
+					{ __( 'Authorize', 'newspack-newsletters' ) }
 				</Button>
 			</>
 		);
@@ -178,8 +178,8 @@ const Sidebar = ( {
 					} }
 				>
 					{ isRetrieving
-						? __( 'Retrieving campaign data…', 'newspack-newsletter' )
-						: __( 'Retrieve campaign data', 'newspack-newsletter' ) }
+						? __( 'Retrieving campaign data…', 'newspack-newsletters' )
+						: __( 'Retrieve campaign data', 'newspack-newsletters' ) }
 				</Button>
 			</div>
 		);

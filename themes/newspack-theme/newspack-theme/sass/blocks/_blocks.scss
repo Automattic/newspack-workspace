@@ -1476,6 +1476,21 @@ hr {
 	text-decoration: none;
 }
 
+//! Catchlight Photo Carousel block
+.wp-block-catchlight-features-photo-carousel {
+	button:hover,
+	button:focus,
+	button:active {
+		background: #f0f0f0;
+		color: var(--newspack-theme-color-text-main);
+	}
+
+	.wp-block-catchlight-features-photo-carousel__caption {
+		color: var(--newspack-theme-color-text-light);
+		font-size: unset;
+	}
+}
+
 //! Mailchimp block
 .wp-block-jetpack-mailchimp {
 	input[type="email"] {

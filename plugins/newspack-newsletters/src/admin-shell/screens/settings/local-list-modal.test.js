@@ -78,14 +78,23 @@ describe( 'LocalListModal — ESP mode', () => {
 		expect( apiFetch ).toHaveBeenCalledWith( {
 			path: '/newspack-newsletters/v1/lists/17',
 			method: 'PATCH',
-			data: { title: 'Newsletter A — renamed', description: 'fresh desc', frequency: '', section_id: 0, image_id: 0 },
+			data: { title: 'Newsletter A — renamed', description: 'fresh desc', category: '', frequency: '', section_id: 0, image_id: 0 },
 		} );
 		expect( onSaved ).toHaveBeenCalledWith( { list: saved, mode: 'edit', kind: 'esp' } );
 		expect( onClose ).toHaveBeenCalled();
 	} );
 
-	it( 'sends frequency, the chosen section and image with the PATCH and offers image actions', async () => {
-		const list = { db_id: 17, title: 'A', description: '', frequency: 'Weekly', section_id: 3, image_id: 5, image_url: 'http://x/a.jpg' };
+	it( 'sends category, frequency, the chosen section and image with the PATCH and offers image actions', async () => {
+		const list = {
+			db_id: 17,
+			title: 'A',
+			description: '',
+			category: 'Local',
+			frequency: 'Weekly',
+			section_id: 3,
+			image_id: 5,
+			image_url: 'http://x/a.jpg',
+		};
 		apiFetch.mockImplementation( opts =>
 			Promise.resolve(
 				opts.path === '/newspack-newsletters/v1/lists/sections'
@@ -99,11 +108,13 @@ describe( 'LocalListModal — ESP mode', () => {
 		render( <LocalListModal list={ list } kind="esp" onClose={ jest.fn() } onSaved={ jest.fn() } /> );
 
 		expect( await screen.findByLabelText( /Frequency/ ) ).toHaveValue( 'Weekly' );
+		expect( screen.getByLabelText( /^Category$/ ) ).toHaveValue( 'Local' );
 		await screen.findByRole( 'option', { name: 'Sports' } );
 		expect( screen.getByLabelText( /^Section$/ ) ).toHaveValue( '3' );
 		expect( screen.getByRole( 'option', { name: 'No section' } ) ).toBeInTheDocument();
 		expect( screen.getByRole( 'button', { name: /^Replace Image$/ } ) ).toBeInTheDocument();
 
+		fireEvent.change( screen.getByLabelText( /^Category$/ ), { target: { value: ' Politics ' } } );
 		fireEvent.change( screen.getByLabelText( /Frequency/ ), { target: { value: ' Daily ' } } );
 		fireEvent.change( screen.getByLabelText( /^Section$/ ), { target: { value: '4' } } );
 		fireEvent.click( screen.getByRole( 'button', { name: /^Remove Image$/ } ) );
@@ -114,7 +125,7 @@ describe( 'LocalListModal — ESP mode', () => {
 			expect( apiFetch ).toHaveBeenCalledWith( {
 				path: '/newspack-newsletters/v1/lists/17',
 				method: 'PATCH',
-				data: { title: 'A', description: '', frequency: 'Daily', section_id: 4, image_id: 0 },
+				data: { title: 'A', description: '', category: 'Politics', frequency: 'Daily', section_id: 4, image_id: 0 },
 			} )
 		);
 	} );

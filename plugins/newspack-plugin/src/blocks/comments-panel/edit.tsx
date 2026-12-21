@@ -4,38 +4,13 @@
 import { useEffect, useState } from '@wordpress/element';
 import { InnerBlocks, useBlockProps } from '@wordpress/block-editor';
 import { useSelect } from '@wordpress/data';
-import { getBlockType } from '@wordpress/blocks';
 
 /**
  * Internal dependencies
  */
+import { getLegacyTemplateProps } from '../legacy-template-props';
 import PanelPreviewToggle from './panel-preview-toggle';
 import { panelToggles, subscribeToPanel } from './preview-refs';
-
-/**
- * `template` is a real block setting that `InnerBlocks` reads, but
- * `@wordpress/blocks`' `BlockType` type omits it, so the registered block type
- * is read through this narrower shape.
- */
-type LegacyTemplateBlockType = {
-	template?: unknown;
-};
-
-/**
- * Before WP 7.2, InnerBlocks only reads the template from props.
- * Core List has a settings template from 7.2 on, so it marks support.
- * TODO: Remove once WP 7.2 is released, and the plugin's minimum WordPress version is updated to 7.2.
- *
- * @param {string} name Block name.
- * @return {Object} InnerBlocks template props, empty on WP 7.2+.
- */
-const getLegacyTemplateProps = ( name: string ) => {
-	if ( ( getBlockType( 'core/list' ) as LegacyTemplateBlockType | undefined )?.template ) {
-		return {};
-	}
-	const { template } = getBlockType( name ) as LegacyTemplateBlockType;
-	return { template };
-};
 
 /**
  * Edit component for the Comments Panel block.

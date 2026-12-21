@@ -17,8 +17,6 @@ use Newspack\Group_Subscription_Settings;
 use Newspack\Premium_Newsletters;
 use Newspack\Reader_Activation;
 
-require_once dirname( __DIR__, 2 ) . '/mocks/newspack-blocks-mocks.php';
-
 /**
  * Tests for the Premium_Newsletters class.
  *
@@ -90,12 +88,10 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 		$orders_database = [];
 		\Newspack_Newsletters_Contacts::reset_calls();
 		\Newspack_Newsletters_Subscription::reset_calls();
-		$prop = new \ReflectionProperty( Premium_Newsletters::class, 'restricted_lists' );
-		$prop->setAccessible( true );
-		$prop->setValue( null, [] );
-		$gates_prop = new \ReflectionProperty( Premium_Newsletters::class, 'gates' );
-		$gates_prop->setAccessible( true );
-		$gates_prop->setValue( null, null );
+		// Readers here start with the seed done; Group L starts it over.
+		update_option( Premium_Newsletters::SEED_OPTION, Premium_Newsletters::SEED_DONE );
+		$this->set_seed_limits( null, null );
+		$this->reset_gate_lookups();
 		$refusal_prop = new \ReflectionProperty( Premium_Newsletters::class, 'sign_up_refusal' );
 		$refusal_prop->setAccessible( true );
 		$refusal_prop->setValue( null, '' );
@@ -1032,7 +1028,8 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	/**
 	 * Test that a contact who is still subscribed to a premium newsletter list at the
 	 * time of renewal but is dropped from the ESP list before the cron processes the
-	 * access check IS re-added by the auto-signup branch.
+	 * access check IS re-added by the auto-signup branch. The reader joined the
+	 * list themselves: a list automatic sign-up added is never added again.
 	 *
 	 * Flow:
 	 *  1. Renewal fires → set_subscribed_lists captures the active ESP subscription.
@@ -4189,5 +4186,533 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 		);
 
 		$this->assertSame( 'Sign in with this email address to subscribe to premium newsletters.', $result );
+	}
+
+	/*
+	 * Group L: automatic sign-up adds a list to a reader at most once.
+	 */
+
+	/**
+	 * Forget the gates and restricted lists Premium_Newsletters looked up, so a
+	 * gate created since is seen.
+	 */
+	private function reset_gate_lookups(): void {
+		$restricted_lists_reflection = new \ReflectionProperty( Premium_Newsletters::class, 'restricted_lists' );
+		$restricted_lists_reflection->setAccessible( true );
+		$restricted_lists_reflection->setValue( null, [] );
+		$gates_reflection = new \ReflectionProperty( Premium_Newsletters::class, 'gates' );
+		$gates_reflection->setAccessible( true );
+		$gates_reflection->setValue( null, null );
+	}
+
+	/**
+	 * Set the seed's batch size and time budget; null restores a default.
+	 *
+	 * @param int|null $batch_size  Readers per batch.
+	 * @param int|null $time_budget Seconds per run.
+	 */
+	private function set_seed_limits( ?int $batch_size, ?int $time_budget ): void {
+		$limits = [
+			'seed_batch_size'  => $batch_size,
+			'seed_time_budget' => $time_budget,
+		];
+		foreach ( $limits as $seed_property => $value ) {
+			$seed_property_reflection = new \ReflectionProperty( Premium_Newsletters::class, $seed_property );
+			$seed_property_reflection->setAccessible( true );
+			$seed_property_reflection->setValue( null, $value ?? $seed_property_reflection->getDefaultValue() );
+		}
+	}
+
+	/**
+	 * Lists an access-check call asked the ESP to add for the reader.
+	 *
+	 * @param string $email Reader's address.
+	 *
+	 * @return string[] Public list IDs.
+	 */
+	private function get_lists_added_for( string $email ): array {
+		$added = [];
+		foreach ( $this->get_list_calls_for( $email ) as $call ) {
+			$added = array_merge( $added, $call['lists_to_add'] );
+		}
+		return $added;
+	}
+
+	/**
+	 * Start the seed over, as on a site where it has never run.
+	 */
+	private function reset_seed(): void {
+		delete_option( Premium_Newsletters::SEED_OPTION );
+		wp_clear_scheduled_hook( Premium_Newsletters::SEED_HOOK );
+	}
+
+	/**
+	 * A reader who leaves a list the check added stays off it: no later check, from
+	 * any source that can add lists, puts them back.
+	 */
+	public function test_reader_who_left_an_auto_added_list_is_not_added_again() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$list_id = $this->create_gated_list();
+		$user_id = $this->create_reader( true );
+		$email   = get_userdata( $user_id )->user_email;
+
+		$this->run_access_check( $user_id );
+		$this->assertSame( [ 'newspack-' . $list_id ], $this->get_lists_added_for( $email ), 'The first check signs the reader up.' );
+
+		// The reader leaves the list, in My Account or through the ESP.
+		\Newspack_Newsletters_Subscription::$contact_lists[ $email ] = [];
+		\Newspack_Newsletters_Contacts::reset_calls();
+
+		$this->run_access_check( $user_id );
+		Premium_Newsletters::handle_reader_verified( time(), [ 'user_id' => $user_id ], null );
+		Premium_Newsletters::process_access_check_queue();
+
+		$this->assertEmpty( $this->get_lists_added_for( $email ), 'A later check must not add the list again.' );
+	}
+
+	/**
+	 * A renewal skips a list the check already added, even when the renewal
+	 * snapshot says the reader was on it: the ESP dropping them in between is
+	 * the reader leaving as far as the site can tell.
+	 */
+	public function test_renewal_does_not_add_a_list_again() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$list_id = $this->create_gated_list();
+		$user_id = $this->create_reader( true );
+		$email   = get_userdata( $user_id )->user_email;
+		$this->run_access_check( $user_id );
+
+		\Newspack_Newsletters_Subscription::$contact_lists[ $email ] = [ 'newspack-' . $list_id ];
+		Premium_Newsletters::set_subscribed_lists( time(), [ 'user_id' => $user_id ], null );
+		\Newspack_Newsletters_Subscription::$contact_lists[ $email ] = [];
+		\Newspack_Newsletters_Contacts::reset_calls();
+		Premium_Newsletters::process_access_check_queue();
+
+		$this->assertEmpty( $this->get_lists_added_for( $email ) );
+	}
+
+	/**
+	 * A reader whose subscription ends is taken off the list, and is not signed up
+	 * again when they subscribe later: the one sign-up was spent.
+	 */
+	public function test_reader_who_regains_access_is_not_signed_up_again() {
+		global $subscriptions_database;
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$list_id = $this->create_gated_list();
+		$user_id = $this->create_reader( true );
+		$email   = get_userdata( $user_id )->user_email;
+		$this->run_access_check( $user_id );
+		\Newspack_Newsletters_Subscription::$contact_lists[ $email ] = [ 'newspack-' . $list_id ];
+
+		reset( $subscriptions_database )->update_status( 'cancelled' );
+		$this->reset_restriction_cache();
+		\Newspack_Newsletters_Contacts::reset_calls();
+		$this->run_access_check( $user_id );
+		$this->assertSame( [ 'newspack-' . $list_id ], $this->get_list_calls_for( $email )[0]['lists_to_remove'], 'A cancelled subscription takes the reader off the list.' );
+
+		\Newspack_Newsletters_Subscription::$contact_lists[ $email ] = [];
+		wcs_create_subscription(
+			[
+				'customer_id' => $user_id,
+				'status'      => 'active',
+				'products'    => [ 100 ],
+			]
+		);
+		$this->reset_restriction_cache();
+		\Newspack_Newsletters_Contacts::reset_calls();
+		$this->run_access_check( $user_id );
+
+		$this->assertEmpty( $this->get_lists_added_for( $email ) );
+	}
+
+	/**
+	 * An on-hold subscription can still come back, so the reader keeps their lists
+	 * until it ends.
+	 */
+	public function test_on_hold_subscription_keeps_reader_on_lists_until_it_ends() {
+		global $subscriptions_database;
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$list_id = $this->create_gated_list();
+		$user_id = $this->create_reader( true );
+		$email   = get_userdata( $user_id )->user_email;
+		$this->run_access_check( $user_id );
+		\Newspack_Newsletters_Subscription::$contact_lists[ $email ] = [ 'newspack-' . $list_id ];
+		$subscription = reset( $subscriptions_database );
+
+		$subscription->update_status( 'on-hold' );
+		$this->reset_restriction_cache();
+		\Newspack_Newsletters_Contacts::reset_calls();
+		$this->run_access_check( $user_id );
+		$this->assertEmpty( $this->get_list_calls_for( $email ), 'On hold, the reader stays on the list.' );
+
+		$subscription->update_status( 'expired' );
+		$this->reset_restriction_cache();
+		$this->run_access_check( $user_id );
+		$this->assertSame( [ 'newspack-' . $list_id ], $this->get_list_calls_for( $email )[0]['lists_to_remove'], 'Expired, the reader is taken off.' );
+	}
+
+	/**
+	 * Only an on-hold subscription that grants the list keeps the reader on it.
+	 */
+	public function test_on_hold_subscription_for_another_product_does_not_keep_lists() {
+		global $subscriptions_database;
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$list_id = $this->create_gated_list();
+		$user_id = $this->create_reader( true );
+		$email   = get_userdata( $user_id )->user_email;
+		$this->run_access_check( $user_id );
+		\Newspack_Newsletters_Subscription::$contact_lists[ $email ] = [ 'newspack-' . $list_id ];
+		$granting_subscription = reset( $subscriptions_database );
+		wcs_create_subscription(
+			[
+				'customer_id' => $user_id,
+				'status'      => 'on-hold',
+				'products'    => [ 999 ],
+			]
+		);
+
+		$granting_subscription->update_status( 'cancelled' );
+		$this->reset_restriction_cache();
+		\Newspack_Newsletters_Contacts::reset_calls();
+		$this->run_access_check( $user_id );
+
+		$this->assertSame( [ 'newspack-' . $list_id ], $this->get_list_calls_for( $email )[0]['lists_to_remove'] );
+	}
+
+	/**
+	 * A failed ESP call adds nothing, so the next check tries again.
+	 */
+	public function test_failed_sign_up_is_retried() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$list_id = $this->create_gated_list();
+		$user_id = $this->create_reader( true );
+		$email   = get_userdata( $user_id )->user_email;
+
+		\Newspack_Newsletters_Contacts::$next_return = new \WP_Error( 'esp_failure', 'Simulated ESP failure.' );
+		$this->run_access_check( $user_id );
+		\Newspack_Newsletters_Contacts::$next_return = null;
+		\Newspack_Newsletters_Contacts::reset_calls();
+		$this->run_access_check( $user_id );
+
+		$this->assertSame( [ 'newspack-' . $list_id ], $this->get_lists_added_for( $email ) );
+	}
+
+	/**
+	 * The seed marks the lists each existing reader has access to as already
+	 * added, so a reader who left one before the fix is not put back. A reader
+	 * without access is marked with nothing, and gains the list once.
+	 */
+	public function test_seed_marks_existing_readers_lists_as_added() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$this->create_gated_list();
+		$reader_with_access    = $this->create_reader( true );
+		$reader_without_access = $this->create_reader( false );
+		$this->reset_seed();
+
+		Premium_Newsletters::register_access_check_event();
+		$this->assertNotFalse( wp_next_scheduled( Premium_Newsletters::SEED_HOOK ), 'The seed starts on its own.' );
+		Premium_Newsletters::seed_auto_added_lists();
+		$this->assertSame( Premium_Newsletters::SEED_DONE, get_option( Premium_Newsletters::SEED_OPTION ) );
+
+		$this->run_access_check( $reader_with_access );
+		$this->assertEmpty( $this->get_lists_added_for( get_userdata( $reader_with_access )->user_email ) );
+
+		wcs_create_subscription(
+			[
+				'customer_id' => $reader_without_access,
+				'status'      => 'active',
+				'products'    => [ 100 ],
+			]
+		);
+		$this->reset_restriction_cache();
+		$this->run_access_check( $reader_without_access );
+		$this->assertCount( 1, $this->get_lists_added_for( get_userdata( $reader_without_access )->user_email ) );
+	}
+
+	/**
+	 * The seed works in batches, and a check that runs before the seed reaches
+	 * a reader seeds that reader first. A reader who registers after the seed
+	 * started is new, and is signed up.
+	 */
+	public function test_check_before_the_seed_reaches_a_reader_seeds_them_first() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$this->create_gated_list();
+		$unreached_reader = $this->create_reader( true );
+		$this->reset_seed();
+		$this->set_seed_limits( 1, 0 );
+
+		// One batch of one reader stops at the install's admin, below the reader.
+		Premium_Newsletters::seed_auto_added_lists();
+		$this->assertNotSame( Premium_Newsletters::SEED_DONE, get_option( Premium_Newsletters::SEED_OPTION ), 'The first batch leaves the reader for a later run.' );
+		$this->assertNotFalse( wp_next_scheduled( Premium_Newsletters::SEED_HOOK ), 'The next batch is scheduled.' );
+
+		$new_reader = $this->create_reader( true );
+		$this->run_access_check( $unreached_reader );
+		$this->run_access_check( $new_reader );
+
+		$this->assertEmpty( $this->get_lists_added_for( get_userdata( $unreached_reader )->user_email ) );
+		$this->assertCount( 1, $this->get_lists_added_for( get_userdata( $new_reader )->user_email ) );
+	}
+
+	/**
+	 * One seed run works through as many batches as its time budget allows.
+	 */
+	public function test_seed_run_moves_through_batches_until_done() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$list_id = $this->create_gated_list();
+		$user_id = $this->create_reader( true );
+		$this->reset_seed();
+		$this->set_seed_limits( 1, null );
+
+		Premium_Newsletters::seed_auto_added_lists();
+
+		$this->assertSame( Premium_Newsletters::SEED_DONE, get_option( Premium_Newsletters::SEED_OPTION ) );
+		$this->assertSame( [ $list_id ], get_user_meta( $user_id, Premium_Newsletters::AUTO_ADDED_LISTS_META_KEY, true ) );
+	}
+
+	/**
+	 * The verify command asks whether a sign-up is spent: true once the check added
+	 * the list, and for a reader the seed has yet to reach, whom the check would
+	 * seed before adding anything. A list gated after the seed started is not spent.
+	 */
+	public function test_auto_signup_is_spent_once_added_or_while_the_seed_is_pending() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$list_id      = $this->create_gated_list();
+		$added_reader = $this->create_reader( true );
+		$fresh_reader = $this->create_reader( true );
+		$this->assertFalse( Premium_Newsletters::is_auto_signup_spent( $list_id, $added_reader ) );
+
+		$this->run_access_check( $added_reader );
+		$this->assertTrue( Premium_Newsletters::is_auto_signup_spent( $list_id, $added_reader ) );
+		$this->assertFalse( Premium_Newsletters::is_auto_signup_spent( $list_id, $fresh_reader ) );
+
+		$this->reset_seed();
+		$this->assertTrue( Premium_Newsletters::is_auto_signup_spent( $list_id, $fresh_reader ) );
+
+		$this->reset_gate_lookups();
+		$later_list_id = $this->create_gated_list();
+		$this->assertFalse( Premium_Newsletters::is_auto_signup_spent( $later_list_id, $fresh_reader ) );
+	}
+
+	/**
+	 * The seed marks only the lists gated when it started. A list gated while it
+	 * runs is new to every reader, and signs up a reader the seed has not reached.
+	 */
+	public function test_list_gated_after_the_seed_started_is_signed_up() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$this->create_gated_list();
+		$user_id = $this->create_reader( true );
+		$this->reset_seed();
+		Premium_Newsletters::register_access_check_event();
+
+		$later_list_id = $this->create_gated_list();
+		$this->reset_gate_lookups();
+		$this->run_access_check( $user_id );
+
+		$this->assertSame( [ 'newspack-' . $later_list_id ], $this->get_lists_added_for( get_userdata( $user_id )->user_email ) );
+	}
+
+	/*
+	 * Group M: premium lists in the newsletter sign-up modal.
+	 */
+
+	/**
+	 * Lists as the modal gets them: keyed by public ID, with the publisher's
+	 * own pre-selection.
+	 *
+	 * @param bool[] $checked Publisher's pre-selection, keyed by list post ID.
+	 *
+	 * @return array[]
+	 */
+	private function get_modal_lists( array $checked ): array {
+		$lists = [];
+		foreach ( $checked as $list_id => $is_checked ) {
+			$lists[ 'newspack-' . $list_id ] = [
+				'id'      => 'newspack-' . $list_id,
+				'db_id'   => $list_id,
+				'title'   => 'List ' . $list_id,
+				'checked' => $is_checked,
+			];
+		}
+		return apply_filters( 'newspack_post_registration_newsletters_lists', $lists, '' );
+	}
+
+	/**
+	 * The modal ticks the premium lists automatic sign-up would add and puts them
+	 * first. A premium list it would not add keeps its place and the publisher's
+	 * pre-selection. Both are marked premium.
+	 */
+	public function test_modal_preselects_lists_auto_signup_would_add() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$free_list_id   = $this->create_premium_list();
+		$opt_in_list_id = $this->create_premium_list();
+		$opt_in_gate_id = $this->create_newsletter_gate( [ 100 ], [ $opt_in_list_id ] );
+		$this->set_gate_list_settings( $opt_in_gate_id, [ 'auto_signup' => 'off' ] );
+		$auto_list_id = $this->create_gated_list();
+		wp_set_current_user( $this->create_reader( true ) );
+
+		$lists = $this->get_modal_lists(
+			[
+				$free_list_id   => true,
+				$opt_in_list_id => true,
+				$auto_list_id   => false,
+			]
+		);
+
+		$this->assertSame( [ 'newspack-' . $auto_list_id, 'newspack-' . $free_list_id, 'newspack-' . $opt_in_list_id ], array_keys( $lists ) );
+		$this->assertSame( [ true, true, true ], array_column( $lists, 'checked' ) );
+		$this->assertSame( [ true, false, true ], array_column( $lists, 'premium' ) );
+	}
+
+	/**
+	 * A list the reader left is offered again, but never pre-selected, even when
+	 * the publisher pre-selects it for everyone.
+	 */
+	public function test_modal_does_not_preselect_a_list_the_reader_left() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$list_id   = $this->create_gated_list();
+		$reader_id = $this->create_reader( true );
+		$this->run_access_check( $reader_id );
+		wp_set_current_user( $reader_id );
+
+		$lists = $this->get_modal_lists( [ $list_id => true ] );
+
+		$this->assertFalse( $lists[ 'newspack-' . $list_id ]['checked'] );
+		$this->assertTrue( $lists[ 'newspack-' . $list_id ]['premium'] );
+	}
+
+	/**
+	 * Submit the modal as the current user with a pre-selected list unticked and
+	 * nothing else ticked.
+	 *
+	 * @param int         $list_id List post ID.
+	 * @param string      $email   Address the form is submitted for.
+	 * @param string|null $nonce   Nonce to submit. Defaults to the one the form has.
+	 */
+	private function submit_modal_without( int $list_id, string $email, ?string $nonce = null ): void {
+		require_once dirname( __DIR__, 2 ) . '/mocks/filter-input-mock.php';
+		update_option( 'newspack_reader_activation_use_custom_lists', true );
+		$_POST = [
+			\Newspack\Reader_Activation::NEWSLETTERS_SIGNUP_FORM_ACTION => '1',
+			'email_address'     => $email,
+			'preselected_lists' => [ 'newspack-' . $list_id ],
+			'preselected_nonce' => $nonce ?? wp_create_nonce( \Newspack\Reader_Activation::NEWSLETTERS_SIGNUP_FORM_ACTION ),
+		];
+		\Newspack\Reader_Activation::newsletters_signup();
+		$_POST = [];
+	}
+
+	/**
+	 * A reader who unticks a pre-selected list and continues is not signed up by the
+	 * access check. A submission for somebody else's address, or one that did not
+	 * come from the form, records nothing.
+	 */
+	public function test_list_declined_in_the_modal_is_not_added() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$list_id         = $this->create_gated_list();
+		$declined_reader = $this->create_reader( true );
+		$other_reader    = $this->create_reader( true );
+		$declined_email  = get_userdata( $declined_reader )->user_email;
+		$other_email     = get_userdata( $other_reader )->user_email;
+		wp_set_current_user( $declined_reader );
+
+		$this->submit_modal_without( $list_id, $other_email );
+		$this->submit_modal_without( $list_id, $declined_email, 'forged' );
+		$this->assertFalse( Premium_Newsletters::is_auto_signup_spent( $list_id, $declined_reader ) );
+
+		$this->submit_modal_without( $list_id, $declined_email );
+		$this->run_access_check( $declined_reader );
+		$this->run_access_check( $other_reader );
+
+		$this->assertEmpty( $this->get_lists_added_for( $declined_email ) );
+		$this->assertSame( [ 'newspack-' . $list_id ], $this->get_lists_added_for( $other_email ) );
+	}
+
+	/**
+	 * The access check can run while the modal is open. Declining a list it has
+	 * just added takes the reader off it.
+	 */
+	public function test_declining_a_list_the_check_just_added_removes_it() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$list_id   = $this->create_gated_list();
+		$reader_id = $this->create_reader( true );
+		$email     = get_userdata( $reader_id )->user_email;
+		wp_set_current_user( $reader_id );
+		$this->run_access_check( $reader_id );
+		\Newspack_Newsletters_Subscription::$contact_lists[ $email ] = [ 'newspack-' . $list_id ];
+		\Newspack_Newsletters_Contacts::reset_calls();
+
+		$this->submit_modal_without( $list_id, $email );
+
+		$this->assertSame( [ 'newspack-' . $list_id ], $this->get_list_calls_for( $email )[0]['lists_to_remove'] );
+	}
+
+	/**
+	 * Declining a list before the seed reaches the reader seeds them first, so a
+	 * premium list they left earlier stays off too.
+	 */
+	public function test_declining_a_list_seeds_the_reader_first() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$left_list_id     = $this->create_gated_list();
+		$declined_list_id = $this->create_gated_list();
+		$reader_id        = $this->create_reader( true );
+		$this->reset_gate_lookups();
+		$this->reset_seed();
+		wp_set_current_user( $reader_id );
+
+		$this->submit_modal_without( $declined_list_id, get_userdata( $reader_id )->user_email );
+
+		$this->assertEqualSets( [ $left_list_id, $declined_list_id ], get_user_meta( $reader_id, Premium_Newsletters::AUTO_ADDED_LISTS_META_KEY, true ) );
+	}
+
+	/**
+	 * However few lists the modal shows by default, "See all" hides no ticked premium
+	 * list, and no list the publisher's initial size would have shown.
+	 */
+	public function test_modal_never_hides_a_ticked_premium_list() {
+		$auto      = [
+			'premium'     => true,
+			'checked'     => true,
+			'preselected' => true,
+		];
+		$publisher = [
+			'premium' => true,
+			'checked' => true,
+		];
+		$free      = [ 'checked' => true ];
+		// A site's own callback can untick a list after it was pre-selected.
+		$unticked = [ 'checked' => false ] + $auto;
+
+		$html = $this->render_modal_form( [ $auto, $unticked, $free, [], [] ] );
+		$this->assertSame( 2, substr_count( $html, ' inert' ), 'The lists moved to the front do not push the free one out of sight.' );
+		$this->assertSame( 1, substr_count( $html, 'name="preselected_lists[]"' ), 'A list shown unticked cannot be declined.' );
+
+		$html = $this->render_modal_form( [ $auto, $free, [], $publisher, [ 'premium' => true ] ] );
+		$this->assertSame( 1, substr_count( $html, ' inert' ), 'The list the publisher ticked is in sight.' );
+		$this->assertSame( 3, substr_count( $html, '>Subscriber-only</span>' ) );
+	}
+
+	/**
+	 * Render the modal's form with an initial size of one list.
+	 *
+	 * The form is private, and the public modal reads its lists from Newspack Newsletters,
+	 * which these tests mock without a list configuration.
+	 *
+	 * @param array[] $lists List settings. IDs and titles are filled in.
+	 *
+	 * @return string
+	 */
+	private function render_modal_form( array $lists ): string {
+		foreach ( $lists as $index => $list ) {
+			$lists[ $index ] = $list + [
+				'id'    => 'list-' . $index,
+				'title' => 'List ' . $index,
+			];
+		}
+		$render_form = new \ReflectionMethod( \Newspack\Reader_Activation::class, 'render_newsletters_signup_form' );
+		$render_form->setAccessible( true );
+		ob_start();
+		$render_form->invoke( null, 'reader@example.com', $lists, 1 );
+		return ob_get_clean();
 	}
 }

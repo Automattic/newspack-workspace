@@ -30,7 +30,7 @@ $donate_settings = [
 	</h3>
 	<!-- /wp:heading -->
 
-	<!-- wp:group {"metadata":{"name":"<?php esc_html_e( 'Donation', 'newspack-plugin' ); ?>"},"align":"wide","layout":{"type":"constrained","contentSize":"964px"}} -->
+	<!-- wp:group {"metadata":{"name":"<?php esc_html_e( 'Donation', 'newspack-plugin' ); ?>"},"align":"wide","layout":{"type":"default"}} -->
 	<div class="wp-block-group alignwide">
 		<!-- wp:newspack-blocks/donate <?php echo wp_json_encode( $donate_settings ); ?> /-->
 	</div>

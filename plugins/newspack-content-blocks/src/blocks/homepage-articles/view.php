@@ -1,0 +1,657 @@
+<?php
+/**
+ * Server-side rendering of the `newspack-blocks/homepage-posts` block.
+ *
+ * @package Newspack_Content_Blocks
+ */
+
+namespace Newspack_Content_Blocks\Homepage_Articles;
+
+use Newspack_Content_Blocks\Blocks;
+use Newspack_Content_Blocks\Content_Loop;
+use Newspack_Content_Blocks\Contextual_Query;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Fraction of its article's width that a thumbnail fills, per breakpoint.
+ *
+ * Mirrors the image position and image scale rules in view.scss. Below 600px a
+ * left or right thumbnail stays beside the text at a third of the article
+ * (a quarter at the smallest scale) unless "Stack on mobile" is on.
+ *
+ * @param array $attributes Block attributes.
+ * @return array{desktop: float, tablet: float, mobile: float}
+ */
+function image_fraction_of_article( array $attributes ): array {
+	if ( ! in_array( $attributes['mediaPosition'], [ 'left', 'right' ], true ) ) {
+		return [
+			'desktop' => 1.0,
+			'tablet'  => 1.0,
+			'mobile'  => 1.0,
+		];
+	}
+	// A scale with no `is-N` rule keeps the base 33% at every width.
+	$scale_fractions = [
+		1 => 0.25,
+		2 => 1 / 3,
+		3 => 0.5,
+		4 => 0.75,
+	];
+	$image_scale     = absint( $attributes['imageScale'] ?? 3 );
+	$fraction        = $scale_fractions[ $image_scale ] ?? 1 / 3;
+	if ( ! empty( $attributes['mobileStack'] ) ) {
+		$mobile_fraction = 1.0;
+	} else {
+		$mobile_fraction = min( $fraction, 1 / 3 );
+	}
+	return [
+		'desktop' => $fraction,
+		'tablet'  => $fraction,
+		'mobile'  => $mobile_fraction,
+	];
+}
+
+/**
+ * Fraction of the content width that one article fills, per breakpoint.
+ *
+ * Mirrors the grid column rules in view.scss: between 600px and 782px, three-
+ * and six-column grids show three columns and the others show two; below
+ * 600px every article is full width. The last article of a five-column grid
+ * spans the full row between 600px and 782px, but `sizes` can't single it out,
+ * so that one image may be soft at those widths.
+ *
+ * @param array $attributes Block attributes.
+ * @return array{desktop: float, tablet: float, mobile: float}
+ */
+function article_fraction_of_content( array $attributes ): array {
+	$columns = 'grid' === $attributes['postLayout'] ? max( 1, absint( $attributes['columns'] ) ) : 1;
+	if ( 1 === $columns ) {
+		$tablet_columns = 1;
+	} else {
+		$tablet_columns = in_array( $columns, [ 3, 6 ], true ) ? 3 : 2;
+	}
+	return [
+		'desktop' => 1 / $columns,
+		'tablet'  => 1 / $tablet_columns,
+		'mobile'  => 1.0,
+	];
+}
+
+/**
+ * Width of the thumbnail slot in the Homepage Posts block being rendered.
+ *
+ * The desktop width assumes a 1200px content area; below 782px the content
+ * area is assumed to be 90vw (5% side padding on each side).
+ *
+ * @return array{desktop: float, tablet: float, mobile: float}|null Desktop in px, tablet and mobile in vw;
+ *                                                                  null when the width can't be derived.
+ */
+function image_slot_widths(): ?array {
+	global $newspack_blocks_hpb_rendering_context;
+	if ( empty( $newspack_blocks_hpb_rendering_context['attrs'] ) ) {
+		return null;
+	}
+	$attributes = $newspack_blocks_hpb_rendering_context['attrs'];
+	if ( isset( $attributes['align'] ) && in_array( $attributes['align'], [ 'full', 'wide' ], true ) ) {
+		// For full and wide alignments, the image width is more than 100% of the content width
+		// and depends on site width. Can't make assumptions about the site width.
+		return null;
+	}
+	$is_image_beside_text = in_array( $attributes['mediaPosition'], [ 'left', 'right' ], true );
+	if ( 'grid' !== $attributes['postLayout'] && ! $is_image_beside_text ) {
+		// A list with full-width images: the WordPress default `sizes` already fits.
+		return null;
+	}
+	$article_fraction = article_fraction_of_content( $attributes );
+	$image_fraction   = image_fraction_of_article( $attributes );
+	return [
+		'desktop' => 1200 * $article_fraction['desktop'] * $image_fraction['desktop'],
+		'tablet'  => 90 * $article_fraction['tablet'] * $image_fraction['tablet'],
+		'mobile'  => 90 * $article_fraction['mobile'] * $image_fraction['mobile'],
+	];
+}
+
+/**
+ * Set image `sizes` attribute based on the thumbnail's width in the layout.
+ *
+ * @param string $sizes Value for the sizes attribute.
+ */
+function filter_sizes( $sizes ) {
+	/**
+	 * Disables automatic image sizes optimization for Homepage Posts Block.
+	 * By default, Newspack optimizes the 'sizes' attribute based on the
+	 * computed maximum image width. Set to true to use default WordPress behavior.
+	 *
+	 * @constant NEWSPACK_DISABLE_HPB_IMAGE_OPTIMISATION
+	 * @type     bool
+	 * @default  Image optimization enabled
+	 * @status   draft
+	 *
+	 * @example define( 'NEWSPACK_DISABLE_HPB_IMAGE_OPTIMISATION', true );
+	 */
+	if ( defined( 'NEWSPACK_DISABLE_HPB_IMAGE_OPTIMISATION' ) && NEWSPACK_DISABLE_HPB_IMAGE_OPTIMISATION ) {
+		return $sizes;
+	}
+	global $newspack_blocks_hpb_current_theme;
+	if ( ! $newspack_blocks_hpb_current_theme ) {
+		$newspack_blocks_hpb_current_theme = wp_get_theme()->template;
+	}
+	if ( stripos( $newspack_blocks_hpb_current_theme, 'newspack' ) === false ) {
+		// Bail if not using a Newspack theme – assumptions about the site content width can't be made then.
+		return $sizes;
+	}
+	$slot_widths = image_slot_widths();
+	if ( ! $slot_widths ) {
+		return $sizes;
+	}
+	return sprintf(
+		'(min-width: 782px) %spx, (min-width: 600px) %svw, %svw',
+		round( $slot_widths['desktop'] ),
+		round( $slot_widths['tablet'], 2 ),
+		round( $slot_widths['mobile'], 2 )
+	);
+}
+
+/**
+ * Retrieve Homepage Articles blocks from blocks, recursively.
+ *
+ * @param array  $blocks The blocks to search.
+ * @param string $block_name The block name to search for.
+ */
+function retrieve_blocks( $blocks, $block_name ) {
+	$ha_blocks = [];
+	foreach ( $blocks as $block ) {
+		if ( $block_name === $block['blockName'] ) {
+			$ha_blocks = array_merge( $ha_blocks, [ $block ] );
+		}
+		if ( is_array( $block['innerBlocks'] ) ) {
+			$ha_blocks = array_merge( $ha_blocks, retrieve_blocks( $block['innerBlocks'], $block_name ) );
+		}
+	}
+	return $ha_blocks;
+}
+
+/**
+ * Collect all attributes' values used in a set of blocks.
+ *
+ * @param array $blocks The blocks to search.
+ */
+function collect_all_attribute_values( $blocks ) {
+	$result = [];
+
+	foreach ( $blocks as $block ) {
+		foreach ( $block as $key => $value ) {
+			if ( ! isset( $result[ $key ] ) ) {
+				$result[ $key ] = [];
+			}
+			if ( ! in_array( $value, $result[ $key ], true ) ) {
+				$result[ $key ][] = $value;
+			}
+		}
+	}
+
+	return $result;
+}
+
+/**
+ * Output a CSS string based on attributes used in a set of blocks.
+ * This is to mitigate CLS. Any CSS that might cause CLS should be output here,
+ * inline and before the blocks are printed.
+ *
+ * @param array $attrs The attributes used in the blocks.
+ */
+function get_css_string( $attrs ) {
+	$entry_title_type_scale = [
+		'0.7em',
+		'0.9em',
+		'1em',
+		'1.2em',
+		'1.4em',
+		'1.7em',
+		'2em',
+		'2.2em',
+		'2.4em',
+		'2.6em',
+	];
+
+	ob_start();
+	?>
+		.wp-block-newspack-blocks-homepage-articles article .entry-title {
+			font-size: 1.2em;
+		}
+		.wp-block-newspack-blocks-homepage-articles .entry-meta {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			margin-top: 0.5em;
+		}
+		.wp-block-newspack-blocks-homepage-articles article .entry-meta {
+			font-size: 0.8em;
+		}
+		.wp-block-newspack-blocks-homepage-articles article .avatar {
+			height: 25px;
+			width: 25px;
+		}
+		.wp-block-newspack-blocks-homepage-articles .post-thumbnail{
+			margin: 0;
+			margin-bottom: 0.25em;
+		}
+		.wp-block-newspack-blocks-homepage-articles .post-thumbnail img {
+			height: auto;
+			width: 100%;
+		}
+		.wp-block-newspack-blocks-homepage-articles .post-thumbnail figcaption {
+			margin-bottom: 0.5em;
+		}
+		.wp-block-newspack-blocks-homepage-articles p {
+			margin: 0.5em 0;
+		}
+
+		<?php
+		if ( isset( $attrs['typeScale'] ) ) {
+			foreach ( $attrs['typeScale'] as $scale ) {
+				echo esc_html(
+					".wpnbha.ts-$scale .entry-title{font-size: {$entry_title_type_scale[$scale - 1]}}"
+				);
+				if ( in_array( $scale, [ 8, 9, 10 ], true ) ) {
+					echo esc_html(
+						".wpnbha.ts-$scale .entry-title {line-height: 1.1;}"
+					);
+				}
+				if ( in_array( $scale, [ 7, 8, 9, 10 ], true ) ) {
+					echo esc_html(
+						".wpnbha.ts-$scale .newspack-post-subtitle {font-size: 1.4em;}"
+					);
+				}
+				if ( in_array( $scale, [ 6 ], true ) ) {
+					echo esc_html(
+						".wpnbha.ts-$scale article .newspack-post-subtitle {font-size: 1.4em;}"
+					);
+				}
+				if ( in_array( $scale, [ 5 ], true ) ) {
+					echo esc_html(
+						".wpnbha.ts-$scale article .newspack-post-subtitle {font-size: 1.2em;}"
+					);
+				}
+				if ( in_array( $scale, [ 1, 2, 3 ], true ) ) {
+					echo esc_html(
+						".wpnbha.ts-$scale article .newspack-post-subtitle, .wpnbha.ts-$scale article .entry-wrapper p, .wpnbha.ts-$scale article .entry-wrapper .more-link, .wpnbha.ts-$scale article .entry-meta {font-size: 0.8em;}"
+					);
+				}
+			}
+		}
+		if ( isset( $attrs['showSubtitle'] ) && in_array( 1, $attrs['showSubtitle'], false ) ) { // phpcs:ignore WordPress.PHP.StrictInArray.FoundNonStrictFalse
+			echo esc_html(
+				'.newspack-post-subtitle--in-homepage-block {
+					margin-top: 0.3em;
+					margin-bottom: 0;
+					line-height: 1.4;
+					font-style: italic;
+				}'
+			);
+		}
+		?>
+	<?php
+	return ob_get_clean();
+}
+
+/**
+ * Gather all Homepage Articles blocks on the page and output only the needed CSS.
+ */
+function enqueue_styles() {
+	global $newspack_blocks_hpb_all_blocks;
+	if ( ! is_array( $newspack_blocks_hpb_all_blocks ) ) {
+		$block_name = apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' );
+		$newspack_blocks_hpb_all_blocks = retrieve_blocks(
+			parse_blocks( get_the_content() ),
+			$block_name
+		);
+		$all_used_attrs = collect_all_attribute_values( array_column( $newspack_blocks_hpb_all_blocks, 'attrs' ) );
+		$css_string = get_css_string( $all_used_attrs );
+		wp_register_style( 'newspack-content-blocks-homepage-articles-inline', false, [], \NEWSPACK_CONTENT_BLOCKS_VERSION );
+		wp_enqueue_style( 'newspack-content-blocks-homepage-articles-inline' );
+		wp_add_inline_style( 'newspack-content-blocks-homepage-articles-inline', $css_string );
+	}
+}
+
+/**
+ * Renders the `newspack-blocks/homepage-posts` block on server.
+ *
+ * @param array $attributes The block attributes.
+ *
+ * @return string Returns the post content with latest posts added.
+ */
+function render( $attributes ) {
+	// Don't output the block inside RSS feeds.
+	if ( is_feed() ) {
+		return;
+	}
+
+	// Skip the query when a revision or autosave is being prepared for the REST
+	// API: the output is never shown, and the query is costly on large sites.
+	if ( Blocks::is_rest_revision_or_autosave_render() ) {
+		return '';
+	}
+
+	if ( Contextual_Query::hides_on_paged( $attributes ) && Contextual_Query::is_paged_view() ) {
+		return '';
+	}
+
+	$block_name = apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' );
+	$is_contextual = Contextual_Query::is_contextual( $attributes );
+	if ( $is_contextual ) {
+		$attributes        = Contextual_Query::with_stack_order( $attributes );
+		$contextual_paging = Contextual_Query::get_block_paging( $attributes );
+	}
+	$query_args    = Blocks::build_articles_query( $attributes, $block_name );
+	$article_query = new \WP_Query( $query_args );
+	if ( $is_contextual ) {
+		Contextual_Query::mark_rendered( $attributes );
+	}
+	if ( ! $article_query->have_posts() ) {
+		if ( $is_contextual && Contextual_Query::claim_no_results_message() ) {
+			return sprintf(
+				'<div class="%1$s"><p class="wpnbha__no-results">%2$s</p></div>',
+				esc_attr( Blocks::block_classes( 'homepage-articles', $attributes, [ 'wpnbha', 'is-empty' ] ) ),
+				esc_html__( 'Nothing matched your search. Try different or fewer words.', 'newspack-content-blocks' )
+			);
+		}
+		return;
+	}
+	if ( $is_contextual ) {
+		Contextual_Query::mark_results_shown();
+	}
+
+	// If the block is rendered in wp_kses_post() call, ensure the `time` tag is allowed.
+	\add_filter(
+		'wp_kses_allowed_html',
+		function( $tags ) {
+			$tags['time'] = [
+				'class'    => true,
+				'datetime' => true,
+			];
+			return $tags;
+		}
+	);
+
+	enqueue_styles();
+
+	// This will let the FSE plugin know we need CSS/JS now.
+	do_action( 'newspack_blocks_render_homepage_articles' );
+
+	$classes = Blocks::block_classes( 'homepage-articles', $attributes, [ 'wpnbha' ] );
+
+	if ( isset( $attributes['postLayout'] ) && 'grid' === $attributes['postLayout'] ) {
+		$classes .= ' is-grid';
+	}
+	if ( isset( $attributes['columns'] ) && 'grid' === $attributes['postLayout'] ) {
+		$classes .= ' columns-' . $attributes['columns'] . ' colgap-' . $attributes['colGap'];
+	}
+	if ( $attributes['showImage'] ) {
+		$classes .= ' show-image';
+	}
+	if ( $attributes['showImage'] && isset( $attributes['mediaPosition'] ) ) {
+		$classes .= ' image-align' . $attributes['mediaPosition'];
+	}
+	if ( isset( $attributes['typeScale'] ) ) {
+		$classes .= ' ts-' . $attributes['typeScale'];
+	}
+	if ( $attributes['showImage'] && isset( $attributes['imageScale'] ) ) {
+		$classes .= ' is-' . $attributes['imageScale'];
+	}
+	if ( $attributes['showImage'] ) {
+		$classes .= ' is-' . $attributes['imageShape'];
+	}
+	if ( $attributes['showImage'] && $attributes['mobileStack'] ) {
+		$classes .= ' mobile-stack';
+	}
+	if ( $attributes['showCaption'] ) {
+		$classes .= ' show-caption';
+	}
+	if ( $attributes['showCredit'] ) {
+		$classes .= ' show-credit';
+	}
+	if ( $attributes['showCategory'] ) {
+		$classes .= ' show-category';
+	}
+	if ( isset( $attributes['className'] ) ) {
+		$classes .= ' ' . $attributes['className'];
+	}
+	if ( $attributes['textAlign'] ) {
+		$classes .= ' has-text-align-' . $attributes['textAlign'];
+	}
+
+	if ( '' !== $attributes['textColor'] || '' !== $attributes['customTextColor'] ) {
+		$classes .= ' has-text-color';
+	}
+	if ( '' !== $attributes['textColor'] ) {
+		$classes .= ' has-' . $attributes['textColor'] . '-color';
+	}
+
+	$styles = '';
+
+	if ( '' !== $attributes['customTextColor'] ) {
+		$styles = 'color: ' . $attributes['customTextColor'] . ';';
+	}
+
+	$rest_params = [
+		'page' => 2,
+	];
+	if ( $is_contextual ) {
+		$offset       = (int) ( $query_args['offset'] ?? 0 );
+		$found_posts  = (int) $article_query->found_posts;
+		$deduplicate  = Blocks::should_deduplicate_block( $attributes );
+
+		$rest_params['contextualQuery'] = Contextual_Query::get_request_context();
+		if ( $deduplicate && is_singular() ) {
+			global $newspack_blocks_all_specific_posts_ids;
+			$rest_params['contextualQuery']['skip_ids'] = array_values( array_map( 'intval', (array) $newspack_blocks_all_specific_posts_ids ) );
+		}
+		$rest_params['contextualOffset'] = $deduplicate ? $contextual_paging['page_start'] : $offset;
+
+		$has_more_pages = $found_posts > max( $offset + $article_query->post_count, $contextual_paging['page_end'] );
+	} else {
+		$page = $article_query->paged ?? 1;
+
+		$has_more_pages = ( ++$page ) <= $article_query->max_num_pages;
+	}
+
+	$articles_rest_url = add_query_arg(
+		array_merge(
+			map_deep(
+				$attributes,
+				function( $attribute ) {
+					return false === $attribute ? '0' : rawurlencode( $attribute );
+				}
+			),
+			map_deep( $rest_params, 'rawurlencode' )
+		),
+		rest_url( '/newspack-blocks/v1/articles' )
+	);
+
+	/**
+	 * Hide the "More" button on private sites.
+	 *
+	 * Client-side fetching from a private WP.com blog requires authentication,
+	 * which is not provided in the current implementation.
+	 * See https://github.com/Automattic/newspack-blocks/issues/306.
+	 */
+	$is_blog_private = (int) get_option( 'blog_public' ) === -1;
+
+	$has_more_button = ! $is_blog_private && $has_more_pages && (bool) $attributes['moreButton'];
+
+	// The template's Pagination block pages contextual blocks, so a Load more button would repeat the next page's posts.
+	// A single post or page has no pages for it to link to, so the button stays there.
+	if ( $is_contextual && ! is_singular() && Contextual_Query::template_has_pagination() ) {
+		$has_more_button = false;
+	}
+
+	if ( $has_more_button ) {
+		$classes .= ' has-more-button';
+	}
+
+	ob_start();
+
+	?>
+	<div
+		class="<?php echo esc_attr( $classes ); ?>"
+		style="<?php echo esc_attr( $styles ); ?>"
+		>
+		<div data-posts data-current-post-id="<?php echo esc_attr( is_singular() ? get_the_ID() : 0 ); ?>">
+			<?php if ( '' !== $attributes['sectionHeader'] ) : ?>
+				<h2 class="article-section-title">
+					<span><?php echo wp_kses_post( $attributes['sectionHeader'] ); ?></span>
+				</h2>
+			<?php endif; ?>
+			<?php
+			echo Blocks::template_inc( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				__DIR__ . '/templates/articles-list.php',
+				[
+					'articles_rest_url' => $articles_rest_url, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+					'article_query'     => $article_query, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+					'attributes'        => $attributes, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				]
+			);
+			?>
+		</div>
+		<?php
+
+		if ( $has_more_button ) :
+			$load_more = '';
+			if ( (bool) $attributes['infiniteScroll'] ) {
+				$load_more = 'data-infinite-scroll="true"';
+			}
+			?>
+			<button type="button" class="wp-block-button__link" <?php echo esc_attr( $load_more ); ?> data-next="<?php echo esc_url( $articles_rest_url ); ?>">
+				<span class="label">
+					<?php
+					if ( ! empty( $attributes['moreButtonText'] ) ) {
+						echo esc_html( $attributes['moreButtonText'] );
+					} else {
+						esc_html_e( 'Load more posts', 'newspack-content-blocks' );
+					}
+					?>
+				</span>
+				<span class="loading"></span>
+			</button>
+			<p class="error">
+				<?php esc_html_e( "Couldn't load more. Try again.", 'newspack-content-blocks' ); ?>
+			</p>
+
+		<?php endif; ?>
+
+	</div>
+	<?php
+
+	$content = ob_get_clean();
+	Blocks::enqueue_view_assets( 'homepage-articles', 'defer' );
+
+	return $content;
+}
+
+/**
+ * Registers the `newspack-blocks/homepage-articles` block on server.
+ */
+function register() {
+	$block = json_decode(
+		file_get_contents( __DIR__ . '/block.json' ), // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		true
+	);
+	register_block_type(
+		apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/' . $block['name'] ),
+		apply_filters(
+			'newspack_blocks_block_args',
+			array(
+				'api_version'     => $block['apiVersion'],
+				'attributes'      => $block['attributes'],
+				'render_callback' => __NAMESPACE__ . '\\render',
+				'supports'        => Content_Loop::is_available() ? [ 'inserter' => false ] : [],
+			),
+			$block['name']
+		)
+	);
+}
+add_action( 'init', __NAMESPACE__ . '\\register' );
+
+
+/**
+ * Renders author avatar markup.
+ *
+ * @param array $author_info Author info array.
+ *
+ * @return string Returns formatted Avatar markup
+ */
+function format_avatars( $author_info ) {
+	$elements = array_map(
+		function ( $author ) {
+			return sprintf(
+				'<a href="%s">%s</a>',
+				esc_url( $author->url ),
+				wp_kses(
+					$author->avatar,
+					Blocks::get_sanitized_image_attributes()
+				)
+			);
+		},
+		$author_info
+	);
+
+	return implode( '', $elements );
+}
+
+/**
+ * Renders byline markup.
+ *
+ * @param object[] $author_info Author info array.
+ *
+ * @return string Returns byline markup.
+ */
+function format_byline( $author_info ) {
+	$index    = -1;
+	$elements = array_merge(
+		[
+			'<span class="author-prefix">' . esc_html_x( 'by', 'post author', 'newspack-content-blocks' ) . '</span> ',
+		],
+		array_reduce(
+			$author_info,
+			function ( $accumulator, $author ) use ( $author_info, &$index ) {
+				$index++;
+				$penultimate = count( $author_info ) - 2;
+				return array_merge(
+					$accumulator,
+					[
+						sprintf(
+							/* translators: 1: author link. 2: author name. 3. variable seperator (comma, 'and', or empty) */
+							'<span class="author vcard"><a class="url fn n" href="%1$s">%2$s</a></span>',
+							esc_url( $author->url ),
+							esc_html( $author->display_name )
+						),
+						( $index < $penultimate ) ? ', ' : '',
+						( count( $author_info ) > 1 && $penultimate === $index ) ? esc_html_x( ' and ', 'post author', 'newspack-content-blocks' ) : '',
+					]
+				);
+			},
+			[]
+		)
+	);
+
+	$byline = implode( '', $elements );
+
+	/**
+	 * Filters the byline markup.
+	 *
+	 * @param string   $byline      Byline markup.
+	 * @param objcet[] $author_info Author info array.
+	 */
+	return apply_filters( 'newspack_blocks_post_byline', $byline, $author_info );
+}
+
+/**
+ * Renders category markup plus filter.
+ *
+ * @param string $post_id Post ID.
+ */
+function format_categories( $post_id ) {
+	return Blocks::get_primary_category_link( (int) $post_id );
+}

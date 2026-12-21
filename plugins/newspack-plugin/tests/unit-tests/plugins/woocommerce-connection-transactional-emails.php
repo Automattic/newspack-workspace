@@ -23,6 +23,18 @@ require_once __DIR__ . '/../../mocks/wc-mocks.php';
  */
 class Newspack_Test_WooCommerce_Connection_Transactional_Emails extends WP_UnitTestCase {
 	/**
+	 * Clear the cancellation email's per-request state, which outlives a test.
+	 */
+	public function tear_down() {
+		foreach ( [ 'cancellation_emails_sent', 'subscriptions_being_erased' ] as $property ) {
+			$reflection = new ReflectionProperty( WooCommerce_Connection::class, $property );
+			$reflection->setAccessible( true );
+			$reflection->setValue( null, [] );
+		}
+		parent::tear_down();
+	}
+
+	/**
 	 * Reset the mock registries before each test.
 	 */
 	public function set_up() {
@@ -83,12 +95,13 @@ class Newspack_Test_WooCommerce_Connection_Transactional_Emails extends WP_UnitT
 	}
 
 	/**
-	 * *BILLING_FREQUENCY* is an available placeholder rather than part of the
-	 * stock template, so a publisher who wants it puts it in their own copy.
-	 * Reduce the receipt body to just that placeholder, which is both what the
-	 * assertion needs and how the merge field is really used.
+	 * Reduce the receipt body to the placeholders a test asserts on. Some, like
+	 * *BILLING_FREQUENCY*, aren't in the stock template, so a publisher who
+	 * wants one puts it in their own copy, as this does.
+	 *
+	 * @param string $html Receipt body.
 	 */
-	private function use_billing_frequency_only_receipt_body() {
+	private function use_receipt_body( string $html ) {
 		// The first send of a request runs the one-time RAS-ACC template
 		// migration, which trashes any email post whose modified date still
 		// matches its publish date so it regenerates from the source template.
@@ -97,7 +110,7 @@ class Newspack_Test_WooCommerce_Connection_Transactional_Emails extends WP_UnitT
 		update_option( 'newspack_email_templates_migrated', 'v1' );
 
 		$config = Emails::get_email_config_by_type( Reader_Revenue_Emails::EMAIL_TYPES['RECEIPT'] );
-		update_post_meta( $config['post_id'], \Newspack_Newsletters::EMAIL_HTML_META, '<p>*BILLING_FREQUENCY*</p>' );
+		update_post_meta( $config['post_id'], \Newspack_Newsletters::EMAIL_HTML_META, $html );
 		Emails::reset_email_configs_cache();
 	}
 
@@ -249,13 +262,48 @@ class Newspack_Test_WooCommerce_Connection_Transactional_Emails extends WP_UnitT
 	}
 
 	/**
+	 * *DATE* follows the site's date format, as the cancellation email's dates
+	 * do. It used to be fixed to Y-m-d whatever the site's setting (NPPM-4086).
+	 *
+	 * @dataProvider receipt_date_format_cases
+	 *
+	 * @param string $date_format Site date format.
+	 * @param string $expected    Expected date in the receipt.
+	 */
+	public function test_receipt_date_follows_the_site_date_format( string $date_format, string $expected ) {
+		update_option( 'date_format', $date_format );
+		$this->enable_reader_revenue_emails();
+		$this->use_receipt_body( '<p>*DATE*</p>' );
+		$this->stage_product( 821, 'Donation' );
+		$order = $this->stage_order( 821, 'Donation' );
+
+		WooCommerce_Connection::send_customizable_receipt_email( $order->get_id() );
+
+		$body = quoted_printable_decode( tests_retrieve_phpmailer_instance()->get_sent()->body );
+		self::assertStringContainsString( $expected, $body );
+	}
+
+	/**
+	 * Cases for test_receipt_date_follows_the_site_date_format(). The order is
+	 * dated 2026-08-26.
+	 *
+	 * @return array
+	 */
+	public function receipt_date_format_cases(): array {
+		return [
+			'day first'         => [ 'd/m/Y', '26/08/2026' ],
+			'WordPress default' => [ 'F j, Y', 'August 26, 2026' ],
+		];
+	}
+
+	/**
 	 * *BILLING_FREQUENCY* used to be resolved from a map of the Newspack
 	 * donation product IDs alone, so any other recurring product fell through
 	 * to the "One-time" default and a yearly membership was described wrongly.
 	 */
 	public function test_billing_frequency_reads_period_from_the_line_item() {
 		$this->enable_reader_revenue_emails();
-		$this->use_billing_frequency_only_receipt_body();
+		$this->use_receipt_body( '<p>*BILLING_FREQUENCY*</p>' );
 		$this->stage_product( 812, 'Membership: Yearly', 'subscription', 'year' );
 		$order = $this->stage_order( 812, 'Membership: Yearly' );
 
@@ -274,7 +322,7 @@ class Newspack_Test_WooCommerce_Connection_Transactional_Emails extends WP_UnitT
 	 */
 	public function test_billing_frequency_is_one_time_for_a_non_subscription_product() {
 		$this->enable_reader_revenue_emails();
-		$this->use_billing_frequency_only_receipt_body();
+		$this->use_receipt_body( '<p>*BILLING_FREQUENCY*</p>' );
 		$this->stage_product( 813, 'Single issue' );
 		$order = $this->stage_order( 813, 'Single issue' );
 
@@ -529,6 +577,165 @@ class Newspack_Test_WooCommerce_Connection_Transactional_Emails extends WP_UnitT
 			'Yearly',
 			tests_retrieve_phpmailer_instance()->get_sent()->body,
 			'A cancelled yearly subscription should be described as yearly.'
+		);
+	}
+
+	/**
+	 * Register the cancellation email config with the given body.
+	 *
+	 * @param string $body Email HTML.
+	 */
+	private function enable_cancellation_email( $body = '<p>Cancelled</p>' ) {
+		add_filter(
+			'newspack_email_configs',
+			function ( $configs ) {
+				$configs[ Reader_Revenue_Emails::EMAIL_TYPES['CANCELLATION'] ] = [
+					'name'        => Reader_Revenue_Emails::EMAIL_TYPES['CANCELLATION'],
+					'label'       => 'Cancellation',
+					'description' => 'Test cancellation email.',
+					'template'    => dirname( NEWSPACK_PLUGIN_FILE ) . '/includes/templates/reader-revenue-emails/cancellation.php',
+					'category'    => 'reader-revenue',
+				];
+				return $configs;
+			}
+		);
+		Emails::reset_email_configs_cache();
+		update_option( 'newspack_email_templates_migrated', 'v1' );
+		$config = Emails::get_email_config_by_type( Reader_Revenue_Emails::EMAIL_TYPES['CANCELLATION'] );
+		update_post_meta( $config['post_id'], \Newspack_Newsletters::EMAIL_HTML_META, $body );
+		Emails::reset_email_configs_cache();
+	}
+
+	/**
+	 * Stage a cancelled subscription in the mock subscriptions database.
+	 *
+	 * @param int   $id   Subscription ID.
+	 * @param array $meta Subscription meta.
+	 *
+	 * @return WC_Subscription
+	 */
+	private function stage_cancelled_subscription( $id, $meta = [] ) {
+		global $subscriptions_database;
+		$this->stage_product( 818, 'Membership: Monthly', 'subscription', 'month' );
+		$subscriptions_database[ $id ] = new WC_Subscription(
+			[
+				'id'            => $id,
+				'status'        => 'cancelled',
+				'customer_id'   => 1,
+				'total'         => 10,
+				'billing_email' => 'reader@tests.com',
+				'meta'          => $meta,
+				'items'         => [
+					new WC_Order_Item_Product(
+						[
+							'name'       => 'Membership: Monthly',
+							'product_id' => 818,
+							'total'      => 10,
+						]
+					),
+				],
+			]
+		);
+		return $subscriptions_database[ $id ];
+	}
+
+	/**
+	 * The status change has already saved the subscription when the email
+	 * goes out, so the sent marker has to be saved on its own. Without it,
+	 * a later status change sent the reader the email again.
+	 */
+	public function test_cancellation_email_marker_is_persisted() {
+		$this->enable_cancellation_email();
+		$subscription = $this->stage_cancelled_subscription( 9018 );
+
+		self::assertTrue( WooCommerce_Connection::send_customizable_cancellation_email( $subscription ) );
+		self::assertSame( 1, $subscription->save_meta_data_calls, 'The sent marker must be saved.' );
+
+		// A later status change loads the subscription with its marker.
+		reset_phpmailer_instance();
+		$reloaded = $this->stage_cancelled_subscription( 9018, $subscription->meta );
+		self::assertFalse( WooCommerce_Connection::send_customizable_cancellation_email( $reloaded ) );
+		self::assertFalse( tests_retrieve_phpmailer_instance()->get_sent(), 'The reader gets one email per cancellation.' );
+	}
+
+	/**
+	 * A reader who reactivates a pending cancellation and cancels again
+	 * hears about the new cancellation too.
+	 */
+	public function test_cancellation_email_sends_again_after_reactivation() {
+		$this->enable_cancellation_email();
+		$subscription = $this->stage_cancelled_subscription( 9022 );
+		WooCommerce_Connection::send_customizable_cancellation_email( $subscription );
+
+		do_action( 'woocommerce_subscription_status_pending-cancel_to_active', $subscription ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores -- WooCommerce Subscriptions' hook.
+		self::assertSame( 2, $subscription->save_meta_data_calls, 'The cleared marker must be saved.' );
+
+		reset_phpmailer_instance();
+		self::assertTrue( WooCommerce_Connection::send_customizable_cancellation_email( $subscription ) );
+		self::assertNotFalse( tests_retrieve_phpmailer_instance()->get_sent() );
+	}
+
+	/**
+	 * A subscription cancelled to erase the reader's personal data sends the
+	 * reader no cancellation email.
+	 */
+	public function test_no_cancellation_email_when_erasing_personal_data() {
+		$this->enable_cancellation_email();
+		$subscription = $this->stage_cancelled_subscription( 9019 );
+
+		do_action( 'woocommerce_privacy_before_remove_subscription_personal_data', $subscription );
+
+		self::assertFalse( WooCommerce_Connection::send_customizable_cancellation_email( $subscription ) );
+		self::assertFalse( tests_retrieve_phpmailer_instance()->get_sent() );
+	}
+
+	/**
+	 * WooCommerce Subscriptions 9.4's own reader email stands down for the
+	 * cancellation the Newspack email just covered.
+	 */
+	public function test_wcs_customer_cancelled_email_stands_down_after_newspack_send() {
+		$this->enable_cancellation_email();
+		$subscription = $this->stage_cancelled_subscription( 9020 );
+		WooCommerce_Connection::send_customizable_cancellation_email( $subscription );
+
+		self::assertFalse( WooCommerce_Connection::disable_duplicate_wcs_cancelled_subscription_email( true, $subscription ) );
+
+		// A later status change of the same subscription is WooCommerce's to email about.
+		WooCommerce_Connection::forget_cancellation_email_sent( $subscription );
+		self::assertTrue( WooCommerce_Connection::disable_duplicate_wcs_cancelled_subscription_email( true, $subscription ) );
+	}
+
+	/**
+	 * Without a Newspack send for this status change, WooCommerce's email is
+	 * the reader's only one: a failed send, or a pending cancellation that
+	 * ends early after Newspack's email already went out. The filter never
+	 * turns on an email someone else disabled.
+	 */
+	public function test_wcs_customer_cancelled_email_untouched_without_newspack_send() {
+		$subscription = $this->stage_cancelled_subscription( 9021, [ WooCommerce_Connection::CANCELLATION_EMAIL_SENT_META => true ] );
+
+		self::assertTrue( WooCommerce_Connection::disable_duplicate_wcs_cancelled_subscription_email( true, $subscription ) );
+		self::assertFalse( WooCommerce_Connection::disable_duplicate_wcs_cancelled_subscription_email( false, $subscription ) );
+		self::assertTrue( WooCommerce_Connection::disable_duplicate_wcs_cancelled_subscription_email( true, null ) );
+	}
+
+	/**
+	 * WooCommerce Subscriptions' email triggers at 10. The Newspack send has
+	 * to run before it, and the stand-down has to be cleared only after it.
+	 */
+	public function test_cancellation_email_hooks_around_wcs_email() {
+		self::assertSame(
+			5,
+			has_action( 'cancelled_subscription_notification', [ WooCommerce_Connection::class, 'send_customizable_cancellation_email' ] )
+		);
+		self::assertSame(
+			10,
+			has_filter( 'woocommerce_email_enabled_customer_cancelled_subscription', [ WooCommerce_Connection::class, 'disable_duplicate_wcs_cancelled_subscription_email' ] )
+		);
+		self::assertGreaterThan(
+			10,
+			has_action( 'cancelled_subscription_notification', [ WooCommerce_Connection::class, 'forget_cancellation_email_sent' ] ),
+			'The stand-down must last until WooCommerce Subscriptions\' email has read it.'
 		);
 	}
 }

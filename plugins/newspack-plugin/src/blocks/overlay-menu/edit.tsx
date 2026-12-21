@@ -7,14 +7,9 @@ import { InnerBlocks, useBlockProps } from '@wordpress/block-editor';
 /**
  * Internal dependencies
  */
+import { getLegacyTemplateProps } from '../legacy-template-props';
 import PanelPreviewToggle from './panel-preview-toggle';
 import { panelToggles, subscribeToPanel } from './preview-refs';
-
-const CHILD_LOCK = { move: true, remove: true };
-const BLOCKS_TEMPLATE = [
-	[ 'newspack/overlay-menu-trigger', { lock: CHILD_LOCK } ],
-	[ 'newspack/overlay-menu-panel', { lock: CHILD_LOCK } ],
-];
 
 type OverlayMenuAttributes = {
 	instanceId: string;
@@ -30,6 +25,7 @@ type OverlayMenuAttributes = {
  * @param props.attributes    Block attributes.
  * @param props.setAttributes Attribute setter.
  * @param props.clientId      Block client ID.
+ * @param props.name          Block name.
  *
  * @return The block editor UI.
  */
@@ -37,10 +33,12 @@ export default function OverlayMenuEdit( {
 	attributes,
 	setAttributes,
 	clientId,
+	name,
 }: {
 	attributes: OverlayMenuAttributes;
 	setAttributes: ( attributes: Partial< OverlayMenuAttributes > ) => void;
 	clientId: string;
+	name: string;
 } ) {
 	const { instanceId } = attributes;
 
@@ -71,7 +69,7 @@ export default function OverlayMenuEdit( {
 			<PanelPreviewToggle isOpen={ isPreviewOpen } onToggle={ togglePreview } />
 			<div { ...blockProps }>
 				<InnerBlocks
-					template={ BLOCKS_TEMPLATE }
+					{ ...getLegacyTemplateProps( name ) }
 					templateLock="all"
 					allowedBlocks={ [ 'newspack/overlay-menu-trigger', 'newspack/overlay-menu-panel' ] }
 				/>

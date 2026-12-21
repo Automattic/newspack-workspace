@@ -30,8 +30,7 @@ Each plugin/theme directory is standalone and can be zipped and installed on its
 
 | Plugin | Purpose |
 | --- | --- |
-| `newspack-plugin` | **Foundation.** Setup wizard, reader activation, donations, Data Events API, webhooks, content gating, and the configuration managers other plugins consume. |
-| `newspack-blocks` | Gutenberg blocks (Homepage Posts, Carousel, Author List…) |
+| `newspack-plugin` | **Foundation.** Setup wizard, reader activation, donations, Data Events API, webhooks, content gating, the configuration managers other plugins consume, and the Donate, Checkout Button, Author and Iframe blocks with modal checkout. |
 | `newspack-popups` | Campaigns/prompts; uses reader data from newspack-plugin for targeting |
 | `newspack-newsletters` | Newsletter authoring and ESP integrations (Mailchimp, ActiveCampaign…) |
 | `newspack-ads` | Google Ad Manager integration and ad placements |
@@ -40,8 +39,11 @@ Each plugin/theme directory is standalone and can be zipped and installed on its
 | `newspack-listings` | Directories and listings |
 | `newspack-sponsors` | Sponsored content and labelling |
 | `newspack-story-budget` | Newsroom editorial planning |
+| `newspack-content-blocks` | Content Loop and Carousel blocks; standalone, also used on WordPress.com |
 | `republication-tracker-tool` | Tracks republished content |
 | `super-cool-ad-inserter` | Programmatic ad insertion |
+
+**`newspack-blocks` was retired after 4.38.x.** Its blocks moved to `newspack-content-blocks` (Content Loop and Carousel) and `newspack-plugin` (everything else). Block names, hooks, REST routes and CSS classes keep the `newspack-blocks` prefix, because published content and custom code depend on them: do not rename them.
 
 **Not in this monorepo** (separate repos): `newspack-manager-admin` (hub UI on newspack.com) and `newspack-manager` (companion plugin on each managed site).
 
@@ -72,9 +74,9 @@ Most cross-plugin coupling runs through `newspack-plugin`. Before changing somet
 
 **Commits** — Conventional commits (`<type>(<scope>): <subject>`), enforced by commitlint. Subject on one line, max 72 chars, no body; `Co-Authored-By` trailers after a blank line. `feat` triggers a minor release and `fix` a patch release via semantic-release, so use those only for publisher-visible change; otherwise `chore`, `ci`, `docs`, `test`, `refactor`, `perf`, `build`, `style`, `revert`. Reference issue numbers in commits and PR descriptions.
 
-**Never modify** changelog files, which CI generates. Do not hand-edit translation files either: every release attempts to regenerate all units' `.pot` (and the derived `.po`/`.mo`/`.json` where they exist) via `.github/scripts/update-translations.sh`. A unit that fails to regenerate keeps its committed files and the release continues, so a template can still lag; the failed units are named in the Slack message that stable and alpha releases post, and in the workflow log on every channel. Only a stable release on `release` commits the result, and only for the units it released. The `i18n` workflow (`workflow_dispatch`) runs the same script on demand and opens a PR when anything changed. Do not run the per-package generators that predate it (`republication-tracker-tool`'s `grunt i18n`, `newspack-blocks`' `i18n` script); they produce different output, and `grunt i18n` will also rewrite text domains in any `vendor/` or test file carrying a gettext call.
+**Never modify** changelog files, which CI generates. Do not hand-edit translation files either: every release attempts to regenerate all units' `.pot` (and the derived `.po`/`.mo`/`.json` where they exist) via `.github/scripts/update-translations.sh`. A unit that fails to regenerate keeps its committed files and the release continues, so a template can still lag; the failed units are named in the Slack message that stable and alpha releases post, and in the workflow log on every channel. Only a stable release on `release` commits the result, and only for the units it released. The `i18n` workflow (`workflow_dispatch`) runs the same script on demand and opens a PR when anything changed. Do not run the per-package generator that predates it (`republication-tracker-tool`'s `grunt i18n`); it produces different output, and will also rewrite text domains in any `vendor/` or test file carrying a gettext call.
 
-**Lint and auto-fix PHP from the workspace root: `composer phpcs -- <path>` and `composer phpcbf -- <path>`.** This is the one exception to "everything goes through `n`", and it is what per-package CI runs. Do not use a package's own `lint:php` / `fix:php`: most are a bare `./vendor/bin/phpcs` or `phpcbf` with no path argument, and PHPCS walks *up* for its config, so they resolve the root `phpcs.xml`, whose `<file>` list is the whole monorepo. For `phpcs` that means a slow, noisy scan of everything; for **`phpcbf` it means rewriting files across the whole monorepo**. Behavior varies per package (two ship a local ruleset that stays inside the package but differs from the one CI uses; `newspack-network` passes `.` and behaves correctly; two plugins have no such script at all), which is why the root command is the only one worth remembering.
+**Lint and auto-fix PHP from the workspace root: `composer phpcs -- <path>` and `composer phpcbf -- <path>`.** This is the one exception to "everything goes through `n`", and it is what per-package CI runs. Do not use a package's own `lint:php` / `fix:php`: most are a bare `./vendor/bin/phpcs` or `phpcbf` with no path argument, and PHPCS walks *up* for its config, so they resolve the root `phpcs.xml`, whose `<file>` list is the whole monorepo. For `phpcs` that means a slow, noisy scan of everything; for **`phpcbf` it means rewriting files across the whole monorepo**. Behavior varies per package (`newspack-multibranded-site` ships a local ruleset that stays inside the package but differs from the one CI uses; `newspack-network` passes `.` and behaves correctly; two plugins have no such script at all), which is why the root command is the only one worth remembering.
 
 The pre-commit hook and CI always use the root ruleset, whatever a package's local config says.
 
@@ -104,10 +106,10 @@ n build [name]                # Build current project, or a named one ('newspack
 n ci-build [all]              # npm ci + build
 n watch [name]                # Rebuild on change
 
-n test-php [--group X | --filter Y | --list-groups]
-n test-js
+n test-php [project] [--group X | --filter Y | --list-groups]
+n test-js [project]
 
-n composer <args>             # Composer for the CURRENT project (see below)
+n composer [project] <args>   # Composer for the current or named project
 n wp <command>                # WP-CLI (--allow-root added automatically)
 n sh [env]                    # Shell into a container
 
@@ -116,7 +118,7 @@ n sites-add|sites-list|sites-drop <name>   # Extra sites at <name>.test, sharing
 
 Run any command with `--help` for its full options.
 
-**Of the build/test family, only `build`, `ci-build`, `watch` and `test-js` take a project name.** `test-php` and `composer` resolve the project from your cwd, so `cd` into it first. Passing a name does not error usefully: `n composer <project> install` makes the name a bogus composer subcommand, and `n test-php <project>` forwards it to PHPUnit as a positional path (`Cannot open file "..."`). (`bin/composer.sh`'s own usage example is stale on this point.) `n npm` resolves from cwd the same way. Other commands such as `env` and `worktree` do take names.
+**The build/test family takes an optional project name** (`newspack-` optional); without one, a command resolves the project from your cwd. For `test-php`, `composer` and `npm` the name must come first and match a project exactly. Anything else is forwarded to the tool, so `n test-php tests/test-foo.php` hands PHPUnit a path.
 
 **First-time setup**
 
@@ -139,6 +141,10 @@ docker exec newspack_dev sh -c "wp eval 'echo get_option(\"blogname\");' --allow
 The main container is `newspack_dev`; an isolated env is `newspack_env_<name>`, dashes replaced by underscores.
 
 **`n test-php`** uses its own database (`wp_tests`, or `wp_tests_<env>` in an isolated env), separate from the site DB. All containers share one MariaDB server, so the per-env name is what stops concurrent test runs truncating each other's tables.
+
+**`n test-php` and `n test-js` refuse to run from a git worktree when the container would read the project under test from a different checkout**, because the result would read as the branch's. The container reads your worktree's copy when an isolated env mounts that project from it, and when the worktree is itself the project's directory under `repos/`. `n` picks an env from your directory, and only for directories under `worktrees/` or `worktrees-repos/`, so run from inside the project's directory, and use the main checkout's `n`, not a worktree's copy. See `n env create --help` for mounting a worktree. `NEWSPACK_TEST_ROOT_OK=1` runs anyway; the summary's `code:` line then names the checkout that ran. `n composer` and `n npm` warn in the same situation instead of refusing, since acting on the main checkout's copy can be what you meant.
+
+**Under a coding agent** (`CLAUDECODE`, `AI_AGENT` or `CODEX_SANDBOX` set), both print a short summary instead of the runner's output (`n test-js` on a `repos/` project keeps its full output): the branch and commit under test, a PASS, FAIL, NO TESTS RAN or NO REPORT verdict, and each failure's message and location. An `n test-php` run that tested nothing exits 1, so a mistyped filter cannot pass a chained command. Full output goes to `logs/test-php/` or `logs/test-js/` in the main checkout. PHPUnit's `--list-*`, `--help` and `--version` modes, and a run with its own `--log-junit`, always print in full. `NEWSPACK_TEST_OUTPUT=full` restores the normal output, and `=compact` forces the summary.
 
 **`n watch`** from inside a project runs that project's incremental webpack watcher — sub-second rebuilds, and the right choice when iterating on one thing. From the root with no argument it starts a global dispatcher that spawns a watcher lazily the first time you touch a unit, so only units you actually edit get one.
 
@@ -164,6 +170,7 @@ n env down|destroy <name>
 n env list [--porcelain]
 n env which [name] [--porcelain]   # Env serving the current worktree
 n env cleanup                 # Interactive bulk cleanup
+n env cleanup --stale[=DAYS] [--yes]   # Only stopped envs: worktrees gone, PR merged, or unused; deletes only merged branches
 ```
 
 - Reachable at `https://<name>.test` (mkcert HTTPS). One proxy container (`newspack_proxy`) listens on ports 80 and 443 for every site and routes by hostname, passing TLS through to the env, so any number of envs run next to the main site. An env needs only an `/etc/hosts` entry pointing at `127.0.0.1`; `./bin/setup-networking.sh` lets `n` add it without a password prompt.

@@ -203,29 +203,9 @@ class Test_Content_Restriction_Control extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs in a separate process so that other content-gate test classes
-	 * defining NEWSPACK_CONTENT_GATES=true in their setUp (a constant, so it
-	 * can never become undefined again once defined) can't leak into this
-	 * test and make it see the feature as already enabled.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
-	 */
-	public function test_meta_not_registered_when_feature_disabled() {
-		// NEWSPACK_CONTENT_GATES is undefined in the default test env.
-		Content_Restriction_Control::register_meta();
-		$this->assertFalse(
-			registered_meta_key_exists( 'post', Content_Restriction_Control::IS_EXEMPT_META_KEY, 'post' )
-		);
-	}
-
-	/**
-	 * Enable the feature and (re)register meta + strip filters for a test.
+	 * (Re)register meta + strip filters for a test.
 	 */
 	private function enable_gates_and_register() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		Content_Restriction_Control::register_meta();
 		rest_get_server(); // Ensure REST server + core routes are initialized.
 	}
@@ -278,6 +258,52 @@ class Test_Content_Restriction_Control extends WP_UnitTestCase {
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertTrue(
 			(bool) get_post_meta( $post_id, Content_Restriction_Control::IS_EXEMPT_META_KEY, true )
+		);
+	}
+
+	/**
+	 * With the block editor's Custom Fields panel on, every save is followed by
+	 * a post of the panel's form, carrying each field's value from page load.
+	 * That stale value must not undo the exemption the toggle just saved.
+	 */
+	public function test_custom_fields_form_cannot_undo_the_exemption() {
+		$this->enable_gates_and_register();
+		require_once ABSPATH . 'wp-admin/includes/post.php';
+		$editor  = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$post_id = self::factory()->post->create( [ 'post_type' => 'post' ] );
+		wp_set_current_user( $editor );
+
+		// An earlier save left an empty exemption row, which the panel lists on load.
+		$meta_id = add_post_meta( $post_id, Content_Restriction_Control::IS_EXEMPT_META_KEY, '' );
+
+		// The toggle saves the exemption over REST.
+		$request = new WP_REST_Request( 'POST', '/wp/v2/posts/' . $post_id );
+		$request->set_body_params(
+			[ 'meta' => [ Content_Restriction_Control::IS_EXEMPT_META_KEY => true ] ]
+		);
+		$this->assertSame( 200, rest_do_request( $request )->get_status() );
+		$this->assertTrue(
+			(bool) get_post_meta( $post_id, Content_Restriction_Control::IS_EXEMPT_META_KEY, true ),
+			'The REST save should record the exemption.'
+		);
+
+		// Then the editor posts the panel's form with the row's page-load value.
+		edit_post(
+			[
+				'post_ID'   => $post_id,
+				'post_type' => 'post',
+				'meta'      => [
+					$meta_id => [
+						'key'   => Content_Restriction_Control::IS_EXEMPT_META_KEY,
+						'value' => '',
+					],
+				],
+			]
+		);
+
+		$this->assertTrue(
+			(bool) get_post_meta( $post_id, Content_Restriction_Control::IS_EXEMPT_META_KEY, true ),
+			'The Custom Fields form should not overwrite the exemption the toggle saved.'
 		);
 	}
 

@@ -131,8 +131,9 @@ class Theme_Json_Builder {
 			],
 		];
 
-		// Only emit padding when the theme defines it. Classic themes
-		// (newspack-theme) define no button padding in theme.json.
+		// Core's theme.json defines all four sides of button padding, and the resolver
+		// flattens the calc() they are written in, so the merged data normally supplies a
+		// value here. The guard is defensive: an empty result emits no spacing key.
 		$padding = self::resolve_button_padding();
 		if ( ! empty( $padding ) ) {
 			$styles['elements']['button']['spacing'] = [
@@ -231,6 +232,7 @@ class Theme_Json_Builder {
 	 *   SPACING_SIZES when the theme size is fluid (clamp) or non-convertible.
 	 * - var(--wp--custom--*): traverses settings.custom by -- delimiters.
 	 * - rem/em: converts to px (× 16).
+	 * - calc(<n>em + <m>px): flattened to px (core's button padding shape).
 	 * - px: passes through unchanged.
 	 * - Anything else (%, vw, unresolvable var): returns null.
 	 *
@@ -294,6 +296,21 @@ class Theme_Json_Builder {
 				// Unknown var type — cannot resolve.
 				return null;
 			}
+		}
+
+		// Flatten `calc( <n>em + <m>px )`. Core's theme.json writes button padding in
+		// this shape, and clients without calc() support drop the whole declaration,
+		// leaving a padded element rendered flush. Resolving it here keeps the value on
+		// the theme-styles path, so a theme that defines its own padding still wins.
+		//
+		// The 16 is the package's base email font size (Engine/theme.json sets
+		// styles.typography.fontSize to 16px), which is what an em on a button with no
+		// authored font size resolves against. A theme that sets
+		// elements.button.typography.fontSize and leaves core's padding alone would
+		// resolve against that size in a browser, and this bakes 16.
+		if ( preg_match( '/^calc\(\s*(\d*\.?\d+)r?em\s*\+\s*(\d*\.?\d+)px\s*\)$/i', $value, $calc ) ) {
+			$px = round( (float) $calc[1] * 16 + (float) $calc[2], 4 );
+			return rtrim( rtrim( sprintf( '%.4f', $px ), '0' ), '.' ) . 'px';
 		}
 
 		// Convert rem/em to px (assume 1rem = 16px, standard for email clients).

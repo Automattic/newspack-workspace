@@ -81,6 +81,7 @@ function renderPage( authFormMarkup ) {
 		${ authFormMarkup }
 		<div id="${ VERIFICATION_MODAL_ID }" class="newspack-ui__modal-container" data-state="closed">
 			<p>We'll send a verification code to <strong class="email-address"></strong>.</p>
+			<p data-new-account-note hidden>This is a new account.</p>
 			<p data-error-target role="status" hidden></p>
 			<button type="button" data-send-otp>Send code</button>
 		</div>
@@ -150,6 +151,47 @@ describe( 'auth form with post-registration verification', () => {
 		delete window.newspackReaderActivation;
 	} );
 
+	// The newsletters modal can open next, and the page takes up to a second to notice the session.
+	it.each( [
+		[ 'registers', REGISTERED ],
+		[ 'registers with an email that is already verified', { ...REGISTERED, verified: true } ],
+		[ 'enters an emailed code', { email: REGISTERED.email, authenticated: true } ],
+	] )( 'refreshes the newsletters modal when the reader %s', ( _, response ) => {
+		const { form } = renderAuthModal();
+		window.newspackReaderActivation.refreshNewslettersSignupModal = jest.fn();
+		window.newspack_reader_activation_labels.register = {};
+
+		form.endLoginFlow( 'Done', 200, response );
+
+		expect( window.newspackReaderActivation.refreshNewslettersSignupModal ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	// The newsletters come next, so a success step in between only makes the reader select Continue twice.
+	it.each( [
+		[ 'opens the newsletters instead of the success step', true, 'open', 'none' ],
+		[ 'shows the success step when the page has no newsletters modal', false, undefined, '' ],
+	] )( '%s', ( _, hasNewsletters, newslettersState, authDisplay ) => {
+		const { form } = renderAuthModal();
+		window.newspack_reader_activation_labels.register = { success_title: 'Account created' };
+		if ( hasNewsletters ) {
+			document.body.insertAdjacentHTML(
+				'beforeend',
+				'<div class="newspack-newsletters-signup-modal"><div class="newspack-newsletters-signup"><form></form></div></div>'
+			);
+		}
+		const onSuccess = jest.fn();
+		openAuthModal( { onSuccess } );
+
+		form.endLoginFlow( 'Registered', 200, { ...REGISTERED, verified: true } );
+		// The form resolves the flow by itself one second after a reader signs in.
+		jest.advanceTimersByTime( 1000 );
+
+		expect( document.querySelector( '.newspack-newsletters-signup-modal' )?.dataset.state ).toBe( newslettersState );
+		expect( document.querySelector( '.newspack-reader-auth-modal' ).style.display ).toBe( authDisplay );
+		expect( form.querySelector( '.success-title' ).textContent ).toBe( hasNewsletters ? '' : 'Account created' );
+		expect( onSuccess ).not.toHaveBeenCalled();
+	} );
+
 	it( 'waits for the verification step before reporting success', () => {
 		const { form, verificationModal } = renderAuthModal();
 		const onSuccess = jest.fn();
@@ -162,6 +204,15 @@ describe( 'auth form with post-registration verification', () => {
 		jest.advanceTimersByTime( 1000 );
 
 		expect( onSuccess ).not.toHaveBeenCalled();
+	} );
+
+	it( 'tells the reader on the verification step that their email made a new account', () => {
+		const { form, verificationModal } = renderAuthModal();
+		openAuthModalWithCallback( jest.fn() );
+
+		form.endLoginFlow( 'Registered', 200, REGISTERED );
+
+		expect( verificationModal.querySelector( '[data-new-account-note]' ).hidden ).toBe( false );
 	} );
 
 	it( 'reports success once, as a registration, when the reader dismisses the verification step', () => {
@@ -439,6 +490,50 @@ describe( 'auth form steps', () => {
 		expect( container.querySelector( '[data-action="otp"] [data-back-target]' ).hidden ).toBe( false );
 	} );
 
+	describe( 'for a reader who is already signed in', () => {
+		const signInAndWait = config => {
+			jest.useFakeTimers();
+			container.config = config;
+			container.setFormAction( 'otp' );
+			window.newspackReaderActivation.setAuthenticated( true );
+			jest.advanceTimersByTime( 1100 );
+			jest.useRealTimers();
+			return container.querySelector( 'input[name="action"]' ).value;
+		};
+
+		it( 'keeps the code step of a modal opened to verify them', () => {
+			expect( signInAndWait( { skipAuthenticatedCheck: true, verifyingAccount: true } ) ).toBe( 'otp' );
+		} );
+
+		it( 'still finishes the flow for openers that only skip the signed-in check, as the content gate does', () => {
+			expect( signInAndWait( { skipAuthenticatedCheck: true } ) ).toBe( 'success' );
+		} );
+
+		it( 'still finishes the flow for a reader who signs in elsewhere while the modal is open', () => {
+			expect( signInAndWait( {} ) ).toBe( 'success' );
+		} );
+	} );
+
+	describe( 'success step labels', () => {
+		const finish = config => {
+			container.config = config;
+			container.querySelector( 'form' ).endLoginFlow( 'Signed in', 200, { email: 'a@example.test', authenticated: 1 } );
+			return container.querySelector( '.success-title' ).innerHTML;
+		};
+
+		it( 'uses the labels the opener passes', () => {
+			const labels = { signin: { title: 'Verify', success_title: 'Your email address is verified.' } };
+
+			expect( finish( { labels } ) ).toBe( 'Your email address is verified.' );
+		} );
+
+		it( 'uses the sign-in labels when the opener passes none', () => {
+			window.newspack_reader_activation_labels.signin.success_title = 'Success! You’re signed in.';
+
+			expect( finish( {} ) ).toBe( 'Success! You’re signed in.' );
+		} );
+	} );
+
 	it( 'clears a rejected code when the step changes', () => {
 		const code = container.querySelector( 'input[name="otp_code"]' );
 		const submit = container.querySelector( '[type="submit"]' );
@@ -451,5 +546,53 @@ describe( 'auth form steps', () => {
 
 		expect( submit.disabled ).toBe( false );
 		expect( code.hasAttribute( 'aria-invalid' ) ).toBe( false );
+	} );
+
+	describe( 'on the page My Account sends a signed-out reader to', () => {
+		const signInPage = '/?redirect=' + encodeURIComponent( 'http://localhost/my-account/group/83/' );
+
+		beforeEach( () => window.history.replaceState( null, '', signInPage + '#signin_modal' ) );
+		afterEach( () => window.history.replaceState( null, '', '/' ) );
+
+		it( 'returns the reader there, without the fragment that opens the modal, when a code is emailed', async () => {
+			await requestCode( 'a@example.test' );
+
+			expect( global.fetch.mock.calls[ 0 ][ 1 ].body.get( 'redirect_url' ) ).toBe( 'http://localhost' + signInPage );
+		} );
+
+		it( 'returns the reader there, without the fragment that opens the modal, when the form is submitted', () => {
+			container.querySelector( 'input[name="npe"]' ).value = 'a@example.test';
+			container.querySelector( 'input[name="password"]' ).value = 'secret';
+			container.setFormAction( 'pwd' );
+			const form = container.querySelector( 'form' );
+			[ 'npe', 'password', 'action' ].forEach( name =>
+				Object.defineProperty( form, name, { value: form.querySelector( `[name="${ name }"]` ), configurable: true } )
+			);
+
+			form.dispatchEvent( new Event( 'submit', { cancelable: true } ) );
+
+			expect( global.fetch.mock.calls[ 0 ][ 1 ].body.get( 'redirect_url' ) ).toBe( 'http://localhost' + signInPage );
+		} );
+	} );
+} );
+
+describe( 'auth form on the sign-in page', () => {
+	afterEach( () => {
+		delete window.newspackReaderActivation;
+	} );
+
+	it( 'hands the page form over from the browser once the script starts', () => {
+		window.newspack_ras_config = {};
+		window.newspack_reader_activation_labels = { signin: { title: 'Sign in' } };
+		renderPage(
+			AUTH_FORM.replace( 'class="newspack-reader-auth"', 'class="newspack-reader-auth newspack-reader-auth--no-js"' ).replace(
+				'<input type="email" name="npe" />',
+				'<input type="email" name="npe" /><input type="hidden" name="newspack_no_js" value="1" />'
+			)
+		);
+
+		const container = document.querySelector( '.newspack-reader-auth' );
+		expect( container.classList.contains( 'newspack-reader-auth--no-js' ) ).toBe( false );
+		expect( container.querySelector( 'input[name="newspack_no_js"]' ) ).toBeNull();
 	} );
 } );

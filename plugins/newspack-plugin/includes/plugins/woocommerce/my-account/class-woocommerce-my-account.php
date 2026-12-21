@@ -154,17 +154,15 @@ class WooCommerce_My_Account {
 	}
 
 	/**
-	 * Handle messages in 'message' query param.
+	 * Show the flash notice the request points at.
 	 */
 	public static function handle_messages() {
 		if ( ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
 			return;
 		}
-		$message    = filter_input( INPUT_GET, 'message', FILTER_SANITIZE_FULL_SPECIAL_CHARS ) ?? false;
-		$is_success = filter_input( INPUT_GET, 'is_success', FILTER_VALIDATE_BOOLEAN ) ?? false;
-		$is_error   = filter_input( INPUT_GET, 'is_error', FILTER_VALIDATE_BOOLEAN ) ?? false;
-		if ( $message ) {
-			\wc_add_notice( $message, $is_success ? 'success' : ( $is_error ? 'error' : 'notice' ) );
+		$notice = My_Account_Flash_Notice::get_current();
+		if ( $notice ) {
+			\wc_add_notice( \esc_html( $notice['message'] ), $notice['type'] );
 		}
 	}
 
@@ -339,7 +337,7 @@ class WooCommerce_My_Account {
 				[
 					'labels'                               => [
 						'cancel_subscription_message' => __( 'Are you sure you want to cancel this subscription?', 'newspack-plugin' ),
-						'generic_error'               => __( 'Something went wrong. Please try again.', 'newspack-plugin' ),
+						'generic_error'               => __( 'We couldn\'t add your payment method. Try again.', 'newspack-plugin' ),
 					],
 					'rest_url'                             => get_rest_url(),
 					'should_rate_limit'                    => WooCommerce_Connection::rate_limiting_enabled(),
@@ -425,8 +423,15 @@ class WooCommerce_My_Account {
 				return $items;
 			}
 
-			$default_disabled_items = array_merge( $default_disabled_items, [ 'dashboard', 'members-area' ] );
-			$customer_id            = \get_current_user_id();
+			$default_disabled_items[] = 'members-area';
+			if ( My_Account_Overview::is_enabled() ) {
+				if ( isset( $items['dashboard'] ) ) {
+					$items['dashboard'] = __( 'Overview', 'newspack-plugin' );
+				}
+			} else {
+				$default_disabled_items[] = 'dashboard';
+			}
+			$customer_id = \get_current_user_id();
 			if ( class_exists( 'WC_Customer' ) ) {
 				$ignored_fields   = [ 'first_name', 'last_name', 'email' ];
 				$customer         = new \WC_Customer( $customer_id );
@@ -497,23 +502,20 @@ class WooCommerce_My_Account {
 		$is_error = false;
 		if ( \wp_verify_nonce( $nonce, self::RESET_PASSWORD_URL_PARAM ) ) {
 			$result  = \retrieve_password( \wp_get_current_user()->user_email );
-			$message = __( 'Please check your email inbox for instructions on how to set a new password.', 'newspack-plugin' );
+			$message = __( 'Check your email for a link to set a new password.', 'newspack-plugin' );
 			if ( \is_wp_error( $result ) ) {
 				Logger::error( 'Error resetting password: ' . $result->get_error_message() );
 				$message  = $result->get_error_message();
 				$is_error = true;
 			}
 		} else {
-			$message  = __( 'Something went wrong.', 'newspack-plugin' );
+			$message  = __( 'This link has expired. Try again.', 'newspack-plugin' );
 			$is_error = true;
 		}
 
 		\wp_safe_redirect(
 			\add_query_arg(
-				[
-					'message'  => \wp_strip_all_tags( \wp_unslash( $message ) ),
-					'is_error' => $is_error,
-				],
+				My_Account_Flash_Notice::query_args( $message, $is_error ? 'error' : 'notice' ),
 				\remove_query_arg( self::RESET_PASSWORD_URL_PARAM )
 			)
 		);
@@ -673,22 +675,19 @@ class WooCommerce_My_Account {
 			$is_error = false;
 			if ( \wp_verify_nonce( $nonce, self::SEND_MAGIC_LINK_PARAM ) ) {
 				$result  = Reader_Activation::send_verification_email( \wp_get_current_user() );
-				$message = __( 'Please check your email inbox for a link to verify your account.', 'newspack-plugin' );
+				$message = __( 'Check your email for a link to verify your account.', 'newspack-plugin' );
 				if ( \is_wp_error( $result ) ) {
 					Logger::error( 'Error sending verification email: ' . $result->get_error_message() );
 					$message  = $result->get_error_message();
 					$is_error = true;
 				}
 			} else {
-				$message  = __( 'Something went wrong.', 'newspack-plugin' );
+				$message  = __( 'This page has expired. Try again.', 'newspack-plugin' );
 				$is_error = true;
 			}
 			wp_safe_redirect(
 				\add_query_arg(
-					[
-						'message'  => \wp_strip_all_tags( \wp_unslash( $message ) ),
-						'is_error' => $is_error,
-					],
+					My_Account_Flash_Notice::query_args( $message, $is_error ? 'error' : 'notice' ),
 					\remove_query_arg( self::SEND_MAGIC_LINK_PARAM )
 				)
 			);
@@ -747,7 +746,8 @@ class WooCommerce_My_Account {
 	}
 
 	/**
-	 * Redirect to "Account settings" if accessing "My Account" directly.
+	 * Redirect to "Account settings" if accessing "My Account" directly, unless the
+	 * reader opens My Account on the Overview.
 	 * Do not redirect if the request is a resubscribe or renewal request, as
 	 * these requests do their own redirect to the cart/checkout page.
 	 * Do not redirect if this request is a membership cancellation.
@@ -768,14 +768,20 @@ class WooCommerce_My_Account {
 			! $is_renewal_request &&
 			! $is_cancel_membership_request &&
 			! $is_checkout_request &&
-			! self::is_myaccount_url()
+			! self::is_myaccount_url() &&
+			! Sign_In_Page::is_verify_request()
 		) {
 			global $wp;
 			$current_url               = \home_url( $wp->request );
 			$my_account_page_permalink = \wc_get_page_permalink( 'myaccount' );
 			$logout_url                = \wc_get_account_endpoint_url( 'customer-logout' );
-			if ( \trailingslashit( $current_url ) === \trailingslashit( $my_account_page_permalink ) ) {
-				\wp_safe_redirect( \wc_get_account_endpoint_url( 'edit-account' ) );
+			if ( \trailingslashit( $current_url ) === \trailingslashit( $my_account_page_permalink ) && ! My_Account_Overview::is_shown_to_current_reader() ) {
+				$account_details_url = \wc_get_account_endpoint_url( 'edit-account' );
+				// Keep `verify` on the redirect, or the sign-in page would ask the reader to verify again.
+				if ( Sign_In_Page::is_active() && ! empty( $_GET['verify'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+					$account_details_url = \add_query_arg( 'verify', \sanitize_key( \wp_unslash( $_GET['verify'] ) ), $account_details_url ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				}
+				\wp_safe_redirect( $account_details_url );
 				exit;
 			}
 		}
@@ -988,10 +994,10 @@ class WooCommerce_My_Account {
 	 * @param array                                               $handler  Route handler used for the request.
 	 * @param \WP_REST_Request                                    $request  Request used to generate the response.
 	 *
-	 * @return \WP_REST_Response|\WP_HTTP_Response|\WP_Error|mixed The response, or an error if the email would change.
+	 * @return \WP_REST_Response|\WP_HTTP_Response|\WP_Error|mixed The response, or an error if the email or password would change.
 	 */
 	public static function rest_prevent_email_update( $response, $handler, $request ) {
-		if ( \is_wp_error( $response ) || ! isset( $request['email'] ) ) {
+		if ( \is_wp_error( $response ) || ( ! isset( $request['email'] ) && ! isset( $request['password'] ) ) ) {
 			return $response;
 		}
 		$callback = $handler['callback'] ?? null;
@@ -1010,13 +1016,22 @@ class WooCommerce_My_Account {
 		if ( \current_user_can( 'edit_others_posts' ) ) {
 			return $response;
 		}
+		// A signed-in session alone must not set a new password: My Account asks for the
+		// current one, or for the reader's own emailed reset link.
+		if ( isset( $request['password'] ) ) {
+			return new \WP_Error(
+				'newspack_rest_password_update_not_allowed',
+				__( 'Your password can\'t be changed here.', 'newspack-plugin' ),
+				[ 'status' => 403 ]
+			);
+		}
 		$user = \get_userdata( $user_id );
 		if ( ! $user || $user->user_email === $request['email'] ) {
 			return $response;
 		}
 		return new \WP_Error(
 			'newspack_rest_email_update_not_allowed',
-			__( 'Your email address cannot be changed here.', 'newspack-plugin' ),
+			__( 'Your email address can\'t be changed here.', 'newspack-plugin' ),
 			[ 'status' => 403 ]
 		);
 	}
@@ -1081,7 +1096,7 @@ class WooCommerce_My_Account {
 		if ( $memberships_without_subs ) {
 			echo '<div class="woocommerce-memberships-without-subs">';
 			echo '<h2>' . esc_html__( 'Active memberships', 'newspack-plugin' ) . '</h2>';
-			echo '<p>' . esc_html__( 'These memberships are active, but don\'t have an associated subscription. They will need to be manually renewed when they expire.', 'newspack-plugin' ) . '</p>';
+			echo '<p>' . esc_html__( 'These memberships aren\'t part of a subscription, so they don\'t renew automatically.', 'newspack-plugin' ) . '</p>';
 			wc_get_template(
 				'myaccount/my-memberships.php',
 				array(
@@ -1362,7 +1377,7 @@ class WooCommerce_My_Account {
 	 *
 	 * @param int $user_id User ID.
 	 */
-	private static function clear_pending_email_change( $user_id ) {
+	public static function clear_pending_email_change( $user_id ) {
 		\delete_user_meta( $user_id, self::PENDING_EMAIL_CHANGE_META );
 		\delete_user_meta( $user_id, self::PENDING_EMAIL_CHANGE_TOKENS_META );
 	}
@@ -1413,15 +1428,15 @@ class WooCommerce_My_Account {
 	public static function verify_email_change( $user_id, $secret ) {
 		$tokens = self::get_email_change_tokens( $user_id );
 		if ( empty( $tokens['verify'] ) || ! hash_equals( $tokens['verify'], (string) $secret ) ) {
-			return new \WP_Error( 'newspack_email_change_unavailable', __( 'This email change request has been cancelled or expired.', 'newspack-plugin' ) );
+			return new \WP_Error( 'newspack_email_change_unavailable', __( 'This email change request was canceled or has expired.', 'newspack-plugin' ) );
 		}
 		$user = \get_userdata( $user_id );
 		if ( ! $user ) {
-			return new \WP_Error( 'newspack_email_change_unavailable', __( 'This email change request has been cancelled or expired.', 'newspack-plugin' ) );
+			return new \WP_Error( 'newspack_email_change_unavailable', __( 'This email change request was canceled or has expired.', 'newspack-plugin' ) );
 		}
 		// Single use: the request is spent whether or not the update succeeds.
 		if ( ! self::claim_pending_email_change( $user_id ) ) {
-			return new \WP_Error( 'newspack_email_change_unavailable', __( 'This email change request has been cancelled or expired.', 'newspack-plugin' ) );
+			return new \WP_Error( 'newspack_email_change_unavailable', __( 'This email change request was canceled or has expired.', 'newspack-plugin' ) );
 		}
 		$new_email = $tokens['email'];
 		$old_email = $user->user_email;
@@ -1459,10 +1474,10 @@ class WooCommerce_My_Account {
 	public static function cancel_email_change( $user_id, $secret ) {
 		$tokens = self::get_email_change_tokens( $user_id );
 		if ( empty( $tokens['cancel'] ) || ! hash_equals( $tokens['cancel'], (string) $secret ) ) {
-			return new \WP_Error( 'newspack_email_change_unavailable', __( 'This email change request has been cancelled or expired.', 'newspack-plugin' ) );
+			return new \WP_Error( 'newspack_email_change_unavailable', __( 'This email change request was canceled or has expired.', 'newspack-plugin' ) );
 		}
 		if ( ! self::claim_pending_email_change( $user_id ) ) {
-			return new \WP_Error( 'newspack_email_change_unavailable', __( 'This email change request has been cancelled or expired.', 'newspack-plugin' ) );
+			return new \WP_Error( 'newspack_email_change_unavailable', __( 'This email change request was canceled or has expired.', 'newspack-plugin' ) );
 		}
 		return true;
 	}
@@ -1536,7 +1551,7 @@ class WooCommerce_My_Account {
 			if ( self::is_current_email_change_request( $user_id, $tokens ) ) {
 				self::clear_pending_email_change( $user_id );
 			}
-			return new \WP_Error( 'newspack_email_change_not_sent', __( 'Something went wrong. Please contact the site administrator.', 'newspack-plugin' ) );
+			return new \WP_Error( 'newspack_email_change_not_sent', __( 'We couldn\'t send the verification email. Try again, or contact us if this keeps happening.', 'newspack-plugin' ) );
 		}
 		if ( ! self::is_current_email_change_request( $user_id, $tokens ) ) {
 			return true;
@@ -1583,7 +1598,7 @@ class WooCommerce_My_Account {
 			\wc_add_notice(
 				sprintf(
 					// Translators: %s is the email address the verification email was sent to..
-					__( 'A verification email has been sent to %s. Please verify to complete the change.', 'newspack-plugin' ),
+					__( 'We sent a link to %s. Open it to confirm your new email address.', 'newspack-plugin' ),
 					$new_email
 				)
 			);
@@ -1625,13 +1640,10 @@ class WooCommerce_My_Account {
 		}
 		$result   = self::verify_email_change( \get_current_user_id(), $secret );
 		$is_error = \is_wp_error( $result );
-		$message  = $is_error ? $result->get_error_message() : __( 'Your email address has been successfully updated.', 'newspack-plugin' );
+		$message  = $is_error ? $result->get_error_message() : __( 'Email address updated.', 'newspack-plugin' );
 		\wp_safe_redirect(
 			\add_query_arg(
-				[
-					'message'  => \wp_strip_all_tags( \wp_unslash( $message ) ),
-					'is_error' => $is_error,
-				],
+				My_Account_Flash_Notice::query_args( $message, $is_error ? 'error' : 'notice' ),
 				\wc_get_endpoint_url(
 					'edit-account',
 					'',
@@ -1655,13 +1667,10 @@ class WooCommerce_My_Account {
 		}
 		$result   = self::cancel_email_change( \get_current_user_id(), $secret );
 		$is_error = \is_wp_error( $result );
-		$message  = $is_error ? $result->get_error_message() : __( 'Your email address change request has been cancelled.', 'newspack-plugin' );
+		$message  = $is_error ? $result->get_error_message() : __( 'Email address change canceled.', 'newspack-plugin' );
 		\wp_safe_redirect(
 			\add_query_arg(
-				[
-					'message'  => \wp_strip_all_tags( \wp_unslash( $message ) ),
-					'is_error' => $is_error,
-				],
+				My_Account_Flash_Notice::query_args( $message, $is_error ? 'error' : 'notice' ),
 				\wc_get_endpoint_url(
 					'edit-account',
 					'',
@@ -1699,16 +1708,23 @@ class WooCommerce_My_Account {
 	 * @param int    $user_id User ID.
 	 * @param string $new_email New email address.
 	 * @param string $old_email Old email address.
+	 *
+	 * @return true|\WP_Error True when every ESP was updated or there is none to update. A
+	 *                        failure carries the data Contact_Sync::sync() describes.
 	 */
 	public static function sync_email_change_with_esp( $user_id, $new_email, $old_email ) {
 		if ( ! Contact_Sync::has_one_syncable_integration() ) {
-			return;
+			return true;
 		}
 		$contact = Contact_Sync::get_contact_data( $user_id );
-		if ( ! $contact || is_wp_error( $contact ) ) {
-			return;
+		if ( is_wp_error( $contact ) ) {
+			return $contact;
 		}
-		Contact_Sync::sync( $contact, 'Email_Change', array_merge( $contact, [ 'email' => $old_email ] ) );
+		// A site can filter the contact away to leave a reader out of the sync.
+		if ( ! $contact ) {
+			return true;
+		}
+		return Contact_Sync::sync( $contact, 'Email_Change', array_merge( $contact, [ 'email' => $old_email ] ) );
 	}
 
 	/**

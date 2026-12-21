@@ -5,7 +5,7 @@
 /**
  * WordPress dependencies.
  */
-import { __ } from '@wordpress/i18n';
+import { __, _x } from '@wordpress/i18n';
 
 /**
  * Internal dependencies.
@@ -18,7 +18,7 @@ export const STATUS_LABELS: Record< string, string > = {
 	active: __( 'Active', 'newspack-plugin' ),
 	pending: __( 'Pending', 'newspack-plugin' ),
 	'on-hold': __( 'On hold', 'newspack-plugin' ),
-	cancelled: __( 'Cancelled', 'newspack-plugin' ),
+	cancelled: _x( 'Canceled', 'Subscription status', 'newspack-plugin' ),
 };
 
 export const STATUS_INDICATORS: Record< string, StatusName > = {
@@ -37,7 +37,7 @@ export const STATUS_BADGE_INTENT: Record< string, BadgeIntent > = Object.fromEnt
 
 export const SUPPORT_LABELS: Record< string, string > = {
 	active: __( 'Active', 'newspack-plugin' ),
-	cancelled: __( 'Cancelled', 'newspack-plugin' ),
+	cancelled: _x( 'Canceled', 'Subscription status', 'newspack-plugin' ),
 	lapsed: __( 'Lapsed', 'newspack-plugin' ),
 	never: __( 'Never', 'newspack-plugin' ),
 };
@@ -65,7 +65,7 @@ export const statusRank = ( status?: string ): number => STATUS_RANK[ status as 
  * invariant is documented once, on the PHP side, in
  * Subscribers_Wizard::reduced_status(). It is re-encoded in three other places
  * that must stay in lockstep with it, each carrying a pointer back:
- * Subscribers_Wizard::customer_ids_for_statuses() (the endpoint's status
+ * Subscribers_Filters::customer_ids_for_statuses() (the endpoint's status
  * filter), this function (the row's status badges), and `visiblePlanEntries`
  * in SubscriberList.jsx (the Subscription column, which leaves donations aside).
  * Change one, change all four, or the filter will contradict the badge it filters on.

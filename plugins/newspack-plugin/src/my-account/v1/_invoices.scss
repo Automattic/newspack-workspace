@@ -11,6 +11,14 @@
 	margin-top: var(--newspack-ui-spacer-9);
 }
 
+.newspack-my-account__billing-history-button {
+	@include mixins.media-below( mobile ) {
+		--newspack-ui-button-white-space: normal;
+
+		width: 100%;
+	}
+}
+
 .newspack-my-account__billing-history-form {
 	fieldset {
 		border: 0;
@@ -41,17 +49,21 @@
 }
 
 .newspack-billing-document {
+	--newspack-billing-document-padding-inline: var(--newspack-ui-spacer-3);
+
 	box-sizing: border-box;
 	color: var(--newspack-ui-color-text);
 	font-family: var(--newspack-ui-font-family-body);
 	font-size: var(--newspack-ui-font-size-xs);
 	line-height: var(--newspack-ui-line-height-xs);
 	margin: 0 auto;
-	max-width: var(--newspack-ui-width-l);
-	padding: var(--newspack-ui-spacer-5) var(--newspack-ui-spacer-3) var(--newspack-ui-spacer-9);
+	max-width: calc(var(--newspack-ui-width-xl) + 2 * var(--newspack-billing-document-padding-inline));
+	padding: var(--newspack-ui-spacer-5) var(--newspack-billing-document-padding-inline) var(--newspack-ui-spacer-9);
 
 	@include mixins.media( tablet ) {
-		padding: var(--newspack-ui-spacer-9);
+		--newspack-billing-document-padding-inline: var(--newspack-ui-spacer-11);
+
+		padding: var(--newspack-ui-spacer-9) var(--newspack-billing-document-padding-inline);
 	}
 
 	.newspack-billing-document-page & :where(h1, h2, p, dl, dd, address, table) {
@@ -94,12 +106,35 @@
 		}
 	}
 
+	&__brand {
+		align-items: center;
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--newspack-ui-spacer-3);
+		margin-bottom: var(--newspack-ui-spacer-5);
+	}
+
 	&__site-icon {
 		display: block;
 		height: var(--newspack-ui-spacer-8);
-		margin-bottom: var(--newspack-ui-spacer-5);
 		object-fit: contain;
 		width: var(--newspack-ui-spacer-8);
+	}
+
+	&__back {
+		align-items: center;
+		display: inline-flex;
+		gap: var(--newspack-ui-spacer-1);
+
+		svg {
+			height: var(--newspack-ui-spacer-3);
+			margin-inline-start: calc(var(--newspack-ui-spacer-half) / -2);
+			width: var(--newspack-ui-spacer-3);
+		}
+
+		&:dir(rtl) .newspack-ui__svg-icon--chevron-left {
+			transform: scaleX(-1);
+		}
 	}
 
 	&__parties {
@@ -306,8 +341,13 @@
 		max-width: none;
 		padding: 0;
 
-		&__print {
+		&__print,
+		&__back {
 			display: none !important;
+		}
+
+		&__brand:not(:has(.newspack-billing-document__site-icon)) {
+			display: none;
 		}
 
 		&__header,

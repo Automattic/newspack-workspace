@@ -24,10 +24,7 @@ if ( function_exists( 'wc_memberships_for_teams' ) ) {
 	$teams_area_sections = $teams_area->get_teams_area_navigation_items( $team );
 }
 
-$back_link = [
-	'url'   => home_url( '/' ),
-	'label' => __( 'Back to homepage', 'newspack-plugin' ),
-];
+$back_link = \Newspack\My_Account::get_exit_link();
 $nav_items = [];
 if ( $team ) {
 	$back_section = array_shift( $teams_area_sections );

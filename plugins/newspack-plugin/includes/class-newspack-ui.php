@@ -446,10 +446,6 @@ class Newspack_UI {
 	 *     @type string $title The modal title.
 	 *     @type string $content The modal content HTML.
 	 *     @type bool   $content_is_safe Whether the content is already safe HTML.
-	 *     @type bool   $drawer Optional. Show the modal as a side drawer that slides in from the left or right edge and
-	 *                          fills the height of the screen, and the width on phones. Its content grows so the
-	 *                          footer sits at the bottom. It opens from the right, or from the side its trigger is on
-	 *                          when opened with the drawers script's openDrawer(). Clicking the backdrop closes it.
 	 *     @type bool   $hide_header Optional. Hide the title bar and Close button, as on a success screen. Escape and a
 	 *                              swipe down still close the modal, and focus and the dialog's name move to the
 	 *                              first heading in the content.
@@ -492,13 +488,11 @@ class Newspack_UI {
 				'form_action' => '',
 				'form_id'     => '',
 				'form_class'  => '',
-				'drawer'      => false,
 			]
 		);
-		$steps           = ! empty( $args['steps'] ) && is_array( $args['steps'] ) ? $args['steps'] : [];
-		$container_class = 'newspack-ui__modal-container' . ( empty( $args['drawer'] ) ? '' : ' newspack-ui__modal-container--drawer' );
+		$steps = ! empty( $args['steps'] ) && is_array( $args['steps'] ) ? $args['steps'] : [];
 		?>
-		<dialog id="newspack-my-account__<?php echo esc_attr( $args['id'] ); ?>" class="<?php echo esc_attr( $container_class ); ?>" data-state="<?php echo esc_attr( $args['state'] ); ?>"<?php echo $steps ? ' data-step="' . esc_attr( array_key_first( $steps ) ) . '"' : ''; ?>>
+		<dialog id="newspack-my-account__<?php echo esc_attr( $args['id'] ); ?>" class="newspack-ui__modal-container" data-state="<?php echo esc_attr( $args['state'] ); ?>"<?php echo $steps ? ' data-step="' . esc_attr( array_key_first( $steps ) ) . '"' : ''; ?>>
 			<div class="newspack-ui__modal-container__overlay"></div>
 			<?php if ( $steps ) : ?>
 			<div class="newspack-ui__modal newspack-ui__modal--steps">
@@ -640,7 +634,7 @@ class Newspack_UI {
 									<span><?php echo wp_kses_post( $action['label'] ); ?></span>
 								</a>
 							<?php else : ?>
-								<button type="submit" class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>" <?php echo $fetch_data ? 'data-fetch="' . esc_attr( $fetch_data ) . '"' : ''; ?><?php echo ! empty( $action['autofocus'] ) ? ' data-autofocus' : ''; ?>>
+								<button type="<?php echo 'close' === ( $action['action'] ?? '' ) ? 'button' : 'submit'; ?>" class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>" <?php echo $fetch_data ? 'data-fetch="' . esc_attr( $fetch_data ) . '"' : ''; ?><?php echo ! empty( $action['autofocus'] ) ? ' data-autofocus' : ''; ?>>
 									<span><?php echo wp_kses_post( $action['label'] ); ?></span>
 								</button>
 								<?php
@@ -682,7 +676,7 @@ class Newspack_UI {
 			[
 				'id'      => 'ui-demo-confirm',
 				'title'   => 'Cancel subscription',
-				'content' => '<p>If you cancel now, your subscription will remain active until <strong>November 8, 2026</strong>.</p><p class="newspack-ui__color-text-gray">After this, your subscription access will end unless you choose to renew.</p>',
+				'content' => '<p>If you cancel now, your subscription stays active until <strong>November 8, 2026</strong>.</p><p class="newspack-ui__color-text-gray">After that, your access ends unless you renew.</p>',
 				'actions' => [
 					'confirm' => [
 						'label'  => 'Cancel subscription',
@@ -695,15 +689,6 @@ class Newspack_UI {
 						'action' => 'close',
 					],
 				],
-			]
-		);
-		self::generate_modal(
-			[
-				'id'      => 'ui-demo-drawer',
-				'title'   => 'Your account',
-				'drawer'  => true,
-				'content' => '<p>A drawer slides in from the side its trigger is on: the right by default, the left when the trigger sits in the left half of the screen. It fills the height of the screen, and the width on phones.</p>',
-				'footer'  => '<p>Escape, the close button and the backdrop all close it.</p>',
 			]
 		);
 		$modal = ob_get_clean();
@@ -726,7 +711,6 @@ class Newspack_UI {
 					<a class="newspack-ui__link" href="#dropdown">Dropdown and confirm dialog</a>
 					<a class="newspack-ui__link" href="#order-table">Order table</a>
 					<a class="newspack-ui__link" href="#modals">Modals</a>
-					<a class="newspack-ui__link" href="#drawers">Drawers</a>
 				</nav>
 			</div>
 
@@ -921,6 +905,14 @@ class Newspack_UI {
 						<label for="ui-demo-disabled">Email address</label>
 						<input id="ui-demo-disabled" type="email" value="robin@example.com" disabled>
 					</p>
+					<p>
+						<label for="ui-demo-text-size">Text size</label>
+						<input id="ui-demo-text-size" type="range" min="80" max="140" step="10" value="100">
+					</p>
+					<p>
+						<label for="ui-demo-text-size-disabled">Text size</label>
+						<input id="ui-demo-text-size-disabled" type="range" min="80" max="140" step="10" value="100" disabled>
+					</p>
 				</form>
 			</section>
 
@@ -1019,8 +1011,8 @@ class Newspack_UI {
 					<span class="newspack-ui__status newspack-ui__status--warning"><?php Newspack_UI_Icons::print_svg( 'pending' ); ?>On hold</span>
 					<span class="newspack-ui__status newspack-ui__status--warning"><?php Newspack_UI_Icons::print_svg( 'caution' ); ?>Payment failed</span>
 					<span class="newspack-ui__status newspack-ui__status--warning"><?php Newspack_UI_Icons::print_svg( 'pending' ); ?>Pending payment</span>
-					<span class="newspack-ui__status"><?php Newspack_UI_Icons::print_svg( 'scheduled' ); ?>Pending cancel</span>
-					<span class="newspack-ui__status newspack-ui__status--error"><?php Newspack_UI_Icons::print_svg( 'notAllowed' ); ?>Cancelled</span>
+					<span class="newspack-ui__status"><?php Newspack_UI_Icons::print_svg( 'scheduled' ); ?>Pending cancellation</span>
+					<span class="newspack-ui__status newspack-ui__status--error"><?php Newspack_UI_Icons::print_svg( 'notAllowed' ); ?>Canceled</span>
 					<span class="newspack-ui__status newspack-ui__status--warning"><?php Newspack_UI_Icons::print_svg( 'caution' ); ?>Failed</span>
 					<span class="newspack-ui__status newspack-ui__status--error"><?php Newspack_UI_Icons::print_svg( 'notAllowed' ); ?>Expired</span>
 					<span class="newspack-ui__status newspack-ui__status--live">Live</span>
@@ -1415,14 +1407,6 @@ class Newspack_UI {
 					</div>
 				</div>
 			</section>
-			<section id="drawers" class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-5">
-				<h2>Drawers</h2>
-				<p>A modal with <code>'drawer' => true</code> opens as a side drawer. Open it with <code>window.newspackUI.openDrawer( drawer, trigger )</code> to slide it in from the side the trigger is on.</p>
-				<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-between">
-					<button type="button" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small ui-demo-open-drawer">Open from the left</button>
-					<button type="button" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small ui-demo-open-drawer">Open from the right</button>
-				</div>
-			</section>
 			<?php echo $modal; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 			<script>
 				( function() {
@@ -1443,13 +1427,6 @@ class Newspack_UI {
 							void actionNotice.offsetWidth;
 						}
 						window.newspackUI.notices.openNotice( actionNotice, false );
-					} );
-					var demoDrawer = document.getElementById( 'newspack-my-account__ui-demo-drawer' );
-					document.querySelectorAll( '.ui-demo-open-drawer' ).forEach( function( button ) {
-						window.newspackUI.connectDrawerTrigger( button, demoDrawer );
-						button.addEventListener( 'click', function() {
-							window.newspackUI.openDrawer( demoDrawer, button );
-						} );
 					} );
 					document.getElementById( 'ui-demo-open-confirm' ).addEventListener( 'click', function() {
 						document.getElementById( 'newspack-my-account__ui-demo-confirm' ).setAttribute( 'data-state', 'open' );
