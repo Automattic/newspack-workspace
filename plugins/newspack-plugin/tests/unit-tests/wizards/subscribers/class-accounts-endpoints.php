@@ -14,6 +14,7 @@
 use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Settings;
 use Newspack\Guest_Contributor_Role;
+use Newspack\Reader_Activation\Integrations;
 use Newspack\Subscribers_Accounts;
 
 /**
@@ -34,6 +35,13 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 	private $products_before = [];
 
 	/**
+	 * The integrations the test registered, disabled after it.
+	 *
+	 * @var string[]
+	 */
+	private $integration_ids = [];
+
+	/**
 	 * Include the WC mocks and turn on the feature flag before the class boots.
 	 */
 	public static function set_up_before_class() {
@@ -41,6 +49,7 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 		require_once dirname( __DIR__, 3 ) . '/mocks/wc-mocks.php';
 		require_once dirname( __DIR__, 3 ) . '/mocks/payment-tokens-mocks.php';
 		require_once dirname( __DIR__, 3 ) . '/mocks/wcs-gifting-mock.php';
+		require_once dirname( __DIR__, 2 ) . '/integrations/class-failing-sample-integration.php';
 		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
 			define( 'NEWSPACK_CONTENT_GATES', true );
 		}
@@ -71,6 +80,8 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 		$products_database          = $this->products_before;
 		\WC_Payment_Tokens::$tokens = [];
 		\WCS_Gifting::$recipients   = [];
+		array_map( [ Integrations::class, 'disable' ], $this->integration_ids );
+		$this->integration_ids = [];
 		parent::tear_down();
 	}
 
@@ -468,6 +479,119 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 		$this->assertSame( 200, $response->get_status(), wp_json_encode( $response->get_data() ) );
 		$this->assertSame( 'current@example.test', $unpaid->get_billing_email() );
 		$this->assertSame( 'lapsed@example.test', $paid->get_billing_email() );
+	}
+
+	/**
+	 * Register an active integration that answers every push the same way.
+	 *
+	 * @param string $id     The integration ID.
+	 * @param string $name   The integration name.
+	 * @param mixed  $answer What a push returns.
+	 */
+	private function integration( $id, $name, $answer ) {
+		$integration         = new class( $id, $name ) extends Failing_Sample_Integration {
+			/**
+			 * What a push returns.
+			 *
+			 * @var mixed
+			 */
+			public $answer;
+
+			/**
+			 * Answer a push.
+			 *
+			 * @param array      $contact          The contact data.
+			 * @param string     $context          The sync context.
+			 * @param array|null $existing_contact Existing contact data.
+			 * @return mixed
+			 */
+			public function push_contact_data( $contact, $context = '', $existing_contact = null ) {
+				return $this->answer;
+			}
+		};
+		$integration->answer = $answer;
+		$this->assertTrue( Integrations::register( $integration ), 'An ID stays registered for the whole run, so each test needs its own.' );
+		Integrations::enable( $id );
+		$this->integration_ids[] = $id;
+	}
+
+	/**
+	 * The email changes even when a newsletter service refuses the new one. The
+	 * response names each service that failed, why, and whether Newspack tries
+	 * again. A service that took the email but not every field did not fail.
+	 */
+	public function test_change_email_reports_each_service_that_was_not_updated() {
+		add_filter( 'newspack_reader_activation_is_syncing_allowed', '__return_true' );
+		$deals = 'Email address already exists in ActiveCampaign on contact 2, which has deals, so it was not merged into contact 1.';
+		$this->integration( 'accounts_ok', 'Working', true );
+		$this->integration( 'accounts_partial', 'Partial', [ 'unsynced_fields' => [ 'NP_Total' ] ] );
+		$timeout = new WP_Error( 'save', 'The contact couldn&#039;t be saved.' );
+		$timeout->add( 'timeout', 'The request timed out.' );
+		$this->integration( 'accounts_timeout', 'Slow', $timeout );
+		$this->integration( 'accounts_deals', 'ActiveCampaign', new WP_Error( 'duplicate', $deals ) );
+		$subscriber = $this->reader( 'before@example.test' );
+
+		$response = $this->call( 'POST', "/subscribers/$subscriber/email", [ 'email' => 'after@example.test' ] );
+
+		$this->assertSame( 200, $response->get_status(), wp_json_encode( $response->get_data() ) );
+		$this->assertSame( 'after@example.test', get_userdata( $subscriber )->user_email );
+		$this->assertSame(
+			[
+				[
+					'service'   => 'Slow',
+					'reason'    => "The contact couldn't be saved.; The request timed out.",
+					'willRetry' => true,
+				],
+				[
+					'service'   => 'ActiveCampaign',
+					'reason'    => $deals,
+					'willRetry' => false,
+				],
+			],
+			$response->get_data()['contactSyncFailures']
+		);
+	}
+
+	/**
+	 * A retry is only promised when one was scheduled.
+	 */
+	public function test_change_email_promises_no_retry_that_was_not_scheduled() {
+		add_filter( 'newspack_reader_activation_is_syncing_allowed', '__return_true' );
+		add_filter( 'pre_as_schedule_single_action', '__return_zero' );
+		$this->integration( 'accounts_unscheduled', 'Slow', new WP_Error( 'timeout', 'The request timed out.' ) );
+		$subscriber = $this->reader( 'before@example.test' );
+
+		$response = $this->call( 'POST', "/subscribers/$subscriber/email", [ 'email' => 'after@example.test' ] );
+
+		$this->assertFalse( $response->get_data()['contactSyncFailures'][0]['willRetry'] );
+	}
+
+	/**
+	 * A site with no newsletter service to update has nothing to warn about.
+	 */
+	public function test_change_email_reports_no_failure_without_a_service_to_update() {
+		add_filter( 'newspack_reader_activation_is_syncing_allowed', '__return_true' );
+		$subscriber = $this->reader( 'before@example.test' );
+
+		$response = $this->call( 'POST', "/subscribers/$subscriber/email", [ 'email' => 'after@example.test' ] );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( [], $response->get_data()['contactSyncFailures'] );
+	}
+
+	/**
+	 * A site can filter a reader out of the sync, which must not fail the change.
+	 */
+	public function test_change_email_reports_no_failure_for_a_reader_left_out_of_the_sync() {
+		add_filter( 'newspack_reader_activation_is_syncing_allowed', '__return_true' );
+		add_filter( 'newspack_esp_sync_normalize_contact', '__return_false' );
+		$this->integration( 'accounts_left_out', 'Working', true );
+		$subscriber = $this->reader( 'before@example.test' );
+
+		$response = $this->call( 'POST', "/subscribers/$subscriber/email", [ 'email' => 'after@example.test' ] );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( [], $response->get_data()['contactSyncFailures'] );
 	}
 
 	/**
@@ -882,5 +1006,29 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 		$this->subscription( $unrelated );
 
 		$this->assertSame( [], Subscribers_Accounts::likely_accounts( get_userdata( $empty ) ) );
+	}
+
+	/**
+	 * Newspack Network frees an email on another site with free_email(), when a
+	 * reader's email change arrives and that site has its own copy of the
+	 * empty account. The copy is deleted only when it is empty on that site
+	 * too, and through the same deletion as the wizard's, so the network does
+	 * not delete the reader who now holds the email.
+	 */
+	public function test_free_email_deletes_only_an_empty_account() {
+		$empty = $this->reader( 'network-copy@example.test' );
+		$kept  = $this->reader( 'network-buyer@example.test' );
+		$this->subscription( $kept );
+		$network_deletes = null;
+		$ask_network     = static function ( $deleted_id, $reassign, $user ) use ( &$network_deletes ) {
+			$network_deletes = apply_filters( 'newspack_network_process_user_deleted', true, $user->user_email );
+		};
+		add_action( 'delete_user', $ask_network, 10, 3 );
+
+		$this->assertFalse( Subscribers_Accounts::free_email( get_userdata( $kept ) ) );
+		$this->assertInstanceOf( WP_User::class, get_userdata( $kept ) );
+		$this->assertTrue( Subscribers_Accounts::free_email( get_userdata( $empty ) ) );
+		$this->assertFalse( get_userdata( $empty ) );
+		$this->assertFalse( $network_deletes, 'The Network must not delete the reader who now holds the email on other sites.' );
 	}
 }

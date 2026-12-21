@@ -1589,7 +1589,7 @@ class WC_Subscription {
 		if ( ! is_array( $statuses ) ) {
 			$statuses = [ $statuses ];
 		}
-		return in_array( $this->data['status'], $statuses, true );
+		return apply_filters( 'woocommerce_order_has_status', in_array( $this->data['status'], $statuses, true ), $this, $statuses );
 	}
 	public function get_date_created() {
 		return new WC_DateTime( $this->data['date_created'] ?? 'now' );

@@ -23,6 +23,8 @@
 
 namespace Newspack;
 
+use Newspack\Reader_Activation\Integrations;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -275,18 +277,50 @@ class Subscribers_Accounts {
 		}
 
 		self::update_billing_email( $reader, $email, $old_email );
+		$sync_result = true;
 		if ( class_exists( WooCommerce_My_Account::class ) ) {
 			// A verification link the reader requested earlier would undo this change.
 			WooCommerce_My_Account::clear_pending_email_change( (int) $reader->ID );
 			WooCommerce_My_Account::maybe_sync_email_change_with_stripe( (int) $reader->ID, $email );
-			WooCommerce_My_Account::sync_email_change_with_esp( (int) $reader->ID, $email, $old_email );
+			$sync_result = WooCommerce_My_Account::sync_email_change_with_esp( (int) $reader->ID, $email, $old_email );
 		}
 
 		return \rest_ensure_response(
 			[
-				'email'         => $email,
-				'deletedUserId' => $deleted_user_id,
+				'email'               => $email,
+				'deletedUserId'       => $deleted_user_id,
+				'contactSyncFailures' => self::contact_sync_failures( $sync_result ),
 			]
+		);
+	}
+
+	/**
+	 * What to tell the admin about a contact update that failed.
+	 *
+	 * The email change stands either way, so a failure is reported beside the
+	 * success rather than as an error.
+	 *
+	 * @param true|\WP_Error $sync_result What the sync returned.
+	 *
+	 * @return array[] One entry per service that was not updated: `service` (its name,
+	 *                 empty when the failure was not in one service), `reason` and `willRetry`.
+	 */
+	private static function contact_sync_failures( bool|\WP_Error $sync_result ): array {
+		if ( ! \is_wp_error( $sync_result ) ) {
+			return [];
+		}
+		$failures = $sync_result->get_error_data()['failures'] ?? [ [ 'reason' => implode( '; ', $sync_result->get_error_messages() ) ] ];
+		return array_map(
+			static function ( $failure ) {
+				$integration = Integrations::get_integration( $failure['integration_id'] ?? '' );
+				return [
+					'service'   => $integration ? $integration->get_name() : '',
+					// Services can send HTML entities, which the page would print as they are.
+					'reason'    => html_entity_decode( $failure['reason'], ENT_QUOTES ),
+					'willRetry' => $failure['will_retry'] ?? false,
+				];
+			},
+			$failures
 		);
 	}
 
@@ -778,6 +812,30 @@ class Subscribers_Accounts {
 			);
 		}
 		return null;
+	}
+
+	/**
+	 * Free an email held by an empty account, so another reader can take it.
+	 *
+	 * Newspack Network calls this when a reader's email change arrives from
+	 * another network site and this site has its own copy of the empty account
+	 * the other site deleted. The copy is deleted only when it is empty here
+	 * too, by the same checks the Subscribers wizard applies.
+	 *
+	 * It checks no capability, because a network event has no current user:
+	 * the caller authorizes the deletion, as Newspack Network does by verifying
+	 * the event's signature. On multisite it deletes nothing, because
+	 * wp_delete_user() would leave the email taken network-wide.
+	 *
+	 * @param \WP_User $account The account holding the email.
+	 *
+	 * @return bool Whether the account was deleted.
+	 */
+	public static function free_email( \WP_User $account ): bool {
+		if ( \is_multisite() || ! self::is_empty_account( $account ) ) {
+			return false;
+		}
+		return self::delete_empty_account( $account );
 	}
 
 	/**

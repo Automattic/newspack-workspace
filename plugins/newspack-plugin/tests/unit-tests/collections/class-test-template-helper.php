@@ -382,6 +382,22 @@ class Test_Template_Helper extends \WP_UnitTestCase {
 			self::factory()->post->create(),
 		];
 
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		register_block_type(
+			'newspack-blocks/homepage-articles',
+			[
+				'render_callback'       => '__return_empty_string',
+				'editor_script_handles' => [ 'newspack-block-theme-block-fallbacks' ],
+			]
+		);
+		$this->assertStringContainsString(
+			'Newspack Content Blocks',
+			Template_Helper::render_articles( $post_ids, 'Test Section' ),
+			'The Newspack Block Theme\'s stand-in should not count as the block.'
+		);
+		unregister_block_type( 'newspack-blocks/homepage-articles' );
+
 		// Register to prevent skipping the rest of the method, given that the block is not registered in the test environment.
 		register_block_type(
 			'newspack-blocks/homepage-articles',
@@ -392,6 +408,8 @@ class Test_Template_Helper extends \WP_UnitTestCase {
 
 		$html = Template_Helper::render_articles( $post_ids, 'Test Section' );
 		$this->assertIsString( $html, 'Articles HTML should be a string.' );
+		$this->assertStringNotContainsString( 'Newspack Content Blocks', $html, 'The block should render when Newspack Content Blocks is active.' );
+		wp_set_current_user( 0 );
 
 		// Test global settings override.
 		Settings::update_setting( 'articles_block_attrs', [ 'showCategory' => true ] );

@@ -153,6 +153,53 @@ class Premium_Newsletters {
 	const SUBSCRIBED_LISTS_META_KEY = '_newspack_newsletters_subscribed_lists';
 
 	/**
+	 * User meta key for the lists automatic sign-up has already added the reader to.
+	 *
+	 * Automatic sign-up adds a list to a reader at most once. After that, only the
+	 * reader puts themselves back on it, so leaving the list, in My Account or
+	 * through the ESP's own unsubscribe link, is never undone by a later access
+	 * check. The record outlives the reader's access: a reader who lapses and
+	 * regains access is not signed up again.
+	 *
+	 * Stores: int[] of list post IDs. Not prefixed per site: a table-prefix change
+	 * on a site move would orphan a prefixed record and silently re-enable the
+	 * re-adds, and Newspack sites are single-site.
+	 */
+	const AUTO_ADDED_LISTS_META_KEY = '_newspack_premium_newsletters_auto_added_lists';
+
+	/**
+	 * Option holding the progress of the seed that marks readers who had access
+	 * before the auto-added record existed. Until it is done, holds
+	 * [ 'last_user_id' => int, 'max_user_id' => int, 'list_ids' => int[] ]; then SEED_DONE.
+	 */
+	const SEED_OPTION = 'newspack_premium_newsletters_auto_added_seed';
+
+	/**
+	 * SEED_OPTION value once every reader has been seeded.
+	 */
+	const SEED_DONE = 'done';
+
+	/**
+	 * Hook for one batch of the seed.
+	 */
+	const SEED_HOOK = 'newspack_premium_newsletters_seed_auto_added';
+
+	/**
+	 * Readers per seed batch. Tests shrink it to exercise the batching.
+	 *
+	 * @var int
+	 */
+	private static int $seed_batch_size = 200;
+
+	/**
+	 * Seconds one seed run may spend before it hands the rest to the next run.
+	 * Kept short of PHP's usual 30-second limit.
+	 *
+	 * @var int
+	 */
+	private static int $seed_time_budget = 20;
+
+	/**
 	 * Initialize.
 	 */
 	public static function init() {
@@ -168,6 +215,9 @@ class Premium_Newsletters {
 		// Tell the Newsletter Subscription Form block which lists are gated.
 		add_filter( 'newspack_newsletters_subscription_list_gates', [ __CLASS__, 'filter_list_gates' ] );
 
+		// Before the default priority, so a site's own callback has the last word.
+		add_filter( 'newspack_post_registration_newsletters_lists', [ __CLASS__, 'filter_signup_modal_lists' ], 5 );
+
 		add_filter( 'newspack_newsletters_my_account_premium_cta_default_product', [ __CLASS__, 'filter_my_account_cta_default_product' ] );
 		add_filter( 'newspack_newsletters_my_account_premium_cta_products', [ __CLASS__, 'filter_my_account_cta_products' ] );
 		add_filter( 'newspack_newsletters_my_account_premium_cta_product_button', [ __CLASS__, 'filter_my_account_cta_product_button' ], 10, 5 );
@@ -182,6 +232,7 @@ class Premium_Newsletters {
 		// Register the scheduled-event callback (works for both WP cron and ActionScheduler).
 		add_action( 'init', [ __CLASS__, 'register_access_check_event' ] );
 		add_action( self::SCHEDULED_HOOK, [ __CLASS__, 'process_access_check_queue' ] );
+		add_action( self::SEED_HOOK, [ __CLASS__, 'seed_auto_added_lists' ] );
 
 		// Joining or leaving a group changes a reader's access without any Data Event
 		// naming them, so the membership write itself has to trigger their check.
@@ -1008,7 +1059,7 @@ class Premium_Newsletters {
 	 *                       reported success, WP_Error from the contacts API on failure.
 	 */
 	private static function add_and_remove_lists( $email, $lists_to_add, $lists_to_remove, $context = 'Updating premium newsletter lists' ) {
-		if ( ! class_exists( 'Newspack_Newsletters_Contacts' ) || ! class_exists( 'Newspack_Newsletters_Subscription' ) ) {
+		if ( ! self::is_newsletters_available() ) {
 			return true;
 		}
 		if ( empty( $lists_to_add ) && empty( $lists_to_remove ) ) {
@@ -1032,6 +1083,15 @@ class Premium_Newsletters {
 		}
 
 		return Newspack_Newsletters_Contacts::add_and_remove_lists( $email, $lists_to_add, $lists_to_remove, $context );
+	}
+
+	/**
+	 * Whether the Newsletters plugin's contact API is loaded.
+	 *
+	 * @return bool
+	 */
+	private static function is_newsletters_available(): bool {
+		return class_exists( 'Newspack_Newsletters_Contacts' ) && class_exists( 'Newspack_Newsletters_Subscription' );
 	}
 
 	/**
@@ -1308,6 +1368,11 @@ class Premium_Newsletters {
 		$can_add_lists   = ! self::is_remove_only_source( $source ) && self::can_any_list_auto_signup();
 		$lists_to_add    = [];
 		$lists_to_remove = [];
+		$auto_added      = [];
+		if ( $can_add_lists ) {
+			self::maybe_seed_reader( (int) $user_id );
+			$auto_added = self::get_auto_added_lists( (int) $user_id );
+		}
 
 		// When a renewal snapshot is present we need to compare each restricted list's
 		// public ID against the snapshot. Build the local→public map once per run so
@@ -1327,8 +1392,14 @@ class Premium_Newsletters {
 
 		foreach ( $restricted_lists as $list_id ) {
 			if ( Content_Restriction_Control::is_post_restricted( false, $list_id, $user_id ) ) {
-				$lists_to_remove[] = $list_id;
-			} elseif ( $can_add_lists && self::is_auto_signup_list( (int) $list_id, (int) $user_id ) ) {
+				if ( ! self::is_kept_by_on_hold_subscription( (int) $list_id, (int) $user_id ) ) {
+					$lists_to_remove[] = $list_id;
+				}
+			} elseif (
+				$can_add_lists
+				&& ! in_array( (int) $list_id, $auto_added, true )
+				&& self::is_auto_signup_list( (int) $list_id, (int) $user_id )
+			) {
 				// The reader passed every other list before the change too, so
 				// not being on one of them is their choice.
 				if ( self::SOURCE_INTEGRATION_ACCESS_GAINED === $source && ! in_array( (int) $list_id, $lists, true ) ) {
@@ -1347,6 +1418,26 @@ class Premium_Newsletters {
 
 		$email  = $user->user_email;
 		$result = self::add_and_remove_lists( $email, $lists_to_add, $lists_to_remove );
+
+		// $lists_to_add includes lists the reader is already on, and those count as
+		// added too: leaving them later must stick. Only lists that reached the ESP
+		// are recorded, so a failed call, a missing Newsletters plugin or a list with
+		// no public ID leaves the sign-up for the next check.
+		$sent_lists = self::is_newsletters_available() && ! is_wp_error( $result )
+			? array_filter(
+				$lists_to_add,
+				function ( $list_id ) {
+					return null !== self::get_public_id( $list_id );
+				}
+			)
+			: [];
+		if ( ! empty( $sent_lists ) ) {
+			update_user_meta(
+				$user_id,
+				self::AUTO_ADDED_LISTS_META_KEY,
+				array_values( array_unique( array_merge( $auto_added, array_map( 'intval', $sent_lists ) ) ) )
+			);
+		}
 
 		// Only clear the renewal snapshot when this was a renewal-source check AND
 		// the ESP call succeeded. Non-renewal sources never touch the snapshot, so
@@ -1530,6 +1621,11 @@ class Premium_Newsletters {
 			self::process_queued_checks();
 			wp_schedule_event( time(), 'hourly', self::SCHEDULED_HOOK );
 		}
+		if ( self::SEED_DONE !== get_option( self::SEED_OPTION ) && ! wp_next_scheduled( self::SEED_HOOK ) ) {
+			// Fixes the seed's upper bound now, not when the cron run gets to it.
+			self::get_seed_state();
+			wp_schedule_single_event( time(), self::SEED_HOOK );
+		}
 	}
 
 	/**
@@ -1605,6 +1701,338 @@ class Premium_Newsletters {
 	}
 
 	/**
+	 * Whether a reader the list restricts would have it with their on-hold
+	 * subscriptions active: their own, one gifted to them, or a group subscription
+	 * they belong to.
+	 *
+	 * An on-hold subscription can still come back, so the reader keeps a list it
+	 * grants until the subscription is cancelled or expires. The gate decides which
+	 * subscription grants the list, even one without payment-recovery grace.
+	 *
+	 * @param int $list_id List post ID.
+	 * @param int $user_id Reader.
+	 *
+	 * @return bool
+	 */
+	public static function is_kept_by_on_hold_subscription( int $list_id, int $user_id ): bool {
+		if ( ! function_exists( 'wcs_get_users_subscriptions' ) ) {
+			return false;
+		}
+		$on_hold_ids = [];
+		$subscriptions = array_merge(
+			array_values( wcs_get_users_subscriptions( $user_id ) ),
+			Group_Subscription::get_group_subscriptions_for_user( $user_id )
+		);
+		foreach ( $subscriptions as $subscription ) {
+			if ( $subscription && $subscription->has_status( 'on-hold' ) ) {
+				$on_hold_ids[] = (int) $subscription->get_id();
+			}
+		}
+		if ( empty( $on_hold_ids ) ) {
+			return false;
+		}
+		$counts_as_active = function ( $has_status, $order, $status ) use ( $on_hold_ids ) {
+			return $has_status || ( in_array( (int) $order->get_id(), $on_hold_ids, true ) && in_array( 'active', (array) $status, true ) );
+		};
+		add_filter( 'woocommerce_order_has_status', $counts_as_active, 10, 3 );
+		try {
+			return Content_Restriction_Control::with_gate_resolution_isolated(
+				function () use ( $list_id, $user_id ) {
+					return ! Content_Restriction_Control::is_post_restricted( false, $list_id, $user_id );
+				}
+			);
+		} finally {
+			remove_filter( 'woocommerce_order_has_status', $counts_as_active, 10 );
+		}
+	}
+
+	/**
+	 * Lists automatic sign-up has already added the reader to.
+	 *
+	 * @param int $user_id Reader.
+	 *
+	 * @return int[] List post IDs.
+	 */
+	private static function get_auto_added_lists( int $user_id ): array {
+		$lists = get_user_meta( $user_id, self::AUTO_ADDED_LISTS_META_KEY, true );
+		return is_array( $lists ) ? array_map( 'intval', $lists ) : [];
+	}
+
+	/**
+	 * Whether automatic sign-up has spent its one sign-up on a list for a reader.
+	 *
+	 * A reader the seed has not reached yet counts as spent for the lists the seed
+	 * covers: the access check seeds them before it adds anything, and the seed
+	 * records every such list they have access to. Callers ask only about a list the
+	 * reader has access to and that signs them up.
+	 *
+	 * @param int $list_id List post ID.
+	 * @param int $user_id Reader.
+	 *
+	 * @return bool
+	 */
+	public static function is_auto_signup_spent( int $list_id, int $user_id ): bool {
+		if ( in_array( $list_id, self::get_auto_added_lists( $user_id ), true ) ) {
+			return true;
+		}
+		$state = self::get_seed_state();
+		return self::is_seed_pending_for( $user_id ) && in_array( $list_id, $state['list_ids'], true );
+	}
+
+	/**
+	 * Flag the premium lists in the newsletter sign-up modal, and pre-select the ones
+	 * automatic sign-up would add the current reader to.
+	 *
+	 * The next access check adds those lists whether or not the reader sees them
+	 * here, so the modal shows them ticked and first. Unticking one is how the
+	 * reader declines it: see record_declined_lists(). Automatic sign-up never adds a
+	 * list twice, so a list it is done with is never pre-selected. Any other premium
+	 * list keeps the publisher's pre-selection.
+	 *
+	 * @param array[] $lists List configuration, as Subscription_List::to_array() returns it.
+	 *
+	 * @return array[] The lists, with `premium` set on every list and `preselected`
+	 *                 on those ticked here.
+	 */
+	public static function filter_signup_modal_lists( $lists ) {
+		if ( ! is_array( $lists ) ) {
+			return $lists;
+		}
+		$premium_lists = self::filter_list_gates( [] );
+		$reader_id     = get_current_user_id();
+		$preselected   = [];
+		$others        = [];
+		foreach ( $lists as $key => $list ) {
+			$list['premium'] = ! empty( $premium_lists[ $list['id'] ] );
+			$list_id         = $list['premium'] && $reader_id ? (int) ( $list['db_id'] ?? 0 ) : 0;
+			if ( $list_id && ! Content_Restriction_Control::is_post_restricted( false, $list_id, $reader_id ) ) {
+				if ( in_array( $list_id, self::get_auto_added_lists( $reader_id ), true ) ) {
+					$list['checked'] = false;
+				} elseif ( self::is_auto_signup_list( $list_id, $reader_id ) ) {
+					$list['checked']     = ! self::is_auto_signup_spent( $list_id, $reader_id );
+					$list['preselected'] = $list['checked'];
+				}
+			}
+			if ( ! empty( $list['preselected'] ) ) {
+				$preselected[ $key ] = $list;
+			} else {
+				$others[ $key ] = $list;
+			}
+		}
+		return $preselected + $others;
+	}
+
+	/**
+	 * Record the premium lists a reader declined in the sign-up modal, so automatic
+	 * sign-up never adds them. The reader can still join from My Account.
+	 *
+	 * Only the logged-in reader can decline, and only for their own address.
+	 *
+	 * @param string[] $public_ids Public IDs of the pre-selected lists left unticked.
+	 * @param string   $email      Address the modal was submitted for.
+	 */
+	public static function record_declined_lists( array $public_ids, string $email ): void {
+		$reader = wp_get_current_user();
+		if ( ! $reader->exists() || 0 !== strcasecmp( $email, $reader->user_email ) || ! self::is_access_control_active() ) {
+			return;
+		}
+		$declined = array_values( array_intersect( array_map( [ __CLASS__, 'get_list_post_id' ], $public_ids ), self::get_restricted_lists() ) );
+		if ( empty( $declined ) ) {
+			return;
+		}
+		// The seed skips a reader who has a record, so it has to run before this writes one.
+		self::maybe_seed_reader( $reader->ID );
+		update_user_meta(
+			$reader->ID,
+			self::AUTO_ADDED_LISTS_META_KEY,
+			array_values( array_unique( array_merge( self::get_auto_added_lists( $reader->ID ), $declined ) ) )
+		);
+		// An access check that ran while the modal was open has already added them.
+		$removed = self::add_and_remove_lists( $reader->user_email, [], $declined, 'Premium newsletter declined in the sign-up modal' );
+		if ( is_wp_error( $removed ) ) {
+			Logger::error( sprintf( 'Could not take reader %d off the newsletters they declined: %s', $reader->ID, $removed->get_error_message() ), 'PREMIUM-NEWSLETTERS' );
+		}
+	}
+
+	/**
+	 * Given a public list ID, return the list's post ID.
+	 *
+	 * @param string $public_id Public list ID.
+	 *
+	 * @return int The post ID, or 0 if no list has that public ID.
+	 */
+	private static function get_list_post_id( string $public_id ): int {
+		if ( ! method_exists( 'Newspack\Newsletters\Subscription_List', 'from_public_id' ) ) {
+			return 0;
+		}
+		$list = Subscription_List::from_public_id( $public_id );
+		return $list ? (int) $list->get_id() : 0;
+	}
+
+	/**
+	 * The seed's progress, started on first read. Null once the seed is done.
+	 *
+	 * Fixes two bounds when it starts. Readers registered later have IDs above
+	 * max_user_id, and lists gated later are not in list_ids: automatic sign-up
+	 * records everything it does for either, so neither needs seeding.
+	 *
+	 * @return array{last_user_id:int,max_user_id:int,list_ids:int[]}|null
+	 */
+	private static function get_seed_state(): ?array {
+		$state = get_option( self::SEED_OPTION );
+		if ( self::SEED_DONE === $state ) {
+			return null;
+		}
+		if ( is_array( $state ) && isset( $state['last_user_id'], $state['max_user_id'], $state['list_ids'] ) ) {
+			return $state;
+		}
+		$max_user_id = get_users(
+			[
+				'blog_id'     => 0,
+				'number'      => 1,
+				'orderby'     => 'ID',
+				'order'       => 'DESC',
+				'fields'      => 'ID',
+				'count_total' => false,
+			]
+		);
+		$state       = [
+			'last_user_id' => 0,
+			'max_user_id'  => (int) ( $max_user_id[0] ?? 0 ),
+			'list_ids'     => array_map( 'intval', self::get_restricted_lists() ?? [] ),
+		];
+		update_option( self::SEED_OPTION, $state, true );
+		return $state;
+	}
+
+	/**
+	 * Whether the seed has yet to reach a reader.
+	 *
+	 * @param int $user_id Reader.
+	 *
+	 * @return bool
+	 */
+	private static function is_seed_pending_for( int $user_id ): bool {
+		$state = self::get_seed_state();
+		return null !== $state
+			&& $user_id > $state['last_user_id']
+			&& $user_id <= $state['max_user_id']
+			&& ! metadata_exists( 'user', $user_id, self::AUTO_ADDED_LISTS_META_KEY );
+	}
+
+	/**
+	 * The lists a reader has access to and would be signed up to automatically.
+	 *
+	 * The record starts empty for readers who had access before it existed, and
+	 * some of them have left a list since. Treating every such list as added keeps
+	 * them off it. Auto-signup turned on for a list after the seed counts as its
+	 * first sign-up for everyone.
+	 *
+	 * @param int   $user_id  Reader.
+	 * @param int[] $list_ids Lists to judge.
+	 *
+	 * @return int[] List post IDs.
+	 */
+	private static function get_lists_to_seed( int $user_id, array $list_ids ): array {
+		$lists = [];
+		foreach ( $list_ids as $list_id ) {
+			if (
+				! Content_Restriction_Control::is_post_restricted( false, $list_id, $user_id )
+				&& self::is_auto_signup_list( $list_id, $user_id )
+			) {
+				$lists[] = $list_id;
+			}
+		}
+		return $lists;
+	}
+
+	/**
+	 * Seed a reader the seed has not reached yet, before their access check.
+	 *
+	 * The record is written even when empty, so the batch skips the reader.
+	 *
+	 * @param int $user_id Reader.
+	 */
+	private static function maybe_seed_reader( int $user_id ): void {
+		if ( ! self::is_seed_pending_for( $user_id ) ) {
+			return;
+		}
+		$state = self::get_seed_state();
+		update_user_meta( $user_id, self::AUTO_ADDED_LISTS_META_KEY, self::get_lists_to_seed( $user_id, $state['list_ids'] ) );
+	}
+
+	/**
+	 * Seed readers in batches until the time budget runs out, then schedule the
+	 * next run, until every reader registered before the seed started is seeded.
+	 *
+	 * A reader with no access to an auto-signup list gets no record: the cursor
+	 * already says they were seeded. Until the seed is done, an existing reader who
+	 * gains access before it reaches them is recorded as added and is not signed up,
+	 * so the seed is kept to as few runs as it can.
+	 */
+	public static function seed_auto_added_lists(): void {
+		// register_access_check_event() schedules the seed again once gating is back.
+		if ( ! self::is_access_control_active() ) {
+			return;
+		}
+		$state = self::get_seed_state();
+		if ( null === $state ) {
+			return;
+		}
+		// No list can have signed a reader up, or none can now.
+		if ( empty( $state['list_ids'] ) || ! self::can_any_list_auto_signup() ) {
+			update_option( self::SEED_OPTION, self::SEED_DONE, true );
+			return;
+		}
+
+		global $wpdb;
+		$started = microtime( true );
+		do {
+			// Keyset paging: WP_User_Query pages by offset, which skips a reader whenever one is deleted mid-seed.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPressVIPMinimum.Variables.RestrictedVariables.user_meta__wpdb__users
+			$user_ids = array_map(
+				'intval',
+				$wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+					$wpdb->prepare(
+						"SELECT ID FROM {$wpdb->users} WHERE ID > %d AND ID <= %d ORDER BY ID ASC LIMIT %d", // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.user_meta__wpdb__users
+						$state['last_user_id'],
+						$state['max_user_id'],
+						self::$seed_batch_size
+					)
+				)
+			);
+			cache_users( $user_ids );
+			foreach ( $user_ids as $user_id ) {
+				if ( metadata_exists( 'user', $user_id, self::AUTO_ADDED_LISTS_META_KEY ) ) {
+					continue;
+				}
+				try {
+					$lists = self::get_lists_to_seed( $user_id, $state['list_ids'] );
+				} catch ( \Throwable $e ) {
+					// Fail closed: a reader the seed cannot judge is kept off every list.
+					$lists = $state['list_ids'];
+					Logger::log( sprintf( 'Seeding auto-added lists for user %d failed, so every premium list is recorded: %s', $user_id, $e->getMessage() ), 'PREMIUM-NEWSLETTERS' );
+				}
+				if ( ! empty( $lists ) ) {
+					update_user_meta( $user_id, self::AUTO_ADDED_LISTS_META_KEY, $lists );
+				}
+			}
+			if ( count( $user_ids ) < self::$seed_batch_size ) {
+				update_option( self::SEED_OPTION, self::SEED_DONE, true );
+				return;
+			}
+			$state['last_user_id'] = end( $user_ids );
+			update_option( self::SEED_OPTION, $state, true );
+			// Each batch loads readers' subscriptions and orders, which nothing reads again.
+			if ( function_exists( 'wp_cache_supports' ) && wp_cache_supports( 'flush_runtime' ) ) {
+				wp_cache_flush_runtime();
+			}
+		} while ( microtime( true ) - $started < self::$seed_time_budget );
+
+		wp_schedule_single_event( time(), self::SEED_HOOK );
+	}
+
+	/**
 	 * Delete the queue option entirely.
 	 *
 	 * Called after each queue processing run and on plugin deactivation
@@ -1624,6 +2052,7 @@ class Premium_Newsletters {
 	public static function unschedule_access_check_event() {
 		// Remove any existing WP Cron events.
 		wp_clear_scheduled_hook( self::SCHEDULED_HOOK );
+		wp_clear_scheduled_hook( self::SEED_HOOK );
 
 		// Delete the queue option.
 		self::clear_queue();
