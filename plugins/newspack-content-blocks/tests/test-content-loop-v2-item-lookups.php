@@ -64,6 +64,40 @@ class ContentLoopV2ItemLookupsTest extends WP_UnitTestCase_Blocks { // phpcs:ign
 	}
 
 	/**
+	 * With more sponsors than the lookup reads, the sponsored terms are looked
+	 * up once a request, not once per post, until they're reset.
+	 */
+	public function test_too_many_sponsors_are_looked_up_once_per_request() {
+		require_once __DIR__ . '/stubs/class-newspack-sponsors-core-stub.php';
+		register_post_type( 'newspack_spnsrs_cpt', [ 'public' => false ] );
+		register_taxonomy( 'newspack_spnsrs_tax', [ 'post', 'newspack_spnsrs_cpt' ] );
+		$lookups = 0;
+		$filter  = function ( $posts, $query ) use ( &$lookups ) {
+			if ( 'newspack_spnsrs_cpt' !== $query->get( 'post_type' ) ) {
+				return $posts;
+			}
+			++$lookups;
+			return range( 1, Newspack_Content_Blocks\Blocks::MAX_SPONSORS_LOOKUP + 1 );
+		};
+		add_filter( 'posts_pre_query', $filter, 10, 2 );
+		Newspack_Content_Blocks\Blocks::reset_sponsored_terms();
+		list( $first, $second ) = self::factory()->post->create_many( 2, [ 'post_status' => 'publish' ] );
+
+		$may_have = [
+			Newspack_Content_Blocks\Blocks::post_may_have_sponsors( $first ),
+			Newspack_Content_Blocks\Blocks::post_may_have_sponsors( $second ),
+		];
+		$before_reset = $lookups;
+		Newspack_Content_Blocks\Blocks::reset_sponsored_terms();
+		Newspack_Content_Blocks\Blocks::post_may_have_sponsors( $first );
+		remove_filter( 'posts_pre_query', $filter, 10 );
+
+		$this->assertSame( [ true, true ], $may_have );
+		$this->assertSame( 1, $before_reset );
+		$this->assertSame( 2, $lookups );
+	}
+
+	/**
 	 * A loop loads its posts' authors in one query, not one per author.
 	 */
 	public function test_loop_loads_authors_in_one_query() {

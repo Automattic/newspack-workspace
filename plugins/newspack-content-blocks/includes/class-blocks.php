@@ -1236,9 +1236,9 @@ class Blocks {
 
 	/**
 	 * Categories and tags that published sponsors are assigned to, looked up
-	 * this request.
+	 * this request: false when they can't all be read, null before the lookup.
 	 *
-	 * @var array<int, true>|null
+	 * @var array<int, true>|false|null
 	 */
 	private static $sponsored_term_ids = null;
 
@@ -1249,7 +1249,7 @@ class Blocks {
 	 */
 	private static function get_sponsored_term_ids(): ?array {
 		if ( null !== self::$sponsored_term_ids ) {
-			return self::$sponsored_term_ids;
+			return false === self::$sponsored_term_ids ? null : self::$sponsored_term_ids;
 		}
 		$sponsor_ids = ( new \WP_Query(
 			[
@@ -1262,6 +1262,7 @@ class Blocks {
 			]
 		) )->posts;
 		if ( count( $sponsor_ids ) > self::MAX_SPONSORS_LOOKUP ) {
+			self::$sponsored_term_ids = false;
 			return null;
 		}
 		$term_ids = empty( $sponsor_ids ) ? [] : get_terms(
@@ -1273,6 +1274,7 @@ class Blocks {
 			]
 		);
 		if ( is_wp_error( $term_ids ) ) {
+			self::$sponsored_term_ids = false;
 			return null;
 		}
 		self::$sponsored_term_ids = array_fill_keys( array_map( 'intval', $term_ids ), true );
