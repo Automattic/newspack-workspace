@@ -32,17 +32,21 @@ class TestSubscriptionMove extends WP_UnitTestCase {
 	 *
 	 * @param int      $saved_customer_id Customer ID as last saved, 0 for a guest.
 	 * @param int|null $new_customer_id   Pending customer ID, if the save changes it.
+	 * @param string   $saved_status      Status as last saved.
+	 * @param bool     $is_anonymized     Whether the save erases personal data.
 	 * @return Newspack_Network_Test_Comp_Order
 	 */
-	private function subscription( $saved_customer_id, $new_customer_id = null ) {
-		return new class( $saved_customer_id, $new_customer_id ) extends Newspack_Network_Test_Comp_Order {
+	private function subscription( $saved_customer_id, $new_customer_id = null, $saved_status = 'active', $is_anonymized = false ) {
+		return new class( $saved_customer_id, $new_customer_id, $saved_status, $is_anonymized ) extends Newspack_Network_Test_Comp_Order {
 			/**
 			 * Constructor.
 			 *
 			 * @param int      $saved_customer_id Customer ID as last saved.
 			 * @param int|null $new_customer_id   Pending customer ID.
+			 * @param string   $saved_status      Status as last saved.
+			 * @param bool     $is_anonymized     Whether the save erases personal data.
 			 */
-			public function __construct( public int $saved_customer_id, public ?int $new_customer_id ) {
+			public function __construct( public int $saved_customer_id, public ?int $new_customer_id, public string $saved_status, public bool $is_anonymized ) {
 				parent::__construct( 42, 'active' );
 			}
 
@@ -65,8 +69,19 @@ class TestSubscriptionMove extends WP_UnitTestCase {
 			public function get_data() {
 				return [
 					'customer_id' => $this->saved_customer_id,
+					'status'      => $this->saved_status,
 					'billing'     => [ 'email' => 'guest-billing@example.test' ],
 				];
+			}
+
+			/**
+			 * Meta, the pending changes included.
+			 *
+			 * @param string $key Meta key.
+			 * @return string
+			 */
+			public function get_meta( $key ) {
+				return '_anonymized' === $key && $this->is_anonymized ? 'yes' : '';
 			}
 
 			/**
@@ -182,6 +197,38 @@ class TestSubscriptionMove extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Some saves change the customer without moving anything between readers: linking a
+	 * guest's past order to their new account, naming a draft's first customer, and
+	 * erasing a reader's personal data, whose email must not be sent out again.
+	 */
+	public function test_customer_change_that_is_not_a_move_sends_nothing() {
+		$reader  = self::factory()->user->create( [ 'user_email' => 'reader@example.test' ] );
+		$account = self::factory()->user->create( [ 'user_email' => 'Guest-Billing@example.test' ] );
+
+		$this->assertNull( $this->save( $this->subscription( 0, $account ) ), 'Linked to the same reader.' );
+		$this->assertNull( $this->save( $this->subscription( 0, $reader, 'auto-draft' ) ), 'Draft in the admin.' );
+		$this->assertNull( $this->save( $this->subscription( 0, $reader, 'checkout-draft' ) ), 'Draft at checkout.' );
+		$this->assertNull( $this->save( $this->subscription( $reader, 0, 'active', true ) ), 'Personal data erased.' );
+	}
+
+	/**
+	 * A callback that saves the same object again while it saves doesn't lose the move.
+	 */
+	public function test_nested_save_keeps_the_move() {
+		$from         = self::factory()->user->create( [ 'user_email' => 'from@example.test' ] );
+		$to           = self::factory()->user->create( [ 'user_email' => 'to@example.test' ] );
+		$subscription = $this->subscription( $from, $to );
+
+		Events::note_customer_change( $subscription );
+		$subscription->saved_customer_id = $to;
+		$subscription->new_customer_id   = null;
+		$event                           = $this->save( $subscription );
+
+		$this->assertSame( 'from@example.test', $event['previous_email'] );
+		$this->assertNull( Events::take_customer_change_event( $subscription ) );
+	}
+
+	/**
 	 * The receiving site moves its record: the new reader gets it, the previous reader
 	 * loses it, and the previous reader's other records stay.
 	 */
@@ -195,6 +242,9 @@ class TestSubscriptionMove extends WP_UnitTestCase {
 
 		$this->assertSame( [ 43 ], array_keys( $this->records( $from ) ) );
 		$this->assertSame( 'active', $this->records( $to )[42]['status'] ?? null );
+
+		$this->incoming( '', [ 'previous_email' => 'to@example.test' ] )->process_in_node();
+		$this->assertSame( [], $this->records( $to ), 'Moved to a guest with no email.' );
 	}
 
 	/**

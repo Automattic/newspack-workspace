@@ -64,6 +64,9 @@ class Subscription_Changed extends Woo_Item_Changed {
 	 * @return void
 	 */
 	public function maybe_update_user_meta() {
+		// Comes first, as a subscription can move to a guest with no email.
+		$this->remove_previous_reader_record();
+
 		$email = $this->get_email();
 
 		if ( ! $email ) {
@@ -71,8 +74,6 @@ class Subscription_Changed extends Woo_Item_Changed {
 		}
 
 		Debugger::log( 'Processing subscription_changed with email: ' . $email );
-
-		$this->remove_previous_reader_record();
 
 		// The reader may not have an account here yet (the registration event can arrive later, or never),
 		// so create it rather than lose the subscription: nothing re-sends it once the account exists.

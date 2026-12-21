@@ -58,33 +58,39 @@ class Events {
 	 * The reader email each subscription or order being saved had before its customer changed.
 	 *
 	 * Keyed by the object, not the item ID, so a save of another copy of the same item
-	 * made while this one saves can't take or clear its entry.
+	 * made while this one saves can't take its entry.
 	 *
-	 * @var array<int, string>
+	 * @var ?\WeakMap<\WC_Order, string>
 	 */
-	private static array $previous_reader_emails = [];
+	private static ?\WeakMap $previous_reader_emails = null;
 
 	/**
-	 * Notes the reader a subscription or order names before a save that changes its customer.
+	 * Notes the reader a subscription or order names before a save that moves it to
+	 * another customer.
+	 *
+	 * A draft gaining its first customer is not a move, and neither is the erasure of a
+	 * reader's personal data, which must not send the erased email out again.
 	 *
 	 * A previous customer whose account was deleted is named by the billing email, the
 	 * only address left. Another site that holds the record under the deleted account's
 	 * own email, if it differed, keeps it.
-	 * A guest subscription with no billing email names no previous reader, so its move
-	 * reads as a resend on the other sites.
+	 * A guest's item with no billing email names no previous reader, so its move reads
+	 * as a resend on the other sites.
 	 *
-	 * @param \WC_Order $subscription The subscription or order about to be saved.
+	 * @param \WC_Order $item The subscription or order about to be saved.
 	 * @return void
 	 */
-	public static function note_customer_change( $subscription ): void {
-		$key = spl_object_id( $subscription );
-		unset( self::$previous_reader_emails[ $key ] );
-		if ( ! $subscription->get_id() || ! array_key_exists( 'customer_id', $subscription->get_changes() ) ) {
+	public static function note_customer_change( $item ): void {
+		if ( ! $item->get_id() || ! array_key_exists( 'customer_id', $item->get_changes() ) ) {
 			return;
 		}
 		// get_data() holds the values as last saved; the pending ones are in get_changes().
-		$saved                                = $subscription->get_data();
-		self::$previous_reader_emails[ $key ] = self::reader_email_for( (int) ( $saved['customer_id'] ?? 0 ), (string) ( $saved['billing']['email'] ?? '' ) );
+		$saved = $item->get_data();
+		if ( in_array( $saved['status'] ?? '', [ 'auto-draft', 'draft', 'checkout-draft' ], true ) || 'yes' === $item->get_meta( '_anonymized' ) ) {
+			return;
+		}
+		self::$previous_reader_emails        ??= new \WeakMap();
+		self::$previous_reader_emails[ $item ] = self::reader_email_for( (int) ( $saved['customer_id'] ?? 0 ), (string) ( $saved['billing']['email'] ?? '' ) );
 	}
 
 	/**
@@ -124,12 +130,11 @@ class Events {
 	 * @return array|null
 	 */
 	private static function take_moved_item_event( $item, callable $describe ): ?array {
-		$key            = spl_object_id( $item );
-		$previous_email = self::$previous_reader_emails[ $key ] ?? null;
-		unset( self::$previous_reader_emails[ $key ] );
+		$previous_email = self::$previous_reader_emails[ $item ] ?? null;
 		if ( null === $previous_email ) {
 			return null;
 		}
+		unset( self::$previous_reader_emails[ $item ] );
 		$status = $item->get_status();
 		$data   = $describe( $item->get_id(), $status, $status, $item );
 		if ( 0 === strcasecmp( $previous_email, (string) $data['email'] ) ) {
@@ -154,6 +159,9 @@ class Events {
 
 	/**
 	 * Sends an order whose customer changed to the network.
+	 *
+	 * This updates the hub's list of orders. Access from a one-time purchase doesn't
+	 * move with its order: other sites keep it on the previous reader.
 	 *
 	 * @param \WC_Order $order The saved order.
 	 * @return void
