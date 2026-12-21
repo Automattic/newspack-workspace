@@ -584,7 +584,7 @@ class Co_Authors_Plus {
 	 *
 	 * @param array  $guest_author_data The guest author post's data.
 	 * @param int    $user_id The ID of the user to update.
-	 * @param string $author_slug Intended author slug. Must match the of the Guest Author slug (w/o "cap-" prefix).
+	 * @param string $author_slug The nicename the user should end up with.
 	 * @return bool False if the user could not be updated, true otherwise.
 	 */
 	private static function assign_user_props( $guest_author_data, $user_id, $author_slug ) {
