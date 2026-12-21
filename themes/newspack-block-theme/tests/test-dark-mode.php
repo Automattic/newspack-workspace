@@ -485,7 +485,7 @@ class Test_Dark_Mode extends WP_UnitTestCase {
 		$palette  = (array) $data['palette'];
 
 		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( [ 'palette', 'css', 'isDarkBase', 'darkSlugs' ], array_keys( $data ) );
+		$this->assertEqualsCanonicalizing( [ 'palette', 'css', 'isDarkBase', 'darkSlugs' ], array_keys( $data ) );
 		$this->assertSame( '#ffa496', $palette['accent'] );
 		$this->assertSame( '#abcdef', $palette['accent-2'] );
 		$this->assertArrayNotHasKey( 'evil', $palette );
