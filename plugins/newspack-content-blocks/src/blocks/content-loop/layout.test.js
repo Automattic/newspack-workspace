@@ -24,12 +24,21 @@ describe( 'Content Loop v2 layout helpers', () => {
 	} );
 
 	it( "keeps the loop's query and ID when the layout changes, and takes the pattern's look", () => {
-		const current = { categories: [ 7 ], postsToShow: 6, loopId: 'abc', align: 'wide', backgroundColor: 'accent', metadata: { name: 'Top' } };
+		const current = {
+			categories: [ 7 ],
+			postsToShow: 6,
+			loopId: 'abc',
+			align: 'wide',
+			backgroundColor: 'accent',
+			className: 'is-style-mosaic',
+			metadata: { name: 'Top' },
+		};
 		const pattern = {
 			categories: [],
 			postsToShow: 4,
 			loopId: '',
 			align: 'full',
+			className: 'is-style-ruled',
 			style: { spacing: { padding: '1rem' } },
 			metadata: { patternName: 'newspack/content-loop-v2-ruled-columns' },
 		};
@@ -37,6 +46,7 @@ describe( 'Content Loop v2 layout helpers', () => {
 		expect( getLayoutAttributes( current, pattern, { isFirstLayout: false } ) ).toEqual( {
 			align: 'full',
 			backgroundColor: undefined,
+			className: 'is-style-ruled',
 			style: { spacing: { padding: '1rem' } },
 		} );
 	} );
