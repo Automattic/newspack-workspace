@@ -6,6 +6,7 @@
 import { __ } from '@wordpress/i18n';
 import {
 	BlockControls,
+	BlockIcon,
 	store as blockEditorStore,
 	// eslint-disable-next-line @wordpress/no-unsafe-wp-apis
 	__experimentalBlockPatternsList as BlockPatternsList,
@@ -16,11 +17,11 @@ import { cloneBlock, createBlock, createBlocksFromInnerBlocksTemplate, store as 
 import { Button, Modal, Placeholder, ToolbarButton } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useState } from '@wordpress/element';
-import { loop as icon } from '@wordpress/icons';
 
 /**
  * Internal dependencies
  */
+import { blockIcon } from './icon';
 import { filterTemplate, ItemTemplate } from '../content-loop-item/variations';
 import { getLayoutAttributes, getLayoutPatterns, ITEM_BLOCK, LayoutBlock, LayoutPattern, PARENT_BLOCK, withItem } from './layout';
 
@@ -89,7 +90,7 @@ const ItemVariationPicker = ( { clientId }: { clientId: string } ) => {
 	const { replaceInnerBlocks } = useDispatch( blockEditorStore ) as any;
 	return (
 		<BlockVariationPicker
-			icon={ icon }
+			icon={ <BlockIcon icon={ blockIcon } showColors /> }
 			label={ useBlockTitle() }
 			instructions={ __( 'Pick what each post shows. You can add blocks later.', 'newspack-content-blocks' ) }
 			variations={ variations }
@@ -120,7 +121,7 @@ export const LayoutPlaceholder = ( { clientId, attributes }: PickerProps ) => {
 	return (
 		<>
 			<Placeholder
-				icon={ icon }
+				icon={ <BlockIcon icon={ blockIcon } showColors /> }
 				label={ label }
 				instructions={ __( 'Pick how these posts look, or start blank and build it from blocks.', 'newspack-content-blocks' ) }
 			>
