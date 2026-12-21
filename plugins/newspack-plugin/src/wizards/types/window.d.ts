@@ -71,7 +71,6 @@ declare global {
 			// features are available, so every read guards with `?.`.
 			available_products?: PurchasableProductOption[];
 			content_gifting?: {
-				has_metering?: boolean;
 				can_use_gifting?: {
 					errors?: Record< string, string[] >;
 				};

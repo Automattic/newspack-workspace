@@ -8,6 +8,7 @@
 namespace Newspack\Tests\Content_Gate;
 
 use Newspack\Metering_Countdown;
+use Newspack\Site_Meter;
 
 /**
  * Tests for the countdown banner's sign-in modal button action.
@@ -21,6 +22,7 @@ class Test_Metering_Countdown_Signin extends \WP_UnitTestCase {
 		parent::set_up();
 		wp_set_current_user( 0 );
 		Metering_Countdown::update_settings(
+			Site_Meter::AUDIENCE_ANONYMOUS,
 			[
 				'cta_type'     => 'signin',
 				'button_label' => 'Create a free account',
@@ -52,10 +54,10 @@ class Test_Metering_Countdown_Signin extends \WP_UnitTestCase {
 	 * The sign-in action saves, and an unknown action still falls back to the product checkout.
 	 */
 	public function test_signin_action_saves(): void {
-		$this->assertSame( 'signin', Metering_Countdown::get_settings( 'cta_type' ) );
+		$this->assertSame( 'signin', Metering_Countdown::get_settings( Site_Meter::AUDIENCE_ANONYMOUS, 'cta_type' ) );
 
-		Metering_Countdown::update_settings( [ 'cta_type' => 'popup' ] );
-		$this->assertSame( 'product', Metering_Countdown::get_settings( 'cta_type' ) );
+		Metering_Countdown::update_settings( Site_Meter::AUDIENCE_ANONYMOUS, [ 'cta_type' => 'popup' ] );
+		$this->assertSame( 'product', Metering_Countdown::get_settings( Site_Meter::AUDIENCE_ANONYMOUS, 'cta_type' ) );
 	}
 
 	/**
@@ -70,10 +72,12 @@ class Test_Metering_Countdown_Signin extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * A signed-in reader has no use for the modal, so gets no button.
+	 * A signed-in reader has no use for the modal, so gets no button. Sites that saved the
+	 * action for both audiences still hold it here.
 	 */
 	public function test_signed_in_reader_gets_no_button(): void {
 		wp_set_current_user( self::factory()->user->create() );
+		Metering_Countdown::update_settings( Site_Meter::AUDIENCE_REGISTERED, [ 'cta_type' => 'signin' ] );
 
 		$this->assertSame( '', $this->get_button_markup() );
 	}

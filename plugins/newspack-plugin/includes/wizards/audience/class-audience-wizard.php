@@ -126,7 +126,6 @@ class Audience_Wizard extends Wizard {
 
 		$data['content_gifting'] = [
 			'can_use_gifting' => Content_Gifting::can_use_gifting( true ),
-			'has_metering'    => Content_Gate::is_metering_enabled( Memberships::GATE_CPT ),
 		];
 
 		$data['content_banner'] = Content_Banner_Style::get_wizard_data();
@@ -715,7 +714,10 @@ class Audience_Wizard extends Wizard {
 			Memberships::set_show_on_subscription_tab_setting( (bool) $args['show_on_subscription_tab'] );
 		}
 		if ( isset( $args['countdown_banner'] ) ) {
-			Metering_Countdown::update_settings( $args['countdown_banner'] );
+			// This screen has one banner form, so what it saves applies to every reader.
+			foreach ( Site_Meter::AUDIENCES as $audience ) {
+				Metering_Countdown::update_settings( $audience, $args['countdown_banner'] );
+			}
 		}
 		if ( isset( $args['content_gifting'] ) ) {
 			if ( isset( $args['content_gifting']['enabled'] ) ) {
@@ -1036,7 +1038,7 @@ class Audience_Wizard extends Wizard {
 			'plans'                          => Memberships::get_plans(),
 			'require_all_plans'              => Memberships::get_require_all_plans_setting(),
 			'show_on_subscription_tab'       => Memberships::get_show_on_subscription_tab_setting(),
-			'countdown_banner'               => Metering_Countdown::get_settings(),
+			'countdown_banner'               => Metering_Countdown::get_settings( Site_Meter::AUDIENCE_ANONYMOUS ),
 			'content_gifting'                => Content_Gifting::get_settings(),
 			'has_newsletters'                => Reader_Activation::is_esp_configured(),
 			'newsletter_link_bypass_enabled' => Newsletters_Access::is_verification_enabled(),
