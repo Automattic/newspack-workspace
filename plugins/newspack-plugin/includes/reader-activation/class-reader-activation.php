@@ -1921,6 +1921,10 @@ final class Reader_Activation {
 		}
 		?>
 			<div class="newspack-ui newspack-newsletters-signup">
+				<div class="newspack-ui__spinner" role="status">
+					<span></span>
+					<p class="screen-reader-text"><?php \esc_html_e( 'Loading newsletters…', 'newspack-plugin' ); ?></p>
+				</div>
 				<form method="post" target="_top">
 					<input type="hidden" name="<?php echo \esc_attr( self::NEWSLETTERS_SIGNUP_FORM_ACTION ); ?>" value="1" />
 					<input type="hidden" name="email_address" value="<?php echo esc_attr( $email_address ); ?>" />

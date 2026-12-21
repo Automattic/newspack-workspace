@@ -1,5 +1,5 @@
+import { getInitialFocus, isProgrammaticFocus } from '../newspack-ui/js/focus';
 import { getApiNonce, refreshApiNonce } from '../reader-activation/session';
-import { EVENTS, on } from '../reader-activation/events';
 
 /**
  * Listeners of the current open, dropped on close or the next open so they never stack.
@@ -9,9 +9,11 @@ import { EVENTS, on } from '../reader-activation/events';
 let currentController: AbortController | null = null;
 
 /**
- * How long opening the modal waits for a refresh, in milliseconds.
+ * How long an open modal waits for the reader's lists, in milliseconds.
  */
-const REFRESH_TIMEOUT = 5000;
+const REFRESH_TIMEOUT = 10000;
+
+const LOADING_CLASS = 'newspack-newsletters-signup--loading';
 
 /**
  * Get the newsletters signup modal container.
@@ -23,34 +25,25 @@ export function getModalContainer(): NewspackNewslettersSignupContainer | null {
 }
 
 /**
- * Request the modal's markup for the current reader.
- *
- * @param {string|symbol|null} nonce API nonce. Anything but a string requests it as a visitor.
- *
- * @return {Promise<Response>} The response.
- */
-function fetchModal( nonce: string | symbol | null ): Promise< Response > {
-	const newslettersUrl = window.newspack_reader_activation_newsletters?.newsletters_url || '/wp-json/newspack/v1/reader-newsletter-signup-lists';
-	return fetch( newslettersUrl, {
-		credentials: 'same-origin',
-		headers: 'string' === typeof nonce ? { 'X-WP-Nonce': nonce } : {},
-	} );
-}
-
-/**
  * Request the signup form for the current reader.
  *
  * @return {Promise<HTMLFormElement|null>} The form, or null if it can't be had.
  */
 async function fetchForm(): Promise< HTMLFormElement | null > {
 	try {
-		// Session hydration works once per login, so after a checkout it may have gone to the
-		// checkout frame and left this page without a nonce.
-		let res = await fetchModal( getApiNonce() || ( await refreshApiNonce() ) );
-		if ( 403 === res.status ) {
-			// Verifying an email starts a new session, which the page's nonce doesn't belong to.
-			res = await fetchModal( await refreshApiNonce() );
+		// Signing in and verifying an email each start a session, which the page's nonce, if it
+		// has one, doesn't belong to. If a new one can't be had, the page's own may still be good,
+		// and is refused if not. A reader who isn't signed in gets a visitor's lists.
+		const nonce = ( await refreshApiNonce() ) || getApiNonce();
+		if ( ! nonce ) {
+			return null;
 		}
+		const newslettersUrl =
+			window.newspack_reader_activation_newsletters?.newsletters_url || '/wp-json/newspack/v1/reader-newsletter-signup-lists';
+		const res = await fetch( newslettersUrl, {
+			credentials: 'same-origin',
+			headers: 'string' === typeof nonce ? { 'X-WP-Nonce': nonce } : {},
+		} );
 		if ( ! res.ok ) {
 			return null;
 		}
@@ -62,9 +55,9 @@ async function fetchForm(): Promise< HTMLFormElement | null > {
 }
 
 /**
- * Refresh the newsletters signup modal content. An open modal is left as it is.
+ * Refresh the newsletters signup modal content. Lists the reader can see are left as they are.
  *
- * The pending refresh is kept on the container because several scripts on the page bundle
+ * The state is kept on the container because several scripts on the page bundle
  * their own copy of this module, and the one that refreshes may not be the one that opens.
  */
 export async function refreshNewslettersSignupModal() {
@@ -79,13 +72,16 @@ export async function refreshNewslettersSignupModal() {
 			return;
 		}
 		container.pendingRefresh = undefined;
-		if ( ! newForm || 'open' === container.closest< HTMLElement >( '.newspack-newsletters-signup-modal' )?.dataset.state ) {
+		const isOpen = 'open' === container.closest< HTMLElement >( '.newspack-newsletters-signup-modal' )?.dataset.state;
+		if ( ! newForm || ( isOpen && ! container.classList.contains( LOADING_CLASS ) ) ) {
 			return;
 		}
 		container.querySelector( 'form' )?.remove();
 		container.appendChild( newForm );
+		container.outdated = false;
 		container.dispatchEvent( new Event( 'newspack:refresh' ) );
 	} );
+	container.outdated = true;
 	container.pendingRefresh = refresh;
 	await refresh;
 }
@@ -100,9 +96,6 @@ async function refreshed( container: NewspackNewslettersSignupContainer ) {
 		await container.pendingRefresh;
 	}
 }
-
-// Automatically refresh newsletter modal when session is hydrated.
-on( EVENTS.session, refreshNewslettersSignupModal );
 
 /**
  * Open the newsletters signup modal.
@@ -196,15 +189,24 @@ export function openNewslettersSignupModal( config: NewspackNewslettersSignupMod
 		}
 	};
 
-	// Claimed before the wait, so nothing else opens over the page in the meantime.
 	if ( window?.newspackReaderActivation?.overlays ) {
 		modal.overlayId = window.newspackReaderActivation.overlays.add();
 	}
 
-	const show = () => {
-		if ( signal.aborted ) {
-			return;
+	// Populate email if not already set.
+	const emailInput = modal.querySelector< HTMLElement >( 'strong.email' );
+	if ( emailInput && ! emailInput.innerText ) {
+		const reader = window?.newspackReaderActivation?.getReader();
+
+		if ( reader?.email ) {
+			emailInput.textContent = reader.email;
+		} else {
+			// Remove parent element of emailInput if no email is found.
+			emailInput.parentElement!.remove();
 		}
+	}
+
+	const prepareForm = () => {
 		const form = container.querySelector( 'form' )!;
 
 		if ( config?.content ) {
@@ -217,28 +219,40 @@ export function openNewslettersSignupModal( config: NewspackNewslettersSignupMod
 		if ( config?.signupMethod ) {
 			form.setAttribute( 'data-signup-method', config.signupMethod );
 		}
-
-		// Populate email if not already set.
-		const emailInput = modal.querySelector< HTMLElement >( 'strong.email' );
-		if ( emailInput && ! emailInput.innerText ) {
-			const reader = window?.newspackReaderActivation?.getReader();
-
-			if ( reader?.email ) {
-				emailInput.textContent = reader.email;
-			} else {
-				// Remove parent element of emailInput if no email is found.
-				emailInput.parentElement!.remove();
-			}
-		}
-
-		modal.setAttribute( 'data-state', 'open' );
 	};
 
-	if ( container.pendingRefresh ) {
-		// The lists on the page are out of date, and can't change once the reader sees them.
-		const timeout = new Promise( resolve => setTimeout( resolve, REFRESH_TIMEOUT ) );
-		Promise.race( [ refreshed( container ), timeout ] ).then( show );
-	} else {
-		show();
+	container.classList.toggle( LOADING_CLASS, !! container.outdated );
+	if ( ! container.outdated ) {
+		prepareForm();
+		modal.setAttribute( 'data-state', 'open' );
+		return;
 	}
+
+	if ( ! container.pendingRefresh ) {
+		// The last refresh failed.
+		refreshNewslettersSignupModal();
+	}
+	modal.setAttribute( 'data-state', 'open' );
+
+	const timeout = new Promise( resolve => setTimeout( resolve, REFRESH_TIMEOUT ) );
+	Promise.race( [ refreshed( container ), timeout ] ).then( () => {
+		if ( signal.aborted ) {
+			return;
+		}
+		if ( container.outdated ) {
+			// Nothing to offer. The lists on the page are a visitor's, so the reader moves on.
+			close( false );
+			if ( config?.onSuccess && typeof config.onSuccess === 'function' ) {
+				config.onSuccess();
+			}
+			return;
+		}
+		prepareForm();
+		container.classList.remove( LOADING_CLASS );
+		// Focus goes where it would have gone had the lists been there, unless the reader moved it.
+		const focused = modal.ownerDocument.activeElement;
+		if ( modal.contains( focused ) && isProgrammaticFocus( focused ) ) {
+			getInitialFocus( modal ).focus();
+		}
+	} );
 }

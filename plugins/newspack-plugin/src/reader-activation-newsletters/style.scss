@@ -6,6 +6,16 @@
 
 	.newspack-newsletters-signup {
 		margin-top: var(--newspack-ui-spacer-5);
+		position: relative;
+	}
+
+	// The hidden form holds the space, so the modal barely moves when the lists arrive.
+	.newspack-newsletters-signup--loading form {
+		visibility: hidden;
+	}
+
+	.newspack-newsletters-signup:not(.newspack-newsletters-signup--loading) > .newspack-ui__spinner {
+		display: none;
 	}
 }
 
