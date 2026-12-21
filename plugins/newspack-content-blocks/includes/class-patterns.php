@@ -182,16 +182,14 @@ class Patterns {
 	/**
 	 * Registers block patterns and categories, on admin requests only (see init()).
 	 * Where Content Loop v2 is available, the Homepage Posts patterns are
-	 * registered hidden from the inserter, so v2 is offered in their place.
+	 * registered with v2 blocks in place of their v1 blocks.
 	 */
 	public static function register_block_patterns_and_categories() {
 		if ( function_exists( 'register_block_pattern' ) && self::should_register_patterns() ) {
 			for ( $i = 1; $i <= self::HOMEPAGE_POSTS_COUNT; $i++ ) {
-				$block_pattern = 'homepage-posts-' . $i;
-				$pattern = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/' . $block_pattern . '.php';
-				if ( Content_Loop::is_available() ) {
-					$pattern['inserter'] = false;
-				}
+				$block_pattern      = 'homepage-posts-' . $i;
+				$pattern            = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/' . $block_pattern . '.php';
+				$pattern['content'] = Content_Loop::replace_v1_blocks( $pattern['content'], NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/homepage-posts-v2.php' );
 				register_block_pattern( 'newspack/' . $block_pattern, $pattern );
 			}
 		}

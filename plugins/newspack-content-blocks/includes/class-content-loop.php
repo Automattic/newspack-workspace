@@ -227,6 +227,28 @@ final class Content_Loop {
 	}
 
 	/**
+	 * Pattern markup with its Content Loop v1 blocks swapped for v2 ones, where
+	 * v2 is available, and without the label blocks this site can't show.
+	 * Elsewhere the markup is returned as it is.
+	 *
+	 * @param string $content      Pattern markup.
+	 * @param string $replacements Path of a PHP file returning the v2 markup of each v1 block, keyed by the v1 block markup.
+	 * @return string
+	 */
+	public static function replace_v1_blocks( string $content, string $replacements ): string {
+		static $loaded = [];
+		if ( ! self::is_available() ) {
+			return $content;
+		}
+		if ( ! isset( $loaded[ $replacements ] ) ) {
+			$loaded[ $replacements ] = require $replacements;
+		}
+		$content            = strtr( $content, $loaded[ $replacements ] );
+		$unavailable_labels = array_values( array_diff( Content_Loop_Labels::BLOCKS, Content_Loop_Labels::get_available_blocks() ) );
+		return Content_Loop_Labels::strip_blocks( $content, $unavailable_labels );
+	}
+
+	/**
 	 * Whether this site offers Content Loop v2 in the inserter: it runs Newspack
 	 * Block Theme or a child of it. Saved v2 blocks render and edit either way.
 	 *

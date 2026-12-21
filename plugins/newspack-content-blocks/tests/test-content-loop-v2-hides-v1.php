@@ -108,29 +108,33 @@ class ContentLoopV2HidesV1Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
 	/**
 	 * Where the filter turns v2 off, the Homepage Posts patterns are offered in
-	 * the inserter, on Newspack Block Theme too.
+	 * the inserter with their v1 blocks, on Newspack Block Theme too.
 	 */
 	public function test_homepage_patterns_insertable_when_v2_turned_off() {
 		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_false' );
 		self::register_patterns();
 		$registry = WP_Block_Patterns_Registry::get_instance();
 		foreach ( self::homepage_pattern_names() as $name ) {
-			$pattern = $registry->get_registered( $name );
+			$pattern  = $registry->get_registered( $name );
+			$original = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/' . substr( $name, strlen( 'newspack/' ) ) . '.php';
 			$this->assertNotFalse( $pattern['inserter'] ?? true, "$name is offered in the inserter." );
+			$this->assertSame( $original['content'], $pattern['content'], "$name keeps its v1 blocks." );
 		}
 	}
 
 	/**
-	 * On Newspack Block Theme the Homepage Posts patterns stay registered, so
-	 * templates can reference them, but the inserter does not offer them. The
-	 * archive patterns are unaffected.
+	 * On Newspack Block Theme the Homepage Posts patterns are offered with
+	 * Content Loop v2 blocks in place of every v1 block. The archive patterns
+	 * keep their own settings.
 	 */
-	public function test_homepage_patterns_hidden_but_archive_patterns_untouched_on_block_theme() {
+	public function test_homepage_patterns_use_v2_on_block_theme() {
 		self::register_patterns();
 		$registry = WP_Block_Patterns_Registry::get_instance();
 		foreach ( self::homepage_pattern_names() as $name ) {
-			$this->assertTrue( $registry->is_registered( $name ), "$name stays registered." );
-			$this->assertFalse( $registry->get_registered( $name )['inserter'], "$name is hidden from the inserter." );
+			$pattern = $registry->get_registered( $name );
+			$this->assertNotFalse( $pattern['inserter'] ?? true, "$name is offered in the inserter." );
+			$this->assertStringNotContainsString( 'wp:' . self::V1_BLOCK, $pattern['content'], "$name has no v1 block." );
+			$this->assertStringContainsString( '<!-- wp:newspack-blocks/content-loop ', $pattern['content'], "$name has a v2 block." );
 		}
 		foreach ( Patterns::get_archive_pattern_slugs() as $slug ) {
 			$pattern = $registry->get_registered( 'newspack/' . $slug );
