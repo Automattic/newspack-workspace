@@ -506,6 +506,27 @@ class Test_Post_Date extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Test a block showing a date set by hand doesn't get the post's updated date.
+	 */
+	public function test_updated_date_skipped_on_custom_date() {
+		$post_id = $this->create_updated_post();
+		list( $content, $block ) = $this->published_date_block( $post_id, 'same-line' );
+		$block['attrs']['datetime'] = '2026-06-01T10:00:00+00:00';
+
+		$this->assertSame( $content, Post_Date::filter_post_date_block( $content, $block ), 'Block with its own date should be unchanged.' );
+
+		$block['attrs']['metadata'] = [
+			'bindings' => [
+				'datetime' => [
+					'source' => 'core/post-data',
+					'args'   => [ 'field' => 'date' ],
+				],
+			],
+		];
+		$this->assertStringContainsString( 'Updated December 4, 2026', Post_Date::filter_post_date_block( $content, $block ), 'Block bound to the post date should get the updated date.' );
+	}
+
+	/**
 	 * Test the updated date follows the post in the block's context, as in a query loop.
 	 */
 	public function test_updated_date_uses_block_context_post() {

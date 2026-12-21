@@ -43,6 +43,15 @@ export const isModifiedDate = ( attributes: PostDateAttributes = {} ): boolean =
 	( attributes.className || '' ).split( ' ' ).includes( 'wp-block-post-date__modified-date' );
 
 /**
+ * Whether a core/post-date block shows a date set by hand rather than one of
+ * the post's own dates, as Post_Date::maybe_append_updated_date() checks.
+ *
+ * @param attributes Block attributes.
+ * @return True for a block with its own date.
+ */
+export const hasCustomDate = ( attributes: PostDateAttributes = {} ): boolean => !! attributes.datetime && ! attributes.metadata?.bindings?.datetime;
+
+/**
  * Split the "Updated %s" label into the text before and after the date, so
  * translations that put the date first still read correctly.
  *

@@ -289,7 +289,8 @@ class Post_Date {
 
 	/**
 	 * Append the post's updated date to a published date block, on the same
-	 * line or the next one, as the block's updated date setting asks.
+	 * line or the next one, as the block's updated date setting asks. A block
+	 * showing a date set by hand rather than the post's is left alone.
 	 *
 	 * @param string         $block_content Rendered block content.
 	 * @param array          $block         Block data.
@@ -299,6 +300,9 @@ class Post_Date {
 	private static function maybe_append_updated_date( string $block_content, array $block, ?\WP_Block $instance = null ): string {
 		$position = $block['attrs'][ self::UPDATED_DATE_ATTRIBUTE ] ?? 'hide';
 		if ( ! in_array( $position, [ 'same-line', 'next-line' ], true ) || '' === $block_content ) {
+			return $block_content;
+		}
+		if ( isset( $block['attrs']['datetime'] ) && ! isset( $block['attrs']['metadata']['bindings']['datetime'] ) ) {
 			return $block_content;
 		}
 

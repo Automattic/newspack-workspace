@@ -9,7 +9,7 @@ import { dateI18n, humanTimeDiff, getSettings as getDateSettings } from '@wordpr
 /**
  * Internal dependencies
  */
-import { isModifiedDate, getLabelParts, getUpdatedDatePosition, getUpdatedDatePreview, UPDATED_DATE_POSITIONS } from './utils';
+import { isModifiedDate, hasCustomDate, getLabelParts, getUpdatedDatePosition, getUpdatedDatePreview, UPDATED_DATE_POSITIONS } from './utils';
 import type { PostDateAttributes } from './utils';
 import { UpdatedDateControl } from './inspector';
 
@@ -128,7 +128,7 @@ addFilter(
 			const { date, siteFormat } = usePreviewModifiedDate( props.clientId, props.attributes );
 			const format = props.attributes.format;
 			const dateText = format === 'human-diff' ? humanTimeDiff( date ) : dateI18n( format || siteFormat, date, undefined );
-			const preview = getUpdatedDatePreview( position, label, separator, dateText );
+			const preview = hasCustomDate( props.attributes ) ? '' : getUpdatedDatePreview( position, label, separator, dateText );
 			if ( ! preview ) {
 				return <BlockListBlock { ...props } />;
 			}
