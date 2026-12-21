@@ -343,6 +343,48 @@ describe( 'newspack-ui modal dialogs', () => {
 		expect( document.activeElement ).toBe( trigger );
 	} );
 
+	it( 'closes every open dropdown and returns focus to the toggle of the one that opened it', async () => {
+		const { modal } = renderDialog(
+			'<input type="email" />',
+			`<div class="newspack-ui__dropdown active">
+				<button class="newspack-ui__dropdown__toggle" aria-expanded="true">Manage</button>
+				<div class="newspack-ui__dropdown__content"><a id="item" href="#">Cancel</a></div>
+			</div>
+			<div class="newspack-ui__dropdown active" id="other">
+				<button class="newspack-ui__dropdown__toggle" aria-expanded="true">Other</button>
+			</div>`
+		);
+		const toggle = document.querySelector( '.newspack-ui__dropdown__toggle' );
+		document.getElementById( 'item' ).focus();
+		await open( modal );
+
+		expect( document.querySelector( '.newspack-ui__dropdown' ).classList.contains( 'active' ) ).toBe( false );
+		expect( toggle.getAttribute( 'aria-expanded' ) ).toBe( 'false' );
+		expect( document.getElementById( 'other' ).classList.contains( 'active' ) ).toBe( false );
+		expect( document.querySelector( '#other .newspack-ui__dropdown__toggle' ).getAttribute( 'aria-expanded' ) ).toBe( 'false' );
+
+		modal.dispatchEvent( new Event( 'cancel', { cancelable: true } ) );
+		await nextTask();
+		expect( document.activeElement ).toBe( toggle );
+	} );
+
+	it( 'returns focus to the toggle of a dropdown that already closed before the dialog opened', async () => {
+		const { modal } = renderDialog(
+			'<input type="email" />',
+			`<div class="newspack-ui__dropdown">
+				<button class="newspack-ui__dropdown__toggle" aria-expanded="false">Manage</button>
+				<div class="newspack-ui__dropdown__content"><a id="item" href="#">Cancel</a></div>
+			</div>`
+		);
+		const toggle = document.querySelector( '.newspack-ui__dropdown__toggle' );
+		document.getElementById( 'item' ).focus();
+		await open( modal );
+
+		modal.dispatchEvent( new Event( 'cancel', { cancelable: true } ) );
+		await nextTask();
+		expect( document.activeElement ).toBe( toggle );
+	} );
+
 	it( 'stays open on Escape while a request is in flight', async () => {
 		const { modal } = renderDialog( '<button type="submit">Save</button>' );
 		await open( modal );
@@ -357,9 +399,7 @@ describe( 'newspack-ui modal dialogs', () => {
 
 	it( 'opens again when the browser closes it while a request is in flight', async () => {
 		const { modal } = renderDialog( '<input type="email" id="email" /><button type="submit">Save</button>' );
-		const notices = document.createElement( 'div' );
-		notices.id = 'newspack-ui__notices';
-		document.body.appendChild( notices );
+		const notices = document.getElementById( 'newspack-ui__notices' );
 		await open( modal );
 		setButtonLoading( modal.querySelector( 'button[type="submit"]' ), true );
 
@@ -410,9 +450,7 @@ describe( 'newspack-ui modal dialogs', () => {
 
 	it( 'hosts the notices while open, so they are not made inert', async () => {
 		const { modal } = renderDialog( '<input type="email" />' );
-		const notices = document.createElement( 'div' );
-		notices.id = 'newspack-ui__notices';
-		document.body.appendChild( notices );
+		const notices = document.getElementById( 'newspack-ui__notices' );
 
 		await open( modal );
 		expect( notices.parentElement ).toBe( modal );

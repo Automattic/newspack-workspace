@@ -115,7 +115,7 @@ class Orders {
 			self::POST_STATUS_PREFIX . 'processing' => _x( 'Processing', 'Order status', 'newspack-network' ),
 			self::POST_STATUS_PREFIX . 'completed'  => _x( 'Completed', 'Order status', 'newspack-network' ),
 			self::POST_STATUS_PREFIX . 'on-hold'    => _x( 'On hold', 'Order status', 'newspack-network' ),
-			self::POST_STATUS_PREFIX . 'cancelled'  => _x( 'Cancelled', 'Order status', 'newspack-network' ),
+			self::POST_STATUS_PREFIX . 'cancelled'  => _x( 'Canceled', 'Order status', 'newspack-network' ),
 			self::POST_STATUS_PREFIX . 'refunded'   => _x( 'Refunded', 'Order status', 'newspack-network' ),
 			self::POST_STATUS_PREFIX . 'failed'     => _x( 'Failed', 'Order status', 'newspack-network' ),
 		);

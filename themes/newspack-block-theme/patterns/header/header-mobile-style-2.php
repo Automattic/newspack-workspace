@@ -2,7 +2,7 @@
 /**
  * Title: Header (Mobile) - Style 2
  * Slug: newspack-block-theme/header-mobile-style-2
- * Viewport Width: 632
+ * Viewport Width: 800
  * Inserter: no
  * Block Types: core/template-part/header
  *

@@ -80,11 +80,6 @@ class Membership_Segments_Migration {
 		if ( ! class_exists( '\Newspack_Segments_Model' ) ) {
 			WP_CLI::error( 'Newspack Campaigns is not active, so there are no segments to migrate.' );
 		}
-		// With Access Control off the target criteria match no reader, so a
-		// rewritten segment would stop showing its prompts to anyone.
-		if ( ! Gate_Access_Reader_Data::is_enabled() ) {
-			WP_CLI::error( 'Access Control is not enabled (NEWSPACK_CONTENT_GATES). Rewritten segments would match no reader until it is, so enable it first.' );
-		}
 		$live = (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'live', false );
 
 		$gate_products = self::get_paid_gate_products();

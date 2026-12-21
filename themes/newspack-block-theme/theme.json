@@ -63,8 +63,8 @@
 			]
 		},
 		"layout": {
-			"contentSize": "632px",
-			"wideSize": "1296px"
+			"contentSize": "800px",
+			"wideSize": "1216px"
 		},
 		"shadow": {
 			"presets": [
@@ -377,11 +377,12 @@
 				"85": "4rem"
 			},
 			"width": {
-				"x-small": "300px",
-				"small": "410px",
-				"medium": "632px",
-				"large": "964px",
-				"x-large": "1296px"
+				"x-small": "280px",
+				"small": "384px",
+				"medium": "592px",
+				"large": "800px",
+				"x-large": "904px",
+				"xx-large": "1216px"
 			}
 		}
 	},
@@ -1317,18 +1318,25 @@
 			"title": "Page (Wide) - No Title"
 		},
 		{
-			"name": "single/large-image",
+			"name": "single/no-featured-image",
 			"postTypes": [
 				"post"
 			],
-			"title": "Single - Large Image (964px)"
+			"title": "Single (No featured image)"
 		},
 		{
 			"name": "single/wide-image",
 			"postTypes": [
 				"post"
 			],
-			"title": "Single - Wide Image (1296px)"
+			"title": "Single - Wide Image"
+		},
+		{
+			"name": "single/wide-image--no-featured-image",
+			"postTypes": [
+				"post"
+			],
+			"title": "Single - Wide Image (No featured image)"
 		},
 		{
 			"name": "single/full-width-image",
@@ -1338,6 +1346,13 @@
 			"title": "Single - Full Width Image"
 		},
 		{
+			"name": "single/full-width-image--no-featured-image",
+			"postTypes": [
+				"post"
+			],
+			"title": "Single - Full Width Image (No featured image)"
+		},
+		{
 			"name": "single/50-50-image",
 			"postTypes": [
 				"post"
@@ -1345,11 +1360,32 @@
 			"title": "Single - 50/50 Image/Header"
 		},
 		{
+			"name": "single/50-50-image--no-featured-image",
+			"postTypes": [
+				"post"
+			],
+			"title": "Single - 50/50 Image/Header (No featured image)"
+		},
+		{
 			"name": "single/sidebar-layout",
 			"postTypes": [
 				"post"
 			],
 			"title": "Single - Sidebar Layout"
+		},
+		{
+			"name": "single/sidebar-layout--no-featured-image",
+			"postTypes": [
+				"post"
+			],
+			"title": "Single - Sidebar Layout (No featured image)"
+		},
+		{
+			"name": "single/newsletter--no-featured-image",
+			"postTypes": [
+				"newspack_nl_cpt"
+			],
+			"title": "Single Newsletter (No featured image)"
 		}
 	],
 	"templateParts": [

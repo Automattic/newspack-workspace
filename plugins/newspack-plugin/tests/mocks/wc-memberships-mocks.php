@@ -148,6 +148,12 @@ if ( ! function_exists( 'wc_memberships_get_user_active_memberships' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wc_memberships_has_subscription_product_granted_access' ) ) {
+	function wc_memberships_has_subscription_product_granted_access( $membership ) {
+		return $membership instanceof Newspack_Mock_Subscription_User_Membership;
+	}
+}
+
 /**
  * Register a membership plan that the given product IDs grant. Optionally mark
  * those products as the plan's subscription products (for the Layer-2 chain).

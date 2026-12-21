@@ -2352,47 +2352,23 @@ class Test_Premium_Newsletters_Migration extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Enforcement asks Content_Gate::is_gating_active(), which is the feature constant
-	 * AND Reader_Activation::is_enabled(). A site that defines the constant with
-	 * Audience Management off enforces nothing — Content_Restriction_Control::
+	 * Enforcement asks Content_Gate::is_gating_active(), which needs Audience
+	 * Management. With it off nothing is enforced — Content_Restriction_Control::
 	 * is_post_restricted() and Premium_Newsletters::check_access() both bail — so the
-	 * preflight must warn, and say which half is missing.
+	 * preflight must warn, and say why.
 	 */
 	public function test_describe_inactive_gating_warns_when_reader_activation_is_off() {
-		$warning = $this->invoke_private_static( 'describe_inactive_gating', [ true, false ] );
+		$warning = $this->invoke_private_static( 'describe_inactive_gating', [ false ] );
 
 		$this->assertNotNull( $warning );
 		$this->assertStringContainsString( 'Audience Management', $warning );
-		$this->assertStringNotContainsString( 'NEWSPACK_CONTENT_GATES', $warning );
 	}
 
 	/**
-	 * The other half, unchanged from before: no feature constant, no enforcement.
-	 */
-	public function test_describe_inactive_gating_warns_when_the_feature_constant_is_off() {
-		$warning = $this->invoke_private_static( 'describe_inactive_gating', [ false, true ] );
-
-		$this->assertNotNull( $warning );
-		$this->assertStringContainsString( 'NEWSPACK_CONTENT_GATES', $warning );
-		$this->assertStringNotContainsString( 'Audience Management', $warning );
-	}
-
-	/**
-	 * With both off, both are named: the operator who fixes only the one they were
-	 * told about would re-run and still get dormant gates.
-	 */
-	public function test_describe_inactive_gating_names_both_missing_halves() {
-		$warning = $this->invoke_private_static( 'describe_inactive_gating', [ false, false ] );
-
-		$this->assertStringContainsString( 'NEWSPACK_CONTENT_GATES', $warning );
-		$this->assertStringContainsString( 'Audience Management', $warning );
-	}
-
-	/**
-	 * Both conditions met is the only silent case.
+	 * With Audience Management on, gating is active and there is nothing to warn about.
 	 */
 	public function test_describe_inactive_gating_is_silent_when_gating_is_active() {
-		$this->assertNull( $this->invoke_private_static( 'describe_inactive_gating', [ true, true ] ) );
+		$this->assertNull( $this->invoke_private_static( 'describe_inactive_gating', [ true ] ) );
 	}
 
 	/**

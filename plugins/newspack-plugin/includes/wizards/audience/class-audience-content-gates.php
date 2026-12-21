@@ -107,6 +107,9 @@ class Audience_Content_Gates extends Wizard {
 					'api'                                 => '/' . NEWSPACK_API_NAMESPACE . '/wizard/' . $this->slug,
 					'available_access_rules'              => Access_Rules::get_access_rules_for_client(),
 					'available_content_rules'             => Content_Rules::get_content_rules(),
+					// Rules stored on gates (any status) that the editor doesn't offer, so it can show them.
+					'extra_content_rules'                 => Content_Rules::get_unoffered_content_rules( Content_Gate::get_gates() ),
+					'available_archive_rules'             => Content_Rules::get_archive_rules(),
 					'edit_gate_layout_url'                => Content_Gate::get_edit_gate_layout_url(),
 					'presave_checks_enabled'              => Content_Gate::get_presave_checks_enabled(),
 					'default_gate_status'                 => Content_Gate::get_default_new_gate_status(),
@@ -117,6 +120,9 @@ class Audience_Content_Gates extends Wizard {
 					// them: the stored value is what takes effect once Memberships is
 					// deactivated. See Content_Gate_Advanced_Settings::get_feed_restriction_mode().
 					'feeds_governed_by_memberships'       => Memberships::is_active(),
+					// Drives the warning on every screen that edits gates, shown while
+					// Memberships is active.
+					'memberships_active'                  => Memberships::is_active(),
 					// Placeholder for the link text field, so an empty field shows what readers see.
 					'institutional_access_default_text'   => Institutional_Access_Prompt::get_default_text(),
 					// Placeholder for the comment restriction message field.

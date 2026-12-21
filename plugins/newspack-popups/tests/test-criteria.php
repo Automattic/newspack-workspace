@@ -129,7 +129,7 @@ class CriteriaTest extends WP_UnitTestCase {
 	/**
 	 * The supported list is what a registering plugin probes before emitting a
 	 * matching function, so it has to stay in step with the keys exported by
-	 * src/criteria/matching-functions.js — a name advertised here but missing there
+	 * src/criteria/matching-functions.ts — a name advertised here but missing there
 	 * is exactly the unresolvable-function crash the probe exists to avoid.
 	 */
 	public function test_supports_matching_function() {
@@ -148,13 +148,13 @@ class CriteriaTest extends WP_UnitTestCase {
 	 * lists can't drift as operators are added.
 	 */
 	public function test_supported_matching_functions_exist_in_js_module() {
-		$source = file_get_contents( __DIR__ . '/../src/criteria/matching-functions.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$source = file_get_contents( __DIR__ . '/../src/criteria/matching-functions.ts' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 
 		foreach ( Newspack_Popups_Criteria::SUPPORTED_MATCHING_FUNCTIONS as $matching_function ) {
 			$this->assertMatchesRegularExpression(
 				'/^\t' . preg_quote( $matching_function, '/' ) . ':\s/m',
 				$source,
-				"$matching_function is advertised as supported but not exported by matching-functions.js"
+				"$matching_function is advertised as supported but not exported by matching-functions.ts"
 			);
 		}
 	}
@@ -168,11 +168,11 @@ class CriteriaTest extends WP_UnitTestCase {
 	 * names both of these as mirrors in its docblock.)
 	 */
 	public function test_client_iso_date_pattern_matches_the_segment_schema() {
-		$source = file_get_contents( __DIR__ . '/../src/criteria/matching-functions.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$source = file_get_contents( __DIR__ . '/../src/criteria/matching-functions.ts' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 		$this->assertSame(
 			1,
 			preg_match( '/const ISO_DATE = \/\^(?<pattern>.+)\$\/;/', $source, $matches ),
-			'ISO_DATE literal not found in matching-functions.js'
+			'ISO_DATE literal not found in matching-functions.ts'
 		);
 
 		$schema_method = new ReflectionMethod( 'Newspack_Segments_Model', 'get_date_bound_schema' );

@@ -452,6 +452,57 @@ class Test_Group_Subscription_Invite extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An invitation to a one-seat subscription, which is not a group, is refused before
+	 * any account is created for the invitee.
+	 */
+	public function test_one_seat_invite_does_not_create_account() {
+		$email        = 'one-seat-invitee@example.test';
+		$key          = 'one-seat-invite-key';
+		$subscription = wcs_create_subscription(
+			[
+				'id'     => 11,
+				'status' => 'active',
+				'meta'   => [
+					'_newspack_group_subscription_enabled' => 'yes',
+					'newspack_group_subscription_invites'  => [
+						$key => [
+							'email'      => $email,
+							'expiration' => time() + HOUR_IN_SECONDS,
+						],
+					],
+				],
+			]
+		);
+		$one_seat = static function ( $settings ) {
+			$settings['pricing_mode'] = Group_Subscription_Settings::PRICING_MODE_PER_SEAT;
+			$settings['limit']        = 1;
+			return $settings;
+		};
+		$location = null;
+		$capture  = static function ( $to ) use ( &$location ) {
+			$location = $to;
+			return $to;
+		};
+		add_filter( 'newspack_group_subscription_settings', $one_seat );
+		add_filter( 'wp_redirect', $capture, 0 );
+
+		$_GET['action']       = Group_Subscription_Invite::QUERY_ARG;
+		$_GET['key']          = $key;
+		$_GET['email']        = $email;
+		$_GET['subscription'] = (string) $subscription->get_id();
+
+		try {
+			$this->run_invite_request();
+		} finally {
+			remove_filter( 'newspack_group_subscription_settings', $one_seat );
+			remove_filter( 'wp_redirect', $capture, 0 );
+		}
+
+		self::assertStringContainsString( 'error_invite_invalid', (string) $location );
+		self::assertFalse( get_user_by( 'email', $email ), 'No account should be created for an invitation to a one-seat subscription.' );
+	}
+
+	/**
 	 * A valid invite still creates a reader account for a new invitee.
 	 */
 	public function test_valid_key_creates_account() {
@@ -462,7 +513,8 @@ class Test_Group_Subscription_Invite extends WP_UnitTestCase {
 				'id'     => 10,
 				'status' => 'active',
 				'meta'   => [
-					'newspack_group_subscription_invites' => [
+					'_newspack_group_subscription_enabled' => 'yes',
+					'newspack_group_subscription_invites'  => [
 						$key => [
 							'email'      => $email,
 							'expiration' => time() + HOUR_IN_SECONDS,
