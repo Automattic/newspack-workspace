@@ -20,11 +20,6 @@
  * surface that asks the question for itself is the failure this suite is
  * designed to catch, so a new path belongs here as a new case.
  *
- * Note that `is_gating_active()` is NOT the predicate everywhere: block-level
- * access control uses `Reader_Activation::is_enabled()` alone, because it is
- * flag-independent and ANDing the feature constant in would unhide blocks on
- * sites that never enabled content gates. See `Block_Visibility::filter_render_block()`.
- *
  * The premium newsletter paths carry a second off-switch on top of it:
  * `Premium_Newsletters::is_access_control_active()` also stands down while Woo
  * Memberships is active, because access still belongs to Memberships until a site

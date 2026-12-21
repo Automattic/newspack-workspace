@@ -1,3 +1,17 @@
+## newspack [6.63.1](https://github.com/Automattic/newspack-workspace/compare/newspack@6.63.0...newspack@6.63.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **recaptcha:** check reCAPTCHA on the block checkout API ([#1482](https://github.com/Automattic/newspack-workspace/issues/1482)) ([0500776](https://github.com/Automattic/newspack-workspace/commit/050077687392b5678ad783d6e59267cfd817d3a8))
+
+# newspack [6.63.0](https://github.com/Automattic/newspack-workspace/compare/newspack@6.62.2...newspack@6.63.0) (2026-12-21)
+
+
+### Features
+
+* **content-gate:** make Access Control available on every site ([#1940](https://github.com/Automattic/newspack-workspace/issues/1940)) ([e1497b8](https://github.com/Automattic/newspack-workspace/commit/e1497b8b51e4ade33b3be4e68cdbc893038b3a0c))
+
 ## newspack [6.62.2](https://github.com/Automattic/newspack-workspace/compare/newspack@6.62.1...newspack@6.62.2) (2026-12-17)
 
 
