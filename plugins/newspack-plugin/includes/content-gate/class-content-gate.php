@@ -3646,10 +3646,14 @@ class Content_Gate {
 	 * @return string
 	 */
 	public static function render_modal_checkout_button( int $product_id, array $checkout_data, string $label, string $classes, string $icon = '' ): string {
+		// Brackets are encoded so the later content filters keep the data's text as plain
+		// text. Done here, not through Checkout_Data::data_checkout_attr(), so it holds
+		// whichever copy of that class is loaded.
+		$checkout_json = str_replace( [ '[', ']' ], [ '&#91;', '&#93;' ], (string) wp_json_encode( $checkout_data ) );
 		ob_start();
 		?>
 		<div class="wp-block-newspack-blocks-checkout-button">
-			<form data-checkout="<?php echo esc_attr( wp_json_encode( $checkout_data ) ); ?>" target="newspack_modal_checkout_iframe">
+			<form data-checkout="<?php echo esc_attr( $checkout_json ); ?>" target="newspack_modal_checkout_iframe">
 				<input type="hidden" name="newspack_checkout" value="1" />
 				<input type="hidden" name="modal_checkout" value="1" />
 				<input type="hidden" name="product_id" value="<?php echo esc_attr( $product_id ); ?>" />

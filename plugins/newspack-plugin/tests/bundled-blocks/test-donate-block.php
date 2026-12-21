@@ -162,6 +162,7 @@ class DonateBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	 * Restore the Donations stub's defaults and the theme a test switched.
 	 */
 	public function tear_down() {
+		remove_shortcode( 'newspack_test_probe' );
 		\Newspack\Donations::$stub_donation_settings = [];
 		\Newspack\Donations::$stub_is_platform_nrh   = false;
 		if ( null !== $this->original_theme ) {
@@ -360,5 +361,41 @@ class DonateBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			'wpbnbd--site-theme',
 			Newspack_Blocks_Donate_Renderer_Base::get_configuration( $this->get_wrapper_attributes( 'classic' ) )['container_classnames']
 		);
+	}
+
+	/**
+	 * A page address with square brackets stays text in the referer field after
+	 * the content filters run, and the field still submits the same address.
+	 */
+	public function test_referer_field_keeps_a_bracketed_address_as_text() {
+		$calls = 0;
+		add_shortcode(
+			'newspack_test_probe',
+			function () use ( &$calls ) {
+				++$calls;
+				return 'probe output';
+			}
+		);
+		$original_uri = $_SERVER['REQUEST_URI'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		// The empty path segment is deliberate: core leaves the brackets in this address as they are.
+		$_SERVER['REQUEST_URI'] = '/category//[newspack_test_probe]/?page=2&ref=a';
+
+		try {
+			$fields = '<form>' . $this->call_renderer( 'Newspack_Blocks_Donate_Renderer_Frequency_Based', 'render_hidden_form_inputs', [ [] ] ) . '</form>';
+			$output = do_shortcode( do_shortcode( $fields ) );
+		} finally {
+			if ( null === $original_uri ) {
+				unset( $_SERVER['REQUEST_URI'] );
+			} else {
+				$_SERVER['REQUEST_URI'] = $original_uri;
+			}
+		}
+
+		$this->assertSame( 0, $calls );
+		$this->assertSame( $fields, $output );
+		$this->assertSame( 1, preg_match( '/name="_wp_http_referer" value="([^"]*)"/', $fields, $matches ) );
+		$this->assertStringNotContainsString( '[', $matches[1] );
+		$this->assertStringNotContainsString( ']', $matches[1] );
+		$this->assertSame( '/category//[newspack_test_probe]/?page=2&ref=a', html_entity_decode( $matches[1], ENT_QUOTES ) );
 	}
 }

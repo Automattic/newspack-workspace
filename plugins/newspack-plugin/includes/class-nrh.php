@@ -187,9 +187,21 @@ class NRH {
 			return $html;
 		}
 
-		$custom_campaign = '<input type="hidden" name="campaign" value="' . esc_attr( $custom_campaign ) . '"/>';
-		$html            = str_replace( '</form>', $custom_campaign . '</form>', $html );
-		return $html;
+		return str_replace( '</form>', self::get_campaign_field( $custom_campaign ) . '</form>', $html );
+	}
+
+	/**
+	 * Get the hidden campaign field for the donate form.
+	 *
+	 * Square brackets are encoded so the later content filters keep the campaign
+	 * as plain text. The browser decodes them, so the form submits the same value.
+	 *
+	 * @param string $campaign Campaign ID.
+	 * @return string Hidden input markup.
+	 */
+	public static function get_campaign_field( string $campaign ): string {
+		$campaign = str_replace( [ '[', ']' ], [ '&#91;', '&#93;' ], $campaign );
+		return '<input type="hidden" name="campaign" value="' . esc_attr( $campaign ) . '"/>';
 	}
 
 	/**

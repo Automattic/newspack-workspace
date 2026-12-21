@@ -115,6 +115,7 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	 * Tear down after each test.
 	 */
 	public function tear_down() {
+		remove_shortcode( 'newspack_test_probe' );
 		foreach ( $this->gate_ids as $id ) {
 			wp_delete_post( $id, true );
 		}
@@ -3504,6 +3505,36 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 		$this->assertStringContainsString( '<button type="submit" class="newspack-ui__link">Become a <span>member<svg></svg></span></button>', $html );
 		$this->assertStringContainsString( 'data-checkout="' . esc_attr( wp_json_encode( [ 'product_id' => 541 ] ) ) . '"', $html );
 		$this->assertStringContainsString( '>&lt;b&gt;Join&lt;/b&gt;</button>', Content_Gate::render_modal_checkout_button( 541, [], '<b>Join</b>', 'button' ), 'Without an icon, the label is escaped and left whole.' );
+	}
+
+	/**
+	 * Text with square brackets in the button's checkout data stays text after
+	 * the content filters run, and still decodes to the same data.
+	 */
+	public function test_modal_checkout_button_keeps_bracketed_text_as_text() {
+		$calls = 0;
+		add_shortcode(
+			'newspack_test_probe',
+			function () use ( &$calls ) {
+				++$calls;
+				return 'probe output';
+			}
+		);
+
+		$data   = [
+			'product_id' => 541,
+			'referrer'   => 'category/[newspack_test_probe]',
+			'child_ids'  => [ 1, 2 ],
+		];
+		$html   = Content_Gate::render_modal_checkout_button( 541, $data, 'Join', 'button' );
+		$output = do_shortcode( do_shortcode( $html ) );
+
+		$this->assertSame( 0, $calls );
+		$this->assertSame( $html, $output );
+		$this->assertSame( 1, preg_match( '/data-checkout="([^"]*)"/', $html, $matches ) );
+		$this->assertStringNotContainsString( '[', $matches[1] );
+		$this->assertStringNotContainsString( ']', $matches[1] );
+		$this->assertSame( $data, json_decode( html_entity_decode( $matches[1], ENT_QUOTES ), true ) );
 	}
 
 	// =========================================================================

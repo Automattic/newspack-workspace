@@ -242,11 +242,16 @@ final class Checkout_Data {
 	 * single place and can't be omitted by callers. Mirrors the JS getCheckoutData()
 	 * reader in src/modal-checkout/utils.js.
 	 *
+	 * Square brackets are encoded as well, so the content filters that run over
+	 * block markup keep the payload's text as plain text. The browser decodes
+	 * them, so the JS reader gets the same JSON.
+	 *
 	 * @param array $data Checkout-data payload (e.g. from get_checkout_data()).
 	 * @return string Escaped attribute, e.g. data-checkout='{...}'.
 	 */
 	public static function data_checkout_attr( array $data ) {
-		return sprintf( "data-checkout='%s'", esc_attr( wp_json_encode( $data ) ) );
+		$json = str_replace( [ '[', ']' ], [ '&#91;', '&#93;' ], (string) wp_json_encode( $data ) );
+		return sprintf( "data-checkout='%s'", esc_attr( $json ) );
 	}
 
 	/**
