@@ -467,6 +467,62 @@ class Test_Post_Date extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Helper: a post published ten days ago and edited two hours ago, with the
+	 * sitewide updated date setting on.
+	 *
+	 * @return int Post ID.
+	 */
+	private function create_recently_updated_post() {
+		set_theme_mod( 'post_updated_date', true );
+		set_theme_mod( 'post_updated_date_threshold', 24 );
+		return $this->create_post_with_modified_date(
+			gmdate( 'Y-m-d H:i:s', time() - 10 * DAY_IN_SECONDS ),
+			gmdate( 'Y-m-d H:i:s', time() - 2 * HOUR_IN_SECONDS )
+		);
+	}
+
+	/**
+	 * Test the time-ago setting shows a recent updated date as relative, while
+	 * a published date past the cutoff stays absolute.
+	 */
+	public function test_updated_date_time_ago() {
+		set_theme_mod( 'post_time_ago', true );
+		$post_id = $this->create_recently_updated_post();
+		list( $content, $block ) = $this->published_date_block( $post_id, 'same-line' );
+
+		$result = Post_Date::filter_post_date_block( $content, $block );
+
+		$this->assertStringContainsString( 'data-newspack-modified>Updated 2 hours ago</time>', $result );
+		$this->assertStringContainsString( '>' . esc_html( get_the_date( '', $post_id ) ) . '</time>', $result, 'Published date past the cutoff should stay absolute.' );
+	}
+
+	/**
+	 * Test the block's relative date format applies to the updated date too.
+	 */
+	public function test_updated_date_human_diff_format() {
+		$post_id = $this->create_recently_updated_post();
+		list( $content, $block ) = $this->published_date_block( $post_id, 'next-line' );
+		$block['attrs']['format'] = 'human-diff';
+
+		$this->assertStringContainsString( 'data-newspack-modified>Updated 2 hours ago</time>', Post_Date::filter_post_date_block( $content, $block ) );
+	}
+
+	/**
+	 * Test a block carrying the absolute date marker keeps an absolute updated date.
+	 */
+	public function test_updated_date_time_ago_skips_absolute_date_marker() {
+		set_theme_mod( 'post_time_ago', true );
+		$post_id = $this->create_recently_updated_post();
+		list( $content, $block ) = $this->published_date_block( $post_id, 'same-line' );
+		$content = str_replace( '<div class="wp-block-post-date">', '<div class="wp-block-post-date" data-newspack-absolute-date>', $content );
+
+		$result = Post_Date::filter_post_date_block( $content, $block );
+
+		$this->assertStringContainsString( 'data-newspack-modified>Updated ' . esc_html( get_the_modified_date( '', $post_id ) ) . '</time>', $result );
+		$this->assertStringNotContainsString( ' ago', $result );
+	}
+
+	/**
 	 * Test a post that wasn't updated keeps only its published date.
 	 */
 	public function test_updated_date_not_shown_when_not_updated() {
