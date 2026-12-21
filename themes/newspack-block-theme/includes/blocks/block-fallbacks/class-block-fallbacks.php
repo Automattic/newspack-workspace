@@ -29,7 +29,7 @@ defined( 'ABSPATH' ) || exit;
 final class Block_Fallbacks {
 	const SCRIPT_HANDLE = 'newspack-block-theme-block-fallbacks';
 
-	const SITE_LOGO_ATTRIBUTES = [ 'width', 'isLink', 'linkTarget', 'align', 'className', 'style' ];
+	const SITE_LOGO_ATTRIBUTES = [ 'width', 'isLink', 'linkTarget', 'align', 'anchor', 'className', 'style' ];
 
 	/**
 	 * The font family of the theme's headings, once read.
