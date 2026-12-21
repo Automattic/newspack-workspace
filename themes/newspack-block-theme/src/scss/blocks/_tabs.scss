@@ -4,14 +4,10 @@
 .wp-block-tab-list {
 	border-bottom: 1px solid var(--wp--preset--color--base-3);
 
-	:where([role="tab"]) {
-		background: transparent;
-		border-radius: 0;
+	[role="tab"] {
 		margin-bottom: -1px;
 		transition: color motion.$duration-color motion.$ease-color;
-	}
 
-	[role="tab"] {
 		@include motion.hover {
 			&:hover {
 				color: var(--wp--preset--color--contrast);
