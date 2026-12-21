@@ -69,6 +69,9 @@ describe( 'Byline Edit on sponsored posts', () => {
 	it( 'shows the authors, then the sponsors, where they sit alongside', () => {
 		useBylineSponsors.mockReturnValue( { show_authors: true, sponsors: [ sponsor( 'Acme' ), sponsor( 'Globex' ) ] } );
 
-		expect( renderByline().textContent ).toBe( 'By Jane Reporter · Sponsored by Acme and Globex' );
+		const byline = renderByline();
+
+		expect( byline.textContent ).toBe( 'By Jane Reporter · Sponsored by Acme and Globex' );
+		expect( byline.querySelector( '.byline-separator' ).textContent ).toBe( '·' );
 	} );
 } );

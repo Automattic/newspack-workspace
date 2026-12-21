@@ -187,9 +187,10 @@ class Test_Byline_Sponsors extends \WP_UnitTestCase {
 			'show_authors' => true,
 			'sponsors'     => [ self::sponsor( 'Acme' ), self::sponsor( 'Globex' ) ],
 		];
-		$byline         = wp_strip_all_tags( $this->render( 'newspack/byline' ) );
+		$byline         = $this->render( 'newspack/byline' );
 
-		$this->assertSame( 'By Jane Reporter · Sponsored by Acme and Globex', $byline );
+		$this->assertSame( 'By Jane Reporter · Sponsored by Acme and Globex', wp_strip_all_tags( $byline ) );
+		$this->assertStringContainsString( '</span> <span class="byline-separator" aria-hidden="true">·</span> <span class="byline sponsor-byline">', $byline );
 		$this->assertStringContainsString( 'alt="Jane Reporter"', $this->render( 'newspack/avatar' ) );
 	}
 

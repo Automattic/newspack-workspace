@@ -67,7 +67,7 @@ final class Byline_Block {
 		}
 
 		$separator = '' !== $author_byline && '' !== $sponsor_byline
-			? sprintf( '<span class="byline-separator" aria-hidden="true"> %s </span>', esc_html_x( '·', 'separates the author and sponsor bylines', 'newspack-plugin' ) )
+			? sprintf( ' <span class="byline-separator" aria-hidden="true">%s</span> ', esc_html_x( '·', 'separates the author and sponsor bylines', 'newspack-plugin' ) )
 			: '';
 
 		return sprintf(
