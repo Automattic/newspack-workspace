@@ -247,6 +247,21 @@ final class My_Account_Sign_In_Redirect {
 	}
 
 	/**
+	 * Get where a signed-out reader signs in before returning to an account URL: the
+	 * homepage modal, or the account URL itself where readers sign in on the page.
+	 *
+	 * @param string $return_url The My Account URL to return to.
+	 * @param array  $query_args Query arguments to add, for the page the reader signs in on.
+	 * @return string
+	 */
+	public static function get_sign_in_url( string $return_url, array $query_args = [] ): string {
+		if ( self::signs_in_with_modal() && ! Sign_In_Page::is_active() && self::is_account_url( $return_url ) ) {
+			return \add_query_arg( $query_args, \add_query_arg( self::RETURN_PARAM, rawurlencode( $return_url ), \home_url( '/' ) ) ) . '#' . self::MODAL_HASH;
+		}
+		return \add_query_arg( $query_args, $return_url );
+	}
+
+	/**
 	 * Get the homepage URL that opens the sign-in modal on a hash, with the
 	 * account URL to return to.
 	 *
