@@ -133,7 +133,7 @@ final class Patterns {
 			'newspack-block-theme-sections',
 			array(
 				'label'       => __( 'Newspack Theme - Sections', 'newspack-block-theme' ),
-				'description' => __( 'Full-width sections for building a front page or landing page, such as a lead story banner, an opinion strip or a newsletter sign-up.', 'newspack-block-theme' ),
+				'description' => __( 'Sections for building a front page or landing page, such as a lead story banner, an opinion strip or a newsletter sign-up.', 'newspack-block-theme' ),
 			)
 		);
 	}
