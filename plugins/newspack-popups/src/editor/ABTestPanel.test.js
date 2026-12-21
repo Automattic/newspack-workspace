@@ -437,6 +437,16 @@ describe( 'version B', () => {
 		expect( screen.queryByText( /Ask an administrator/ ) ).toBeNull();
 	} );
 
+	it( 'keeps that note off a published B while A is a draft, since the test is not running', async () => {
+		Object.assign( window.newspack_popups_data.ab_testing, { can_view_results: false, results_url: '' } );
+		mockEditor.status = 'publish';
+		apiFetch.mockResolvedValue( [ versionA( { status: 'draft', status_label: 'Draft' } ), versionB( { status: 'publish' } ) ] );
+		inTest( 'b', { postId: 3 } );
+
+		expect( await screen.findByText( 'Publish A to start the test.' ) ).toBeTruthy();
+		expect( screen.queryByText( /Ask an administrator/ ) ).toBeNull();
+	} );
+
 	it( 'does not tell an administrator to ask one when the site has no results tab', async () => {
 		window.newspack_popups_data.ab_testing.results_url = '';
 		mockEditor.status = 'publish';
