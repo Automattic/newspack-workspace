@@ -48,8 +48,8 @@ $newspack_block_theme_opinions = [
 				<p class="has-small-font-size"><?php echo esc_html( $newspack_block_theme_opinion[1] ); ?></p>
 				<!-- /wp:paragraph -->
 
-				<!-- wp:paragraph {"textColor":"contrast-3","fontSize":"x-small"} -->
-				<p class="has-contrast-3-color has-text-color has-x-small-font-size"><?php echo esc_html( $newspack_block_theme_opinion[2] ); ?></p>
+				<!-- wp:paragraph {"textColor":"contrast-2","fontSize":"x-small"} -->
+				<p class="has-contrast-2-color has-text-color has-x-small-font-size"><?php echo esc_html( $newspack_block_theme_opinion[2] ); ?></p>
 				<!-- /wp:paragraph -->
 			</div>
 			<!-- /wp:column -->
