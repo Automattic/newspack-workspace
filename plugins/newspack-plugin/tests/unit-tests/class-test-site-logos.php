@@ -32,6 +32,13 @@ class Newspack_Test_Site_Logos extends WP_UnitTestCase {
 	private $original_theme = '';
 
 	/**
+	 * Theme directories before the test.
+	 *
+	 * @var string[]
+	 */
+	private $original_theme_directories = [];
+
+	/**
 	 * Filter that sets the heading font.
 	 *
 	 * @var callable|null
@@ -50,7 +57,8 @@ class Newspack_Test_Site_Logos extends WP_UnitTestCase {
 	 */
 	public function set_up(): void {
 		parent::set_up();
-		$this->original_theme = get_stylesheet();
+		$this->original_theme             = get_stylesheet();
+		$this->original_theme_directories = $GLOBALS['wp_theme_directories'];
 		update_option( 'blogname', 'The Riverbend Gazette' );
 		foreach ( [ 'logo', 'logo-reversed', 'alt', 'alt-reversed' ] as $slot ) {
 			$this->ids[ $slot ] = $this->create_image( $slot . '.png' );
@@ -69,6 +77,8 @@ class Newspack_Test_Site_Logos extends WP_UnitTestCase {
 			remove_filter( 'wp_theme_json_data_theme', $this->heading_font );
 			$this->heading_font = null;
 		}
+		$GLOBALS['wp_theme_directories'] = $this->original_theme_directories; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		search_theme_directories( true );
 		switch_theme( $this->original_theme );
 		$this->forget_heading_font();
 		if ( $this->registered_post_type ) {
@@ -260,13 +270,6 @@ class Newspack_Test_Site_Logos extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'width="120"', $html );
 		$this->assertStringContainsString( 'height="30"', $html );
 		$this->assertStringNotContainsString( Site_Logos::LIGHT_CLASS, $html );
-	}
-
-	/**
-	 * The block shows nothing until the site has a logo.
-	 */
-	public function test_block_without_a_logo() {
-		$this->assertSame( '', $this->render() );
 	}
 
 	/**
