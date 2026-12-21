@@ -290,7 +290,7 @@ final class Block_Fallbacks {
 		}
 
 		$name = \wp_specialchars_decode( \get_bloginfo( 'name' ), ENT_QUOTES );
-		if ( '' === trim( $name ) || \is_singular( 'newspack_nl_cpt' ) ) {
+		if ( '' === trim( $name ) ) {
 			return '';
 		}
 

@@ -351,21 +351,6 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The public page of a newsletter shows no site title, as the plugin's block doesn't.
-	 */
-	public function test_site_title_hidden_on_newsletter_page() {
-		register_post_type( 'newspack_nl_cpt', [ 'public' => true ] );
-		$newsletter_id = self::factory()->post->create( [ 'post_type' => 'newspack_nl_cpt' ] );
-		$this->go_to( get_permalink( $newsletter_id ) );
-
-		$output = do_blocks( '<!-- wp:newspack/site-logo /-->' );
-
-		unregister_post_type( 'newspack_nl_cpt' );
-
-		$this->assertSame( '', $output );
-	}
-
-	/**
 	 * Site chrome blocks render their core equivalents.
 	 */
 	public function test_site_blocks_render_core_equivalents() {
