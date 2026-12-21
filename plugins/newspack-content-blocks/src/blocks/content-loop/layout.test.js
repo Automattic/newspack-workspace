@@ -64,6 +64,10 @@ describe( 'Content Loop v2 layout helpers', () => {
 			bindings: {},
 		} );
 		expect( withoutPatternMetadata( block( { name: 'Mine' } ), pattern ).attributes.metadata ).toEqual( { name: 'Mine' } );
+		expect( withoutPatternMetadata( block( { patternName: 'newspack/rail' } ), pattern ).attributes.metadata ).toBeUndefined();
+		expect( withoutPatternMetadata( block( { patternName: 'newspack/rail', bindings: {} } ), pattern ).attributes.metadata ).toEqual( {
+			bindings: {},
+		} );
 	} );
 
 	it( "keeps the loop's query and ID when the layout changes, and takes the pattern's look", () => {

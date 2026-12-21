@@ -148,6 +148,6 @@ export const withoutPatternMetadata = < T extends LayoutBlock >( block: T, patte
 	if ( patternName !== pattern.name ) {
 		return block;
 	}
-	const kept = name === pattern.title ? rest : { ...rest, name };
+	const kept = name === undefined || name === pattern.title ? rest : { ...rest, name };
 	return { ...block, attributes: { ...block.attributes, metadata: Object.keys( kept ).length ? kept : undefined } };
 };
