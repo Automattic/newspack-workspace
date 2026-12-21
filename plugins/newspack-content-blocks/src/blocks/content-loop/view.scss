@@ -312,7 +312,7 @@ $rule: 1px solid var(--wp--preset--color--base-3);
 		}
 	}
 
-	&.is-style-compact #{$item} #{$split} {
+	&.is-style-compact #{$item} > .wp-block-group:has(> .wp-block-post-featured-image) {
 		> .wp-block-post-featured-image {
 			flex-shrink: 0;
 		}
