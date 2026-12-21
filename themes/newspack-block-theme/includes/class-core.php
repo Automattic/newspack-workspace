@@ -15,6 +15,16 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Core {
 	/**
+	 * Theme mod recording that saved template parts were moved to the theme's own areas.
+	 */
+	const TEMPLATE_PART_AREAS_MIGRATED = 'newspack_template_part_areas_migrated';
+
+	/**
+	 * Template parts the migration reads at a time.
+	 */
+	const MIGRATION_PAGE_SIZE = 100;
+
+	/**
 	 * Initializer.
 	 */
 	public static function init() {
@@ -28,11 +38,6 @@ final class Core {
 		\add_filter( 'default_wp_template_part_areas', [ __CLASS__, 'register_template_part_areas' ] );
 		\add_action( 'init', [ __CLASS__, 'migrate_template_part_areas' ] );
 	}
-
-	/**
-	 * Theme mod recording that saved template parts were moved to the theme's own areas.
-	 */
-	const TEMPLATE_PART_AREAS_MIGRATED = 'newspack_template_part_areas_migrated';
 
 	/**
 	 * Adds the theme's template part areas: a Sidebar area, and one area for each of the
@@ -95,34 +100,40 @@ final class Core {
 			return;
 		}
 
-		$parts = \get_posts(
-			[
-				'post_type'        => 'wp_template_part',
-				'post_status'      => [ 'publish', 'draft', 'auto-draft' ],
-				'posts_per_page'   => 100,
-				'no_found_rows'    => true,
-				'suppress_filters' => false,
-				'tax_query'        => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
-					'relation' => 'AND',
-					[
-						'taxonomy' => 'wp_theme',
-						'field'    => 'name',
-						'terms'    => \get_stylesheet(),
+		$page = 1;
+		do {
+			$parts = \get_posts(
+				[
+					'post_type'      => 'wp_template_part',
+					'post_status'    => [ 'publish', 'draft', 'auto-draft' ],
+					'posts_per_page' => self::MIGRATION_PAGE_SIZE,
+					'paged'          => $page,
+					'orderby'        => 'ID',
+					'order'          => 'ASC',
+					'no_found_rows'  => true,
+					// Not narrowed to the Header and Footer areas: moving parts out of them while paging would shift later pages.
+					'tax_query'      => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+						[
+							'taxonomy' => 'wp_theme',
+							'field'    => 'name',
+							'terms'    => \get_stylesheet(),
+						],
 					],
-					[
-						'taxonomy' => 'wp_template_part_area',
-						'field'    => 'name',
-						'terms'    => [ 'header', 'footer' ],
-					],
-				],
-			]
-		);
+				]
+			);
 
-		foreach ( $parts as $part ) {
-			if ( preg_match( '/^(header|footer)-(desktop|mobile)(-|$)/', $part->post_name, $matches ) ) {
-				\wp_set_post_terms( $part->ID, $matches[1] . '-' . $matches[2], 'wp_template_part_area' );
+			foreach ( $parts as $part ) {
+				$areas = \get_the_terms( $part, 'wp_template_part_area' );
+				if ( ! is_array( $areas ) || ! array_intersect( [ 'header', 'footer' ], \wp_list_pluck( $areas, 'name' ) ) ) {
+					continue;
+				}
+				if ( preg_match( '/^(header|footer)-(desktop|mobile)(-|$)/', $part->post_name, $matches ) ) {
+					\wp_set_post_terms( $part->ID, $matches[1] . '-' . $matches[2], 'wp_template_part_area' );
+				}
 			}
-		}
+			++$page;
+			$full_page = count( $parts ) === self::MIGRATION_PAGE_SIZE;
+		} while ( $full_page );
 
 		\set_theme_mod( self::TEMPLATE_PART_AREAS_MIGRATED, true );
 	}

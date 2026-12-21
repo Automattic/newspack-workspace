@@ -97,6 +97,28 @@ class Test_Template_Part_Areas extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Parts past the first page of results are migrated too.
+	 */
+	public function test_migration_pages_through_every_part() {
+		remove_theme_mod( Core::TEMPLATE_PART_AREAS_MIGRATED );
+		for ( $i = 0; $i < Core::MIGRATION_PAGE_SIZE; $i++ ) {
+			$this->make_part( 'header-mobile-copy-' . $i, 'header' );
+		}
+		$oldest = $this->make_part( 'footer-mobile', 'footer' );
+		wp_update_post(
+			[
+				'ID'            => $oldest,
+				'post_date'     => '2000-01-01 00:00:00',
+				'post_date_gmt' => '2000-01-01 00:00:00',
+			]
+		);
+
+		Core::migrate_template_part_areas();
+
+		$this->assertSame( 'footer-mobile', $this->area_of( $oldest ) );
+	}
+
+	/**
 	 * The migration runs once.
 	 */
 	public function test_migration_runs_once() {
