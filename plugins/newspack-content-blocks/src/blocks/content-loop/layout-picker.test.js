@@ -456,19 +456,22 @@ describe( 'focusBlockOnceDetached', () => {
 
 	it( 'leaves focus alone when the opener is still there, as after Escape', async () => {
 		const { opener } = setup();
-		opener.focus();
+		document.activeElement?.blur();
 		focusBlockOnceDetached( opener, 'loop' );
-		await nextFrame();
-
-		expect( document.activeElement ).toBe( opener );
-	} );
-
-	it( 'leaves focus alone when the layout replaced the block itself', async () => {
-		const { block, opener } = setup();
-		focusBlockOnceDetached( opener, 'loop' );
-		block.remove();
 		await nextFrame();
 
 		expect( document.activeElement ).toBe( document.body );
+	} );
+
+	it( 'leaves focus alone when it is already inside the block', async () => {
+		const { block, opener } = setup();
+		const field = document.createElement( 'input' );
+		block.appendChild( field );
+		focusBlockOnceDetached( opener, 'loop' );
+		opener.remove();
+		field.focus();
+		await nextFrame();
+
+		expect( document.activeElement ).toBe( field );
 	} );
 } );
