@@ -163,12 +163,31 @@ class AMP_Polyfills {
 			'core/image' === $block['blockName']
 			&& isset( $block['attrs']['ampLightbox'] )
 			&& $block['attrs']['ampLightbox']
-			&& stripos( $block_content, '<a href=' ) === false // Don't add lightbox if the image is a link.
+			&& ! self::is_image_linked( $block_content )
 			&& ! self::has_core_lightbox( $block_content )
 		) {
 			return str_replace( '<figure', '<figure data-lightbox', $block_content );
 		}
 		return $block_content;
+	}
+
+	/**
+	 * Whether the image is wrapped in a link. Links elsewhere, such as in the caption, don't count.
+	 *
+	 * @param string $block_content Block content.
+	 * @return bool
+	 */
+	private static function is_image_linked( $block_content ) {
+		$processor = new \WP_HTML_Tag_Processor( $block_content );
+		while ( $processor->next_tag() ) {
+			if ( 'IMG' === $processor->get_tag() ) {
+				return false;
+			}
+			if ( 'A' === $processor->get_tag() ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
