@@ -331,7 +331,7 @@ class Post_Date {
 		);
 		if ( 'same-line' === $position ) {
 			$updated = sprintf(
-				'<span class="wp-block-post-date__separator" aria-hidden="true"> %s </span>',
+				' <span class="wp-block-post-date__separator" aria-hidden="true">%s</span> ',
 				esc_html_x( '·', 'separates the published and updated dates', 'newspack-plugin' )
 			) . $updated;
 		} else {
