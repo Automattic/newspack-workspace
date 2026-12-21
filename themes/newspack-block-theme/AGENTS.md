@@ -18,7 +18,7 @@ Readers get a dark version of the site that follows their device or their stored
 
 - **Use palette colors in SCSS.** The palette's variables change in dark mode. `--wp--custom--color--neutral-*`, hex values and `black` do not. When a fill mixes toward black, mix toward `var(--newspack--shade, black)`.
 - **Dark rules are printed from PHP.** `style.css` also loads in the editor canvas, where the preview decides the scheme and the device does not. Add a dark fix to `Dark_Mode::get_fixes()`, or use `Dark_Mode::scope_css()`, which writes the rule for both the device and the stored choice.
-- **`.newspack-keep-light` restores the light palette.** The theme adds it to blocks whose own background has no dark version. If you add a token made from a palette color, add it to `Dark_Mode::get_tokens()` or `get_color_aliases()` so it changes back inside those blocks. A group with the `is-footer` class on a palette color that is dark in the light palette is pinned too, so the footer stays dark on the dark page.
+- **`.newspack-keep-light` restores the light palette.** The theme adds it to blocks whose own background has no dark version. If you add a token made from a palette color, add it to `Dark_Mode::get_tokens()` or `get_color_aliases()` so it changes back inside those blocks. A block with the `is-footer` class on a palette color that is dark in the light palette is pinned too, so the footer stays dark on the dark page. It also gets `.newspack-dark-surface`, which draws a top edge in dark mode unless the block has a border of its own.
 
 ## Blocks
 
