@@ -39,6 +39,7 @@ export default function Inspector( { attributes, setAttributes, clientId, logos,
 	const { logo, inDarkMode, width, isLink, linkTarget } = attributes;
 	const [ palette ] = useSettings( 'color.palette' ) as [ { slug: string; color: string }[] | undefined ];
 	const getColor = ( slug: string ) => palette?.find( color => color.slug === slug )?.color;
+	const linkLabel = showsTitle ? __( 'Link to Home', 'newspack-plugin' ) : __( 'Link image to home', 'newspack-plugin' );
 
 	const renderPicker = ( slots: LogoSlot[], label: string ) => (
 		<div role="group" aria-label={ label }>
@@ -136,13 +137,13 @@ export default function Inspector( { attributes, setAttributes, clientId, logos,
 				<ToolsPanelItem
 					panelId={ clientId }
 					isShownByDefault
-					label={ __( 'Link image to home', 'newspack-plugin' ) }
+					label={ linkLabel }
 					hasValue={ () => ! isLink }
 					onDeselect={ () => setAttributes( { isLink: true } ) }
 				>
 					<ToggleControl
 						__nextHasNoMarginBottom
-						label={ __( 'Link image to home', 'newspack-plugin' ) }
+						label={ linkLabel }
 						checked={ isLink }
 						onChange={ value => setAttributes( { isLink: value } ) }
 					/>

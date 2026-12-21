@@ -113,7 +113,7 @@ describe( 'Site Logo block', () => {
 		expect( screen.queryByText( 'In dark mode' ) ).not.toBeInTheDocument();
 		expect( screen.queryByRole( 'slider', { name: 'Image width' } ) ).not.toBeInTheDocument();
 		expect( screen.getByRole( 'group', { name: 'Logo' } ) ).toBeInTheDocument();
-		expect( screen.getByRole( 'checkbox', { name: 'Link image to home' } ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'checkbox', { name: 'Link to Home' } ) ).toBeInTheDocument();
 	} );
 
 	it( 'shows the title as plain text when the block does not link', () => {
@@ -143,6 +143,7 @@ describe( 'Site Logo block', () => {
 		setup( { logos: { logo } } );
 		expect( screen.getByRole( 'slider', { name: 'Image width' } ) ).toBeInTheDocument();
 		expect( screen.getByText( 'In dark mode' ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'checkbox', { name: 'Link image to home' } ) ).toBeInTheDocument();
 		expect( mockUseSiteTitle ).toHaveBeenCalledWith( false );
 		expect( screen.queryByText( 'The Riverbend Gazette' ) ).not.toBeInTheDocument();
 		expect( screen.queryByRole( 'button', { name: 'Add Logo' } ) ).not.toBeInTheDocument();
