@@ -20,32 +20,32 @@
 				{
 					"name": "X-Small",
 					"slug": "x-small",
-					"size": "0.1875rem"
+					"size": "var(--wp--custom--border--radius-x-small)"
 				},
 				{
 					"name": "Small",
 					"slug": "small",
-					"size": "0.25rem"
+					"size": "var(--wp--custom--border--radius-small)"
 				},
 				{
 					"name": "Medium",
 					"slug": "medium",
-					"size": "0.375rem"
+					"size": "var(--wp--custom--border--radius-medium)"
 				},
 				{
 					"name": "Large",
 					"slug": "large",
-					"size": "0.5rem"
+					"size": "var(--wp--custom--border--radius-large)"
 				},
 				{
 					"name": "X-Large",
 					"slug": "x-large",
-					"size": "0.625rem"
+					"size": "var(--wp--custom--border--radius-x-large)"
 				},
 				{
 					"name": "2X-Large",
 					"slug": "xx-large",
-					"size": "0.75rem"
+					"size": "var(--wp--custom--border--radius-xx-large)"
 				},
 				{
 					"name": "Full",
@@ -160,32 +160,32 @@
 				{
 					"name": "X-Small",
 					"slug": "x-small",
-					"size": "280px"
+					"size": "var(--wp--custom--width--x-small)"
 				},
 				{
 					"name": "Small",
 					"slug": "small",
-					"size": "384px"
+					"size": "var(--wp--custom--width--small)"
 				},
 				{
 					"name": "Medium",
 					"slug": "medium",
-					"size": "592px"
+					"size": "var(--wp--custom--width--medium)"
 				},
 				{
 					"name": "Large",
 					"slug": "large",
-					"size": "800px"
+					"size": "var(--wp--custom--width--large)"
 				},
 				{
 					"name": "X-Large",
 					"slug": "x-large",
-					"size": "904px"
+					"size": "var(--wp--custom--width--x-large)"
 				},
 				{
 					"name": "2X-Large",
 					"slug": "xx-large",
-					"size": "1216px"
+					"size": "var(--wp--custom--width--xx-large)"
 				}
 			]
 		},
