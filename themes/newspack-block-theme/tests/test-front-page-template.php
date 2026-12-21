@@ -30,15 +30,48 @@ class Test_Front_Page_Template extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The front page template wins over any template assigned to the page, so its own
-	 * layout decides the homepage width. A constrained layout would hold every block the
-	 * homepage layouts leave unaligned to the content width.
+	 * Read the front page template's blocks.
+	 *
+	 * @return array Parsed blocks.
 	 */
-	public function test_front_page_content_is_wide() {
-		$markup = file_get_contents( dirname( __DIR__ ) . '/templates/front-page.html' ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
-		$block  = $this->find_block( parse_blocks( $markup ), 'core/post-content' );
+	private function get_front_page_blocks() {
+		return parse_blocks( file_get_contents( dirname( __DIR__ ) . '/templates/front-page.html' ) ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+	}
+
+	/**
+	 * The front page template wins over any template assigned to the page, so its own
+	 * layout decides the homepage width. Unaligned blocks sit at the wide width, and full
+	 * width blocks reach the edges through the root padding aware alignments rather than
+	 * a viewport width margin, which overflows next to a classic scrollbar.
+	 */
+	public function test_front_page_content_is_wide_with_full_width_breakout() {
+		$block = $this->find_block( $this->get_front_page_blocks(), 'core/post-content' );
 		$this->assertNotNull( $block );
-		$this->assertSame( 'wide', $block['attrs']['align'] ?? null );
-		$this->assertNotSame( 'constrained', $block['attrs']['layout']['type'] ?? null );
+		$this->assertSame(
+			[
+				'align'  => 'full',
+				'layout' => [
+					'type'        => 'constrained',
+					'contentSize' => 'var(--wp--style--global--wide-size)',
+				],
+			],
+			$block['attrs']
+		);
+	}
+
+	/**
+	 * Post Content only gets the root padding that full width blocks break out of when
+	 * its parent lays it out as a constrained, full width child.
+	 */
+	public function test_front_page_content_sits_in_a_constrained_main_group() {
+		$main = null;
+		foreach ( $this->get_front_page_blocks() as $block ) {
+			if ( 'core/group' === $block['blockName'] && 'main' === ( $block['attrs']['tagName'] ?? null ) ) {
+				$main = $block;
+			}
+		}
+		$this->assertNotNull( $main );
+		$this->assertSame( 'constrained', $main['attrs']['layout']['type'] ?? null );
+		$this->assertSame( 'core/post-content', $main['innerBlocks'][0]['blockName'] ?? null );
 	}
 }
