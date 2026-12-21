@@ -87,20 +87,33 @@ describe( 'isPinned', () => {
 		expect( isPinned( GROUP, attributes ) ).toBe( expected );
 	} );
 
-	it( 'pins a footer on a dark palette color', () => {
+	it( 'always pins Cover', () => {
+		expect( isPinned( 'core/cover', {} ) ).toBe( true );
+	} );
+} );
+
+describe( 'isPinned on a footer', () => {
+	beforeEach( () => {
 		window.newspackBlockThemeDarkMode = { darkSlugs: [ 'contrast', 'accent' ] };
-		expect( isPinned( GROUP, { className: 'is-footer', backgroundColor: 'contrast' } ) ).toBe( true );
-		expect( isPinned( GROUP, { className: 'alignfull is-footer', style: { color: { background: 'var:preset|color|accent' } } } ) ).toBe( true );
-		expect( isPinned( GROUP, { className: 'is-footer', backgroundColor: 'base-2' } ) ).toBe( false );
-		expect( isPinned( GROUP, { className: 'is-footer-note', backgroundColor: 'contrast' } ) ).toBe( false );
-		expect( isPinned( GROUP, { backgroundColor: 'contrast' } ) ).toBe( false );
-		expect( isPinned( GROUP, { className: 'is-footer', backgroundColor: 'contrast', newspackDark: { background: '#333' } } ) ).toBe( false );
-		expect( canUseDarkPalette( GROUP, { className: 'is-footer', backgroundColor: 'contrast' } ) ).toBe( false );
+	} );
+
+	afterEach( () => {
 		delete window.newspackBlockThemeDarkMode;
 	} );
 
-	it( 'always pins Cover', () => {
-		expect( isPinned( 'core/cover', {} ) ).toBe( true );
+	it.each( [
+		[ 'a dark palette color', { className: 'is-footer', backgroundColor: 'contrast' }, true ],
+		[ 'a dark palette reference', { className: 'alignfull is-footer', style: { color: { background: 'var:preset|color|accent' } } }, true ],
+		[ 'a light palette color', { className: 'is-footer', backgroundColor: 'base-2' }, false ],
+		[ 'a class that only starts the same', { className: 'is-footer-note', backgroundColor: 'contrast' }, false ],
+		[ 'no footer class', { backgroundColor: 'contrast' }, false ],
+		[ 'a dark background picked', { className: 'is-footer', backgroundColor: 'contrast', newspackDark: { background: '#333' } }, false ],
+	] )( 'with %s', ( _name, attributes, expected ) => {
+		expect( isPinned( GROUP, attributes ) ).toBe( expected );
+	} );
+
+	it( 'offers no dark palette button, since the Dark background is the way out', () => {
+		expect( canUseDarkPalette( GROUP, { className: 'is-footer', backgroundColor: 'contrast' } ) ).toBe( false );
 	} );
 } );
 
