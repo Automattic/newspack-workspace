@@ -2,14 +2,6 @@
 @use "../../../shared/sass/variables";
 @use "../../../shared/sass/mixins";
 
-body:not(.is-block-theme) .editor-styles-wrapper div.wp-block-columns {
-	gap: 32px;
-
-	&.is-style-borders {
-		gap: 64px;
-	}
-}
-
 .wp-block-columns {
 	@include mixins.media( tablet ) {
 		&.is-style-first-col-to-second > [data-type="core/column"]:nth-child(2),
