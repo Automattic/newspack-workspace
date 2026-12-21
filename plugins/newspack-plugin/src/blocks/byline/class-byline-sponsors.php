@@ -35,8 +35,8 @@ final class Byline_Sponsors {
 
 	/**
 	 * Register the read-only REST field on every post type with authors but
-	 * attachments, when a sponsorship plugin hooks the filter. The editor
-	 * reads the field's presence as the Byline being able to show sponsors.
+	 * attachments, when a sponsorship plugin hooks the filter: without one,
+	 * the field would always be empty.
 	 *
 	 * @return void
 	 */

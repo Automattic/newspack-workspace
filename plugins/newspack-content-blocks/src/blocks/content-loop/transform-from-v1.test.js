@@ -175,16 +175,11 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 		expect( find( result, 'newspack/byline' ) ).toHaveLength( 1 );
 	} );
 
-	it( 'drops byline and avatar without the author, and keeps the sponsor byline', () => {
+	it( 'keeps the Byline for its sponsors and drops the avatar without the author', () => {
 		const result = convert( { showAuthor: false } );
 
-		expect( find( result, 'newspack/byline' ) ).toHaveLength( 0 );
+		expect( find( result, 'newspack/byline' ) ).toHaveLength( 1 );
 		expect( find( result, 'newspack/avatar' ) ).toHaveLength( 0 );
-		expect( find( result, 'newspack-blocks/content-loop-sponsor-byline' ) ).toHaveLength( 1 );
-	} );
-
-	it( 'leaves the sponsors to the Byline when it shows the author', () => {
-		expect( find( convert(), 'newspack-blocks/content-loop-sponsor-byline' ) ).toHaveLength( 0 );
 	} );
 
 	it( 'maps each display toggle to its block', () => {
@@ -310,9 +305,7 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 		[ 'newspack/byline', 'newspack/featured-image-caption', 'newspack-blocks/content-loop-category', 'core/post-title' ].forEach( name =>
 			expect( inherits( find( result, name )[ 0 ] ) ).toBe( true )
 		);
-		expect(
-			find( convert( { textColor: 'primary', showAuthor: false } ), 'newspack-blocks/content-loop-sponsor-byline' )[ 0 ][ 1 ].style.color.text
-		).toBe( 'inherit' );
+		expect( find( convert( { textColor: 'primary', showAuthor: false } ), 'newspack/byline' )[ 0 ][ 1 ].style.color.text ).toBe( 'inherit' );
 		expect( find( result, 'core/read-more' )[ 0 ][ 1 ].style.color.text ).toBe( 'inherit' );
 		expect( find( result, 'core/read-more' )[ 0 ][ 1 ].style ).not.toHaveProperty( 'elements' );
 		expect( find( convert( { showCaption: true } ), 'newspack/byline' )[ 0 ][ 1 ] ).toEqual( {} );
@@ -333,7 +326,7 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 		const result = convert();
 
 		expect( find( result, 'newspack/byline' )[ 0 ][ 1 ] ).toEqual( {} );
-		expect( find( convert( { showAuthor: false } ), 'newspack-blocks/content-loop-sponsor-byline' )[ 0 ][ 1 ] ).toEqual( {} );
+		expect( find( convert( { showAuthor: false } ), 'newspack/byline' )[ 0 ][ 1 ] ).toEqual( {} );
 	} );
 
 	it( 'aligns the read more link and the subtitle', () => {

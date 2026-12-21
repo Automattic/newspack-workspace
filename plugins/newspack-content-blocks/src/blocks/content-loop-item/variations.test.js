@@ -27,7 +27,6 @@ const ALL_ALLOWED = [
 	'newspack/featured-image-caption',
 	'newspack-blocks/content-loop-sponsor',
 	'newspack-blocks/content-loop-tag-labels',
-	'newspack-blocks/content-loop-sponsor-byline',
 ];
 
 const collect = ( template, found = [] ) => {
@@ -97,22 +96,6 @@ describe( 'Content Loop v2 item variations', () => {
 				'newspack-blocks/content-loop-tag-labels',
 			] );
 		} );
-	} );
-
-	it( 'leaves the sponsors to the Byline: no layout adds a Sponsor Byline', () => {
-		let bylines = 0;
-		const check = template =>
-			template.forEach( ( [ name, , inner ] ) => {
-				expect( name ).not.toBe( 'newspack-blocks/content-loop-sponsor-byline' );
-				if ( name === 'newspack/byline' ) {
-					bylines++;
-				}
-				if ( inner ) {
-					check( inner );
-				}
-			} );
-		getItemVariations().forEach( variation => check( variation.innerBlocks ) );
-		expect( bylines ).toBeGreaterThan( 0 );
 	} );
 
 	it( 'stacks the date under the author beside an avatar in every layout, as v1 does', () => {

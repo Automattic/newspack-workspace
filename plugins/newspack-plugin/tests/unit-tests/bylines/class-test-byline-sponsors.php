@@ -212,8 +212,7 @@ class Test_Byline_Sponsors extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Without a plugin hooking the filter, the REST field is left out, so the
-	 * editor can tell the Byline shows no sponsors.
+	 * Without a plugin hooking the filter, the REST field is left out.
 	 */
 	public function test_rest_field_left_out_without_a_sponsors_filter() {
 		global $wp_rest_additional_fields;

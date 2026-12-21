@@ -9,7 +9,6 @@ import {
 	// eslint-disable-next-line @wordpress/no-unsafe-wp-apis
 	__experimentalUseBlockPreview as useBlockPreview,
 } from '@wordpress/block-editor';
-import { store as coreStore } from '@wordpress/core-data';
 import { useSelect } from '@wordpress/data';
 import { memo, useContext, useMemo, useState } from '@wordpress/element';
 import { decodeEntities } from '@wordpress/html-entities';
@@ -19,8 +18,6 @@ import { __, sprintf } from '@wordpress/i18n';
  * Internal dependencies
  */
 import { LoopPostsContext, LoopPost } from '../content-loop/context';
-import { HidesSponsorBylineContext } from '../content-loop/hides-sponsor-byline';
-import { canBylineShowSponsors, isSponsorBylineSuperseded } from '../content-loop/sponsor-byline';
 import { getAllowedBlocks } from './allowed-blocks';
 import { hasSeparators, SEPARATOR_CLASS_NAME, type ItemAttributes } from './separator';
 
@@ -98,24 +95,6 @@ const Edit = ( {
 	const blockProps = useBlockProps( { className: layoutClassNames } );
 
 	const contexts = useMemo( () => posts.map( post => ( { postId: post.id, postType: post.type } ) ), [ posts ] );
-	const firstPost = posts[ 0 ];
-	const bylineCanShowSponsors = useSelect(
-		select =>
-			firstPost
-				? canBylineShowSponsors(
-						(
-							select( coreStore ) as unknown as {
-								getEditedEntityRecord: ( kind: string, name: string, id: number ) => object | null;
-							}
-						 ).getEditedEntityRecord( 'postType', firstPost.type, firstPost.id )
-				  )
-				: false,
-		[ firstPost?.type, firstPost?.id ]
-	);
-	const hidesSponsorByline = useMemo(
-		() => isSponsorBylineSuperseded( blocks as Parameters< typeof isSponsorBylineSuperseded >[ 0 ], bylineCanShowSponsors ),
-		[ blocks, bylineCanShowSponsors ]
-	);
 
 	if ( ! posts.length ) {
 		return (
@@ -130,15 +109,13 @@ const Edit = ( {
 
 	return (
 		<div { ...blockProps }>
-			<HidesSponsorBylineContext.Provider value={ hidesSponsorByline }>
-				{ posts.map( ( post, index ) => (
-					<BlockContextProvider key={ post.id } value={ contexts[ index ] }>
-						{ showsSeparators && index > 0 ? <hr className={ SEPARATOR_CLASS_NAME } /> : null }
-						{ post.id === editablePostId ? <ItemInnerBlocks /> : null }
-						<MemoizedItemPreview blocks={ blocks } post={ post } isHidden={ post.id === editablePostId } onActivate={ setActivePostId } />
-					</BlockContextProvider>
-				) ) }
-			</HidesSponsorBylineContext.Provider>
+			{ posts.map( ( post, index ) => (
+				<BlockContextProvider key={ post.id } value={ contexts[ index ] }>
+					{ showsSeparators && index > 0 ? <hr className={ SEPARATOR_CLASS_NAME } /> : null }
+					{ post.id === editablePostId ? <ItemInnerBlocks /> : null }
+					<MemoizedItemPreview blocks={ blocks } post={ post } isHidden={ post.id === editablePostId } onActivate={ setActivePostId } />
+				</BlockContextProvider>
+			) ) }
 		</div>
 	);
 };
