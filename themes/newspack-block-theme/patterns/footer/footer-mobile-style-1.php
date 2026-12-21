@@ -4,7 +4,7 @@
  * Slug: newspack-block-theme/footer-mobile-style-1
  * Viewport Width: 800
  * Inserter: no
- * Block Types: core/template-part/footer
+ * Block Types: core/template-part/footer-mobile
  *
  * @package Newspack_Block_Theme
  */

@@ -60,7 +60,8 @@ type BlockThemePart = {
 type BlockThemeSlot = {
 	slot: string;
 	label: string;
-	area: 'header' | 'footer' | 'sidebar';
+	area: string;
+	areas?: string[];
 	main: string;
 };
 
