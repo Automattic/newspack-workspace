@@ -97,9 +97,10 @@ export default function Edit( { attributes, setAttributes, clientId, isSelected 
 
 	const imageStyle = { width, maxWidth: '100%', height: 'auto' };
 	const alt = image?.alt || editorData?.site_name || '';
-	// Emails print nothing without a logo, so there the block still asks for one.
-	const showsTitle = ! image && ! editorData?.is_email;
-	const { title, fontFamily } = useSiteTitle( showsTitle );
+	// Emails print nothing without a logo, and neither does a site without a title, so there the block still asks for one.
+	const canShowTitle = ! image && ! editorData?.is_email;
+	const { title, fontFamily } = useSiteTitle( canShowTitle );
+	const showsTitle = canShowTitle && title.trim() !== '';
 	const blockProps = useBlockProps( showsTitle ? { style: { fontFamily } } : {} );
 
 	return (
@@ -116,7 +117,7 @@ export default function Edit( { attributes, setAttributes, clientId, isSelected 
 					<Placeholder icon={ siteLogo } label={ __( 'Site Logo', 'newspack-plugin' ) } className="newspack-site-logo-placeholder">
 						{ setLogo ? (
 							<Button __next40pxDefaultSize variant="primary" onClick={ () => selectImage( picked => setLogo( 'logo', picked ) ) }>
-								{ __( 'Add logo', 'newspack-plugin' ) }
+								{ __( 'Add Logo', 'newspack-plugin' ) }
 							</Button>
 						) : (
 							__( 'This site has no logo yet. An administrator can add one.', 'newspack-plugin' )
@@ -127,7 +128,7 @@ export default function Edit( { attributes, setAttributes, clientId, isSelected 
 			{ showsTitle && setLogo && (
 				<BlockControls group="other">
 					<ToolbarButton onClick={ () => selectImage( picked => setLogo( 'logo', picked ) ) }>
-						{ __( 'Add logo', 'newspack-plugin' ) }
+						{ __( 'Add Logo', 'newspack-plugin' ) }
 					</ToolbarButton>
 				</BlockControls>
 			) }

@@ -65,6 +65,10 @@ const setup = ( {
 };
 
 describe( 'Site Logo block', () => {
+	beforeEach( () => {
+		mockUseSiteTitle.mockImplementation( ( isShown: boolean ) => ( isShown ? mockSiteTitle : { title: '', fontFamily: undefined } ) );
+	} );
+
 	it( 'previews both versions of a logo that switches', () => {
 		expect( setup( { logos: { logo, 'logo-reversed': reversed } } ).preview ).toEqual( [ 'logo.png', 'logo-reversed.png' ] );
 	} );
@@ -101,7 +105,7 @@ describe( 'Site Logo block', () => {
 		expect( document.querySelector( '.wp-block-site-title' )?.parentElement ).toHaveStyle( {
 			fontFamily: 'var(--wp--preset--font-family--fraunces)',
 		} );
-		expect( screen.getByRole( 'button', { name: 'Add logo' } ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'button', { name: 'Add Logo' } ) ).toBeInTheDocument();
 	} );
 
 	it( 'shows the title as plain text when the block does not link', () => {
@@ -110,13 +114,20 @@ describe( 'Site Logo block', () => {
 		render( <Edit attributes={ { ...attributes, isLink: false } } setAttributes={ jest.fn() } clientId="1" isSelected={ false } /> );
 		expect( screen.getByText( 'The Riverbend Gazette' ) ).toBeInTheDocument();
 		expect( screen.queryByRole( 'link' ) ).not.toBeInTheDocument();
-		expect( screen.queryByRole( 'button', { name: 'Add logo' } ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'button', { name: 'Add Logo' } ) ).not.toBeInTheDocument();
 	} );
 
 	it( 'asks for a logo in an email, which prints nothing without one', () => {
 		setup( { data: { is_email: true } } );
 		expect( screen.queryByText( 'The Riverbend Gazette' ) ).not.toBeInTheDocument();
-		expect( screen.getByRole( 'button', { name: 'Add logo' } ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'button', { name: 'Add Logo' } ) ).toBeInTheDocument();
+	} );
+
+	it( 'asks for a logo when the site has no title either, as the page shows nothing', () => {
+		mockUseSiteTitle.mockReturnValue( { title: ' ', fontFamily: undefined } );
+		setup();
+		expect( document.querySelector( '.wp-block-site-title' ) ).not.toBeInTheDocument();
+		expect( screen.getAllByRole( 'button', { name: 'Add Logo' } ) ).toHaveLength( 1 );
 	} );
 
 	it( 'shows the logo, not the title, once one is set', () => {
@@ -124,6 +135,6 @@ describe( 'Site Logo block', () => {
 		setup( { logos: { logo } } );
 		expect( mockUseSiteTitle ).toHaveBeenCalledWith( false );
 		expect( screen.queryByText( 'The Riverbend Gazette' ) ).not.toBeInTheDocument();
-		expect( screen.queryByRole( 'button', { name: 'Add logo' } ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'button', { name: 'Add Logo' } ) ).not.toBeInTheDocument();
 	} );
 } );
