@@ -572,7 +572,7 @@ class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$response = self::load_more(
 			[
 				'post_id'     => $page_id,
-				'shown_count' => Newspack_Content_Blocks\Load_More::MAX_SHOWN_COUNT + 1,
+				'shown_count' => 1001,
 			]
 		);
 
@@ -601,6 +601,77 @@ class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * A load that brings the posts shown to the cap names no further URL, so
+	 * the button ends rather than failing.
+	 */
+	public function test_load_more_ends_at_the_shown_count_cap() {
+		$posts   = self::create_posts( 6 );
+		$page_id = self::create_page( self::loop_markup() );
+		$filter  = function ( $result, $query ) use ( $posts ) {
+			if ( ! in_array( (int) $query->get( 'offset' ), [ 997, 998 ], true ) ) {
+				return $result;
+			}
+			$query->found_posts = 5000;
+			return array_map( 'get_post', array_slice( $posts, 0, 3 ) );
+		};
+		add_filter( 'posts_pre_query', $filter, 10, 2 );
+
+		$at_cap    = self::load_more(
+			[
+				'post_id'     => $page_id,
+				'shown_count' => 998,
+			]
+		)->get_data();
+		$below_cap = self::load_more(
+			[
+				'post_id'     => $page_id,
+				'shown_count' => 997,
+			]
+		)->get_data();
+		remove_filter( 'posts_pre_query', $filter, 10 );
+
+		$this->assertCount( 3, $at_cap['ids'] );
+		$this->assertSame( '', $at_cap['next'] );
+		$this->assertNotSame( '', $below_cap['next'] );
+	}
+
+	/**
+	 * A contextual block whose Load more would start past the cap shows no
+	 * button.
+	 */
+	public function test_no_load_more_button_past_the_contextual_offset_cap() {
+		self::create_posts( 4 );
+		self::create_home_template( self::loop_markup( [ 'contextualMode' => true ] ) );
+		$this->go_to( home_url( '/' ) );
+		$GLOBALS['_wp_current_template_id'] = 'twentytwentyfive//home'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$method                             = new ReflectionMethod( Newspack_Content_Blocks\Content_Loop::class, 'get_load_more_url' );
+		$method->setAccessible( true );
+		$query              = new WP_Query();
+		$query->found_posts = 50000;
+		$query->post_count  = 3;
+		$attributes         = [
+			'moreButton'     => true,
+			'loopId'         => 'zz-loop-a',
+			'contextualMode' => true,
+		];
+		$url                = function ( $start ) use ( $method, $attributes, $query ) {
+			return $method->invoke(
+				null,
+				$attributes,
+				$query,
+				[ 'offset' => $start ],
+				[
+					'page_start' => $start,
+					'page_end'   => $start + 3,
+				]
+			);
+		};
+
+		$this->assertStringContainsString( 'contextualOffset=10000', $url( 10000 ) );
+		$this->assertSame( '', $url( 10001 ) );
+	}
+
+	/**
 	 * A request that doesn't say where its block lives is refused.
 	 */
 	public function test_request_without_source_is_rejected() {
@@ -626,7 +697,7 @@ class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$response = self::load_more(
 			[
 				'post_id'          => $page_id,
-				'contextualOffset' => Newspack_Content_Blocks\Load_More::MAX_CONTEXTUAL_OFFSET + 1,
+				'contextualOffset' => 10001,
 			]
 		);
 

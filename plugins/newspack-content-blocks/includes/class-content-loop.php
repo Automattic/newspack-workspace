@@ -584,6 +584,9 @@ final class Content_Loop {
 				$params['contextualQuery']['skip_ids'] = array_values( array_map( 'intval', (array) $newspack_blocks_all_specific_posts_ids ) );
 			}
 			$params['contextualOffset'] = $deduplicate ? $paging['page_start'] : $offset;
+			if ( $params['contextualOffset'] > Load_More::MAX_CONTEXTUAL_OFFSET ) {
+				return '';
+			}
 		} elseif ( $query->max_num_pages < 2 ) {
 			return '';
 		}

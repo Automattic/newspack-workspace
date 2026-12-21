@@ -185,7 +185,7 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 		}
 
 		$next = '';
-		if ( $posts_query->found_posts > $offset + $posts_query->post_count ) {
+		if ( $posts_query->found_posts > $offset + $posts_query->post_count && (int) $request->get_param( 'shown_count' ) + count( $ids ) <= Load_More::MAX_SHOWN_COUNT ) {
 			$next = add_query_arg(
 				map_deep(
 					array_filter(
