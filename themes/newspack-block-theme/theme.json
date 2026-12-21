@@ -134,6 +134,16 @@
 					"ratio": "4/5"
 				},
 				{
+					"name": "Standard portrait - 3:4",
+					"slug": "3-4",
+					"ratio": "3/4"
+				},
+				{
+					"name": "Standard - 4:3",
+					"slug": "4-3",
+					"ratio": "4/3"
+				},
+				{
 					"name": "Classic - 3:2",
 					"slug": "3-2",
 					"ratio": "3/2"
@@ -1232,11 +1242,11 @@
 				"elements": {
 					"link": {
 						"color": {
-							"text": "var(--wp--preset--color--contrast)"
+							"text": "currentcolor"
 						},
 						":hover": {
 							"color": {
-								"text": "color-mix( in oklab, var(--wp--preset--color--contrast) var(--wp--custom--state--hover), transparent )"
+								"text": "color-mix( in oklab, currentcolor var(--wp--custom--state--hover), transparent )"
 							},
 							"typography": {
 								"textDecoration": "none"
@@ -1480,6 +1490,33 @@
 				"typography": {
 					"fontSize": "var(--wp--preset--font-size--small)",
 					"lineHeight": "var(--wp--custom--line-height--small)"
+				}
+			},
+			"newspack-blocks/content-loop-sponsor-byline": {
+				"color": {
+					"text": "var(--wp--preset--color--contrast-3)"
+				},
+				"elements": {
+					"link": {
+						"color": {
+							"text": "var(--wp--preset--color--contrast-3)"
+						},
+						":hover": {
+							"color": {
+								"text": "var(--wp--preset--color--contrast)"
+							},
+							"typography": {
+								"textDecoration": "none"
+							}
+						},
+						"typography": {
+							"textDecoration": "underline"
+						}
+					}
+				},
+				"typography": {
+					"fontSize": "var(--wp--preset--font-size--x-small)",
+					"lineHeight": "var(--wp--custom--line-height--x-small)"
 				}
 			},
 			"newspack/byline": {

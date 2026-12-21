@@ -225,6 +225,9 @@ export default function ChangeEmailFlow( {
 		);
 	}
 
+	// The check only looks at accounts on this site, and the new email can also be a
+	// newsletter contact with no account, so this shows even when no account uses it.
+	const combinesContacts = __( 'If your newsletter service already has a contact with the new email, the two may be combined.', 'newspack-plugin' );
 	let alsoUpdates: string = __( 'Also updates the email in Stripe and in your newsletter service.', 'newspack-plugin' );
 	if ( 1 === billingPlans.length ) {
 		alsoUpdates = sprintf(
@@ -270,22 +273,17 @@ export default function ChangeEmailFlow( {
 	if ( check && account && target && 'empty' === check.state ) {
 		const plan = check.reader.plan;
 		canMerge = !! check.canDelete;
-		let footnote: string = __( 'Stripe and your newsletter service are updated too. You can’t undo the deletion.', 'newspack-plugin' );
+		let footnote: string = __( 'Stripe and your newsletter service are updated too.', 'newspack-plugin' );
 		if ( 1 === check.billingSubscriptions && plan ) {
 			footnote = sprintf(
 				// translators: %s: a subscription's plan name.
-				__(
-					'Receipts for %s go to the new email, and Stripe and your newsletter service are updated. You can’t undo the deletion.',
-					'newspack-plugin'
-				),
+				__( 'Receipts for %s go to the new email, and Stripe and your newsletter service are updated.', 'newspack-plugin' ),
 				plan
 			);
 		} else if ( check.billingSubscriptions ) {
-			footnote = __(
-				'Receipts go to the new email, and Stripe and your newsletter service are updated. You can’t undo the deletion.',
-				'newspack-plugin'
-			);
+			footnote = __( 'Receipts go to the new email, and Stripe and your newsletter service are updated.', 'newspack-plugin' );
 		}
+		footnote = `${ footnote } ${ combinesContacts } ${ __( 'You can’t undo the merge.', 'newspack-plugin' ) }`;
 		let lead: string = sprintf(
 			// translators: 1: an email, 2: reader's name.
 			__( 'An empty account already uses %1$s. Merging deletes that account and moves the email to %2$s.', 'newspack-plugin' ),
@@ -488,7 +486,10 @@ export default function ChangeEmailFlow( {
 					onValueChange={ setEmail }
 					description={
 						! check || 'unused' === check.state
-							? `${ __( 'There’s no confirmation step, so check for typos.', 'newspack-plugin' ) } ${ alsoUpdates }`
+							? `${ __(
+									'There’s no confirmation step, so check for typos.',
+									'newspack-plugin'
+							  ) } ${ alsoUpdates } ${ combinesContacts } ${ __( 'You can’t undo this.', 'newspack-plugin' ) }`
 							: undefined
 					}
 				/>

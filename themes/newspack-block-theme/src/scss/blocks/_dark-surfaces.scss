@@ -1,0 +1,43 @@
+:where(.has-background:not(.has-base-background-color), .has-text-color, .is-style-section-accent) {
+	--newspack--meta-strength: 100%;
+}
+
+.wp-block-cover,
+.wp-block-cover-image {
+	--newspack--meta-strength: 100%;
+}
+
+.has-contrast-background-color,
+.is-style-section-inverted {
+	--newspack--meta-strength: 80%;
+}
+
+@supports selector(:has(*)) {
+	.wp-block-cover:not(:has(> .wp-block-cover__image-background, > .wp-block-cover__video-background), [style*="background-image"]),
+	.wp-block-cover-image:not(:has(> .wp-block-cover__image-background, > .wp-block-cover__video-background), [style*="background-image"]) {
+		--newspack--meta-strength: 80%;
+	}
+}
+
+.wp-block-cover:not(.is-light),
+.wp-block-cover-image:not(.is-light),
+.has-contrast-background-color,
+.has-background:not(.has-base-background-color),
+.has-text-color,
+.is-style-section-inverted,
+.is-style-section-accent {
+	.wp-block-post-author,
+	.wp-block-post-date,
+	.wp-block-newspack-byline,
+	.wp-block-newspack-blocks-content-loop-sponsor-byline {
+		color: color-mix(in oklab, currentcolor var(--newspack--meta-strength, 100%), transparent);
+
+		&:not(.has-link-color, .has-link-color *) a {
+			color: inherit;
+
+			&:hover {
+				color: oklab(from currentcolor l a b / 1);
+			}
+		}
+	}
+}

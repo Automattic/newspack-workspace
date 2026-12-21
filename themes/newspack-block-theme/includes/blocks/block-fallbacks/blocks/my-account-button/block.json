@@ -1,0 +1,49 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "newspack/my-account-button",
+	"title": "My Account Button",
+	"category": "widgets",
+	"textdomain": "newspack-block-theme",
+	"attributes": {
+		"signedInLabel": {
+			"type": "string",
+			"default": "My Account"
+		},
+		"signedOutLabel": {
+			"type": "string",
+			"default": "Sign in"
+		},
+		"className": {
+			"type": "string",
+			"default": ""
+		}
+	},
+	"supports": {
+		"anchor": true,
+		"align": false,
+		"color": {
+			"background": true,
+			"text": true
+		},
+		"typography": {
+			"fontSize": true,
+			"lineHeight": true,
+			"__experimentalFontFamily": true,
+			"__experimentalFontWeight": true,
+			"__experimentalFontStyle": true,
+			"__experimentalTextTransform": true,
+			"__experimentalTextDecoration": true,
+			"__experimentalLetterSpacing": true
+		},
+		"spacing": {
+			"padding": true
+		},
+		"__experimentalBorder": {
+			"radius": true
+		},
+		"shadow": true,
+		"inserter": false,
+		"reusable": false
+	}
+}

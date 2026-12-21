@@ -17,10 +17,18 @@ import type { LogoImages } from '../../site-logos';
 import useSiteLogos, { getEditorData } from './use-site-logos';
 
 jest.mock( './use-site-logos', () => ( { __esModule: true, default: jest.fn(), getEditorData: jest.fn() } ) );
+const mockSiteTitle = { title: 'The Riverbend Gazette', fontFamily: 'var(--wp--preset--font-family--fraunces)' };
+const mockUseSiteTitle = jest.fn( ( isShown: boolean ) => ( isShown ? mockSiteTitle : { title: '', fontFamily: undefined } ) );
+jest.mock( './site-title', () => ( {
+	__esModule: true,
+	...jest.requireActual( './site-title' ),
+	useSiteTitle: ( isShown: boolean ) => mockUseSiteTitle( isShown ),
+} ) );
 jest.mock( '@wordpress/blocks', () => ( { getBlockType: jest.fn(), switchToBlockType: jest.fn() } ) );
 jest.mock( '@wordpress/block-editor', () => ( {
 	store: 'core/block-editor',
-	useBlockProps: () => ( {} ),
+	useBlockProps: ( props = {} ) => props,
+	BlockControls: ( { children }: { children: React.ReactNode } ) => <div>{ children }</div>,
 	useSettings: () => [ undefined ],
 	InspectorControls: ( { children }: { children: React.ReactNode } ) => <div>{ children }</div>,
 	BlockSettingsMenuControls: () => null,
@@ -57,6 +65,10 @@ const setup = ( {
 };
 
 describe( 'Site Logo block', () => {
+	beforeEach( () => {
+		mockUseSiteTitle.mockImplementation( ( isShown: boolean ) => ( isShown ? mockSiteTitle : { title: '', fontFamily: undefined } ) );
+	} );
+
 	it( 'previews both versions of a logo that switches', () => {
 		expect( setup( { logos: { logo, 'logo-reversed': reversed } } ).preview ).toEqual( [ 'logo.png', 'logo-reversed.png' ] );
 	} );
@@ -87,8 +99,53 @@ describe( 'Site Logo block', () => {
 		expect( screen.queryByRole( 'button', { name: /Actions for/ } ) ).not.toBeInTheDocument();
 	} );
 
-	it( 'asks for a logo when the site has none', () => {
+	it( 'shows the site title in the heading font when the site has no logo', () => {
 		setup();
-		expect( screen.getByRole( 'button', { name: 'Add logo' } ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'link', { name: 'The Riverbend Gazette' } ) ).toBeInTheDocument();
+		expect( document.querySelector( '.wp-block-site-title' )?.parentElement ).toHaveStyle( {
+			fontFamily: 'var(--wp--preset--font-family--fraunces)',
+		} );
+		expect( screen.getByRole( 'button', { name: 'Add Logo' } ) ).toBeInTheDocument();
+	} );
+
+	it( 'leaves out the image settings while it shows the title, and keeps the logo picker', () => {
+		setup();
+		expect( screen.queryByText( 'In dark mode' ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'slider', { name: 'Image width' } ) ).not.toBeInTheDocument();
+		expect( screen.getByRole( 'group', { name: 'Logo' } ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'checkbox', { name: 'Link to Home' } ) ).toBeInTheDocument();
+	} );
+
+	it( 'shows the title as plain text when the block does not link', () => {
+		( useSiteLogos as jest.Mock ).mockReturnValue( { logos: {}, setLogo: undefined } );
+		( getEditorData as jest.Mock ).mockReturnValue( { has_dark_mode: false, is_email: false } );
+		render( <Edit attributes={ { ...attributes, isLink: false } } setAttributes={ jest.fn() } clientId="1" isSelected={ false } /> );
+		expect( screen.getByText( 'The Riverbend Gazette' ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'link' ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'button', { name: 'Add Logo' } ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'asks for a logo in an email, which prints nothing without one', () => {
+		setup( { data: { is_email: true } } );
+		expect( screen.queryByText( 'The Riverbend Gazette' ) ).not.toBeInTheDocument();
+		expect( screen.getByRole( 'button', { name: 'Add Logo' } ) ).toBeInTheDocument();
+	} );
+
+	it( 'asks for a logo when the site has no title either, as the page shows nothing', () => {
+		mockUseSiteTitle.mockReturnValue( { title: ' ', fontFamily: undefined } );
+		setup();
+		expect( document.querySelector( '.wp-block-site-title' ) ).not.toBeInTheDocument();
+		expect( screen.getAllByRole( 'button', { name: 'Add Logo' } ) ).toHaveLength( 1 );
+	} );
+
+	it( 'shows the logo, not the title, once one is set', () => {
+		mockUseSiteTitle.mockClear();
+		setup( { logos: { logo } } );
+		expect( screen.getByRole( 'slider', { name: 'Image width' } ) ).toBeInTheDocument();
+		expect( screen.getByText( 'In dark mode' ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'checkbox', { name: 'Link image to home' } ) ).toBeInTheDocument();
+		expect( mockUseSiteTitle ).toHaveBeenCalledWith( false );
+		expect( screen.queryByText( 'The Riverbend Gazette' ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'button', { name: 'Add Logo' } ) ).not.toBeInTheDocument();
 	} );
 } );
