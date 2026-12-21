@@ -154,5 +154,5 @@
 		}
 	},
 	"version": 3,
-	"$schema": "https://schemas.wp.org/wp/7.1/theme.json"
+	"$schema": "https://schemas.wp.org/wp/7.2/theme.json"
 }

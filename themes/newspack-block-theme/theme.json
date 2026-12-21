@@ -267,6 +267,7 @@
 		},
 		"typography": {
 			"defaultFontSizes": false,
+			"defaultTextShadowPresets": false,
 			"fluid": true,
 			"fontFamilies": [
 				{
@@ -390,6 +391,18 @@
 			],
 			"textColumns": true,
 			"textIndent": "subsequent",
+			"textShadowPresets": [
+				{
+					"name": "Subtle",
+					"slug": "subtle",
+					"textShadow": "0 1px 2px color-mix( in oklab, var(--wp--custom--elevation--ink) 35%, transparent )"
+				},
+				{
+					"name": "Over image",
+					"slug": "over-image",
+					"textShadow": "0 1px 3px color-mix( in oklab, var(--wp--custom--color--neutral-100) 60%, transparent ), 0 0 12px color-mix( in oklab, var(--wp--custom--color--neutral-100) 40%, transparent )"
+				}
+			],
 			"writingMode": true
 		},
 		"useRootPaddingAwareAlignments": true,
@@ -1564,5 +1577,5 @@
 		}
 	],
 	"version": 3,
-	"$schema": "https://schemas.wp.org/wp/7.1/theme.json"
+	"$schema": "https://schemas.wp.org/wp/7.2/theme.json"
 }
