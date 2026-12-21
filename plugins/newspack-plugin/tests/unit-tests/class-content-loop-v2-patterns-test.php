@@ -40,13 +40,13 @@ class Content_Loop_V2_Patterns_Test extends WP_UnitTestCase {
 		$replacements = require dirname( NEWSPACK_PLUGIN_FILE ) . '/includes/templates/block-patterns/content-loop-v2.php';
 		$found        = 0;
 		foreach ( self::get_pattern_contents() as $name => $content ) {
-			preg_match_all( '#<!-- wp:newspack-blocks/homepage-articles \{.*?\} /-->#', $content, $matches );
-			foreach ( $matches[0] as $v1_block ) {
-				++$found;
-				$this->assertArrayHasKey( $v1_block, $replacements, "The $name pattern has a v1 block with no v2 replacement." );
-				$this->assertStringStartsWith( '<!-- wp:newspack-blocks/content-loop ', $replacements[ $v1_block ] );
-			}
+			$found   += substr_count( $content, '<!-- wp:newspack-blocks/homepage-articles' );
+			$replaced = strtr( $content, $replacements );
+			$this->assertStringNotContainsString( 'wp:newspack-blocks/homepage-articles', $replaced, "The $name pattern has a v1 block with no v2 replacement." );
 		}
 		$this->assertGreaterThan( 0, $found );
+		foreach ( $replacements as $v2_block ) {
+			$this->assertStringStartsWith( '<!-- wp:newspack-blocks/content-loop ', $v2_block );
+		}
 	}
 }
