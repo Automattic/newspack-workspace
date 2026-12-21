@@ -248,18 +248,19 @@ final class Block_Fallbacks {
 		};
 
 		\add_filter( 'render_block_context', $filter, 10, 2 );
-		$output = \render_block(
-			[
-				'blockName'    => $name,
-				'attrs'        => $attrs,
-				'innerBlocks'  => [],
-				'innerHTML'    => '',
-				'innerContent' => [],
-			]
-		);
-		\remove_filter( 'render_block_context', $filter, 10 );
-
-		return $output;
+		try {
+			return \render_block(
+				[
+					'blockName'    => $name,
+					'attrs'        => $attrs,
+					'innerBlocks'  => [],
+					'innerHTML'    => '',
+					'innerContent' => [],
+				]
+			);
+		} finally {
+			\remove_filter( 'render_block_context', $filter, 10 );
+		}
 	}
 
 	/**
