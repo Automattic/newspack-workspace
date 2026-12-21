@@ -197,7 +197,7 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * The v2 pattern category is labelled plain Content Loop.
+	 * The v2 pattern category is labelled Newspack Content Loop.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -206,7 +206,7 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_true' );
 		Content_Loop::register_patterns();
 		$category = WP_Block_Pattern_Categories_Registry::get_instance()->get_registered( Content_Loop::PATTERN_CATEGORY );
-		$this->assertSame( 'Content Loop', $category['label'] );
+		$this->assertSame( 'Newspack Content Loop', $category['label'] );
 	}
 
 	/**
