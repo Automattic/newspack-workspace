@@ -149,7 +149,7 @@
 	}
 
 	&__sheet-preview {
-		animation: newspack-content-loop-layout-fade-in motion.$duration-reveal motion.$ease-out;
+		animation: newspack-content-loop-layout-fade-in motion.$duration-reveal motion.$ease-out both;
 
 		@include motion.reduced-motion {
 			animation: none;
