@@ -652,7 +652,7 @@ class Caching {
 		} elseif ( 'newspack-blocks/carousel' === $block_data['blockName'] ) {
 			Blocks::enqueue_view_assets( 'carousel', 'defer' );
 		} elseif ( $is_v2 ) {
-			Content_Loop::note_cached_render( $cached_data['cached_content'] );
+			return Content_Loop::note_cached_render( $cached_data['cached_content'] );
 		}
 
 		return $cached_data['cached_content'];

@@ -529,21 +529,37 @@ final class Content_Loop {
 	}
 
 	/**
-	 * Account for a v2 block served from the block cache: it counts as the first
-	 * loop with posts, if it holds the prioritized image, no later image is, and
-	 * if it has a Load more button, the button's script loads. The cached
-	 * additions can miss that script when a block above had already enqueued it.
+	 * Account for a v2 block served from the block cache: it counts as a loop
+	 * with posts, and if it has a Load more button, the button's script loads.
+	 * The cached additions can miss that script when a block above had already
+	 * enqueued it. Its image keeps the high fetch priority only while nothing
+	 * else on the page has taken it; otherwise it loads lazily, as it would
+	 * have rendered.
 	 *
 	 * @param string $html Cached block markup.
+	 * @return string Markup to serve.
 	 */
-	public static function note_cached_render( string $html ): void {
+	public static function note_cached_render( string $html ): string {
+		$is_first                 = ! self::$has_rendered_posts && wp_high_priority_element_flag();
 		self::$has_rendered_posts = true;
 		if ( str_contains( $html, ' data-next="' ) ) {
 			Blocks::enqueue_view_assets( 'content-loop', 'defer' );
 		}
-		if ( str_contains( $html, 'fetchpriority="high"' ) ) {
-			wp_high_priority_element_flag( false );
+		if ( ! str_contains( $html, 'fetchpriority="high"' ) ) {
+			return $html;
 		}
+		if ( $is_first ) {
+			wp_high_priority_element_flag( false );
+			return $html;
+		}
+		$processor = new \WP_HTML_Tag_Processor( $html );
+		while ( $processor->next_tag( 'img' ) ) {
+			if ( 'high' === $processor->get_attribute( 'fetchpriority' ) ) {
+				$processor->remove_attribute( 'fetchpriority' );
+				$processor->set_attribute( 'loading', 'lazy' );
+			}
+		}
+		return $processor->get_updated_html();
 	}
 
 	/**

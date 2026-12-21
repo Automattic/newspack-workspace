@@ -637,6 +637,54 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
+	 * A v2 block cached as the page's first loop, served below another loop,
+	 * gives up its image's high fetch priority and loads it lazily.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_cached_v2_below_another_loop_loads_its_image_lazily() {
+		self::enable_v2();
+		$post_ids = self::create_posts( 4 );
+		$image_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		foreach ( $post_ids as $post_id ) {
+			set_post_thumbnail( $post_id, $image_id );
+		}
+		$item   = '<!-- wp:post-featured-image /--><!-- wp:post-title /-->';
+		$cached = '<!-- wp:newspack-blocks/content-loop {"postsToShow":2,"deduplicate":false} --><!-- wp:newspack-blocks/content-loop-item {"layout":{"type":"default"}} -->' . $item . '<!-- /wp:newspack-blocks/content-loop-item --><!-- /wp:newspack-blocks/content-loop -->';
+		$above  = self::v2_block(
+			[
+				'postsToShow' => 1,
+				'deduplicate' => false,
+			],
+			$item
+		);
+		$first  = $this->render_page( $cached );
+		$this->assertStringContainsString( 'fetchpriority="high"', $first );
+		$has_rendered = new ReflectionProperty( Newspack_Content_Blocks\Content_Loop::class, 'has_rendered_posts' );
+		$has_rendered->setAccessible( true );
+		$has_rendered->setValue( null, false );
+		wp_high_priority_element_flag( true );
+		$built  = 0;
+		$filter = function ( $args ) use ( &$built ) {
+			++$built;
+			return $args;
+		};
+		add_filter( 'newspack_blocks_build_articles_query', $filter );
+
+		$second = self::render_again( $above . $cached );
+
+		$this->assertSame( 1, $built, 'Only the loop above renders.' );
+		preg_match_all( '/<img[^>]*>/', $second, $images );
+		$this->assertCount( 3, $images[0] );
+		$this->assertStringContainsString( 'fetchpriority="high"', $images[0][0] );
+		foreach ( array_slice( $images[0], 1 ) as $image ) {
+			$this->assertStringNotContainsString( 'fetchpriority', $image );
+			$this->assertStringContainsString( 'loading="lazy"', $image );
+		}
+	}
+
+	/**
 	 * A v2 block cached on a page where a block above already enqueued its
 	 * stylesheet still enqueues it when served from the cache on its own.
 	 *
