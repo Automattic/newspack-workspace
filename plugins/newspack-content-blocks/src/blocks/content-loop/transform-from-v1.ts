@@ -166,13 +166,15 @@ const getTextBlocks = ( attributes: V1Attributes, overImage: boolean ): ItemTemp
 	}
 
 	const showAuthor = attributes.showAuthor ?? true;
-	const byline: ItemTemplate = [ [ 'newspack/byline', inherits ? { style: INHERIT_TEXT_COLOR } : {} ] ];
+	const byline: ItemTemplate = showAuthor ? [ [ 'newspack/byline', inherits ? { style: INHERIT_TEXT_COLOR } : {} ] ] : [];
 	if ( attributes.showDate ?? true ) {
 		byline.push( postDate( inherits ? { style: INHERIT_TEXT_COLOR } : {} ) );
 	}
 	const justifyContent = textAlign ? JUSTIFY[ textAlign ] : undefined;
 	const metaSize = typeScale <= 3 ? 'x-small' : 'small';
-	blocks.push( bylineGroup( byline, { fontSize: metaSize, justifyContent, avatar: showAuthor && ( attributes.showAvatar ?? true ) } ) );
+	if ( byline.length ) {
+		blocks.push( bylineGroup( byline, { fontSize: metaSize, justifyContent, avatar: showAuthor && ( attributes.showAvatar ?? true ) } ) );
+	}
 	return blocks;
 };
 
