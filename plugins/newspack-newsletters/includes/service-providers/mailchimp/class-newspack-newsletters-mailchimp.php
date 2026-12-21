@@ -2497,16 +2497,6 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 			}
 
 			if ( empty( $found ) ) {
-				// Mailchimp can leave an address with a plus sign out of the exact matches and
-				// return it only among the full-text results, which it caps at 100 members.
-				$found = array_values(
-					array_filter(
-						$result['full_search']['members'] ?? [],
-						fn( $member ) => 0 === strcasecmp( (string) ( $member['email_address'] ?? '' ), $email )
-					)
-				);
-			}
-			if ( empty( $found ) ) {
 				return new WP_Error( 'newspack_newsletters_mailchimp_contact_not_found', __( 'Contact not found', 'newspack-newsletters' ) );
 			}
 
