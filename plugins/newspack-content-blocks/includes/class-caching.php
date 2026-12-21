@@ -397,6 +397,73 @@ class Caching {
 	}
 
 	/**
+	 * Read an entry of the cache Content Loop v2 sites use: the object cache when
+	 * it persists, otherwise a transient, as the object cache then lasts one
+	 * request only.
+	 *
+	 * @param string $key   Cache key.
+	 * @param string $group Cache group.
+	 * @return mixed False when missing.
+	 */
+	public static function get_entry( string $key, string $group ) {
+		if ( wp_using_ext_object_cache() ) {
+			return wp_cache_get( $key, $group );
+		}
+		return get_transient( self::get_transient_name( $key, $group ) );
+	}
+
+	/**
+	 * Store an entry of the cache Content Loop v2 sites use.
+	 *
+	 * @param string $key   Cache key.
+	 * @param mixed  $data  Data.
+	 * @param string $group Cache group.
+	 * @param int    $ttl   Seconds to keep it.
+	 */
+	public static function set_entry( string $key, $data, string $group, int $ttl ): void {
+		if ( wp_using_ext_object_cache() ) {
+			wp_cache_set( $key, $data, $group, $ttl ); // phpcs:ignore WordPressVIPMinimum.Performance.LowExpiryCacheTime.CacheTimeUndetermined
+			return;
+		}
+		set_transient( self::get_transient_name( $key, $group ), $data, $ttl );
+	}
+
+	/**
+	 * Transient name of a cache entry. Transients have no groups, and their
+	 * names are limited in length.
+	 *
+	 * @param string $key   Cache key.
+	 * @param string $group Cache group.
+	 * @return string
+	 */
+	private static function get_transient_name( string $key, string $group ): string {
+		return 'np_cb_' . md5( $group . '|' . $key );
+	}
+
+	/**
+	 * Data cached under a key where Content Loop v2 is available, if it is
+	 * still valid: not expired, and stored under the current cache generation.
+	 *
+	 * @param string $cache_key Cache key.
+	 * @return array|false
+	 */
+	private static function get_signature_cached_data( string $cache_key ): array|false {
+		$cache_group = self::get_cache_group();
+		$cached_data = self::get_entry( $cache_key, $cache_group );
+		if (
+			! is_array( $cached_data )
+			|| empty( $cached_data['cached_content'] )
+			|| ( $cached_data['generation'] ?? null ) !== Cache_Generation::get()
+			|| (int) ( $cached_data['timestamp_generated'] ?? 0 ) + self::get_cache_time() < time()
+		) {
+			self::debug_log( sprintf( 'Cached data not found or stale for item %s in group %s', $cache_key, $cache_group ) );
+			return false;
+		}
+		self::debug_log( sprintf( 'Found cached block: item %s in group %s', $cache_key, $cache_group ) );
+		return $cached_data;
+	}
+
+	/**
 	 * Is the block available in the cache?
 	 *
 	 * @param array $block_data Parsed block data.
@@ -511,7 +578,7 @@ class Caching {
 	 * @return string|null Block markup if served from cache. Default (usually null), otherwise.
 	 */
 	private static function serve_cached_block_by_signature( $block_html, $block_data ) {
-		if ( null !== $block_html || ! self::should_cache_block( $block_data ) ) {
+		if ( null !== $block_html || self::get_cache_time() <= 0 || ! self::should_cache_block( $block_data ) ) {
 			return $block_html;
 		}
 
@@ -521,12 +588,13 @@ class Caching {
 		}
 
 		$cache_key   = self::get_signature_cache_key( $block_data );
-		$cached_data = self::get_cached_data( $cache_key );
+		$cached_data = self::get_signature_cached_data( $cache_key );
 		if ( ! $cached_data ) {
 			self::$missed = [
-				'block' => $block_data,
-				'key'   => $cache_key,
-				'state' => self::get_request_state(),
+				'block'      => $block_data,
+				'key'        => $cache_key,
+				'generation' => Cache_Generation::get(),
+				'state'      => self::get_request_state(),
 			];
 			return $block_html;
 		}
@@ -587,11 +655,12 @@ class Caching {
 		$cache_data = array_merge(
 			[
 				'timestamp_generated' => time(),
+				'generation'          => $pending['generation'],
 				'cached_content'      => $block_html,
 			],
 			self::get_rendered_additions( $pending['state'] )
 		);
-		wp_cache_set( $cache_key, $cache_data, $cache_group, self::get_cache_time() ); // phpcs:ignore WordPressVIPMinimum.Performance.LowExpiryCacheTime.CacheTimeUndetermined
+		self::set_entry( $cache_key, $cache_data, $cache_group, self::get_cache_time() );
 
 		self::debug_log( sprintf( 'Caching block: item %s in group %s', $cache_key, $cache_group ) );
 

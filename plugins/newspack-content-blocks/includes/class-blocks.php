@@ -1170,6 +1170,9 @@ class Blocks {
 		'maxwidth'  => 80,
 		'maxheight' => 40,
 	) ) {
+		if ( 'post' === $type && $id && ! self::post_may_have_sponsors( (int) $id ) ) {
+			return false;
+		}
 		if ( function_exists( '\Newspack_Sponsors\get_sponsors_for_post' ) ) {
 			if ( is_singular() ) {
 				$scope_override = get_post_meta( $id, 'newspack_sponsor_sponsorship_scope', true );
@@ -1189,6 +1192,98 @@ class Blocks {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Whether a post can have sponsors: a sponsor is assigned to it, or to one
+	 * of its categories or tags. newspack-sponsors runs two queries per post to
+	 * find the sponsors of its categories and tags, which most posts don't
+	 * have, so this answers from the post's cached terms and one lookup of the
+	 * sponsored terms per request.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool False only when the post certainly has no sponsors.
+	 */
+	public static function post_may_have_sponsors( int $post_id ): bool {
+		if ( ! class_exists( '\Newspack_Sponsors\Core' ) || ! defined( '\Newspack_Sponsors\Core::NEWSPACK_SPONSORS_TAX' ) ) {
+			return true;
+		}
+		$direct = get_the_terms( $post_id, \Newspack_Sponsors\Core::NEWSPACK_SPONSORS_TAX );
+		if ( is_wp_error( $direct ) || ! empty( $direct ) ) {
+			return true;
+		}
+		$sponsored = self::get_sponsored_term_ids();
+		if ( null === $sponsored ) {
+			return true;
+		}
+		if ( empty( $sponsored ) ) {
+			return false;
+		}
+		$terms = array_merge( (array) get_the_category( $post_id ), (array) get_the_tags( $post_id ) );
+		foreach ( $terms as $term ) {
+			if ( $term instanceof \WP_Term && isset( $sponsored[ $term->term_id ] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Most published sponsors the sponsored terms lookup reads. Past it, every
+	 * post is looked up in full.
+	 */
+	const MAX_SPONSORS_LOOKUP = 500;
+
+	/**
+	 * Categories and tags that published sponsors are assigned to, looked up
+	 * this request.
+	 *
+	 * @var array<int, true>|null
+	 */
+	private static $sponsored_term_ids = null;
+
+	/**
+	 * IDs of the categories and tags published sponsors are assigned to.
+	 *
+	 * @return array<int, true>|null Term ID => true, or null if they can't all be read.
+	 */
+	private static function get_sponsored_term_ids(): ?array {
+		if ( null !== self::$sponsored_term_ids ) {
+			return self::$sponsored_term_ids;
+		}
+		$sponsor_ids = ( new \WP_Query(
+			[
+				'is_sponsors'    => 1,
+				'post_type'      => \Newspack_Sponsors\Core::NEWSPACK_SPONSORS_CPT,
+				'post_status'    => 'publish',
+				'fields'         => 'ids',
+				'posts_per_page' => self::MAX_SPONSORS_LOOKUP + 1,
+				'no_found_rows'  => true,
+			]
+		) )->posts;
+		if ( count( $sponsor_ids ) > self::MAX_SPONSORS_LOOKUP ) {
+			return null;
+		}
+		$term_ids = empty( $sponsor_ids ) ? [] : get_terms(
+			[
+				'taxonomy'   => [ 'category', 'post_tag' ],
+				'object_ids' => $sponsor_ids,
+				'fields'     => 'ids',
+				'hide_empty' => false,
+			]
+		);
+		if ( is_wp_error( $term_ids ) ) {
+			return null;
+		}
+		self::$sponsored_term_ids = array_fill_keys( array_map( 'intval', $term_ids ), true );
+		return self::$sponsored_term_ids;
+	}
+
+	/**
+	 * Forget the sponsored terms looked up this request.
+	 */
+	public static function reset_sponsored_terms(): void {
+		self::$sponsored_term_ids = null;
 	}
 
 	/**
