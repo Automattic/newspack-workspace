@@ -312,6 +312,17 @@ $rule: 1px solid var(--wp--preset--color--base-3);
 		}
 	}
 
+	&.is-style-compact #{$item} #{$split} {
+		> .wp-block-post-featured-image {
+			flex-shrink: 0;
+		}
+
+		> .wp-block-group {
+			flex: 1 1 0;
+			min-width: 0;
+		}
+	}
+
 	&.is-style-lead-and-headlines {
 		#{$lead} .wp-block-post-title {
 			font-size: var(--wp--preset--font-size--xx-large);

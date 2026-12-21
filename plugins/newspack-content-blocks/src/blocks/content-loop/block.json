@@ -254,6 +254,10 @@
 		{
 			"name": "ruled",
 			"label": "Ruled columns"
+		},
+		{
+			"name": "compact",
+			"label": "Compact list"
 		}
 	],
 	"style": "newspack-content-blocks-content-loop"

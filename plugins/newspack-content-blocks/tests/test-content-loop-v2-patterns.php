@@ -325,7 +325,8 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * A featured image stacked above the text leaves v1's space under it.
+	 * A featured image stacked above the text leaves v1's space under it; a
+	 * thumbnail beside the text leaves none.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -342,7 +343,8 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 					continue;
 				}
 				++$images;
-				$this->assertSame( 'var:preset|spacing|30', $block['attrs']['style']['spacing']['margin']['bottom'] ?? null, $pattern['name'] );
+				$beside = 'flex' === ( $parent['attrs']['layout']['type'] ?? '' ) && 'vertical' !== ( $parent['attrs']['layout']['orientation'] ?? '' );
+				$this->assertSame( $beside ? '0' : 'var:preset|spacing|30', $block['attrs']['style']['spacing']['margin']['bottom'] ?? null, $pattern['name'] );
 			}
 		}
 		$this->assertGreaterThan( 0, $images );

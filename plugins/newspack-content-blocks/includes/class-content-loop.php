@@ -34,11 +34,14 @@ final class Content_Loop {
 	const PATTERNS = [
 		'featured-story-with-grid',
 		'lead-story-beside-image',
-		'lead-and-headlines',
+		'lead-over-image',
+		'grid',
 		'mosaic',
-		'ruled-columns',
+		'lead-and-headlines',
 		'alternating-image-and-text',
+		'ruled-columns',
 		'numbered-headlines',
+		'compact-list-with-small-thumbnails',
 		'featured-story-with-numbered-rail',
 	];
 
