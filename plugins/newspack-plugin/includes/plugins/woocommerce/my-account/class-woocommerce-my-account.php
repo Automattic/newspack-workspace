@@ -18,6 +18,9 @@ class WooCommerce_My_Account {
 	const RESET_PASSWORD_URL_PARAM         = 'reset-password';
 	const DELETE_ACCOUNT_URL_PARAM         = 'delete-account';
 	const DELETE_ACCOUNT_FORM              = 'delete-account-form';
+	const DELETE_ACCOUNT_COOKIE            = 'newspack_delete_account';
+	const DELETE_ACCOUNT_COOKIE_EXPIRY     = 30 * MINUTE_IN_SECONDS;
+	const DELETE_ACCOUNT_SIGN_IN_PARAM     = 'delete-account-sign-in';
 	const SEND_MAGIC_LINK_PARAM            = 'magic-link';
 	const AFTER_ACCOUNT_DELETION_PARAM     = 'account-deleted';
 	const CANCEL_EMAIL_CHANGE_PARAM        = 'cancel-email-change';
@@ -67,6 +70,7 @@ class WooCommerce_My_Account {
 			\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_scripts' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'handle_password_reset_request' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'handle_delete_account' ] );
+			\add_action( 'template_redirect', [ __CLASS__, 'add_delete_account_sign_in_notice' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'handle_magic_link_request' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'redirect_to_account_details' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'edit_account_prevent_email_update' ] );
@@ -544,9 +548,8 @@ class WooCommerce_My_Account {
 		if ( empty( $user->ID ) || ! is_a( $user, 'WP_User' ) ) {
 			return new \WP_Error( 'invalid_user', __( 'Invalid user.', 'newspack-plugin' ) );
 		}
-		$user_id    = $user->ID;
-		$token      = \wp_generate_password( 43, false, false );
-		$form_nonce = \wp_create_nonce( self::DELETE_ACCOUNT_FORM );
+		$user_id = $user->ID;
+		$token   = \wp_generate_password( 43, false, false );
 
 		/**
 		 * Fires before the account deletion email is sent.
@@ -557,7 +560,7 @@ class WooCommerce_My_Account {
 
 		$url = \add_query_arg(
 			[
-				self::DELETE_ACCOUNT_FORM => $form_nonce,
+				self::DELETE_ACCOUNT_FORM => 1,
 				'token'                   => $token,
 			],
 			My_Account::get_endpoint_url( My_Account::ENDPOINT_EDIT_ACCOUNT )
@@ -604,27 +607,46 @@ class WooCommerce_My_Account {
 
 	/**
 	 * Handle the link in the delete account email.
+	 *
+	 * The link works in any browser: its token is single-use, belongs to one reader and
+	 * expires, so it needs no session. A signed-out visitor keeps the token in a short-lived
+	 * cookie while they sign in, and the account is deleted when they reach My Account
+	 * signed in as its owner.
 	 */
 	public static function handle_delete_account(): void {
-		if ( ! isset( $_GET[ self::DELETE_ACCOUNT_FORM ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE -- the emailed token authorizes the request; signed-out responses send no-cache headers.
+		if ( isset( $_GET[ self::DELETE_ACCOUNT_FORM ] ) ) {
+			$token = isset( $_GET['token'] ) ? \sanitize_text_field( \wp_unslash( $_GET['token'] ) ) : '';
+		} elseif ( isset( $_COOKIE[ self::DELETE_ACCOUNT_COOKIE ] ) && \is_user_logged_in() && My_Account::is_account_page() ) {
+			$token = \sanitize_text_field( \wp_unslash( $_COOKIE[ self::DELETE_ACCOUNT_COOKIE ] ) );
+		} else {
 			return;
+		}
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended, WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+
+		if ( ! \is_user_logged_in() ) {
+			\nocache_headers();
+			if ( ! $token ) {
+				self::redirect_without_delete_link();
+			}
+			self::set_delete_account_cookie( $token );
+			\wp_safe_redirect(
+				My_Account_Sign_In_Redirect::get_sign_in_url(
+					My_Account::get_endpoint_url( My_Account::ENDPOINT_EDIT_ACCOUNT ),
+					[ self::DELETE_ACCOUNT_SIGN_IN_PARAM => 1 ]
+				)
+			);
+			exit;
 		}
 
 		$user = \wp_get_current_user();
-		if ( ! \is_user_logged_in() ) {
-			self::redirect_without_delete_link();
-		}
+		self::set_delete_account_cookie( '' );
 		if ( ! Reader_Activation::is_user_reader( $user ) ) {
 			return;
 		}
 
-		$form_nonce      = \sanitize_text_field( \wp_unslash( $_GET[ self::DELETE_ACCOUNT_FORM ] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$token           = isset( $_GET['token'] ) ? \sanitize_text_field( \wp_unslash( $_GET['token'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$transient_token = \get_transient( 'np_reader_account_delete_' . $user->ID );
-		if (
-			! $form_nonce || ! \wp_verify_nonce( $form_nonce, self::DELETE_ACCOUNT_FORM )
-			|| ! $token || ! $transient_token || ! hash_equals( (string) $transient_token, $token )
-		) {
+		if ( ! $token || ! $transient_token || ! hash_equals( (string) $transient_token, $token ) ) {
 			self::redirect_without_delete_link( __( "This link has expired or can't be used. Select Delete account to request a new one.", 'newspack-plugin' ) );
 		}
 
@@ -632,7 +654,60 @@ class WooCommerce_My_Account {
 	}
 
 	/**
-	 * Send the reader back to the page without the deletion link's nonce and token.
+	 * Tell a signed-out reader who opened the account deletion link that signing in
+	 * finishes deleting their account. The URL only carries a flag, so a cached copy of
+	 * the page says the same to anyone who opens it.
+	 */
+	public static function add_delete_account_sign_in_notice(): void {
+		if ( ! isset( $_GET[ self::DELETE_ACCOUNT_SIGN_IN_PARAM ] ) || \is_user_logged_in() ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only.
+			return;
+		}
+		Newspack_UI::add_notice(
+			__( 'Sign in to finish deleting your account.', 'newspack-plugin' ),
+			[
+				'type'     => 'info',
+				'autohide' => false,
+			]
+		);
+	}
+
+	/**
+	 * Keep an account deletion token in the browser while the reader signs in, or clear it.
+	 *
+	 * @param string $token The token, or '' to clear it.
+	 */
+	private static function set_delete_account_cookie( string $token ): void {
+		// phpcs:disable WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE -- set only on uncached responses.
+		if ( '' === $token ) {
+			if ( ! isset( $_COOKIE[ self::DELETE_ACCOUNT_COOKIE ] ) ) {
+				return;
+			}
+			unset( $_COOKIE[ self::DELETE_ACCOUNT_COOKIE ] );
+			$expires = time() - YEAR_IN_SECONDS;
+		} else {
+			$_COOKIE[ self::DELETE_ACCOUNT_COOKIE ] = $token;
+			$expires                                = time() + self::DELETE_ACCOUNT_COOKIE_EXPIRY;
+		}
+		// phpcs:enable WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		if ( headers_sent() ) {
+			return;
+		}
+		setcookie( // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.cookies_setcookie -- holds the reader's own deletion token through sign-in, so it must reach the server.
+			self::DELETE_ACCOUNT_COOKIE,
+			$token,
+			[
+				'expires'  => $expires,
+				'path'     => COOKIEPATH ? COOKIEPATH : '/',
+				'domain'   => COOKIE_DOMAIN,
+				'secure'   => \is_ssl(),
+				'httponly' => true,
+				'samesite' => 'Lax',
+			]
+		);
+	}
+
+	/**
+	 * Send the reader back to the page without the deletion link's parameters.
 	 *
 	 * @param string $notice Optional error notice to show after the redirect.
 	 */
@@ -657,7 +732,9 @@ class WooCommerce_My_Account {
 		/** Make sure `wp_delete_user()` is available. */
 		require_once ABSPATH . 'wp-admin/includes/user.php';
 
-		\delete_transient( 'np_reader_account_delete_' . $user_id );
+		if ( ! \delete_transient( 'np_reader_account_delete_' . $user_id ) ) {
+			return;
+		}
 		\wp_delete_user( $user_id );
 		\do_action( 'newspack_after_delete_account', $user_id );
 	}
