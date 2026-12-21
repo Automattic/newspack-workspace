@@ -65,11 +65,13 @@ class Tag_Labels {
 	 * Given a term, return the flag (text) of its label and
 	 * the link to the term archive.
 	 *
-	 * Will return null if label isn't enabled for the term.
+	 * Will return null if label isn't enabled for the term. Where Private Tags
+	 * hides private tag archives, a private tag's label has an empty link, and
+	 * the function also returns null for a private tag with no label text.
 	 *
 	 * @param WP_Term $term Term to check.
 	 *
-	 * @return array|null As ['flag' => FLAG_NAME, 'link' => TERM_LINK].
+	 * @return array|null As ['flag' => FLAG_NAME, 'link' => TERM_LINK], where TERM_LINK is '' for a private tag.
 	 */
 	public static function get_tag_label_for_term( $term ) {
 		if ( ! $term || ! $term->term_id || ! self::has_label( $term ) ) {
@@ -112,7 +114,7 @@ class Tag_Labels {
 	 *
 	 * @param int|WP_Post|null $post Post to check.
 	 *
-	 * @return array|null Elements as ['flag' => FLAG_NAME, 'link' => TERM_LINK].
+	 * @return array|null Elements as ['flag' => FLAG_NAME, 'link' => TERM_LINK], where TERM_LINK is '' for a private tag.
 	 */
 	public static function get_labels_for_post( $post ) {
 		if ( ! $post ) {
