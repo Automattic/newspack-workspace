@@ -29,11 +29,6 @@ final class Site_Logo_Block {
 	private const EMAIL_REGISTRY = '\Newspack\Newsletters\Email_Renderers\Block_Renderer_Registry';
 
 	/**
-	 * Newsletters plugin's post type, whose posts are also emails.
-	 */
-	private const NEWSLETTER_POST_TYPE = 'newspack_nl_cpt';
-
-	/**
 	 * Initializes the block.
 	 *
 	 * @return void
@@ -112,12 +107,11 @@ final class Site_Logo_Block {
 	 *
 	 * @param array $attributes The block attributes.
 	 *
-	 * @return string The block HTML. Empty when the theme is classic, in the content of a newsletter, which prints
-	 *                nothing in its email either, or when the site has no title.
+	 * @return string The block HTML. Empty when the theme is classic or the site has no title.
 	 */
 	private static function render_site_title( array $attributes ): string {
 		$name = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
-		if ( ! wp_is_block_theme() || self::is_in_newsletter() || '' === trim( $name ) ) {
+		if ( ! wp_is_block_theme() || '' === trim( $name ) ) {
 			return '';
 		}
 
@@ -133,15 +127,6 @@ final class Site_Logo_Block {
 		$extra = '' === $font ? [] : [ 'style' => safecss_filter_attr( 'font-family:' . $font ) ];
 
 		return sprintf( '<div %s><p class="wp-block-site-title">%s</p></div>', get_block_wrapper_attributes( $extra ), $title );
-	}
-
-	/**
-	 * Whether the block is in the content of a newsletter's web view, rather than in the site's header around it.
-	 *
-	 * @return bool
-	 */
-	private static function is_in_newsletter(): bool {
-		return is_singular( self::NEWSLETTER_POST_TYPE ) && doing_filter( 'the_content' );
 	}
 
 	/**
