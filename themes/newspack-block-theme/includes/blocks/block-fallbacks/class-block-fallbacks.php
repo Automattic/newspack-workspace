@@ -27,6 +27,9 @@ defined( 'ABSPATH' ) || exit;
  *   their block.json, so the parity test can't compare them. They are copied by hand.
  */
 final class Block_Fallbacks {
+	/**
+	 * Editor script of the stand-ins. newspack-plugin tells a stand-in from the real block by it, so keep the name.
+	 */
 	const SCRIPT_HANDLE = 'newspack-block-theme-block-fallbacks';
 
 	const SITE_LOGO_ATTRIBUTES = [ 'width', 'isLink', 'linkTarget', 'align', 'anchor', 'className', 'style' ];
