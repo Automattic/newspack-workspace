@@ -134,6 +134,16 @@
 					"ratio": "4/5"
 				},
 				{
+					"name": "Standard portrait - 3:4",
+					"slug": "3-4",
+					"ratio": "3/4"
+				},
+				{
+					"name": "Standard - 4:3",
+					"slug": "4-3",
+					"ratio": "4/3"
+				},
+				{
 					"name": "Classic - 3:2",
 					"slug": "3-2",
 					"ratio": "3/2"
