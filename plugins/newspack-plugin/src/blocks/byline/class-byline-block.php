@@ -50,7 +50,7 @@ final class Byline_Block {
 	 * @return string The block HTML.
 	 */
 	public static function render_block( array $attributes, string $content, \WP_Block $block ) {
-		$post_id = $block->context['postId'] ?? get_the_ID();
+		$post_id = (int) ( $block->context['postId'] ?? get_the_ID() );
 
 		if ( empty( $post_id ) ) {
 			return '';
@@ -58,20 +58,47 @@ final class Byline_Block {
 
 		Blocks::enqueue_frontend_style();
 
-		// 1. Check for custom byline (use post meta check).
+		$sponsors       = Byline_Sponsors::get( $post_id );
+		$author_byline  = $sponsors && ! $sponsors['show_authors'] ? '' : self::get_author_byline( $attributes, $post_id );
+		$sponsor_byline = $sponsors ? self::get_sponsor_byline( $sponsors['sponsors'] ) : '';
+
+		if ( '' === $author_byline && '' === $sponsor_byline ) {
+			return '';
+		}
+
+		$separator = '' !== $author_byline && '' !== $sponsor_byline
+			? sprintf( '<span class="byline-separator" aria-hidden="true"> %s </span>', esc_html_x( '·', 'separates the author and sponsor bylines', 'newspack-plugin' ) )
+			: '';
+
+		return sprintf(
+			'<div %1$s>%2$s%3$s%4$s</div>',
+			get_block_wrapper_attributes( '' === $sponsor_byline ? [] : [ 'class' => 'is-sponsored' ] ),
+			$author_byline,
+			$separator,
+			$sponsor_byline
+		);
+	}
+
+	/**
+	 * The post's author byline: its custom byline, its CoAuthors Plus authors or its author.
+	 *
+	 * @param array $attributes The block attributes.
+	 * @param int   $post_id    The post ID.
+	 *
+	 * @return string The byline HTML, or an empty string.
+	 */
+	private static function get_author_byline( array $attributes, int $post_id ): string {
 		if ( class_exists( 'Newspack\Bylines' ) && Bylines::is_enabled() ) {
 			$byline_active = get_post_meta( $post_id, Bylines::META_KEY_ACTIVE, true );
 			if ( $byline_active ) {
-				// Use Bylines::get_post_byline_html() as the authoritative source.
-				// Pass false for include_avatars and byline_wrapper since we handle output ourselves.
+				// Avatars and the wrapper come from the blocks, so the byline gives neither.
 				$custom_byline = Bylines::get_post_byline_html( false, false, $post_id );
 				if ( ! empty( $custom_byline ) ) {
-					return self::render_custom_byline( $attributes, $custom_byline );
+					return self::render_custom_byline( $custom_byline );
 				}
 			}
 		}
 
-		// 2. Check for CoAuthors Plus.
 		if ( function_exists( 'get_coauthors' ) ) {
 			$coauthors = get_coauthors( $post_id );
 			if ( ! empty( $coauthors ) ) {
@@ -79,27 +106,46 @@ final class Byline_Block {
 			}
 		}
 
-		// 3. Fallback to default author.
 		return self::render_default_author( $attributes, $post_id );
+	}
+
+	/**
+	 * The sponsor byline, such as "Sponsored by Acme and Globex", each sponsor linked to its site.
+	 *
+	 * @param array[] $sponsors Sponsors from Byline_Sponsors::get().
+	 *
+	 * @return string The byline HTML.
+	 */
+	private static function get_sponsor_byline( array $sponsors ): string {
+		$names = array_map(
+			fn( array $sponsor ) => sprintf(
+				'<span class="author">%s</span>',
+				'' === $sponsor['url']
+					? esc_html( $sponsor['name'] )
+					: sprintf( '<a href="%1$s" target="_blank" rel="sponsored nofollow">%2$s</a>', esc_url( $sponsor['url'] ), esc_html( $sponsor['name'] ) )
+			),
+			$sponsors
+		);
+		$label = trim( $sponsors[0]['byline'] );
+
+		return sprintf(
+			'<span class="byline sponsor-byline">%1$s%2$s</span>',
+			'' !== $label ? esc_html( $label ) . ' ' : '',
+			self::format_author_list( $names )
+		);
 	}
 
 	/**
 	 * Render custom byline.
 	 *
-	 * @param array  $attributes    The block attributes.
+	 * Custom bylines carry their own prefix, so the prefix attribute doesn't apply.
+	 *
 	 * @param string $custom_byline The custom byline HTML from Bylines class.
 	 *
-	 * @return string The block HTML.
+	 * @return string The byline HTML.
 	 */
-	private static function render_custom_byline( array $attributes, string $custom_byline ) {
-		// Custom bylines already include their prefix text, so we ignore the prefix attribute.
-		$wrapper_attributes = get_block_wrapper_attributes();
-
-		return sprintf(
-			'<div %1$s><span class="byline">%2$s</span></div>',
-			$wrapper_attributes,
-			wp_kses_post( $custom_byline )
-		);
+	private static function render_custom_byline( string $custom_byline ) {
+		return sprintf( '<span class="byline">%s</span>', wp_kses_post( $custom_byline ) );
 	}
 
 	/**
@@ -108,12 +154,11 @@ final class Byline_Block {
 	 * @param array $attributes The block attributes.
 	 * @param array $coauthors  The coauthors array.
 	 *
-	 * @return string The block HTML.
+	 * @return string The byline HTML.
 	 */
 	private static function render_coauthors( array $attributes, array $coauthors ) {
 		$prefix             = self::get_translated_prefix( $attributes['prefix'] ?? 'By' );
 		$link_to_archive    = $attributes['linkToAuthorArchive'] ?? true;
-		$wrapper_attributes = get_block_wrapper_attributes();
 
 		$author_links = [];
 		foreach ( $coauthors as $coauthor ) {
@@ -140,8 +185,7 @@ final class Byline_Block {
 		$byline_content = self::format_author_list( $author_links );
 
 		return sprintf(
-			'<div %1$s><span class="byline">%2$s%3$s</span></div>',
-			$wrapper_attributes,
+			'<span class="byline">%1$s%2$s</span>',
 			'' !== $prefix ? esc_html( $prefix ) . ' ' : '',
 			$byline_content
 		);
@@ -200,12 +244,11 @@ final class Byline_Block {
 	 * @param array $attributes The block attributes.
 	 * @param int   $post_id    The post ID.
 	 *
-	 * @return string The block HTML.
+	 * @return string The byline HTML.
 	 */
 	private static function render_default_author( array $attributes, int $post_id ) {
 		$prefix             = self::get_translated_prefix( $attributes['prefix'] ?? 'By' );
 		$link_to_archive    = $attributes['linkToAuthorArchive'] ?? true;
-		$wrapper_attributes = get_block_wrapper_attributes();
 
 		$author_id = get_post_field( 'post_author', $post_id );
 		$author    = get_userdata( $author_id );
@@ -231,8 +274,7 @@ final class Byline_Block {
 		}
 
 		return sprintf(
-			'<div %1$s><span class="byline">%2$s%3$s</span></div>',
-			$wrapper_attributes,
+			'<span class="byline">%1$s%2$s</span>',
 			'' !== $prefix ? esc_html( $prefix ) . ' ' : '',
 			$author_html
 		);

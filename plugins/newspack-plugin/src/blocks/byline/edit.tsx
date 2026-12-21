@@ -1,12 +1,13 @@
 /**
  * External dependencies
  */
+import clsx from 'clsx';
 import PropTypes from 'prop-types';
 
 /**
  * WordPress dependencies
  */
-import { __ } from '@wordpress/i18n';
+import { __, _x } from '@wordpress/i18n';
 import { useBlockProps } from '@wordpress/block-editor';
 import { Spinner } from '@wordpress/components';
 
@@ -14,10 +15,11 @@ import { Spinner } from '@wordpress/components';
  * Internal dependencies
  */
 import './style.scss';
-import { parseBylineForDisplay, formatAuthorsList } from './utils';
+import { parseBylineForDisplay, formatAuthorsList, formatSponsorsList } from './utils';
 import { useCustomByline } from '../../shared/hooks/use-custom-byline';
 import { useCoAuthors } from '../../shared/hooks/use-coauthors';
 import { useDefaultAuthor } from './hooks/use-default-author';
+import { useBylineSponsors, sponsorsReplaceAuthors } from '../../shared/hooks/use-byline-sponsors';
 import { BylineInspectorControls } from './inspector';
 import type { BylineAttributes } from './inspector';
 
@@ -49,21 +51,17 @@ export default function Edit( { attributes, context, setAttributes }: BylineEdit
 	const { postId, postType = 'post' } = context;
 	const blockProps = useBlockProps();
 
-	// Get custom byline data.
 	const { bylineActive, bylineContent } = useCustomByline( postId, postType );
-
-	// Get CoAuthors Plus authors.
 	const { authors: coAuthors, isCapAvailable } = useCoAuthors( postId, postType );
-
-	// Get default WordPress author.
 	const { authorDetails: defaultAuthor, isLoading: isLoadingAuthor } = useDefaultAuthor( postId, postType );
+	const sponsors = useBylineSponsors( postId, postType );
 
-	// Determine which byline to show.
-	const isCustomByline = bylineActive && bylineContent;
+	const showsAuthors = ! sponsorsReplaceAuthors( sponsors );
+	const isCustomByline = Boolean( bylineActive && bylineContent );
 	const hasCoAuthors = isCapAvailable && coAuthors?.length > 0;
+	const prefix = attributes.prefix?.trim();
 
-	// Loading state - show spinner while fetching default author (only when CAP has no authors).
-	if ( ! isCustomByline && ! hasCoAuthors && isLoadingAuthor ) {
+	if ( showsAuthors && ! isCustomByline && ! hasCoAuthors && isLoadingAuthor ) {
 		return (
 			<div { ...blockProps }>
 				<Spinner />
@@ -71,52 +69,53 @@ export default function Edit( { attributes, context, setAttributes }: BylineEdit
 		);
 	}
 
-	// Render custom byline.
-	if ( isCustomByline ) {
-		const parsedByline = parseBylineForDisplay( bylineContent );
-		return (
-			<>
-				<BylineInspectorControls attributes={ attributes } setAttributes={ setAttributes } isCustomByline={ true } />
-				<div { ...blockProps }>
-					<span className="byline">{ parsedByline }</span>
-				</div>
-			</>
+	let authorByline = null;
+	if ( showsAuthors && isCustomByline ) {
+		authorByline = <span className="byline">{ parseBylineForDisplay( bylineContent ) }</span>;
+	} else if ( showsAuthors && hasCoAuthors ) {
+		authorByline = (
+			<span className="byline">
+				{ prefix && `${ prefix } ` }
+				{ formatAuthorsList( coAuthors, attributes.linkToAuthorArchive ) }
+			</span>
+		);
+	} else if ( showsAuthors ) {
+		const authorName = defaultAuthor?.name || __( 'Author Name', 'newspack-plugin' );
+		authorByline = (
+			<span className="byline">
+				{ prefix && `${ prefix } ` }
+				<span className="author vcard">
+					{ attributes.linkToAuthorArchive ? (
+						<a href="#author-link" onClick={ e => e.preventDefault() } className="url fn n">
+							{ authorName }
+						</a>
+					) : (
+						<span className="fn n">{ authorName }</span>
+					) }
+				</span>
+			</span>
 		);
 	}
 
-	// Render CoAuthors Plus byline.
-	if ( hasCoAuthors ) {
-		return (
-			<>
-				<BylineInspectorControls attributes={ attributes } setAttributes={ setAttributes } isCustomByline={ false } />
-				<div { ...blockProps }>
-					<span className="byline">
-						{ attributes.prefix?.trim() && `${ attributes.prefix.trim() } ` }
-						{ formatAuthorsList( coAuthors, attributes.linkToAuthorArchive ) }
-					</span>
-				</div>
-			</>
-		);
-	}
+	const sponsorLabel = sponsors?.sponsors[ 0 ]?.byline.trim();
+	const sponsorByline = sponsors ? (
+		<span className="byline sponsor-byline">
+			{ sponsorLabel && `${ sponsorLabel } ` }
+			{ formatSponsorsList( sponsors.sponsors ) }
+		</span>
+	) : null;
 
-	// Render default WordPress author, or placeholder if no author found.
-	const authorName = defaultAuthor?.name || __( 'Author Name', 'newspack-plugin' );
 	return (
 		<>
-			<BylineInspectorControls attributes={ attributes } setAttributes={ setAttributes } isCustomByline={ false } />
-			<div { ...blockProps }>
-				<span className="byline">
-					{ attributes.prefix?.trim() && `${ attributes.prefix.trim() } ` }
-					<span className="author vcard">
-						{ attributes.linkToAuthorArchive ? (
-							<a href="#author-link" onClick={ e => e.preventDefault() } className="url fn n">
-								{ authorName }
-							</a>
-						) : (
-							<span className="fn n">{ authorName }</span>
-						) }
+			<BylineInspectorControls attributes={ attributes } setAttributes={ setAttributes } isCustomByline={ showsAuthors && isCustomByline } />
+			<div { ...blockProps } className={ clsx( blockProps.className, sponsorByline && 'is-sponsored' ) }>
+				{ authorByline }
+				{ authorByline && sponsorByline && (
+					<span className="byline-separator" aria-hidden="true">
+						{ ` ${ _x( '·', 'separates the author and sponsor bylines', 'newspack-plugin' ) } ` }
 					</span>
-				</span>
+				) }
+				{ sponsorByline }
 			</div>
 		</>
 	);

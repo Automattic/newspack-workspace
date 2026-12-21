@@ -9,6 +9,7 @@ import { render, screen } from '@testing-library/react';
 import Edit from './edit';
 import { useUserAvatar, usePostAuthors, useDefaultAvatar } from './hooks';
 import { useCustomByline } from '../../shared/hooks/use-custom-byline';
+import { useBylineSponsors } from '../../shared/hooks/use-byline-sponsors';
 
 jest.mock( './hooks', () => ( {
 	useUserAvatar: jest.fn(),
@@ -19,6 +20,11 @@ jest.mock( './hooks', () => ( {
 jest.mock( '../../shared/hooks/use-custom-byline', () => ( {
 	useCustomByline: jest.fn(),
 	extractAuthorIdsFromByline: jest.requireActual( '../../shared/hooks/use-custom-byline' ).extractAuthorIdsFromByline,
+} ) );
+
+jest.mock( '../../shared/hooks/use-byline-sponsors', () => ( {
+	useBylineSponsors: jest.fn( () => null ),
+	sponsorsReplaceAuthors: jest.requireActual( '../../shared/hooks/use-byline-sponsors' ).sponsorsReplaceAuthors,
 } ) );
 
 jest.mock( '@wordpress/block-editor', () => ( {
@@ -100,6 +106,54 @@ describe( 'Avatar Edit', () => {
 
 		expect( screen.getByRole( 'img' ) ).toBeInTheDocument();
 		expect( screen.queryByRole( 'img', { name: 'No avatar available' } ) ).not.toBeInTheDocument();
+	} );
+
+	describe( 'on a sponsored post', () => {
+		const sponsor = ( name, logo = true ) => ( {
+			name,
+			url: `https://example.com/${ name.toLowerCase() }`,
+			byline: 'Sponsored by',
+			logo: logo ? { src: `https://example.com/${ name.toLowerCase() }.png`, width: 120, height: 40 } : null,
+		} );
+
+		beforeEach( () => {
+			usePostAuthors.mockReturnValue( [] );
+			useUserAvatar.mockReturnValue( mockSingleAuthorAvatar );
+			useCustomByline.mockReturnValue( { bylineActive: false, bylineContent: '' } );
+		} );
+
+		afterEach( () => {
+			useBylineSponsors.mockReturnValue( null );
+		} );
+
+		it( "shows the sponsor's logo, linked to the sponsor, where the sponsor replaces the authors", () => {
+			useBylineSponsors.mockReturnValue( { show_authors: false, sponsors: [ sponsor( 'Acme' ) ] } );
+
+			render( <Edit { ...defaultProps } /> );
+
+			const logo = screen.getByRole( 'img', { name: 'Acme' } );
+			expect( logo.getAttribute( 'src' ) ).toBe( 'https://example.com/acme.png' );
+			expect( logo.classList.contains( 'is-sponsor-logo' ) ).toBe( true );
+			expect( logo.closest( 'a' ).getAttribute( 'href' ) ).toBe( 'https://example.com/acme' );
+			expect( screen.queryByRole( 'img', { name: 'Author Avatar' } ) ).not.toBeInTheDocument();
+		} );
+
+		it( 'shows the placeholder where the replacing sponsor has no logo', () => {
+			useBylineSponsors.mockReturnValue( { show_authors: false, sponsors: [ sponsor( 'Acme', false ) ] } );
+
+			render( <Edit { ...defaultProps } /> );
+
+			expect( screen.getByRole( 'img', { name: 'No avatar available' } ) ).toBeInTheDocument();
+		} );
+
+		it( "keeps the author's avatar where the sponsor sits alongside the authors", () => {
+			useBylineSponsors.mockReturnValue( { show_authors: true, sponsors: [ sponsor( 'Acme' ) ] } );
+
+			render( <Edit { ...defaultProps } /> );
+
+			expect( screen.getByRole( 'img', { name: 'Author Avatar' } ) ).toBeInTheDocument();
+			expect( screen.queryByRole( 'img', { name: 'Acme' } ) ).not.toBeInTheDocument();
+		} );
 	} );
 
 	describe( 'inside Author Profile', () => {

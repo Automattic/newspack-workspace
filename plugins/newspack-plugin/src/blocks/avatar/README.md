@@ -16,6 +16,10 @@ The block follows the same priority as the [Byline block](../byline/README.md) t
 
 3. **Default WordPress Author** - Falls back to the standard WordPress post author.
 
+## Sponsored posts
+
+Where a post's sponsors replace its authors (see the Byline block's README), the block shows each sponsor's logo in the avatar's place, at the avatar's size and shape, contained on a neutral background, linked to the sponsor's site. A sponsor without a logo leaves no avatar. Where the sponsors sit alongside the authors, the authors' avatars show as usual.
+
 ## Block attributes
 
 | Attribute | Type | Default | Description |
