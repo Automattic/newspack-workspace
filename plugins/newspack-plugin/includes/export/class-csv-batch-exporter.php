@@ -288,6 +288,25 @@ abstract class CSV_Batch_Exporter extends \WC_CSV_Batch_Exporter {
 	}
 
 	/**
+	 * The header row for the file: the headers-row temp file the run wrote.
+	 *
+	 * WooCommerce's version builds the header row from this exporter's columns
+	 * first, and throws it away when the file exists. At download time that
+	 * build is wasted work, and for the subscription exports it looks the
+	 * print products up again and pins them for a run that has ended (see
+	 * Subscription_Rows_Exporter::get_run_print_product_ids()). So the columns
+	 * are built only when the file is missing.
+	 *
+	 * @return string
+	 */
+	public function get_headers_row_file() {
+		$path = $this->get_headers_row_file_path();
+		// Direct file ops are fine here: the path is under uploads.
+		$header_row = file_exists( $path ) ? file_get_contents( $path ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+		return false !== $header_row ? $header_row : parent::get_headers_row_file();
+	}
+
+	/**
 	 * Write the headers-row temp file if it is not there already.
 	 *
 	 * WooCommerce writes it only on the page that reports 100% complete, which

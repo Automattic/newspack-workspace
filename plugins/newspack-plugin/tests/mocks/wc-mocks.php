@@ -872,6 +872,21 @@ class WC_Product {
 		return $this->meta[ $key ] ?? '';
 	}
 	/**
+	 * Whether the meta key has a stored value, as WC_Data::meta_exists() answers.
+	 * A stored empty string still exists, which is what tells "unset" from "no".
+	 *
+	 * @param string $key Meta key.
+	 */
+	public function meta_exists( $key ) {
+		return array_key_exists( $key, $this->meta );
+	}
+	/**
+	 * Whether the product is virtual (nothing ships). Set with the `virtual` data key.
+	 */
+	public function is_virtual() {
+		return (bool) ( $this->data['virtual'] ?? false );
+	}
+	/**
 	 * Stage a meta value in memory, as WC_Data::update_meta_data() does before a
 	 * save(). Kept minimal — no meta-id bookkeeping — because callers read the
 	 * value straight back with get_meta().
@@ -2877,6 +2892,28 @@ if ( ! function_exists( 'wc_time_format' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wc_format_datetime' ) ) {
+	/**
+	 * Mirror of WC's wc_format_datetime(): a date in the given format, or in
+	 * the site's date format by default. An empty string when there is no
+	 * date to format.
+	 *
+	 * @param WC_DateTime|null $date   Date to format.
+	 * @param string           $format Optional. Date format; defaults to the site's.
+	 *
+	 * @return string
+	 */
+	function wc_format_datetime( $date, $format = '' ) {
+		if ( ! $format ) {
+			$format = wc_date_format();
+		}
+		if ( ! is_a( $date, 'WC_DateTime' ) ) {
+			return '';
+		}
+		return $date->date_i18n( $format );
+	}
+}
+
 /**
  * Real WC: order statuses considered "paid" (payment received).
  */
@@ -3614,8 +3651,12 @@ function wcs_get_orders_with_meta_query( $args ) {
 	// Default: page the mock subscriptions database honoring limit/offset,
 	// mirroring wc_get_orders' paginate => true return shape. Meta query clauses
 	// comparing with `=` (the default) are honored; other compares are ignored.
+	// `post__in` is honored too, [ 0 ] (WCS's "no results" sentinel) included.
 	$ids = [];
 	foreach ( $subscriptions_database as $id => $subscription ) {
+		if ( isset( $args['post__in'] ) && ! in_array( (int) $id, array_map( 'intval', (array) $args['post__in'] ), true ) ) {
+			continue;
+		}
 		foreach ( $args['meta_query'] ?? [] as $clause ) {
 			if ( is_array( $clause ) && isset( $clause['key'], $clause['value'] ) && '=' === ( $clause['compare'] ?? '=' )
 				&& (string) $subscription->get_meta( $clause['key'], true ) !== (string) $clause['value'] ) {

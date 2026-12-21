@@ -41,89 +41,10 @@ class Events {
 		Data_Events::register_listener( 'woocommerce_order_status_changed', 'newspack_node_one_time_purchase_changed', [ __CLASS__, 'one_time_purchase_changed' ] );
 		Data_Events::register_listener( 'newspack_network_save_product', 'newspack_network_product_updated', [ __CLASS__, 'product_updated' ] );
 
-		// A subscription moved to another customer changes no status, so nothing above reports it.
-		add_action( 'woocommerce_before_subscription_object_save', [ __CLASS__, 'note_customer_change' ], 10, 1 );
-		add_action( 'woocommerce_after_subscription_object_save', [ __CLASS__, 'push_customer_change' ], 10, 1 );
-
 		if ( class_exists( 'Newspack\Complimentary_Access' ) ) {
 			// Runs once Complimentary_Access has restamped the batch, so the payload carries the new stamp.
 			// Only queued restamps fire this action; WooCommerce always ships Action Scheduler.
 			add_action( \Newspack\Complimentary_Access::SYNC_ACTION, [ __CLASS__, 'push_restamped' ], 20 );
-		}
-	}
-
-	/**
-	 * The reader email each subscription being saved had before its customer changed.
-	 *
-	 * Keyed by the object, not the subscription ID, so a save of another copy of the same
-	 * subscription made while this one saves can't take or clear its entry.
-	 *
-	 * @var array<int, string>
-	 */
-	private static array $previous_reader_emails = [];
-
-	/**
-	 * Notes the reader a subscription names before a save that changes its customer.
-	 *
-	 * A previous customer whose account was deleted is named by the billing email, the
-	 * only address left. Another site that holds the record under the deleted account's
-	 * own email, if it differed, keeps it.
-	 * A guest subscription with no billing email names no previous reader, so its move
-	 * reads as a resend on the other sites.
-	 *
-	 * @param \WC_Subscription $subscription The subscription about to be saved.
-	 * @return void
-	 */
-	public static function note_customer_change( $subscription ): void {
-		$key = spl_object_id( $subscription );
-		unset( self::$previous_reader_emails[ $key ] );
-		if ( ! $subscription->get_id() || ! array_key_exists( 'customer_id', $subscription->get_changes() ) ) {
-			return;
-		}
-		// get_data() holds the values as last saved; the pending ones are in get_changes().
-		$saved                                = $subscription->get_data();
-		self::$previous_reader_emails[ $key ] = self::reader_email_for( (int) ( $saved['customer_id'] ?? 0 ), (string) ( $saved['billing']['email'] ?? '' ) );
-	}
-
-	/**
-	 * Takes the event that tells the other sites a subscription now belongs to another
-	 * reader, or null when the save noted no customer change or the reader email stayed
-	 * the same. It uses up what note_customer_change() noted, so a second call for the
-	 * same save returns null.
-	 *
-	 * It is the subscription as it stands, with its current status as both before and
-	 * after, plus the previous reader's email, so each site moves its record of the
-	 * subscription from the previous reader to the new one.
-	 *
-	 * @param \WC_Subscription $subscription The saved subscription.
-	 * @return array|null
-	 */
-	public static function take_customer_change_event( $subscription ): ?array {
-		$key            = spl_object_id( $subscription );
-		$previous_email = self::$previous_reader_emails[ $key ] ?? null;
-		unset( self::$previous_reader_emails[ $key ] );
-		if ( null === $previous_email ) {
-			return null;
-		}
-		$status = $subscription->get_status();
-		$data   = self::subscription_changed( $subscription->get_id(), $status, $status, $subscription );
-		if ( 0 === strcasecmp( $previous_email, (string) $data['email'] ) ) {
-			return null;
-		}
-		$data['previous_email'] = $previous_email;
-		return $data;
-	}
-
-	/**
-	 * Sends a subscription whose customer changed to the network.
-	 *
-	 * @param \WC_Subscription $subscription The saved subscription.
-	 * @return void
-	 */
-	public static function push_customer_change( $subscription ): void {
-		$data = self::take_customer_change_event( $subscription );
-		if ( $data ) {
-			Data_Events::dispatch( 'newspack_node_subscription_changed', $data );
 		}
 	}
 
@@ -356,20 +277,8 @@ class Events {
 	 * @return string
 	 */
 	private static function get_reader_email( $item ) {
-		return self::reader_email_for( (int) $item->get_customer_id(), (string) $item->get_billing_email() );
-	}
-
-	/**
-	 * The email that names a reader on the other sites, from a customer ID and billing
-	 * email; see get_reader_email().
-	 *
-	 * @param int    $customer_id   Customer user ID, 0 for a guest.
-	 * @param string $billing_email Billing email.
-	 * @return string
-	 */
-	private static function reader_email_for( int $customer_id, string $billing_email ): string {
-		$customer = $customer_id ? get_userdata( $customer_id ) : false;
-		return $customer && $customer->user_email ? $customer->user_email : $billing_email;
+		$customer = self::get_customer( $item );
+		return $customer && $customer->user_email ? $customer->user_email : $item->get_billing_email();
 	}
 
 	/**

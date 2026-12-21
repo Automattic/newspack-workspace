@@ -167,3 +167,52 @@
 		}
 	}
 }
+
+.newspack-integration-webhook-endpoint {
+	&__name {
+		font-family: wp-vars.$font-family-mono;
+		font-size: wp-vars.$default-font-size;
+		font-weight: wp-vars.$font-weight-medium;
+		margin: 0;
+	}
+
+	&__description {
+		color: wp-colors.$gray-700;
+		margin: 0;
+	}
+
+	// The URL takes the row; the button keeps its own width.
+	&__url {
+		flex: 1;
+		min-width: 0;
+	}
+
+	&__example {
+		summary {
+			cursor: pointer;
+		}
+
+		pre {
+			background: wp-colors.$gray-100;
+			border-radius: wp-vars.$radius-medium;
+			font-family: wp-vars.$font-family-mono;
+			font-size: wp-vars.$font-size-small;
+			margin: wp-vars.$grid-unit-10 0 0;
+			max-height: 30 * wp-vars.$grid-unit;
+			overflow: auto;
+			padding: wp-vars.$grid-unit-15;
+			white-space: pre-wrap;
+			word-break: break-word;
+		}
+	}
+}
+
+.newspack-integration-log-details__field-keys {
+	list-style: none;
+	margin: 0 0 wp-vars.$grid-unit-10;
+	padding: 0;
+
+	li {
+		padding: wp-vars.$grid-unit-05 0;
+	}
+}

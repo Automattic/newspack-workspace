@@ -1,7 +1,6 @@
 <?php
 /**
- * The links and Sign out at the bottom of My Account's navigation, shared by the
- * My Account sidebar and the My Account drawer so the two stay alike.
+ * The links and Sign out at the bottom of My Account's navigation.
  *
  * The reader shows as their display name, or their email address when the name
  * was made from it, beside their avatar when the site is on a block theme and

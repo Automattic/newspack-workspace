@@ -1,9 +1,9 @@
 /**
  * L1 — Person profile.
  *
- * Everything one reader holds, on one screen: their identity in the wizard
- * header (avatar, email, Support badge) and every subscription they
- * have below it — their own plans and any group they own or belong to — each as
+ * Everything one reader holds, on one screen: their identity in the profile
+ * header (avatar, name, Support badge, email and dates) and every subscription
+ * they have below it — their own plans and any group they own or belong to — each as
  * a card carrying its status, billing shape and per-status actions.
  *
  * The screen exists for the case the list row cannot express. A row reduces a
@@ -30,21 +30,21 @@
 /**
  * WordPress dependencies.
  */
-import { createPortal, useEffect, useMemo, useState } from '@wordpress/element';
+import { Fragment, useEffect, useMemo, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { useDispatch } from '@wordpress/data';
 import {
-	Notice,
 	Snackbar,
 	__experimentalHStack as HStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 	__experimentalVStack as VStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 } from '@wordpress/components';
-import { Stack } from '@wordpress/ui';
+import { Badge, ButtonLink, EmptyState, Stack } from '@wordpress/ui';
+import { chevronLeft, receipt } from '@wordpress/icons';
 
 /**
  * Internal dependencies.
  */
-import { Button, Card, Divider, Router, SectionHeader, SplitSection, StatusBadge, TableCard, Waiting } from '../../../../packages/components/src';
+import { Button, Divider, Router, SectionHeader, SplitSection, StatusBadge, TableCard, Waiting } from '../../../../packages/components/src';
 import './style.scss';
 import LoadFailureNotice from '../components/LoadFailureNotice';
 import { useRetryFocus } from '../use-retry-focus';
@@ -52,6 +52,7 @@ import { WIZARD_STORE_NAMESPACE } from '../../../../packages/components/src/wiza
 import { worthCollapsing } from '../../../../packages/components/src/cell-list/collapse';
 import { statusBadgeIntent } from '../../../../packages/components/src/status-badge';
 import SubscriptionCard from '../components/SubscriptionCard';
+import IntegrationData from '../components/IntegrationData';
 import PaymentMethodsList, { cardLabel } from '../components/PaymentMethodsList';
 import ChangePaymentMethodFlow from '../flows/ChangePaymentMethodFlow';
 import PlanChangeFlow from '../flows/PlanChangeFlow';
@@ -59,12 +60,13 @@ import RefundFlow from '../flows/RefundFlow';
 import ReactivateFlow from '../flows/ReactivateFlow';
 import ChangeEmailFlow, { type ReaderRef } from '../flows/ChangeEmailFlow';
 import MoveSubscriptionFlow from '../flows/MoveSubscriptionFlow';
+import { AccountDialogRoot } from '../flows/AccountDialog';
+import PossibleDuplicates from '../components/PossibleDuplicates';
 import { useAccountActions } from '../data/use-account-actions';
 import { useSubscriber } from '../data/use-subscriber';
 import { usePaymentActions, canChangePaymentMethod } from '../data/use-payments';
 import { useSubscriptionActions } from '../data/use-subscription-actions';
 import { SHOW_AVATARS, useAvatars } from '../data/use-avatars';
-import { useWizardNode } from '../use-portals';
 import { billingText, fmtCurrency, fmtDate, orDash, paymentRows } from '../format';
 import { GROUP_LABEL, GROUP_LABEL_PLURAL, groupViewLabel } from '../labels';
 import { groupDetailHref, isInternalHashPath } from '../links';
@@ -273,59 +275,6 @@ const viewSubscriptionAction = ( name: string, href?: string ) => ( {
 	href,
 } );
 
-/**
- * On an empty account: the accounts it most likely duplicates, each with a
- * shortcut that moves this account's email onto it. Readers who subscribed
- * with one email and signed in with another end up here, and the reader's
- * request to support usually names the email of this, the empty, account.
- */
-function LikelyAccountsNotice( { accounts, onUseEmail }: { accounts: LikelyAccount[]; onUseEmail: ( account: LikelyAccount ) => void } ) {
-	const reasons: Record< LikelyAccount[ 'reason' ], string > = {
-		'billing-email': __( 'Billing email matches', 'newspack-plugin' ),
-		name: __( 'Name matches', 'newspack-plugin' ),
-		'email-prefix': __( 'Email starts the same', 'newspack-plugin' ),
-	};
-	return (
-		<Notice status="info" isDismissible={ false } spokenMessage="" className="newspack-subscribers__likely-accounts">
-			<Stack direction="column" gap="md">
-				<p>{ __( 'This account has no subscriptions. It may belong to a reader who subscribed with another email:', 'newspack-plugin' ) }</p>
-				{ accounts.map( account => (
-					<Stack key={ account.id } align="center" justify="space-between" gap="lg" className="newspack-subscribers__account-summary">
-						<div>
-							<strong>
-								<Button variant="link" href={ `#/subscribers/${ account.id }` }>
-									{ account.name || account.email }
-								</Button>
-							</strong>
-							<div className="newspack-subscribers__muted">
-								{ [
-									account.email,
-									account.plan
-										? // translators: %s: the account's subscription plan.
-										  sprintf( __( 'Subscription: %s', 'newspack-plugin' ), account.plan )
-										: '',
-								]
-									.filter( Boolean )
-									.join( ' · ' ) }
-							</div>
-							<div className="newspack-subscribers__muted">{ reasons[ account.reason ] }</div>
-						</div>
-						<Button
-							variant="secondary"
-							size="compact"
-							onClick={ () => onUseEmail( account ) }
-							// translators: %s: the name or email of the account the email moves to.
-							aria-label={ sprintf( __( 'Use this email on that account: %s', 'newspack-plugin' ), account.name || account.email ) }
-						>
-							{ __( 'Use this email on that account', 'newspack-plugin' ) }
-						</Button>
-					</Stack>
-				) ) }
-			</Stack>
-		</Notice>
-	);
-}
-
 export default function PersonProfile() {
 	const { id } = useParams< { id: string } >();
 	const location = useLocation();
@@ -366,13 +315,20 @@ export default function PersonProfile() {
 	const subscriptionActions = useSubscriptionActions() as SubscriptionActions;
 	const accountActions = useAccountActions();
 
-	// The account fixes. Change email can act on another reader than the one on
-	// screen: an empty account's likely-account shortcut changes the email of the
-	// account it duplicates, and that deletes the account on screen, so the
-	// profile then follows the reader to `followTo`.
+	// The account fixes. A merge acts on another reader than the one on screen:
+	// it gives this empty account's email to the account it duplicates and
+	// deletes this one, so the profile then follows the reader to `followTo`.
 	const [ accountModal, setAccountModal ] = useState<
 		| { kind: 'email'; reader: ReaderRef; initialEmail?: string; followTo?: number }
-		| { kind: 'move'; subscription: { id: number; plan: string }; from: ReaderRef; target?: ReaderRef; cardLabel?: string }
+		| {
+				kind: 'move';
+				subscription: { id: number; plan: string };
+				from: ReaderRef;
+				target?: ReaderRef;
+				cardLabel?: string;
+				// The email Change email was checking, when the move continues from it.
+				fromEmail?: string;
+		  }
 		| null
 	>( null );
 	// A dialog belongs to the profile it was opened on.
@@ -420,15 +376,11 @@ export default function PersonProfile() {
 			cardLabel: subscriptionCardLabel( subscription ),
 		} );
 
-	// A 128px source feeds the 64px header avatar (2x for high-DPR displays),
+	// A 128px source feeds the 56px header avatar (2x for high-DPR displays),
 	// resolved through the same endpoint the lists use.
 	const avatarEmails = useMemo( () => ( subscriber?.email ? [ subscriber.email ] : [] ), [ subscriber ] );
 	const { avatars } = useAvatars( avatarEmails, { size: 128 } ) as { avatars: Record< string, string > };
 	const avatarUrl = ( subscriber?.email && avatars[ subscriber.email ] ) || '';
-
-	// The wizard renders its section header from store data, so the avatar is
-	// portaled into it once it appears — watched rather than raced on one frame.
-	const headerNode = useWizardNode( '.newspack-wizard__section-header', 'newspack-subscribers__has-avatar', SHOW_AVATARS && !! subscriber );
 
 	useEffect( () => {
 		if ( ! subscriber ) {
@@ -438,45 +390,11 @@ export default function PersonProfile() {
 		// reached from a group sits under the groups tab, otherwise under
 		// Readers. Both crumbs stay clickable so the trail is a way back.
 		const originatedInGroups = backNav.startsWith( '#/groups' );
-		const subscribed = subscribedDate( subscriber );
-		const lastDonation = false !== window.newspackSubscribers?.tracksDonations && lastDonationDate( subscriber );
 		setHeaderData( {
-			backNav,
 			sectionName: [
 				{ label: originatedInGroups ? GROUP_LABEL_PLURAL : __( 'Readers', 'newspack-plugin' ), url: backNav },
 				{ label: subscriber.name },
 			],
-			sectionTitle: subscriber.name,
-			badges: [ supportBadge( subscriber.support ) ],
-			// A newline-joined string, not markup: SectionHeader renders a
-			// description inside a `<p>`, so a stack of divs would be invalid
-			// nesting. The wizard stylesheet sets `white-space: pre-line` on that
-			// paragraph for exactly this, so the lines break where they read.
-			sectionDescription: [
-				subscriber.email,
-				[
-					subscriber.memberSince
-						? // translators: %s is a date.
-						  sprintf( __( 'Registered %s', 'newspack-plugin' ), fmtDate( subscriber.memberSince ) )
-						: '',
-					subscribed
-						? // translators: %s is a date.
-						  sprintf( __( 'Subscribed %s', 'newspack-plugin' ), fmtDate( subscribed ) )
-						: '',
-					lastDonation
-						? // translators: %s is a date.
-						  sprintf( __( 'Last donation %s', 'newspack-plugin' ), fmtDate( lastDonation ) )
-						: '',
-				]
-					.filter( Boolean )
-					.join( ' · ' ),
-				subscriber.signedUpOn?.name
-					? // translators: %s is the name of the network site where the reader created their account.
-					  sprintf( __( 'Signed up on %s', 'newspack-plugin' ), subscriber.signedUpOn.name )
-					: '',
-			]
-				.filter( Boolean )
-				.join( '\n' ),
 			// The native user-edit screen stays one click away: this profile does not
 			// yet cover editing the WordPress user, so removing the way there would
 			// strand anyone who needs it.
@@ -485,7 +403,7 @@ export default function PersonProfile() {
 					? [
 							{
 								type: 'more',
-								label: __( 'Change email…', 'newspack-plugin' ),
+								label: __( 'Change Email…', 'newspack-plugin' ),
 								onClick: () =>
 									setAccountModal( {
 										kind: 'email',
@@ -667,7 +585,7 @@ export default function PersonProfile() {
 			if ( subscription.canMove ) {
 				menuActions.push( {
 					key: 'move',
-					label: __( 'Move to another reader…', 'newspack-plugin' ),
+					label: __( 'Move to Another Reader…', 'newspack-plugin' ),
 					// translators: %s is a subscription/plan name.
 					ariaLabel: sprintf( __( 'Move to another reader: %s', 'newspack-plugin' ), name ),
 					onClick: () => openMove( subscription ),
@@ -743,8 +661,12 @@ export default function PersonProfile() {
 	const hiddenCount = cards.length - collapsedCards.length;
 	const visibleCards = showCancelled ? cards : collapsedCards;
 	const hasOneTime = ( subscriber?.donations || [] ).length > 0;
-	// Readers who never donated see no Donations section at all.
+	// A section with nothing in it is left out, so an empty account shows only what
+	// support can act on.
 	const hasDonations = recurringCards.length > 0 || hasOneTime;
+	const hasSubscriptions = cards.length > 0;
+	const hasPaymentMethods = shouldShowPaymentMethods( subscriber ) && ( subscriber?.paymentMethods || [] ).length > 0;
+	const isEmpty = ! hasSubscriptions && ! hasDonations && ! hasPaymentMethods;
 
 	if ( loading ) {
 		return (
@@ -793,78 +715,204 @@ export default function PersonProfile() {
 		);
 	}
 
+	const support = supportBadge( subscriber.support );
+	const subscribed = subscribedDate( subscriber );
+	const tracksDonations = false !== window.newspackSubscribers?.tracksDonations;
+	const lastDonation = tracksDonations && lastDonationDate( subscriber );
+	const metaItems = [
+		// translators: %s is a date.
+		subscriber.memberSince ? sprintf( __( 'Registered %s', 'newspack-plugin' ), fmtDate( subscriber.memberSince ) ) : '',
+		// translators: %s is a date.
+		subscribed ? sprintf( __( 'Subscribed %s', 'newspack-plugin' ), fmtDate( subscribed ) ) : '',
+		// translators: %s is a date.
+		lastDonation ? sprintf( __( 'Last donation %s', 'newspack-plugin' ), fmtDate( lastDonation ) ) : '',
+		// translators: %s is a date.
+		subscriber.lastSeen ? sprintf( __( 'Last seen %s', 'newspack-plugin' ), fmtDate( subscriber.lastSeen ) ) : '',
+	].filter( Boolean );
+	const likelyCount = ( subscriber.likelyAccounts || [] ).length;
+	const shortName = subscriber.firstName || subscriber.name || subscriber.email || '';
+	const pointsToSearch = 0 === likelyCount && !! subscriber.isEmptyAccount;
+	const hasUnlistedOrders = 'orders' === subscriber.historyReason;
+	let emptyDescription = '';
+	if ( likelyCount > 0 ) {
+		emptyDescription = sprintf(
+			// translators: %s: the reader's first name, or their display name.
+			_n( 'If %s says they paid, check the account above.', 'If %s says they paid, check the accounts above.', likelyCount, 'newspack-plugin' ),
+			shortName
+		);
+	} else if ( pointsToSearch ) {
+		emptyDescription = sprintf(
+			// translators: %s: the reader's first name, or their display name.
+			__( '%s hasn’t paid for anything on this site. If they say they did, the payment may be under another email.', 'newspack-plugin' ),
+			shortName
+		);
+	} else if ( hasUnlistedOrders ) {
+		emptyDescription = sprintf(
+			// translators: %s: the reader's first name, or their display name.
+			__( '%s has orders this profile doesn’t list.', 'newspack-plugin' ),
+			shortName
+		);
+	} else if ( 'subscriptions' === subscriber.historyReason ) {
+		emptyDescription = sprintf(
+			// translators: %s: the reader's first name, or their display name.
+			__( '%s’s access comes from a subscription this profile doesn’t list, like a gift or a group plan.', 'newspack-plugin' ),
+			shortName
+		);
+	} else if ( 'memberships' === subscriber.historyReason ) {
+		emptyDescription = sprintf(
+			// translators: %s: the reader's first name, or their display name.
+			__( '%s has a membership added without an order.', 'newspack-plugin' ),
+			shortName
+		);
+	} else if ( 'network' === subscriber.historyReason ) {
+		emptyDescription = sprintf(
+			// translators: %s: the reader's first name, or their display name.
+			__( '%s has a subscription on another site in the network.', 'newspack-plugin' ),
+			shortName
+		);
+	} else if ( 'staff' === subscriber.historyReason ) {
+		emptyDescription = __( 'This is a staff account.', 'newspack-plugin' );
+	} else if ( 'posts' === subscriber.historyReason ) {
+		emptyDescription = sprintf(
+			// translators: %s: the reader's first name, or their display name.
+			__( '%s has authored content on this site.', 'newspack-plugin' ),
+			shortName
+		);
+	}
+	const ordersUrl = hasUnlistedOrders ? subscriber.ordersUrl : undefined;
+	const integrations = subscriber.integrations || [];
+	const hasIntegrations = integrations.length > 0;
+
 	return (
 		<div className="newspack-subscribers__profile">
-			{ SHOW_AVATARS &&
-				headerNode &&
-				avatarUrl &&
-				createPortal(
-					<img className="newspack-subscribers__profile-avatar" src={ avatarUrl } alt="" width={ 64 } height={ 64 } />,
-					headerNode
+			<div className="newspack-subscribers__profile-header">
+				<div className="newspack-subscribers__identity">
+					<div className="newspack-section-header__back-nav">
+						<Button href={ backNav } icon={ chevronLeft } label={ __( 'Go back', 'newspack-plugin' ) } variant="tertiary" />
+					</div>
+					{ SHOW_AVATARS &&
+						( avatarUrl ? (
+							<img className="newspack-subscribers__profile-avatar" src={ avatarUrl } alt="" width={ 56 } height={ 56 } />
+						) : (
+							<span className="newspack-subscribers__profile-avatar" aria-hidden="true" />
+						) ) }
+					<div className="newspack-subscribers__identity-name">
+						<h2 className="newspack-subscribers__profile-name">{ subscriber.name }</h2>
+						{ support.label && <Badge intent={ support.intent }>{ support.label }</Badge> }
+					</div>
+					{ subscriber.email && <p className="newspack-subscribers__profile-email">{ subscriber.email }</p> }
+				</div>
+				{ metaItems.length > 0 && (
+					<p className="newspack-subscribers__profile-meta">
+						{ metaItems.map( ( item, index ) => (
+							<Fragment key={ item }>
+								{ index > 0 && ' · ' }
+								<span className="newspack-subscribers__nowrap">{ item }</span>
+							</Fragment>
+						) ) }
+					</p>
 				) }
+				{ subscriber.signedUpOn?.name && (
+					<p className="newspack-subscribers__profile-meta">
+						{
+							// translators: %s is the name of the network site where the reader created their account.
+							sprintf( __( 'Signed up on %s', 'newspack-plugin' ), subscriber.signedUpOn.name )
+						}
+					</p>
+				) }
+				{ ( subscriber.likelyAccounts || [] ).length > 0 && (
+					<PossibleDuplicates
+						accounts={ subscriber.likelyAccounts as LikelyAccount[] }
+						canMerge={ !! subscriber.canMerge }
+						refusalReason={ subscriber.mergeRefusalReason }
+						refusal={ subscriber.mergeRefusal }
+						onMerge={ account =>
+							setAccountModal( {
+								kind: 'email',
+								reader: { id: account.id, name: account.name || account.email, email: account.email },
+								initialEmail: subscriber.email,
+								followTo: account.id,
+							} )
+						}
+					/>
+				) }
+			</div>
+			<Divider alignment="full-width" variant="tertiary" marginBottom={ isEmpty ? 0 : undefined } />
 
-			<Row title={ __( 'Subscriptions', 'newspack-plugin' ) } showDivider={ hasDonations || shouldShowPaymentMethods( subscriber ) }>
-				<VStack spacing={ 4 }>
-					{ ( subscriber.likelyAccounts || [] ).length > 0 && (
-						<LikelyAccountsNotice
-							accounts={ subscriber.likelyAccounts as LikelyAccount[] }
-							onUseEmail={ account =>
-								setAccountModal( {
-									kind: 'email',
-									reader: { id: account.id, name: account.name || account.email, email: account.email },
-									initialEmail: subscriber.email,
-									followTo: account.id,
-								} )
-							}
-						/>
-					) }
-					{ 0 === cards.length && ! ( subscriber.likelyAccounts || [] ).length && (
-						<Card __experimentalCoreCard className="newspack-subscribers__card">
-							<p>{ __( 'No subscriptions on file.', 'newspack-plugin' ) }</p>
-						</Card>
-					) }
-					{ visibleCards.map( card => card.node ) }
-					{ hiddenCount > 0 && (
-						<HStack justify="flex-start">
-							<Button
-								variant="link"
-								onClick={ () => setShowCancelled( value => ! value ) }
-								aria-expanded={ showCancelled }
-								// When collapsed, the accessible name extends the visible
-								// "Show N more" with what it reveals (WCAG 2.5.3 wants the
-								// visible label to be a substring of the accessible name).
-								// When expanded, the visible "Show less" is unambiguous on
-								// its own, so no override — the visible text is the name.
-								aria-label={
-									showCancelled
-										? undefined
+			{ isEmpty && (
+				<Stack direction="column" align="center" className="newspack-subscribers__profile-empty">
+					<EmptyState.Root>
+						<EmptyState.Icon icon={ receipt } />
+						<EmptyState.Title>
+							{ tracksDonations
+								? __( 'No subscriptions or donations', 'newspack-plugin' )
+								: __( 'No subscriptions', 'newspack-plugin' ) }
+						</EmptyState.Title>
+						{ emptyDescription && <EmptyState.Description>{ emptyDescription }</EmptyState.Description> }
+						{ pointsToSearch && (
+							<EmptyState.Actions>
+								<ButtonLink variant="minimal" href="#/">
+									{ __( 'Search Readers', 'newspack-plugin' ) }
+								</ButtonLink>
+							</EmptyState.Actions>
+						) }
+						{ ordersUrl && (
+							<EmptyState.Actions>
+								<ButtonLink variant="minimal" href={ ordersUrl }>
+									{ __( 'View Orders', 'newspack-plugin' ) }
+								</ButtonLink>
+							</EmptyState.Actions>
+						) }
+					</EmptyState.Root>
+				</Stack>
+			) }
+
+			{ hasSubscriptions && (
+				<Row title={ __( 'Subscriptions', 'newspack-plugin' ) } showDivider={ hasDonations || hasPaymentMethods || hasIntegrations }>
+					<VStack spacing={ 4 }>
+						{ visibleCards.map( card => card.node ) }
+						{ hiddenCount > 0 && (
+							<HStack justify="flex-start">
+								<Button
+									variant="link"
+									onClick={ () => setShowCancelled( value => ! value ) }
+									aria-expanded={ showCancelled }
+									// When collapsed, the accessible name extends the visible
+									// "Show N more" with what it reveals (WCAG 2.5.3 wants the
+									// visible label to be a substring of the accessible name).
+									// When expanded, the visible "Show less" is unambiguous on
+									// its own, so no override — the visible text is the name.
+									aria-label={
+										showCancelled
+											? undefined
+											: sprintf(
+													// translators: %d is the number of hidden canceled subscriptions.
+													_n(
+														'Show %d more canceled subscription',
+														'Show %d more canceled subscriptions',
+														hiddenCount,
+														'newspack-plugin'
+													),
+													hiddenCount
+											  )
+									}
+								>
+									{ showCancelled
+										? __( 'Show less', 'newspack-plugin' )
 										: sprintf(
 												// translators: %d is the number of hidden canceled subscriptions.
-												_n(
-													'Show %d more canceled subscription',
-													'Show %d more canceled subscriptions',
-													hiddenCount,
-													'newspack-plugin'
-												),
+												_n( 'Show %d more', 'Show %d more', hiddenCount, 'newspack-plugin' ),
 												hiddenCount
-										  )
-								}
-							>
-								{ showCancelled
-									? __( 'Show less', 'newspack-plugin' )
-									: sprintf(
-											// translators: %d is the number of hidden canceled subscriptions.
-											_n( 'Show %d more', 'Show %d more', hiddenCount, 'newspack-plugin' ),
-											hiddenCount
-									  ) }
-							</Button>
-						</HStack>
-					) }
-				</VStack>
-			</Row>
+										  ) }
+								</Button>
+							</HStack>
+						) }
+					</VStack>
+				</Row>
+			) }
 
 			{ hasDonations && (
-				<Row title={ __( 'Donations', 'newspack-plugin' ) } showDivider={ shouldShowPaymentMethods( subscriber ) }>
+				<Row title={ __( 'Donations', 'newspack-plugin' ) } showDivider={ hasPaymentMethods || hasIntegrations }>
 					{ recurringCards.length > 0 && (
 						<VStack spacing={ 4 }>
 							<SectionHeader heading={ 3 } size="small" title={ __( 'Recurring', 'newspack-plugin' ) } noMargin />
@@ -929,20 +977,33 @@ export default function PersonProfile() {
 				</Row>
 			) }
 
-			{ shouldShowPaymentMethods( subscriber ) && (
+			{ hasPaymentMethods && (
 				<Row
 					title={ __( 'Payment methods', 'newspack-plugin' ) }
 					description={ __(
 						'The cards on file for this reader. Each subscription charges the card set on it; the default applies to new purchases.',
 						'newspack-plugin'
 					) }
-					showDivider={ false }
+					showDivider={ hasIntegrations }
 				>
 					<PaymentMethodsList
 						paymentMethods={ subscriber.paymentMethods || [] }
 						onMakeDefault={ makeDefault }
 						focusCardId={ promotedCardId }
 					/>
+				</Row>
+			) }
+
+			{ hasIntegrations && (
+				<Row
+					title={ __( 'Integrations', 'newspack-plugin' ) }
+					description={ __(
+						'The data your integrations have sent to Newspack about this reader. A value removed in the integration can still show here.',
+						'newspack-plugin'
+					) }
+					showDivider={ false }
+				>
+					<IntegrationData integrations={ integrations } />
 				</Row>
 			) }
 
@@ -990,50 +1051,60 @@ export default function PersonProfile() {
 				/>
 			) }
 
-			{ 'email' === accountModal?.kind && (
-				<ChangeEmailFlow
-					reader={ accountModal.reader }
-					initialEmail={ accountModal.initialEmail }
-					actions={ accountActions }
-					onMove={ ( movable, target ) => {
-						const own = ( subscriber.subscriptions || [] ).find( entry => entry.id === movable.id );
-						setAccountModal( {
-							kind: 'move',
-							subscription: movable,
-							from: accountModal.reader,
-							target,
-							cardLabel: own ? subscriptionCardLabel( own ) : undefined,
-						} );
-					} }
-					onClose={ () => setAccountModal( null ) }
-					onDone={ message => {
-						const { followTo } = accountModal;
-						setAccountModal( null );
-						showSnackbar( message );
-						if ( followTo ) {
-							// The account on screen was the empty one, and it is gone.
-							window.location.hash = `#/subscribers/${ followTo }`;
-						} else {
-							reload();
+			<AccountDialogRoot open={ !! accountModal } onClose={ () => setAccountModal( null ) }>
+				{ 'email' === accountModal?.kind && (
+					<ChangeEmailFlow
+						key={ `email-${ accountModal.initialEmail || '' }` }
+						reader={ accountModal.reader }
+						initialEmail={ accountModal.initialEmail }
+						isMerge={ !! accountModal.followTo }
+						billingPlans={ accountModal.reader.id === subscriber.id ? subscriber.billingPlans : [] }
+						actions={ accountActions }
+						onMove={ ( movable, target, email ) => {
+							const own = ( subscriber.subscriptions || [] ).find( entry => entry.id === movable.id );
+							setAccountModal( {
+								kind: 'move',
+								subscription: movable,
+								from: accountModal.reader,
+								target,
+								cardLabel: own ? subscriptionCardLabel( own ) : undefined,
+								fromEmail: email,
+							} );
+						} }
+						onClose={ () => setAccountModal( null ) }
+						onDone={ message => {
+							const { followTo } = accountModal;
+							setAccountModal( null );
+							showSnackbar( message );
+							if ( followTo ) {
+								window.location.hash = `#/subscribers/${ followTo }`;
+							} else {
+								reload();
+							}
+						} }
+					/>
+				) }
+				{ 'move' === accountModal?.kind && (
+					<MoveSubscriptionFlow
+						subscription={ accountModal.subscription }
+						from={ accountModal.from }
+						target={ accountModal.target }
+						cardLabel={ accountModal.cardLabel }
+						actions={ accountActions }
+						onBack={
+							accountModal.fromEmail
+								? () => setAccountModal( { kind: 'email', reader: accountModal.from, initialEmail: accountModal.fromEmail } )
+								: undefined
 						}
-					} }
-				/>
-			) }
-			{ 'move' === accountModal?.kind && (
-				<MoveSubscriptionFlow
-					subscription={ accountModal.subscription }
-					from={ accountModal.from }
-					target={ accountModal.target }
-					cardLabel={ accountModal.cardLabel }
-					actions={ accountActions }
-					onChangeEmailInstead={ email => setAccountModal( { kind: 'email', reader: accountModal.from, initialEmail: email } ) }
-					onClose={ () => setAccountModal( null ) }
-					onDone={ message => {
-						setAccountModal( null );
-						completeFlow( message );
-					} }
-				/>
-			) }
+						onMergeInstead={ email => setAccountModal( { kind: 'email', reader: accountModal.from, initialEmail: email } ) }
+						onClose={ () => setAccountModal( null ) }
+						onDone={ message => {
+							setAccountModal( null );
+							completeFlow( message );
+						} }
+					/>
+				) }
+			</AccountDialogRoot>
 
 			{ snackbar && (
 				<div className={ `newspack-subscribers__snackbar${ snackbar.isError ? ' newspack-subscribers__snackbar--error' : '' }` }>

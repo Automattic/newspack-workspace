@@ -657,9 +657,9 @@ class Premium_Newsletters_Verify {
 	 * provider's update_contact_lists_handling_local()
 	 * (newspack-newsletters/includes/service-providers/class-newspack-newsletters-service-provider.php),
 	 * which opens by re-reading the contact with get_contact_data(). When *that*
-	 * read fails — for any reason, a transient provider failure included, since it
-	 * only tests is_wp_error() — it takes its create-contact branch, upserts the
-	 * contact with the (here empty) add list, and returns true. So a removal that
+	 * read fails, a provider that doesn't override is_missing_contact_error() takes
+	 * its create-contact branch, upserts the contact with the (here empty) add list,
+	 * and returns true. So a removal that
 	 * never touched the list can still come back true, and treating that as success
 	 * would stamp a still-subscribed reader as clean: a real leak converted into a
 	 * pass, in the one place this command writes.
@@ -1292,7 +1292,7 @@ class Premium_Newsletters_Verify {
 			return 'WooCommerce Memberships is still active, so every restricted list reads as unrestricted and this comparison would be meaningless. Run this after deactivating it.';
 		}
 		if ( ! $gating_active ) {
-			return 'Content gating is inactive, so no gate enforces anything and there is no expected state to compare against. Enable the content gates feature (NEWSPACK_CONTENT_GATES) and Audience Management first.';
+			return 'Content gating is inactive, so no gate enforces anything and there is no expected state to compare against. Enable Audience Management first.';
 		}
 		if ( ! $subscriptions_available ) {
 			return 'WooCommerce Subscriptions is not active, so the command cannot enumerate who holds a gate\'s products and would silently check nobody. Activate it and run this again.';

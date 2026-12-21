@@ -72,8 +72,6 @@ class Subscription_Changed extends Woo_Item_Changed {
 
 		Debugger::log( 'Processing subscription_changed with email: ' . $email );
 
-		$this->remove_previous_reader_record();
-
 		// The reader may not have an account here yet (the registration event can arrive later, or never),
 		// so create it rather than lose the subscription: nothing re-sends it once the account exists.
 		// Only a subscription that grants access earns an account: deleting a reader cancels their
@@ -83,10 +81,7 @@ class Subscription_Changed extends Woo_Item_Changed {
 		// accounts their sites deleted.
 		$existing_user = get_user_by( 'email', $email );
 		if ( ! $existing_user ) {
-			// A move to another reader also keeps its status, but its new reader is as new
-			// here as a new subscriber, so it is not treated as a resend.
-			$is_resend = $this->get_status_before() === $this->get_status_after() && ! $this->get_previous_email();
-			if ( ! in_array( $this->get_status_after(), Access::ACTIVE_STATUSES, true ) || $is_resend ) {
+			if ( ! in_array( $this->get_status_after(), Access::ACTIVE_STATUSES, true ) || $this->get_status_before() === $this->get_status_after() ) {
 				return;
 			}
 			User_Update_Watcher::$enabled = false;
@@ -126,43 +121,6 @@ class Subscription_Changed extends Woo_Item_Changed {
 		update_user_meta( $existing_user->ID, self::USER_SUBSCRIPTIONS_META_KEY, $current_value );
 	}
 
-	/**
-	 * The email of the reader the subscription belonged to before it moved to this
-	 * event's reader, or an empty string when it didn't move.
-	 *
-	 * @return string
-	 */
-	public function get_previous_email(): string {
-		return (string) ( $this->data->previous_email ?? '' );
-	}
-
-	/**
-	 * Removes the subscription from the record of the reader it moved away from, so
-	 * it stops granting them access here. Their records of other subscriptions stay.
-	 *
-	 * @return void
-	 */
-	private function remove_previous_reader_record() {
-		$previous_email = $this->get_previous_email();
-		if ( ! $previous_email || 0 === strcasecmp( $previous_email, (string) $this->get_email() ) ) {
-			return;
-		}
-		$previous_reader = get_user_by( 'email', $previous_email );
-		if ( ! $previous_reader ) {
-			Debugger::log( sprintf( 'No account here for the previous reader of subscription %d of site %s; nothing to remove.', $this->get_id(), $this->get_site() ) );
-			return;
-		}
-		$records = get_user_meta( $previous_reader->ID, self::USER_SUBSCRIPTIONS_META_KEY, true );
-		if ( ! is_array( $records ) || ! isset( $records[ $this->get_site() ][ $this->get_id() ] ) ) {
-			return;
-		}
-		unset( $records[ $this->get_site() ][ $this->get_id() ] );
-		if ( empty( $records[ $this->get_site() ] ) ) {
-			unset( $records[ $this->get_site() ] );
-		}
-		Debugger::log( sprintf( 'Removing subscription %d of site %s from previous reader %d', $this->get_id(), $this->get_site(), $previous_reader->ID ) );
-		update_user_meta( $previous_reader->ID, self::USER_SUBSCRIPTIONS_META_KEY, $records );
-	}
 
 	/**
 	 * Returns the start_date property
