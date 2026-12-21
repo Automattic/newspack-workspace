@@ -68,7 +68,7 @@ class Newspack_Sponsors_Test_Byline extends WP_UnitTestCase {
 	/**
 	 * An unsponsored post has no byline sponsors.
 	 */
-	public function test_unsponsored_post() {
+	public function test_unsponsored_post_has_no_byline_sponsors() {
 		$this->create_sponsor( 'Acme' );
 		$this->assertNull( $this->get( self::factory()->post->create() ) );
 	}
@@ -130,9 +130,49 @@ class Newspack_Sponsors_Test_Byline extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A sponsor given a category after the first lookup in a request sponsors
+	 * that category's posts from then on.
+	 */
+	public function test_sponsor_gaining_a_category_mid_request_is_found() {
+		$category   = self::factory()->category->create();
+		$sponsor_id = $this->create_sponsor( 'Vandelay' );
+		$post_id    = self::factory()->post->create( [ 'post_category' => [ $category ] ] );
+		$this->assertNull( $this->get( $post_id ) );
+
+		wp_set_post_terms( $sponsor_id, [ $category ], 'category' );
+
+		$this->assertSame( 'Vandelay', $this->get( $post_id )['sponsors'][0]['name'] );
+	}
+
+	/**
+	 * Past the most sponsors the shortcut reads, every post may have sponsors,
+	 * so a category sponsor the shortcut never read is still found.
+	 */
+	public function test_too_many_sponsors_to_read_still_finds_category_sponsor() {
+		$category   = self::factory()->category->create();
+		$sponsor_id = $this->create_sponsor( 'Vandelay' );
+		wp_update_post(
+			[
+				'ID'            => $sponsor_id,
+				'post_date'     => '2001-01-01 00:00:00',
+				'post_date_gmt' => '2001-01-01 00:00:00',
+			]
+		);
+		wp_set_post_terms( $sponsor_id, [ $category ], 'category' );
+		for ( $i = 0; $i < Byline::MAX_SPONSORS_LOOKUP + 1; $i++ ) {
+			$this->create_sponsor( 'Sponsor ' . $i );
+		}
+		Byline::reset();
+
+		$post_id = self::factory()->post->create( [ 'post_category' => [ $category ] ] );
+
+		$this->assertSame( 'Vandelay', $this->get( $post_id )['sponsors'][0]['name'] );
+	}
+
+	/**
 	 * The sponsor's logo comes with its size.
 	 */
-	public function test_logo() {
+	public function test_sponsor_logo_comes_with_its_size() {
 		$sponsor_id    = $this->create_sponsor( 'Stark' );
 		$attachment_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
 		set_post_thumbnail( $sponsor_id, $attachment_id );
