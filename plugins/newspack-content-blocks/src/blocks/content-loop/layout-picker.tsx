@@ -137,6 +137,7 @@ const useFitWidth = (
 			return;
 		}
 		let current: number | undefined;
+		let frameRequest: number | undefined;
 		const fit = () => {
 			if ( ! preview.offsetHeight || ! preview.offsetWidth ) {
 				return;
@@ -155,10 +156,24 @@ const useFitWidth = (
 				sized.style.inlineSize = `${ next }px`;
 			}
 		};
-		const observer = new window.ResizeObserver( fit );
+		const scheduleFit = () => {
+			if ( frameRequest !== undefined ) {
+				window.cancelAnimationFrame( frameRequest );
+			}
+			frameRequest = window.requestAnimationFrame( () => {
+				frameRequest = undefined;
+				fit();
+			} );
+		};
+		const observer = new window.ResizeObserver( scheduleFit );
 		observer.observe( frame );
 		observer.observe( preview );
-		return () => observer.disconnect();
+		return () => {
+			observer.disconnect();
+			if ( frameRequest !== undefined ) {
+				window.cancelAnimationFrame( frameRequest );
+			}
+		};
 	}, [ frameRef, sizedRef, preview, sheetRef, max ] );
 };
 
