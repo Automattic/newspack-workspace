@@ -338,7 +338,8 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 	/**
 	 * Let browsers and caching proxies keep a response for signed-out visitors
 	 * as long as the server would keep it, unless the post it names is
-	 * password-protected.
+	 * password-protected. A page cache such as Batcache keeps responses for its
+	 * own max_age, which can outlast this one.
 	 *
 	 * @param \WP_REST_Response $response Response.
 	 * @param \WP_REST_Request  $request  Request object.

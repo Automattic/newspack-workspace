@@ -15,6 +15,8 @@ defined( 'ABSPATH' ) || exit;
  * unpublished, trashed or deleted, its terms or the meta its items show, a term,
  * a sponsor, or an author. An entry stored under an older generation is a miss,
  * so changes show on the next page view rather than when the entry expires.
+ * Editing an image's caption in the media library leaves the generation alone,
+ * so loops show the new caption once their entries expire.
  */
 final class Cache_Generation {
 
