@@ -36,7 +36,7 @@ final class Byline {
 	 *
 	 * @var array<int, true>|false|null
 	 */
-	private static $sponsored_term_ids = null;
+	private static array|false|null $sponsored_term_ids = null;
 
 	/**
 	 * Initializes the hooks.
@@ -62,11 +62,11 @@ final class Byline {
 	/**
 	 * The post's byline sponsors.
 	 *
-	 * @param array|null $value   Sponsors already given by another filter, or null.
-	 * @param int        $post_id Post ID.
-	 * @return array|null
+	 * @param mixed      $value   Sponsors already given by another filter, or null.
+	 * @param int|string $post_id Post ID.
+	 * @return mixed
 	 */
-	public static function filter_byline_sponsors( $value, $post_id ) {
+	public static function filter_byline_sponsors( mixed $value, int|string $post_id ): mixed {
 		if ( null !== $value ) {
 			return $value;
 		}
@@ -182,11 +182,13 @@ final class Byline {
 	}
 
 	/**
-	 * IDs of the categories and tags published sponsors are assigned to.
+	 * IDs of the categories and tags published sponsors are assigned to. Doesn't
+	 * reuse get_all_sponsored_terms(), which stops at 100 sponsors without
+	 * saying so, so it can't tell when some sponsors' terms are missing.
 	 *
 	 * @return array<int, true>|false False when there are too many sponsors to tell.
 	 */
-	private static function get_sponsored_term_ids() {
+	private static function get_sponsored_term_ids(): array|false {
 		if ( null !== self::$sponsored_term_ids ) {
 			return self::$sponsored_term_ids;
 		}
