@@ -7,7 +7,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
  * Internal dependencies
  */
 import { blockIcon } from './icon';
-import { ChangeLayoutControl, getFitWidth, isWidthChange, LayoutPlaceholder } from './layout-picker';
+import { ChangeLayoutControl, focusBlockOnceDetached, getFitWidth, isWidthChange, LayoutPlaceholder } from './layout-picker';
 
 const mockDispatch = { replaceBlocks: jest.fn(), replaceInnerBlocks: jest.fn(), selectBlock: jest.fn(), updateBlockAttributes: jest.fn() };
 const mockState = { patterns: [], variations: [], innerBlocks: [], layoutParents: [], hasStage: true };
@@ -328,6 +328,20 @@ describe( 'Content Loop v2 layout picker', () => {
 		expect( stagePreview().getAttribute( 'data-blocks' ) ).toBe( 'core/columns' );
 	} );
 
+	it( 'focuses the loop once a single-loop layout has replaced the placeholder', async () => {
+		const { container, rerender } = render(
+			<div data-block="loop" tabIndex={ -1 }>
+				<LayoutPlaceholder clientId="loop" attributes={ {} } />
+			</div>
+		);
+		await openPicker();
+		fireEvent.click( screen.getByRole( 'option', { name: 'Grid of three' } ) );
+		rerender( <div data-block="loop" tabIndex={ -1 } /> );
+		await settle();
+
+		expect( document.activeElement ).toBe( container.firstChild );
+	} );
+
 	it( 'applies the layout on Enter and closes the picker', async () => {
 		mockState.patterns = [ railPattern, loopPattern ];
 		render( <LayoutPlaceholder clientId="loop" attributes={ {} } /> );
@@ -421,5 +435,40 @@ describe( 'isWidthChange', () => {
 		expect( isWidthChange( 400, 401 ) ).toBe( false );
 		expect( isWidthChange( 400, 399 ) ).toBe( false );
 		expect( isWidthChange( 400, 402 ) ).toBe( true );
+	} );
+} );
+
+describe( 'focusBlockOnceDetached', () => {
+	const setup = () => {
+		document.body.innerHTML = '<div data-block="loop" tabindex="-1"><button>Choose Layout</button></div>';
+		return { block: document.querySelector( '[data-block]' ), opener: document.querySelector( 'button' ) };
+	};
+	const nextFrame = () => act( () => new Promise( resolve => window.requestAnimationFrame( resolve ) ) );
+
+	it( 'focuses the block once its opener is gone', async () => {
+		const { block, opener } = setup();
+		focusBlockOnceDetached( opener, 'loop' );
+		opener.remove();
+		await nextFrame();
+
+		expect( document.activeElement ).toBe( block );
+	} );
+
+	it( 'leaves focus alone when the opener is still there, as after Escape', async () => {
+		const { opener } = setup();
+		opener.focus();
+		focusBlockOnceDetached( opener, 'loop' );
+		await nextFrame();
+
+		expect( document.activeElement ).toBe( opener );
+	} );
+
+	it( 'leaves focus alone when the layout replaced the block itself', async () => {
+		const { block, opener } = setup();
+		focusBlockOnceDetached( opener, 'loop' );
+		block.remove();
+		await nextFrame();
+
+		expect( document.activeElement ).toBe( document.body );
 	} );
 } );

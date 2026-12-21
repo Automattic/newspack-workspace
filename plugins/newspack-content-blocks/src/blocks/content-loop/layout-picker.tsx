@@ -302,6 +302,23 @@ const LayoutModal = ( { clientId, attributes, isFirstLayout, onClose }: PickerPr
 	);
 };
 
+/**
+ * After a layout fills the loop, the placeholder and its button are gone, so the modal has nowhere to return focus.
+ * Focus the loop's own block instead; a layout that replaced the loop is focused through its selection.
+ */
+export const focusBlockOnceDetached = ( opener: HTMLElement | null, clientId: string ) => {
+	const block = opener?.closest< HTMLElement >( `[data-block="${ clientId }"]` );
+	const view = opener?.ownerDocument.defaultView;
+	if ( ! opener || ! block || ! view ) {
+		return;
+	}
+	view.requestAnimationFrame( () => {
+		if ( ! opener.isConnected && block.isConnected && ! block.contains( block.ownerDocument.activeElement ) ) {
+			block.focus();
+		}
+	} );
+};
+
 const useBlockTitle = (): string => useSelect( ( select: any ) => select( blocksStore ).getBlockType( PARENT_BLOCK )?.title ?? '', [] );
 
 const ItemVariationPicker = ( { clientId }: { clientId: string } ) => {
@@ -332,6 +349,7 @@ const ItemVariationPicker = ( { clientId }: { clientId: string } ) => {
 export const LayoutPlaceholder = ( { clientId, attributes }: PickerProps ) => {
 	const [ isStartingBlank, setIsStartingBlank ] = useState( false );
 	const [ isModalOpen, setIsModalOpen ] = useState( false );
+	const opener = useRef< HTMLElement | null >( null );
 	const hasPatterns = useLayoutPatterns( clientId ).length > 0;
 	const label = useBlockTitle();
 
@@ -346,7 +364,14 @@ export const LayoutPlaceholder = ( { clientId, attributes }: PickerProps ) => {
 				instructions={ __( 'Pick how these posts look, or start blank and build it from blocks.', 'newspack-content-blocks' ) }
 			>
 				{ hasPatterns && (
-					<Button __next40pxDefaultSize variant="primary" onClick={ () => setIsModalOpen( true ) }>
+					<Button
+						__next40pxDefaultSize
+						variant="primary"
+						onClick={ ( event: MouseEvent< HTMLButtonElement > ) => {
+							opener.current = event.currentTarget;
+							setIsModalOpen( true );
+						} }
+					>
 						{ __( 'Choose Layout', 'newspack-content-blocks' ) }
 					</Button>
 				) }
@@ -354,7 +379,17 @@ export const LayoutPlaceholder = ( { clientId, attributes }: PickerProps ) => {
 					{ __( 'Start Blank', 'newspack-content-blocks' ) }
 				</Button>
 			</Placeholder>
-			{ isModalOpen && <LayoutModal clientId={ clientId } attributes={ attributes } isFirstLayout onClose={ () => setIsModalOpen( false ) } /> }
+			{ isModalOpen && (
+				<LayoutModal
+					clientId={ clientId }
+					attributes={ attributes }
+					isFirstLayout
+					onClose={ () => {
+						setIsModalOpen( false );
+						focusBlockOnceDetached( opener.current, clientId );
+					} }
+				/>
+			) }
 		</>
 	);
 };
