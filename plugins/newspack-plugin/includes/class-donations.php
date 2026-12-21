@@ -75,6 +75,7 @@ class Donations {
 		add_filter( 'wcs_place_subscription_order_text', [ __CLASS__, 'order_button_text' ], 9 );
 		add_filter( 'woocommerce_order_button_text', [ __CLASS__, 'order_button_text' ], 9 );
 		add_filter( 'option_woocommerce_subscriptions_order_button_text', [ __CLASS__, 'order_button_text' ], 9 );
+		add_filter( 'woocommerce_order_button_text', [ __CLASS__, 'resubscribe_order_button_text' ], 20 );
 
 		add_filter( 'render_block', [ __CLASS__, 'prevent_rendering_donate_block' ], 10, 2 );
 		add_action( 'woocommerce_before_product_object_save', [ __CLASS__, 'restore_cleared_minimum_price' ] );
@@ -1669,6 +1670,20 @@ class Donations {
 	public static function order_button_text( $text ) {
 		if ( self::is_donation_cart() ) {
 			return __( 'Donate now', 'newspack-plugin' );
+		}
+		return $text;
+	}
+
+	/**
+	 * Set the "Place order" button text when restarting a canceled donation. Runs after
+	 * WooCommerce Subscriptions sets "Resubscribe" for any resubscribe cart.
+	 *
+	 * @param string $text The button text.
+	 * @return string
+	 */
+	public static function resubscribe_order_button_text( $text ) {
+		if ( function_exists( 'wcs_cart_contains_resubscribe' ) && \wcs_cart_contains_resubscribe() && self::is_donation_cart() ) {
+			return __( 'Restart donation', 'newspack-plugin' );
 		}
 		return $text;
 	}
