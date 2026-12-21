@@ -65,10 +65,16 @@ const FIXED_SLUGS = [
 ];
 
 /**
- * Marks the theme's footers. A footer on a dark palette color is a dark
- * surface in both schemes.
+ * Marks the theme's footers. A block with this class on a dark palette color
+ * is a dark surface in both schemes.
  */
-const DARK_SURFACE_CLASS = 'is-footer';
+const FOOTER_CLASS = 'is-footer';
+
+/**
+ * Added next to the pinned class when a block is pinned because it is a dark
+ * surface.
+ */
+const DARK_SURFACE_CLASS = 'newspack-dark-surface';
 
 const toPreset = ( type: PresetType, slug: string ) => `var:preset|${ type }|${ slug }`;
 
@@ -271,11 +277,12 @@ export const setDarkColor = ( attributes: ColorAttributes, key: DarkColorKey, va
 };
 
 /**
- * Whether a block is a footer whose background is a dark color of the light
- * palette, which keeps that palette on a dark page instead of turning light.
+ * Whether a block has the footer class and a background that is a dark color
+ * of the light palette, which keeps that palette on a dark page instead of
+ * turning light.
  */
 export const isDarkSurface = ( attributes: ColorAttributes ): boolean => {
-	if ( ! attributes.className?.split( /\s+/ ).includes( DARK_SURFACE_CLASS ) ) {
+	if ( ! attributes.className?.split( /\s+/ ).includes( FOOTER_CLASS ) ) {
 		return false;
 	}
 	const slug = attributes.backgroundColor || getPresetSlug( attributes.style?.color?.background, 'color' );
@@ -296,6 +303,17 @@ export const isPinned = ( name: string, attributes: ColorAttributes ): boolean =
 	const kind = getBackgroundKind( attributes );
 	return kind === 'custom' || ( kind === 'palette' && ( !! dark?.keepLight || isDarkSurface( attributes ) ) );
 };
+
+/**
+ * Whether a block is pinned because it is a dark surface, and not for a color
+ * with no dark version.
+ */
+export const isDarkSurfacePin = ( name: string, attributes: ColorAttributes ): boolean =>
+	name !== ALWAYS_LIGHT_BLOCK &&
+	! attributes.newspackDark?.background &&
+	! attributes.newspackDark?.gradient &&
+	getBackgroundKind( attributes ) === 'palette' &&
+	isDarkSurface( attributes );
 
 /**
  * Whether a pinned block has a palette background it could follow in dark.
@@ -344,6 +362,9 @@ export const getDarkWrapperProps = (
 	const style: Record< string, string > = {};
 	if ( isPinned( name, attributes ) ) {
 		classes.push( 'newspack-keep-light' );
+		if ( isDarkSurfacePin( name, attributes ) ) {
+			classes.push( DARK_SURFACE_CLASS );
+		}
 	}
 	if ( hasDarkRows ) {
 		DARK_KEYS.forEach( key => {

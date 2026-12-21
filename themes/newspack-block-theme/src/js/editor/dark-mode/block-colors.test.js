@@ -253,6 +253,28 @@ describe( 'getDarkWrapperProps', () => {
 		expect( getDarkWrapperProps( 'core/cover', {}, false ).className ).toBe( 'newspack-keep-light' );
 	} );
 
+	describe( 'on a footer', () => {
+		beforeEach( () => {
+			window.newspackBlockThemeDarkMode = { darkSlugs: [ 'contrast' ] };
+		} );
+
+		afterEach( () => {
+			delete window.newspackBlockThemeDarkMode;
+		} );
+
+		it.each( [
+			[ 'a dark palette color', { className: 'is-footer', backgroundColor: 'contrast' }, 'newspack-keep-light newspack-dark-surface' ],
+			[ 'a custom color', { className: 'is-footer', style: { color: { background: '#123456' } } }, 'newspack-keep-light' ],
+			[
+				'a dark color and a gradient',
+				{ className: 'is-footer', backgroundColor: 'contrast', style: { background: { gradient: GRADIENT } } },
+				'newspack-keep-light',
+			],
+		] )( 'with %s', ( _name, attributes, className ) => {
+			expect( getDarkWrapperProps( GROUP, attributes, true ).className ).toBe( className );
+		} );
+	} );
+
 	it( 'writes each dark color as a class and a custom property', () => {
 		expect( getDarkWrapperProps( GROUP, { newspackDark: { text: 'var:preset|color|base', background: '#222' } }, true ) ).toEqual( {
 			className: 'has-newspack-dark-text has-newspack-dark-background',

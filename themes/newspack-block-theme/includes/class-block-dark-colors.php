@@ -32,9 +32,14 @@ final class Block_Dark_Colors {
 	const PINNED_CLASS = 'newspack-keep-light';
 
 	/**
-	 * Marks the theme's footers. A footer on a dark palette color is a dark surface in both schemes.
+	 * Marks the theme's footers. A block with this class on a dark palette color is a dark surface in both schemes.
 	 */
-	const DARK_SURFACE_CLASS = 'is-footer';
+	const FOOTER_CLASS = 'is-footer';
+
+	/**
+	 * Added next to the pinned class when a block is pinned because it is a dark surface.
+	 */
+	const DARK_SURFACE_CLASS = 'newspack-dark-surface';
 
 	/**
 	 * Palette slugs of the classic theme. The stylesheet maps their classes to palette colors.
@@ -133,6 +138,9 @@ final class Block_Dark_Colors {
 				return $block_content;
 			}
 			$processor->add_class( self::PINNED_CLASS );
+			if ( self::is_dark_surface_pin( $name, $attrs, $colors ) ) {
+				$processor->add_class( self::DARK_SURFACE_CLASS );
+			}
 
 			return $processor->get_updated_html();
 		}
@@ -206,7 +214,23 @@ final class Block_Dark_Colors {
 	}
 
 	/**
-	 * Whether a block is a footer whose background is a dark color of the light palette.
+	 * Whether a block is pinned because it is a dark surface, and not for a color with no dark version.
+	 *
+	 * @param string   $name   The block name.
+	 * @param array    $attrs  The block attributes.
+	 * @param string[] $colors The block's dark colors.
+	 * @return bool
+	 */
+	private static function is_dark_surface_pin( string $name, array $attrs, array $colors ): bool {
+		return 'core/cover' !== $name
+			&& ! isset( $colors['background'] )
+			&& ! isset( $colors['gradient'] )
+			&& 'palette' === self::get_light_background( $attrs )
+			&& self::is_dark_surface( $attrs );
+	}
+
+	/**
+	 * Whether a block has the footer class and a background that is a dark color of the light palette.
 	 *
 	 * Such a footer is dark on the light page already, so it keeps that palette on the dark page instead of turning light.
 	 *
@@ -215,7 +239,7 @@ final class Block_Dark_Colors {
 	 */
 	private static function is_dark_surface( array $attrs ): bool {
 		$class_name = is_string( $attrs['className'] ?? null ) ? $attrs['className'] : '';
-		if ( ! in_array( self::DARK_SURFACE_CLASS, preg_split( '/\s+/', $class_name ), true ) ) {
+		if ( ! in_array( self::FOOTER_CLASS, preg_split( '/\s+/', $class_name ), true ) ) {
 			return false;
 		}
 

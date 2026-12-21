@@ -545,8 +545,8 @@ final class Dark_Mode {
 		$dark_logos = ':is(.wp-social-link-codepen, .wp-social-link-fivehundredpx, .wp-social-link-github, .wp-social-link-goodreads, .wp-social-link-medium, .wp-social-link-patreon, .wp-social-link-threads, .wp-social-link-tiktok, .wp-social-link-tumblr, .wp-social-link-x)';
 
 		return [
-			// A footer that stays dark would run into the dark page without an edge.
-			' .' . Block_Dark_Colors::DARK_SURFACE_CLASS . '.' . Block_Dark_Colors::PINNED_CLASS . ':not(.has-border-color, [style*="border"])' => 'border-top: 1px solid color-mix( in oklab, currentColor 14%, transparent );',
+			// A dark surface matches the dark page, so it gets an edge unless it has a border of its own.
+			' .' . Block_Dark_Colors::DARK_SURFACE_CLASS . '.' . Block_Dark_Colors::PINNED_CLASS . ':not(.has-border-color, [style*="border:"], [style*="border-width"], [style*="border-style"], [style*="border-color"], [style*="border-top:"], [style*="border-top-width"], [style*="border-top-style"], [style*="border-top-color"])' => 'border-top: 1px solid color-mix( in oklab, currentColor 14%, transparent );',
 			// Core fixes submenus and the open menu at black on white.
 			$menu . ':not(.has-background) .wp-block-navigation__submenu-container:not(.has-background)' => 'background-color: var(--wp--preset--color--base-2); border-color: var(--wp--preset--color--base-3);',
 			$menu . ':not(.has-text-color) .wp-block-navigation__submenu-container:not(.has-text-color)' => 'color: var(--wp--preset--color--contrast);',

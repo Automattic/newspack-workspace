@@ -206,6 +206,49 @@ class Test_Block_Dark_Colors extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Only a block pinned as a dark surface gets the class that draws its edge.
+	 */
+	public function test_dark_surface_class() {
+		$surface = $this->render(
+			'core/group',
+			[
+				'className'       => 'is-footer',
+				'backgroundColor' => 'contrast',
+			]
+		);
+		$custom  = $this->render(
+			'core/group',
+			[
+				'className' => 'is-footer',
+				'style'     => [ 'color' => [ 'background' => '#123456' ] ],
+			]
+		);
+		$kept    = $this->render(
+			'core/group',
+			[
+				'backgroundColor' => 'contrast',
+				'newspackDark'    => [ 'keepLight' => true ],
+			]
+		);
+
+		$this->assertStringContainsString( 'class="wp-block-group newspack-keep-light newspack-dark-surface"', $surface );
+		$this->assertStringContainsString( 'class="wp-block-group newspack-keep-light"', $custom );
+		$this->assertStringContainsString( 'class="wp-block-group newspack-keep-light"', $kept );
+	}
+
+	/**
+	 * The edge is drawn only on a dark surface, and only when it has no border of its own.
+	 */
+	public function test_dark_surface_edge_rule() {
+		$css = Dark_Mode::get_css( Dark_Palette::LIGHT, Dark_Palette::DARK );
+
+		$this->assertMatchesRegularExpression( '/ \.newspack-dark-surface\.newspack-keep-light:not\([^{]*\) \{ border-top: 1px solid/', $css );
+		$this->assertStringNotContainsString( '.is-footer.newspack-keep-light', $css );
+		$this->assertStringNotContainsString( '[style*="border"]', $css );
+		$this->assertStringNotContainsString( 'radius', $css );
+	}
+
+	/**
 	 * The dark slugs of the theme's palette.
 	 */
 	public function test_dark_slugs() {
