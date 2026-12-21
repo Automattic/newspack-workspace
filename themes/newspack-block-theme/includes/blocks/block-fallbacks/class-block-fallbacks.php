@@ -14,13 +14,22 @@ defined( 'ABSPATH' ) || exit;
  * parts and patterns, when the plugin that provides them isn't active.
  *
  * Without the plugin, the editor shows those blocks as unsupported. A stand-in takes the
- * same name and declares the same attributes and supports (copied from the real block's
- * block.json into blocks/<slug>/block.json), so a template saved without the plugin keeps
- * them, and the real block takes over once the plugin is activated. The stand-in renders
+ * same name and declares the same attributes and supports, copied from the real block's
+ * block.json into blocks/<slug>/block.json, so a template saved without the plugin keeps
+ * them and the real block takes over once the plugin is activated. The stand-in renders
  * the closest core equivalent, or nothing where there is none.
+ *
+ * Two gaps the copies can't close:
+ * - newspack-plugin adds a `show<Field>` attribute to the Author Profile block for each
+ *   custom author field at runtime. The stand-in doesn't declare them, so a template saved
+ *   with the plugin off loses those settings.
+ * - The supports of the Author Profile and Content Loop blocks live in their index.js, not
+ *   their block.json, so the parity test can't compare them. They are copied by hand.
  */
 final class Block_Fallbacks {
 	const SCRIPT_HANDLE = 'newspack-block-theme-block-fallbacks';
+
+	const SITE_LOGO_ATTRIBUTES = [ 'width', 'isLink', 'linkTarget', 'align', 'className', 'style' ];
 
 	/**
 	 * Initializer.
@@ -31,114 +40,110 @@ final class Block_Fallbacks {
 	}
 
 	/**
-	 * The stand-ins, keyed by the slug of their metadata directory under blocks/.
+	 * The stand-ins, keyed by block name. Each one's block.json is blocks/<name without its namespace>/block.json.
 	 *
 	 * Each entry takes:
-	 * - `render`: a block render callback. Without one, the block renders nothing.
-	 * - `skip_inner_blocks`: true when `render` renders the inner blocks it needs itself.
+	 * - `render`: a block render callback; `null` prints the saved markup and inner blocks,
+	 *   as a static block does. Without the key, the block and its inner blocks render nothing.
+	 * - `skip_inner_blocks`: true when `render` doesn't use the inner blocks.
 	 * - `edit`: how the editor shows the block. `none` shows nothing, `preview` shows the
-	 *   server render, `inner` shows the inner blocks, `desktop` shows the inner blocks of
-	 *   a desktop breakpoint only.
+	 *   server render, `placeholder` shows `placeholder` text, `avatar` shows an empty avatar,
+	 *   `inner` shows the inner blocks,
+	 *   `desktop` shows the inner blocks of a desktop breakpoint only.
 	 * - `save`: what the editor saves, which must match the real block's save. `null` saves
 	 *   no markup, `inner` saves the inner blocks, `wrapper` saves them in a div whose class
-	 *   is `className`, where `{attribute}` is replaced by that attribute's value.
-	 * - `placeholder`: text the `preview` view shows when the server render is empty.
+	 *   is `className`, where `{attribute}` is replaced by that attribute's value, and
+	 *   `site-logo` saves the Site Logo block's plain image.
+	 * - `placeholder`: text the editor shows in place of a preview, or of an empty one.
 	 *
-	 * @return array[] Stand-in definitions, keyed by slug.
+	 * @return array[] Stand-in definitions, keyed by block name.
 	 */
-	public static function get_fallbacks() {
-		$fallbacks = [
-			'ad-slot'                         => [],
-			'my-account-button'               => [],
-			'color-scheme-switch'             => [],
-			'homepage-articles'               => [],
-			'overlay-menu-trigger'            => [],
-			'comments-panel-trigger'          => [],
-			'byline'                          => [
+	private static function get_fallbacks() {
+		return [
+			'newspack-ads/ad-slot'                     => [],
+			'newspack/my-account-button'               => [],
+			'newspack/color-scheme-switch'             => [],
+			'newspack-blocks/homepage-articles'        => [],
+			'newspack/overlay-menu'                    => [ 'save' => 'wrapper' ],
+			'newspack/overlay-menu-trigger'            => [],
+			'newspack/overlay-menu-panel'              => [ 'save' => 'wrapper' ],
+			'newspack/comments-panel-trigger'          => [],
+			'newspack/site-logo'                       => [
+				'render' => [ __CLASS__, 'render_site_logo' ],
+				'edit'   => 'preview',
+				'save'   => 'site-logo',
+			],
+			'newspack/byline'                          => [
 				'render'      => [ __CLASS__, 'render_byline' ],
-				'edit'        => 'preview',
+				'edit'        => 'placeholder',
 				'placeholder' => __( 'By Author Name', 'newspack-block-theme' ),
 			],
-			'avatar'                          => [
+			'newspack/avatar'                          => [
 				'render' => [ __CLASS__, 'render_avatar' ],
-				'edit'   => 'preview',
+				'edit'   => 'avatar',
 			],
-			'author-profile'                  => [
-				'render'      => [ __CLASS__, 'render_author_profile' ],
-				'edit'        => 'preview',
-				'save'        => 'inner',
-				'placeholder' => __( 'Author Name', 'newspack-block-theme' ),
+			'newspack/featured-image-caption'          => [
+				'render'      => [ __CLASS__, 'render_featured_image_caption' ],
+				'edit'        => 'placeholder',
+				'placeholder' => __( 'Featured image caption', 'newspack-block-theme' ),
 			],
-			'overlay-search'                  => [
+			'newspack-blocks/author-profile'           => [
+				'render'            => [ __CLASS__, 'render_author_profile' ],
+				'skip_inner_blocks' => true,
+				'edit'              => 'preview',
+				'save'              => 'inner',
+				'placeholder'       => __( 'Author Name', 'newspack-block-theme' ),
+			],
+			'newspack/overlay-search'                  => [
 				'render' => [ __CLASS__, 'render_overlay_search' ],
 				'edit'   => 'preview',
 			],
-			'copyright'                       => [
+			'newspack/copyright'                       => [
 				'render' => [ __CLASS__, 'render_copyright' ],
 				'edit'   => 'preview',
 			],
-			'featured-image-caption'          => [
-				'render'      => [ __CLASS__, 'render_featured_image_caption' ],
-				'edit'        => 'preview',
-				'placeholder' => __( 'Featured image caption', 'newspack-block-theme' ),
+			'newspack/responsive-container'            => [
+				'render'    => null,
+				'edit'      => 'inner',
+				'save'      => 'wrapper',
+				'className' => 'newspack-responsive-container',
 			],
-			'responsive-container'            => [
-				'render'            => [ __CLASS__, 'render_responsive_container' ],
-				'skip_inner_blocks' => true,
-				'edit'              => 'inner',
-				'save'              => 'wrapper',
-				'className'         => 'newspack-responsive-container',
+			'newspack/responsive-container-breakpoint' => [
+				'render'    => [ __CLASS__, 'render_breakpoint' ],
+				'edit'      => 'desktop',
+				'save'      => 'wrapper',
+				'className' => 'newspack-responsive-container-breakpoint--{view}',
 			],
-			'responsive-container-breakpoint' => [
-				'render'            => [ __CLASS__, 'render_breakpoint' ],
-				'skip_inner_blocks' => true,
-				'edit'              => 'desktop',
-				'save'              => 'wrapper',
-				'className'         => 'newspack-responsive-container-breakpoint--{view}',
+			'newspack/comments-panel'                  => [
+				'render' => null,
+				'edit'   => 'inner',
+				'save'   => 'inner',
 			],
-			'overlay-menu'                    => [
-				'render'            => [ __CLASS__, 'render_overlay_menu' ],
-				'skip_inner_blocks' => true,
-				'edit'              => 'inner',
-				'save'              => 'wrapper',
-			],
-			'overlay-menu-panel'              => [
-				'render'            => [ __CLASS__, 'render_inner_blocks' ],
-				'skip_inner_blocks' => true,
-				'edit'              => 'inner',
-				'save'              => 'wrapper',
-			],
-			'comments-panel'                  => [
-				'render'            => [ __CLASS__, 'render_comments_panel' ],
-				'skip_inner_blocks' => true,
-				'edit'              => 'inner',
-				'save'              => 'inner',
-			],
-			'comments-panel-content'          => [
-				'render'            => [ __CLASS__, 'render_inner_blocks' ],
-				'skip_inner_blocks' => true,
-				'edit'              => 'inner',
-				'save'              => 'inner',
+			'newspack/comments-panel-content'          => [
+				'render' => null,
+				'edit'   => 'inner',
+				'save'   => 'inner',
 			],
 		];
-
-		/**
-		 * Filters the stand-in blocks registered when their plugin isn't active.
-		 *
-		 * @param array[] $fallbacks Stand-in definitions, keyed by the slug of their metadata directory.
-		 */
-		return \apply_filters( 'newspack_block_theme_block_fallbacks', $fallbacks );
 	}
 
 	/**
 	 * The path of a stand-in's block.json.
 	 *
-	 * @param string $slug    Stand-in slug.
-	 * @param array  $fallback Stand-in definition; `metadata` overrides the path.
+	 * @param string $name Block name.
 	 * @return string Path to the block.json file.
 	 */
-	public static function get_metadata_file( $slug, $fallback = [] ) {
-		return $fallback['metadata'] ?? __DIR__ . '/blocks/' . $slug . '/block.json';
+	public static function get_metadata_file( $name ) {
+		return __DIR__ . '/blocks/' . substr( $name, strpos( $name, '/' ) + 1 ) . '/block.json';
+	}
+
+	/**
+	 * Names of all the stand-ins.
+	 *
+	 * @return string[]
+	 */
+	public static function get_names() {
+		return array_keys( self::get_fallbacks() );
 	}
 
 	/**
@@ -150,24 +155,24 @@ final class Block_Fallbacks {
 		$registry = \WP_Block_Type_Registry::get_instance();
 		$editor   = [];
 
-		foreach ( self::get_fallbacks() as $slug => $fallback ) {
-			$file     = self::get_metadata_file( $slug, $fallback );
-			$metadata = is_readable( $file ) ? \wp_json_file_decode( $file, [ 'associative' => true ] ) : null;
-			if ( empty( $metadata['name'] ) || $registry->is_registered( $metadata['name'] ) ) {
+		foreach ( self::get_fallbacks() as $name => $fallback ) {
+			if ( $registry->is_registered( $name ) ) {
 				continue;
 			}
 
-			$block_type = \register_block_type_from_metadata(
-				$file,
-				[
-					'render_callback'       => $fallback['render'] ?? '__return_empty_string',
-					'skip_inner_blocks'     => ! empty( $fallback['skip_inner_blocks'] ),
-					'editor_script_handles' => [ self::SCRIPT_HANDLE ],
-				]
-			);
+			$args = [
+				'editor_script_handles' => [ self::SCRIPT_HANDLE ],
+				'skip_inner_blocks'     => ! empty( $fallback['skip_inner_blocks'] ),
+			];
+			if ( ! array_key_exists( 'render', $fallback ) ) {
+				$args['render_callback']   = '__return_empty_string';
+				$args['skip_inner_blocks'] = true;
+			} elseif ( null !== $fallback['render'] ) {
+				$args['render_callback'] = $fallback['render'];
+			}
 
-			if ( $block_type ) {
-				$editor[ $metadata['name'] ] = [
+			if ( \register_block_type_from_metadata( self::get_metadata_file( $name ), $args ) ) {
+				$editor[ $name ] = [
 					'edit'        => $fallback['edit'] ?? 'none',
 					'save'        => $fallback['save'] ?? 'null',
 					'className'   => $fallback['className'] ?? '',
@@ -190,10 +195,10 @@ final class Block_Fallbacks {
 	 */
 	private static function register_script( $editor ) {
 		$asset_file = \get_theme_file_path( 'dist/block-fallbacks-editor.asset.php' );
-		$asset      = is_readable( $asset_file ) ? require $asset_file : [
-			'dependencies' => [ 'wp-blocks', 'wp-block-editor', 'wp-element', 'wp-server-side-render' ],
-			'version'      => NEWSPACK_BLOCK_THEME_VERSION,
-		];
+		if ( ! is_readable( $asset_file ) ) {
+			return;
+		}
+		$asset = require $asset_file;
 
 		\wp_register_script(
 			self::SCRIPT_HANDLE,
@@ -220,7 +225,8 @@ final class Block_Fallbacks {
 	}
 
 	/**
-	 * Render a core block in the context of a stand-in.
+	 * Render a core block in the context of a stand-in, through render_block() so its
+	 * filters, element styles and layout run as they would for the block itself.
 	 *
 	 * @param string    $name  Core block name.
 	 * @param array     $attrs Block attributes.
@@ -228,67 +234,99 @@ final class Block_Fallbacks {
 	 * @return string Rendered block.
 	 */
 	private static function render_core_block( $name, $attrs, $block ) {
-		$parsed = [
-			'blockName'    => $name,
-			'attrs'        => $attrs,
-			'innerBlocks'  => [],
-			'innerHTML'    => '',
-			'innerContent' => [],
-		];
-		return ( new \WP_Block( $parsed, (array) $block->context ) )->render();
-	}
+		$context = (array) $block->context;
+		$filter  = function ( $block_context, $parsed_block ) use ( $name, $context ) {
+			return $name === $parsed_block['blockName'] ? array_merge( $block_context, $context ) : $block_context;
+		};
 
-	/**
-	 * Render the inner blocks of a block.
-	 *
-	 * @param \WP_Block $block Block instance.
-	 * @return string Rendered inner blocks.
-	 */
-	private static function render_children( $block ) {
-		$output = '';
-		foreach ( $block->inner_blocks as $inner_block ) {
-			$output .= $inner_block->render();
-		}
+		\add_filter( 'render_block_context', $filter, 10, 2 );
+		$output = \render_block(
+			[
+				'blockName'    => $name,
+				'attrs'        => $attrs,
+				'innerBlocks'  => [],
+				'innerHTML'    => '',
+				'innerContent' => [],
+			]
+		);
+		\remove_filter( 'render_block_context', $filter, 10 );
+
 		return $output;
 	}
 
 	/**
-	 * Render the inner blocks of the first inner block with a given name.
+	 * The attributes of a stand-in that style its wrapper, to pass on to a core block.
 	 *
-	 * @param \WP_Block $block Block instance.
-	 * @param string    $name  Name of the inner block whose inner blocks render.
-	 * @param array     $attrs Attributes that inner block must have.
-	 * @return string Rendered blocks.
+	 * @param array $attributes Block attributes.
+	 * @return array Style attributes.
 	 */
-	private static function render_child_contents( $block, $name, $attrs = [] ) {
-		foreach ( $block->inner_blocks as $inner_block ) {
-			if ( $name !== $inner_block->name ) {
-				continue;
-			}
-			foreach ( $attrs as $key => $value ) {
-				if ( ( $inner_block->attributes[ $key ] ?? null ) !== $value ) {
-					continue 2;
-				}
-			}
-			return self::render_children( $inner_block );
-		}
-		return '';
+	private static function get_style_attributes( $attributes ) {
+		return array_intersect_key(
+			$attributes,
+			array_flip( [ 'align', 'className', 'style', 'fontSize', 'fontFamily', 'textColor', 'backgroundColor', 'borderColor', 'gradient' ] )
+		);
 	}
 
 	/**
-	 * Render callback: the block's inner blocks, without a wrapper.
+	 * Render callback for the site logo: core's site logo, or the site title when there is
+	 * no logo, as newspack-plugin's block prints it.
 	 *
 	 * @param array     $attributes Block attributes.
 	 * @param string    $content    Block content.
 	 * @param \WP_Block $block      Block instance.
 	 * @return string Rendered block.
 	 */
-	public static function render_inner_blocks( $attributes, $content, $block ) {
-		return self::render_children( $block );
+	public static function render_site_logo( $attributes, $content, $block ) {
+		if ( \has_custom_logo() ) {
+			return self::render_core_block( 'core/site-logo', array_intersect_key( $attributes, array_flip( self::SITE_LOGO_ATTRIBUTES ) ), $block );
+		}
+
+		$name = \wp_specialchars_decode( \get_bloginfo( 'name' ), ENT_QUOTES );
+		if ( '' === trim( $name ) ) {
+			return '';
+		}
+
+		\wp_enqueue_style( 'wp-block-site-title' );
+
+		$title = \esc_html( $name );
+		if ( $attributes['isLink'] ?? true ) {
+			$link = '';
+			if ( '_blank' === ( $attributes['linkTarget'] ?? '' ) ) {
+				/* translators: %s: Site name. */
+				$link = sprintf( ' target="_blank" aria-label="%s"', \esc_attr( sprintf( __( '%s (opens in a new tab)', 'newspack-block-theme' ), $name ) ) );
+			}
+			if ( \is_front_page() && ! \is_paged() ) {
+				$link .= ' aria-current="page"';
+			}
+			/** This filter is documented in newspack-plugin's src/blocks/copyright/class-copyright-block.php */
+			$home_url = \apply_filters( 'newspack_site_title_url', \home_url( '/' ) );
+			$title    = sprintf( '<a href="%1$s" rel="home"%2$s>%3$s</a>', \esc_url( $home_url ), $link, $title );
+		}
+
+		$font  = self::get_heading_font();
+		$extra = '' === $font ? [] : [ 'style' => \safecss_filter_attr( 'font-family:' . $font ) ];
+
+		return sprintf( '<div %1$s><p class="wp-block-site-title">%2$s</p></div>', \get_block_wrapper_attributes( $extra ), $title );
 	}
 
 	/**
-	 * Render callback for the byline: the post author, as core's post author name shows it.
+	 * The font family of the theme's headings, from its global styles.
+	 *
+	 * @return string A CSS value. Empty when the theme sets none.
+	 */
+	private static function get_heading_font() {
+		$font = \wp_get_global_styles( [ 'elements', 'heading', 'typography', 'fontFamily' ] );
+		if ( ! is_string( $font ) || '' === $font ) {
+			return '';
+		}
+		if ( preg_match( '/^var:preset\|font-family\|([a-z0-9-]+)$/i', $font, $matches ) ) {
+			return 'var(--wp--preset--font-family--' . $matches[1] . ')';
+		}
+		return $font;
+	}
+
+	/**
+	 * Render callback for the byline: core's post author.
 	 *
 	 * @param array     $attributes Block attributes.
 	 * @param string    $content    Block content.
@@ -296,30 +334,19 @@ final class Block_Fallbacks {
 	 * @return string Rendered block.
 	 */
 	public static function render_byline( $attributes, $content, $block ) {
-		$author_id = (int) \get_post_field( 'post_author', self::get_post_id( $block ) );
-		$author    = $author_id ? \get_userdata( $author_id ) : false;
-		if ( ! $author ) {
-			return '';
-		}
-
-		$name = \esc_html( $author->display_name );
-		if ( $attributes['linkToAuthorArchive'] ?? true ) {
-			$name = sprintf( '<a class="url fn n" href="%1$s">%2$s</a>', \esc_url( \get_author_posts_url( $author_id ) ), $name );
-		} else {
-			$name = sprintf( '<span class="fn n">%s</span>', $name );
-		}
-
 		$prefix = $attributes['prefix'] ?? 'By';
 		if ( 'By' === $prefix ) {
 			$prefix = __( 'By', 'newspack-block-theme' );
 		}
 
-		return sprintf(
-			'<div %1$s><span class="byline">%2$s<span class="author vcard">%3$s</span></span></div>',
-			\get_block_wrapper_attributes(),
-			'' !== $prefix ? \esc_html( $prefix ) . ' ' : '',
-			$name
-		);
+		$attrs = self::get_style_attributes( $attributes );
+
+		$attrs['showAvatar'] = false;
+		$attrs['showBio']    = false;
+		$attrs['byline']     = $prefix;
+		$attrs['isLink']     = $attributes['linkToAuthorArchive'] ?? true;
+
+		return self::render_core_block( 'core/post-author', $attrs, $block );
 	}
 
 	/**
@@ -331,7 +358,7 @@ final class Block_Fallbacks {
 	 * @return string Rendered block.
 	 */
 	public static function render_avatar( $attributes, $content, $block ) {
-		$attrs = array_intersect_key( $attributes, array_flip( [ 'align', 'className', 'style' ] ) );
+		$attrs = self::get_style_attributes( $attributes );
 
 		$attrs['size']   = (int) ( $attributes['size'] ?? 48 );
 		$attrs['isLink'] = ! empty( $attributes['linkToAuthorArchive'] );
@@ -341,7 +368,7 @@ final class Block_Fallbacks {
 
 	/**
 	 * Render callback for the author profile: the author's avatar, name and biography, for
-	 * the post in context or the author archive being viewed.
+	 * the author archive being viewed or the post in context.
 	 *
 	 * @param array     $attributes Block attributes.
 	 * @param string    $content    Block content.
@@ -349,21 +376,17 @@ final class Block_Fallbacks {
 	 * @return string Rendered block.
 	 */
 	public static function render_author_profile( $attributes, $content, $block ) {
-		$author_id = 0;
-		if ( ! empty( $attributes['isContextual'] ) ) {
-			$post_id = (int) ( $block->context['postId'] ?? 0 );
-			if ( $post_id ) {
-				$author_id = (int) \get_post_field( 'post_author', $post_id );
-			} elseif ( \is_author() ) {
-				$author_id = (int) \get_queried_object_id();
-			} elseif ( \is_singular() ) {
-				$author_id = (int) \get_post_field( 'post_author', \get_queried_object_id() );
-			}
+		$author = false;
+		if ( empty( $attributes['isContextual'] ) ) {
+			$author = \get_userdata( (int) ( $attributes['authorId'] ?? 0 ) );
+		} elseif ( \is_author() ) {
+			$queried = \get_queried_object();
+			$author  = $queried instanceof \WP_User ? $queried : false;
 		} else {
-			$author_id = (int) ( $attributes['authorId'] ?? 0 );
+			$post_id = self::get_post_id( $block );
+			$author  = $post_id ? \get_userdata( (int) \get_post_field( 'post_author', $post_id ) ) : false;
 		}
 
-		$author = $author_id ? \get_userdata( $author_id ) : false;
 		if ( ! $author ) {
 			return '';
 		}
@@ -371,7 +394,7 @@ final class Block_Fallbacks {
 		$output = '';
 
 		if ( $attributes['showAvatar'] ?? true ) {
-			$avatar = \get_avatar( $author_id, (int) ( $attributes['avatarSize'] ?? 128 ) );
+			$avatar = \get_avatar( $author->ID, (int) ( $attributes['avatarSize'] ?? 128 ) );
 			if ( $avatar ) {
 				$output .= '<div class="wp-block-avatar">' . $avatar . '</div>';
 			}
@@ -379,11 +402,11 @@ final class Block_Fallbacks {
 
 		$output .= sprintf(
 			'<div class="wp-block-post-author-name"><a href="%1$s" class="wp-block-post-author-name__link">%2$s</a></div>',
-			\esc_url( \get_author_posts_url( $author_id ) ),
+			\esc_url( \get_author_posts_url( $author->ID ) ),
 			\esc_html( $author->display_name )
 		);
 
-		$bio = \get_the_author_meta( 'description', $author_id );
+		$bio = \get_the_author_meta( 'description', $author->ID );
 		if ( ( $attributes['showBio'] ?? true ) && $bio ) {
 			$output .= '<div class="wp-block-post-author-biography">' . \wp_kses_post( \wpautop( $bio ) ) . '</div>';
 		}
@@ -421,6 +444,7 @@ final class Block_Fallbacks {
 
 	/**
 	 * Render callback for the copyright line: the current year, and the site title if set.
+	 * Core has no block for a year that stays current.
 	 *
 	 * @param array $attributes Block attributes.
 	 * @return string Rendered block.
@@ -454,7 +478,7 @@ final class Block_Fallbacks {
 	}
 
 	/**
-	 * Render callback for the featured image caption.
+	 * Render callback for the featured image caption. Core has no block for it.
 	 *
 	 * @param array     $attributes Block attributes.
 	 * @param string    $content    Block content.
@@ -473,56 +497,14 @@ final class Block_Fallbacks {
 	}
 
 	/**
-	 * Render callback for the responsive container: the desktop blocks only.
+	 * Render callback for a responsive container breakpoint: its saved markup on desktop only.
 	 *
-	 * @param array     $attributes Block attributes.
-	 * @param string    $content    Block content.
-	 * @param \WP_Block $block      Block instance.
+	 * @param array  $attributes Block attributes.
+	 * @param string $content    Block content.
 	 * @return string Rendered block.
 	 */
-	public static function render_responsive_container( $attributes, $content, $block ) {
-		$wrapper_attributes = \get_block_wrapper_attributes( [ 'class' => 'newspack-responsive-container' ] );
-		$inner              = self::render_child_contents( $block, 'newspack/responsive-container-breakpoint', [ 'view' => 'desktop' ] );
-
-		return sprintf( '<div %1$s>%2$s</div>', $wrapper_attributes, $inner );
-	}
-
-	/**
-	 * Render callback for a responsive container breakpoint: its blocks, on desktop only.
-	 *
-	 * @param array     $attributes Block attributes.
-	 * @param string    $content    Block content.
-	 * @param \WP_Block $block      Block instance.
-	 * @return string Rendered block.
-	 */
-	public static function render_breakpoint( $attributes, $content, $block ) {
-		return 'mobile' === ( $attributes['view'] ?? 'desktop' ) ? '' : self::render_children( $block );
-	}
-
-	/**
-	 * Render callback for the overlay menu: the panel's blocks, shown in place.
-	 *
-	 * @param array     $attributes Block attributes.
-	 * @param string    $content    Block content.
-	 * @param \WP_Block $block      Block instance.
-	 * @return string Rendered block.
-	 */
-	public static function render_overlay_menu( $attributes, $content, $block ) {
-		$inner = self::render_child_contents( $block, 'newspack/overlay-menu-panel' );
-
-		return '' === $inner ? '' : sprintf( '<div %1$s>%2$s</div>', \get_block_wrapper_attributes(), $inner );
-	}
-
-	/**
-	 * Render callback for the comments panel: the comments, shown in place.
-	 *
-	 * @param array     $attributes Block attributes.
-	 * @param string    $content    Block content.
-	 * @param \WP_Block $block      Block instance.
-	 * @return string Rendered block.
-	 */
-	public static function render_comments_panel( $attributes, $content, $block ) {
-		return self::render_child_contents( $block, 'newspack/comments-panel-content' );
+	public static function render_breakpoint( $attributes, $content ) {
+		return 'mobile' === ( $attributes['view'] ?? 'desktop' ) ? '' : $content;
 	}
 }
 Block_Fallbacks::init();

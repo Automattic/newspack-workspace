@@ -18,7 +18,7 @@
 
 		<!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|30"}},"layout":{"type":"flex","flexWrap":"nowrap"}} -->
 		<div class="wp-block-group">
-			<!-- wp:<?php echo esc_attr( \Newspack_Block_Theme\Site_Logo::block_name() ); ?> {"width":256} /-->
+			<!-- wp:newspack/site-logo {"width":256} /-->
 		</div>
 		<!-- /wp:group -->
 

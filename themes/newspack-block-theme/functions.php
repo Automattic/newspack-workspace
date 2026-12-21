@@ -36,7 +36,6 @@ require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/class-dark-mode.php';
 require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/class-dark-mode-admin-bar.php';
 require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/blocks/index.php';
 require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/class-patterns.php';
-require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/class-site-logo.php';
 require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/class-jetpack.php';
 require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/class-woocommerce.php';
 require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/class-newspack-newsletters.php';

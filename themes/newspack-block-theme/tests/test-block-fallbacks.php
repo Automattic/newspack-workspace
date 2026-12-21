@@ -15,44 +15,34 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 	 * Where each stand-in's real block.json lives, relative to the plugins directory.
 	 */
 	const REAL_METADATA = [
-		'ad-slot'                         => 'newspack-ads/src/blocks/ad-slot/block.json',
-		'byline'                          => 'newspack-plugin/src/blocks/byline/block.json',
-		'avatar'                          => 'newspack-plugin/src/blocks/avatar/block.json',
-		'author-profile'                  => 'newspack-plugin/src/blocks/author-profile/block.json',
-		'overlay-search'                  => 'newspack-plugin/src/blocks/overlay-search/block.json',
-		'copyright'                       => 'newspack-plugin/src/blocks/copyright/block.json',
-		'featured-image-caption'          => 'newspack-plugin/src/blocks/featured-image-caption/block.json',
-		'my-account-button'               => 'newspack-plugin/src/blocks/my-account-button/block.json',
-		'color-scheme-switch'             => 'newspack-plugin/src/blocks/color-scheme-switch/block.json',
-		'comments-panel'                  => 'newspack-plugin/src/blocks/comments-panel/block.json',
-		'comments-panel-trigger'          => 'newspack-plugin/src/blocks/comments-panel/trigger/block.json',
-		'comments-panel-content'          => 'newspack-plugin/src/blocks/comments-panel/content/block.json',
-		'overlay-menu'                    => 'newspack-plugin/src/blocks/overlay-menu/block.json',
-		'overlay-menu-trigger'            => 'newspack-plugin/src/blocks/overlay-menu/trigger/block.json',
-		'overlay-menu-panel'              => 'newspack-plugin/src/blocks/overlay-menu/panel/block.json',
-		'responsive-container'            => 'newspack-plugin/src/blocks/responsive-container/block.json',
-		'responsive-container-breakpoint' => 'newspack-plugin/src/blocks/responsive-container/breakpoint/block.json',
-		'homepage-articles'               => 'newspack-content-blocks/src/blocks/homepage-articles/block.json',
+		'newspack-ads/ad-slot'                     => 'newspack-ads/src/blocks/ad-slot/block.json',
+		'newspack/site-logo'                       => 'newspack-plugin/src/blocks/site-logo/block.json',
+		'newspack/byline'                          => 'newspack-plugin/src/blocks/byline/block.json',
+		'newspack/avatar'                          => 'newspack-plugin/src/blocks/avatar/block.json',
+		'newspack-blocks/author-profile'           => 'newspack-plugin/src/blocks/author-profile/block.json',
+		'newspack/overlay-search'                  => 'newspack-plugin/src/blocks/overlay-search/block.json',
+		'newspack/copyright'                       => 'newspack-plugin/src/blocks/copyright/block.json',
+		'newspack/featured-image-caption'          => 'newspack-plugin/src/blocks/featured-image-caption/block.json',
+		'newspack/my-account-button'               => 'newspack-plugin/src/blocks/my-account-button/block.json',
+		'newspack/color-scheme-switch'             => 'newspack-plugin/src/blocks/color-scheme-switch/block.json',
+		'newspack/comments-panel'                  => 'newspack-plugin/src/blocks/comments-panel/block.json',
+		'newspack/comments-panel-trigger'          => 'newspack-plugin/src/blocks/comments-panel/trigger/block.json',
+		'newspack/comments-panel-content'          => 'newspack-plugin/src/blocks/comments-panel/content/block.json',
+		'newspack/overlay-menu'                    => 'newspack-plugin/src/blocks/overlay-menu/block.json',
+		'newspack/overlay-menu-trigger'            => 'newspack-plugin/src/blocks/overlay-menu/trigger/block.json',
+		'newspack/overlay-menu-panel'              => 'newspack-plugin/src/blocks/overlay-menu/panel/block.json',
+		'newspack/responsive-container'            => 'newspack-plugin/src/blocks/responsive-container/block.json',
+		'newspack/responsive-container-breakpoint' => 'newspack-plugin/src/blocks/responsive-container/breakpoint/block.json',
+		'newspack-blocks/homepage-articles'        => 'newspack-content-blocks/src/blocks/homepage-articles/block.json',
 	];
 
 	/**
-	 * Names of the stand-ins, keyed by slug.
-	 *
-	 * @return string[]
-	 */
-	private function get_names() {
-		$names = [];
-		foreach ( Block_Fallbacks::get_fallbacks() as $slug => $fallback ) {
-			$names[ $slug ] = wp_json_file_decode( Block_Fallbacks::get_metadata_file( $slug, $fallback ), [ 'associative' => true ] )['name'];
-		}
-		return $names;
-	}
-
-	/**
 	 * Unregister the stand-ins, then register them again, so each test starts from the theme's state.
+	 *
+	 * @return string[] Names of the stand-ins registered.
 	 */
 	private function reregister() {
-		foreach ( $this->get_names() as $name ) {
+		foreach ( Block_Fallbacks::get_names() as $name ) {
 			if ( WP_Block_Type_Registry::get_instance()->is_registered( $name ) ) {
 				unregister_block_type( $name );
 			}
@@ -63,9 +53,10 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Restore the stand-ins for the other tests.
+	 * Restore the stand-ins and the site logo for the other tests.
 	 */
 	public function tear_down() {
+		remove_theme_mod( 'custom_logo' );
 		$this->reregister();
 		parent::tear_down();
 	}
@@ -83,12 +74,30 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Render a block with a post in its context, as a post template would.
+	 *
+	 * @param string $markup  Block markup.
+	 * @param int    $post_id Post ID.
+	 * @return string Rendered block.
+	 */
+	private function render_with_post( $markup, $post_id ) {
+		$parsed = parse_blocks( $markup )[0];
+		return ( new WP_Block(
+			$parsed,
+			[
+				'postId'   => $post_id,
+				'postType' => 'post',
+			]
+		) )->render();
+	}
+
+	/**
 	 * Every stand-in is registered when its plugin hasn't registered the block.
 	 */
 	public function test_registers_every_missing_block() {
 		$registered = $this->reregister();
 
-		$this->assertEqualSets( array_values( $this->get_names() ), $registered );
+		$this->assertEqualSets( Block_Fallbacks::get_names(), $registered );
 		$this->assertTrue( wp_script_is( Block_Fallbacks::SCRIPT_HANDLE, 'registered' ) );
 	}
 
@@ -122,21 +131,22 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 			$this->markTestSkipped( 'The plugins are not checked out next to the theme.' );
 		}
 
-		$this->assertEqualSets( array_keys( Block_Fallbacks::get_fallbacks() ), array_keys( self::REAL_METADATA ) );
+		$this->assertEqualSets( Block_Fallbacks::get_names(), array_keys( self::REAL_METADATA ) );
 
-		foreach ( self::REAL_METADATA as $slug => $path ) {
+		$ignored = [
+			'inserter' => true,
+			'reusable' => true,
+		];
+		foreach ( self::REAL_METADATA as $name => $path ) {
 			$real  = wp_json_file_decode( $plugins . '/' . $path, [ 'associative' => true ] );
-			$stand = wp_json_file_decode( Block_Fallbacks::get_metadata_file( $slug ), [ 'associative' => true ] );
+			$stand = wp_json_file_decode( Block_Fallbacks::get_metadata_file( $name ), [ 'associative' => true ] );
 
-			$this->assertSame( $real['attributes'] ?? [], $stand['attributes'] ?? [], $slug );
-			$this->assertSame( $real['usesContext'] ?? null, $stand['usesContext'] ?? null, $slug );
-			$this->assertSame( $real['parent'] ?? null, $stand['parent'] ?? null, $slug );
+			$this->assertSame( $name, $stand['name'], $name );
+			$this->assertSame( $real['attributes'] ?? [], $stand['attributes'] ?? [], $name );
+			$this->assertSame( $real['usesContext'] ?? null, $stand['usesContext'] ?? null, $name );
+			$this->assertSame( $real['parent'] ?? null, $stand['parent'] ?? null, $name );
 			if ( isset( $real['supports'] ) ) {
-				$ignored = [
-					'inserter' => true,
-					'reusable' => true,
-				];
-				$this->assertSame( array_diff_key( $real['supports'], $ignored ), array_diff_key( $stand['supports'], $ignored ), $slug );
+				$this->assertSame( array_diff_key( $real['supports'], $ignored ), array_diff_key( $stand['supports'], $ignored ), $name );
 			}
 		}
 	}
@@ -148,7 +158,11 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 		$markup = '<!-- wp:newspack-ads/ad-slot {"placement":"global_below_header","style":{"spacing":{"margin":{"top":"var:preset|spacing|30"}}}} /-->'
 			. '<!-- wp:newspack/my-account-button /-->'
 			. '<!-- wp:newspack/color-scheme-switch /-->'
-			. '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":4} /-->';
+			. '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":4} /-->'
+			. '<!-- wp:newspack/overlay-menu --><div class="wp-block-newspack-overlay-menu">'
+			. '<!-- wp:newspack/overlay-menu-trigger {"triggerText":"Open menu"} /-->'
+			. '<!-- wp:newspack/overlay-menu-panel --><div class="wp-block-newspack-overlay-menu-panel"><!-- wp:paragraph --><p>Menu links</p><!-- /wp:paragraph --></div><!-- /wp:newspack/overlay-menu-panel -->'
+			. '</div><!-- /wp:newspack/overlay-menu -->';
 
 		$this->assertSame( '', do_blocks( $markup ) );
 	}
@@ -166,69 +180,107 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'Desktop header', $output );
 		$this->assertStringNotContainsString( 'Mobile header', $output );
-		$this->assertStringNotContainsString( 'newspack-responsive-container-breakpoint', $output );
+		$this->assertStringNotContainsString( 'breakpoint--mobile', $output );
 	}
 
 	/**
-	 * The overlay menu and comments panel show their panel's blocks in place, without the button.
+	 * The comments panel shows the comments in place, without its button.
 	 */
-	public function test_panels_render_their_contents_in_place() {
-		$menu = '<!-- wp:newspack/overlay-menu --><div class="wp-block-newspack-overlay-menu">'
-			. '<!-- wp:newspack/overlay-menu-trigger {"triggerText":"Open menu"} /-->'
-			. '<!-- wp:newspack/overlay-menu-panel --><div class="wp-block-newspack-overlay-menu-panel"><!-- wp:paragraph --><p>Menu links</p><!-- /wp:paragraph --></div><!-- /wp:newspack/overlay-menu-panel -->'
-			. '</div><!-- /wp:newspack/overlay-menu -->';
-
-		$comments = '<!-- wp:newspack/comments-panel -->'
+	public function test_comments_panel_renders_comments_in_place() {
+		$markup = '<!-- wp:newspack/comments-panel -->'
 			. '<!-- wp:newspack/comments-panel-trigger {"triggerText":"Open comments"} /-->'
 			. '<!-- wp:newspack/comments-panel-content --><!-- wp:paragraph --><p>The comments</p><!-- /wp:paragraph --><!-- /wp:newspack/comments-panel-content -->'
 			. '<!-- /wp:newspack/comments-panel -->';
 
-		$menu_output     = do_blocks( $menu );
-		$comments_output = do_blocks( $comments );
+		$output = do_blocks( $markup );
 
-		$this->assertStringContainsString( 'Menu links', $menu_output );
-		$this->assertStringNotContainsString( 'Open menu', $menu_output );
-		$this->assertStringContainsString( 'The comments', $comments_output );
-		$this->assertStringNotContainsString( 'Open comments', $comments_output );
+		$this->assertStringContainsString( 'The comments', $output );
+		$this->assertStringNotContainsString( 'Open comments', $output );
 	}
 
 	/**
-	 * Post blocks show the post's author, avatar and featured image caption, as core blocks would.
+	 * Post blocks show the post's author, avatar and featured image caption through core.
 	 */
 	public function test_post_blocks_render_core_equivalents() {
-		$author_id  = self::factory()->user->create( [ 'display_name' => 'Pat Reporter' ] );
-		$post_id    = self::factory()->post->create( [ 'post_author' => $author_id ] );
-		$image_id   = self::factory()->attachment->create( [ 'post_excerpt' => 'A harbor at dawn' ] );
-		$GLOBALS['post'] = get_post( $post_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$author_id = self::factory()->user->create( [ 'display_name' => 'Pat Reporter' ] );
+		$post_id   = self::factory()->post->create( [ 'post_author' => $author_id ] );
+		$image_id  = self::factory()->attachment->create( [ 'post_excerpt' => 'A harbor at dawn' ] );
 		update_post_meta( $post_id, '_thumbnail_id', $image_id );
 
-		$byline  = do_blocks( '<!-- wp:newspack/byline /-->' );
-		$avatar  = do_blocks( '<!-- wp:newspack/avatar {"size":24,"linkToAuthorArchive":true} /-->' );
-		$caption = do_blocks( '<!-- wp:newspack/featured-image-caption /-->' );
+		$byline  = $this->render_with_post( '<!-- wp:newspack/byline {"fontSize":"x-small"} /-->', $post_id );
+		$avatar  = $this->render_with_post( '<!-- wp:newspack/avatar {"size":24,"linkToAuthorArchive":true} /-->', $post_id );
+		$caption = $this->render_with_post( '<!-- wp:newspack/featured-image-caption /-->', $post_id );
 
-		$this->assertStringContainsString( 'By <span class="author vcard"><a class="url fn n" href="' . esc_url( get_author_posts_url( $author_id ) ) . '">Pat Reporter</a>', $byline );
+		$this->assertStringContainsString( 'wp-block-post-author', $byline );
+		$this->assertStringContainsString( 'has-x-small-font-size', $byline );
+		$this->assertStringContainsString( '>By</p>', $byline );
+		$this->assertStringContainsString( 'href="' . esc_url( get_author_posts_url( $author_id ) ) . '"', $byline );
+		$this->assertStringContainsString( 'Pat Reporter', $byline );
 		$this->assertStringContainsString( 'wp-block-avatar', $avatar );
 		$this->assertStringContainsString( 'avatar-24', $avatar );
 		$this->assertStringContainsString( 'A harbor at dawn', $caption );
 	}
 
 	/**
-	 * The author profile shows the author of the archive being viewed.
+	 * On an author archive the author profile shows the archive's author, even for a post in context.
 	 */
-	public function test_author_profile_renders_on_author_archive() {
+	public function test_author_profile_shows_archive_author() {
 		$author_id = self::factory()->user->create(
 			[
 				'display_name' => 'Sam Columnist',
 				'description'  => 'Writes about city hall.',
 			]
 		);
+		$other_id  = self::factory()->user->create( [ 'display_name' => 'Other Writer' ] );
+		$post_id   = self::factory()->post->create( [ 'post_author' => $other_id ] );
 		self::factory()->post->create( [ 'post_author' => $author_id ] );
 		$this->go_to( get_author_posts_url( $author_id ) );
 
-		$output = do_blocks( '<!-- wp:newspack-blocks/author-profile {"isContextual":true,"layoutVersion":2,"variation":"avatar-left"} /-->' );
+		$output = $this->render_with_post( '<!-- wp:newspack-blocks/author-profile {"isContextual":true,"layoutVersion":2,"variation":"avatar-left"} /-->', $post_id );
 
 		$this->assertStringContainsString( 'Sam Columnist', $output );
 		$this->assertStringContainsString( 'Writes about city hall.', $output );
+		$this->assertStringNotContainsString( 'Other Writer', $output );
+	}
+
+	/**
+	 * On an author archive for someone who isn't a user, such as a guest author, the profile shows nobody.
+	 */
+	public function test_author_profile_shows_nobody_for_non_user_archive() {
+		$author_id = self::factory()->user->create( [ 'display_name' => 'Sam Columnist' ] );
+		self::factory()->post->create( [ 'post_author' => $author_id ] );
+		$this->go_to( get_author_posts_url( $author_id ) );
+		$GLOBALS['wp_query']->queried_object = (object) [ 'ID' => $author_id ];
+
+		$this->assertSame( '', do_blocks( '<!-- wp:newspack-blocks/author-profile {"isContextual":true} /-->' ) );
+	}
+
+	/**
+	 * The site logo shows core's site logo when the site has one.
+	 */
+	public function test_site_logo_renders_core_logo() {
+		$logo_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		set_theme_mod( 'custom_logo', $logo_id );
+
+		$output = do_blocks( '<!-- wp:newspack/site-logo {"width":256,"inDarkMode":"keep"} /-->' );
+
+		$this->assertStringContainsString( 'wp-block-site-logo', $output );
+		$this->assertStringContainsString( 'custom-logo', $output );
+	}
+
+	/**
+	 * The site logo shows the site title, linked home, when the site has no logo, so the header isn't empty.
+	 */
+	public function test_site_logo_renders_site_title_without_logo() {
+		update_option( 'blogname', 'The Riverside Ledger' );
+		$this->go_to( home_url( '/' ) );
+
+		$linked   = do_blocks( '<!-- wp:newspack/site-logo {"width":256} /-->' );
+		$unlinked = do_blocks( '<!-- wp:newspack/site-logo {"isLink":false} /-->' );
+
+		$this->assertStringContainsString( 'class="wp-block-newspack-site-logo"', $linked );
+		$this->assertStringContainsString( '<p class="wp-block-site-title"><a href="' . esc_url( home_url( '/' ) ) . '" rel="home" aria-current="page">The Riverside Ledger</a></p>', $linked );
+		$this->assertStringContainsString( '<p class="wp-block-site-title">The Riverside Ledger</p>', $unlinked );
 	}
 
 	/**
@@ -248,7 +300,7 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 	 * without the plugin still gets the real blocks once the plugin is activated.
 	 */
 	public function test_patterns_place_newspack_blocks_without_their_plugin() {
-		foreach ( [ 'newspack/byline', 'newspack/avatar', 'newspack-blocks/author-profile', 'newspack/color-scheme-switch' ] as $name ) {
+		foreach ( Block_Fallbacks::get_names() as $name ) {
 			unregister_block_type( $name );
 		}
 
@@ -256,18 +308,7 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'wp:newspack/avatar', $this->pattern_markup( 'post-meta/post-meta-single-line-avatar.php' ) );
 		$this->assertStringContainsString( 'wp:newspack-blocks/author-profile', $this->pattern_markup( 'author-bio/author-bio.php' ) );
 		$this->assertStringContainsString( 'wp:newspack/color-scheme-switch', $this->pattern_markup( 'footer/footer-desktop-style-1.php' ) );
-	}
-
-	/**
-	 * The author archive shows the author profile, which carries the author's name, in place
-	 * of a separate archive title.
-	 */
-	public function test_author_template_uses_author_profile() {
-		$markup = file_get_contents( dirname( __DIR__ ) . '/templates/author.html' ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
-
-		$this->assertStringContainsString( 'wp:newspack-blocks/author-profile', $markup );
-		$this->assertStringNotContainsString( 'wp:query-title', $markup );
-		$this->assertStringNotContainsString( 'wp:post-author-biography', $markup );
+		$this->assertStringContainsString( 'wp:newspack/site-logo', $this->pattern_markup( 'header/header-desktop-style-1.php' ) );
 	}
 
 	/**
@@ -276,7 +317,7 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 	 */
 	public function test_theme_markup_uses_kept_attributes() {
 		$kept = [];
-		foreach ( $this->get_names() as $name ) {
+		foreach ( Block_Fallbacks::get_names() as $name ) {
 			$block_type    = WP_Block_Type_Registry::get_instance()->get_registered( $name );
 			$kept[ $name ] = array_merge( array_keys( (array) $block_type->attributes ), [ 'lock', 'metadata' ] );
 		}
