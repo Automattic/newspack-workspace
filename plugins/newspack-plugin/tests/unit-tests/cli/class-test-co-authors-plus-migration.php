@@ -208,6 +208,52 @@ class Newspack_Test_Co_Authors_Plus_Migration extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The guest author is deleted, so a website left on it would be lost.
+	 *
+	 * @dataProvider linked_user_terms
+	 */
+	public function test_live_run_copies_the_guest_website_to_the_linked_user( $has_own_term ) {
+		$user_id = self::factory()->user->create(
+			[
+				'user_login' => 'linked123',
+				'user_url'   => 'https://old.example/',
+			]
+		);
+		if ( $has_own_term ) {
+			wp_insert_term( 'linked123', 'author', [ 'slug' => 'cap-linked123' ] );
+		}
+		wp_insert_term( 'jane-doe', 'author', [ 'slug' => 'cap-jane-doe' ] );
+		$this->create_guest_author(
+			'jane-doe',
+			[
+				'linked_account' => 'linked123',
+				'website'        => 'https://guest.example/',
+			]
+		);
+
+		$this->migrate( [ 'live' => true ] );
+
+		$this->assertSame( 'https://guest.example/', get_userdata( $user_id )->user_url );
+		$backup = get_user_meta( $user_id, '_np_cap_guest_author_migration_data', true );
+		$this->assertSame( 'https://old.example/', $backup['user_url'] );
+	}
+
+	public function test_live_run_keeps_the_linked_user_website_when_the_guest_has_none() {
+		$user_id = self::factory()->user->create(
+			[
+				'user_login' => 'linked123',
+				'user_url'   => 'https://old.example/',
+			]
+		);
+		wp_insert_term( 'jane-doe', 'author', [ 'slug' => 'cap-jane-doe' ] );
+		$this->create_guest_author( 'jane-doe', [ 'linked_account' => 'linked123' ] );
+
+		$this->migrate( [ 'live' => true ] );
+
+		$this->assertSame( 'https://old.example/', get_userdata( $user_id )->user_url );
+	}
+
+	/**
 	 * Co-Authors Plus caches each post's author terms with no expiry, so a renamed term
 	 * would keep showing the old slug on the posts that use it.
 	 *

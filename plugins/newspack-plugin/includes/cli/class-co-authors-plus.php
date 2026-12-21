@@ -589,6 +589,7 @@ class Co_Authors_Plus {
 	 */
 	private static function assign_user_props( $guest_author_data, $user_id, $author_slug ) {
 		$display_name = trim( $guest_author_data['cap-display_name'][0] ?? '' );
+		$website      = trim( $guest_author_data['cap-website'][0] ?? '' );
 		$user_data    = [
 			'ID'            => $user_id,
 			'user_nicename' => $author_slug,
@@ -597,6 +598,10 @@ class Co_Authors_Plus {
 		if ( '' !== $display_name ) {
 			$user_data['display_name'] = $display_name;
 		}
+		// The guest author is deleted after this, so its website survives only on the user. WordPress refuses a URL over 100 characters.
+		if ( '' !== $website && strlen( $website ) <= 100 ) {
+			$user_data['user_url'] = $website;
+		}
 
 		if ( self::$verbose ) {
 			$verb = self::$live ? 'Update' : 'Would update';
@@ -604,17 +609,21 @@ class Co_Authors_Plus {
 				WP_CLI::log( sprintf( '%s display_name to %s.', $verb, $display_name ) );
 			}
 			WP_CLI::log( sprintf( '%s user_nicename to %s.', $verb, $author_slug ) );
+			if ( isset( $user_data['user_url'] ) ) {
+				WP_CLI::log( sprintf( '%s user_url to %s.', $verb, $website ) );
+			}
 		}
 		if ( self::$live ) {
 			$result = wp_update_user( wp_slash( $user_data ) );
 			if ( is_wp_error( $result ) ) {
 				WP_CLI::warning(
 					sprintf(
-						'Could not update user #%d: %s Not saved: nicename %s, display name %s.',
+						'Could not update user #%d: %s Not saved: nicename %s, display name %s, website %s.',
 						$user_id,
 						$result->get_error_message(),
 						$author_slug,
-						'' !== $display_name ? $display_name : '(unchanged)'
+						'' !== $display_name ? $display_name : '(unchanged)',
+						isset( $user_data['user_url'] ) ? $website : '(unchanged)'
 					)
 				);
 				return false;
