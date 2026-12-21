@@ -26,6 +26,23 @@ final class Core {
 		\add_filter( 'block_type_metadata', [ __CLASS__, 'block_variations' ] );
 		\add_filter( 'default_template_types', [ __CLASS__, 'register_newsletter_template_types' ] );
 		\add_filter( 'default_wp_template_part_areas', [ __CLASS__, 'register_sidebar_area' ] );
+		\add_filter( 'frontpage_template_hierarchy', [ __CLASS__, 'frontpage_template_hierarchy' ] );
+	}
+
+	/**
+	 * Leaves the front page template out when the front page lists the latest posts.
+	 *
+	 * The front page template shows a page's content, so on a front page of latest posts
+	 * it would print the first post's body instead of the posts list in the home template.
+	 *
+	 * @param string[] $templates Front page template candidates.
+	 * @return string[]
+	 */
+	public static function frontpage_template_hierarchy( $templates ) {
+		if ( 'posts' !== \get_option( 'show_on_front' ) ) {
+			return $templates;
+		}
+		return array_values( array_diff( $templates, [ 'front-page.php' ] ) );
 	}
 
 	/**
