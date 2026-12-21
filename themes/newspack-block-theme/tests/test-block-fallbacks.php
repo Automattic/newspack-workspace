@@ -98,7 +98,9 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 		$registered = $this->reregister();
 
 		$this->assertEqualSets( Block_Fallbacks::get_names(), $registered );
-		$this->assertTrue( wp_script_is( Block_Fallbacks::SCRIPT_HANDLE, 'registered' ) );
+		if ( is_readable( get_theme_file_path( 'dist/block-fallbacks-editor.asset.php' ) ) ) {
+			$this->assertTrue( wp_script_is( Block_Fallbacks::SCRIPT_HANDLE, 'registered' ) );
+		}
 	}
 
 	/**
