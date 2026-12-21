@@ -850,18 +850,6 @@
 				}
 			},
 			"core/button": {
-				":hover": {
-					"color": {
-						"background": "color-mix( in oklab, var(--wp--preset--color--accent) var(--wp--custom--state--hover), var(--wp--custom--button--mix) )",
-						"text": "var(--wp--preset--color--accent-contrast, var(--wp--preset--color--base))"
-					}
-				},
-				":active": {
-					"color": {
-						"background": "color-mix( in oklab, var(--wp--preset--color--accent) var(--wp--custom--state--pressed), var(--wp--custom--button--mix) )",
-						"text": "var(--wp--preset--color--accent-contrast, var(--wp--preset--color--base))"
-					}
-				},
 				"spacing": {
 					"padding": {
 						"bottom": "var(--wp--custom--spacing--25)",
