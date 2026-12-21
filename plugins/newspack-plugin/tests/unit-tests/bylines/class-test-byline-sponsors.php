@@ -100,22 +100,23 @@ class Test_Byline_Sponsors extends \WP_UnitTestCase {
 	/**
 	 * Render a block for the post.
 	 *
-	 * @param string $name Block name.
+	 * @param string $name  Block name.
+	 * @param array  $attrs Block attributes.
 	 * @return string
 	 */
-	private function render( string $name ): string {
+	private function render( string $name, array $attrs = [] ): string {
 		\WP_Block_Supports::$block_to_render = [
 			'blockName' => $name,
-			'attrs'     => [],
+			'attrs'     => $attrs,
 		];
 		$block  = new \WP_Block(
 			[
 				'blockName' => $name,
-				'attrs'     => [],
+				'attrs'     => $attrs,
 			],
 			[ 'postId' => $this->post_id ]
 		);
-		$output = 'newspack/byline' === $name ? Byline_Block::render_block( [], '', $block ) : Avatar_Block::render_block( [], '', $block );
+		$output = 'newspack/byline' === $name ? Byline_Block::render_block( $attrs, '', $block ) : Avatar_Block::render_block( $attrs, '', $block );
 		\WP_Block_Supports::$block_to_render = null;
 		return $output;
 	}
@@ -140,7 +141,7 @@ class Test_Byline_Sponsors extends \WP_UnitTestCase {
 			'sponsors'     => [ self::sponsor( 'Acme' ) ],
 		];
 		$byline         = $this->render( 'newspack/byline' );
-		$avatar         = $this->render( 'newspack/avatar' );
+		$avatar         = $this->render( 'newspack/avatar', [ 'linkToAuthorArchive' => true ] );
 
 		$this->assertStringNotContainsString( 'Jane Reporter', $byline );
 		$this->assertStringContainsString( '<span class="byline sponsor-byline">Sponsored by <span class="author"><a href="https://example.com/acme" target="_blank" rel="sponsored nofollow">Acme</a></span></span>', $byline );
@@ -151,6 +152,20 @@ class Test_Byline_Sponsors extends \WP_UnitTestCase {
 		$this->assertStringContainsString( 'alt="Acme"', $avatar );
 		$this->assertStringContainsString( 'is-sponsor-logo', $avatar );
 		$this->assertStringContainsString( '<a href="https://example.com/acme" class="wp-block-newspack-avatar__link" target="_blank" rel="sponsored nofollow">', $avatar );
+	}
+
+	/**
+	 * A sponsor's logo follows the block's link setting, as an author's avatar does.
+	 */
+	public function test_sponsor_logo_unlinked_when_avatar_links_are_off() {
+		$this->sponsors = [
+			'show_authors' => false,
+			'sponsors'     => [ self::sponsor( 'Acme' ) ],
+		];
+		$avatar         = $this->render( 'newspack/avatar', [ 'linkToAuthorArchive' => false ] );
+
+		$this->assertStringContainsString( 'src="https://example.com/acme.png"', $avatar );
+		$this->assertStringNotContainsString( '<a ', $avatar );
 	}
 
 	/**

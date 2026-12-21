@@ -129,13 +129,21 @@ describe( 'Avatar Edit', () => {
 		it( "shows the sponsor's logo, linked to the sponsor, where the sponsor replaces the authors", () => {
 			useBylineSponsors.mockReturnValue( { show_authors: false, sponsors: [ sponsor( 'Acme' ) ] } );
 
-			render( <Edit { ...defaultProps } /> );
+			render( <Edit { ...defaultProps } attributes={ { ...defaultProps.attributes, linkToAuthorArchive: true } } /> );
 
 			const logo = screen.getByRole( 'img', { name: 'Acme' } );
 			expect( logo.getAttribute( 'src' ) ).toBe( 'https://example.com/acme.png' );
 			expect( logo.classList.contains( 'is-sponsor-logo' ) ).toBe( true );
 			expect( logo.closest( 'a' ).getAttribute( 'href' ) ).toBe( 'https://example.com/acme' );
 			expect( screen.queryByRole( 'img', { name: 'Author Avatar' } ) ).not.toBeInTheDocument();
+		} );
+
+		it( "leaves the sponsor's logo unlinked when the block's links are off", () => {
+			useBylineSponsors.mockReturnValue( { show_authors: false, sponsors: [ sponsor( 'Acme' ) ] } );
+
+			render( <Edit { ...defaultProps } attributes={ { ...defaultProps.attributes, linkToAuthorArchive: false } } /> );
+
+			expect( screen.getByRole( 'img', { name: 'Acme' } ).closest( 'a' ) ).toBeNull();
 		} );
 
 		it( 'shows the placeholder where the replacing sponsor has no logo', () => {

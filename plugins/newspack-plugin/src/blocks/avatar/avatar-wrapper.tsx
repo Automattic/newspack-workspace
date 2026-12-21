@@ -109,7 +109,7 @@ const AvatarWrapper = ( {
 		: addQueryArgs( removeQueryArgs( avatarSrc, 's' ), {
 				s: imageFetchSize * 2,
 		  } );
-	const showsLink = isSponsor ? Boolean( sponsorUrl ) : attributes.linkToAuthorArchive;
+	const showsLink = Boolean( attributes.linkToAuthorArchive ) && ( ! isSponsor || Boolean( sponsorUrl ) );
 	const avatarImage = (
 		<img
 			src={ imageSrc }

@@ -179,7 +179,7 @@ final class Avatar_Block {
 					$sponsor['name'],
 					$sponsor['url'],
 					$image_size,
-					true,
+					! empty( $attributes['linkToAuthorArchive'] ),
 					$attributes,
 					$overlap_mask_style,
 					true
