@@ -45,9 +45,23 @@ class Test_Global_Styles extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Every JSON file that defines global styles, partials and block styles included.
+	 *
+	 * @return array
+	 */
+	public function all_style_files(): array {
+		$files = $this->style_files();
+		foreach ( glob( dirname( __DIR__ ) . '/styles/*/*.json' ) as $path ) {
+			$relative           = 'styles/' . basename( dirname( $path ) ) . '/' . basename( $path );
+			$files[ $relative ] = [ $relative ];
+		}
+		return $files;
+	}
+
+	/**
 	 * Spaces inside var() stop core's resolver from matching the reference.
 	 *
-	 * @dataProvider style_files
+	 * @dataProvider all_style_files
 	 *
 	 * @param string $file Path relative to the theme root.
 	 */
