@@ -169,7 +169,6 @@ $rule: 1px solid var(--wp--preset--color--base-3);
 		container-type: inline-size;
 
 		.wp-block-newspack-blocks-content-loop-item {
-			grid-auto-flow: dense;
 			grid-template-columns: minmax(0, 1fr);
 		}
 
