@@ -170,14 +170,18 @@ final class Content_Loop_Sponsor_Byline {
 	}
 
 	/**
-	 * Whether an item's blocks hold both a Sponsor Byline and a Byline, which
-	 * shows the sponsors itself, so the Sponsor Byline would repeat them.
+	 * Whether an item's blocks hold both a Sponsor Byline and a Byline that
+	 * shows the sponsors itself, so the Sponsor Byline would repeat them. The
+	 * Byline shows sponsors only when a sponsorship plugin hooks
+	 * `newspack_byline_sponsors`.
 	 *
 	 * @param array[] $blocks Parsed blocks.
 	 * @return bool
 	 */
 	public static function is_superseded_in( array $blocks ): bool {
-		return self::holds( $blocks, Content_Loop_Labels::SPONSOR_BYLINE_BLOCK ) && self::holds( $blocks, 'newspack/byline' );
+		return has_filter( 'newspack_byline_sponsors' )
+			&& self::holds( $blocks, Content_Loop_Labels::SPONSOR_BYLINE_BLOCK )
+			&& self::holds( $blocks, 'newspack/byline' );
 	}
 
 	/**

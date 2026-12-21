@@ -57,6 +57,14 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 	}
 
 	/**
+	 * Hook a stand-in for Newspack Sponsors' `newspack_byline_sponsors` filter,
+	 * which lets the Byline show sponsors.
+	 */
+	private static function hook_byline_sponsors() {
+		add_filter( 'newspack_byline_sponsors', '__return_null' );
+	}
+
+	/**
 	 * Titles of the posts the stand-in Byline and Avatar rendered for.
 	 *
 	 * @var string[]
@@ -372,6 +380,7 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 	public function test_item_with_byline_skips_saved_sponsor_byline() {
 		self::enable_v2();
 		self::register_people_blocks();
+		self::hook_byline_sponsors();
 		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = [ self::sponsor() ];
 		self::factory()->post->create(
 			[
@@ -394,6 +403,25 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 		$this->assertStringNotContainsString( 'Sponsored by', $output );
 		$this->assertSame( [ 'Sponsored', 'Sponsored', 'Unsponsored', 'Unsponsored' ], self::$people_rendered_for );
 		$this->assertSame( 0, \Newspack_Sponsors\Sponsors_Stub::$sponsors_for_post_calls, 'The skipped block looks nothing up.' );
+	}
+
+	/**
+	 * Without a plugin giving the Byline sponsors, a saved Sponsor Byline
+	 * still renders beside a Byline, since the Byline shows only the authors.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_item_with_byline_keeps_sponsor_byline_when_byline_has_no_sponsors() {
+		self::enable_v2();
+		self::register_people_blocks();
+		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = [ self::sponsor() ];
+		self::factory()->post->create( [ 'post_title' => 'Sponsored' ] );
+
+		$output = do_blocks( self::loop( self::ITEM_WITH_SPONSOR_BYLINE ) );
+
+		$this->assertStringContainsString( 'Sponsored by', $output );
+		$this->assertStringContainsString( 'By Sponsored', $output );
 	}
 
 	/**
@@ -444,6 +472,7 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 	public function test_skipping_ends_with_the_item() {
 		self::enable_v2();
 		self::register_people_blocks();
+		self::hook_byline_sponsors();
 		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = [ self::sponsor() ];
 		$post_id = self::factory()->post->create( [ 'post_title' => 'Sponsored' ] );
 
@@ -461,6 +490,7 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 	public function test_item_render_that_throws_removes_its_filters() {
 		self::enable_v2();
 		self::register_people_blocks();
+		self::hook_byline_sponsors();
 		register_block_type(
 			'newspack-test/throws',
 			[

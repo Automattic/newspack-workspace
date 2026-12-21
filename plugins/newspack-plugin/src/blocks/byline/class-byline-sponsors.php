@@ -34,11 +34,16 @@ final class Byline_Sponsors {
 	}
 
 	/**
-	 * Register the read-only REST field on every post type with authors.
+	 * Register the read-only REST field on every post type with authors, when
+	 * a sponsorship plugin hooks the filter. The editor reads the field's
+	 * presence as the Byline being able to show sponsors.
 	 *
 	 * @return void
 	 */
 	public static function register_rest_field(): void {
+		if ( ! has_filter( self::FILTER ) ) {
+			return;
+		}
 		$post_types = array_values(
 			array_filter(
 				get_post_types_by_support( 'author' ),

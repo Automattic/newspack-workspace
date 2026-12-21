@@ -10,6 +10,7 @@ import { LoopPostsContext } from '../content-loop/context';
 import ItemEdit from './edit';
 
 let mockItemBlocks = [];
+let mockPostRecord = {};
 
 jest.mock( '@wordpress/block-editor', () => {
 	const { createContext, useContext } = jest.requireActual( 'react' );
@@ -42,8 +43,11 @@ jest.mock( '@wordpress/i18n', () => ( {
 	sprintf: ( format, ...args ) => args.reduce( ( text, arg ) => text.replace( '%s', arg ), format ),
 } ) );
 
+jest.mock( '@wordpress/core-data', () => ( { store: 'core' } ) );
+
 jest.mock( '@wordpress/data', () => ( {
-	useSelect: () => mockItemBlocks,
+	useSelect: callback =>
+		callback( store => ( store === 'core' ? { getEditedEntityRecord: () => mockPostRecord } : { getBlocks: () => mockItemBlocks } ) ),
 } ) );
 
 const posts = [
@@ -147,23 +151,38 @@ describe( 'Content Loop item template editor', () => {
 				</LoopPostsContext.Provider>
 			);
 
+		const itemWithByline = [
+			{
+				name: 'core/group',
+				innerBlocks: [
+					{ name: 'newspack-blocks/content-loop-sponsor-byline', innerBlocks: [] },
+					{ name: 'newspack/byline', innerBlocks: [] },
+				],
+			},
+		];
+
+		beforeEach( () => {
+			mockPostRecord = { newspack_byline_sponsors: null };
+		} );
+
 		afterEach( () => {
 			mockItemBlocks = [];
+			mockPostRecord = {};
 		} );
 
 		it( 'leaves it out of every post when the item also has a Byline, which shows the sponsors', () => {
-			mockItemBlocks = [
-				{
-					name: 'core/group',
-					innerBlocks: [
-						{ name: 'newspack-blocks/content-loop-sponsor-byline', innerBlocks: [] },
-						{ name: 'newspack/byline', innerBlocks: [] },
-					],
-				},
-			];
+			mockItemBlocks = itemWithByline;
 			renderItem();
 
 			expect( hidesSponsorBylineByPost() ).toEqual( { 11: 'true', 12: 'true', 13: 'true' } );
+		} );
+
+		it( 'keeps it beside a Byline that cannot show sponsors', () => {
+			mockItemBlocks = itemWithByline;
+			mockPostRecord = { title: 'No sponsors field' };
+			renderItem();
+
+			expect( hidesSponsorBylineByPost() ).toEqual( { 11: 'false', 12: 'false', 13: 'false' } );
 		} );
 
 		it( 'keeps it when the item has no Byline', () => {

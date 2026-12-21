@@ -195,4 +195,18 @@ class Test_Byline_Sponsors extends \WP_UnitTestCase {
 		$this->assertFalse( $field['show_authors'] );
 		$this->assertSame( 'Acme', $field['sponsors'][0]['name'] );
 	}
+
+	/**
+	 * Without a plugin hooking the filter, the REST field is left out, so the
+	 * editor can tell the Byline shows no sponsors.
+	 */
+	public function test_rest_field_left_out_without_a_sponsors_filter() {
+		global $wp_rest_additional_fields;
+		remove_filter( Byline_Sponsors::FILTER, [ $this, 'give_sponsors' ] );
+		unset( $wp_rest_additional_fields['post'][ Byline_Sponsors::REST_FIELD ] );
+
+		Byline_Sponsors::register_rest_field();
+
+		$this->assertArrayNotHasKey( Byline_Sponsors::REST_FIELD, $wp_rest_additional_fields['post'] ?? [] );
+	}
 }

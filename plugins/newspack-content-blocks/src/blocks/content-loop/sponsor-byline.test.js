@@ -1,7 +1,7 @@
 /**
  * Internal dependencies
  */
-import { getSponsorByline, hasSponsorBylineData, isSponsorBylineSuperseded } from './sponsor-byline';
+import { canBylineShowSponsors, getSponsorByline, hasSponsorBylineData, isSponsorBylineSuperseded } from './sponsor-byline';
 
 const sponsor = { name: 'Riverbend Bank', url: 'https://example.test/riverbend', byline: 'Sponsored by', logo: null };
 
@@ -21,13 +21,20 @@ describe( 'Content Loop v2 sponsor byline data', () => {
 	it( 'leaves a Sponsor Byline out only of an item that also has a Byline, at any depth', () => {
 		const sponsorByline = { name: 'newspack-blocks/content-loop-sponsor-byline', innerBlocks: [] };
 		const byline = { name: 'newspack/byline', innerBlocks: [] };
-		expect(
-			isSponsorBylineSuperseded( [
-				{ name: 'core/group', innerBlocks: [ sponsorByline ] },
-				{ name: 'core/group', innerBlocks: [ byline ] },
-			] )
-		).toBe( true );
-		expect( isSponsorBylineSuperseded( [ { name: 'core/group', innerBlocks: [ sponsorByline ] } ] ) ).toBe( false );
-		expect( isSponsorBylineSuperseded( [ byline ] ) ).toBe( false );
+		const both = [
+			{ name: 'core/group', innerBlocks: [ sponsorByline ] },
+			{ name: 'core/group', innerBlocks: [ byline ] },
+		];
+		expect( isSponsorBylineSuperseded( both, true ) ).toBe( true );
+		expect( isSponsorBylineSuperseded( both, false ) ).toBe( false );
+		expect( isSponsorBylineSuperseded( [ { name: 'core/group', innerBlocks: [ sponsorByline ] } ], true ) ).toBe( false );
+		expect( isSponsorBylineSuperseded( [ byline ], true ) ).toBe( false );
+	} );
+
+	it( 'tells the Byline can show sponsors from the REST field being registered', () => {
+		expect( canBylineShowSponsors( { newspack_byline_sponsors: null } ) ).toBe( true );
+		expect( canBylineShowSponsors( { title: 'No field' } ) ).toBe( false );
+		expect( canBylineShowSponsors( null ) ).toBe( false );
+		expect( canBylineShowSponsors( undefined ) ).toBe( false );
 	} );
 } );

@@ -22,11 +22,21 @@ const hasBlock = ( blocks: BlockNode[], name: string ): boolean =>
 	blocks.some( block => block.name === name || hasBlock( block.innerBlocks ?? [], name ) );
 
 /**
- * Whether an item holds both a Sponsor Byline and a Byline, which shows the
+ * Whether the Byline can show a post's sponsors: newspack-plugin registers the
+ * `newspack_byline_sponsors` REST field only when a sponsorship plugin gives them.
+ *
+ * @param record The post's REST record.
+ * @return True when the record carries the field.
+ */
+export const canBylineShowSponsors = ( record?: object | null ): boolean => Boolean( record ) && 'newspack_byline_sponsors' in ( record as object );
+
+/**
+ * Whether an item holds both a Sponsor Byline and a Byline that shows the
  * sponsors itself, so the Sponsor Byline would repeat them.
  *
- * @param blocks The item's blocks.
+ * @param blocks                The item's blocks.
+ * @param bylineCanShowSponsors Whether the Byline can show sponsors.
  * @return True when the item's Sponsor Byline is left out.
  */
-export const isSponsorBylineSuperseded = ( blocks: BlockNode[] ): boolean =>
-	hasBlock( blocks, SPONSOR_BYLINE_BLOCK ) && hasBlock( blocks, 'newspack/byline' );
+export const isSponsorBylineSuperseded = ( blocks: BlockNode[], bylineCanShowSponsors: boolean ): boolean =>
+	bylineCanShowSponsors && hasBlock( blocks, SPONSOR_BYLINE_BLOCK ) && hasBlock( blocks, 'newspack/byline' );
