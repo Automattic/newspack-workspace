@@ -108,6 +108,14 @@ describe( 'Site Logo block', () => {
 		expect( screen.getByRole( 'button', { name: 'Add Logo' } ) ).toBeInTheDocument();
 	} );
 
+	it( 'leaves out the image settings while it shows the title, and keeps the logo picker', () => {
+		setup();
+		expect( screen.queryByText( 'In dark mode' ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'slider', { name: 'Image width' } ) ).not.toBeInTheDocument();
+		expect( screen.getByRole( 'group', { name: 'Logo' } ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'checkbox', { name: 'Link image to home' } ) ).toBeInTheDocument();
+	} );
+
 	it( 'shows the title as plain text when the block does not link', () => {
 		( useSiteLogos as jest.Mock ).mockReturnValue( { logos: {}, setLogo: undefined } );
 		( getEditorData as jest.Mock ).mockReturnValue( { has_dark_mode: false, is_email: false } );
@@ -133,6 +141,8 @@ describe( 'Site Logo block', () => {
 	it( 'shows the logo, not the title, once one is set', () => {
 		mockUseSiteTitle.mockClear();
 		setup( { logos: { logo } } );
+		expect( screen.getByRole( 'slider', { name: 'Image width' } ) ).toBeInTheDocument();
+		expect( screen.getByText( 'In dark mode' ) ).toBeInTheDocument();
 		expect( mockUseSiteTitle ).toHaveBeenCalledWith( false );
 		expect( screen.queryByText( 'The Riverbend Gazette' ) ).not.toBeInTheDocument();
 		expect( screen.queryByRole( 'button', { name: 'Add Logo' } ) ).not.toBeInTheDocument();

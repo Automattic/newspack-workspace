@@ -141,6 +141,7 @@ export default function Edit( { attributes, setAttributes, clientId, isSelected 
 						logos={ logos }
 						onChangeLogo={ setLogo }
 						canSwitch={ canSwitch }
+						showsTitle={ showsTitle }
 					/>
 					<UseCoreBlock clientId={ clientId } />
 				</>
