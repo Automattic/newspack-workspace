@@ -335,7 +335,7 @@ class Post_Date {
 				esc_html_x( '·', 'separates the published and updated dates', 'newspack-plugin' )
 			) . $updated;
 		} else {
-			$updated = '<div>' . $updated . '</div>';
+			$updated = '<div class="wp-block-post-date__updated-line">' . $updated . '</div>';
 		}
 
 		$closing = strrpos( $block_content, '</div>' );

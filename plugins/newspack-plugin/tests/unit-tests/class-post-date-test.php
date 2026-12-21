@@ -452,7 +452,7 @@ class Test_Post_Date extends \WP_UnitTestCase {
 
 		$this->assertSame(
 			'<div class="wp-block-post-date"><time datetime="2026-12-01T10:00:00+00:00">December 1, 2026</time>'
-			. '<div><time class="wp-block-post-date__updated" datetime="2026-12-04T10:00:00+00:00" data-newspack-modified>Updated December 4, 2026</time></div></div>',
+			. '<div class="wp-block-post-date__updated-line"><time class="wp-block-post-date__updated" datetime="2026-12-04T10:00:00+00:00" data-newspack-modified>Updated December 4, 2026</time></div></div>',
 			$result
 		);
 	}
