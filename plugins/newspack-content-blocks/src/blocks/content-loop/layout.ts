@@ -6,6 +6,7 @@ import metadata from './block.json';
 export const PARENT_BLOCK = 'newspack-blocks/content-loop';
 export const ITEM_BLOCK = 'newspack-blocks/content-loop-item';
 const LOAD_MORE_BLOCK = 'newspack-blocks/content-loop-load-more';
+export const PATTERN_CATEGORY = 'newspack-content-loop-v2';
 
 export type LayoutBlock = {
 	name: string;
@@ -17,6 +18,9 @@ export type LayoutPattern = {
 	name: string;
 	title: string;
 	blocks?: LayoutBlock[];
+	blockTypes?: string[];
+	categories?: string[];
+	viewportWidth?: number;
 };
 
 const OWN_ATTRIBUTES = Object.keys( metadata.attributes );
@@ -32,11 +36,35 @@ const KEPT_ATTRIBUTES = [ ...OWN_ATTRIBUTES, 'metadata', 'lock' ];
 export const hasItemLayout = ( innerBlocks: Pick< LayoutBlock, 'name' | 'innerBlocks' >[] ): boolean =>
 	innerBlocks.some( block => block.name === ITEM_BLOCK && block.innerBlocks.length > 0 );
 
+const findLoops = ( blocks: LayoutBlock[] ): LayoutBlock[] =>
+	blocks.flatMap( block => ( block.name === PARENT_BLOCK ? [ block ] : findLoops( block.innerBlocks ?? [] ) ) );
+
 /**
- * Patterns that are one Content Loop, so picking one changes this loop only.
+ * Whether the pattern is one Content Loop, so picking it changes this loop
+ * only. Other layouts replace the loop with the pattern's blocks.
+ */
+export const isSingleLoopPattern = ( pattern: LayoutPattern ): boolean => pattern.blocks?.length === 1 && pattern.blocks[ 0 ].name === PARENT_BLOCK;
+
+/**
+ * Patterns the layout picker offers: those made for the Content Loop that hold
+ * one or more loops, such as a lead story beside a numbered list.
  */
 export const getLayoutPatterns = ( patterns: LayoutPattern[] ): LayoutPattern[] =>
-	patterns.filter( pattern => pattern.blocks?.length === 1 && pattern.blocks[ 0 ].name === PARENT_BLOCK );
+	patterns.filter(
+		pattern =>
+			( pattern.blockTypes?.includes( PARENT_BLOCK ) || pattern.categories?.includes( PATTERN_CATEGORY ) ) &&
+			findLoops( pattern.blocks ?? [] ).length > 0
+	);
+
+/**
+ * How many stories a layout shows, across all of its loops.
+ */
+export const getStoryCount = ( pattern: LayoutPattern ): number =>
+	findLoops( pattern.blocks ?? [] ).reduce(
+		( total, loop ) =>
+			total + ( typeof loop.attributes?.postsToShow === 'number' ? loop.attributes.postsToShow : metadata.attributes.postsToShow.default ),
+		0
+	);
 
 /**
  * Attributes to set when a layout pattern is applied. The loop keeps its query,
@@ -90,3 +118,36 @@ export const withLoadMore = < T extends { name: string } >( layoutBlocks: T[], c
 	...layoutBlocks.filter( block => block.name !== LOAD_MORE_BLOCK ),
 	...currentBlocks.filter( block => block.name === LOAD_MORE_BLOCK ),
 ];
+
+/**
+ * A layout's blocks with its first loop swapped for what `replaceLoop` returns.
+ */
+export const withFirstLoop = < T extends LayoutBlock >( blocks: T[], replaceLoop: ( loop: T ) => T ): T[] => {
+	let isReplaced = false;
+	const visit = ( list: T[] ): T[] =>
+		list.map( block => {
+			if ( isReplaced ) {
+				return block;
+			}
+			if ( block.name === PARENT_BLOCK ) {
+				isReplaced = true;
+				return replaceLoop( block );
+			}
+			return { ...block, innerBlocks: visit( ( block.innerBlocks ?? [] ) as T[] ) };
+		} );
+	return visit( blocks );
+};
+
+/**
+ * A pattern's top-level block without the `metadata` the editor adds to name
+ * the pattern it came from, which would make it treat the inserted blocks as
+ * one pattern to edit as a whole.
+ */
+export const withoutPatternMetadata = < T extends LayoutBlock >( block: T, pattern: LayoutPattern ): T => {
+	const { patternName, categories, name, ...rest } = ( block.attributes?.metadata ?? {} ) as Record< string, unknown >;
+	if ( patternName !== pattern.name ) {
+		return block;
+	}
+	const kept = name === pattern.title ? rest : { ...rest, name };
+	return { ...block, attributes: { ...block.attributes, metadata: Object.keys( kept ).length ? kept : undefined } };
+};
