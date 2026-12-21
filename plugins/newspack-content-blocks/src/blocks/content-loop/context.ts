@@ -7,9 +7,8 @@ import { createContext, useContext } from '@wordpress/element';
  * Internal dependencies
  */
 import type { LoopPostLabels } from './labels';
-import type { LoopPostSponsorByline } from './sponsor-byline';
 
-type LoopPostData = LoopPostLabels & LoopPostSponsorByline;
+type LoopPostData = LoopPostLabels;
 
 export type LoopPost = { id: number; type: string; post?: LoopPostData };
 

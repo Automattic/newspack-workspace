@@ -28,8 +28,7 @@
 .is-style-section-accent {
 	.wp-block-post-author,
 	.wp-block-post-date,
-	.wp-block-newspack-byline,
-	.wp-block-newspack-blocks-content-loop-sponsor-byline {
+	.wp-block-newspack-byline {
 		color: color-mix(in oklab, currentcolor var(--newspack--meta-strength, 100%), transparent);
 
 		&:not(.has-link-color, .has-link-color *) a {

@@ -49,15 +49,14 @@ class ContentLoopV2ItemLookupsTest extends WP_UnitTestCase_Blocks { // phpcs:ign
 		foreach ( [ 'plain' => $plain, 'in category' => $in_category, 'direct' => $direct ] as $label => $post_id ) {
 			\Newspack_Sponsors\Sponsors_Stub::$sponsors_for_post_calls = 0;
 			Newspack_Content_Blocks\Blocks::get_all_sponsors( $post_id );
-			Newspack_Content_Blocks\Content_Loop_Sponsor_Byline::get_sponsors( $post_id );
 			$looked_up[ $label ] = \Newspack_Sponsors\Sponsors_Stub::$sponsors_for_post_calls;
 		}
 
 		$this->assertSame(
 			[
 				'plain'       => 0,
-				'in category' => 2,
-				'direct'      => 2,
+				'in category' => 1,
+				'direct'      => 1,
 			],
 			$looked_up
 		);

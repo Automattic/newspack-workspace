@@ -16,12 +16,16 @@ The block follows the same priority as the [Byline block](../byline/README.md) t
 
 3. **Default WordPress Author** - Falls back to the standard WordPress post author.
 
+## Sponsored posts
+
+Where a post's sponsors replace its authors (see the Byline block's README), the block shows each sponsor's logo in the avatar's place, at the avatar's size and shape, contained on a neutral background. With `linkToAuthorArchive` on, each logo links to the sponsor's site instead of an author archive. A sponsor without a logo leaves no avatar. Where the sponsors sit alongside the authors, the authors' avatars show as usual.
+
 ## Block attributes
 
 | Attribute | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `size` | number | `48` | Avatar image size in pixels. The actual image is fetched at 2x for retina displays. |
-| `linkToAuthorArchive` | boolean | `false` | Whether to wrap the avatar in a link to the author's archive page. |
+| `linkToAuthorArchive` | boolean | `false` | Whether to wrap the avatar in a link to the author's archive page, or a sponsor's logo in a link to the sponsor's site. |
 
 ## Block styles
 The editor offers two block styles: **Overlapped**, the default, and **Spaced**, which sets the avatars side by side with a gap. With Overlapped, each avatar overlaps the previous one by 17.5% of its size, and the previous avatar is cut to the next one's shape with an even 2px gap, so multiple authors read as one group. The cut is an SVG mask printed on each avatar, mirrored on right-to-left sites. Corner radii that aren't plain numbers, such as presets, get no cut. Every block overlaps unless it uses Spaced, so a block with no style class, or one saved with an older style class, overlaps too. Several avatars can come from CoAuthors Plus or from a custom byline that names several authors.

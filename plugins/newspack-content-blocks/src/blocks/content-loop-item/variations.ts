@@ -82,8 +82,7 @@ export const bylineGroup = (
 	];
 };
 
-const meta = ( fontSize = 'small' ): ItemTemplateEntry =>
-	bylineGroup( [ [ 'newspack-blocks/content-loop-sponsor-byline' ], [ 'newspack/byline' ], postDate() ], { fontSize } );
+const meta = ( fontSize = 'small' ): ItemTemplateEntry => bylineGroup( [ [ 'newspack/byline' ], postDate() ], { fontSize } );
 
 export const stack = ( innerBlocks: ItemTemplate, attributes: Record< string, unknown > = {} ): ItemTemplateEntry => [
 	'core/group',

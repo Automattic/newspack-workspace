@@ -81,7 +81,6 @@ const getPostRecord = ( index: number, now: number ) => {
 		newspack_sponsors_show_categories: false,
 		newspack_category_info: story.category,
 		newspack_tag_labels: false as const,
-		newspack_sponsor_byline: null,
 	};
 };
 

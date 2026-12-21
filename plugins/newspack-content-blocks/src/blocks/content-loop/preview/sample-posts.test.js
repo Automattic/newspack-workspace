@@ -47,7 +47,6 @@ describe( 'Content Loop sample posts', () => {
 		expect( post.newspack_category_info ).toBe( SAMPLE_STORIES[ 0 ].category );
 		expect( post.newspack_tag_labels ).toBe( false );
 		expect( post.newspack_post_sponsors ).toBe( false );
-		expect( post.newspack_sponsor_byline ).toBeNull();
 	} );
 
 	it( 'dates the stories newest first', () => {
