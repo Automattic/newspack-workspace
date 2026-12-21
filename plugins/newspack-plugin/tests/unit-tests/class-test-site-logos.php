@@ -265,9 +265,9 @@ class Newspack_Test_Site_Logos extends WP_UnitTestCase {
 	 * Switch to a block theme whose headings use the given fonts.
 	 *
 	 * @param string $font    Font family of all headings, as theme.json holds it.
-	 * @param string $h1_font Font family of top-level headings, if they have their own.
+	 * @param mixed  $h1_font Font family of top-level headings, if they have their own.
 	 */
-	private function use_block_theme( string $font = 'var:preset|font-family|fraunces', string $h1_font = '' ) {
+	private function use_block_theme( string $font = 'var:preset|font-family|fraunces', $h1_font = '' ) {
 		switch_theme( 'twentytwentyfive' );
 		$this->assertTrue( wp_is_block_theme() );
 		$elements = [ 'heading' => [ 'typography' => [ 'fontFamily' => $font ] ] ];
@@ -292,7 +292,6 @@ class Newspack_Test_Site_Logos extends WP_UnitTestCase {
 	private function forget_heading_font() {
 		wp_clean_theme_json_cache();
 		$fonts = new ReflectionProperty( Site_Logo_Block::class, 'heading_fonts' );
-		$fonts->setAccessible( true );
 		$fonts->setValue( null, [] );
 	}
 
@@ -388,6 +387,14 @@ class Newspack_Test_Site_Logos extends WP_UnitTestCase {
 	public function test_site_title_takes_the_top_level_heading_font() {
 		$this->use_block_theme( 'var:preset|font-family|fraunces', 'var:preset|font-family|ebGaramond' );
 		$this->assertStringContainsString( 'font-family:var(--wp--preset--font-family--eb-garamond)', $this->render() );
+	}
+
+	/**
+	 * A top-level heading font that refers to another style is not a font, so the one for all headings applies.
+	 */
+	public function test_site_title_skips_a_font_reference() {
+		$this->use_block_theme( 'var:preset|font-family|fraunces', [ 'ref' => 'styles.typography.fontFamily' ] );
+		$this->assertStringContainsString( 'font-family:var(--wp--preset--font-family--fraunces)', $this->render() );
 	}
 
 	/**

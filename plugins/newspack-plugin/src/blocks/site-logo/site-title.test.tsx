@@ -65,6 +65,41 @@ describe( 'Site title in place of a logo', () => {
 		expect( toCssFont( 'var:preset|font-family|ebGaramond' ) ).toBe( 'var(--wp--preset--font-family--eb-garamond)' );
 		expect( toCssFont( 'var(--wp--preset--font-family--jost)' ) ).toBe( 'var(--wp--preset--font-family--jost)' );
 		expect( toCssFont( undefined ) ).toBeUndefined();
+		expect( toCssFont( '' ) ).toBeUndefined();
+		expect( toCssFont( { ref: 'styles.typography.fontFamily' } ) ).toBeUndefined();
+	} );
+
+	it( 'takes top-level headings first in any layer, as the merged styles do', () => {
+		mockState = {
+			canEditStyles: true,
+			userStyles: styles( { heading: font( 'var:preset|font-family|fraunces' ) } ),
+			themeStyles: styles( { h1: font( 'var:preset|font-family|jost' ) } ),
+		};
+		render( <Probe /> );
+		expect( screen.getByText( 'Saved Title' ) ).toHaveAttribute( 'data-font', 'var(--wp--preset--font-family--jost)' );
+	} );
+
+	it( 'skips a font that refers to another style instead of breaking the block', () => {
+		mockState = {
+			canEditStyles: true,
+			userStyles: styles( { h1: { typography: { fontFamily: { ref: 'styles.typography.fontFamily' } } } } ),
+			themeStyles: styles( { heading: font( 'var:preset|font-family|inter' ) } ),
+		};
+		render( <Probe /> );
+		expect( screen.getByText( 'Saved Title' ) ).toHaveAttribute( 'data-font', 'var(--wp--preset--font-family--inter)' );
+	} );
+
+	it( 'keeps the font the page came with, without a request, until it knows what the user can do', () => {
+		mockState = { canEditStyles: undefined, userStyles: styles( { heading: font( 'var:preset|font-family|fraunces' ) } ) };
+		render( <Probe /> );
+		expect( screen.getByText( 'Saved Title' ) ).toHaveAttribute( 'data-font', 'Georgia, serif' );
+		expect( mockRequests ).toEqual( [] );
+	} );
+
+	it( 'keeps the font the page came with until the theme’s styles load', () => {
+		mockState = { canEditStyles: true, userStyles: styles( { heading: font( 'var:preset|font-family|fraunces' ) } ) };
+		render( <Probe /> );
+		expect( screen.getByText( 'Saved Title' ) ).toHaveAttribute( 'data-font', 'Georgia, serif' );
 	} );
 
 	it( 'follows the title and the style variation being edited, top-level headings first', () => {
@@ -93,7 +128,7 @@ describe( 'Site title in place of a logo', () => {
 	} );
 
 	it( 'reads the styles in view context for users who cannot change them', () => {
-		mockState = { canEditStyles: false, userStyles: styles( { heading: font( 'var:preset|font-family|fraunces' ) } ) };
+		mockState = { canEditStyles: false, userStyles: styles( { heading: font( 'var:preset|font-family|fraunces' ) } ), themeStyles: styles( {} ) };
 		render( <Probe /> );
 		expect( screen.getByText( 'Saved Title' ) ).toHaveAttribute( 'data-font', 'var(--wp--preset--font-family--fraunces)' );
 		expect( mockRequests ).toEqual( [ 'view:globalStyles' ] );

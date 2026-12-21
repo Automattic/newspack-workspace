@@ -29,6 +29,13 @@ final class Site_Logo_Block {
 	private const EMAIL_REGISTRY = '\Newspack\Newsletters\Email_Renderers\Block_Renderer_Registry';
 
 	/**
+	 * The font family of the theme's top-level headings, by site and theme.
+	 *
+	 * @var string[]
+	 */
+	private static array $heading_fonts = [];
+
+	/**
 	 * Initializes the block.
 	 *
 	 * @return void
@@ -165,13 +172,6 @@ final class Site_Logo_Block {
 	}
 
 	/**
-	 * The font family of the theme's headings, from its global styles, by theme.
-	 *
-	 * @var string[]
-	 */
-	private static $heading_fonts = [];
-
-	/**
 	 * The font family of the theme's top-level headings, from its global styles: core's Site Title block is one
 	 * by default.
 	 *
@@ -181,20 +181,22 @@ final class Site_Logo_Block {
 		if ( ! wp_is_block_theme() ) {
 			return '';
 		}
-		$theme = get_stylesheet();
-		if ( ! isset( self::$heading_fonts[ $theme ] ) ) {
+		$key = get_current_blog_id() . ':' . get_stylesheet();
+		if ( ! isset( self::$heading_fonts[ $key ] ) ) {
 			$font = '';
 			foreach ( [ 'h1', 'heading' ] as $element ) {
 				$value = wp_get_global_styles( [ 'elements', $element, 'typography', 'fontFamily' ] );
 				if ( is_string( $value ) && '' !== $value ) {
 					$styles = wp_style_engine_get_styles( [ 'typography' => [ 'fontFamily' => $value ] ] );
 					$font   = (string) ( $styles['declarations']['font-family'] ?? '' );
+				}
+				if ( '' !== $font ) {
 					break;
 				}
 			}
-			self::$heading_fonts[ $theme ] = $font;
+			self::$heading_fonts[ $key ] = $font;
 		}
-		return self::$heading_fonts[ $theme ];
+		return self::$heading_fonts[ $key ];
 	}
 
 	/**

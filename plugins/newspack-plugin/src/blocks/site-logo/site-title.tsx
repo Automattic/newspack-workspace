@@ -3,13 +3,14 @@
  */
 import { useSelect } from '@wordpress/data';
 import { store as coreStore } from '@wordpress/core-data';
+import { getCSSValueFromRawStyle } from '@wordpress/style-engine';
 
 /**
  * Internal dependencies
  */
 import { getEditorData } from './use-site-logos';
 
-type Typography = { typography?: { fontFamily?: string } };
+type Typography = { typography?: { fontFamily?: unknown } };
 type Styles = { styles?: { elements?: { h1?: Typography; heading?: Typography } } };
 
 type CoreSelectors = {
@@ -20,31 +21,16 @@ type CoreSelectors = {
 	canUser: ( action: string, resource: { kind: string; name: string; id?: string } ) => boolean | undefined;
 };
 
-const kebabCase = ( value: string ) =>
-	value
-		.replace( /([a-z])([A-Z0-9])/g, '$1-$2' )
-		.replace( /([0-9])([a-zA-Z])/g, '$1-$2' )
-		.replace( /[^a-zA-Z0-9]+/g, '-' )
-		.replace( /^-|-$/g, '' )
-		.toLowerCase();
-
 /**
- * A value from global styles as CSS, with a preset reference turned into its custom property as core's style
- * engine does: only the slug is put in kebab case.
+ * A font family from global styles as CSS, with a preset reference turned into its custom property.
  *
- * @param value The value.
- * @return The CSS value.
+ * @param value The value. Anything but a string, such as a reference to another style, is not a font.
+ * @return The CSS value, or undefined.
  */
-export const toCssFont = ( value?: string ) => {
-	if ( ! value?.startsWith( 'var:' ) ) {
-		return value;
-	}
-	const parts = value.slice( 4 ).split( '|' );
-	return `var(--wp--${ [ ...parts.slice( 0, -1 ), kebabCase( parts[ parts.length - 1 ] ) ].join( '--' ) })`;
-};
+export const toCssFont = ( value: unknown ) => ( typeof value === 'string' && value !== '' ? getCSSValueFromRawStyle( value ) : undefined );
 
-const getFont = ( styles?: Styles ) =>
-	styles?.styles?.elements?.h1?.typography?.fontFamily ?? styles?.styles?.elements?.heading?.typography?.fontFamily;
+const getFont = ( styles: Styles | undefined, element: 'h1' | 'heading' ) =>
+	toCssFont( styles?.styles?.elements?.[ element ]?.typography?.fontFamily );
 
 /**
  * The site title and the font of the theme's top-level headings, with the edits not saved yet, so a style
@@ -64,22 +50,31 @@ export function useSiteTitle( isShown: boolean ) {
 			const site = store.canUser( 'update', { kind: 'root', name: 'site' } )
 				? ( store.getEditedEntityRecord( 'root', 'site' ) as { title?: string } | undefined )
 				: undefined;
+			const title = site?.title ?? data?.site_name ?? '';
+			const pageFont = toCssFont( data?.heading_font );
 
 			const stylesId = store.__experimentalGetCurrentGlobalStylesId?.();
-			let userStyles: Styles | undefined;
-			if ( stylesId ) {
-				userStyles = store.canUser( 'update', { kind: 'root', name: 'globalStyles', id: stylesId } )
-					? ( store.getEditedEntityRecord( 'root', 'globalStyles', stylesId ) as Styles | undefined )
-					: ( store.getEntityRecord( 'root', 'globalStyles', stylesId, { context: 'view' } ) as Styles | undefined );
+			const canEditStyles = stylesId ? store.canUser( 'update', { kind: 'root', name: 'globalStyles', id: stylesId } ) : undefined;
+			// Until the permission, the site's styles and the theme's are known, the font the page came with already has its style variation.
+			if ( ! stylesId || canEditStyles === undefined ) {
+				return { title, fontFamily: pageFont };
 			}
-			// Until the site's styles load, the font the page came with already has its style variation.
-			const font = userStyles?.styles
-				? getFont( userStyles ) ?? getFont( store.__experimentalGetCurrentThemeBaseGlobalStyles?.() )
-				: data?.heading_font;
-
+			const userStyles = (
+				canEditStyles
+					? store.getEditedEntityRecord( 'root', 'globalStyles', stylesId )
+					: store.getEntityRecord( 'root', 'globalStyles', stylesId, { context: 'view' } )
+			) as Styles | undefined;
+			const themeStyles = store.__experimentalGetCurrentThemeBaseGlobalStyles?.();
+			if ( ! userStyles?.styles || ! themeStyles ) {
+				return { title, fontFamily: pageFont };
+			}
 			return {
-				title: site?.title ?? data?.site_name ?? '',
-				fontFamily: toCssFont( font ) || undefined,
+				title,
+				fontFamily:
+					getFont( userStyles, 'h1' ) ??
+					getFont( themeStyles, 'h1' ) ??
+					getFont( userStyles, 'heading' ) ??
+					getFont( themeStyles, 'heading' ),
 			};
 		},
 		[ isShown ]
