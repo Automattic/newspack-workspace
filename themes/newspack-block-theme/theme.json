@@ -4,13 +4,6 @@
 		"background": {
 			"gradient": true
 		},
-		"blocks": {
-			"core/image": {
-				"lightbox": {
-					"enabled": true
-				}
-			}
-		},
 		"border": {
 			"radiusSizes": [
 				{
