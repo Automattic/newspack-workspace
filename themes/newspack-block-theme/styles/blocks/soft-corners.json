@@ -1,8 +1,8 @@
 {
 	"$schema": "https://schemas.wp.org/wp/7.2/theme.json",
 	"version": 3,
-	"title": "Rounded",
-	"slug": "rounded",
+	"title": "Soft corners",
+	"slug": "soft-corners",
 	"blockTypes": [
 		"core/image",
 		"core/post-featured-image",
