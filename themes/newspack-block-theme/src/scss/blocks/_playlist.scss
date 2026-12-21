@@ -1,12 +1,8 @@
 @use "newspack-motion" as motion;
 
 .wp-block-playlist {
-	.waveform-btn {
-		background: var(--wp--preset--color--accent);
-		border-radius: var(--wp--preset--border-radius--large);
-	}
-
-	.waveform-title {
+	.waveform-title,
+	.wp-block-playlist-track__title {
 		font-weight: 600;
 	}
 
@@ -14,26 +10,21 @@
 	.waveform-time,
 	.wp-block-playlist-track__artist,
 	.wp-block-playlist-track__length {
-		color: var(--wp--preset--color--contrast-3);
 		font-size: var(--wp--preset--font-size--x-small);
 	}
 
-	.wp-block-playlist-track__button {
+	.wp-block-playlist-track {
 		border-radius: var(--wp--preset--border-radius--large);
 		transition: background-color motion.$duration-color motion.$ease-color;
 
 		@include motion.hover {
 			&:hover {
-				background: color-mix(in oklab, var(--wp--preset--color--contrast) var(--wp--custom--state--fill), var(--wp--preset--color--base));
+				background-color: color-mix(in oklab, currentcolor var(--wp--custom--state--fill), transparent);
 			}
 		}
 
-		&[aria-current="true"] {
-			background: color-mix(in oklab, var(--wp--preset--color--contrast) var(--wp--custom--state--fill-hover), var(--wp--preset--color--base));
+		&:has([aria-current="true"]) {
+			background-color: color-mix(in oklab, currentcolor var(--wp--custom--state--fill-hover), transparent);
 		}
-	}
-
-	.wp-block-playlist-track__title {
-		font-weight: 600;
 	}
 }
