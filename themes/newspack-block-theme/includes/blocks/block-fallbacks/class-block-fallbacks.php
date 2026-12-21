@@ -32,6 +32,13 @@ final class Block_Fallbacks {
 	const SITE_LOGO_ATTRIBUTES = [ 'width', 'isLink', 'linkTarget', 'align', 'className', 'style' ];
 
 	/**
+	 * The font family of the theme's headings, once read.
+	 *
+	 * @var string|null
+	 */
+	private static $heading_font = null;
+
+	/**
 	 * Initializer.
 	 */
 	public static function init() {
@@ -69,9 +76,10 @@ final class Block_Fallbacks {
 			'newspack/overlay-menu-panel'              => [ 'save' => 'wrapper' ],
 			'newspack/comments-panel-trigger'          => [],
 			'newspack/site-logo'                       => [
-				'render' => [ __CLASS__, 'render_site_logo' ],
-				'edit'   => 'preview',
-				'save'   => 'site-logo',
+				'render'      => [ __CLASS__, 'render_site_logo' ],
+				'edit'        => 'preview',
+				'save'        => 'site-logo',
+				'placeholder' => __( 'Site Title', 'newspack-block-theme' ),
 			],
 			'newspack/byline'                          => [
 				'render'      => [ __CLASS__, 'render_byline' ],
@@ -282,7 +290,7 @@ final class Block_Fallbacks {
 		}
 
 		$name = \wp_specialchars_decode( \get_bloginfo( 'name' ), ENT_QUOTES );
-		if ( '' === trim( $name ) ) {
+		if ( '' === trim( $name ) || \is_singular( 'newspack_nl_cpt' ) ) {
 			return '';
 		}
 
@@ -300,7 +308,10 @@ final class Block_Fallbacks {
 			}
 			/** This filter is documented in newspack-plugin's src/blocks/copyright/class-copyright-block.php */
 			$home_url = \apply_filters( 'newspack_site_title_url', \home_url( '/' ) );
-			$title    = sprintf( '<a href="%1$s" rel="home"%2$s>%3$s</a>', \esc_url( $home_url ), $link, $title );
+			if ( ! is_string( $home_url ) ) {
+				$home_url = \home_url( '/' );
+			}
+			$title = sprintf( '<a href="%1$s" rel="home"%2$s>%3$s</a>', \esc_url( $home_url ), $link, $title );
 		}
 
 		$font  = self::get_heading_font();
@@ -310,19 +321,26 @@ final class Block_Fallbacks {
 	}
 
 	/**
-	 * The font family of the theme's headings, from its global styles.
+	 * The font family of the theme's first-level headings, or of its headings, from its global styles.
 	 *
 	 * @return string A CSS value. Empty when the theme sets none.
 	 */
 	private static function get_heading_font() {
-		$font = \wp_get_global_styles( [ 'elements', 'heading', 'typography', 'fontFamily' ] );
-		if ( ! is_string( $font ) || '' === $font ) {
-			return '';
+		if ( null !== self::$heading_font ) {
+			return self::$heading_font;
 		}
-		if ( preg_match( '/^var:preset\|font-family\|([a-z0-9-]+)$/i', $font, $matches ) ) {
-			return 'var(--wp--preset--font-family--' . $matches[1] . ')';
+
+		self::$heading_font = '';
+		foreach ( [ 'h1', 'heading' ] as $element ) {
+			$font = \wp_get_global_styles( [ 'elements', $element, 'typography', 'fontFamily' ] );
+			if ( is_string( $font ) && '' !== $font ) {
+				$styles             = \wp_style_engine_get_styles( [ 'typography' => [ 'fontFamily' => $font ] ] );
+				self::$heading_font = (string) ( $styles['declarations']['font-family'] ?? '' );
+				break;
+			}
 		}
-		return $font;
+
+		return self::$heading_font;
 	}
 
 	/**

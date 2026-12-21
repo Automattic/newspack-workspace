@@ -302,6 +302,68 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The site title takes the theme's first-level heading font, or its heading font, as a CSS value.
+	 */
+	public function test_site_title_takes_heading_font() {
+		$set_fonts = function ( $theme_json ) {
+			return $theme_json->update_with(
+				[
+					'version' => 3,
+					'styles'  => [
+						'elements' => [
+							'h1'      => [ 'typography' => [ 'fontFamily' => 'var:preset|font-family|display-serif' ] ],
+							'heading' => [ 'typography' => [ 'fontFamily' => 'var:preset|font-family|body-sans' ] ],
+						],
+					],
+				]
+			);
+		};
+		add_filter( 'wp_theme_json_data_theme', $set_fonts );
+		wp_clean_theme_json_cache();
+		// Reset the per-request cache of the font, so it reads the filtered styles.
+		( new ReflectionProperty( Block_Fallbacks::class, 'heading_font' ) )->setValue( null, null );
+
+		$output = do_blocks( '<!-- wp:newspack/site-logo /-->' );
+
+		remove_filter( 'wp_theme_json_data_theme', $set_fonts );
+		wp_clean_theme_json_cache();
+		( new ReflectionProperty( Block_Fallbacks::class, 'heading_font' ) )->setValue( null, null );
+
+		$this->assertStringContainsString( 'style="font-family:var(--wp--preset--font-family--display-serif)"', $output );
+	}
+
+	/**
+	 * The site title links home even when the URL filter returns something other than a string.
+	 */
+	public function test_site_title_links_home_when_url_filter_misbehaves() {
+		$bad_url = function () {
+			return [ 'not', 'a', 'url' ];
+		};
+		add_filter( 'newspack_site_title_url', $bad_url );
+
+		$output = do_blocks( '<!-- wp:newspack/site-logo /-->' );
+
+		remove_filter( 'newspack_site_title_url', $bad_url );
+
+		$this->assertStringContainsString( 'href="' . esc_url( home_url( '/' ) ) . '"', $output );
+	}
+
+	/**
+	 * The public page of a newsletter shows no site title, as the plugin's block doesn't.
+	 */
+	public function test_site_title_hidden_on_newsletter_page() {
+		register_post_type( 'newspack_nl_cpt', [ 'public' => true ] );
+		$newsletter_id = self::factory()->post->create( [ 'post_type' => 'newspack_nl_cpt' ] );
+		$this->go_to( get_permalink( $newsletter_id ) );
+
+		$output = do_blocks( '<!-- wp:newspack/site-logo /-->' );
+
+		unregister_post_type( 'newspack_nl_cpt' );
+
+		$this->assertSame( '', $output );
+	}
+
+	/**
 	 * Site chrome blocks render their core equivalents.
 	 */
 	public function test_site_blocks_render_core_equivalents() {
