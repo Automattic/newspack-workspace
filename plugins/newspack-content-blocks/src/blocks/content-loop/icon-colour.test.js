@@ -5,6 +5,7 @@ jest.mock( 'newspack-colors', () => ( { __esModule: true, default: { 'primary-40
 jest.mock( '@wordpress/block-editor', () => ( { InnerBlocks: { Content: () => null } } ) );
 jest.mock( './edit', () => () => null );
 jest.mock( '../content-loop-item/edit', () => () => null );
+jest.mock( '../content-loop-load-more/edit', () => () => null );
 jest.mock( '../content-loop-category/edit', () => () => null );
 jest.mock( '../content-loop-sponsor/edit', () => () => null );
 jest.mock( '../content-loop-sponsor-byline/edit', () => () => null );
@@ -13,6 +14,7 @@ jest.mock( '../content-loop-tag-labels/edit', () => () => null );
 describe.each( [
 	'content-loop',
 	'content-loop-item',
+	'content-loop-load-more',
 	'content-loop-category',
 	'content-loop-sponsor',
 	'content-loop-sponsor-byline',

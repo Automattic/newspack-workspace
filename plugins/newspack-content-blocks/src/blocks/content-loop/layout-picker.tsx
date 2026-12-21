@@ -23,7 +23,7 @@ import { useState } from '@wordpress/element';
  */
 import { blockIcon } from './icon';
 import { filterTemplate, ItemTemplate } from '../content-loop-item/variations';
-import { getLayoutAttributes, getLayoutPatterns, ITEM_BLOCK, LayoutBlock, LayoutPattern, PARENT_BLOCK, withItem } from './layout';
+import { getLayoutAttributes, getLayoutPatterns, ITEM_BLOCK, LayoutBlock, LayoutPattern, PARENT_BLOCK, withItem, withLoadMore } from './layout';
 
 type PickerProps = {
 	clientId: string;
@@ -41,6 +41,7 @@ const useLayoutPatterns = ( clientId: string ): LayoutPattern[] =>
 
 const useApplyPattern = ( clientId: string, attributes: Record< string, unknown >, isFirstLayout: boolean ) => {
 	const { replaceInnerBlocks, updateBlockAttributes } = useDispatch( blockEditorStore ) as any;
+	const currentBlocks: LayoutBlock[] = useSelect( ( select: any ) => select( blockEditorStore ).getBlocks( clientId ), [ clientId ] );
 	return ( pattern: LayoutPattern, blocks?: LayoutBlock[] ) => {
 		const patternBlock = ( blocks ?? pattern.blocks )?.[ 0 ];
 		if ( ! patternBlock ) {
@@ -49,7 +50,7 @@ const useApplyPattern = ( clientId: string, attributes: Record< string, unknown 
 		updateBlockAttributes( clientId, getLayoutAttributes( attributes, patternBlock.attributes, { isFirstLayout } ) );
 		replaceInnerBlocks(
 			clientId,
-			patternBlock.innerBlocks.map( block => cloneBlock( block as any ) ),
+			withLoadMore( patternBlock.innerBlocks.map( block => cloneBlock( block as any ) ) as LayoutBlock[], currentBlocks ) as any,
 			false
 		);
 	};

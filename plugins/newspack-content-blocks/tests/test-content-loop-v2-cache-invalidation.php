@@ -621,13 +621,17 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 	 */
 	private function load_more_setup( $attrs = [] ) {
 		self::create_posts( 6 );
-		$content = self::v2_block(
-			array_merge(
-				[
-					'loopId'     => 'zz-loop-a',
-					'moreButton' => true,
-				],
-				$attrs
+		$content = str_replace(
+			'<!-- /wp:newspack-blocks/content-loop -->',
+			WP_UnitTestCase_Blocks::LOAD_MORE_MARKUP . '<!-- /wp:newspack-blocks/content-loop -->',
+			self::v2_block(
+				array_merge(
+					[
+						'loopId'     => 'zz-loop-a',
+						'moreButton' => true,
+					],
+					$attrs
+				)
 			)
 		);
 		$page_id = $this->visit_page( $content );

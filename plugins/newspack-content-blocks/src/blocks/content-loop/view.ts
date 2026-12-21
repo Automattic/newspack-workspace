@@ -50,7 +50,7 @@ const fetchWithRetry = async ( url: string, retries: number ): Promise< unknown 
  * @param blockEl The block's wrapper element.
  */
 export const setUpLoadMore = ( blockEl: HTMLElement ): void => {
-	const button = blockEl.querySelector< HTMLButtonElement >( ':scope > [data-next]' );
+	const button = blockEl.querySelector< HTMLButtonElement >( ':scope > .wp-block-newspack-blocks-content-loop-load-more button[data-next]' );
 	const itemsEl = blockEl.querySelector( ':scope > [data-posts] > .wp-block-newspack-blocks-content-loop-item' );
 	if ( ! button || ! itemsEl ) {
 		return;
@@ -58,12 +58,39 @@ export const setUpLoadMore = ( blockEl: HTMLElement ): void => {
 	window.newspackBlocksIsFetching = window.newspackBlocksIsFetching || false;
 	window.newspackBlocksFetchQueue = window.newspackBlocksFetchQueue || [];
 
+	const status = blockEl.querySelector< HTMLElement >( ':scope > .wp-block-newspack-blocks-content-loop-load-more > .status' );
+	const error = blockEl.querySelector< HTMLElement >( ':scope > .wp-block-newspack-blocks-content-loop-load-more > .error' );
+	const posts = blockEl.querySelector< HTMLElement >( ':scope > [data-posts]' );
+	const say = ( key: string ) => {
+		if ( status ) {
+			status.textContent = status.dataset[ key ] ?? '';
+		}
+	};
+
 	let isPending = false;
 	let isEnd = false;
+	let isKeyboard = false;
+
+	const focusFirstNewItem = ( newItems: Element[] ) => {
+		const first = newItems[ 0 ];
+		const target =
+			first?.querySelector< HTMLElement >( 'h1 a, h2 a, h3 a, h4 a, h5 a, h6 a' ) ?? first?.querySelector< HTMLElement >( 'a[href]' );
+		if ( target ) {
+			target.focus();
+			return;
+		}
+		const container = itemsEl.closest< HTMLElement >( '[data-posts]' );
+		if ( container ) {
+			container.setAttribute( 'tabindex', '-1' );
+			container.focus();
+		}
+	};
 
 	const finish = () => {
 		window.newspackBlocksIsFetching = false;
 		blockEl.classList.remove( 'is-loading' );
+		posts?.removeAttribute( 'aria-busy' );
+		isKeyboard = false;
 		isPending = false;
 		window.newspackBlocksFetchQueue?.shift()?.();
 	};
@@ -80,6 +107,11 @@ export const setUpLoadMore = ( blockEl: HTMLElement ): void => {
 		window.newspackBlocksIsFetching = true;
 		blockEl.classList.remove( 'is-error' );
 		blockEl.classList.add( 'is-loading' );
+		posts?.setAttribute( 'aria-busy', 'true' );
+		if ( error ) {
+			error.textContent = '';
+		}
+		say( 'loading' );
 
 		const url = button.getAttribute( 'data-next' ) + '&' + getLoadMoreParams( blockEl );
 		fetchWithRetry( url, FETCH_RETRIES )
@@ -89,16 +121,36 @@ export const setUpLoadMore = ( blockEl: HTMLElement ): void => {
 				}
 				const template = document.createElement( 'template' );
 				template.innerHTML = data.items.map( item => item.html ).join( '' );
+				const newItems = Array.from( template.content.children );
 				itemsEl.append( template.content );
 				if ( data.next ) {
 					button.setAttribute( 'data-next', data.next );
 				}
 				if ( ! data.items.length || ! data.next ) {
 					isEnd = true;
+				}
+				const hadFocus = button.contains( button.ownerDocument.activeElement );
+				if ( isKeyboard || ( isEnd && hadFocus ) ) {
+					focusFirstNewItem( newItems );
+				}
+				if ( isEnd ) {
 					blockEl.classList.remove( 'has-more-button' );
 				}
+				if ( newItems.length ) {
+					say( isEnd ? 'loadedEnd' : 'loaded' );
+				} else if ( isEnd ) {
+					say( 'end' );
+				}
 			} )
-			.catch( () => blockEl.classList.add( 'is-error' ) )
+			.catch( () => {
+				blockEl.classList.add( 'is-error' );
+				if ( error ) {
+					error.textContent = error.dataset.message ?? '';
+				}
+				if ( status ) {
+					status.textContent = '';
+				}
+			} )
 			.finally( finish );
 	};
 
@@ -109,7 +161,10 @@ export const setUpLoadMore = ( blockEl: HTMLElement ): void => {
 		}
 	};
 
-	button.addEventListener( 'click', maybeLoad );
+	button.addEventListener( 'click', event => {
+		isKeyboard = event.detail === 0;
+		maybeLoad();
+	} );
 
 	if ( button.hasAttribute( 'data-infinite-scroll' ) && 'IntersectionObserver' in window ) {
 		new IntersectionObserver( entries => entries.forEach( entry => entry.isIntersecting && maybeLoad() ), { threshold: 1 } ).observe( button );

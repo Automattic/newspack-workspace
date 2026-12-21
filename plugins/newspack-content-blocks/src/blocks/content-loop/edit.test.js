@@ -52,6 +52,8 @@ jest.mock( '@wordpress/data', () => ( {
 
 jest.mock( '@wordpress/core-data', () => ( { store: 'core' } ) );
 
+jest.mock( '@wordpress/blocks', () => ( { createBlocksFromInnerBlocksTemplate: jest.fn( () => [] ) } ) );
+
 jest.mock( '@wordpress/block-editor', () => ( {
 	store: 'core/block-editor',
 	InspectorControls: () => null,

@@ -17,7 +17,13 @@ final class Content_Loop {
 
 	const ITEM_BLOCK = 'newspack-blocks/content-loop-item';
 
+	const LOAD_MORE_BLOCK = 'newspack-blocks/content-loop-load-more';
+
 	const LOOP_POST_IDS_CONTEXT = 'newspack-blocks/loopPostIds';
+
+	const LOAD_MORE_URL_CONTEXT = 'newspack-blocks/loadMoreUrl';
+
+	const INFINITE_SCROLL_CONTEXT = 'newspack-blocks/infiniteScroll';
 
 	const REST_ROUTE = 'newspack-content-blocks/v1/content-loop';
 
@@ -175,8 +181,8 @@ final class Content_Loop {
 	}
 
 	/**
-	 * Register both blocks, on every site, so saved v2 content renders whatever
-	 * the theme.
+	 * Register the parent, item template and Load more blocks, on every site, so
+	 * saved v2 content renders whatever the theme.
 	 */
 	public static function register_blocks(): void {
 		wp_register_style(
@@ -199,6 +205,10 @@ final class Content_Loop {
 				'render_callback'   => [ __CLASS__, 'render_item' ],
 				'skip_inner_blocks' => true,
 			]
+		);
+		register_block_type(
+			NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/blocks/content-loop-load-more',
+			[ 'render_callback' => [ __CLASS__, 'render_load_more' ] ]
 		);
 	}
 
@@ -334,12 +344,17 @@ final class Content_Loop {
 			add_filter( 'wp_get_attachment_image_attributes', [ __CLASS__, 'prioritize_image' ], 20 );
 		}
 
-		$context = array_merge( $block->context, [ self::LOOP_POST_IDS_CONTEXT => $post_ids ] );
-		$before  = '';
-		$items   = '';
-		$after   = '';
-		$is_item = false;
+		$context   = array_merge( $block->context, [ self::LOOP_POST_IDS_CONTEXT => $post_ids ] );
+		$before    = '';
+		$items     = '';
+		$after     = '';
+		$is_item   = false;
+		$load_more = null;
 		foreach ( $inner_blocks as $inner_block ) {
+			if ( self::LOAD_MORE_BLOCK === $inner_block['blockName'] ) {
+				$load_more = $inner_block;
+				continue;
+			}
 			$html = ( new \WP_Block( $inner_block, $context ) )->render();
 			if ( self::ITEM_BLOCK === $inner_block['blockName'] ) {
 				$items  .= $html;
@@ -353,16 +368,19 @@ final class Content_Loop {
 
 		remove_filter( 'wp_get_attachment_image_attributes', [ __CLASS__, 'prioritize_image' ], 20 );
 
-		$next_url = self::get_load_more_url( $attributes, $query, $query_args, $paging );
+		$next_url = $load_more ? self::get_load_more_url( $attributes, $query, $query_args, $paging ) : '';
 		$button   = '';
 		if ( $next_url ) {
-			$button = sprintf(
-				'<button type="button" class="wp-block-button__link" data-next="%1$s"%2$s><span class="label">%3$s</span><span class="loading"></span></button><p class="error">%4$s</p>',
-				esc_url( $next_url ),
-				empty( $attributes['infiniteScroll'] ) ? '' : ' data-infinite-scroll="true"',
-				esc_html( ! empty( $attributes['moreButtonText'] ) ? $attributes['moreButtonText'] : __( 'Load more posts', 'newspack-content-blocks' ) ),
-				esc_html__( "Couldn't load more. Try again.", 'newspack-content-blocks' )
+			$load_more_context = array_merge(
+				$block->context,
+				[
+					self::LOAD_MORE_URL_CONTEXT   => $next_url,
+					self::INFINITE_SCROLL_CONTEXT => ! empty( $attributes['infiniteScroll'] ),
+				]
 			);
+			$button = ( new \WP_Block( $load_more, $load_more_context ) )->render();
+		}
+		if ( $button ) {
 			Blocks::enqueue_view_assets( 'content-loop', 'defer' );
 		}
 
@@ -374,6 +392,50 @@ final class Content_Loop {
 			$items,
 			$after,
 			$button
+		);
+	}
+
+	/**
+	 * Render the Load more block: its Button block as a `<button>` that names the
+	 * next posts' URL, with the loading spinner, an alert for failed loads and
+	 * the live region the Load more script writes to. Nothing when the loop has
+	 * no more posts, or its Button block has no text.
+	 *
+	 * @param array     $attributes Block attributes.
+	 * @param string    $content    Rendered Buttons block.
+	 * @param \WP_Block $block      Block instance.
+	 * @return string
+	 */
+	public static function render_load_more( array $attributes, string $content, \WP_Block $block ): string { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
+		$url = $block->context[ self::LOAD_MORE_URL_CONTEXT ] ?? '';
+		if ( ! is_string( $url ) || '' === $url ) {
+			return '';
+		}
+		$processor = new \WP_HTML_Tag_Processor( $content );
+		if ( ! $processor->next_tag( 'button' ) ) {
+			return '';
+		}
+		$processor->set_attribute( 'type', 'button' );
+		$processor->set_attribute( 'data-next', esc_url_raw( $url ) );
+		if ( ! empty( $block->context[ self::INFINITE_SCROLL_CONTEXT ] ) ) {
+			$processor->set_attribute( 'data-infinite-scroll', 'true' );
+		}
+		$html = preg_replace(
+			'#(<button\b[^>]*>)(.*?)(</button>)#s',
+			'$1<span class="label">$2</span><span class="loading"></span>$3',
+			$processor->get_updated_html(),
+			1
+		);
+
+		return sprintf(
+			'<div %1$s>%2$s<p class="error" role="alert" data-message="%3$s"></p><p class="status" role="status" aria-live="polite" data-loading="%4$s" data-loaded="%5$s" data-end="%6$s" data-loaded-end="%7$s"></p></div>',
+			get_block_wrapper_attributes(),
+			$html,
+			esc_attr__( "Couldn't load more. Try again.", 'newspack-content-blocks' ),
+			esc_attr__( 'Loading more posts', 'newspack-content-blocks' ),
+			esc_attr__( 'More posts loaded', 'newspack-content-blocks' ),
+			esc_attr__( 'No more posts', 'newspack-content-blocks' ),
+			esc_attr__( 'More posts loaded. No more posts.', 'newspack-content-blocks' )
 		);
 	}
 

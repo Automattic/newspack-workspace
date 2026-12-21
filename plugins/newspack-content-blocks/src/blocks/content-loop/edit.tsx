@@ -4,7 +4,8 @@
  * WordPress dependencies
  */
 import { __ } from '@wordpress/i18n';
-import { InspectorControls, RichText, store as blockEditorStore, useBlockProps, useInnerBlocksProps } from '@wordpress/block-editor';
+import { InspectorControls, store as blockEditorStore, useBlockProps, useInnerBlocksProps } from '@wordpress/block-editor';
+import { createBlocksFromInnerBlocksTemplate } from '@wordpress/blocks';
 import { Notice, PanelBody, SelectControl, Spinner, ToggleControl } from '@wordpress/components';
 import { store as coreStore } from '@wordpress/core-data';
 import { useDispatch, useSelect } from '@wordpress/data';
@@ -21,6 +22,7 @@ import { LoopPostsContext } from './context';
 import { ChangeLayoutControl, LayoutPlaceholder } from './layout-picker';
 import { hasItemLayout, PARENT_BLOCK } from './layout';
 import { createLoopId, needsNewLoopId } from './loop-id';
+import { getLoadMoreBlockTemplate, LOAD_MORE_BLOCK } from '../content-loop-load-more/template';
 import { getSamplePosts } from './preview/sample-posts';
 import { isInPageEditor, isSamplePreview } from './preview/is-sample-preview';
 
@@ -119,6 +121,14 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 
 	const innerBlocksProps = useInnerBlocksProps( { 'data-posts': '' } );
 	const hasLayout = useSelect( ( select: any ) => hasItemLayout( select( blockEditorStore ).getBlocks( clientId ) ), [ clientId ] );
+	const loadMoreClientId: string | undefined = useSelect(
+		( select: any ) =>
+			select( blockEditorStore )
+				.getBlocks( clientId )
+				.find( ( block: any ) => block.name === LOAD_MORE_BLOCK )?.clientId,
+		[ clientId ]
+	);
+	const { insertBlocks, removeBlock } = useDispatch( blockEditorStore ) as any;
 
 	const handleAttributeChange = ( key: HomepageArticlesAttributesKey ) => ( value: any ) => setAttributes( { [ key ]: value } );
 	const {
@@ -135,17 +145,16 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 		hideOnPaged,
 		stickyFirst,
 		moreButton,
-		moreButtonText,
 		infiniteScroll,
 	} = attributes;
 
 	const isContextual = ! specificMode && contextualMode;
 	const isPagedByTemplate = isContextual && isTemplateContext;
 	let pagination = 'none';
-	if ( moreButton ) {
+	if ( moreButton && loadMoreClientId ) {
 		pagination = infiniteScroll ? 'infinite-scroll' : 'load-more';
 	}
-	const showsMoreButton = moreButton && ! specificMode && ! isPagedByTemplate && ! isBlogPrivate();
+	const showsMoreButton = 'none' !== pagination && ! specificMode && ! isPagedByTemplate && ! isBlogPrivate();
 	const blockProps = useBlockProps( { className: hasLayout && showsMoreButton ? 'has-more-button' : undefined } );
 
 	return (
@@ -211,12 +220,20 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 								{ label: __( 'Load more button', 'newspack-content-blocks' ), value: 'load-more' },
 								{ label: __( 'Infinite scroll', 'newspack-content-blocks' ), value: 'infinite-scroll' },
 							] }
-							onChange={ ( value: string ) =>
-								setAttributes( {
-									moreButton: 'load-more' === value || 'infinite-scroll' === value,
-									infiniteScroll: 'infinite-scroll' === value,
-								} )
-							}
+							onChange={ ( value: string ) => {
+								const paginates = 'load-more' === value || 'infinite-scroll' === value;
+								setAttributes( { moreButton: paginates, infiniteScroll: 'infinite-scroll' === value } );
+								if ( paginates && ! loadMoreClientId ) {
+									insertBlocks(
+										createBlocksFromInnerBlocksTemplate( [ getLoadMoreBlockTemplate() ] as never ),
+										undefined,
+										clientId,
+										false
+									);
+								} else if ( ! paginates && loadMoreClientId ) {
+									removeBlock( loadMoreClientId, false );
+								}
+							} }
 							__next40pxDefaultSize
 							__nextHasNoMarginBottom
 						/>
@@ -253,17 +270,6 @@ const Edit = ( { clientId, attributes, setAttributes }: EditProps ) => {
 					<LoopPostsContext.Provider value={ loopPosts }>
 						<div { ...innerBlocksProps } />
 					</LoopPostsContext.Provider>
-				) }
-				{ hasLayout && showsMoreButton && (
-					<div className="wp-block-button">
-						<RichText
-							placeholder={ __( 'Load more posts', 'newspack-content-blocks' ) }
-							value={ moreButtonText }
-							onChange={ ( value: string ) => setAttributes( { moreButtonText: value } ) }
-							className="wp-block-button__link"
-							allowedFormats={ [] }
-						/>
-					</div>
 				) }
 			</div>
 		</>
