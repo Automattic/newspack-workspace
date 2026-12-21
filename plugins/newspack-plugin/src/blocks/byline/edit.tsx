@@ -111,9 +111,12 @@ export default function Edit( { attributes, context, setAttributes }: BylineEdit
 			<div { ...blockProps } className={ clsx( blockProps.className, sponsorByline && 'is-sponsored' ) }>
 				{ authorByline }
 				{ authorByline && sponsorByline && (
-					<span className="byline-separator" aria-hidden="true">
-						{ ` ${ _x( '·', 'separates the author and sponsor bylines', 'newspack-plugin' ) } ` }
-					</span>
+					<>
+						{ ' ' }
+						<span className="byline-separator" aria-hidden="true">
+							{ _x( '·', 'separates the author and sponsor bylines', 'newspack-plugin' ) }
+						</span>{ ' ' }
+					</>
 				) }
 				{ sponsorByline }
 			</div>
