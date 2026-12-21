@@ -61,7 +61,7 @@
 				{
 					"name": "Scrim",
 					"slug": "scrim",
-					"gradient": "linear-gradient( to top, color-mix( in oklab, var(--wp--preset--color--contrast) 80%, transparent ) 0%, transparent 65% )"
+					"gradient": "linear-gradient( to top, color-mix( in oklab, var(--wp--custom--color--neutral-100) 80%, transparent ) 0%, transparent 65% )"
 				},
 				{
 					"name": "Accent",
