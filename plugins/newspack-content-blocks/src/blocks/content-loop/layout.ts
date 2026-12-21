@@ -9,6 +9,7 @@ const LOAD_MORE_BLOCK = 'newspack-blocks/content-loop-load-more';
 export const PATTERN_CATEGORY = 'newspack-content-loop-v2';
 
 export type LayoutBlock = {
+	clientId?: string;
 	name: string;
 	attributes: Record< string, unknown >;
 	innerBlocks: LayoutBlock[];
@@ -36,7 +37,7 @@ const KEPT_ATTRIBUTES = [ ...OWN_ATTRIBUTES, 'metadata', 'lock' ];
 export const hasItemLayout = ( innerBlocks: Pick< LayoutBlock, 'name' | 'innerBlocks' >[] ): boolean =>
 	innerBlocks.some( block => block.name === ITEM_BLOCK && block.innerBlocks.length > 0 );
 
-const findLoops = ( blocks: LayoutBlock[] ): LayoutBlock[] =>
+export const findLoops = ( blocks: LayoutBlock[] ): LayoutBlock[] =>
 	blocks.flatMap( block => ( block.name === PARENT_BLOCK ? [ block ] : findLoops( block.innerBlocks ?? [] ) ) );
 
 /**

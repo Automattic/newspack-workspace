@@ -7,11 +7,13 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
  * Internal dependencies
  */
 import { blockIcon } from './icon';
-import { ChangeLayoutControl, getFitWidth, LayoutPlaceholder } from './layout-picker';
+import { ChangeLayoutControl, getFitWidth, isWidthChange, LayoutPlaceholder } from './layout-picker';
 
-const mockDispatch = { replaceBlocks: jest.fn(), replaceInnerBlocks: jest.fn(), updateBlockAttributes: jest.fn() };
-const mockState = { patterns: [], variations: [], innerBlocks: [], hasStage: true };
+const mockDispatch = { replaceBlocks: jest.fn(), replaceInnerBlocks: jest.fn(), selectBlock: jest.fn(), updateBlockAttributes: jest.fn() };
+const mockState = { patterns: [], variations: [], innerBlocks: [], layoutParents: [], hasStage: true };
 
+// A lazy fallback, not a spread of `jest.requireActual`: @wordpress/data imports itself through `../../`, which
+// resolves to this mock, so reading its exports while it loads would re-enter this factory mid-load.
 jest.mock( '@wordpress/data', () => {
 	const mocked = {
 		useSelect: mapSelect =>
@@ -22,6 +24,7 @@ jest.mock( '@wordpress/data', () => {
 							getBlockType: () => ( { title: 'Content Loop' } ),
 					  }
 					: {
+							getBlockParentsByBlockName: () => mockState.layoutParents,
 							getBlockRootClientId: () => null,
 							__experimentalGetAllowedPatterns: () => mockState.patterns,
 							getBlocks: () => mockState.innerBlocks,
@@ -113,7 +116,11 @@ const railPattern = {
 				metadata: { patternName: 'newspack/content-loop-v2-featured-story-with-numbered-rail', name: 'Featured story with numbered rail' },
 			},
 			innerBlocks: [
-				{ name: 'core/column', attributes: {}, innerBlocks: [ loop( { postsToShow: 5, className: 'is-style-featured' } ) ] },
+				{
+					name: 'core/column',
+					attributes: {},
+					innerBlocks: [ { ...loop( { postsToShow: 5, className: 'is-style-featured' } ), clientId: 'lead-loop' } ],
+				},
 				{ name: 'core/column', attributes: {}, innerBlocks: [ loop( { postsToShow: 4, className: 'is-style-numbered' } ) ] },
 			],
 		},
@@ -142,6 +149,7 @@ describe( 'Content Loop v2 layout picker', () => {
 		mockState.patterns = [ loopPattern ];
 		mockState.variations = [ { name: 'title-date', title: 'Title and Date', innerBlocks: [ [ 'core/post-title' ] ] } ];
 		mockState.innerBlocks = [];
+		mockState.layoutParents = [];
 		mockState.hasStage = true;
 	} );
 
@@ -167,6 +175,7 @@ describe( 'Content Loop v2 layout picker', () => {
 		const [ clientId, innerBlocks ] = mockDispatch.replaceInnerBlocks.mock.calls[ 0 ];
 		expect( clientId ).toBe( 'loop' );
 		expect( innerBlocks ).toEqual( [ { ...loopPattern.blocks[ 0 ].innerBlocks[ 0 ], cloned: true } ] );
+		expect( mockDispatch.selectBlock ).toHaveBeenCalledWith( 'loop', 0 );
 	} );
 
 	it( 'starts blank from the item layouts and keeps other blocks in the loop', () => {
@@ -251,13 +260,72 @@ describe( 'Content Loop v2 layout picker', () => {
 		expect( stageTitle() ).toBe( 'Featured story with numbered rail' );
 	} );
 
-	it( 'stages the layout under the pointer', async () => {
+	it( 'moves focus to the layout under the pointer, so Enter and the arrow keys carry on from it', async () => {
+		mockState.patterns = [ loopPattern, railPattern, { ...loopPattern, name: 'newspack/content-loop-v2-third', title: 'Third' } ];
+		render( <LayoutPlaceholder clientId="loop" attributes={ {} } /> );
+		await openPicker();
+		const [ grid, rail, third ] = screen.getAllByRole( 'option' );
+		act( () => grid.focus() );
+
+		fireEvent.mouseMove( rail, { clientX: 10, clientY: 10 } );
+		fireEvent.mouseMove( rail, { clientX: 12, clientY: 14 } );
+		await settle();
+		expect( document.activeElement ).toBe( rail );
+		expect( rail.getAttribute( 'aria-selected' ) ).toBe( 'true' );
+		expect( stageTitle() ).toBe( 'Featured story with numbered rail' );
+
+		fireEvent.keyDown( rail, { key: 'ArrowDown' } );
+		await settle();
+		expect( document.activeElement ).toBe( third );
+		fireEvent.keyDown( third, { key: 'ArrowUp' } );
+		await settle();
+		fireEvent.keyDown( rail, { key: 'Enter' } );
+		fireEvent.keyUp( rail, { key: 'Enter' } );
+		await settle();
+
+		expect( mockDispatch.replaceBlocks ).toHaveBeenCalled();
+		expect( mockDispatch.updateBlockAttributes ).not.toHaveBeenCalled();
+	} );
+
+	it( 'ignores pointer events that come from the rail scrolling under a still pointer', async () => {
 		mockState.patterns = [ loopPattern, railPattern ];
 		render( <LayoutPlaceholder clientId="loop" attributes={ {} } /> );
 		await openPicker();
-		fireEvent.mouseEnter( screen.getByRole( 'option', { name: 'Featured story with numbered rail' } ) );
+		const [ grid, rail ] = screen.getAllByRole( 'option' );
+		act( () => grid.focus() );
 
-		expect( stageTitle() ).toBe( 'Featured story with numbered rail' );
+		fireEvent.mouseMove( grid, { clientX: 10, clientY: 10 } );
+		fireEvent.mouseMove( rail, { clientX: 10, clientY: 10 } );
+		await settle();
+
+		expect( document.activeElement ).toBe( grid );
+		expect( stageTitle() ).toBe( 'Grid of three' );
+	} );
+
+	it( 'offers only single-loop layouts to a loop that is already inside columns', async () => {
+		mockState.patterns = [ loopPattern, railPattern ];
+		mockState.layoutParents = [ 'column' ];
+		render( <ChangeLayoutControl clientId="loop" attributes={ {} } /> );
+		fireEvent.click( screen.getByText( 'Change Layout' ) );
+		await settle();
+
+		expect( screen.getAllByRole( 'option' ).map( option => option.querySelector( '[id$="-name"]' ).textContent ) ).toEqual( [ 'Grid of three' ] );
+	} );
+
+	it( 'keeps one stage preview while moving through the layouts', async () => {
+		mockState.patterns = [ loopPattern, railPattern ];
+		render( <LayoutPlaceholder clientId="loop" attributes={ {} } /> );
+		await openPicker();
+		const [ grid ] = screen.getAllByRole( 'option' );
+		const stagePreview = () => document.querySelector( '.newspack-content-loop-layout-picker__sheet-preview [data-testid="preview"]' );
+		const before = stagePreview();
+
+		act( () => grid.focus() );
+		fireEvent.keyDown( grid, { key: 'ArrowDown' } );
+		await settle();
+
+		expect( stagePreview() ).toBe( before );
+		expect( stagePreview().getAttribute( 'data-blocks' ) ).toBe( 'core/columns' );
 	} );
 
 	it( 'applies the layout on Enter and closes the picker', async () => {
@@ -299,6 +367,7 @@ describe( 'Content Loop v2 layout picker', () => {
 			'newspack-blocks/content-loop-load-more',
 		] );
 		expect( second.attributes ).toEqual( { postsToShow: 4, className: 'is-style-numbered' } );
+		expect( mockDispatch.selectBlock ).toHaveBeenCalledWith( 'lead-loop', 0 );
 		expect( screen.queryByRole( 'dialog' ) ).toBeNull();
 	} );
 
@@ -341,7 +410,16 @@ describe( 'getFitWidth', () => {
 	} );
 
 	it( 'fits the preview inside an inset and never past its own width', () => {
-		expect( getFitWidth( { width: 1000, height: 548, ratio: 0.5, inset: 48 } ) ).toBe( 1000 );
+		expect( getFitWidth( { width: 2000, height: 548, ratio: 0.5, inset: 48 } ) ).toBe( 1048 );
 		expect( getFitWidth( { width: 2000, height: 2000, ratio: 0.5, inset: 48, max: 1200 } ) ).toBe( 1248 );
+	} );
+} );
+
+describe( 'isWidthChange', () => {
+	it( 'applies the first width and real changes, and ignores a pixel of rounding', () => {
+		expect( isWidthChange( undefined, 400 ) ).toBe( true );
+		expect( isWidthChange( 400, 401 ) ).toBe( false );
+		expect( isWidthChange( 400, 399 ) ).toBe( false );
+		expect( isWidthChange( 400, 402 ) ).toBe( true );
 	} );
 } );

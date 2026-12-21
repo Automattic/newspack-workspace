@@ -17,7 +17,7 @@ import { Button, Composite, Modal, Placeholder, ToolbarButton } from '@wordpress
 import { useInstanceId, useMergeRefs, useViewportMatch } from '@wordpress/compose';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useLayoutEffect, useMemo, useRef, useState } from '@wordpress/element';
-import type { RefObject } from 'react';
+import type { MouseEvent, RefObject } from 'react';
 
 /**
  * Internal dependencies
@@ -25,6 +25,7 @@ import type { RefObject } from 'react';
 import { blockIcon } from './icon';
 import { filterTemplate, ItemTemplate } from '../content-loop-item/variations';
 import {
+	findLoops,
 	getLayoutAttributes,
 	getLayoutPatterns,
 	getStoryCount,
@@ -46,19 +47,31 @@ type PickerProps = {
 
 const EMPTY_PATTERNS: LayoutPattern[] = [];
 
+const LAYOUT_PARENTS = [ 'core/column', 'core/columns' ];
+
 const useLayoutPatterns = ( clientId: string ): LayoutPattern[] => {
-	const patterns: LayoutPattern[] = useSelect(
+	const { patterns, isInLayout } = useSelect(
 		( select: any ) => {
-			const { getBlockRootClientId, __experimentalGetAllowedPatterns: getAllowedPatterns } = select( blockEditorStore );
-			return getAllowedPatterns( getBlockRootClientId( clientId ) ) ?? EMPTY_PATTERNS;
+			const {
+				getBlockParentsByBlockName,
+				getBlockRootClientId,
+				__experimentalGetAllowedPatterns: getAllowedPatterns,
+			} = select( blockEditorStore );
+			return {
+				patterns: ( getAllowedPatterns( getBlockRootClientId( clientId ) ) ?? EMPTY_PATTERNS ) as LayoutPattern[],
+				isInLayout: getBlockParentsByBlockName( clientId, LAYOUT_PARENTS ).length > 0,
+			};
 		},
 		[ clientId ]
 	);
-	return useMemo( () => getLayoutPatterns( patterns ), [ patterns ] );
+	return useMemo( () => {
+		const layouts = getLayoutPatterns( patterns );
+		return isInLayout ? layouts.filter( isSingleLoopPattern ) : layouts;
+	}, [ patterns, isInLayout ] );
 };
 
 const useApplyPattern = ( clientId: string, attributes: Record< string, unknown >, isFirstLayout: boolean ) => {
-	const { replaceBlocks, replaceInnerBlocks, updateBlockAttributes } = useDispatch( blockEditorStore ) as any;
+	const { replaceBlocks, replaceInnerBlocks, selectBlock, updateBlockAttributes } = useDispatch( blockEditorStore ) as any;
 	const currentBlocks: LayoutBlock[] = useSelect( ( select: any ) => select( blockEditorStore ).getBlocks( clientId ), [ clientId ] );
 	const clone = ( block: LayoutBlock ): LayoutBlock => cloneBlock( block as any ) as LayoutBlock;
 	return ( pattern: LayoutPattern ) => {
@@ -70,19 +83,22 @@ const useApplyPattern = ( clientId: string, attributes: Record< string, unknown 
 			const [ patternBlock ] = blocks;
 			updateBlockAttributes( clientId, getLayoutAttributes( attributes, patternBlock.attributes, { isFirstLayout } ) );
 			replaceInnerBlocks( clientId, withLoadMore( patternBlock.innerBlocks.map( clone ), currentBlocks ), false );
+			selectBlock( clientId, 0 );
 			return;
 		}
-		replaceBlocks(
-			clientId,
-			withFirstLoop(
-				blocks.map( block => withoutPatternMetadata( clone( block ), pattern ) ),
-				loop => ( {
-					...loop,
-					attributes: { ...attributes, ...getLayoutAttributes( attributes, loop.attributes, { isFirstLayout } ) },
-					innerBlocks: withLoadMore( loop.innerBlocks, currentBlocks ),
-				} )
-			)
+		const layoutBlocks = withFirstLoop(
+			blocks.map( block => withoutPatternMetadata( clone( block ), pattern ) ),
+			loop => ( {
+				...loop,
+				attributes: { ...attributes, ...getLayoutAttributes( attributes, loop.attributes, { isFirstLayout } ) },
+				innerBlocks: withLoadMore( loop.innerBlocks, currentBlocks ),
+			} )
 		);
+		replaceBlocks( clientId, layoutBlocks );
+		const [ firstLoop ] = findLoops( layoutBlocks );
+		if ( firstLoop?.clientId ) {
+			selectBlock( firstLoop.clientId, 0 );
+		}
 	};
 };
 
@@ -102,17 +118,25 @@ type FitBox = { width: number; height: number; ratio: number; inset?: number; ma
 export const getFitWidth = ( { width, height, ratio, inset = 0, max = Infinity }: FitBox ): number =>
 	Math.floor( Math.min( width, ( height - inset ) / ratio + inset, max + inset ) );
 
+/**
+ * Whether a newly fitted width is worth applying. Sub-pixel rounding of the scaled preview would otherwise
+ * resize it back and forth by a pixel forever.
+ */
+export const isWidthChange = ( current: number | undefined, next: number ): boolean => current === undefined || Math.abs( next - current ) > 1;
+
 const useFitWidth = (
 	frameRef: RefObject< HTMLDivElement >,
+	sizedRef: RefObject< HTMLDivElement >,
 	preview: HTMLDivElement | null,
 	{ sheetRef, max }: { sheetRef?: RefObject< HTMLDivElement >; max?: number } = {}
 ) => {
-	const [ width, setWidth ] = useState< number >();
 	useLayoutEffect( () => {
 		const frame = frameRef.current;
-		if ( ! frame || ! preview || typeof window.ResizeObserver === 'undefined' ) {
+		const sized = sizedRef.current;
+		if ( ! frame || ! sized || ! preview || typeof window.ResizeObserver === 'undefined' ) {
 			return;
 		}
+		let current: number | undefined;
 		const fit = () => {
 			if ( ! preview.offsetHeight || ! preview.offsetWidth ) {
 				return;
@@ -126,23 +150,26 @@ const useFitWidth = (
 				inset: sheet ? parseFloat( window.getComputedStyle( sheet ).paddingInlineStart ) * 2 : 0,
 				max,
 			} );
-			setWidth( current => ( current === next ? current : next ) );
+			if ( isWidthChange( current, next ) ) {
+				current = next;
+				sized.style.inlineSize = `${ next }px`;
+			}
 		};
 		const observer = new window.ResizeObserver( fit );
 		observer.observe( frame );
 		observer.observe( preview );
 		return () => observer.disconnect();
-	}, [ frameRef, preview, sheetRef, max ] );
-	return width;
+	}, [ frameRef, sizedRef, preview, sheetRef, max ] );
 };
 
 const Thumbnail = ( { pattern }: { pattern: LayoutPattern } ) => {
 	const frameRef = useRef< HTMLDivElement >( null );
+	const sizedRef = useRef< HTMLDivElement >( null );
 	const [ preview, setPreview ] = useState< HTMLDivElement | null >( null );
-	const width = useFitWidth( frameRef, preview );
+	useFitWidth( frameRef, sizedRef, preview );
 	return (
 		<div className="newspack-content-loop-layout-picker__thumbnail" aria-hidden="true" ref={ useMergeRefs( [ frameRef, makeInert ] ) }>
-			<div ref={ setPreview } className="newspack-content-loop-layout-picker__thumbnail-preview" style={ { inlineSize: width } }>
+			<div ref={ useMergeRefs( [ sizedRef, setPreview ] ) } className="newspack-content-loop-layout-picker__thumbnail-preview">
 				<BlockPreview.Async placeholder={ null }>
 					<BlockPreview blocks={ pattern.blocks } viewportWidth={ pattern.viewportWidth ?? 1200 } />
 				</BlockPreview.Async>
@@ -156,7 +183,14 @@ const Stage = ( { pattern }: { pattern: LayoutPattern } ) => {
 	const sheetRef = useRef< HTMLDivElement >( null );
 	const [ preview, setPreview ] = useState< HTMLDivElement | null >( null );
 	const viewportWidth = pattern.viewportWidth ?? 1200;
-	const width = useFitWidth( frameRef, preview, { sheetRef, max: viewportWidth } );
+	useFitWidth( frameRef, sheetRef, preview, { sheetRef, max: viewportWidth } );
+
+	useLayoutEffect( () => {
+		preview?.getAnimations?.().forEach( animation => {
+			animation.cancel();
+			animation.play();
+		} );
+	}, [ preview, pattern.name ] );
 
 	return (
 		<div className="newspack-content-loop-layout-picker__stage" aria-hidden="true" ref={ makeInert }>
@@ -165,8 +199,8 @@ const Stage = ( { pattern }: { pattern: LayoutPattern } ) => {
 				<span className="newspack-content-loop-layout-picker__count">{ getStoryLabel( pattern ) }</span>
 			</div>
 			<div className="newspack-content-loop-layout-picker__frame" ref={ frameRef }>
-				<div className="newspack-content-loop-layout-picker__sheet" ref={ sheetRef } style={ { inlineSize: width } }>
-					<div key={ pattern.name } ref={ setPreview } className="newspack-content-loop-layout-picker__sheet-preview">
+				<div className="newspack-content-loop-layout-picker__sheet" ref={ sheetRef }>
+					<div ref={ setPreview } className="newspack-content-loop-layout-picker__sheet-preview">
 						<BlockPreview blocks={ pattern.blocks } viewportWidth={ viewportWidth } />
 					</div>
 				</div>
@@ -187,6 +221,18 @@ const LayoutModal = ( { clientId, attributes, isFirstLayout, onClose }: PickerPr
 		patterns.findIndex( ( _pattern, index ) => getItemId( index ) === activeId )
 	);
 	const stagedPattern = patterns[ activeIndex ];
+	const pointer = useRef< { x: number; y: number } >();
+	const followPointer = ( event: MouseEvent< HTMLDivElement > ) => {
+		const last = pointer.current;
+		pointer.current = { x: event.clientX, y: event.clientY };
+		if ( ! last || ( last.x === event.clientX && last.y === event.clientY ) ) {
+			return;
+		}
+		const option = event.currentTarget;
+		if ( option.ownerDocument.activeElement !== option ) {
+			option.focus( { preventScroll: true } );
+		}
+	};
 
 	return (
 		<Modal
@@ -216,7 +262,7 @@ const LayoutModal = ( { clientId, attributes, isFirstLayout, onClose }: PickerPr
 								aria-labelledby={ `${ id }-name` }
 								aria-describedby={ `${ id }-count` }
 								className="newspack-content-loop-layout-picker__option"
-								onMouseEnter={ () => setActiveId( id ) }
+								onMouseMove={ followPointer }
 								onClick={ () => {
 									applyPattern( pattern );
 									onClose();
