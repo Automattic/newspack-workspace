@@ -5,11 +5,13 @@
  * @package Newspack_Content_Blocks
  */
 
+use Newspack_Content_Blocks\Content_Loop;
+use Newspack_Content_Blocks\Content_Loop_Labels;
 use Newspack_Content_Blocks\Patterns;
 
 /**
- * Where Content Loop v2 is available, the v1 block and its patterns leave the
- * inserter.
+ * Where Content Loop v2 is available, the v1 block leaves the inserter and the
+ * Homepage Posts patterns stay, with v2 blocks in place of their v1 blocks.
  */
 class ContentLoopV2HidesV1Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
@@ -29,6 +31,10 @@ class ContentLoopV2HidesV1Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			if ( $registry->is_registered( 'newspack/' . $slug ) ) {
 				$registry->unregister( 'newspack/' . $slug );
 			}
+		}
+		$categories = WP_Block_Pattern_Categories_Registry::get_instance();
+		if ( $categories->is_registered( Content_Loop::PATTERN_CATEGORY ) ) {
+			$categories->unregister( Content_Loop::PATTERN_CATEGORY );
 		}
 		remove_filter( 'template', [ __CLASS__, 'newspack_block_theme' ] );
 		remove_all_filters( 'newspack_content_blocks_content_loop_v2_available' );
@@ -119,23 +125,33 @@ class ContentLoopV2HidesV1Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			$original = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/' . substr( $name, strlen( 'newspack/' ) ) . '.php';
 			$this->assertNotFalse( $pattern['inserter'] ?? true, "$name is offered in the inserter." );
 			$this->assertSame( $original['content'], $pattern['content'], "$name keeps its v1 blocks." );
+			$this->assertSame( [ 'newspack-homepage-posts' ], $pattern['categories'], "$name keeps its category." );
 		}
+		$this->assertTrue( WP_Block_Pattern_Categories_Registry::get_instance()->is_registered( 'newspack-homepage-posts' ) );
 	}
 
 	/**
 	 * On Newspack Block Theme the Homepage Posts patterns are offered with
-	 * Content Loop v2 blocks in place of every v1 block. The archive patterns
-	 * keep their own settings.
+	 * Content Loop v2 blocks in place of every v1 block, in the category of the
+	 * v2 patterns, and keep the label blocks the site can show: the test stubs
+	 * stand in for newspack-sponsors and tag labels. The archive patterns keep
+	 * their own settings.
 	 */
 	public function test_homepage_patterns_use_v2_on_block_theme() {
 		self::register_patterns();
 		$registry = WP_Block_Patterns_Registry::get_instance();
+		$contents = '';
 		foreach ( self::homepage_pattern_names() as $name ) {
 			$pattern = $registry->get_registered( $name );
 			$this->assertNotFalse( $pattern['inserter'] ?? true, "$name is offered in the inserter." );
 			$this->assertStringNotContainsString( 'wp:' . self::V1_BLOCK, $pattern['content'], "$name has no v1 block." );
 			$this->assertStringContainsString( '<!-- wp:newspack-blocks/content-loop ', $pattern['content'], "$name has a v2 block." );
+			$this->assertSame( [ Content_Loop::PATTERN_CATEGORY ], $pattern['categories'], "$name is in the v2 category." );
+			$contents .= $pattern['content'];
 		}
+		$this->assertStringContainsString( '<!-- wp:' . Content_Loop_Labels::SPONSOR_BLOCK . ' ', $contents );
+		$this->assertStringContainsString( '<!-- wp:' . Content_Loop_Labels::TAG_LABELS_BLOCK . ' ', $contents );
+		$this->assertTrue( WP_Block_Pattern_Categories_Registry::get_instance()->is_registered( Content_Loop::PATTERN_CATEGORY ) );
 		foreach ( Patterns::get_archive_pattern_slugs() as $slug ) {
 			$pattern = $registry->get_registered( 'newspack/' . $slug );
 			if ( $pattern ) {

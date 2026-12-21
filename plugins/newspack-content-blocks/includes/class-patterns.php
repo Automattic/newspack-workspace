@@ -182,23 +182,33 @@ class Patterns {
 	/**
 	 * Registers block patterns and categories, on admin requests only (see init()).
 	 * Where Content Loop v2 is available, the Homepage Posts patterns are
-	 * registered with v2 blocks in place of their v1 blocks.
+	 * registered with v2 blocks in place of their v1 blocks, in the category of
+	 * the v2 patterns.
 	 */
 	public static function register_block_patterns_and_categories() {
-		if ( function_exists( 'register_block_pattern' ) && self::should_register_patterns() ) {
-			for ( $i = 1; $i <= self::HOMEPAGE_POSTS_COUNT; $i++ ) {
-				$block_pattern      = 'homepage-posts-' . $i;
-				$pattern            = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/' . $block_pattern . '.php';
-				$pattern['content'] = Content_Loop::replace_v1_blocks( $pattern['content'], NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/homepage-posts-v2.php' );
-				register_block_pattern( 'newspack/' . $block_pattern, $pattern );
-			}
+		if ( ! function_exists( 'register_block_pattern' ) ) {
+			return;
 		}
-
-		if ( function_exists( 'register_block_pattern_category' ) ) {
+		$v2_available = Content_Loop::is_available();
+		if ( $v2_available ) {
+			Content_Loop::register_pattern_category();
+		} else {
 			register_block_pattern_category(
 				'newspack-homepage-posts',
 				[ 'label' => __( 'Newspack Content Loop', 'newspack-content-blocks' ) ]
 			);
+		}
+		if ( ! self::should_register_patterns() ) {
+			return;
+		}
+		for ( $i = 1; $i <= self::HOMEPAGE_POSTS_COUNT; $i++ ) {
+			$block_pattern = 'homepage-posts-' . $i;
+			$pattern       = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/' . $block_pattern . '.php';
+			if ( $v2_available ) {
+				$pattern['content']    = Content_Loop::replace_v1_blocks( $pattern['content'], NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/homepage-posts-v2.php' );
+				$pattern['categories'] = [ Content_Loop::PATTERN_CATEGORY ];
+			}
+			register_block_pattern( 'newspack/' . $block_pattern, $pattern );
 		}
 	}
 

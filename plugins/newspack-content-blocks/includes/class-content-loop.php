@@ -134,10 +134,7 @@ final class Content_Loop {
 		if ( ! function_exists( 'register_block_pattern' ) || ! self::is_available() ) {
 			return;
 		}
-		register_block_pattern_category(
-			self::PATTERN_CATEGORY,
-			[ 'label' => __( 'Newspack Content Loop', 'newspack-content-blocks' ) ]
-		);
+		self::register_pattern_category();
 		$block_types = \WP_Block_Type_Registry::get_instance();
 		$patterns    = \WP_Block_Patterns_Registry::get_instance();
 		$prepared    = self::get_prepared_patterns();
@@ -165,6 +162,17 @@ final class Content_Loop {
 	 */
 	public static function get_patterns_transient(): string {
 		return self::PATTERNS_TRANSIENT . '_' . determine_locale();
+	}
+
+	/**
+	 * Register the pattern category of the Content Loop v2 patterns, which the
+	 * Homepage Posts patterns join where v2 is available.
+	 */
+	public static function register_pattern_category(): void {
+		register_block_pattern_category(
+			self::PATTERN_CATEGORY,
+			[ 'label' => __( 'Newspack Content Loop', 'newspack-content-blocks' ) ]
+		);
 	}
 
 	/**
