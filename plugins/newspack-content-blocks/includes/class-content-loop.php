@@ -118,9 +118,11 @@ final class Content_Loop {
 	}
 
 	/**
-	 * Register the Content Loop v2 patterns. Patterns that are one loop list
-	 * the parent block in `blockTypes`, so its layout picker offers them.
-	 * A pattern that uses a block this site lacks is left out.
+	 * Register the Content Loop v2 patterns. The layout picker finds them in
+	 * two ways: patterns that are one loop list the parent block in
+	 * `blockTypes`, and patterns made of several loops reach it through the
+	 * `newspack-content-loop-v2` category. A pattern that uses a block this
+	 * site lacks is left out.
 	 *
 	 * Only where v2 is available: elsewhere the inserter does not offer them,
 	 * and a Pattern block can only reference one from a block template, which
