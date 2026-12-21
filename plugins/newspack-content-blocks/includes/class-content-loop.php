@@ -336,9 +336,7 @@ final class Content_Loop {
 			}
 		}
 
-		if ( self::uses_featured_image( $inner_blocks ) ) {
-			update_post_thumbnail_cache( $query );
-		}
+		self::prime_items( $query, $inner_blocks );
 
 		$prioritize_image = ! self::$has_rendered_posts && wp_high_priority_element_flag();
 		self::$has_rendered_posts = true;
@@ -683,6 +681,24 @@ final class Content_Loop {
 		$items = self::render_items( $post_ids, $block->parsed_block );
 
 		return sprintf( '<div %1$s>%2$s</div>', get_block_wrapper_attributes(), $items );
+	}
+
+	/**
+	 * Load in bulk what the item template reads for each post, so items don't
+	 * look it up one post at a time: authors, and featured images if shown.
+	 * The query already loaded the posts' meta and terms.
+	 *
+	 * @param \WP_Query $query        Query of the posts.
+	 * @param array[]   $inner_blocks Parsed blocks of the item template, or of the parent.
+	 */
+	public static function prime_items( \WP_Query $query, array $inner_blocks ): void {
+		if ( empty( $query->posts ) ) {
+			return;
+		}
+		update_post_author_caches( $query->posts );
+		if ( self::uses_featured_image( $inner_blocks ) ) {
+			update_post_thumbnail_cache( $query );
+		}
 	}
 
 	/**
