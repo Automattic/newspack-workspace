@@ -21,7 +21,6 @@ const webpackConfig = getBaseWebpackConfig( {
 			path.join( srcDir, 'blocks', 'content-loop-sponsor', 'editor' ),
 			path.join( srcDir, 'blocks', 'content-loop-category', 'editor' ),
 			path.join( srcDir, 'blocks', 'content-loop-tag-labels', 'editor' ),
-			path.join( srcDir, 'blocks', 'content-loop-sponsor-byline', 'editor' ),
 		],
 		'homepage-articles/view': path.join( srcDir, 'blocks', 'homepage-articles', 'view' ),
 		'carousel/view': path.join( srcDir, 'blocks', 'carousel', 'view' ),

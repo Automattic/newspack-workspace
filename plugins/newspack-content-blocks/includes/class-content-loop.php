@@ -700,11 +700,6 @@ final class Content_Loop {
 		// Only the child blocks repeat per post, never markup saved between them.
 		$template['innerContent'] = array_fill( 0, count( $inner_blocks ), null );
 
-		$has_sponsor_byline = Content_Loop_Sponsor_Byline::is_in( $inner_blocks );
-		$skip_author_block  = static function ( $pre_render, $parsed_block ) {
-			return in_array( $parsed_block['blockName'] ?? '', Content_Loop_Sponsor_Byline::AUTHOR_BLOCKS, true ) ? '' : $pre_render;
-		};
-
 		$separator     = self::get_item_separator( $item_block );
 		$previous_post = $GLOBALS['post'] ?? null;
 		$items         = '';
@@ -723,19 +718,11 @@ final class Content_Loop {
 				return $context;
 			};
 
-			$hides_authors = $has_sponsor_byline && Content_Loop_Sponsor_Byline::replaces_authors( $post_id );
-			if ( $hides_authors ) {
-				add_filter( 'pre_render_block', $skip_author_block, 20, 2 );
-			}
-
 			add_filter( 'render_block_context', $filter_context, 1 );
 			try {
 				$item_content = ( new \WP_Block( $template ) )->render( [ 'dynamic' => false ] );
 			} finally {
 				remove_filter( 'render_block_context', $filter_context, 1 );
-				if ( $hides_authors ) {
-					remove_filter( 'pre_render_block', $skip_author_block, 20 );
-				}
 			}
 
 			if ( '' !== $items || $follows_a_post ) {

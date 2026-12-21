@@ -9,7 +9,7 @@
  * Coexistence tests. They load newspack-plugin's files, so each runs in its own process.
  */
 class Newspack_Content_Blocks_Test_Coexistence extends WP_UnitTestCase {
-	const OWN_BLOCKS = [ 'newspack-blocks/homepage-articles', 'newspack-blocks/carousel', 'newspack-blocks/content-loop', 'newspack-blocks/content-loop-item', 'newspack-blocks/content-loop-load-more', 'newspack-blocks/content-loop-sponsor', 'newspack-blocks/content-loop-category', 'newspack-blocks/content-loop-tag-labels', 'newspack-blocks/content-loop-sponsor-byline' ];
+	const OWN_BLOCKS = [ 'newspack-blocks/homepage-articles', 'newspack-blocks/carousel', 'newspack-blocks/content-loop', 'newspack-blocks/content-loop-item', 'newspack-blocks/content-loop-load-more', 'newspack-blocks/content-loop-sponsor', 'newspack-blocks/content-loop-category', 'newspack-blocks/content-loop-tag-labels' ];
 
 	const BUNDLED_BLOCKS = [
 		'newspack-blocks/author-list',
