@@ -8,6 +8,7 @@ import {
 	getPresetSlug,
 	hasLightOnlyText,
 	hasLightOnlyTextGradient,
+	isDarkSurfacePin,
 	isPinned,
 	setDarkColor,
 	setLightBackground,
@@ -283,5 +284,28 @@ describe( 'getDarkWrapperProps', () => {
 				'--newspack--dark--background': '#222',
 			},
 		} );
+	} );
+} );
+
+describe( 'isDarkSurfacePin', () => {
+	beforeEach( () => {
+		window.newspackBlockThemeDarkMode = { darkSlugs: [ 'contrast' ] };
+	} );
+
+	afterEach( () => {
+		delete window.newspackBlockThemeDarkMode;
+	} );
+
+	it.each( [
+		[ 'a footer on a dark palette color', { className: 'is-footer', backgroundColor: 'contrast' }, true ],
+		[
+			'a footer on a dark color under a gradient',
+			{ className: 'is-footer', backgroundColor: 'contrast', style: { background: { gradient: GRADIENT } } },
+			false,
+		],
+		[ 'a footer on a custom color', { className: 'is-footer', style: { color: { background: '#123456' } } }, false ],
+		[ 'a footer with a dark background', { className: 'is-footer', backgroundColor: 'contrast', newspackDark: { background: '#333' } }, false ],
+	] )( 'with %s', ( _name, attributes, expected ) => {
+		expect( isDarkSurfacePin( GROUP, attributes ) ).toBe( expected );
 	} );
 } );

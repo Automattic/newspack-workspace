@@ -27,7 +27,7 @@ import {
 	getPresetSlug,
 	hasLightOnlyText,
 	hasLightOnlyTextGradient,
-	isDarkSurface,
+	isDarkSurfacePin,
 	isPinned,
 	setDarkColor,
 	setLightBackground,
@@ -220,7 +220,7 @@ const ColorRows = ( { name, clientId, attributes, setAttributes, support }: Rows
 			) }
 			{ backgroundRows.length > 0 && (
 				<InspectorControls group="background">
-					{ ( ( isPinned( name, attributes ) && ! isDarkSurface( attributes ) ) || needsDarkTextGradient ) && (
+					{ ( ( isPinned( name, attributes ) && ! isDarkSurfacePin( name, attributes ) ) || needsDarkTextGradient ) && (
 						<ColorRowsNotice
 							className="is-first"
 							onUseDarkPalette={
