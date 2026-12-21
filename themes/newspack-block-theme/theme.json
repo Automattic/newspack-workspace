@@ -359,7 +359,10 @@
 					"size": "clamp( 2.25rem, -3.639rem + 12.048vw, 6rem )",
 					"slug": "xxxxxx-large"
 				}
-			]
+			],
+			"textColumns": true,
+			"textIndent": "subsequent",
+			"writingMode": true
 		},
 		"useRootPaddingAwareAlignments": true,
 		"custom": {
