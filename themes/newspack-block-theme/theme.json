@@ -101,6 +101,31 @@
 				}
 			]
 		},
+		"dimensions": {
+			"aspectRatios": [
+				{
+					"name": "Square - 1:1",
+					"slug": "square",
+					"ratio": "1"
+				},
+				{
+					"name": "Portrait - 4:5",
+					"slug": "4-5",
+					"ratio": "4/5"
+				},
+				{
+					"name": "Classic - 3:2",
+					"slug": "3-2",
+					"ratio": "3/2"
+				},
+				{
+					"name": "Wide - 16:9",
+					"slug": "16-9",
+					"ratio": "16/9"
+				}
+			],
+			"defaultAspectRatios": false
+		},
 		"layout": {
 			"contentSize": "800px",
 			"wideSize": "1216px"
