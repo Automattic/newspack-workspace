@@ -98,6 +98,8 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 		$registered = $this->reregister();
 
 		$this->assertEqualSets( Block_Fallbacks::get_names(), $registered );
+		// newspack-plugin's collections tell the Content Loop stand-in from the real block by this handle.
+		$this->assertContains( Block_Fallbacks::SCRIPT_HANDLE, WP_Block_Type_Registry::get_instance()->get_registered( 'newspack-blocks/homepage-articles' )->editor_script_handles );
 		if ( is_readable( get_theme_file_path( 'dist/block-fallbacks-editor.asset.php' ) ) ) {
 			$this->assertTrue( wp_script_is( Block_Fallbacks::SCRIPT_HANDLE, 'registered' ) );
 		}
@@ -282,9 +284,10 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 		$logo_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
 		set_theme_mod( 'custom_logo', $logo_id );
 
-		$output = do_blocks( '<!-- wp:newspack/site-logo {"width":256,"inDarkMode":"keep"} /-->' );
+		$output = do_blocks( '<!-- wp:newspack/site-logo {"width":256,"inDarkMode":"keep","anchor":"masthead"} /-->' );
 
 		$this->assertStringContainsString( 'wp-block-site-logo', $output );
+		$this->assertStringContainsString( 'id="masthead"', $output );
 		$this->assertStringContainsString( 'custom-logo', $output );
 	}
 
