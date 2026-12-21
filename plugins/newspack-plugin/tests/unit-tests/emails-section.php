@@ -12,6 +12,7 @@
 
 use Newspack\Donation_Statement_Email;
 use Newspack\Emails;
+use Newspack\Group_Subscription_Member_Joined_Email;
 use Newspack\Reader_Activation_Emails;
 use Newspack\Reader_Revenue_Emails;
 use Newspack\Wizards;
@@ -246,8 +247,7 @@ class Newspack_Test_Emails_Section extends WP_UnitTestCase {
 
 		// Reader-revenue group: receipt → welcome → cancellation
 		// (per Reader_Revenue_Emails::add_email_configs() order), then
-		// group-subscription-invite (also reader-revenue category after
-		// the slice-1 fix flipped it from reader-activation).
+		// the group subscription emails, then the donation statement.
 		$rr_types = array_values(
 			array_map(
 				fn( $email ) => $email['type'],
@@ -263,6 +263,7 @@ class Newspack_Test_Emails_Section extends WP_UnitTestCase {
 				Reader_Revenue_Emails::EMAIL_TYPES['WELCOME'],
 				Reader_Revenue_Emails::EMAIL_TYPES['CANCELLATION'],
 				'group-subscription-invite',
+				Group_Subscription_Member_Joined_Email::EMAIL_TYPE,
 				Donation_Statement_Email::EMAIL_TYPE,
 			],
 			$rr_types,
