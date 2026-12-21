@@ -2120,30 +2120,56 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 			$existing_member_hash   = $existing_email_address ? Mailchimp::subscriberHash( $existing_email_address ) : null;
 			$is_email_update        = $existing_email_address && isset( $contact['is_email_change'] ) && $contact['is_email_change'] && $existing_email_address !== $email_address;
 			$is_subscribed          = isset( $update_payload['status'] ) && 'subscribed' === $update_payload['status'];
+			// Mailchimp refuses to change a member's address to one that another member of the audience holds.
+			$new_member = $is_email_update ? $this->get_audience_member( $mc, $list_id, $member_hash ) : null;
 
-			// Mailchimp only allows subscribed contacts to update the email address field
-			// so if the contact is not subscribed, we need to migrate existing data.
-			if ( $is_email_update && ! $is_subscribed ) {
+			// Mailchimp only allows subscribed contacts to update the email address field, and only
+			// to a free address. Otherwise the existing data migrates to the new address.
+			$migrate_old_member  = $is_email_update && ( ! $is_subscribed || null !== $new_member );
+			$archive_old_member  = false;
+			$old_status          = $contact['existing_contact_data']['lists'][ $list_id ]['status'] ?? '';
+			if ( $migrate_old_member ) {
 				$existing_contact = $this->get_contact_data( $existing_email_address, true );
 				try {
 					if ( is_wp_error( $existing_contact ) ) {
 						throw new Exception( $existing_contact->get_error_message() );
 					}
-					$update_payload = array_merge(
-						$update_payload,
-						[
-							'interests'    => $existing_contact['interests'][ $list_id ] ?? [],
-							'merge_fields' => $existing_contact['merge_fields'],
-							'tags'         => array_map(
-								function ( $tag ) {
-									return $tag['name'];
-								},
-								$existing_contact['tags'][ $list_id ] ?? []
-							),
-						]
+					// The stored data of the old member, with what this request sends on top of it.
+					// array_replace, unlike array_merge, keeps keys that look numeric: an interest ID can be all digits.
+					$update_payload['merge_fields'] = array_replace(
+						$existing_contact['metadata_by_list'][ $list_id ] ?? [],
+						$update_payload['merge_fields'] ?? []
 					);
+					$update_payload['interests']    = array_replace(
+						$existing_contact['interests'][ $list_id ] ?? [],
+						$update_payload['interests'] ?? []
+					);
+					$update_payload['tags']         = array_values(
+						array_unique(
+							array_merge(
+								array_column( $existing_contact['tags'][ $list_id ] ?? [], 'name' ),
+								$update_payload['tags'] ?? []
+							)
+						)
+					);
+					// An email change is not a request to resubscribe, so an unsubscribed member stays unsubscribed.
+					if ( 'unsubscribed' === $old_status ) {
+						$update_payload['status'] = 'unsubscribed';
+						unset( $update_payload['status_if_new'] );
+					}
+					// Only a member whose data was carried over is archived, and only where it exists.
+					$archive_old_member = isset( $contact['existing_contact_data']['lists'][ $list_id ] );
 				} catch ( \Exception $e ) {
 					Newspack_Newsletters_Logger::log( 'Failed to migrate merge fields: ' . $e->getMessage() );
+				}
+				// A bounced or archived status describes the old address, and does not say whether the
+				// reader had opted in, so the new address starts without an opt-in.
+				if ( in_array( $old_status, [ 'cleaned', 'archived' ], true ) ) {
+					$update_payload['status'] = 'transactional';
+					unset( $update_payload['status_if_new'] );
+				}
+				if ( $new_member ) {
+					$update_payload = self::reconcile_with_new_member( $update_payload, $new_member );
 				}
 			}
 
@@ -2155,13 +2181,13 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 
 			Newspack_Newsletters_Logger::log( 'Mailchimp add_contact PUT payload: ' . wp_json_encode( $update_payload ) );
 
-			$hash   = $is_email_update && $is_subscribed ? $existing_member_hash : $member_hash;
+			$hash   = $is_email_update && ! $migrate_old_member ? $existing_member_hash : $member_hash;
 			$result = $this->validate(
 				$mc->put( "lists/$list_id/members/$hash", $update_payload ),
 				__( 'Error upserting contact to Mailchimp.', 'newspack-newsletters' )
 			);
-			if ( $is_email_update && ! $is_subscribed ) {
-				// For non-subscribed accounts, we create notes linking old and new contacts and archive the old contact.
+			if ( $archive_old_member ) {
+				// Notes link the old and new contacts.
 				$this->validate(
 					$mc->post(
 						"lists/$list_id/members/$existing_member_hash/notes",
@@ -2190,10 +2216,21 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 					),
 					__( 'Error adding migration note to new contact.', 'newspack-newsletters' )
 				);
-				$this->validate(
-					$mc->delete( "lists/$list_id/members/$existing_member_hash" ),
-					__( 'Error deleting existing contact.', 'newspack-newsletters' )
-				);
+				// Mailchimp refuses to archive a pending member. Left pending, it would subscribe the
+				// old address if the reader clicked its confirmation email, so unsubscribe it first.
+				if ( 'pending' === $old_status ) {
+					$this->validate(
+						$mc->patch( "lists/$list_id/members/$existing_member_hash", [ 'status' => 'unsubscribed' ] ),
+						__( 'Error unsubscribing existing contact.', 'newspack-newsletters' )
+					);
+				}
+				// It also refuses a bounced or already archived member. Neither receives campaigns, so it stays.
+				if ( ! in_array( $old_status, [ 'cleaned', 'archived' ], true ) ) {
+					$this->validate(
+						$mc->delete( "lists/$list_id/members/$existing_member_hash" ),
+						__( 'Error deleting existing contact.', 'newspack-newsletters' )
+					);
+				}
 			}
 		} catch ( \Exception $e ) {
 			return new \WP_Error(
@@ -2207,6 +2244,63 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 		}
 		self::$contacts_added[ $cache_key ] = $result;
 		return $result;
+	}
+
+	/**
+	 * Get a member of an audience by its subscriber hash.
+	 *
+	 * @param Mailchimp $mc          The API client.
+	 * @param string    $list_id     The audience ID.
+	 * @param string    $member_hash The member's subscriber hash.
+	 *
+	 * @return array|null Null when the audience has no member at that hash.
+	 *
+	 * @throws Exception If the request fails, which does not say whether the member exists.
+	 */
+	private function get_audience_member( Mailchimp $mc, string $list_id, string $member_hash ): ?array {
+		$member = $mc->get( "lists/$list_id/members/$member_hash", [ 'fields' => 'email_address,status,interests' ] );
+		// For a member, `status` is the subscription status; for an error, the HTTP code.
+		if ( 404 === (int) ( $member['status'] ?? 0 ) ) {
+			return null;
+		}
+		return $this->validate( is_array( $member ) ? $member : false, __( 'Error reading the contact from Mailchimp.', 'newspack-newsletters' ) );
+	}
+
+	/**
+	 * Reconcile a migrating contact with the member already at its new address.
+	 *
+	 * The migrating contact's data wins, except for the new member's choices:
+	 * an opt-in given on either address survives, so a subscribed member stays
+	 * subscribed, a pending opt-in stays pending unless the contact is already
+	 * subscribed, and a group it belongs to stays on. An opt-out on the new
+	 * address holds too: Mailchimp only resubscribes an unsubscribed member
+	 * through double opt-in, so a subscribed or pending contact becomes
+	 * pending and any other stays unsubscribed. A bounced address stays bounced.
+	 *
+	 * @param array $update_payload The payload migrated from the old contact.
+	 * @param array $new_member     The member at the new address.
+	 *
+	 * @return array The payload.
+	 */
+	private static function reconcile_with_new_member( array $update_payload, array $new_member ): array {
+		$new_status = $new_member['status'] ?? '';
+		if ( in_array( $new_status, [ 'subscribed', 'cleaned' ], true ) ) {
+			$update_payload['status'] = $new_status;
+		} elseif ( 'unsubscribed' === $new_status ) {
+			$opted_in                 = in_array( $update_payload['status'] ?? '', [ 'subscribed', 'pending' ], true );
+			$update_payload['status'] = $opted_in ? 'pending' : 'unsubscribed';
+		} elseif ( 'pending' === $new_status && 'subscribed' !== ( $update_payload['status'] ?? '' ) ) {
+			$update_payload['status'] = 'pending';
+		}
+		if ( isset( $update_payload['status'] ) ) {
+			unset( $update_payload['status_if_new'] );
+		}
+		foreach ( (array) ( $new_member['interests'] ?? [] ) as $interest_id => $is_member ) {
+			if ( $is_member ) {
+				$update_payload['interests'][ $interest_id ] = true;
+			}
+		}
+		return $update_payload;
 	}
 
 	/**
