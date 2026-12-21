@@ -1,6 +1,9 @@
 .wp-block-newspack-site-logo {
 	box-sizing: border-box;
-	line-height: 0;
+
+	&:has(> img, > a > img) {
+		line-height: 0;
+	}
 
 	> a {
 		display: inline-block;
@@ -18,14 +21,9 @@
 		margin-right: auto;
 		text-align: center;
 	}
-
-	.newspack-site-logo-placeholder {
-		line-height: 1.4;
-	}
 }
 
 :where(.wp-block-newspack-site-logo > .wp-block-site-title) {
-	line-height: normal;
 	margin: 0;
 }
 
