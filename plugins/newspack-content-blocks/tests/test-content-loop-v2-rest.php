@@ -114,7 +114,7 @@ class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	 */
 	private static function load_more( $params ) {
 		$request = new WP_REST_Request( 'GET', self::ROUTE );
-		$request->set_query_params( array_merge( [ 'loop_id' => 'zz-loop-a' ], $params ) );
+		$request->set_query_params( array_merge( [ 'loop_id' => 'zz-loop-a', 'source' => 'post' ], $params ) );
 		return rest_do_request( $request );
 	}
 
@@ -601,6 +601,23 @@ class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * A request that doesn't say where its block lives is refused.
+	 */
+	public function test_request_without_source_is_rejected() {
+		self::create_posts( 4 );
+		$page_id = self::create_page( self::loop_markup() );
+		$request = new WP_REST_Request( 'GET', self::ROUTE );
+		$request->set_query_params(
+			[
+				'loop_id' => 'zz-loop-a',
+				'post_id' => $page_id,
+			]
+		);
+
+		$this->assertSame( 400, rest_do_request( $request )->get_status() );
+	}
+
+	/**
 	 * A contextual offset past the cap is refused.
 	 */
 	public function test_contextual_offset_above_cap_is_rejected() {
@@ -645,6 +662,7 @@ class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$ids = self::load_more(
 			[
 				'template'         => 'twentytwentyfive//category',
+				'source'           => 'template',
 				'shown_count'      => 1,
 				'last_shown_id'    => $posts[3],
 				'contextualOffset' => 0,

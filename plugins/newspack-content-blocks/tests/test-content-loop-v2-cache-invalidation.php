@@ -677,7 +677,7 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 	private static function load_more( $params ) {
 		self::start_request();
 		$request = new WP_REST_Request( 'GET', self::ROUTE );
-		$request->set_query_params( $params );
+		$request->set_query_params( array_merge( [ 'source' => 'post' ], $params ) );
 		return rest_do_request( $request );
 	}
 

@@ -87,9 +87,9 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 							'default' => '',
 						],
 						'source'           => [
-							'type'    => 'string',
-							'enum'    => [ '', 'post', 'template' ],
-							'default' => '',
+							'type'     => 'string',
+							'enum'     => [ 'post', 'template' ],
+							'required' => true,
 						],
 						'exclude_ids'      => [
 							'type'     => 'array',
@@ -149,8 +149,7 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 
 		$post_id     = (int) $request->get_param( 'post_id' );
 		$template_id = (string) $request->get_param( 'template' );
-		$contents    = self::get_location_contents( $post_id, $template_id );
-		$source      = self::get_source_content( $post_id, $template_id, self::get_source( $request ) );
+		$source      = self::get_source_content( $post_id, $template_id, (string) $request->get_param( 'source' ) );
 		$block       = null === $source ? null : Content_Loop::find_block( parse_blocks( $source ), (string) $request->get_param( 'loop_id' ) );
 		$item_block  = $block ? self::get_item_block( $block ) : null;
 		if ( ! $item_block ) {
@@ -165,7 +164,7 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 		if ( $is_contextual ) {
 			$attributes['contextualQuery'] = $request->get_param( 'contextualQuery' );
 			$stack                         = [];
-			foreach ( $contents as $content ) {
+			foreach ( self::get_location_contents( $post_id, $template_id ) as $content ) {
 				$stack = array_merge( $stack, Contextual_Query::get_contextual_blocks_in( $content ) );
 			}
 			$attributes = Contextual_Query::with_stack_order( $attributes, $stack );
@@ -194,7 +193,7 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 							'loop_id'          => $request->get_param( 'loop_id' ),
 							'post_id'          => $request->get_param( 'post_id' ),
 							'template'         => $request->get_param( 'template' ),
-							'source'           => self::get_source( $request ),
+							'source'           => (string) $request->get_param( 'source' ),
 							'contextualQuery'  => $is_contextual ? $request->get_param( 'contextualQuery' ) : null,
 							'contextualOffset' => $is_contextual ? $request->get_param( 'contextualOffset' ) : null,
 						],
@@ -284,7 +283,7 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 			(string) $request->get_param( 'loop_id' ),
 			(int) $request->get_param( 'post_id' ),
 			(string) $request->get_param( 'template' ),
-			self::get_source( $request ),
+			(string) $request->get_param( 'source' ),
 		];
 		return 'np_load_more_loop_' . md5( (string) wp_json_encode( $location ) );
 	}
@@ -321,7 +320,7 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 			(string) $request->get_param( 'loop_id' ),
 			(int) $request->get_param( 'post_id' ),
 			(string) $request->get_param( 'template' ),
-			self::get_source( $request ),
+			(string) $request->get_param( 'source' ),
 			$exclude_ids,
 			(int) $request->get_param( 'shown_count' ),
 			(int) $request->get_param( 'last_shown_id' ),
@@ -365,21 +364,6 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 			self::$locations[ $key ] = null === $content ? [] : parse_blocks( $content );
 		}
 		return null !== Content_Loop::find_block( self::$locations[ $key ], $loop_id );
-	}
-
-	/**
-	 * Where a request says its block lives: 'post' or 'template'. Requests that
-	 * don't say, made before blocks named it, mean the post when they name one.
-	 *
-	 * @param \WP_REST_Request $request Request object.
-	 * @return string
-	 */
-	private static function get_source( $request ): string {
-		$source = (string) $request->get_param( 'source' );
-		if ( '' !== $source ) {
-			return $source;
-		}
-		return (int) $request->get_param( 'post_id' ) > 0 ? 'post' : 'template';
 	}
 
 	/**
