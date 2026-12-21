@@ -158,6 +158,8 @@ final class Content_Loop_Controller extends \WP_REST_Controller {
 
 		$block_type = \WP_Block_Type_Registry::get_instance()->get_registered( Content_Loop::PARENT_BLOCK );
 		$attributes = $block_type->prepare_attributes_for_render( $block['attrs'] ?? [] );
+		// Cap as the first render does, so each load continues where the last one ended.
+		$attributes['postsToShow'] = Blocks::cap_posts_to_show( $attributes['postsToShow'] ?? 3 );
 
 		$is_contextual = Contextual_Query::is_contextual( $attributes );
 		$offset        = 0;
