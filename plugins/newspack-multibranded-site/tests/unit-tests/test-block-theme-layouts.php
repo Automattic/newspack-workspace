@@ -271,6 +271,30 @@ class TestBlockThemeLayouts extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A slot uses its own area when the theme registers one, and its wrapper's area otherwise.
+	 */
+	public function test_slot_area_prefers_the_slot_own_area() {
+		$this->assertSame( 'header', Block_Theme::slot_area( 'header-desktop' ) );
+		$this->assertSame( 'footer', Block_Theme::slot_area( 'footer-mobile' ) );
+
+		$add_area = function ( $areas ) {
+			$areas[] = [
+				'area'     => 'header-desktop',
+				'label'    => 'Header (Desktop)',
+				'icon'     => 'header',
+				'area_tag' => 'div',
+			];
+			return $areas;
+		};
+		$this->make_part( 'header-desktop' );
+		add_filter( 'default_wp_template_part_areas', $add_area );
+		$this->assertSame( 'header-desktop', Block_Theme::slot_area( 'header-desktop' ) );
+		$this->assertSame( 'header', Block_Theme::slot_area( 'header-mobile' ) );
+		$this->assertSame( 'header-desktop', Layouts::copy_part( $this->brand, 'header-desktop' )->area );
+		remove_filter( 'default_wp_template_part_areas', $add_area );
+	}
+
+	/**
 	 * Copied menus are back-dated so they never become Core's fallback menu.
 	 */
 	public function test_copy_nav_is_backdated() {

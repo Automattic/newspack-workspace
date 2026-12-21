@@ -123,16 +123,36 @@ class Block_Theme {
 	}
 
 	/**
-	 * Template part area (header, footer or sidebar) of a slot.
+	 * Template part area of a slot: the slot's own area when the theme registers one
+	 * (such as `header-desktop`), otherwise header, footer or sidebar.
 	 *
 	 * @param string $slot Slot.
 	 * @return string
 	 */
 	public static function slot_area( $slot ) {
-		if ( 0 === strpos( $slot, 'footer' ) ) {
-			return 'footer';
+		if ( in_array( $slot, wp_list_pluck( get_allowed_block_template_part_areas(), 'area' ), true ) ) {
+			return $slot;
 		}
-		return 'sidebar' === $slot ? 'sidebar' : 'header';
+		return 'sidebar' === $slot ? 'sidebar' : self::wrapper_slug( $slot );
+	}
+
+	/**
+	 * Slug of the theme's Header or Footer part, which loads a header or footer slot.
+	 *
+	 * @param string $slot Slot.
+	 * @return string
+	 */
+	public static function wrapper_slug( $slot ) {
+		return 0 === strpos( $slot, 'footer' ) ? 'footer' : 'header';
+	}
+
+	/**
+	 * Template part areas of all slots.
+	 *
+	 * @return string[]
+	 */
+	public static function slot_areas() {
+		return array_values( array_unique( array_map( [ __CLASS__, 'slot_area' ], self::SLOTS ) ) );
 	}
 
 	/**
@@ -159,7 +179,7 @@ class Block_Theme {
 			$cache[ $slot ] = 'sidebar' === $slot ? 'sidebar-contents' : $slot;
 			$wrapper        = 'sidebar' === $slot
 				? get_block_template( get_stylesheet() . '//' . self::SIDEBAR_TEMPLATE, 'wp_template' )
-				: self::get_part( self::slot_area( $slot ) );
+				: self::get_part( self::wrapper_slug( $slot ) );
 			if ( $wrapper ) {
 				$found = self::find_slot_part( parse_blocks( $wrapper->content ), $slot );
 				if ( $found ) {

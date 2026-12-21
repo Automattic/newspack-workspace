@@ -4,7 +4,7 @@
  * Slug: newspack-block-theme/header-mobile-style-4
  * Viewport Width: 800
  * Inserter: no
- * Block Types: core/template-part/header
+ * Block Types: core/template-part/header-mobile
  *
  * @package Newspack_Block_Theme
  */

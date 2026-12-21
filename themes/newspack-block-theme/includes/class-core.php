@@ -25,17 +25,54 @@ final class Core {
 		\add_filter( 'body_class', [ __CLASS__, 'body_class' ] );
 		\add_filter( 'block_type_metadata', [ __CLASS__, 'block_variations' ] );
 		\add_filter( 'default_template_types', [ __CLASS__, 'register_newsletter_template_types' ] );
-		\add_filter( 'default_wp_template_part_areas', [ __CLASS__, 'register_sidebar_area' ] );
+		\add_filter( 'default_wp_template_part_areas', [ __CLASS__, 'register_template_part_areas' ] );
+		\add_action( 'init', [ __CLASS__, 'migrate_template_part_areas' ] );
 	}
 
 	/**
-	 * Adds a Sidebar template part area, so sidebars are grouped in the Site Editor and
-	 * anything listing template parts by area (such as per-brand sidebars) can offer only sidebars.
+	 * Theme mod recording that saved template parts were moved to the theme's own areas.
+	 */
+	const TEMPLATE_PART_AREAS_MIGRATED = 'newspack_template_part_areas_migrated';
+
+	/**
+	 * Adds the theme's template part areas: a Sidebar area, and one area for each of the
+	 * desktop and mobile parts the Header and Footer load. Separate areas keep the Site
+	 * Editor from offering a desktop or mobile design as a replacement for the Header or
+	 * Footer itself, and let anything listing template parts by area (such as per-brand
+	 * parts) offer only parts that fit.
 	 *
 	 * @param array $areas Template part areas.
 	 * @return array
 	 */
-	public static function register_sidebar_area( $areas ) {
+	public static function register_template_part_areas( $areas ) {
+		$areas[] = [
+			'area'        => 'header-desktop',
+			'label'       => \esc_html__( 'Header (Desktop)', 'newspack-block-theme' ),
+			'description' => \esc_html__( 'The header shown on larger screens. The Header template part loads it.', 'newspack-block-theme' ),
+			'icon'        => 'header',
+			'area_tag'    => 'div',
+		];
+		$areas[] = [
+			'area'        => 'header-mobile',
+			'label'       => \esc_html__( 'Header (Mobile)', 'newspack-block-theme' ),
+			'description' => \esc_html__( 'The header shown on smaller screens. The Header template part loads it.', 'newspack-block-theme' ),
+			'icon'        => 'header',
+			'area_tag'    => 'div',
+		];
+		$areas[] = [
+			'area'        => 'footer-desktop',
+			'label'       => \esc_html__( 'Footer (Desktop)', 'newspack-block-theme' ),
+			'description' => \esc_html__( 'The footer shown on larger screens. The Footer template part loads it.', 'newspack-block-theme' ),
+			'icon'        => 'footer',
+			'area_tag'    => 'div',
+		];
+		$areas[] = [
+			'area'        => 'footer-mobile',
+			'label'       => \esc_html__( 'Footer (Mobile)', 'newspack-block-theme' ),
+			'description' => \esc_html__( 'The footer shown on smaller screens. The Footer template part loads it.', 'newspack-block-theme' ),
+			'icon'        => 'footer',
+			'area_tag'    => 'div',
+		];
 		$areas[] = [
 			'area'        => 'sidebar',
 			'label'       => \esc_html__( 'Sidebar', 'newspack-block-theme' ),
@@ -44,6 +81,50 @@ final class Core {
 			'area_tag'    => 'aside',
 		];
 		return $areas;
+	}
+
+	/**
+	 * Moves desktop and mobile header and footer parts saved before they had their own
+	 * areas out of the Header and Footer areas. A saved part keeps the area it was saved
+	 * with, so without this a customized part would stay listed, and offered as a
+	 * replacement, with the Header or Footer. Covers copies too, such as per-brand parts,
+	 * whose slugs start with the part they were copied from.
+	 */
+	public static function migrate_template_part_areas() {
+		if ( \get_theme_mod( self::TEMPLATE_PART_AREAS_MIGRATED ) ) {
+			return;
+		}
+
+		$parts = \get_posts(
+			[
+				'post_type'        => 'wp_template_part',
+				'post_status'      => [ 'publish', 'draft', 'auto-draft' ],
+				'posts_per_page'   => 100,
+				'no_found_rows'    => true,
+				'suppress_filters' => false,
+				'tax_query'        => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+					'relation' => 'AND',
+					[
+						'taxonomy' => 'wp_theme',
+						'field'    => 'name',
+						'terms'    => \get_stylesheet(),
+					],
+					[
+						'taxonomy' => 'wp_template_part_area',
+						'field'    => 'name',
+						'terms'    => [ 'header', 'footer' ],
+					],
+				],
+			]
+		);
+
+		foreach ( $parts as $part ) {
+			if ( preg_match( '/^(header|footer)-(desktop|mobile)(-|$)/', $part->post_name, $matches ) ) {
+				\wp_set_post_terms( $part->ID, $matches[1] . '-' . $matches[2], 'wp_template_part_area' );
+			}
+		}
+
+		\set_theme_mod( self::TEMPLATE_PART_AREAS_MIGRATED, true );
 	}
 
 	/**

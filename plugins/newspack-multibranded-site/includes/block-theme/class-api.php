@@ -203,7 +203,7 @@ class Api {
 				'main'  => Block_Theme::main_part_slug( $slot ),
 			];
 		}
-		foreach ( [ 'header', 'footer', 'sidebar' ] as $area ) {
+		foreach ( Block_Theme::slot_areas() as $area ) {
 			foreach ( Block_Theme::parts_in_area( $area ) as $part ) {
 				$parts[ $part->slug ] = self::part_data( $part );
 			}
