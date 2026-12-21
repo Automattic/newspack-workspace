@@ -7,10 +7,7 @@
 	--newspack--meta-strength: 100%;
 }
 
-.has-contrast-background-color {
-	--newspack--meta-strength: 70%;
-}
-
+.has-contrast-background-color,
 .is-style-section-inverted {
 	--newspack--meta-strength: 80%;
 }
@@ -18,7 +15,7 @@
 @supports selector(:has(*)) {
 	.wp-block-cover:not(:has(> .wp-block-cover__image-background, > .wp-block-cover__video-background), [style*="background-image"]),
 	.wp-block-cover-image:not(:has(> .wp-block-cover__image-background, > .wp-block-cover__video-background), [style*="background-image"]) {
-		--newspack--meta-strength: 70%;
+		--newspack--meta-strength: 80%;
 	}
 }
 
