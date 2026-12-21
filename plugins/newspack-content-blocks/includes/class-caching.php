@@ -281,29 +281,77 @@ class Caching {
 
 	/**
 	 * What a block's render added to the request: posts it recorded for
-	 * deduplication, stylesheets and scripts it enqueued, and layout and other
-	 * block support styles it generated. A cached block replays these.
+	 * deduplication, stylesheets and scripts it enqueued, and the layout and
+	 * other block support styles its markup uses. A cached block replays these.
 	 *
-	 * @param array $before Request state before the render.
+	 * @param array  $before Request state before the render.
+	 * @param string $html   Rendered markup of the block.
 	 * @return array
 	 */
-	private static function get_rendered_additions( array $before ): array {
+	private static function get_rendered_additions( array $before, string $html ): array {
 		$after = self::get_request_state();
-		$rules = [];
-		$store = \WP_Style_Engine_CSS_Rules_Store::get_store( 'block-supports' )->get_all_rules();
-		foreach ( array_diff( $after['rules'], $before['rules'] ) as $key ) {
-			$rules[] = [
-				'selector'     => $store[ $key ]->get_selector(),
-				'declarations' => $store[ $key ]->get_declarations()->get_declarations(),
-				'rules_group'  => $store[ $key ]->get_rules_group(),
-			];
-		}
 		return [
 			'post_ids' => array_diff_key( $after['posts'], $before['posts'] ),
 			'styles'   => array_values( array_diff( $after['styles'], $before['styles'] ) ),
 			'scripts'  => array_values( array_diff( $after['scripts'], $before['scripts'] ) ),
-			'rules'    => $rules,
+			'rules'    => self::get_block_support_rules( array_diff( $after['rules'], $before['rules'] ), $html ),
 		];
+	}
+
+	/**
+	 * Block support style rules a block's markup needs: those its render added,
+	 * and those whose selector targets classes in its markup. Block supports name
+	 * classes after what they style, so two blocks styled alike share a rule, and
+	 * only the first to render adds it to the store.
+	 *
+	 * @param string[] $added Keys of the rules the render added.
+	 * @param string   $html  Rendered markup of the block.
+	 * @return array[] Rules, as the style engine takes them.
+	 */
+	private static function get_block_support_rules( array $added, string $html ): array {
+		$classes   = [];
+		$processor = new \WP_HTML_Tag_Processor( $html );
+		while ( $processor->next_tag() ) {
+			foreach ( $processor->class_list() ?? [] as $class_name ) {
+				$classes[ $class_name ] = true;
+			}
+		}
+		$rules = [];
+		foreach ( \WP_Style_Engine_CSS_Rules_Store::get_store( 'block-supports' )->get_all_rules() as $key => $rule ) {
+			if ( ! in_array( $key, $added, true ) && ! self::selector_targets( $rule->get_selector(), $classes ) ) {
+				continue;
+			}
+			$rules[] = [
+				'selector'     => $rule->get_selector(),
+				'declarations' => $rule->get_declarations()->get_declarations(),
+				'rules_group'  => $rule->get_rules_group(),
+			];
+		}
+		return $rules;
+	}
+
+	/**
+	 * Whether a selector targets elements with classes in a block's markup: the
+	 * first compound selector of one of its parts has classes, all in the markup.
+	 *
+	 * @param string              $selector CSS selector.
+	 * @param array<string, bool> $classes  Class names in the markup.
+	 * @return bool
+	 */
+	private static function selector_targets( string $selector, array $classes ): bool {
+		do {
+			$previous = $selector;
+			$selector = preg_replace( '/\([^()]*\)/', '', $selector );
+		} while ( $selector !== $previous );
+		foreach ( explode( ',', $selector ) as $part ) {
+			if ( ! preg_match( '/^\s*([^\s>+~]+)/', $part, $compound ) || ! preg_match_all( '/\.(-?[_a-zA-Z][\w-]*)/', $compound[1], $matches ) ) {
+				continue;
+			}
+			if ( empty( array_diff_key( array_flip( $matches[1] ), $classes ) ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -658,7 +706,7 @@ class Caching {
 				'generation'          => $pending['generation'],
 				'cached_content'      => $block_html,
 			],
-			self::get_rendered_additions( $pending['state'] )
+			self::get_rendered_additions( $pending['state'], $block_html )
 		);
 		self::set_entry( $cache_key, $cache_data, $cache_group, self::get_cache_time() );
 

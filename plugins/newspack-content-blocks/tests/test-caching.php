@@ -522,6 +522,39 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
+	 * A v2 block cached below a block whose layout matches one in its items
+	 * keeps that layout's styles when served from the cache on its own: block
+	 * supports name the class after the layout, so only the block above added
+	 * the rule.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_cached_v2_keeps_layout_styles_a_block_above_added() {
+		self::enable_v2();
+		self::create_posts( 2 );
+		$group   = '<!-- wp:group {"layout":{"type":"flex","flexWrap":"nowrap"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Above</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+		$item    = '<!-- wp:group {"layout":{"type":"flex","flexWrap":"nowrap"}} --><div class="wp-block-group"><!-- wp:post-title /--></div><!-- /wp:group -->';
+		$content = self::v2_block( [], $item );
+		$this->render_page( $group . $content );
+		WP_Style_Engine_CSS_Rules_Store::remove_all_stores();
+
+		$built  = 0;
+		$filter = function ( $args ) use ( &$built ) {
+			++$built;
+			return $args;
+		};
+		add_filter( 'newspack_blocks_build_articles_query', $filter );
+		$second = self::render_again( $content );
+		remove_filter( 'newspack_blocks_build_articles_query', $filter );
+
+		$this->assertSame( 0, $built, 'The block is served from the cache.' );
+		preg_match( '/wp-container-core-group-is-layout-[a-z0-9]+/', $second, $container );
+		$this->assertNotEmpty( $container );
+		$this->assertStringContainsString( '.' . $container[0], wp_style_engine_get_stylesheet_from_context( 'block-supports' ) );
+	}
+
+	/**
 	 * A v2 block cached on a page where a block above already enqueued its
 	 * stylesheet still enqueues it when served from the cache on its own.
 	 *
