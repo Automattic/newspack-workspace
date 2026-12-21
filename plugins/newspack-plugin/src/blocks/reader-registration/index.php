@@ -165,7 +165,11 @@ function process_verification_request() {
 
 	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The nonce is checked above.
 	$redirect_to = \Newspack\My_Account_Sign_In_Redirect::get_return_url_from_query( \wp_unslash( $_POST ) );
-	$otp_sent    = \Newspack\Magic_Link::send_email( $current_user, $redirect_to );
+	if ( '' === $redirect_to && \Newspack\Sign_In_Page::is_active() ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The nonce is checked above.
+		$redirect_to = \Newspack\Sign_In_Page::get_return_url_from_query( \wp_unslash( $_POST ) );
+	}
+	$otp_sent = \Newspack\Magic_Link::send_email( $current_user, $redirect_to );
 	if ( \is_wp_error( $otp_sent ) ) {
 		\wp_send_json_error( $otp_sent->get_error_message() );
 	}

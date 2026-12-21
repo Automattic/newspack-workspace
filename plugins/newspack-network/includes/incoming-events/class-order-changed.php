@@ -20,8 +20,8 @@ class Order_Changed extends Woo_Item_Changed {
 	 * @return void
 	 */
 	public function always_process_in_hub() {
-		$email = $this->get_email();
-		if ( ! $email ) {
+		// A move to a guest with no email still has to stop naming the previous reader.
+		if ( ! $this->get_email() && ! $this->get_previous_email() ) {
 			return;
 		}
 

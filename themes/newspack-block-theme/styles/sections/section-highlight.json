@@ -1,0 +1,49 @@
+{
+	"$schema": "https://schemas.wp.org/wp/7.2/theme.json",
+	"version": 3,
+	"title": "Highlight",
+	"slug": "section-highlight",
+	"blockTypes": [
+		"core/group",
+		"core/columns",
+		"core/column"
+	],
+	"styles": {
+		"border": {
+			"top": {
+				"color": "var(--wp--preset--color--accent)",
+				"style": "solid",
+				"width": "var(--wp--custom--spacing--10)"
+			}
+		},
+		"color": {
+			"background": "var(--wp--preset--color--base-2)",
+			"text": "var(--wp--preset--color--contrast)"
+		},
+		"elements": {
+			"heading": {
+				"color": {
+					"text": "var(--wp--preset--color--contrast)"
+				}
+			}
+		},
+		"spacing": {
+			"padding": {
+				"bottom": "var:preset|spacing|60",
+				"left": "var:preset|spacing|50",
+				"right": "var:preset|spacing|50",
+				"top": "var:preset|spacing|60"
+			}
+		},
+		"@mobile": {
+			"spacing": {
+				"padding": {
+					"bottom": "var:preset|spacing|50",
+					"left": "var:preset|spacing|40",
+					"right": "var:preset|spacing|40",
+					"top": "var:preset|spacing|50"
+				}
+			}
+		}
+	}
+}

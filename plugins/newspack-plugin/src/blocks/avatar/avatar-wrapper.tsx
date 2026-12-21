@@ -31,7 +31,7 @@ type AvatarWrapperProps = {
 	attributes: AvatarAttributes;
 	/** Whether to render a placeholder instead of an image. */
 	placeholder?: boolean;
-	/** Style object with --overlap-mask CSS custom property. */
+	/** Style object with the --overlap-mask and --overlap-mask-rtl CSS custom properties. */
 	overlapMaskStyle?: Record< string, string >;
 };
 
@@ -43,7 +43,7 @@ type AvatarWrapperProps = {
  * @param props.size             Avatar size in pixels.
  * @param props.attributes       Block attributes.
  * @param props.placeholder      Whether to render a placeholder instead of an image.
- * @param props.overlapMaskStyle Style object with --overlap-mask CSS custom property.
+ * @param props.overlapMaskStyle Style object with the --overlap-mask and --overlap-mask-rtl CSS custom properties.
  * @return The avatar wrapper element.
  */
 const AvatarWrapper = ( { avatar, size, attributes, placeholder = false, overlapMaskStyle = {} }: AvatarWrapperProps ) => {

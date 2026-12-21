@@ -1,18 +1,6 @@
 /* globals newspackCsvExport */
 import './style.scss';
-
-/** One step's response from the batched-export AJAX endpoint. */
-interface CsvExportStepResponse {
-	success: boolean;
-	data: {
-		step: number | string;
-		percentage?: number | string;
-		filename?: string;
-		url?: string;
-		notice?: string;
-		message?: string;
-	};
-}
+import { runExport } from './run-export';
 
 /** Response from the meta-keys refresh AJAX endpoint. */
 interface CsvExportKeysResponse {
@@ -52,42 +40,6 @@ document.addEventListener( 'DOMContentLoaded', () => {
 			setStatus( message || newspackCsvExport.labels.error, true );
 			button.disabled = false;
 		};
-		const processStep = ( step: number | string, exportConfig: string, filename?: string ) => {
-			const body = new URLSearchParams( {
-				action: newspackCsvExport.action,
-				security: newspackCsvExport.nonce,
-				export: type,
-				step: String( step ),
-				list_args: window.location.search.replace( /^\?/, '' ),
-				export_config: exportConfig,
-			} );
-			if ( filename ) {
-				body.set( 'filename', filename );
-			}
-			fetch( newspackCsvExport.ajaxUrl, { method: 'POST', credentials: 'same-origin', body } )
-				.then( response => response.json() )
-				.then( ( response: CsvExportStepResponse ) => {
-					if ( ! response.success ) {
-						fail( response.data && response.data.message );
-						return;
-					}
-					if ( 'done' === response.data.step ) {
-						// The server sends a notice when the exported set shrank
-						// mid-run, so a short file isn't presented as complete.
-						setStatus( response.data.notice || newspackCsvExport.labels.done, true );
-						window.location.href = response.data.url as string;
-						// Keep the button disabled while the download is served;
-						// an immediate second click would restart the whole export.
-						setTimeout( () => {
-							button.disabled = false;
-						}, 5000 );
-					} else {
-						setStatus( `${ newspackCsvExport.labels.exporting } ${ response.data.percentage }%` );
-						processStep( response.data.step, exportConfig, response.data.filename );
-					}
-				} )
-				.catch( () => fail() );
-		};
 		const startExport = () => {
 			// The dialog returns focus to the trigger on close, and disabling it
 			// would then drop focus to <body> — at the exact moment the status
@@ -101,10 +53,29 @@ document.addEventListener( 'DOMContentLoaded', () => {
 			// spread to entries because the URLSearchParams lib type omits the
 			// FormData overload the runtime accepts; String() matches the
 			// coercion that constructor would apply.
-			processStep(
-				1,
-				form ? new URLSearchParams( [ ...new FormData( form ) ].map( ( [ key, value ] ) => [ key, String( value ) ] ) ).toString() : ''
-			);
+			runExport( {
+				ajaxUrl: newspackCsvExport.ajaxUrl,
+				action: newspackCsvExport.action,
+				nonce: newspackCsvExport.nonce,
+				type,
+				listArgs: window.location.search.replace( /^\?/, '' ),
+				exportConfig: form
+					? new URLSearchParams( [ ...new FormData( form ) ].map( ( [ key, value ] ) => [ key, String( value ) ] ) ).toString()
+					: '',
+				onProgress: percentage => setStatus( `${ newspackCsvExport.labels.exporting } ${ percentage }%` ),
+			} )
+				.then( ( { url, notice } ) => {
+					// The server sends a notice when the exported set shrank
+					// mid-run, so a short file isn't presented as complete.
+					setStatus( notice || newspackCsvExport.labels.done, true );
+					window.location.href = url;
+					// Keep the button disabled while the download is served;
+					// an immediate second click would restart the whole export.
+					setTimeout( () => {
+						button.disabled = false;
+					}, 5000 );
+				} )
+				.catch( ( error: Error ) => fail( error.message ) );
 		};
 
 		if ( ! dialog || ! form ) {

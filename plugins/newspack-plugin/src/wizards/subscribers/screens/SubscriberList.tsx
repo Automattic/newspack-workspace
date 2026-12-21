@@ -30,6 +30,7 @@ import { formatCount } from '../../../../packages/components/src/breadcrumbs/for
 import './style.scss';
 import LoadFailureNotice from '../components/LoadFailureNotice';
 import RefreshOverlay, { useAnnounceRefresh } from '../components/RefreshOverlay';
+import ExportReadersFlow from '../flows/ExportReadersFlow';
 import { useRetryFocus } from '../use-retry-focus';
 import { fmtRelative, fmtDate } from '../format';
 import { SHOW_AVATARS, useAvatars } from '../data/use-avatars';
@@ -271,6 +272,8 @@ export default function SubscriberList() {
 	const location = useLocation();
 
 	const { setHeaderData } = useDispatch( WIZARD_STORE_NAMESPACE );
+	const [ showExport, setShowExport ] = useState( false );
+	const canExport = Boolean( window.newspackSubscribers?.canExport );
 
 	// The data hook's documented contract; typed here at the boundary until the hook is typed.
 	const { plans, sites, failed: plansFailed } = usePlans() as { plans: string[]; sites: string[]; failed: boolean };
@@ -677,6 +680,17 @@ export default function SubscriberList() {
 			// Header data is merged, so the explicit `undefined` is what clears a
 			// previous `false`; a retry never changes the route, so nothing else would.
 			fullWidth: error ? false : undefined,
+			// Same reason: an explicit `undefined` clears the action when it no longer applies.
+			actions: canExport
+				? [
+						{
+							type: 'secondary',
+							label: __( 'Export', 'newspack-plugin' ),
+							action: () => setShowExport( true ),
+							disabled: subscribersLoading || Boolean( error ),
+						},
+				  ]
+				: undefined,
 			sectionName: [
 				{
 					label: __( 'Readers', 'newspack-plugin' ),
@@ -689,7 +703,7 @@ export default function SubscriberList() {
 				},
 			],
 		} );
-	}, [ setHeaderData, total, subscribersLoading, error ] );
+	}, [ setHeaderData, total, subscribersLoading, error, canExport ] );
 
 	const { retryRef, retry } = useRetryFocus( { settled: ! subscribersLoading, failed: Boolean( error ), reload } );
 
@@ -786,6 +800,7 @@ export default function SubscriberList() {
 				inlineFilters
 			/>
 			{ isRefreshing && <RefreshOverlay /> }
+			{ showExport && <ExportReadersFlow view={ view } total={ total } onClose={ () => setShowExport( false ) } /> }
 		</div>
 	);
 }

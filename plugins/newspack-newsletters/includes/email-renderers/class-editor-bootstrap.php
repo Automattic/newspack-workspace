@@ -98,8 +98,8 @@ class Editor_Bootstrap {
 		// Inject per-newsletter theme colors at render time. See merge_theme_json().
 		add_filter( 'woocommerce_email_editor_theme_json', [ __CLASS__, 'merge_theme_json' ] );
 
-		// Override the package's per-block renderers (e.g. the columns
-		// percentage-width fix) via block_type_metadata_settings at priority 11.
+		// Override the package's per-block renderers (e.g. the column
+		// vertical alignment) via block_type_metadata_settings at priority 11.
 		Block_Renderer_Registry::init();
 
 		// Delete a logo's plates when the logo attachment itself is deleted.

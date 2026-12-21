@@ -4,15 +4,6 @@
 @use "~@wordpress/base-styles/mixins" as wp-mixins;
 @use "~@wordpress/base-styles/z-index" as wp-z;
 
-// Section-header descriptions are plain strings (SectionHeader renders them
-// inside a `<p>`, so markup there would be invalid nesting). Honour their line
-// breaks so a multi-line description — the profile's email + member-since —
-// reads as separate lines instead of running together.
-.newspack-wizard__header .newspack-section-header p,
-.newspack-wizard__section-header p {
-	white-space: pre-line !important;
-}
-
 .newspack-subscribers__snackbar {
 	bottom: wp-vars.$grid-unit-15;
 	left: 50%;
@@ -151,27 +142,77 @@
 	}
 }
 
-// Profile header avatar, portaled into the wizard section header, top-right.
-.newspack-wizard__section-header.newspack-subscribers__has-avatar {
+.newspack-subscribers__identity {
+	align-items: center;
+	column-gap: var(--wpds-dimension-gap-lg, #{wp-vars.$grid-unit-20});
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	position: relative;
+
+	&:has(> .newspack-subscribers__profile-avatar) {
+		grid-template-columns: wp-vars.$grid-unit-70 minmax(0, 1fr);
+	}
+
+	@media ( max-width: wp-breakpoints.$break-small ) {
+		column-gap: var(--wpds-dimension-gap-md, #{wp-vars.$grid-unit-15});
+
+		&:has(> .newspack-subscribers__profile-avatar) {
+			grid-template-columns: wp-vars.$grid-unit-60 minmax(0, 1fr);
+		}
+	}
 }
 
 .newspack-subscribers__profile-avatar {
-	position: absolute;
-	top: 0;
-	right: 0;
-	width: wp-vars.$grid-unit-80;
-	height: wp-vars.$grid-unit-80;
+	aspect-ratio: 1;
+	background: var(--wpds-color-background-surface-neutral-weak, #{wp-colors.$gray-100});
 	border-radius: 50%;
+	display: block;
+	grid-row: 1 / span 2;
+	height: auto;
 	object-fit: cover;
-	background: wp-colors.$gray-100;
+	width: 100%;
 }
 
-// Spinner placeholder shown in the avatar circle until the URL resolves.
-.newspack-subscribers__profile-avatar--loading {
-	display: flex;
+.newspack-subscribers__identity-name {
 	align-items: center;
-	justify-content: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10});
+	min-width: 0;
+}
+
+.newspack-subscribers__profile-name {
+	@include wp-mixins.heading-x-large();
+	font-size: wp-vars.$grid-unit-30;
+	line-height: var(--wpds-typography-line-height-xl, #{wp-vars.$font-line-height-x-large});
+	margin: 0;
+	overflow-wrap: anywhere;
+
+	@media ( max-width: wp-breakpoints.$break-small ) {
+		font-size: wp-vars.$font-size-x-large;
+		line-height: var(--wpds-typography-line-height-lg, #{wp-vars.$font-line-height-large});
+	}
+}
+
+.newspack-subscribers__profile-email,
+.newspack-subscribers__profile-meta {
+	color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
+	font-size: var(--wpds-typography-font-size-md, #{wp-vars.$default-font-size});
+	line-height: var(--wpds-typography-line-height-sm, #{wp-vars.$default-line-height});
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.newspack-subscribers__profile-email {
+	margin-top: var(--wpds-dimension-gap-xs, #{wp-vars.$grid-unit-05});
+}
+
+.newspack-subscribers__profile-meta {
+	margin-top: var(--wpds-dimension-gap-md, #{wp-vars.$grid-unit-15});
+
+	+ .newspack-subscribers__profile-meta {
+		margin-top: 0;
+	}
 }
 
 // Full-width notices hosted below the wizard header/tabs (inserted as the first
@@ -323,6 +364,129 @@
 
 .newspack-subscribers__modal-text {
 	margin: 0;
+}
+
+.newspack-subscribers__duplicates-notice {
+	margin-bottom: calc(-1 * var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10}));
+	margin-top: var(--wpds-dimension-gap-xl, #{wp-vars.$grid-unit-30});
+
+	@include wp-mixins.break-medium {
+		margin-bottom: calc(-1 * var(--wpds-dimension-gap-xl, #{wp-vars.$grid-unit-30}));
+	}
+}
+
+.newspack-subscribers__duplicates {
+	display: flex;
+	flex-direction: column;
+	font-size: var(--wpds-typography-font-size-md, #{wp-vars.$default-font-size});
+	gap: var(--wpds-dimension-gap-md, #{wp-vars.$grid-unit-15});
+	grid-column: 2;
+	line-height: var(--wpds-typography-line-height-sm, #{wp-vars.$default-line-height});
+	list-style: none;
+	margin: var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10}) 0 0;
+	padding: 0;
+}
+
+.newspack-subscribers__duplicate {
+	align-items: flex-end;
+	display: flex;
+	gap: var(--wpds-dimension-gap-lg, #{wp-vars.$grid-unit-20});
+	justify-content: space-between;
+	margin: 0;
+
+	@media ( max-width: wp-breakpoints.$break-small ) {
+		align-items: flex-start;
+		flex-direction: column;
+		gap: var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10});
+	}
+}
+
+.newspack-subscribers__duplicate-text {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.newspack-subscribers__duplicates-note {
+	margin-top: var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10});
+}
+
+.newspack-subscribers__profile-empty {
+	padding-block: wp-vars.$grid-unit-60;
+}
+
+.newspack-subscribers__account-dialog .newspack-subscribers__account-dialog-notices {
+	display: contents;
+}
+
+.newspack-subscribers__email-check {
+	margin-top: var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10});
+}
+
+.newspack-subscribers__account-compare {
+	align-items: stretch;
+	display: grid;
+	gap: var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10});
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+
+	@media ( max-width: wp-breakpoints.$break-small ) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.newspack-subscribers__account-compare-arrow {
+	align-self: center;
+	color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
+	display: grid;
+	justify-self: center;
+
+	@media ( max-width: wp-breakpoints.$break-small ) {
+		transform: rotate(90deg);
+	}
+}
+
+.newspack-subscribers__account-card-name {
+	overflow-wrap: anywhere;
+}
+
+.newspack-subscribers__account-card-rows {
+	display: grid;
+	gap: var(--wpds-dimension-gap-md, #{wp-vars.$grid-unit-15});
+	margin: 0;
+
+	div {
+		display: grid;
+		gap: var(--wpds-dimension-gap-xs, #{wp-vars.$grid-unit-05});
+	}
+
+	dt {
+		color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
+		font-size: var(--wpds-typography-font-size-sm, #{wp-vars.$helptext-font-size});
+	}
+
+	dt,
+	dd {
+		line-height: var(--wpds-typography-line-height-sm, #{wp-vars.$default-line-height});
+	}
+
+	dd {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+}
+
+.newspack-subscribers__email-old {
+	color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
+}
+
+.newspack-subscribers__email-new {
+	font-weight: var(--wpds-typography-font-weight-emphasis, #{wp-vars.$font-weight-medium});
+	text-decoration: none;
+}
+
+// wp-admin strips list bullets; the unmarked print products read better as a list.
+.newspack-subscribers__print-notice ul {
+	list-style: disc;
+	margin-left: wp-vars.$grid-unit-30;
 }
 
 .newspack-subscribers__nowrap {

@@ -52,6 +52,13 @@ interface NewspackBlocksScriptData {
 	has_recaptcha: boolean | string;
 	recaptcha_url: string;
 	is_block_theme: boolean | string;
+	block_theme_inserter_blocks: string[];
+	site_logo?: import('./site-logo/types').SiteLogoEditorData;
+	/** Whether the theme has a dark mode, and whether it is on. */
+	has_dark_mode: boolean | string;
+	is_dark_mode_enabled: boolean | string;
+	/** Empty for users who can't change the setting. */
+	dark_mode_settings_url: string;
 	corrections_enabled: boolean | string;
 	collections_enabled: boolean | string;
 	has_memberships: boolean | string;
