@@ -1417,6 +1417,25 @@
 					"lineHeight": "var(--wp--custom--line-height--small)"
 				}
 			},
+			"core/tab-list": {
+				"color": {
+					"text": "var(--wp--preset--color--contrast-3)"
+				},
+				"spacing": {
+					"blockGap": "var:preset|spacing|40",
+					"padding": {
+						"bottom": "var:preset|spacing|30",
+						"left": "0",
+						"right": "0",
+						"top": "var:preset|spacing|30"
+					}
+				},
+				"typography": {
+					"fontSize": "var(--wp--preset--font-size--small)",
+					"fontWeight": "600",
+					"lineHeight": "var(--wp--custom--line-height--small)"
+				}
+			},
 			"core/term-count": {
 				"color": {
 					"text": "var(--wp--preset--color--contrast-3)"
