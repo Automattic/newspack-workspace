@@ -262,7 +262,22 @@ class Starter_Content {
 		// The pattern files expect these variables to be defined.
 		$donate_block    = '';
 		$subscribe_block = '';
-		return require $file_path;
+		$pattern         = require $file_path;
+		return self::with_content_loop_v2( $pattern );
+	}
+
+	/**
+	 * A pattern with its Content Loop blocks swapped for Content Loop v2 ones,
+	 * where the site offers v2.
+	 *
+	 * @param array $pattern Pattern, with its markup in 'content'.
+	 * @return array The pattern.
+	 */
+	public static function with_content_loop_v2( $pattern ) {
+		if ( ! empty( $pattern['content'] ) && class_exists( '\Newspack_Content_Blocks\Content_Loop' ) ) {
+			$pattern['content'] = \Newspack_Content_Blocks\Content_Loop::replace_v1_blocks( $pattern['content'], dirname( NEWSPACK_PLUGIN_FILE ) . '/includes/templates/block-patterns/content-loop-v2.php' );
+		}
+		return $pattern;
 	}
 
 	/**
