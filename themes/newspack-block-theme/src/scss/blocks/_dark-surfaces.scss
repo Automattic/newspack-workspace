@@ -1,4 +1,4 @@
-:where(.has-background:not(.has-base-background-color), .has-text-color) {
+:where(.has-background:not(.has-base-background-color), .has-text-color, .is-style-section-accent) {
 	--newspack--meta-strength: 100%;
 }
 
@@ -9,6 +9,10 @@
 
 .has-contrast-background-color {
 	--newspack--meta-strength: 70%;
+}
+
+.is-style-section-inverted {
+	--newspack--meta-strength: 80%;
 }
 
 @supports selector(:has(*)) {
@@ -22,7 +26,9 @@
 .wp-block-cover-image:not(.is-light),
 .has-contrast-background-color,
 .has-background:not(.has-base-background-color),
-.has-text-color {
+.has-text-color,
+.is-style-section-inverted,
+.is-style-section-accent {
 	.wp-block-post-author,
 	.wp-block-post-date,
 	.wp-block-newspack-byline,
