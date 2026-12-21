@@ -817,13 +817,13 @@ class Metadata {
 			}
 
 			// Known field, but its metadata class is not currently available. Give a
-			// targeted hint for the two common causes.
+			// targeted hint for the common cause.
 			if ( isset( $all_fields[ $raw_key ] ) || isset( $all_lookup[ $token ] ) ) {
 				return new \WP_Error(
 					'newspack_esp_sync_unavailable_field',
 					sprintf(
 						// Translators: %s is the field name supplied by the operator.
-						__( 'The field "%s" is known but not currently available. Its metadata class may depend on a feature flag or plugin (for example, Content Access fields require the NEWSPACK_CONTENT_GATES feature flag; payment fields require WooCommerce).', 'newspack-plugin' ),
+						__( 'The field "%s" is known but not currently available. Its metadata class may depend on a plugin (for example, payment fields require WooCommerce).', 'newspack-plugin' ),
 						$input
 					)
 				);

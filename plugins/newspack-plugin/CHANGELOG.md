@@ -1,3 +1,10 @@
+# newspack [6.63.0](https://github.com/Automattic/newspack-workspace/compare/newspack@6.62.2...newspack@6.63.0) (2026-12-21)
+
+
+### Features
+
+* **content-gate:** make Access Control available on every site ([#1940](https://github.com/Automattic/newspack-workspace/issues/1940)) ([e1497b8](https://github.com/Automattic/newspack-workspace/commit/e1497b8b51e4ade33b3be4e68cdbc893038b3a0c))
+
 ## newspack [6.62.2](https://github.com/Automattic/newspack-workspace/compare/newspack@6.62.1...newspack@6.62.2) (2026-12-17)
 
 
