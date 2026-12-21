@@ -144,6 +144,26 @@ class Newspack_Sponsors_Test_Byline extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A post type that can't be sponsored has no byline sponsors, even when
+	 * a sponsor is assigned to it.
+	 */
+	public function test_unsponsorable_post_type_has_no_byline_sponsors() {
+		register_post_type( 'newspack_test_type', [ 'taxonomies' => [ Core::NEWSPACK_SPONSORS_TAX ] ] );
+		register_taxonomy_for_object_type( Core::NEWSPACK_SPONSORS_TAX, 'newspack_test_type' );
+		$sponsor_id = $this->create_sponsor( 'Acme' );
+		$post_id    = self::factory()->post->create( [ 'post_type' => 'newspack_test_type' ] );
+		wp_set_post_terms( $post_id, [ Core::get_shadow_term( get_post( $sponsor_id ) )->term_id ], Core::NEWSPACK_SPONSORS_TAX );
+
+		$this->assertNull( $this->get( $post_id ) );
+
+		$allow = fn( $post_types ) => array_merge( $post_types, [ 'newspack_test_type' ] );
+		add_filter( 'newspack_sponsors_post_types', $allow );
+		$this->assertSame( 'Acme', $this->get( $post_id )['sponsors'][0]['name'] );
+		remove_filter( 'newspack_sponsors_post_types', $allow );
+		unregister_post_type( 'newspack_test_type' );
+	}
+
+	/**
 	 * A value given by an earlier filter stands.
 	 */
 	public function test_keeps_earlier_value() {

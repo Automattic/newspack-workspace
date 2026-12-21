@@ -34,9 +34,9 @@ final class Byline_Sponsors {
 	}
 
 	/**
-	 * Register the read-only REST field on every post type with authors, when
-	 * a sponsorship plugin hooks the filter. The editor reads the field's
-	 * presence as the Byline being able to show sponsors.
+	 * Register the read-only REST field on every post type with authors but
+	 * attachments, when a sponsorship plugin hooks the filter. The editor
+	 * reads the field's presence as the Byline being able to show sponsors.
 	 *
 	 * @return void
 	 */
@@ -47,7 +47,7 @@ final class Byline_Sponsors {
 		$post_types = array_values(
 			array_filter(
 				get_post_types_by_support( 'author' ),
-				fn( $post_type ) => (bool) get_post_type_object( $post_type )?->show_in_rest
+				fn( $post_type ) => 'attachment' !== $post_type && (bool) get_post_type_object( $post_type )?->show_in_rest
 			)
 		);
 		if ( empty( $post_types ) ) {

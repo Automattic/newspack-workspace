@@ -98,12 +98,13 @@ final class Byline {
 
 	/**
 	 * The post's native sponsors, honoring the post's own sponsorship scope.
+	 * Post types that can't be sponsored have none.
 	 *
 	 * @param int $post_id Post ID.
 	 * @return array[]
 	 */
 	public static function get_native_sponsors( int $post_id ): array {
-		if ( ! $post_id || ! self::may_have_sponsors( $post_id ) ) {
+		if ( ! $post_id || ! self::is_sponsorable( $post_id ) || ! self::may_have_sponsors( $post_id ) ) {
 			return [];
 		}
 		$scope_override = get_post_meta( $post_id, 'newspack_sponsor_sponsorship_scope', true );
@@ -112,6 +113,17 @@ final class Byline {
 		}
 		$sponsors = get_sponsors_for_post( $post_id, 'native' === $scope_override ? null : 'native', self::LOGO_OPTIONS );
 		return is_array( $sponsors ) ? array_values( $sponsors ) : [];
+	}
+
+	/**
+	 * Whether the post's type can be sponsored.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool
+	 */
+	private static function is_sponsorable( int $post_id ): bool {
+		$post_types = apply_filters( 'newspack_sponsors_post_types', [ 'post', 'page' ] );
+		return in_array( get_post_type( $post_id ), (array) $post_types, true );
 	}
 
 	/**

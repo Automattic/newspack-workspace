@@ -209,4 +209,17 @@ class Test_Byline_Sponsors extends \WP_UnitTestCase {
 
 		$this->assertArrayNotHasKey( Byline_Sponsors::REST_FIELD, $wp_rest_additional_fields['post'] ?? [] );
 	}
+
+	/**
+	 * Attachments have authors but never sponsors, so they get no REST field.
+	 */
+	public function test_rest_field_left_off_attachments() {
+		global $wp_rest_additional_fields;
+		unset( $wp_rest_additional_fields['attachment'][ Byline_Sponsors::REST_FIELD ] );
+
+		Byline_Sponsors::register_rest_field();
+
+		$this->assertArrayHasKey( Byline_Sponsors::REST_FIELD, $wp_rest_additional_fields['post'] );
+		$this->assertArrayNotHasKey( Byline_Sponsors::REST_FIELD, $wp_rest_additional_fields['attachment'] ?? [] );
+	}
 }
