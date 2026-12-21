@@ -117,7 +117,8 @@ abstract class Woo_Store {
 	 * Names the reader an item belongs to now, if it has moved since it was stored.
 	 *
 	 * Any event can be the first to name the new reader, as the move itself can arrive
-	 * late and be ignored, or never arrive.
+	 * late or never. An event older than the last one stored names a reader who may no
+	 * longer have the item, so it changes nothing.
 	 *
 	 * @param Woo_Item_Changed $woo_item The Woo_Item_Changed event.
 	 * @param int              $local_id The local post ID.
@@ -125,6 +126,14 @@ abstract class Woo_Store {
 	 * @return array The post update, with the new reader as author if it moved.
 	 */
 	protected static function with_moved_reader( Woo_Item_Changed $woo_item, int $local_id, array $update ): array {
+		// A backfill states the item as it is now, but carries its creation date.
+		if ( '' !== $woo_item->get_status_before() ) {
+			$timestamp = (int) $woo_item->get_timestamp();
+			if ( $timestamp < (int) get_post_meta( $local_id, 'reader_as_of', true ) ) {
+				return $update;
+			}
+			update_post_meta( $local_id, 'reader_as_of', $timestamp );
+		}
 		$email = (string) $woo_item->get_email();
 		if ( 0 === strcasecmp( $email, (string) get_post_meta( $local_id, 'user_email', true ) ) ) {
 			return $update;

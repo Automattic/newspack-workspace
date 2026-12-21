@@ -26,8 +26,8 @@ class Subscription_Changed extends Woo_Item_Changed {
 	 * @return void
 	 */
 	public function always_process_in_hub() {
-		$email = $this->get_email();
-		if ( ! $email ) {
+		// A move to a guest with no email still has to stop naming the previous reader.
+		if ( ! $this->get_email() && ! $this->get_previous_email() ) {
 			return;
 		}
 
@@ -222,7 +222,10 @@ class Subscription_Changed extends Woo_Item_Changed {
 
 		if ( is_array( $latest ) ) {
 			$is_same_second_cancellation = $timestamp === $latest['timestamp'] && $latest['is_deleted'] && ! $this->is_deleted() && 'trash' !== $this->get_status_before();
-			if ( $timestamp < $latest['timestamp'] || $is_same_second_cancellation ) {
+			// One admin save can move a subscription and change its status. The status event
+			// already names the new reader, so the move has nothing newer to say.
+			$is_same_second_move = $timestamp === $latest['timestamp'] && $this->get_previous_email() && empty( $latest['is_move'] ) && 0 === strcasecmp( (string) $this->get_email(), $latest['email'] ?? '' );
+			if ( $timestamp < $latest['timestamp'] || $is_same_second_cancellation || $is_same_second_move ) {
 				Debugger::log( sprintf( 'Ignoring an event for subscription %d of site %s, older than the latest one applied.', $this->get_id(), $this->get_site() ) );
 				return false;
 			}
@@ -234,6 +237,7 @@ class Subscription_Changed extends Woo_Item_Changed {
 				'timestamp'  => $timestamp,
 				'is_deleted' => $this->is_deleted(),
 				'email'      => (string) $this->get_email(),
+				'is_move'    => (bool) $this->get_previous_email(),
 			],
 			WEEK_IN_SECONDS
 		);

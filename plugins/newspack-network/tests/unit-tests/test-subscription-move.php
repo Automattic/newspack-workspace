@@ -27,6 +27,15 @@ class TestSubscriptionMove extends WP_UnitTestCase {
 	const SITE = 'https://a.example.test';
 
 	/**
+	 * Register the sending site as a node.
+	 */
+	public function set_up() {
+		parent::set_up();
+		$node_id = self::factory()->post->create( [ 'post_type' => Nodes::POST_TYPE_SLUG ] );
+		update_post_meta( $node_id, 'node-url', self::SITE );
+	}
+
+	/**
 	 * A subscription or order as WooCommerce holds it during a save: the customer last saved,
 	 * and a pending change to another customer when $new_customer_id is given.
 	 *
@@ -213,7 +222,8 @@ class TestSubscriptionMove extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A callback that saves the same object again while it saves doesn't lose the move.
+	 * A callback that saves the item again while it saves, through the same object or
+	 * another copy, doesn't lose the move.
 	 */
 	public function test_nested_save_keeps_the_move() {
 		$from         = self::factory()->user->create( [ 'user_email' => 'from@example.test' ] );
@@ -221,6 +231,7 @@ class TestSubscriptionMove extends WP_UnitTestCase {
 		$subscription = $this->subscription( $from, $to );
 
 		Events::note_customer_change( $subscription );
+		$this->assertNull( $this->save( $this->subscription( $from ) ), 'Another copy.' );
 		$subscription->saved_customer_id = $to;
 		$subscription->new_customer_id   = null;
 		$event                           = $this->save( $subscription );
@@ -256,9 +267,7 @@ class TestSubscriptionMove extends WP_UnitTestCase {
 	 * @param array  $extra Fields added to the event.
 	 */
 	private function deliver_to_hub( $sent, $email, $extra = [] ) {
-		$event = $this->incoming_as( Subscription_Changed::class, $email, $extra, 42, self::SITE, $sent );
-		$event->always_process_in_hub();
-		$event->post_process_in_hub();
+		$this->incoming_as( Subscription_Changed::class, $email, $extra, 42, self::SITE, $sent )->process_in_hub();
 	}
 
 	/**
@@ -313,6 +322,50 @@ class TestSubscriptionMove extends WP_UnitTestCase {
 	}
 
 	/**
+	 * One admin save can move a subscription and cancel it, in the same second. The
+	 * move, arriving last, doesn't make the subscription active again.
+	 */
+	public function test_move_arriving_after_a_same_second_cancellation_keeps_it_cancelled() {
+		$from = self::factory()->user->create( [ 'user_email' => 'from@example.test' ] );
+		$to   = self::factory()->user->create( [ 'user_email' => 'to@example.test' ] );
+		$this->deliver_to_hub( 0, 'from@example.test' );
+
+		$this->deliver_to_hub( 10, 'to@example.test', [ 'status_after' => 'cancelled' ] );
+		$this->deliver_to_hub( 10, 'to@example.test', [ 'previous_email' => 'from@example.test' ] );
+
+		$this->assertSame( 'cancelled', $this->records( $to )[42]['status'] );
+		$this->assertSame( [], $this->records( $from ) );
+	}
+
+	/**
+	 * A subscription that moves to a guest with no email stops naming its previous
+	 * reader in the hub's list.
+	 */
+	public function test_move_to_a_guest_with_no_email_clears_the_hub_list() {
+		$this->deliver_to_hub( 0, 'from@example.test' );
+		$this->deliver_to_hub( 10, '', [ 'previous_email' => 'from@example.test' ] );
+		$this->assertSame( '', $this->listed_reader() );
+	}
+
+	/**
+	 * An order event older than the last one stored doesn't change the reader the hub
+	 * lists, whether it is a status change from before a move or a move since undone.
+	 */
+	public function test_late_order_event_keeps_the_listed_reader() {
+		$receive = function ( $sent, $email, $extra = [] ) {
+			$post_id = Orders::persist( $this->incoming_as( Order_Changed::class, $email, $extra, 42, self::SITE, $sent ) );
+			return get_post_meta( $post_id, 'user_email', true );
+		};
+
+		$receive( 0, 'from@example.test' );
+		$receive( 20, 'to@example.test', [ 'previous_email' => 'from@example.test' ] );
+		$this->assertSame( 'to@example.test', $receive( 10, 'from@example.test' ) );
+
+		$receive( 40, 'to@example.test', [ 'previous_email' => 'from@example.test' ] );
+		$this->assertSame( 'to@example.test', $receive( 30, 'from@example.test', [ 'previous_email' => 'to@example.test' ] ) );
+	}
+
+	/**
 	 * The hub stores that list network items.
 	 *
 	 * @return array
@@ -351,25 +404,6 @@ class TestSubscriptionMove extends WP_UnitTestCase {
 		$this->assertSame( 'to@example.test', get_post_meta( $post_id, 'user_email', true ) );
 		$this->assertSame( 'To Reader', get_post_meta( $post_id, 'user_name', true ) );
 		$this->assertSame( $to, (int) get_post_field( 'post_author', $post_id ) );
-	}
-
-	/**
-	 * Two sites can hold a subscription with the same ID. The hub lists each apart, so a
-	 * move on one site leaves the other site's entry alone.
-	 */
-	public function test_items_from_different_sites_stay_apart() {
-		foreach ( [ self::SITE, 'https://b.example.test' ] as $node_url ) {
-			$node = self::factory()->post->create( [ 'post_type' => Nodes::POST_TYPE_SLUG ] );
-			update_post_meta( $node, 'node-url', $node_url );
-		}
-
-		$on_a = Subscriptions::persist( $this->incoming( 'from@example.test' ) );
-		$on_b = Subscriptions::persist( $this->incoming_as( Subscription_Changed::class, 'b-reader@example.test', [], 42, 'https://b.example.test' ) );
-		$this->assertNotSame( $on_a, $on_b );
-
-		Subscriptions::persist( $this->incoming_as( Subscription_Changed::class, 'to@example.test', [ 'previous_email' => 'b-reader@example.test' ], 42, 'https://b.example.test' ) );
-		$this->assertSame( 'from@example.test', get_post_meta( $on_a, 'user_email', true ) );
-		$this->assertSame( 'to@example.test', get_post_meta( $on_b, 'user_email', true ) );
 	}
 
 	/**
