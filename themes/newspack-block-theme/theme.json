@@ -12,6 +12,9 @@
 				}
 			}
 		},
+		"blockVisibility": {
+			"allowEditing": true
+		},
 		"border": {
 			"radiusSizes": [
 				{
@@ -536,6 +539,10 @@
 				"x-large": "904px",
 				"xx-large": "1216px"
 			}
+		},
+		"viewport": {
+			"mobile": "599px",
+			"tablet": "781px"
 		}
 	},
 	"styles": {
