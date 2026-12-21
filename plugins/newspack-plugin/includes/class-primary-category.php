@@ -2,8 +2,9 @@
 /**
  * Primary Category utility.
  *
- * Provides a shared API for retrieving a post's Yoast SEO primary category
- * and filters the core/post-terms block output to show only the primary category.
+ * Provides a shared API for retrieving a post's Yoast SEO primary category,
+ * filters the core/post-terms block output to show only the primary category,
+ * and leads the core/breadcrumbs trail through the primary category.
  *
  * @package Newspack
  */
