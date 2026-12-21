@@ -3,7 +3,7 @@
  */
 import { getBlockType, registerBlockType, type BlockConfiguration } from '@wordpress/blocks';
 import { InnerBlocks, useBlockProps, useInnerBlocksProps } from '@wordpress/block-editor';
-import { RawHTML } from '@wordpress/element';
+import { RawHTML, useEffect, useState } from '@wordpress/element';
 import { useServerSideRender } from '@wordpress/server-side-render';
 
 type Fallback = {
@@ -57,14 +57,20 @@ const makePreviewEdit = ( placeholder: string ) => {
 			skipBlockSupportAttributes: true,
 			urlQueryArgs: context?.postId ? { post_id: context.postId } : {},
 		} );
-		if ( status === 'success' && content ) {
+		const [ lastContent, setLastContent ] = useState< string | null >( null );
+		useEffect( () => {
+			if ( status === 'success' || status === 'error' ) {
+				setLastContent( status === 'success' && content ? content : '' );
+			}
+		}, [ status, content ] );
+		if ( lastContent ) {
 			return (
 				<div { ...blockProps }>
-					<RawHTML>{ content }</RawHTML>
+					<RawHTML>{ lastContent }</RawHTML>
 				</div>
 			);
 		}
-		return <div { ...blockProps }>{ status === 'success' || status === 'error' ? placeholder : null }</div>;
+		return <div { ...blockProps }>{ lastContent === '' ? placeholder : null }</div>;
 	};
 	return PreviewEdit;
 };
