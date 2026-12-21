@@ -273,8 +273,8 @@ class Starter_Content {
 	 * @param array $pattern Pattern, with its markup in 'content'.
 	 * @return array The pattern.
 	 */
-	public static function with_content_loop_v2( $pattern ) {
-		if ( ! empty( $pattern['content'] ) && class_exists( '\Newspack_Content_Blocks\Content_Loop' ) ) {
+	public static function with_content_loop_v2( array $pattern ): array {
+		if ( ! empty( $pattern['content'] ) && is_callable( [ '\Newspack_Content_Blocks\Content_Loop', 'replace_v1_blocks' ] ) ) {
 			$pattern['content'] = \Newspack_Content_Blocks\Content_Loop::replace_v1_blocks( $pattern['content'], dirname( NEWSPACK_PLUGIN_FILE ) . '/includes/templates/block-patterns/content-loop-v2.php' );
 		}
 		return $pattern;
