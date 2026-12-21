@@ -1,0 +1,65 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "newspack/overlay-menu-panel",
+	"title": "Menu Panel",
+	"category": "widgets",
+	"textdomain": "newspack-block-theme",
+	"parent": [
+		"newspack/overlay-menu"
+	],
+	"usesContext": [
+		"newspack-overlay-menu/instanceId"
+	],
+	"attributes": {
+		"slideDirection": {
+			"type": "string",
+			"enum": [
+				"left",
+				"right"
+			],
+			"default": "left"
+		},
+		"isFullScreen": {
+			"type": "boolean",
+			"default": false
+		},
+		"panelWidth": {
+			"type": "string",
+			"enum": [
+				"x-small",
+				"small",
+				"medium",
+				"large",
+				"x-large",
+				"xx-large"
+			],
+			"default": "small"
+		},
+		"overlayColor": {
+			"type": "string",
+			"default": ""
+		},
+		"panelBackgroundColor": {
+			"type": "string",
+			"default": "var(--wp--preset--color--base, #ffffff)"
+		},
+		"panelTextColor": {
+			"type": "string",
+			"default": "var(--wp--preset--color--contrast, #1E1E1E)"
+		},
+		"lock": {
+			"type": "object",
+			"default": {
+				"move": true,
+				"remove": true
+			}
+		}
+	},
+	"supports": {
+		"html": false,
+		"lock": false,
+		"inserter": false,
+		"reusable": false
+	}
+}

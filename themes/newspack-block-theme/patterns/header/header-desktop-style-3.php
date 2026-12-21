@@ -16,7 +16,7 @@
 	<div class="wp-block-columns alignwide are-vertically-aligned-center is-style-first-col-to-second">
 		<!-- wp:column {"verticalAlignment":"center","width":"50%"} -->
 		<div class="wp-block-column is-vertically-aligned-center" style="flex-basis:50%">
-			<!-- wp:<?php echo esc_attr( \Newspack_Block_Theme\Site_Logo::block_name() ); ?> {"width":256,"align":"center"} /-->
+			<!-- wp:newspack/site-logo {"width":256,"align":"center"} /-->
 		</div>
 		<!-- /wp:column -->
 
