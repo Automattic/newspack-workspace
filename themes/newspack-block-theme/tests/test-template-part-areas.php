@@ -15,17 +15,18 @@ class Test_Template_Part_Areas extends WP_UnitTestCase {
 	/**
 	 * Saves a template part for the active theme.
 	 *
-	 * @param string $slug Slug.
-	 * @param string $area Area.
+	 * @param string $slug    Slug.
+	 * @param string $area    Area.
+	 * @param string $content Content.
 	 * @return int Post ID.
 	 */
-	private function make_part( $slug, $area ) {
+	private function make_part( $slug, $area, $content = '<!-- wp:paragraph --><p>Part</p><!-- /wp:paragraph -->' ) {
 		$id = self::factory()->post->create(
 			[
 				'post_type'    => 'wp_template_part',
 				'post_name'    => $slug,
 				'post_title'   => $slug,
-				'post_content' => '<!-- wp:paragraph --><p>Part</p><!-- /wp:paragraph -->',
+				'post_content' => $content,
 			]
 		);
 		wp_set_post_terms( $id, get_stylesheet(), 'wp_theme' );
@@ -94,6 +95,35 @@ class Test_Template_Part_Areas extends WP_UnitTestCase {
 		$this->assertSame( 'header', $this->area_of( $header ) );
 		$this->assertSame( 'header', $this->area_of( $other ) );
 		$this->assertTrue( (bool) get_theme_mod( Core::TEMPLATE_PART_AREAS_MIGRATED ) );
+	}
+
+	/**
+	 * Parts the saved Header or Footer loads in a slot move to that slot's area, whatever
+	 * their slug, and so do per-brand copies.
+	 */
+	public function test_migration_moves_parts_loaded_in_slots_and_brand_copies() {
+		remove_theme_mod( Core::TEMPLATE_PART_AREAS_MIGRATED );
+		$this->make_part(
+			'header',
+			'header',
+			'<!-- wp:group --><div class="wp-block-group"><!-- wp:template-part {"slug":"my-big-header","className":"header-desktop"} /--><!-- wp:template-part {"slug":"site-banner"} /--></div><!-- /wp:group -->'
+		);
+		$this->make_part( 'footer', 'footer', '<!-- wp:template-part {"slug":"my-small-footer","className":"is-style-x footer-mobile"} /-->' );
+		$loaded_desktop = $this->make_part( 'my-big-header', 'header' );
+		$loaded_footer  = $this->make_part( 'my-small-footer', 'footer' );
+		$not_in_slot    = $this->make_part( 'site-banner', 'header' );
+		$brand_copy     = $this->make_part( 'brand-a-mobile', 'header' );
+		update_post_meta( $brand_copy, Core::BRAND_COPY_META_KEY, '12:header-mobile' );
+		$sidebar_copy = $this->make_part( 'brand-a-sidebar', 'header' );
+		update_post_meta( $sidebar_copy, Core::BRAND_COPY_META_KEY, '12:sidebar' );
+
+		Core::migrate_template_part_areas();
+
+		$this->assertSame( 'header-desktop', $this->area_of( $loaded_desktop ) );
+		$this->assertSame( 'footer-mobile', $this->area_of( $loaded_footer ) );
+		$this->assertSame( 'header', $this->area_of( $not_in_slot ) );
+		$this->assertSame( 'header-mobile', $this->area_of( $brand_copy ) );
+		$this->assertSame( 'header', $this->area_of( $sidebar_copy ) );
 	}
 
 	/**

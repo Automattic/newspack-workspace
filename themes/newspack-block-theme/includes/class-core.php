@@ -25,6 +25,18 @@ final class Core {
 	const MIGRATION_PAGE_SIZE = 100;
 
 	/**
+	 * Areas of the desktop and mobile parts, which are also the class names marking the
+	 * blocks that load them in the Header and Footer.
+	 */
+	const SLOT_AREAS = [ 'header-desktop', 'header-mobile', 'footer-desktop', 'footer-mobile' ];
+
+	/**
+	 * Post meta Newspack Multibranded Site stores on a per-brand copy of a part: the brand's
+	 * term ID and the slot, as `<term ID>:<slot>`.
+	 */
+	const BRAND_COPY_META_KEY = '_newspack_brand_copy';
+
+	/**
 	 * Initializer.
 	 */
 	public static function init() {
@@ -92,15 +104,17 @@ final class Core {
 	 * Moves desktop and mobile header and footer parts saved before they had their own
 	 * areas out of the Header and Footer areas. A saved part keeps the area it was saved
 	 * with, so without this a customized part would stay listed, and offered as a
-	 * replacement, with the Header or Footer. Covers copies too, such as per-brand parts,
-	 * whose slugs start with the part they were copied from.
+	 * replacement, with the Header or Footer. A part moves when the saved Header or Footer
+	 * loads it in a desktop or mobile slot, when it is a per-brand copy made for one, or
+	 * when its slug starts with the part it was copied from.
 	 */
 	public static function migrate_template_part_areas() {
 		if ( \get_theme_mod( self::TEMPLATE_PART_AREAS_MIGRATED ) ) {
 			return;
 		}
 
-		$page = 1;
+		$loaded = self::parts_loaded_in_slots();
+		$page   = 1;
 		do {
 			$parts = \get_posts(
 				[
@@ -127,8 +141,9 @@ final class Core {
 				if ( ! is_array( $areas ) || ! array_intersect( [ 'header', 'footer' ], \wp_list_pluck( $areas, 'name' ) ) ) {
 					continue;
 				}
-				if ( preg_match( '/^(header|footer)-(desktop|mobile)(-|$)/', $part->post_name, $matches ) ) {
-					\wp_set_post_terms( $part->ID, $matches[1] . '-' . $matches[2], 'wp_template_part_area' );
+				$slot = self::slot_of_saved_part( $part, $loaded );
+				if ( $slot ) {
+					\wp_set_post_terms( $part->ID, $slot, 'wp_template_part_area' );
 				}
 			}
 			++$page;
@@ -136,6 +151,80 @@ final class Core {
 		} while ( $full_page );
 
 		\set_theme_mod( self::TEMPLATE_PART_AREAS_MIGRATED, true );
+	}
+
+	/**
+	 * The slot a saved part fills, if it is a desktop or mobile part.
+	 *
+	 * @param \WP_Post $part   Saved template part.
+	 * @param array    $loaded Slugs of the parts the saved Header and Footer load, keyed to their slot.
+	 * @return string Slot, or '' when the part isn't a desktop or mobile part.
+	 */
+	private static function slot_of_saved_part( $part, $loaded ) {
+		if ( in_array( $part->post_name, [ 'header', 'footer' ], true ) ) {
+			return '';
+		}
+		if ( isset( $loaded[ $part->post_name ] ) ) {
+			return $loaded[ $part->post_name ];
+		}
+		if ( preg_match( '/^\d+:(.+)$/', (string) \get_post_meta( $part->ID, self::BRAND_COPY_META_KEY, true ), $matches ) && in_array( $matches[1], self::SLOT_AREAS, true ) ) {
+			return $matches[1];
+		}
+		if ( preg_match( '/^(header|footer)-(desktop|mobile)(-|$)/', $part->post_name, $matches ) ) {
+			return $matches[1] . '-' . $matches[2];
+		}
+		return '';
+	}
+
+	/**
+	 * Slugs of the parts the saved Header and Footer load in their desktop and mobile slots,
+	 * which may have been replaced by parts with any slug.
+	 *
+	 * @return array Slug => slot.
+	 */
+	private static function parts_loaded_in_slots() {
+		$wrappers = \get_posts(
+			[
+				'post_type'      => 'wp_template_part',
+				'post_status'    => [ 'publish', 'draft', 'auto-draft' ],
+				'post_name__in'  => [ 'header', 'footer' ],
+				'posts_per_page' => 10,
+				'no_found_rows'  => true,
+				'tax_query'      => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+					[
+						'taxonomy' => 'wp_theme',
+						'field'    => 'name',
+						'terms'    => \get_stylesheet(),
+					],
+				],
+			]
+		);
+
+		$loaded = [];
+		foreach ( $wrappers as $wrapper ) {
+			self::collect_slot_parts( \parse_blocks( $wrapper->post_content ), $loaded );
+		}
+		return $loaded;
+	}
+
+	/**
+	 * Adds the template part blocks marked with a slot class to a slug => slot map.
+	 *
+	 * @param array $blocks Parsed blocks.
+	 * @param array $loaded Slug => slot map to add to.
+	 */
+	private static function collect_slot_parts( $blocks, &$loaded ) {
+		foreach ( $blocks as $block ) {
+			if ( 'core/template-part' === ( $block['blockName'] ?? '' ) && ! empty( $block['attrs']['slug'] ) ) {
+				$slots = array_values( array_intersect( self::SLOT_AREAS, preg_split( '/\s+/', (string) ( $block['attrs']['className'] ?? '' ) ) ) );
+				if ( $slots ) {
+					$loaded[ $block['attrs']['slug'] ] = $slots[0];
+				}
+			}
+			if ( ! empty( $block['innerBlocks'] ) ) {
+				self::collect_slot_parts( $block['innerBlocks'], $loaded );
+			}
+		}
 	}
 
 	/**
