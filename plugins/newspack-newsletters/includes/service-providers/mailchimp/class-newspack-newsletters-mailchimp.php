@@ -2127,6 +2127,7 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 			// to a free address. Otherwise the existing data migrates to the new address.
 			$migrate_old_member  = $is_email_update && ( ! $is_subscribed || null !== $new_member );
 			$archive_old_member  = false;
+			$old_status          = $contact['existing_contact_data']['lists'][ $list_id ]['status'] ?? '';
 			if ( $migrate_old_member ) {
 				$existing_contact = $this->get_contact_data( $existing_email_address, true );
 				try {
@@ -2152,7 +2153,7 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 						)
 					);
 					// An email change is not a request to resubscribe, so an unsubscribed member stays unsubscribed.
-					if ( 'unsubscribed' === ( $contact['existing_contact_data']['lists'][ $list_id ]['status'] ?? '' ) ) {
+					if ( 'unsubscribed' === $old_status ) {
 						$update_payload['status'] = 'unsubscribed';
 						unset( $update_payload['status_if_new'] );
 					}
@@ -2160,6 +2161,12 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 					$archive_old_member = isset( $contact['existing_contact_data']['lists'][ $list_id ] );
 				} catch ( \Exception $e ) {
 					Newspack_Newsletters_Logger::log( 'Failed to migrate merge fields: ' . $e->getMessage() );
+				}
+				// A bounced or archived status describes the old address, and does not say whether the
+				// reader had opted in, so the new address starts without an opt-in.
+				if ( in_array( $old_status, [ 'cleaned', 'archived' ], true ) ) {
+					$update_payload['status'] = 'transactional';
+					unset( $update_payload['status_if_new'] );
 				}
 				if ( $new_member ) {
 					$update_payload = self::reconcile_with_new_member( $update_payload, $new_member );
@@ -2180,7 +2187,7 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 				__( 'Error upserting contact to Mailchimp.', 'newspack-newsletters' )
 			);
 			if ( $archive_old_member ) {
-				// Notes link the old and new contacts, and the old contact is archived.
+				// Notes link the old and new contacts.
 				$this->validate(
 					$mc->post(
 						"lists/$list_id/members/$existing_member_hash/notes",
@@ -2209,10 +2216,16 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 					),
 					__( 'Error adding migration note to new contact.', 'newspack-newsletters' )
 				);
-				// Mailchimp refuses to archive a pending, cleaned or archived member. None of
-				// them receives campaigns, so it stays as it is rather than failing the sync.
-				$old_status = $contact['existing_contact_data']['lists'][ $list_id ]['status'] ?? '';
-				if ( ! in_array( $old_status, [ 'pending', 'cleaned', 'archived' ], true ) ) {
+				// Mailchimp refuses to archive a pending member. Left pending, it would subscribe the
+				// old address if the reader clicked its confirmation email, so unsubscribe it first.
+				if ( 'pending' === $old_status ) {
+					$this->validate(
+						$mc->patch( "lists/$list_id/members/$existing_member_hash", [ 'status' => 'unsubscribed' ] ),
+						__( 'Error unsubscribing existing contact.', 'newspack-newsletters' )
+					);
+				}
+				// It also refuses a bounced or already archived member. Neither receives campaigns, so it stays.
+				if ( ! in_array( $old_status, [ 'cleaned', 'archived' ], true ) ) {
 					$this->validate(
 						$mc->delete( "lists/$list_id/members/$existing_member_hash" ),
 						__( 'Error deleting existing contact.', 'newspack-newsletters' )
@@ -2434,8 +2447,8 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 
 			$found = $result['exact_matches']['members'];
 			if ( empty( $found ) ) {
-				// Mailchimp never returns an address with a plus sign as an exact match,
-				// only among the full-text results.
+				// Mailchimp can leave an address with a plus sign out of the exact matches and
+				// return it only among the full-text results, which it caps at 100 members.
 				$found = array_values(
 					array_filter(
 						$result['full_search']['members'] ?? [],

@@ -69,7 +69,7 @@ class Newsletters_Mailchimp_Email_Change_Test extends WP_UnitTestCase {
 		$contacts_added_property = new ReflectionProperty( Newspack_Newsletters_Mailchimp::class, 'contacts_added' );
 		$contacts_added_property->setAccessible( true );
 		$contacts_added_property->setValue( null, [] );
-		foreach ( [ 'get', 'put', 'post', 'delete' ] as $method ) {
+		foreach ( [ 'get', 'put', 'post', 'patch', 'delete' ] as $method ) {
 			add_filter( "mailchimp_mock_$method", [ __CLASS__, "mock_$method" ], 10, 3 );
 		}
 	}
@@ -78,7 +78,7 @@ class Newsletters_Mailchimp_Email_Change_Test extends WP_UnitTestCase {
 	 * Remove the mock routes.
 	 */
 	public function tear_down() {
-		foreach ( [ 'get', 'put', 'post', 'delete' ] as $method ) {
+		foreach ( [ 'get', 'put', 'post', 'patch', 'delete' ] as $method ) {
 			remove_filter( "mailchimp_mock_$method", [ __CLASS__, "mock_$method" ] );
 		}
 		parent::tear_down();
@@ -124,17 +124,16 @@ class Newsletters_Mailchimp_Email_Change_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Change the reader's email from OLD_EMAIL to NEW_EMAIL.
+	 * Change the reader's email to NEW_EMAIL.
 	 *
 	 * @param string $old_email The reader's email.
-	 * @param string $new_email The email the reader takes.
 	 *
 	 * @return array|WP_Error The upsert result.
 	 */
-	private static function change_email( $old_email = self::OLD_EMAIL, $new_email = self::NEW_EMAIL ) {
+	private static function change_email( $old_email = self::OLD_EMAIL ) {
 		return Newspack_Newsletters_Contacts::upsert(
 			[
-				'email' => $new_email,
+				'email' => self::NEW_EMAIL,
 				'name'  => 'Reader Old',
 			],
 			[ 'audience1' ],
@@ -157,7 +156,7 @@ class Newsletters_Mailchimp_Email_Change_Test extends WP_UnitTestCase {
 		}
 		if ( 'search-members' === $endpoint ) {
 			$found = isset( self::$members[ $args['query'] ] ) ? [ self::$members[ $args['query'] ] ] : [];
-			// As Mailchimp does, an address with a plus sign never comes back as an exact match.
+			// As observed live, an address with a plus sign comes back only in the full-text results.
 			if ( false !== strpos( $args['query'], '+' ) ) {
 				return [
 					'exact_matches' => [ 'members' => [] ],
@@ -190,8 +189,27 @@ class Newsletters_Mailchimp_Email_Change_Test extends WP_UnitTestCase {
 		return [ 'status' => 200 ];
 	}
 
+	public static function mock_patch( $response, $endpoint, $args = [] ) { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
+		self::$requests[] = [ 'PATCH', $endpoint, $args ];
+		foreach ( self::$members as &$member ) {
+			if ( 'lists/audience1/members/' . $member['id'] === $endpoint ) {
+				$member = array_merge( $member, $args );
+			}
+		}
+		return [ 'status' => $args['status'] ];
+	}
+
 	public static function mock_delete( $response, $endpoint, $args = [] ) { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
 		self::$requests[] = [ 'DELETE', $endpoint, $args ];
+		foreach ( self::$members as $member ) {
+			if ( 'lists/audience1/members/' . $member['id'] === $endpoint && in_array( $member['status'], [ 'pending', 'cleaned', 'archived' ], true ) ) {
+				return [
+					'status' => 405,
+					'title'  => 'Method Not Allowed',
+					'detail' => 'This list member cannot be removed.',
+				];
+			}
+		}
 		return true; // As the client answers a 204.
 	}
 
@@ -322,22 +340,43 @@ class Newsletters_Mailchimp_Email_Change_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Mailchimp refuses to archive a pending member, so a pending reader's old
-	 * member is left in place: the sync succeeds instead of failing and retrying.
+	 * A pending member left behind would subscribe the old address if the reader
+	 * later clicked its confirmation email. Mailchimp refuses to archive a
+	 * pending member, so it is unsubscribed first.
 	 */
-	public function test_a_pending_readers_old_member_is_not_archived() {
+	public function test_a_pending_readers_old_member_is_archived() {
 		self::add_member( self::OLD_EMAIL, 'pending' );
 		self::add_member( self::NEW_EMAIL, 'transactional' );
 
 		$this->assertNotWPError( self::change_email() );
 
-		$this->assertCount( 1, self::requests( 'PUT', self::NEW_EMAIL ) );
+		$this->assertSame( 'pending', self::requests( 'PUT', self::NEW_EMAIL )[0]['status'], 'The opt-in moves to the new email.' );
+		$this->assertSame( [ [ 'status' => 'unsubscribed' ] ], self::requests( 'PATCH', self::OLD_EMAIL ) );
+		$this->assertCount( 1, self::requests( 'DELETE', self::OLD_EMAIL ) );
+	}
+
+	/**
+	 * A bounced or archived status describes the old address. The new one starts
+	 * as a contact without an opt-in, and the old member, which Mailchimp
+	 * refuses to archive again, is left as it is.
+	 *
+	 * @testWith ["cleaned"]
+	 *           ["archived"]
+	 *
+	 * @param string $old_status The status of the reader's old member.
+	 */
+	public function test_an_undeliverable_status_stays_with_the_old_email( $old_status ) {
+		self::add_member( self::OLD_EMAIL, $old_status );
+
+		$this->assertNotWPError( self::change_email() );
+
+		$this->assertSame( 'transactional', self::requests( 'PUT', self::NEW_EMAIL )[0]['status'] );
 		$this->assertEmpty( self::requests( 'DELETE' ) );
 	}
 
 	/**
-	 * Mailchimp's search never matches an address with a plus sign exactly, so
-	 * the reader's member is found among the full-text results instead.
+	 * Mailchimp's search can leave an address with a plus sign out of its exact
+	 * matches, so the reader's member is found among the full-text results.
 	 */
 	public function test_a_plus_address_reader_merges_too() {
 		$old_email = 'reader+old@example.test';

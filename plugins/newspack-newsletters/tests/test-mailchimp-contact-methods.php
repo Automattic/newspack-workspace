@@ -382,7 +382,7 @@ class MailchimpContactMethodsTest extends WP_UnitTestCase {
 			'exact_matches' => [
 				'members' => [],
 			],
-			// We always return something in the full_search key to make sure it is ignored.
+			// A full-text result for another address must never be returned as the contact.
 			'full_search'   => [
 				'members' => [
 					[
