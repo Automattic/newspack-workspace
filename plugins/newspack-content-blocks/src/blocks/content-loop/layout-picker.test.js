@@ -7,7 +7,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
  * Internal dependencies
  */
 import { blockIcon } from './icon';
-import { ChangeLayoutControl, LayoutPlaceholder } from './layout-picker';
+import { ChangeLayoutControl, getFitWidth, LayoutPlaceholder } from './layout-picker';
 
 const mockDispatch = { replaceBlocks: jest.fn(), replaceInnerBlocks: jest.fn(), updateBlockAttributes: jest.fn() };
 const mockState = { patterns: [], variations: [], innerBlocks: [], hasStage: true };
@@ -328,5 +328,20 @@ describe( 'Content Loop v2 layout picker', () => {
 		render( <ChangeLayoutControl clientId="loop" attributes={ {} } /> );
 
 		expect( screen.queryByText( 'Change Layout' ) ).toBeNull();
+	} );
+} );
+
+describe( 'getFitWidth', () => {
+	it( 'narrows a tall layout so its whole height fits the box', () => {
+		expect( getFitWidth( { width: 120, height: 80, ratio: 2 } ) ).toBe( 40 );
+	} );
+
+	it( 'keeps a short layout at the full width of the box', () => {
+		expect( getFitWidth( { width: 120, height: 80, ratio: 0.25 } ) ).toBe( 120 );
+	} );
+
+	it( 'fits the preview inside an inset and never past its own width', () => {
+		expect( getFitWidth( { width: 1000, height: 548, ratio: 0.5, inset: 48 } ) ).toBe( 1000 );
+		expect( getFitWidth( { width: 2000, height: 2000, ratio: 0.5, inset: 48, max: 1200 } ) ).toBe( 1248 );
 	} );
 } );

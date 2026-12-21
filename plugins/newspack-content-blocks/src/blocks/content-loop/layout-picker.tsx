@@ -14,9 +14,10 @@ import {
 } from '@wordpress/block-editor';
 import { cloneBlock, createBlock, createBlocksFromInnerBlocksTemplate, store as blocksStore } from '@wordpress/blocks';
 import { Button, Composite, Modal, Placeholder, ToolbarButton } from '@wordpress/components';
-import { useInstanceId, useViewportMatch } from '@wordpress/compose';
+import { useInstanceId, useMergeRefs, useViewportMatch } from '@wordpress/compose';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useLayoutEffect, useMemo, useRef, useState } from '@wordpress/element';
+import type { RefObject } from 'react';
 
 /**
  * Internal dependencies
@@ -93,25 +94,23 @@ const getStoryLabel = ( pattern: LayoutPattern ): string => {
 
 const makeInert = ( element: HTMLDivElement | null ) => element?.setAttribute( 'inert', '' );
 
-const Thumbnail = ( { pattern }: { pattern: LayoutPattern } ) => (
-	<div className="newspack-content-loop-layout-picker__thumbnail" aria-hidden="true" ref={ makeInert }>
-		<BlockPreview.Async placeholder={ null }>
-			<BlockPreview blocks={ pattern.blocks } viewportWidth={ pattern.viewportWidth ?? 1200 } />
-		</BlockPreview.Async>
-	</div>
-);
+type FitBox = { width: number; height: number; ratio: number; inset?: number; max?: number };
 
-const Stage = ( { pattern }: { pattern: LayoutPattern } ) => {
-	const frameRef = useRef< HTMLDivElement >( null );
-	const sheetRef = useRef< HTMLDivElement >( null );
-	const [ preview, setPreview ] = useState< HTMLDivElement | null >( null );
+/**
+ * Widest a preview of the given height-to-width ratio can be while it still fits the box, plus any inset around it.
+ */
+export const getFitWidth = ( { width, height, ratio, inset = 0, max = Infinity }: FitBox ): number =>
+	Math.floor( Math.min( width, ( height - inset ) / ratio + inset, max + inset ) );
+
+const useFitWidth = (
+	frameRef: RefObject< HTMLDivElement >,
+	preview: HTMLDivElement | null,
+	{ sheetRef, max }: { sheetRef?: RefObject< HTMLDivElement >; max?: number } = {}
+) => {
 	const [ width, setWidth ] = useState< number >();
-	const viewportWidth = pattern.viewportWidth ?? 1200;
-
 	useLayoutEffect( () => {
 		const frame = frameRef.current;
-		const sheet = sheetRef.current;
-		if ( ! frame || ! sheet || ! preview || typeof window.ResizeObserver === 'undefined' ) {
+		if ( ! frame || ! preview || typeof window.ResizeObserver === 'undefined' ) {
 			return;
 		}
 		const fit = () => {
@@ -119,18 +118,45 @@ const Stage = ( { pattern }: { pattern: LayoutPattern } ) => {
 				return;
 			}
 			const style = window.getComputedStyle( frame );
-			const availableWidth = frame.clientWidth - parseFloat( style.paddingInlineStart ) - parseFloat( style.paddingInlineEnd );
-			const availableHeight = frame.clientHeight - parseFloat( style.paddingBlockStart ) - parseFloat( style.paddingBlockEnd );
-			const inset = parseFloat( window.getComputedStyle( sheet ).paddingInlineStart ) * 2;
-			const ratio = preview.offsetHeight / preview.offsetWidth;
-			const next = Math.floor( Math.min( availableWidth, ( availableHeight - inset ) / ratio + inset, viewportWidth + inset ) );
+			const sheet = sheetRef?.current;
+			const next = getFitWidth( {
+				width: frame.clientWidth - parseFloat( style.paddingInlineStart ) - parseFloat( style.paddingInlineEnd ),
+				height: frame.clientHeight - parseFloat( style.paddingBlockStart ) - parseFloat( style.paddingBlockEnd ),
+				ratio: preview.offsetHeight / preview.offsetWidth,
+				inset: sheet ? parseFloat( window.getComputedStyle( sheet ).paddingInlineStart ) * 2 : 0,
+				max,
+			} );
 			setWidth( current => ( current === next ? current : next ) );
 		};
 		const observer = new window.ResizeObserver( fit );
 		observer.observe( frame );
 		observer.observe( preview );
 		return () => observer.disconnect();
-	}, [ preview, viewportWidth ] );
+	}, [ frameRef, preview, sheetRef, max ] );
+	return width;
+};
+
+const Thumbnail = ( { pattern }: { pattern: LayoutPattern } ) => {
+	const frameRef = useRef< HTMLDivElement >( null );
+	const [ preview, setPreview ] = useState< HTMLDivElement | null >( null );
+	const width = useFitWidth( frameRef, preview );
+	return (
+		<div className="newspack-content-loop-layout-picker__thumbnail" aria-hidden="true" ref={ useMergeRefs( [ frameRef, makeInert ] ) }>
+			<div ref={ setPreview } className="newspack-content-loop-layout-picker__thumbnail-preview" style={ { inlineSize: width } }>
+				<BlockPreview.Async placeholder={ null }>
+					<BlockPreview blocks={ pattern.blocks } viewportWidth={ pattern.viewportWidth ?? 1200 } />
+				</BlockPreview.Async>
+			</div>
+		</div>
+	);
+};
+
+const Stage = ( { pattern }: { pattern: LayoutPattern } ) => {
+	const frameRef = useRef< HTMLDivElement >( null );
+	const sheetRef = useRef< HTMLDivElement >( null );
+	const [ preview, setPreview ] = useState< HTMLDivElement | null >( null );
+	const viewportWidth = pattern.viewportWidth ?? 1200;
+	const width = useFitWidth( frameRef, preview, { sheetRef, max: viewportWidth } );
 
 	return (
 		<div className="newspack-content-loop-layout-picker__stage" aria-hidden="true" ref={ makeInert }>

@@ -60,13 +60,22 @@
 	}
 
 	&__thumbnail {
+		align-items: center;
 		aspect-ratio: 3 / 2;
 		background: var(--wpds-color-background-surface-neutral-strong, #{wp-colors.$white});
 		border-radius: var(--wpds-border-radius-sm, 2px);
 		box-shadow: inset 0 0 0 var(--wpds-border-width-xs, 1px) var(--wpds-color-stroke-surface-neutral, #{wp-colors.$gray-300});
+		box-sizing: border-box;
+		display: flex;
+		justify-content: center;
 		overflow: hidden;
 		padding: var(--wpds-dimension-padding-xs, #{wp-vars.$grid-unit-05});
 		pointer-events: none;
+	}
+
+	&__thumbnail-preview {
+		flex: none;
+		inline-size: 100%;
 	}
 
 	&__label {
