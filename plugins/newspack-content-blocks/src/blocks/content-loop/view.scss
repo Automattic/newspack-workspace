@@ -262,6 +262,10 @@ $rule: 1px solid var(--wp--preset--color--base-3);
 				margin-block-start: 0;
 			}
 		}
+
+		&:is(.has-background, :is(.has-background, [class*="is-style-section-"]) *) #{$item}::before {
+			color: currentcolor;
+		}
 	}
 
 	&.is-style-alternating {
