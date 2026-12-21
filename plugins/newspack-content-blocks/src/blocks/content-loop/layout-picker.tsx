@@ -3,88 +3,219 @@
 /**
  * WordPress dependencies
  */
-import { __ } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import {
 	BlockControls,
 	BlockIcon,
+	BlockPreview,
 	store as blockEditorStore,
-	// eslint-disable-next-line @wordpress/no-unsafe-wp-apis
-	__experimentalBlockPatternsList as BlockPatternsList,
 	// eslint-disable-next-line @wordpress/no-unsafe-wp-apis
 	__experimentalBlockVariationPicker as BlockVariationPicker,
 } from '@wordpress/block-editor';
 import { cloneBlock, createBlock, createBlocksFromInnerBlocksTemplate, store as blocksStore } from '@wordpress/blocks';
-import { Button, Modal, Placeholder, ToolbarButton } from '@wordpress/components';
+import { Button, Composite, Modal, Placeholder, ToolbarButton } from '@wordpress/components';
+import { useInstanceId, useViewportMatch } from '@wordpress/compose';
 import { useDispatch, useSelect } from '@wordpress/data';
-import { useState } from '@wordpress/element';
+import { useLayoutEffect, useMemo, useRef, useState } from '@wordpress/element';
 
 /**
  * Internal dependencies
  */
 import { blockIcon } from './icon';
 import { filterTemplate, ItemTemplate } from '../content-loop-item/variations';
-import { getLayoutAttributes, getLayoutPatterns, ITEM_BLOCK, LayoutBlock, LayoutPattern, PARENT_BLOCK, withItem, withLoadMore } from './layout';
+import {
+	getLayoutAttributes,
+	getLayoutPatterns,
+	getStoryCount,
+	isSingleLoopPattern,
+	ITEM_BLOCK,
+	LayoutBlock,
+	LayoutPattern,
+	PARENT_BLOCK,
+	withFirstLoop,
+	withItem,
+	withLoadMore,
+	withoutPatternMetadata,
+} from './layout';
 
 type PickerProps = {
 	clientId: string;
 	attributes: Record< string, unknown >;
 };
 
-const useLayoutPatterns = ( clientId: string ): LayoutPattern[] =>
-	useSelect(
+const EMPTY_PATTERNS: LayoutPattern[] = [];
+
+const useLayoutPatterns = ( clientId: string ): LayoutPattern[] => {
+	const patterns: LayoutPattern[] = useSelect(
 		( select: any ) => {
-			const { getBlockRootClientId, getPatternsByBlockTypes } = select( blockEditorStore );
-			return getLayoutPatterns( getPatternsByBlockTypes( PARENT_BLOCK, getBlockRootClientId( clientId ) ) ?? [] );
+			const { getBlockRootClientId, __experimentalGetAllowedPatterns: getAllowedPatterns } = select( blockEditorStore );
+			return getAllowedPatterns( getBlockRootClientId( clientId ) ) ?? EMPTY_PATTERNS;
 		},
 		[ clientId ]
 	);
+	return useMemo( () => getLayoutPatterns( patterns ), [ patterns ] );
+};
 
 const useApplyPattern = ( clientId: string, attributes: Record< string, unknown >, isFirstLayout: boolean ) => {
-	const { replaceInnerBlocks, updateBlockAttributes } = useDispatch( blockEditorStore ) as any;
+	const { replaceBlocks, replaceInnerBlocks, updateBlockAttributes } = useDispatch( blockEditorStore ) as any;
 	const currentBlocks: LayoutBlock[] = useSelect( ( select: any ) => select( blockEditorStore ).getBlocks( clientId ), [ clientId ] );
-	return ( pattern: LayoutPattern, blocks?: LayoutBlock[] ) => {
-		const patternBlock = ( blocks ?? pattern.blocks )?.[ 0 ];
-		if ( ! patternBlock ) {
+	const clone = ( block: LayoutBlock ): LayoutBlock => cloneBlock( block as any ) as LayoutBlock;
+	return ( pattern: LayoutPattern ) => {
+		const blocks = pattern.blocks ?? [];
+		if ( ! blocks.length ) {
 			return;
 		}
-		updateBlockAttributes( clientId, getLayoutAttributes( attributes, patternBlock.attributes, { isFirstLayout } ) );
-		replaceInnerBlocks(
+		if ( isSingleLoopPattern( pattern ) ) {
+			const [ patternBlock ] = blocks;
+			updateBlockAttributes( clientId, getLayoutAttributes( attributes, patternBlock.attributes, { isFirstLayout } ) );
+			replaceInnerBlocks( clientId, withLoadMore( patternBlock.innerBlocks.map( clone ), currentBlocks ), false );
+			return;
+		}
+		replaceBlocks(
 			clientId,
-			withLoadMore( patternBlock.innerBlocks.map( block => cloneBlock( block as any ) ) as LayoutBlock[], currentBlocks ) as any,
-			false
+			withFirstLoop(
+				blocks.map( block => withoutPatternMetadata( clone( block ), pattern ) ),
+				loop => ( {
+					...loop,
+					attributes: { ...attributes, ...getLayoutAttributes( attributes, loop.attributes, { isFirstLayout } ) },
+					innerBlocks: withLoadMore( loop.innerBlocks, currentBlocks ),
+				} )
+			)
 		);
 	};
 };
 
-const LayoutPatterns = ( { clientId, attributes, isFirstLayout, onApply }: PickerProps & { isFirstLayout: boolean; onApply?: () => void } ) => {
+const getStoryLabel = ( pattern: LayoutPattern ): string => {
+	const count = getStoryCount( pattern );
+	// translators: %d: number of stories the layout shows.
+	return sprintf( _n( '%d story', '%d stories', count, 'newspack-content-blocks' ), count );
+};
+
+const makeInert = ( element: HTMLDivElement | null ) => element?.setAttribute( 'inert', '' );
+
+const Thumbnail = ( { pattern }: { pattern: LayoutPattern } ) => (
+	<div className="newspack-content-loop-layout-picker__thumbnail" aria-hidden="true" ref={ makeInert }>
+		<BlockPreview.Async placeholder={ null }>
+			<BlockPreview blocks={ pattern.blocks } viewportWidth={ pattern.viewportWidth ?? 1200 } />
+		</BlockPreview.Async>
+	</div>
+);
+
+const Stage = ( { pattern }: { pattern: LayoutPattern } ) => {
+	const frameRef = useRef< HTMLDivElement >( null );
+	const sheetRef = useRef< HTMLDivElement >( null );
+	const [ preview, setPreview ] = useState< HTMLDivElement | null >( null );
+	const [ width, setWidth ] = useState< number >();
+	const viewportWidth = pattern.viewportWidth ?? 1200;
+
+	useLayoutEffect( () => {
+		const frame = frameRef.current;
+		const sheet = sheetRef.current;
+		if ( ! frame || ! sheet || ! preview || typeof window.ResizeObserver === 'undefined' ) {
+			return;
+		}
+		const fit = () => {
+			if ( ! preview.offsetHeight || ! preview.offsetWidth ) {
+				return;
+			}
+			const style = window.getComputedStyle( frame );
+			const availableWidth = frame.clientWidth - parseFloat( style.paddingInlineStart ) - parseFloat( style.paddingInlineEnd );
+			const availableHeight = frame.clientHeight - parseFloat( style.paddingBlockStart ) - parseFloat( style.paddingBlockEnd );
+			const inset = parseFloat( window.getComputedStyle( sheet ).paddingInlineStart ) * 2;
+			const ratio = preview.offsetHeight / preview.offsetWidth;
+			const next = Math.floor( Math.min( availableWidth, ( availableHeight - inset ) / ratio + inset, viewportWidth + inset ) );
+			setWidth( current => ( current === next ? current : next ) );
+		};
+		const observer = new window.ResizeObserver( fit );
+		observer.observe( frame );
+		observer.observe( preview );
+		return () => observer.disconnect();
+	}, [ preview, viewportWidth ] );
+
+	return (
+		<div className="newspack-content-loop-layout-picker__stage" aria-hidden="true" ref={ makeInert }>
+			<div className="newspack-content-loop-layout-picker__stage-header">
+				<span className="newspack-content-loop-layout-picker__stage-title">{ pattern.title }</span>
+				<span className="newspack-content-loop-layout-picker__count">{ getStoryLabel( pattern ) }</span>
+			</div>
+			<div className="newspack-content-loop-layout-picker__frame" ref={ frameRef }>
+				<div className="newspack-content-loop-layout-picker__sheet" ref={ sheetRef } style={ { inlineSize: width } }>
+					<div key={ pattern.name } ref={ setPreview } className="newspack-content-loop-layout-picker__sheet-preview">
+						<BlockPreview blocks={ pattern.blocks } viewportWidth={ viewportWidth } />
+					</div>
+				</div>
+			</div>
+		</div>
+	);
+};
+
+const LayoutModal = ( { clientId, attributes, isFirstLayout, onClose }: PickerProps & { isFirstLayout: boolean; onClose: () => void } ) => {
 	const patterns = useLayoutPatterns( clientId );
 	const applyPattern = useApplyPattern( clientId, attributes, isFirstLayout );
+	const hasStage = useViewportMatch( 'medium', '>=' );
+	const instanceId = useInstanceId( LayoutModal, 'newspack-content-loop-layout' );
+	const getItemId = ( index: number ) => `${ instanceId }-${ index }`;
+	const [ activeId, setActiveId ] = useState< string | null | undefined >( getItemId( 0 ) );
+	const activeIndex = Math.max(
+		0,
+		patterns.findIndex( ( _pattern, index ) => getItemId( index ) === activeId )
+	);
+	const stagedPattern = patterns[ activeIndex ];
+
 	return (
-		<BlockPatternsList
-			blockPatterns={ patterns }
-			onClickPattern={ ( pattern: LayoutPattern, blocks?: LayoutBlock[] ) => {
-				applyPattern( pattern, blocks );
-				onApply?.();
-			} }
-		/>
+		<Modal
+			title={ __( 'Choose a Layout', 'newspack-content-blocks' ) }
+			onRequestClose={ onClose }
+			isFullScreen
+			focusOnMount="firstContentElement"
+			className={ `newspack-content-loop-layout-picker${ hasStage ? ' has-stage' : '' }` }
+		>
+			<div className="newspack-content-loop-layout-picker__body">
+				<Composite
+					role="listbox"
+					aria-label={ __( 'Layouts', 'newspack-content-blocks' ) }
+					className="newspack-content-loop-layout-picker__rail"
+					activeId={ activeId }
+					setActiveId={ setActiveId }
+				>
+					{ patterns.map( ( pattern, index ) => {
+						const id = getItemId( index );
+						return (
+							<Composite.Item
+								key={ pattern.name }
+								id={ id }
+								render={ <div /> }
+								role="option"
+								aria-selected={ index === activeIndex }
+								aria-labelledby={ `${ id }-name` }
+								aria-describedby={ `${ id }-count` }
+								className="newspack-content-loop-layout-picker__option"
+								onMouseEnter={ () => setActiveId( id ) }
+								onClick={ () => {
+									applyPattern( pattern );
+									onClose();
+								} }
+							>
+								<Thumbnail pattern={ pattern } />
+								<span className="newspack-content-loop-layout-picker__label">
+									<span id={ `${ id }-name` } className="newspack-content-loop-layout-picker__name">
+										{ pattern.title }
+									</span>
+									<span id={ `${ id }-count` } className="newspack-content-loop-layout-picker__count">
+										{ getStoryLabel( pattern ) }
+									</span>
+								</span>
+							</Composite.Item>
+						);
+					} ) }
+				</Composite>
+				{ hasStage && stagedPattern && <Stage pattern={ stagedPattern } /> }
+			</div>
+		</Modal>
 	);
 };
 
 const useBlockTitle = (): string => useSelect( ( select: any ) => select( blocksStore ).getBlockType( PARENT_BLOCK )?.title ?? '', [] );
-
-const LayoutModal = ( { onClose, ...props }: PickerProps & { isFirstLayout: boolean; onClose: () => void } ) => (
-	<Modal
-		title={ __( 'Choose a Layout', 'newspack-content-blocks' ) }
-		onRequestClose={ onClose }
-		isFullScreen
-		className="newspack-content-loop-layout-modal"
-		overlayClassName="block-library-query-pattern__selection-modal"
-	>
-		<div className="block-library-query-pattern__selection-content">
-			<LayoutPatterns { ...props } onApply={ onClose } />
-		</div>
-	</Modal>
-);
 
 const ItemVariationPicker = ( { clientId }: { clientId: string } ) => {
 	const variations = useSelect( ( select: any ) => select( blocksStore ).getBlockVariations( ITEM_BLOCK, 'block' ) ?? [], [] );
