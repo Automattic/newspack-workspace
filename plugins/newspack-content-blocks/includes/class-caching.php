@@ -234,9 +234,10 @@ class Caching {
 	 * Where Content Loop v2 is available, get the cache key for a block's cache. Call once
 	 * per block render.
 	 *
-	 * The key holds the block's attributes, a v2 block's item layout, and, for a
-	 * deduplicating block, the posts shown above it and the single post being
-	 * viewed, which it leaves out. So a cached block is only served when the
+	 * The key holds the block's attributes, a v2 block's item layout, where a v2
+	 * block with Load more lives, as its URL names it, and, for a deduplicating
+	 * block, the posts shown above it and the single post being viewed, which
+	 * it leaves out. So a cached block is only served when the
 	 * blocks above it show what they showed when it was cached,
 	 * and blocks keep their own cache wherever they sit: post content, templates,
 	 * template parts or synced patterns. Identical blocks are told apart by how
@@ -250,6 +251,9 @@ class Caching {
 		$signature  = [ $attributes ];
 		if ( Content_Loop::PARENT_BLOCK === $block_data['blockName'] ) {
 			$signature[] = $block_data['innerBlocks'] ?? [];
+			if ( ! empty( $attributes['moreButton'] ) ) {
+				$signature[] = Content_Loop::get_location();
+			}
 		}
 		if ( Blocks::should_deduplicate_block( $attributes ) ) {
 			$shown = self::get_shown_posts();

@@ -101,6 +101,26 @@ final class Content_Loop {
 	}
 
 	/**
+	 * Where a v2 block rendering now lives: in the content of the post being
+	 * viewed, or in the block template. A block in the template names no post,
+	 * so its cached markup serves every post that template shows; contextual
+	 * blocks, never cached, still name it for their place among the post's
+	 * contextual blocks.
+	 *
+	 * @return array{source: string, post_id: int, template: string}
+	 */
+	public static function get_location(): array {
+		global $_wp_current_template_id;
+		$template = is_string( $_wp_current_template_id ) ? $_wp_current_template_id : '';
+		$source   = '' === $template || self::$post_content_depth > 0 ? 'post' : 'template';
+		return [
+			'source'   => $source,
+			'post_id'  => 'post' === $source && is_singular() ? (int) get_queried_object_id() : 0,
+			'template' => $template,
+		];
+	}
+
+	/**
 	 * Register the Content Loop v2 patterns. Patterns that are one loop list
 	 * the parent block in `blockTypes`, so its layout picker offers them.
 	 * A pattern that uses a block this site lacks is left out.
@@ -559,13 +579,12 @@ final class Content_Loop {
 		if ( empty( $attributes['moreButton'] ) || empty( $attributes['loopId'] ) || ! is_string( $attributes['loopId'] ) || -1 === (int) get_option( 'blog_public' ) ) {
 			return '';
 		}
-		global $_wp_current_template_id;
-		$template = is_string( $_wp_current_template_id ) ? $_wp_current_template_id : '';
+		$location = self::get_location();
 		$params   = [
 			'loop_id'  => $attributes['loopId'],
-			'post_id'  => is_singular() ? (int) get_queried_object_id() : 0,
-			'template' => $template,
-			'source'   => '' === $template || self::$post_content_depth > 0 ? 'post' : 'template',
+			'post_id'  => null !== $paging && is_singular() ? (int) get_queried_object_id() : $location['post_id'],
+			'template' => $location['template'],
+			'source'   => $location['source'],
 		];
 
 		if ( null !== $paging ) {

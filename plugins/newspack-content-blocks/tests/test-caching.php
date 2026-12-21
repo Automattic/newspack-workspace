@@ -1019,8 +1019,7 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 		$this->assertNotContains( $post_b, self::post_ids_per_block( $on_b )[0], 'The block never lists the post being viewed.' );
 		$this->assertStringContainsString( 'data-current-post-id="' . $post_a . '"', $on_a );
 		$this->assertStringContainsString( 'data-current-post-id="' . $post_b . '"', $on_b );
-		$this->assertSame( $post_a, $this->load_more_post_id( $on_a ) );
-		$this->assertSame( $post_b, $this->load_more_post_id( $on_b ) );
+		$this->assertSame( 0, $this->load_more_post_id( $on_a ), 'The Load more URL names the template, not the post.' );
 		$this->assertSame( $on_b, $on_b_again, 'Each post is served its own entry from the cache.' );
 	}
 
@@ -1044,6 +1043,88 @@ class CachingTest extends WP_UnitTestCase { // phpcs:ignore
 
 		$this->assertSame( $on_a, $on_b, 'The second post is served the first post\'s entry.' );
 		$this->assertStringContainsString( 'data-current-post-id="0"', $html_b );
+	}
+
+	/**
+	 * The parameters of a block's Load more URL.
+	 *
+	 * @param string $html Rendered markup.
+	 * @return array
+	 */
+	private function load_more_params( $html ) {
+		preg_match( '/data-next="([^"]*)"/', $html, $next );
+		$this->assertNotEmpty( $next, 'The block shows a Load more button.' );
+		wp_parse_str( (string) wp_parse_url( html_entity_decode( $next[1] ), PHP_URL_QUERY ), $params );
+		return $params;
+	}
+
+	/**
+	 * A Load more block in a single template that doesn't deduplicate names no
+	 * post, so every post shares its cached markup.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_load_more_block_in_single_template_names_no_post() {
+		self::enable_v2();
+		list( $post_a, $post_b ) = self::create_posts( 6 );
+		$template                = self::v2_block(
+			[
+				'moreButton'  => true,
+				'loopId'      => 'loop-template',
+				'deduplicate' => false,
+			]
+		);
+		self::create_single_template( $template );
+
+		$on_a = self::render_on_view( [ 'p' => $post_a ], $template );
+		self::publish_newest_post();
+		$on_b = self::render_on_view( [ 'p' => $post_b ], $template );
+
+		$this->assertSame( $on_a, $on_b, 'The second post is served the first post\'s entry.' );
+		$params = $this->load_more_params( $on_b );
+		$this->assertSame( 'template', $params['source'] );
+		$this->assertSame( '0', $params['post_id'] );
+	}
+
+	/**
+	 * Identical Load more blocks in two posts' content each name their own
+	 * post, though they would otherwise share a cache entry.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_load_more_blocks_in_post_content_name_their_post() {
+		self::enable_v2();
+		self::create_posts( 6 );
+		$loop   = self::v2_block(
+			[
+				'moreButton'  => true,
+				'loopId'      => 'loop-content',
+				'deduplicate' => false,
+			]
+		);
+		$post_a = self::factory()->post->create(
+			[
+				'post_status'  => 'publish',
+				'post_content' => $loop,
+				'post_date'    => '2001-01-01 00:00:00',
+			]
+		);
+		$post_b = self::factory()->post->create(
+			[
+				'post_status'  => 'publish',
+				'post_content' => $loop,
+				'post_date'    => '2001-01-02 00:00:00',
+			]
+		);
+		self::create_single_template( '<!-- wp:post-content /-->' );
+
+		$on_a = $this->load_more_params( self::render_on_view( [ 'p' => $post_a ], '<!-- wp:post-content /-->' ) );
+		$on_b = $this->load_more_params( self::render_on_view( [ 'p' => $post_b ], '<!-- wp:post-content /-->' ) );
+
+		$this->assertSame( [ 'post', (string) $post_a ], [ $on_a['source'], $on_a['post_id'] ] );
+		$this->assertSame( [ 'post', (string) $post_b ], [ $on_b['source'], $on_b['post_id'] ] );
 	}
 
 	/**
