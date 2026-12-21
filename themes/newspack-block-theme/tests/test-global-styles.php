@@ -387,4 +387,18 @@ class Test_Global_Styles extends WP_UnitTestCase {
 		$this->assertNotEmpty( $read( $full ), $full );
 		$this->assertSame( $read( $full ), $read( $partial ), $partial );
 	}
+
+	/**
+	 * Radius and dimension presets are plain lengths, so newspack-ui and the
+	 * editor's controls can read a preset picked in Global Styles.
+	 */
+	public function test_size_presets_are_literal_lengths() {
+		$settings = wp_json_file_decode( dirname( __DIR__ ) . '/theme.json', [ 'associative' => true ] )['settings'];
+		$presets  = array_merge( $settings['border']['radiusSizes'], $settings['dimensions']['dimensionSizes'] );
+
+		$this->assertNotEmpty( $presets );
+		foreach ( $presets as $preset ) {
+			$this->assertMatchesRegularExpression( '/^\d+(\.\d+)?(px|rem)$/', $preset['size'], $preset['slug'] );
+		}
+	}
 }
