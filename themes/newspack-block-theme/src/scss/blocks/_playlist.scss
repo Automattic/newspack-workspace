@@ -8,8 +8,7 @@
 
 	.waveform-artist,
 	.waveform-time,
-	.wp-block-playlist-track__artist,
-	.wp-block-playlist-track__length {
+	.wp-block-playlist-track .wp-block-playlist-track__button :is(.wp-block-playlist-track__artist, .wp-block-playlist-track__length) {
 		font-size: var(--wp--preset--font-size--x-small);
 	}
 
