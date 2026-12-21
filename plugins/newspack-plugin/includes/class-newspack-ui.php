@@ -344,6 +344,7 @@ class Newspack_UI {
 			return;
 		}
 		?>
+		<noscript><style>#newspack-ui__notices .newspack-ui__snackbar__item[data-active-on-load="true"]{height:auto;opacity:1;pointer-events:auto;transform:none;width:min(var(--newspack-ui-width-s),100%);}</style></noscript>
 		<div id="newspack-ui__notices" class="newspack-ui">
 			<div class="newspack-ui__snackbar">
 				<?php foreach ( self::$notices as $notice ) : ?>

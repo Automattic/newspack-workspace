@@ -52,4 +52,20 @@ class Newspack_Test_UI_Notices extends WP_UnitTestCase {
 		$this->assertSame( 2, substr_count( $html, 'data-autohide="false"' ) );
 		$this->assertSame( 2, substr_count( $html, 'newspack-ui__snackbar__close' ) );
 	}
+
+	/**
+	 * Without JavaScript, nothing adds `active`, so a rule that only applies with scripting
+	 * off shows the notices that open on load, and leaves the others hidden.
+	 */
+	public function test_notices_open_on_load_show_without_javascript(): void {
+		Newspack_UI::add_notice( 'You signed up for The Docket.' );
+
+		$html = $this->print_notices();
+
+		$this->assertMatchesRegularExpression(
+			'#<noscript><style>[^<]*\.newspack-ui__snackbar__item\[data-active-on-load="true"\]\{[^}]*height:auto;[^}]*opacity:1;[^}]*\}</style></noscript>#',
+			$html
+		);
+		$this->assertStringContainsString( 'data-active-on-load="true"', $html );
+	}
 }
