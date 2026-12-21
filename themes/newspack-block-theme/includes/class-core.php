@@ -34,6 +34,9 @@ final class Core {
 	 *
 	 * The front page template shows a page's content, so on a front page of latest posts
 	 * it would print the first post's body instead of the posts list in the home template.
+	 * Core runs this filter with file names for the front end and with slugs for the Site
+	 * Editor, so both are removed. A front page template edited in the Site Editor stays,
+	 * since the publisher may have adapted it for latest posts.
 	 *
 	 * @param string[] $templates Front page template candidates.
 	 * @return string[]
@@ -42,7 +45,11 @@ final class Core {
 		if ( 'posts' !== \get_option( 'show_on_front' ) ) {
 			return $templates;
 		}
-		return array_values( array_diff( $templates, [ 'front-page.php' ] ) );
+		$customized = \get_block_template( \get_stylesheet() . '//front-page' );
+		if ( $customized && 'custom' === $customized->source ) {
+			return $templates;
+		}
+		return array_values( array_diff( $templates, [ 'front-page.php', 'front-page' ] ) );
 	}
 
 	/**
