@@ -366,12 +366,17 @@
 	margin: 0;
 }
 
-.newspack-subscribers__duplicates-notice {
-	margin-bottom: calc(-1 * var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10}));
+// A notice in the profile header. Only the last one closes up the gap to the
+// divider below, so two in a row don't overlap.
+.newspack-subscribers__profile-notice {
 	margin-top: var(--wpds-dimension-gap-xl, #{wp-vars.$grid-unit-30});
 
-	@include wp-mixins.break-medium {
-		margin-bottom: calc(-1 * var(--wpds-dimension-gap-xl, #{wp-vars.$grid-unit-30}));
+	&:last-child {
+		margin-bottom: calc(-1 * var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10}));
+
+		@include wp-mixins.break-medium {
+			margin-bottom: calc(-1 * var(--wpds-dimension-gap-xl, #{wp-vars.$grid-unit-30}));
+		}
 	}
 }
 

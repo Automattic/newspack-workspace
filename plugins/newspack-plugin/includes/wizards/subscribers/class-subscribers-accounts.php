@@ -23,6 +23,8 @@
 
 namespace Newspack;
 
+use Newspack\Reader_Activation\Integrations;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -275,18 +277,50 @@ class Subscribers_Accounts {
 		}
 
 		self::update_billing_email( $reader, $email, $old_email );
+		$sync_result = true;
 		if ( class_exists( WooCommerce_My_Account::class ) ) {
 			// A verification link the reader requested earlier would undo this change.
 			WooCommerce_My_Account::clear_pending_email_change( (int) $reader->ID );
 			WooCommerce_My_Account::maybe_sync_email_change_with_stripe( (int) $reader->ID, $email );
-			WooCommerce_My_Account::sync_email_change_with_esp( (int) $reader->ID, $email, $old_email );
+			$sync_result = WooCommerce_My_Account::sync_email_change_with_esp( (int) $reader->ID, $email, $old_email );
 		}
 
 		return \rest_ensure_response(
 			[
-				'email'         => $email,
-				'deletedUserId' => $deleted_user_id,
+				'email'               => $email,
+				'deletedUserId'       => $deleted_user_id,
+				'contactSyncFailures' => self::contact_sync_failures( $sync_result ),
 			]
+		);
+	}
+
+	/**
+	 * What to tell the admin about a contact update that failed.
+	 *
+	 * The email change stands either way, so a failure is reported beside the
+	 * success rather than as an error.
+	 *
+	 * @param true|\WP_Error $sync_result What the sync returned.
+	 *
+	 * @return array[] One entry per service that was not updated: `service` (its name,
+	 *                 empty when the failure was not in one service), `reason` and `willRetry`.
+	 */
+	private static function contact_sync_failures( bool|\WP_Error $sync_result ): array {
+		if ( ! \is_wp_error( $sync_result ) ) {
+			return [];
+		}
+		$failures = $sync_result->get_error_data()['failures'] ?? [ [ 'reason' => implode( '; ', $sync_result->get_error_messages() ) ] ];
+		return array_map(
+			static function ( $failure ) {
+				$integration = Integrations::get_integration( $failure['integration_id'] ?? '' );
+				return [
+					'service'   => $integration ? $integration->get_name() : '',
+					// Services can send HTML entities, which the page would print as they are.
+					'reason'    => html_entity_decode( $failure['reason'], ENT_QUOTES ),
+					'willRetry' => $failure['will_retry'] ?? false,
+				];
+			},
+			$failures
 		);
 	}
 

@@ -286,6 +286,22 @@ export interface EmailCheck {
 	movableSubscriptions?: Array< { id: number; plan: string } >;
 }
 
+/** A newsletter service that was not updated when a reader's email changed. */
+export interface ContactSyncFailure {
+	// The service's name, or an empty string when the failure was not in one service.
+	service: string;
+	reason: string;
+	// Whether Newspack scheduled another attempt.
+	willRetry: boolean;
+}
+
+/** The outcome of changing a reader's email. */
+export interface EmailChangeResult {
+	email: string;
+	deletedUserId: number;
+	contactSyncFailures: ContactSyncFailure[];
+}
+
 /** An active integration, with what it has stored on the reader. */
 export interface ReaderIntegration {
 	id: string;
@@ -486,7 +502,7 @@ export interface SubscriptionActions {
 /** The account-fix calls (the return of `useAccountActions`). */
 export interface AccountActions {
 	checkEmail: ( readerId: number, email: string ) => Promise< EmailCheck >;
-	changeEmail: ( readerId: number, email: string, replaceUserId?: number ) => Promise< { email: string; deletedUserId: number } >;
+	changeEmail: ( readerId: number, email: string, replaceUserId?: number ) => Promise< EmailChangeResult >;
 	moveSubscription: ( subscriptionId: number, customerId: number, toUserId: number ) => Promise< unknown >;
 	searchReaders: ( search: string ) => Promise< Array< { id: number; name?: string; email?: string } > >;
 }

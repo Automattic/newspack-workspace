@@ -49,8 +49,11 @@ jest.mock( '../../../../packages/components/src', () => ( {
 	StatusBadge: ( { children } ) => require( 'react' ).createElement( 'span', null, children ),
 	TableCard: ( { children, after } ) => require( 'react' ).createElement( 'div', null, children, after || null ),
 	Waiting: () => null,
-	Router: { useParams: () => ( { id: '7' } ), useLocation: () => ( { search: '', pathname: '/subscribers/7' } ) },
+	Router: { useParams: () => ( { id: mockRouteId } ), useLocation: () => ( { search: '', pathname: '/subscribers/7' } ) },
 } ) );
+
+// The profile on screen, as the route names it.
+let mockRouteId = '7';
 
 jest.mock( '../data/use-avatars', () => ( { SHOW_AVATARS: false, useAvatars: () => ( { avatars: {}, loading: false } ) } ) );
 
@@ -89,7 +92,10 @@ const emptyProfile = overrides => ( {
 	...overrides,
 } );
 
-const routeApi = ( profile, { changeEmail = jest.fn().mockResolvedValue( { email: EMPTY.email, deletedUserId: EMPTY.id } ) } = {} ) => {
+const routeApi = (
+	profile,
+	{ changeEmail = jest.fn().mockResolvedValue( { email: EMPTY.email, deletedUserId: EMPTY.id, contactSyncFailures: [] } ) } = {}
+) => {
 	apiFetch.mockImplementation( ( { path, method, data } ) => {
 		if ( path.includes( '/email-check' ) ) {
 			return Promise.resolve( {
@@ -117,7 +123,10 @@ const renderProfile = async () => {
 const duplicatesNotice = () => document.querySelector( '.newspack-subscribers__duplicates-notice' );
 
 describe( 'merging from the possible-duplicate notice', () => {
-	beforeEach( () => apiFetch.mockReset() );
+	beforeEach( () => {
+		apiFetch.mockReset();
+		mockRouteId = '7';
+	} );
 
 	it( 'names each likely account in the header, with its own Merge Accounts', async () => {
 		const other = { id: 14, name: 'Reader Casey', email: 'reader.casey@old.test', plan: 'Digital Yearly', reason: 'name' };
@@ -152,6 +161,55 @@ describe( 'merging from the possible-duplicate notice', () => {
 		const [ path, data ] = changeEmail.mock.calls[ 0 ];
 		expect( path ).toContain( `/subscribers/${ SUBSCRIBER.id }/email` );
 		expect( data ).toEqual( { email: EMPTY.email, replace_user_id: EMPTY.id } );
+	} );
+
+	it( 'warns on the merged reader’s profile about each service that kept the old email, until dismissed', async () => {
+		const { speak } = require( '@wordpress/a11y' );
+		const deals = 'Email address already exists in ActiveCampaign on contact 2, which has deals';
+		const profiles = { [ EMPTY.id ]: emptyProfile(), [ SUBSCRIBER.id ]: emptyProfile( { ...SUBSCRIBER, likelyAccounts: [] } ) };
+		routeApi( profiles[ EMPTY.id ], {
+			changeEmail: jest.fn().mockResolvedValue( {
+				email: EMPTY.email,
+				deletedUserId: EMPTY.id,
+				contactSyncFailures: [
+					{ service: 'ActiveCampaign', reason: deals, willRetry: false },
+					{ service: 'Mailchimp', reason: 'Timed out.', willRetry: true },
+				],
+			} ),
+		} );
+		let view;
+		await act( async () => {
+			view = render( <PersonProfile /> );
+		} );
+		await act( async () => {
+			fireEvent.click( screen.getByRole( 'button', { name: `Merge Accounts: ${ SUBSCRIBER.name }` } ) );
+		} );
+		await act( async () => {
+			fireEvent.click( await screen.findByRole( 'button', { name: 'Merge Accounts' } ) );
+		} );
+		// The account on screen was merged away, so the warning is not about it.
+		expect( screen.queryByText( 'Contact not updated in ActiveCampaign' ) ).not.toBeInTheDocument();
+
+		apiFetch.mockResolvedValue( profiles[ SUBSCRIBER.id ] );
+		mockRouteId = String( SUBSCRIBER.id );
+		await act( async () => {
+			view.rerender( <PersonProfile /> );
+		} );
+
+		const warning = text => within( screen.getByText( text ).closest( '.newspack-subscribers__profile-notice > *' ) );
+		const activeCampaign = warning( 'Contact not updated in ActiveCampaign' );
+		expect( activeCampaign.getByText( `Reason: ${ deals }` ) ).toBeInTheDocument();
+		expect( activeCampaign.getByText( 'Update the contact in ActiveCampaign.' ) ).toBeInTheDocument();
+		expect( warning( 'Contact not updated in Mailchimp' ).getByText( 'Newspack will try again automatically.' ) ).toBeInTheDocument();
+		expect( speak ).toHaveBeenCalledWith(
+			expect.stringMatching( /^Accounts merged\..*not updated in ActiveCampaign\..*which has deals\. Update the contact.*try again/ ),
+			'polite'
+		);
+
+		fireEvent.click( activeCampaign.getByRole( 'button', { name: 'Dismiss: Contact not updated in ActiveCampaign' } ) );
+		expect( screen.getByRole( 'heading', { level: 2, name: SUBSCRIBER.name } ) ).toHaveFocus();
+		expect( screen.queryByText( 'Contact not updated in ActiveCampaign' ) ).not.toBeInTheDocument();
+		expect( screen.getByText( 'Contact not updated in Mailchimp' ) ).toBeInTheDocument();
 	} );
 
 	it( 'offers no merge to an admin who may not delete accounts, and says who can', async () => {
@@ -318,7 +376,7 @@ describe( 'changing an email', () => {
 		[ 'as a merge', true ],
 	] )( 'shows an unused email filled in, without changing it, when the check runs on open %s', async ( _, isMerge ) => {
 		const checkEmail = jest.fn().mockResolvedValue( { state: 'unused', billingSubscriptions: 0, reader: summary( READER ) } );
-		const changeEmail = jest.fn().mockResolvedValue( { email: HOLDER.email, deletedUserId: 0 } );
+		const changeEmail = jest.fn().mockResolvedValue( { email: HOLDER.email, deletedUserId: 0, contactSyncFailures: [] } );
 		await act( async () => {
 			renderChange( { initialEmail: HOLDER.email, isMerge }, { checkEmail, changeEmail } );
 		} );
@@ -434,7 +492,7 @@ describe( 'changing an email', () => {
 
 	it( 'changes a free email only when Change Email is pressed', async () => {
 		const checkEmail = jest.fn().mockResolvedValue( { state: 'unused', billingSubscriptions: 0, reader: summary( READER ) } );
-		const changeEmail = jest.fn().mockResolvedValue( { email: 'casey@free.test', deletedUserId: 0 } );
+		const changeEmail = jest.fn().mockResolvedValue( { email: 'casey@free.test', deletedUserId: 0, contactSyncFailures: [] } );
 		await act( async () => {
 			renderChange( {}, { checkEmail, changeEmail } );
 		} );
@@ -528,7 +586,7 @@ describe( 'changing an email', () => {
 			.fn()
 			.mockRejectedValueOnce( { message: 'The email couldn’t be checked. Try again.' } )
 			.mockResolvedValueOnce( { state: 'unused', billingSubscriptions: 0, reader: summary( READER ) } );
-		const changeEmail = jest.fn().mockResolvedValue( { email: 'casey@free.test', deletedUserId: 0 } );
+		const changeEmail = jest.fn().mockResolvedValue( { email: 'casey@free.test', deletedUserId: 0, contactSyncFailures: [] } );
 		await act( async () => {
 			renderChange( {}, { checkEmail, changeEmail } );
 		} );

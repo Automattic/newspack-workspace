@@ -30,7 +30,7 @@
 /**
  * WordPress dependencies.
  */
-import { Fragment, useEffect, useMemo, useState } from '@wordpress/element';
+import { Fragment, useEffect, useMemo, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { useDispatch } from '@wordpress/data';
 import {
@@ -62,6 +62,7 @@ import ChangeEmailFlow, { type ReaderRef } from '../flows/ChangeEmailFlow';
 import MoveSubscriptionFlow from '../flows/MoveSubscriptionFlow';
 import { AccountDialogRoot } from '../flows/AccountDialog';
 import PossibleDuplicates from '../components/PossibleDuplicates';
+import ContactSyncFailures, { describeFailures } from '../components/ContactSyncFailures';
 import { useAccountActions } from '../data/use-account-actions';
 import { useSubscriber } from '../data/use-subscriber';
 import { usePaymentActions, canChangePaymentMethod } from '../data/use-payments';
@@ -76,6 +77,7 @@ import type { ReactNode } from 'react';
 import type { StatusName, StatusTone } from '../../../../packages/components/src/status-indicator';
 import type {
 	ApiError,
+	ContactSyncFailure,
 	Donation,
 	EndedRef,
 	LikelyAccount,
@@ -309,7 +311,7 @@ export default function PersonProfile() {
 	// and its dismiss timer restarts), and `isError` styles a refusal apart from
 	// a confirmation and raises how insistently it is announced.
 	const [ modal, setModal ] = useState< { kind: string; subscription: SubscriptionEntry } | null >( null );
-	const [ snackbar, setSnackbar ] = useState< { message?: string; isError: boolean; id: number } | null >( null );
+	const [ snackbar, setSnackbar ] = useState< { message?: string; isError: boolean; id: number; spokenMessage?: string } | null >( null );
 	const [ promotedCardId, setPromotedCardId ] = useState( 0 );
 	const paymentActions = usePaymentActions( id ) as PaymentActions;
 	const subscriptionActions = useSubscriptionActions() as SubscriptionActions;
@@ -334,7 +336,13 @@ export default function PersonProfile() {
 	// A dialog belongs to the profile it was opened on.
 	useEffect( () => setAccountModal( null ), [ id ] );
 
-	const showSnackbar = ( message?: string, isError = false ) => setSnackbar( { message, isError, id: Date.now() } );
+	const nameRef = useRef< HTMLHeadingElement | null >( null );
+	// The newsletter services an email change didn't reach, kept with the reader
+	// whose email changed: after a merge the profile moves to that reader.
+	const [ syncFailures, setSyncFailures ] = useState< { readerId: number; failures: ContactSyncFailure[] } | null >( null );
+
+	const showSnackbar = ( message?: string, isError = false, spokenMessage?: string ) =>
+		setSnackbar( { message, isError, id: Date.now(), spokenMessage } );
 
 	// Every flow ends the same way: close the modal, tell the admin what
 	// happened, and refetch the profile so the screen renders the server's
@@ -797,7 +805,9 @@ export default function PersonProfile() {
 							<span className="newspack-subscribers__profile-avatar" aria-hidden="true" />
 						) ) }
 					<div className="newspack-subscribers__identity-name">
-						<h2 className="newspack-subscribers__profile-name">{ subscriber.name }</h2>
+						<h2 ref={ nameRef } tabIndex={ -1 } className="newspack-subscribers__profile-name">
+							{ subscriber.name }
+						</h2>
 						{ support.label && <Badge intent={ support.intent }>{ support.label }</Badge> }
 					</div>
 					{ subscriber.email && <p className="newspack-subscribers__profile-email">{ subscriber.email }</p> }
@@ -819,6 +829,16 @@ export default function PersonProfile() {
 							sprintf( __( 'Signed up on %s', 'newspack-plugin' ), subscriber.signedUpOn.name )
 						}
 					</p>
+				) }
+				{ syncFailures && syncFailures.readerId === subscriber.id && syncFailures.failures.length > 0 && (
+					<ContactSyncFailures
+						failures={ syncFailures.failures }
+						onDismiss={ dismissed => {
+							setSyncFailures( { ...syncFailures, failures: syncFailures.failures.filter( failure => failure !== dismissed ) } );
+							// The button that had focus goes away with its warning.
+							nameRef.current?.focus();
+						} }
+					/>
 				) }
 				{ ( subscriber.likelyAccounts || [] ).length > 0 && (
 					<PossibleDuplicates
@@ -1072,10 +1092,11 @@ export default function PersonProfile() {
 							} );
 						} }
 						onClose={ () => setAccountModal( null ) }
-						onDone={ message => {
-							const { followTo } = accountModal;
+						onDone={ ( message, failures ) => {
+							const { followTo, reader } = accountModal;
 							setAccountModal( null );
-							showSnackbar( message );
+							setSyncFailures( { readerId: reader.id, failures } );
+							showSnackbar( message, false, failures.length ? `${ message } ${ describeFailures( failures ) }` : undefined );
 							if ( followTo ) {
 								window.location.hash = `#/subscribers/${ followTo }`;
 							} else {
@@ -1110,7 +1131,12 @@ export default function PersonProfile() {
 				<div className={ `newspack-subscribers__snackbar${ snackbar.isError ? ' newspack-subscribers__snackbar--error' : '' }` }>
 					{ /* A refusal is announced assertively: it interrupts, because the
 					     admin's action did not happen and the message self-dismisses. */ }
-					<Snackbar key={ snackbar.id } politeness={ snackbar.isError ? 'assertive' : 'polite' } onRemove={ () => setSnackbar( null ) }>
+					<Snackbar
+						key={ snackbar.id }
+						politeness={ snackbar.isError ? 'assertive' : 'polite' }
+						spokenMessage={ snackbar.spokenMessage }
+						onRemove={ () => setSnackbar( null ) }
+					>
 						{ snackbar.message }
 					</Snackbar>
 				</div>
