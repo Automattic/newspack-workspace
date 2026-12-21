@@ -8,6 +8,7 @@ import {
 	getPresetSlug,
 	hasLightOnlyText,
 	hasLightOnlyTextGradient,
+	isDarkSurfacePin,
 	isPinned,
 	setDarkColor,
 	setLightBackground,
@@ -88,6 +89,31 @@ describe( 'isPinned', () => {
 
 	it( 'always pins Cover', () => {
 		expect( isPinned( 'core/cover', {} ) ).toBe( true );
+	} );
+} );
+
+describe( 'isPinned on a footer', () => {
+	beforeEach( () => {
+		window.newspackBlockThemeDarkMode = { darkSlugs: [ 'contrast', 'accent' ] };
+	} );
+
+	afterEach( () => {
+		delete window.newspackBlockThemeDarkMode;
+	} );
+
+	it.each( [
+		[ 'a dark palette color', { className: 'is-footer', backgroundColor: 'contrast' }, true ],
+		[ 'a dark palette reference', { className: 'alignfull is-footer', style: { color: { background: 'var:preset|color|accent' } } }, true ],
+		[ 'a light palette color', { className: 'is-footer', backgroundColor: 'base-2' }, false ],
+		[ 'a class that only starts the same', { className: 'is-footer-note', backgroundColor: 'contrast' }, false ],
+		[ 'no footer class', { backgroundColor: 'contrast' }, false ],
+		[ 'a dark background picked', { className: 'is-footer', backgroundColor: 'contrast', newspackDark: { background: '#333' } }, false ],
+	] )( 'with %s', ( _name, attributes, expected ) => {
+		expect( isPinned( GROUP, attributes ) ).toBe( expected );
+	} );
+
+	it( 'offers no dark palette button, since the Dark background is the way out', () => {
+		expect( canUseDarkPalette( GROUP, { className: 'is-footer', backgroundColor: 'contrast' } ) ).toBe( false );
 	} );
 } );
 
@@ -241,6 +267,28 @@ describe( 'getDarkWrapperProps', () => {
 		expect( getDarkWrapperProps( 'core/cover', {}, false ).className ).toBe( 'newspack-keep-light' );
 	} );
 
+	describe( 'on a footer', () => {
+		beforeEach( () => {
+			window.newspackBlockThemeDarkMode = { darkSlugs: [ 'contrast' ] };
+		} );
+
+		afterEach( () => {
+			delete window.newspackBlockThemeDarkMode;
+		} );
+
+		it.each( [
+			[ 'a dark palette color', { className: 'is-footer', backgroundColor: 'contrast' }, 'newspack-keep-light newspack-dark-surface' ],
+			[ 'a custom color', { className: 'is-footer', style: { color: { background: '#123456' } } }, 'newspack-keep-light' ],
+			[
+				'a dark color and a gradient',
+				{ className: 'is-footer', backgroundColor: 'contrast', style: { background: { gradient: GRADIENT } } },
+				'newspack-keep-light',
+			],
+		] )( 'with %s', ( _name, attributes, className ) => {
+			expect( getDarkWrapperProps( GROUP, attributes, true ).className ).toBe( className );
+		} );
+	} );
+
 	it( 'writes each dark color as a class and a custom property', () => {
 		expect( getDarkWrapperProps( GROUP, { newspackDark: { text: 'var:preset|color|base', background: '#222' } }, true ) ).toEqual( {
 			className: 'has-newspack-dark-text has-newspack-dark-background',
@@ -249,5 +297,36 @@ describe( 'getDarkWrapperProps', () => {
 				'--newspack--dark--background': '#222',
 			},
 		} );
+	} );
+} );
+
+describe( 'isDarkSurfacePin', () => {
+	beforeEach( () => {
+		window.newspackBlockThemeDarkMode = { darkSlugs: [ 'contrast' ] };
+	} );
+
+	afterEach( () => {
+		delete window.newspackBlockThemeDarkMode;
+	} );
+
+	it.each( [
+		[ 'a footer on a dark palette color', { className: 'is-footer', backgroundColor: 'contrast' }, true ],
+		[
+			'a footer on a dark color under a gradient',
+			{ className: 'is-footer', backgroundColor: 'contrast', style: { background: { gradient: GRADIENT } } },
+			false,
+		],
+		[ 'a footer on a custom color', { className: 'is-footer', style: { color: { background: '#123456' } } }, false ],
+		[ 'a footer with a dark background', { className: 'is-footer', backgroundColor: 'contrast', newspackDark: { background: '#333' } }, false ],
+	] )( 'with %s', ( _name, attributes, expected ) => {
+		expect( isDarkSurfacePin( GROUP, attributes ) ).toBe( expected );
+	} );
+
+	it( 'reads the dark slugs it is given over the ones the page was loaded with', () => {
+		const footer = { className: 'is-footer', backgroundColor: 'accent' };
+		expect( isDarkSurfacePin( GROUP, footer ) ).toBe( false );
+		expect( isDarkSurfacePin( GROUP, footer, [ 'accent' ] ) ).toBe( true );
+		expect( isPinned( GROUP, footer, [ 'accent' ] ) ).toBe( true );
+		expect( getDarkWrapperProps( GROUP, footer, true, [ 'accent' ] ).className ).toBe( 'newspack-keep-light newspack-dark-surface' );
 	} );
 } );

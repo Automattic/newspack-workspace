@@ -18,6 +18,7 @@ export type LivePalette = {
 	palette: Record< string, string >;
 	css: string;
 	isDarkBase: boolean;
+	darkSlugs?: string[];
 };
 
 type State = {
@@ -45,6 +46,7 @@ const selectors = {
 	getScheme: ( state: State ): Scheme => ( selectors.isActive( state ) ? state.scheme : 'light' ),
 	getCoreControlsClientId: ( state: State ) => state.coreControlsClientId,
 	getLivePalette: ( state: State ) => state.livePalette,
+	getDarkSlugs: ( state: State ) => state.livePalette?.darkSlugs ?? getConfig().darkSlugs,
 };
 
 const update = ( state: Partial< State > ): Action => ( { type: 'UPDATE', state } );
