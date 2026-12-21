@@ -183,12 +183,14 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		foreach ( self::get_v2_patterns() as $pattern ) {
 			\WP_Block_Patterns_Registry::get_instance()->unregister( $pattern['name'] );
 		}
+		$en_transient = Content_Loop::get_patterns_transient();
 		add_filter( 'determine_locale', fn() => 'fr_FR' );
 
 		Content_Loop::register_patterns();
 
 		$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/content-loop-v2-featured-story-with-grid' );
 		$this->assertStringContainsString( 'wp:newspack-blocks/content-loop', $pattern['content'] );
+		$this->assertSame( $prepared, get_transient( $en_transient ), 'Preparing patterns in another locale leaves the first locale\'s cache in place.' );
 	}
 
 	/**

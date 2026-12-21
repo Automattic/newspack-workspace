@@ -43,7 +43,9 @@ export const getLayoutPatterns = ( patterns: LayoutPattern[] ): LayoutPattern[] 
  * loop ID and metadata; the pattern brings its look (alignment, colors, spacing).
  * A loop that had no layout yet also takes the pattern's number of posts,
  * since that number is part of how the layout reads. A single-story layout
- * always does, as it is only a design for one post.
+ * always does, as it is only a design for one post, and a loop left at one
+ * post takes the new layout's number, so leaving a single-story layout
+ * doesn't strand a grid on one post.
  */
 export const getLayoutAttributes = (
 	current: Record< string, unknown >,
