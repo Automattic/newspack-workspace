@@ -26,7 +26,10 @@
 		display: grid;
 		gap: var(--wpds-dimension-gap-xs, #{wp-vars.$grid-unit-05}) var(--wpds-dimension-gap-sm, #{wp-vars.$grid-unit-10});
 		grid-template-columns: minmax(0, 1fr);
-		outline: none;
+
+		&:focus {
+			outline: var(--wp-admin-border-width-focus, 2px) solid transparent;
+		}
 	}
 
 	&__option {
@@ -36,7 +39,6 @@
 		display: grid;
 		gap: var(--wpds-dimension-gap-md, #{wp-vars.$grid-unit-15});
 		grid-template-columns: wp-vars.$grid-unit-80 + wp-vars.$grid-unit-20 minmax(0, 1fr);
-		outline: none;
 		padding: var(--wpds-dimension-padding-xs, #{wp-vars.$grid-unit-05}) var(--wpds-dimension-padding-sm, #{wp-vars.$grid-unit-10});
 		transition: background-color motion.$duration-color motion.$ease-color;
 
@@ -48,6 +50,8 @@
 
 		&:focus-visible {
 			box-shadow: inset 0 0 0 var(--wp-admin-border-width-focus, 2px) var(--wpds-color-stroke-focus, var(--wp-admin-theme-color));
+			outline: var(--wp-admin-border-width-focus, 2px) solid transparent;
+			outline-offset: calc(-1 * var(--wp-admin-border-width-focus, 2px));
 		}
 
 		@include motion.reduced-motion {
@@ -56,7 +60,14 @@
 	}
 
 	&.has-stage &__option[aria-selected="true"] {
-		background: var(--wpds-color-background-interactive-brand-weak-active, #{wp-colors.$gray-100});
+		background: var(--wpds-color-background-interactive-brand-weak-active, color-mix(in oklab, var(--wp-admin-theme-color) 12%, transparent));
+		outline: var(--wpds-border-width-xs, 1px) solid transparent;
+		outline-offset: calc(-1 * var(--wpds-border-width-xs, 1px));
+	}
+
+	&.has-stage &__option[aria-selected="true"]:focus-visible {
+		outline-width: var(--wp-admin-border-width-focus, 2px);
+		outline-offset: calc(-1 * var(--wp-admin-border-width-focus, 2px));
 	}
 
 	&__thumbnail {
