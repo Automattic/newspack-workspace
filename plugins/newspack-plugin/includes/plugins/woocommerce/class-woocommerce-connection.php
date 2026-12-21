@@ -982,7 +982,7 @@ class WooCommerce_Connection {
 			],
 			[
 				'template' => '*DATE*',
-				'value'    => $order->get_date_created()->date_i18n(),
+				'value'    => \wc_format_datetime( $order->get_date_created() ),
 			],
 			[
 				'template' => '*PAYMENT_METHOD*',

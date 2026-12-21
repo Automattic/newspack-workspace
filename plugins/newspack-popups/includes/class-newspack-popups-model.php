@@ -1258,6 +1258,7 @@ final class Newspack_Popups_Model {
 		$classes[]            = $is_newsletter_prompt ? 'newspack-newsletter-prompt-inline' : null;
 		$classes[]            = self::is_block_theme() ? 'is-layout-constrained' : null;
 		$classes[]            = self::is_block_theme() ? 'newspack-popup--block-theme' : null;
+		$classes[]            = self::keep_light_class( $popup );
 		$classes              = array_merge( $classes, explode( ' ', $popup['options']['additional_classes'] ) );
 		$assigned_segments    = Newspack_Segments_Model::get_popup_segments_ids_string( $popup['id'] );
 		$frequency_config     = self::get_frequency_config( $popup );
@@ -1423,6 +1424,7 @@ final class Newspack_Popups_Model {
 		$classes                        = array_merge( $classes, explode( ' ', $popup['options']['additional_classes'] ) );
 		$wrapper_classes                = [ 'newspack-popup-wrapper' ];
 		$wrapper_classes[]              = 'publish' !== $popup['status'] ? 'newspack-inactive-popup-status' : null;
+		$wrapper_classes[]              = self::keep_light_class( $popup );
 		$is_scroll_triggered            = 'scroll' === $popup['options']['trigger_type'];
 		$assigned_segments              = Newspack_Segments_Model::get_popup_segments_ids_string( $popup['id'] );
 		$frequency_config               = self::get_frequency_config( $popup );
@@ -1876,6 +1878,22 @@ final class Newspack_Popups_Model {
 		return self::site_background_available()
 			&& self::is_overlay( $popup )
 			&& [ 255, 255, 255 ] === self::parse_hex_channels( $popup['options']['background_color'] ?? '' );
+	}
+
+	/**
+	 * The class that keeps a prompt's own background, and the light colors on it, on a dark page.
+	 *
+	 * The block theme gives the same class to blocks whose custom background has no dark version.
+	 *
+	 * @param array $popup A Pop-up object.
+	 * @return string The class, or an empty string when the prompt follows the page.
+	 */
+	public static function keep_light_class( array $popup ): string {
+		if ( self::uses_site_background( $popup ) || ! class_exists( '\Newspack\Dark_Mode' ) || ! \Newspack\Dark_Mode::is_enabled() ) {
+			return '';
+		}
+
+		return 'newspack-keep-light';
 	}
 
 	/**

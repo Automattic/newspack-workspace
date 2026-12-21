@@ -28,14 +28,14 @@ defined( 'ABSPATH' ) || exit;
  *   custom name, else the product name, else the group label. The
  *   `newspack_group_subscription_settings` filter is not applied, because SQL
  *   cannot run it.
- * - `plan_name` follows Subscribers_Wizard::group_plan_name(): the product name,
+ * - `plan_name` follows Subscribers_Filters::group_plan_name(): the product name,
  *   else the group's own name. It is what a member's Subscription column shows.
  * - `product` is the name of the canonical product of the first line item, as
  *   WooCommerce_Subscriptions::get_subscription_product_id() resolves it, except
  *   that a first item whose product was deleted is not skipped for the next one.
  *   The names come from wc_get_product(), once per distinct product: a site sells
  *   a handful of plans, so that is a few loads however many groups there are.
- * - `mapped_status` follows Subscribers_Wizard::map_subscription_status(), with
+ * - `mapped_status` follows Subscribers_Filters::map_subscription_status(), with
  *   unknown statuses in the on-hold bucket. A trashed or draft subscription is
  *   no group at all: it has no row, rather than showing as on hold.
  *
@@ -415,7 +415,7 @@ final class Subscribers_Index {
 
 	/**
 	 * The distinct, non-empty plan names the groups' members see: the product
-	 * name, else the group's own name, as Subscribers_Wizard::group_plan_name()
+	 * name, else the group's own name, as Subscribers_Filters::group_plan_name()
 	 * resolves it.
 	 *
 	 * @param int[] $group_ids Candidate group subscription IDs.

@@ -4,7 +4,7 @@
  *
  * Expects these variables in scope:
  *
- * @var array{url: string, label: string, story_label?: string, is_back?: bool} $back_link The link beside Sign out: My Account's exit, or a back link with a chevron when `is_back` is set.
+ * @var array{url: string, label: string, story_label?: string} $back_link The link beside Sign out: My Account's exit, or a team's back link.
  * @var array[]                          $nav_items        Items with `url`, `label`, `classes` and `is_current`.
  * @var string                           $sign_out_url     Sign-out URL, or an empty string to leave sign-out out.
  * @var string                           $sign_out_label   Sign-out label.
@@ -39,14 +39,7 @@ $shows_pages   = ! My_Account_Sign_In_Redirect::reader_must_verify();
 					<?php if ( ! empty( $back_link['story_label'] ) ) : ?>
 					data-story-label="<?php echo esc_attr( $back_link['story_label'] ); ?>"
 					<?php endif; ?>
-				>
-					<?php
-					if ( ! empty( $back_link['is_back'] ) ) {
-						Newspack_UI_Icons::print_svg( 'chevronLeft' );
-					}
-					?>
-					<?php echo esc_html( $back_link['label'] ); ?>
-				</a>
+				><?php Newspack_UI_Icons::print_svg( 'chevronLeft' ); ?><span class="newspack-my-account__home-link-label"><?php echo esc_html( $back_link['label'] ); ?></span></a>
 				<?php if ( $sign_out_url ) : ?>
 				<a href="<?php echo esc_url( $sign_out_url ); ?>" class="newspack-my-account__navigation-sign-out newspack-ui__link newspack-ui__link--muted">
 					<?php echo esc_html( $sign_out_label ); ?>
