@@ -4,7 +4,7 @@
 	"name": "newspack-blocks/content-loop-sponsor-byline",
 	"title": "Sponsor Byline",
 	"category": "newspack",
-	"description": "Tells readers who paid for a sponsored post, with the sponsor's logo. The Byline block now shows sponsors itself.",
+	"description": "Kept for saved layouts. The Byline block shows sponsors; use it instead.",
 	"textdomain": "newspack-content-blocks",
 	"ancestor": [
 		"newspack-blocks/content-loop-item"
