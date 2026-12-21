@@ -17,6 +17,11 @@ defined( 'ABSPATH' ) || exit;
  */
 final class WooCommerce {
 	/**
+	 * Template part slug of WooCommerce's simplified checkout header.
+	 */
+	const CHECKOUT_HEADER_SLUG = 'checkout-header';
+
+	/**
 	 * Initializer.
 	 */
 	public static function init() {
@@ -60,15 +65,30 @@ final class WooCommerce {
 	}
 
 	/**
-	 * Template part slug of WooCommerce's simplified checkout header.
+	 * Whether a template part is WooCommerce's Checkout Header, as WooCommerce provides it
+	 * or as saved after editing it in the Site Editor.
+	 *
+	 * @param mixed $template Template part.
+	 * @return bool
 	 */
-	const CHECKOUT_HEADER_SLUG = 'checkout-header';
+	public static function is_checkout_header( $template ) {
+		if ( ! $template instanceof \WP_Block_Template || self::CHECKOUT_HEADER_SLUG !== $template->slug ) {
+			return false;
+		}
+		if ( 'woocommerce/woocommerce' === $template->theme || 'woocommerce' === $template->plugin ) {
+			return true;
+		}
+		return \get_stylesheet() === $template->theme && 'plugin' === $template->origin;
+	}
 
 	/**
 	 * Keeps WooCommerce's Checkout Header out of the Header area, so the Site Editor lists
 	 * it under General and never offers it as a replacement for the theme's Header. Its
 	 * area changes rather than the part going away: WooCommerce's Checkout page template
-	 * still loads it.
+	 * still loads it. The first save in the Site Editor then stores the General area.
+	 *
+	 * Only Header queries need it dropped: WooCommerce's own filter and the area query
+	 * already leave it out of General ones.
 	 *
 	 * @param \WP_Block_Template[] $templates     Templates.
 	 * @param array                $query         Query arguments.
@@ -80,11 +100,10 @@ final class WooCommerce {
 			return $templates;
 		}
 
-		$area = $query['area'] ?? '';
 		$kept = [];
 		foreach ( $templates as $template ) {
-			if ( $template instanceof \WP_Block_Template && self::CHECKOUT_HEADER_SLUG === $template->slug ) {
-				if ( '' !== $area && \WP_TEMPLATE_PART_AREA_UNCATEGORIZED !== $area ) {
+			if ( self::is_checkout_header( $template ) ) {
+				if ( 'header' === ( $query['area'] ?? '' ) ) {
 					continue;
 				}
 				$template->area = \WP_TEMPLATE_PART_AREA_UNCATEGORIZED;
@@ -104,7 +123,7 @@ final class WooCommerce {
 	 * @return \WP_Block_Template|null
 	 */
 	public static function move_checkout_header_to_general_area( $template, $id, $template_type ) {
-		if ( 'wp_template_part' === $template_type && $template instanceof \WP_Block_Template && self::CHECKOUT_HEADER_SLUG === $template->slug ) {
+		if ( 'wp_template_part' === $template_type && self::is_checkout_header( $template ) ) {
 			$template->area = \WP_TEMPLATE_PART_AREA_UNCATEGORIZED;
 		}
 		return $template;

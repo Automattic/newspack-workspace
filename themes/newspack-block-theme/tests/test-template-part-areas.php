@@ -164,12 +164,14 @@ class Test_Template_Part_Areas extends WP_UnitTestCase {
 	 * WooCommerce's Checkout Header leaves the Header area for General.
 	 */
 	public function test_checkout_header_moves_to_general() {
-		$checkout       = new WP_Block_Template();
-		$checkout->slug = 'checkout-header';
-		$checkout->area = 'header';
-		$header         = new WP_Block_Template();
-		$header->slug   = 'header';
-		$header->area   = 'header';
+		$checkout        = new WP_Block_Template();
+		$checkout->slug  = 'checkout-header';
+		$checkout->theme = 'woocommerce/woocommerce';
+		$checkout->area  = 'header';
+		$header          = new WP_Block_Template();
+		$header->slug    = 'header';
+		$header->theme   = get_stylesheet();
+		$header->area    = 'header';
 
 		$this->assertSame( [ $header ], WooCommerce::move_checkout_header_out_of_header_area( [ $header, clone $checkout ], [ 'area' => 'header' ], 'wp_template_part' ) );
 
@@ -178,5 +180,30 @@ class Test_Template_Part_Areas extends WP_UnitTestCase {
 		$this->assertSame( 'header', $all[0]->area );
 
 		$this->assertSame( WP_TEMPLATE_PART_AREA_UNCATEGORIZED, WooCommerce::move_checkout_header_to_general_area( clone $checkout, 'woocommerce/woocommerce//checkout-header', 'wp_template_part' )->area );
+	}
+
+	/**
+	 * Only WooCommerce's part counts as its Checkout Header, including a copy saved under the
+	 * theme; a theme's own part with the same slug stays in the Header area.
+	 */
+	public function test_checkout_header_matches_woocommerce_parts_only() {
+		$from_plugin         = new WP_Block_Template();
+		$from_plugin->slug   = 'checkout-header';
+		$from_plugin->theme  = 'some-theme';
+		$from_plugin->plugin = 'woocommerce';
+		$this->assertTrue( WooCommerce::is_checkout_header( $from_plugin ) );
+
+		$saved         = new WP_Block_Template();
+		$saved->slug   = 'checkout-header';
+		$saved->theme  = get_stylesheet();
+		$saved->origin = 'plugin';
+		$this->assertTrue( WooCommerce::is_checkout_header( $saved ) );
+
+		$theme_part        = new WP_Block_Template();
+		$theme_part->slug  = 'checkout-header';
+		$theme_part->theme = get_stylesheet();
+		$theme_part->area  = 'header';
+		$this->assertFalse( WooCommerce::is_checkout_header( $theme_part ) );
+		$this->assertSame( 'header', WooCommerce::move_checkout_header_to_general_area( $theme_part, get_stylesheet() . '//checkout-header', 'wp_template_part' )->area );
 	}
 }
