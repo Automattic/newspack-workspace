@@ -6,8 +6,7 @@
 		font-weight: 600;
 	}
 
-	.waveform-artist,
-	.waveform-time,
+	.waveform-info :is(.waveform-artist, .waveform-time),
 	.wp-block-playlist-track .wp-block-playlist-track__button :is(.wp-block-playlist-track__artist, .wp-block-playlist-track__length) {
 		font-size: var(--wp--preset--font-size--x-small);
 	}
@@ -16,14 +15,18 @@
 		border-radius: var(--wp--preset--border-radius--large);
 		transition: background-color motion.$duration-color motion.$ease-color;
 
-		@include motion.hover {
-			&:hover {
-				background-color: color-mix(in oklab, currentcolor var(--wp--custom--state--fill), transparent);
-			}
-		}
-
 		&:has([aria-current="true"]) {
 			background-color: color-mix(in oklab, currentcolor var(--wp--custom--state--fill-hover), transparent);
+		}
+
+		@include motion.hover {
+			&:hover {
+				background-color: color-mix(in oklab, currentcolor var(--wp--custom--state--fill-pressed), transparent);
+			}
+
+			&:not(:has([aria-current="true"])):hover {
+				background-color: color-mix(in oklab, currentcolor var(--wp--custom--state--fill), transparent);
+			}
 		}
 	}
 }
