@@ -19,7 +19,7 @@ defined( 'ABSPATH' ) || exit;
  * them and the real block takes over once the plugin is activated. The stand-in renders
  * the closest core equivalent, or nothing where there is none.
  *
- * Two gaps the copies can't close:
+ * The copies can't close these gaps:
  * - newspack-plugin adds a `show<Field>` attribute to the Author Profile block for each
  *   custom author field at runtime. The stand-in doesn't declare them, so a template saved
  *   with the plugin off loses those settings.
@@ -278,7 +278,7 @@ final class Block_Fallbacks {
 
 	/**
 	 * Render callback for the site logo: core's site logo, or the site title when there is
-	 * no logo, as newspack-plugin's block prints it.
+	 * no logo, matching the title newspack-plugin's Site Logo block prints without a logo.
 	 *
 	 * @param array     $attributes Block attributes.
 	 * @param string    $content    Block content.
