@@ -398,4 +398,38 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		}
 		$this->assertGreaterThan( 0, $covers );
 	}
+
+	/**
+	 * Every block style a pattern's Content Loop or item uses is one the block
+	 * declares, so a misspelt name can't ship an unstyled layout.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_pattern_styles_are_declared_by_their_blocks() {
+		self::enable_v2();
+		self::register_people_blocks();
+		Content_Loop::register_patterns();
+
+		$declared = [];
+		foreach ( [ 'content-loop', 'content-loop-item' ] as $dir ) {
+			$metadata                      = wp_json_file_decode( NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/blocks/' . $dir . '/block.json', [ 'associative' => true ] );
+			$declared[ $metadata['name'] ] = array_column( $metadata['styles'] ?? [], 'name' );
+		}
+
+		$styles = 0;
+		foreach ( self::get_v2_patterns() as $pattern ) {
+			foreach ( self::with_ancestors( parse_blocks( $pattern['content'] ) ) as [ $block ] ) {
+				if ( ! isset( $declared[ $block['blockName'] ] ) ) {
+					continue;
+				}
+				preg_match_all( '/(?:^|\s)is-style-([a-z0-9-]+)/', $block['attrs']['className'] ?? '', $matches );
+				foreach ( $matches[1] as $style ) {
+					++$styles;
+					$this->assertContains( $style, $declared[ $block['blockName'] ], $pattern['name'] );
+				}
+			}
+		}
+		$this->assertGreaterThan( 0, $styles );
+	}
 }
