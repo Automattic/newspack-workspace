@@ -32,20 +32,17 @@ final class Content_Loop {
 	const PATTERNS_TRANSIENT = 'newspack_content_loop_v2_patterns';
 
 	const PATTERNS = [
-		'lead-story',
-		'lead-story-over-image',
-		'grid-of-three',
-		'grid-of-three-over-images',
-		'grid-of-four',
-		'grid-of-four-tall-images',
-		'two-over-images',
-		'list-with-image-left',
-		'compact-list',
-		'headline-list',
-		'headlines-in-two-columns',
-		'lead-story-with-list',
-		'lead-story-over-image-with-headlines',
-		'grid-with-headline-list',
+		'featured-story-with-grid',
+		'lead-story-beside-image',
+		'lead-over-image',
+		'grid',
+		'mosaic',
+		'lead-and-headlines',
+		'alternating-image-and-text',
+		'ruled-columns',
+		'numbered-headlines',
+		'compact-list-with-small-thumbnails',
+		'featured-story-with-numbered-rail',
 	];
 
 	/**
@@ -137,7 +134,7 @@ final class Content_Loop {
 		}
 		register_block_pattern_category(
 			self::PATTERN_CATEGORY,
-			[ 'label' => __( 'Content Loop', 'newspack-content-blocks' ) ]
+			[ 'label' => __( 'Newspack Content Loop', 'newspack-content-blocks' ) ]
 		);
 		$block_types = \WP_Block_Type_Registry::get_instance();
 		$patterns    = \WP_Block_Patterns_Registry::get_instance();
@@ -159,6 +156,16 @@ final class Content_Loop {
 	}
 
 	/**
+	 * The transient holding the prepared patterns for the current locale. Each
+	 * locale keeps its own, as patterns carry translated text.
+	 *
+	 * @return string
+	 */
+	public static function get_patterns_transient(): string {
+		return self::PATTERNS_TRANSIENT . '_' . determine_locale();
+	}
+
+	/**
 	 * Each pattern's markup, without the label blocks this site can't show, and
 	 * the blocks it uses. Kept in a transient, as preparing them means parsing
 	 * every pattern.
@@ -173,7 +180,7 @@ final class Content_Loop {
 			$modified[] = (int) filemtime( $dir . $slug . '.php' );
 		}
 		$hash   = md5( wp_json_encode( [ NEWSPACK_CONTENT_BLOCKS_VERSION, self::PATTERNS, $modified, $unavailable_labels ] ) );
-		$cached = get_transient( self::PATTERNS_TRANSIENT );
+		$cached = get_transient( self::get_patterns_transient() );
 		if ( is_array( $cached ) && ( $cached['hash'] ?? '' ) === $hash && is_array( $cached['patterns'] ?? null ) ) {
 			return $cached['patterns'];
 		}
@@ -188,7 +195,7 @@ final class Content_Loop {
 			];
 		}
 		set_transient(
-			self::PATTERNS_TRANSIENT,
+			self::get_patterns_transient(),
 			[
 				'hash'     => $hash,
 				'patterns' => $prepared,

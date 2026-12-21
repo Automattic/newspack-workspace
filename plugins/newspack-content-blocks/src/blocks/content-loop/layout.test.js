@@ -24,25 +24,41 @@ describe( 'Content Loop v2 layout helpers', () => {
 	} );
 
 	it( "keeps the loop's query and ID when the layout changes, and takes the pattern's look", () => {
-		const current = { categories: [ 7 ], postsToShow: 6, loopId: 'abc', align: 'wide', backgroundColor: 'accent', metadata: { name: 'Top' } };
+		const current = {
+			categories: [ 7 ],
+			postsToShow: 6,
+			loopId: 'abc',
+			align: 'wide',
+			backgroundColor: 'accent',
+			className: 'is-style-mosaic',
+			metadata: { name: 'Top' },
+		};
 		const pattern = {
 			categories: [],
 			postsToShow: 4,
 			loopId: '',
 			align: 'full',
+			className: 'is-style-ruled',
 			style: { spacing: { padding: '1rem' } },
-			metadata: { patternName: 'newspack/content-loop-v2-grid-of-three' },
+			metadata: { patternName: 'newspack/content-loop-v2-ruled-columns' },
 		};
 
 		expect( getLayoutAttributes( current, pattern, { isFirstLayout: false } ) ).toEqual( {
 			align: 'full',
 			backgroundColor: undefined,
+			className: 'is-style-ruled',
 			style: { spacing: { padding: '1rem' } },
 		} );
 	} );
 
 	it( "takes the pattern's number of posts for a loop's first layout", () => {
 		expect( getLayoutAttributes( { postsToShow: 3 }, { postsToShow: 4 }, { isFirstLayout: true } ) ).toEqual( { postsToShow: 4 } );
+	} );
+
+	it( "takes a single-story layout's one post when the layout changes", () => {
+		expect( getLayoutAttributes( { postsToShow: 6 }, { postsToShow: 1 }, { isFirstLayout: false } ) ).toEqual( { postsToShow: 1 } );
+		expect( getLayoutAttributes( { postsToShow: 6 }, { postsToShow: 4 }, { isFirstLayout: false } ) ).toEqual( {} );
+		expect( getLayoutAttributes( { postsToShow: 1 }, { postsToShow: 7 }, { isFirstLayout: false } ) ).toEqual( { postsToShow: 7 } );
 	} );
 
 	it( 'swaps the item template in place and keeps the other blocks', () => {

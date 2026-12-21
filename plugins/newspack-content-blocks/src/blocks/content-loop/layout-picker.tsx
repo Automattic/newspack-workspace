@@ -77,6 +77,7 @@ const LayoutModal = ( { onClose, ...props }: PickerProps & { isFirstLayout: bool
 		title={ __( 'Choose a Layout', 'newspack-content-blocks' ) }
 		onRequestClose={ onClose }
 		isFullScreen
+		className="newspack-content-loop-layout-modal"
 		overlayClassName="block-library-query-pattern__selection-modal"
 	>
 		<div className="block-library-query-pattern__selection-content">

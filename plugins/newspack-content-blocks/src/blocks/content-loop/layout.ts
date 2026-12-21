@@ -42,7 +42,10 @@ export const getLayoutPatterns = ( patterns: LayoutPattern[] ): LayoutPattern[] 
  * Attributes to set when a layout pattern is applied. The loop keeps its query,
  * loop ID and metadata; the pattern brings its look (alignment, colors, spacing).
  * A loop that had no layout yet also takes the pattern's number of posts,
- * since that number is part of how the layout reads.
+ * since that number is part of how the layout reads. A single-story layout
+ * always does, as it is only a design for one post, and a loop left at one
+ * post takes the new layout's number, so leaving a single-story layout
+ * doesn't strand a grid on one post.
  */
 export const getLayoutAttributes = (
 	current: Record< string, unknown >,
@@ -60,7 +63,7 @@ export const getLayoutAttributes = (
 			attributes[ key ] = pattern[ key ];
 		}
 	} );
-	if ( isFirstLayout && typeof pattern.postsToShow === 'number' ) {
+	if ( typeof pattern.postsToShow === 'number' && ( isFirstLayout || pattern.postsToShow === 1 || current.postsToShow === 1 ) ) {
 		attributes.postsToShow = pattern.postsToShow;
 	}
 	return attributes;

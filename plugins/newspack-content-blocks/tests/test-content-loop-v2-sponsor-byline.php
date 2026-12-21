@@ -631,8 +631,7 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 
 	/**
 	 * Every Byline in a pattern has a Sponsor Byline right before it, and no
-	 * Byline or Avatar carries a sponsor setting of its own. The list in the
-	 * lead story with list shows sponsors without a Byline, as v1 does.
+	 * Byline or Avatar carries a sponsor setting of its own.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -667,19 +666,5 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 			}
 		}
 		$this->assertGreaterThan( 0, $bylines );
-
-		$list_pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/content-loop-v2-lead-story-with-list' );
-		$loops        = [];
-		$stack        = parse_blocks( $list_pattern['content'] );
-		while ( $stack ) {
-			$block = array_shift( $stack );
-			if ( Content_Loop::PARENT_BLOCK === $block['blockName'] ) {
-				$loops[] = serialize_block( $block );
-			}
-			$stack = array_merge( $stack, $block['innerBlocks'] );
-		}
-		$this->assertCount( 2, $loops );
-		$this->assertStringNotContainsString( 'wp:newspack/byline', $loops[1] );
-		$this->assertStringContainsString( 'wp:' . Content_Loop_Labels::SPONSOR_BYLINE_BLOCK, $loops[1] );
 	}
 }

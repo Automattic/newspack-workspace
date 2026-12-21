@@ -128,18 +128,18 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		self::enable_v2();
 		self::register_people_blocks();
 		Content_Loop::register_patterns();
-		$prepared = get_transient( Content_Loop::PATTERNS_TRANSIENT );
+		$prepared = get_transient( Content_Loop::get_patterns_transient() );
 		$this->assertIsArray( $prepared );
-		$prepared['patterns']['lead-story']['content'] = '<!-- wp:paragraph --><p>Prepared</p><!-- /wp:paragraph -->';
-		set_transient( Content_Loop::PATTERNS_TRANSIENT, $prepared );
+		$prepared['patterns']['featured-story-with-grid']['content'] = '<!-- wp:paragraph --><p>Prepared</p><!-- /wp:paragraph -->';
+		set_transient( Content_Loop::get_patterns_transient(), $prepared );
 		foreach ( self::get_v2_patterns() as $pattern ) {
 			\WP_Block_Patterns_Registry::get_instance()->unregister( $pattern['name'] );
 		}
 
 		Content_Loop::register_patterns();
 
-		$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/content-loop-v2-lead-story' );
-		$this->assertSame( $prepared['patterns']['lead-story']['content'], $pattern['content'] );
+		$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/content-loop-v2-featured-story-with-grid' );
+		$this->assertSame( $prepared['patterns']['featured-story-with-grid']['content'], $pattern['content'] );
 		$this->assertCount( count( Content_Loop::PATTERNS ), self::get_v2_patterns() );
 	}
 
@@ -153,18 +153,44 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		self::enable_v2();
 		self::register_people_blocks();
 		Content_Loop::register_patterns();
-		$prepared = get_transient( Content_Loop::PATTERNS_TRANSIENT );
-		$prepared['patterns']['lead-story']['content'] = '<!-- wp:paragraph --><p>Prepared</p><!-- /wp:paragraph -->';
+		$prepared = get_transient( Content_Loop::get_patterns_transient() );
+		$prepared['patterns']['featured-story-with-grid']['content'] = '<!-- wp:paragraph --><p>Prepared</p><!-- /wp:paragraph -->';
 		$prepared['hash'] = 'stale';
-		set_transient( Content_Loop::PATTERNS_TRANSIENT, $prepared );
+		set_transient( Content_Loop::get_patterns_transient(), $prepared );
 		foreach ( self::get_v2_patterns() as $pattern ) {
 			\WP_Block_Patterns_Registry::get_instance()->unregister( $pattern['name'] );
 		}
 
 		Content_Loop::register_patterns();
 
-		$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/content-loop-v2-lead-story' );
+		$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/content-loop-v2-featured-story-with-grid' );
 		$this->assertStringContainsString( 'wp:newspack-blocks/content-loop', $pattern['content'] );
+	}
+
+	/**
+	 * Patterns are prepared again in another locale, as they hold translated text.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_patterns_are_prepared_again_in_another_locale() {
+		self::enable_v2();
+		self::register_people_blocks();
+		Content_Loop::register_patterns();
+		$prepared = get_transient( Content_Loop::get_patterns_transient() );
+		$prepared['patterns']['featured-story-with-grid']['content'] = '<!-- wp:paragraph --><p>Prepared</p><!-- /wp:paragraph -->';
+		set_transient( Content_Loop::get_patterns_transient(), $prepared );
+		foreach ( self::get_v2_patterns() as $pattern ) {
+			\WP_Block_Patterns_Registry::get_instance()->unregister( $pattern['name'] );
+		}
+		$en_transient = Content_Loop::get_patterns_transient();
+		add_filter( 'determine_locale', fn() => 'fr_FR' );
+
+		Content_Loop::register_patterns();
+
+		$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/content-loop-v2-featured-story-with-grid' );
+		$this->assertStringContainsString( 'wp:newspack-blocks/content-loop', $pattern['content'] );
+		$this->assertSame( $prepared, get_transient( $en_transient ), 'Preparing patterns in another locale leaves the first locale\'s cache in place.' );
 	}
 
 	/**
@@ -217,41 +243,6 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			}
 		}
 		$this->assertGreaterThan( 0, $dates );
-	}
-
-	/**
-	 * List items with a small image keep it beside the headline on phones, as
-	 * v1 does, so their Columns must not stack.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
-	 */
-	public function test_small_image_list_items_do_not_stack_on_mobile() {
-		self::enable_v2();
-		self::register_people_blocks();
-		Content_Loop::register_patterns();
-
-		$registry = \WP_Block_Patterns_Registry::get_instance();
-		foreach ( [ 'lead-story-with-list', 'compact-list' ] as $slug ) {
-			$name    = 'newspack/content-loop-v2-' . $slug;
-			$columns = 0;
-			$stack   = parse_blocks( $registry->get_registered( $name )['content'] );
-			while ( $stack ) {
-				$block = array_shift( $stack );
-				$stack = array_merge( $stack, $block['innerBlocks'] );
-				if ( 'newspack-blocks/content-loop-item' !== $block['blockName'] ) {
-					continue;
-				}
-				foreach ( $block['innerBlocks'] as $inner ) {
-					if ( 'core/columns' === $inner['blockName'] ) {
-						++$columns;
-						$this->assertFalse( $inner['attrs']['isStackedOnMobile'] ?? true, $name );
-						$this->assertStringContainsString( 'is-not-stacked-on-mobile', $inner['innerHTML'], $name );
-					}
-				}
-			}
-			$this->assertSame( 1, $columns, $name );
-		}
 	}
 
 	/**
@@ -360,7 +351,8 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * A featured image stacked above the text leaves v1's space under it.
+	 * A featured image stacked above the text leaves v1's space under it; a
+	 * thumbnail beside the text leaves none.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -377,7 +369,8 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 					continue;
 				}
 				++$images;
-				$this->assertSame( 'var:preset|spacing|30', $block['attrs']['style']['spacing']['margin']['bottom'] ?? null, $pattern['name'] );
+				$beside = 'flex' === ( $parent['attrs']['layout']['type'] ?? '' ) && 'vertical' !== ( $parent['attrs']['layout']['orientation'] ?? '' );
+				$this->assertSame( $beside ? '0' : 'var:preset|spacing|30', $block['attrs']['style']['spacing']['margin']['bottom'] ?? null, $pattern['name'] );
 			}
 		}
 		$this->assertGreaterThan( 0, $images );
@@ -406,5 +399,39 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			}
 		}
 		$this->assertGreaterThan( 0, $covers );
+	}
+
+	/**
+	 * Every block style a pattern's Content Loop or item uses is one the block
+	 * declares, so a misspelt name can't ship an unstyled layout.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_pattern_styles_are_declared_by_their_blocks() {
+		self::enable_v2();
+		self::register_people_blocks();
+		Content_Loop::register_patterns();
+
+		$declared = [];
+		foreach ( [ 'content-loop', 'content-loop-item' ] as $dir ) {
+			$metadata                      = wp_json_file_decode( NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/blocks/' . $dir . '/block.json', [ 'associative' => true ] );
+			$declared[ $metadata['name'] ] = array_column( $metadata['styles'] ?? [], 'name' );
+		}
+
+		$styles = 0;
+		foreach ( self::get_v2_patterns() as $pattern ) {
+			foreach ( self::with_ancestors( parse_blocks( $pattern['content'] ) ) as [ $block ] ) {
+				if ( ! isset( $declared[ $block['blockName'] ] ) ) {
+					continue;
+				}
+				preg_match_all( '/(?:^|\s)is-style-([a-z0-9-]+)/', $block['attrs']['className'] ?? '', $matches );
+				foreach ( $matches[1] as $style ) {
+					++$styles;
+					$this->assertContains( $style, $declared[ $block['blockName'] ], $pattern['name'] );
+				}
+			}
+		}
+		$this->assertGreaterThan( 0, $styles );
 	}
 }
