@@ -259,6 +259,18 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The author archive shows the author profile, which carries the author's name, in place
+	 * of a separate archive title.
+	 */
+	public function test_author_template_uses_author_profile() {
+		$markup = file_get_contents( dirname( __DIR__ ) . '/templates/author.html' ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+
+		$this->assertStringContainsString( 'wp:newspack-blocks/author-profile', $markup );
+		$this->assertStringNotContainsString( 'wp:query-title', $markup );
+		$this->assertStringNotContainsString( 'wp:post-author-biography', $markup );
+	}
+
+	/**
 	 * Every stand-in block in the theme's markup uses only attributes the stand-in keeps, so
 	 * an editor save without the plugin can't drop one.
 	 */
