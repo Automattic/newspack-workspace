@@ -6,7 +6,7 @@ $rest: "#{$item}:not(:nth-child(1 of #{$item}))";
 $split: "> .wp-block-group:has(> .wp-block-post-featured-image:first-child + .wp-block-group:last-child)";
 $rule: 1px solid var(--wp--preset--color--base-3);
 
-@mixin split( $image: 3fr, $text: 2fr ) {
+@mixin split( $image: 1fr, $text: 1fr ) {
 	column-gap: inherit;
 
 	#{$split} {
@@ -269,7 +269,7 @@ $rule: 1px solid var(--wp--preset--color--base-3);
 
 		@container (min-width: 36rem) {
 			#{$item} {
-				@include split( 1fr, 1fr );
+				@include split;
 
 				#{$split} {
 					align-items: center;

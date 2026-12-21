@@ -39,7 +39,6 @@ final class Content_Loop {
 		'ruled-columns',
 		'alternating-image-and-text',
 		'numbered-headlines',
-		'feature-band',
 		'featured-story-with-numbered-rail',
 	];
 
