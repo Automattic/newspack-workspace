@@ -57,9 +57,7 @@
 					<p class="powered-by"><a href="https://newspack.com"><?php esc_html_e( 'Powered by Newspack', 'newspack-block-theme' ); ?></a></p>
 					<!-- /wp:paragraph -->
 
-					<?php if ( \Newspack_Block_Theme\Color_Scheme_Switch::is_available() ) : ?>
-						<!-- wp:newspack/color-scheme-switch {"className":"is-style-day-night"} /-->
-					<?php endif; ?>
+					<!-- wp:newspack/color-scheme-switch {"className":"is-style-day-night"} /-->
 				</div>
 				<!-- /wp:group -->
 			</div>

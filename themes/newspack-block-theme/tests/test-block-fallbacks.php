@@ -11,60 +11,94 @@ use Newspack_Block_Theme\Block_Fallbacks;
  * Tests the stand-ins for plugin blocks used in the theme's markup.
  */
 class Test_Block_Fallbacks extends WP_UnitTestCase {
-	const AD_SLOT = 'newspack-ads/ad-slot';
+	/**
+	 * Where each stand-in's real block.json lives, relative to the plugins directory.
+	 */
+	const REAL_METADATA = [
+		'ad-slot'                         => 'newspack-ads/src/blocks/ad-slot/block.json',
+		'byline'                          => 'newspack-plugin/src/blocks/byline/block.json',
+		'avatar'                          => 'newspack-plugin/src/blocks/avatar/block.json',
+		'author-profile'                  => 'newspack-plugin/src/blocks/author-profile/block.json',
+		'overlay-search'                  => 'newspack-plugin/src/blocks/overlay-search/block.json',
+		'copyright'                       => 'newspack-plugin/src/blocks/copyright/block.json',
+		'featured-image-caption'          => 'newspack-plugin/src/blocks/featured-image-caption/block.json',
+		'my-account-button'               => 'newspack-plugin/src/blocks/my-account-button/block.json',
+		'color-scheme-switch'             => 'newspack-plugin/src/blocks/color-scheme-switch/block.json',
+		'comments-panel'                  => 'newspack-plugin/src/blocks/comments-panel/block.json',
+		'comments-panel-trigger'          => 'newspack-plugin/src/blocks/comments-panel/trigger/block.json',
+		'comments-panel-content'          => 'newspack-plugin/src/blocks/comments-panel/content/block.json',
+		'overlay-menu'                    => 'newspack-plugin/src/blocks/overlay-menu/block.json',
+		'overlay-menu-trigger'            => 'newspack-plugin/src/blocks/overlay-menu/trigger/block.json',
+		'overlay-menu-panel'              => 'newspack-plugin/src/blocks/overlay-menu/panel/block.json',
+		'responsive-container'            => 'newspack-plugin/src/blocks/responsive-container/block.json',
+		'responsive-container-breakpoint' => 'newspack-plugin/src/blocks/responsive-container/breakpoint/block.json',
+		'homepage-articles'               => 'newspack-content-blocks/src/blocks/homepage-articles/block.json',
+	];
 
 	/**
-	 * Remove the ad slot block so each test registers it fresh.
+	 * Names of the stand-ins, keyed by slug.
+	 *
+	 * @return string[]
 	 */
-	public function set_up() {
-		parent::set_up();
-		$this->unregister_ad_slot();
+	private function get_names() {
+		$names = [];
+		foreach ( Block_Fallbacks::get_fallbacks() as $slug => $fallback ) {
+			$names[ $slug ] = wp_json_file_decode( Block_Fallbacks::get_metadata_file( $slug, $fallback ), [ 'associative' => true ] )['name'];
+		}
+		return $names;
 	}
 
 	/**
-	 * Restore the stand-in for the other tests.
+	 * Unregister the stand-ins, then register them again, so each test starts from the theme's state.
+	 */
+	private function reregister() {
+		foreach ( $this->get_names() as $name ) {
+			if ( WP_Block_Type_Registry::get_instance()->is_registered( $name ) ) {
+				unregister_block_type( $name );
+			}
+		}
+		$registered = Block_Fallbacks::register_blocks();
+		WP_Block_Supports::init();
+		return $registered;
+	}
+
+	/**
+	 * Restore the stand-ins for the other tests.
 	 */
 	public function tear_down() {
-		$this->unregister_ad_slot();
-		Block_Fallbacks::register_blocks();
+		$this->reregister();
 		parent::tear_down();
 	}
 
 	/**
-	 * Unregister the ad slot block, if registered.
+	 * Render the markup of a pattern file.
+	 *
+	 * @param string $path Path under patterns/.
+	 * @return string Pattern markup.
 	 */
-	private function unregister_ad_slot() {
-		if ( WP_Block_Type_Registry::get_instance()->is_registered( self::AD_SLOT ) ) {
-			unregister_block_type( self::AD_SLOT );
-		}
+	private function pattern_markup( $path ) {
+		ob_start();
+		include dirname( __DIR__ ) . '/patterns/' . $path;
+		return (string) ob_get_clean();
 	}
 
 	/**
-	 * The stand-in is registered when Newspack Ads hasn't registered the block.
+	 * Every stand-in is registered when its plugin hasn't registered the block.
 	 */
-	public function test_registers_ad_slot_when_missing() {
-		$this->assertSame( [ self::AD_SLOT ], Block_Fallbacks::register_blocks() );
-		$this->assertTrue( WP_Block_Type_Registry::get_instance()->is_registered( self::AD_SLOT ) );
+	public function test_registers_every_missing_block() {
+		$registered = $this->reregister();
+
+		$this->assertEqualSets( array_values( $this->get_names() ), $registered );
 		$this->assertTrue( wp_script_is( Block_Fallbacks::SCRIPT_HANDLE, 'registered' ) );
 	}
 
 	/**
-	 * The stand-in renders nothing, not even a wrapper carrying the slot's spacing.
+	 * The real block wins when its plugin registers it first.
 	 */
-	public function test_ad_slot_renders_nothing() {
-		Block_Fallbacks::register_blocks();
-
-		$markup = '<!-- wp:newspack-ads/ad-slot {"placement":"global_below_header","style":{"spacing":{"margin":{"bottom":"var:preset|spacing|50","top":"var:preset|spacing|30"}}}} /-->';
-
-		$this->assertSame( '', do_blocks( $markup ) );
-	}
-
-	/**
-	 * The real block wins when Newspack Ads registers it first.
-	 */
-	public function test_real_ad_slot_wins() {
+	public function test_real_block_wins() {
+		unregister_block_type( 'newspack-ads/ad-slot' );
 		register_block_type(
-			self::AD_SLOT,
+			'newspack-ads/ad-slot',
 			[
 				'render_callback' => function () {
 					return 'real ad slot';
@@ -72,87 +106,200 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 			]
 		);
 
-		$this->assertSame( [], Block_Fallbacks::register_blocks() );
+		$this->assertNotContains( 'newspack-ads/ad-slot', Block_Fallbacks::register_blocks() );
 		$this->assertSame( 'real ad slot', do_blocks( '<!-- wp:newspack-ads/ad-slot {"placement":"sticky"} /-->' ) );
 	}
 
 	/**
-	 * The editor gets the stand-in's attributes and supports, so it parses and saves them.
+	 * Each stand-in keeps the real block's attributes and supports, so an editor save keeps them.
 	 */
-	public function test_editor_receives_ad_slot_definition() {
-		Block_Fallbacks::register_blocks();
+	public function test_metadata_matches_real_blocks() {
+		$plugins = dirname( __DIR__, 3 ) . '/plugins';
+		if ( ! is_dir( $plugins . '/newspack-plugin' ) ) {
+			$plugins = '/newspack-plugins';
+		}
+		if ( ! is_dir( $plugins . '/newspack-plugin' ) ) {
+			$this->markTestSkipped( 'The plugins are not checked out next to the theme.' );
+		}
 
-		$settings = get_block_editor_server_block_settings();
+		$this->assertEqualSets( array_keys( Block_Fallbacks::get_fallbacks() ), array_keys( self::REAL_METADATA ) );
 
-		$this->assertArrayHasKey( self::AD_SLOT, $settings );
-		$this->assertArrayHasKey( 'placement', $settings[ self::AD_SLOT ]['attributes'] );
-		$this->assertTrue( $settings[ self::AD_SLOT ]['supports']['spacing']['margin'] );
-		$this->assertFalse( $settings[ self::AD_SLOT ]['supports']['inserter'] );
+		foreach ( self::REAL_METADATA as $slug => $path ) {
+			$real  = wp_json_file_decode( $plugins . '/' . $path, [ 'associative' => true ] );
+			$stand = wp_json_file_decode( Block_Fallbacks::get_metadata_file( $slug ), [ 'associative' => true ] );
+
+			$this->assertSame( $real['attributes'] ?? [], $stand['attributes'] ?? [], $slug );
+			$this->assertSame( $real['usesContext'] ?? null, $stand['usesContext'] ?? null, $slug );
+			$this->assertSame( $real['parent'] ?? null, $stand['parent'] ?? null, $slug );
+			if ( isset( $real['supports'] ) ) {
+				$ignored = [
+					'inserter' => true,
+					'reusable' => true,
+				];
+				$this->assertSame( array_diff_key( $real['supports'], $ignored ), array_diff_key( $stand['supports'], $ignored ), $slug );
+			}
+		}
 	}
 
 	/**
-	 * A later entry can render something in place of the missing block.
+	 * Blocks with no core equivalent render nothing, not even a wrapper carrying their spacing.
 	 */
-	public function test_fallback_can_render() {
-		$filter = function ( $fallbacks ) {
-			$fallbacks['newspack-block-theme-test/stand-in'] = [
-				'title'  => 'Stand-in',
-				'render' => function ( $attributes ) {
-					return 'rendered ' . ( $attributes['label'] ?? '' );
-				},
-			];
-			return $fallbacks;
-		};
-		add_filter( 'newspack_block_theme_block_fallbacks', $filter );
+	public function test_blocks_without_core_equivalent_render_nothing() {
+		$markup = '<!-- wp:newspack-ads/ad-slot {"placement":"global_below_header","style":{"spacing":{"margin":{"top":"var:preset|spacing|30"}}}} /-->'
+			. '<!-- wp:newspack/my-account-button /-->'
+			. '<!-- wp:newspack/color-scheme-switch /-->'
+			. '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":4} /-->';
 
-		$registered = Block_Fallbacks::register_blocks();
-		$output     = do_blocks( '<!-- wp:newspack-block-theme-test/stand-in {"label":"byline"} /-->' );
-
-		remove_filter( 'newspack_block_theme_block_fallbacks', $filter );
-		unregister_block_type( 'newspack-block-theme-test/stand-in' );
-
-		$this->assertContains( 'newspack-block-theme-test/stand-in', $registered );
-		$this->assertSame( 'rendered byline', $output );
+		$this->assertSame( '', do_blocks( $markup ) );
 	}
 
 	/**
-	 * Every ad slot in the theme's markup uses only attributes the stand-in keeps, so an
-	 * editor save without Newspack Ads can't drop one.
+	 * The responsive container renders the desktop blocks only, as the header and footer use it.
 	 */
-	public function test_theme_ad_slots_use_kept_attributes() {
-		$fallbacks = Block_Fallbacks::get_fallbacks();
-		$kept      = array_merge( array_keys( $fallbacks[ self::AD_SLOT ]['attributes'] ), [ 'style', 'className', 'lock', 'metadata' ] );
+	public function test_responsive_container_renders_desktop_blocks() {
+		$markup = '<!-- wp:newspack/responsive-container --><div class="wp-block-newspack-responsive-container newspack-responsive-container">'
+			. '<!-- wp:newspack/responsive-container-breakpoint {"view":"mobile"} --><div class="wp-block-newspack-responsive-container-breakpoint newspack-responsive-container-breakpoint--mobile"><!-- wp:paragraph --><p>Mobile header</p><!-- /wp:paragraph --></div><!-- /wp:newspack/responsive-container-breakpoint -->'
+			. '<!-- wp:newspack/responsive-container-breakpoint --><div class="wp-block-newspack-responsive-container-breakpoint newspack-responsive-container-breakpoint--desktop"><!-- wp:paragraph --><p>Desktop header</p><!-- /wp:paragraph --></div><!-- /wp:newspack/responsive-container-breakpoint -->'
+			. '</div><!-- /wp:newspack/responsive-container -->';
+
+		$output = do_blocks( $markup );
+
+		$this->assertStringContainsString( 'Desktop header', $output );
+		$this->assertStringNotContainsString( 'Mobile header', $output );
+		$this->assertStringNotContainsString( 'newspack-responsive-container-breakpoint', $output );
+	}
+
+	/**
+	 * The overlay menu and comments panel show their panel's blocks in place, without the button.
+	 */
+	public function test_panels_render_their_contents_in_place() {
+		$menu = '<!-- wp:newspack/overlay-menu --><div class="wp-block-newspack-overlay-menu">'
+			. '<!-- wp:newspack/overlay-menu-trigger {"triggerText":"Open menu"} /-->'
+			. '<!-- wp:newspack/overlay-menu-panel --><div class="wp-block-newspack-overlay-menu-panel"><!-- wp:paragraph --><p>Menu links</p><!-- /wp:paragraph --></div><!-- /wp:newspack/overlay-menu-panel -->'
+			. '</div><!-- /wp:newspack/overlay-menu -->';
+
+		$comments = '<!-- wp:newspack/comments-panel -->'
+			. '<!-- wp:newspack/comments-panel-trigger {"triggerText":"Open comments"} /-->'
+			. '<!-- wp:newspack/comments-panel-content --><!-- wp:paragraph --><p>The comments</p><!-- /wp:paragraph --><!-- /wp:newspack/comments-panel-content -->'
+			. '<!-- /wp:newspack/comments-panel -->';
+
+		$menu_output     = do_blocks( $menu );
+		$comments_output = do_blocks( $comments );
+
+		$this->assertStringContainsString( 'Menu links', $menu_output );
+		$this->assertStringNotContainsString( 'Open menu', $menu_output );
+		$this->assertStringContainsString( 'The comments', $comments_output );
+		$this->assertStringNotContainsString( 'Open comments', $comments_output );
+	}
+
+	/**
+	 * Post blocks show the post's author, avatar and featured image caption, as core blocks would.
+	 */
+	public function test_post_blocks_render_core_equivalents() {
+		$author_id  = self::factory()->user->create( [ 'display_name' => 'Pat Reporter' ] );
+		$post_id    = self::factory()->post->create( [ 'post_author' => $author_id ] );
+		$image_id   = self::factory()->attachment->create( [ 'post_excerpt' => 'A harbor at dawn' ] );
+		$GLOBALS['post'] = get_post( $post_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		update_post_meta( $post_id, '_thumbnail_id', $image_id );
+
+		$byline  = do_blocks( '<!-- wp:newspack/byline /-->' );
+		$avatar  = do_blocks( '<!-- wp:newspack/avatar {"size":24,"linkToAuthorArchive":true} /-->' );
+		$caption = do_blocks( '<!-- wp:newspack/featured-image-caption /-->' );
+
+		$this->assertStringContainsString( 'By <span class="author vcard"><a class="url fn n" href="' . esc_url( get_author_posts_url( $author_id ) ) . '">Pat Reporter</a>', $byline );
+		$this->assertStringContainsString( 'wp-block-avatar', $avatar );
+		$this->assertStringContainsString( 'avatar-24', $avatar );
+		$this->assertStringContainsString( 'A harbor at dawn', $caption );
+	}
+
+	/**
+	 * The author profile shows the author of the archive being viewed.
+	 */
+	public function test_author_profile_renders_on_author_archive() {
+		$author_id = self::factory()->user->create(
+			[
+				'display_name' => 'Sam Columnist',
+				'description'  => 'Writes about city hall.',
+			]
+		);
+		self::factory()->post->create( [ 'post_author' => $author_id ] );
+		$this->go_to( get_author_posts_url( $author_id ) );
+
+		$output = do_blocks( '<!-- wp:newspack-blocks/author-profile {"isContextual":true,"layoutVersion":2,"variation":"avatar-left"} /-->' );
+
+		$this->assertStringContainsString( 'Sam Columnist', $output );
+		$this->assertStringContainsString( 'Writes about city hall.', $output );
+	}
+
+	/**
+	 * Site chrome blocks render their core equivalents.
+	 */
+	public function test_site_blocks_render_core_equivalents() {
+		$search    = do_blocks( '<!-- wp:newspack/overlay-search /-->' );
+		$copyright = do_blocks( '<!-- wp:newspack/copyright {"showSiteTitle":true} /-->' );
+
+		$this->assertStringContainsString( 'wp-block-search__button-only', $search );
+		$this->assertStringContainsString( wp_date( 'Y' ), $copyright );
+		$this->assertStringContainsString( get_bloginfo( 'name' ), $copyright );
+	}
+
+	/**
+	 * Patterns always place the Newspack blocks, so a pattern inserted or a template saved
+	 * without the plugin still gets the real blocks once the plugin is activated.
+	 */
+	public function test_patterns_place_newspack_blocks_without_their_plugin() {
+		foreach ( [ 'newspack/byline', 'newspack/avatar', 'newspack-blocks/author-profile', 'newspack/color-scheme-switch' ] as $name ) {
+			unregister_block_type( $name );
+		}
+
+		$this->assertStringContainsString( 'wp:newspack/byline', $this->pattern_markup( 'post-meta/post-meta-compact.php' ) );
+		$this->assertStringContainsString( 'wp:newspack/avatar', $this->pattern_markup( 'post-meta/post-meta-single-line-avatar.php' ) );
+		$this->assertStringContainsString( 'wp:newspack-blocks/author-profile', $this->pattern_markup( 'author-bio/author-bio.php' ) );
+		$this->assertStringContainsString( 'wp:newspack/color-scheme-switch', $this->pattern_markup( 'footer/footer-desktop-style-1.php' ) );
+	}
+
+	/**
+	 * Every stand-in block in the theme's markup uses only attributes the stand-in keeps, so
+	 * an editor save without the plugin can't drop one.
+	 */
+	public function test_theme_markup_uses_kept_attributes() {
+		$kept = [];
+		foreach ( $this->get_names() as $name ) {
+			$block_type    = WP_Block_Type_Registry::get_instance()->get_registered( $name );
+			$kept[ $name ] = array_merge( array_keys( (array) $block_type->attributes ), [ 'lock', 'metadata' ] );
+		}
 
 		$root  = dirname( __DIR__ );
 		$files = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $root, FilesystemIterator::SKIP_DOTS ) );
 		$found = 0;
 		foreach ( $files as $file ) {
 			$path = $file->getPathname();
-			if ( ! preg_match( '#/(parts|templates|patterns)/.+\.(html|php)$#', substr( $path, strlen( $root ) ) ) ) {
+			if ( ! preg_match( '#^/(parts|templates|patterns)/.+\.(html|php)$#', substr( $path, strlen( $root ) ) ) ) {
 				continue;
 			}
-			$found += $this->assert_ad_slot_attributes( parse_blocks( file_get_contents( $path ) ), $kept, $path ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+			$markup = 'php' === $file->getExtension() ? $this->pattern_markup( substr( $path, strlen( $root . '/patterns/' ) ) ) : file_get_contents( $path ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+			$found += $this->assert_kept_attributes( parse_blocks( $markup ), $kept, $path );
 		}
 
 		$this->assertGreaterThan( 0, $found );
 	}
 
 	/**
-	 * Check the ad slots in a list of blocks, at any depth.
+	 * Check the stand-in blocks in a list of blocks, at any depth.
 	 *
-	 * @param array    $blocks Parsed blocks.
-	 * @param string[] $kept   Attribute names the stand-in keeps.
-	 * @param string   $path   File the blocks came from.
-	 * @return int Number of ad slots checked.
+	 * @param array   $blocks Parsed blocks.
+	 * @param array[] $kept   Attribute names each stand-in keeps, keyed by block name.
+	 * @param string  $path   File the blocks came from.
+	 * @return int Number of stand-in blocks checked.
 	 */
-	private function assert_ad_slot_attributes( $blocks, $kept, $path ) {
+	private function assert_kept_attributes( $blocks, $kept, $path ) {
 		$found = 0;
 		foreach ( $blocks as $block ) {
-			if ( self::AD_SLOT === $block['blockName'] ) {
+			if ( isset( $kept[ $block['blockName'] ] ) ) {
 				++$found;
-				$this->assertSame( [], array_diff( array_keys( $block['attrs'] ), $kept ), $path );
+				$this->assertSame( [], array_diff( array_keys( $block['attrs'] ), $kept[ $block['blockName'] ] ), $path . ': ' . $block['blockName'] );
 			}
-			$found += $this->assert_ad_slot_attributes( $block['innerBlocks'], $kept, $path );
+			$found += $this->assert_kept_attributes( $block['innerBlocks'], $kept, $path );
 		}
 		return $found;
 	}
