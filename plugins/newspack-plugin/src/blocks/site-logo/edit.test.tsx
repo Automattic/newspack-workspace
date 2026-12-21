@@ -17,19 +17,13 @@ import type { LogoImages } from '../../site-logos';
 import useSiteLogos, { getEditorData } from './use-site-logos';
 
 jest.mock( './use-site-logos', () => ( { __esModule: true, default: jest.fn(), getEditorData: jest.fn() } ) );
-jest.mock( './site-title', () => {
-	const actual = jest.requireActual( './site-title' );
-	const useSiteTitle = () => ( { title: 'The Riverbend Gazette', fontFamily: 'var(--wp--preset--font-family--fraunces)' } );
-	return {
-		__esModule: true,
-		...actual,
-		useSiteTitle,
-		default: function MockSiteTitle( { isLink }: { isLink: boolean } ) {
-			const { title } = useSiteTitle();
-			return <p className="wp-block-site-title">{ isLink ? <a href="https://example.com/">{ title }</a> : title }</p>;
-		},
-	};
-} );
+const mockSiteTitle = { title: 'The Riverbend Gazette', fontFamily: 'var(--wp--preset--font-family--fraunces)' };
+const mockUseSiteTitle = jest.fn( ( isShown: boolean ) => ( isShown ? mockSiteTitle : { title: '', fontFamily: undefined } ) );
+jest.mock( './site-title', () => ( {
+	__esModule: true,
+	...jest.requireActual( './site-title' ),
+	useSiteTitle: ( isShown: boolean ) => mockUseSiteTitle( isShown ),
+} ) );
 jest.mock( '@wordpress/blocks', () => ( { getBlockType: jest.fn(), switchToBlockType: jest.fn() } ) );
 jest.mock( '@wordpress/block-editor', () => ( {
 	store: 'core/block-editor',
@@ -126,7 +120,9 @@ describe( 'Site Logo block', () => {
 	} );
 
 	it( 'shows the logo, not the title, once one is set', () => {
+		mockUseSiteTitle.mockClear();
 		setup( { logos: { logo } } );
+		expect( mockUseSiteTitle ).toHaveBeenCalledWith( false );
 		expect( screen.queryByText( 'The Riverbend Gazette' ) ).not.toBeInTheDocument();
 		expect( screen.queryByRole( 'button', { name: 'Add logo' } ) ).not.toBeInTheDocument();
 	} );

@@ -63,7 +63,7 @@ class Newspack_Test_Site_Logos extends WP_UnitTestCase {
 			$this->heading_font = null;
 		}
 		switch_theme( $this->original_theme );
-		wp_clean_theme_json_cache();
+		$this->forget_heading_font();
 		remove_theme_support( \Newspack\Dark_Mode::THEME_SUPPORT );
 		remove_theme_support( \Newspack\Newspack_UI_Theme_Style::THEME_SUPPORT );
 		parent::tear_down();
@@ -259,23 +259,38 @@ class Newspack_Test_Site_Logos extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Switch to a block theme whose headings use the given font.
+	 * Switch to a block theme whose headings use the given fonts.
 	 *
-	 * @param string $font Font family, as theme.json holds it.
+	 * @param string $font    Font family of all headings, as theme.json holds it.
+	 * @param string $h1_font Font family of top-level headings, if they have their own.
 	 */
-	private function use_block_theme( string $font = 'var:preset|font-family|fraunces' ) {
+	private function use_block_theme( string $font = 'var:preset|font-family|fraunces', string $h1_font = '' ) {
 		switch_theme( 'twentytwentyfive' );
 		$this->assertTrue( wp_is_block_theme() );
-		$this->heading_font = static function ( $theme_json ) use ( $font ) {
+		$elements = [ 'heading' => [ 'typography' => [ 'fontFamily' => $font ] ] ];
+		if ( $h1_font ) {
+			$elements['h1'] = [ 'typography' => [ 'fontFamily' => $h1_font ] ];
+		}
+		$this->heading_font = static function ( $theme_json ) use ( $elements ) {
 			return $theme_json->update_with(
 				[
 					'version' => 3,
-					'styles'  => [ 'elements' => [ 'heading' => [ 'typography' => [ 'fontFamily' => $font ] ] ] ],
+					'styles'  => [ 'elements' => $elements ],
 				]
 			);
 		};
 		add_filter( 'wp_theme_json_data_theme', $this->heading_font );
+		$this->forget_heading_font();
+	}
+
+	/**
+	 * Clear the fonts the block remembers for the request, and the theme data they come from.
+	 */
+	private function forget_heading_font() {
 		wp_clean_theme_json_cache();
+		$fonts = new ReflectionProperty( Site_Logo_Block::class, 'heading_fonts' );
+		$fonts->setAccessible( true );
+		$fonts->setValue( null, [] );
 	}
 
 	/**
@@ -344,6 +359,14 @@ class Newspack_Test_Site_Logos extends WP_UnitTestCase {
 		$this->use_block_theme();
 		update_option( 'blogname', '' );
 		$this->assertSame( '', $this->render() );
+	}
+
+	/**
+	 * Core's Site Title block is a top-level heading by default, so a font for those wins over the one for all headings.
+	 */
+	public function test_site_title_takes_the_top_level_heading_font() {
+		$this->use_block_theme( 'var:preset|font-family|fraunces', 'var:preset|font-family|ebGaramond' );
+		$this->assertStringContainsString( 'font-family:var(--wp--preset--font-family--eb-garamond)', $this->render() );
 	}
 
 	/**

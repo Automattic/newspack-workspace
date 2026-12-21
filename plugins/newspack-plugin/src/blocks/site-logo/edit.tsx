@@ -99,7 +99,7 @@ export default function Edit( { attributes, setAttributes, clientId, isSelected 
 	const alt = image?.alt || editorData?.site_name || '';
 	// Emails print nothing without a logo, so there the block still asks for one.
 	const showsTitle = ! image && ! editorData?.is_email;
-	const { fontFamily } = useSiteTitle();
+	const { title, fontFamily } = useSiteTitle( showsTitle );
 	const blockProps = useBlockProps( showsTitle ? { style: { fontFamily } } : {} );
 
 	return (
@@ -111,7 +111,7 @@ export default function Edit( { attributes, setAttributes, clientId, isSelected 
 						{ darkImage && <img src={ darkImage.url } alt={ alt } className="newspack-logo-dark-preview" style={ imageStyle } /> }
 					</>
 				) }
-				{ showsTitle && <SiteTitle isLink={ attributes.isLink } /> }
+				{ showsTitle && <SiteTitle title={ title } isLink={ attributes.isLink } /> }
 				{ ! image && ! showsTitle && (
 					<Placeholder icon={ siteLogo } label={ __( 'Site Logo', 'newspack-plugin' ) } className="newspack-site-logo-placeholder">
 						{ setLogo ? (

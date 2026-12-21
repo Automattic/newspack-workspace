@@ -161,7 +161,15 @@ final class Site_Logo_Block {
 	}
 
 	/**
-	 * The font family of the theme's headings, from its global styles.
+	 * The font family of the theme's headings, from its global styles, by theme.
+	 *
+	 * @var string[]
+	 */
+	private static $heading_fonts = [];
+
+	/**
+	 * The font family of the theme's top-level headings, from its global styles: core's Site Title block is one
+	 * by default.
 	 *
 	 * @return string A CSS value. Empty when the theme sets none.
 	 */
@@ -169,14 +177,20 @@ final class Site_Logo_Block {
 		if ( ! wp_is_block_theme() ) {
 			return '';
 		}
-		$font = wp_get_global_styles( [ 'elements', 'heading', 'typography', 'fontFamily' ] );
-		if ( ! is_string( $font ) || '' === $font ) {
-			return '';
+		$theme = get_stylesheet();
+		if ( ! isset( self::$heading_fonts[ $theme ] ) ) {
+			$font = '';
+			foreach ( [ 'h1', 'heading' ] as $element ) {
+				$value = wp_get_global_styles( [ 'elements', $element, 'typography', 'fontFamily' ] );
+				if ( is_string( $value ) && '' !== $value ) {
+					$styles = wp_style_engine_get_styles( [ 'typography' => [ 'fontFamily' => $value ] ] );
+					$font   = (string) ( $styles['declarations']['font-family'] ?? '' );
+					break;
+				}
+			}
+			self::$heading_fonts[ $theme ] = $font;
 		}
-		if ( preg_match( '/^var:preset\|font-family\|([a-z0-9-]+)$/i', $font, $matches ) ) {
-			return 'var(--wp--preset--font-family--' . $matches[1] . ')';
-		}
-		return $font;
+		return self::$heading_fonts[ $theme ];
 	}
 
 	/**

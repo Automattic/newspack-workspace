@@ -13,31 +13,46 @@ import { getEditorData } from './use-site-logos';
 jest.mock( './use-site-logos', () => ( { getEditorData: jest.fn() } ) );
 jest.mock( '@wordpress/core-data', () => ( { store: 'core' } ) );
 
-let mockState: { canEdit?: boolean; title?: string; userFont?: string; themeFont?: string } = {};
+type MockState = {
+	canEditSite?: boolean;
+	canEditStyles?: boolean;
+	title?: string;
+	userStyles?: object;
+	themeStyles?: object;
+};
+
+let mockState: MockState = {};
+const mockRequests: string[] = [];
 
 jest.mock( '@wordpress/data', () => ( {
 	useSelect: ( selector: ( select: () => unknown ) => unknown ) =>
 		selector( () => ( {
-			canUser: () => mockState.canEdit,
-			getEditedEntityRecord: ( kind: string, name: string ) =>
-				name === 'site'
-					? { title: mockState.title }
-					: { styles: mockState.userFont ? { elements: { heading: { typography: { fontFamily: mockState.userFont } } } } : {} },
+			canUser: ( action: string, resource: { name: string } ) => ( resource.name === 'site' ? mockState.canEditSite : mockState.canEditStyles ),
+			getEditedEntityRecord: ( kind: string, name: string ) => {
+				mockRequests.push( `edit:${ name }` );
+				return name === 'site' ? { title: mockState.title } : mockState.userStyles;
+			},
+			getEntityRecord: ( kind: string, name: string, key: string, query: { context: string } ) => {
+				mockRequests.push( `${ query.context }:${ name }` );
+				return mockState.userStyles;
+			},
 			__experimentalGetCurrentGlobalStylesId: () => '7',
-			__experimentalGetCurrentThemeBaseGlobalStyles: () => ( {
-				styles: { elements: { heading: { typography: { fontFamily: mockState.themeFont } } } },
-			} ),
+			__experimentalGetCurrentThemeBaseGlobalStyles: () => mockState.themeStyles,
 		} ) ),
 } ) );
 
-function Probe() {
-	const { title, fontFamily } = useSiteTitle();
-	return <span data-font={ fontFamily ?? '' }>{ title }</span>;
+const styles = ( elements: object ) => ( { styles: { elements } } );
+const font = ( fontFamily: string ) => ( { typography: { fontFamily } } );
+
+function Probe( { isShown = true }: { isShown?: boolean } ) {
+	const { title, fontFamily } = useSiteTitle( isShown );
+	return <span data-font={ fontFamily ?? '' }>{ title || 'none' }</span>;
 }
 
 describe( 'Site title in place of a logo', () => {
 	beforeEach( () => {
 		mockState = {};
+		mockRequests.length = 0;
 		( getEditorData as jest.Mock ).mockReturnValue( {
 			site_name: 'Saved Title',
 			home_url: 'https://example.com/',
@@ -45,31 +60,53 @@ describe( 'Site title in place of a logo', () => {
 		} );
 	} );
 
-	it( 'reads preset references as CSS', () => {
+	it( 'reads preset references as core does', () => {
 		expect( toCssFont( 'var:preset|font-family|fraunces' ) ).toBe( 'var(--wp--preset--font-family--fraunces)' );
+		expect( toCssFont( 'var:preset|font-family|ebGaramond' ) ).toBe( 'var(--wp--preset--font-family--eb-garamond)' );
 		expect( toCssFont( 'var(--wp--preset--font-family--jost)' ) ).toBe( 'var(--wp--preset--font-family--jost)' );
 		expect( toCssFont( undefined ) ).toBeUndefined();
 	} );
 
-	it( 'follows the title and the style variation being edited', () => {
-		mockState = { canEdit: true, title: 'Edited Title', userFont: 'var:preset|font-family|fraunces', themeFont: 'var:preset|font-family|inter' };
+	it( 'follows the title and the style variation being edited, top-level headings first', () => {
+		mockState = {
+			canEditSite: true,
+			canEditStyles: true,
+			title: 'Edited Title',
+			userStyles: styles( { h1: font( 'var:preset|font-family|jost' ), heading: font( 'var:preset|font-family|fraunces' ) } ),
+			themeStyles: styles( { heading: font( 'var:preset|font-family|inter' ) } ),
+		};
 		render( <Probe /> );
-		expect( screen.getByText( 'Edited Title' ) ).toHaveAttribute( 'data-font', 'var(--wp--preset--font-family--fraunces)' );
+		expect( screen.getByText( 'Edited Title' ) ).toHaveAttribute( 'data-font', 'var(--wp--preset--font-family--jost)' );
+		expect( mockRequests ).toContain( 'edit:globalStyles' );
 	} );
 
-	it( 'falls back to the theme, then to the page data', () => {
-		mockState = { themeFont: 'var:preset|font-family|inter' };
-		const { unmount } = render( <Probe /> );
+	it( 'falls back to the theme once the site’s styles have loaded without a font', () => {
+		mockState = { canEditStyles: true, userStyles: { styles: {} }, themeStyles: styles( { heading: font( 'var:preset|font-family|inter' ) } ) };
+		render( <Probe /> );
 		expect( screen.getByText( 'Saved Title' ) ).toHaveAttribute( 'data-font', 'var(--wp--preset--font-family--inter)' );
-		unmount();
-		mockState = {};
+	} );
+
+	it( 'keeps the font the page came with until the site’s styles load', () => {
+		mockState = { canEditStyles: true, themeStyles: styles( { heading: font( 'var:preset|font-family|inter' ) } ) };
 		render( <Probe /> );
 		expect( screen.getByText( 'Saved Title' ) ).toHaveAttribute( 'data-font', 'Georgia, serif' );
 	} );
 
+	it( 'reads the styles in view context for users who cannot change them', () => {
+		mockState = { canEditStyles: false, userStyles: styles( { heading: font( 'var:preset|font-family|fraunces' ) } ) };
+		render( <Probe /> );
+		expect( screen.getByText( 'Saved Title' ) ).toHaveAttribute( 'data-font', 'var(--wp--preset--font-family--fraunces)' );
+		expect( mockRequests ).toEqual( [ 'view:globalStyles' ] );
+	} );
+
+	it( 'reads nothing when the block shows a logo', () => {
+		render( <Probe isShown={ false } /> );
+		expect( screen.getByText( 'none' ) ).toHaveAttribute( 'data-font', '' );
+		expect( mockRequests ).toEqual( [] );
+	} );
+
 	it( 'links home as core’s Site Title block does', () => {
-		mockState = { canEdit: true, title: 'Edited Title' };
-		const { container } = render( <SiteTitle isLink={ true } /> );
+		const { container } = render( <SiteTitle title="Edited Title" isLink={ true } /> );
 		expect( container.querySelector( 'p.wp-block-site-title > a[rel="home"]' ) ).toHaveAttribute( 'href', 'https://example.com/' );
 		expect( screen.getByRole( 'link', { name: 'Edited Title' } ) ).toBeInTheDocument();
 	} );
