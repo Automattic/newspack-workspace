@@ -9,7 +9,6 @@ namespace Newspack\CLI;
 
 use WP_CLI;
 use Newspack\Complimentary_Access;
-use Newspack\Content_Gate;
 use Newspack\WooCommerce_Subscriptions;
 
 defined( 'ABSPATH' ) || exit;
@@ -43,9 +42,6 @@ class Complimentary_Access_CLI {
 	public static function pre_mark( $args, $assoc_args ) {
 		$dry_run = ! (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'live', false );
 
-		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
-			WP_CLI::error( 'Access Control is not enabled on this site (NEWSPACK_CONTENT_GATES). Aborting.' );
-		}
 		if ( ! WooCommerce_Subscriptions::is_active() ) {
 			WP_CLI::error( 'WooCommerce Subscriptions is not active. Aborting.' );
 		}
