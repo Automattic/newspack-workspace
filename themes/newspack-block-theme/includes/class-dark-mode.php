@@ -765,6 +765,7 @@ JS;
 				'palette'    => (object) $dark,
 				'css'        => $is_light ? self::get_canvas_css( $light, $dark ) : '',
 				'isDarkBase' => ! $is_light,
+				'darkSlugs'  => Block_Dark_Colors::get_dark_slugs( $light ),
 			]
 		);
 	}

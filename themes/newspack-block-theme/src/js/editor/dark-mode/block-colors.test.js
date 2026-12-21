@@ -308,4 +308,12 @@ describe( 'isDarkSurfacePin', () => {
 	] )( 'with %s', ( _name, attributes, expected ) => {
 		expect( isDarkSurfacePin( GROUP, attributes ) ).toBe( expected );
 	} );
+
+	it( 'reads the dark slugs it is given over the ones the page was loaded with', () => {
+		const footer = { className: 'is-footer', backgroundColor: 'accent' };
+		expect( isDarkSurfacePin( GROUP, footer ) ).toBe( false );
+		expect( isDarkSurfacePin( GROUP, footer, [ 'accent' ] ) ).toBe( true );
+		expect( isPinned( GROUP, footer, [ 'accent' ] ) ).toBe( true );
+		expect( getDarkWrapperProps( GROUP, footer, true, [ 'accent' ] ).className ).toBe( 'newspack-keep-light newspack-dark-surface' );
+	} );
 } );
