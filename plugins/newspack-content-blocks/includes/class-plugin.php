@@ -27,6 +27,7 @@ final class Plugin {
 		'Load_More'                    => 'includes/class-load-more.php',
 		'REST\Articles_Controller'     => 'src/blocks/homepage-articles/class-articles-controller.php',
 		'REST\Authors_Controller'      => 'includes/class-authors-controller.php',
+		'Cache_Generation'             => 'includes/class-cache-generation.php',
 		'Caching'                      => 'includes/class-caching.php',
 		'Patterns'                     => 'includes/class-patterns.php',
 		'Content_Loop'                 => 'includes/class-content-loop.php',
