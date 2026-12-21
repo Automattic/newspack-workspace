@@ -390,8 +390,21 @@ class Test_Template_Helper extends \WP_UnitTestCase {
 			]
 		);
 
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		if ( ! defined( 'NEWSPACK_CONTENT_BLOCKS_VERSION' ) ) {
+			$this->assertStringContainsString(
+				'Newspack Content Blocks',
+				Template_Helper::render_articles( $post_ids, 'Test Section' ),
+				'A block registered without Newspack Content Blocks, such as a theme stand-in, should not count.'
+			);
+			define( 'NEWSPACK_CONTENT_BLOCKS_VERSION', 'test' );
+		}
+
 		$html = Template_Helper::render_articles( $post_ids, 'Test Section' );
 		$this->assertIsString( $html, 'Articles HTML should be a string.' );
+		$this->assertStringNotContainsString( 'Newspack Content Blocks', $html, 'The block should render when Newspack Content Blocks is active.' );
+		wp_set_current_user( 0 );
 
 		// Test global settings override.
 		Settings::update_setting( 'articles_block_attrs', [ 'showCategory' => true ] );

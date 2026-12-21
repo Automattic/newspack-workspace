@@ -423,8 +423,8 @@ class Template_Helper {
 
 		$block_name = 'newspack-blocks/homepage-articles';
 
-		// Check if the required block is registered.
-		if ( ! \WP_Block_Type_Registry::get_instance()->is_registered( $block_name ) ) {
+		// The Newspack Block Theme registers a stand-in under the same name that renders nothing, so check for the plugin itself.
+		if ( ! defined( 'NEWSPACK_CONTENT_BLOCKS_VERSION' ) || ! \WP_Block_Type_Registry::get_instance()->is_registered( $block_name ) ) { // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing -- newspack-content-blocks' own constant, not a site setting.
 			// Surface dependency for logged-in editors.
 			return ( current_user_can( 'edit_posts' ) )
 				/* translators: %s is the block name */
