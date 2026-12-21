@@ -37,7 +37,7 @@ import { Button, InputControl, Notice, Spinner, Stack, VisuallyHidden } from '@w
  * Internal dependencies.
  */
 import { AccountCard, AccountCompare, AccountDialog, EmailChange, accountContents, accountContentsWithDate } from './AccountDialog';
-import type { AccountActions, ApiError, EmailCheck } from '../types';
+import type { AccountActions, ApiError, ContactSyncFailure, EmailCheck } from '../types';
 import type { FormEvent } from 'react';
 
 /** The reader whose email changes. */
@@ -72,7 +72,8 @@ export default function ChangeEmailFlow( {
 	// Opens the move flow for one of the reader's subscriptions, towards the account holding the email.
 	onMove: ( subscription: { id: number; plan: string }, target: ReaderRef, email: string ) => void;
 	onClose: () => void;
-	onDone: ( message: string ) => void;
+	// `failures` lists the newsletter services that kept the old email.
+	onDone: ( message: string, failures: ContactSyncFailure[] ) => void;
 } ) {
 	const [ email, setEmail ] = useState( initialEmail );
 	const [ check, setCheck ] = useState< EmailCheck | null >( null );
@@ -106,7 +107,8 @@ export default function ChangeEmailFlow( {
 						? // translators: 1: reader's name, 2: new email.
 						  sprintf( __( 'Accounts merged. %1$s now signs in with %2$s.', 'newspack-plugin' ), reader.name, result.email )
 						: // translators: 1: reader's name, 2: new email.
-						  sprintf( __( '%1$s now signs in with %2$s.', 'newspack-plugin' ), reader.name, result.email )
+						  sprintf( __( '%1$s now signs in with %2$s.', 'newspack-plugin' ), reader.name, result.email ),
+					result.contactSyncFailures
 				)
 			)
 			.catch( e => {

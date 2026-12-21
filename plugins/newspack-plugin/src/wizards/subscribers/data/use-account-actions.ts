@@ -17,7 +17,7 @@ import { addQueryArgs } from '@wordpress/url';
 /**
  * Internal dependencies.
  */
-import type { AccountActions, EmailCheck, PagedListResponse } from '../types';
+import type { AccountActions, EmailChangeResult, EmailCheck, PagedListResponse } from '../types';
 
 const BASE = '/newspack/v1/wizard/newspack-subscribers';
 
@@ -35,7 +35,7 @@ export function useAccountActions(): AccountActions {
 			checkEmail: ( readerId: number, email: string ) =>
 				apiFetch< EmailCheck >( { path: addQueryArgs( `${ BASE }/subscribers/${ readerId }/email-check`, { email } ) } ),
 			changeEmail: ( readerId: number, email: string, replaceUserId = 0 ) =>
-				apiFetch< { email: string; deletedUserId: number } >( {
+				apiFetch< EmailChangeResult >( {
 					path: `${ BASE }/subscribers/${ readerId }/email`,
 					method: 'POST',
 					data: { email, replace_user_id: replaceUserId },

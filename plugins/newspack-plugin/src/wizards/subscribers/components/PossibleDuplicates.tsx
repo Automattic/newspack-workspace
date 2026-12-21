@@ -39,7 +39,7 @@ export default function PossibleDuplicates( {
 		'email-prefix': __( 'Similar email', 'newspack-plugin' ),
 	};
 	return (
-		<Notice.Root intent="info" className="newspack-subscribers__duplicates-notice">
+		<Notice.Root intent="info" className="newspack-subscribers__profile-notice newspack-subscribers__duplicates-notice">
 			<Notice.Title>{ __( 'This reader may have another account', 'newspack-plugin' ) }</Notice.Title>
 			<Notice.Description>
 				{ __( 'A reader who subscribed with another email may have created this one by signing in.', 'newspack-plugin' ) }
