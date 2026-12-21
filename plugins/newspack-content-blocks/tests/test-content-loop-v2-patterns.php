@@ -128,10 +128,10 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		self::enable_v2();
 		self::register_people_blocks();
 		Content_Loop::register_patterns();
-		$prepared = get_transient( Content_Loop::PATTERNS_TRANSIENT );
+		$prepared = get_transient( Content_Loop::get_patterns_transient() );
 		$this->assertIsArray( $prepared );
 		$prepared['patterns']['featured-story-with-grid']['content'] = '<!-- wp:paragraph --><p>Prepared</p><!-- /wp:paragraph -->';
-		set_transient( Content_Loop::PATTERNS_TRANSIENT, $prepared );
+		set_transient( Content_Loop::get_patterns_transient(), $prepared );
 		foreach ( self::get_v2_patterns() as $pattern ) {
 			\WP_Block_Patterns_Registry::get_instance()->unregister( $pattern['name'] );
 		}
@@ -153,10 +153,10 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		self::enable_v2();
 		self::register_people_blocks();
 		Content_Loop::register_patterns();
-		$prepared = get_transient( Content_Loop::PATTERNS_TRANSIENT );
+		$prepared = get_transient( Content_Loop::get_patterns_transient() );
 		$prepared['patterns']['featured-story-with-grid']['content'] = '<!-- wp:paragraph --><p>Prepared</p><!-- /wp:paragraph -->';
 		$prepared['hash'] = 'stale';
-		set_transient( Content_Loop::PATTERNS_TRANSIENT, $prepared );
+		set_transient( Content_Loop::get_patterns_transient(), $prepared );
 		foreach ( self::get_v2_patterns() as $pattern ) {
 			\WP_Block_Patterns_Registry::get_instance()->unregister( $pattern['name'] );
 		}
@@ -177,9 +177,9 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		self::enable_v2();
 		self::register_people_blocks();
 		Content_Loop::register_patterns();
-		$prepared = get_transient( Content_Loop::PATTERNS_TRANSIENT );
+		$prepared = get_transient( Content_Loop::get_patterns_transient() );
 		$prepared['patterns']['featured-story-with-grid']['content'] = '<!-- wp:paragraph --><p>Prepared</p><!-- /wp:paragraph -->';
-		set_transient( Content_Loop::PATTERNS_TRANSIENT, $prepared );
+		set_transient( Content_Loop::get_patterns_transient(), $prepared );
 		foreach ( self::get_v2_patterns() as $pattern ) {
 			\WP_Block_Patterns_Registry::get_instance()->unregister( $pattern['name'] );
 		}

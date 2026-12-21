@@ -156,6 +156,16 @@ final class Content_Loop {
 	}
 
 	/**
+	 * The transient holding the prepared patterns for the current locale. Each
+	 * locale keeps its own, as patterns carry translated text.
+	 *
+	 * @return string
+	 */
+	public static function get_patterns_transient(): string {
+		return self::PATTERNS_TRANSIENT . '_' . determine_locale();
+	}
+
+	/**
 	 * Each pattern's markup, without the label blocks this site can't show, and
 	 * the blocks it uses. Kept in a transient, as preparing them means parsing
 	 * every pattern.
@@ -169,8 +179,8 @@ final class Content_Loop {
 		foreach ( self::PATTERNS as $slug ) {
 			$modified[] = (int) filemtime( $dir . $slug . '.php' );
 		}
-		$hash   = md5( wp_json_encode( [ NEWSPACK_CONTENT_BLOCKS_VERSION, self::PATTERNS, $modified, $unavailable_labels, determine_locale() ] ) );
-		$cached = get_transient( self::PATTERNS_TRANSIENT );
+		$hash   = md5( wp_json_encode( [ NEWSPACK_CONTENT_BLOCKS_VERSION, self::PATTERNS, $modified, $unavailable_labels ] ) );
+		$cached = get_transient( self::get_patterns_transient() );
 		if ( is_array( $cached ) && ( $cached['hash'] ?? '' ) === $hash && is_array( $cached['patterns'] ?? null ) ) {
 			return $cached['patterns'];
 		}
@@ -185,7 +195,7 @@ final class Content_Loop {
 			];
 		}
 		set_transient(
-			self::PATTERNS_TRANSIENT,
+			self::get_patterns_transient(),
 			[
 				'hash'     => $hash,
 				'patterns' => $prepared,
