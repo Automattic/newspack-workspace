@@ -1861,12 +1861,12 @@
 			"title": "Header"
 		},
 		{
-			"area": "header",
+			"area": "header-desktop",
 			"name": "header-desktop",
 			"title": "Header (Desktop)"
 		},
 		{
-			"area": "header",
+			"area": "header-mobile",
 			"name": "header-mobile",
 			"title": "Header (Mobile)"
 		},
@@ -1876,12 +1876,12 @@
 			"title": "Footer"
 		},
 		{
-			"area": "footer",
+			"area": "footer-desktop",
 			"name": "footer-desktop",
 			"title": "Footer (Desktop)"
 		},
 		{
-			"area": "footer",
+			"area": "footer-mobile",
 			"name": "footer-mobile",
 			"title": "Footer (Mobile)"
 		},

@@ -167,6 +167,10 @@ declare global {
 			// controls inert until cutover. Same wp_localize_script() stringification
 			// as presave_checks_enabled above ('1'/''), so read it truthily.
 			feeds_governed_by_memberships?: boolean | string;
+			// '1' while WooCommerce Memberships is active, which shows the warning on
+			// every screen that edits gates. Only ever the wp_localize_script() string;
+			// nothing writes a boolean back.
+			memberships_active?: string;
 			institutional_access_default_text?: string;
 			comment_restriction_default_message?: string;
 			// Audience Management is a prerequisite for content gates. Only ever the

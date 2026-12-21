@@ -163,8 +163,8 @@ class Test_Template_Picker extends WP_UnitTestCase {
 		set_theme_mod( 'post_template_default', 'default' );
 		$this->assertSame( '', Template_Picker::get_default_template( 'post' ) );
 
-		set_theme_mod( 'post_template_default', 'single/large-image' );
-		$this->assertSame( 'single/large-image', Template_Picker::get_default_template( 'post' ) );
+		set_theme_mod( 'post_template_default', 'single/wide-image' );
+		$this->assertSame( 'single/wide-image', Template_Picker::get_default_template( 'post' ) );
 
 		set_theme_mod( 'post_template_default', 'page/wide' );
 		$this->assertSame( '', Template_Picker::get_default_template( 'post' ) );
@@ -177,9 +177,9 @@ class Test_Template_Picker extends WP_UnitTestCase {
 	 * A new post of a supported type starts with the stored default.
 	 */
 	public function test_new_post_gets_default_template() {
-		set_theme_mod( 'post_template_default', 'single/large-image' );
+		set_theme_mod( 'post_template_default', 'single/wide-image' );
 		$post_id = $this->create_auto_draft( 'post' );
-		$this->assertSame( 'single/large-image', get_post_meta( $post_id, '_wp_page_template', true ) );
+		$this->assertSame( 'single/wide-image', get_post_meta( $post_id, '_wp_page_template', true ) );
 
 		$this->register_test_post_type();
 		$this->create_site_template( 'np-test-template' );
@@ -224,7 +224,7 @@ class Test_Template_Picker extends WP_UnitTestCase {
 		require_once __DIR__ . '/mocks/class-default-templates.php';
 		add_action( 'wp_insert_post', [ 'Newspack\Default_Templates', 'maybe_set_default_template' ], 10, 3 );
 
-		set_theme_mod( 'post_template_default', 'single/large-image' );
+		set_theme_mod( 'post_template_default', 'single/wide-image' );
 		$post_id = $this->create_auto_draft( 'post' );
 		$this->assertSame( '', get_post_meta( $post_id, '_wp_page_template', true ) );
 
