@@ -32,11 +32,28 @@ final class Block_Dark_Colors {
 	const PINNED_CLASS = 'newspack-keep-light';
 
 	/**
+	 * Marks the theme's footers. A block with this class on a dark palette color is a dark surface in both schemes.
+	 */
+	const FOOTER_CLASS = 'is-footer';
+
+	/**
+	 * Added next to the pinned class when a block is pinned because it is a dark surface.
+	 */
+	const DARK_SURFACE_CLASS = 'newspack-dark-surface';
+
+	/**
 	 * Palette slugs of the classic theme. The stylesheet maps their classes to palette colors.
 	 */
 	const LEGACY_SLUGS = [ 'primary', 'primary-variation', 'secondary', 'secondary-variation', 'dark-gray', 'medium-gray', 'light-gray', 'white' ];
 
 	const COLOR_FUNCTIONS = 'rgba?|hsla?|hwb|lab|lch|oklab|oklch|color';
+
+	/**
+	 * Dark slugs of the palettes of this request, keyed by a hash of the palette.
+	 *
+	 * @var array[]
+	 */
+	private static $dark_slugs = [];
 
 	/**
 	 * Initializer.
@@ -100,7 +117,7 @@ final class Block_Dark_Colors {
 	 * @return mixed The markup.
 	 */
 	public static function render_block( $block_content, $block ) {
-		if ( ! is_string( $block_content ) || '' === $block_content || empty( $block['blockName'] ) ) {
+		if ( ! is_string( $block_content ) || '' === $block_content || empty( $block['blockName'] ) || ! Dark_Mode::is_enabled() ) {
 			return $block_content;
 		}
 
@@ -108,7 +125,7 @@ final class Block_Dark_Colors {
 		$attrs  = is_array( $block['attrs'] ?? null ) ? $block['attrs'] : [];
 		$colors = self::get_dark_colors( $name, $attrs );
 		$pinned = self::is_pinned( $name, $attrs, $colors );
-		if ( ( ! $pinned && ! $colors ) || ! Dark_Mode::is_enabled() ) {
+		if ( ! $pinned && ! $colors ) {
 			return $block_content;
 		}
 
@@ -121,6 +138,9 @@ final class Block_Dark_Colors {
 				return $block_content;
 			}
 			$processor->add_class( self::PINNED_CLASS );
+			if ( self::is_dark_surface_pin( $name, $attrs, $colors ) ) {
+				$processor->add_class( self::DARK_SURFACE_CLASS );
+			}
 
 			return $processor->get_updated_html();
 		}
@@ -188,9 +208,70 @@ final class Block_Dark_Colors {
 
 		return match ( self::get_light_background( $attrs ) ) {
 			'custom'  => true,
-			'palette' => is_array( $dark ) && true === ( $dark['keepLight'] ?? false ),
+			'palette' => ( is_array( $dark ) && true === ( $dark['keepLight'] ?? false ) ) || self::is_dark_surface( $attrs ),
 			default   => false,
 		};
+	}
+
+	/**
+	 * Whether a block is pinned because it is a dark surface, and not for a color with no dark version.
+	 *
+	 * @param string   $name   The block name.
+	 * @param array    $attrs  The block attributes.
+	 * @param string[] $colors The block's dark colors.
+	 * @return bool
+	 */
+	private static function is_dark_surface_pin( string $name, array $attrs, array $colors ): bool {
+		return 'core/cover' !== $name
+			&& ! isset( $colors['background'] )
+			&& ! isset( $colors['gradient'] )
+			&& 'palette' === self::get_light_background( $attrs )
+			&& self::is_dark_surface( $attrs );
+	}
+
+	/**
+	 * Whether a block has the footer class and a background that is a dark color of the light palette.
+	 *
+	 * Such a footer is dark on the light page already, so it keeps that palette on the dark page instead of turning light.
+	 *
+	 * @param array $attrs The block attributes.
+	 * @return bool
+	 */
+	private static function is_dark_surface( array $attrs ): bool {
+		$class_name = is_string( $attrs['className'] ?? null ) ? $attrs['className'] : '';
+		if ( ! in_array( self::FOOTER_CLASS, preg_split( '/\s+/', $class_name ), true ) ) {
+			return false;
+		}
+
+		$slug = $attrs['backgroundColor'] ?? '';
+		if ( ! is_string( $slug ) || '' === $slug ) {
+			$value = $attrs['style']['color']['background'] ?? '';
+			$slug  = is_string( $value ) ? self::get_preset_slug( $value, 'color' ) : '';
+		}
+
+		return '' !== $slug && in_array( $slug, self::get_dark_slugs( Dark_Mode::get_light_palette() ), true );
+	}
+
+	/**
+	 * The slugs of a palette's colors that take white text.
+	 *
+	 * @param string[] $palette Colors keyed by slug.
+	 * @return string[]
+	 */
+	public static function get_dark_slugs( array $palette ): array {
+		$key = md5( (string) \wp_json_encode( $palette ) );
+		if ( ! isset( self::$dark_slugs[ $key ] ) ) {
+			$dark = [];
+			foreach ( $palette as $slug => $color ) {
+				$hex = Contrast::resolve_color( $color, $palette );
+				if ( '' !== $hex && Status_Colors::is_dark( $hex ) ) {
+					$dark[] = (string) $slug;
+				}
+			}
+			self::$dark_slugs[ $key ] = $dark;
+		}
+
+		return self::$dark_slugs[ $key ];
 	}
 
 	/**

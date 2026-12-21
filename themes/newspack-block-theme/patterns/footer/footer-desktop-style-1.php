@@ -3,7 +3,7 @@
  * Title: Footer (Desktop) - Style 1
  * Slug: newspack-block-theme/footer-desktop-style-1
  * Inserter: no
- * Block Types: core/template-part/footer
+ * Block Types: core/template-part/footer-desktop
  *
  * @package Newspack_Block_Theme
  */

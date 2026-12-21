@@ -6,7 +6,22 @@
 
 	.newspack-newsletters-signup {
 		margin-top: var(--newspack-ui-spacer-5);
+		position: relative;
 	}
+
+	// The hidden form holds the space, so the modal barely moves when the lists arrive.
+	.newspack-newsletters-signup--loading form {
+		visibility: hidden;
+	}
+
+	.newspack-newsletters-signup:not(.newspack-newsletters-signup--loading) > .newspack-ui__spinner {
+		display: none;
+	}
+}
+
+// Taking over from another modal, it appears in place. A fade would show the page undimmed between the two.
+.newspack-newsletters-signup-modal[data-replaces-modal][data-state="open"] :is(.newspack-ui__modal, .newspack-ui__modal-container__overlay) {
+	transition: none !important;
 }
 
 .newspack-newsletters-signup .newsletter-list-container {

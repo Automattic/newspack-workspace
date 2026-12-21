@@ -236,6 +236,6 @@
 			}
 		}
 	},
-	"version": 2,
-	"$schema": "https://schemas.wp.org/wp/6.2/theme.json"
+	"version": 3,
+	"$schema": "https://schemas.wp.org/wp/7.2/theme.json"
 }

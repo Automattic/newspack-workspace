@@ -3,7 +3,7 @@
  * Title: Header (Desktop) - Style 5
  * Slug: newspack-block-theme/header-desktop-style-5
  * Inserter: no
- * Block Types: core/template-part/header
+ * Block Types: core/template-part/header-desktop
  *
  * @package Newspack_Block_Theme
  */

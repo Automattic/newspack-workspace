@@ -412,6 +412,8 @@ class API {
 				'post_link'                         => sanitize_url( (string) Blocks::get_post_link( $post->ID ) ),
 			];
 
+			$add_ons['newspack_sponsor_byline'] = Content_Loop_Sponsor_Byline::get_editor_data( $post->ID );
+
 			// Support Newspack Listings hide author/publish date options.
 			if ( class_exists( 'Newspack_Listings\Core' ) ) {
 				$add_ons['newspack_listings_hide_author']       = apply_filters( 'newspack_listings_hide_author', false ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound

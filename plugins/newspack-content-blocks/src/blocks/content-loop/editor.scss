@@ -1,0 +1,7 @@
+.wp-block-newspack-blocks-content-loop-item .wp-block-post-excerpt:not(.is-selected) .wp-block-post-excerpt__more-link:is(:has(> [data-rich-text-placeholder]), :has(> br:only-child)) {
+	display: none;
+}
+
+.wp-block-newspack-blocks-content-loop:not(.has-more-button) .wp-block-newspack-blocks-content-loop-load-more {
+	display: none;
+}

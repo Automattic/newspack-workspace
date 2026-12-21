@@ -78,7 +78,10 @@ const brandLabels = (): Record< string, string > => ( {
 	girocard: __( 'girocard', 'newspack-plugin' ),
 } );
 
-const brandKey = ( pm: PaymentMethod ) => {
+// Only what a label reads, so a card summary that isn't a saved payment method can be named too.
+type CardFields = Pick< PaymentMethod, 'brand' | 'last4' | 'label' >;
+
+const brandKey = ( pm: CardFields ) => {
 	const raw = ( pm.brand || '' ).toLowerCase().trim();
 	return BRAND_ALIASES[ raw ] || raw;
 };
@@ -94,7 +97,7 @@ const humanizeBrand = ( raw: string ) => raw.replace( /_/g, ' ' ).replace( /\b\w
  * @param {Object} pm A payment method entry from the subscriber payload.
  * @return {string} The label.
  */
-export const cardLabel = ( pm: PaymentMethod ) => {
+export const cardLabel = ( pm: CardFields ) => {
 	const brand = brandLabels()[ brandKey( pm ) ] || humanizeBrand( ( pm.brand || '' ).toLowerCase() );
 	if ( brand && pm.last4 ) {
 		// translators: 1: card brand (e.g. "Visa"), 2: the card's last four digits.
