@@ -55,13 +55,21 @@ describe( 'Content Loop sample posts', () => {
 		expect( [ ...dates ].sort().reverse() ).toEqual( dates );
 	} );
 
-	it( 'ships a credited image for every story and an avatar for every author', () => {
+	it( 'ships exactly the story photos, each credited', () => {
 		const dir = path.join( __dirname, '../../../assets/content-loop-previews' );
 		const credits = fs.readFileSync( path.join( dir, 'CREDITS.md' ), 'utf8' );
-		SAMPLE_STORIES.forEach( story => {
-			expect( fs.existsSync( path.join( dir, `${ story.image }.webp` ) ) ).toBe( true );
-			expect( credits ).toMatch( new RegExp( `^\\| \`${ story.image }\\.webp\` \\|`, 'm' ) );
-		} );
+		const photos = fs
+			.readdirSync( dir )
+			.filter( file => file.endsWith( '.webp' ) && ! file.startsWith( 'avatar-' ) )
+			.map( file => file.replace( /\.webp$/, '' ) );
+		const credited = [ ...credits.matchAll( /^\| `([^`]+)\.webp` \|/gm ) ].map( match => match[ 1 ] );
+		const images = SAMPLE_STORIES.map( story => story.image );
+		expect( [ ...photos ].sort() ).toEqual( [ ...new Set( images ) ].sort() );
+		expect( [ ...credited ].sort() ).toEqual( [ ...photos ].sort() );
+	} );
+
+	it( 'ships an avatar for every author, and every author writes a story', () => {
+		const dir = path.join( __dirname, '../../../assets/content-loop-previews' );
 		SAMPLE_AUTHORS.forEach( author => expect( fs.existsSync( path.join( dir, `avatar-${ author.slug }.webp` ) ) ).toBe( true ) );
 		expect( new Set( SAMPLE_STORIES.map( story => story.author ) ) ).toEqual( new Set( SAMPLE_AUTHORS ) );
 	} );
