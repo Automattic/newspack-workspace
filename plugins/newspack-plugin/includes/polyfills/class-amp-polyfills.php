@@ -20,7 +20,7 @@ class AMP_Polyfills {
 	 */
 	public static function init() {
 		add_filter( 'the_content', [ __CLASS__, 'amp_tags' ], 1, 1 );
-		add_filter( 'render_block', [ __CLASS__, 'render_block' ], 1, 2 );
+		add_filter( 'render_block_core/image', [ __CLASS__, 'render_block' ], 20, 2 );
 		add_action( 'wp_enqueue_scripts', [ __CLASS__, 'wp_enqueue_scripts' ], 99999 );
 	}
 
@@ -150,7 +150,10 @@ class AMP_Polyfills {
 	}
 
 	/**
-	 * Hook into render_block to polyfill blocks.
+	 * Polyfill the AMP lightbox on image blocks.
+	 *
+	 * Runs after core's own lightbox (priority 15) so an image core already
+	 * opens in its lightbox is left alone and one click opens one lightbox.
 	 *
 	 * @param string $block_content Block content.
 	 * @param array  $block Block.
@@ -161,10 +164,22 @@ class AMP_Polyfills {
 			&& isset( $block['attrs']['ampLightbox'] )
 			&& $block['attrs']['ampLightbox']
 			&& stripos( $block_content, '<a href=' ) === false // Don't add lightbox if the image is a link.
+			&& ! self::has_core_lightbox( $block_content )
 		) {
 			return str_replace( '<figure', '<figure data-lightbox', $block_content );
 		}
 		return $block_content;
+	}
+
+	/**
+	 * Whether core has already wrapped the image in its lightbox.
+	 *
+	 * @param string $block_content Block content.
+	 * @return bool
+	 */
+	private static function has_core_lightbox( $block_content ) {
+		$processor = new \WP_HTML_Tag_Processor( $block_content );
+		return $processor->next_tag( 'figure' ) && $processor->has_class( 'wp-lightbox-container' );
 	}
 
 	/**

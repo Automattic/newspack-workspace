@@ -116,4 +116,40 @@ class Newspack_AMP_Polyfills extends WP_UnitTestCase {
 		$actual = preg_replace( '/\s+/', '', AMP_Polyfills::amp_tags( $input ) );
 		$this->assertSame( preg_replace( '/\s+/', '', $expected ), $actual );
 	}
+
+	/**
+	 * An image block with the AMP lightbox and core's lightbox set as given.
+	 *
+	 * @param bool $core_lightbox Whether core's lightbox is enabled on the block.
+	 * @return string Rendered block.
+	 */
+	private function render_amp_lightbox_image( $core_lightbox ) {
+		$attrs = wp_json_encode(
+			[
+				'ampLightbox' => true,
+				'lightbox'    => [ 'enabled' => $core_lightbox ],
+			]
+		);
+		return do_blocks( '<!-- wp:image ' . $attrs . ' --><figure class="wp-block-image"><img src="https://example.com/image.jpg" alt=""/></figure><!-- /wp:image -->' );
+	}
+
+	/**
+	 * An image core already opens in its lightbox doesn't get the AMP lightbox too.
+	 */
+	public function test_amp_lightbox_skips_core_lightbox_images() {
+		$html = $this->render_amp_lightbox_image( true );
+
+		$this->assertStringContainsString( 'wp-lightbox-container', $html );
+		$this->assertStringNotContainsString( 'data-lightbox', $html );
+	}
+
+	/**
+	 * An image without core's lightbox still gets the AMP lightbox.
+	 */
+	public function test_amp_lightbox_without_core_lightbox() {
+		$html = $this->render_amp_lightbox_image( false );
+
+		$this->assertStringNotContainsString( 'wp-lightbox-container', $html );
+		$this->assertStringContainsString( '<figure data-lightbox', $html );
+	}
 }
