@@ -256,6 +256,24 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The author archive has one heading, for screen readers, and shows the author's name once, in the profile.
+	 */
+	public function test_author_archive_has_one_heading_and_one_visible_name() {
+		$author_id = self::factory()->user->create( [ 'display_name' => 'Sam Columnist' ] );
+		self::factory()->post->create( [ 'post_author' => $author_id ] );
+		$this->go_to( get_author_posts_url( $author_id ) );
+
+		$template = get_block_template( get_stylesheet() . '//author' );
+		$output   = do_blocks( $template->content );
+		$header   = substr( $output, strpos( $output, '<main' ), strpos( $output, 'wp-block-columns' ) - strpos( $output, '<main' ) );
+
+		$this->assertSame( 1, preg_match_all( '/<h1\b[^>]*>/', $output, $headings ) );
+		$this->assertStringContainsString( 'screen-reader-text', $headings[0][0] );
+		$this->assertSame( 2, substr_count( $header, 'Sam Columnist' ) );
+		$this->assertMatchesRegularExpression( '/<h1\b[^>]*screen-reader-text[^>]*>Sam Columnist<\/h1>/', $header );
+	}
+
+	/**
 	 * The site logo shows core's site logo when the site has one.
 	 */
 	public function test_site_logo_renders_core_logo() {
