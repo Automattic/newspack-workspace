@@ -3,7 +3,7 @@
 $item: ".newspack-content-loop__item:not([style*='display: none'])";
 $lead: "#{$item}:nth-child(1 of #{$item})";
 $rest: "#{$item}:not(:nth-child(1 of #{$item}))";
-$split: "> .wp-block-group:has(> .wp-block-post-featured-image:first-child + .wp-block-group:last-child)";
+$split: "> .wp-block-group:has(> .wp-block-post-featured-image:first-child + .wp-block-group)";
 $rule: 1px solid var(--wp--preset--color--base-3);
 
 @mixin split( $image: 1fr, $text: 1fr ) {
