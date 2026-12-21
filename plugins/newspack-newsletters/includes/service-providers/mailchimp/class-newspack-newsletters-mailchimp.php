@@ -2254,11 +2254,16 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 	 * @param string    $member_hash The member's subscriber hash.
 	 *
 	 * @return array|null Null when the audience has no member at that hash.
+	 *
+	 * @throws Exception If the request fails, which does not say whether the member exists.
 	 */
 	private function get_audience_member( Mailchimp $mc, string $list_id, string $member_hash ): ?array {
 		$member = $mc->get( "lists/$list_id/members/$member_hash", [ 'fields' => 'email_address,status,interests' ] );
-		// A missing member answers with an error body, which has no address.
-		return is_array( $member ) && ! empty( $member['email_address'] ) ? $member : null;
+		// For a member, `status` is the subscription status; for an error, the HTTP code.
+		if ( 404 === (int) ( $member['status'] ?? 0 ) ) {
+			return null;
+		}
+		return $this->validate( is_array( $member ) ? $member : false, __( 'Error reading the contact from Mailchimp.', 'newspack-newsletters' ) );
 	}
 
 	/**
@@ -2270,7 +2275,7 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 	 * subscribed, and a group it belongs to stays on. An opt-out on the new
 	 * address holds too: Mailchimp only resubscribes an unsubscribed member
 	 * through double opt-in, so a subscribed or pending contact becomes
-	 * pending and any other stays unsubscribed.
+	 * pending and any other stays unsubscribed. A bounced address stays bounced.
 	 *
 	 * @param array $update_payload The payload migrated from the old contact.
 	 * @param array $new_member     The member at the new address.
@@ -2279,8 +2284,8 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 	 */
 	private static function reconcile_with_new_member( array $update_payload, array $new_member ): array {
 		$new_status = $new_member['status'] ?? '';
-		if ( 'subscribed' === $new_status ) {
-			$update_payload['status'] = 'subscribed';
+		if ( in_array( $new_status, [ 'subscribed', 'cleaned' ], true ) ) {
+			$update_payload['status'] = $new_status;
 		} elseif ( 'unsubscribed' === $new_status ) {
 			$opted_in                 = in_array( $update_payload['status'] ?? '', [ 'subscribed', 'pending' ], true );
 			$update_payload['status'] = $opted_in ? 'pending' : 'unsubscribed';

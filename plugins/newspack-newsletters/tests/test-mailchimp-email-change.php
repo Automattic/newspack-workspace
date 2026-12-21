@@ -295,7 +295,8 @@ class Newsletters_Mailchimp_Email_Change_Test extends WP_UnitTestCase {
 	 * status is weaker. Mailchimp resubscribes an unsubscribed member only
 	 * through double opt-in, so a subscribed reader becomes pending there, and
 	 * a pending opt-in survives a reader who never opted in. An unsubscribed
-	 * reader stays unsubscribed: an email change is not a resubscribe.
+	 * reader stays unsubscribed: an email change is not a resubscribe. A bounced
+	 * email stays bounced, as no opt-in makes it deliverable.
 	 *
 	 * @dataProvider data_merged_statuses
 	 *
@@ -325,6 +326,7 @@ class Newsletters_Mailchimp_Email_Change_Test extends WP_UnitTestCase {
 			'transactional reader, unsubscribed email' => [ 'transactional', 'unsubscribed', 'unsubscribed' ],
 			'transactional reader, pending email'      => [ 'transactional', 'pending', 'pending' ],
 			'subscribed reader, pending email'         => [ 'subscribed', 'pending', 'subscribed' ],
+			'subscribed reader, bounced email'         => [ 'subscribed', 'cleaned', 'cleaned' ],
 			'unsubscribed reader, transactional email' => [ 'unsubscribed', 'transactional', 'unsubscribed' ],
 			'unsubscribed reader, unsubscribed email'  => [ 'unsubscribed', 'unsubscribed', 'unsubscribed' ],
 		];
@@ -363,6 +365,30 @@ class Newsletters_Mailchimp_Email_Change_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 'transactional', self::requests( 'PUT', self::NEW_EMAIL )[0]['status'] );
 		$this->assertEmpty( self::requests( 'DELETE' ) );
+	}
+
+	/**
+	 * A failed lookup does not say that the new email is free, so nothing is
+	 * written and the caller gets Mailchimp's error.
+	 */
+	public function test_a_failed_lookup_of_the_new_email_stops_the_change() {
+		self::add_member( self::OLD_EMAIL, 'subscribed' );
+		$rate_limit = function ( $response, $endpoint ) {
+			return 'lists/audience1/members/' . md5( self::NEW_EMAIL ) === $endpoint
+				? [
+					'status' => 429,
+					'title'  => 'Too Many Requests',
+					'detail' => 'Rate limited.',
+				]
+				: $response;
+		};
+		add_filter( 'mailchimp_mock_get', $rate_limit, 20, 2 );
+		$result = self::change_email();
+		remove_filter( 'mailchimp_mock_get', $rate_limit, 20 );
+
+		$this->assertWPError( $result );
+		$this->assertStringContainsString( 'Rate limited.', $result->get_error_message() );
+		$this->assertEmpty( self::requests( 'PUT' ) );
 	}
 
 	/**
