@@ -124,7 +124,39 @@
 					"ratio": "16/9"
 				}
 			],
-			"defaultAspectRatios": false
+			"defaultAspectRatios": false,
+			"dimensionSizes": [
+				{
+					"name": "X-Small",
+					"slug": "x-small",
+					"size": "280px"
+				},
+				{
+					"name": "Small",
+					"slug": "small",
+					"size": "384px"
+				},
+				{
+					"name": "Medium",
+					"slug": "medium",
+					"size": "592px"
+				},
+				{
+					"name": "Large",
+					"slug": "large",
+					"size": "800px"
+				},
+				{
+					"name": "X-Large",
+					"slug": "x-large",
+					"size": "904px"
+				},
+				{
+					"name": "2X-Large",
+					"slug": "xx-large",
+					"size": "1216px"
+				}
+			]
 		},
 		"layout": {
 			"contentSize": "800px",
