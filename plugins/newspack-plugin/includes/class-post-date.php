@@ -30,6 +30,20 @@ class Post_Date {
 	const DEFAULT_UPDATED_DATE_TIME_AGO_CUTOFF_DAYS = 1;
 
 	/**
+	 * Block attribute that places the updated date in a published date block.
+	 *
+	 * @var string
+	 */
+	const UPDATED_DATE_ATTRIBUTE = 'newspackUpdatedDate';
+
+	/**
+	 * Values of the updated date attribute.
+	 *
+	 * @var string[]
+	 */
+	const UPDATED_DATE_POSITIONS = [ 'hide', 'same-line', 'next-line' ];
+
+	/**
 	 * Theme mod keys to migrate on theme switch.
 	 *
 	 * @var string[]
@@ -48,7 +62,8 @@ class Post_Date {
 		add_action( 'init', [ __CLASS__, 'register_meta' ] );
 		add_filter( 'is_protected_meta', [ __CLASS__, 'protect_toggle_meta' ], 10, 3 );
 		add_action( 'after_switch_theme', [ __CLASS__, 'migrate_date_settings' ], 10, 2 );
-		add_filter( 'render_block_core/post-date', [ __CLASS__, 'filter_post_date_block' ], 10, 2 );
+		add_filter( 'register_block_type_args', [ __CLASS__, 'register_block_type_args' ], 10, 2 );
+		add_filter( 'render_block_core/post-date', [ __CLASS__, 'filter_post_date_block' ], 10, 3 );
 		add_filter( 'get_the_date', [ __CLASS__, 'filter_get_the_date' ], 10, 3 );
 		add_filter( 'newspack_blocks_formatted_displayed_post_date', [ __CLASS__, 'filter_blocks_formatted_date' ], 10, 2 );
 		add_filter( 'newspack_blocks_formatted_displayed_updated_date', [ __CLASS__, 'filter_blocks_formatted_updated_date' ], 10, 2 );
@@ -249,6 +264,88 @@ class Post_Date {
 	}
 
 	/**
+	 * Register the updated date attribute on core/post-date.
+	 *
+	 * @param array  $args       Block type arguments.
+	 * @param string $block_type Block type name.
+	 * @return array
+	 */
+	public static function register_block_type_args( $args, $block_type ) {
+		if ( 'core/post-date' !== $block_type ) {
+			return $args;
+		}
+		$args['attributes'] = array_merge(
+			$args['attributes'] ?? [],
+			[
+				self::UPDATED_DATE_ATTRIBUTE => [
+					'type'    => 'string',
+					'enum'    => self::UPDATED_DATE_POSITIONS,
+					'default' => 'hide',
+				],
+			]
+		);
+		return $args;
+	}
+
+	/**
+	 * Append the post's updated date to a published date block, on the same
+	 * line or the next one, as the block's updated date setting asks.
+	 *
+	 * @param string    $block_content Rendered block content.
+	 * @param array     $block         Block data.
+	 * @param \WP_Block $instance      Block instance, when available.
+	 * @return string Block content with the updated date, or unchanged.
+	 */
+	private static function maybe_append_updated_date( $block_content, $block, $instance ) {
+		$position = $block['attrs'][ self::UPDATED_DATE_ATTRIBUTE ] ?? 'hide';
+		if ( ! in_array( $position, [ 'same-line', 'next-line' ], true ) || '' === $block_content ) {
+			return $block_content;
+		}
+
+		$post_id = $instance instanceof \WP_Block && ! empty( $instance->context['postId'] ) ? (int) $instance->context['postId'] : get_the_ID();
+		if ( ! $post_id || ! self::should_display_updated_date( $post_id ) ) {
+			return $block_content;
+		}
+		$post = get_post( $post_id );
+
+		$format = $block['attrs']['format'] ?? '';
+		if ( 'human-diff' === $format ) {
+			$modified = self::get_timestamp( $post, 'modified' );
+			/* translators: %s: Human-readable time difference. */
+			$date_text = sprintf( __( '%s ago', 'newspack-plugin' ), human_time_diff( $modified ) );
+		} else {
+			$date_text = get_the_modified_date( $format, $post );
+		}
+		if ( get_theme_mod( 'post_time_ago', false ) && ! str_contains( $block_content, 'data-newspack-absolute-date' ) ) {
+			$time_ago = self::modified_time_ago( $post );
+			if ( null !== $time_ago ) {
+				$date_text = $time_ago;
+			}
+		}
+
+		$updated = sprintf(
+			'<time class="wp-block-post-date__updated" datetime="%1$s" data-newspack-modified>%2$s</time>',
+			esc_attr( get_the_modified_date( DATE_W3C, $post ) ),
+			/* translators: %s: Modified date. */
+			esc_html( sprintf( __( 'Updated %s', 'newspack-plugin' ), $date_text ) )
+		);
+		if ( 'same-line' === $position ) {
+			$updated = sprintf(
+				'<span class="wp-block-post-date__separator" aria-hidden="true"> %s </span>',
+				esc_html_x( '·', 'separates the published and updated dates', 'newspack-plugin' )
+			) . $updated;
+		} else {
+			$updated = '<div>' . $updated . '</div>';
+		}
+
+		$closing = strrpos( $block_content, '</div>' );
+		if ( false === $closing ) {
+			return $block_content;
+		}
+		return substr_replace( $block_content, $updated, $closing, 0 );
+	}
+
+	/**
 	 * Filter the render output of core/post-date blocks.
 	 * Handles time-ago conversion, modified date visibility, and "Updated" label.
 	 *
@@ -257,11 +354,12 @@ class Post_Date {
 	 * filter that runs before this one (priority 10). The relative-time script honors the
 	 * same attribute on cached pages.
 	 *
-	 * @param string $block_content Rendered block content.
-	 * @param array  $block         Block data.
+	 * @param string         $block_content Rendered block content.
+	 * @param array          $block         Block data.
+	 * @param \WP_Block|null $instance      Block instance.
 	 * @return string Filtered block content.
 	 */
-	public static function filter_post_date_block( $block_content, $block ) {
+	public static function filter_post_date_block( $block_content, $block, $instance = null ) {
 		// Detect modified date blocks via CSS class or block bindings attributes.
 		$is_modified = str_contains( $block_content, 'wp-block-post-date__modified-date' )
 			|| ( isset( $block['attrs']['metadata']['bindings']['datetime']['args']['field'] )
@@ -296,8 +394,8 @@ class Post_Date {
 			return $block_content;
 		}
 
-		// Handle time-ago for publish dates.
-		return self::maybe_apply_time_ago_to_block( $block_content );
+		$block_content = self::maybe_apply_time_ago_to_block( $block_content );
+		return self::maybe_append_updated_date( $block_content, $block, $instance );
 	}
 
 	/**
@@ -609,9 +707,10 @@ class Post_Date {
 	}
 
 	/**
-	 * Draw the "Updated" label on modified dates in the editor, from the data
-	 * attributes src/blocks/core-post-date adds, so the preview matches the
-	 * label filter_post_date_block() renders on the front end.
+	 * Draw the "Updated" label on modified dates, and the updated date a
+	 * published date block adds, in the editor, from the data attributes
+	 * src/blocks/core-post-date adds, so the preview matches what
+	 * filter_post_date_block() renders on the front end.
 	 *
 	 * Hooked to `enqueue_block_assets` so it also reaches the iframed editor.
 	 */
@@ -625,7 +724,9 @@ class Post_Date {
 		wp_add_inline_style(
 			$handle,
 			'.wp-block-post-date[data-newspack-updated-before]::before{content:attr(data-newspack-updated-before)}' .
-			'.wp-block-post-date[data-newspack-updated-after]::after{content:attr(data-newspack-updated-after)}'
+			'.wp-block-post-date[data-newspack-updated-after]::after{content:attr(data-newspack-updated-after)}' .
+			'.wp-block-post-date[data-newspack-updated-date] time::after{content:var(--newspack-updated-date)}' .
+			'.wp-block-post-date[data-newspack-updated-date="next-line"] time::after{display:block}'
 		);
 	}
 }

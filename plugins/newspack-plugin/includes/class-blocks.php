@@ -185,6 +185,7 @@ final class Blocks {
 			// Translated here because this plugin's scripts load no JS translations.
 			/* translators: %s: Modified date. */
 			'post_date_updated_label'          => __( 'Updated %s', 'newspack-plugin' ),
+			'post_date_separator'              => _x( '·', 'separates the published and updated dates', 'newspack-plugin' ),
 		];
 		if ( $script_data['has_memberships'] ) {
 			$script_data['content_gate_data'] = [
