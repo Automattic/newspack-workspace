@@ -54,7 +54,7 @@ class Group_Subscription_Seats {
 		\add_filter( 'woocommerce_store_api_product_quantity_maximum', [ __CLASS__, 'store_api_quantity_maximum' ], 10, 3 );
 
 		// The modal checkout has no quantity field of its own. This turns one on for
-		// per-seat products; newspack-blocks owns the markup and the AJAX round trip.
+		// per-seat products; Modal_Checkout owns the markup and the AJAX round trip.
 		\add_filter( 'newspack_blocks_modal_checkout_quantity_field', [ __CLASS__, 'modal_quantity_field' ], 10, 2 );
 		\add_filter( 'newspack_blocks_modal_checkout_quantity', [ __CLASS__, 'clamp_modal_quantity' ], 10, 3 );
 

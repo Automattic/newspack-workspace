@@ -13,16 +13,6 @@ namespace Newspack_Network\Incoming_Events;
 abstract class Woo_Item_Changed extends Abstract_Incoming_Event {
 
 	/**
-	 * The email of the reader the item belonged to before it moved to this event's
-	 * reader, or an empty string when it didn't move.
-	 *
-	 * @return string
-	 */
-	public function get_previous_email(): string {
-		return (string) ( $this->data->previous_email ?? '' );
-	}
-
-	/**
 	 * Returns the subscription_id property
 	 *
 	 * @return ?int

@@ -1,6 +1,6 @@
 <?php
 /**
- * Stand-in WooCommerce order or subscription, which tests extend for the parts they need.
+ * Stand-in order or subscription for the complimentary access tests.
  *
  * @package Newspack_Network
  */

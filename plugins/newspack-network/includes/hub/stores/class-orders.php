@@ -85,7 +85,7 @@ class Orders extends Woo_Store {
 			'ID'          => $local_id,
 			'post_status' => self::get_post_status_for_db( $order->get_status_after() ),
 		];
-		$update       = wp_update_post( self::with_moved_reader( $order, $local_id, $update_array ) );
+		$update       = wp_update_post( $update_array );
 		Debugger::log( 'Updated post status: ' . $update );
 
 		return $local_id;

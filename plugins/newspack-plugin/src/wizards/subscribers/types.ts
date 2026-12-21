@@ -212,11 +212,13 @@ export type Group = GroupSubscription;
 export interface Subscriber {
 	id: number;
 	name?: string;
+	firstName?: string;
 	email?: string;
 	status?: string;
 	support: string;
 	editUrl?: string;
 	memberSince?: string;
+	lastSeen?: string | null;
 	// The network site where the reader created their account, when not this one.
 	signedUpOn?: NetworkRef;
 	subscriptions?: ProfileSubscription[];
@@ -224,10 +226,24 @@ export interface Subscriber {
 	paymentMethods?: PaymentMethod[];
 	donations?: Donation[];
 	donationsMore?: boolean;
+	integrations?: ReaderIntegration[];
+	// Whether the account has nothing at all on file: it isn't staff, and has no orders, subscriptions, memberships, authored posts, saved cards or network subscriptions, listed or not.
+	isEmptyAccount?: boolean;
+	// When the account isn't empty: the first thing that keeps it from being empty.
+	historyReason?: 'staff' | 'orders' | 'subscriptions' | 'memberships' | 'posts' | 'paymentMethods' | 'network';
+	// When the account isn't empty and the admin may edit orders: the reader's orders in WooCommerce.
+	ordersUrl?: string;
 	// On an empty account only: the accounts with a live subscription it most likely duplicates.
 	likelyAccounts?: LikelyAccount[];
 	// Whether the current admin may change this reader's email from the profile.
 	canChangeEmail?: boolean;
+	// On an empty account only: whether the current admin may delete it to merge it into a likely account.
+	canMerge?: boolean;
+	// Without canMerge: why not, as EmailCheck's deleteRefusalReason and deleteRefusal say it.
+	mergeRefusalReason?: 'permission' | 'unavailable';
+	mergeRefusal?: string;
+	// With canChangeEmail: the plans whose billing email follows the reader's.
+	billingPlans?: string[];
 }
 
 /** An account an empty account most likely duplicates, and why it matched. */
@@ -247,7 +263,10 @@ export interface AccountSummary {
 	registered?: string | null;
 	orders: number;
 	subscriptions: number;
-	cards: number;
+	/** The plan of the account's first live subscription, or an empty string. */
+	plan: string;
+	/** The saved card the account pays with: its default card, else its first. */
+	card: { brand: string; last4: string } | null;
 }
 
 /** What changing a reader's email to an address would do. */
@@ -258,9 +277,23 @@ export interface EmailCheck {
 	// On `empty`: whether the current admin may delete that account, and why not.
 	canDelete?: boolean;
 	deleteRefusal?: string;
+	// permission: the admin may not delete users; unavailable: deleting isn't possible here, e.g. on multisite.
+	deleteRefusalReason?: 'permission' | 'unavailable';
 	billingSubscriptions: number;
+	// The reader whose email changes.
+	reader: AccountSummary;
 	account?: AccountSummary;
 	movableSubscriptions?: Array< { id: number; plan: string } >;
+}
+
+/** An active integration, with what it has stored on the reader. */
+export interface ReaderIntegration {
+	id: string;
+	name: string;
+	// Off when incoming sync is paused or the integration isn't fully set up.
+	syncing: boolean;
+	// Every enabled incoming field; `value` is null when the reader has none.
+	fields: Array< { key: string; name: string; value: string | null } >;
 }
 
 /** Why and when a subscription ended. */

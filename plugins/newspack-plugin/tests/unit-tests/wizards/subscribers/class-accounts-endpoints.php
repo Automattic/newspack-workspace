@@ -11,7 +11,9 @@
  * @package Newspack\Tests
  */
 
+use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Settings;
+use Newspack\Guest_Contributor_Role;
 use Newspack\Subscribers_Accounts;
 
 /**
@@ -23,6 +25,13 @@ use Newspack\Subscribers_Accounts;
 class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 
 	const BASE = '/newspack/v1/wizard/newspack-subscribers';
+
+	/**
+	 * The mock product store as it was before the test, restored after it.
+	 *
+	 * @var array
+	 */
+	private $products_before = [];
 
 	/**
 	 * Include the WC mocks and turn on the feature flag before the class boots.
@@ -42,9 +51,10 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 	 */
 	public function set_up() {
 		parent::set_up();
-		global $subscriptions_database, $orders_database;
+		global $subscriptions_database, $orders_database, $products_database;
 		$subscriptions_database     = [];
 		$orders_database            = [];
+		$this->products_before      = (array) $products_database;
 		\WC_Payment_Tokens::$tokens = [];
 		\WCS_Gifting::$recipients   = [];
 		wp_set_current_user( $this->factory()->user->create( [ 'role' => 'administrator' ] ) );
@@ -55,9 +65,10 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 	 * Reset the mock stores.
 	 */
 	public function tear_down() {
-		global $subscriptions_database, $orders_database;
+		global $subscriptions_database, $orders_database, $products_database;
 		$subscriptions_database     = [];
 		$orders_database            = [];
+		$products_database          = $this->products_before;
 		\WC_Payment_Tokens::$tokens = [];
 		\WCS_Gifting::$recipients   = [];
 		parent::tear_down();
@@ -105,6 +116,24 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Create an active subscription to a "Digital Monthly" product for a customer.
+	 *
+	 * @param int $customer_id The customer's user ID.
+	 * @return WC_Subscription
+	 */
+	private function subscription_to_digital_monthly( $customer_id ) {
+		global $products_database;
+		$products_database[9101] = new \WC_Product(
+			[
+				'id'   => 9101,
+				'name' => 'Digital Monthly',
+				'type' => 'subscription',
+			]
+		);
+		return $this->subscription( $customer_id, [ 'items' => [ new \WC_Order_Item_Product( [ 'product_id' => 9101 ] ) ] ] );
+	}
+
+	/**
 	 * Send a request to one of the routes.
 	 *
 	 * @param string $method HTTP method.
@@ -147,6 +176,207 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 		$check = $this->call( 'GET', "/subscribers/$subscriber/email-check", [ 'email' => 'card@example.test' ] )->get_data();
 		$this->assertSame( 'has-history', $check['state'] );
 		$this->assertCount( 1, $check['movableSubscriptions'], 'The gift is not offered.' );
+	}
+
+	/**
+	 * The dialog shows the reader who keeps the email beside the account that
+	 * holds it, so the check describes both: what each has, and the card the
+	 * reader pays with (the default one when there are several).
+	 */
+	public function test_email_check_describes_the_reader_and_their_saved_card() {
+		$subscriber = $this->reader( 'kept@example.test' );
+		$this->subscription_to_digital_monthly( $subscriber );
+		$other = new \WC_Payment_Token_CC( 'mastercard', '4444', 'tok_other', $subscriber, 'stripe' );
+		$other->save();
+		$default = new \WC_Payment_Token_CC( 'visa', '4242', 'tok_default', $subscriber, 'stripe' );
+		$default->set_default( true );
+		$default->save();
+		$empty = $this->reader( 'stray@example.test' );
+
+		$check = $this->call( 'GET', "/subscribers/$subscriber/email-check", [ 'email' => 'stray@example.test' ] )->get_data();
+
+		$this->assertSame( $subscriber, $check['reader']['id'] );
+		$this->assertSame( 1, $check['reader']['subscriptions'] );
+		$this->assertSame(
+			[
+				'brand' => 'visa',
+				'last4' => '4242',
+			],
+			$check['reader']['card']
+		);
+		$this->assertSame( $empty, $check['account']['id'] );
+		$this->assertNull( $check['account']['card'] );
+		$this->assertSame( 'Digital Monthly', $check['reader']['plan'] );
+	}
+
+	/**
+	 * The Change email field says which subscriptions' billing email follows the
+	 * reader's: the ones they pay for, by plan name, and none on an empty account.
+	 * A gift they received keeps the buyer's billing email, so it isn't named.
+	 */
+	public function test_billing_plans_name_the_subscriptions_the_reader_pays_for() {
+		$subscriber = $this->reader( 'pays@example.test' );
+		$this->subscription_to_digital_monthly( $subscriber );
+		$empty = $this->reader( 'pays.nothing@example.test' );
+
+		$this->assertSame( [ 'Digital Monthly' ], Subscribers_Accounts::billing_plans( get_userdata( $subscriber ) ) );
+		$this->assertSame( [], Subscribers_Accounts::billing_plans( get_userdata( $empty ) ) );
+
+		$buyer    = $this->reader( 'gives@example.test' );
+		$received = $this->subscription_to_digital_monthly( $buyer );
+		\WCS_Gifting::$recipients[ $received->get_id() ] = $empty;
+		add_filter(
+			'wcs_get_users_subscriptions',
+			static function ( $subscriptions, $user_id ) {
+				foreach ( \WCS_Gifting::$recipients as $subscription_id => $recipient_id ) {
+					if ( $recipient_id === $user_id ) {
+						$subscriptions[ $subscription_id ] = wcs_get_subscription( $subscription_id );
+					}
+				}
+				return $subscriptions;
+			},
+			10,
+			2
+		);
+		$this->assertArrayHasKey( $received->get_id(), wcs_get_users_subscriptions( $empty ) );
+		$this->assertSame( [], Subscribers_Accounts::billing_plans( get_userdata( $empty ) ) );
+	}
+
+	/**
+	 * A refusal that isn't about the admin's permission, such as deleting on a
+	 * multisite network, keeps its own message and is reported as unavailable,
+	 * so the dialogs don't send the admin to an administrator who can't help.
+	 */
+	public function test_delete_refusal_summary_reports_an_unavailable_deletion() {
+		// Only is_multisite() reaches the 'unavailable' branch, and the single-site suite can't switch it on.
+		$summarize = new \ReflectionMethod( Subscribers_Accounts::class, 'summarize_delete_refusal' );
+		$message = 'Deleting an account is not available on a multisite network. Delete the empty account from the network admin first.';
+
+		$this->assertSame(
+			[
+				'reason'  => 'unavailable',
+				'message' => $message,
+			],
+			$summarize->invoke( null, new \WP_Error( 'newspack_subscribers_multisite_delete', $message ) )
+		);
+		$this->assertNull( $summarize->invoke( null, null ) );
+	}
+
+	/**
+	 * An empty account's profile tells an admin who may not delete users that
+	 * merging needs an administrator, rather than that it can't be done here, and
+	 * leaves out the Change email details for a reader they can't edit.
+	 */
+	public function test_profile_of_an_empty_account_says_merging_needs_permission() {
+		$empty   = $this->reader( 'stray.profile@example.test' );
+		$manager = $this->factory()->user->create( [ 'role' => 'subscriber' ] );
+		get_userdata( $manager )->add_cap( 'manage_woocommerce' );
+		wp_set_current_user( $manager );
+
+		$profile = $this->call( 'GET', "/subscribers/$empty" )->get_data();
+
+		$this->assertTrue( $profile['isEmptyAccount'] );
+		$this->assertFalse( $profile['canMerge'] );
+		$this->assertSame( 'permission', $profile['mergeRefusalReason'] );
+		$this->assertFalse( $profile['canChangeEmail'] );
+		$this->assertArrayNotHasKey( 'billingPlans', $profile );
+	}
+
+	/**
+	 * A reader with an order the profile doesn't list, such as a one-off product,
+	 * is not an empty account, so the profile doesn't say they paid for nothing.
+	 */
+	public function test_profile_of_a_reader_with_an_order_is_not_an_empty_account() {
+		$buyer = $this->reader( 'order.buyer@example.test' );
+		wc_create_order(
+			[
+				'customer_id' => $buyer,
+				'status'      => 'completed',
+			]
+		);
+
+		$profile = $this->call( 'GET', "/subscribers/$buyer" )->get_data();
+
+		$this->assertFalse( $profile['isEmptyAccount'] );
+		$this->assertSame( 'orders', $profile['historyReason'] );
+		$this->assertArrayNotHasKey( 'canMerge', $profile );
+	}
+
+	/**
+	 * A profile with history links to the reader's orders in WooCommerce, in
+	 * the legacy posts storage these tests run on.
+	 */
+	public function test_profile_with_history_links_to_the_readers_orders() {
+		$buyer = $this->reader( 'orders.link@example.test' );
+		wc_create_order(
+			[
+				'customer_id' => $buyer,
+				'status'      => 'completed',
+			] 
+		);
+		wp_get_current_user()->add_cap( 'edit_shop_orders' );
+
+		$profile = $this->call( 'GET', "/subscribers/$buyer" )->get_data();
+
+		$this->assertSame( admin_url( "edit.php?post_type=shop_order&_customer_user=$buyer" ), $profile['ordersUrl'] );
+	}
+
+	/**
+	 * Without the capability to edit orders, the profile has no orders link.
+	 */
+	public function test_profile_has_no_orders_link_without_the_capability() {
+		$buyer = $this->reader( 'orders.nolink@example.test' );
+		wc_create_order(
+			[
+				'customer_id' => $buyer,
+				'status'      => 'completed',
+			] 
+		);
+		$manager = $this->factory()->user->create( [ 'role' => 'subscriber' ] );
+		get_userdata( $manager )->add_cap( 'manage_woocommerce' );
+		wp_set_current_user( $manager );
+
+		$profile = $this->call( 'GET', "/subscribers/$buyer" )->get_data();
+
+		$this->assertFalse( $profile['isEmptyAccount'] );
+		$this->assertArrayNotHasKey( 'ordersUrl', $profile );
+	}
+
+	/**
+	 * A staff account is never empty, and the profile says it is staff.
+	 */
+	public function test_profile_of_a_staff_account_gives_staff_as_the_reason() {
+		$editor = $this->factory()->user->create( [ 'role' => 'editor' ] );
+
+		$profile = $this->call( 'GET', "/subscribers/$editor" )->get_data();
+
+		$this->assertFalse( $profile['isEmptyAccount'] );
+		$this->assertSame( 'staff', $profile['historyReason'] );
+	}
+
+	/**
+	 * A reader with authored posts and nothing else gives posts as the reason.
+	 */
+	public function test_profile_of_a_reader_with_posts_gives_posts_as_the_reason() {
+		$author = $this->reader( 'guest.author@example.test' );
+		$this->factory()->post->create( [ 'post_author' => $author ] );
+
+		$profile = $this->call( 'GET', "/subscribers/$author" )->get_data();
+
+		$this->assertSame( 'posts', $profile['historyReason'] );
+	}
+
+	/**
+	 * An empty account has no reason and no orders link.
+	 */
+	public function test_profile_of_an_empty_account_has_no_history_reason() {
+		$empty = $this->reader( 'nothing.here@example.test' );
+
+		$profile = $this->call( 'GET', "/subscribers/$empty" )->get_data();
+
+		$this->assertTrue( $profile['isEmptyAccount'] );
+		$this->assertArrayNotHasKey( 'historyReason', $profile );
+		$this->assertArrayNotHasKey( 'ordersUrl', $profile );
 	}
 
 	/**
@@ -215,8 +445,35 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A payment link is emailed to the unpaid renewal order's billing email, so
+	 * that order follows the new email. A paid order keeps the one it was placed with.
+	 */
+	public function test_change_email_updates_unpaid_renewals_only() {
+		$subscriber   = $this->reader( 'lapsed@example.test' );
+		$subscription = $this->subscription( $subscriber, [ 'status' => 'on-hold' ] );
+		$renewal      = static fn( $status ) => new \WC_Order(
+			[
+				'customer_id'   => $subscriber,
+				'status'        => $status,
+				'total'         => 9,
+				'billing_email' => 'lapsed@example.test',
+			]
+		);
+		$unpaid       = $renewal( 'failed' );
+		$paid         = $renewal( 'completed' );
+		$subscription->data['related_orders']['renewal'] = [ $unpaid, $paid ];
+
+		$response = $this->call( 'POST', "/subscribers/$subscriber/email", [ 'email' => 'current@example.test' ] );
+
+		$this->assertSame( 200, $response->get_status(), wp_json_encode( $response->get_data() ) );
+		$this->assertSame( 'current@example.test', $unpaid->get_billing_email() );
+		$this->assertSame( 'lapsed@example.test', $paid->get_billing_email() );
+	}
+
+	/**
 	 * Nothing is deleted unless the admin confirmed that very account, and the
-	 * account is still empty: not staff, no orders, no subscriptions, no cards.
+	 * account is still empty: not staff, no orders, no subscriptions or group
+	 * membership, no posts and no co-author credit.
 	 *
 	 * @dataProvider provide_accounts_that_must_not_be_deleted
 	 *
@@ -310,17 +567,73 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 				},
 				'newspack_subscribers_account_not_empty',
 			],
+			// Co-Authors Plus credits live in a taxonomy, so no post names this reader as its author.
+			'enabled as a co-author'    => [
+				static function ( $test ) {
+					$coauthor = $test->factory()->user->create(
+						[
+							'role'       => 'subscriber',
+							'user_email' => 'new@example.test',
+						]
+					);
+					get_userdata( $coauthor )->add_cap( Guest_Contributor_Role::ASSIGNABLE_TO_POSTS_CAPABILITY_NAME );
+					return [ $coauthor, $coauthor ];
+				},
+				'newspack_subscribers_account_not_empty',
+			],
+			'is a group member'         => [
+				static function ( $test ) {
+					$member = $test->factory()->user->create(
+						[
+							'role'       => 'subscriber',
+							'user_email' => 'new@example.test',
+						]
+					);
+					add_user_meta( $member, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, 55 );
+					return [ $member, $member ];
+				},
+				'newspack_subscribers_account_not_empty',
+			],
+			// In the order store only: WooCommerce Subscriptions caches each customer's
+			// list, and a subscription imported straight into the database isn't on it.
+			'has an uncached plan'      => [
+				static function ( $test ) {
+					global $orders_database;
+					$imported          = $test->factory()->user->create(
+						[
+							'role'       => 'subscriber',
+							'user_email' => 'new@example.test',
+						]
+					);
+					$orders_database[] = new \WC_Subscription(
+						[
+							'id'          => 901,
+							'customer_id' => $imported,
+							'status'      => 'active',
+						]
+					);
+					return [ $imported, $imported ];
+				},
+				'newspack_subscribers_account_not_empty',
+			],
 		];
 	}
 
 	/**
-	 * A move changes the customer and the billing email. The previous reader
-	 * keeps the subscription's history but no longer holds it.
+	 * A move changes the customer, and the billing email and name that receipts
+	 * are sent and addressed to. The previous reader keeps the subscription's
+	 * history but no longer holds it.
 	 */
-	public function test_move_subscription_changes_customer_and_billing_email() {
+	public function test_move_subscription_changes_customer_and_billing_contact() {
 		$from         = $this->reader( 'old@example.test' );
-		$to           = $this->reader( 'other@example.test' );
-		$subscription = $this->subscription( $from );
+		$to           = $this->reader(
+			'other@example.test',
+			[
+				'first_name' => 'Robin',
+				'last_name'  => 'Reader',
+			]
+		);
+		$subscription = $this->subscription( $from, [ 'billing_first_name' => 'Casey' ] );
 
 		$response = $this->call(
 			'POST',
@@ -334,6 +647,8 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 		$this->assertSame( 200, $response->get_status(), wp_json_encode( $response->get_data() ) );
 		$this->assertSame( $to, $subscription->get_customer_id() );
 		$this->assertSame( 'other@example.test', $subscription->get_billing_email() );
+		$this->assertSame( 'Robin', $subscription->get_billing_first_name() );
+		$this->assertSame( 'Reader', $subscription->get_billing_last_name() );
 	}
 
 	/**
@@ -362,6 +677,38 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( $code, $response->get_data()['code'] );
+		$this->assertSame( $from, $subscription->get_customer_id() );
+	}
+
+	/**
+	 * While WooCommerce Memberships runs, access comes from a membership that has
+	 * its own owner and would stay with the previous reader, so the move is refused.
+	 */
+	public function test_move_subscription_refuses_when_a_membership_depends_on_it() {
+		$from         = $this->reader( 'member@example.test' );
+		$to           = $this->reader( 'other@example.test' );
+		$subscription = $this->subscription( $from );
+		$membership   = $this->factory()->post->create(
+			[
+				'post_type'   => 'wc_user_membership',
+				'post_author' => $from,
+			]
+		);
+		update_post_meta( $membership, '_subscription_id', $subscription->get_id() );
+		$this->assertTrue( Subscribers_Accounts::is_movable( $subscription ), 'A membership left behind by an inactive plugin does not count.' );
+
+		register_post_type( 'wc_user_membership' );
+		$response = $this->call(
+			'POST',
+			'/subscriptions/' . $subscription->get_id() . '/move',
+			[
+				'customer_id' => $from,
+				'to_user_id'  => $to,
+			]
+		);
+		unregister_post_type( 'wc_user_membership' );
+
+		$this->assertSame( 'newspack_subscribers_move_membership', $response->get_data()['code'] );
 		$this->assertSame( $from, $subscription->get_customer_id() );
 	}
 
@@ -428,6 +775,8 @@ class Test_Subscribers_Wizard_Accounts_Endpoints extends WP_UnitTestCase {
 		$check = $this->call( 'GET', "/subscribers/$subscriber/email-check", [ 'email' => 'new.address@example.test' ] )->get_data();
 		$this->assertSame( 'empty', $check['state'] );
 		$this->assertFalse( $check['canDelete'] );
+		$this->assertSame( 'permission', $check['deleteRefusalReason'] );
+		$this->assertSame( 'permission', Subscribers_Accounts::delete_refusal_summary( get_userdata( $empty ) )['reason'] );
 		$response = $this->call(
 			'POST',
 			"/subscribers/$subscriber/email",

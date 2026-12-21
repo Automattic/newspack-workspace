@@ -25,7 +25,6 @@ class Plugin_Manager {
 		'akismet',
 		'jetpack',
 		'google-site-kit',
-		'newspack-blocks',
 		'newspack-content-blocks',
 		'wp-parsely',
 		'perfmatters',
@@ -113,6 +112,7 @@ class Plugin_Manager {
 				'PluginURI'   => \esc_url( 'https://newspack.com' ),
 				'AuthorURI'   => \esc_url( 'https://automattic.com' ),
 				'Download'    => 'https://newspack.com/downloads/newspack-blocks/latest',
+				'Quiet'       => true, // Retired: don't offer it on the Plugins screen.
 			],
 			'newspack-content-blocks'     => [
 				'Name'        => \esc_html__( 'Newspack Content Blocks', 'newspack-plugin' ),
@@ -375,7 +375,8 @@ class Plugin_Manager {
 			$status = self::get_managed_plugin_status( $plugin_slug );
 
 			if ( 'newspack-theme' === $plugin_slug ) {
-				if ( 'newspack-theme' === \get_stylesheet() ) {
+				// The block theme stands in for Newspack Theme, so setup does not try to install it and hit the guard's refusal.
+				if ( 'newspack-theme' === \get_stylesheet() || Block_Theme_Guard::is_active() ) {
 					$status = 'active';
 				}
 			}

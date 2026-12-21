@@ -1323,7 +1323,8 @@ class WooCommerce_Subscriptions {
 		 * @param int[]            $user_ids        Readers who may have gained or lost the subscription.
 		 * @param \WC_Subscription $subscription    The subscription.
 		 * @param bool             $is_group_toggle Whether a group was turned on or off, which names
-		 *                                          its members. Otherwise a gift's recipient changed. A
+		 *                                          its members. Otherwise a gift's recipient changed
+		 *                                          or the subscription moved to another customer. A
 		 *                                          reader can be both a recipient and a member, so
 		 *                                          membership alone doesn't tell the two apart.
 		 */

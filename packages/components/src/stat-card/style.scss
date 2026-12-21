@@ -50,7 +50,7 @@ $stat-card-note-line-height: wp-vars.$font-line-height-small;
 		font-size: np-vars.$font-size-3x-large;
 		font-size: $stat-card-value-font-size;
 		font-variant-numeric: tabular-nums;
-		font-weight: wp-vars.$font-weight-medium;
+		font-weight: 500;
 		line-height: np-vars.$font-line-height-3x-large;
 
 		&--text {

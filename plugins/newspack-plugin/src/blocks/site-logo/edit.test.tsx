@@ -1,0 +1,94 @@
+/**
+ * External dependencies
+ */
+import { fireEvent, render, screen } from '@testing-library/react';
+import '@testing-library/jest-dom';
+
+/**
+ * WordPress dependencies
+ */
+import { createReduxStore, register } from '@wordpress/data';
+
+/**
+ * Internal dependencies
+ */
+import Edit from './edit';
+import type { LogoImages } from '../../site-logos';
+import useSiteLogos, { getEditorData } from './use-site-logos';
+
+jest.mock( './use-site-logos', () => ( { __esModule: true, default: jest.fn(), getEditorData: jest.fn() } ) );
+jest.mock( '@wordpress/blocks', () => ( { getBlockType: jest.fn(), switchToBlockType: jest.fn() } ) );
+jest.mock( '@wordpress/block-editor', () => ( {
+	store: 'core/block-editor',
+	useBlockProps: () => ( {} ),
+	useSettings: () => [ undefined ],
+	InspectorControls: ( { children }: { children: React.ReactNode } ) => <div>{ children }</div>,
+	BlockSettingsMenuControls: () => null,
+} ) );
+
+register(
+	createReduxStore( 'core/block-editor', {
+		reducer: ( state = {} ) => state,
+		actions: {
+			replaceBlocks: () => ( { type: 'REPLACE' } ),
+			__unstableMarkNextChangeAsNotPersistent: () => ( { type: 'MARK' } ),
+		},
+		selectors: { wasBlockJustInserted: () => false, canRemoveBlock: () => false, getBlock: () => null },
+	} )
+);
+
+const logo = { id: 1, url: 'logo.png', alt: 'Gazette' };
+const reversed = { id: 2, url: 'logo-reversed.png', alt: 'Gazette' };
+const attributes = { logo: 'logo', inDarkMode: 'switch', isLink: true, linkTarget: '_self' } as const;
+
+const setup = ( {
+	logos = {},
+	data = {},
+	setLogo = jest.fn(),
+	...overrides
+}: { logos?: LogoImages; data?: object; setLogo?: jest.Mock | null; inDarkMode?: 'keep' } = {} ) => {
+	( useSiteLogos as jest.Mock ).mockReturnValue( { logos, setLogo: setLogo ?? undefined } );
+	( getEditorData as jest.Mock ).mockReturnValue( { has_dark_mode: true, is_email: false, home_url: 'https://example.com/', ...data } );
+	const setAttributes = jest.fn();
+	const { container } = render(
+		<Edit attributes={ { ...attributes, ...overrides } } setAttributes={ setAttributes } clientId="1" isSelected={ true } />
+	);
+	return { setAttributes, preview: [ ...container.querySelectorAll( 'img[class*="preview"]' ) ].map( image => image.getAttribute( 'src' ) ) };
+};
+
+describe( 'Site Logo block', () => {
+	it( 'previews both versions of a logo that switches', () => {
+		expect( setup( { logos: { logo, 'logo-reversed': reversed } } ).preview ).toEqual( [ 'logo.png', 'logo-reversed.png' ] );
+	} );
+
+	it( 'previews one when the logo is kept', () => {
+		expect( setup( { logos: { logo, 'logo-reversed': reversed }, inDarkMode: 'keep' } ).preview ).toEqual( [] );
+	} );
+
+	it( 'does not switch in an email', () => {
+		expect( setup( { logos: { logo, 'logo-reversed': reversed }, data: { is_email: true } } ).preview ).toEqual( [] );
+		expect( screen.queryByText( 'In dark mode' ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'picks a logo and keeps its image for when the plugin is off', () => {
+		const { setAttributes } = setup( { logos: { logo, 'logo-reversed': reversed } } );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Logo, reversed' } ) );
+		expect( setAttributes ).toHaveBeenCalledWith( {
+			logo: 'logo-reversed',
+			fallbackUrl: 'logo-reversed.png',
+			fallbackAlt: 'Gazette',
+			fallbackHref: 'https://example.com/',
+		} );
+	} );
+
+	it( 'lets users who cannot change site settings pick a logo, not change one', () => {
+		setup( { logos: { logo, 'logo-reversed': reversed }, setLogo: null } );
+		expect( screen.getByRole( 'button', { name: 'Logo, reversed' } ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'button', { name: /Actions for/ } ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'asks for a logo when the site has none', () => {
+		setup();
+		expect( screen.getByRole( 'button', { name: 'Add logo' } ) ).toBeInTheDocument();
+	} );
+} );

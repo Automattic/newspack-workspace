@@ -34,9 +34,7 @@ export function useTwoStep() {
  * action on the right (Continue / Confirm).
  *
  * `leftLabel`/`rightLabel` label the tertiary and primary actions, `onLeft`/
- * `onRight` run them, `busy` renders the primary busy, `disabled` disables both,
- * `isDestructive` styles the primary as destructive, and `primaryDisabled`
- * disables the primary alone, e.g. until a required field is filled.
+ * `onRight` run them, `busy` renders the primary busy, `disabled` disables both.
  */
 export function StepButtons( {
 	leftLabel,
@@ -45,8 +43,6 @@ export function StepButtons( {
 	onRight,
 	busy = false,
 	disabled = false,
-	isDestructive = false,
-	primaryDisabled = false,
 }: {
 	leftLabel: string;
 	onLeft: () => void;
@@ -54,22 +50,13 @@ export function StepButtons( {
 	onRight: () => void;
 	busy?: boolean;
 	disabled?: boolean;
-	isDestructive?: boolean;
-	primaryDisabled?: boolean;
 } ) {
 	return (
 		<HStack spacing={ 2 } justify="flex-end">
 			<Button variant="tertiary" size="compact" disabled={ disabled } onClick={ onLeft }>
 				{ leftLabel }
 			</Button>
-			<Button
-				variant="primary"
-				size="compact"
-				isBusy={ busy }
-				isDestructive={ isDestructive }
-				disabled={ disabled || primaryDisabled }
-				onClick={ onRight }
-			>
+			<Button variant="primary" size="compact" isBusy={ busy } disabled={ disabled } onClick={ onRight }>
 				{ rightLabel }
 			</Button>
 		</HStack>

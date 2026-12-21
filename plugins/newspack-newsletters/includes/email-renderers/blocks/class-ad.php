@@ -31,6 +31,18 @@ defined( 'ABSPATH' ) || exit;
 class Ad extends Abstract_Block_Renderer {
 
 	/**
+	 * Attribute an ad link's address sits under while the newsletter's own link pass runs.
+	 *
+	 * `Newspack_Newsletters_Renderer::process_links()` matches `href="..."`, so a name
+	 * ending in `href` would still be matched and this would do nothing. The address is
+	 * put back under `href` in `Renderer_Controller::finalize_html()`, right after that
+	 * pass.
+	 *
+	 * @var string
+	 */
+	public const LINK_ATTRIBUTE = 'data-newspack-ad-link';
+
+	/**
 	 * Ad post IDs currently on the render stack, used to break ad→ad cycles.
 	 *
 	 * @var int[]
@@ -73,10 +85,21 @@ class Ad extends Abstract_Block_Renderer {
 			// URLs get UTM params and are proxied through the click endpoint. Click tracking
 			// only proxies ad links, so this must run with the ad post (not the newsletter);
 			// mirrors the MJML ad path (post_to_mjml_components → process_links( …, $ad_post )).
-			// The newsletter-context process_links() pass in render_wc() then skips these via
-			// its dedup, so they are not double-processed.
 			if ( class_exists( '\Newspack_Newsletters_Renderer' ) ) {
 				$html = (string) \Newspack_Newsletters_Renderer::process_links( $html, $ad_post );
+
+				// Take these links out of the newsletter's own process_links() pass, which runs
+				// over the whole document in finalize_html() and would otherwise tag them a
+				// second time with the newsletter's campaign. The ad knows which links are its
+				// own, so hiding them here is surer than recognizing them by address afterwards:
+				// the address an earlier pass wrote comes back re-encoded, and how far it is
+				// re-encoded depends on the ESP's merge tag.
+				//
+				// Only while a newsletter render is in progress, because finalize_html() is what
+				// puts the attribute back, and it runs on that path alone.
+				if ( Renderer_Controller::get_rendering_post() instanceof \WP_Post ) {
+					$html = str_replace( ' href="', ' ' . self::LINK_ATTRIBUTE . '="', $html );
+				}
 			}
 		} finally {
 			array_pop( self::$render_stack );

@@ -22,6 +22,7 @@ final class Plugin {
 	 */
 	const FILES = [
 		'Blocks'                   => 'includes/class-blocks.php',
+		'Contextual_Query'         => 'includes/class-contextual-query.php',
 		'API'                      => 'includes/class-api.php',
 		'REST\Articles_Controller' => 'src/blocks/homepage-articles/class-articles-controller.php',
 		'REST\Authors_Controller'  => 'includes/class-authors-controller.php',

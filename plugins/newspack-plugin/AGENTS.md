@@ -114,7 +114,7 @@ Feature flags managed by `includes/optional-modules/class-optional-modules.php`.
 | `wp_options` | Prefixed per subsystem | `newspack_reader_activation_*`, `newspack_donation_*` |
 | Custom Post Types | Short prefix | `newspack_rr_email`, `np_content_gate` |
 | User meta | `np_` prefix | `np_reader`, `np_reader_email_verified` |
-| Feature flag constants | In `wp-config.php` | `NEWSPACK_CONTENT_GATES`, `NEWSPACK_LOG_LEVEL` |
+| Feature flag constants | In `wp-config.php` | `NEWSPACK_PLANS_UI` |
 
 ### Logging
 
@@ -274,6 +274,18 @@ npm run tsc              # TypeScript type checking (watch mode, no emit)
 3. Register the block in `src/blocks/index.js` (add feature flag condition if needed via `window.newspack_blocks`).
 4. If the block needs a PHP render callback, register it in `includes/class-blocks.php`.
 5. If the block needs a frontend script, add a `view.js` and a hardcoded webpack entry in `webpack.config.js`.
+
+### Change a block or modal checkout that came from newspack-blocks
+
+Author List, Author Profile, Checkout Button, Donate, Iframe, Video Playlist, the block patterns and modal checkout came from the retired newspack-blocks plugin. `includes/class-bundled-blocks.php` loads them, unless a site still has newspack-blocks active. They don't follow the recipe above:
+
+- Each `src/blocks/<block-name>/view.php` registers its block and renders it. The editor scripts all compile into `dist/editor.js`. The blocks are listed twice: `BLOCKS` in `includes/class-newspack-blocks.php` decides which `view.php` files load, and `BUNDLED_BLOCKS` in `webpack.config.js` decides which scripts build.
+- New PHP classes need a `require_once` in `Bundled_Blocks::load()`. Any in `includes/` also need an `exclude-from-classmap` entry in `composer.json`, so they can't autoload on a site where newspack-blocks is active.
+- REST controllers sit next to their block in `src/blocks/`, except the `video-playlist` route, which is in `includes/class-newspack-blocks-api.php`.
+- The PHP tests are a separate suite in `tests/bundled-blocks/`, which a plain `n test-php` doesn't run. Use `n test-php -c phpunit.bundled-blocks.xml.dist`.
+- Video Playlist registers as `newspack-blocks/youtube-video-playlist`, not under its directory name.
+- Keep the `newspack_blocks_*` hooks, `newspack-blocks/*` block names, `newspack-blocks/v1` routes and `wp-block-newspack-blocks-*` classes. Published content and custom code depend on them.
+- Content Loop and Carousel are in `plugins/newspack-content-blocks/`.
 
 ### Add a new plugin integration
 

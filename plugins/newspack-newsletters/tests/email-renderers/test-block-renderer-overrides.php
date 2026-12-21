@@ -20,8 +20,8 @@ use Automattic\WooCommerce\EmailEditor\Integrations\Core\Renderer\Blocks\Quote a
  * Block Renderer Overrides Test.
  *
  * Covers the override harness that swaps the package's per-block
- * `render_email_callback` for Newspack's renderers, plus the columns
- * percentage-width fix that the override restores.
+ * `render_email_callback` for Newspack's renderers, and what those
+ * renderers change in the rendered email.
  */
 class Test_Block_Renderer_Overrides extends WP_UnitTestCase {
 	/**
@@ -30,64 +30,6 @@ class Test_Block_Renderer_Overrides extends WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 		Block_Renderer_Registry::init();
-	}
-
-	/**
-	 * The width helper restores a percentage width the package stripped to px — parse_value('70%')
-	 * emits `width="70"` (70px); the helper restores it to `width="70%"`.
-	 */
-	public function test_width_helper_restores_percent() {
-		$html   = '<td class="x" width="70"><table width="100%"></table></td>';
-		$result = Column::preserve_percentage_width( $html, '70%' );
-		$this->assertStringContainsString( 'width="70%"', $result, 'Expected the percentage width to be restored on the wrapper cell.' );
-		$this->assertStringNotContainsString( 'width="70"', str_replace( 'width="70%"', '', $result ), 'Expected no bare width="70" to remain once the percent is restored.' );
-	}
-
-	/**
-	 * A pixel width was never stripped by parse_value, so the helper is a no-op.
-	 */
-	public function test_width_helper_ignores_non_percent() {
-		$html = '<td class="x" width="200"><table width="100%"></table></td>';
-		$this->assertSame( $html, Column::preserve_percentage_width( $html, '200px' ), 'Expected a non-percentage width to return the HTML unchanged.' );
-	}
-
-	/**
-	 * An empty width passes through unchanged — the package falls back to the layout width, nothing to restore.
-	 */
-	public function test_width_helper_ignores_empty_width() {
-		$html = '<td class="x" width="600"><table width="100%"></table></td>';
-		$this->assertSame( $html, Column::preserve_percentage_width( $html, '' ), 'Expected an empty width to return the HTML unchanged.' );
-	}
-
-	/**
-	 * The width helper restores decimal percentage widths — parse_value('33.33%') emits `width="33.33"`.
-	 */
-	public function test_width_helper_restores_decimal_percent() {
-		$html   = '<td class="x" width="33.33"><table width="100%"></table></td>';
-		$result = Column::preserve_percentage_width( $html, '33.33%' );
-		$this->assertStringContainsString( 'width="33.33%"', $result, 'Expected the decimal percentage width to be restored.' );
-		$this->assertStringNotContainsString( 'width="33.33"', str_replace( 'width="33.33%"', '', $result ), 'Expected no bare width="33.33" to remain.' );
-	}
-
-	/**
-	 * The width helper normalizes trailing-zero percentages — `30.0%` is emitted as `width="30"` by the
-	 * package, so the helper targets `30` (not `30.0`) to restore `width="30%"`.
-	 */
-	public function test_width_helper_normalizes_trailing_zero_percent() {
-		$html   = '<td class="x" width="30"><table width="100%"></table></td>';
-		$result = Column::preserve_percentage_width( $html, '30.0%' );
-		$this->assertStringContainsString( 'width="30%"', $result, 'Expected the normalized percentage width to be restored on width="30".' );
-		$this->assertStringNotContainsString( 'width="30"', str_replace( 'width="30%"', '', $result ), 'Expected no bare width="30" to remain.' );
-	}
-
-	/**
-	 * The width helper only rewrites the first (wrapper cell) width occurrence — later identical
-	 * values are left untouched so unrelated cells are never rewritten.
-	 */
-	public function test_width_helper_restores_first_occurrence_only() {
-		$html   = '<td width="70"></td><td width="70"></td>';
-		$result = Column::preserve_percentage_width( $html, '70%' );
-		$this->assertSame( '<td width="70%"></td><td width="70"></td>', $result, 'Expected only the first width="70" to be rewritten.' );
 	}
 
 	/**

@@ -30,6 +30,8 @@ let currentController: AbortController | null = null;
  * @param {Object}   config
  * @param {string}   config.email             Email to display in the modal copy.
  * @param {string}   config.verificationNonce Nonce authorizing the OTP request (typically the fresh nonce returned by the register response).
+ * @param {boolean}  [config.newAccount]      Whether the email has just become a new account. Shows the note that tells a
+ *                                            reader who already subscribes with another email to sign in with that one.
  * @param {Function} [config.setOTPTimer]     Called when the OTP send succeeds, to mark the OTP timer. Typically `readerActivation.setOTPTimer`. When omitted the helper is a no-op for timing.
  * @param {Function} [config.onSendCode]      Called once the OTP request succeeds, after the modal closes.
  * @param {Function} [config.onDismiss]       Called when the modal closes without a successful OTP request.
@@ -59,6 +61,28 @@ export function openVerificationModal( config: NewspackVerificationModalConfig =
 	const emailNode = modal.querySelector( '.email-address' );
 	if ( emailNode && config.email ) {
 		emailNode.textContent = config.email;
+	}
+
+	// Every opener shares this element, so each open sets the note and the description, and clears the error.
+	const newAccountNote = modal.querySelector< HTMLElement >( '[data-new-account-note]' );
+	if ( newAccountNote ) {
+		newAccountNote.hidden = ! config.newAccount;
+	}
+
+	// A screen reader reads the description when the dialog opens. A hidden element still counts once it
+	// is referenced, so the note joins only on an open that shows it.
+	const lead = modal.querySelector< HTMLElement >( '[data-verification-lead]' );
+	const describedBy = [ lead?.id, newAccountNote && ! newAccountNote.hidden ? newAccountNote.id : '' ].filter( Boolean ).join( ' ' );
+	if ( describedBy ) {
+		modal.setAttribute( 'aria-describedby', describedBy );
+	} else {
+		modal.removeAttribute( 'aria-describedby' );
+	}
+
+	const errorParagraph = modal.querySelector< HTMLElement >( '[data-error-target]' );
+	if ( errorParagraph ) {
+		errorParagraph.textContent = '';
+		errorParagraph.hidden = true;
 	}
 
 	let codeSent = false;
@@ -100,8 +124,13 @@ export function openVerificationModal( config: NewspackVerificationModalConfig =
 				if ( ! message ) {
 					return;
 				}
-				errorP.textContent = message;
+				// A status region announces text written into it once it is on the page, so the paragraph
+				// shows empty first and takes the message a moment later.
+				errorP.textContent = '';
 				errorP.hidden = false;
+				window.setTimeout( () => {
+					errorP.textContent = message;
+				}, 100 );
 			} );
 	}
 

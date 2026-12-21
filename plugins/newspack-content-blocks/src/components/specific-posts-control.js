@@ -59,7 +59,7 @@ const SpecificPostsControl = ( { postIds = [], onChange, fetchSuggestions, fetch
 					fetchSuggestions={ fetchSuggestions }
 					fetchSavedInfo={ fetchSavedInfoOnce }
 					label={ __( 'Content', 'newspack-content-blocks' ) }
-					help={ __( 'Begin typing any word in a title. Click on an autocomplete result to select it.', 'newspack-content-blocks' ) }
+					help={ __( 'Type part of a title, then choose an item from the list.', 'newspack-content-blocks' ) }
 				/>
 				<Button
 					className="newspack-blocks-specific-posts-control__reorder"
