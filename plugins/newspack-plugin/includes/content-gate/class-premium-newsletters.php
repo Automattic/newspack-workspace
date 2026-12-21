@@ -215,6 +215,9 @@ class Premium_Newsletters {
 		// Tell the Newsletter Subscription Form block which lists are gated.
 		add_filter( 'newspack_newsletters_subscription_list_gates', [ __CLASS__, 'filter_list_gates' ] );
 
+		// Before the default priority, so a site's own callback has the last word.
+		add_filter( 'newspack_post_registration_newsletters_lists', [ __CLASS__, 'filter_signup_modal_lists' ], 5 );
+
 		add_filter( 'newspack_newsletters_my_account_premium_cta_default_product', [ __CLASS__, 'filter_my_account_cta_default_product' ] );
 		add_filter( 'newspack_newsletters_my_account_premium_cta_products', [ __CLASS__, 'filter_my_account_cta_products' ] );
 		add_filter( 'newspack_newsletters_my_account_premium_cta_product_button', [ __CLASS__, 'filter_my_account_cta_product_button' ], 10, 5 );
@@ -1774,6 +1777,96 @@ class Premium_Newsletters {
 		}
 		$state = self::get_seed_state();
 		return self::is_seed_pending_for( $user_id ) && in_array( $list_id, $state['list_ids'], true );
+	}
+
+	/**
+	 * Flag the premium lists in the newsletter sign-up modal, and pre-select the ones
+	 * automatic sign-up would add the current reader to.
+	 *
+	 * The next access check adds those lists whether or not the reader sees them
+	 * here, so the modal shows them ticked and first. Unticking one is how the
+	 * reader declines it: see record_declined_lists(). Automatic sign-up never adds a
+	 * list twice, so a list it is done with is never pre-selected. Any other premium
+	 * list keeps the publisher's pre-selection.
+	 *
+	 * @param array[] $lists List configuration, as Subscription_List::to_array() returns it.
+	 *
+	 * @return array[] The lists, with `premium` set on every list and `preselected`
+	 *                 on those ticked here.
+	 */
+	public static function filter_signup_modal_lists( $lists ) {
+		if ( ! is_array( $lists ) ) {
+			return $lists;
+		}
+		$premium_lists = self::filter_list_gates( [] );
+		$reader_id     = get_current_user_id();
+		$preselected   = [];
+		$others        = [];
+		foreach ( $lists as $key => $list ) {
+			$list['premium'] = ! empty( $premium_lists[ $list['id'] ] );
+			$list_id         = $list['premium'] && $reader_id ? (int) ( $list['db_id'] ?? 0 ) : 0;
+			if ( $list_id && ! Content_Restriction_Control::is_post_restricted( false, $list_id, $reader_id ) ) {
+				if ( in_array( $list_id, self::get_auto_added_lists( $reader_id ), true ) ) {
+					$list['checked'] = false;
+				} elseif ( self::is_auto_signup_list( $list_id, $reader_id ) ) {
+					$list['checked']     = ! self::is_auto_signup_spent( $list_id, $reader_id );
+					$list['preselected'] = $list['checked'];
+				}
+			}
+			if ( ! empty( $list['preselected'] ) ) {
+				$preselected[ $key ] = $list;
+			} else {
+				$others[ $key ] = $list;
+			}
+		}
+		return $preselected + $others;
+	}
+
+	/**
+	 * Record the premium lists a reader declined in the sign-up modal, so automatic
+	 * sign-up never adds them. The reader can still join from My Account.
+	 *
+	 * Only the logged-in reader can decline, and only for their own address.
+	 *
+	 * @param string[] $public_ids Public IDs of the pre-selected lists left unticked.
+	 * @param string   $email      Address the modal was submitted for.
+	 */
+	public static function record_declined_lists( array $public_ids, string $email ): void {
+		$reader = wp_get_current_user();
+		if ( ! $reader->exists() || 0 !== strcasecmp( $email, $reader->user_email ) || ! self::is_access_control_active() ) {
+			return;
+		}
+		$declined = array_values( array_intersect( array_map( [ __CLASS__, 'get_list_post_id' ], $public_ids ), self::get_restricted_lists() ) );
+		if ( empty( $declined ) ) {
+			return;
+		}
+		// The seed skips a reader who has a record, so it has to run before this writes one.
+		self::maybe_seed_reader( $reader->ID );
+		update_user_meta(
+			$reader->ID,
+			self::AUTO_ADDED_LISTS_META_KEY,
+			array_values( array_unique( array_merge( self::get_auto_added_lists( $reader->ID ), $declined ) ) )
+		);
+		// An access check that ran while the modal was open has already added them.
+		$removed = self::add_and_remove_lists( $reader->user_email, [], $declined, 'Premium newsletter declined in the sign-up modal' );
+		if ( is_wp_error( $removed ) ) {
+			Logger::error( sprintf( 'Could not take reader %d off the newsletters they declined: %s', $reader->ID, $removed->get_error_message() ), 'PREMIUM-NEWSLETTERS' );
+		}
+	}
+
+	/**
+	 * Given a public list ID, return the list's post ID.
+	 *
+	 * @param string $public_id Public list ID.
+	 *
+	 * @return int The post ID, or 0 if no list has that public ID.
+	 */
+	private static function get_list_post_id( string $public_id ): int {
+		if ( ! method_exists( 'Newspack\Newsletters\Subscription_List', 'from_public_id' ) ) {
+			return 0;
+		}
+		$list = Subscription_List::from_public_id( $public_id );
+		return $list ? (int) $list->get_id() : 0;
 	}
 
 	/**

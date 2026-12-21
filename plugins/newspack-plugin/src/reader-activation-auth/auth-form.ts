@@ -410,6 +410,11 @@ window.newspackRAS.push( function ( readerActivation ) {
 					if ( data?.email ) {
 						readerActivation.setReaderEmail( data.email );
 						readerActivation.setAuthenticated( !! data.authenticated );
+						if ( data.authenticated ) {
+							// The newsletters modal was rendered for a visitor, or before the reader's email was
+							// verified. It can open before the page notices the new session, so refresh it now.
+							readerActivation.refreshNewslettersSignupModal?.();
+						}
 						const activity: Record< string, unknown > = { email: data.email };
 						const body = new FormData( form );
 						if ( data.metadata?.gate_post_id || body.has( 'gate_post_id' ) ) {

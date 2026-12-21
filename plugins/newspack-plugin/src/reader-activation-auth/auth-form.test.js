@@ -151,6 +151,21 @@ describe( 'auth form with post-registration verification', () => {
 		delete window.newspackReaderActivation;
 	} );
 
+	// The newsletters modal can open next, and the page takes up to a second to notice the session.
+	it.each( [
+		[ 'registers', REGISTERED ],
+		[ 'registers with an email that is already verified', { ...REGISTERED, verified: true } ],
+		[ 'enters an emailed code', { email: REGISTERED.email, authenticated: true } ],
+	] )( 'refreshes the newsletters modal when the reader %s', ( _, response ) => {
+		const { form } = renderAuthModal();
+		window.newspackReaderActivation.refreshNewslettersSignupModal = jest.fn();
+		window.newspack_reader_activation_labels.register = {};
+
+		form.endLoginFlow( 'Done', 200, response );
+
+		expect( window.newspackReaderActivation.refreshNewslettersSignupModal ).toHaveBeenCalledTimes( 1 );
+	} );
+
 	it( 'waits for the verification step before reporting success', () => {
 		const { form, verificationModal } = renderAuthModal();
 		const onSuccess = jest.fn();

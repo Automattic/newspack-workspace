@@ -248,6 +248,8 @@ window.newspackRAS.push( function ( readerActivation: ReaderActivationApi ) {
 						readerActivation.setAuthenticated( data?.authenticated );
 
 						if ( needsVerification ) {
+							// The newsletters modal opens next if the reader dismisses the verification.
+							readerActivation.refreshNewslettersSignupModal?.();
 							// Use the fresh nonce from the registration response (session changed after login).
 							if ( data.verification_nonce ) {
 								reader_registration_block_config.verification_nonce = data.verification_nonce;

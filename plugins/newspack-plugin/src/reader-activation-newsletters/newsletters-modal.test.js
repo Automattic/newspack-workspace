@@ -4,7 +4,7 @@
  * script handling Escape first, so both run here.
  */
 
-import { openNewslettersSignupModal } from './newsletters-modal';
+import { openNewslettersSignupModal, refreshNewslettersSignupModal } from './newsletters-modal';
 
 const nextTask = () => new Promise( resolve => setTimeout( resolve, 0 ) );
 
@@ -103,5 +103,97 @@ describe( 'newsletters signup modal', () => {
 		modal.querySelector( '.newspack-ui__modal__close' ).click();
 
 		expect( onDismiss ).toHaveBeenCalledTimes( 1 );
+	} );
+} );
+
+describe( 'newsletters signup modal refresh', () => {
+	const originalFetch = window.fetch;
+	const box = checked => `<input type="checkbox" name="lists[]" value="premium"${ checked ? ' checked' : '' }>`;
+	const listsResponse = html => ( {
+		ok: true,
+		status: 200,
+		json: async () => ( { html: `<div class="newspack-newsletters-signup"><form>${ html }</form></div>` } ),
+	} );
+	const nonceResponse = { ok: true, status: 200, json: async () => ( { nonce: 'fresh', user_id: 5 } ) };
+
+	afterEach( () => {
+		window.fetch = originalFetch;
+		window.newspack_reader_data = {};
+	} );
+
+	/**
+	 * The page has no nonce when the checkout frame took the one-time session hydration,
+	 * and a stale one when verifying an email started a new session.
+	 */
+	it.each( [
+		[ 'no nonce', undefined ],
+		[ 'a nonce from an earlier session', 'stale' ],
+	] )( 'shows the reader their own lists when the page has %s', async ( _, nonce ) => {
+		const modal = renderModal();
+		Object.assign( window.newspack_reader_data, { nonce, user_id: 5, nonce_url: '/nonce' } );
+		window.fetch = jest.fn( async ( url, { headers } ) => {
+			if ( '/nonce' === url ) {
+				return nonceResponse;
+			}
+			if ( 'stale' === headers[ 'X-WP-Nonce' ] ) {
+				return { ok: false, status: 403 };
+			}
+			return listsResponse( 'fresh' === headers[ 'X-WP-Nonce' ] ? box( true ) : '' );
+		} );
+
+		await refreshNewslettersSignupModal();
+
+		expect( modal.querySelector( '[value="premium"]' ) ).not.toBeNull();
+	} );
+
+	it( 'opens with the refreshed lists, and keeps the signup method of the opener', async () => {
+		const modal = renderModal();
+		window.newspack_reader_data.nonce = 'current';
+		let respond;
+		window.fetch = jest.fn( () => new Promise( resolve => ( respond = resolve ) ) );
+		refreshNewslettersSignupModal();
+
+		await open( { signupMethod: 'reader-registration' } );
+		expect( modal.dataset.state ).toBe( 'closed' );
+		respond( listsResponse( box( true ) ) );
+		await nextTask();
+
+		expect( modal.dataset.state ).toBe( 'open' );
+		expect( modal.querySelector( '[value="premium"]' ).checked ).toBe( true );
+		expect( modal.querySelector( 'form' ).dataset.signupMethod ).toBe( 'reader-registration' );
+	} );
+
+	it( 'opens without the refreshed lists when they take too long, and never swaps them in', async () => {
+		const modal = renderModal( '<p>As printed</p>' );
+		window.newspack_reader_data.nonce = 'current';
+		let respond;
+		window.fetch = jest.fn( () => new Promise( resolve => ( respond = resolve ) ) );
+		const refresh = refreshNewslettersSignupModal();
+		jest.useFakeTimers();
+		openNewslettersSignupModal();
+		await jest.advanceTimersByTimeAsync( 5000 );
+		jest.useRealTimers();
+		expect( modal.dataset.state ).toBe( 'open' );
+
+		respond( listsResponse( box( true ) ) );
+		await refresh;
+
+		expect( modal.textContent ).toContain( 'As printed' );
+	} );
+
+	it( 'ignores an older response that arrives last', async () => {
+		const modal = renderModal();
+		window.newspack_reader_data.nonce = 'current';
+		const respond = [];
+		window.fetch = jest.fn( () => new Promise( resolve => respond.push( resolve ) ) );
+		const refreshes = [ refreshNewslettersSignupModal(), refreshNewslettersSignupModal() ];
+		await nextTask();
+
+		respond[ 1 ]( listsResponse( box( true ) ) );
+		await nextTask();
+		respond[ 0 ]( listsResponse( '' ) );
+		await Promise.all( refreshes );
+
+		expect( modal.querySelector( '[value="premium"]' ) ).not.toBeNull();
 	} );
 } );
