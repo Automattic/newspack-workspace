@@ -1,6 +1,9 @@
 {
 	"settings": {
 		"appearanceTools": true,
+		"background": {
+			"gradient": true
+		},
 		"blocks": {
 			"core/image": {
 				"lightbox": {
@@ -51,6 +54,23 @@
 		"color": {
 			"defaultGradients": false,
 			"defaultPalette": false,
+			"gradients": [
+				{
+					"name": "Scrim",
+					"slug": "scrim",
+					"gradient": "linear-gradient( to top, color-mix( in oklab, var(--wp--preset--color--contrast) 80%, transparent ) 0%, transparent 65% )"
+				},
+				{
+					"name": "Accent",
+					"slug": "accent",
+					"gradient": "linear-gradient( 135deg, var(--wp--preset--color--accent) 0%, var(--wp--preset--color--accent-2) 100% )"
+				},
+				{
+					"name": "Base",
+					"slug": "base",
+					"gradient": "linear-gradient( to bottom, var(--wp--preset--color--base) 0%, var(--wp--preset--color--base-2) 100% )"
+				}
+			],
 			"palette": [
 				{
 					"color": "#003DA5",
