@@ -1,10 +1,14 @@
 /**
+ * External dependencies
+ */
+import fs from 'fs';
+import path from 'path';
+
+/**
  * Internal dependencies
  */
 import { getSamplePosts, getSampleRecord, sampleRecordsMiddleware } from './sample-posts';
 import { SAMPLE_AUTHORS, SAMPLE_STORIES } from './stories';
-
-jest.mock( '@wordpress/i18n', () => ( { __: text => text } ) );
 
 const NOW = Date.UTC( 2026, 11, 20, 12 );
 
@@ -46,23 +50,20 @@ describe( 'Content Loop sample posts', () => {
 		expect( post.newspack_sponsor_byline ).toBeNull();
 	} );
 
-	it( 'flags long reads with a tag label', () => {
-		const labelled = getSamplePosts( SAMPLE_STORIES.length, 0, NOW ).find( post => post.post.newspack_tag_labels );
-		expect( labelled.post.newspack_tag_labels ).toEqual( [ { flag: 'Long read' } ] );
-	} );
-
 	it( 'dates the stories newest first', () => {
 		const dates = getSamplePosts( SAMPLE_STORIES.length, 0, NOW ).map( post => post.post.date_gmt );
 		expect( [ ...dates ].sort().reverse() ).toEqual( dates );
 	} );
 
-	it( 'includes a sponsored story whose sponsor replaces its author', () => {
-		const sponsored = getSamplePosts( SAMPLE_STORIES.length, 0, NOW ).find( post => post.post.newspack_post_sponsors );
-		expect( sponsored.post.newspack_post_sponsors ).toEqual( [ { flag: 'Sponsored' } ] );
-		expect( sponsored.post.newspack_sponsor_byline ).toEqual( {
-			show_authors: false,
-			sponsors: [ { name: 'Halloway Grain', url: '', byline: 'Sponsored by', logo: null } ],
+	it( 'ships a credited image for every story and an avatar for every author', () => {
+		const dir = path.join( __dirname, '../../../assets/content-loop-previews' );
+		const credits = fs.readFileSync( path.join( dir, 'CREDITS.md' ), 'utf8' );
+		SAMPLE_STORIES.forEach( story => {
+			expect( fs.existsSync( path.join( dir, `${ story.image }.webp` ) ) ).toBe( true );
+			expect( credits ).toMatch( new RegExp( `^\\| \`${ story.image }\\.webp\` \\|`, 'm' ) );
 		} );
+		SAMPLE_AUTHORS.forEach( author => expect( fs.existsSync( path.join( dir, `avatar-${ author.slug }.webp` ) ) ).toBe( true ) );
+		expect( new Set( SAMPLE_STORIES.map( story => story.author ) ) ).toEqual( new Set( SAMPLE_AUTHORS ) );
 	} );
 
 	it( 'answers the REST paths core-data requests for a sample post, its image and its author', () => {
@@ -71,13 +72,13 @@ describe( 'Content Loop sample posts', () => {
 
 		const media = getSampleRecord( `/wp/v2/media/${ post.featured_media }?context=view` );
 		expect( media.source_url ).toBe(
-			'https://example.test/wp-content/plugins/newspack-content-blocks/src/assets/content-loop-previews/culvert.webp'
+			'https://example.test/wp-content/plugins/newspack-content-blocks/src/assets/content-loop-previews/ridgeline.webp'
 		);
 		expect( media.alt_text ).toBe( SAMPLE_STORIES[ 0 ].alt );
 
 		const user = getSampleRecord( `/wp/v2/users/${ post.author }` );
 		expect( user.name ).toBe( SAMPLE_STORIES[ 0 ].author.name );
-		expect( user.avatar_urls[ 96 ] ).toMatch( /content-loop-previews\/avatar-marcus-reilly\.webp$/ );
+		expect( user.avatar_urls[ 96 ] ).toMatch( /content-loop-previews\/avatar-curtis-falk\.webp$/ );
 	} );
 
 	it( 'leaves every other path alone', () => {

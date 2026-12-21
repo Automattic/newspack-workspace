@@ -9,132 +9,111 @@ export type SampleStory = {
 	category: string;
 	author: SampleAuthor;
 	hoursAgo: number;
-	tagLabels?: string[];
-	sponsor?: string;
 };
 
-const MARCUS = { name: 'Marcus Reilly', slug: 'marcus-reilly' };
-const HAL = { name: 'Hal Brennan', slug: 'hal-brennan' };
-const ROSA = { name: 'Rosa Delgado', slug: 'rosa-delgado' };
-const ELLIS = { name: 'Ellis Thorne', slug: 'ellis-thorne' };
-const WREN = { name: 'Wren Castellano', slug: 'wren-castellano' };
-const DANA = { name: 'Dana Okafor', slug: 'dana-okafor' };
 const CURTIS = { name: 'Curtis Falk', slug: 'curtis-falk' };
+const ROSA = { name: 'Rosa Delgado', slug: 'rosa-delgado' };
+const MARISOL = { name: 'Marisol Quinn', slug: 'marisol-quinn' };
 const PRIYA = { name: 'Priya Verma', slug: 'priya-verma' };
+const ELLIS = { name: 'Ellis Thorne', slug: 'ellis-thorne' };
+const MARCUS = { name: 'Marcus Reilly', slug: 'marcus-reilly' };
+const JAMES = { name: 'James Smith', slug: 'james-smith' };
 const SIMONE = { name: 'Simone Adeyemi', slug: 'simone-adeyemi' };
-const NORA = { name: 'Nora Doyle', slug: 'nora-doyle' };
-const THEO = { name: 'Theo Nakamura', slug: 'theo-nakamura' };
 
-export const SAMPLE_AUTHORS: SampleAuthor[] = [ MARCUS, HAL, ROSA, ELLIS, WREN, DANA, CURTIS, PRIYA, SIMONE, NORA, THEO ];
+export const SAMPLE_AUTHORS: SampleAuthor[] = [ CURTIS, ROSA, MARISOL, PRIYA, ELLIS, MARCUS, JAMES, SIMONE ];
 
 /**
  * Stories shown in Content Loop previews, in the order a loop takes them.
- * They are stories from the Riverbend Gazette demo newspaper, with its sections and bylines. Photographs are
- * public domain or CC BY, credited in `src/assets/content-loop-previews/CREDITS.md`.
+ * They are the Riverbend Gazette demo newspaper's latest stories with a featured image, newest first, with its
+ * sections and bylines. Photographs are credited in `src/assets/content-loop-previews/CREDITS.md`.
  */
 export const SAMPLE_STORIES: SampleStory[] = [
 	{
-		title: 'Fell Street culvert bids come in $1.5 million over the estimate',
+		title: 'Ridgeline starts hiring a year early for its fifth line',
 		excerpt:
-			'Three contractors bid to replace the 1961 culverts under Fell Street, and the lowest came in well above what the city set aside for construction.',
-		slug: 'fell-street-culvert-bids',
-		image: 'culvert',
-		alt: 'A shallow creek runs through a two-cell concrete culvert beneath a road with a metal guardrail.',
-		category: 'News',
-		author: MARCUS,
+			'The machine shop will train its first 15 operators on its four existing lines through next year, so the new line has a crew the day its machines arrive.',
+		slug: 'ridgeline-hires-early-for-fifth-line',
+		image: 'ridgeline',
+		alt: 'A face mill cuts across a long steel part, scattering blue and silver metal chips across the machine bed.',
+		category: 'Business',
+		author: CURTIS,
 		hoursAgo: 2,
 	},
 	{
-		title: "Prewitt's single in the 11th ends a long night at Cannery Field",
+		title: "Lantern Night's numbered lanterns go on sale Tuesday",
 		excerpt:
-			'The Otters beat the Quincy Watermen 4-3 in 11 innings, on a night when Grant Willis deserved better and the scorebook ran out of tidy columns.',
-		slug: 'otters-walkoff-eleventh',
-		image: 'otters',
-		alt: 'A bucket of scuffed baseballs rests on weathered wooden boards.',
-		category: 'Sports',
-		author: HAL,
-		hoursAgo: 5,
-	},
-	{
-		title: 'How the Marlowe keeps 1,100 seats alive in a small city',
-		excerpt:
-			'The 1927 movie palace downtown survives on a braid of film, touring music and rentals, plus a projectionist who can still run the formats everyone else threw away.',
-		slug: 'marlowe-single-screen',
-		image: 'marlowe',
-		alt: 'Rows of empty seats face the stage in an ornate old movie palace.',
+			'Lena Ruiz has hand-printed 400 shades showing the four mill stacks at dusk, and the $45 lanterns pay for the candles, floats and recovery crew.',
+		slug: 'lantern-night-numbered-lanterns-on-sale',
+		image: 'lantern',
+		alt: 'Three ink rollers and two palette knives rest on a glass inking slab beside a printing press.',
 		category: 'Arts & Culture',
 		author: ROSA,
-		hoursAgo: 9,
-		tagLabels: [ 'Long read' ],
-	},
-	{
-		title: 'The Kettle River is coming back, one mussel at a time',
-		excerpt:
-			'Survey crews from the Kettle Watershed Institute counted 14 native mussel species in the river this summer, nine more than they found in 2001.',
-		slug: 'kettle-river-comeback',
-		image: 'river',
-		alt: 'Morning mist hangs over a calm tree-lined river at sunrise.',
-		category: 'Environment',
-		author: ELLIS,
-		hoursAgo: 14,
-		tagLabels: [ 'Long read' ],
-	},
-	{
-		title: 'The county fair assembles itself in six pictures',
-		excerpt:
-			"In the setup days before the gates open on Route 9, the fairgrounds belong to a small crew, a lot of empty buildings and the year's best light.",
-		slug: 'fairgrounds-before-the-fair',
-		image: 'fair',
-		alt: 'Empty metal bleachers stand at the edge of the fairgrounds field.',
-		category: 'Arts & Culture',
-		author: WREN,
 		hoursAgo: 20,
-		sponsor: 'Halloway Grain',
 	},
 	{
-		title: "Union Depot is the city's living room",
-		excerpt:
-			'A column on the one building where the whole city still crosses paths, and the civic work a good waiting room does without anyone planning it.',
-		slug: 'union-depot-living-room',
-		image: 'depot',
-		alt: 'A long oak bench with wooden armrests between its seats stands empty beside the windows of a station waiting room.',
-		category: 'Opinion',
-		author: DANA,
-		hoursAgo: 26,
+		title: 'How Riverbend FC built a pipeline from Fell Creek to DS Stadium',
+		excerpt: "Seven players across Riverbend FC's two senior squads came through an academy the club opened before it had a stadium of its own.",
+		slug: 'fc-academy-pipeline',
+		image: 'fc',
+		alt: 'Two players close in on a loose ball during a practice match on a grass field.',
+		category: 'Sports',
+		author: MARISOL,
+		hoursAgo: 23,
 	},
 	{
-		title: 'Bus ridership climbs for a third straight year',
+		title: 'Library Friends will fund child care at Northgate diploma classes',
 		excerpt:
-			'Riverbend Transit logged about 2.6 million trips over the past year, up 9%, with the Route 5 between Union Depot and Northgate carrying the most riders.',
-		slug: 'bus-ridership-climbs',
-		image: 'bus',
-		alt: 'Seated passengers fill a bus cabin seen from the back row.',
-		category: 'News',
-		author: MARCUS,
-		hoursAgo: 31,
-	},
-	{
-		title: 'Foundry Row learns to make a living between match nights',
-		excerpt:
-			"The Gantry rings up 10 ordinary Tuesdays' worth of sales on a single Riverbend FC match night, and there are only about 30 of those a year.",
-		slug: 'foundry-row-between-match-nights',
-		image: 'foundry',
-		alt: 'A row of empty wooden stools runs the length of a bar counter.',
-		category: 'Business',
-		author: CURTIS,
-		hoursAgo: 40,
-		tagLabels: [ 'Long read' ],
-	},
-	{
-		title: 'Riverbend schools launch text alerts for late buses',
-		excerpt:
-			'Families will get a text when a route runs more than 10 minutes behind, replacing the phone tree that reached parents after the bus did.',
-		slug: 'school-bus-delay-alerts',
-		image: 'school-buses',
-		alt: 'Yellow school buses wait in a row at the curb outside a school, with bare trees behind them.',
+			'From January, parents in the free evening equivalency classes at the Northgate branch can leave their children with paid sitters across the hall.',
+		slug: 'northgate-diploma-classes-childcare',
+		image: 'library',
+		alt: "Small round tables and child-size chairs stand among low bookshelves in an empty children's library.",
 		category: 'Education',
 		author: PRIYA,
-		hoursAgo: 49,
+		hoursAgo: 25,
+	},
+	{
+		title: 'Kettle River flood: what is open, closed and still under water',
+		excerpt:
+			'The Kettle crested at 21.3 feet Friday evening and is falling, and this is what stays closed, what is open and where to find shelter.',
+		slug: 'kettle-river-flood-what-to-know-as-the-water-rises',
+		image: 'flood',
+		alt: 'Brown floodwater covers a riverside path and its railings among bare trees under a gray sky.',
+		category: 'News',
+		author: ELLIS,
+		hoursAgo: 52,
+	},
+	{
+		title: 'Sandbags go out by the truckload at the Depot Street yard',
+		excerpt:
+			'Public works handed out filled sandbags all morning, 25 to a household, as Water Street shops and Northgate renters braced for a crest near 19 feet.',
+		slug: 'sandbags-go-out-at-the-depot-street-yard',
+		image: 'sandbags',
+		alt: 'Burlap sandbags are piled against the foot of a metal door beside a brick wall.',
+		category: 'News',
+		author: MARCUS,
+		hoursAgo: 71,
+	},
+	{
+		title: 'How the paper works became the Rivermill District',
+		excerpt:
+			'Walter Novak ate lunch beside a paper machine for 36 years; today about 800 people work where the Kettle Paper Works once employed 900.',
+		slug: 'rivermill-transformation',
+		image: 'rivermill',
+		alt: 'A long red-brick mill building with rows of tall windows stands beside an empty street.',
+		category: 'News',
+		author: JAMES,
+		hoursAgo: 99,
+	},
+	{
+		title: 'Beth Cardoso welds the valve works back into the city',
+		excerpt:
+			'The Stock House sculptor builds her herons and river forms from castings and scrap salvaged when the old valve works was cleared, one dwindling stockpile at a time.',
+		slug: 'cardoso-scrap-steel',
+		image: 'cardoso',
+		alt: 'A heron and two ducklings, built from welded scrap steel, stand among metal reeds on a dark stone plinth.',
+		category: 'Arts & Culture',
+		author: ROSA,
+		hoursAgo: 257,
 	},
 	{
 		title: 'Sensors on the 1936 bridge now tell the city how the steel feels',
@@ -145,29 +124,39 @@ export const SAMPLE_STORIES: SampleStory[] = [
 		alt: 'Riveted steel beams cross beneath the deck of an old truss bridge.',
 		category: 'Science & Technology',
 		author: SIMONE,
-		hoursAgo: 58,
+		hoursAgo: 451,
 	},
 	{
-		title: 'Riverbend Memorial builds a residency to keep new nurses',
+		title: 'Foundry Row learns to make a living between match nights',
 		excerpt:
-			"The hospital's first nurse residency pairs 24 new graduates with mentors for a full year, an answer to losing a quarter of its new nurses within two years.",
-		slug: 'memorial-nurse-residency',
-		image: 'stethoscope',
-		alt: 'A stethoscope rests on a white desk beside a laptop.',
-		category: 'Health',
-		author: NORA,
-		hoursAgo: 70,
+			"The Gantry rings up 10 ordinary Tuesdays' worth of sales on a single Riverbend FC match night, and there are only about 30 of those a year.",
+		slug: 'foundry-row-between-match-nights',
+		image: 'foundry',
+		alt: 'A row of empty wooden stools runs the length of a bar counter.',
+		category: 'Business',
+		author: CURTIS,
+		hoursAgo: 550,
 	},
 	{
-		title: "At Bela's Table, the third generation guards the paprikash",
+		title: 'Sensor study maps which Riverbend streets run hottest',
 		excerpt:
-			'Marta Fodor runs the Fell Street dining room her grandfather opened in 1968, where the menu changes reluctantly and the regulars would riot if it did not.',
-		slug: 'belas-table-third-generation',
-		image: 'belas',
-		alt: 'A bowl of paprika-red stew sits ready on a plate.',
-		category: 'Food & Drink',
-		author: THEO,
-		hoursAgo: 80,
-		tagLabels: [ 'Long read' ],
+			"Forty sensors hung on light poles through a full summer found Northgate's brick blocks holding up to 7 degrees more evening heat than Ashgrove's shaded streets.",
+		slug: 'heat-island-study',
+		image: 'heat',
+		alt: 'White paint marks a parking space on an empty asphalt lot.',
+		category: 'Environment',
+		author: ELLIS,
+		hoursAgo: 639,
+	},
+	{
+		title: 'Riverbend State enrollment rises for a second straight year',
+		excerpt:
+			'The university counts about 14,500 students this fall, up about 2%, with nursing and engineering growing fastest and off-campus housing tightening.',
+		slug: 'rsu-enrollment-rises',
+		image: 'rsu',
+		alt: 'A modern university building curves behind a wide campus lawn.',
+		category: 'Education',
+		author: PRIYA,
+		hoursAgo: 764,
 	},
 ];
