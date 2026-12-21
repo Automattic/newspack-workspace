@@ -35,7 +35,7 @@ export const UpdatedDateControl = ( { attributes, setAttributes }: UpdatedDateCo
 		return null;
 	}
 	return (
-		<InspectorControls>
+		<InspectorControls group="settings">
 			<PanelBody>
 				<ToggleGroupControl
 					__next40pxDefaultSize

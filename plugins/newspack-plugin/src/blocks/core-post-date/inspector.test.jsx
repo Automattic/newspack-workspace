@@ -9,7 +9,11 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { UpdatedDateControl } from './inspector';
 
 jest.mock( '@wordpress/block-editor', () => ( {
-	InspectorControls: ( { children } ) => <div data-testid="inspector">{ children }</div>,
+	InspectorControls: ( { children, group } ) => (
+		<div data-testid="inspector" data-group={ group }>
+			{ children }
+		</div>
+	),
 } ) );
 
 describe( 'UpdatedDateControl', () => {
@@ -21,6 +25,7 @@ describe( 'UpdatedDateControl', () => {
 		expect( screen.getByRole( 'radio', { name: 'Same line' } ) ).toBeInTheDocument();
 		expect( screen.getByRole( 'radio', { name: 'Next line' } ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Shows only if the post was edited after it was published.' ) ).toBeInTheDocument();
+		expect( screen.getByTestId( 'inspector' ) ).toHaveAttribute( 'data-group', 'settings' );
 	} );
 
 	it( 'shows the saved setting', () => {
