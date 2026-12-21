@@ -18,10 +18,15 @@ export const hasSponsorBylineData = ( post?: LoopPostSponsorByline ): boolean =>
 export const getSponsorByline = ( post?: LoopPostSponsorByline ): SponsorBylineData | null =>
 	post?.newspack_sponsor_byline?.sponsors?.length ? post.newspack_sponsor_byline : null;
 
-export const replacesAuthors = ( post?: LoopPostSponsorByline ): boolean => {
-	const sponsorByline = getSponsorByline( post );
-	return Boolean( sponsorByline ) && ! sponsorByline?.show_authors;
-};
+const hasBlock = ( blocks: BlockNode[], name: string ): boolean =>
+	blocks.some( block => block.name === name || hasBlock( block.innerBlocks ?? [], name ) );
 
-export const hasSponsorBylineBlock = ( blocks: BlockNode[] ): boolean =>
-	blocks.some( block => block.name === SPONSOR_BYLINE_BLOCK || hasSponsorBylineBlock( block.innerBlocks ?? [] ) );
+/**
+ * Whether an item holds both a Sponsor Byline and a Byline, which shows the
+ * sponsors itself, so the Sponsor Byline would repeat them.
+ *
+ * @param blocks The item's blocks.
+ * @return True when the item's Sponsor Byline is left out.
+ */
+export const isSponsorBylineSuperseded = ( blocks: BlockNode[] ): boolean =>
+	hasBlock( blocks, SPONSOR_BYLINE_BLOCK ) && hasBlock( blocks, 'newspack/byline' );

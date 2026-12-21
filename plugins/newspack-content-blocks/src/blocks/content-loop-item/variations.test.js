@@ -99,13 +99,13 @@ describe( 'Content Loop v2 item variations', () => {
 		} );
 	} );
 
-	it( 'puts a Sponsor Byline right before every Byline', () => {
+	it( 'leaves the sponsors to the Byline: no layout adds a Sponsor Byline', () => {
 		let bylines = 0;
 		const check = template =>
-			template.forEach( ( [ name, , inner ], index ) => {
+			template.forEach( ( [ name, , inner ] ) => {
+				expect( name ).not.toBe( 'newspack-blocks/content-loop-sponsor-byline' );
 				if ( name === 'newspack/byline' ) {
 					bylines++;
-					expect( template[ index - 1 ] ).toEqual( [ 'newspack-blocks/content-loop-sponsor-byline' ] );
 				}
 				if ( inner ) {
 					check( inner );

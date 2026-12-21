@@ -1,7 +1,7 @@
 /**
  * Internal dependencies
  */
-import { getSponsorByline, hasSponsorBylineBlock, hasSponsorBylineData, replacesAuthors } from './sponsor-byline';
+import { getSponsorByline, hasSponsorBylineData, isSponsorBylineSuperseded } from './sponsor-byline';
 
 const sponsor = { name: 'Riverbend Bank', url: 'https://example.test/riverbend', byline: 'Sponsored by', logo: null };
 
@@ -18,16 +18,16 @@ describe( 'Content Loop v2 sponsor byline data', () => {
 		expect( getSponsorByline( { newspack_sponsor_byline: null } ) ).toBeNull();
 	} );
 
-	it( 'replaces the author only when the sponsor does not show authors', () => {
-		expect( replacesAuthors( { newspack_sponsor_byline: { show_authors: false, sponsors: [ sponsor ] } } ) ).toBe( true );
-		expect( replacesAuthors( { newspack_sponsor_byline: { show_authors: true, sponsors: [ sponsor ] } } ) ).toBe( false );
-		expect( replacesAuthors( { newspack_sponsor_byline: null } ) ).toBe( false );
-		expect( replacesAuthors( undefined ) ).toBe( false );
-	} );
-
-	it( 'finds a Sponsor Byline at any depth of an item', () => {
-		const nested = [ { name: 'core/group', innerBlocks: [ { name: 'newspack-blocks/content-loop-sponsor-byline', innerBlocks: [] } ] } ];
-		expect( hasSponsorBylineBlock( nested ) ).toBe( true );
-		expect( hasSponsorBylineBlock( [ { name: 'core/group', innerBlocks: [ { name: 'newspack/byline', innerBlocks: [] } ] } ] ) ).toBe( false );
+	it( 'leaves a Sponsor Byline out only of an item that also has a Byline, at any depth', () => {
+		const sponsorByline = { name: 'newspack-blocks/content-loop-sponsor-byline', innerBlocks: [] };
+		const byline = { name: 'newspack/byline', innerBlocks: [] };
+		expect(
+			isSponsorBylineSuperseded( [
+				{ name: 'core/group', innerBlocks: [ sponsorByline ] },
+				{ name: 'core/group', innerBlocks: [ byline ] },
+			] )
+		).toBe( true );
+		expect( isSponsorBylineSuperseded( [ { name: 'core/group', innerBlocks: [ sponsorByline ] } ] ) ).toBe( false );
+		expect( isSponsorBylineSuperseded( [ byline ] ) ).toBe( false );
 	} );
 } );

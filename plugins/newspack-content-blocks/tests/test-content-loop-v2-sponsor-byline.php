@@ -10,7 +10,7 @@ use Newspack_Content_Blocks\Content_Loop_Labels;
 use Newspack_Content_Blocks\Content_Loop_Sponsor_Byline;
 
 /**
- * The Sponsor Byline block, and the Byline and Avatar blocks it stands in for.
+ * The Sponsor Byline block, kept for saved content now the Byline shows sponsors.
  */
 class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
@@ -138,6 +138,17 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 	}
 
 	/**
+	 * Whether the post's sponsors replace its authors.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool
+	 */
+	private static function replaces_authors( $post_id ) {
+		$sponsor_byline = Content_Loop_Sponsor_Byline::get_editor_data( $post_id );
+		return null !== $sponsor_byline && ! $sponsor_byline['show_authors'];
+	}
+
+	/**
 	 * A loop of every published post, whose item holds the given blocks.
 	 *
 	 * @param string $item_blocks Item template markup.
@@ -204,7 +215,7 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 			'<span class="byline sponsor-byline">Sponsored by <span class="author"><a target="_blank" rel="sponsored nofollow" href="https://example.test/riverbend">Riverbend Bank</a></span></span>',
 			$output
 		);
-		$this->assertTrue( Content_Loop_Sponsor_Byline::replaces_authors( $post_id ) );
+		$this->assertTrue( self::replaces_authors( $post_id ) );
 	}
 
 	/**
@@ -222,7 +233,7 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 
 		$this->assertMatchesRegularExpression( '/class="[^"]*\bentry-sponsors plus-author\b/', $output );
 		$this->assertStringContainsString( 'Sponsored by <span class="author">', $output );
-		$this->assertFalse( Content_Loop_Sponsor_Byline::replaces_authors( $post_id ) );
+		$this->assertFalse( self::replaces_authors( $post_id ) );
 	}
 
 	/**
@@ -268,7 +279,7 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 		$post_id = self::factory()->post->create();
 
 		$this->assertSame( '', self::render_sponsor_byline( $post_id ) );
-		$this->assertFalse( Content_Loop_Sponsor_Byline::replaces_authors( $post_id ) );
+		$this->assertFalse( self::replaces_authors( $post_id ) );
 	}
 
 	/**
@@ -311,13 +322,13 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 		$shows_author = self::factory()->post->create( [ 'meta_input' => [ 'newspack_sponsor_native_byline_display' => 'author' ] ] );
 
 		$this->assertStringContainsString( 'plus-author', self::render_sponsor_byline( $shows_author ) );
-		$this->assertFalse( Content_Loop_Sponsor_Byline::replaces_authors( $shows_author ) );
+		$this->assertFalse( self::replaces_authors( $shows_author ) );
 
 		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = [ self::sponsor( [ 'sponsor_byline_display' => 'author' ] ) ];
 		$hides_author = self::factory()->post->create( [ 'meta_input' => [ 'newspack_sponsor_native_byline_display' => 'sponsor' ] ] );
 
 		$this->assertStringNotContainsString( 'plus-author', self::render_sponsor_byline( $hides_author ) );
-		$this->assertTrue( Content_Loop_Sponsor_Byline::replaces_authors( $hides_author ) );
+		$this->assertTrue( self::replaces_authors( $hides_author ) );
 	}
 
 	/**
@@ -332,7 +343,7 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 		$post_id = self::factory()->post->create();
 
 		$this->assertSame( '', self::render_sponsor_byline( $post_id ) );
-		$this->assertFalse( Content_Loop_Sponsor_Byline::replaces_authors( $post_id ) );
+		$this->assertFalse( self::replaces_authors( $post_id ) );
 	}
 
 	/**
@@ -346,18 +357,19 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 		$post_id = self::factory()->post->create();
 
 		$this->assertSame( '', self::render_sponsor_byline( $post_id ) );
-		$this->assertFalse( Content_Loop_Sponsor_Byline::replaces_authors( $post_id ) );
+		$this->assertFalse( self::replaces_authors( $post_id ) );
 		$this->assertNull( Content_Loop_Sponsor_Byline::get_editor_data( $post_id ) );
 	}
 
 	/**
-	 * In an item with a Sponsor Byline, a sponsor that replaces the author
-	 * hides that post's Byline and Avatar, and only that post's.
+	 * In an item with a Byline, a saved Sponsor Byline is skipped, since the
+	 * Byline shows the sponsors, and the Byline and Avatar render for every
+	 * post, sponsored or not.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_item_hides_author_where_sponsor_replaces_it() {
+	public function test_item_with_byline_skips_saved_sponsor_byline() {
 		self::enable_v2();
 		self::register_people_blocks();
 		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = [ self::sponsor() ];
@@ -374,81 +386,35 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 				'post_date'  => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ),
 			]
 		);
+		\Newspack_Sponsors\Sponsors_Stub::$sponsors_for_post_calls = 0;
 
-		$output   = do_blocks( self::loop( self::ITEM_WITH_SPONSOR_BYLINE ) );
-		$articles = preg_split( '/<article /', $output );
+		$output = do_blocks( self::loop( self::ITEM_WITH_SPONSOR_BYLINE ) );
 
-		$this->assertCount( 3, $articles );
-		$this->assertStringContainsString( 'Sponsored by', $articles[1] );
-		$this->assertStringNotContainsString( 'test-author-byline', $articles[1] );
-		$this->assertStringNotContainsString( 'test-author-avatar', $articles[1] );
-		$this->assertStringNotContainsString( 'Sponsored by', $articles[2] );
-		$this->assertStringContainsString( 'By Unsponsored', $articles[2] );
-		$this->assertStringContainsString( 'test-author-avatar', $articles[2] );
+		$this->assertSame( 2, substr_count( $output, '<article ' ) );
+		$this->assertStringNotContainsString( 'Sponsored by', $output );
+		$this->assertSame( [ 'Sponsored', 'Sponsored', 'Unsponsored', 'Unsponsored' ], self::$people_rendered_for );
+		$this->assertSame( 0, \Newspack_Sponsors\Sponsors_Stub::$sponsors_for_post_calls, 'The skipped block looks nothing up.' );
 	}
 
 	/**
-	 * A Byline or Avatar the sponsor replaces is skipped, not rendered and
-	 * thrown away, so its author lookups never run.
+	 * In an item without a Byline, a saved Sponsor Byline still renders, and
+	 * looks its post's sponsors up once.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_hidden_author_blocks_never_render() {
-		self::enable_v2();
-		self::register_people_blocks();
-		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = [ self::sponsor() ];
-		self::factory()->post->create(
-			[
-				'post_title' => 'Unsponsored',
-				'post_date'  => gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ),
-				'meta_input' => [ 'newspack_sponsor_sponsorship_scope' => 'underwritten' ],
-			]
-		);
-		self::factory()->post->create( [ 'post_title' => 'Sponsored' ] );
-
-		do_blocks( self::loop( self::ITEM_WITH_SPONSOR_BYLINE ) );
-
-		$this->assertSame( [ 'Unsponsored', 'Unsponsored' ], self::$people_rendered_for );
-	}
-
-	/**
-	 * An item looks its post's sponsors up once, though both the item and its
-	 * Sponsor Byline need them.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
-	 */
-	public function test_item_looks_sponsors_up_once_per_post() {
+	public function test_item_without_byline_renders_saved_sponsor_byline() {
 		self::enable_v2();
 		self::register_people_blocks();
 		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = [ self::sponsor() ];
 		self::factory()->post->create( [ 'post_title' => 'Sponsored' ] );
 		\Newspack_Sponsors\Sponsors_Stub::$sponsors_for_post_calls = 0;
 
-		$output = do_blocks( self::loop( self::ITEM_WITH_SPONSOR_BYLINE ) );
+		$output = do_blocks( self::loop( '<!-- wp:post-title /--><!-- wp:newspack/avatar /--><!-- wp:newspack-blocks/content-loop-sponsor-byline /-->' ) );
 
 		$this->assertStringContainsString( 'Sponsored by', $output );
-		$this->assertSame( 1, \Newspack_Sponsors\Sponsors_Stub::$sponsors_for_post_calls );
-	}
-
-	/**
-	 * When the sponsor shows authors too, both bylines stay, as in v1.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
-	 */
-	public function test_item_keeps_author_when_sponsor_shows_authors() {
-		self::enable_v2();
-		self::register_people_blocks();
-		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = [ self::sponsor( [ 'sponsor_byline_display' => 'author' ] ) ];
-		self::factory()->post->create( [ 'post_title' => 'Sponsored' ] );
-
-		$output = do_blocks( self::loop( self::ITEM_WITH_SPONSOR_BYLINE ) );
-
-		$this->assertStringContainsString( 'Sponsored by', $output );
-		$this->assertStringContainsString( 'By Sponsored', $output );
 		$this->assertStringContainsString( 'test-author-avatar', $output );
+		$this->assertSame( 1, \Newspack_Sponsors\Sponsors_Stub::$sponsors_for_post_calls );
 	}
 
 	/**
@@ -470,22 +436,20 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 	}
 
 	/**
-	 * The hiding ends with the item: a Byline after the loop still renders.
+	 * The skipping ends with the item: a Sponsor Byline after the loop still renders.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_hiding_ends_with_the_item() {
+	public function test_skipping_ends_with_the_item() {
 		self::enable_v2();
 		self::register_people_blocks();
 		\Newspack_Sponsors\Sponsors_Stub::$stub_sponsors = [ self::sponsor() ];
 		$post_id = self::factory()->post->create( [ 'post_title' => 'Sponsored' ] );
 
 		do_blocks( self::loop( self::ITEM_WITH_SPONSOR_BYLINE ) );
-		$GLOBALS['post'] = get_post( $post_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-		setup_postdata( $GLOBALS['post'] );
 
-		$this->assertStringContainsString( 'By Sponsored', do_blocks( '<!-- wp:newspack/byline /-->' ) );
+		$this->assertStringContainsString( 'Riverbend Bank', self::render_sponsor_byline( $post_id ) );
 	}
 
 	/**
@@ -630,13 +594,13 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 	}
 
 	/**
-	 * Every Byline in a pattern has a Sponsor Byline right before it, and no
+	 * No layout carries a Sponsor Byline: its Byline shows the sponsors. No
 	 * Byline or Avatar carries a sponsor setting of its own.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_patterns_carry_the_block() {
+	public function test_patterns_leave_sponsors_to_the_byline() {
 		self::enable_v2();
 		self::register_people_blocks();
 		Content_Loop::register_patterns();
@@ -650,21 +614,34 @@ class ContentLoopV2SponsorBylineTest extends WP_UnitTestCase_Blocks { // phpcs:i
 		foreach ( $patterns as $pattern ) {
 			$stack = parse_blocks( $pattern['content'] );
 			while ( $stack ) {
-				$block    = array_shift( $stack );
-				$children = array_values( array_filter( $block['innerBlocks'], fn( $child ) => null !== $child['blockName'] ) );
-				foreach ( $children as $index => $child ) {
-					if ( in_array( $child['blockName'], [ 'newspack/byline', 'newspack/avatar' ], true ) ) {
-						$this->assertArrayNotHasKey( 'showSponsors', $child['attrs'], $pattern['name'] );
-						$this->assertArrayNotHasKey( 'hideOnSponsoredPosts', $child['attrs'], $pattern['name'] );
-					}
-					if ( 'newspack/byline' === $child['blockName'] ) {
-						++$bylines;
-						$this->assertSame( Content_Loop_Labels::SPONSOR_BYLINE_BLOCK, $children[ $index - 1 ]['blockName'] ?? null, $pattern['name'] );
-					}
+				$block = array_shift( $stack );
+				$this->assertNotSame( Content_Loop_Labels::SPONSOR_BYLINE_BLOCK, $block['blockName'], $pattern['name'] );
+				if ( in_array( $block['blockName'], [ 'newspack/byline', 'newspack/avatar' ], true ) ) {
+					$this->assertArrayNotHasKey( 'showSponsors', $block['attrs'], $pattern['name'] );
+					$this->assertArrayNotHasKey( 'hideOnSponsoredPosts', $block['attrs'], $pattern['name'] );
+				}
+				if ( 'newspack/byline' === $block['blockName'] ) {
+					++$bylines;
 				}
 				$stack = array_merge( $stack, $block['innerBlocks'] );
 			}
 		}
 		$this->assertGreaterThan( 0, $bylines );
+	}
+
+	/**
+	 * The block stays registered for saved content but is out of the inserter,
+	 * even where v2 is available and the other label blocks are offered.
+	 */
+	public function test_hidden_from_inserter() {
+		self::enable_v2();
+		$registry = WP_Block_Type_Registry::get_instance();
+		foreach ( Content_Loop_Labels::BLOCKS as $name ) {
+			unregister_block_type( $name );
+		}
+		Content_Loop_Labels::register_blocks();
+
+		$this->assertFalse( $registry->get_registered( Content_Loop_Labels::SPONSOR_BYLINE_BLOCK )->supports['inserter'] ?? true );
+		$this->assertNotFalse( $registry->get_registered( Content_Loop_Labels::SPONSOR_BLOCK )->supports['inserter'] ?? true );
 	}
 }

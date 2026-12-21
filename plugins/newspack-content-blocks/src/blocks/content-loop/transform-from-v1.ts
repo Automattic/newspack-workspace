@@ -167,8 +167,7 @@ const getTextBlocks = ( attributes: V1Attributes, overImage: boolean ): ItemTemp
 
 	const showAuthor = attributes.showAuthor ?? true;
 	const byline: ItemTemplate = [
-		[ 'newspack-blocks/content-loop-sponsor-byline', inherits ? { style: INHERIT_TEXT_COLOR } : {} ],
-		...( showAuthor ? [ [ 'newspack/byline', inherits ? { style: INHERIT_TEXT_COLOR } : {} ] as ItemTemplateEntry ] : [] ),
+		[ showAuthor ? 'newspack/byline' : 'newspack-blocks/content-loop-sponsor-byline', inherits ? { style: INHERIT_TEXT_COLOR } : {} ],
 	];
 	if ( attributes.showDate ?? true ) {
 		byline.push( postDate( inherits ? { style: INHERIT_TEXT_COLOR } : {} ) );

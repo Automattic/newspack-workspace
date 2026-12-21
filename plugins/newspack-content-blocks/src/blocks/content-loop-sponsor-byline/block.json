@@ -4,7 +4,7 @@
 	"name": "newspack-blocks/content-loop-sponsor-byline",
 	"title": "Sponsor Byline",
 	"category": "newspack",
-	"description": "Tells readers who paid for a sponsored post, with the sponsor's logo. When the sponsor replaces the author, the post's Byline and Avatar are hidden.",
+	"description": "Tells readers who paid for a sponsored post, with the sponsor's logo. The Byline block now shows sponsors itself.",
 	"textdomain": "newspack-content-blocks",
 	"ancestor": [
 		"newspack-blocks/content-loop-item"
@@ -15,6 +15,7 @@
 	],
 	"supports": {
 		"html": false,
+		"inserter": false,
 		"reusable": false,
 		"color": {
 			"text": true,

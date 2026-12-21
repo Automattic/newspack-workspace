@@ -10,9 +10,10 @@ namespace Newspack_Content_Blocks;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Renders a post's native sponsors with v1's sponsor byline markup, and tells
- * the item when they replace the post's authors. Safe without
- * newspack-sponsors: every post then has no sponsors.
+ * Renders a post's native sponsors with v1's sponsor byline markup. Newspack's
+ * Byline block shows sponsors itself, so the block stays only for saved items
+ * and items without a Byline. Safe without newspack-sponsors: every post then
+ * has no sponsors.
  */
 final class Content_Loop_Sponsor_Byline {
 	/**
@@ -24,11 +25,6 @@ final class Content_Loop_Sponsor_Byline {
 	];
 
 	/**
-	 * Blocks the sponsor stands in for when it replaces the author.
-	 */
-	const AUTHOR_BLOCKS = [ 'newspack/byline', 'newspack/avatar' ];
-
-	/**
 	 * Sponsors looked up this request, by post ID.
 	 *
 	 * @var array<int, array[]>
@@ -37,8 +33,8 @@ final class Content_Loop_Sponsor_Byline {
 
 	/**
 	 * The post's native sponsors, honoring the post's own sponsorship scope.
-	 * Looked up once per post per request: an item and its Sponsor Byline both
-	 * need them.
+	 * Looked up once per post per request: the block and the editor's posts
+	 * both need them.
 	 *
 	 * @param int $post_id Post ID.
 	 * @return array[]
@@ -93,17 +89,6 @@ final class Content_Loop_Sponsor_Byline {
 			}
 		}
 		return false;
-	}
-
-	/**
-	 * Whether the post's sponsors replace its authors.
-	 *
-	 * @param int $post_id Post ID.
-	 * @return bool
-	 */
-	public static function replaces_authors( int $post_id ): bool {
-		$sponsors = self::get_sponsors( $post_id );
-		return ! empty( $sponsors ) && ! self::shows_authors( $sponsors, $post_id );
 	}
 
 	/**
@@ -185,14 +170,26 @@ final class Content_Loop_Sponsor_Byline {
 	}
 
 	/**
-	 * Whether a parsed block tree holds a Sponsor Byline block.
+	 * Whether an item's blocks hold both a Sponsor Byline and a Byline, which
+	 * shows the sponsors itself, so the Sponsor Byline would repeat them.
 	 *
 	 * @param array[] $blocks Parsed blocks.
 	 * @return bool
 	 */
-	public static function is_in( array $blocks ): bool {
+	public static function is_superseded_in( array $blocks ): bool {
+		return self::holds( $blocks, Content_Loop_Labels::SPONSOR_BYLINE_BLOCK ) && self::holds( $blocks, 'newspack/byline' );
+	}
+
+	/**
+	 * Whether a parsed block tree holds a block.
+	 *
+	 * @param array[] $blocks Parsed blocks.
+	 * @param string  $name   Block name.
+	 * @return bool
+	 */
+	private static function holds( array $blocks, string $name ): bool {
 		foreach ( $blocks as $block ) {
-			if ( Content_Loop_Labels::SPONSOR_BYLINE_BLOCK === ( $block['blockName'] ?? '' ) || self::is_in( $block['innerBlocks'] ?? [] ) ) {
+			if ( $name === ( $block['blockName'] ?? '' ) || self::holds( $block['innerBlocks'] ?? [], $name ) ) {
 				return true;
 			}
 		}
