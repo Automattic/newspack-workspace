@@ -1,3 +1,17 @@
+## @automattic/newspack-blocks [4.38.1](https://github.com/Automattic/newspack-workspace/compare/newspack-blocks@4.38.0...newspack-blocks@4.38.1) (2026-12-16)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.2
+
+# @automattic/newspack-blocks [4.38.0](https://github.com/Automattic/newspack-workspace/compare/newspack-blocks@4.37.1...newspack-blocks@4.38.0) (2026-12-15)
+
+
+### Features
+
+* prepare the platform to retire newspack-blocks ([#1866](https://github.com/Automattic/newspack-workspace/issues/1866)) ([25f9272](https://github.com/Automattic/newspack-workspace/commit/25f9272d35ad9fd637189d423b1d4bb6f75673f9))
+
 ## @automattic/newspack-blocks [4.37.1](https://github.com/Automattic/newspack-workspace/compare/newspack-blocks@4.37.0...newspack-blocks@4.37.1) (2026-12-07)
 
 
