@@ -734,6 +734,12 @@ class WC_Order_Item_Product implements ArrayAccess {
 	public function get_meta( $key, $single = true ) {
 		return $this->meta[ $key ] ?? '';
 	}
+	public function add_meta_data( $key, $value, $unique = false ) {
+		$this->meta[ $key ] = $value;
+	}
+	public function delete_meta_data( $key ) {
+		unset( $this->meta[ $key ] );
+	}
 }
 
 class WC_Product {
@@ -774,6 +780,9 @@ class WC_Product {
 	}
 	public function get_status() {
 		return $this->data['status'] ?? 'publish';
+	}
+	public function is_purchasable() {
+		return $this->data['purchasable'] ?? true;
 	}
 	public function get_type() {
 		return $this->data['type'] ?? 'simple';
@@ -948,6 +957,9 @@ class WC_Product {
 	public function set_catalog_visibility( $value ) {
 		$this->data['catalog_visibility'] = $value;
 	}
+	public function get_catalog_visibility( $context = 'view' ) {
+		return $this->data['catalog_visibility'] ?? 'visible';
+	}
 	public function set_sold_individually( $value ) {
 		$this->data['sold_individually'] = $value;
 	}
@@ -971,8 +983,12 @@ if ( ! function_exists( 'wc_format_decimal' ) ) {
 
 class WC_Cart {
 	public $cart_contents = [];
+	public $needs_shipping_address = false;
 	public function __construct( $cart_contents = [] ) {
 		$this->cart_contents = $cart_contents;
+	}
+	public function needs_shipping_address() {
+		return $this->needs_shipping_address;
 	}
 	public function get_cart() {
 		return $this->cart_contents;
@@ -1189,11 +1205,27 @@ class WC_Order {
 	 * @throws BadMethodCallException For any other undefined method.
 	 */
 	public function __call( $name, $arguments ) {
-		if ( 0 === strpos( $name, 'set_billing_' ) ) {
+		if ( 0 === strpos( $name, 'set_billing_' ) || 0 === strpos( $name, 'set_shipping_' ) ) {
 			$this->data[ substr( $name, 4 ) ] = $arguments[0] ?? '';
 			return;
 		}
+		if ( 0 === strpos( $name, 'get_shipping_' ) ) {
+			return $this->data[ substr( $name, 4 ) ] ?? '';
+		}
 		throw new BadMethodCallException( sprintf( 'Call to undefined method %s::%s()', __CLASS__, $name ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+	}
+	/**
+	 * An address, from the flat data keys the setters write.
+	 *
+	 * @param string $type 'billing' or 'shipping'.
+	 * @return array
+	 */
+	public function get_address( $type = 'billing' ) {
+		$address = [];
+		foreach ( [ 'first_name', 'last_name', 'company', 'address_1', 'address_2', 'city', 'state', 'postcode', 'country', 'phone' ] as $field ) {
+			$address[ $field ] = (string) ( $this->data[ $type . '_' . $field ] ?? '' );
+		}
+		return $address;
 	}
 	public function get_user() {
 		return $this->get_customer_id() ? get_user_by( 'id', $this->get_customer_id() ) : false;
@@ -1406,8 +1438,45 @@ class WC_Order {
 	public function get_billing_country() {
 		return $this->data['billing_country'] ?? '';
 	}
-	public function get_formatted_order_total() {
-		return '$' . number_format( (float) $this->get_total(), 2 );
+	/**
+	 * Like the real method, strike the total through and follow it with what's left
+	 * once anything was refunded, unless asked not to, and state the tax a total
+	 * includes when tax is displayed inclusively.
+	 *
+	 * @param string $tax_display      `incl` to state the tax included.
+	 * @param bool   $display_refunded Whether to show refunds.
+	 */
+	public function get_formatted_order_total( $tax_display = '', $display_refunded = true ) {
+		$total = '$' . number_format( (float) $this->get_total(), 2 );
+		$tax   = 'incl' === $tax_display && $this->get_total_tax() > 0 ? ' <small class="includes_tax">(includes $' . number_format( $this->get_total_tax(), 2 ) . ' Tax)</small>' : '';
+		if ( $display_refunded && $this->get_total_refunded() > 0 ) {
+			return '<del>' . $total . '</del> <ins>$' . number_format( (float) $this->get_total() - $this->get_total_refunded(), 2 ) . $tax . '</ins>';
+		}
+		return $total . $tax;
+	}
+	public function get_total_tax() {
+		return (float) ( $this->data['total_tax'] ?? 0 );
+	}
+	/**
+	 * The order's refunds, newest first, from the mock DB.
+	 */
+	public function get_refunds() {
+		global $orders_database;
+		$refunds = array_values(
+			array_filter(
+				(array) $orders_database,
+				function ( $order ) {
+					return $order instanceof WC_Order_Refund && $order->get_parent_id() === (int) $this->get_id();
+				}
+			)
+		);
+		usort(
+			$refunds,
+			function ( $a, $b ) {
+				return $b->get_date_created()->getTimestamp() <=> $a->get_date_created()->getTimestamp();
+			}
+		);
+		return $refunds;
 	}
 	public function get_view_order_url() {
 		return apply_filters( 'woocommerce_get_view_order_url', $this->data['view_order_url'] ?? 'https://example.test/my-account/view-order/' . $this->get_id(), $this );
@@ -1417,6 +1486,29 @@ class WC_Order {
 	}
 	public function set_transaction_id( $transaction_id ) {
 		$this->data['transaction_id'] = (string) $transaction_id;
+	}
+	/**
+	 * Stand-in for WC_Order::update_status(): records the note and fires the status hook.
+	 *
+	 * @param string $status New status.
+	 * @param string $note   Note.
+	 */
+	public function update_status( $status, $note = '' ) {
+		$this->data['status'] = $status;
+		if ( $note ) {
+			$this->add_order_note( $note );
+		}
+		do_action( 'woocommerce_order_status_' . $status, $this->get_id(), $this );
+		return true;
+	}
+	public function get_created_via() {
+		return $this->data['created_via'] ?? 'checkout';
+	}
+	public function get_item_count() {
+		return count( $this->get_items() );
+	}
+	public function get_date_modified() {
+		return empty( $this->data['date_modified'] ) ? null : new WC_DateTime( $this->data['date_modified'] );
 	}
 }
 
@@ -1457,6 +1549,9 @@ class WC_Order_Refund {
 	}
 	public function get_date_paid() {
 		return $this->get_date_created();
+	}
+	public function get_amount() {
+		return (string) ( $this->data['amount'] ?? 0 );
 	}
 	public function get_meta( $field_name ) {
 		return '';
@@ -1661,19 +1756,40 @@ class WC_Subscription {
 	/**
 	 * Stageable stand-in for WC_Subscription::can_be_updated_to(): pass a
 	 * `can_update_to` array of allowed target statuses to restrict transitions;
-	 * without it every transition is allowed (real gating lives in WCS).
+	 * without it every transition is allowed, except that, as in WCS, a
+	 * subscription holding a product that is no longer published can't become
+	 * active. The result runs through WCS's per-status filter.
 	 *
 	 * @param string $status Target status.
 	 */
 	public function can_be_updated_to( $status ) {
 		if ( isset( $this->data['can_update_to'] ) ) {
-			return in_array( $status, (array) $this->data['can_update_to'], true );
+			$can = in_array( $status, (array) $this->data['can_update_to'], true );
+		} else {
+			$can = 'active' !== $status || ! $this->contains_unavailable_product();
 		}
-		return true;
+		return apply_filters( 'woocommerce_can_subscription_be_updated_to_' . $status, $can, $this );
+	}
+	/**
+	 * Mirror of WC_Subscription::contains_unavailable_product(), for products the
+	 * mock store holds: true when one of them, or a variation's parent, isn't published.
+	 */
+	public function contains_unavailable_product() {
+		foreach ( $this->get_items() as $item ) {
+			$product = is_object( $item ) && method_exists( $item, 'get_product_id' ) ? wc_get_product( $item->get_product_id() ) : null;
+			if ( $product && $product->get_parent_id() ) {
+				$product = wc_get_product( $product->get_parent_id() );
+			}
+			if ( $product && 'publish' !== $product->get_status() ) {
+				return true;
+			}
+		}
+		return false;
 	}
 	/**
 	 * Recording stand-in for WC_Subscription::update_status(): applies the
-	 * status and records the transition with its note on `status_updates`.
+	 * status, records the transition with its note on `status_updates`, and
+	 * fires `woocommerce_subscription_status_{$status}` as the real method does.
 	 * Faithful to the real method's refusal: when `can_update_to` is staged and
 	 * disallows the target, it throws instead of applying.
 	 *
@@ -1691,6 +1807,7 @@ class WC_Subscription {
 			'status' => $status,
 			'note'   => $note,
 		];
+		do_action( 'woocommerce_subscription_status_' . $status, $this );
 	}
 	public function add_order_note( $note ) {
 		$this->data['order_notes'][] = $note;
@@ -1838,6 +1955,7 @@ class WC_Subscription {
 	public function update_dates( $dates ) {
 		foreach ( $dates as $type => $date ) {
 			$this->data['dates'][ $type ] = $date;
+			$this->data['times'][ $type ] = $date ? strtotime( $date . ' UTC' ) : 0;
 		}
 	}
 	public function delete_date( $type ) {
@@ -1870,6 +1988,19 @@ class WC_Subscription {
 	 */
 	public function remove_item( $item_id ) {
 		unset( $this->data['items'][ $item_id ] );
+	}
+	/**
+	 * An address, from the flat data keys the setters write.
+	 *
+	 * @param string $type 'billing' or 'shipping'.
+	 * @return array
+	 */
+	public function get_address( $type = 'billing' ) {
+		$address = [];
+		foreach ( [ 'first_name', 'last_name', 'company', 'address_1', 'address_2', 'city', 'state', 'postcode', 'country', 'phone' ] as $field ) {
+			$address[ $field ] = (string) ( $this->data[ $type . '_' . $field ] ?? '' );
+		}
+		return $address;
 	}
 	/**
 	 * Address setter. The mock stores address fields flat, matching how the
@@ -1934,6 +2065,9 @@ class WC_Subscription {
 	public function get_requires_manual_renewal() {
 		return ! empty( $this->data['requires_manual_renewal'] );
 	}
+	public function set_requires_manual_renewal( $value ) {
+		$this->data['requires_manual_renewal'] = (bool) $value;
+	}
 	public function get_cancelled_email_sent() {
 		return $this->data['cancelled_email_sent'] ?? '';
 	}
@@ -1944,10 +2078,10 @@ class WC_Subscription {
 		// Address getters: get_billing_first_name(), get_shipping_city(), etc.
 		// resolve to flat data keys ('billing_first_name'), matching how the
 		// fixtures stage address data.
-		if ( 0 === strpos( $name, 'get_billing_' ) || 0 === strpos( $name, 'get_shipping_' ) ) {
+		if ( 0 === strpos( $name, 'get_billing_' ) || 0 === strpos( $name, 'get_shipping_' ) || in_array( $name, [ 'get_customer_ip_address', 'get_customer_user_agent' ], true ) ) {
 			return $this->data[ substr( $name, 4 ) ] ?? '';
 		}
-		if ( 0 === strpos( $name, 'set_billing_' ) || 0 === strpos( $name, 'set_shipping_' ) ) {
+		if ( 0 === strpos( $name, 'set_billing_' ) || 0 === strpos( $name, 'set_shipping_' ) || in_array( $name, [ 'set_customer_ip_address', 'set_customer_user_agent' ], true ) ) {
 			$this->data[ substr( $name, 4 ) ] = $arguments[0] ?? '';
 			return;
 		}
@@ -2814,6 +2948,18 @@ function wcs_price_string( $args = [] ) {
 		? sprintf( '%s / %s', $amount, $period )
 		: sprintf( '%s every %d %ss', $amount, $interval, $period );
 }
+if ( ! function_exists( 'wcs_add_time' ) ) {
+	/**
+	 * Mirror of wcs_add_time(): a number of periods added to a timestamp.
+	 *
+	 * @param int    $number_of_periods Number of periods.
+	 * @param string $period            day, week, month or year.
+	 * @param int    $from_timestamp    Timestamp to count from.
+	 */
+	function wcs_add_time( $number_of_periods, $period, $from_timestamp ) {
+		return strtotime( sprintf( '+%d %s', $number_of_periods, $period ), $from_timestamp );
+	}
+}
 function wcs_get_canonical_product_id( $item ) {
 	if ( is_object( $item ) && method_exists( $item, 'get_product_id' ) ) {
 		// Real WCS: the variation ID is the canonical ID when present.
@@ -2863,6 +3009,11 @@ function wc_clean( $var ) {
 }
 function wc_price( $price, $args = [] ) {
 	return '<span class="woocommerce-Price-amount amount"><bdi><span class="woocommerce-Price-currencySymbol">&#36;</span>' . number_format( (float) $price, 2 ) . '</bdi></span>';
+}
+if ( ! function_exists( 'wc_get_price_to_display' ) ) {
+	function wc_get_price_to_display( $product, $args = [] ) {
+		return (float) ( $args['price'] ?? $product->get_price() );
+	}
 }
 function wc_prices_include_tax() {
 	global $wcs_mock_prices_include_tax;
@@ -3059,6 +3210,17 @@ function wc_get_orders( $args ) {
 			}
 		);
 	}
+	foreach ( (array) ( $args['meta_query'] ?? [] ) as $clause ) {
+		// Only `=` clauses on a key and value, compared as strings as SQL does.
+		if ( is_array( $clause ) && isset( $clause['key'] ) && '=' === ( $clause['compare'] ?? '=' ) ) {
+			$orders = array_filter(
+				$orders,
+				function( $order ) use ( $clause ) {
+					return method_exists( $order, 'get_meta' ) && '' !== (string) $order->get_meta( $clause['key'] ) && (string) $order->get_meta( $clause['key'] ) === (string) ( $clause['value'] ?? '' );
+				}
+			);
+		}
+	}
 	foreach ( (array) ( $args['field_query'] ?? [] ) as $clause ) {
 		// HPOS's `field_query`, here only for the order ID compared with '>'.
 		if ( is_array( $clause ) && 'id' === ( $clause['field'] ?? '' ) && '>' === ( $clause['compare'] ?? '' ) ) {
@@ -3091,6 +3253,7 @@ function wc_get_orders( $args ) {
 			return $descending ? -$comparison : $comparison;
 		}
 	);
+	$total = count( $orders );
 	if ( isset( $args['limit'] ) && (int) $args['limit'] > 0 ) {
 		// Real WC pages with `page` as a 1-based offset into the limited set. A test
 		// can set $wc_mocks_orders_ignore_page to model a store (or a filter on the
@@ -3099,12 +3262,20 @@ function wc_get_orders( $args ) {
 		$orders = array_slice( $orders, ( $page - 1 ) * (int) $args['limit'], (int) $args['limit'] );
 	}
 	if ( 'ids' === ( $args['return'] ?? '' ) ) {
-		return array_map(
+		$orders = array_map(
 			function( $order ) {
 				return $order->get_id();
 			},
 			array_values( $orders )
 		);
+	}
+	if ( ! empty( $args['paginate'] ) ) {
+		$limit = isset( $args['limit'] ) && (int) $args['limit'] > 0 ? (int) $args['limit'] : max( 1, $total );
+		return (object) [
+			'orders'        => $orders,
+			'total'         => $total,
+			'max_num_pages' => (int) ceil( $total / $limit ),
+		];
 	}
 	return $orders;
 }
@@ -3174,6 +3345,10 @@ if ( ! class_exists( 'WC_Order_Factory' ) ) {
 }
 function wc_get_order( $order_id ) {
 	global $orders_database, $subscriptions_database;
+	// Real WC takes an order object as well as an ID.
+	if ( is_object( $order_id ) ) {
+		return $order_id;
+	}
 	foreach ( $orders_database as $order ) {
 		if ( $order->get_id() === $order_id ) {
 			return $order;
@@ -3187,6 +3362,9 @@ function wc_get_order( $order_id ) {
 }
 function wc_get_product( $product_id ) {
 	global $products_database;
+	if ( $product_id instanceof WC_Product ) {
+		return $product_id;
+	}
 	return $products_database[ $product_id ] ?? false;
 }
 if ( ! function_exists( 'get_woocommerce_currency' ) ) {
@@ -3274,6 +3452,15 @@ function wc_set_notices( $notices ) {
 	$GLOBALS['newspack_test_wc_notices'] = $notices;
 }
 function wc_print_notices() {}
+/**
+ * Print one notice.
+ *
+ * @param string $message     Notice message.
+ * @param string $notice_type Notice type.
+ */
+function wc_print_notice( $message, $notice_type = 'success' ) {
+	echo '<div class="woocommerce-' . esc_attr( $notice_type ) . '">' . wp_kses_post( $message ) . '</div>';
+}
 function wcs_get_subscription_status_name( $status ) {
 	if ( 'cancelled' === $status ) {
 		return _x( 'Cancelled', 'Subscription status', 'woocommerce-subscriptions' ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch
@@ -3691,6 +3878,7 @@ function wc_get_template( $template_name, $args = [] ) {
 		'myaccount/group.php'                      => $templates_dir . 'group.php',
 		'myaccount/my-donations.php'               => $templates_dir . 'my-donations.php',
 		'myaccount/my-subscriptions.php'           => $templates_dir . 'my-subscriptions.php',
+		'myaccount/related-orders.php'             => $templates_dir . 'related-orders.php',
 	];
 	if ( isset( $map[ $template_name ] ) && file_exists( $map[ $template_name ] ) ) {
 		// phpcs:ignore WordPress.PHP.DontExtract.extract_extract

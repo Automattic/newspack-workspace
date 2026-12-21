@@ -17,12 +17,12 @@ $date_paid    = $order->get_date_paid();
 	<?php
 	if ( $date_paid ) {
 		/* translators: 1: the amount paid. 2: the date it was paid. */
-		echo \wp_kses_post( sprintf( __( '%1$s paid on %2$s', 'newspack-plugin' ), $order->get_formatted_order_total(), \esc_html( \wc_format_datetime( $date_paid ) ) ) );
+		echo \wp_kses_post( sprintf( __( '%1$s paid on %2$s', 'newspack-plugin' ), $order->get_formatted_order_total( '', false ), \esc_html( \wc_format_datetime( $date_paid ) ) ) );
 	} elseif ( $date_created ) {
 		/* translators: 1: the order total. 2: the date the order was placed. */
-		echo \wp_kses_post( sprintf( __( 'Order of %1$s placed on %2$s', 'newspack-plugin' ), $order->get_formatted_order_total(), \esc_html( \wc_format_datetime( $date_created ) ) ) );
+		echo \wp_kses_post( sprintf( __( 'Order of %1$s placed on %2$s', 'newspack-plugin' ), $order->get_formatted_order_total( '', false ), \esc_html( \wc_format_datetime( $date_created ) ) ) );
 	} else {
-		echo \wp_kses_post( $order->get_formatted_order_total() );
+		echo \wp_kses_post( $order->get_formatted_order_total( '', false ) );
 	}
 	?>
 </p>
@@ -35,13 +35,19 @@ $date_paid    = $order->get_date_paid();
 		</tr>
 	</thead>
 	<tbody>
-		<?php foreach ( $order->get_items() as $item ) : ?>
+		<?php
+		foreach ( $order->get_items() as $item ) :
+			$item_lines = My_Account_Invoices::get_item_lines( $order, $item );
+			?>
 			<tr>
 				<td>
-					<?php echo \esc_html( My_Account_Invoices::get_item_name( $order, $item ) ); ?>
+					<?php echo \esc_html( array_shift( $item_lines ) ); ?>
 					<?php if ( (int) $item->get_quantity() > 1 ) : ?>
 						<?php echo \esc_html( ' × ' . $item->get_quantity() ); ?>
 					<?php endif; ?>
+					<?php foreach ( $item_lines as $item_line ) : ?>
+						<span class="newspack-billing-document__item-detail"><?php echo \esc_html( $item_line ); ?></span>
+					<?php endforeach; ?>
 				</td>
 				<td class="newspack-billing-document__amount-cell"><?php echo \wp_kses_post( $order->get_formatted_line_subtotal( $item ) ); ?></td>
 			</tr>

@@ -8,6 +8,7 @@
 namespace Newspack\Reader_Activation\Sync\Contact_Metadata;
 
 use Newspack\Donations;
+use Newspack\Gift_Subscriptions;
 use Newspack\Group_Subscription;
 use Newspack\Subscriptions_Meta;
 use Newspack\WooCommerce_Connection;
@@ -78,6 +79,7 @@ class Subscription extends Contact_Metadata {
 			'Subscription_Coupon_Code'              => 'Subscription Coupon Code',
 			'Last_Subscription_Payment_Amount'      => 'Last Subscription Payment Amount',
 			'Last_Subscription_Payment_Date'        => 'Last Subscription Payment Date',
+			'Gift_End_Date'                         => 'Gift End Date',
 		];
 	}
 
@@ -153,6 +155,11 @@ class Subscription extends Contact_Metadata {
 				'description' => __( 'Date of the most recent payment on the reader\'s current non-donation subscription (YYYY-MM-DD HH:MM:SS).', 'newspack-plugin' ),
 				'status'      => 'updated',
 			],
+			'Gift_End_Date'                         => [
+				'name'        => 'Gift End Date',
+				'description' => __( 'End date of the latest gift subscription the reader received and started (YYYY-MM-DD HH:MM:SS).', 'newspack-plugin' ),
+				'status'      => 'new',
+			],
 		];
 	}
 
@@ -180,21 +187,46 @@ class Subscription extends Contact_Metadata {
 			'Subscription_Coupon_Code'              => $this->get_current_subscription_coupon_code(),
 			'Last_Subscription_Payment_Amount'      => $this->get_last_payment_amount(),
 			'Last_Subscription_Payment_Date'        => $this->get_last_payment_date(),
+			'Gift_End_Date'                         => $this->get_gift_end_date(),
 		];
 	}
 
 	/**
 	 * Whether the given subscription is relevant to this metadata class.
 	 *
-	 * For Subscription, only non-donation subscriptions are relevant.
-	 * Override in Donation class to invert the filter.
+	 * For Subscription, only non-donation subscriptions are relevant. A gift the reader
+	 * gave is the recipient's, not theirs, and a gift counts for its recipient only once
+	 * they start it. Override in Donation class to invert the filter.
 	 *
 	 * @param \WC_Subscription $subscription Subscription object.
 	 *
 	 * @return bool
 	 */
 	protected function is_relevant_subscription( $subscription ) {
+		if ( class_exists( Gift_Subscriptions::class ) && Gift_Subscriptions::is_gift( $subscription ) ) {
+			if ( Gift_Subscriptions::is_unstarted( $subscription ) || Gift_Subscriptions::is_giver( $subscription, (int) $this->user->ID ) ) {
+				return false;
+			}
+		}
 		return ! Donations::is_donation_order( $subscription );
+	}
+
+	/**
+	 * End date of the latest gift the reader received and started.
+	 *
+	 * @return string
+	 */
+	protected function get_gift_end_date() {
+		if ( ! class_exists( Gift_Subscriptions::class ) ) {
+			return '';
+		}
+		$latest = 0;
+		foreach ( Gift_Subscriptions::get_received_gifts( (int) $this->user->ID ) as $gift ) {
+			if ( $gift->get_meta( Gift_Subscriptions::META_OPENED ) ) {
+				$latest = max( $latest, (int) $gift->get_time( 'end' ) );
+			}
+		}
+		return $latest ? gmdate( self::DATE_FORMAT, $latest ) : '';
 	}
 
 	/**

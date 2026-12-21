@@ -88,6 +88,195 @@ function register_seats_rest_field() {
 add_action( 'rest_api_init', __NAMESPACE__ . '\\register_seats_rest_field' );
 
 /**
+ * Whether the Newspack plugin supports gift subscriptions, whether or not this
+ * site can offer them or has them switched on.
+ *
+ * @return bool
+ */
+function has_gift_subscriptions(): bool {
+	return class_exists( '\Newspack\Gift_Subscriptions' )
+		&& method_exists( '\Newspack\Gift_Subscriptions', 'is_available' )
+		&& method_exists( '\Newspack\Gift_Subscriptions', 'is_enabled' )
+		&& method_exists( '\Newspack\Gift_Subscriptions', 'is_giftable_product' );
+}
+
+/**
+ * Whether readers can buy new gift subscriptions right now.
+ *
+ * @return bool
+ */
+function are_gifts_enabled(): bool {
+	return has_gift_subscriptions() && \Newspack\Gift_Subscriptions::is_enabled();
+}
+
+/**
+ * The variations of a variable product a reader can pick at checkout: those with
+ * a price, or a name-your-price amount.
+ *
+ * @param \WC_Product $product Variable product.
+ * @return int[]
+ */
+function get_priced_variation_ids( $product ): array {
+	$ids = [];
+	foreach ( $product->get_children() as $variation_id ) {
+		$variation = \wc_get_product( $variation_id );
+		if ( ! $variation ) {
+			continue;
+		}
+		$is_nyp = class_exists( '\WC_Name_Your_Price_Helpers' ) && \WC_Name_Your_Price_Helpers::is_nyp( $variation );
+		if ( '' !== (string) $variation->get_price() || $is_nyp ) {
+			$ids[] = (int) $variation_id;
+		}
+	}
+	return $ids;
+}
+
+/**
+ * Whether a product can be bought as a gift. For a variable product, either any
+ * variation can be, so it can be picked for a gift button and locked to one, or,
+ * with $every_variation, all the variations a reader can pick at checkout can be.
+ *
+ * @param int|string $product_id      Product or variation ID.
+ * @param bool       $every_variation Whether every priced variation must be giftable.
+ * @return bool
+ */
+function is_giftable_product( $product_id, bool $every_variation = false ): bool {
+	if ( ! has_gift_subscriptions() || ! $product_id ) {
+		return false;
+	}
+	$product = function_exists( 'wc_get_product' ) ? \wc_get_product( $product_id ) : null;
+	if ( $product && $product->is_type( [ 'variable', 'variable-subscription' ] ) ) {
+		if ( ! $every_variation ) {
+			foreach ( $product->get_children() as $variation_id ) {
+				if ( \Newspack\Gift_Subscriptions::is_giftable_product( (int) $variation_id ) ) {
+					return true;
+				}
+			}
+			return false;
+		}
+		$variation_ids = get_priced_variation_ids( $product );
+		$giftable_ids  = array_filter( $variation_ids, [ '\Newspack\Gift_Subscriptions', 'is_giftable_product' ] );
+		return $variation_ids && count( $giftable_ids ) === count( $variation_ids );
+	}
+	return \Newspack\Gift_Subscriptions::is_giftable_product( (int) $product_id );
+}
+
+/**
+ * Name of the checkout request field that starts a gift checkout.
+ *
+ * @return string
+ */
+function get_gift_field_name(): string {
+	return \Newspack\Gift_Subscriptions::CART_ITEM_KEY;
+}
+
+/**
+ * Whether the button opens a gift checkout. Falls back to a regular checkout when
+ * gifts are off or the product can't be given. A button that lets the reader pick
+ * the variation needs every variation to be giftable, since a pick that isn't
+ * would otherwise be a renewing subscription in the gift checkout.
+ *
+ * @param array      $attributes Block attributes.
+ * @param int|string $product_id Product or variation the button adds to the cart.
+ * @return bool
+ */
+function is_gift_checkout( array $attributes, $product_id ): bool {
+	return ! empty( $attributes['gift'] ) && are_gifts_enabled() && is_giftable_product( $product_id, true );
+}
+
+/**
+ * Expose whether a product can be bought as a gift on the products REST response,
+ * so the block editor can offer only those products for a gift button.
+ */
+function register_giftable_rest_field(): void {
+	if ( ! are_gifts_enabled() ) {
+		return;
+	}
+	register_rest_field(
+		[ 'product', 'product_variation' ],
+		'newspack_is_giftable',
+		[
+			'get_callback' => function ( $product ) {
+				return is_giftable_product( $product['id'] );
+			},
+			'schema'       => [
+				'description' => __( 'Whether the product can be bought as a gift subscription.', 'newspack-plugin' ),
+				'type'        => 'boolean',
+				'context'     => [ 'view', 'edit' ],
+				'readonly'    => true,
+			],
+		]
+	);
+}
+add_action( 'rest_api_init', __NAMESPACE__ . '\\register_giftable_rest_field' );
+
+/**
+ * Expose whether a product is sold only as a gift on the products REST response, so
+ * the block editor can leave it out of a button that isn't a gift button.
+ */
+function register_gift_only_rest_field(): void {
+	if ( ! has_gift_subscriptions() || ! method_exists( '\Newspack\Gift_Subscriptions', 'is_gift_only' ) ) {
+		return;
+	}
+	register_rest_field(
+		[ 'product', 'product_variation' ],
+		'newspack_is_gift_only',
+		[
+			'get_callback' => function ( $product ) {
+				return \Newspack\Gift_Subscriptions::is_gift_only( (int) $product['id'] );
+			},
+			'schema'       => [
+				'description' => __( 'Whether the product is sold only as a gift subscription.', 'newspack-plugin' ),
+				'type'        => 'boolean',
+				'context'     => [ 'view', 'edit' ],
+				'readonly'    => true,
+			],
+		]
+	);
+}
+add_action( 'rest_api_init', __NAMESPACE__ . '\\register_gift_only_rest_field' );
+
+/**
+ * Expose what a gift of a product sells for and how long it lasts, such as "3 months for
+ * $45.00", on the products REST response, so the block editor shows what a gift button
+ * sells. Null when the product sets no gift price or length of its own.
+ */
+function register_gift_summary_rest_field(): void {
+	if ( ! has_gift_subscriptions() || ! method_exists( '\Newspack\Gift_Subscriptions', 'get_gift_summary' ) ) {
+		return;
+	}
+	register_rest_field(
+		[ 'product', 'product_variation' ],
+		'newspack_gift_summary',
+		[
+			'get_callback' => function ( $product ) {
+				$product = \wc_get_product( (int) $product['id'] );
+				return $product ? \Newspack\Gift_Subscriptions::get_gift_summary( $product ) : null;
+			},
+			'schema'       => [
+				'description' => __( 'What a gift of the product sells for and how long it lasts, when the product sets its own gift terms.', 'newspack-plugin' ),
+				'type'        => [ 'string', 'null' ],
+				'context'     => [ 'view', 'edit' ],
+				'readonly'    => true,
+			],
+		]
+	);
+}
+add_action( 'rest_api_init', __NAMESPACE__ . '\\register_gift_summary_rest_field' );
+
+/**
+ * Whether a product is sold only as a gift, so a button that isn't a gift button can't
+ * sell it.
+ *
+ * @param int|string $product_id Product or variation ID.
+ */
+function is_gift_only_product( $product_id ): bool {
+	return has_gift_subscriptions()
+		&& method_exists( '\Newspack\Gift_Subscriptions', 'is_gift_only' )
+		&& \Newspack\Gift_Subscriptions::is_gift_only( (int) $product_id );
+}
+
+/**
  * Render the block.
  *
  * @param array $attributes Block attributes.
@@ -106,12 +295,16 @@ function render_callback( $attributes ) {
 	if ( $attributes['is_variable'] && ! empty( $attributes['variation'] ) ) {
 		$product_id = $attributes['variation'];
 	}
+	$is_gift = is_gift_checkout( $attributes, $product_id );
+	if ( ! $is_gift && is_gift_only_product( $product_id ) ) {
+		return '';
+	}
 	// Register the parent for variable buttons so the picker is rendered.
 	// The form still carries any locked variation for direct clicks.
 	$modal_product_id = ! empty( $attributes['is_variable'] ) && ! empty( $attributes['product'] )
 		? $attributes['product']
 		: $product_id;
-	\Newspack_Blocks\Modal_Checkout::enqueue_modal( $modal_product_id );
+	\Newspack_Blocks\Modal_Checkout::enqueue_modal( $modal_product_id, $is_gift );
 	\Newspack_Blocks::enqueue_view_assets( 'checkout-button', 'defer' );
 
 	$background_color           = $attributes['backgroundColor'] ?? '';
@@ -200,6 +393,9 @@ function render_callback( $attributes ) {
 	// reader-editable field inside the modal wins over this default anyway.
 	if ( $quantity > 1 ) {
 		$hidden_fields .= '<input type="hidden" name="quantity" value="' . esc_attr( $quantity ) . '" />';
+	}
+	if ( $is_gift ) {
+		$hidden_fields .= '<input type="hidden" name="' . esc_attr( get_gift_field_name() ) . '" value="1" />';
 	}
 
 	ob_start();

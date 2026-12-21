@@ -41,6 +41,29 @@ export const SYNTHESIZED_CONTAINER_SELECTOR = '.newspack-blocks__url-triggered-c
 const isSynthesized = element => Boolean( element.closest( SYNTHESIZED_CONTAINER_SELECTOR ) );
 
 /**
+ * Whether a checkout button form starts a gift checkout.
+ *
+ * @param {HTMLFormElement|null} form The form to test.
+ *
+ * @return {boolean} Whether the form carries the gift flag.
+ */
+const isGiftForm = form => Boolean( form?.querySelector( 'input[name="newspack_gift"]' ) );
+
+/**
+ * Whether a button can serve a link for or not for a gift. A plain link never uses a
+ * gift button, and a gift link only uses a page's gift buttons. The synthesized
+ * button is built from the link itself, so it serves a gift link either way: it
+ * carries the gift flag whenever the gift can be sold.
+ *
+ * @param {Element}              button The checkout button block.
+ * @param {HTMLFormElement|null} form   Its form.
+ * @param {boolean}              gift   Whether the link asks for a gift.
+ *
+ * @return {boolean} Whether the button can serve the link.
+ */
+const servesGiftLink = ( button, form, gift ) => ( gift ? isSynthesized( button ) || isGiftForm( form ) : ! isGiftForm( form ) );
+
+/**
  * Find a checkout button form matching the requested product.
  *
  * Variation requests are never served by a button locked to a different
@@ -56,11 +79,13 @@ const isSynthesized = element => Boolean( element.closest( SYNTHESIZED_CONTAINER
  *                                                   page-authored buttons only, true
  *                                                   for synthesized ones only, null
  *                                                   (default) for both.
+ * @param {boolean}              options.gift        Whether the link asks for a gift.
+ *                                                   See servesGiftLink().
  *
  * @return {HTMLFormElement|null} The matching form, or null.
  */
 export function findCheckoutButtonForm( root, productId, variationId = null, options = {} ) {
-	const { synthesized = null } = options;
+	const { synthesized = null, gift = false } = options;
 	const buttons = root.querySelectorAll( '.wp-block-newspack-blocks-checkout-button' );
 	const hasVariation = variationId !== null && variationId !== undefined && String( variationId ) !== '';
 	let match = null;
@@ -73,7 +98,7 @@ export function findCheckoutButtonForm( root, productId, variationId = null, opt
 		}
 		const form = button.querySelector( 'form' );
 		const data = readCheckoutData( form );
-		if ( ! data ) {
+		if ( ! data || ! servesGiftLink( button, form, gift ) ) {
 			return;
 		}
 		if ( String( data.product_id ) !== String( productId ) ) {
@@ -102,11 +127,12 @@ export function findCheckoutButtonForm( root, productId, variationId = null, opt
  * @param {string}               productId           The requested product ID.
  * @param {Object}               options             Options.
  * @param {boolean|null}         options.synthesized See findCheckoutButtonForm().
+ * @param {boolean}              options.gift        See findCheckoutButtonForm().
  *
  * @return {HTMLFormElement|null} The donor form, or null.
  */
 function findContextDonorForm( root, productId, options = {} ) {
-	const { synthesized = null } = options;
+	const { synthesized = null, gift = false } = options;
 	const buttons = root.querySelectorAll( '.wp-block-newspack-blocks-checkout-button' );
 	let fallback = null;
 	let unlocked = null;
@@ -119,7 +145,7 @@ function findContextDonorForm( root, productId, options = {} ) {
 		}
 		const form = button.querySelector( 'form' );
 		const data = readCheckoutData( form );
-		if ( ! data || String( data.product_id ) !== String( productId ) ) {
+		if ( ! data || String( data.product_id ) !== String( productId ) || ! servesGiftLink( button, form, gift ) ) {
 			return;
 		}
 		if ( ! data.variation_id ) {
@@ -129,6 +155,22 @@ function findContextDonorForm( root, productId, options = {} ) {
 		fallback = fallback || form;
 	} );
 	return unlocked || fallback;
+}
+
+/**
+ * The variation picker for a product. A gift button gets its own picker, which shows
+ * gift prices, so the picker for the kind of button asked for wins, and the other
+ * serves when it's the only one.
+ *
+ * @param {Iterable<HTMLElement>} modals    Variation pickers on the page.
+ * @param {string}                productId The parent product ID.
+ * @param {boolean}               gift      Whether a gift button asks for it.
+ *
+ * @return {HTMLElement|undefined} The picker.
+ */
+export function findVariationModal( modals, productId, gift ) {
+	const productModals = [ ...modals ].filter( el => String( el.dataset.productId ) === String( productId ) );
+	return productModals.find( el => Boolean( el.dataset.gift ) === gift ) || productModals[ 0 ];
 }
 
 /**
@@ -144,13 +186,13 @@ function findContextDonorForm( root, productId, options = {} ) {
  * @param {Object}               options                           Options.
  * @param {string}               options.variationModalClassPrefix Class of the picker container.
  * @param {string}               options.iframeName                The checkout iframe name (form target).
+ * @param {boolean}              options.gift                      Whether a gift button asks for the picker.
  *
  * @return {HTMLFormElement|null} The picker form, or null.
  */
 export function selectPickerForm( root, productId, variationId, options = {} ) {
-	const { variationModalClassPrefix, iframeName } = options;
-	const modals = root.querySelectorAll( `.${ variationModalClassPrefix }` );
-	const modal = [ ...modals ].find( el => String( el.dataset.productId ) === String( productId ) );
+	const { variationModalClassPrefix, iframeName, gift = false } = options;
+	const modal = findVariationModal( root.querySelectorAll( `.${ variationModalClassPrefix }` ), productId, gift );
 	if ( ! modal ) {
 		return null;
 	}
@@ -192,6 +234,7 @@ export const PICKER_CONTEXT_FIELDS = [
 	'contextual_prompt_condition',
 	'coupon',
 	'quantity',
+	'newspack_gift',
 ];
 
 /**
@@ -353,7 +396,7 @@ export function appendUtmFields( form, params ) {
  *
  * @type {string[]}
  */
-export const LINK_CONTEXT_PARAMS = [ 'coupon', 'after_success_behavior', 'after_success_url', 'after_success_button_label' ];
+export const LINK_CONTEXT_PARAMS = [ 'coupon', 'after_success_behavior', 'after_success_url', 'after_success_button_label', 'newspack_gift' ];
 
 /**
  * Name the link params the resolved form has no field for.
@@ -390,6 +433,7 @@ export function getDroppedLinkContext( form, search ) {
  */
 export function resolveCheckoutButtonForm( root, productId, variationId, options = {} ) {
 	const hasVariation = variationId !== null && variationId !== undefined && String( variationId ) !== '';
+	const { gift = false } = options;
 
 	if ( ! hasVariation ) {
 		// No variation requested. If several unlocked buttons on the page share
@@ -399,12 +443,12 @@ export function resolveCheckoutButtonForm( root, productId, variationId, options
 		// variation — a locked button would check the reader out on that
 		// variation instead of opening the picker the link asks for.
 		return (
-			findCheckoutButtonForm( root, productId, null, { synthesized: false } ) ||
-			findCheckoutButtonForm( root, productId, null, { synthesized: true } )
+			findCheckoutButtonForm( root, productId, null, { synthesized: false, gift } ) ||
+			findCheckoutButtonForm( root, productId, null, { synthesized: true, gift } )
 		);
 	}
 
-	const exactPage = findCheckoutButtonForm( root, productId, variationId, { synthesized: false } );
+	const exactPage = findCheckoutButtonForm( root, productId, variationId, { synthesized: false, gift } );
 	if ( exactPage ) {
 		return exactPage;
 	}
@@ -413,7 +457,7 @@ export function resolveCheckoutButtonForm( root, productId, variationId, options
 	// variation: let the picker serve it with that page button's context. This
 	// deliberately outranks a synthesized exact match — the page block's coupon
 	// and after-checkout settings are the editor's, and they keep applying.
-	const pageDonor = findContextDonorForm( root, productId, { synthesized: false } );
+	const pageDonor = findContextDonorForm( root, productId, { synthesized: false, gift } );
 	if ( pageDonor ) {
 		const pagePicker = selectPickerForm( root, productId, variationId, options );
 		if ( pagePicker ) {
@@ -422,7 +466,7 @@ export function resolveCheckoutButtonForm( root, productId, variationId, options
 		}
 	}
 
-	const exactSynthesized = findCheckoutButtonForm( root, productId, variationId, { synthesized: true } );
+	const exactSynthesized = findCheckoutButtonForm( root, productId, variationId, { synthesized: true, gift } );
 	if ( exactSynthesized ) {
 		return exactSynthesized;
 	}
@@ -436,7 +480,7 @@ export function resolveCheckoutButtonForm( root, productId, variationId, options
 		// that variation, so its coupon should not follow the reader to a
 		// different one. Prefer an unlocked button, which stands for the whole
 		// product, and fall back to DOM order only when there isn't one.
-		copyContextFields( findContextDonorForm( root, productId ), picker );
+		copyContextFields( findContextDonorForm( root, productId, { gift } ), picker );
 		return picker;
 	}
 

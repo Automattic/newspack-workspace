@@ -158,10 +158,6 @@
 		letter-spacing: var(--newspack-ui-letter-spacing-title-m);
 		line-height: var(--newspack-ui-line-height-m);
 		margin-bottom: var(--newspack-ui-spacer-8);
-
-		del {
-			font-weight: var(--newspack-ui-font-weight-regular);
-		}
 	}
 
 	&__nowrap {
@@ -247,7 +243,8 @@
 			white-space: nowrap;
 		}
 
-		.newspack-billing-document__refund {
+		.newspack-billing-document__refund,
+		.newspack-billing-document__item-detail {
 			color: var(--newspack-ui-color-text-muted);
 			display: block;
 			font-size: var(--newspack-ui-font-size-2xs);

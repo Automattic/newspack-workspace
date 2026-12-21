@@ -68,6 +68,10 @@ if ( ! function_exists( 'wc_create_refund' ) ) {
 		if ( is_wp_error( $wc_mock_refund_result ) ) {
 			return $wc_mock_refund_result;
 		}
+		$order = isset( $args['order_id'] ) && function_exists( 'wc_get_order' ) ? wc_get_order( $args['order_id'] ) : null;
+		if ( $order && isset( $order->data ) ) {
+			$order->data['total_refunded'] = (float) ( $order->data['total_refunded'] ?? 0 ) + (float) ( $args['amount'] ?? 0 );
+		}
 		return (object) $args;
 	}
 }

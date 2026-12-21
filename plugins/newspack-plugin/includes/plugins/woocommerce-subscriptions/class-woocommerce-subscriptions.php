@@ -1465,7 +1465,8 @@ class WooCommerce_Subscriptions {
 
 	/**
 	 * Limit free trial purchases to one per user. If the user already has a subscription of any status,
-	 * return 0 to force no free trial period during checkout for this product.
+	 * return 0 to force no free trial period during checkout for this product. A gift the user gave
+	 * doesn't count, since its recipient had it.
 	 *
 	 * @param int        $trial_length The trial length.
 	 * @param WC_Product $product The product.
@@ -1499,7 +1500,7 @@ class WooCommerce_Subscriptions {
 		if ( $trial_length && $user_id && $product instanceof \WC_Product && Subscription_Products::is_purchased_as_subscription( $product ) ) {
 			$user_subscriptions = array_values( \wcs_get_users_subscriptions( $user_id ) );
 			foreach ( $user_subscriptions as $subscription ) {
-				if ( $subscription->has_product( $product->get_id() ) && 'trash' !== $subscription->get_status() ) {
+				if ( $subscription->has_product( $product->get_id() ) && 'trash' !== $subscription->get_status() && ! Gift_Subscriptions::is_giver( $subscription, (int) $user_id ) ) {
 					return 0;
 				}
 			}

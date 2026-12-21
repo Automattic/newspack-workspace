@@ -393,6 +393,40 @@ class Newspack_Test_My_Account_Sign_In_Redirect extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A return URL may carry query arguments the filter allows, and only with numeric
+	 * values; any other argument or value is still turned away.
+	 */
+	public function test_allowed_query_arguments_are_accepted() {
+		$account_url = get_permalink( $this->account_page_id ) . 'subscriptions/';
+		$allow       = fn( $args ) => array_merge( $args, [ 'thing_id', 'thing_start' ] );
+
+		$this->assertFalse( My_Account_Sign_In_Redirect::is_account_url( $account_url . '?thing_id=12' ), 'An argument nobody allowed is turned away.' );
+
+		add_filter( 'newspack_my_account_sign_in_return_query_args', $allow );
+		$this->assertTrue( My_Account_Sign_In_Redirect::is_account_url( $account_url . '?thing_id=12&thing_start=12' ) );
+		foreach ( [
+			'?thing_id=12&other=1',
+			'?thing_id=abc',
+			'?thing_id=12abc',
+			'?thing_id[]=12',
+			'?thing_id=',
+			'?thing_id=12#section',
+			'?',
+		] as $query ) {
+			$this->assertFalse( My_Account_Sign_In_Redirect::is_account_url( $account_url . $query ), $query );
+		}
+		remove_filter( 'newspack_my_account_sign_in_return_query_args', $allow );
+	}
+
+	/**
+	 * A gift's return URL is allowed, so signing in on the homepage brings its recipient
+	 * back to the gift with its "Start gift" confirmation open.
+	 */
+	public function test_gift_return_url_is_accepted() {
+		$this->assertTrue( My_Account_Sign_In_Redirect::is_account_url( get_permalink( $this->account_page_id ) . 'subscriptions/?newspack_gift_id=12&newspack_gift_start=12' ) );
+	}
+
+	/**
 	 * An account page on the homepage has no account URL to return to.
 	 */
 	public function test_account_page_on_the_homepage_has_no_account_url() {

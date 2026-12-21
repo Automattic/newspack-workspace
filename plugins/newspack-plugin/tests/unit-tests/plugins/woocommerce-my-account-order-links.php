@@ -5,6 +5,7 @@
  * @package Newspack\Tests
  */
 
+use Newspack\Gift_Subscriptions;
 use Newspack\My_Account_Donations;
 use Newspack\My_Account_Invoices;
 use Newspack\My_Account_UI_V1;
@@ -61,6 +62,25 @@ if ( ! function_exists( 'wc_get_order_status_name' ) ) {
 	function wc_get_order_status_name( $status ) {
 		$name = ucfirst( str_replace( 'wc-', '', $status ) );
 		return 'Cancelled' === $name ? _x( 'Cancelled', 'Order status', 'woocommerce' ) : $name;
+	}
+}
+
+if ( ! function_exists( 'wc_get_account_orders_columns' ) ) {
+	/**
+	 * Stub for WooCommerce wc_get_account_orders_columns(), after the actions column is dropped.
+	 *
+	 * @return string[]
+	 */
+	function wc_get_account_orders_columns() {
+		return apply_filters(
+			'woocommerce_account_orders_columns',
+			[
+				'order-number' => 'Order',
+				'order-date'   => 'Date',
+				'order-status' => 'Status',
+				'order-total'  => 'Total',
+			]
+		);
 	}
 }
 
@@ -530,5 +550,369 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'href="' . My_Account_Invoices::get_invoice_url( $paid ) . '"', $html );
 		$this->assertStringContainsString( 'href="' . esc_url( $failed->get_checkout_payment_url() ) . '"', $html );
 		$this->assertStringNotContainsString( 'view-order', $html );
+	}
+
+	/**
+	 * Record a refund on an order, as WooCommerce does: a refund dated when it was made,
+	 * and the order's refunded total.
+	 *
+	 * @param WC_Order $order  Order.
+	 * @param float    $amount Amount refunded.
+	 * @param string   $date   When.
+	 * @return WC_Order_Refund
+	 */
+	private function refund( WC_Order $order, float $amount, string $date ): WC_Order_Refund {
+		$order->data['total_refunded'] = $order->get_total_refunded() + $amount;
+		if ( $order->get_total_refunded() >= (float) $order->get_total() ) {
+			$order->data['status'] = 'refunded';
+		}
+		return new WC_Order_Refund(
+			[
+				'parent_id'    => $order->get_id(),
+				'amount'       => $amount,
+				'date_created' => $date,
+			]
+		);
+	}
+
+	/**
+	 * A canceled gift's order the publisher still has to refund by hand.
+	 *
+	 * @param int $canceled_at When the giver canceled the gift.
+	 * @return WC_Order
+	 */
+	private function create_gift_owing_a_refund( int $canceled_at ): WC_Order {
+		$order = $this->create_order( [ 'total' => 8 ] );
+		$order->update_meta_data( Gift_Subscriptions::ORDER_META_REFUND, 1 );
+		wcs_create_subscription(
+			[
+				'id'          => 6000,
+				'customer_id' => $this->reader_id,
+				'status'      => 'cancelled',
+				'parent_id'   => $order->get_id(),
+				'meta'        => [ Gift_Subscriptions::META_CANCELLED => $canceled_at ],
+			]
+		);
+		return $order;
+	}
+
+	/**
+	 * Each row's type and amount, in order.
+	 *
+	 * @param array[] $rows Rows, from get_billing_rows().
+	 * @return string[]
+	 */
+	private static function describe_rows( array $rows ): array {
+		return array_map(
+			function( $row ) {
+				return $row['type'] . ' #' . $row['item']->get_id() . ( isset( $row['amount'] ) ? ' ' . $row['amount'] : '' );
+			},
+			$rows
+		);
+	}
+
+	/**
+	 * A refund is a row of its own, dated when it was made, after the payment it refunds;
+	 * a partial refund shows only what was refunded, several refunds are several rows,
+	 * and every row takes its place by date among the other orders.
+	 */
+	public function test_refunds_are_rows_of_their_own() {
+		$full    = $this->create_donation( [ 'total' => 10 ] );
+		$partial = $this->create_donation( [ 'total' => 20 ] );
+		$later   = $this->create_donation( [ 'total' => 5 ] );
+		$later->data['date_created'] = '2025-07-15 12:00:00';
+		$this->refund( $full, 10, '2025-06-20 12:00:00' );
+		$this->refund( $partial, 3, '2025-07-01 12:00:00' );
+		$this->refund( $partial, 2, '2025-08-01 12:00:00' );
+
+		$this->assertSame(
+			[
+				'refund #' . $partial->get_id() . ' 2',
+				'payment #' . $later->get_id(),
+				'refund #' . $partial->get_id() . ' 3',
+				'refund #' . $full->get_id() . ' 10',
+				'payment #' . $full->get_id(),
+				'payment #' . $partial->get_id(),
+			],
+			self::describe_rows( My_Account_UI_V1::get_billing_rows( [ $later, $full, $partial ] ) )
+		);
+	}
+
+	/**
+	 * A gift whose refund the publisher still owes has a pending row for what's owed,
+	 * dated when the gift was canceled. Once part is refunded, that part is a refund row
+	 * and the rest stays pending; once all of it is, only the refund rows are left.
+	 */
+	public function test_refund_still_owed_on_a_canceled_gift_is_pending_until_recorded() {
+		$canceled_at = strtotime( '2025-06-10 12:00:00 UTC' );
+		$order       = $this->create_gift_owing_a_refund( $canceled_at );
+
+		$rows = My_Account_UI_V1::get_billing_rows( [ $order ] );
+		$this->assertSame( [ 'refund-pending #' . $order->get_id() . ' 8', 'payment #' . $order->get_id() ], self::describe_rows( $rows ) );
+		$this->assertSame( $canceled_at, $rows[0]['timestamp'] );
+
+		$this->refund( $order, 5, '2025-06-12 12:00:00' );
+		Gift_Subscriptions::clear_refund_needed( $order->get_id() );
+		$this->assertSame(
+			[ 'refund #' . $order->get_id() . ' 5', 'refund-pending #' . $order->get_id() . ' 3', 'payment #' . $order->get_id() ],
+			self::describe_rows( My_Account_UI_V1::get_billing_rows( [ $order ] ) )
+		);
+
+		$this->refund( $order, 3, '2025-06-14 12:00:00' );
+		Gift_Subscriptions::clear_refund_needed( $order->get_id() );
+		$this->assertSame( '', $order->get_meta( Gift_Subscriptions::ORDER_META_REFUND ) );
+		$this->assertSame(
+			[ 'refund #' . $order->get_id() . ' 3', 'refund #' . $order->get_id() . ' 5', 'payment #' . $order->get_id() ],
+			self::describe_rows( My_Account_UI_V1::get_billing_rows( [ $order ] ) )
+		);
+	}
+
+	/**
+	 * A pending refund on a gift with no cancellation time on record is dated when its
+	 * order was created, not when the order was last changed.
+	 */
+	public function test_pending_refund_without_a_cancellation_time_is_dated_by_the_order() {
+		$order                         = $this->create_order( [ 'total' => 8 ] );
+		$order->data['date_modified']  = '2025-09-01 12:00:00';
+		$order->update_meta_data( Gift_Subscriptions::ORDER_META_REFUND, 1 );
+
+		$rows = My_Account_UI_V1::get_billing_rows( [ $order ] );
+		$this->assertSame( 'refund-pending', $rows[0]['type'] );
+		$this->assertSame( $order->get_date_created()->getTimestamp(), $rows[0]['timestamp'] );
+	}
+
+	/**
+	 * An order with nothing refunded lists only its payment, without looking up refunds.
+	 */
+	public function test_order_without_refunds_skips_the_refund_lookup() {
+		$order = $this->create_order( [ 'total' => 8 ] );
+		new WC_Order_Refund(
+			[
+				'parent_id'    => $order->get_id(),
+				'amount'       => 8,
+				'date_created' => '2025-06-20 12:00:00',
+			]
+		);
+		$this->assertSame( [ 'payment #' . $order->get_id() ], self::describe_rows( My_Account_UI_V1::get_billing_rows( [ $order ] ) ) );
+	}
+
+	/**
+	 * Render a subscription's billing history.
+	 *
+	 * @param WC_Order[] $orders The subscription's orders.
+	 * @return string
+	 */
+	private function render_billing_history( array $orders ): string {
+		$subscription        = wcs_create_subscription(
+			[
+				'id'          => 7000,
+				'customer_id' => $this->reader_id,
+				'status'      => 'active',
+			]
+		);
+		$subscription_orders = array_map(
+			function( $order ) {
+				return $order->get_id();
+			},
+			$orders
+		);
+		$page                = 1;
+		$max_num_pages       = 1;
+		ob_start();
+		include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/related-orders.php';
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Split a table's markup into its body rows.
+	 *
+	 * @param string $html Table markup.
+	 * @return string[]
+	 */
+	private static function body_rows( string $html ): array {
+		$body = substr( $html, (int) strpos( $html, '<tbody>' ) );
+		preg_match_all( '#<tr[^>]*>.*?</tr>#s', $body, $rows );
+		return $rows[0];
+	}
+
+	/**
+	 * Assert a refund row: its link leads where its payment's does and says it's the
+	 * refund, it reads "Refunded" with the Paid icon in the error color, and its amount shows as negative
+	 * with text that names it a refund.
+	 *
+	 * @param string   $row    Row markup.
+	 * @param WC_Order $order  Order refunded.
+	 * @param string   $amount Amount refunded, formatted.
+	 */
+	private function assert_refund_row( string $row, WC_Order $order, string $amount ): void {
+		$this->assertStringContainsString( 'href="' . My_Account_Invoices::get_invoice_url( $order ) . '"', $row );
+		$this->assertStringContainsString( 'aria-label="View invoice for order number ' . $order->get_order_number() . ', refunded (opens in a new tab)"', $row );
+		$this->assertMatchesRegularExpression( '#<span class="newspack-ui__status newspack-ui__status--error">.*Refunded</span>#s', $row );
+		$this->assertMatchesRegularExpression( '#newspack-ui__status--error"><svg[^>]*class="newspack-ui__svg-icon--published"#', $row );
+		$this->assertStringContainsString( '<span aria-hidden="true">&minus;', $row );
+		$this->assertStringContainsString( '<span class="screen-reader-text">Refund of ' . $amount . '</span>', $row );
+	}
+
+	/**
+	 * In a subscription's billing history, a refunded payment's row still reads as the
+	 * payment, "Paid" with what was paid and no struck-through amount, and the refund
+	 * follows as its own row.
+	 */
+	public function test_billing_history_lists_the_payment_and_its_refund() {
+		wp_set_current_user( $this->reader_id );
+		$renewal = $this->create_renewal( 'completed' );
+		$this->refund( $renewal, 10, '2025-06-20 12:00:00' );
+
+		$rows = self::body_rows( $this->render_billing_history( [ $renewal ] ) );
+		$this->assertCount( 2, $rows );
+		$this->assert_refund_row( $rows[0], $renewal, '$10.00' );
+		$this->assertStringContainsString( 'datetime="2025-06-20"', $rows[0] );
+		$this->assertMatchesRegularExpression( '#newspack-ui__status--success">.*Paid</span>#s', $rows[1] );
+		$this->assertStringContainsString( '$10.00', $rows[1] );
+		$this->assertStringNotContainsString( '<del>', $rows[1] );
+		$this->assertStringNotContainsString( 'Refunded', $rows[1] );
+	}
+
+	/**
+	 * A pending refund's row is a warning, owes what's left to refund, and its link says
+	 * the refund is pending.
+	 */
+	public function test_billing_history_shows_a_pending_refund_as_a_warning() {
+		wp_set_current_user( $this->reader_id );
+		$order = $this->create_gift_owing_a_refund( strtotime( '2025-06-10 12:00:00 UTC' ) );
+		add_filter( 'newspack_my_account_order_opens_invoice', '__return_true' );
+
+		$rows = self::body_rows( $this->render_billing_history( [ $order ] ) );
+		$this->assertCount( 2, $rows );
+		$this->assertMatchesRegularExpression( '#newspack-ui__status--warning">.*Refund pending</span>#s', $rows[0] );
+		$this->assertStringContainsString( '<span class="screen-reader-text">$8.00 to be refunded</span>', $rows[0] );
+		$this->assertStringContainsString( 'datetime="2025-06-10"', $rows[0] );
+		$this->assertStringContainsString( ', refund pending (opens in a new tab)"', $rows[0] );
+		$this->assertStringContainsString( 'Paid', $rows[1] );
+	}
+
+	/**
+	 * On the Orders page, a partly refunded order's row keeps what was paid and its items,
+	 * and each refund is a row of its own linking to the order.
+	 */
+	public function test_orders_page_lists_each_refund() {
+		wp_set_current_user( $this->reader_id );
+		add_action( 'woocommerce_my_account_my_orders_column_order-status', [ My_Account_UI_V1::class, 'render_order_status_column' ] );
+		add_action( 'woocommerce_my_account_my_orders_column_order-number', [ My_Account_UI_V1::class, 'render_order_number_column' ] );
+		$order = $this->create_order( [ 'total' => 20 ] );
+		$this->refund( $order, 5, '2025-07-01 12:00:00' );
+		$this->refund( $order, 15, '2025-08-01 12:00:00' );
+
+		$rows = self::body_rows( $this->render_orders_page( [ $order->get_id() ] ) );
+
+		$this->assertCount( 3, $rows );
+		foreach ( [ '$15.00', '$5.00' ] as $index => $amount ) {
+			$this->assertStringContainsString( 'aria-label="View order number ' . $order->get_order_number() . ', refunded"', $rows[ $index ] );
+			$this->assertStringContainsString( 'Refund of ' . $amount, $rows[ $index ] );
+		}
+		$this->assertStringContainsString( '$20.00 for 1 item', $rows[2] );
+		$this->assertStringContainsString( 'Paid', $rows[2] );
+		$this->assertStringNotContainsString( '<del>', $rows[2] );
+	}
+
+	/**
+	 * Render the Orders page.
+	 *
+	 * @param int[] $order_ids     The page's order IDs.
+	 * @param int   $current_page  The page number.
+	 * @param int   $max_num_pages How many pages there are.
+	 * @param ?bool $has_orders    Whether the reader has orders, on any page.
+	 * @return string
+	 */
+	private function render_orders_page( array $order_ids, int $current_page = 1, int $max_num_pages = 1, ?bool $has_orders = null ): string {
+		$has_orders      = $has_orders ?? (bool) $order_ids;
+		$customer_orders = (object) [
+			'orders'        => $order_ids,
+			'max_num_pages' => $max_num_pages,
+		];
+		$wp_button_class = ' wp-element-button';
+		ob_start();
+		include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/orders.php';
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * A column another plugin adds to the Orders page shows its content on a payment's
+	 * row, and the muted dash on a refund's.
+	 */
+	public function test_orders_page_fills_other_columns_of_a_refund_row() {
+		wp_set_current_user( $this->reader_id );
+		add_filter(
+			'woocommerce_account_orders_columns',
+			function( $columns ) {
+				return $columns + [ 'points' => 'Points' ];
+			}
+		);
+		add_action(
+			'woocommerce_my_account_my_orders_column_points',
+			function() {
+				echo 'Points earned';
+			}
+		);
+		$order = $this->create_order( [ 'total' => 20 ] );
+		$this->refund( $order, 5, '2025-07-01 12:00:00' );
+
+		$rows = self::body_rows( $this->render_orders_page( [ $order->get_id() ] ) );
+		$this->assertCount( 2, $rows );
+		$this->assertMatchesRegularExpression( '#cell-points newspack-my-account__cell--empty"[^>]*>\s*—\s*</td>#', $rows[0] );
+		$this->assertStringNotContainsString( 'Points earned', $rows[0] );
+		$this->assertStringContainsString( 'Points earned', $rows[1] );
+		$this->assertStringNotContainsString( '__cell--empty', $rows[1] );
+	}
+
+	/**
+	 * The Orders page's Previous and Next buttons take the theme's button class, and a
+	 * page with no orders to list, past the last page included, says so as WooCommerce's does.
+	 */
+	public function test_orders_page_pagination_and_empty_state() {
+		wp_set_current_user( $this->reader_id );
+		$order = $this->create_order( [] );
+
+		$html = $this->render_orders_page( [ $order->get_id() ], 2, 3 );
+		$this->assertMatchesRegularExpression( '#woocommerce-button--previous[^"]* button wp-element-button" href="[^"]*/orders/1"#', $html );
+		$this->assertMatchesRegularExpression( '#woocommerce-button--next[^"]* button wp-element-button" href="[^"]*/orders/3"#', $html );
+
+		foreach ( [
+			'no orders'          => [ [], false ],
+			'past the last page' => [ [], true ],
+		] as $case => list( $ids, $has_orders ) ) {
+			$empty = $this->render_orders_page( $ids, 1, 1, $has_orders );
+			$this->assertStringNotContainsString( '<table', $empty, $case );
+			$this->assertStringContainsString( 'No order has been made yet.', $empty, $case );
+			$this->assertStringContainsString( 'class="woocommerce-Button wc-forward button wp-element-button" href="https://example.com/shop">Browse products</a>', $empty, $case );
+		}
+	}
+
+	/**
+	 * On the Donations page, a refunded donation's row still reads as the donation, and
+	 * its refund follows, dated when it was made and opening the donation's invoice.
+	 */
+	public function test_donations_page_lists_the_refund() {
+		wp_set_current_user( $this->reader_id );
+		$donation = $this->create_donation();
+		$this->refund( $donation, 10, '2025-06-20 12:00:00' );
+
+		$recurring_donations = [];
+		$previous_donations  = [ $donation ];
+		$current_page        = 1;
+		$max_num_pages       = 1;
+		ob_start();
+		include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/my-donations.php';
+		$rows = self::body_rows( (string) ob_get_clean() );
+
+		$this->assertCount( 2, $rows );
+		$refund_date = My_Account_Donations::format_timestamp( strtotime( '2025-06-20 12:00:00 UTC' ) );
+		$this->assertStringContainsString( 'aria-label="View invoice for donation refunded on ' . $refund_date . ' (opens in a new tab)"', $rows[0] );
+		$this->assertStringContainsString( 'href="' . My_Account_Invoices::get_invoice_url( $donation ) . '"', $rows[0] );
+		$this->assertStringContainsString( 'Refunded', $rows[0] );
+		$this->assertStringContainsString( 'Refund of $10.00', $rows[0] );
+		$this->assertStringContainsString( 'Paid', $rows[1] );
+		$this->assertStringContainsString( '$10.00', $rows[1] );
+		$this->assertStringNotContainsString( '<del>', $rows[1] );
 	}
 }

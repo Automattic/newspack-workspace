@@ -35,6 +35,7 @@ class My_Account_UI_V1 {
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_notice_template' ], 11, 2 );
 		\add_action( 'wp', [ __CLASS__, 'remove_related_subscriptions' ] );
 		\add_filter( 'woocommerce_account_menu_items', [ __CLASS__, 'my_account_menu_items' ], 1001 );
+		\add_filter( 'woocommerce_endpoint_subscriptions_title', [ __CLASS__, 'subscriptions_endpoint_title' ], 20 );
 		\add_filter( 'woocommerce_account_menu_item_classes', [ __CLASS__, 'menu_item_classes' ], 11, 2 );
 		\add_filter( 'newspack_myaccount_required_fields', [ __CLASS__, 'account_settings_required_fields' ] );
 		\add_action( 'newspack_woocommerce_after_edit_account_form', [ __CLASS__, 'delete_account_modal' ] );
@@ -310,6 +311,8 @@ class My_Account_UI_V1 {
 				return __DIR__ . '/templates/v1/subscription-totals-table.php';
 			case 'myaccount/related-orders.php':
 				return __DIR__ . '/templates/v1/related-orders.php';
+			case 'myaccount/orders.php':
+				return __DIR__ . '/templates/v1/orders.php';
 			case 'myaccount/group-picker.php':
 				return __DIR__ . '/templates/v1/group-picker.php';
 			case 'myaccount/group.php':
@@ -410,7 +413,7 @@ class My_Account_UI_V1 {
 		if ( isset( $items['subscriptions'] ) ) {
 			if ( ! My_Account_Donations::current_user_has_subscriptions_page() ) {
 				unset( $items['subscriptions'] );
-			} elseif ( My_Account_Donations::get_single_subscription( \get_current_user_id() ) ) {
+			} elseif ( self::lists_one_subscription() ) {
 				$items['subscriptions'] = __( 'Subscription', 'newspack-plugin' );
 			}
 		}
@@ -563,13 +566,38 @@ class My_Account_UI_V1 {
 		}
 		$labels = [
 			My_Account_Donations::get_host_endpoint() => __( 'Back to donations', 'newspack-plugin' ),
-			'subscriptions'                           => My_Account_Donations::get_single_subscription( \get_current_user_id() ) ? __( 'Back to subscription', 'newspack-plugin' ) : __( 'Back to subscriptions', 'newspack-plugin' ),
+			'subscriptions'                           => self::lists_one_subscription() ? __( 'Back to subscription', 'newspack-plugin' ) : __( 'Back to subscriptions', 'newspack-plugin' ),
 			'orders'                                  => __( 'Back to orders', 'newspack-plugin' ),
 		];
 		return [
 			'url'   => \wc_get_account_endpoint_url( $section ),
 			'label' => $labels[ $section ],
 		];
+	}
+
+	/**
+	 * Name the Subscriptions page in the browser tab as its menu item and heading are: for
+	 * one subscription when the page lists one.
+	 *
+	 * @param string $title Endpoint title.
+	 * @return string
+	 */
+	public static function subscriptions_endpoint_title( $title ) {
+		if ( __( 'Subscriptions', 'woocommerce-subscriptions' ) === $title && self::lists_one_subscription() ) {
+			return __( 'Subscription', 'newspack-plugin' );
+		}
+		return $title;
+	}
+
+	/**
+	 * Whether the reader has one subscription to list, so the Subscriptions page is named
+	 * for it.
+	 *
+	 * @return bool
+	 */
+	private static function lists_one_subscription(): bool {
+		$user_id = \get_current_user_id();
+		return (bool) My_Account_Donations::get_single_subscription( $user_id ) || My_Account_Gift_Subscriptions::lists_one_subscription( $user_id );
 	}
 
 	/**
@@ -1773,8 +1801,8 @@ class My_Account_UI_V1 {
 
 	/**
 	 * The status modifier for an order or subscription status: success for settled
-	 * states, warning for failed and pending-payment ones, error for cancelled and
-	 * expired ones, neutral for the rest.
+	 * states, warning for failed and pending-payment ones, error for cancelled,
+	 * expired and refunded ones, neutral for the rest.
 	 *
 	 * @param string $status Order or subscription status, without the `wc-` prefix.
 	 * @return string The `newspack-ui__status` modifier, or an empty string for neutral.
@@ -1787,7 +1815,7 @@ class My_Account_UI_V1 {
 		if ( in_array( $status, [ 'failed', 'pending' ], true ) ) {
 			return 'warning';
 		}
-		if ( in_array( $status, [ 'cancelled', 'expired' ], true ) ) {
+		if ( in_array( $status, [ 'cancelled', 'expired', 'refunded' ], true ) ) {
 			return 'error';
 		}
 		return '';
@@ -1797,8 +1825,8 @@ class My_Account_UI_V1 {
 	 * The icon that marks an order or subscription status: a tick for settled
 	 * states, a crossed circle for ended ones, the warning notice's triangle for
 	 * a failed payment, and a clock or part-filled circle for states still in
-	 * progress. A refund takes the settled tick; it stays neutral because the
-	 * modifier gives it no color.
+	 * progress. A refund takes the settled tick, in the error color its modifier
+	 * gives it.
 	 *
 	 * @param string $status Order or subscription status, without the `wc-` prefix.
 	 * @return string A `Newspack_UI_Icons` icon name.
@@ -1810,6 +1838,7 @@ class My_Account_UI_V1 {
 			'completed'      => 'published',
 			'cancelled'      => 'notAllowed',
 			'expired'        => 'notAllowed',
+			'ended'          => 'notAllowed',
 			'failed'         => Newspack_UI::get_notice_icons()['warning'],
 			'pending-cancel' => 'scheduled',
 			'refunded'       => 'published',
@@ -1837,13 +1866,49 @@ class My_Account_UI_V1 {
 	}
 
 	/**
+	 * A box with text on one side and an action on the other.
+	 *
+	 * @param string $title  Title, if any.
+	 * @param string $text   Text.
+	 * @param string $action Markup of the action, escaped.
+	 */
+	public static function render_callout( string $title, string $text, string $action ): void {
+		?>
+		<div class="newspack-ui__box newspack-my-account__callout">
+			<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--gap-4 newspack-ui__stack--align-center newspack-ui__stack--justify-between">
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+					<?php if ( $title ) : ?>
+						<strong class="newspack-ui__font--bold"><?php echo esc_html( $title ); ?></strong>
+					<?php endif; ?>
+					<p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--0"><?php echo esc_html( $text ); ?></p>
+				</div>
+				<?php echo $action; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the callers. ?>
+			</div>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Markup of a button that opens a My Account dialog, the one with the ID
+	 * `newspack-my-account__{$modal_id}`.
+	 *
+	 * @param string $label    Label.
+	 * @param string $variant  Button variant.
+	 * @param string $modal_id ID of the dialog, without its `newspack-my-account__` prefix.
+	 * @return string
+	 */
+	public static function get_modal_button( string $label, string $variant, string $modal_id ): string {
+		return '<button type="button" class="newspack-ui__button newspack-ui__button--' . esc_attr( $variant ) . ' newspack-ui__button--small newspack-ui__button--medium-on-mobile" aria-haspopup="dialog" data-newspack-my-account-modal="' . esc_attr( $modal_id ) . '">' . esc_html( $label ) . '</button>';
+	}
+
+	/**
 	 * Print a status: its decorative icon, then its label.
 	 *
 	 * @param string $modifier The `newspack-ui__status` modifier, or an empty string for neutral.
 	 * @param string $icon     A `Newspack_UI_Icons` icon name.
 	 * @param string $label    Label to show.
 	 */
-	private static function print_status( string $modifier, string $icon, string $label ): void {
+	public static function print_status( string $modifier, string $icon, string $label ): void {
 		?>
 		<span class="newspack-ui__status<?php echo $modifier ? ' newspack-ui__status--' . esc_attr( $modifier ) : ''; ?>"><?php Newspack_UI_Icons::print_svg( $icon ); ?><?php echo esc_html( $label ); ?></span>
 		<?php
@@ -2098,7 +2163,179 @@ class My_Account_UI_V1 {
 	 * @param \WC_Order $order The order.
 	 */
 	public static function render_order_status_column( $order ): void {
-		self::render_order_status( $order, self::get_order_status_label( $order ), self::order_can_be_paid( $order ) );
+		self::render_payment_status( $order, self::order_can_be_paid( $order ) );
+	}
+
+	/**
+	 * Render the status of an order's payment row in a billing history. A refund is a row
+	 * of its own, so a refunded order's payment still reads as paid.
+	 *
+	 * @param \WC_Order $order   The order.
+	 * @param bool      $can_pay Whether to add the "Pay now" link.
+	 */
+	public static function render_payment_status( $order, bool $can_pay ): void {
+		if ( $order->has_status( 'refunded' ) ) {
+			self::render_status( 'completed', __( 'Paid', 'newspack-plugin' ) );
+			return;
+		}
+		self::render_order_status( $order, self::get_order_status_label( $order ), $can_pay );
+	}
+
+	/**
+	 * Render the amount of an order's payment row in a billing history: what was paid,
+	 * whatever was refunded since.
+	 *
+	 * @param \WC_Order $order The order.
+	 */
+	public static function render_payment_amount( $order ): void {
+		echo \wp_kses_post( $order->get_formatted_order_total( '', false ) );
+	}
+
+	/**
+	 * The rows a billing history lists for its orders: each order's payment, each refund
+	 * recorded on it, and the refund still owed on a canceled gift that couldn't be
+	 * refunded automatically. Rows are newest first within the items given, so a paged
+	 * list orders each page on its own; anything that isn't an order, such as a
+	 * subscription, is listed as one row.
+	 *
+	 * @param array         $items         Orders, and any other rows the list holds.
+	 * @param callable|null $get_timestamp When an item happened, as a timestamp. Defaults to the order's creation date.
+	 * @return array[] Rows, each with a `type` (`payment`, `refund` or `refund-pending`),
+	 *                 the `item` it belongs to, its `timestamp`, and for refunds the `amount`.
+	 */
+	public static function get_billing_rows( array $items, ?callable $get_timestamp = null ): array {
+		$get_timestamp = $get_timestamp ?? function( $item ) {
+			$created = $item->get_date_created();
+			return $created ? $created->getTimestamp() : 0;
+		};
+		$rows          = [];
+		foreach ( $items as $item ) {
+			if ( ! is_object( $item ) ) {
+				continue;
+			}
+			if ( $item instanceof \WC_Order && ! is_a( $item, 'WC_Subscription' ) ) {
+				$pending = self::get_pending_refund_row( $item );
+				if ( $pending ) {
+					$rows[] = $pending;
+				}
+				$refunds = (float) $item->get_total_refunded() > 0 && method_exists( $item, 'get_refunds' ) ? (array) $item->get_refunds() : [];
+				foreach ( $refunds as $refund ) {
+					$amount = (float) $refund->get_amount();
+					if ( $amount <= 0 ) {
+						continue;
+					}
+					$date   = $refund->get_date_created();
+					$rows[] = [
+						'type'      => 'refund',
+						'item'      => $item,
+						'timestamp' => $date ? $date->getTimestamp() : (int) $get_timestamp( $item ),
+						'amount'    => $amount,
+					];
+				}
+			}
+			$rows[] = [
+				'type'      => 'payment',
+				'item'      => $item,
+				'timestamp' => (int) $get_timestamp( $item ),
+			];
+		}
+		usort(
+			$rows,
+			function( $a, $b ) {
+				return $b['timestamp'] <=> $a['timestamp'];
+			}
+		);
+		return $rows;
+	}
+
+	/**
+	 * The row for a refund a canceled gift's order still needs from the publisher, dated
+	 * when the gift was canceled, for the amount not yet refunded.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return array|null The row, or null when no refund is owed.
+	 */
+	private static function get_pending_refund_row( $order ): ?array {
+		if ( ! class_exists( Gift_Subscriptions::class ) || ! $order->get_meta( Gift_Subscriptions::ORDER_META_REFUND ) ) {
+			return null;
+		}
+		$decimals = function_exists( 'wc_get_price_decimals' ) ? (int) \wc_get_price_decimals() : 2;
+		$owed     = round( (float) $order->get_total() - (float) $order->get_total_refunded(), $decimals );
+		if ( $owed <= 0 ) {
+			return null;
+		}
+		$timestamp = 0;
+		if ( function_exists( 'wcs_get_subscriptions_for_order' ) ) {
+			foreach ( \wcs_get_subscriptions_for_order( $order, [ 'order_type' => 'parent' ] ) as $subscription ) {
+				$timestamp = Gift_Subscriptions::get_canceled_time( $subscription );
+				if ( $timestamp ) {
+					break;
+				}
+			}
+		}
+		if ( ! $timestamp ) {
+			$created   = $order->get_date_created();
+			$timestamp = $created ? $created->getTimestamp() : 0;
+		}
+		return [
+			'type'      => 'refund-pending',
+			'item'      => $order,
+			'timestamp' => $timestamp,
+			'amount'    => $owed,
+		];
+	}
+
+	/**
+	 * Render the date of a refund row in a billing history.
+	 *
+	 * @param array $row A refund row, from get_billing_rows().
+	 */
+	public static function render_refund_date( array $row ): void {
+		?>
+		<time datetime="<?php echo \esc_attr( \wp_date( 'Y-m-d', $row['timestamp'] ) ); ?>"><?php echo \esc_html( \wp_date( \wc_date_format(), $row['timestamp'] ) ); ?></time>
+		<?php
+	}
+
+	/**
+	 * Render the status of a refund row in a billing history: a recorded refund takes the
+	 * icon of the payment it reverses, in the error color, and one still owed is a warning.
+	 *
+	 * @param array $row A refund row, from get_billing_rows().
+	 */
+	public static function render_refund_status( array $row ): void {
+		if ( 'refund-pending' === $row['type'] ) {
+			self::print_status( 'warning', 'pending', __( 'Refund pending', 'newspack-plugin' ) );
+			return;
+		}
+		self::print_status( 'error', self::get_status_icon( 'completed' ), __( 'Refunded', 'newspack-plugin' ) );
+	}
+
+	/**
+	 * Render the amount of a refund row in a billing history as a negative amount, with
+	 * text that tells screen reader users it is a refund.
+	 *
+	 * @param array $row A refund row, from get_billing_rows().
+	 */
+	public static function render_refund_amount( array $row ): void {
+		echo \wp_kses_post( self::get_refund_amount_markup( $row ) );
+	}
+
+	/**
+	 * A refund row's amount as a negative amount, with text that tells screen reader
+	 * users it is a refund.
+	 *
+	 * @param array $row A refund row, from get_billing_rows().
+	 * @return string The markup.
+	 */
+	public static function get_refund_amount_markup( array $row ): string {
+		$price = \wc_price( $row['amount'], [ 'currency' => $row['item']->get_currency() ] );
+		$text  = html_entity_decode( \wp_strip_all_tags( $price ), ENT_QUOTES, 'UTF-8' );
+		$label = 'refund-pending' === $row['type']
+			/* translators: %s: the amount still to be refunded. */
+			? sprintf( __( '%s to be refunded', 'newspack-plugin' ), $text )
+			/* translators: %s: the amount refunded. */
+			: sprintf( __( 'Refund of %s', 'newspack-plugin' ), $text );
+		return '<span aria-hidden="true">&minus;' . $price . '</span><span class="screen-reader-text">' . \esc_html( $label ) . '</span>';
 	}
 
 	/**
@@ -2109,9 +2346,12 @@ class My_Account_UI_V1 {
 	 * a failed renewal whose subscription's notice carries the Pay button. Any other
 	 * order opens its order page.
 	 *
-	 * @param \WC_Order $order Order.
+	 * A refund row links where its payment's row does, and its label says which refund it is.
+	 *
+	 * @param \WC_Order $order    Order.
+	 * @param string    $row_type The row's type, from get_billing_rows(): `payment`, `refund` or `refund-pending`.
 	 */
-	public static function render_order_number_column( $order ): void {
+	public static function render_order_number_column( $order, $row_type = 'payment' ): void {
 		/* translators: %s: the order number. */
 		$number      = sprintf( _x( '#%s', 'hash before order number', 'newspack-plugin' ), $order->get_order_number() );
 		$invoice_url = My_Account_Invoices::get_row_invoice_url( $order );
@@ -2119,15 +2359,29 @@ class My_Account_UI_V1 {
 			echo \esc_html( $number );
 			return;
 		}
+		$order_number = $order->get_order_number();
 		if ( $invoice_url ) {
-			$url = $invoice_url;
-			/* translators: %s: the order number. */
-			$label = sprintf( __( 'View invoice for order number %s (opens in a new tab)', 'newspack-plugin' ), $order->get_order_number() );
+			$url    = $invoice_url;
+			$labels = [
+				/* translators: %s: the order number. */
+				'refund'         => __( 'View invoice for order number %s, refunded (opens in a new tab)', 'newspack-plugin' ),
+				/* translators: %s: the order number. */
+				'refund-pending' => __( 'View invoice for order number %s, refund pending (opens in a new tab)', 'newspack-plugin' ),
+				/* translators: %s: the order number. */
+				'payment'        => __( 'View invoice for order number %s (opens in a new tab)', 'newspack-plugin' ),
+			];
 		} else {
-			$url = $order->get_view_order_url();
-			/* translators: %s: the order number. */
-			$label = sprintf( __( 'View order number %s', 'newspack-plugin' ), $order->get_order_number() );
+			$url    = $order->get_view_order_url();
+			$labels = [
+				/* translators: %s: the order number. */
+				'refund'         => __( 'View order number %s, refunded', 'newspack-plugin' ),
+				/* translators: %s: the order number. */
+				'refund-pending' => __( 'View order number %s, refund pending', 'newspack-plugin' ),
+				/* translators: %s: the order number. */
+				'payment'        => __( 'View order number %s', 'newspack-plugin' ),
+			];
 		}
+		$label = sprintf( $labels[ $row_type ] ?? $labels['payment'], $order_number );
 		?>
 		<a href="<?php echo \esc_url( $url ); ?>"<?php echo $invoice_url ? ' target="_blank" rel="noopener"' : ''; ?> aria-label="<?php echo \esc_attr( $label ); ?>">
 			<?php echo \esc_html( $number ); ?>
