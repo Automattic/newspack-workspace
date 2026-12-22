@@ -46,6 +46,10 @@ export const findLoops = ( blocks: LayoutBlock[] ): LayoutBlock[] =>
  */
 export const isSingleLoopPattern = ( pattern: LayoutPattern ): boolean => pattern.blocks?.length === 1 && pattern.blocks[ 0 ].name === PARENT_BLOCK;
 
+// The Homepage Posts patterns share the category so the inserter lists them
+// together, but they are page sections rather than layouts for one block.
+const HOMEPAGE_POSTS_PREFIX = 'newspack/homepage-posts-';
+
 /**
  * Patterns the layout picker offers: those made for the Content Loop that hold
  * one or more loops, such as a lead story beside a numbered list.
@@ -53,6 +57,7 @@ export const isSingleLoopPattern = ( pattern: LayoutPattern ): boolean => patter
 export const getLayoutPatterns = ( patterns: LayoutPattern[] ): LayoutPattern[] =>
 	patterns.filter(
 		pattern =>
+			! pattern.name.startsWith( HOMEPAGE_POSTS_PREFIX ) &&
 			( pattern.blockTypes?.includes( PARENT_BLOCK ) || pattern.categories?.includes( PATTERN_CATEGORY ) ) &&
 			findLoops( pattern.blocks ?? [] ).length > 0
 	);
