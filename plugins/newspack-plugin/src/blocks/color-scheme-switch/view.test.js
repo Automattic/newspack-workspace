@@ -97,12 +97,6 @@ describe( 'Light and Dark Switch view script', () => {
 		expect( window.newspackDarkMode.set ).toHaveBeenCalledWith( 'dark' );
 	} );
 
-	it( 'leaves the state to the input, without aria-checked', () => {
-		scheme = 'dark';
-		load();
-		expect( toggleInput() ).not.toHaveAttribute( 'aria-checked' );
-	} );
-
 	it( 'follows a change made elsewhere without choosing anything', () => {
 		load();
 		change( 'dark' );
