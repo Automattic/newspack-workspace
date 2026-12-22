@@ -2,9 +2,10 @@
 /**
  * The Content Loop v2 blocks that stand in for the v1 blocks of the Homepage
  * Posts patterns where v2 is available, keyed by the v1 block markup. Each is
- * what Convert to New Content Loop makes of that v1 block.
- * Side-by-side columns also drop their bottom margin, which the theme would
- * otherwise add to the space between posts.
+ * what Convert to New Content Loop makes of that v1 block, adjusted where the
+ * result would not look like v1: side-by-side columns drop the bottom margin
+ * the theme would add between posts, and four-column grids are wider per column
+ * so phones show one.
  *
  * @package Newspack_Content_Blocks
  */
@@ -671,7 +672,7 @@ return [
 <!-- /wp:newspack-blocks/content-loop-item -->
 <!-- /wp:newspack-blocks/content-loop -->',
 	'<!-- wp:newspack-blocks/homepage-articles {"className":"is-style-default","showExcerpt":false,"imageShape":"portrait","minHeight":50,"showAuthor":false,"postLayout":"grid","columns":4,"postsToShow":4,"mediaPosition":"behind"} /-->' => '<!-- wp:newspack-blocks/content-loop {"postsToShow":4} -->
-<!-- wp:newspack-blocks/content-loop-item {"style":{"spacing":{"blockGap":"var:preset|spacing|50"}},"layout":{"type":"grid","columnCount":4,"minimumColumnWidth":"8rem"}} -->
+<!-- wp:newspack-blocks/content-loop-item {"style":{"spacing":{"blockGap":"var:preset|spacing|50"}},"layout":{"type":"grid","columnCount":4,"minimumColumnWidth":"11rem"}} -->
 <!-- wp:cover {"useFeaturedImage":true,"dimRatio":50,"isUserOverlayColor":true,"minHeight":50,"minHeightUnit":"vh","contentPosition":"bottom left","style":{"elements":{"heading":{"color":{"text":"inherit"}}}}} -->
 <div class="wp-block-cover has-custom-content-position is-position-bottom-left" style="min-height:50vh"><span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span><div class="wp-block-cover__inner-container"><!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"default"}} -->
 <div class="wp-block-group"><!-- wp:newspack-blocks/content-loop-sponsor /-->
@@ -1035,7 +1036,7 @@ return [
 <!-- /wp:newspack-blocks/content-loop-item -->
 <!-- /wp:newspack-blocks/content-loop -->',
 	'<!-- wp:newspack-blocks/homepage-articles {"showExcerpt":false,"showAuthor":false,"postLayout":"grid","columns":4,"postsToShow":4,"typeScale":2} /-->' => '<!-- wp:newspack-blocks/content-loop {"postsToShow":4} -->
-<!-- wp:newspack-blocks/content-loop-item {"style":{"spacing":{"blockGap":"var:preset|spacing|50"}},"layout":{"type":"grid","columnCount":4,"minimumColumnWidth":"8rem"}} -->
+<!-- wp:newspack-blocks/content-loop-item {"style":{"spacing":{"blockGap":"var:preset|spacing|50"}},"layout":{"type":"grid","columnCount":4,"minimumColumnWidth":"11rem"}} -->
 <!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"default"}} -->
 <div class="wp-block-group"><!-- wp:post-featured-image {"isLink":true,"aspectRatio":"4/3","style":{"spacing":{"margin":{"bottom":"var:preset|spacing|30"}}}} /-->
 
