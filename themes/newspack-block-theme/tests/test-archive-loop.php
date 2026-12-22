@@ -633,7 +633,7 @@ class Test_Archive_Loop extends WP_UnitTestCase {
 
 			$this->assertStringNotContainsString( 'Story prompt', $output );
 			$this->assertSame( 1, substr_count( $output, 'Archive prompt' ) );
-			$this->assertMatchesRegularExpression( '#post-' . $this->post_ids[1] . '\b.*<div>Archive prompt</div><article[^>]*post-' . $this->post_ids[2] . '\b#s', $output );
+			$this->assertMatchesRegularExpression( '#post-' . $this->post_ids[1] . '\b.*<div class="newspack-archive-loop__prompt">Archive prompt</div><article[^>]*post-' . $this->post_ids[2] . '\b#s', $output );
 		}
 	}
 

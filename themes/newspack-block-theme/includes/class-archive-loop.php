@@ -269,9 +269,9 @@ final class Archive_Loop {
 	}
 
 	/**
-	 * Leave the main query's loop, add the prompts of Newspack Campaigns between the posts, and
-	 * drop the block's own message when a search finds nothing, as the template has one. Page 2
-	 * and later keep the block, which may have posts there when the main query has none.
+	 * Leave the main query's loop, and drop the block's own message when a search finds nothing,
+	 * as the template has one. Page 2 and later keep the block, which may have posts there when
+	 * the main query has none.
 	 *
 	 * @param string $content Rendered block.
 	 * @param array  $block   Parsed block.
@@ -286,40 +286,7 @@ final class Archive_Loop {
 		if ( ! $wp_query->post_count && ! \is_paged() ) {
 			return '';
 		}
-		return self::insert_prompts( (string) $content );
-	}
-
-	/**
-	 * Add the inline prompts of Newspack Campaigns to a rendered archive loop. Campaigns adds
-	 * them itself to core's Post Template block only, so the first version of the block needs this too.
-	 *
-	 * @param string $content Rendered block.
-	 * @return string
-	 */
-	public static function insert_prompts( string $content ): string {
-		$get_prompts       = [ '\Newspack_Popups_Inserter', 'popups_for_post' ];
-		$get_html          = [ '\Newspack_Popups_Inserter', 'get_inline_prompt_html_for_archive_pages' ];
-		$is_archive_prompt = [ '\Newspack_Popups_Model', 'should_be_inserted_in_archive_pages' ];
-		if ( ! ( \is_archive() || \is_home() ) || ! is_callable( $get_prompts ) || ! is_callable( $get_html ) || ! is_callable( $is_archive_prompt ) ) {
-			return $content;
-		}
-		$prompts = array_filter( (array) call_user_func( $get_prompts ), $is_archive_prompt );
-		if ( ! $prompts ) {
-			return $content;
-		}
-		$items = preg_split( '#(?=<article data-post-id=)#', $content );
-		$total = count( $items ) - 1;
-		if ( $total < 1 ) {
-			return $content;
-		}
-		$last            = (int) strripos( $items[ $total ], '</article>' ) + strlen( '</article>' );
-		$after           = substr( $items[ $total ], $last );
-		$items[ $total ] = substr( $items[ $total ], 0, $last );
-		$output          = $items[0];
-		for ( $i = 1; $i <= $total; $i++ ) {
-			$output .= $items[ $i ] . call_user_func( $get_html, $i, 'div', $prompts );
-		}
-		return $output . $after;
+		return $content;
 	}
 }
 
