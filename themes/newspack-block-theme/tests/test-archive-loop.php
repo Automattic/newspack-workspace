@@ -561,9 +561,9 @@ class Test_Archive_Loop extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The lists with images are wide, and keep that width with each block that can show them.
+	 * The lists with images are wide with a line between posts, and keep both with each block that can show them.
 	 */
-	public function test_lists_with_images_are_wide() {
+	public function test_lists_with_images_are_wide_with_separators() {
 		foreach ( [ 'archive', 'author', 'home', 'search' ] as $slug ) {
 			$content = file_get_contents( dirname( __DIR__ ) . "/templates/$slug.html" ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
 			foreach ( parse_blocks( $content ) as $block ) {
@@ -573,24 +573,17 @@ class Test_Archive_Loop extends WP_UnitTestCase {
 					$this->assertSame( 'wide', $aligned['wp-block-query-pagination__container'] ?? null, $slug );
 				}
 			}
+			$this->assertStringContainsString( '<!-- wp:newspack-blocks/content-loop-item {"className":"is-style-borders"', $content, $slug );
 		}
 
-		$this->assertMatchesRegularExpression( '/<div class="[^"]*\balignwide\b[^"]*\bwp-block-query\b|<div class="[^"]*\bwp-block-query\b[^"]*\balignwide\b/', $this->render( $this->category_url(), 'archive' ) );
+		$output = $this->render( $this->category_url(), 'archive' );
+		$this->assertMatchesRegularExpression( '/<div class="[^"]*\balignwide\b[^"]*\bwp-block-query\b|<div class="[^"]*\bwp-block-query\b[^"]*\balignwide\b/', $output );
+		$list = new WP_HTML_Tag_Processor( $output );
+		$this->assertTrue( $list->next_tag( [ 'class_name' => 'wp-block-post-template' ] ) );
+		$this->assertTrue( $list->has_class( 'is-style-borders' ) );
 		$this->register_v1( true );
 		$this->render( $this->category_url(), 'archive' );
 		$this->assertSame( 'wide', $this->v1_attributes['align'] ?? null );
-	}
-
-	/**
-	 * The lists with images have a line between posts, with each block that can show them.
-	 */
-	public function test_lists_with_images_have_separators() {
-		$list = new WP_HTML_Tag_Processor( $this->render( $this->category_url(), 'archive' ) );
-		$this->assertTrue( $list->next_tag( [ 'class_name' => 'wp-block-post-template' ] ) );
-		$this->assertTrue( $list->has_class( 'is-style-borders' ) );
-
-		$this->register_v1( true );
-		$this->render( $this->category_url(), 'archive' );
 		$this->assertSame( 'newspack-archive-loop is-style-borders', $this->v1_attributes['className'] ?? null );
 	}
 
