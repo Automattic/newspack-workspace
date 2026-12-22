@@ -14,7 +14,7 @@ def req(method,path,payload=None,actor='primary',**kw):
  return requests.request(method,base+'/wp-json'+path,json=payload,auth=auth,timeout=35,allow_redirects=False,**kw)
 admin=requests.Session();admin.headers['Cookie']=f['cookie']
 def save(extra):
- data={'action':'agent_access_admin_update','nonce':f['nonce'],'user_id':f['users']['agent'],'scope_read_only':'1','scope_list_users':'0','rate_limit':'unlimited','content_policy':'standard'};data.update(extra)
+ data={'action':'agent_access_admin_update','nonce':f['nonce'],'user_id':f['users']['agent'],'uuid':f['credentials']['primary']['uuid'],'scope_read_only':'1','scope_list_users':'0','rate_limit':'unlimited','content_policy':'standard'};data.update(extra)
  return admin.post(base+'/wp-admin/admin-ajax.php',data=data,timeout=35)
 def state():return json.loads(remote('wp eval-file /tmp/aa-users-20261119/fixture.php inspect'))
 u='/wp/v2/users';target=u+'/'+str(f['users']['hidden']);own=u+'/'+str(f['users']['agent'])

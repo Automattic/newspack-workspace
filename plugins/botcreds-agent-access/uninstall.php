@@ -46,12 +46,23 @@ foreach ( $agent_access_user_ids as $agent_access_uid ) {
 	}
 }
 
-// Remove all site-specific runtime grants; no capabilities were persisted.
+// Remove all site-specific runtime grants and connection settings; no capabilities were persisted.
+$agent_access_meta_prefixes = array(
+	'_agent_access_site_management_',
+	'_agent_access_app_',
+	'_agent_access_custom_',
+	'_agent_access_scope_',
+	'_agent_access_status_',
+	'_agent_access_cp_',
+	'_agent_access_rl_',
+);
 foreach ( $agent_access_user_ids as $agent_access_uid ) {
 	$agent_access_user_meta = get_user_meta( $agent_access_uid );
 	foreach ( array_keys( $agent_access_user_meta ) as $agent_access_key ) {
-		if ( 0 === strpos( $agent_access_key, '_agent_access_site_management_' ) ) {
-			delete_user_meta( $agent_access_uid, $agent_access_key );
+		foreach ( $agent_access_meta_prefixes as $agent_access_prefix ) {
+			if ( 0 === strpos( $agent_access_key, $agent_access_prefix ) ) {
+				delete_user_meta( $agent_access_uid, $agent_access_key );
+			}
 		}
 	}
 }
@@ -77,6 +88,9 @@ $wpdb->delete( $wpdb->commentmeta, array( 'meta_key' => '_agent_access_mentions'
 
 // Remove rate limit option.
 delete_option( '_agent_access_rate_limits' );
+
+// Remove the approval setting.
+delete_option( 'agent_access_require_approval' );
 
 // Remove the Agent role.
 remove_role( 'agent' );

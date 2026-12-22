@@ -62,6 +62,7 @@ function agent_access_init() {
 	$tracker      = new Agent_Access_Tracker();
 	$mentions     = new Agent_Access_Mentions();
 	$activity_log = new Agent_Access_Activity_Log();
+	add_action( 'wp_delete_application_password', array( $api, 'clear_connection' ), 10, 2 );
 	$admin->init();
 	( new Agent_Access_Settings( $api ) )->init();
 	$tracker->init();
@@ -165,7 +166,7 @@ function agent_access_plugins_api( $res, $action, $args ) {
 			'<p>The plain-text password is shown once when created. WordPress stores only a hash, so the password cannot be retrieved later. If you lose it, revoke the old one and create a new connection.</p>' .
 
 			'<h3>Can I have multiple agent connections?</h3>' .
-			'<p>BotCreds manages one Application Password per user. Revoke the existing one before creating a new connection, or create a separate Agent user for each agent. Reads do not appear in the default write-only activity log.</p>',
+			'<p>Yes. Each person can connect both Claude and ChatGPT, with one connection for each. For other agents, create a separate Agent user for each one, since an Agent user has a single connection. Reads do not appear in the default write-only activity log.</p>',
 
 		'changelog'    =>
 			'<h4>2.2.2</h4>' .

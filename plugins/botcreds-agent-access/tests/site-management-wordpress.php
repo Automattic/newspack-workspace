@@ -94,6 +94,25 @@ try {
  $payload['site_management'] = array( '1' ); $payload['scope_types'] = array( '*' );
  $r = sm_ajax( $admin, 'handle_admin_update_ajax', $payload );
  sm_check( false === $r['success'] && $scope === Agent_Access_Scope::get( $agent, $uuid ), 'invalid grant input cannot partially mutate scope' );
+ // A person with two connections: every change names one, and touches only that one.
+ $second = $api->create_password( $agent, 'claude' ); sm_check( ! is_wp_error( $second ), 'a second connection for an app' );
+ $payload = array( 'user_id' => $agent, 'uuid' => $second['uuid'], 'scope_types' => array( 'page' ), 'rate_limit' => 'standard', 'content_policy' => 'strict' );
+ $r = sm_ajax( $admin, 'handle_admin_update_ajax', $payload );
+ sm_check( true === $r['success'] && array( 'page' ) === Agent_Access_Scope::get( $agent, $second['uuid'] ) && $scope === Agent_Access_Scope::get( $agent, $uuid ), 'saving one connection leaves the other as it was' );
+ unset( $payload['uuid'] );
+ sm_check( false === sm_ajax( $admin, 'handle_admin_update_ajax', $payload )['success'] && false === sm_ajax( $admin, 'handle_admin_revoke_ajax', array( 'user_id' => $agent ), 'agent_access_admin_revoke' )['success'], 'with two connections, a request has to say which' );
+ $theirs = $api->create_password( $other );
+ sm_check( false === sm_ajax( $admin, 'handle_admin_revoke_ajax', array( 'user_id' => $agent, 'uuid' => $theirs['uuid'] ), 'agent_access_admin_revoke' )['success'] && null !== $api->get_password( $other, $theirs['uuid'] ), 'someone else\'s connection is refused' );
+ $api->revoke_password( $other );
+ $r = sm_ajax( $admin, 'handle_admin_revoke_ajax', array( 'user_id' => $agent, 'uuid' => $second['uuid'] ), 'agent_access_admin_revoke' );
+ sm_check( true === $r['success'] && null === $api->get_password( $agent, $second['uuid'] ) && null !== $api->get_password( $agent, $uuid ), 'revoking one keeps the other' );
+ sm_check( Agent_Access_Site_Management::is_enabled( $agent ), 'site management stays while a connection is left' );
+ $last = sm_user( 'agent' ); $only = $api->create_password( $last ); Agent_Access_Site_Management::save( $last, true );
+ sm_ajax( $admin, 'handle_admin_revoke_ajax', array( 'user_id' => $last, 'uuid' => $only['uuid'] ), 'agent_access_admin_revoke' );
+ sm_check( ! Agent_Access_Site_Management::is_enabled( $last ), 'site management goes with the last connection' );
+ $listed = $api->create_password( $last ); Agent_Access_Scope::save( $last, $listed['uuid'], array( 'post' ) ); Agent_Access_Site_Management::save( $last, true );
+ WP_Application_Passwords::delete_application_password( $last, $listed['uuid'] );
+ sm_check( ! Agent_Access_Site_Management::is_enabled( $last ) && '' === get_user_meta( $last, Agent_Access_Scope::META_PREFIX . $listed['uuid'], true ), 'revoking from WordPress\'s own list clears it too' );
  sm_actor( $agent );
  $r = sm_ajax( $admin, 'handle_admin_update_ajax', array( 'user_id' => $agent, 'scope_types' => array( '*' ), 'site_management' => '1' ) );
  sm_check( false === $r['success'] && $scope === Agent_Access_Scope::get( $agent, $uuid ), 'agent self-escalation rejected before scope mutation' );

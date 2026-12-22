@@ -395,6 +395,7 @@ class Agent_Access_Scope {
 	 * @param string $uuid      App password UUID.
 	 * @param array  $post_types Array of post type slugs, e.g. ['post','page'].
 	 *                           Pass ['*'] for full, ['__read_only__'] for read-only.
+	 * @return bool Whether anything was written. False for a failed write, and when the scope was already this one.
 	 */
 	public static function save( $user_id, $uuid, $post_types ) {
 		if ( ! is_array( $post_types ) ) {
@@ -417,7 +418,7 @@ class Agent_Access_Scope {
 			}
 		}
 
-		update_user_meta( (int) $user_id, self::META_PREFIX . $uuid, wp_json_encode( $clean ) );
+		return (bool) update_user_meta( (int) $user_id, self::META_PREFIX . $uuid, wp_json_encode( $clean ) );
 	}
 
 	/**
