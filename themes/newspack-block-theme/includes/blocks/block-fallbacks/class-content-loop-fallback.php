@@ -63,6 +63,9 @@ final class Content_Loop_Fallback {
 		// Without Contextual mode, as in the retired Newspack Blocks plugin, v1 would list the latest posts on every archive.
 		$can_use_v1 = $v1 && ! Block_Fallbacks::is_stand_in( Archive_Loop::V1_BLOCK ) && ( ! $is_contextual || isset( $v1->attributes['contextualMode'] ) );
 		if ( $can_use_v1 ) {
+			if ( $uses_main_query ) {
+				$GLOBALS['wp_query']->in_the_loop = true;
+			}
 			$list = \render_block(
 				[
 					'blockName'    => Archive_Loop::V1_BLOCK,
@@ -72,6 +75,10 @@ final class Content_Loop_Fallback {
 					'innerContent' => [],
 				]
 			);
+			if ( $uses_main_query ) {
+				$GLOBALS['wp_query']->in_the_loop = false;
+				$list                             = Archive_Loop::insert_prompts( $list );
+			}
 		} else {
 			$list = self::render_post_template( $attributes, $item, $uses_main_query );
 		}

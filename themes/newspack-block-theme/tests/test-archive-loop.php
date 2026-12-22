@@ -398,11 +398,31 @@ class Test_Archive_Loop extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The Content Loop runs inside the main loop, as an inheriting Query Loop does.
+	 * Both versions of the block run inside the main loop, as an inheriting Query Loop does.
 	 */
 	public function test_runs_in_the_main_loop() {
+		$this->register_v1( true );
+		$this->assertStringContainsString( 'in-the-loop', $this->render( $this->category_url(), 'archive' ) );
 		$this->register_v2();
 		$this->assertStringContainsString( 'in-the-loop', $this->render( $this->category_url(), 'archive' ) );
+	}
+
+	/**
+	 * Newspack Campaigns' archive prompts appear between the posts, as they do in a Query Loop.
+	 */
+	public function test_shows_archive_prompts_between_posts() {
+		require_once __DIR__ . '/mocks/class-newspack-popups-inserter.php';
+		Newspack_Popups_Inserter::$prompt_after = 2;
+		$this->register_v1( true );
+		$first_version = $this->render( $this->category_url(), 'archive' );
+		$this->register_v2();
+		$second_version                         = $this->render( $this->category_url(), 'archive' );
+		Newspack_Popups_Inserter::$prompt_after = 0;
+
+		foreach ( [ $first_version, $second_version ] as $output ) {
+			$this->assertSame( 1, substr_count( $output, 'Archive prompt' ) );
+			$this->assertMatchesRegularExpression( '#post-' . $this->post_ids[1] . '\b.*<div>Archive prompt</div><article[^>]*post-' . $this->post_ids[2] . '\b#s', $output );
+		}
 	}
 
 	/**

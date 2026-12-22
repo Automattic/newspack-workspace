@@ -257,12 +257,12 @@ final class Archive_Loop {
 
 	/**
 	 * Add the inline prompts of Newspack Campaigns to a rendered archive loop. Campaigns adds
-	 * them itself to core's Post Template block only.
+	 * them itself to core's Post Template block only, so the first version of the block needs this too.
 	 *
 	 * @param string $content Rendered block.
 	 * @return string
 	 */
-	private static function insert_prompts( string $content ): string {
+	public static function insert_prompts( string $content ): string {
 		$get_prompts = [ '\Newspack_Popups_Inserter', 'get_inline_prompt_html_for_archive_pages' ];
 		if ( ! is_callable( $get_prompts ) || ! ( \is_archive() || \is_home() ) ) {
 			return $content;
