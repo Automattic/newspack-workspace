@@ -138,21 +138,59 @@ class Test_Archive_Loop extends WP_UnitTestCase {
 	 * @return string
 	 */
 	private function render_plugin_loop( $attributes, $block_name, $class_name ) {
-		$args  = apply_filters( // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-			'newspack_blocks_build_articles_query',
-			[
-				'post_type'           => 'post',
-				'posts_per_page'      => $attributes['postsToShow'],
-				'ignore_sticky_posts' => true,
-			],
-			$attributes,
-			$block_name
-		);
 		$items = '';
-		foreach ( ( new WP_Query( $args ) )->posts as $post ) {
+		foreach ( ( new WP_Query( $this->get_plugin_query( $attributes, $block_name ) ) )->posts as $post ) {
 			$items .= sprintf( '<article data-post-id="%1$d" class="post-%1$d%2$s">%3$s</article>', $post->ID, $GLOBALS['wp_query']->in_the_loop ? ' in-the-loop' : '', get_the_title( $post ) );
 		}
 		return '<div class="' . $class_name . '">' . $items . '</div>';
+	}
+
+	/**
+	 * Query of a loop. A contextual one lists the page's own posts, paged by the block's number of posts.
+	 *
+	 * @param array  $attributes Block attributes.
+	 * @param string $block_name Block name.
+	 * @return array WP_Query arguments.
+	 */
+	private function get_plugin_query( $attributes, $block_name ) {
+		$args = [
+			'post_type'           => 'post',
+			'posts_per_page'      => $attributes['postsToShow'],
+			'ignore_sticky_posts' => true,
+		];
+		if ( ! empty( $attributes['contextualMode'] ) ) {
+			$args['offset'] = ( max( 1, (int) get_query_var( 'paged' ) ) - 1 ) * $attributes['postsToShow'];
+			$args['cat']    = get_query_var( 'cat' );
+			$args['s']      = get_query_var( 's' );
+		}
+		return apply_filters( 'newspack_blocks_build_articles_query', $args, $attributes, $block_name ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+	}
+
+	/**
+	 * Number of pages a contextual loop's posts fill, counted as the plugin does.
+	 *
+	 * @param int $posts_to_show Number of posts the block shows.
+	 * @return int
+	 */
+	private function count_plugin_pages( $posts_to_show ) {
+		$attributes = [
+			'postsToShow'    => $posts_to_show,
+			'contextualMode' => true,
+			'stickyFirst'    => is_home(),
+			'className'      => Archive_Loop::CLASS_NAME,
+		];
+		$count      = new WP_Query(
+			array_merge(
+				$this->get_plugin_query( $attributes, Archive_Loop::BLOCK ),
+				[
+					'offset'         => 0,
+					'posts_per_page' => 1,
+					'fields'         => 'ids',
+					'no_found_rows'  => false,
+				]
+			)
+		);
+		return (int) ceil( $count->found_posts / $posts_to_show );
 	}
 
 	/**
@@ -407,6 +445,26 @@ class Test_Archive_Loop extends WP_UnitTestCase {
 		$this->assertArrayHasKey( Archive_Loop::QUERY_VAR, Archive_Loop::use_main_query( $args, $attributes, Archive_Loop::BLOCK ) );
 		$this->assertSame( $args, Archive_Loop::use_main_query( $args, array_merge( $attributes, [ 'postsToShow' => 6 ] ), Archive_Loop::BLOCK ) );
 		$this->assertSame( $args, Archive_Loop::use_main_query( $args, array_merge( $attributes, [ 'className' => '' ] ), Archive_Loop::BLOCK ) );
+	}
+
+	/**
+	 * A sticky post the blog query leaves out shows on the first page without adding a page.
+	 */
+	public function test_sticky_posts_do_not_add_a_page() {
+		$first_day = end( $this->post_ids );
+		stick_post( $first_day );
+		$narrow = function ( $query ) {
+			if ( $query->is_main_query() ) {
+				$query->set( 'post__in', array_slice( $this->post_ids, 0, self::PER_PAGE ) );
+			}
+		};
+		add_action( 'pre_get_posts', $narrow );
+		$this->go_to( home_url( '/' ) );
+		remove_action( 'pre_get_posts', $narrow );
+
+		$this->assertSame( self::PER_PAGE, $GLOBALS['wp_query']->found_posts );
+		$this->assertSame( self::PER_PAGE + 1, $GLOBALS['wp_query']->post_count );
+		$this->assertSame( 1, $this->count_plugin_pages( self::PER_PAGE ) );
 	}
 
 	/**

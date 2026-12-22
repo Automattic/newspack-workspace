@@ -215,9 +215,12 @@ final class Archive_Loop {
 		if ( 'ids' !== $query->get( 'fields' ) ) {
 			return array_values( array_filter( array_map( 'get_post', (array) $wp_query->posts ) ) );
 		}
-		// A main query that doesn't count its posts still has the ones up to this page.
-		$shown              = $wp_query->post_count ? ( max( 1, (int) $wp_query->get( 'paged' ) ) - 1 ) * self::get_posts_per_page() + $wp_query->post_count : 0;
-		$query->found_posts = max( (int) $wp_query->found_posts, $shown );
+		$found = (int) $wp_query->found_posts;
+		if ( ! $found && $wp_query->post_count ) {
+			// A main query that doesn't count its posts still has the ones up to this page.
+			$found = ( max( 1, (int) $wp_query->get( 'paged' ) ) - 1 ) * self::get_posts_per_page() + $wp_query->post_count;
+		}
+		$query->found_posts = $found;
 		return [];
 	}
 
