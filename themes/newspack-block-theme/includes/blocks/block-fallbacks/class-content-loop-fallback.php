@@ -285,6 +285,9 @@ final class Content_Loop_Fallback {
 		}
 
 		$wrapper = array_intersect_key( $attributes, array_flip( [ 'align', 'className', 'textColor' ] ) );
+		if ( in_array( 'is-style-borders', explode( ' ', $item['attrs']['className'] ?? '' ), true ) ) {
+			$wrapper['className'] = trim( ( $wrapper['className'] ?? '' ) . ' is-style-borders' );
+		}
 		return $wrapper + array_intersect_key( $display + $attributes, $supported );
 	}
 

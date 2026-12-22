@@ -582,6 +582,19 @@ class Test_Archive_Loop extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The lists with images have a line between posts, with each block that can show them.
+	 */
+	public function test_lists_with_images_have_separators() {
+		$list = new WP_HTML_Tag_Processor( $this->render( $this->category_url(), 'archive' ) );
+		$this->assertTrue( $list->next_tag( [ 'class_name' => 'wp-block-post-template' ] ) );
+		$this->assertTrue( $list->has_class( 'is-style-borders' ) );
+
+		$this->register_v1( true );
+		$this->render( $this->category_url(), 'archive' );
+		$this->assertSame( 'newspack-archive-loop is-style-borders', $this->v1_attributes['className'] ?? null );
+	}
+
+	/**
 	 * Both versions of the block run inside the main loop, as an inheriting Query Loop does.
 	 */
 	public function test_runs_in_the_main_loop() {

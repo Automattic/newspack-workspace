@@ -37,6 +37,11 @@
 	}
 }
 
+.wp-block-post-template.is-style-borders > .wp-block-post + .wp-block-post {
+	border-top: 1px solid var(--wp--preset--color--base-3);
+	padding-top: var(--wp--style--block-gap);
+}
+
 main > .alignwide > .wp-block-term-description {
 	max-width: var(--wp--style--global--content-size);
 }
