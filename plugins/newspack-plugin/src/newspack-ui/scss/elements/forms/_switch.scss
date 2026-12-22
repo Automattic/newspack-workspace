@@ -34,6 +34,10 @@
 	}
 }
 
+.newspack-ui__switch.newspack-ui__switch {
+	font-weight: inherit;
+}
+
 .newspack-ui__switch--inherit-color {
 	--newspack-ui-switch-fill: currentcolor;
 	--newspack-ui-switch-glyph: currentcolor;
@@ -47,7 +51,7 @@
 		--newspack-ui-switch-glyph: currentcolor;
 		--newspack-ui-switch-line: currentcolor;
 		--newspack-ui-switch-knob: currentcolor;
-		--newspack-ui-switch-quiet: color-mix(in oklab, currentcolor 70%, transparent);
+		--newspack-ui-switch-quiet: currentcolor;
 
 		color: color-mix(in oklab, currentcolor 50%, transparent);
 	}
@@ -56,12 +60,12 @@
 .newspack-ui__switch .newspack-ui__switch__input[type="checkbox"] {
 	appearance: none;
 	cursor: inherit;
-	height: 100%;
+	height: 100% !important;
 	inset: 0;
 	margin: 0;
 	opacity: 0;
 	position: absolute;
-	width: 100%;
+	width: 100% !important;
 	z-index: 1;
 }
 
@@ -94,7 +98,7 @@
 	}
 }
 
-@media ( hover: hover ) and ( pointer: fine ) {
+@media ( hover: hover ) and ( pointer: fine ) and ( forced-colors: none ) {
 	.newspack-ui__switch:not(.newspack-ui__switch--inherit-color):hover .newspack-ui__switch__input:not(:checked, :disabled) + .newspack-ui__switch__track {
 		--newspack-ui-switch-line: var(--newspack-ui-color-text);
 	}

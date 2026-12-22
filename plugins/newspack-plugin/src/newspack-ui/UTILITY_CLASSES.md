@@ -150,7 +150,7 @@ Unlike a `meter`, a slider is a control: give it a visible `<label>`, and show t
 
 ## Switch
 
-A checkbox with the switch role and a drawn track, for a setting that applies at once. It works with or without a `.newspack-ui` container. Print it with the PHP helper, which also refuses a switch without a label or with only one icon:
+A checkbox with the switch role and a drawn track, for a setting that applies at once. It works with or without a `.newspack-ui` container. Print it with the PHP helper, which prints nothing without a label and falls back to the plain switch when only one icon is given:
 
 ```php
 Newspack_UI::print_switch(
@@ -164,7 +164,7 @@ Newspack_UI::print_switch(
 );
 ```
 
-`get_switch()` returns the same markup. Both also take `id`, `name`, `value`, `checked` and `disabled`. The input has `autocomplete="off"`.
+`get_switch()` returns the same markup. In a modal's `content`, pass `content_is_safe`, or the modal strips the switch role and the icons. Both also take `id`, `name`, `value`, `checked` and `disabled`. The input has `autocomplete="off"`.
 
 | Class | Description |
 |-------|-------------|

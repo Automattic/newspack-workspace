@@ -48,8 +48,10 @@ describe( 'Light and Dark Switch edit', () => {
 		const toggle = container.querySelector( '.newspack-ui__switch' );
 		expect( toggle ).toHaveClass( 'newspack-ui__switch--icons' );
 		expect( screen.getByText( 'Dark mode' ) ).toHaveClass( 'screen-reader-text' );
-		expect( toggle.style.getPropertyValue( '--newspack-ui-switch-icon-off' ) ).toContain( 'data:image/svg+xml' );
+		const SUN_RAY = encodeURIComponent( 'M3 12' );
+		expect( toggle.style.getPropertyValue( '--newspack-ui-switch-icon-off' ) ).toContain( SUN_RAY );
 		expect( toggle.style.getPropertyValue( '--newspack-ui-switch-icon-on' ) ).toContain( 'data:image/svg+xml' );
+		expect( toggle.style.getPropertyValue( '--newspack-ui-switch-icon-on' ) ).not.toContain( SUN_RAY );
 	} );
 
 	it( 'shows the Simple style for an unknown style', () => {

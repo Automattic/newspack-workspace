@@ -535,7 +535,8 @@ class Newspack_UI {
 	/**
 	 * An icon as a CSS image, which the switch uses as a mask.
 	 *
-	 * The stroke is heavier than the icon's own because the switch draws it at 16px.
+	 * The stroke is heavier than the icon's own because the switch draws it at 16px. The root's fill="none" goes
+	 * because an icon whose paths set no fill would be invisible as a mask; print_svg() drops it too.
 	 *
 	 * @param string $icon Newspack UI icon name.
 	 * @return string CSS `url()` value. Empty when there is no such icon.
@@ -545,7 +546,8 @@ class Newspack_UI {
 		if ( null === $svg ) {
 			return '';
 		}
-		$svg = str_replace( 'stroke-width="1.5"', 'stroke-width="1.75"', preg_replace( '/\s+/', ' ', $svg ) );
+		$svg = preg_replace( [ '/\s+/', '/^(<svg[^>]*) fill="none"/' ], [ ' ', '$1' ], $svg );
+		$svg = str_replace( 'stroke-width="1.5"', 'stroke-width="1.75"', $svg );
 		return 'url("data:image/svg+xml,' . rawurlencode( $svg ) . '")';
 	}
 

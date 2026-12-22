@@ -8,7 +8,7 @@ What the Newspack-shaped shadcn components do not match, and the values that hav
 - **Input, Textarea**: no currency or one-time-code variants.
 - **Label**: no required or optional markers.
 - **Checkbox, Radio Group**: Radix renders a button, not a native input; no bordered choice cards.
-- **Switch**: Radix renders a button with `role="switch"`, where newspack-ui uses a native checkbox, so `autocomplete` does not apply. No option to take the color of the surrounding text (`newspack-ui__switch--inherit-color`). Icons are React nodes drawn inside the knob; newspack-ui masks them from the track, so the pixels differ slightly while it moves.
+- **Switch**: Radix renders a button with `role="switch"`, where newspack-ui uses a native checkbox, so `autocomplete` does not apply. No option to take the color of the surrounding text (`newspack-ui__switch--inherit-color`). Icons are React nodes drawn inside the knob; newspack-ui masks them from the track, so the pixels differ slightly while it moves, and thickens their stroke to 1.75, which here is up to the caller.
 - **Select**: the open list is a Radix popover (surface, border, elevation 2). newspack-ui shows the operating system list, so they cannot match. Option padding is our choice.
 - **Card**: no filled, colored or sized variants.
 - **Dialog**: overlay click closes it (Radix), it does not in newspack-ui. Radix focuses the first button, newspack-ui focuses the title. No sheet drag, steps or footer.

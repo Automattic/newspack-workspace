@@ -41,10 +41,25 @@ class Newspack_Test_UI_Switch extends WP_UnitTestCase {
 		);
 
 		$this->assertStringContainsString( 'class="newspack-ui__switch newspack-ui__switch--icons"', $output );
-		$this->assertStringContainsString( '--newspack-ui-switch-icon-off: url(&quot;data:image/svg+xml,', $output );
-		$this->assertStringContainsString( '--newspack-ui-switch-icon-on: url(&quot;data:image/svg+xml,', $output );
+		$this->assertMatchesRegularExpression( '/icon-off: url\(&quot;data:image\/svg\+xml,[^;]*svg-icon--shadow[^;]*&quot;\); --newspack-ui-switch-icon-on: url\(&quot;data:image\/svg\+xml,[^;]*svg-icon--moon/', $output );
 		$this->assertStringNotContainsString( '<svg', $output );
 		$this->assertSame( 2, substr_count( $output, rawurlencode( 'stroke-width="1.75"' ) ) );
+	}
+
+	/**
+	 * An icon whose paths set no fill of their own still paints as a mask.
+	 */
+	public function test_icons_without_their_own_fill_are_visible() {
+		$output = Newspack_UI::get_switch(
+			[
+				'label'    => 'Notify by email',
+				'icon_off' => 'globe',
+				'icon_on'  => 'email',
+			]
+		);
+
+		$this->assertStringContainsString( 'newspack-ui__switch--icons', $output );
+		$this->assertStringNotContainsString( rawurlencode( 'fill="none"' ), $output );
 	}
 
 	/**
