@@ -1,4 +1,6 @@
 .newspack-color-scheme-switch {
+	line-height: 0;
+
 	@media ( scripting: none ) {
 		display: none;
 	}
@@ -57,7 +59,6 @@
 	& &__toggle {
 		font-size: var(--newspack-ui-font-size-small);
 		line-height: var(--newspack-ui-line-height-small);
-		padding: 0 var(--newspack-ui-spacer-1);
 	}
 }
 

@@ -16,6 +16,7 @@
 	<div class="wp-block-columns alignwide are-vertically-aligned-center">
 		<!-- wp:column {"verticalAlignment":"center"} -->
 		<div class="wp-block-column is-vertically-aligned-center">
+			<!-- wp:newspack/color-scheme-switch /-->
 		</div>
 		<!-- /wp:column -->
 
