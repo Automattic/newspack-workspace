@@ -164,7 +164,7 @@ Newspack_UI::print_switch(
 );
 ```
 
-`get_switch()` returns the same markup. In a modal's `content`, pass `content_is_safe`, or the modal strips the switch role and the icons. Both also take `id`, `name`, `value`, `checked` and `disabled`. The input has `autocomplete="off"`.
+`get_switch()` returns the same markup. Both also take `id`, `name`, `value`, `checked` and `disabled`. The input has `autocomplete="off"`. A modal strips the switch role and the icons from its `content` unless you pass `content_is_safe`, which prints all of `content` as it is, so escape everything else in it.
 
 | Class | Description |
 |-------|-------------|
