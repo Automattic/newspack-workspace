@@ -285,3 +285,7 @@ Gaps found moving the product site (newspack-ui-theme-site) onto the kit, where 
 ## Switch
 
 207. **`Switch` takes a required `label` and two icons or none.** It follows the newspack-ui switch: a 40 by 24 track, or 48 by 28 with icons, the knob moving on `--newspack-ui-duration-indicator` and `--newspack-ui-ease-out`. Unlike the other fields, the label is a prop rather than a `Label` the caller adds, so a switch cannot ship without a name; `hideLabel` keeps it for screen readers. `iconOff` and `iconOn` are typed as a pair, so one alone fails to type-check, and a caller without types gets the plain switch. Both icons are drawn the same way, on the knob, so any two work together. It is built on the Radix `Switch`, like the other controls here; the differences from the native checkbox are listed in `gaps.md`.
+
+## Theme toggle icons
+
+208. **The theme toggle shows a moon in light mode and a sun in dark mode.** It is the icon of the theme a press switches to, as in the Simple style of the Light and Dark Switch block. `MoonIcon` and `SunIcon` in `newspack-ui-icons` are copied by hand from `packages/icons/src/moon.tsx` and the `shadow` icon of `@wordpress/icons`, and `AppearanceIcon`, which only the toggle used, is gone. Both icons render, and `dark:hidden` and `not-dark:hidden` pick one, so a page rendered on the server in dark mode never shows the moon first. Supersedes the icon in 201.
