@@ -537,7 +537,7 @@ class Test_Post_Date extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Test the per-post "Hide last updated date" toggle hides it here too.
+	 * Test choosing "Hidden" on a post hides it here too.
 	 */
 	public function test_updated_date_hidden_by_post_toggle() {
 		$post_id = $this->create_updated_post();
@@ -1231,7 +1231,7 @@ class Test_Post_Date extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Each per-post toggle, in both directions.
+	 * Each meta key the updated date field writes, in both directions.
 	 *
 	 * @return array
 	 */
@@ -1247,13 +1247,13 @@ class Test_Post_Date extends \WP_UnitTestCase {
 	/**
 	 * With the block editor's Custom Fields panel on, every save is followed by
 	 * a post of the panel's form, carrying each field's value from page load.
-	 * That stale value must not undo what the toggle just saved.
+	 * That stale value must not undo the choice just saved.
 	 *
 	 * @dataProvider data_updated_date_toggles
 	 *
-	 * @param string $meta_key  The toggle's meta key.
+	 * @param string $meta_key  The meta key behind the choice.
 	 * @param string $old_value The value stored when the editor loaded.
-	 * @param bool   $new_value The value the toggle saves.
+	 * @param bool   $new_value The value the choice saves.
 	 */
 	public function test_custom_fields_form_cannot_undo_the_toggle( $meta_key, $old_value, $new_value ) {
 		require_once ABSPATH . 'wp-admin/includes/post.php';
@@ -1266,14 +1266,14 @@ class Test_Post_Date extends \WP_UnitTestCase {
 		// An earlier save left a row, which the panel lists on load.
 		$meta_id = add_post_meta( $post_id, $meta_key, $old_value );
 
-		// The toggle saves over REST.
+		// The choice saves over REST.
 		$request = new \WP_REST_Request( 'POST', '/wp/v2/posts/' . $post_id );
 		$request->set_body_params( [ 'meta' => [ $meta_key => $new_value ] ] );
 		$this->assertSame( 200, rest_do_request( $request )->get_status() );
 		$this->assertSame(
 			$new_value,
 			(bool) get_post_meta( $post_id, $meta_key, true ),
-			'The REST save should record the toggle.'
+			'The REST save should record the choice.'
 		);
 
 		// Then the editor posts the panel's form with the row's page-load value.
@@ -1293,7 +1293,7 @@ class Test_Post_Date extends \WP_UnitTestCase {
 		$this->assertSame(
 			$new_value,
 			(bool) get_post_meta( $post_id, $meta_key, true ),
-			'The Custom Fields form should not overwrite what the toggle saved.'
+			'The Custom Fields form should not overwrite the saved choice.'
 		);
 	}
 
@@ -1431,5 +1431,24 @@ class Test_Post_Date extends \WP_UnitTestCase {
 		$ids = $this->get_post_summary_field_ids( 'post' );
 
 		$this->assertSame( 'newspack_show_updated_date', end( $ids ) );
+	}
+
+	/**
+	 * A form another plugin emptied reaches the response as an object, and is left alone.
+	 */
+	public function test_empty_post_summary_form_is_left_alone() {
+		$this->require_entity_fields();
+		add_filter(
+			'get_entity_view_config_posttype_post',
+			function ( $data ) {
+				return $data->set( [ 'form' => [] ], 1 );
+			}
+		);
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$path = '/wp/v2/view-config?kind=postType&name=post&_fields=form';
+
+		$preload = rest_preload_api_request( [], $path );
+
+		$this->assertEquals( new \stdClass(), $preload[ $path ]['body']['form'] );
 	}
 }

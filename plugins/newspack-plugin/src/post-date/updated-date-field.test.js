@@ -1,7 +1,7 @@
 /**
  * Internal dependencies
  */
-import fields from '.';
+import fields from '../../assets/updated-date-field';
 
 describe( 'updated date field', () => {
 	it.each( [

@@ -686,18 +686,15 @@ class Post_Date {
 	 * field module.
 	 */
 	public static function register_field_script_module() {
-		$path = NEWSPACK_ABSPATH . 'dist/script-modules/updated-date-field.js';
-		if ( ! function_exists( 'wp_register_script_module' ) || ! file_exists( $path ) ) {
+		if ( ! function_exists( 'wp_register_script_module' ) ) {
 			return;
 		}
 
-		$asset = include NEWSPACK_ABSPATH . 'dist/script-modules/updated-date-field.asset.php';
-
 		wp_register_script_module(
 			self::FIELD_SCRIPT_MODULE,
-			plugins_url( 'dist/script-modules/updated-date-field.js', NEWSPACK_PLUGIN_FILE ),
+			plugins_url( 'assets/updated-date-field.js', NEWSPACK_PLUGIN_FILE ),
 			[],
-			$asset['version'] ?? false
+			filemtime( NEWSPACK_ABSPATH . 'assets/updated-date-field.js' )
 		);
 	}
 
@@ -759,10 +756,6 @@ class Post_Date {
 	 * Register the "Updated date" field on each supported post type.
 	 */
 	public static function register_updated_date_field() {
-		if ( ! function_exists( 'wp_register_entity_fields' ) ) {
-			return;
-		}
-
 		/** This filter is documented in includes/class-post-date.php */
 		$post_types = apply_filters( 'newspack_updated_date_supported_post_types', [ 'post' ] );
 		foreach ( $post_types as $post_type ) {
@@ -795,7 +788,8 @@ class Post_Date {
 		}
 
 		$data = $response->get_data();
-		if ( empty( $data['form']['fields'] ) ) {
+		// An empty form reaches the response as an object, which cannot be read as an array.
+		if ( ! is_array( $data ) || ! is_array( $data['form'] ?? null ) || empty( $data['form']['fields'] ) || ! is_array( $data['form']['fields'] ) ) {
 			return $response;
 		}
 

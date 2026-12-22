@@ -3,7 +3,7 @@
  * Built into the shared `commons` chunk, its bundle waits for `commons.js` before it runs, and on a
  * page without that file the client never starts and every submission is refused.
  */
-const [ webpackConfig ] = require( '../../../webpack.config' );
+const webpackConfig = require( '../../../webpack.config' );
 
 describe( 'reCAPTCHA client build', () => {
 	it( 'keeps the client entry out of the shared commons chunk', () => {

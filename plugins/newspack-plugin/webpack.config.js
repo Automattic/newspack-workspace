@@ -163,25 +163,4 @@ webpackConfig.module.rules.push( {
 	type: 'asset/resource',
 } );
 
-// The main build cleans dist/, which would take the script modules built alongside it.
-webpackConfig.output.clean = { keep: /^(fonts|images|script-modules)\// };
-
-// Script modules cannot share a configuration with classic scripts. They import no
-// WordPress package, so they need no externals.
-const scriptModulesConfig = getBaseWebpackConfig( {
-	entry: { 'script-modules/updated-date-field': resolveSource( 'src', 'script-modules', 'updated-date-field', 'index' ) },
-	experiments: { outputModule: true },
-	output: {
-		path: path.join( __dirname, 'dist' ),
-		filename: '[name].js',
-		module: true,
-		chunkFormat: 'module',
-		library: { type: 'module' },
-	},
-} );
-scriptModulesConfig.optimization = { ...scriptModulesConfig.optimization, splitChunks: false };
-// Only the asset file with the version is wanted from the plugins.
-const dependencyExtraction = scriptModulesConfig.plugins.find( plugin => plugin.constructor.name === 'DependencyExtractionWebpackPlugin' );
-scriptModulesConfig.plugins = [ new dependencyExtraction.constructor() ];
-
-module.exports = [ webpackConfig, scriptModulesConfig ];
+module.exports = webpackConfig;
