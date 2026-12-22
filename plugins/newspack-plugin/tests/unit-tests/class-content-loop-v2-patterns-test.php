@@ -71,6 +71,17 @@ class Content_Loop_V2_Patterns_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * None of this plugin's Covers is positioned left or right, which would put a
+	 * short title on the wrong side of its photo in right-to-left languages.
+	 */
+	public function test_covers_follow_the_reading_direction() {
+		$markup = implode( '', require dirname( NEWSPACK_PLUGIN_FILE ) . '/includes/templates/block-patterns/content-loop-v2.php' );
+		$this->assertStringContainsString( '<!-- wp:cover ', $markup );
+		$this->assertDoesNotMatchRegularExpression( '/"contentPosition":"[a-z]+ (left|right)"/', $markup );
+		$this->assertDoesNotMatchRegularExpression( '/is-position-[a-z]+-(left|right)/', $markup );
+	}
+
+	/**
 	 * Homepage patterns and layouts reach publishers with v2 blocks where the
 	 * site offers v2.
 	 */

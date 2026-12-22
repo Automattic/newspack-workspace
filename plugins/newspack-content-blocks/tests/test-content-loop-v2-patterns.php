@@ -402,7 +402,7 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * No shipped Cover is positioned left or right. Core then sizes the content to
+	 * None of this plugin's Covers is positioned left or right. Core then sizes the content to
 	 * its text and keeps it on that side, so in a right-to-left language a short
 	 * title sits on the wrong side of its photo.
 	 */
@@ -417,8 +417,9 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 						continue;
 					}
 					++$covers;
-					$this->assertDoesNotMatchRegularExpression( '/ (left|right)$/', $block['attrs']['contentPosition'] ?? '', basename( $file ) );
-					$this->assertDoesNotMatchRegularExpression( '/is-position-[a-z]+-(left|right)/', $block['innerHTML'], basename( $file ) );
+					$position = $block['attrs']['contentPosition'];
+					$this->assertDoesNotMatchRegularExpression( '/ (left|right)$/', $position, basename( $file ) );
+					$this->assertStringContainsString( ' is-position-' . str_replace( ' ', '-', $position ) . '"', $block['innerHTML'], basename( $file ) );
 				}
 			}
 		}
