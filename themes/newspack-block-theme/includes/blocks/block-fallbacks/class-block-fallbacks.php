@@ -74,6 +74,20 @@ final class Block_Fallbacks {
 			'newspack/my-account-button'               => [],
 			'newspack/color-scheme-switch'             => [],
 			'newspack-blocks/homepage-articles'        => [],
+			'newspack-blocks/content-loop'             => [
+				'render'            => [ Content_Loop_Fallback::class, 'render' ],
+				'skip_inner_blocks' => true,
+				'edit'              => 'inner',
+				'save'              => 'inner',
+			],
+			'newspack-blocks/content-loop-item'        => [
+				'render'            => '__return_empty_string',
+				'skip_inner_blocks' => true,
+				'edit'              => 'inner',
+				'save'              => 'inner',
+			],
+			'newspack-blocks/content-loop-sponsor'     => [],
+			'newspack-blocks/content-loop-tag-labels'  => [],
 			'newspack/overlay-menu'                    => [ 'save' => 'wrapper' ],
 			'newspack/overlay-menu-trigger'            => [],
 			'newspack/overlay-menu-panel'              => [ 'save' => 'wrapper' ],
@@ -155,6 +169,17 @@ final class Block_Fallbacks {
 	 */
 	public static function get_names() {
 		return array_keys( self::get_fallbacks() );
+	}
+
+	/**
+	 * Whether the block registered under a name is a stand-in, not the plugin's own.
+	 *
+	 * @param string $name Block name.
+	 * @return bool
+	 */
+	public static function is_stand_in( $name ) {
+		$block_type = \WP_Block_Type_Registry::get_instance()->get_registered( $name );
+		return $block_type && in_array( self::SCRIPT_HANDLE, (array) $block_type->editor_script_handles, true );
 	}
 
 	/**

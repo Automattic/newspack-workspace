@@ -34,6 +34,10 @@ class Test_Block_Fallbacks extends WP_UnitTestCase {
 		'newspack/responsive-container'            => 'newspack-plugin/src/blocks/responsive-container/block.json',
 		'newspack/responsive-container-breakpoint' => 'newspack-plugin/src/blocks/responsive-container/breakpoint/block.json',
 		'newspack-blocks/homepage-articles'        => 'newspack-content-blocks/src/blocks/homepage-articles/block.json',
+		'newspack-blocks/content-loop'             => 'newspack-content-blocks/src/blocks/content-loop/block.json',
+		'newspack-blocks/content-loop-item'        => 'newspack-content-blocks/src/blocks/content-loop-item/block.json',
+		'newspack-blocks/content-loop-sponsor'     => 'newspack-content-blocks/src/blocks/content-loop-sponsor/block.json',
+		'newspack-blocks/content-loop-tag-labels'  => 'newspack-content-blocks/src/blocks/content-loop-tag-labels/block.json',
 	];
 
 	/**
