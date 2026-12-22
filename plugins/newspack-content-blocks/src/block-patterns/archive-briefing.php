@@ -38,7 +38,7 @@ ob_start();
 <!-- /wp:newspack-blocks/content-loop -->
 
 <!-- wp:newspack-blocks/content-loop {"postsToShow":4,"contextualMode":true,"hideOnPaged":true,"stickyFirst":true} -->
-<!-- wp:newspack-blocks/content-loop-item {"style":{"spacing":{"blockGap":"var:preset|spacing|50"}},"layout":{"type":"grid","columnCount":2,"minimumColumnWidth":"12rem"}} -->
+<!-- wp:newspack-blocks/content-loop-item {"style":{"spacing":{"blockGap":"var:preset|spacing|50"},"@mobile":{"layout":{"columnCount":1}}},"layout":{"type":"grid","columnCount":2}} -->
 <!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"default"}} -->
 <div class="wp-block-group"><!-- wp:newspack-blocks/content-loop-sponsor /-->
 
