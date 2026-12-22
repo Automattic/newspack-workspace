@@ -561,6 +561,27 @@ class Test_Archive_Loop extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The lists with images are wide, and keep that width with each block that can show them.
+	 */
+	public function test_lists_with_images_are_wide() {
+		foreach ( [ 'archive', 'author', 'home', 'search' ] as $slug ) {
+			$content = file_get_contents( dirname( __DIR__ ) . "/templates/$slug.html" ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+			foreach ( parse_blocks( $content ) as $block ) {
+				if ( 'main' === ( $block['attrs']['tagName'] ?? '' ) ) {
+					$aligned = array_column( array_column( $block['innerBlocks'], 'attrs' ), 'align', 'className' );
+					$this->assertSame( 'wide', $aligned[ Archive_Loop::CLASS_NAME ] ?? null, $slug );
+					$this->assertSame( 'wide', $aligned['wp-block-query-pagination__container'] ?? null, $slug );
+				}
+			}
+		}
+
+		$this->assertMatchesRegularExpression( '/<div class="[^"]*\balignwide\b[^"]*\bwp-block-query\b|<div class="[^"]*\bwp-block-query\b[^"]*\balignwide\b/', $this->render( $this->category_url(), 'archive' ) );
+		$this->register_v1( true );
+		$this->render( $this->category_url(), 'archive' );
+		$this->assertSame( 'wide', $this->v1_attributes['align'] ?? null );
+	}
+
+	/**
 	 * Both versions of the block run inside the main loop, as an inheriting Query Loop does.
 	 */
 	public function test_runs_in_the_main_loop() {

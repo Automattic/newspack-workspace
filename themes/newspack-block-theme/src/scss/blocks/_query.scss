@@ -19,4 +19,12 @@
 			}
 		}
 	}
+
+	.newspack-content-loop__item .wp-block-columns:has(> .wp-block-column .wp-block-post-featured-image .components-placeholder) {
+		display: block;
+
+		> .wp-block-column:has(.wp-block-post-featured-image .components-placeholder) {
+			display: none;
+		}
+	}
 }
