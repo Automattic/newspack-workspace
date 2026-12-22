@@ -1296,4 +1296,140 @@ class Test_Post_Date extends \WP_UnitTestCase {
 			'The Custom Fields form should not overwrite what the toggle saved.'
 		);
 	}
+
+	/**
+	 * Skip on WordPress versions without the post summary field APIs.
+	 */
+	private function require_entity_fields(): void {
+		if ( ! function_exists( 'wp_register_entity_fields' ) ) {
+			$this->markTestSkipped( 'Needs the Entity Fields API (WordPress 7.2).' );
+		}
+	}
+
+	/**
+	 * Data provider for the field each setting produces.
+	 *
+	 * @return array[]
+	 */
+	public function data_updated_date_field() {
+		$always   = 'Readers see the date the post was last updated.';
+		$override = 'Another plugin can still show the updated date on this post.';
+		$hours    = 'Readers see the updated date if the post was edited at least %s after it was published.';
+		return [
+			'setting off'                => [ false, 24, false, 'newspack_show_updated_date', $always, null ],
+			'setting off, with override' => [ false, 24, true, 'newspack_show_updated_date', $always, $override ],
+			'setting on'                 => [ true, 24, false, 'newspack_hide_updated_date', sprintf( $hours, '24 hours' ), null ],
+			'setting on, one hour'       => [ true, 1, false, 'newspack_hide_updated_date', sprintf( $hours, '1 hour' ), null ],
+			'setting on, no minimum'     => [ true, 0, false, 'newspack_hide_updated_date', $always, null ],
+			'setting on, with override'  => [ true, 24, true, 'newspack_hide_updated_date', sprintf( $hours, '24 hours' ), null ],
+		];
+	}
+
+	/**
+	 * The field's meta key and descriptions follow the site's settings.
+	 *
+	 * @dataProvider data_updated_date_field
+	 *
+	 * @param bool        $sitewide           Whether the sitewide setting is on.
+	 * @param int         $threshold          Minimum hours after publishing.
+	 * @param bool        $has_override       Whether the override filter has a callback.
+	 * @param string      $field_id           Expected field id.
+	 * @param string      $shown_description  Expected "Shown" description.
+	 * @param string|null $hidden_description Expected "Hidden" description.
+	 */
+	public function test_updated_date_field_follows_settings( $sitewide, $threshold, $has_override, $field_id, $shown_description, $hidden_description ) {
+		set_theme_mod( 'post_updated_date', $sitewide );
+		set_theme_mod( 'post_updated_date_threshold', $threshold );
+		if ( $has_override ) {
+			add_filter( 'newspack_updated_date_override', '__return_null' );
+		}
+
+		$field = Post_Date::get_updated_date_field();
+
+		$this->assertSame( $field_id, $field['id'] );
+		$this->assertSame( [ 'shown', 'hidden' ], array_column( $field['elements'], 'value' ) );
+		$this->assertSame( $shown_description, $field['elements'][0]['description'] );
+		$this->assertSame( $hidden_description, $field['elements'][1]['description'] ?? null );
+	}
+
+	/**
+	 * Each supported post type, and no other, gets the field with its script module.
+	 */
+	public function test_updated_date_field_registered_on_supported_post_types() {
+		$this->require_entity_fields();
+		$this->reset_entity_fields_registry();
+
+		$this->assertContains( 'newspack_show_updated_date', array_column( wp_get_registered_entity_fields( 'postType', 'post' ), 'id' ) );
+		$this->assertNotContains( 'newspack_show_updated_date', array_column( wp_get_registered_entity_fields( 'postType', 'page' ), 'id' ) );
+		$this->assertContains(
+			[
+				'id'     => Post_Date::FIELD_SCRIPT_MODULE,
+				'fields' => [ 'newspack_show_updated_date' ],
+			],
+			wp_get_registered_entity_field_modules( 'postType', 'post' )
+		);
+
+		$this->reset_entity_fields_registry();
+	}
+
+	/**
+	 * The registry fills once per request, so drop it to have it filled again.
+	 */
+	private function reset_entity_fields_registry(): void {
+		$instance = new \ReflectionProperty( \WP_Entity_Fields_Registry::class, 'instance' );
+		$instance->setAccessible( true );
+		$instance->setValue( null, null );
+	}
+
+	/**
+	 * Read the post summary's form as the editor preloads it.
+	 *
+	 * @param string $post_type Post type.
+	 * @return string[] Field ids, in order.
+	 */
+	private function get_post_summary_field_ids( string $post_type ): array {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$path    = '/wp/v2/view-config?kind=postType&name=' . $post_type . '&_fields=form';
+		$preload = rest_preload_api_request( [], $path );
+		return array_map(
+			function ( $field ) {
+				return is_array( $field ) ? $field['id'] : $field;
+			},
+			$preload[ $path ]['body']['form']['fields']
+		);
+	}
+
+	/**
+	 * The field sits right after core's date field, and nothing else moves.
+	 */
+	public function test_updated_date_field_follows_date_in_post_summary() {
+		$this->require_entity_fields();
+		remove_filter( 'rest_post_dispatch', [ Post_Date::class, 'add_field_to_post_summary' ] );
+		$core_ids = $this->get_post_summary_field_ids( 'post' );
+		add_filter( 'rest_post_dispatch', [ Post_Date::class, 'add_field_to_post_summary' ], 10, 3 );
+
+		$ids = $this->get_post_summary_field_ids( 'post' );
+
+		$date = array_search( 'date', $core_ids, true );
+		array_splice( $core_ids, $date + 1, 0, [ 'newspack_show_updated_date' ] );
+		$this->assertSame( $core_ids, $ids );
+		$this->assertNotContains( 'newspack_show_updated_date', $this->get_post_summary_field_ids( 'page' ) );
+	}
+
+	/**
+	 * Without a date field to follow, the field goes last.
+	 */
+	public function test_updated_date_field_goes_last_without_a_date_field() {
+		$this->require_entity_fields();
+		add_filter(
+			'get_entity_view_config_posttype_post',
+			function ( $data ) {
+				return $data->remove( [ 'form' => [ 'fields' => [ 'date' ] ] ], \WP_View_Config_Data::LATEST_VERSION );
+			}
+		);
+
+		$ids = $this->get_post_summary_field_ids( 'post' );
+
+		$this->assertSame( 'newspack_show_updated_date', end( $ids ) );
+	}
 }
