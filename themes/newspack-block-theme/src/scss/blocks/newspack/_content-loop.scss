@@ -223,6 +223,11 @@
 					padding-bottom: 0;
 				}
 			}
+
+			&.newspack-archive-loop article:only-of-type {
+				border-bottom: 0;
+				padding-bottom: 0;
+			}
 		}
 
 		&.image-alignbehind {
