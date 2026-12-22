@@ -21,7 +21,7 @@
 	</div>
 	<!-- /wp:group -->
 
-	<!-- wp:newspack-block-theme/article-subtitle {} /-->
+	<!-- wp:newspack-block-theme/article-subtitle {"fontSize":"large"} /-->
 
 	<!-- wp:pattern {"slug":"newspack-block-theme/post-meta-single-line-avatar"} /-->
 
