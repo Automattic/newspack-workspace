@@ -82,9 +82,33 @@ final class Overlay_Search_Block {
 	 * @return bool
 	 */
 	private static function is_jetpack_instant_search_active(): bool {
-		return class_exists( 'Jetpack' )
+		if (
+			class_exists( 'Jetpack' )
 			&& \Jetpack::is_module_active( 'search' )
-			&& (bool) \get_option( 'instant_search_enabled' );
+			&& (bool) \get_option( 'instant_search_enabled' )
+		) {
+			return true;
+		}
+
+		return self::is_standalone_jetpack_instant_search_active();
+	}
+
+	/**
+	 * Whether Instant Search is on through the standalone Jetpack Search plugin.
+	 *
+	 * The plugin constant is required because other plugins can bundle the search
+	 * package without ever loading its front-end script.
+	 *
+	 * @return bool
+	 */
+	private static function is_standalone_jetpack_instant_search_active(): bool {
+		if ( ! defined( 'JETPACK_SEARCH_PLUGIN__SLUG' ) || ! class_exists( 'Automattic\Jetpack\Search\Module_Control' ) ) {
+			return false;
+		}
+
+		$module_control = new \Automattic\Jetpack\Search\Module_Control();
+
+		return $module_control->is_active() && $module_control->is_instant_search_enabled();
 	}
 
 	/**

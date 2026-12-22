@@ -23,7 +23,7 @@ Standard button block supports are available too: text/background color, typogra
 - Clicking the trigger opens a full-screen overlay containing a `core/search` form, with focus moved into the search input.
 - The overlay is a focus-trapped dialog: Tab cycles within it, Escape closes it, and clicking the background (scrim) or the close button closes it too. Focus returns to the trigger on close.
 - Each block instance is independent — a trigger only opens its own overlay.
-- If Jetpack Instant Search is active, the trigger instead links to site search as a `.jetpack-search-filter__link`, and Jetpack's script provides the overlay. No Newspack panel is rendered in this case.
+- If Jetpack Instant Search is active, through either the Jetpack plugin or the standalone Jetpack Search plugin, the trigger instead links to site search as a `.jetpack-search-filter__link`, and Jetpack's script provides the overlay. No Newspack panel is rendered in this case.
 
 ## Notes
 - Block theme only. Registration is gated on `wp_is_block_theme()` (PHP) and `newspack_blocks.is_block_theme` (JS).
