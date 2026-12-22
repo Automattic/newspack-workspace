@@ -4,8 +4,9 @@
  *
  * Hooks rest_pre_insert_post / rest_pre_insert_attachment to intercept the
  * prepared post object before it is written to the database.  This lets the
- * policy silently downgrade a 'publish' status to 'draft' or 'pending', and
- * block creation once a daily post cap is reached.
+ * policy silently downgrade any status that isn't a draft or pending review,
+ * such as published, scheduled or private, and block creation once a daily
+ * post cap is reached.
  *
  * Post counts are tracked via transients keyed to the credential UUID, not the
  * user, so separate credentials for the same user are governed independently.
@@ -30,6 +31,12 @@ class Agent_Access_Content_Policy {
 
 	const META_PREFIX    = '_agent_access_cp_';
 	const DEFAULT_POLICY = 'standard';
+
+	/**
+	 * Statuses a gated agent may set. Anything else can reach readers, now or later: a scheduled post publishes
+	 * itself, and a private newsletter is one that has been sent.
+	 */
+	const ALLOWED_STATUSES = array( 'draft', 'pending', 'auto-draft', 'inherit', 'trash' );
 
 	/**
 	 * Register hooks.
@@ -110,14 +117,21 @@ class Agent_Access_Content_Policy {
 
 		// ── Publish gating (applies on both create AND update) ────────────
 		if ( 'allow' !== $policy['publish_gating'] ) {
-			$request_status = $request->get_param( 'status' );
-			if (
-				( isset( $prepared_post->post_status ) && 'publish' === $prepared_post->post_status ) ||
-				'publish' === $request_status
-			) {
+			$current_status = $is_create ? false : get_post_status( $prepared_post->ID );
+			// Scheduling a live post would take it down, so it stays as it is.
+			if ( 'publish' === $current_status && 'future' === $request->get_param( 'status' ) ) {
+				$prepared_post->post_status = 'publish';
+				$request->set_param( 'status', 'publish' );
+			}
+			$statuses = array_filter( array( $prepared_post->post_status ?? null, $request->get_param( 'status' ) ), 'is_string' );
+			// Sending back the status a post already has isn't publishing it, and gating that would take a live post down.
+			if ( array_diff( $statuses, self::ALLOWED_STATUSES, array( $current_status ) ) ) {
 				$prepared_post->post_status = $policy['publish_gating']; // 'draft' | 'pending'
 				// Also lock the request param so the REST layer can't bypass via status field.
 				$request->set_param( 'status', $policy['publish_gating'] );
+			} elseif ( 'future' === $current_status || ( 'publish' === $current_status && strtotime( ( $prepared_post->post_date_gmt ?? '' ) . ' UTC' ) > time() ) ) {
+				// WordPress publishes a scheduled post given a past date, and takes a live one down given a future date.
+				unset( $prepared_post->post_date, $prepared_post->post_date_gmt, $prepared_post->edit_date );
 			}
 		}
 
