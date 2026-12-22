@@ -34,7 +34,7 @@ const appendSubtitleToTitleDOMElement = (
 	subtitle: string | undefined,
 	editorDoc: Document,
 	callback: ( updatedSubtitle: string | null ) => void
-): void => {
+): HTMLElement | null => {
 	const titleWrapperEl = editorDoc.querySelector( '.editor-visual-editor__post-title-wrapper' );
 
 	if ( titleWrapperEl ) {
@@ -73,24 +73,30 @@ const appendSubtitleToTitleDOMElement = (
 		if ( subtitleEl.textContent !== subtitleText ) {
 			subtitleEl.textContent = subtitleText;
 		}
+		return subtitleEl;
 	}
+	return null;
 };
 
 /**
  * This functionality is handled via DOM interaction, which is risky, but in the name of WYSIWYG.
- * The post subtitle is edited directly beneath the post title. The Article Subtitle block,
- * registered in editor.tsx, only displays it.
+ * The post subtitle is edited directly beneath the post title, while the canvas shows the title.
+ * The Article Subtitle block, registered in editor.tsx, only displays it.
  */
 const NewspackSubtitlePanel = (): ReactNode => {
-	const subtitle = useSelect(
+	const { subtitle, showsTitle } = useSelect( select => {
 		// The editor selectors are untyped for string-keyed stores; assert at the store boundary.
-		select =>
-			(
-				select( 'core/editor' ) as {
-					getEditedPostAttribute: ( attribute: 'meta' ) => Record< string, string | undefined >;
-				}
-			 ).getEditedPostAttribute( 'meta' )[ META_FIELD_NAME ]
-	);
+		const editor = select( 'core/editor' ) as {
+			getEditedPostAttribute: ( attribute: 'meta' ) => Record< string, string | undefined > | undefined;
+			getCurrentPostType: () => string | null;
+			getRenderingMode: () => string;
+		};
+		return {
+			subtitle: editor.getEditedPostAttribute( 'meta' )?.[ META_FIELD_NAME ],
+			// "Edit template" swaps the post for the template without reloading the editor.
+			showsTitle: editor.getCurrentPostType() === 'post' && editor.getRenderingMode() === 'post-only',
+		};
+	}, [] );
 	// Same boundary cast: useDispatch( 'core/editor' ) has no exported descriptor either.
 	const { editPost } = useDispatch( 'core/editor' ) as {
 		editPost: ( edits: { meta: Record< string, string | null > } ) => void;
@@ -110,26 +116,29 @@ const NewspackSubtitlePanel = (): ReactNode => {
 	useEffect( () => {
 		subtitleRef.current = subtitle;
 	}, [ subtitle ] );
-	// Mount effect: poll for canvas, then create element.
-	const timeoutRef = useRef< ReturnType< typeof setTimeout > | undefined >( undefined );
+	// While the canvas shows the title: poll for the title, then create the element. The canvas
+	// is redrawn around the element when the template is shown, so remove it then.
 	useEffect( () => {
+		if ( ! showsTitle ) {
+			return;
+		}
+		let timeout: ReturnType< typeof setTimeout > | undefined;
+		let subtitleEl: HTMLElement | null = null;
 		let retryCount = 0;
 		const maxRetries = 50; // 5 seconds at 100ms intervals.
 		const tryAppend = () => {
-			const editorDoc = getEditorCanvas();
-			const titleWrapperEl = editorDoc.querySelector( '.editor-visual-editor__post-title-wrapper' );
-			if ( titleWrapperEl ) {
-				appendSubtitleToTitleDOMElement( subtitleRef.current, editorDoc, saveSubtitle );
-			} else if ( retryCount < maxRetries ) {
+			subtitleEl = appendSubtitleToTitleDOMElement( subtitleRef.current, getEditorCanvas(), saveSubtitle );
+			if ( ! subtitleEl && retryCount < maxRetries ) {
 				retryCount++;
-				timeoutRef.current = setTimeout( tryAppend, 100 );
+				timeout = setTimeout( tryAppend, 100 );
 			}
 		};
 		tryAppend();
 		return () => {
-			clearTimeout( timeoutRef.current );
+			clearTimeout( timeout );
+			subtitleEl?.remove();
 		};
-	}, [] ); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [ showsTitle, saveSubtitle ] );
 
 	// Sync effect: update element when subtitle changes.
 	// Extracted from appendSubtitleToTitleDOMElement() above.
