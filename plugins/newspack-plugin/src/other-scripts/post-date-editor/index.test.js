@@ -32,8 +32,8 @@ register(
 
 require( './index' );
 
-const open = value => {
-	fireEvent.click( screen.getByRole( 'button', { name: `Edit updated date: ${ value }` } ) );
+const open = () => {
+	fireEvent.click( screen.getByRole( 'button', { name: 'Edit updated date' } ) );
 };
 
 describe( 'post date editor row', () => {
@@ -48,26 +48,41 @@ describe( 'post date editor row', () => {
 		[ 'hide', {}, 'Shown', 'Hidden', { newspack_hide_updated_date: true } ],
 		[ 'hide', { newspack_hide_updated_date: true }, 'Hidden', 'Shown', { newspack_hide_updated_date: false } ],
 	] )( 'in %s mode with meta %j reads %s and writes the meta for %s', ( mode, meta, current, choice, expected ) => {
-		window.newspackPostDate = { mode, postTypes: [ 'post' ], threshold: 24 };
+		window.newspackPostDate = { mode, postTypes: [ 'post' ], threshold: '24' };
 		mockMeta = meta;
 		render( <Panel /> );
 
-		open( current );
+		expect( screen.getByRole( 'button', { name: 'Edit updated date' } ) ).toHaveAccessibleDescription( current );
+		open();
 		fireEvent.click( screen.getByRole( 'radio', { name: choice } ) );
 
 		expect( mockEditPost ).toHaveBeenCalledWith( { meta: expected } );
 	} );
 
 	it.each( [
-		[ 'hide', 48, 'Readers see it if the post was edited at least 48 hours after it was published.' ],
-		[ 'hide', 0, 'Readers see the date the post was last updated.' ],
-		[ 'show', 24, 'Readers see the date the post was last updated.' ],
-	] )( 'describes Shown in %s mode with a %i hour threshold', ( mode, threshold, description ) => {
-		window.newspackPostDate = { mode, postTypes: [ 'post' ], threshold };
+		[ 'hide', '48', 'Readers see the updated date if the post was edited at least 48 hours after it was published.' ],
+		[ 'hide', '1', 'Readers see the updated date if the post was edited at least 1 hour after it was published.' ],
+		[ 'hide', '0', 'Readers see the date the post was last updated.' ],
+		[ 'show', '24', 'Readers see the date the post was last updated.' ],
+	] )( 'describes Shown in %s mode with a %s hour threshold', ( mode, threshold, description ) => {
+		window.newspackPostDate = { mode, postTypes: [ 'post' ], threshold, hasOverride: '' };
 		render( <Panel /> );
 
-		open( mode === 'hide' ? 'Shown' : 'Hidden' );
+		open();
 
-		expect( screen.getByText( description ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'radio', { name: 'Shown' } ) ).toHaveAccessibleDescription( description );
+	} );
+
+	it.each( [
+		[ 'show', '1', 'Another plugin can still show it on some posts.' ],
+		[ 'show', '', '' ],
+		[ 'hide', '1', '' ],
+	] )( 'in %s mode with override flag "%s" describes Hidden as "%s"', ( mode, hasOverride, description ) => {
+		window.newspackPostDate = { mode, postTypes: [ 'post' ], threshold: '24', hasOverride };
+		render( <Panel /> );
+
+		open();
+
+		expect( screen.getByRole( 'radio', { name: 'Hidden' } ) ).toHaveAccessibleDescription( description );
 	} );
 } );

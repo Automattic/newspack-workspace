@@ -548,7 +548,7 @@ class Post_Date {
 	}
 
 	/**
-	 * Register per-post meta for updated date toggles.
+	 * Register per-post meta for the updated date choice.
 	 */
 	public static function register_meta() {
 		/**
@@ -596,12 +596,12 @@ class Post_Date {
 	}
 
 	/**
-	 * Keep the updated-date toggles out of the block editor's Custom Fields panel.
+	 * Keep the updated-date meta out of the block editor's Custom Fields panel.
 	 *
 	 * The panel posts the value each field had when the editor loaded, after the
-	 * post itself saves. Left unprotected, that stale value overwrites whatever a
-	 * toggle just saved. Protected meta is neither listed in the panel nor written
-	 * from its form, while the toggles' REST saves still answer to the
+	 * post itself saves. Left unprotected, that stale value overwrites whatever the
+	 * sidebar just saved. Protected meta is neither listed in the panel nor written
+	 * from its form, while the sidebar's REST saves still answer to the
 	 * auth_callback registered in register_meta().
 	 *
 	 * @param bool   $is_protected Whether the key is protected.
@@ -672,7 +672,7 @@ class Post_Date {
 	}
 
 	/**
-	 * Enqueue editor sidebar script for per-post toggles.
+	 * Enqueue editor sidebar script for the per-post updated date setting.
 	 */
 	public static function enqueue_editor_assets() {
 		/** This filter is documented in includes/class-post-date.php */
@@ -704,9 +704,10 @@ class Post_Date {
 			$handle,
 			'newspackPostDate',
 			[
-				'mode'      => $mode,
-				'postTypes' => $post_types,
-				'threshold' => (int) get_theme_mod( 'post_updated_date_threshold', 24 ),
+				'mode'        => $mode,
+				'postTypes'   => $post_types,
+				'threshold'   => (int) get_theme_mod( 'post_updated_date_threshold', 24 ),
+				'hasOverride' => has_filter( 'newspack_updated_date_override' ),
 			]
 		);
 	}

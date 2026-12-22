@@ -8,9 +8,11 @@ interface Window {
 	newspackPostDate?: {
 		/** The updated-date display mode: 'hide' or 'show'. */
 		mode: string;
-		/** Post types the per-post toggle applies to. */
+		/** Post types the per-post updated date setting applies to. */
 		postTypes: string[];
 		/** Minimum hours between publishing and the last edit before the sitewide setting shows the date. */
-		threshold: number;
+		threshold: string;
+		/** '1' when something is hooked on newspack_updated_date_override, '' otherwise. */
+		hasOverride: string;
 	};
 }
