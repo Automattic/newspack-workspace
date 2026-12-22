@@ -22,7 +22,7 @@ ob_start();
 
 <!-- wp:newspack-blocks/content-loop {"postsToShow":1,"contextualMode":true,"hideOnPaged":true,"stickyFirst":true} -->
 <!-- wp:newspack-blocks/content-loop-item -->
-<!-- wp:columns {"style":{"spacing":{"blockGap":{"left":"var:preset|spacing|30"},"margin":{"bottom":"0"}}}} -->
+<!-- wp:columns {"style":{"spacing":{"margin":{"bottom":"0"}}}} -->
 <div class="wp-block-columns" style="margin-bottom:0"><!-- wp:column {"width":"50%"} -->
 <div class="wp-block-column" style="flex-basis:50%"><!-- wp:post-featured-image {"isLink":true,"aspectRatio":"4/3"} /--></div>
 <!-- /wp:column -->
