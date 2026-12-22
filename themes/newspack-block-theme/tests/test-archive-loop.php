@@ -420,18 +420,40 @@ class Test_Archive_Loop extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Newspack Campaigns' archive prompts appear between the posts, as they do in a Query Loop.
+	 * Newspack Campaigns' archive prompts appear between the posts, as they do in a Query Loop,
+	 * and are looked up once for the list, even when there are none.
 	 */
 	public function test_shows_archive_prompts_between_posts() {
 		require_once __DIR__ . '/mocks/class-newspack-popups-inserter.php';
-		Newspack_Popups_Inserter::$prompt_after = 2;
-		$this->register_v1( true );
-		$first_version = $this->render( $this->category_url(), 'archive' );
 		$this->register_v2();
-		$second_version                         = $this->render( $this->category_url(), 'archive' );
-		Newspack_Popups_Inserter::$prompt_after = 0;
+		$this->assertStringNotContainsString( 'prompt', $this->render( $this->category_url(), 'archive' ) );
 
-		foreach ( [ $first_version, $second_version ] as $output ) {
+		require_once __DIR__ . '/mocks/class-newspack-popups-model.php';
+		foreach ( [ [ 'register_v1', true ], [ 'register_v2' ] ] as $setup ) {
+			$this->reregister();
+			$this->register_step( $setup );
+
+			Newspack_Popups_Inserter::$lookups = 0;
+			Newspack_Popups_Inserter::$prompts = [];
+			$this->render( $this->category_url(), 'archive' );
+			$this->assertSame( 1, Newspack_Popups_Inserter::$lookups );
+
+			Newspack_Popups_Inserter::$prompts = [
+				[
+					'placement' => 'archives',
+					'after'     => 2,
+					'title'     => 'Archive prompt',
+				],
+				[
+					'placement' => 'top',
+					'after'     => 1,
+					'title'     => 'Story prompt',
+				],
+			];
+			$output                            = $this->render( $this->category_url(), 'archive' );
+			Newspack_Popups_Inserter::$prompts = [];
+
+			$this->assertStringNotContainsString( 'Story prompt', $output );
 			$this->assertSame( 1, substr_count( $output, 'Archive prompt' ) );
 			$this->assertMatchesRegularExpression( '#post-' . $this->post_ids[1] . '\b.*<div>Archive prompt</div><article[^>]*post-' . $this->post_ids[2] . '\b#s', $output );
 		}

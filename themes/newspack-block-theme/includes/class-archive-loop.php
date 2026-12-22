@@ -263,8 +263,14 @@ final class Archive_Loop {
 	 * @return string
 	 */
 	public static function insert_prompts( string $content ): string {
-		$get_prompts = [ '\Newspack_Popups_Inserter', 'get_inline_prompt_html_for_archive_pages' ];
-		if ( ! is_callable( $get_prompts ) || ! ( \is_archive() || \is_home() ) ) {
+		$get_prompts       = [ '\Newspack_Popups_Inserter', 'popups_for_post' ];
+		$get_html          = [ '\Newspack_Popups_Inserter', 'get_inline_prompt_html_for_archive_pages' ];
+		$is_archive_prompt = [ '\Newspack_Popups_Model', 'should_be_inserted_in_archive_pages' ];
+		if ( ! ( \is_archive() || \is_home() ) || ! is_callable( $get_prompts ) || ! is_callable( $get_html ) || ! is_callable( $is_archive_prompt ) ) {
+			return $content;
+		}
+		$prompts = array_filter( (array) call_user_func( $get_prompts ), $is_archive_prompt );
+		if ( ! $prompts ) {
 			return $content;
 		}
 		$items = preg_split( '#(?=<article data-post-id=)#', $content );
@@ -277,7 +283,7 @@ final class Archive_Loop {
 		$items[ $total ] = substr( $items[ $total ], 0, $last );
 		$output          = $items[0];
 		for ( $i = 1; $i <= $total; $i++ ) {
-			$output .= $items[ $i ] . call_user_func( $get_prompts, $i, 'div' );
+			$output .= $items[ $i ] . call_user_func( $get_html, $i, 'div', $prompts );
 		}
 		return $output . $after;
 	}
