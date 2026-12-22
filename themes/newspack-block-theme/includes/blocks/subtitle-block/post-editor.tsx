@@ -36,6 +36,17 @@ const getEditorCanvas = (): Document => {
 	return document;
 };
 
+/**
+ * Browsers can leave a line break in the field once its text is deleted, as an
+ * element or a character. It would hide the placeholder, and the character would
+ * be saved as the subtitle.
+ */
+const clearLeftoverLineBreak = ( subtitleEl: HTMLElement ) => {
+	if ( [ '', '\n' ].includes( subtitleEl.textContent ?? '' ) ) {
+		subtitleEl.replaceChildren();
+	}
+};
+
 const appendSubtitleToTitleDOMElement = (
 	subtitle: string | undefined,
 	editorDoc: Document,
@@ -62,6 +73,14 @@ const appendSubtitleToTitleDOMElement = (
                 #${ SUBTITLE_ID }:focus {
                     outline: none;
                 }
+                #${ SUBTITLE_ID }:empty::before {
+                    content: attr(aria-placeholder);
+                    content: attr(aria-placeholder) / "";
+                    opacity: 0.62;
+                    pointer-events: none;
+                    -webkit-user-select: none;
+                    user-select: none;
+                }
             `;
 			editorDoc.head.appendChild( style );
 		}
@@ -72,10 +91,15 @@ const appendSubtitleToTitleDOMElement = (
 			subtitleEl.setAttribute( 'role', 'textbox' );
 			subtitleEl.setAttribute( 'aria-multiline', 'true' );
 			subtitleEl.setAttribute( 'aria-label', __( 'Subtitle', 'newspack-block-theme' ) );
-			subtitleEl.addEventListener( 'input', () => {
+			subtitleEl.setAttribute( 'aria-placeholder', __( 'Add subtitle', 'newspack-block-theme' ) );
+			subtitleEl.addEventListener( 'input', event => {
 				// Non-null: this listener runs only after the element above is created and attached.
+				if ( ! ( event as InputEvent ).isComposing ) {
+					clearLeftoverLineBreak( subtitleEl! );
+				}
 				callback( subtitleEl!.textContent );
 			} );
+			subtitleEl.addEventListener( 'compositionend', () => clearLeftoverLineBreak( subtitleEl! ) );
 			subtitleEl.id = SUBTITLE_ID;
 			// Non-null: titleWrapperEl is a rendered element, so it always has a parent node.
 			titleParent!.insertBefore( subtitleEl, titleWrapperEl.nextSibling );

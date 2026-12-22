@@ -83,6 +83,24 @@ describe( 'the subtitle field', () => {
 		expect( getField() ).toHaveAttribute( 'aria-multiline', 'true' );
 	} );
 
+	it.each( [ '<br>', '\n' ] )( 'offers to add a subtitle again once deleting its text leaves %j', leftover => {
+		expect( getField() ).toHaveAttribute( 'aria-placeholder', 'Add subtitle' );
+
+		getField().innerHTML = leftover;
+		fireEvent.input( getField() );
+		expect( getField() ).toBeEmptyDOMElement();
+		expect( select( 'core/editor' ).getEditedPostAttribute( 'meta' )[ META_KEY ] ).toBe( '' );
+	} );
+
+	it( 'leaves the line break alone while a character is being composed', () => {
+		getField().innerHTML = '<br>';
+		fireEvent.input( getField(), { isComposing: true } );
+		expect( getField() ).not.toBeEmptyDOMElement();
+
+		fireEvent.compositionEnd( getField() );
+		expect( getField() ).toBeEmptyDOMElement();
+	} );
+
 	it( 'leaves the canvas while the template is shown', () => {
 		expectWorkingField( 'Saved subtitle' );
 
