@@ -2,7 +2,7 @@
  * WordPress dependencies
  */
 import { Snackbar } from '@wordpress/components';
-import { createRoot, useState } from '@wordpress/element';
+import { createPortal, createRoot, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
 /**
@@ -13,18 +13,15 @@ import { Router, TabbedNavigation } from 'newspack-components';
 /**
  * Internal dependencies
  */
-import Connect from './connect';
 import Connections from './connections';
 import { SETTINGS } from './data';
-import HouseRules from './house-rules';
-import Start from './start';
-import './style.scss';
+import YourApps from './your-apps';
 
 const { HashRouter, Redirect, Route, Switch } = Router;
 
 const TABS = [
-	{ label: __( 'Connections', 'botcreds-agent-access' ), path: '/', exact: true },
-	{ label: __( 'House Rules', 'botcreds-agent-access' ), path: '/house-rules' },
+	{ label: __( 'Your Apps', 'botcreds-agent-access' ), path: '/', exact: true },
+	{ label: __( 'Connections', 'botcreds-agent-access' ), path: '/connections' },
 ];
 
 const App = () => {
@@ -32,31 +29,49 @@ const App = () => {
 	// A new id each time, so the same message shows and is read out again.
 	const onNotice = ( message: string ) => setToast( { id: Date.now(), message } );
 	const tabs = <TabbedNavigation items={ TABS } />;
+	const takesFocus = useRef( false );
+	// What Your Apps last knew, so its tabs don't come and go while it loads again.
+	const hadAny = useRef( SETTINGS.hasAny );
+	// With nothing to list, the welcome says more. Replaced, so Back doesn't return to an empty list.
+	const leaveList = ( wasRemoved: boolean ) => {
+		takesFocus.current = wasRemoved;
+		hadAny.current = false;
+		window.location.replace( '#/' );
+	};
 
 	return (
-		<div className="newspack-wizard newspack-ai">
+		<div className="newspack-wizard">
 			<HashRouter hashType="slash">
 				<Switch>
-					<Route path="/start" component={ Start } />
+					{ /* People who aren't administrators see only their own apps. The full list is for administrators. */ }
+					{ SETTINGS.isAdmin && (
+						<Route path="/connections" render={ () => <Connections tabs={ tabs } onNotice={ onNotice } onEmpty={ leaveList } /> } />
+					) }
 					<Route
-						path="/connect/:app?/:job?"
-						render={ ( { match }: { match: { params: { app?: string; job?: string } } } ) => (
-							<Connect app={ match.params.app } job={ match.params.job } onNotice={ onNotice } />
+						path="/"
+						exact
+						render={ () => (
+							<YourApps
+								tabs={ SETTINGS.isAdmin ? tabs : undefined }
+								hadAny={ hadAny }
+								takesFocus={ takesFocus }
+								onNotice={ onNotice }
+							/>
 						) }
 					/>
-					{ SETTINGS.isAdmin && <Route path="/house-rules" render={ () => <HouseRules tabs={ tabs } onNotice={ onNotice } /> } /> }
-					{ SETTINGS.isAdmin && <Route path="/" exact render={ () => <Connections tabs={ tabs } onNotice={ onNotice } /> } /> }
-					{ /* People who aren't administrators connect their own app. The list and rules are for administrators. */ }
-					<Redirect to={ SETTINGS.isAdmin ? '/' : '/start' } />
+					<Redirect to="/" />
 				</Switch>
 			</HashRouter>
-			<div className="newspack-ai__toast">
-				{ toast && (
-					<Snackbar key={ toast.id } onRemove={ () => setToast( null ) }>
-						{ toast.message }
-					</Snackbar>
+			{ toast &&
+				createPortal(
+					// Above an open modal, whose overlay sits at 100000.
+					<div className="newspack-wizard__snackbar-list" style={ { zIndex: 100001 } }>
+						<Snackbar key={ toast.id } onRemove={ () => setToast( null ) }>
+							{ toast.message }
+						</Snackbar>
+					</div>,
+					document.body
 				) }
-			</div>
 		</div>
 	);
 };

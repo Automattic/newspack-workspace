@@ -23,7 +23,7 @@ const PATHS: Record< AppId, { fill: string; d: string } > = {
  * @param props.size Width and height in pixels.
  */
 const AppLogo = ( { app, size = 16 }: { app: AppId; size?: number } ) => (
-	<svg className="newspack-ai__app-logo" width={ size } height={ size } viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+	<svg width={ size } height={ size } viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 		<path fill={ PATHS[ app ].fill } d={ PATHS[ app ].d } />
 	</svg>
 );
