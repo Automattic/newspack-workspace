@@ -74,7 +74,7 @@ describe( 'post date editor row', () => {
 	} );
 
 	it.each( [
-		[ 'show', '1', 'Another plugin can still show it on some posts.' ],
+		[ 'show', '1', 'Another plugin can still show the updated date on this post.' ],
 		[ 'show', '', '' ],
 		[ 'hide', '1', '' ],
 	] )( 'in %s mode with override flag "%s" describes Hidden as "%s"', ( mode, hasOverride, description ) => {

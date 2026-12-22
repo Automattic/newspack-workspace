@@ -75,7 +75,7 @@ const PostDateSettingsPanel = () => {
 
 	// With the sitewide setting on, "Hidden" is final; the override filter only outranks it in show mode.
 	const hiddenDescription =
-		! isHideMode && config.hasOverride ? __( 'Another plugin can still show it on some posts.', 'newspack-plugin' ) : undefined;
+		! isHideMode && config.hasOverride ? __( 'Another plugin can still show the updated date on this post.', 'newspack-plugin' ) : undefined;
 
 	const onChange = ( selected: string ) => {
 		editPost( { meta: { [ metaKey ]: ( selected === 'shown' ) !== isHideMode } } );
