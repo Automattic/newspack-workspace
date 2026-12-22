@@ -223,7 +223,7 @@ export const getItemTemplateFromV1 = ( attributes: V1Attributes ): ItemTemplate 
 					dimRatio: 50,
 					isUserOverlayColor: true,
 					isDark: true,
-					contentPosition: 'bottom left',
+					contentPosition: 'bottom center',
 					...( minHeight > 0 ? { minHeight, minHeightUnit: 'vh' } : {} ),
 					style: { elements: { heading: { color: { text: 'inherit' } } } },
 				},

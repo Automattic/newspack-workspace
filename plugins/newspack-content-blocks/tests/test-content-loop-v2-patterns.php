@@ -402,6 +402,30 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * No shipped Cover is positioned left or right. Core then sizes the content to
+	 * its text and keeps it on that side, so in a right-to-left language a short
+	 * title sits on the wrong side of its photo.
+	 */
+	public function test_pattern_covers_follow_the_reading_direction() {
+		$dir    = NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/';
+		$covers = 0;
+		foreach ( array_merge( glob( $dir . '*.php' ), glob( $dir . 'content-loop-v2/*.php' ) ) as $file ) {
+			$data = require $file;
+			foreach ( isset( $data['content'] ) ? [ $data['content'] ] : $data as $content ) {
+				foreach ( self::with_ancestors( parse_blocks( $content ) ) as [ $block ] ) {
+					if ( 'core/cover' !== $block['blockName'] ) {
+						continue;
+					}
+					++$covers;
+					$this->assertDoesNotMatchRegularExpression( '/ (left|right)$/', $block['attrs']['contentPosition'] ?? '', basename( $file ) );
+					$this->assertDoesNotMatchRegularExpression( '/is-position-[a-z]+-(left|right)/', $block['innerHTML'], basename( $file ) );
+				}
+			}
+		}
+		$this->assertGreaterThan( 0, $covers );
+	}
+
+	/**
 	 * Every block style a pattern's Content Loop or item uses is one the block
 	 * declares, so a misspelt name can't ship an unstyled layout.
 	 *
