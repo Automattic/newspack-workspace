@@ -56,6 +56,16 @@ A list with a fitted column on show also holds its shares exactly. The fitted co
 
 Until it's measured, and in a list with no fitted column on show, the table keeps the browser's automatic layout, where a long value can still widen its column.
 
+### The title's share
+
+Set `titleShare` to choose how much of the width the title takes, as a percentage, when 30% is too much. The other columns split the rest exactly evenly, and long text wraps inside its column:
+
+```jsx
+<DataViews titleShare={ 26 } { ...props } />
+```
+
+The title always has room for 24ch of content, and the table scrolls when the columns get too narrow. The checkbox and actions columns keep their own width, and so does any column named in `fitColumns`.
+
 ## Naming the count
 
 DataViews' footer counts rows as "6 items". Give the list a `countLabel` so the count names what it holds: "6 members", or "10 of 1,200 subscribers" when the page shows only part of the list.

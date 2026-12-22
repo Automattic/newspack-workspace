@@ -462,12 +462,45 @@ class Agent_Access_Admin {
 			'app_password_created',
 			array(
 				'username'     => $target_user->user_login,
+				'uuid'         => $result['uuid'],
+				'app'          => '',
 				'created_by'   => wp_get_current_user()->user_login,
 				'admin_action' => true,
 			)
 		);
 
 		wp_send_json_success( $connection_info );
+	}
+
+	/**
+	 * The connection an administrator's request names. A person can have several, so a request that names none only
+	 * works while there is just one.
+	 *
+	 * @param int $user_id Whose connection it is.
+	 * @return array|null
+	 */
+	private function get_posted_connection( $user_id ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Each AJAX caller verifies its nonce first.
+		$uuid = isset( $_POST['uuid'] ) ? sanitize_text_field( wp_unslash( $_POST['uuid'] ) ) : '';
+		if ( $uuid ) {
+			return $this->api->get_password( $user_id, $uuid );
+		}
+		$connections = $this->api->get_passwords( $user_id );
+		return 1 === count( $connections ) ? $connections[0] : null;
+	}
+
+	/**
+	 * An AI app's name.
+	 *
+	 * @param string $app One of Agent_Access_API::APPS, or empty for a connection made without choosing one.
+	 * @return string
+	 */
+	private static function get_app_name( $app ) {
+		$names = array(
+			'claude'  => 'Claude',
+			'chatgpt' => 'ChatGPT',
+		);
+		return $names[ $app ] ?? __( 'AI app', 'botcreds-agent-access' );
 	}
 
 	/**
@@ -489,7 +522,9 @@ class Agent_Access_Admin {
 			wp_send_json_error( __( 'You do not have permission to manage credentials for this user.', 'botcreds-agent-access' ) );
 		}
 
-		$result = $this->api->revoke_password( $user_id );
+		$existing = $this->get_posted_connection( $user_id );
+		$app      = $existing ? Agent_Access_API::get_app( $user_id, $existing['uuid'] ) : '';
+		$result   = $existing ? $this->api->revoke_password( $user_id, $existing['uuid'] ) : new WP_Error( 'agent_access_not_found', __( 'No agent Application Password found to revoke.', 'botcreds-agent-access' ) );
 
 		if ( is_wp_error( $result ) ) {
 			wp_send_json_error( $result->get_error_message() );
@@ -501,6 +536,8 @@ class Agent_Access_Admin {
 			'app_password_revoked',
 			array(
 				'username'     => $target_user->user_login,
+				'uuid'         => $existing['uuid'],
+				'app'          => $app,
 				'revoked_by'   => wp_get_current_user()->user_login,
 				'admin_action' => true,
 			)
@@ -524,7 +561,7 @@ class Agent_Access_Admin {
 			wp_send_json_error( __( 'Invalid user.', 'botcreds-agent-access' ) );
 		}
 
-		$existing = $this->api->get_existing_password( $user_id );
+		$existing = $this->get_posted_connection( $user_id );
 		if ( ! $existing ) {
 			wp_send_json_error( __( 'No active agent connection found for this user.', 'botcreds-agent-access' ) );
 		}
@@ -539,7 +576,7 @@ class Agent_Access_Admin {
 		}
 
 		$uuid       = $existing['uuid'];
-		$scope      = self::collect_scope_from_post( $user_id );
+		$scope      = self::collect_scope_from_post( $user_id, $existing );
 		if ( is_wp_error( $scope ) ) {
 			wp_send_json_error( $scope->get_error_message() );
 		}
@@ -760,10 +797,11 @@ class Agent_Access_Admin {
 	 *
 	 * Collects content, integration and custom route grants for Scope::save().
 	 *
-	 * @param int $user_id The user ID.
+	 * @param int        $user_id  The user ID.
+	 * @param array|null $existing The connection being changed, or null for a new one.
 	 * @return array|WP_Error
 	 */
-	private static function collect_scope_from_post( $user_id = 0 ) {
+	private static function collect_scope_from_post( $user_id = 0, $existing = null ) {
 		// Nonces and capabilities are checked by each AJAX caller before collection.
 		// phpcs:disable WordPress.Security.NonceVerification.Missing
 		$read_grants = array();
@@ -776,13 +814,11 @@ class Agent_Access_Admin {
 			}
 		} elseif ( $user_id ) {
 			// Older/unauthorized forms cannot silently drop an existing read grant.
-			$existing = ( new Agent_Access_API() )->get_existing_password( $user_id );
 			if ( $existing && in_array( Agent_Access_User_Directory::SCOPE, Agent_Access_Scope::get( $user_id, $existing['uuid'] ), true ) ) {
 				$read_grants[] = Agent_Access_User_Directory::SCOPE;
 			}
 		}
 		$woo_grants = array();
-		$existing = $user_id ? ( new Agent_Access_API() )->get_existing_password( $user_id ) : null;
 		$old_scope = $existing ? Agent_Access_Scope::get( $user_id, $existing['uuid'] ) : array();
 		foreach ( Agent_Access_Woo_Read::GRANTS as $kind => $marker ) {
 			$field = 'scope_woo_read_' . $kind;
@@ -877,6 +913,10 @@ class Agent_Access_Admin {
 	 * @param WP_User $user The user being edited.
 	 */
 	public function render_profile_section( $user ) {
+		// Newspack AI's screens can replace this section. See Agent_Access_Settings.
+		if ( ! apply_filters( 'agent_access_show_profile_section', true, $user ) ) {
+			return;
+		}
 		$is_own_profile = ( get_current_user_id() === $user->ID );
 		$is_admin       = current_user_can( 'manage_options' );
 
@@ -929,7 +969,7 @@ class Agent_Access_Admin {
 	 * @param WP_User $user The user being edited.
 	 */
 	private function render_admin_profile_section( $user ) {
-		$existing = $this->api->get_existing_password( $user->ID );
+		$connections = $this->api->get_passwords( $user->ID );
 		?>
 		<div id="agent-access" class="agent-access-profile-section">
 			<h2 class="agent-access-title">
@@ -948,13 +988,17 @@ class Agent_Access_Admin {
 				?>
 			</p>
 
-			<?php if ( $existing ) : ?>
+			<?php foreach ( $connections as $existing ) : ?>
 				<?php
+				$app_name     = self::get_app_name( Agent_Access_API::get_app( $user->ID, $existing['uuid'] ) );
 				$created_date = date_i18n( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $existing['created'] );
 				$last_used    = ! empty( $existing['last_used'] )
 					? date_i18n( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $existing['last_used'] )
 					: __( 'Never', 'botcreds-agent-access' );
 				?>
+				<?php if ( count( $connections ) > 1 || Agent_Access_API::get_app( $user->ID, $existing['uuid'] ) ) : ?>
+					<h3><?php echo esc_html( $app_name ); ?></h3>
+				<?php endif; ?>
 				<div class="agent-access-notice-row">
 					<div class="agent-access-notice-box agent-access-notice-box--green">
 						<?php esc_html_e( 'Connected', 'botcreds-agent-access' ); ?>
@@ -973,15 +1017,17 @@ class Agent_Access_Admin {
 				<div class="agent-access-revoke-section">
 					<button type="button"
 						class="button agent-access-admin-revoke-btn"
+						data-uuid="<?php echo esc_attr( $existing['uuid'] ); ?>"
 						data-user-id="<?php echo esc_attr( $user->ID ); ?>">
 						<?php esc_html_e( 'Revoke Connection', 'botcreds-agent-access' ); ?>
 					</button>
 					<span class="agent-access-revoke-hint">
 						<?php
 						printf(
-							/* translators: %s: display name */
-							esc_html__( 'This will disconnect %s\'s agent from their account.', 'botcreds-agent-access' ),
-							esc_html( $user->display_name )
+							/* translators: 1: display name, 2: an AI app, such as Claude. */
+							esc_html__( 'This will disconnect %1$s\'s %2$s from their account.', 'botcreds-agent-access' ),
+							esc_html( $user->display_name ),
+							esc_html( $app_name )
 						);
 						?>
 					</span>
@@ -1012,10 +1058,10 @@ class Agent_Access_Admin {
 						</tr>
 						<tr>
 							<th scope="row">
-								<label for="agent-access-admin-update-rate-limit-<?php echo esc_attr( $user->ID ); ?>"><?php esc_html_e( 'Rate limit', 'botcreds-agent-access' ); ?></label>
+								<label for="agent-access-admin-update-rate-limit-<?php echo esc_attr( $uuid ); ?>"><?php esc_html_e( 'Rate limit', 'botcreds-agent-access' ); ?></label>
 							</th>
 							<td>
-								<select id="agent-access-admin-update-rate-limit-<?php echo esc_attr( $user->ID ); ?>"
+								<select id="agent-access-admin-update-rate-limit-<?php echo esc_attr( $uuid ); ?>"
 									class="agent-access-admin-update-rate-limit"
 									data-user-id="<?php echo esc_attr( $user->ID ); ?>">
 									<?php foreach ( Agent_Access_Rate_Limiter::get_tiers() as $key => $tier ) : ?>
@@ -1030,10 +1076,10 @@ class Agent_Access_Admin {
 						</tr>
 						<tr>
 							<th scope="row">
-								<label for="agent-access-admin-update-content-policy-<?php echo esc_attr( $user->ID ); ?>"><?php esc_html_e( 'Content policy', 'botcreds-agent-access' ); ?></label>
+								<label for="agent-access-admin-update-content-policy-<?php echo esc_attr( $uuid ); ?>"><?php esc_html_e( 'Content policy', 'botcreds-agent-access' ); ?></label>
 							</th>
 							<td>
-								<select id="agent-access-admin-update-content-policy-<?php echo esc_attr( $user->ID ); ?>"
+								<select id="agent-access-admin-update-content-policy-<?php echo esc_attr( $uuid ); ?>"
 									class="agent-access-admin-update-content-policy"
 									data-user-id="<?php echo esc_attr( $user->ID ); ?>">
 									<?php foreach ( Agent_Access_Content_Policy::get_policies() as $key => $pol ) : ?>
@@ -1051,6 +1097,7 @@ class Agent_Access_Admin {
 							<td>
 								<button type="button"
 									class="button button-primary agent-access-admin-update-btn"
+									data-uuid="<?php echo esc_attr( $uuid ); ?>"
 									data-user-id="<?php echo esc_attr( $user->ID ); ?>">
 									<?php esc_html_e( 'Save settings', 'botcreds-agent-access' ); ?>
 								</button>
@@ -1060,6 +1107,9 @@ class Agent_Access_Admin {
 					</table>
 				</div>
 
+			<?php endforeach; ?>
+
+			<?php if ( $connections ) : ?>
 				<?php $this->render_profile_content_table( $user->ID ); ?>
 			<?php else : ?>
 				<?php $admin_create_defaults = array( 'post', 'attachment' ); ?>
@@ -1808,7 +1858,7 @@ class Agent_Access_Admin {
 									</a>
 								</strong>
 								<br>
-								<span class="description"><?php echo esc_html( $entry['user']->user_login ); ?></span>
+								<span class="description"><?php echo esc_html( $entry['user']->user_login ); ?><br><?php echo esc_html( $entry['app_name'] ); ?></span>
 							</td>
 							<td>
 								<?php $tooltip = $this->get_role_tooltip( $entry['role_slug'] ); ?>
@@ -1827,6 +1877,7 @@ class Agent_Access_Admin {
 								<?php echo esc_html( Agent_Access_Approval_Queue::get_label( $entry['approval'] ) ); ?>
 								<?php if ( 'pending' === $entry['approval'] ) : ?>
 									<br>
+									<?php if ( Agent_Access_Settings::can_approve( $entry['user']->ID, $entry['uuid'] ) ) : ?>
 									<button type="button"
 										class="button button-small agent-access-approve-btn"
 										data-user-id="<?php echo esc_attr( $entry['user']->ID ); ?>"
@@ -1835,6 +1886,7 @@ class Agent_Access_Admin {
 										style="margin:0.25em 0.25em 0 0;">
 										<?php esc_html_e( 'Approve', 'botcreds-agent-access' ); ?>
 									</button>
+									<?php endif; ?>
 									<button type="button"
 										class="button button-small agent-access-reject-btn"
 										data-user-id="<?php echo esc_attr( $entry['user']->ID ); ?>"
@@ -2287,15 +2339,14 @@ class Agent_Access_Admin {
 					'role_name'    => $role_name,
 					'scope_label'  => Agent_Access_Scope::get_label( Agent_Access_Scope::get( $user->ID, $item['uuid'] ) ),
 					'rl_label'     => Agent_Access_Rate_Limiter::get_label( Agent_Access_Rate_Limiter::get( $user->ID, $item['uuid'] ) ),
-					'approval'     => Agent_Access_Approval_Queue::get_status( $user->ID, $item['uuid'] ),
+					'approval'     => Agent_Access_Settings::is_pending( $user->ID, $item['uuid'], Agent_Access_Scope::get( $user->ID, $item['uuid'] ) ) ? Agent_Access_Approval_Queue::STATUS_PENDING : Agent_Access_Approval_Queue::STATUS_APPROVED,
 					'policy_label' => Agent_Access_Content_Policy::get_label( Agent_Access_Content_Policy::get( $user->ID, $item['uuid'] ) ),
 					'uuid'         => $item['uuid'],
+					'app_name'     => self::get_app_name( Agent_Access_API::get_app( $user->ID, $item['uuid'] ) ),
 					'created'      => $created,
 					'last_used'    => $last_used,
 					'stats'        => Agent_Access_Tracker::get_stats( $user->ID ),
 				);
-
-				break; // Only one Agent Access password per user.
 			}
 		}
 

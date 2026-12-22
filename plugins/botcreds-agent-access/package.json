@@ -5,6 +5,12 @@
 	"author": "Automattic",
 	"scripts": {
 		"cm": "newspack-scripts commit",
+		"clean": "rm -rf dist",
+		"build": "npm run clean && newspack-scripts wp-scripts build",
+		"watch": "npm run clean && newspack-scripts wp-scripts start",
+		"lint:js": "newspack-scripts wp-scripts lint-js '**/src/**/*.{ts,tsx}'",
+		"fix:js": "newspack-scripts wp-scripts lint-js --fix '**/src/**/*.{ts,tsx}'",
+		"typescript:check": "newspack-scripts typescript-check",
 		"semantic-release": "newspack-scripts release --files=botcreds-agent-access.php",
 		"release:archive": "rm -rf release && mkdir -p release && rsync -r . ./release/botcreds-agent-access --exclude-from='./.distignore' && cd release && zip -r botcreds-agent-access.zip botcreds-agent-access",
 		"release": "npm run semantic-release"
@@ -19,6 +25,17 @@
 		"url": "https://github.com/Automattic/newspack-workspace/issues"
 	},
 	"devDependencies": {
+		"newspack-components": "workspace:*",
 		"newspack-scripts": "workspace:*"
+	},
+	"browserslist": [
+		"extends @wordpress/browserslist-config"
+	],
+	"dependencies": {
+		"@wordpress/dataviews": "^22.0.0",
+		"@wordpress/icons": "^21.0.0",
+		"@wordpress/ui": "^0.26.0",
+		"newspack-icons": "workspace:*",
+		"newspack-motion": "workspace:*"
 	}
 }

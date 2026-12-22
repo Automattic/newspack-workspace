@@ -29,7 +29,7 @@ import requests
 base=c['url'].rstrip('/')
 admin=requests.Session();admin.headers['Cookie']=f['cookie']
 admin_url=base+'/wp-admin/admin-ajax.php'
-payload={'action':'agent_access_admin_update','nonce':f['nonce'],'user_id':f['users']['agent'],'scope_types[]':['post','/coauthors/v1/*'],'scope_assign_authors':'1','rate_limit':'unlimited','content_policy':'standard'}
+payload={'action':'agent_access_admin_update','nonce':f['nonce'],'user_id':f['users']['agent'],'uuid':f['primary_uuid'],'scope_types[]':['post','/coauthors/v1/*'],'scope_assign_authors':'1','rate_limit':'unlimited','content_policy':'standard'}
 page=admin.get(base+'/wp-admin/user-edit.php?user_id='+str(f['users']['agent']),timeout=30)
 assert page.status_code==200 and 'agent-access-scope-authors' in page.text
 before_scope=json.loads(remote('wp eval '+"'echo wp_json_encode(Agent_Access_Scope::get("+str(f['users']['agent'])+",\""+f['primary_uuid']+"\"));'"))

@@ -173,7 +173,10 @@
 	/** Optional field is omitted for older forms and unauthorized actors. */
 	function encodeSiteManagement(container) {
 		var control = container ? container.querySelector('.agent-access-site-management') : null;
-		return control ? '&site_management=' + (control.checked ? '1' : '0') : '';
+		// The setting is the person's, shown with each of their connections. Send it only when it changed here, so
+		// saving one connection can't undo a change made with another.
+		if (!control || (container.querySelector('.agent-access-admin-update-btn') && control.checked === control.defaultChecked)) return '';
+		return '&site_management=' + (control.checked ? '1' : '0');
 	}
 
 	/**
@@ -414,7 +417,7 @@
 		document.querySelectorAll('.agent-access-admin-update-btn').forEach(function (btn) {
 			var userId = btn.getAttribute('data-user-id');
 			var section = btn.closest('.agent-access-settings-section') || btn.closest('td').closest('table').closest('div');
-			var statusEl = document.querySelector('.agent-access-admin-update-status[data-user-id="' + userId + '"]');
+			var statusEl = section ? section.querySelector('.agent-access-admin-update-status') : null;
 			var revision = 0;
 			if (statusEl) {
 				statusEl.setAttribute('role', 'status');
@@ -438,6 +441,8 @@
 				var rlEl = section ? section.querySelector('.agent-access-admin-update-rate-limit') : null;
 				var cpEl = section ? section.querySelector('.agent-access-admin-update-content-policy') : null;
 				var savedRevision = revision;
+				var sentControl = section ? section.querySelector('.agent-access-site-management') : null;
+				var sentSiteManagement = !!(sentControl && sentControl.checked);
 				btn.disabled = true;
 				btn.textContent = uiText('saving', 'Saving…');
 				status(uiText('saving', 'Saving…'), 'saving');
@@ -451,6 +456,8 @@
 					try { response = JSON.parse(xhr.responseText); }
 					catch (error) { status(uiText('unexpected_response', 'Unexpected response. Settings were not confirmed saved.'), 'error'); return; }
 					if (response && response.success) {
+						var siteManagement = section ? section.querySelector('.agent-access-site-management') : null;
+						if (siteManagement) { siteManagement.defaultChecked = sentSiteManagement; }
 						status(revision === savedRevision ? uiText('saved', 'Settings saved.') : uiText('unsaved_remaining', 'Unsaved changes remain.'), revision === savedRevision ? 'saved' : 'dirty');
 					} else {
 						status(response && typeof response.data === 'string' ? response.data : uiText('error_saving', 'Error saving settings.'), 'error');
@@ -460,6 +467,7 @@
 				xhr.send(
 					'action=agent_access_admin_update' +
 					'&nonce=' + encodeURIComponent(agentAccess.admin_update_nonce) +
+					'&uuid=' + encodeURIComponent(btn.getAttribute('data-uuid')) +
 					'&user_id=' + encodeURIComponent(userId) +
 					'&' + encodeScopeParams(scopeData) +
 					encodeSiteManagement(section) +
@@ -516,6 +524,7 @@
 				xhr.send(
 					'action=agent_access_admin_revoke' +
 					'&nonce=' + encodeURIComponent(agentAccess.admin_revoke_nonce) +
+					'&uuid=' + encodeURIComponent(btn.getAttribute('data-uuid')) +
 					'&user_id=' + encodeURIComponent(userId)
 				);
 			});

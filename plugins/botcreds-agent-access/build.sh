@@ -21,9 +21,16 @@ TMP=$(mktemp -d)
 
 echo "Building ${PLUGIN_SLUG} v${VERSION}..."
 
+# Build the settings screens, and stop if they didn't build: without dist/ the page is blank.
+(cd "$PLUGIN_DIR" && npm run build)
+if [[ ! -f "$PLUGIN_DIR/dist/settings.asset.php" || ! -s "$PLUGIN_DIR/dist/settings.js" ]]; then
+  echo "dist/ is missing or empty; the build failed" >&2
+  exit 1
+fi
+
 # Copy into a correctly-named subfolder
 mkdir "$TMP/$PLUGIN_SLUG"
-for entry in assets includes botcreds-agent-access.php uninstall.php index.php LICENSE readme.txt; do
+for entry in assets dist includes botcreds-agent-access.php uninstall.php index.php LICENSE readme.txt; do
   cp -R "$PLUGIN_DIR/$entry" "$TMP/$PLUGIN_SLUG/"
 done
 

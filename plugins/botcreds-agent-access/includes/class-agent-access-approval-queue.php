@@ -3,7 +3,8 @@
  * Approval Queue — hold new agent credentials until an admin explicitly approves them.
  *
  * When 'agent_access_require_approval' site option is enabled, freshly-created
- * credentials start in 'pending' status.  Write requests from pending credentials
+ * credentials start in 'pending' status.  Revenue and search titles picked by
+ * anyone but an administrator start there whatever the option says.  Write requests from pending credentials
  * are blocked at rest_pre_dispatch (priority 7) with a 403 and a clear message.
  * Read requests are allowed so the agent can discover its own pending state.
  *
@@ -115,13 +116,14 @@ class Agent_Access_Approval_Queue {
 	}
 
 	/**
-	 * Mark a credential as pending (called at creation time when required).
+	 * Mark a credential as pending, so it waits for an administrator.
 	 *
 	 * @param int    $user_id The user ID.
 	 * @param string $uuid The application password UUID.
+	 * @return bool Whether anything was written. False for a failed write, and when it was already pending.
 	 */
 	public static function set_pending( $user_id, $uuid ) {
-		update_user_meta( (int) $user_id, self::META_PREFIX . $uuid, self::STATUS_PENDING );
+		return (bool) update_user_meta( (int) $user_id, self::META_PREFIX . $uuid, self::STATUS_PENDING );
 	}
 
 	/**
@@ -191,6 +193,9 @@ class Agent_Access_Approval_Queue {
 		if ( ! $uuid || ! $user_id || ! get_userdata( $user_id ) ) {
 			wp_send_json_error( __( 'Invalid credential.', 'botcreds-agent-access' ) );
 		}
+		if ( ! Agent_Access_Settings::can_approve( $user_id, $uuid ) ) {
+			wp_send_json_error( __( 'Your account can’t approve this connection. Ask an administrator who can manage users.', 'botcreds-agent-access' ) );
+		}
 
 		self::approve( $user_id, $uuid );
 
@@ -200,6 +205,8 @@ class Agent_Access_Approval_Queue {
 			'credential_approved',
 			array(
 				'username'    => $target->user_login,
+				'uuid'        => $uuid,
+				'app'         => Agent_Access_API::get_app( $user_id, $uuid ),
 				'approved_by' => wp_get_current_user()->user_login,
 			)
 		);
@@ -226,14 +233,14 @@ class Agent_Access_Approval_Queue {
 			wp_send_json_error( __( 'Invalid credential.', 'botcreds-agent-access' ) );
 		}
 
-		// Revoke the application password.
-		WP_Application_Passwords::delete_application_password( $user_id, $uuid );
+		$app = Agent_Access_API::get_app( $user_id, $uuid );
 
-		// Clean up all meta.
-		self::delete( $user_id, $uuid );
-		Agent_Access_Scope::delete( $user_id, $uuid );
-		Agent_Access_Rate_Limiter::delete( $user_id, $uuid );
-		Agent_Access_Content_Policy::delete( $user_id, $uuid );
+		// Revoke the application password, which also clears what it was given.
+		$deleted = WP_Application_Passwords::delete_application_password( $user_id, $uuid );
+		if ( is_wp_error( $deleted ) ) {
+			// The password may still work, so keep its limits: one with none saved counts as approved, with full access.
+			wp_send_json_error( $deleted->get_error_message() );
+		}
 
 		$target = get_userdata( $user_id );
 		do_action(
@@ -241,6 +248,8 @@ class Agent_Access_Approval_Queue {
 			'credential_rejected',
 			array(
 				'username'    => $target->user_login,
+				'uuid'        => $uuid,
+				'app'         => $app,
 				'rejected_by' => wp_get_current_user()->user_login,
 			)
 		);

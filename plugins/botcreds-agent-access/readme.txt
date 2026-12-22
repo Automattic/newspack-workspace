@@ -108,7 +108,7 @@ The plain-text password is shown once when created. WordPress stores only a hash
 
 = Can I have multiple agent connections? =
 
-BotCreds manages one Application Password per WordPress user. For multiple agents, create a separate Agent user for each. If you lose a password, use Agent Access to revoke the existing connection and generate replacement credentials for the same user.
+Yes. Each person can connect both Claude and ChatGPT, with one connection for each. For other agents, create a separate Agent user for each one, since an Agent user has a single connection. If you lose a password, use Agent Access to revoke the existing connection and generate replacement credentials for the same user.
 
 = Where did the native Application Passwords controls go? =
 

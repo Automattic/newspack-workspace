@@ -105,7 +105,7 @@ class Agent_Access_Connection {
 					'yoast_seo'       => Agent_Access_Yoast_SEO::available(),
 					'co_authors_plus' => Agent_Access_Authors::available(),
 				),
-				'approval_status'        => Agent_Access_Approval_Queue::get_status( $user->ID, $uuid ),
+				'approval_status'        => Agent_Access_Settings::is_pending( $user->ID, $uuid, $scope ) ? Agent_Access_Approval_Queue::STATUS_PENDING : Agent_Access_Approval_Queue::STATUS_APPROVED,
 				'content_policy'         => Agent_Access_Content_Policy::get( $user->ID, $uuid ),
 				'rate_limit'             => array(
 					'tier'       => $tier,

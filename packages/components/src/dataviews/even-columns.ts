@@ -55,6 +55,8 @@ export function fitColumnsToMeasure( view: View, fitColumns: string[] = [] ): st
  * @param view       The DataViews view.
  * @param fitColumns Columns sized to their content.
  * @param widths     The fitted columns' measured widths in pixels, by field id.
+ * @param ownShare   The title's share when the list sets its own, which takes a
+ *                   fixed layout even with no fitted column.
  * @return The number of columns splitting the width, the visible fitted ones and
  *         the title's share (0 when it isn't shown), or undefined when the table
  *         keeps its automatic layout: no column is fitted, one isn't measured
@@ -63,14 +65,16 @@ export function fitColumnsToMeasure( view: View, fitColumns: string[] = [] ): st
 export function fixedLayout(
 	view: View,
 	fitColumns: string[] = [],
-	widths: Record< string, number > = {}
+	widths: Record< string, number > = {},
+	ownShare?: number
 ): { columns: number; fitted: string[]; titleShare: number } | undefined {
 	const fitted = fitColumnsToMeasure( view, fitColumns );
-	if ( ! fitted.length || fitted.some( id => ! widths[ id ] ) ) {
+	const { columns, titleShare } = getShares( view, fitColumns );
+	const canSplit = view.type === 'table' && columns.length > 0;
+	if ( ! canSplit || ( ! fitted.length && ! ownShare ) || fitted.some( id => ! widths[ id ] ) ) {
 		return undefined;
 	}
-	const { columns, titleShare } = getShares( view, fitColumns );
-	return { columns: columns.length, fitted, titleShare };
+	return { columns: columns.length, fitted, titleShare: titleShare && ( ownShare ?? titleShare ) };
 }
 
 /**

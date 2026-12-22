@@ -88,7 +88,10 @@ class Agent_Access_Yoast_SEO {
 			return new WP_Error( 'agent_seo_invalid_post', __( 'An existing editable content item is required.', 'botcreds-agent-access' ), array( 'status' => 404 ) );
 		}
 		$scope = Agent_Access_Scope::get_slugs_for_current_request();
-		$seo_grant = is_array( $scope ) && in_array( self::SCOPE, $scope, true ) && ! in_array( '__read_only__', $scope, true ) && current_user_can( 'read' );
+		// One waiting for approval gets nothing beyond its account, reads included. Pro Auth tokens have no approval.
+		$uuid      = Agent_Access_Activity_Log::get_authenticated_botcreds_uuid();
+		$approved  = ! $uuid || Agent_Access_Approval_Queue::STATUS_APPROVED === Agent_Access_Approval_Queue::get_status( get_current_user_id(), $uuid );
+		$seo_grant = $approved && is_array( $scope ) && in_array( self::SCOPE, $scope, true ) && ! in_array( '__read_only__', $scope, true ) && current_user_can( 'read' );
 		// The explicit administrator-issued grant is valid ONLY in this metadata controller.
 		// Never add edit_others_posts or change the role/user capability map.
 		if ( ! $seo_grant && ! current_user_can( 'edit_post', $id ) ) {

@@ -113,6 +113,14 @@ describe( 'fixedLayout', () => {
 		expect( fixedLayout( view, [ 'status', 'hidden' ], { status: 97 } ) ).toMatchObject( { fitted: [ 'status' ] } );
 	} );
 
+	it( 'gives the title the share the list sets, with or without fitted columns', () => {
+		const table = { type: 'table', titleField: 'name', fields: [ 'status', 'plan', 'date', 'author' ] };
+		expect( fixedLayout( table, [], {}, 26 ) ).toEqual( { columns: 4, fitted: [], titleShare: 26 } );
+		expect( fixedLayout( table, [ 'status' ], { status: 90 }, 26 ) ).toEqual( { columns: 3, fitted: [ 'status' ], titleShare: 26 } );
+		expect( fixedLayout( { ...table, showTitle: false }, [], {}, 26 ) ).toMatchObject( { titleShare: 0 } );
+		expect( fixedLayout( { ...table, type: 'grid' }, [], {}, 26 ) ).toBeUndefined();
+	} );
+
 	it( 'has no title share when the title is hidden', () => {
 		expect( fixedLayout( { ...view, showTitle: false }, [ 'status' ], { status: 97 } ) ).toMatchObject( { columns: 3, titleShare: 0 } );
 	} );

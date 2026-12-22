@@ -91,6 +91,15 @@
 	}
 }
 
+.newspack-dataviews--own-share .dataviews-view-table {
+	--newspack-dataviews-column-min-width: 24ch;
+
+	.dataviews-view-table__primary-column-content,
+	.dataviews-title-field {
+		min-width: 0;
+	}
+}
+
 .newspack-dataviews__view-config {
 	flex-shrink: 0;
 }

@@ -51,6 +51,23 @@ class Agent_Access_Scope {
 	 */
 	public static function init() {
 		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'enforce' ), 5, 3 );
+		add_action( 'wp_authenticate_application_password_errors', array( __CLASS__, 'refuse_xmlrpc' ), 10, 3 );
+	}
+
+	/**
+	 * Refuse Agent Access credentials over XML-RPC.
+	 *
+	 * Scope, approval, rate limits and content policy are all enforced on REST requests, so XML-RPC would give a
+	 * connection everything its account can do.
+	 *
+	 * @param WP_Error $error The authentication errors, added to by reference.
+	 * @param WP_User  $user  The user authenticating.
+	 * @param array    $item  The application password being used.
+	 */
+	public static function refuse_xmlrpc( $error, $user, $item ) {
+		if ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST && AGENT_ACCESS_APP_PASSWORD_NAME === $item['name'] ) {
+			$error->add( 'agent_access_rest_only', __( 'This connection works only with the REST API.', 'botcreds-agent-access' ) );
+		}
 	}
 
 	// ──────────────────────────────────────────────
@@ -378,6 +395,7 @@ class Agent_Access_Scope {
 	 * @param string $uuid      App password UUID.
 	 * @param array  $post_types Array of post type slugs, e.g. ['post','page'].
 	 *                           Pass ['*'] for full, ['__read_only__'] for read-only.
+	 * @return bool Whether anything was written. False for a failed write, and when the scope was already this one.
 	 */
 	public static function save( $user_id, $uuid, $post_types ) {
 		if ( ! is_array( $post_types ) ) {
@@ -400,7 +418,7 @@ class Agent_Access_Scope {
 			}
 		}
 
-		update_user_meta( (int) $user_id, self::META_PREFIX . $uuid, wp_json_encode( $clean ) );
+		return (bool) update_user_meta( (int) $user_id, self::META_PREFIX . $uuid, wp_json_encode( $clean ) );
 	}
 
 	/**
