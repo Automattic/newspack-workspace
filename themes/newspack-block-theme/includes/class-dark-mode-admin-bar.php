@@ -39,6 +39,7 @@ final class Dark_Mode_Admin_Bar {
 	 * Add the switch.
 	 *
 	 * PHP does not know the scheme, so both icons and both labels are printed and CSS shows one pair.
+	 * Each icon is the version a click shows, like the Simple style of the Light and Dark Switch block.
 	 *
 	 * @param \WP_Admin_Bar $admin_bar The admin bar.
 	 */
@@ -47,9 +48,9 @@ final class Dark_Mode_Admin_Bar {
 			return;
 		}
 
-		$icon  = '<svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">%s</svg>';
-		$sun   = sprintf( $icon, '<circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M5.6 18.4l1.1-1.1M17.3 6.7l1.1-1.1"/>' );
-		$moon  = sprintf( $icon, '<path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z"/>' );
+		$icon  = '<svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="%s"/></svg>';
+		$sun   = sprintf( $icon, 'M3 12H6M18 12H21M5.63957 5.63751L7.76089 7.75883M16.2462 16.2441L18.3675 18.3654M12.005 3.005V6.005M12.005 18.005V21.005M18.3675 5.64459L16.2462 7.76591M7.76088 16.2512L5.63956 18.3725M15.25 12C15.25 13.7949 13.7949 15.25 12 15.25C10.2051 15.25 8.75 13.7949 8.75 12C8.75 10.2051 10.2051 8.75 12 8.75C13.7949 8.75 15.25 10.2051 15.25 12Z' );
+		$moon  = sprintf( $icon, 'M12 5.75A6.25 6.25 0 1 0 18.25 12A4.4194 4.4194 0 0 1 12 5.75Z' );
 		$label = '<span class="newspack-dark-mode-switch__%1$s">%2$s<span class="screen-reader-text">%3$s</span></span>';
 
 		$admin_bar->add_node(
@@ -57,8 +58,8 @@ final class Dark_Mode_Admin_Bar {
 				'id'     => self::NODE,
 				'parent' => 'top-secondary',
 				'title'  => '<button type="button" class="newspack-dark-mode-switch">'
-					. sprintf( $label, 'light', $sun, \esc_html__( 'Show the dark version of this site', 'newspack-block-theme' ) )
-					. sprintf( $label, 'dark', $moon, \esc_html__( 'Show the light version of this site', 'newspack-block-theme' ) )
+					. sprintf( $label, 'light', $moon, \esc_html__( 'Show the dark version of this site', 'newspack-block-theme' ) )
+					. sprintf( $label, 'dark', $sun, \esc_html__( 'Show the light version of this site', 'newspack-block-theme' ) )
 					. '</button>',
 			]
 		);
