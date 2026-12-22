@@ -77,7 +77,6 @@ final class Content_Loop_Fallback {
 			);
 			if ( $uses_main_query ) {
 				$GLOBALS['wp_query']->in_the_loop = false;
-				$list                             = Archive_Loop::insert_prompts( $list );
 			}
 		} else {
 			$list = self::render_post_template( $attributes, $item, $uses_main_query );
