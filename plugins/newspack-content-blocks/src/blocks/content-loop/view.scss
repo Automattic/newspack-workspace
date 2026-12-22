@@ -358,6 +358,7 @@ $rule: 1px solid var(--wp--preset--color--base-3);
 .wp-block-newspack-blocks-content-loop:not(.is-style-mosaic) .newspack-content-loop__item .wp-block-cover:not(:has(> .wp-block-cover__image-background, > .wp-block-cover__video-background)):has(> .wp-block-cover__background:not([style], [class*="-background-color"], [class*="-background-gradient"], [class*="-gradient-background"])) {
 	color: inherit;
 	min-height: 0 !important;
+	overflow: visible;
 	padding: 0 !important;
 
 	> .wp-block-cover__background,
