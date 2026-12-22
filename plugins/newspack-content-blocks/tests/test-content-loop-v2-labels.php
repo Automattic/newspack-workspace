@@ -311,14 +311,14 @@ class ContentLoopV2LabelsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_patterns_show_sponsor_and_tag_labels() {
+	public function test_patterns_show_sponsor_and_category_labels() {
 		self::enable_v2();
 		Content_Loop::register_patterns();
-		$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/content-loop-v2-grid-of-four' );
+		$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/content-loop-v2-ruled-columns' );
 
 		$this->assertNotNull( $pattern );
 		$this->assertStringContainsString( '<!-- wp:' . Content_Loop_Labels::SPONSOR_BLOCK, $pattern['content'] );
-		$this->assertStringContainsString( '<!-- wp:' . Content_Loop_Labels::TAG_LABELS_BLOCK, $pattern['content'] );
+		$this->assertStringContainsString( '<!-- wp:' . Content_Loop_Labels::CATEGORY_BLOCK, $pattern['content'] );
 	}
 
 	/**

@@ -8,7 +8,6 @@ jest.mock( '../content-loop-item/edit', () => () => null );
 jest.mock( '../content-loop-load-more/edit', () => () => null );
 jest.mock( '../content-loop-category/edit', () => () => null );
 jest.mock( '../content-loop-sponsor/edit', () => () => null );
-jest.mock( '../content-loop-sponsor-byline/edit', () => () => null );
 jest.mock( '../content-loop-tag-labels/edit', () => () => null );
 
 describe.each( [
@@ -17,7 +16,6 @@ describe.each( [
 	'content-loop-load-more',
 	'content-loop-category',
 	'content-loop-sponsor',
-	'content-loop-sponsor-byline',
 	'content-loop-tag-labels',
 ] )( '%s block icon', dir => {
 	it( 'uses the Newspack primary 400 colour', () => {

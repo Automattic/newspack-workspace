@@ -30,9 +30,7 @@ describe( 'Content Loop v2 editor registration', () => {
 
 		expect( blocks.registerBlockType ).toHaveBeenCalledTimes( 2 );
 		expect( blocks.registerBlockVariation ).toHaveBeenCalled();
-		expect( hooks.addFilter.mock.calls.map( ( [ hook ] ) => hook ) ).toEqual(
-			expect.arrayContaining( [ 'blockEditor.__unstableCanInsertBlockType', 'editor.BlockListBlock' ] )
-		);
+		expect( hooks.addFilter.mock.calls.map( ( [ hook ] ) => hook ) ).toContain( 'blockEditor.__unstableCanInsertBlockType' );
 	} );
 
 	it( 'hides the blocks from the inserter when v2 is not available', () => {

@@ -130,6 +130,20 @@ class ContentLoopV2ContextualTest extends WP_UnitTestCase_Blocks { // phpcs:igno
 	}
 
 	/**
+	 * A v2 block saved above the cap pages by the cap, so page two of two stacked
+	 * blocks starts where page one ended, with no post repeated or skipped.
+	 */
+	public function test_v2_block_above_the_cap_pages_by_the_cap() {
+		$category_id = self::factory()->category->create();
+		$posts       = $this->create_posts_in_category( 210, $category_id );
+		$this->go_to( add_query_arg( 'paged', 2, get_category_link( $category_id ) ) );
+
+		$rendered = self::render_template( self::block( self::V2, [ 'postsToShow' => 150 ] ) . self::block( self::V2, [ 'postsToShow' => 3 ] ) );
+
+		$this->assertSame( array_slice( $posts, 103, 103 ), $rendered );
+	}
+
+	/**
 	 * v1 and v2 blocks stacked in one template split one sequence of posts.
 	 */
 	public function test_v1_and_v2_stacked_blocks_share_page_size() {

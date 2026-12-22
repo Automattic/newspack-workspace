@@ -32,20 +32,17 @@ final class Content_Loop {
 	const PATTERNS_TRANSIENT = 'newspack_content_loop_v2_patterns';
 
 	const PATTERNS = [
-		'lead-story',
-		'lead-story-over-image',
-		'grid-of-three',
-		'grid-of-three-over-images',
-		'grid-of-four',
-		'grid-of-four-tall-images',
-		'two-over-images',
-		'list-with-image-left',
-		'compact-list',
-		'headline-list',
-		'headlines-in-two-columns',
-		'lead-story-with-list',
-		'lead-story-over-image-with-headlines',
-		'grid-with-headline-list',
+		'featured-story-with-grid',
+		'lead-story-beside-image',
+		'lead-over-image',
+		'grid',
+		'mosaic',
+		'lead-and-headlines',
+		'alternating-image-and-text',
+		'ruled-columns',
+		'numbered-headlines',
+		'compact-list-with-small-thumbnails',
+		'featured-story-with-numbered-rail',
 	];
 
 	/**
@@ -121,9 +118,11 @@ final class Content_Loop {
 	}
 
 	/**
-	 * Register the Content Loop v2 patterns. Patterns that are one loop list
-	 * the parent block in `blockTypes`, so its layout picker offers them.
-	 * A pattern that uses a block this site lacks is left out.
+	 * Register the Content Loop v2 patterns. The layout picker finds them in
+	 * two ways: patterns that are one loop list the parent block in
+	 * `blockTypes`, and patterns made of several loops reach it through the
+	 * `newspack-content-loop-v2` category. A pattern that uses a block this
+	 * site lacks is left out.
 	 *
 	 * Only where v2 is available: elsewhere the inserter does not offer them,
 	 * and a Pattern block can only reference one from a block template, which
@@ -137,7 +136,7 @@ final class Content_Loop {
 		}
 		register_block_pattern_category(
 			self::PATTERN_CATEGORY,
-			[ 'label' => __( 'Content Loop', 'newspack-content-blocks' ) ]
+			[ 'label' => __( 'Newspack Content Loop', 'newspack-content-blocks' ) ]
 		);
 		$block_types = \WP_Block_Type_Registry::get_instance();
 		$patterns    = \WP_Block_Patterns_Registry::get_instance();
@@ -159,6 +158,16 @@ final class Content_Loop {
 	}
 
 	/**
+	 * The transient holding the prepared patterns for the current locale. Each
+	 * locale keeps its own, as patterns carry translated text.
+	 *
+	 * @return string
+	 */
+	public static function get_patterns_transient(): string {
+		return self::PATTERNS_TRANSIENT . '_' . determine_locale();
+	}
+
+	/**
 	 * Each pattern's markup, without the label blocks this site can't show, and
 	 * the blocks it uses. Kept in a transient, as preparing them means parsing
 	 * every pattern.
@@ -173,7 +182,7 @@ final class Content_Loop {
 			$modified[] = (int) filemtime( $dir . $slug . '.php' );
 		}
 		$hash   = md5( wp_json_encode( [ NEWSPACK_CONTENT_BLOCKS_VERSION, self::PATTERNS, $modified, $unavailable_labels ] ) );
-		$cached = get_transient( self::PATTERNS_TRANSIENT );
+		$cached = get_transient( self::get_patterns_transient() );
 		if ( is_array( $cached ) && ( $cached['hash'] ?? '' ) === $hash && is_array( $cached['patterns'] ?? null ) ) {
 			return $cached['patterns'];
 		}
@@ -188,7 +197,7 @@ final class Content_Loop {
 			];
 		}
 		set_transient(
-			self::PATTERNS_TRANSIENT,
+			self::get_patterns_transient(),
 			[
 				'hash'     => $hash,
 				'patterns' => $prepared,
@@ -347,6 +356,9 @@ final class Content_Loop {
 		if ( is_feed() || Blocks::is_rest_revision_or_autosave_render() ) {
 			return '';
 		}
+		// Cap as Load More and the contextual page math do, so all three agree on the block's page size.
+		$attributes['postsToShow'] = Blocks::cap_posts_to_show( $attributes['postsToShow'] ?? 3 );
+
 		if ( Contextual_Query::hides_on_paged( $attributes ) && Contextual_Query::is_paged_view() ) {
 			return '';
 		}
@@ -691,11 +703,6 @@ final class Content_Loop {
 		// Only the child blocks repeat per post, never markup saved between them.
 		$template['innerContent'] = array_fill( 0, count( $inner_blocks ), null );
 
-		$has_sponsor_byline = Content_Loop_Sponsor_Byline::is_in( $inner_blocks );
-		$skip_author_block  = static function ( $pre_render, $parsed_block ) {
-			return in_array( $parsed_block['blockName'] ?? '', Content_Loop_Sponsor_Byline::AUTHOR_BLOCKS, true ) ? '' : $pre_render;
-		};
-
 		$separator     = self::get_item_separator( $item_block );
 		$previous_post = $GLOBALS['post'] ?? null;
 		$items         = '';
@@ -714,19 +721,11 @@ final class Content_Loop {
 				return $context;
 			};
 
-			$hides_authors = $has_sponsor_byline && Content_Loop_Sponsor_Byline::replaces_authors( $post_id );
-			if ( $hides_authors ) {
-				add_filter( 'pre_render_block', $skip_author_block, 20, 2 );
-			}
-
 			add_filter( 'render_block_context', $filter_context, 1 );
 			try {
 				$item_content = ( new \WP_Block( $template ) )->render( [ 'dynamic' => false ] );
 			} finally {
 				remove_filter( 'render_block_context', $filter_context, 1 );
-				if ( $hides_authors ) {
-					remove_filter( 'pre_render_block', $skip_author_block, 20 );
-				}
 			}
 
 			if ( '' !== $items || $follows_a_post ) {

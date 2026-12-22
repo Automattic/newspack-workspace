@@ -580,14 +580,9 @@ class Subscriptions_Tiers {
 	 * @return bool
 	 */
 	private static function is_unpriced_nyp( $product ) {
-		if ( class_exists( '\WC_Name_Your_Price_Helpers' ) ) {
-			return \WC_Name_Your_Price_Helpers::is_nyp( $product )
-				&& (float) \WC_Name_Your_Price_Helpers::get_suggested_price( $product ) <= 0
-				&& (float) \WC_Name_Your_Price_Helpers::get_minimum_price( $product ) <= 0;
-		}
-		return 'yes' === $product->get_meta( '_nyp' )
-			&& (float) $product->get_meta( '_suggested_price' ) <= 0
-			&& (float) $product->get_meta( '_min_price' ) <= 0;
+		return self::is_nyp_product( $product )
+			&& (float) \WC_Name_Your_Price_Helpers::get_suggested_price( $product ) <= 0
+			&& (float) \WC_Name_Your_Price_Helpers::get_minimum_price( $product ) <= 0;
 	}
 
 	/**
@@ -814,6 +809,19 @@ class Subscriptions_Tiers {
 	}
 
 	/**
+	 * Whether a reader can name their own price for a product. A product keeps its `_nyp`
+	 * flag while the Name Your Price plugin is inactive, but checkout can't apply the
+	 * price then, so it sells at its regular price.
+	 *
+	 * @param \WC_Product $product Product.
+	 *
+	 * @return bool
+	 */
+	private static function is_nyp_product( $product ) {
+		return class_exists( '\WC_Name_Your_Price_Helpers' ) && \WC_Name_Your_Price_Helpers::is_nyp( $product );
+	}
+
+	/**
 	 * Whether the given tiers are all "name your price" products. A plan tier never
 	 * is: the name-your-price card reads its schedule from legacy subscription meta,
 	 * which a plan product does not have.
@@ -825,7 +833,7 @@ class Subscriptions_Tiers {
 	private static function is_nyp( $tiers ) {
 		foreach ( $tiers as $frequency ) {
 			foreach ( $frequency as $product ) {
-				if ( $product->get_meta( '_nyp' ) !== 'yes' || self::get_plan_field( $product ) ) {
+				if ( ! self::is_nyp_product( $product ) || self::get_plan_field( $product ) ) {
 					return false;
 				}
 			}
@@ -847,9 +855,7 @@ class Subscriptions_Tiers {
 		// A name-your-price product has no fixed price to print — get_price() is
 		// empty, so wcs_price_string() would render a bare "/ month" — and the
 		// amount is carried by the form's own input instead.
-		$is_nyp = class_exists( '\WC_Name_Your_Price_Helpers' )
-			? \WC_Name_Your_Price_Helpers::is_nyp( $product->get_id() )
-			: 'yes' === $product->get_meta( '_nyp' );
+		$is_nyp = self::is_nyp_product( $product );
 		$price  = '';
 		if ( ! $is_nyp ) {
 			if ( function_exists( 'wcs_price_string' ) ) {
@@ -1648,14 +1654,8 @@ class Subscriptions_Tiers {
 		// misread it on comma-decimal stores.
 		$target_amount  = null;
 		$current_amount = null;
-		$target_is_nyp  = $target_product && (
-			class_exists( '\WC_Name_Your_Price_Helpers' )
-				// The helper resolves the variation/parent lookup; a bare meta read on a
-				// variation would miss `_nyp` stored on the parent and misclassify the
-				// tier as fixed-price, blocking a genuine amount change.
-				? \WC_Name_Your_Price_Helpers::is_nyp( $target_id )
-				: 'yes' === $target_product->get_meta( '_nyp' )
-		);
+		// Without the plugin no amount can be applied, so the tier is fixed-price.
+		$target_is_nyp = $target_product && class_exists( '\WC_Name_Your_Price_Helpers' ) && \WC_Name_Your_Price_Helpers::is_nyp( $target_id );
 		if ( $target_is_nyp && isset( $_REQUEST['price'] ) ) {
 			$price_param = sanitize_text_field( wp_unslash( $_REQUEST['price'] ) );
 			if ( '' !== $price_param ) {
