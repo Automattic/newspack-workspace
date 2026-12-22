@@ -76,16 +76,11 @@ class Newspack_Test_Overlay_Search_Block extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Load the standalone Jetpack Search plugin and set its search state.
-	 *
-	 * The constant outlives the test, so only the mocked state turns the handoff on.
+	 * Set the search state of the standalone Jetpack Search plugin.
 	 *
 	 * @param bool $is_instant_search_enabled Whether instant search is enabled.
 	 */
 	private function enable_standalone_jetpack_search( bool $is_instant_search_enabled ): void {
-		if ( ! defined( 'JETPACK_SEARCH_PLUGIN__SLUG' ) ) {
-			define( 'JETPACK_SEARCH_PLUGIN__SLUG', 'jetpack-search' );
-		}
 		Module_Control::$test_is_active                = true;
 		Module_Control::$test_is_instant_search_enabled = $is_instant_search_enabled;
 	}
@@ -295,26 +290,12 @@ class Newspack_Test_Overlay_Search_Block extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Another plugin bundling the search package does not trigger the handoff.
-	 * Declared before the standalone tests, which define the plugin constant.
-	 */
-	public function test_bundled_search_package_without_standalone_plugin_falls_back() {
-		$this->assertFalse( defined( 'JETPACK_SEARCH_PLUGIN__SLUG' ) );
-		Module_Control::$test_is_active                = true;
-		Module_Control::$test_is_instant_search_enabled = true;
-
-		$output = $this->render();
-
-		$this->assertStringNotContainsString( 'jetpack-search-filter__link', $output );
-		$this->assertStringContainsString( 'newspack-overlay-search__panel', $output );
-	}
-
-	/**
 	 * The standalone plugin with instant search on hands off without the main
 	 * Jetpack module or option.
 	 */
 	public function test_standalone_instant_search_emits_jetpack_anchor() {
 		$this->enable_standalone_jetpack_search( true );
+		do_action( 'jetpack_search_loaded' );
 
 		$output = $this->render();
 
@@ -323,10 +304,24 @@ class Newspack_Test_Overlay_Search_Block extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Settings left on while search never started, as on a disconnected site,
+	 * keep our own overlay.
+	 */
+	public function test_standalone_not_started_falls_back() {
+		$this->enable_standalone_jetpack_search( true );
+
+		$output = $this->render();
+
+		$this->assertStringNotContainsString( 'jetpack-search-filter__link', $output );
+		$this->assertStringContainsString( 'newspack-overlay-search__panel', $output );
+	}
+
+	/**
 	 * The standalone plugin with instant search off keeps our own overlay.
 	 */
 	public function test_standalone_without_instant_search_falls_back() {
 		$this->enable_standalone_jetpack_search( false );
+		do_action( 'jetpack_search_loaded' );
 
 		$output = $this->render();
 
