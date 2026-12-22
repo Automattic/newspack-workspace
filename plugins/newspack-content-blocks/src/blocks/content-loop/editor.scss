@@ -16,6 +16,14 @@
 	}
 }
 
+.newspack-content-loop__item .wp-block-columns:has(> .wp-block-column:nth-child(2):last-child):has(> .wp-block-column > .wp-block-post-featured-image:only-child > .components-placeholder):not(.is-selected, :has(> .is-selected, > .wp-block-column > .is-selected.wp-block-post-featured-image)) {
+	display: block;
+
+	> .wp-block-column:has(> .wp-block-post-featured-image:only-child > .components-placeholder) {
+		display: none;
+	}
+}
+
 .newspack-content-loop-layout-picker {
 	&__body {
 		display: grid;

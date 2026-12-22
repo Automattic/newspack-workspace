@@ -6,9 +6,11 @@
  * @covers \Newspack\Blocks\Overlay_Search\Overlay_Search_Block
  */
 
+use Automattic\Jetpack\Search\Module_Control;
 use Newspack\Blocks\Overlay_Search\Overlay_Search_Block;
 
 require_once NEWSPACK_ABSPATH . 'tests/mocks/jetpack-mock.php';
+require_once NEWSPACK_ABSPATH . 'tests/mocks/jetpack-search-mock.php';
 
 /**
  * Test class for the Overlay Search Block.
@@ -32,7 +34,9 @@ class Newspack_Test_Overlay_Search_Block extends WP_UnitTestCase {
 		}
 
 		// Default: Jetpack handoff disabled. Individual tests opt in.
-		Jetpack::$test_active_modules = [];
+		Jetpack::$test_active_modules                  = [];
+		Module_Control::$test_is_active                = false;
+		Module_Control::$test_is_instant_search_enabled = false;
 		delete_option( 'instant_search_enabled' );
 	}
 
@@ -40,7 +44,9 @@ class Newspack_Test_Overlay_Search_Block extends WP_UnitTestCase {
 	 * Tear down.
 	 */
 	public function tear_down(): void {
-		Jetpack::$test_active_modules = [];
+		Jetpack::$test_active_modules                  = [];
+		Module_Control::$test_is_active                = false;
+		Module_Control::$test_is_instant_search_enabled = false;
 		delete_option( 'instant_search_enabled' );
 
 		if ( \WP_Block_Type_Registry::get_instance()->is_registered( self::BLOCK_NAME ) ) {
@@ -67,6 +73,16 @@ class Newspack_Test_Overlay_Search_Block extends WP_UnitTestCase {
 	private function enable_jetpack_instant_search(): void {
 		Jetpack::$test_active_modules = [ 'search' ];
 		update_option( 'instant_search_enabled', 1 );
+	}
+
+	/**
+	 * Set the search state of the standalone Jetpack Search plugin.
+	 *
+	 * @param bool $is_instant_search_enabled Whether instant search is enabled.
+	 */
+	private function enable_standalone_jetpack_search( bool $is_instant_search_enabled ): void {
+		Module_Control::$test_is_active                = true;
+		Module_Control::$test_is_instant_search_enabled = $is_instant_search_enabled;
 	}
 
 	/**
@@ -266,6 +282,46 @@ class Newspack_Test_Overlay_Search_Block extends WP_UnitTestCase {
 	public function test_jetpack_module_without_option_falls_back() {
 		Jetpack::$test_active_modules = [ 'search' ];
 		delete_option( 'instant_search_enabled' );
+
+		$output = $this->render();
+
+		$this->assertStringNotContainsString( 'jetpack-search-filter__link', $output );
+		$this->assertStringContainsString( 'newspack-overlay-search__panel', $output );
+	}
+
+	/**
+	 * The standalone plugin with instant search on hands off without the main
+	 * Jetpack module or option.
+	 */
+	public function test_standalone_instant_search_emits_jetpack_anchor() {
+		$this->enable_standalone_jetpack_search( true );
+		do_action( 'jetpack_search_loaded' );
+
+		$output = $this->render();
+
+		$this->assertStringContainsString( 'jetpack-search-filter__link', $output );
+		$this->assertStringNotContainsString( 'newspack-overlay-search__panel', $output );
+	}
+
+	/**
+	 * Settings left on while search never started, as on a disconnected site,
+	 * keep our own overlay.
+	 */
+	public function test_standalone_not_started_falls_back() {
+		$this->enable_standalone_jetpack_search( true );
+
+		$output = $this->render();
+
+		$this->assertStringNotContainsString( 'jetpack-search-filter__link', $output );
+		$this->assertStringContainsString( 'newspack-overlay-search__panel', $output );
+	}
+
+	/**
+	 * The standalone plugin with instant search off keeps our own overlay.
+	 */
+	public function test_standalone_without_instant_search_falls_back() {
+		$this->enable_standalone_jetpack_search( false );
+		do_action( 'jetpack_search_loaded' );
 
 		$output = $this->render();
 

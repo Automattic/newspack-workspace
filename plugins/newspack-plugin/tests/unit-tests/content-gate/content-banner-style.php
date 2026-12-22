@@ -14,6 +14,7 @@ use Newspack\Content_Gifting_CTA;
 use Newspack\Metering_Countdown;
 use Newspack\Newspack_UI_Palette;
 use Newspack\Newspack_UI_Theme_Style;
+use Newspack\Site_Meter;
 
 /**
  * Tests for the content banners' Theme style.
@@ -80,12 +81,12 @@ class Test_Content_Banner_Style extends \WP_UnitTestCase {
 	 */
 	public function test_theme_banner_falls_back_to_light_off_the_classic_theme( string $template, string $expected_style ): void {
 		$this->use_template( $template );
-		Metering_Countdown::update_settings( [ 'style' => 'theme' ] );
+		Metering_Countdown::update_settings( Site_Meter::AUDIENCE_ANONYMOUS, [ 'style' => 'theme' ] );
 		Content_Gifting_CTA::set_style( 'theme' );
 
-		$this->assertSame( 'theme', Metering_Countdown::get_settings( 'style' ), 'The stored style survives a theme switch.' );
+		$this->assertSame( 'theme', Metering_Countdown::get_settings( Site_Meter::AUDIENCE_ANONYMOUS, 'style' ), 'The stored style survives a theme switch.' );
 		$this->assertSame( 'theme', Content_Gifting_CTA::get_style(), 'The stored style survives a theme switch.' );
-		$this->assertSame( $expected_style, Content_Banner_Style::get_render_style( Metering_Countdown::get_settings( 'style' ) ) );
+		$this->assertSame( $expected_style, Content_Banner_Style::get_render_style( Metering_Countdown::get_settings( Site_Meter::AUDIENCE_ANONYMOUS, 'style' ) ) );
 		$this->assertSame( $expected_style, Content_Banner_Style::get_render_style( Content_Gifting_CTA::get_style() ) );
 	}
 
@@ -94,6 +95,7 @@ class Test_Content_Banner_Style extends \WP_UnitTestCase {
 	 */
 	public function test_banner_colors_save_as_hex_or_empty(): void {
 		Metering_Countdown::update_settings(
+			Site_Meter::AUDIENCE_ANONYMOUS,
 			[
 				'bg_color'     => '#1A237E',
 				'button_color' => 'red;background:url(https://example.test/x.png)',
@@ -102,8 +104,8 @@ class Test_Content_Banner_Style extends \WP_UnitTestCase {
 		Content_Gifting_CTA::set_bg_color( '#abc' );
 		Content_Gifting_CTA::set_button_color( 'javascript:alert(1)' );
 
-		$this->assertSame( '#1A237E', Metering_Countdown::get_settings( 'bg_color' ) );
-		$this->assertSame( '', Metering_Countdown::get_settings( 'button_color' ) );
+		$this->assertSame( '#1A237E', Metering_Countdown::get_settings( Site_Meter::AUDIENCE_ANONYMOUS, 'bg_color' ) );
+		$this->assertSame( '', Metering_Countdown::get_settings( Site_Meter::AUDIENCE_ANONYMOUS, 'button_color' ) );
 		$this->assertSame( '#abc', Content_Gifting_CTA::get_bg_color() );
 		$this->assertSame( '', Content_Gifting_CTA::get_button_color() );
 	}
@@ -129,6 +131,7 @@ class Test_Content_Banner_Style extends \WP_UnitTestCase {
 	 */
 	public function test_banner_text_colors_save_as_hex_or_empty(): void {
 		Metering_Countdown::update_settings(
+			Site_Meter::AUDIENCE_ANONYMOUS,
 			[
 				'text_color'        => '#102030',
 				'button_text_color' => 'red;background:url(https://example.test/x.png)',
@@ -137,8 +140,8 @@ class Test_Content_Banner_Style extends \WP_UnitTestCase {
 		Content_Gifting_CTA::set_text_color( '#abc' );
 		Content_Gifting_CTA::set_button_text_color( 'javascript:alert(1)' );
 
-		$this->assertSame( '#102030', Metering_Countdown::get_settings( 'text_color' ) );
-		$this->assertSame( '', Metering_Countdown::get_settings( 'button_text_color' ) );
+		$this->assertSame( '#102030', Metering_Countdown::get_settings( Site_Meter::AUDIENCE_ANONYMOUS, 'text_color' ) );
+		$this->assertSame( '', Metering_Countdown::get_settings( Site_Meter::AUDIENCE_ANONYMOUS, 'button_text_color' ) );
 		$this->assertSame( '#abc', Content_Gifting_CTA::get_text_color() );
 		$this->assertSame( '', Content_Gifting_CTA::get_button_text_color() );
 	}
@@ -220,22 +223,22 @@ class Test_Content_Banner_Style extends \WP_UnitTestCase {
 	 * The shadow setting defaults to on and saves as a boolean.
 	 */
 	public function test_shadow_setting_defaults_on_and_saves_as_a_boolean(): void {
-		$this->assertTrue( (bool) Metering_Countdown::get_settings( 'shadow' ) );
+		$this->assertTrue( (bool) Metering_Countdown::get_settings( Site_Meter::AUDIENCE_ANONYMOUS, 'shadow' ) );
 		$this->assertTrue( Content_Gifting_CTA::get_shadow() );
 
-		Metering_Countdown::update_settings( [ 'shadow' => false ] );
+		Metering_Countdown::update_settings( Site_Meter::AUDIENCE_ANONYMOUS, [ 'shadow' => false ] );
 		Content_Gifting_CTA::set_shadow( false );
-		$this->assertFalse( (bool) Metering_Countdown::get_settings( 'shadow' ) );
+		$this->assertFalse( (bool) Metering_Countdown::get_settings( Site_Meter::AUDIENCE_ANONYMOUS, 'shadow' ) );
 		$this->assertFalse( Content_Gifting_CTA::get_shadow() );
 
-		Metering_Countdown::update_settings( [ 'shadow' => 'garbage' ] );
+		Metering_Countdown::update_settings( Site_Meter::AUDIENCE_ANONYMOUS, [ 'shadow' => 'garbage' ] );
 		Content_Gifting_CTA::set_shadow( 'garbage' );
-		$this->assertFalse( (bool) Metering_Countdown::get_settings( 'shadow' ), 'A value that is not true turns the shadow off.' );
+		$this->assertFalse( (bool) Metering_Countdown::get_settings( Site_Meter::AUDIENCE_ANONYMOUS, 'shadow' ), 'A value that is not true turns the shadow off.' );
 		$this->assertFalse( Content_Gifting_CTA::get_shadow() );
 
-		Metering_Countdown::update_settings( [ 'shadow' => true ] );
+		Metering_Countdown::update_settings( Site_Meter::AUDIENCE_ANONYMOUS, [ 'shadow' => true ] );
 		Content_Gifting_CTA::set_shadow( true );
-		$this->assertTrue( (bool) Metering_Countdown::get_settings( 'shadow' ) );
+		$this->assertTrue( (bool) Metering_Countdown::get_settings( Site_Meter::AUDIENCE_ANONYMOUS, 'shadow' ) );
 		$this->assertTrue( Content_Gifting_CTA::get_shadow() );
 	}
 
@@ -274,8 +277,8 @@ class Test_Content_Banner_Style extends \WP_UnitTestCase {
 		foreach ( [ 'light', 'dark', 'theme', 'neon' ] as $stored ) {
 			$this->assertSame( Content_Banner_Style::SITE_STYLE, Content_Banner_Style::get_render_style( $stored ) );
 		}
-		Metering_Countdown::update_settings( [ 'style' => 'dark' ] );
-		$this->assertSame( 'dark', Metering_Countdown::get_settings( 'style' ), 'The stored choice is kept for classic.' );
+		Metering_Countdown::update_settings( Site_Meter::AUDIENCE_ANONYMOUS, [ 'style' => 'dark' ] );
+		$this->assertSame( 'dark', Metering_Countdown::get_settings( Site_Meter::AUDIENCE_ANONYMOUS, 'style' ), 'The stored choice is kept for classic.' );
 		$this->assertNotContains( Content_Banner_Style::SITE_STYLE, Content_Banner_Style::STYLES );
 	}
 
@@ -416,6 +419,7 @@ class Test_Content_Banner_Style extends \WP_UnitTestCase {
 		$is_enabled->setAccessible( true );
 		$is_enabled->setValue( null, true );
 		Metering_Countdown::update_settings(
+			Site_Meter::AUDIENCE_ANONYMOUS,
 			[
 				'style'             => 'theme',
 				'bg_color'          => '#fff59d',

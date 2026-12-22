@@ -37,11 +37,6 @@ export const postDate = ( attributes: Record< string, unknown > = {} ): ItemTemp
 export const IMAGE_SPACING = { margin: { bottom: 'var:preset|spacing|30' } };
 
 /**
- * Space between a featured image column and the text beside it, as v1 leaves it.
- */
-export const MEDIA_COLUMN_GAP = 'var:preset|spacing|30';
-
-/**
  * Space between the author and the date under it. This equals v1's custom
  * spacing step, which has no preset. It stays a literal length because the
  * custom property exists only in Newspack Block Theme, and WordPress drops a
@@ -59,10 +54,16 @@ export const BYLINE_STACK_GAP = '0.25rem';
  * @param options.fontSize       Font size preset of the byline.
  * @param options.justifyContent Horizontal alignment, when the text is aligned.
  * @param options.avatar         Whether the avatar shows beside the byline.
+ * @param options.avatarSize     Avatar size in pixels. Defaults to the Avatar block's own size.
  */
 export const bylineGroup = (
 	byline: ItemTemplate,
-	{ fontSize = 'small', justifyContent, avatar = true }: { fontSize?: string; justifyContent?: string; avatar?: boolean } = {}
+	{
+		fontSize = 'small',
+		justifyContent,
+		avatar = true,
+		avatarSize,
+	}: { fontSize?: string; justifyContent?: string; avatar?: boolean; avatarSize?: number } = {}
 ): ItemTemplateEntry => {
 	const stacked: Record< string, unknown > = {
 		layout: { type: 'flex', orientation: 'vertical', ...( justifyContent ? { justifyContent } : {} ) },
@@ -78,7 +79,7 @@ export const bylineGroup = (
 			style: { spacing: { blockGap: 'var:preset|spacing|20' } },
 			fontSize,
 		},
-		[ [ 'newspack/avatar' ], [ 'core/group', stacked, byline ] ],
+		[ avatarSize ? [ 'newspack/avatar', { size: avatarSize } ] : [ 'newspack/avatar' ], [ 'core/group', stacked, byline ] ],
 	];
 };
 
@@ -163,7 +164,7 @@ export const getItemVariations = (): ItemVariation[] =>
 			innerBlocks: [
 				[
 					'core/columns',
-					{ style: { spacing: { blockGap: { left: MEDIA_COLUMN_GAP } } } },
+					{ style: { spacing: { margin: { bottom: '0' } } } },
 					[
 						[ 'core/column', { width: '33.33%' }, [ [ 'core/post-featured-image', { isLink: true, aspectRatio: '3/2' } ] ] ],
 						[
@@ -190,7 +191,14 @@ export const getItemVariations = (): ItemVariation[] =>
 			innerBlocks: [
 				[
 					'core/cover',
-					{ useFeaturedImage: true, dimRatio: 50, isUserOverlayColor: true, isDark: true, minHeight: 320, contentPosition: 'bottom left' },
+					{
+						useFeaturedImage: true,
+						dimRatio: 50,
+						isUserOverlayColor: true,
+						isDark: true,
+						minHeight: 320,
+						contentPosition: 'bottom center',
+					},
 					[ stack( [ [ 'core/post-title', { isLink: true, fontSize: 'x-large' } ], meta() ] ) ],
 				],
 			],

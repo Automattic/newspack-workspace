@@ -2225,27 +2225,6 @@ class Content_Gate {
 	}
 
 	/**
-	 * Whether any gate of the given type meters, i.e. grants at least one free view.
-	 *
-	 * Read the gate settings through Metering rather than the gate array: metering lives
-	 * under the `registration`/`custom_access` sections on the gate CPT and in flat post
-	 * meta on the legacy memberships gate, and Metering is what resolves the two.
-	 *
-	 * @param string $post_type Post type.
-	 *
-	 * @return bool
-	 */
-	public static function is_metering_enabled( $post_type = self::GATE_CPT ) {
-		$gates = self::get_gates( $post_type );
-		foreach ( $gates as $gate ) {
-			if ( Metering::is_gate_metered( $gate['id'] ) ) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/**
 	 * Public method for marking the gate render as claimed.
 	 *
 	 * Every render path sets this BEFORE producing output, so the flag acts as

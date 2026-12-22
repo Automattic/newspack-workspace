@@ -22,6 +22,14 @@ class Patterns {
 	const HOMEPAGE_POSTS_COUNT = 31;
 
 	/**
+	 * Name of the transient holding the archive patterns' prepared markup,
+	 * without the locale.
+	 *
+	 * @var string
+	 */
+	const ARCHIVE_PATTERNS_TRANSIENT = 'newspack_content_blocks_archive_patterns';
+
+	/**
 	 * Add hooks and filters.
 	 */
 	public static function init() {
@@ -143,19 +151,18 @@ class Patterns {
 	 * They are hidden from the inserter, and registered for REST requests too,
 	 * since the Site Editor reads template patterns from the block patterns
 	 * endpoint, where admin_init does not run. They use the presets and template
-	 * parts of the Newspack block theme, so other themes don't get them.
+	 * parts of the Newspack block theme, so other themes don't get them. They
+	 * are built from Content Loop v2 blocks only, so a site that turns v2 off
+	 * gets no archive patterns. Label blocks the site can't show are left out.
 	 */
 	public static function register_archive_patterns() {
 		if ( ! function_exists( 'register_block_pattern' ) || ! current_user_can( 'edit_theme_options' ) ) {
 			return;
 		}
-		if ( 'newspack-block-theme' !== get_template() ) {
+		if ( 'newspack-block-theme' !== get_template() || ! Content_Loop::is_available() ) {
 			return;
 		}
 		$block_types = \WP_Block_Type_Registry::get_instance();
-		if ( ! $block_types->is_registered( 'newspack-blocks/homepage-articles' ) ) {
-			return;
-		}
 
 		if ( function_exists( 'register_block_pattern_category' ) ) {
 			register_block_pattern_category(
@@ -165,6 +172,7 @@ class Patterns {
 		}
 
 		$registry = \WP_Block_Patterns_Registry::get_instance();
+		$patterns = [];
 		foreach ( self::get_archive_pattern_slugs() as $slug ) {
 			if ( $registry->is_registered( 'newspack/' . $slug ) ) {
 				continue;
@@ -172,35 +180,45 @@ class Patterns {
 			if ( 'archive-author' === $slug && ! ( $block_types->is_registered( 'newspack/avatar' ) && $block_types->is_registered( 'newspack/author-profile-social' ) ) ) {
 				continue;
 			}
-			register_block_pattern(
-				'newspack/' . $slug,
-				require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/' . $slug . '.php'
-			);
+			$patterns[ $slug ] = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/' . $slug . '.php';
+		}
+		$contents = Content_Loop_Labels::strip_unavailable_blocks( wp_list_pluck( $patterns, 'content' ), self::ARCHIVE_PATTERNS_TRANSIENT );
+		foreach ( $patterns as $slug => $pattern ) {
+			$pattern['content'] = $contents[ $slug ];
+			register_block_pattern( 'newspack/' . $slug, $pattern );
 		}
 	}
 
 	/**
 	 * Registers block patterns and categories, on admin requests only (see init()).
 	 * Where Content Loop v2 is available, the Homepage Posts patterns are
-	 * registered hidden from the inserter, so v2 is offered in their place.
+	 * registered with v2 blocks in place of their v1 blocks, in the category of
+	 * the v2 patterns.
 	 */
 	public static function register_block_patterns_and_categories() {
-		if ( function_exists( 'register_block_pattern' ) && self::should_register_patterns() ) {
-			for ( $i = 1; $i <= self::HOMEPAGE_POSTS_COUNT; $i++ ) {
-				$block_pattern = 'homepage-posts-' . $i;
-				$pattern = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/' . $block_pattern . '.php';
-				if ( Content_Loop::is_available() ) {
-					$pattern['inserter'] = false;
-				}
-				register_block_pattern( 'newspack/' . $block_pattern, $pattern );
-			}
+		if ( ! function_exists( 'register_block_pattern' ) ) {
+			return;
 		}
-
-		if ( function_exists( 'register_block_pattern_category' ) ) {
+		$v2_available = Content_Loop::is_available();
+		if ( $v2_available ) {
+			Content_Loop::register_pattern_category();
+		} else {
 			register_block_pattern_category(
 				'newspack-homepage-posts',
 				[ 'label' => __( 'Newspack Content Loop', 'newspack-content-blocks' ) ]
 			);
+		}
+		if ( ! self::should_register_patterns() ) {
+			return;
+		}
+		for ( $i = 1; $i <= self::HOMEPAGE_POSTS_COUNT; $i++ ) {
+			$block_pattern = 'homepage-posts-' . $i;
+			$pattern       = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/' . $block_pattern . '.php';
+			if ( $v2_available ) {
+				$pattern['content']    = Content_Loop::replace_v1_blocks( $pattern['content'] );
+				$pattern['categories'] = [ Content_Loop::PATTERN_CATEGORY ];
+			}
+			register_block_pattern( 'newspack/' . $block_pattern, $pattern );
 		}
 	}
 

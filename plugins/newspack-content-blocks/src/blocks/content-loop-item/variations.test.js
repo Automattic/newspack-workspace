@@ -117,14 +117,26 @@ describe( 'Content Loop v2 item variations', () => {
 		expect( bylines ).toBeGreaterThan( 0 );
 	} );
 
-	it( 'leaves v1 space under a featured image that sits above the text', () => {
+	it( 'leaves v1 space under a featured image above the text, and the default gap beside one', () => {
 		const imageTop = getItemVariations().find( variation => variation.name === 'image-top' );
 		const [ image ] = collect( imageTop.innerBlocks ).filter( ( { name } ) => name === 'core/post-featured-image' );
 		expect( image.attributes.style.spacing.margin.bottom ).toBe( 'var:preset|spacing|30' );
 
 		const imageLeft = getItemVariations().find( variation => variation.name === 'image-left' );
 		const [ columns ] = collect( imageLeft.innerBlocks ).filter( ( { name } ) => name === 'core/columns' );
-		expect( columns.attributes.style.spacing.blockGap.left ).toBe( 'var:preset|spacing|30' );
+		expect( columns.attributes.style.spacing ).not.toHaveProperty( 'blockGap' );
+	} );
+
+	it( 'adds no space of its own under the image left columns, so the gap between posts stays as set', () => {
+		const imageLeft = getItemVariations().find( variation => variation.name === 'image-left' );
+		const [ columns ] = collect( imageLeft.innerBlocks ).filter( ( { name } ) => name === 'core/columns' );
+		expect( columns.attributes.style.spacing.margin ).toEqual( { bottom: '0' } );
+	} );
+
+	it( 'keeps the text over an image on the reading side in right-to-left languages', () => {
+		const textOverImage = getItemVariations().find( variation => variation.name === 'text-over-image' );
+		const [ cover ] = collect( textOverImage.innerBlocks ).filter( ( { name } ) => name === 'core/cover' );
+		expect( cover.attributes.contentPosition ).toBe( 'bottom center' );
 	} );
 
 	it( 'leaves out blocks this site does not allow', () => {

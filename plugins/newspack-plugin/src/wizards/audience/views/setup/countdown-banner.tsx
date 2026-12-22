@@ -115,7 +115,11 @@ export default function CountdownBanner( { config, setConfig, updateConfig, noBo
 													<span className="newspack-countdown-banner__cta__content__message newspack-ui__font--xs">
 														{ config.countdown_banner.cta_label ||
 															__( 'Subscribe now and get unlimited access.', 'newspack-plugin' ) }{ ' ' }
-														<a href="#signin_modal">{ __( 'Sign in to an existing account', 'newspack-plugin' ) }</a>.
+														{ config.countdown_banner.cta_type !== 'signin' && (
+															<>
+																<a href="#signin_modal">{ __( 'Sign in or register', 'newspack-plugin' ) }</a>.
+															</>
+														) }
 													</span>
 												</div>
 												{ ( ( config.countdown_banner.cta_type === 'product' && config.countdown_banner.cta_product_id ) ||

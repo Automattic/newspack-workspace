@@ -5,11 +5,13 @@
  * @package Newspack_Content_Blocks
  */
 
+use Newspack_Content_Blocks\Content_Loop;
+use Newspack_Content_Blocks\Content_Loop_Labels;
 use Newspack_Content_Blocks\Patterns;
 
 /**
- * Where Content Loop v2 is available, the v1 block and its patterns leave the
- * inserter.
+ * Where Content Loop v2 is available, the v1 block leaves the inserter and the
+ * Homepage Posts patterns stay, with v2 blocks in place of their v1 blocks.
  */
 class ContentLoopV2HidesV1Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
@@ -29,6 +31,10 @@ class ContentLoopV2HidesV1Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			if ( $registry->is_registered( 'newspack/' . $slug ) ) {
 				$registry->unregister( 'newspack/' . $slug );
 			}
+		}
+		$categories = WP_Block_Pattern_Categories_Registry::get_instance();
+		if ( $categories->is_registered( Content_Loop::PATTERN_CATEGORY ) ) {
+			$categories->unregister( Content_Loop::PATTERN_CATEGORY );
 		}
 		remove_filter( 'template', [ __CLASS__, 'newspack_block_theme' ] );
 		remove_all_filters( 'newspack_content_blocks_content_loop_v2_available' );
@@ -108,30 +114,48 @@ class ContentLoopV2HidesV1Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
 	/**
 	 * Where the filter turns v2 off, the Homepage Posts patterns are offered in
-	 * the inserter, on Newspack Block Theme too.
+	 * the inserter with their v1 blocks, on Newspack Block Theme too.
 	 */
 	public function test_homepage_patterns_insertable_when_v2_turned_off() {
 		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_false' );
 		self::register_patterns();
 		$registry = WP_Block_Patterns_Registry::get_instance();
 		foreach ( self::homepage_pattern_names() as $name ) {
-			$pattern = $registry->get_registered( $name );
+			$pattern  = $registry->get_registered( $name );
+			$original = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/' . substr( $name, strlen( 'newspack/' ) ) . '.php';
 			$this->assertNotFalse( $pattern['inserter'] ?? true, "$name is offered in the inserter." );
+			$this->assertSame( $original['content'], $pattern['content'], "$name keeps its v1 blocks." );
+			$this->assertSame( [ 'newspack-homepage-posts' ], $pattern['categories'], "$name keeps its category." );
 		}
+		$this->assertTrue( WP_Block_Pattern_Categories_Registry::get_instance()->is_registered( 'newspack-homepage-posts' ) );
 	}
 
 	/**
-	 * On Newspack Block Theme the Homepage Posts patterns stay registered, so
-	 * templates can reference them, but the inserter does not offer them. The
-	 * archive patterns are unaffected.
+	 * On Newspack Block Theme the Homepage Posts patterns are offered with
+	 * Content Loop v2 blocks in place of every v1 block, in the category of the
+	 * v2 patterns, and keep the label blocks the site can show: the test stubs
+	 * stand in for newspack-sponsors and tag labels. The archive patterns keep
+	 * their own settings.
 	 */
-	public function test_homepage_patterns_hidden_but_archive_patterns_untouched_on_block_theme() {
+	public function test_homepage_patterns_use_v2_on_block_theme() {
 		self::register_patterns();
-		$registry = WP_Block_Patterns_Registry::get_instance();
+		$registry     = WP_Block_Patterns_Registry::get_instance();
+		$replacements = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/homepage-posts-v2.php';
+		$contents     = '';
 		foreach ( self::homepage_pattern_names() as $name ) {
-			$this->assertTrue( $registry->is_registered( $name ), "$name stays registered." );
-			$this->assertFalse( $registry->get_registered( $name )['inserter'], "$name is hidden from the inserter." );
+			$this->assertTrue( $registry->is_registered( $name ), "$name keeps the name by which the layout picker leaves it out." );
+			$pattern = $registry->get_registered( $name );
+			$this->assertNotFalse( $pattern['inserter'] ?? true, "$name is offered in the inserter." );
+			$this->assertStringNotContainsString( 'wp:' . self::V1_BLOCK, $pattern['content'], "$name has no v1 block." );
+			$this->assertStringContainsString( '<!-- wp:newspack-blocks/content-loop ', $pattern['content'], "$name has a v2 block." );
+			$this->assertSame( [ Content_Loop::PATTERN_CATEGORY ], $pattern['categories'], "$name is in the v2 category." );
+			$original = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/' . substr( $name, strlen( 'newspack/' ) ) . '.php';
+			$this->assertSame( strtr( $original['content'], $replacements ), $pattern['content'], "$name keeps every label block." );
+			$contents .= $pattern['content'];
 		}
+		$this->assertStringContainsString( '<!-- wp:' . Content_Loop_Labels::SPONSOR_BLOCK . ' ', $contents );
+		$this->assertStringContainsString( '<!-- wp:' . Content_Loop_Labels::TAG_LABELS_BLOCK . ' ', $contents );
+		$this->assertTrue( WP_Block_Pattern_Categories_Registry::get_instance()->is_registered( Content_Loop::PATTERN_CATEGORY ) );
 		foreach ( Patterns::get_archive_pattern_slugs() as $slug ) {
 			$pattern = $registry->get_registered( 'newspack/' . $slug );
 			if ( $pattern ) {
@@ -140,5 +164,72 @@ class ContentLoopV2HidesV1Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			}
 		}
 		$this->assertTrue( $registry->is_registered( 'newspack/archive-section-front' ) );
+	}
+
+	/**
+	 * Another plugin's patterns get the v2 blocks of the Homepage Posts patterns
+	 * and its own, and its own win where both have one.
+	 */
+	public function test_callers_replacements_add_to_the_homepage_patterns_ones() {
+		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_true' );
+		$shared   = '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":1} /-->';
+		$override = '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":1,"typeScale":6} /-->';
+		$own      = '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":99} /-->';
+		$file     = wp_tempnam( 'replacements' );
+		file_put_contents( $file, '<?php return ' . var_export( [ $override => '<!-- wp:paragraph /-->', $own => '<!-- wp:heading /-->' ], true ) . ';' ); // phpcs:ignore
+
+		$replaced = Content_Loop::replace_v1_blocks( $shared . $override . $own, $file );
+		unlink( $file ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_unlink
+
+		$this->assertStringStartsWith( '<!-- wp:newspack-blocks/content-loop {"postsToShow":1} -->', $replaced );
+		$this->assertStringEndsWith( '<!-- wp:paragraph /--><!-- wp:heading /-->', $replaced );
+	}
+
+	/**
+	 * The v2 blocks are prepared once and kept, so later requests don't parse
+	 * them again.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_prepared_replacements_are_reused() {
+		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_true' );
+		$file      = NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/homepage-posts-v2.php';
+		$v1_block  = '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":1} /-->';
+		$name      = Content_Loop::REPLACEMENTS_TRANSIENT . '_' . md5( $file );
+		$transient = $name . '_' . determine_locale();
+		Content_Loop_Labels::strip_unavailable_blocks( require $file, $name );
+		$prepared = get_transient( $transient );
+
+		$prepared['contents'][ $v1_block ] = '<!-- wp:paragraph --><p>Prepared</p><!-- /wp:paragraph -->';
+		set_transient( $transient, $prepared );
+
+		$this->assertSame( $prepared['contents'][ $v1_block ], Content_Loop::replace_v1_blocks( $v1_block ) );
+	}
+
+	/**
+	 * Markup is prepared again when it changes, as in an update, or when the
+	 * label blocks the site can show do.
+	 */
+	public function test_markup_is_prepared_again_when_it_or_the_labels_change() {
+		$transient = 'newspack_test_prepared';
+		$content   = '<!-- wp:paragraph --><p>Before</p><!-- /wp:paragraph -->';
+		$updated   = '<!-- wp:paragraph --><p>After</p><!-- /wp:paragraph -->';
+		Content_Loop_Labels::strip_unavailable_blocks( [ $content ], $transient );
+		$this->assertSame( [ $updated ], Content_Loop_Labels::strip_unavailable_blocks( [ $updated ], $transient ) );
+
+		$prepared_for = function ( array $unavailable_labels ) use ( $transient, $updated ) {
+			set_transient(
+				$transient . '_' . determine_locale(),
+				[
+					'hash'     => md5( wp_json_encode( [ NEWSPACK_CONTENT_BLOCKS_VERSION, [ $updated ], $unavailable_labels ] ) ),
+					'contents' => [ 'Prepared earlier' ],
+				]
+			);
+			return Content_Loop_Labels::strip_unavailable_blocks( [ $updated ], $transient );
+		};
+		// The first check fails if the hash stops matching the one built here, which would make the second pass for any reason.
+		$this->assertSame( [ 'Prepared earlier' ], $prepared_for( [] ), 'Markup prepared for the same labels is reused.' );
+		$this->assertSame( [ $updated ], $prepared_for( [ Content_Loop_Labels::SPONSOR_BLOCK ] ), 'Markup prepared for other labels is not.' );
 	}
 }
