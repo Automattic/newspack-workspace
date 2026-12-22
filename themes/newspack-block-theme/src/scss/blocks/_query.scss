@@ -1,6 +1,6 @@
 .wp-block-query,
 .newspack-archive-loop {
-	:is(.wp-block-post, .newspack-content-loop__item):not(.type-post) {
+	:is(.wp-block-post, .newspack-content-loop__item[class*=" type-"]):not(.type-post) {
 		.post-meta,
 		.wp-block-post-author,
 		.wp-block-post-date {
