@@ -142,6 +142,7 @@ class ContentLoopV2HidesV1Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$registry = WP_Block_Patterns_Registry::get_instance();
 		$contents = '';
 		foreach ( self::homepage_pattern_names() as $name ) {
+			$this->assertTrue( $registry->is_registered( $name ), "$name keeps the name by which the layout picker leaves it out." );
 			$pattern = $registry->get_registered( $name );
 			$this->assertNotFalse( $pattern['inserter'] ?? true, "$name is offered in the inserter." );
 			$this->assertStringNotContainsString( 'wp:' . self::V1_BLOCK, $pattern['content'], "$name has no v1 block." );
