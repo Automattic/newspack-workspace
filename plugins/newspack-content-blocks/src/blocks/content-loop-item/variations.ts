@@ -37,11 +37,6 @@ export const postDate = ( attributes: Record< string, unknown > = {} ): ItemTemp
 export const IMAGE_SPACING = { margin: { bottom: 'var:preset|spacing|30' } };
 
 /**
- * Space between a featured image column and the text beside it, as v1 leaves it.
- */
-export const MEDIA_COLUMN_GAP = 'var:preset|spacing|30';
-
-/**
  * Space between the author and the date under it. This equals v1's custom
  * spacing step, which has no preset. It stays a literal length because the
  * custom property exists only in Newspack Block Theme, and WordPress drops a
@@ -169,7 +164,7 @@ export const getItemVariations = (): ItemVariation[] =>
 			innerBlocks: [
 				[
 					'core/columns',
-					{ style: { spacing: { blockGap: { left: MEDIA_COLUMN_GAP }, margin: { bottom: '0' } } } },
+					{ style: { spacing: { margin: { bottom: '0' } } } },
 					[
 						[ 'core/column', { width: '33.33%' }, [ [ 'core/post-featured-image', { isLink: true, aspectRatio: '3/2' } ] ] ],
 						[

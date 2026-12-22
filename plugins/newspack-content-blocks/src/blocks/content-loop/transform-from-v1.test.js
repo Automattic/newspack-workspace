@@ -160,11 +160,11 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 		} );
 	} );
 
-	it( 'leaves v1 space under a top image and between an image column and the text', () => {
+	it( 'leaves v1 space under a top image, and the default gap between an image column and the text', () => {
 		expect( find( convert(), 'core/post-featured-image' )[ 0 ][ 1 ].style.spacing.margin.bottom ).toBe( 'var:preset|spacing|30' );
 
 		const columns = find( convert( { mediaPosition: 'left' } ), 'core/columns' )[ 0 ];
-		expect( columns[ 1 ].style.spacing.blockGap.left ).toBe( 'var:preset|spacing|30' );
+		expect( columns[ 1 ].style.spacing ).not.toHaveProperty( 'blockGap' );
 		expect( find( convert( { mediaPosition: 'left' } ), 'core/post-featured-image' )[ 0 ][ 1 ] ).not.toHaveProperty( 'style' );
 	} );
 

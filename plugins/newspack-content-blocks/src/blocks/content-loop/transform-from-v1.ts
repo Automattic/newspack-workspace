@@ -11,7 +11,6 @@ import {
 	bylineGroup,
 	filterTemplate,
 	IMAGE_SPACING,
-	MEDIA_COLUMN_GAP,
 	postDate,
 	stack,
 	type ItemTemplate,
@@ -246,7 +245,7 @@ export const getItemTemplateFromV1 = ( attributes: V1Attributes ): ItemTemplate 
 				'core/columns',
 				{
 					isStackedOnMobile: Boolean( attributes.mobileStack ),
-					style: { spacing: { blockGap: { left: MEDIA_COLUMN_GAP }, margin: { bottom: '0' } } },
+					style: { spacing: { margin: { bottom: '0' } } },
 				},
 				position === 'left' ? [ imageColumn, textColumn ] : [ textColumn, imageColumn ],
 			],
