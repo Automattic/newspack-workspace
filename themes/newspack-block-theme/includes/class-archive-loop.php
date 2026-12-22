@@ -103,7 +103,7 @@ final class Archive_Loop {
 			return $content;
 		}
 		return (string) preg_replace_callback(
-			'#<!-- wp:' . self::BLOCK . ' (\{[^\n]*\}) -->#',
+			'#<!-- wp:' . self::BLOCK . ' (\{[^\n]*?\}) -->#',
 			function ( $matches ) {
 				$attributes = json_decode( $matches[1], true );
 				if ( ! is_array( $attributes ) || ! self::is_archive_loop( $attributes ) ) {

@@ -245,6 +245,18 @@ class Test_Archive_Loop extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A loop on the same line as its item gets the site's number of posts too.
+	 */
+	public function test_sets_posts_per_page_in_one_line_markup() {
+		$loop = '<!-- wp:newspack-blocks/content-loop {"postsToShow":%d,"contextualMode":true,"className":"newspack-archive-loop"} -->';
+		$item = '<!-- wp:newspack-blocks/content-loop-item {"layout":{"type":"default"}} --><!-- wp:post-title /--><!-- /wp:newspack-blocks/content-loop-item -->';
+		$this->assertSame(
+			sprintf( $loop, self::PER_PAGE ) . $item,
+			Archive_Loop::set_posts_per_page( sprintf( $loop, 7 ) . $item )
+		);
+	}
+
+	/**
 	 * Only a loop that carries the theme's class gets the site's number of posts.
 	 */
 	public function test_other_loops_keep_their_number_of_posts() {
