@@ -225,6 +225,16 @@ class ArchivePatternsTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
+	 * A site that turns Content Loop v2 off gets no archive patterns, which have
+	 * no v1 version.
+	 */
+	public function test_archive_patterns_are_left_out_when_v2_is_turned_off() {
+		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_false' );
+		Newspack_Content_Blocks\Patterns::register_archive_patterns();
+		$this->assertFalse( WP_Block_Patterns_Registry::get_instance()->is_registered( 'newspack/archive-section-front' ) );
+	}
+
+	/**
 	 * The author pattern needs the avatar and social links blocks of newspack-plugin.
 	 */
 	public function test_author_pattern_needs_the_author_profile_blocks() {

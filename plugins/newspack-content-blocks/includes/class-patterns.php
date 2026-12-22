@@ -143,19 +143,18 @@ class Patterns {
 	 * They are hidden from the inserter, and registered for REST requests too,
 	 * since the Site Editor reads template patterns from the block patterns
 	 * endpoint, where admin_init does not run. They use the presets and template
-	 * parts of the Newspack block theme, so other themes don't get them.
+	 * parts of the Newspack block theme, so other themes don't get them. They
+	 * are built from Content Loop v2 blocks only, so a site that turns v2 off
+	 * gets no archive patterns.
 	 */
 	public static function register_archive_patterns() {
 		if ( ! function_exists( 'register_block_pattern' ) || ! current_user_can( 'edit_theme_options' ) ) {
 			return;
 		}
-		if ( 'newspack-block-theme' !== get_template() ) {
+		if ( 'newspack-block-theme' !== get_template() || ! Content_Loop::is_available() ) {
 			return;
 		}
 		$block_types = \WP_Block_Type_Registry::get_instance();
-		if ( ! $block_types->is_registered( Content_Loop::PARENT_BLOCK ) ) {
-			return;
-		}
 
 		if ( function_exists( 'register_block_pattern_category' ) ) {
 			register_block_pattern_category(
