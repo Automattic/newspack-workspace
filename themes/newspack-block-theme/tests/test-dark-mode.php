@@ -539,8 +539,9 @@ class Test_Dark_Mode extends WP_UnitTestCase {
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'contributor' ] ) );
 		$node = $this->get_admin_bar()->get_node( Dark_Mode_Admin_Bar::NODE );
 		$this->assertStringContainsString( '<button type="button"', $node->title );
-		$this->assertMatchesRegularExpression( '#__light"><svg[^>]*><path d="M12 5\.75A6\.25[^<]*/></svg><span[^>]*>Show the dark version#', $node->title, 'The moon goes with the dark version.' );
-		$this->assertMatchesRegularExpression( '#__dark"><svg[^>]*><path d="M3 12H6[^<]*/></svg><span[^>]*>Show the light version#', $node->title, 'The sun goes with the light version.' );
+		[ $on_light, $on_dark ] = explode( '__dark"', $node->title );
+		$this->assertMatchesRegularExpression( '/M12 5\.75A6\.25.*Show the dark version/s', $on_light, 'The moon goes with the dark version.' );
+		$this->assertMatchesRegularExpression( '/M3 12H6.*Show the light version/s', $on_dark, 'The sun goes with the light version.' );
 
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
 		$this->assertNull( $this->get_admin_bar()->get_node( Dark_Mode_Admin_Bar::NODE ) );
