@@ -285,14 +285,15 @@ body.newspack-has-countdown-banner:has(.newspack-countdown-banner__cta.is-style-
 	}
 }
 
-.entry-meta > :has(+ .newspack-content-gifting__gift-button) {
-	margin-right: var(--newspack-ui-spacer-4);
+.entry-meta :has(+ .newspack-content-gifting__gift-button) {
+	margin-inline-end: var(--newspack-ui-spacer-4);
 }
 
 @mixin gift-button-on-dark-header {
 	color: inherit;
 
 	.newspack-ui__button {
+		color: inherit;
 		--newspack-ui-button-ink: currentcolor;
 		--newspack-ui-button-bg-hover: color-mix(in oklab, transparent var(--newspack-ui-color-mix-hover), currentcolor);
 		--newspack-ui-button-bg-pressed: color-mix(in oklab, transparent var(--newspack-ui-color-mix-pressed), currentcolor);
