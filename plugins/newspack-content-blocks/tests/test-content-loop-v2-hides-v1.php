@@ -139,8 +139,9 @@ class ContentLoopV2HidesV1Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	 */
 	public function test_homepage_patterns_use_v2_on_block_theme() {
 		self::register_patterns();
-		$registry = WP_Block_Patterns_Registry::get_instance();
-		$contents = '';
+		$registry     = WP_Block_Patterns_Registry::get_instance();
+		$replacements = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/homepage-posts-v2.php';
+		$contents     = '';
 		foreach ( self::homepage_pattern_names() as $name ) {
 			$this->assertTrue( $registry->is_registered( $name ), "$name keeps the name by which the layout picker leaves it out." );
 			$pattern = $registry->get_registered( $name );
@@ -148,6 +149,8 @@ class ContentLoopV2HidesV1Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			$this->assertStringNotContainsString( 'wp:' . self::V1_BLOCK, $pattern['content'], "$name has no v1 block." );
 			$this->assertStringContainsString( '<!-- wp:newspack-blocks/content-loop ', $pattern['content'], "$name has a v2 block." );
 			$this->assertSame( [ Content_Loop::PATTERN_CATEGORY ], $pattern['categories'], "$name is in the v2 category." );
+			$original = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/' . substr( $name, strlen( 'newspack/' ) ) . '.php';
+			$this->assertSame( strtr( $original['content'], $replacements ), $pattern['content'], "$name keeps every label block." );
 			$contents .= $pattern['content'];
 		}
 		$this->assertStringContainsString( '<!-- wp:' . Content_Loop_Labels::SPONSOR_BLOCK . ' ', $contents );
@@ -215,11 +218,18 @@ class ContentLoopV2HidesV1Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		Content_Loop_Labels::strip_unavailable_blocks( [ $content ], $transient );
 		$this->assertSame( [ $updated ], Content_Loop_Labels::strip_unavailable_blocks( [ $updated ], $transient ) );
 
-		$prepared_for_other_labels = [
-			'hash'     => md5( wp_json_encode( [ NEWSPACK_CONTENT_BLOCKS_VERSION, [ $updated ], [ Content_Loop_Labels::SPONSOR_BLOCK ] ] ) ),
-			'contents' => [ 'Prepared for other labels' ],
-		];
-		set_transient( $transient . '_' . determine_locale(), $prepared_for_other_labels );
-		$this->assertSame( [ $updated ], Content_Loop_Labels::strip_unavailable_blocks( [ $updated ], $transient ) );
+		$prepared_for = function ( array $unavailable_labels ) use ( $transient, $updated ) {
+			set_transient(
+				$transient . '_' . determine_locale(),
+				[
+					'hash'     => md5( wp_json_encode( [ NEWSPACK_CONTENT_BLOCKS_VERSION, [ $updated ], $unavailable_labels ] ) ),
+					'contents' => [ 'Prepared earlier' ],
+				]
+			);
+			return Content_Loop_Labels::strip_unavailable_blocks( [ $updated ], $transient );
+		};
+		// The first check fails if the hash stops matching the one built here, which would make the second pass for any reason.
+		$this->assertSame( [ 'Prepared earlier' ], $prepared_for( [] ), 'Markup prepared for the same labels is reused.' );
+		$this->assertSame( [ $updated ], $prepared_for( [ Content_Loop_Labels::SPONSOR_BLOCK ] ), 'Markup prepared for other labels is not.' );
 	}
 }
