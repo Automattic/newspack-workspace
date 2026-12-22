@@ -14,7 +14,7 @@ WordPress core resolves global styles with `WP_Theme_JSON::convert_variables_to_
 
 ## Dark mode
 
-Readers get a dark version of the site that follows their device or their stored choice. `Dark_Mode` (`includes/class-dark-mode.php`) holds the setting, the styles, the script and the REST route. `Dark_Palette` makes the dark colors from the light palette, `Block_Dark_Colors` handles single blocks, and `Dark_Mode_Admin_Bar` adds the switch. A palette with a dark base has no dark mode.
+Readers get a dark version of the site that follows their device or their stored choice. `Dark_Mode` (`includes/class-dark-mode.php`) holds the setting, the styles, the script and the REST route. `Dark_Palette` makes the dark colors from the light palette, `Block_Dark_Colors` handles single blocks, and `Dark_Mode_Admin_Bar` adds the admin bar menu. A palette with a dark base has no dark mode.
 
 - **Use palette colors in SCSS.** The palette's variables change in dark mode. `--wp--custom--color--neutral-*`, hex values and `black` do not. When a fill mixes toward black, mix toward `var(--newspack--shade, black)`.
 - **Dark rules are printed from PHP.** `style.css` also loads in the editor canvas, where the preview decides the scheme and the device does not. Add a dark fix to `Dark_Mode::get_fixes()`, or use `Dark_Mode::scope_css()`, which writes the rule for both the device and the stored choice.
