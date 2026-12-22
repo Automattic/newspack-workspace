@@ -31,21 +31,20 @@ final class Content_Loop {
 
 	const PATTERNS_TRANSIENT = 'newspack_content_loop_v2_patterns';
 
+	const REPLACEMENTS_TRANSIENT = 'newspack_content_loop_v2_replacements';
+
 	const PATTERNS = [
-		'lead-story',
-		'lead-story-over-image',
-		'grid-of-three',
-		'grid-of-three-over-images',
-		'grid-of-four',
-		'grid-of-four-tall-images',
-		'two-over-images',
-		'list-with-image-left',
-		'compact-list',
-		'headline-list',
-		'headlines-in-two-columns',
-		'lead-story-with-list',
-		'lead-story-over-image-with-headlines',
-		'grid-with-headline-list',
+		'featured-story-with-grid',
+		'lead-story-beside-image',
+		'lead-over-image',
+		'grid',
+		'mosaic',
+		'lead-and-headlines',
+		'alternating-image-and-text',
+		'ruled-columns',
+		'numbered-headlines',
+		'compact-list-with-small-thumbnails',
+		'featured-story-with-numbered-rail',
 	];
 
 	/**
@@ -121,9 +120,11 @@ final class Content_Loop {
 	}
 
 	/**
-	 * Register the Content Loop v2 patterns. Patterns that are one loop list
-	 * the parent block in `blockTypes`, so its layout picker offers them.
-	 * A pattern that uses a block this site lacks is left out.
+	 * Register the Content Loop v2 patterns. The layout picker finds them in
+	 * two ways: patterns that are one loop list the parent block in
+	 * `blockTypes`, and patterns made of several loops reach it through the
+	 * `newspack-content-loop-v2` category. A pattern that uses a block this
+	 * site lacks is left out.
 	 *
 	 * Only where v2 is available: elsewhere the inserter does not offer them,
 	 * and a Pattern block can only reference one from a block template, which
@@ -135,10 +136,7 @@ final class Content_Loop {
 		if ( ! function_exists( 'register_block_pattern' ) || ! self::is_available() ) {
 			return;
 		}
-		register_block_pattern_category(
-			self::PATTERN_CATEGORY,
-			[ 'label' => __( 'Content Loop', 'newspack-content-blocks' ) ]
-		);
+		self::register_pattern_category();
 		$block_types = \WP_Block_Type_Registry::get_instance();
 		$patterns    = \WP_Block_Patterns_Registry::get_instance();
 		$prepared    = self::get_prepared_patterns();
@@ -159,6 +157,27 @@ final class Content_Loop {
 	}
 
 	/**
+	 * The transient holding the prepared patterns for the current locale. Each
+	 * locale keeps its own, as patterns carry translated text.
+	 *
+	 * @return string
+	 */
+	public static function get_patterns_transient(): string {
+		return self::PATTERNS_TRANSIENT . '_' . determine_locale();
+	}
+
+	/**
+	 * Register the pattern category of the Content Loop v2 patterns, which the
+	 * Homepage Posts patterns join where v2 is available.
+	 */
+	public static function register_pattern_category(): void {
+		register_block_pattern_category(
+			self::PATTERN_CATEGORY,
+			[ 'label' => __( 'Newspack Content Loop', 'newspack-content-blocks' ) ]
+		);
+	}
+
+	/**
 	 * Each pattern's markup, without the label blocks this site can't show, and
 	 * the blocks it uses. Kept in a transient, as preparing them means parsing
 	 * every pattern.
@@ -173,7 +192,7 @@ final class Content_Loop {
 			$modified[] = (int) filemtime( $dir . $slug . '.php' );
 		}
 		$hash   = md5( wp_json_encode( [ NEWSPACK_CONTENT_BLOCKS_VERSION, self::PATTERNS, $modified, $unavailable_labels ] ) );
-		$cached = get_transient( self::PATTERNS_TRANSIENT );
+		$cached = get_transient( self::get_patterns_transient() );
 		if ( is_array( $cached ) && ( $cached['hash'] ?? '' ) === $hash && is_array( $cached['patterns'] ?? null ) ) {
 			return $cached['patterns'];
 		}
@@ -188,7 +207,7 @@ final class Content_Loop {
 			];
 		}
 		set_transient(
-			self::PATTERNS_TRANSIENT,
+			self::get_patterns_transient(),
 			[
 				'hash'     => $hash,
 				'patterns' => $prepared,
@@ -215,6 +234,43 @@ final class Content_Loop {
 			}
 		}
 		return array_keys( $names );
+	}
+
+	/**
+	 * Pattern markup with its Content Loop v1 blocks swapped for v2 ones, where
+	 * v2 is available, and without the label blocks this site can't show.
+	 * Elsewhere the markup is returned as it is. The v2 block of each v1 block
+	 * comes from the Homepage Posts patterns' replacements, plus the caller's
+	 * own, which win where both have one.
+	 *
+	 * @param string $content      Pattern markup.
+	 * @param string $replacements Path of a PHP file returning the caller's own replacements: the v2 markup of each v1 block, keyed by the v1 block markup.
+	 * @return string
+	 */
+	public static function replace_v1_blocks( string $content, string $replacements = '' ): string {
+		static $loaded = [];
+		if ( ! self::is_available() ) {
+			return $content;
+		}
+		$key = $replacements . '|' . determine_locale();
+		if ( ! isset( $loaded[ $key ] ) ) {
+			$loaded[ $key ] = self::get_prepared_replacements( NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/homepage-posts-v2.php' );
+			if ( '' !== $replacements ) {
+				$loaded[ $key ] = self::get_prepared_replacements( $replacements ) + $loaded[ $key ];
+			}
+		}
+		return strtr( $content, $loaded[ $key ] );
+	}
+
+	/**
+	 * A replacements file's v2 blocks, without the label blocks this site can't
+	 * show.
+	 *
+	 * @param string $file Path of the replacements file.
+	 * @return array<string, string> v2 markup, by v1 block markup.
+	 */
+	private static function get_prepared_replacements( string $file ): array {
+		return Content_Loop_Labels::strip_unavailable_blocks( require $file, self::REPLACEMENTS_TRANSIENT . '_' . md5( $file ) );
 	}
 
 	/**
@@ -347,6 +403,9 @@ final class Content_Loop {
 		if ( is_feed() || Blocks::is_rest_revision_or_autosave_render() ) {
 			return '';
 		}
+		// Cap as Load More and the contextual page math do, so all three agree on the block's page size.
+		$attributes['postsToShow'] = Blocks::cap_posts_to_show( $attributes['postsToShow'] ?? 3 );
+
 		if ( Contextual_Query::hides_on_paged( $attributes ) && Contextual_Query::is_paged_view() ) {
 			return '';
 		}
@@ -691,11 +750,6 @@ final class Content_Loop {
 		// Only the child blocks repeat per post, never markup saved between them.
 		$template['innerContent'] = array_fill( 0, count( $inner_blocks ), null );
 
-		$has_sponsor_byline = Content_Loop_Sponsor_Byline::is_in( $inner_blocks );
-		$skip_author_block  = static function ( $pre_render, $parsed_block ) {
-			return in_array( $parsed_block['blockName'] ?? '', Content_Loop_Sponsor_Byline::AUTHOR_BLOCKS, true ) ? '' : $pre_render;
-		};
-
 		$separator     = self::get_item_separator( $item_block );
 		$previous_post = $GLOBALS['post'] ?? null;
 		$items         = '';
@@ -714,19 +768,11 @@ final class Content_Loop {
 				return $context;
 			};
 
-			$hides_authors = $has_sponsor_byline && Content_Loop_Sponsor_Byline::replaces_authors( $post_id );
-			if ( $hides_authors ) {
-				add_filter( 'pre_render_block', $skip_author_block, 20, 2 );
-			}
-
 			add_filter( 'render_block_context', $filter_context, 1 );
 			try {
 				$item_content = ( new \WP_Block( $template ) )->render( [ 'dynamic' => false ] );
 			} finally {
 				remove_filter( 'render_block_context', $filter_context, 1 );
-				if ( $hides_authors ) {
-					remove_filter( 'pre_render_block', $skip_author_block, 20 );
-				}
 			}
 
 			if ( '' !== $items || $follows_a_post ) {
@@ -736,7 +782,7 @@ final class Content_Loop {
 				'<article data-post-id="%1$d" class="%2$s">%3$s</article>',
 				$post_id,
 				esc_attr( implode( ' ', get_post_class( 'newspack-content-loop__item', $post ) ) ),
-				$item_content
+				self::hide_repeated_image_links( $item_content )
 			);
 		}
 
@@ -745,6 +791,69 @@ final class Content_Loop {
 			setup_postdata( $previous_post );
 		}
 		return $items;
+	}
+
+	/**
+	 * Take a post's image link out of the tab order and away from screen
+	 * readers when the title links to the same page, so they meet one link per
+	 * post, not two. An image without such a title link stays the way in.
+	 *
+	 * @param string $html Rendered item.
+	 * @return string
+	 */
+	private static function hide_repeated_image_links( string $html ): string {
+		$title_links = array_column( self::find_links_in( $html, 'wp-block-post-title' ), 'href' );
+		if ( ! $title_links ) {
+			return $html;
+		}
+		$image_links = array_filter(
+			self::find_links_in( $html, 'wp-block-post-featured-image' ),
+			fn( array $link ): bool => in_array( $link['href'], $title_links, true )
+		);
+		$positions   = array_column( $image_links, 'position' );
+		$tags        = new \WP_HTML_Tag_Processor( $html );
+		$position    = 0;
+		while ( $positions && $tags->next_tag( 'a' ) ) {
+			if ( in_array( $position++, $positions, true ) ) {
+				$tags->set_attribute( 'tabindex', '-1' );
+				$tags->set_attribute( 'aria-hidden', 'true' );
+			}
+		}
+		return $tags->get_updated_html();
+	}
+
+	/**
+	 * The links inside elements with a class.
+	 *
+	 * @param string $html       Markup.
+	 * @param string $class_name Class of the elements to look in.
+	 * @return array[] Each link's href, and its position among all the links.
+	 */
+	private static function find_links_in( string $html, string $class_name ): array {
+		$tags      = new \WP_HTML_Tag_Processor( $html );
+		$container = null;
+		$position  = 0;
+		$links     = [];
+		while ( $tags->next_tag( [ 'tag_closers' => 'visit' ] ) ) {
+			$tag = $tags->get_tag();
+			if ( $tags->is_tag_closer() ) {
+				$container = $tag === $container ? null : $container;
+				continue;
+			}
+			if ( null === $container && $tags->has_class( $class_name ) ) {
+				$container = $tag;
+			}
+			if ( 'A' === $tag ) {
+				if ( null !== $container ) {
+					$links[] = [
+						'href'     => $tags->get_attribute( 'href' ),
+						'position' => $position,
+					];
+				}
+				++$position;
+			}
+		}
+		return $links;
 	}
 
 	/**

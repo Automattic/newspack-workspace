@@ -1492,33 +1492,6 @@
 					"lineHeight": "var(--wp--custom--line-height--small)"
 				}
 			},
-			"newspack-blocks/content-loop-sponsor-byline": {
-				"color": {
-					"text": "var(--wp--preset--color--contrast-3)"
-				},
-				"elements": {
-					"link": {
-						"color": {
-							"text": "var(--wp--preset--color--contrast-3)"
-						},
-						":hover": {
-							"color": {
-								"text": "var(--wp--preset--color--contrast)"
-							},
-							"typography": {
-								"textDecoration": "none"
-							}
-						},
-						"typography": {
-							"textDecoration": "underline"
-						}
-					}
-				},
-				"typography": {
-					"fontSize": "var(--wp--preset--font-size--x-small)",
-					"lineHeight": "var(--wp--custom--line-height--x-small)"
-				}
-			},
 			"newspack/byline": {
 				"color": {
 					"text": "var(--wp--preset--color--contrast-3)"

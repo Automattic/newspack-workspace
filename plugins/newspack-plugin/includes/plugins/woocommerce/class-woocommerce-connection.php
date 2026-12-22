@@ -59,6 +59,7 @@ class WooCommerce_Connection {
 		include_once __DIR__ . '/class-woocommerce-products.php';
 		include_once __DIR__ . '/class-woocommerce-checkout.php';
 		include_once __DIR__ . '/class-woocommerce-store-api-free-products.php';
+		include_once __DIR__ . '/class-woocommerce-store-api-checkout-protection.php';
 		include_once __DIR__ . '/class-woocommerce-product-validator.php';
 		include_once __DIR__ . '/class-woocommerce-duplicate-orders.php';
 		include_once __DIR__ . '/class-woocommerce-update-payment-notice.php';
@@ -400,7 +401,7 @@ class WooCommerce_Connection {
 		if ( ! $user_id ) {
 			return $rate_limited;
 		}
-		$hashed_user_id = \wp_hash( $user_id, 'nonce' );
+		$hashed_user_id = \wp_hash( $user_id, 'nonce', 'sha256' );
 		$user_action    = "{$action_name}_{$hashed_user_id}";
 		$rate_limited   = \WC_Rate_Limiter::retried_too_soon( $user_action );
 		if ( $rate_limited ) {

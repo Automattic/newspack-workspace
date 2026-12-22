@@ -521,6 +521,25 @@ class ContentLoopV2RestTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * Load more for a block saved above the cap loads the cap's worth of posts,
+	 * as the first render shows.
+	 */
+	public function test_load_more_for_a_block_above_the_cap_loads_the_cap() {
+		$posts   = self::create_posts( 205 );
+		$page_id = self::create_page( self::loop_markup( [ 'postsToShow' => 150 ] ) );
+
+		$data = self::load_more(
+			[
+				'post_id'       => $page_id,
+				'shown_count'   => 100,
+				'last_shown_id' => $posts[99],
+			]
+		)->get_data();
+
+		$this->assertSame( array_slice( $posts, 100, 100 ), $data['ids'] );
+	}
+
+	/**
 	 * A post published after the page loaded doesn't make Load more repeat one.
 	 */
 	public function test_load_more_does_not_repeat_after_a_new_post_is_published() {

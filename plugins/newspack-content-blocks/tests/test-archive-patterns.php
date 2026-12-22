@@ -90,17 +90,18 @@ class ArchivePatternsTest extends WP_UnitTestCase { // phpcs:ignore
 	/**
 	 * Content Loop blocks of a block list, in document order.
 	 *
-	 * @param array $blocks Parsed blocks.
+	 * @param array  $blocks     Parsed blocks.
+	 * @param string $block_name Content Loop block name.
 	 * @return array[] Attributes of each Content Loop block.
 	 */
-	private function find_content_loops( array $blocks ) {
+	private function find_content_loops( array $blocks, $block_name = Newspack_Content_Blocks\Content_Loop::PARENT_BLOCK ) {
 		$found = [];
 		foreach ( $blocks as $block ) {
-			if ( 'newspack-blocks/homepage-articles' === $block['blockName'] ) {
+			if ( $block_name === $block['blockName'] ) {
 				$found[] = $block['attrs'];
 			}
 			if ( ! empty( $block['innerBlocks'] ) ) {
-				$found = array_merge( $found, $this->find_content_loops( $block['innerBlocks'] ) );
+				$found = array_merge( $found, $this->find_content_loops( $block['innerBlocks'], $block_name ) );
 			}
 		}
 		return $found;
@@ -170,6 +171,7 @@ class ArchivePatternsTest extends WP_UnitTestCase { // phpcs:ignore
 			}
 		}
 
+		$this->assertSame( [], $this->find_content_loops( $blocks, 'newspack-blocks/homepage-articles' ), "$slug has no Content Loop v1 block." );
 		$loops      = $this->find_content_loops( $blocks );
 		$contextual = array_values(
 			array_filter(
@@ -220,6 +222,35 @@ class ArchivePatternsTest extends WP_UnitTestCase { // phpcs:ignore
 		remove_filter( 'template', [ __CLASS__, 'newspack_block_theme' ] );
 		Newspack_Content_Blocks\Patterns::register_archive_patterns();
 		$this->assertFalse( WP_Block_Patterns_Registry::get_instance()->is_registered( 'newspack/archive-section-front' ) );
+	}
+
+	/**
+	 * A site that turns Content Loop v2 off gets no archive patterns, which have
+	 * no v1 version.
+	 */
+	public function test_archive_patterns_are_left_out_when_v2_is_turned_off() {
+		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_false' );
+		Newspack_Content_Blocks\Patterns::register_archive_patterns();
+		$this->assertFalse( WP_Block_Patterns_Registry::get_instance()->is_registered( 'newspack/archive-section-front' ) );
+	}
+
+	/**
+	 * Archive patterns register with their prepared markup, which leaves out
+	 * the label blocks the site can't show, and aren't prepared again while
+	 * nothing changes.
+	 */
+	public function test_archive_patterns_register_with_their_prepared_markup() {
+		Newspack_Content_Blocks\Patterns::register_archive_patterns();
+		$transient = Newspack_Content_Blocks\Patterns::ARCHIVE_PATTERNS_TRANSIENT . '_' . determine_locale();
+		$prepared  = get_transient( $transient );
+
+		$prepared['contents']['archive-section-front'] = '<!-- wp:paragraph --><p>Prepared</p><!-- /wp:paragraph -->';
+		set_transient( $transient, $prepared );
+		$this->unregister_archive_patterns();
+		Newspack_Content_Blocks\Patterns::register_archive_patterns();
+
+		$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/archive-section-front' );
+		$this->assertSame( $prepared['contents']['archive-section-front'], $pattern['content'] );
 	}
 
 	/**

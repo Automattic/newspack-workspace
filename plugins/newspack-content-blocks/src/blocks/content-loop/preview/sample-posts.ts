@@ -3,7 +3,6 @@
  */
 import type { APIFetchMiddleware, APIFetchOptions } from '@wordpress/api-fetch';
 import { date, gmdate } from '@wordpress/date';
-import { __ } from '@wordpress/i18n';
 
 /**
  * Internal dependencies
@@ -58,9 +57,6 @@ const getMediaRecord = ( index: number ) => {
 const getPostRecord = ( index: number, now: number ) => {
 	const story = SAMPLE_STORIES[ index ];
 	const timestamp = now - story.hoursAgo * 3600 * 1000;
-	const sponsorByline = story.sponsor
-		? { show_authors: false, sponsors: [ { name: story.sponsor, url: '', byline: __( 'Sponsored by', 'newspack-content-blocks' ), logo: null } ] }
-		: null;
 	return {
 		id: POST_ID_BASE - index - 1,
 		type: 'post',
@@ -81,11 +77,10 @@ const getPostRecord = ( index: number, now: number ) => {
 		categories: [],
 		tags: [],
 		meta: {},
-		newspack_post_sponsors: story.sponsor ? [ { flag: __( 'Sponsored', 'newspack-content-blocks' ) as string } ] : ( false as const ),
+		newspack_post_sponsors: false as const,
 		newspack_sponsors_show_categories: false,
 		newspack_category_info: story.category,
-		newspack_tag_labels: story.tagLabels ? story.tagLabels.map( flag => ( { flag } ) ) : ( false as const ),
-		newspack_sponsor_byline: sponsorByline,
+		newspack_tag_labels: false as const,
 	};
 };
 

@@ -1,7 +1,6 @@
 <?php
 /**
- * Content Loop v2 label blocks: sponsor, category and tag labels, and the
- * sponsor byline.
+ * Content Loop v2 label blocks: sponsor, category and tag labels.
  *
  * @package Newspack_Content_Blocks
  */
@@ -22,9 +21,7 @@ final class Content_Loop_Labels {
 
 	const TAG_LABELS_BLOCK = 'newspack-blocks/content-loop-tag-labels';
 
-	const SPONSOR_BYLINE_BLOCK = 'newspack-blocks/content-loop-sponsor-byline';
-
-	const BLOCKS = [ self::SPONSOR_BLOCK, self::CATEGORY_BLOCK, self::TAG_LABELS_BLOCK, self::SPONSOR_BYLINE_BLOCK ];
+	const BLOCKS = [ self::SPONSOR_BLOCK, self::CATEGORY_BLOCK, self::TAG_LABELS_BLOCK ];
 
 	/**
 	 * Add hooks.
@@ -39,10 +36,9 @@ final class Content_Loop_Labels {
 	 */
 	public static function register_blocks(): void {
 		$callbacks = [
-			'content-loop-sponsor'        => [ __CLASS__, 'render_sponsor' ],
-			'content-loop-category'       => [ __CLASS__, 'render_category' ],
-			'content-loop-tag-labels'     => [ __CLASS__, 'render_tag_labels' ],
-			'content-loop-sponsor-byline' => [ Content_Loop_Sponsor_Byline::class, 'render' ],
+			'content-loop-sponsor'    => [ __CLASS__, 'render_sponsor' ],
+			'content-loop-category'   => [ __CLASS__, 'render_category' ],
+			'content-loop-tag-labels' => [ __CLASS__, 'render_tag_labels' ],
 		];
 		foreach ( $callbacks as $dir => $callback ) {
 			register_block_type(
@@ -53,8 +49,8 @@ final class Content_Loop_Labels {
 	}
 
 	/**
-	 * Label blocks that can show something on this site: the sponsor label and
-	 * sponsor byline need newspack-sponsors, tag labels need newspack-plugin.
+	 * Label blocks that can show something on this site: the sponsor label
+	 * needs newspack-sponsors, tag labels need newspack-plugin.
 	 *
 	 * @return string[]
 	 */
@@ -62,12 +58,41 @@ final class Content_Loop_Labels {
 		$blocks = [ self::CATEGORY_BLOCK ];
 		if ( function_exists( '\Newspack_Sponsors\get_all_sponsors' ) ) {
 			$blocks[] = self::SPONSOR_BLOCK;
-			$blocks[] = self::SPONSOR_BYLINE_BLOCK;
 		}
 		if ( class_exists( '\Newspack\Tag_Labels' ) ) {
 			$blocks[] = self::TAG_LABELS_BLOCK;
 		}
 		return $blocks;
+	}
+
+	/**
+	 * Markup without the label blocks this site can't show. Kept in a transient
+	 * for each locale, as removing them means parsing all the markup, and
+	 * prepared again when the markup or the label blocks change.
+	 *
+	 * @param string[] $contents  Block markup, by key.
+	 * @param string   $transient Name of the transient, without the locale.
+	 * @return string[] Block markup, by the same keys.
+	 */
+	public static function strip_unavailable_blocks( array $contents, string $transient ): array {
+		$transient         .= '_' . determine_locale();
+		$unavailable_labels = array_values( array_diff( self::BLOCKS, self::get_available_blocks() ) );
+		$hash               = md5( wp_json_encode( [ NEWSPACK_CONTENT_BLOCKS_VERSION, $contents, $unavailable_labels ] ) );
+		$cached             = get_transient( $transient );
+		if ( is_array( $cached ) && ( $cached['hash'] ?? '' ) === $hash && is_array( $cached['contents'] ?? null ) ) {
+			return $cached['contents'];
+		}
+
+		$stripped = array_map( fn( string $content ): string => self::strip_blocks( $content, $unavailable_labels ), $contents );
+		set_transient(
+			$transient,
+			[
+				'hash'     => $hash,
+				'contents' => $stripped,
+			],
+			WEEK_IN_SECONDS
+		);
+		return $stripped;
 	}
 
 	/**

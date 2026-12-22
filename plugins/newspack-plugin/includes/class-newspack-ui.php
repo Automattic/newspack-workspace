@@ -16,6 +16,12 @@ use Newspack\Newspack_UI_Icons;
  */
 class Newspack_UI {
 	/**
+	 * How long a snackbar that hides on its own stays up, in milliseconds. Matches
+	 * AUTOHIDE_DELAY in src/newspack-ui/js/notices.ts, for pages without JavaScript.
+	 */
+	const SNACKBAR_AUTOHIDE_DELAY = 8000;
+
+	/**
 	 * The WooCommerce notice template being buffered, if any.
 	 *
 	 * @var string|null
@@ -344,6 +350,7 @@ class Newspack_UI {
 			return;
 		}
 		?>
+		<noscript><style><?php echo self::get_noscript_notice_css(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static CSS. ?></style></noscript>
 		<div id="newspack-ui__notices" class="newspack-ui">
 			<div class="newspack-ui__snackbar">
 				<?php foreach ( self::$notices as $notice ) : ?>
@@ -372,6 +379,24 @@ class Newspack_UI {
 			</div>
 		</div>
 		<?php
+	}
+
+	/**
+	 * CSS that shows the notices open on load when JavaScript, which opens them, is off.
+	 * Notices that hide on their own fade out after the same delay; the others stay, and
+	 * their close button, which needs JavaScript, is hidden.
+	 *
+	 * @return string
+	 */
+	private static function get_noscript_notice_css(): string {
+		$item     = '#newspack-ui__notices .newspack-ui__snackbar__item[data-active-on-load="true"]';
+		$autohide = $item . '[data-autohide="true"]';
+		$delay    = self::SNACKBAR_AUTOHIDE_DELAY . 'ms';
+		return $item . '{height:auto;opacity:1;pointer-events:auto;transform:none;width:min(var(--newspack-ui-width-s),100%);}'
+			. $item . ' .newspack-ui__snackbar__close{display:none;}'
+			. '@keyframes newspack-ui-snackbar-noscript-out{to{opacity:0;visibility:hidden;pointer-events:none;}}'
+			. $autohide . '{animation:newspack-ui-snackbar-noscript-out var(--newspack-ui-duration-snackbar) var(--newspack-ui-ease-snackbar) ' . $delay . ' forwards;}'
+			. '@media (prefers-reduced-motion:reduce){' . $autohide . '{animation-duration:0s;}}';
 	}
 
 	/**

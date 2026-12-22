@@ -197,7 +197,7 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * The v2 pattern category is labelled plain Content Loop.
+	 * The v2 pattern category is labelled Newspack Content Loop.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -206,7 +206,7 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_true' );
 		Content_Loop::register_patterns();
 		$category = WP_Block_Pattern_Categories_Registry::get_instance()->get_registered( Content_Loop::PATTERN_CATEGORY );
-		$this->assertSame( 'Content Loop', $category['label'] );
+		$this->assertSame( 'Newspack Content Loop', $category['label'] );
 	}
 
 	/**
@@ -778,5 +778,51 @@ class ContentLoopV2Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		foreach ( array_slice( $images[0], 1 ) as $image ) {
 			$this->assertStringNotContainsString( 'fetchpriority="high"', $image );
 		}
+	}
+
+	/**
+	 * An image link is hidden from keyboards and screen readers only when the
+	 * item's title links to the same post. Otherwise it is the only way in.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 *
+	 * @dataProvider data_image_links
+	 *
+	 * @param string $item_inner Inner markup of the item template.
+	 * @param bool   $is_hidden  Whether the image link is hidden.
+	 */
+	public function test_image_link_is_hidden_only_beside_a_linked_title( $item_inner, $is_hidden ) {
+		self::enable_v2();
+		$post_id  = self::create_posts( 1 )[0];
+		$image_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		set_post_thumbnail( $post_id, $image_id );
+		self::set_current_page( '' );
+
+		$tags = new WP_HTML_Tag_Processor( do_blocks( self::loop_markup( $item_inner, [ 'postsToShow' => 1 ] ) ) );
+		$tags->next_tag( [ 'class_name' => 'wp-block-post-featured-image' ] );
+		$this->assertTrue( $tags->next_tag( 'a' ) );
+		$this->assertSame( get_permalink( $post_id ), $tags->get_attribute( 'href' ) );
+		$this->assertSame( $is_hidden ? '-1' : null, $tags->get_attribute( 'tabindex' ) );
+		$this->assertSame( $is_hidden ? 'true' : null, $tags->get_attribute( 'aria-hidden' ) );
+		while ( $tags->next_tag( 'a' ) ) {
+			$this->assertNull( $tags->get_attribute( 'tabindex' ) );
+			$this->assertNull( $tags->get_attribute( 'aria-hidden' ) );
+		}
+	}
+
+	/**
+	 * Items with a linked image, and whether that link is hidden.
+	 *
+	 * @return array[]
+	 */
+	public function data_image_links() {
+		$image = '<!-- wp:post-featured-image {"isLink":true} /-->';
+		return [
+			'linked title'          => [ $image . '<!-- wp:post-title {"isLink":true} /-->', true ],
+			'linked title in group' => [ $image . '<!-- wp:group --><div class="wp-block-group"><!-- wp:post-title {"isLink":true} /--></div><!-- /wp:group -->', true ],
+			'title without a link'  => [ $image . '<!-- wp:post-title /-->', false ],
+			'no title'              => [ $image . '<!-- wp:post-date {"isLink":true} /-->', false ],
+		];
 	}
 }

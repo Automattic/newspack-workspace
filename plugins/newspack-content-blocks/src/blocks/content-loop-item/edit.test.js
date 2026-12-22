@@ -9,11 +9,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { LoopPostsContext } from '../content-loop/context';
 import ItemEdit from './edit';
 
-let mockItemBlocks = [];
+const mockItemBlocks = [];
 
 jest.mock( '@wordpress/block-editor', () => {
 	const { createContext, useContext } = jest.requireActual( 'react' );
-	const { HidesAuthorsContext } = jest.requireActual( '../content-loop/hides-authors' );
 	const BlockContext = createContext( {} );
 	return {
 		store: 'core/block-editor',
@@ -21,11 +20,11 @@ jest.mock( '@wordpress/block-editor', () => {
 		useBlockProps: props => props || {},
 		useInnerBlocksProps: props => {
 			const { postId } = useContext( BlockContext );
-			return { ...props, 'data-testid': 'editable-item', 'data-post-id': postId, 'data-hides-authors': useContext( HidesAuthorsContext ) };
+			return { ...props, 'data-testid': 'editable-item', 'data-post-id': postId };
 		},
 		__experimentalUseBlockPreview: () => {
 			const { postId } = useContext( BlockContext );
-			return { 'data-testid': 'preview-item', 'data-post-id': postId, 'data-hides-authors': useContext( HidesAuthorsContext ) };
+			return { 'data-testid': 'preview-item', 'data-post-id': postId };
 		},
 	};
 } );
@@ -126,50 +125,5 @@ describe( 'Content Loop item template editor', () => {
 		fireEvent.keyDown( screen.getAllByTestId( 'preview-item' )[ 2 ], { key: 'a' } );
 
 		expect( screen.getByTestId( 'editable-item' ).getAttribute( 'data-post-id' ) ).toBe( '11' );
-	} );
-
-	describe( 'on posts whose sponsor replaces the author', () => {
-		const sponsored = {
-			newspack_sponsor_byline: { show_authors: false, sponsors: [ { name: 'Riverbend Bank', url: '', byline: 'Sponsored by', logo: null } ] },
-		};
-		const withAuthors = { newspack_sponsor_byline: { ...sponsored.newspack_sponsor_byline, show_authors: true } };
-		const sponsoredPosts = [
-			{ id: 21, type: 'post', post: sponsored },
-			{ id: 22, type: 'post', post: { newspack_sponsor_byline: null } },
-			{ id: 23, type: 'post', post: sponsored },
-			{ id: 24, type: 'post', post: withAuthors },
-		];
-		const hidesAuthorsByPost = () =>
-			Object.fromEntries(
-				[ ...screen.getAllByTestId( 'editable-item' ), ...screen.getAllByTestId( 'preview-item' ) ]
-					.filter( element => element.getAttribute( 'data-testid' ) === 'editable-item' || element.style.display !== 'none' )
-					.map( element => [ element.getAttribute( 'data-post-id' ), element.getAttribute( 'data-hides-authors' ) ] )
-			);
-
-		afterEach( () => {
-			mockItemBlocks = [];
-		} );
-
-		it( 'hides the author in the editable item and previews when the item has a Sponsor Byline', () => {
-			mockItemBlocks = [ { name: 'core/group', innerBlocks: [ { name: 'newspack-blocks/content-loop-sponsor-byline', innerBlocks: [] } ] } ];
-			render(
-				<LoopPostsContext.Provider value={ sponsoredPosts }>
-					<ItemEdit clientId="item" attributes={ {} } />
-				</LoopPostsContext.Provider>
-			);
-
-			expect( hidesAuthorsByPost() ).toEqual( { 21: 'true', 22: 'false', 23: 'true', 24: 'false' } );
-		} );
-
-		it( 'keeps the author when the item has no Sponsor Byline', () => {
-			mockItemBlocks = [ { name: 'newspack/byline', innerBlocks: [] } ];
-			render(
-				<LoopPostsContext.Provider value={ sponsoredPosts }>
-					<ItemEdit clientId="item" attributes={ {} } />
-				</LoopPostsContext.Provider>
-			);
-
-			expect( hidesAuthorsByPost() ).toEqual( { 21: 'false', 22: 'false', 23: 'false', 24: 'false' } );
-		} );
 	} );
 } );

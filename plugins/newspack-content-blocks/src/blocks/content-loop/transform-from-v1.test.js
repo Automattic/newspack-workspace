@@ -144,7 +144,6 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 			'core/group',
 			'newspack/avatar',
 			'core/group',
-			'newspack-blocks/content-loop-sponsor-byline',
 			'newspack/byline',
 			'core/post-date',
 		] );
@@ -157,11 +156,7 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 
 			expect( stack[ 1 ].layout ).toMatchObject( { type: 'flex', orientation: 'vertical' } );
 			expect( stack[ 1 ].style.spacing.blockGap ).toBe( '0.25rem' );
-			expect( stack[ 2 ].map( ( [ name ] ) => name ) ).toEqual( [
-				'newspack-blocks/content-loop-sponsor-byline',
-				'newspack/byline',
-				'core/post-date',
-			] );
+			expect( stack[ 2 ].map( ( [ name ] ) => name ) ).toEqual( [ 'newspack/byline', 'core/post-date' ] );
 		} );
 	} );
 
@@ -180,12 +175,12 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 		expect( find( result, 'newspack/byline' ) ).toHaveLength( 1 );
 	} );
 
-	it( 'drops byline and avatar without the author, and keeps the sponsor byline', () => {
+	it( 'leaves out the Byline and avatar when v1 hid the author', () => {
 		const result = convert( { showAuthor: false } );
 
 		expect( find( result, 'newspack/byline' ) ).toHaveLength( 0 );
 		expect( find( result, 'newspack/avatar' ) ).toHaveLength( 0 );
-		expect( find( result, 'newspack-blocks/content-loop-sponsor-byline' ) ).toHaveLength( 1 );
+		expect( find( result, 'core/post-date' ) ).toHaveLength( 1 );
 	} );
 
 	it( 'maps each display toggle to its block', () => {
@@ -308,14 +303,9 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 
 		expect( dates ).toHaveLength( 1 );
 		expect( dates.every( entry => entry[ 1 ].style.color.text === 'inherit' ) ).toBe( true );
-		[
-			'newspack-blocks/content-loop-sponsor-byline',
-			'newspack/byline',
-			'newspack/featured-image-caption',
-			'newspack-blocks/content-loop-category',
-			'core/post-title',
-		].forEach( name => expect( inherits( find( result, name )[ 0 ] ) ).toBe( true ) );
-		expect( find( result, 'newspack-blocks/content-loop-sponsor-byline' )[ 0 ][ 1 ].style.color.text ).toBe( 'inherit' );
+		[ 'newspack/byline', 'newspack/featured-image-caption', 'newspack-blocks/content-loop-category', 'core/post-title' ].forEach( name =>
+			expect( inherits( find( result, name )[ 0 ] ) ).toBe( true )
+		);
 		expect( find( result, 'core/read-more' )[ 0 ][ 1 ].style.color.text ).toBe( 'inherit' );
 		expect( find( result, 'core/read-more' )[ 0 ][ 1 ].style ).not.toHaveProperty( 'elements' );
 		expect( find( convert( { showCaption: true } ), 'newspack/byline' )[ 0 ][ 1 ] ).toEqual( {} );
@@ -324,7 +314,7 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 	it( 'colours the byline row and read more on the image in the cover', () => {
 		const result = convert( { mediaPosition: 'behind', showReadMore: true } );
 
-		[ 'newspack-blocks/content-loop-sponsor-byline', 'newspack/byline', 'core/post-date' ].forEach( name => {
+		[ 'newspack/byline', 'core/post-date' ].forEach( name => {
 			const [ [ , attributes ] ] = find( result, name );
 			expect( attributes.style.color.text ).toBe( 'inherit' );
 			expect( attributes.style.elements.link.color.text ).toBe( 'inherit' );
@@ -335,7 +325,6 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 	it( 'leaves the byline row uncoloured without a text colour or cover', () => {
 		const result = convert();
 
-		expect( find( result, 'newspack-blocks/content-loop-sponsor-byline' )[ 0 ][ 1 ] ).toEqual( {} );
 		expect( find( result, 'newspack/byline' )[ 0 ][ 1 ] ).toEqual( {} );
 	} );
 
