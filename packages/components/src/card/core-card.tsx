@@ -194,6 +194,7 @@ const CoreCard = ( {
 		onClick: headerIsButton && ! disabled ? onHeaderClick : undefined,
 		disabled: headerIsButton && disabled ? true : undefined,
 		'aria-disabled': headerIsButton && disabled ? true : undefined,
+		'aria-pressed': headerIsButton ? isActive : undefined,
 	};
 	// `tone` isn't a @wordpress/components Button prop; it's forwarded to the underlying
 	// element, so it's passed via a spread, which tolerates extra props.

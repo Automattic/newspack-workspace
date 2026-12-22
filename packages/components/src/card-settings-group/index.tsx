@@ -10,7 +10,7 @@ import classNames from 'classnames';
 /**
  * Internal dependencies
  */
-import { Card } from '../';
+import Card from '../card';
 import './style.scss';
 
 const CardSettingsGroup = ( {

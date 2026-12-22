@@ -11,6 +11,14 @@ import CoreCard from './core-card';
 const getHeader = container => container.querySelector( '.newspack-card--core__header' );
 
 describe( 'CoreCard', () => {
+	it( 'says whether a card picked by its header is the active one', () => {
+		const { container, rerender } = render( <CoreCard header="Settings" isActive onHeaderClick={ () => {} } /> );
+		expect( container.querySelector( 'button.newspack-card--core__header' ) ).toHaveAttribute( 'aria-pressed', 'true' );
+
+		rerender( <CoreCard header="Settings" isActive={ false } onHeaderClick={ () => {} } /> );
+		expect( container.querySelector( 'button.newspack-card--core__header' ) ).toHaveAttribute( 'aria-pressed', 'false' );
+	} );
+
 	it( 'renders the header as a <button> when onHeaderClick is supplied and it has no interactive children', () => {
 		const { container } = render( <CoreCard header="Settings" onHeaderClick={ () => {} } /> );
 		expect( getHeader( container ).tagName ).toBe( 'BUTTON' );
