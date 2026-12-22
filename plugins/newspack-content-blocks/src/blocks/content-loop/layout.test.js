@@ -37,6 +37,12 @@ describe( 'Content Loop v2 layout helpers', () => {
 		expect( isSingleLoopPattern( patterns[ 1 ] ) ).toBe( false );
 	} );
 
+	it( 'leaves out the Homepage Posts patterns, which share the category', () => {
+		const loop = { name: 'newspack-blocks/content-loop', attributes: {}, innerBlocks: [] };
+		const patterns = [ { name: 'newspack/homepage-posts-1', categories: [ 'newspack-content-loop-v2' ], blocks: [ loop ] } ];
+		expect( getLayoutPatterns( patterns ) ).toEqual( [] );
+	} );
+
 	it( "counts the stories across all of a layout's loops, three where a loop sets none", () => {
 		const loop = postsToShow => ( { name: 'newspack-blocks/content-loop', attributes: { postsToShow }, innerBlocks: [] } );
 		expect( getStoryCount( { blocks: [ loop( 1 ) ] } ) ).toBe( 1 );
