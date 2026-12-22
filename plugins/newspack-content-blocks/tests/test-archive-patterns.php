@@ -235,6 +235,25 @@ class ArchivePatternsTest extends WP_UnitTestCase { // phpcs:ignore
 	}
 
 	/**
+	 * Archive patterns register with their prepared markup, which leaves out
+	 * the label blocks the site can't show, and aren't prepared again while
+	 * nothing changes.
+	 */
+	public function test_archive_patterns_register_with_their_prepared_markup() {
+		Newspack_Content_Blocks\Patterns::register_archive_patterns();
+		$transient = Newspack_Content_Blocks\Patterns::ARCHIVE_PATTERNS_TRANSIENT . '_' . determine_locale();
+		$prepared  = get_transient( $transient );
+
+		$prepared['contents']['archive-section-front'] = '<!-- wp:paragraph --><p>Prepared</p><!-- /wp:paragraph -->';
+		set_transient( $transient, $prepared );
+		$this->unregister_archive_patterns();
+		Newspack_Content_Blocks\Patterns::register_archive_patterns();
+
+		$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack/archive-section-front' );
+		$this->assertSame( $prepared['contents']['archive-section-front'], $pattern['content'] );
+	}
+
+	/**
 	 * The author pattern needs the avatar and social links blocks of newspack-plugin.
 	 */
 	public function test_author_pattern_needs_the_author_profile_blocks() {
