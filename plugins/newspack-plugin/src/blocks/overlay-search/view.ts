@@ -4,7 +4,8 @@
  * Initializes a self-contained search overlay for each block instance on the
  * page. Multiple instances work independently: each trigger opens only its own
  * panel. When Jetpack Instant Search rendered the trigger as
- * `.jetpack-search-filter__link`, no panel exists and this controller bails.
+ * `.jetpack-search-filter__link`, no panel exists: Jetpack opens its own overlay
+ * on click, and this script only makes the link behave as a button.
  */
 
 /**
@@ -211,6 +212,38 @@ const init = ( trigger: HTMLElement ) => {
 	} );
 };
 
+const initJetpackTrigger = ( trigger: HTMLElement ) => {
+	let isSpacePressed = false;
+
+	// The role is added here so the link is only announced as a button once Space works.
+	trigger.setAttribute( 'role', 'button' );
+
+	trigger.addEventListener( 'keydown', e => {
+		if ( e.key !== ' ' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ) {
+			return;
+		}
+		e.preventDefault();
+		if ( ! e.repeat ) {
+			isSpacePressed = true;
+		}
+	} );
+
+	// Like a native button, activate on release.
+	trigger.addEventListener( 'keyup', e => {
+		if ( e.key !== ' ' || ! isSpacePressed ) {
+			return;
+		}
+		e.preventDefault();
+		isSpacePressed = false;
+		trigger.click();
+	} );
+
+	trigger.addEventListener( 'blur', () => {
+		isSpacePressed = false;
+	} );
+};
+
 domReady( () => {
 	document.querySelectorAll< HTMLElement >( '.newspack-overlay-search__trigger[aria-controls]' ).forEach( init );
+	document.querySelectorAll< HTMLElement >( '.newspack-overlay-search__trigger.jetpack-search-filter__link' ).forEach( initJetpackTrigger );
 } );
