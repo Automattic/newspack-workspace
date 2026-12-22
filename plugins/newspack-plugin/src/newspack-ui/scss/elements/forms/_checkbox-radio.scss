@@ -1,7 +1,9 @@
 @use "../../mixins";
 
+$checkbox: 'input[type="checkbox"]:where(:not(.newspack-ui__switch__input))';
+
 .newspack-ui {
-	input[type="checkbox"],
+	#{$checkbox},
 	input[type="radio"] {
 		appearance: none;
 		background: var(--newspack-ui-color-input-bg);
@@ -57,7 +59,7 @@
 		line-height: var(--newspack-ui-line-height-body) !important;
 	}
 
-	input[type="checkbox"] {
+	#{$checkbox} {
 		border-radius: calc(var(--newspack-ui-radius-control) * 0.5);
 
 		&::before {
@@ -117,7 +119,7 @@
 	}
 
 	@media ( forced-colors: active ) {
-		input[type="checkbox"],
+		#{$checkbox},
 		input[type="radio"] {
 			&:checked {
 				--newspack-ui-forced-mark: Highlight;
@@ -138,7 +140,7 @@
 			}
 		}
 
-		input[type="checkbox"]:checked {
+		#{$checkbox}:checked {
 			&,
 			&:disabled {
 				background: var(--newspack-ui-forced-mark);
@@ -157,19 +159,19 @@
 			}
 		}
 
-		input[type="checkbox"]:checked:focus-visible {
+		#{$checkbox}:checked:focus-visible {
 			box-shadow: none;
 		}
 
-		:is(input[type="checkbox"], input[type="radio"]):checked:focus-visible {
+		:is(#{$checkbox}, input[type="radio"]):checked:focus-visible {
 			border-color: var(--newspack-ui-forced-mark);
 			outline-color: CanvasText;
 		}
 	}
 
-	.newspack-ui__field-error input[type="checkbox"],
+	.newspack-ui__field-error #{$checkbox},
 	.newspack-ui__field-error input[type="radio"],
-	input[type="checkbox"][aria-invalid="true"],
+	#{$checkbox}[aria-invalid="true"],
 	input[type="radio"][aria-invalid="true"] {
 		border-color: var(--newspack-ui-color-error);
 		box-shadow: 0 0 0 1px var(--newspack-ui-color-error);

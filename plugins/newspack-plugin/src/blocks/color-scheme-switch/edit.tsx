@@ -35,35 +35,34 @@ const Simple = () => (
 	</span>
 );
 
-const Track = ( { children }: { children?: React.ReactNode } ) => (
-	<span className="newspack-color-scheme-switch__track">
-		<span className="newspack-color-scheme-switch__fill" />
-		<span className="newspack-color-scheme-switch__knob" />
-		<span className="newspack-color-scheme-switch__mark">{ children }</span>
-	</span>
-);
+// Matches Newspack_UI::get_icon_image(), which builds the front end's images.
+const iconImage = ( icon: React.ReactElement ) =>
+	`url("data:image/svg+xml,${ encodeURIComponent( renderToString( icon ).replace( 'stroke-width="1.5"', 'stroke-width="1.75"' ) ) }")`;
 
-const Toggle = () => (
-	<span className="newspack-color-scheme-switch__toggle newspack-color-scheme-switch__toggle--capsule">
-		<span className="newspack-color-scheme-switch__label">{ __( 'Dark mode', 'newspack-plugin' ) }</span>
-		<Track />
-	</span>
-);
+const icons = {
+	'--newspack-ui-switch-icon-off': iconImage( sun ),
+	'--newspack-ui-switch-icon-on': iconImage( moon ),
+} as React.CSSProperties;
 
-// Matches the front end's mask, which the PHP builds from the same drawing.
-const sunMask = `url("data:image/svg+xml,${ encodeURIComponent( renderToString( sun ).replace( 'stroke-width="1.5"', 'stroke-width="2"' ) ) }")`;
-
-const DayNight = () => (
+const Switch = ( { hasIcons = false }: { hasIcons?: boolean } ) => (
 	<span
-		className="newspack-color-scheme-switch__toggle newspack-color-scheme-switch__toggle--day-night"
-		style={ { '--newspack-color-scheme-switch-sun': sunMask } as React.CSSProperties }
+		className={ `newspack-ui__switch newspack-ui__switch--inherit-color newspack-color-scheme-switch__toggle${
+			hasIcons ? ' newspack-ui__switch--icons' : ''
+		}` }
+		style={ hasIcons ? icons : undefined }
 	>
-		<span className="screen-reader-text">{ __( 'Dark mode', 'newspack-plugin' ) }</span>
-		<Track>
-			<Icon icon={ moon } size={ 24 } />
-		</Track>
+		<span className={ `newspack-ui__switch__label${ hasIcons ? ' screen-reader-text' : '' }` }>{ __( 'Dark mode', 'newspack-plugin' ) }</span>
+		<span className="newspack-ui__switch__track">
+			<span className="newspack-ui__switch__fill" />
+			<span className="newspack-ui__switch__knob" />
+			<span className="newspack-ui__switch__mark" />
+		</span>
 	</span>
 );
+
+const Toggle = () => <Switch />;
+
+const DayNight = () => <Switch hasIcons />;
 
 const PREVIEWS = { simple: Simple, toggle: Toggle, 'day-night': DayNight };
 

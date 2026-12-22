@@ -44,6 +44,23 @@ describe( 'Newspack UI compiled rules', () => {
 		} );
 	} );
 
+	it( 'generic label and checkbox rules leave the switch to its own styles', () => {
+		const GENERIC =
+			/^\.newspack-ui (\.newspack-ui__input-card )?label(?=$|:)|label[^ ]*:has\(input\[type="?checkbox"?\]\)|^\.newspack-ui input\[type="?checkbox"?\]/;
+		const generic = [ ...css.matchAll( /([^{}]+)\{[^{}]*\}/g ) ]
+			.flatMap( ( [ , selectors ] ) => selectors.split( /,(?![^()]*\))/ ).map( selector => selector.trim() ) )
+			.filter( selector => GENERIC.test( selector ) );
+		expect( generic.some( selector => selector.includes( '.newspack-my-account' ) ) ).toBe( true );
+		expect( generic.some( selector => selector.includes( '.newspack-ui__input-card label' ) ) ).toBe( true );
+		generic.forEach( selector => expect( selector ).toMatch( /:where\(:not\(\.newspack-ui__switch(__input)?\)\)/ ) );
+	} );
+
+	it( 'the switch input covers its label, even where a theme forces a checkbox size', () => {
+		const input = '.newspack-ui__switch .newspack-ui__switch__input[type=checkbox]';
+		expect( declarationsOf( input, 'width' ) ).toEqual( [ '100% !important' ] );
+		expect( declarationsOf( input, 'height' ) ).toEqual( [ '100% !important' ] );
+	} );
+
 	it( 'modal strong keeps the strong weight', () => {
 		expect( declarationsOf( '.newspack-ui__modal strong', 'font-weight' ) ).toEqual( [ 'var(--newspack-ui-font-weight-strong)' ] );
 	} );

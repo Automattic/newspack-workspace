@@ -84,35 +84,36 @@ class Newspack_Test_Color_Scheme_Switch_Block extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Toggle is a labeled switch, off until the script reads the scheme.
+	 * Toggle is the Newspack UI switch with a visible label, off until the script reads the scheme.
 	 */
 	public function test_render_toggle(): void {
 		Color_Scheme_Switch_Block::register_block();
 		$output = do_blocks( '<!-- wp:newspack/color-scheme-switch {"className":"is-style-toggle"} /-->' );
 
-		$this->assertStringContainsString( 'newspack-color-scheme-switch__toggle--capsule', $output );
-		$this->assertStringContainsString( '<input type="checkbox" role="switch" class="newspack-color-scheme-switch__input" autocomplete="off">', $output );
+		$this->assertStringContainsString( 'class="newspack-ui__switch newspack-ui__switch--inherit-color newspack-color-scheme-switch__toggle"', $output );
+		$this->assertStringContainsString( '<input type="checkbox" role="switch" class="newspack-ui__switch__input" autocomplete="off">', $output );
 		$this->assertSame( 1, substr_count( $output, '<label' ) );
-		$this->assertStringContainsString( '>Dark mode</span>', $output );
-		$this->assertStringNotContainsString( 'aria-label', $output );
+		$this->assertStringContainsString( '<span class="newspack-ui__switch__label">Dark mode</span>', $output );
+		$this->assertStringNotContainsString( 'newspack-ui__switch--icons', $output );
 		$this->assertStringNotContainsString( 'aria-checked', $output );
 		$this->assertStringNotContainsString( '<button', $output );
 	}
 
 	/**
-	 * Day and night is a switch named only for screen readers, with the sun as a mask and the moon as an icon.
+	 * Day and night is the switch with the sun and moon, named only for screen readers.
 	 */
 	public function test_render_day_night(): void {
 		Color_Scheme_Switch_Block::register_block();
 		$output = do_blocks( '<!-- wp:newspack/color-scheme-switch {"className":"is-style-day-night"} /-->' );
 
-		$this->assertStringContainsString( 'newspack-color-scheme-switch__toggle--day-night', $output );
-		$this->assertStringContainsString( '<input type="checkbox" role="switch" class="newspack-color-scheme-switch__input" autocomplete="off" aria-label="Dark mode">', $output );
+		$this->assertStringContainsString( 'newspack-ui__switch--icons', $output );
+		$this->assertStringContainsString( '<span class="newspack-ui__switch__label screen-reader-text">Dark mode</span>', $output );
+		$this->assertStringContainsString( '--newspack-ui-switch-icon-off: url(&quot;data:image/svg+xml,', $output );
+		$this->assertStringContainsString( '--newspack-ui-switch-icon-on: url(&quot;data:image/svg+xml,', $output );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--shadow', rawurldecode( $output ) );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--moon', rawurldecode( $output ) );
+		$this->assertStringNotContainsString( '<svg', $output );
 		$this->assertStringNotContainsString( '<button', $output );
-		$this->assertStringNotContainsString( '>Dark mode<', $output );
-		$this->assertStringContainsString( '--newspack-color-scheme-switch-sun: url(&quot;data:image/svg+xml,', $output );
-		$this->assertSame( 1, substr_count( $output, '<svg' ) );
-		$this->assertStringContainsString( 'newspack-ui__svg-icon--moon', $output );
 	}
 
 	/**

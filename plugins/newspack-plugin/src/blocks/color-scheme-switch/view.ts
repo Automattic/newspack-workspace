@@ -31,7 +31,7 @@ const show = ( scheme: ColorScheme ) =>
 				button.title = label;
 			}
 		} );
-		element.querySelectorAll< HTMLInputElement >( '.newspack-color-scheme-switch__input' ).forEach( input => {
+		element.querySelectorAll< HTMLInputElement >( '.newspack-ui__switch__input' ).forEach( input => {
 			input.checked = 'dark' === scheme;
 		} );
 	} );
@@ -56,7 +56,7 @@ domReady( () => {
 		} );
 		element.addEventListener( 'change', event => {
 			const input = event.target as HTMLInputElement;
-			if ( input.matches( '.newspack-color-scheme-switch__input' ) ) {
+			if ( input.matches( '.newspack-ui__switch__input' ) ) {
 				darkMode.set( input.checked ? 'dark' : 'light' );
 			}
 		} );

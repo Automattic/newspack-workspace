@@ -218,12 +218,14 @@ describe( 'Newspack UI Neutral tokens', () => {
 
 	it( "read the label tokens with today's fallbacks, keeping choice labels at the body size", () => {
 		const rules = rulesOf( stylesheet );
-		const label = rules.find( ( [ , selector ] ) => selector.trim() === '.newspack-ui label' );
+		const label = rules.find( ( [ , selector ] ) => selector.trim() === '.newspack-ui label:where(:not(.newspack-ui__switch))' );
 		expect( label[ 2 ] ).toMatch( /font-family:\s*var\(--newspack-ui-label-font-family, var\(--newspack-ui-font-family-control\)\)/ );
 		expect( label[ 2 ] ).toMatch( /font-size:\s*var\(--newspack-ui-label-font-size, var\(--newspack-ui-font-size-body\)\)/ );
 		expect( label[ 2 ] ).toMatch( /font-weight:\s*var\(--newspack-ui-label-font-weight, var\(--newspack-ui-font-weight-medium\)\)/ );
 		expect( label[ 2 ] ).toMatch( /line-height:\s*var\(--newspack-ui-label-line-height, var\(--newspack-ui-line-height-body\)\)/ );
-		const choice = rules.find( ( [ , selector ] ) => /^\s*\.newspack-ui label:has\(input\[type=checkbox\]\)/.test( selector ) );
+		const choice = rules.find( ( [ , selector ] ) =>
+			/^\s*\.newspack-ui label:where\(:not\(\.newspack-ui__switch\)\):has\(input\[type=checkbox\]\)/.test( selector )
+		);
 		expect( choice[ 2 ] ).toMatch( /--newspack-ui-label-font-size:\s*initial/ );
 		expect( choice[ 2 ] ).toMatch( /--newspack-ui-label-line-height:\s*initial/ );
 	} );
