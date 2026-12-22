@@ -49,7 +49,7 @@ ob_start();
 <!-- wp:post-title {"isLink":true,"fontSize":"large"} /-->
 
 <!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"fontSize":"small","layout":{"type":"flex","flexWrap":"nowrap","verticalAlignment":"center"}} -->
-<div class="wp-block-group has-small-font-size"><!-- wp:newspack/avatar /-->
+<div class="wp-block-group has-small-font-size"><!-- wp:newspack/avatar {"size":24} /-->
 
 <!-- wp:group {"style":{"spacing":{"blockGap":"0.25rem"}},"layout":{"type":"flex","orientation":"vertical"}} -->
 <div class="wp-block-group"><!-- wp:newspack/byline /--></div>
