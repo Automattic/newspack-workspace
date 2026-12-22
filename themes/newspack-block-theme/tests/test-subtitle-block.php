@@ -39,6 +39,28 @@ class Test_Subtitle_Block extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Posts have the "Rename subtitle" action and its script module, and pages don't.
+	 */
+	public function test_rename_subtitle_action_is_for_posts() {
+		if ( ! function_exists( 'wp_get_registered_entity_actions' ) ) {
+			$this->markTestSkipped( 'This WordPress version has no entity actions.' );
+		}
+
+		$actions = array_column( wp_get_registered_entity_actions( 'postType', 'post' ), null, 'id' );
+		$this->assertArrayHasKey( 'newspack-rename-subtitle', $actions );
+		$this->assertSame( 'Rename subtitle', $actions['newspack-rename-subtitle']['label'] );
+		$this->assertContains(
+			[
+				'id'      => 'newspack-block-theme/subtitle-actions',
+				'actions' => [ 'newspack-rename-subtitle' ],
+			],
+			wp_get_registered_entity_action_modules( 'postType', 'post' )
+		);
+
+		$this->assertNotContains( 'newspack-rename-subtitle', array_column( wp_get_registered_entity_actions( 'postType', 'page' ), 'id' ) );
+	}
+
+	/**
 	 * Render the block for a post.
 	 *
 	 * @param array $attributes Block attributes.

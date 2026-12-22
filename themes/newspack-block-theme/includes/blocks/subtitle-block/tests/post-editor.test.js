@@ -9,6 +9,7 @@ import { act, fireEvent, render } from '@testing-library/react';
 import { createReduxStore, dispatch, register, select } from '@wordpress/data';
 import { registerPlugin } from '@wordpress/plugins';
 
+jest.mock( '@wordpress/core-data', () => ( { store: 'core' } ) );
 jest.mock( '@wordpress/plugins', () => ( { registerPlugin: jest.fn() } ) );
 
 const META_KEY = 'newspack_post_subtitle';

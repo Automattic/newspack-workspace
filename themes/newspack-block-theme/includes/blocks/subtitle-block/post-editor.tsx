@@ -12,6 +12,11 @@ import { useEffect, useCallback, useRef } from '@wordpress/element';
  */
 import type { ReactNode } from 'react';
 
+/**
+ * Internal dependencies
+ */
+import { SidebarSubtitle } from './components/sidebar-subtitle';
+
 const META_FIELD_NAME = newspack_block_theme_subtitle_block.post_meta_name;
 
 const SUBTITLE_ID = 'newspack-post-subtitle-element';
@@ -161,3 +166,5 @@ registerPlugin( 'plugin-document-setting-panel-newspack-subtitle', {
 	// IconType, so this is asserted at the registration boundary.
 	icon: null as never,
 } );
+
+registerPlugin( 'newspack-block-theme-sidebar-subtitle', { render: SidebarSubtitle } );
