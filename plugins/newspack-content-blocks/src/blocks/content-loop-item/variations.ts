@@ -169,7 +169,7 @@ export const getItemVariations = (): ItemVariation[] =>
 			innerBlocks: [
 				[
 					'core/columns',
-					{ style: { spacing: { blockGap: { left: MEDIA_COLUMN_GAP } } } },
+					{ style: { spacing: { blockGap: { left: MEDIA_COLUMN_GAP }, margin: { bottom: '0' } } } },
 					[
 						[ 'core/column', { width: '33.33%' }, [ [ 'core/post-featured-image', { isLink: true, aspectRatio: '3/2' } ] ] ],
 						[

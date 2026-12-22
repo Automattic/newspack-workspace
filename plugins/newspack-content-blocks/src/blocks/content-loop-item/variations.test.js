@@ -127,6 +127,12 @@ describe( 'Content Loop v2 item variations', () => {
 		expect( columns.attributes.style.spacing.blockGap.left ).toBe( 'var:preset|spacing|30' );
 	} );
 
+	it( 'adds no space of its own under the image left columns, so the gap between posts stays as set', () => {
+		const imageLeft = getItemVariations().find( variation => variation.name === 'image-left' );
+		const [ columns ] = collect( imageLeft.innerBlocks ).filter( ( { name } ) => name === 'core/columns' );
+		expect( columns.attributes.style.spacing.margin ).toEqual( { bottom: '0' } );
+	} );
+
 	it( 'leaves out blocks this site does not allow', () => {
 		window.newspack_content_blocks_data.content_loop_allowed_blocks = ALL_ALLOWED.filter( name => name !== 'newspack/byline' );
 		const names = getItemVariations().flatMap( variation => collect( variation.innerBlocks ).map( ( { name } ) => name ) );

@@ -5,9 +5,8 @@
  * plugins' patterns that go through Content_Loop::replace_v1_blocks() start
  * from these too, so keep an entry while any of them uses its v1 block. Each is
  * what Convert to New Content Loop makes of that v1 block, adjusted where the
- * result would not look like v1: side-by-side columns drop the bottom margin
- * the theme would add between posts, and four-column grids are wider per column
- * so phones show one.
+ * result would not look like v1: four-column grids are wider per column so
+ * phones show one.
  *
  * @package Newspack_Content_Blocks
  */
