@@ -7,12 +7,28 @@
 
 use Newspack\Newspack_Elections;
 use Newspack\Starter_Content;
+use Newspack_Content_Blocks\Content_Loop;
+
+require_once dirname( __DIR__ ) . '/mocks/content-loop-mock.php';
 
 /**
  * Every Content Loop v1 block in the homepage and elections patterns has a v2
  * block to stand in for it on sites that offer v2.
  */
 class Content_Loop_V2_Patterns_Test extends WP_UnitTestCase {
+
+	/**
+	 * Tear down.
+	 */
+	public function tear_down() {
+		Content_Loop::$available = false;
+		foreach ( array_keys( Newspack_Elections::get_block_patterns() ) as $slug ) {
+			if ( WP_Block_Patterns_Registry::get_instance()->is_registered( 'newspack-elections/' . $slug ) ) {
+				unregister_block_pattern( 'newspack-elections/' . $slug );
+			}
+		}
+		parent::tear_down();
+	}
 
 	/**
 	 * Markup of every homepage and elections pattern, by name.
@@ -52,5 +68,36 @@ class Content_Loop_V2_Patterns_Test extends WP_UnitTestCase {
 		foreach ( $replacements as $v2_block ) {
 			$this->assertStringStartsWith( '<!-- wp:newspack-blocks/content-loop ', $v2_block );
 		}
+	}
+
+	/**
+	 * Homepage patterns and layouts reach publishers with v2 blocks where the
+	 * site offers v2.
+	 */
+	public function test_homepage_patterns_are_served_with_v2_blocks() {
+		Content_Loop::$available = true;
+		$patterns                = Starter_Content::get_homepage_patterns();
+		$this->assertNotEmpty( $patterns );
+		foreach ( array_keys( $patterns ) as $index ) {
+			$content = Starter_Content::get_homepage_pattern( $index )['content'];
+			$this->assertStringNotContainsString( 'wp:newspack-blocks/homepage-articles', $content, "Homepage pattern $index has v1 blocks." );
+			$this->assertSame( $content, $patterns[ $index ]['content'] );
+		}
+		$this->assertStringContainsString( '<!-- wp:newspack-blocks/content-loop ', $patterns[0]['content'] );
+	}
+
+	/**
+	 * Elections patterns are registered with v2 blocks where the site offers v2.
+	 */
+	public function test_elections_patterns_are_registered_with_v2_blocks() {
+		Content_Loop::$available = true;
+		Newspack_Elections::register_block_patterns();
+
+		$content = '';
+		foreach ( array_keys( Newspack_Elections::get_block_patterns() ) as $slug ) {
+			$content .= WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack-elections/' . $slug )['content'];
+		}
+		$this->assertStringContainsString( '<!-- wp:newspack-blocks/content-loop ', $content );
+		$this->assertStringNotContainsString( 'wp:newspack-blocks/homepage-articles', $content );
 	}
 }
