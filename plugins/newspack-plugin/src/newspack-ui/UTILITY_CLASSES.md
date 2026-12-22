@@ -148,6 +148,35 @@ Unlike a `meter`, a slider is a control: give it a visible `<label>`, and show t
 
 ---
 
+## Switch
+
+A checkbox with the switch role and a drawn track, for a setting that applies at once. It works with or without a `.newspack-ui` container. Print it with the PHP helper, which also refuses a switch without a label or with only one icon:
+
+```php
+Newspack_UI::print_switch(
+	[
+		'label'      => __( 'Dark mode', 'newspack-plugin' ),
+		'hide_label' => true,      // Screen readers only.
+		'icon_off'   => 'shadow',  // Any Newspack_UI_Icons name. Both icons or neither.
+		'icon_on'    => 'moon',
+		'class'      => 'newspack-ui__switch--inherit-color',
+	]
+);
+```
+
+`get_switch()` returns the same markup. Both also take `id`, `name`, `value`, `checked` and `disabled`. The input has `autocomplete="off"`.
+
+| Class | Description |
+|-------|-------------|
+| `newspack-ui__switch` | The `<label>` around the text, the input and the track |
+| `newspack-ui__switch__label` | The text; add `screen-reader-text` to hide it |
+| `newspack-ui__switch__input` | The native checkbox, `role="switch"` |
+| `newspack-ui__switch__track` | The drawing, hidden from screen readers |
+| `newspack-ui__switch--icons` | Larger track with an icon for each state, read from `--newspack-ui-switch-icon-off` and `--newspack-ui-switch-icon-on` |
+| `newspack-ui__switch--inherit-color` | Takes the color of the surrounding text, for headers and other colored surfaces |
+
+---
+
 ## Spacing (Margin)
 
 `newspack-ui__spacing-{side}--{n}` — sets margin on one side. `n` is `0–12` (same scale as stack gaps above).

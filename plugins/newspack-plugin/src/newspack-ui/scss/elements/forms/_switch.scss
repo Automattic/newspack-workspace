@@ -1,0 +1,245 @@
+.newspack-ui__switch {
+	--newspack-ui-switch-fill: var(--newspack-ui-color-mark);
+	--newspack-ui-switch-glyph: var(--newspack-ui-color-mark);
+	--newspack-ui-switch-line: var(--newspack-ui-color-input-border);
+	--newspack-ui-switch-knob: var(--newspack-ui-color-text-muted);
+	--newspack-ui-switch-quiet: var(--newspack-ui-color-text-muted);
+	--newspack-ui-switch-focus: var(--newspack-ui-color-focus);
+
+	align-items: center;
+	box-sizing: border-box;
+	color: inherit;
+	cursor: pointer;
+	display: inline-flex;
+	font: inherit;
+	gap: var(--newspack-ui-spacer-1);
+	letter-spacing: normal;
+	margin: 0;
+	min-height: var(--newspack-ui-target-size);
+	padding: 0;
+	position: relative;
+	text-transform: none;
+	user-select: none;
+	-webkit-tap-highlight-color: transparent;
+
+	&:has(input:disabled) {
+		--newspack-ui-switch-fill: var(--newspack-ui-color-text-subtle);
+		--newspack-ui-switch-glyph: var(--newspack-ui-color-text-subtle);
+		--newspack-ui-switch-line: var(--newspack-ui-color-border);
+		--newspack-ui-switch-knob: var(--newspack-ui-color-text-subtle);
+		--newspack-ui-switch-quiet: var(--newspack-ui-color-text-subtle);
+
+		color: var(--newspack-ui-color-text-subtle);
+		cursor: not-allowed;
+	}
+}
+
+.newspack-ui__switch--inherit-color {
+	--newspack-ui-switch-fill: currentcolor;
+	--newspack-ui-switch-glyph: currentcolor;
+	--newspack-ui-switch-line: currentcolor;
+	--newspack-ui-switch-knob: currentcolor;
+	--newspack-ui-switch-quiet: color-mix(in oklab, currentcolor 70%, transparent);
+	--newspack-ui-switch-focus: currentcolor;
+
+	&:has(input:disabled) {
+		--newspack-ui-switch-fill: currentcolor;
+		--newspack-ui-switch-glyph: currentcolor;
+		--newspack-ui-switch-line: currentcolor;
+		--newspack-ui-switch-knob: currentcolor;
+		--newspack-ui-switch-quiet: color-mix(in oklab, currentcolor 70%, transparent);
+
+		color: color-mix(in oklab, currentcolor 50%, transparent);
+	}
+}
+
+.newspack-ui__switch .newspack-ui__switch__input[type="checkbox"] {
+	appearance: none;
+	cursor: inherit;
+	height: 100%;
+	inset: 0;
+	margin: 0;
+	opacity: 0;
+	position: absolute;
+	width: 100%;
+	z-index: 1;
+}
+
+.newspack-ui__switch__track {
+	--newspack-ui-switch-on: 0;
+	--newspack-ui-switch-track-width: var(--newspack-ui-spacer-8);
+	--newspack-ui-switch-track-height: var(--newspack-ui-spacer-5);
+	--newspack-ui-switch-knob-size: 18px;
+	--newspack-ui-switch-inset: 3px;
+	--newspack-ui-switch-travel: calc(var(--newspack-ui-switch-track-width) - var(--newspack-ui-switch-knob-size) - var(--newspack-ui-switch-inset) * 2);
+
+	border-radius: var(--newspack-ui-radius-pill);
+	display: block;
+	flex: none;
+	height: var(--newspack-ui-switch-track-height);
+	position: relative;
+	transition: --newspack-ui-switch-on var(--newspack-ui-duration-indicator) var(--newspack-ui-ease-out);
+	width: var(--newspack-ui-switch-track-width);
+
+	&:dir(rtl) {
+		scale: -1 1;
+	}
+
+	@media ( prefers-reduced-motion: reduce ) {
+		transition: none;
+	}
+
+	@media ( forced-colors: active ) {
+		forced-color-adjust: none;
+	}
+}
+
+@media ( hover: hover ) and ( pointer: fine ) {
+	.newspack-ui__switch:not(.newspack-ui__switch--inherit-color):hover .newspack-ui__switch__input:not(:checked, :disabled) + .newspack-ui__switch__track {
+		--newspack-ui-switch-line: var(--newspack-ui-color-text);
+	}
+}
+
+.newspack-ui__switch__input:checked + .newspack-ui__switch__track {
+	--newspack-ui-switch-line: var(--newspack-ui-switch-fill);
+	--newspack-ui-switch-on: 1;
+}
+
+.newspack-ui__switch__input:focus-visible + .newspack-ui__switch__track {
+	outline: 2px solid var(--newspack-ui-switch-focus);
+	outline-offset: 2px;
+
+	@media ( forced-colors: active ) {
+		outline-color: CanvasText;
+	}
+}
+
+.newspack-ui__switch__fill,
+.newspack-ui__switch__knob,
+.newspack-ui__switch__mark {
+	display: block;
+	position: absolute;
+}
+
+.newspack-ui__switch__fill {
+	--newspack-ui-switch-hole: radial-gradient(circle at calc(var(--newspack-ui-switch-inset) + var(--newspack-ui-switch-knob-size) / 2 + var(--newspack-ui-switch-travel) * var(--newspack-ui-switch-on)) 50%, transparent calc(var(--newspack-ui-switch-knob-size) / 2 * var(--newspack-ui-switch-on)), black calc(var(--newspack-ui-switch-knob-size) / 2 * var(--newspack-ui-switch-on) + 0.5px));
+
+	background: color-mix(in oklab, var(--newspack-ui-switch-fill) calc(100% * var(--newspack-ui-switch-on)), transparent);
+	border: 1px solid var(--newspack-ui-switch-line);
+	border-radius: inherit;
+	box-sizing: border-box;
+	inset: 0;
+	mask-image:
+		var(--newspack-ui-switch-hole),
+		linear-gradient(rgb(0 0 0 / var(--newspack-ui-switch-on)) 0 0),
+		linear-gradient(black 0 0);
+	mask-composite: intersect, exclude;
+	mask-origin: border-box;
+	mask-position: 0 0, calc(var(--newspack-ui-switch-inset) + var(--newspack-ui-switch-travel) / 2 - 0.75px) 50%, 0 0;
+	mask-repeat: no-repeat;
+	mask-size: 100% 100%, 1.5px 9px, 100% 100%;
+}
+
+.newspack-ui__switch__knob,
+.newspack-ui__switch__mark {
+	height: var(--newspack-ui-switch-knob-size);
+	left: var(--newspack-ui-switch-inset);
+	top: calc((var(--newspack-ui-switch-track-height) - var(--newspack-ui-switch-knob-size)) / 2);
+	translate: calc(var(--newspack-ui-switch-travel) * var(--newspack-ui-switch-on));
+	width: var(--newspack-ui-switch-knob-size);
+}
+
+.newspack-ui__switch__knob {
+	background: var(--newspack-ui-switch-knob);
+	border-radius: 50%;
+	opacity: calc(1 - var(--newspack-ui-switch-on));
+}
+
+.newspack-ui__switch__mark {
+	border: 1.5px solid var(--newspack-ui-switch-quiet);
+	border-radius: 50%;
+	box-sizing: border-box;
+	height: 8px;
+	left: calc(var(--newspack-ui-switch-track-width) - var(--newspack-ui-switch-inset) - var(--newspack-ui-switch-travel) / 2 - 4px);
+	opacity: calc(1 - var(--newspack-ui-switch-on));
+	top: calc(50% - 4px);
+	translate: none;
+	width: 8px;
+}
+
+.newspack-ui__switch--icons {
+	.newspack-ui__switch__track {
+		--newspack-ui-switch-track-width: var(--newspack-ui-spacer-9);
+		--newspack-ui-switch-track-height: calc(var(--newspack-ui-spacer-6) - var(--newspack-ui-spacer-half));
+		--newspack-ui-switch-knob-size: 22px;
+	}
+
+	.newspack-ui__switch__fill {
+		mask-composite: add;
+		mask-image: var(--newspack-ui-switch-hole);
+		mask-position: 0 0;
+		mask-size: 100% 100%;
+	}
+
+	.newspack-ui__switch__knob {
+		mask-composite: exclude;
+		mask-image: var(--newspack-ui-switch-icon-off), linear-gradient(black 0 0);
+		mask-position: center;
+		mask-repeat: no-repeat;
+		mask-size: 16px, 100%;
+		rotate: calc(90deg * var(--newspack-ui-switch-on));
+	}
+
+	.newspack-ui__switch__mark {
+		background: var(--newspack-ui-switch-glyph);
+		border: 0;
+		border-radius: 0;
+		height: var(--newspack-ui-switch-knob-size);
+		left: var(--newspack-ui-switch-inset);
+		mask: var(--newspack-ui-switch-icon-on) center / 16px no-repeat;
+		opacity: var(--newspack-ui-switch-on);
+		rotate: calc(-60deg * (1 - var(--newspack-ui-switch-on)));
+		top: calc((var(--newspack-ui-switch-track-height) - var(--newspack-ui-switch-knob-size)) / 2);
+		translate: calc(var(--newspack-ui-switch-travel) * var(--newspack-ui-switch-on));
+		width: var(--newspack-ui-switch-knob-size);
+	}
+
+	.newspack-ui__switch__track:dir(rtl) {
+		.newspack-ui__switch__knob,
+		.newspack-ui__switch__mark {
+			scale: -1 1;
+		}
+	}
+}
+
+.newspack-ui__switch__input:disabled:not(:checked) + .newspack-ui__switch__track .newspack-ui__switch__fill {
+	border-style: dashed;
+}
+
+.newspack-ui__switch__input:disabled:checked + .newspack-ui__switch__track {
+	--newspack-ui-switch-line: transparent;
+}
+
+@media ( forced-colors: active ) {
+	.newspack-ui__switch.newspack-ui__switch {
+		--newspack-ui-switch-fill: Highlight;
+		--newspack-ui-switch-glyph: CanvasText;
+		--newspack-ui-switch-line: ButtonText;
+		--newspack-ui-switch-knob: ButtonText;
+		--newspack-ui-switch-quiet: ButtonText;
+
+		&:has(input:disabled) {
+			--newspack-ui-switch-fill: GrayText;
+			--newspack-ui-switch-glyph: GrayText;
+			--newspack-ui-switch-line: GrayText;
+			--newspack-ui-switch-knob: GrayText;
+			--newspack-ui-switch-quiet: GrayText;
+		}
+	}
+}
+
+@property --newspack-ui-switch-on {
+	syntax: "<number>";
+	inherits: true;
+	initial-value: 0;
+}

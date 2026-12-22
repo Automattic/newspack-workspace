@@ -8,6 +8,7 @@
 namespace Newspack\Blocks\Color_Scheme_Switch;
 
 use Newspack\Dark_Mode;
+use Newspack\Newspack_UI;
 use Newspack\Newspack_UI_Icons;
 use Newspack\Site_Logos;
 
@@ -126,41 +127,37 @@ final class Color_Scheme_Switch_Block {
 	 * @return void
 	 */
 	private static function render_toggle() {
-		?>
-		<label class="newspack-color-scheme-switch__toggle newspack-color-scheme-switch__toggle--capsule">
-			<span class="newspack-color-scheme-switch__label"><?php \esc_html_e( 'Dark mode', 'newspack-plugin' ); ?></span>
-			<input type="checkbox" role="switch" class="newspack-color-scheme-switch__input" autocomplete="off">
-			<span class="newspack-color-scheme-switch__track" aria-hidden="true"><span class="newspack-color-scheme-switch__fill"></span><span class="newspack-color-scheme-switch__knob"></span><span class="newspack-color-scheme-switch__mark"></span></span>
-		</label>
-		<?php
+		Newspack_UI::print_switch( self::get_switch_args() );
 	}
 
 	/**
-	 * A switch with no visible label: a sun cut out of the knob when off, a moon in its place when on.
+	 * A switch with no visible label: a sun when off, a moon when on.
 	 *
 	 * @return void
 	 */
 	private static function render_day_night() {
-		?>
-		<label class="newspack-color-scheme-switch__toggle newspack-color-scheme-switch__toggle--day-night" style="<?php echo \esc_attr( '--newspack-color-scheme-switch-sun: ' . self::get_icon_mask( 'shadow' ) ); ?>">
-			<input type="checkbox" role="switch" class="newspack-color-scheme-switch__input" autocomplete="off" aria-label="<?php \esc_attr_e( 'Dark mode', 'newspack-plugin' ); ?>">
-			<span class="newspack-color-scheme-switch__track" aria-hidden="true"><span class="newspack-color-scheme-switch__fill"></span><span class="newspack-color-scheme-switch__knob"></span><span class="newspack-color-scheme-switch__mark"><?php Newspack_UI_Icons::print_svg( 'moon' ); ?></span></span>
-		</label>
-		<?php
+		Newspack_UI::print_switch(
+			array_merge(
+				self::get_switch_args(),
+				[
+					'hide_label' => true,
+					'icon_off'   => 'shadow',
+					'icon_on'    => 'moon',
+				]
+			)
+		);
 	}
 
 	/**
-	 * An icon as a CSS image, for cutting its shape out of the knob.
+	 * What the two switch styles share.
 	 *
-	 * A mask needs an image rather than inline SVG. The stroke is heavier because the knob draws the icon at 16px.
-	 *
-	 * @param string $icon Newspack UI icon name.
-	 * @return string CSS `url()` value.
+	 * @return array Arguments for Newspack_UI::get_switch().
 	 */
-	private static function get_icon_mask( string $icon ): string {
-		$svg = preg_replace( '/\s+/', ' ', (string) Newspack_UI_Icons::get_svg( $icon ) );
-		$svg = str_replace( 'stroke-width="1.5"', 'stroke-width="2"', $svg );
-		return 'url("data:image/svg+xml,' . rawurlencode( $svg ) . '")';
+	private static function get_switch_args(): array {
+		return [
+			'label' => __( 'Dark mode', 'newspack-plugin' ),
+			'class' => 'newspack-ui__switch--inherit-color newspack-color-scheme-switch__toggle',
+		];
 	}
 }
 

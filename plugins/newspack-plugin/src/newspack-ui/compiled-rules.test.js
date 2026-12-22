@@ -44,6 +44,15 @@ describe( 'Newspack UI compiled rules', () => {
 		} );
 	} );
 
+	it( 'generic label and checkbox rules leave the switch to its own styles', () => {
+		const generic = [ ...css.matchAll( /([^{}]+)\{[^{}]*\}/g ) ]
+			.flatMap( ( [ , selectors ] ) => selectors.split( /,(?![^()]*\))/ ).map( selector => selector.trim() ) )
+			.filter( selector => ! selector.includes( '.newspack-ui__switch__' ) )
+			.filter( selector => /^\.newspack-ui (label|input\[type="?checkbox"?\])(:[^ ]*)?$/.test( selector ) );
+		expect( generic.length ).toBeGreaterThan( 0 );
+		generic.forEach( selector => expect( selector ).toMatch( /:where\(:not\(\.newspack-ui__switch(__input)?\)\)/ ) );
+	} );
+
 	it( 'modal strong keeps the strong weight', () => {
 		expect( declarationsOf( '.newspack-ui__modal strong', 'font-weight' ) ).toEqual( [ 'var(--newspack-ui-font-weight-strong)' ] );
 	} );
