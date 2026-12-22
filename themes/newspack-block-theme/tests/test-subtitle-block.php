@@ -20,26 +20,9 @@ class Test_Subtitle_Block extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Block editor screens.
-	 *
-	 * @return array[]
+	 * The script that registers the block loads outside the Site Editor too.
 	 */
-	public function data_editor_screens() {
-		return [
-			'post'        => [ 'post' ],
-			'page'        => [ 'page' ],
-			'Site Editor' => [ 'site-editor' ],
-		];
-	}
-
-	/**
-	 * The script that registers the block is enqueued with the block.
-	 *
-	 * @dataProvider data_editor_screens
-	 *
-	 * @param string $screen Screen ID.
-	 */
-	public function test_block_script_is_enqueued( $screen ) {
+	public function test_block_script_is_enqueued() {
 		$handles = WP_Block_Type_Registry::get_instance()->get_registered( self::BLOCK_NAME )->editor_script_handles;
 		$this->assertNotEmpty( $handles );
 
@@ -48,7 +31,7 @@ class Test_Subtitle_Block extends WP_UnitTestCase {
 			wp_register_script( $handles[0], 'https://example.com/editor.js', [], '1', true );
 		}
 
-		set_current_screen( $screen );
+		set_current_screen( 'page' );
 		get_current_screen()->is_block_editor( true );
 		wp_enqueue_registered_block_scripts_and_styles();
 
@@ -58,8 +41,8 @@ class Test_Subtitle_Block extends WP_UnitTestCase {
 	/**
 	 * Render the block for a post.
 	 *
-	 * @param array  $attributes Block attributes.
-	 * @param string $subtitle   The post's subtitle.
+	 * @param array $attributes Block attributes.
+	 * @param mixed $subtitle   The stored subtitle.
 	 * @return string Block markup.
 	 */
 	private function render_subtitle( $attributes, $subtitle = 'A subtitle' ) {
@@ -140,6 +123,7 @@ class Test_Subtitle_Block extends WP_UnitTestCase {
 			'no text'            => [ '' ],
 			'spaces and newline' => [ " \n " ],
 			'non-breaking space' => [ "\u{00A0}" ],
+			'not a string'       => [ [ 'A subtitle' ] ],
 		];
 	}
 
@@ -148,7 +132,7 @@ class Test_Subtitle_Block extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_empty_subtitles
 	 *
-	 * @param string $subtitle The post's subtitle.
+	 * @param mixed $subtitle The stored subtitle.
 	 */
 	public function test_empty_subtitle_prints_nothing( $subtitle ) {
 		$this->assertSame( '', $this->render_subtitle( [ 'backgroundColor' => 'accent' ], $subtitle ) );

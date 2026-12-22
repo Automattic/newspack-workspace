@@ -130,7 +130,7 @@ final class Subtitle_Block {
 	public static function render_block() {
 		$post_subtitle = get_post_meta( get_the_ID(), self::POST_META_NAME, true );
 		// The u modifier makes \S skip non-breaking spaces, which trim() keeps.
-		if ( ! preg_match( '/\S/u', $post_subtitle ) ) {
+		if ( ! is_string( $post_subtitle ) || ! preg_match( '/\S/u', $post_subtitle ) ) {
 			return '';
 		}
 		$wrapper_attributes = get_block_wrapper_attributes();
