@@ -23,8 +23,9 @@ defined( 'ABSPATH' ) || exit;
  * - newspack-plugin adds a `show<Field>` attribute to the Author Profile block for each
  *   custom author field at runtime. The stand-in doesn't declare them, so a template saved
  *   with the plugin off loses those settings.
- * - The supports of the Author Profile and Content Loop blocks live in their index.js, not
- *   their block.json, so the parity test can't compare them. They are copied by hand.
+ * - The supports of the Author Profile block and of the first version of the Content Loop,
+ *   `newspack-blocks/homepage-articles`, live in their index.js, not their block.json, so
+ *   the parity test can't compare them. They are copied by hand.
  */
 final class Block_Fallbacks {
 	/**

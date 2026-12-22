@@ -138,6 +138,10 @@ final class Content_Loop_Fallback {
 	/**
 	 * Query variables for the posts a Content Loop with its own query lists.
 	 *
+	 * The theme's own templates need only the latest posts. The rest serves the loops a
+	 * publisher built, so that they keep to the authors, categories, tags and posts chosen
+	 * for them while the plugin is off, instead of listing the latest posts.
+	 *
 	 * @param array $attributes Content Loop attributes.
 	 * @return array WP_Query arguments.
 	 */
