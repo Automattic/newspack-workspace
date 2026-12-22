@@ -61,12 +61,12 @@ class Metering_Countdown {
 	/**
 	 * Get all settings for one audience's countdown banner.
 	 *
-	 * @param string $audience One of Site_Meter::AUDIENCES.
-	 * @param string $key      Optional key to get a specific setting. If not provided, all settings will be returned.
+	 * @param string      $audience One of Site_Meter::AUDIENCES.
+	 * @param string|null $key Optional key to get a specific setting. If not provided, all settings will be returned.
 	 *
 	 * @return array|mixed Countdown banner settings, or a specific setting if a key is provided.
 	 */
-	public static function get_settings( string $audience, $key = null ) {
+	public static function get_settings( string $audience, ?string $key = null ): mixed {
 		$settings = self::get_default_settings();
 		if ( $key && isset( $settings[ $key ] ) ) {
 			return self::read_setting( $audience, $key, $settings[ $key ] );
@@ -149,7 +149,7 @@ class Metering_Countdown {
 	 *
 	 * @return array|\WP_Error Updated countdown settings or error if update fails.
 	 */
-	public static function update_settings( string $audience, array $settings ) {
+	public static function update_settings( string $audience, array $settings ): array|\WP_Error {
 		$current_settings = self::get_settings( $audience );
 		foreach ( $settings as $key => $value ) {
 			if ( ! isset( $current_settings[ $key ] ) ) {

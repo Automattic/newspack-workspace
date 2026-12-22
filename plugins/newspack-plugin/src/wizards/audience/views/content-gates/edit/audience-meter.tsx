@@ -156,7 +156,8 @@ export default function AudienceMeter( {
 						</Notice>
 					) }
 					{ showsNoFreeViews && (
-						<Notice status="warning" isDismissible={ false }>
+						// Spoken only when the publisher's own edit causes it, not on every visit.
+						<Notice status="warning" isDismissible={ false } spokenMessage={ isAllowanceDirty ? undefined : '' }>
 							{ copy.noFreeViews }
 						</Notice>
 					) }

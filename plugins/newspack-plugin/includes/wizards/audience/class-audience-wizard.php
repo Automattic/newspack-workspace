@@ -713,7 +713,7 @@ class Audience_Wizard extends Wizard {
 		if ( isset( $args['show_on_subscription_tab'] ) ) {
 			Memberships::set_show_on_subscription_tab_setting( (bool) $args['show_on_subscription_tab'] );
 		}
-		if ( isset( $args['countdown_banner'] ) ) {
+		if ( isset( $args['countdown_banner'] ) && is_array( $args['countdown_banner'] ) ) {
 			// This screen has one banner form, so what it saves applies to every reader.
 			foreach ( Site_Meter::AUDIENCES as $audience ) {
 				Metering_Countdown::update_settings( $audience, $args['countdown_banner'] );

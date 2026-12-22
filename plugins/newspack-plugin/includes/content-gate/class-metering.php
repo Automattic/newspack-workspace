@@ -699,7 +699,7 @@ class Metering {
 	 *
 	 * Periods end at midnight on the site's calendar: its time zone, and for a week the
 	 * day it starts on (Settings > General). The signed-out meter receives this timestamp
-	 * in its payload, so both meters reset at the same moment.
+	 * in its payload, so it resets at the same moment as the server's count for its period.
 	 *
 	 * @param string|null $period Metering period. Default is null, which will use the gate's metering period.
 	 * @param int|null    $now    Timestamp to compute from. Default is the current time.
