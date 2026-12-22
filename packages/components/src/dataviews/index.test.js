@@ -309,6 +309,18 @@ describe( 'DataViews', () => {
 			expect( statusHeader( container ) ).toHaveStyle( { width: '33.33%' } );
 		} );
 
+		it( 'holds the title to its own share and leaves the rest to the browser, beside the actions', () => {
+			const actions = [ { id: 'remove', label: 'Remove', callback: () => {} } ];
+			const { container } = render( <DataViews { ...fitted( { fitColumns: undefined, titleShare: 26, actions } ) } /> );
+			const { style } = wrapperOf( container );
+
+			expect( wrapperOf( container ) ).toHaveClass( 'newspack-dataviews--fixed' );
+			expect( style.getPropertyValue( '--newspack-dataviews-columns' ) ).toBe( '2' );
+			expect( style.getPropertyValue( '--newspack-dataviews-title-share' ) ).toBe( '0.26' );
+			expect( style.getPropertyValue( '--newspack-dataviews-actions-width' ) ).toBe( `${ 'Actions'.length * CHARACTER }px` );
+			expect( statusHeader( container ).style.width ).toBe( '' );
+		} );
+
 		it( 'changes nothing that is stored with the view', () => {
 			const onChangeView = jest.fn();
 			const stored = { ...view, fields: [ 'status', 'plan', 'old' ] };

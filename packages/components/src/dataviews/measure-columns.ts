@@ -160,17 +160,19 @@ export function growWidths( widths: ColumnWidths, measured?: MeasuredWidths ): C
  * paints and again whenever the table's content or the space around it changes.
  *
  * @param listRef    The element holding the list.
- * @param fitColumns The columns to size to their content, empty to measure nothing.
+ * @param fitColumns The columns to size to their content.
+ * @param isFixed    Whether the table takes a fixed layout with no fitted column,
+ *                   so its checkbox and row actions columns still need measuring.
  * @return The widths, 0 or absent for a column not measured yet.
  */
-export function useColumnWidths( listRef: React.RefObject< HTMLElement >, fitColumns: string[] ): ColumnWidths {
+export function useColumnWidths( listRef: React.RefObject< HTMLElement >, fitColumns: string[], isFixed = false ): ColumnWidths {
 	const [ widths, setWidths ] = useState( NO_WIDTHS );
 	const fitKey = JSON.stringify( fitColumns );
 
 	useLayoutEffect( () => {
 		const list = listRef.current;
 		const ids: string[] = JSON.parse( fitKey );
-		if ( ! list || ! ids.length ) {
+		if ( ! list || ( ! ids.length && ! isFixed ) ) {
 			return;
 		}
 		const measure = () => {
@@ -196,7 +198,7 @@ export function useColumnWidths( listRef: React.RefObject< HTMLElement >, fitCol
 			contentObserver.disconnect();
 			sizeObserver.disconnect();
 		};
-	}, [ listRef, fitKey ] );
+	}, [ listRef, fitKey, isFixed ] );
 
 	return widths;
 }

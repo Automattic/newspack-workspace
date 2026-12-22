@@ -61,6 +61,11 @@ type DataViewsProps< Item > = React.ComponentProps< typeof BaseDataViews< Item >
 	 * is as wide as its widest cell or its header label, whichever is wider.
 	 */
 	fitColumns?: string[];
+	/**
+	 * The title's share of the width as a percentage, for a list where 30% is too
+	 * much. The other columns split the rest evenly, and long text wraps.
+	 */
+	titleShare?: number;
 };
 
 function ToolbarLayout( {
@@ -112,6 +117,7 @@ function DataViews( {
 	onChangeView,
 	countLabel,
 	fitColumns,
+	titleShare: ownShare,
 	...props
 }: DataViewsProps< unknown > ) {
 	// A row without its title can't be told apart from the next, so the title is
@@ -135,8 +141,11 @@ function DataViews( {
 		[ titledView, fields ]
 	);
 	const listRef = useRef< HTMLDivElement >( null );
-	const measured = useColumnWidths( listRef, fitColumnsToMeasure( knownView, fitColumns ) );
-	const fixed = useMemo( () => fixedLayout( knownView, fitColumns, measured.fitted ), [ knownView, fitColumns, measured ] );
+	const measured = useColumnWidths( listRef, fitColumnsToMeasure( knownView, fitColumns ), Boolean( ownShare ) && knownView.type === 'table' );
+	// Until the actions column is measured it has no width, and a fixed layout would overflow for a moment. DataViews
+	// checks for overflow only then and on a resize, so its sticky actions column would keep the divider.
+	const readyShare = ! props.actions?.length || measured.controls > 0 ? ownShare : undefined;
+	const fixed = useMemo( () => fixedLayout( knownView, fitColumns, measured.fitted, readyShare ), [ knownView, fitColumns, measured, readyShare ] );
 	const evenView = useMemo(
 		() => ( fixed ? fixedColumns( titledView, fixed.fitted, measured.fitted ) : evenColumns( titledView, fitColumns ) ),
 		[ titledView, fitColumns, fixed, measured ]
@@ -193,7 +202,11 @@ function DataViews( {
 			ref={ listRef }
 			className={ classnames(
 				'newspack-dataviews',
-				{ 'newspack-dataviews--in-card': isInCard, 'newspack-dataviews--fixed': Boolean( fixed ) },
+				{
+					'newspack-dataviews--in-card': isInCard,
+					'newspack-dataviews--fixed': Boolean( fixed ),
+					'newspack-dataviews--own-share': Boolean( ownShare ),
+				},
 				className
 			) }
 			style={ columnWidths }
