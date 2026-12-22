@@ -592,6 +592,7 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		remove_all_filters( 'newspack_blocks_modal_checkout_quantity_field' );
 		remove_all_filters( 'newspack_blocks_modal_checkout_quantity' );
 		unset(
+			$_SERVER['HTTP_X_NEWSPACK_CART_SETUP'],
 			$_POST['billing_email'],
 			$_POST['post_data'],
 			$_POST['express_payment_type'],
@@ -2893,5 +2894,84 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			],
 			$this->checkout_filter_outcomes()
 		);
+	}
+
+	/**
+	 * Replace the cart with one that is empty or not.
+	 *
+	 * @param bool $is_empty Whether the cart is empty.
+	 */
+	private function mock_cart( $is_empty ) {
+		WC()->cart = new class( $is_empty ) {
+			/**
+			 * Whether the cart is empty.
+			 *
+			 * @var bool
+			 */
+			private $is_empty;
+			/**
+			 * Keep the state.
+			 *
+			 * @param bool $is_empty Whether the cart is empty.
+			 */
+			public function __construct( $is_empty ) {
+				$this->is_empty = $is_empty;
+			}
+			/**
+			 * Whether the cart is empty.
+			 *
+			 * @return bool
+			 */
+			public function is_empty() {
+				return $this->is_empty;
+			}
+		};
+	}
+
+	/**
+	 * Rendering the cart page prints and forgets WooCommerce's notices, so the request that
+	 * only prepares the cart must not render it when there are errors for the modal to show.
+	 */
+	public function test_cart_setup_request_keeps_the_errors_of_an_empty_cart() {
+		$this->assertSame( PHP_INT_MAX, has_action( 'template_redirect', [ \Newspack_Blocks\Modal_Checkout::class, 'keep_cart_errors_for_modal' ] ) );
+
+		$this->mock_cart( true );
+		$this->assertFalse( \Newspack_Blocks\Modal_Checkout::should_keep_cart_errors(), 'A reader opening the cart page sees it as usual.' );
+
+		$_SERVER['HTTP_X_NEWSPACK_CART_SETUP'] = '1';
+		$this->assertTrue( \Newspack_Blocks\Modal_Checkout::should_keep_cart_errors() );
+
+		$this->mock_cart( false );
+		$this->assertFalse( \Newspack_Blocks\Modal_Checkout::should_keep_cart_errors(), 'A cart that was built goes on to the checkout.' );
+	}
+
+	/**
+	 * The modal shows each of WooCommerce's errors once, as text, and no later page repeats them.
+	 */
+	public function test_modal_error_messages_are_woocommerce_errors() {
+		wc_add_notice( '&quot;Plan&quot; could not be added. Please enter at least <span class="amount">&#36;100.00</span>.', 'error' );
+		wc_add_notice( 'Order #12 has not been added to the cart.', 'error' );
+		wc_add_notice( 'Order #12 has not been added to the cart.', 'error' );
+		wc_add_notice( 'Your cart is empty.', 'notice' );
+
+		$this->assertSame(
+			[
+				'&quot;Plan&quot; could not be added. Please enter at least &#36;100.00.',
+				'Order #12 has not been added to the cart.',
+			],
+			\Newspack_Blocks\Modal_Checkout::take_error_messages( 'pay_order' )
+		);
+		$this->assertSame( [], wc_get_notices() );
+	}
+
+	/**
+	 * Without a WooCommerce error, only an order payment is a dead end: trying it again
+	 * can't succeed, while another checkout might.
+	 */
+	public function test_modal_error_message_without_a_woocommerce_error() {
+		foreach ( [ 'pay_order', 'subscription_renewal', 'donation_renewal' ] as $action_type ) {
+			$this->assertStringContainsString( 'contact us', \Newspack_Blocks\Modal_Checkout::take_error_messages( $action_type )[0] );
+		}
+		$this->assertStringContainsString( 'try again', \Newspack_Blocks\Modal_Checkout::take_error_messages( '' )[0] );
 	}
 }

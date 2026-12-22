@@ -1,6 +1,7 @@
 /* global newspackMyAccountV1 */
 
 import { getPaymentReturnUrl, onOverlaysClose, queuePageReload } from '../../reader-activation/utils';
+import { fetchCartSetup } from '../../utils';
 
 window.newspackRAS = window.newspackRAS || [];
 
@@ -81,7 +82,7 @@ export function registerModalCheckoutButton(
 	spinner.innerHTML = '<div class="newspack-ui__spinner"><span></span></div>';
 
 	const openCheckout = async ( url: string ) => {
-		const response = await fetch( url );
+		const response = await fetchCartSetup( url );
 		window.newspackOpenModalCheckout!( {
 			url: redirectToResponseUrl ? response.url : null,
 			title,

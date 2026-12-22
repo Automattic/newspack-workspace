@@ -132,6 +132,22 @@ final class Modal_Checkout {
 	];
 
 	/**
+	 * Request header, as PHP names it, that marks a request made only to build the cart
+	 * before the modal checkout opens. A header survives the redirects from the payment
+	 * page to the cart page, unlike a query arg. Sent by fetchCartSetup() in src/utils.
+	 *
+	 * @var string
+	 */
+	const CART_SETUP_HEADER = 'HTTP_X_NEWSPACK_CART_SETUP';
+
+	/**
+	 * Action types that open the modal checkout to pay an existing order.
+	 *
+	 * @var string[]
+	 */
+	const PAY_ORDER_ACTION_TYPES = [ 'pay_order', 'subscription_renewal', 'donation_renewal' ];
+
+	/**
 	 * Whether the modal checkout has been enqueued.
 	 *
 	 * @var boolean
@@ -266,6 +282,8 @@ final class Modal_Checkout {
 		add_action( 'wp_footer', [ __CLASS__, 'render_variation_selection' ], 100 );
 		add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_scripts' ] );
 		add_filter( 'show_admin_bar', [ __CLASS__, 'show_admin_bar' ] ); // phpcs:ignore WordPressVIPMinimum.UserExperience.AdminBarRemoval.RemovalDetected
+		// Last, so whatever redirects from the cart page has run.
+		add_action( 'template_redirect', [ __CLASS__, 'keep_cart_errors_for_modal' ], PHP_INT_MAX );
 		add_action( 'template_include', [ __CLASS__, 'get_checkout_template' ] );
 		add_filter( 'woocommerce_get_return_url', [ __CLASS__, 'woocommerce_get_return_url' ], 10, 2 );
 		add_filter( 'woocommerce_get_checkout_order_received_url', [ __CLASS__, 'woocommerce_get_return_url' ], 10, 2 );
@@ -1909,6 +1927,56 @@ final class Modal_Checkout {
 	}
 
 	/**
+	 * Whether this request was meant to build the cart for a modal checkout, and failed to.
+	 *
+	 * @return bool
+	 */
+	public static function should_keep_cart_errors(): bool {
+		return ! empty( $_SERVER[ self::CART_SETUP_HEADER ] ) && function_exists( 'WC' ) && \WC()->cart && \WC()->cart->is_empty();
+	}
+
+	/**
+	 * Skip rendering the cart page for a request that only builds the cart. WooCommerce
+	 * forgets its notices once a page prints them, and nobody sees this page: the reader
+	 * sees the modal checkout, which loads next and has to say what went wrong.
+	 */
+	public static function keep_cart_errors_for_modal(): void {
+		if ( function_exists( 'is_cart' ) && \is_cart() && self::should_keep_cart_errors() ) {
+			nocache_headers();
+			exit;
+		}
+	}
+
+	/**
+	 * What to tell the reader when the modal checkout has no checkout to show:
+	 * WooCommerce's errors, or a general message if it gave none.
+	 *
+	 * Clears every WooCommerce notice, not only the errors: the rest are about the checkout
+	 * that failed ("Complete checkout to renew your subscription"), so no later page should
+	 * show them.
+	 *
+	 * @param string $action_type What the modal checkout was opened for.
+	 *
+	 * @return string[] Messages, without markup.
+	 */
+	public static function take_error_messages( string $action_type = '' ): array {
+		$messages = [];
+		foreach ( \wc_get_notices( 'error' ) as $error ) {
+			$messages[] = wp_strip_all_tags( $error['notice'] ?? '' );
+		}
+		\wc_clear_notices();
+		// Each failed attempt queues the same errors again.
+		$messages = array_values( array_unique( array_filter( $messages ) ) );
+		if ( ! empty( $messages ) ) {
+			return $messages;
+		}
+		if ( in_array( $action_type, self::PAY_ORDER_ACTION_TYPES, true ) ) {
+			return [ __( "We're sorry, this order can't be paid online. Please contact us for help.", 'newspack-plugin' ) ];
+		}
+		return [ __( "We're sorry, there was an unexpected error. Please try again in a few minutes.", 'newspack-plugin' ) ];
+	}
+
+	/**
 	 * Use stripped down template for modal checkout.
 	 *
 	 * @param string $template The template to render.
@@ -1928,7 +1996,6 @@ final class Modal_Checkout {
 			return $template;
 		}
 		$class_prefix = self::get_class_prefix();
-		$wc_errors    = wc_get_notices( 'error' );
 		ob_start();
 		?>
 		<!doctype html>
@@ -1953,18 +2020,12 @@ final class Modal_Checkout {
 					}
 					?>
 					<div>
-						<p>
-							<?php
-							$message = __( "We're sorry, there was an unexpected error. Please try again in a few minutes.", 'newspack-plugin' );
-							if ( ! empty( $wc_errors ) ) {
-								$error = $wc_errors[0];
-								if ( is_array( $error ) && isset( $error['notice'] ) ) {
-									$message = $error['notice'];
-								}
-							}
-							echo esc_html( $message );
-							?>
-						</p>
+						<?php
+						$action_type = isset( $_REQUEST['action_type'] ) ? sanitize_key( $_REQUEST['action_type'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+						foreach ( self::take_error_messages( $action_type ) as $message ) {
+							printf( '<p>%s</p>', esc_html( $message ) );
+						}
+						?>
 					</div>
 				</div>
 				<button class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide" id="checkout_error_back" type="submit"><?php esc_html_e( 'Go back', 'newspack-plugin' ); ?></button>
@@ -3051,6 +3112,7 @@ final class Modal_Checkout {
 			$newspack_popup_id = filter_input( INPUT_GET, 'newspack_popup_id', FILTER_SANITIZE_NUMBER_INT );
 			$prompt_title = filter_input( INPUT_GET, 'prompt_title', FILTER_SANITIZE_SPECIAL_CHARS );
 			$gate_post_id      = filter_input( INPUT_GET, 'gate_post_id', FILTER_SANITIZE_NUMBER_INT );
+			$action_type       = filter_input( INPUT_GET, 'action_type', FILTER_SANITIZE_SPECIAL_CHARS );
 			if ( $newspack_popup_id ) {
 				$params['newspack_popup_id'] = $newspack_popup_id;
 			}
@@ -3059,6 +3121,10 @@ final class Modal_Checkout {
 			}
 			if ( $gate_post_id ) {
 				$params['gate_post_id'] = $gate_post_id;
+			}
+			// The error for an order that can't be paid depends on it.
+			if ( in_array( $action_type, self::PAY_ORDER_ACTION_TYPES, true ) ) {
+				$params['action_type'] = $action_type;
 			}
 			foreach ( self::CONTEXTUAL_PROMPT_KEYS as $key ) {
 				$value = filter_input( INPUT_GET, $key, FILTER_SANITIZE_SPECIAL_CHARS );
