@@ -254,6 +254,23 @@ footer {
 	}
 }
 
+.is-dot-separated {
+	clip-path: inset(-5px);
+
+	> * {
+		position: relative;
+	}
+
+	> :not(:first-child)::before {
+		content: "·";
+		content: "·" / "";
+		inset-inline-end: 100%;
+		position: absolute;
+		text-align: center;
+		width: var(--wp--preset--spacing--30);
+	}
+}
+
 // Fallback for .newspack-ui__notice--error when newspack-ui styles are not loaded.
 .newspack-ui__notice--error {
 	color: var(--newspack-ui-color-error-text, var(--wp--custom--color--error-text));
