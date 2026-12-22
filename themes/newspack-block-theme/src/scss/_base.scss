@@ -261,7 +261,7 @@ footer {
 		position: relative;
 	}
 
-	> :not(:first-child)::before {
+	> :not(:first-child, .block-list-appender)::before {
 		content: "·";
 		content: "·" / "";
 		inset-inline-end: 100%;
