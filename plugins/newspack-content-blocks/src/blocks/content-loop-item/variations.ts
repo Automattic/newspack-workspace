@@ -59,10 +59,16 @@ export const BYLINE_STACK_GAP = '0.25rem';
  * @param options.fontSize       Font size preset of the byline.
  * @param options.justifyContent Horizontal alignment, when the text is aligned.
  * @param options.avatar         Whether the avatar shows beside the byline.
+ * @param options.avatarSize     Avatar size in pixels. Defaults to the Avatar block's own size.
  */
 export const bylineGroup = (
 	byline: ItemTemplate,
-	{ fontSize = 'small', justifyContent, avatar = true }: { fontSize?: string; justifyContent?: string; avatar?: boolean } = {}
+	{
+		fontSize = 'small',
+		justifyContent,
+		avatar = true,
+		avatarSize,
+	}: { fontSize?: string; justifyContent?: string; avatar?: boolean; avatarSize?: number } = {}
 ): ItemTemplateEntry => {
 	const stacked: Record< string, unknown > = {
 		layout: { type: 'flex', orientation: 'vertical', ...( justifyContent ? { justifyContent } : {} ) },
@@ -78,7 +84,7 @@ export const bylineGroup = (
 			style: { spacing: { blockGap: 'var:preset|spacing|20' } },
 			fontSize,
 		},
-		[ [ 'newspack/avatar' ], [ 'core/group', stacked, byline ] ],
+		[ avatarSize ? [ 'newspack/avatar', { size: avatarSize } ] : [ 'newspack/avatar' ], [ 'core/group', stacked, byline ] ],
 	];
 };
 

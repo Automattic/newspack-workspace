@@ -90,6 +90,11 @@ const GRID_GAPS: Record< number, string > = {
 	3: 'var:preset|spacing|50',
 };
 
+/**
+ * Size of the avatar v1 shows beside a byline without a date.
+ */
+const UNDATED_AVATAR_SIZE = 24;
+
 const BORDERS_GAP = 'var:preset|spacing|30';
 
 const INHERIT_LINK_COLOR = { elements: { link: { color: { text: 'inherit' } } } };
@@ -167,13 +172,21 @@ const getTextBlocks = ( attributes: V1Attributes, overImage: boolean ): ItemTemp
 
 	const showAuthor = attributes.showAuthor ?? true;
 	const byline: ItemTemplate = showAuthor ? [ [ 'newspack/byline', inherits ? { style: INHERIT_TEXT_COLOR } : {} ] ] : [];
-	if ( attributes.showDate ?? true ) {
+	const showDate = attributes.showDate ?? true;
+	if ( showDate ) {
 		byline.push( postDate( inherits ? { style: INHERIT_TEXT_COLOR } : {} ) );
 	}
 	const justifyContent = textAlign ? JUSTIFY[ textAlign ] : undefined;
 	const metaSize = typeScale <= 3 ? 'x-small' : 'small';
 	if ( byline.length ) {
-		blocks.push( bylineGroup( byline, { fontSize: metaSize, justifyContent, avatar: showAuthor && ( attributes.showAvatar ?? true ) } ) );
+		blocks.push(
+			bylineGroup( byline, {
+				fontSize: metaSize,
+				justifyContent,
+				avatar: showAuthor && ( attributes.showAvatar ?? true ),
+				avatarSize: showDate ? undefined : UNDATED_AVATAR_SIZE,
+			} )
+		);
 	}
 	return blocks;
 };
@@ -231,7 +244,10 @@ export const getItemTemplateFromV1 = ( attributes: V1Attributes ): ItemTemplate 
 		return [
 			[
 				'core/columns',
-				{ isStackedOnMobile: Boolean( attributes.mobileStack ), style: { spacing: { blockGap: { left: MEDIA_COLUMN_GAP } } } },
+				{
+					isStackedOnMobile: Boolean( attributes.mobileStack ),
+					style: { spacing: { blockGap: { left: MEDIA_COLUMN_GAP }, margin: { bottom: '0' } } },
+				},
 				position === 'left' ? [ imageColumn, textColumn ] : [ textColumn, imageColumn ],
 			],
 		];

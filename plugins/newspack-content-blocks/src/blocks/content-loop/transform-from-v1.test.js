@@ -168,6 +168,19 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 		expect( find( convert( { mediaPosition: 'left' } ), 'core/post-featured-image' )[ 0 ][ 1 ] ).not.toHaveProperty( 'style' );
 	} );
 
+	it( 'adds no space of its own under the columns, so the gap between posts stays as set', () => {
+		[ 'left', 'right' ].forEach( mediaPosition => {
+			const [ [ , attributes ] ] = find( convert( { mediaPosition } ), 'core/columns' );
+
+			expect( attributes.style.spacing.margin ).toEqual( { bottom: '0' } );
+		} );
+	} );
+
+	it( 'shows the small avatar v1 shows beside a byline without a date', () => {
+		expect( find( convert( { showDate: false } ), 'newspack/avatar' )[ 0 ][ 1 ] ).toEqual( { size: 24 } );
+		expect( find( convert(), 'newspack/avatar' )[ 0 ][ 1 ]?.size ).toBeUndefined();
+	} );
+
 	it( 'drops the avatar when showAvatar is off', () => {
 		const result = convert( { showAvatar: false } );
 
