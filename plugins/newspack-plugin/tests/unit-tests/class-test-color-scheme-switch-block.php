@@ -91,9 +91,12 @@ class Newspack_Test_Color_Scheme_Switch_Block extends WP_UnitTestCase {
 		$output = do_blocks( '<!-- wp:newspack/color-scheme-switch {"className":"is-style-toggle"} /-->' );
 
 		$this->assertStringContainsString( 'newspack-color-scheme-switch__toggle--capsule', $output );
-		$this->assertStringContainsString( 'role="switch" aria-checked="false"', $output );
+		$this->assertStringContainsString( '<input type="checkbox" role="switch" class="newspack-color-scheme-switch__input" autocomplete="off">', $output );
+		$this->assertSame( 1, substr_count( $output, '<label' ) );
 		$this->assertStringContainsString( '>Dark mode</span>', $output );
 		$this->assertStringNotContainsString( 'aria-label', $output );
+		$this->assertStringNotContainsString( 'aria-checked', $output );
+		$this->assertStringNotContainsString( '<button', $output );
 	}
 
 	/**
@@ -104,7 +107,8 @@ class Newspack_Test_Color_Scheme_Switch_Block extends WP_UnitTestCase {
 		$output = do_blocks( '<!-- wp:newspack/color-scheme-switch {"className":"is-style-day-night"} /-->' );
 
 		$this->assertStringContainsString( 'newspack-color-scheme-switch__toggle--day-night', $output );
-		$this->assertStringContainsString( 'role="switch" aria-checked="false" aria-label="Dark mode"', $output );
+		$this->assertStringContainsString( '<input type="checkbox" role="switch" class="newspack-color-scheme-switch__input" autocomplete="off" aria-label="Dark mode">', $output );
+		$this->assertStringNotContainsString( '<button', $output );
 		$this->assertStringNotContainsString( '>Dark mode<', $output );
 		$this->assertStringContainsString( '--newspack-color-scheme-switch-sun: url(&quot;data:image/svg+xml,', $output );
 		$this->assertSame( 1, substr_count( $output, '<svg' ) );

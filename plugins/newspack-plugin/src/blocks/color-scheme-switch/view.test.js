@@ -8,23 +8,26 @@ const simple = `
 
 const toggle = `
 	<div class="newspack-color-scheme-switch is-style-toggle">
-		<button type="button" class="newspack-color-scheme-switch__toggle newspack-color-scheme-switch__toggle--capsule" role="switch" aria-checked="false">
+		<label class="newspack-color-scheme-switch__toggle newspack-color-scheme-switch__toggle--capsule">
 			<span class="newspack-color-scheme-switch__label">Dark mode</span>
-			<span class="newspack-color-scheme-switch__track"><span class="newspack-color-scheme-switch__knob"></span></span>
-		</button>
+			<input type="checkbox" role="switch" class="newspack-color-scheme-switch__input" autocomplete="off">
+			<span class="newspack-color-scheme-switch__track" aria-hidden="true"><span class="newspack-color-scheme-switch__knob"></span></span>
+		</label>
 	</div>`;
 
 const dayNight = `
 	<div class="newspack-color-scheme-switch is-style-day-night">
-		<button type="button" class="newspack-color-scheme-switch__toggle newspack-color-scheme-switch__toggle--day-night" role="switch" aria-checked="false" aria-label="Dark mode">
-			<span class="newspack-color-scheme-switch__track"><span class="newspack-color-scheme-switch__knob"></span></span>
-		</button>
+		<label class="newspack-color-scheme-switch__toggle newspack-color-scheme-switch__toggle--day-night">
+			<input type="checkbox" role="switch" class="newspack-color-scheme-switch__input" autocomplete="off" aria-label="Dark mode">
+			<span class="newspack-color-scheme-switch__track" aria-hidden="true"><span class="newspack-color-scheme-switch__knob"></span></span>
+		</label>
 	</div>`;
 
-const switchStates = () => [ ...document.querySelectorAll( '[role="switch"]' ) ].map( button => button.getAttribute( 'aria-checked' ) );
+const switchStates = () => [ ...document.querySelectorAll( '[role="switch"]' ) ].map( input => input.checked );
 const simpleButton = () => document.querySelector( '.newspack-color-scheme-switch__button' );
-const toggleButton = () => document.querySelector( '.newspack-color-scheme-switch__toggle--capsule' );
-const dayNightButton = () => document.querySelector( '.newspack-color-scheme-switch__toggle--day-night' );
+const toggleInput = () => document.querySelector( '.newspack-color-scheme-switch__toggle--capsule input' );
+const toggleLabel = () => document.querySelector( '.newspack-color-scheme-switch__label' );
+const dayNightInput = () => document.querySelector( '.newspack-color-scheme-switch__toggle--day-night input' );
 
 describe( 'Light and Dark Switch view script', () => {
 	let scheme;
@@ -49,22 +52,22 @@ describe( 'Light and Dark Switch view script', () => {
 		load();
 		expect( simpleButton() ).toHaveAttribute( 'aria-label', 'Switch to light mode' );
 		expect( simpleButton() ).toHaveAttribute( 'title', 'Switch to light mode' );
-		expect( switchStates() ).toEqual( [ 'true', 'true' ] );
+		expect( switchStates() ).toEqual( [ true, true ] );
 	} );
 
 	it( 'labels the Simple button with the scheme it switches to', () => {
 		load();
 		expect( simpleButton() ).toHaveAttribute( 'aria-label', 'Switch to dark mode' );
-		expect( switchStates() ).toEqual( [ 'false', 'false' ] );
+		expect( switchStates() ).toEqual( [ false, false ] );
 	} );
 
 	it( 'switches from Day and night, and the other switches follow', () => {
 		load();
-		dayNightButton().click();
+		dayNightInput().click();
 		expect( window.newspackDarkMode.set ).toHaveBeenCalledTimes( 1 );
 		expect( window.newspackDarkMode.set ).toHaveBeenCalledWith( 'dark' );
 		expect( simpleButton() ).toHaveAttribute( 'title', 'Switch to light mode' );
-		expect( switchStates() ).toEqual( [ 'true', 'true' ] );
+		expect( switchStates() ).toEqual( [ true, true ] );
 	} );
 
 	it( 'switches to the other scheme from the Simple button', () => {
@@ -76,18 +79,34 @@ describe( 'Light and Dark Switch view script', () => {
 		expect( simpleButton() ).toHaveAttribute( 'aria-label', 'Switch to dark mode' );
 	} );
 
-	it( 'switches to the other scheme from the toggle', () => {
+	it( 'switches from the toggle and back, once per click', () => {
 		load();
-		toggleButton().click();
+		toggleInput().click();
 		expect( window.newspackDarkMode.set ).toHaveBeenCalledTimes( 1 );
 		expect( window.newspackDarkMode.set ).toHaveBeenCalledWith( 'dark' );
-		expect( dayNightButton() ).toHaveAttribute( 'aria-checked', 'true' );
+		expect( dayNightInput().checked ).toBe( true );
+		toggleInput().click();
+		expect( window.newspackDarkMode.set ).toHaveBeenLastCalledWith( 'light' );
+		expect( switchStates() ).toEqual( [ false, false ] );
+	} );
+
+	it( 'switches from a click on the visible label', () => {
+		load();
+		toggleLabel().click();
+		expect( window.newspackDarkMode.set ).toHaveBeenCalledTimes( 1 );
+		expect( window.newspackDarkMode.set ).toHaveBeenCalledWith( 'dark' );
+	} );
+
+	it( 'leaves the state to the input, without aria-checked', () => {
+		scheme = 'dark';
+		load();
+		expect( toggleInput() ).not.toHaveAttribute( 'aria-checked' );
 	} );
 
 	it( 'follows a change made elsewhere without choosing anything', () => {
 		load();
 		change( 'dark' );
-		expect( switchStates() ).toEqual( [ 'true', 'true' ] );
+		expect( switchStates() ).toEqual( [ true, true ] );
 		expect( window.newspackDarkMode.set ).not.toHaveBeenCalled();
 	} );
 

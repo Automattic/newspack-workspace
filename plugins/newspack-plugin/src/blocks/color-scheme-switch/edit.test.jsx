@@ -37,6 +37,7 @@ describe( 'Light and Dark Switch edit', () => {
 		const { container } = render( <Edit attributes={ { className: 'is-style-toggle' } } /> );
 		expect( screen.getByText( 'Dark mode' ) ).toBeInTheDocument();
 		expect( container.querySelector( '.newspack-color-scheme-switch__toggle--capsule .newspack-color-scheme-switch__knob' ) ).toBeInTheDocument();
+		expect( container.querySelector( 'input, label' ) ).not.toBeInTheDocument();
 	} );
 
 	it( 'shows the sun and moon switch, labeled only for screen readers, in the Day and night style', () => {
