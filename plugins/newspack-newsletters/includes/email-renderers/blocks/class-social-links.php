@@ -2,21 +2,17 @@
 /**
  * Newspack override of the WC email-editor core/social-links renderer.
  *
- * The package renders icons as `display: inline-table` pills concatenated with
- * no spacing — unlike the editor canvas, which spaces them with the block's gap.
- * The block's `spacing` attribute only affects the wrapper, never between icons,
- * so spacing must be injected into the rendered markup.
+ * The package renders icons as `display: inline-table` pills with a fixed 16px start
+ * margin on each one after the first. The block's `spacing` attribute only affects
+ * the wrapper, never the space between icons.
  *
  * This override defers to the package for the markup, then adjusts each icon pill:
- * a horizontal margin so the icons are spaced like the canvas, padding in px (the
+ * a horizontal margin on both sides, padding in px (the
  * package's `0.25em` resolves against a small font size), Newspack's style variants
  * (filled/circle, black/white), and black icons for a dark custom icon color.
  *
- * It also rewrites each icon's `width`/`height` to a bare integer. The package puts
- * a CSS length in those HTML presentational attributes (`width="24px"`), which is
- * invalid; browsers read the leading number, but Outlook discards the value and
- * falls back to the icon's intrinsic 96px. Found in the NPPD-1975 client review,
- * where Outlook Windows (classic) drew the icons at roughly four times their size.
+ * The package writes each icon's `width`/`height` as `24px`, which Outlook discards.
+ * Renderer_Controller::integer_dimension_attributes() fixes that for the whole email.
  *
  * @package Newspack
  */
@@ -35,32 +31,74 @@ defined( 'ABSPATH' ) || exit;
 class Social_Links extends Package_Social_Links {
 
 	/**
-	 * Horizontal margin applied to each side of an icon pill. 6px per side
-	 * yields a 12px gap between adjacent icons, matching the canvas block gap.
+	 * Horizontal margin, in pixels, applied to each side of an icon pill, so adjacent icons
+	 * sit 12px apart: this margin on each of the two facing sides.
+	 *
+	 * It goes on both sides so the first and last pill carry it on their outer side as well,
+	 * which sets the row this far in from the content edge. When the icons wrap on a phone,
+	 * that keeps every row starting at the same edge. Outlook has no inset there, since its
+	 * padded cell sits only between icons.
+	 *
+	 * Held as a number because the Outlook gap below is twice it.
 	 */
-	const ICON_SIDE_MARGIN = '6px';
+	private const ICON_SIDE_MARGIN_PX = 6;
 
 	/**
-	 * Pattern matching each icon pill's style marker. The package ends each pill
-	 * style with `display:inline-table;float:none;` — a margin is appended to
-	 * this marker to space the icons. Whitespace-tolerant in case of formatting changes.
+	 * Pattern matching the Outlook-only table cell the package puts the gap on, written as
+	 * `<!--[if mso | IE]><td style="padding-left:16px;"><![endif]-->` before every icon
+	 * after the first (`padding-right` in a right-to-left newsletter). Outlook's Word engine
+	 * applies no margin to the pill, so this padding is the whole gap there, and the package
+	 * sets it to 16px where the pill margins add up to 12px (NPPD-2805).
+	 *
+	 * Matches the padding wherever it sits in the cell's attributes and declarations, so an
+	 * alignment attribute, or a neighboring declaration such as `vertical-align`, still
+	 * matches. A cell carrying two paddings would have its first rewritten and its second
+	 * left, which no package version emits today.
+	 * The method runs on this block's own HTML, which is what keeps the match off the email's
+	 * gutters and off the identical 16px gap cell the columns in `Posts_Inserter` use.
+	 *
+	 * Couples to package-internal markup; `test_social_links_outlook_gap_matches_the_margins`
+	 * pins it and fails loudly if the markup changes.
+	 */
+	private const OUTLOOK_GAP_PATTERN = '/(<!--\[if mso \| IE\]><td\b[^>]*?)padding-(left|right):\s*\d+px;([^>]*><!\[endif\]-->)/';
+
+	/**
+	 * Pattern identifying an icon pill by the style marker the package gives it,
+	 * `display:inline-table;float:none;`. Whitespace-tolerant in case of formatting changes.
+	 *
+	 * Kept separate from the rewrite pattern below: this one is a presence test inside the
+	 * tag walk in `style_icons()`, where only the marker matters, and tightening it for the
+	 * rewrite would take the pill's brand background and icon variant down with it.
 	 *
 	 * Couples to package-internal markup; `test_social_links_icons_are_spaced`
 	 * pins it and fails loudly if the marker changes.
 	 */
-	const PILL_STYLE_PATTERN = '/display:\s*inline-table;\s*float:\s*none;/';
+	private const PILL_STYLE_PATTERN = '/display:\s*inline-table;\s*float:\s*none;/';
+
+	/**
+	 * Pattern matching an icon pill's style marker together with the package's own gap
+	 * margin where it follows. The package writes `margin-left:16px` on every icon after the
+	 * first (`margin-right` in a right-to-left newsletter), so a pill carries two
+	 * declarations of one property: ours, written at the marker, and the package's after it.
+	 * One survives into the shipped email, and it holds the package's value. Taking the
+	 * package's margin into the match leaves ours as the only one on the pill.
+	 *
+	 * Couples to package-internal markup; `test_social_links_icons_are_spaced`
+	 * pins it and fails loudly if the markup changes.
+	 */
+	private const PILL_MARGIN_PATTERN = '/(display:\s*inline-table;\s*float:\s*none;)(?:\s*margin-(?:left|right):\s*\d+px;)?/';
 
 	/**
 	 * Pattern matching a package icon URL, capturing the service and the variant.
 	 */
-	const ICON_URL_PATTERN = '#/icons/([a-z0-9-]+)/\1-(white|brand)\.png#';
+	private const ICON_URL_PATTERN = '#/icons/([a-z0-9-]+)/\1-(white|brand)\.png#';
 
 	/**
 	 * Newspack's social-links style variants (registered in the editor), mapped to the
 	 * pill background and the icon color they use there. `transparent` removes the
 	 * background; `brand` (default style) uses the service's brand color.
 	 */
-	const STYLE_VARIANTS = [
+	private const STYLE_VARIANTS = [
 		'is-style-filled-black'        => [ 'transparent', 'black' ],
 		'is-style-filled-white'        => [ 'transparent', 'white' ],
 		'is-style-circle-black'        => [ '#000000', 'white' ],
@@ -80,8 +118,8 @@ class Social_Links extends Package_Social_Links {
 		$parsed_block = self::apply_justification( $parsed_block );
 		$html         = parent::render_content( $block_content, $parsed_block, $rendering_context );
 		$html         = self::style_icons( $html, $parsed_block );
-		$html         = self::integer_icon_dimensions( $html );
-		return $this->space_icons( $html );
+		$html         = self::space_icons( $html );
+		return self::space_icons_for_outlook( $html );
 	}
 
 	/**
@@ -298,34 +336,7 @@ class Social_Links extends Package_Social_Links {
 	}
 
 	/**
-	 * Rewrite each icon's `width`/`height` attribute to a bare integer.
-	 *
-	 * HTML presentational attributes take a number of pixels, so the package's
-	 * `width="24px"` is invalid. Outlook's Word engine drops it and draws the icon
-	 * at its intrinsic size, which for the package's own PNGs is 96px. Runs on every
-	 * style, including the logos-only rows `style_icons()` leaves to the package.
-	 *
-	 * Only a px length is rewritten; a bare number or any other form is left alone.
-	 *
-	 * @param string $html Rendered social-links HTML.
-	 * @return string
-	 */
-	private static function integer_icon_dimensions( string $html ): string {
-		$processor = new \WP_HTML_Tag_Processor( $html );
-		while ( $processor->next_tag( 'IMG' ) ) {
-			foreach ( [ 'width', 'height' ] as $attribute ) {
-				$value = $processor->get_attribute( $attribute );
-				if ( ! is_string( $value ) || ! preg_match( '/^\s*(\d+(?:\.\d+)?)\s*px\s*$/i', $value, $matches ) ) {
-					continue;
-				}
-				$processor->set_attribute( $attribute, (string) (int) round( (float) $matches[1] ) );
-			}
-		}
-		return $processor->get_updated_html();
-	}
-
-	/**
-	 * Add a horizontal margin to each icon pill so icons are spaced like the editor.
+	 * Put the side margin on both sides of each icon pill, and drop the package's own.
 	 *
 	 * Returns HTML unchanged if the package marker is absent (no breakage).
 	 * Coalesces to input on PCRE error — a null return would violate the `: string`
@@ -335,10 +346,39 @@ class Social_Links extends Package_Social_Links {
 	 * @param string $html Rendered social-links HTML.
 	 * @return string
 	 */
-	private function space_icons( string $html ): string {
+	private static function space_icons( string $html ): string {
+		$margin = self::ICON_SIDE_MARGIN_PX . 'px';
+
 		return preg_replace(
-			self::PILL_STYLE_PATTERN,
-			sprintf( '$0 margin-left: %1$s; margin-right: %1$s;', self::ICON_SIDE_MARGIN ),
+			self::PILL_MARGIN_PATTERN,
+			sprintf( '$1 margin-left: %1$s; margin-right: %1$s;', $margin ),
+			$html
+		) ?? $html;
+	}
+
+	/**
+	 * Match the Outlook gap to the gap every other client gets.
+	 *
+	 * The pill margins give 12px between adjacent icons, and Outlook reads none of them, so
+	 * the package's own 16px cell padding is the gap a Windows Outlook reader sees. Doubled
+	 * from ICON_SIDE_MARGIN_PX so the two cannot drift apart. The side the package chose is
+	 * kept, since a right-to-left newsletter carries the gap on the right.
+	 *
+	 * Returns HTML unchanged if the package markup is absent, and coalesces to input on a
+	 * PCRE error, for the reasons given on `space_icons()`.
+	 *
+	 * Public so a test can feed it the markup variants it is meant to tolerate directly,
+	 * which a rendered newsletter cannot produce one of.
+	 *
+	 * @param string $html Rendered social-links HTML.
+	 * @return string
+	 */
+	public static function space_icons_for_outlook( string $html ): string {
+		$gap = ( 2 * self::ICON_SIDE_MARGIN_PX ) . 'px';
+
+		return preg_replace(
+			self::OUTLOOK_GAP_PATTERN,
+			sprintf( '$1padding-$2: %1$s;$3', $gap ),
 			$html
 		) ?? $html;
 	}

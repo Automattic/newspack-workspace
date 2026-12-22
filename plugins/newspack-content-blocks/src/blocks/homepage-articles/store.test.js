@@ -32,14 +32,19 @@ const fakeEndpoints = ( { url, data } ) => {
 		return Promise.resolve( findPosts( Number( postsToShow ), exclude.map( Number ) ).map( id => ( { id } ) ) );
 	}
 	let exclude = [ ...data.exclude ];
+	let contextualExclude = [ ...( data.contextual_exclude ?? data.exclude ) ];
 	return Promise.resolve(
 		data.queries.map( ( { clientId, postsQuery, deduplicate } ) => {
 			if ( postsQuery.fail ) {
 				return { clientId, error: 'Invalid parameter(s): postsToShow' };
 			}
-			const ids = findPosts( postsQuery.postsToShow, deduplicate ? exclude : [] );
+			const queryExclude = postsQuery.contextualMode ? contextualExclude : exclude;
+			const ids = findPosts( postsQuery.postsToShow, deduplicate ? queryExclude : [] );
 			if ( deduplicate ) {
 				exclude = [ ...exclude, ...ids ];
+				if ( postsQuery.contextualMode ) {
+					contextualExclude = [ ...contextualExclude, ...ids ];
+				}
 			}
 			return { clientId, posts: ids.map( id => ( { id } ) ) };
 		} )
@@ -175,6 +180,24 @@ describe( 'fetchPostsForBlocks', () => {
 		expect( apiFetch ).toHaveBeenCalledTimes( 2 );
 	} );
 
+	// On the front end a contextual block skips earlier contextual blocks by offset, and
+	// leaves out only the starting list, not the posts of other blocks above it.
+	it( 'previews contextual blocks against the starting list and each other only', async () => {
+		const contextual = { contextualMode: true };
+		const { postsByBlock } = await run( [ block( 'a', 2 ), block( 'b', 2, contextual ), block( 'c', 1 ), block( 'd', 2, contextual ) ], [ 20 ] );
+
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toMatchObject( { exclude: [ 20 ], contextual_exclude: [ 20 ] } );
+		expect( postsByBlock ).toEqual( { a: [ 1, 2 ], b: [ 1, 2 ], c: [ 3 ], d: [ 3, 4 ] } );
+	} );
+
+	it( 'sends a contextual block on its own only the contextual exclusions', async () => {
+		await run( [ block( 'a', 2 ), block( 'b', 2, { contextualMode: true } ) ], [ 20 ] );
+		const { postsByBlock } = await run( [ block( 'a', 2 ), block( 'b', 3, { contextualMode: true } ) ], [ 20 ] );
+
+		expect( getQueryArgs( apiFetch.mock.calls[ 1 ][ 0 ].url ).exclude ).toEqual( [ '20' ] );
+		expect( postsByBlock.b ).toEqual( [ 1, 2, 3 ] );
+	} );
+
 	it( 'splits a page larger than the batch limit and carries deduplication across batches', async () => {
 		window.newspack_content_blocks_data.posts_batch_max_queries = '2';
 
@@ -185,5 +208,33 @@ describe( 'fetchPostsForBlocks', () => {
 		// The last block is left over on its own, so it uses the single-block request.
 		expect( getQueryArgs( apiFetch.mock.calls[ 2 ][ 0 ].url ).exclude ).toEqual( [ '1', '2', '3', '4' ] );
 		expect( postsByBlock ).toEqual( { a: [ 1 ], b: [ 2 ], c: [ 3 ], d: [ 4 ], e: [ 5 ] } );
+	} );
+	// Deduplicating contextual blocks read one sequence of posts, so on the front end a
+	// sticky-first block anywhere in the stack puts sticky posts first for all of them.
+	it( 're-fetches a cached contextual lead when a block below it puts sticky posts first', async () => {
+		const contextual = { contextualMode: true };
+		await run( [ block( 'a', 2, contextual ), block( 'b', 2, contextual ) ] );
+		await run( [ block( 'a', 2, contextual ), block( 'b', 2, { ...contextual, stickyFirst: true } ) ] );
+
+		expect( apiFetch ).toHaveBeenCalledTimes( 2 );
+		const { data } = apiFetch.mock.calls[ 1 ][ 0 ];
+		expect( data.queries.map( query => [ query.clientId, query.postsQuery.stickyFirst ] ) ).toEqual( [
+			[ 'a', true ],
+			[ 'b', true ],
+		] );
+	} );
+
+	it( 'sends the stack order to a contextual block loaded on its own', async () => {
+		window.newspack_content_blocks_data.posts_batch_max_queries = '1';
+		const contextual = { contextualMode: true };
+
+		await run( [
+			block( 'a', 2, contextual ),
+			block( 'b', 2, { ...contextual, stickyFirst: true } ),
+			{ ...block( 'c', 2, contextual ), deduplicate: false },
+		] );
+
+		const stickyFirstOf = call => getQueryArgs( call[ 0 ].url ).stickyFirst;
+		expect( apiFetch.mock.calls.map( stickyFirstOf ) ).toEqual( [ 'true', 'true', undefined ] );
 	} );
 } );

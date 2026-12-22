@@ -1,0 +1,76 @@
+.wp-block-newspack-site-logo {
+	box-sizing: border-box;
+
+	&:has(> img, > a > img) {
+		line-height: 0;
+	}
+
+	> a {
+		display: inline-block;
+		line-height: 0;
+	}
+
+	img {
+		height: auto;
+		max-width: 100%;
+	}
+
+	&.aligncenter,
+	&[data-align="center"] {
+		margin-left: auto;
+		margin-right: auto;
+		text-align: center;
+	}
+}
+
+:where(.wp-block-newspack-site-logo > .wp-block-site-title) {
+	margin: 0;
+}
+
+@mixin show-dark( $light, $dark ) {
+	#{$light} {
+		display: none !important;
+	}
+
+	#{$dark} {
+		display: inline !important;
+	}
+
+	.newspack-keep-light #{$light} {
+		display: inline !important;
+	}
+
+	.newspack-keep-light #{$dark} {
+		display: none !important;
+	}
+}
+
+.newspack-logo-dark,
+.newspack-logo-dark-preview {
+	display: none !important;
+}
+
+@media screen and ( prefers-color-scheme: dark ) {
+	:root:not([data-newspack-scheme="light"]) {
+		@include show-dark( ".newspack-logo-light", ".newspack-logo-dark" );
+	}
+}
+
+@media screen {
+	:root[data-newspack-scheme="dark"] {
+		@include show-dark( ".newspack-logo-light", ".newspack-logo-dark" );
+	}
+}
+
+[data-newspack-scheme="dark"] {
+	@include show-dark( ".newspack-logo-light-preview", ".newspack-logo-dark-preview" );
+
+	.wp-block-site-logo img {
+		content: var(--newspack-logo-dark, normal);
+		object-fit: contain;
+	}
+
+	.newspack-keep-light .wp-block-site-logo img {
+		content: normal;
+	}
+}

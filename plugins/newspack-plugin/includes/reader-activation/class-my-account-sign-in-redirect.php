@@ -86,7 +86,7 @@ final class My_Account_Sign_In_Redirect {
 	 *
 	 * @return bool
 	 */
-	private static function is_account_page_request(): bool {
+	public static function is_account_page_request(): bool {
 		if ( My_Account::woocommerce_owns_shell() ) {
 			return \function_exists( 'wc_get_page_id' ) && \is_page( \wc_get_page_id( 'myaccount' ) );
 		}
@@ -119,6 +119,20 @@ final class My_Account_Sign_In_Redirect {
 			return My_Account::get_endpoint_url();
 		}
 		return My_Account::get_endpoint_url( $endpoint, (string) \get_query_var( $endpoint ) );
+	}
+
+	/**
+	 * Get the URL of the account endpoint being viewed, to return a reader to once they sign in.
+	 *
+	 * @return string The URL, or '' on the account root and on the endpoints a signed-out reader uses.
+	 */
+	public static function get_requested_endpoint_url(): string {
+		$endpoint = self::get_requested_endpoint();
+		if ( '' === $endpoint || in_array( $endpoint, self::get_signed_out_endpoints(), true ) ) {
+			return '';
+		}
+		$url = self::get_requested_url();
+		return self::is_account_url( $url ) ? $url : '';
 	}
 
 	/**
@@ -194,7 +208,7 @@ final class My_Account_Sign_In_Redirect {
 	 * @return string The homepage URL, or '' to keep the account page as it is.
 	 */
 	public static function get_redirect_url(): string {
-		if ( ! self::is_account_page_request() || ! self::signs_in_with_modal() ) {
+		if ( ! self::is_account_page_request() || ! self::signs_in_with_modal() || Sign_In_Page::is_active() ) {
 			return '';
 		}
 		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( \sanitize_text_field( \wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
@@ -230,6 +244,29 @@ final class My_Account_Sign_In_Redirect {
 		 */
 		$url = (string) \apply_filters( 'newspack_my_account_sign_in_redirect_url', $url, $return_url, $must_verify );
 		return '' === $url ? '' : (string) \wp_validate_redirect( $url, '' );
+	}
+
+	/**
+	 * Get where a signed-out reader signs in before returning to an account URL: the
+	 * homepage modal, or the account URL itself where readers sign in on the page.
+	 *
+	 * @param string $return_url The My Account URL to return to.
+	 * @param array  $query_args Query arguments to add, for the page the reader signs in on.
+	 * @return string
+	 */
+	public static function get_sign_in_url( string $return_url, array $query_args = [] ): string {
+		$url = '';
+		if ( self::signs_in_with_modal() && ! Sign_In_Page::is_active() && self::is_account_url( $return_url ) ) {
+			/** This filter is documented in get_redirect_url(). */
+			$url = (string) \apply_filters( 'newspack_my_account_sign_in_redirect_url', self::build_modal_url( $return_url, self::MODAL_HASH ), $return_url, false );
+			$url = '' === $url ? '' : (string) \wp_validate_redirect( $url, '' );
+		}
+		if ( '' === $url ) {
+			return \add_query_arg( $query_args, $return_url );
+		}
+		$fragment = (string) \wp_parse_url( $url, PHP_URL_FRAGMENT );
+		$url      = \add_query_arg( $query_args, strtok( $url, '#' ) );
+		return '' === $fragment ? $url : $url . '#' . $fragment;
 	}
 
 	/**
@@ -269,6 +306,9 @@ final class My_Account_Sign_In_Redirect {
 		if ( ! self::verifies_with_modal() ) {
 			return '';
 		}
+		if ( Sign_In_Page::is_active() ) {
+			return My_Account::get_endpoint_url();
+		}
 		return self::build_modal_url( My_Account::get_endpoint_url(), self::VERIFY_MODAL_HASH );
 	}
 
@@ -287,15 +327,13 @@ final class My_Account_Sign_In_Redirect {
 
 	/**
 	 * Print the card that asks a reader who has not verified their email to do it,
-	 * on the My Account page and in the My Account drawer, since every My Account
-	 * page sends them to verify first. The action opens the verify modal, or emails
-	 * the reader a link when the modal can't verify them.
-	 *
-	 * @return bool Whether the card was printed. False for a verified reader.
+	 * on the My Account page, since every My Account page sends them to verify
+	 * first. The action opens the verify modal, or emails the reader a link when
+	 * the modal can't verify them. Prints nothing for a verified reader.
 	 */
-	public static function print_verify_card(): bool {
+	public static function print_verify_card(): void {
 		if ( ! self::reader_must_verify() ) {
-			return false;
+			return;
 		}
 		$url       = self::get_verify_url();
 		$with_link = '' === $url;
@@ -321,7 +359,6 @@ final class My_Account_Sign_In_Redirect {
 			</div>
 		</div>
 		<?php
-		return true;
 	}
 
 	/**
@@ -346,7 +383,7 @@ final class My_Account_Sign_In_Redirect {
 	 * The query string keeps the account page's own verification prompt.
 	 */
 	public static function render_noscript_link(): void {
-		$return_url = self::get_sign_in_return_url();
+		$return_url = Sign_In_Page::is_verify_request() ? My_Account::get_endpoint_url() : self::get_sign_in_return_url();
 		if ( '' === $return_url || ! self::reader_must_verify() ) {
 			return;
 		}

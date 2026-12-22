@@ -27,11 +27,12 @@ const blocks = fs.readdirSync( path.join( __dirname, 'includes', 'blocks' ) ).re
 }, {} );
 
 const editor = path.join( __dirname, 'src', 'js', 'editor' );
+const templatePicker = path.join( __dirname, 'src', 'js', 'template-picker' );
 
 const style = [ path.join( __dirname, 'src', 'scss' ) ];
 
 const webpackConfig = getBaseWebpackConfig( {
-	entry: { editor, ...blocks, style },
+	entry: { editor, 'template-picker': templatePicker, ...blocks, style },
 	output: {
 		path: path.join( __dirname, 'dist' ),
 	},

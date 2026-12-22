@@ -126,6 +126,14 @@ class Newspack_Newsletters_Mailchimp_Api {
 		return apply_filters( 'mailchimp_mock_patch', [], $endpoint, $args );
 	}
 
+	public static function delete( $endpoint, $args = [] ) { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
+		if ( ! self::is_api_configured() ) {
+			return [];
+		}
+
+		return apply_filters( 'mailchimp_mock_delete', [], $endpoint, $args );
+	}
+
 	/**
 	 * Get the subscriber hash.
 	 *

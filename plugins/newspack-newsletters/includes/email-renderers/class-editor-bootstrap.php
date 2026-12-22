@@ -13,6 +13,7 @@ namespace Newspack\Newsletters\Email_Renderers;
 
 use Automattic\WooCommerce\EmailEditor\Bootstrap;
 use Automattic\WooCommerce\EmailEditor\Email_Editor_Container;
+use Automattic\WooCommerce\EmailEditor\Engine\Email_Editor;
 use Automattic\WooCommerce\EmailEditor\Engine\Logger\Email_Editor_Logger;
 use Automattic\WooCommerce\EmailEditor\Engine\Templates\Template;
 use Automattic\WooCommerce\EmailEditor\Engine\Templates\Templates_Registry;
@@ -37,6 +38,21 @@ class Editor_Bootstrap {
 	 * File name of the template the package's front-end takeover returns.
 	 */
 	const CANVAS_TEMPLATE = 'single-email-post-template.php';
+
+	/**
+	 * Option choosing the template a newsletter's web page renders in.
+	 */
+	const PUBLIC_TEMPLATE_OPTION = 'newspack_newsletters_public_template';
+
+	/**
+	 * Render in the theme's single template. The default.
+	 */
+	const PUBLIC_TEMPLATE_THEME = 'theme';
+
+	/**
+	 * Render the email alone, in the package's canvas.
+	 */
+	const PUBLIC_TEMPLATE_MINIMAL = 'minimal';
 
 	/**
 	 * Per-render memoization of the built WP_Theme_JSON, keyed by post ID.
@@ -90,6 +106,12 @@ class Editor_Bootstrap {
 		// See enforce_public_status_gate() for why the package's takeover skips it.
 		add_action( 'template_redirect', [ __CLASS__, 'enforce_public_status_gate' ], 0 );
 
+		// Keep newsletters in the theme's template, unless the site chose the canvas and
+		// the newsletter isn't waiting for a password.
+		// After the status gate, which can change what the reader may see.
+		add_action( 'template_redirect', [ __CLASS__, 'maybe_use_theme_template' ], 0 );
+		add_filter( 'preview_post_link', [ __CLASS__, 'restore_preview_nonce' ], 11, 2 );
+
 		// Run the content gate for the newsletter the canvas renders, which the gate's
 		// own hook misses. Last on `template_include`, once the template is final.
 		// See stage_content_gate().
@@ -98,8 +120,8 @@ class Editor_Bootstrap {
 		// Inject per-newsletter theme colors at render time. See merge_theme_json().
 		add_filter( 'woocommerce_email_editor_theme_json', [ __CLASS__, 'merge_theme_json' ] );
 
-		// Override the package's per-block renderers (e.g. the columns
-		// percentage-width fix) via block_type_metadata_settings at priority 11.
+		// Override the package's per-block renderers (e.g. the column
+		// vertical alignment) via block_type_metadata_settings at priority 11.
 		Block_Renderer_Registry::init();
 
 		// Delete a logo's plates when the logo attachment itself is deleted.
@@ -130,11 +152,13 @@ class Editor_Bootstrap {
 	 * Run the public-status gate before the package chooses a template.
 	 *
 	 * `Newspack_Newsletters::fix_public_status()` is hooked to `the_post`, so it runs
-	 * inside a loop. With the flag on, the package takes over `single_template` and
-	 * returns a canvas (`Email_Editor::load_email_preview_template`) that echoes the
-	 * rendered email and runs no loop, so `the_post` never fires and the gate never
-	 * runs. That leaves an Email-only newsletter at `publish` serving its full body
-	 * to anonymous readers.
+	 * inside a loop. With the flag on and the `minimal` template, the package takes
+	 * over `single_template` and returns a canvas
+	 * (`Email_Editor::load_email_preview_template`) that echoes the rendered email and
+	 * runs no loop, so `the_post` never fires and the gate never runs. The theme
+	 * template does run the loop, but the gate runs here for both choices, so the
+	 * status is settled before any output. Without it, the canvas would serve an
+	 * Email-only newsletter left at `publish` in full to anonymous readers.
 	 *
 	 * A scheduled send is how a newsletter reaches that status: the `future` to
 	 * `publish` transition goes through `wp_publish_post()`, and the handler on it
@@ -151,8 +175,9 @@ class Editor_Bootstrap {
 	 *    request. An anonymous reader 404s in the main query, so the hierarchy goes to
 	 *    `get_404_template()` and `single_template` is never applied: the package is
 	 *    not consulted at all. A reader who passes `current_user_can( 'read_post' )`
-	 *    still reaches the package, whose own guard permits the render, so an editor
-	 *    keeps seeing the newsletter. Both match the flag-off path.
+	 *    still reaches the template lookup, and the package's own guard permits the
+	 *    canvas render, so an editor keeps seeing the newsletter. Both match the
+	 *    flag-off path.
 	 * 2. Any other single post's URL with `?post=<newsletter-id>` appended, which the
 	 *    main query cannot see (`post` is not a public query var). The queried post
 	 *    here is something else and has to keep rendering, so the status is corrected
@@ -189,6 +214,96 @@ class Editor_Bootstrap {
 		if ( $requested instanceof \WP_Post ) {
 			\Newspack_Newsletters::fix_public_status( $requested, false );
 		}
+	}
+
+	/**
+	 * Sanitize the public template choice. Anything unknown is the theme template.
+	 *
+	 * @param mixed $value Raw option value.
+	 * @return string One of the PUBLIC_TEMPLATE_* values.
+	 */
+	public static function sanitize_public_template( $value ): string {
+		return self::PUBLIC_TEMPLATE_MINIMAL === $value ? self::PUBLIC_TEMPLATE_MINIMAL : self::PUBLIC_TEMPLATE_THEME;
+	}
+
+	/**
+	 * Whether the renderer is on and newsletters should render in the theme template.
+	 *
+	 * @return bool
+	 */
+	private static function uses_theme_template(): bool {
+		return Feature_Flag::is_enabled()
+			&& self::PUBLIC_TEMPLATE_THEME === self::sanitize_public_template( get_option( self::PUBLIC_TEMPLATE_OPTION ) );
+	}
+
+	/**
+	 * Stop the package from replacing the theme's template for a newsletter.
+	 *
+	 * Applies to every viewer and status, drafts and previews included. Removed
+	 * only when the request would render a newsletter, because WooCommerce can share
+	 * this package instance and relies on the takeover for its own emails.
+	 *
+	 * A newsletter waiting for its password uses the theme template even when the site
+	 * chose `minimal`: the canvas never checks the password and would show the newsletter.
+	 *
+	 * @return void
+	 */
+	public static function maybe_use_theme_template() {
+		if ( ! is_singular() || ! Feature_Flag::is_enabled() ) {
+			return;
+		}
+		$newsletter = self::get_canvas_newsletter();
+		if ( ! $newsletter || ( ! self::uses_theme_template() && ! post_password_required( $newsletter ) ) ) {
+			return;
+		}
+		$removed = remove_filter(
+			'single_template',
+			[ Email_Editor_Container::container()->get( Email_Editor::class ), 'load_email_preview_template' ]
+		);
+		if ( ! $removed ) {
+			// A package update or a second copy of the package can register it differently.
+			\Newspack_Newsletters_Logger::log( 'Could not remove the email editor\'s single_template filter, so this newsletter page may not use the theme template.' );
+		}
+		add_filter( 'single_template_hierarchy', [ __CLASS__, 'skip_email_templates' ] );
+	}
+
+	/**
+	 * Leave the package's email templates out of a newsletter page's template lookup.
+	 *
+	 * The editor's Template control offers them for newsletters. On a block theme,
+	 * one assigned that way would replace the theme's template and drop the site's
+	 * header and footer. The sent email never reads that choice.
+	 *
+	 * @param string[] $templates Candidate templates, most specific first.
+	 * @return string[]
+	 */
+	public static function skip_email_templates( $templates ) {
+		$registry = Email_Editor_Container::container()->get( Templates_Registry::class );
+		return array_values(
+			array_filter( $templates, fn( $template ) => ! $registry->get_by_slug( $template ) )
+		);
+	}
+
+	/**
+	 * Put back the preview nonce the package strips from a newsletter's preview link.
+	 *
+	 * Core needs it to show unsaved changes to a published post. The canvas ignores
+	 * it; the theme template doesn't. Core only adds a nonce alongside `preview_id`.
+	 *
+	 * @param string   $preview_link The preview link.
+	 * @param \WP_Post $post         The post being previewed.
+	 * @return string The preview link.
+	 */
+	public static function restore_preview_nonce( $preview_link, $post ) {
+		if (
+			! $post instanceof \WP_Post
+			|| \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT !== $post->post_type
+			|| ! str_contains( (string) $preview_link, 'preview_id=' )
+			|| ! self::uses_theme_template()
+		) {
+			return $preview_link;
+		}
+		return add_query_arg( 'preview_nonce', wp_create_nonce( 'post_preview_' . $post->ID ), $preview_link );
 	}
 
 	/**
@@ -267,9 +382,8 @@ class Editor_Bootstrap {
 	 * styles and scripts are enqueued for `wp_head`, which the canvas never calls,
 	 * so the layout renders without them. Every layout renders inline here, an
 	 * overlay one included, so the reader always gets a call to action; what is
-	 * missing is how it looks and the behavior its scripts carry. That belongs to
-	 * the open half of NPPD-2150, which asks what a public newsletter's web page
-	 * should contain.
+	 * missing is how it looks and the behavior its scripts carry. The theme template
+	 * has neither gap.
 	 *
 	 * No return type: the callback hands `$template` back as it found it, and an
 	 * earlier callback that returned null would otherwise throw.
@@ -323,8 +437,7 @@ class Editor_Bootstrap {
 	 * which a reader may fill in, and that submission is refused as a bot. The
 	 * response and success boxes announce an account that was never created.
 	 *
-	 * Correctness only. How the gate should look under the canvas is the open
-	 * half of NPPD-2150.
+	 * Correctness only: the gate's full styling doesn't load on the canvas.
 	 *
 	 * @param string $content The gate's HTML.
 	 * @return string The same HTML, preceded by the rules.
@@ -443,9 +556,9 @@ class Editor_Bootstrap {
 	 * The package keys its front-end `single_template` takeover
 	 * (Email_Editor::load_email_preview_template) off this opt-in list, so gating it keeps a
 	 * flag-off site's public newsletters in the theme's standard single template (legacy MJML
-	 * behavior) instead of the package's bare email-preview template. See the README
-	 * (`Editor_Bootstrap`) for the full rationale, including what the flag-on path still leaves
-	 * open (tracked in NPPD-2150).
+	 * behavior) instead of the package's bare email-preview template. With the flag on,
+	 * maybe_use_theme_template() decides between the two. See the README (`Editor_Bootstrap`)
+	 * for the full rationale.
 	 *
 	 * The flag is read lazily here, so the option and constant (always set in time) and any
 	 * `newspack_newsletters_use_woo_renderer` filter registered before `init:10` are honored —

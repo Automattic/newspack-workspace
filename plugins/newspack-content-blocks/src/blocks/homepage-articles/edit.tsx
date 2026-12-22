@@ -4,10 +4,12 @@
  * Internal dependencies
  */
 import QueryControls from '../../components/query-controls';
-import { postsBlockSelector, postsBlockDispatch, isBlogPrivate, shouldReflow } from './utils';
+import { postsBlockSelector, postsBlockDispatch, isBlogPrivate, shouldReflow, getContextualEditorSupport } from './utils';
 import { getBylineHTML, formatSponsorLogos, formatSponsorByline, getPostStatusLabel } from '../../shared/js/utils';
 import { preventPreviewNavigation } from '../../shared/js/inert-preview';
 import { PostTypesPanel, PostStatusesPanel } from '../../components/editor-panels';
+import { isContentLoopV2Available } from '../content-loop/is-available';
+import ConvertToV2Panel from './convert-to-v2';
 
 /**
  * External dependencies
@@ -29,6 +31,7 @@ import {
 	PanelBody,
 	Placeholder,
 	RangeControl,
+	SelectControl,
 	Spinner,
 	Toolbar,
 	ToggleControl,
@@ -213,7 +216,8 @@ class Edit extends Component< HomepageArticlesProps > {
 	};
 
 	renderInspectorControls = () => {
-		const { attributes, setAttributes } = this.props;
+		const { attributes, setAttributes, contextualSupport } = this.props;
+		const { isArchiveContext = false, isTemplateContext = false } = contextualSupport || {};
 
 		const {
 			authors,
@@ -247,6 +251,9 @@ class Edit extends Component< HomepageArticlesProps > {
 			postLayout,
 			mediaPosition,
 			specificMode,
+			contextualMode,
+			hideOnPaged,
+			stickyFirst,
 			tags,
 			tagExclusions,
 			categoryExclusions,
@@ -278,6 +285,19 @@ class Edit extends Component< HomepageArticlesProps > {
 
 		const handleAttributeChange = ( key: HomepageArticlesAttributesKey ) => ( value: any ) => setAttributes( { [ key ]: value } );
 
+		const isContextual = ! specificMode && contextualMode;
+
+		let pagination = 'none';
+		if ( moreButton ) {
+			pagination = infiniteScroll ? 'infinite-scroll' : 'load-more';
+		}
+		const paginationOptions = [
+			{ label: __( 'None', 'newspack-content-blocks' ), value: 'none' },
+			{ label: __( 'Load more button', 'newspack-content-blocks' ), value: 'load-more' },
+			{ label: __( 'Infinite scroll', 'newspack-content-blocks' ), value: 'infinite-scroll' },
+		];
+		const isPagedByTemplate = isContextual && isTemplateContext;
+
 		return (
 			<Fragment>
 				{ postLayout === 'grid' && (
@@ -298,8 +318,22 @@ class Edit extends Component< HomepageArticlesProps > {
 						numberOfItems={ postsToShow }
 						onNumberOfItemsChange={ ( _postsToShow: number ) => setAttributes( { postsToShow: _postsToShow || 1 } ) }
 						specificMode={ specificMode }
-						onSpecificModeChange={ () => setAttributes( { specificMode: true } ) }
-						onLoopModeChange={ () => setAttributes( { specificMode: false } ) }
+						onSpecificModeChange={ () => setAttributes( { specificMode: true, contextualMode: false } ) }
+						onLoopModeChange={ () => setAttributes( { specificMode: false, contextualMode: false } ) }
+						contextualMode={ contextualMode }
+						onContextualModeChange={ () =>
+							setAttributes( { specificMode: false, contextualMode: true, ...( isArchiveContext ? { hideOnPaged: true } : {} ) } )
+						}
+						contextualHelp={ ( () => {
+							if ( isTemplateContext ) {
+								return __(
+									'Shows content from the page being viewed, such as its category or author. Add a Pagination block to the template so readers can reach older content.',
+									'newspack-content-blocks'
+								);
+							}
+							return isArchiveContext ? undefined : __( 'Shows related content from the same categories.', 'newspack-content-blocks' );
+						} )() }
+						isPaginated={ isPagedByTemplate || ( ! specificMode && 'none' !== pagination && ! isBlogPrivate() ) }
 						specificPosts={ specificPosts }
 						onSpecificPostsChange={ handleAttributeChange( 'specificPosts' ) }
 						authors={ authors }
@@ -333,27 +367,51 @@ class Edit extends Component< HomepageArticlesProps > {
 						 * which is not provided in the current implementation.
 						 * See https://github.com/Automattic/newspack-blocks/issues/306.
 						 */
-						<ToggleControl
-							label={ __( 'Show "Load more posts" button', 'newspack-content-blocks' ) }
-							help={ __( 'This site is private, therefore this feature is not active.', 'newspack-content-blocks' ) }
+						<SelectControl
+							label={ __( 'Pagination', 'newspack-content-blocks' ) }
+							help={ __( "Pagination isn't available on private sites.", 'newspack-content-blocks' ) }
+							value="none"
+							options={ [ { label: __( 'None', 'newspack-content-blocks' ), value: 'none' } ] }
 							disabled={ true }
+							__next40pxDefaultSize
+							__nextHasNoMarginBottom
 						/>
 					) : (
 						! specificMode && (
-							<>
-								<ToggleControl
-									label={ __( 'Show "Load more posts" button', 'newspack-content-blocks' ) }
-									checked={ moreButton }
-									onChange={ () => setAttributes( { moreButton: ! moreButton } ) }
-								/>
-								<ToggleControl
-									label={ __( 'Infinite scroll', 'newspack-content-blocks' ) }
-									checked={ infiniteScroll }
-									disabled={ ! moreButton }
-									onChange={ () => setAttributes( { infiniteScroll: ! infiniteScroll } ) }
-								/>
-							</>
+							<SelectControl
+								label={ __( 'Pagination', 'newspack-content-blocks' ) }
+								help={
+									isPagedByTemplate
+										? __( 'Ignored when the template has a Pagination block.', 'newspack-content-blocks' )
+										: undefined
+								}
+								value={ pagination }
+								options={ paginationOptions }
+								onChange={ ( value: string ) =>
+									setAttributes( {
+										moreButton: 'load-more' === value || 'infinite-scroll' === value,
+										infiniteScroll: 'infinite-scroll' === value,
+									} )
+								}
+								__next40pxDefaultSize
+								__nextHasNoMarginBottom
+							/>
 						)
+					) }
+					{ ! specificMode && (
+						<ToggleControl
+							label={ __( 'Show sticky posts first', 'newspack-content-blocks' ) }
+							checked={ stickyFirst }
+							onChange={ () => setAttributes( { stickyFirst: ! stickyFirst } ) }
+						/>
+					) }
+					{ ( isArchiveContext || hideOnPaged ) && (
+						<ToggleControl
+							label={ __( 'Hide on page 2 and later', 'newspack-content-blocks' ) }
+							help={ __( 'Shows this block only on page 1 of an archive.', 'newspack-content-blocks' ) }
+							checked={ hideOnPaged }
+							onChange={ () => setAttributes( { hideOnPaged: ! hideOnPaged } ) }
+						/>
 					) }
 				</PanelBody>
 				<PanelBody title={ __( 'Display', 'newspack-content-blocks' ) } className="newspack-block__panel">
@@ -383,7 +441,7 @@ class Edit extends Component< HomepageArticlesProps > {
 					</ToggleGroupControl>
 					{ showExcerpt && (
 						<RangeControl
-							label={ __( 'Max number of words in excerpt', 'newspack-content-blocks' ) }
+							label={ __( 'Excerpt length (words)', 'newspack-content-blocks' ) }
 							value={ excerptLength }
 							onChange={ ( value: number ) => setAttributes( { excerptLength: value } ) }
 							min={ 10 }
@@ -395,7 +453,7 @@ class Edit extends Component< HomepageArticlesProps > {
 						<ToggleControl
 							label={ sprintf(
 								// translators: %s is the read more label'.
-								__( 'Show "%s" link', 'newspack-block' ),
+								__( 'Show "%s" link', 'newspack-content-blocks' ),
 								readMoreLabel ? readMoreLabel : __( 'Keep reading', 'newspack-content-blocks' )
 							) }
 							checked={ showReadMore }
@@ -404,11 +462,7 @@ class Edit extends Component< HomepageArticlesProps > {
 					) }
 					{ ! showFullContent && showReadMore && (
 						<TextControl
-							label={ sprintf(
-								// translators: %s is the read more label'.
-								__( '"%s" link text', 'newspack-block' ),
-								readMoreLabel ? readMoreLabel : __( 'Keep reading', 'newspack-content-blocks' )
-							) }
+							label={ __( 'Link text', 'newspack-content-blocks' ) }
 							hideLabelFromVision={ true }
 							value={ readMoreLabel }
 							placeholder={ readMoreLabel }
@@ -463,10 +517,7 @@ class Edit extends Component< HomepageArticlesProps > {
 					{ showImage && mediaPosition === 'behind' && (
 						<RangeControl
 							label={ __( 'Minimum height', 'newspack-content-blocks' ) }
-							help={ __(
-								"Sets a minimum height for the block, using a percentage of the screen's current height.",
-								'newspack-content-blocks'
-							) }
+							help={ __( 'Minimum height as a percentage of the screen height.', 'newspack-content-blocks' ) }
 							value={ minHeight }
 							onChange={ ( _minHeight: number ) => setAttributes( { minHeight: _minHeight } ) }
 							min={ 0 }
@@ -483,7 +534,7 @@ class Edit extends Component< HomepageArticlesProps > {
 						onChange={ () => setAttributes( { showCategory: ! showCategory } ) }
 					/>
 					<ToggleControl
-						label={ __( 'Show tag labels', 'newspack-content-blocks' ) }
+						label={ __( 'Show tags', 'newspack-content-blocks' ) }
 						checked={ showTagLabels }
 						onChange={ () => setAttributes( { showTagLabels: ! showTagLabels } ) }
 					/>
@@ -511,8 +562,12 @@ class Edit extends Component< HomepageArticlesProps > {
 						onChange={ () => setAttributes( { showDate: ! showDate } ) }
 					/>
 				</PanelBody>
-				<PostTypesPanel attributes={ attributes } setAttributes={ setAttributes } />
-				<PostStatusesPanel attributes={ attributes } setAttributes={ setAttributes } />
+				{ ! isContextual && (
+					<>
+						<PostTypesPanel attributes={ attributes } setAttributes={ setAttributes } />
+						<PostStatusesPanel attributes={ attributes } setAttributes={ setAttributes } />
+					</>
+				) }
 			</Fragment>
 		);
 	};
@@ -676,7 +731,7 @@ class Edit extends Component< HomepageArticlesProps > {
 			},
 			{
 				icon: aspectPortrait,
-				title: __( 'portrait image shape', 'newspack-content-blocks' ),
+				title: __( 'Portrait image shape', 'newspack-content-blocks' ),
 				isActive: imageShape === 'portrait',
 				onClick: () => setAttributes( { imageShape: 'portrait' } ),
 			},
@@ -709,6 +764,11 @@ class Edit extends Component< HomepageArticlesProps > {
 					{ showImage && <Toolbar controls={ blockControlsImages } /> }
 					{ showImage && <Toolbar controls={ blockControlsImageShape } /> }
 				</BlockControls>
+				{ isContentLoopV2Available() && (
+					<InspectorControls>
+						<ConvertToV2Panel clientId={ this.props.clientId } attributes={ attributes } />
+					</InspectorControls>
+				) }
 				<InspectorControls>{ this.renderInspectorControls() }</InspectorControls>
 				<InspectorControls group="styles">{ this.renderStylesInspectorControls() }</InspectorControls>
 				<div
@@ -723,14 +783,14 @@ class Edit extends Component< HomepageArticlesProps > {
 						{ latestPosts && ( ! RichText.isEmpty( sectionHeader ) || isSelected ) && (
 							<RichText
 								onChange={ ( value: string ) => setAttributes( { sectionHeader: value } ) }
-								placeholder={ __( 'Write header…', 'newspack-content-blocks' ) }
+								placeholder={ __( 'Add a heading…', 'newspack-content-blocks' ) }
 								value={ sectionHeader }
 								tagName="h2"
 								className="article-section-title"
 							/>
 						) }
 						{ latestPosts && ! latestPosts.length && (
-							<Placeholder>{ __( 'Sorry, no posts were found.', 'newspack-content-blocks' ) }</Placeholder>
+							<Placeholder>{ __( 'No content matches these settings.', 'newspack-content-blocks' ) }</Placeholder>
 						) }
 						{ ! latestPosts && ! error && <Placeholder icon={ <Spinner /> } className="component-placeholder__align-center" /> }
 						{ ! latestPosts && error && (
@@ -773,6 +833,7 @@ const EditWithBlockProps = ( props: any ) => {
 // and dispatcher keep their precise parameter types.
 export default compose( [
 	withColors( { textColor: 'color' } ),
+	withSelect( ( select: any ) => ( { contextualSupport: getContextualEditorSupport( select( 'core/editor' )?.getCurrentPostType?.() ) } ) ),
 	withSelect( postsBlockSelector as any ),
 	withDispatch( postsBlockDispatch as any ),
 ] as any )( EditWithBlockProps );
