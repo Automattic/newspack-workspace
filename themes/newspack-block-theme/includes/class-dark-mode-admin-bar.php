@@ -155,10 +155,25 @@ CSS;
 			toggle.setAttribute( 'aria-expanded', 'false' );
 		}
 
+		// Core binds its own click toggle at the first touch on the bar.
+		var touched = false;
+		if ( 'ontouchstart' in window ) {
+			document.getElementById( 'wpadminbar' ).addEventListener( 'touchstart', function () {
+				touched = true;
+			}, { passive: true } );
+		}
+
+		// Screen readers and voice control can click with no hover or Enter, which core does not open on.
 		toggle.addEventListener( 'click', function ( event ) {
 			event.preventDefault();
+			if ( touched || ( event.detail && menu.matches( ':hover' ) ) ) {
+				return;
+			}
+			toggle.setAttribute( 'aria-expanded', String( menu.classList.toggle( 'hover' ) ) );
 		} );
 		choices.forEach( function ( choice ) {
+			// Core wraps each item in its own group, which would split the pair.
+			choice.parentNode.setAttribute( 'role', 'none' );
 			choice.setAttribute( 'role', 'menuitemradio' );
 			choice.addEventListener( 'click', function ( event ) {
 				choose( choice, event.detail > 0 );

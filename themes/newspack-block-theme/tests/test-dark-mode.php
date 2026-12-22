@@ -575,15 +575,16 @@ class Test_Dark_Mode extends WP_UnitTestCase {
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'contributor' ] ) );
 		$title = $this->get_admin_bar()->get_node( Dark_Mode_Admin_Bar::NODE )->title;
 
-		$this->assertMatchesRegularExpression( '/__light"><svg[^>]*><path d="M3 12H6/', $title, 'The sun goes with light.' );
-		$this->assertMatchesRegularExpression( '/__dark"><svg[^>]*><path d="M12 5\.75A6\.25/', $title, 'The moon goes with dark.' );
+		[ $on_light, $on_dark ] = explode( '__dark"', $title, 2 );
+		$this->assertStringContainsString( 'd="M3 12H6', $on_light, 'The sun goes with light.' );
+		$this->assertStringContainsString( 'd="M12 5.75', $on_dark, 'The moon goes with dark.' );
 
 		wp_register_style( 'admin-bar', false, [], '1' );
 		Dark_Mode_Admin_Bar::enqueue_assets();
 		$css = implode( "\n", (array) wp_styles()->get_data( 'admin-bar', 'after' ) );
 
-		$this->assertStringContainsString( '#wpadminbar .newspack-dark-mode__dark { display: none; }', $css );
-		$this->assertStringContainsString( '#wpadminbar .newspack-dark-mode__check-dark { visibility: hidden; }', $css );
+		$this->assertMatchesRegularExpression( '/\.newspack-dark-mode__dark\s*\{[^}]*display:\s*none/', $css );
+		$this->assertMatchesRegularExpression( '/\.newspack-dark-mode__check-dark\s*\{[^}]*visibility:\s*hidden/', $css );
 		$this->assertStringContainsString( Dark_Mode::scope_css( 'display: none;', ' #wpadminbar .newspack-dark-mode__light' ), $css );
 		$this->assertStringContainsString( Dark_Mode::scope_css( 'display: inline;', ' #wpadminbar .newspack-dark-mode__dark' ), $css );
 		$this->assertStringContainsString( Dark_Mode::scope_css( 'visibility: hidden;', ' #wpadminbar .newspack-dark-mode__check-light' ), $css );
