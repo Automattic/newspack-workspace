@@ -6,6 +6,7 @@
 import { registerPlugin } from '@wordpress/plugins';
 import { useSelect, useDispatch } from '@wordpress/data';
 import { useEffect, useCallback, useRef } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
 
 /**
  * External dependencies
@@ -58,6 +59,9 @@ const appendSubtitleToTitleDOMElement = (
                     padding-left: var(--wp--preset--spacing--30);
                     padding-right: var(--wp--preset--spacing--30);
                 }
+                #${ SUBTITLE_ID }:focus {
+                    outline: none;
+                }
             `;
 			editorDoc.head.appendChild( style );
 		}
@@ -65,6 +69,9 @@ const appendSubtitleToTitleDOMElement = (
 		if ( ! subtitleEl ) {
 			subtitleEl = editorDoc.createElement( 'div' );
 			subtitleEl.setAttribute( 'contenteditable', 'plaintext-only' );
+			subtitleEl.setAttribute( 'role', 'textbox' );
+			subtitleEl.setAttribute( 'aria-multiline', 'true' );
+			subtitleEl.setAttribute( 'aria-label', __( 'Subtitle', 'newspack-block-theme' ) );
 			subtitleEl.addEventListener( 'input', () => {
 				// Non-null: this listener runs only after the element above is created and attached.
 				callback( subtitleEl!.textContent );

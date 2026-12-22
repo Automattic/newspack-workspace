@@ -16,7 +16,10 @@ import type { FormEvent } from 'react';
 /**
  * Internal dependencies
  */
+import { settleMeta, type PostMeta } from '../utils/settle-meta';
 import { useSubtitle } from '../utils/use-subtitle';
+
+type Post = { status?: string; meta: PostMeta };
 
 type SubtitleFormProps = {
 	postId: number;
@@ -33,13 +36,7 @@ type SubtitleFormProps = {
  */
 export const SubtitleForm = ( { postId, closeModal, onSaved }: SubtitleFormProps ) => {
 	const subtitle = useSubtitle( postId );
-	const isNewPost = useSelect(
-		select => {
-			const post = select( coreStore ).getEntityRecord( 'postType', 'post', postId ) as { status?: string } | undefined;
-			return post?.status === 'auto-draft';
-		},
-		[ postId ]
-	);
+	const { getEntityRecord, getEditedEntityRecord } = useSelect( coreStore );
 	const [ typedSubtitle, setTypedSubtitle ] = useState< string >();
 	const { editEntityRecord, saveEntityRecord } = useDispatch( coreStore );
 	const { createSuccessNotice, createErrorNotice } = useDispatch( noticesStore );
@@ -50,12 +47,23 @@ export const SubtitleForm = ( { postId, closeModal, onSaved }: SubtitleFormProps
 		const meta = { [ newspack_block_theme_subtitle_block.post_meta_name ]: value };
 		closeModal?.();
 		try {
-			// Core merges this into the post's edited meta. Without it, an earlier unsaved subtitle would outlive the save.
-			await editEntityRecord( 'postType', 'post', postId, { meta } );
-			if ( isNewPost ) {
+			const post = getEntityRecord( 'postType', 'post', postId ) as Post;
+			if ( post.status === 'auto-draft' ) {
+				await editEntityRecord( 'postType', 'post', postId, { meta } );
 				return;
 			}
-			await saveEntityRecord( 'postType', 'post', { id: postId, meta }, { throwOnError: true } );
+			// Shows the new subtitle while it saves, and keeps it if that fails. No undo step: undoing it would
+			// bring back all of the post's meta as it was before the save.
+			await editEntityRecord( 'postType', 'post', postId, { meta }, { undoIgnore: true } );
+			const savedPost = ( await saveEntityRecord( 'postType', 'post', { id: postId, meta }, { throwOnError: true } ) ) as Post;
+			const { meta: editedMeta } = getEditedEntityRecord( 'postType', 'post', postId ) as Post;
+			await editEntityRecord(
+				'postType',
+				'post',
+				postId,
+				{ meta: settleMeta( editedMeta, { ...post.meta, ...meta }, savedPost.meta ) },
+				{ undoIgnore: true }
+			);
 			createSuccessNotice( __( 'Subtitle updated', 'newspack-block-theme' ), { type: 'snackbar' } );
 			onSaved?.();
 		} catch ( error ) {

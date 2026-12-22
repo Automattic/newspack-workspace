@@ -1,7 +1,7 @@
 /**
  * External dependencies
  */
-import { act, fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 /**
  * WordPress dependencies
@@ -77,6 +77,11 @@ describe( 'the subtitle field', () => {
 		fireEvent.input( getField() );
 		expect( select( 'core/editor' ).getEditedPostAttribute( 'meta' )[ META_KEY ] ).toBe( 'Typed subtitle' );
 	};
+
+	it( 'is a text field named Subtitle', () => {
+		expect( screen.getByRole( 'textbox', { name: 'Subtitle' } ) ).toBe( getField() );
+		expect( getField() ).toHaveAttribute( 'aria-multiline', 'true' );
+	} );
 
 	it( 'leaves the canvas while the template is shown', () => {
 		expectWorkingField( 'Saved subtitle' );

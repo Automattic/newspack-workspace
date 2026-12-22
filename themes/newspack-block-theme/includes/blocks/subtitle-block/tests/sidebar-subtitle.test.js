@@ -6,7 +6,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 /**
  * WordPress dependencies
  */
-import { createReduxStore, dispatch, register, select } from '@wordpress/data';
+import { createReduxStore, createSelector, dispatch, register, select } from '@wordpress/data';
 
 /**
  * Internal dependencies
@@ -16,6 +16,7 @@ import actions from '../script-modules/entity-actions';
 
 const META_KEY = 'newspack_post_subtitle';
 
+const mockEditOptions = jest.fn();
 const mockSave = jest.fn();
 const mockNotice = jest.fn();
 
@@ -23,32 +24,56 @@ jest.mock( '@wordpress/core-data', () => ( { store: 'core' } ) );
 jest.mock( '@wordpress/notices', () => ( { store: 'core/notices' } ) );
 
 const INITIAL = {
-	record: { id: 23, status: 'publish', title: 'Saved title', meta: { [ META_KEY ]: 'Saved subtitle' } },
-	edited: { id: 23, status: 'publish', title: 'Saved title', meta: { [ META_KEY ]: 'Saved subtitle' } },
+	record: { id: 23, status: 'publish', title: 'Saved title', meta: { [ META_KEY ]: 'Saved subtitle', views: 1 } },
+	edits: {},
 };
+
+// Core drops an edit once the record has the same value. Edited meta is one object with every key.
+const dropSavedEdits = ( { record, edits } ) => ( {
+	record,
+	edits: Object.fromEntries( Object.entries( edits ).filter( ( [ key, value ] ) => JSON.stringify( value ) !== JSON.stringify( record[ key ] ) ) ),
+} );
 
 register(
 	createReduxStore( 'core', {
-		reducer: ( state = INITIAL, { type, state: newState, edits } ) => {
+		reducer: ( state = INITIAL, { type, state: newState, edits, record } ) => {
 			if ( type === 'SET' ) {
 				return { ...state, ...newState };
 			}
 			if ( type === 'EDIT' ) {
-				return { ...state, edited: { ...state.edited, ...edits, meta: { ...state.edited.meta, ...edits.meta } } };
+				const meta = { ...state.record.meta, ...state.edits.meta, ...edits.meta };
+				return dropSavedEdits( { ...state, edits: { ...state.edits, ...edits, meta } } );
+			}
+			if ( type === 'RECEIVE' ) {
+				return dropSavedEdits( { ...state, record } );
 			}
 			return state;
 		},
 		actions: {
 			setState: state => ( { type: 'SET', state } ),
-			editEntityRecord: ( kind, name, id, edits ) => ( { type: 'EDIT', edits } ),
+			editEntityRecord:
+				( kind, name, id, edits, options ) =>
+				( { dispatch: storeDispatch } ) => {
+					mockEditOptions( options );
+					storeDispatch( { type: 'EDIT', edits } );
+				},
 			saveEntityRecord:
 				( ...args ) =>
-				() =>
-					mockSave( ...args ),
+				async ( { select: storeSelect, dispatch: storeDispatch } ) => {
+					const serverMeta = await mockSave( ...args );
+					const saved = storeSelect.getEntityRecord();
+					const record = { ...saved, meta: { ...saved.meta, ...args[ 2 ].meta, ...serverMeta } };
+					storeDispatch( { type: 'RECEIVE', record } );
+					return record;
+				},
 		},
 		selectors: {
 			getEntityRecord: state => state.record,
-			getEditedEntityRecord: state => state.edited,
+			getEditedEntityRecord: createSelector(
+				( { record, edits } ) => ( { ...record, ...edits } ),
+				state => [ state.record, state.edits ]
+			),
+			getEntityRecordEdits: state => state.edits,
 		},
 	} )
 );
@@ -163,6 +188,7 @@ describe( 'the Rename subtitle action', () => {
 			fireEvent.click( screen.getByRole( 'button', { name: 'Save' } ) );
 		} );
 	const getEditedPost = () => select( 'core' ).getEditedEntityRecord( 'postType', 'post', 23 );
+	const getEdits = () => select( 'core' ).getEntityRecordEdits( 'postType', 'post', 23 );
 
 	it( 'reads Add subtitle on a post without one', () => {
 		const getLabel = meta => label( [ { id: 23, meta } ] );
@@ -193,13 +219,48 @@ describe( 'the Rename subtitle action', () => {
 		expect( mockNotice.mock.calls ).toEqual( [ [ 'success', 'Subtitle updated' ] ] );
 	} );
 
+	it( 'leaves nothing unsaved when the server changes other meta during the save', async () => {
+		mockSave.mockResolvedValue( { views: 2 } );
+		renderModal();
+		type( 'New subtitle' );
+		await save();
+		expect( getEdits() ).toEqual( {} );
+		expect( getEditedPost().meta ).toEqual( { [ META_KEY ]: 'New subtitle', views: 2 } );
+	} );
+
+	it( 'keeps an unsaved meta edit beside what the server changed', async () => {
+		await editPost( { meta: { other_key: 'Unsaved' } } );
+		mockSave.mockResolvedValue( { views: 2 } );
+		renderModal();
+		type( 'New subtitle' );
+		await save();
+		expect( getEdits().meta ).toEqual( { [ META_KEY ]: 'New subtitle', views: 2, other_key: 'Unsaved' } );
+	} );
+
+	it( 'keeps a subtitle typed elsewhere during the save', async () => {
+		mockSave.mockImplementation( async () => {
+			await dispatch( 'core' ).editEntityRecord( 'postType', 'post', 23, { meta: { [ META_KEY ]: 'Typed later' } } );
+		} );
+		renderModal();
+		type( 'New subtitle' );
+		await save();
+		expect( getEdits().meta[ META_KEY ] ).toBe( 'Typed later' );
+	} );
+
+	it( 'adds no undo step', async () => {
+		renderModal();
+		type( 'New subtitle' );
+		await save();
+		mockEditOptions.mock.calls.forEach( ( [ options ] ) => expect( options ).toEqual( { undoIgnore: true } ) );
+	} );
+
 	it( 'changes nothing on Cancel', () => {
 		renderModal();
 		type( 'New subtitle' );
 		fireEvent.click( screen.getByRole( 'button', { name: 'Cancel' } ) );
 		expect( closeModal ).toHaveBeenCalled();
 		expect( mockSave ).not.toHaveBeenCalled();
-		expect( getEditedPost() ).toEqual( INITIAL.edited );
+		expect( getEdits() ).toEqual( {} );
 	} );
 
 	it( 'reports a failed save and keeps the typed subtitle as an unsaved edit', async () => {
