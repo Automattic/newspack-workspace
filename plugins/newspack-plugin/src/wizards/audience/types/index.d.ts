@@ -78,10 +78,13 @@ type Config = {
 	newsletter_list_initial_size?: number | string;
 	oauth_redirect_to_ras?: boolean;
 	my_account_links_menu?: string;
-	my_account_drawer?: boolean;
 	my_account_avatar_upload?: boolean;
 	my_account_alerts?: boolean;
 	my_account_overview?: boolean;
+	sign_in_display?: 'modal' | 'page';
+	sign_in_logo?: number;
+	sign_in_image?: number;
+	sign_in_image_position?: 'left' | 'right';
 	metadata_fields?: string[];
 	// WooCommerce checkout / registration copy managed on the Setup screen.
 	woocommerce_registration_required?: boolean;
@@ -243,6 +246,17 @@ type AudienceManagementResponse = {
 		errors: Record< string, string > | string[];
 	};
 	verification_required_by_gates?: VerificationRequiredGate[];
+	sign_in_media: SignInMedia;
+};
+
+type SignInMediaItem = {
+	id: number;
+	url: string;
+};
+
+type SignInMedia = {
+	logo: SignInMediaItem | null;
+	image: SignInMediaItem | null;
 };
 
 /**
@@ -272,6 +286,8 @@ type AudienceSetupSharedProps = {
 	onChangePlatform: () => void;
 	platform?: string;
 	verificationRequiredByGates: VerificationRequiredGate[];
+	signInMedia?: SignInMedia;
+	setSignInMedia: ( media: SignInMedia ) => void;
 };
 
 /**

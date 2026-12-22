@@ -96,8 +96,9 @@ class Blocks {
 	 *
 	 * A trimmed copy of `Newspack::asset_version()` in newspack-plugin, without
 	 * its cache reset or logging. This plugin must work without newspack-plugin,
-	 * so it can't call that one. newspack-ads, newspack-blocks, newspack-listings
-	 * and newspack-newsletters each carry this copy; a change to the name check
+	 * so it can't call that one. newspack-ads, newspack-content-blocks,
+	 * newspack-listings, newspack-newsletters and newspack-plugin's
+	 * Newspack_Blocks class each carry this copy; a change to the name check
 	 * belongs in all of them and in the original.
 	 *
 	 * @param string $name Asset path relative to `dist/`, without the extension.
@@ -552,6 +553,7 @@ class Blocks {
 	public static function reset_deduplication() {
 		global $newspack_blocks_post_id;
 		$newspack_blocks_post_id = [];
+		Contextual_Query::reset();
 	}
 
 	/**
@@ -572,25 +574,38 @@ class Blocks {
 	}
 
 	/**
+	 * Names of the Content Loop blocks the query engine serves: v1 and v2. They
+	 * share deduplication, contextual stacks and paging.
+	 *
+	 * @return string[]
+	 */
+	public static function get_query_block_names() {
+		return [ apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' ), Content_Loop::PARENT_BLOCK ];
+	}
+
+	/**
+	 * Names of the blocks whose deduplicating Static picks other blocks skip:
+	 * the Content Loop blocks and the Carousel.
+	 *
+	 * @return string[]
+	 */
+	public static function get_specific_posts_block_names(): array {
+		return array_merge( self::get_query_block_names(), [ apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/carousel' ) ] );
+	}
+
+	/**
 	 * Get all "specificPosts" ids from given blocks.
 	 *
-	 * @param array  $blocks     An array of blocks.
-	 * @param string $block_name Name of the block requesting the query.
+	 * @param array    $blocks      An array of blocks.
+	 * @param string[] $block_names Names of the blocks whose picks count.
 	 *
 	 * @return array All "specificPosts" ids from all eligible blocks.
 	 */
-	private static function get_specific_posts_from_blocks( $blocks, $block_name ) {
+	private static function get_specific_posts_from_blocks( $blocks, $block_names ) {
 		$specific_posts = [];
 		foreach ( $blocks as $block ) {
-			if ( ! empty( $block['innerBlocks'] ) ) {
-				$specific_posts = array_merge(
-					$specific_posts,
-					self::get_specific_posts_from_blocks( $block['innerBlocks'], $block_name )
-				);
-				continue;
-			}
 			if (
-				$block_name === $block['blockName'] &&
+				in_array( $block['blockName'], $block_names, true ) &&
 				self::should_deduplicate_block( $block['attrs'] ) &&
 				! empty( $block['attrs']['specificMode'] ) &&
 				! empty( $block['attrs']['specificPosts'] )
@@ -598,6 +613,12 @@ class Blocks {
 				$specific_posts = array_merge(
 					$specific_posts,
 					$block['attrs']['specificPosts']
+				);
+			}
+			if ( ! empty( $block['innerBlocks'] ) ) {
+				$specific_posts = array_merge(
+					$specific_posts,
+					self::get_specific_posts_from_blocks( $block['innerBlocks'], $block_names )
 				);
 			}
 		}
@@ -666,7 +687,11 @@ class Blocks {
 		global $newspack_blocks_all_specific_posts_ids;
 		if ( ! is_array( $newspack_blocks_all_specific_posts_ids ) ) {
 			$blocks                                 = parse_blocks( get_the_content() );
-			$newspack_blocks_all_specific_posts_ids = self::get_specific_posts_from_blocks( $blocks, $block_name );
+			$block_names                            = array_unique( array_merge( self::get_specific_posts_block_names(), [ $block_name ] ) );
+			$newspack_blocks_all_specific_posts_ids = self::get_specific_posts_from_blocks( $blocks, $block_names );
+			if ( is_singular() ) {
+				$newspack_blocks_all_specific_posts_ids = array_values( array_unique( array_merge( $newspack_blocks_all_specific_posts_ids, Contextual_Query::get_template_specific_posts() ) ) );
+			}
 		}
 
 		// Every block render goes through here, including core's block-renderer route and draft
@@ -697,7 +722,31 @@ class Blocks {
 			// The total is only needed to decide whether a More button has a next page.
 			'no_found_rows'       => empty( $attributes['moreButton'] ),
 		);
-		if ( $specific_mode && $specific_posts ) {
+		if ( ! $specific_mode && Contextual_Query::is_contextual( $attributes ) ) {
+			$has_context_param = isset( $attributes['contextualQuery'] );
+			$context           = $has_context_param
+				? Contextual_Query::sanitize_context( $attributes['contextualQuery'] )
+				: Contextual_Query::get_request_context();
+			$post_type         = self::filter_viewable_post_types( $context['post_type'] ?? [ 'post' ] );
+
+			$args = array_merge( $args, Contextual_Query::query_args_from_context( $context ) );
+
+			$args['post_type']      = $post_type;
+			$args['post_status']    = [ 'publish' ];
+			$args['posts_per_page'] = $posts_to_show;
+			$args['no_found_rows']  = empty( $attributes['moreButton'] );
+
+			// Exclusions must be the same on every page or offsets drift; only a single post's Static picks are.
+			if ( ! $has_context_param && self::should_deduplicate_block( $attributes ) && is_singular() ) {
+				$args['post__not_in'] = array_values( // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+					array_unique( array_merge( $args['post__not_in'] ?? [], $newspack_blocks_all_specific_posts_ids ) )
+				);
+			}
+
+			if ( ! $has_context_param && ! ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+				$args['offset'] = Contextual_Query::get_offset( $attributes );
+			}
+		} elseif ( $specific_mode && $specific_posts ) {
 			$args['posts_per_page'] = count( $specific_posts );
 			$args['post__in']       = $specific_posts;
 			$args['orderby']        = 'post__in';
@@ -707,7 +756,7 @@ class Blocks {
 				if ( count( $newspack_blocks_all_specific_posts_ids ) ) {
 					$args['post__not_in'] = $newspack_blocks_all_specific_posts_ids; // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
 				}
-				$current_post_id = get_the_ID();
+				$current_post_id = (int) get_queried_object_id();
 				$args['post__not_in'] = array_merge( // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
 					$args['post__not_in'] ?? [],
 					array_keys( $newspack_blocks_post_id ),
@@ -823,6 +872,13 @@ class Blocks {
 			}
 		}
 
+		if ( ! empty( $attributes['stickyFirst'] ) && empty( $args['post__in'] ) ) {
+			$sticky_ids = array_values( array_filter( array_map( 'intval', (array) get_option( 'sticky_posts', [] ) ) ) );
+			if ( ! empty( $sticky_ids ) ) {
+				$args['newspack_sticky_first'] = $sticky_ids;
+			}
+		}
+
 		if ( empty( $post_type ) ) {
 			// Every requested post type was disallowed. Match nothing rather than let
 			// WP_Query fall back to its default post type.
@@ -842,6 +898,104 @@ class Blocks {
 		 * @param string    $block_name The name of the requesting block to create the query args for
 		 */
 		return apply_filters( 'newspack_blocks_build_articles_query', $args, $attributes, $block_name );
+	}
+
+	/**
+	 * Run a Content Loop query that asks for sticky posts first.
+	 *
+	 * The posts are one ordered list: the matching sticky posts, newest first,
+	 * then every other match in the query's own order. A small query finds the
+	 * sticky posts and a second one reads the rest with the offset moved past
+	 * them, so offsets and Load More page through sticky posts like any other
+	 * post: they lead the first page and never repeat. Sorting the whole result
+	 * by stickiness instead would sort every matched row. Both queries start
+	 * from the query's current variables, so limits that `pre_get_posts`
+	 * callbacks added carry over.
+	 *
+	 * @param array|null $posts Posts supplied by an earlier filter, or null.
+	 * @param \WP_Query  $query The query.
+	 * @return array|null
+	 */
+	public static function query_sticky_posts_first( $posts, $query ) {
+		$sticky_ids = $query->get( 'newspack_sticky_first' );
+		if ( null !== $posts || empty( $sticky_ids ) || ! is_array( $sticky_ids ) ) {
+			return $posts;
+		}
+
+		$base     = (array) $query->query_vars;
+		$per_page = max( 1, (int) $query->get( 'posts_per_page' ) );
+		$offset   = '' !== $query->get( 'offset' ) ? max( 0, (int) $query->get( 'offset' ) ) : ( max( 1, (int) $query->get( 'paged' ) ) - 1 ) * $per_page;
+		unset( $base['newspack_sticky_first'], $base['newspack_sticky_first_found'], $base['offset'], $base['paged'], $base['nopaging'] );
+		// WP_Query fills these from the first queried term before posts_pre_query; passed back in, they would narrow the query to that term.
+		foreach ( [ 'cat', 'category_name', 'tag_id', 'taxonomy', 'term', 'term_id' ] as $derived ) {
+			if ( isset( $query->query[ $derived ] ) ) {
+				$base[ $derived ] = $query->query[ $derived ];
+			} else {
+				unset( $base[ $derived ] );
+			}
+		}
+
+		// WP_Query drops post__not_in once post__in is set, so both limits apply to the candidates here.
+		$post__in   = array_map( 'intval', (array) $query->get( 'post__in' ) );
+		$candidates = array_diff( array_map( 'intval', $sticky_ids ), array_map( 'intval', (array) $query->get( 'post__not_in' ) ) );
+		if ( ! empty( $post__in ) ) {
+			$candidates = array_intersect( $candidates, $post__in );
+		}
+		$candidates = array_values( array_filter( $candidates ) );
+		$sticky     = [];
+		if ( ! empty( $candidates ) ) {
+			$sticky = ( new \WP_Query(
+				array_merge(
+					$base,
+					[
+						'post__in'       => $candidates,
+						'posts_per_page' => count( $candidates ),
+						'fields'         => 'ids',
+						'no_found_rows'  => true,
+					]
+				)
+			) )->posts;
+			$sticky = array_map( 'intval', $sticky );
+		}
+
+		$shown     = array_slice( $sticky, $offset, $per_page );
+		$remaining = $per_page - count( $shown );
+		$rest_args = [
+			'post__not_in'   => array_merge( array_map( 'intval', (array) $query->get( 'post__not_in' ) ), $sticky ), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+			'offset'         => max( 0, $offset - count( $sticky ) ),
+			'posts_per_page' => max( 1, $remaining ),
+			'fields'         => 'ids',
+		];
+		if ( ! empty( $post__in ) ) {
+			$rest_in               = array_values( array_diff( $post__in, $sticky ) );
+			$rest_args['post__in'] = empty( $rest_in ) ? [ 0 ] : $rest_in;
+		}
+		$rest = new \WP_Query( array_merge( $base, $rest_args ) );
+		$ids = array_merge( $shown, $remaining > 0 ? array_map( 'intval', $rest->posts ) : [] );
+
+		$found = (int) $rest->found_posts + count( $sticky );
+		$query->set( 'newspack_sticky_first_found', $found );
+		$query->found_posts   = $found;
+		$query->max_num_pages = (int) ceil( $found / $per_page );
+
+		if ( 'ids' === $query->get( 'fields' ) ) {
+			return $ids;
+		}
+		_prime_post_caches( $ids, $query->get( 'update_post_term_cache' ), $query->get( 'update_post_meta_cache' ) );
+		return array_values( array_filter( array_map( 'get_post', $ids ) ) );
+	}
+
+	/**
+	 * Keep the total a sticky-first query worked out, which WordPress would
+	 * otherwise read from the last database query it ran.
+	 *
+	 * @param int       $found_posts Number of matched posts.
+	 * @param \WP_Query $query       The query.
+	 * @return int
+	 */
+	public static function sticky_first_found_posts( $found_posts, $query ) {
+		$found = $query->get( 'newspack_sticky_first_found' );
+		return '' === $found ? $found_posts : (int) $found;
 	}
 
 	/**
@@ -958,6 +1112,43 @@ class Blocks {
 	}
 
 	/**
+	 * Link to a post's category for a label: the Yoast SEO primary category when
+	 * set, otherwise the post's first category.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string Linked category name, or '' when the post has no category.
+	 */
+	public static function get_primary_category_link( $post_id ) {
+		$category = false;
+		if ( class_exists( 'WPSEO_Primary_Term' ) ) {
+			$primary_term = new \WPSEO_Primary_Term( 'category', $post_id );
+			$category_id  = $primary_term->get_primary_term();
+			if ( $category_id ) {
+				$category = get_term( $category_id );
+			}
+		}
+		if ( ! $category ) {
+			$categories_list = get_the_category( $post_id );
+			if ( ! empty( $categories_list ) ) {
+				$category = $categories_list[0];
+			}
+		}
+
+		if ( ! is_a( $category, 'WP_Term' ) ) {
+			return '';
+		}
+
+		$category_link      = get_category_link( $category->term_id );
+		$category_formatted = esc_html( $category->name );
+
+		if ( ! empty( $category_link ) ) {
+			$category_formatted = '<a href="' . esc_url( $category_link ) . '">' . $category_formatted . '</a>';
+		}
+
+		return apply_filters( 'newspack_blocks_categories', $category_formatted );
+	}
+
+	/**
 	 * Function to check if plugin is enabled, and if there are sponsors.
 	 *
 	 * @see https://github.com/Automattic/newspack-sponsors/blob/8ebf72ec4fe744bca405a1f6fe8cd5bce3a29e6a/includes/newspack-sponsors-theme-helpers.php#L35
@@ -979,6 +1170,9 @@ class Blocks {
 		'maxwidth'  => 80,
 		'maxheight' => 40,
 	) ) {
+		if ( 'post' === $type && $id && ! self::post_may_have_sponsors( (int) $id ) ) {
+			return false;
+		}
 		if ( function_exists( '\Newspack_Sponsors\get_sponsors_for_post' ) ) {
 			if ( is_singular() ) {
 				$scope_override = get_post_meta( $id, 'newspack_sponsor_sponsorship_scope', true );
@@ -998,6 +1192,100 @@ class Blocks {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Whether a post can have sponsors: a sponsor is assigned to it, or to one
+	 * of its categories or tags. newspack-sponsors runs two queries per post to
+	 * find the sponsors of its categories and tags, which most posts don't
+	 * have, so this answers from the post's cached terms and one lookup of the
+	 * sponsored terms per request.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool False only when the post certainly has no sponsors.
+	 */
+	public static function post_may_have_sponsors( int $post_id ): bool {
+		if ( ! class_exists( '\Newspack_Sponsors\Core' ) || ! defined( '\Newspack_Sponsors\Core::NEWSPACK_SPONSORS_TAX' ) ) {
+			return true;
+		}
+		$direct = get_the_terms( $post_id, \Newspack_Sponsors\Core::NEWSPACK_SPONSORS_TAX );
+		if ( is_wp_error( $direct ) || ! empty( $direct ) ) {
+			return true;
+		}
+		$sponsored = self::get_sponsored_term_ids();
+		if ( null === $sponsored ) {
+			return true;
+		}
+		if ( empty( $sponsored ) ) {
+			return false;
+		}
+		$terms = array_merge( (array) get_the_category( $post_id ), (array) get_the_tags( $post_id ) );
+		foreach ( $terms as $term ) {
+			if ( $term instanceof \WP_Term && isset( $sponsored[ $term->term_id ] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Most published sponsors the sponsored terms lookup reads. Past it, every
+	 * post is looked up in full.
+	 */
+	const MAX_SPONSORS_LOOKUP = 500;
+
+	/**
+	 * Categories and tags that published sponsors are assigned to, looked up
+	 * this request: false when they can't all be read, null before the lookup.
+	 *
+	 * @var array<int, true>|false|null
+	 */
+	private static $sponsored_term_ids = null;
+
+	/**
+	 * IDs of the categories and tags published sponsors are assigned to.
+	 *
+	 * @return array<int, true>|null Term ID => true, or null if they can't all be read.
+	 */
+	private static function get_sponsored_term_ids(): ?array {
+		if ( null !== self::$sponsored_term_ids ) {
+			return false === self::$sponsored_term_ids ? null : self::$sponsored_term_ids;
+		}
+		$sponsor_ids = ( new \WP_Query(
+			[
+				'is_sponsors'    => 1,
+				'post_type'      => \Newspack_Sponsors\Core::NEWSPACK_SPONSORS_CPT,
+				'post_status'    => 'publish',
+				'fields'         => 'ids',
+				'posts_per_page' => self::MAX_SPONSORS_LOOKUP + 1,
+				'no_found_rows'  => true,
+			]
+		) )->posts;
+		if ( count( $sponsor_ids ) > self::MAX_SPONSORS_LOOKUP ) {
+			self::$sponsored_term_ids = false;
+			return null;
+		}
+		$term_ids = empty( $sponsor_ids ) ? [] : get_terms(
+			[
+				'taxonomy'   => [ 'category', 'post_tag' ],
+				'object_ids' => $sponsor_ids,
+				'fields'     => 'ids',
+				'hide_empty' => false,
+			]
+		);
+		if ( is_wp_error( $term_ids ) ) {
+			self::$sponsored_term_ids = false;
+			return null;
+		}
+		self::$sponsored_term_ids = array_fill_keys( array_map( 'intval', $term_ids ), true );
+		return self::$sponsored_term_ids;
+	}
+
+	/**
+	 * Forget the sponsored terms looked up this request.
+	 */
+	public static function reset_sponsored_terms(): void {
+		self::$sponsored_term_ids = null;
 	}
 
 	/**
@@ -1506,16 +1794,29 @@ class Blocks {
 	 * @param int  $attachment_id Attachment ID of the image.
 	 * @param bool $include_caption Whether to include the caption.
 	 * @param bool $include_credit Whether to include the credit.
+	 * @param int  $post_id ID of the post the image is featured on, if any.
 	 *
 	 * @return string
 	 */
-	public static function get_image_caption( $attachment_id = null, $include_caption = true, $include_credit = false ) {
+	public static function get_image_caption( $attachment_id = null, $include_caption = true, $include_credit = false, $post_id = null ) {
 		if ( ! $attachment_id || ( ! $include_caption && ! $include_credit ) ) {
 			return '';
 		}
 
-		$caption = $include_caption ? wp_get_attachment_caption( $attachment_id ) : '';
-		$credit  = '';
+		$caption = '';
+		if ( $include_caption ) {
+			// A post's own featured image caption replaces the Media Library caption. Its
+			// "Include image credit" toggle is not applied: the block's credit setting decides.
+			// Filtered here because the editor preview prints this value as HTML, and under a
+			// theme that doesn't register the field, nothing filters it when it is saved.
+			if ( $post_id && get_post_meta( $post_id, 'newspack_post_featured_image_caption_enabled', true ) ) {
+				$caption = trim( wp_kses_post( (string) get_post_meta( $post_id, 'newspack_post_featured_image_caption', true ) ) );
+			}
+			if ( '' === $caption ) {
+				$caption = wp_get_attachment_caption( $attachment_id );
+			}
+		}
+		$credit = '';
 
 		if ( $include_credit && method_exists( 'Newspack\Newspack_Image_Credits', 'get_media_credit_string' ) ) {
 			$credit = \Newspack\Newspack_Image_Credits::get_media_credit_string( $attachment_id );
@@ -1577,7 +1878,7 @@ class Blocks {
 	 * Get the guest author linked to a WP user account (Co-Authors Plus).
 	 *
 	 * Same lookup as `WP_REST_Newspack_Authors_Controller::get_linked_guest_author()` in
-	 * newspack-blocks, duplicated so this plugin doesn't depend on it. Also used by the
+	 * newspack-plugin, duplicated so this plugin doesn't depend on it. Also used by the
 	 * authors REST endpoint.
 	 *
 	 * @param string $user_login The user's login.
@@ -1608,6 +1909,8 @@ class Blocks {
 		add_filter( 'the_content', [ __CLASS__, 'end_content_render_pass' ], PHP_INT_MAX );
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'push_rest_route' ], 10, 3 );
 		add_filter( 'rest_request_after_callbacks', [ __CLASS__, 'pop_rest_route' ], 10, 3 );
+		add_filter( 'posts_pre_query', [ __CLASS__, 'query_sticky_posts_first' ], 10, 2 );
+		add_filter( 'found_posts', [ __CLASS__, 'sticky_first_found_posts' ], 10, 2 );
 
 		/**
 		 * Disable NextGEN's `C_NextGen_Shortcode_Manager`.

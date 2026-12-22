@@ -15,12 +15,6 @@ defined( 'ABSPATH' ) || exit;
 class WooCommerce_Update_Payment_Notice {
 
 	const NOTICE_TIMESTAMP_KEY = 'newspack_payment_notice';
-
-	/**
-	 * The snackbar group of these notices, which the My Account drawer hides while its
-	 * own alert asks for the payment.
-	 */
-	const NOTICE_GROUP = 'payment-needed';
 	const NOTICE_INTERVAL = 60 * 60 * 24; // 24 hours.
 
 	/**
@@ -78,6 +72,11 @@ class WooCommerce_Update_Payment_Notice {
 		}
 
 		if ( ! self::is_notice_endpoint() ) {
+			return;
+		}
+
+		// Show Alerts off silences payment notices across My Account; cards keep their own.
+		if ( ! My_Account_Alerts::is_enabled() ) {
 			return;
 		}
 
@@ -150,7 +149,6 @@ class WooCommerce_Update_Payment_Notice {
 					'id'       => $notice_id,
 					'type'     => 'warning',
 					'autohide' => false,
-					'group'    => self::NOTICE_GROUP,
 				]
 			);
 		}

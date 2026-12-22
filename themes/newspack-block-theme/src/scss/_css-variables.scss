@@ -3,11 +3,13 @@
 	--wp--preset--spacing--00: 0;
 }
 
+$shade: var(--newspack--shade, black);
+
 $colors: (
 	"primary": var(--wp--preset--color--accent),
-	"primary-variation": color-mix(in oklab, var(--wp--preset--color--accent) 85.5%, black),
+	"primary-variation": color-mix(in oklab, var(--wp--preset--color--accent) 85.5%, $shade),
 	"secondary": var(--wp--preset--color--accent-2),
-	"secondary-variation": color-mix(in oklab, var(--wp--preset--color--accent-2) 85%, black),
+	"secondary-variation": color-mix(in oklab, var(--wp--preset--color--accent-2) 85%, $shade),
 	"dark-gray": var(--wp--preset--color--contrast),
 	"medium-gray": var(--wp--preset--color--contrast-3),
 	"light-gray": var(--wp--preset--color--base-2),
@@ -35,58 +37,60 @@ $colors: (
 }
 
 // Apply the custom CSS variables defined in theme.json.
-.has-xx-small-font-size {
-	line-height: var(--wp--custom--line-height--xx-small);
-}
+html {
+	.has-xx-small-font-size {
+		line-height: var(--wp--custom--line-height--xx-small);
+	}
 
-.has-x-small-font-size {
-	line-height: var(--wp--custom--line-height--x-small);
-}
+	.has-x-small-font-size {
+		line-height: var(--wp--custom--line-height--x-small);
+	}
 
-.has-small-font-size {
-	line-height: var(--wp--custom--line-height--small);
-}
+	.has-small-font-size {
+		line-height: var(--wp--custom--line-height--small);
+	}
 
-.has-normal-font-size,
-.has-medium-font-size {
-	line-height: var(--wp--custom--line-height--medium);
-}
+	.has-normal-font-size,
+	.has-medium-font-size {
+		line-height: var(--wp--custom--line-height--medium);
+	}
 
-.has-normal-font-size {
-	font-size: var(--wp--preset--font-size--medium) !important;
-}
+	.has-normal-font-size {
+		font-size: var(--wp--preset--font-size--medium) !important;
+	}
 
-.has-large-font-size {
-	line-height: var(--wp--custom--line-height--large);
-}
+	.has-large-font-size {
+		line-height: var(--wp--custom--line-height--large);
+	}
 
-.has-x-large-font-size {
-	line-height: var(--wp--custom--line-height--x-large);
-}
+	.has-x-large-font-size {
+		line-height: var(--wp--custom--line-height--x-large);
+	}
 
-.has-huge-font-size,
-.has-xx-large-font-size {
-	line-height: var(--wp--custom--line-height--xx-large);
-}
+	.has-huge-font-size,
+	.has-xx-large-font-size {
+		line-height: var(--wp--custom--line-height--xx-large);
+	}
 
-.has-huge-font-size {
-	font-size: var(--wp--preset--font-size--xx-large) !important;
-}
+	.has-huge-font-size {
+		font-size: var(--wp--preset--font-size--xx-large) !important;
+	}
 
-.has-xxx-large-font-size {
-	line-height: var(--wp--custom--line-height--xxx-large);
-}
+	.has-xxx-large-font-size {
+		line-height: var(--wp--custom--line-height--xxx-large);
+	}
 
-.has-xxxx-large-font-size {
-	line-height: var(--wp--custom--line-height--xxxx-large);
-}
+	.has-xxxx-large-font-size {
+		line-height: var(--wp--custom--line-height--xxxx-large);
+	}
 
-.has-xxxxx-large-font-size {
-	line-height: var(--wp--custom--line-height--xxxxx-large);
-}
+	.has-xxxxx-large-font-size {
+		line-height: var(--wp--custom--line-height--xxxxx-large);
+	}
 
-.has-xxxxxx-large-font-size {
-	line-height: var(--wp--custom--line-height--xxxxxx-large);
+	.has-xxxxxx-large-font-size {
+		line-height: var(--wp--custom--line-height--xxxxxx-large);
+	}
 }
 
 // Backward compatibility with the Classic Theme

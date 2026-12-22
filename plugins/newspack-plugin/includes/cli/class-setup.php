@@ -142,6 +142,9 @@ class Setup {
 
 		$request  = new WP_REST_Request( 'POST', '/' . NEWSPACK_API_NAMESPACE . '/wizard/newspack-setup-wizard/starter-content/theme' );
 		$response = rest_do_request( $request );
+		if ( $response->is_error() ) {
+			return WP_CLI::error( 'Theme setup failed: ' . $response->as_error()->get_error_message() );
+		}
 		WP_CLI::success( 'Theme configured' );
 
 		$request  = new WP_REST_Request( 'POST', '/' . NEWSPACK_API_NAMESPACE . '/wizard/newspack-setup-wizard/complete' );

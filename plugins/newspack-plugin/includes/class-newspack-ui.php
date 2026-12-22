@@ -16,6 +16,12 @@ use Newspack\Newspack_UI_Icons;
  */
 class Newspack_UI {
 	/**
+	 * How long a snackbar that hides on its own stays up, in milliseconds. Matches
+	 * AUTOHIDE_DELAY in src/newspack-ui/js/notices.ts, for pages without JavaScript.
+	 */
+	const SNACKBAR_AUTOHIDE_DELAY = 8000;
+
+	/**
 	 * The WooCommerce notice template being buffered, if any.
 	 *
 	 * @var string|null
@@ -326,7 +332,6 @@ class Newspack_UI {
 				'id'             => uniqid(),
 				'autohide'       => true, // If false, the notice will have a close button. Errors never hide on their own.
 				'active_on_load' => true, // Whether the notice should be visible on page load.
-				'group'          => '', // Optional. Names the kind of notice, so scripts can find it.
 			]
 		);
 		if ( 'error' === $notice['type'] ) {
@@ -345,6 +350,7 @@ class Newspack_UI {
 			return;
 		}
 		?>
+		<noscript><style><?php echo self::get_noscript_notice_css(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static CSS. ?></style></noscript>
 		<div id="newspack-ui__notices" class="newspack-ui">
 			<div class="newspack-ui__snackbar">
 				<?php foreach ( self::$notices as $notice ) : ?>
@@ -355,9 +361,6 @@ class Newspack_UI {
 						data-nonce="<?php echo esc_attr( wp_create_nonce( 'newspack_ui_notice_dismissed' ) ); ?>"
 						data-autohide="<?php echo $notice['autohide'] ? 'true' : 'false'; ?>"
 						data-active-on-load="<?php echo $notice['active_on_load'] ? 'true' : 'false'; ?>"
-						<?php if ( ! empty( $notice['group'] ) ) : ?>
-							data-notice-group="<?php echo esc_attr( $notice['group'] ); ?>"
-						<?php endif; ?>
 					>
 						<?php $type_icons = self::get_type_icons(); ?>
 						<?php if ( isset( $type_icons[ $notice['type'] ] ) ) : ?>
@@ -376,6 +379,24 @@ class Newspack_UI {
 			</div>
 		</div>
 		<?php
+	}
+
+	/**
+	 * CSS that shows the notices open on load when JavaScript, which opens them, is off.
+	 * Notices that hide on their own fade out after the same delay; the others stay, and
+	 * their close button, which needs JavaScript, is hidden.
+	 *
+	 * @return string
+	 */
+	private static function get_noscript_notice_css(): string {
+		$item     = '#newspack-ui__notices .newspack-ui__snackbar__item[data-active-on-load="true"]';
+		$autohide = $item . '[data-autohide="true"]';
+		$delay    = self::SNACKBAR_AUTOHIDE_DELAY . 'ms';
+		return $item . '{height:auto;opacity:1;pointer-events:auto;transform:none;width:min(var(--newspack-ui-width-s),100%);}'
+			. $item . ' .newspack-ui__snackbar__close{display:none;}'
+			. '@keyframes newspack-ui-snackbar-noscript-out{to{opacity:0;visibility:hidden;pointer-events:none;}}'
+			. $autohide . '{animation:newspack-ui-snackbar-noscript-out var(--newspack-ui-duration-snackbar) var(--newspack-ui-ease-snackbar) ' . $delay . ' forwards;}'
+			. '@media (prefers-reduced-motion:reduce){' . $autohide . '{animation-duration:0s;}}';
 	}
 
 	/**
@@ -450,10 +471,6 @@ class Newspack_UI {
 	 *     @type string $title The modal title.
 	 *     @type string $content The modal content HTML.
 	 *     @type bool   $content_is_safe Whether the content is already safe HTML.
-	 *     @type bool   $drawer Optional. Show the modal as a side drawer that slides in from the left or right edge and
-	 *                          fills the height of the screen, and the width on phones. Its content grows so the
-	 *                          footer sits at the bottom. It opens from the right, or from the side its trigger is on
-	 *                          when opened with the drawers script's openDrawer(). Clicking the backdrop closes it.
 	 *     @type bool   $hide_header Optional. Hide the title bar and Close button, as on a success screen. Escape and a
 	 *                              swipe down still close the modal, and focus and the dialog's name move to the
 	 *                              first heading in the content.
@@ -496,13 +513,11 @@ class Newspack_UI {
 				'form_action' => '',
 				'form_id'     => '',
 				'form_class'  => '',
-				'drawer'      => false,
 			]
 		);
-		$steps           = ! empty( $args['steps'] ) && is_array( $args['steps'] ) ? $args['steps'] : [];
-		$container_class = 'newspack-ui__modal-container' . ( empty( $args['drawer'] ) ? '' : ' newspack-ui__modal-container--drawer' );
+		$steps = ! empty( $args['steps'] ) && is_array( $args['steps'] ) ? $args['steps'] : [];
 		?>
-		<dialog id="newspack-my-account__<?php echo esc_attr( $args['id'] ); ?>" class="<?php echo esc_attr( $container_class ); ?>" data-state="<?php echo esc_attr( $args['state'] ); ?>"<?php echo $steps ? ' data-step="' . esc_attr( array_key_first( $steps ) ) . '"' : ''; ?>>
+		<dialog id="newspack-my-account__<?php echo esc_attr( $args['id'] ); ?>" class="newspack-ui__modal-container" data-state="<?php echo esc_attr( $args['state'] ); ?>"<?php echo $steps ? ' data-step="' . esc_attr( array_key_first( $steps ) ) . '"' : ''; ?>>
 			<div class="newspack-ui__modal-container__overlay"></div>
 			<?php if ( $steps ) : ?>
 			<div class="newspack-ui__modal newspack-ui__modal--steps">
@@ -701,15 +716,6 @@ class Newspack_UI {
 				],
 			]
 		);
-		self::generate_modal(
-			[
-				'id'      => 'ui-demo-drawer',
-				'title'   => 'Your account',
-				'drawer'  => true,
-				'content' => '<p>A drawer slides in from the side its trigger is on: the right by default, the left when the trigger sits in the left half of the screen. It fills the height of the screen, and the width on phones.</p>',
-				'footer'  => '<p>Escape, the close button and the backdrop all close it.</p>',
-			]
-		);
 		$modal = ob_get_clean();
 		ob_start();
 		?>
@@ -730,7 +736,6 @@ class Newspack_UI {
 					<a class="newspack-ui__link" href="#dropdown">Dropdown and confirm dialog</a>
 					<a class="newspack-ui__link" href="#order-table">Order table</a>
 					<a class="newspack-ui__link" href="#modals">Modals</a>
-					<a class="newspack-ui__link" href="#drawers">Drawers</a>
 				</nav>
 			</div>
 
@@ -924,6 +929,14 @@ class Newspack_UI {
 					<p>
 						<label for="ui-demo-disabled">Email address</label>
 						<input id="ui-demo-disabled" type="email" value="robin@example.com" disabled>
+					</p>
+					<p>
+						<label for="ui-demo-text-size">Text size</label>
+						<input id="ui-demo-text-size" type="range" min="80" max="140" step="10" value="100">
+					</p>
+					<p>
+						<label for="ui-demo-text-size-disabled">Text size</label>
+						<input id="ui-demo-text-size-disabled" type="range" min="80" max="140" step="10" value="100" disabled>
 					</p>
 				</form>
 			</section>
@@ -1419,14 +1432,6 @@ class Newspack_UI {
 					</div>
 				</div>
 			</section>
-			<section id="drawers" class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-5">
-				<h2>Drawers</h2>
-				<p>A modal with <code>'drawer' => true</code> opens as a side drawer. Open it with <code>window.newspackUI.openDrawer( drawer, trigger )</code> to slide it in from the side the trigger is on.</p>
-				<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-between">
-					<button type="button" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small ui-demo-open-drawer">Open from the left</button>
-					<button type="button" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small ui-demo-open-drawer">Open from the right</button>
-				</div>
-			</section>
 			<?php echo $modal; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 			<script>
 				( function() {
@@ -1447,13 +1452,6 @@ class Newspack_UI {
 							void actionNotice.offsetWidth;
 						}
 						window.newspackUI.notices.openNotice( actionNotice, false );
-					} );
-					var demoDrawer = document.getElementById( 'newspack-my-account__ui-demo-drawer' );
-					document.querySelectorAll( '.ui-demo-open-drawer' ).forEach( function( button ) {
-						window.newspackUI.connectDrawerTrigger( button, demoDrawer );
-						button.addEventListener( 'click', function() {
-							window.newspackUI.openDrawer( demoDrawer, button );
-						} );
 					} );
 					document.getElementById( 'ui-demo-open-confirm' ).addEventListener( 'click', function() {
 						document.getElementById( 'newspack-my-account__ui-demo-confirm' ).setAttribute( 'data-state', 'open' );

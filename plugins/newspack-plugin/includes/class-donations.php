@@ -75,6 +75,7 @@ class Donations {
 		add_filter( 'wcs_place_subscription_order_text', [ __CLASS__, 'order_button_text' ], 9 );
 		add_filter( 'woocommerce_order_button_text', [ __CLASS__, 'order_button_text' ], 9 );
 		add_filter( 'option_woocommerce_subscriptions_order_button_text', [ __CLASS__, 'order_button_text' ], 9 );
+		add_filter( 'woocommerce_order_button_text', [ __CLASS__, 'resubscribe_order_button_text' ], 20 );
 
 		add_filter( 'render_block', [ __CLASS__, 'prevent_rendering_donate_block' ], 10, 2 );
 		add_action( 'woocommerce_before_product_object_save', [ __CLASS__, 'restore_cleared_minimum_price' ] );
@@ -1301,7 +1302,7 @@ class Donations {
 	 * Merge utm_* parameters from the current request into a params array.
 	 *
 	 * The modal form's own submission is what carries a promo link's values here:
-	 * appendUtmFields() in newspack-blocks' modal.js copies the landing page's
+	 * appendUtmFields() in src/modal-checkout/ copies the landing page's
 	 * utm params onto the form as hidden fields before it submits, so they
 	 * arrive in this request's $_GET rather than depending on the referer.
 	 * Request params win over referer params.
@@ -1671,6 +1672,21 @@ class Donations {
 			return __( 'Donate now', 'newspack-plugin' );
 		}
 		return $text;
+	}
+
+	/**
+	 * Set the "Place order" button text when restarting a canceled donation. Runs after
+	 * WooCommerce Subscriptions sets "Resubscribe" for any resubscribe cart.
+	 *
+	 * @param string $text The button text.
+	 * @return string
+	 */
+	public static function resubscribe_order_button_text( $text ): string {
+		$resubscribe_item = function_exists( 'wcs_cart_contains_resubscribe' ) ? \wcs_cart_contains_resubscribe() : false;
+		if ( self::is_platform_wc() && ! empty( $resubscribe_item['product_id'] ) && self::is_donation_product( $resubscribe_item['product_id'] ) ) {
+			return __( 'Restart donation', 'newspack-plugin' );
+		}
+		return (string) $text;
 	}
 }
 Donations::init();

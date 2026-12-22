@@ -103,7 +103,6 @@ class Audience_Wizard extends Wizard {
 			'salesforce_redirect_url'   => Salesforce::get_redirect_url(),
 			'available_products'        => Content_Gate::get_purchasable_product_options(),
 			'my_account_links_menus'    => My_Account_Links::get_choices(),
-			'is_block_theme'            => wp_is_block_theme(),
 			'show_avatars'              => (bool) get_option( 'show_avatars' ),
 			'can_use_reader_avatars'    => My_Account_Avatar::is_available(),
 			'can_use_billing_documents' => Donations::is_platform_wc() && My_Account_Invoices::is_available(),
@@ -548,6 +547,8 @@ class Audience_Wizard extends Wizard {
 	 *   - memberships (array)                   Memberships integration settings.
 	 *   - can_esp_sync (array)                  Whether ESP sync is currently possible
 	 *                                           and the validation errors if not.
+	 *   - sign_in_media (array{logo:?array{id:int,url:string},image:?array{id:int,url:string}})
+	 *                                           The sign-in page's logo and image.
 	 *   - verification_required_by_gates (array<int,array{id:int,title:string,edit_url:string}>)
 	 *                                           Published content gates that force
 	 *                                           post-registration verification ON. `edit_url`
@@ -570,6 +571,7 @@ class Audience_Wizard extends Wizard {
 				'memberships'                    => self::get_memberships_settings(),
 				'can_esp_sync'                   => Reader_Activation\Contact_Sync::has_one_syncable_integration( true ),
 				'verification_required_by_gates' => self::get_verification_required_gates_with_edit_urls(),
+				'sign_in_media'                  => Sign_In_Page::get_media(),
 			]
 		);
 	}
@@ -626,6 +628,7 @@ class Audience_Wizard extends Wizard {
 				'required_plugins'     => Reader_Activation::get_reader_revenue_required_plugins(),
 				'memberships'          => self::get_memberships_settings(),
 				'can_esp_sync'         => Reader_Activation\Contact_Sync::has_one_syncable_integration( true ),
+				'sign_in_media'        => Sign_In_Page::get_media(),
 			]
 		);
 	}

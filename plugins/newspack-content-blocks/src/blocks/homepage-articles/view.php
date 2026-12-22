@@ -8,6 +8,8 @@
 namespace Newspack_Content_Blocks\Homepage_Articles;
 
 use Newspack_Content_Blocks\Blocks;
+use Newspack_Content_Blocks\Content_Loop;
+use Newspack_Content_Blocks\Contextual_Query;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -332,10 +334,33 @@ function render( $attributes ) {
 		return '';
 	}
 
+	if ( Contextual_Query::hides_on_paged( $attributes ) && Contextual_Query::is_paged_view() ) {
+		return '';
+	}
+
 	$block_name = apply_filters( 'newspack_blocks_block_name', 'newspack-blocks/homepage-articles' );
-	$article_query = new \WP_Query( Blocks::build_articles_query( $attributes, $block_name ) );
+	$is_contextual = Contextual_Query::is_contextual( $attributes );
+	if ( $is_contextual ) {
+		$attributes        = Contextual_Query::with_stack_order( $attributes );
+		$contextual_paging = Contextual_Query::get_block_paging( $attributes );
+	}
+	$query_args    = Blocks::build_articles_query( $attributes, $block_name );
+	$article_query = new \WP_Query( $query_args );
+	if ( $is_contextual ) {
+		Contextual_Query::mark_rendered( $attributes );
+	}
 	if ( ! $article_query->have_posts() ) {
+		if ( $is_contextual && Contextual_Query::claim_no_results_message() ) {
+			return sprintf(
+				'<div class="%1$s"><p class="wpnbha__no-results">%2$s</p></div>',
+				esc_attr( Blocks::block_classes( 'homepage-articles', $attributes, [ 'wpnbha', 'is-empty' ] ) ),
+				esc_html__( 'Nothing matched your search. Try different or fewer words.', 'newspack-content-blocks' )
+			);
+		}
 		return;
+	}
+	if ( $is_contextual ) {
+		Contextual_Query::mark_results_shown();
 	}
 
 	// If the block is rendered in wp_kses_post() call, ensure the `time` tag is allowed.
@@ -410,6 +435,28 @@ function render( $attributes ) {
 		$styles = 'color: ' . $attributes['customTextColor'] . ';';
 	}
 
+	$rest_params = [
+		'page' => 2,
+	];
+	if ( $is_contextual ) {
+		$offset       = (int) ( $query_args['offset'] ?? 0 );
+		$found_posts  = (int) $article_query->found_posts;
+		$deduplicate  = Blocks::should_deduplicate_block( $attributes );
+
+		$rest_params['contextualQuery'] = Contextual_Query::get_request_context();
+		if ( $deduplicate && is_singular() ) {
+			global $newspack_blocks_all_specific_posts_ids;
+			$rest_params['contextualQuery']['skip_ids'] = array_values( array_map( 'intval', (array) $newspack_blocks_all_specific_posts_ids ) );
+		}
+		$rest_params['contextualOffset'] = $deduplicate ? $contextual_paging['page_start'] : $offset;
+
+		$has_more_pages = $found_posts > max( $offset + $article_query->post_count, $contextual_paging['page_end'] );
+	} else {
+		$page = $article_query->paged ?? 1;
+
+		$has_more_pages = ( ++$page ) <= $article_query->max_num_pages;
+	}
+
 	$articles_rest_url = add_query_arg(
 		array_merge(
 			map_deep(
@@ -418,16 +465,10 @@ function render( $attributes ) {
 					return false === $attribute ? '0' : rawurlencode( $attribute );
 				}
 			),
-			[
-				'page' => 2,
-			]
+			map_deep( $rest_params, 'rawurlencode' )
 		),
 		rest_url( '/newspack-blocks/v1/articles' )
 	);
-
-	$page = $article_query->paged ?? 1;
-
-	$has_more_pages = ( ++$page ) <= $article_query->max_num_pages;
 
 	/**
 	 * Hide the "More" button on private sites.
@@ -440,6 +481,12 @@ function render( $attributes ) {
 
 	$has_more_button = ! $is_blog_private && $has_more_pages && (bool) $attributes['moreButton'];
 
+	// The template's Pagination block pages contextual blocks, so a Load more button would repeat the next page's posts.
+	// A single post or page has no pages for it to link to, so the button stays there.
+	if ( $is_contextual && ! is_singular() && Contextual_Query::template_has_pagination() ) {
+		$has_more_button = false;
+	}
+
 	if ( $has_more_button ) {
 		$classes .= ' has-more-button';
 	}
@@ -451,7 +498,7 @@ function render( $attributes ) {
 		class="<?php echo esc_attr( $classes ); ?>"
 		style="<?php echo esc_attr( $styles ); ?>"
 		>
-		<div data-posts data-current-post-id="<?php the_ID(); ?>">
+		<div data-posts data-current-post-id="<?php echo esc_attr( is_singular() ? get_the_ID() : 0 ); ?>">
 			<?php if ( '' !== $attributes['sectionHeader'] ) : ?>
 				<h2 class="article-section-title">
 					<span><?php echo wp_kses_post( $attributes['sectionHeader'] ); ?></span>
@@ -489,7 +536,7 @@ function render( $attributes ) {
 				<span class="loading"></span>
 			</button>
 			<p class="error">
-				<?php esc_html_e( 'Something went wrong. Please refresh the page and/or try again.', 'newspack-content-blocks' ); ?>
+				<?php esc_html_e( "Couldn't load more. Try again.", 'newspack-content-blocks' ); ?>
 			</p>
 
 		<?php endif; ?>
@@ -519,7 +566,7 @@ function register() {
 				'api_version'     => $block['apiVersion'],
 				'attributes'      => $block['attributes'],
 				'render_callback' => __NAMESPACE__ . '\\render',
-				'supports'        => [],
+				'supports'        => Content_Loop::is_available() ? [ 'inserter' => false ] : [],
 			),
 			$block['name']
 		)
@@ -606,32 +653,5 @@ function format_byline( $author_info ) {
  * @param string $post_id Post ID.
  */
 function format_categories( $post_id ) {
-	$category = false;
-	// Use Yoast primary category if set.
-	if ( class_exists( 'WPSEO_Primary_Term' ) ) {
-		$primary_term = new \WPSEO_Primary_Term( 'category', $post_id );
-		$category_id  = $primary_term->get_primary_term();
-		if ( $category_id ) {
-			$category = get_term( $category_id );
-		}
-	}
-	if ( ! $category ) {
-		$categories_list = get_the_category();
-		if ( ! empty( $categories_list ) ) {
-			$category = $categories_list[0];
-		}
-	}
-
-	if ( ! is_a( $category, 'WP_Term' ) ) {
-		return '';
-	}
-
-	$category_link      = get_category_link( $category->term_id );
-	$category_formatted = esc_html( $category->name );
-
-	if ( ! empty( $category_link ) ) {
-		$category_formatted = '<a href="' . esc_url( $category_link ) . '">' . $category_formatted . '</a>';
-	}
-
-	return apply_filters( 'newspack_blocks_categories', $category_formatted );
+	return Blocks::get_primary_category_link( (int) $post_id );
 }

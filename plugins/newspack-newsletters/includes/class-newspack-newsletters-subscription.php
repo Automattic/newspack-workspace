@@ -276,7 +276,7 @@ class Newspack_Newsletters_Subscription {
 	}
 
 	/**
-	 * REST args for the list fields shown on the reader's Newsletters page.
+	 * REST args for the list fields shown to readers.
 	 *
 	 * @return array[]
 	 */
@@ -293,6 +293,11 @@ class Newspack_Newsletters_Subscription {
 					}
 					return 0 === (int) $value || wp_attachment_is_image( (int) $value );
 				},
+			],
+			'category'   => [
+				'type'              => 'string',
+				'required'          => false,
+				'sanitize_callback' => 'sanitize_text_field',
 			],
 			'frequency'  => [
 				'type'              => 'string',
@@ -1368,13 +1373,15 @@ class Newspack_Newsletters_Subscription {
 	 * Get current user email verification transient key.
 	 *
 	 * @param string $email Email address being verified. Default is the current user's email.
+	 * @param string $algo  HMAC algorithm for the email hash. Links are stored under the SHA-256
+	 *                      name; process_email_verification() also accepts the MD5 name.
 	 */
-	private static function get_email_verification_transient_key( $email = '' ) {
+	private static function get_email_verification_transient_key( $email = '', $algo = 'sha256' ) {
 		$user_id = get_current_user_id();
 		if ( empty( $email ) ) {
 			$email = get_user_by( 'id', $user_id )->user_email;
 		}
-		return sprintf( 'newspack_newsletters_email_verification_%s_%s', $user_id, wp_hash( $email ) );
+		return sprintf( 'newspack_newsletters_email_verification_%s_%s', $user_id, wp_hash( $email, 'auth', $algo ) );
 	}
 
 	/**
@@ -1497,6 +1504,10 @@ class Newspack_Newsletters_Subscription {
 		}
 		$transient_key = self::get_email_verification_transient_key();
 		$token         = get_transient( $transient_key );
+		if ( ! $token ) {
+			$transient_key = self::get_email_verification_transient_key( '', 'md5' );
+			$token         = get_transient( $transient_key );
+		}
 		if ( ! $token ) {
 			wp_die( esc_html( __( 'Invalid request.', 'newspack-newsletters' ) ), '', 400 );
 		}
@@ -2444,6 +2455,7 @@ class Newspack_Newsletters_Subscription {
 			]
 		);
 		$title     = (string) $list['title'];
+		$category  = isset( $list['category'] ) ? trim( (string) $list['category'] ) : '';
 		$frequency = isset( $list['frequency'] ) ? trim( (string) $list['frequency'] ) : '';
 		$image_id  = isset( $list['image_id'] ) ? (int) $list['image_id'] : 0;
 		$labels    = [
@@ -2483,6 +2495,9 @@ class Newspack_Newsletters_Subscription {
 		<li class="newspack-newsletters__manage-list<?php echo $image ? ' newspack-newsletters__manage-list--has-image' : ''; ?>">
 			<?php echo $image; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 			<div class="newspack-newsletters__manage-list-details">
+				<?php if ( '' !== $category ) : ?>
+					<p class="newspack-newsletters__manage-list-category newspack-ui__font--2xs"><?php echo esc_html( $category ); ?></p>
+				<?php endif; ?>
 				<p class="newspack-newsletters__manage-list-heading">
 					<span class="newspack-newsletters__manage-list-title"><?php echo esc_html( $title ); ?></span>
 					<?php if ( '' !== $frequency ) : ?>

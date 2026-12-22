@@ -1,70 +1,6 @@
 @use "../../../../packages/colors/colors.module" as colors;
 
-:root {
-	// Neutral:
-	--newspack-ui-color-neutral-0: #{colors.$neutral-000};
-	--newspack-ui-color-neutral-5: #{colors.$neutral-050};
-	--newspack-ui-color-neutral-10: #{colors.$neutral-100};
-	--newspack-ui-color-neutral-20: #{colors.$neutral-200};
-	--newspack-ui-color-neutral-30: #{colors.$neutral-300};
-	--newspack-ui-color-neutral-40: #{colors.$neutral-400};
-	--newspack-ui-color-neutral-50: #{colors.$neutral-500};
-	--newspack-ui-color-neutral-60: #{colors.$neutral-600};
-	--newspack-ui-color-neutral-70: #{colors.$neutral-700};
-	--newspack-ui-color-neutral-80: #{colors.$neutral-800};
-	--newspack-ui-color-neutral-90: #{colors.$neutral-900};
-	--newspack-ui-color-neutral-100: #{colors.$neutral-1000};
-
-	// Overlay:
-	--newspack-ui-color-overlay-0: #{colors.$overlay-000};
-	--newspack-ui-color-overlay-5: #{colors.$overlay-050};
-	--newspack-ui-color-overlay-10: #{colors.$overlay-100};
-	--newspack-ui-color-overlay-20: #{colors.$overlay-200};
-	--newspack-ui-color-overlay-30: #{colors.$overlay-300};
-	--newspack-ui-color-overlay-40: #{colors.$overlay-400};
-	--newspack-ui-color-overlay-50: #{colors.$overlay-500};
-	--newspack-ui-color-overlay-60: #{colors.$overlay-600};
-	--newspack-ui-color-overlay-70: #{colors.$overlay-700};
-	--newspack-ui-color-overlay-80: #{colors.$overlay-800};
-	--newspack-ui-color-overlay-90: #{colors.$overlay-900};
-	--newspack-ui-color-overlay-100: #{colors.$overlay-1000};
-
-	// Primary:
-	--newspack-ui-color-primary-0: #{colors.$primary-000};
-	--newspack-ui-color-primary-5: #{colors.$primary-050};
-	--newspack-ui-color-primary-10: #{colors.$primary-100};
-	--newspack-ui-color-primary-20: #{colors.$primary-200};
-	--newspack-ui-color-primary-30: #{colors.$primary-300};
-	--newspack-ui-color-primary-40: #{colors.$primary-400};
-	--newspack-ui-color-primary-50: #{colors.$primary-500};
-	--newspack-ui-color-primary-60: #{colors.$primary-600};
-	--newspack-ui-color-primary-70: #{colors.$primary-700};
-	--newspack-ui-color-primary-80: #{colors.$primary-800};
-	--newspack-ui-color-primary-90: #{colors.$primary-900};
-	--newspack-ui-color-primary-100: #{colors.$primary-1000};
-
-	// Success:
-	--newspack-ui-color-success-0: #{colors.$success-000};
-	--newspack-ui-color-success-5: #{colors.$success-050};
-	--newspack-ui-color-success-50: #{colors.$success-500};
-	--newspack-ui-color-success-60: #{colors.$success-600};
-
-	// Error:
-	--newspack-ui-color-error-0: #{colors.$error-000};
-	--newspack-ui-color-error-5: #{colors.$error-050};
-	--newspack-ui-color-error-50: #{colors.$error-500};
-	--newspack-ui-color-error-60: #{colors.$error-600};
-	--newspack-ui-color-error-70: #{colors.$error-700};
-	--newspack-ui-color-error-80: #{colors.$error-800};
-
-	// Warning:
-	--newspack-ui-color-warning-0: #{colors.$warning-000};
-	--newspack-ui-color-warning-5: #{colors.$warning-050};
-	--newspack-ui-color-warning-30: #{colors.$warning-300};
-	--newspack-ui-color-warning-40: #{colors.$warning-400};
-	--newspack-ui-color-warning-50: #{colors.$warning-500};
-	--newspack-ui-color-warning-60: #{colors.$warning-600};
-
+@mixin semantic {
 	--newspack-ui-color-base: var(--newspack-ui-color-neutral-0);
 	--newspack-ui-color-contrast: var(--newspack-ui-color-neutral-90);
 	--newspack-ui-color-accent: var(--newspack-ui-color-contrast);
@@ -162,8 +98,88 @@
 	}
 }
 
+:root {
+	// Neutral:
+	--newspack-ui-color-neutral-0: #{colors.$neutral-000};
+	--newspack-ui-color-neutral-5: #{colors.$neutral-050};
+	--newspack-ui-color-neutral-10: #{colors.$neutral-100};
+	--newspack-ui-color-neutral-20: #{colors.$neutral-200};
+	--newspack-ui-color-neutral-30: #{colors.$neutral-300};
+	--newspack-ui-color-neutral-40: #{colors.$neutral-400};
+	--newspack-ui-color-neutral-50: #{colors.$neutral-500};
+	--newspack-ui-color-neutral-60: #{colors.$neutral-600};
+	--newspack-ui-color-neutral-70: #{colors.$neutral-700};
+	--newspack-ui-color-neutral-80: #{colors.$neutral-800};
+	--newspack-ui-color-neutral-90: #{colors.$neutral-900};
+	--newspack-ui-color-neutral-100: #{colors.$neutral-1000};
+
+	// Overlay:
+	--newspack-ui-color-overlay-0: #{colors.$overlay-000};
+	--newspack-ui-color-overlay-5: #{colors.$overlay-050};
+	--newspack-ui-color-overlay-10: #{colors.$overlay-100};
+	--newspack-ui-color-overlay-20: #{colors.$overlay-200};
+	--newspack-ui-color-overlay-30: #{colors.$overlay-300};
+	--newspack-ui-color-overlay-40: #{colors.$overlay-400};
+	--newspack-ui-color-overlay-50: #{colors.$overlay-500};
+	--newspack-ui-color-overlay-60: #{colors.$overlay-600};
+	--newspack-ui-color-overlay-70: #{colors.$overlay-700};
+	--newspack-ui-color-overlay-80: #{colors.$overlay-800};
+	--newspack-ui-color-overlay-90: #{colors.$overlay-900};
+	--newspack-ui-color-overlay-100: #{colors.$overlay-1000};
+
+	// Primary:
+	--newspack-ui-color-primary-0: #{colors.$primary-000};
+	--newspack-ui-color-primary-5: #{colors.$primary-050};
+	--newspack-ui-color-primary-10: #{colors.$primary-100};
+	--newspack-ui-color-primary-20: #{colors.$primary-200};
+	--newspack-ui-color-primary-30: #{colors.$primary-300};
+	--newspack-ui-color-primary-40: #{colors.$primary-400};
+	--newspack-ui-color-primary-50: #{colors.$primary-500};
+	--newspack-ui-color-primary-60: #{colors.$primary-600};
+	--newspack-ui-color-primary-70: #{colors.$primary-700};
+	--newspack-ui-color-primary-80: #{colors.$primary-800};
+	--newspack-ui-color-primary-90: #{colors.$primary-900};
+	--newspack-ui-color-primary-100: #{colors.$primary-1000};
+
+	// Success:
+	--newspack-ui-color-success-0: #{colors.$success-000};
+	--newspack-ui-color-success-5: #{colors.$success-050};
+	--newspack-ui-color-success-50: #{colors.$success-500};
+	--newspack-ui-color-success-60: #{colors.$success-600};
+
+	// Error:
+	--newspack-ui-color-error-0: #{colors.$error-000};
+	--newspack-ui-color-error-5: #{colors.$error-050};
+	--newspack-ui-color-error-50: #{colors.$error-500};
+	--newspack-ui-color-error-60: #{colors.$error-600};
+	--newspack-ui-color-error-70: #{colors.$error-700};
+	--newspack-ui-color-error-80: #{colors.$error-800};
+
+	// Warning:
+	--newspack-ui-color-warning-0: #{colors.$warning-000};
+	--newspack-ui-color-warning-5: #{colors.$warning-050};
+	--newspack-ui-color-warning-30: #{colors.$warning-300};
+	--newspack-ui-color-warning-40: #{colors.$warning-400};
+	--newspack-ui-color-warning-50: #{colors.$warning-500};
+	--newspack-ui-color-warning-60: #{colors.$warning-600};
+
+	@include semantic;
+}
+
 :root,
 .newspack-ui__button,
 .newspack-ui__badge {
 	--newspack-ui-color-border-outline: color-mix(in oklab, currentcolor var(--newspack-ui-color-border-outline-mix), transparent);
+}
+
+@media ( prefers-color-scheme: dark ) {
+	:root:not([data-newspack-scheme="light"]) :where(body:not(.wp-admin, .block-editor-iframe__body)) .newspack-keep-light {
+		@include semantic;
+	}
+}
+
+:root[data-newspack-scheme="dark"] .newspack-keep-light,
+:root .editor-styles-wrapper[data-newspack-scheme="dark"],
+:root .editor-styles-wrapper[data-newspack-scheme="dark"] .newspack-keep-light {
+	@include semantic;
 }

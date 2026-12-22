@@ -54,6 +54,8 @@ const EditorAdditions = () => {
 				if ( isOverlayPlacement( placement ) ) {
 					blockEditor.classList.add( `is-size-${ overlay_size }` );
 				}
+
+				blockEditor.classList.toggle( 'is-block-theme', Boolean( window.newspack_popups_data?.is_block_theme ) );
 			}
 		};
 		return whenEditorReady( applySize );

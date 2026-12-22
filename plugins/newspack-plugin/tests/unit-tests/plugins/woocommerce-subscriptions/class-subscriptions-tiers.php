@@ -297,6 +297,14 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Stand in for an active Name Your Price plugin. Only call from a test run in a
+	 * separate process, since the class can't be undefined.
+	 */
+	private function activate_name_your_price() {
+		require_once __DIR__ . '/../../../mocks/wc-name-your-price-mock.php';
+	}
+
+	/**
 	 * The pure decision helper: a different product is never a "same" switch.
 	 */
 	public function test_is_same_subscription_switch_different_product() {
@@ -365,8 +373,12 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 
 	/**
 	 * A name-your-price amount change on the same product is allowed.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
 	public function test_prevent_switch_allows_nyp_amount_change() {
+		$this->activate_name_your_price();
 		$user_id = self::factory()->user->create();
 		wp_set_current_user( $user_id );
 		$subscription                = $this->make_subscription( $user_id, 'active', 102, 10.00, [ '_nyp' => 'yes' ] );
@@ -378,8 +390,12 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 
 	/**
 	 * A name-your-price "switch" to the same product and amount is blocked.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
 	public function test_prevent_switch_blocks_nyp_same_amount() {
+		$this->activate_name_your_price();
 		$user_id = self::factory()->user->create();
 		wp_set_current_user( $user_id );
 		$subscription                = $this->make_subscription( $user_id, 'active', 102, 10.00, [ '_nyp' => 'yes' ] );
@@ -448,8 +464,12 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 	 * Name-your-price billed every N>1 periods: the amount is compared per period, so an
 	 * unchanged per-period amount is blocked even though it differs from the full-cycle
 	 * line total.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
 	public function test_prevent_switch_blocks_nyp_same_amount_multi_interval() {
+		$this->activate_name_your_price();
 		$user_id = self::factory()->user->create();
 		wp_set_current_user( $user_id );
 		// $20 billed every 2 months → $10 per period.
@@ -472,8 +492,12 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 	/**
 	 * The same multi-interval name-your-price subscription allows a genuine per-period
 	 * change.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
 	public function test_prevent_switch_allows_nyp_changed_amount_multi_interval() {
+		$this->activate_name_your_price();
 		$user_id = self::factory()->user->create();
 		wp_set_current_user( $user_id );
 		$subscription                    = $this->make_subscription(
@@ -664,8 +688,12 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 	 * Name-your-price with quantity > 1: the line total is normalized per unit
 	 * before comparing, so an unchanged per-unit amount is blocked and a changed
 	 * one is allowed.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
 	public function test_prevent_switch_nyp_compares_per_unit_amount() {
+		$this->activate_name_your_price();
 		$user_id = self::factory()->user->create();
 		wp_set_current_user( $user_id );
 		// 2 seats at $10/unit → $20 line total, monthly.
@@ -683,8 +711,12 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 	 * The name-your-price comparison uses the pre-discount subtotal: a coupon on
 	 * the existing subscription discounts the line total, which must not make an
 	 * unchanged amount re-submission look like a genuine change.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
 	public function test_prevent_switch_nyp_compares_pre_discount_amount() {
+		$this->activate_name_your_price();
 		$user_id = self::factory()->user->create();
 		wp_set_current_user( $user_id );
 		wc_create_mock_product(
@@ -1226,6 +1258,57 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A one-seat subscription switching period or tier keeps its one seat: every
+	 * tier's minimum gives way to the seats the line already pays for, so the reader
+	 * is never forced up to a tier's two-seat minimum just to change plan.
+	 */
+	public function test_switch_keeps_a_one_seat_line_below_a_tier_minimum() {
+		$user_id = self::factory()->user->create();
+		wp_set_current_user( $user_id );
+		$this->make_tier_product( 350, $this->per_seat_meta( 1, 0 ) );
+		$this->make_tier_product( 351, $this->per_seat_meta( 2, 0 ) );
+		$grouped     = wc_create_mock_product(
+			[
+				'id'       => 352,
+				'type'     => 'grouped',
+				'name'     => 'Tiers',
+				'children' => [ 350, 351 ],
+			]
+		);
+		$switch_data = $this->make_switch_data( $user_id, [ 350, 351 ], 350, 1 );
+
+		$html = $this->render_tier_form( $grouped, $switch_data );
+
+		$this->assertStringContainsString( 'value="351" data-per-seat="1" data-seats-min="1"', $html );
+		$this->assertStringContainsString( 'id="newspack-group-seats-item-' . $switch_data['item_id'] . '" step="1" min="1" value="1"', $html );
+	}
+
+	/**
+	 * A group of three switching toward a tier that sells from five sees that tier's
+	 * minimum, as it always has: only a one-seat subscription keeps its seat below it.
+	 */
+	public function test_switch_holds_a_group_to_a_higher_tier_minimum() {
+		$user_id = self::factory()->user->create();
+		wp_set_current_user( $user_id );
+		$this->make_tier_product( 353, $this->per_seat_meta( 2, 0 ) );
+		$this->make_tier_product( 354, $this->per_seat_meta( 5, 0 ) );
+		$grouped     = wc_create_mock_product(
+			[
+				'id'       => 355,
+				'type'     => 'grouped',
+				'name'     => 'Tiers',
+				'children' => [ 353, 354 ],
+			]
+		);
+		$switch_data = $this->make_switch_data( $user_id, [ 353, 354 ], 353, 3 );
+
+		$html = $this->render_tier_form( $grouped, $switch_data );
+
+		$this->assertStringContainsString( 'value="354" data-per-seat="1" data-seats-min="5"', $html );
+		$this->assertStringContainsString( 'id="newspack-group-seats-item-' . $switch_data['item_id'] . '" step="1" min="2" value="3"', $html );
+	}
+
+	/**
 	 * Each tier publishes its own seat bounds on its radio, so the single seats
 	 * field can follow whichever tier is checked. A flat tier publishes none,
 	 * which is what tells the field to hide and stop submitting.
@@ -1392,5 +1475,200 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 		unset( $_REQUEST['switch-subscription'], $_REQUEST['item'] );
 
 		$this->assertNull( Subscriptions_Tiers::vouch_switch_quantity( null, 340, 4 ) );
+	}
+
+	/**
+	 * Build a grouped product offering one fixed-price tier (701) and one Name
+	 * Your Price tier (702) in the same billing period.
+	 *
+	 * @param array $nyp_meta Extra meta for the Name Your Price tier, such as a suggested or minimum price.
+	 *
+	 * @return \WC_Product The grouped product (id 700).
+	 */
+	private function make_group_with_nyp_tier( $nyp_meta = [] ) {
+		$this->make_tier_product( 701 );
+		$this->make_tier_product( 702, array_merge( [ '_nyp' => 'yes' ], $nyp_meta ) );
+		return wc_create_mock_product(
+			[
+				'id'       => 700,
+				'type'     => 'grouped',
+				'children' => [ 701, 702 ],
+			]
+		);
+	}
+
+	/**
+	 * A new purchase leaves out a Name Your Price tier with no suggested or
+	 * minimum price, which has nothing to charge.
+	 *
+	 * @dataProvider unpriced_nyp_meta
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 *
+	 * @param array $nyp_meta Meta that leaves the tier without a price.
+	 */
+	public function test_purchase_form_leaves_out_unpriced_nyp_tier( $nyp_meta ) {
+		$this->activate_name_your_price();
+		$html = $this->render_tier_form( $this->make_group_with_nyp_tier( $nyp_meta ) );
+
+		$this->assertStringContainsString( 'value="701"', $html );
+		$this->assertStringNotContainsString( 'value="702"', $html );
+	}
+
+	/**
+	 * Meta that leaves a Name Your Price tier without a price.
+	 *
+	 * @return array
+	 */
+	public function unpriced_nyp_meta() {
+		return [
+			'no prices'            => [ [] ],
+			'0.00 suggested price' => [ [ '_suggested_price' => '0.00' ] ],
+			'0.00 minimum price'   => [ [ '_min_price' => '0.00' ] ],
+		];
+	}
+
+	/**
+	 * A Name Your Price tier with a suggested or a minimum price is still offered.
+	 *
+	 * @dataProvider priced_nyp_meta
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 *
+	 * @param array $nyp_meta Meta that gives the tier a price.
+	 */
+	public function test_purchase_form_keeps_priced_nyp_tier( $nyp_meta ) {
+		$this->activate_name_your_price();
+		$html = $this->render_tier_form( $this->make_group_with_nyp_tier( $nyp_meta ) );
+
+		$this->assertStringContainsString( 'value="701"', $html );
+		$this->assertStringContainsString( 'value="702"', $html );
+	}
+
+	/**
+	 * Meta that gives a Name Your Price tier a price.
+	 *
+	 * @return array
+	 */
+	public function priced_nyp_meta() {
+		return [
+			'suggested price'                     => [ [ '_suggested_price' => '5' ] ],
+			'minimum price'                       => [ [ '_min_price' => '3' ] ],
+			'suggested price with a 0.00 minimum' => [
+				[
+					'_suggested_price' => '5',
+					'_min_price'       => '0.00',
+				],
+			],
+		];
+	}
+
+	/**
+	 * The switch modal keeps every tier: the reader names an amount there, and the
+	 * modal starts from what they already pay.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_switch_form_keeps_unpriced_nyp_tier() {
+		$this->activate_name_your_price();
+		$user_id = self::factory()->user->create();
+		wp_set_current_user( $user_id );
+		$product     = $this->make_group_with_nyp_tier();
+		$switch_data = $this->make_switch_data( $user_id, [ 701 ], 701, 1 );
+
+		$html = $this->render_tier_form( $product, $switch_data );
+
+		$this->assertStringContainsString( 'value="702"', $html );
+	}
+
+	/**
+	 * A product whose only tiers are unpriced Name Your Price ones has nothing to
+	 * sell, which is what lets the Checkout Button hide itself.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_purchasable_tiers_are_empty_when_every_tier_is_unpriced_nyp() {
+		$this->activate_name_your_price();
+		$this->make_tier_product( 711, [ '_nyp' => 'yes' ] );
+		$product = wc_create_mock_product(
+			[
+				'id'       => 710,
+				'type'     => 'grouped',
+				'children' => [ 711 ],
+			]
+		);
+
+		$this->assertNotEmpty( Subscriptions_Tiers::get_tiers_by_frequency( $product ) );
+		$this->assertSame( [], Subscriptions_Tiers::get_purchasable_tiers( $product ) );
+		$this->assertSame( '', $this->render_tier_form( $product ) );
+	}
+
+	/**
+	 * Without the Name Your Price plugin, a flagged tier with no suggested or minimum price
+	 * sells at its regular price, so it's still offered.
+	 */
+	public function test_flagged_tier_with_a_price_is_offered_without_the_plugin() {
+		$html = $this->render_tier_form( $this->make_group_with_nyp_tier() );
+
+		$this->assertStringContainsString( 'value="702"', $html );
+	}
+
+	/**
+	 * Without the Name Your Price plugin, a flagged product's amount can't be applied, so
+	 * a "switch" to the same product with a new amount is blocked as the same subscription.
+	 */
+	public function test_prevent_switch_blocks_nyp_amount_change_without_the_plugin() {
+		$user_id = self::factory()->user->create();
+		wp_set_current_user( $user_id );
+		$subscription                    = $this->make_subscription( $user_id, 'active', 102, 10.00, [ '_nyp' => 'yes' ] );
+		$_REQUEST['switch-subscription'] = (string) $subscription->get_id();
+		$_REQUEST['price']               = '15';
+
+		$this->assertFalse( Subscriptions_Tiers::prevent_switch_to_same_subscription( true, 102 ) );
+	}
+
+	/**
+	 * Render the tiers form for a product whose only tier is flagged name-your-price.
+	 *
+	 * @return string The form markup.
+	 */
+	private function render_single_nyp_tier_form() {
+		$product = $this->make_tier_product(
+			301,
+			[
+				'_nyp'             => 'yes',
+				'_suggested_price' => '10',
+			]
+		);
+		return $this->render_tier_form( $product );
+	}
+
+	/**
+	 * Without the Name Your Price plugin, the form doesn't ask for an amount it can't
+	 * charge: it offers the tier at its regular price.
+	 */
+	public function test_form_asks_for_no_amount_without_the_plugin() {
+		$html = $this->render_single_nyp_tier_form();
+
+		$this->assertStringNotContainsString( 'name="price"', $html );
+		$this->assertStringNotContainsString( 'newspack__subscription-tiers__form nyp', $html );
+		$this->assertStringContainsString( 'name="product_id" value="301"', $html );
+	}
+
+	/**
+	 * With the plugin active, the same tier asks for an amount.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_form_asks_for_an_amount_with_the_plugin() {
+		$this->activate_name_your_price();
+
+		$html = $this->render_single_nyp_tier_form();
+
+		$this->assertStringContainsString( 'name="price"', $html );
+		$this->assertStringContainsString( 'newspack__subscription-tiers__form nyp', $html );
 	}
 }

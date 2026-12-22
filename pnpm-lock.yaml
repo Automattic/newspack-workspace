@@ -209,47 +209,53 @@ importers:
       '@babel/runtime':
         specifier: ^7.29.7
         version: 7.29.7
+      '@wordpress/a11y':
+        specifier: ^4.48.0 || ^5.0.0
+        version: 4.48.0
       '@wordpress/admin-ui':
         specifier: 3.1.0
         version: 3.1.0(@date-fns/tz@1.5.0)(@emotion/is-prop-valid@1.4.0)(@types/react-dom@19.2.3(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@wordpress/api-fetch':
-        specifier: ^7.48.0
+        specifier: ^7.48.0 || ^8.0.0
         version: 7.48.0
       '@wordpress/base-styles':
-        specifier: ^6.9.0
+        specifier: ^6.9.0 || ^15.0.0
         version: 6.20.0
       '@wordpress/components':
-        specifier: ^30.6.0
+        specifier: ^30.6.0 || ^45.0.0
         version: 30.9.0(@emotion/is-prop-valid@1.4.0)(@types/react-dom@19.2.3(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@wordpress/compose':
-        specifier: ^7.33.0
+        specifier: ^7.33.0 || ^9.0.0
         version: 7.46.0(react@18.3.1)
       '@wordpress/data':
-        specifier: ^10.48.0
+        specifier: ^10.48.0 || ^11.0.0
         version: 10.48.0(@types/react-dom@19.2.3(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@wordpress/dataviews':
         specifier: ^22.0.0
         version: 22.0.0(@emotion/is-prop-valid@1.4.0)(@types/react-dom@19.2.3(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@wordpress/date':
+        specifier: ^5.48.0 || ^6.0.0
+        version: 5.48.0
       '@wordpress/dom-ready':
-        specifier: ^4.48.0
+        specifier: ^4.48.0 || ^5.0.0
         version: 4.48.0
       '@wordpress/element':
-        specifier: ^6.33.0
+        specifier: ^6.33.0 || ^10.0.0
         version: 6.46.0
       '@wordpress/hooks':
-        specifier: ^4.48.0
+        specifier: ^4.48.0 || ^5.0.0
         version: 4.48.0
       '@wordpress/html-entities':
-        specifier: ^4.48.0
+        specifier: ^4.48.0 || ^5.0.0
         version: 4.48.0
       '@wordpress/i18n':
-        specifier: ^6.21.0
+        specifier: ^6.21.0 || ^7.0.0
         version: 6.21.0
       '@wordpress/icons':
         specifier: ^21.0.0
         version: 21.0.0(@types/react-dom@19.2.3(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@wordpress/keycodes':
-        specifier: ^4.48.0
+        specifier: ^4.48.0 || ^5.0.0
         version: 4.48.0
       '@wordpress/style-runtime':
         specifier: ^0.15.0
@@ -261,7 +267,7 @@ importers:
         specifier: ^0.26.0
         version: 0.26.0(@date-fns/tz@1.5.0)(@types/react-dom@19.2.3(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@wordpress/url':
-        specifier: ^4.48.0
+        specifier: ^4.48.0 || ^5.0.0
         version: 4.48.0
       classnames:
         specifier: ^2.3.1
@@ -269,9 +275,6 @@ importers:
       lodash:
         specifier: ^4.17.21
         version: 4.18.1
-      moment-range:
-        specifier: ^3.1.1
-        version: 3.1.1(moment@2.31.0)
       newspack-icons:
         specifier: workspace:*
         version: link:../icons
@@ -281,6 +284,12 @@ importers:
       qs:
         specifier: ^6.15.2
         version: 6.15.2
+      react:
+        specifier: 18.3.1
+        version: 18.3.1
+      react-dom:
+        specifier: 18.3.1
+        version: 18.3.1(react@18.3.1)
       react-router-dom:
         specifier: ^5.3.4
         version: 5.3.4(react@18.3.1)
@@ -539,49 +548,6 @@ importers:
       prop-types:
         specifier: ^15.8.0
         version: 15.8.1
-
-  plugins/newspack-blocks:
-    dependencies:
-      '@wordpress/ui':
-        specifier: ^0.26.0
-        version: 0.26.0(@date-fns/tz@1.5.0)(@types/react-dom@19.2.3(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      classnames:
-        specifier: ^2.5.1
-        version: 2.5.1
-      lodash:
-        specifier: ^4.17.21
-        version: 4.18.1
-      newspack-colors:
-        specifier: workspace:*
-        version: link:../../packages/colors
-      newspack-icons:
-        specifier: workspace:*
-        version: link:../../packages/icons
-      newspack-motion:
-        specifier: workspace:*
-        version: link:../../packages/motion
-      redux:
-        specifier: ^5.0.0
-        version: 5.0.1
-      redux-saga:
-        specifier: ^1.5.0
-        version: 1.5.0
-      regenerator-runtime:
-        specifier: ^0.14.1
-        version: 0.14.1
-      swiper:
-        specifier: 12.2.0
-        version: 12.2.0
-    devDependencies:
-      '@types/lodash':
-        specifier: ^4.17.23
-        version: 4.17.24
-      newspack-components:
-        specifier: workspace:*
-        version: link:../../packages/components
-      newspack-scripts:
-        specifier: workspace:*
-        version: link:../../packages/scripts
 
   plugins/newspack-content-blocks:
     dependencies:
@@ -861,6 +827,10 @@ importers:
         version: link:../../packages/scripts
 
   themes/newspack-block-theme:
+    dependencies:
+      '@wordpress/ui':
+        specifier: ^0.26.0
+        version: 0.26.0(@date-fns/tz@1.5.0)(@types/react-dom@19.2.3(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
     devDependencies:
       '@rushstack/eslint-patch':
         specifier: ^1.16.1
@@ -10821,9 +10791,6 @@ packages:
 
   regenerator-runtime@0.13.11:
     resolution: {integrity: sha512-kY1AZVr2Ra+t+piVaJ4gxaFaReZVH40AKNo7UCX6W+dEwBo/2oZJzqfuN1qLq1oL45o56cPaTXELwrTh8Fpggg==}
-
-  regenerator-runtime@0.14.1:
-    resolution: {integrity: sha512-dYnhHh0nJoMfnkZs6GmmhFknAGRrLznOu5nc9ML+EJxGvrx6H7teuevqVqCuPcPK//3eDrrjQhehXVx9cnkGdw==}
 
   regexp.prototype.flags@1.5.4:
     resolution: {integrity: sha512-dYqgNSZbDwkaJ2ceRd9ojCGjBq+mOm9LmtXnAnEGyHhN/5R7iDW2TRw3h+o/jCFxus3P2LfWIIiwowAjANm7IA==}
@@ -26523,8 +26490,6 @@ snapshots:
   regenerate@1.4.2: {}
 
   regenerator-runtime@0.13.11: {}
-
-  regenerator-runtime@0.14.1: {}
 
   regexp.prototype.flags@1.5.4:
     dependencies:

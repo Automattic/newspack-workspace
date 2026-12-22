@@ -368,6 +368,239 @@ class Test_Post_Date extends \WP_UnitTestCase {
 		$this->assertStringContainsString( '<a href="/2026/03/15/test/">', $result, 'Anchor tag should be preserved on modified date.' );
 	}
 
+	/**
+	 * Helper: a published date block's content and data, with the given updated
+	 * date setting, for a post set up as the global post.
+	 *
+	 * @param int         $post_id  Post ID.
+	 * @param string|null $position Updated date setting, or null to leave it unset.
+	 * @return array{0: string, 1: array} Block content and block data.
+	 */
+	private function published_date_block( $post_id, $position ) {
+		global $post;
+		$post = get_post( $post_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$block = [
+			'blockName' => 'core/post-date',
+			'attrs'     => null === $position ? [] : [ Post_Date::UPDATED_DATE_ATTRIBUTE => $position ],
+		];
+		$content = '<div class="wp-block-post-date"><time datetime="' . esc_attr( get_the_date( DATE_W3C, $post ) ) . '">' . esc_html( get_the_date( '', $post ) ) . '</time></div>';
+		return [ $content, $block ];
+	}
+
+	/**
+	 * Helper: a post published a week ago and edited three days ago, with the
+	 * sitewide updated date setting on.
+	 *
+	 * @return int Post ID.
+	 */
+	private function create_updated_post() {
+		set_theme_mod( 'post_updated_date', true );
+		set_theme_mod( 'post_updated_date_threshold', 24 );
+		return $this->create_post_with_modified_date( '2026-12-01 10:00:00', '2026-12-04 10:00:00' );
+	}
+
+	/**
+	 * Test core/post-date registers the updated date attribute, hidden by default.
+	 */
+	public function test_updated_date_attribute_registered() {
+		$block_type = \WP_Block_Type_Registry::get_instance()->get_registered( 'core/post-date' );
+		$this->assertArrayHasKey( Post_Date::UPDATED_DATE_ATTRIBUTE, $block_type->attributes );
+		$this->assertSame( 'hide', $block_type->attributes[ Post_Date::UPDATED_DATE_ATTRIBUTE ]['default'] );
+
+		$other = Post_Date::register_block_type_args( [ 'attributes' => [] ], 'core/post-title' );
+		$this->assertSame( [], $other['attributes'], 'Other blocks should not get the attribute.' );
+	}
+
+	/**
+	 * Test the default setting leaves the block as it was.
+	 */
+	public function test_updated_date_hidden_by_default() {
+		$post_id = $this->create_updated_post();
+		foreach ( [ null, 'hide', 'unknown' ] as $position ) {
+			list( $content, $block ) = $this->published_date_block( $post_id, $position );
+			$this->assertSame( $content, Post_Date::filter_post_date_block( $content, $block ), 'Block should be unchanged.' );
+		}
+	}
+
+	/**
+	 * Test "Same line" appends the updated date after a separator, in the same wrapper.
+	 */
+	public function test_updated_date_same_line() {
+		$post_id = $this->create_updated_post();
+		list( $content, $block ) = $this->published_date_block( $post_id, 'same-line' );
+
+		$result = Post_Date::filter_post_date_block( $content, $block );
+
+		$this->assertSame(
+			'<div class="wp-block-post-date"><time datetime="2026-12-01T10:00:00+00:00">December 1, 2026</time>'
+			. ' <span class="wp-block-post-date__separator" aria-hidden="true">·</span> '
+			. '<time class="wp-block-post-date__updated" datetime="2026-12-04T10:00:00+00:00" data-newspack-modified>Updated December 4, 2026</time></div>',
+			$result
+		);
+	}
+
+	/**
+	 * Test "Next line" puts the updated date on its own line, without a separator.
+	 */
+	public function test_updated_date_next_line() {
+		$post_id = $this->create_updated_post();
+		list( $content, $block ) = $this->published_date_block( $post_id, 'next-line' );
+
+		$result = Post_Date::filter_post_date_block( $content, $block );
+
+		$this->assertSame(
+			'<div class="wp-block-post-date"><time datetime="2026-12-01T10:00:00+00:00">December 1, 2026</time>'
+			. '<div class="wp-block-post-date__updated-line"><time class="wp-block-post-date__updated" datetime="2026-12-04T10:00:00+00:00" data-newspack-modified>Updated December 4, 2026</time></div></div>',
+			$result
+		);
+	}
+
+	/**
+	 * Test the updated date uses the block's own date format.
+	 */
+	public function test_updated_date_uses_block_format() {
+		$post_id = $this->create_updated_post();
+		list( $content, $block ) = $this->published_date_block( $post_id, 'same-line' );
+		$block['attrs']['format'] = 'Y-m-d';
+
+		$this->assertStringContainsString( 'Updated 2026-12-04</time>', Post_Date::filter_post_date_block( $content, $block ) );
+	}
+
+	/**
+	 * Helper: a post published ten days ago and edited two hours ago, with the
+	 * sitewide updated date setting on.
+	 *
+	 * @return int Post ID.
+	 */
+	private function create_recently_updated_post() {
+		set_theme_mod( 'post_updated_date', true );
+		set_theme_mod( 'post_updated_date_threshold', 24 );
+		return $this->create_post_with_modified_date(
+			gmdate( 'Y-m-d H:i:s', time() - 10 * DAY_IN_SECONDS ),
+			gmdate( 'Y-m-d H:i:s', time() - 2 * HOUR_IN_SECONDS )
+		);
+	}
+
+	/**
+	 * Test the time-ago setting shows a recent updated date as relative, while
+	 * a published date past the cutoff stays absolute.
+	 */
+	public function test_updated_date_time_ago() {
+		set_theme_mod( 'post_time_ago', true );
+		$post_id = $this->create_recently_updated_post();
+		list( $content, $block ) = $this->published_date_block( $post_id, 'same-line' );
+
+		$result = Post_Date::filter_post_date_block( $content, $block );
+
+		$this->assertStringContainsString( 'data-newspack-modified>Updated 2 hours ago</time>', $result );
+		$this->assertStringContainsString( '>' . esc_html( get_the_date( '', $post_id ) ) . '</time>', $result, 'Published date past the cutoff should stay absolute.' );
+	}
+
+	/**
+	 * Test the block's relative date format applies to the updated date too.
+	 */
+	public function test_updated_date_human_diff_format() {
+		$post_id = $this->create_recently_updated_post();
+		list( $content, $block ) = $this->published_date_block( $post_id, 'next-line' );
+		$block['attrs']['format'] = 'human-diff';
+
+		$this->assertStringContainsString( 'data-newspack-modified>Updated 2 hours ago</time>', Post_Date::filter_post_date_block( $content, $block ) );
+	}
+
+	/**
+	 * Test a block carrying the absolute date marker keeps an absolute updated date.
+	 */
+	public function test_updated_date_time_ago_skips_absolute_date_marker() {
+		set_theme_mod( 'post_time_ago', true );
+		$post_id = $this->create_recently_updated_post();
+		list( $content, $block ) = $this->published_date_block( $post_id, 'same-line' );
+		$content = str_replace( '<div class="wp-block-post-date">', '<div class="wp-block-post-date" data-newspack-absolute-date>', $content );
+
+		$result = Post_Date::filter_post_date_block( $content, $block );
+
+		$this->assertStringContainsString( 'data-newspack-modified>Updated ' . esc_html( get_the_modified_date( '', $post_id ) ) . '</time>', $result );
+		$this->assertStringNotContainsString( ' ago', $result );
+	}
+
+	/**
+	 * Test a post that wasn't updated keeps only its published date.
+	 */
+	public function test_updated_date_not_shown_when_not_updated() {
+		set_theme_mod( 'post_updated_date', true );
+		set_theme_mod( 'post_updated_date_threshold', 24 );
+		$post_id = $this->create_post_with_modified_date( '2026-12-01 10:00:00', '2026-12-01 10:30:00' );
+
+		foreach ( [ 'same-line', 'next-line' ] as $position ) {
+			list( $content, $block ) = $this->published_date_block( $post_id, $position );
+			$this->assertSame( $content, Post_Date::filter_post_date_block( $content, $block ), "Block should be unchanged ($position)." );
+		}
+	}
+
+	/**
+	 * Test the per-post "Hide last updated date" toggle hides it here too.
+	 */
+	public function test_updated_date_hidden_by_post_toggle() {
+		$post_id = $this->create_updated_post();
+		update_post_meta( $post_id, 'newspack_hide_updated_date', true );
+
+		list( $content, $block ) = $this->published_date_block( $post_id, 'same-line' );
+		$this->assertSame( $content, Post_Date::filter_post_date_block( $content, $block ) );
+	}
+
+	/**
+	 * Test the setting has no effect on a modified date block.
+	 */
+	public function test_updated_date_ignored_on_modified_block() {
+		$post_id = $this->create_updated_post();
+		list( , $block ) = $this->published_date_block( $post_id, 'same-line' );
+		$content = '<div class="wp-block-post-date wp-block-post-date__modified-date"><time datetime="2026-12-04T10:00:00+00:00">December 4, 2026</time></div>';
+
+		$result = Post_Date::filter_post_date_block( $content, $block );
+
+		$this->assertSame( 1, substr_count( $result, '<time' ), 'Modified block should not get a second date.' );
+		$this->assertStringContainsString( 'Updated December 4, 2026', $result );
+	}
+
+	/**
+	 * Test a block showing a date set by hand doesn't get the post's updated date.
+	 */
+	public function test_updated_date_skipped_on_custom_date() {
+		$post_id = $this->create_updated_post();
+		list( $content, $block ) = $this->published_date_block( $post_id, 'same-line' );
+		$block['attrs']['datetime'] = '2026-06-01T10:00:00+00:00';
+
+		$this->assertSame( $content, Post_Date::filter_post_date_block( $content, $block ), 'Block with its own date should be unchanged.' );
+
+		$block['attrs']['metadata'] = [
+			'bindings' => [
+				'datetime' => [
+					'source' => 'core/post-data',
+					'args'   => [ 'field' => 'date' ],
+				],
+			],
+		];
+		$this->assertStringContainsString( 'Updated December 4, 2026', Post_Date::filter_post_date_block( $content, $block ), 'Block bound to the post date should get the updated date.' );
+	}
+
+	/**
+	 * Test the updated date follows the post in the block's context, as in a query loop.
+	 */
+	public function test_updated_date_uses_block_context_post() {
+		$post_id = $this->create_updated_post();
+		$other   = $this->create_post_with_modified_date( '2026-11-01 10:00:00', '2026-11-01 10:00:00' );
+		list( $content, $block ) = $this->published_date_block( $other, 'same-line' );
+
+		$instance = new \WP_Block(
+			[
+				'blockName' => 'core/post-date',
+				'attrs'     => $block['attrs'],
+			],
+			[ 'postId' => $post_id ]
+		);
+
+		$this->assertStringContainsString( 'Updated December 4, 2026', Post_Date::filter_post_date_block( $content, $block, $instance ) );
+	}
+
 	// ─── Modified Date: should_display_updated_date() ───
 
 	/**

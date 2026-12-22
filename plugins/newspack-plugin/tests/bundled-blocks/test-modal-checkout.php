@@ -132,6 +132,21 @@ if ( ! function_exists( 'WC' ) ) {
 								'US' => 'United States',
 							];
 						}
+
+						/**
+						 * Get every country WooCommerce knows, named the way WooCommerce names them.
+						 *
+						 * @return array
+						 */
+						public function get_countries() {
+							return [
+								'AU' => 'Australia',
+								'AX' => 'Åland Islands',
+								'CW' => 'Cura&ccedil;ao',
+								'JP' => 'Japan',
+								'US' => 'United States (US)',
+							];
+						}
 					};
 				}
 
@@ -1434,10 +1449,86 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		\Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( $posted_data_without_country );
 		$this->assertSame( 'US', $customer_with_country->billing_country, 'A country the customer already has should be kept.' );
 
+		$customer_outside_store_countries = $this->set_mock_session_customer( 'JP' );
+		\Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( $posted_data_without_country );
+		$this->assertSame( 'JP', $customer_outside_store_countries->get_billing_country(), "A country the store doesn't sell to should be kept, not swapped for the store base." );
+
 		// The form has a country field, so an empty value is the reader's to fix.
 		$customer_with_country_field = $this->set_mock_session_customer( '' );
 		\Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( [ 'billing_country' => '' ] );
 		$this->assertSame( '', $customer_with_country_field->billing_country, 'A form with a country field should leave the customer alone.' );
+	}
+
+	/**
+	 * Imported reader data can store a country's name where WooCommerce expects
+	 * its two-letter code, and WooCommerce refuses the name. Without a country
+	 * field the reader can't correct it, so the name becomes its code.
+	 */
+	public function test_submission_without_country_field_converts_stored_country_name() {
+		$this->set_modal_checkout_request();
+		$posted_data_without_country = [ 'billing_email' => 'reader@example.test' ];
+
+		$customer = $this->set_mock_session_customer( 'United States' );
+		$this->assertSame( $posted_data_without_country, \Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( $posted_data_without_country ), 'The posted data should pass through unchanged.' );
+		$this->assertSame( [ 'US', '' ], [ $customer->billing_country, $customer->billing_state ], 'A country name should become its code, leaving the state alone.' );
+
+		$customer = $this->set_mock_session_customer( ' japan ' );
+		\Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( $posted_data_without_country );
+		$this->assertSame( 'JP', $customer->billing_country, 'Case and surrounding spaces should not matter.' );
+
+		$customer = $this->set_mock_session_customer( 'CURAÇAO' );
+		\Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( $posted_data_without_country );
+		$this->assertSame( 'CW', $customer->billing_country, 'Case should not matter in an accented name, which WooCommerce stores with HTML entities.' );
+
+		$customer = $this->set_mock_session_customer( 'åland islands' );
+		\Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( $posted_data_without_country );
+		$this->assertSame( 'AX', $customer->get_billing_country(), 'Case should not matter on the WooCommerce side either, where an accented name starts with a capital.' );
+	}
+
+	/**
+	 * A stored value that is neither a country code nor a country name is
+	 * treated like no country at all: the customer takes the store base.
+	 */
+	public function test_submission_without_country_field_replaces_unrecognized_country() {
+		$this->set_modal_checkout_request();
+
+		$customer = $this->set_mock_session_customer( 'Narnia' );
+		\Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( [ 'billing_email' => 'reader@example.test' ] );
+		$this->assertSame( [ 'AU', 'NSW' ], [ $customer->billing_country, $customer->billing_state ], 'An unrecognized country should be replaced by the store base.' );
+	}
+
+	/**
+	 * A stored code in the wrong case or with spaces around it is still a
+	 * country code, so the customer keeps that country.
+	 */
+	public function test_submission_without_country_field_normalizes_stored_country_code() {
+		$this->set_modal_checkout_request();
+
+		$customer = $this->set_mock_session_customer( ' us ' );
+		\Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( [ 'billing_first_name' => 'Reader' ] );
+		$this->assertSame( [ 'US', '' ], [ $customer->get_billing_country(), $customer->billing_state ], 'A code in the wrong case should become the code, leaving the state alone.' );
+	}
+
+	/**
+	 * The opt-out constant keeps the store base out of the session customer,
+	 * but a stored country name still becomes its code. Runs in its own
+	 * process, since a constant can't be undefined.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_opt_out_constant_still_converts_stored_country_name() {
+		define( 'NEWSPACK_PREVENT_FORCE_BASE_DEFAULT_CUSTOMER_ADDRESS', true );
+		$this->set_modal_checkout_request();
+		$posted_data_without_country = [ 'billing_first_name' => 'Reader' ];
+
+		$customer = $this->set_mock_session_customer( 'United States' );
+		\Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( $posted_data_without_country );
+		$this->assertSame( 'US', $customer->get_billing_country(), 'A country name should still become its code.' );
+
+		$customer = $this->set_mock_session_customer( '' );
+		\Newspack_Blocks\Modal_Checkout::ensure_customer_billing_country( $posted_data_without_country );
+		$this->assertSame( [ '', '' ], [ $customer->get_billing_country(), $customer->billing_state ], 'The store base should not be applied.' );
 	}
 
 	/**

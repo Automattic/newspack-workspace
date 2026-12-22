@@ -70,6 +70,11 @@ class Subscription_List {
 	const FREQUENCY_META = '_frequency';
 
 	/**
+	 * The post meta key used to store a short category label shown above the list name, as free text.
+	 */
+	const CATEGORY_META = '_category';
+
+	/**
 	 * Checks if a string $id is in the format of a local Subscription List Public ID
 	 *
 	 * @see self::get_public_id
@@ -212,6 +217,16 @@ class Subscription_List {
 	public function get_frequency() {
 		$frequency = get_post_meta( $this->get_id(), self::FREQUENCY_META, true );
 		return is_string( $frequency ) ? $frequency : '';
+	}
+
+	/**
+	 * Gets the short category label shown above the list name, as typed by the publisher.
+	 *
+	 * @return string
+	 */
+	public function get_category() {
+		$category = get_post_meta( $this->get_id(), self::CATEGORY_META, true );
+		return is_string( $category ) ? $category : '';
 	}
 
 	/**
@@ -609,7 +624,7 @@ class Subscription_List {
 	 * Update the list settings.
 	 *
 	 * This method can update the title, description and active state, and the
-	 * fields shown on the reader's Newsletters page: image, frequency and section.
+	 * fields shown to readers: image, category, frequency and section.
 	 *
 	 * @param array[] $fields {
 	 *    Array of list configuration. All keys are optional.
@@ -618,6 +633,7 @@ class Subscription_List {
 	 *    @type string  title       The list title.
 	 *    @type string  description The list description.
 	 *    @type int     image_id    Attachment ID of the list image. 0 removes the image.
+	 *    @type string  category    Short label shown above the list name, e.g. "Local".
 	 *    @type string  frequency   How often the list is sent, e.g. "Weekly".
 	 *    @type int     section_id  ID of the section the list is grouped under for readers. 0 removes it.
 	 * }
@@ -660,7 +676,7 @@ class Subscription_List {
 	}
 
 	/**
-	 * Update the fields shown on the reader's Newsletters page.
+	 * Update the fields shown to readers.
 	 *
 	 * @param array $fields See update().
 	 *
@@ -696,13 +712,20 @@ class Subscription_List {
 			}
 		}
 
-		if ( isset( $fields['frequency'] ) && is_string( $fields['frequency'] ) ) {
-			$value = sanitize_text_field( $fields['frequency'] );
-			if ( $value !== get_post_meta( $this->get_id(), self::FREQUENCY_META, true ) ) {
+		$text_fields = [
+			'category'  => self::CATEGORY_META,
+			'frequency' => self::FREQUENCY_META,
+		];
+		foreach ( $text_fields as $field => $meta_key ) {
+			if ( ! isset( $fields[ $field ] ) || ! is_string( $fields[ $field ] ) ) {
+				continue;
+			}
+			$value = sanitize_text_field( $fields[ $field ] );
+			if ( $value !== get_post_meta( $this->get_id(), $meta_key, true ) ) {
 				if ( '' === $value ) {
-					delete_post_meta( $this->get_id(), self::FREQUENCY_META );
+					delete_post_meta( $this->get_id(), $meta_key );
 				} else {
-					update_post_meta( $this->get_id(), self::FREQUENCY_META, $value );
+					update_post_meta( $this->get_id(), $meta_key, $value );
 				}
 				$updated = true;
 			}
@@ -750,6 +773,7 @@ class Subscription_List {
 			'audience'    => $audience,
 			'image_id'    => $this->get_image_id(),
 			'image_url'   => $this->get_image_url(),
+			'category'    => $this->get_category(),
 			'frequency'   => $this->get_frequency(),
 			'section_id'  => $this->get_section_id(),
 			'order'       => $this->get_order(),
