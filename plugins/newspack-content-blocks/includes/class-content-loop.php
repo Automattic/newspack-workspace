@@ -782,7 +782,7 @@ final class Content_Loop {
 				'<article data-post-id="%1$d" class="%2$s">%3$s</article>',
 				$post_id,
 				esc_attr( implode( ' ', get_post_class( 'newspack-content-loop__item', $post ) ) ),
-				$item_content
+				self::hide_repeated_image_links( $item_content )
 			);
 		}
 
@@ -791,6 +791,69 @@ final class Content_Loop {
 			setup_postdata( $previous_post );
 		}
 		return $items;
+	}
+
+	/**
+	 * Take a post's image link out of the tab order and away from screen
+	 * readers when the title links to the same page, so they meet one link per
+	 * post, not two. An image without such a title link stays the way in.
+	 *
+	 * @param string $html Rendered item.
+	 * @return string
+	 */
+	private static function hide_repeated_image_links( string $html ): string {
+		$title_links = array_column( self::find_links_in( $html, 'wp-block-post-title' ), 'href' );
+		if ( ! $title_links ) {
+			return $html;
+		}
+		$image_links = array_filter(
+			self::find_links_in( $html, 'wp-block-post-featured-image' ),
+			fn( array $link ): bool => in_array( $link['href'], $title_links, true )
+		);
+		$positions   = array_column( $image_links, 'position' );
+		$tags        = new \WP_HTML_Tag_Processor( $html );
+		$position    = 0;
+		while ( $positions && $tags->next_tag( 'a' ) ) {
+			if ( in_array( $position++, $positions, true ) ) {
+				$tags->set_attribute( 'tabindex', '-1' );
+				$tags->set_attribute( 'aria-hidden', 'true' );
+			}
+		}
+		return $tags->get_updated_html();
+	}
+
+	/**
+	 * The links inside elements with a class.
+	 *
+	 * @param string $html       Markup.
+	 * @param string $class_name Class of the elements to look in.
+	 * @return array[] Each link's href, and its position among all the links.
+	 */
+	private static function find_links_in( string $html, string $class_name ): array {
+		$tags      = new \WP_HTML_Tag_Processor( $html );
+		$container = null;
+		$position  = 0;
+		$links     = [];
+		while ( $tags->next_tag( [ 'tag_closers' => 'visit' ] ) ) {
+			$tag = $tags->get_tag();
+			if ( $tags->is_tag_closer() ) {
+				$container = $tag === $container ? null : $container;
+				continue;
+			}
+			if ( null === $container && $tags->has_class( $class_name ) ) {
+				$container = $tag;
+			}
+			if ( 'A' === $tag ) {
+				if ( null !== $container ) {
+					$links[] = [
+						'href'     => $tags->get_attribute( 'href' ),
+						'position' => $position,
+					];
+				}
+				++$position;
+			}
+		}
+		return $links;
 	}
 
 	/**
