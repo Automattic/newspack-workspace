@@ -21,7 +21,7 @@
 	}
 
 	.newspack-ui__input-card {
-		label {
+		label:where(:not(.newspack-ui__switch)) {
 			display: block;
 		}
 	}

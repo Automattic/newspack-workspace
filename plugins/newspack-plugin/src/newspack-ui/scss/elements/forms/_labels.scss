@@ -1,7 +1,7 @@
 @use "../../mixins";
 
 .newspack-ui {
-	label {
+	label:where(:not(.newspack-ui__switch)) {
 		color: var(--newspack-ui-label-color);
 		display: block;
 		font-family: var(--newspack-ui-label-font-family, var(--newspack-ui-font-family-control));
