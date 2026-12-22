@@ -78,8 +78,8 @@ const appendSubtitleToTitleDOMElement = (
 
 /**
  * This functionality is handled via DOM interaction, which is risky, but in the name of WYSIWYG.
- * The post subtitle is edited directly beneath the post title, and no block is
- * registered in the post editor – this block will only be registered in the site editor.
+ * The post subtitle is edited directly beneath the post title. The Article Subtitle block,
+ * registered in editor.tsx, only displays it.
  */
 const NewspackSubtitlePanel = (): ReactNode => {
 	const subtitle = useSelect(

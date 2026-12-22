@@ -17,6 +17,11 @@ final class Subtitle_Block {
 	const POST_META_NAME = 'newspack_post_subtitle';
 
 	/**
+	 * Script that registers the block in the editor.
+	 */
+	const EDITOR_SCRIPT_HANDLE = 'newspack-block-theme-subtitle-block-editor';
+
+	/**
 	 * Initializer.
 	 */
 	public static function init() {
@@ -29,10 +34,12 @@ final class Subtitle_Block {
 	 * Register the block.
 	 */
 	public static function register_block_and_post_meta() {
+		self::register_editor_script();
 		register_block_type_from_metadata(
 			__DIR__,
 			[
-				'render_callback' => [ __CLASS__, 'render_block' ],
+				'editor_script_handles' => [ self::EDITOR_SCRIPT_HANDLE ],
+				'render_callback'       => [ __CLASS__, 'render_block' ],
 			]
 		);
 
@@ -45,6 +52,30 @@ final class Subtitle_Block {
 				'type'         => 'string',
 			]
 		);
+	}
+
+	/**
+	 * Register the block's editor script, which WordPress loads in every block editor.
+	 */
+	private static function register_editor_script() {
+		$asset_file = \get_theme_file_path( 'dist/subtitle-block-editor.asset.php' );
+		if ( ! is_readable( $asset_file ) ) {
+			return;
+		}
+		$asset = require $asset_file;
+
+		\wp_register_script( self::EDITOR_SCRIPT_HANDLE, \get_theme_file_uri( 'dist/subtitle-block-editor.js' ), $asset['dependencies'], $asset['version'], true );
+		\wp_localize_script( self::EDITOR_SCRIPT_HANDLE, 'newspack_block_theme_subtitle_block', self::get_script_data() );
+		\wp_set_script_translations( self::EDITOR_SCRIPT_HANDLE, 'newspack-block-theme' );
+	}
+
+	/**
+	 * Data for the editor scripts.
+	 *
+	 * @return array
+	 */
+	private static function get_script_data() {
+		return [ 'post_meta_name' => self::POST_META_NAME ];
 	}
 
 	/**
@@ -101,29 +132,18 @@ final class Subtitle_Block {
 	}
 
 	/**
-	 * Enqueue block editor subtitle assets for the appropriate editor context.
+	 * Enqueue the subtitle field shown under the title in the post editor.
 	 */
 	public static function enqueue_block_assets() {
 		if ( ! \wp_should_load_block_editor_scripts_and_styles() ) {
 			return;
 		}
 
-		$script_data = [
-			'post_meta_name' => self::POST_META_NAME,
-		];
-
-		global $pagenow;
-		if ( $pagenow === 'site-editor.php' ) {
-			$handle = 'newspack-block-theme-subtitle-block-site-editor';
-			$asset  = require \get_theme_file_path( 'dist/subtitle-block-site-editor.asset.php' );
-			\wp_enqueue_script( $handle, \get_theme_file_uri( 'dist/subtitle-block-site-editor.js' ), $asset['dependencies'], $asset['version'], true );
-			\wp_localize_script( $handle, 'newspack_block_theme_subtitle_block', $script_data );
-			\wp_set_script_translations( $handle, 'newspack-block-theme' );
-		} elseif ( \get_current_screen() && \get_current_screen()->post_type === 'post' ) {
+		if ( \get_current_screen() && \get_current_screen()->post_type === 'post' ) {
 			$handle = 'newspack-block-theme-subtitle-block-post-editor';
 			$asset  = require \get_theme_file_path( 'dist/subtitle-block-post-editor.asset.php' );
 			\wp_enqueue_script( $handle, \get_theme_file_uri( 'dist/subtitle-block-post-editor.js' ), $asset['dependencies'], $asset['version'], true );
-			\wp_localize_script( $handle, 'newspack_block_theme_subtitle_block', $script_data );
+			\wp_localize_script( $handle, 'newspack_block_theme_subtitle_block', self::get_script_data() );
 		}
 	}
 }

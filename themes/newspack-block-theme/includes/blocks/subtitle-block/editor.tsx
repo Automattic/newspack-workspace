@@ -8,8 +8,13 @@ import { useBlockProps } from '@wordpress/block-editor';
 import { __ } from '@wordpress/i18n';
 import { Icon, listView } from '@wordpress/icons';
 import { useEntityProp } from '@wordpress/core-data';
+import { addFilter } from '@wordpress/hooks';
 
+/**
+ * Internal dependencies
+ */
 import metadata from './block.json';
+import { canInsertSubtitle } from './utils/can-insert';
 
 const EditComponent = ( { context: { postType, postId } = {} }: { context?: { postType?: string; postId?: number } } ) => {
 	const blockProps = useBlockProps();
@@ -34,3 +39,5 @@ const blockData = {
 };
 
 registerBlockType( metadata.name, blockData );
+
+addFilter( 'blockEditor.__unstableCanInsertBlockType', 'newspack-block-theme/article-subtitle', canInsertSubtitle );
