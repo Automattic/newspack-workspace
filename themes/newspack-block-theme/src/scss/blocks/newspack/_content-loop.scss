@@ -389,7 +389,7 @@
 		margin: var(--newspack--prompt-gap) 0 0;
 	}
 
-	&.is-style-borders:not(.image-alignbehind) .newspack-archive-loop__prompt {
+	&.is-style-borders:not(.image-alignbehind, .is-grid) .newspack-archive-loop__prompt {
 		--newspack--prompt-gap: var(--wp--preset--spacing--30);
 	}
 
