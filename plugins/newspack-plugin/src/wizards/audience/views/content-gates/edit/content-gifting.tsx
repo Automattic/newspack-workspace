@@ -36,7 +36,6 @@ const ContentGiftingSettings = () => {
 	const { wizardApiFetch, isFetching, errorMessage, resetError } = useWizardApiFetch( AUDIENCE_CONTENT_GATES_WIZARD_SLUG );
 	const [ config, setConfig ] = useState< GateSettings >( wizardData?.config || {} );
 	const availableProducts = window.newspackAudience?.available_products || [];
-	const hasMetering = window.newspackAudience?.content_gifting?.has_metering;
 	const isEnabled = !! wizardData?.config?.content_gifting?.enabled;
 	const preview = getBannerPreviewProps( config?.content_gifting || {} );
 	const giftingErrors = Object.values( window.newspackAudience?.content_gifting?.can_use_gifting?.errors || {} ).flat();
@@ -323,11 +322,7 @@ const ContentGiftingSettings = () => {
 												'newspack-plugin'
 											) }{ ' ' }
 										<div className="newspack-ui__font--xs newspack-content-gifting__cta__content__links">
-											{ hasMetering ? (
-												<a href="#register_modal">{ __( 'Create an account', 'newspack-plugin' ) }</a>
-											) : (
-												<a href="#signin_modal">{ __( 'Sign in to an existing account', 'newspack-plugin' ) }</a>
-											) }
+											<a href="#signin_modal">{ __( 'Sign in or register', 'newspack-plugin' ) }</a>
 										</div>
 									</div>
 									{ ( ( config?.content_gifting?.cta_type === 'product' && config?.content_gifting?.cta_product_id ) ||

@@ -127,10 +127,11 @@ final class Color_Scheme_Switch_Block {
 	 */
 	private static function render_toggle() {
 		?>
-		<button type="button" class="newspack-color-scheme-switch__toggle newspack-color-scheme-switch__toggle--capsule" role="switch" aria-checked="false">
+		<label class="newspack-color-scheme-switch__toggle newspack-color-scheme-switch__toggle--capsule">
 			<span class="newspack-color-scheme-switch__label"><?php \esc_html_e( 'Dark mode', 'newspack-plugin' ); ?></span>
+			<input type="checkbox" role="switch" class="newspack-color-scheme-switch__input" autocomplete="off">
 			<span class="newspack-color-scheme-switch__track" aria-hidden="true"><span class="newspack-color-scheme-switch__fill"></span><span class="newspack-color-scheme-switch__knob"></span><span class="newspack-color-scheme-switch__mark"></span></span>
-		</button>
+		</label>
 		<?php
 	}
 
@@ -141,9 +142,10 @@ final class Color_Scheme_Switch_Block {
 	 */
 	private static function render_day_night() {
 		?>
-		<button type="button" class="newspack-color-scheme-switch__toggle newspack-color-scheme-switch__toggle--day-night" role="switch" aria-checked="false" aria-label="<?php \esc_attr_e( 'Dark mode', 'newspack-plugin' ); ?>" style="<?php echo \esc_attr( '--newspack-color-scheme-switch-sun: ' . self::get_icon_mask( 'shadow' ) ); ?>">
+		<label class="newspack-color-scheme-switch__toggle newspack-color-scheme-switch__toggle--day-night" style="<?php echo \esc_attr( '--newspack-color-scheme-switch-sun: ' . self::get_icon_mask( 'shadow' ) ); ?>">
+			<input type="checkbox" role="switch" class="newspack-color-scheme-switch__input" autocomplete="off" aria-label="<?php \esc_attr_e( 'Dark mode', 'newspack-plugin' ); ?>">
 			<span class="newspack-color-scheme-switch__track" aria-hidden="true"><span class="newspack-color-scheme-switch__fill"></span><span class="newspack-color-scheme-switch__knob"></span><span class="newspack-color-scheme-switch__mark"><?php Newspack_UI_Icons::print_svg( 'moon' ); ?></span></span>
-		</button>
+		</label>
 		<?php
 	}
 

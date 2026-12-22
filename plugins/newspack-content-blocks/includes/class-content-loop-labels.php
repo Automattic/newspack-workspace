@@ -66,6 +66,36 @@ final class Content_Loop_Labels {
 	}
 
 	/**
+	 * Markup without the label blocks this site can't show. Kept in a transient
+	 * for each locale, as removing them means parsing all the markup, and
+	 * prepared again when the markup or the label blocks change.
+	 *
+	 * @param string[] $contents  Block markup, by key.
+	 * @param string   $transient Name of the transient, without the locale.
+	 * @return string[] Block markup, by the same keys.
+	 */
+	public static function strip_unavailable_blocks( array $contents, string $transient ): array {
+		$transient         .= '_' . determine_locale();
+		$unavailable_labels = array_values( array_diff( self::BLOCKS, self::get_available_blocks() ) );
+		$hash               = md5( wp_json_encode( [ NEWSPACK_CONTENT_BLOCKS_VERSION, $contents, $unavailable_labels ] ) );
+		$cached             = get_transient( $transient );
+		if ( is_array( $cached ) && ( $cached['hash'] ?? '' ) === $hash && is_array( $cached['contents'] ?? null ) ) {
+			return $cached['contents'];
+		}
+
+		$stripped = array_map( fn( string $content ): string => self::strip_blocks( $content, $unavailable_labels ), $contents );
+		set_transient(
+			$transient,
+			[
+				'hash'     => $hash,
+				'contents' => $stripped,
+			],
+			WEEK_IN_SECONDS
+		);
+		return $stripped;
+	}
+
+	/**
 	 * Remove blocks from saved markup, keeping everything around them.
 	 *
 	 * @param string   $content Block markup.

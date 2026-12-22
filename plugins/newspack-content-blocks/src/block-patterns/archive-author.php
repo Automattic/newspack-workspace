@@ -38,9 +38,57 @@ ob_start();
 <hr class="wp-block-separator alignwide has-alpha-channel-opacity is-style-wide"/>
 <!-- /wp:separator -->
 
-<!-- wp:newspack-blocks/homepage-articles {"align":"wide","excerptLength":30,"disableImageLazyLoad":true,"showAuthor":false,"showAvatar":false,"postLayout":"grid","columns":2,"colGap":4,"postsToShow":2,"imageScale":4,"typeScale":5,"contextualMode":true,"hideOnPaged":true,"stickyFirst":true} /-->
+<!-- wp:newspack-blocks/content-loop {"postsToShow":2,"contextualMode":true,"hideOnPaged":true,"stickyFirst":true,"align":"wide"} -->
+<!-- wp:newspack-blocks/content-loop-item {"style":{"spacing":{"blockGap":"var:preset|spacing|50"},"@mobile":{"layout":{"columnCount":1}}},"layout":{"type":"grid","columnCount":2}} -->
+<!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"default"}} -->
+<div class="wp-block-group"><!-- wp:post-featured-image {"isLink":true,"aspectRatio":"4/3","style":{"spacing":{"margin":{"bottom":"var:preset|spacing|30"}}}} /-->
 
-<!-- wp:newspack-blocks/homepage-articles {"align":"wide","excerptLength":25,"showAuthor":false,"showAvatar":false,"showCategory":true,"postsToShow":10,"mediaPosition":"left","imageScale":1,"typeScale":3,"sectionHeader":"<?php echo \Newspack_Content_Blocks\Patterns::attr_text( __( 'All stories', 'newspack-content-blocks' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>","contextualMode":true,"stickyFirst":true} /-->
+<!-- wp:newspack-blocks/content-loop-sponsor /-->
+
+<!-- wp:newspack-blocks/content-loop-tag-labels /-->
+
+<!-- wp:post-title {"isLink":true,"fontSize":"x-large"} /-->
+
+<!-- wp:post-excerpt {"showMoreOnNewLine":false,"excerptLength":30} /-->
+
+<!-- wp:group {"style":{"spacing":{"blockGap":"0.25rem"}},"fontSize":"small","layout":{"type":"flex","orientation":"vertical"}} -->
+<div class="wp-block-group has-small-font-size"><!-- wp:post-date {"metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"date"}}}}} /--></div>
+<!-- /wp:group --></div>
+<!-- /wp:group -->
+<!-- /wp:newspack-blocks/content-loop-item -->
+<!-- /wp:newspack-blocks/content-loop -->
+
+<!-- wp:newspack-blocks/content-loop {"postsToShow":10,"contextualMode":true,"stickyFirst":true,"align":"wide"} -->
+<!-- wp:heading {"style":{"typography":{"fontWeight":"400"}},"fontSize":"medium"} -->
+<h2 class="wp-block-heading has-medium-font-size" style="font-weight:400"><?php echo esc_html__( 'All stories', 'newspack-content-blocks' ); ?></h2>
+<!-- /wp:heading -->
+
+<!-- wp:newspack-blocks/content-loop-item -->
+<!-- wp:columns {"isStackedOnMobile":false,"style":{"spacing":{"blockGap":{"left":"var:preset|spacing|30"},"margin":{"bottom":"0"}}}} -->
+<div class="wp-block-columns is-not-stacked-on-mobile" style="margin-bottom:0"><!-- wp:column {"width":"25%"} -->
+<div class="wp-block-column" style="flex-basis:25%"><!-- wp:post-featured-image {"isLink":true,"aspectRatio":"4/3"} /--></div>
+<!-- /wp:column -->
+
+<!-- wp:column {"width":"75%"} -->
+<div class="wp-block-column" style="flex-basis:75%"><!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"default"}} -->
+<div class="wp-block-group"><!-- wp:newspack-blocks/content-loop-sponsor /-->
+
+<!-- wp:newspack-blocks/content-loop-category /-->
+
+<!-- wp:newspack-blocks/content-loop-tag-labels /-->
+
+<!-- wp:post-title {"level":3,"isLink":true,"fontSize":"medium"} /-->
+
+<!-- wp:post-excerpt {"showMoreOnNewLine":false,"excerptLength":25,"fontSize":"small"} /-->
+
+<!-- wp:group {"style":{"spacing":{"blockGap":"0.25rem"}},"fontSize":"x-small","layout":{"type":"flex","orientation":"vertical"}} -->
+<div class="wp-block-group has-x-small-font-size"><!-- wp:post-date {"metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"date"}}}}} /--></div>
+<!-- /wp:group --></div>
+<!-- /wp:group --></div>
+<!-- /wp:column --></div>
+<!-- /wp:columns -->
+<!-- /wp:newspack-blocks/content-loop-item -->
+<!-- /wp:newspack-blocks/content-loop -->
 
 <?php echo \Newspack_Content_Blocks\Patterns::get_pagination( true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></main>
 <!-- /wp:group -->

@@ -11,9 +11,9 @@
 	}
 
 	// 25-50-25 layout special conditions.
-	&:has(.wp-block-column[style*="50%"]):has(.wp-block-column[style*="25%"]:empty):not(.wp-block) {
+	&:has(> .wp-block-column[style*="50%"]):has(> .wp-block-column[style*="25%"]:empty):not(.wp-block) {
 		// Hide empty 25% columns below large screen.
-		.wp-block-column[style*="25%"]:empty {
+		> .wp-block-column[style*="25%"]:empty {
 			display: none;
 
 			@include sass-utils.media(large) {
@@ -22,22 +22,22 @@
 		}
 
 		// Center the 50% column.
-		.wp-block-column[style*="50%"] {
+		> .wp-block-column[style*="50%"] {
 			margin-left: auto;
 			margin-right: auto;
 			max-width: var(--wp--style--global--content-size);
 		}
 
 		// Both 25% columns are empty → 50% takes 100%.
-		&:not(:has(.wp-block-column[style*="25%"]:not(:empty))) {
-			.wp-block-column[style*="50%"] {
+		&:not(:has(> .wp-block-column[style*="25%"]:not(:empty))) {
+			> .wp-block-column[style*="50%"] {
 				flex-basis: 100% !important;
 			}
 		}
 
 		// Only one 25% column is empty → 50% takes 75% (50% + empty 25%).
-		&:has(.wp-block-column[style*="25%"]:not(:empty)) {
-			.wp-block-column[style*="50%"] {
+		&:has(> .wp-block-column[style*="25%"]:not(:empty)) {
+			> .wp-block-column[style*="50%"] {
 				flex-basis: 75% !important;
 			}
 		}

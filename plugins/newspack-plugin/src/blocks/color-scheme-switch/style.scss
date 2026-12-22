@@ -7,9 +7,7 @@
 		display: none;
 	}
 
-	&__button,
-	&__toggle {
-		align-items: center;
+	&__button {
 		appearance: none;
 		background: transparent;
 		border: 0;
@@ -18,10 +16,14 @@
 		box-sizing: border-box;
 		color: inherit;
 		cursor: pointer;
+		display: inline-grid;
 		font: inherit;
 		letter-spacing: normal;
 		margin: 0;
 		min-height: var(--newspack-ui-target-size, 32px);
+		min-width: var(--newspack-ui-target-size, 32px);
+		padding: 0;
+		place-items: center;
 		text-transform: none;
 
 		&:focus {
@@ -32,13 +34,6 @@
 			outline: 2px solid var(--newspack-ui-color-focus, currentcolor);
 			outline-offset: 2px;
 		}
-	}
-
-	&__button {
-		display: inline-grid;
-		min-width: var(--newspack-ui-target-size, 32px);
-		padding: 0;
-		place-items: center;
 
 		@media ( hover: hover ) and ( pointer: fine ) {
 			&:hover {
@@ -59,33 +54,32 @@
 		display: contents;
 	}
 
-	&__toggle {
+	& &__toggle#{&}__toggle {
 		--newspack-color-scheme-switch-fill: currentcolor;
 		--newspack-color-scheme-switch-knob: currentcolor;
 		--newspack-color-scheme-switch-line: currentcolor;
 		--newspack-color-scheme-switch-glyph: currentcolor;
 		--newspack-color-scheme-switch-quiet: color-mix(in oklab, currentcolor 70%, transparent);
 
-		display: inline-flex;
+		align-items: center;
+		box-sizing: border-box;
+		color: inherit;
+		cursor: pointer;
+		display: inline-flex !important;
+		font: inherit;
 		font-size: var(--newspack-ui-font-size-small, 14px);
 		gap: var(--newspack-ui-spacer-1, 8px);
+		letter-spacing: normal;
 		line-height: var(--newspack-ui-line-height-small, 1.4286);
+		margin: 0;
 		min-height: var(--newspack-ui-target-size, 40px);
 		padding: 0 var(--newspack-ui-spacer-1, 8px);
+		position: relative;
+		text-transform: none;
+		user-select: none;
 		-webkit-tap-highlight-color: transparent;
-		transition: background-color var(--newspack-ui-duration-color, 150ms) var(--newspack-ui-ease-color, ease);
 
-		&:focus-visible {
-			outline-color: currentcolor;
-		}
-
-		@media ( hover: hover ) and ( pointer: fine ) {
-			&:hover:not(:disabled) {
-				background: color-mix(in oklab, currentcolor 8%, transparent);
-			}
-		}
-
-		&:disabled {
+		&:has(input:disabled) {
 			color: color-mix(in oklab, currentcolor 50%, transparent);
 			cursor: not-allowed;
 		}
@@ -97,13 +91,34 @@
 			--newspack-color-scheme-switch-glyph: CanvasText;
 			--newspack-color-scheme-switch-quiet: ButtonText;
 
-			&:disabled {
+			&:has(input:disabled) {
 				--newspack-color-scheme-switch-fill: GrayText;
 				--newspack-color-scheme-switch-knob: GrayText;
 				--newspack-color-scheme-switch-line: GrayText;
 				--newspack-color-scheme-switch-glyph: GrayText;
 				--newspack-color-scheme-switch-quiet: GrayText;
 			}
+		}
+	}
+
+	& &__input[type="checkbox"] {
+		appearance: none;
+		cursor: inherit;
+		height: 100% !important;
+		inset: 0;
+		margin: 0;
+		opacity: 0;
+		position: absolute;
+		width: 100% !important;
+		z-index: 1;
+	}
+
+	&__input:focus-visible + &__track {
+		outline: 2px solid currentcolor;
+		outline-offset: 2px;
+
+		@media ( forced-colors: active ) {
+			outline-color: CanvasText;
 		}
 	}
 
@@ -226,7 +241,7 @@
 		scale: -1 1;
 	}
 
-	&__toggle--day-night:disabled &__fill {
+	&__toggle--day-night &__input:disabled + &__track &__fill {
 		border-style: dashed;
 	}
 }
