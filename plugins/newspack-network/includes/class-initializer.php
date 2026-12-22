@@ -41,6 +41,7 @@ class Initializer {
 				Node\Webhook::init();
 				Node\Info_Endpoints::init();
 				Node\Integrity_Check_Endpoints::init();
+				Node\Reader_Actions_Endpoint::init();
 				Node\Pulling::init();
 				Rest_Authenticaton::init_node_filters();
 			}
