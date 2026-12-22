@@ -28,3 +28,11 @@
 		}
 	}
 }
+
+.newspack-archive-loop {
+	:is(.wp-block-post, .newspack-content-loop__item):not(.has-post-thumbnail) .wp-block-columns:not(.block-editor-block-list__layout) > .wp-block-column,
+	.newspack-content-loop__item .wp-block-columns:has(> .wp-block-column .wp-block-post-featured-image .components-placeholder) > .wp-block-column,
+	article:not(.post-has-image) > .entry-wrapper {
+		max-width: var(--wp--style--global--content-size);
+	}
+}
