@@ -1,12 +1,17 @@
 /* globals newspack_block_theme_subtitle_block */
 
 /**
+ * Newspack dependencies
+ */
+import colors from 'newspack-colors';
+
+/**
  * WordPress dependencies
  */
 import { registerBlockType, type BlockConfiguration } from '@wordpress/blocks';
 import { useBlockProps } from '@wordpress/block-editor';
 import { __ } from '@wordpress/i18n';
-import { Icon, listView } from '@wordpress/icons';
+import { title as icon } from '@wordpress/icons';
 import { useEntityProp } from '@wordpress/core-data';
 import { addFilter } from '@wordpress/hooks';
 
@@ -32,8 +37,8 @@ const blockData = {
 	...( metadata as BlockConfiguration ),
 	title: __( 'Article Subtitle', 'newspack-block-theme' ),
 	icon: {
-		src: <Icon icon={ listView } />,
-		foreground: '#36f',
+		src: icon,
+		foreground: colors[ 'primary-400' ],
 	},
 	edit: EditComponent,
 };
