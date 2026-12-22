@@ -17,10 +17,14 @@ class Newspack_Popups_Inserter {
 		return self::$prompts;
 	}
 
-	public static function get_inline_prompt_html_for_archive_pages( $post_count, $tag = 'article', $archives_popups = null ) {
-		$output = '';
+	public static function get_inline_prompt_html_for_archive_pages( $post_count, $tag = 'article', $archives_popups = null, $attrs = '', $total_posts = null ) {
+		$total_posts = $total_posts ?? $GLOBALS['wp_query']->post_count;
+		$output      = '';
 		foreach ( $archives_popups ?? self::popups_for_post() as $prompt ) {
-			$output .= $prompt['after'] === $post_count ? "<$tag>{$prompt['title']}</$tag>" : '';
+			$is_due  = $prompt['after'] === $post_count
+				|| ( ! empty( $prompt['repeats'] ) && 0 === $post_count % $prompt['after'] )
+				|| ( $prompt['after'] >= $total_posts && $post_count === $total_posts );
+			$output .= $is_due ? '<' . trim( "$tag $attrs" ) . ">{$prompt['title']}</$tag>" : '';
 		}
 		return $output;
 	}

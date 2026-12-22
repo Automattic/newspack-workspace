@@ -37,6 +37,15 @@
 	}
 }
 
+.newspack-archive-loop__prompt {
+	grid-column: 1 / -1;
+	width: 100%;
+
+	&:has(> .newspack-popup-container.hidden:only-child) {
+		display: none;
+	}
+}
+
 .wp-block-post-template.is-style-borders:is(.is-layout-flow, .is-layout-constrained, .is-vertical) > .wp-block-post ~ .wp-block-post {
 	border-top: 1px solid var(--wp--preset--color--base-3);
 	padding-top: var(--wp--style--block-gap);
