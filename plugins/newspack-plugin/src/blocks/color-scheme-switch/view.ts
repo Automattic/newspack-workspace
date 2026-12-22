@@ -3,7 +3,7 @@
  *
  * The theme's `window.newspackDarkMode` holds the choice, so every switch on the page, the admin bar's and
  * the ones in other tabs show the same one. The stylesheet already shows the scheme on screen; this script
- * gives screen readers the same state.
+ * sets the same state on the controls, for screen readers too.
  */
 
 /**
@@ -31,9 +31,9 @@ const show = ( scheme: ColorScheme ) =>
 				button.title = label;
 			}
 		} );
-		element
-			.querySelectorAll( '.newspack-color-scheme-switch__toggle' )
-			.forEach( toggle => toggle.setAttribute( 'aria-checked', String( 'dark' === scheme ) ) );
+		element.querySelectorAll< HTMLInputElement >( '.newspack-ui__switch__input' ).forEach( input => {
+			input.checked = 'dark' === scheme;
+		} );
 	} );
 
 domReady( () => {
@@ -50,8 +50,14 @@ domReady( () => {
 
 	getSwitches().forEach( element => {
 		element.addEventListener( 'click', event => {
-			if ( ( event.target as HTMLElement ).closest( '.newspack-color-scheme-switch__button, .newspack-color-scheme-switch__toggle' ) ) {
+			if ( ( event.target as HTMLElement ).closest( '.newspack-color-scheme-switch__button' ) ) {
 				darkMode.set( 'dark' === darkMode.get() ? 'light' : 'dark' );
+			}
+		} );
+		element.addEventListener( 'change', event => {
+			const input = event.target as HTMLInputElement;
+			if ( input.matches( '.newspack-ui__switch__input' ) ) {
+				darkMode.set( input.checked ? 'dark' : 'light' );
 			}
 		} );
 	} );

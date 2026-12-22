@@ -16,7 +16,35 @@ ob_start();
 <!-- wp:search {"label":"<?php echo \Newspack_Content_Blocks\Patterns::attr_text( __( 'Search', 'newspack-content-blocks' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>","showLabel":false,"buttonText":"<?php echo \Newspack_Content_Blocks\Patterns::attr_text( __( 'Search', 'newspack-content-blocks' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>"} /--></div>
 <!-- /wp:group -->
 
-<!-- wp:newspack-blocks/homepage-articles {"excerptLength":30,"showAvatar":false,"showCategory":true,"postsToShow":10,"mediaPosition":"right","imageScale":1,"typeScale":3,"contextualMode":true} /-->
+<!-- wp:newspack-blocks/content-loop {"postsToShow":10,"contextualMode":true} -->
+<!-- wp:newspack-blocks/content-loop-item -->
+<!-- wp:columns {"isStackedOnMobile":false,"style":{"spacing":{"margin":{"bottom":"0"}}}} -->
+<div class="wp-block-columns is-not-stacked-on-mobile" style="margin-bottom:0"><!-- wp:column {"width":"75%"} -->
+<div class="wp-block-column" style="flex-basis:75%"><!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"default"}} -->
+<div class="wp-block-group"><!-- wp:newspack-blocks/content-loop-sponsor /-->
+
+<!-- wp:newspack-blocks/content-loop-category /-->
+
+<!-- wp:newspack-blocks/content-loop-tag-labels /-->
+
+<!-- wp:post-title {"isLink":true,"fontSize":"medium"} /-->
+
+<!-- wp:post-excerpt {"showMoreOnNewLine":false,"excerptLength":30,"fontSize":"small"} /-->
+
+<!-- wp:group {"style":{"spacing":{"blockGap":"0.25rem"}},"fontSize":"x-small","layout":{"type":"flex","orientation":"vertical"}} -->
+<div class="wp-block-group has-x-small-font-size"><!-- wp:newspack/byline /-->
+
+<!-- wp:post-date {"metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"date"}}}}} /--></div>
+<!-- /wp:group --></div>
+<!-- /wp:group --></div>
+<!-- /wp:column -->
+
+<!-- wp:column {"width":"25%"} -->
+<div class="wp-block-column" style="flex-basis:25%"><!-- wp:post-featured-image {"isLink":true,"aspectRatio":"4/3"} /--></div>
+<!-- /wp:column --></div>
+<!-- /wp:columns -->
+<!-- /wp:newspack-blocks/content-loop-item -->
+<!-- /wp:newspack-blocks/content-loop -->
 
 <?php echo \Newspack_Content_Blocks\Patterns::get_pagination(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></main>
 <!-- /wp:group -->

@@ -73,10 +73,14 @@ type Metering = {
 	scope?: MeteringScope;
 };
 
+/** Whose allowance and banner a setting belongs to: signed-out or signed-in readers. */
+type MeterAudience = 'anonymous' | 'registered';
+
 type SiteMeterConfig = {
 	anonymous_count: number;
 	registered_count: number;
-	period: 'week' | 'month';
+	anonymous_period: 'week' | 'month';
+	registered_period: 'week' | 'month';
 };
 
 type GateAccessRuleProps = {
@@ -238,7 +242,7 @@ type AdvancedSettingsConfig = {
 type GateSettings = {
 	site_meter?: SiteMeterConfig;
 	content_gifting?: ContentGiftingConfig;
-	countdown_banner?: MeteringCountdownConfig;
+	countdown_banner?: Record< MeterAudience, MeteringCountdownConfig >;
 	advanced_settings?: AdvancedSettingsConfig;
 	has_institutions?: boolean;
 	// Capability flags the gates endpoint returns alongside the stored settings.

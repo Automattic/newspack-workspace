@@ -160,12 +160,25 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 		} );
 	} );
 
-	it( 'leaves v1 space under a top image and between an image column and the text', () => {
+	it( 'leaves v1 space under a top image, and the default gap between an image column and the text', () => {
 		expect( find( convert(), 'core/post-featured-image' )[ 0 ][ 1 ].style.spacing.margin.bottom ).toBe( 'var:preset|spacing|30' );
 
 		const columns = find( convert( { mediaPosition: 'left' } ), 'core/columns' )[ 0 ];
-		expect( columns[ 1 ].style.spacing.blockGap.left ).toBe( 'var:preset|spacing|30' );
+		expect( columns[ 1 ].style.spacing ).not.toHaveProperty( 'blockGap' );
 		expect( find( convert( { mediaPosition: 'left' } ), 'core/post-featured-image' )[ 0 ][ 1 ] ).not.toHaveProperty( 'style' );
+	} );
+
+	it( 'adds no space of its own under the columns, so the gap between posts stays as set', () => {
+		[ 'left', 'right' ].forEach( mediaPosition => {
+			const [ [ , attributes ] ] = find( convert( { mediaPosition } ), 'core/columns' );
+
+			expect( attributes.style.spacing.margin ).toEqual( { bottom: '0' } );
+		} );
+	} );
+
+	it( 'shows the small avatar v1 shows beside a byline without a date', () => {
+		expect( find( convert( { showDate: false } ), 'newspack/avatar' )[ 0 ][ 1 ] ).toEqual( { size: 24 } );
+		expect( find( convert(), 'newspack/avatar' )[ 0 ][ 1 ]?.size ).toBeUndefined();
 	} );
 
 	it( 'drops the avatar when showAvatar is off', () => {
@@ -221,6 +234,7 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 
 		expect( name ).toBe( 'core/cover' );
 		expect( attributes ).toMatchObject( { useFeaturedImage: true, minHeight: 40, minHeightUnit: 'vh', isDark: true, isUserOverlayColor: true } );
+		expect( attributes.contentPosition ).toBe( 'bottom center' );
 		expect( find( result, 'core/post-featured-image' ) ).toHaveLength( 0 );
 		expect( find( result, 'core/post-title' )[ 0 ][ 1 ].style.elements.link.color.text ).toBe( 'inherit' );
 	} );
