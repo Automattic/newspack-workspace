@@ -23,7 +23,7 @@ const EditComponent = ( { context: { postType, postId } = {} }: { context?: { po
 	// in a post/template context -- the `= {}` default above only covers the (context-less) case
 	// where this Edit component is instantiated outside that flow.
 	const [ postMeta = {} ] = useEntityProp( 'postType', postType as string, 'meta', postId );
-	const subtitle = postMeta[ newspack_block_theme_subtitle_block.post_meta_name ] || __( 'Article subtitle', 'newspack-block-theme' );
+	const subtitle = postMeta[ newspack_block_theme_subtitle_block.post_meta_name ]?.trim() || __( 'Article subtitle', 'newspack-block-theme' );
 	return <p { ...blockProps }>{ subtitle }</p>;
 };
 

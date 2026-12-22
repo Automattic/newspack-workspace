@@ -125,13 +125,12 @@ final class Subtitle_Block {
 	/**
 	 * Block render callback.
 	 *
-	 * @param array $attributes Block attributes.
-	 * @return string Block markup.
+	 * @return string Block markup, or an empty string when the post has no subtitle.
 	 */
-	public static function render_block( $attributes = [] ) {
+	public static function render_block() {
 		$post_subtitle = get_post_meta( get_the_ID(), self::POST_META_NAME, true );
-		// Fit text grows the font of an empty element to its maximum, and the margins grow with it.
-		if ( ! empty( $attributes['fitText'] ) && ! $post_subtitle ) {
+		// The u modifier makes \S skip non-breaking spaces, which trim() keeps.
+		if ( ! preg_match( '/\S/u', $post_subtitle ) ) {
 			return '';
 		}
 		$wrapper_attributes = get_block_wrapper_attributes();

@@ -128,13 +128,29 @@ class Test_Subtitle_Block extends WP_UnitTestCase {
 	 */
 	public function test_block_without_settings_is_unstyled() {
 		$this->assertSame( '<p class="wp-block-newspack-block-theme-article-subtitle">A subtitle</p>', $this->render_subtitle( [] ) );
-		$this->assertSame( '<p class="wp-block-newspack-block-theme-article-subtitle"></p>', $this->render_subtitle( [], '' ) );
 	}
 
 	/**
-	 * Fit text prints nothing for a post without a subtitle.
+	 * Subtitles with nothing to show.
+	 *
+	 * @return array[]
 	 */
-	public function test_fit_text_skips_an_empty_subtitle() {
-		$this->assertSame( '', $this->render_subtitle( [ 'fitText' => true ], '' ) );
+	public function data_empty_subtitles() {
+		return [
+			'no text'            => [ '' ],
+			'spaces and newline' => [ " \n " ],
+			'non-breaking space' => [ "\u{00A0}" ],
+		];
+	}
+
+	/**
+	 * An empty subtitle prints nothing, so its styles leave no empty box or gap.
+	 *
+	 * @dataProvider data_empty_subtitles
+	 *
+	 * @param string $subtitle The post's subtitle.
+	 */
+	public function test_empty_subtitle_prints_nothing( $subtitle ) {
+		$this->assertSame( '', $this->render_subtitle( [ 'backgroundColor' => 'accent' ], $subtitle ) );
 	}
 }
