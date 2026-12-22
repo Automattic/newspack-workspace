@@ -51,6 +51,7 @@ final class Archive_Loop {
 		\add_filter( 'posts_pre_query', [ __CLASS__, 'provide_posts' ], 10, 2 );
 		\add_filter( 'render_block_data', [ __CLASS__, 'enter_loop' ] );
 		\add_filter( 'render_block_' . self::BLOCK, [ __CLASS__, 'leave_loop' ], 10, 2 );
+		\add_filter( 'render_block_core/query-no-results', [ __CLASS__, 'hide_no_results_on_later_pages' ], 10, 3 );
 	}
 
 	/**
@@ -156,6 +157,32 @@ final class Archive_Loop {
 	}
 
 	/**
+	 * Apply the plugin's limit to a number of posts. A block never gets more than that many,
+	 * while the Reading setting may be higher.
+	 *
+	 * @param int $number Number of posts.
+	 * @return int
+	 */
+	private static function limit_posts( int $number ): int {
+		$limit = [ '\Newspack_Content_Blocks\Blocks', 'cap_posts_to_show' ];
+		return is_callable( $limit ) ? (int) call_user_func( $limit, $number ) : $number;
+	}
+
+	/**
+	 * Hide a no-results block outside a Query Loop on page 2 and later. Those pages exist only
+	 * while the loop has posts, but the main query runs out first when the loop shows fewer
+	 * posts per page.
+	 *
+	 * @param string    $content  Rendered block.
+	 * @param array     $block    Parsed block.
+	 * @param \WP_Block $instance Block instance.
+	 * @return string
+	 */
+	public static function hide_no_results_on_later_pages( $content, $block, $instance ) {
+		return \is_paged() && self::is_listing_page() && ! isset( $instance->context['queryId'] ) ? '' : $content;
+	}
+
+	/**
 	 * Whether an archive loop's settings ask for the posts the main query lists.
 	 *
 	 * @param array $attributes Block attributes.
@@ -165,7 +192,7 @@ final class Archive_Loop {
 		if ( ! self::is_archive_loop( $attributes ) || ! self::is_listing_page() || ! empty( $attributes['hideOnPaged'] ) || ! empty( $attributes['moreButton'] ) ) {
 			return false;
 		}
-		if ( self::get_posts_per_page() !== (int) ( $attributes['postsToShow'] ?? 0 ) ) {
+		if ( self::limit_posts( self::get_posts_per_page() ) !== self::limit_posts( (int) ( $attributes['postsToShow'] ?? 0 ) ) ) {
 			return false;
 		}
 		// Core puts sticky posts first on the blog page only.
@@ -215,12 +242,15 @@ final class Archive_Loop {
 		if ( 'ids' !== $query->get( 'fields' ) ) {
 			return array_values( array_filter( array_map( 'get_post', (array) $wp_query->posts ) ) );
 		}
-		$found = (int) $wp_query->found_posts;
+		$per_page = self::get_posts_per_page();
+		$found    = (int) $wp_query->found_posts;
 		if ( ! $found && $wp_query->post_count ) {
 			// A main query that doesn't count its posts still has the ones up to this page.
-			$found = ( max( 1, (int) $wp_query->get( 'paged' ) ) - 1 ) * self::get_posts_per_page() + $wp_query->post_count;
+			$found = ( max( 1, (int) $wp_query->get( 'paged' ) ) - 1 ) * $per_page + $wp_query->post_count;
 		}
-		$query->found_posts = $found;
+		// The plugin divides the total by its limited number of posts, so a higher Reading setting needs a total that gives the main query's pages.
+		$limited            = self::limit_posts( $per_page );
+		$query->found_posts = $limited < $per_page ? (int) ceil( $found / $per_page ) * $limited : $found;
 		return [];
 	}
 
@@ -240,7 +270,8 @@ final class Archive_Loop {
 
 	/**
 	 * Leave the main query's loop, add the prompts of Newspack Campaigns between the posts, and
-	 * drop the block's own message when a search finds nothing, as the template has one.
+	 * drop the block's own message when a search finds nothing, as the template has one. Page 2
+	 * and later keep the block, which may have posts there when the main query has none.
 	 *
 	 * @param string $content Rendered block.
 	 * @param array  $block   Parsed block.
@@ -252,7 +283,7 @@ final class Archive_Loop {
 		}
 		global $wp_query;
 		$wp_query->in_the_loop = false;
-		if ( ! $wp_query->post_count ) {
+		if ( ! $wp_query->post_count && ! \is_paged() ) {
 			return '';
 		}
 		return self::insert_prompts( (string) $content );

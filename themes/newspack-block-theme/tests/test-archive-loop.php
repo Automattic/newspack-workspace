@@ -194,6 +194,22 @@ class Test_Archive_Loop extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Render a saved copy of one of the theme's templates, whose loop shows two posts, for a
+	 * URL whose page exists because the plugin says so.
+	 *
+	 * @param string $url  URL to visit.
+	 * @param string $slug Template slug.
+	 * @return string
+	 */
+	private function render_saved_template( $url, $slug ) {
+		add_filter( 'pre_handle_404', '__return_true' );
+		$this->go_to( $url );
+		remove_filter( 'pre_handle_404', '__return_true' );
+		$content = get_block_template( get_stylesheet() . '//' . $slug )->content;
+		return do_blocks( preg_replace( '/"postsToShow":\d+,"contextualMode":true/', '"postsToShow":2,"contextualMode":true', $content ) );
+	}
+
+	/**
 	 * Render one of the theme's templates for a URL.
 	 *
 	 * @param string $url  URL to visit.
@@ -448,6 +464,57 @@ class Test_Archive_Loop extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A loop that shows fewer posts than the Reading setting has pages the main query has no
+	 * posts for. They list the loop's posts, and a search doesn't say it found nothing.
+	 *
+	 * @dataProvider data_plugin_steps
+	 *
+	 * @param array $setup Method and arguments that register the blocks.
+	 */
+	public function test_pages_past_the_main_query( $setup ) {
+		$this->register_step( $setup );
+
+		$archive = $this->render_saved_template( $this->category_url( 3 ), 'archive' );
+		$this->assertSame( 0, $GLOBALS['wp_query']->post_count );
+		$this->assertSame( [ end( $this->post_ids ) ], $this->listed_ids( $archive ) );
+		$this->assertSame( 3, $this->count_plugin_pages( 2 ) );
+
+		$search = $this->render_saved_template( home_url( '/?s=Harbor&paged=3' ), 'search' );
+		$this->assertSame( 0, $GLOBALS['wp_query']->post_count );
+		$this->assertSame( [ end( $this->post_ids ) ], $this->listed_ids( $search ) );
+		$this->assertStringNotContainsString( 'nothing matched your search', $search );
+
+		$nothing = $this->render_saved_template( home_url( '/?s=zzqqxx' ), 'search' );
+		$this->assertSame( 1, substr_count( $nothing, 'nothing matched your search' ) );
+	}
+
+	/**
+	 * Steps where a plugin provides a contextual loop.
+	 *
+	 * @return array[]
+	 */
+	public function data_plugin_steps() {
+		return array_slice( $this->data_steps(), 0, 2, true );
+	}
+
+	/**
+	 * The plugin counts the main query's posts when the loop lists them.
+	 */
+	public function test_page_count_follows_the_main_query() {
+		$this->go_to( $this->category_url( 2 ) );
+		$this->assertSame( 2, $this->count_plugin_pages( self::PER_PAGE ) );
+
+		$skip_count = function ( $query ) {
+			$query->set( 'no_found_rows', true );
+		};
+		add_action( 'pre_get_posts', $skip_count );
+		$this->go_to( $this->category_url( 2 ) );
+		remove_action( 'pre_get_posts', $skip_count );
+		$this->assertSame( 0, $GLOBALS['wp_query']->found_posts );
+		$this->assertSame( 2, $this->count_plugin_pages( self::PER_PAGE ) );
+	}
+
+	/**
 	 * A sticky post the blog query leaves out shows on the first page without adding a page.
 	 */
 	public function test_sticky_posts_do_not_add_a_page() {
@@ -465,6 +532,32 @@ class Test_Archive_Loop extends WP_UnitTestCase {
 		$this->assertSame( self::PER_PAGE, $GLOBALS['wp_query']->found_posts );
 		$this->assertSame( self::PER_PAGE + 1, $GLOBALS['wp_query']->post_count );
 		$this->assertSame( 1, $this->count_plugin_pages( self::PER_PAGE ) );
+	}
+
+	/**
+	 * A Reading setting above the plugin's limit still shows that many posts, on as many pages
+	 * as the main query has.
+	 */
+	public function test_reading_setting_above_the_plugin_limit() {
+		require_once __DIR__ . '/mocks/class-blocks.php';
+		\Newspack_Content_Blocks\Blocks::$max = 2;
+		$attributes                           = [
+			'postsToShow'    => 2,
+			'contextualMode' => true,
+			'className'      => Archive_Loop::CLASS_NAME,
+		];
+		$ids                                  = [];
+		$pages                                = [];
+		foreach ( [ 1, 2 ] as $page ) {
+			$this->go_to( $this->category_url( $page ) );
+			$query   = new WP_Query( $this->get_plugin_query( $attributes, Archive_Loop::BLOCK ) );
+			$ids[]   = wp_list_pluck( $query->posts, 'ID' );
+			$pages[] = $this->count_plugin_pages( 2 );
+		}
+		\Newspack_Content_Blocks\Blocks::$max = 100;
+
+		$this->assertSame( array_chunk( $this->post_ids, self::PER_PAGE ), $ids );
+		$this->assertSame( [ 2, 2 ], $pages );
 	}
 
 	/**

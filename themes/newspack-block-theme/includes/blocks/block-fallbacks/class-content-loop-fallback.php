@@ -54,7 +54,7 @@ final class Content_Loop_Fallback {
 
 		$is_contextual   = ! empty( $attributes['contextualMode'] ) && empty( $attributes['specificMode'] );
 		$uses_main_query = $is_contextual && Archive_Loop::is_listing_page();
-		if ( $uses_main_query && ! $GLOBALS['wp_query']->post_count ) {
+		if ( $uses_main_query && ! $GLOBALS['wp_query']->post_count && ! \is_paged() ) {
 			return '';
 		}
 
