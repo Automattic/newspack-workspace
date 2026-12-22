@@ -67,6 +67,8 @@ const appendSubtitleToTitleDOMElement = (
                     margin-left: auto;
                     margin-right: auto;
                     margin-bottom: 2em;
+                    font-size: var(--wp--preset--font-size--large);
+                    line-height: var(--wp--custom--line-height--large);
                     padding-left: var(--wp--preset--spacing--30);
                     padding-right: var(--wp--preset--spacing--30);
                 }
