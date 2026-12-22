@@ -36,3 +36,7 @@
 		max-width: var(--wp--style--global--content-size);
 	}
 }
+
+main > .alignwide > .wp-block-term-description {
+	max-width: var(--wp--style--global--content-size);
+}
