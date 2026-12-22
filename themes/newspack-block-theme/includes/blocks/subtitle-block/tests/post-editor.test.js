@@ -92,13 +92,14 @@ describe( 'the subtitle field', () => {
 		expect( select( 'core/editor' ).getEditedPostAttribute( 'meta' )[ META_KEY ] ).toBe( '' );
 	} );
 
-	it( 'leaves the line break alone while a character is being composed', () => {
-		getField().innerHTML = '<br>';
+	it.each( [ '<br>', '\n' ] )( 'leaves %j alone while a character is being composed', leftover => {
+		getField().innerHTML = leftover;
 		fireEvent.input( getField(), { isComposing: true } );
 		expect( getField() ).not.toBeEmptyDOMElement();
 
 		fireEvent.compositionEnd( getField() );
 		expect( getField() ).toBeEmptyDOMElement();
+		expect( select( 'core/editor' ).getEditedPostAttribute( 'meta' )[ META_KEY ] ).toBe( '' );
 	} );
 
 	it( 'leaves the canvas while the template is shown', () => {

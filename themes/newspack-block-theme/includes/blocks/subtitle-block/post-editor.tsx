@@ -92,14 +92,17 @@ const appendSubtitleToTitleDOMElement = (
 			subtitleEl.setAttribute( 'aria-multiline', 'true' );
 			subtitleEl.setAttribute( 'aria-label', __( 'Subtitle', 'newspack-block-theme' ) );
 			subtitleEl.setAttribute( 'aria-placeholder', __( 'Add subtitle', 'newspack-block-theme' ) );
-			subtitleEl.addEventListener( 'input', event => {
-				// Non-null: this listener runs only after the element above is created and attached.
-				if ( ! ( event as InputEvent ).isComposing ) {
-					clearLeftoverLineBreak( subtitleEl! );
-				}
+			const save = () => {
+				// Non-null: this runs only after the element above is created and attached.
+				clearLeftoverLineBreak( subtitleEl! );
 				callback( subtitleEl!.textContent );
+			};
+			subtitleEl.addEventListener( 'input', event => {
+				if ( ! ( event as InputEvent ).isComposing ) {
+					save();
+				}
 			} );
-			subtitleEl.addEventListener( 'compositionend', () => clearLeftoverLineBreak( subtitleEl! ) );
+			subtitleEl.addEventListener( 'compositionend', save );
 			subtitleEl.id = SUBTITLE_ID;
 			// Non-null: titleWrapperEl is a rendered element, so it always has a parent node.
 			titleParent!.insertBefore( subtitleEl, titleWrapperEl.nextSibling );
