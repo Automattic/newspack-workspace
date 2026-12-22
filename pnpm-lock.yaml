@@ -835,6 +835,9 @@ importers:
       '@rushstack/eslint-patch':
         specifier: ^1.16.1
         version: 1.16.1
+      newspack-colors:
+        specifier: workspace:*
+        version: link:../../packages/colors
       newspack-components:
         specifier: workspace:*
         version: link:../../packages/components

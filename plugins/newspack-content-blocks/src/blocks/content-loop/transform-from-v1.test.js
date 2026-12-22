@@ -234,6 +234,7 @@ describe( 'Content Loop v1 to v2 conversion', () => {
 
 		expect( name ).toBe( 'core/cover' );
 		expect( attributes ).toMatchObject( { useFeaturedImage: true, minHeight: 40, minHeightUnit: 'vh', isDark: true, isUserOverlayColor: true } );
+		expect( attributes.contentPosition ).toBe( 'bottom center' );
 		expect( find( result, 'core/post-featured-image' ) ).toHaveLength( 0 );
 		expect( find( result, 'core/post-title' )[ 0 ][ 1 ].style.elements.link.color.text ).toBe( 'inherit' );
 	} );

@@ -56,4 +56,30 @@ webpackConfig.plugins.push( {
 		} );
 	},
 } );
-module.exports = webpackConfig;
+
+const scriptModulesConfig = getBaseWebpackConfig( {
+	entry: {
+		'subtitle-block-entity-actions': path.join( __dirname, 'includes', 'blocks', 'subtitle-block', 'script-modules', 'entity-actions' ),
+	},
+	experiments: { outputModule: true },
+	output: {
+		path: path.join( __dirname, 'dist' ),
+		filename: '[name].js',
+		module: true,
+		chunkFormat: 'module',
+		library: { type: 'module' },
+	},
+} );
+
+/**
+ * A script module can't import WordPress scripts, so the shared plugin rejects them in
+ * one. Read them from the globals they set, as WordPress does in its own editor modules.
+ * The shared plugin still decides which packages have a global and which are bundled.
+ */
+const dependencyExtraction = scriptModulesConfig.plugins.find( plugin => plugin.constructor.name === 'DependencyExtractionWebpackPlugin' );
+scriptModulesConfig.externalsType = 'window';
+scriptModulesConfig.externals = ( data, callback ) => dependencyExtraction.externalizeWpDeps( data, callback );
+// Only writes the asset file with the version.
+scriptModulesConfig.plugins = [ new dependencyExtraction.constructor( { useDefaults: false } ) ];
+
+module.exports = [ webpackConfig, scriptModulesConfig ];

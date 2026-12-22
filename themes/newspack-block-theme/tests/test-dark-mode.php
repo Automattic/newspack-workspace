@@ -11,7 +11,7 @@ use Newspack_Block_Theme\Dark_Mode_Admin_Bar;
 use Newspack_Block_Theme\Dark_Palette;
 
 /**
- * Tests the dark mode setting, palette, styles, endpoint and admin bar switch.
+ * Tests the dark mode setting, palette, styles, endpoint and admin bar menu.
  */
 class Test_Dark_Mode extends WP_UnitTestCase {
 	/**
@@ -518,29 +518,76 @@ class Test_Dark_Mode extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Run the switch's callback on an empty admin bar.
+	 * Run the menu's callback on an empty admin bar.
 	 *
 	 * @return WP_Admin_Bar
 	 */
 	private function get_admin_bar() {
 		require_once ABSPATH . WPINC . '/class-wp-admin-bar.php';
 		$admin_bar = new WP_Admin_Bar();
-		Dark_Mode_Admin_Bar::add_switch( $admin_bar );
+		Dark_Mode_Admin_Bar::add_menu( $admin_bar );
 
 		return $admin_bar;
 	}
 
 	/**
-	 * Users who can write posts get the switch, and others do not.
+	 * Users who can write posts get the menu, and others do not.
 	 */
-	public function test_admin_bar_switch() {
+	public function test_admin_bar_menu_visibility() {
 		add_filter( 'show_admin_bar', '__return_true' );
 
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'contributor' ] ) );
 		$node = $this->get_admin_bar()->get_node( Dark_Mode_Admin_Bar::NODE );
-		$this->assertStringContainsString( '<button type="button"', $node->title );
+		$this->assertSame( '#', $node->href );
+		$this->assertSame( 'Color scheme', $node->meta['menu_title'] );
+		$this->assertStringContainsString( '<span class="screen-reader-text">Color scheme</span>', $node->title );
 
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
-		$this->assertNull( $this->get_admin_bar()->get_node( Dark_Mode_Admin_Bar::NODE ) );
+		$this->assertSame( [], (array) $this->get_admin_bar()->get_nodes() );
+	}
+
+	/**
+	 * The menu offers both schemes, each with its own check.
+	 */
+	public function test_admin_bar_menu_choices() {
+		add_filter( 'show_admin_bar', '__return_true' );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'contributor' ] ) );
+		$admin_bar = $this->get_admin_bar();
+
+		foreach (
+			[
+				'light' => 'Light',
+				'dark'  => 'Dark',
+			] as $scheme => $label
+		) {
+			$node = $admin_bar->get_node( Dark_Mode_Admin_Bar::NODE . '-' . $scheme );
+			$this->assertSame( Dark_Mode_Admin_Bar::NODE, $node->parent );
+			$this->assertSame( 0, $node->meta['tabindex'] );
+			$this->assertStringStartsWith( $label . '<span class="newspack-dark-mode__check-' . $scheme . '">', $node->title );
+		}
+	}
+
+	/**
+	 * The sun and the light check show in light, the moon and the dark check in dark.
+	 */
+	public function test_admin_bar_menu_shows_the_scheme_on_screen() {
+		add_filter( 'show_admin_bar', '__return_true' );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'contributor' ] ) );
+		$title = $this->get_admin_bar()->get_node( Dark_Mode_Admin_Bar::NODE )->title;
+
+		[ $on_light, $on_dark ] = explode( '__dark"', $title, 2 );
+		$this->assertStringContainsString( 'd="M3 12H6', $on_light, 'The sun goes with light.' );
+		$this->assertStringContainsString( 'd="M12 5.75', $on_dark, 'The moon goes with dark.' );
+
+		wp_register_style( 'admin-bar', false, [], '1' );
+		Dark_Mode_Admin_Bar::enqueue_assets();
+		$css = implode( "\n", (array) wp_styles()->get_data( 'admin-bar', 'after' ) );
+
+		$this->assertMatchesRegularExpression( '/\.newspack-dark-mode__dark\s*\{[^}]*display:\s*none/', $css );
+		$this->assertMatchesRegularExpression( '/\.newspack-dark-mode__check-dark\s*\{[^}]*visibility:\s*hidden/', $css );
+		$this->assertStringContainsString( Dark_Mode::scope_css( 'display: none;', ' #wpadminbar .newspack-dark-mode__light' ), $css );
+		$this->assertStringContainsString( Dark_Mode::scope_css( 'display: inline;', ' #wpadminbar .newspack-dark-mode__dark' ), $css );
+		$this->assertStringContainsString( Dark_Mode::scope_css( 'visibility: hidden;', ' #wpadminbar .newspack-dark-mode__check-light' ), $css );
+		$this->assertStringContainsString( Dark_Mode::scope_css( 'visibility: visible;', ' #wpadminbar .newspack-dark-mode__check-dark' ), $css );
 	}
 }

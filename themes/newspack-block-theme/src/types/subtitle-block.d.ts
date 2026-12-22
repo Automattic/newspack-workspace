@@ -1,8 +1,8 @@
 declare global {
 	/**
-	 * Localized by Subtitle_Block::enqueue_block_assets() (includes/blocks/subtitle-block/class-subtitle-block.php)
-	 * via wp_localize_script( ..., 'newspack_block_theme_subtitle_block', $script_data ), for both the
-	 * post-editor and site-editor subtitle block entries.
+	 * Localized by Subtitle_Block (includes/blocks/subtitle-block/class-subtitle-block.php) via
+	 * wp_localize_script( ..., 'newspack_block_theme_subtitle_block', ... ), for both the block's
+	 * editor entry and the post-editor entry.
 	 */
 	interface NewspackBlockThemeSubtitleBlockData {
 		post_meta_name: string;
