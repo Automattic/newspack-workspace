@@ -71,8 +71,8 @@ class Content_Loop_V2_Patterns_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * None of this plugin's Covers is positioned left or right, which would put a
-	 * short title on the wrong side of its photo in right-to-left languages.
+	 * No Cover in the v2 replacements is positioned left or right, which would put
+	 * a short title on the wrong side of its photo in right-to-left languages.
 	 */
 	public function test_covers_follow_the_reading_direction() {
 		$markup = implode( '', require dirname( NEWSPACK_PLUGIN_FILE ) . '/includes/templates/block-patterns/content-loop-v2.php' );

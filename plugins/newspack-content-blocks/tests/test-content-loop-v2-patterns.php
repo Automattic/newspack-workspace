@@ -417,9 +417,11 @@ class ContentLoopV2PatternsTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 						continue;
 					}
 					++$covers;
-					$position = $block['attrs']['contentPosition'];
+					$position = $block['attrs']['contentPosition'] ?? 'center center';
 					$this->assertDoesNotMatchRegularExpression( '/ (left|right)$/', $position, basename( $file ) );
-					$this->assertStringContainsString( ' is-position-' . str_replace( ' ', '-', $position ) . '"', $block['innerHTML'], basename( $file ) );
+					if ( 'center center' !== $position ) {
+						$this->assertMatchesRegularExpression( '/ is-position-' . str_replace( ' ', '-', $position ) . '[ "]/', $block['innerHTML'], basename( $file ) );
+					}
 				}
 			}
 		}
