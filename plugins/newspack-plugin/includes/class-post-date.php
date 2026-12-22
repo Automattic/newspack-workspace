@@ -139,9 +139,9 @@ class Post_Date {
 
 		/**
 		 * Filters whether a post shows its updated date, before the sitewide
-		 * setting and its threshold decide. The per-post toggle the editor
-		 * offers still wins: "Show last updated date" while the setting is
-		 * off, "Hide last updated date" while it is on.
+		 * setting and its threshold decide. The per-post choice the editor
+		 * offers still wins: "Shown" while the setting is off, "Hidden"
+		 * while it is on.
 		 *
 		 * @param bool|null $override True to show the updated date, false to hide it, or null to leave it to the site's settings.
 		 * @param \WP_Post  $post     Post.
@@ -706,6 +706,7 @@ class Post_Date {
 			[
 				'mode'      => $mode,
 				'postTypes' => $post_types,
+				'threshold' => (int) get_theme_mod( 'post_updated_date_threshold', 24 ),
 			]
 		);
 	}

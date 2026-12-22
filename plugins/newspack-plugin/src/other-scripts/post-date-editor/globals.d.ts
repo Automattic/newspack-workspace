@@ -10,5 +10,7 @@ interface Window {
 		mode: string;
 		/** Post types the per-post toggle applies to. */
 		postTypes: string[];
+		/** Minimum hours between publishing and the last edit before the sitewide setting shows the date. */
+		threshold: number;
 	};
 }
