@@ -124,9 +124,16 @@ final class Subtitle_Block {
 
 	/**
 	 * Block render callback.
+	 *
+	 * @param array $attributes Block attributes.
+	 * @return string Block markup.
 	 */
-	public static function render_block() {
+	public static function render_block( $attributes = [] ) {
 		$post_subtitle = get_post_meta( get_the_ID(), self::POST_META_NAME, true );
+		// Fit text grows the font of an empty element to its maximum, and the margins grow with it.
+		if ( ! empty( $attributes['fitText'] ) && ! $post_subtitle ) {
+			return '';
+		}
 		$wrapper_attributes = get_block_wrapper_attributes();
 		return sprintf( '<p %1$s>%2$s</p>', $wrapper_attributes, esc_html( $post_subtitle ) );
 	}

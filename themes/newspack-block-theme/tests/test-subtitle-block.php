@@ -54,4 +54,87 @@ class Test_Subtitle_Block extends WP_UnitTestCase {
 
 		$this->assertTrue( wp_script_is( $handles[0], 'enqueued' ) );
 	}
+
+	/**
+	 * Render the block for a post.
+	 *
+	 * @param array  $attributes Block attributes.
+	 * @param string $subtitle   The post's subtitle.
+	 * @return string Block markup.
+	 */
+	private function render_subtitle( $attributes, $subtitle = 'A subtitle' ) {
+		$post_id = self::factory()->post->create( [ 'meta_input' => [ 'newspack_post_subtitle' => $subtitle ] ] );
+		$this->go_to( get_permalink( $post_id ) );
+		the_post();
+		return render_block(
+			[
+				'blockName'    => self::BLOCK_NAME,
+				'attrs'        => $attributes,
+				'innerBlocks'  => [],
+				'innerHTML'    => '',
+				'innerContent' => [],
+			]
+		);
+	}
+
+	/**
+	 * Style settings, each with what it prints on the block.
+	 *
+	 * @return array[]
+	 */
+	public function data_style_settings() {
+		$typography = function ( $styles ) {
+			return [ 'style' => [ 'typography' => $styles ] ];
+		};
+		return [
+			'centered text'      => [ $typography( [ 'textAlign' => 'center' ] ), 'has-text-align-center' ],
+			'right-aligned text' => [ $typography( [ 'textAlign' => 'right' ] ), 'has-text-align-right' ],
+			'width'              => [ [ 'align' => 'wide' ], 'alignwide' ],
+			'anchor'             => [ [ 'anchor' => 'subtitle' ], 'id="subtitle"' ],
+			'background image'   => [ [ 'style' => [ 'background' => [ 'backgroundImage' => [ 'url' => 'https://example.com/image.png' ] ] ] ], 'https://example.com/image.png' ],
+			'gradient on text'   => [ [ 'style' => [ 'background' => [ 'backgroundClip' => 'text' ] ] ], 'background-clip:text' ],
+			'border'             => [ [ 'style' => [ 'border' => [ 'width' => '3px' ] ] ], 'border-width:3px' ],
+			'shadow'             => [ [ 'style' => [ 'shadow' => 'var:preset|shadow|elevation-2' ] ], 'box-shadow:var(--wp--preset--shadow--elevation-2)' ],
+			'minimum height'     => [ [ 'style' => [ 'dimensions' => [ 'minHeight' => '90px' ] ] ], 'min-height:90px' ],
+			'minimum width'      => [ [ 'style' => [ 'dimensions' => [ 'minWidth' => '90px' ] ] ], 'min-width:90px' ],
+			'font family'        => [ [ 'fontFamily' => 'jost' ], 'has-jost-font-family' ],
+			'font weight'        => [ $typography( [ 'fontWeight' => '800' ] ), 'font-weight:800' ],
+			'font style'         => [ $typography( [ 'fontStyle' => 'italic' ] ), 'font-style:italic' ],
+			'letter spacing'     => [ $typography( [ 'letterSpacing' => '5px' ] ), 'letter-spacing:5px' ],
+			'letter case'        => [ $typography( [ 'textTransform' => 'uppercase' ] ), 'text-transform:uppercase' ],
+			'decoration'         => [ $typography( [ 'textDecoration' => 'underline' ] ), 'text-decoration:underline' ],
+			'orientation'        => [ $typography( [ 'writingMode' => 'vertical-rl' ] ), 'writing-mode:vertical-rl' ],
+			'columns'            => [ $typography( [ 'textColumns' => '2' ] ), 'column-count:2' ],
+			'line indent'        => [ $typography( [ 'textIndent' => '50px' ] ), 'text-indent:50px' ],
+			'text shadow'        => [ $typography( [ 'textShadow' => 'var:preset|text-shadow|subtle' ] ), 'text-shadow' ],
+		];
+	}
+
+	/**
+	 * Each style setting reaches the block's markup.
+	 *
+	 * @dataProvider data_style_settings
+	 *
+	 * @param array  $attributes Block attributes.
+	 * @param string $expected   Expected in the opening tag.
+	 */
+	public function test_style_settings_reach_the_markup( $attributes, $expected ) {
+		$opening_tag = strtok( $this->render_subtitle( $attributes ), '>' );
+		$this->assertStringContainsString( $expected, $opening_tag );
+	}
+
+	/**
+	 * A block saved without settings keeps its markup.
+	 */
+	public function test_block_without_settings_is_unstyled() {
+		$this->assertSame( '<p class="wp-block-newspack-block-theme-article-subtitle">A subtitle</p>', $this->render_subtitle( [] ) );
+		$this->assertSame( '<p class="wp-block-newspack-block-theme-article-subtitle"></p>', $this->render_subtitle( [], '' ) );
+	}
+
+	/**
+	 * Fit text prints nothing for a post without a subtitle.
+	 */
+	public function test_fit_text_skips_an_empty_subtitle() {
+		$this->assertSame( '', $this->render_subtitle( [ 'fitText' => true ], '' ) );
+	}
 }

@@ -3,7 +3,7 @@
 /**
  * WordPress dependencies
  */
-import { registerBlockType } from '@wordpress/blocks';
+import { registerBlockType, type BlockConfiguration } from '@wordpress/blocks';
 import { useBlockProps } from '@wordpress/block-editor';
 import { __ } from '@wordpress/i18n';
 import { Icon, listView } from '@wordpress/icons';
@@ -29,7 +29,7 @@ const EditComponent = ( { context: { postType, postId } = {} }: { context?: { po
 
 const blockData = {
 	// block.json's untranslated title comes first so the translated one below wins.
-	...metadata,
+	...( metadata as BlockConfiguration ),
 	title: __( 'Article Subtitle', 'newspack-block-theme' ),
 	icon: {
 		src: <Icon icon={ listView } />,
