@@ -161,4 +161,64 @@ class ContentLoopV2HidesV1Test extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		}
 		$this->assertTrue( $registry->is_registered( 'newspack/archive-section-front' ) );
 	}
+
+	/**
+	 * Another plugin's patterns get the v2 blocks of the Homepage Posts patterns
+	 * and its own, and its own win where both have one.
+	 */
+	public function test_callers_replacements_add_to_the_homepage_patterns_ones() {
+		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_true' );
+		$shared   = '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":1} /-->';
+		$override = '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":1,"typeScale":6} /-->';
+		$own      = '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":99} /-->';
+		$file     = wp_tempnam( 'replacements' );
+		file_put_contents( $file, '<?php return ' . var_export( [ $override => '<!-- wp:paragraph /-->', $own => '<!-- wp:heading /-->' ], true ) . ';' ); // phpcs:ignore
+
+		$replaced = Content_Loop::replace_v1_blocks( $shared . $override . $own, $file );
+		unlink( $file ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_unlink
+
+		$this->assertStringStartsWith( '<!-- wp:newspack-blocks/content-loop {"postsToShow":1} -->', $replaced );
+		$this->assertStringEndsWith( '<!-- wp:paragraph /--><!-- wp:heading /-->', $replaced );
+	}
+
+	/**
+	 * The v2 blocks are prepared once and kept, so later requests don't parse
+	 * them again.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_prepared_replacements_are_reused() {
+		add_filter( 'newspack_content_blocks_content_loop_v2_available', '__return_true' );
+		$file      = NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/homepage-posts-v2.php';
+		$v1_block  = '<!-- wp:newspack-blocks/homepage-articles {"postsToShow":1} /-->';
+		$name      = Content_Loop::REPLACEMENTS_TRANSIENT . '_' . md5( $file );
+		$transient = $name . '_' . determine_locale();
+		Content_Loop_Labels::strip_unavailable_blocks( require $file, $name );
+		$prepared = get_transient( $transient );
+
+		$prepared['contents'][ $v1_block ] = '<!-- wp:paragraph --><p>Prepared</p><!-- /wp:paragraph -->';
+		set_transient( $transient, $prepared );
+
+		$this->assertSame( $prepared['contents'][ $v1_block ], Content_Loop::replace_v1_blocks( $v1_block ) );
+	}
+
+	/**
+	 * Markup is prepared again when it changes, as in an update, or when the
+	 * label blocks the site can show do.
+	 */
+	public function test_markup_is_prepared_again_when_it_or_the_labels_change() {
+		$transient = 'newspack_test_prepared';
+		$content   = '<!-- wp:paragraph --><p>Before</p><!-- /wp:paragraph -->';
+		$updated   = '<!-- wp:paragraph --><p>After</p><!-- /wp:paragraph -->';
+		Content_Loop_Labels::strip_unavailable_blocks( [ $content ], $transient );
+		$this->assertSame( [ $updated ], Content_Loop_Labels::strip_unavailable_blocks( [ $updated ], $transient ) );
+
+		$prepared_for_other_labels = [
+			'hash'     => md5( wp_json_encode( [ NEWSPACK_CONTENT_BLOCKS_VERSION, [ $updated ], [ Content_Loop_Labels::SPONSOR_BLOCK ] ] ) ),
+			'contents' => [ 'Prepared for other labels' ],
+		];
+		set_transient( $transient . '_' . determine_locale(), $prepared_for_other_labels );
+		$this->assertSame( [ $updated ], Content_Loop_Labels::strip_unavailable_blocks( [ $updated ], $transient ) );
+	}
 }

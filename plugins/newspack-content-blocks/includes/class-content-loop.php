@@ -31,6 +31,8 @@ final class Content_Loop {
 
 	const PATTERNS_TRANSIENT = 'newspack_content_loop_v2_patterns';
 
+	const REPLACEMENTS_TRANSIENT = 'newspack_content_loop_v2_replacements';
+
 	const PATTERNS = [
 		'featured-story-with-grid',
 		'lead-story-beside-image',
@@ -250,16 +252,25 @@ final class Content_Loop {
 		if ( ! self::is_available() ) {
 			return $content;
 		}
-		$unavailable_labels = array_values( array_diff( Content_Loop_Labels::BLOCKS, Content_Loop_Labels::get_available_blocks() ) );
-		$key                = $replacements . '|' . implode( ',', $unavailable_labels );
+		$key = $replacements . '|' . determine_locale();
 		if ( ! isset( $loaded[ $key ] ) ) {
-			$own_blocks     = '' === $replacements ? [] : require $replacements;
-			$loaded[ $key ] = array_map(
-				fn( string $v2_block ): string => Content_Loop_Labels::strip_blocks( $v2_block, $unavailable_labels ),
-				$own_blocks + require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/homepage-posts-v2.php'
-			);
+			$loaded[ $key ] = self::get_prepared_replacements( NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/homepage-posts-v2.php' );
+			if ( '' !== $replacements ) {
+				$loaded[ $key ] = self::get_prepared_replacements( $replacements ) + $loaded[ $key ];
+			}
 		}
 		return strtr( $content, $loaded[ $key ] );
+	}
+
+	/**
+	 * A replacements file's v2 blocks, without the label blocks this site can't
+	 * show.
+	 *
+	 * @param string $file Path of the replacements file.
+	 * @return array<string, string> v2 markup, by v1 block markup.
+	 */
+	private static function get_prepared_replacements( string $file ): array {
+		return Content_Loop_Labels::strip_unavailable_blocks( require $file, self::REPLACEMENTS_TRANSIENT . '_' . md5( $file ) );
 	}
 
 	/**
