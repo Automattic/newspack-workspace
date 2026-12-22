@@ -943,7 +943,7 @@ class Contextual_Query {
 			if ( $is_loop_block && self::is_contextual( $attrs ) ) {
 				$found['blocks'][] = [
 					'blockName'   => $block['blockName'],
-					'postsToShow' => max( 1, (int) ( $attrs['postsToShow'] ?? 3 ) ),
+					'postsToShow' => Blocks::cap_posts_to_show( $attrs['postsToShow'] ?? 3 ),
 					'deduplicate' => (bool) Blocks::should_deduplicate_block( $attrs ),
 					'hideOnPaged' => self::hides_on_paged( $attrs ),
 					'attributes'  => $attrs,

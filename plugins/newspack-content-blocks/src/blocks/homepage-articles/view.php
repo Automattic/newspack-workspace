@@ -334,6 +334,9 @@ function render( $attributes ) {
 		return '';
 	}
 
+	// Cap as the articles route does, so Load More's next page starts where this one ends.
+	$attributes['postsToShow'] = Blocks::cap_posts_to_show( $attributes['postsToShow'] ?? 3 );
+
 	if ( Contextual_Query::hides_on_paged( $attributes ) && Contextual_Query::is_paged_view() ) {
 		return '';
 	}

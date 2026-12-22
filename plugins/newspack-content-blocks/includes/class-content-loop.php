@@ -356,6 +356,9 @@ final class Content_Loop {
 		if ( is_feed() || Blocks::is_rest_revision_or_autosave_render() ) {
 			return '';
 		}
+		// Cap as Load More and the contextual page math do, so all three agree on the block's page size.
+		$attributes['postsToShow'] = Blocks::cap_posts_to_show( $attributes['postsToShow'] ?? 3 );
+
 		if ( Contextual_Query::hides_on_paged( $attributes ) && Contextual_Query::is_paged_view() ) {
 			return '';
 		}
