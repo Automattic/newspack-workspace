@@ -33,12 +33,16 @@ class Content_Loop_V2_Patterns_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Each v1 block of the patterns is a key of the replacements file, so none
-	 * stays v1 where v2 is offered.
+	 * Each v1 block of the patterns is a key of this plugin's replacements file
+	 * or of the one in newspack-content-blocks it adds to, so none stays v1
+	 * where v2 is offered. No block is in both, where the two could drift apart.
 	 */
 	public function test_every_v1_block_has_a_v2_replacement() {
-		$replacements = require dirname( NEWSPACK_PLUGIN_FILE ) . '/includes/templates/block-patterns/content-loop-v2.php';
+		$own          = require dirname( NEWSPACK_PLUGIN_FILE ) . '/includes/templates/block-patterns/content-loop-v2.php';
+		$shared       = require dirname( __DIR__, 3 ) . '/newspack-content-blocks/src/block-patterns/homepage-posts-v2.php';
+		$replacements = $own + $shared;
 		$found        = 0;
+		$this->assertSame( [], array_keys( array_intersect_key( $own, $shared ) ), 'A block has a replacement in both files.' );
 		foreach ( self::get_pattern_contents() as $name => $content ) {
 			$found   += substr_count( $content, '<!-- wp:newspack-blocks/homepage-articles' );
 			$replaced = strtr( $content, $replacements );

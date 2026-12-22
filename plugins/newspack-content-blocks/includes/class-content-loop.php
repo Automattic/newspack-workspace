@@ -237,13 +237,15 @@ final class Content_Loop {
 	/**
 	 * Pattern markup with its Content Loop v1 blocks swapped for v2 ones, where
 	 * v2 is available, and without the label blocks this site can't show.
-	 * Elsewhere the markup is returned as it is.
+	 * Elsewhere the markup is returned as it is. The v2 block of each v1 block
+	 * comes from the Homepage Posts patterns' replacements, plus the caller's
+	 * own, which win where both have one.
 	 *
 	 * @param string $content      Pattern markup.
-	 * @param string $replacements Path of a PHP file returning the v2 markup of each v1 block, keyed by the v1 block markup.
+	 * @param string $replacements Path of a PHP file returning the caller's own replacements: the v2 markup of each v1 block, keyed by the v1 block markup.
 	 * @return string
 	 */
-	public static function replace_v1_blocks( string $content, string $replacements ): string {
+	public static function replace_v1_blocks( string $content, string $replacements = '' ): string {
 		static $loaded = [];
 		if ( ! self::is_available() ) {
 			return $content;
@@ -251,9 +253,10 @@ final class Content_Loop {
 		$unavailable_labels = array_values( array_diff( Content_Loop_Labels::BLOCKS, Content_Loop_Labels::get_available_blocks() ) );
 		$key                = $replacements . '|' . implode( ',', $unavailable_labels );
 		if ( ! isset( $loaded[ $key ] ) ) {
+			$own_blocks     = '' === $replacements ? [] : require $replacements;
 			$loaded[ $key ] = array_map(
 				fn( string $v2_block ): string => Content_Loop_Labels::strip_blocks( $v2_block, $unavailable_labels ),
-				require $replacements
+				$own_blocks + require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/homepage-posts-v2.php'
 			);
 		}
 		return strtr( $content, $loaded[ $key ] );

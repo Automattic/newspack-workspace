@@ -1,7 +1,9 @@
 <?php
 /**
  * The Content Loop v2 blocks that stand in for the v1 blocks of the Homepage
- * Posts patterns where v2 is available, keyed by the v1 block markup. Each is
+ * Posts patterns where v2 is available, keyed by the v1 block markup. Other
+ * plugins' patterns that go through Content_Loop::replace_v1_blocks() start
+ * from these too, so keep an entry while any of them uses its v1 block. Each is
  * what Convert to New Content Loop makes of that v1 block, adjusted where the
  * result would not look like v1: side-by-side columns drop the bottom margin
  * the theme would add between posts, and four-column grids are wider per column

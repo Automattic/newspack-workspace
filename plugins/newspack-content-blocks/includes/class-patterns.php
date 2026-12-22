@@ -205,7 +205,7 @@ class Patterns {
 			$block_pattern = 'homepage-posts-' . $i;
 			$pattern       = require NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/' . $block_pattern . '.php';
 			if ( $v2_available ) {
-				$pattern['content']    = Content_Loop::replace_v1_blocks( $pattern['content'], NEWSPACK_CONTENT_BLOCKS_PLUGIN_DIR . 'src/block-patterns/homepage-posts-v2.php' );
+				$pattern['content']    = Content_Loop::replace_v1_blocks( $pattern['content'] );
 				$pattern['categories'] = [ Content_Loop::PATTERN_CATEGORY ];
 			}
 			register_block_pattern( 'newspack/' . $block_pattern, $pattern );
