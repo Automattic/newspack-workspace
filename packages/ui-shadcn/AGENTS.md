@@ -13,7 +13,7 @@ The site is built from more than this package, so republish it after a pull requ
 - `packages/components`;
 - `packages/colors` or `packages/motion`.
 
-A pull request that adds, removes or changes a component in `packages/components` or newspack-ui also needs that component's page on the site updated, then a republish. The page lives in the site repository.
+A pull request that adds, removes or changes a component in `packages/components` or newspack-ui also needs that component's page on the site updated, then a republish. Not every component has a page: a new one needs either a page or a place on the site's list of undocumented components. Both live in the site repository.
 
 Follow "After a pull request merges through you" in the site repository's `AGENTS.md`. That file also says where the site and this monorepo need to be checked out.
 

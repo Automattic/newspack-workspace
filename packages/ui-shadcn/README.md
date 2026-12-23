@@ -21,7 +21,7 @@ The build runs four steps in order:
 
 newspack-ui is read from this checkout, so a change to its tokens reaches the theme on the next build. The build is left out of the root `build:packages`, so it never runs on `pnpm install`: a renamed newspack-ui token fails this build, not the install. CI builds the package only when its own files change, so build it after changing newspack-ui's tokens or `packages/colors`.
 
-`REGISTRY_BASE` sets the URL the registry items point at. It defaults to the product site.
+`REGISTRY_BASE` sets the URL the registry items point at. It defaults to the Newspack Design System site.
 
 ## Exports
 
