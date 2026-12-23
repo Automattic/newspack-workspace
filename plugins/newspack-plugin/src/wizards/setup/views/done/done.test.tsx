@@ -56,12 +56,12 @@ describe( 'Done', () => {
 	} );
 
 	it( 'leaves out a next step whose plugin is not active', async () => {
-		respondWith( { next_steps: { ...NEXT_STEPS, newsletters: null, ads: null } } );
+		respondWith( { next_steps: { ...NEXT_STEPS, newsletters: null } } );
 		render( <Done /> );
 		const hrefs = ( await nextStepLinks() ).map( link => link.getAttribute( 'href' ) );
-		expect( hrefs ).toEqual( [ NEXT_STEPS.reader_revenue, HOMEPAGE_EDIT, URLS.dashboard ] );
+		expect( hrefs ).toEqual( [ NEXT_STEPS.reader_revenue, NEXT_STEPS.ads, HOMEPAGE_EDIT, URLS.dashboard ] );
 		expect( screen.queryByText( 'Start a newsletter' ) ).not.toBeInTheDocument();
-		expect( screen.queryByText( 'Sell ads' ) ).not.toBeInTheDocument();
+		expect( screen.getByRole( 'link', { name: 'Sell ads' } ) ).toHaveAttribute( 'href', NEXT_STEPS.ads );
 	} );
 
 	it( 'links Edit your homepage to the Pages list when there is no front page', async () => {
@@ -74,7 +74,12 @@ describe( 'Done', () => {
 		( apiFetch as unknown as jest.Mock ).mockRejectedValue( new Error( 'fail' ) );
 		render( <Done /> );
 		const hrefs = ( await nextStepLinks() ).map( link => link.getAttribute( 'href' ) );
-		expect( hrefs ).toEqual( [ 'admin.php?page=newspack-audience', 'edit.php?post_type=page', URLS.dashboard ] );
+		expect( hrefs ).toEqual( [
+			'admin.php?page=newspack-audience',
+			'admin.php?page=newspack-ads-display-ads',
+			'edit.php?post_type=page',
+			URLS.dashboard,
+		] );
 	} );
 
 	it( 'links to the site from the heading, in a new tab, instead of a homepage preview', async () => {
