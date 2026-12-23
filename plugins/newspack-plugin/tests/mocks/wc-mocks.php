@@ -2808,6 +2808,9 @@ function wcs_price_string( $args = [] ) {
 		? sprintf( '%s / %s', $amount, $period )
 		: sprintf( '%s every %d %ss', $amount, $interval, $period );
 }
+function wc_get_price_decimals() {
+	return 2;
+}
 function wcs_get_canonical_product_id( $item ) {
 	if ( is_object( $item ) && method_exists( $item, 'get_product_id' ) ) {
 		// Real WCS: the variation ID is the canonical ID when present.

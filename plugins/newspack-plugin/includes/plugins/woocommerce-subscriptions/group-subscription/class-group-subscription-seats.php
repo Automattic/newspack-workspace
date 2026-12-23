@@ -231,7 +231,7 @@ class Group_Subscription_Seats {
 	 * @return int|float
 	 */
 	public static function store_api_quantity_minimum( $minimum, $product, $cart_item = null ) {
-		if ( ! $product || ! Group_Subscription_Settings::is_per_seat( $product ) || self::is_wcs_payment_cart_item( $cart_item ) ) {
+		if ( ! $product || ! Group_Subscription_Settings::is_per_seat( $product ) || WooCommerce_Subscriptions::is_payment_cart_item( $cart_item ) ) {
 			return $minimum;
 		}
 		$min       = self::get_bounds( $product )['min'];
@@ -251,7 +251,7 @@ class Group_Subscription_Seats {
 	 * @return int|float
 	 */
 	public static function store_api_quantity_maximum( $maximum, $product, $cart_item = null ) {
-		if ( ! $product || ! Group_Subscription_Settings::is_per_seat( $product ) || self::is_wcs_payment_cart_item( $cart_item ) ) {
+		if ( ! $product || ! Group_Subscription_Settings::is_per_seat( $product ) || WooCommerce_Subscriptions::is_payment_cart_item( $cart_item ) ) {
 			return $maximum;
 		}
 		$bounds = self::get_bounds( $product );
@@ -507,35 +507,6 @@ class Group_Subscription_Seats {
 	}
 
 	/**
-	 * Whether a cart item is one WooCommerce Subscriptions is re-adding to take a
-	 * payment for a subscription the reader already has.
-	 *
-	 * `WCS_Cart_Renewal::setup_cart()` puts the subscription's own line items back
-	 * in the cart at their stored quantity — for a renewal, a resubscribe, or the
-	 * initial payment on a pending subscription — and that runs the add-to-cart
-	 * guards. The seat bounds rule what a reader may choose to buy, and none of
-	 * these is a choice, so a group that outgrew a lowered maximum would otherwise
-	 * be locked out of paying for the plan it already has.
-	 *
-	 * The keys are the `$cart_item_key` properties of the classes that set them.
-	 *
-	 * @param array $cart_item_data Cart item data.
-	 *
-	 * @return bool
-	 */
-	private static function is_wcs_payment_cart_item( $cart_item_data ) {
-		if ( ! is_array( $cart_item_data ) ) {
-			return false;
-		}
-		foreach ( [ 'subscription_renewal', 'subscription_resubscribe', 'subscription_initial_payment' ] as $key ) {
-			if ( ! empty( $cart_item_data[ $key ] ) ) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/**
 	 * `woocommerce_update_cart_validation` guard.
 	 *
 	 * Runs when a reader changes the quantity of an item already in the cart.
@@ -781,7 +752,7 @@ class Group_Subscription_Seats {
 		// Nothing here is a rule about a subscription the reader already owns, so a
 		// cart WooCommerce Subscriptions is filling to take payment for one is left
 		// alone.
-		if ( self::is_wcs_payment_cart_item( $cart_item_data ) ) {
+		if ( WooCommerce_Subscriptions::is_payment_cart_item( $cart_item_data ) ) {
 			return null;
 		}
 		if ( ! Group_Subscription_Settings::is_per_seat( $product ) ) {
