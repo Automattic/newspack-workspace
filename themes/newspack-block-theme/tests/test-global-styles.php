@@ -480,6 +480,34 @@ class Test_Global_Styles extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A radius chosen for the Boxed style in Global Styles replaces Arc's on every screen size.
+	 */
+	public function test_arc_boxed_radius_from_global_styles_holds_on_phones() {
+		$theme  = WP_Theme_JSON_Resolver::get_theme_data();
+		$chosen = [
+			'version' => 3,
+			'styles'  => [ 'blocks' => [ 'core/group' => [ 'variations' => [ 'section-boxed' => [ 'border' => [ 'radius' => '8px' ] ] ] ] ] ],
+		];
+		$theme->merge( new WP_Theme_JSON( wp_json_file_decode( dirname( __DIR__ ) . '/styles/01-arc.json', [ 'associative' => true ] ), 'theme' ) );
+		$theme->merge( new WP_Theme_JSON( $chosen, 'custom' ) );
+		preg_match_all( '/\.wp-block-group\.is-style-section-boxed[^{]*\{[^}]*border-radius: ([^;}]+)/', $theme->get_stylesheet( [ 'styles' ], null, [ 'include_block_style_variations' => true ] ), $radii );
+
+		$this->assertSame( [ '8px' ], $radii[1] );
+	}
+
+	/**
+	 * WordPress drops the custom CSS when someone without the unfiltered_html capability saves Arc. Every box then keeps the image's radius.
+	 */
+	public function test_arc_boxed_corners_fall_back_without_custom_css() {
+		WP_Theme_JSON_Resolver::get_theme_data();
+		$saved = WP_Theme_JSON::remove_insecure_properties( wp_json_file_decode( dirname( __DIR__ ) . '/styles/01-arc.json', [ 'associative' => true ] ), 'custom' );
+		$boxed = $saved['styles']['blocks']['core/group']['variations']['section-boxed'];
+
+		$this->assertArrayNotHasKey( 'css', $boxed );
+		$this->assertSame( 'var(--newspack--boxed-radius, var(--wp--custom--border--radius-large))', $boxed['border']['radius'] );
+	}
+
+	/**
 	 * The blocks with the Boxed section style.
 	 *
 	 * @return array
