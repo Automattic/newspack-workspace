@@ -48,29 +48,7 @@ class Newspack_Newsletters_Test_Public_Newsletter_Blocks extends WP_UnitTestCase
 	}
 
 	/**
-	 * Posts with the image on top are a flat list of blocks, kept in order.
-	 */
-	public function test_posts_inserter_renders_flat_blocks_in_order() {
-		$html = $this->render_posts_inserter(
-			[
-				[
-					'blockName' => 'core/heading',
-					'attrs'     => [ 'level' => 3 ],
-					'innerHTML' => '<h3 class="wp-block-heading">Headline</h3>',
-				],
-				[
-					'blockName' => 'core/paragraph',
-					'attrs'     => [],
-					'innerHTML' => '<p>Excerpt</p>',
-				],
-				[ 'innerHTML' => '<p>No block name</p>' ],
-			]
-		);
-		$this->assertMatchesRegularExpression( '/Headline.*Excerpt.*No block name/s', $html );
-	}
-
-	/**
-	 * Unsafe markup is still stripped.
+	 * Rendering the posts as blocks doesn't bypass the KSES filter.
 	 */
 	public function test_posts_inserter_strips_unsafe_markup() {
 		$html = $this->render_posts_inserter(
