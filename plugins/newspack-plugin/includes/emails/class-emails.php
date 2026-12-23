@@ -51,6 +51,9 @@ class Emails {
 		add_filter( 'newspack_newsletters_woo_renderer_post_types', [ __CLASS__, 'register_email_cpt_with_email_editor' ] );
 		add_filter( 'newspack_newsletters_allowed_editor_actions', [ __CLASS__, 'register_scripts_enqueue_with_email_editor' ] );
 		add_action( 'update_option_theme_mods_' . ( wp_get_theme()->parent() ? get_stylesheet() : get_template() ), [ __CLASS__, 'maybe_update_email_templates' ], 10, 2 );
+		foreach ( [ 'add', 'update', 'delete' ] as $change ) {
+			add_action( $change . '_option_site_logo', [ __CLASS__, 'schedule_render' ] );
+		}
 		add_action( 'admin_head', [ __CLASS__, 'inject_dynamic_email_template_styles' ] );
 	}
 
@@ -1298,18 +1301,19 @@ class Emails {
 			$email_post_data['post_status'] = 'publish';
 			$email_post_data['post_type']   = self::POST_TYPE;
 			$email_post_data['meta_input']  = [
-				self::EMAIL_CONFIG_NAME_META           => $type,
-				\Newspack_Newsletters::EMAIL_HTML_META => $email_post_data['email_html'],
-				'font_body'                            => 'Arial, Helvetica, sans-serif',
-				'font_header'                          => 'Arial, Helvetica, sans-serif',
+				self::EMAIL_CONFIG_NAME_META => $type,
+				'font_body'                  => 'Arial, Helvetica, sans-serif',
+				'font_header'                => 'Arial, Helvetica, sans-serif',
 			];
 			$post_id                        = wp_insert_post( $email_post_data );
 			Logger::log( sprintf( 'Creating email of type %s (id: %s).', $type, $post_id ) );
 			// The template file's own HTML was made with MJML, so it is only the fallback.
 			$email_html = self::render_with_new_renderer( $post_id );
-			if ( $email_html ) {
-				update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $email_html ) );
+			if ( ! $email_html ) {
+				$email_html = $email_post_data['email_html'];
 			}
+			// Saved once, because updating it makes the newsletter provider sync a campaign.
+			add_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $email_html ) );
 			return self::serialize_email(
 				$type,
 				$post_id
@@ -1324,13 +1328,64 @@ class Emails {
 	 *
 	 * @return string The HTML, or an empty string if the renderer is off, unavailable or failed.
 	 */
-	private static function render_with_new_renderer( $post_id ) {
-		$renderer = '\Newspack\Newsletters\Email_Renderers\Renderer_Controller';
-		// Before `wp_loaded`, the blocks and the renderer may not be registered yet.
-		if ( ! did_action( 'wp_loaded' ) || ! method_exists( $renderer, 'is_active_for' ) || ! $renderer::is_active_for( self::POST_TYPE ) ) {
+	private static function render_with_new_renderer( int $post_id ): string {
+		if ( ! $post_id || ! self::is_new_renderer_active() ) {
 			return '';
 		}
-		return $renderer::render_wc( get_post( $post_id ) );
+		return \Newspack\Newsletters\Email_Renderers\Renderer_Controller::render_wc( get_post( $post_id ) );
+	}
+
+	/**
+	 * Whether the new email renderer in Newspack Newsletters renders these emails.
+	 */
+	private static function is_new_renderer_active(): bool {
+		$renderer = '\Newspack\Newsletters\Email_Renderers\Renderer_Controller';
+		// Before `wp_loaded`, the blocks and the renderer may not be registered yet.
+		return did_action( 'wp_loaded' ) && method_exists( $renderer, 'is_active_for' ) && $renderer::is_active_for( self::POST_TYPE );
+	}
+
+	/**
+	 * Render all emails again at the end of the request, after a change to the site's
+	 * logo or brand colors.
+	 *
+	 * Each setting is saved on its own, and the renderer keeps the first palette it reads,
+	 * so rendering after each one would leave emails with a mix of old and new colors.
+	 */
+	public static function schedule_render(): void {
+		if ( self::supports_emails() && self::is_new_renderer_active() ) {
+			add_action( 'shutdown', [ __CLASS__, 'render_emails_again' ] );
+		}
+	}
+
+	/**
+	 * Render all emails again with the new email renderer.
+	 */
+	public static function render_emails_again(): void {
+		self::refresh_theme_palette();
+		foreach ( self::get_published_emails() as $email ) {
+			$email_html = self::render_with_new_renderer( $email->ID );
+			if ( ! $email_html ) {
+				Logger::error( sprintf( 'Could not render email %s again. It keeps its previous design.', $email->ID ) );
+				continue;
+			}
+			update_post_meta( $email->ID, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $email_html ) );
+			wp_update_post( [ 'ID' => $email->ID ] );
+		}
+	}
+
+	/**
+	 * Get all published emails.
+	 *
+	 * @return \WP_Post[]
+	 */
+	private static function get_published_emails(): array {
+		return get_posts(
+			[
+				'post_type'      => self::POST_TYPE,
+				'posts_per_page' => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- Email-template CPT; config-scale.
+				'post_status'    => 'publish',
+			]
+		);
 	}
 
 	/**
@@ -1340,7 +1395,7 @@ class Emails {
 	 * saved. The new email renderer reads them, so without this an email rendered in the
 	 * same request keeps the previous brand color.
 	 */
-	private static function refresh_theme_palette() {
+	private static function refresh_theme_palette(): void {
 		$theme_palette = get_theme_support( 'editor-color-palette' );
 		$colors        = json_decode( (string) get_option( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_PALETTE_META, '{}' ), true );
 		if ( empty( $theme_palette[0] ) || ! is_array( $theme_palette[0] ) || ! is_array( $colors ) ) {
@@ -1522,25 +1577,13 @@ class Emails {
 				Logger::error( 'There was an error updating the newsletters color palette.' );
 			}
 
-			self::refresh_theme_palette();
+			if ( self::is_new_renderer_active() ) {
+				self::schedule_render();
+				return;
+			}
 
 			// Trigger an update of all email templates to regenerate HTML.
-			$templates = get_posts(
-				[
-					'post_type'      => self::POST_TYPE,
-					'posts_per_page' => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- Email-template CPT; config-scale.
-					'post_status'    => 'publish',
-				]
-			);
-
-			foreach ( $templates as $template ) {
-				$email_html = self::render_with_new_renderer( $template->ID );
-				if ( $email_html ) {
-					update_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $email_html ) );
-					wp_update_post( [ 'ID' => $template->ID ] );
-					continue;
-				}
-
+			foreach ( self::get_published_emails() as $template ) {
 				// Find/replace the old hex values with the new ones in the rendered email HTML.
 				$email_html = get_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, true );
 				$email_html = str_replace(

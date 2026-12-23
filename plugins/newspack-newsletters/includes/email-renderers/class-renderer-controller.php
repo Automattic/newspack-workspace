@@ -455,14 +455,16 @@ class Renderer_Controller {
 
 	/**
 	 * Inject the open-tracking pixel before </body> when tracking is enabled, mirroring
-	 * the MJML path's newspack_newsletters_editor_mjml_body hook.
+	 * the MJML path's newspack_newsletters_editor_mjml_body hook. Newsletters only: other
+	 * emails are not sent by a newsletter provider, which is what fills in the reader's
+	 * address in the pixel.
 	 *
 	 * @param string   $html Email HTML.
 	 * @param \WP_Post $post Newsletter post.
 	 * @return string
 	 */
 	private static function inject_tracking_pixel( string $html, \WP_Post $post ): string {
-		if ( ! class_exists( '\Newspack_Newsletters\Tracking\Pixel' ) ) {
+		if ( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT !== $post->post_type || ! class_exists( '\Newspack_Newsletters\Tracking\Pixel' ) ) {
 			return $html;
 		}
 		$pixel = \Newspack_Newsletters\Tracking\Pixel::get_pixel_markup( $post->ID );

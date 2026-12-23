@@ -28,14 +28,14 @@ Where an override deviates from WP on purpose, the reason belongs in its class d
 
 ## Architecture & data flow
 
-The flag selects the engine. The **editor refresh** renders through it and saves the result into the `newspack_email_html` meta — that saved HTML is what gets sent.
+The flag and the post type select the engine. The **editor refresh** renders through it and saves the result into the `newspack_email_html` meta — that saved HTML is what gets sent.
 
 ```
-                  Feature_Flag::is_enabled()
+             is_active_for( post type ): flag + type
                             │
-      editor refresh (src/editor/mjml) branches on the flag
+      editor refresh (src/editor/mjml) branches on it
               ┌─────────────┴─────────────┐
-           flag ON                      flag OFF
+            active                    not active
               │                            │
    post-html → render_wc        post-mjml → client MJML compile
               │                            │
@@ -44,7 +44,8 @@ The flag selects the engine. The **editor refresh** renders through it and saves
               ESP send reads it (retrieve_email_html)
 ```
 
-- **`active_engine()`** reads the flag and returns `'wc'` or `'mjml'`. The editor refresh (`refreshEmailHtml`) branches on `is_active_for()` for the open post: WC → the `post-html` REST endpoint → `Renderer_Controller::render_wc()`; MJML → the `post-mjml` endpoint + a client-side compile. The resulting HTML is saved to the `newspack_email_html` meta.
+- **`active_engine()`** reads the flag alone and returns `'wc'` or `'mjml'`.
+- **`is_active_for()`** also checks the post type. The editor refresh (`refreshEmailHtml`) branches on it for the open post: WC → the `post-html` REST endpoint → `Renderer_Controller::render_wc()`; MJML → the `post-mjml` endpoint + a client-side compile. The resulting HTML is saved to the `newspack_email_html` meta.
 - **`render_wc()`** is the WC render entry, called by the `post-html` round-trip. It renders the **saved** post (the WC engine re-fetches by ID, so unsaved content is ignored).
 - **At send**, the ESP provider **reads** the saved `newspack_email_html` (`Newspack_Newsletters_Renderer::retrieve_email_html`) — it doesn't re-render. `send_newsletter()` additionally **stamps** the producing engine on the post (it does not write the HTML). A sent newsletter never re-renders, so the stamp survives a later flag flip.
 - The boundary is narrow: everything downstream (ESPs, tracking, layouts) just reads `newspack_email_html` and doesn't care which engine produced it.

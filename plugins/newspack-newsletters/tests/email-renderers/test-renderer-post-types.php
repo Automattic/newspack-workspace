@@ -39,7 +39,9 @@ class Test_Renderer_Post_Types extends WP_UnitTestCase {
 	 * Clean up the post type and the global post.
 	 */
 	public function tear_down() {
-		unregister_post_type( self::OPTED_IN );
+		if ( post_type_exists( self::OPTED_IN ) ) {
+			unregister_post_type( self::OPTED_IN );
+		}
 		unset( $GLOBALS['post'] );
 		delete_option( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_PALETTE_META );
 		parent::tear_down();
@@ -100,6 +102,26 @@ class Test_Renderer_Post_Types extends WP_UnitTestCase {
 		};
 		$this->assertSame( 200, $status( self::OPTED_IN ) );
 		$this->assertSame( 404, $status( \Newspack_Newsletters_Layouts::NEWSPACK_NEWSLETTERS_LAYOUT_CPT ) );
+	}
+
+	/**
+	 * A transactional email can be created while a reader is signing in, when its post
+	 * type is not registered.
+	 */
+	public function test_renders_while_the_post_type_is_not_registered() {
+		$post = $this->create( self::OPTED_IN );
+		unregister_post_type( self::OPTED_IN );
+		$this->assertStringContainsString( 'Hello there', Renderer_Controller::render_wc( $post ) );
+	}
+
+	/**
+	 * Only newsletters are tracked. Other emails are not sent by a newsletter provider,
+	 * so the reader's address in the pixel would never be filled in.
+	 */
+	public function test_only_newsletters_get_the_tracking_pixel() {
+		$pixel = 'np-newsletters-pixel';
+		$this->assertStringContainsString( $pixel, Renderer_Controller::render_wc( $this->create( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) ) );
+		$this->assertStringNotContainsString( $pixel, Renderer_Controller::render_wc( $this->create( self::OPTED_IN ) ) );
 	}
 
 	/**

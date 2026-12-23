@@ -8,6 +8,7 @@
 use Newspack\Emails;
 use Newspack\Newsletters\Email_Renderers\Renderer_Controller;
 
+require_once dirname( __DIR__ ) . '/mocks/newsletters-mocks.php';
 require_once dirname( __DIR__ ) . '/mocks/newsletters-renderer-mock.php';
 
 /**
@@ -44,8 +45,32 @@ class Newspack_Test_Emails_New_Renderer extends WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		Renderer_Controller::$html = null;
+		remove_action( 'shutdown', [ Emails::class, 'render_emails_again' ] );
 		Emails::reset_email_configs_cache();
 		parent::tear_down();
+	}
+
+	/**
+	 * Create a published email with old HTML.
+	 */
+	private function create_email() {
+		$post_id = self::factory()->post->create(
+			[
+				'post_type'   => Emails::POST_TYPE,
+				'post_status' => 'publish',
+			]
+		);
+		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, '<p style="white-space:nowrap">old</p>' );
+		return $post_id;
+	}
+
+	/**
+	 * Run what the site does at the end of the request.
+	 */
+	private function end_request() {
+		if ( has_action( 'shutdown', [ Emails::class, 'render_emails_again' ] ) ) {
+			Emails::render_emails_again();
+		}
 	}
 
 	/**
@@ -85,20 +110,70 @@ class Newspack_Test_Emails_New_Renderer extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Newsletter providers sync a campaign when an email's saved HTML is updated, so
+	 * creating an email must save its HTML only once.
+	 */
+	public function test_creating_an_email_does_not_trigger_a_campaign_sync() {
+		$updated_keys = [];
+		add_action(
+			'updated_post_meta',
+			function ( $meta_id, $post_id, $meta_key ) use ( &$updated_keys ) {
+				$updated_keys[] = $meta_key;
+			},
+			10,
+			3
+		);
+		Renderer_Controller::$html = '<p>new renderer</p>';
+		Emails::get_email_config_by_type( self::TYPE );
+		$this->assertNotContains( \Newspack_Newsletters::EMAIL_HTML_META, $updated_keys );
+	}
+
+	/**
+	 * Each brand color is saved on its own. The renderer keeps the first palette it reads
+	 * in a request, so emails are rendered once, after every color is saved.
+	 */
+	public function test_emails_are_rendered_after_all_colors_are_saved() {
+		$post_id                   = $this->create_email();
+		Renderer_Controller::$html = '<p>new</p>';
+
+		$this->change_brand_color();
+		$this->change_brand_color();
+		$this->assertStringContainsString( 'old', get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true ) );
+
+		$this->end_request();
+		$this->assertSame( '<p>new</p>', get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true ) );
+	}
+
+	/**
+	 * The new renderer writes the logo's address into the email, so setting, replacing
+	 * or removing the site logo has to render it again.
+	 */
+	public function test_logo_change_renders_the_email_again() {
+		$changes = [
+			'set'     => fn() => set_theme_mod( 'custom_logo', 11 ),
+			'replace' => fn() => set_theme_mod( 'custom_logo', 12 ),
+			'remove'  => fn() => set_theme_mod( 'custom_logo', '' ),
+		];
+		foreach ( $changes as $name => $change ) {
+			$post_id                   = $this->create_email();
+			Renderer_Controller::$html = "<p>$name</p>";
+			$change();
+			$this->end_request();
+			remove_action( 'shutdown', [ Emails::class, 'render_emails_again' ] );
+			$this->assertSame( "<p>$name</p>", get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true ), $name );
+		}
+	}
+
+	/**
 	 * A brand color change renders the email again. Replacing color words in the
 	 * stored HTML would also change CSS such as `white-space`.
 	 */
 	public function test_brand_color_change_renders_the_email_again() {
-		$post_id = self::factory()->post->create(
-			[
-				'post_type'   => Emails::POST_TYPE,
-				'post_status' => 'publish',
-			]
-		);
-		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, '<p style="white-space:nowrap">old</p>' );
+		$post_id                   = $this->create_email();
 		Renderer_Controller::$html = '<p style="white-space:nowrap;color:#3366cc">new</p>';
 
 		$this->change_brand_color();
+		$this->end_request();
 
 		$this->assertSame( Renderer_Controller::$html, get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true ) );
 	}
@@ -127,6 +202,7 @@ class Newspack_Test_Emails_New_Renderer extends WP_UnitTestCase {
 		Renderer_Controller::$html = '<p>new</p>';
 
 		$this->change_brand_color();
+		$this->end_request();
 		$palette = wp_list_pluck( get_theme_support( 'editor-color-palette' )[0], 'color', 'slug' );
 
 		remove_theme_support( 'editor-color-palette' );
