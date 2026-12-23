@@ -142,6 +142,10 @@ const AutocompleteWithLatestPosts = ( {
 				.then( _suggestions => {
 					if ( 0 < _suggestions.length ) {
 						setSuggestions( suggestions.concat( _suggestions ) );
+						setValidValues( current => ( {
+							...current,
+							...Object.fromEntries( _suggestions.map( ( { value, label: suggestionLabel } ) => [ value, suggestionLabel ] ) ),
+						} ) );
 					}
 				} )
 				.finally( () => setIsLoadingMore( false ) );
@@ -169,10 +173,11 @@ const AutocompleteWithLatestPosts = ( {
 					} ),
 				} );
 
-				const total = parseInt( response.headers.get( 'x-wp-total' ) || '0' );
 				const posts: PostResult[] = await response.json();
 
-				setMaxSuggestions( total );
+				if ( ! search ) {
+					setMaxSuggestions( parseInt( response.headers.get( 'x-wp-total' ) || '0' ) );
+				}
 
 				// Format suggestions for FormTokenField display.
 				return posts.reduce( ( acc: PostSuggestion[], post ) => {

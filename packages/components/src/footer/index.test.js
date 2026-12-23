@@ -124,4 +124,11 @@ describe( 'Footer', () => {
 		fireEvent.click( link );
 		expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument();
 	} );
+
+	it( 'leaves out the documentation link when there is no support URL', () => {
+		delete window.newspack_urls.support;
+		render( <Footer /> );
+		expect( screen.queryByText( 'Documentation' ) ).toBeNull();
+		expect( screen.getByRole( 'link', { name: /About/ } ) ).toBeInTheDocument();
+	} );
 } );

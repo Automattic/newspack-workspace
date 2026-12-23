@@ -1,7 +1,7 @@
 /**
  * External dependencies.
  */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 /**
  * WordPress dependencies.
@@ -211,5 +211,19 @@ describe( 'ActionCard notifications', () => {
 
 		expect( () => rerender( card( [ <HookedAction key="retry">Retry</HookedAction> ] ) ) ).not.toThrow();
 		expect( container.querySelector( '.components-notice.is-error' ) ).toBeInTheDocument();
+	} );
+} );
+
+describe( 'ActionCard expand button', () => {
+	it( 'is named after the card and says whether the card is open', () => {
+		render(
+			<ActionCard title="Legal pages" expandable>
+				Content
+			</ActionCard>
+		);
+		const chevron = screen.getAllByRole( 'button', { name: 'Legal pages' } ).find( button => button.hasAttribute( 'aria-expanded' ) );
+		expect( chevron ).toHaveAttribute( 'aria-expanded', 'false' );
+		fireEvent.click( chevron );
+		expect( chevron ).toHaveAttribute( 'aria-expanded', 'true' );
 	} );
 } );

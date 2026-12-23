@@ -3,7 +3,7 @@
  */
 import { Icon, chevronUp, chevronDown, trash } from '@wordpress/icons';
 import { CheckboxControl, Notice } from '@wordpress/components';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 
 /**
  * Internal dependencies
@@ -93,6 +93,11 @@ export default function SortableNewsletterListControl( { lists, selected = [], o
 							{ selected.length > 1 && (
 								<span className="newspack__newsletter-list-control__sort-handle">
 									<button
+										aria-label={ sprintf(
+											// translators: %s: newsletter list name.
+											__( 'Move %s up', 'newspack-plugin' ),
+											list.name
+										) }
 										onClick={ () => {
 											const index = selected.findIndex( ( { id } ) => id === selectedList.id );
 											if ( index === 0 ) {
@@ -108,6 +113,11 @@ export default function SortableNewsletterListControl( { lists, selected = [], o
 										<Icon icon={ chevronUp } />
 									</button>
 									<button
+										aria-label={ sprintf(
+											// translators: %s: newsletter list name.
+											__( 'Move %s down', 'newspack-plugin' ),
+											list.name
+										) }
 										onClick={ () => {
 											const index = selected.findIndex( ( { id } ) => id === selectedList.id );
 											const newSelected = [ ...selected ];
