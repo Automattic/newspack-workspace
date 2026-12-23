@@ -84,6 +84,7 @@ const PreviewDialog = ( { children, className, label, onClose }: PreviewDialogPr
 
 	return (
 		<>
+			{ /* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */ }
 			<div ref={ ref } className={ className } role="dialog" aria-modal="true" aria-label={ label } tabIndex={ -1 } onKeyDown={ handleKeyDown }>
 				{ children }
 			</div>
