@@ -994,4 +994,112 @@ class Newsletters_Contacts_Test extends WP_UnitTestCase {
 		$this->assertNotWPError( $result );
 		$this->assertSame( [ 'NP_Account_Deleted', 'NP_Membership_Status', 'origin_newspack' ], $result['unsynced_fields'] ?? null );
 	}
+
+	/**
+	 * A merge field's guessed type can be overridden before the field is created.
+	 */
+	public function test_merge_field_type_is_filterable() {
+		$created = [];
+		$spy     = function ( $response, $endpoint, $args = [] ) use ( &$created ) {
+			if ( str_ends_with( $endpoint, '/merge-fields' ) ) {
+				$created[ $args['name'] ] = $args['type'];
+			}
+			return $response;
+		};
+		$as_text = function ( $type, $field_name ) {
+			return 'NP_Billing Postcode' === $field_name ? 'text' : $type;
+		};
+		add_filter( 'mailchimp_mock_post', $spy, 20, 3 );
+		add_filter( 'newspack_newsletters_mailchimp_merge_field_type', $as_text, 10, 2 );
+
+		Newspack_Newsletters_Contacts::upsert(
+			[
+				'email'    => 'postcode@example.com',
+				'metadata' => [
+					'NP_Billing Postcode' => '02134',
+					'NP_Total Paid'       => '10',
+				],
+			],
+			'list1'
+		);
+
+		remove_filter( 'mailchimp_mock_post', $spy, 20 );
+		remove_filter( 'newspack_newsletters_mailchimp_merge_field_type', $as_text );
+		$this->assertSame(
+			[
+				'NP_Billing Postcode' => 'text',
+				'NP_Total Paid'       => 'number',
+			],
+			array_diff_key( $created, [ 'origin_newspack' => true ] )
+		);
+	}
+
+	/**
+	 * The contact in an upsert's log entry can be changed without changing what is
+	 * sent to the provider.
+	 */
+	public function test_logged_contact_is_filterable() {
+		$logged = null;
+		$sent   = null;
+		$redact = function ( $contact ) {
+			$contact['metadata']['NP_Billing City'] = '[redacted]';
+			return $contact;
+		};
+		$log    = function ( $code, $message, $params ) use ( &$logged ) {
+			if ( 'newspack_esp_sync_upsert_contact' === $code ) {
+				$logged = $params['data']['contact']['metadata']['NP_Billing City'];
+			}
+		};
+		$upsert = function ( $provider, $contact ) use ( &$sent ) {
+			$sent = $contact['metadata']['NP_Billing City'];
+		};
+		add_filter( 'newspack_newsletters_upsert_logged_contact', $redact );
+		add_action( 'newspack_log', $log, 10, 3 );
+		add_action( 'newspack_newsletters_upsert', $upsert, 10, 2 );
+
+		Newspack_Newsletters_Contacts::upsert(
+			[
+				'email'    => 'logged@example.com',
+				'metadata' => [ 'NP_Billing City' => 'Boston' ],
+			],
+			'list1'
+		);
+
+		remove_filter( 'newspack_newsletters_upsert_logged_contact', $redact );
+		remove_action( 'newspack_log', $log );
+		remove_action( 'newspack_newsletters_upsert', $upsert );
+		$this->assertSame( '[redacted]', $logged );
+		$this->assertSame( 'Boston', $sent );
+	}
+
+	/**
+	 * The provider's record of an existing contact is logged without its field
+	 * values, which the provider keys by its own tags.
+	 */
+	public function test_existing_contact_field_values_are_not_logged() {
+		$members                     = self::$database['members'];
+		self::$database['members'][] = [
+			'id'            => '456',
+			'contact_id'    => '456',
+			'email_address' => 'existing@example.com',
+			'full_name'     => 'Existing Contact',
+			'list_id'       => 'list1',
+			'status'        => 'subscribed',
+			'merge_fields'  => [ 'MMERGE7' => '1 Main St' ],
+		];
+
+		$logged = null;
+		$log    = function ( $code, $message, $params ) use ( &$logged ) {
+			if ( 'newspack_esp_sync_upsert_contact' === $code ) {
+				$logged = $params['data'];
+			}
+		};
+		add_action( 'newspack_log', $log, 10, 3 );
+		Newspack_Newsletters_Contacts::upsert( [ 'email' => 'existing@example.com' ], 'list1', '', [ 'email' => 'existing@example.com' ] );
+		remove_action( 'newspack_log', $log );
+		self::$database['members'] = $members;
+
+		$this->assertSame( 'subscribed', $logged['contact']['existing_contact_data']['lists']['list1']['status'] );
+		$this->assertStringNotContainsString( '1 Main St', wp_json_encode( $logged ) );
+	}
 }
