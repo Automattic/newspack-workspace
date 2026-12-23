@@ -969,13 +969,9 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 		if ( Newspack_Newsletters::EMAIL_HTML_META !== $meta_key ) {
 			return;
 		}
-		// Layouts share the email editor (so the bundle, MJML refresh, and
-		// editor chrome all load) but must never create or update an ESP
-		// campaign — the post type is the boundary.
-		if ( $this->is_layout_post( $post_id ) ) {
-			return;
-		}
-		if ( ! Newspack_Newsletters_Editor::is_editing_email( $post_id ) ) {
+		// Layouts, ads and transactional emails share the email editor and this meta, but
+		// only a newsletter is ever a campaign.
+		if ( ! Newspack_Newsletters::validate_newsletter_id( $post_id ) ) {
 			return;
 		}
 		$post = get_post( $post_id );
