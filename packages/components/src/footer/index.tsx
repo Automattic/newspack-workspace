@@ -22,7 +22,7 @@ import './style.scss';
 type NewspackUrls = {
 	site?: string;
 	dashboard?: string;
-	components_demo?: string;
+	design_system?: string;
 	support?: string;
 	setup_wizard?: string;
 	reset_url?: string;
@@ -47,7 +47,7 @@ type FooterElement = {
 const Footer = ( { simple = undefined }: { simple?: boolean } ) => {
 	const urls: NewspackUrls = window.newspack_urls || {};
 	const {
-		components_demo: componentsDemo = false,
+		design_system: designSystem = false,
 		support = false,
 		setup_wizard: setupWizard = false,
 		reset_url: resetUrl = false,
@@ -90,10 +90,11 @@ const Footer = ( { simple = undefined }: { simple?: boolean } ) => {
 			external: true,
 		},
 	];
-	if ( componentsDemo ) {
+	if ( designSystem ) {
 		footerElements.push( {
-			label: __( 'Components Demo', 'newspack-plugin' ),
-			url: componentsDemo,
+			label: __( 'Design System', 'newspack-plugin' ),
+			url: designSystem,
+			external: true,
 		} );
 	}
 	if ( setupWizard ) {
