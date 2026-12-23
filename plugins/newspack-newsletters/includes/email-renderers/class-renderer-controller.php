@@ -85,6 +85,31 @@ class Renderer_Controller {
 	}
 
 	/**
+	 * Post types the WC engine renders. Everything else edited as an email, such as
+	 * layouts and ads, is still rendered by MJML.
+	 *
+	 * @return string[]
+	 */
+	public static function get_post_types(): array {
+		/**
+		 * Filters the post types rendered by the WC engine when it is on.
+		 *
+		 * @param string[] $post_types Post type names.
+		 */
+		return (array) apply_filters( 'newspack_newsletters_woo_renderer_post_types', [ \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ] );
+	}
+
+	/**
+	 * Whether posts of a type are rendered by the WC engine right now.
+	 *
+	 * @param string $post_type Post type name.
+	 * @return bool
+	 */
+	public static function is_active_for( string $post_type ): bool {
+		return Feature_Flag::is_enabled() && in_array( $post_type, self::get_post_types(), true );
+	}
+
+	/**
 	 * The post currently being rendered by render_wc(), or null when idle.
 	 *
 	 * @return \WP_Post|null
@@ -221,6 +246,7 @@ class Renderer_Controller {
 	 * @return string Finalized email HTML.
 	 */
 	private static function finalize_html( string $html, \WP_Post $post ): string {
+		$html = self::restore_placeholder_links( $html );
 		// UTM + click-tracking link rewriting. Ad links are already processed with the ad's
 		// own post context inside the ad block renderer (click tracking only proxies ad
 		// links), which then moves their address to `Blocks\Ad::LINK_ATTRIBUTE` so this pass
@@ -236,6 +262,21 @@ class Renderer_Controller {
 		$html = self::inject_custom_css( $html, $post );
 		$html = self::inject_tracking_pixel( $html, $post );
 		return $html;
+	}
+
+	/**
+	 * Remove the `http://` that esc_url() puts in front of a placeholder link.
+	 *
+	 * Transactional emails link to placeholders such as `*MAGIC_LINK_URL*`, which are
+	 * replaced with a full URL at send. The package's button renderer escapes the
+	 * placeholder as if it were a hostname, so the sent link would start with
+	 * `http://https://`.
+	 *
+	 * @param string $html Email HTML.
+	 * @return string
+	 */
+	private static function restore_placeholder_links( string $html ): string {
+		return (string) preg_replace( '#href="http://(\*[A-Z][A-Z0-9_]*\*)#', 'href="$1', $html );
 	}
 
 	/**

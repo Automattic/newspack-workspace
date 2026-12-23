@@ -1066,12 +1066,12 @@ final class Newspack_Newsletters {
 	 *
 	 * @param WP_REST_Request $request API request object.
 	 * @return WP_REST_Response|WP_Error Response carrying the rendered HTML; a 404
-	 *                                   error when the post is not a newsletter, or
+	 *                                   error when the WC engine doesn't render the post, or
 	 *                                   a 500 error when rendering fails.
 	 */
 	public static function api_get_post_html( $request ) {
 		$post = get_post( $request['post_id'] );
-		if ( ! $post instanceof \WP_Post || ! self::validate_newsletter_id( $post->ID ) ) {
+		if ( ! $post instanceof \WP_Post || ! in_array( $post->post_type, \Newspack\Newsletters\Email_Renderers\Renderer_Controller::get_post_types(), true ) ) {
 			return new \WP_Error(
 				'newspack_newsletters_no_post',
 				__( 'Newsletter not found.', 'newspack-newsletters' ),

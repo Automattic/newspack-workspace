@@ -48,15 +48,17 @@ class Emails {
 		add_action( 'rest_api_init', [ __CLASS__, 'register_api_endpoints' ] );
 		add_action( 'enqueue_block_editor_assets', [ __CLASS__, 'enqueue_block_editor_assets' ] );
 		add_filter( 'newspack_newsletters_email_editor_cpts', [ __CLASS__, 'register_email_cpt_with_email_editor' ] );
+		add_filter( 'newspack_newsletters_woo_renderer_post_types', [ __CLASS__, 'register_email_cpt_with_email_editor' ] );
 		add_filter( 'newspack_newsletters_allowed_editor_actions', [ __CLASS__, 'register_scripts_enqueue_with_email_editor' ] );
 		add_action( 'update_option_theme_mods_' . ( wp_get_theme()->parent() ? get_stylesheet() : get_template() ), [ __CLASS__, 'maybe_update_email_templates' ], 10, 2 );
 		add_action( 'admin_head', [ __CLASS__, 'inject_dynamic_email_template_styles' ] );
 	}
 
 	/**
-	 * Register the custom post type as edited-as-email.
+	 * Add the custom post type to a list of email post types: those edited as emails,
+	 * and those rendered by the new email renderer when it is on.
 	 *
-	 * @param array $email_editor_cpts Post type which should be edited as emails.
+	 * @param array $email_editor_cpts Post types.
 	 * @codeCoverageIgnore
 	 */
 	public static function register_email_cpt_with_email_editor( $email_editor_cpts ) {
@@ -1303,11 +1305,54 @@ class Emails {
 			];
 			$post_id                        = wp_insert_post( $email_post_data );
 			Logger::log( sprintf( 'Creating email of type %s (id: %s).', $type, $post_id ) );
+			// The template file's own HTML was made with MJML, so it is only the fallback.
+			$email_html = self::render_with_new_renderer( $post_id );
+			if ( $email_html ) {
+				update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $email_html ) );
+			}
 			return self::serialize_email(
 				$type,
 				$post_id
 			);
 		}
+	}
+
+	/**
+	 * Render an email's saved content with the new email renderer in Newspack Newsletters.
+	 *
+	 * @param int $post_id Email post ID.
+	 *
+	 * @return string The HTML, or an empty string if the renderer is off, unavailable or failed.
+	 */
+	private static function render_with_new_renderer( $post_id ) {
+		$renderer = '\Newspack\Newsletters\Email_Renderers\Renderer_Controller';
+		// Before `wp_loaded`, the blocks and the renderer may not be registered yet.
+		if ( ! did_action( 'wp_loaded' ) || ! method_exists( $renderer, 'is_active_for' ) || ! $renderer::is_active_for( self::POST_TYPE ) ) {
+			return '';
+		}
+		return $renderer::render_wc( get_post( $post_id ) );
+	}
+
+	/**
+	 * Bring the theme's registered palette in line with the newsletters palette.
+	 *
+	 * The theme registers its colors at the start of the request, before a color change is
+	 * saved. The new email renderer reads them, so without this an email rendered in the
+	 * same request keeps the previous brand color.
+	 */
+	private static function refresh_theme_palette() {
+		$theme_palette = get_theme_support( 'editor-color-palette' );
+		$colors        = json_decode( (string) get_option( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_PALETTE_META, '{}' ), true );
+		if ( empty( $theme_palette[0] ) || ! is_array( $theme_palette[0] ) || ! is_array( $colors ) ) {
+			return;
+		}
+		foreach ( $theme_palette[0] as $index => $color ) {
+			if ( isset( $color['slug'], $colors[ $color['slug'] ] ) ) {
+				$theme_palette[0][ $index ]['color'] = $colors[ $color['slug'] ];
+			}
+		}
+		add_theme_support( 'editor-color-palette', $theme_palette[0] );
+		wp_clean_theme_json_cache();
 	}
 
 	/**
@@ -1477,6 +1522,8 @@ class Emails {
 				Logger::error( 'There was an error updating the newsletters color palette.' );
 			}
 
+			self::refresh_theme_palette();
+
 			// Trigger an update of all email templates to regenerate HTML.
 			$templates = get_posts(
 				[
@@ -1487,6 +1534,13 @@ class Emails {
 			);
 
 			foreach ( $templates as $template ) {
+				$email_html = self::render_with_new_renderer( $template->ID );
+				if ( $email_html ) {
+					update_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $email_html ) );
+					wp_update_post( [ 'ID' => $template->ID ] );
+					continue;
+				}
+
 				// Find/replace the old hex values with the new ones in the rendered email HTML.
 				$email_html = get_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, true );
 				$email_html = str_replace(

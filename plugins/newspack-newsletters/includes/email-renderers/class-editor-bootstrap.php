@@ -526,7 +526,7 @@ class Editor_Bootstrap {
 		if ( ! $post ) {
 			$post = get_post();
 		}
-		if ( ! $post || \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT !== $post->post_type ) {
+		if ( ! $post || ! in_array( $post->post_type, Renderer_Controller::get_post_types(), true ) ) {
 			return $theme;
 		}
 
