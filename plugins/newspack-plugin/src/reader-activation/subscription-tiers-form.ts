@@ -224,14 +224,41 @@ export default function init() {
 				for ( const param of formData.entries() ) {
 					url.searchParams.append( param[ 0 ], param[ 1 ] as string );
 				}
-				window.newspackOpenModalCheckout( {
-					url: url.toString(),
-					title: form.dataset.title,
-					onCheckoutComplete: ( data?: unknown ) => {
-						completed = true;
-						orderId = ( data as { order_id?: number } | undefined )?.order_id;
-					},
-					onClose: () => handleCheckoutClose( completed, form.dataset.paymentReturnUrl, orderId ),
+				const openCheckout = () =>
+					window.newspackOpenModalCheckout!( {
+						url: url.toString(),
+						title: form.dataset.title,
+						onCheckoutComplete: ( data?: unknown ) => {
+							completed = true;
+							orderId = ( data as { order_id?: number } | undefined )?.order_id;
+						},
+						onClose: () => handleCheckoutClose( completed, form.dataset.paymentReturnUrl, orderId ),
+					} );
+				// A tier bills on a schedule, so checkout requires an account and turns away
+				// an email that already has one. A logged-out reader signs in or registers
+				// first, as the Checkout Button's own forms ask.
+				if ( ! window.newspackReaderActivation ) {
+					openCheckout();
+					return;
+				}
+				window.newspackRAS.push( ras => {
+					if ( ras.getReader()?.authenticated || ! ras.openAuthModal ) {
+						openCheckout();
+						return;
+					}
+					// A reader who signs in from an emailed link comes back on a new page load,
+					// where onSuccess never runs; the saved checkout is what reopens it there.
+					ras.setPendingCheckout?.( url.toString() );
+					ras.openAuthModal( {
+						skipSuccess: true,
+						skipNewslettersSignup: true,
+						// Paying verifies the reader, so a new one goes straight on to checkout.
+						skipVerification: true,
+						onSuccess: openCheckout,
+						onDismiss: () => {
+							modal?.setAttribute( 'data-state', 'open' );
+						},
+					} );
 				} );
 			} );
 
