@@ -57,11 +57,16 @@ test("Create and view a prompt",  {
 
   // Preview the prompt.
   await page.getByRole("button", { name: "Preview" }).click();
+  // The prompt container has no ARIA role, so find it by its class and
+  // this test's text. The preview marks an unpublished prompt as a draft.
   const previewFrame = page.frameLocator('iframe[title="web-preview"]');
+  const previewPrompt = previewFrame
+    .locator(".newspack-popup-container")
+    .filter({ hasText: campaignBody });
+  await expect(previewPrompt).toBeVisible();
   await expect(
-    previewFrame.getByRole("button", { name: `draft ${campaignBody}` })
+    previewPrompt.locator('[data-popup-status="draft"]')
   ).toBeVisible();
-  await expect(previewFrame.getByText(campaignBody)).toBeVisible();
   await page.getByLabel("Close Preview").click();
 
   // Publish the prompt.
@@ -76,26 +81,24 @@ test("Create and view a prompt",  {
 
   // Go to the front-end and verify the prompt is visible.
   await page.goto("/");
-  await expect(page.getByText(campaignBody)).toBeVisible();
-  await page
-    .getByRole("button", {
-      name: `${campaignBody} Close Pop-up`,
-    })
-    .getByLabel("Close Pop-up")
-    .click();
+  const prompt = page
+    .locator(".newspack-popup-container")
+    .filter({ hasText: campaignBody });
+  await expect(prompt).toBeVisible();
+  await prompt.getByRole("button", { name: "Close Pop-up" }).click();
   await expect(page.getByText(campaignBody)).not.toBeVisible();
 
   // Delete the prompt. A prior run's retry — say a network blip during this
   // cleanup step — can leave its prompt published, and a bare "More options"
   // locator then matches one button per leftover card and fails strict mode.
-  // Scope to this test's own card, matching on the title element rather than
-  // the card's whole text: prompts sharing a segment each grow a "Conflict
-  // detected" notice naming the others, so a whole-card match is ambiguous too.
+  // Each card's menu button is named after its prompt, so target this test's
+  // own by that name.
   await goToAdminMenu("Audience", "Campaigns", page);
-  const promptCard = page.locator(".newspack-action-card").filter({
-    has: page.locator(".newspack-action-card__title", { hasText: campaignTitle }),
-  });
-  await promptCard.getByLabel("More options").click();
+  await page
+    .getByRole("button", { name: `More options: ${campaignTitle}`, exact: true })
+    .click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
-  await expect(promptCard).not.toBeVisible();
+  await expect(
+    page.getByRole("link", { name: campaignTitle, exact: true })
+  ).not.toBeVisible();
 });
