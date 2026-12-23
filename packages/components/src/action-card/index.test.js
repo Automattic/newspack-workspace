@@ -214,16 +214,16 @@ describe( 'ActionCard notifications', () => {
 	} );
 } );
 
-describe( 'ActionCard expand button', () => {
-	it( 'is named after the card and says whether the card is open', () => {
+describe( 'ActionCard expand buttons', () => {
+	it( 'are named after the card and say whether the card is open', () => {
 		render(
 			<ActionCard title="Legal pages" expandable>
 				Content
 			</ActionCard>
 		);
-		const chevron = screen.getAllByRole( 'button', { name: 'Legal pages' } ).find( button => button.hasAttribute( 'aria-expanded' ) );
-		expect( chevron ).toHaveAttribute( 'aria-expanded', 'false' );
+		const [ titleButton, chevron ] = screen.getAllByRole( 'button', { name: 'Legal pages', expanded: false } );
 		fireEvent.click( chevron );
+		expect( titleButton ).toHaveAttribute( 'aria-expanded', 'true' );
 		expect( chevron ).toHaveAttribute( 'aria-expanded', 'true' );
 	} );
 } );

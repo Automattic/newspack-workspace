@@ -90,6 +90,15 @@ const AutocompleteWithLatestPosts = ( {
 	}
 
 	/**
+	 * Remember the labels of fetched posts, so their tokens can be matched back to posts.
+	 */
+	const addValidValues = ( posts: PostSuggestion[] ) =>
+		setValidValues( current => ( {
+			...current,
+			...Object.fromEntries( posts.map( post => [ post.value, post.label ] ) ),
+		} ) );
+
+	/**
 	 * Debounced function to update search suggestions.
 	 */
 	const debouncedUpdateSuggestions = debounce( ( input: string ) => {
@@ -103,12 +112,7 @@ const AutocompleteWithLatestPosts = ( {
 		handleFetchSuggestions( input, 0, postTypeToSearch )
 			.then( _suggestions => {
 				setSearchSuggestions( _suggestions );
-				// Update valid values for token conversion
-				const newValidValues = { ...validValues };
-				_suggestions.forEach( suggestion => {
-					newValidValues[ suggestion.value ] = suggestion.label;
-				} );
-				setValidValues( newValidValues );
+				addValidValues( _suggestions );
 			} )
 			.finally( () => setIsSearching( false ) );
 	}, 500 );
@@ -122,12 +126,7 @@ const AutocompleteWithLatestPosts = ( {
 			.then( _suggestions => {
 				if ( 0 < _suggestions.length ) {
 					setSuggestions( _suggestions );
-					// Update valid values for token conversion
-					const newValidValues = { ...validValues };
-					_suggestions.forEach( suggestion => {
-						newValidValues[ suggestion.value ] = suggestion.label;
-					} );
-					setValidValues( newValidValues );
+					addValidValues( _suggestions );
 				}
 			} )
 			.finally( () => setIsLoading( false ) );
@@ -142,10 +141,7 @@ const AutocompleteWithLatestPosts = ( {
 				.then( _suggestions => {
 					if ( 0 < _suggestions.length ) {
 						setSuggestions( suggestions.concat( _suggestions ) );
-						setValidValues( current => ( {
-							...current,
-							...Object.fromEntries( _suggestions.map( ( { value, label: suggestionLabel } ) => [ value, suggestionLabel ] ) ),
-						} ) );
+						addValidValues( _suggestions );
 					}
 				} )
 				.finally( () => setIsLoadingMore( false ) );

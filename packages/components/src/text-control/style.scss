@@ -22,9 +22,8 @@
 		}
 
 		label[data-required-text]::after {
-			content: attr(data-required-text);
+			content: " " attr(data-required-text);
 			font-weight: normal;
-			padding-inline-start: 0.25em;
 		}
 	}
 

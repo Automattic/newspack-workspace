@@ -294,7 +294,7 @@ const ActionCard = ( {
 							<span className="newspack-action-card__title" { ...titleProps }>
 								{ titleLink && <a href={ titleLink }>{ title }</a> }
 								{ ! titleLink && expandable && (
-									<Button isLink onClick={ () => setExpanded( ! expanded ) }>
+									<Button isLink aria-expanded={ expanded } onClick={ () => setExpanded( ! expanded ) }>
 										{ title }
 									</Button>
 								) }

@@ -108,6 +108,7 @@ export default function SortableNewsletterListControl( { lists, selected = [], o
 											newSelected.splice( index - 1, 0, selectedList );
 											onChange( newSelected );
 										} }
+										aria-disabled={ selected.findIndex( ( { id } ) => id === selectedList.id ) === 0 }
 										className={ selected.findIndex( ( { id } ) => id === selectedList.id ) === 0 ? 'disabled' : '' }
 									>
 										<Icon icon={ chevronUp } />
@@ -120,11 +121,15 @@ export default function SortableNewsletterListControl( { lists, selected = [], o
 										) }
 										onClick={ () => {
 											const index = selected.findIndex( ( { id } ) => id === selectedList.id );
+											if ( index === selected.length - 1 ) {
+												return;
+											}
 											const newSelected = [ ...selected ];
 											newSelected.splice( index, 1 );
 											newSelected.splice( index + 1, 0, selectedList );
 											onChange( newSelected );
 										} }
+										aria-disabled={ selected.findIndex( ( { id } ) => id === selectedList.id ) === selected.length - 1 }
 										className={
 											selected.findIndex( ( { id } ) => id === selectedList.id ) === selected.length - 1 ? 'disabled' : ''
 										}
