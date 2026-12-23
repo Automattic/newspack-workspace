@@ -96,40 +96,45 @@ class Test_API_Update_Budget extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Names that share a slug base with a numbered budget's stored name.
+	 * Saves that keep a numbered budget's slug base.
 	 *
-	 * Core stores "&" as "&amp;", and the app sends back the name as typed with
-	 * every later save, so resending "Arts & Culture" differs from the stored name.
+	 * Core stores "&" as "&amp;", and the rename's response returns the name as typed,
+	 * which the app sends back with later saves until the page reloads.
 	 *
 	 * @return array
 	 */
 	public function names_with_the_same_slug_base() {
 		return [
-			'case-only rename'      => [ 'Desk A', 'DESK A', 'desk-a-2' ],
-			'name resent unencoded' => [ 'Arts & Culture', 'Arts & Culture', 'arts-culture-2' ],
+			'case-only rename'             => [ 'Desk A', 'Desk A', 'DESK A', 'desk-a-2', 'DESK A' ],
+			'name resent unencoded'        => [ 'Arts & Culture', 'Arts & Culture', 'Arts & Culture', 'arts-culture-2', 'Arts &amp; Culture' ],
+			'resent with "&" before a ";"' => [ 'News Weekly', 'News & Events; Weekly', 'News & Events; Weekly', 'news-weekly-2', 'News &amp; Events; Weekly' ],
 		];
 	}
 
 	/**
-	 * A budget with a numbered slug keeps it when a save changes the name but
-	 * not its slug base.
+	 * A budget with a numbered slug keeps it, and saves the name, when a later
+	 * save doesn't change the name's slug base.
 	 *
 	 * @dataProvider names_with_the_same_slug_base
 	 *
 	 * @param string $taken_name    Name another budget holds.
-	 * @param string $same_base     Name sent with the later save.
-	 * @param string $numbered_slug Slug the first rename gives the budget.
+	 * @param string $renamed_to    Name the budget is renamed to, colliding with that slug.
+	 * @param string $resent_name   Name sent with the later save.
+	 * @param string $numbered_slug Slug the rename gives the budget.
+	 * @param string $stored_name   Name stored after the later save.
 	 */
-	public function test_same_base_rename_keeps_numbered_slug( $taken_name, $same_base, $numbered_slug ) {
+	public function test_same_base_rename_keeps_numbered_slug( $taken_name, $renamed_to, $resent_name, $numbered_slug, $stored_name ) {
 		$this->create_budget( $taken_name );
 		$budget_id = $this->create_budget( 'Other' );
-		$this->rename( $budget_id, $taken_name );
+		$this->rename( $budget_id, $renamed_to );
 		$this->assertSame( $numbered_slug, get_term( $budget_id, Budgets::TAXONOMY )->slug );
 
-		$response = $this->rename( $budget_id, $same_base );
+		$response = $this->rename( $budget_id, $resent_name );
 
+		$stored = get_term( $budget_id, Budgets::TAXONOMY );
 		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( $numbered_slug, get_term( $budget_id, Budgets::TAXONOMY )->slug );
+		$this->assertSame( $stored_name, $stored->name );
+		$this->assertSame( $numbered_slug, $stored->slug );
 		$this->assertSame( $numbered_slug, $response->get_data()['slug'] );
 	}
 

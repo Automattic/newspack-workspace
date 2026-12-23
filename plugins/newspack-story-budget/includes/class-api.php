@@ -1027,8 +1027,10 @@ class API {
 				$updated_slug = $budget->term->slug;
 
 				// A name with the same slug base keeps the budget's slug, so a numbered slug doesn't move
-				// on a case change, or when the app resends a name that core stored with "&" encoded.
-				if ( sanitize_title( $updated_name ) !== sanitize_title( $budget->term->name ) ) {
+				// on a case change. Compare in the form core stores, which encodes "&": after a rename
+				// the app sends the name back as typed.
+				$stored_form = wp_unslash( sanitize_term_field( 'name', $updated_name, $budget->term->term_id, Budgets::TAXONOMY, 'db' ) );
+				if ( sanitize_title( $stored_form ) !== sanitize_title( $budget->term->name ) ) {
 					$updated_slug = sanitize_title( $updated_name );
 
 					// wp_update_term() rejects a slug that another budget holds, so make it unique first.
