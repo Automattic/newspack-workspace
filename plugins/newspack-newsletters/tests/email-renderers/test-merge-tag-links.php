@@ -61,6 +61,7 @@ class Test_Merge_Tag_Links extends WP_UnitTestCase {
 		return [
 			'Mailchimp'                 => [ '*|UNSUB|*' ],
 			'Mailchimp with underscore' => [ '*|UPDATE_PROFILE|*' ],
+			'Mailchimp with hyphen'     => [ '*|HUB-MEMBER|*' ],
 			'ActiveCampaign'            => [ '%UNSUBSCRIBELINK%' ],
 			'ActiveCampaign with dash'  => [ '%WEBCOPY-NOSOCIAL%' ],
 			'Campaign Monitor'          => [ '[unsubscribe]' ],
@@ -107,11 +108,28 @@ class Test_Merge_Tag_Links extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Encoded characters in an ordinary address are left as they are.
+	 * Ordinary addresses whose encoding resembles a merge tag.
+	 *
+	 * @return array[]
 	 */
-	public function test_ordinary_address_keeps_its_encoding() {
-		foreach ( $this->render_links( 'https://example.com/a%7Cb/%5Bc%5D/' ) as $label => $url ) {
-			$this->assertStringStartsWith( 'https://example.com/a%7Cb/%5Bc%5D/', $url, $label );
+	public function ordinary_addresses() {
+		return [
+			'encoded pipe and brackets'  => [ 'https://example.com/a%7Cb/%5Bc%5D/', 'https://example.com/a%7Cb/%5Bc%5D/' ],
+			'domain in another alphabet' => [ 'http://école.example/a', 'http://%C3%A9cole.example/a' ],
+		];
+	}
+
+	/**
+	 * Ordinary addresses keep their scheme and their encoding.
+	 *
+	 * @dataProvider ordinary_addresses
+	 *
+	 * @param string $address  Link address.
+	 * @param string $expected Start of the rendered address.
+	 */
+	public function test_ordinary_address_is_not_read_as_a_merge_tag( $address, $expected ) {
+		foreach ( $this->render_links( $address ) as $label => $url ) {
+			$this->assertStringStartsWith( $expected, $url, $label );
 		}
 	}
 }

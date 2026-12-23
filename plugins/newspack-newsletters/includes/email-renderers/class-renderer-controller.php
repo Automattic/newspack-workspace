@@ -252,22 +252,26 @@ class Renderer_Controller {
 	 * @return string
 	 */
 	private static function restore_merge_tag_links( string $html ): string {
-		return (string) preg_replace_callback(
+		$restored = preg_replace_callback(
 			'/(?<= href="| ' . Blocks\Ad::LINK_ATTRIBUTE . '=")[^"]*/',
 			static function ( $matches ) {
 				// Mailchimp: `*|UNSUB|*`, also inside a longer address.
-				$url = preg_replace( '/(?:\*|%2A)%7C([A-Z0-9_:]+)%7C(?:\*|%2A)/i', '*|$1|*', $matches[0] );
+				$url = preg_replace( '/\*%7C([A-Z0-9_:-]+)%7C\*/i', '*|$1|*', $matches[0] );
 				// Campaign Monitor and Constant Contact: `[unsubscribe]`, `[[viewAsWebpage]]`.
 				$url = preg_replace_callback(
 					'#^(?:http://)?(?:%5B){1,2}[A-Z]+(?:%5D){1,2}$#i',
 					static fn( $tag ) => rawurldecode( $tag[0] ),
 					$url
 				);
-				// `%UNSUBSCRIBELINK%` is ActiveCampaign.
-				return preg_replace( '#^http://(?=\*\||\[|%[A-Z][A-Z0-9_-]*%)#', '', $url );
+				// ActiveCampaign: `%UNSUBSCRIBELINK%`. At least three characters, because `%C3%`
+				// starts an encoded domain in another alphabet.
+				return preg_replace( '#^http://(?=\*\||\[|%[A-Z][A-Z0-9_-]{2,}%)#', '', $url );
 			},
 			$html
 		);
+
+		// On a PCRE failure the document is returned as is.
+		return is_string( $restored ) ? $restored : $html;
 	}
 
 	/**
