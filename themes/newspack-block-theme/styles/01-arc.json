@@ -1,6 +1,45 @@
 {
 	"title": "Arc",
 	"settings": {
+		"border": {
+			"radiusSizes": [
+				{
+					"name": "X-Small",
+					"slug": "x-small",
+					"size": "0.25rem"
+				},
+				{
+					"name": "Small",
+					"slug": "small",
+					"size": "0.375rem"
+				},
+				{
+					"name": "Medium",
+					"slug": "medium",
+					"size": "0.75rem"
+				},
+				{
+					"name": "Large",
+					"slug": "large",
+					"size": "1rem"
+				},
+				{
+					"name": "X-Large",
+					"slug": "x-large",
+					"size": "1.25rem"
+				},
+				{
+					"name": "2X-Large",
+					"slug": "xx-large",
+					"size": "1.5rem"
+				},
+				{
+					"name": "Full",
+					"slug": "full",
+					"size": "9999px"
+				}
+			]
+		},
 		"color": {
 			"palette": [
 				{
@@ -116,6 +155,20 @@
 			]
 		},
 		"custom": {
+			"border": {
+				"radius-xx-small": "0.1875rem",
+				"radius-x-small": "0.25rem",
+				"radius-small": "0.375rem",
+				"radius-medium": "0.75rem",
+				"radius-large": "1rem",
+				"radius-x-large": "1.25rem",
+				"radius-xx-large": "1.5rem",
+				"radius-xxx-large": "1.75rem",
+				"radius-xxxx-large": "2rem"
+			},
+			"button": {
+				"radius-x-small": "9999px"
+			},
 			"className": "arc"
 		}
 	},
@@ -126,10 +179,22 @@
 					"fontFamily": "var(--wp--preset--font-family--inter)"
 				}
 			},
+			"core/image": {
+				"border": {
+					"radius": "var(--wp--custom--border--radius-large)"
+				},
+				"css": "&.alignfull img { border-radius: 0; }"
+			},
 			"core/navigation": {
 				"typography": {
 					"fontFamily": "var(--wp--preset--font-family--nunito)"
 				}
+			},
+			"core/post-featured-image": {
+				"border": {
+					"radius": "var(--wp--custom--border--radius-large)"
+				},
+				"css": "&.alignfull img { border-radius: 0; }"
 			}
 		},
 		"typography": {
@@ -137,6 +202,9 @@
 		},
 		"elements": {
 			"button": {
+				"border": {
+					"radius": "9999px"
+				},
 				"typography": {
 					"fontFamily": "var(--wp--preset--font-family--inter)"
 				}

@@ -401,4 +401,36 @@ class Test_Global_Styles extends WP_UnitTestCase {
 			$this->assertMatchesRegularExpression( '/^\d+(\.\d+)?(px|rem)$/', $preset['size'], $preset['slug'] );
 		}
 	}
+
+	/**
+	 * Arc and Ledger set every radius, so none is left at the default size, and their buttons resolve to a plain length newspack-ui can read.
+	 *
+	 * @dataProvider corner_styles
+	 *
+	 * @param string $file   Path relative to the theme root.
+	 * @param string $button The button radius.
+	 * @param string $field  The field radius.
+	 */
+	public function test_corner_styles_set_every_radius( $file, $button, $field ) {
+		$theme     = wp_json_file_decode( dirname( __DIR__ ) . '/theme.json', [ 'associative' => true ] )['settings'];
+		$variation = wp_json_file_decode( dirname( __DIR__ ) . '/' . $file, [ 'associative' => true ] )['settings'];
+		$styles    = $this->resolved_variation_styles( $file );
+
+		$this->assertSame( array_keys( $theme['custom']['border'] ), array_keys( $variation['custom']['border'] ) );
+		$this->assertSame( array_column( $theme['border']['radiusSizes'], 'slug' ), array_column( $variation['border']['radiusSizes'], 'slug' ) );
+		$this->assertSame( $button, $styles['elements']['button']['border']['radius'] );
+		$this->assertSame( $field, $styles['elements']['textInput']['border']['radius'] );
+	}
+
+	/**
+	 * The styles with corners of their own.
+	 *
+	 * @return array
+	 */
+	public function corner_styles(): array {
+		return [
+			'Arc'    => [ 'styles/01-arc.json', '9999px', '1rem' ],
+			'Ledger' => [ 'styles/04-ledger.json', '0px', '0px' ],
+		];
+	}
 }
