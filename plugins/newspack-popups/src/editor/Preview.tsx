@@ -60,7 +60,13 @@ const PreviewSetting = ( { autosavePost, isSavingPost, postId, metaFields }: Pre
 		<WebPreview
 			url={ addQueryArgs( previewURL, query ) }
 			renderButton={ ( { showPreview } ) => (
-				<Button isPrimary isBusy={ isSavingPost } disabled={ isSavingPost } onClick={ () => autosavePost().then( showPreview ) }>
+				<Button
+					isPrimary
+					isBusy={ isSavingPost }
+					disabled={ isSavingPost }
+					accessibleWhenDisabled
+					onClick={ () => autosavePost().then( showPreview ) }
+				>
 					{ __( 'Preview', 'newspack-popups' ) }
 				</Button>
 			) }
