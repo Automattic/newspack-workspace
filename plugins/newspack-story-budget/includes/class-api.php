@@ -1026,12 +1026,13 @@ class API {
 				$updated_name = sanitize_text_field( $value );
 				$updated_slug = sanitize_title( $updated_name );
 
-				$existing_term = term_exists( 'slug', $updated_slug, Budgets::TAXONOMY );
+				// wp_update_term() rejects a slug that another budget holds, so make it unique first.
+				$existing_term = get_term_by( 'slug', $updated_slug, Budgets::TAXONOMY );
 				if ( $existing_term && $existing_term->term_id !== $budget->term->term_id ) {
 					$updated_slug = wp_unique_term_slug( $updated_slug, $budget->term );
 				}
 
-				wp_update_term(
+				$updated_term = wp_update_term(
 					$budget->term->term_id,
 					Budgets::TAXONOMY,
 					[
@@ -1039,6 +1040,10 @@ class API {
 						'slug' => $updated_slug,
 					]
 				);
+				if ( is_wp_error( $updated_term ) ) {
+					$updated_term->add_data( [ 'status' => 400 ] );
+					return $updated_term;
+				}
 				$budget->term->name = $updated_name;
 				$budget->term->slug = $updated_slug;
 			}
