@@ -252,66 +252,36 @@ export const getEditorDocument = (): Document => {
 };
 
 /**
- * Calls `callback` once the editor canvas is available and returns a cleanup
- * function suitable for use as a useEffect return value. Handles three cases:
+ * Calls `callback` as soon as the editor canvas wrapper (`.editor-styles-wrapper`)
+ * exists, and again each time it is replaced. Returns a cleanup function
+ * suitable for use as a useEffect return value.
  *
- * 1. Editor-canvas iframe exists and is fully loaded, or (WP 6.9 fallback) the
- *    non-iframe editor is already rendered in the parent document — calls the
- *    callback immediately.
- * 2. Editor-canvas iframe exists but has not finished loading — waits for the
- *    load event, then calls the callback.
- * 3. Editor-canvas iframe has not been inserted yet — observes the DOM for its
- *    insertion, then waits for its load event.
+ * In WP 7.0+ the wrapper is the body of the editor-canvas iframe. Gutenberg
+ * renders that body only after the iframe has loaded, and from WP 7.1 it does
+ * so after every `load` listener has run, so waiting for the load event is not
+ * enough. The canvas is also rebuilt, with a new wrapper, when the editor
+ * switches back from the code editor. On WP 6.9 the wrapper is in the parent
+ * document.
  *
- * Limitation: only fires once per call. If Gutenberg later unmounts and
- * remounts the canvas iframe (e.g. toggling code-editor or fullscreen), the
- * new iframe won't get the callback applied — EditorAdditions stays mounted
- * as a top-level slot fill, so its effects don't re-run on swap. In practice
- * the dependent effects in EditorAdditions reapply the glue whenever
- * `background_color`, `overlay_size`, or `placement` change.
+ * Polls rather than observing mutations, because the iframe swaps its initial
+ * blank document for the canvas document, and an observer on the first one
+ * would never see the wrapper.
  *
- * TODO: Once WP 6.9 is no longer supported this can be simplified to cases 2/3
- * only (the iframe is always used for the editor canvas).
- *
- * @param {Function} callback Function to invoke when the editor canvas is ready.
- * @return {Function} Cleanup function that removes any pending listeners/observers.
+ * @param {Function} callback Function to invoke when the editor canvas wrapper appears.
+ * @return {Function} Cleanup function that stops watching for the wrapper.
  */
 export const whenEditorReady = ( callback: () => void ): ( () => void ) => {
-	const iframe = document.querySelector< HTMLIFrameElement >( EDITOR_CANVAS_SELECTOR );
-	if ( iframe ) {
-		// Case 1: iframe exists and is fully loaded.
-		if ( iframe.contentDocument?.readyState === 'complete' ) {
+	let current: Element | null = null;
+	const check = () => {
+		const wrapper = getEditorDocument().querySelector( '.editor-styles-wrapper' );
+		if ( wrapper && wrapper !== current ) {
+			current = wrapper;
 			callback();
-			return () => {};
-		}
-		// Case 2: iframe exists but hasn't finished loading.
-		iframe.addEventListener( 'load', callback, { once: true } );
-		return () => iframe.removeEventListener( 'load', callback );
-	}
-
-	// WP 6.9 fallback: no iframe, editor renders directly in the parent document.
-	if ( document.querySelector( '.editor-styles-wrapper' ) ) {
-		callback();
-		return () => {};
-	}
-
-	// Case 3: iframe hasn't been inserted yet — watch for it.
-	let capturedIframe: HTMLIFrameElement | null = null;
-	const observer = new MutationObserver( () => {
-		const newIframe = document.querySelector< HTMLIFrameElement >( EDITOR_CANVAS_SELECTOR );
-		if ( newIframe ) {
-			observer.disconnect();
-			capturedIframe = newIframe;
-			newIframe.addEventListener( 'load', callback, { once: true } );
-		}
-	} );
-	observer.observe( document.body, { childList: true, subtree: true } );
-	return () => {
-		observer.disconnect();
-		if ( capturedIframe ) {
-			capturedIframe.removeEventListener( 'load', callback );
 		}
 	};
+	check();
+	const interval = window.setInterval( check, 250 );
+	return () => window.clearInterval( interval );
 };
 
 /**
