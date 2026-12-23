@@ -455,6 +455,47 @@ class Test_Global_Styles extends WP_UnitTestCase {
 	}
 
 	/**
+	 * In Arc, the corners of a Boxed section run parallel to those of an image inside it: the image's radius plus the section's padding.
+	 * A box inside another box, and a box with a single paragraph, keep the image's radius. A full-width box is square.
+	 *
+	 * @dataProvider boxed_blocks
+	 *
+	 * @param string $block    The block's name.
+	 * @param string $selector The block's class.
+	 */
+	public function test_arc_boxed_corners_follow_padding( $block, $selector ) {
+		$theme = WP_Theme_JSON_Resolver::get_theme_data();
+		$theme->merge( new WP_Theme_JSON( wp_json_file_decode( dirname( __DIR__ ) . '/styles/01-arc.json', [ 'associative' => true ] ), 'theme' ) );
+		$boxed   = $theme->get_raw_data()['styles']['blocks'][ $block ]['variations']['section-boxed'];
+		$formula = 'var(--newspack--boxed-radius, calc( var(--wp--custom--border--radius-large) + %s ) )';
+
+		foreach ( [ $boxed, $boxed['@mobile'] ] as $styles ) {
+			$padding = array_unique( array_values( $styles['spacing']['padding'] ) );
+			$this->assertCount( 1, $padding );
+			$this->assertSame( sprintf( $formula, $padding[0] ), $styles['border']['radius'] );
+		}
+
+		$css = $theme->get_stylesheet( [ 'styles' ], null, [ 'include_block_style_variations' => true ] );
+		$box = '/' . preg_quote( $selector, '/' ) . '\.is-style-section-boxed';
+		$this->assertSame( 1, preg_match( $box . '\.alignfull\s*\)\{\s*--newspack--boxed-radius: 0px/', $css ), 'Full-width boxes are not square.' );
+		$this->assertSame( 1, preg_match( $box . '\s*> \*\)\{\s*--newspack--boxed-radius: var\(--wp--custom--border--radius-large\)/', $css ), 'Boxes inside a box are too round.' );
+		$this->assertSame( 1, preg_match( $box . ':has\(> p:first-child\)[^{]*\{\s*--newspack--boxed-radius: var\(--wp--custom--border--radius-large\)/', $css ), 'One-paragraph boxes are too round.' );
+	}
+
+	/**
+	 * The blocks with the Boxed section style.
+	 *
+	 * @return array
+	 */
+	public function boxed_blocks(): array {
+		return [
+			'Group'   => [ 'core/group', '.wp-block-group' ],
+			'Columns' => [ 'core/columns', '.wp-block-columns' ],
+			'Column'  => [ 'core/column', '.wp-block-column' ],
+		];
+	}
+
+	/**
 	 * Arc turns pagination into circles, and into pills when a link to the next or previous page carries text.
 	 * By default, page links can still shrink, so a story split into many pages fits a phone.
 	 */
