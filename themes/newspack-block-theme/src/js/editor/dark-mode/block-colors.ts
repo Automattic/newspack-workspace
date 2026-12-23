@@ -87,6 +87,13 @@ export const getPresetSlug = ( value: string | undefined, type: PresetType ): st
 		: undefined;
 
 /**
+ * The slug of the palette color a value shows, with or without a fallback for
+ * other themes.
+ */
+const getPaletteSlug = ( value?: string ): string | undefined =>
+	value?.trim().match( /^var\(\s*--wp--preset--color--([a-z0-9_-]+)\s*,.+\)$/i )?.[ 1 ] ?? getPresetSlug( value, 'color' );
+
+/**
  * Same as cleanEmptyObject() in the block editor, which does not export it.
  */
 const cleanEmptyObject = < T >( object: T ): T | undefined => {
@@ -115,10 +122,15 @@ export const getLightColors = ( { textColor, backgroundColor, gradient, style }:
 
 /**
  * Whether a color is so see-through that the page behind it decides how it
- * looks.
+ * looks. A plugin's custom property counts when it falls back to a see-through
+ * color, since its own value is unknown here.
  */
 const isSeeThrough = ( value: string ): boolean => {
 	const color = value.trim().toLowerCase();
+	const fallback = color.match( /^var\(\s*--(?!wp--preset--)[\w-]+\s*,(.+)\)$/ );
+	if ( fallback ) {
+		return isSeeThrough( fallback[ 1 ] );
+	}
 	if ( color === 'transparent' ) {
 		return true;
 	}
@@ -134,7 +146,7 @@ const isSeeThrough = ( value: string ): boolean => {
  * Whether a color follows the palette into dark mode.
  */
 const followsPalette = ( value?: string ) => {
-	const slug = getPresetSlug( value, 'color' );
+	const slug = getPaletteSlug( value );
 	// A site can have a color of its own under one of core's slugs.
 	return !! slug && ( ! FIXED_SLUGS.includes( slug ) || slug in ( getConfig().lightPalette ?? {} ) );
 };
@@ -285,7 +297,7 @@ export const isDarkSurface = ( attributes: ColorAttributes, darkSlugs = getConfi
 	if ( ! attributes.className?.split( /\s+/ ).includes( FOOTER_CLASS ) ) {
 		return false;
 	}
-	const slug = attributes.backgroundColor || getPresetSlug( attributes.style?.color?.background, 'color' );
+	const slug = attributes.backgroundColor || getPaletteSlug( attributes.style?.color?.background );
 	return !! slug && !! darkSlugs?.includes( slug );
 };
 

@@ -81,6 +81,8 @@ class Test_Block_Dark_Colors extends WP_UnitTestCase {
 					],
 				],
 			],
+			'palette with fallback' => [ [ 'style' => [ 'color' => [ 'background' => 'var(--wp--preset--color--base-2, var(--other-theme-light, #f7f7f7))' ] ] ] ],
+			'see-through fallback'  => [ [ 'style' => [ 'color' => [ 'background' => 'var(--plugin-tint, transparent)' ] ] ] ],
 			'see-through hex'       => [ [ 'style' => [ 'color' => [ 'background' => '#ffffff1a' ] ] ] ],
 			'see-through rgba'      => [ [ 'style' => [ 'color' => [ 'background' => 'rgba(255, 255, 255, 0.1)' ] ] ] ],
 			'see-through percent'   => [ [ 'style' => [ 'color' => [ 'background' => 'rgb(255 255 255 / 10%)' ] ] ] ],
@@ -112,6 +114,9 @@ class Test_Block_Dark_Colors extends WP_UnitTestCase {
 		return [
 			'custom background'        => [ [ 'style' => $custom ] ],
 			'custom opaque rgba'       => [ [ 'style' => [ 'color' => [ 'background' => 'rgba(255, 243, 196, 0.9)' ] ] ] ],
+			'property, solid fallback' => [ [ 'style' => [ 'color' => [ 'background' => 'var(--plugin-fill, #fff3c4)' ] ] ] ],
+			'property, no fallback'    => [ [ 'style' => [ 'color' => [ 'background' => 'var(--plugin-fill)' ] ] ] ],
+			'fixed color, fallback'    => [ [ 'style' => [ 'color' => [ 'background' => 'var(--wp--preset--color--pale-pink, #f78da7)' ] ] ] ],
 			'custom gradient'          => [ [ 'style' => [ 'color' => [ 'gradient' => 'linear-gradient(90deg,#fff,#eee)' ] ] ] ],
 			'background gradient'      => [ [ 'style' => [ 'background' => [ 'gradient' => 'linear-gradient(90deg,#fff,#eee)' ] ] ] ],
 			'background preset'        => [ [ 'style' => [ 'background' => [ 'gradient' => 'var:preset|gradient|sunrise' ] ] ] ],

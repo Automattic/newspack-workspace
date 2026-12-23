@@ -246,7 +246,7 @@ final class Block_Dark_Colors {
 		$slug = $attrs['backgroundColor'] ?? '';
 		if ( ! is_string( $slug ) || '' === $slug ) {
 			$value = $attrs['style']['color']['background'] ?? '';
-			$slug  = is_string( $value ) ? self::get_preset_slug( $value, 'color' ) : '';
+			$slug  = is_string( $value ) ? self::get_palette_slug( $value ) : '';
 		}
 
 		return '' !== $slug && in_array( $slug, self::get_dark_slugs( Dark_Mode::get_light_palette() ), true );
@@ -292,7 +292,7 @@ final class Block_Dark_Colors {
 		// Navigation has no color support and keeps its custom value in an attribute of its own.
 		$value = $style['color']['background'] ?? $attrs['customBackgroundColor'] ?? '';
 		if ( '' === $slug && is_string( $value ) ) {
-			$slug = self::get_preset_slug( $value, 'color' );
+			$slug = self::get_palette_slug( $value );
 		}
 		if ( is_string( $slug ) && '' !== $slug ) {
 			return self::get_slug_background( $slug );
@@ -321,11 +321,16 @@ final class Block_Dark_Colors {
 	/**
 	 * Whether a color is so see-through that the page behind it decides how it looks.
 	 *
+	 * A plugin's custom property counts when it falls back to a see-through color, since its own value is unknown here.
+	 *
 	 * @param string $value The CSS color.
 	 * @return bool
 	 */
 	private static function is_see_through( string $value ): bool {
 		$value = strtolower( trim( $value ) );
+		if ( preg_match( '/^var\(\s*--(?!wp--preset--)[\w-]+\s*,(.+)\)$/', $value, $matches ) ) {
+			return self::is_see_through( $matches[1] );
+		}
 		if ( 'transparent' === $value ) {
 			return true;
 		}
@@ -390,6 +395,21 @@ final class Block_Dark_Colors {
 		$pattern = sprintf( '/^(?:var:preset\|%1$s\|([a-z0-9_-]+)|var\(\s*--wp--preset--%1$s--([a-z0-9_-]+)\s*\))$/i', $type );
 
 		return preg_match( $pattern, trim( $value ), $matches ) ? end( $matches ) : '';
+	}
+
+	/**
+	 * The slug of the palette color a value shows, with or without a fallback for other themes.
+	 *
+	 * @param string $value A value such as var:preset|color|base-2 or var(--wp--preset--color--base-2, #f0f0f0).
+	 * @return string The slug, or an empty string when the value is not a palette color.
+	 */
+	private static function get_palette_slug( string $value ): string {
+		$value = trim( $value );
+		if ( preg_match( '/^var\(\s*--wp--preset--color--([a-z0-9_-]+)\s*,.+\)$/i', $value, $matches ) ) {
+			return $matches[1];
+		}
+
+		return self::get_preset_slug( $value, 'color' );
 	}
 
 	/**
