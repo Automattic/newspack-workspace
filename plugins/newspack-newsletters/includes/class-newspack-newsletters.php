@@ -791,8 +791,23 @@ final class Newspack_Newsletters {
 			return $markup;
 		}
 
+		// The email has its own Posts Inserter renderer, which ignores this output.
+		if (
+			class_exists( '\Newspack\Newsletters\Email_Renderers\Renderer_Controller' )
+			&& \Newspack\Newsletters\Email_Renderers\Renderer_Controller::get_rendering_post() instanceof \WP_Post
+		) {
+			return $markup;
+		}
+
 		foreach ( $attributes['innerBlocksToInsert'] as $inner_block ) {
-			$markup .= $inner_block['innerHTML'];
+			// Render as blocks, so each one gets its layout classes and styles.
+			$markup .= do_blocks(
+				get_comment_delimited_block_content(
+					$inner_block['blockName'] ?? null,
+					$inner_block['attrs'] ?? [],
+					$inner_block['innerHTML'] ?? ''
+				)
+			);
 		}
 
 		return wp_kses_post( $markup );
@@ -1402,9 +1417,6 @@ final class Newspack_Newsletters {
 					<?php endif; ?>
 
 					/* Social Links Block Styles */
-					.wp-block-social-links {
-						gap: 0 !important;
-					}
 					.wp-block-social-links.is-style-circle-black .wp-social-link {
 						background: black;
 						color: white;
