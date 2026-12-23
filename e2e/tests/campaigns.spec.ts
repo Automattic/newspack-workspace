@@ -67,6 +67,7 @@ test("Create and view a prompt",  {
   await expect(
     previewPrompt.locator('[data-popup-status="draft"]')
   ).toBeVisible();
+  await expect(previewPrompt.getByText(campaignBody)).toBeVisible();
   await page.getByLabel("Close Preview").click();
 
   // Publish the prompt.
@@ -85,6 +86,7 @@ test("Create and view a prompt",  {
     .locator(".newspack-popup-container")
     .filter({ hasText: campaignBody });
   await expect(prompt).toBeVisible();
+  await expect(prompt.getByText(campaignBody)).toBeVisible();
   await prompt.getByRole("button", { name: "Close Pop-up" }).click();
   await expect(page.getByText(campaignBody)).not.toBeVisible();
 
