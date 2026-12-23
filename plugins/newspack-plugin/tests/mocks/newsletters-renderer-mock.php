@@ -14,9 +14,10 @@ if ( ! class_exists( __NAMESPACE__ . '\Renderer_Controller' ) ) {
 	class Renderer_Controller {
  // phpcs:ignore Generic.Files.OneObjectStructurePerFile.MultipleFound
 		/**
-		 * HTML to return from render_wc(), or null when the renderer is off.
+		 * HTML to return from render_wc(), a callback that returns it, or null when the
+		 * renderer is off.
 		 *
-		 * @var string|null
+		 * @var string|\Closure|null
 		 */
 		public static $html = null;
 
@@ -36,7 +37,10 @@ if ( ! class_exists( __NAMESPACE__ . '\Renderer_Controller' ) ) {
 		 * @param \WP_Post|null $post Post.
 		 */
 		public static function render_wc( ?\WP_Post $post ): string {
-			return $post ? (string) self::$html : '';
+			if ( ! $post ) {
+				return '';
+			}
+			return self::$html instanceof \Closure ? ( self::$html )( $post ) : (string) self::$html;
 		}
 	}
 }

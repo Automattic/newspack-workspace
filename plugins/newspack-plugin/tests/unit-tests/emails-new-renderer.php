@@ -51,13 +51,15 @@ class Newspack_Test_Emails_New_Renderer extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Create a published email with old HTML.
+	 * Create an email with old HTML.
+	 *
+	 * @param string $status Post status. A deactivated email is a draft.
 	 */
-	private function create_email() {
+	private function create_email( $status = 'publish' ) {
 		$post_id = self::factory()->post->create(
 			[
 				'post_type'   => Emails::POST_TYPE,
-				'post_status' => 'publish',
+				'post_status' => $status,
 			]
 		);
 		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, '<p style="white-space:nowrap">old</p>' );
@@ -110,22 +112,17 @@ class Newspack_Test_Emails_New_Renderer extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Newsletter providers sync a campaign when an email's saved HTML is updated, so
-	 * creating an email must save its HTML only once.
+	 * The template's HTML is stored before the first render, so an email whose render
+	 * never finishes can still be sent.
 	 */
-	public function test_creating_an_email_does_not_trigger_a_campaign_sync() {
-		$updated_keys = [];
-		add_action(
-			'updated_post_meta',
-			function ( $meta_id, $post_id, $meta_key ) use ( &$updated_keys ) {
-				$updated_keys[] = $meta_key;
-			},
-			10,
-			3
-		);
-		Renderer_Controller::$html = '<p>new renderer</p>';
+	public function test_new_email_has_html_before_it_is_rendered() {
+		$html_during_render        = null;
+		Renderer_Controller::$html = function ( $post ) use ( &$html_during_render ) {
+			$html_during_render = get_post_meta( $post->ID, \Newspack_Newsletters::EMAIL_HTML_META, true );
+			return '<p>new renderer</p>';
+		};
 		Emails::get_email_config_by_type( self::TYPE );
-		$this->assertNotContains( \Newspack_Newsletters::EMAIL_HTML_META, $updated_keys );
+		$this->assertStringContainsString( '*AMOUNT*', $html_during_render );
 	}
 
 	/**
@@ -165,6 +162,21 @@ class Newspack_Test_Emails_New_Renderer extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Reactivating an email only changes its status, so a deactivated email has to be kept
+	 * current too.
+	 */
+	public function test_deactivated_email_is_rendered_again() {
+		$post_id                   = $this->create_email( 'draft' );
+		Renderer_Controller::$html = '<p>new</p>';
+
+		set_theme_mod( 'custom_logo', 11 );
+		$this->end_request();
+
+		$this->assertSame( '<p>new</p>', get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true ) );
+		$this->assertSame( 'draft', get_post_status( $post_id ) );
+	}
+
+	/**
 	 * A brand color change renders the email again. Replacing color words in the
 	 * stored HTML would also change CSS such as `white-space`.
 	 */
@@ -179,10 +191,12 @@ class Newspack_Test_Emails_New_Renderer extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The theme registers its palette before the color change is saved, and the renderer
-	 * reads it, so the change has to reach the palette before the email is rendered.
+	 * Get the theme's palette after a change to the site.
+	 *
+	 * @param callable $change Makes the change.
+	 * @return string[] Colors by slug.
 	 */
-	public function test_brand_color_change_updates_the_theme_palette() {
+	private function get_theme_palette_after( $change ) {
 		$previous = get_theme_support( 'editor-color-palette' );
 		add_theme_support(
 			'editor-color-palette',
@@ -201,7 +215,7 @@ class Newspack_Test_Emails_New_Renderer extends WP_UnitTestCase {
 		);
 		Renderer_Controller::$html = '<p>new</p>';
 
-		$this->change_brand_color();
+		$change();
 		$this->end_request();
 		$palette = wp_list_pluck( get_theme_support( 'editor-color-palette' )[0], 'color', 'slug' );
 
@@ -209,12 +223,30 @@ class Newspack_Test_Emails_New_Renderer extends WP_UnitTestCase {
 		if ( $previous ) {
 			add_theme_support( 'editor-color-palette', ...$previous );
 		}
+		return $palette;
+	}
+
+	/**
+	 * The theme registers its palette before the color change is saved, and the renderer
+	 * reads it, so the change has to reach the palette before the email is rendered.
+	 */
+	public function test_brand_color_change_updates_the_theme_palette() {
 		$this->assertSame(
 			[
 				'primary' => '#3366cc',
 				'accent'  => '#abcdef',
 			],
-			$palette
+			$this->get_theme_palette_after( fn() => $this->change_brand_color() )
 		);
+	}
+
+	/**
+	 * The stored newsletters palette can be older than the theme's, so a logo change must
+	 * not copy it over the theme's current colors.
+	 */
+	public function test_logo_change_keeps_the_theme_palette() {
+		\Newspack_Newsletters::update_color_palette( [ 'primary' => '#111111' ] );
+		$palette = $this->get_theme_palette_after( fn() => set_theme_mod( 'custom_logo', 11 ) );
+		$this->assertSame( '#0099cc', $palette['primary'] );
 	}
 }

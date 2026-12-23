@@ -1301,19 +1301,19 @@ class Emails {
 			$email_post_data['post_status'] = 'publish';
 			$email_post_data['post_type']   = self::POST_TYPE;
 			$email_post_data['meta_input']  = [
-				self::EMAIL_CONFIG_NAME_META => $type,
-				'font_body'                  => 'Arial, Helvetica, sans-serif',
-				'font_header'                => 'Arial, Helvetica, sans-serif',
+				self::EMAIL_CONFIG_NAME_META           => $type,
+				'font_body'                            => 'Arial, Helvetica, sans-serif',
+				'font_header'                          => 'Arial, Helvetica, sans-serif',
+				// Made with MJML, so the new renderer replaces it below. Without it, an email whose
+				// first render never finishes would have no HTML and could not be sent.
+				\Newspack_Newsletters::EMAIL_HTML_META => wp_slash( $email_post_data['email_html'] ),
 			];
 			$post_id                        = wp_insert_post( $email_post_data );
 			Logger::log( sprintf( 'Creating email of type %s (id: %s).', $type, $post_id ) );
-			// The template file's own HTML was made with MJML, so it is only the fallback.
 			$email_html = self::render_with_new_renderer( $post_id );
-			if ( ! $email_html ) {
-				$email_html = $email_post_data['email_html'];
+			if ( $email_html ) {
+				update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $email_html ) );
 			}
-			// Saved once, because updating it makes the newsletter provider sync a campaign.
-			add_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $email_html ) );
 			return self::serialize_email(
 				$type,
 				$post_id
@@ -1361,8 +1361,7 @@ class Emails {
 	 * Render all emails again with the new email renderer.
 	 */
 	public static function render_emails_again(): void {
-		self::refresh_theme_palette();
-		foreach ( self::get_published_emails() as $email ) {
+		foreach ( self::get_saved_emails() as $email ) {
 			$email_html = self::render_with_new_renderer( $email->ID );
 			if ( ! $email_html ) {
 				Logger::error( sprintf( 'Could not render email %s again. It keeps its previous design.', $email->ID ) );
@@ -1374,16 +1373,17 @@ class Emails {
 	}
 
 	/**
-	 * Get all published emails.
+	 * Get all active and deactivated emails. Reactivating an email only changes its status,
+	 * so a deactivated one has to be kept current too.
 	 *
 	 * @return \WP_Post[]
 	 */
-	private static function get_published_emails(): array {
+	private static function get_saved_emails(): array {
 		return get_posts(
 			[
 				'post_type'      => self::POST_TYPE,
 				'posts_per_page' => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- Email-template CPT; config-scale.
-				'post_status'    => 'publish',
+				'post_status'    => [ 'publish', 'draft' ],
 			]
 		);
 	}
@@ -1578,12 +1578,13 @@ class Emails {
 			}
 
 			if ( self::is_new_renderer_active() ) {
+				self::refresh_theme_palette();
 				self::schedule_render();
 				return;
 			}
 
 			// Trigger an update of all email templates to regenerate HTML.
-			foreach ( self::get_published_emails() as $template ) {
+			foreach ( self::get_saved_emails() as $template ) {
 				// Find/replace the old hex values with the new ones in the rendered email HTML.
 				$email_html = get_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, true );
 				$email_html = str_replace(
