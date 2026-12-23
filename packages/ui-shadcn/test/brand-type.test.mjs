@@ -133,19 +133,14 @@ test( 'the fonts item ships one stylesheet file with five @font-face rules', () 
 	assert.equal( fonts.name, 'newspack-brand-fonts' );
 	assert.equal( fonts.type, 'registry:item' );
 	for ( const text of [ fonts.docs, fonts.description ] ) {
-		assert.ok( text.includes( 'For newspack.com and anything under space.fast only.' ) );
-		assert.ok( text.includes( 'https://newspack-ui-theme.space.fast/fonts/american-grotesk/' ) );
+		assert.ok( text.includes( 'For the Newspack team only, on newspack.com and anything under space.fast.' ) );
+		assert.doesNotMatch( text, /curl|https?:/ );
 		assert.ok( ! text.includes( 'Automattic' ) );
 	}
 	assert.match( fonts.docs, /import styles\/newspack-brand-fonts\.css once, before the theme/ );
 	for ( const [ , , , file ] of brandFontFiles ) {
 		assert.ok( fonts.docs.includes( file ), file );
 	}
-	const command = fonts.docs.match( /curl [^\n]*?\}\.woff2'/ )?.[ 0 ];
-	assert.ok( command, 'the docs give a one-line download command' );
-	const names = command.match( /\{([^}]+)\}\.woff2'$/ )[ 1 ].split( ',' ).map( name => `${ name }.woff2` );
-	assert.deepEqual( names, brandFontFiles.map( ( [ , , , file ] ) => file ) );
-	assert.ok( command.includes( "-o 'public/fonts/american-grotesk/#1.woff2'" ) );
 	assert.equal( fonts.files.length, 1 );
 	const [ file ] = fonts.files;
 	assert.equal( file.type, 'registry:file' );
