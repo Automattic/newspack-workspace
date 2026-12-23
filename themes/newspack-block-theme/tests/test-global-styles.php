@@ -456,7 +456,7 @@ class Test_Global_Styles extends WP_UnitTestCase {
 
 	/**
 	 * In Arc, the corners of a Boxed section run parallel to those of an image inside it: the image's radius plus the section's padding.
-	 * A box inside another box, and a box with a single paragraph, keep the image's radius. A full-width box is square.
+	 * A box with a single paragraph uses the padding alone, one step down. A box inside another box keeps the image's radius, and a full-width box is square.
 	 *
 	 * @dataProvider boxed_blocks
 	 *
@@ -476,7 +476,7 @@ class Test_Global_Styles extends WP_UnitTestCase {
 		$this->assertSame( 'var(--newspack--boxed-radius, var(--wp--custom--border--radius-large))', $boxed['border']['radius'] );
 		$this->assertArrayNotHasKey( 'border', $boxed['@mobile'], 'A radius set in Global Styles would be lost on phones.' );
 		$this->assertStringContainsString( '--newspack--boxed-radius: calc( var(--wp--custom--border--radius-large) + var(--newspack--boxed-padding) );', $boxed['css'] );
-		$this->assertMatchesRegularExpression( '/&:is\(\.is-style-section-boxed \*\) \{ --newspack--boxed-radius: initial; \}.*&:has\(> p:first-child\).*\{ --newspack--boxed-radius: initial; \}&\.alignfull \{ --newspack--boxed-radius: 0px; \}$/', $boxed['css'], 'The exceptions are missing or out of order.' );
+		$this->assertMatchesRegularExpression( '/&:has\(> p:first-child\).*\{ --newspack--boxed-radius: var\(--newspack--boxed-padding\); \}&:is\(\.is-style-section-boxed \*\) \{ --newspack--boxed-radius: initial; \}&\.alignfull \{ --newspack--boxed-radius: 0px; \}$/', $boxed['css'], 'The exceptions are missing or out of order.' );
 	}
 
 	/**
