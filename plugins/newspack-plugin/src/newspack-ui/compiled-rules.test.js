@@ -44,6 +44,11 @@ describe( 'Newspack UI compiled rules', () => {
 		} );
 	} );
 
+	it( 'a closed dropdown menu takes no space on the page', () => {
+		expect( declarationsOf( '.newspack-ui .newspack-ui__dropdown__content', 'display' ) ).toEqual( [ 'none' ] );
+		expect( declarationsOf( '.newspack-ui .newspack-ui__dropdown.active .newspack-ui__dropdown__content', 'display' ) ).toEqual( [ 'block' ] );
+	} );
+
 	it( 'generic label and checkbox rules leave the switch to its own styles', () => {
 		const GENERIC =
 			/^\.newspack-ui (\.newspack-ui__input-card )?label(?=$|:)|label[^ ]*:has\(input\[type="?checkbox"?\]\)|^\.newspack-ui input\[type="?checkbox"?\]/;
@@ -71,20 +76,19 @@ describe( 'Newspack UI compiled rules', () => {
 		weights.forEach( weight => expect( weight ).toBe( HEADING_WEIGHT ) );
 	} );
 
-	it( 'the Google button resets typography to Neutral values and follows the button radius', () => {
-		const bodies = rulesFor( '.newspack-ui .newspack-ui__button--google-oauth' ).join( ';' );
-		[
-			[ 'button-font-family', 'var(--newspack-ui-font-family)' ],
-			[ 'button-font-size', '16px' ],
-			[ 'button-line-height', '1.5' ],
-			[ 'button-font-weight', 'var(--newspack-ui-font-weight-strong)' ],
-			[ 'button-letter-spacing', 'normal' ],
-			[ 'button-text-transform', 'none' ],
-			[ 'button-white-space', 'nowrap' ],
-		].forEach( ( [ name, value ] ) => {
-			expect( bodies ).toContain( `--newspack-ui-${ name }: ${ value }` );
-		} );
-		expect( bodies ).not.toContain( '--newspack-ui-radius-button' );
+	it( 'the Google button overrides no button typography except wrapping', () => {
+		const declarations = rulesFor( '.newspack-ui .newspack-ui__button--google-oauth' )
+			.flatMap( body => body.split( ';' ) )
+			.map( declaration => declaration.trim() )
+			.filter( Boolean );
+		expect( declarations ).toEqual( [ '--newspack-ui-button-white-space: nowrap' ] );
+	} );
+
+	it( 'the Google icon keeps its size when the button label wraps', () => {
+		const iconRules = [ ...css.matchAll( /([^{}]+)\{([^{}]*)\}/g ) ]
+			.filter( ( [ , selectors ] ) => selectors.trim().endsWith( '.newspack-ui__svg-icon--google' ) )
+			.map( ( [ , , body ] ) => body );
+		expect( iconRules.join( ';' ) ).toMatch( /flex-shrink:\s*0/ );
 	} );
 
 	it( 'helper text, inline errors and badges read the body font', () => {

@@ -43,7 +43,7 @@ describe( 'renewal-payment-link', () => {
 			params: PARAMS,
 		} );
 		await settle();
-		expect( global.fetch ).toHaveBeenCalledWith( PAYMENT_URL );
+		expect( global.fetch ).toHaveBeenCalledWith( PAYMENT_URL, { headers: { 'X-Newspack-Cart-Setup': '1' } } );
 		expect( window.newspackOpenModalCheckout ).toHaveBeenCalledWith(
 			expect.objectContaining( { url: CHECKOUT_URL, title: null, actionType: 'subscription_renewal' } )
 		);

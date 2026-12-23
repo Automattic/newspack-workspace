@@ -965,6 +965,35 @@ class WooCommerce_Subscriptions {
 	}
 
 	/**
+	 * Whether a cart item is one WooCommerce Subscriptions is re-adding to take a
+	 * payment for a subscription the reader already has.
+	 *
+	 * `WCS_Cart_Renewal::setup_cart()` puts the subscription's own line items back
+	 * in the cart at their stored quantity and price — for a renewal, a resubscribe,
+	 * or the initial payment on a pending subscription — and that runs the add-to-cart
+	 * guards. Limits on what a reader may choose to buy don't belong there: none of
+	 * these is a choice, and a reader outside a limit the publisher has since changed
+	 * would be locked out of paying for the plan they already have.
+	 *
+	 * The keys are the `$cart_item_key` properties of the classes that set them.
+	 *
+	 * @param array $cart_item_data Cart item data.
+	 *
+	 * @return bool
+	 */
+	public static function is_payment_cart_item( $cart_item_data ): bool {
+		if ( ! is_array( $cart_item_data ) ) {
+			return false;
+		}
+		foreach ( [ 'subscription_renewal', 'subscription_resubscribe', 'subscription_initial_payment' ] as $key ) {
+			if ( ! empty( $cart_item_data[ $key ] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Initialize WooCommerce Subscriptions Integration.
 	 */
 	public static function woocommerce_subscriptions_integration_init() {
@@ -980,6 +1009,7 @@ class WooCommerce_Subscriptions {
 		include_once __DIR__ . '/class-subscription-restarted-email.php';
 		include_once __DIR__ . '/class-subscription-update-emails.php';
 		include_once __DIR__ . '/class-zero-total-renewals.php';
+		include_once __DIR__ . '/class-name-your-price-payments.php';
 		include_once __DIR__ . '/class-subscription-reactivation.php';
 		include_once __DIR__ . '/class-complimentary-access.php';
 		include_once __DIR__ . '/class-complimentary-access-reports.php';
@@ -995,6 +1025,7 @@ class WooCommerce_Subscriptions {
 		Subscription_Restarted_Email::init();
 		Subscription_Update_Emails::init();
 		Zero_Total_Renewals::init();
+		Name_Your_Price_Payments::init();
 		Subscription_Reactivation::init();
 		Complimentary_Access::init();
 		Complimentary_Access_Reports::init();

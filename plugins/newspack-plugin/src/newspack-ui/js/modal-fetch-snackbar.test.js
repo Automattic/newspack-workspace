@@ -33,14 +33,16 @@ afterEach( () => {
 /**
  * Render a modal whose action shows a snackbar on success, and load the modal script.
  *
+ * @param {Object} overrides Fetch options to change.
  * @return {HTMLElement} The modal.
  */
-function renderModal() {
+function renderModal( overrides = {} ) {
 	const fetchData = JSON.stringify( {
 		url: 'https://example.test/wp-json/delete',
 		method: 'POST',
 		nonce: 'abc',
 		snackbar: 'Check reader@yourgroovydomain.com for a link.',
+		...overrides,
 	} );
 	document.body.innerHTML = `
 		<dialog id="newspack-my-account__delete" class="newspack-ui__modal-container" data-state="closed">
@@ -92,5 +94,22 @@ describe( 'newspack-ui modal fetch snackbar', () => {
 		expect( modal.dataset.state ).toBe( 'open' );
 		expect( modal.querySelector( '.newspack-ui__notice--error' ).textContent.trim() ).toBe( 'Nope.' );
 		expect( document.querySelector( '.newspack-ui__snackbar__item' ) ).toBeNull();
+	} );
+
+	it( 'sends a GET request with its params in the URL and no body', async () => {
+		const modal = renderModal( { url: 'https://example.test/?rest_route=/status', method: 'GET', params: { user_id: 7 } } );
+		await confirm( modal, { ok: true, json: () => Promise.resolve( true ) } );
+
+		const [ url, options ] = global.fetch.mock.calls[ 0 ];
+		expect( new URL( url ).searchParams.get( 'rest_route' ) ).toBe( '/status' );
+		expect( new URL( url ).searchParams.get( 'user_id' ) ).toBe( '7' );
+		expect( options.body ).toBeUndefined();
+	} );
+
+	it( 'sends a POST request with a JSON body', async () => {
+		const modal = renderModal( { body: { user_id: 7 } } );
+		await confirm( modal, { ok: true, json: () => Promise.resolve( true ) } );
+
+		expect( global.fetch.mock.calls[ 0 ][ 1 ].body ).toBe( '{"user_id":7}' );
 	} );
 } );

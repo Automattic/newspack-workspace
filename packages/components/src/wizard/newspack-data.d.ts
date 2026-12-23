@@ -27,7 +27,7 @@ declare const newspack_urls: {
 	/** Present for admins on sites with starter content. */
 	remove_starter_content?: string;
 	/** Present for admins in debug mode. */
-	components_demo?: string;
+	design_system?: string;
 	/** Present for admins in debug mode. */
 	setup_wizard?: string;
 	/** Present for admins in debug mode. */

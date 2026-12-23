@@ -2,7 +2,7 @@
  * Where a modal checkout opened from My Account sends the reader once it closes.
  */
 
-import { getCheckoutRedirectUrl } from './utils';
+import { getCheckoutRedirectUrl, registerModalCheckoutButton } from './utils';
 
 const MY_ACCOUNT_URL = 'https://example.test/my-account';
 const DONATIONS_URL = 'https://example.test/my-account/donations/';
@@ -58,6 +58,24 @@ describe( 'getCheckoutRedirectUrl when My Account handles the return', () => {
 		expect( getCheckoutRedirectUrl( { order_id: 81, product_type: 'donation' }, 'order_again' ) ).toBe( DONATIONS_URL );
 		expect( getCheckoutRedirectUrl( { order_id: 82, product_type: 'subscription', subscription_ids: [ 83 ] }, 'change_payment_method' ) ).toBe(
 			`${ MY_ACCOUNT_URL }/view-subscription/83`
+		);
+	} );
+} );
+
+describe( 'registerModalCheckoutButton', () => {
+	it( 'opens the modal where the cart request ends, and marks the request so its errors are kept for the modal', async () => {
+		global.fetch = jest.fn().mockResolvedValue( { url: 'https://example.test/cart/' } );
+		window.newspackOpenModalCheckout = jest.fn();
+		const link = document.createElement( 'a' );
+		link.href = 'https://example.test/checkout/order-pay/71/';
+		registerModalCheckoutButton( link, 'Pay', 'pay_order' );
+
+		link.click();
+		await new Promise( resolve => setTimeout( resolve ) );
+
+		expect( global.fetch ).toHaveBeenCalledWith( link.href, { headers: { 'X-Newspack-Cart-Setup': '1' } } );
+		expect( window.newspackOpenModalCheckout ).toHaveBeenCalledWith(
+			expect.objectContaining( { url: 'https://example.test/cart/', actionType: 'pay_order' } )
 		);
 	} );
 } );

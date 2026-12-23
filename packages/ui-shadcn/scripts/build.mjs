@@ -15,7 +15,7 @@ const tokenFile = JSON.parse( readFileSync( tokensPath, 'utf8' ) );
 const tokens = tokenFile.properties;
 const elevation = JSON.parse( readFileSync( join( root, 'build', 'newspack-ui', 'elevation.json' ), 'utf8' ) );
 const newspackColors = JSON.parse( readFileSync( join( root, 'build', 'newspack-ui', 'colors.json' ), 'utf8' ) );
-const registryBase = ( process.env.REGISTRY_BASE || 'https://newspack-ui-theme.space.fast' ).replace( /\/+$/, '' ).replace( /\/r$/, '' );
+const registryBase = ( process.env.REGISTRY_BASE || 'https://npds.space.fast' ).replace( /\/+$/, '' ).replace( /\/r$/, '' );
 
 function resolveColor( name, source = tokens ) {
 	const token = source[ name ];

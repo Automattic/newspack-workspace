@@ -87,6 +87,25 @@ export const getPresetSlug = ( value: string | undefined, type: PresetType ): st
 		: undefined;
 
 /**
+ * The slug of the palette color a value shows, with or without a fallback for
+ * other themes. When this site has no such color, the fallback is what shows,
+ * so that is read instead.
+ */
+const getPaletteSlug = ( value?: string ): string | undefined => {
+	const match = value?.trim().match( /^var\(\s*--wp--preset--color--([a-z0-9_-]+)\s*,(.+)\)$/i );
+	if ( ! match ) {
+		return getPresetSlug( value?.trim(), 'color' );
+	}
+	const [ , slug, fallback ] = match;
+	// The theme prints accent-contrast outside the palette.
+	if ( slug === 'accent-contrast' || slug in ( getConfig().lightPalette ?? {} ) ) {
+		return slug;
+	}
+	// Core prints its default colors on every site, so their fallback never shows.
+	return slug === 'white' || FIXED_SLUGS.includes( slug ) ? undefined : getPaletteSlug( fallback );
+};
+
+/**
  * Same as cleanEmptyObject() in the block editor, which does not export it.
  */
 const cleanEmptyObject = < T >( object: T ): T | undefined => {
@@ -115,10 +134,15 @@ export const getLightColors = ( { textColor, backgroundColor, gradient, style }:
 
 /**
  * Whether a color is so see-through that the page behind it decides how it
- * looks.
+ * looks. A custom property counts when it falls back to a see-through color,
+ * since its own value is unknown here.
  */
 const isSeeThrough = ( value: string ): boolean => {
 	const color = value.trim().toLowerCase();
+	const fallback = color.match( /^var\(\s*--[\w-]+\s*,(.+)\)$/ );
+	if ( fallback ) {
+		return isSeeThrough( fallback[ 1 ] );
+	}
 	if ( color === 'transparent' ) {
 		return true;
 	}
@@ -134,7 +158,7 @@ const isSeeThrough = ( value: string ): boolean => {
  * Whether a color follows the palette into dark mode.
  */
 const followsPalette = ( value?: string ) => {
-	const slug = getPresetSlug( value, 'color' );
+	const slug = getPaletteSlug( value );
 	// A site can have a color of its own under one of core's slugs.
 	return !! slug && ( ! FIXED_SLUGS.includes( slug ) || slug in ( getConfig().lightPalette ?? {} ) );
 };
@@ -148,10 +172,10 @@ const getBackgroundKind = ( attributes: ColorAttributes ): 'custom' | 'palette' 
 	if ( gradient || attributes.style?.background?.backgroundImage ) {
 		return 'custom';
 	}
-	if ( ! background || isSeeThrough( background ) ) {
-		return null;
+	if ( followsPalette( background ) ) {
+		return 'palette';
 	}
-	return followsPalette( background ) ? 'palette' : 'custom';
+	return ! background || isSeeThrough( background ) ? null : 'custom';
 };
 
 /**
@@ -285,7 +309,7 @@ export const isDarkSurface = ( attributes: ColorAttributes, darkSlugs = getConfi
 	if ( ! attributes.className?.split( /\s+/ ).includes( FOOTER_CLASS ) ) {
 		return false;
 	}
-	const slug = attributes.backgroundColor || getPresetSlug( attributes.style?.color?.background, 'color' );
+	const slug = attributes.backgroundColor || getPaletteSlug( attributes.style?.color?.background );
 	return !! slug && !! darkSlugs?.includes( slug );
 };
 
