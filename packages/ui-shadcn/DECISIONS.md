@@ -289,3 +289,7 @@ Gaps found moving the product site (newspack-ui-theme-site) onto the kit, where 
 ## Theme toggle icons
 
 208. **The theme toggle shows a moon in light mode and a sun in dark mode.** It is the icon of the theme a press switches to, as in the Simple style of the Light and Dark Switch block. `MoonIcon` and `SunIcon` in `newspack-ui-icons` are copied by hand from `packages/icons/src/moon.tsx` and the `shadow` icon of `@wordpress/icons`, and `AppearanceIcon`, which only the toggle used, is gone. The server can't know the theme, so both icons render, and `dark:hidden` and `not-dark:hidden` pick one before React loads. A dark page never shows the moon first. Supersedes the icon in 201.
+
+## Docs column alignment
+
+210. **The three docs columns start on one line.** On a 1440px window the sidebar text started at 73 to 81px, the "On this page" heading at 104px and the main column at 112px. From 80rem, where the three columns show together, the sidebar viewport now has spacer-9 (48px) of top padding and the TOC goes from `pt-12` to `pt-14`, so the first line of text in each starts at 113px at 1280 and 1440. Below 80rem the sidebar padding is spacer-5 (24px). A separator that opens the tree gets `first:mt-2` at depth 0, which matches the padding at the top of a link row, so the text lines up whether the tree starts with a heading or a page. Nested separators keep `first:mt-0`.
