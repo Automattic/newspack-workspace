@@ -88,10 +88,19 @@ export const getPresetSlug = ( value: string | undefined, type: PresetType ): st
 
 /**
  * The slug of the palette color a value shows, with or without a fallback for
- * other themes.
+ * other themes. When this site has no such color, the fallback is what shows,
+ * so that is read instead.
  */
-const getPaletteSlug = ( value?: string ): string | undefined =>
-	value?.trim().match( /^var\(\s*--wp--preset--color--([a-z0-9_-]+)\s*,.+\)$/i )?.[ 1 ] ?? getPresetSlug( value, 'color' );
+const getPaletteSlug = ( value?: string ): string | undefined => {
+	const match = value?.trim().match( /^var\(\s*--wp--preset--color--([a-z0-9_-]+)\s*,(.+)\)$/i );
+	if ( ! match ) {
+		return getPresetSlug( value?.trim(), 'color' );
+	}
+	const [ , slug, fallback ] = match;
+	// The theme prints accent-contrast outside the palette.
+	const isDefined = slug === 'accent-contrast' || slug in ( getConfig().lightPalette ?? {} );
+	return isDefined ? slug : getPaletteSlug( fallback );
+};
 
 /**
  * Same as cleanEmptyObject() in the block editor, which does not export it.
@@ -122,12 +131,12 @@ export const getLightColors = ( { textColor, backgroundColor, gradient, style }:
 
 /**
  * Whether a color is so see-through that the page behind it decides how it
- * looks. A plugin's custom property counts when it falls back to a see-through
- * color, since its own value is unknown here.
+ * looks. A custom property counts when it falls back to a see-through color,
+ * since its own value is unknown here.
  */
 const isSeeThrough = ( value: string ): boolean => {
 	const color = value.trim().toLowerCase();
-	const fallback = color.match( /^var\(\s*--(?!wp--preset--)[\w-]+\s*,(.+)\)$/ );
+	const fallback = color.match( /^var\(\s*--[\w-]+\s*,(.+)\)$/ );
 	if ( fallback ) {
 		return isSeeThrough( fallback[ 1 ] );
 	}
@@ -160,10 +169,10 @@ const getBackgroundKind = ( attributes: ColorAttributes ): 'custom' | 'palette' 
 	if ( gradient || attributes.style?.background?.backgroundImage ) {
 		return 'custom';
 	}
-	if ( ! background || isSeeThrough( background ) ) {
-		return null;
+	if ( followsPalette( background ) ) {
+		return 'palette';
 	}
-	return followsPalette( background ) ? 'palette' : 'custom';
+	return ! background || isSeeThrough( background ) ? null : 'custom';
 };
 
 /**

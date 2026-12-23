@@ -82,6 +82,7 @@ class Test_Block_Dark_Colors extends WP_UnitTestCase {
 				],
 			],
 			'palette with fallback' => [ [ 'style' => [ 'color' => [ 'background' => 'var(--wp--preset--color--base-2, var(--other-theme-light, #f7f7f7))' ] ] ] ],
+			'missing, palette next' => [ [ 'style' => [ 'color' => [ 'background' => 'var(--wp--preset--color--missing, var(--wp--preset--color--base-2, #f7f7f7))' ] ] ] ],
 			'see-through fallback'  => [ [ 'style' => [ 'color' => [ 'background' => 'var(--plugin-tint, transparent)' ] ] ] ],
 			'see-through hex'       => [ [ 'style' => [ 'color' => [ 'background' => '#ffffff1a' ] ] ] ],
 			'see-through rgba'      => [ [ 'style' => [ 'color' => [ 'background' => 'rgba(255, 255, 255, 0.1)' ] ] ] ],
@@ -116,6 +117,7 @@ class Test_Block_Dark_Colors extends WP_UnitTestCase {
 			'custom opaque rgba'       => [ [ 'style' => [ 'color' => [ 'background' => 'rgba(255, 243, 196, 0.9)' ] ] ] ],
 			'property, solid fallback' => [ [ 'style' => [ 'color' => [ 'background' => 'var(--plugin-fill, #fff3c4)' ] ] ] ],
 			'property, no fallback'    => [ [ 'style' => [ 'color' => [ 'background' => 'var(--plugin-fill)' ] ] ] ],
+			'missing, solid fallback'  => [ [ 'style' => [ 'color' => [ 'background' => 'var(--wp--preset--color--missing, #f7f7f7)' ] ] ] ],
 			'fixed color, fallback'    => [ [ 'style' => [ 'color' => [ 'background' => 'var(--wp--preset--color--pale-pink, #f78da7)' ] ] ] ],
 			'custom gradient'          => [ [ 'style' => [ 'color' => [ 'gradient' => 'linear-gradient(90deg,#fff,#eee)' ] ] ] ],
 			'background gradient'      => [ [ 'style' => [ 'background' => [ 'gradient' => 'linear-gradient(90deg,#fff,#eee)' ] ] ] ],
@@ -201,6 +203,7 @@ class Test_Block_Dark_Colors extends WP_UnitTestCase {
 		return [
 			'dark palette color'       => [ $footer + [ 'backgroundColor' => 'contrast' ], true ],
 			'dark palette reference'   => [ $footer + [ 'style' => [ 'color' => [ 'background' => 'var:preset|color|contrast-2' ] ] ], true ],
+			'dark color with fallback' => [ $footer + [ 'style' => [ 'color' => [ 'background' => 'var(--wp--preset--color--contrast, #111)' ] ] ], true ],
 			'among other classes'      => [ [ 'className' => 'alignfull is-footer' ] + [ 'backgroundColor' => 'accent' ], true ],
 			'light palette color'      => [ $footer + [ 'backgroundColor' => 'base-2' ], false ],
 			'no background'            => [ $footer, false ],

@@ -321,14 +321,14 @@ final class Block_Dark_Colors {
 	/**
 	 * Whether a color is so see-through that the page behind it decides how it looks.
 	 *
-	 * A plugin's custom property counts when it falls back to a see-through color, since its own value is unknown here.
+	 * A custom property counts when it falls back to a see-through color, since its own value is unknown here.
 	 *
 	 * @param string $value The CSS color.
 	 * @return bool
 	 */
 	private static function is_see_through( string $value ): bool {
 		$value = strtolower( trim( $value ) );
-		if ( preg_match( '/^var\(\s*--(?!wp--preset--)[\w-]+\s*,(.+)\)$/', $value, $matches ) ) {
+		if ( preg_match( '/^var\(\s*--[\w-]+\s*,(.+)\)$/', $value, $matches ) ) {
 			return self::is_see_through( $matches[1] );
 		}
 		if ( 'transparent' === $value ) {
@@ -400,13 +400,18 @@ final class Block_Dark_Colors {
 	/**
 	 * The slug of the palette color a value shows, with or without a fallback for other themes.
 	 *
+	 * When this site has no such color, the fallback is what shows, so that is read instead.
+	 *
 	 * @param string $value A value such as var:preset|color|base-2 or var(--wp--preset--color--base-2, #f0f0f0).
 	 * @return string The slug, or an empty string when the value is not a palette color.
 	 */
 	private static function get_palette_slug( string $value ): string {
 		$value = trim( $value );
-		if ( preg_match( '/^var\(\s*--wp--preset--color--([a-z0-9_-]+)\s*,.+\)$/i', $value, $matches ) ) {
-			return $matches[1];
+		if ( preg_match( '/^var\(\s*--wp--preset--color--([a-z0-9_-]+)\s*,(.+)\)$/i', $value, $matches ) ) {
+			// Contrast prints accent-contrast outside the palette.
+			$is_defined = 'accent-contrast' === $matches[1] || isset( Dark_Mode::get_light_palette()[ $matches[1] ] );
+
+			return $is_defined ? $matches[1] : self::get_palette_slug( $matches[2] );
 		}
 
 		return self::get_preset_slug( $value, 'color' );
