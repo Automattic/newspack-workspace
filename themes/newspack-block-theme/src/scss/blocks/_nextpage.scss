@@ -5,6 +5,7 @@
 	border-top: 1px solid var(--wp--preset--color--base-3);
 	color: var(--wp--preset--color--contrast-3);
 	display: flex;
+	flex-wrap: var(--wp--custom--pagination--wrap, nowrap);
 	font-size: var(--wp--preset--font-size--small);
 	font-weight: 600;
 	gap: var(--wp--custom--spacing--10);
@@ -16,7 +17,7 @@
 		color: var(--wp--preset--color--contrast);
 		display: grid;
 		height: var(--wp--custom--spacing--65);
-		min-width: var(--wp--custom--spacing--65);
+		min-width: var(--wp--custom--pagination--min-width, auto);
 		padding: 0 var(--wp--custom--pagination--padding, 0);
 		place-content: center;
 		text-decoration: none;

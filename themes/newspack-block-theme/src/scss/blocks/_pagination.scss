@@ -24,7 +24,7 @@
 		.dots {
 			border-radius: var(--wp--custom--pagination--radius, var(--wp--custom--border--radius-large));
 			height: var(--wp--custom--spacing--65);
-			min-width: var(--wp--custom--spacing--65);
+			min-width: var(--wp--custom--pagination--min-width, auto);
 			padding: 0 var(--wp--custom--pagination--padding, 0);
 			text-decoration: none;
 			transition:

@@ -171,9 +171,11 @@
 			},
 			"className": "arc",
 			"pagination": {
+				"min-width": "var(--wp--custom--spacing--65)",
 				"padding": "var(--wp--custom--spacing--10)",
 				"radius": "9999px",
-				"width": "auto"
+				"width": "auto",
+				"wrap": "wrap"
 			}
 		}
 	},
@@ -218,10 +220,10 @@
 				"css": "&.alignfull img { border-radius: 0; }&.alignfull .wp-block-post-featured-image__overlay { border-radius: 0; }&.alignfull .block-editor-media-placeholder { border-radius: 0; }"
 			},
 			"core/query-pagination-next": {
-				"css": "border-radius: 9999px;&:not([aria-label]) { padding: var(--wp--preset--spacing--20) var(--wp--preset--spacing--30); }&:not([aria-label]):hover { background: var(--wp--preset--color--base-2); text-decoration: none; }&:not([aria-label]) .is-arrow-arrow { display: inline-block !important; height: auto !important; margin-inline-start: 0.5ch !important; width: auto !important; }"
+				"css": "border-radius: 9999px;&:not([aria-label]) { padding: var(--wp--preset--spacing--20) var(--wp--preset--spacing--30); }&:not([aria-label]):hover { background: var(--wp--preset--color--base-2); text-decoration: none; }&:not([aria-label]) .is-arrow-arrow { display: inline-block !important; height: auto !important; margin-inline-start: 0.5ch !important; width: auto !important; }&[aria-label]:not([data-block]) .is-arrow-chevron { display: grid !important; height: var(--wp--custom--spacing--65); margin: 0 !important; place-items: center; width: var(--wp--custom--spacing--65); }&[aria-label]:hover { background: var(--wp--preset--color--base-2); text-decoration: none; }"
 			},
 			"core/query-pagination-previous": {
-				"css": "border-radius: 9999px;&:not([aria-label]) { padding: var(--wp--preset--spacing--20) var(--wp--preset--spacing--30); }&:not([aria-label]):hover { background: var(--wp--preset--color--base-2); text-decoration: none; }&:not([aria-label]) .is-arrow-arrow { display: inline-block !important; height: auto !important; margin-inline-end: 0.5ch !important; width: auto !important; }"
+				"css": "border-radius: 9999px;&:not([aria-label]) { padding: var(--wp--preset--spacing--20) var(--wp--preset--spacing--30); }&:not([aria-label]):hover { background: var(--wp--preset--color--base-2); text-decoration: none; }&:not([aria-label]) .is-arrow-arrow { display: inline-block !important; height: auto !important; margin-inline-end: 0.5ch !important; width: auto !important; }&[aria-label]:not([data-block]) .is-arrow-chevron { display: grid !important; height: var(--wp--custom--spacing--65); margin: 0 !important; place-items: center; width: var(--wp--custom--spacing--65); }&[aria-label]:hover { background: var(--wp--preset--color--base-2); text-decoration: none; }"
 			}
 		},
 		"typography": {
