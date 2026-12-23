@@ -134,9 +134,10 @@ test( 'the fonts item ships one stylesheet file with five @font-face rules', () 
 	assert.equal( fonts.type, 'registry:item' );
 	for ( const text of [ fonts.docs, fonts.description ] ) {
 		assert.ok( text.includes( 'For the Newspack team only, on newspack.com and anything under space.fast.' ) );
-		assert.doesNotMatch( text, /curl|https?:/ );
+		assert.doesNotMatch( text, /curl|https?:|space\.fast\// );
 		assert.ok( ! text.includes( 'Automattic' ) );
 	}
+	assert.doesNotMatch( readFileSync( join( root, 'README.md' ), 'utf8' ), /curl|space\.fast\/fonts/ );
 	assert.match( fonts.docs, /import styles\/newspack-brand-fonts\.css once, before the theme/ );
 	for ( const [ , , , file ] of brandFontFiles ) {
 		assert.ok( fonts.docs.includes( file ), file );
