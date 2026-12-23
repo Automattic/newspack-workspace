@@ -1024,12 +1024,18 @@ class API {
 		foreach ( $params as $key => $value ) {
 			if ( 'name' === $key && ! empty( $value ) && $value !== $budget->term->name ) {
 				$updated_name = sanitize_text_field( $value );
-				$updated_slug = sanitize_title( $updated_name );
+				$updated_slug = $budget->term->slug;
 
-				// wp_update_term() rejects a slug that another budget holds, so make it unique first.
-				$existing_term = get_term_by( 'slug', $updated_slug, Budgets::TAXONOMY );
-				if ( $existing_term && $existing_term->term_id !== $budget->term->term_id ) {
-					$updated_slug = wp_unique_term_slug( $updated_slug, $budget->term );
+				// A name with the same slug base keeps the budget's slug, so a numbered slug doesn't move
+				// on a case change, or when the app resends a name that core stored with "&" encoded.
+				if ( sanitize_title( $updated_name ) !== sanitize_title( $budget->term->name ) ) {
+					$updated_slug = sanitize_title( $updated_name );
+
+					// wp_update_term() rejects a slug that another budget holds, so make it unique first.
+					$existing_term = get_term_by( 'slug', $updated_slug, Budgets::TAXONOMY );
+					if ( $existing_term && $existing_term->term_id !== $budget->term->term_id ) {
+						$updated_slug = wp_unique_term_slug( $updated_slug, $budget->term );
+					}
 				}
 
 				$updated_term = wp_update_term(
