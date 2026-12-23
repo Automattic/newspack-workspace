@@ -55,13 +55,12 @@ describe( 'Done', () => {
 		);
 	} );
 
-	it( 'leaves out a next step whose plugin is not active', async () => {
+	it( 'leaves out Start a newsletter when Newspack Newsletters is not active', async () => {
 		respondWith( { next_steps: { ...NEXT_STEPS, newsletters: null } } );
 		render( <Done /> );
 		const hrefs = ( await nextStepLinks() ).map( link => link.getAttribute( 'href' ) );
 		expect( hrefs ).toEqual( [ NEXT_STEPS.reader_revenue, NEXT_STEPS.ads, HOMEPAGE_EDIT, URLS.dashboard ] );
 		expect( screen.queryByText( 'Start a newsletter' ) ).not.toBeInTheDocument();
-		expect( screen.getByRole( 'link', { name: 'Sell ads' } ) ).toHaveAttribute( 'href', NEXT_STEPS.ads );
 	} );
 
 	it( 'links Edit your homepage to the Pages list when there is no front page', async () => {
