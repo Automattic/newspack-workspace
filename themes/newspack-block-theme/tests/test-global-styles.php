@@ -460,26 +460,23 @@ class Test_Global_Styles extends WP_UnitTestCase {
 	 *
 	 * @dataProvider boxed_blocks
 	 *
-	 * @param string $block    The block's name.
-	 * @param string $selector The block's class.
+	 * @param string $block The block's name.
 	 */
-	public function test_arc_boxed_corners_follow_padding( $block, $selector ) {
+	public function test_arc_boxed_corners_follow_padding( $block ) {
 		$theme = WP_Theme_JSON_Resolver::get_theme_data();
 		$theme->merge( new WP_Theme_JSON( wp_json_file_decode( dirname( __DIR__ ) . '/styles/01-arc.json', [ 'associative' => true ] ), 'theme' ) );
-		$boxed   = $theme->get_raw_data()['styles']['blocks'][ $block ]['variations']['section-boxed'];
-		$formula = 'var(--newspack--boxed-radius, calc( var(--wp--custom--border--radius-large) + %s ) )';
+		$boxed = $theme->get_raw_data()['styles']['blocks'][ $block ]['variations']['section-boxed'];
 
 		foreach ( [ $boxed, $boxed['@mobile'] ] as $styles ) {
-			$padding = array_unique( array_values( $styles['spacing']['padding'] ) );
+			$padding = array_values( array_unique( $styles['spacing']['padding'] ) );
 			$this->assertCount( 1, $padding );
-			$this->assertSame( sprintf( $formula, $padding[0] ), $styles['border']['radius'] );
+			$this->assertStringContainsString( '--newspack--boxed-padding: ' . $padding[0] . ';', $styles['css'] );
 		}
 
-		$css = $theme->get_stylesheet( [ 'styles' ], null, [ 'include_block_style_variations' => true ] );
-		$box = '/' . preg_quote( $selector, '/' ) . '\.is-style-section-boxed';
-		$this->assertSame( 1, preg_match( $box . '\.alignfull\s*\)\{\s*--newspack--boxed-radius: 0px/', $css ), 'Full-width boxes are not square.' );
-		$this->assertSame( 1, preg_match( $box . '\s*> \*\)\{\s*--newspack--boxed-radius: var\(--wp--custom--border--radius-large\)/', $css ), 'Boxes inside a box are too round.' );
-		$this->assertSame( 1, preg_match( $box . ':has\(> p:first-child\)[^{]*\{\s*--newspack--boxed-radius: var\(--wp--custom--border--radius-large\)/', $css ), 'One-paragraph boxes are too round.' );
+		$this->assertSame( 'var(--newspack--boxed-radius, var(--wp--custom--border--radius-large))', $boxed['border']['radius'] );
+		$this->assertArrayNotHasKey( 'border', $boxed['@mobile'], 'A radius set in Global Styles would be lost on phones.' );
+		$this->assertStringContainsString( '--newspack--boxed-radius: calc( var(--wp--custom--border--radius-large) + var(--newspack--boxed-padding) );', $boxed['css'] );
+		$this->assertMatchesRegularExpression( '/&:is\(\.is-style-section-boxed \*\) \{ --newspack--boxed-radius: initial; \}.*&:has\(> p:first-child\).*\{ --newspack--boxed-radius: initial; \}&\.alignfull \{ --newspack--boxed-radius: 0px; \}$/', $boxed['css'], 'The exceptions are missing or out of order.' );
 	}
 
 	/**
@@ -489,9 +486,9 @@ class Test_Global_Styles extends WP_UnitTestCase {
 	 */
 	public function boxed_blocks(): array {
 		return [
-			'Group'   => [ 'core/group', '.wp-block-group' ],
-			'Columns' => [ 'core/columns', '.wp-block-columns' ],
-			'Column'  => [ 'core/column', '.wp-block-column' ],
+			'Group'   => [ 'core/group' ],
+			'Columns' => [ 'core/columns' ],
+			'Column'  => [ 'core/column' ],
 		];
 	}
 
