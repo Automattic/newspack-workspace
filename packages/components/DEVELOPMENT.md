@@ -925,4 +925,4 @@ When creating new components:
 10. **Use WordPress design system** – Leverage WordPress colors and the same spacing values as existing components.
 11. **Export from index.js** – Add component to `packages/components/src/index.js`.
 12. **Document usage** – Add JSDoc comments and update this guide.
-13. **Design system site** – Add or update the component's page on the [Newspack Design System site](https://npds.space.fast/). See `packages/ui-shadcn/AGENTS.md`.
+13. **Design system site** – If the site's rules call for one, add or update the component's page on the [Newspack Design System site](https://npds.space.fast/). See `packages/ui-shadcn/AGENTS.md`.
