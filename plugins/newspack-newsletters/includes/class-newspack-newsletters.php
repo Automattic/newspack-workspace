@@ -792,7 +792,11 @@ final class Newspack_Newsletters {
 		}
 
 		foreach ( $attributes['innerBlocksToInsert'] as $inner_block ) {
-			$markup .= $inner_block['innerHTML'];
+			$inner_html = $inner_block['innerHTML'] ?? '';
+			// Render as blocks, not saved HTML, so WordPress adds layout classes. Without them, columns stack.
+			$markup .= empty( $inner_block['blockName'] )
+				? $inner_html
+				: do_blocks( get_comment_delimited_block_content( $inner_block['blockName'], $inner_block['attrs'] ?? [], $inner_html ) );
 		}
 
 		return wp_kses_post( $markup );
@@ -1402,9 +1406,6 @@ final class Newspack_Newsletters {
 					<?php endif; ?>
 
 					/* Social Links Block Styles */
-					.wp-block-social-links {
-						gap: 0 !important;
-					}
 					.wp-block-social-links.is-style-circle-black .wp-social-link {
 						background: black;
 						color: white;
