@@ -401,4 +401,87 @@ class Test_Global_Styles extends WP_UnitTestCase {
 			$this->assertMatchesRegularExpression( '/^\d+(\.\d+)?(px|rem)$/', $preset['size'], $preset['slug'] );
 		}
 	}
+
+	/**
+	 * Arc and Ledger replace every radius with their own, and their buttons and fields resolve to plain lengths newspack-ui can read.
+	 *
+	 * @dataProvider corner_styles
+	 *
+	 * @param string $file   Path relative to the theme root.
+	 * @param string $button The button radius.
+	 * @param string $field  The field radius.
+	 */
+	public function test_corner_styles_replace_every_radius( $file, $button, $field ) {
+		$theme_radii = $this->radii( 'theme.json' );
+		$style_radii = $this->radii( $file );
+		$styles      = $this->resolved_variation_styles( $file );
+
+		$this->assertSame( array_keys( $theme_radii ), array_keys( $style_radii ) );
+		$this->assertSame( [], array_intersect_assoc( $theme_radii, $style_radii ), 'Radii left at the default size.' );
+		$this->assertSame( $button, $styles['elements']['button']['border']['radius'] );
+		$this->assertSame( $field, $styles['elements']['textInput']['border']['radius'] );
+	}
+
+	/**
+	 * The styles with corners of their own.
+	 *
+	 * @return array
+	 */
+	public function corner_styles(): array {
+		return [
+			'Arc'    => [ 'styles/01-arc.json', '9999px', '1rem' ],
+			'Ledger' => [ 'styles/04-ledger.json', '0px', '0px' ],
+		];
+	}
+
+	/**
+	 * Ledger is square, so every one of its radii is zero.
+	 */
+	public function test_ledger_has_no_rounding() {
+		$this->assertSame( [ '0px' ], array_values( array_unique( $this->radii( 'styles/04-ledger.json' ) ) ) );
+	}
+
+	/**
+	 * Arc rounds images, but full-width ones stay square and the Rounded image style stays a circle.
+	 */
+	public function test_arc_image_corners() {
+		$theme = WP_Theme_JSON_Resolver::get_theme_data();
+		$theme->merge( new WP_Theme_JSON( wp_json_file_decode( dirname( __DIR__ ) . '/styles/01-arc.json', [ 'associative' => true ] ), 'theme' ) );
+		$css = $theme->get_stylesheet( [ 'styles' ], null, [ 'include_block_style_variations' => true ] );
+
+		$this->assertSame( 1, preg_match( '/\.wp-block-image img[^{]*\{border-radius: var\(--wp--custom--border--radius-large\)/', $css ), 'Rule missing or changed.' );
+		$this->assertSame( 1, preg_match( '/\.wp-block-image\.is-style-rounded[^{]*\{border-radius: 9999px/', $css ), 'Rule missing or changed.' );
+		$this->assertSame( 1, preg_match( '/\.wp-block-image\.alignfull:not\(\.is-style-rounded\) img\s*\)\{\s*border-radius: 0/', $css ), 'Rule missing or changed.' );
+	}
+
+	/**
+	 * Arc turns pagination into circles, and into pills when a link to the next or previous page carries text.
+	 * By default, page links can still shrink, so a story split into many pages fits a phone.
+	 */
+	public function test_only_arc_pagination_is_round() {
+		$theme = WP_Theme_JSON_Resolver::get_theme_data();
+		$this->assertSame( 1, preg_match( '/--wp--custom--pagination--min-width: auto;.*--wp--custom--pagination--wrap: nowrap;/', $theme->get_stylesheet( [ 'variables' ] ) ), 'Page links cannot shrink.' );
+		$theme->merge( new WP_Theme_JSON( wp_json_file_decode( dirname( __DIR__ ) . '/styles/01-arc.json', [ 'associative' => true ] ), 'theme' ) );
+		$css = $theme->get_stylesheet( [ 'variables', 'styles' ] );
+
+		$this->assertSame( 1, preg_match( '/--wp--custom--pagination--radius: 9999px;.*--wp--custom--pagination--width: auto;/', $css ), 'Page numbers are not round.' );
+		foreach ( [ 'next', 'previous' ] as $direction ) {
+			$this->assertSame( 1, preg_match( '/\.wp-block-query-pagination-' . $direction . '\)\{\s*border-radius: 9999px/', $css ), $direction );
+			$this->assertSame( 1, preg_match( '/\.wp-block-query-pagination-' . $direction . ':not\(\[aria-label\]\)\s*\)\{\s*padding: /', $css ), $direction );
+			$this->assertSame( 1, preg_match( '/\.wp-block-comments-pagination-' . $direction . '\)\{\s*border-radius: 9999px;\s*padding: /', $css ), $direction );
+		}
+	}
+
+	/**
+	 * A style file's radius tokens and presets by name, without the "full" preset, which is always a pill.
+	 *
+	 * @param string $file Path relative to the theme root.
+	 * @return array
+	 */
+	private function radii( string $file ): array {
+		$settings = wp_json_file_decode( dirname( __DIR__ ) . '/' . $file, [ 'associative' => true ] )['settings'];
+		$presets  = array_column( $settings['border']['radiusSizes'], 'size', 'slug' );
+		unset( $presets['full'] );
+		return array_merge( $settings['custom']['border'], $presets );
+	}
 }

@@ -1,6 +1,45 @@
 {
 	"title": "Ledger",
 	"settings": {
+		"border": {
+			"radiusSizes": [
+				{
+					"name": "X-Small",
+					"slug": "x-small",
+					"size": "0px"
+				},
+				{
+					"name": "Small",
+					"slug": "small",
+					"size": "0px"
+				},
+				{
+					"name": "Medium",
+					"slug": "medium",
+					"size": "0px"
+				},
+				{
+					"name": "Large",
+					"slug": "large",
+					"size": "0px"
+				},
+				{
+					"name": "X-Large",
+					"slug": "x-large",
+					"size": "0px"
+				},
+				{
+					"name": "2X-Large",
+					"slug": "xx-large",
+					"size": "0px"
+				},
+				{
+					"name": "Full",
+					"slug": "full",
+					"size": "9999px"
+				}
+			]
+		},
 		"color": {
 			"palette": [
 				{
@@ -141,6 +180,17 @@
 			]
 		},
 		"custom": {
+			"border": {
+				"radius-xx-small": "0px",
+				"radius-x-small": "0px",
+				"radius-small": "0px",
+				"radius-medium": "0px",
+				"radius-large": "0px",
+				"radius-x-large": "0px",
+				"radius-xx-large": "0px",
+				"radius-xxx-large": "0px",
+				"radius-xxxx-large": "0px"
+			},
 			"className": "ledger"
 		}
 	},
