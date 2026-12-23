@@ -297,3 +297,7 @@ Gaps found moving the product site (newspack-ui-theme-site) onto the kit, where 
 ## Docs column alignment
 
 210. **The three docs columns start on one line.** On a 1440px window the sidebar text started at 73 to 81px and the "On this page" text at 105px, while the page title starts at 112px. From 80rem, where the three columns show together, the sidebar viewport now has spacer-9 (48px) of top padding and the TOC goes from `pt-12` to `pt-14`, so the text in both starts at 113px at 1280 and 1440, within a pixel of the title. Below 80rem the sidebar padding is spacer-5 (24px). A separator that opens the tree gets `first:mt-2` at depth 0, which matches the padding at the top of a link row, so the text lines up whether the tree starts with a heading or a page. Nested separators keep `first:mt-0`.
+
+## The site's new address
+
+211. **The site is at https://npds.space.fast/.** It is now the Newspack Design System, covering Newspack UI, the Newspack and WordPress components and this kit, so the default `REGISTRY_BASE` moves with it, and its repository is `newspack-design-system-site`. The old address redirects to the same path, so existing installs keep resolving. Because the site documents the components, a pull request that adds, removes or changes one in `packages/components` or newspack-ui also updates its page there. Earlier entries keep the old names.
