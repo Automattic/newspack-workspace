@@ -194,12 +194,32 @@ class Block_Normalizer {
 			}
 			$block = self::map_button_width( $block );
 			$block = self::add_columns_gap( $block );
+			$block = self::drop_palette_name_link_color( $block );
 			if ( ! empty( $block['innerBlocks'] ) && is_array( $block['innerBlocks'] ) ) {
 				$block['innerBlocks'] = self::normalize_recursive( $block['innerBlocks'] );
 			}
 			$blocks[ $key ] = $block;
 		}
 		return $blocks;
+	}
+
+	/**
+	 * Drop a link color stored as a bare palette name, such as `primary-text`.
+	 *
+	 * The default transactional emails in newspack-plugin store one, and saved copies of
+	 * them keep it. It isn't a CSS color, so the editor ignores it and the link takes the text
+	 * color around it. Passed through, it would override that color with an invalid one
+	 * and leave the link in the client's own blue.
+	 *
+	 * @param array $block Parsed block.
+	 * @return array
+	 */
+	private static function drop_palette_name_link_color( array $block ): array {
+		$color = $block['attrs']['style']['elements']['link']['color']['text'] ?? null;
+		if ( is_string( $color ) && preg_match( '/^(?:primary|secondary)(?:-text|-variation)?$/', $color ) ) {
+			unset( $block['attrs']['style']['elements']['link']['color']['text'] );
+		}
+		return $block;
 	}
 
 	/**
