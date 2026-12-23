@@ -36,7 +36,7 @@ class Reader_Actions {
 	const TIMEOUT = 45;
 
 	/**
-	 * Seconds to wait for a Node's list of products.
+	 * Seconds to wait for a Node to look something up.
 	 */
 	const LOOKUP_TIMEOUT = 5;
 
@@ -178,6 +178,43 @@ class Reader_Actions {
 	public static function get_complimentary_products( int $site_id ): array|WP_Error {
 		$response = self::request( $site_id, [ 'operation' => Reader_Actions_Endpoint::OPERATION_COMPLIMENTARY_PRODUCTS ], self::LOOKUP_TIMEOUT );
 		return is_wp_error( $response ) ? $response : (array) ( $response['products'] ?? [] );
+	}
+
+	/**
+	 * What a Node knows about a reader that the Hub keeps no copy of. It asks the Node, so
+	 * it can take LOOKUP_TIMEOUT seconds. Works in the background too, where no one is
+	 * signed in.
+	 *
+	 * Orders are the most recent ones, newest first. Donation totals are one per currency,
+	 * with `paid` before refunds, and cover the reader's 500 newest paid orders. Groups are those the reader belongs to and doesn't own.
+	 *
+	 * @param int    $site_id The Node.
+	 * @param string $email   The reader's email.
+	 * @return array{groups: array[], orders: array[], donation_totals: array[]}|WP_Error An
+	 *               error means the details are unknown, not that the reader has none.
+	 */
+	public static function get_details( int $site_id, string $email ): array|WP_Error {
+		$response = self::request(
+			$site_id,
+			[
+				'operation' => Reader_Actions_Endpoint::OPERATION_READER_DETAILS,
+				'reader'    => $email,
+			],
+			self::LOOKUP_TIMEOUT
+		);
+		if ( is_wp_error( $response ) ) {
+			return $response;
+		}
+		if ( ! isset( $response['groups'], $response['orders'], $response['donation_totals'] ) ) {
+			return new WP_Error( 'newspack_network_incomplete_answer', __( 'The site gave an incomplete answer.', 'newspack-network' ), [ 'status' => 502 ] );
+		}
+		$node_url = ( new Node( $site_id ) )->get_url();
+		$link     = fn( $record, $id_key ) => $record + [ 'edit_url' => $node_url . '/wp-admin/post.php?post=' . (int) $record[ $id_key ] . '&action=edit' ];
+		return [
+			'groups'          => array_map( fn( $group ) => $link( $group, 'subscription_id' ), $response['groups'] ),
+			'orders'          => array_map( fn( $order ) => $link( $order, 'order_id' ), $response['orders'] ),
+			'donation_totals' => $response['donation_totals'],
+		];
 	}
 
 	/**

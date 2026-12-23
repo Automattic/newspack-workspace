@@ -46,3 +46,14 @@ if ( ! function_exists( 'wc_get_order' ) ) {
 		return $GLOBALS['newspack_network_test_orders'][ $id ] ?? false;
 	}
 }
+
+if ( ! function_exists( 'wc_get_orders' ) ) {
+	/**
+	 * Stand-in for wc_get_orders(), which tells that a site has a store.
+	 *
+	 * @return array
+	 */
+	function wc_get_orders() {
+		return [];
+	}
+}
