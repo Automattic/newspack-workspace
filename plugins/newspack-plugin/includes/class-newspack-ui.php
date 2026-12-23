@@ -584,7 +584,7 @@ class Newspack_UI {
 	 *     }
 	 *     @type string $actions_layout Optional. A medium or larger modal or step prints its actions in a right-aligned
 	 *                                  row at their natural width, filling the width on small screens; 'column' stacks
-	 *                                  them at full width instead. A small or x-small modal or step always stacks them.
+	 *                                  them at full width instead. A small modal or step always stacks them.
 	 *     @type array $steps Optional. Steps shown one at a time in the same dialog, keyed by step name. Each step takes
 	 *                        its own title, content, content_is_safe, footer, form, actions and hide_header, which default to empty
 	 *                        rather than the modal's. Size, actions_layout, form_action and form_class fall back to the
