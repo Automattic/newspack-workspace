@@ -31,10 +31,10 @@ const EditorAdditions = () => {
 		updateEditorColors( background_color, placement );
 	}, [ background_color, placement ] );
 
-	// Apply the saved color whenever the editor canvas appears. In WP 7.0+ the
+	// Apply the current color whenever the editor canvas appears. In WP 7.0+ the
 	// canvas is an iframe whose body may not exist when the component first mounts,
 	// so the color-picker effect above fires before the elements exist.
-	// Deps are intentionally empty so the watcher isn't restarted on every colour
+	// Deps are intentionally empty so the watcher isn't restarted on every color
 	// change. The ref above captures the latest value.
 	useEffect( () => {
 		return whenEditorReady( () => updateEditorColors( colorsRef.current.background_color, colorsRef.current.placement ) );

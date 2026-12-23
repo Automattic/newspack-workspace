@@ -74,6 +74,16 @@ describe( 'whenEditorReady', () => {
 		expect( callback ).toHaveBeenCalledTimes( 1 );
 	} );
 
+	it( 'waits for the wrapper when the editor is not iframed', () => {
+		const callback = jest.fn();
+		stop = whenEditorReady( callback );
+		expect( callback ).not.toHaveBeenCalled();
+
+		addWrapper( document );
+		jest.advanceTimersByTime( 250 );
+		expect( callback ).toHaveBeenCalledTimes( 1 );
+	} );
+
 	it( 'stops watching after cleanup', () => {
 		const iframe = addCanvas();
 		const callback = jest.fn();
