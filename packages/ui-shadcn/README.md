@@ -63,13 +63,7 @@ Blue is a per-section choice, not a page theme. A site built with the site kit s
 
 h1 is American Grotesk Compressed Black, uppercase and Cobalt, and `font-display` gives any element the same style. h2 is Compressed Black in sentence case and the text color. h3 to h5 are American Grotesk Medium in the text color. `.newspack-brand-card-title` gives a heading inside a Card the h5 size, so it reads as a card title below the section's h2. In a blue section every heading is white.
 
-American Grotesk is licensed for newspack.com and anything under space.fast only. The files are never committed here. They are served from https://newspack-ui-theme.space.fast/fonts/american-grotesk/: `american-grotesk-compressed-black.woff2`, `american-grotesk-regular.woff2`, `american-grotesk-italic.woff2`, `american-grotesk-medium.woff2` and `american-grotesk-medium-italic.woff2`. From the site's root, this downloads all five into `public/fonts/american-grotesk/`:
-
-```sh
-curl -fsSL --create-dirs -o 'public/fonts/american-grotesk/#1.woff2' 'https://newspack-ui-theme.space.fast/fonts/american-grotesk/{american-grotesk-compressed-black,american-grotesk-regular,american-grotesk-italic,american-grotesk-medium,american-grotesk-medium-italic}.woff2'
-```
-
-Then import `styles/newspack-brand-fonts.css` once, before the theme. Without the files the theme falls back to Inter.
+American Grotesk is licensed for newspack.com and anything under space.fast only, so the fonts are for the Newspack team. The files are never committed here, and the public docs don't say how to download them. Team members get all five from the team's internal `brand-site` skill. Put them in the site's `public/fonts/american-grotesk/`, then import `styles/newspack-brand-fonts.css` once, before the theme. Without the files the theme falls back to Inter, so a site on any other domain needs nothing.
 
 For a deck, import `styles/newspack-deck.css`, which `deck-section` ships, and link the favicon from the head: `<link rel="icon" type="image/svg+xml" href="/favicon.svg" />`.
 
