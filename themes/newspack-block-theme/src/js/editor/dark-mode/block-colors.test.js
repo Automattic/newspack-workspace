@@ -91,6 +91,17 @@ describe( 'isPinned', () => {
 			{ style: { color: { background: 'var(--wp--preset--color--missing, var(--wp--preset--color--base-2, #f7f7f7))' } } },
 			false,
 		],
+		[
+			'a missing palette color with a see-through fallback',
+			{ style: { color: { background: 'var(--wp--preset--color--missing, transparent)' } } },
+			false,
+		],
+		[ 'the accent text color', { style: { color: { background: 'var(--wp--preset--color--accent-contrast, #ffffff)' } } }, false ],
+		[
+			'a core default color with a palette fallback',
+			{ style: { color: { background: 'var(--wp--preset--color--pale-pink, var(--wp--preset--color--base-2))' } } },
+			true,
+		],
 		[ 'a missing palette color with a solid fallback', { style: { color: { background: 'var(--wp--preset--color--missing, #f7f7f7)' } } }, true ],
 		[ 'a property with a see-through fallback', { style: { color: { background: 'var(--plugin-tint, transparent)' } } }, false ],
 		[ 'a property with a solid fallback', { style: { color: { background: 'var(--plugin-fill, #fff3c4)' } } }, true ],

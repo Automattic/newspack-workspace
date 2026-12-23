@@ -313,9 +313,16 @@ final class Block_Dark_Colors {
 		}
 
 		// Core still prints its default palette, which has no dark version, for posts that use it.
-		$default = \wp_get_global_settings( [ 'color', 'palette' ] )['default'] ?? [];
+		return in_array( $slug, self::get_core_slugs(), true ) ? 'custom' : '';
+	}
 
-		return in_array( $slug, array_column( $default, 'slug' ), true ) ? 'custom' : '';
+	/**
+	 * The slugs of core's default palette.
+	 *
+	 * @return string[]
+	 */
+	private static function get_core_slugs(): array {
+		return array_column( \wp_get_global_settings( [ 'color', 'palette' ] )['default'] ?? [], 'slug' );
 	}
 
 	/**
@@ -409,9 +416,12 @@ final class Block_Dark_Colors {
 		$value = trim( $value );
 		if ( preg_match( '/^var\(\s*--wp--preset--color--([a-z0-9_-]+)\s*,(.+)\)$/i', $value, $matches ) ) {
 			// Contrast prints accent-contrast outside the palette.
-			$is_defined = 'accent-contrast' === $matches[1] || isset( Dark_Mode::get_light_palette()[ $matches[1] ] );
+			if ( 'accent-contrast' === $matches[1] || isset( Dark_Mode::get_light_palette()[ $matches[1] ] ) ) {
+				return $matches[1];
+			}
 
-			return $is_defined ? $matches[1] : self::get_palette_slug( $matches[2] );
+			// Core prints its default colors on every site, so their fallback never shows.
+			return in_array( $matches[1], self::get_core_slugs(), true ) ? '' : self::get_palette_slug( $matches[2] );
 		}
 
 		return self::get_preset_slug( $value, 'color' );

@@ -98,8 +98,11 @@ const getPaletteSlug = ( value?: string ): string | undefined => {
 	}
 	const [ , slug, fallback ] = match;
 	// The theme prints accent-contrast outside the palette.
-	const isDefined = slug === 'accent-contrast' || slug in ( getConfig().lightPalette ?? {} );
-	return isDefined ? slug : getPaletteSlug( fallback );
+	if ( slug === 'accent-contrast' || slug in ( getConfig().lightPalette ?? {} ) ) {
+		return slug;
+	}
+	// Core prints its default colors on every site, so their fallback never shows.
+	return slug === 'white' || FIXED_SLUGS.includes( slug ) ? undefined : getPaletteSlug( fallback );
 };
 
 /**
