@@ -179,11 +179,21 @@
 					"fontFamily": "var(--wp--preset--font-family--inter)"
 				}
 			},
+			"core/gallery": {
+				"css": "& .wp-block-image figcaption { border-radius: 0 0 var(--wp--custom--border--radius-large) var(--wp--custom--border--radius-large); }& .wp-block-image:has(figcaption)::before { border-radius: 0 0 var(--wp--custom--border--radius-large) var(--wp--custom--border--radius-large); }"
+			},
 			"core/image": {
 				"border": {
 					"radius": "var(--wp--custom--border--radius-large)"
 				},
-				"css": "&.alignfull img { border-radius: 0; }"
+				"css": "&.alignfull:not(.is-style-rounded) img { border-radius: 0; }",
+				"variations": {
+					"rounded": {
+						"border": {
+							"radius": "9999px"
+						}
+					}
+				}
 			},
 			"core/navigation": {
 				"typography": {
@@ -194,7 +204,7 @@
 				"border": {
 					"radius": "var(--wp--custom--border--radius-large)"
 				},
-				"css": "&.alignfull img { border-radius: 0; }"
+				"css": "&.alignfull img { border-radius: 0; }&.alignfull .wp-block-post-featured-image__overlay { border-radius: 0; }&.alignfull .block-editor-media-placeholder { border-radius: 0; }"
 			}
 		},
 		"typography": {
