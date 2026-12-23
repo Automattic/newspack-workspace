@@ -12,6 +12,7 @@ import StepHeading from '../../components/step-heading';
 
 const PAGES_LIST_URL = 'edit.php?post_type=page';
 const AUDIENCE_URL = 'admin.php?page=newspack-audience';
+const ADS_URL = 'admin.php?page=newspack-ads-display-ads';
 
 type DoneData = {
 	nextSteps: NextSteps;
@@ -19,7 +20,7 @@ type DoneData = {
 };
 
 const fallbackData = (): DoneData => ( {
-	nextSteps: { reader_revenue: AUDIENCE_URL, newsletters: null, ads: null },
+	nextSteps: { reader_revenue: AUDIENCE_URL, newsletters: null, ads: ADS_URL },
 	homepageUrl: PAGES_LIST_URL,
 } );
 
@@ -42,17 +43,13 @@ const nextStepItems = ( { nextSteps, homepageUrl }: DoneData, dashboardUrl: stri
 				},
 		  ]
 		: [] ),
-	...( nextSteps.ads
-		? [
-				{
-					key: 'ads',
-					title: __( 'Sell ads', 'newspack-plugin' ),
-					description: __( 'Place Google Ad Manager ads across your site.', 'newspack-plugin' ),
-					icon: megaphone,
-					href: nextSteps.ads,
-				},
-		  ]
-		: [] ),
+	{
+		key: 'ads',
+		title: __( 'Sell ads', 'newspack-plugin' ),
+		description: __( 'Place Google Ad Manager ads across your site.', 'newspack-plugin' ),
+		icon: megaphone,
+		href: nextSteps.ads,
+	},
 	{
 		key: 'homepage',
 		title: __( 'Edit your homepage', 'newspack-plugin' ),
