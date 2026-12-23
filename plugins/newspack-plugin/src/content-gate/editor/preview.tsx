@@ -92,7 +92,13 @@ export default function GatePreview() {
 		<WebPreview
 			url={ addQueryArgs( previewPost, query ) }
 			renderButton={ ( { showPreview } ) => (
-				<Button variant="primary" isBusy={ isSavingPost } disabled={ isSavingPost } onClick={ () => previewAfterAutosave( showPreview ) }>
+				<Button
+					variant="primary"
+					isBusy={ isSavingPost }
+					disabled={ isSavingPost }
+					accessibleWhenDisabled
+					onClick={ () => previewAfterAutosave( showPreview ) }
+				>
 					{ __( 'Preview', 'newspack-plugin' ) }
 				</Button>
 			) }

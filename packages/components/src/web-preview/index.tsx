@@ -1,7 +1,8 @@
 /**
  * WordPress dependencies.
  */
-import { Component, createRef, Fragment, createPortal } from '@wordpress/element';
+import { useConstrainedTabbing, useFocusOnMount, useFocusReturn, useMergeRefs } from '@wordpress/compose';
+import { Component, createRef, Fragment, createPortal, useEffect, useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { close, desktop, mobile, tablet, check } from '@wordpress/icons';
 import { Button, DropdownMenu, MenuItem } from '@wordpress/components';
@@ -16,8 +17,6 @@ import './style.scss';
  * External dependencies.
  */
 import classnames from 'classnames';
-
-const PORTAL_PARENT_ID = 'newspack-components-web-preview-wrapper';
 
 type WebPreviewProps = {
 	/** The URL to preview. */
@@ -48,6 +47,54 @@ type WebPreviewState = {
 };
 
 /**
+ * Same exceptions as the WordPress Modal, which hides the page behind it this way because `aria-modal` support is uneven.
+ */
+const ALWAYS_EXPOSED_SELECTOR =
+	'script, [hidden], [aria-hidden], [aria-live], [role="alert"], [role="status"], [role="log"], [role="marquee"], [role="timer"]';
+
+type PreviewDialogProps = {
+	children: React.ReactNode;
+	className: string;
+	label: string;
+	onClose: () => void;
+};
+
+/**
+ * Dialog holding the preview. Keeps keyboard focus inside while mounted, and returns it to the opener on unmount.
+ */
+const PreviewDialog = ( { children, className, label, onClose }: PreviewDialogProps ) => {
+	const dialogRef = useRef< HTMLDivElement >( null );
+	const ref = useMergeRefs( [ dialogRef, useConstrainedTabbing(), useFocusReturn(), useFocusOnMount( true ) ] );
+
+	useEffect( () => {
+		const hidden = Array.from( document.body.children ).filter(
+			element => ! element.contains( dialogRef.current ) && ! element.matches( ALWAYS_EXPOSED_SELECTOR )
+		);
+		hidden.forEach( element => element.setAttribute( 'aria-hidden', 'true' ) );
+		return () => hidden.forEach( element => element.removeAttribute( 'aria-hidden' ) );
+	}, [] );
+
+	const handleKeyDown = ( event: React.KeyboardEvent ) => {
+		if ( event.key === 'Escape' && ! event.defaultPrevented ) {
+			event.preventDefault();
+			event.stopPropagation();
+			onClose();
+		}
+	};
+
+	return (
+		<>
+			{ /* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */ }
+			<div ref={ ref } className={ className } role="dialog" aria-modal="true" aria-label={ label } tabIndex={ -1 } onKeyDown={ handleKeyDown }>
+				{ children }
+			</div>
+			{ /* Key presses inside the iframe never reach the dialog, so this catches focus tabbing out of its end. */ }
+			<div className="newspack-web-preview__focus-guard" tabIndex={ 0 } aria-hidden="true" onFocus={ () => dialogRef.current?.focus() } />
+		</>
+	);
+};
+
+/**
  * Web Preview. A component to preview a website in an iframe, with device sizing options.
  */
 class WebPreview extends Component< WebPreviewProps, WebPreviewState > {
@@ -65,64 +112,24 @@ class WebPreview extends Component< WebPreviewProps, WebPreviewState > {
 
 	iframeRef: React.RefObject< HTMLIFrameElement >;
 
-	modalDOMElement?: HTMLElement;
-
 	constructor( props: WebPreviewProps ) {
 		super( props );
 		this.iframeRef = createRef();
 	}
 
 	/**
-	 * If a div with id PORTAL_PARENT_ID exists, assign it to class field.
-	 * If not, create it and append to the body.
+	 * Add or remove applicable body classes
 	 */
-	componentDidMount() {
-		const existingDOMElement = document.getElementById( PORTAL_PARENT_ID );
-		this.modalDOMElement = existingDOMElement || document.createElement( 'div' );
-		if ( ! existingDOMElement ) {
-			this.modalDOMElement.id = PORTAL_PARENT_ID;
-			document.body.appendChild( this.modalDOMElement );
-		}
+	componentDidUpdate() {
+		document.body.classList.toggle( 'newspack-web-preview--open', this.state.isPreviewVisible );
 	}
 
 	/**
-	 * Add or remove applicable body classes and keyboard event listeners
-	 * @param prevProps
-	 * @param prevState
-	 */
-	componentDidUpdate( prevProps: WebPreviewProps, prevState: WebPreviewState ) {
-		if ( this.state.isPreviewVisible === true ) {
-			document.body.classList.add( 'newspack-web-preview--open' );
-			if ( prevState.isPreviewVisible === false ) {
-				// Add event listener when modal opens
-				document.addEventListener( 'keydown', this.handleKeyDown );
-			}
-		} else {
-			document.body.classList.remove( 'newspack-web-preview--open' );
-			if ( prevState.isPreviewVisible === true ) {
-				// Remove event listener when modal closes
-				document.removeEventListener( 'keydown', this.handleKeyDown );
-			}
-		}
-	}
-
-	/**
-	 * Clean up event listeners on unmount
+	 * Clean up body classes on unmount
 	 */
 	componentWillUnmount() {
-		document.removeEventListener( 'keydown', this.handleKeyDown );
 		document.body.classList.remove( 'newspack-web-preview--open' );
 	}
-
-	/**
-	 * Handle keyboard events
-	 * @param event
-	 */
-	handleKeyDown = ( event: KeyboardEvent ) => {
-		if ( event.key === 'Escape' && this.state.isPreviewVisible ) {
-			this.closePreview();
-		}
-	};
 
 	/**
 	 * Close the preview modal
@@ -140,7 +147,7 @@ class WebPreview extends Component< WebPreviewProps, WebPreviewState > {
 		const { beforeLoad = () => {}, url, title } = this.props;
 		const { device, loaded, isPreviewVisible } = this.state;
 
-		if ( ! this.modalDOMElement || ! isPreviewVisible ) {
+		if ( ! isPreviewVisible ) {
 			return null;
 		}
 
@@ -153,7 +160,7 @@ class WebPreview extends Component< WebPreviewProps, WebPreviewState > {
 		}
 		beforeLoad();
 		return createPortal(
-			<div className={ classes } role="dialog" aria-label={ title || __( 'Preview', 'newspack-plugin' ) }>
+			<PreviewDialog className={ classes } label={ title || __( 'Preview', 'newspack-plugin' ) } onClose={ this.closePreview }>
 				<div className="newspack-web-preview__interior">
 					<div className={ classnames( 'newspack-web-preview__toolbar', ! title && 'newspack-web-preview__toolbar--no-title' ) }>
 						{ title && (
@@ -162,7 +169,7 @@ class WebPreview extends Component< WebPreviewProps, WebPreviewState > {
 							</div>
 						) }
 						<div className="newspack-web-preview__toolbar-right">
-							<DropdownMenu icon={ icon } label={ __( 'Preview Size', 'newspack-plugin' ) }>
+							<DropdownMenu icon={ icon } label={ __( 'Preview Size', 'newspack-plugin' ) } popoverProps={ { inline: true } }>
 								{ ( { onClose: onDropdownClose } ) => (
 									<>
 										<MenuItem
@@ -228,8 +235,8 @@ class WebPreview extends Component< WebPreviewProps, WebPreviewState > {
 						/>
 					</div>
 				</div>
-			</div>,
-			this.modalDOMElement
+			</PreviewDialog>,
+			document.body
 		);
 	};
 
