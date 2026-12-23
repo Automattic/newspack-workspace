@@ -96,9 +96,14 @@ class Test_API_Update_Budget extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Changing only the case of a budget's own name keeps its slug.
+	 * Changing only the case of a budget's own name keeps its slug, even when
+	 * a term in another taxonomy shares that slug.
 	 */
 	public function test_case_only_rename_keeps_slug() {
+		// wp_unique_term_slug() looks for the slug in every taxonomy, so this
+		// category would give the budget a "-2" slug if the rename made its own
+		// slug unique.
+		self::factory()->category->create( [ 'name' => 'Desk A' ] );
 		$budget_id = $this->create_budget( 'Desk A' );
 
 		$response = $this->rename( $budget_id, 'DESK A' );
