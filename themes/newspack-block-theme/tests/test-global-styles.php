@@ -456,9 +456,11 @@ class Test_Global_Styles extends WP_UnitTestCase {
 
 	/**
 	 * Arc turns pagination into circles, and into pills when a link to the next or previous page carries text.
+	 * By default, page links can still shrink, so a story split into many pages fits a phone.
 	 */
-	public function test_arc_pagination_is_round() {
+	public function test_only_arc_pagination_is_round() {
 		$theme = WP_Theme_JSON_Resolver::get_theme_data();
+		$this->assertSame( 1, preg_match( '/--wp--custom--pagination--min-width: auto;.*--wp--custom--pagination--wrap: nowrap;/', $theme->get_stylesheet( [ 'variables' ] ) ), 'Page links cannot shrink.' );
 		$theme->merge( new WP_Theme_JSON( wp_json_file_decode( dirname( __DIR__ ) . '/styles/01-arc.json', [ 'associative' => true ] ), 'theme' ) );
 		$css = $theme->get_stylesheet( [ 'variables', 'styles' ] );
 
