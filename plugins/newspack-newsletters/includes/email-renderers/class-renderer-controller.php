@@ -221,6 +221,7 @@ class Renderer_Controller {
 	 * @return string Finalized email HTML.
 	 */
 	private static function finalize_html( string $html, \WP_Post $post ): string {
+		$html = self::restore_merge_tag_links( $html );
 		// UTM + click-tracking link rewriting. Ad links are already processed with the ad's
 		// own post context inside the ad block renderer (click tracking only proxies ad
 		// links), which then moves their address to `Blocks\Ad::LINK_ATTRIBUTE` so this pass
@@ -236,6 +237,37 @@ class Renderer_Controller {
 		$html = self::inject_custom_css( $html, $post );
 		$html = self::inject_tracking_pixel( $html, $post );
 		return $html;
+	}
+
+	/**
+	 * Put merge tags in link addresses back to how the publisher wrote them.
+	 *
+	 * The newsletter provider replaces a merge tag at send, but only if it is written
+	 * exactly. The engine treats it as part of an address: it encodes `|`, `[` and `]`,
+	 * and a button that links to a tag also gets `http://` in front of it.
+	 *
+	 * Runs before process_links(), which then leaves these links alone, as in the MJML path.
+	 *
+	 * @param string $html Email HTML.
+	 * @return string
+	 */
+	private static function restore_merge_tag_links( string $html ): string {
+		return (string) preg_replace_callback(
+			'/(?<= href="| ' . Blocks\Ad::LINK_ATTRIBUTE . '=")[^"]*/',
+			static function ( $matches ) {
+				// Mailchimp: `*|UNSUB|*`, also inside a longer address.
+				$url = preg_replace( '/(?:\*|%2A)%7C([A-Z0-9_:]+)%7C(?:\*|%2A)/i', '*|$1|*', $matches[0] );
+				// Campaign Monitor and Constant Contact: `[unsubscribe]`, `[[viewAsWebpage]]`.
+				$url = preg_replace_callback(
+					'#^(?:http://)?(?:%5B){1,2}[A-Z]+(?:%5D){1,2}$#i',
+					static fn( $tag ) => rawurldecode( $tag[0] ),
+					$url
+				);
+				// `%UNSUBSCRIBELINK%` is ActiveCampaign.
+				return preg_replace( '#^http://(?=\*\||\[|%[A-Z][A-Z0-9_-]*%)#', '', $url );
+			},
+			$html
+		);
 	}
 
 	/**
