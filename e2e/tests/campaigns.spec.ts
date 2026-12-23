@@ -92,13 +92,16 @@ test("Create and view a prompt",  {
   // cleanup step — can leave its prompt published, and a bare "More options"
   // locator then matches one button per leftover card and fails strict mode.
   // Each card's menu button is named after its prompt, so target this test's
-  // own by that name.
+  // own by that name. A failed delete opens an error dialog, which hides the
+  // rest of the page from role queries; without `includeHidden` the final check
+  // would pass with the prompt still there.
   await goToAdminMenu("Audience", "Campaigns", page);
-  await page
-    .getByRole("button", { name: `More options: ${campaignTitle}`, exact: true })
-    .click();
+  const promptMenu = page.getByRole("button", {
+    name: `More options: ${campaignTitle}`,
+    exact: true,
+    includeHidden: true,
+  });
+  await promptMenu.click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
-  await expect(
-    page.getByRole("link", { name: campaignTitle, exact: true })
-  ).not.toBeVisible();
+  await expect(promptMenu).toHaveCount(0);
 });
