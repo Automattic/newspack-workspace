@@ -718,6 +718,11 @@
 				"xxxxx-large": "1.1",
 				"xxxxxx-large": "1.0833333333"
 			},
+			"pagination": {
+				"padding": "0",
+				"radius": "var(--wp--custom--border--radius-large)",
+				"width": "var(--wp--custom--spacing--65)"
+			},
 			"spacing": {
 				"00": "0",
 				"05": "0.125rem",

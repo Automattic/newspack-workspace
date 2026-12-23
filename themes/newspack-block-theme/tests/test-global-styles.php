@@ -455,6 +455,22 @@ class Test_Global_Styles extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Arc turns pagination into circles, and into pills when a link to the next or previous page carries text.
+	 */
+	public function test_arc_pagination_is_round() {
+		$theme = WP_Theme_JSON_Resolver::get_theme_data();
+		$theme->merge( new WP_Theme_JSON( wp_json_file_decode( dirname( __DIR__ ) . '/styles/01-arc.json', [ 'associative' => true ] ), 'theme' ) );
+		$css = $theme->get_stylesheet( [ 'variables', 'styles' ] );
+
+		$this->assertSame( 1, preg_match( '/--wp--custom--pagination--radius: 9999px;.*--wp--custom--pagination--width: auto;/', $css ), 'Page numbers are not round.' );
+		foreach ( [ 'next', 'previous' ] as $direction ) {
+			$this->assertSame( 1, preg_match( '/\.wp-block-query-pagination-' . $direction . '\)\{\s*border-radius: 9999px/', $css ), $direction );
+			$this->assertSame( 1, preg_match( '/\.wp-block-query-pagination-' . $direction . ':not\(\[aria-label\]\)\s*\)\{\s*padding: /', $css ), $direction );
+			$this->assertSame( 1, preg_match( '/\.wp-block-comments-pagination-' . $direction . '\)\{\s*border-radius: 9999px;\s*padding: /', $css ), $direction );
+		}
+	}
+
+	/**
 	 * A style file's radius tokens and presets by name, without the "full" preset, which is always a pill.
 	 *
 	 * @param string $file Path relative to the theme root.

@@ -12,17 +12,18 @@
 	padding-top: var(--wp--preset--spacing--30);
 
 	.post-page-numbers {
-		border-radius: var(--wp--custom--border--radius-large);
+		border-radius: var(--wp--custom--pagination--radius, var(--wp--custom--border--radius-large));
 		color: var(--wp--preset--color--contrast);
 		display: grid;
 		height: var(--wp--custom--spacing--65);
-		padding: 0;
+		min-width: var(--wp--custom--spacing--65);
+		padding: 0 var(--wp--custom--pagination--padding, 0);
 		place-content: center;
 		text-decoration: none;
 		transition:
 			background motion.$duration-color motion.$ease-color,
 			color motion.$duration-color motion.$ease-color;
-		width: var(--wp--custom--spacing--65);
+		width: var(--wp--custom--pagination--width, var(--wp--custom--spacing--65));
 
 		&.current {
 			background: var(--wp--preset--color--accent);

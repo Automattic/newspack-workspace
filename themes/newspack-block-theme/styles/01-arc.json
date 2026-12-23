@@ -169,7 +169,12 @@
 			"button": {
 				"radius-x-small": "9999px"
 			},
-			"className": "arc"
+			"className": "arc",
+			"pagination": {
+				"padding": "var(--wp--custom--spacing--10)",
+				"radius": "9999px",
+				"width": "auto"
+			}
 		}
 	},
 	"styles": {
@@ -178,6 +183,12 @@
 				"typography": {
 					"fontFamily": "var(--wp--preset--font-family--inter)"
 				}
+			},
+			"core/comments-pagination-next": {
+				"css": "border-radius: 9999px; padding: var(--wp--preset--spacing--20) var(--wp--preset--spacing--30);&:hover { background: var(--wp--preset--color--base-2); text-decoration: none; }"
+			},
+			"core/comments-pagination-previous": {
+				"css": "border-radius: 9999px; padding: var(--wp--preset--spacing--20) var(--wp--preset--spacing--30);&:hover { background: var(--wp--preset--color--base-2); text-decoration: none; }"
 			},
 			"core/gallery": {
 				"css": "& .wp-block-image figcaption { border-radius: 0 0 var(--wp--custom--border--radius-large) var(--wp--custom--border--radius-large); }& .wp-block-image:has(figcaption)::before { border-radius: 0 0 var(--wp--custom--border--radius-large) var(--wp--custom--border--radius-large); }"
@@ -205,6 +216,12 @@
 					"radius": "var(--wp--custom--border--radius-large)"
 				},
 				"css": "&.alignfull img { border-radius: 0; }&.alignfull .wp-block-post-featured-image__overlay { border-radius: 0; }&.alignfull .block-editor-media-placeholder { border-radius: 0; }"
+			},
+			"core/query-pagination-next": {
+				"css": "border-radius: 9999px;&:not([aria-label]) { padding: var(--wp--preset--spacing--20) var(--wp--preset--spacing--30); }&:not([aria-label]):hover { background: var(--wp--preset--color--base-2); text-decoration: none; }&:not([aria-label]) .is-arrow-arrow { display: inline-block !important; height: auto !important; margin-inline-start: 0.5ch !important; width: auto !important; }"
+			},
+			"core/query-pagination-previous": {
+				"css": "border-radius: 9999px;&:not([aria-label]) { padding: var(--wp--preset--spacing--20) var(--wp--preset--spacing--30); }&:not([aria-label]):hover { background: var(--wp--preset--color--base-2); text-decoration: none; }&:not([aria-label]) .is-arrow-arrow { display: inline-block !important; height: auto !important; margin-inline-end: 0.5ch !important; width: auto !important; }"
 			}
 		},
 		"typography": {
