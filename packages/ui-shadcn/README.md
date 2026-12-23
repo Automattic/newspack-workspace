@@ -2,7 +2,7 @@
 
 A shadcn theme and registry built from the newspack-ui tokens, so sites outside WordPress can use newspack-ui's Neutral style. shadcn and Radix keep the component behavior; this package supplies the tokens and how each component looks.
 
-The package is private and never published to npm. Sites install its items from the registry with `npx shadcn add <url>`. The registry, its docs and a component showcase are served from https://newspack-ui-theme.space.fast/. That site lives in a separate, internal repository, `newspack-ui-theme-site`, and is published to Spacefast by hand; nothing in this repo deploys it. `AGENTS.md` lists the changes that mean it needs republishing.
+The package is private and never published to npm. Sites install its items from the registry with `npx shadcn add <url>`. The registry, its docs and a component showcase are served from the Newspack Design System site, https://npds.space.fast/. That site lives in a separate, internal repository, `newspack-design-system-site`, and is published to Spacefast by hand; nothing in this repo deploys it. `AGENTS.md` lists the changes that mean it needs republishing.
 
 ## Build
 
@@ -21,7 +21,7 @@ The build runs four steps in order:
 
 newspack-ui is read from this checkout, so a change to its tokens reaches the theme on the next build. The build is left out of the root `build:packages`, so it never runs on `pnpm install`: a renamed newspack-ui token fails this build, not the install. CI builds the package only when its own files change, so build it after changing newspack-ui's tokens or `packages/colors`.
 
-`REGISTRY_BASE` sets the URL the registry items point at. It defaults to the product site.
+`REGISTRY_BASE` sets the URL the registry items point at. It defaults to the Newspack Design System site.
 
 ## Exports
 
