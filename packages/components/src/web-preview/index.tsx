@@ -153,7 +153,7 @@ class WebPreview extends Component< WebPreviewProps, WebPreviewState > {
 		}
 		beforeLoad();
 		return createPortal(
-			<div className={ classes }>
+			<div className={ classes } role="dialog" aria-label={ title || __( 'Preview', 'newspack-plugin' ) }>
 				<div className="newspack-web-preview__interior">
 					<div className={ classnames( 'newspack-web-preview__toolbar', ! title && 'newspack-web-preview__toolbar--no-title' ) }>
 						{ title && (

@@ -39,7 +39,7 @@ declare global {
 
 type FooterElement = {
 	label: string;
-	url: string | false;
+	url: string;
 	external?: boolean;
 	confirm?: ( callback: () => void ) => void;
 };
@@ -84,12 +84,14 @@ const Footer = ( { simple = undefined }: { simple?: boolean } ) => {
 			url: 'https://newspack.com/',
 			external: true,
 		},
-		{
+	];
+	if ( support ) {
+		footerElements.push( {
 			label: __( 'Documentation', 'newspack-plugin' ),
 			url: support,
 			external: true,
-		},
-	];
+		} );
+	}
 	if ( designSystem ) {
 		footerElements.push( {
 			label: __( 'Design System', 'newspack-plugin' ),
@@ -125,11 +127,10 @@ const Footer = ( { simple = undefined }: { simple?: boolean } ) => {
 	}
 	const renderItem = ( { url, label, external, confirm }: FooterElement ) => {
 		if ( external ) {
-			return <ExternalLink href={ url as string }>{ label }</ExternalLink>;
+			return <ExternalLink href={ url }>{ label }</ExternalLink>;
 		}
 		if ( ! confirm ) {
-			// A false url (e.g. missing support URL) renders the label without an href, as before.
-			return <a href={ url || undefined }>{ label }</a>;
+			return <a href={ url }>{ label }</a>;
 		}
 		// onClick only sees primary clicks, so an href here would let a middle-click
 		// or "Open link in new tab" reach the URL unguarded.
@@ -138,7 +139,7 @@ const Footer = ( { simple = undefined }: { simple?: boolean } ) => {
 				type="button"
 				onClick={ () =>
 					confirm( () => {
-						window.location.href = url as string;
+						window.location.href = url;
 					} )
 				}
 			>

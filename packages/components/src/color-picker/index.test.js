@@ -90,4 +90,20 @@ describe( 'ColorPicker', () => {
 			expect( getByRole( 'button' ) ).toHaveAttribute( 'aria-expanded', 'false' );
 		} );
 	} );
+
+	it( 'should close when the open swatch is pressed, and on a press elsewhere', () => {
+		const { getByRole } = render( <ColorPicker label="Background color" onChange={ () => {} } /> );
+		const expander = getByRole( 'button', { name: 'Background color' } );
+		const press = element => {
+			fireEvent.mouseDown( element );
+			fireEvent.click( element );
+		};
+		press( expander );
+		expect( expander ).toHaveAttribute( 'aria-expanded', 'true' );
+		press( expander );
+		expect( expander ).toHaveAttribute( 'aria-expanded', 'false' );
+		press( expander );
+		press( document.body );
+		expect( expander ).toHaveAttribute( 'aria-expanded', 'false' );
+	} );
 } );

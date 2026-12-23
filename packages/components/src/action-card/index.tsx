@@ -294,7 +294,7 @@ const ActionCard = ( {
 							<span className="newspack-action-card__title" { ...titleProps }>
 								{ titleLink && <a href={ titleLink }>{ title }</a> }
 								{ ! titleLink && expandable && (
-									<Button isLink onClick={ () => setExpanded( ! expanded ) }>
+									<Button isLink aria-expanded={ expanded } onClick={ () => setExpanded( ! expanded ) }>
 										{ title }
 									</Button>
 								) }
@@ -368,7 +368,11 @@ const ActionCard = ( {
 					</div>
 				) }
 				{ expandable && (
-					<Button onClick={ () => setExpanded( ! expanded ) }>
+					<Button
+						aria-label={ typeof title === 'string' ? title : __( 'Details', 'newspack-plugin' ) }
+						aria-expanded={ expanded }
+						onClick={ () => setExpanded( ! expanded ) }
+					>
 						<Icon icon={ expanded ? chevronUp : chevronDown } height={ 24 } width={ 24 } />
 					</Button>
 				) }
