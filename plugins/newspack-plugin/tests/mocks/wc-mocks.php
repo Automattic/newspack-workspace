@@ -1443,7 +1443,19 @@ class WC_Order_Refund {
 		return $this->get_date_created();
 	}
 	public function get_meta( $field_name ) {
-		return '';
+		return $this->data['meta'][ $field_name ] ?? '';
+	}
+	public function update_meta_data( $field_name, $value ) {
+		$this->data['meta'][ $field_name ] = $value;
+	}
+	public function get_amount() {
+		return $this->data['amount'] ?? 0;
+	}
+	public function get_currency() {
+		return $this->data['currency'] ?? 'USD';
+	}
+	public function get_refunded_payment() {
+		return ! empty( $this->data['refunded_payment'] );
 	}
 }
 
@@ -1667,6 +1679,7 @@ class WC_Subscription {
 	 * @throws Exception When the staged `can_update_to` forbids the transition.
 	 */
 	public function update_status( $status, $note = '' ) {
+		do_action( 'woocommerce_subscription_pre_update_status', $this->data['status'], $status, $this );
 		if ( ! $this->can_be_updated_to( $status ) ) {
 			throw new Exception( sprintf( 'Unable to change subscription status to "%s".', esc_html( $status ) ) );
 		}
@@ -2934,6 +2947,14 @@ function wc_get_orders( $args ) {
 			$orders,
 			function( $order ) use ( $types ) {
 				return in_array( method_exists( $order, 'get_type' ) ? $order->get_type() : 'shop_order', $types, true );
+			}
+		);
+	}
+	if ( isset( $args['parent'] ) ) {
+		$orders = array_filter(
+			$orders,
+			function( $order ) use ( $args ) {
+				return method_exists( $order, 'get_parent_id' ) && (int) $order->get_parent_id() === (int) $args['parent'];
 			}
 		);
 	}
