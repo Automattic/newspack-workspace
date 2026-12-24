@@ -1,7 +1,7 @@
 === Newspack Newsletters ===
 Contributors: automattic, rabberson, adamboro, thomasguillot, dkoo, laurelfulford, claudiulodro, iuravic, jboydston
 Requires at least: 6.9
-Tested up to: 7.0
+Tested up to: 7.2
 Requires PHP: 8.1
 Stable tag: trunk
 Tags: newsletters, Newspack, Mailchimp, Active Campaign, Constant Contact
