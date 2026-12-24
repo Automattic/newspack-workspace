@@ -36,3 +36,21 @@ class Approvals {
 		return Audit_Log::$results[ $key ];
 	}
 }
+
+class Reader_Abilities {
+	public static $orders = [];
+	public static $asked  = [];
+
+	public static function execute_list_orders( array $input ) {
+		self::$asked = $input;
+		return self::$orders;
+	}
+}
+
+class Access_Abilities {
+	public static $access = [];
+
+	public static function execute_get( array $input ) {
+		return self::$access;
+	}
+}

@@ -40,6 +40,19 @@ class Reader_Actions_Endpoint {
 	const OPERATION_PREVIEW                = 'preview';
 	const OPERATION_RUN                    = 'run';
 	const OPERATION_COMPLIMENTARY_PRODUCTS = 'complimentary-products';
+	const OPERATION_READER_DETAILS         = 'reader-details';
+
+	const OPERATIONS = [
+		self::OPERATION_PREVIEW,
+		self::OPERATION_RUN,
+		self::OPERATION_COMPLIMENTARY_PRODUCTS,
+		self::OPERATION_READER_DETAILS,
+	];
+
+	/**
+	 * Most orders to return with a reader's details. The reader ability returns no more.
+	 */
+	const DETAILS_ORDER_LIMIT = 50;
 
 	/**
 	 * How far apart the two sites' clocks can be, in seconds.
@@ -113,6 +126,9 @@ class Reader_Actions_Endpoint {
 		if ( self::OPERATION_COMPLIMENTARY_PRODUCTS === $message['operation'] ) {
 			return self::complimentary_products();
 		}
+		if ( self::OPERATION_READER_DETAILS === $message['operation'] ) {
+			return self::reader_details( (string) ( $message['reader'] ?? '' ) );
+		}
 
 		$ability = self::ability( (string) ( $message['ability'] ?? '' ) );
 		if ( is_wp_error( $ability ) ) {
@@ -152,7 +168,7 @@ class Reader_Actions_Endpoint {
 		if ( ! is_int( $message['timestamp'] ?? null ) || abs( time() - $message['timestamp'] ) > self::FRESHNESS ) {
 			return new WP_Error( 'newspack-network-authentication-error', 'Signature expired', [ 'status' => 401 ] );
 		}
-		if ( ! in_array( $message['operation'] ?? null, [ self::OPERATION_PREVIEW, self::OPERATION_RUN, self::OPERATION_COMPLIMENTARY_PRODUCTS ], true ) ) {
+		if ( ! in_array( $message['operation'] ?? null, self::OPERATIONS, true ) ) {
 			return new WP_Error( 'newspack_network_unknown_operation', 'Unknown operation', [ 'status' => 400 ] );
 		}
 		// Claimed last, so only a message that passed every other check uses up its nonce.
@@ -311,6 +327,57 @@ class Reader_Actions_Endpoint {
 		$available = function_exists( 'wcs_get_subscription' ) && method_exists( '\Newspack\Abilities\Access_Abilities', 'execute_list_complimentary_products' );
 		$listed    = $available ? \Newspack\Abilities\Access_Abilities::execute_list_complimentary_products() : [];
 		return new WP_REST_Response( [ 'products' => $listed['products'] ?? [] ] );
+	}
+
+	/**
+	 * What this site knows about a reader that the Hub keeps no copy of: the groups they
+	 * belong to, their orders with the refunded amounts, and their donation totals.
+	 *
+	 * No operator is needed. The Hub asks in the background too, and it already holds a copy
+	 * of every reader's orders and subscriptions on this site.
+	 *
+	 * @param string $email The reader's email.
+	 * @return WP_REST_Response|WP_Error An error when this site can't tell, so that the Hub
+	 *                                   never takes a failed lookup for a reader with nothing.
+	 */
+	private static function reader_details( string $email ): WP_REST_Response|WP_Error {
+		if ( ! method_exists( '\Newspack\Abilities\Reader_Abilities', 'execute_list_orders' ) || ! method_exists( '\Newspack\Abilities\Access_Abilities', 'execute_get' ) ) {
+			return new WP_Error( 'newspack_network_ability_unavailable', __( 'This site needs a newer version of the Newspack plugin.', 'newspack-network' ), [ 'status' => 501 ] );
+		}
+		$details = [
+			'groups'          => [],
+			'orders'          => [],
+			'donation_totals' => [],
+		];
+		if ( ! function_exists( 'wc_get_orders' ) ) {
+			return new WP_REST_Response( $details );
+		}
+
+		$listed = \Newspack\Abilities\Reader_Abilities::execute_list_orders(
+			[
+				'email'           => $email,
+				'limit'           => self::DETAILS_ORDER_LIMIT,
+				'donation_totals' => true,
+			]
+		);
+		if ( is_wp_error( $listed ) ) {
+			return $listed;
+		}
+		$details['orders']          = $listed['orders'];
+		$details['donation_totals'] = $listed['donation_totals']['by_currency'];
+
+		// The orders were found, so an unknown reader here is a guest, who has no groups.
+		$access = \Newspack\Abilities\Access_Abilities::execute_get( [ 'email' => $email ] );
+		if ( is_wp_error( $access ) ) {
+			return 'newspack_reader_not_found' === $access->get_error_code() ? new WP_REST_Response( $details ) : $access;
+		}
+		foreach ( $access['groups'] as $group ) {
+			$subscription        = function_exists( 'wcs_get_subscription' ) ? wcs_get_subscription( $group['subscription_id'] ) : false;
+			$details['groups'][] = $group + [
+				'products' => $subscription ? array_values( array_map( fn( $item ) => (string) $item->get_name(), $subscription->get_items() ) ) : [],
+			];
+		}
+		return new WP_REST_Response( $details );
 	}
 
 	/**
