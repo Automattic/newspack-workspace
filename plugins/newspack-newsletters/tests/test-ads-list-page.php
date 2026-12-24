@@ -22,10 +22,9 @@ class Ads_List_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Label matches the "Ads" submenu item, since the breadcrumb before it
-	 * already says "Newsletters".
+	 * The label leaves out "Newsletter", which the breadcrumb before it says.
 	 */
-	public function test_label_matches_submenu_item() {
+	public function test_label_does_not_repeat_the_parent_crumb() {
 		$page = new Ads_List_Page();
 		$this->assertSame( 'Ads', $page->get_label() );
 	}

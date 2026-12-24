@@ -32,8 +32,7 @@ class Ads_List_Page extends Hidden_React_List_Page {
 	/**
 	 * Get the page label.
 	 *
-	 * Matches the submenu item. The breadcrumb before it already says
-	 * "Newsletters".
+	 * Short, because the breadcrumb before it already says "Newsletters".
 	 *
 	 * @return string
 	 */

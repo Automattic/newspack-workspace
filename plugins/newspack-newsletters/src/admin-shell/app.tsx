@@ -1,7 +1,7 @@
 import { SnackbarList } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { store as noticesStore } from '@wordpress/notices';
 
 import { Page } from 'newspack-components';
@@ -38,7 +38,20 @@ function StandalonePage( { label, children }: { label: string; children: ReactNo
 			<Page
 				className="newspack-newsletters-admin__page"
 				showIcon={ false }
-				breadcrumbItems={ [ { label: __( 'Newsletters', 'newspack-newsletters' ) }, { label, count: count || undefined } ] }
+				breadcrumbItems={ [
+					{ label: __( 'Newsletters', 'newspack-newsletters' ) },
+					{
+						label,
+						count: count || undefined,
+						countLabel: count
+							? sprintf(
+									/* translators: %s: number of items in the list. */
+									_n( '%s item', '%s items', count, 'newspack-newsletters' ),
+									count.toLocaleString()
+							  )
+							: undefined,
+					},
+				] }
 				actions={ actions.length > 0 && <ActionButtons actions={ actions } /> }
 			>
 				{ children }
