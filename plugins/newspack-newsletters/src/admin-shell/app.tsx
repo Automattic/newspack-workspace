@@ -1,12 +1,16 @@
 import { SnackbarList } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
+import { useState } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
 import { store as noticesStore } from '@wordpress/notices';
 
+import { Page } from 'newspack-components';
 import { isBundledMode } from './admin-globals';
-import { HeaderActionsProvider } from './header-actions-context';
-import PageHeader from './page-header';
+import { HeaderCountContext } from './components/header-count';
+import { HeaderActionsProvider, useHeaderActionsValue } from './header-actions-context';
+import PageHeader, { ActionButtons } from './page-header';
 
-import type { ComponentType, ReactElement } from 'react';
+import type { ComponentType, ReactElement, ReactNode } from 'react';
 
 interface AppProps {
 	label: string;
@@ -25,24 +29,43 @@ function ShellNotices(): ReactElement | null {
 	return <SnackbarList className="newspack-newsletters-admin__notices" notices={ snackbarNotices } onRemove={ removeNotice } />;
 }
 
+function StandalonePage( { label, children }: { label: string; children: ReactNode } ): ReactElement {
+	const actions = useHeaderActionsValue();
+	const [ count, setCount ] = useState< number | null >( null );
+
+	return (
+		<HeaderCountContext.Provider value={ setCount }>
+			<Page
+				className="newspack-newsletters-admin__page"
+				showIcon={ false }
+				breadcrumbItems={ [ { label: __( 'Newsletters', 'newspack-newsletters' ) }, { label, count: count || undefined } ] }
+				actions={ actions.length > 0 && <ActionButtons actions={ actions } /> }
+			>
+				{ children }
+			</Page>
+		</HeaderCountContext.Provider>
+	);
+}
+
 export default function App( { label, Screen }: AppProps ): ReactElement {
-	const isBundled = isBundledMode();
+	const main = (
+		<main className="newspack-newsletters-admin__main">
+			<Screen label={ label } />
+		</main>
+	);
 
 	return (
 		<HeaderActionsProvider>
 			<div className="newspack-newsletters-admin">
-				{ isBundled ? (
+				{ isBundledMode() ? (
 					// Bundled: newspack-plugin's admin-header <Page> renders the canonical <h1>.
-					<PageHeader />
-				) : (
-					<div className="newspack-newsletters-admin__header">
-						<h1 className="newspack-newsletters-admin__title">{ label }</h1>
+					<>
 						<PageHeader />
-					</div>
+						{ main }
+					</>
+				) : (
+					<StandalonePage label={ label }>{ main }</StandalonePage>
 				) }
-				<main className="newspack-newsletters-admin__main">
-					<Screen label={ label } />
-				</main>
 				<ShellNotices />
 			</div>
 		</HeaderActionsProvider>
