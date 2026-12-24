@@ -32,13 +32,13 @@ class Ads_List_Page extends Hidden_React_List_Page {
 	/**
 	 * Get the page label.
 	 *
-	 * Matches the CPT's `menu_name` (not `all_items`) — keeps the
-	 * React `<h1>` short.
+	 * Matches the submenu item. The breadcrumb before it already says
+	 * "Newsletters".
 	 *
 	 * @return string
 	 */
 	public function get_label(): string {
-		return __( 'Newsletter Ads', 'newspack-newsletters' );
+		return __( 'Ads', 'newspack-newsletters' );
 	}
 
 	/**
