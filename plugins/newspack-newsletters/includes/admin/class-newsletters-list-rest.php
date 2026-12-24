@@ -495,7 +495,8 @@ class Newsletters_List_REST {
 	 * Never asks the service provider: it reads the stored subscription lists
 	 * (`Subscription_Lists`), keyed by the ID a newsletter records. A Mailchimp
 	 * group or tag is recorded by its bare ID, so it's matched together with its
-	 * audience.
+	 * audience. Other sublists aren't stored, and their ID can equal that of an
+	 * unrelated list, so they stay unnamed.
 	 *
 	 * @param string      $id          Send list or sublist ID.
 	 * @param string|null $audience_id Audience of the sublist, when resolving a sublist.
@@ -507,12 +508,14 @@ class Newsletters_List_REST {
 			if ( '' === $name ) {
 				continue;
 			}
-			if ( in_array( $id, [ (string) $list->get_public_id(), (string) $list->get_remote_id() ], true ) ) {
-				return $name;
+			if ( null === $audience_id ) {
+				if ( in_array( $id, [ (string) $list->get_public_id(), (string) $list->get_remote_id() ], true ) ) {
+					return $name;
+				}
+				continue;
 			}
 			if (
-				null !== $audience_id
-				&& $list->is_configured_for_provider( 'mailchimp' )
+				$list->is_configured_for_provider( 'mailchimp' )
 				&& (string) $list->mailchimp_get_sublist_id() === $id
 				&& (string) $list->mailchimp_get_audience_id() === $audience_id
 			) {

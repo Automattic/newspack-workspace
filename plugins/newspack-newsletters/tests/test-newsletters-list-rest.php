@@ -1866,4 +1866,20 @@ class Newsletters_List_REST_Test extends WP_UnitTestCase {
 		$this->assertNull( $this->get_send_list_names( 'aud1', '7d234a1709' )['sublist'] );
 		$this->assertNull( $this->get_send_list_names( 'aud1', '99' )['sublist'] );
 	}
+
+	/**
+	 * An ActiveCampaign segment's ID can equal the ID of an unrelated list.
+	 */
+	public function test_send_list_does_not_name_a_sublist_after_a_list_with_the_same_id() {
+		$this->make_remote_list( '2', 'Daily', 'active_campaign' );
+		$this->make_remote_list( '5', 'Weekly', 'active_campaign' );
+
+		$this->assertSame(
+			[
+				'list'    => 'Daily',
+				'sublist' => null,
+			],
+			$this->get_send_list_names( '2', '5' )
+		);
+	}
 }
