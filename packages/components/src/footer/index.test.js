@@ -103,6 +103,19 @@ describe( 'Footer', () => {
 		expect( assigned ).toEqual( [ STARTER_CONTENT_URL ] );
 	} );
 
+	it( 'opens the design system site in a new tab', () => {
+		window.newspack_urls.design_system = 'https://npds.space.fast/';
+		render( <Footer /> );
+		const link = screen.getByRole( 'link', { name: /Design System/ } );
+		expect( link ).toHaveAttribute( 'href', 'https://npds.space.fast/' );
+		expect( link ).toHaveAttribute( 'target', '_blank' );
+	} );
+
+	it( 'leaves out the design system link when no address is given', () => {
+		render( <Footer /> );
+		expect( screen.queryByRole( 'link', { name: /Design System/ } ) ).not.toBeInTheDocument();
+	} );
+
 	it( 'does not guard the non-destructive links', () => {
 		window.newspack_urls.setup_wizard = 'https://example.test/wp-admin/admin.php?page=newspack-setup-wizard';
 		render( <Footer /> );
@@ -110,5 +123,12 @@ describe( 'Footer', () => {
 		expect( link ).toHaveAttribute( 'href', window.newspack_urls.setup_wizard );
 		fireEvent.click( link );
 		expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'leaves out the documentation link when there is no support URL', () => {
+		delete window.newspack_urls.support;
+		render( <Footer /> );
+		expect( screen.queryByText( 'Documentation' ) ).toBeNull();
+		expect( screen.getByRole( 'link', { name: /About/ } ) ).toBeInTheDocument();
 	} );
 } );

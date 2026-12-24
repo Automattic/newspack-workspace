@@ -57,39 +57,39 @@
 
 	// Thickness variations for linear (with matching border-radius).
 	&.contribution-meter--thickness-xs .contribution-meter__bar-track {
-		border-radius: 2px;
+		border-radius: min(2px, var(--newspack-ui-radius-button, 2px));
 		height: 4px;
 	}
 
 	&.contribution-meter--thickness-xs .contribution-meter__bar-progress {
-		border-radius: 2px;
+		border-radius: min(2px, var(--newspack-ui-radius-button, 2px));
 	}
 
 	&.contribution-meter--thickness-s .contribution-meter__bar-track {
-		border-radius: 4px;
+		border-radius: min(4px, var(--newspack-ui-radius-button, 4px));
 		height: 8px;
 	}
 
 	&.contribution-meter--thickness-s .contribution-meter__bar-progress {
-		border-radius: 4px;
+		border-radius: min(4px, var(--newspack-ui-radius-button, 4px));
 	}
 
 	&.contribution-meter--thickness-m .contribution-meter__bar-track {
-		border-radius: 8px;
+		border-radius: min(8px, var(--newspack-ui-radius-button, 8px));
 		height: 16px;
 	}
 
 	&.contribution-meter--thickness-m .contribution-meter__bar-progress {
-		border-radius: 8px;
+		border-radius: min(8px, var(--newspack-ui-radius-button, 8px));
 	}
 
 	&.contribution-meter--thickness-l .contribution-meter__bar-track {
-		border-radius: 16px;
+		border-radius: min(16px, calc(var(--newspack-ui-radius-button, 8px) * 2));
 		height: 32px;
 	}
 
 	&.contribution-meter--thickness-l .contribution-meter__bar-progress {
-		border-radius: 16px;
+		border-radius: min(16px, calc(var(--newspack-ui-radius-button, 8px) * 2));
 	}
 
 	// Circular meter styles.

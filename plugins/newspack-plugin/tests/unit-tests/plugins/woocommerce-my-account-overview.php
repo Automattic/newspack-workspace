@@ -986,7 +986,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 
 	/**
 	 * Every card on the Overview is titled with an h2, so heading navigation reaches the
-	 * subscription and donation cards too, while the Subscriptions page keeps its titles.
+	 * subscription and donation cards too. Under a section heading, a card is titled with an h3.
 	 */
 	public function test_every_overview_card_has_a_heading() {
 		$user_id      = $this->sign_in_reader();
@@ -1006,7 +1006,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 				'action_label' => 'Manage subscription',
 			]
 		);
-		$this->assertStringContainsString( '<strong class="newspack-ui__font--bold newspack-my-account__subscription-card__title">Digital Subscription</strong>', (string) ob_get_clean() );
+		$this->assertStringContainsString( '<h3 class="newspack-ui__font--s newspack-ui__font--bold newspack-my-account__subscription-card__title">Digital Subscription</h3>', (string) ob_get_clean() );
 	}
 
 	/**

@@ -5,7 +5,9 @@
  * @package Newspack_Network_Hub
  */
 
+use Newspack\Abilities\Access_Abilities;
 use Newspack\Abilities\Audit_Log;
+use Newspack\Abilities\Reader_Abilities;
 use Newspack\Abilities\Test_Ability;
 use Newspack_Network\Crypto;
 use Newspack_Network\Hub\Nodes;
@@ -359,6 +361,85 @@ class TestReaderActions extends WP_UnitTestCase {
 			$answer->get_error_data()['changed']
 		);
 		$this->assertSame( [], $this->calls );
+	}
+
+	/**
+	 * A reader's groups, orders and donation totals come from the Node itself, with links to
+	 * its records. No one has to be signed in on either site.
+	 */
+	public function test_reader_details() {
+		$email = 'reader@example.com';
+		$order = [
+			'order_id' => 70,
+			'status'   => 'failed',
+			'total'    => 10.5,
+			'refunded' => 0.0,
+			'currency' => 'USD',
+		];
+		$total = [
+			'currency' => 'USD',
+			'paid'     => 25.0,
+			'refunded' => 5.0,
+		];
+
+		Reader_Abilities::$orders = [
+			'orders'          => [ $order ],
+			'donation_totals' => [ 'by_currency' => [ $total ] ],
+		];
+		Access_Abilities::$access = [
+			'groups' => [
+				[
+					'subscription_id' => 55,
+					'status'          => 'active',
+					'role'            => 'member',
+				],
+			],
+		];
+		$GLOBALS['newspack_network_test_group']['subscriptions'][55] = new class() {
+			/**
+			 * The group's products.
+			 */
+			public function get_items() {
+				return [
+					new class() {
+						/**
+						 * Product name.
+						 */
+						public function get_name() {
+							return 'Newsroom plan';
+						}
+					},
+				];
+			}
+		};
+		wp_set_current_user( 0 );
+
+		$details = Reader_Actions::get_details( $this->site_id, $email );
+		$this->assertSame( $email, Reader_Abilities::$asked['email'] );
+		$this->assertEquals( [ $order + [ 'edit_url' => self::NODE_URL . '/wp-admin/post.php?post=70&action=edit' ] ], $details['orders'] );
+		$this->assertEquals( [ $total ], $details['donation_totals'] );
+		$this->assertSame(
+			[
+				[
+					'subscription_id' => 55,
+					'status'          => 'active',
+					'role'            => 'member',
+					'products'        => [ 'Newsroom plan' ],
+					'edit_url'        => self::NODE_URL . '/wp-admin/post.php?post=55&action=edit',
+				],
+			],
+			$details['groups']
+		);
+		$this->assertSame( Reader_Actions::LOOKUP_TIMEOUT, $this->sent['args']['timeout'] );
+
+		// A guest has orders but no account, so no groups.
+		Access_Abilities::$access = new WP_Error( 'newspack_reader_not_found', 'No reader account matches.' );
+		$of_guest                 = Reader_Actions::get_details( $this->site_id, $email );
+		$this->assertSame( [ [], $details['orders'] ], [ $of_guest['groups'], $of_guest['orders'] ] );
+
+		// What the Node can't look up is an error, never an empty list.
+		Reader_Abilities::$orders = new WP_Error( 'newspack_reader_not_found', 'No reader account matches.' );
+		$this->assertWPError( Reader_Actions::get_details( $this->site_id, $email ) );
 	}
 
 	/**

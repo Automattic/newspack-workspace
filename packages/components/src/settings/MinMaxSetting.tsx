@@ -35,6 +35,7 @@ const MinMaxSetting = ( { min, max, onChangeMin, onChangeMax, minPlaceholder, ma
 				/>
 				<TextControl
 					data-testid="min"
+					aria-label={ __( 'Minimum value', 'newspack-plugin' ) }
 					type="number"
 					value={ min }
 					placeholder={ minPlaceholder }
@@ -49,6 +50,7 @@ const MinMaxSetting = ( { min, max, onChangeMin, onChangeMax, minPlaceholder, ma
 				/>
 				<TextControl
 					data-testid="max"
+					aria-label={ __( 'Maximum value', 'newspack-plugin' ) }
 					type="number"
 					value={ max }
 					placeholder={ maxPlaceholder }

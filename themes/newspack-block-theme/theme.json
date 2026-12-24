@@ -611,7 +611,8 @@
 		"custom": {
 			"button": {
 				"mix": "var(--wp--preset--color--base)",
-				"outline": "var(--wp--preset--color--accent)"
+				"outline": "var(--wp--preset--color--accent)",
+				"radius-x-small": "var(--wp--custom--border--radius-medium)"
 			},
 			"elevation": {
 				"ink": "color-mix( in oklab, var(--wp--preset--color--contrast) 60%, #000 )",
@@ -716,6 +717,13 @@
 				"xxxx-large": "1.125",
 				"xxxxx-large": "1.1",
 				"xxxxxx-large": "1.0833333333"
+			},
+			"pagination": {
+				"min-width": "auto",
+				"padding": "0",
+				"radius": "var(--wp--custom--border--radius-large)",
+				"width": "var(--wp--custom--spacing--65)",
+				"wrap": "nowrap"
 			},
 			"spacing": {
 				"00": "0",
