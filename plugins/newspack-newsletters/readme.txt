@@ -1,70 +1,67 @@
 === Newspack Newsletters ===
 Contributors: automattic, rabberson, adamboro, thomasguillot, dkoo, laurelfulford, claudiulodro, iuravic, jboydston
 Requires at least: 6.9
-Tested up to: 7.0
+Tested up to: 7.2
 Requires PHP: 8.1
 Stable tag: trunk
 Tags: newsletters, Newspack, Mailchimp, Active Campaign, Constant Contact
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-Create email newsletters with the block editor and distribute them with your favorite ESP mailing lists.
+Write and send email newsletters from WordPress, with ActiveCampaign, Constant Contact, or Mailchimp.
 
 == Description ==
-Create email newsletters with the block editor and send them via ActiveCampaign, Constant Contact, or Mailchimp, all without leaving WP Admin! Newspack Newsletters lets you build eye-catching newsletters using the WordPress editing tools you’re already familiar with, and lets you save drafts, create reusable layouts, send to your existing mailing list, and also publish them to your website.
 
-= Use and create newsletter layouts =
+Newspack Newsletters lets you write newsletters in the WordPress editor and send them to your existing mailing lists. You can also publish them on your site.
 
-Newspack Newsletters comes with four default layouts to help you start building newsletters quickly. You can use an existing layout, or start fresh with a blank page. You can also create and save your own layouts, or alter the ones that come bundled with the plugin and save the settings, and use them for future campaigns.
+= Start from a layout =
 
-= Use blocks and settings =
+Pick one of six layouts or a blank page. Save your own layouts to use again.
 
-Newspack Newsletters supports most core blocks and configurations, letting you use blocks like Group, Button, Columns, and more, to create dynamic layouts. The plugin will warn you when a block will not display as expected in an email.
+= Add stories from your site =
 
-= Customize your newsletter’s appearance =
+The Posts Inserter block adds your latest posts, or the ones you choose. You can edit their headlines and text for the newsletter without changing the posts.
 
-You can customize your newsletters further by changing the header and body fonts, or picking a background color.
+= Match your brand =
 
-= Newspack Blocks =
+Choose fonts for headings and body text, set the colors, and add custom CSS. The editor tells you when a block won't look right in an email.
 
-Newspack Newsletters comes bundled with the Newspack Post Inserter block. This block lets you insert excerpts from live posts on your site, and, once inserted, will turn those posts into static content using the Header and Paragraph blocks, linking back to your site.
+= Check, then send =
 
-Need to target a post title to your newsletter audience? Not a problem! You can edit these blocks, and add others, to make sure they’ speak to your readers.
+Preview the email, send yourself a test, then send it now or schedule it.
 
-= Add ads! =
+= Sell ads =
 
-Monetize your newsletters by including advertising. The Newspack Newsletters plugin lets you create ads, which are stored as a custom post type. Ads are automatically inserted into your newsletters, and can also be toggled off on a newsletter-by-newsletter basis.
+Create ads, choose where they appear and for how long, and see their impressions and clicks.
 
-= Send with ease =
+= Grow your lists =
 
-Newspack Newsletters connects to your ActiveCampaign, Constant Contact, or Mailchimp accounts to send emails using the mailing lists you’ve collected there, all without leaving the WordPress Admin.
-
-Before sending your campaign, you can send test emails to one or more email addresses at a time from the newsletter editor, to make sure everything is pixel perfect before sharing with the world.
+Add the Newsletter Subscription Form block to any page so readers can sign up.
 
 = About Newspack =
 
-The Newspack Newletters plugin is part of Newspack, a suite of tools to help small to mid-sized news organizations publish and generate revenue with WordPress. Newspack is a collaborative project by WordPress.com and the Google News Initiative. You can learn more about Newspack by [visiting our website](https://newspack.com/).
-
-= Credits =
-
-The [town photograph](https://www.pexels.com/photo/colorful-coastline-of-menton-in-provence-alpes-cote-d-azur-29942561/) in the screenshot is by AXP Photography, licensed [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
-The [bitcoin photograph](https://www.pexels.com/photo/close-up-shot-of-gold-coins-and-paper-money-on-the-keyboard-of-a-laptop-6771178/) in the screenshot is by Alesia Kozik, licensed [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+Newspack Newsletters is made by [Newspack](https://newspack.com/), the publishing platform for independent news organizations from Automattic.
 
 == Installation ==
-1. Upload the Newspack Newsletters plugin to your website, and activate it.
-2. Visit the Newsletters > Settings page, or go to Newsletters > Add New to be prompted to select your service provider (ActiveCampaign, Constant Contact, or Mailchimp).
-3. Start creating newsletters!
+
+1. In WP Admin, go to Plugins > Add Plugin and search for "Newspack Newsletters".
+2. Select Install Now, then Activate.
+3. Go to Newsletters > Settings, choose your service provider, and enter its details.
+4. Go to Newsletters > Add Newsletter to write your first newsletter.
 
 == Frequently Asked Questions ==
 
-= What newsletter providers are supported? =
+= Which newsletter providers are supported? =
 
-ActiveCampaign, Constant Contact, and Mailchimp are currently supported.
+ActiveCampaign, Constant Contact, and Mailchimp. With another provider, choose "Manual / Other", write the newsletter in WordPress, and copy its HTML into your provider.
 
 == Screenshots ==
 
-1. Pick from one of the bundled templates to start your new newsletter, or start with a blank page. You can also create and save your own templates to create a consistent newsletter series.
-2. In the editor, you can add and remove blocks, save settings, and send yourself a test email before sending out your newsletter.
+1. Write your newsletter in the WordPress editor, then set the subject, sender, and mailing list.
+2. Start from one of six layouts, or save your own.
+3. Check the email before you send it, ads included.
+4. See every newsletter in one place, with its status and mailing list.
+5. Sell ads in your newsletters, and see their impressions and clicks.
 
 == Credits ==
 
