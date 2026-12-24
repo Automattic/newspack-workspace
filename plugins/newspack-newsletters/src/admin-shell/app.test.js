@@ -5,7 +5,10 @@ import App from './app';
 import HeaderCount from './components/header-count';
 import { useHeaderActions } from './header-actions-context';
 
-jest.mock( 'newspack-components', () => ( { Page: require( 'newspack-components/src/page' ).default } ) );
+jest.mock( 'newspack-components', () => ( {
+	Page: require( 'newspack-components/src/page' ).default,
+	formatCount: require( 'newspack-components/src/breadcrumbs/format-count' ).formatCount,
+} ) );
 
 const NoopScreen = () => <div data-testid="noop-screen">noop</div>;
 

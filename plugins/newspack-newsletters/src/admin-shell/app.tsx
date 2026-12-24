@@ -4,7 +4,7 @@ import { useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { store as noticesStore } from '@wordpress/notices';
 
-import { Page } from 'newspack-components';
+import { Page, formatCount } from 'newspack-components';
 import { isBundledMode } from './admin-globals';
 import { HeaderCountContext } from './components/header-count';
 import { HeaderActionsProvider, useHeaderActionsValue } from './header-actions-context';
@@ -47,7 +47,7 @@ function StandalonePage( { label, children }: { label: string; children: ReactNo
 							? sprintf(
 									/* translators: %s: number of items in the list. */
 									_n( '%s item', '%s items', count, 'newspack-newsletters' ),
-									count.toLocaleString()
+									formatCount( count )
 							  )
 							: undefined,
 					},
