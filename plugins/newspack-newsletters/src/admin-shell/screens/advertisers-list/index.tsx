@@ -17,7 +17,7 @@ import { DataViews } from 'newspack-components';
 import LoadingState from '../../components/loading-state';
 import HeaderCount from '../../components/header-count';
 import ItemsPerPage from '../../components/items-per-page';
-import { EMPTY_STATE_CLASS, getEmptyStateHeading } from '../../constants';
+import { EMPTY_STATE_CLASS } from '../../constants';
 import { useHeaderActions } from '../../header-actions-context';
 import usePersistedView from '../../hooks/use-persisted-view';
 import isStrictlyEmpty from '../../utils/is-strictly-empty';
@@ -94,7 +94,6 @@ export default function AdvertisersListScreen(): ReactElement {
 	// `trashCount` is omitted, not forgotten: advertisers are terms and have no trash.
 	// Passing the `null` `useAdvertisersData` hands back would block this empty state.
 	const isStrictEmpty = isStrictlyEmpty( { hasLoadedOnce, isLoading, paginationInfo, view } );
-	const HeadingTag = getEmptyStateHeading() === 1 ? 'h1' : 'h2';
 
 	useHeaderActions(
 		useMemo(
@@ -123,7 +122,7 @@ export default function AdvertisersListScreen(): ReactElement {
 				<Stack direction="column" align="center">
 					<EmptyState.Root className={ EMPTY_STATE_CLASS }>
 						<EmptyState.Icon icon={ store } />
-						<EmptyState.Title render={ <HeadingTag /> }>{ __( 'No advertisers yet', 'newspack-newsletters' ) }</EmptyState.Title>
+						<EmptyState.Title>{ __( 'No advertisers yet', 'newspack-newsletters' ) }</EmptyState.Title>
 						<EmptyState.Description>
 							{ __( 'Add the businesses that buy ad space, then keep each advertiser’s ads together.', 'newspack-newsletters' ) }
 						</EmptyState.Description>
