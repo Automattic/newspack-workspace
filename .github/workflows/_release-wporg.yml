@@ -83,7 +83,7 @@ jobs:
     # flight, and two jobs running `svn checkout` / `svn ci` against the same
     # plugin would race.
     concurrency:
-      group: wporg-${{ inputs.plugin-name }}
+      group: wporg-${{ inputs.plugin-name }}${{ inputs.dry-run && '-dry-run' || '' }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4

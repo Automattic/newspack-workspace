@@ -21,7 +21,9 @@ name: Deploy to WordPress.org (manual)
 # releases. It mirrors plugins/<name>/.wordpress-org/ from the chosen ref to the
 # SVN assets directory and publishes no plugin code, so there the ref is usually
 # `main`. The folder has to hold every image the listing should show: one that
-# is missing from it is removed from WordPress.org.
+# is missing from it is removed from WordPress.org. The images must reach the
+# `release` branch before the next stable release, which uploads the ones it
+# finds there.
 #
 # GitHub only shows the "Run workflow" button for workflows present on the
 # default branch, so this file must be synced to `main` before the button
