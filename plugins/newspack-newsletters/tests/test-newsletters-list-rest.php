@@ -8,6 +8,8 @@
 // phpcs:disable WordPressVIPMinimum.Performance.NoPaging -- Unbounded queries are acceptable in tests.
 
 use Newspack\Newsletters\Admin\Newsletters_List_REST;
+use Newspack\Newsletters\Subscription_List;
+use Newspack\Newsletters\Subscription_Lists;
 
 /**
  * Tests the REST surface that the Newsletters list DataView consumes.
@@ -1767,5 +1769,117 @@ class Newsletters_List_REST_Test extends WP_UnitTestCase {
 		);
 
 		return $wpdb->num_queries - $before;
+	}
+
+	/**
+	 * Helper: store a remote Subscription List.
+	 *
+	 * @param string $remote_id Remote ID.
+	 * @param string $name      Remote name.
+	 * @param string $provider  Provider slug.
+	 */
+	private function make_remote_list( $remote_id, $name, $provider = 'mailchimp' ) {
+		$list = new Subscription_List(
+			self::factory()->post->create(
+				[
+					'post_type'  => Subscription_Lists::CPT,
+					'post_title' => $name,
+				]
+			)
+		);
+		$list->set_type( 'remote' );
+		$list->set_provider( $provider );
+		$list->set_remote_id( $remote_id );
+		$list->set_remote_name( $name );
+	}
+
+	/**
+	 * Helper: the Send list names of a newsletter going to a sublist.
+	 *
+	 * @param string $list_id    Send list ID.
+	 * @param string $sublist_id Sublist ID.
+	 * @return array
+	 */
+	private function get_send_list_names( $list_id, $sublist_id ) {
+		$post_id = $this->make_newsletter(
+			[
+				'meta_input' => [
+					'send_list_id'    => $list_id,
+					'send_sublist_id' => $sublist_id,
+				],
+			]
+		);
+		return Newsletters_List_REST::rest_get_send_list( [ 'id' => $post_id ] );
+	}
+
+	/**
+	 * A Mailchimp group and tag are recorded by their bare ID.
+	 */
+	public function test_send_list_names_mailchimp_group_and_tag() {
+		$this->make_remote_list( 'aud1', 'Main audience' );
+		$this->make_remote_list( 'group-7d234a1709-aud1', 'The Docket' );
+		$this->make_remote_list( 'tag-482113-aud1', 'Donor' );
+
+		$this->assertSame(
+			[
+				'list'    => 'Main audience',
+				'sublist' => 'The Docket',
+			],
+			$this->get_send_list_names( 'aud1', '7d234a1709' )
+		);
+		$this->assertSame( 'Donor', $this->get_send_list_names( 'aud1', '482113' )['sublist'] );
+	}
+
+	/**
+	 * A local list's group is stored in its provider settings.
+	 */
+	public function test_send_list_names_the_group_of_a_local_mailchimp_list() {
+		$post_id = self::factory()->post->create(
+			[
+				'post_type'  => Subscription_Lists::CPT,
+				'post_title' => 'Local list',
+			]
+		);
+		update_post_meta(
+			$post_id,
+			Subscription_List::META_KEY,
+			[
+				'mailchimp' => [
+					'list'     => 'aud1',
+					'tag_id'   => 'abc123',
+					'tag_name' => 'Newspack: Local list',
+				],
+			]
+		);
+
+		$this->assertSame( 'Local list', $this->get_send_list_names( 'aud1', 'abc123' )['sublist'] );
+	}
+
+	/**
+	 * The ID and the audience must both match, and only Mailchimp IDs are parsed.
+	 */
+	public function test_send_list_does_not_name_an_unrelated_sublist() {
+		$this->make_remote_list( 'group-7d234a1709-aud2', 'Other audience' );
+		$this->make_remote_list( 'group-x7d234a1709-aud1', 'Longer ID' );
+		$this->make_remote_list( 'group-99-aud1', 'Other provider', 'active_campaign' );
+
+		$this->assertNull( $this->get_send_list_names( 'aud1', '7d234a1709' )['sublist'] );
+		$this->assertNull( $this->get_send_list_names( 'aud1', '99' )['sublist'] );
+	}
+
+	/**
+	 * An ActiveCampaign segment's ID can equal the ID of an unrelated list.
+	 */
+	public function test_send_list_does_not_name_a_sublist_after_a_list_with_the_same_id() {
+		$this->make_remote_list( '2', 'Daily', 'active_campaign' );
+		$this->make_remote_list( '5', 'Weekly', 'active_campaign' );
+
+		$this->assertSame(
+			[
+				'list'    => 'Daily',
+				'sublist' => null,
+			],
+			$this->get_send_list_names( '2', '5' )
+		);
 	}
 }

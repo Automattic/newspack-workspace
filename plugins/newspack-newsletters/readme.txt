@@ -68,9 +68,10 @@ ActiveCampaign, Constant Contact, and Mailchimp are currently supported.
 
 == Credits ==
 
-The `assets/sample-posts/` directory ships four placeholder photos used in layout previews, all by [Abhishek Navlakha](https://www.pexels.com/@abhinav/) and used under the [Pexels License](https://www.pexels.com/license/):
+The `assets/sample-posts/` directory ships placeholder photos used in layouts and their previews, under the [Pexels License](https://www.pexels.com/license/). The four post photos are by [Abhishek Navlakha](https://www.pexels.com/@abhinav/) and the portrait is by [Doğukan Benli](https://www.pexels.com/@dogukan/):
 
 * [Bustling downtown San Francisco street scene](https://www.pexels.com/photo/bustling-downtown-san-francisco-street-scene-32490265/)
 * [Autonomous vehicle in San Francisco street scene](https://www.pexels.com/photo/autonomous-vehicle-in-san-francisco-street-scene-32461216/)
 * [Colorful gelato display in Las Vegas shop](https://www.pexels.com/photo/colorful-gelato-display-in-las-vegas-shop-33431371/)
 * [Vibrant organic salad at an outdoor lunch setting](https://www.pexels.com/photo/vibrant-organic-salad-at-an-outdoor-lunch-setting-32904717/)
+* [Man takes photo with camera](https://www.pexels.com/photo/man-takes-photo-with-camera-1996760/)
