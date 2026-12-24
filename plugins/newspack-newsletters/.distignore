@@ -39,6 +39,7 @@ yarn.lock
 node_modules
 .git
 .github
+.wordpress-org
 .circleci
 /src/**/*.js
 /src/**/*.scss

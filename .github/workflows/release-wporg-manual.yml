@@ -17,6 +17,12 @@ name: Deploy to WordPress.org (manual)
 # only guard: re-running for a version that is already live is a harmless
 # no-op, but a version that never reached SVN will publish.
 #
+# `images-only` uploads the listing images (banner, icon, screenshots) between
+# releases. It mirrors plugins/<name>/.wordpress-org/ from the chosen ref to the
+# SVN assets directory and publishes no plugin code, so there the ref is usually
+# `main`. The folder has to hold every image the listing should show: one that
+# is missing from it is removed from WordPress.org.
+#
 # GitHub only shows the "Run workflow" button for workflows present on the
 # default branch, so this file must be synced to `main` before the button
 # appears. The branch picker still selects which copy of the workflow runs;
@@ -34,10 +40,20 @@ on:
           - super-cool-ad-inserter
           - republication-tracker-tool
       ref:
-        description: 'Branch or commit SHA to publish. Leave as `release` unless you know otherwise.'
+        description: 'Branch or commit SHA to publish. Leave as `release` unless you know otherwise. For images-only, use `main` for images merged since the last release.'
         required: true
         default: 'release'
         type: string
+      images-only:
+        description: 'Upload only the listing images from .wordpress-org/. No plugin code is published.'
+        required: false
+        default: false
+        type: boolean
+      dry-run:
+        description: 'Show the pending changes without committing to WordPress.org.'
+        required: false
+        default: false
+        type: boolean
       wporg-slug:
         description: 'WordPress.org slug, only if it differs from the plugin name.'
         required: false
@@ -61,6 +77,8 @@ jobs:
       wporg-slug: ${{ inputs.wporg-slug }}
       ref: ${{ inputs.ref }}
       require-release: false
+      images-only: ${{ inputs.images-only }}
+      dry-run: ${{ inputs.dry-run }}
     secrets:
       WP_ORG_USERNAME: ${{ secrets.WP_ORG_USERNAME }}
       WP_ORG_PASSWORD: ${{ secrets.WP_ORG_PASSWORD }}
