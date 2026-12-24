@@ -57,18 +57,44 @@ if ( ! class_exists( 'WCS_Payment_Tokens' ) ) {
 
 if ( ! function_exists( 'wc_create_refund' ) ) {
 	/**
-	 * Recording refund factory. Stage $wc_mock_refund_result with a WP_Error to
+	 * Recording refund factory, in the order the real one works: it saves the
+	 * refund, says it is creating one, asks the gateway, then marks the refund as
+	 * paid out, or deletes it when the gateway refuses. Stage $wc_mock_refund_result with a WP_Error to
 	 * simulate a gateway decline; otherwise the refund "succeeds".
+	 * `wc_mock_gateway_refund` fires when the gateway is asked.
 	 *
 	 * @param array $args Refund args as passed by production code.
 	 */
 	function wc_create_refund( $args = [] ) {
-		global $wc_mock_refunds, $wc_mock_refund_result;
+		global $wc_mock_refunds, $wc_mock_refund_result, $orders_database;
+		$refund = new WC_Order_Refund(
+			[
+				'parent_id'    => $args['order_id'],
+				'amount'       => $args['amount'],
+				'date_created' => gmdate( 'Y-m-d H:i:s' ),
+			]
+		);
+		// The mock's constructor saves; the real one does not.
+		array_pop( $orders_database );
+		do_action( 'woocommerce_before_order_refund_object_save', $refund );
+		$orders_database[] = $refund;
+		try {
+			do_action( 'woocommerce_create_refund', $refund, $args );
+		} catch ( Exception $e ) {
+			array_pop( $orders_database );
+			return new WP_Error( 'error', $e->getMessage() );
+		}
 		$wc_mock_refunds[] = $args;
+		if ( ! empty( $args['refund_payment'] ) ) {
+			do_action( 'wc_mock_gateway_refund' );
+		}
 		if ( is_wp_error( $wc_mock_refund_result ) ) {
+			array_pop( $orders_database );
 			return $wc_mock_refund_result;
 		}
-		return (object) $args;
+		$refund->data['refunded_payment'] = ! empty( $args['refund_payment'] );
+		do_action( 'woocommerce_order_refunded', $args['order_id'], $refund->get_id() );
+		return $refund;
 	}
 }
 

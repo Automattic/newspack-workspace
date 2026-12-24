@@ -264,6 +264,7 @@ final class Newspack {
 			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-actor.php';
 			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-audit-log.php';
 			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-approvals.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-money-call.php';
 			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-ability.php';
 			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-registry.php';
 			include_once NEWSPACK_ABSPATH . 'includes/abilities/definitions/class-order-abilities.php';

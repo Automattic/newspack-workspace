@@ -12,10 +12,14 @@ defined( 'ABSPATH' ) || exit;
 /**
  * One row per call: who or what acted, when, against which reader, and what
  * changed. Rows are append-only apart from a `started` row moving to its final
- * outcome.
+ * outcome, and a crashed call's row moving to what the call turned out to have
+ * done.
  *
  * The table is also the idempotency ledger for money abilities: a unique index
  * on (ability, idempotency_key) means a key can be claimed by one call only.
+ *
+ * While a money call runs, `changes` holds how far it got: an empty list, or
+ * what Money_Call noted. Null there means the call left no trail.
  *
  * Undo is not built. A reversal would be a new call whose row points at the
  * row it reverses through `reverses_log_id`, using the `changes` kept here.
@@ -128,18 +132,54 @@ final class Audit_Log {
 	 * @param array $fields Columns to set: outcome, error_code, output, changes.
 	 */
 	public static function finish( int $id, array $fields ): bool {
+		return self::update(
+			$fields,
+			[
+				'id'      => $id,
+				'outcome' => self::OUTCOME_STARTED,
+			]
+		);
+	}
+
+	/**
+	 * Correct the row of a call that crashed to what the call turned out to
+	 * have done. A row that has moved on since it was read is left alone.
+	 *
+	 * @param array $row    The row, as read.
+	 * @param array $fields Columns to set.
+	 */
+	public static function settle( array $row, array $fields ): bool {
+		return self::update( $fields, array_intersect_key( $row, array_flip( [ 'id', 'outcome', 'changes' ] ) ) );
+	}
+
+	/**
+	 * Update one row.
+	 *
+	 * @param array $fields Columns to set.
+	 * @param array $where  Columns the row must match.
+	 */
+	private static function update( array $fields, array $where ): bool {
 		global $wpdb;
 		$updated = Schema::quietly(
 			fn() => $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 				self::get_table_name(),
 				self::encode( $fields ),
-				[
-					'id'      => $id,
-					'outcome' => self::OUTCOME_STARTED,
-				]
+				$where
 			)
 		);
 		return 1 === $updated;
+	}
+
+	/**
+	 * Note on a `started` row what the call is about to do.
+	 *
+	 * @param int   $id       Row ID.
+	 * @param array $progress What to note, in place of any earlier note.
+	 * @return bool False when it wasn't written, including when the row already
+	 *              has its final outcome.
+	 */
+	public static function note_progress( int $id, array $progress ): bool {
+		return self::finish( $id, [ 'changes' => $progress ] );
 	}
 
 	/**

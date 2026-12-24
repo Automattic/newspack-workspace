@@ -343,6 +343,27 @@ class TestReaderActions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An error for a key already on record keeps its code and gains the list of changed
+	 * records, by which callers tell the action's own answer from a failed request.
+	 */
+	public function test_an_error_for_a_known_key_carries_the_changed_records() {
+		$code = 'newspack_abilities_call_crashed';
+		Audit_Log::$results['key-1'] = new WP_Error( $code, 'The site stopped.', [ 'status' => 409 ] );
+
+		$answer = Reader_Actions::run( $this->site_id, 'newspack/refund-order', [ 'order_id' => 7 ], [ 'idempotency_key' => 'key-1' ] );
+
+		$this->assertSame( $code, $answer->get_error_code() );
+		$this->assertSame(
+			[
+				'orders'        => [],
+				'subscriptions' => [],
+			],
+			$answer->get_error_data()['changed']
+		);
+		$this->assertSame( [], $this->calls );
+	}
+
+	/**
 	 * A reader's groups, orders and donation totals come from the Node itself, with links to
 	 * its records. No one has to be signed in on either site.
 	 */
