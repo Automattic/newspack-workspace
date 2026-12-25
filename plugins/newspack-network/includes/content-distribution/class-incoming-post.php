@@ -682,6 +682,12 @@ class Incoming_Post {
 
 		$is_new_post = ! $this->ID;
 
+		if ( ! $is_new_post && ! empty( $post_data['date_gmt'] ) && '0000-00-00 00:00:00' !== $post_data['date_gmt'] ) {
+			// wp_update_post() retains the old local date and clears an undated draft's date unless explicitly edited.
+			$postarr['post_date'] = get_date_from_gmt( $post_data['date_gmt'] );
+			$postarr['edit_date'] = true;
+		}
+
 		// Insert the post if it's linked or a new post.
 		if ( $is_new_post || $this->is_linked() ) {
 

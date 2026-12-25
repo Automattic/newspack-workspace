@@ -798,4 +798,19 @@ class TestOutgoingPost extends \WP_UnitTestCase {
 
 		$this->assertSame( 1, $builds );
 	}
+
+	/**
+	 * A change to publication time alone must reach the node.
+	 */
+	public function test_payload_hash_tracks_publication_time() {
+		$payload                          = $this->outgoing_post->get_payload();
+		$payload['post_data']['date_gmt'] = '2026-01-10 09:00:00';
+		$hash                             = $this->outgoing_post->get_payload_hash( $payload );
+
+		$payload['post_data']['modified_gmt'] = '2026-01-10 11:00:00';
+		$this->assertSame( $hash, $this->outgoing_post->get_payload_hash( $payload ) );
+
+		$payload['post_data']['date_gmt'] = '2026-01-10 10:00:00';
+		$this->assertNotSame( $hash, $this->outgoing_post->get_payload_hash( $payload ) );
+	}
 }
