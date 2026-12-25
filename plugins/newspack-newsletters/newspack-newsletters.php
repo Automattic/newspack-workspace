@@ -2,7 +2,7 @@
 /**
  * Plugin Name:     Newspack Newsletters
  * Plugin URI:      https://newspack.com
- * Description:     Newsletter authoring using the Gutenberg editor.
+ * Description:     Write and send email newsletters from WordPress, with ActiveCampaign, Constant Contact, or Mailchimp.
  * Author:          Automattic
  * Author URI:      https://newspack.com/
  * License: GPL2

@@ -597,6 +597,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install Subversion
+        # For test-release-wporg.sh, which deploys to a scratch SVN repository.
+        # ubuntu-latest does not ship it.
+        run: sudo apt-get update && sudo apt-get install -y subversion
       - name: bin/tests
         run: |
           shopt -s nullglob

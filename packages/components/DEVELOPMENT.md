@@ -16,7 +16,6 @@ Comprehensive developer guidelines for working with the Newspack Components pack
 - [Component Patterns](#component-patterns) *(for contributors)*
 - [Component Development Guidelines](#component-development-guidelines)
 - [Related Packages](#related-packages)
-- [Testing](#testing)
 
 ## Purpose
 
@@ -91,7 +90,7 @@ Their class names are hashed CSS modules, so never target them from our styleshe
 
 ### Layout Components
 
-- **`Page`** – Admin page shell: header with breadcrumbs, badges, actions and an optional tab bar. `Wizard` and `withWizardScreen` render it for you unless `hideHeader` is set, but neither passes `badges`, so a header with badges uses `Page` directly. The last breadcrumb is the page's only `h1`.
+- **`Page`** – Admin page shell: header with breadcrumbs, badges, actions and an optional tab bar. `Wizard` and `withWizardScreen` render it for you unless `hideHeader` is set, but neither passes `badges`, so a header with badges uses `Page` directly. The last breadcrumb is the page's only `h1`. A plugin running without the main Newspack plugin passes `showIcon={ false }` and adds the `newspack-page-unbranded` class to `<body>`, which keeps the WordPress colors instead of Newspack blue.
 - **`Breadcrumbs`** – The trail `Page` renders; the last item is the current page and is not a link.
 - **`Card`** – Legacy container for a logical block of content (class component). Prefer `Card` from `@wordpress/ui` in new code. Default vertical margin is 32px so cards stack with consistent rhythm. Use `noBorder` when cards sit inside another card (e.g. ActionCard children).
 - **`Divider`** – Use between logical sections (e.g. between ActionCards) to separate content without another card. Margins are 32px (48px at larger breakpoints) so spacing stays consistent with the rest of the layout.
@@ -772,7 +771,7 @@ When adding new interactive components, preserve focus visibility and use the sa
 - **[@wordpress/components](https://www.npmjs.com/package/@wordpress/components)** – WordPress component library (fallback when Newspack components don’t exist)
 - **[@wordpress/base-styles](https://www.npmjs.com/package/@wordpress/base-styles)** – WordPress Design System styles and colors
 
-**Design resources:** For layout, components, and spacing, refer to the [WordPress Figma Library](https://www.figma.com/community/file/1149596986784498103/wordpress-design-library) and the [Block Editor Handbook](https://developer.wordpress.org/block-editor/reference-guides/components/). The **Components Demo** (`/wp-admin/admin.php?page=newspack-components-demo`) is the live reference for how Newspack components look and behave; use it to confirm spacing and hierarchy when building new screens. It no longer catalogues `Notice`; the Action Card examples are the place to see one rendered.
+**Design resources:** For layout, components, and spacing, refer to the [WordPress Figma Library](https://www.figma.com/community/file/1149596986784498103/wordpress-design-library) and the [Block Editor Handbook](https://developer.wordpress.org/block-editor/reference-guides/components/). The [Newspack Design System site](https://npds.space.fast/) is the live reference for how Newspack components look and behave; use it to confirm spacing and hierarchy when building new screens.
 
 ## Component Patterns
 
@@ -926,12 +925,4 @@ When creating new components:
 10. **Use WordPress design system** – Leverage WordPress colors and the same spacing values as existing components.
 11. **Export from index.js** – Add component to `packages/components/src/index.js`.
 12. **Document usage** – Add JSDoc comments and update this guide.
-13. **Components Demo** - If the component is complex or would benefit from demo examples, add it to the [Components Demo page](#testing).
-
-## Testing
-
-Components can be tested using the Components Demo page:
-
-- **URL:** `/wp-admin/admin.php?page=newspack-components-demo`
-- **Location:** `src/wizards/componentsDemo/index.js`
-- **Purpose:** Visual testing and documentation of component usage
+13. **Design system site** – If the site's rules call for one, add or update the component's page on the [Newspack Design System site](https://npds.space.fast/). See `packages/ui-shadcn/AGENTS.md`.

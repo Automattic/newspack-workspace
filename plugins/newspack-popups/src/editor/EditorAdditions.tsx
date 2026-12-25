@@ -31,11 +31,11 @@ const EditorAdditions = () => {
 		updateEditorColors( background_color, placement );
 	}, [ background_color, placement ] );
 
-	// Apply the initial color once the editor canvas is ready. In WP 7.0+ the
-	// canvas is an iframe that may not be loaded when the component first mounts,
+	// Apply the current color whenever the editor canvas appears. In WP 7.0+ the
+	// canvas is an iframe whose body may not exist when the component first mounts,
 	// so the color-picker effect above fires before the elements exist.
-	// Deps are intentionally empty so the readiness listener isn't re-registered
-	// on every colour change — the ref above captures the latest value.
+	// Deps are intentionally empty so the watcher isn't restarted on every color
+	// change. The ref above captures the latest value.
 	useEffect( () => {
 		return whenEditorReady( () => updateEditorColors( colorsRef.current.background_color, colorsRef.current.placement ) );
 	}, [] ); // eslint-disable-line react-hooks/exhaustive-deps

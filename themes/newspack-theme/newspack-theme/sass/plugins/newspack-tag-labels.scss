@@ -108,11 +108,11 @@ amp-script .newspack-tag-labels {
 		display: inline-flex;
 	}
 
-	// Workaround margin/padding override for featured images.
+	// Workaround margin/padding override for featured images. On the label class,
+	// because a label without an archive link renders as a `span`.
 	.featured-image-behind {
 		.newspack-tag-labels {
-			a,
-			a:hover {
+			.newspack-tag-label {
 				padding: 0.3em 0.5em;
 				margin-right: 0.5em;
 			}

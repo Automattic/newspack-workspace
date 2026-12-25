@@ -1,9 +1,9 @@
 /**
- * Chassis page header.
+ * Chassis page header for bundled mode.
  *
  * Renders actions registered via `useHeaderActions`. Portals into the
  * newspack-plugin admin-header strip when present, falls back to an
- * inline row in standalone mode.
+ * inline row until then. Standalone mode renders its own `<Page>`.
  */
 
 import { Button } from '@wordpress/components';
@@ -15,7 +15,7 @@ import type { ReactElement } from 'react';
 import type { HeaderAction } from './types';
 
 // Portal target: the stable actions container the newspack-plugin admin-header
-// `<Page>` renders inside its header. Falls back to an inline row in standalone mode.
+// `<Page>` renders inside its header.
 const NEWSPACK_HEADER_SELECTOR = '#newspack-wizards-admin-header-actions';
 
 const variantFor = ( type: HeaderAction[ 'type' ] ): 'primary' | 'secondary' => ( 'primary' === type ? 'primary' : 'secondary' );
@@ -56,7 +56,7 @@ function useNewspackHeader(): Element | null {
 	return target;
 }
 
-function ActionButtons( { actions }: { actions: HeaderAction[] } ): ReactElement {
+export function ActionButtons( { actions }: { actions: HeaderAction[] } ): ReactElement {
 	return (
 		<>
 			{ actions.map( ( action, index ) => (
@@ -91,7 +91,6 @@ export default function PageHeader(): ReactElement | null {
 		);
 	}
 
-	// Standalone mode: render inline above the screen content.
 	return (
 		<div className="newspack-newsletters-admin__header-actions">
 			<ActionButtons actions={ actions } />

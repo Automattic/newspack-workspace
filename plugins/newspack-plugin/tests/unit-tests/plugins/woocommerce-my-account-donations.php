@@ -810,11 +810,12 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 
 	/**
 	 * Section headings sit one level below the page title: h2 on the Donations page,
-	 * h3 on a host page, whose own title is an h2.
+	 * h3 on a host page, whose own title is an h2. Card titles sit one level below those.
 	 */
 	public function test_section_heading_levels() {
 		$user_id = $this->sign_in_reader();
 		$this->make_order( $user_id, self::DONATION_ONCE );
+		$this->make_subscription( $user_id, self::DONATION_MONTHLY );
 
 		ob_start();
 		My_Account_Donations::render_endpoint( '' );
@@ -824,7 +825,9 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		$host_page = ob_get_clean();
 
 		$this->assertStringContainsString( '<h2>Previous donations</h2>', $own_page );
-		$this->assertStringNotContainsString( '<h3', $own_page );
+		$this->assertStringNotContainsString( '<h3 class="newspack-ui__font--m">', $own_page );
+		$this->assertMatchesRegularExpression( '#<h3 [^>]*newspack-my-account__subscription-card__title#', $own_page );
+		$this->assertMatchesRegularExpression( '#<h4 [^>]*newspack-my-account__subscription-card__title#', $host_page );
 		$this->assertStringContainsString( '<h3 class="newspack-ui__font--m">Previous donations</h3>', $host_page );
 		$this->assertStringNotContainsString( '<h2', $host_page );
 		$this->assertStringContainsString( 'newspack-my-account__donations--hosted', $host_page );
