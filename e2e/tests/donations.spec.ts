@@ -56,11 +56,14 @@ test("Donations",  {
     .getByRole("button", { name: "Donate now" })
     .click();
 
+  // The thank-you screen hides the modal's title bar, along with its Close
+  // button, so its heading is the one inside the checkout frame.
   await expect(
-    page.getByRole("heading", { name: "Transaction successful" })
+    getPageInIframe(page).getByRole("heading", {
+      name: "Transaction successful",
+    })
   ).toBeVisible();
 
-  await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
   await getPageInIframe(page).getByRole("button", { text: "Continue" }).click();
   await expect(page.getByRole("button", { name: "Close" })).not.toBeVisible();
 

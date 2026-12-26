@@ -54,7 +54,7 @@ test("Register on the site", {
     .fill(emailAddress);
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByLabel("Sign in").locator("form")).toContainText(
-    "Enter the code sent to your email"
+    "Enter the code we sent to"
   );
 
   /**
