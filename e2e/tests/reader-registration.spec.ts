@@ -53,9 +53,11 @@ test("Register on the site", {
     .getByPlaceholder("Your email address", { exact: true })
     .fill(emailAddress);
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByLabel("Sign in").locator("form")).toContainText(
-    "Enter the code we sent to"
-  );
+  // The code step's text is in the form from the start, hidden until Continue
+  // reaches that step, so only a visibility check shows the step appeared.
+  await expect(
+    page.getByLabel("Sign in").getByText("Enter the code we sent to")
+  ).toBeVisible();
 
   /**
    * Go to the email client to get the log in link.
