@@ -64,10 +64,10 @@ final class GAM_Scripts {
 		$fixed_height = Settings::get_settings( 'fixed_height' );
 
 		$prepared_unit_data = [];
-		foreach ( GAM_Model::$slots as $unique_id => $ad_unit ) {
+		foreach ( GAM_Model::$slots as $slot_id => $ad_unit ) {
 			$ad_targeting = GAM_Model::get_ad_targeting( $ad_unit );
 
-			$container_id = esc_attr( 'div-gpt-ad-' . $unique_id . '-0' );
+			$container_id = esc_attr( 'div-gpt-ad-' . $slot_id . '-0' );
 			$sizes        = $ad_unit['sizes'];
 
 			/**
@@ -102,7 +102,7 @@ final class GAM_Scripts {
 
 			$prepared_unit_data[ $container_id ] = [
 				'placement'        => $ad_unit['placement'],
-				'unique_id'        => $unique_id,
+				'unique_id'        => $ad_unit['unique_id'] ?? $slot_id,
 				'name'             => esc_attr( $ad_unit['name'] ),
 				'code'             => esc_attr( $ad_unit['code'] ),
 				'path'             => $ad_unit['path'] ?? '',
@@ -150,9 +150,9 @@ final class GAM_Scripts {
 		 * Filters the ads data parsed for gtag.
 		 *
 		 * @param array $data {
-		 *   Ads data parsed for gtag inline script.
+		 *   Ads data parsed for gtag inline script, by the ID of each ad's container.
 		 *
-		 *   @type string $unique_id Unique ID for the ad unit.
+		 *   @type string $unique_id The ID of the ad displayed, such as its placement's. Shared by an ad's repeats on the page.
 		 *   @type string $name      Ad name.
 		 *   @type string $code      Ad code.
 		 *   @type array  $sizes     Ad sizes.
