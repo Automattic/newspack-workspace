@@ -65,7 +65,7 @@ test("Donations",  {
   ).toBeVisible();
 
   await getPageInIframe(page).getByRole("button", { text: "Continue" }).click();
-  await expect(page.getByRole("button", { name: "Close" })).not.toBeVisible();
+  await expect(page.locator("#newspack_modal_checkout")).toBeHidden();
 
   /**
    * Go to "My Account" page – it's now available as the reader account has been created.
