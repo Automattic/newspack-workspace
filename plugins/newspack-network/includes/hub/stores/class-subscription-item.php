@@ -80,6 +80,24 @@ class Subscription_Item extends Woo_Item {
 	}
 
 	/**
+	 * Returns the Item's billing period, such as `month`. Empty when an older Node sent it.
+	 *
+	 * @return ?string
+	 */
+	public function get_billing_period() {
+		return get_post_meta( $this->get_id(), 'billing_period', true );
+	}
+
+	/**
+	 * Returns how many billing periods pass between payments
+	 *
+	 * @return ?string
+	 */
+	public function get_billing_interval() {
+		return get_post_meta( $this->get_id(), 'billing_interval', true );
+	}
+
+	/**
 	 * Returns the Item's products
 	 *
 	 * @return ?array Array of line items with name and product_id keys.

@@ -176,3 +176,15 @@ export function headerLogoSize( { width, height }: LogoSize, percent: number ): 
  * the secondary color, which is also what saving stores.
  */
 export const footerColor = ( themeMods: ThemeMods ) => themeMods.footer_color_hex || themeMods.secondary_color_hex;
+
+/**
+ * The theme mods whose value changed.
+ *
+ * @param saved   The saved theme mods.
+ * @param current The edited theme mods.
+ * @return The changed ones, with their new value.
+ */
+export const changedThemeMods = ( saved: ThemeMods, current: ThemeMods ) =>
+	Object.fromEntries(
+		Object.entries( current ).filter( ( [ key, value ] ) => JSON.stringify( value ) !== JSON.stringify( saved[ key as keyof ThemeMods ] ) )
+	) as Partial< ThemeMods >;

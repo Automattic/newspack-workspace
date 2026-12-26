@@ -54,6 +54,8 @@ interface NewspackReaderActivationLabels {
 		success_description: string;
 		[ key: string ]: unknown;
 	};
+	/** Title and confirmation of the modal when it verifies a signed-in reader's email. */
+	verify_modal?: { title: string; success_title: string };
 	invalid_email: string;
 	invalid_password: string;
 	blocked_popup: string;
@@ -116,6 +118,8 @@ interface Window {
 	newspack_reader_activation_labels: NewspackReaderActivationLabels;
 	/** GA4 gtag, when Site Kit / analytics is active. */
 	gtag?: ( ...args: unknown[] ) => void;
+	/** Per-prompt GA4 data printed by newspack-popups, keyed by prompt ID; absent when no prompt rendered. */
+	newspackPopupsData?: Record< string, Record< string, string | number > >;
 	grecaptcha?: NewspackGoogleRecaptchaApi;
 	newspack_grecaptcha?: NewspackGrecaptchaClient;
 	gform?: NewspackGravityFormsApi;

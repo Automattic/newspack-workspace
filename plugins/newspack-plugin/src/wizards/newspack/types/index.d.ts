@@ -17,7 +17,7 @@ type WizardTab = {
 			editLink?: string;
 			dependencies?: Record< string, string >;
 			enabled?: Record< string, boolean >;
-		} & Record< string, any >;
+		} & Record< string, unknown >;
 	};
 };
 
@@ -63,7 +63,11 @@ declare global {
 					redirect_uri: string;
 				};
 			};
-			connections: WizardTab;
+			connections: WizardTab & {
+				sections: {
+					customEvents: Ga4Credentials;
+				};
+			};
 			syndication: WizardTab;
 			'theme-and-brand'?: WizardTab;
 			seo: WizardTab;

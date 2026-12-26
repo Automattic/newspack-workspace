@@ -241,6 +241,17 @@ class Content_Gate {
 	private static bool $overlay_gate_output = false;
 
 	/**
+	 * What {@see self::restrict_post()} decided for the post being read, keyed
+	 * by post ID: true when it restricted the post as the article, false when it
+	 * decided not to (an entitled reader, or a view metering let through). A
+	 * post it hasn't decided on has no entry. Read through
+	 * {@see self::get_article_restriction()}.
+	 *
+	 * @var array<int, bool>
+	 */
+	private static array $article_restriction = [];
+
+	/**
 	 * Initialize hooks and filters.
 	 */
 	public static function init() {
@@ -314,79 +325,45 @@ class Content_Gate {
 	}
 
 	/**
-	 * Whether the first-party Newspack feature is enabled.
+	 * Whether Access Control is available. Always true: it runs on every site,
+	 * and while WooCommerce Memberships is active, Memberships restricts content
+	 * on the front end.
 	 *
-	 * Memoized per request — the underlying constant is immutable for the
-	 * lifetime of a request, and call sites (admin menu, REST registration,
-	 * wizard data, gated callbacks across Group_Subscription_*) consult this
-	 * many times per page. The cache keeps that footprint flat if the check
-	 * grows beyond a constant lookup in the future (license, remote call,
-	 * etc.).
-	 *
-	 * Tests under PHPUnit boot the plugin once and `define()` the constant
-	 * later in per-suite `setUp()` calls. To keep those defines effective,
-	 * skip the cache when `IS_TEST_ENV` is on.
+	 * Kept for callers outside this plugin (newspack-manager's Pugpig module).
+	 * The checks against it inside this plugin change nothing; NPPD-2804
+	 * removes them.
 	 *
 	 * @return bool
 	 */
 	public static function is_newspack_feature_enabled() {
-		/**
-		 * Enables the content gating feature which allows restricting
-		 * content access based on membership, donations, or other criteria.
-		 *
-		 * @constant NEWSPACK_CONTENT_GATES
-		 * @type     bool
-		 * @default  Content gates disabled
-		 * @status   draft
-		 *
-		 * @example define( 'NEWSPACK_CONTENT_GATES', true );
-		 */
-		if ( defined( 'IS_TEST_ENV' ) && IS_TEST_ENV ) {
-			return defined( 'NEWSPACK_CONTENT_GATES' ) && NEWSPACK_CONTENT_GATES;
-		}
-		static $enabled = null;
-		if ( null === $enabled ) {
-			$enabled = defined( 'NEWSPACK_CONTENT_GATES' ) && NEWSPACK_CONTENT_GATES;
-		}
-		return $enabled;
+		return true;
 	}
 
 	/**
 	 * Whether gating actually enforces anything for readers right now.
 	 *
 	 * The predicate reader-facing enforcement asks, so that "gating is off" means
-	 * the same thing across the surfaces that share both conditions. Surfaces that
-	 * answer the question for themselves drift, which is what this exists to stop.
+	 * the same thing on every surface. Surfaces that answer the question for
+	 * themselves drift, which is what this exists to stop.
 	 *
-	 * ONE DELIBERATE EXCEPTION: {@see Block_Visibility::filter_render_block()} uses
-	 * `Reader_Activation::is_enabled()` alone, not this. Block visibility predates
-	 * the feature constant and is independent of it — the class registers
-	 * unconditionally, its editor panel loads without the constant, and in `custom`
-	 * mode a block needs no gate at all. ANDing the constant in there would unhide
-	 * blocks on sites that never enabled content gates. Don't "fix" it to call this
-	 * method; the asymmetry is the point.
-	 *
-	 * Two conditions, either of which stands gating down:
-	 *
-	 * - The feature constant. Access Control is only on where someone put it.
-	 * - Audience Management (NPPD-1846). Everything a gate hands the reader off
-	 *   to — registration, magic-link sign-in, account emails, session
-	 *   hydration, My Account — is gated on it, so a gate enforced without it
-	 *   locks readers out with no way in. Gates stay configured and go inert
-	 *   instead, which is what lets Audience Management be switched off without
-	 *   stranding a live restriction nobody can reach the screens to lift.
+	 * Gating stands down when Audience Management (NPPD-1846) is off. Everything
+	 * a gate hands the reader off to — registration, magic-link sign-in, account
+	 * emails, session hydration, My Account — is gated on it, so a gate enforced
+	 * without it locks readers out with no way in. Gates stay configured and go
+	 * inert instead, which is what lets Audience Management be switched off
+	 * without stranding a live restriction nobody can reach the screens to lift.
 	 *
 	 * Deliberately NOT the predicate for admin surfaces. The Access Control
-	 * screens stay registered on {@see self::is_newspack_feature_enabled()}
-	 * alone, so the dependency is explained rather than hidden: a publisher
-	 * whose gates are inert can still open the screen and read why. When the
-	 * feature constant retires, the two converge on the reader side and the
-	 * admin side keeps its own predicate.
+	 * screens stay registered while gates are inert, so the dependency is
+	 * explained rather than hidden: a publisher whose gates are inert can still
+	 * open the screen and read why.
 	 *
 	 * @return bool
 	 */
 	public static function is_gating_active(): bool {
-		return self::is_newspack_feature_enabled() && Reader_Activation::is_enabled();
+		// Cast: the value comes from a filter, and a callback that returns nothing
+		// would otherwise make this throw on every page render.
+		return (bool) Reader_Activation::is_enabled();
 	}
 
 	/**
@@ -638,17 +615,30 @@ class Content_Gate {
 	 * belongs to the caller (see get_restriction_for_post()'s docblock), not
 	 * to the render step itself.
 	 *
-	 * @param \WP_Post $post Post to build the restriction for.
+	 * @param \WP_Post $post         Post to build the restriction for.
+	 * @param bool     $force_inline Render an overlay layout inline, for a
+	 *                               render that has no other slot for it.
 	 * @return array{teaser: string, gate: string}
 	 */
-	private static function build_restriction( $post ) {
+	private static function build_restriction( $post, $force_inline = false ) {
+		/**
+		 * Filters whether a restricted post's inline gate uses its layout's fade.
+		 *
+		 * The fade covers the teaser above the gate. A page that prints the gate
+		 * without the teaser can turn it off, or it covers whatever sits above
+		 * the gate instead.
+		 *
+		 * @param bool     $with_fade Whether to apply the fade. Default true.
+		 * @param \WP_Post $post      The restricted post.
+		 */
+		$with_fade = (bool) apply_filters( 'newspack_content_gate_inline_fade', true, $post );
 		// Pass the ID explicitly for the same reason self::get_restricted_post_excerpt()
 		// does below: get_gate_layout_id()'s is_singular() fallback resolves to nothing
 		// outside a singular main-query view, and outside that view get_post( false )
 		// falls back to the global $post rather than "no post" — which, from a REST
 		// callback, is the very restricted post being served, defeating the gate.
-		$gate   = self::get_inline_gate_html( $post->ID );
-		$teaser = self::get_restricted_post_excerpt( $post );
+		$gate      = self::get_inline_gate_html( $post->ID, $with_fade, $force_inline );
+		$teaser    = self::get_restricted_post_excerpt( $post );
 
 		return [
 			'teaser' => $teaser,
@@ -992,6 +982,7 @@ class Content_Gate {
 			// standing would hand a subscriber a stub of the post they paid for.
 			// The restricted branch below overwrites the entry for the same reason.
 			unset( self::$restricted_content[ $post->ID ] );
+			self::$article_restriction[ $post->ID ] = false;
 			return;
 		}
 
@@ -1031,6 +1022,104 @@ class Content_Gate {
 			'gate'   => $gate_html,
 			'source' => self::STAGED_BY_ARTICLE,
 		];
+		// Recorded with the staged entry rather than at the decision, so
+		// did_restrict_post() never answers true before the teaser and gate it
+		// promises exist. Until then the post reads as undecided.
+		self::$article_restriction[ $post->ID ] = true;
+	}
+
+	/**
+	 * Stage a restriction for a post whose page is produced without a loop.
+	 *
+	 * {@see self::restrict_post()} stages on `the_post`, which a template that
+	 * renders the article by itself never fires. The WooCommerce email editor's
+	 * front-end canvas is the case this exists for: it takes over `single_template`
+	 * and echoes a rendered email, so a gated public newsletter was served its
+	 * whole body (NPPD-2754). The canvas does apply `the_content`, so staging here
+	 * is enough for the gate's own filters to substitute the teaser and append the
+	 * gate.
+	 *
+	 * The caller asserts that $post is the post this request renders as the
+	 * article. That is what the query-context guards in restrict_post() establish
+	 * for a loop, and it is the one thing this method cannot check for itself: the
+	 * queried object may be another post entirely, which is how the canvas is
+	 * reached with `?post=<id>` on any singular URL.
+	 *
+	 * Claims the once-per-request render lock, so a loop that does run later in the
+	 * same request finds the gate staged and adds nothing.
+	 * The lock is request-wide, not per post. So a caller has to stage only when
+	 * the loopless render is certain to follow: a lock claimed for one post leaves
+	 * a different post that the theme renders later in the request ungated, served
+	 * whole.
+	 *
+	 * The caller also has to set the post up as the global before it applies
+	 * 'the_content', because the gate's filters resolve the staged entry from
+	 * get_the_ID(). The canvas does, which is what makes the `?post=<id>` route
+	 * work while the queried object is another post.
+	 *
+	 * Does not assign $post->post_content, which restrict_post() does for the other
+	 * readers of the global post object. A loopless renderer reads post_content as
+	 * the source it hands to 'the_content', the email canvas included, so a teaser
+	 * written there would go through the substitution a second time.
+	 *
+	 * @param \WP_Post $post The post being rendered as the article. Anything else
+	 *                       returns false, so a caller in another plugin working
+	 *                       from a stale signature cannot fatal a page view.
+	 * @return bool Whether a restriction was staged.
+	 */
+	public static function restrict_rendered_post( $post ): bool {
+		if ( ! $post instanceof \WP_Post ) {
+			return false;
+		}
+		// REST evaluates entitlement per requester in self::filter_rest_response()
+		// and must never claim the render lock. See get_restriction_for_post().
+		if ( self::is_dispatching_rest() ) {
+			return false;
+		}
+		// Feeds answer to Content_Gate_Advanced_Settings, as in restrict_post().
+		if ( is_feed() ) {
+			return false;
+		}
+		// Never restrict a post for the person authoring it, as in restrict_post().
+		if ( is_admin() && current_user_can( 'edit_post', $post->ID ) ) {
+			return false;
+		}
+		if ( self::has_rendered() ) {
+			return false;
+		}
+
+		if ( ! self::should_restrict_post( $post ) ) {
+			// A caller that stages mid-render can find the anonymous teaser already
+			// in the slot, left by a listing that showed this post. This reader is
+			// entitled to the body, so the slot is this render's to clear, as in
+			// restrict_post(). Nothing has rendered yet on the canvas path.
+			unset( self::$restricted_content[ $post->ID ] );
+			self::$article_restriction[ $post->ID ] = false;
+			return false;
+		}
+
+		self::$is_gated          = true;
+		self::$is_content_locked = true;
+
+		// Claimed before the renders below, for the re-entrancy reason given in
+		// restrict_post(): the gate layout runs through the block pipeline, and a
+		// block ending a secondary loop re-fires `the_post` for the main post.
+		self::mark_gate_as_rendered();
+
+		// The canvas renders no header and no footer, so an overlay layout has no
+		// slot of its own here and renders inline, which is the only slot this
+		// render has. The block-theme injection that appends an overlay after
+		// `core/post-content` does still run on this template, so the caller stands
+		// it down; see Editor_Bootstrap::stage_content_gate().
+		$restriction = self::build_restriction( $post, true );
+
+		self::$restricted_content[ $post->ID ] = [
+			'teaser' => $restriction['teaser'],
+			'gate'   => $restriction['gate'],
+			'source' => self::STAGED_BY_ARTICLE,
+		];
+		self::$article_restriction[ $post->ID ] = true;
+		return true;
 	}
 
 	/**
@@ -1117,8 +1206,8 @@ class Content_Gate {
 		// every loop is handed its own WP_Post instance, bar the inheriting query
 		// the guard above returns for, so leaving the later
 		// instances to a staged entry would leave them carrying the full body. A
-		// block that builds its own excerpt from post_content, as newspack-blocks'
-		// Homepage Posts does, then publishes it.
+		// block that builds its own excerpt from post_content, as
+		// newspack-content-blocks' Content Loop does, then publishes it.
 		//
 		// Staged here rather than in get_teaser_outside_article(): this map is what
 		// replace_restricted_content() substitutes from, so writing it is a claim
@@ -1437,7 +1526,7 @@ class Content_Gate {
 	 * answered as a card and the page loses its gate. Pinning the article's
 	 * instance does not help: the stale global is a genuine card instance, and no
 	 * state separates that pass from the card's. First-party code resets — core's
-	 * post template and newspack-blocks' articles-loop.php both do, and
+	 * post template and newspack-content-blocks' articles-loop.php both do, and
 	 * newspack-listings never touches the global — so this needs a third-party or
 	 * legacy loop.
 	 *
@@ -1903,15 +1992,11 @@ class Content_Gate {
 	 * Enqueue block editor assets.
 	 */
 	public static function enqueue_block_editor_assets() {
-		// Share the same feature gate as Content_Restriction_Control::register_meta():
-		// with the flag off the exempt key is absent from the REST schema, so the panel
-		// must not render a toggle that could not persist. In practice get_gates() is
-		// already empty when the flag is off, but gating both on the flag keeps them aligned.
-		// Gating rather than the flag alone: with Audience Management off no gate
-		// applies to any reader, so this panel would name gates that are doing nothing
-		// and offer an exemption toggle that suppresses nothing. Mirrors the block
-		// visibility panel. The exempt post meta stays registered either way, so a
-		// post's exemption survives the toggle exactly as block attributes do.
+		// With Audience Management off no gate applies to any reader, so this panel
+		// would name gates that are doing nothing and offer an exemption toggle that
+		// suppresses nothing. Mirrors the block visibility panel. The exempt post meta
+		// stays registered either way, so a post's exemption survives the toggle
+		// exactly as block attributes do.
 		if ( ! self::is_gating_active() ) {
 			return;
 		}
@@ -1985,8 +2070,10 @@ class Content_Gate {
 	public static function get_frontend_script_conditions() {
 		// is_singular() first, matching enqueue_content_banner_assets(): during a
 		// preview on an archive, has_gate() would otherwise scan the gate list and have
-		// the result thrown away by the very next operand.
-		$renders_gate = is_singular() && self::has_gate() && self::is_post_restricted();
+		// the result thrown away by the very next operand. A gated post type archive
+		// renders a gate too, in place of its list.
+		$renders_gate = ( is_singular() && self::has_gate() && self::is_post_restricted() )
+			|| null !== Content_Restriction_Control::get_archive_gate();
 		$is_preview   = Content_Gate\Gate_Preview::is_preview_request();
 		return [
 			'enqueue'      => $renders_gate || $is_preview,
@@ -2118,7 +2205,9 @@ class Content_Gate {
 	 * }
 	 */
 	public static function get_gate_metadata() {
-		$post_id = self::get_gate_post_id();
+		// get_archive_gate() is null everywhere but a gated post type archive.
+		$archive_gate = Content_Restriction_Control::get_archive_gate();
+		$post_id      = $archive_gate ? $archive_gate['gate_id'] : self::get_gate_post_id();
 		return [
 			'gate_post_id' => $post_id,
 			'logged_in'    => \is_user_logged_in() ? 'yes' : 'no',
@@ -2133,27 +2222,6 @@ class Content_Gate {
 	public static function has_gate() {
 		$post_id = self::get_gate_post_id();
 		return $post_id && 'publish' === get_post_status( $post_id );
-	}
-
-	/**
-	 * Whether any gate of the given type meters, i.e. grants at least one free view.
-	 *
-	 * Read the gate settings through Metering rather than the gate array: metering lives
-	 * under the `registration`/`custom_access` sections on the gate CPT and in flat post
-	 * meta on the legacy memberships gate, and Metering is what resolves the two.
-	 *
-	 * @param string $post_type Post type.
-	 *
-	 * @return bool
-	 */
-	public static function is_metering_enabled( $post_type = self::GATE_CPT ) {
-		$gates = self::get_gates( $post_type );
-		foreach ( $gates as $gate ) {
-			if ( Metering::is_gate_metered( $gate['id'] ) ) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 	/**
@@ -2175,6 +2243,60 @@ class Content_Gate {
 	 */
 	public static function has_rendered() {
 		return self::$gate_rendered;
+	}
+
+	/**
+	 * What {@see self::restrict_post()} decided for the post being read on this
+	 * request.
+	 *
+	 * The decision already accounts for metering. Callers that need an answer
+	 * before the loop has reached the post should treat null as "ask
+	 * {@see self::is_post_restricted()}", so they fail closed.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool|null True if it restricted the post as the article, false if
+	 *                   it decided not to (for example, a view metering let
+	 *                   through), or null if it hasn't decided: the loop hasn't
+	 *                   reached the post, or restrict_post() stopped first.
+	 */
+	public static function get_article_restriction( int $post_id ): ?bool {
+		return self::$article_restriction[ $post_id ] ?? null;
+	}
+
+	/**
+	 * Whether {@see self::restrict_post()} restricted this post as the article
+	 * being read on this request, and staged its teaser and gate.
+	 *
+	 * A view metering lets through, and a post not decided yet, answer false.
+	 * Not {@see self::has_staged_restriction()}, which also counts the teasers a
+	 * listing stages for the posts it shows.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool
+	 */
+	public static function did_restrict_post( int $post_id ): bool {
+		return true === self::get_article_restriction( $post_id );
+	}
+
+	/**
+	 * The gate {@see self::restrict_post()} staged for the article being read
+	 * on this request.
+	 *
+	 * For a template that prints the gate itself instead of through
+	 * 'the_content'. Printing this copy, rather than rendering the layout
+	 * again, keeps its blocks from running twice: a block that skips posts
+	 * already on the page, such as Homepage Posts, counts the first render's
+	 * posts as shown.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string The gate HTML. Empty when restrict_post() didn't restrict
+	 *                the post, or when the layout is an overlay.
+	 */
+	public static function get_article_gate_html( int $post_id ): string {
+		if ( ! self::did_restrict_post( $post_id ) ) {
+			return '';
+		}
+		return self::$restricted_content[ $post_id ]['gate'] ?? '';
 	}
 
 	/**
@@ -2304,6 +2426,11 @@ class Content_Gate {
 		// Update content rules.
 		if ( isset( $gate['content_rules'] ) ) {
 			Content_Rules::update_gate_content_rules( $gate_id, $gate['content_rules'] );
+		}
+
+		// Update archive rules.
+		if ( isset( $gate['archive_rules'] ) ) {
+			Content_Rules::update_gate_archive_rules( $gate_id, $gate['archive_rules'] );
 		}
 
 		// Update rule-combination mode.
@@ -2913,13 +3040,16 @@ class Content_Gate {
 	}
 
 	/**
-	 * Disable popups if rendering a restricted post.
+	 * Disable popups (Campaigns) on a restricted post or a gated archive.
 	 *
 	 * @param bool $disabled Whether popups are disabled.
 	 *
 	 * @return bool
 	 */
 	public static function disable_popups( $disabled ) {
+		if ( Content_Restriction_Control::get_archive_gate() ) {
+			return true;
+		}
 		if (
 			is_singular() &&
 			self::has_gate() &&
@@ -3146,6 +3276,7 @@ class Content_Gate {
 			'priority'            => (int) get_post_meta( $post->ID, 'gate_priority', true ),
 			'content_rules'       => Content_Rules::get_gate_content_rules( $post->ID ),
 			'content_rules_match' => Content_Rules::get_gate_content_rules_match( $post->ID ),
+			'archive_rules'       => Content_Rules::get_gate_archive_rules( $post->ID ),
 			'registration'        => self::get_registration_settings( $post->ID ),
 			'custom_access'       => self::get_custom_access_settings( $post->ID ),
 		];
@@ -3244,6 +3375,11 @@ class Content_Gate {
 		// Update content rules.
 		if ( isset( $gate['content_rules'] ) ) {
 			Content_Rules::update_gate_content_rules( $id, $gate['content_rules'] );
+		}
+
+		// Update archive rules.
+		if ( isset( $gate['archive_rules'] ) ) {
+			Content_Rules::update_gate_archive_rules( $id, $gate['archive_rules'] );
 		}
 
 		// Update rule-combination mode.
@@ -3453,6 +3589,72 @@ class Content_Gate {
 	 */
 	public static function flush_gates_cache() {
 		self::$gates_cache = [];
+	}
+
+	/**
+	 * Get the markup of a button that opens the modal checkout for a product.
+	 *
+	 * Enqueues what the modal checkout needs. Returns an empty string when the
+	 * modal checkout or WooCommerce is unavailable.
+	 *
+	 * @param \WC_Product|null $product Product to check out.
+	 * @param string           $label   Button label, as plain text.
+	 * @param string           $classes Button classes.
+	 * @param string           $icon    Optional icon markup to place after the label's last word.
+	 *
+	 * @return string
+	 */
+	public static function get_modal_checkout_button( ?\WC_Product $product, string $label, string $classes, string $icon = '' ): string {
+		if ( ! $product || ! class_exists( 'Newspack_Blocks' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout\Checkout_Data' ) ) {
+			return '';
+		}
+		\Newspack_Blocks\Modal_Checkout::enqueue_modal( $product->get_id() );
+		\Newspack_Blocks::enqueue_view_assets( 'checkout-button', 'defer' );
+		return self::render_modal_checkout_button( $product->get_id(), (array) \Newspack_Blocks\Modal_Checkout\Checkout_Data::get_checkout_data( $product ), $label, $classes, $icon );
+	}
+
+	/**
+	 * Render the form that the modal checkout script (`src/modal-checkout/modal.js`) opens in a modal.
+	 *
+	 * @param int    $product_id    Product ID.
+	 * @param array  $checkout_data Checkout data from `Checkout_Data::get_checkout_data()`.
+	 * @param string $label         Button label, as plain text.
+	 * @param string $classes       Button classes.
+	 * @param string $icon          Optional icon markup to place after the label's last word.
+	 *
+	 * @return string
+	 */
+	public static function render_modal_checkout_button( int $product_id, array $checkout_data, string $label, string $classes, string $icon = '' ): string {
+		ob_start();
+		?>
+		<div class="wp-block-newspack-blocks-checkout-button">
+			<form data-checkout="<?php echo esc_attr( wp_json_encode( $checkout_data ) ); ?>" target="newspack_modal_checkout_iframe">
+				<input type="hidden" name="newspack_checkout" value="1" />
+				<input type="hidden" name="modal_checkout" value="1" />
+				<input type="hidden" name="product_id" value="<?php echo esc_attr( $product_id ); ?>" />
+				<button type="submit" class="<?php echo esc_attr( $classes ); ?>"><?php echo self::get_label_with_icon( $label, $icon ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></button>
+			</form>
+		</div>
+		<?php
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Escape a label and, when there is an icon, wrap the last word with it so a
+	 * wrapping label never leaves the icon alone on a line.
+	 *
+	 * @param string $label Label, as plain text.
+	 * @param string $icon  Icon markup, or empty for none.
+	 *
+	 * @return string
+	 */
+	public static function get_label_with_icon( string $label, string $icon = '' ): string {
+		if ( '' === $icon ) {
+			return esc_html( $label );
+		}
+		$words = preg_split( '/\s+/u', trim( $label ) );
+		$last  = array_pop( $words );
+		return ( $words ? esc_html( implode( ' ', $words ) ) . ' ' : '' ) . '<span>' . esc_html( (string) $last ) . wp_kses( $icon, Newspack_UI_Icons::sanitize_svgs() ) . '</span>';
 	}
 
 	/**

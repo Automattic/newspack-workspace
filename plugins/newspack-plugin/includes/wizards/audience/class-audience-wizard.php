@@ -96,12 +96,16 @@ class Audience_Wizard extends Wizard {
 		parent::enqueue_scripts_and_styles();
 		$salesforce_settings = Salesforce::get_salesforce_settings();
 		$data = [
-			'has_memberships'         => Memberships::is_active(),
-			'reader_activation_url'   => admin_url( 'admin.php?page=newspack-audience#/' ),
-			'esp_metadata_fields'     => Reader_Activation\Sync\Metadata::get_default_fields(),
-			'can_use_salesforce'      => ! empty( $salesforce_settings['client_id'] ),
-			'salesforce_redirect_url' => Salesforce::get_redirect_url(),
-			'available_products'      => Content_Gate::get_purchasable_product_options(),
+			'has_memberships'           => Memberships::is_active(),
+			'reader_activation_url'     => admin_url( 'admin.php?page=newspack-audience#/' ),
+			'esp_metadata_fields'       => Reader_Activation\Sync\Metadata::get_default_fields(),
+			'can_use_salesforce'        => ! empty( $salesforce_settings['client_id'] ),
+			'salesforce_redirect_url'   => Salesforce::get_redirect_url(),
+			'available_products'        => Content_Gate::get_purchasable_product_options(),
+			'my_account_links_menus'    => My_Account_Links::get_choices(),
+			'show_avatars'              => (bool) get_option( 'show_avatars' ),
+			'can_use_reader_avatars'    => My_Account_Avatar::is_available(),
+			'can_use_billing_documents' => Donations::is_platform_wc() && My_Account_Invoices::is_available(),
 		];
 
 		if ( method_exists( 'Newspack\Newsletters\Subscription_Lists', 'get_add_new_url' ) ) {
@@ -122,7 +126,6 @@ class Audience_Wizard extends Wizard {
 
 		$data['content_gifting'] = [
 			'can_use_gifting' => Content_Gifting::can_use_gifting( true ),
-			'has_metering'    => Content_Gate::is_metering_enabled( Memberships::GATE_CPT ),
 		];
 
 		$data['content_banner'] = Content_Banner_Style::get_wizard_data();
@@ -543,6 +546,8 @@ class Audience_Wizard extends Wizard {
 	 *   - memberships (array)                   Memberships integration settings.
 	 *   - can_esp_sync (array)                  Whether ESP sync is currently possible
 	 *                                           and the validation errors if not.
+	 *   - sign_in_media (array{logo:?array{id:int,url:string},image:?array{id:int,url:string}})
+	 *                                           The sign-in page's logo and image.
 	 *   - verification_required_by_gates (array<int,array{id:int,title:string,edit_url:string}>)
 	 *                                           Published content gates that force
 	 *                                           post-registration verification ON. `edit_url`
@@ -565,6 +570,7 @@ class Audience_Wizard extends Wizard {
 				'memberships'                    => self::get_memberships_settings(),
 				'can_esp_sync'                   => Reader_Activation\Contact_Sync::has_one_syncable_integration( true ),
 				'verification_required_by_gates' => self::get_verification_required_gates_with_edit_urls(),
+				'sign_in_media'                  => Sign_In_Page::get_media(),
 			]
 		);
 	}
@@ -621,6 +627,7 @@ class Audience_Wizard extends Wizard {
 				'required_plugins'     => Reader_Activation::get_reader_revenue_required_plugins(),
 				'memberships'          => self::get_memberships_settings(),
 				'can_esp_sync'         => Reader_Activation\Contact_Sync::has_one_syncable_integration( true ),
+				'sign_in_media'        => Sign_In_Page::get_media(),
 			]
 		);
 	}
@@ -706,8 +713,11 @@ class Audience_Wizard extends Wizard {
 		if ( isset( $args['show_on_subscription_tab'] ) ) {
 			Memberships::set_show_on_subscription_tab_setting( (bool) $args['show_on_subscription_tab'] );
 		}
-		if ( isset( $args['countdown_banner'] ) ) {
-			Metering_Countdown::update_settings( $args['countdown_banner'] );
+		if ( isset( $args['countdown_banner'] ) && is_array( $args['countdown_banner'] ) ) {
+			// This screen has one banner form, so what it saves applies to every reader.
+			foreach ( Site_Meter::AUDIENCES as $audience ) {
+				Metering_Countdown::update_settings( $audience, $args['countdown_banner'] );
+			}
 		}
 		if ( isset( $args['content_gifting'] ) ) {
 			if ( isset( $args['content_gifting']['enabled'] ) ) {
@@ -1028,7 +1038,7 @@ class Audience_Wizard extends Wizard {
 			'plans'                          => Memberships::get_plans(),
 			'require_all_plans'              => Memberships::get_require_all_plans_setting(),
 			'show_on_subscription_tab'       => Memberships::get_show_on_subscription_tab_setting(),
-			'countdown_banner'               => Metering_Countdown::get_settings(),
+			'countdown_banner'               => Metering_Countdown::get_settings( Site_Meter::AUDIENCE_ANONYMOUS ),
 			'content_gifting'                => Content_Gifting::get_settings(),
 			'has_newsletters'                => Reader_Activation::is_esp_configured(),
 			'newsletter_link_bypass_enabled' => Newsletters_Access::is_verification_enabled(),

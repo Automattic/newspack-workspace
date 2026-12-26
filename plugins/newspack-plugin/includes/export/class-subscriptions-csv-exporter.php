@@ -9,29 +9,26 @@ namespace Newspack;
 
 defined( 'ABSPATH' ) || exit;
 
-require_once __DIR__ . '/class-csv-batch-exporter.php';
+require_once __DIR__ . '/class-subscription-rows-exporter.php';
 
 /**
  * Exports WooCommerce Subscriptions to CSV in pages, honoring the
  * subscriptions admin list filters (status, product, customer, payment
- * method, group, search, month).
+ * method, group, search, month), and narrowing them to print subscriptions
+ * when the dialog asks.
  *
  * Extensibility contract (used by the group-subscription export, NPPD-1719,
  * the same way Memberships-for-Teams extended the WC Memberships export):
- * - `newspack_subscriptions_export_headers` filters the column id => label map.
- * - `newspack_subscriptions_export_row` filters each row (keyed by column id).
- *   In per-member mode it runs once per subscription, before the reader
- *   columns are added; `newspack_subscriptions_export_member_row` then runs
- *   on each reader's row. `last_active` is in both column sets, and the
- *   reader's value replaces the subscription's, so per-member changes to it
- *   belong in the member row filter.
+ * - `newspack_subscriptions_export_headers`, `newspack_subscriptions_export_row`
+ *   and `newspack_subscriptions_export_member_row` fire from
+ *   Subscription_Rows_Exporter, which builds the rows.
  * - `newspack_subscriptions_export_query_args` filters the query args built
  *   from the captured list params and the chosen export options.
  *
  * This class must only be loaded after WooCommerce's WC_CSV_Batch_Exporter
  * abstract (see CSV_Exports::load_exporter_dependencies()).
  */
-class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
+class Subscriptions_CSV_Exporter extends Subscription_Rows_Exporter {
 
 	/**
 	 * Type of export, used in WC filter names.
@@ -57,67 +54,6 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 	}
 
 	/**
-	 * Default column id => label map.
-	 *
-	 * @return array
-	 */
-	public function get_default_column_names() {
-		// Last Active is keyed the same in both modes: leading with it here moves
-		// the column from the customer's details to the reader's.
-		$member_columns = $this->is_per_member()
-			? [
-				'member_id'         => __( 'User ID', 'newspack-plugin' ),
-				'member_username'   => __( 'Username', 'newspack-plugin' ),
-				'member_email'      => __( 'Email', 'newspack-plugin' ),
-				'member_first_name' => __( 'First Name', 'newspack-plugin' ),
-				'member_last_name'  => __( 'Last Name', 'newspack-plugin' ),
-				'last_active'       => __( 'Last Active', 'newspack-plugin' ),
-				'access_through'    => __( 'Access Through', 'newspack-plugin' ),
-				'group_name'        => __( 'Group Name', 'newspack-plugin' ),
-			]
-			: [];
-		/**
-		 * Filters the subscriptions export columns.
-		 *
-		 * Pair with `newspack_subscriptions_export_row` to add custom columns.
-		 *
-		 * @param array $columns Column id => label map.
-		 */
-		return apply_filters(
-			'newspack_subscriptions_export_headers',
-			array_merge(
-				$member_columns,
-				[
-					'subscription_id'     => __( 'Subscription ID', 'newspack-plugin' ),
-					'status'              => __( 'Status', 'newspack-plugin' ),
-					'date_created'        => __( 'Date Created', 'newspack-plugin' ),
-					'start_date'          => __( 'Start Date', 'newspack-plugin' ),
-					'trial_end_date'      => __( 'Trial End Date', 'newspack-plugin' ),
-					'next_payment_date'   => __( 'Next Payment Date', 'newspack-plugin' ),
-					'last_payment_date'   => __( 'Last Payment Date', 'newspack-plugin' ),
-					'end_date'            => __( 'End Date', 'newspack-plugin' ),
-					'billing_period'      => __( 'Billing Period', 'newspack-plugin' ),
-					'billing_interval'    => __( 'Billing Interval', 'newspack-plugin' ),
-					'product_ids'         => __( 'Product IDs', 'newspack-plugin' ),
-					'product_names'       => __( 'Product Names', 'newspack-plugin' ),
-					'quantities'          => __( 'Quantities', 'newspack-plugin' ),
-					'total'               => __( 'Total', 'newspack-plugin' ),
-					'currency'            => __( 'Currency', 'newspack-plugin' ),
-					'payment_method'      => __( 'Payment Method', 'newspack-plugin' ),
-					'customer_id'         => __( 'Customer ID', 'newspack-plugin' ),
-					'customer_username'   => __( 'Customer Username', 'newspack-plugin' ),
-					'customer_email'      => __( 'Customer Email', 'newspack-plugin' ),
-					'customer_first_name' => __( 'Customer First Name', 'newspack-plugin' ),
-					'customer_last_name'  => __( 'Customer Last Name', 'newspack-plugin' ),
-					'last_active'         => __( 'Last Active', 'newspack-plugin' ),
-					'parent_order_id'     => __( 'Parent Order ID', 'newspack-plugin' ),
-				],
-				self::get_address_column_labels()
-			)
-		);
-	}
-
-	/**
 	 * Translate captured admin-list query params into wc_get_orders-style args
 	 * for wcs_get_orders_with_meta_query(). Handles both the HPOS and legacy
 	 * CPT list-table param shapes.
@@ -127,15 +63,19 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 	 * stable key keeps offset pagination consistent when subscriptions are
 	 * created mid-export — both order datastores map 'ID' to the primary key).
 	 *
-	 * @param array  $params    Parsed query-string params from the admin list.
-	 * @param string $cache_key Per-run cache key (the export filename) used to
-	 *                          memoize the product-filter ID set across the
-	 *                          run's pages; '' disables caching (the default,
-	 *                          keeping the method pure for direct callers).
-	 * @param array  $config    Export options chosen in the export dialog.
+	 * @param array      $params            Parsed query-string params from the admin list.
+	 * @param string     $cache_key         Per-run cache key (the export filename) used to
+	 *                                      memoize the product-filter ID set across the
+	 *                                      run's pages; '' disables caching (the default,
+	 *                                      keeping the method pure for direct callers).
+	 * @param array      $config            Export options chosen in the export dialog.
+	 * @param int[]|null $print_product_ids The run's print product IDs, for "Print only"
+	 *                                      (see Subscription_Rows_Exporter::
+	 *                                      get_run_print_product_ids()); null reads the
+	 *                                      live set.
 	 * @return array Query args.
 	 */
-	public static function build_query_args( array $params, string $cache_key = '', array $config = [] ): array {
+	public static function build_query_args( array $params, string $cache_key = '', array $config = [], ?array $print_product_ids = null ): array {
 		// Array-shaped params (a mangled ?m[]=... URL) would TypeError in the
 		// string handling below; degrade to "filter ignored" instead.
 		$params = array_filter( \wc_clean( $params ), 'is_scalar' );
@@ -175,6 +115,16 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 		if ( ! empty( $params['_wcs_product'] ) ) {
 			$product_subscription_ids = self::get_product_subscription_ids( absint( $params['_wcs_product'] ), $cache_key );
 			$args                     = \WCS_Admin_Post_Types::set_post__in_query_var( $args, $product_subscription_ids );
+		}
+
+		// Print only: the subscriptions holding any print product, resolved like
+		// the product filter and intersected with the other ID restrictions. With
+		// no print product the set is empty, which matches nothing, so the file
+		// holds the headers alone. Per-member rows are cut to the holder's in
+		// get_member_rows().
+		if ( ! empty( $config['print_only'] ) ) {
+			$print_subscription_ids = self::get_print_subscription_ids( $print_product_ids ?? Print_Products::get_print_product_ids(), $cache_key );
+			$args                   = \WCS_Admin_Post_Types::set_post__in_query_var( $args, $print_subscription_ids );
 		}
 
 		// Customer filter.
@@ -302,12 +252,48 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 	}
 
 	/**
+	 * Get the IDs of the subscriptions holding any of the given print products.
+	 *
+	 * One query covers the whole set, however many variations a print offer has:
+	 * wcs_get_subscriptions_for_product() takes a list of product and variation
+	 * IDs. The result is cached for the run as get_product_subscription_ids()
+	 * caches its own, keyed by the set as well, so a print set re-resolved mid-run
+	 * (see Subscription_Rows_Exporter::get_run_print_product_ids()) doesn't read
+	 * a stale result.
+	 *
+	 * @param int[]  $print_product_ids Print product and variation IDs.
+	 * @param string $cache_key         Per-run cache key, or '' to skip caching.
+	 * @return int[] Subscription IDs.
+	 */
+	private static function get_print_subscription_ids( array $print_product_ids, string $cache_key ): array {
+		if ( empty( $print_product_ids ) ) {
+			return [];
+		}
+		sort( $print_product_ids );
+		$transient = '' !== $cache_key
+			? 'newspack_export_print_subs_' . md5( $cache_key . ':' . implode( ',', $print_product_ids ) )
+			: '';
+		if ( '' !== $transient ) {
+			$cached = \get_transient( $transient );
+			if ( is_array( $cached ) ) {
+				return $cached;
+			}
+		}
+		$ids = array_map( 'intval', array_keys( \wcs_get_subscriptions_for_product( $print_product_ids ) ) );
+		if ( '' !== $transient ) {
+			\set_transient( $transient, $ids, HOUR_IN_SECONDS );
+		}
+		return $ids;
+	}
+
+	/**
 	 * Prepare one page of subscription rows.
 	 */
 	public function prepare_data_to_export(): void {
 		// Pass the run's filename so a product filter's ID set is resolved once
-		// per run rather than re-queried on every page.
-		$args             = self::build_query_args( $this->list_params, $this->get_filename(), $this->export_config );
+		// per run rather than re-queried on every page, and the run's pinned
+		// print set so "Print only" pages over the same subscriptions throughout.
+		$args             = self::build_query_args( $this->list_params, $this->get_filename(), $this->export_config, $this->get_run_print_product_ids() );
 		$args['limit']    = $this->get_limit();
 		$args['offset']   = ( $this->get_page() - 1 ) * $this->get_limit();
 		$args['paginate'] = true;
@@ -332,22 +318,22 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 				$subscriptions[] = $subscription;
 			}
 		}
-		$customer_ids = array_filter( array_map( fn( $subscription ) => (int) $subscription->get_customer_id(), $subscriptions ) );
-		if ( ! empty( $customer_ids ) && function_exists( 'cache_users' ) ) {
-			\cache_users( array_unique( $customer_ids ) );
-		}
+		$this->prime_users( array_map( fn( $subscription ) => (int) $subscription->get_customer_id(), $subscriptions ) );
 
 		$this->page_subscription_count = count( $results->orders );
-		if ( ! $this->is_per_member() ) {
+		if ( ! $this->uses_member_rows() ) {
 			$this->row_data = array_map( [ $this, 'get_row_data' ], $subscriptions );
 			return;
 		}
 
-		$groups     = array_map( [ __CLASS__, 'get_group' ], $subscriptions );
+		$groups     = array_map( [ Subscription_Readers::class, 'group' ], $subscriptions );
 		$member_ids = array_merge( [], ...array_map( fn( $group ) => $group ? $group['member_ids'] : [], $groups ) );
-		if ( ! empty( $member_ids ) && function_exists( 'cache_users' ) ) {
-			\cache_users( array_unique( $member_ids ) );
+		// Gift recipients get rows of their own, so prime their accounts with the members'.
+		if ( class_exists( 'WCS_Gifting' ) ) {
+			$recipient_ids = array_map( fn( $subscription ) => (int) \WCS_Gifting::get_recipient_user( $subscription ), $subscriptions );
+			$member_ids    = array_merge( $member_ids, array_filter( $recipient_ids ) );
 		}
+		$this->prime_users( $member_ids );
 
 		$this->row_data = [];
 		foreach ( $subscriptions as $index => $subscription ) {
@@ -366,7 +352,7 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 	 * @return int
 	 */
 	public function get_total_exported() {
-		if ( ! $this->is_per_member() ) {
+		if ( ! $this->uses_member_rows() ) {
 			return parent::get_total_exported();
 		}
 		return ( ( $this->get_page() - 1 ) * $this->get_limit() ) + $this->page_subscription_count;
@@ -383,248 +369,18 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 	 * @return bool
 	 */
 	public function expects_written_rows(): bool {
-		if ( ! $this->is_per_member() ) {
+		if ( ! $this->uses_member_rows() ) {
 			return parent::expects_written_rows();
 		}
 		return $this->exported_row_count > 0;
 	}
 
 	/**
-	 * Whether the export writes one row per reader with access rather than one
-	 * per subscription.
+	 * Per-member mode writes one row per reader.
 	 *
 	 * @return bool
 	 */
-	private function is_per_member(): bool {
+	protected function uses_member_rows(): bool {
 		return ! empty( $this->export_config['per_member'] );
-	}
-
-	/**
-	 * A group subscription's name and members, or null for a subscription
-	 * that is not a group.
-	 *
-	 * Members exclude the owner and come in ID order. Pending invites are not
-	 * members: an invitee joins only by accepting.
-	 *
-	 * @param \WC_Subscription $subscription The subscription.
-	 * @return array|null { name: string, member_ids: int[] }, or null.
-	 */
-	private static function get_group( \WC_Subscription $subscription ): ?array {
-		if ( ! class_exists( __NAMESPACE__ . '\Group_Subscription_Settings' ) ) {
-			return null;
-		}
-		// Read once rather than through Group_Subscription::is_group_subscription(),
-		// which resolves the same settings; its My Account exception never applies
-		// to an admin or CLI export.
-		$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
-		if ( empty( $settings['enabled'] ) ) {
-			return null;
-		}
-		$owner_id   = (int) $subscription->get_customer_id();
-		$member_ids = array_unique( array_map( 'intval', Group_Subscription::get_members( $subscription ) ) );
-		$member_ids = array_values( array_filter( $member_ids, fn( $member_id ) => $member_id && $member_id !== $owner_id ) );
-		sort( $member_ids );
-		return [
-			'name'       => (string) $settings['name'],
-			'member_ids' => $member_ids,
-		];
-	}
-
-	/**
-	 * Build the per-member rows for one subscription: the owner's row, then
-	 * one row per group member. Every row carries the subscription's own
-	 * columns unchanged, so each one can be matched back to its subscription.
-	 * Only Last Active differs: it describes the row's reader.
-	 *
-	 * An owner whose account was deleted has no access and gets no row; the
-	 * subscription still appears through its members, if it has any.
-	 *
-	 * The Access Through values are fixed English strings rather than
-	 * translations, so spreadsheet filters and formulas built on them work on
-	 * any site language.
-	 *
-	 * @param \WC_Subscription $subscription The subscription.
-	 * @param array|null       $group        The group, from get_group().
-	 * @return array[] Rows keyed by column id.
-	 */
-	private function get_member_rows( \WC_Subscription $subscription, ?array $group ): array {
-		$subscription_row = $this->get_row_data( $subscription );
-		$group_name       = $group ? $group['name'] : '';
-		$readers          = [];
-		$owner_id         = (int) $subscription->get_customer_id();
-		if ( $owner_id && \get_user_by( 'id', $owner_id ) ) {
-			$readers[ $owner_id ] = 'owner';
-		}
-		foreach ( $group ? $group['member_ids'] : [] as $member_id ) {
-			$readers[ $member_id ] = 'group member';
-		}
-
-		$rows = [];
-		foreach ( $readers as $user_id => $access_through ) {
-			/**
-			 * Filters a per-member subscriptions export row.
-			 *
-			 * Runs on each reader's row after `newspack_subscriptions_export_row`
-			 * has run once on the subscription's columns, so it sees the reader
-			 * columns too.
-			 *
-			 * @param array            $row          Row values keyed by column id.
-			 * @param \WC_Subscription $subscription The subscription granting access.
-			 * @param int              $user_id      The reader's user ID.
-			 */
-			$rows[] = apply_filters(
-				'newspack_subscriptions_export_member_row',
-				array_merge( $subscription_row, $this->get_member_columns( $user_id, $access_through, $group_name ) ),
-				$subscription,
-				$user_id
-			);
-		}
-		return $rows;
-	}
-
-	/**
-	 * The reader columns of a per-member row.
-	 *
-	 * @param int    $user_id        The reader's user ID.
-	 * @param string $access_through 'owner' or 'group member'.
-	 * @param string $group_name     The group's name, or '' when not a group.
-	 * @return array Values keyed by column id.
-	 */
-	private function get_member_columns( int $user_id, string $access_through, string $group_name ): array {
-		$user = $user_id ? \get_user_by( 'id', $user_id ) : false;
-		return [
-			'member_id'         => $user ? $user_id : '',
-			'member_username'   => $user ? $user->user_login : '',
-			'member_email'      => $user ? $user->user_email : '',
-			'member_first_name' => $user ? $user->first_name : '',
-			'member_last_name'  => $user ? $user->last_name : '',
-			'last_active'       => $user ? $this->get_last_active( $user_id ) : '',
-			'access_through'    => $access_through,
-			'group_name'        => $group_name,
-		];
-	}
-
-	/**
-	 * Build one CSV row (raw values; escaping happens at write time via
-	 * WC_CSV_Exporter::format_data()).
-	 *
-	 * @param \WC_Subscription $subscription The subscription.
-	 * @return array Row keyed by column id.
-	 */
-	public function get_row_data( $subscription ) {
-		$product_ids   = [];
-		$product_names = [];
-		$quantities    = [];
-		foreach ( $subscription->get_items() as $item ) {
-			$product_ids[]   = \wcs_get_canonical_product_id( $item );
-			$product_names[] = $item->get_name();
-			$quantities[]    = $item->get_quantity();
-		}
-
-		$customer_id = (int) $subscription->get_customer_id();
-		$user        = $customer_id ? \get_user_by( 'id', $customer_id ) : false;
-
-		$payment_method = (string) $subscription->get_payment_method_title();
-		if ( '' === $payment_method && $subscription->is_manual() ) {
-			$payment_method = __( 'Manual renewal', 'newspack-plugin' );
-		}
-
-		$date_created = $subscription->get_date_created();
-
-		$row = [
-			'subscription_id'     => $subscription->get_id(),
-			'status'              => $subscription->get_status(),
-			'date_created'        => $this->format_export_date( $date_created ? $date_created->date( CSV_Exports::DEFAULT_DATE_FORMAT ) : '' ),
-			'start_date'          => $this->format_export_date( self::get_date_field( $subscription, 'start' ) ),
-			'trial_end_date'      => $this->format_export_date( self::get_date_field( $subscription, 'trial_end' ) ),
-			'next_payment_date'   => $this->format_export_date( self::get_date_field( $subscription, 'next_payment' ) ),
-			'last_payment_date'   => $this->format_export_date( self::get_date_field( $subscription, 'last_order_date_created' ) ),
-			'end_date'            => $this->format_export_date( self::get_date_field( $subscription, 'end' ) ),
-			'billing_period'      => $subscription->get_billing_period(),
-			'billing_interval'    => $subscription->get_billing_interval(),
-			'product_ids'         => implode( ', ', $product_ids ),
-			'product_names'       => $this->implode_values( $product_names ),
-			'quantities'          => implode( ', ', $quantities ),
-			'total'               => $subscription->get_total(),
-			'currency'            => $subscription->get_currency(),
-			'payment_method'      => $payment_method,
-			'customer_id'         => $customer_id,
-			'customer_username'   => $user ? $user->user_login : '',
-			'customer_email'      => $user ? $user->user_email : '',
-			'customer_first_name' => $user ? $user->first_name : '',
-			'customer_last_name'  => $user ? $user->last_name : '',
-			'last_active'         => $user ? $this->get_last_active( $customer_id ) : '',
-			'parent_order_id'     => $subscription->get_parent_id(),
-			'billing_first_name'  => $subscription->get_billing_first_name(),
-			'billing_last_name'   => $subscription->get_billing_last_name(),
-			'billing_company'     => $subscription->get_billing_company(),
-			'billing_address_1'   => $subscription->get_billing_address_1(),
-			'billing_address_2'   => $subscription->get_billing_address_2(),
-			'billing_city'        => $subscription->get_billing_city(),
-			'billing_state'       => $subscription->get_billing_state(),
-			'billing_postcode'    => $subscription->get_billing_postcode(),
-			'billing_country'     => $subscription->get_billing_country(),
-			'billing_email'       => $subscription->get_billing_email(),
-			'billing_phone'       => $subscription->get_billing_phone(),
-			'shipping_first_name' => $subscription->get_shipping_first_name(),
-			'shipping_last_name'  => $subscription->get_shipping_last_name(),
-			'shipping_company'    => $subscription->get_shipping_company(),
-			'shipping_address_1'  => $subscription->get_shipping_address_1(),
-			'shipping_address_2'  => $subscription->get_shipping_address_2(),
-			'shipping_city'       => $subscription->get_shipping_city(),
-			'shipping_state'      => $subscription->get_shipping_state(),
-			'shipping_postcode'   => $subscription->get_shipping_postcode(),
-			'shipping_country'    => $subscription->get_shipping_country(),
-		];
-
-		/**
-		 * Filters a subscriptions export row.
-		 *
-		 * Pair with `newspack_subscriptions_export_headers` to add custom columns.
-		 *
-		 * @param array            $row          Row values keyed by column id.
-		 * @param \WC_Subscription $subscription The subscription being exported.
-		 */
-		return apply_filters( 'newspack_subscriptions_export_row', $row, $subscription );
-	}
-
-	/**
-	 * When WooCommerce last recorded a reader as active.
-	 *
-	 * Not always a visit. Besides logins and logged-in visits, WooCommerce
-	 * records the customer of an order when that customer changes and, where it
-	 * writes orders to the posts table (posts storage, or HPOS with
-	 * compatibility sync), when the order is first written there: automatic
-	 * renewals and sync backfills included.
-	 *
-	 * In the site's timezone, like Date Created but unlike the schedule dates,
-	 * which are in UTC: the WooCommerce Memberships export used it, and
-	 * publishers reconcile against their earlier exports. WooCommerce before
-	 * 10.4 stored the UTC day as midnight UTC, so on sites west of UTC a date
-	 * from that time is the evening before.
-	 *
-	 * The Subscribers screen's Last seen and the synced Last Active contact
-	 * field report Newspack reader activity instead.
-	 *
-	 * @param int $user_id The reader's user ID.
-	 * @return string Formatted date, or '' when WooCommerce has no record.
-	 */
-	private function get_last_active( int $user_id ): string {
-		$timestamp = (int) \get_user_meta( $user_id, 'wc_last_active', true );
-		return $timestamp > 0
-			? $this->format_export_date( (string) \wp_date( CSV_Exports::DEFAULT_DATE_FORMAT, $timestamp ) )
-			: '';
-	}
-
-	/**
-	 * Get a schedule date as a string, normalizing empty (0) dates to ''.
-	 *
-	 * @param \WC_Subscription $subscription The subscription.
-	 * @param string           $date_type    Date type, e.g. 'start', 'next_payment'.
-	 * @return string
-	 */
-	private static function get_date_field( $subscription, $date_type ) {
-		$date = $subscription->get_date( $date_type );
-		return $date ? (string) $date : '';
 	}
 }

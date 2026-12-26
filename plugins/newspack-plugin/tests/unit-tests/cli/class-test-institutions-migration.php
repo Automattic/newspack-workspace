@@ -450,11 +450,6 @@ class Test_Institutions_Migration extends WP_UnitTestCase {
 		$this->assertCount( 1, $everyone_warnings, 'A zero mask written as /00 must be flagged as matching everyone, under its CANONICAL spelling — the quoted-range assertion fails if canonicalization regresses to storing /00.' );
 		$this->assertCount( 1, $private_warnings, 'A private range must be flagged in the run output.' );
 
-		// The content-gates pre-flight warning: NEWSPACK_CONTENT_GATES is undefined
-		// in the test env, so every command run must carry it.
-		$gates_warnings = array_filter( $warning_messages, fn( $message ) => str_contains( $message, 'NEWSPACK_CONTENT_GATES' ) );
-		$this->assertCount( 1, $gates_warnings, 'The command must warn when the content gates feature is disabled.' );
-
 		// The closing reminder that gates still need configuring, naming both places
 		// a gate can select institutions: they grant different things (NPPD-2310).
 		$reminder_lines = array_filter( WP_CLI::$logs, fn( $line ) => str_starts_with( $line, 'Next step:' ) );

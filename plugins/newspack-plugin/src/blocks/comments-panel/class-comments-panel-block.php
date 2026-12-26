@@ -49,6 +49,12 @@ final class Comments_Panel_Block {
 	 * @return string Block HTML.
 	 */
 	public static function render_block( array $attributes, string $content, ?\WP_Block $block = null ) {
+		// The panel belongs to templates. Rendered from post content, it would let
+		// anyone who can edit a post supply the panel's links and markup.
+		if ( doing_filter( 'the_content' ) ) {
+			return '';
+		}
+
 		// Nothing to read and nowhere to reply: hide the button rather than open an empty panel.
 		// Closed posts that already have comments keep the button so readers can still read them.
 		$post_id = $block->context['postId'] ?? get_the_ID();

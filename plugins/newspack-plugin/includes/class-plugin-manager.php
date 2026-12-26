@@ -25,7 +25,7 @@ class Plugin_Manager {
 		'akismet',
 		'jetpack',
 		'google-site-kit',
-		'newspack-blocks',
+		'newspack-content-blocks',
 		'wp-parsely',
 		'perfmatters',
 	];
@@ -112,6 +112,15 @@ class Plugin_Manager {
 				'PluginURI'   => \esc_url( 'https://newspack.com' ),
 				'AuthorURI'   => \esc_url( 'https://automattic.com' ),
 				'Download'    => 'https://newspack.com/downloads/newspack-blocks/latest',
+				'Quiet'       => true, // Retired: don't offer it on the Plugins screen.
+			],
+			'newspack-content-blocks'     => [
+				'Name'        => \esc_html__( 'Newspack Content Blocks', 'newspack-plugin' ),
+				'Description' => \esc_html__( 'Content Loop and Carousel blocks.', 'newspack-plugin' ),
+				'Author'      => \esc_html__( 'Automattic', 'newspack-plugin' ),
+				'PluginURI'   => \esc_url( 'https://newspack.com' ),
+				'AuthorURI'   => \esc_url( 'https://automattic.com' ),
+				'Download'    => 'https://newspack.com/downloads/newspack-content-blocks/latest',
 			],
 			'newspack-content-converter'  => [
 				'Name'        => \esc_html__( 'Newspack Content Converter', 'newspack-plugin' ),
@@ -142,7 +151,7 @@ class Plugin_Manager {
 			],
 			'newspack-newsletters'        => [
 				'Name'        => \esc_html__( 'Newspack Newsletters', 'newspack-plugin' ),
-				'Description' => \esc_html__( 'Newsletter authoring using the Gutenberg editor.', 'newspack-plugin' ),
+				'Description' => \esc_html__( 'Write and send email newsletters from WordPress, with ActiveCampaign, Constant Contact, or Mailchimp.', 'newspack-plugin' ),
 				'Author'      => \esc_html__( 'Automattic', 'newspack-plugin' ),
 				'PluginURI'   => \esc_url( 'https://newspack.com' ),
 				'AuthorURI'   => \esc_url( 'https://automattic.com' ),
@@ -366,7 +375,8 @@ class Plugin_Manager {
 			$status = self::get_managed_plugin_status( $plugin_slug );
 
 			if ( 'newspack-theme' === $plugin_slug ) {
-				if ( 'newspack-theme' === \get_stylesheet() ) {
+				// The block theme stands in for Newspack Theme, so setup does not try to install it and hit the guard's refusal.
+				if ( 'newspack-theme' === \get_stylesheet() || Block_Theme_Guard::is_active() ) {
 					$status = 'active';
 				}
 			}

@@ -34,16 +34,15 @@ test(
       .click();
 
     await expect(
-      page.getByRole("heading", { name: "Transaction successful" })
+      getModalCheckout(page).getByRole("heading", {
+        name: "Transaction successful",
+      })
     ).toBeVisible();
 
-    await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
     await getModalCheckout(page)
       .getByRole("button", { name: "Continue" })
       .click();
-    await expect(
-      page.getByRole("button", { name: "Close" })
-    ).not.toBeVisible();
+    await expect(page.locator("#newspack_modal_checkout")).toBeHidden();
 
     /**
      * Navigate directly to the subscriptions list in My Account.

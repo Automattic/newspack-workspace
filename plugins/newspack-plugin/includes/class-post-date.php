@@ -30,6 +30,27 @@ class Post_Date {
 	const DEFAULT_UPDATED_DATE_TIME_AGO_CUTOFF_DAYS = 1;
 
 	/**
+	 * Block attribute that places the updated date in a published date block.
+	 *
+	 * @var string
+	 */
+	const UPDATED_DATE_ATTRIBUTE = 'newspackUpdatedDate';
+
+	/**
+	 * Values of the updated date attribute.
+	 *
+	 * @var string[]
+	 */
+	const UPDATED_DATE_POSITIONS = [ 'hide', 'same-line', 'next-line' ];
+
+	/**
+	 * Id of the script module holding the JavaScript parts of the post summary field.
+	 *
+	 * @var string
+	 */
+	const FIELD_SCRIPT_MODULE = '@newspack/updated-date-field';
+
+	/**
 	 * Theme mod keys to migrate on theme switch.
 	 *
 	 * @var string[]
@@ -46,15 +67,19 @@ class Post_Date {
 	 */
 	public static function init() {
 		add_action( 'init', [ __CLASS__, 'register_meta' ] );
+		add_filter( 'is_protected_meta', [ __CLASS__, 'protect_toggle_meta' ], 10, 3 );
 		add_action( 'after_switch_theme', [ __CLASS__, 'migrate_date_settings' ], 10, 2 );
-		add_filter( 'render_block_core/post-date', [ __CLASS__, 'filter_post_date_block' ], 10, 2 );
+		add_filter( 'register_block_type_args', [ __CLASS__, 'register_block_type_args' ], 10, 2 );
+		add_filter( 'render_block_core/post-date', [ __CLASS__, 'filter_post_date_block' ], 10, 3 );
 		add_filter( 'get_the_date', [ __CLASS__, 'filter_get_the_date' ], 10, 3 );
 		add_filter( 'newspack_blocks_formatted_displayed_post_date', [ __CLASS__, 'filter_blocks_formatted_date' ], 10, 2 );
 		add_filter( 'newspack_blocks_formatted_displayed_updated_date', [ __CLASS__, 'filter_blocks_formatted_updated_date' ], 10, 2 );
 		// After other plugins have asked, so these rules have the last word.
 		add_filter( 'newspack_blocks_display_updated_date', [ __CLASS__, 'filter_blocks_display_updated_date' ], 100, 2 );
 		add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_scripts' ] );
-		add_action( 'enqueue_block_editor_assets', [ __CLASS__, 'enqueue_editor_assets' ] );
+		add_action( 'init', [ __CLASS__, 'register_field_script_module' ] );
+		add_action( 'wp_entity_fields_api_init', [ __CLASS__, 'register_updated_date_field' ] );
+		add_filter( 'rest_post_dispatch', [ __CLASS__, 'add_field_to_post_summary' ], 10, 3 );
 		add_action( 'enqueue_block_assets', [ __CLASS__, 'enqueue_block_assets' ] );
 		add_action( 'newspack_theme_posted_on', [ __CLASS__, 'render_updated_date_classic' ] );
 		add_filter( 'body_class', [ __CLASS__, 'add_body_show_updated' ] );
@@ -123,9 +148,9 @@ class Post_Date {
 
 		/**
 		 * Filters whether a post shows its updated date, before the sitewide
-		 * setting and its threshold decide. The per-post toggle the editor
-		 * offers still wins: "Show last updated date" while the setting is
-		 * off, "Hide last updated date" while it is on.
+		 * setting and its threshold decide. The per-post choice the editor
+		 * offers still wins: "Shown" while the setting is off, "Hidden"
+		 * while it is on.
 		 *
 		 * @param bool|null $override True to show the updated date, false to hide it, or null to leave it to the site's settings.
 		 * @param \WP_Post  $post     Post.
@@ -228,7 +253,7 @@ class Post_Date {
 	 * @return string Block content with time-ago applied, or unchanged.
 	 */
 	private static function maybe_apply_time_ago_to_block( $block_content ) {
-		if ( ! get_theme_mod( 'post_time_ago', false ) ) {
+		if ( ! get_theme_mod( 'post_time_ago', false ) || str_contains( $block_content, 'data-newspack-absolute-date' ) ) {
 			return $block_content;
 		}
 
@@ -248,14 +273,106 @@ class Post_Date {
 	}
 
 	/**
+	 * Register the updated date attribute on core/post-date.
+	 *
+	 * @param array  $args       Block type arguments.
+	 * @param string $block_type Block type name.
+	 * @return array
+	 */
+	public static function register_block_type_args( $args, $block_type ) {
+		if ( 'core/post-date' !== $block_type ) {
+			return $args;
+		}
+		$args['attributes'] = array_merge(
+			$args['attributes'] ?? [],
+			[
+				self::UPDATED_DATE_ATTRIBUTE => [
+					'type'    => 'string',
+					'enum'    => self::UPDATED_DATE_POSITIONS,
+					'default' => 'hide',
+				],
+			]
+		);
+		return $args;
+	}
+
+	/**
+	 * Append the post's updated date to a published date block, on the same
+	 * line or the next one, as the block's updated date setting asks. A block
+	 * showing a date set by hand rather than the post's is left alone.
+	 *
+	 * @param string         $block_content Rendered block content.
+	 * @param array          $block         Block data.
+	 * @param \WP_Block|null $instance      Block instance, when available.
+	 * @return string Block content with the updated date, or unchanged.
+	 */
+	private static function maybe_append_updated_date( string $block_content, array $block, ?\WP_Block $instance = null ): string {
+		$position = $block['attrs'][ self::UPDATED_DATE_ATTRIBUTE ] ?? 'hide';
+		if ( ! in_array( $position, [ 'same-line', 'next-line' ], true ) || '' === $block_content ) {
+			return $block_content;
+		}
+		if ( isset( $block['attrs']['datetime'] ) && ! isset( $block['attrs']['metadata']['bindings']['datetime'] ) ) {
+			return $block_content;
+		}
+
+		$post_id = $instance instanceof \WP_Block && ! empty( $instance->context['postId'] ) ? (int) $instance->context['postId'] : get_the_ID();
+		if ( ! $post_id || ! self::should_display_updated_date( $post_id ) ) {
+			return $block_content;
+		}
+		$post = get_post( $post_id );
+
+		$format = $block['attrs']['format'] ?? '';
+		if ( 'human-diff' === $format ) {
+			$modified = self::get_timestamp( $post, 'modified' );
+			/* translators: %s: Human-readable time difference. */
+			$date_text = sprintf( __( '%s ago', 'newspack-plugin' ), human_time_diff( $modified ) );
+		} else {
+			$date_text = get_the_modified_date( $format, $post );
+		}
+		if ( get_theme_mod( 'post_time_ago', false ) && ! str_contains( $block_content, 'data-newspack-absolute-date' ) ) {
+			$time_ago = self::modified_time_ago( $post );
+			if ( null !== $time_ago ) {
+				$date_text = $time_ago;
+			}
+		}
+
+		$updated = sprintf(
+			'<time class="wp-block-post-date__updated" datetime="%1$s" data-newspack-modified>%2$s</time>',
+			esc_attr( get_the_modified_date( DATE_W3C, $post ) ),
+			/* translators: %s: Modified date. */
+			esc_html( sprintf( __( 'Updated %s', 'newspack-plugin' ), $date_text ) )
+		);
+		if ( 'same-line' === $position ) {
+			$updated = sprintf(
+				' <span class="wp-block-post-date__separator" aria-hidden="true">%s</span> ',
+				esc_html_x( '·', 'separates the published and updated dates', 'newspack-plugin' )
+			) . $updated;
+		} else {
+			$updated = '<div class="wp-block-post-date__updated-line">' . $updated . '</div>';
+		}
+
+		$closing = strrpos( $block_content, '</div>' );
+		if ( false === $closing ) {
+			return $block_content;
+		}
+		return substr_replace( $block_content, $updated, $closing, 0 );
+	}
+
+	/**
 	 * Filter the render output of core/post-date blocks.
 	 * Handles time-ago conversion, modified date visibility, and "Updated" label.
 	 *
-	 * @param string $block_content Rendered block content.
-	 * @param array  $block         Block data.
+	 * Other plugins can keep a block's absolute date by putting a data-newspack-absolute-date
+	 * attribute on the block's wrapper or its <time> element in a render_block_core/post-date
+	 * filter that runs before this one (priority 10). The relative-time script honors the
+	 * same attribute on cached pages.
+	 *
+	 * @param string         $block_content Rendered block content.
+	 * @param array          $block         Block data.
+	 * @param \WP_Block|null $instance      Block instance.
 	 * @return string Filtered block content.
 	 */
-	public static function filter_post_date_block( $block_content, $block ) {
+	public static function filter_post_date_block( $block_content, $block, $instance = null ) {
 		// Detect modified date blocks via CSS class or block bindings attributes.
 		$is_modified = str_contains( $block_content, 'wp-block-post-date__modified-date' )
 			|| ( isset( $block['attrs']['metadata']['bindings']['datetime']['args']['field'] )
@@ -290,8 +407,8 @@ class Post_Date {
 			return $block_content;
 		}
 
-		// Handle time-ago for publish dates.
-		return self::maybe_apply_time_ago_to_block( $block_content );
+		$block_content = self::maybe_apply_time_ago_to_block( $block_content );
+		return self::maybe_append_updated_date( (string) $block_content, $block, $instance );
 	}
 
 	/**
@@ -440,7 +557,7 @@ class Post_Date {
 	}
 
 	/**
-	 * Register per-post meta for updated date toggles.
+	 * Register per-post meta for the updated date choice.
 	 */
 	public static function register_meta() {
 		/**
@@ -485,6 +602,27 @@ class Post_Date {
 	 */
 	public static function auth_callback( $allowed, $meta_key, $post_id ) {
 		return current_user_can( 'edit_post', $post_id );
+	}
+
+	/**
+	 * Keep the updated-date meta out of the block editor's Custom Fields panel.
+	 *
+	 * The panel posts the value each field had when the editor loaded, after the
+	 * post itself saves. Left unprotected, that stale value overwrites whatever the
+	 * sidebar just saved. Protected meta is neither listed in the panel nor written
+	 * from its form, while the sidebar's REST saves still answer to the
+	 * auth_callback registered in register_meta().
+	 *
+	 * @param bool   $is_protected Whether the key is protected.
+	 * @param string $meta_key     Meta key.
+	 * @param string $meta_type    Object type the meta belongs to.
+	 * @return bool
+	 */
+	public static function protect_toggle_meta( $is_protected, $meta_key, $meta_type ) {
+		if ( 'post' === $meta_type && in_array( $meta_key, [ 'newspack_hide_updated_date', 'newspack_show_updated_date' ], true ) ) {
+			return true;
+		}
+		return $is_protected;
 	}
 
 	/**
@@ -543,48 +681,141 @@ class Post_Date {
 	}
 
 	/**
-	 * Enqueue editor sidebar script for per-post toggles.
+	 * Register the script module of the post summary field. The editor script
+	 * imports it on demand, as a dependency WordPress adds for every registered
+	 * field module.
 	 */
-	public static function enqueue_editor_assets() {
-		/** This filter is documented in includes/class-post-date.php */
-		$post_types = apply_filters( 'newspack_updated_date_supported_post_types', [ 'post' ] );
-
-		$screen = get_current_screen();
-		if ( $screen && ! in_array( $screen->post_type, $post_types, true ) ) {
+	public static function register_field_script_module() {
+		if ( ! function_exists( 'wp_register_script_module' ) ) {
 			return;
 		}
 
-		if ( ! get_theme_mod( 'post_updated_date', false ) ) {
-			$mode = 'show';
-		} else {
-			$mode = 'hide';
-		}
-
-		$handle = 'newspack-post-date-editor';
-		$path   = NEWSPACK_ABSPATH . 'dist/other-scripts/post-date-editor.js';
-		$url    = plugins_url( 'dist/other-scripts/post-date-editor.js', NEWSPACK_PLUGIN_FILE );
-
-		if ( ! file_exists( $path ) ) {
-			return;
-		}
-
-		$asset = include NEWSPACK_ABSPATH . 'dist/other-scripts/post-date-editor.asset.php';
-
-		wp_enqueue_script( $handle, $url, $asset['dependencies'] ?? [], $asset['version'] ?? false, true );
-		wp_localize_script(
-			$handle,
-			'newspackPostDate',
-			[
-				'mode'      => $mode,
-				'postTypes' => $post_types,
-			]
+		wp_register_script_module(
+			self::FIELD_SCRIPT_MODULE,
+			plugins_url( 'assets/updated-date-field.js', NEWSPACK_PLUGIN_FILE ),
+			[],
+			filemtime( NEWSPACK_ABSPATH . 'assets/updated-date-field.js' )
 		);
 	}
 
 	/**
-	 * Draw the "Updated" label on modified dates in the editor, from the data
-	 * attributes src/blocks/core-post-date adds, so the preview matches the
-	 * label filter_post_date_block() renders on the front end.
+	 * Get the definition of the "Updated date" field for the current settings.
+	 *
+	 * The field is named after the meta key it writes, which tells the script
+	 * module whether the date is shown or hidden by default.
+	 *
+	 * @return array Field definition for the Entity Fields API.
+	 */
+	public static function get_updated_date_field() {
+		$sitewide  = (bool) get_theme_mod( 'post_updated_date', false );
+		$threshold = (int) get_theme_mod( 'post_updated_date_threshold', 24 );
+
+		$shown  = [
+			'value' => 'shown',
+			'label' => __( 'Shown', 'newspack-plugin' ),
+		];
+		$hidden = [
+			'value' => 'hidden',
+			'label' => __( 'Hidden', 'newspack-plugin' ),
+		];
+
+		// Only the sitewide setting applies the minimum age; the per-post "show" flag skips it.
+		if ( $sitewide && $threshold > 0 ) {
+			$shown['description'] = sprintf(
+				/* translators: %d: Minimum number of hours between publishing and the last edit. */
+				_n(
+					'Readers see the updated date if the post was edited at least %d hour after it was published.',
+					'Readers see the updated date if the post was edited at least %d hours after it was published.',
+					$threshold,
+					'newspack-plugin'
+				),
+				$threshold
+			);
+		} else {
+			$shown['description'] = __( 'Readers see the date the post was last updated.', 'newspack-plugin' );
+		}
+
+		// With the sitewide setting on, "Hidden" is final; the override filter only outranks it while the setting is off.
+		if ( ! $sitewide && has_filter( 'newspack_updated_date_override' ) ) {
+			$hidden['description'] = __( 'Another plugin can still show the updated date on this post.', 'newspack-plugin' );
+		}
+
+		return [
+			'id'            => $sitewide ? 'newspack_hide_updated_date' : 'newspack_show_updated_date',
+			'type'          => 'text',
+			'label'         => __( 'Updated date', 'newspack-plugin' ),
+			'Edit'          => 'radio',
+			'elements'      => [ $shown, $hidden ],
+			'enableSorting' => false,
+			'enableHiding'  => false,
+			'filterBy'      => false,
+		];
+	}
+
+	/**
+	 * Register the "Updated date" field on each supported post type.
+	 */
+	public static function register_updated_date_field() {
+		/** This filter is documented in includes/class-post-date.php */
+		$post_types = apply_filters( 'newspack_updated_date_supported_post_types', [ 'post' ] );
+		foreach ( $post_types as $post_type ) {
+			wp_register_entity_fields( 'newspack-plugin', 'postType', $post_type, [ self::get_updated_date_field() ], self::FIELD_SCRIPT_MODULE );
+		}
+	}
+
+	/**
+	 * Place the "Updated date" field right after core's date field in the post
+	 * summary.
+	 *
+	 * Done on the REST response because a view config filter can only append to
+	 * the form's fields: it cannot read them or insert between them. The editor
+	 * preloads go through the same filter.
+	 *
+	 * @param mixed            $response Response.
+	 * @param \WP_REST_Server  $server   Server.
+	 * @param \WP_REST_Request $request  Request.
+	 * @return mixed
+	 */
+	public static function add_field_to_post_summary( $response, $server, $request ) {
+		if ( ! function_exists( 'wp_register_entity_fields' ) || '/wp/v2/view-config' !== $request->get_route() || 'postType' !== $request['kind'] ) {
+			return $response;
+		}
+
+		/** This filter is documented in includes/class-post-date.php */
+		$post_types = apply_filters( 'newspack_updated_date_supported_post_types', [ 'post' ] );
+		if ( ! in_array( $request['name'], $post_types, true ) ) {
+			return $response;
+		}
+
+		$data = $response->get_data();
+		// An empty form reaches the response as an object, which cannot be read as an array.
+		if ( ! is_array( $data ) || ! is_array( $data['form'] ?? null ) || empty( $data['form']['fields'] ) || ! is_array( $data['form']['fields'] ) ) {
+			return $response;
+		}
+
+		$field_id = self::get_updated_date_field()['id'];
+		$ids      = array_map(
+			function ( $field ) {
+				return is_array( $field ) ? ( $field['id'] ?? '' ) : $field;
+			},
+			$data['form']['fields']
+		);
+		if ( in_array( $field_id, $ids, true ) ) {
+			return $response;
+		}
+
+		$date = array_search( 'date', $ids, true );
+		array_splice( $data['form']['fields'], false === $date ? count( $ids ) : $date + 1, 0, [ $field_id ] );
+		$response->set_data( $data );
+
+		return $response;
+	}
+
+	/**
+	 * Draw the "Updated" label on modified dates, and the updated date a
+	 * published date block adds, in the editor, from the data attributes
+	 * src/blocks/core-post-date adds, so the preview matches what
+	 * filter_post_date_block() renders on the front end.
 	 *
 	 * Hooked to `enqueue_block_assets` so it also reaches the iframed editor.
 	 */
@@ -598,7 +829,9 @@ class Post_Date {
 		wp_add_inline_style(
 			$handle,
 			'.wp-block-post-date[data-newspack-updated-before]::before{content:attr(data-newspack-updated-before)}' .
-			'.wp-block-post-date[data-newspack-updated-after]::after{content:attr(data-newspack-updated-after)}'
+			'.wp-block-post-date[data-newspack-updated-after]::after{content:attr(data-newspack-updated-after)}' .
+			'.wp-block-post-date[data-newspack-updated-date] time::after{content:var(--newspack-updated-date)}' .
+			'.wp-block-post-date[data-newspack-updated-date="next-line"] time::after{display:block}'
 		);
 	}
 }

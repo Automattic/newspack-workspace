@@ -1,3 +1,40 @@
+## newspack-network [2.24.1](https://github.com/Automattic/newspack-workspace/compare/newspack-network@2.24.0...newspack-network@2.24.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **newspack-plugin:** bundle newspack-blocks minus Content Loop ([#1442](https://github.com/Automattic/newspack-workspace/issues/1442)) ([a615737](https://github.com/Automattic/newspack-workspace/commit/a615737d714bee57f598d333725747c03d534b2d))
+
+# newspack-network [2.24.0](https://github.com/Automattic/newspack-workspace/compare/newspack-network@2.23.1...newspack-network@2.24.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* follow the site's date and time settings in lists (DSGNEWS-281) ([#1543](https://github.com/Automattic/newspack-workspace/issues/1543)) ([6d9048d](https://github.com/Automattic/newspack-workspace/commit/6d9048dfd1822565ebd7f7bfe03cc73c88ac85a9))
+* **icons:** replace plugins' hand-drawn copies with the shared icons ([#1684](https://github.com/Automattic/newspack-workspace/issues/1684)) ([d57a7d8](https://github.com/Automattic/newspack-workspace/commit/d57a7d89ea352f192244d270e541a7a77a8c334f))
+* **network:** check account role before incoming user-sync ([#1269](https://github.com/Automattic/newspack-workspace/issues/1269)) ([369b54d](https://github.com/Automattic/newspack-workspace/commit/369b54dd76ae90ad0887f02e2199605ce57d22bc))
+* **newspack-ui:** keep error snackbars until the reader closes them ([#1449](https://github.com/Automattic/newspack-workspace/issues/1449)) ([7fe216a](https://github.com/Automattic/newspack-workspace/commit/7fe216a25250c4d460c230298c7fc5042172398d))
+
+
+### Features
+
+* **icons:** redraw Newspack icons as stroke icons (DSGNEWS-285) ([#1648](https://github.com/Automattic/newspack-workspace/issues/1648)) ([53bd365](https://github.com/Automattic/newspack-workspace/commit/53bd3654d33708d778a2af52522b5d77d9a57119))
+* move every DataViews list to version 22 (DSGNEWS-277) ([#1526](https://github.com/Automattic/newspack-workspace/issues/1526)) ([ace5e85](https://github.com/Automattic/newspack-workspace/commit/ace5e85ac1cfa27b917526fba7df7f5d5c6b069d))
+* **network:** sync complimentary access to the hub (Part of NPPD-2319, [#1620](https://github.com/Automattic/newspack-workspace/issues/1620)) ([e987528](https://github.com/Automattic/newspack-workspace/commit/e987528e390772326547ce51ba685de9fb7c7f20))
+
+
+### Dependencies
+
+* **newspack-icons:** upgraded to 1.5.1
+* **newspack-scripts:** upgraded to 5.13.0
+
+## newspack-network [2.23.1](https://github.com/Automattic/newspack-workspace/compare/newspack-network@2.23.0...newspack-network@2.23.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **network:** keep synced sidebar fields read-only on WordPress 7.2 ([#1690](https://github.com/Automattic/newspack-workspace/issues/1690)) ([562ed7f](https://github.com/Automattic/newspack-workspace/commit/562ed7f8ea5fb37fbac9a447a59cbf2d196a67f8))
+
 # newspack-network [2.23.0](https://github.com/Automattic/newspack-workspace/compare/newspack-network@2.22.15...newspack-network@2.23.0) (2026-11-23)
 
 

@@ -1,25 +1,43 @@
 /* global newspackMyAccountV1 */
 
-import { onOverlaysClose, queuePageReload } from '../../reader-activation/utils';
+import { getPaymentReturnUrl, onOverlaysClose, queuePageReload } from '../../reader-activation/utils';
+import { fetchCartSetup } from '../../utils';
 
 window.newspackRAS = window.newspackRAS || [];
 
 let modalCheckoutRedirectUrl: string | null = null;
 
+const PAYMENT_RETURN_ACTIONS = [ 'resubscribe', 'renewal_early', 'donation_renewal', 'subscription_renewal', 'pay_order' ];
+
 /**
- * Handle the checkout complete event.
+ * Where to send the reader once a modal checkout closes. A payment toward a donation or
+ * subscription returns through My Account, which leads to what was paid for and says
+ * what changed. Otherwise: the subscription it paid for, the Donations page after a
+ * donation is restarted or bought again, or the order's page. Null reloads the current page instead,
+ * as after paying for a donation the reader is already on.
  *
- * @param data The order details object.
+ * @param data       The order details object.
+ * @param actionType The action of the button that opened the checkout.
+ * @return The URL, or null to reload.
  */
-function handleCheckoutComplete( data: NewspackModalCheckoutOrderDetails ) {
-	const { subscription_renewal, subscription_ids, order_id } = data;
-	if ( subscription_ids?.length ) {
-		modalCheckoutRedirectUrl = `${ newspackMyAccountV1.myAccountUrl }/view-subscription/${ subscription_ids[ 0 ] }`;
-	} else if ( subscription_renewal ) {
-		modalCheckoutRedirectUrl = `${ newspackMyAccountV1.myAccountUrl }/view-subscription/${ subscription_renewal }`;
-	} else if ( order_id ) {
-		modalCheckoutRedirectUrl = `${ newspackMyAccountV1.myAccountUrl }/view-order/${ order_id }`;
+export function getCheckoutRedirectUrl( data: NewspackModalCheckoutOrderDetails, actionType: string ): string | null {
+	const { subscription_renewal, subscription_ids, order_id, product_type } = data;
+	if ( order_id && newspackMyAccountV1.paymentReturnUrl && PAYMENT_RETURN_ACTIONS.includes( actionType ) ) {
+		return getPaymentReturnUrl( newspackMyAccountV1.paymentReturnUrl, order_id );
 	}
+	if ( subscription_ids?.length ) {
+		return `${ newspackMyAccountV1.myAccountUrl }/view-subscription/${ subscription_ids[ 0 ] }`;
+	}
+	if ( subscription_renewal ) {
+		return `${ newspackMyAccountV1.myAccountUrl }/view-subscription/${ subscription_renewal }`;
+	}
+	if ( ! order_id ) {
+		return null;
+	}
+	if ( 'donation' !== product_type ) {
+		return `${ newspackMyAccountV1.myAccountUrl }/view-order/${ order_id }`;
+	}
+	return [ 'resubscribe', 'order_again' ].includes( actionType ) ? newspackMyAccountV1.donationsUrl : null;
 }
 
 /**
@@ -64,7 +82,7 @@ export function registerModalCheckoutButton(
 	spinner.innerHTML = '<div class="newspack-ui__spinner"><span></span></div>';
 
 	const openCheckout = async ( url: string ) => {
-		const response = await fetch( url );
+		const response = await fetchCartSetup( url );
 		window.newspackOpenModalCheckout!( {
 			url: redirectToResponseUrl ? response.url : null,
 			title,
@@ -73,7 +91,7 @@ export function registerModalCheckoutButton(
 				// The modal-checkout API types its payload as `unknown`; it dispatches
 				// the order details these callbacks read.
 				const orderDetails = data as NewspackModalCheckoutOrderDetails;
-				handleCheckoutComplete( orderDetails );
+				modalCheckoutRedirectUrl = getCheckoutRedirectUrl( orderDetails, actionType );
 				if ( onCheckoutComplete ) {
 					onCheckoutComplete( orderDetails );
 				}

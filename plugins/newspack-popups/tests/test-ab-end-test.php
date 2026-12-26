@@ -505,6 +505,27 @@ class ABEndTestTest extends WP_UnitTestCase_PageWithPopups {
 	}
 
 	/**
+	 * Frozen results keep the note the source gave with them, so final counts
+	 * that may be short still say so.
+	 */
+	public function test_frozen_results_keep_their_note() {
+		$this->sign_in();
+		$this->create_running_test();
+		$this->end_request( 't', 'b' );
+		$this->backdate_end( 't', gmdate( 'Y-m-d\TH:i:s\Z', time() - 3 * DAY_IN_SECONDS ) );
+
+		$counts         = $this->counts( 1000, 19, 1000, 27 );
+		$counts['note'] = 'Some low-traffic counts may be missing.';
+		$this->use_provider( $counts );
+		$this->stats_request( 't' );
+
+		$this->use_provider( $this->counts( 5000, 10, 5000, 10 ) );
+		$stats = $this->stats_request( 't' )->get_data();
+		$this->assertTrue( $stats['source']['final'] );
+		$this->assertSame( 'Some low-traffic counts may be missing.', $stats['source']['note'] );
+	}
+
+	/**
 	 * An answer with no data yet is never frozen, even once settled.
 	 */
 	public function test_an_empty_answer_is_not_frozen() {
@@ -550,6 +571,36 @@ class ABEndTestTest extends WP_UnitTestCase_PageWithPopups {
 			[
 				'counts'     => $this->counts( 1000, 19, 1000, 20 ),
 				'fetched_at' => $ended_at,
+			],
+			HOUR_IN_SECONDS
+		);
+
+		$fresh = $this->use_provider( $this->counts( 1000, 19, 1000, 27 ) );
+		$stats = $this->stats_request( 't' )->get_data();
+		$this->assertCount( 1, $fresh->calls );
+		$this->assertSame( 27, $stats['variants']['b']['conversions'] );
+		$this->assertTrue( $stats['source']['final'] );
+	}
+
+	/**
+	 * The fetch before freezing isn't held back by the refresh limit: a copy
+	 * cached minutes before the end settled is still fetched again.
+	 */
+	public function test_a_copy_cached_just_before_settling_is_fetched_again() {
+		$this->sign_in();
+		$this->create_running_test();
+		$this->end_request( 't', 'b' );
+		$ended_at = gmdate( 'Y-m-d\TH:i:s\Z', time() - Newspack_Popups_AB_Dashboard::SETTLE_SECONDS - MINUTE_IN_SECONDS );
+		$this->backdate_end( 't', $ended_at );
+		$test  = $this->rows( 't' )[0];
+		$key   = new ReflectionMethod( 'Newspack_Popups_AB_Dashboard', 'cache_key' );
+		$key->setAccessible( true );
+		$stale = $this->use_provider( $this->counts( 1000, 19, 1000, 20 ) );
+		set_transient(
+			$key->invoke( null, $test, $stale->get_slug() ),
+			[
+				'counts'     => $this->counts( 1000, 19, 1000, 20 ),
+				'fetched_at' => gmdate( 'c', time() - 2 * MINUTE_IN_SECONDS ),
 			],
 			HOUR_IN_SECONDS
 		);

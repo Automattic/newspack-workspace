@@ -203,7 +203,7 @@ test(
     }
     await modalCheckout.getByRole("button", { name: "Donate now" }).click();
     await expect(
-      page.getByRole("heading", { name: "Transaction successful" })
+      modalCheckout.getByRole("heading", { name: "Transaction successful" })
     ).toBeVisible({ timeout: 30000 });
     await modalCheckout.getByRole("button", { name: "Continue" }).click();
 

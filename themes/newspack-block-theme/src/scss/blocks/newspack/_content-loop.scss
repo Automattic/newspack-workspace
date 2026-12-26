@@ -223,6 +223,11 @@
 					padding-bottom: 0;
 				}
 			}
+
+			&.newspack-archive-loop article:only-of-type {
+				border-bottom: 0;
+				padding-bottom: 0;
+			}
 		}
 
 		&.image-alignbehind {
@@ -344,6 +349,7 @@
 						"avatar date";
 
 					@include mixins.wpnbha-avatar($width: 48px);
+					@include mixins.wpnbha-avatar-cutout;
 
 					&:not(:has(.entry-date)) {
 						@include mixins.wpnbha-avatar($width: 24px);
@@ -371,6 +377,24 @@
 				}
 			}
 		}
+	}
+
+	.newspack-archive-loop__prompt {
+		--newspack--prompt-gap: var(--wp--preset--spacing--50);
+
+		margin-bottom: var(--newspack--prompt-gap);
+	}
+
+	article:last-of-type ~ .newspack-archive-loop__prompt {
+		margin: var(--newspack--prompt-gap) 0 0;
+	}
+
+	&.is-style-borders:not(.image-alignbehind, .is-grid) .newspack-archive-loop__prompt {
+		--newspack--prompt-gap: var(--wp--preset--spacing--30);
+	}
+
+	&.is-grid .newspack-archive-loop__prompt {
+		--newspack--prompt-gap: 0;
 	}
 
 	&.ts-10 article,
@@ -493,6 +517,27 @@
 	&.is-error {
 		.error {
 			@include mixins.notice(error, var(--wp--preset--spacing--20) 0 0);
+		}
+	}
+}
+
+.wp-block-newspack-blocks-content-loop {
+	.cat-links,
+	.newspack-tag-labels {
+		font-size: var(--wp--preset--font-size--small);
+		line-height: var(--wp--custom--line-height--small);
+		text-transform: uppercase;
+
+		a {
+			color: inherit;
+			text-decoration: none;
+			transition: color motion.$duration-color motion.$ease-color;
+
+			@include motion.hover {
+				&:hover {
+					color: color-mix(in oklab, currentcolor var(--wp--custom--state--hover), transparent);
+				}
+			}
 		}
 	}
 }

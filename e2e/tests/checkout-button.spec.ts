@@ -113,7 +113,7 @@ test("Add Checkout Button block to a page and buy the product", {
     .click();
 
   await expect(
-    page.getByRole("heading", { name: "Transaction successful" })
+    modalCheckout.getByRole("heading", { name: "Transaction successful" })
   ).toBeVisible({ timeout: 30000 });
 
   /**

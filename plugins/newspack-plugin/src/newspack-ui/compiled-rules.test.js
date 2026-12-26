@@ -19,13 +19,17 @@ const css = execFileSync(
 	{ cwd: path.resolve( __dirname, '../..' ), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
 ).replace( /\/\*[\s\S]*?\*\//g, '' );
 
-const rulesFor = selector =>
-	[ ...css.matchAll( /([^{}]+)\{([^{}]*)\}/g ) ]
+const FORCED_COLORS = /@media\s*\(forced-colors:\s*active\)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g;
+const forcedColorsCss = [ ...css.matchAll( FORCED_COLORS ) ].map( match => match[ 1 ] ).join( '\n' );
+const baseCss = css.replace( FORCED_COLORS, '' );
+
+const rulesFor = ( selector, source = css ) =>
+	[ ...source.matchAll( /([^{}]+)\{([^{}]*)\}/g ) ]
 		.filter( ( [ , selectors ] ) => selectors.split( ',' ).some( s => s.trim() === selector ) )
 		.map( ( [ , , body ] ) => body );
 
-const declarationsOf = ( selector, property ) =>
-	rulesFor( selector ).flatMap( body =>
+const declarationsOf = ( selector, property, source = css ) =>
+	rulesFor( selector, source ).flatMap( body =>
 		[ ...body.matchAll( new RegExp( `(?:^|;|\\s)${ property }\\s*:\\s*([^;]+)`, 'g' ) ) ].map( match => match[ 1 ].trim() )
 	);
 
@@ -40,6 +44,28 @@ describe( 'Newspack UI compiled rules', () => {
 		} );
 	} );
 
+	it( 'a closed dropdown menu takes no space on the page', () => {
+		expect( declarationsOf( '.newspack-ui .newspack-ui__dropdown__content', 'display' ) ).toEqual( [ 'none' ] );
+		expect( declarationsOf( '.newspack-ui .newspack-ui__dropdown.active .newspack-ui__dropdown__content', 'display' ) ).toEqual( [ 'block' ] );
+	} );
+
+	it( 'generic label and checkbox rules leave the switch to its own styles', () => {
+		const GENERIC =
+			/^\.newspack-ui (\.newspack-ui__input-card )?label(?=$|:)|label[^ ]*:has\(input\[type="?checkbox"?\]\)|^\.newspack-ui input\[type="?checkbox"?\]/;
+		const generic = [ ...css.matchAll( /([^{}]+)\{[^{}]*\}/g ) ]
+			.flatMap( ( [ , selectors ] ) => selectors.split( /,(?![^()]*\))/ ).map( selector => selector.trim() ) )
+			.filter( selector => GENERIC.test( selector ) );
+		expect( generic.some( selector => selector.includes( '.newspack-my-account' ) ) ).toBe( true );
+		expect( generic.some( selector => selector.includes( '.newspack-ui__input-card label' ) ) ).toBe( true );
+		generic.forEach( selector => expect( selector ).toMatch( /:where\(:not\(\.newspack-ui__switch(__input)?\)\)/ ) );
+	} );
+
+	it( 'the switch input covers its label, even where a theme forces a checkbox size', () => {
+		const input = '.newspack-ui__switch .newspack-ui__switch__input[type=checkbox]';
+		expect( declarationsOf( input, 'width' ) ).toEqual( [ '100% !important' ] );
+		expect( declarationsOf( input, 'height' ) ).toEqual( [ '100% !important' ] );
+	} );
+
 	it( 'modal strong keeps the strong weight', () => {
 		expect( declarationsOf( '.newspack-ui__modal strong', 'font-weight' ) ).toEqual( [ 'var(--newspack-ui-font-weight-strong)' ] );
 	} );
@@ -50,20 +76,19 @@ describe( 'Newspack UI compiled rules', () => {
 		weights.forEach( weight => expect( weight ).toBe( HEADING_WEIGHT ) );
 	} );
 
-	it( 'the Google button resets typography to Neutral values and follows the button radius', () => {
-		const bodies = rulesFor( '.newspack-ui .newspack-ui__button--google-oauth' ).join( ';' );
-		[
-			[ 'button-font-family', 'var(--newspack-ui-font-family)' ],
-			[ 'button-font-size', '16px' ],
-			[ 'button-line-height', '1.5' ],
-			[ 'button-font-weight', 'var(--newspack-ui-font-weight-strong)' ],
-			[ 'button-letter-spacing', 'normal' ],
-			[ 'button-text-transform', 'none' ],
-			[ 'button-white-space', 'nowrap' ],
-		].forEach( ( [ name, value ] ) => {
-			expect( bodies ).toContain( `--newspack-ui-${ name }: ${ value }` );
-		} );
-		expect( bodies ).not.toContain( '--newspack-ui-radius-button' );
+	it( 'the Google button overrides no button typography except wrapping', () => {
+		const declarations = rulesFor( '.newspack-ui .newspack-ui__button--google-oauth' )
+			.flatMap( body => body.split( ';' ) )
+			.map( declaration => declaration.trim() )
+			.filter( Boolean );
+		expect( declarations ).toEqual( [ '--newspack-ui-button-white-space: nowrap' ] );
+	} );
+
+	it( 'the Google icon keeps its size when the button label wraps', () => {
+		const iconRules = [ ...css.matchAll( /([^{}]+)\{([^{}]*)\}/g ) ]
+			.filter( ( [ , selectors ] ) => selectors.trim().endsWith( '.newspack-ui__svg-icon--google' ) )
+			.map( ( [ , , body ] ) => body );
+		expect( iconRules.join( ';' ) ).toMatch( /flex-shrink:\s*0/ );
 	} );
 
 	it( 'helper text, inline errors and badges read the body font', () => {
@@ -81,5 +106,32 @@ describe( 'Newspack UI compiled rules', () => {
 			expect( selector ).toContain( 'a:where(.newspack-ui__link)' );
 			expect( selector.replace( /:where\([^)]*\)/g, '' ) ).not.toContain( '.newspack-ui__link' );
 		} );
+	} );
+
+	it( 'the meter fill reads the override, then the modifier tone, then the text color', () => {
+		expect( declarationsOf( '.newspack-ui__meter__fill', 'background', baseCss ) ).toEqual( [
+			'var(--newspack-ui-meter-color, var(--newspack-ui-meter-tone, var(--newspack-ui-color-text)))',
+		] );
+		expect( css.match( /--newspack-ui-meter-color\s*:/ ) ).toBeNull();
+		expect( declarationsOf( '.newspack-ui__meter', '--newspack-ui-meter-tone' ) ).toEqual( [] );
+	} );
+
+	it( 'each meter modifier sets its tone', () => {
+		[
+			[ 'primary', 'mark' ],
+			[ 'success', 'success' ],
+			[ 'warning', 'warning-dot' ],
+			[ 'error', 'error' ],
+		].forEach( ( [ modifier, token ] ) => {
+			expect( declarationsOf( `.newspack-ui__meter--${ modifier }`, '--newspack-ui-meter-tone' ) ).toEqual( [
+				`var(--newspack-ui-color-${ token })`,
+			] );
+		} );
+	} );
+
+	it( 'the meter draws in system colors when colors are forced', () => {
+		expect( declarationsOf( '.newspack-ui__meter', 'border', forcedColorsCss ) ).toEqual( [ '1px solid CanvasText' ] );
+		expect( declarationsOf( '.newspack-ui__meter__fill', 'background', forcedColorsCss ) ).toEqual( [ 'CanvasText' ] );
+		expect( declarationsOf( '.newspack-ui__meter__fill', 'forced-color-adjust', forcedColorsCss ) ).toEqual( [ 'none' ] );
 	} );
 } );

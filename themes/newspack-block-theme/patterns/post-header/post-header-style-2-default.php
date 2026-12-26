@@ -3,7 +3,7 @@
  * Title: Post Header - Style 2
  * Slug: newspack-block-theme/post-header-style-2
  * Categories: newspack-block-theme-post-header
- * Viewport Width: 632
+ * Viewport Width: 800
  * Inserter: yes
  *
  * @package Newspack_Block_Theme
@@ -22,7 +22,7 @@
 	</div>
 	<!-- /wp:group -->
 
-	<!-- wp:newspack-block-theme/article-subtitle {} /-->
+	<!-- wp:newspack-block-theme/article-subtitle {"fontSize":"large"} /-->
 
 	<!-- wp:pattern {"slug":"newspack-block-theme/post-meta-single-line-avatar"} /-->
 

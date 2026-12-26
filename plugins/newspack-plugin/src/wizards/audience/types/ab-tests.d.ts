@@ -33,6 +33,18 @@ type ABTestDuplicate = {
 };
 
 /**
+ * A published overlay that can show in place of a running overlay test for
+ * some readers. `segments` names the segments whose readers it can take, and
+ * is empty when it can take all of the test's readers.
+ */
+type ABTestCompetitor = {
+	id: number;
+	title: string;
+	edit_link?: string | null;
+	segments: string[];
+};
+
+/**
  * A test from the list route.
  */
 type ABTest = {
@@ -45,6 +57,7 @@ type ABTest = {
 	started_at?: string;
 	ended_at?: string;
 	duplicates?: ABTestDuplicate[];
+	competitors?: ABTestCompetitor[];
 	prompt_count?: number;
 	goal?: string;
 	goal_label?: string;
@@ -67,6 +80,25 @@ type ABTestStatVariant = {
 type ABTestComparison = {
 	confidence?: number | null;
 	label?: string;
+	estimate?: ABTestEstimate | null;
+};
+
+/**
+ * Readers, and days at the current pace, a test still needs to reach one
+ * confidence label. Days are null when the test has no pace yet.
+ */
+type ABTestEstimateStep = {
+	readers: number;
+	days: number | null;
+};
+
+/**
+ * How much longer a comparison needs, per label; null for a label it can't
+ * estimate or has already reached.
+ */
+type ABTestEstimate = {
+	directional?: ABTestEstimateStep | null;
+	reliable?: ABTestEstimateStep | null;
 };
 
 /**
@@ -77,6 +109,8 @@ type ABTestStatsSource = {
 	final?: boolean;
 	reason?: string;
 	fetched_at?: string;
+	// Whether the counts came from the server's cache rather than a new fetch.
+	cached?: boolean;
 	unit?: string;
 };
 
@@ -129,6 +163,26 @@ type ABTestsData = {
 	goals?: Record< string, string >;
 	provider?: ABTestProvider;
 	labels?: Record< string, string >;
+	thresholds?: Record< string, number >;
+};
+
+/**
+ * The list route's `labels` and `thresholds`, which the card and the End Test
+ * modal word their confidence sentences from.
+ */
+type ABTestCopy = {
+	labels?: Record< string, string >;
+	thresholds?: Record< string, number >;
+};
+
+/**
+ * The version ahead of a running test with no reliable winner, the version
+ * set against it, and their comparison.
+ */
+type ABTestLeadingPair = {
+	leader: string;
+	other: string;
+	comparison: ABTestComparison | null;
 };
 
 /**

@@ -254,7 +254,7 @@ final class Magic_Link {
 		 */
 		$hash_args = \apply_filters( 'newspack_magic_link_client_hash_args', $hash_args );
 
-		return ! empty( $hash_args ) ? \wp_hash( implode( '', $hash_args ) ) : null;
+		return ! empty( $hash_args ) ? \wp_hash( implode( '', $hash_args ), 'auth', 'sha256' ) : null;
 	}
 
 	/**
@@ -426,7 +426,7 @@ final class Magic_Link {
 		if ( ! empty( $secret ) ) {
 			return $secret;
 		}
-		$secret = wp_hash( $user->user_email );
+		$secret = wp_hash( $user->user_email, 'auth', 'sha256' );
 		\update_user_meta( $user->ID, self::USER_SECRET_META, $secret );
 		return $secret;
 	}
@@ -957,8 +957,9 @@ final class Magic_Link {
 				$query_args[ $param ] = \sanitize_text_field( \wp_unslash( $_GET[ $param ] ) );
 			}
 		}
-		$redirect = \sanitize_url( \wp_unslash( $_GET['redirect'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$redirect = \wp_validate_redirect(
+		$query_args = array_merge( $query_args, Renewal_Payment_Link::get_link_args( \wp_unslash( $_GET ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$redirect   = \sanitize_url( \wp_unslash( $_GET['redirect'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$redirect   = \wp_validate_redirect(
 			\add_query_arg( $query_args, $redirect ),
 			\remove_query_arg( [ 'action', 'secret', 'token' ] )
 		);

@@ -96,6 +96,87 @@ Default direction is `row`, default gap is `spacer-2` (12px).
 
 ---
 
+## Meter
+
+`newspack-ui__meter` is a thin bar that shows an amount out of a known total, such as gifts left in a period. Set the fill's width with an inline `width` percentage, not `inline-size`, which `wp_kses_post()` strips. The bar fills from the start edge, so it mirrors in right-to-left languages.
+
+| Class | Fill color |
+|-------|------------|
+| `newspack-ui__meter` | Text color, on a border-color track |
+| `newspack-ui__meter--primary` | `--newspack-ui-color-mark`, the color of a checked checkbox or radio. With the Theme style (the block theme), it is the button background from the global styles, or the accent color when no button color is set; a color too pale to read against the background (APCA Lc under 45) falls back to the text color. Without the Theme style (the classic theme), it is the text color, like a primary button |
+| `newspack-ui__meter--success` | `--newspack-ui-color-success` |
+| `newspack-ui__meter--warning` | `--newspack-ui-color-warning-dot` |
+| `newspack-ui__meter--error` | `--newspack-ui-color-error` |
+
+To use another color, set `--newspack-ui-meter-color` on the meter or on any ancestor. It wins over the modifiers, and newspack-ui never sets it itself. Never let the color carry meaning on its own: the text next to the bar states the value, and the state when there is one.
+
+Always show the value as visible text next to the bar: a bar alone cannot be read to an exact amount. Then pick the markup for what assistive technology should hear.
+
+When the visible text reads as the value, hide the bar from assistive technology:
+
+```html
+<p>7 of 10 left</p>
+<div class="newspack-ui__meter" aria-hidden="true">
+	<span class="newspack-ui__meter__fill" style="width: 70%"></span>
+</div>
+```
+
+When the text next to the bar is only a name, make the bar a `meter` that carries the value, and hide the visible value so it is not read twice:
+
+```html
+<p id="gifts-label">Gift articles</p>
+<p aria-hidden="true">7 of 10 left</p>
+<div class="newspack-ui__meter newspack-ui__meter--primary" role="meter" aria-labelledby="gifts-label" aria-valuemin="0" aria-valuemax="10" aria-valuenow="7" aria-valuetext="7 of 10 left">
+	<span class="newspack-ui__meter__fill" style="width: 70%"></span>
+</div>
+```
+
+In content filtered by `wp_kses_post()`, such as notice messages and modal content, use the first pattern: kses keeps `role` and `aria-labelledby` but strips the `aria-value*` attributes, so a `meter` there would have no value.
+
+---
+
+## Range slider
+
+A plain `input[type="range"]` inside `.newspack-ui` needs no class. It draws the browser's native slider with no field box, full width in a 20px control area, tinted with the text color (`--newspack-ui-color-text`). It sets `appearance: auto`, so a theme rule that strips native range styling, such as the classic theme's `appearance: none`, cannot remove the track. The track and thumb follow the scheme of the surface the slider sits on (`--newspack-ui-surface-color-scheme`), which the Theme style prints only when the page's scheme differs from the fields'; otherwise they follow `--newspack-ui-color-scheme`. Number, date, time, color and select controls follow `--newspack-ui-color-scheme`, the field's scheme. Keyboard focus draws the focus ring and halo; a disabled slider takes the disabled ink.
+
+Unlike a `meter`, a slider is a control: give it a visible `<label>`, and show the current value as text when the reader needs the exact number.
+
+```html
+<label for="text-size">Text size</label>
+<input id="text-size" type="range" min="80" max="140" step="10" value="100">
+```
+
+---
+
+## Switch
+
+A checkbox with the switch role and a drawn track, for a setting that applies at once. It works with or without a `.newspack-ui` container. Print it with the PHP helper, which prints nothing without a label and falls back to the plain switch when only one icon is given:
+
+```php
+Newspack_UI::print_switch(
+	[
+		'label'      => __( 'Dark mode', 'newspack-plugin' ),
+		'hide_label' => true,      // Screen readers only.
+		'icon_off'   => 'shadow',  // Any Newspack_UI_Icons name. Both icons or neither.
+		'icon_on'    => 'moon',
+		'class'      => 'newspack-ui__switch--inherit-color',
+	]
+);
+```
+
+`get_switch()` returns the same markup. Both also take `id`, `name`, `value`, `checked` and `disabled`. The input has `autocomplete="off"`. A modal strips the switch role and the icons from its `content` unless you pass `content_is_safe`, which prints all of `content` as it is, so escape everything else in it.
+
+| Class | Description |
+|-------|-------------|
+| `newspack-ui__switch` | The `<label>` around the text, the input and the track |
+| `newspack-ui__switch__label` | The text; add `screen-reader-text` to hide it |
+| `newspack-ui__switch__input` | The native checkbox, `role="switch"` |
+| `newspack-ui__switch__track` | The drawing, hidden from screen readers |
+| `newspack-ui__switch--icons` | Larger track with an icon for each state, read from `--newspack-ui-switch-icon-off` and `--newspack-ui-switch-icon-on` |
+| `newspack-ui__switch--inherit-color` | Takes the color of the surrounding text, for headers and other colored surfaces |
+
+---
+
 ## Spacing (Margin)
 
 `newspack-ui__spacing-{side}--{n}` — sets margin on one side. `n` is `0–12` (same scale as stack gaps above).

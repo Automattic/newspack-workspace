@@ -77,6 +77,7 @@ class Orders extends Woo_Store {
 		update_post_meta( $local_id, 'subscription_relationship', $order->get_subscription_relationship() );
 		update_post_meta( $local_id, 'currency', $order->get_currency() );
 		update_post_meta( $local_id, 'total', $order->get_total() );
+		update_post_meta( $local_id, 'date_created', $order->get_date_created() );
 		update_post_meta( $local_id, 'payment_method_title', $order->get_payment_method_title() );
 		update_post_meta( $local_id, 'is_complimentary', $order->is_complimentary() ? 1 : 0 );
 
@@ -85,7 +86,7 @@ class Orders extends Woo_Store {
 			'ID'          => $local_id,
 			'post_status' => self::get_post_status_for_db( $order->get_status_after() ),
 		];
-		$update       = wp_update_post( $update_array );
+		$update       = wp_update_post( self::with_moved_reader( $order, $local_id, $update_array ) );
 		Debugger::log( 'Updated post status: ' . $update );
 
 		return $local_id;

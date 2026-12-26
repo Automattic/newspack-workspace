@@ -207,6 +207,13 @@ final class Newspack_Popups_Model {
 			return new \WP_Error( $placement_error->get_error_code(), esc_html( $placement_error->get_error_message() ), $placement_error->get_error_data() );
 		}
 		foreach ( $options as $key => $value ) {
+			// A test's setup is written only by the A/B routes and the editor's
+			// REST save, which enforce its locks; this shared save never writes it.
+			// The default branch below writes any unknown key, so the keys are
+			// skipped here, for prompts in a test and out of one.
+			if ( in_array( $key, Newspack_Popups_AB_Tests::META_KEYS, true ) || Newspack_Popups_AB_Tests::META_REVISION === $key ) {
+				continue;
+			}
 			switch ( $key ) {
 				case 'frequency':
 					if ( ! in_array( $value, [ 'once', 'weekly', 'daily', 'always', 'custom' ] ) ) {
@@ -588,42 +595,65 @@ final class Newspack_Popups_Model {
 	/**
 	 * Generates the possible sizes for a popup.
 	 *
+	 * The extra large sizes are offered on block themes only, and are flagged
+	 * with `block_theme_only`. Saved values still validate on classic themes,
+	 * which render them like Large.
+	 *
+	 * @param bool $include_all Whether to include the block-theme-only sizes on any theme.
+	 *
 	 * @return array popup possible sizes
 	 */
-	public static function get_popup_size_options() {
+	public static function get_popup_size_options( $include_all = false ) {
+		$sizes = [
+			[
+				'value' => 'x-small',
+				'label' => __( 'Extra Small', 'newspack-popups' ),
+			],
+			[
+				'value' => 'small',
+				'label' => __( 'Small', 'newspack-popups' ),
+			],
+			[
+				'value' => 'medium',
+				'label' => __( 'Medium', 'newspack-popups' ),
+			],
+			[
+				'value' => 'large',
+				'label' => __( 'Large', 'newspack-popups' ),
+			],
+		];
+		if ( $include_all || self::is_block_theme() ) {
+			$sizes[] = [
+				'value'            => 'x-large',
+				'label'            => __( 'Extra Large', 'newspack-popups' ),
+				'block_theme_only' => true,
+			];
+			$sizes[] = [
+				'value'            => 'xx-large',
+				'label'            => __( 'Extra Extra Large', 'newspack-popups' ),
+				'block_theme_only' => true,
+			];
+		}
+		$sizes[] = [
+			'value' => 'full-width',
+			'label' => __( 'Full-Width', 'newspack-popups' ),
+		];
+
 		/**
 		 * Filters the list of possible popup sizes.
 		 *
-		 * @param array Array of possible popup sizes.
+		 * @param array $sizes Array of possible popup sizes.
 		 *     $params = [
-		 *          'value' => (string) size value.
-		 *          'label' => (string) size label to be displayed.
+		 *          'value'            => (string) size value.
+		 *          'label'            => (string) size label to be displayed.
+		 *          'block_theme_only' => (bool) Optional. Whether the size is offered on block themes only.
 		 *     ]
+		 * @param bool  $include_all Whether the block-theme-only sizes were included on any theme.
 		 */
 		return apply_filters(
 			'newspack_popups_size_options',
-			[
-				[
-					'value' => 'x-small',
-					'label' => __( 'Extra Small', 'newspack-popups' ),
-				],
-				[
-					'value' => 'small',
-					'label' => __( 'Small', 'newspack-popups' ),
-				],
-				[
-					'value' => 'medium',
-					'label' => __( 'Medium', 'newspack-popups' ),
-				],
-				[
-					'value' => 'large',
-					'label' => __( 'Large', 'newspack-popups' ),
-				],
-				[
-					'value' => 'full-width',
-					'label' => __( 'Full-Width', 'newspack-popups' ),
-				],
-			]
+			$sizes,
+			$include_all
 		);
 	}
 
@@ -1228,6 +1258,7 @@ final class Newspack_Popups_Model {
 		$classes[]            = $is_newsletter_prompt ? 'newspack-newsletter-prompt-inline' : null;
 		$classes[]            = self::is_block_theme() ? 'is-layout-constrained' : null;
 		$classes[]            = self::is_block_theme() ? 'newspack-popup--block-theme' : null;
+		$classes[]            = self::keep_light_class( $popup );
 		$classes              = array_merge( $classes, explode( ' ', $popup['options']['additional_classes'] ) );
 		$assigned_segments    = Newspack_Segments_Model::get_popup_segments_ids_string( $popup['id'] );
 		$frequency_config     = self::get_frequency_config( $popup );
@@ -1393,6 +1424,7 @@ final class Newspack_Popups_Model {
 		$classes                        = array_merge( $classes, explode( ' ', $popup['options']['additional_classes'] ) );
 		$wrapper_classes                = [ 'newspack-popup-wrapper' ];
 		$wrapper_classes[]              = 'publish' !== $popup['status'] ? 'newspack-inactive-popup-status' : null;
+		$wrapper_classes[]              = self::keep_light_class( $popup );
 		$is_scroll_triggered            = 'scroll' === $popup['options']['trigger_type'];
 		$assigned_segments              = Newspack_Segments_Model::get_popup_segments_ids_string( $popup['id'] );
 		$frequency_config               = self::get_frequency_config( $popup );
@@ -1764,7 +1796,7 @@ final class Newspack_Popups_Model {
 	 * Whichever of black or white reads better by APCA (ties to black).
 	 *
 	 * Keep in sync with: \Newspack\newspack_get_color_contrast() (newspack-plugin),
-	 * Newspack_Blocks::get_color_for_contrast() and getColorForContrast() in donate/utils.ts (newspack-blocks),
+	 * Newspack_Blocks::get_color_for_contrast() and getColorForContrast() in donate/utils.ts (newspack-plugin),
 	 * newspack_get_color_contrast() (newspack-theme), getContrastColor() in contrast-color.js (packages/components),
 	 * and Newspack_Listings\Curated_List_Block\contrast_text_color() (newspack-listings).
 	 * The block theme's Newspack_Block_Theme\Contrast::get_text_color() makes the same pick (it leaves the property unset for unparseable input).
@@ -1846,6 +1878,22 @@ final class Newspack_Popups_Model {
 		return self::site_background_available()
 			&& self::is_overlay( $popup )
 			&& [ 255, 255, 255 ] === self::parse_hex_channels( $popup['options']['background_color'] ?? '' );
+	}
+
+	/**
+	 * The class that keeps a prompt's own background, and the light colors on it, on a dark page.
+	 *
+	 * The block theme gives the same class to blocks whose custom background has no dark version.
+	 *
+	 * @param array $popup A Pop-up object.
+	 * @return string The class, or an empty string when the prompt follows the page.
+	 */
+	public static function keep_light_class( array $popup ): string {
+		if ( self::uses_site_background( $popup ) || ! class_exists( '\Newspack\Dark_Mode' ) || ! \Newspack\Dark_Mode::is_enabled() ) {
+			return '';
+		}
+
+		return 'newspack-keep-light';
 	}
 
 	/**

@@ -2,14 +2,14 @@
 # This file is distributed under the same license as the Newspack Sponsors plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: Newspack Sponsors 2.2.4\n"
+"Project-Id-Version: Newspack Sponsors 2.2.5\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-sponsors\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-08-11T17:40:44+00:00\n"
+"POT-Creation-Date: 2026-12-07T18:56:24+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: newspack-sponsors\n"
@@ -35,168 +35,168 @@ msgstr ""
 msgid "Automattic"
 msgstr ""
 
-#: includes/class-core.php:143
+#: includes/class-core.php:159
 msgctxt "post type general name"
 msgid "Sponsors"
 msgstr ""
 
-#: includes/class-core.php:144
+#: includes/class-core.php:160
 msgctxt "post type singular name"
 msgid "Sponsor"
 msgstr ""
 
-#: includes/class-core.php:145
+#: includes/class-core.php:161
 msgctxt "admin menu"
 msgid "Sponsors"
 msgstr ""
 
-#: includes/class-core.php:146
+#: includes/class-core.php:162
 msgctxt "add new on admin bar"
 msgid "Sponsor"
 msgstr ""
 
-#: includes/class-core.php:147
+#: includes/class-core.php:163
 msgctxt "popup"
 msgid "Add New"
 msgstr ""
 
-#: includes/class-core.php:148
-#: includes/class-core.php:346
+#: includes/class-core.php:164
+#: includes/class-core.php:362
 msgid "Add New Sponsor"
 msgstr ""
 
-#: includes/class-core.php:149
+#: includes/class-core.php:165
 msgid "New Sponsor"
 msgstr ""
 
-#: includes/class-core.php:150
-#: includes/class-core.php:343
+#: includes/class-core.php:166
+#: includes/class-core.php:359
 msgid "Edit Sponsor"
 msgstr ""
 
-#: includes/class-core.php:151
-#: includes/class-core.php:344
+#: includes/class-core.php:167
+#: includes/class-core.php:360
 msgid "View Sponsor"
 msgstr ""
 
-#: includes/class-core.php:152
+#: includes/class-core.php:168
 msgid "All Sponsors"
 msgstr ""
 
-#: includes/class-core.php:153
-#: includes/class-core.php:339
+#: includes/class-core.php:169
+#: includes/class-core.php:355
 msgid "Search Sponsors"
 msgstr ""
 
-#: includes/class-core.php:154
+#: includes/class-core.php:170
 msgid "Parent Sponsors:"
 msgstr ""
 
-#: includes/class-core.php:155
-#: includes/class-core.php:348
+#: includes/class-core.php:171
+#: includes/class-core.php:364
 msgid "No sponsors found."
 msgstr ""
 
-#: includes/class-core.php:156
+#: includes/class-core.php:172
 msgid "No sponsors found in Trash."
 msgstr ""
 
-#: includes/class-core.php:157
+#: includes/class-core.php:173
 msgid "Sponsor Logo"
 msgstr ""
 
-#: includes/class-core.php:158
+#: includes/class-core.php:174
 msgid "Set sponsor logo"
 msgstr ""
 
-#: includes/class-core.php:159
+#: includes/class-core.php:175
 msgid "Remove sponsor logo"
 msgstr ""
 
-#: includes/class-core.php:160
+#: includes/class-core.php:176
 msgid "Use as sponsor logo"
 msgstr ""
 
-#: includes/class-core.php:185
+#: includes/class-core.php:201
 msgid "A URL to link to when displaying this sponsor’s info."
 msgstr ""
 
-#: includes/class-core.php:200
+#: includes/class-core.php:216
 msgid "(Optional) Text shown in category flag. This text will override site-wide default settings."
 msgstr ""
 
-#: includes/class-core.php:215
+#: includes/class-core.php:231
 msgid "(Optional) Text shown to explain sponsorship by this sponsor."
 msgstr ""
 
-#: includes/class-core.php:230
+#: includes/class-core.php:246
 msgid "(Optional) Text shown in lieu of a byline on sponsored posts. This is combined with the Sponsor Name to form a full byline."
 msgstr ""
 
-#: includes/class-core.php:244
+#: includes/class-core.php:260
 msgid "Scope of sponsorship this sponsor offers (native content vs. underwritten)."
 msgstr ""
 
-#: includes/class-core.php:258
+#: includes/class-core.php:274
 #: dist/editor.js:1
 #: src/editor/sidebar/index.js:98
 msgid "Display the sponsor only in the byline, or both the sponsor and post author."
 msgstr ""
 
-#: includes/class-core.php:273
+#: includes/class-core.php:289
 msgid "Display the sponsor only, or display categories alongside the sponsor."
 msgstr ""
 
-#: includes/class-core.php:288
+#: includes/class-core.php:304
 msgid "Display the underwriter blurb in standard or simple-text format."
 msgstr ""
 
-#: includes/class-core.php:303
+#: includes/class-core.php:319
 msgid "Display the underwriter blurb at the top or bottom of the post."
 msgstr ""
 
-#: includes/class-core.php:319
+#: includes/class-core.php:335
 msgid "If this value is true, this sponsor will not be shown on single posts unless directly assigned to a post. It will still appear on category/tag archive pages, if applicable."
 msgstr ""
 
-#: includes/class-core.php:337
-#: includes/class-core.php:338
-#: includes/class-core.php:340
 #: includes/class-core.php:353
 #: includes/class-core.php:354
-#: includes/class-core.php:355
+#: includes/class-core.php:356
+#: includes/class-core.php:369
+#: includes/class-core.php:370
+#: includes/class-core.php:371
 msgid "Sponsors"
 msgstr ""
 
-#: includes/class-core.php:341
+#: includes/class-core.php:357
 msgid "Parent Sponsor"
 msgstr ""
 
-#: includes/class-core.php:342
+#: includes/class-core.php:358
 msgid "Parent Sponsor:"
 msgstr ""
 
-#: includes/class-core.php:345
+#: includes/class-core.php:361
 msgid "Update Sponsor"
 msgstr ""
 
-#: includes/class-core.php:347
+#: includes/class-core.php:363
 msgid "New Sponsor Name"
 msgstr ""
 
-#: includes/class-core.php:349
+#: includes/class-core.php:365
 msgid "No sponsors"
 msgstr ""
 
-#: includes/class-core.php:350
+#: includes/class-core.php:366
 msgid "Sponsors list navigation"
 msgstr ""
 
-#: includes/class-core.php:351
+#: includes/class-core.php:367
 msgid "Sponsors list"
 msgstr ""
 
-#: includes/class-core.php:352
+#: includes/class-core.php:368
 msgid "&larr; Back to Sponsors"
 msgstr ""
 

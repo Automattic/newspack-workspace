@@ -38,15 +38,18 @@ test("Donations",  {
     .getByRole("button", { name: "Donate now" })
     .click();
 
+  // The thank-you screen hides the modal's title bar, along with its Close
+  // button, so its heading is the one inside the checkout frame.
   await expect(
-    page.getByRole("heading", { name: "Transaction successful" })
+    getModalCheckout(page).getByRole("heading", {
+      name: "Transaction successful",
+    })
   ).toBeVisible();
 
-  await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
   await getModalCheckout(page)
     .getByRole("button", { name: "Continue" })
     .click();
-  await expect(page.getByRole("button", { name: "Close" })).not.toBeVisible();
+  await expect(page.locator("#newspack_modal_checkout")).toBeHidden();
 
   /**
    * Go to "My Account" page – it's now available as the reader account has been created.

@@ -246,28 +246,17 @@ body.newspack-has-countdown-banner:has(.newspack-countdown-banner__cta.is-style-
 			box-shadow: none;
 		}
 
+		// The preview frame stands in for the page edge, so the banner sits flush inside it.
 		.newspack-wizard & {
 			position: relative;
 			z-index: 0;
-
-			@media (prefers-reduced-motion: no-preference) {
-				transition: box-shadow var(--wpds-motion-duration-md, 200ms) var(--wpds-motion-easing-balanced, cubic-bezier(0.4, 0, 0.2, 1));
-			}
+			box-shadow: none;
 
 			&-preview {
 				border: 1px solid var(--wp-components-color-gray-600, #{wp-colors.$gray-600});
 				border-radius: 2px;
 				overflow: clip;
-				padding: 32px 3px 3px;
 				pointer-events: none;
-
-				@media (prefers-reduced-motion: no-preference) {
-					transition: padding-top var(--wpds-motion-duration-md, 200ms) var(--wpds-motion-easing-balanced, cubic-bezier(0.4, 0, 0.2, 1));
-				}
-
-				&:has(.has-no-shadow) {
-					padding-top: 3px;
-				}
 			}
 		}
 	}
@@ -282,6 +271,33 @@ body.newspack-has-countdown-banner:has(.newspack-countdown-banner__cta.is-style-
 
 	&__copy-button {
 		margin-top: var(--newspack-ui-spacer-2) !important;
+	}
+}
+
+.entry-meta :has(+ .newspack-content-gifting__gift-button) {
+	margin-inline-end: var(--newspack-ui-spacer-4);
+}
+
+@mixin gift-button-on-dark-header {
+	color: inherit;
+
+	.newspack-ui__button {
+		color: inherit;
+		--newspack-ui-button-ink: currentcolor;
+		--newspack-ui-button-bg-hover: color-mix(in oklab, transparent var(--newspack-ui-color-mix-hover), currentcolor);
+		--newspack-ui-button-bg-pressed: color-mix(in oklab, transparent var(--newspack-ui-color-mix-pressed), currentcolor);
+		--newspack-ui-button-focus: currentcolor;
+		--newspack-ui-button-focus-halo-color: color-mix(in oklab, currentcolor var(--newspack-ui-focus-halo-mix), transparent);
+	}
+}
+
+.featured-image-behind .newspack-content-gifting__gift-button {
+	@include gift-button-on-dark-header;
+}
+
+@include mixins.media( tablet ) {
+	.featured-image-beside .newspack-content-gifting__gift-button {
+		@include gift-button-on-dark-header;
 	}
 }
 

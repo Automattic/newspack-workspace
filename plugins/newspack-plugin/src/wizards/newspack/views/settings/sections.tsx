@@ -61,10 +61,13 @@ import ThemeAndBrand from './theme-and-brand';
 import Collections from './collections';
 import Print from './print';
 import Privacy from './privacy';
+import type { WizardSection } from '../../../../../packages/components/src/wizard';
 
 type SectionKeys = keyof typeof settingsTabs;
 
-const sectionComponents: Partial< Record< SectionKeys | 'default', ( props: { isPartOfSetup?: boolean } ) => React.ReactNode > > = {
+type SectionComponent = ( props: { isPartOfSetup?: boolean } ) => React.ReactNode;
+
+const sectionComponents: Partial< Record< SectionKeys, SectionComponent > > & { default: SectionComponent } = {
 	connections: Connections,
 	social: Social,
 	syndication: Syndication,
@@ -96,7 +99,7 @@ const sectionsWithSubScreens: SectionKeys[] = [ 'experimental-tools' ];
 
 const settingsSectionKeys = Object.keys( settingsTabs ) as SectionKeys[];
 
-export default settingsSectionKeys.reduce( ( acc: any[], sectionPath ) => {
+export default settingsSectionKeys.reduce( ( acc: WizardSection[], sectionPath ) => {
 	// The keys come from the object itself, so the tab is always there; the
 	// lookup is nullable only because optional entries can be absent.
 	const tab = settingsTabs[ sectionPath ];

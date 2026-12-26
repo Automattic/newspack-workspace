@@ -67,6 +67,7 @@ class Test_Site_Meter extends \WP_UnitTestCase {
 		foreach ( array_keys( Site_Meter::get_default_settings() ) as $key ) {
 			delete_option( Site_Meter::OPTION_PREFIX . $key );
 		}
+		delete_option( Site_Meter::SHARED_PERIOD_OPTION );
 		delete_option( Site_Meter::ADOPTED_OPTION );
 		parent::tear_down();
 	}
@@ -206,9 +207,10 @@ class Test_Site_Meter extends \WP_UnitTestCase {
 	public function test_a_gate_without_a_scope_reads_the_site_meter() {
 		Site_Meter::update_settings(
 			[
-				'anonymous_count'  => 2,
-				'registered_count' => 4,
-				'period'           => 'week',
+				'anonymous_count'   => 2,
+				'registered_count'  => 4,
+				'anonymous_period'  => 'week',
+				'registered_period' => 'week',
 			]
 		);
 		$this->mark_adopted();
@@ -472,7 +474,75 @@ class Test_Site_Meter extends \WP_UnitTestCase {
 		$settings = Site_Meter::get_settings();
 		$this->assertSame( 4, $settings['anonymous_count'] );
 		$this->assertSame( 4, $settings['registered_count'] );
-		$this->assertSame( 'week', $settings['period'] );
+		$this->assertSame( 'week', $settings['anonymous_period'] );
+		$this->assertSame( 'week', $settings['registered_period'] );
+	}
+
+	/**
+	 * Each audience has its own reset period, so a wall and a paywall that reset at
+	 * different times agree with each other and both are adopted.
+	 */
+	public function test_adoption_keeps_a_period_per_audience() {
+		$gate_id = $this->create_gate(
+			[
+				'enabled' => true,
+				'count'   => 3,
+				'period'  => 'week',
+			],
+			[
+				'enabled' => true,
+				'count'   => 10,
+				'period'  => 'month',
+			]
+		);
+
+		Site_Meter::maybe_adopt_gate_settings();
+
+		$this->assertSame(
+			[
+				'anonymous_count'   => 3,
+				'registered_count'  => 10,
+				'anonymous_period'  => 'week',
+				'registered_period' => 'month',
+			],
+			Site_Meter::get_settings()
+		);
+		$this->assertSame( Site_Meter::get_shared_meter_key(), Metering::get_meter_key( $gate_id, true ), 'The gate shares the site meter' );
+		$this->assertSame( 'week', Metering::get_anonymous_settings( $gate_id )['period'] );
+		$this->assertSame( 'month', Metering::get_registered_settings( $gate_id )['period'] );
+	}
+
+	/**
+	 * A site that saved one period for both audiences keeps it for each of them, until
+	 * the publisher sets one of the two.
+	 */
+	public function test_a_period_saved_for_both_audiences_applies_to_each() {
+		update_option( Site_Meter::SHARED_PERIOD_OPTION, 'week' );
+		$this->assertSame( 'week', Site_Meter::get_setting( 'anonymous_period' ) );
+		$this->assertSame( 'week', Site_Meter::get_setting( 'registered_period' ) );
+
+		Site_Meter::update_settings( [ 'registered_period' => 'month' ] );
+
+		$this->assertSame( 'week', Site_Meter::get_setting( 'anonymous_period' ), 'The other audience keeps the saved period' );
+		$this->assertSame( 'month', Site_Meter::get_setting( 'registered_period' ) );
+	}
+
+	/**
+	 * A period saved for both audiences before adoption ran outranks the gates' vote.
+	 */
+	public function test_adoption_keeps_a_period_saved_for_both_audiences() {
+		update_option( Site_Meter::SHARED_PERIOD_OPTION, 'week' );
+		$metering = [
+			'enabled' => true,
+			'count'   => 3,
+			'period'  => 'month',
+		];
+		$this->create_gate( $metering, $metering );
+
+		Site_Meter::maybe_adopt_gate_settings();
+
+		$this->assertSame( 'week', Site_Meter::get_setting( 'anonymous_period' ) );
+		$this->assertSame( 'week', Site_Meter::get_setting( 'registered_period' ) );
 	}
 
 	/**
@@ -736,7 +806,7 @@ class Test_Site_Meter extends \WP_UnitTestCase {
 			]
 		);
 
-		$this->assertTrue( Metering::is_gate_metered( $gate_id ), 'A paywall-only gate meters signed-out readers' );
+		$this->assertTrue( Metering::offers_metering( $gate_id, false ), 'A paywall-only gate meters signed-out readers' );
 	}
 
 	/**
@@ -846,9 +916,10 @@ class Test_Site_Meter extends \WP_UnitTestCase {
 		$gate_id = $this->create_gate( $metering, $metering );
 		Site_Meter::update_settings(
 			[
-				'anonymous_count'  => 10,
-				'registered_count' => 10,
-				'period'           => 'month',
+				'anonymous_count'   => 10,
+				'registered_count'  => 10,
+				'anonymous_period'  => 'month',
+				'registered_period' => 'month',
 			]
 		);
 		$this->assertFalse( Site_Meter::has_adopted(), 'The write above has to land before adoption for this to mean anything' );
@@ -858,7 +929,7 @@ class Test_Site_Meter extends \WP_UnitTestCase {
 		$settings = Site_Meter::get_settings();
 		$this->assertSame( 10, $settings['anonymous_count'], 'The written signed-out allowance stands' );
 		$this->assertSame( 10, $settings['registered_count'], 'The written signed-in allowance stands' );
-		$this->assertSame( 'month', $settings['period'], 'The written period stands' );
+		$this->assertSame( 'month', $settings['anonymous_period'], 'The written period stands' );
 		$this->assertTrue( Site_Meter::has_adopted(), 'The late run still completes adoption' );
 		// The stored meter is not the vote here, so the published gate's own grant —
 		// what its readers actually get — must be preserved by a pin.
@@ -924,10 +995,10 @@ class Test_Site_Meter extends \WP_UnitTestCase {
 		);
 		wp_set_current_user( 0 );
 
-		$this->assertTrue( Metering::is_gate_metered( $gate_id ), 'The paywall meters, and asking must not depend on who is asking' );
+		$this->assertTrue( Metering::offers_metering( $gate_id, true ), 'The paywall meters, and asking must not depend on who is asking' );
 
-		// The reader the wall holds. Their session matches the signed-in case the loop asks
-		// about, so comparing the two alone would report this gate unmetered for them alone.
+		// The reader the wall holds. Their session matches the signed-in case asked about, so
+		// comparing the two alone would report this gate unmetered for them alone.
 		// Registered without authenticating, which would write a cookie outliving the test.
 		$reader = \Newspack\Reader_Activation::register_reader( 'unverified@site-meter-test.com', 'Test Reader', false );
 		$this->assertIsInt( $reader, 'The reader is registered, so the assertions below are not vacuous' );
@@ -936,10 +1007,10 @@ class Test_Site_Meter extends \WP_UnitTestCase {
 
 		$this->assertFalse(
 			\Newspack\Reader_Activation::is_reader_verified( get_userdata( $reader ) ),
-			'The reader is unverified, which is the state that used to change the answer'
+			'The reader is unverified, which is the state the answer must not depend on'
 		);
 		$this->assertTrue(
-			Metering::is_gate_metered( $gate_id ),
+			Metering::offers_metering( $gate_id, true ),
 			'An unverified reader asking gets the same answer as everyone else'
 		);
 	}
@@ -1015,7 +1086,7 @@ class Test_Site_Meter extends \WP_UnitTestCase {
 
 		Site_Meter::maybe_adopt_gate_settings();
 
-		$this->assertSame( 'month', Site_Meter::get_setting( 'period' ), 'The site meter keeps its own default' );
+		$this->assertSame( 'month', Site_Meter::get_setting( 'anonymous_period' ), 'The site meter keeps its own default' );
 		$this->assertSame(
 			Site_Meter::SCOPE_GATE,
 			Site_Meter::sanitize_scope( Content_Gate::get_registration_settings( $gate_id )['metering']['scope'] ?? null ),
@@ -1040,9 +1111,9 @@ class Test_Site_Meter extends \WP_UnitTestCase {
 	 * the read-side fallback this covers would never be exercised.
 	 */
 	public function test_an_unknown_period_falls_back_to_the_default() {
-		update_option( Site_Meter::OPTION_PREFIX . 'period', 'fortnight' );
+		update_option( Site_Meter::OPTION_PREFIX . 'anonymous_period', 'fortnight' );
 
-		$this->assertSame( 'month', Site_Meter::get_setting( 'period' ) );
+		$this->assertSame( 'month', Site_Meter::get_setting( 'anonymous_period' ) );
 	}
 
 	/**
@@ -1162,17 +1233,19 @@ class Test_Site_Meter extends \WP_UnitTestCase {
 		wp_set_current_user( $this->factory->user->create( [ 'role' => 'administrator' ] ) );
 		Site_Meter::update_settings(
 			[
-				'anonymous_count'  => 4,
-				'registered_count' => 7,
-				'period'           => 'month',
+				'anonymous_count'   => 4,
+				'registered_count'  => 7,
+				'anonymous_period'  => 'month',
+				'registered_period' => 'month',
 			]
 		);
 
-		$response = rest_get_server()->dispatch( $this->wizard_request( 'POST', '/site-meter', [ 'period' => 'week' ] ) );
+		$response = rest_get_server()->dispatch( $this->wizard_request( 'POST', '/site-meter', [ 'anonymous_period' => 'week' ] ) );
 
 		$this->assertSame( 200, $response->get_status() );
 		$settings = Site_Meter::get_settings();
-		$this->assertSame( 'week', $settings['period'], 'The setting the request carried is written' );
+		$this->assertSame( 'week', $settings['anonymous_period'], 'The setting the request carried is written' );
+		$this->assertSame( 'month', $settings['registered_period'], 'The other audience keeps its period' );
 		$this->assertSame( 4, $settings['anonymous_count'], 'A count the request omitted is left alone' );
 		$this->assertSame( 7, $settings['registered_count'], 'A count the request omitted is left alone' );
 	}
@@ -1246,7 +1319,7 @@ class Test_Site_Meter extends \WP_UnitTestCase {
 		$site_meter = $response->get_data()['config']['site_meter'];
 		$this->assertSame( 6, $site_meter['anonymous_count'], 'The payload carries the allowance adoption resolved' );
 		$this->assertSame( 6, $site_meter['registered_count'], 'The payload carries the allowance adoption resolved' );
-		$this->assertSame( 'week', $site_meter['period'], 'The payload carries the period adoption resolved' );
+		$this->assertSame( 'week', $site_meter['anonymous_period'], 'The payload carries the period adoption resolved' );
 	}
 
 	/**

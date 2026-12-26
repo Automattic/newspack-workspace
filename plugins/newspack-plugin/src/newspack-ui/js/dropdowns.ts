@@ -9,6 +9,7 @@ import { domReady } from './utils';
 
 const positionContent = ( content: HTMLElement ) => {
 	content.style.transition = 'none';
+	content.style.display = 'block';
 	content.style.removeProperty( 'left' );
 	content.style.removeProperty( 'right' );
 	content.style.removeProperty( 'top' );
@@ -28,6 +29,7 @@ const positionContent = ( content: HTMLElement ) => {
 		content.style.bottom = 'calc(100% + var(--newspack-ui-spacer-half))';
 		content.classList.add( 'newspack-ui__dropdown__content--above' );
 	}
+	content.style.removeProperty( 'display' );
 	content.getBoundingClientRect();
 	content.style.removeProperty( 'transition' );
 	if ( content.style.length === 0 ) {
@@ -48,7 +50,7 @@ export const initDropdowns = ( root: Document | HTMLElement = document ) => {
 
 domReady( () => initDropdowns() );
 
-const setOpen = ( dropdown: HTMLElement, open: boolean ) => {
+export const setOpen = ( dropdown: HTMLElement, open: boolean ) => {
 	dropdown.classList.toggle( 'active', open );
 	const toggle = dropdown.querySelector( '.newspack-ui__dropdown__toggle' );
 	if ( toggle ) {

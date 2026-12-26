@@ -154,6 +154,15 @@ final class Newspack_Popups_Inserter {
 		if ( self::$is_apple_news_exporting ) {
 			return true;
 		}
+
+		// Never output prompts in feeds. Their markup and scripts can't work in a feed
+		// reader or a syndication partner's app. Automatically inserted prompts are
+		// already skipped on feeds by the `is_singular()` check in
+		// insert_popups_in_content(), but prompts placed with the Prompt or Custom
+		// Placement block, or the shortcode, are not, so they are excluded here.
+		if ( is_feed() ) {
+			return true;
+		}
 		return $disabled;
 	}
 
@@ -325,22 +334,61 @@ final class Newspack_Popups_Inserter {
 	 * unsegmented "show to everyone" overlays, since only one overlay can be displayed
 	 * at a time and the first eligible one in the DOM wins.
 	 *
-	 * @param array $overlays Array of overlay popup objects.
+	 * Within a segment tier, overlays keep the order they arrive in, newest first,
+	 * except that every version of a running A/B test takes the place of the
+	 * oldest version in that tier. Otherwise version B, a copy made when the test
+	 * starts, would outrank an overlay published between the two versions while
+	 * version A lost to it, and only A's readers would see the other overlay.
+	 * Ranking the versions together means another overlay beats both or neither,
+	 * but only for versions sorted in the same call and tier. Versions with
+	 * different segment counts, or different trigger types (time-triggered
+	 * overlays are sorted with the header markup, others with the page content,
+	 * or after the header on archives), are ranked apart and can still be split.
+	 * A version only carries `ab_test_id` while A/B testing is on and its test is
+	 * running, so with the feature off, overlays in a tier stay newest first.
+	 *
+	 * @param array $overlays Array of overlay popup objects, newest first.
 	 * @return array Sorted array, segment-assigned overlays first by ascending segment count.
 	 */
-	private static function sort_overlays_by_specificity( $overlays ) {
-		usort(
-			$overlays,
-			function( $a, $b ) {
-				$a_count = isset( $a['segments'] ) && is_array( $a['segments'] ) ? count( $a['segments'] ) : 0;
-				$b_count = isset( $b['segments'] ) && is_array( $b['segments'] ) ? count( $b['segments'] ) : 0;
+	private static function sort_overlays_by_specificity( array $overlays ): array {
+		$overlays = array_values( $overlays );
+		$tiers    = array_map(
+			function( $overlay ) {
+				$count = isset( $overlay['segments'] ) && is_array( $overlay['segments'] ) ? count( $overlay['segments'] ) : 0;
 				// Map zero-segment overlays to PHP_INT_MAX so they sort last.
-				$a_key = 0 === $a_count ? PHP_INT_MAX : $a_count;
-				$b_key = 0 === $b_count ? PHP_INT_MAX : $b_count;
-				return $a_key - $b_key;
+				return 0 === $count ? PHP_INT_MAX : $count;
+			},
+			$overlays
+		);
+
+		// The oldest version is the last one in the incoming order, so each
+		// version takes the position of its test's last-listed version in its tier.
+		$test_positions = [];
+		foreach ( $overlays as $index => $overlay ) {
+			if ( ! empty( $overlay['ab_test_id'] ) ) {
+				$test_positions[ $tiers[ $index ] . '|' . $overlay['ab_test_id'] ] = $index;
+			}
+		}
+
+		$keys = [];
+		foreach ( $overlays as $index => $overlay ) {
+			$group_key = empty( $overlay['ab_test_id'] ) ? null : $tiers[ $index ] . '|' . $overlay['ab_test_id'];
+			$keys[]    = [ $tiers[ $index ], null === $group_key ? $index : $test_positions[ $group_key ], $index ];
+		}
+
+		$order = array_keys( $overlays );
+		usort(
+			$order,
+			function( $a, $b ) use ( $keys ) {
+				return $keys[ $a ] <=> $keys[ $b ];
 			}
 		);
-		return $overlays;
+		return array_map(
+			function( $index ) use ( $overlays ) {
+				return $overlays[ $index ];
+			},
+			$order
+		);
 	}
 
 	/**
@@ -843,10 +891,12 @@ final class Newspack_Popups_Inserter {
 	 * @param string  $tag             Wrapper element tag name. Defaults to 'article'.
 	 * @param array   $archives_popups Pre-filtered list of archive popups. If null, popups_for_post() is filtered internally.
 	 * @param string  $attrs           Optional HTML attributes string for the wrapper element (e.g. 'class="entry"').
+	 * @param integer $total_posts     Number of posts on the page. Defaults to the main query's, which a page that lists its posts another way may not match.
 	 * @return string HTML output, or empty string.
 	 */
-	public static function get_inline_prompt_html_for_archive_pages( $post_count, $tag = 'article', $archives_popups = null, $attrs = '' ) {
+	public static function get_inline_prompt_html_for_archive_pages( $post_count, $tag = 'article', $archives_popups = null, $attrs = '', $total_posts = null ) {
 		global $wp_query;
+		$total_posts = $total_posts ?? $wp_query->post_count;
 
 		if ( null === $archives_popups ) {
 			$archives_popups = array_filter( self::popups_for_post(), [ 'Newspack_Popups_Model', 'should_be_inserted_in_archive_pages' ] );
@@ -871,7 +921,7 @@ final class Newspack_Popups_Inserter {
 			// or at the end if the total posts count is less than the trigger count.
 			if ( $post_count === $archive_insertion_posts_count
 				|| ( $popup['options']['archive_insertion_is_repeating'] && 0 === $post_count % $archive_insertion_posts_count )
-				|| ( $archive_insertion_posts_count >= $wp_query->post_count && $post_count === $wp_query->post_count )
+				|| ( $archive_insertion_posts_count >= $total_posts && $post_count === $total_posts )
 			) {
 					$open_tag = ! empty( $attrs ) ? $tag . ' ' . $attrs : $tag;
 				$output  .= '<' . $open_tag . '>' . Newspack_Popups_Model::generate_popup( $popup ) . '</' . $tag . '>';
@@ -1091,7 +1141,7 @@ final class Newspack_Popups_Inserter {
 	 * and customizer previews, which pass their state differently.
 	 *
 	 * The JS half of this contract has its own guard: propagation only runs inside
-	 * the preview frame. See src/view/preview-links.js.
+	 * the preview frame. See src/view/preview-links.ts.
 	 *
 	 * @return array Param names, empty when this is not a prompt preview.
 	 */

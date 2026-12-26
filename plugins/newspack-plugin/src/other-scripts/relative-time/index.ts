@@ -77,6 +77,10 @@
 				el.setAttribute( 'title', new Date( datetime ).toLocaleString( localeTag ) );
 			}
 
+			if ( el.closest( '.wp-block-post-date[data-newspack-absolute-date], time[data-newspack-absolute-date]' ) ) {
+				return;
+			}
+
 			// Skip block-theme modified dates (label is inside <time>). Classic-theme ones are fine.
 			if ( el.closest( '[data-newspack-modified]' ) || el.closest( '.wp-block-post-date__modified-date' ) ) {
 				return;

@@ -39,12 +39,143 @@ class Events {
 		Data_Events::register_listener( 'woocommerce_order_status_changed', 'newspack_node_order_changed', [ __CLASS__, 'item_changed' ] );
 		Data_Events::register_listener( 'woocommerce_subscription_status_changed', 'newspack_node_subscription_changed', [ __CLASS__, 'subscription_changed' ] );
 		Data_Events::register_listener( 'woocommerce_order_status_changed', 'newspack_node_one_time_purchase_changed', [ __CLASS__, 'one_time_purchase_changed' ] );
+		// Trashing fires one hook for both order storages. Permanent deletion is reported before it
+		// happens, while the subscription can still be read, and that hook differs by storage.
+		Data_Events::register_listener( 'woocommerce_subscription_trashed', 'newspack_node_subscription_changed', [ __CLASS__, 'subscription_deleted' ] );
+		Data_Events::register_listener( 'woocommerce_before_delete_subscription', 'newspack_node_subscription_changed', [ __CLASS__, 'subscription_deleted' ] );
+		Data_Events::register_listener( 'before_delete_post', 'newspack_node_subscription_changed', [ __CLASS__, 'subscription_post_deleted' ] );
+		Data_Events::register_listener( 'untrashed_post', 'newspack_node_subscription_changed', [ __CLASS__, 'subscription_post_restored' ] );
 		Data_Events::register_listener( 'newspack_network_save_product', 'newspack_network_product_updated', [ __CLASS__, 'product_updated' ] );
+
+		// A subscription or order moved to another customer changes no status, so nothing above reports it.
+		add_action( 'woocommerce_before_subscription_object_save', [ __CLASS__, 'note_customer_change' ], 10, 1 );
+		add_action( 'woocommerce_after_subscription_object_save', [ __CLASS__, 'push_customer_change' ], 10, 1 );
+		add_action( 'woocommerce_before_order_object_save', [ __CLASS__, 'note_customer_change' ], 10, 1 );
+		add_action( 'woocommerce_after_order_object_save', [ __CLASS__, 'push_order_customer_change' ], 10, 1 );
 
 		if ( class_exists( 'Newspack\Complimentary_Access' ) ) {
 			// Runs once Complimentary_Access has restamped the batch, so the payload carries the new stamp.
 			// Only queued restamps fire this action; WooCommerce always ships Action Scheduler.
 			add_action( \Newspack\Complimentary_Access::SYNC_ACTION, [ __CLASS__, 'push_restamped' ], 20 );
+		}
+	}
+
+	/**
+	 * The reader email each subscription or order being saved had before its customer changed.
+	 *
+	 * Keyed by the object, not the item ID, so a save of another copy of the same item
+	 * made while this one saves can't take its entry.
+	 *
+	 * @var ?\WeakMap<\WC_Order, string>
+	 */
+	private static ?\WeakMap $previous_reader_emails = null;
+
+	/**
+	 * Notes the reader a subscription or order names before a save that moves it to
+	 * another customer.
+	 *
+	 * A draft gaining its first customer is not a move, and neither is the erasure of a
+	 * reader's personal data, which must not send the erased email out again.
+	 *
+	 * A previous customer whose account was deleted is named by the billing email, the
+	 * only address left. Another site that holds the record under the deleted account's
+	 * own email, if it differed, keeps it.
+	 * A guest's item with no billing email names no previous reader, so its move reads
+	 * as a resend on the other sites.
+	 *
+	 * @param \WC_Order $item The subscription or order about to be saved.
+	 * @return void
+	 */
+	public static function note_customer_change( $item ): void {
+		if ( ! $item->get_id() || ! array_key_exists( 'customer_id', $item->get_changes() ) ) {
+			return;
+		}
+		// get_data() holds the values as last saved; the pending ones are in get_changes().
+		$saved = $item->get_data();
+		if ( in_array( $saved['status'] ?? '', [ 'auto-draft', 'draft', 'checkout-draft' ], true ) || 'yes' === $item->get_meta( '_anonymized' ) ) {
+			return;
+		}
+		self::$previous_reader_emails        ??= new \WeakMap();
+		self::$previous_reader_emails[ $item ] = self::reader_email_for( (int) ( $saved['customer_id'] ?? 0 ), (string) ( $saved['billing']['email'] ?? '' ) );
+	}
+
+	/**
+	 * Takes the event that tells the other sites a subscription now belongs to another
+	 * reader, or null when the save noted no customer change or the reader email stayed
+	 * the same. It uses up what note_customer_change() noted, so a second call for the
+	 * same save returns null.
+	 *
+	 * It is the subscription as it stands, with its current status as both before and
+	 * after, plus the previous reader's email, so each site moves its record of the
+	 * subscription from the previous reader to the new one.
+	 *
+	 * @param \WC_Subscription $subscription The saved subscription.
+	 * @return array|null
+	 */
+	public static function take_customer_change_event( $subscription ): ?array {
+		return self::take_moved_item_event( $subscription, [ __CLASS__, 'subscription_changed' ] );
+	}
+
+	/**
+	 * Takes the event that tells the hub an order now belongs to another reader, as
+	 * take_customer_change_event() does for a subscription. An unpaid renewal order
+	 * moves with its subscription.
+	 *
+	 * @param \WC_Order $order The saved order.
+	 * @return array|null
+	 */
+	public static function take_order_customer_change_event( $order ): ?array {
+		return self::take_moved_item_event( $order, [ __CLASS__, 'item_changed' ] );
+	}
+
+	/**
+	 * Takes the noted previous reader and builds the item's event with it.
+	 *
+	 * @param \WC_Order $item     The saved subscription or order.
+	 * @param callable  $describe Builds the item's event data from its ID, statuses and object.
+	 * @return array|null
+	 */
+	private static function take_moved_item_event( $item, callable $describe ): ?array {
+		$previous_email = self::$previous_reader_emails[ $item ] ?? null;
+		if ( null === $previous_email ) {
+			return null;
+		}
+		unset( self::$previous_reader_emails[ $item ] );
+		$status = $item->get_status();
+		$data   = $describe( $item->get_id(), $status, $status, $item );
+		if ( 0 === strcasecmp( $previous_email, (string) $data['email'] ) ) {
+			return null;
+		}
+		$data['previous_email'] = $previous_email;
+		return $data;
+	}
+
+	/**
+	 * Sends a subscription whose customer changed to the network.
+	 *
+	 * @param \WC_Subscription $subscription The saved subscription.
+	 * @return void
+	 */
+	public static function push_customer_change( $subscription ): void {
+		$data = self::take_customer_change_event( $subscription );
+		if ( $data ) {
+			Data_Events::dispatch( 'newspack_node_subscription_changed', $data );
+		}
+	}
+
+	/**
+	 * Sends an order whose customer changed to the network.
+	 *
+	 * This updates the hub's list of orders. Access from a one-time purchase doesn't
+	 * move with its order: other sites keep it on the previous reader.
+	 *
+	 * @param \WC_Order $order The saved order.
+	 * @return void
+	 */
+	public static function push_order_customer_change( $order ): void {
+		$data = self::take_order_customer_change_event( $order );
+		if ( $data ) {
+			Data_Events::dispatch( 'newspack_node_order_changed', $data );
 		}
 	}
 
@@ -277,8 +408,20 @@ class Events {
 	 * @return string
 	 */
 	private static function get_reader_email( $item ) {
-		$customer = self::get_customer( $item );
-		return $customer && $customer->user_email ? $customer->user_email : $item->get_billing_email();
+		return self::reader_email_for( (int) $item->get_customer_id(), (string) $item->get_billing_email() );
+	}
+
+	/**
+	 * The email that names a reader on the other sites, from a customer ID and billing
+	 * email; see get_reader_email().
+	 *
+	 * @param int    $customer_id   Customer user ID, 0 for a guest.
+	 * @param string $billing_email Billing email.
+	 * @return string
+	 */
+	private static function reader_email_for( int $customer_id, string $billing_email ): string {
+		$customer = $customer_id ? get_userdata( $customer_id ) : false;
+		return $customer && $customer->user_email ? $customer->user_email : $billing_email;
 	}
 
 	/**
@@ -316,8 +459,68 @@ class Events {
 		$result['billing_period'] = $item->get_billing_period();
 		$result['billing_interval'] = (int) $item->get_billing_interval();
 		$result['products'] = self::get_subscription_products( $item );
+		// A gift names its buyer as customer; flag it so other sites don't grant the buyer access.
+		$result['is_gift'] = class_exists( 'WCS_Gifting' ) && (bool) \WCS_Gifting::is_gifted_subscription( $item );
+		// The hub drops an event identical to one logged seconds earlier. These times keep a second
+		// deletion or restore distinct from the first. Any event about a subscription in the trash,
+		// such as a restamp, keeps it removed elsewhere.
+		if ( 'trash' === $item->get_status() ) {
+			$result['deleted_at'] = time();
+		} elseif ( 'trash' === $status_from ) {
+			$result['restored_at'] = time();
+		}
 
 		return $result;
+	}
+
+	/**
+	 * The event that tells the other sites a subscription was trashed or is about to be deleted.
+	 *
+	 * It is a subscription event with a mark, not an action of its own: a hub running an older
+	 * version rejects an action it doesn't know, and repeated rejections disable the site's
+	 * webhook. Such a hub ignores the mark and goes on showing the subscription, with the
+	 * status sent here.
+	 *
+	 * @param int $subscription_id The subscription ID.
+	 * @return array|null Null when there is no such subscription, or it names no reader, as a draft doesn't.
+	 */
+	public static function subscription_deleted( $subscription_id ) {
+		$subscription = function_exists( 'wcs_get_subscription' ) ? wcs_get_subscription( $subscription_id ) : false;
+		if ( ! $subscription || ! self::get_reader_email( $subscription ) ) {
+			return null;
+		}
+		$status = 'trash' === $subscription->get_status() ? 'cancelled' : $subscription->get_status();
+		$event  = self::subscription_changed( $subscription->get_id(), $status, $status, $subscription );
+
+		$event['deleted_at'] = time();
+		return $event;
+	}
+
+	/**
+	 * The deletion event for a subscription stored as a post.
+	 *
+	 * @param int $post_id ID of the post about to be deleted, of any type.
+	 * @return array|null Null when the post is not a subscription.
+	 */
+	public static function subscription_post_deleted( $post_id ) {
+		return 'shop_subscription' === get_post_type( $post_id ) ? self::subscription_deleted( $post_id ) : null;
+	}
+
+	/**
+	 * The event for a subscription restored from the trash by WordPress, as the legacy
+	 * subscriptions screen does, which fires no status change.
+	 *
+	 * WooCommerce's own restore can fire both. The second event then changes nothing.
+	 *
+	 * @param int $post_id ID of the restored post, of any type.
+	 * @return array|null Null when the post is not a subscription.
+	 */
+	public static function subscription_post_restored( $post_id ) {
+		if ( 'shop_subscription' !== get_post_type( $post_id ) || ! function_exists( 'wcs_get_subscription' ) ) {
+			return null;
+		}
+		$subscription = wcs_get_subscription( $post_id );
+		return $subscription ? self::subscription_changed( $subscription->get_id(), 'trash', $subscription->get_status(), $subscription ) : null;
 	}
 
 	/**

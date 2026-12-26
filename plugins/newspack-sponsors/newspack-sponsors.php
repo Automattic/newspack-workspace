@@ -7,7 +7,7 @@
  * Author URI:      https://newspack.com
  * Text Domain:     newspack-sponsors
  * Domain Path:     /languages
- * Version:         2.2.4
+ * Version:         2.2.5
  * Requires PHP:    8.1
  *
  * @package         Newspack_Sponsors
@@ -27,3 +27,4 @@ require_once NEWSPACK_SPONSORS_PLUGIN_FILE . '/includes/class-core.php';
 require_once NEWSPACK_SPONSORS_PLUGIN_FILE . '/includes/class-settings.php';
 require_once NEWSPACK_SPONSORS_PLUGIN_FILE . '/includes/class-editor.php';
 require_once NEWSPACK_SPONSORS_PLUGIN_FILE . '/includes/theme-helpers.php';
+require_once NEWSPACK_SPONSORS_PLUGIN_FILE . '/includes/class-byline.php';

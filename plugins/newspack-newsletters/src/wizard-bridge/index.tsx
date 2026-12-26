@@ -4,6 +4,7 @@ import './extensions';
 import { render } from '@wordpress/element';
 
 import LocalListModalHost from './local-list-modal-host';
+import SectionModalHost from './section-modal-host';
 import { EVENTS } from './events';
 
 const ROOT_CLASS = 'newspack-newsletters-wizard-bridge-root';
@@ -26,8 +27,14 @@ export function boot() {
 	const container = document.createElement( 'div' );
 	container.className = ROOT_CLASS;
 	document.body.appendChild( container );
-	// `<LocalListModalHost />` flips `window.newspackNewslettersBridgeReady` and dispatches `bridge-mounted` from its own effect, so a sync consumer dispatch lands at a ready listener.
-	render( <LocalListModalHost />, container );
+	// `<LocalListModalHost />` flips `window.newspackNewslettersBridgeReady` and dispatches `bridge-mounted` from its own effect, so a sync consumer dispatch lands at a ready listener. It renders last so the section listeners are already installed by then.
+	render(
+		<>
+			<SectionModalHost />
+			<LocalListModalHost />
+		</>,
+		container
+	);
 }
 
 if ( typeof document !== 'undefined' ) {

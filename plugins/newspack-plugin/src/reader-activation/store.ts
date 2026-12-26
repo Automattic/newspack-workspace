@@ -109,24 +109,55 @@ function getUnsyncedKeys(): string[] {
  * Rehydrate a single item from server data, using the registered merge
  * strategy if one exists. Falls back to a direct overwrite.
  *
+ * A null server value means the server holds the key with nothing in it, which
+ * is how an integration pull stores a field the reader left blank. The store
+ * cannot hold null, so a key without a merge strategy is removed instead, which
+ * also clears a value an earlier page load left in the browser. A key with a
+ * merge strategy takes the merged value, and keeps its browser value if the
+ * strategy fails: such a key may be pending sync, and a removed pending key is
+ * sent to the server as a delete.
+ *
+ * Callers must leave out a null that means "no answer" rather than "blank".
+ *
  * @param {string} key         Store key.
  * @param {any}    serverValue Decoded value from the server.
  */
 function rehydrateItem( key: string, serverValue: unknown ): void {
 	const merge = mergeStrategies.get( key );
-	try {
-		if ( merge ) {
-			const clientValue = _get( key );
-			_set( key, merge( serverValue, clientValue ) );
-		} else {
-			_set( key, serverValue );
+	let value = serverValue;
+	if ( merge ) {
+		try {
+			const merged = merge( serverValue, _get( key ) );
+			if ( merged === undefined || merged === null ) {
+				throw new Error( 'Merge strategy returned no value.' );
+			}
+			value = merged;
+		} catch ( err ) {
+			// A failing merge strategy must not block the server value.
+			// eslint-disable-next-line no-console
+			console.warn( `Unable to rehydrate ${ key }`, err );
+			if ( serverValue === undefined || serverValue === null ) {
+				return;
+			}
 		}
+	}
+	// One key that cannot be written must not stop the keys after it.
+	try {
+		if ( value === undefined || value === null ) {
+			if ( '_' === key[ 0 ] ) {
+				throw new Error( 'Key cannot start with an underscore.' );
+			}
+			const storageKey = getStoreItemKey( key );
+			if ( config.storage.getItem( storageKey ) !== null ) {
+				config.storage.removeItem( storageKey );
+				emit( EVENTS.data, { key, value: undefined } );
+			}
+			return;
+		}
+		_set( key, value );
 	} catch ( err ) {
 		// eslint-disable-next-line no-console
-		console.warn( `Unable to rehydrate ${ key }`, err );
-		// Fall back to overwriting with the server value so a failing merge
-		// strategy can't leave the store in an inconsistent/missing state.
-		_set( key, serverValue );
+		console.warn( `Unable to store ${ key } for rehydration`, err );
 	}
 }
 
@@ -399,6 +430,28 @@ function decode( str: unknown ): unknown {
 }
 
 /**
+ * Browser-only key recording when this browser last submitted a newsletter
+ * signup form, in seconds since the epoch. It is never synced and is a
+ * segmentation hint, not proof of a subscription; the server-managed
+ * `is_newsletter_subscriber` is the latter. For a logged-in reader, campaigns
+ * read it only for a day. Where the site can check the ESP, the server value
+ * has reached the browser by then, and a reader who later unsubscribes stops
+ * matching. Where it can't, the signup stops counting after the day. A
+ * logged-out reader never receives that value, so for them the hint keeps
+ * counting.
+ *
+ * @type {string}
+ */
+export const NEWSLETTER_SIGNUP_CLIENT_KEY = 'newsletter_signup_client';
+
+/**
+ * Read-only keys already reported by set() or add(), so each warns once per page load.
+ *
+ * @type {Set<string>}
+ */
+const warnedReadOnlyKeys = new Set< string >();
+
+/**
  * Assert that a key is not read-only.
  *
  * @param {string} key Key to check.
@@ -408,6 +461,26 @@ function assertNotReadOnly( key: string ): void {
 	if ( ( newspack_reader_data?.read_only_keys || [] ).includes( key ) ) {
 		throw new Error( `Key '${ key }' is read-only.` );
 	}
+}
+
+/**
+ * Whether a write to the key should be dropped because the key is read-only,
+ * warning the first time. Server-managed keys are ignored rather than thrown on,
+ * so a caller written for a site where the key is writable keeps working.
+ *
+ * @param {string} key Key to check.
+ * @return {boolean} True when the key is read-only and the write must not happen.
+ */
+function dropReadOnlyWrite( key: string ): boolean {
+	if ( ! ( newspack_reader_data?.read_only_keys || [] ).includes( key ) ) {
+		return false;
+	}
+	if ( ! warnedReadOnlyKeys.has( key ) ) {
+		warnedReadOnlyKeys.add( key );
+		// eslint-disable-next-line no-console
+		console.warn( `Key '${ key }' is read-only and was not written.` );
+	}
+	return true;
 }
 
 /**
@@ -653,7 +726,9 @@ export default function Store(): [ ReaderActivationStore, ReaderActivationStoreC
 		 * @param {boolean} sync  Whether to sync the value with the server. Default true.
 		 */
 		set: ( key: string, value: unknown, sync = true ): void => {
-			assertNotReadOnly( key );
+			if ( dropReadOnlyWrite( key ) ) {
+				return;
+			}
 			_set( key, value, false );
 			if ( sync && ! neverSyncs() && ! isLocalKey( key ) ) {
 				setPendingSync( key );
@@ -688,7 +763,9 @@ export default function Store(): [ ReaderActivationStore, ReaderActivationStoreC
 			if ( ! key ) {
 				throw new Error( 'Key cannot be empty.' );
 			}
-			assertNotReadOnly( key );
+			if ( dropReadOnlyWrite( key ) ) {
+				return;
+			}
 			if ( ! value ) {
 				throw new Error( 'Value cannot be empty.' );
 			}

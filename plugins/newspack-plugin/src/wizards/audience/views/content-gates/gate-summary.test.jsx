@@ -13,7 +13,7 @@ import { render } from '@testing-library/react';
 
 jest.mock( './edit/content-rule-control', () => ( { __esModule: true, default: () => null } ) );
 
-const SPLIT_METER = { anonymous_count: 3, registered_count: 5, period: 'month' };
+const SPLIT_METER = { anonymous_count: 3, registered_count: 5, anonymous_period: 'week', registered_period: 'month' };
 
 const buildGate = ( { registration, custom_access: customAccess } = {} ) => ( {
 	id: 1,
@@ -56,15 +56,18 @@ describe( 'gate summary metering copy', () => {
 		const gate = buildGate( { custom_access: meteredPath() } );
 
 		expect( summarise( gate, 'custom_access' ) ).toContain(
-			'3 free views per month for signed-out readers, 5 for signed-in, before content is restricted (site meter)'
+			'3 free views per week for signed-out readers, 5 per month for signed-in, before content is restricted (site meter)'
 		);
 	} );
 
-	it( 'quotes one allowance when both audiences get the same number', () => {
+	it( 'quotes one allowance only when both audiences get the same number on the same period', () => {
 		const gate = buildGate( { custom_access: meteredPath() } );
-		const siteMeter = { anonymous_count: 5, registered_count: 5, period: 'month' };
+		const siteMeter = { anonymous_count: 5, registered_count: 5, anonymous_period: 'month', registered_period: 'month' };
 
 		expect( summarise( gate, 'custom_access', { siteMeter } ) ).toContain( '5 free views per month before content is restricted (site meter)' );
+		expect( summarise( gate, 'custom_access', { siteMeter: { ...siteMeter, anonymous_period: 'week' } } ) ).toContain(
+			'5 free views per week for signed-out readers, 5 per month for signed-in'
+		);
 	} );
 
 	it( 'leaves the allowance unqualified where readers meet a registration wall first', () => {
@@ -80,7 +83,7 @@ describe( 'gate summary metering copy', () => {
 		const gate = buildGate( { registration: meteredPath() } );
 		const text = summarise( gate, 'registration' );
 
-		expect( text ).toContain( '3 free views per month (site meter)' );
+		expect( text ).toContain( '3 free views per week (site meter)' );
 		expect( text ).not.toContain( 'before content is restricted' );
 	} );
 
@@ -147,5 +150,30 @@ describe( 'gate summary sign-up and visibility', () => {
 		const gate = { ...paidGate(), auto_signup: 'on', hide_lists: true };
 
 		expect( signUpAndVisibilityText( gate, { isNewsletter: false } ) ).toBeNull();
+	} );
+} );
+
+describe( 'gate summary archive pages', () => {
+	beforeEach( () => {
+		window.newspackAudienceContentGates = {
+			available_access_rules: {},
+			available_archive_rules: {
+				post_type_archives: { name: 'Archive pages', default: [], options: [ { value: 'newspack_collection', label: 'Collections' } ] },
+			},
+		};
+	} );
+
+	it( 'lists archive pages under the content rules', () => {
+		const gate = { ...buildGate(), archive_rules: [ { slug: 'post_type_archives', value: [ 'newspack_collection' ] } ] };
+		const { getGateSummarySections } = require( './gate-summary' );
+
+		expect( summarise( gate, 'content_rules' ) ).toBe( 'Archive pages include: Collections' );
+		expect( getGateSummarySections( gate, false, SPLIT_METER ).map( entry => entry.key ) ).not.toContain( 'archive_rules' );
+	} );
+
+	it( 'leaves out archive pages the site no longer offers', () => {
+		const gate = { ...buildGate(), archive_rules: [ { slug: 'post_type_archives', value: [ 'newspack_listing' ] } ] };
+
+		expect( summarise( gate, 'content_rules' ) ).toBe( '—' );
 	} );
 } );

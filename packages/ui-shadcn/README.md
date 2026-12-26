@@ -2,7 +2,7 @@
 
 A shadcn theme and registry built from the newspack-ui tokens, so sites outside WordPress can use newspack-ui's Neutral style. shadcn and Radix keep the component behavior; this package supplies the tokens and how each component looks.
 
-The package is private and never published to npm. Sites install its items from the registry with `npx shadcn add <url>`. The registry, its docs and a component showcase are served from https://newspack-ui-theme.space.fast/. That site lives in a separate, internal repository, `newspack-ui-theme-site`, and is published to Spacefast by hand; nothing in this repo deploys it. `AGENTS.md` lists the changes that mean it needs republishing.
+The package is private and never published to npm. Sites install its items from the registry with `npx shadcn add <url>`. The registry, its docs and a component showcase are served from the Newspack Design System site, https://npds.space.fast/. That site lives in a separate, internal repository, `newspack-design-system-site`, and is published to Spacefast by hand; nothing in this repo deploys it. `AGENTS.md` lists the changes that mean it needs republishing.
 
 ## Build
 
@@ -21,7 +21,7 @@ The build runs four steps in order:
 
 newspack-ui is read from this checkout, so a change to its tokens reaches the theme on the next build. The build is left out of the root `build:packages`, so it never runs on `pnpm install`: a renamed newspack-ui token fails this build, not the install. CI builds the package only when its own files change, so build it after changing newspack-ui's tokens or `packages/colors`.
 
-`REGISTRY_BASE` sets the URL the registry items point at. It defaults to the product site.
+`REGISTRY_BASE` sets the URL the registry items point at. It defaults to the Newspack Design System site.
 
 ## Exports
 
@@ -55,7 +55,7 @@ Every item whose files import `@/lib/utils` declares shadcn's own `utils` item, 
 
 A second theme for internal Newspack work such as sales decks. The page is always light; a section can be blue. A site installs it instead of Neutral. It maps the same shadcn variables, so every kit component works in it unchanged.
 
-Cobalt (`#003DA5`) is used for the default Button fill, links, the focus ring, checked Checkbox and Radio, the active Tab marker, and h1 and `font-display` text. Everything else keeps Neutral's values, and `variant="brand"` renders like the default Button. Emerald, Morganite and Amber are accent tokens for backgrounds, shapes and charts, never for actions. The full accents carry short or large text only (their ink is Lc 62.8 to 63.2); body copy goes on the `-subtle` tints, which the gate checks at Lc 75. Anchors with no class are Cobalt and underlined.
+Cobalt (`#003DA5`) is used for the default Button fill, links, the focus ring, checked Checkbox, Radio and Switch, the active Tab marker, and h1 and `font-display` text. Everything else keeps Neutral's values, and `variant="brand"` renders like the default Button. Emerald, Morganite and Amber are accent tokens for backgrounds, shapes and charts, never for actions. The full accents carry short or large text only (their ink is Lc 62.8 to 63.2); body copy goes on the `-subtle` tints, which the gate checks at Lc 75. Anchors with no class are Cobalt and underlined.
 
 Add the `newspack-brand-inverse` class, or `dark`, to a section or slide to make it blue: a Cobalt surface with white text, white buttons with Cobalt ink, a white focus ring and white checked marks. The two classes are equivalent and set the same values; `dark` also turns on `dark:` utilities inside the section. Every kit component and state works in a blue section: status Alerts and Badges use dark status fills with white text and light icons, invalid fields use a light red edge and message, the accent `-subtle` tints become accent-tinted Cobalt so white text reads on them, and the chart series swap Cobalt for light blues. Put the class on a section or slide, not on an element that carries its own `bg-*` utility: the utility keeps its fill while the tokens flip to white text. Popups that render through a portal (the Select list, Dialog, Sheet and toasts) mount outside the section, so one opened from a blue section renders on the light surface.
 
@@ -63,13 +63,7 @@ Blue is a per-section choice, not a page theme. A site built with the site kit s
 
 h1 is American Grotesk Compressed Black, uppercase and Cobalt, and `font-display` gives any element the same style. h2 is Compressed Black in sentence case and the text color. h3 to h5 are American Grotesk Medium in the text color. `.newspack-brand-card-title` gives a heading inside a Card the h5 size, so it reads as a card title below the section's h2. In a blue section every heading is white.
 
-American Grotesk is licensed for newspack.com and anything under space.fast only. The files are never committed here. They are served from https://newspack-ui-theme.space.fast/fonts/american-grotesk/: `american-grotesk-compressed-black.woff2`, `american-grotesk-regular.woff2`, `american-grotesk-italic.woff2`, `american-grotesk-medium.woff2` and `american-grotesk-medium-italic.woff2`. From the site's root, this downloads all five into `public/fonts/american-grotesk/`:
-
-```sh
-curl -fsSL --create-dirs -o 'public/fonts/american-grotesk/#1.woff2' 'https://newspack-ui-theme.space.fast/fonts/american-grotesk/{american-grotesk-compressed-black,american-grotesk-regular,american-grotesk-italic,american-grotesk-medium,american-grotesk-medium-italic}.woff2'
-```
-
-Then import `styles/newspack-brand-fonts.css` once, before the theme. Without the files the theme falls back to Inter.
+American Grotesk is licensed for newspack.com and anything under space.fast only, so the fonts are for the Newspack team. The files are never committed here, and the public docs don't say how to download them. Team members get all five from the team's internal `brand-site` skill. Put them in the site's `public/fonts/american-grotesk/`, then import `styles/newspack-brand-fonts.css` once, before the theme. Without the files the theme falls back to Inter, so a site on any other domain needs nothing.
 
 For a deck, import `styles/newspack-deck.css`, which `deck-section` ships, and link the favicon from the head: `<link rel="icon" type="image/svg+xml" href="/favicon.svg" />`.
 

@@ -30,7 +30,7 @@ import {
 	isUnconstrainedAccessRuleValue,
 } from './utils';
 import { normalizeOneTimePurchaseValue } from '../../../../content-gate/components/one-time-purchase-rule-control';
-import { hasUnusableRangeBounds, normalizeRangeValue } from '../../../../content-gate/utils/access-rule-value';
+import { getUntrustedReaderDataKeys, hasUnusableRangeBounds, normalizeRangeValue } from '../../../../content-gate/utils/access-rule-value';
 
 const availableAccessRules = window.newspackAudienceContentGates.available_access_rules || {};
 
@@ -256,6 +256,30 @@ const formatRangeValue = ( value: unknown ): string =>
  */
 const formatAccessRuleValue = ( rule: GateAccessRule, optionsBySlug: Record< string, AccessRuleOption[] > ): string | string[] => {
 	const config = availableAccessRules[ rule.slug ];
+	const unmatched = ( shown: string ) =>
+		'' === shown
+			? __( 'Matches no reader', 'newspack-plugin' )
+			: sprintf(
+					// translators: %s: the stored value. Shown when the browser can also set the data the rule reads; the rule then matches no reader.
+					__( '%s (matches no reader)', 'newspack-plugin' ),
+					shown
+			  );
+	// A field the server doesn't manage matches no reader whatever the value is or
+	// looks like. Its own flag for unusable range bounds is dropped so the line carries
+	// one marker, not two.
+	if ( config?.is_untrusted ) {
+		const shown = config.is_range ? formatRangeBounds( rule.value ) : formatKnownAccessRuleValue( rule, optionsBySlug );
+		return unmatched( Array.isArray( shown ) ? shown.join( VALUE_SEPARATOR ) : shown );
+	}
+	const text = formatKnownAccessRuleValue( rule, optionsBySlug );
+	if ( 'string' === typeof text && '' !== text && getUntrustedReaderDataKeys( config, rule.value ).length > 0 ) {
+		return unmatched( text );
+	}
+	return text;
+};
+
+const formatKnownAccessRuleValue = ( rule: GateAccessRule, optionsBySlug: Record< string, AccessRuleOption[] > ): string | string[] => {
+	const config = availableAccessRules[ rule.slug ];
 	const options = optionsBySlug[ rule.slug ] ?? config?.options;
 	if ( 'one_time_purchase' === rule.slug ) {
 		const { product_ids: productIds, duration_value: durationValue, duration_unit: durationUnit } = normalizeOneTimePurchaseValue( rule.value );
@@ -364,24 +388,26 @@ export type GateSummarySection = {
  * is shared. Without that, several gates showing the same number read as several
  * separate allowances, which is the confusion the shared meter exists to remove.
  *
- * @param metering       The path's metering settings.
- * @param siteCount      The site meter count governing this path.
- * @param sitePeriod     The site meter reset period.
- * @param hasRegwall     Whether the gate offers registration before this path. Without
- *                       one, running out of free views is the end of the road, so the
- *                       summary says so rather than leaving the publisher to infer it.
- * @param signedOutCount The site meter count for signed-out readers. Only relevant
- *                       without a registration wall, where this path governs them too
- *                       and the two audiences draw on different allowances.
+ * @param metering   The path's metering settings.
+ * @param audience   Whose site meter allowance governs this path.
+ * @param siteMeter  The site meter, once the wizard has loaded it.
+ * @param hasRegwall Whether the gate offers registration before this path. Without
+ *                   one, running out of free views is the end of the road, so the
+ *                   summary says so rather than leaving the publisher to infer it.
+ *                   This path then governs signed-out readers too, on their own
+ *                   allowance.
  */
-const formatMetering = ( metering: Metering, siteCount?: number, sitePeriod?: Metering[ 'period' ], hasRegwall = true, signedOutCount?: number ) => {
+const formatMetering = ( metering: Metering, audience: MeterAudience, siteMeter?: SiteMeterConfig, hasRegwall = true ) => {
 	const isSiteScoped = metering.scope !== 'gate';
-	const count = getMeteringCount( metering, siteCount );
-	const period = isSiteScoped ? sitePeriod ?? 'month' : metering.period;
-	const periodLabel = period === 'week' ? __( 'week', 'newspack-plugin' ) : __( 'month', 'newspack-plugin' );
-	// A gate keeping its own allowance stores one count for both audiences.
-	const anonymousCount = isSiteScoped ? signedOutCount : count;
-	const servesTwoAllowances = ! hasRegwall && typeof anonymousCount === 'number' && anonymousCount !== count;
+	const getPeriodLabel = ( period?: Metering[ 'period' ] ) =>
+		period === 'week' ? __( 'week', 'newspack-plugin' ) : __( 'month', 'newspack-plugin' );
+	const count = getMeteringCount( metering, siteMeter?.[ `${ audience }_count` ] );
+	const periodLabel = getPeriodLabel( isSiteScoped ? siteMeter?.[ `${ audience }_period` ] : metering.period );
+	// A gate keeping its own allowance stores one count and one period for both audiences.
+	const anonymousCount = isSiteScoped ? siteMeter?.anonymous_count : count;
+	const anonymousPeriodLabel = isSiteScoped ? getPeriodLabel( siteMeter?.anonymous_period ) : periodLabel;
+	const servesTwoAllowances =
+		! hasRegwall && typeof anonymousCount === 'number' && ( anonymousCount !== count || anonymousPeriodLabel !== periodLabel );
 	let allowance;
 	if ( hasRegwall ) {
 		allowance = sprintf(
@@ -392,16 +418,17 @@ const formatMetering = ( metering: Metering, siteCount?: number, sitePeriod?: Me
 		);
 	} else if ( servesTwoAllowances ) {
 		allowance = sprintf(
-			// translators: 1: free views for signed-out readers, 2: metering period, 3: free views for signed-in readers
+			// translators: 1: free views for signed-out readers, 2: their metering period, 3: free views for signed-in readers, 4: their metering period
 			_n(
-				'%1$d free view per %2$s for signed-out readers, %3$d for signed-in, before content is restricted',
-				'%1$d free views per %2$s for signed-out readers, %3$d for signed-in, before content is restricted',
+				'%1$d free view per %2$s for signed-out readers, %3$d per %4$s for signed-in, before content is restricted',
+				'%1$d free views per %2$s for signed-out readers, %3$d per %4$s for signed-in, before content is restricted',
 				anonymousCount as number,
 				'newspack-plugin'
 			),
 			anonymousCount as number,
-			periodLabel,
-			count
+			anonymousPeriodLabel,
+			count,
+			periodLabel
 		);
 	} else {
 		allowance = sprintf(
@@ -429,6 +456,15 @@ const formatMetering = ( metering: Metering, siteCount?: number, sitePeriod?: Me
 		  );
 };
 
+// Labels for the archive pages a gate stands in for. A stored value the site no longer
+// offers has no label, so it's left out of the summary (the rule itself is kept).
+const getArchiveSummaryLines = ( rules: GateArchiveRule[] = [] ): string[] => {
+	const available = window.newspackAudienceContentGates?.available_archive_rules ?? {};
+	return rules.flatMap( rule =>
+		( available[ rule.slug ]?.options ?? [] ).filter( option => rule.value.includes( option.value ) ).map( option => option.label )
+	);
+};
+
 /**
  * Build the Content rules / Registered access / Paid access sections for a gate,
  * plus Sign-up and visibility for a premium newsletter gate.
@@ -453,22 +489,30 @@ export const getGateSummarySections = (
 ): GateSummarySection[] => {
 	const sections: GateSummarySection[] = [];
 
+	const archiveLines = getArchiveSummaryLines( gate.archive_rules );
 	sections.push( {
 		key: 'content_rules',
 		label: __( 'Content Rules', 'newspack-plugin' ),
 		content:
-			gate.content_rules.length > 0 ? (
-				gate.content_rules.map( rule => (
-					<ContentRuleControl
-						key={ rule.slug }
-						slug={ rule.slug }
-						value={ rule.value }
-						exclusion={ rule.exclusion }
-						onChange={ noOp }
-						onChangeExclusion={ noOp }
-						isStatic
-					/>
-				) )
+			gate.content_rules.length > 0 || archiveLines.length > 0 ? (
+				<>
+					{ gate.content_rules.map( rule => (
+						<ContentRuleControl
+							key={ rule.slug }
+							slug={ rule.slug }
+							value={ rule.value }
+							exclusion={ rule.exclusion }
+							onChange={ noOp }
+							onChangeExclusion={ noOp }
+							isStatic
+						/>
+					) ) }
+					{ archiveLines.length > 0 && (
+						<p>
+							<strong>{ __( 'Archive pages include:', 'newspack-plugin' ) }</strong> { archiveLines.join( ', ' ) }
+						</p>
+					) }
+				</>
 			) : (
 				<p>
 					<span>—</span>
@@ -491,7 +535,7 @@ export const getGateSummarySections = (
 					{ gate.registration?.active && gate.registration.metering.enabled && (
 						<p>
 							<strong>{ __( 'Metered:', 'newspack-plugin' ) } </strong>{ ' ' }
-							{ formatMetering( gate.registration.metering, siteMeter?.anonymous_count, siteMeter?.period ) }
+							{ formatMetering( gate.registration.metering, 'anonymous', siteMeter ) }
 						</p>
 					) }
 					{ gate.registration?.active && (
@@ -520,13 +564,7 @@ export const getGateSummarySections = (
 				{ showsPaidMetering && (
 					<p>
 						<strong>{ __( 'Metered:', 'newspack-plugin' ) } </strong>{ ' ' }
-						{ formatMetering(
-							gate.custom_access.metering,
-							siteMeter?.registered_count,
-							siteMeter?.period,
-							hasRegwall,
-							siteMeter?.anonymous_count
-						) }
+						{ formatMetering( gate.custom_access.metering, 'registered', siteMeter, hasRegwall ) }
 					</p>
 				) }
 				{ /* Only when the column has nothing else: a dash beside a metering line reads as a contradiction. */ }

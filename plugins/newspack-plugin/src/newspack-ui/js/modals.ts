@@ -4,8 +4,10 @@
  */
 
 import { domReady, isButtonLoading, setButtonLoading } from '../../utils';
+import { setOpen } from './dropdowns';
 import { getFocusableElements, getInitialFocus, isProgrammaticFocus, isVisible } from './focus';
 import { getNoticeIcon } from './icons';
+import notices from './notices';
 import { resetSteps, showStep } from './modal-steps';
 import { observeScrollEdges } from './scroll-edges';
 import { setupSheetDrag } from './sheet-drag';
@@ -33,7 +35,9 @@ interface ModalFetchPayload {
 	nonce?: string;
 	method?: string;
 	body?: Record< string, unknown >;
+	params?: Record< string, string | number | boolean >;
 	next?: string;
+	snackbar?: string;
 }
 
 // Submit buttons this script marked busy. A form that submits but keeps the page,
@@ -92,10 +96,10 @@ function labelDialog( modal: NewspackDialogElement ) {
  * where a modal dialog doesn't make them inert.
  */
 function moveNotices() {
-	const notices = document.getElementById( 'newspack-ui__notices' );
+	const wrapper = document.getElementById( 'newspack-ui__notices' );
 	const host: HTMLElement = openDialogs[ openDialogs.length - 1 ] || document.body;
-	if ( notices && notices.parentElement !== host ) {
-		host.appendChild( notices );
+	if ( wrapper && wrapper.parentElement !== host ) {
+		host.appendChild( wrapper );
 	}
 }
 
@@ -195,6 +199,13 @@ function openDialog( modal: NewspackDialogElement ) {
 	const active = modal.ownerDocument.activeElement as HTMLElement | null;
 	const fromModal = active?.closest?.< NewspackModalElement >( '.newspack-ui__modal-container' );
 	modal._opener = fromModal && fromModal !== modal && 'open' !== fromModal.dataset.state && fromModal._opener ? fromModal._opener : active;
+
+	// Open menus would stay open behind the dialog, and focus returning into one would land on hidden content.
+	const openerDropdown = modal._opener?.closest?.( '.newspack-ui__dropdown' );
+	if ( openerDropdown ) {
+		modal._opener = openerDropdown.querySelector< HTMLElement >( '.newspack-ui__dropdown__toggle' );
+	}
+	document.querySelectorAll< HTMLElement >( '.newspack-ui__dropdown.active' ).forEach( dropdown => setOpen( dropdown, false ) );
 
 	modal.showModal();
 	openDialogs.push( modal );
@@ -480,9 +491,9 @@ domReady( function () {
 		const content = modal.querySelector( '.newspack-ui__modal__content' ) as Element;
 		const closeButtons = [ ...modal.querySelectorAll( '.newspack-ui__modal__close' ) ];
 
+		setupSheetDrag( modal );
 		// Set up mutation observer for automatic overlay management
 		setupModalObserver( modal );
-		setupSheetDrag( modal );
 
 		modal
 			.querySelectorAll< HTMLElement >( '.newspack-ui__modal, .newspack-ui__modal__steps' )
@@ -529,9 +540,14 @@ domReady( function () {
 					}
 					e.preventDefault();
 					setButtonLoading( fetchButton, true );
-					fetch( fetchData.url, {
+					const isGet = 'GET' === ( fetchData.method || 'GET' ).toUpperCase();
+					const url = new URL( fetchData.url, window.location.href );
+					if ( isGet ) {
+						Object.entries( fetchData.params || {} ).forEach( ( [ key, value ] ) => url.searchParams.set( key, String( value ) ) );
+					}
+					fetch( url.href, {
 						method: fetchData.method,
-						body: JSON.stringify( fetchData.body || {} ),
+						body: isGet ? undefined : JSON.stringify( fetchData.body || {} ),
 						headers: {
 							'X-WP-Nonce': fetchData.nonce,
 						},
@@ -544,6 +560,12 @@ domReady( function () {
 							return json;
 						} )
 						.then( () => {
+							if ( fetchData.snackbar ) {
+								modal.setAttribute( 'data-state', 'closed' );
+								const message = fetchData.snackbar;
+								requestAnimationFrame( () => notices.createNotice( message ) );
+								return;
+							}
 							if ( fetchData.next && ! showStep( modal, fetchData.next ) ) {
 								const nextModal = document.getElementById( `newspack-my-account__${ fetchData.next }` );
 								if ( nextModal ) {
@@ -554,7 +576,7 @@ domReady( function () {
 						} )
 						.catch( error => {
 							const errorsDiv = document.createElement( 'div' );
-							errorsDiv.textContent = error || 'An error occurred.';
+							errorsDiv.textContent = error?.message || 'An error occurred.';
 							errorsDiv.classList.add( 'newspack-ui__notice', 'newspack-ui__notice--error' );
 							const errorIcon = getNoticeIcon( 'error' );
 							if ( errorIcon ) {

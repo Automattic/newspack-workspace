@@ -11,6 +11,23 @@ if ! command -v pnpm >/dev/null 2>&1; then
     corepack enable pnpm >/dev/null
 fi
 
+# Optional cap on how many workspace packages pnpm builds at once. Unset or
+# empty keeps pnpm's default. Lower it in .env on a machine where parallel
+# webpack builds exhaust the Docker VM's memory: the failing build exits with no
+# error text, and the packages that already ran `clean` are left with no dist/.
+# Only positive whole numbers are accepted: pnpm reads 0 or less as "available
+# CPUs minus N", which follows the CPU count instead of the number written.
+# Exported because `pnpm run build` spawns nested pnpm runs, and pnpm reads
+# npm_config_* settings from the environment.
+if [ -n "$NEWSPACK_BUILD_CONCURRENCY" ]; then
+    if [[ "$NEWSPACK_BUILD_CONCURRENCY" =~ ^[1-9][0-9]*$ ]]; then
+        export npm_config_workspace_concurrency="$NEWSPACK_BUILD_CONCURRENCY"
+        echo "Building at most $NEWSPACK_BUILD_CONCURRENCY packages at once (NEWSPACK_BUILD_CONCURRENCY)."
+    else
+        echo "Ignoring NEWSPACK_BUILD_CONCURRENCY='$NEWSPACK_BUILD_CONCURRENCY': expected a positive integer." >&2
+    fi
+fi
+
 find_project() {
     local path=$(resolve_project_path "$1")
     if [ -z "$path" ]; then path=$(resolve_project_path "newspack-$1"); fi
@@ -21,8 +38,8 @@ find_project() {
 # Translate a container path under /newspack-{plugins,themes}/<name> to the
 # pnpm filter selector for a workspace package: the package's actual `name`
 # read from its package.json. We can't derive this from the folder, because a
-# package's name often differs from its directory (plugins/newspack-plugin is
-# named "newspack", plugins/newspack-blocks is "@automattic/newspack-blocks").
+# package's name can differ from its directory (plugins/newspack-plugin is
+# named "newspack").
 # A bare `--filter <dirname>` matches no projects there, so pnpm silently builds
 # nothing and exits 0. Falls back to the basename if no name is found.
 package_filter_for_dir() {

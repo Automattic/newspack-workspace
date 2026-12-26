@@ -282,19 +282,29 @@ final class Button_States {
 	 * @param float[] $lab [ L, a, b ].
 	 * @return string The '#rrggbb' color.
 	 */
-	private static function from_oklab( array $lab ): string {
+	public static function from_oklab( array $lab ): string {
+		return sprintf( '#%02x%02x%02x', ...array_map( [ __CLASS__, 'to_srgb' ], self::oklab_to_linear( $lab ) ) );
+	}
+
+	/**
+	 * Convert an oklab color to linear-light sRGB channels, without clamping.
+	 *
+	 * A channel outside 0..1 means the color is outside the sRGB gamut.
+	 *
+	 * @param float[] $lab [ L, a, b ].
+	 * @return float[] [ r, g, b ].
+	 */
+	public static function oklab_to_linear( array $lab ): array {
 		[ $big_l, $a, $b ] = $lab;
 		$l = pow( $big_l + 0.3963377774 * $a + 0.2158037573 * $b, 3 );
 		$m = pow( $big_l - 0.1055613458 * $a - 0.0638541728 * $b, 3 );
 		$s = pow( $big_l - 0.0894841775 * $a - 1.2914855480 * $b, 3 );
 
-		$channels = [
+		return [
 			4.0767416621 * $l - 3.3077115913 * $m + 0.2309699292 * $s,
 			-1.2684380046 * $l + 2.6097574011 * $m - 0.3413193965 * $s,
 			-0.0041960863 * $l - 0.7034186147 * $m + 1.7076147010 * $s,
 		];
-
-		return sprintf( '#%02x%02x%02x', ...array_map( [ __CLASS__, 'to_srgb' ], $channels ) );
 	}
 
 	/**

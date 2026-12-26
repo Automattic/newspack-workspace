@@ -24,10 +24,7 @@ if ( function_exists( 'wc_memberships_for_teams' ) ) {
 	$teams_area_sections = $teams_area->get_teams_area_navigation_items( $team );
 }
 
-$back_link = [
-	'url'   => home_url( '/' ),
-	'label' => __( 'Back to homepage', 'newspack-plugin' ),
-];
+$back_link = \Newspack\My_Account::get_exit_link();
 $nav_items = [];
 if ( $team ) {
 	$back_section = array_shift( $teams_area_sections );
@@ -50,14 +47,12 @@ if ( $team ) {
 			'url'        => \Newspack\My_Account::get_endpoint_url( $endpoint ),
 			'label'      => $label,
 			'classes'    => wc_get_account_menu_item_classes( $endpoint ),
-			// Highlight subscriptions menu item if viewing a single subscription.
-			'is_current' => wc_is_current_account_menu_item( $endpoint ) || My_Account_UI_V1::is_subscription_page( $endpoint ),
+			'is_current' => My_Account_UI_V1::is_current_menu_item( $endpoint ),
 		];
 	}
 }
-$sign_out_url     = wp_logout_url( wc_get_account_endpoint_url( 'customer-logout' ) );
-$sign_out_label   = __( 'Sign out', 'newspack-plugin' );
-$sign_out_classes = wc_get_account_menu_item_classes( 'customer-logout' );
+$sign_out_url   = wp_logout_url( wc_get_account_endpoint_url( 'customer-logout' ) );
+$sign_out_label = __( 'Sign out', 'newspack-plugin' );
 
 require __DIR__ . '/navigation-menu.php';
 

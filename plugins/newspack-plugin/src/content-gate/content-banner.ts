@@ -135,8 +135,7 @@ domReady( () => {
 						copyButton.disabled = true;
 					} else {
 						urlInput.disabled = false;
-						// `delete` needs an optional operand; the inline-style property is declared required.
-						delete ( urlInput.style as { pointerEvents?: string } ).pointerEvents;
+						urlInput.style.pointerEvents = '';
 						copyButton.disabled = false;
 						// The modal opens before its link arrives, so focus moves to Copy link once it's
 						// there, unless the reader has already moved it.

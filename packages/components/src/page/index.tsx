@@ -42,6 +42,8 @@ interface PageProps {
 	 * no visible tab owns the route, as a sibling of the panels.
 	 */
 	tabbedNavigation?: ReactNode;
+	/** Whether the Newspack icon leads the breadcrumbs. */
+	showIcon?: boolean;
 	className?: string;
 	children?: ReactNode;
 }
@@ -55,8 +57,12 @@ interface PageProps {
  * inside the sticky region, which is exactly where the tab bar must live. Until
  * admin-ui grows such a slot, the header markup is assembled here from the same
  * design-system primitives and tokens, so it can be swapped back later.
+ *
+ * The stylesheet maps the design-system brand tokens to Newspack blue for the
+ * whole document. A screen that has to keep the WordPress colors, popovers and
+ * modals included, puts the `newspack-page-unbranded` class on `<body>`.
  */
-const Page = ( { breadcrumbItems = [], badges, subTitle, actions, tabbedNavigation, className, children }: PageProps ) => {
+const Page = ( { breadcrumbItems = [], badges, subTitle, actions, tabbedNavigation, showIcon = true, className, children }: PageProps ) => {
 	const currentLabel = breadcrumbItems[ breadcrumbItems.length - 1 ]?.label;
 	const [ crumbsElement, setCrumbsElement ] = useState< HTMLElement | null >( null );
 	const crumbsKey = breadcrumbItems
@@ -72,9 +78,11 @@ const Page = ( { breadcrumbItems = [], badges, subTitle, actions, tabbedNavigati
 				<Stack direction="column" className="newspack-page__header">
 					<Stack direction="row" justify="space-between" wrap="wrap" className="newspack-page__header-row">
 						<Stack direction="row" gap="sm" align="start" justify="start" className="newspack-page__header-title">
-							<div className="newspack-page__header-visual" aria-hidden="true">
-								<Icon icon={ newspack } />
-							</div>
+							{ showIcon && (
+								<div className="newspack-page__header-visual" aria-hidden="true">
+									<Icon icon={ newspack } />
+								</div>
+							) }
 							<HStack
 								ref={ setCrumbsElement }
 								className={ classnames( 'newspack-page__breadcrumbs', {

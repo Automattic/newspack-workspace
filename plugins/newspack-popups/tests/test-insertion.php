@@ -92,6 +92,29 @@ class InsertionTest extends WP_UnitTestCase_PageWithPopups {
 	}
 
 	/**
+	 * Manually placed prompts are not rendered in feeds.
+	 */
+	public function test_shortcode_not_rendered_in_feed() {
+		$popup_content = 'Hello from a manual prompt';
+		$popup_id      = self::createPopup( $popup_content );
+		$post_id       = self::factory()->post->create(
+			[ 'post_content' => '[newspack-popup id="' . $popup_id . '"]' ]
+		);
+
+		self::go_to( get_feed_link() );
+		self::assertTrue( is_feed(), 'The request is a feed.' );
+		self::assertTrue( Newspack_Popups_Inserter::assess_has_disabled_popups(), 'Prompts are disabled in feeds.' );
+
+		global $post;
+		$post = get_post( $post_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		setup_postdata( $post );
+		$feed_content = apply_filters( 'the_content', $post->post_content );
+
+		self::assertStringNotContainsString( $popup_content, $feed_content, 'Feed content does not include the prompt.' );
+		self::assertStringNotContainsString( 'newspack-popup-container', $feed_content, 'Feed content does not include prompt markup.' );
+	}
+
+	/**
 	 * Shortcode along with programmatically placed popups handling.
 	 */
 	public function test_shortcode_and_programmatic() {
@@ -753,6 +776,32 @@ class InsertionTest extends WP_UnitTestCase_PageWithPopups {
 
 		self::assertNotFalse( $pos_popup, 'Campaign HTML is present via end-of-list fallback.' );
 		self::assertLessThan( $pos_close_ul, $pos_popup, 'End-of-list prompt appears before </ul>.' );
+	}
+
+	/**
+	 * A caller that lists its own posts sets the page's number of posts, which decides whether
+	 * a prompt with a higher number shows at the end.
+	 */
+	public function test_archive_prompt_end_follows_given_number_of_posts() {
+		Newspack_Popups_Model::set_popup_options(
+			self::$popup_id,
+			[
+				'placement'                      => 'archives',
+				'frequency'                      => 'always',
+				'archive_insertion_posts_count'  => 10,
+				'archive_insertion_is_repeating' => false,
+			]
+		);
+		$post_ids = self::factory()->post->create_many( 2 );
+		$this->go_to( home_url() );
+		$GLOBALS['post']                 = get_post( end( $post_ids ) ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$GLOBALS['wp_query']->post_count = 2;
+
+		$get_prompt = function ( $position, $total_posts ) {
+			return Newspack_Popups_Inserter::get_inline_prompt_html_for_archive_pages( $position, 'div', null, '', $total_posts );
+		};
+		self::assertSame( '', $get_prompt( 2, 4 ), 'The main query has 2 posts, but the page goes on.' );
+		self::assertStringContainsString( self::$popup_content, $get_prompt( 4, 4 ), 'The page ends at 4 posts.' );
 	}
 
 	/**

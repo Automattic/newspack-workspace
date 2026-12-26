@@ -2,15 +2,18 @@
  * Live item count rendered next to the page title in the
  * newspack-plugin admin-header breadcrumbs. The heading belongs to the
  * admin-header's own React app, so the count portals into a container
- * appended to it, re-attached if that app re-renders. Renders nothing
- * in standalone mode (no breadcrumbs heading to attach to).
+ * appended to it, re-attached if that app re-renders. In standalone mode
+ * the shell renders the breadcrumbs itself and takes the count through
+ * `HeaderCountContext`.
  */
 
-import { createPortal, useEffect, useState } from '@wordpress/element';
+import { createContext, createPortal, useContext, useEffect, useState } from '@wordpress/element';
 
 import type { ReactPortal } from 'react';
 
 const CONTAINER_CLASS = 'newspack-newsletters-header-count';
+
+export const HeaderCountContext = createContext< ( ( count: number | null ) => void ) | null >( null );
 
 interface HeaderCountProps {
 	/** Total items matching the current filters. */
@@ -19,6 +22,12 @@ interface HeaderCountProps {
 
 export default function HeaderCount( { count }: HeaderCountProps ): ReactPortal | null {
 	const [ target, setTarget ] = useState< HTMLElement | null >( null );
+	const setPageCount = useContext( HeaderCountContext );
+
+	useEffect( () => {
+		setPageCount?.( count );
+		return () => setPageCount?.( null );
+	}, [ setPageCount, count ] );
 
 	useEffect( () => {
 		const wrapper = document.getElementById( 'newspack-wizards-admin-header' );

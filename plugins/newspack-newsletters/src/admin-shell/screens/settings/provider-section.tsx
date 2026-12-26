@@ -62,7 +62,7 @@ export default function ProviderSection( {
 		// OAuth provider.
 		const authWindow = window.open( 'about:blank', 'newspack_newsletters_oauth', 'width=500,height=600' );
 		if ( ! authWindow ) {
-			notifyError( __( 'Could not open the authorisation window. Allow popups for this site and try again.', 'newspack-newsletters' ) );
+			notifyError( __( 'Could not open the authorization window. Allow popups for this site and try again.', 'newspack-newsletters' ) );
 			return;
 		}
 		let verified = false;

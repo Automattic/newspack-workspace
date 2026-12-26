@@ -31,6 +31,7 @@ const entry = {
 	blocks: path.join( __dirname, 'src', 'blocks' ),
 	subscribeBlock: resolveSourceFile( path.join( __dirname, 'src', 'blocks', 'subscribe', 'view' ) ),
 	subscriptions: path.join( __dirname, 'src', 'subscriptions' ),
+	'manage-lists': path.join( __dirname, 'src', 'manage-lists' ),
 };
 
 const webpackConfig = getBaseWebpackConfig( {

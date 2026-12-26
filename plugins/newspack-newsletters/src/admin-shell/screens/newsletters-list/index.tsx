@@ -13,7 +13,7 @@ import { getAdminUrl, getCptSlug } from '../../admin-globals';
 import LoadingState from '../../components/loading-state';
 import HeaderCount from '../../components/header-count';
 import ItemsPerPage from '../../components/items-per-page';
-import { EMPTY_STATE_CLASS, getEmptyStateHeading } from '../../constants';
+import { EMPTY_STATE_CLASS } from '../../constants';
 import { useHeaderActions } from '../../header-actions-context';
 import useLockedPosts, { LockedPostsContext, MAX_CHECKED } from '../../hooks/use-locked-posts';
 import usePersistedView from '../../hooks/use-persisted-view';
@@ -71,7 +71,6 @@ export default function NewslettersListScreen(): ReactElement {
 	const actions = useMemo( () => getActions( { refresh, openQuickEdit: setQuickEditItem } ), [ refresh ] );
 
 	const isStrictEmpty = isStrictlyEmpty( { hasLoadedOnce, isLoading, paginationInfo, trashCount, view } );
-	const HeadingTag = getEmptyStateHeading() === 1 ? 'h1' : 'h2';
 
 	useHeaderActions(
 		useMemo< HeaderAction[] >(
@@ -98,7 +97,7 @@ export default function NewslettersListScreen(): ReactElement {
 			<Stack direction="column" align="center">
 				<EmptyState.Root className={ EMPTY_STATE_CLASS }>
 					<EmptyState.Icon icon={ envelope } />
-					<EmptyState.Title render={ <HeadingTag /> }>{ __( 'No newsletters yet', 'newspack-newsletters' ) }</EmptyState.Title>
+					<EmptyState.Title>{ __( 'No newsletters yet', 'newspack-newsletters' ) }</EmptyState.Title>
 					<EmptyState.Description>
 						{ __( 'Write a newsletter here and send it to subscribers through the connected email service.', 'newspack-newsletters' ) }
 					</EmptyState.Description>

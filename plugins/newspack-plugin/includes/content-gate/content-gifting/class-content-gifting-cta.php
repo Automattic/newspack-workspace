@@ -176,19 +176,7 @@ class Content_Gifting_CTA {
 			if ( ! $product ) {
 				return;
 			}
-			\Newspack_Blocks\Modal_Checkout::enqueue_modal( $product_id );
-			\Newspack_Blocks::enqueue_view_assets( 'checkout-button', 'defer' );
-			$checkout_data = \Newspack_Blocks\Modal_Checkout\Checkout_Data::get_checkout_data( $product );
-			?>
-			<div class="wp-block-newspack-blocks-checkout-button">
-				<form data-checkout="<?php echo esc_attr( wp_json_encode( $checkout_data ) ); ?>" target="newspack_modal_checkout_iframe">
-					<input type="hidden" name="newspack_checkout" value="1" />
-					<input type="hidden" name="modal_checkout" value="1" />
-					<input type="hidden" name="product_id" value="<?php echo esc_attr( $product_id ); ?>" />
-					<button type="submit" class="newspack-ui__button <?php echo esc_attr( $button_class ); ?>"><?php echo esc_html( $button_label ); ?></button>
-				</form>
-			</div>
-			<?php
+			echo Content_Gate::get_modal_checkout_button( $product, $button_label, 'newspack-ui__button ' . $button_class ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		}
 	}
 
@@ -334,11 +322,7 @@ class Content_Gifting_CTA {
 						<?php echo esc_html( self::get_cta_label() ); ?>
 						<?php if ( ! is_user_logged_in() ) : ?>
 							<div class="newspack-ui__font--xs newspack-content-gifting__cta__content__links">
-								<?php if ( Metering::has_metering( get_the_ID() ) ) : ?>
-									<a href="#register_modal"><?php echo esc_html( __( 'Create an account', 'newspack-plugin' ) ); ?></a>
-								<?php else : ?>
-									<a href="#signin_modal"><?php echo esc_html( __( 'Sign in to an existing account', 'newspack-plugin' ) ); ?></a>
-								<?php endif; ?>
+								<a href="#signin_modal"><?php echo esc_html( __( 'Sign in or register', 'newspack-plugin' ) ); ?></a>
 							</div>
 						<?php endif; ?>
 					</div>

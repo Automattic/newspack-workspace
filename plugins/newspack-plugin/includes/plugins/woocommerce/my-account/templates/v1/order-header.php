@@ -36,20 +36,15 @@ $date_created    = $order->get_date_created();
 ?>
 <header class="newspack-my-account__subscription--header newspack-my-account__order-header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--justify-between newspack-ui__stack--align-start newspack-ui__stack--gap-4">
 	<div class="newspack-my-account__order-heading newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
-		<div class="newspack-my-account__subscription--title newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--align-center newspack-ui__stack--gap-2">
-			<?php if ( isset( \wc_get_account_menu_items()['orders'] ) ) : ?>
-				<a href="<?php echo \esc_url( \wc_get_account_endpoint_url( 'orders' ) ); ?>" class="newspack-my-account__subscription--back-link newspack-ui__button newspack-ui__button--ghost newspack-ui__button--icon newspack-ui__button--small newspack-ui__spacing-bottom--0" title="<?php \esc_attr_e( 'Back to orders', 'newspack-plugin' ); ?>" aria-label="<?php \esc_attr_e( 'Back to orders', 'newspack-plugin' ); ?>">
-					<?php Newspack_UI_Icons::print_svg( 'chevronLeft' ); ?>
-				</a>
-			<?php endif; ?>
+		<div class="newspack-my-account__subscription--title newspack-ui__font--l">
 			<h1 class="newspack-my-account__page-title newspack-ui__font--l">
 				<?php
 				/* translators: %s: the order number. */
 				echo \esc_html( sprintf( __( 'Order #%s', 'newspack-plugin' ), $order->get_order_number() ) );
 				?>
 			</h1>
-			<span class="<?php echo \esc_attr( implode( ' ', $badge_classes ) ); ?>">
-				<?php echo \esc_html( My_Account_UI_V1::get_order_status_label( $order ) ); ?>
+			<span class="newspack-my-account__title-badges">
+				<span class="<?php echo \esc_attr( implode( ' ', $badge_classes ) ); ?>"><?php echo \esc_html( My_Account_UI_V1::get_order_status_label( $order ) ); ?></span>
 			</span>
 		</div>
 		<?php if ( $date_created ) : ?>
@@ -65,7 +60,7 @@ $date_created    = $order->get_date_created();
 		<?php endforeach; ?>
 	</div>
 	<?php if ( ! empty( $actions ) || $order_again ) : ?>
-		<div class="newspack-my-account__subscription--actions newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--gap-1">
+		<div class="newspack-my-account__subscription--actions newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-1">
 			<?php $order_again_printed = false; ?>
 			<?php foreach ( $actions as $key => $action_link ) : ?>
 				<?php
@@ -84,8 +79,11 @@ $date_created    = $order->get_date_created();
 					$classes[] = 'newspack-ui__button--destructive';
 				}
 				$aria_label = 'cancel' === $key || empty( $action_link['aria-label'] ) ? '' : $action_link['aria-label'];
+				if ( ! empty( $action_link['target'] ) && ! empty( $action_link['target-aria-label'] ) ) {
+					$aria_label = $action_link['target-aria-label'];
+				}
 				?>
-				<a class="<?php echo \esc_attr( implode( ' ', $classes ) ); ?>" href="<?php echo \esc_url( $action_link['url'] ); ?>"<?php echo $aria_label ? ' aria-label="' . \esc_attr( $aria_label ) . '"' : ''; ?>><?php echo \esc_html( $action_link['name'] ); ?></a>
+				<a class="<?php echo \esc_attr( implode( ' ', $classes ) ); ?>" href="<?php echo \esc_url( $action_link['url'] ); ?>"<?php echo $aria_label ? ' aria-label="' . \esc_attr( $aria_label ) . '"' : ''; ?><?php echo empty( $action_link['target'] ) ? '' : ' target="' . \esc_attr( $action_link['target'] ) . '" rel="noopener"'; ?>><?php echo \esc_html( $action_link['name'] ); ?></a>
 			<?php endforeach; ?>
 			<?php
 			if ( ! $order_again_printed ) {

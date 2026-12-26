@@ -162,10 +162,10 @@ if ( ! function_exists( 'newspack_get_post_subtitle_allowed_tags' ) ) :
 	 *
 	 * This list gates storage as well as rendering, so it is the union of what the
 	 * subtitle's render paths allow -- a narrower list here would strip attributes a
-	 * renderer still supports. Newspack Blocks' homepage-articles template is what
-	 * contributes target and rel.
+	 * renderer still supports. The Content Loop block (newspack-content-blocks) is
+	 * what contributes target and rel.
 	 *
-	 * TODO: Keep in sync with SUBTITLE_ALLOWED_TAGS in js/src/post-subtitle/utils.js.
+	 * TODO: Keep in sync with SUBTITLE_ALLOWED_TAGS in js/src/post-subtitle/utils.ts.
 	 *
 	 * @return array Allowed tags in wp_kses() form.
 	 */
@@ -464,13 +464,16 @@ if ( ! function_exists( 'newspack_post_thumbnail' ) ) :
 				<?php if ( get_theme_mod( 'archive_show_captions' ) || get_theme_mod( 'archive_show_credits' ) ) : ?>
 					<?php
 					$featured_image_id = get_post_thumbnail_id();
-					$caption           = wp_get_attachment_caption( $featured_image_id );
+					$caption           = newspack_get_featured_image_custom_caption( get_the_ID() );
 					$credit            = method_exists( 'Newspack\Newspack_Image_Credits', 'get_media_credit_string' ) && \Newspack\Newspack_Image_Credits::get_media_credit_string( $featured_image_id );
+					if ( '' === $caption ) {
+						$caption = wp_get_attachment_caption( $featured_image_id );
+					}
 					if ( $caption || $credit ) :
 						?>
 						<figcaption>
 							<?php if ( get_theme_mod( 'archive_show_captions' ) && $caption ) : ?>
-								<?php echo esc_html( $caption ); ?>
+								<?php echo wp_kses_post( $caption ); ?>
 							<?php endif; ?>
 							<?php if ( get_theme_mod( 'archive_show_credits' ) && $credit ) : ?>
 								<?php echo wp_kses_post( \Newspack\Newspack_Image_Credits::get_media_credit_string( get_post_thumbnail_id() ) ); ?>
@@ -503,19 +506,14 @@ if ( ! function_exists( 'newspack_post_thumbnail_caption' ) ) {
 
 		// Check the existence of the caption separately, so filters -- like ones that add ads -- don't interfere.
 		$thumbnail = get_post( get_post_thumbnail_id() );
-		$caption   = '';
+		$caption   = newspack_get_featured_image_custom_caption( get_the_ID() );
 		$credit    = '';
 
-		// Use the per-post custom caption only when the editor has enabled the override.
-		// All meta are stored on the post (see newspack_register_meta()), not the attachment.
-		if ( get_post_meta( get_the_ID(), 'newspack_post_featured_image_caption_enabled', true ) ) {
-			// Trim so a whitespace-only caption counts as blank and falls through to the defaults, matching the editor's check.
-			$caption        = trim( (string) get_post_meta( get_the_ID(), 'newspack_post_featured_image_caption', true ) );
+		// Only a custom caption takes the per-post credit toggle: both fallbacks below already carry the credit.
+		if ( '' !== $caption ) {
 			$include_credit = get_post_meta( get_the_ID(), 'newspack_post_featured_image_caption_include_credit', true );
 
-			// When custom caption is set, optionally append the image credit if enabled.
-			// Skipped for a blank caption: both fallbacks below already carry the credit.
-			if ( '' !== $caption && $include_credit && class_exists( '\Newspack\Newspack_Image_Credits' ) ) {
+			if ( $include_credit && class_exists( '\Newspack\Newspack_Image_Credits' ) ) {
 				$credit = \Newspack\Newspack_Image_Credits::get_media_credit_string( get_post_thumbnail_id() );
 			}
 		}

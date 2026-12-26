@@ -264,6 +264,26 @@ class Test_Post_Date extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Test blocks carrying the absolute date marker keep their date.
+	 */
+	public function test_render_block_time_ago_skips_absolute_date_marker() {
+		set_theme_mod( 'post_time_ago', true );
+		set_theme_mod( 'post_time_ago_cut_off', 14 );
+
+		$two_hours_ago = gmdate( 'Y-m-d\TH:i:sP', time() - 2 * HOUR_IN_SECONDS );
+		$block         = [ 'blockName' => 'core/post-date' ];
+
+		$marked = '<div class="wp-block-post-date" data-newspack-absolute-date><time datetime="' . $two_hours_ago . '">March 11, 2026</time></div>';
+		$this->assertSame( $marked, Post_Date::filter_post_date_block( $marked, $block ), 'Marked block should be left untouched.' );
+
+		$marked_time = '<div class="wp-block-post-date"><time data-newspack-absolute-date datetime="' . $two_hours_ago . '">March 11, 2026</time></div>';
+		$this->assertSame( $marked_time, Post_Date::filter_post_date_block( $marked_time, $block ), 'Marked time element should be left untouched.' );
+
+		$unmarked = '<div class="wp-block-post-date"><time datetime="' . $two_hours_ago . '">March 11, 2026</time></div>';
+		$this->assertStringContainsString( 'ago', Post_Date::filter_post_date_block( $unmarked, $block ), 'Unmarked block should still convert.' );
+	}
+
+	/**
 	 * Test render_block filter applies time-ago to modified date blocks
 	 * and wraps with "Updated" label.
 	 */
@@ -346,6 +366,239 @@ class Test_Post_Date extends \WP_UnitTestCase {
 		$result = Post_Date::filter_post_date_block( $block_content, $block );
 		$this->assertStringContainsString( 'Updated', $result, 'Modified linked date should have Updated label.' );
 		$this->assertStringContainsString( '<a href="/2026/03/15/test/">', $result, 'Anchor tag should be preserved on modified date.' );
+	}
+
+	/**
+	 * Helper: a published date block's content and data, with the given updated
+	 * date setting, for a post set up as the global post.
+	 *
+	 * @param int         $post_id  Post ID.
+	 * @param string|null $position Updated date setting, or null to leave it unset.
+	 * @return array{0: string, 1: array} Block content and block data.
+	 */
+	private function published_date_block( $post_id, $position ) {
+		global $post;
+		$post = get_post( $post_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$block = [
+			'blockName' => 'core/post-date',
+			'attrs'     => null === $position ? [] : [ Post_Date::UPDATED_DATE_ATTRIBUTE => $position ],
+		];
+		$content = '<div class="wp-block-post-date"><time datetime="' . esc_attr( get_the_date( DATE_W3C, $post ) ) . '">' . esc_html( get_the_date( '', $post ) ) . '</time></div>';
+		return [ $content, $block ];
+	}
+
+	/**
+	 * Helper: a post published a week ago and edited three days ago, with the
+	 * sitewide updated date setting on.
+	 *
+	 * @return int Post ID.
+	 */
+	private function create_updated_post() {
+		set_theme_mod( 'post_updated_date', true );
+		set_theme_mod( 'post_updated_date_threshold', 24 );
+		return $this->create_post_with_modified_date( '2026-12-01 10:00:00', '2026-12-04 10:00:00' );
+	}
+
+	/**
+	 * Test core/post-date registers the updated date attribute, hidden by default.
+	 */
+	public function test_updated_date_attribute_registered() {
+		$block_type = \WP_Block_Type_Registry::get_instance()->get_registered( 'core/post-date' );
+		$this->assertArrayHasKey( Post_Date::UPDATED_DATE_ATTRIBUTE, $block_type->attributes );
+		$this->assertSame( 'hide', $block_type->attributes[ Post_Date::UPDATED_DATE_ATTRIBUTE ]['default'] );
+
+		$other = Post_Date::register_block_type_args( [ 'attributes' => [] ], 'core/post-title' );
+		$this->assertSame( [], $other['attributes'], 'Other blocks should not get the attribute.' );
+	}
+
+	/**
+	 * Test the default setting leaves the block as it was.
+	 */
+	public function test_updated_date_hidden_by_default() {
+		$post_id = $this->create_updated_post();
+		foreach ( [ null, 'hide', 'unknown' ] as $position ) {
+			list( $content, $block ) = $this->published_date_block( $post_id, $position );
+			$this->assertSame( $content, Post_Date::filter_post_date_block( $content, $block ), 'Block should be unchanged.' );
+		}
+	}
+
+	/**
+	 * Test "Same line" appends the updated date after a separator, in the same wrapper.
+	 */
+	public function test_updated_date_same_line() {
+		$post_id = $this->create_updated_post();
+		list( $content, $block ) = $this->published_date_block( $post_id, 'same-line' );
+
+		$result = Post_Date::filter_post_date_block( $content, $block );
+
+		$this->assertSame(
+			'<div class="wp-block-post-date"><time datetime="2026-12-01T10:00:00+00:00">December 1, 2026</time>'
+			. ' <span class="wp-block-post-date__separator" aria-hidden="true">·</span> '
+			. '<time class="wp-block-post-date__updated" datetime="2026-12-04T10:00:00+00:00" data-newspack-modified>Updated December 4, 2026</time></div>',
+			$result
+		);
+	}
+
+	/**
+	 * Test "Next line" puts the updated date on its own line, without a separator.
+	 */
+	public function test_updated_date_next_line() {
+		$post_id = $this->create_updated_post();
+		list( $content, $block ) = $this->published_date_block( $post_id, 'next-line' );
+
+		$result = Post_Date::filter_post_date_block( $content, $block );
+
+		$this->assertSame(
+			'<div class="wp-block-post-date"><time datetime="2026-12-01T10:00:00+00:00">December 1, 2026</time>'
+			. '<div class="wp-block-post-date__updated-line"><time class="wp-block-post-date__updated" datetime="2026-12-04T10:00:00+00:00" data-newspack-modified>Updated December 4, 2026</time></div></div>',
+			$result
+		);
+	}
+
+	/**
+	 * Test the updated date uses the block's own date format.
+	 */
+	public function test_updated_date_uses_block_format() {
+		$post_id = $this->create_updated_post();
+		list( $content, $block ) = $this->published_date_block( $post_id, 'same-line' );
+		$block['attrs']['format'] = 'Y-m-d';
+
+		$this->assertStringContainsString( 'Updated 2026-12-04</time>', Post_Date::filter_post_date_block( $content, $block ) );
+	}
+
+	/**
+	 * Helper: a post published ten days ago and edited two hours ago, with the
+	 * sitewide updated date setting on.
+	 *
+	 * @return int Post ID.
+	 */
+	private function create_recently_updated_post() {
+		set_theme_mod( 'post_updated_date', true );
+		set_theme_mod( 'post_updated_date_threshold', 24 );
+		return $this->create_post_with_modified_date(
+			gmdate( 'Y-m-d H:i:s', time() - 10 * DAY_IN_SECONDS ),
+			gmdate( 'Y-m-d H:i:s', time() - 2 * HOUR_IN_SECONDS )
+		);
+	}
+
+	/**
+	 * Test the time-ago setting shows a recent updated date as relative, while
+	 * a published date past the cutoff stays absolute.
+	 */
+	public function test_updated_date_time_ago() {
+		set_theme_mod( 'post_time_ago', true );
+		$post_id = $this->create_recently_updated_post();
+		list( $content, $block ) = $this->published_date_block( $post_id, 'same-line' );
+
+		$result = Post_Date::filter_post_date_block( $content, $block );
+
+		$this->assertStringContainsString( 'data-newspack-modified>Updated 2 hours ago</time>', $result );
+		$this->assertStringContainsString( '>' . esc_html( get_the_date( '', $post_id ) ) . '</time>', $result, 'Published date past the cutoff should stay absolute.' );
+	}
+
+	/**
+	 * Test the block's relative date format applies to the updated date too.
+	 */
+	public function test_updated_date_human_diff_format() {
+		$post_id = $this->create_recently_updated_post();
+		list( $content, $block ) = $this->published_date_block( $post_id, 'next-line' );
+		$block['attrs']['format'] = 'human-diff';
+
+		$this->assertStringContainsString( 'data-newspack-modified>Updated 2 hours ago</time>', Post_Date::filter_post_date_block( $content, $block ) );
+	}
+
+	/**
+	 * Test a block carrying the absolute date marker keeps an absolute updated date.
+	 */
+	public function test_updated_date_time_ago_skips_absolute_date_marker() {
+		set_theme_mod( 'post_time_ago', true );
+		$post_id = $this->create_recently_updated_post();
+		list( $content, $block ) = $this->published_date_block( $post_id, 'same-line' );
+		$content = str_replace( '<div class="wp-block-post-date">', '<div class="wp-block-post-date" data-newspack-absolute-date>', $content );
+
+		$result = Post_Date::filter_post_date_block( $content, $block );
+
+		$this->assertStringContainsString( 'data-newspack-modified>Updated ' . esc_html( get_the_modified_date( '', $post_id ) ) . '</time>', $result );
+		$this->assertStringNotContainsString( ' ago', $result );
+	}
+
+	/**
+	 * Test a post that wasn't updated keeps only its published date.
+	 */
+	public function test_updated_date_not_shown_when_not_updated() {
+		set_theme_mod( 'post_updated_date', true );
+		set_theme_mod( 'post_updated_date_threshold', 24 );
+		$post_id = $this->create_post_with_modified_date( '2026-12-01 10:00:00', '2026-12-01 10:30:00' );
+
+		foreach ( [ 'same-line', 'next-line' ] as $position ) {
+			list( $content, $block ) = $this->published_date_block( $post_id, $position );
+			$this->assertSame( $content, Post_Date::filter_post_date_block( $content, $block ), "Block should be unchanged ($position)." );
+		}
+	}
+
+	/**
+	 * Test choosing "Hidden" on a post hides it here too.
+	 */
+	public function test_updated_date_hidden_by_post_toggle() {
+		$post_id = $this->create_updated_post();
+		update_post_meta( $post_id, 'newspack_hide_updated_date', true );
+
+		list( $content, $block ) = $this->published_date_block( $post_id, 'same-line' );
+		$this->assertSame( $content, Post_Date::filter_post_date_block( $content, $block ) );
+	}
+
+	/**
+	 * Test the setting has no effect on a modified date block.
+	 */
+	public function test_updated_date_ignored_on_modified_block() {
+		$post_id = $this->create_updated_post();
+		list( , $block ) = $this->published_date_block( $post_id, 'same-line' );
+		$content = '<div class="wp-block-post-date wp-block-post-date__modified-date"><time datetime="2026-12-04T10:00:00+00:00">December 4, 2026</time></div>';
+
+		$result = Post_Date::filter_post_date_block( $content, $block );
+
+		$this->assertSame( 1, substr_count( $result, '<time' ), 'Modified block should not get a second date.' );
+		$this->assertStringContainsString( 'Updated December 4, 2026', $result );
+	}
+
+	/**
+	 * Test a block showing a date set by hand doesn't get the post's updated date.
+	 */
+	public function test_updated_date_skipped_on_custom_date() {
+		$post_id = $this->create_updated_post();
+		list( $content, $block ) = $this->published_date_block( $post_id, 'same-line' );
+		$block['attrs']['datetime'] = '2026-06-01T10:00:00+00:00';
+
+		$this->assertSame( $content, Post_Date::filter_post_date_block( $content, $block ), 'Block with its own date should be unchanged.' );
+
+		$block['attrs']['metadata'] = [
+			'bindings' => [
+				'datetime' => [
+					'source' => 'core/post-data',
+					'args'   => [ 'field' => 'date' ],
+				],
+			],
+		];
+		$this->assertStringContainsString( 'Updated December 4, 2026', Post_Date::filter_post_date_block( $content, $block ), 'Block bound to the post date should get the updated date.' );
+	}
+
+	/**
+	 * Test the updated date follows the post in the block's context, as in a query loop.
+	 */
+	public function test_updated_date_uses_block_context_post() {
+		$post_id = $this->create_updated_post();
+		$other   = $this->create_post_with_modified_date( '2026-11-01 10:00:00', '2026-11-01 10:00:00' );
+		list( $content, $block ) = $this->published_date_block( $other, 'same-line' );
+
+		$instance = new \WP_Block(
+			[
+				'blockName' => 'core/post-date',
+				'attrs'     => $block['attrs'],
+			],
+			[ 'postId' => $post_id ]
+		);
+
+		$this->assertStringContainsString( 'Updated December 4, 2026', Post_Date::filter_post_date_block( $content, $block, $instance ) );
 	}
 
 	// ─── Modified Date: should_display_updated_date() ───
@@ -975,5 +1228,227 @@ class Test_Post_Date extends \WP_UnitTestCase {
 
 		// Cleanup.
 		delete_option( "theme_mods_$old_theme_slug" );
+	}
+
+	/**
+	 * Each meta key the updated date field writes, in both directions.
+	 *
+	 * @return array
+	 */
+	public function data_updated_date_toggles() {
+		return [
+			'hide turned on'  => [ 'newspack_hide_updated_date', '', true ],
+			'hide turned off' => [ 'newspack_hide_updated_date', '1', false ],
+			'show turned on'  => [ 'newspack_show_updated_date', '', true ],
+			'show turned off' => [ 'newspack_show_updated_date', '1', false ],
+		];
+	}
+
+	/**
+	 * With the block editor's Custom Fields panel on, every save is followed by
+	 * a post of the panel's form, carrying each field's value from page load.
+	 * That stale value must not undo the choice just saved.
+	 *
+	 * @dataProvider data_updated_date_toggles
+	 *
+	 * @param string $meta_key  The meta key behind the choice.
+	 * @param string $old_value The value stored when the editor loaded.
+	 * @param bool   $new_value The value the choice saves.
+	 */
+	public function test_custom_fields_form_cannot_undo_the_toggle( $meta_key, $old_value, $new_value ) {
+		require_once ABSPATH . 'wp-admin/includes/post.php';
+		// The test framework unregisters all meta keys after each test.
+		Post_Date::register_meta();
+		$editor  = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$post_id = self::factory()->post->create( [ 'post_type' => 'post' ] );
+		wp_set_current_user( $editor );
+
+		// An earlier save left a row, which the panel lists on load.
+		$meta_id = add_post_meta( $post_id, $meta_key, $old_value );
+
+		// The choice saves over REST.
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/posts/' . $post_id );
+		$request->set_body_params( [ 'meta' => [ $meta_key => $new_value ] ] );
+		$this->assertSame( 200, rest_do_request( $request )->get_status() );
+		$this->assertSame(
+			$new_value,
+			(bool) get_post_meta( $post_id, $meta_key, true ),
+			'The REST save should record the choice.'
+		);
+
+		// Then the editor posts the panel's form with the row's page-load value.
+		edit_post(
+			[
+				'post_ID'   => $post_id,
+				'post_type' => 'post',
+				'meta'      => [
+					$meta_id => [
+						'key'   => $meta_key,
+						'value' => $old_value,
+					],
+				],
+			]
+		);
+
+		$this->assertSame(
+			$new_value,
+			(bool) get_post_meta( $post_id, $meta_key, true ),
+			'The Custom Fields form should not overwrite the saved choice.'
+		);
+	}
+
+	/**
+	 * Skip on WordPress versions without the post summary field APIs.
+	 */
+	private function require_entity_fields(): void {
+		if ( ! function_exists( 'wp_register_entity_fields' ) ) {
+			$this->markTestSkipped( 'Needs the Entity Fields API (WordPress 7.2).' );
+		}
+	}
+
+	/**
+	 * Data provider for the field each setting produces.
+	 *
+	 * @return array[]
+	 */
+	public function data_updated_date_field() {
+		$always   = 'Readers see the date the post was last updated.';
+		$override = 'Another plugin can still show the updated date on this post.';
+		$hours    = 'Readers see the updated date if the post was edited at least %s after it was published.';
+		return [
+			'setting off'                => [ false, 24, false, 'newspack_show_updated_date', $always, null ],
+			'setting off, with override' => [ false, 24, true, 'newspack_show_updated_date', $always, $override ],
+			'setting on'                 => [ true, 24, false, 'newspack_hide_updated_date', sprintf( $hours, '24 hours' ), null ],
+			'setting on, one hour'       => [ true, 1, false, 'newspack_hide_updated_date', sprintf( $hours, '1 hour' ), null ],
+			'setting on, no minimum'     => [ true, 0, false, 'newspack_hide_updated_date', $always, null ],
+			'setting on, with override'  => [ true, 24, true, 'newspack_hide_updated_date', sprintf( $hours, '24 hours' ), null ],
+		];
+	}
+
+	/**
+	 * The field's meta key and descriptions follow the site's settings.
+	 *
+	 * @dataProvider data_updated_date_field
+	 *
+	 * @param bool        $sitewide           Whether the sitewide setting is on.
+	 * @param int         $threshold          Minimum hours after publishing.
+	 * @param bool        $has_override       Whether the override filter has a callback.
+	 * @param string      $field_id           Expected field id.
+	 * @param string      $shown_description  Expected "Shown" description.
+	 * @param string|null $hidden_description Expected "Hidden" description.
+	 */
+	public function test_updated_date_field_follows_settings( $sitewide, $threshold, $has_override, $field_id, $shown_description, $hidden_description ) {
+		set_theme_mod( 'post_updated_date', $sitewide );
+		set_theme_mod( 'post_updated_date_threshold', $threshold );
+		if ( $has_override ) {
+			add_filter( 'newspack_updated_date_override', '__return_null' );
+		}
+
+		$field = Post_Date::get_updated_date_field();
+
+		$this->assertSame( $field_id, $field['id'] );
+		$this->assertSame( [ 'shown', 'hidden' ], array_column( $field['elements'], 'value' ) );
+		$this->assertSame( $shown_description, $field['elements'][0]['description'] );
+		$this->assertSame( $hidden_description, $field['elements'][1]['description'] ?? null );
+	}
+
+	/**
+	 * Each supported post type, and no other, gets the field with its script module.
+	 */
+	public function test_updated_date_field_registered_on_supported_post_types() {
+		$this->require_entity_fields();
+		$this->reset_entity_fields_registry();
+
+		$this->assertContains( 'newspack_show_updated_date', array_column( wp_get_registered_entity_fields( 'postType', 'post' ), 'id' ) );
+		$this->assertNotContains( 'newspack_show_updated_date', array_column( wp_get_registered_entity_fields( 'postType', 'page' ), 'id' ) );
+		$this->assertContains(
+			[
+				'id'     => Post_Date::FIELD_SCRIPT_MODULE,
+				'fields' => [ 'newspack_show_updated_date' ],
+			],
+			wp_get_registered_entity_field_modules( 'postType', 'post' )
+		);
+
+		$this->reset_entity_fields_registry();
+	}
+
+	/**
+	 * The registry fills once per request, so drop it to have it filled again.
+	 */
+	private function reset_entity_fields_registry(): void {
+		$instance = new \ReflectionProperty( \WP_Entity_Fields_Registry::class, 'instance' );
+		$instance->setAccessible( true );
+		$instance->setValue( null, null );
+	}
+
+	/**
+	 * Read the post summary's form as the editor preloads it.
+	 *
+	 * @param string $post_type Post type.
+	 * @return string[] Field ids, in order.
+	 */
+	private function get_post_summary_field_ids( string $post_type ): array {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$path    = '/wp/v2/view-config?kind=postType&name=' . $post_type . '&_fields=form';
+		$preload = rest_preload_api_request( [], $path );
+		return array_map(
+			function ( $field ) {
+				return is_array( $field ) ? $field['id'] : $field;
+			},
+			$preload[ $path ]['body']['form']['fields']
+		);
+	}
+
+	/**
+	 * The field sits right after core's date field, and nothing else moves.
+	 */
+	public function test_updated_date_field_follows_date_in_post_summary() {
+		$this->require_entity_fields();
+		remove_filter( 'rest_post_dispatch', [ Post_Date::class, 'add_field_to_post_summary' ] );
+		$core_ids = $this->get_post_summary_field_ids( 'post' );
+		add_filter( 'rest_post_dispatch', [ Post_Date::class, 'add_field_to_post_summary' ], 10, 3 );
+
+		$ids = $this->get_post_summary_field_ids( 'post' );
+
+		$date = array_search( 'date', $core_ids, true );
+		array_splice( $core_ids, $date + 1, 0, [ 'newspack_show_updated_date' ] );
+		$this->assertSame( $core_ids, $ids );
+		$this->assertNotContains( 'newspack_show_updated_date', $this->get_post_summary_field_ids( 'page' ) );
+	}
+
+	/**
+	 * Without a date field to follow, the field goes last.
+	 */
+	public function test_updated_date_field_goes_last_without_a_date_field() {
+		$this->require_entity_fields();
+		add_filter(
+			'get_entity_view_config_posttype_post',
+			function ( $data ) {
+				return $data->remove( [ 'form' => [ 'fields' => [ 'date' ] ] ], \WP_View_Config_Data::LATEST_VERSION );
+			}
+		);
+
+		$ids = $this->get_post_summary_field_ids( 'post' );
+
+		$this->assertSame( 'newspack_show_updated_date', end( $ids ) );
+	}
+
+	/**
+	 * A form another plugin emptied reaches the response as an object, and is left alone.
+	 */
+	public function test_empty_post_summary_form_is_left_alone() {
+		$this->require_entity_fields();
+		add_filter(
+			'get_entity_view_config_posttype_post',
+			function ( $data ) {
+				return $data->set( [ 'form' => [] ], 1 );
+			}
+		);
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$path = '/wp/v2/view-config?kind=postType&name=post&_fields=form';
+
+		$preload = rest_preload_api_request( [], $path );
+
+		$this->assertEquals( new \stdClass(), $preload[ $path ]['body']['form'] );
 	}
 }

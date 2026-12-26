@@ -55,7 +55,7 @@ export default function CountdownBanner( { config, setConfig, updateConfig, noBo
 						<ToggleGroupControl
 							label={ __( 'Subscribe button action', 'newspack-plugin' ) }
 							help={ __(
-								'Whether the subscribe button should start a product checkout or redirect to a landing page.',
+								'Whether the subscribe button should start a product checkout, redirect to a landing page, or open the sign-in modal where signed-out readers can sign in or create an account.',
 								'newspack-plugin'
 							) }
 							value={ config.countdown_banner.cta_type || 'product' }
@@ -67,6 +67,7 @@ export default function CountdownBanner( { config, setConfig, updateConfig, noBo
 						>
 							<ToggleGroupControlOption label={ __( 'Product', 'newspack-plugin' ) } value="product" />
 							<ToggleGroupControlOption label={ __( 'Landing page', 'newspack-plugin' ) } value="url" />
+							<ToggleGroupControlOption label={ __( 'Sign-in modal', 'newspack-plugin' ) } value="signin" />
 						</ToggleGroupControl>
 						{ config.countdown_banner.cta_type === 'product' && (
 							<SelectControl
@@ -114,11 +115,16 @@ export default function CountdownBanner( { config, setConfig, updateConfig, noBo
 													<span className="newspack-countdown-banner__cta__content__message newspack-ui__font--xs">
 														{ config.countdown_banner.cta_label ||
 															__( 'Subscribe now and get unlimited access.', 'newspack-plugin' ) }{ ' ' }
-														<a href="#signin_modal">{ __( 'Sign in to an existing account', 'newspack-plugin' ) }</a>.
+														{ config.countdown_banner.cta_type !== 'signin' && (
+															<>
+																<a href="#signin_modal">{ __( 'Sign in or register', 'newspack-plugin' ) }</a>.
+															</>
+														) }
 													</span>
 												</div>
 												{ ( ( config.countdown_banner.cta_type === 'product' && config.countdown_banner.cta_product_id ) ||
-													( config.countdown_banner.cta_type === 'url' && config.countdown_banner.cta_url ) ) && (
+													( config.countdown_banner.cta_type === 'url' && config.countdown_banner.cta_url ) ||
+													config.countdown_banner.cta_type === 'signin' ) && (
 													<button className={ `newspack-ui__button ${ preview.buttonClassName }` }>
 														{ config.countdown_banner.button_label || __( 'Subscribe now', 'newspack-plugin' ) }
 													</button>

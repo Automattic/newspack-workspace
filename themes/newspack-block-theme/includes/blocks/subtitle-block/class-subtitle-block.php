@@ -17,10 +17,22 @@ final class Subtitle_Block {
 	const POST_META_NAME = 'newspack_post_subtitle';
 
 	/**
+	 * Script that registers the block in the editor.
+	 */
+	const EDITOR_SCRIPT_HANDLE = 'newspack-block-theme-subtitle-block-editor';
+
+	/**
+	 * Script module with the JavaScript parts of the post actions.
+	 */
+	const ACTIONS_MODULE_ID = 'newspack-block-theme/subtitle-actions';
+
+	/**
 	 * Initializer.
 	 */
 	public static function init() {
 		\add_action( 'init', [ __CLASS__, 'register_block_and_post_meta' ] );
+		\add_action( 'init', [ __CLASS__, 'register_actions_module' ] );
+		\add_action( 'wp_entity_actions_api_init', [ __CLASS__, 'register_actions' ] );
 		\add_action( 'enqueue_block_assets', [ __CLASS__, 'enqueue_block_assets' ] );
 		\add_action( 'admin_init', [ __CLASS__, 'prevent_classic_metabox_meta_clobber' ] );
 	}
@@ -29,10 +41,12 @@ final class Subtitle_Block {
 	 * Register the block.
 	 */
 	public static function register_block_and_post_meta() {
+		self::register_editor_script();
 		register_block_type_from_metadata(
 			__DIR__,
 			[
-				'render_callback' => [ __CLASS__, 'render_block' ],
+				'editor_script_handles' => [ self::EDITOR_SCRIPT_HANDLE ],
+				'render_callback'       => [ __CLASS__, 'render_block' ],
 			]
 		);
 
@@ -45,6 +59,68 @@ final class Subtitle_Block {
 				'type'         => 'string',
 			]
 		);
+	}
+
+	/**
+	 * Register the block's editor script, which WordPress loads in every block editor.
+	 */
+	private static function register_editor_script() {
+		$asset_file = \get_theme_file_path( 'dist/subtitle-block-editor.asset.php' );
+		if ( ! is_readable( $asset_file ) ) {
+			return;
+		}
+		$asset = require $asset_file;
+
+		\wp_register_script( self::EDITOR_SCRIPT_HANDLE, \get_theme_file_uri( 'dist/subtitle-block-editor.js' ), $asset['dependencies'], $asset['version'], true );
+		\wp_localize_script( self::EDITOR_SCRIPT_HANDLE, 'newspack_block_theme_subtitle_block', self::get_script_data() );
+		\wp_set_script_translations( self::EDITOR_SCRIPT_HANDLE, 'newspack-block-theme' );
+	}
+
+	/**
+	 * Register the script module of the post actions. WordPress loads it with the editor script, which
+	 * provides the `wp` globals the module reads, as it does for the modules of core's own actions.
+	 */
+	public static function register_actions_module() {
+		$asset_file = \get_theme_file_path( 'dist/subtitle-block-entity-actions.asset.php' );
+		if ( ! function_exists( 'wp_register_entity_actions' ) || ! is_readable( $asset_file ) ) {
+			return;
+		}
+		$asset = require $asset_file;
+
+		\wp_register_script_module( self::ACTIONS_MODULE_ID, \get_theme_file_uri( 'dist/subtitle-block-entity-actions.js' ), [], $asset['version'] );
+		\wp_set_script_module_translations( self::ACTIONS_MODULE_ID, 'newspack-block-theme' );
+	}
+
+	/**
+	 * Add "Rename subtitle" to the actions of posts, shown in the menu beside the post's title. The script
+	 * module changes the label to "Add subtitle" for a post without one.
+	 */
+	public static function register_actions() {
+		if ( ! function_exists( 'wp_register_entity_actions' ) ) {
+			return;
+		}
+		\wp_register_entity_actions(
+			'newspack-block-theme',
+			'postType',
+			'post',
+			[
+				[
+					'id'                => 'newspack-rename-subtitle',
+					'label'             => __( 'Rename subtitle', 'newspack-block-theme' ),
+					'modalFocusOnMount' => 'firstContentElement',
+				],
+			],
+			self::ACTIONS_MODULE_ID
+		);
+	}
+
+	/**
+	 * Data for the editor scripts.
+	 *
+	 * @return array
+	 */
+	private static function get_script_data() {
+		return [ 'post_meta_name' => self::POST_META_NAME ];
 	}
 
 	/**
@@ -93,36 +169,33 @@ final class Subtitle_Block {
 
 	/**
 	 * Block render callback.
+	 *
+	 * @return string Block markup, or an empty string when the post has no subtitle.
 	 */
 	public static function render_block() {
 		$post_subtitle = get_post_meta( get_the_ID(), self::POST_META_NAME, true );
+		// The u modifier makes \S skip non-breaking spaces, which trim() keeps.
+		if ( ! is_string( $post_subtitle ) || ! preg_match( '/\S/u', $post_subtitle ) ) {
+			return '';
+		}
 		$wrapper_attributes = get_block_wrapper_attributes();
 		return sprintf( '<p %1$s>%2$s</p>', $wrapper_attributes, esc_html( $post_subtitle ) );
 	}
 
 	/**
-	 * Enqueue block editor subtitle assets for the appropriate editor context.
+	 * Enqueue the subtitle field shown under the title in the post editor.
 	 */
 	public static function enqueue_block_assets() {
 		if ( ! \wp_should_load_block_editor_scripts_and_styles() ) {
 			return;
 		}
 
-		$script_data = [
-			'post_meta_name' => self::POST_META_NAME,
-		];
-
-		global $pagenow;
-		if ( $pagenow === 'site-editor.php' ) {
-			$handle = 'newspack-block-theme-subtitle-block-site-editor';
-			$asset  = require \get_theme_file_path( 'dist/subtitle-block-site-editor.asset.php' );
-			\wp_enqueue_script( $handle, \get_theme_file_uri( 'dist/subtitle-block-site-editor.js' ), $asset['dependencies'], $asset['version'], true );
-			\wp_localize_script( $handle, 'newspack_block_theme_subtitle_block', $script_data );
-		} elseif ( \get_current_screen() && \get_current_screen()->post_type === 'post' ) {
+		if ( \get_current_screen() && \get_current_screen()->post_type === 'post' ) {
 			$handle = 'newspack-block-theme-subtitle-block-post-editor';
 			$asset  = require \get_theme_file_path( 'dist/subtitle-block-post-editor.asset.php' );
 			\wp_enqueue_script( $handle, \get_theme_file_uri( 'dist/subtitle-block-post-editor.js' ), $asset['dependencies'], $asset['version'], true );
-			\wp_localize_script( $handle, 'newspack_block_theme_subtitle_block', $script_data );
+			\wp_localize_script( $handle, 'newspack_block_theme_subtitle_block', self::get_script_data() );
+			\wp_set_script_translations( $handle, 'newspack-block-theme' );
 		}
 	}
 }

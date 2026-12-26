@@ -16,7 +16,7 @@
 /**
  * External dependencies
  */
-import { render, act, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, act, screen, fireEvent, cleanup, within } from '@testing-library/react';
 
 /**
  * WordPress dependencies
@@ -53,11 +53,22 @@ jest.mock( '../../../../packages/components/src', () => ( {
 			__experimentalCoreProps?.header,
 			children ? require( 'react' ).createElement( 'div', { 'data-testid': 'card-body' }, children ) : null
 		),
-	Divider: () => null,
+	Divider: () => require( 'react' ).createElement( 'hr' ),
+	CollapsibleGroup: Object.assign( ( { children } ) => require( 'react' ).createElement( 'div', null, children ), {
+		Item: ( { title, description, children } ) =>
+			require( 'react' ).createElement(
+				'div',
+				null,
+				require( 'react' ).createElement( 'h3', null, title ),
+				require( 'react' ).createElement( 'p', null, description ),
+				children
+			),
+	} ),
 	Grid: ( { children } ) => require( 'react' ).createElement( 'div', null, children ),
 	// The money flows open in a modal; this one renders inline so its copy is queryable.
 	Modal: ( { title, children } ) => require( 'react' ).createElement( 'div', { role: 'dialog', 'aria-label': title }, children ),
 	Notice: ( { noticeText } ) => require( 'react' ).createElement( 'div', { role: 'alert' }, noticeText ),
+	SectionHeader: ( { title, heading } ) => require( 'react' ).createElement( `h${ heading }`, null, title ),
 	SplitSection: {
 		Root: ( { children } ) => require( 'react' ).createElement( 'div', null, children ),
 		Header: ( { title } ) => require( 'react' ).createElement( 'h2', null, title ),
@@ -70,7 +81,6 @@ jest.mock( '../../../../packages/components/src', () => ( {
 } ) );
 
 jest.mock( '../data/use-avatars', () => ( { SHOW_AVATARS: false, useAvatars: () => ( { avatars: {}, loading: false } ) } ) );
-jest.mock( '../use-portals', () => ( { useWizardNode: () => null } ) );
 
 const setHeaderData = jest.fn( () => ( { type: 'NOOP' } ) );
 
@@ -80,6 +90,12 @@ register(
 		actions: { setHeaderData },
 	} )
 );
+
+/** The profile header's lines under the name: the email, then the muted meta lines. */
+const headerLines = () => Array.from( document.querySelectorAll( '.newspack-subscribers__profile-header p' ) ).map( line => line.textContent );
+
+/** The header's Support badge. */
+const headerBadge = () => document.querySelector( '.newspack-subscribers__identity-name' ).lastElementChild;
 
 const renderProfile = async () => {
 	await act( async () => {
@@ -306,7 +322,7 @@ describe( 'the money flows on a gifted subscription', () => {
 			fireEvent.click( screen.getByRole( 'button', { name: 'Continue' } ) );
 		} );
 		expect( screen.getByText( /A payment link will be emailed to gale-billing@example\.com\./ ) ).toBeInTheDocument();
-		expect( screen.queryByText( /rae@example\.com/ ) ).not.toBeInTheDocument();
+		expect( within( screen.getByRole( 'dialog' ) ).queryByText( /rae@example\.com/ ) ).not.toBeInTheDocument();
 
 		await act( async () => {
 			fireEvent.click( screen.getByRole( 'button', { name: 'Confirm' } ) );
@@ -373,7 +389,7 @@ describe( 'the money flows on a gifted subscription', () => {
 			fireEvent.click( screen.getByRole( 'button', { name: 'Continue' } ) );
 		} );
 		expect( screen.getByText( /No billing email is on file, so you'll get a payment link to share instead\./ ) ).toBeInTheDocument();
-		expect( screen.queryByText( /rae@example\.com/ ) ).not.toBeInTheDocument();
+		expect( within( screen.getByRole( 'dialog' ) ).queryByText( /rae@example\.com/ ) ).not.toBeInTheDocument();
 	} );
 } );
 
@@ -463,6 +479,7 @@ const reader = overrides => ( {
 	name: 'Casey Reader',
 	email: 'casey@example.test',
 	status: 'active',
+	support: 'active',
 	subscriptions: [],
 	groups: [],
 	paymentMethods: [],
@@ -479,14 +496,16 @@ describe( 'the profile of a reader with no subscription', () => {
 		setHeaderData.mockClear();
 	} );
 
-	it( 'sits under Readers and calls them a member since their account was created', async () => {
-		await renderCards( reader( { status: '', memberSince: '2026-01-05T00:00:00Z' } ) );
+	it( 'sits under Readers and says when their account was created', async () => {
+		await renderCards( reader( { status: '', support: 'never', memberSince: '2026-01-05T00:00:00Z' } ) );
 
-		const { sectionName, sectionDescription, badges } = setHeaderData.mock.calls.at( -1 )[ 0 ];
+		const { sectionName } = setHeaderData.mock.calls.at( -1 )[ 0 ];
 		expect( sectionName[ 0 ].label ).toBe( 'Readers' );
-		expect( sectionDescription ).toMatch( /Member since/ );
-		expect( sectionDescription ).not.toMatch( /Subscriber/ );
-		expect( badges ).toEqual( [] );
+		expect( screen.getByRole( 'heading', { level: 2, name: 'Casey Reader' } ) ).toBeInTheDocument();
+		expect( headerLines().join( '\n' ) ).toMatch( /Registered/ );
+		expect( headerLines().join( '\n' ) ).not.toMatch( /Subscriber/ );
+		expect( headerBadge() ).toHaveTextContent( 'Never' );
+		expect( headerBadge().className ).toContain( 'is-draft-intent' );
 	} );
 } );
 
@@ -501,16 +520,15 @@ describe( 'a subscription managed on another network site', () => {
 			reader( { signedUpOn: { name: 'Node Daily', url: 'https://node-b.example.test' }, subscriptions: [ networkSubscription ] } )
 		);
 
-		const { badges, sectionDescription } = setHeaderData.mock.calls.at( -1 )[ 0 ];
-		expect( sectionDescription.split( '\n' ) ).toContain( 'Signed up on Node Daily' );
-		expect( badges.map( badge => badge.label ) ).toEqual( [ 'Active' ] );
+		expect( headerLines() ).toContain( 'Signed up on Node Daily' );
+		expect( document.querySelectorAll( '.newspack-subscribers__identity-name > :not(h2)' ) ).toHaveLength( 1 );
+		expect( headerBadge() ).toHaveTextContent( 'Active' );
 	} );
 
 	it( 'leaves the signed-up line off a reader who signed up on this site', async () => {
 		await renderCards( reader( { subscriptions: [ networkSubscription ] } ) );
 
-		const { sectionDescription } = setHeaderData.mock.calls.at( -1 )[ 0 ];
-		expect( sectionDescription ).not.toContain( 'Signed up on' );
+		expect( headerLines().join( '\n' ) ).not.toContain( 'Signed up on' );
 	} );
 
 	it( 'titles the card with the plan alone, linked to the subscription on the site that manages it', async () => {
@@ -667,9 +685,16 @@ describe( 'a subscription on this site', () => {
 	} );
 
 	it( 'keeps the Payment methods section', async () => {
-		await renderCards( reader( { subscriptions: [ localSubscription ] } ) );
+		await renderCards( reader( { subscriptions: [ localSubscription ], paymentMethods: [ { id: 7, brand: 'visa', last4: '4242' } ] } ) );
 
 		expect( screen.getByRole( 'heading', { name: 'Payment methods' } ) ).toBeInTheDocument();
+	} );
+
+	it( 'leaves out sections with nothing in them', async () => {
+		await renderCards( reader( { subscriptions: [], paymentMethods: [] } ) );
+
+		expect( screen.queryByRole( 'heading', { name: 'Subscriptions' } ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'heading', { name: 'Payment methods' } ) ).not.toBeInTheDocument();
 	} );
 } );
 
@@ -760,5 +785,304 @@ describe( 'the Donations section', () => {
 		await renderCards( profile( { donations: [], donationsMore: false } ) );
 
 		expect( screen.queryByRole( 'heading', { name: 'Donations' } ) ).not.toBeInTheDocument();
+	} );
+} );
+
+describe( 'support and donations on the profile', () => {
+	const team = { id: 5, plan: 'Team plan', status: 'on-hold', role: 'owner', createdAt: '2025-12-02', joinedAt: '2026-02-02' };
+	const gift = { id: 40, number: '40', status: 'completed', date: '2026-03-01' };
+	const recurring = overrides => subscription( { id: 50, plan: 'Monthly gift', isDonation: true, ...overrides } );
+	const ended = ( date, reason = 'cancelled' ) => ( { status: 'cancelled', ended: { reason, date } } );
+
+	const section = name => within( screen.getByRole( 'heading', { level: 2, name } ).parentElement );
+	/** The group labels and card titles in a section, in order. */
+	const titles = name => {
+		const headings = section( name ).getAllByRole( 'heading', { level: 3 } );
+		return headings.map( heading => heading.textContent );
+	};
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+		setHeaderData.mockClear();
+	} );
+
+	it( 'shows one Support badge, whatever the reader holds', async () => {
+		await renderCards( profile( { support: 'lapsed', groups: [ team ] } ) );
+
+		expect( headerBadge() ).toHaveTextContent( 'Lapsed' );
+		expect( headerBadge().className ).toContain( 'is-medium-intent' );
+	} );
+
+	const cancelledPlan = subscription( { id: 32, ...ended( '2026-02-20' ), lastPayment: '2026-02-20' } );
+	it.each( [
+		[ 'no dates', {}, '' ],
+		[
+			'every date',
+			{ memberSince: '2025-11-01', subscriptions: [ subscription() ], donations: [ gift ] },
+			'Registered November 1, 2025 · Subscribed January 5, 2026 · Last donation March 1, 2026',
+		],
+		[
+			'the earliest live plan, on hold or not',
+			{ subscriptions: [ subscription() ], groups: [ { ...team, id: 6, createdAt: '2026-01-01' }, team ] },
+			'Subscribed December 2, 2025',
+		],
+		[
+			'when a team member joined, if known',
+			{ groups: [ team, { ...team, id: 6, joinedAt: null } ].map( group => ( { ...group, role: 'member' } ) ) },
+			'Subscribed February 2, 2026',
+		],
+		[
+			'a donation but no live plan',
+			{ subscriptions: [ cancelledPlan, subscription( { id: 33, status: 'pending' } ), recurring() ] },
+			'Last donation February 5, 2026',
+		],
+		[
+			'a recurring payment newer than the latest gift',
+			{ donations: [ gift ], subscriptions: [ recurring( { lastPayment: '2026-04-01' } ), recurring( { id: 51, lastPayment: null } ) ] },
+			'Last donation April 1, 2026',
+		],
+		[
+			'a gift, not a newer refunded one',
+			{ donations: [ { ...gift, id: 41, date: '2026-05-01', status: 'refunded' }, gift ], subscriptions: [ recurring() ] },
+			'Last donation March 1, 2026',
+		],
+	] )( 'dates the header with %s', async ( name, overrides, line ) => {
+		await renderCards( profile( { subscriptions: [], signedUpOn: { name: 'Node Daily' }, ...overrides } ) );
+
+		expect( headerLines() ).toEqual( [ 'rae@example.com', line, 'Signed up on Node Daily' ].filter( Boolean ) );
+	} );
+
+	it.each( [
+		[ 'plan', 'Lapsed', 'medium', { subscriptions: [ subscription( ended( '2026-02-05', 'lapsed' ) ) ] } ],
+		[ 'plan', 'Canceled', 'high', { subscriptions: [ cancelledPlan ] } ],
+		[ 'network plan', 'Lapsed', 'medium', { subscriptions: [ { ...networkSubscription, ...ended( null, 'lapsed' ) } ] } ],
+		[ 'team', 'Lapsed', 'medium', { groups: [ { ...team, ...ended( '2026-02-05', 'lapsed' ) } ], subscriptions: [] } ],
+	] )( 'badges an ended %s %s', async ( name, label, intent, overrides ) => {
+		await renderCards( profile( overrides ) );
+
+		expect( screen.getByText( /^(Canceled|Lapsed)$/ ) ).toHaveTextContent( label );
+		expect( screen.getByText( label ).className ).toContain( `is-${ intent }-intent` );
+	} );
+
+	it.each( [
+		[ 'recurring', { subscriptions: [ subscription(), recurring() ] }, [ 'Recurring', 'Monthly gift' ] ],
+		[ 'one-time', { donations: [ gift ] }, [ 'One-time' ] ],
+		[ 'both', { subscriptions: [ recurring(), subscription() ], donations: [ gift ] }, [ 'Recurring', 'Monthly gift', 'One-time' ] ],
+	] )( 'groups donations apart from the plans: %s', async ( name, overrides, expected ) => {
+		await renderCards( profile( overrides ) );
+
+		expect( titles( 'Subscriptions' ) ).toEqual( [ 'Weekly digest' ] );
+		expect( titles( 'Donations' ) ).toEqual( expected );
+	} );
+
+	it( 'keeps a recurring donation its actions, beside no plan', async () => {
+		await renderCards( profile( { subscriptions: [ recurring() ] } ) );
+
+		expect( screen.queryByRole( 'heading', { name: 'Subscriptions' } ) ).not.toBeInTheDocument();
+		const labels = ( await openCardMenu( 'Subscription actions: Monthly gift' ) ).map( item => item.textContent );
+		expect( labels ).toEqual( [ 'View subscription', 'Change payment method', 'Refund or cancel' ] );
+	} );
+
+	it( 'leaves the last donation out on a site that does not track donations', async () => {
+		window.newspackSubscribers = { tracksDonations: false };
+		await renderCards( profile( { subscriptions: [], donations: [ gift ] } ) );
+		delete window.newspackSubscribers;
+
+		expect( headerLines() ).toEqual( [ 'rae@example.com' ] );
+	} );
+
+	it( 'orders cards by status, then newest first, by end date once ended', async () => {
+		const plans = [
+			{ plan: 'Ended first', startDate: '2026-03-01', ...ended( '2026-04-01' ) },
+			{ plan: 'Ended last', startDate: '2025-01-01', ...ended( '2026-07-01' ) },
+			{ plan: 'Pending', status: 'pending' },
+			{ plan: 'Older', startDate: '2025-01-01' },
+			{ plan: 'On hold', status: 'on-hold' },
+			{ plan: 'Newer' },
+		].map( ( overrides, id ) => subscription( { id, ...overrides } ) );
+		const network = { ...networkSubscription, startDate: '2025-02-01', ...ended( '2026-06-01' ) };
+		const groups = [ { ...team, createdAt: '2025-03-01', ...ended( '2026-05-01' ) } ];
+		await renderCards( profile( { subscriptions: [ ...plans, network ], groups } ) );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Show 4 more canceled subscriptions' } ) );
+
+		const ordered = [ 'Newer', 'Older', 'On hold', 'Pending', 'Ended last', 'Fan Membership', 'Team plan\u00a0(Group)', 'Ended first' ];
+		expect( titles( 'Subscriptions' ) ).toEqual( ordered );
+	} );
+
+	it( 'folds plans only, and only beside a live plan', async () => {
+		const pair = [ 1, 2 ].map( id => subscription( { id, plan: `Ended ${ id }`, ...ended( `2026-01-0${ 3 - id }` ) } ) );
+		const gifts = [ recurring(), ...pair.map( entry => ( { ...entry, id: entry.id + 2, isDonation: true } ) ) ];
+		await renderCards( profile( { subscriptions: [ ...pair, ...gifts ] } ) );
+		expect( titles( 'Subscriptions' ) ).toEqual( [ 'Ended 1', 'Ended 2' ] );
+
+		cleanup();
+		await renderCards( profile( { subscriptions: [ subscription(), ...pair, ...gifts ] } ) );
+		expect( titles( 'Subscriptions' ) ).toEqual( [ 'Weekly digest' ] );
+		expect( titles( 'Donations' ) ).toEqual( [ 'Recurring', 'Monthly gift', 'Ended 1', 'Ended 2' ] );
+	} );
+} );
+
+describe( 'the profile header', () => {
+	beforeEach( () => {
+		apiFetch.mockReset();
+	} );
+
+	it( 'ends the dates with when the reader was last seen', async () => {
+		await renderCards( profile( { memberSince: '2025-11-01', lastSeen: '2026-12-14' } ) );
+
+		expect( headerLines() ).toEqual( [
+			'rae@example.com',
+			'Registered November 1, 2025 · Subscribed January 5, 2026 · Last seen December 14, 2026',
+		] );
+	} );
+
+	it( 'says nothing about last seen when it is not known', async () => {
+		await renderCards( profile( { memberSince: '2025-11-01', lastSeen: null } ) );
+
+		expect( headerLines() ).toEqual( [ 'rae@example.com', 'Registered November 1, 2025 · Subscribed January 5, 2026' ] );
+	} );
+
+	it( 'closes the header with a rule before the first section', async () => {
+		await renderCards( profile() );
+
+		const header = document.querySelector( '.newspack-subscribers__profile-header' );
+		const rule = header.nextElementSibling;
+		expect( rule.tagName ).toBe( 'HR' );
+		const subscriptions = screen.getByRole( 'heading', { level: 2, name: 'Subscriptions' } );
+		const order = Array.from( document.querySelectorAll( '.newspack-subscribers__profile-header, hr, h2' ) );
+		expect( order.indexOf( rule ) ).toBeLessThan( order.indexOf( subscriptions ) );
+	} );
+} );
+
+describe( 'a reader with nothing on file', () => {
+	const likely = [
+		{ id: 12, name: 'Casey Old', email: 'casey@old.test', plan: 'Digital Monthly', reason: 'billing-email' },
+		{ id: 14, name: 'Old Casey', email: 'old.casey@old.test', plan: 'Digital Monthly', reason: 'name' },
+	];
+	const empty = () => screen.queryByRole( 'heading', { name: 'No subscriptions or donations' } );
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+	} );
+
+	it.each( [
+		[ 'a subscription', { subscriptions: [ subscription() ] } ],
+		[ 'a donation', { donations: [ { id: 40, number: '40', status: 'completed', date: '2026-03-01' } ] } ],
+		[ 'a saved card', { paymentMethods: [ { id: 11, gatewayId: 'stripe', isExpired: false, isDefault: true } ] } ],
+	] )( 'shows no empty state beside %s', async ( name, overrides ) => {
+		await renderCards( reader( overrides ) );
+
+		expect( empty() ).not.toBeInTheDocument();
+	} );
+
+	it( 'says the reader has paid for nothing, below the header rule, and offers the reader search', async () => {
+		await renderCards( reader( { firstName: 'Casey', isEmptyAccount: true } ) );
+
+		expect( empty() ).toBeInTheDocument();
+		expect(
+			screen.getByText( 'Casey hasn’t paid for anything on this site. If they say they did, the payment may be under another email.' )
+		).toBeInTheDocument();
+		expect( screen.getByRole( 'link', { name: 'Search Readers' } ) ).toHaveAttribute( 'href', '#/' );
+		const order = Array.from( document.querySelectorAll( 'hr, h2' ) );
+		expect( order.indexOf( document.querySelector( 'hr' ) ) ).toBeLessThan( order.indexOf( empty() ) );
+	} );
+
+	it( 'leaves donations out of the title on a site that does not track them', async () => {
+		window.newspackSubscribers = { tracksDonations: false };
+		await renderCards( reader( { isEmptyAccount: true } ) );
+		delete window.newspackSubscribers;
+
+		expect( empty() ).not.toBeInTheDocument();
+		expect( screen.getByRole( 'heading', { name: 'No subscriptions' } ) ).toBeInTheDocument();
+	} );
+
+	it( 'falls back to the display name without a first name', async () => {
+		await renderCards( reader( { isEmptyAccount: true } ) );
+
+		expect( screen.getByText( /^Casey Reader hasn’t paid for anything/ ) ).toBeInTheDocument();
+	} );
+
+	it( 'says the account has orders the profile does not list, and links to the orders', async () => {
+		const ordersUrl = 'https://example.test/wp-admin/edit.php?post_type=shop_order&_customer_user=7';
+		await renderCards( reader( { firstName: 'Casey', isEmptyAccount: false, historyReason: 'orders', ordersUrl } ) );
+
+		expect( empty() ).toBeInTheDocument();
+		expect( screen.getByText( 'Casey has orders this profile doesn’t list.' ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'link', { name: 'View Orders' } ) ).toHaveAttribute( 'href', ordersUrl );
+		expect( screen.queryByText( /hasn’t paid for anything/ ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'link', { name: 'Search Readers' } ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'leaves out the orders link when the admin may not see orders', async () => {
+		await renderCards( reader( { firstName: 'Casey', isEmptyAccount: false, historyReason: 'orders' } ) );
+
+		expect( screen.getByText( 'Casey has orders this profile doesn’t list.' ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'link', { name: 'View Orders' } ) ).not.toBeInTheDocument();
+	} );
+
+	it.each( [
+		[ 'subscriptions', 'Casey’s access comes from a subscription this profile doesn’t list, like a gift or a group plan.' ],
+		[ 'memberships', 'Casey has a membership added without an order.' ],
+		[ 'network', 'Casey has a subscription on another site in the network.' ],
+		[ 'staff', 'This is a staff account.' ],
+		[ 'posts', 'Casey has authored content on this site.' ],
+	] )( 'says why a %s account is not empty, without an orders link', async ( historyReason, line ) => {
+		const ordersUrl = 'https://example.test/wp-admin/edit.php?post_type=shop_order&_customer_user=7';
+		await renderCards( reader( { firstName: 'Casey', isEmptyAccount: false, historyReason, ordersUrl } ) );
+
+		expect( empty() ).toBeInTheDocument();
+		expect( screen.getByText( line ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'link', { name: 'View Orders' } ) ).not.toBeInTheDocument();
+		expect( screen.queryByText( /hasn’t paid for anything|has orders this profile doesn’t list/ ) ).not.toBeInTheDocument();
+	} );
+
+	it.each( [
+		[ 'account', likely.slice( 0, 1 ) ],
+		[ 'accounts', likely ],
+	] )( 'points to the likely %s instead of the search', async ( noun, likelyAccounts ) => {
+		await renderCards( reader( { firstName: 'Casey', likelyAccounts, canMerge: true, isEmptyAccount: true } ) );
+
+		expect( empty() ).toBeInTheDocument();
+		expect( screen.getByText( `If Casey says they paid, check the ${ noun } above.` ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'link', { name: 'Search Readers' } ) ).not.toBeInTheDocument();
+	} );
+} );
+
+describe( 'the integration data on the profile', () => {
+	const integration = overrides => ( {
+		id: 'esp',
+		name: 'Newsletters',
+		syncing: true,
+		fields: [
+			{ key: 'CITY', name: 'City', value: 'Lisbon' },
+			{ key: 'VIP', name: 'VIP', value: null },
+		],
+		...overrides,
+	} );
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+	} );
+
+	it( 'lists every field, including the ones with no value', async () => {
+		await renderCards( profile( { integrations: [ integration() ] } ) );
+
+		expect( screen.getByRole( 'heading', { level: 2, name: 'Integrations' } ) ).toBeInTheDocument();
+		expect( screen.getByText( '1 of 2 fields have a value.' ) ).toBeInTheDocument();
+		expect( screen.getAllByRole( 'term' ).map( term => term.textContent ) ).toEqual( expect.arrayContaining( [ 'CityCITY', 'VIP' ] ) );
+		expect( screen.getByText( 'Lisbon' ) ).toBeInTheDocument();
+		expect( screen.getByText( 'No value' ) ).toBeInTheDocument();
+	} );
+
+	it( 'says when an integration is not syncing', async () => {
+		await renderCards( profile( { integrations: [ integration( { syncing: false } ) ] } ) );
+
+		expect( screen.getByText( '1 of 2 fields have a value. Not syncing, so values may be out of date.' ) ).toBeInTheDocument();
+	} );
+
+	it.each( [ [ undefined ], [ [] ] ] )( 'leaves the section out when no integration has fields: %p', async integrations => {
+		await renderCards( profile( { integrations } ) );
+
+		expect( screen.queryByRole( 'heading', { name: 'Integrations' } ) ).not.toBeInTheDocument();
 	} );
 } );

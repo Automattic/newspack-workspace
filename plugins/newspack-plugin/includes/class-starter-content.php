@@ -262,7 +262,22 @@ class Starter_Content {
 		// The pattern files expect these variables to be defined.
 		$donate_block    = '';
 		$subscribe_block = '';
-		return require $file_path;
+		$pattern         = require $file_path;
+		return self::with_content_loop_v2( $pattern );
+	}
+
+	/**
+	 * A pattern with its Content Loop blocks swapped for Content Loop v2 ones,
+	 * where the site offers v2.
+	 *
+	 * @param array $pattern Pattern, with its markup in 'content'.
+	 * @return array The pattern.
+	 */
+	public static function with_content_loop_v2( array $pattern ): array {
+		if ( ! empty( $pattern['content'] ) && is_callable( [ '\Newspack_Content_Blocks\Content_Loop', 'replace_v1_blocks' ] ) ) {
+			$pattern['content'] = \Newspack_Content_Blocks\Content_Loop::replace_v1_blocks( $pattern['content'], dirname( NEWSPACK_PLUGIN_FILE ) . '/includes/templates/block-patterns/content-loop-v2.php' );
+		}
+		return $pattern;
 	}
 
 	/**
@@ -293,9 +308,18 @@ class Starter_Content {
 
 	/**
 	 * Set up theme.
+	 *
+	 * @return true|\WP_Error True on success, or an error if the theme is missing and could not be installed.
 	 */
 	public static function initialize_theme() {
-		Theme_Manager::install_activate_theme();
+		$result = Theme_Manager::install_activate_theme();
+		if ( is_wp_error( $result ) && Block_Theme_Guard::ERROR_CODE === $result->get_error_code() ) {
+			return true;
+		}
+		// The install also errors when file mods are disallowed, which is fine if the theme is already there.
+		if ( is_wp_error( $result ) && ! wp_get_theme( 'newspack-theme' )->exists() ) {
+			return $result;
+		}
 		set_theme_mod( 'header_solid_background', false );
 		set_theme_mod( 'header_simplified', false );
 		return true;

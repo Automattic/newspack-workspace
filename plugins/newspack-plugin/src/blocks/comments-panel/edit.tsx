@@ -8,14 +8,9 @@ import { useSelect } from '@wordpress/data';
 /**
  * Internal dependencies
  */
+import { getLegacyTemplateProps } from '../legacy-template-props';
 import PanelPreviewToggle from './panel-preview-toggle';
 import { panelToggles, subscribeToPanel } from './preview-refs';
-
-const CHILD_LOCK = { move: true, remove: true };
-const BLOCKS_TEMPLATE = [
-	[ 'newspack/comments-panel-trigger', { lock: CHILD_LOCK } ],
-	[ 'newspack/comments-panel-content', { lock: CHILD_LOCK } ],
-];
 
 /**
  * Edit component for the Comments Panel block.
@@ -24,7 +19,7 @@ const BLOCKS_TEMPLATE = [
  *
  * @return The block editor UI.
  */
-export default function CommentsPanelEdit( { clientId }: { clientId: string } ) {
+export default function CommentsPanelEdit( { clientId, name }: { clientId: string; name: string } ) {
 	// Mirror the panel's open state so the toolbar button label and isPressed stay correct.
 	const [ isPreviewOpen, setIsPreviewOpen ] = useState( false );
 	useEffect( () => {
@@ -52,7 +47,7 @@ export default function CommentsPanelEdit( { clientId }: { clientId: string } ) 
 			{ isFirstInstance && <PanelPreviewToggle isOpen={ isPreviewOpen } onToggle={ togglePreview } /> }
 			<div { ...blockProps }>
 				<InnerBlocks
-					template={ BLOCKS_TEMPLATE }
+					{ ...getLegacyTemplateProps( name ) }
 					templateLock="all"
 					allowedBlocks={ [ 'newspack/comments-panel-trigger', 'newspack/comments-panel-content' ] }
 				/>

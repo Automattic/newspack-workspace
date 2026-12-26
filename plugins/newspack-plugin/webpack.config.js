@@ -36,6 +36,26 @@ wizardsScripts.forEach( function ( wizard ) {
 	wizardsScriptFiles[ wizardFileName ] = resolveSource( 'src', 'wizards', wizard, 'index' );
 } );
 
+// Entries for the blocks and modal checkout from newspack-blocks, under the names
+// newspack-blocks gave them; its PHP enqueues them by those names.
+const BUNDLED_BLOCKS = [ 'author-list', 'author-profile', 'checkout-button', 'donate', 'iframe', 'video-playlist' ];
+const bundledBlocksEntries = {
+	placeholder_blocks: resolveSource( 'src', 'setup', 'placeholder-blocks' ),
+	editor: [ resolveSource( 'src', 'setup', 'editor' ), ...BUNDLED_BLOCKS.map( block => resolveSource( 'src', 'blocks', block, 'editor' ) ) ],
+	block_styles: resolveSource( 'src', 'block-styles', 'view' ),
+	block_styles_classic: resolveSource( 'src', 'block-styles', 'classic' ),
+	modal: resolveSource( 'src', 'modal-checkout', 'modal' ),
+	modalCheckout: resolveSource( 'src', 'modal-checkout', 'index' ),
+	frequencyBased: resolveSource( 'src', 'blocks', 'donate', 'frequency-based', 'index' ),
+	tiersBased: resolveSource( 'src', 'blocks', 'donate', 'tiers-based', 'index' ),
+};
+BUNDLED_BLOCKS.forEach( block => {
+	const viewScript = findSource( 'src', 'blocks', block, 'view' );
+	if ( viewScript ) {
+		bundledBlocksEntries[ `${ block }/view` ] = viewScript;
+	}
+} );
+
 const entry = {
 	'reader-activation': resolveSource( 'src', 'reader-activation', 'index' ),
 	'reader-auth': resolveSource( 'src', 'reader-activation-auth', 'index' ),
@@ -48,10 +68,10 @@ const entry = {
 	'content-gate-countdown-block': resolveSource( 'src', 'blocks', 'content-gate', 'countdown', 'view' ),
 	'overlay-menu-block': resolveSource( 'src', 'blocks', 'overlay-menu', 'view' ),
 	'overlay-search-block': resolveSource( 'src', 'blocks', 'overlay-search', 'view' ),
+	'color-scheme-switch-block': resolveSource( 'src', 'blocks', 'color-scheme-switch', 'view' ),
 	'comments-panel-block': resolveSource( 'src', 'blocks', 'comments-panel', 'view' ),
 	'content-gate-countdown-box-block': resolveSource( 'src', 'blocks', 'content-gate', 'countdown-box', 'index' ),
 	'contribution-meter-block': resolveSource( 'src', 'blocks', 'contribution-meter', 'index' ),
-	'avatar-block': resolveSource( 'src', 'blocks', 'avatar', 'index' ),
 	'my-account': resolveSource( 'src', 'my-account', 'index' ),
 	'my-account-v0': resolveSource( 'src', 'my-account', 'v0', 'index' ),
 	'my-account-v1': resolveSource( 'src', 'my-account', 'v1', 'index' ),
@@ -81,6 +101,7 @@ const entry = {
 	'collections-frontend': resolveSource( 'src', 'collections', 'frontend', 'index' ),
 	'group-subscription-admin': resolveSource( 'src', 'group-subscription', 'admin' ),
 	'csv-export': resolveSource( 'src', 'csv-export', 'index' ),
+	...bundledBlocksEntries,
 };
 
 // Get files for other scripts.
@@ -108,11 +129,33 @@ if ( miniCssExtractPlugin && miniCssExtractPlugin.options ) {
 }
 
 // Overwrite default optimisation.
+// Entries left out of `commons` carry their own copy of any shared module, so they run on pages that
+// don't load `commons.js`. The reCAPTCHA client must: until it starts, its forms can't send a token
+// and the server refuses every submission. The CSV export script must too: the wp-admin export screens
+// (users, subscriptions) don't load `commons.js`, so a shared module moved there would leave it inert.
 webpackConfig.optimization.splitChunks.cacheGroups.commons = {
 	name: 'commons',
-	chunks: chunk => chunk.canBeInitial() && ! [ 'overlay-menu-block', 'overlay-search-block' ].includes( chunk.name ),
+	// newspack-blocks' PHP doesn't enqueue commons, so keep its entries self-contained.
+	chunks: chunk =>
+		chunk.canBeInitial() &&
+		! Object.hasOwn( bundledBlocksEntries, chunk.name ) &&
+		! [ 'overlay-menu-block', 'overlay-search-block', 'color-scheme-switch-block', 'other-scripts/recaptcha', 'csv-export' ].includes(
+			chunk.name
+		),
 	minChunks: 2,
 };
+
+// JSX files from newspack-icons, which the bundled blocks import untranspiled.
+webpackConfig.module.rules.push( {
+	test: /\.jsx?$/,
+	include: [ path.dirname( require.resolve( 'newspack-icons/package.json' ) ) ],
+	use: {
+		loader: 'babel-loader',
+		options: {
+			presets: [ '@babel/preset-env', [ '@babel/preset-react', { runtime: 'automatic' } ] ],
+		},
+	},
+} );
 
 // Fonts handling.
 webpackConfig.module.rules.push( {

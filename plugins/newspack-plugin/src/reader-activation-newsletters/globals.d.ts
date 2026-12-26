@@ -32,6 +32,9 @@ declare const newspack_reader_activation_newsletters: NewspackReaderActivationNe
 interface NewspackNewslettersSignupContainer extends HTMLElement {
 	config?: NewspackNewslettersSignupModalConfig;
 	newslettersSignupCallback?: ( message?: unknown, data?: unknown ) => void;
+	pendingRefresh?: Promise< void >;
+	/** Whether the lists in the form are not the reader's. Unset until the first refresh. */
+	outdated?: boolean;
 }
 
 /**

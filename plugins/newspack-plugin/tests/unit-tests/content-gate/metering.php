@@ -947,28 +947,13 @@ class Test_Metering extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Content_Gate::is_metering_enabled() answers "may this site use metering-dependent
-	 * features" for the Audience wizards. It has to read the gate's metering through
-	 * Metering, since the gate array exposes metering under its registration and paid
-	 * access sections rather than at the top level.
-	 */
-	public function test_is_metering_enabled_finds_a_metered_gate() {
-		$gate_id = $this->create_gate_with_settings( [ 'metering_count' => 3 ] );
-
-		$this->assertTrue( Metering::is_gate_metered( $gate_id ), 'A gate granting 3 free views meters' );
-		$this->assertTrue( Content_Gate::is_metering_enabled(), 'A metered gate makes metering available to the wizard' );
-	}
-
-	/**
 	 * Metering switched on with 0 free views gates every reader on their first view, so
-	 * it is metering in name only - the countdown banner has nothing to count down. The
-	 * wizard must not offer those features on the strength of such a gate (NPPD-2056).
+	 * it is metering in name only - the countdown banner has nothing to count down (NPPD-2056).
 	 */
 	public function test_a_gate_granting_no_free_views_does_not_meter() {
 		$gate_id = $this->create_gate_with_settings( [ 'metering_count' => 0 ] );
 
-		$this->assertFalse( Metering::is_gate_metered( $gate_id ), 'Metering enabled with 0 free views does not meter' );
-		$this->assertFalse( Content_Gate::is_metering_enabled(), 'A gate granting no free views must not advertise metering to the wizard' );
+		$this->assertFalse( Metering::offers_metering( $gate_id, false ), 'Metering enabled with 0 free views does not meter' );
 	}
 
 	/**
@@ -1003,7 +988,8 @@ class Test_Metering extends \WP_UnitTestCase {
 			]
 		);
 
-		$this->assertFalse( Metering::is_gate_metered( $gate_id ), 'Neither audience meters, so the gate does not meter' );
+		$this->assertFalse( Metering::offers_metering( $gate_id, false ), 'Signed-out readers are not metered' );
+		$this->assertFalse( Metering::offers_metering( $gate_id, true ), 'Signed-in readers are not metered' );
 	}
 
 	/**

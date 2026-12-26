@@ -57,7 +57,7 @@ The values compile into your stylesheet, so nothing depends on another styleshee
 
 Functions and mixins:
 
-- `motion.travel-duration($distance, $base: motion.$duration-modal)` returns how long a surface takes to travel `$distance` (a `px` length): `$base` up to 240px, then 1ms more for every 4px, up to 450ms. For example, a 410px drawer gets `motion.travel-duration(410px)`, 293ms.
+- `motion.travel-duration($distance, $base: motion.$duration-modal)` returns how long a surface takes to travel `$distance` (a `px` length): `$base` up to 240px, then 1ms more for every 4px, up to 450ms. For example, a 432px drawer gets `motion.travel-duration(432px)`, 298ms.
 
 - `@include motion.hover { … }` wraps its content in `@media (hover: hover) and (pointer: fine)`.
 - `@include motion.reduced-motion { … }` wraps its content in `@media (prefers-reduced-motion: reduce)`.

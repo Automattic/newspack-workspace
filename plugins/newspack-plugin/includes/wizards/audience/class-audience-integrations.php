@@ -10,6 +10,7 @@ namespace Newspack;
 use Newspack\Reader_Activation;
 use Newspack\Reader_Activation\Integrations;
 use Newspack\Reader_Activation\Integrations\Push_Log;
+use Newspack\Reader_Activation\Integrations\Webhook_Log;
 use WP_Error, WP_REST_Request, WP_REST_Response, WP_REST_Server;
 
 defined( 'ABSPATH' ) || exit;
@@ -268,6 +269,71 @@ class Audience_Integrations extends Wizard {
 			[
 				'methods'             => WP_REST_Server::READABLE,
 				'callback'            => [ $this, 'api_get_push_log_entry' ],
+				'permission_callback' => [ $this, 'api_permissions_check' ],
+				'args'                => [
+					'integration_id' => [
+						'type'              => 'string',
+						'sanitize_callback' => 'sanitize_key',
+					],
+					'id'             => [
+						'type'              => 'integer',
+						'sanitize_callback' => 'absint',
+					],
+				],
+			]
+		);
+
+		register_rest_route(
+			NEWSPACK_API_NAMESPACE,
+			'/wizard/' . $this->slug . '/settings/(?P<integration_id>[a-zA-Z0-9_-]+)/webhook-log',
+			[
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => [ $this, 'api_get_webhook_log' ],
+				'permission_callback' => [ $this, 'api_permissions_check' ],
+				'args'                => [
+					'per_page' => [
+						'type'              => 'integer',
+						'default'           => 25,
+						'minimum'           => 1,
+						'maximum'           => 100,
+						'sanitize_callback' => 'absint',
+					],
+					'page'     => [
+						'type'              => 'integer',
+						'default'           => 1,
+						'minimum'           => 1,
+						'sanitize_callback' => 'absint',
+					],
+					'order'    => [
+						'type'    => 'string',
+						'default' => 'DESC',
+						'enum'    => [ 'ASC', 'DESC' ],
+					],
+					'search'   => [
+						'type'              => 'string',
+						'default'           => '',
+						'sanitize_callback' => 'sanitize_text_field',
+					],
+					'status'   => [
+						'type'    => 'string',
+						'default' => '',
+						'enum'    => array_merge( [ '' ], Webhook_Log::STATUSES ),
+					],
+					'endpoint' => [
+						'type'              => 'string',
+						'default'           => '',
+						'sanitize_callback' => 'sanitize_key',
+					],
+				],
+			]
+		);
+
+		register_rest_route(
+			NEWSPACK_API_NAMESPACE,
+			'/wizard/' . $this->slug . '/settings/(?P<integration_id>[a-zA-Z0-9_-]+)/webhook-log/(?P<id>[0-9]+)',
+			[
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => [ $this, 'api_get_webhook_log_entry' ],
 				'permission_callback' => [ $this, 'api_permissions_check' ],
 				'args'                => [
 					'integration_id' => [
@@ -749,12 +815,103 @@ class Audience_Integrations extends Wizard {
 	}
 
 	/**
-	 * Answer a push log read that failed as a server error.
+	 * Get the webhook log of an integration: the requests its endpoints received.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function api_get_webhook_log( WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$integration_id = (string) $request->get_param( 'integration_id' );
+		if ( ! Integrations::get_integration( $integration_id ) ) {
+			return new WP_Error(
+				'newspack_integration_not_found',
+				esc_html__( 'Integration not found.', 'newspack-plugin' ),
+				[ 'status' => 404 ]
+			);
+		}
+
+		$per_page = min( 100, max( 1, (int) $request->get_param( 'per_page' ) ) );
+		$page     = max( 1, (int) $request->get_param( 'page' ) );
+		$result   = Webhook_Log::query(
+			[
+				'integration_id' => $integration_id,
+				'search'         => (string) $request->get_param( 'search' ),
+				'status'         => (string) $request->get_param( 'status' ),
+				'endpoint'       => (string) $request->get_param( 'endpoint' ),
+				'per_page'       => $per_page,
+				'page'           => $page,
+				'order'          => (string) $request->get_param( 'order' ),
+			]
+		);
+
+		if ( is_wp_error( $result ) ) {
+			return self::get_push_log_read_error( $result );
+		}
+
+		return rest_ensure_response(
+			[
+				'items'          => array_map( [ __CLASS__, 'format_webhook_log_item' ], $result['items'] ),
+				'total'          => $result['total'],
+				'page'           => $page,
+				'per_page'       => $per_page,
+				// The screen names the windows when it finds nothing, and a
+				// site can filter them.
+				'retention_days' => Webhook_Log::get_retention_days(),
+			]
+		);
+	}
+
+	/**
+	 * Get one webhook log entry.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function api_get_webhook_log_entry( WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$integration_id = (string) $request->get_param( 'integration_id' );
+		if ( ! Integrations::get_integration( $integration_id ) ) {
+			return new WP_Error(
+				'newspack_integration_not_found',
+				esc_html__( 'Integration not found.', 'newspack-plugin' ),
+				[ 'status' => 404 ]
+			);
+		}
+
+		$row = Webhook_Log::get( (int) $request->get_param( 'id' ), $integration_id );
+		if ( is_wp_error( $row ) ) {
+			return self::get_push_log_read_error( $row );
+		}
+		if ( ! $row ) {
+			return new WP_Error(
+				'newspack_webhook_log_entry_not_found',
+				esc_html__( 'Entry not found.', 'newspack-plugin' ),
+				[ 'status' => 404 ]
+			);
+		}
+
+		return rest_ensure_response( [ 'entry' => self::format_webhook_log_item( $row ) ] );
+	}
+
+	/**
+	 * Shape a webhook log row for the screen, which already knows the
+	 * integration it asked about.
+	 *
+	 * @param array $row A webhook log row.
+	 * @return array
+	 */
+	private static function format_webhook_log_item( array $row ): array {
+		unset( $row['integration_id'] );
+
+		return $row;
+	}
+
+	/**
+	 * Answer a push log or webhook log read that failed as a server error.
 	 *
 	 * A table that did not answer is neither an empty log nor a missing
 	 * entry, and the screen reports a failed load for a 500.
 	 *
-	 * @param WP_Error $error The error Push_Log returned.
+	 * @param WP_Error $error The error Push_Log or Webhook_Log returned.
 	 * @return WP_Error
 	 */
 	private static function get_push_log_read_error( WP_Error $error ): WP_Error {

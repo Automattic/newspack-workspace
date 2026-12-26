@@ -51,11 +51,15 @@ export const viewToParams = ( view: View ) => {
 	if ( statusFilter?.value?.length ) {
 		params.status = statusFilter.value;
 	}
-	// The column is `plans`; the endpoint arg is the singular `plan`.
-	const planFilter = ( view.filters || [] ).find( f => 'plans' === f.field );
-	if ( planFilter?.value?.length ) {
-		params.plan = planFilter.value;
-	}
+	// The column is `plans`; the endpoint arg is the singular `plan`. "Is none of" has args of its own.
+	const args = { support: 'support', plans: 'plan', donation: 'donation' } as const;
+	( view.filters || [] ).forEach( ( { field, operator, value } ) => {
+		const arg = args[ field as keyof typeof args ];
+		if ( arg && value?.length ) {
+			const param = 'isNone' === operator ? ( `${ arg }_exclude` as const ) : arg;
+			params[ param ] = value;
+		}
+	} );
 	const accessFilter = ( view.filters || [] ).find( f => 'access' === f.field );
 	if ( accessFilter?.value ) {
 		params.access = [ accessFilter.value ];

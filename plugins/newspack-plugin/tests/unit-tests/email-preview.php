@@ -478,11 +478,12 @@ class Newspack_Test_Email_Preview extends WP_UnitTestCase {
 			unset( $subs['url'] );
 			return $subs;
 		};
-		add_filter( 'newspack_email_preview_substitutions', $broken );
+		// Runs last, because the plugin's own filters put a missing sub-array back.
+		add_filter( 'newspack_email_preview_substitutions', $broken, PHP_INT_MAX );
 
 		$result = Email_Preview::get_preview_html( $post_id );
 
-		remove_filter( 'newspack_email_preview_substitutions', $broken );
+		remove_filter( 'newspack_email_preview_substitutions', $broken, PHP_INT_MAX );
 
 		// URL token must still resolve (proves defaults kicked in even
 		// though the broken filter tried to drop the whole map).
@@ -506,14 +507,32 @@ class Newspack_Test_Email_Preview extends WP_UnitTestCase {
 			$subs['html'] = 'totally wrong type';
 			return $subs;
 		};
-		add_filter( 'newspack_email_preview_substitutions', $broken );
+		// Runs last, because the plugin's own filters put a missing sub-array back.
+		add_filter( 'newspack_email_preview_substitutions', $broken, PHP_INT_MAX );
 
 		$result = Email_Preview::get_preview_html( $post_id );
 
-		remove_filter( 'newspack_email_preview_substitutions', $broken );
+		remove_filter( 'newspack_email_preview_substitutions', $broken, PHP_INT_MAX );
 
 		// No crash, defaults applied.
 		self::assertIsString( $result );
 		self::assertStringContainsString( 'Sample Reader', $result );
+	}
+
+	/**
+	 * The recurring donation samples are translated, and the next payment
+	 * sample reads for both subscriptions and donations.
+	 */
+	public function test_recurring_samples_are_translated_and_neutral() {
+		$translate = function ( $translation, $text, $domain ) {
+			return 'newspack-plugin' === $domain && 'month' === $text ? 'Monat' : $translation;
+		};
+		add_filter( 'gettext', $translate, 10, 3 );
+		$subs = Email_Preview::get_sample_substitutions();
+		remove_filter( 'gettext', $translate, 10 );
+
+		self::assertSame( '$25.00 / Monat', $subs['html']['*DONATION_AMOUNT*'] );
+		self::assertStringNotContainsString( 'payment', $subs['html']['*NEXT_PAYMENT*'] );
+		self::assertStringNotContainsString( 'donation', $subs['html']['*NEXT_PAYMENT*'] );
 	}
 }

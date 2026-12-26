@@ -3,13 +3,13 @@
  */
 import {
 	filterGates,
+	getContentRuleConfig,
 	getGateStatusBadgeIntent,
 	getMeteringCount,
 	getMeteringDescription,
 	getPriorityWarnings,
 	getUsefulGateFilterValues,
 	hasOwnMeter,
-	hasSharedMeteredPath,
 	isGateMetered,
 	isMalformedAccessRuleValue,
 	isUnconfiguredAccessRuleValue,
@@ -19,11 +19,9 @@ import {
 } from './utils';
 
 /**
- * `isGateMetered` decides whether the wizard offers metering-dependent features (the
- * Metered Countdown card). It has to agree with `Newspack\Metering::is_gate_metered()`,
- * which is what decides whether those features actually render on the frontend - a gate
- * that meters 0 free views gates every reader immediately, so there is nothing to count
- * down (NPPD-2056).
+ * `isGateMetered` decides whether the Metering page warns that an audience's banner has
+ * nothing to count down. It has to agree with `Newspack\Metering::offers_metering()` - a
+ * gate that meters 0 free views gates every reader immediately (NPPD-2056).
  *
  * Since NPPD-2191 the count can come from the shared site meter instead of the gate,
  * so the per-gate cases below pin `scope: 'gate'` and the shared cases pass a site
@@ -47,19 +45,19 @@ describe( 'isGateMetered', () => {
 	it( 'is true when an active section meters a positive number of views', () => {
 		const gate = buildGate( { registration: { active: true, metering: { enabled: true, count: 3, period: 'month', scope: 'gate' } } } );
 
-		expect( isGateMetered( gate ) ).toBe( true );
+		expect( isGateMetered( gate, 'anonymous' ) ).toBe( true );
 	} );
 
 	it( 'is false when metering is on but grants 0 free views', () => {
 		const gate = buildGate( { registration: { active: true, metering: { enabled: true, count: 0, period: 'month', scope: 'gate' } } } );
 
-		expect( isGateMetered( gate ) ).toBe( false );
+		expect( isGateMetered( gate, 'anonymous' ) ).toBe( false );
 	} );
 
 	it( 'is false when the section holding the metering settings is inactive', () => {
 		const gate = buildGate( { custom_access: { active: false, metering: { enabled: true, count: 3, period: 'month', scope: 'gate' } } } );
 
-		expect( isGateMetered( gate ) ).toBe( false );
+		expect( isGateMetered( gate, 'anonymous' ) ).toBe( false );
 	} );
 
 	it( 'judges each audience on its own settings rather than combining them', () => {
@@ -71,7 +69,8 @@ describe( 'isGateMetered', () => {
 			custom_access: { active: true, metering: { enabled: true, count: 0, period: 'month', scope: 'gate' } },
 		} );
 
-		expect( isGateMetered( gate ) ).toBe( false );
+		expect( isGateMetered( gate, 'anonymous' ) ).toBe( false );
+		expect( isGateMetered( gate, 'registered' ) ).toBe( false );
 	} );
 } );
 
@@ -129,7 +128,7 @@ describe( 'switchesMeteringOn', () => {
 		const gate = buildGate( { registration: { active: true, metering: { enabled: true, count: 0, period: 'month', scope: 'gate' } } } );
 
 		expect( switchesMeteringOn( gate ) ).toBe( true );
-		expect( isGateMetered( gate ) ).toBe( false );
+		expect( isGateMetered( gate, 'anonymous' ) ).toBe( false );
 	} );
 
 	it( 'is false when metering is off or its section is inactive', () => {
@@ -147,12 +146,12 @@ describe( 'switchesMeteringOn', () => {
 } );
 
 describe( 'isGateMetered with a shared site meter', () => {
-	const siteMeter = { anonymous_count: 3, registered_count: 0, period: 'month' };
+	const siteMeter = { anonymous_count: 3, registered_count: 0, anonymous_period: 'month', registered_period: 'month' };
 
 	it( 'reads the allowance off the site meter, not a stale count left on the gate', () => {
 		const gate = buildGate( { registration: { active: true, metering: { enabled: true, count: 0, period: 'month' } } } );
 
-		expect( isGateMetered( gate, siteMeter ) ).toBe( true );
+		expect( isGateMetered( gate, 'anonymous', siteMeter ) ).toBe( true );
 	} );
 
 	it( 'is false when the site meter grants the audience 0 free views', () => {
@@ -161,13 +160,13 @@ describe( 'isGateMetered with a shared site meter', () => {
 			custom_access: { active: true, metering: { enabled: true, count: 9, period: 'month' } },
 		} );
 
-		expect( isGateMetered( gate, siteMeter ) ).toBe( false );
+		expect( isGateMetered( gate, 'registered', siteMeter ) ).toBe( false );
 	} );
 
 	it( 'meters signed-out readers through the paywall when there is no registration wall', () => {
 		const gate = buildGate( { custom_access: { active: true, metering: { enabled: true, count: 9, period: 'month' } } } );
 
-		expect( isGateMetered( gate, siteMeter ) ).toBe( true );
+		expect( isGateMetered( gate, 'anonymous', siteMeter ) ).toBe( true );
 	} );
 
 	it( 'keeps reading the gate when it opted out of the site meter', () => {
@@ -175,7 +174,7 @@ describe( 'isGateMetered with a shared site meter', () => {
 			custom_access: { active: true, metering: { enabled: true, count: 9, period: 'month', scope: 'gate' } },
 		} );
 
-		expect( isGateMetered( gate, siteMeter ) ).toBe( true );
+		expect( isGateMetered( gate, 'registered', siteMeter ) ).toBe( true );
 	} );
 } );
 
@@ -252,67 +251,34 @@ describe( 'range rule values', () => {
 } );
 
 /**
- * The two warnings on the Metering page are the only thing telling a publisher which
- * gates their edit governs. `hasOwnMeter` and `hasSharedMeteredPath` are deliberately
- * not complements: adoption pins per path, so one gate can satisfy both.
+ * Each audience's section of the Metering page names the gates that ignore its free
+ * views, and warns when the gates sharing them give those readers none.
  */
-describe( 'hasOwnMeter and hasSharedMeteredPath', () => {
-	const siteMeter = { anonymous_count: 3, registered_count: 3, period: 'month' };
-	const metered = ( scope, count = 5 ) => ( { active: true, metering: { enabled: true, count, period: 'month', scope } } );
-
-	it( 'reports a gate with every path pinned as keeping its own allowance only', () => {
-		const gate = buildGate( { registration: metered( 'gate' ), custom_access: metered( 'gate' ) } );
-
-		expect( hasOwnMeter( gate ) ).toBe( true );
-		expect( hasSharedMeteredPath( gate, siteMeter ) ).toBe( false );
-	} );
-
-	it( 'reports a gate with every path sharing as drawing on the allowance only', () => {
-		const gate = buildGate( { registration: metered( 'site' ), custom_access: metered( 'site' ) } );
-
-		expect( hasOwnMeter( gate ) ).toBe( false );
-		expect( hasSharedMeteredPath( gate, siteMeter ) ).toBe( true );
-	} );
-
-	it( 'reports a gate with one path of each as both', () => {
-		const gate = buildGate( { registration: metered( 'gate' ), custom_access: metered( 'site' ) } );
-
-		expect( hasOwnMeter( gate ) ).toBe( true );
-		expect( hasSharedMeteredPath( gate, siteMeter ) ).toBe( true );
-	} );
-
-	it( 'ignores a path that is inactive, whatever it left behind', () => {
-		const gate = buildGate( {
-			registration: { ...metered( 'gate' ), active: false },
-			custom_access: { ...metered( 'site' ), active: false },
-		} );
-
-		expect( hasOwnMeter( gate ) ).toBe( false );
-		expect( hasSharedMeteredPath( gate, siteMeter ) ).toBe( false );
-	} );
-} );
-
-describe( 'sharesTheSiteMeter', () => {
+describe( 'hasOwnMeter and sharesTheSiteMeter', () => {
 	const metered = scope => ( { active: true, metering: { enabled: true, count: 5, period: 'month', scope } } );
 
-	it( 'is true at an allowance of 0, where hasSharedMeteredPath is not', () => {
-		const gate = buildGate( { custom_access: metered( 'site' ) } );
-		const emptyMeter = { anonymous_count: 0, registered_count: 0, period: 'month' };
+	it( 'answers for each audience by the path that meters it', () => {
+		const gate = buildGate( { registration: metered( 'gate' ), custom_access: metered( 'site' ) } );
 
-		expect( sharesTheSiteMeter( gate ) ).toBe( true );
-		expect( hasSharedMeteredPath( gate, emptyMeter ) ).toBe( false );
+		expect( hasOwnMeter( gate, 'anonymous' ) ).toBe( true );
+		expect( sharesTheSiteMeter( gate, 'anonymous' ) ).toBe( false );
+		expect( hasOwnMeter( gate, 'registered' ) ).toBe( false );
+		expect( sharesTheSiteMeter( gate, 'registered' ) ).toBe( true );
 	} );
 
-	it( 'is false once every path is pinned to its own allowance', () => {
-		const gate = buildGate( { registration: metered( 'gate' ), custom_access: metered( 'gate' ) } );
+	it( 'answers for signed-out readers by the paywall when there is no registration wall', () => {
+		const gate = buildGate( { registration: { ...metered( 'site' ), active: false }, custom_access: metered( 'gate' ) } );
 
-		expect( sharesTheSiteMeter( gate ) ).toBe( false );
+		expect( hasOwnMeter( gate, 'anonymous' ) ).toBe( true );
+		expect( sharesTheSiteMeter( gate, 'anonymous' ) ).toBe( false );
 	} );
 
-	it( 'is false for a path that shares but does not meter', () => {
-		const gate = buildGate( { custom_access: { active: true, metering: { enabled: false, count: 5, period: 'month', scope: 'site' } } } );
+	it( 'is false for a path that is inactive or does not meter', () => {
+		const inactive = buildGate( { custom_access: { ...metered( 'gate' ), active: false } } );
+		const unmetered = buildGate( { custom_access: { active: true, metering: { enabled: false, count: 5, period: 'month', scope: 'site' } } } );
 
-		expect( sharesTheSiteMeter( gate ) ).toBe( false );
+		expect( hasOwnMeter( inactive, 'registered' ) ).toBe( false );
+		expect( sharesTheSiteMeter( unmetered, 'registered' ) ).toBe( false );
 	} );
 } );
 
@@ -321,12 +287,16 @@ describe( 'getMeteringDescription', () => {
 		expect( getMeteringDescription() ).toContain( 'before a gate applies' );
 	} );
 
-	it( 'names both counts and the reset period once it has', () => {
-		const description = getMeteringDescription( { anonymous_count: 2, registered_count: 5, period: 'week' } );
+	it( "names each audience's count and reset period once it has", () => {
+		const description = getMeteringDescription( {
+			anonymous_count: 2,
+			registered_count: 5,
+			anonymous_period: 'week',
+			registered_period: 'month',
+		} );
 
-		expect( description ).toContain( '2 for signed-out readers' );
-		expect( description ).toContain( '5 for signed-in' );
-		expect( description ).toContain( 'weekly' );
+		expect( description ).toContain( '2 per week for signed-out readers' );
+		expect( description ).toContain( '5 per month for signed-in' );
 	} );
 } );
 
@@ -574,5 +544,27 @@ describe( 'gate toolbar filters', () => {
 				'access'
 			)
 		).toEqual( [ 'paid' ] );
+	} );
+} );
+
+describe( 'getContentRuleConfig', () => {
+	afterEach( () => {
+		delete window.newspackAudienceContentGates;
+	} );
+
+	it( 'prefers the available config, falls back to the extra one, and returns undefined for unknown slugs', () => {
+		window.newspackAudienceContentGates = {
+			available_content_rules: { category: { name: 'Categories', default: [] }, both: { name: 'Offered', default: [] } },
+			extra_content_rules: { np_section: { name: 'Sections', default: [] }, both: { name: 'Extra', default: [] } },
+		};
+		expect( getContentRuleConfig( 'category' ).name ).toBe( 'Categories' );
+		expect( getContentRuleConfig( 'both' ).name ).toBe( 'Offered' );
+		expect( getContentRuleConfig( 'np_section' ).name ).toBe( 'Sections' );
+		expect( getContentRuleConfig( 'nope' ) ).toBeUndefined();
+	} );
+
+	it( 'tolerates missing config maps', () => {
+		window.newspackAudienceContentGates = {};
+		expect( getContentRuleConfig( 'category' ) ).toBeUndefined();
 	} );
 } );

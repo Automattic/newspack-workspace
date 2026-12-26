@@ -107,6 +107,9 @@ class Audience_Content_Gates extends Wizard {
 					'api'                                 => '/' . NEWSPACK_API_NAMESPACE . '/wizard/' . $this->slug,
 					'available_access_rules'              => Access_Rules::get_access_rules_for_client(),
 					'available_content_rules'             => Content_Rules::get_content_rules(),
+					// Rules stored on gates (any status) that the editor doesn't offer, so it can show them.
+					'extra_content_rules'                 => Content_Rules::get_unoffered_content_rules( Content_Gate::get_gates() ),
+					'available_archive_rules'             => Content_Rules::get_archive_rules(),
 					'edit_gate_layout_url'                => Content_Gate::get_edit_gate_layout_url(),
 					'presave_checks_enabled'              => Content_Gate::get_presave_checks_enabled(),
 					'default_gate_status'                 => Content_Gate::get_default_new_gate_status(),
@@ -117,6 +120,9 @@ class Audience_Content_Gates extends Wizard {
 					// them: the stored value is what takes effect once Memberships is
 					// deactivated. See Content_Gate_Advanced_Settings::get_feed_restriction_mode().
 					'feeds_governed_by_memberships'       => Memberships::is_active(),
+					// Drives the warning on every screen that edits gates, shown while
+					// Memberships is active.
+					'memberships_active'                  => Memberships::is_active(),
 					// Placeholder for the link text field, so an empty field shows what readers see.
 					'institutional_access_default_text'   => Institutional_Access_Prompt::get_default_text(),
 					// Placeholder for the comment restriction message field.
@@ -134,7 +140,6 @@ class Audience_Content_Gates extends Wizard {
 				'institutional_access_url' => home_url( Content_Gate\IP_Access_Rule::ENDPOINT ),
 				'content_gifting'          => [
 					'can_use_gifting' => Content_Gifting::can_use_gifting(),
-					'has_metering'    => Content_Gate::is_metering_enabled(),
 				],
 				'content_banner'           => Content_Banner_Style::get_wizard_data(),
 			]
@@ -313,15 +318,19 @@ class Audience_Content_Gates extends Wizard {
 				'callback'            => [ $this, 'update_site_meter' ],
 				'permission_callback' => [ $this, 'api_permissions_check' ],
 				'args'                => [
-					'anonymous_count'  => [
+					'anonymous_count'   => [
 						'type'    => 'integer',
 						'minimum' => 0,
 					],
-					'registered_count' => [
+					'registered_count'  => [
 						'type'    => 'integer',
 						'minimum' => 0,
 					],
-					'period'           => [
+					'anonymous_period'  => [
+						'type' => 'string',
+						'enum' => [ 'week', 'month' ],
+					],
+					'registered_period' => [
 						'type' => 'string',
 						'enum' => [ 'week', 'month' ],
 					],
@@ -336,49 +345,55 @@ class Audience_Content_Gates extends Wizard {
 				'methods'             => 'POST',
 				'callback'            => [ $this, 'update_countdown_banner' ],
 				'permission_callback' => [ $this, 'api_permissions_check' ],
-				'args'                => [
-					'button_label'      => [
-						'type' => 'string',
-					],
-					'cta_label'         => [
-						'type' => 'string',
-					],
-					'cta_product_id'    => [
-						'type' => 'integer',
-					],
-					'cta_type'          => [
-						'type' => 'string',
-					],
-					'cta_url'           => [
-						'type' => 'string',
-					],
-					'enabled'           => [
-						'type' => 'boolean',
-					],
-					'style'             => [
-						'type' => 'string',
-						'enum' => Content_Banner_Style::STYLES,
-					],
-					'bg_color'          => [
-						'type'    => 'string',
-						'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
-					],
-					'button_color'      => [
-						'type'    => 'string',
-						'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
-					],
-					'text_color'        => [
-						'type'    => 'string',
-						'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
-					],
-					'button_text_color' => [
-						'type'    => 'string',
-						'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
-					],
-					'shadow'            => [
-						'type' => 'boolean',
-					],
-				],
+				'args'                => array_fill_keys(
+					Site_Meter::AUDIENCES,
+					[
+						'type'       => 'object',
+						'properties' => [
+							'button_label'      => [
+								'type' => 'string',
+							],
+							'cta_label'         => [
+								'type' => 'string',
+							],
+							'cta_product_id'    => [
+								'type' => 'integer',
+							],
+							'cta_type'          => [
+								'type' => 'string',
+							],
+							'cta_url'           => [
+								'type' => 'string',
+							],
+							'enabled'           => [
+								'type' => 'boolean',
+							],
+							'style'             => [
+								'type' => 'string',
+								'enum' => Content_Banner_Style::STYLES,
+							],
+							'bg_color'          => [
+								'type'    => 'string',
+								'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
+							],
+							'button_color'      => [
+								'type'    => 'string',
+								'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
+							],
+							'text_color'        => [
+								'type'    => 'string',
+								'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
+							],
+							'button_text_color' => [
+								'type'    => 'string',
+								'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
+							],
+							'shadow'            => [
+								'type' => 'boolean',
+							],
+						],
+					]
+				),
 			]
 		);
 
@@ -515,7 +530,7 @@ class Audience_Content_Gates extends Wizard {
 			'gates'  => Content_Gate::get_gates(),
 			'config' => [
 				'site_meter'        => Site_Meter::get_settings(),
-				'countdown_banner'  => Metering_Countdown::get_settings(),
+				'countdown_banner'  => Metering_Countdown::get_settings_by_audience(),
 				'content_gifting'   => Content_Gifting::get_settings(),
 				'advanced_settings' => $advanced_settings_response,
 				'has_newsletters'   => Reader_Activation::is_esp_configured(),
@@ -628,15 +643,20 @@ class Audience_Content_Gates extends Wizard {
 	}
 
 	/**
-	 * Update countdown banner settings.
+	 * Update countdown banner settings, for the audiences the request carries.
 	 *
 	 * @param \WP_REST_Request $request The request object.
 	 *
 	 * @return \WP_REST_Response|\WP_Error
 	 */
 	public function update_countdown_banner( $request ) {
-		$args = $request->get_params();
-		return rest_ensure_response( Metering_Countdown::update_settings( $args ) );
+		foreach ( array_intersect_key( $request->get_params(), array_flip( Site_Meter::AUDIENCES ) ) as $audience => $settings ) {
+			$updated = Metering_Countdown::update_settings( $audience, $settings );
+			if ( is_wp_error( $updated ) ) {
+				return $updated;
+			}
+		}
+		return rest_ensure_response( Metering_Countdown::get_settings_by_audience() );
 	}
 
 	/**
