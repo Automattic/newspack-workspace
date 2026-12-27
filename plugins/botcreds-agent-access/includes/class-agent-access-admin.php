@@ -610,8 +610,6 @@ class Agent_Access_Admin {
 				<?php $this->render_help_tooltip( __( 'Site management', 'botcreds-agent-access' ), __( 'Applies to every session and credential for this Agent account on this site. Grants manage_options and edit_theme_options, not custom CSS, theme switching, user management or plugin/theme installation. Endpoint scopes still apply. Turning this off removes only the grant from this plugin; permissions from other sources are preserved.', 'botcreds-agent-access' ) ); ?>
 				</div>
 				<p class="agent-access-brief"><?php esc_html_e( 'Applies to every session and credential for this agent account. Does not include custom CSS or theme switching.', 'botcreds-agent-access' ); ?></p>
-		<?php
-		?>
 				<div class="agent-access-control-row">
 					<label><input type="checkbox" class="agent-access-custom-css" value="1" <?php checked( Agent_Access_Site_Management::is_enabled( $user_id, Agent_Access_Custom_CSS::FIELD ) ); ?>> <?php esc_html_e( 'Allow custom CSS (beta)', 'botcreds-agent-access' ); ?></label>
 					<?php $this->render_help_tooltip( __( 'Custom CSS', 'botcreds-agent-access' ), __( 'Lets this account’s Full Agent Access credentials replace one shared, site-wide stylesheet through the Agent Access API. It cannot edit the theme’s CSS or switch themes. Turning off access stops new edits but does not remove saved CSS; clear the stylesheet first if you want to remove it.', 'botcreds-agent-access' ) ); ?>

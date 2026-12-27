@@ -7,17 +7,36 @@
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Blocks agent saves that would lose page or pattern markup.
+ */
 class Agent_Access_Save_Guard {
+	/**
+	 * Register the pre-insert filters.
+	 */
 	public static function init() {
 		add_filter( 'rest_pre_insert_page', array( __CLASS__, 'check' ), PHP_INT_MAX, 2 );
 		add_filter( 'rest_pre_insert_wp_block', array( __CLASS__, 'check' ), PHP_INT_MAX, 2 );
 	}
 
+	/**
+	 * Whether KSES would change the content.
+	 *
+	 * @param string $content Unslashed post content.
+	 * @return bool
+	 */
 	private static function would_filter( $content ) {
 		$slashed = wp_slash( $content );
 		return wp_filter_post_kses( $slashed ) !== $slashed;
 	}
 
+	/**
+	 * Refuse a save that would filter existing or submitted markup.
+	 *
+	 * @param object          $prepared Prepared post object.
+	 * @param WP_REST_Request $request  REST request.
+	 * @return object|WP_Error
+	 */
 	public static function check( $prepared, $request ) {
 		if ( is_wp_error( $prepared ) || ! Agent_Access_Activity_Log::get_authenticated_botcreds_uuid() || current_user_can( 'unfiltered_html' ) ) {
 			return $prepared;

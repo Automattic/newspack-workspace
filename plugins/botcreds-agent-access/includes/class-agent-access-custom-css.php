@@ -9,16 +9,25 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Opt-in stylesheet route and front-end output.
+ */
 class Agent_Access_Custom_CSS {
 	const FIELD  = 'agent_custom_css';
 	const OPTION = 'agent_access_custom_css';
 	const ROUTE  = '/agent-access/v1/custom-css';
 
+	/**
+	 * Register hooks.
+	 */
 	public static function init() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_route' ) );
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'enqueue' ), 100 );
 	}
 
+	/**
+	 * Register the custom CSS REST route.
+	 */
 	public static function register_route() {
 		register_rest_route(
 			'agent-access/v1',
@@ -31,6 +40,11 @@ class Agent_Access_Custom_CSS {
 		);
 	}
 
+	/**
+	 * Require an explicit grant and a Full Agent Access credential.
+	 *
+	 * @return true|WP_Error
+	 */
 	public static function permissions() {
 		$identity = Agent_Access_Connection::permissions();
 		if ( is_wp_error( $identity ) ) {
@@ -93,6 +107,9 @@ class Agent_Access_Custom_CSS {
 		return $response;
 	}
 
+	/**
+	 * Print the stored stylesheet on the front end.
+	 */
 	public static function enqueue() {
 		$css = get_option( self::OPTION, '' );
 		if ( '' !== $css && self::valid( $css ) ) {

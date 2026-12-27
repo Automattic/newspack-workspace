@@ -1,22 +1,52 @@
 <?php
-/** Opt-in, credential-local access to edit shared patterns. */
+/**
+ * Opt-in, credential-local access to edit shared patterns.
+ *
+ * @package BotCreds Agent Access
+ */
+
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Grants a credential temporary capability to edit one shared pattern.
+ */
 class Agent_Access_Shared_Patterns {
 	const SCOPE = '__shared_patterns__';
+	/**
+	 * Per-request grants, innermost last.
+	 *
+	 * @var array
+	 */
 	private static $stack = array();
 
+	/**
+	 * Register hooks.
+	 */
 	public static function init() {
 		add_filter( 'rest_request_before_callbacks', array( __CLASS__, 'begin' ), 1, 3 );
 		add_filter( 'rest_request_after_callbacks', array( __CLASS__, 'end' ), PHP_INT_MAX, 3 );
 		add_filter( 'user_has_cap', array( __CLASS__, 'caps' ), 10, 4 );
 	}
 
+	/**
+	 * Whether a scope allows shared pattern edits.
+	 *
+	 * @param array $scope Credential scope.
+	 * @return bool
+	 */
 	public static function enabled( $scope ) {
 		return in_array( self::SCOPE, $scope, true ) && in_array( 'wp_block', $scope, true ) &&
 			! in_array( '__read_only__', $scope, true ) && ! Agent_Access_Yoast_SEO::has_scope( $scope );
 	}
 
+	/**
+	 * Open a grant before a pattern route runs.
+	 *
+	 * @param mixed           $response Current response.
+	 * @param array           $handler  Route handler.
+	 * @param WP_REST_Request $request  REST request.
+	 * @return mixed
+	 */
 	public static function begin( $response, $handler, $request ) {
 		self::$stack[] = null;
 		$route = $request->get_route();
@@ -53,11 +83,28 @@ class Agent_Access_Shared_Patterns {
 		return $response;
 	}
 
+	/**
+	 * Close the grant after the route runs.
+	 *
+	 * @param mixed           $response Current response.
+	 * @param array           $handler  Route handler.
+	 * @param WP_REST_Request $request  REST request.
+	 * @return mixed
+	 */
 	public static function end( $response, $handler, $request ) {
 		array_pop( self::$stack );
 		return $response;
 	}
 
+	/**
+	 * Apply the open grant to capability checks.
+	 *
+	 * @param array   $allcaps User capabilities.
+	 * @param array   $caps    Required primitive capabilities.
+	 * @param array   $args    Capability check arguments.
+	 * @param WP_User $user    User being checked.
+	 * @return array
+	 */
 	public static function caps( $allcaps, $caps, $args, $user ) {
 		$grant = end( self::$stack );
 		if ( $grant && in_array( $args[0], array( 'edit_post', 'edit_block', 'read_post', 'read_block' ), true ) &&

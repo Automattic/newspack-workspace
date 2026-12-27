@@ -31,6 +31,7 @@ class Agent_Access_Site_Management {
 	/**
 	 * Get the site-specific metadata key; usermeta is shared on multisite.
 	 *
+	 * @param string $field Grant field name.
 	 * @return string
 	 */
 	public static function meta_key( $field = 'site_management' ) {
@@ -40,7 +41,8 @@ class Agent_Access_Site_Management {
 	/**
 	 * Whether an explicit plugin-managed grant is enabled (not inherited caps).
 	 *
-	 * @param int $user_id Target user.
+	 * @param int    $user_id Target user.
+	 * @param string $field Grant field name.
 	 * @return bool
 	 */
 	public static function is_enabled( $user_id, $field = 'site_management' ) {
@@ -72,7 +74,8 @@ class Agent_Access_Site_Management {
 	 * Validate an optional admin form value before ANY settings are mutated.
 	 * Absence preserves the current grant for older clients and restricted actors.
 	 *
-	 * @param int $user_id Target agent.
+	 * @param int    $user_id Target agent.
+	 * @param string $field Grant field name.
 	 * @return bool|null|WP_Error Enabled value, no change, or denied/invalid input.
 	 */
 	public static function requested_grant( $user_id, $field = 'site_management' ) {
@@ -97,6 +100,7 @@ class Agent_Access_Site_Management {
 	 *
 	 * @param int       $user_id Target agent.
 	 * @param bool|null $enabled Validated decision, or null to preserve the grant.
+	 * @param string    $field Grant field name.
 	 */
 	public static function save( $user_id, $enabled, $field = 'site_management' ) {
 		if ( null === $enabled ) {

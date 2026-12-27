@@ -1,26 +1,58 @@
 <?php
-/** Read-only block selection and synced-reference preview. */
+/**
+ * Read-only block selection and synced-reference preview.
+ *
+ * @package BotCreds Agent Access
+ */
+
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Read-only block map and pattern replacement preview routes.
+ */
 class Agent_Access_Block_Preview {
+	/**
+	 * Register hooks.
+	 */
 	public static function init() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register' ) );
 	}
 
+	/**
+	 * Register the preview routes.
+	 */
 	public static function register() {
 		foreach ( array( 'block-map', 'replace-with-pattern/preview' ) as $operation ) {
-			register_rest_route( 'agent-access/v1', '/(?P<collection>pages|blocks)/(?P<id>[1-9][0-9]*)/' . $operation, array(
-				'methods'             => 'GET',
-				'permission_callback' => array( __CLASS__, 'permission' ),
-				'callback'            => array( __CLASS__, 'run' ),
-			) );
+			register_rest_route(
+				'agent-access/v1',
+				'/(?P<collection>pages|blocks)/(?P<id>[1-9][0-9]*)/' . $operation,
+				array(
+					'methods'             => 'GET',
+					'permission_callback' => array( __CLASS__, 'permission' ),
+					'callback'            => array( __CLASS__, 'run' ),
+				) 
+			);
 		}
 	}
 
+	/**
+	 * Build a REST error.
+	 *
+	 * @param string $code    Error code.
+	 * @param int    $status  HTTP status.
+	 * @param string $message Error message.
+	 * @return WP_Error
+	 */
 	private static function error( $code, $status, $message ) {
 		return new WP_Error( $code, $message, array( 'status' => $status ) );
 	}
 
+	/**
+	 * Check that the credential may preview edits to the object.
+	 *
+	 * @param WP_REST_Request $request REST request.
+	 * @return true|WP_Error
+	 */
 	public static function permission( $request ) {
 		$identity = Agent_Access_Connection::permissions();
 		if ( is_wp_error( $identity ) ) {
@@ -42,7 +74,12 @@ class Agent_Access_Block_Preview {
 		return true;
 	}
 
-	/** Return exact byte spans, rejecting ambiguous input. */
+	/**
+	 * Return exact byte spans, rejecting ambiguous input.
+	 *
+	 * @param string $raw Raw post content.
+	 * @return array|WP_Error
+	 */
 	public static function spans( $raw ) {
 		if ( strlen( $raw ) > 1048576 ) {
 			return self::error( 'agent_block_preview_size', 409, __( 'Content exceeds the preview size limit.', 'botcreds-agent-access' ) );
@@ -77,7 +114,13 @@ class Agent_Access_Block_Preview {
 			$parent = $stack ? end( $stack ) . '.' : '';
 			$path = $parent . ( $children[ $parent ] ?? 0 );
 			$children[ $parent ] = ( $children[ $parent ] ?? 0 ) + 1;
-			$map[ $path ] = array( 'name' => $name, 'start' => $offset, 'end' => $offset + strlen( $comment ), 'ref' => 'core/block' === $name && is_int( $decoded['ref'] ?? null ) ? $decoded['ref'] : null, 'attrs' => $decoded );
+			$map[ $path ] = array(
+				'name'  => $name,
+				'start' => $offset,
+				'end'   => $offset + strlen( $comment ),
+				'ref'   => 'core/block' === $name && is_int( $decoded['ref'] ?? null ) ? $decoded['ref'] : null,
+				'attrs' => $decoded,
+			);
 			if ( ! $self_closing ) {
 				$stack[] = $path;
 			}
@@ -87,29 +130,53 @@ class Agent_Access_Block_Preview {
 		}
 		$core = array();
 		self::flatten( parse_blocks( $raw ), '', $core );
-		$actual = array_map( static function ( $block ) { return array( $block['name'], $block['attrs'] ); }, $map );
+		$actual = array_map(
+			static function ( $block ) {
+				return array( $block['name'], $block['attrs'] );
+			},
+			$map 
+		);
 		if ( $actual !== $core ) {
 			return self::boundary_error();
 		}
 		return $map;
 	}
 
+	/**
+	 * Flatten parsed blocks into a path-keyed list.
+	 *
+	 * @param array  $blocks Parsed blocks.
+	 * @param string $parent Parent path prefix.
+	 * @param array  $out    Collected blocks, by reference.
+	 */
 	private static function flatten( $blocks, $parent, &$out ) {
 		$i = 0;
 		foreach ( $blocks as $block ) {
 			if ( null === $block['blockName'] ) {
 				continue;
 			}
-			$path = $parent . $i++;
+			$path = $parent . $i;
+			++$i;
 			$out[ $path ] = array( $block['blockName'], $block['attrs'] ?? array() );
 			self::flatten( $block['innerBlocks'], $path . '.', $out );
 		}
 	}
 
+	/**
+	 * Error for ambiguous block boundaries.
+	 *
+	 * @return WP_Error
+	 */
 	private static function boundary_error() {
 		return self::error( 'agent_block_boundaries', 409, __( 'No unambiguous Gutenberg block boundaries were found.', 'botcreds-agent-access' ) );
 	}
 
+	/**
+	 * Return the block map or a replacement preview.
+	 *
+	 * @param WP_REST_Request $request REST request.
+	 * @return WP_REST_Response|WP_Error
+	 */
 	public static function run( $request ) {
 		$url = $request->get_url_params();
 		$post = get_post( (int) $url['id'] );
@@ -125,7 +192,11 @@ class Agent_Access_Block_Preview {
 			unset( $block['attrs'] );
 		}
 		unset( $block );
-		$data = array( 'id' => $post->ID, 'target_sha256' => $digest, 'can_apply' => false );
+		$data = array(
+			'id'            => $post->ID,
+			'target_sha256' => $digest,
+			'can_apply'     => false,
+		);
 		if ( substr( $request->get_route(), -10 ) === '/block-map' ) {
 			foreach ( $map as $path => $block ) {
 				$data['blocks'][] = array_merge( array( 'path' => (string) $path ), $block );
@@ -161,7 +232,15 @@ class Agent_Access_Block_Preview {
 			if ( is_wp_error( self::spans( $proposed ) ) ) {
 				return self::boundary_error();
 			}
-			$data += array( 'path' => $q['path'], 'source_id' => $source->ID, 'selected' => $block, 'proposed_sha256' => hash( 'sha256', $proposed ), 'preserved_bytes' => strlen( $prefix ) + strlen( $suffix ), 'usage' => 'wp_block' === $post->post_type ? 'unknown' : 'local_occurrence', 'apply_blocker' => 'preview_only' );
+			$data += array(
+				'path'            => $q['path'],
+				'source_id'       => $source->ID,
+				'selected'        => $block,
+				'proposed_sha256' => hash( 'sha256', $proposed ),
+				'preserved_bytes' => strlen( $prefix ) + strlen( $suffix ),
+				'usage'           => 'wp_block' === $post->post_type ? 'unknown' : 'local_occurrence',
+				'apply_blocker'   => 'preview_only',
+			);
 		}
 		$response = rest_ensure_response( $data );
 		$response->header( 'Cache-Control', 'private, no-store' );
