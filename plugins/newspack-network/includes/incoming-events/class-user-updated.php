@@ -85,10 +85,18 @@ class User_Updated extends Abstract_Incoming_Event {
 				}
 				$update_array[ $prop_key ] = $incoming_props[ $prop_key ];
 			}
+			$freed_from = isset( $update_array['user_email'] ) ? $this->maybe_free_email( $existing_user, (string) $update_array['user_email'] ) : 0;
 			// Only update if at least one allowed prop is present; $update_array always has 'ID'.
 			if ( count( $update_array ) > 1 ) {
 				Debugger::log( 'Updating user with data: ' . print_r( $update_array, true ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_print_r
-				wp_update_user( $update_array );
+				$result = wp_update_user( $update_array );
+				if ( is_wp_error( $result ) ) {
+					Debugger::log(
+						$freed_from
+							? sprintf( 'User update failed after deleting user %d to free the email: %s', $freed_from, $result->get_error_message() )
+							: 'User update failed: ' . $result->get_error_message()
+					);
+				}
 			}
 		}
 
@@ -103,5 +111,42 @@ class User_Updated extends Abstract_Incoming_Event {
 
 			User_Utils::maybe_sideload_avatar( $existing_user->ID, $data->meta, true );
 		}
+	}
+
+	/**
+	 * Free the reader's new email when another account on this site holds it.
+	 *
+	 * The Subscribers wizard lets an admin give a reader the email of an empty
+	 * account, which it deletes on that site only. This site can hold its own
+	 * copy of that account, which would block the email change. The same holds
+	 * for any synced email change that collides here: a reader's verified change
+	 * in My Account, or an admin's edit in wp-admin on another site. Email is the
+	 * reader's identity across the network, as it is for user deletion, so the
+	 * holder is deleted when the Newspack plugin finds it empty on this site. An
+	 * account with anything on it keeps the email, and the update fails and is logged.
+	 *
+	 * The holder goes before the update, which needs the email free. If the
+	 * update still fails, the log names the deleted account.
+	 *
+	 * @param \WP_User $reader    The reader whose email changes.
+	 * @param string   $new_email The reader's new email.
+	 *
+	 * @return int The ID of the account deleted to free the email, or 0.
+	 */
+	private function maybe_free_email( \WP_User $reader, string $new_email ): int {
+		$holder = get_user_by( 'email', $new_email );
+		if ( ! $holder || (int) $holder->ID === (int) $reader->ID ) {
+			return 0;
+		}
+		if ( ! method_exists( '\Newspack\Subscribers_Accounts', 'free_email' ) ) {
+			Debugger::log( sprintf( 'Email %s is held by user %d, and the Newspack plugin cannot free it.', $new_email, $holder->ID ) );
+			return 0;
+		}
+		if ( ! \Newspack\Subscribers_Accounts::free_email( $holder ) ) {
+			Debugger::log( sprintf( 'User %d holds %s and is not empty, so it was kept.', $holder->ID, $new_email ) );
+			return 0;
+		}
+		Debugger::log( sprintf( 'Deleted empty user %d to free %s.', $holder->ID, $new_email ) );
+		return (int) $holder->ID;
 	}
 }

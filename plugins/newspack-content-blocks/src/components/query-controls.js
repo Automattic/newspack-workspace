@@ -3,17 +3,7 @@
  */
 import { __, sprintf } from '@wordpress/i18n';
 import { Component } from '@wordpress/element';
-import {
-	BaseControl,
-	CheckboxControl,
-	SelectControl,
-	QueryControls as BasicQueryControls,
-	ToggleControl,
-	// eslint-disable-next-line @wordpress/no-unsafe-wp-apis
-	__experimentalToggleGroupControl as ToggleGroupControl,
-	// eslint-disable-next-line @wordpress/no-unsafe-wp-apis
-	__experimentalToggleGroupControlOption as ToggleGroupControlOption,
-} from '@wordpress/components';
+import { BaseControl, CheckboxControl, RangeControl, SelectControl, ToggleControl } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
 import { addQueryArgs } from '@wordpress/url';
 import { decodeEntities } from '@wordpress/html-entities';
@@ -278,6 +268,12 @@ class QueryControls extends Component {
 			specificMode,
 			onSpecificModeChange,
 			onLoopModeChange,
+			contextualMode,
+			onContextualModeChange,
+			contextualHelp,
+			isPaginated,
+			numberOfItems,
+			onNumberOfItemsChange,
 			specificPosts,
 			includedPostStatuses,
 			onSpecificPostsChange,
@@ -317,32 +313,61 @@ class QueryControls extends Component {
 			return tax ? tax.terms : [];
 		};
 
+		const isContextual = Boolean( ! specificMode && contextualMode && onContextualModeChange );
+		const showContextualOption = Boolean( onContextualModeChange );
+		let mode = 'dynamic';
+		if ( specificMode ) {
+			mode = 'specific';
+		} else if ( isContextual ) {
+			mode = 'contextual';
+		}
+		const modeHelp = {
+			dynamic: __( 'Shows content that matches the filters below.', 'newspack-content-blocks' ),
+			specific: __( 'Shows only the content you pick.', 'newspack-content-blocks' ),
+			contextual:
+				contextualHelp || __( 'Shows content from the page being viewed, such as its category or author.', 'newspack-content-blocks' ),
+		}[ mode ];
+
+		const countControl = onNumberOfItemsChange ? (
+			<RangeControl
+				label={ isPaginated ? __( 'Items per page', 'newspack-content-blocks' ) : __( 'Number of items', 'newspack-content-blocks' ) }
+				value={ numberOfItems }
+				onChange={ onNumberOfItemsChange }
+				min={ 1 }
+				max={ 30 }
+				required
+				__next40pxDefaultSize
+				__nextHasNoMarginBottom
+			/>
+		) : null;
+
 		return (
 			<>
 				{ enableSpecific && (
-					<ToggleGroupControl
+					<SelectControl
 						label={ __( 'Mode', 'newspack-content-blocks' ) }
-						value={ specificMode ? 'specific' : 'dynamic' }
+						value={ mode }
+						options={ [
+							{ label: __( 'Dynamic', 'newspack-content-blocks' ), value: 'dynamic' },
+							{ label: __( 'Static', 'newspack-content-blocks' ), value: 'specific' },
+							...( showContextualOption ? [ { label: __( 'Contextual', 'newspack-content-blocks' ), value: 'contextual' } ] : [] ),
+						] }
 						onChange={ value => {
 							if ( value === 'specific' ) {
 								onSpecificModeChange();
+							} else if ( value === 'contextual' && onContextualModeChange ) {
+								onContextualModeChange();
 							} else {
 								onLoopModeChange();
 							}
 						} }
-						isBlock
-						help={
-							specificMode
-								? __( 'The block will display only the specifically selected content.', 'newspack-content-blocks' )
-								: __( 'The block will display content based on the filtering settings below.', 'newspack-content-blocks' )
-						}
+						help={ modeHelp }
 						__next40pxDefaultSize
-					>
-						<ToggleGroupControlOption label={ __( 'Dynamic', 'newspack-content-blocks' ) } value="dynamic" />
-						<ToggleGroupControlOption label={ __( 'Static', 'newspack-content-blocks' ) } value="specific" />
-					</ToggleGroupControl>
+						__nextHasNoMarginBottom
+					/>
 				) }
-				{ specificMode ? (
+				{ isContextual && countControl }
+				{ ! isContextual && specificMode && (
 					<SpecificPostsControl
 						// The statuses decide which saved posts resolve, and the token field only fetches on mount.
 						key={ includedPostStatuses.join() }
@@ -351,9 +376,10 @@ class QueryControls extends Component {
 						fetchSuggestions={ this.fetchPostSuggestions }
 						fetchSavedInfo={ this.fetchSavedPosts }
 					/>
-				) : (
+				) }
+				{ ! isContextual && ! specificMode && (
 					<>
-						<BasicQueryControls { ...this.props } maxItems={ 30 } />
+						{ countControl }
 						{ onCategoriesChange && (
 							<BaseControl id="newspack-block__category-control">
 								<div className="components-base-control__label-dropdown">
@@ -460,8 +486,8 @@ class QueryControls extends Component {
 				) }
 				{ onAllowDedupeChange && (
 					<ToggleControl
-						label={ __( 'Allow duplicate content', 'newspack-content-blocks' ) }
-						help={ __( "Exclude this block from the page's deduplication logic.", 'newspack-content-blocks' ) }
+						label={ __( 'Allow content shown elsewhere on the page', 'newspack-content-blocks' ) }
+						help={ __( 'Lets this block repeat content that other blocks on the page already show.', 'newspack-content-blocks' ) }
 						checked={ allowDedupeCurrentValue }
 						onChange={ value => onAllowDedupeChange( value ) }
 					/>

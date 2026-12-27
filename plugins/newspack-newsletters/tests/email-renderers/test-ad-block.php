@@ -17,12 +17,33 @@ use Newspack_Newsletters\Ads;
  * `newspack_newsletters_newsletter_content` filter, and guards (type check, expiry, cycle detection).
  */
 class Test_Ad_Block extends WP_UnitTestCase {
+
+	/**
+	 * Title of the newsletter the tests render the ad inside.
+	 *
+	 * Shared so the assertions that the ad's own campaign is not the newsletter's cannot
+	 * drift from the post that gets created.
+	 */
+	private const NEWSLETTER_TITLE = 'Ad block test newsletter';
 	/**
 	 * Boot the WC editor package so render_wc() can render newsletters.
 	 */
 	public function set_up() {
 		parent::set_up();
 		Editor_Bootstrap::init();
+		// Pin the provider off. `Newspack_Newsletters::$provider` is a process-lifetime static
+		// that other test files set and never clear, and the campaign name a link carries
+		// depends on it, so leaving it as found makes these assertions depend on run order.
+		\Newspack_Newsletters::set_service_provider( '' );
+	}
+
+	/**
+	 * Force the provider off, the state every test in this file starts from.
+	 */
+	public function tear_down() {
+		\Newspack_Newsletters::set_service_provider( '' );
+		delete_option( 'newspack_newsletters_service_provider' );
+		parent::tear_down();
 	}
 
 	// ------------------------------------------------------------------
@@ -48,6 +69,42 @@ class Test_Ad_Block extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Create an ad whose link has a recognizable destination.
+	 *
+	 * @param string $title Ad title, which becomes the ad's `utm_campaign`.
+	 * @return int The ad post ID.
+	 */
+	private function create_ad_with_link( string $title ): int {
+		return self::factory()->post->create(
+			[
+				'post_type'    => Ads::CPT,
+				'post_status'  => 'publish',
+				'post_title'   => $title,
+				'post_content' => '<!-- wp:paragraph --><p><a href="https://example.com/advert-destination">Advertiser</a></p><!-- /wp:paragraph -->',
+			]
+		);
+	}
+
+	/**
+	 * The href of the ad's own link, from a rendered email.
+	 *
+	 * Click tracking proxies the link through the click endpoint and carries the destination
+	 * in a query parameter, so the path survives either way.
+	 *
+	 * @param string $html Rendered email HTML.
+	 * @return string The href, or an empty string when the ad link is missing.
+	 */
+	private function ad_link_href( string $html ): string {
+		preg_match_all( '/href="([^"]*)"/', $html, $matches );
+		foreach ( $matches[1] as $href ) {
+			if ( false !== strpos( $href, 'advert-destination' ) ) {
+				return $href;
+			}
+		}
+		return '';
+	}
+
+	/**
 	 * Render newsletter content through the WC engine.
 	 *
 	 * @param string $content Block markup for the newsletter body.
@@ -58,7 +115,7 @@ class Test_Ad_Block extends WP_UnitTestCase {
 			[
 				'post_type'    => \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
 				'post_status'  => 'draft',
-				'post_title'   => 'Ad block test newsletter',
+				'post_title'   => self::NEWSLETTER_TITLE,
 				'post_content' => $content,
 			]
 		);
@@ -216,6 +273,99 @@ class Test_Ad_Block extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * An ad link carries the ad's UTM parameters and none of the newsletter's.
+	 *
+	 * The ad block tags its links with the ad post, and the newsletter's own pass runs later
+	 * over the finished HTML. If that pass tags them too, a tool reading the last
+	 * `utm_campaign` credits the newsletter for a click on the ad (NPPD-2806). Counting the
+	 * parameter is what catches this: the ad's own value is present either way.
+	 */
+	public function test_an_ad_link_carries_only_the_ads_utm_parameters() {
+		update_option( 'newspack_newsletters_use_click_tracking', '0' );
+		$ad_id = $this->create_ad_with_link( 'Untracked Ad' );
+
+		$html = $this->render_newsletter( '<!-- wp:newspack-newsletters/ad {"adId":"' . $ad_id . '"} /-->' );
+
+		delete_option( 'newspack_newsletters_use_click_tracking' );
+		$href = $this->ad_link_href( $html );
+		$this->assertNotSame( '', $href, 'The newsletter rendered the ad link: ' . $html );
+		$this->assertSame(
+			1,
+			substr_count( $href, 'utm_campaign=' ),
+			'An ad link carries one campaign: ' . $href
+		);
+		$this->assertStringNotContainsString(
+			rawurlencode( self::NEWSLETTER_TITLE ),
+			$href,
+			'The one campaign on an ad link is not the newsletter: ' . $href
+		);
+	}
+
+	/**
+	 * The same, on a site that has an ESP configured.
+	 *
+	 * With a provider set, the redirect address also holds the ESP's `*|EMAIL|*` merge tag.
+	 * That is the shape of the link on a site that sends, so it is covered separately from the
+	 * no-provider case.
+	 */
+	public function test_a_click_tracked_ad_link_with_an_esp_carries_no_newsletter_campaign() {
+		\Newspack_Newsletters::set_service_provider( 'mailchimp' );
+		update_option( 'newspack_newsletters_use_click_tracking', '1' );
+		$ad_id = $this->create_ad_with_link( 'Esp Ad' );
+
+		$html = $this->render_newsletter( '<!-- wp:newspack-newsletters/ad {"adId":"' . $ad_id . '"} /-->' );
+
+		delete_option( 'newspack_newsletters_use_click_tracking' );
+		$href = $this->ad_link_href( $html );
+		$this->assertNotSame( '', $href, 'The newsletter rendered the ad link: ' . $html );
+		$this->assertStringContainsString( 'EMAIL', $href, 'The redirect carries the ESP merge tag: ' . $href );
+		$this->assertSame(
+			0,
+			substr_count( $href, 'utm_campaign=' ),
+			'The redirect address itself carries no campaign: ' . $href
+		);
+		$this->assertSame(
+			1,
+			substr_count( $href, 'utm_campaign%3D' ),
+			'The ad tagged its own link exactly once, inside the redirect: ' . $href
+		);
+	}
+
+	/**
+	 * A click-tracked ad link carries nothing from the newsletter either.
+	 *
+	 * With click tracking on, the ad's destination rides inside the redirect address, so the
+	 * newsletter's parameters landed on the redirect address, which leaves the destination
+	 * correct. The reader still arrives where the ad points, and the redirect still named the
+	 * newsletter's campaign.
+	 */
+	public function test_a_click_tracked_ad_link_carries_no_newsletter_campaign() {
+		update_option( 'newspack_newsletters_use_click_tracking', '1' );
+		$ad_id = $this->create_ad_with_link( 'Tracked Ad' );
+
+		$html = $this->render_newsletter( '<!-- wp:newspack-newsletters/ad {"adId":"' . $ad_id . '"} /-->' );
+
+		delete_option( 'newspack_newsletters_use_click_tracking' );
+		$href = $this->ad_link_href( $html );
+		$this->assertStringContainsString( 'np_newsletters_click', $href, 'The ad link is proxied: ' . $href );
+		$this->assertSame(
+			0,
+			substr_count( $href, 'utm_campaign=' ),
+			'The redirect address itself carries no campaign: ' . $href
+		);
+		$this->assertSame(
+			1,
+			substr_count( $href, 'utm_campaign%3D' ),
+			'The ad tagged its own link exactly once, inside the redirect: ' . $href
+		);
+		$this->assertStringNotContainsString(
+			rawurlencode( self::NEWSLETTER_TITLE ),
+			$href,
+			'Nothing from the newsletter reaches an ad link: ' . $href
+		);
+	}
+
 	// ------------------------------------------------------------------
 	// Direct-ID guards: only an active ad of the ads CPT may render
 	// ------------------------------------------------------------------
@@ -292,6 +442,36 @@ class Test_Ad_Block extends WP_UnitTestCase {
 			1,
 			substr_count( $html, 'CYCLE AD MARKER' ),
 			'Expected the self-referencing ad to render its content exactly once.'
+		);
+	}
+
+	/**
+	 * A click-tracked ad link carries no newsletter campaign on a bracket-tag provider either.
+	 *
+	 * Each provider builds its email merge tag from different characters. Mailchimp's uses
+	 * pipes and Constant Contact's `[[emailAddress]]` uses brackets, so this covers the second
+	 * shape (NPPD-2806).
+	 */
+	public function test_a_click_tracked_ad_link_on_a_bracket_tag_provider_carries_no_newsletter_campaign() {
+		\Newspack_Newsletters::set_service_provider( 'constant_contact' );
+		update_option( 'newspack_newsletters_use_click_tracking', '1' );
+		$ad_id = $this->create_ad_with_link( 'Bracket Ad' );
+
+		$html = $this->render_newsletter( '<!-- wp:newspack-newsletters/ad {"adId":"' . $ad_id . '"} /-->' );
+
+		delete_option( 'newspack_newsletters_use_click_tracking' );
+		$href = $this->ad_link_href( $html );
+		$this->assertNotSame( '', $href, 'The ad rendered a link: ' . $html );
+		$this->assertStringContainsString( 'emailAddress', $href, 'The redirect carries the ESP merge tag: ' . $href );
+		$this->assertSame(
+			0,
+			substr_count( $href, 'utm_campaign=' ),
+			'The redirect address itself carries no campaign: ' . $href
+		);
+		$this->assertSame(
+			1,
+			substr_count( $href, 'utm_campaign%3D' ),
+			'The ad tagged its own link exactly once, inside the redirect: ' . $href
 		);
 	}
 }

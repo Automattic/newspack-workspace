@@ -1,0 +1,18 @@
+{
+	"$schema": "https://schemas.wp.org/wp/7.2/theme.json",
+	"version": 3,
+	"title": "Kicker",
+	"slug": "kicker",
+	"blockTypes": [
+		"core/heading",
+		"core/paragraph"
+	],
+	"styles": {
+		"typography": {
+			"fontSize": "var(--wp--preset--font-size--x-small)",
+			"fontWeight": "700",
+			"lineHeight": "var(--wp--custom--line-height--x-small)",
+			"textTransform": "uppercase"
+		}
+	}
+}

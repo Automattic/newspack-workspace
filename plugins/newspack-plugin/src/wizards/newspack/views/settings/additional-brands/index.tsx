@@ -18,9 +18,22 @@ import WizardsTab from '../../../../wizards-tab';
 import WizardSection from '../../../../wizards-section';
 import { Router, utils } from '../../../../../../packages/components/src';
 import { useWizardApiFetch } from '../../../../hooks/use-wizard-api-fetch';
-import { TAB_PATH } from './constants';
+import { LOGO_KEYS, TAB_PATH } from './constants';
 
 const { Route, Switch, useHistory, useRouteMatch, useLocation } = Router;
+
+/**
+ * The logos of a brand as they are saved: by ID.
+ *
+ * @param brand Brand.
+ */
+const getLogoIds = ( brand: Brand ) =>
+	Object.fromEntries(
+		LOGO_KEYS.filter( key => brand.meta[ key ] ).map( key => {
+			const logo = brand.meta[ key ];
+			return [ key, logo instanceof Object ? logo.id : logo ];
+		} )
+	);
 
 export default function AdditionalBrands() {
 	const { wizardApiFetch, isFetching, cache, errorMessage, resetError } = useWizardApiFetch( 'newspack-settings/additional-brands' );
@@ -100,9 +113,7 @@ export default function AdditionalBrands() {
 					...brand,
 					meta: {
 						...brand.meta,
-						...( brand.meta._logo && {
-							_logo: brand.meta._logo instanceof Object ? brand.meta._logo.id : brand.meta._logo,
-						} ),
+						...getLogoIds( brand ),
 					},
 				},
 			},
@@ -141,38 +152,22 @@ export default function AdditionalBrands() {
 		}
 	};
 
-	const fetchLogoAttachment = ( brandId: number, attachmentId: number ) => {
-		if ( ! attachmentId ) {
-			return;
-		}
-		wizardApiFetch< Attachment >(
-			{
-				path: `/wp/v2/media/${ attachmentId }`,
-			},
-			{
-				onSuccess( attachment ) {
-					setBrands( brandsList => {
-						const brandIndex = brandsList.findIndex( _brand => brandId === _brand.id );
-						return brandIndex > -1
-							? brandsList.map( _brand =>
-									brandId === _brand.id
-										? {
-												..._brand,
-												meta: {
-													..._brand.meta,
-													_logo: {
-														...attachment,
-														url: attachment.source_url,
-													},
-												},
-										  }
-										: _brand
-							  )
-							: brandsList;
-					} );
-				},
-			}
+	// Set together, because each change to the brands resets the form.
+	const fetchLogos = async ( brandId: number, logos: Partial< Record< BrandLogoKey, number > > ) => {
+		const fetched = await Promise.all(
+			Object.entries( logos )
+				.filter( ( [ , id ] ) => id )
+				.map( ( [ key, id ] ) =>
+					wizardApiFetch< Attachment >( { path: `/wp/v2/media/${ id }` } )
+						.then( attachment => [ [ key, { ...attachment, url: attachment.source_url } ] ] )
+						// The brand keeps the ID, so saving it loses nothing.
+						.catch( () => [] )
+				)
 		);
+		const images = Object.fromEntries( fetched.flat() );
+		if ( Object.keys( images ).length ) {
+			setBrands( brandsList => brandsList.map( brand => ( brandId === brand.id ? { ...brand, meta: { ...brand.meta, ...images } } : brand ) ) );
+		}
 	};
 
 	useEffect( fetchBrands, [] );
@@ -203,7 +198,7 @@ export default function AdditionalBrands() {
 								{ ...wizardScreenProps }
 								brands={ brands }
 								upsertBrand={ upsertBrand }
-								fetchLogoAttachment={ fetchLogoAttachment }
+								fetchLogos={ fetchLogos }
 								wizardApiFetch={ wizardApiFetch }
 								errorMessage={ errorMessage }
 							/>
@@ -217,7 +212,7 @@ export default function AdditionalBrands() {
 								brands={ brands }
 								editBrand={ Number( match.params.brandId ) }
 								upsertBrand={ upsertBrand }
-								fetchLogoAttachment={ fetchLogoAttachment }
+								fetchLogos={ fetchLogos }
 								wizardApiFetch={ wizardApiFetch }
 								errorMessage={ errorMessage }
 							/>

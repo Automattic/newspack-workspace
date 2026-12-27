@@ -38,18 +38,20 @@ export const setupSlider = ( parentEl: HTMLElement, configuration: Configuration
 	const initialScrollOffset = initialOptionIndex * optionWidth;
 
 	let currentIndex = initialOptionIndex;
-	let viewportWidth = window.innerWidth;
+	let optionsElWidth = optionsEl.clientWidth;
 
-	window.addEventListener( 'resize', () => {
-		if ( window.innerWidth === viewportWidth ) {
+	// The slider turns on with the block's own width, which can change while the window's does not.
+	const remeasure = () => {
+		if ( optionsEl.clientWidth === optionsElWidth ) {
 			return;
 		}
-		viewportWidth = window.innerWidth;
+		optionsElWidth = optionsEl.clientWidth;
 		options = getOptions();
 		optionWidth = getOptionWidth();
 		optionsOffsets = getOptionsOffsets();
 		optionsEl.scrollTo( optionsOffsets[ currentIndex ], 0 );
-	} );
+	};
+	new window.ResizeObserver( remeasure ).observe( optionsEl );
 
 	const optionsDots = Array.from( optionsDotsEl.children ) as HTMLElement[];
 

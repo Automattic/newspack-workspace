@@ -14,12 +14,11 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Sizes an email's images to the cell that holds them.
  *
- * The package sizes images with `max-width: 100%` and leaves the `width` attribute at the
- * source file's own width, or off it entirely. Outlook's Word engine does not apply
- * `max-width`, so an image with no usable width attribute renders at its source size and
- * stretches the table around it. The NPPD-1975 client review found this on gallery and
- * media-text images: a gallery image carries no width at all and a media-text image carries
- * its source file's 1200px, inside cells a third and a half that wide.
+ * The package sizes gallery images with `max-width: 100%` and no `width` attribute.
+ * Outlook's Word engine does not apply `max-width`, so an image with no usable width
+ * attribute renders at its source size and stretches the table around it (NPPD-1975). A
+ * media-text image arrives with a width fitted to its cell, but no height when the block
+ * saved no dimensions; this pass adds one from the file name.
  *
  * The width each image should take is already declared on its own cell, as a percentage of
  * the width the block is laid out in plus the cell's padding. Reading it back from the cell
@@ -249,8 +248,7 @@ final class Image_Sizing {
 	 * Measure a cell: the width it leaves its contents, and whether it sizes its own images.
 	 *
 	 * A percentage is a share of the cell holding it, in the cell's style or in the `width`
-	 * attribute: the package's column renderer puts a column's percentage on the attribute,
-	 * and the `core/column` override restores it on the package versions that strip it. A
+	 * attribute: the package's column renderer puts a column's percentage on the attribute. A
 	 * pixel width, in the style or in the attribute, is read as a width the renderer chose,
 	 * capped at the containing cell: the engine resolves a block's width against the email, so
 	 * a block nested in a column arrives claiming more room than the column has. A cell

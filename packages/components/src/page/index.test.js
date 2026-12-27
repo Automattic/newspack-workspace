@@ -54,6 +54,13 @@ describe( 'Page', () => {
 		);
 		expect( screen.getByRole( 'region', { name: 'Access control' } ) ).toBeInTheDocument();
 	} );
+
+	it( 'shows the Newspack icon unless told not to', () => {
+		const { container, rerender } = render( <Page breadcrumbItems={ [ { label: 'Audience' } ] } /> );
+		expect( container.querySelector( '.newspack-page__header-visual' ) ).toBeInTheDocument();
+		rerender( <Page breadcrumbItems={ [ { label: 'Audience' } ] } showIcon={ false } /> );
+		expect( container.querySelector( '.newspack-page__header-visual' ) ).not.toBeInTheDocument();
+	} );
 } );
 
 describe( 'Page subtitle', () => {

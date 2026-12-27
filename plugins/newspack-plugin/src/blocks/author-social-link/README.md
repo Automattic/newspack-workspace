@@ -41,7 +41,7 @@ Icons are resolved in order:
 
 ## Supported services
 
-Labels are defined in [utils.js](./utils.js):
+Labels are defined in [utils.ts](./utils.ts):
 
 | Key | Label |
 |-----|-------|
@@ -68,5 +68,5 @@ This block requires the Author Social Links block as its parent ([`newspack/auth
 ## Related
 
 - [Author Social Links Block](../author-profile-social/) - Parent block that manages the collection of social icons.
-- [Author Profile Block](https://github.com/Automattic/newspack-blocks/tree/trunk/src/blocks/author-profile) - Root block that provides author context.
+- [Author Profile Block](../author-profile/) - Root block that provides author context.
 - [Social_Icons class](../../../includes/class-social-icons.php) - Backend SVG icon provider.

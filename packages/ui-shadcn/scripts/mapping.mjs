@@ -76,6 +76,7 @@ export const noToken = [
 	{ component: 'Button', value: 'Link underline offset 3px and 50% underline mix', source: 'scss/elements/forms/_buttons.scss, .newspack-ui__link' },
 	{ component: 'Checkbox', value: 'Radius at half the control radius; tick path', source: 'scss/elements/forms/_checkbox-radio.scss' },
 	{ component: 'Radio Group', value: 'Dot drawn as a 5px inset shadow', source: 'scss/elements/forms/_checkbox-radio.scss' },
+	{ component: 'Switch', value: 'Knob 18px, or 22px with icons; 3px inset; off ring 8px with a 1.5px line; on bar 1.5px by 9px; focus outline 2px at 2px offset', source: 'scss/elements/forms/_switch.scss. The track sizes use the spacer tokens.' },
 	{ component: 'Select', value: 'Caret inset (spacer-1) plus width (spacer-5) plus 1.25 of spacer-1 as right padding', source: 'scss/elements/forms/_select.scss. Option padding is not defined: newspack-ui renders a native select, so the list rows are our choice.' },
 	{ component: 'Badge', value: 'Letter spacing 0.01em; padding 0.75 of the spacer; dot sizes', source: 'scss/elements/misc/_badge.scss' },
 	{ component: 'Alert', value: 'Icon margin of half the half spacer (2px)', source: 'scss/elements/_notices.scss' },

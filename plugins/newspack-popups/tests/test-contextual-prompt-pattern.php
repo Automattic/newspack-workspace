@@ -4,7 +4,7 @@
  * structure it seeds with, the slash-safe write helper, and the protection that
  * keeps the pattern out of reach of deletion and unlocking.
  *
- * Newspack Blocks is not loaded in this test env, so set_up() registers a stub
+ * This test env does not load newspack-plugin, so set_up() registers a stub
  * donate block type — use_donate_block() requires it — and native-CTA
  * assertions are structural only.
  *

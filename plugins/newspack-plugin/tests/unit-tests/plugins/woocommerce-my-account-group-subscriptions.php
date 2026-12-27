@@ -623,7 +623,15 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 		$subscription = $this->create_group( $owner_id, 6 );
 		$subscription->add_item( new WC_Order_Item_Product( [ 'product_id' => 9802 ] ) );
 		$subscription->save();
-		$member_id                                = $this->add_member( $subscription, 'Tom Okafor' );
+		$member_id = $this->add_member( $subscription, 'Tom Okafor' );
+		// A second subscription, because a reader with only one has no list to go back to.
+		wcs_create_subscription(
+			[
+				'customer_id'    => $member_id,
+				'status'         => 'active',
+				'billing_period' => 'month',
+			]
+		);
 		$GLOBALS['newspack_test_is_account_page'] = true;
 		$with_subscriptions                       = function ( $items ) {
 			return $items + [ 'subscriptions' => 'Subscriptions' ];

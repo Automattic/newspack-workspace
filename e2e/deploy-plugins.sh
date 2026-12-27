@@ -59,7 +59,7 @@ REMOTE_WP_PATH="${E2E_REMOTE_WP_PATH:-htdocs}"
 # checkout, and is already installed on the gate sites.
 DEPLOY_SET=(
   "newspack-plugin|plugins/newspack-plugin|plugins|dist/commons.asset.php"
-  "newspack-blocks|plugins/newspack-blocks|plugins|dist"
+  "newspack-content-blocks|plugins/newspack-content-blocks|plugins|dist"
   "newspack-popups|plugins/newspack-popups|plugins|dist"
   "newspack-newsletters|plugins/newspack-newsletters|plugins|dist"
   "newspack-ads|plugins/newspack-ads|plugins|dist"

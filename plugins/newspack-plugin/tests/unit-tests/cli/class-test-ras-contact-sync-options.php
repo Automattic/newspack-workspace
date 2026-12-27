@@ -70,33 +70,74 @@ class Test_RAS_Contact_Sync_Options extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Mailchimp rejects a list-less upsert before writing any metadata, so a
-	 * --skip-lists backfill would push nothing. The pre-flight must catch this and
-	 * fail with an actionable error rather than let every contact fail at push time.
+	 * On Mailchimp a --skip-lists push updates the reader's existing member of
+	 * the synced audience and leaves its status alone, so an update-only
+	 * backfill is the one way to write fields without touching statuses.
 	 */
-	public function test_skip_lists_errors_on_mailchimp_provider() {
+	public function test_skip_lists_accepted_on_mailchimp_provider() {
 		update_option( 'newspack_newsletters_service_provider', 'mailchimp' );
 
-		$result = $this->parse( [ 'skip-lists' => true ] );
+		$unscoped = $this->parse( [ 'skip-lists' => true ] );
+		$scoped   = $this->parse( [ 'skip-lists' => true ], 'esp' );
 
 		delete_option( 'newspack_newsletters_service_provider' );
 
-		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertSame( 'newspack_esp_sync_skip_lists_mailchimp', $result->get_error_code() );
+		foreach ( [ $unscoped, $scoped ] as $options ) {
+			$this->assertIsArray( $options );
+			$this->assertTrue( $options['skip_lists'] );
+			$this->assertTrue( $options['existing_only'] );
+		}
 	}
 
 	/**
-	 * A non-Mailchimp provider must NOT trip the --skip-lists pre-flight guard.
+	 * A Mailchimp --skip-lists push never creates a member, so adding
+	 * --create-missing would create no one and count every missing reader as
+	 * an error. The pre-flight refuses the pair.
 	 */
-	public function test_skip_lists_allowed_on_non_mailchimp_provider() {
+	public function test_skip_lists_with_create_missing_errors_on_mailchimp_provider() {
+		update_option( 'newspack_newsletters_service_provider', 'mailchimp' );
+
+		$unscoped = $this->parse(
+			[
+				'skip-lists'     => true,
+				'create-missing' => true,
+			]
+		);
+		$scoped   = $this->parse(
+			[
+				'skip-lists'     => true,
+				'create-missing' => true,
+			],
+			'esp'
+		);
+
+		delete_option( 'newspack_newsletters_service_provider' );
+
+		foreach ( [ $unscoped, $scoped ] as $result ) {
+			$this->assertInstanceOf( \WP_Error::class, $result );
+			$this->assertSame( 'newspack_esp_sync_skip_lists_create_missing_mailchimp', $result->get_error_code() );
+		}
+	}
+
+	/**
+	 * Other providers accept a list-less upsert, so they can create contacts
+	 * without adding them to a list.
+	 */
+	public function test_skip_lists_with_create_missing_allowed_on_non_mailchimp_provider() {
 		update_option( 'newspack_newsletters_service_provider', 'active_campaign' );
 
-		$options = $this->parse( [ 'skip-lists' => true ] );
+		$options = $this->parse(
+			[
+				'skip-lists'     => true,
+				'create-missing' => true,
+			]
+		);
 
 		delete_option( 'newspack_newsletters_service_provider' );
 
 		$this->assertIsArray( $options );
 		$this->assertTrue( $options['skip_lists'] );
+		$this->assertFalse( $options['existing_only'] );
 	}
 
 	/**
@@ -108,9 +149,13 @@ class Test_RAS_Contact_Sync_Options extends WP_UnitTestCase {
 		Integrations::register( new Failing_Sample_Integration( 'skip_lists_mock', 'Skip Lists Mock' ) );
 		Integrations::enable( 'skip_lists_mock' );
 		update_option( 'newspack_newsletters_service_provider', 'mailchimp' );
+		$assoc_args = [
+			'skip-lists'     => true,
+			'create-missing' => true,
+		];
 
-		$scoped   = $this->parse( [ 'skip-lists' => true ], 'skip_lists_mock' );
-		$unscoped = $this->parse( [ 'skip-lists' => true ] );
+		$scoped   = $this->parse( $assoc_args, 'skip_lists_mock' );
+		$unscoped = $this->parse( $assoc_args );
 
 		delete_option( 'newspack_newsletters_service_provider' );
 		Integrations::disable( 'skip_lists_mock' );
@@ -118,21 +163,7 @@ class Test_RAS_Contact_Sync_Options extends WP_UnitTestCase {
 		$this->assertIsArray( $scoped, 'A run scoped away from the ESP is unaffected by the ESP guard.' );
 		$this->assertTrue( $scoped['skip_lists'] );
 		$this->assertInstanceOf( \WP_Error::class, $unscoped, 'An unscoped run still includes the ESP, so the guard applies.' );
-		$this->assertSame( 'newspack_esp_sync_skip_lists_mailchimp', $unscoped->get_error_code() );
-	}
-
-	/**
-	 * Scoping explicitly TO the ESP keeps the guard.
-	 */
-	public function test_skip_lists_guard_applies_when_scoped_to_the_esp() {
-		update_option( 'newspack_newsletters_service_provider', 'mailchimp' );
-
-		$result = $this->parse( [ 'skip-lists' => true ], 'esp' );
-
-		delete_option( 'newspack_newsletters_service_provider' );
-
-		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertSame( 'newspack_esp_sync_skip_lists_mailchimp', $result->get_error_code() );
+		$this->assertSame( 'newspack_esp_sync_skip_lists_create_missing_mailchimp', $unscoped->get_error_code() );
 	}
 
 	/**

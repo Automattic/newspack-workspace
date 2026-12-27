@@ -64,13 +64,8 @@ final class Contrast {
 	 * @return void
 	 */
 	public static function enqueue_block_assets(): void {
-		$accent = self::get_accent_color();
-		if ( empty( $accent ) ) {
-			return;
-		}
-
-		$contrast = self::get_text_color( $accent );
-		if ( null === $contrast ) {
+		$declarations = self::get_declarations( [ 'accent' => self::resolve_palette_color( 'accent' ) ] );
+		if ( '' === $declarations ) {
 			// Nothing derivable, so leave the property unset and let the
 			// theme.json fallbacks apply.
 			return;
@@ -79,16 +74,19 @@ final class Contrast {
 		$handle = 'newspack-block-theme-accent-contrast';
 		\wp_register_style( $handle, false, [], \wp_get_theme()->get( 'Version' ) );
 		\wp_enqueue_style( $handle );
-		\wp_add_inline_style( $handle, sprintf( ':root, .editor-styles-wrapper { --wp--preset--color--accent-contrast: %s; }', $contrast ) );
+		\wp_add_inline_style( $handle, sprintf( ':root, .editor-styles-wrapper { %s }', $declarations ) );
 	}
 
 	/**
-	 * Resolve the effective accent palette color.
+	 * The accent-contrast declaration for a palette.
 	 *
-	 * @return string The accent color, or an empty string if none resolves.
+	 * @param string[] $palette Colors keyed by slug.
+	 * @return string The declaration, or an empty string when the accent is missing or not a hex color.
 	 */
-	private static function get_accent_color(): string {
-		return self::resolve_palette_color( 'accent' );
+	public static function get_declarations( array $palette ): string {
+		$contrast = self::get_text_color( $palette['accent'] ?? '' );
+
+		return null === $contrast ? '' : sprintf( '--wp--preset--color--accent-contrast: %s;', $contrast );
 	}
 
 	/**
@@ -124,17 +122,19 @@ final class Contrast {
 	 * and var(--wp--preset--color--<slug>) forms, which resolve through the palette.
 	 * Gradients, other functions and anything else return an empty string.
 	 *
-	 * @param mixed $value The color value.
+	 * @param mixed         $value   The color value.
+	 * @param string[]|null $palette Colors keyed by slug to resolve references through, or null for the site's palette.
 	 * @return string The color, or an empty string when it does not resolve to a plain hex color.
 	 */
-	public static function resolve_color( mixed $value ): string {
+	public static function resolve_color( mixed $value, ?array $palette = null ): string {
 		if ( ! is_string( $value ) ) {
 			return '';
 		}
 		$value = trim( $value );
 
 		if ( 1 === preg_match( '/^(?:var:preset\|color\|([a-z0-9-]+)|var\(--wp--preset--color--([a-z0-9-]+)\))$/i', $value, $matches ) ) {
-			$value = self::resolve_palette_color( '' !== $matches[1] ? $matches[1] : $matches[2] );
+			$slug  = '' !== $matches[1] ? $matches[1] : $matches[2];
+			$value = null === $palette ? self::resolve_palette_color( $slug ) : ( $palette[ $slug ] ?? '' );
 		}
 		if ( 1 !== preg_match( '/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i', $value ) ) {
 			return '';

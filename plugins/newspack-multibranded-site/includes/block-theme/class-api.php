@@ -200,10 +200,11 @@ class Api {
 				'slot'  => $slot,
 				'label' => $labels[ $slot ],
 				'area'  => $area,
+				'areas' => Block_Theme::slot_choice_areas( $slot ),
 				'main'  => Block_Theme::main_part_slug( $slot ),
 			];
 		}
-		foreach ( [ 'header', 'footer', 'sidebar' ] as $area ) {
+		foreach ( Block_Theme::slot_areas() as $area ) {
 			foreach ( Block_Theme::parts_in_area( $area ) as $part ) {
 				$parts[ $part->slug ] = self::part_data( $part );
 			}
@@ -236,6 +237,9 @@ class Api {
 			'menus'       => $menus,
 			'palettes'    => $palettes,
 			'colorPrefix' => Colors::PREFIX,
+			'darkMode'    => Dark_Mode::get_wizard_data(),
+			// Older versions of this plugin store one logo per brand.
+			'hasLogoSet'  => true,
 		];
 	}
 }

@@ -1,0 +1,66 @@
+{
+	"$schema": "https://schemas.wp.org/wp/7.2/theme.json",
+	"version": 3,
+	"title": "Ledger",
+	"settings": {
+		"color": {
+			"palette": [
+				{
+					"color": "#C93A00",
+					"name": "Accent",
+					"slug": "accent"
+				},
+				{
+					"color": "#297373",
+					"name": "Accent / Two",
+					"slug": "accent-2"
+				},
+				{
+					"color": "#E6A57E",
+					"name": "Accent / Three",
+					"slug": "accent-3"
+				},
+				{
+					"color": "#F2F0EA",
+					"name": "Base",
+					"slug": "base"
+				},
+				{
+					"color": "#E4E2DC",
+					"name": "Base / Two",
+					"slug": "base-2"
+				},
+				{
+					"color": "#D3D1CC",
+					"name": "Base / Three",
+					"slug": "base-3"
+				},
+				{
+					"color": "#C3C1BC",
+					"name": "Base / Four",
+					"slug": "base-4"
+				},
+				{
+					"color": "#8D8A84",
+					"name": "Base / Five",
+					"slug": "base-5"
+				},
+				{
+					"color": "#000000",
+					"name": "Contrast",
+					"slug": "contrast"
+				},
+				{
+					"color": "#383734",
+					"name": "Contrast / Two",
+					"slug": "contrast-2"
+				},
+				{
+					"color": "#6E6D6A",
+					"name": "Contrast / Three",
+					"slug": "contrast-3"
+				}
+			]
+		}
+	}
+}

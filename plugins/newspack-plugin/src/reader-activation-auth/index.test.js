@@ -1,13 +1,14 @@
 /**
- * The account link's existing click handler steps aside when the page has the My
- * Account drawer, so a signed-in reader's click opens the drawer. Without the
- * drawer, a signed-out visitor's click still opens the sign-in modal. A visitor who
- * signs in on the page gets the drawer added, so their next click opens it too.
+ * The reader-auth script's hash routes, and the account link's click handler, which
+ * sends every click through the sign-in modal: it signs a visitor in, and sends a
+ * signed-in reader on to the link.
  */
 
 const mockGetModalContainer = jest.fn( () => null );
 const mockOpenAuthModal = jest.fn();
 const mockOpenAccountVerification = jest.fn();
+const mockGoToSignInPage = jest.fn();
+const mockStartPageVerification = jest.fn();
 
 jest.mock( './auth-modal', () => ( {
 	SIGN_IN_MODAL_HASHES: [ 'signin_modal', 'register_modal' ],
@@ -18,35 +19,33 @@ jest.mock( './auth-modal', () => ( {
 jest.mock( './account-verification', () => ( { openAccountVerification: mockOpenAccountVerification } ) );
 jest.mock( './verification-modal', () => ( { openVerificationModal: jest.fn() } ) );
 jest.mock( './auth-form', () => ( {} ) );
-
-const { connectDrawerTrigger, openDrawer } = jest.requireActual( '../newspack-ui/js/drawers' );
-window.newspackUI = { connectDrawerTrigger, openDrawer };
+jest.mock( './sign-in-page', () => ( {
+	...jest.requireActual( './sign-in-page' ),
+	goToSignInPage: mockGoToSignInPage,
+	startPageVerification: mockStartPageVerification,
+} ) );
 
 const ACCOUNT_URL = 'https://example.test/my-account/';
 
 /**
- * Render the account link, and the drawer for a signed-in reader, then load the
- * reader-auth script.
+ * Render the account link, then load the reader-auth script.
  *
  * @param {boolean} signedIn Whether the reader is signed in.
+ * @param {Object}  config   Overrides for the reader-auth config.
+ * @param {string}  href     The account link's href, when it differs from the default.
+ * @param {string}  extra    Extra markup to render after the account link.
  * @return {Object} The auth-modal mock.
  */
-function boot( signedIn ) {
+function boot( signedIn, config = {}, href = undefined, extra = '' ) {
 	document.body.innerHTML = `
 		<a class="newspack-reader__account-link" data-newspack-reader-account-link data-labels='{"signedin":"My Account","signedout":"Sign in"}' href="${
-			signedIn ? ACCOUNT_URL : '#'
+			href ?? ( signedIn ? ACCOUNT_URL : '#' )
 		}">
 			<span class="newspack-reader__account-link__label">My Account</span>
 		</a>
-		${
-			signedIn
-				? `<div id="newspack-reader-account-drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed" data-side="right" data-drawer-ready>
-			<div class="newspack-ui__modal"></div>
-		</div>`
-				: ''
-		}
+		${ extra }
 	`;
-	window.newspack_ras_config = { account_url: ACCOUNT_URL };
+	window.newspack_ras_config = { account_url: ACCOUNT_URL, ...config };
 	window.newspackReaderActivation = { on: jest.fn(), getReader: () => ( { authenticated: signedIn } ) };
 	window.newspackRAS = [];
 	let authModal;
@@ -76,9 +75,6 @@ beforeEach( () => {
 afterEach( () => {
 	jest.useRealTimers();
 	document.body.innerHTML = '';
-	delete window.newspackUI.setupModal;
-	delete window.newspack_reader_data;
-	delete global.fetch;
 	jest.clearAllMocks();
 } );
 
@@ -112,58 +108,147 @@ describe( 'reader-auth hash routes', () => {
 } );
 
 describe( 'reader-auth account link', () => {
-	it( 'opens the drawer for a signed-in reader instead of the sign-in flow', () => {
-		const authModal = boot( true );
-		const event = clickAccountLink();
-		expect( event.defaultPrevented ).toBe( true );
-		expect( document.getElementById( 'newspack-reader-account-drawer' ).dataset.state ).toBe( 'open' );
-		expect( authModal.openAuthModal ).not.toHaveBeenCalled();
-	} );
-
-	it( 'still opens the sign-in modal for a signed-out visitor, without loading the drawer', () => {
-		const authModal = boot( false );
-		window.newspack_ras_config.account_drawer_url = 'https://example.test/wp-json/newspack/v1/my-account/drawer';
-		window.newspack_reader_data = { nonce_url: 'https://example.test/wp-admin/admin-ajax.php?action=newspack_reader_nonce' };
-		window.newspackUI.setupModal = jest.fn();
-		global.fetch = jest.fn();
-		const onReader = window.newspackReaderActivation.on.mock.calls.find( ( [ name ] ) => 'reader' === name )[ 1 ];
-		onReader();
-		expect( global.fetch ).not.toHaveBeenCalled();
-
+	it.each( [
+		[ 'a signed-in reader', true, ACCOUNT_URL ],
+		[ 'a signed-out visitor', false, '#' ],
+	] )( 'sends %s through the sign-in modal', ( _, signedIn, href ) => {
+		const authModal = boot( signedIn );
 		const event = clickAccountLink();
 		expect( event.defaultPrevented ).toBe( true );
 		expect( authModal.openAuthModal ).toHaveBeenCalledTimes( 1 );
+		const [ config ] = authModal.openAuthModal.mock.calls[ 0 ];
+		expect( config.closeOnSuccess ).toBe( true );
+		expect( typeof config.onSuccess ).toBe( '#' === href ? 'undefined' : 'function' );
+	} );
+} );
+
+describe( 'reader-auth in Page mode', () => {
+	const PAGE_MODE = { sign_in_display: 'page' };
+	const bootAt = ( hash, config = PAGE_MODE, extra = '' ) => {
+		window.location.hash = hash;
+		mockGetModalContainer.mockReturnValue( { setFormAction: jest.fn() } );
+		boot( false, config, undefined, extra );
+		jest.runOnlyPendingTimers();
+	};
+
+	afterEach( () => {
+		window.location.hash = '';
+		mockGetModalContainer.mockReturnValue( null );
 	} );
 
-	it( 'opens the drawer for a reader who signed in on the page, not the My Account page', async () => {
-		const authModal = boot( false );
-		window.newspack_ras_config.account_drawer_url = 'https://example.test/wp-json/newspack/v1/my-account/drawer';
-		window.newspack_reader_data = { nonce_url: 'https://example.test/wp-admin/admin-ajax.php?action=newspack_reader_nonce' };
-		window.newspackUI.setupModal = jest.fn( modal => modal.setAttribute( 'data-drawer-ready', '' ) );
-		global.fetch = jest.fn( url =>
-			Promise.resolve(
-				url === window.newspack_reader_data.nonce_url
-					? { ok: true, status: 200, json: () => Promise.resolve( { nonce: 'reader-nonce', user_id: 7 } ) }
-					: {
-							ok: true,
-							status: 200,
-							json: () =>
-								Promise.resolve( {
-									html: '<dialog id="newspack-reader-account-drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed"><div class="newspack-ui__modal"></div></dialog>',
-								} ),
-					  }
-			)
+	it.each( [ '#signin_modal', '#register_modal' ] )( '%s in Page mode goes to the sign-in page and does not open the modal', hash => {
+		bootAt( hash );
+
+		expect( mockGoToSignInPage ).toHaveBeenCalledWith( 'http://localhost/' );
+		expect( window.location.hash ).toBe( '' );
+		expect( mockOpenAuthModal ).not.toHaveBeenCalled();
+	} );
+
+	it( '#signin_modal on the sign-in page focuses the inline email field instead of navigating', () => {
+		bootAt(
+			'#signin_modal',
+			{ ...PAGE_MODE, sign_in_page: '1' },
+			'<div class="newspack-reader-auth"><form><input type="email" name="npe" /></form></div>'
 		);
 
-		window.newspackReaderActivation.getReader = () => ( { authenticated: true } );
-		const onReader = window.newspackReaderActivation.on.mock.calls.find( ( [ name ] ) => 'reader' === name )[ 1 ];
-		onReader();
-		jest.useRealTimers();
-		await new Promise( resolve => setTimeout( resolve, 0 ) );
+		expect( document.activeElement ).toBe( document.querySelector( 'input[name="npe"]' ) );
+		expect( mockGoToSignInPage ).not.toHaveBeenCalled();
+		expect( mockOpenAuthModal ).not.toHaveBeenCalled();
+	} );
 
+	describe( '#verify_modal', () => {
+		const originalLocation = window.location;
+		const mockAssign = jest.fn();
+
+		beforeEach( () => {
+			Object.defineProperty( window, 'location', {
+				configurable: true,
+				value: {
+					...originalLocation,
+					hash: '#verify_modal',
+					href: 'http://localhost/story/',
+					pathname: '/story/',
+					search: '',
+					assign: mockAssign,
+				},
+			} );
+		} );
+
+		afterEach( () => {
+			Object.defineProperty( window, 'location', { configurable: true, value: originalLocation } );
+		} );
+
+		it( '#verify_modal on the sign-in page clears the hash and leaves verifying to the page', () => {
+			const replaceState = jest.spyOn( window.history, 'replaceState' ).mockImplementation( () => {} );
+			boot( true, { ...PAGE_MODE, sign_in_page: '1', is_logged_in: true, account_verification_nonce: 'nonce-123' } );
+
+			expect( replaceState ).toHaveBeenCalledWith( window.history.state, '', '/story/' );
+			expect( mockStartPageVerification ).toHaveBeenCalled();
+			expect( mockAssign ).not.toHaveBeenCalled();
+			expect( mockOpenAccountVerification ).not.toHaveBeenCalled();
+			replaceState.mockRestore();
+		} );
+
+		it( '#verify_modal in Page mode goes to the account page', () => {
+			mockGetModalContainer.mockReturnValue( { setFormAction: jest.fn() } );
+			boot( true, PAGE_MODE );
+
+			expect( mockAssign ).toHaveBeenCalledWith( ACCOUNT_URL );
+			expect( mockGoToSignInPage ).not.toHaveBeenCalled();
+			expect( mockStartPageVerification ).not.toHaveBeenCalled();
+			expect( mockOpenAccountVerification ).not.toHaveBeenCalled();
+		} );
+	} );
+
+	it( 'a signed-out click on a cached "#" account link goes to the page in Page mode', () => {
+		boot( false, PAGE_MODE );
 		const event = clickAccountLink();
+
 		expect( event.defaultPrevented ).toBe( true );
-		expect( document.getElementById( 'newspack-reader-account-drawer' ).dataset.state ).toBe( 'open' );
-		expect( authModal.openAuthModal ).not.toHaveBeenCalled();
+		expect( mockGoToSignInPage ).toHaveBeenCalled();
+		expect( mockOpenAuthModal ).not.toHaveBeenCalled();
+	} );
+
+	it( 'a "#" account link with a data-redirect returns the reader there in Page mode', () => {
+		boot( false, PAGE_MODE );
+		document.querySelector( '.newspack-reader__account-link' ).setAttribute( 'data-redirect', 'https://example.test/donate/' );
+		clickAccountLink();
+
+		expect( mockGoToSignInPage ).toHaveBeenCalledWith( 'https://example.test/donate/' );
+	} );
+
+	it( 'a cached "#" account link clicked on the sign-in page focuses the email field and keeps the page', () => {
+		boot(
+			false,
+			{ ...PAGE_MODE, sign_in_page: '1' },
+			undefined,
+			'<div class="newspack-reader-auth"><form><input type="email" name="npe" /></form></div>'
+		);
+		const event = clickAccountLink();
+
+		expect( event.defaultPrevented ).toBe( true );
+		expect( document.activeElement ).toBe( document.querySelector( 'input[name="npe"]' ) );
+		expect( mockGoToSignInPage ).not.toHaveBeenCalled();
+		expect( mockOpenAuthModal ).not.toHaveBeenCalled();
+	} );
+
+	it( 'links to the account URL are not intercepted in Page mode', () => {
+		boot( false, PAGE_MODE, `${ ACCOUNT_URL }?redirect=https%3A%2F%2Fexample.test%2Fstory%2F` );
+		const event = clickAccountLink();
+
+		expect( event.defaultPrevented ).toBe( false );
+		expect( mockGoToSignInPage ).not.toHaveBeenCalled();
+		expect( mockOpenAuthModal ).not.toHaveBeenCalled();
+	} );
+} );
+
+describe( 'reader-auth in Modal mode', () => {
+	it( 'a Page-mode href clicked in Modal mode opens the modal and stays put on success', () => {
+		const authModal = boot( false, { sign_in_display: 'modal' }, `${ ACCOUNT_URL }?redirect=https%3A%2F%2Fexample.test%2Fstory%2F` );
+		const event = clickAccountLink();
+
+		expect( event.defaultPrevented ).toBe( true );
+		expect( authModal.openAuthModal ).toHaveBeenCalledTimes( 1 );
+		expect( authModal.openAuthModal.mock.calls[ 0 ][ 0 ].onSuccess ).toBeUndefined();
 	} );
 } );

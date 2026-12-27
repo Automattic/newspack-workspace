@@ -96,8 +96,16 @@ class Test_Byline_Block extends \WP_UnitTestCase {
 			'attrs'     => $attributes,
 		];
 
-		$block          = new \stdClass();
-		$block->context = [ 'postId' => $post_id ];
+		$block = new \WP_Block(
+			[
+				'blockName'    => 'newspack/byline',
+				'attrs'        => $attributes,
+				'innerBlocks'  => [],
+				'innerHTML'    => '',
+				'innerContent' => [],
+			],
+			[ 'postId' => $post_id ]
+		);
 
 		$output = Byline_Block::render_block( $attributes, '', $block );
 
@@ -252,6 +260,69 @@ class Test_Byline_Block extends \WP_UnitTestCase {
 		$output = $this->render_byline_block( $attributes );
 
 		$this->assertStringContainsString( 'Written by ', $output, 'Should contain custom prefix.' );
+	}
+
+	/**
+	 * Test render_block preserves an explicitly empty prefix.
+	 *
+	 * @covers \Newspack\Blocks\Byline\Byline_Block::render_block
+	 * @covers \Newspack\Blocks\Byline\Byline_Block::render_default_author
+	 * @covers \Newspack\Blocks\Byline\Byline_Block::get_translated_prefix
+	 */
+	public function test_render_block_empty_prefix() {
+		$output = $this->render_byline_block( [ 'prefix' => '' ] );
+
+		$this->assertStringContainsString( 'Test Author', $output, 'Should contain author name.' );
+		$this->assertStringContainsString( '<span class="byline"><span class="author vcard">', $output, 'Should render nothing before the author.' );
+	}
+
+	/**
+	 * Test that a saved empty prefix stays empty through core's block rendering, while an omitted one gets the default.
+	 *
+	 * @covers \Newspack\Blocks\Byline\Byline_Block::render_block
+	 * @covers \Newspack\Blocks\Byline\Byline_Block::get_translated_prefix
+	 */
+	public function test_core_render_distinguishes_empty_and_omitted_prefix() {
+		global $post;
+		$post = get_post( self::$post_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$render = static function ( array $attrs ) {
+			return render_block(
+				[
+					'blockName'    => 'newspack/byline',
+					'attrs'        => $attrs,
+					'innerBlocks'  => [],
+					'innerHTML'    => '',
+					'innerContent' => [],
+				]
+			);
+		};
+
+		$this->assertStringContainsString( '<span class="byline"><span class="author vcard">', $render( [ 'prefix' => '' ] ), 'A saved empty prefix should render no prefix.' );
+		$this->assertStringContainsString( '<span class="byline">By <span class="author vcard">', $render( [] ), 'An omitted prefix should take the default.' );
+		$this->assertStringContainsString( '<span class="byline"><span class="author vcard">', $render( [ 'prefix' => '  ' ] ), 'A whitespace-only prefix should render no prefix, as in the editor.' );
+	}
+
+	/**
+	 * Test core rendering applies the text alignment support.
+	 *
+	 * @covers \Newspack\Blocks\Byline\Byline_Block::render_block
+	 */
+	public function test_core_render_applies_text_align_support() {
+		global $post;
+		$post = get_post( self::$post_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$output = render_block(
+			[
+				'blockName'    => 'newspack/byline',
+				'attrs'        => [ 'style' => [ 'typography' => [ 'textAlign' => 'center' ] ] ],
+				'innerBlocks'  => [],
+				'innerHTML'    => '',
+				'innerContent' => [],
+			]
+		);
+
+		$this->assertMatchesRegularExpression( '/text-align:\s*center|has-text-align-center/', $output, 'A centered byline should keep its alignment.' );
 	}
 
 	/**

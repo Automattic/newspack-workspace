@@ -46,6 +46,7 @@ class GoogleSiteKit {
 		add_filter( 'option_googlesitekit_analytics_settings', [ __CLASS__, 'filter_ga_settings' ] );
 		add_filter( 'option_googlesitekit_analytics-4_settings', [ __CLASS__, 'filter_ga_settings' ] );
 		add_filter( 'googlesitekit_gtag_opt', [ __CLASS__, 'add_ga_custom_parameters' ] );
+		add_filter( 'newspack_popups_ab_stats_provider', [ __CLASS__, 'supply_ab_stats_provider' ] );
 		// Priority 1 so the values are in the dataLayer before Site Kit prints the
 		// Tag Manager container snippet (registered on wp_head at the default priority).
 		add_action( 'wp_head', [ __CLASS__, 'print_data_layer_params' ], 1 );
@@ -94,6 +95,24 @@ class GoogleSiteKit {
 				</script>
 			</amp-analytics>
 		<?php
+	}
+
+	/**
+	 * Supply the GA4 stats provider to Newspack Campaigns' A/B dashboard.
+	 *
+	 * Runs on the filter rather than at load because the provider implements
+	 * an interface Campaigns declares, and plugin load order does not put
+	 * Campaigns first. A provider another plugin registered first wins.
+	 *
+	 * @param \Newspack_Popups_AB_Stats_Provider|null $provider Provider registered so far.
+	 * @return \Newspack_Popups_AB_Stats_Provider|null
+	 */
+	public static function supply_ab_stats_provider( $provider ) {
+		if ( null !== $provider || ! interface_exists( 'Newspack_Popups_AB_Stats_Provider' ) ) {
+			return $provider;
+		}
+		require_once NEWSPACK_ABSPATH . 'includes/plugins/google-site-kit/class-ga4-ab-stats-provider.php';
+		return new GA4_AB_Stats_Provider();
 	}
 
 	/**
@@ -318,10 +337,10 @@ class GoogleSiteKit {
 		// Content access groups: anonymized identifiers for the user's active group
 		// subscriptions and matching institutions. See get_user_group_labels() for
 		// why we send IDs to GA4 rather than the human-readable names.
-		// Gating rather than the flag alone: with Audience Management off nothing is
-		// access-controlled, so the dimension would report memberships that grant
-		// nothing — and computing it costs a group-subscription lookup plus an IP-based
-		// institution match on every pageview, including for anonymous readers.
+		// With Audience Management off nothing is access-controlled, so the dimension
+		// would report memberships that grant nothing — and computing it costs a
+		// group-subscription lookup plus an IP-based institution match on every
+		// pageview, including for anonymous readers.
 		if ( Content_Gate::is_gating_active() ) {
 			$group_labels    = self::get_user_group_labels( $current_user );
 			$params['group'] = empty( $group_labels ) ? 'none' : implode( ', ', $group_labels );

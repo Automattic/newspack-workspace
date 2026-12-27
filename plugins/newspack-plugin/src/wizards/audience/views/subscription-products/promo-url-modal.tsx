@@ -2,9 +2,9 @@
  * Promotional URL generator modal (NPPD-1707).
  *
  * Rendered inside the DataViews action modal for a Plans row. Builds a link that
- * opens the modal checkout over any page (Homepage by default): newspack-blocks
- * renders the block the link needs when its trigger params are present, so no
- * page has to carry one.
+ * opens the modal checkout over any page (Homepage by default): the modal
+ * checkout renders the block the link needs when its trigger params are
+ * present, so no page has to carry one.
  */
 
 /**

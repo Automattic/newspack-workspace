@@ -8,6 +8,11 @@
  */
 import './view.scss';
 
+/**
+ * Internal dependencies
+ */
+import { getLoadMoreParams } from './load-more-params';
+
 const fetchRetryCount = 3;
 
 /**
@@ -57,8 +62,7 @@ function buildLoadMoreHandler( blockWrapperEl ) {
 		blockWrapperEl.classList.remove( 'is-error' );
 		blockWrapperEl.classList.add( 'is-loading' );
 
-		// Set currently rendered posts' IDs as a query param (e.g. exclude_ids=1,2,3)
-		const requestURL = btnEl.getAttribute( 'data-next' ) + '&exclude_ids=' + getRenderedPostsIds().join( ',' );
+		const requestURL = btnEl.getAttribute( 'data-next' ) + '&' + getLoadMoreParams( blockWrapperEl );
 
 		// If there's already a fetch in progress, queue this one to run after it ends.
 		if ( window.newspackBlocksIsFetching ) {
@@ -177,18 +181,6 @@ function buildLoadMoreHandler( blockWrapperEl ) {
 		);
 		btnObserver.observe( btnEl );
 	}
-}
-
-/**
- * Returns unique IDs for posts that are currently in the DOM.
- */
-function getRenderedPostsIds() {
-	const postEls = document.querySelectorAll( "[class^='wp-block-newspack-blocks'] [data-post-id]" );
-	const postIds = Array.from( postEls ).map( el => el.getAttribute( 'data-post-id' ) );
-
-	postIds.push( document.querySelector( 'div[data-current-post-id]' ).getAttribute( 'data-current-post-id' ) );
-
-	return [ ...new Set( postIds ) ]; // Make values unique with Set
 }
 
 /**

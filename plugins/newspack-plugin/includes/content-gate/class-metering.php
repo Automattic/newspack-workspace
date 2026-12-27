@@ -202,7 +202,7 @@ class Metering {
 		}
 
 		$registration = Content_Gate::get_registration_settings( $gate_id );
-		return self::resolve_settings( $registration['active'], $registration['metering'], 'anonymous_count' );
+		return self::resolve_settings( $registration['active'], $registration['metering'], Site_Meter::AUDIENCE_ANONYMOUS );
 	}
 
 	/**
@@ -231,7 +231,7 @@ class Metering {
 		return self::resolve_settings(
 			! empty( $path_settings['active'] ),
 			$metering,
-			Site_Meter::count_key_for_reader( $is_logged_in )
+			Site_Meter::audience_for_reader( $is_logged_in )
 		);
 	}
 
@@ -247,13 +247,13 @@ class Metering {
 	 * those would change a publisher's configured allowance the moment the plugin
 	 * updates, so the gate's own values stand until the seed is written.
 	 *
-	 * @param bool   $active         Whether the audience path is active on the gate.
-	 * @param array  $metering       The path's stored metering settings.
-	 * @param string $site_count_key Which site meter count governs this reader.
+	 * @param bool   $active   Whether the audience path is active on the gate.
+	 * @param array  $metering The path's stored metering settings.
+	 * @param string $audience Whose site meter allowance governs this reader, one of Site_Meter::AUDIENCES.
 	 *
 	 * @return array{enabled: bool, count: int, period: string} Metering settings.
 	 */
-	private static function resolve_settings( bool $active, array $metering, string $site_count_key ): array {
+	private static function resolve_settings( bool $active, array $metering, string $audience ): array {
 		if ( ! $active ) {
 			return [
 				'enabled' => false,
@@ -268,8 +268,8 @@ class Metering {
 			$site = Site_Meter::get_settings();
 			return [
 				'enabled' => $enabled,
-				'count'   => $enabled ? absint( $site[ $site_count_key ] ) : 0,
-				'period'  => $site['period'],
+				'count'   => $enabled ? absint( $site[ "{$audience}_count" ] ) : 0,
+				'period'  => $site[ "{$audience}_period" ],
 			];
 		}
 		return [
@@ -298,7 +298,7 @@ class Metering {
 		}
 
 		$custom_access = Content_Gate::get_custom_access_settings( $gate_id );
-		return self::resolve_settings( $custom_access['active'], $custom_access['metering'], 'registered_count' );
+		return self::resolve_settings( $custom_access['active'], $custom_access['metering'], Site_Meter::AUDIENCE_REGISTERED );
 	}
 
 	/**
@@ -444,12 +444,32 @@ class Metering {
 		$path                 = $is_registration_path
 			? Content_Gate::get_registration_settings( $gate_id )
 			: Content_Gate::get_custom_access_settings( $gate_id );
-		// The wall's shared allowance is the signed-out count — the only count adoption
+		// The wall's shared allowance is the signed-out one — the only one adoption
 		// votes it into (see Site_Meter::get_path_audiences()). A signed-in unverified
-		// reader held at the wall is therefore described by that count, not by a
-		// signed-in allowance the wall never granted.
-		$site_count_key = $is_registration_path ? 'anonymous_count' : Site_Meter::count_key_for_reader( $is_logged_in );
-		return self::resolve_settings( $path['active'], $path['metering'], $site_count_key );
+		// reader held at the wall is therefore described by that allowance, not by a
+		// signed-in one the wall never granted.
+		$audience = $is_registration_path ? Site_Meter::AUDIENCE_ANONYMOUS : Site_Meter::audience_for_reader( $is_logged_in );
+		return self::resolve_settings( $path['active'], $path['metering'], $audience );
+	}
+
+	/**
+	 * Which audience the current reader belongs to in front of a gate.
+	 *
+	 * Follows the wall the reader is at rather than their login state: a signed-in reader
+	 * held at a registration wall belongs to the signed-out audience, as in
+	 * `get_effective_settings()`. This names the audience only; whether that reader has
+	 * free views to count down is for `is_metering()` to say.
+	 *
+	 * @param int|false $gate_id Gate ID, or false when no gate applies.
+	 *
+	 * @return string One of Site_Meter::AUDIENCES.
+	 */
+	public static function get_current_audience( $gate_id ): string {
+		$is_logged_in = \is_user_logged_in();
+		if ( $gate_id && ! Memberships::is_active() && self::is_gated_by_registration( $gate_id, $is_logged_in ) ) {
+			return Site_Meter::AUDIENCE_ANONYMOUS;
+		}
+		return Site_Meter::audience_for_reader( $is_logged_in );
 	}
 
 	/**
@@ -679,7 +699,7 @@ class Metering {
 	 *
 	 * Periods end at midnight on the site's calendar: its time zone, and for a week the
 	 * day it starts on (Settings > General). The signed-out meter receives this timestamp
-	 * in its payload, so both meters reset at the same moment.
+	 * in its payload, so it resets at the same moment as the server's count for its period.
 	 *
 	 * @param string|null $period Metering period. Default is null, which will use the gate's metering period.
 	 * @param int|null    $now    Timestamp to compute from. Default is the current time.
@@ -713,33 +733,6 @@ class Metering {
 	}
 
 	/**
-	 * Whether the given gate actually meters, i.e. it grants at least one free view.
-	 *
-	 * Metering switched on with 0 free views gates every reader on their first view, so
-	 * it is indistinguishable from metering switched off and nothing downstream of
-	 * metering has anything to count.
-	 *
-	 * Judged per reader rather than per audience path, matching how the allowance is
-	 * resolved. A gate with no registration wall meters signed-out readers through its
-	 * paywall against the signed-out allowance, which reading the two paths against
-	 * their own counts would miss.
-	 *
-	 * @param int $gate_id Gate ID.
-	 *
-	 * @return bool
-	 */
-	public static function is_gate_metered( $gate_id ) {
-		foreach ( [ false, true ] as $is_logged_in ) {
-			// About the gate, not about whoever is asking: this drives site-wide surfaces.
-			$settings = self::get_effective_settings( $gate_id, $is_logged_in, false );
-			if ( $settings['enabled'] && 0 < $settings['count'] ) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/**
 	 * Whether a gate offers metering to a reader class, without consuming a view.
 	 *
 	 * `is_logged_in_metering_allowed()` answers a different question — has this
@@ -756,20 +749,6 @@ class Metering {
 		$is_logged_in       = $for_current_reader ? \is_user_logged_in() : (bool) $is_logged_in;
 		$settings           = self::get_effective_settings( $gate_id, $is_logged_in, $for_current_reader );
 		return ! empty( $settings['enabled'] ) && 0 < $settings['count'];
-	}
-
-	/**
-	 * Whether the post has metering enabled.
-	 *
-	 * @param int|null $post_id Post ID. Default is the current post.
-	 *
-	 * @return bool
-	 */
-	public static function has_metering( $post_id = null ) {
-		if ( ! $post_id ) {
-			$post_id = get_the_ID();
-		}
-		return self::is_gate_metered( Content_Gate::get_gate_post_id( $post_id ) );
 	}
 
 	/**

@@ -53,13 +53,14 @@ class GoogleSiteKitAnalytics extends Module {
 	 * @param array  $request     runReport request body (Data API shape).
 	 * @return array Decoded response as an associative array.
 	 */
-	public function run_report( $property_id, array $request ) {
+	public function run_report( string $property_id, array $request ): array {
 		$analyticsdata = $this->get_service( 'analyticsdata' );
 		$response      = $analyticsdata->properties->runReport(
 			'properties/' . $property_id,
 			new RunReportRequest( $request )
 		);
-		return json_decode( wp_json_encode( $response->toSimpleObject() ), true );
+		$decoded = json_decode( wp_json_encode( $response->toSimpleObject() ), true );
+		return is_array( $decoded ) ? $decoded : [];
 	}
 
 	/**

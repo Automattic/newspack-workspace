@@ -194,16 +194,25 @@ if ( ! class_exists( 'WC_Order_Item_Product' ) ) {
 		private $quantity;
 
 		/**
+		 * Variation ID.
+		 *
+		 * @var int
+		 */
+		private $variation_id;
+
+		/**
 		 * Constructor.
 		 *
-		 * @param int    $product_id Product ID.
-		 * @param string $subtotal   Line subtotal.
-		 * @param int    $quantity   Line-item quantity.
+		 * @param int    $product_id   Product ID.
+		 * @param string $subtotal     Line subtotal.
+		 * @param int    $quantity     Line-item quantity.
+		 * @param int    $variation_id Variation ID.
 		 */
-		public function __construct( $product_id, $subtotal = '25', $quantity = 1 ) {
-			$this->product_id = $product_id;
-			$this->subtotal   = $subtotal;
-			$this->quantity   = $quantity;
+		public function __construct( $product_id, $subtotal = '25', $quantity = 1, $variation_id = 0 ) {
+			$this->product_id   = $product_id;
+			$this->subtotal     = $subtotal;
+			$this->quantity     = $quantity;
+			$this->variation_id = $variation_id;
 		}
 
 		public function get_product_id() {
@@ -211,7 +220,7 @@ if ( ! class_exists( 'WC_Order_Item_Product' ) ) {
 		}
 
 		public function get_variation_id() {
-			return 0;
+			return $this->variation_id;
 		}
 
 		public function get_subtotal() {
@@ -319,6 +328,39 @@ if ( ! function_exists( 'wc_get_product' ) ) {
 			return $GLOBALS['newspack_blocks_test_products'][ $product_id ];
 		}
 		return new WC_Product( $product_id );
+	}
+}
+if ( ! class_exists( 'Newspack_Test_Checkout_AB_Tests_Stub' ) ) {
+	/**
+	 * Stand-in for the Campaigns A/B tests class, which this suite does not load.
+	 * A test aliases it to `Newspack_Popups_AB_Tests` in a separate process.
+	 */
+	class Newspack_Test_Checkout_AB_Tests_Stub {
+		/**
+		 * What `get_popup_ab_fields()` returns.
+		 *
+		 * @var array|null
+		 */
+		public static $fields = null;
+
+		/**
+		 * The arguments of the last call.
+		 *
+		 * @var array
+		 */
+		public static $last_args = [];
+
+		/**
+		 * The prompt's test fields, as Campaigns reports them.
+		 *
+		 * @param int  $popup_id Prompt ID.
+		 * @param bool $validate Whether to check the test is running.
+		 * @return array|null
+		 */
+		public static function get_popup_ab_fields( $popup_id, $validate = false ) {
+			self::$last_args = [ $popup_id, $validate ];
+			return self::$fields;
+		}
 	}
 }
 // phpcs:enable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedClassFound, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound, Generic.Files.OneObjectStructurePerFile.MultipleFound, Universal.Files.SeparateFunctionsFromOO.Mixed
@@ -447,6 +489,26 @@ class Newspack_Blocks_Modal_Checkout_Data_Test extends WP_UnitTestCase_Blocks {
 
 		$this->assertSame( 4, $data['quantity'] );
 		$this->assertSame( '40', $data['amount'], 'The order subtotal already reflects quantity and must not be multiplied again.' );
+	}
+
+	/**
+	 * The billing period lives on the variation, and the A/B subscription goal
+	 * counts checkouts by it, so an order must not report the parent's `once`.
+	 */
+	public function test_order_for_a_subscription_variation_reports_its_billing_period() {
+		$parent_id    = self::factory()->post->create();
+		$variation_id = self::factory()->post->create();
+		update_post_meta( $variation_id, '_subscription_period', 'month' );
+
+		$GLOBALS['newspack_blocks_test_products'] = [
+			$parent_id    => new WC_Product( $parent_id, 'variable-subscription', [ $variation_id ], '', 'Subscription' ),
+			$variation_id => new WC_Product( $variation_id, 'subscription_variation', [], '10', 'Monthly', $parent_id ),
+		];
+		$order = new WC_Order( 952, '', [ new WC_Order_Item_Product( $parent_id, '10', 1, $variation_id ) ] );
+
+		$data = Checkout_Data::get_checkout_data( $order );
+
+		$this->assertSame( 'month', $data['recurrence'] );
 	}
 
 	/**
@@ -709,6 +771,49 @@ class Newspack_Blocks_Modal_Checkout_Data_Test extends WP_UnitTestCase_Blocks {
 			[ 'name' => "Editor's Choice" ],
 			json_decode( html_entity_decode( $inner, ENT_QUOTES ), true )
 		);
+	}
+
+	/**
+	 * A checkout from a prompt in a running test carries the test, read from
+	 * Campaigns at checkout time with the running-test check on, so the
+	 * purchase counts toward that test. Isolated because an alias cannot be
+	 * undone.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_checkout_data_carries_the_prompts_ab_test() {
+		class_alias( Newspack_Test_Checkout_AB_Tests_Stub::class, 'Newspack_Popups_AB_Tests' );
+		Newspack_Test_Checkout_AB_Tests_Stub::$fields = [
+			'test_id' => 'spring',
+			'variant' => 'b',
+		];
+
+		$data = Checkout_Data::get_checkout_data( $this->cart_with_item( [ 'newspack_popup_id' => '41' ] ) );
+
+		$this->assertSame( 'spring', $data['ab_test_id'] );
+		$this->assertSame( 'b', $data['ab_variant'] );
+		$this->assertSame( [ 41, true ], Newspack_Test_Checkout_AB_Tests_Stub::$last_args );
+
+		// A prompt that isn't in a running test, such as one whose test has ended.
+		Newspack_Test_Checkout_AB_Tests_Stub::$fields = null;
+
+		$data = Checkout_Data::get_checkout_data( $this->cart_with_item( [ 'newspack_popup_id' => '41' ] ) );
+
+		$this->assertArrayNotHasKey( 'ab_test_id', $data );
+		$this->assertArrayNotHasKey( 'ab_variant', $data );
+	}
+
+	/**
+	 * Without Campaigns, a checkout from a prompt carries no test.
+	 */
+	public function test_checkout_data_without_campaigns_has_no_ab_test() {
+		$this->assertFalse( class_exists( 'Newspack_Popups_AB_Tests' ), 'Campaigns leaked in, so this was never tested.' );
+
+		$data = Checkout_Data::get_checkout_data( $this->cart_with_item( [ 'newspack_popup_id' => '41' ] ) );
+
+		$this->assertSame( '41', $data['newspack_popup_id'] );
+		$this->assertArrayNotHasKey( 'ab_test_id', $data );
 	}
 }
 // phpcs:enable Generic.Files.OneObjectStructurePerFile.MultipleFound

@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests for the payment alerts at the top of My Account pages and the My Account drawer.
+ * Tests for the payment alerts at the top of My Account pages.
  *
  * @package Newspack\Tests
  */
@@ -8,11 +8,8 @@
 use Newspack\Group_Subscription;
 use Newspack\My_Account;
 use Newspack\My_Account_Alerts;
-use Newspack\My_Account_Drawer;
 use Newspack\My_Account_Donations;
 use Newspack\My_Account_Subscriptions;
-use Newspack\Newspack_UI;
-use Newspack\Newspack_UI_Icons;
 use Newspack\Reader_Activation;
 use Newspack\WooCommerce_Products;
 
@@ -277,21 +274,6 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile pay"', $html, 'The alert button is outline, so it sits lightly in the notice.' );
 		$this->assertStringContainsString( 'data-action="subscription_renewal"', $html );
 		$this->assertStringContainsString( 'data-subscription-id="' . $subscription->get_id() . '"', $html );
-
-		ob_start();
-		My_Account_Alerts::print_drawer_templates();
-		$drawer = ob_get_clean();
-		$this->assertStringContainsString( 'newspack-ui__button--medium-on-mobile"', $drawer );
-		foreach ( My_Account_Alerts::NOTICE_TYPES as $type ) {
-			$this->assertMatchesRegularExpression(
-				'#data-type="' . $type . '">\s*<div class="newspack-ui__notice[^"]*">\s*' . preg_quote( wp_kses( Newspack_UI_Icons::get_svg( Newspack_UI::get_notice_icons()[ $type ] ), Newspack_UI_Icons::sanitize_svgs() ), '#' ) . '#',
-				$drawer,
-				"The drawer's $type notice carries the page notice's icon, which its stylesheet hides where the drawer is narrow."
-			);
-		}
-		$this->assertStringNotContainsString( 'role="status"', $drawer );
-		$this->assertStringNotContainsString( 'data-', preg_replace( '/data-type="[a-z]+"/', '', $drawer ), 'Off My Account, the button is a plain link.' );
-		$this->assertStringNotContainsString( ' pay"', $drawer );
 	}
 
 	/**
@@ -397,20 +379,17 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		);
 
 		$alerts = My_Account_Alerts::get_alerts();
-		$drawer = $this->request_drawer()['alert'];
 		$html   = $this->alert_html();
 
 		$this->assertCount( 1, $alerts );
 		$this->assertSame( "We couldn't take the $250.00 payment for News & Views on December 7, 2026. Pay it to restart that subscription.", $alerts[0]['message'] );
-		$this->assertStringContainsString( 'News & Views', $drawer['message'], 'The drawer fills the message as text, so it gets the name decoded.' );
-		$this->assertSame( 'News & Views', $drawer['context'] );
 		$this->assertSame( 1, substr_count( $html, 'payment for News &amp; Views on' ) );
 		$this->assertStringContainsString( '<span class="screen-reader-text">News &amp; Views</span>', $html );
 		$this->assertStringNotContainsString( '&amp;amp;', $html );
 	}
 
 	/**
-	 * A payment to make leads over a card to update, and the drawer shows only that one.
+	 * A payment to make leads over a card to update, and the page shows only that one.
 	 */
 	public function test_payment_leads_and_only_one_alert_shows() {
 		$user_id = $this->sign_in_reader();
@@ -606,95 +585,5 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '#>\s*Subscriptions\s*</a>#', $html );
 		$this->assertStringNotContainsString( 'Payment failed', $html );
 		$this->assertStringNotContainsString( 'newspack-ui__notice', $html );
-	}
-
-	/**
-	 * Native account tabs, and an account page for their URLs.
-	 *
-	 * @return object With a `count` of how many times the tabs were built.
-	 */
-	private function use_account_tabs() {
-		update_option( My_Account::PAGE_ID_OPTION, self::factory()->post->create( [ 'post_type' => 'page' ] ) );
-		$builds = (object) [ 'count' => 0 ];
-		add_filter(
-			'newspack_my_account_tabs',
-			function () use ( $builds ) {
-				$builds->count++;
-				return [
-					'edit-account'    => 'Account settings',
-					'subscriptions'   => 'Subscriptions',
-					'payment-methods' => 'Payment information',
-				];
-			}
-		);
-		return $builds;
-	}
-
-	/**
-	 * Request the drawer's route.
-	 *
-	 * @return array The response data.
-	 */
-	private function request_drawer(): array {
-		$this->reset_caches();
-		return rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/' . NEWSPACK_API_NAMESPACE . My_Account_Drawer::REST_ROUTE ) )->get_data();
-	}
-
-	/**
-	 * The drawer's route carries the alert, and its pages carry no warning of their own.
-	 */
-	public function test_drawer_route_carries_the_alert() {
-		$user_id = $this->sign_in_reader();
-		$this->use_account_tabs();
-		$subscription = $this->make_failed_renewal( $user_id, self::DIGITAL );
-
-		$data = $this->request_drawer();
-
-		$this->assertSame(
-			[
-				'kind'    => 'payment',
-				'type'    => 'warning',
-				'message' => "We couldn't take the $250.00 payment for Digital Subscription on December 7, 2026. Pay it to restart that subscription.",
-				'url'     => esc_url_raw( $subscription->get_last_order( 'all', [ 'renewal' ] )->get_checkout_payment_url() ),
-				'label'   => 'Pay $250.00',
-				'context' => 'Digital Subscription',
-			],
-			$data['alert']
-		);
-		foreach ( $data['items'] as $item ) {
-			$this->assertSame( [ 'endpoint', 'label', 'url' ], array_keys( $item ), $item['endpoint'] );
-		}
-	}
-
-	/**
-	 * The drawer's cached alert follows the setting at once, and a reader's card change
-	 * rebuilds it.
-	 */
-	public function test_drawer_cache_follows_the_setting_and_card_changes() {
-		$user_id = $this->sign_in_reader();
-		$builds  = $this->use_account_tabs();
-		$this->make_expiring_card_subscription( $user_id, self::DIGITAL );
-
-		$this->assertSame( 'Update payment method', $this->request_drawer()['alert']['label'] );
-		$this->request_drawer();
-		$this->assertSame( 1, $builds->count, 'Served from the cache.' );
-
-		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
-		$off = $this->request_drawer();
-		$this->assertNull( $off['alert'] );
-		Reader_Activation::update_setting( My_Account_Alerts::SETTING, true );
-		$this->assertNotNull( $this->request_drawer()['alert'] );
-		$this->assertSame( 3, $builds->count );
-
-		$card = new WC_Payment_Token_CC();
-		$card->set_user_id( $user_id );
-		foreach ( [ 'woocommerce_new_payment_token', 'woocommerce_payment_token_updated', 'woocommerce_payment_token_deleted', 'woocommerce_payment_token_set_default' ] as $hook ) {
-			$this->assertSame( 10, has_action( $hook, [ My_Account_Alerts::class, 'bust_for_token' ] ), $hook );
-		}
-		My_Account_Alerts::bust_for_token( 1, $card );
-		$this->request_drawer();
-		$this->assertSame( 4, $builds->count );
-
-		$this->assertSame( 10, has_action( 'woocommerce_subscription_payment_method_updated', [ My_Account_Drawer::class, 'bust_for_owner' ] ) );
 	}
 }

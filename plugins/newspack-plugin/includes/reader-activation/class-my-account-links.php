@@ -1,7 +1,7 @@
 <?php
 /**
  * My Account links: the links from a site menu, chosen in the Audience settings,
- * that My Account and the My Account drawer show above Sign out.
+ * that My Account shows above Sign out.
  *
  * @package Newspack
  */
@@ -163,7 +163,7 @@ final class My_Account_Links {
 	 */
 	public static function get_footer_items(): array {
 		/**
-		 * Filters the links My Account and the My Account drawer show above Sign out.
+		 * Filters the links My Account shows above Sign out.
 		 *
 		 * @param array $items Links, each with `url` and `label`.
 		 */

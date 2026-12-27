@@ -84,7 +84,7 @@ call_user_func(
 				<?php endif; ?>
 
 				<?php if ( $attributes['showCaption'] || $attributes['showCredit'] ) : ?>
-					<?php echo wp_kses_post( \Newspack_Content_Blocks\Blocks::get_image_caption( get_post_thumbnail_id(), $attributes['showCaption'], $attributes['showCredit'] ) ); ?>
+					<?php echo wp_kses_post( \Newspack_Content_Blocks\Blocks::get_image_caption( get_post_thumbnail_id(), $attributes['showCaption'], $attributes['showCredit'], get_the_ID() ) ); ?>
 				<?php endif; ?>
 			</figure><!-- .featured-image -->
 		<?php endif; ?>

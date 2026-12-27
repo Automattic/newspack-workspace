@@ -55,20 +55,31 @@ export const getMeteringCount = ( metering?: Metering, siteCount?: number ) => {
 };
 
 /**
- * Whether a gate actually meters, i.e. it grants at least one free view.
+ * The access path that meters an audience on a gate.
+ *
+ * Signed-out readers fall through to the paywall when there is no registration wall.
+ *
+ * @param gate     The gate.
+ * @param audience The audience.
+ */
+const getAudiencePath = ( gate: Gate, audience: MeterAudience ): Registration | CustomAccess | undefined =>
+	audience === 'anonymous' && gate.registration?.active ? gate.registration : gate.custom_access;
+
+/**
+ * Whether a gate meters an audience, i.e. it grants them at least one free view.
  *
  * Metering switched on with 0 free views gates every reader on their first view, so
- * nothing downstream of metering (the countdown banner, content gifting) has anything
- * to count. This mirrors `Newspack\Metering::is_gate_metered()` on the PHP side, which
- * is what those surfaces are gated on at render time - a section only meters while it
+ * the countdown banner has nothing to count. This mirrors
+ * `Newspack\Metering::offers_metering()` on the PHP side: a section only meters while it
  * is active, has metering on, and allows a positive number of views.
+ *
+ * @param gate      The gate.
+ * @param audience  The audience.
+ * @param siteMeter The site meter, once the wizard has loaded it.
  */
-export const isGateMetered = ( gate: Gate, siteMeter?: SiteMeterConfig ) => {
-	const meters = ( section?: Registration | CustomAccess, siteCount?: number ) =>
-		Boolean( section?.active && section?.metering?.enabled && getMeteringCount( section.metering, siteCount ) > 0 );
-	// Signed-out readers fall through to the paywall when there is no registration wall.
-	const signedOutPath = gate.registration?.active ? gate.registration : gate.custom_access;
-	return meters( signedOutPath, siteMeter?.anonymous_count ) || meters( gate.custom_access, siteMeter?.registered_count );
+export const isGateMetered = ( gate: Gate, audience: MeterAudience, siteMeter?: SiteMeterConfig ) => {
+	const path = getAudiencePath( gate, audience );
+	return Boolean( path?.active && path.metering?.enabled && getMeteringCount( path.metering, siteMeter?.[ `${ audience }_count` ] ) > 0 );
 };
 
 /**
@@ -83,54 +94,28 @@ export const switchesMeteringOn = ( gate: Gate ) =>
 	[ gate.registration, gate.custom_access ].some( section => Boolean( section?.active && section.metering?.enabled ) );
 
 /**
- * Whether any of a gate's audience paths keeps its own allowance.
+ * Whether a gate keeps its own allowance for an audience.
  *
- * Scope is stored per audience path, and adoption stamps only the paths that disagree
- * with the shared allowance, so a gate can hold one of each. This answers "any path
- * opted out", which is the question for warning that a gate is not wholly governed by
- * the Metering page. It is not the complement of `hasSharedMeteredPath()`: a mixed gate
- * satisfies both.
- *
- * @param gate The gate.
+ * @param gate     The gate.
+ * @param audience The audience.
  */
-export const hasOwnMeter = ( gate: Gate ) => {
-	const optsOut = ( section?: Registration | CustomAccess ) =>
-		Boolean( section?.active && section?.metering?.enabled && section.metering.scope === 'gate' );
-	return optsOut( gate.registration ) || optsOut( gate.custom_access );
+export const hasOwnMeter = ( gate: Gate, audience: MeterAudience ) => {
+	const path = getAudiencePath( gate, audience );
+	return Boolean( path?.active && path.metering?.enabled && path.metering.scope === 'gate' );
 };
 
 /**
- * Whether any of a gate's audience paths still draws on the shared allowance.
+ * Whether a gate draws on an audience's shared allowance, whatever that allowance is.
  *
- * The question the Metering page needs before warning that changing the allowance
- * leaves gate wording behind: a gate with one path pinned and one path sharing still
- * quotes the shared number somewhere.
+ * Deliberately blind to the count: the Metering page needs this to warn that an
+ * allowance of 0 gates readers immediately, and at 0 `isGateMetered()` is false.
  *
- * @param gate      The gate.
- * @param siteMeter The site meter, once the wizard has loaded it.
+ * @param gate     The gate.
+ * @param audience The audience.
  */
-export const hasSharedMeteredPath = ( gate: Gate, siteMeter?: SiteMeterConfig ) => {
-	const shares = ( section: Registration | CustomAccess | undefined, siteCount?: number ) =>
-		Boolean(
-			section?.active && section?.metering?.enabled && section.metering.scope !== 'gate' && getMeteringCount( section.metering, siteCount ) > 0
-		);
-	const signedOutPath = gate.registration?.active ? gate.registration : gate.custom_access;
-	return shares( signedOutPath, siteMeter?.anonymous_count ) || shares( gate.custom_access, siteMeter?.registered_count );
-};
-
-/**
- * Whether a gate draws on the shared allowance at all, whatever that allowance is.
- *
- * Deliberately blind to the count, which is what separates it from
- * `hasSharedMeteredPath()`: the Metering page needs this to warn that an allowance of
- * 0 gates readers immediately, and at 0 the count test that helper applies is false.
- *
- * @param gate The gate.
- */
-export const sharesTheSiteMeter = ( gate: Gate ) => {
-	const shares = ( section?: Registration | CustomAccess ) =>
-		Boolean( section?.active && section?.metering?.enabled && section.metering.scope !== 'gate' );
-	return shares( gate.registration ) || shares( gate.custom_access );
+export const sharesTheSiteMeter = ( gate: Gate, audience: MeterAudience ) => {
+	const path = getAudiencePath( gate, audience );
+	return Boolean( path?.active && path.metering?.enabled && path.metering.scope !== 'gate' );
 };
 
 // The two verdicts a rule's stored value can carry are shared with the block
@@ -344,15 +329,18 @@ export const getMeteringDescription = ( siteMeter?: SiteMeterConfig ) => {
 	if ( ! siteMeter ) {
 		return __( 'Set how many articles readers can view for free before a gate applies.', 'newspack-plugin' );
 	}
+	const getPeriodLabel = ( period: SiteMeterConfig[ 'anonymous_period' ] ) =>
+		period === 'week' ? __( 'week', 'newspack-plugin' ) : __( 'month', 'newspack-plugin' );
 	return sprintf(
-		// translators: 1: free views for signed-out readers, 2: free views for signed-in readers, 3: how often the allowance resets, e.g. "monthly".
+		// translators: 1: free views for signed-out readers, 2: how often they reset, "week" or "month", 3: free views for signed-in readers, 4: how often they reset, "week" or "month".
 		__(
-			'Free views reset %3$s: %1$d for signed-out readers, %2$d for signed-in. Every gate shares this allowance unless it keeps its own.',
+			'Free views: %1$d per %2$s for signed-out readers, %3$d per %4$s for signed-in. Every gate shares these unless it keeps its own.',
 			'newspack-plugin'
 		),
 		siteMeter.anonymous_count,
+		getPeriodLabel( siteMeter.anonymous_period ),
 		siteMeter.registered_count,
-		siteMeter.period === 'week' ? __( 'weekly', 'newspack-plugin' ) : __( 'monthly', 'newspack-plugin' )
+		getPeriodLabel( siteMeter.registered_period )
 	);
 };
 

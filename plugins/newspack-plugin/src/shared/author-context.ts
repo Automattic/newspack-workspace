@@ -10,18 +10,18 @@ import { createContext } from '@wordpress/element';
 type SharedAuthorContextValue = Record< string, unknown > | null;
 
 /**
- * Window global key used by newspack-blocks to expose the shared AuthorContext.
+ * Window global key the Author Profile block uses to expose the shared AuthorContext.
  */
 export const AUTHOR_CONTEXT_KEY = 'NewspackAuthorContext';
 
 /**
  * Fallback context that always returns null.
- * Used when the shared AuthorContext from newspack-blocks is not available.
+ * Used when the Author Profile block's shared AuthorContext is not available.
  */
 const FallbackAuthorContext = createContext< SharedAuthorContextValue >( null );
 
 /**
- * Get the shared AuthorContext from newspack-blocks if available, otherwise use fallback.
+ * Get the Author Profile block's shared AuthorContext if available, otherwise use fallback.
  * Resolved at render time (not module load) so it works regardless of script load order.
  *
  * @return React context object.

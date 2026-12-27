@@ -20,6 +20,11 @@
 		> * {
 			margin: 0;
 		}
+
+		label[data-required-text]::after {
+			content: " " attr(data-required-text);
+			font-weight: normal;
+		}
 	}
 
 	// Code

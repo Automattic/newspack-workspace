@@ -722,6 +722,22 @@ Error message(s) received:
 	}
 
 	/**
+	 * Whether a get_contact_data() error can mean that the contact doesn't exist.
+	 *
+	 * A list update that removes lists is only safe to turn into a contact creation
+	 * when there is no contact to remove from. A provider that can tell a missing
+	 * contact from a failed request should override this, so that the update returns
+	 * the failure.
+	 *
+	 * @param WP_Error $error The error returned by get_contact_data().
+	 *
+	 * @return bool
+	 */
+	protected function is_missing_contact_error( WP_Error $error ): bool { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found
+		return true;
+	}
+
+	/**
 	 * Handle adding to local lists.
 	 * If the $list_id is a local list, a tag will be added to the contact.
 	 *
@@ -777,6 +793,10 @@ Error message(s) received:
 	public function update_contact_lists_handling_local( $email, $lists_to_add = [], $lists_to_remove = [], $context = 'Unknown' ) {
 		$contact = $this->get_contact_data( $email );
 		if ( is_wp_error( $contact ) ) {
+			// The create path below would drop the removals and report success.
+			if ( ! empty( $lists_to_remove ) && ! $this->is_missing_contact_error( $contact ) ) {
+				return $contact;
+			}
 			// Create contact.
 			// Use Newspack_Newsletters_Contacts::upsert to trigger hooks and call add_contact_handling_local_list if needed.
 			$result = Newspack_Newsletters_Contacts::upsert( [ 'email' => $email ], $lists_to_add, $context );

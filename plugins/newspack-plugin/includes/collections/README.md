@@ -68,7 +68,7 @@ The following nested options are available as properties of the `newspack_collec
 | `posts_per_page` | Integer | Global posts per page | 12, 18, 24, 30 |
 | `category_filter_label` | String | Custom label for the category filter dropdown | Text (e.g., "Publication:") |
 | `highlight_latest` | Boolean | Highlight the latest collection | Boolean |
-| `articles_block_attrs` | Array | Override articles block attributes | Object with properties like `showCategory`. See possible [attributes](https://github.com/Automattic/newspack-blocks/blob/trunk/src/blocks/homepage-articles/block.json) |
+| `articles_block_attrs` | Array | Override articles block attributes | Object with properties like `showCategory`. See possible [attributes](../../../newspack-content-blocks/src/blocks/homepage-articles/block.json) |
 | `show_cover_story_img` | Boolean | Show featured images for cover stories by default | Boolean |
 | `post_indicator_style` | String | Global post indicator style | "default" or "card" |
 | `card_message` | String | Global card message | Text |

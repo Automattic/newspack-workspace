@@ -478,11 +478,12 @@ class Newspack_Test_Email_Preview extends WP_UnitTestCase {
 			unset( $subs['url'] );
 			return $subs;
 		};
-		add_filter( 'newspack_email_preview_substitutions', $broken );
+		// Runs last, because the plugin's own filters put a missing sub-array back.
+		add_filter( 'newspack_email_preview_substitutions', $broken, PHP_INT_MAX );
 
 		$result = Email_Preview::get_preview_html( $post_id );
 
-		remove_filter( 'newspack_email_preview_substitutions', $broken );
+		remove_filter( 'newspack_email_preview_substitutions', $broken, PHP_INT_MAX );
 
 		// URL token must still resolve (proves defaults kicked in even
 		// though the broken filter tried to drop the whole map).
@@ -506,11 +507,12 @@ class Newspack_Test_Email_Preview extends WP_UnitTestCase {
 			$subs['html'] = 'totally wrong type';
 			return $subs;
 		};
-		add_filter( 'newspack_email_preview_substitutions', $broken );
+		// Runs last, because the plugin's own filters put a missing sub-array back.
+		add_filter( 'newspack_email_preview_substitutions', $broken, PHP_INT_MAX );
 
 		$result = Email_Preview::get_preview_html( $post_id );
 
-		remove_filter( 'newspack_email_preview_substitutions', $broken );
+		remove_filter( 'newspack_email_preview_substitutions', $broken, PHP_INT_MAX );
 
 		// No crash, defaults applied.
 		self::assertIsString( $result );

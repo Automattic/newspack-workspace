@@ -32,6 +32,7 @@ node_modules
 *.tar.gz
 *.zip
 .github
+.wordpress-org
 .circleci
 contributing.md
 docs

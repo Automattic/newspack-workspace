@@ -10,6 +10,11 @@ import { createElement } from '@wordpress/element';
 import { _x } from '@wordpress/i18n';
 
 /**
+ * Internal dependencies
+ */
+import type { BylineSponsor } from '../../shared/hooks/use-byline-sponsors';
+
+/**
  * An author as rendered by the byline block (WP user or CoAuthors Plus
  * author).
  */
@@ -133,5 +138,35 @@ export function formatAuthorsList( authors: BylineAuthor[] | null | undefined, l
 		}
 	} );
 
+	return result;
+}
+
+/**
+ * Format the sponsors list of a sponsor byline, each sponsor linked as on the front end.
+ *
+ * @param sponsors Sponsors.
+ * @return Array of React elements and separators.
+ */
+export function formatSponsorsList( sponsors: BylineSponsor[] | null | undefined ): Array< string | ReactElement > {
+	if ( ! sponsors?.length ) {
+		return [];
+	}
+	const result: Array< string | ReactElement > = [];
+	sponsors.forEach( ( sponsor, index ) => {
+		result.push(
+			createElement(
+				'span',
+				{ key: `sponsor-${ index }`, className: 'author' },
+				sponsor.url
+					? createElement( 'a', { href: sponsor.url, onClick: ( e: ReactMouseEvent ) => e.preventDefault() }, sponsor.name )
+					: sponsor.name
+			)
+		);
+		if ( index < sponsors.length - 2 ) {
+			result.push( ', ' );
+		} else if ( index === sponsors.length - 2 ) {
+			result.push( _x( ' and ', 'post author separator', 'newspack-plugin' ) );
+		}
+	} );
 	return result;
 }

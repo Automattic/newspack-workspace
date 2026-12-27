@@ -1,3 +1,10 @@
+## newspack-components [4.14.2](https://github.com/Automattic/newspack-workspace/compare/newspack-components@4.14.1...newspack-components@4.14.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **components:** support newer [@wordpress](https://github.com/wordpress) package versions ([#1938](https://github.com/Automattic/newspack-workspace/issues/1938)) ([398f349](https://github.com/Automattic/newspack-workspace/commit/398f349086fe08e02f28e17346115efe428d122e))
+
 ## newspack-components [4.14.1](https://github.com/Automattic/newspack-workspace/compare/newspack-components@4.14.0...newspack-components@4.14.1) (2026-12-07)
 
 

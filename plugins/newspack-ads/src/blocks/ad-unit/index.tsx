@@ -43,9 +43,7 @@ const supports: {
 
 // `registerBlockType`'s generic `Attributes` gets inferred from this `edit`
 // component's own prop type, but the `attributes` config below types each
-// field as `unknown` (matching how already-migrated blocks handle
-// block.json-derived attributes, see e.g. blocks/iframe/index.tsx in
-// newspack-blocks) - wrap `Edit` so the boundary-facing component matches
+// field as `unknown` - wrap `Edit` so the boundary-facing component matches
 // that, narrowing back to `AdUnitAttributes` only where `Edit` needs it.
 const edit: ComponentType< BlockEditProps< Record< string, unknown > > > = ( { attributes: editAttributes, setAttributes } ) => (
 	<Edit attributes={ editAttributes as AdUnitAttributes } setAttributes={ setAttributes } />

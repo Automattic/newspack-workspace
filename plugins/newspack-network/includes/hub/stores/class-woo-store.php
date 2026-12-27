@@ -81,21 +81,68 @@ abstract class Woo_Store {
 	 * @return int The local post ID.
 	 */
 	protected static function get_local_id( Woo_Item_Changed $woo_item ) {
-		$woo_item_id = $woo_item->get_id();
-		$stored      = get_posts(
+		return self::find_local_id( $woo_item ) ?? self::create_item( $woo_item );
+	}
+
+	/**
+	 * Returns the local post ID for a given Woo_Item_Changed event, if there is one.
+	 *
+	 * @param Woo_Item_Changed $woo_item The Woo_Item_Changed event.
+	 * @return int|null
+	 */
+	protected static function find_local_id( Woo_Item_Changed $woo_item ): ?int {
+		$stored = get_posts(
 			[
 				'post_type'      => static::get_post_type_slug(),
 				'post_status'    => 'any',
-				'meta_key'       => 'remote_id',
-				'meta_value'     => $woo_item_id, //phpcs:ignore
+				// Two sites can hold an item with the same ID.
+				'meta_query'     => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+					[
+						'key'   => 'remote_id',
+						'value' => $woo_item->get_id(),
+					],
+					[
+						'key'   => 'node_id',
+						'value' => $woo_item->get_node_id(),
+					],
+				],
 				'posts_per_page' => 1,
 				'fields'         => 'ids',
 			]
 		);
-		if ( ! empty( $stored ) ) {
-			return $stored[0];
+		return $stored[0] ?? null;
+	}
+
+	/**
+	 * Names the reader an item belongs to now, if it has moved since it was stored.
+	 *
+	 * Any event can be the first to name the new reader, as the move itself can arrive
+	 * late or never. An event older than the last one stored names a reader who may no
+	 * longer have the item, so it changes nothing.
+	 *
+	 * @param Woo_Item_Changed $woo_item The Woo_Item_Changed event.
+	 * @param int              $local_id The local post ID.
+	 * @param array            $update   The post update this store is about to make.
+	 * @return array The post update, with the new reader as author if it moved.
+	 */
+	protected static function with_moved_reader( Woo_Item_Changed $woo_item, int $local_id, array $update ): array {
+		// A backfill states the item as it is now, but carries its creation date.
+		if ( '' !== $woo_item->get_status_before() ) {
+			$timestamp = (int) $woo_item->get_timestamp();
+			if ( $timestamp < (int) get_post_meta( $local_id, 'reader_as_of', true ) ) {
+				return $update;
+			}
+			update_post_meta( $local_id, 'reader_as_of', $timestamp );
 		}
-		return self::create_item( $woo_item );
+		$email = (string) $woo_item->get_email();
+		if ( 0 === strcasecmp( $email, (string) get_post_meta( $local_id, 'user_email', true ) ) ) {
+			return $update;
+		}
+		$reader                = get_user_by( 'email', $email );
+		$update['post_author'] = $reader ? $reader->ID : 0;
+		update_post_meta( $local_id, 'user_email', $email );
+		update_post_meta( $local_id, 'user_name', $woo_item->get_user_name() );
+		return $update;
 	}
 
 	/**

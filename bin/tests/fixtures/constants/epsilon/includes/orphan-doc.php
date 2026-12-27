@@ -17,7 +17,7 @@
  */
 
 /**
- * Documented but guarded nowhere at all, so it must stay out of the catalog.
+ * Documented, and never read with defined(), so this docblock is its only location.
  *
  * @constant NEWSPACK_FIXTURE_DOC_ONLY
  * @type     bool

@@ -74,9 +74,7 @@ export const PostTypesPanel = ( { attributes, setAttributes } ) => {
 export const PostStatusesPanel = ( { attributes, setAttributes } ) => {
 	return (
 		<PanelBody title={ __( 'Additional Post Statuses', 'newspack-content-blocks' ) } initialOpen={ false }>
-			<BaseControl
-				help={ __( 'Selection here has effect only for editors, regular users will only see published posts.', 'newspack-content-blocks' ) }
-			/>
+			<BaseControl help={ __( 'Only editors see these. Readers only see published content.', 'newspack-content-blocks' ) } />
 			<CheckboxesGroup
 				values={ attributes.includedPostStatuses }
 				options={ [

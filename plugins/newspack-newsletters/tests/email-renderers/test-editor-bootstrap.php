@@ -65,4 +65,41 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 
 		remove_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
 	}
+
+	/**
+	 * The gate's markup leaves two things to the stylesheet: the registration
+	 * honeypot, which reads as a second email field, and the response and
+	 * success boxes, which announce an account nobody created. The canvas
+	 * enqueues no stylesheet, so those rules travel with the gate.
+	 */
+	public function test_critical_styles_travel_with_the_gate() {
+		$gate   = '<div class="newspack-content-gate__gate newspack-content-gate__inline-gate">'
+			. '<div class="newspack-registration"></div></div>';
+		$styled = Editor_Bootstrap::add_gate_critical_styles( $gate );
+
+		$this->assertStringStartsWith( '<style>', $styled );
+		$this->assertStringContainsString( '.newspack-registration--hidden{display:none}', $styled );
+		$this->assertStringContainsString( '.nphp', $styled );
+		$this->assertStringContainsString( $gate, $styled );
+	}
+
+	/**
+	 * An unrestricted post stages no gate, and a bare style block on the page
+	 * would be the only thing this filter had added.
+	 */
+	public function test_critical_styles_skip_an_empty_gate() {
+		$this->assertSame( '', Editor_Bootstrap::add_gate_critical_styles( '' ) );
+		$this->assertSame( '   ', Editor_Bootstrap::add_gate_critical_styles( '   ' ) );
+	}
+
+	/**
+	 * The same filter runs over the restricted article's teaser, which can be
+	 * cached past this render. A teaser carries no gate wrapper, so it goes
+	 * through untouched.
+	 */
+	public function test_critical_styles_leave_the_teaser_alone() {
+		$teaser = '<p class="wp-block-paragraph">The council approved the plan on Tuesday.</p>';
+
+		$this->assertSame( $teaser, Editor_Bootstrap::add_gate_critical_styles( $teaser ) );
+	}
 }

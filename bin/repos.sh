@@ -5,7 +5,6 @@
 
 newspack_plugins=(
 	"newspack-ads"
-	"newspack-blocks"
 	"newspack-listings"
 	"newspack-newsletters"
 	"newspack-plugin"

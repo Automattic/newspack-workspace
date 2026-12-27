@@ -6,11 +6,17 @@
 import { registerPlugin } from '@wordpress/plugins';
 import { useSelect, useDispatch } from '@wordpress/data';
 import { useEffect, useCallback, useRef } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
 
 /**
  * External dependencies
  */
 import type { ReactNode } from 'react';
+
+/**
+ * Internal dependencies
+ */
+import { SidebarSubtitle } from './components/sidebar-subtitle';
 
 const META_FIELD_NAME = newspack_block_theme_subtitle_block.post_meta_name;
 
@@ -30,11 +36,22 @@ const getEditorCanvas = (): Document => {
 	return document;
 };
 
+/**
+ * Browsers can leave a line break in the field once its text is deleted, as an
+ * element or a character. It would hide the placeholder, and the character would
+ * be saved as the subtitle.
+ */
+const clearLeftoverLineBreak = ( subtitleEl: HTMLElement ) => {
+	if ( [ '', '\n' ].includes( subtitleEl.textContent ?? '' ) ) {
+		subtitleEl.replaceChildren();
+	}
+};
+
 const appendSubtitleToTitleDOMElement = (
 	subtitle: string | undefined,
 	editorDoc: Document,
 	callback: ( updatedSubtitle: string | null ) => void
-): void => {
+): HTMLElement | null => {
 	const titleWrapperEl = editorDoc.querySelector( '.editor-visual-editor__post-title-wrapper' );
 
 	if ( titleWrapperEl ) {
@@ -50,8 +67,21 @@ const appendSubtitleToTitleDOMElement = (
                     margin-left: auto;
                     margin-right: auto;
                     margin-bottom: 2em;
+                    font-size: var(--wp--preset--font-size--large);
+                    line-height: var(--wp--custom--line-height--large);
                     padding-left: var(--wp--preset--spacing--30);
                     padding-right: var(--wp--preset--spacing--30);
+                }
+                #${ SUBTITLE_ID }:focus {
+                    outline: none;
+                }
+                #${ SUBTITLE_ID }:empty::before {
+                    content: attr(aria-placeholder);
+                    content: attr(aria-placeholder) / "";
+                    opacity: 0.62;
+                    pointer-events: none;
+                    -webkit-user-select: none;
+                    user-select: none;
                 }
             `;
 			editorDoc.head.appendChild( style );
@@ -60,10 +90,21 @@ const appendSubtitleToTitleDOMElement = (
 		if ( ! subtitleEl ) {
 			subtitleEl = editorDoc.createElement( 'div' );
 			subtitleEl.setAttribute( 'contenteditable', 'plaintext-only' );
-			subtitleEl.addEventListener( 'input', () => {
-				// Non-null: this listener runs only after the element above is created and attached.
+			subtitleEl.setAttribute( 'role', 'textbox' );
+			subtitleEl.setAttribute( 'aria-multiline', 'true' );
+			subtitleEl.setAttribute( 'aria-label', __( 'Subtitle', 'newspack-block-theme' ) );
+			subtitleEl.setAttribute( 'aria-placeholder', __( 'Add subtitle', 'newspack-block-theme' ) );
+			const save = () => {
+				// Non-null: this runs only after the element above is created and attached.
+				clearLeftoverLineBreak( subtitleEl! );
 				callback( subtitleEl!.textContent );
+			};
+			subtitleEl.addEventListener( 'input', event => {
+				if ( ! ( event as InputEvent ).isComposing ) {
+					save();
+				}
 			} );
+			subtitleEl.addEventListener( 'compositionend', save );
 			subtitleEl.id = SUBTITLE_ID;
 			// Non-null: titleWrapperEl is a rendered element, so it always has a parent node.
 			titleParent!.insertBefore( subtitleEl, titleWrapperEl.nextSibling );
@@ -73,24 +114,30 @@ const appendSubtitleToTitleDOMElement = (
 		if ( subtitleEl.textContent !== subtitleText ) {
 			subtitleEl.textContent = subtitleText;
 		}
+		return subtitleEl;
 	}
+	return null;
 };
 
 /**
  * This functionality is handled via DOM interaction, which is risky, but in the name of WYSIWYG.
- * The post subtitle is edited directly beneath the post title, and no block is
- * registered in the post editor – this block will only be registered in the site editor.
+ * The post subtitle is edited directly beneath the post title, while the canvas shows the title.
+ * The Article Subtitle block, registered in editor.tsx, only displays it.
  */
 const NewspackSubtitlePanel = (): ReactNode => {
-	const subtitle = useSelect(
+	const { subtitle, showsTitle } = useSelect( select => {
 		// The editor selectors are untyped for string-keyed stores; assert at the store boundary.
-		select =>
-			(
-				select( 'core/editor' ) as {
-					getEditedPostAttribute: ( attribute: 'meta' ) => Record< string, string | undefined >;
-				}
-			 ).getEditedPostAttribute( 'meta' )[ META_FIELD_NAME ]
-	);
+		const editor = select( 'core/editor' ) as {
+			getEditedPostAttribute: ( attribute: 'meta' ) => Record< string, string | undefined > | undefined;
+			getCurrentPostType: () => string | null;
+			getRenderingMode: () => string;
+		};
+		return {
+			subtitle: editor.getEditedPostAttribute( 'meta' )?.[ META_FIELD_NAME ],
+			// "Edit template" swaps the post for the template without reloading the editor.
+			showsTitle: editor.getCurrentPostType() === 'post' && editor.getRenderingMode() === 'post-only',
+		};
+	}, [] );
 	// Same boundary cast: useDispatch( 'core/editor' ) has no exported descriptor either.
 	const { editPost } = useDispatch( 'core/editor' ) as {
 		editPost: ( edits: { meta: Record< string, string | null > } ) => void;
@@ -110,26 +157,29 @@ const NewspackSubtitlePanel = (): ReactNode => {
 	useEffect( () => {
 		subtitleRef.current = subtitle;
 	}, [ subtitle ] );
-	// Mount effect: poll for canvas, then create element.
-	const timeoutRef = useRef< ReturnType< typeof setTimeout > | undefined >( undefined );
+	// While the canvas shows the title: poll for the title, then create the element. The canvas
+	// is redrawn around the element when the template is shown, so remove it then.
 	useEffect( () => {
+		if ( ! showsTitle ) {
+			return;
+		}
+		let timeout: ReturnType< typeof setTimeout > | undefined;
+		let subtitleEl: HTMLElement | null = null;
 		let retryCount = 0;
 		const maxRetries = 50; // 5 seconds at 100ms intervals.
 		const tryAppend = () => {
-			const editorDoc = getEditorCanvas();
-			const titleWrapperEl = editorDoc.querySelector( '.editor-visual-editor__post-title-wrapper' );
-			if ( titleWrapperEl ) {
-				appendSubtitleToTitleDOMElement( subtitleRef.current, editorDoc, saveSubtitle );
-			} else if ( retryCount < maxRetries ) {
+			subtitleEl = appendSubtitleToTitleDOMElement( subtitleRef.current, getEditorCanvas(), saveSubtitle );
+			if ( ! subtitleEl && retryCount < maxRetries ) {
 				retryCount++;
-				timeoutRef.current = setTimeout( tryAppend, 100 );
+				timeout = setTimeout( tryAppend, 100 );
 			}
 		};
 		tryAppend();
 		return () => {
-			clearTimeout( timeoutRef.current );
+			clearTimeout( timeout );
+			subtitleEl?.remove();
 		};
-	}, [] ); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [ showsTitle, saveSubtitle ] );
 
 	// Sync effect: update element when subtitle changes.
 	// Extracted from appendSubtitleToTitleDOMElement() above.
@@ -152,3 +202,5 @@ registerPlugin( 'plugin-document-setting-panel-newspack-subtitle', {
 	// IconType, so this is asserted at the registration boundary.
 	icon: null as never,
 } );
+
+registerPlugin( 'newspack-block-theme-sidebar-subtitle', { render: SidebarSubtitle } );

@@ -1,0 +1,34 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "newspack/responsive-container-breakpoint",
+	"title": "Breakpoint",
+	"category": "widgets",
+	"textdomain": "newspack-block-theme",
+	"parent": [
+		"newspack/responsive-container"
+	],
+	"attributes": {
+		"view": {
+			"type": "string",
+			"enum": [
+				"desktop",
+				"mobile"
+			],
+			"default": "desktop"
+		},
+		"lock": {
+			"type": "object",
+			"default": {
+				"move": true,
+				"remove": true
+			}
+		}
+	},
+	"supports": {
+		"html": false,
+		"lock": false,
+		"inserter": false,
+		"reusable": false
+	}
+}

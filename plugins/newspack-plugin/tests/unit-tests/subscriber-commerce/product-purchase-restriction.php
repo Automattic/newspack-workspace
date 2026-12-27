@@ -21,10 +21,9 @@ use WCS_ATT_Product_Schemes;
  * Enforcement rides `woocommerce_is_purchasable`, so these exercise the filter
  * callback the same way WooCommerce does.
  *
- * The two process-wide guards in `is_enforcement_active()` — the
- * NEWSPACK_CONTENT_GATES flag and Memberships being inactive — are verified at
- * runtime rather than here: both are a `define()` or a `class_exists()`, so
- * faking either would leak into every test that runs afterwards in the process.
+ * The process-wide guard in `is_enforcement_active()` — Memberships being
+ * inactive — is verified at runtime rather than here: it is a `class_exists()`,
+ * so faking it would leak into every test that runs afterwards in the process.
  *
  * @group subscriber-commerce
  * @group Product_Purchase_Restriction

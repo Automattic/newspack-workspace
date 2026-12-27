@@ -1,3 +1,10 @@
+## newspack-block-theme [1.34.1](https://github.com/Automattic/newspack-workspace/compare/newspack-block-theme@1.34.0...newspack-block-theme@1.34.1) (2026-12-16)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.2
+
 # newspack-block-theme [1.34.0](https://github.com/Automattic/newspack-workspace/compare/newspack-block-theme@1.33.3...newspack-block-theme@1.34.0) (2026-12-07)
 
 

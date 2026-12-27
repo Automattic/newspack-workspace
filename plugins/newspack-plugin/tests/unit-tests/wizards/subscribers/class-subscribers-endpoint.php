@@ -1208,8 +1208,10 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 	/**
 	 * The index is read by the same rules as the list row's network subscriptions, so
 	 * a plan label can never read one way in the Subscription column and another in
-	 * the filter: a padded site name is trimmed and a subscription with no plan falls
+	 * the filter: a padded site name is trimmed and a subscription with a blank plan falls
 	 * back to its ID, in both. Whatever the row would drop, the index drops too.
+	 *
+	 * /plans leaves that ID label out of its options: it names one subscription, not a plan.
 	 */
 	public function test_network_index_follows_the_same_record_rules_as_the_list_row() {
 		$this->login_admin();
@@ -1221,6 +1223,7 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 			'site_url'  => 'https://node-b.example.test',
 			'site_name' => '  Node Daily  ',
 			'status'    => 'active',
+			'plan'      => '  ',
 			'edit_url'  => 'https://node-b.example.test/wp-admin/post.php?action=edit',
 		];
 		// The same record answers both filters, the way newspack-network does.
@@ -1255,7 +1258,9 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 		$row_plan = $this->dispatch( [ 'search' => $this->scope_token . ' Labelled' ] )->get_data()['items'][0]['subscriptions'][0]['plan'];
 		$this->assertSame( 'Subscription #42 (Node Daily)', $row_plan );
 
-		$this->assertSame( [ $row_plan ], $this->dispatch_plans()->get_data()['items'], 'The only option is the valid row\'s, under the label the row shows; nothing from a malformed row leaks in.' );
+		$plans = $this->dispatch_plans()->get_data();
+		$this->assertSame( [], $plans['items'], 'A subscription known only by its ID is not offered as a plan, and nothing from a malformed row leaks in.' );
+		$this->assertSame( [ 'Node Daily' ], $plans['sites'], 'Its site is still a Managed on option.' );
 		$this->assertSame( [ $reader_id ], $this->filtered_ids( [ 'plan' => [ $row_plan ] ] ), 'The label on the row filters back to the reader.' );
 		$this->assertSame( [ $reader_id ], $this->filtered_ids( [ 'status' => [ 'active' ] ] ), 'A malformed row puts nobody in a status filter.' );
 	}

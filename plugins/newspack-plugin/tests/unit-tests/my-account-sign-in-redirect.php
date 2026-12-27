@@ -974,4 +974,49 @@ class Newspack_Test_My_Account_Sign_In_Redirect extends WP_UnitTestCase {
 		$this->assert_card_sends_a_link( $html );
 		$this->assertStringNotContainsString( 'newspack-verify-account-message', $html );
 	}
+
+	/**
+	 * A link that needs the reader signed in sends them to the homepage modal, returning
+	 * to the account URL, with its own arguments for the page they sign in on.
+	 */
+	public function test_sign_in_url_opens_the_modal_with_extra_arguments() {
+		$return_url = get_permalink( $this->account_page_id ) . 'edit-account/';
+
+		$url = My_Account_Sign_In_Redirect::get_sign_in_url( $return_url, [ 'example-flag' => 1 ] );
+
+		$this->assertStringStartsWith( home_url( '/' ) . '?', $url );
+		$this->assertStringContainsString( 'redirect=' . rawurlencode( $return_url ), $url );
+		$this->assertStringContainsString( 'example-flag=1', $url );
+		$this->assertStringEndsWith( '#signin_modal', $url );
+	}
+
+	/**
+	 * The sign-in URL follows the same filter as the My Account redirect: a page on the
+	 * site replaces the modal, and an empty or off-site one leaves the account URL.
+	 */
+	public function test_sign_in_url_follows_the_redirect_filter() {
+		$return_url   = get_permalink( $this->account_page_id );
+		$sign_in_page = home_url( '/sign-in/?redirect=' . rawurlencode( $return_url ) . '#signin_modal' );
+
+		add_filter( 'newspack_my_account_sign_in_redirect_url', fn() => $sign_in_page );
+		$url = My_Account_Sign_In_Redirect::get_sign_in_url( $return_url, [ 'example-flag' => 1 ] );
+		$this->assertStringStartsWith( home_url( '/sign-in/?' ), $url );
+		$this->assertStringContainsString( 'example-flag=1', $url );
+		$this->assertStringEndsWith( '#signin_modal', $url );
+
+		add_filter( 'newspack_my_account_sign_in_redirect_url', fn() => 'https://elsewhere.example.test/sign-in/', 11 );
+		$this->assertSame( add_query_arg( 'example-flag', 1, $return_url ), My_Account_Sign_In_Redirect::get_sign_in_url( $return_url, [ 'example-flag' => 1 ] ), 'off-site' );
+
+		add_filter( 'newspack_my_account_sign_in_redirect_url', '__return_empty_string', 12 );
+		$this->assertSame( add_query_arg( 'example-flag', 1, $return_url ), My_Account_Sign_In_Redirect::get_sign_in_url( $return_url, [ 'example-flag' => 1 ] ), 'opted out' );
+	}
+
+	/**
+	 * A URL that isn't My Account gets no modal: the reader goes to it as it is.
+	 */
+	public function test_sign_in_url_for_a_non_account_url_keeps_the_url() {
+		$url = home_url( '/story/' );
+
+		$this->assertSame( add_query_arg( 'example-flag', 1, $url ), My_Account_Sign_In_Redirect::get_sign_in_url( $url, [ 'example-flag' => 1 ] ) );
+	}
 }

@@ -110,3 +110,29 @@ describe( 'Static mode lookups', () => {
 		expect( getQueryArgs( apiFetch.mock.calls[ 1 ][ 0 ].url ).includedPostStatuses ).toEqual( [ 'publish', 'draft' ] );
 	} );
 } );
+
+describe( 'QueryControls count', () => {
+	const renderCount = props =>
+		render(
+			<QueryControls
+				postType="post"
+				numberOfItems={ 3 }
+				onNumberOfItemsChange={ () => {} }
+				contextualMode
+				onContextualModeChange={ () => {} }
+				{ ...props }
+			/>
+		);
+
+	it( 'counts items per page when the block paginates', () => {
+		const { getByRole } = renderCount( { isPaginated: true } );
+
+		expect( getByRole( 'spinbutton', { name: 'Items per page' } ) ).toBeTruthy();
+	} );
+
+	it( 'counts the number of items otherwise', () => {
+		const { getByRole } = renderCount( {} );
+
+		expect( getByRole( 'spinbutton', { name: 'Number of items' } ) ).toBeTruthy();
+	} );
+} );

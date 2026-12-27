@@ -12,7 +12,7 @@ It is a **pnpm workspace** (`plugins/*`, `themes/*`, `packages/*`) with one lock
 
 | Path | Contents | In-container path |
 | --- | --- | --- |
-| `plugins/<name>/` | 13 product plugins | `/newspack-plugins/` |
+| `plugins/<name>/` | 12 product plugins | `/newspack-plugins/` |
 | `themes/<name>/` | `newspack-theme` (classic; style variations nested inside it) and `newspack-block-theme` (FSE) | `/newspack-themes/` |
 | `packages/<name>/` | `scripts`, `components`, `colors`, `icons`, `motion`, and the private, never published `playground` and `ui-shadcn` — note the directories are unprefixed, the npm packages are `newspack-<name>` | – |
 | `repos/plugins/<name>/`, `repos/themes/<name>/` | Checkouts that live outside the monorepo | `/newspack-repos` |
@@ -22,7 +22,7 @@ It is a **pnpm workspace** (`plugins/*`, `themes/*`, `packages/*`) with one lock
 
 Each plugin/theme directory is standalone and can be zipped and installed on its own.
 
-**`packages/ui-shadcn` feeds a website that is published by hand.** A pull request that touches that package, newspack-ui (`plugins/newspack-plugin/src/newspack-ui`), `packages/colors` or `packages/motion` carries a republish note, and the site needs republishing once it merges; see `packages/ui-shadcn/AGENTS.md`.
+**`packages/ui-shadcn` feeds a website that is published by hand.** A pull request that touches that package, newspack-ui (`plugins/newspack-plugin/src/newspack-ui`), `packages/components`, `packages/colors` or `packages/motion` carries a republish note, and the site needs republishing once it merges. A pull request that adds, removes or changes a component in `packages/components` or newspack-ui also needs its page on that site, the Newspack Design System (https://npds.space.fast/), updated if it has one, or added if the site's rules call for one, and the site republished. See `packages/ui-shadcn/AGENTS.md`.
 
 **`repos/`** holds private, customer-specific or licensed checkouts (e.g. `newspack-manager`). Drop a real directory in — no registration needed, `n` commands discover them by path — then `n restart`; `bin/link-repos.sh` symlinks them into the active site. If a name also exists in `plugins/`/`themes/`, the tracked copy wins. Contents are gitignored, and a symlink *inside* `repos/` pointing outside the workspace will dangle in the container.
 
@@ -30,8 +30,7 @@ Each plugin/theme directory is standalone and can be zipped and installed on its
 
 | Plugin | Purpose |
 | --- | --- |
-| `newspack-plugin` | **Foundation.** Setup wizard, reader activation, donations, Data Events API, webhooks, content gating, and the configuration managers other plugins consume. |
-| `newspack-blocks` | Gutenberg blocks (Homepage Posts, Carousel, Author List…) |
+| `newspack-plugin` | **Foundation.** Setup wizard, reader activation, donations, Data Events API, webhooks, content gating, the configuration managers other plugins consume, and the Donate, Checkout Button, Author and Iframe blocks with modal checkout. |
 | `newspack-popups` | Campaigns/prompts; uses reader data from newspack-plugin for targeting |
 | `newspack-newsletters` | Newsletter authoring and ESP integrations (Mailchimp, ActiveCampaign…) |
 | `newspack-ads` | Google Ad Manager integration and ad placements |
@@ -44,6 +43,8 @@ Each plugin/theme directory is standalone and can be zipped and installed on its
 | `republication-tracker-tool` | Tracks republished content |
 | `super-cool-ad-inserter` | Programmatic ad insertion |
 | `botcreds-agent-access` | Scoped application passwords and REST access controls for AI agents |
+
+**`newspack-blocks` was retired after 4.38.x.** Its blocks moved to `newspack-content-blocks` (Content Loop and Carousel) and `newspack-plugin` (everything else). Block names, hooks, REST routes and CSS classes keep the `newspack-blocks` prefix, because published content and custom code depend on them: do not rename them.
 
 **Not in this monorepo** (separate repos): `newspack-manager-admin` (hub UI on newspack.com) and `newspack-manager` (companion plugin on each managed site).
 
@@ -74,9 +75,9 @@ Most cross-plugin coupling runs through `newspack-plugin`. Before changing somet
 
 **Commits** — Conventional commits (`<type>(<scope>): <subject>`), enforced by commitlint. Subject on one line, max 72 chars, no body; `Co-Authored-By` trailers after a blank line. `feat` triggers a minor release and `fix` a patch release via semantic-release, so use those only for publisher-visible change; otherwise `chore`, `ci`, `docs`, `test`, `refactor`, `perf`, `build`, `style`, `revert`. Reference issue numbers in commits and PR descriptions.
 
-**Never modify** changelog files, which CI generates. Do not hand-edit translation files either: every release attempts to regenerate all units' `.pot` (and the derived `.po`/`.mo`/`.json` where they exist) via `.github/scripts/update-translations.sh`. A unit that fails to regenerate keeps its committed files and the release continues, so a template can still lag; the failed units are named in the Slack message that stable and alpha releases post, and in the workflow log on every channel. Only a stable release on `release` commits the result, and only for the units it released. The `i18n` workflow (`workflow_dispatch`) runs the same script on demand and opens a PR when anything changed. Do not run the per-package generators that predate it (`republication-tracker-tool`'s `grunt i18n`, `newspack-blocks`' `i18n` script); they produce different output, and `grunt i18n` will also rewrite text domains in any `vendor/` or test file carrying a gettext call.
+**Never modify** changelog files, which CI generates. Do not hand-edit translation files either: every release attempts to regenerate all units' `.pot` (and the derived `.po`/`.mo`/`.json` where they exist) via `.github/scripts/update-translations.sh`. A unit that fails to regenerate keeps its committed files and the release continues, so a template can still lag; the failed units are named in the Slack message that stable and alpha releases post, and in the workflow log on every channel. Only a stable release on `release` commits the result, and only for the units it released. The `i18n` workflow (`workflow_dispatch`) runs the same script on demand and opens a PR when anything changed. Do not run the per-package generator that predates it (`republication-tracker-tool`'s `grunt i18n`); it produces different output, and will also rewrite text domains in any `vendor/` or test file carrying a gettext call.
 
-**Lint and auto-fix PHP from the workspace root: `composer phpcs -- <path>` and `composer phpcbf -- <path>`.** This is the one exception to "everything goes through `n`", and it is what per-package CI runs. Do not use a package's own `lint:php` / `fix:php`: most are a bare `./vendor/bin/phpcs` or `phpcbf` with no path argument, and PHPCS walks *up* for its config, so they resolve the root `phpcs.xml`, whose `<file>` list is the whole monorepo. For `phpcs` that means a slow, noisy scan of everything; for **`phpcbf` it means rewriting files across the whole monorepo**. Behavior varies per package (two ship a local ruleset that stays inside the package but differs from the one CI uses; `newspack-network` passes `.` and behaves correctly; two plugins have no such script at all), which is why the root command is the only one worth remembering.
+**Lint and auto-fix PHP from the workspace root: `composer phpcs -- <path>` and `composer phpcbf -- <path>`.** This is the one exception to "everything goes through `n`", and it is what per-package CI runs. Do not use a package's own `lint:php` / `fix:php`: most are a bare `./vendor/bin/phpcs` or `phpcbf` with no path argument, and PHPCS walks *up* for its config, so they resolve the root `phpcs.xml`, whose `<file>` list is the whole monorepo. For `phpcs` that means a slow, noisy scan of everything; for **`phpcbf` it means rewriting files across the whole monorepo**. Behavior varies per package (`newspack-multibranded-site` ships a local ruleset that stays inside the package but differs from the one CI uses; `newspack-network` passes `.` and behaves correctly; two plugins have no such script at all), which is why the root command is the only one worth remembering.
 
 The pre-commit hook and CI always use the root ruleset, whatever a package's local config says.
 

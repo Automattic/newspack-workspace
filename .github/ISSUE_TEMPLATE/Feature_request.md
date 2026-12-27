@@ -4,7 +4,7 @@ about: Suggest an idea for a new feature.
 ---
 
 **Plugin/theme affected**
-<!-- e.g., newspack-plugin, newspack-blocks, newspack-theme -->
+<!-- e.g., newspack-plugin, newspack-content-blocks, newspack-theme -->
 
 **Is your feature request related to a problem?**
 A clear and concise description of what the problem is. E.g., "I'm always frustrated when..."

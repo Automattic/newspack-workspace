@@ -891,10 +891,12 @@ final class Newspack_Popups_Inserter {
 	 * @param string  $tag             Wrapper element tag name. Defaults to 'article'.
 	 * @param array   $archives_popups Pre-filtered list of archive popups. If null, popups_for_post() is filtered internally.
 	 * @param string  $attrs           Optional HTML attributes string for the wrapper element (e.g. 'class="entry"').
+	 * @param integer $total_posts     Number of posts on the page. Defaults to the main query's, which a page that lists its posts another way may not match.
 	 * @return string HTML output, or empty string.
 	 */
-	public static function get_inline_prompt_html_for_archive_pages( $post_count, $tag = 'article', $archives_popups = null, $attrs = '' ) {
+	public static function get_inline_prompt_html_for_archive_pages( $post_count, $tag = 'article', $archives_popups = null, $attrs = '', $total_posts = null ) {
 		global $wp_query;
+		$total_posts = $total_posts ?? $wp_query->post_count;
 
 		if ( null === $archives_popups ) {
 			$archives_popups = array_filter( self::popups_for_post(), [ 'Newspack_Popups_Model', 'should_be_inserted_in_archive_pages' ] );
@@ -919,7 +921,7 @@ final class Newspack_Popups_Inserter {
 			// or at the end if the total posts count is less than the trigger count.
 			if ( $post_count === $archive_insertion_posts_count
 				|| ( $popup['options']['archive_insertion_is_repeating'] && 0 === $post_count % $archive_insertion_posts_count )
-				|| ( $archive_insertion_posts_count >= $wp_query->post_count && $post_count === $wp_query->post_count )
+				|| ( $archive_insertion_posts_count >= $total_posts && $post_count === $total_posts )
 			) {
 					$open_tag = ! empty( $attrs ) ? $tag . ' ' . $attrs : $tag;
 				$output  .= '<' . $open_tag . '>' . Newspack_Popups_Model::generate_popup( $popup ) . '</' . $tag . '>';

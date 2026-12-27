@@ -50,9 +50,9 @@ assert_match() {
 json_ab=$(php "$SCANNER" --source=alpha="$FIXTURES/alpha" --branch=alpha=release --sha=alpha=aaa111 \
 	--source=beta="$FIXTURES/beta" --branch=beta=trunk --sha=beta=bbb222 --format=json)
 
-echo "scan(): only the documented constant is catalogued:"
-names=$(jq -r '.constants[].name' <<<"$json_ab")
-assert_eq "exactly one documented constant" "NEWSPACK_FIXTURE_ALLOW_SYNC" "$names"
+echo "scan(): only documented constants are catalogued:"
+names=$(jq -r '[.constants[].name] | join(" ")' <<<"$json_ab")
+assert_eq "the two names that have a docblock, and no other guard" "NEWSPACK_FIXTURE_ALLOW_SYNC NEWSPACK_FIXTURE_SOMETHING_ELSE" "$names"
 assert_eq "the vendor/ guard is never scanned" "" "$(jq -r '.constants[] | select(.name == "NEWSPACK_FIXTURE_VENDORED")' <<<"$json_ab")"
 
 echo
@@ -212,22 +212,30 @@ echo
 echo "case 2 — a docblock in one file documents a guard in another:"
 orphan=$(jq '.constants[] | select(.name == "NEWSPACK_FIXTURE_ORPHAN")' <<<"$json_epsilon")
 assert_eq "documented from orphan-doc.php" "bool" "$(jq -r '.type' <<<"$orphan")"
-assert_eq "its location is the guard, not the docblock" "includes/orphan-guard.php" "$(jq -r '.locations[0].file' <<<"$orphan")"
+assert_eq "its first location is the guard" "includes/orphan-guard.php" "$(jq -r '.locations[0].file' <<<"$orphan")"
 assert_eq "has_docblock stays false for a guard with nothing adjacent" "false" "$(jq -r '.locations[0].has_docblock' <<<"$orphan")"
+orphan_doc_line=$(grep -n -B3 '@constant NEWSPACK_FIXTURE_ORPHAN' "$FIXTURES/epsilon/includes/orphan-doc.php" | grep '/\*\*' | cut -d- -f1)
+assert_eq "the docblock is a location of its own, at the line it starts on" "epsilon includes/orphan-doc.php $orphan_doc_line true" \
+	"$(jq -r '.locations[1] | "\(.source) \(.file) \(.line) \(.has_docblock)"' <<<"$orphan")"
+assert_eq "and there is no third one" "2" "$(jq '.locations | length' <<<"$orphan")"
 
 echo
 echo "case 3 — code between the docblock and the guard still documents it:"
 non_adjacent=$(jq '.constants[] | select(.name == "NEWSPACK_FIXTURE_NON_ADJACENT")' <<<"$json_epsilon")
 assert_eq "documented despite the multi-line condition" "bool" "$(jq -r '.type' <<<"$non_adjacent")"
+assert_eq "the guard and the docblock are both locations" "false true" "$(jq -r '[.locations[].has_docblock] | join(" ")' <<<"$non_adjacent")"
+assert_eq "a guard with its docblock right above it gets no second location" "1" "$(jq '.locations | length' <<<"$indirect")"
 
 echo
-echo "a documented constant that is guarded nowhere is still not catalogued:"
-assert_eq "absent from the catalog" "" "$(jq -r '.constants[] | select(.name == "NEWSPACK_FIXTURE_DOC_ONLY")' <<<"$json_epsilon")"
+echo "a documented constant that no defined() reads is catalogued at its docblock:"
+doc_only=$(jq '.constants[] | select(.name == "NEWSPACK_FIXTURE_DOC_ONLY")' <<<"$json_epsilon")
+assert_eq "its fields are read" "bool false draft" "$(jq -r '"\(.type) \(.default) \(.status)"' <<<"$doc_only")"
+assert_eq "its one location is the docblock" "1 includes/orphan-doc.php true" "$(jq -r '"\(.locations | length) \(.locations[0].file) \(.locations[0].has_docblock)"' <<<"$doc_only")"
 if [[ "$undocumented_epsilon_md" == *"NEWSPACK_FIXTURE_DOC_ONLY"* ]]; then
-	echo "  FAIL: a docblock with no guard anywhere invented a constant"
+	echo "  FAIL: a documented constant was listed as undocumented"
 	failures=$((failures + 1))
 else
-	echo "  ok: absent from the undocumented list too"
+	echo "  ok: absent from the undocumented list"
 fi
 
 echo

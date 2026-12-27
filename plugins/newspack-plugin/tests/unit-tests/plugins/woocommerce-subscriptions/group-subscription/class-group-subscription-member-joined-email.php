@@ -356,20 +356,6 @@ class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Without the Access Control flag the email isn't offered to publishers, or sent.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
-	 */
-	public function test_not_registered_without_the_access_control_flag() {
-		remove_all_filters( 'newspack_email_configs' );
-		remove_all_actions( 'newspack_group_subscription_member_joined' );
-		Group_Subscription_Member_Joined_Email::init();
-		$this->assertArrayNotHasKey( Group_Subscription_Member_Joined_Email::EMAIL_TYPE, apply_filters( 'newspack_email_configs', [] ) );
-		$this->assertFalse( has_action( 'newspack_group_subscription_member_joined' ), 'Nothing is sent either.' );
-	}
-
-	/**
 	 * With the Access Control flag the email is offered, as a reader-revenue email.
 	 *
 	 * @runInSeparateProcess

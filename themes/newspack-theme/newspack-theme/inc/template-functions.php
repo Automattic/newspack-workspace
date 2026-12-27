@@ -695,7 +695,7 @@ function newspack_get_apca_contrast( float $background_y, float $text_y ): float
  * black. The constants are the SA98G set from apca-w3 0.1.9.
  *
  * Keep in sync with: Newspack_Blocks::get_color_for_contrast() and getColorForContrast() in donate/utils.ts
- * (newspack-blocks), \Newspack\newspack_get_color_contrast() (newspack-plugin), getContrastColor() in
+ * (newspack-plugin), \Newspack\newspack_get_color_contrast() (newspack-plugin), getContrastColor() in
  * contrast-color.js (packages/components), Newspack_Popups_Model::contrast_text_color() (newspack-popups)
  * and Newspack_Listings\Curated_List_Block\contrast_text_color() (newspack-listings). The block theme's
  * Newspack_Block_Theme\Contrast::get_text_color() makes the same pick (it leaves the property unset for unparseable input).
@@ -935,3 +935,22 @@ function newspack_corrections_per_page( $query ) { // phpcs:ignore WordPressVIPM
 	return $query;
 }
 add_filter( 'pre_get_posts', 'newspack_corrections_per_page' );
+
+/**
+ * Get a post's custom featured image caption.
+ *
+ * Returns the caption only when the per-post override is enabled. The
+ * "Include image credit" toggle is not applied here: single posts apply it
+ * themselves, and archives follow the Customizer's credit setting.
+ *
+ * @param int $post_id Post ID.
+ * @return string The custom caption, or an empty string when there is none.
+ */
+function newspack_get_featured_image_custom_caption( $post_id ) {
+	if ( ! $post_id || ! get_post_meta( $post_id, 'newspack_post_featured_image_caption_enabled', true ) ) {
+		return '';
+	}
+
+	// Trim so a whitespace-only caption counts as blank and falls through to the defaults, matching the editor's check.
+	return trim( (string) get_post_meta( $post_id, 'newspack_post_featured_image_caption', true ) );
+}

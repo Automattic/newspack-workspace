@@ -28,6 +28,8 @@
 		],
 		"exclude-from-classmap": [
 			"includes/export/class-csv-batch-exporter.php",
+			"includes/export/class-readers-csv-exporter.php",
+			"includes/export/class-subscription-rows-exporter.php",
 			"includes/export/class-subscriptions-csv-exporter.php",
 			"includes/export/class-users-csv-exporter.php",
 			"includes/class-modal-checkout.php",

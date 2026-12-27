@@ -1995,7 +1995,7 @@ class Audience_Subscription_Products extends Wizard {
 				'manage_products_url'              => admin_url( 'edit.php?post_type=product' ),
 				'policy_source_is_mock'            => Subscription_Policy_Resolver::IS_MOCK,
 				'woocommerce_subscriptions_active' => function_exists( 'wcs_get_subscriptions' ),
-				// The generator's links are served by newspack-blocks' URL trigger, so
+				// The generator's links are served by the modal checkout's URL trigger, so
 				// the gate is that method rather than the plugin being active.
 				'promo_links_supported'            => method_exists( '\Newspack_Blocks\Modal_Checkout', 'maybe_setup_url_triggered_checkout' ),
 			]

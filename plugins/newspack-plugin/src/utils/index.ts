@@ -120,6 +120,17 @@ export function registerCheckoutActivity( action: string, cb?: ActivityDataCallb
 }
 
 /**
+ * Request a URL that builds the WooCommerce cart, before opening the modal checkout on the
+ * page the request ends on. The header tells the server that nobody sees the response, so
+ * it keeps WooCommerce's errors for the modal. See Modal_Checkout::CART_SETUP_HEADER.
+ *
+ * @param url The URL that builds the cart.
+ */
+export function fetchCartSetup( url: string ): Promise< Response > {
+	return fetch( url, { headers: { 'X-Newspack-Cart-Setup': '1' } } );
+}
+
+/**
  * Whether a button is in its loading state.
  *
  * @param {HTMLElement} button The button.

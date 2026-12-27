@@ -33,14 +33,9 @@ class Force_Public_Exemption_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Enable the feature and register the exemption meta for a case.
-	 *
-	 * Per-case so the disabled-feature case below can run without it.
+	 * Register the exemption meta for a case.
 	 */
 	private function enable_gates_and_register() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
 		Content_Restriction_Control::register_meta();
 		$this->reset_restriction_cache();
 		Content_Gate::flush_gates_cache();
@@ -321,25 +316,6 @@ class Force_Public_Exemption_Test extends WP_UnitTestCase {
 			Content_Restriction_Control::IS_EXEMPT_META_KEY,
 			get_post_custom( $post_id ),
 			'get_post_custom() must not carry it either.'
-		);
-	}
-
-	/**
-	 * A site that never turned Access Control on gets no exemption at all.
-	 *
-	 * Separate process because the feature flag is a constant.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
-	 */
-	public function test_the_fallback_is_inert_when_the_feature_is_disabled() {
-		// NEWSPACK_CONTENT_GATES is undefined in the default test env.
-		$post_id = self::factory()->post->create();
-		update_post_meta( $post_id, Content_Restriction_Control::WC_FORCE_PUBLIC_META_KEY, 'yes' );
-
-		$this->assertEmpty(
-			get_post_meta( $post_id, Content_Restriction_Control::IS_EXEMPT_META_KEY, true ),
-			'With the feature off, the Memberships flag must not produce an exemption.'
 		);
 	}
 }

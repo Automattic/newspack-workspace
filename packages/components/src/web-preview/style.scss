@@ -45,6 +45,11 @@
 		overflow: hidden;
 	}
 
+	&__focus-guard {
+		position: fixed;
+		top: 0;
+	}
+
 	&__interior {
 		animation: appear-animation 125ms ease-in-out;
 		animation-fill-mode: forwards;

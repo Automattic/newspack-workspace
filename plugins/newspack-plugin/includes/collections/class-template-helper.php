@@ -407,7 +407,7 @@ class Template_Helper {
 	 * Render articles block.
 	 * Reuses the Content Loop block.
 	 *
-	 * @uses newspack-blocks/homepage-articles Content Loop block from newspack-blocks plugin.
+	 * @uses newspack-blocks/homepage-articles Content Loop block from the Newspack Content Blocks plugin.
 	 *
 	 * @param array  $post_ids       Array of post IDs.
 	 * @param string $section_header The header of the section.
@@ -423,12 +423,13 @@ class Template_Helper {
 
 		$block_name = 'newspack-blocks/homepage-articles';
 
-		// Check if the required block is registered.
-		if ( ! \WP_Block_Type_Registry::get_instance()->is_registered( $block_name ) ) {
+		// Without Newspack Content Blocks, the Newspack Block Theme registers a stand-in under the same name that renders nothing; its editor script tells it apart.
+		$block_type = \WP_Block_Type_Registry::get_instance()->get_registered( $block_name );
+		if ( ! $block_type || in_array( 'newspack-block-theme-block-fallbacks', (array) $block_type->editor_script_handles, true ) ) {
 			// Surface dependency for logged-in editors.
 			return ( current_user_can( 'edit_posts' ) )
 				/* translators: %s is the block name */
-				? sprintf( esc_html__( 'The %s block is required but not available. Please install and activate the Newspack Blocks plugin.', 'newspack-plugin' ), '<code>' . esc_html( $block_name ) . '</code>' )
+				? sprintf( esc_html__( 'The %s block is required but not available. Please install and activate the Newspack Content Blocks plugin.', 'newspack-plugin' ), '<code>' . esc_html( $block_name ) . '</code>' )
 				: '';
 		}
 

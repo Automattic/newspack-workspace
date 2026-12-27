@@ -38,6 +38,15 @@ class Newspack_Test_Plugin_Manager extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Newspack Blocks is retired: still managed, but not offered on the Plugins screen.
+	 */
+	public function test_newspack_blocks_is_managed_but_quiet() {
+		$managed_plugins = Plugin_Manager::get_managed_plugins();
+		$this->assertArrayHasKey( 'newspack-blocks', $managed_plugins );
+		$this->assertTrue( $managed_plugins['newspack-blocks']['Quiet'] );
+	}
+
+	/**
 	 * Test the plugin-slug parser.
 	 */
 	public function test_get_plugin_slug() {

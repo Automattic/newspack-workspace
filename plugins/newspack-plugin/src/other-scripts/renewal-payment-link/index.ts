@@ -7,7 +7,7 @@
 /**
  * Internal dependencies
  */
-import { domReady } from '../../utils';
+import { domReady, fetchCartSetup } from '../../utils';
 
 window.newspackRAS = window.newspackRAS || [];
 
@@ -91,7 +91,7 @@ export function openPayment( config: NewspackRenewalPaymentLinkConfig ): boolean
 		spinner.remove();
 	};
 	const paymentUrl = config.paymentUrl;
-	fetch( paymentUrl )
+	fetchCartSetup( paymentUrl )
 		.then( response => open( response.url || paymentUrl ) )
 		.catch( () => open( paymentUrl ) );
 	removeLinkParams( config.params );

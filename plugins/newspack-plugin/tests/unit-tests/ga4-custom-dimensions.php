@@ -287,8 +287,8 @@ class Newspack_Test_GA4_Custom_Dimensions extends WP_UnitTestCase {
 	 * Every name must fit the Admin API before it reaches a property: a bad one
 	 * fails the create with a 4xx that the provisioner records as permanent, and
 	 * only the monthly recheck retries it. Every group is switched on so the
-	 * gated entries are checked too; `access_source` needs the gating constant
-	 * and is not checked here.
+	 * gated entries are checked too, `access_source` included: Audience
+	 * Management is on in tests.
 	 */
 	public function test_dimension_names_fit_the_admin_api_rules() {
 		foreach ( [ 'access_control', 'woocommerce', 'donations', 'ab_testing' ] as $group ) {
@@ -415,18 +415,12 @@ class Newspack_Test_GA4_Custom_Dimensions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Memberships alone is enough for a gate but not for `access_source`, so it
-	 * must not ride along with the gate group. Isolated because sibling suites
-	 * define NEWSPACK_CONTENT_GATES, which cannot then be unset.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
+	 * With Audience Management off, Access Control enforces nothing, so
+	 * `access_source` is never sent, even where the gate group is provisioned.
 	 */
-	public function test_access_source_is_not_provisioned_for_the_gate_group_alone() {
-		$this->assertFalse(
-			Newspack\Content_Gate::is_gating_active(),
-			'Process isolation failed: gating leaked in, so this was never tested.'
-		);
+	public function test_access_source_is_not_provisioned_while_gating_is_inactive() {
+		add_filter( 'newspack_reader_activation_enabled', '__return_false' );
+		$this->assertFalse( Newspack\Content_Gate::is_gating_active(), 'Precondition: gating is inactive.' );
 
 		add_filter( 'newspack_ga4_dimensions_access_control_enabled', '__return_true' );
 		$dimensions = GA4_Custom_Dimensions::get_dimensions();
@@ -437,13 +431,12 @@ class Newspack_Test_GA4_Custom_Dimensions extends WP_UnitTestCase {
 
 	/**
 	 * The predicates themselves, not the filter plumbing. This environment loads
-	 * no WooCommerce, no Memberships, and defines no gating constant.
+	 * no WooCommerce and no Campaigns plugin.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
 	public function test_predicates_are_false_on_a_site_running_neither_feature() {
-		$this->assertFalse( GA4_Custom_Dimensions::is_access_control_enabled(), 'No gating constant and no Memberships means no access control.' );
 		$this->assertFalse( GA4_Custom_Dimensions::is_woocommerce_enabled(), 'No WooCommerce means no checkout parameters.' );
 		$this->assertFalse( GA4_Custom_Dimensions::is_donations_enabled(), 'No WooCommerce and the default platform means no donation parameters.' );
 		$this->assertFalse( GA4_Custom_Dimensions::is_ab_testing_enabled(), 'No Campaigns plugin means no A/B testing parameters.' );
@@ -465,22 +458,6 @@ class Newspack_Test_GA4_Custom_Dimensions extends WP_UnitTestCase {
 		$this->assertTrue( GA4_Custom_Dimensions::is_woocommerce_enabled(), 'A loaded WooCommerce switches the checkout dimensions on, with no filter.' );
 		$this->assertTrue( GA4_Custom_Dimensions::is_donations_enabled(), 'A loaded WooCommerce is also a donation platform.' );
 		$this->assertArrayHasKey( 'product_id', GA4_Custom_Dimensions::get_dimensions(), 'The checkout dimensions follow the automatic detection.' );
-	}
-
-	/**
-	 * The same for access control, via the gates constant. Isolated because
-	 * NEWSPACK_CONTENT_GATES cannot be unset once defined.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
-	 */
-	public function test_access_control_predicate_follows_the_gates_constant() {
-		$this->assertFalse( GA4_Custom_Dimensions::is_access_control_enabled(), 'Process isolation failed: gating leaked in, so this was never tested.' );
-
-		define( 'NEWSPACK_CONTENT_GATES', true );
-
-		$this->assertTrue( GA4_Custom_Dimensions::is_access_control_enabled(), 'The gates constant switches the gate dimensions on, with no filter.' );
-		$this->assertArrayHasKey( 'gate_post_id', GA4_Custom_Dimensions::get_dimensions(), 'The gate dimensions follow the automatic detection.' );
 	}
 
 	/**
@@ -511,14 +488,9 @@ class Newspack_Test_GA4_Custom_Dimensions extends WP_UnitTestCase {
 	/**
 	 * The pair sits last in priority, after every other group and after
 	 * `access_source`: at the property's dimension cap it is the first to lose
-	 * a slot, as the group fewest sites turn on. Isolated because the gating
-	 * constant cannot be unset.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
+	 * a slot, as the group fewest sites turn on.
 	 */
 	public function test_ab_testing_dimensions_come_last_even_on_a_gated_site() {
-		define( 'NEWSPACK_CONTENT_GATES', true );
 		add_filter( 'newspack_ga4_dimensions_ab_testing_enabled', '__return_true' );
 
 		$keys = array_keys( GA4_Custom_Dimensions::get_dimensions() );

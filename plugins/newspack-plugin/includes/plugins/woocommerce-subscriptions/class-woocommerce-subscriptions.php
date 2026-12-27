@@ -965,6 +965,35 @@ class WooCommerce_Subscriptions {
 	}
 
 	/**
+	 * Whether a cart item is one WooCommerce Subscriptions is re-adding to take a
+	 * payment for a subscription the reader already has.
+	 *
+	 * `WCS_Cart_Renewal::setup_cart()` puts the subscription's own line items back
+	 * in the cart at their stored quantity and price — for a renewal, a resubscribe,
+	 * or the initial payment on a pending subscription — and that runs the add-to-cart
+	 * guards. Limits on what a reader may choose to buy don't belong there: none of
+	 * these is a choice, and a reader outside a limit the publisher has since changed
+	 * would be locked out of paying for the plan they already have.
+	 *
+	 * The keys are the `$cart_item_key` properties of the classes that set them.
+	 *
+	 * @param array $cart_item_data Cart item data.
+	 *
+	 * @return bool
+	 */
+	public static function is_payment_cart_item( $cart_item_data ): bool {
+		if ( ! is_array( $cart_item_data ) ) {
+			return false;
+		}
+		foreach ( [ 'subscription_renewal', 'subscription_resubscribe', 'subscription_initial_payment' ] as $key ) {
+			if ( ! empty( $cart_item_data[ $key ] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Initialize WooCommerce Subscriptions Integration.
 	 */
 	public static function woocommerce_subscriptions_integration_init() {
@@ -980,6 +1009,7 @@ class WooCommerce_Subscriptions {
 		include_once __DIR__ . '/class-subscription-restarted-email.php';
 		include_once __DIR__ . '/class-subscription-update-emails.php';
 		include_once __DIR__ . '/class-zero-total-renewals.php';
+		include_once __DIR__ . '/class-name-your-price-payments.php';
 		include_once __DIR__ . '/class-subscription-reactivation.php';
 		include_once __DIR__ . '/class-complimentary-access.php';
 		include_once __DIR__ . '/class-complimentary-access-reports.php';
@@ -995,6 +1025,7 @@ class WooCommerce_Subscriptions {
 		Subscription_Restarted_Email::init();
 		Subscription_Update_Emails::init();
 		Zero_Total_Renewals::init();
+		Name_Your_Price_Payments::init();
 		Subscription_Reactivation::init();
 		Complimentary_Access::init();
 		Complimentary_Access_Reports::init();
@@ -1305,22 +1336,26 @@ class WooCommerce_Subscriptions {
 	 *
 	 * @param int[]            $user_ids        User IDs.
 	 * @param \WC_Subscription $subscription    The subscription.
-	 * @param bool             $is_group_toggle Whether a group was turned on or off.
+	 * @param bool             $is_group_toggle Whether a group was turned on or off. False for a
+	 *                                          gift's recipient changing or a subscription moving
+	 *                                          to another customer.
 	 */
-	private static function announce_readers_changed( array $user_ids, $subscription, bool $is_group_toggle = false ): void {
+	public static function announce_readers_changed( array $user_ids, $subscription, bool $is_group_toggle = false ): void {
 		$user_ids = array_values( array_unique( array_filter( array_map( 'intval', $user_ids ), fn( $user_id ) => $user_id > 0 ) ) );
 		if ( empty( $user_ids ) ) {
 			return;
 		}
 		/**
 		 * Fires when who holds a subscription changes in a way no subscription status
-		 * event reports: a gift's recipient changes or is cleared, or a group
-		 * subscription is turned on or off.
+		 * event reports: a gift's recipient changes or is cleared, a group
+		 * subscription is turned on or off, or an admin moves the subscription to
+		 * another customer.
 		 *
 		 * @param int[]            $user_ids        Readers who may have gained or lost the subscription.
 		 * @param \WC_Subscription $subscription    The subscription.
 		 * @param bool             $is_group_toggle Whether a group was turned on or off, which names
-		 *                                          its members. Otherwise a gift's recipient changed. A
+		 *                                          its members. Otherwise a gift's recipient changed
+		 *                                          or the subscription moved to another customer. A
 		 *                                          reader can be both a recipient and a member, so
 		 *                                          membership alone doesn't tell the two apart.
 		 */

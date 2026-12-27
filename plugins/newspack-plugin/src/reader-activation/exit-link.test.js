@@ -111,4 +111,15 @@ describe( 'My Account exit link', () => {
 			expect( link.href ).toBe( `${ origin }/` );
 		}
 	);
+
+	it( 'keeps the icon when it changes the label', () => {
+		document.body.innerHTML = `<a class="newspack-my-account__home-link" href="${ origin }/" data-story-label="Continue reading"><svg></svg><span class="newspack-my-account__home-link-label">Back to homepage</span></a>`;
+		const link = document.querySelector( 'a' );
+		visit( '/2026/12/a-story/', 'story', storyA );
+		visit( '/my-account/', 'keep' );
+
+		expect( link.querySelector( 'svg' ) ).not.toBeNull();
+		expect( link.textContent ).toBe( 'Continue reading' );
+		expect( link.href ).toBe( storyA );
+	} );
 } );
