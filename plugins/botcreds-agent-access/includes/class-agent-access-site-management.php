@@ -33,8 +33,8 @@ class Agent_Access_Site_Management {
 	 *
 	 * @return string
 	 */
-	public static function meta_key() {
-		return self::META_PREFIX . get_current_blog_id();
+	public static function meta_key( $field = 'site_management' ) {
+		return ( 'agent_custom_css' === $field ? '_agent_access_custom_css_' : self::META_PREFIX ) . get_current_blog_id();
 	}
 
 	/**
@@ -43,8 +43,8 @@ class Agent_Access_Site_Management {
 	 * @param int $user_id Target user.
 	 * @return bool
 	 */
-	public static function is_enabled( $user_id ) {
-		return '1' === get_user_meta( $user_id, self::meta_key(), true );
+	public static function is_enabled( $user_id, $field = 'site_management' ) {
+		return '1' === get_user_meta( $user_id, self::meta_key( $field ), true );
 	}
 
 	/**
@@ -75,13 +75,13 @@ class Agent_Access_Site_Management {
 	 * @param int $user_id Target agent.
 	 * @return bool|null|WP_Error Enabled value, no change, or denied/invalid input.
 	 */
-	public static function requested_grant( $user_id ) {
+	public static function requested_grant( $user_id, $field = 'site_management' ) {
 		// Caller checks the AJAX nonce before invoking this method.
 		// phpcs:disable WordPress.Security.NonceVerification.Missing
-		if ( ! isset( $_POST['site_management'] ) ) {
+		if ( ! isset( $_POST[ $field ] ) ) {
 			return null;
 		}
-		$value = wp_unslash( $_POST['site_management'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Strict '0'/'1' allowlist below; never coerce malformed privilege grants.
+		$value = wp_unslash( $_POST[ $field ] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Strict '0'/'1' allowlist below; never coerce malformed privilege grants.
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		if ( ! self::can_manage( $user_id ) ) {
 			return new WP_Error( 'site_management_forbidden', __( 'Only a signed-in administrator with user-management permissions can change an agent\'s site-management access.', 'botcreds-agent-access' ) );
@@ -98,7 +98,7 @@ class Agent_Access_Site_Management {
 	 * @param int       $user_id Target agent.
 	 * @param bool|null $enabled Validated decision, or null to preserve the grant.
 	 */
-	public static function save( $user_id, $enabled ) {
+	public static function save( $user_id, $enabled, $field = 'site_management' ) {
 		if ( null === $enabled ) {
 			return;
 		}
@@ -106,9 +106,9 @@ class Agent_Access_Site_Management {
 			return;
 		}
 		if ( $enabled ) {
-			update_user_meta( $user_id, self::meta_key(), '1' );
+			update_user_meta( $user_id, self::meta_key( $field ), '1' );
 		} else {
-			delete_user_meta( $user_id, self::meta_key() );
+			delete_user_meta( $user_id, self::meta_key( $field ) );
 		}
 	}
 
@@ -161,6 +161,7 @@ class Agent_Access_Site_Management {
 		$user = get_userdata( $user_id );
 		if ( ! $user || ! in_array( Agent_Access_Role::ROLE_SLUG, $user->roles, true ) ) {
 			delete_user_meta( $user_id, self::meta_key() );
+			delete_user_meta( $user_id, self::meta_key( 'agent_custom_css' ) );
 		}
 	}
 }

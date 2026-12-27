@@ -3,7 +3,7 @@
  * Plugin Name: BotCreds Agent Access
  * Plugin URI:  https://botcreds.com/
  * Description: Scoped, per-agent application passwords for AI agents, MCP clients, and automation tools.
- * Version:     2.4.6
+ * Version:     2.4.7
  * Author:      Joe Boydston
  * Author URI:  https://botcreds.com
  * License:     GPL-2.0-or-later
@@ -45,12 +45,22 @@ require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-user-directo
 Agent_Access_User_Directory::init();
 require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-woo-read.php';
 Agent_Access_Woo_Read::init();
+require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-shared-patterns.php';
+Agent_Access_Shared_Patterns::init();
 require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-rate-limiter.php';
 require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-approval-queue.php';
 require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-rollback.php';
 require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-content-policy.php';
 require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-connection.php';
 Agent_Access_Connection::init();
+require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-custom-css.php';
+Agent_Access_Custom_CSS::init();
+require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-block-preview.php';
+Agent_Access_Block_Preview::init();
+require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-save-guard.php';
+Agent_Access_Save_Guard::init();
+require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-html-text.php';
+Agent_Access_HTML_Text::init();
 
 /**
  * Initialize the plugin.

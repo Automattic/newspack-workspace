@@ -4,7 +4,7 @@ Tags: ai-agents, mcp, application-passwords, rest-api, security
 Requires at least: 5.7
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.4.6
+Stable tag: 2.4.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -137,6 +137,13 @@ No. Integration scopes permit routes, not WordPress capabilities. The account's 
 3. The "Connected" state showing status and revoke option.
 
 == Changelog ==
+
+= 2.4.7 =
+* Add native Patterns scope and a separate Edit shared patterns permission for patterns owned by another user.
+* Prevent managed page and pattern saves that would silently lose markup to WordPress HTML filtering.
+* Add no-write block replacement and HTML text previews. No Apply endpoint is included.
+* Restore the opt-in, restricted Custom CSS stylesheet. Does not grant unfiltered HTML.
+* Keep WooCommerce read grants and existing publication policies.
 
 = 2.4.6 =
 * Add separate Customers, Orders, Subscriptions and Products read grants under Additional permissions. Requires an approved Read only managed application password. Covers the WooCommerce v3 collection and single-record REST routes, plus v1 subscriptions. Does not change the account role or grant writes, WordPress directory access, or adjacent routes. Agent Access does not redact personally identifiable information (PII) from WooCommerce responses. Grant only the access needed and configure the connecting agent to minimize collection and redact personal data before logging, storing, or sharing it.

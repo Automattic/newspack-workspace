@@ -130,6 +130,8 @@
 		if (!container) return data;
 		var listUsers = container.querySelector('.agent-access-scope-list-users');
 		if (listUsers) data.scope_list_users = listUsers.checked ? '1' : '0';
+		var shared = container.querySelector('.agent-access-shared-patterns');
+		if (shared) data.scope_shared_patterns = shared.checked ? '1' : '0';
 		container.querySelectorAll('.agent-access-woo-read').forEach(function (cb) {
 			data.woo_reads.push([cb.name, cb.checked ? '1' : '0']);
 		});
@@ -161,7 +163,7 @@
 		(data.woo_reads || []).forEach(function (field) {
 			parts.push(encodeURIComponent(field[0]) + '=' + field[1]);
 		});
-		['scope_list_users', 'scope_assign_authors', 'scope_read_only', 'scope_seo_only', 'scope_full', 'scope_all_custom', 'scope_custom_routes'].forEach(function (key) {
+		['scope_shared_patterns', 'scope_list_users', 'scope_assign_authors', 'scope_read_only', 'scope_seo_only', 'scope_full', 'scope_all_custom', 'scope_custom_routes'].forEach(function (key) {
 			if (data[key]) parts.push(key + '=' + encodeURIComponent(data[key]));
 		});
 		data.scope_types.forEach(function (type) {
@@ -173,7 +175,9 @@
 	/** Optional field is omitted for older forms and unauthorized actors. */
 	function encodeSiteManagement(container) {
 		var control = container ? container.querySelector('.agent-access-site-management') : null;
-		return control ? '&site_management=' + (control.checked ? '1' : '0') : '';
+		var css = container ? container.querySelector('.agent-access-custom-css') : null;
+		return (control ? '&site_management=' + (control.checked ? '1' : '0') : '') +
+			(css ? '&agent_custom_css=' + (css.checked ? '1' : '0') : '');
 	}
 
 	/**

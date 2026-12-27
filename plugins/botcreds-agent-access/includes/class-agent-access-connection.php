@@ -98,7 +98,9 @@ class Agent_Access_Connection {
 				'additional_permissions' => array(
 					'list_users'                   => in_array( Agent_Access_User_Directory::SCOPE, $scope, true ),
 					'assign_authors'               => in_array( Agent_Access_Authors::SCOPE, $scope, true ),
+					'edit_shared_patterns'        => Agent_Access_Shared_Patterns::enabled( $scope ),
 					'woocommerce_read'             => Agent_Access_Woo_Read::configured( $scope ),
+					'custom_css'                   => true === Agent_Access_Custom_CSS::permissions(),
 					'site_management_account_wide' => Agent_Access_Site_Management::is_enabled( $user->ID ),
 				),
 				'dependencies'           => array(
@@ -112,7 +114,13 @@ class Agent_Access_Connection {
 					'per_minute' => $limits['per_minute'] ?? null,
 					'per_hour'   => $limits['per_hour'] ?? null,
 				),
+				'block_preview'          => array(
+					'mode' => 'preview_only',
+					'block_map' => rest_url( 'agent-access/v1/{collection}/{id}/block-map' ),
+					'preview' => rest_url( 'agent-access/v1/{collection}/{id}/replace-with-pattern/preview' ),
+				),
 				'endpoints'              => array(
+					'custom_css'         => rest_url( 'agent-access/v1/custom-css' ),
 					'current_user'       => rest_url( 'wp/v2/users/me' ),
 					'user_directory'     => rest_url( 'wp/v2/users' ),
 					'yoast_seo_template' => rest_url( 'agent-access/v1/yoast-seo/{id}' ),
