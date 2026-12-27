@@ -13,6 +13,8 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 
 global $wpdb;
 
+delete_option( 'agent_access_custom_css' );
+
 // Remove Agent Access post meta from all posts.
 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.SlowDBQuery.slow_db_query_meta_key
 $wpdb->delete( $wpdb->postmeta, array( 'meta_key' => '_agent_access_created' ) );
@@ -50,7 +52,7 @@ foreach ( $agent_access_user_ids as $agent_access_uid ) {
 foreach ( $agent_access_user_ids as $agent_access_uid ) {
 	$agent_access_user_meta = get_user_meta( $agent_access_uid );
 	foreach ( array_keys( $agent_access_user_meta ) as $agent_access_key ) {
-		if ( 0 === strpos( $agent_access_key, '_agent_access_site_management_' ) ) {
+		if ( 0 === strpos( $agent_access_key, '_agent_access_site_management_' ) || 0 === strpos( $agent_access_key, '_agent_access_custom_css_' ) ) {
 			delete_user_meta( $agent_access_uid, $agent_access_key );
 		}
 	}

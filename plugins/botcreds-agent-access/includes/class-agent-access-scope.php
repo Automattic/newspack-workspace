@@ -105,6 +105,11 @@ class Agent_Access_Scope {
 			return is_wp_error( $valid ) ? $valid : $result;
 		}
 
+		// POST carries private preview input; the handler is strictly read-only.
+		if ( 'POST' === $method && preg_match( '#^/agent-access/v1/(pages|blocks)/[1-9][0-9]*/html-text/preview/?$#D', $request->get_route() ) ) {
+			return $result;
+		}
+
 		// Wildcard — full write access.
 		if ( in_array( '*', $slugs, true ) ) {
 			return $result;
@@ -119,6 +124,9 @@ class Agent_Access_Scope {
 		$allowed_routes = self::build_allowed_routes( $slugs );
 
 		$route = $request->get_route();
+		if ( in_array( 'wp_block', $slugs, true ) && preg_match( '#^/wp/v2/blocks(?:/[1-9][0-9]*)?/?$#D', $route ) ) {
+			return $result;
+		}
 
 		if ( ! self::route_matches_patterns( $route, $allowed_routes ) ) {
 			return new WP_Error(
@@ -211,6 +219,10 @@ class Agent_Access_Scope {
 			}
 
 			if ( Agent_Access_User_Directory::SCOPE === $slug || '*' === $slug || '__read_only__' === $slug || self::ALL_CUSTOM_ENDPOINTS === $slug ) {
+				continue;
+			}
+
+			if ( 'wp_block' === $slug || Agent_Access_Shared_Patterns::SCOPE === $slug ) {
 				continue;
 			}
 
@@ -522,6 +534,16 @@ class Agent_Access_Scope {
 				'slug'      => $slug,
 				'label'     => $obj->labels->singular_name ?? ucfirst( $slug ),
 				'rest_base' => $obj->rest_base ? $obj->rest_base : $slug,
+			);
+		}
+
+		// Patterns are REST-enabled but intentionally not a public post type.
+		$patterns = get_post_type_object( 'wp_block' );
+		if ( $patterns && $patterns->show_in_rest && 'blocks' === $patterns->rest_base ) {
+			$result[] = array(
+				'slug'      => 'wp_block',
+				'label'     => __( 'Patterns', 'botcreds-agent-access' ),
+				'rest_base' => 'blocks',
 			);
 		}
 

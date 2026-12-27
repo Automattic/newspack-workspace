@@ -352,7 +352,7 @@ class Agent_Access_Admin {
 		check_ajax_referer( 'agent_access_create', 'nonce' );
 
 		// Self-service connections cannot promote their account.
-		if ( isset( $_POST['site_management'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- AJAX nonce verified above.
+		if ( isset( $_POST['site_management'] ) || isset( $_POST['agent_custom_css'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- AJAX nonce verified above.
 			wp_send_json_error( __( 'Site-management access must be set by another administrator.', 'botcreds-agent-access' ) );
 		}
 
@@ -431,6 +431,11 @@ class Agent_Access_Admin {
 			wp_send_json_error( $site_management->get_error_message() );
 		}
 
+		$custom_css = Agent_Access_Site_Management::requested_grant( $user_id, Agent_Access_Custom_CSS::FIELD );
+		if ( is_wp_error( $custom_css ) ) {
+			wp_send_json_error( $custom_css->get_error_message() );
+		}
+
 		$scope = self::collect_scope_from_post( $user_id );
 		if ( is_wp_error( $scope ) ) {
 			wp_send_json_error( $scope->get_error_message() );
@@ -453,6 +458,7 @@ class Agent_Access_Admin {
 		Agent_Access_Content_Policy::save( $user_id, $result['uuid'], $policy );
 
 		Agent_Access_Site_Management::save( $user_id, $site_management );
+		Agent_Access_Site_Management::save( $user_id, $custom_css, Agent_Access_Custom_CSS::FIELD );
 
 		$connection_info = $this->api->get_connection_info( $result['password'], $user_id );
 
@@ -538,6 +544,11 @@ class Agent_Access_Admin {
 			wp_send_json_error( $site_management->get_error_message() );
 		}
 
+		$custom_css = Agent_Access_Site_Management::requested_grant( $user_id, Agent_Access_Custom_CSS::FIELD );
+		if ( is_wp_error( $custom_css ) ) {
+			wp_send_json_error( $custom_css->get_error_message() );
+		}
+
 		$uuid       = $existing['uuid'];
 		$scope      = self::collect_scope_from_post( $user_id );
 		if ( is_wp_error( $scope ) ) {
@@ -551,6 +562,7 @@ class Agent_Access_Admin {
 		Agent_Access_Rate_Limiter::save( $user_id, $uuid, $rate_limit );
 
 		Agent_Access_Site_Management::save( $user_id, $site_management );
+		Agent_Access_Site_Management::save( $user_id, $custom_css, Agent_Access_Custom_CSS::FIELD );
 
 		wp_send_json_success( __( 'Settings saved.', 'botcreds-agent-access' ) );
 	}
@@ -595,9 +607,16 @@ class Agent_Access_Admin {
 					<input type="checkbox" class="agent-access-site-management" value="1" <?php checked( Agent_Access_Site_Management::is_enabled( $user_id ) ); ?>>
 					<?php esc_html_e( 'Manage site settings, appearance, and menus.', 'botcreds-agent-access' ); ?>
 				</label>
-				<?php $this->render_help_tooltip( __( 'Site management', 'botcreds-agent-access' ), __( 'Applies to every session and credential for this Agent account on this site. Grants manage_options and edit_theme_options, not user management or plugin/theme installation. Endpoint scopes still apply. Turning this off removes only the grant from this plugin; permissions from other sources are preserved.', 'botcreds-agent-access' ) ); ?>
+				<?php $this->render_help_tooltip( __( 'Site management', 'botcreds-agent-access' ), __( 'Applies to every session and credential for this Agent account on this site. Grants manage_options and edit_theme_options, not custom CSS, theme switching, user management or plugin/theme installation. Endpoint scopes still apply. Turning this off removes only the grant from this plugin; permissions from other sources are preserved.', 'botcreds-agent-access' ) ); ?>
 				</div>
-				<p class="agent-access-brief"><?php esc_html_e( 'Applies to every session and credential for this agent account.', 'botcreds-agent-access' ); ?></p>
+				<p class="agent-access-brief"><?php esc_html_e( 'Applies to every session and credential for this agent account. Does not include custom CSS or theme switching.', 'botcreds-agent-access' ); ?></p>
+		<?php
+		?>
+				<div class="agent-access-control-row">
+					<label><input type="checkbox" class="agent-access-custom-css" value="1" <?php checked( Agent_Access_Site_Management::is_enabled( $user_id, Agent_Access_Custom_CSS::FIELD ) ); ?>> <?php esc_html_e( 'Allow custom CSS (beta)', 'botcreds-agent-access' ); ?></label>
+					<?php $this->render_help_tooltip( __( 'Custom CSS', 'botcreds-agent-access' ), __( 'Lets this account’s Full Agent Access credentials replace one shared, site-wide stylesheet through the Agent Access API. It cannot edit the theme’s CSS or switch themes. Turning off access stops new edits but does not remove saved CSS; clear the stylesheet first if you want to remove it.', 'botcreds-agent-access' ) ); ?>
+				</div>
+				<p class="agent-access-brief"><?php esc_html_e( 'Applies site-wide through the Agent Access API. Requires Full credential scope.', 'botcreds-agent-access' ); ?></p>
 		<?php
 		if ( $table_row ) :
 			?>
@@ -629,7 +648,7 @@ class Agent_Access_Admin {
 		$routes_id = wp_unique_id( 'agent-access-custom-routes-' );
 		// Preserve grants for post types whose plugins are temporarily inactive.
 		foreach ( $scope as $slug ) {
-			if ( is_string( $slug ) && '' !== $slug && '/' !== $slug[0] && ! in_array( $slug, array( '*', '__read_only__', Agent_Access_Yoast_SEO::SCOPE, Agent_Access_Yoast_SEO::LEGACY_SCOPE, Agent_Access_Authors::SCOPE, Agent_Access_User_Directory::SCOPE, Agent_Access_Scope::ALL_CUSTOM_ENDPOINTS ), true ) && ! in_array( $slug, Agent_Access_Woo_Read::GRANTS, true ) && ! in_array( $slug, $known_types, true ) ) {
+			if ( is_string( $slug ) && '' !== $slug && '/' !== $slug[0] && ! in_array( $slug, array( '*', '__read_only__', Agent_Access_Shared_Patterns::SCOPE, Agent_Access_Yoast_SEO::SCOPE, Agent_Access_Yoast_SEO::LEGACY_SCOPE, Agent_Access_Authors::SCOPE, Agent_Access_User_Directory::SCOPE, Agent_Access_Scope::ALL_CUSTOM_ENDPOINTS ), true ) && ! in_array( $slug, Agent_Access_Woo_Read::GRANTS, true ) && ! in_array( $slug, $known_types, true ) ) {
 				$types[] = array(
 					'slug'  => $slug,
 					'label' => $slug,
@@ -748,6 +767,13 @@ class Agent_Access_Admin {
 					<?php endforeach; ?>
 				</fieldset>
 			<?php endif; ?>
+			<?php if ( Agent_Access_User_Directory::can_assign( $user_id ) ) : ?>
+				<div class="agent-access-control-row"><label>
+					<input type="checkbox" class="agent-access-shared-patterns" value="1" <?php checked( in_array( Agent_Access_Shared_Patterns::SCOPE, $scope, true ) ); ?>>
+					<?php esc_html_e( 'Edit shared patterns', 'botcreds-agent-access' ); ?>
+				</label></div>
+				<p class="agent-access-brief"><?php esc_html_e( 'Requires Patterns under WordPress content. Allows edits to patterns owned by other users, without allowing deletion through this grant or bypassing HTML filtering. Editing a synced pattern changes every place it is used.', 'botcreds-agent-access' ); ?></p>
+			<?php endif; ?>
 			<?php $this->render_site_management_control( $user_id, false ); ?>
 		</details>
 		<?php endif; ?>
@@ -797,6 +823,13 @@ class Agent_Access_Admin {
 				$woo_grants[] = $marker;
 			}
 		}
+		$shared = in_array( Agent_Access_Shared_Patterns::SCOPE, $old_scope, true );
+		if ( isset( $_POST['scope_shared_patterns'] ) ) {
+			if ( ! Agent_Access_User_Directory::can_assign( $user_id ) || ! in_array( $_POST['scope_shared_patterns'], array( '0', '1' ), true ) ) {
+				return new WP_Error( 'shared_pattern_grant_forbidden', __( 'Only a signed-in user-managing administrator may change shared pattern access.', 'botcreds-agent-access' ) );
+			}
+			$shared = '1' === $_POST['scope_shared_patterns'];
+		}
 		if ( ! empty( $_POST['scope_read_only'] ) ) {
 			return array_merge( array( '__read_only__' ), $read_grants, $woo_grants );
 		}
@@ -832,7 +865,7 @@ class Agent_Access_Admin {
 				if ( ! Agent_Access_Scope::is_valid_custom_pattern( $slug ) ) {
 					return new WP_Error( 'invalid_scope', __( 'Use custom route prefixes such as /newspack-workflows/v1/*; core WordPress routes belong in the content scope.', 'botcreds-agent-access' ) );
 				}
-			} elseif ( '*' !== $slug && ( sanitize_key( $slug ) !== $slug || '__read_only__' === $slug || in_array( $slug, Agent_Access_Woo_Read::GRANTS, true ) || Agent_Access_User_Directory::SCOPE === $slug || Agent_Access_Authors::SCOPE === $slug || Agent_Access_Yoast_SEO::SCOPE === $slug || Agent_Access_Yoast_SEO::LEGACY_SCOPE === $slug || Agent_Access_Scope::ALL_CUSTOM_ENDPOINTS === $slug ) ) {
+			} elseif ( '*' !== $slug && ( sanitize_key( $slug ) !== $slug || '__read_only__' === $slug || Agent_Access_Shared_Patterns::SCOPE === $slug || in_array( $slug, Agent_Access_Woo_Read::GRANTS, true ) || Agent_Access_User_Directory::SCOPE === $slug || Agent_Access_Authors::SCOPE === $slug || Agent_Access_Yoast_SEO::SCOPE === $slug || Agent_Access_Yoast_SEO::LEGACY_SCOPE === $slug || Agent_Access_Scope::ALL_CUSTOM_ENDPOINTS === $slug ) ) {
 				return new WP_Error( 'invalid_scope', __( 'Invalid scope settings.', 'botcreds-agent-access' ) );
 			}
 			$clean[] = $slug;
@@ -851,6 +884,9 @@ class Agent_Access_Admin {
 			$clean[] = Agent_Access_Scope::ALL_CUSTOM_ENDPOINTS;
 		}
 		// An explicit empty selection must never turn into full write access.
+		if ( $shared && in_array( 'wp_block', $clean, true ) ) {
+			$clean[] = Agent_Access_Shared_Patterns::SCOPE;
+		}
 		return array_values( array_unique( array_merge( empty( $clean ) ? array( '__read_only__' ) : $clean, $read_grants ) ) );
 	}
 
