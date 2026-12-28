@@ -141,7 +141,7 @@ class Agent_Access_Activity_Log {
 			return null;
 		}
 		$item = WP_Application_Passwords::get_user_application_password( get_current_user_id(), $uuid );
-		return is_array( $item ) && isset( $item['name'] ) && AGENT_ACCESS_APP_PASSWORD_NAME === $item['name'] ? $uuid : null;
+		return Agent_Access_Credential_Guard::is_managed( get_current_user_id(), $item ) ? $uuid : null;
 	}
 
 	/**

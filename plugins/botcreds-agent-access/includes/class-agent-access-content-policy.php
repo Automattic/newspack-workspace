@@ -11,8 +11,8 @@
  * user, so separate credentials for the same user are governed independently.
  *
  * Predefined tiers:
- *   strict   — publish → pending review; max 10 posts/day
- *   standard — publish → draft (default); unlimited
+ *   strict   — publish → pending review; live posts locked; max 10 posts/day
+ *   standard — publish → draft (default); live posts locked; unlimited
  *   open     — publish allowed; unlimited
  *
  * @package BotCreds Agent Access
@@ -40,6 +40,7 @@ class Agent_Access_Content_Policy {
 	 */
 	public static function init() {
 		add_action( 'init', array( __CLASS__, 'register_cpt_hooks' ), 999 );
+		add_filter( 'rest_request_before_callbacks', array( __CLASS__, 'block_live_delete' ), 10, 3 );
 	}
 
 	/**
@@ -110,18 +111,110 @@ class Agent_Access_Content_Policy {
 
 		// ── Publish gating (applies on both create AND update) ────────────
 		if ( 'allow' !== $policy['publish_gating'] ) {
-			$request_status = $request->get_param( 'status' );
-			if (
-				( isset( $prepared_post->post_status ) && 'publish' === $prepared_post->post_status ) ||
-				'publish' === $request_status
-			) {
-				$prepared_post->post_status = $policy['publish_gating']; // 'draft' | 'pending'
-				// Also lock the request param so the REST layer can't bypass via status field.
-				$request->set_param( 'status', $policy['publish_gating'] );
+			$existing       = $is_create ? null : get_post( $prepared_post->ID );
+			$current_status = $existing ? $existing->post_status : null;
+
+			// Editing a live post would change what readers see without review.
+			if ( $existing && self::is_live( $existing ) && ! self::is_autosave( $request ) ) {
+				return self::live_post_error();
+			}
+
+			// Moving a scheduled post's date can publish it at once, with no status in the request.
+			if ( 'future' === $current_status && ( property_exists( $prepared_post, 'post_date' ) || property_exists( $prepared_post, 'post_date_gmt' ) ) ) {
+				return new WP_Error(
+					'agent_schedule_locked',
+					__( 'This agent cannot change the date of a scheduled post.', 'botcreds-agent-access' ),
+					array( 'status' => 403 )
+				);
+			}
+
+			// Allow only unpublished statuses. WordPress turns "future" into "publish"
+			// when the date is not ahead, and custom statuses may be public. Repeating
+			// an unpublished post's current status changes nothing, so it is left alone.
+			$allowed = array( 'draft', 'pending' );
+			if ( 'publish' !== $current_status ) {
+				$allowed[] = $current_status;
+			}
+			foreach ( array( $prepared_post->post_status ?? null, $request->get_param( 'status' ) ) as $status ) {
+				if ( null !== $status && ! in_array( $status, $allowed, true ) ) {
+					$prepared_post->post_status = $policy['publish_gating']; // 'draft' | 'pending'
+					// Also lock the request param so the REST layer can't bypass via status field.
+					$request->set_param( 'status', $policy['publish_gating'] );
+					break;
+				}
 			}
 		}
 
 		return $prepared_post;
+	}
+
+	/**
+	 * Stop a gated credential from trashing or deleting a live post.
+	 *
+	 * Checks the matched controller, so it covers every post type and route.
+	 *
+	 * @param mixed           $response Current response.
+	 * @param array           $handler  Matched route handler.
+	 * @param WP_REST_Request $request  The REST request.
+	 * @return mixed
+	 */
+	public static function block_live_delete( $response, $handler, $request ) {
+		$callback = $handler['callback'] ?? null;
+		if ( is_wp_error( $response ) || ! is_array( $callback ) || ! isset( $callback[0], $callback[1] ) ||
+			! $callback[0] instanceof WP_REST_Posts_Controller || 'delete_item' !== $callback[1] ) {
+			return $response;
+		}
+
+		$uuid = Agent_Access_Activity_Log::get_authenticated_botcreds_uuid();
+		if ( ! $uuid ) {
+			return $response;
+		}
+
+		$policy = self::get_policy( self::get( get_current_user_id(), $uuid ) );
+		if ( ! $policy || 'allow' === $policy['publish_gating'] ) {
+			return $response;
+		}
+
+		$post = get_post( (int) $request['id'] );
+		return $post && self::is_live( $post ) ? self::live_post_error() : $response;
+	}
+
+	/**
+	 * Build the error for a blocked change to a live post.
+	 *
+	 * @return WP_Error
+	 */
+	private static function live_post_error() {
+		return new WP_Error(
+			'agent_live_post_locked',
+			__( 'This agent cannot change or delete content that is already published. Ask a person to make the change.', 'botcreds-agent-access' ),
+			array( 'status' => 403 )
+		);
+	}
+
+	/**
+	 * Whether readers can see this post now.
+	 *
+	 * Limited to post types with their own public pages. Patterns, templates and
+	 * menus are always "published" and are controlled by their own scopes.
+	 *
+	 * @param WP_Post $post The post.
+	 * @return bool
+	 */
+	private static function is_live( $post ) {
+		$status = get_post_status_object( $post->post_status );
+		return $status && $status->public && is_post_type_viewable( $post->post_type );
+	}
+
+	/**
+	 * Whether the request saves an autosave, which on a live post is stored as a
+	 * revision and does not change what readers see.
+	 *
+	 * @param WP_REST_Request $request The REST request.
+	 * @return bool
+	 */
+	private static function is_autosave( $request ) {
+		return 1 === preg_match( '#/autosaves/?$#i', $request->get_route() );
 	}
 
 	/**
@@ -243,19 +336,19 @@ class Agent_Access_Content_Policy {
 		return array(
 			'strict'   => array(
 				'label'           => __( 'Strict (pending review, 10/day)', 'botcreds-agent-access' ),
-				'description'     => __( 'Agent posts go to Pending Review. Max 10 posts per day. Good for untrusted or new agents.', 'botcreds-agent-access' ),
+				'description'     => __( 'Agent posts go to Pending Review. Published posts cannot be edited or deleted. Max 10 posts per day. Good for untrusted or new agents.', 'botcreds-agent-access' ),
 				'publish_gating'  => 'pending',
 				'max_daily_posts' => 10,
 			),
 			'standard' => array(
 				'label'           => __( 'Standard (draft, unlimited)', 'botcreds-agent-access' ),
-				'description'     => __( 'Agent posts are saved as drafts. A human publishes. Recommended default.', 'botcreds-agent-access' ),
+				'description'     => __( 'Agent posts are saved as drafts. A human publishes. Published posts cannot be edited or deleted. Recommended default.', 'botcreds-agent-access' ),
 				'publish_gating'  => 'draft',
 				'max_daily_posts' => 0,
 			),
 			'open'     => array(
 				'label'           => __( 'Open (publish allowed)', 'botcreds-agent-access' ),
-				'description'     => __( 'Agent may publish directly. Use only for fully trusted, supervised agents.', 'botcreds-agent-access' ),
+				'description'     => __( 'Agent may publish directly, and edit or delete published posts. Use only for fully trusted, supervised agents.', 'botcreds-agent-access' ),
 				'publish_gating'  => 'allow',
 				'max_daily_posts' => 0,
 			),

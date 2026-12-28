@@ -155,22 +155,6 @@ class Agent_Access_Scope {
 	 * @return array|null
 	 */
 	public static function get_slugs_for_current_request() {
-		// Pro Auth token path.
-		if ( ! empty( $GLOBALS['_agent_access_pro_token_row'] ) ) {
-			$scope = $GLOBALS['_agent_access_pro_token_row']->scope ?? null;
-			if ( null === $scope || '' === $scope ) {
-				// Default: posts + attachment (posts_media equivalent).
-				return array( 'post', 'attachment' );
-			}
-			// If the pro token row stores a v2 JSON slug array, use it.
-			$decoded = json_decode( $scope, true );
-			if ( is_array( $decoded ) ) {
-				return $decoded;
-			}
-			// Otherwise treat as legacy key.
-			return self::migrate_legacy_scope( $scope );
-		}
-
 		// Authorization depends on the verified credential, never audit attribution.
 		$uuid = Agent_Access_Activity_Log::get_authenticated_botcreds_uuid();
 		if ( ! $uuid ) {

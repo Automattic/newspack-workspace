@@ -1,6 +1,6 @@
 # Verified credential identity, independent of client headers — rc.11
 
-BotCreds authorization must resolve the authenticated Application Password UUID against the current user's stored credential and its exact BotCreds name. Never route authorization through audit-source guesses based on User-Agent, URL query parameters or other client-controlled attribution hints.
+BotCreds authorization must resolve the authenticated Application Password UUID against the current user's stored credential. A credential is managed if it has the exact BotCreds name or has Agent Access settings stored against its UUID, so renaming it does not remove its limits. Never route authorization through audit-source guesses based on User-Agent, URL query parameters or other client-controlled attribution hints.
 
 `Agent_Access_Activity_Log::get_authenticated_botcreds_uuid()` performs that verified lookup. Scope resolves directly from it; audit source prioritizes it before MCP User-Agent / Jetpack hints, so rate-limit and content-policy recognition also remain attached to the verified credential. Ordinary human sessions and unrelated credentials keep their existing behavior.
 

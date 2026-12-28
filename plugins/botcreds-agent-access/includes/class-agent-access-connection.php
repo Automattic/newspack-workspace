@@ -43,7 +43,7 @@ class Agent_Access_Connection {
 		if ( ! get_current_user_id() ) {
 			return new WP_Error( 'agent_connection_auth_required', __( 'Authenticate with your managed Agent Access application password.', 'botcreds-agent-access' ), array( 'status' => 401 ) );
 		}
-		if ( ! empty( $GLOBALS['_agent_access_pro_token_row'] ) || ! Agent_Access_Activity_Log::get_authenticated_botcreds_uuid() || ! current_user_can( 'read' ) ) {
+		if ( ! Agent_Access_Activity_Log::get_authenticated_botcreds_uuid() || ! current_user_can( 'read' ) ) {
 			return new WP_Error( 'agent_connection_credential_required', __( 'This endpoint requires a managed BotCreds application password, not a browser session or another credential type.', 'botcreds-agent-access' ), array( 'status' => 403 ) );
 		}
 		return true;
@@ -130,6 +130,7 @@ class Agent_Access_Connection {
 					'Configured grants are not a guarantee that an operation is permitted. Native account permissions, content ownership, dependencies, scope precedence, approval and content policies also apply.',
 					'Read-only overrides write grants. SEO-only writes must use the dedicated Yoast route. Author assignment requires already-editable content within scope and Co-Authors Plus author IDs, not WordPress user IDs.',
 					'List users applies only to native users GET/HEAD requests; use context=view and X-WP-Total for counts. It grants no user management.',
+					'Under the strict and standard content policies, new content cannot be published, already published content cannot be edited or deleted, and scheduled dates cannot be changed.',
 					'Rate limits are configured ceilings, not remaining quota. Standard authentication bookkeeping and legacy scope migration may occur on reads.',
 				),
 				'help_url'               => 'https://wordpress.org/plugins/botcreds-agent-access/#faq',

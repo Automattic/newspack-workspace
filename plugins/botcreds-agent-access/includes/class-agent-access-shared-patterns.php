@@ -54,8 +54,7 @@ class Agent_Access_Shared_Patterns {
 		$preview = preg_match( '#^/agent-access/v1/blocks/([1-9][0-9]*)/html-text/(map|preview)$#D', $route, $matches ) &&
 			( 'map' === $matches[2] ? in_array( $method, array( 'GET', 'HEAD' ), true ) : 'POST' === $method );
 		if ( null !== $response || ( ! $preview && ! preg_match( '#^/wp/v2/blocks/([1-9][0-9]*)/?$#D', $route, $matches ) ) ||
-			! in_array( $request->get_method(), array( 'GET', 'HEAD', 'POST', 'PUT', 'PATCH' ), true ) ||
-			! empty( $GLOBALS['_agent_access_pro_token_row'] ) ) {
+			! in_array( $request->get_method(), array( 'GET', 'HEAD', 'POST', 'PUT', 'PATCH' ), true ) ) {
 			return $response;
 		}
 		$id = (int) $matches[1];

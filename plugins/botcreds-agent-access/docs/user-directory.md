@@ -11,7 +11,7 @@ This is not user management. No `edit_users`, `create_users`, `delete_users`, `p
 ## Authorization boundary
 
 - Protected scope marker: `__list_users__`, stored with the selected managed Application Password UUID.
-- Only native verified BotCreds Application Passwords qualify; not browser cookies, manually named credentials, ungranted managed passwords, spoofable audit headers, or Pro tokens.
+- Only native verified BotCreds Application Passwords qualify; not browser cookies, manually created credentials, ungranted managed passwords, or spoofable audit headers.
 - Adds `list_users` only during GET/HEAD callbacks for `/wp/v2/users`, `/wp/v2/users/{id}`, and `/wp/v2/users/me` on the active site.
 - A callback request stack bounds the temporary grant and restores outer context after nested dispatch. No role or stored user capability changes occur.
 - Read-only and Yoast-only retain the independent read grant without relaxing write enforcement. Full write scope does not imply directory access.

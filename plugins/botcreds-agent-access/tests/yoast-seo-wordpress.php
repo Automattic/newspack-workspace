@@ -1,5 +1,6 @@
 <?php
 /** Run with wp eval-file on disposable QA with Yoast active. */
+require_once __DIR__ . '/helper-scoped-credential.php';
 $GLOBALS['aa_seo_checks'] = 0;
 function aa_seo_check( $ok, $message ) { if ( ! $ok ) { throw new RuntimeException( $message ); } ++$GLOBALS['aa_seo_checks']; }
 $uid = wp_insert_user( array( 'user_login' => 'aa_seo_regression', 'user_pass' => wp_generate_password( 40 ), 'role' => 'editor' ) );
@@ -10,14 +11,14 @@ try {
 	$server = rest_get_server();
 	$scope = array( Agent_Access_Yoast_SEO::SCOPE );
 	foreach ( array( $scope, array_merge( $scope, array( '*', 'post', Agent_Access_Scope::ALL_CUSTOM_ENDPOINTS, '/agent-access/v1/*' ) ) ) as $grants ) {
-		$GLOBALS['_agent_access_pro_token_row'] = (object) array( 'scope' => wp_json_encode( $grants ) );
+		aa_use_scope( $uid, $grants );
 		foreach ( array( 'POST', 'PUT', 'PATCH', 'DELETE' ) as $method ) {
 			foreach ( array( '/wp/v2/posts', '/wp/v2/posts/' . $post_id, '/wp/v2/posts/' . $post_id . '/autosaves', '/wp/v2/batch', '/batch/v1', '/wp/v2/settings', '/wp/v2/categories', '/yoast/v1/save', '/newspack-workflows/v1/run' ) as $route ) {
 				aa_seo_check( 403 === $server->dispatch( new WP_REST_Request( $method, $route ) )->get_status(), 'deny ' . $method . $route );
 			}
 		}
 	}
-	$GLOBALS['_agent_access_pro_token_row'] = (object) array( 'scope' => wp_json_encode( $scope ) );
+	aa_use_scope( $uid, $scope );
 	$route = Agent_Access_Yoast_SEO::ROUTE . $post_id;
 	foreach ( array( 'POST', 'PUT', 'PATCH' ) as $method ) {
 		$r = new WP_REST_Request( $method, $route ); $r->set_header( 'Content-Type', 'application/json' );
@@ -52,10 +53,10 @@ try {
 	aa_seo_check( 400 === $server->dispatch( $r )->get_status(), 'files rejected' );
 	aa_seo_check( 403 === $server->dispatch( new WP_REST_Request( 'DELETE', $route ) )->get_status(), 'SEO delete forbidden' );
 	aa_seo_check( 200 === $server->dispatch( new WP_REST_Request( 'GET', $route ) )->get_status(), 'read back SEO' );
-	$GLOBALS['_agent_access_pro_token_row']->scope = wp_json_encode( array( '__read_only__', Agent_Access_Yoast_SEO::SCOPE, '*' ) );
+	aa_use_scope( $uid, array( '__read_only__', Agent_Access_Yoast_SEO::SCOPE, '*' ) );
 	$r = new WP_REST_Request( 'POST', $route ); $r->set_header( 'Content-Type', 'application/json' ); $r->set_body( '{"title":"Not saved"}' );
 	aa_seo_check( 403 === $server->dispatch( $r )->get_status(), 'read only beats mixed grants' );
-	unset( $GLOBALS['_agent_access_pro_token_row'] );
+	unset( $GLOBALS['wp_rest_application_password_uuid'] );
 	wp_set_current_user( 0 );
 	aa_seo_check( 401 === $server->dispatch( $r )->get_status(), 'anonymous denied' );
 	wp_set_current_user( $uid );
@@ -68,6 +69,6 @@ try {
 	aa_seo_check( 'Yoast SEO only' === Agent_Access_Scope::get_label( $scope ), 'scope label' );
 	echo 'PASS ' . $GLOBALS['aa_seo_checks'] . " hosted SEO scope and durable-data assertions\n";
 } finally {
-	unset( $GLOBALS['_agent_access_pro_token_row'] ); wp_set_current_user( 0 );
+	unset( $GLOBALS['wp_rest_application_password_uuid'] ); wp_set_current_user( 0 );
 	wp_delete_post( $post_id, true ); require_once ABSPATH . 'wp-admin/includes/user.php'; wp_delete_user( $uid );
 }

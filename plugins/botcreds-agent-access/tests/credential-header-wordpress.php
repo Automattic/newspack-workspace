@@ -20,7 +20,7 @@ try {
   aa_header_check( 'strict' === Agent_Access_Rate_Limiter::get_tier_for_current_request(), 'rate limit preserved ' . $ua );
   $request = new WP_REST_Request( 'POST', '/wp/v2/posts/1' );
   aa_header_check( is_wp_error( Agent_Access_Scope::enforce( null, rest_get_server(), $request ) ), 'core writes denied ' . $ua );
-  $request->set_param( 'status', 'publish' ); $prepared = (object) array( 'ID' => 1, 'post_status' => 'publish' );
+  $request->set_param( 'status', 'publish' ); $prepared = (object) array( 'post_status' => 'publish' );
   aa_header_check( 'draft' === Agent_Access_Content_Policy::apply( $prepared, $request )->post_status, 'content policy preserved ' . $ua );
  }
  unset( $GLOBALS['wp_rest_application_password_uuid'] );

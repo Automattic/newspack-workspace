@@ -89,7 +89,7 @@ class Agent_Access_API {
 		$passwords = WP_Application_Passwords::get_user_application_passwords( $user_id );
 
 		foreach ( $passwords as $item ) {
-			if ( $item['name'] === AGENT_ACCESS_APP_PASSWORD_NAME ) {
+			if ( Agent_Access_Credential_Guard::is_managed( $user_id, $item ) ) {
 				return $item;
 			}
 		}

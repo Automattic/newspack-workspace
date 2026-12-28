@@ -1,13 +1,14 @@
 <?php
 /** Hosted regression runner. Run with wp eval-file; never package in the plugin ZIP. */
 if ( ! defined( 'DOING_AJAX' ) ) { define( 'DOING_AJAX', true ); }
+require_once __DIR__ . '/helper-scoped-credential.php';
 $GLOBALS['aa_checks'] = 0;
 function aa_check( $ok, $label ) {
 	if ( ! $ok ) { throw new RuntimeException( 'FAIL: ' . $label ); }
 	++$GLOBALS['aa_checks'];
 }
 function aa_enforce( $scope, $route, $method = 'POST' ) {
-	$GLOBALS['_agent_access_pro_token_row'] = (object) array( 'scope' => wp_json_encode( $scope ) );
+	aa_use_scope( $GLOBALS['aa_scope_user'], $scope );
 	return Agent_Access_Scope::enforce( null, rest_get_server(), new WP_REST_Request( $method, $route ) );
 }
 function aa_parse( $input ) {
@@ -38,6 +39,8 @@ foreach ( array( 'newspack-workflows/v1', 'wc/v3', 'wp-future/v1', 'acme/v1', 'w
 	register_rest_route( $ns, '/aa-scope-probe', array( 'methods' => 'GET,POST,PUT,DELETE', 'permission_callback' => function () { return current_user_can( 'manage_options' ); }, 'callback' => function () { return array( 'aa_probe' => true ); } ) );
 }
 $uid = 0;
+$GLOBALS['aa_scope_user'] = wp_insert_user( array( 'user_login' => 'aa_scope_actor_' . wp_generate_password( 8, false ), 'user_pass' => wp_generate_password( 32 ), 'role' => 'editor' ) );
+if ( is_wp_error( $GLOBALS['aa_scope_user'] ) ) { throw new RuntimeException( 'Scope actor setup failed' ); }
 try {
 	$custom = Agent_Access_Scope::ALL_CUSTOM_ENDPOINTS;
 	foreach ( array( 'POST', 'PUT', 'PATCH', 'DELETE' ) as $method ) {
@@ -60,7 +63,7 @@ try {
 	foreach ( array( 'GET', 'HEAD', 'OPTIONS' ) as $method ) {
 		aa_check( null === aa_enforce( array( '__read_only__' ), '/wc/v3/orders', $method ), 'reads pass scope gate ' . $method );
 	}
-	unset( $GLOBALS['_agent_access_pro_token_row'] );
+	unset( $GLOBALS['wp_rest_application_password_uuid'] );
 	aa_check( null === Agent_Access_Scope::enforce( null, rest_get_server(), new WP_REST_Request( 'POST', '/wc/v3/orders' ) ), 'ordinary cookie/non-agent requests untouched' );
 	$discovered = array_column( Agent_Access_Scope::get_custom_integrations(), 'slug' );
 	aa_check( in_array( '/newspack-workflows/v1/*', $discovered, true ), 'discover Workflows' );
@@ -95,7 +98,7 @@ try {
 	aa_check( array( '*' ) === Agent_Access_Scope::get( $uid, $uuid ), 'full access survives database roundtrip' );
 	update_user_meta( $uid, Agent_Access_Scope::META_PREFIX . $uuid, 'posts_media' );
 	aa_check( array( 'post', 'attachment' ) === Agent_Access_Scope::get( $uid, $uuid ), 'legacy database migration' );
-	unset( $GLOBALS['_agent_access_pro_token_row'] );
+	unset( $GLOBALS['wp_rest_application_password_uuid'] );
 	wp_set_current_user( $uid );
 	$request = new WP_REST_Request( 'PUT', '/newspack-workflows/v1/aa-scope-probe' );
 	$response = rest_do_request( $request );
@@ -125,8 +128,9 @@ try {
 	$response = rest_do_request( new WP_REST_Request( 'PUT', '/newspack-workflows/v1/aa-scope-probe' ) );
 	aa_check( in_array( $response->get_status(), array( 401, 403 ), true ), 'endpoint still enforces native WordPress permission callback' );
 } finally {
-	unset( $GLOBALS['_agent_access_pro_token_row'] );
+	unset( $GLOBALS['wp_rest_application_password_uuid'] );
 	$_POST = array(); wp_set_current_user( 0 );
-	if ( $uid && ! is_wp_error( $uid ) ) { require_once ABSPATH . 'wp-admin/includes/user.php'; wp_delete_user( $uid ); }
+	require_once ABSPATH . 'wp-admin/includes/user.php'; wp_delete_user( $GLOBALS['aa_scope_user'] );
+	if ( $uid && ! is_wp_error( $uid ) ) { wp_delete_user( $uid ); }
 }
 echo 'PASS ' . $GLOBALS['aa_checks'] . " hosted WordPress scope assertions; fixtures cleaned.\n";

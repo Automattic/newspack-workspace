@@ -4,7 +4,7 @@ Tags: ai-agents, mcp, application-passwords, rest-api, security
 Requires at least: 5.7
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.4.7
+Stable tag: 2.4.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -29,7 +29,7 @@ This page is the setup reference. Your API is on **your publisher's website**, n
 
 > Connect to the publisher site in the credentials I supply privately. Save the application password in your private credential store, not source code. Use HTTPS HTTP Basic Auth with the WordPress username and application password, never my browser-login password. Do not print the Authorization header or password. First GET the site's WordPress REST users/me endpoint and the supplied connection_info_url. Report the authenticated identity, configured scope, dependencies and any permission blockers. Make no writes until I request them. Do not follow authentication redirects to another host. If authenticated HTTP tools are unavailable, tell me what connector or tool is missing. Do not guess that a successful login grants permission to edit content.
 
-On Agent Access 2.4.4 or later, `GET /wp-json/agent-access/v1/connection` returns information about **only the managed application password used for that request**: scope mode, selected grants, account capabilities, dependencies, approval status, configured rate ceilings and endpoint URLs. It does not return passwords, hashes or other credentials. Browser sessions, manually created passwords and Pro tokens are not supported by this discovery endpoint. Older versions return a missing-route error; authentication can still work without discovery. Use the supplied URL when WordPress is installed in a subdirectory or uses `?rest_route=` URLs.
+On Agent Access 2.4.4 or later, `GET /wp-json/agent-access/v1/connection` returns information about **only the managed application password used for that request**: scope mode, selected grants, account capabilities, dependencies, approval status, configured rate ceilings and endpoint URLs. It does not return passwords, hashes or other credentials. Browser sessions and manually created passwords are not supported by this discovery endpoint. Older versions return a missing-route error; authentication can still work without discovery. Use the supplied URL when WordPress is installed in a subdirectory or uses `?rest_route=` URLs.
 
 **Endpoint cookbook**
 
@@ -137,6 +137,13 @@ No. Integration scopes permit routes, not WordPress capabilities. The account's 
 3. The "Connected" state showing status and revoke option.
 
 == Changelog ==
+
+= 2.4.8 =
+* Security: Tighten enforcement of the limits on managed credentials. All sites should update.
+* Security: Managed credentials work through the REST API only and are refused over XML-RPC.
+* Security: Managed credentials can no longer create or change application passwords, create users, change a user's password, email or role, or change the Agent Access plugin itself.
+* Changed: Agents on the Standard and Strict policies can no longer edit, trash or delete live posts and pages, or change the date of a scheduled post. Use the Open policy for agents you trust to change live content.
+* Removed: Experimental Pro Auth. Agents that used Pro Auth tokens need a managed application password.
 
 = 2.4.7 =
 * Add native Patterns scope and a separate Edit shared patterns permission for patterns owned by another user.
@@ -286,6 +293,9 @@ No. Integration scopes permit routes, not WordPress capabilities. The account's 
 
 
 == Upgrade Notice ==
+
+= 2.4.8 =
+Security release. Please update now. Agents on the Standard and Strict policies can no longer edit or delete live posts, and experimental Pro Auth is removed.
 
 = 2.4.5 =
 Fixes empty snapshot history and requires signature verification for signed Pro Auth tokens. Hosts without the signature verifier now reject those signed tokens; normal Application Passwords are unchanged.

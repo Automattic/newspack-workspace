@@ -16,8 +16,6 @@ try {
  foreach ( array( Agent_Access_Yoast_SEO::SCOPE, Agent_Access_Yoast_SEO::LEGACY_SCOPE ) as $scope ) {
   $_POST = array( 'scope_types' => array( $scope ) ); aa_seo_admin_check( is_wp_error( $parse->invoke( null, $f['agent'] ) ), 'special marker cannot be smuggled as post type' );
  }
- $GLOBALS['_agent_access_pro_token_row'] = (object) array( 'scope' => '["*"]' );
- aa_seo_admin_check( ! Agent_Access_Yoast_SEO::can_assign( $f['agent'] ), 'Pro token cannot assign even with admin cookie' ); unset( $GLOBALS['_agent_access_pro_token_row'] );
  $GLOBALS['wp_rest_application_password_uuid'] = 'aa-test-authenticated-password';
  aa_seo_admin_check( ! Agent_Access_Yoast_SEO::can_assign( $f['agent'] ), 'Application Password cannot assign even with admin cookie' ); unset( $GLOBALS['wp_rest_application_password_uuid'] );
  $_COOKIE = array(); aa_seo_admin_check( ! Agent_Access_Yoast_SEO::can_assign( $f['agent'] ), 'admin without valid cookie cannot assign' );
@@ -34,6 +32,6 @@ try {
  echo 'PASS ' . $GLOBALS['aa_seo_admin_checks'] . " hosted admin-assignment assertions\n";
 } finally {
  foreach ( array( 'manage_options', 'promote_users', 'edit_users' ) as $cap ) { $agent->remove_cap( $cap ); }
- unset( $GLOBALS['_agent_access_pro_token_row'], $GLOBALS['wp_rest_application_password_uuid'] );
+ unset( $GLOBALS['wp_rest_application_password_uuid'] );
  wp_set_current_user( 0 ); $_COOKIE = array();
 }

@@ -79,7 +79,7 @@ class Agent_Access_User_Directory {
 		if ( ! $request || ! in_array( 'list_users', $caps, true ) || (int) $user->ID !== get_current_user_id() || (int) $user->get_site_id() !== get_current_blog_id() || ! in_array( $request->get_method(), array( 'GET', 'HEAD' ), true ) || ! preg_match( '#^/wp/v2/users(?:/[1-9][0-9]*|/me)?/?$#D', $request->get_route() ) ) {
 			return $allcaps;
 		}
-		// Native verified UUID, not an audit header, browser cookie or Pro token.
+		// Native verified UUID, not an audit header or browser cookie.
 		$uuid = Agent_Access_Activity_Log::get_authenticated_botcreds_uuid();
 		if ( ! $uuid || ! user_can( $user, 'read' ) || ! in_array( self::SCOPE, Agent_Access_Scope::get( $user->ID, $uuid ), true ) ) {
 			return $allcaps;

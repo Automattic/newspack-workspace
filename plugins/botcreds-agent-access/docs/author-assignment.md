@@ -1,6 +1,6 @@
 # Co-Authors Plus author assignment (2.4.2)
 
-A human administrator can enable **Allow author assignment** in another user's Agent Access credential settings. Select the applicable WordPress content types as well, then Save. The existing credential works immediately; no password regeneration is needed. This is a per-credential extra permission, not an exclusive author-only mode. It adds no WordPress capabilities. Full access and custom route patterns do not implicitly grant it. Read-only and Yoast-only settings override it. Pro tokens and ordinary cookie sessions are not supported for this endpoint.
+A human administrator can enable **Allow author assignment** in another user's Agent Access credential settings. Select the applicable WordPress content types as well, then Save. The existing credential works immediately; no password regeneration is needed. This is a per-credential extra permission, not an exclusive author-only mode. It adds no WordPress capabilities. Full access and custom route patterns do not implicitly grant it. Read-only and Yoast-only settings override it. Ordinary cookie sessions are not supported for this endpoint.
 
 Requires active Co-Authors Plus. This release does not provide a core-only fallback. Only existing CAP-enabled REST content that the account can **already edit** is supported. This boundary prevents an agent adding itself to someone else's byline and acquiring new content-editing access. Content scope is checked independently of the route grant. Existing publishing/content permissions are unchanged.
 

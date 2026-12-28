@@ -91,7 +91,7 @@ class Agent_Access_Woo_Read {
 	/**
 	 * Grant the read capability for one WooCommerce route, for the current
 	 * GET or HEAD request only, when the authenticated BotCreds credential is
-	 * approved, read-only and scoped to that kind. Pro Auth tokens are left out.
+	 * approved, read-only and scoped to that kind.
 	 *
 	 * @param bool[]   $allcaps The user's capabilities.
 	 * @param string[] $caps    Primitive capabilities being checked.
@@ -104,7 +104,7 @@ class Agent_Access_Woo_Read {
 		if ( ! $request || ! in_array( $request->get_method(), array( 'GET', 'HEAD' ), true ) ||
 			( ! empty( $args[0] ) && ! in_array( $args[0], self::CAPS, true ) ) ||
 			(int) $user->ID !== get_current_user_id() || (int) $user->get_site_id() !== get_current_blog_id() ||
-			empty( $allcaps['read'] ) || ! empty( $GLOBALS['_agent_access_pro_token_row'] ) ) {
+			empty( $allcaps['read'] ) ) {
 			return $allcaps;
 		}
 
