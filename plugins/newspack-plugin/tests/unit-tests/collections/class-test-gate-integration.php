@@ -93,6 +93,7 @@ class Test_Gate_Integration extends \WP_UnitTestCase {
 		Gate_Integration::init();
 		// Production wiring, in case an earlier test class stripped it.
 		add_action( 'the_post', [ Content_Gate::class, 'restrict_post' ], 10, 2 );
+		add_filter( 'the_content', [ Content_Gate::class, 'record_content_post' ], PHP_INT_MIN );
 		add_filter( 'the_content', [ Content_Gate::class, 'replace_restricted_content' ], Content_Gate::RESTRICTION_PRIORITY );
 		add_filter( 'the_content', [ Content_Gate::class, 'handle_restricted_content' ], PHP_INT_MAX );
 		add_filter( 'newspack_content_gate_restrict_post', [ Metering::class, 'restrict_post' ], 10, 2 );

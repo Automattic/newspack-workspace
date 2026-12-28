@@ -128,7 +128,7 @@ class Test_Restricted_Post_Outside_Gate_Render extends \WP_UnitTestCase {
 		// loudly, not leave that state bleeding between cases while the tests stay
 		// green. reset_restriction_cache() covers the Content_Restriction_Control
 		// maps, which are a separate set; the loop below is what clears these.
-		foreach ( [ 'restricted_content', 'pending_gates', 'withheld_teasers', 'withheld_instances' ] as $store ) {
+		foreach ( [ 'restricted_content', 'pending_gates', 'content_posts', 'withheld_teasers', 'withheld_instances' ] as $store ) {
 			$store_reflection = new \ReflectionProperty( Content_Gate::class, $store );
 			$store_reflection->setAccessible( true );
 			$store_reflection->setValue( null, [] );
@@ -1550,6 +1550,29 @@ class Test_Restricted_Post_Outside_Gate_Render extends \WP_UnitTestCase {
 
 		$this->assertStringNotContainsString( self::PAID_MARKER, $listing );
 		$this->assertStringContainsString( self::PAID_MARKER, $article );
+	}
+
+	/**
+	 * A loop run while a post's body is filtered doesn't change which post the
+	 * body belongs to. wp_reset_postdata() sets up the page around the listing,
+	 * which has nothing to withhold.
+	 */
+	public function test_a_loop_inside_a_listed_body_leaves_it_withheld() {
+		$listed_id = $this->create_restricted_post();
+		$this->go_to( get_permalink( $this->factory->post->create( [ 'post_type' => 'page' ] ) ) );
+		$run_loop = function ( $content ) {
+			$loop = new \WP_Query( [ 'post_type' => 'page' ] );
+			$loop->the_post();
+			wp_reset_postdata();
+			return $content;
+		};
+
+		add_filter( 'the_content', $run_loop );
+		$rendered = $this->render_in_secondary_loop( $listed_id );
+		remove_filter( 'the_content', $run_loop );
+
+		$this->assertStringContainsString( self::FREE_MARKER, $rendered );
+		$this->assertStringNotContainsString( self::PAID_MARKER, $rendered );
 	}
 
 	/**
