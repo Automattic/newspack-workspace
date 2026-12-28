@@ -2747,6 +2747,19 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Orders between the cutoff and a position ahead of it grant access again, so the
+	 * sweep goes back to the cutoff to check their readers when that access ends.
+	 */
+	public function test_sweep_position_ahead_of_the_cutoff_returns_to_it() {
+		$this->create_one_time_purchase_gate( $this->thirty_day_rule(), [ $this->create_premium_list() ] );
+		$this->set_sweep_position( strtotime( '-28 days' ) );
+
+		Premium_Newsletters::enqueue_lapsed_one_time_purchases();
+
+		$this->assertLessThanOrEqual( strtotime( '-30 days' ), get_option( Premium_Newsletters::ONE_TIME_PURCHASE_SWEEP_OPTION )['30 days'] );
+	}
+
+	/**
 	 * The rule grants only to orders created after the cutoff, so an order created
 	 * one second after the last position is the first one the next sweep owes a
 	 * check.

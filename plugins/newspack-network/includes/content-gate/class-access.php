@@ -211,23 +211,63 @@ class Access {
 	 * The point in time a one-time order must postdate to satisfy a rule.
 	 *
 	 * Mirrors newspack-plugin's Access_Rules::get_one_time_purchase_cutoff(), which is
-	 * private, so an order on another site is held to exactly the local rule's window.
-	 * An unknown unit fails closed, so a unit added there grants nothing here until it
-	 * is added here too.
+	 * internal to that plugin, so an order on another site is held to exactly the local
+	 * rule's window. An unknown unit fails closed, so a unit added there grants nothing
+	 * here until it is added here too.
 	 *
-	 * @param array $value Rule value.
+	 * @param array    $value Rule value.
+	 * @param int|null $now   Unix timestamp to measure back from; null for now.
 	 * @return int|null|false Unix timestamp; null for lifetime access; false for a misconfigured duration.
 	 */
-	private static function get_one_time_purchase_cutoff( $value ) {
+	private static function get_one_time_purchase_cutoff( $value, $now = null ) {
 		$unit           = $value['duration_unit'] ?? '';
 		$duration_value = absint( $value['duration_value'] ?? 0 );
 		if ( 'forever' === $unit ) {
 			return null;
 		}
-		if ( in_array( $unit, [ 'days', 'months' ], true ) && $duration_value > 0 ) {
-			return strtotime( sprintf( '-%d %s', $duration_value, $unit ) );
+		if ( ! in_array( $unit, [ 'days', 'months' ], true ) || $duration_value <= 0 ) {
+			return false;
 		}
-		return false;
+		$now = $now ?? time();
+		if ( 'days' === $unit ) {
+			return $now - $duration_value * DAY_IN_SECONDS;
+		}
+		// Held inside the target day, because the cutoff itself is already denied.
+		[ $cutoff, $next_day ] = self::shift_by_months( $now, -$duration_value );
+		return min( $cutoff, $next_day - 1 );
+	}
+
+	/**
+	 * Move a timestamp by whole months on the site's calendar.
+	 *
+	 * Mirrors newspack-plugin's Access_Rules::shift_by_months().
+	 *
+	 * Dates are worked out in UTC and each local midnight is built from its date, so a
+	 * clock change at midnight can't push a day boundary into the next day. The time of
+	 * day is the seconds elapsed since midnight: on a day when the clocks change it can
+	 * read up to an hour off, but later moments never land before earlier ones.
+	 *
+	 * @param int $timestamp Unix timestamp.
+	 * @param int $months    Months to move by; negative to move back.
+	 * @return int[] The moved timestamp, and the start of the day after the target day.
+	 *               When the target month has no such date, its last day is the target
+	 *               and both are the start of the day after it.
+	 */
+	private static function shift_by_months( $timestamp, $months ) {
+		$timezone     = wp_timezone();
+		$get_midnight = fn( $date ) => ( new \DateTimeImmutable( $date->format( 'Y-m-d' ) . ' 00:00:00', $timezone ) )->getTimestamp();
+		$local        = ( new \DateTimeImmutable( '@' . $timestamp ) )->setTimezone( $timezone );
+		// A thousand years at most, so the year stays in the range a date string can hold.
+		$months       = max( -12000, min( 12000, $months ) );
+		$target_month = ( new \DateTimeImmutable( $local->format( 'Y-m-01' ), new \DateTimeZone( 'UTC' ) ) )->modify( $months . ' months' );
+		$day          = (int) $local->format( 'j' );
+		$last_day     = (int) $target_month->format( 't' );
+		$target_day   = $target_month->modify( '+' . ( min( $day, $last_day ) - 1 ) . ' days' );
+		$next_day     = $get_midnight( $target_day->modify( '+1 day' ) );
+		if ( $day > $last_day ) {
+			return [ $next_day, $next_day ];
+		}
+		return [ min( $next_day, $get_midnight( $target_day ) + $timestamp - $get_midnight( $local ) ), $next_day ];
 	}
 
 	/**
