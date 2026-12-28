@@ -1015,10 +1015,8 @@ class Access_Rules {
 	 *
 	 * Variations of a variable product are listed after their parent, because the rule
 	 * matches an order item's variation ID as well as its product ID: selecting the parent
-	 * admits buyers of any variation, selecting a variation admits its buyers only. That
-	 * holds for this site's orders. Newspack Network matches purchases on other sites by
-	 * Network ID, which only the parent carries, so there a variation admits its siblings'
-	 * buyers too.
+	 * admits buyers of any variation, selecting a variation admits its buyers only. This
+	 * describes this site's orders.
 	 *
 	 * Grouped products are left out: an order records the child products bought, never the
 	 * group, so a rule naming one would match nobody. The children are listed themselves.
