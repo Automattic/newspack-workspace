@@ -458,6 +458,40 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * Full post content is rendered in the listing context, which is what makes
+	 * newspack-plugin hide restricted blocks from every reader alike. The block's
+	 * markup is cached with no reader in the key.
+	 */
+	public function test_full_content_renders_in_the_listing_context() {
+		$post_id  = self::factory()->post->create( [ 'post_content' => 'Full text.' ] );
+		$contexts = [];
+		$record   = function ( $content ) use ( &$contexts ) {
+			$contexts[] = \Newspack\Content_Gate::is_listing_context();
+			return $content;
+		};
+
+		add_filter( 'the_content', $record );
+		$html = render_block(
+			[
+				'blockName'    => 'newspack-blocks/homepage-articles',
+				'attrs'        => [
+					'specificMode'    => true,
+					'specificPosts'   => [ $post_id ],
+					'showExcerpt'     => false,
+					'showFullContent' => true,
+				],
+				'innerBlocks'  => [],
+				'innerHTML'    => '',
+				'innerContent' => [],
+			]
+		);
+		remove_filter( 'the_content', $record );
+
+		self::assertStringContainsString( 'Full text.', $html );
+		self::assertSame( [ true ], $contexts );
+	}
+
+	/**
 	 * The filter_excerpt() method routes its content through Block_Visibility sanitization
 	 * before excerpt_remove_blocks(), verifying the integration point that strips gated
 	 * content from excerpts built by the homepage-posts block.

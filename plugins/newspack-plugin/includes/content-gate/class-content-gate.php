@@ -135,23 +135,24 @@ class Content_Gate {
 	private static array $withheld_instances = [];
 
 	/**
-	 * Whether a listing teaser, or the excerpt cut from it, is being built right now.
+	 * Whether markup that is the same for every reader is being built right now:
+	 * a listing teaser, an excerpt, or a listed post's full content.
 	 *
-	 * The teaser is cached with no reader dimension and served to everyone for an
-	 * hour, so every question asked while it is being built has to answer to the
-	 * anonymous reader. Four places read this flag to do that:
+	 * That markup is cached with no reader dimension and served to everyone, so
+	 * every question asked while it is being built has to answer to the anonymous
+	 * reader. Five places read this flag to do that:
 	 *
 	 * - {@see Block_Visibility::filter_render_block()} evaluates a block's
 	 *   visibility as user 0 and skips the admin bypass.
-	 * - {@see Block_Visibility::evaluation_cache_suffix()} keeps those evaluations,
-	 *   and the stripped-content memo, out of the entries the article page cached
-	 *   under the same user 0.
+	 * - {@see Block_Visibility::evaluation_cache_suffix()} keeps those evaluations
+	 *   out of the entries the article page cached under the same user 0.
 	 * - {@see Access_Rules::evaluate_anonymous_rules()} declines the anonymous
 	 *   bypass, which the `institution` rule grants on an IP match.
 	 * - {@see Content_Restriction_Control::get_gate_memo_key()} keeps the resolved
 	 *   gate and layout out of the article page's memo slot, for the same reason.
+	 * - {@see self::restrict_post()} leaves the article being read undecided.
 	 *
-	 * A caller that clears the flag mid-build gets all four back at once: the
+	 * A caller that clears the flag mid-build gets all five back at once: the
 	 * memo lands under the article page's key, and the institution bypass comes
 	 * back on inside a string every visitor is then served — an on-campus
 	 * visitor's view of the post published to the public.
@@ -965,6 +966,14 @@ class Content_Gate {
 			return;
 		}
 
+		// The article is decided for the reader in front of it, never while markup
+		// for the public is being built. A listing inside a listed post gets here: it
+		// ends with wp_reset_postdata(), which sets the article up again mid-build.
+		// The main loop sets the article up outside that context and decides it then.
+		if ( self::is_listing_context() ) {
+			return;
+		}
+
 		// Guards the gate render below, not the withholding above. Held inside
 		// this branch so that a listing rendered before the article cannot claim
 		// the lock and leave the article itself ungated.
@@ -1376,12 +1385,10 @@ class Content_Gate {
 	}
 
 	/**
-	 * Whether the render in progress is a listing teaser.
+	 * Whether markup that is the same for every reader is being built.
 	 *
-	 * Block visibility, its evaluation cache, the anonymous access rules and the
-	 * gate memo key all answer to the anonymous reader while this is true. See
-	 * {@see self::$is_listing_context} for the four callers and for what a caller
-	 * clearing it mid-build gives away.
+	 * See {@see self::$is_listing_context} for what reads this and for what a
+	 * caller clearing it mid-build gives away.
 	 *
 	 * @return bool
 	 */
@@ -1390,13 +1397,15 @@ class Content_Gate {
 	}
 
 	/**
-	 * Run a build with the listing reader in scope.
+	 * Run a build with the listing reader in scope. Use it for any markup that is
+	 * stored or served without the reader in its key. newspack-content-blocks calls
+	 * it too.
 	 *
 	 * Restores the previous value rather than clearing it: the block pipeline
 	 * nests, and a block inside a teaser that lists another withheld post builds
 	 * that post's teaser from inside this one.
 	 *
-	 * @param callable $build Callback producing the teaser, or the excerpt cut from it.
+	 * @param callable $build Callback producing the markup.
 	 * @return mixed The callback's return value.
 	 */
 	public static function in_listing_context( callable $build ): mixed {

@@ -37,6 +37,11 @@ class Test_Restricted_Post_Outside_Gate_Render extends \WP_UnitTestCase {
 	const PAID_MARKER = 'PAIDBODY';
 
 	/**
+	 * Slug of the access rule open_the_gate_to_the_current_request() registers.
+	 */
+	const REQUEST_RULE = 'test_request_scoped';
+
+	/**
 	 * Marker inside a block the gate shows only to readers who pass it, sitting in
 	 * the free opening where a publisher would put a note for supporters.
 	 */
@@ -99,6 +104,11 @@ class Test_Restricted_Post_Outside_Gate_Render extends \WP_UnitTestCase {
 	 * Teardown after tests.
 	 */
 	public function tear_down() {
+		$rules_reflection = new \ReflectionProperty( Access_Rules::class, 'rules' );
+		$rules_reflection->setAccessible( true );
+		$rules = $rules_reflection->getValue();
+		unset( $rules[ self::REQUEST_RULE ] );
+		$rules_reflection->setValue( null, $rules );
 		$this->reset_restriction_cache();
 		$this->reset_gate_render_state();
 		parent::tear_down();
@@ -1461,9 +1471,36 @@ class Test_Restricted_Post_Outside_Gate_Render extends \WP_UnitTestCase {
 	 * has none.
 	 */
 	public function test_a_listing_verdict_and_the_article_page_answer_independently() {
+		$this->open_the_gate_to_the_current_request();
+		$listing_first_id = $this->create_restricted_post();
+		$article_first_id = $this->create_restricted_post();
+		$this->reset_restriction_cache();
+
+		// The header lists the article that the page below it then renders.
+		$teaser_then_article = Content_Gate::get_teaser_outside_article( get_post( $listing_first_id ) );
+		$article_after       = Content_Restriction_Control::is_post_restricted( false, $listing_first_id, 0 );
+
+		// And the other way round: the article page, then a listing under it.
+		$article_then_teaser = Content_Restriction_Control::is_post_restricted( false, $article_first_id, 0 );
+		$teaser_after        = Content_Gate::get_teaser_outside_article( get_post( $article_first_id ) );
+
+		$this->assertFalse( $article_then_teaser, 'The rule does grant access on the article page, which is the premise of this test.' );
+		$this->assertIsString( $teaser_then_article, 'A listing withholds the body from a visitor the rule would let through.' );
+		$this->assertStringNotContainsString( self::PAID_MARKER, $teaser_then_article );
+		$this->assertFalse( $article_after, 'A listing that ran first does not answer the article page\'s question.' );
+		$this->assertIsString( $teaser_after, 'Nor does the article page answer the listing\'s.' );
+		$this->assertStringNotContainsString( self::PAID_MARKER, $teaser_after );
+	}
+
+	/**
+	 * Let every visitor past the gate on a rule that reads their request, as the
+	 * institution rule does for a signed-out visitor on campus. tear_down()
+	 * unregisters the rule.
+	 */
+	private function open_the_gate_to_the_current_request() {
 		Access_Rules::register_rule(
 			[
-				'id'                 => 'nppd2172_request_scoped',
+				'id'                 => self::REQUEST_RULE,
 				'name'               => 'Request-scoped test rule',
 				'callback'           => '__return_true',
 				'supports_anonymous' => true,
@@ -1477,7 +1514,7 @@ class Test_Restricted_Post_Outside_Gate_Render extends \WP_UnitTestCase {
 					'access_rules' => [
 						[
 							[
-								'slug'  => 'nppd2172_request_scoped',
+								'slug'  => self::REQUEST_RULE,
 								'value' => [ 1 ],
 							],
 						],
@@ -1485,30 +1522,34 @@ class Test_Restricted_Post_Outside_Gate_Render extends \WP_UnitTestCase {
 				],
 			]
 		);
-		$listing_first_id = $this->create_restricted_post();
-		$article_first_id = $this->create_restricted_post();
+	}
+
+	/**
+	 * A listing inside a listed post doesn't decide the article's gate.
+	 *
+	 * The inner listing ends with wp_reset_postdata(), which sets the article up
+	 * again while the outer listing is still being built for the public. Deciding
+	 * there would wall out a visitor whose access comes from their request.
+	 */
+	public function test_a_nested_listing_does_not_decide_the_articles_gate() {
+		$this->open_the_gate_to_the_current_request();
+		$article_id = $this->create_restricted_post();
+		$listed_id  = $this->create_restricted_post();
 		$this->reset_restriction_cache();
+		$this->go_to( get_permalink( $article_id ) );
 
-		// The header lists the article that the page below it then renders.
-		$teaser_then_article = Content_Gate::get_teaser_outside_article( get_post( $listing_first_id ) );
-		$article_after       = Content_Restriction_Control::is_post_restricted( false, $listing_first_id, 0 );
+		$listing = Content_Gate::in_listing_context(
+			function () use ( $listed_id ) {
+				return $this->render_in_secondary_loop( $listed_id );
+			}
+		);
+		while ( have_posts() ) {
+			the_post();
+		}
+		$article = apply_filters( 'the_content', get_post( $article_id )->post_content );
 
-		// And the other way round: the article page, then a listing under it.
-		$article_then_teaser = Content_Restriction_Control::is_post_restricted( false, $article_first_id, 0 );
-		$teaser_after        = Content_Gate::get_teaser_outside_article( get_post( $article_first_id ) );
-
-		$rules_reflection = new \ReflectionProperty( Access_Rules::class, 'rules' );
-		$rules_reflection->setAccessible( true );
-		$registered = $rules_reflection->getValue();
-		unset( $registered['nppd2172_request_scoped'] );
-		$rules_reflection->setValue( null, $registered );
-
-		$this->assertFalse( $article_then_teaser, 'The rule does grant access on the article page, which is the premise of this test.' );
-		$this->assertIsString( $teaser_then_article, 'A listing withholds the body from a visitor the rule would let through.' );
-		$this->assertStringNotContainsString( self::PAID_MARKER, $teaser_then_article );
-		$this->assertFalse( $article_after, 'A listing that ran first does not answer the article page\'s question.' );
-		$this->assertIsString( $teaser_after, 'Nor does the article page answer the listing\'s.' );
-		$this->assertStringNotContainsString( self::PAID_MARKER, $teaser_after );
+		$this->assertStringNotContainsString( self::PAID_MARKER, $listing );
+		$this->assertStringContainsString( self::PAID_MARKER, $article );
 	}
 
 	/**

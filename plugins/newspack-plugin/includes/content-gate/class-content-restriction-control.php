@@ -574,7 +574,7 @@ class Content_Restriction_Control {
 				// both walls. A rule left with no value names no condition, so it cannot be
 				// what lets a visitor past the registration wall.
 				//
-				// Inside a listing teaser this bypass yields nothing:
+				// Inside a listing this bypass yields nothing:
 				// evaluate_anonymous_rules() declines there, because its one rule
 				// answers from the current request and a listing is built once for
 				// everyone. {@see Content_Gate::is_withheld_outside_article()}.
@@ -762,7 +762,7 @@ class Content_Restriction_Control {
 	/**
 	 * Key the resolved gate and layout are memoised under.
 	 *
-	 * A listing teaser and an article page both ask as user 0 and do not get the
+	 * A listing and an article page both ask as user 0 and do not get the
 	 * same answer: a listing declines the anonymous bypass, so a gate that lets an
 	 * on-campus visitor through on the article page still restricts in a listing.
 	 * The narrower verdict therefore needs a narrower key, or the first surface to
