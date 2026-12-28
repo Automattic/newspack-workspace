@@ -228,7 +228,7 @@ final class Newspack_Newsletters_Constant_Contact_SDK {
 		if ( count( $segments ) !== 3 ) {
 			return false;
 		}
-		$data = json_decode( base64_decode( $segments[1] ), true );
+		$data = json_decode( base64_decode( strtr( $segments[1], '-_', '+/' ) ), true );
 		if ( ! $data ) {
 			return false;
 		}
@@ -318,6 +318,8 @@ final class Newspack_Newsletters_Constant_Contact_SDK {
 			'grant_type'    => 'refresh_token',
 		];
 		$args        = [
+			// If the response is lost, so is the new refresh token, so allow more than the default 5 seconds.
+			'timeout' => 10, // phpcs:ignore WordPressVIPMinimum.Performance.RemoteRequestTimeout.timeout_timeout
 			'headers' => [
 				'Content-Type'  => 'application/x-www-form-urlencoded',
 				'Accept'        => 'application/json',

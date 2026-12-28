@@ -26,16 +26,16 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 	const TOKEN_RENEWAL_LOCK_TTL = 30;
 
 	/**
-	 * Seconds to wait for a renewal in another request. Covers the 5 seconds
-	 * WordPress gives the token request by default.
+	 * Seconds to wait for a renewal in another request. Longer than the SDK's
+	 * timeout for the token request, and well within the lock's lifetime.
 	 */
-	const TOKEN_RENEWAL_MAX_WAIT = 6;
+	const TOKEN_RENEWAL_MAX_WAIT = 11;
 
 	/**
-	 * Transient set for a minute after Constant Contact rejects a renewal, so
-	 * reader traffic doesn't repeat it on every request.
+	 * Option with the time renewals can resume after one failed, so reader traffic
+	 * doesn't repeat a failing request.
 	 */
-	const TOKEN_RENEWAL_REJECTED = 'newspack_newsletters_constant_contact_token_renewal_rejected';
+	const TOKEN_RENEWAL_RETRY_AT = 'newspack_newsletters_constant_contact_token_renewal_retry_at';
 
 	/**
 	 * Provider name.
@@ -50,13 +50,6 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 	 * @var Newspack_Newsletters_Constant_Contact_SDK
 	 */
 	private $cc = null;
-
-	/**
-	 * Whether a token renewal already failed in this request.
-	 *
-	 * @var boolean
-	 */
-	private $token_renewal_failed = false;
 
 	/**
 	 * Cached lists.
@@ -165,55 +158,74 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 	 * Constant Contact issues a new refresh token with each renewal, so only one
 	 * request renews at a time. The others wait and use the token it stored.
 	 *
-	 * @param boolean $force Whether to try even if a renewal was just rejected.
+	 * @param boolean $force Whether to renew even if a renewal just failed, or if
+	 *                       the token is only missing a scope.
 	 *
 	 * @return boolean Whether there is a new access token.
 	 */
 	private function renew_access_token( $force = false ) {
-		if ( $this->token_renewal_failed || empty( $this->api_credentials()['refresh_token'] ) ) {
-			return false;
-		}
-		if ( ! $force && get_transient( self::TOKEN_RENEWAL_REJECTED ) ) {
+		if ( empty( $this->api_credentials()['refresh_token'] ) || ( ! $force && $this->is_token_renewal_paused() ) ) {
 			return false;
 		}
 		if ( ! $this->acquire_token_renewal_lock() ) {
-			$this->token_renewal_failed = true;
+			$this->pause_token_renewal( 15 );
 			return false;
 		}
 		try {
-			$renewed = $this->use_token_from_other_request() || $this->request_new_access_token();
+			// Another request may have renewed the token, or failed to, during the wait.
+			$this->reload_stored_token();
+			if ( $force ? $this->cc->validate_token() : ! $this->cc->is_token_expired() ) {
+				return true;
+			}
+			if ( ! $force && $this->is_token_renewal_paused() ) {
+				return false;
+			}
+			return $this->request_new_access_token();
 		} catch ( Exception $e ) {
 			Newspack_Newsletters_Logger::log( 'Could not renew the access token. ' . $e->getMessage() );
-			$renewed = false;
+			$this->pause_token_renewal( 15 );
+			return false;
 		} finally {
 			$this->release_token_renewal_lock();
 		}
-		$this->token_renewal_failed = ! $renewed;
-		return $renewed;
 	}
 
 	/**
-	 * Use the stored access token if another request has renewed it.
+	 * Whether a recent failure is holding off renewals.
 	 *
-	 * @return boolean Whether a renewed token was found.
+	 * @return boolean
 	 */
-	private function use_token_from_other_request() {
-		$old_token = $this->access_token();
-		// Options are cached for the length of a request, so drop the cached tokens.
+	private function is_token_renewal_paused() {
+		return (int) get_option( self::TOKEN_RENEWAL_RETRY_AT, 0 ) > time();
+	}
+
+	/**
+	 * Hold off renewals after a failure. Admin checks still try.
+	 *
+	 * @param int $seconds How long to hold off.
+	 */
+	private function pause_token_renewal( $seconds ) {
+		update_option( self::TOKEN_RENEWAL_RETRY_AT, time() + $seconds, false );
+	}
+
+	/**
+	 * Give the SDK the access token that is in the database now.
+	 *
+	 * Options are cached for the length of a request, so what another request
+	 * stored is only visible after dropping them from the cache.
+	 */
+	private function reload_stored_token() {
 		wp_cache_delete_multiple(
 			[
 				'alloptions',
+				'notoptions',
 				'newspack_newsletters_constant_contact_api_access_token',
 				'newspack_newsletters_constant_contact_api_refresh_token',
+				self::TOKEN_RENEWAL_RETRY_AT,
 			],
 			'options'
 		);
-		$stored_token = $this->access_token();
-		if ( $stored_token === $old_token ) {
-			return false;
-		}
-		$this->cc->set_access_token( $stored_token );
-		return ! $this->cc->is_token_expired();
+		$this->cc->set_access_token( $this->access_token() );
 	}
 
 	/**
@@ -227,7 +239,7 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 		$refresh_token = $this->api_credentials()['refresh_token'];
 		$token         = $this->cc->refresh_token( $refresh_token );
 		if ( empty( $token->access_token ) ) {
-			set_transient( self::TOKEN_RENEWAL_REJECTED, 1, MINUTE_IN_SECONDS );
+			$this->pause_token_renewal( MINUTE_IN_SECONDS );
 			$reason = isset( $token->error ) && is_string( $token->error ) ? $token->error : 'unknown reason';
 			Newspack_Newsletters_Logger::log( 'Constant Contact rejected the access token renewal: ' . $reason );
 			return false;
@@ -237,6 +249,11 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 			$token->access_token,
 			empty( $token->refresh_token ) ? $refresh_token : $token->refresh_token
 		);
+		if ( $this->cc->is_token_expired() ) {
+			$this->pause_token_renewal( MINUTE_IN_SECONDS );
+			Newspack_Newsletters_Logger::log( 'Constant Contact issued an access token that is expired or unreadable.' );
+			return false;
+		}
 		return true;
 	}
 
@@ -322,7 +339,7 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 		];
 		try {
 			$redirect_uri         = $this->get_oauth_redirect_uri();
-			$cc                   = $this->get_sdk();
+			$cc                   = $this->get_unrenewed_sdk();
 			$response['auth_url'] = $cc->get_auth_code_url( wp_create_nonce( 'constant_contact_oauth2' ), $redirect_uri );
 			// If we have a valid access token, we're connected.
 			if ( $cc->validate_token() ) {
@@ -330,9 +347,11 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 				return $response;
 			}
 
-			// Admin screens also try when a renewal was just rejected or a scope is missing.
 			if ( $refresh ) {
+				// Admin screens renew even if a renewal just failed or a scope is missing.
 				$response['valid'] = $this->renew_access_token( true );
+			} elseif ( $cc->is_token_expired() ) {
+				$response['valid'] = $this->renew_access_token() && $cc->validate_token();
 			}
 			return $response;
 		} catch ( Exception $e ) {

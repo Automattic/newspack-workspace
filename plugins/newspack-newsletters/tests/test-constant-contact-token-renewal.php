@@ -13,6 +13,7 @@ class Test_Constant_Contact_Token_Renewal extends WP_UnitTestCase {
 	const ACCESS_TOKEN_OPTION  = 'newspack_newsletters_constant_contact_api_access_token';
 	const REFRESH_TOKEN_OPTION = 'newspack_newsletters_constant_contact_api_refresh_token';
 	const LOCK_OPTION          = 'newspack_newsletters_constant_contact_token_renewal_lock';
+	const RETRY_AT_OPTION      = 'newspack_newsletters_constant_contact_token_renewal_retry_at';
 
 	/**
 	 * Token endpoint URLs requested during a test.
@@ -131,6 +132,37 @@ class Test_Constant_Contact_Token_Renewal extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Release the held lock once this request has started waiting for it.
+	 *
+	 * Writes to the database directly, so this request's option cache stays stale.
+	 *
+	 * @param string     $option Option the other request leaves behind.
+	 * @param string|int $value  Value of that option.
+	 */
+	private static function finish_other_renewal( $option, $value ) {
+		$attempts = 0;
+		add_filter(
+			'query',
+			function ( $query ) use ( &$attempts, $option, $value ) {
+				global $wpdb;
+				if ( 0 === strpos( $query, 'INSERT IGNORE' ) && false !== strpos( $query, self::LOCK_OPTION ) && 2 === ++$attempts ) {
+					// phpcs:disable WordPress.DB.DirectDatabaseQuery
+					$wpdb->replace(
+						$wpdb->options,
+						[
+							'option_name'  => $option,
+							'option_value' => $value,
+						]
+					);
+					$wpdb->delete( $wpdb->options, [ 'option_name' => self::LOCK_OPTION ] );
+					// phpcs:enable
+				}
+				return $query;
+			}
+		);
+	}
+
+	/**
 	 * A contact lookup, the first call a signup makes, sends the renewed token.
 	 */
 	public function test_contact_lookup_sends_renewed_token() {
@@ -222,20 +254,82 @@ class Test_Constant_Contact_Token_Renewal extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A connection error is retried by the next request, but not within the same one.
+	 * A connection error pauses renewals, so an outage doesn't slow down every request.
 	 */
-	public function test_connection_error_is_retried_by_next_request() {
+	public function test_connection_error_pauses_renewals_for_readers() {
+		$this->token_response = new WP_Error( 'http_request_failed', 'Timed out' );
+
+		self::new_request()->get_sdk();
+		self::new_request()->get_sdk();
+
+		$this->assertCount( 1, $this->token_requests );
+	}
+
+	/**
+	 * A long-running process, such as a contact sync, recovers from a failed renewal.
+	 */
+	public function test_same_process_renews_after_the_pause() {
 		$renewed              = $this->token_response;
 		$this->token_response = new WP_Error( 'http_request_failed', 'Timed out' );
+		$provider             = self::new_request();
+		$provider->get_sdk();
+
+		update_option( self::RETRY_AT_OPTION, time() - 1 );
+		$this->token_response = $renewed;
+
+		$this->assertTrue( $provider->has_valid_connection() );
+	}
+
+	/**
+	 * A renewed token that can't be read must not start a renewal on every call.
+	 */
+	public function test_unreadable_renewed_token_pauses_renewals() {
+		$this->token_response['access_token'] = 'unreadable';
 
 		$provider = self::new_request();
 		$provider->get_sdk();
 		$provider->get_sdk();
-		$this->assertFalse( $provider->verify_token()['valid'] );
-		$this->assertCount( 1, $this->token_requests );
 
-		$this->token_response = $renewed;
-		$this->assertTrue( self::new_request()->has_valid_connection() );
+		$this->assertCount( 1, $this->token_requests );
+	}
+
+	/**
+	 * Tokens are base64url encoded, so their payload can contain "-" and "_".
+	 */
+	public function test_base64url_token_is_readable() {
+		$payload = rtrim( strtr( base64_encode( '{"sub":"a~~~?>b","exp":' . ( time() + HOUR_IN_SECONDS ) . '}' ), '+/', '-_' ), '=' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+		$this->assertMatchesRegularExpression( '/[-_]/', $payload );
+		update_option( self::ACCESS_TOKEN_OPTION, 'header.' . $payload . '.signature' );
+
+		self::new_request()->get_sdk();
+
+		$this->assertCount( 0, $this->token_requests );
+	}
+
+	/**
+	 * Renewing can't add a missing scope, so an admin check renews once, not twice.
+	 */
+	public function test_admin_check_renews_once_when_a_scope_is_missing() {
+		$this->token_response['access_token'] = self::make_token( time() + DAY_IN_SECONDS, [ 'contact_data' ] );
+
+		self::new_request()->verify_token();
+
+		$this->assertCount( 1, $this->token_requests );
+	}
+
+	/**
+	 * A process that already read another request's new token uses it.
+	 */
+	public function test_uses_stored_token_that_is_newer_than_the_sdk() {
+		$provider = self::new_request();
+		$provider->get_oauth_auth_url(); // Creates the SDK with the expired token.
+		$new_token = self::make_token( time() + DAY_IN_SECONDS );
+		update_option( self::ACCESS_TOKEN_OPTION, $new_token );
+
+		$provider->get_contact_data( 'reader@example.com' );
+
+		$this->assertCount( 0, $this->token_requests );
+		$this->assertSame( [ 'Bearer ' . $new_token ], $this->api_authorizations );
 	}
 
 	/**
@@ -244,20 +338,7 @@ class Test_Constant_Contact_Token_Renewal extends WP_UnitTestCase {
 	public function test_waits_for_renewal_in_another_request() {
 		self::hold_lock( time() );
 		$other_token = self::make_token( time() + DAY_IN_SECONDS + 1 );
-		$attempts    = 0;
-		// Finish the other renewal after the first failed attempt to take the lock.
-		// It writes to the database directly, so this request's option cache stays stale.
-		add_filter(
-			'query',
-			function ( $query ) use ( &$attempts, $other_token ) {
-				global $wpdb;
-				if ( 0 === strpos( $query, 'INSERT IGNORE' ) && false !== strpos( $query, self::LOCK_OPTION ) && 2 === ++$attempts ) {
-					$wpdb->update( $wpdb->options, [ 'option_value' => $other_token ], [ 'option_name' => self::ACCESS_TOKEN_OPTION ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-					$wpdb->delete( $wpdb->options, [ 'option_name' => self::LOCK_OPTION ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-				}
-				return $query;
-			}
-		);
+		self::finish_other_renewal( self::ACCESS_TOKEN_OPTION, $other_token );
 
 		self::new_request()->get_contact_data( 'reader@example.com' );
 
@@ -267,12 +348,14 @@ class Test_Constant_Contact_Token_Renewal extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A lock that is never released delays a request, but does not hang it.
+	 * A request that waited for a renewal that failed must not repeat it.
 	 */
-	public function test_gives_up_waiting_for_a_held_lock() {
+	public function test_does_not_repeat_a_renewal_that_failed_while_waiting() {
 		self::hold_lock( time() );
+		self::finish_other_renewal( self::RETRY_AT_OPTION, time() + MINUTE_IN_SECONDS );
 
-		$this->assertFalse( self::new_request()->has_valid_connection() );
+		self::new_request()->get_sdk();
+
 		$this->assertCount( 0, $this->token_requests );
 	}
 
