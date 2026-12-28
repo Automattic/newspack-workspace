@@ -27,6 +27,7 @@ export interface PromptMeta {
 	frequency_reset: string;
 	placement: string;
 	manual_only: boolean;
+	show_on_gated_views: boolean;
 	utm_suppression: string;
 	background_color: string;
 	close_button_background_color: string;
@@ -76,6 +77,7 @@ export type PromptEditorSelectProps = Pick<
 	| 'overlay_opacity'
 	| 'no_overlay_background'
 	| 'manual_only'
+	| 'show_on_gated_views'
 	| 'placement'
 	| 'trigger_type'
 	| 'trigger_delay'
@@ -167,6 +169,7 @@ export const promptEditorPropsSelector = ( select: ( store: 'core/editor' ) => C
 		overlay_size,
 		no_overlay_background,
 		manual_only,
+		show_on_gated_views,
 		placement,
 		trigger_type,
 		trigger_delay,
@@ -209,6 +212,7 @@ export const promptEditorPropsSelector = ( select: ( store: 'core/editor' ) => C
 		overlay_size: 'full' === overlay_size ? 'full-width' : overlay_size,
 		no_overlay_background,
 		manual_only,
+		show_on_gated_views,
 		placement,
 		trigger_type,
 		trigger_delay,

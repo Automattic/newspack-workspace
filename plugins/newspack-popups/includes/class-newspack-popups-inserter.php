@@ -74,20 +74,42 @@ final class Newspack_Popups_Inserter {
 	private static $queued_first_count = 0;
 
 	/**
+	 * Prompts eligible for display in this request, before any per-post check.
+	 * Null until queried.
+	 *
+	 * @var array|null
+	 */
+	private static $eligible_popups = null;
+
+	/**
 	 * Popup IDs whose scroll-trigger page-position marker has already been
 	 * emitted inline this request. Parallel to {@see $queued_overlays} so the
 	 * marker (which lives inside `.entry-content`, separate from the queued
-	 * lightbox) also dedupes across multi-emission paths.
+	 * lightbox) also dedupes across multi-emission paths. The value is whether
+	 * the marker was emitted while rendering the article, whose output a content
+	 * gate may discard ({@see insert_overlay_markers_in_gated_content()}).
 	 *
 	 * @var array<int|string, bool>
 	 */
 	private static $emitted_markers = [];
 
 	/**
+	 * Content gate renders in progress, innermost last. The value is whether the
+	 * render is for an article's teaser rather than for the gate itself.
+	 *
+	 * @var bool[]
+	 */
+	private static $gate_renders = [];
+
+	/**
 	 * Constructor.
 	 */
 	public function __construct() {
 		add_filter( 'the_content', [ $this, 'insert_popups_in_content' ], 1 );
+		// Content gates replace the article with its teaser at priority 999.
+		add_filter( 'the_content', [ __CLASS__, 'insert_overlay_markers_in_gated_content' ], 1000 );
+		add_filter( 'newspack_gate_content', [ __CLASS__, 'start_gate_render' ], 1, 2 );
+		add_filter( 'newspack_gate_content', [ __CLASS__, 'end_gate_render' ], PHP_INT_MAX );
 		add_shortcode( 'newspack-popup', [ $this, 'popup_shortcode' ] );
 		add_action( 'after_header', [ $this, 'insert_popups_after_header' ] ); // This is a Newspack theme hook. When used with other themes, popups won't be inserted on archive pages.
 		add_action( 'wp_body_open', [ $this, 'insert_before_header' ] );
@@ -167,6 +189,28 @@ final class Newspack_Popups_Inserter {
 	}
 
 	/**
+	 * Get the prompts eligible for display, queried once per request.
+	 *
+	 * Kept apart from the cache of {@see popups_for_post()}, which can't hold an
+	 * empty result: whether a prompt is disabled depends on the current post, so on
+	 * an archive the answer for one post must not stand for the rest.
+	 *
+	 * @param bool            $include_unpublished Whether to include unpublished prompts.
+	 * @param int|string|bool $campaign_id        Campaign to limit the prompts to, or false for all.
+	 * @return array Popup objects.
+	 */
+	private static function get_eligible_popups( $include_unpublished, $campaign_id ) {
+		if ( null !== self::$eligible_popups ) {
+			return self::$eligible_popups;
+		}
+		$popups = Newspack_Popups_Model::retrieve_eligible_popups( $include_unpublished, $campaign_id );
+		if ( ! defined( 'IS_TEST_ENV' ) || ! IS_TEST_ENV ) {
+			self::$eligible_popups = $popups;
+		}
+		return $popups;
+	}
+
+	/**
 	 * Retrieve the appropriate popups for the current post.
 	 *
 	 * @return array Popup objects.
@@ -186,20 +230,21 @@ final class Newspack_Popups_Inserter {
 			return $preset_popup ? [ $preset_popup ] : [];
 		}
 
-		// Popups disabled for this page.
-		if ( self::assess_has_disabled_popups() ) {
-			return [];
-		}
+		$is_disabled_for_page = self::assess_has_disabled_popups();
 
 		$view_as_spec        = Newspack_Popups_View_As::parse_view_as();
 		$campaign_id         = isset( $view_as_spec['campaign'] ) ? $view_as_spec['campaign'] : false;
 		$include_unpublished = isset( $view_as_spec['show_unpublished'] ) && 'true' === $view_as_spec['show_unpublished'] ? true : false;
 
 		// Retrieve all prompts eligible for display.
-		$popups_to_maybe_display = Newspack_Popups_Model::retrieve_eligible_popups( $include_unpublished, $campaign_id );
+		$popups_to_maybe_display = self::get_eligible_popups( $include_unpublished, $campaign_id );
 		$popups_to_display       = array_filter(
 			$popups_to_maybe_display,
-			function( $popup ) {
+			function( $popup ) use ( $is_disabled_for_page ) {
+				// Only a prompt that opted in can be exempt, so the rest skip the per-prompt check.
+				if ( $is_disabled_for_page && ( empty( $popup['options']['show_on_gated_views'] ) || self::assess_has_disabled_popups( $popup ) ) ) {
+					return false;
+				}
 				return self::should_display( $popup, true );
 			}
 		);
@@ -725,8 +770,90 @@ final class Newspack_Popups_Inserter {
 		if ( '' === $marker ) {
 			return '';
 		}
-		self::$emitted_markers[ $popup['id'] ] = true;
+		// The gate builds its teaser by rendering the article with its own filter, before `the_content` runs.
+		self::$emitted_markers[ $popup['id'] ] = doing_filter( 'the_content' ) || doing_filter( 'newspack_gate_content' );
 		return $marker;
+	}
+
+	/**
+	 * Record that a content gate started rendering content.
+	 *
+	 * @param string       $content The content.
+	 * @param WP_Post|null $post    The article, when rendering its teaser.
+	 * @return string
+	 */
+	public static function start_gate_render( $content, $post = null ) {
+		self::$gate_renders[] = null !== $post;
+		return $content;
+	}
+
+	/**
+	 * Record that a content gate finished rendering content.
+	 *
+	 * @param string $content The content.
+	 * @return string
+	 */
+	public static function end_gate_render( $content ) {
+		array_pop( self::$gate_renders );
+		return $content;
+	}
+
+	/**
+	 * Queue the overlays that belong to the page content and show on gated views,
+	 * and put the page-position markers into the gated article.
+	 *
+	 * {@see insert_popups_in_content()} can't do this on a gated view: it runs on the
+	 * original content, which the gate discards along with anything inserted in it.
+	 * That includes the marker of an overlay placed by hand in the withheld part of
+	 * the article, so the marker of every overlay queued so far is checked. Without
+	 * its marker, a scroll-triggered overlay is never revealed.
+	 *
+	 * Prompts placed in article content are not inserted, because their position is
+	 * relative to an article the reader can't see.
+	 *
+	 * @param string $content The teaser, on a gated view.
+	 * @return string
+	 */
+	public static function insert_overlay_markers_in_gated_content( $content ) {
+		if (
+			is_admin()
+			|| ! is_singular()
+			|| ! in_the_loop()
+			// Not the article itself, but e.g. a post listed within it.
+			|| get_the_ID() !== get_queried_object_id()
+			|| ! self::assess_has_disabled_popups()
+		) {
+			return $content;
+		}
+
+		$overlays = array_filter(
+			self::popups_for_post(),
+			function( $popup ) {
+				return Newspack_Popups_Model::is_overlay( $popup )
+					&& Newspack_Popups_Model::should_be_inserted_in_page_content( $popup )
+					// A previewed prompt is returned without this check.
+					&& ! self::assess_has_disabled_popups( $popup );
+			}
+		);
+		foreach ( self::sort_overlays_by_specificity( $overlays ) as $overlay ) {
+			self::queue_overlay( $overlay );
+		}
+
+		$added = '';
+		foreach ( self::$queued_overlays as $id => $overlay ) {
+			$is_marker_outside_article = isset( self::$emitted_markers[ $id ] ) && ! self::$emitted_markers[ $id ];
+			// Matched by ID, because sanitizing the teaser can rewrite the rest of the markup.
+			$is_marker_in_teaser = str_contains( $content, 'id="page-position-marker_' . Newspack_Popups_Model::canonize_popup_id( $id ) . '"' );
+			if ( $is_marker_outside_article || $is_marker_in_teaser ) {
+				continue;
+			}
+			$marker = Newspack_Popups_Model::generate_position_marker( $overlay );
+			if ( '' !== $marker ) {
+				self::$emitted_markers[ $id ] = true;
+				$added                       .= $marker;
+			}
+		}
+		return $added . $content;
 	}
 
 	/**
@@ -1294,10 +1421,6 @@ final class Newspack_Popups_Inserter {
 	 * @return HTML
 	 */
 	public static function popup_shortcode( $atts = array() ) {
-		if ( self::assess_has_disabled_popups() ) {
-			return;
-		}
-
 		$default_atts = [
 			'id'    => 0,
 			'class' => '',
@@ -1316,6 +1439,7 @@ final class Newspack_Popups_Inserter {
 		}
 
 		if (
+			self::assess_has_disabled_popups( $found_popup ) ||
 			// Bail if it should not be displayed.
 			! self::should_display( $found_popup ) ||
 			// Only inline or manual-only popups (including manual-only overlays) can be inserted via the shortcode.
@@ -1333,6 +1457,12 @@ final class Newspack_Popups_Inserter {
 			return self::emit_position_marker_inline( $found_popup );
 		}
 
+		// In an article's teaser, a prompt would use up the free paragraphs, and lose its
+		// form when the gate sanitizes the teaser. A prompt in the gate itself is fine.
+		if ( end( self::$gate_renders ) ) {
+			return;
+		}
+
 		$class_names = '';
 		if ( ! empty( $atts['class'] ) ) {
 			$class_names = sprintf( ' class="%s"', \esc_attr( $atts['class'] ) );
@@ -1344,12 +1474,22 @@ final class Newspack_Popups_Inserter {
 	}
 
 	/**
-	 * Disable popups on posts and pages which have newspack_popups_has_disabled_popups.
+	 * Whether prompts are disabled on the current page.
 	 *
+	 * @param array|null $popup A prompt to assess, or null to assess the page as a whole.
 	 * @return bool True if popups should be disabled for current page.
 	 */
-	public static function assess_has_disabled_popups() {
-		return apply_filters( 'newspack_popups_assess_has_disabled_popups', false );
+	public static function assess_has_disabled_popups( $popup = null ) {
+		/**
+		 * Filters whether prompts are disabled on the current page.
+		 *
+		 * When the page as a whole is disabled, the filter runs again for each prompt,
+		 * so a callback can leave up the prompts that opted in to such pages.
+		 *
+		 * @param bool       $disabled Whether prompts are disabled.
+		 * @param array|null $popup    The prompt being assessed, or null for the page as a whole.
+		 */
+		return apply_filters( 'newspack_popups_assess_has_disabled_popups', false, $popup );
 	}
 
 	/**

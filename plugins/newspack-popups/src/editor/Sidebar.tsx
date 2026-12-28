@@ -27,6 +27,7 @@ type SidebarProps = Pick<
 	| 'placement'
 	| 'overlay_size'
 	| 'manual_only'
+	| 'show_on_gated_views'
 	| 'trigger_type'
 	| 'trigger_delay'
 	| 'trigger_scroll_progress'
@@ -44,6 +45,7 @@ const Sidebar = ( props: SidebarProps ) => {
 		placement,
 		overlay_size,
 		manual_only,
+		show_on_gated_views,
 		trigger_type,
 		trigger_delay,
 		trigger_scroll_progress,
@@ -123,6 +125,22 @@ const Sidebar = ( props: SidebarProps ) => {
 				.filter( Boolean )
 				.join( ' ' )
 		: helpMessage;
+
+	// A gate replaces the article or the archive list, so a prompt placed inside one has nowhere to show.
+	const isInGatedContent = [ 'inline', 'archives' ].includes( placement );
+	const isPlacedByHand = ! isOverlay && 'above_header' !== placement;
+	let gatedContentHelp: string = __(
+		'Also show this prompt to readers who are blocked by a content gate. When off, the prompt is hidden wherever a gate appears.',
+		'newspack-popups'
+	);
+	if ( isInGatedContent ) {
+		gatedContentHelp = __(
+			'Not available for this placement. A content gate hides the content where this prompt would appear.',
+			'newspack-popups'
+		);
+	} else if ( isPlacedByHand ) {
+		gatedContentHelp += ' ' + __( 'A prompt inserted in the gated article itself will not appear.', 'newspack-popups' );
+	}
 
 	return (
 		<>
@@ -272,6 +290,13 @@ const Sidebar = ( props: SidebarProps ) => {
 					/>
 				</Fragment>
 			) }
+			<ToggleControl
+				label={ __( 'Show on gated content', 'newspack-popups' ) }
+				help={ gatedContentHelp }
+				checked={ ! isInGatedContent && !! show_on_gated_views }
+				onChange={ value => onMetaFieldChange( { show_on_gated_views: value } ) }
+				disabled={ isInGatedContent }
+			/>
 		</>
 	);
 };

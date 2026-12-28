@@ -270,7 +270,7 @@ class Content_Gate {
 		add_action( 'added_post_meta', [ __CLASS__, 'flush_gates_cache' ] );
 		add_action( 'updated_post_meta', [ __CLASS__, 'flush_gates_cache' ] );
 		add_action( 'deleted_post_meta', [ __CLASS__, 'flush_gates_cache' ] );
-		add_filter( 'newspack_popups_assess_has_disabled_popups', [ __CLASS__, 'disable_popups' ] );
+		add_filter( 'newspack_popups_assess_has_disabled_popups', [ __CLASS__, 'disable_popups' ], 10, 2 );
 		add_filter( 'newspack_reader_activity_article_view', [ __CLASS__, 'suppress_article_view_activity' ], 100 );
 
 		add_action( 'the_post', [ __CLASS__, 'restrict_post' ], 10, 2 );
@@ -3040,13 +3040,18 @@ class Content_Gate {
 	}
 
 	/**
-	 * Disable popups (Campaigns) on a restricted post or a gated archive.
+	 * Disable popups (Campaigns) on a restricted post or a gated archive, except
+	 * the ones set to show on gated views.
 	 *
-	 * @param bool $disabled Whether popups are disabled.
+	 * @param bool       $disabled Whether popups are disabled.
+	 * @param array|null $popup    The prompt being assessed, or null for the page as a whole.
 	 *
 	 * @return bool
 	 */
-	public static function disable_popups( $disabled ) {
+	public static function disable_popups( $disabled, $popup = null ) {
+		if ( ! empty( $popup['options']['show_on_gated_views'] ) ) {
+			return $disabled;
+		}
 		if ( Content_Restriction_Control::get_archive_gate() ) {
 			return true;
 		}
