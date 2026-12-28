@@ -3,7 +3,7 @@
 $f=json_decode(file_get_contents(getenv('AA_AUTHORS_FIXTURE')),true);
 $GLOBALS['count']=0;
 function aa_authors_assert($ok,$label){global $count;if(!$ok)throw new RuntimeException($label);++$count;}
-function aa_authors_actor($id,$cookie=true){unset($GLOBALS['_agent_access_pro_token_row'],$GLOBALS['wp_rest_application_password_uuid']);$_COOKIE=array();wp_set_current_user(0);wp_set_current_user($id);if($cookie)$_COOKIE[LOGGED_IN_COOKIE]=wp_generate_auth_cookie($id,time()+3600,'logged_in');}
+function aa_authors_actor($id,$cookie=true){unset($GLOBALS['wp_rest_application_password_uuid']);$_COOKIE=array();wp_set_current_user(0);wp_set_current_user($id);if($cookie)$_COOKIE[LOGGED_IN_COOKIE]=wp_generate_auth_cookie($id,time()+3600,'logged_in');}
 $parse=new ReflectionMethod('Agent_Access_Admin','collect_scope_from_post');$parse->setAccessible(true);
 $render=new ReflectionMethod('Agent_Access_Admin','render_scope_controls');$render->setAccessible(true);
 $aid=$f['users']['agent'];$admin=$f['users']['admin'];
@@ -16,7 +16,6 @@ foreach(array('__read_only__'=>'scope_read_only',Agent_Access_Yoast_SEO::SCOPE=>
 $_POST=array('scope_types'=>array('post',Agent_Access_Authors::SCOPE));aa_authors_assert(is_wp_error($parse->invoke(null,$aid)),'marker cannot be smuggled as post type');
 ob_start();$render->invoke(new Agent_Access_Admin(new Agent_Access_API()),array('post',Agent_Access_Authors::SCOPE),$aid);$html=ob_get_clean();aa_authors_assert(strpos($html,'name="scope_assign_authors"')!==false,'admin control rendered');aa_authors_assert(strpos($html,'value="__assign_authors__"')===false,'special marker not rendered as unknown post type');
 foreach(array('read_only','seo_only') as $mode){ob_start();$render->invoke(new Agent_Access_Admin(new Agent_Access_API()),array('read_only'===$mode?'__read_only__':Agent_Access_Yoast_SEO::SCOPE),$aid);$html=ob_get_clean();aa_authors_assert((bool)preg_match('/class="agent-access-scope-authors"[^>]*disabled/',$html),'restrictive control disabled');}
-$GLOBALS['_agent_access_pro_token_row']=(object)array('scope'=>'["*"]');aa_authors_assert(!Agent_Access_Authors::can_assign($aid),'Pro cannot grant');unset($GLOBALS['_agent_access_pro_token_row']);
 $GLOBALS['wp_rest_application_password_uuid']='unverified';aa_authors_assert(!Agent_Access_Authors::can_assign($aid),'app password cannot grant');unset($GLOBALS['wp_rest_application_password_uuid']);
 aa_authors_actor($admin,false);aa_authors_assert(!Agent_Access_Authors::can_assign($aid),'no cookie cannot grant');
 aa_authors_actor($aid);$_POST=array('scope_assign_authors'=>'1');aa_authors_assert(is_wp_error($parse->invoke(null,$admin)),'agent cannot forge admin grant');

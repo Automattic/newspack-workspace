@@ -2,7 +2,7 @@
 
 A separate human administrator opens the target user's Agent Access settings, selects **Yoast SEO only**, then saves. This allows the dedicated SEO controller to edit existing REST-enabled content across all authors. No Site management grant, Administrator role or edit_others_posts capability is added to the agent. Reads/writes through other routes remain governed by their own rules and this restrictive write scope.
 
-Only an authenticated human-admin cookie session with manage_options, promote_users and edit_user(target) can assign it. Self-assignment, Agent-role actors (even with administrative capabilities), Pro tokens, Application Passwords and invalid cookies/nonces are denied. Self-service forms omit the control; forged scope flags and special scope markers in scope_types are rejected before creating/updating credentials.
+Only an authenticated human-admin cookie session with manage_options, promote_users and edit_user(target) can assign it. Self-assignment, Agent-role actors (even with administrative capabilities), Application Passwords and invalid cookies/nonces are denied. Self-service forms omit the control; forged scope flags and special scope markers in scope_types are rejected before creating/updating credentials.
 
 **Upgrade action:** rc.9's self-selectable `__yoast_seo_only__` marker is preserved as a restrictive legacy grant with native edit_post checks. It is never auto-promoted. An administrator must save the single Yoast SEO-only selection again to issue `__yoast_seo_all__`. Existing Application Passwords need not be regenerated. There is no second SEO-access checkbox.
 
@@ -14,7 +14,7 @@ Existing REST-enabled content only:
 
 `GET /wp-json/agent-access/v1/yoast-seo/{id}`
 
-`POST`, `PUT` or `PATCH` to that same URL, authenticated with the agent's Application Password (or its existing Pro token), with `Content-Type: application/json`:
+`POST`, `PUT` or `PATCH` to that same URL, authenticated with the agent's Application Password, with `Content-Type: application/json`:
 
 ```json
 {"title":"SEO title","metadesc":"Search description","focuskw":"focus keyphrase"}

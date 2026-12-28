@@ -13,7 +13,7 @@ function sm_user( $role ) {
  $GLOBALS['aa_sm_users'][] = $id; return $id;
 }
 function sm_actor( $id, $cookie = true ) {
- unset( $GLOBALS['_agent_access_pro_token_row'], $GLOBALS['wp_rest_application_password_uuid'] );
+ unset( $GLOBALS['wp_rest_application_password_uuid'] );
  unset( $_COOKIE[LOGGED_IN_COOKIE] );
  wp_set_current_user( 0 ); wp_set_current_user( $id );
  if ( $cookie ) { $_COOKIE[LOGGED_IN_COOKIE] = wp_generate_auth_cookie( $id, time() + HOUR_IN_SECONDS, 'logged_in' ); }
@@ -47,9 +47,7 @@ try {
  sm_check( false !== strpos( $html, 'agent-access-site-management' ) && false === strpos( $html, "checked='checked'" ), 'admin UI off by default' );
  sm_check( '' === sm_render( $admin, $editor ), 'no control for human editor account' );
  sm_actor( $owner, false ); sm_check( ! Agent_Access_Site_Management::can_manage( $agent ), 'admin without cookie cannot grant' );
- sm_actor( $owner ); $GLOBALS['_agent_access_pro_token_row'] = (object) array( 'scope' => '["*"]' );
- sm_check( ! Agent_Access_Site_Management::can_manage( $agent ), 'Pro-auth admin cannot grant' );
- unset( $GLOBALS['_agent_access_pro_token_row'] );
+ sm_actor( $owner );
  $GLOBALS['wp_rest_application_password_uuid'] = wp_generate_uuid4();
  sm_check( ! Agent_Access_Site_Management::can_manage( $agent ), 'application-password admin cannot grant' );
  unset( $GLOBALS['wp_rest_application_password_uuid'] );
@@ -101,10 +99,6 @@ try {
  sm_check( false === $r['success'] && ! $api->get_existing_password( $owner ), 'site manager cannot mint administrator credentials' );
  $r = sm_ajax( $admin, 'handle_admin_revoke_ajax', array( 'user_id' => $owner ), 'agent_access_admin_revoke' );
  sm_check( false === $r['success'], 'site manager cannot revoke administrator credentials' );
- $r = sm_ajax( $admin, 'handle_generate_setup_ajax', array( 'user_id' => $owner ), 'agent_access_generate_setup' );
- sm_check( false === $r['success'], 'site manager cannot generate administrator Pro-auth setup' );
- $r = sm_ajax( $admin, 'handle_revoke_pro_token_ajax', array( 'token_id' => 1 ), 'agent_access_revoke_pro_token' );
- sm_check( false === $r['success'], 'site manager cannot revoke other Pro tokens' );
  $r = sm_ajax( $admin, 'handle_create_ajax', array( 'site_management' => '1' ), 'agent_access_create' );
  sm_check( false === $r['success'], 'self-service endpoint cannot accept privilege-grant field' );
  sm_actor( $owner );
@@ -128,7 +122,7 @@ try {
  sm_check( ! Agent_Access_Site_Management::is_enabled( $agent ), 'removing Agent role clears grant' );
  sm_check( $role_before === get_role( 'agent' )->capabilities, 'Agent role remains unchanged at end' );
 } finally {
- unset( $GLOBALS['_agent_access_pro_token_row'], $GLOBALS['wp_rest_application_password_uuid'], $_COOKIE[LOGGED_IN_COOKIE] );
+ unset( $GLOBALS['wp_rest_application_password_uuid'], $_COOKIE[LOGGED_IN_COOKIE] );
  $_POST = array(); $_REQUEST = array(); wp_set_current_user( 0 );
  require_once ABSPATH . 'wp-admin/includes/user.php';
  foreach ( $GLOBALS['aa_sm_users'] as $uid ) { wp_delete_user( $uid ); }

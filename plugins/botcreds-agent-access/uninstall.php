@@ -42,7 +42,12 @@ $agent_access_user_ids = get_users( array( 'fields' => 'ID' ) );
 foreach ( $agent_access_user_ids as $agent_access_uid ) {
 	$agent_access_passwords = WP_Application_Passwords::get_user_application_passwords( $agent_access_uid );
 	foreach ( $agent_access_passwords as $agent_access_item ) {
-		if ( in_array( $agent_access_item['name'], $agent_access_managed_names, true ) ) {
+		// A credential may have been renamed; its settings are still stored by UUID.
+		$agent_access_managed = in_array( $agent_access_item['name'], $agent_access_managed_names, true );
+		foreach ( array( '_agent_access_scope_', '_agent_access_cp_', '_agent_access_rl_', '_agent_access_status_' ) as $agent_access_prefix ) {
+			$agent_access_managed = $agent_access_managed || metadata_exists( 'user', $agent_access_uid, $agent_access_prefix . $agent_access_item['uuid'] );
+		}
+		if ( $agent_access_managed ) {
 			WP_Application_Passwords::delete_application_password( $agent_access_uid, $agent_access_item['uuid'] );
 		}
 	}
@@ -87,3 +92,8 @@ remove_role( 'agent' );
 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}agent_access_log" );
 delete_option( 'agent_access_log_db_version' );
+
+// Remove data left by Pro Auth, an experimental feature that has been removed.
+// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}agent_access_pro_tokens" );
+delete_option( 'agent_access_pro_auth_enabled' );

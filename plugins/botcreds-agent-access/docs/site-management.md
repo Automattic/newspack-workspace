@@ -4,9 +4,9 @@ An administrator can enable **Site management** while creating or updating a Bot
 
 ## Authorization
 
-The switch is visible/writable only to another signed-in user with a valid logged-in cookie, `manage_options`, `promote_users` and target-specific `edit_user` authority. It is unavailable to the target itself and to Application Password/Pro Auth requests, even if the actor is an administrator. Only dedicated users with the Agent role can be targeted. The existing AJAX nonce is checked before parsing the decision, and all grant/scope input is validated before any settings are saved or a credential is created.
+The switch is visible/writable only to another signed-in user with a valid logged-in cookie, `manage_options`, `promote_users` and target-specific `edit_user` authority. It is unavailable to the target itself and to Application Password requests, even if the actor is an administrator. Only dedicated users with the Agent role can be targeted. The existing AJAX nonce is checked before parsing the decision, and all grant/scope input is validated before any settings are saved or a credential is created.
 
-A missing field preserves the grant for older clients and forms that cannot show the switch. Only exact `0` or `1` values are accepted. Self-service creation explicitly rejects the grant field. Admin credential creation/revocation/update and Pro Auth setup now additionally check target-user authority; Pro token revocation requires user-management authority. Granting `manage_options` alone must not let an agent obtain credentials for an administrator.
+A missing field preserves the grant for older clients and forms that cannot show the switch. Only exact `0` or `1` values are accepted. Self-service creation explicitly rejects the grant field. Admin credential creation/revocation/update now additionally check target-user authority. Granting `manage_options` alone must not let an agent obtain credentials for an administrator.
 
 ## Storage and lifecycle
 

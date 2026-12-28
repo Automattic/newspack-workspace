@@ -3,7 +3,7 @@
  * Plugin Name: BotCreds Agent Access
  * Plugin URI:  https://botcreds.com/
  * Description: Scoped, per-agent application passwords for AI agents, MCP clients, and automation tools.
- * Version:     2.4.7
+ * Version:     2.4.8
  * Author:      Joe Boydston
  * Author URI:  https://botcreds.com
  * License:     GPL-2.0-or-later
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'AGENT_ACCESS_VERSION', '2.4.7' );
+define( 'AGENT_ACCESS_VERSION', '2.4.8' );
 define( 'AGENT_ACCESS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'AGENT_ACCESS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'AGENT_ACCESS_APP_PASSWORD_NAME', 'BotCreds' );
@@ -30,7 +30,6 @@ require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-admin.php';
 require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-tracker.php';
 require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-mentions.php';
 require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-activity-log.php';
-require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-pro-auth.php';
 require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-scope.php';
 require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-yoast-seo.php';
 Agent_Access_Yoast_SEO::init();
@@ -58,6 +57,8 @@ require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-save-guard.p
 Agent_Access_Save_Guard::init();
 require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-html-text.php';
 Agent_Access_HTML_Text::init();
+require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-credential-guard.php';
+Agent_Access_Credential_Guard::init();
 
 /**
  * Initialize the plugin.
@@ -78,10 +79,6 @@ function agent_access_init() {
 	Agent_Access_Approval_Queue::init();
 	Agent_Access_Rollback::init();
 	Agent_Access_Content_Policy::init();
-
-	if ( Agent_Access_Pro_Auth::is_enabled() ) {
-		Agent_Access_Pro_Auth::init();
-	}
 }
 add_action( 'plugins_loaded', 'agent_access_init' );
 
@@ -242,9 +239,6 @@ function agent_access_activate() {
 
 	require_once plugin_dir_path( __FILE__ ) . 'includes/class-agent-access-role.php';
 	Agent_Access_Role::register();
-
-	require_once plugin_dir_path( __FILE__ ) . 'includes/class-agent-access-pro-auth.php';
-	Agent_Access_Pro_Auth::install_table();
 
 	require_once plugin_dir_path( __FILE__ ) . 'includes/class-agent-access-rollback.php';
 	Agent_Access_Rollback::install_table();

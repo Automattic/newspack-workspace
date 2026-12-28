@@ -149,12 +149,6 @@ class Agent_Access_Rate_Limiter {
 	 * @return string|null
 	 */
 	public static function get_tier_for_current_request() {
-		// Pro Auth token path.
-		if ( ! empty( $GLOBALS['_agent_access_pro_token_row'] ) ) {
-			$tier = $GLOBALS['_agent_access_pro_token_row']->rate_limit ?? null;
-			return $tier ? $tier : self::DEFAULT_TIER;
-		}
-
 		// App password path.
 		$uuid = self::get_current_uuid();
 		if ( ! $uuid ) {

@@ -15,6 +15,7 @@ if ( 'setup' === $mode ) {
   $c = WP_Application_Passwords::create_new_application_password($id,array('name'=>$name));
   if (is_wp_error($c)) throw new RuntimeException('credential creation failed');
   $f['credentials'][$key] = array('username'=>get_userdata($id)->user_login,'password'=>$c[0],'uuid'=>$c[1]['uuid']);
+  if ( 'manual' === $key ) continue; // Agent Access settings would make it a managed credential.
   Agent_Access_Scope::save($id,$c[1]['uuid'], $key === 'secondary' ? array('__yoast_seo_all__','__list_users__') : array('__read_only__'));
   Agent_Access_Rate_Limiter::save($id,$c[1]['uuid'],'unlimited');
  }

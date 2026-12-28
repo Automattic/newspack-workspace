@@ -21,16 +21,7 @@ try {
  aa_pr5_check(count(Agent_Access_Rollback::get_recent_snapshots(0))===0,'zero limit honored');
  aa_pr5_check(count(Agent_Access_Rollback::get_recent_snapshots(-1))===1,'negative limit normalized without SQL errors');
  aa_pr5_check(count(Agent_Access_Rollback::get_recent_snapshots('1 OR 1=1'))===1 && ''===$wpdb->last_error,'non-numeric limit suffix cannot alter query');
- $method=new ReflectionMethod('Agent_Access_Pro_Auth','verify_signature');
- $keys=sodium_crypto_sign_keypair();$public=base64_encode(sodium_crypto_sign_publickey($keys));$private=sodium_crypto_sign_secretkey($keys);
- $_SERVER['REQUEST_METHOD']='GET';$_SERVER['REQUEST_URI']='/wp-json/wp/v2/posts';$_SERVER['HTTP_X_AGENT_TIMESTAMP']=(string)time();
- $message="GET\n/wp-json/wp/v2/posts\n".$_SERVER['HTTP_X_AGENT_TIMESTAMP'];
- $signature=base64_encode(sodium_crypto_sign_detached($message,$private));$_SERVER['HTTP_X_AGENT_SIGNATURE']=$signature;
- aa_pr5_check(true===$method->invoke(null,$public),'valid Ed25519 request still accepted');
- $_SERVER['HTTP_X_AGENT_SIGNATURE']=base64_encode(str_repeat('x',64));aa_pr5_check(false===$method->invoke(null,$public),'wrong signature rejected');
- unset($_SERVER['HTTP_X_AGENT_SIGNATURE']);aa_pr5_check(false===$method->invoke(null,$public),'missing signature rejected');
- $_SERVER['HTTP_X_AGENT_SIGNATURE']=$signature;$_SERVER['HTTP_X_AGENT_TIMESTAMP']=(string)(time()-1000);aa_pr5_check(false===$method->invoke(null,$public),'expired signature rejected');
- echo 'PASS '.$GLOBALS['aa_pr5_checks']." real WordPress/MySQL and signature assertions\n";
+ echo 'PASS '.$GLOBALS['aa_pr5_checks']." real WordPress/MySQL assertions\n";
 } finally {
  $wpdb->prefix=$original_prefix;$wpdb->query("DROP TEMPORARY TABLE IF EXISTS `$table`");$wpdb->suppress_errors($prior_suppression);
 }
