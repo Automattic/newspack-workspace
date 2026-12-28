@@ -16,6 +16,28 @@ use Newspack\Newsletters\Send_List;
 final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_Service_Provider {
 
 	/**
+	 * Option that marks an access token renewal in progress.
+	 */
+	const TOKEN_RENEWAL_LOCK = 'newspack_newsletters_constant_contact_token_renewal_lock';
+
+	/**
+	 * Seconds after which a renewal lock counts as abandoned.
+	 */
+	const TOKEN_RENEWAL_LOCK_TTL = 30;
+
+	/**
+	 * Seconds to wait for a renewal in another request. Longer than the SDK's
+	 * timeout for the token request, and well within the lock's lifetime.
+	 */
+	const TOKEN_RENEWAL_MAX_WAIT = 11;
+
+	/**
+	 * Option with the time renewals can resume after one failed, so reader traffic
+	 * doesn't repeat a failing request.
+	 */
+	const TOKEN_RENEWAL_RETRY_AT = 'newspack_newsletters_constant_contact_token_renewal_retry_at';
+
+	/**
 	 * Provider name.
 	 *
 	 * @var string
@@ -98,9 +120,26 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 	}
 
 	/**
-	 * Get or create a cached instance of the Constant Contact SDK.
+	 * Get the Constant Contact SDK, renewing the access token first if it expired.
+	 *
+	 * Requests made for readers and scheduled sends start here, so they don't
+	 * depend on an admin visit to renew the token.
 	 */
 	public function get_sdk() {
+		$cc = $this->get_unrenewed_sdk();
+		if ( $cc->is_token_expired() ) {
+			$this->renew_access_token();
+		}
+		return $cc;
+	}
+
+	/**
+	 * Get or create a cached instance of the Constant Contact SDK, without
+	 * checking its access token.
+	 *
+	 * @return Newspack_Newsletters_Constant_Contact_SDK
+	 */
+	private function get_unrenewed_sdk() {
 		if ( $this->cc ) {
 			return $this->cc;
 		}
@@ -114,6 +153,159 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 	}
 
 	/**
+	 * Renew the access token with the stored refresh token.
+	 *
+	 * Constant Contact issues a new refresh token with each renewal, so only one
+	 * request renews at a time. The others wait and use the token it stored.
+	 *
+	 * @param boolean $force Whether to renew even if a renewal just failed, or if
+	 *                       the token is only missing a scope.
+	 *
+	 * @return boolean Whether there is a new access token.
+	 */
+	private function renew_access_token( $force = false ) {
+		if ( empty( $this->api_credentials()['refresh_token'] ) || ( ! $force && $this->is_token_renewal_paused() ) ) {
+			return false;
+		}
+		if ( ! $this->acquire_token_renewal_lock() ) {
+			$this->pause_token_renewal( 15 );
+			return false;
+		}
+		try {
+			// Another request may have renewed the token, or failed to, during the wait.
+			$this->reload_stored_token();
+			if ( $force ? $this->cc->validate_token() : ! $this->cc->is_token_expired() ) {
+				return true;
+			}
+			if ( ! $force && $this->is_token_renewal_paused() ) {
+				return false;
+			}
+			return $this->request_new_access_token();
+		} catch ( Exception $e ) {
+			Newspack_Newsletters_Logger::log( 'Could not renew the access token. ' . $e->getMessage() );
+			$this->pause_token_renewal( 15 );
+			return false;
+		} finally {
+			$this->release_token_renewal_lock();
+		}
+	}
+
+	/**
+	 * Whether a recent failure is holding off renewals.
+	 *
+	 * @return boolean
+	 */
+	private function is_token_renewal_paused() {
+		return (int) get_option( self::TOKEN_RENEWAL_RETRY_AT, 0 ) > time();
+	}
+
+	/**
+	 * Hold off renewals after a failure. Admin checks still try.
+	 *
+	 * @param int $seconds How long to hold off.
+	 */
+	private function pause_token_renewal( $seconds ) {
+		update_option( self::TOKEN_RENEWAL_RETRY_AT, time() + $seconds, false );
+	}
+
+	/**
+	 * Give the SDK the access token that is in the database now.
+	 *
+	 * Options are cached for the length of a request, so what another request
+	 * stored is only visible after dropping them from the cache.
+	 */
+	private function reload_stored_token() {
+		wp_cache_delete_multiple(
+			[
+				'alloptions',
+				'notoptions',
+				'newspack_newsletters_constant_contact_api_access_token',
+				'newspack_newsletters_constant_contact_api_refresh_token',
+				self::TOKEN_RENEWAL_RETRY_AT,
+			],
+			'options'
+		);
+		$this->cc->set_access_token( $this->access_token() );
+	}
+
+	/**
+	 * Request a new access token from Constant Contact and store it.
+	 *
+	 * @return boolean Whether Constant Contact issued a usable token.
+	 *
+	 * @throws Exception If the request could not be completed.
+	 */
+	private function request_new_access_token() {
+		$refresh_token = $this->api_credentials()['refresh_token'];
+		$token         = $this->cc->refresh_token( $refresh_token );
+		if ( empty( $token->access_token ) ) {
+			$this->pause_token_renewal( MINUTE_IN_SECONDS );
+			$reason = isset( $token->error ) && is_string( $token->error ) ? $token->error : 'unknown reason';
+			Newspack_Newsletters_Logger::log( 'Constant Contact rejected the access token renewal: ' . $reason );
+			return false;
+		}
+		// Keep the refresh token if the response has no new one. Without it, the site would have to be authorized again.
+		$this->set_access_token(
+			$token->access_token,
+			empty( $token->refresh_token ) ? $refresh_token : $token->refresh_token
+		);
+		if ( $this->cc->is_token_expired() ) {
+			$this->pause_token_renewal( MINUTE_IN_SECONDS );
+			Newspack_Newsletters_Logger::log( 'Constant Contact issued an access token that is expired or unreadable.' );
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Take the renewal lock, waiting for another request to release it if needed.
+	 *
+	 * Queries the database directly because the options API is cached, and so
+	 * can't guarantee that only one request gets the lock.
+	 *
+	 * @return boolean Whether this request holds the lock.
+	 */
+	private function acquire_token_renewal_lock() {
+		global $wpdb;
+		$give_up_at = microtime( true ) + self::TOKEN_RENEWAL_MAX_WAIT;
+		do {
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery
+			$acquired = $wpdb->query(
+				$wpdb->prepare(
+					"INSERT IGNORE INTO $wpdb->options (option_name, option_value, autoload) VALUES (%s, %d, 'off')",
+					self::TOKEN_RENEWAL_LOCK,
+					time()
+				)
+			);
+			if ( ! $acquired ) {
+				// Take over a lock whose request died before releasing it.
+				$acquired = $wpdb->query(
+					$wpdb->prepare(
+						"UPDATE $wpdb->options SET option_value = %d WHERE option_name = %s AND option_value < %d",
+						time(),
+						self::TOKEN_RENEWAL_LOCK,
+						time() - self::TOKEN_RENEWAL_LOCK_TTL
+					)
+				);
+			}
+			// phpcs:enable
+			if ( $acquired ) {
+				return true;
+			}
+			usleep( wp_rand( 100000, 300000 ) ); // Random, so waiting requests do not retry in step.
+		} while ( microtime( true ) < $give_up_at );
+		return false;
+	}
+
+	/**
+	 * Release the renewal lock.
+	 */
+	private function release_token_renewal_lock() {
+		global $wpdb;
+		$wpdb->delete( $wpdb->options, [ 'option_name' => self::TOKEN_RENEWAL_LOCK ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	}
+
+	/**
 	 * Build the OAuth authorisation URL without calling the live API.
 	 * Decoupled from `verify_token()` so admin surfaces can render the
 	 * "Authorize" button (which requires a session-current
@@ -124,7 +316,7 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 	public function get_oauth_auth_url() {
 		try {
 			$redirect_uri = $this->get_oauth_redirect_uri();
-			$cc           = $this->get_sdk();
+			$cc           = $this->get_unrenewed_sdk();
 			return $cc->get_auth_code_url( wp_create_nonce( 'constant_contact_oauth2' ), $redirect_uri );
 		} catch ( Exception $e ) {
 			return '';
@@ -147,7 +339,7 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 		];
 		try {
 			$redirect_uri         = $this->get_oauth_redirect_uri();
-			$cc                   = $this->get_sdk();
+			$cc                   = $this->get_unrenewed_sdk();
 			$response['auth_url'] = $cc->get_auth_code_url( wp_create_nonce( 'constant_contact_oauth2' ), $redirect_uri );
 			// If we have a valid access token, we're connected.
 			if ( $cc->validate_token() ) {
@@ -155,12 +347,11 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 				return $response;
 			}
 
-			// If we have a refresh token, we can get a new access token.
-			$credentials = $this->api_credentials();
-			if ( $refresh && ! empty( $credentials['refresh_token'] ) ) {
-				$token             = $cc->refresh_token( $credentials['refresh_token'] );
-				$response['valid'] = $this->set_access_token( $token->access_token, $token->refresh_token );
-				return $response;
+			if ( $refresh ) {
+				// Admin screens renew even if a renewal just failed or a scope is missing.
+				$response['valid'] = $this->renew_access_token( true ) && $cc->validate_token();
+			} elseif ( $cc->is_token_expired() ) {
+				$response['valid'] = $this->renew_access_token() && $cc->validate_token();
 			}
 			return $response;
 		} catch ( Exception $e ) {
@@ -239,7 +430,7 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 	 * @return boolean Whether we are connected.
 	 */
 	private function connect( $redirect_uri, $code ) {
-		$cc    = $this->get_sdk();
+		$cc    = $this->get_unrenewed_sdk();
 		$token = $cc->get_access_token( $redirect_uri, $code );
 		if ( ! $token || ! isset( $token->access_token ) ) {
 			return false;
@@ -335,6 +526,9 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 		}
 		$update_access_token  = update_option( 'newspack_newsletters_constant_contact_api_access_token', $access_token );
 		$update_refresh_token = update_option( 'newspack_newsletters_constant_contact_api_refresh_token', $refresh_token );
+
+		// The rest of this request keeps using the cached SDK, so it needs the new token too.
+		$this->get_unrenewed_sdk()->set_access_token( $access_token );
 
 		/**
 		 * Provider credentials persisted — listeners (e.g. Settings_REST's
@@ -1049,7 +1243,7 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 		}
 
 		try {
-			if ( ! $this->verify_token() ) {
+			if ( ! $this->has_valid_connection() ) {
 				return;
 			}
 

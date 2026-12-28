@@ -228,7 +228,7 @@ final class Newspack_Newsletters_Constant_Contact_SDK {
 		if ( count( $segments ) !== 3 ) {
 			return false;
 		}
-		$data = json_decode( base64_decode( $segments[1] ), true );
+		$data = json_decode( base64_decode( strtr( $segments[1], '-_', '+/' ) ), true );
 		if ( ! $data ) {
 			return false;
 		}
@@ -248,10 +248,23 @@ final class Newspack_Newsletters_Constant_Contact_SDK {
 			return false;
 		}
 		$data = self::parse_jwt( $access_token );
-		if ( $data['exp'] < time() ) {
+		if ( empty( $data['exp'] ) || $data['exp'] < time() ) {
 			return false;
 		}
 		return [] === array_diff( $this->scope, $data['scp'] ?? [] );
+	}
+
+	/**
+	 * Whether the access token has expired, is about to, or can't be read.
+	 *
+	 * Unlike validate_token(), this ignores missing scopes, which renewing the
+	 * token can't fix.
+	 *
+	 * @return bool
+	 */
+	public function is_token_expired() {
+		$data = self::parse_jwt( (string) $this->access_token );
+		return empty( $data['exp'] ) || $data['exp'] < time() + MINUTE_IN_SECONDS;
 	}
 
 	/**
@@ -305,6 +318,8 @@ final class Newspack_Newsletters_Constant_Contact_SDK {
 			'grant_type'    => 'refresh_token',
 		];
 		$args        = [
+			// If the response is lost, so is the new refresh token, so allow more than the default 5 seconds.
+			'timeout' => 10, // phpcs:ignore WordPressVIPMinimum.Performance.RemoteRequestTimeout.timeout_timeout
 			'headers' => [
 				'Content-Type'  => 'application/x-www-form-urlencoded',
 				'Accept'        => 'application/json',
