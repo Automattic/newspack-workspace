@@ -527,7 +527,7 @@ class Audience_Content_Gates extends Wizard {
 		Site_Meter::maybe_adopt_gate_settings();
 		$advanced_settings_response = $this->prepare_advanced_settings_response( Content_Gate_Advanced_Settings::get_settings() );
 		$config = [
-			'gates'  => Content_Gate::get_gates(),
+			'gates'  => array_map( [ Content_Gate_API::class, 'add_priority_hints' ], Content_Gate::get_gates() ),
 			'config' => [
 				'site_meter'        => Site_Meter::get_settings(),
 				'countdown_banner'  => Metering_Countdown::get_settings_by_audience(),
@@ -689,7 +689,7 @@ class Audience_Content_Gates extends Wizard {
 		if ( is_wp_error( $gate ) ) {
 			return $gate;
 		}
-		return rest_ensure_response( Content_Gate::get_gate( $gate ) );
+		return rest_ensure_response( Content_Gate_API::add_priority_hints( Content_Gate::get_gate( $gate ) ) );
 	}
 
 	/**
@@ -737,7 +737,7 @@ class Audience_Content_Gates extends Wizard {
 		if ( is_wp_error( $new_gate_id ) ) {
 			return $new_gate_id;
 		}
-		return rest_ensure_response( Content_Gate::get_gate( $new_gate_id ) );
+		return rest_ensure_response( Content_Gate_API::add_priority_hints( Content_Gate::get_gate( $new_gate_id ) ) );
 	}
 
 	/**
@@ -752,7 +752,7 @@ class Audience_Content_Gates extends Wizard {
 		if ( is_wp_error( $gate ) ) {
 			return $gate;
 		}
-		return rest_ensure_response( $gate );
+		return rest_ensure_response( Content_Gate_API::add_priority_hints( $gate ) );
 	}
 
 	/**
@@ -770,7 +770,7 @@ class Audience_Content_Gates extends Wizard {
 			if ( is_wp_error( $updated_gate ) ) {
 				return $updated_gate;
 			}
-			$updated_gates[] = $updated_gate;
+			$updated_gates[] = Content_Gate_API::add_priority_hints( $updated_gate );
 		}
 		return rest_ensure_response( $updated_gates );
 	}
