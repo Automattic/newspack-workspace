@@ -1013,6 +1013,7 @@ class WooCommerce_Subscriptions {
 		include_once __DIR__ . '/class-subscription-reactivation.php';
 		include_once __DIR__ . '/class-complimentary-access.php';
 		include_once __DIR__ . '/class-complimentary-access-reports.php';
+		include_once __DIR__ . '/class-subscription-reader-creation.php';
 
 		On_Hold_Duration::init();
 		Renewal::init();
@@ -1029,6 +1030,7 @@ class WooCommerce_Subscriptions {
 		Subscription_Reactivation::init();
 		Complimentary_Access::init();
 		Complimentary_Access_Reports::init();
+		Subscription_Reader_Creation::init();
 	}
 
 	/**

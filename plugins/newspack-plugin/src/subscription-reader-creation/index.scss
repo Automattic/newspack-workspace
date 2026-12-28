@@ -1,0 +1,56 @@
+@use "~@wordpress/base-styles/variables" as wp-vars;
+
+// The classic wp-admin greys, to match the WooCommerce meta box this sits in.
+$box-background: #f6f7f7;
+$box-border: #c3c4c7;
+
+.newspack-subscription-reader-creation {
+	clear: both;
+	width: 100%;
+
+	&__fields {
+		background: $box-background;
+		border: 1px solid $box-border;
+		box-sizing: border-box;
+		margin-top: wp-vars.$grid-unit-10;
+		padding: wp-vars.$grid-unit-15;
+
+		label {
+			display: block;
+			margin-top: wp-vars.$grid-unit-10;
+
+			&:first-child {
+				margin-top: 0;
+			}
+		}
+
+		input {
+			width: 100%;
+		}
+	}
+
+	&__actions {
+		align-items: center;
+		display: flex;
+		gap: wp-vars.$grid-unit-15;
+		margin-top: wp-vars.$grid-unit-15;
+
+		.spinner {
+			float: none;
+			margin: 0;
+		}
+	}
+
+	&__help {
+		margin: wp-vars.$grid-unit-10 0 0;
+	}
+
+	&__message {
+		margin: wp-vars.$grid-unit-10 0 0;
+		padding: wp-vars.$grid-unit-10 wp-vars.$grid-unit-15;
+
+		&:empty {
+			display: none;
+		}
+	}
+}
