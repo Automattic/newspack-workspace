@@ -21,6 +21,9 @@ uses the same site as the nightly, so the two must never run at once.
    Claude, for up to three rounds (`FIXER_ROUNDS`).
 5. Opens a draft pull request.
 
+The checks run on a copy only the script can write, after everything of Claude's has been
+stopped. The suite and the pull request use that same copy.
+
 The guard cannot tell a corrected assertion from a weakened one. That is what the reviewer is
 for.
 
