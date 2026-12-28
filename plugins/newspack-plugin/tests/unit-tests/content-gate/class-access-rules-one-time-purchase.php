@@ -699,9 +699,7 @@ class Newspack_Test_Access_Rules_One_Time_Purchase extends WP_UnitTestCase {
 
 	/**
 	 * A variation ID stored directly in the rule value grants access on both
-	 * duration paths. Variations aren't offered as product options (the rule
-	 * lists simple and variable products), and the sanitizer doesn't whitelist
-	 * IDs against them, so a value pointing at a variation is honored as written.
+	 * duration paths.
 	 */
 	public function test_variation_id_stored_in_rule_value_grants_access() {
 		$variation_id = 999;
@@ -727,6 +725,57 @@ class Newspack_Test_Access_Rules_One_Time_Purchase extends WP_UnitTestCase {
 		$this->assertTrue(
 			Access_Rules::has_one_time_purchase( self::$purchaser_user_id, array_merge( $variation_rule, [ 'duration_unit' => 'forever' ] ) ),
 			'A stored variation ID should grant lifetime access.'
+		);
+	}
+
+	/**
+	 * Create a variation post under a mock variable product.
+	 *
+	 * @param int    $parent_id The variable product's ID.
+	 * @param string $title     The variation's title.
+	 * @param string $status    The post status.
+	 * @return int The variation ID.
+	 */
+	private function create_variation_post( $parent_id, $title, $status = 'publish' ) {
+		return $this->factory->post->create(
+			[
+				'post_type'   => 'product_variation',
+				'post_parent' => $parent_id,
+				'post_title'  => $title,
+				'post_status' => $status,
+			]
+		);
+	}
+
+	/**
+	 * The picker lists a variable product's variations after it, so a gate can admit the
+	 * buyers of one variation only. A private variation is marked, since readers who bought
+	 * it before it was hidden still have access; a draft one was never for sale.
+	 *
+	 * A grouped product is not offered: orders record its children, never the group.
+	 */
+	public function test_product_options_list_variations_but_not_grouped_products() {
+		foreach ( [
+			950 => [ 'simple', 'Day pass' ],
+			951 => [ 'variable', 'Archive pass' ],
+			952 => [ 'grouped', 'Pass bundle' ],
+			953 => [ 'variable-subscription', 'Membership' ],
+		] as $id => [ $type, $name ] ) {
+			wc_create_mock_product( compact( 'id', 'type', 'name' ) );
+		}
+		$week_id    = $this->create_variation_post( 951, 'Archive pass - Week' );
+		$retired_id = $this->create_variation_post( 951, 'Archive pass - Month', 'private' );
+		$this->create_variation_post( 951, 'Archive pass - Year', 'draft' );
+		$this->create_variation_post( 953, 'Membership - Annual' );
+
+		$this->assertSame(
+			[
+				950         => 'Day pass',
+				951         => 'Archive pass',
+				$week_id    => 'Archive pass - Week',
+				$retired_id => 'Archive pass - Month [status: Private]',
+			],
+			array_column( Access_Rules::get_one_time_purchase_products_options(), 'label', 'value' )
 		);
 	}
 }

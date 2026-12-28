@@ -70,9 +70,9 @@ const BARE_ID_PATTERN = /^\d+$/;
  * Rules whose option list is the complete set of values that can ever match, so an ID the
  * list does not describe is not a value at all and is refused rather than stored.
  *
- * The other rules are why a bare ID is admitted in the first place: an "Active
- * subscription" rule matches a variation ID and a one-time purchase the `_variation_id`
- * on an order item, neither of which the list holds. Gates and institutions work the
+ * The other rules are why a bare ID is admitted in the first place: a product rule matches
+ * the product and variation IDs a subscription or an order recorded, and those outlive the
+ * product's place in the list, as when it stops being a subscription. Gates and institutions work the
  * other way — each list is the published posts, and each server-side test resolves from
  * that same set — so an ID outside the list matches nobody. For a gate that is not a
  * harmless no-op: a block whose gates all fail `Block_Visibility::has_active_gates()` is
@@ -87,7 +87,7 @@ const EXHAUSTIVE_OPTION_RULES = [ 'gate', 'institution' ];
  * The wording says "not listed", not "deleted" or "unavailable", because the two are not
  * the same and only one of them is safe to remove. An option list holds what a picker can
  * currently offer, while evaluation resolves more than that — a one-time purchase rule
- * matches the `_variation_id` on an order item, and its picker lists parent products only.
+ * matches past orders for a product that has since been trashed, which its picker omits.
  * Such an ID grants access every day while never appearing in the list, so a publisher
  * must not read it as dead configuration: removing it widens the gate, and removing a
  * rule's last value widens it further, since an empty value list applies no filter at all.
@@ -207,10 +207,10 @@ export function getAccessRuleOptionTokens( options: AccessRuleOption[], value: u
  * A token matches its option by the ID it carries, so options sharing a name stay
  * distinct. For a rule whose option list is not the whole story, a token typed or pasted
  * as a bare ID resolves whether or not an option describes it: evaluation resolves more
- * than the list holds — an "Active subscription" rule matches a variation ID, a one-time
- * purchase the `_variation_id` on an order item — so a publisher who removes such a token
- * can type it back in. For the rules in `EXHAUSTIVE_OPTION_RULES` there is nothing to
- * type back in, and an ID from those lists' outside is dropped.
+ * than the list holds — a one-time purchase rule matches past orders for a trashed
+ * product — so a publisher who removes such a token can type it back in. For the rules in
+ * `EXHAUSTIVE_OPTION_RULES` there is nothing to type back in, and an ID from those lists'
+ * outside is dropped.
  *
  * @param tokens        The tokens from the field.
  * @param options       The available rule options.
