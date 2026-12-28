@@ -1,18 +1,24 @@
 <?php
 /**
- * Tests the export CLI's flag validation.
+ * Tests the export CLI.
  *
  * @package Newspack\Tests
  */
 
 use Newspack\CLI\Export;
 use Newspack\CSV_Exports;
+use Newspack\Print_Products;
 use Newspack\User_Meta_Columns;
 
 require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
+require_once dirname( __DIR__, 2 ) . '/mocks/wcs-gifting-mock.php';
+require_once dirname( __DIR__, 2 ) . '/mocks/wp-cli-mocks.php';
 require_once dirname( __DIR__, 3 ) . '/includes/cli/class-export.php';
+require_once __DIR__ . '/traits/trait-readers-export-fixtures.php';
 
 /**
+ * Covers flag validation, and `export-subscriptions --print-only` end to end.
+ *
  * The dialog can drop an unrecognized value silently, because its inputs come
  * from a list the server rendered. A hand-typed flag cannot: `--role=subscrber`
  * dropped is `--role` never applied, which writes every user to a CSV instead
@@ -23,6 +29,8 @@ require_once dirname( __DIR__, 3 ) . '/includes/cli/class-export.php';
  */
 class Newspack_Test_Export_CLI extends WP_UnitTestCase {
 
+	use Readers_Export_Fixtures;
+
 	/**
 	 * The meta-key list is cached in a transient that outlives the per-test
 	 * transaction rollback.
@@ -30,6 +38,33 @@ class Newspack_Test_Export_CLI extends WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 		User_Meta_Columns::flush_available_keys();
+		WP_CLI::reset();
+	}
+
+	/**
+	 * Remove the export files, and forget the gift recipients and print lookups the fixtures set.
+	 */
+	public function tear_down() {
+		newspack_test_remove_export_files();
+		WCS_Gifting::$recipients = [];
+		Print_Products::reset_cache();
+		parent::tear_down();
+	}
+
+	/**
+	 * Run `export-subscriptions` and read back the file it wrote.
+	 *
+	 * @param array $flags Associative args, without --output.
+	 * @return array[] The CSV rows, keyed by column label.
+	 */
+	private function export_subscriptions( array $flags ): array {
+		$path = get_temp_dir() . wp_unique_id( 'export-cli-' ) . '.csv';
+		Export::export_subscriptions( [], $flags + [ 'output' => $path ] );
+		$csv = preg_replace( '/^\xEF\xBB\xBF/', '', file_get_contents( $path ) ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+		wp_delete_file( $path );
+		$lines  = array_map( fn( $line ) => str_getcsv( $line, ',', '"', '' ), explode( "\n", trim( $csv ) ) );
+		$header = array_shift( $lines );
+		return array_map( fn( $line ) => array_combine( $header, $line ), $lines );
 	}
 
 	/**
@@ -113,6 +148,44 @@ class Newspack_Test_Export_CLI extends WP_UnitTestCase {
 					'date_format_custom' => str_repeat( 'Y', CSV_Exports::MAX_CUSTOM_DATE_FORMAT_LENGTH + 1 ),
 				]
 			)
+		);
+	}
+
+	/**
+	 * `--print-only` keeps the subscriptions to print products, and only those.
+	 */
+	public function test_print_only_exports_print_subscriptions() {
+		$this->seed_export_fixtures();
+		$this->mark_export_fixture_print( 12 );
+
+		$this->assertContains( '', array_column( $this->export_subscriptions( [] ), 'Print' ), 'Without the flag, other subscriptions are exported too.' );
+
+		$print_rows = $this->export_subscriptions( [ 'print-only' => true ] );
+		$this->assertSame(
+			[
+				'202' => 'Yes',
+				'205' => 'Yes',
+				'206' => 'Yes',
+			],
+			array_column( $print_rows, 'Print', 'Subscription ID' )
+		);
+		$this->assertSame( [], WP_CLI::$warnings );
+	}
+
+	/**
+	 * With no product marked print the file is empty, so the command says why
+	 * and names the products that ship but aren't marked.
+	 */
+	public function test_print_only_warns_when_no_product_is_print() {
+		$this->seed_export_fixtures();
+
+		$this->export_subscriptions( [] );
+		$this->assertSame( [], WP_CLI::$warnings, 'The warning belongs to --print-only.' );
+
+		$this->assertSame( [], $this->export_subscriptions( [ 'print-only' => true ] ) );
+		$this->assertSame(
+			[ 'No subscription product is marked "Includes print delivery" yet, so --print-only exports an empty file. These subscription products ship but aren\'t marked: Print Weekly, Team Plan.' ],
+			WP_CLI::$warnings
 		);
 	}
 }
