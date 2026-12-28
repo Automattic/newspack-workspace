@@ -81,6 +81,7 @@ class Metadata {
 			'Engagement',
 			'Subscription',
 			'Donation',
+			'Address',
 			'Content_Gate',
 		];
 
@@ -176,6 +177,9 @@ class Metadata {
 	 * on every read, so fields whose class becomes available later (e.g.
 	 * WooCommerce activated) join on the next read. The full catalog stays
 	 * get_default_fields() — this is only the effective default *selection*.
+	 *
+	 * Address fields are in the catalog but in neither era's defaults, so no
+	 * site starts sending readers' addresses until a publisher selects them.
 	 *
 	 * @return string[] List of field names.
 	 */
@@ -711,7 +715,7 @@ class Metadata {
 	 * scoping, prepare_contact() per integration), and each rebuild re-fires
 	 * the public `newspack_ras_metadata_keys` filter — a per-sync hot path
 	 * on bulk backfills. The availability probe kept in the key is cheap
-	 * (class_exists plus option reads); the eight-class merge and the filter
+	 * (class_exists plus option reads); the merge of every class and the filter
 	 * dispatch are what this memo avoids.
 	 *
 	 * @var array<string, array>

@@ -138,6 +138,34 @@ class Test_Push_Contact_Logging extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Address values reach the integration but not the log, which keeps the field
+	 * names and shows which parts were empty.
+	 */
+	public function test_push_contact_hides_address_values_in_the_log() {
+		$spy     = new \Deletion_Spy_Integration( 'log-spy', 'Log Spy' );
+		$contact = [
+			'email'    => 'reader@example.com',
+			'metadata' => [
+				'NP_Account'           => 7,
+				'NP_Billing Address 1' => '1 Main St',
+				'NP_Billing Address 2' => '',
+			],
+		];
+
+		$spy->push_contact( $contact, 'TestContext' );
+
+		$this->assertSame( $contact, $spy->push_calls[0]['contact'] );
+		$this->assertSame(
+			[
+				'NP_Account'           => 7,
+				'NP_Billing Address 1' => '[redacted]',
+				'NP_Billing Address 2' => '',
+			],
+			$this->push_entries()[0]['params']['data']['contact']['metadata']
+		);
+	}
+
+	/**
 	 * A failed push records an error entry with the integration's messages and
 	 * codes, and returns the integration's WP_Error unchanged so the retry
 	 * machinery sees exactly what the integration reported.

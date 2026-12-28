@@ -623,9 +623,11 @@ abstract class Integration {
 	 * `esp` integration goes through, so an integration with its own client
 	 * synced without leaving any trace outside the local error log.
 	 *
-	 * The entry carries the contact exactly as handed to the integration —
-	 * after prepare_contact() and any per-push scoping — which is as close to
-	 * the wire as the framework can see. An implementation may still reshape
+	 * The entry carries the contact as handed to the integration — after
+	 * prepare_contact() and any per-push scoping — which is as close to the
+	 * wire as the framework can see. Only address values are hidden: the manager
+	 * log is kept outside the publisher's site, while the push log on the site
+	 * has them. An implementation may still reshape
 	 * the payload internally (drop unmapped fields, rename keys), and a
 	 * non-error result only means the integration reported success.
 	 *
@@ -639,10 +641,11 @@ abstract class Integration {
 	 * @return true|array|\WP_Error The push_contact_data() result, unchanged.
 	 */
 	final public function push_contact( $contact, $context = '', $existing_contact = null, $options = [] ) {
-		
+		$loggable_contact = Sync\Contact_Metadata\Address::redact_for_log( $contact, $this->get_metadata_prefix() );
+
 		Logger::log( 'Invoking push_contact_data for' . $this->get_id() . ' with context: ' . $context );
-		Logger::log( $contact );
-		
+		Logger::log( $loggable_contact );
+
 		$result = $this->push_contact_data( $contact, $context, $existing_contact, $options );
 		$failed = \is_wp_error( $result );
 		$email  = (string) ( $contact['email'] ?? '' );
@@ -656,7 +659,7 @@ abstract class Integration {
 				'integration_id' => $this->get_id(),
 				'provider'       => $this->get_provider_slug(),
 				'context'        => $context,
-				'contact'        => $contact,
+				'contact'        => $loggable_contact,
 				'existing_email' => (string) ( $existing_contact['email'] ?? '' ),
 				'options'        => $options,
 				'errors'         => $failed ? $result->get_error_messages() : [],

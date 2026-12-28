@@ -390,6 +390,27 @@ class Newspack_Newsletters_Contacts {
 		 */
 		do_action( 'newspack_newsletters_upsert', $provider->service, $contact, $lists, $result, $is_updating, $context );
 
+		// The log entry is kept outside the site, so the provider's record of the
+		// contact is cut down to what identifies it and where it is subscribed. Its
+		// field values can be anything the provider stores, under keys that no
+		// filter could recognize.
+		$logged_contact = $contact;
+		if ( is_array( $logged_contact['existing_contact_data'] ) ) {
+			$logged_contact['existing_contact_data'] = array_intersect_key(
+				$logged_contact['existing_contact_data'],
+				array_flip( [ 'id', 'email', 'email_address', 'lists', 'tags', 'interests' ] )
+			);
+		}
+
+		/**
+		 * Filters the contact as recorded in the log entry of an upsert. What was
+		 * sent to the provider is not affected.
+		 *
+		 * @param array $logged_contact The contact: `email`, `name`, `metadata`, and
+		 *                              `existing_contact_data` without field values.
+		 */
+		$logged_contact = apply_filters( 'newspack_newsletters_upsert_logged_contact', $logged_contact );
+
 		// Logs the success or error resulting from the upsert request.
 		// To see errors returned by the ESP's API, look for the `newspack_{esp}_api_error` error code.
 		do_action(
@@ -401,7 +422,7 @@ class Newspack_Newsletters_Contacts {
 				'data'       => [
 					'provider' => $provider->service,
 					'lists'    => $lists,
-					'contact'  => $contact,
+					'contact'  => $logged_contact,
 					'errors'   => $errors->get_error_messages(),
 					'status'   => $errors->get_error_codes(),
 				],
