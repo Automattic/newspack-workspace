@@ -22,8 +22,7 @@ defined( 'ABSPATH' ) || exit;
  * limit filters. From 4.0 a reader can also edit a price in the cart. With the limits gone
  * nothing would bound that edit, so it is turned off for these payments.
  *
- * The quantity is fixed too. WooCommerce rewrites a renewal order to match the cart, but the
- * subscription keeps its seats, so a reader could pay for one seat and renew all of them.
+ * The quantity of every payment is fixed in Subscription_Payment_Quantity.
  */
 class Name_Your_Price_Payments {
 	/**
@@ -63,11 +62,6 @@ class Name_Your_Price_Payments {
 
 		// Name Your Price 4.0 also refuses the edit itself when this returns false.
 		add_filter( 'wc_nyp_show_edit_link_in_cart', [ __CLASS__, 'prevent_price_edit' ], 10, 2 );
-
-		add_filter( 'woocommerce_store_api_product_quantity_minimum', [ __CLASS__, 'fix_quantity' ], 20, 3 );
-		add_filter( 'woocommerce_store_api_product_quantity_maximum', [ __CLASS__, 'fix_quantity' ], 20, 3 );
-		add_filter( 'woocommerce_store_api_product_quantity_editable', [ __CLASS__, 'prevent_quantity_edit' ], 20, 3 );
-		add_filter( 'woocommerce_update_cart_validation', [ __CLASS__, 'validate_cart_update' ], 9, 4 );
 	}
 
 	/**
@@ -206,61 +200,6 @@ class Name_Your_Price_Payments {
 	 */
 	public static function prevent_price_edit( $can_edit, $cart_item = [] ) {
 		return WooCommerce_Subscriptions::is_payment_cart_item( $cart_item ) ? false : $can_edit;
-	}
-
-	/**
-	 * Whether a cart item is a payment for a name-your-price subscription.
-	 *
-	 * @param array|null $cart_item Cart item.
-	 *
-	 * @return bool
-	 */
-	private static function is_name_your_price_payment( $cart_item ): bool {
-		return isset( $cart_item['nyp'] ) && WooCommerce_Subscriptions::is_payment_cart_item( $cart_item );
-	}
-
-	/**
-	 * Fix the quantity of a payment, as both the lowest and the highest the cart accepts.
-	 *
-	 * @param int|float   $limit     The minimum or maximum quantity.
-	 * @param \WC_Product $product   The product.
-	 * @param array|null  $cart_item Cart item, when the product is in the cart.
-	 *
-	 * @return int|float
-	 */
-	public static function fix_quantity( $limit, $product = null, $cart_item = null ) {
-		return self::is_name_your_price_payment( $cart_item ) ? $cart_item['quantity'] : $limit;
-	}
-
-	/**
-	 * Hide the quantity control of a payment in the block cart.
-	 *
-	 * @param bool        $can_edit  Whether the quantity can be edited.
-	 * @param \WC_Product $product   The product.
-	 * @param array|null  $cart_item Cart item, when the product is in the cart.
-	 *
-	 * @return bool
-	 */
-	public static function prevent_quantity_edit( $can_edit, $product = null, $cart_item = null ) {
-		return self::is_name_your_price_payment( $cart_item ) ? false : $can_edit;
-	}
-
-	/**
-	 * Refuse a new quantity for a payment in the classic cart. Zero removes the item, which is allowed.
-	 *
-	 * @param bool      $passed        Whether the update passed validation so far.
-	 * @param string    $cart_item_key Cart item key.
-	 * @param array     $cart_item     Cart item.
-	 * @param int|float $quantity      Requested quantity.
-	 *
-	 * @return bool
-	 */
-	public static function validate_cart_update( $passed, $cart_item_key, $cart_item, $quantity ) {
-		if ( ! $passed || ! self::is_name_your_price_payment( $cart_item ) || in_array( (float) $quantity, [ 0.0, (float) $cart_item['quantity'] ], true ) ) {
-			return $passed;
-		}
-		wc_add_notice( __( 'The quantity cannot be changed while paying for an existing subscription.', 'newspack-plugin' ), 'error' );
-		return false;
 	}
 
 	/**

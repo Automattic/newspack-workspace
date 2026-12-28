@@ -1010,6 +1010,7 @@ class WooCommerce_Subscriptions {
 		include_once __DIR__ . '/class-subscription-update-emails.php';
 		include_once __DIR__ . '/class-zero-total-renewals.php';
 		include_once __DIR__ . '/class-name-your-price-payments.php';
+		include_once __DIR__ . '/class-subscription-payment-quantity.php';
 		include_once __DIR__ . '/class-subscription-reactivation.php';
 		include_once __DIR__ . '/class-complimentary-access.php';
 		include_once __DIR__ . '/class-complimentary-access-reports.php';
@@ -1026,6 +1027,7 @@ class WooCommerce_Subscriptions {
 		Subscription_Update_Emails::init();
 		Zero_Total_Renewals::init();
 		Name_Your_Price_Payments::init();
+		Subscription_Payment_Quantity::init();
 		Subscription_Reactivation::init();
 		Complimentary_Access::init();
 		Complimentary_Access_Reports::init();
