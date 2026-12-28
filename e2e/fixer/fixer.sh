@@ -32,7 +32,7 @@ as_agent() {
   shift
   for name in ${names[@]+"${names[@]}"}; do [ -z "${!name:-}" ] || vars+=("$name=${!name}"); done
   runuser -u "$agent_user" -- env -i HOME="$work/home" PATH="$work/bin:$PATH" LANG=C.UTF-8 SHELL=/bin/bash \
-    PLAYWRIGHT_BROWSERS_PATH="$work/browsers" FIXER_AGENT_DIR="$agent" ${vars[@]+"${vars[@]}"} "$@"
+    PLAYWRIGHT_BROWSERS_PATH="$work/browsers" FIXER_AGENT_DIR="$agent" ${vars[@]+"${vars[@]}"} "$@" 3>&-
 }
 site_vars=(SITE_URL ADMIN_USER ADMIN_PASSWORD E2E_EMAIL_SENDBOX_SECRET)
 claude_vars=(ANTHROPIC_API_KEY ANTHROPIC_BASE_URL ANTHROPIC_CUSTOM_HEADERS)
@@ -128,6 +128,16 @@ copies() {
   chown -R "$agent_user" "$agent/e2e/test-results"
 }
 
+# Leave the user nothing it wrote earlier: a run must not load a cache the model planted.
+fresh_user() {
+  stop_agent
+  rm -rf "${work:?}/home" "${agent:?}/e2e/test-results"
+  mkdir -p "$work/home" "$agent/e2e/test-results"
+  chown "$agent_user" "$work/home" "$agent/e2e/test-results"
+  find /tmp /var/tmp /dev/shm -xdev -path "$work" -prune -o -user "$agent_user" -exec rm -rf {} + 2>/dev/null || true
+  [ -z "$(find /tmp /var/tmp /dev/shm -xdev -path "$work" -prune -o -user "$agent_user" -print 2>/dev/null)" ] || die "files of $agent_user could not be removed"
+}
+
 provision() { # vanilla|with-woo
   stop_agent
   ( cd "$trusted/e2e" && USE_SETUP=true npx playwright test --project="setup-$1" --no-deps --reporter=line ) >"$out/provision-$1.log" 2>&1 \
@@ -142,6 +152,7 @@ suite() { # LABEL
   for phase in Vanilla "With Woo"; do
     setup=vanilla; [ "$phase" = Vanilla ] || setup=with-woo
     provision "$setup"
+    fresh_user
     report="$out/$1-$setup.json"
     CI=1 as_agent CI "${site_vars[@]}" -- bash -c 'cd "$FIXER_AGENT_DIR/e2e" && npx playwright test --no-deps --project="$1 in Desktop Chrome" --project="$1 in Mobile Chrome" --reporter=json --output test-results/run' _ "$phase" >"$report" 2>"$out/$1-$setup.err" || true
     stop_agent
@@ -185,7 +196,8 @@ guard() {
   rm -rf "$agent/e2e/tests"; cp -R "$fixed/tests" "$agent/e2e/tests"
 
   ( cd "$work" && diff -rq trusted/e2e/tests fixed/tests || true ) \
-    | sed -nE 's#^Files trusted/e2e/tests/(.*) and .* differ$#\1#p; s#^Only in (.*)$#ONLY \1#p' >"$out/changed.txt"
+    | sed -nE 's#^Files trusted/e2e/tests/(.*) and .* differ$#\1#p; t; s#^#ONLY #p' >"$out/changed.txt"
+  # Any other line diff prints, such as a name on one side only, is kept and refused below.
   [ -s "$out/changed.txt" ] || die "the model changed nothing"
   bad=$(grep -vE '^[A-Za-z0-9_-]+(\.spec)?\.ts$' "$out/changed.txt" || true)
   if [ -n "$bad" ] || grep -qx 'site-setup.ts' "$out/changed.txt"; then die "the fix touches files it may not: $(tr '\n' ' ' <"$out/changed.txt")"; fi
