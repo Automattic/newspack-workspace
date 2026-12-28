@@ -22,9 +22,10 @@ defined( 'ABSPATH' ) || exit;
  * X-Newspack-Verified-Crawler header (and its underscore spelling, which PHP
  * reads as the same header) from every request, then set it to a secret token
  * on requests from Google's common-crawlers.json ranges that carry a Googlebot
- * or Google-InspectionTool User-Agent. This class trusts the header only when
- * it matches NEWSPACK_VERIFIED_CRAWLER_TOKEN. Without that constant the
- * feature is off.
+ * User-Agent. Google-InspectionTool is left out, because the public Rich
+ * Results Test fetches with it and shows anyone the HTML. This class trusts
+ * the header only when it matches NEWSPACK_VERIFIED_CRAWLER_TOKEN. Without
+ * that constant the feature is off.
  *
  * A crawler's full-text page must never reach a reader, so it is never stored
  * by Batcache and goes out marked uncacheable for any cache after PHP, and the
