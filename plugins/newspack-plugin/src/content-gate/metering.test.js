@@ -105,6 +105,8 @@ describe( 'content gate metering', () => {
 
 		expect( document.body.classList.contains( 'newspack-content-locked' ) ).toBe( true );
 		expect( document.querySelector( '.entry-content' ).innerHTML ).toContain( 'Teaser.' );
+		// The fade applies to the element right before the gate, so the gate has to follow the teaser.
+		expect( document.querySelector( '.newspack-content-gate__gate' ).previousElementSibling.textContent ).toBe( 'Teaser.' );
 	} );
 
 	describe( 'reset', () => {

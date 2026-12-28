@@ -240,8 +240,8 @@ trait Content_Gate_Layout {
 	 *
 	 * @param int  $gate_layout_id The gate layout ID.
 	 * @param bool $with_fade      Whether to apply the layout's fade. The fade
-	 *                             sits over the teaser above the gate, so a
-	 *                             gate printed without a teaser turns it off.
+	 *                             applies to whatever sits right above the gate,
+	 *                             so a gate printed without a teaser turns it off.
 	 * @param bool $force_inline   Render the layout inline whatever its style
 	 *                             says. A render with no footer and no block
 	 *                             injection has no other slot for an overlay
@@ -264,9 +264,7 @@ trait Content_Gate_Layout {
 
 		// A layout that is inline only because the caller forced it never had the
 		// fade configured: the editor offers that control to inline layouts alone,
-		// so an overlay layout carries the meta default. The gradient is hardcoded
-		// white and absolutely positioned, so a render that resolves neither would
-		// get a white smear over the teaser.
+		// so an overlay layout carries the meta default.
 		if ( 'inline' !== $style ) {
 			$with_fade = false;
 		}
@@ -292,12 +290,12 @@ trait Content_Gate_Layout {
 			$inline_fade         = self::get_layout_meta_default( 'inline_fade' );
 		}
 
-		// Apply inline fade.
-		if ( $with_fade && $visible_paragraphs > 0 && $inline_fade ) {
-			$gate_content = '<div style="pointer-events: none; height: 10em; margin-top: -10em; width: 100%; position: absolute; --newspack-content-gate-fade: var(--wp--preset--color--base, var(--newspack-ui-color-surface, Canvas)); background: linear-gradient(180deg, color-mix(in oklab, var(--newspack-content-gate-fade) 0%, transparent) 14%, var(--newspack-content-gate-fade) 76%); max-width: 100%;"></div>' . $gate_content;
-		}
-
 		$gate_content_classes = [ 'newspack-content-gate__gate', 'newspack-content-gate__inline-gate' ];
+		// The class sits on the gate, because the teaser has no wrapper of its own: the
+		// stylesheet fades the element right before a gate that carries it.
+		if ( $with_fade && $visible_paragraphs > 0 && $inline_fade ) {
+			$gate_content_classes[] = 'newspack-content-gate--with-fade';
+		}
 		// Add a class if the current theme is a block theme.
 		if ( self::is_block_theme() ) {
 			$gate_content_classes[] = 'is-layout-constrained';
