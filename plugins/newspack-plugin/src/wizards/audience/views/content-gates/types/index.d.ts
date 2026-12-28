@@ -160,6 +160,15 @@ type Gate = {
 	// Premium newsletter gates only. Absence means 'default' and false.
 	auto_signup?: AutoSignupMode;
 	hide_lists?: boolean;
+	// Read-only facts the server adds for the priority warnings. Never saved.
+	priority_hints?: GatePriorityHints;
+};
+
+type GatePriorityHints = {
+	// Child term IDs by taxonomy, then by the ID of a term the gate's content rules name.
+	term_descendants?: Record< string, Record< string, number[] > >;
+	// Parent product ID by the ID of a product variation the gate's access rules name.
+	product_parents?: Record< string, number >;
 };
 
 type Registration = {

@@ -318,19 +318,27 @@ describe( 'getPriorityWarnings', () => {
 		registration: { active: true },
 		custom_access: { active: false, access_rules: [] },
 	} );
-	const paidGate = ( id, contentRules = allPosts ) => ( {
+	const subscriptionRules = products => [ [ { slug: 'subscription', value: products } ] ];
+	const paidGate = ( id, contentRules = allPosts, products = [ '10' ] ) => ( {
 		id,
 		title: `Paid ${ id }`,
 		status: 'publish',
 		content_rules: contentRules,
 		content_rules_match: 'all',
 		registration: { active: true },
-		custom_access: { active: true, access_rules: [ [ { slug: 'subscription', value: [ '10' ] } ] ] },
+		custom_access: { active: true, access_rules: subscriptionRules( products ) },
 	} );
 	// Priority follows array position, the way the priority modal reindexes a drag.
 	const rank = gates => gates.map( ( gate, priority ) => ( { ...gate, priority } ) );
 
-	const warning = 'This grants registered readers access to content also restricted by paid access rules.';
+	const warning = {
+		label: 'Overrides paid access',
+		tooltip: 'This grants registered readers access to content also restricted by paid access rules.',
+	};
+	const lockoutWarning = lowerTitle => ( {
+		label: 'Overrides another gate',
+		tooltip: `This gate decides access first on content it shares with “${ lowerTitle }”, and accepts none of that gate’s subscriptions or purchases. Readers who have only those are refused access.`,
+	} );
 
 	it( 'warns on a gate without paid access ranked above a paid gate on the same content', () => {
 		const warnings = getPriorityWarnings( rank( [ registrationGate( 1 ), paidGate( 2 ) ] ) );
@@ -491,6 +499,100 @@ describe( 'getPriorityWarnings', () => {
 		// From day 7 to day 30, a post falls under both.
 		expect( getPriorityWarnings( rank( [ freeFirstMonth, paidGate( 2, [ ...allPosts, ageRule( 'more_than', 7 ) ] ) ] ) ) ).toEqual( {
 			1: warning,
+		} );
+	} );
+
+	// The server matches a parent term's rule against posts filed under its child terms, and
+	// sends the child terms along with each gate so the warning can read rules the same way.
+	describe( 'with child terms', () => {
+		const news = '7';
+		const elections = '12';
+		const withChildTerms = gate => ( { ...gate, priority_hints: { term_descendants: { category: { [ news ]: [ Number( elections ) ] } } } } );
+
+		it( 'warns on a gate on a child category ranked above a paid gate on its parent', () => {
+			const freeElections = registrationGate( 1, [ { slug: 'category', value: [ elections ] } ] );
+			const paidNews = paidGate( 2, [ { slug: 'category', value: [ news ] } ] );
+
+			expect( getPriorityWarnings( rank( [ freeElections, paidNews ] ) ) ).toEqual( {} );
+			expect( getPriorityWarnings( rank( [ freeElections, withChildTerms( paidNews ) ] ) ) ).toEqual( { 1: warning } );
+		} );
+
+		it( 'stays quiet when the paid gate excludes the parent of the category the higher gate covers', () => {
+			const freeElections = registrationGate( 1, [ { slug: 'category', value: [ elections ] } ] );
+			const paidOutsideNews = withChildTerms( paidGate( 2, [ ...allPosts, { slug: 'category', value: [ news ], exclusion: true } ] ) );
+
+			expect( getPriorityWarnings( rank( [ freeElections, paidOutsideNews ] ) ) ).toEqual( {} );
+		} );
+	} );
+
+	// A paid gate ranked first also refuses alone: readers whose products only a lower gate
+	// names never reach that gate.
+	describe( 'lockout', () => {
+		it( 'warns on a paid gate ranked above a paid gate with none of the same products, and names it', () => {
+			const warnings = getPriorityWarnings( rank( [ paidGate( 1, allPosts, [ '10' ] ), paidGate( 2, allPosts, [ '20', '21' ] ) ] ) );
+
+			expect( warnings ).toEqual( { 1: lockoutWarning( 'Paid 2' ) } );
+		} );
+
+		const purchaseRule = products => ( { slug: 'one_time_purchase', value: { product_ids: products } } );
+		const withRules = ( gate, accessRules ) => ( { ...gate, custom_access: { active: true, access_rules: accessRules } } );
+
+		it( 'stays quiet when the higher gate takes one of the lower gate’s products, as tiers do', () => {
+			expect( getPriorityWarnings( rank( [ paidGate( 1, allPosts, [ '10' ] ), paidGate( 2, allPosts, [ '10', '20' ] ) ] ) ) ).toEqual( {} );
+		} );
+
+		it( 'stays quiet when the gates share no content', () => {
+			const warnings = getPriorityWarnings(
+				rank( [
+					paidGate( 1, [ { slug: 'category', value: [ '7' ] } ], [ '10' ] ),
+					paidGate( 2, [ { slug: 'category', value: [ '8' ] } ], [ '20' ] ),
+				] )
+			);
+
+			expect( warnings ).toEqual( {} );
+		} );
+
+		it( 'counts a product and its variation as one, but keeps two variations of a product apart', () => {
+			const hints = { priority_hints: { product_parents: { 11: 10, 12: 10 } } };
+			const product = paidGate( 1, allPosts, [ '10' ] );
+			const monthly = { ...paidGate( 2, allPosts, [ '11' ] ), ...hints };
+			const yearly = { ...paidGate( 3, allPosts, [ '12' ] ), ...hints };
+
+			expect( getPriorityWarnings( rank( [ product, monthly ] ) ) ).toEqual( {} );
+			expect( getPriorityWarnings( rank( [ monthly, product ] ) ) ).toEqual( {} );
+			// A subscription to the yearly variation doesn't pass a rule on the monthly one.
+			expect( getPriorityWarnings( rank( [ monthly, yearly ] ) ) ).toEqual( { 2: lockoutWarning( 'Paid 3' ) } );
+		} );
+
+		it( 'reads a subscription rule naming no product as taking any subscription, and no purchase', () => {
+			const anySubscription = paidGate( 1, allPosts, [] );
+			const purchaseOnly = withRules( paidGate( 2 ), [ [ purchaseRule( [ 30 ] ) ] ] );
+
+			expect( getPriorityWarnings( rank( [ anySubscription, paidGate( 2, allPosts, [ '20' ] ) ] ) ) ).toEqual( {} );
+			expect( getPriorityWarnings( rank( [ anySubscription, purchaseOnly ] ) ) ).toHaveProperty( '1' );
+			expect(
+				getPriorityWarnings(
+					rank( [
+						{ ...purchaseOnly, id: 1 },
+						{ ...anySubscription, id: 2 },
+					] )
+				)
+			).toHaveProperty( '1' );
+		} );
+
+		it( 'stays quiet about a purchase rule that names no product, which no reader can hold', () => {
+			const emptyPurchase = withRules( paidGate( 2 ), [ [ purchaseRule( [] ) ] ] );
+
+			expect( getPriorityWarnings( rank( [ paidGate( 1 ), emptyPurchase ] ) ) ).toEqual( {} );
+		} );
+
+		it( 'warns when the higher gate names no products at all', () => {
+			const domainGate = {
+				...paidGate( 1 ),
+				custom_access: { active: true, access_rules: [ [ { slug: 'email_domain', value: 'example.com' } ] ] },
+			};
+
+			expect( getPriorityWarnings( rank( [ domainGate, paidGate( 2 ) ] ) ) ).toEqual( { 1: lockoutWarning( 'Paid 2' ) } );
 		} );
 	} );
 } );

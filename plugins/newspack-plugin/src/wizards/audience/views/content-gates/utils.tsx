@@ -161,6 +161,23 @@ const getRuleValues = ( rule: GateContentRule ): string[] => {
 	return ( Array.isArray( value ) ? value : [ value ] ).map( String );
 };
 
+/**
+ * A taxonomy rule with the child terms of the terms it names added to its values, which is how
+ * the server reads it: a rule on a parent term matches, or excludes, posts filed under its
+ * children. The child terms come from the server with the gate. Other rules are returned as they are.
+ *
+ * @param rule The content rule.
+ * @param gate The gate the rule belongs to.
+ */
+const withChildTerms = ( rule: GateContentRule, gate: Gate ): GateContentRule => {
+	const childTerms = gate.priority_hints?.term_descendants?.[ rule.slug ];
+	if ( ! childTerms ) {
+		return rule;
+	}
+	const values = getRuleValues( rule );
+	return { ...rule, value: [ ...new Set( [ ...values, ...values.flatMap( value => ( childTerms[ value ] ?? [] ).map( String ) ) ] ) ] };
+};
+
 type ContentScope = {
 	// Ways into the gate by rule. A post meeting every rule in any one clause is covered.
 	clauses: GateContentRule[][];
@@ -175,7 +192,7 @@ type ContentScope = {
  * @param gate The gate.
  */
 const getContentScope = ( gate: Gate ): ContentScope => {
-	const rules = ( gate.content_rules ?? [] ).filter( rule => getRuleValues( rule ).length > 0 );
+	const rules = ( gate.content_rules ?? [] ).filter( rule => getRuleValues( rule ).length > 0 ).map( rule => withChildTerms( rule, gate ) );
 	const otherRules = rules.filter( rule => rule.slug !== 'specific_posts' );
 	const inclusions = otherRules.filter( rule => ! rule.exclusion );
 	let clauses: GateContentRule[][] = [ inclusions ];
@@ -259,11 +276,11 @@ const isCarvedOut = ( combined: Map< string, string[] >, exclusions: GateContent
  * Whether two gates cover some of the same content, judged from the values their rules store.
  *
  * Where both gates set a rule, they must share a value. Where only one does, its content counts as
- * falling inside the other's: a category gate above an all-posts gate covers posts in both. The
- * page doesn't load the posts or terms themselves, so two things go unseen. A post filed under two
- * different categories falls under gates on each, and a parent term covers its child terms. A post
- * listed by ID counts as shared with any content the other gate covers, since its type and terms
- * aren't known here.
+ * falling inside the other's: a category gate above an all-posts gate covers posts in both. A
+ * parent term's values include its child terms, see withChildTerms(). The page doesn't load the
+ * posts themselves, so one thing goes unseen: a post filed under two different terms falls under
+ * gates on each. A post listed by ID counts as shared with any content the other gate covers,
+ * since its type and terms aren't known here.
  *
  * @param a One gate's content scope.
  * @param b The other gate's content scope.
@@ -284,37 +301,119 @@ const sharesContent = ( a: ContentScope, b: ContentScope ) => {
 	);
 };
 
-/**
- * Short label for the badge that carries a priority warning.
- */
-export const getPriorityWarningLabel = () => __( 'Overrides paid access', 'newspack-plugin' );
+type PaidRule = {
+	isSubscription: boolean;
+	// The product IDs the rule names. A subscription rule that names none passes every subscriber.
+	products: string[];
+};
 
 /**
- * Warnings for gates ranked where they let readers skip a paid gate below them.
+ * Read an access rule that asks for a product: a subscription or a one-time purchase.
  *
- * The first gate matching a post decides access alone (NPPD-2289). A gate that asks for no paid
- * access, ranked above a paid gate on content the two share, lets readers through there without
- * paying. That is how a free section inside a paid one is built, and also how a paywall gets opened
- * by mistake, so the shape is named rather than blocked.
+ * @param rule The access rule.
+ * @return The rule's products, or null for a rule that asks for something else or that no product can meet.
+ */
+const getPaidRule = ( rule: GateAccessRule ): PaidRule | null => {
+	const toIds = ( ids: unknown ) => ( Array.isArray( ids ) ? ids.map( String ) : [] );
+	if ( rule.slug === 'subscription' ) {
+		// A value that is neither a list nor empty passes no reader.
+		const isUnreadable = ! Array.isArray( rule.value ) && rule.value !== null && rule.value !== undefined && rule.value !== '';
+		return isUnreadable ? null : { isSubscription: true, products: toIds( rule.value ) };
+	}
+	if ( rule.slug === 'one_time_purchase' ) {
+		const products = toIds( ( rule.value as OneTimePurchaseRuleValue | undefined )?.product_ids );
+		// A purchase rule naming no product passes no reader.
+		return products.length ? { isSubscription: false, products } : null;
+	}
+	return null;
+};
+
+/**
+ * Whether the higher gate takes none of the subscriptions or purchases the lower gate takes, so a
+ * reader who has only those is refused.
+ *
+ * Gates sharing any product stay quiet: a higher gate taking some of a lower gate's products is
+ * how tiers are built. A rule naming a product also takes its variations, and one naming a
+ * variation takes that variation alone, as WooCommerce matches them. Products are compared across
+ * all of a gate's rules, and a subscription rule and a purchase rule naming the same product count
+ * as sharing it. Rules on anything else, and rules that must be met together, are not read.
+ *
+ * @param higher The gate that decides first.
+ * @param lower  The gate ranked below it.
+ */
+const refusesEveryProductOf = ( higher: Gate, lower: Gate ) => {
+	const parents = { ...higher.priority_hints?.product_parents, ...lower.priority_hints?.product_parents };
+	const isSameOrParent = ( a: string, b: string ) => a === b || String( parents[ a ] ?? '' ) === b || String( parents[ b ] ?? '' ) === a;
+	const canMeet = ( held: PaidRule, asked: PaidRule ) => {
+		if ( ! asked.products.length || ! held.products.length ) {
+			// Only a subscription rule can name no product, and then any subscription meets it.
+			return asked.isSubscription && held.isSubscription;
+		}
+		return asked.products.some( product => held.products.some( heldProduct => isSameOrParent( product, heldProduct ) ) );
+	};
+	const getPaidRules = ( gate: Gate ) =>
+		( gate.custom_access?.access_rules ?? [] )
+			.flat()
+			.map( getPaidRule )
+			.filter( ( rule ): rule is PaidRule => rule !== null );
+	const held = getPaidRules( lower );
+	const asked = getPaidRules( higher );
+	return held.length > 0 && ! held.some( heldRule => asked.some( askedRule => canMeet( heldRule, askedRule ) ) );
+};
+
+export type PriorityWarning = {
+	// Short text for the badge.
+	label: string;
+	// The full sentence, shown on hover or focus.
+	tooltip: string;
+};
+
+/**
+ * Warnings for gates ranked where they decide access against what a gate below them asks.
+ *
+ * The first gate matching a post decides access alone (NPPD-2289), which goes wrong in two shapes.
+ * A gate that asks for no paid access, ranked above a paid gate on content the two share, lets
+ * readers through there without paying. A paid gate ranked above a paid gate that names none of
+ * the same products refuses every reader holding only the lower gate's products. Both are also how
+ * a free section and a higher tier are built on purpose, so each shape is named rather than blocked.
  *
  * @param gates The gates, in any order. Ranked like the server ranks them: priority, then age.
  *              Only published gates take part, since the server skips the rest.
- * @return Warning text keyed by the ID of the higher-ranked gate.
+ * @return Warnings keyed by the ID of the higher-ranked gate.
  */
-export const getPriorityWarnings = ( gates: Gate[] ): Record< number, string > => {
+export const getPriorityWarnings = ( gates: Gate[] ): Record< number, PriorityWarning > => {
 	const ranked = gates.filter( gate => gate.status === 'publish' ).sort( ( a, b ) => a.priority - b.priority || a.id - b.id );
 	const scopes = ranked.map( getContentScope );
-	const warnings: Record< number, string > = {};
+	const warnings: Record< number, PriorityWarning > = {};
 	ranked.forEach( ( gate, index ) => {
-		const takesPart = gate.registration?.active || gate.custom_access?.active;
-		if ( ! takesPart || requiresPaidAccess( gate ) ) {
+		if ( ! gate.registration?.active && ! gate.custom_access?.active ) {
 			return;
 		}
-		const opensPaidContent = ranked.some(
+		const paidGatesBelow = ranked.filter(
 			( lower, lowerIndex ) => lowerIndex > index && requiresPaidAccess( lower ) && sharesContent( scopes[ index ], scopes[ lowerIndex ] )
 		);
-		if ( opensPaidContent ) {
-			warnings[ gate.id ] = __( 'This grants registered readers access to content also restricted by paid access rules.', 'newspack-plugin' );
+		if ( ! requiresPaidAccess( gate ) ) {
+			if ( paidGatesBelow.length ) {
+				warnings[ gate.id ] = {
+					label: __( 'Overrides paid access', 'newspack-plugin' ),
+					tooltip: __( 'This grants registered readers access to content also restricted by paid access rules.', 'newspack-plugin' ),
+				};
+			}
+			return;
+		}
+		const lockedOut = paidGatesBelow.find( lower => refusesEveryProductOf( gate, lower ) );
+		if ( lockedOut ) {
+			warnings[ gate.id ] = {
+				label: __( 'Overrides another gate', 'newspack-plugin' ),
+				tooltip: sprintf(
+					// translators: %s is the title of a lower-priority gate.
+					__(
+						'This gate decides access first on content it shares with “%s”, and accepts none of that gate’s subscriptions or purchases. Readers who have only those are refused access.',
+						'newspack-plugin'
+					),
+					decodeEntities( lockedOut.title ) || `#${ lockedOut.id }`
+				),
+			};
 		}
 	} );
 	return warnings;
