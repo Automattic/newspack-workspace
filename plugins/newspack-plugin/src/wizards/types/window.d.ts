@@ -202,6 +202,8 @@ declare global {
 			// Whether the site has plans, and donations through WooCommerce, to show.
 			hasPlans?: boolean;
 			tracksDonations?: boolean;
+			// The site's newsletter lists, for the Newsletters filter. Empty without the Newsletters plugin.
+			newsletterLists?: Array< { id: string; title: string } >;
 			// Whether the current user may export readers. The settings below
 			// are sent only when they may.
 			canExport?: boolean;

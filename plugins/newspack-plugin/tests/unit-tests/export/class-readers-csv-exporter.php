@@ -458,6 +458,23 @@ class Newspack_Test_Readers_CSV_Exporter extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The screen's Newsletters filter narrows the export to the same readers, in
+	 * every chunk of the run.
+	 */
+	public function test_newsletter_filter_follows_the_list() {
+		$users = $this->seed_export_fixtures()['users'];
+		foreach ( [ 'alice', 'bob', 'mia' ] as $reader ) {
+			\Newspack\Reader_Data::update_item( $users[ $reader ], 'newsletter_subscribed_lists', wp_json_encode( [ 'morning' ] ) );
+		}
+		\Newspack\Reader_Data::update_item( $users['leo'], 'newsletter_subscribed_lists', wp_json_encode( [ 'evening' ] ) );
+		$on_morning = [ 'newsletter' => [ 'morning' ] ];
+
+		$on_morning_list = [ $users['alice'], $users['bob'], $users['mia'] ];
+		$this->assertEqualsCanonicalizing( $on_morning_list, $this->screen_readers( $on_morning ) );
+		$this->assertEqualsCanonicalizing( $on_morning_list, $this->listed_readers( $this->export_readers( $on_morning, 2 ) ) );
+	}
+
+	/**
 	 * Readers come in the screen's order, and the screen's search narrows them.
 	 */
 	public function test_name_sort_and_search_follow_the_list() {

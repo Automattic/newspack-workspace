@@ -490,6 +490,74 @@ describe( 'the newsletters column', () => {
 } );
 
 /**
+ * The Newsletters filter offers the site's lists and "No newsletters". The lists
+ * come with the page, so a site without the Newsletters plugin has none and gets
+ * no filter.
+ */
+describe( 'the newsletters filter', () => {
+	beforeEach( () => {
+		headerCalls = [];
+		mockDataViewsProps = null;
+		apiFetch.mockReset();
+		apiFetch.mockResolvedValue( { items: [ subscriber( 1 ) ], total: 1, pages: 1 } );
+	} );
+
+	afterEach( () => {
+		delete window.newspackSubscribers;
+	} );
+
+	/** Mount the list on a site with the given newsletter lists, and return the Newsletters field. */
+	const mountWithLists = async newsletterLists => {
+		window.newspackSubscribers = { newsletterLists };
+		await act( async () => {
+			render( <SubscriberList /> );
+		} );
+		return mockDataViewsProps.fields.find( field => 'newsletters' === field.id );
+	};
+
+	it( 'offers the lists of the site by title, then "No newsletters"', async () => {
+		const field = await mountWithLists( [ { id: 'newspack-42', title: 'Daily Brief' } ] );
+
+		expect( field.elements.map( ( { value, label } ) => [ value, label ] ) ).toEqual( [
+			[ 'newspack-42', 'Daily Brief' ],
+			[ 'newspack-no-newsletters', 'No newsletters' ],
+		] );
+		expect( field.getValue( { item: { newsletters: [ { id: 'newspack-42', title: 'Daily Brief' } ] } } ) ).toEqual( [ 'newspack-42' ] );
+	} );
+
+	it( 'offers nothing on a site with no lists, so DataViews shows no filter', async () => {
+		const field = await mountWithLists( [] );
+
+		expect( field.elements ).toEqual( [] );
+	} );
+
+	it( 'shows the Newsletters column when the filter is turned on, and lets it be hidden again', async () => {
+		await mountWithLists( [ { id: 'newspack-42', title: 'Daily Brief' } ] );
+		const filtered = {
+			...mockDataViewsProps.view,
+			filters: [ { field: 'newsletters', operator: 'isAny', value: [ 'newspack-42' ] } ],
+		};
+		expect( filtered.fields ).not.toContain( 'newsletters' );
+		expect( screen.queryByText( /sign-ups this site has stored/ ) ).not.toBeInTheDocument();
+
+		await act( async () => {
+			mockDataViewsProps.onChangeView( filtered );
+		} );
+		expect( mockDataViewsProps.view.fields ).toContain( 'newsletters' );
+		// The filter reads stored sign-ups, and says so while it is on.
+		expect( screen.getByText( /sign-ups this site has stored/ ) ).toBeInTheDocument();
+
+		await act( async () => {
+			mockDataViewsProps.onChangeView( {
+				...mockDataViewsProps.view,
+				fields: mockDataViewsProps.view.fields.filter( field => field !== 'newsletters' ),
+			} );
+		} );
+		expect( mockDataViewsProps.view.fields ).not.toContain( 'newsletters' );
+	} );
+} );
+
+/**
  * Subscriptions other network sites manage sit in the list beside the local ones.
  * The site that manages each one is named after the plan rather than inside its
  * link, and the Managed on filter narrows the list by it.

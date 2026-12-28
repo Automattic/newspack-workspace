@@ -83,6 +83,17 @@ describe( 'viewToParams', () => {
 		);
 	} );
 
+	it( "sends the Newsletters filter as the endpoint's `newsletter` param", () => {
+		const params = viewToParams( {
+			...baseView,
+			filters: [ { field: 'newsletters', operator: 'isAny', value: [ 'newspack-42', 'newspack-no-newsletters' ] } ],
+		} );
+		expect( params.newsletter ).toEqual( [ 'newspack-42', 'newspack-no-newsletters' ] );
+		expect( viewToParams( { ...baseView, filters: [ { field: 'newsletters', operator: 'isAny', value: [] } ] } ) ).not.toHaveProperty(
+			'newsletter'
+		);
+	} );
+
 	it( "sends the plans filter as the endpoint's `plan` param", () => {
 		// The field is `plans` (the Subscription column) but the endpoint arg is
 		// `plan`; a mismatch here silently returns the unfiltered list.
