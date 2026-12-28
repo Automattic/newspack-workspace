@@ -205,6 +205,21 @@ trait Content_Gate_Layout {
 	}
 
 	/**
+	 * Whether a layout belongs to the gate that refused the reader the page being viewed.
+	 *
+	 * Tells that gate's layout from any other on the page (a preview, a second gate
+	 * rendered by a third party). Holds for a gated post and for a gated archive.
+	 *
+	 * @param int $gate_layout_id The gate layout ID.
+	 *
+	 * @return bool
+	 */
+	public static function is_refusing_layout( int $gate_layout_id ): bool {
+		$archive_gate = Content_Restriction_Control::get_archive_gate();
+		return $gate_layout_id === (int) ( $archive_gate['gate_layout_id'] ?? self::get_gate_layout_id() );
+	}
+
+	/**
 	 * Get the gate HTML that takes the place of an archive page's list.
 	 *
 	 * Always inline, whatever the layout's `style`: an overlay covers content the
