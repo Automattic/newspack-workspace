@@ -413,6 +413,7 @@ export interface ListQueryParams {
 	donation_exclude?: string[];
 	access?: string[];
 	managed_on?: string[];
+	newsletter?: string[];
 	product?: string[];
 }
 
