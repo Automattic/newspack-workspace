@@ -1576,6 +1576,84 @@ class Test_Restricted_Post_Outside_Gate_Render extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Building the teaser renders the body, so code in the body can leave another
+	 * post set up before the content pass starts. The pass still answers for the
+	 * post in the loop, in a listing and on the article's own page.
+	 *
+	 * @testWith [true]
+	 *           [false]
+	 *
+	 * @param bool $is_listed Whether a listing renders the post, or its own page.
+	 */
+	public function test_a_body_that_moves_the_global_post_stays_withheld( $is_listed ) {
+		$page_id = $this->factory->post->create( [ 'post_type' => 'page' ] );
+		add_shortcode(
+			'test_move_post',
+			function () use ( $page_id ) {
+				$GLOBALS['post'] = get_post( $page_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+				return '';
+			}
+		);
+		$post_id = $this->create_restricted_post();
+		wp_update_post(
+			[
+				'ID'           => $post_id,
+				'post_content' => get_post( $post_id )->post_content . '[test_move_post]',
+			]
+		);
+		$this->go_to( get_permalink( $is_listed ? $page_id : $post_id ) );
+
+		if ( $is_listed ) {
+			$rendered = $this->render_in_secondary_loop( $post_id );
+		} else {
+			the_post();
+			$rendered = apply_filters( 'the_content', get_the_content() );
+		}
+		remove_shortcode( 'test_move_post' );
+
+		$this->assertStringContainsString( self::FREE_MARKER, $rendered );
+		$this->assertStringNotContainsString( self::PAID_MARKER, $rendered );
+		$this->assertSame( $is_listed ? 0 : 1, substr_count( $rendered, 'newspack-content-gate__inline-gate' ) );
+	}
+
+	/**
+	 * A loop in the article's body can list the article and never reset the post.
+	 * The entry that card leaves is the public's, not the reader's.
+	 */
+	public function test_an_unreset_loop_listing_the_article_leaves_an_entitled_reader_the_whole_post() {
+		$article_id = $this->create_restricted_post();
+		$page_id    = $this->factory->post->create( [ 'post_type' => 'page' ] );
+		wp_set_current_user( $this->factory->user->create( [ 'role' => 'subscriber' ] ) );
+		$this->reset_restriction_cache();
+		$this->go_to( get_permalink( $article_id ) );
+		$cards    = '';
+		$run_loop = function ( $content ) use ( &$run_loop, &$cards, $article_id, $page_id ) {
+			remove_filter( 'the_content', $run_loop );
+			$loop = new \WP_Query(
+				[
+					'post_type' => [ 'post', 'page' ],
+					'post__in'  => [ $article_id, $page_id ],
+					'orderby'   => 'post__in',
+				]
+			);
+			while ( $loop->have_posts() ) {
+				$loop->the_post();
+				$cards .= apply_filters( 'the_content', get_the_content() );
+			}
+			return $content;
+		};
+
+		the_post();
+		add_filter( 'the_content', $run_loop );
+		$article = apply_filters( 'the_content', get_the_content() );
+		wp_set_current_user( 0 );
+
+		$this->assertStringContainsString( self::FREE_MARKER, $cards );
+		$this->assertStringNotContainsString( self::PAID_MARKER, $cards, 'The card for the article shows what the public sees.' );
+		$this->assertStringContainsString( self::PAID_MARKER, $article );
+	}
+
+	/**
 	 * A Query Loop set to "Inherit query from template" leaves the article its gate.
 	 *
 	 * That loop does not get a WP_Post instance of its own:

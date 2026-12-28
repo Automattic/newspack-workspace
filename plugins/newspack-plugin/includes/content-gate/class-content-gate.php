@@ -246,6 +246,11 @@ class Content_Gate {
 	private const STAGED_BY_LISTING = 'listing';
 
 	/**
+	 * The globals WP_Query::setup_postdata() fills, and the post itself.
+	 */
+	private const POST_GLOBALS = [ 'post', 'id', 'authordata', 'currentday', 'currentmonth', 'page', 'pages', 'multipage', 'more', 'numpages' ];
+
+	/**
 	 * Whether the overlay gate markup has been output in this execution.
 	 *
 	 * @var boolean
@@ -650,13 +655,53 @@ class Content_Gate {
 		// outside a singular main-query view, and outside that view get_post( false )
 		// falls back to the global $post rather than "no post" — which, from a REST
 		// callback, is the very restricted post being served, defeating the gate.
-		$gate      = self::get_inline_gate_html( $post->ID, $with_fade, $force_inline );
-		$teaser    = self::get_restricted_post_excerpt( $post );
+		return self::keep_current_post(
+			static function () use ( $post, $with_fade, $force_inline ) {
+				$gate   = self::get_inline_gate_html( $post->ID, $with_fade, $force_inline );
+				$teaser = self::get_restricted_post_excerpt( $post );
 
-		return [
-			'teaser' => $teaser,
-			'gate'   => $gate,
-		];
+				return [
+					'teaser' => $teaser,
+					'gate'   => $gate,
+				];
+			}
+		);
+	}
+
+	/**
+	 * Run a callback and leave the post that was set up as it was.
+	 *
+	 * Building a teaser renders a post's body, and code in that body can set up
+	 * another post and leave it there. The builds run while a loop sets a post up,
+	 * and the 'the_content' pass that follows is answered for the post it finds, so
+	 * a build that moved it would leave the gated body in place.
+	 *
+	 * The globals are assigned directly: setup_postdata() fires 'the_post', which
+	 * is where the builds start.
+	 *
+	 * @param callable $build Callback that may render a post's body.
+	 * @return mixed The callback's return value.
+	 */
+	private static function keep_current_post( callable $build ): mixed {
+		$previous = [];
+		foreach ( self::POST_GLOBALS as $name ) {
+			if ( isset( $GLOBALS[ $name ] ) ) {
+				$previous[ $name ] = $GLOBALS[ $name ];
+			}
+		}
+		try {
+			return $build();
+		} finally {
+			// phpcs:disable WordPress.WP.GlobalVariablesOverride.Prohibited -- Restoring what the callback displaced.
+			foreach ( self::POST_GLOBALS as $name ) {
+				if ( isset( $previous[ $name ] ) ) {
+					$GLOBALS[ $name ] = $previous[ $name ];
+				} else {
+					unset( $GLOBALS[ $name ] );
+				}
+			}
+			// phpcs:enable WordPress.WP.GlobalVariablesOverride.Prohibited
+		}
 	}
 
 	/**
@@ -1075,8 +1120,8 @@ class Content_Gate {
 	 *
 	 * The caller also has to set the post up as the global before it applies
 	 * 'the_content', because the gate's filters resolve the staged entry from the
-	 * post set up when that pass starts. The canvas does, which is what makes the `?post=<id>` route
-	 * work while the queried object is another post.
+	 * post set up when that pass starts. The canvas does, which is what makes the
+	 * `?post=<id>` route work while the queried object is another post.
 	 *
 	 * Does not assign $post->post_content, which restrict_post() does for the other
 	 * readers of the global post object. A loopless renderer reads post_content as
@@ -1417,6 +1462,8 @@ class Content_Gate {
 	 * nests, and a block inside a teaser that lists another withheld post builds
 	 * that post's teaser from inside this one.
 	 *
+	 * The post set up before the build is set up again after it.
+	 *
 	 * @param callable $build Callback producing the markup.
 	 * @return mixed The callback's return value.
 	 */
@@ -1424,7 +1471,7 @@ class Content_Gate {
 		$was_listing_context      = self::$is_listing_context;
 		self::$is_listing_context = true;
 		try {
-			return $build();
+			return self::keep_current_post( $build );
 		} finally {
 			self::$is_listing_context = $was_listing_context;
 		}
@@ -1474,7 +1521,8 @@ class Content_Gate {
 	/**
 	 * The staged pieces a 'the_content' pass over a restricted post is answered
 	 * from — the teaser to substitute, and the gate that pass owes — or null when
-	 * nothing is staged for the post or the request is a feed.
+	 * nothing is staged for the post, the request is a feed, or the pass is the
+	 * article's own and the gate let this reader through.
 	 *
 	 * One post can be both the article being read and a card in a listing on that
 	 * same page, and the two are not answered alike. The article's entry holds a
@@ -1513,9 +1561,8 @@ class Content_Gate {
 
 		$staged = self::$restricted_content[ $post->ID ];
 
-		// Only an article entry has to be resolved against the instance. A listing
-		// entry already holds the anonymous teaser and an empty gate, which is what
-		// a card is answered with either way.
+		// Resolved against the instance, which is what tells a card for the article
+		// from the article itself.
 		if ( self::STAGED_BY_ARTICLE === $staged['source'] ) {
 			$card_teaser = self::get_withheld_instance_teaser( $post );
 			if ( null !== $card_teaser ) {
@@ -1524,6 +1571,15 @@ class Content_Gate {
 					'gate'   => '',
 				];
 			}
+		} elseif (
+			! self::is_listing_context()
+			&& false === self::get_article_restriction( $post->ID )
+			&& null === self::get_withheld_instance_teaser( $post )
+		) {
+			// A loop inside the article's body listed the article and left its entry
+			// behind. This pass is the article's own, and the gate let this reader
+			// through.
+			return null;
 		}
 
 		return [
@@ -1676,11 +1732,10 @@ class Content_Gate {
 		// only thing withholding the body once the substitution filter is gone,
 		// because core builds the page data from the row before `the_post` fires
 		// and hands this chain the full post whatever a loop did to its WP_Post.
-		// The cost is a reader entitled to the queried post, on a page whose
-		// listing block skipped wp_reset_postdata() so that nothing cleared the
-		// entry: their own body pass is answered with the anonymous teaser. Serving
-		// the body in hand instead would publish the gated post to everyone on the
-		// far more common path.
+		// The cost is a reader entitled to a post that a listing staged and that the
+		// page then renders without restrict_post() deciding it: their body pass is
+		// answered with the anonymous teaser. Serving the body in hand instead would
+		// publish the gated post to everyone on the far more common path.
 		return $staged['teaser'] . $staged['gate'];
 	}
 
