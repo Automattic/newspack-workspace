@@ -16,7 +16,7 @@ import { Divider, EditTitleLink, Router, TooltipBadge, useConfirmDialog } from '
 import { useWizardData } from '../../../../../packages/components/src/wizard/store/utils';
 import { useWizardApiFetch } from '../../../hooks/use-wizard-api-fetch';
 import { WIZARD_STORE_NAMESPACE } from '../../../../../packages/components/src/wizard/store';
-import { getEditGateLayoutUrl, getGateStatus, getGateStatusBadgeIntent, getPriorityWarningLabel, getPriorityWarnings } from './utils';
+import { getEditGateLayoutUrl, getGateStatus, getGateStatusBadgeIntent, getPriorityWarnings } from './utils';
 import { getGateSummarySections } from './gate-summary';
 import { useAccessRuleOptions } from './use-access-rule-options';
 import { AUDIENCE_CONTENT_GATES_WIZARD_SLUG } from './consts';
@@ -261,7 +261,7 @@ export default function ContentGateSettings( {
 							<EditTitleLink href={ `#/edit/${ gate.id }` }>{ decodeEntities( gate.title ) || `#${ gate.id }` }</EditTitleLink>
 						</Card.Title>
 						<Badge intent={ getGateStatusBadgeIntent( gate.status ) }>{ getGateStatus( gate.status ) }</Badge>
-						{ priorityWarning && <TooltipBadge label={ getPriorityWarningLabel() } tooltip={ priorityWarning } intent="low" /> }
+						{ priorityWarning && <TooltipBadge label={ priorityWarning.label } tooltip={ priorityWarning.tooltip } intent="low" /> }
 					</Stack>
 					<DropdownMenu
 						className="newspack-content-gates__gate__actions"

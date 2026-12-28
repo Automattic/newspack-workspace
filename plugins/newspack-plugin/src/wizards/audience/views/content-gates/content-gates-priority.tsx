@@ -18,7 +18,7 @@ import { Button, CardSortableList, Modal } from '../../../../../packages/compone
 import { useWizardData } from '../../../../../packages/components/src/wizard/store/utils';
 import { WIZARD_STORE_NAMESPACE } from '../../../../../packages/components/src/wizard/store';
 import { useWizardApiFetch } from '../../../hooks/use-wizard-api-fetch';
-import { getGateStatus, getGateStatusBadgeIntent, getPriorityWarningLabel, getPriorityWarnings } from './utils';
+import { getGateStatus, getGateStatusBadgeIntent, getPriorityWarnings } from './utils';
 import { AUDIENCE_CONTENT_GATES_WIZARD_SLUG } from './consts';
 
 const ContentGatesPriority = ( {
@@ -47,9 +47,7 @@ const ContentGatesPriority = ( {
 		return sortedGates.map( gate => ( {
 			id: gate.id,
 			title: decodeEntities( gate.title ) || `#${ gate.id }`,
-			secondaryBadge: priorityWarnings[ gate.id ]
-				? { label: getPriorityWarningLabel(), intent: 'low' as const, tooltip: priorityWarnings[ gate.id ] }
-				: undefined,
+			secondaryBadge: priorityWarnings[ gate.id ] ? { ...priorityWarnings[ gate.id ], intent: 'low' as const } : undefined,
 			badge: { label: getGateStatus( gate.status ), intent: getGateStatusBadgeIntent( gate.status ) },
 		} ) );
 	}, [ sortedGates ] );
