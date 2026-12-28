@@ -248,10 +248,23 @@ final class Newspack_Newsletters_Constant_Contact_SDK {
 			return false;
 		}
 		$data = self::parse_jwt( $access_token );
-		if ( $data['exp'] < time() ) {
+		if ( empty( $data['exp'] ) || $data['exp'] < time() ) {
 			return false;
 		}
 		return [] === array_diff( $this->scope, $data['scp'] ?? [] );
+	}
+
+	/**
+	 * Whether the access token has expired, is about to, or can't be read.
+	 *
+	 * Unlike validate_token(), this ignores missing scopes, which renewing the
+	 * token can't fix.
+	 *
+	 * @return bool
+	 */
+	public function is_token_expired() {
+		$data = self::parse_jwt( (string) $this->access_token );
+		return empty( $data['exp'] ) || $data['exp'] < time() + MINUTE_IN_SECONDS;
 	}
 
 	/**
