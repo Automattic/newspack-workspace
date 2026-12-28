@@ -260,9 +260,6 @@ class Content_Gate {
 		add_filter( 'get_edit_post_link', [ __CLASS__, 'filter_edit_post_link' ], 10, 2 );
 		add_action( 'admin_init', [ __CLASS__, 'handle_edit_gate_layout' ] );
 		add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_scripts' ] );
-		add_action( 'wp_head', [ __CLASS__, 'print_inline_fade_script' ] );
-		// After the default priority, at which a metered gate is printed in the footer.
-		add_action( 'wp_footer', [ __CLASS__, 'print_inline_fade_script' ], 20 );
 		add_action( 'enqueue_block_editor_assets', [ __CLASS__, 'enqueue_block_editor_assets' ] );
 		add_action( 'after_setup_theme', [ __CLASS__, 'register_overlay_gate_hooks' ] );
 		add_action( 'before_delete_post', [ __CLASS__, 'delete_gate_layouts' ], 10, 2 );
@@ -627,9 +624,9 @@ class Content_Gate {
 		/**
 		 * Filters whether a restricted post's inline gate uses its layout's fade.
 		 *
-		 * The fade covers the teaser above the gate. A page that prints the gate
-		 * without the teaser can turn it off, or it covers whatever sits above
-		 * the gate instead.
+		 * The fade applies to the element right above the gate. A page that prints
+		 * the gate without the teaser can turn it off, or it fades whatever sits
+		 * there instead.
 		 *
 		 * @param bool     $with_fade Whether to apply the fade. Default true.
 		 * @param \WP_Post $post      The restricted post.

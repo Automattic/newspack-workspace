@@ -355,14 +355,14 @@ class Test_Gate_Integration extends \WP_UnitTestCase {
 	public function test_single_gate_has_no_fade() {
 		update_post_meta( $this->layout_id, 'inline_fade', true );
 		update_post_meta( $this->layout_id, 'visible_paragraphs', 2 );
-		$this->assertStringContainsString( 'linear-gradient', Content_Gate::get_inline_gate_content_for_post( $this->layout_id ), 'The layout fades on posts.' );
+		$this->assertStringContainsString( 'newspack-content-gate--with-fade', Content_Gate::get_inline_gate_content_for_post( $this->layout_id ), 'The layout fades on posts.' );
 		$this->go_to_collection();
 
 		[ $rendered, $output ] = $this->render_single_gate();
 
 		$this->assertTrue( $rendered );
 		$this->assertStringContainsString( 'newspack-content-gate__inline-gate', $output );
-		$this->assertStringNotContainsString( 'linear-gradient', $output );
+		$this->assertStringNotContainsString( 'newspack-content-gate--with-fade', $output );
 	}
 
 	/**
@@ -414,7 +414,7 @@ class Test_Gate_Integration extends \WP_UnitTestCase {
 		the_post();
 
 		$this->assertTrue( Content_Gate::did_restrict_post( $post_id ), 'Setup: the loop restricted the post.' );
-		$this->assertStringContainsString( 'linear-gradient', Content_Gate::get_article_gate_html( $post_id ) );
+		$this->assertStringContainsString( 'newspack-content-gate--with-fade', Content_Gate::get_article_gate_html( $post_id ) );
 	}
 
 	/**

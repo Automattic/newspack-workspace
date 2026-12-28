@@ -69,8 +69,6 @@ function lockContent( ras: NewspackReaderActivation, settings: MeteringSettings 
 	const inlineGate = document.querySelector( '.newspack-content-gate__inline-gate' );
 	if ( inlineGate ) {
 		content.appendChild( inlineGate );
-		// The fade matched the backdrop of the place the gate was printed in. Match the article's instead.
-		document.dispatchEvent( new Event( 'newspack-content-gate-fade-update' ) );
 	}
 
 	// Remove countdown banner, if any.
