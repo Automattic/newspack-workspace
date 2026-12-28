@@ -107,6 +107,24 @@ describe( 'content gate metering', () => {
 		expect( document.querySelector( '.entry-content' ).innerHTML ).toContain( 'Teaser.' );
 	} );
 
+	it( 'tells the fade to match its backdrop again once the gate is inside the article', () => {
+		renderMeteredPage( SETTINGS );
+		// The server prints the gate outside the article, where its fade matched another backdrop.
+		const gate = document.querySelector( '.newspack-content-gate__gate' );
+		let gateParentAtUpdate = null;
+		const onUpdate = () => {
+			gateParentAtUpdate = gate.parentElement;
+		};
+		document.addEventListener( 'newspack-content-gate-fade-update', onUpdate );
+		const meter = loadMeterCallback();
+		const unexpired = Math.floor( Date.now() / 1000 ) + 400 * 86400;
+
+		meter( createRAS( { 'metering-news': { content: [ 1, 2 ], expiration: unexpired } } ) );
+
+		expect( gateParentAtUpdate ).toBe( document.querySelector( '.entry-content' ) );
+		document.removeEventListener( 'newspack-content-gate-fade-update', onUpdate );
+	} );
+
 	describe( 'reset', () => {
 		const now = () => Math.floor( Date.now() / 1000 );
 

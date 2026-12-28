@@ -264,9 +264,9 @@ trait Content_Gate_Layout {
 
 		// A layout that is inline only because the caller forced it never had the
 		// fade configured: the editor offers that control to inline layouts alone,
-		// so an overlay layout carries the meta default. The gradient is hardcoded
-		// white and absolutely positioned, so a render that resolves neither would
-		// get a white smear over the teaser.
+		// so an overlay layout carries the meta default. The gradient is absolutely
+		// positioned, so a render that resolves neither would smear it over the
+		// teaser.
 		if ( 'inline' !== $style ) {
 			$with_fade = false;
 		}
@@ -294,7 +294,7 @@ trait Content_Gate_Layout {
 
 		// Apply inline fade.
 		if ( $with_fade && $visible_paragraphs > 0 && $inline_fade ) {
-			$gate_content = '<div style="pointer-events: none; height: 10em; margin-top: -10em; width: 100%; position: absolute; --newspack-content-gate-fade: var(--wp--preset--color--base, var(--newspack-ui-color-surface, Canvas)); background: linear-gradient(180deg, color-mix(in oklab, var(--newspack-content-gate-fade) 0%, transparent) 14%, var(--newspack-content-gate-fade) 76%); max-width: 100%;"></div>' . $gate_content;
+			$gate_content = self::get_inline_fade_html() . $gate_content;
 		}
 
 		$gate_content_classes = [ 'newspack-content-gate__gate', 'newspack-content-gate__inline-gate' ];
@@ -306,6 +306,151 @@ trait Content_Gate_Layout {
 		// Wrap gate in a div for styling.
 		$gate_content = '<div class="' . esc_attr( implode( ' ', $gate_content_classes ) ) . '">' . $gate_content . '</div>';
 		return $gate_content;
+	}
+
+	/**
+	 * Whether this request rendered an inline gate with a fade.
+	 *
+	 * @var bool
+	 */
+	private static $rendered_inline_fade = false;
+
+	/**
+	 * Whether this request printed the script that colours the fade.
+	 *
+	 * @var bool
+	 */
+	private static $printed_inline_fade_script = false;
+
+	/**
+	 * Get the fade shown over the end of the teaser, above an inline gate.
+	 *
+	 * The fade ends in `--newspack-content-gate-backdrop`, which the script from
+	 * print_inline_fade_script() sets to the colour behind the article. Without
+	 * it, the fade ends in the block theme's base colour, then the Newspack UI
+	 * surface colour.
+	 *
+	 * @return string The fade HTML.
+	 */
+	private static function get_inline_fade_html(): string {
+		self::$rendered_inline_fade = true;
+		return '<div class="newspack-content-gate__fade" style="pointer-events: none; height: 10em; margin-top: -10em; width: 100%; position: absolute; --newspack-content-gate-fade: var(--newspack-content-gate-backdrop, var(--wp--preset--color--base, var(--newspack-ui-color-surface, Canvas))); background: linear-gradient(180deg, color-mix(in oklab, var(--newspack-content-gate-fade) 0%, transparent) 14%, var(--newspack-content-gate-fade) 76%); max-width: 100%;"></div>';
+	}
+
+	/**
+	 * Print the script that ends each gate's fade in the colour behind the article.
+	 *
+	 * No stylesheet knows that colour when it comes from the theme's templates
+	 * or from custom CSS, so the script reads it from the page: the background
+	 * of the fade's nearest ancestor that has an opaque one, with any
+	 * translucent backgrounds in front of it blended in.
+	 *
+	 * The script is printed in the head, where it sees each fade before the
+	 * browser first paints it. It stays out of the gate's markup because that
+	 * markup also reaches places that drop the script element and show its
+	 * source as text, such as an excerpt passed through wp_kses_post(). A page
+	 * that renders a fade without announcing a gate in the head gets the script
+	 * in the footer.
+	 *
+	 * The script reads the colour again when the light or dark scheme changes,
+	 * when the page's root elements are restyled, and when the document
+	 * receives `newspack-content-gate-fade-update`, which a script that moves
+	 * a gate elsewhere in the page has to send.
+	 */
+	public static function print_inline_fade_script() {
+		if ( self::$printed_inline_fade_script ) {
+			return;
+		}
+		$renders_fade = \doing_action( 'wp_head' ) ? self::get_frontend_script_conditions()['enqueue'] : self::$rendered_inline_fade;
+		if ( ! $renders_fade ) {
+			return;
+		}
+		self::$printed_inline_fade_script = true;
+
+		$script = <<<'JS'
+( function () {
+	var fades = document.getElementsByClassName( 'newspack-content-gate__fade' );
+	function getBackdrop( fade ) {
+		var color = '';
+		var layers = [];
+		// The fade lies over the teaser, so its backdrop is the one behind the gate, not the gate's own.
+		var gate = fade.closest( '.newspack-content-gate__gate' ) || fade;
+		for ( var el = gate.parentElement; el && ! color; el = el.parentElement ) {
+			var background = window.getComputedStyle( el ).backgroundColor;
+			// A colour with an alpha channel is serialized as rgba( r, g, b, a ) or as fn( ... / a ).
+			var legacy = background.match( /^rgba\((.+),\s*([\d.]+)\)$/ );
+			var translucent = legacy || background.match( /^(.+?)\s*\/\s*([^\s\/)]+)\)$/ );
+			// An alpha of `none` counts as zero.
+			var alpha = translucent ? parseFloat( translucent[ 2 ] ) || 0 : 0;
+			if ( ! translucent ) {
+				color = 'transparent' === background ? '' : background;
+			} else if ( alpha > 0 ) {
+				layers.unshift( [ ( legacy ? 'rgb(' : '' ) + translucent[ 1 ] + ')', 100 * alpha ] );
+			}
+		}
+		// With no opaque background anywhere, the browser's canvas is what shows through.
+		if ( ! color && layers.length ) {
+			color = 'Canvas';
+		}
+		// A translucent background shows the one behind it, so blend each over the opaque one, outermost first.
+		layers.forEach( function ( layer ) {
+			color = 'color-mix(in srgb, ' + layer[ 0 ] + ' ' + layer[ 1 ] + '%, ' + color + ')';
+		} );
+		return color;
+	}
+	function update() {
+		Array.prototype.forEach.call( fades, function ( fade ) {
+			var color = getBackdrop( fade );
+			if ( color ) {
+				fade.style.setProperty( '--newspack-content-gate-backdrop', color );
+			} else {
+				fade.style.removeProperty( '--newspack-content-gate-backdrop' );
+			}
+		} );
+	}
+	update();
+	if ( ! window.MutationObserver ) {
+		document.addEventListener( 'DOMContentLoaded', update );
+	} else {
+		// Colour each fade as the parser adds it, which is before the browser paints it.
+		var seen = fades.length;
+		var parsing = new MutationObserver( function () {
+			if ( fades.length !== seen ) {
+				seen = fades.length;
+				update();
+			}
+		} );
+		parsing.observe( document.documentElement, { childList: true, subtree: true } );
+		document.addEventListener( 'DOMContentLoaded', function () {
+			parsing.disconnect();
+			update();
+			// A script that restyles the page does it through these attributes: the block theme's light and dark
+			// switch, or a third-party dark mode.
+			var restyling = new MutationObserver( update );
+			[ document.documentElement, document.body ].forEach( function ( el ) {
+				restyling.observe( el, { attributes: true, attributeFilter: [ 'class', 'style', 'data-theme', 'data-newspack-scheme' ] } );
+			} );
+		} );
+	}
+	// A stylesheet that loads after the gate can still set the background.
+	window.addEventListener( 'load', update );
+	document.addEventListener( 'newspack-content-gate-fade-update', update );
+	if ( window.matchMedia ) {
+		window.matchMedia( '(prefers-color-scheme: dark)' ).addEventListener( 'change', update );
+	}
+	// A background that changes with a transition only has its new colour when the transition ends.
+	document.addEventListener( 'transitionend', function ( event ) {
+		var behindFade = Array.prototype.some.call( fades, function ( fade ) {
+			return event.target.contains( fade );
+		} );
+		if ( behindFade && 'background-color' === event.propertyName ) {
+			update();
+		}
+	} );
+} )();
+JS;
+
+		\wp_print_inline_script_tag( $script );
 	}
 
 	/**

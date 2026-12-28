@@ -690,6 +690,41 @@ class Test_Content_Gates extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * The script that colours the fade is printed apart from the gate's markup.
+	 *
+	 * The markup reaches places that drop a script element and show its source
+	 * as text, such as an excerpt passed through wp_kses_post().
+	 */
+	public function test_inline_fade_script_is_printed_apart_from_the_gate() {
+		$gate_id          = Content_Gate::create_gate( [ 'title' => 'Fade Gate' ] );
+		$this->gate_ids[] = $gate_id;
+		$layout_id        = Content_Gate::get_gate( $gate_id )['registration']['gate_layout_id'];
+		update_post_meta( $layout_id, 'style', 'inline' );
+		update_post_meta( $layout_id, 'visible_paragraphs', 2 );
+		// Start as a new page does: an earlier test may have rendered a fade or printed the script.
+		foreach ( [ 'rendered_inline_fade', 'printed_inline_fade_script' ] as $page_state ) {
+			$page_state_property = new \ReflectionProperty( Content_Gate::class, $page_state );
+			$page_state_property->setAccessible( true );
+			$page_state_property->setValue( null, false );
+		}
+
+		update_post_meta( $layout_id, 'inline_fade', false );
+		$without_fade = Content_Gate::get_inline_gate_content_for_post( $layout_id );
+		$this->assertStringNotContainsString( 'newspack-content-gate__fade', $without_fade );
+		$this->assertSame( '', get_echo( [ Content_Gate::class, 'print_inline_fade_script' ] ), 'A page with no fade gets no script.' );
+
+		update_post_meta( $layout_id, 'inline_fade', true );
+		$with_fade = Content_Gate::get_inline_gate_content_for_post( $layout_id );
+		$this->assertStringContainsString( 'class="newspack-content-gate__fade"', $with_fade );
+		$this->assertStringNotContainsString( '<script', $with_fade );
+
+		$script = get_echo( [ Content_Gate::class, 'print_inline_fade_script' ] );
+		$this->assertStringContainsString( "'--newspack-content-gate-backdrop'", $script, 'The script sets the colour the fade ends in.' );
+		$this->assertStringContainsString( "'newspack-content-gate-fade-update'", $script, 'The script listens for the event metering.ts sends after it moves the gate.' );
+		$this->assertSame( '', get_echo( [ Content_Gate::class, 'print_inline_fade_script' ] ), 'The script is printed once per page.' );
+	}
+
+	/**
 	 * Test that get_restricted_post_excerpt_for_gate respects layout settings.
 	 */
 	public function test_restricted_excerpt_with_existing_layout() {
