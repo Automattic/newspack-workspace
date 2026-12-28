@@ -175,10 +175,14 @@ class Institution {
 	 * would let a publisher build a rule that silently does nothing. The institution editor
 	 * always saves with `publish`, so any other status comes from editing the post directly.
 	 *
-	 * @return array Array of [ 'label' => string, 'value' => int ].
+	 * An institution with no access rules matches no reader, so its option carries a
+	 * `grants_nobody` flag for the pickers to mark. It stays selectable. The flag is left
+	 * out for users who may not see institution rules, as the REST controller does.
+	 *
+	 * @return array Array of [ 'label' => string, 'value' => int, 'grants_nobody'? => true ].
 	 */
 	public static function get_options() {
-		$posts   = \get_posts(
+		$posts = \get_posts(
 			[
 				'post_type'              => self::POST_TYPE,
 				'post_status'            => 'publish',
@@ -192,12 +196,19 @@ class Institution {
 				'update_post_term_cache' => false,
 			]
 		);
-		$options = [];
+		// Read from the evaluator's own cache, which a miss rebuilds.
+		$institutions = \current_user_can( Institution_REST_Controller::RULES_CAPABILITY ) ? self::get_cached_institutions() : [];
+		$options      = [];
 		foreach ( $posts as $post ) {
-			$options[] = [
+			$option = [
 				'label' => $post->post_title,
 				'value' => $post->ID,
 			];
+			$rules  = $institutions[ $post->ID ] ?? null;
+			if ( is_array( $rules ) && ! array_filter( $rules ) ) {
+				$option['grants_nobody'] = true;
+			}
+			$options[] = $option;
 		}
 		return $options;
 	}

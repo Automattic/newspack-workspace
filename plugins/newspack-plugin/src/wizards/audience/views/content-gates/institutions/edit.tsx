@@ -31,6 +31,7 @@ import type { ConfusableCharacterKey, IpRangeAnalysis } from './utils';
 import { WIZARD_STORE_NAMESPACE } from '../../../../../../packages/components/src/wizard/store';
 import AccessRuleValueNotice from '../../../../../content-gate/components/access-rule-value-notice';
 import { getUntrustedAccessRuleNotice } from '../../../../../content-gate/utils/access-rule-value';
+import { hasNoInstitutionRules } from '../../../../../content-gate/utils/institution-rules';
 import { INSTITUTION_RULE_SLUG, invalidateAccessRuleOptions } from '../../../../../content-gate/access-rule-option-sources';
 
 const { useHistory } = Router;
@@ -294,6 +295,16 @@ export default function InstitutionEdit( { match }: { match: { params: { id?: st
 				// once per session, so a title added or changed here has to drop it.
 				invalidateAccessRuleOptions( INSTITUTION_RULE_SLUG );
 				setIsDirty( false );
+				if ( hasNoInstitutionRules( institution.meta ) ) {
+					addNotice( {
+						message: __(
+							'Institution saved, but it has no access rules, so it grants access to nobody. Add an email domain, IP range, or reader data rule.',
+							'newspack-plugin'
+						),
+						type: 'warning',
+						id: 'institution-no-rules-warning',
+					} );
+				}
 				if ( warningsOnSave.length > 0 ) {
 					addNotice( {
 						message: sprintf(

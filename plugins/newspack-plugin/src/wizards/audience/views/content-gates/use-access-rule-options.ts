@@ -35,9 +35,15 @@ const announcedFailures = new WeakSet< Promise< AccessRuleOption[] > >();
  * localised snapshot would call an institution added a moment ago "not listed", which is
  * the wording that tells a publisher a value may be safe to remove.
  *
- * @return The options for each rule.
+ * `fetchedOptions` holds only the lists that have arrived. A verdict drawn from an ID's
+ * absence needs those: the snapshot is missing every institution added since page load.
+ *
+ * @return The options for each rule, and the freshly fetched ones alone.
  */
-export function useAccessRuleOptions(): Record< string, AccessRuleOption[] > {
+export function useAccessRuleOptionLists(): {
+	options: Record< string, AccessRuleOption[] >;
+	fetchedOptions: Record< string, AccessRuleOption[] >;
+} {
 	const rules = window.newspackAudienceContentGates?.available_access_rules ?? {};
 	const { addNotice } = useDispatch( WIZARD_STORE_NAMESPACE );
 	const [ fetchedOptions, setFetchedOptions ] = useState< Record< string, AccessRuleOption[] > >( {} );
@@ -81,7 +87,7 @@ export function useAccessRuleOptions(): Record< string, AccessRuleOption[] > {
 		};
 	}, [ fetchedSlugs, addNotice ] );
 
-	return useMemo(
+	const options = useMemo(
 		() =>
 			Object.fromEntries(
 				Object.entries( rules ).map( ( [ slug, rule ] ) => [
@@ -96,4 +102,14 @@ export function useAccessRuleOptions(): Record< string, AccessRuleOption[] > {
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[ fetchedOptions ]
 	);
+	return { options, fetchedOptions };
+}
+
+/**
+ * The options for each rule, for a reader that only names stored values.
+ *
+ * @return The options for each rule.
+ */
+export function useAccessRuleOptions(): Record< string, AccessRuleOption[] > {
+	return useAccessRuleOptionLists().options;
 }

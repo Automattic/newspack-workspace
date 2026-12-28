@@ -23,7 +23,7 @@
 /**
  * WordPress dependencies.
  */
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { decodeEntities } from '@wordpress/html-entities';
 import type { ComponentProps } from 'react';
 import type { FormTokenField } from '@wordpress/components';
@@ -35,8 +35,10 @@ import type { FormTokenField } from '@wordpress/components';
  * sells under (published or private); its label already carries the status marker.
  * `selectable: false` marks an entry that only names a stored value — a scheduled or
  * trashed product — and is never offered as a suggestion.
+ * `grants_nobody` marks an option that can match no reader: an institution with no access
+ * rules. It stays selectable, and its token says so.
  */
-export type AccessRuleOption = { value: string | number; label: string; ineligible?: boolean; selectable?: boolean };
+export type AccessRuleOption = { value: string | number; label: string; ineligible?: boolean; selectable?: boolean; grants_nobody?: boolean };
 
 export type TokenItem = Exclude< NonNullable< ComponentProps< typeof FormTokenField >[ 'value' ] >[ number ], string >;
 
@@ -132,14 +134,61 @@ export function findAccessRuleOption( options: AccessRuleOption[], value: unknow
 }
 
 /**
- * Build the token label for an option: `<name> (#<id>)`.
+ * Build the token label for an option: `<name> (#<id>)`, with a marker after the name of
+ * an option that can match no reader.
  *
  * @param option The rule option.
  *
  * @return The token label.
  */
 export function formatAccessRuleOptionLabel( option: AccessRuleOption ): string {
-	return `${ decodeEntities( option.label ) } (#${ option.value })`;
+	const name = decodeEntities( option.label );
+	const markedName = option.grants_nobody
+		? sprintf(
+				// translators: %s: name of an institution that has no access rules. A separate notice quotes “grants access to nobody”; keep them in step.
+				__( '%s [grants access to nobody]', 'newspack-plugin' ),
+				name
+		  )
+		: name;
+	return `${ markedName } (#${ option.value })`;
+}
+
+/**
+ * Whether a rule's value names options and none of them can match a reader. Only a rule
+ * whose list holds every value that can match is judged, since an ID missing from another
+ * rule's list may still grant access.
+ *
+ * @param slug    The rule slug.
+ * @param options The available rule options.
+ * @param value   The selected option values.
+ */
+export function hasOnlyOptionsGrantingNobody( slug: string, options: AccessRuleOption[], value: unknown ): boolean {
+	return (
+		EXHAUSTIVE_OPTION_RULES.includes( slug ) &&
+		Array.isArray( value ) &&
+		value.length > 0 &&
+		value.every( stored => {
+			const option = findAccessRuleOption( options, stored );
+			return ! option || option.grants_nobody;
+		} )
+	);
+}
+
+/**
+ * The caution to show under a picker while a selected option can match no reader, or
+ * undefined where none does. Institutions are the only options marked that way.
+ *
+ * @param options The available rule options.
+ * @param value   The selected option values.
+ */
+export function getOptionsGrantingNobodyNotice( options: AccessRuleOption[], value: unknown ): string | undefined {
+	return Array.isArray( value ) && value.some( stored => findAccessRuleOption( options, stored )?.grants_nobody )
+		? // translators: “grants access to nobody” quotes the marker in “%s [grants access to nobody]”; keep them in step.
+		  __(
+				'Institutions marked “grants access to nobody” have no access rules, so they match no reader. Add an email domain, IP range, or reader data rule to each one.',
+				'newspack-plugin'
+		  )
+		: undefined;
 }
 
 /**
@@ -339,8 +388,9 @@ export function getAccessRuleOptionsFetchFailedNotice(): string {
 
 /**
  * Whether a rule holds values that no option describes, or that name a product with an
- * ineligible status. Both still count when access is evaluated, and both read as dead
- * configuration, so both get the same caution.
+ * ineligible status. For a product rule both still count when access is evaluated, while
+ * reading as dead configuration. A rule in `EXHAUSTIVE_OPTION_RULES` differs: a value its
+ * list lacks matches nobody. Either way the caution says which.
  *
  * @param options The available rule options.
  * @param value   The selected option values.
@@ -373,7 +423,7 @@ const UNLISTED_VALUES_NOTICES: Record< string, () => string > = {
 		),
 	institution: () =>
 		__(
-			'Entries marked “not listed” are not in this list — an institution that was deleted or unpublished. They are still checked when access is evaluated, so removing one widens who this gate lets in.',
+			'Entries marked “not listed” are not in this list. An institution that was deleted or unpublished grants access to nobody.',
 			'newspack-plugin'
 		),
 };
@@ -390,7 +440,8 @@ const DEFAULT_UNLISTED_VALUES_NOTICE = () =>
 
 /**
  * The caution shown alongside a picker holding values no option describes, or products
- * marked with an ineligible status, so the reading that the token invites — stale entry, safe to delete — does not go unchallenged.
+ * marked with an ineligible status. For a product rule it challenges the reading the token
+ * invites — stale entry, safe to delete. For an institution it says the entry matches nobody.
  *
  * @param slug The rule slug.
  *

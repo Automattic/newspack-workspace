@@ -9,6 +9,7 @@ import {
 	getAccessRuleOptionTokens,
 	getAccessRuleTokenFieldMessages,
 	getMissingOptionLabel,
+	getOptionsGrantingNobodyNotice,
 	getUnlistedAccessRuleValuesNotice,
 	hasUnlistedAccessRuleValues,
 	isAccessRuleOptionInput,
@@ -247,9 +248,29 @@ describe( 'getUnlistedAccessRuleValuesNotice', () => {
 		expect( getUnlistedAccessRuleValuesNotice( 'something-else' ) ).toMatch( /an item that was deleted/ );
 	} );
 
-	it( 'always says that removing an entry widens the gate, whatever the rule', () => {
-		for ( const slug of [ 'subscription', 'institution', 'something-else' ] ) {
+	// An unlisted product can still let readers in. An unlisted institution can't: the picker
+	// lists every institution the site checks.
+	it( 'says what an unlisted entry does: still counts, or for an institution grants nobody', () => {
+		for ( const slug of [ 'subscription', 'something-else' ] ) {
 			expect( getUnlistedAccessRuleValuesNotice( slug ) ).toMatch( /widens who this gate lets in/ );
 		}
+		expect( getUnlistedAccessRuleValuesNotice( 'institution' ) ).toMatch( /grants access to nobody/ );
+	} );
+} );
+
+describe( 'options that grant access to nobody', () => {
+	const library = { value: 12, label: 'City Library' };
+	const ruleless = { value: 34, label: 'State University', grants_nobody: true };
+
+	it( 'marks the option in its label, and still resolves it from that label', () => {
+		const label = 'State University [grants access to nobody] (#34)';
+
+		expect( formatAccessRuleOptionLabel( ruleless ) ).toBe( label );
+		expect( resolveAccessRuleOptionTokens( [ label ], [ library, ruleless ], { slug: 'institution' } ) ).toEqual( [ 34 ] );
+	} );
+
+	it( 'explains the mark only while such an option is selected', () => {
+		expect( getOptionsGrantingNobodyNotice( [ library, ruleless ], [ 12, '34' ] ) ).toMatch( /no access rules/ );
+		expect( getOptionsGrantingNobodyNotice( [ library, ruleless ], [ 12 ] ) ).toBeUndefined();
 	} );
 } );

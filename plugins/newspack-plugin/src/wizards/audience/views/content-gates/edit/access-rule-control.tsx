@@ -16,6 +16,7 @@ import {
 	MAX_OPTION_SUGGESTIONS,
 	getAccessRuleTokenFieldMessages,
 	getMissingOptionLabel,
+	getOptionsGrantingNobodyNotice,
 	isAccessRuleOptionInput,
 	resolveAccessRuleOptionTokens,
 } from '../../../../../content-gate/access-rule-options';
@@ -24,7 +25,7 @@ import AccessRuleValueNotice from '../../../../../content-gate/components/access
 import OneTimePurchaseRuleControl from '../../../../../content-gate/components/one-time-purchase-rule-control';
 import RangeRuleControl from '../../../../../content-gate/components/range-rule-control';
 import UnlistedValuesNotice from '../../../../../content-gate/components/unlisted-values-notice';
-import { getAccessRuleValueNotice, getUntrustedAccessRuleNotice, isAccessRulePickerInert, isUnconstrainedAccessRuleValue } from '../utils';
+import { getAccessRuleValueNotice, getFreeTextAccessRuleHelp, getUntrustedAccessRuleNotice, isAccessRulePickerInert } from '../utils';
 import { useAccessRuleOptions } from '../use-access-rule-options';
 
 export default function AccessRuleControl( { slug, value, onChange }: GateRuleControlProps ) {
@@ -51,9 +52,10 @@ export default function AccessRuleControl( { slug, value, onChange }: GateRuleCo
 		// Both the caution and the inert state come from the shared module, so this picker
 		// and the block editor's reach the same verdict on one stored value.
 		const valueNotice = getAccessRuleValueNotice( rule, value, hasOptions );
+		const notice = valueNotice ?? getOptionsGrantingNobodyNotice( options, selected );
 		return (
 			<>
-				<AccessRuleValueNotice label={ rule.name } notice={ valueNotice }>
+				<AccessRuleValueNotice label={ rule.name } notice={ notice }>
 					<FormTokenField
 						hideLabelFromVision
 						label={ rule.name }
@@ -86,11 +88,7 @@ export default function AccessRuleControl( { slug, value, onChange }: GateRuleCo
 			<TextControl
 				hideLabelFromVision
 				label={ rule.name }
-				help={
-					isUnconstrainedAccessRuleValue( rule, value )
-						? __( 'Left empty, this rule grants access to everyone. Enter at least one value, or turn the rule off.', 'newspack-plugin' )
-						: __( 'Separate with commas.', 'newspack-plugin' )
-				}
+				help={ getFreeTextAccessRuleHelp( rule, value ) }
 				value={ 'string' === typeof value ? value : '' }
 				onChange={ onChange }
 				__next40pxDefaultSize

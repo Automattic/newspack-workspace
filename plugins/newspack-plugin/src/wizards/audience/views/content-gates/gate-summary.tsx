@@ -26,7 +26,7 @@ import {
 	getAutoSignupOptions,
 	getMeteringCount,
 	isMalformedAccessRuleValue,
-	isUnconfiguredAccessRuleValue,
+	isDenyingEmptyAccessRuleValue,
 	isUnconstrainedAccessRuleValue,
 } from './utils';
 import { normalizeOneTimePurchaseValue } from '../../../../content-gate/components/one-time-purchase-rule-control';
@@ -327,10 +327,10 @@ const formatKnownAccessRuleValue = ( rule: GateAccessRule, optionsBySlug: Record
 	// A rule left empty renders as a blank condition, indistinguishable from a
 	// narrow one — while it is doing something the summary is the only place to
 	// see. Which of the two it does is the rule's own business.
-	if ( isUnconfiguredAccessRuleValue( config, rule.value ) ) {
-		if ( ! isUnconstrainedAccessRuleValue( config, rule.value ) ) {
-			return __( 'Not set (matches no reader)', 'newspack-plugin' );
-		}
+	if ( isDenyingEmptyAccessRuleValue( config, rule.value ) ) {
+		return __( 'Not set (matches no reader)', 'newspack-plugin' );
+	}
+	if ( isUnconstrainedAccessRuleValue( config, rule.value ) ) {
 		// A range with no bounds still turns away readers holding no number.
 		return config?.is_range
 			? __( 'Not set (grants access to every reader with a number)', 'newspack-plugin' )
@@ -361,17 +361,25 @@ const AccessRuleValue = ( { rule, optionsBySlug }: { rule: GateAccessRule; optio
 
 /**
  * One bold-labeled line per access rule, the way every other gate setting reads in
- * the summary.
+ * the summary. A rule this site doesn't register, and a group with no rules, still get a
+ * line: the server acts on both, so leaving them out would hide what the gate does.
  */
 const AccessRuleLines = ( { groups, optionsBySlug }: { groups: GateAccessRuleGroup[]; optionsBySlug: Record< string, AccessRuleOption[] > } ) => (
 	<>
 		{ groups.map( ( ruleGroup, groupIndex ) =>
-			ruleGroup.map( rule =>
-				availableAccessRules[ rule.slug ]?.name ? (
+			ruleGroup.length ? (
+				ruleGroup.map( rule => (
 					<p key={ `${ groupIndex }-${ rule.slug }` }>
-						<strong>{ availableAccessRules[ rule.slug ].name }:</strong> <AccessRuleValue rule={ rule } optionsBySlug={ optionsBySlug } />
+						<strong>{ availableAccessRules[ rule.slug ]?.name ?? rule.slug }:</strong>{ ' ' }
+						{ availableAccessRules[ rule.slug ] ? (
+							<AccessRuleValue rule={ rule } optionsBySlug={ optionsBySlug } />
+						) : (
+							__( 'Can’t be checked on this site', 'newspack-plugin' )
+						) }
 					</p>
-				) : null
+				) )
+			) : (
+				<p key={ groupIndex }>{ __( 'Empty set of access rules', 'newspack-plugin' ) }</p>
 			)
 		) }
 	</>

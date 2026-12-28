@@ -247,6 +247,12 @@ describe( 'AccessRuleControl, a rule whose value would let everyone through', ()
 		expect( screen.getByRole( 'combobox' ) ).not.toBeDisabled();
 	} );
 
+	it( 'tells a blank free-text integration field that it matches no reader', () => {
+		renderRule( 'esp__CITY', { name: 'City', has_options: false, empty_denies_access: true }, '' );
+
+		expect( screen.getByText( /matches no reader/ ) ).toBeInTheDocument();
+	} );
+
 	it( 'tells a free-text rule left blank that it grants everyone, not that it matches nobody', async () => {
 		// The two rules that need a value disagree about what happens without one, and the
 		// caution is where an editor learns which symptom to look for.

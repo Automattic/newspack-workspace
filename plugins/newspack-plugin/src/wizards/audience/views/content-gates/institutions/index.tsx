@@ -12,6 +12,7 @@ import apiFetch from '@wordpress/api-fetch';
 import { filterSortAndPaginate } from '@wordpress/dataviews';
 import type { Action, Field, View } from '@wordpress/dataviews';
 import { Button, Spinner } from '@wordpress/components';
+import { Badge, Stack } from '@wordpress/ui';
 
 /**
  * Internal dependencies
@@ -19,6 +20,7 @@ import { Button, Spinner } from '@wordpress/components';
 import { DataViews, Router } from '../../../../../../packages/components/src';
 import { WIZARD_STORE_NAMESPACE } from '../../../../../../packages/components/src/wizard/store';
 import { INSTITUTION_RULE_SLUG, invalidateAccessRuleOptions } from '../../../../../content-gate/access-rule-option-sources';
+import { hasNoInstitutionRules } from '../../../../../content-gate/utils/institution-rules';
 import InstitutionsOnboarding from './onboarding';
 import InstitutionsAdvancedSettings from './advanced-settings';
 
@@ -134,7 +136,12 @@ export default function Institutions() {
 				label: __( 'Title', 'newspack-plugin' ),
 				enableGlobalSearch: true,
 				getValue: ( { item }: { item: Institution } ) => item.title.raw,
-				render: ( { item }: { item: Institution } ) => <div>{ item.title.raw }</div>,
+				render: ( { item }: { item: Institution } ) => (
+					<Stack direction="row" gap="sm" wrap="wrap" align="center">
+						<span>{ item.title.raw }</span>
+						{ hasNoInstitutionRules( item.meta ) && <Badge intent="high">{ __( 'No access rules', 'newspack-plugin' ) }</Badge> }
+					</Stack>
+				),
 			},
 			{
 				id: 'description',

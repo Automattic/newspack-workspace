@@ -21,6 +21,7 @@ window.newspackAudienceContentGates = {
 		email_domain: { name: 'Whitelisted email domain', has_options: false, empty_grants_access: true, requires_value: true },
 		reader_data: { name: 'Reader data', has_options: false, empty_grants_access: true, requires_value: true, trusted_keys: [ 'plan' ] },
 		esp__PLAN: { name: 'Plan', has_options: true, is_untrusted: true, options: [ { value: 'gold', label: 'Gold' } ] },
+		esp__LEVEL: { name: 'Level', has_options: true, empty_denies_access: true, options: [ { value: 'gold', label: 'Gold' } ] },
 		esp__FLAG: { name: 'Flag', is_boolean: true, is_untrusted: true },
 		esp__SPEND: { name: 'Spend', is_range: true, is_untrusted: true, empty_grants_access: true, requires_value: true },
 		esp__DONATION: { name: 'Donation total', has_options: false, is_range: true, empty_grants_access: true, requires_value: true },
@@ -354,5 +355,22 @@ describe( 'gate summary, untrusted promoted fields', () => {
 		renderPaidAccess( gateWith( { slug: 'esp__SPEND', value: { min: 50, max: 10 } } ) );
 
 		expect( screen.getByText( /\(matches no reader\)/ ).textContent ).not.toMatch( /grants no access/ );
+	} );
+} );
+
+describe( 'gate summary, rules that do not work as they look', () => {
+	it( 'names a rule the site does not register, and an empty group, since the server acts on both', () => {
+		const gate = gateWith( { slug: 'esp_gone', value: 'x' } );
+		gate.custom_access.access_rules.push( [] );
+		renderPaidAccess( gate );
+
+		expect( screen.getByText( 'esp_gone:' ).closest( 'p' ) ).toHaveTextContent( 'Can’t be checked on this site' );
+		expect( screen.getByText( 'Empty set of access rules' ) ).toBeInTheDocument();
+	} );
+
+	it( 'says an integration field with nothing chosen matches no reader', () => {
+		renderPaidAccess( gateWith( { slug: 'esp__LEVEL', value: [] } ) );
+
+		expect( screen.getByText( 'Level:' ).closest( 'p' ) ).toHaveTextContent( 'Not set (matches no reader)' );
 	} );
 } );
