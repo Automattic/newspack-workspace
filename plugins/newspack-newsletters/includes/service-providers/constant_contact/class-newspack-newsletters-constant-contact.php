@@ -231,7 +231,7 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 	/**
 	 * Request a new access token from Constant Contact and store it.
 	 *
-	 * @return boolean Whether Constant Contact issued a new token.
+	 * @return boolean Whether Constant Contact issued a usable token.
 	 *
 	 * @throws Exception If the request could not be completed.
 	 */
@@ -349,7 +349,7 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 
 			if ( $refresh ) {
 				// Admin screens renew even if a renewal just failed or a scope is missing.
-				$response['valid'] = $this->renew_access_token( true );
+				$response['valid'] = $this->renew_access_token( true ) && $cc->validate_token();
 			} elseif ( $cc->is_token_expired() ) {
 				$response['valid'] = $this->renew_access_token() && $cc->validate_token();
 			}
@@ -1243,7 +1243,7 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 		}
 
 		try {
-			if ( ! $this->verify_token() ) {
+			if ( ! $this->has_valid_connection() ) {
 				return;
 			}
 

@@ -152,6 +152,7 @@ class Test_Constant_Contact_Token_Renewal extends WP_UnitTestCase {
 						[
 							'option_name'  => $option,
 							'option_value' => $value,
+							'autoload'     => 'off',
 						]
 					);
 					$wpdb->delete( $wpdb->options, [ 'option_name' => self::LOCK_OPTION ] );
@@ -307,14 +308,30 @@ class Test_Constant_Contact_Token_Renewal extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Renewing can't add a missing scope, so an admin check renews once, not twice.
+	 * Renewing can't add a missing scope, so an admin check renews once and then
+	 * reports that the site has to be authorized again.
 	 */
-	public function test_admin_check_renews_once_when_a_scope_is_missing() {
+	public function test_admin_check_asks_for_authorization_when_a_scope_is_missing() {
 		$this->token_response['access_token'] = self::make_token( time() + DAY_IN_SECONDS, [ 'contact_data' ] );
 
-		self::new_request()->verify_token();
+		$response = self::new_request()->verify_token();
 
+		$this->assertFalse( $response['valid'] );
 		$this->assertCount( 1, $this->token_requests );
+	}
+
+	/**
+	 * Trashing newsletters in bulk must not repeat a failing renewal for each one.
+	 */
+	public function test_trashing_a_newsletter_respects_the_pause() {
+		update_option( self::RETRY_AT_OPTION, time() + MINUTE_IN_SECONDS );
+		$post_id = self::factory()->post->create( [ 'post_type' => Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ] );
+		update_post_meta( $post_id, 'cc_campaign_id', 'campaign' );
+
+		self::new_request()->trash( $post_id );
+
+		$this->assertCount( 0, $this->token_requests );
+		$this->assertCount( 0, $this->api_authorizations );
 	}
 
 	/**
