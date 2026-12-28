@@ -18,31 +18,26 @@ defined( 'ABSPATH' ) || exit;
  * too, because none of them carry that markup.
  *
  * PHP cannot tell a real crawler from a request that claims to be one, so the
- * verification happens before PHP: an edge rule strips the
- * X-Newspack-Verified-Crawler header from every request, then sets it to a
- * secret token on requests that both come from the IP ranges Google publishes
- * for its crawlers (googlebot.json and special-crawlers.json; never goog.json,
- * cloud.json or the user-triggered fetcher lists, which carry traffic anyone
- * can send) and carry a Googlebot User-Agent. The strip must also cover the
- * underscore spelling, X_Newspack_Verified_Crawler, which PHP reads as the
- * same header. This class trusts the header only when it matches
- * NEWSPACK_VERIFIED_CRAWLER_TOKEN. Without that constant the feature is off.
+ * verification happens before PHP. Edge rules strip the
+ * X-Newspack-Verified-Crawler header (and its underscore spelling, which PHP
+ * reads as the same header) from every request, then set it to a secret token
+ * on requests from Google's common-crawlers.json ranges that carry a Googlebot
+ * or Google-InspectionTool User-Agent. This class trusts the header only when
+ * it matches NEWSPACK_VERIFIED_CRAWLER_TOKEN. Without that constant the
+ * feature is off.
  *
  * A crawler's full-text page must never reach a reader, so it is never stored
- * by Batcache and goes out marked uncacheable for any cache after PHP. The
- * edge rule must also bypass the edge cache for crawler requests. Each
- * crawler visit to a gated post therefore costs a PHP render. In the
- * other direction, Batcache answers before plugins load, so a crawler that
- * arrives while a reader's copy of the page is cached gets that copy unless
- * the Batcache key tells crawlers apart. That vary goes in wp-config.php,
- * after the token constant and before wp-settings.php:
+ * by Batcache and goes out marked uncacheable for any cache after PHP, and the
+ * edge rules bypass the edge cache for crawler requests. Each crawler visit to
+ * a gated post therefore costs a PHP render. In the other direction, Batcache
+ * answers before plugins load, so a block in wp-config.php adds the token
+ * verdict to the Batcache key. Without it, a crawler that arrives while a
+ * reader's copy is cached gets that copy. The block keys on the verdict rather
+ * than the header value, so a forged header shares the readers' cache entry.
  *
- *     $batcache['unique']['newspack_verified_crawler'] = defined( 'NEWSPACK_VERIFIED_CRAWLER_TOKEN' )
- *         && '' !== (string) NEWSPACK_VERIFIED_CRAWLER_TOKEN
- *         && hash_equals( (string) NEWSPACK_VERIFIED_CRAWLER_TOKEN, (string) ( $_SERVER['HTTP_X_NEWSPACK_VERIFIED_CRAWLER'] ?? '' ) );
- *
- * It keys on the verdict rather than the header value, so a forged header
- * shares the readers' cache entry instead of creating a new one.
+ * The token, the wp-config.php block and the edge rules are set up per site
+ * with the Team OS crawler-full-text skill, which also refreshes Google's
+ * ranges.
  *
  * Covers Access Control gates. On sites gating with WooCommerce Memberships,
  * Memberships restricts the content through its own hooks, and the crawler
