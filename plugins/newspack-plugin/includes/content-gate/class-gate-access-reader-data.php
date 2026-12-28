@@ -23,7 +23,8 @@ defined( 'ABSPATH' ) || exit;
  * against and when. A page view recomputes a list that is missing, was
  * computed before a gate or a product's group setting changed, or is more than
  * a day old. The age limit is what catches access that ends with no event, such
- * as a one-time purchase running out.
+ * as a one-time purchase running out. On a site with no paid gate, a missing or
+ * empty list is left as it is, with no stamp written.
  */
 final class Gate_Access_Reader_Data {
 	const STORE_KEY = 'accessible_gates';
@@ -262,11 +263,11 @@ final class Gate_Access_Reader_Data {
 	}
 
 	/**
-	 * Recompute and store the reader's item. A reader with no access gets an
-	 * empty list rather than no item, so a "cannot access" segment matches them
-	 * on a known answer. An unchanged list is not rewritten, which keeps
-	 * `newspack_reader_data_updated` listeners quiet, unless it lacks the
-	 * server's mark.
+	 * Recompute and store the reader's item. On a site with a paid gate, a reader
+	 * with no access gets an empty list rather than no item, so a "cannot access"
+	 * segment matches them on a known answer. An unchanged list is not rewritten,
+	 * which keeps `newspack_reader_data_updated` listeners quiet, unless it lacks
+	 * the server's mark.
 	 *
 	 * The stamp records the gate version read before the gates were evaluated, so
 	 * a gate edited mid-computation leaves the list stale rather than current. It
@@ -284,6 +285,15 @@ final class Gate_Access_Reader_Data {
 		// several Data Events in one: a purchase made after an earlier event in the
 		// same run would otherwise read that event's answer.
 		Access_Rules::flush_one_time_purchase_memo();
+		// With no paid gate, a missing item and an empty list match the same segments,
+		// so neither the item nor its stamp is written. A list still naming a gate is
+		// emptied first, or its reader would keep matching "can access" segments. An
+		// unstamped reader gets here on every page view; get_gates() caches the lookup
+		// for the request.
+		$has_no_gates_listed = in_array( Reader_Data::get_data( $user_id, self::STORE_KEY ), [ false, '[]' ], true );
+		if ( $has_no_gates_listed && ! self::get_paid_gates() ) {
+			return;
+		}
 		$value = wp_json_encode( self::get_accessible_gate_ids( $user_id ) );
 		// A list stored without the server's mark, such as one written before the
 		// mark existed, is rewritten even when it is right: reader-data rules ignore
