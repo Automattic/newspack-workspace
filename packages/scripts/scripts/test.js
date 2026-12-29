@@ -12,9 +12,6 @@ const wpScripts = require.resolve( '@wordpress/scripts/bin/wp-scripts' );
 
 utils.log( 'Starting tests…' );
 
-const args = process.argv.slice( 2 );
-args.push( 'test-unit-js' );
-
 const JEST_CONFIG = {
 	rootDir: modules.rootDirectory,
 	setupFilesAfterEnv: [ path.resolve( __dirname, 'utils/jestSetup.js' ) ],
@@ -46,7 +43,8 @@ const JEST_CONFIG = {
 	collectCoverageFrom: [ '**/*.{js,jsx,ts,tsx}', '!**/*.d.ts', '!**/node_modules/**', '!**/dist/**', '!**/vendor/**' ],
 };
 
-args.push( '--config', JSON.stringify( JEST_CONFIG ) );
+// The script name comes first: wp-scripts hands anything before it to Node, not Jest.
+const args = [ 'test-unit-js', '--config', JSON.stringify( JEST_CONFIG ), ...process.argv.slice( 2 ) ];
 
 const result = spawn.sync( wpScripts, args, {
 	cwd: modules.rootDirectory,
