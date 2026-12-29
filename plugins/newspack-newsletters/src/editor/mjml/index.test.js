@@ -24,7 +24,7 @@ describe( 'refreshEmailHtml', () => {
 		delete global.newspack_email_editor_data;
 	} );
 
-	it( 'GETs the server-rendered HTML endpoint when the server says the edited post uses the Woo renderer', async () => {
+	it( 'GETs the server-rendered HTML endpoint when the Woo renderer is on', async () => {
 		global.newspack_email_editor_data = { use_woo_renderer: true };
 		apiFetch.mockResolvedValueOnce( { html: '<server-html />' } );
 
@@ -49,7 +49,7 @@ describe( 'refreshEmailHtml', () => {
 		expect( result ).toEqual( { result: 'error', error } );
 	} );
 
-	it( 'falls back to the MJML POST + compile path when the edited post does not use the Woo renderer', async () => {
+	it( 'falls back to the MJML POST + compile path when the Woo renderer is off', async () => {
 		global.newspack_email_editor_data = { use_woo_renderer: false };
 		apiFetch.mockResolvedValueOnce( '<mjml />' );
 

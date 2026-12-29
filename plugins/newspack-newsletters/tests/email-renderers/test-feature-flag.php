@@ -39,27 +39,6 @@ class Test_Feature_Flag extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Layouts and ads end up in newsletters, so the editor treats them alike. Other
-	 * emails stay on MJML when the flag is on, unless their post type is opted in.
-	 */
-	public function test_editor_content_rendered_by_woo() {
-		$expected = [
-			'newspack_nl_cpt'      => true,
-			'newspack_nl_layo_cpt' => true,
-			'newspack_nl_ads_cpt'  => true,
-			'newspack_rr_email'    => false,
-		];
-		foreach ( $expected as $post_type => $with_flag_on ) {
-			$GLOBALS['post'] = self::factory()->post->create_and_get( [ 'post_type' => $post_type ] ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-			$this->assertFalse( Newspack_Newsletters_Editor::get_email_editor_data()['is_woo_rendered_content'], "$post_type, flag off" );
-
-			add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
-			$this->assertSame( $with_flag_on, Newspack_Newsletters_Editor::get_email_editor_data()['is_woo_rendered_content'], "$post_type, flag on" );
-			remove_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
-		}
-	}
-
-	/**
 	 * Test that the NEWSPACK_NEWSLETTERS_WOO_RENDERER constant overrides the option.
 	 *
 	 * A constant can't be undefined once set, so run this in a separate process to

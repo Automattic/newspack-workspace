@@ -80,18 +80,18 @@ class Test_REST_Post_Html extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A request for a non-existent post returns a 404.
+	 * A non-existent post is refused, because no one can edit it.
 	 *
 	 * @return void
 	 */
-	public function test_post_html_route_404_for_missing_post() {
+	public function test_post_html_route_refuses_a_missing_post() {
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 
 		$request = new WP_REST_Request( 'GET', self::ROUTE );
 		$request->set_param( 'post_id', 99999999 );
 		$response = rest_do_request( $request );
 
-		$this->assertSame( 404, $response->get_status() );
+		$this->assertSame( 403, $response->get_status() );
 	}
 
 	/**
@@ -145,7 +145,7 @@ class Test_REST_Post_Html extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A request from an unauthorized user is rejected (401/403) — the route is gated by api_authoring_permissions_check.
+	 * A request from an unauthorized user is rejected (401/403) — the route requires permission to edit the post.
 	 *
 	 * @return void
 	 */
@@ -162,21 +162,30 @@ class Test_REST_Post_Html extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An authenticated but under-privileged user (a contributor, who can edit their
-	 * own posts but lacks `edit_others_posts`) is rejected. This pins the endpoint's
-	 * real authorization boundary — the logged-out case alone doesn't exercise it.
+	 * A contributor can render their own newsletter, as with `post-mjml`, or saving it
+	 * would fail. They can't render anyone else's.
 	 *
 	 * @return void
 	 */
-	public function test_post_html_route_rejects_under_privileged_user() {
-		wp_set_current_user( self::factory()->user->create( [ 'role' => 'contributor' ] ) );
-		$post_id = $this->create_newsletter_with_paragraph( 'Should be gated for contributors' );
+	public function test_contributor_can_render_only_their_own_newsletter() {
+		$statuses = [];
+		foreach ( [ 'own', 'other' ] as $owner ) {
+			wp_set_current_user( self::factory()->user->create( [ 'role' => 'contributor' ] ) );
+			$post_id = $this->create_newsletter_with_paragraph( 'Draft' );
+			if ( 'other' === $owner ) {
+				wp_set_current_user( self::factory()->user->create( [ 'role' => 'contributor' ] ) );
+			}
+			$request = new WP_REST_Request( 'GET', self::ROUTE );
+			$request->set_param( 'post_id', $post_id );
+			$statuses[ $owner ] = rest_do_request( $request )->get_status();
+		}
 
-		$request = new WP_REST_Request( 'GET', self::ROUTE );
-		$request->set_param( 'post_id', $post_id );
-		$response = rest_do_request( $request );
-
-		$this->assertNotSame( 200, $response->get_status() );
-		$this->assertContains( $response->get_status(), [ 401, 403 ] );
+		$this->assertSame(
+			[
+				'own'   => 200,
+				'other' => 403,
+			],
+			$statuses
+		);
 	}
 }

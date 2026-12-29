@@ -9,8 +9,8 @@ use Newspack\Newsletters\Email_Renderers\Editor_Bootstrap;
 use Newspack\Newsletters\Email_Renderers\Renderer_Controller;
 
 /**
- * Tests for post types that opt in to the WC renderer, such as newspack-plugin's
- * transactional emails.
+ * Every post type edited as an email uses the WC renderer when it is on, including
+ * those added by another plugin, such as newspack-plugin's transactional emails.
  */
 class Test_Renderer_Post_Types extends WP_UnitTestCase {
 	/**
@@ -27,7 +27,7 @@ class Test_Renderer_Post_Types extends WP_UnitTestCase {
 		register_post_type( self::OPTED_IN, [ 'public' => false ] );
 		add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
 		add_filter(
-			'newspack_newsletters_woo_renderer_post_types',
+			'newspack_newsletters_email_editor_cpts',
 			function ( $post_types ) {
 				$post_types[] = self::OPTED_IN;
 				return $post_types;
@@ -43,6 +43,12 @@ class Test_Renderer_Post_Types extends WP_UnitTestCase {
 			unregister_post_type( self::OPTED_IN );
 		}
 		unset( $GLOBALS['post'] );
+		// The MJML renderer keeps the fonts of its last render, which would reach other tests.
+		foreach ( [ 'font_header', 'font_body' ] as $font ) {
+			$property = new ReflectionProperty( \Newspack_Newsletters_Renderer::class, $font );
+			$property->setAccessible( true );
+			$property->setValue( null, null );
+		}
 		delete_option( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_PALETTE_META );
 		parent::tear_down();
 	}
@@ -65,51 +71,102 @@ class Test_Renderer_Post_Types extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The editor drops its MJML-only warnings for an email whose post type is opted in.
+	 * Request a render from a REST route.
+	 *
+	 * @param string $method    HTTP method.
+	 * @param string $route     Route name.
+	 * @param string $post_type Type of the post to render.
+	 * @return int Response status.
 	 */
-	public function test_opted_in_email_counts_as_woo_rendered_content() {
-		$GLOBALS['post'] = $this->create( self::OPTED_IN ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-		$this->assertTrue( \Newspack_Newsletters_Editor::get_email_editor_data()['is_woo_rendered_content'] );
+	private function request_render( $method, $route, $post_type ) {
+		$request = new WP_REST_Request( $method, '/' . \Newspack_Newsletters::API_NAMESPACE . '/' . $route );
+		$request->set_param( 'post_id', $this->create( $post_type )->ID );
+		$request->set_param( 'content', '' );
+		return rest_do_request( $request )->get_status();
 	}
 
 	/**
-	 * The editor is told to use the WC renderer only for post types it renders.
-	 * Layouts and ads stay on MJML, whatever the flag says.
+	 * Every post type edited as an email.
+	 *
+	 * @return array[]
 	 */
-	public function test_editor_data_follows_the_edited_post_type() {
-		$expected = [
-			\Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT => true,
-			self::OPTED_IN                 => true,
-			\Newspack_Newsletters_Layouts::NEWSPACK_NEWSLETTERS_LAYOUT_CPT => false,
-			\Newspack_Newsletters\Ads::CPT => false,
+	public function email_post_types() {
+		return [
+			'newsletter'  => [ \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ],
+			'layout'      => [ \Newspack_Newsletters_Layouts::NEWSPACK_NEWSLETTERS_LAYOUT_CPT ],
+			'ad'          => [ \Newspack_Newsletters\Ads::CPT ],
+			'other email' => [ self::OPTED_IN ],
 		];
-		foreach ( $expected as $post_type => $uses_woo_renderer ) {
-			$GLOBALS['post'] = $this->create( $post_type ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-			$this->assertSame( $uses_woo_renderer, \Newspack_Newsletters_Editor::get_email_editor_data()['use_woo_renderer'], $post_type );
-		}
 	}
 
 	/**
-	 * With the flag off, no post type uses the WC renderer.
+	 * With the flag on, nothing is rendered with MJML, even for an editor that was
+	 * opened earlier and still asks for it.
+	 *
+	 * @dataProvider email_post_types
+	 *
+	 * @param string $post_type Post type.
 	 */
-	public function test_flag_off_uses_mjml_for_every_post_type() {
-		add_filter( 'newspack_newsletters_use_woo_renderer', '__return_false', 20 );
-		$this->assertFalse( Renderer_Controller::is_active_for( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) );
-		$this->assertFalse( Renderer_Controller::is_active_for( self::OPTED_IN ) );
-	}
-
-	/**
-	 * The endpoint renders an opted-in post type and still refuses a layout.
-	 */
-	public function test_post_html_renders_opted_in_post_types_only() {
+	public function test_flag_on_never_uses_mjml( $post_type ) {
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
-		$status = function ( $post_type ) {
-			$request = new WP_REST_Request( 'GET', '/' . \Newspack_Newsletters::API_NAMESPACE . '/post-html' );
-			$request->set_param( 'post_id', $this->create( $post_type )->ID );
-			return rest_do_request( $request )->get_status();
-		};
-		$this->assertSame( 200, $status( self::OPTED_IN ) );
-		$this->assertSame( 404, $status( \Newspack_Newsletters_Layouts::NEWSPACK_NEWSLETTERS_LAYOUT_CPT ) );
+		\Newspack_Newsletters_Layouts::register_layout_cpt();
+
+		$this->assertTrue( \Newspack_Newsletters_Editor::get_email_editor_data()['use_woo_renderer'] );
+		$this->assertSame( 200, $this->request_render( 'GET', 'post-html', $post_type ) );
+		$this->assertSame( 409, $this->request_render( 'POST', 'post-mjml', $post_type ) );
+	}
+
+	/**
+	 * With the flag off, everything is rendered with MJML.
+	 *
+	 * @dataProvider email_post_types
+	 *
+	 * @param string $post_type Post type.
+	 */
+	public function test_flag_off_uses_mjml( $post_type ) {
+		add_filter( 'newspack_newsletters_use_woo_renderer', '__return_false', 20 );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		\Newspack_Newsletters_Layouts::register_layout_cpt();
+
+		$this->assertFalse( \Newspack_Newsletters_Editor::get_email_editor_data()['use_woo_renderer'] );
+		$this->assertFalse( Renderer_Controller::is_active_for( $post_type ) );
+		$this->assertSame( 200, $this->request_render( 'POST', 'post-mjml', $post_type ) );
+	}
+
+	/**
+	 * A click on an ad is refused unless the ad's saved HTML holds the link, so the WC
+	 * render has to keep links in a form the click handler finds.
+	 */
+	public function test_ad_click_is_accepted_after_a_wc_render() {
+		$url = 'https://example.com/spring%20sale/?a=1&b=2';
+		$ad  = $this->create( \Newspack_Newsletters\Ads::CPT, '<!-- wp:paragraph --><p><a href="' . esc_url( $url ) . '">Buy</a></p><!-- /wp:paragraph -->' );
+		update_post_meta( $ad->ID, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( Renderer_Controller::render_wc( $ad ) ) );
+
+		$newsletter = $this->create( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT, '<!-- wp:newspack-newsletters/ad {"adId":"' . $ad->ID . '"} /-->' );
+		$this->assertSame( 1, preg_match( '/<a href="([^"]*np_newsletters_click[^"]*)"/', Renderer_Controller::render_wc( $newsletter ), $link ) );
+		parse_str( (string) wp_parse_url( html_entity_decode( $link[1] ), PHP_URL_QUERY ), $query );
+		$query['em'] = 'reader@example.test';
+
+		$clicked = null;
+		add_action(
+			'newspack_newsletters_tracking_click',
+			function ( $ad_id, $email, $destination ) use ( &$clicked ) {
+				$clicked = [ $ad_id, $destination ];
+			},
+			10,
+			3
+		);
+		$previous_get = $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$_GET         = $query;
+		wp_set_current_user( 0 );
+		try {
+			\Newspack_Newsletters\Tracking\Click::handle_click( false );
+		} finally {
+			$_GET = $previous_get;
+		}
+
+		$this->assertSame( $ad->ID, $clicked[0] );
+		$this->assertStringStartsWith( 'https://example.com/spring%20sale/', $clicked[1] );
 	}
 
 	/**
@@ -129,7 +186,9 @@ class Test_Renderer_Post_Types extends WP_UnitTestCase {
 	public function test_only_newsletters_get_the_tracking_pixel() {
 		$pixel = 'np-newsletters-pixel';
 		$this->assertStringContainsString( $pixel, Renderer_Controller::render_wc( $this->create( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) ) );
-		$this->assertStringNotContainsString( $pixel, Renderer_Controller::render_wc( $this->create( self::OPTED_IN ) ) );
+		foreach ( [ \Newspack_Newsletters_Layouts::NEWSPACK_NEWSLETTERS_LAYOUT_CPT, \Newspack_Newsletters\Ads::CPT, self::OPTED_IN ] as $post_type ) {
+			$this->assertStringNotContainsString( $pixel, Renderer_Controller::render_wc( $this->create( $post_type ) ), $post_type );
+		}
 	}
 
 	/**

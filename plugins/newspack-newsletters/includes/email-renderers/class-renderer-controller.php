@@ -85,18 +85,12 @@ class Renderer_Controller {
 	}
 
 	/**
-	 * Post types the WC engine renders. Everything else edited as an email, such as
-	 * layouts and ads, is still rendered by MJML.
+	 * Post types the WC engine renders: everything edited as an email.
 	 *
 	 * @return string[]
 	 */
 	public static function get_post_types(): array {
-		/**
-		 * Filters the post types rendered by the WC engine when it is on.
-		 *
-		 * @param string[] $post_types Post type names.
-		 */
-		return (array) apply_filters( 'newspack_newsletters_woo_renderer_post_types', [ \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ] );
+		return \Newspack_Newsletters_Editor::get_email_editor_cpts();
 	}
 
 	/**

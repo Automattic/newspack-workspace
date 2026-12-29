@@ -45,6 +45,7 @@ class Newspack_Test_Emails_New_Renderer extends WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		Renderer_Controller::$html = null;
+		delete_option( Emails::RENDERER_OPTION );
 		remove_action( 'shutdown', [ Emails::class, 'render_emails_again' ] );
 		Emails::reset_email_configs_cache();
 		parent::tear_down();
@@ -301,5 +302,151 @@ class Newspack_Test_Emails_New_Renderer extends WP_UnitTestCase {
 		\Newspack_Newsletters::update_color_palette( [ 'primary' => '#111111' ] );
 		$palette = $this->get_theme_palette_after( fn() => set_theme_mod( 'custom_logo', 11 ) );
 		$this->assertSame( '#0099cc', $palette['primary'] );
+	}
+
+	/**
+	 * Get an email's saved HTML.
+	 *
+	 * @param int $post_id Email post ID.
+	 */
+	private function get_html( $post_id ) {
+		return get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true );
+	}
+
+	/**
+	 * Turn the new renderer on or off, then load an admin page.
+	 *
+	 * @param string|null $html HTML the renderer returns, or null when it is off.
+	 */
+	private function switch_renderer( $html ) {
+		Renderer_Controller::$html = $html;
+		Emails::maybe_switch_renderer();
+	}
+
+	/**
+	 * Emails are rarely edited, so without this they would keep the old design after the
+	 * renderer is turned on, and the new one after it is turned off.
+	 */
+	public function test_saved_emails_follow_the_renderer() {
+		$legacy = '<p style="content:\'\\201C\'">legacy</p>';
+		foreach ( [ 'publish', 'draft' ] as $status ) {
+			$post_id = $this->create_email( $status );
+			update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $legacy ) );
+
+			$this->switch_renderer( '<p>new</p>' );
+			$this->assertSame( '<p>new</p>', $this->get_html( $post_id ) );
+
+			$this->switch_renderer( null );
+			$this->assertSame( $legacy, $this->get_html( $post_id ) );
+		}
+	}
+
+	/**
+	 * Turning the renderer off must not undo a change made while it was on.
+	 */
+	public function test_turning_the_renderer_off_keeps_later_changes() {
+		$post_id = $this->create_email();
+		$this->switch_renderer( '<p>new</p>' );
+		wp_update_post(
+			[
+				'ID'           => $post_id,
+				'post_content' => 'Edited',
+			]
+		);
+		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, '<p>edited</p>' );
+		$this->switch_renderer( null );
+		$this->assertSame( '<p>edited</p>', $this->get_html( $post_id ) );
+	}
+
+	/**
+	 * Saving an email renders it again, and the output is never quite the same. Without an
+	 * edit, that must not stop the email from going back to its legacy HTML.
+	 */
+	public function test_saving_without_an_edit_does_not_count_as_a_change() {
+		$post_id = $this->create_email();
+		$legacy  = $this->get_html( $post_id );
+		$this->switch_renderer( '<p class="wp-elements-1">new</p>' );
+		wp_update_post( [ 'ID' => $post_id ] );
+		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, '<p class="wp-elements-3">new</p>' );
+		$this->switch_renderer( null );
+		$this->assertSame( $legacy, $this->get_html( $post_id ) );
+	}
+
+	/**
+	 * The legacy HTML has the old branding, so it must not replace an email that was
+	 * updated for a new logo or color.
+	 */
+	public function test_turning_the_renderer_off_keeps_new_branding() {
+		$post_id = $this->create_email();
+		$this->switch_renderer( '<p>new</p>' );
+		Renderer_Controller::$html = '<p>new branding</p>';
+		$this->change_brand_color();
+		$this->end_request();
+		$this->switch_renderer( null );
+		$this->assertSame( '<p>new branding</p>', $this->get_html( $post_id ) );
+	}
+
+	/**
+	 * An email first created under the new renderer has legacy HTML too, from its template.
+	 * A reader's sign-in can create it before the first admin request switches the others.
+	 */
+	public function test_email_created_with_the_renderer_on_can_be_switched_back() {
+		Renderer_Controller::$html = '<p>new</p>';
+		$post_id                   = Emails::get_email_config_by_type( self::TYPE )['post_id'];
+		$this->switch_renderer( '<p>new</p>' );
+		$this->assertSame( '<p>new</p>', $this->get_html( $post_id ) );
+		$this->switch_renderer( null );
+		$this->assertStringContainsString( '*AMOUNT*', $this->get_html( $post_id ) );
+	}
+
+	/**
+	 * Rendering every email is slow, so it must not happen on each admin page.
+	 */
+	public function test_emails_are_switched_once() {
+		$this->create_email();
+		$renders = 0;
+		$render  = function () use ( &$renders ) {
+			$renders++;
+			return '<p>new</p>';
+		};
+		$this->switch_renderer( $render );
+		$this->switch_renderer( $render );
+		$this->assertSame( 1, $renders );
+	}
+
+	/**
+	 * An email that cannot be rendered has to keep HTML that can be sent.
+	 */
+	public function test_failed_render_keeps_the_legacy_html() {
+		$post_id = $this->create_email();
+		$html    = $this->get_html( $post_id );
+		$this->switch_renderer( '' );
+		$this->assertSame( $html, $this->get_html( $post_id ) );
+	}
+
+	/**
+	 * With the renderer off, a color change swaps color words in the saved HTML. An email
+	 * edited while it was on still has CSS that contains one of them.
+	 */
+	public function test_color_change_after_turning_the_renderer_off_keeps_the_css() {
+		$post_id = $this->create_email();
+		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( '<p style="white-space:nowrap;color:white;content:\'\\201C\'">new</p>' ) );
+		\Newspack_Newsletters::update_color_palette(
+			[
+				'primary-text'   => 'white',
+				'secondary-text' => 'white',
+			]
+		);
+		Emails::maybe_update_email_templates(
+			[
+				'primary_color_hex'   => '#000066',
+				'secondary_color_hex' => '#222222',
+			],
+			[
+				'primary_color_hex'   => '#ffffcc',
+				'secondary_color_hex' => '#222222',
+			]
+		);
+		$this->assertStringContainsString( 'white-space:nowrap;color:black;content:\'\\201C\'', $this->get_html( $post_id ) );
 	}
 }
