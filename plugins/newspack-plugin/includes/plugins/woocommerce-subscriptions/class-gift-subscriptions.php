@@ -3727,6 +3727,20 @@ final class Gift_Subscriptions {
 	}
 
 	/**
+	 * Hash a gift key with the address it's emailed to, so a link stops working once the
+	 * recipient's account has another address: whoever reads the old inbox may not be them.
+	 * A link the giver hands over is sent to no address, and signs no one in.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param string           $key          Key.
+	 * @return string
+	 */
+	private static function hash_key( \WC_Subscription $subscription, string $key ): string {
+		$email = self::DELIVERY_SELF === self::get_delivery( $subscription ) ? '' : strtolower( self::get_recipient_email( $subscription ) );
+		return \wp_hash( $key . '|' . $email, 'auth', 'sha256' );
+	}
+
+	/**
 	 * Let a new key open the gift beside the last few, so a reminder doesn't stop the link
 	 * in an earlier email working.
 	 *
@@ -3735,7 +3749,7 @@ final class Gift_Subscriptions {
 	 */
 	private static function add_key( \WC_Subscription $subscription, string $key ): void {
 		$hashes = self::get_key_hashes( $subscription );
-		array_unshift( $hashes, \wp_hash( $key, 'auth', 'sha256' ) );
+		array_unshift( $hashes, self::hash_key( $subscription, $key ) );
 		$subscription->update_meta_data( self::META_KEY, array_slice( $hashes, 0, self::KEY_LIMIT ) );
 	}
 
@@ -3858,7 +3872,7 @@ final class Gift_Subscriptions {
 		if ( '' === $key || ! self::is_waiting( $subscription ) || ! WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) ) {
 			return false;
 		}
-		$hash = \wp_hash( $key, 'auth', 'sha256' );
+		$hash = self::hash_key( $subscription, $key );
 		foreach ( self::get_key_hashes( $subscription ) as $stored ) {
 			if ( hash_equals( $stored, $hash ) ) {
 				return true;

@@ -665,13 +665,23 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * What a gift stores for the key emailed to an address.
+	 *
+	 * @param string $email Address the key was emailed to.
+	 * @return string
+	 */
+	private static function hash_key( string $email = 'sam.okafor@yourgroovydomain.com' ): string {
+		return wp_hash( self::KEY . '|' . $email, 'auth', 'sha256' );
+	}
+
+	/**
 	 * Give a gift the key its email carries.
 	 *
 	 * @param WC_Subscription $gift          Gift.
 	 * @param bool            $created_by_it Whether the gift created the recipient's account.
 	 */
 	private function email_key( WC_Subscription $gift, bool $created_by_it = false ): void {
-		$gift->update_meta_data( Gift_Subscriptions::META_KEY, wp_hash( self::KEY, 'auth', 'sha256' ) );
+		$gift->update_meta_data( Gift_Subscriptions::META_KEY, self::hash_key() );
 		if ( $created_by_it ) {
 			$gift->update_meta_data( Gift_Subscriptions::META_CREATED_ACCOUNT, $this->recipient_id );
 		}
@@ -717,7 +727,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		Gift_Subscriptions::open_gift( $gift->get_id(), self::KEY );
 
 		$this->assertSame( 0, get_current_user_id() );
-		$this->assertSame( wp_hash( self::KEY, 'auth', 'sha256' ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertSame( self::hash_key(), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 	}
 
 	/**
@@ -733,7 +743,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( Gift_Subscriptions::NOTICE_QUERY_ARG . '=signed-in', $url );
 		$this->assertSame( $this->giver_id, get_current_user_id() );
-		$this->assertSame( wp_hash( self::KEY, 'auth', 'sha256' ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertSame( self::hash_key(), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
 	}
 
@@ -766,7 +776,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		);
 		$this->assertStringNotContainsString( self::KEY, $url );
 		$this->assertSame( 0, get_current_user_id() );
-		$this->assertSame( wp_hash( self::KEY, 'auth', 'sha256' ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertSame( self::hash_key(), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
 	}
 
@@ -1216,7 +1226,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( $this->get_start_url( $gift ), rawurldecode( $query['redirect'] ) );
 		$this->assertStringNotContainsString( self::KEY, $url );
 		$this->assertSame( 0, get_current_user_id() );
-		$this->assertSame( wp_hash( self::KEY, 'auth', 'sha256' ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertSame( self::hash_key(), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
 	}
 
@@ -1281,7 +1291,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
 		$this->assertSame( $start, $gift->get_date( 'start' ) );
 		$this->assertSame( 0, $gift->get_date( 'end' ) );
-		$this->assertSame( wp_hash( self::KEY, 'auth', 'sha256' ), $gift->get_meta( Gift_Subscriptions::META_KEY ), 'The link still works.' );
+		$this->assertSame( self::hash_key(), $gift->get_meta( Gift_Subscriptions::META_KEY ), 'The link still works.' );
 	}
 
 	/**
@@ -1447,7 +1457,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertFalse( Gift_Subscriptions::resend_email( $gift, $this->giver_id ) );
 
-		$this->assertSame( wp_hash( self::KEY, 'auth', 'sha256' ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertSame( self::hash_key(), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 		$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_EMAIL_SENT ) );
 		$this->assertContains( 'error', $this->get_notices() );
 	}
@@ -2055,7 +2065,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 			$this->assertStringContainsString( Gift_Subscriptions::NOTICE_QUERY_ARG . '=link-expired', $url );
 			$this->assertSame( 0, get_current_user_id() );
-			$this->assertSame( wp_hash( self::KEY, 'auth', 'sha256' ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+			$this->assertSame( self::hash_key(), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 			$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
 		}
 		unset( $_SERVER['HTTP_ORIGIN'] );
@@ -2113,7 +2123,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );
 
 		$this->assertSame( [ Gift_Subscriptions::get_link_notice( 'signed-in' ) => 'notice' ], $this->get_notices() );
-		$this->assertSame( wp_hash( self::KEY, 'auth', 'sha256' ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertSame( self::hash_key(), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 	}
 
 	/**
@@ -2150,7 +2160,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		remove_filter( 'woocommerce_can_subscription_be_updated_to_active', $refuse, 20 );
 
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
-		$this->assertSame( wp_hash( self::KEY, 'auth', 'sha256' ), $gift->get_meta( Gift_Subscriptions::META_KEY ), 'The link still works after a failed start.' );
+		$this->assertSame( self::hash_key(), $gift->get_meta( Gift_Subscriptions::META_KEY ), 'The link still works after a failed start.' );
 
 		$this->create_subscription(
 			[
@@ -3418,7 +3428,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );
 		remove_filter( 'newspack_reader_activation_should_render_auth', '__return_false' );
 
-		$this->assertSame( wp_hash( self::KEY, 'auth', 'sha256' ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertSame( self::hash_key(), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
 		$this->assertSame( 0, get_current_user_id() );
 	}
@@ -3436,7 +3446,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );
 
 		$this->assertSame( [ Gift_Subscriptions::get_link_notice( 'signed-in' ) => 'notice' ], $this->get_notices() );
-		$this->assertSame( wp_hash( self::KEY, 'auth', 'sha256' ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertSame( self::hash_key(), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
 		$this->assertSame( $this->giver_id, get_current_user_id() );
 	}
@@ -3470,7 +3480,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( $link, $_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] ?? '', 'The gift link cookie is kept.' ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		$this->assertFalse( has_action( 'wp_footer' ), 'No "Start gift" dialog.' );
 		$this->assertSame( 0, get_current_user_id() );
-		$this->assertSame( wp_hash( self::KEY, 'auth', 'sha256' ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertSame( self::hash_key(), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
 	}
 
@@ -3522,7 +3532,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			$this->assertStringNotContainsString( self::KEY, $footer . $url, $visit );
 			$this->assertSame( 0, get_current_user_id(), $visit . ': following the link signs no one in.' );
 			$this->assertFalse( Reader_Activation::is_reader_verified( get_userdata( $this->recipient_id ) ), $visit );
-			$this->assertSame( wp_hash( self::KEY, 'auth', 'sha256' ), $gift->get_meta( Gift_Subscriptions::META_KEY ), $visit );
+			$this->assertSame( self::hash_key(), $gift->get_meta( Gift_Subscriptions::META_KEY ), $visit );
 			$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ), $visit );
 		}
 	}
@@ -3596,7 +3606,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'value="' . Gift_Subscriptions::OPEN_ACTION . '"', $footer );
 		$this->assertSame( 0, get_current_user_id() );
-		$this->assertSame( wp_hash( self::KEY, 'auth', 'sha256' ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertSame( self::hash_key(), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
 	}
 
@@ -3646,7 +3656,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( 0, get_current_user_id() );
 		$this->assertFalse( Reader_Activation::is_reader_verified( get_userdata( $this->recipient_id ) ) );
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
-		$this->assertSame( wp_hash( self::KEY, 'auth', 'sha256' ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertSame( self::hash_key(), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 	}
 
 	/**
@@ -3738,7 +3748,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertSame( Gift_Subscriptions::get_start_url( $gift ), Gift_Subscriptions::open_gift( $gift->get_id(), self::KEY ) );
 		$this->assertFalse( Reader_Activation::is_reader_verified( get_userdata( $this->recipient_id ) ), 'The link verifies nobody signed in.' );
-		$this->assertSame( wp_hash( self::KEY, 'auth', 'sha256' ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertSame( self::hash_key(), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
 	}
 
@@ -7367,5 +7377,29 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertCount( 1, preg_grep( '/arrived after the gift was canceled/', $order->data['order_notes'] ) );
 		$this->assertSame( '', (string) $gift->get_meta( '_recipient_user_email_address' ), 'The gifting extension emails whoever this names.' );
 		$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_PAID ) );
+	}
+
+	/**
+	 * A link stops working once the recipient's account has another address than the one it
+	 * was sent to. A link the giver hands over was sent to none, and keeps working.
+	 */
+	public function test_link_stops_working_once_the_account_changes_address() {
+		$emailed = $this->create_waiting_gift();
+		$this->email_key( $emailed, true );
+		$handed_over = $this->create_undelivered_gift( Gift_Subscriptions::DELIVERY_SELF );
+		Gift_Subscriptions::send_paid_gift_emails( $handed_over->get_parent_id() );
+		$this->assertTrue( Gift_Subscriptions::is_valid_key( $emailed, self::KEY ) );
+
+		wp_update_user(
+			[
+				'ID'         => $this->recipient_id,
+				'user_email' => 'sam.new@yourgroovydomain.com',
+			]
+		);
+
+		$this->assertFalse( Gift_Subscriptions::is_valid_key( $emailed, self::KEY ) );
+		Gift_Subscriptions::open_gift( $emailed->get_id(), self::KEY );
+		$this->assertSame( 0, get_current_user_id() );
+		$this->assertNotSame( '', Gift_Subscriptions::get_gift_link( $handed_over ) );
 	}
 }
