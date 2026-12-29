@@ -457,6 +457,26 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The editor gets the button's words translated, and knows when it is the Site Editor.
+	 */
+	public function test_editor_gets_translated_words() {
+		$translate = fn( $translation, $text ) => "[$text]";
+		add_filter( 'gettext_newspack-plugin', $translate, 10, 2 );
+		add_filter( 'gettext_with_context_newspack-plugin', $translate, 10, 2 );
+		set_current_screen( 'site-editor' );
+		$in_site_editor = Saved_Stories_Sharing::get_editor_data();
+		set_current_screen( 'post' );
+		$in_post_editor = Saved_Stories_Sharing::get_editor_data();
+		set_current_screen( 'front' );
+		remove_filter( 'gettext_newspack-plugin', $translate, 10 );
+		remove_filter( 'gettext_with_context_newspack-plugin', $translate, 10 );
+		$this->assertSame( '1', $in_site_editor['is_site_editor'] );
+		$this->assertSame( '', $in_post_editor['is_site_editor'] );
+		$this->assertSame( '[Save]', $in_site_editor['label'] );
+		$this->assertStringStartsWith( '[', $in_site_editor['description'] );
+	}
+
+	/**
 	 * Only a signed-in reader's page says whether they saved the story.
 	 */
 	public function test_script_data() {

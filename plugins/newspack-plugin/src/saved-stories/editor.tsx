@@ -2,11 +2,11 @@
  * WordPress dependencies
  */
 import { useBlockProps } from '@wordpress/block-editor';
-import { registerBlockVariation } from '@wordpress/blocks';
+import { registerBlockVariation, unregisterBlockVariation } from '@wordpress/blocks';
 import { Button } from '@wordpress/components';
+import { select, subscribe } from '@wordpress/data';
 import domReady from '@wordpress/dom-ready';
 import { addFilter } from '@wordpress/hooks';
-import { __, _x } from '@wordpress/i18n';
 import { Icon } from '@wordpress/icons';
 
 /**
@@ -14,7 +14,10 @@ import { Icon } from '@wordpress/icons';
  */
 import { bookmark } from '../../packages/icons';
 
+const BLOCK = 'jetpack/sharing-button';
 const SERVICE = 'newspack-save-story';
+const TEMPLATE_POST_TYPES = [ 'wp_template', 'wp_template_part' ];
+const { is_site_editor: isSiteEditor = '', label = '', description = '' } = window.newspack_saved_stories_editor || {};
 
 type SharingButtonContext = {
 	styleType?: string;
@@ -39,14 +42,14 @@ const SaveSharingButton = ( { context }: { context: SharingButtonContext } ) => 
 				style={ { color: context.iconColorValue, backgroundColor: context.iconBackgroundColorValue } }
 			>
 				{ styleType !== 'text' && <Icon icon={ bookmark } size={ 24 } /> }
-				<span className="jetpack-sharing-button__service-label">{ _x( 'Save', 'save a story to read later', 'newspack-plugin' ) }</span>
+				<span className="jetpack-sharing-button__service-label">{ label }</span>
 			</Button>
 		</li>
 	);
 };
 
 const withSaveButton = ( BlockEdit: React.ComponentType< SharingButtonEditProps > ) => ( props: SharingButtonEditProps ) => {
-	if ( props.name === 'jetpack/sharing-button' && props.attributes.service === SERVICE ) {
+	if ( props.name === BLOCK && props.attributes.service === SERVICE ) {
 		return <SaveSharingButton context={ props.context } />;
 	}
 	return <BlockEdit { ...props } />;
@@ -54,12 +57,36 @@ const withSaveButton = ( BlockEdit: React.ComponentType< SharingButtonEditProps 
 
 addFilter( 'editor.BlockEdit', 'newspack/saved-stories-sharing-button', withSaveButton );
 
-domReady( () => {
-	registerBlockVariation( 'jetpack/sharing-button', {
+/**
+ * Name the button in the editor, and say where it can be added. A button placed in a story
+ * doesn't turn saved stories on, so only templates offer it.
+ *
+ * @param canInsert Whether the inserter offers the button.
+ */
+const registerSaveButton = ( canInsert: boolean ) => {
+	unregisterBlockVariation( BLOCK, SERVICE );
+	registerBlockVariation( BLOCK, {
 		name: SERVICE,
-		title: __( 'Save Story', 'newspack-plugin' ),
+		title: label,
+		description,
 		icon: bookmark,
 		attributes: { service: SERVICE },
 		isActive: [ 'service' ],
+		scope: canInsert ? [ 'block', 'inserter' ] : [],
 	} );
+};
+
+domReady( () => {
+	let canInsert: boolean | undefined;
+	const update = () => {
+		const editor = select( 'core/editor' ) as { getCurrentPostType?: () => string | null } | undefined;
+		const isOffered = !! isSiteEditor || TEMPLATE_POST_TYPES.includes( editor?.getCurrentPostType?.() || '' );
+		if ( isOffered !== canInsert ) {
+			canInsert = isOffered;
+			registerSaveButton( isOffered );
+		}
+	};
+	update();
+	// Editing a story's template happens in the same editor, without a page load.
+	subscribe( update );
 } );

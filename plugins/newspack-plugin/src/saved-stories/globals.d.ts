@@ -31,6 +31,16 @@ interface NewspackSavedStoriesData {
 	};
 }
 
+/** Data localized as `newspack_saved_stories_editor` for the block editor. */
+interface NewspackSavedStoriesEditorData {
+	/** '1' in the Site Editor. */
+	is_site_editor: string;
+	/** The button's name, which is what it says. */
+	label: string;
+	description: string;
+}
+
 interface Window {
+	newspack_saved_stories_editor?: NewspackSavedStoriesEditorData;
 	newspack_saved_stories?: NewspackSavedStoriesData;
 }

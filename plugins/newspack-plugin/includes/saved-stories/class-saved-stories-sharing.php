@@ -121,12 +121,12 @@ final class Saved_Stories_Sharing {
 	}
 
 	/**
-	 * Name of the service in Jetpack's settings and the editor.
+	 * Name of the service in Jetpack's settings and the editor: what the button says.
 	 *
 	 * @return string
 	 */
 	public static function get_service_name(): string {
-		return __( 'Save Story', 'newspack-plugin' );
+		return self::get_button_labels()['save'];
 	}
 
 	/**
@@ -298,7 +298,22 @@ final class Saved_Stories_Sharing {
 	}
 
 	/**
-	 * Offer the button as a Sharing Buttons block variation in the editor.
+	 * What the editor's script needs.
+	 *
+	 * @return array{is_site_editor: string, label: string, description: string}
+	 */
+	public static function get_editor_data(): array {
+		$screen = function_exists( 'get_current_screen' ) ? \get_current_screen() : null;
+		return [
+			'is_site_editor' => $screen && 'site-editor' === $screen->base ? '1' : '',
+			'label'          => self::get_service_name(),
+			'description'    => __( 'Lets readers save the story and find it later in My Account.', 'newspack-plugin' ),
+		];
+	}
+
+	/**
+	 * Offer the button as a Sharing Buttons block variation in the editor. The script says
+	 * where: a button placed in a story doesn't turn saved stories on.
 	 */
 	public static function enqueue_editor_script(): void {
 		$asset_file = dirname( NEWSPACK_PLUGIN_FILE ) . '/dist/saved-stories-editor.asset.php';
@@ -307,6 +322,7 @@ final class Saved_Stories_Sharing {
 		}
 		$asset = require $asset_file;
 		\wp_enqueue_script( self::EDITOR_HANDLE, Newspack::plugin_url() . '/dist/saved-stories-editor.js', $asset['dependencies'], $asset['version'], true );
+		\wp_localize_script( self::EDITOR_HANDLE, 'newspack_saved_stories_editor', self::get_editor_data() );
 	}
 
 	/**
