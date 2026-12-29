@@ -175,6 +175,14 @@ final class Gift_Subscriptions {
 	private static bool $placing_store_api_order = false;
 
 	/**
+	 * Whether the order the Store API is placing ships a gift to its recipient, so its
+	 * delivery address isn't the giver's.
+	 *
+	 * @var bool
+	 */
+	private static bool $placing_shipped_gift = false;
+
+	/**
 	 * Gift length and period each product or variation stored before the request saving it.
 	 *
 	 * @var array<int, array{0: mixed, 1: mixed}>
@@ -232,6 +240,9 @@ final class Gift_Subscriptions {
 		\add_filter( 'woocommerce_checkout_get_value', [ __CLASS__, 'blank_gift_shipping_field' ], 10, 2 );
 		\add_action( 'woocommerce_checkout_update_customer', [ __CLASS__, 'keep_giver_shipping' ] );
 		\add_action( 'woocommerce_store_api_checkout_update_order_from_request', [ __CLASS__, 'apply_saved_shipping' ], 20 );
+		\add_action( 'woocommerce_store_api_cart_update_customer_from_request', [ __CLASS__, 'price_on_saved_shipping' ] );
+		\add_action( 'woocommerce_store_api_checkout_update_customer_from_request', [ __CLASS__, 'price_on_saved_shipping' ] );
+		\add_action( 'woocommerce_before_customer_object_save', [ __CLASS__, 'keep_giver_shipping_from_wallet' ] );
 		\add_action( 'woocommerce_order_status_processing', [ __CLASS__, 'send_paid_gift_emails' ], 20 );
 		\add_action( 'woocommerce_order_status_completed', [ __CLASS__, 'send_paid_gift_emails' ], 20 );
 		\add_filter( 'wcsg_is_giftable_product', [ __CLASS__, 'filter_giftable_product' ], 20, 2 );
@@ -2338,10 +2349,30 @@ final class Gift_Subscriptions {
 	 * @return mixed
 	 */
 	public static function note_store_api_order_request( $response, $handler, $request ) {
-		self::$placing_store_api_order = $request instanceof \WP_REST_Request
-			&& 'POST' === strtoupper( $request->get_method() )
-			&& (bool) preg_match( '#^/wc/store(/v\d+)?/checkout/?$#i', $request->get_route() );
+		$is_post = $request instanceof \WP_REST_Request && 'POST' === strtoupper( $request->get_method() );
+
+		self::$placing_store_api_order = $is_post && (bool) preg_match( '#^/wc/store(/v\d+)?/checkout/?$#i', $request->get_route() );
+		self::$placing_shipped_gift    = false;
+		if ( $is_post && preg_match( '#^/wc/store(/v\d+)?/checkout/(\d+)/?$#i', $request->get_route(), $matches ) ) {
+			self::keep_delivery_address( $request, (int) $matches[2] );
+		}
 		return $response;
+	}
+
+	/**
+	 * Keep the delivery address of a gift's order paid late with a wallet, which sends its own.
+	 *
+	 * @param \WP_REST_Request $request  Request that pays the order.
+	 * @param int              $order_id Order ID.
+	 */
+	private static function keep_delivery_address( \WP_REST_Request $request, int $order_id ): void {
+		$order   = self::get_order_gift( $order_id ) ? \wc_get_order( $order_id ) : null;
+		$address = $order ? $order->get_address( 'shipping' ) : [];
+		if ( empty( $address['address_1'] ) ) {
+			return;
+		}
+		self::$placing_shipped_gift = true;
+		$request->set_param( 'shipping_address', $address );
 	}
 
 	/**
@@ -2352,6 +2383,7 @@ final class Gift_Subscriptions {
 	 */
 	public static function forget_store_api_order_request( $response ) {
 		self::$placing_store_api_order = false;
+		self::$placing_shipped_gift    = false;
 		return $response;
 	}
 
@@ -2788,6 +2820,28 @@ final class Gift_Subscriptions {
 		if ( ! $customer instanceof \WC_Customer || ! $customer->get_id() || ! self::is_gift_cart() ) {
 			return;
 		}
+		self::restore_stored_shipping( $customer );
+	}
+
+	/**
+	 * Keep the giver's own shipping address on their account when a wallet pays for a gift
+	 * that ships: the Store API copies the order's address, the recipient's, to it. The
+	 * visit's own customer keeps it, since the cart is priced on it.
+	 *
+	 * @param \WC_Customer $customer Customer about to be saved.
+	 */
+	public static function keep_giver_shipping_from_wallet( $customer ): void {
+		if ( self::$placing_shipped_gift && $customer instanceof \WC_Customer && $customer->get_id() && \WC()->customer !== $customer ) {
+			self::restore_stored_shipping( $customer );
+		}
+	}
+
+	/**
+	 * Put the shipping address an account has stored back on its customer object.
+	 *
+	 * @param \WC_Customer $customer Customer about to be saved.
+	 */
+	private static function restore_stored_shipping( \WC_Customer $customer ): void {
 		$stored = new \WC_Customer( $customer->get_id() );
 		foreach ( self::SHIPPING_FIELDS as $field ) {
 			$getter = 'get_shipping_' . $field;
@@ -2812,10 +2866,37 @@ final class Gift_Subscriptions {
 		if ( empty( $recipient['shipping'] ) ) {
 			return;
 		}
+		self::$placing_shipped_gift = true;
+		self::set_shipping( $order, $recipient['shipping'] );
+	}
+
+	/**
+	 * Price a gift that ships on the address the giver typed, in a wallet's payment sheet and
+	 * in the order it places, whatever address the wallet sends.
+	 *
+	 * @param \WC_Customer $customer Customer the cart is priced for.
+	 */
+	public static function price_on_saved_shipping( $customer ): void {
+		if ( ! $customer instanceof \WC_Customer || ! \WC()->cart || ! \WC()->cart->needs_shipping_address() ) {
+			return;
+		}
+		$recipient = self::get_saved_recipient( false );
+		if ( ! empty( $recipient['shipping'] ) ) {
+			self::set_shipping( $customer, $recipient['shipping'] );
+		}
+	}
+
+	/**
+	 * Set a whole shipping address, emptying the fields it leaves out.
+	 *
+	 * @param \WC_Data $item     Order, subscription or customer.
+	 * @param array    $shipping Shipping fields without their prefix.
+	 */
+	private static function set_shipping( $item, array $shipping ): void {
 		foreach ( self::SHIPPING_FIELDS as $field ) {
 			$setter = 'set_shipping_' . $field;
-			if ( is_callable( [ $order, $setter ] ) ) {
-				$order->$setter( (string) ( $recipient['shipping'][ $field ] ?? '' ) );
+			if ( is_callable( [ $item, $setter ] ) ) {
+				$item->$setter( (string) ( $shipping[ $field ] ?? '' ) );
 			}
 		}
 	}
@@ -3111,13 +3192,14 @@ final class Gift_Subscriptions {
 	 * Put the delivery address the giver typed back on each gift once it's paid, and keep it
 	 * for the recipient's account. The gifting extension, just before, copies the recipient
 	 * account's own shipping address onto the subscription, which is empty for a new account
-	 * and may be another address for an existing one.
+	 * and may be another address for an existing one. A gift that doesn't ship has none to keep:
+	 * a wallet's order for it carries the giver's own billing address.
 	 *
 	 * @param int $order_id Order ID.
 	 */
 	public static function restore_gift_shipping( $order_id ): void {
 		$order = \wc_get_order( $order_id );
-		if ( ! $order ) {
+		if ( ! $order || ! $order->needs_shipping_address() ) {
 			return;
 		}
 		$shipping = $order->get_address( 'shipping' );

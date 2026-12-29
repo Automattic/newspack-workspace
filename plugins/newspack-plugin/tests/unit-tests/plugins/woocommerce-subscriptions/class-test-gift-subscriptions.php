@@ -2732,6 +2732,9 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			$gift->set_shipping_city( 'Bangor' );
 		}
 		Gift_Subscriptions::restore_gift_shipping( $order->get_id() );
+		$this->assertSame( '', $gifts[0]->get_meta( Gift_Subscriptions::META_SHIPPING ), 'An order that doesn’t ship has no delivery address, whatever a wallet left on it.' );
+		$order->data['needs_shipping_address'] = true;
+		Gift_Subscriptions::restore_gift_shipping( $order->get_id() );
 		foreach ( $gifts as $gift ) {
 			$this->assertSame( [ '12 Harbour Road', 'Portland', 'ME' ], [ $gift->get_shipping_address_1(), $gift->get_shipping_city(), $gift->get_shipping_state() ] );
 			$this->assertSame( $typed, $gift->get_meta( Gift_Subscriptions::META_SHIPPING ), 'The typed address is kept for the recipient.' );
@@ -7271,5 +7274,56 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertSame( 0, (int) $item['data']->get_meta( '_subscription_length' ) );
 		$this->assertSame( $gift_length ? $gift_length : 1, (int) $item['data']->get_meta( '_subscription_period_interval' ) );
+	}
+
+	/**
+	 * A wallet that pays for a gift that ships is charged for the address the giver typed, and
+	 * the giver's own address stays on their account, whether or not they had one.
+	 *
+	 * @testWith ["9 Giver Street"]
+	 *           [""]
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 *
+	 * @param string $own_address Address the giver keeps.
+	 */
+	public function test_wallet_gift_is_priced_on_the_typed_address_and_keeps_the_givers( string $own_address ) {
+		Gift_Subscriptions::update_setting( true );
+		update_user_meta( $this->giver_id, 'shipping_address_1', $own_address );
+		$this->stub_checkout( [ 'gift-key' => $this->gift_cart_item() + [ 'key' => 'gift-key' ] ], false );
+		$GLOBALS['newspack_test_wc']->cart->needs_shipping_address = true;
+		$this->post_recipient();
+		Gift_Subscriptions::save_checkout_recipient( [ 'shipping_address_1' => '12 Harbour Road' ], new WP_Error() );
+		$_POST = [];
+		$GLOBALS['newspack_test_wc']->store_api = true;
+
+		$visit = new WC_Customer( $this->giver_id );
+		$GLOBALS['newspack_test_wc']->customer = $visit;
+		$visit->set_shipping_address_1( '1 Wallet Way' );
+		Gift_Subscriptions::price_on_saved_shipping( $visit );
+		$this->assertSame( '12 Harbour Road', $visit->get_shipping_address_1() );
+
+		$this->serve_route( 'POST', '/wc/store/v1/checkout' );
+		Gift_Subscriptions::apply_saved_shipping( wc_create_order( [ 'status' => 'pending' ] ) );
+		$account = new WC_Customer( $this->giver_id );
+		$account->set_shipping_address_1( '12 Harbour Road' );
+		do_action( 'woocommerce_before_customer_object_save', $account );
+		$this->assertSame( $own_address, $account->get_shipping_address_1() );
+		do_action( 'woocommerce_before_customer_object_save', $visit );
+		$this->assertSame( '12 Harbour Road', $visit->get_shipping_address_1(), 'The cart keeps its price.' );
+	}
+
+	/**
+	 * A wallet that pays a gift's order late doesn't change where the gift ships.
+	 */
+	public function test_wallet_keeps_the_delivery_address_of_an_order_paid_late() {
+		$gift = $this->create_recent_gifts( 1, 8, 0, 'pending' )[0];
+		$gift->get_parent()->set_shipping_address_1( '12 Harbour Road' );
+		$request = new WP_REST_Request( 'POST', '/wc/store/v1/checkout/' . $gift->get_parent_id() );
+		$request->set_param( 'shipping_address', [ 'address_1' => '1 Wallet Way' ] );
+
+		apply_filters( 'rest_request_before_callbacks', null, [], $request );
+
+		$this->assertSame( '12 Harbour Road', $request->get_param( 'shipping_address' )['address_1'] );
 	}
 }

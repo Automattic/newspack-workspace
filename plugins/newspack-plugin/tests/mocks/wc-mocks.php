@@ -380,6 +380,12 @@ class WC_Customer {
 	public function get_is_paying_customer() {
 		return false;
 	}
+	public function get_shipping_address_1() {
+		return (string) ( $this->data['shipping_address_1'] ?? get_user_meta( $this->get_id(), 'shipping_address_1', true ) );
+	}
+	public function set_shipping_address_1( $address ) {
+		$this->data['shipping_address_1'] = (string) $address;
+	}
 	public function get_order_count() {
 		// Real WC counts the orders the customer placed; the mock counts its own order store.
 		global $orders_database;
@@ -1365,6 +1371,12 @@ class WC_Order {
 	public function add_order_note( $note ) {
 		$this->data['order_notes'][] = $note;
 		return count( $this->data['order_notes'] );
+	}
+	/**
+	 * Whether the order ships, staged by `needs_shipping_address`.
+	 */
+	public function needs_shipping_address() {
+		return ! empty( $this->data['needs_shipping_address'] );
 	}
 	/**
 	 * Faithful to WC_Order::needs_payment(): an order awaits payment while it is
