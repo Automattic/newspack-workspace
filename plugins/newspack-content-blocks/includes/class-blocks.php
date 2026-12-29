@@ -1591,6 +1591,22 @@ class Blocks {
 	}
 
 	/**
+	 * Print the current post's content as every reader may see it.
+	 *
+	 * The block's markup is cached with no reader in the key, so blocks that
+	 * Access Control restricts have to be left out for everyone, including a
+	 * reader who has access. They see those blocks on the post's own page.
+	 */
+	public static function the_listing_content(): void {
+		// Not method_exists(): the method is private in some newspack-plugin releases.
+		if ( is_callable( [ 'Newspack\Content_Gate', 'in_listing_context' ] ) ) {
+			\Newspack\Content_Gate::in_listing_context( 'the_content' );
+			return;
+		}
+		the_content();
+	}
+
+	/**
 	 * Return a excerpt more replacement when using the 'Read More' link.
 	 */
 	public static function more_excerpt() {

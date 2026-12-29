@@ -59,6 +59,7 @@ if ( ! $autoloader_loaded ) {
  */
 require_once __DIR__ . '/stubs/class-newspack-tag-labels-stub.php';
 require_once __DIR__ . '/stubs/class-newspack-block-visibility-stub.php';
+require_once __DIR__ . '/stubs/class-newspack-content-gate-stub.php';
 require_once __DIR__ . '/stubs/class-newspack-sponsors-stub.php';
 require_once __DIR__ . '/stubs/class-jetpack-memberships-stub.php';
 require_once __DIR__ . '/stubs/class-wpseo-primary-term-stub.php';
