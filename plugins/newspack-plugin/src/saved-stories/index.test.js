@@ -208,6 +208,16 @@ describe( 'Save button', () => {
 		expect( pressed() ).toBe( 'false' );
 	} );
 
+	it( 'shows a saved story as saved on a page brought back after signing in elsewhere', async () => {
+		load( { signedIn: false } );
+		window.dispatchEvent( new Event( 'pagehide' ) );
+		document.cookie = 'np_auth_reader=reader@example.test; path=/';
+		global.fetch.mockImplementation( url => reply( url.endsWith( '/nonce' ) ? { nonce: 'fresh', user_id: 7 } : { saved: true } ) );
+		window.dispatchEvent( Object.assign( new Event( 'pageshow' ), { persisted: true } ) );
+		await flush();
+		expect( pressed() ).toBe( 'true' );
+	} );
+
 	it( 'keeps no saved state in the browser', async () => {
 		load();
 		button().click();

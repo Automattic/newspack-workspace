@@ -284,6 +284,9 @@ function init( ras: NewspackReaderActivation ): void {
 		}
 		if ( event.persisted && getCookie( AUTH_COOKIE ) !== cookieWhenLeft ) {
 			show( false );
+			if ( getCookie( AUTH_COOKIE ) ) {
+				showFromServer();
+			}
 		}
 	} );
 
