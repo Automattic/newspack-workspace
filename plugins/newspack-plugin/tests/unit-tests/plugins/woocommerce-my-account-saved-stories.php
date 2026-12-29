@@ -282,6 +282,42 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A page of the site's own whose slug is `saved` still opens, unless it is under My Account.
+	 */
+	public function test_a_child_page_called_saved_still_opens() {
+		$this->set_permalink_structure( '/%postname%/' );
+		$create  = fn( $slug, $parent_id = 0 ) => self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_name'   => $slug,
+				'post_parent' => $parent_id,
+			]
+		);
+		$guides  = $create( 'guides' );
+		$account = $create( 'my-account' );
+		$create( 'saved', $guides );
+		$create( 'tips', $guides );
+		$create( 'saved', $account );
+		update_option( 'woocommerce_myaccount_page_id', $account );
+		$request = function ( string $page ) {
+			$wp                = new WP();
+			$wp->request       = "$page/saved";
+			$wp->matched_query = 'pagename=' . rawurlencode( $page ) . '&saved=';
+			$wp->query_vars    = [
+				'pagename'      => $page,
+				'saved'         => '',
+				'saved-stories' => '',
+			];
+			My_Account_Saved_Stories::ignore_stray_query_var( $wp );
+			return $wp->query_vars;
+		};
+		$this->assertSame( [ 'pagename' => 'guides/saved' ], $request( 'guides' ) );
+		$this->assertSame( 'guides/tips', $request( 'guides/tips' )['pagename'], 'There is no page at guides/tips/saved.' );
+		$this->assertSame( 'my-account', $request( 'my-account' )['pagename'] );
+		$this->assertArrayHasKey( 'saved-stories', $request( 'my-account' ) );
+	}
+
+	/**
 	 * The Overview has a card for the page when the menu does.
 	 */
 	public function test_overview_card() {

@@ -147,14 +147,33 @@ final class My_Account_Saved_Stories {
 	 * Without pretty permalinks the query string is the page's own URL, and then it has
 	 * no value.
 	 *
+	 * WooCommerce adds its endpoints to every page, so the site's own page at a URL such as
+	 * `/guides/saved/` would show its parent. That page opens instead.
+	 *
 	 * @param \WP $wp The request.
 	 */
 	public static function ignore_stray_query_var( $wp ): void {
 		\wp_parse_str( (string) $wp->matched_query, $matched );
 		$is_own_url = \get_option( 'permalink_structure' ) ? isset( $matched[ self::SLUG ] ) : '' === ( $wp->query_vars[ self::SLUG ] ?? null );
-		if ( ! $is_own_url ) {
+		if ( ! $is_own_url || self::open_page_with_same_slug( $wp, (string) ( $matched['pagename'] ?? '' ) ) ) {
 			unset( $wp->query_vars[ self::SLUG ], $wp->query_vars[ self::ENDPOINT ] );
 		}
+	}
+
+	/**
+	 * Open the site's own page at the requested URL, if there is one outside My Account.
+	 *
+	 * @param \WP    $wp     The request.
+	 * @param string $parent Path of the page the endpoint was matched on.
+	 * @return bool Whether there is such a page.
+	 */
+	private static function open_page_with_same_slug( $wp, string $parent ): bool {
+		$parent_page = '' !== $parent ? \get_page_by_path( $parent ) : null;
+		if ( ! $parent_page || \wc_get_page_id( 'myaccount' ) === $parent_page->ID || ! \get_page_by_path( $wp->request ) ) {
+			return false;
+		}
+		$wp->query_vars['pagename'] = $wp->request;
+		return true;
 	}
 
 	/**
