@@ -2491,7 +2491,7 @@ final class Gift_Subscriptions {
 		if ( $guest ) {
 			$ip = self::get_client_ip();
 			if ( $ip ) {
-				self::$guest_ip_transient = self::IP_TRANSIENT_PREFIX . \wp_hash( $ip );
+				self::$guest_ip_transient = self::IP_TRANSIENT_PREFIX . \wp_hash( $ip, 'auth', 'sha256' );
 				$sets[]                   = array_filter( array_map( 'wcs_get_subscription', array_keys( self::get_ip_gifts( self::$guest_ip_transient ) ) ) );
 			}
 		}
@@ -3548,7 +3548,7 @@ final class Gift_Subscriptions {
 	 */
 	private static function add_key( \WC_Subscription $subscription, string $key ): void {
 		$hashes = self::get_key_hashes( $subscription );
-		array_unshift( $hashes, \wp_hash( $key ) );
+		array_unshift( $hashes, \wp_hash( $key, 'auth', 'sha256' ) );
 		$subscription->update_meta_data( self::META_KEY, array_slice( $hashes, 0, self::KEY_LIMIT ) );
 	}
 
@@ -3671,7 +3671,7 @@ final class Gift_Subscriptions {
 		if ( '' === $key || ! self::is_waiting( $subscription ) || ! WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) ) {
 			return false;
 		}
-		$hash = \wp_hash( $key );
+		$hash = \wp_hash( $key, 'auth', 'sha256' );
 		foreach ( self::get_key_hashes( $subscription ) as $stored ) {
 			if ( hash_equals( $stored, $hash ) ) {
 				return true;
