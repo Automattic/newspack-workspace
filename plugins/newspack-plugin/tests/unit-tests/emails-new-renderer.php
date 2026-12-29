@@ -112,6 +112,23 @@ class Newspack_Test_Emails_New_Renderer extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The sign-in template's HTML has a backslash that must not reach readers.
+	 */
+	public function test_new_sign_in_email_has_no_stray_backslash() {
+		add_filter(
+			'newspack_email_configs',
+			function ( $types ) {
+				$types[ self::TYPE ]['template'] = dirname( NEWSPACK_PLUGIN_FILE ) . '/includes/templates/reader-activation-emails/magic-link.php';
+				return $types;
+			}
+		);
+		Emails::reset_email_configs_cache();
+		$html = Emails::get_email_config_by_type( self::TYPE )['html_payload'];
+		$this->assertStringContainsString( '*MAGIC_LINK_URL*', $html );
+		$this->assertStringNotContainsString( '\\', $html );
+	}
+
+	/**
 	 * The template's HTML is stored before the first render, so an email whose render
 	 * never finishes can still be sent.
 	 */
@@ -177,17 +194,41 @@ class Newspack_Test_Emails_New_Renderer extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A brand color change renders the email again. Replacing color words in the
-	 * stored HTML would also change CSS such as `white-space`.
+	 * Each of these changes the colors a site shows, so the emails have to follow.
 	 */
 	public function test_brand_color_change_renders_the_email_again() {
-		$post_id                   = $this->create_email();
-		Renderer_Controller::$html = '<p style="white-space:nowrap;color:#3366cc">new</p>';
+		$custom  = [
+			'theme_colors'        => 'custom',
+			'primary_color_hex'   => '#3366cc',
+			'secondary_color_hex' => '#222222',
+		];
+		$changes = [
+			'first custom color'         => [ [], [ 'primary_color_hex' => '#3366cc' ] ],
+			'from custom to the default' => [ $custom, array_merge( $custom, [ 'theme_colors' => 'default' ] ) ],
+		];
+		foreach ( $changes as $name => $theme_mods ) {
+			$post_id                   = $this->create_email();
+			Renderer_Controller::$html = "<p>$name</p>";
+			Emails::maybe_update_email_templates( ...$theme_mods );
+			$this->end_request();
+			remove_action( 'shutdown', [ Emails::class, 'render_emails_again' ] );
+			$this->assertSame( "<p>$name</p>", get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true ), $name );
+		}
+	}
 
-		$this->change_brand_color();
-		$this->end_request();
-
-		$this->assertSame( Renderer_Controller::$html, get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true ) );
+	/**
+	 * Theme settings are saved for many reasons, and rendering every email is slow.
+	 */
+	public function test_other_theme_changes_do_not_render_emails() {
+		Renderer_Controller::$html = '<p>new</p>';
+		Emails::maybe_update_email_templates(
+			[ 'primary_color_hex' => '#3366cc' ],
+			[
+				'primary_color_hex'  => '#3366cc',
+				'header_center_logo' => true,
+			]
+		);
+		$this->assertFalse( has_action( 'shutdown', [ Emails::class, 'render_emails_again' ] ) );
 	}
 
 	/**
@@ -238,6 +279,18 @@ class Newspack_Test_Emails_New_Renderer extends WP_UnitTestCase {
 			],
 			$this->get_theme_palette_after( fn() => $this->change_brand_color() )
 		);
+	}
+
+	/**
+	 * The theme's palette has no text colors, so the renderer gets them from the newsletters
+	 * palette. Without them, text can be unreadable on the new brand color.
+	 */
+	public function test_brand_color_change_updates_the_text_color() {
+		\Newspack_Newsletters::update_color_palette( [ 'primary-text' => 'black' ] );
+		Renderer_Controller::$html = '<p>new</p>';
+		Emails::maybe_update_email_templates( [ 'primary_color_hex' => '#ffffff' ], [ 'primary_color_hex' => '#000066' ] );
+		$palette = json_decode( get_option( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_PALETTE_META ), true );
+		$this->assertSame( 'white', $palette['primary-text'] );
 	}
 
 	/**
