@@ -77,6 +77,8 @@ declare global {
 				};
 			};
 			institutional_access_url?: string;
+			// The Readers list's admin URL.
+			readers_url?: string;
 			content_banner?: {
 				supports_theme_style: boolean;
 				uses_site_theme: boolean;
@@ -208,6 +210,10 @@ declare global {
 			tracksDonations?: boolean;
 			// The site's newsletter lists, for the Newsletters filter. Empty without the Newsletters plugin.
 			newsletterLists?: Array< { id: string; title: string } >;
+			// The institutions that count readers, for the Institution filter and column. Empty when the site has none.
+			institutions?: Array< { id: number; title: string } >;
+			// The Institutions list's admin URL.
+			institutionsUrl?: string;
 			// Whether the current user may export readers. The settings below
 			// are sent only when they may.
 			canExport?: boolean;

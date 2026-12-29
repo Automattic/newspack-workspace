@@ -30,9 +30,9 @@ const SORTABLE_FIELDS = [ 'name', 'memberSince' ];
  * Translate the DataViews view into the endpoint's query params. Filters are
  * matched by field id — `status` maps to the subscription-status filter, `plans`
  * (the Subscription column) to the endpoint's `plan` arg, `access` to its
- * `access` arg, `managedOn` to its `managed_on` arg, and `newsletters` to its
- * `newsletter` arg; the group-role and tag filters arrive in later slices and
- * are ignored here.
+ * `access` arg, `managedOn` to its `managed_on` arg, `newsletters` to its
+ * `newsletter` arg, and `institutions` to its `institution` arg; the group-role
+ * and tag filters arrive in later slices and are ignored here.
  *
  * @param {Object} view The DataViews view.
  * @return {Object} Query params for the subscribers endpoint.
@@ -72,6 +72,10 @@ export const viewToParams = ( view: View ) => {
 	const newslettersFilter = ( view.filters || [] ).find( f => 'newsletters' === f.field );
 	if ( newslettersFilter?.value?.length ) {
 		params.newsletter = newslettersFilter.value;
+	}
+	const institutionsFilter = ( view.filters || [] ).find( f => 'institutions' === f.field );
+	if ( institutionsFilter?.value?.length ) {
+		params.institution = institutionsFilter.value;
 	}
 	return params;
 };

@@ -145,7 +145,7 @@ final class Subscribers_Filters {
 
 	/**
 	 * The WP_User_Query args that list readers: the reader roles, the search, the sort,
-	 * and the Newsletters filter.
+	 * and the Newsletters and Institution filters.
 	 *
 	 * No paging, and no `include` or `exclude`: the caller pages, and adds the sets
 	 * resolve() returns.
@@ -160,7 +160,10 @@ final class Subscribers_Filters {
 	 * args is filtered, the export's one per chunk included. It leaves a query
 	 * without the var alone.
 	 *
-	 * @param array $params The request's params. Reads `search`, `orderby`, `order` and `newsletter`.
+	 * The Institution filter works the same way, through `newspack_institutions`
+	 * and Institution_Readers::filter_user_query().
+	 *
+	 * @param array $params The request's params. Reads `search`, `orderby`, `order`, `newsletter` and `institution`.
 	 *
 	 * @return array
 	 */
@@ -188,6 +191,12 @@ final class Subscribers_Filters {
 		if ( $newsletter_values ) {
 			$query_args['newspack_newsletter_lists'] = $newsletter_values;
 			\add_action( 'pre_user_query', [ __CLASS__, 'filter_by_newsletter' ] );
+		}
+
+		$institution_ids = array_values( array_unique( array_filter( array_map( 'absint', array_filter( (array) ( $params['institution'] ?? null ), 'is_scalar' ) ) ) ) );
+		if ( $institution_ids ) {
+			$query_args['newspack_institutions'] = $institution_ids;
+			\add_action( 'pre_user_query', [ Institution_Readers::class, 'filter_user_query' ] );
 		}
 
 		return $query_args;

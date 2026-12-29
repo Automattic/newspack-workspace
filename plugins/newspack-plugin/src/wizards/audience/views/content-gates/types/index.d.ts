@@ -297,4 +297,7 @@ type Institution = {
 		np_institution_ip_range: string;
 		np_institution_reader_data: string;
 	};
+	// The readers the institution covers through its email domain and reader data
+	// rules. Null without such a rule; `count` is null until the first count is in.
+	readers?: { count: number | null; counted_at: number | null; is_refreshing: boolean } | null;
 };

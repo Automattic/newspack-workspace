@@ -568,6 +568,22 @@ class Institution {
 	}
 
 	/**
+	 * Whether a user matches an institution through its email domain or reader
+	 * data rules, the two that are about the reader and not the visit.
+	 *
+	 * The same check as user_matches_institution() with the IP rule left out, so
+	 * the answer does not depend on who is asking or from where.
+	 *
+	 * @param int   $user_id User ID.
+	 * @param array $rules   Institution rules with keys: email_domain, reader_data.
+	 *
+	 * @return bool
+	 */
+	public static function user_matches_reader_rules( int $user_id, array $rules ): bool {
+		return (bool) self::user_matches_institution( $user_id, [ 'ip_range' => '' ] + $rules );
+	}
+
+	/**
 	 * Check visitor's IP against all institutional IP ranges.
 	 * Hooked to newspack_content_gate_check_ip filter.
 	 *

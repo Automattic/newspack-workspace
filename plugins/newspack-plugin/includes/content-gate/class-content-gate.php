@@ -328,6 +328,7 @@ class Content_Gate {
 		include __DIR__ . '/class-ip-access-rule.php';
 		include __DIR__ . '/class-institution-rest-controller.php';
 		include __DIR__ . '/class-institution.php';
+		include __DIR__ . '/class-institution-readers.php';
 		include __DIR__ . '/class-newsletters-access.php';
 		include __DIR__ . '/class-user-gate-access.php';
 		include __DIR__ . '/class-premium-newsletters.php';
