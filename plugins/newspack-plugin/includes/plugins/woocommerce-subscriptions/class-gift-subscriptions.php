@@ -4888,6 +4888,9 @@ final class Gift_Subscriptions {
 		$subscription->delete_meta_data( self::META_SHIPPING );
 		$subscription->update_meta_data( self::META_BUYER_DELETED, time() );
 		$subscription->save();
+		// Left on, WooCommerce Subscriptions' retention clean-up would skip the gift, and the network would miss its next owner.
+		$subscription->delete_meta_data( '_anonymized' );
+		$subscription->save();
 		self::flush_cache();
 	}
 

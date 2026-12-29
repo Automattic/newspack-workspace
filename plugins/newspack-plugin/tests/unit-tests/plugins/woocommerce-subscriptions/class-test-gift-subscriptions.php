@@ -7467,15 +7467,34 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Erasing a giver marks the gift as erased before it changes hands, which is what keeps
-	 * their address from going out to the network's other sites.
+	 * A gift is marked as erased only while it leaves its giver, which keeps their address
+	 * from going out to the network's other sites. Left on, the mark would hide the gift from
+	 * WooCommerce Subscriptions' retention clean-up and its next owner from the network.
 	 */
-	public function test_erased_giver_is_marked_for_the_network() {
-		$gift = $this->create_waiting_gift();
+	public function test_erased_giver_is_marked_only_while_the_gift_changes_hands() {
+		$waiting = $this->create_waiting_gift();
+		$gift    = new class( array_merge( $waiting->data, [ 'meta' => $waiting->meta ] ) ) extends WC_Subscription {
+			/**
+			 * Customer and mark at each save.
+			 *
+			 * @var array
+			 */
+			public $marks = [];
+
+			/**
+			 * Note the customer and the mark.
+			 *
+			 * @return bool
+			 */
+			public function save() {
+				$this->marks[] = [ $this->get_customer_id(), $this->get_meta( '_anonymized' ) ];
+				return parent::save();
+			}
+		};
 
 		Gift_Subscriptions::erase_giver_data( $gift );
 
-		$this->assertSame( 'yes', $gift->get_meta( '_anonymized' ) );
+		$this->assertSame( [ [ 0, 'yes' ], [ 0, '' ] ], $gift->marks );
 	}
 
 	/**
