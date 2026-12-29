@@ -55,7 +55,8 @@
 	}
 
 	&__main {
-		overflow: hidden;
+		display: flow-root;
+		overflow: clip;
 		padding-bottom: 1px; /* Prevents borders from being cut off */
 	}
 

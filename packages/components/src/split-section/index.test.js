@@ -1,12 +1,13 @@
 /**
  * External dependencies
  */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 /**
  * Internal dependencies
  */
 import SplitSection from '.';
+import Page from '../page';
 
 const renderSection = ( headerProps = {}, headerChildren = null ) =>
 	render(
@@ -121,5 +122,46 @@ describe( 'SplitSection', () => {
 		expect( screen.getByTestId( 'root' ) ).toHaveClass( 'newspack-split-section', 'extra-root' );
 		expect( screen.getByTestId( 'content' ) ).toHaveClass( 'newspack-split-section__content', 'extra-content' );
 		expect( screen.getByRole( 'heading', { name: 'Title' } ).closest( '.newspack-split-section__header' ) ).toHaveClass( 'extra-header' );
+	} );
+
+	describe( 'when scrolling', () => {
+		const TALL = 'newspack-split-section__header--is-tall';
+		const setHeight = height => jest.spyOn( HTMLElement.prototype, 'offsetHeight', 'get' ).mockReturnValue( height );
+
+		afterEach( () => jest.restoreAllMocks() );
+
+		it( 'sticks when the header fits in the window', () => {
+			setHeight( 100 );
+			renderSection();
+			expect( screen.getByTestId( 'header' ) ).not.toHaveClass( TALL );
+		} );
+
+		it( 'scrolls with the page when the header is taller than the window', () => {
+			setHeight( window.innerHeight + 1 );
+			renderSection();
+			expect( screen.getByTestId( 'header' ) ).toHaveClass( TALL );
+		} );
+
+		it( 'checks again when the window is resized', () => {
+			setHeight( 100 );
+			renderSection();
+			setHeight( window.innerHeight + 1 );
+			fireEvent( window, new Event( 'resize' ) );
+			expect( screen.getByTestId( 'header' ) ).toHaveClass( TALL );
+		} );
+
+		it( 'sits below the header of the page around it', () => {
+			setHeight( 90 );
+			render(
+				<Page breadcrumbItems={ [ { label: 'Settings' } ] }>
+					<SplitSection.Root>
+						<SplitSection.Header title="Title" data-testid="header" style={ { color: 'red' } } />
+					</SplitSection.Root>
+				</Page>
+			);
+			const { style } = screen.getByTestId( 'header' );
+			expect( style.getPropertyValue( '--newspack-split-section-page-header-height' ) ).toBe( '90px' );
+			expect( style.color ).toBe( 'red' );
+		} );
 	} );
 } );
