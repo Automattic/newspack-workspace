@@ -686,6 +686,15 @@ final class Gift_Subscriptions {
 		if ( ( $included && ! array_intersect( $categories, $included ) ) || array_intersect( $categories, array_map( 'intval', (array) $coupon->get_excluded_product_categories() ) ) ) {
 			return null;
 		}
+		if ( $coupon->get_exclude_sale_items() && $product->is_on_sale() ) {
+			return null;
+		}
+		$spend   = self::get_first_payment( $product );
+		$minimum = (float) $coupon->get_minimum_amount();
+		$maximum = (float) $coupon->get_maximum_amount();
+		if ( ( $minimum && $spend < $minimum ) || ( $maximum && $spend > $maximum ) ) {
+			return null;
+		}
 		$user = $user_id ? \get_userdata( $user_id ) : null;
 		if ( $user ) {
 			$per_user = (int) $coupon->get_usage_limit_per_user();
@@ -698,6 +707,19 @@ final class Gift_Subscriptions {
 			}
 		}
 		return $coupon;
+	}
+
+	/**
+	 * What a reader spends when they subscribe to a plan, which a coupon's spend limits are
+	 * checked against: its first payment, unless a free trial puts that off, and any sign-up fee.
+	 *
+	 * @param \WC_Product $product Plan.
+	 * @return float
+	 */
+	private static function get_first_payment( \WC_Product $product ): float {
+		$has_trial = 0 < (int) \WC_Subscriptions_Product::get_trial_length( $product );
+		$price     = ( $has_trial ? 0.0 : (float) $product->get_price() ) + (float) \WC_Subscriptions_Product::get_sign_up_fee( $product );
+		return (float) \wc_get_price_to_display( $product, [ 'price' => $price ] );
 	}
 
 	/**

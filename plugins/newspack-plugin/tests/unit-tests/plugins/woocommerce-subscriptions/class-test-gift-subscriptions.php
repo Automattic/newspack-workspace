@@ -6800,7 +6800,13 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 */
 	public function test_unusable_offer_coupon_is_not_offered( array $data ) {
 		$this->set_offer_coupon();
-		$plan = wc_get_product( self::MONTHLY );
+		$plan = new WC_Product(
+			[
+				'id'    => self::MONTHLY,
+				'type'  => 'subscription',
+				'price' => 8,
+			]
+		);
 		$this->assertInstanceOf( WC_Coupon::class, Gift_Subscriptions::get_offer_coupon( $plan, $this->recipient_id ) );
 
 		if ( isset( $data['used_by'] ) ) {
@@ -6829,6 +6835,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			'not for this plan'      => [ [ 'excluded_product_ids' => [ self::MONTHLY ] ] ],
 			'only for a sign-up fee' => [ [ 'discount_type' => 'sign_up_fee' ] ],
 			'for other addresses'    => [ [ 'email_restrictions' => [ '*@example.com' ] ] ],
+			'above its spend limit'  => [ [ 'maximum_amount' => '5' ] ],
+			'below its spend limit'  => [ [ 'minimum_amount' => '20' ] ],
 			'used by the reader'     => [
 				[
 					'usage_limit_per_user' => 1,
@@ -7420,5 +7428,18 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$digital = $this->create_waiting_gift();
 		$digital->get_parent()->data['status'] = 'completed';
 		$this->assertTrue( Gift_Subscriptions::can_cancel( $digital ) );
+	}
+
+	/**
+	 * An offer that leaves out sale items isn't made for a plan on sale.
+	 */
+	public function test_offer_that_leaves_out_sale_items_is_not_made_for_a_plan_on_sale() {
+		$this->set_offer_coupon( [ 'exclude_sale_items' => true ] );
+		$plan = wc_get_product( self::MONTHLY );
+		$this->assertInstanceOf( WC_Coupon::class, Gift_Subscriptions::get_offer_coupon( $plan ) );
+
+		add_filter( 'woocommerce_product_is_on_sale', '__return_true' );
+		$this->assertNull( Gift_Subscriptions::get_offer_coupon( $plan ) );
+		remove_filter( 'woocommerce_product_is_on_sale', '__return_true' );
 	}
 }

@@ -126,6 +126,21 @@ if ( ! class_exists( 'WC_Coupon' ) ) {
 			return (array) $this->get( 'excluded_product_ids', [] );
 		}
 
+		/** Whether it leaves out sale items. */
+		public function get_exclude_sale_items() {
+			return (bool) $this->get( 'exclude_sale_items', false );
+		}
+
+		/** Least to spend. */
+		public function get_minimum_amount() {
+			return (string) $this->get( 'minimum_amount', '' );
+		}
+
+		/** Most to spend. */
+		public function get_maximum_amount() {
+			return (string) $this->get( 'maximum_amount', '' );
+		}
+
 		/** Categories it's for. */
 		public function get_product_categories() {
 			return (array) $this->get( 'product_categories', [] );
