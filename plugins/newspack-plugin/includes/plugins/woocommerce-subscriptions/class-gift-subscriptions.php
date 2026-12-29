@@ -225,6 +225,8 @@ final class Gift_Subscriptions {
 		\add_filter( 'woocommerce_cart_needs_payment', [ __CLASS__, 'free_gift_needs_no_payment' ], 20, 2 );
 		\add_action( 'woocommerce_after_checkout_validation', [ __CLASS__, 'validate_checkout' ], 10, 2 );
 		\add_action( 'woocommerce_after_checkout_validation', [ __CLASS__, 'save_checkout_recipient' ], 100, 2 );
+		\add_action( 'woocommerce_before_pay_action', [ __CLASS__, 'check_late_payment' ] );
+		\add_action( 'woocommerce_checkout_validate_order_before_payment', [ __CLASS__, 'check_store_api_late_payment' ], 10, 2 );
 		\add_action( 'woocommerce_add_to_cart', [ __CLASS__, 'clear_saved_recipient' ] );
 		\add_action( 'woocommerce_cart_item_removed', [ __CLASS__, 'clear_saved_recipient' ] );
 		\add_action( 'woocommerce_cart_emptied', [ __CLASS__, 'clear_saved_recipient' ] );
@@ -2533,6 +2535,54 @@ final class Gift_Subscriptions {
 	}
 
 	/**
+	 * Check the gift limits again when a gift's unpaid order is paid from its payment page.
+	 * WooCommerce charges nothing once there is an error notice.
+	 *
+	 * @param \WC_Order|mixed $order Order being paid.
+	 */
+	public static function check_late_payment( $order ): void {
+		$error = self::get_late_payment_error( $order );
+		if ( '' !== $error ) {
+			\wc_add_notice( $error, 'error' );
+		}
+	}
+
+	/**
+	 * The same check for an unpaid order paid through the Store API.
+	 *
+	 * @param \WC_Order|mixed $order  Order being paid.
+	 * @param \WP_Error       $errors Errors.
+	 */
+	public static function check_store_api_late_payment( $order, $errors ): void {
+		if ( self::is_store_api_checkout_request() ) {
+			return;
+		}
+		$error = self::get_late_payment_error( $order );
+		if ( '' !== $error ) {
+			$errors->add( 'newspack_gift_limit', $error );
+		}
+	}
+
+	/**
+	 * What stops a gift's unpaid order being paid now, if anything. Unpaid gifts don't count
+	 * toward the limits, so the one being paid never counts against itself.
+	 *
+	 * @param \WC_Order|mixed $order Order being paid.
+	 * @return string Error, or an empty string.
+	 */
+	private static function get_late_payment_error( $order ): string {
+		$gift = $order instanceof \WC_Order && $order->needs_payment() ? self::get_order_gift( $order ) : null;
+		if ( ! $gift ) {
+			return '';
+		}
+		$error = self::get_limit_error( self::get_gift_email( $gift ), (string) $order->get_billing_email(), false );
+		if ( '' === $error ) {
+			self::count_guest_ip_gift( $gift );
+		}
+		return $error;
+	}
+
+	/**
 	 * What stops a new gift going through for the limits on gifts, if anything.
 	 *
 	 * @param string $recipient_email Address the gift goes to.
@@ -2552,7 +2602,8 @@ final class Gift_Subscriptions {
 	 * Whether the giver has given as many gifts as allowed in the last 24 hours, or as many
 	 * free ones when this one is free. A signed-in giver is counted by account; a signed-out
 	 * one by the account with their billing address and by their IP address. Gifts whose
-	 * order isn't paid, failed or was canceled don't count, so a giver can finish one they started.
+	 * order isn't paid, failed or was canceled don't count, so a giver can finish one they started,
+	 * and one paid later counts from when it was paid.
 	 *
 	 * @param string $billing_email Giver's billing address.
 	 * @param bool   $free          Whether the gift costs nothing.
@@ -2572,7 +2623,7 @@ final class Gift_Subscriptions {
 					'customer_id'            => $user_id,
 					'subscriptions_per_page' => -1,
 					'subscription_status'    => 'any',
-					'date_created'           => '>=' . $since,
+					'date_created'           => '>=' . ( $since - self::UNPAID_DAYS * DAY_IN_SECONDS ),
 					'meta_query'             => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
 						[
 							'key'   => self::META_GIFT,
@@ -2609,7 +2660,7 @@ final class Gift_Subscriptions {
 			$free_count = 0;
 			foreach ( $gifts as $gift ) {
 				$created = self::is_gift( $gift ) ? $gift->get_date_created() : null;
-				if ( ! $created || $created->getTimestamp() < $since ) {
+				if ( ! $created || max( $created->getTimestamp(), (int) $gift->get_meta( self::META_PAID ) ) < $since ) {
 					continue;
 				}
 				$order = $gift->get_parent();

@@ -6539,7 +6539,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 					'date_created' => gmdate( 'Y-m-d H:i:s', time() - $age ),
 					'meta'         => [
 						Gift_Subscriptions::META_GIFT   => '1',
-						Gift_Subscriptions::META_PAID   => time(),
+						Gift_Subscriptions::META_PAID   => time() - $age,
 						Gift_Subscriptions::META_RECIPIENT_EMAIL => 'ada.lowe@yourgroovydomain.com',
 						'_recipient_user_email_address' => 'ada.lowe@yourgroovydomain.com',
 					],
@@ -7548,6 +7548,92 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		wp_set_current_user( $this->giver_id );
 		$this->create_recent_gifts( Gift_Subscriptions::GIVER_DAILY_LIMIT, 8, 0, 'pending' );
 		$this->assertSame( '', Gift_Subscriptions::get_giver_limit_error( '', false ) );
+	}
+
+	/**
+	 * An unpaid gift still counts when it's paid: the limits are checked again on its payment
+	 * page and through the Store API, and the gift being paid never counts against itself.
+	 */
+	public function test_limits_are_checked_again_when_an_unpaid_gift_is_paid() {
+		wp_set_current_user( $this->giver_id );
+		$unpaid = $this->create_recent_gifts( 1, 8, 3 * DAY_IN_SECONDS, 'pending' )[0];
+		$unpaid->delete_meta_data( Gift_Subscriptions::META_PAID );
+		$failed = $this->create_recent_gifts( 1, 8, 0, 'failed' )[0];
+		$failed->delete_meta_data( Gift_Subscriptions::META_PAID );
+		$errors = function ( $order ) {
+			$GLOBALS['wc_mock_notices'] = [];
+			do_action( 'woocommerce_before_pay_action', $order );
+			$store_api = new WP_Error();
+			do_action( 'woocommerce_checkout_validate_order_before_payment', $order, $store_api );
+			$notices = array_column( $GLOBALS['wc_mock_notices'], 'notice' );
+			$this->assertSame( $notices, $store_api->get_error_messages() );
+			return $notices;
+		};
+
+		$any_number = fn() => 100;
+		add_filter( 'newspack_gift_subscriptions_unopened_limit', $any_number );
+		$this->create_recent_gifts( Gift_Subscriptions::GIVER_DAILY_LIMIT - 1 );
+		$this->assertSame( [], $errors( $unpaid->get_parent() ) );
+		$this->assertSame( [], $errors( $failed->get_parent() ) );
+
+		$late = $this->create_recent_gifts( 1, 8, 2 * DAY_IN_SECONDS )[0];
+		$this->assertSame( [], $errors( $unpaid->get_parent() ) );
+		$late->update_meta_data( Gift_Subscriptions::META_PAID, time() );
+		foreach ( [ $unpaid, $failed ] as $gift ) {
+			$this->assertSame( [ 'You’ve given as many gifts as you can for now. Try again in 24 hours.' ], $errors( $gift->get_parent() ) );
+		}
+		$ordinary = wc_create_order(
+			[
+				'status'      => 'pending',
+				'customer_id' => $this->giver_id,
+				'total'       => 8,
+			]
+		);
+		$this->assertSame( [], $errors( $ordinary ), 'An ordinary order is left alone.' );
+		remove_filter( 'newspack_gift_subscriptions_unopened_limit', $any_number );
+	}
+
+	/**
+	 * Paying for a gift is refused once its recipient has as many waiting as allowed.
+	 */
+	public function test_waiting_gifts_limit_is_checked_again_when_an_unpaid_gift_is_paid() {
+		wp_set_current_user( $this->giver_id );
+		$unpaid = $this->create_recent_gifts( 1, 8, 0, 'pending' )[0];
+		$unpaid->update_meta_data( Gift_Subscriptions::META_RECIPIENT_EMAIL, 'sam.okafor@yourgroovydomain.com' );
+		$unpaid->update_meta_data( '_recipient_user_email_address', 'sam.okafor@yourgroovydomain.com' );
+		$unpaid->delete_meta_data( Gift_Subscriptions::META_PAID );
+		for ( $i = 1; $i < Gift_Subscriptions::UNOPENED_LIMIT; $i++ ) {
+			$this->create_waiting_gift( [ 'customer_id' => self::factory()->user->create() ] );
+		}
+		$errors = new WP_Error();
+		Gift_Subscriptions::check_store_api_late_payment( $unpaid->get_parent(), $errors );
+		$this->assertSame( [], $errors->get_error_messages() );
+
+		$this->create_waiting_gift( [ 'customer_id' => self::factory()->user->create() ] );
+		Gift_Subscriptions::check_store_api_late_payment( $unpaid->get_parent(), $errors );
+		$this->assertSame( [ 'We can’t send a gift to this email address right now. Try another address, or try again later.' ], $errors->get_error_messages() );
+	}
+
+	/**
+	 * A signed-out giver's late payment counts against their IP address from when it's paid.
+	 */
+	public function test_late_payment_counts_against_the_ip_address() {
+		$_SERVER['REMOTE_ADDR'] = '203.0.113.19'; // phpcs:ignore WordPressVIPMinimum.Variables.ServerVariables.UserControlledHeaders, WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___SERVER__REMOTE_ADDR__ -- Test stand-in for the client's address.
+		$gifts                  = $this->create_recent_gifts( Gift_Subscriptions::GIVER_DAILY_LIMIT, 8, 2 * DAY_IN_SECONDS, 'pending' );
+		$any_number             = fn() => 100;
+		add_filter( 'newspack_gift_subscriptions_unopened_limit', $any_number );
+		foreach ( $gifts as $gift ) {
+			$gift->get_parent()->data['billing_email'] = 'someone.new@yourgroovydomain.com';
+			$errors                                    = new WP_Error();
+			Gift_Subscriptions::check_store_api_late_payment( $gift->get_parent(), $errors );
+			$this->assertFalse( $errors->has_errors() );
+			$gift->get_parent()->data['status'] = 'processing';
+			$gift->update_meta_data( Gift_Subscriptions::META_PAID, time() );
+		}
+		$this->assertNotSame( '', Gift_Subscriptions::get_giver_limit_error( 'someone.new@yourgroovydomain.com', false ) );
+		remove_filter( 'newspack_gift_subscriptions_unopened_limit', $any_number );
+		delete_transient( Gift_Subscriptions::IP_TRANSIENT_PREFIX . wp_hash( '203.0.113.19', 'auth', 'sha256' ) );
+		unset( $_SERVER['REMOTE_ADDR'] ); // phpcs:ignore WordPressVIPMinimum.Variables.ServerVariables.UserControlledHeaders, WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___SERVER__REMOTE_ADDR__ -- Test stand-in for the client's address.
 	}
 
 	/**
