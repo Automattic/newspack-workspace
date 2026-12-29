@@ -1,0 +1,271 @@
+/**
+ * The Save button on a story.
+ *
+ * The page may come from a cache, so the button is always printed as Save. This script turns
+ * it to Saved for a reader who saved the story, and never keeps that state in the browser: it
+ * comes from the server on each page, so it can't outlive the reader's session.
+ */
+
+/**
+ * Internal dependencies
+ */
+import { domReady } from '../utils';
+import { getCookie } from '../reader-activation/utils';
+import { goToSignInPage, isPageMode } from '../reader-activation-auth/sign-in-page';
+import { getErrorMessage, getStory, removeStory, SavedStoriesError, saveStory } from './api';
+import { forgetIntent, getIntent, rememberIntent } from './intent';
+import { onActivate, showError, showMessage } from './snackbar';
+
+import './style.scss';
+
+const BUTTON_SELECTOR = '[data-newspack-save-story]';
+const AUTH_COOKIE = 'np_auth_reader';
+
+/**
+ * Set up the page's Save buttons.
+ *
+ * @param ras The reader activation library.
+ */
+function init( ras: NewspackReaderActivation ): void {
+	const data = window.newspack_saved_stories;
+	const buttons = [ ...document.querySelectorAll< HTMLElement >( BUTTON_SELECTOR ) ];
+	if ( ! data?.button || ! buttons.length ) {
+		return;
+	}
+	const { labels, button: buttonLabels } = data;
+	const postId = Number( data.post_id );
+	let isSaved = false;
+	let isBusy = false;
+	let isToggleQueued = false;
+	let hasActed = false;
+	let isAwaitingSignIn = false;
+	let isAuthenticated = !! ras.getReader()?.authenticated;
+	let lastUsed = buttons[ 0 ];
+
+	const show = ( saved: boolean ) => {
+		isSaved = saved;
+		buttons.forEach( button => {
+			button.setAttribute( 'aria-pressed', String( saved ) );
+			button.setAttribute( 'aria-label', saved ? buttonLabels.saved_name : buttonLabels.save_name );
+			const label = button.querySelector( '.newspack-save-story__label' );
+			if ( label ) {
+				label.textContent = saved ? buttonLabels.saved : buttonLabels.save;
+			}
+		} );
+	};
+
+	const isSignedIn = () => !! window.newspack_ras_config?.is_logged_in || !! ras.getReader()?.authenticated || !! getCookie( AUTH_COOKIE );
+
+	/**
+	 * Wait for the sign-in flow to leave the screen, then run a callback. Some flows end by
+	 * reloading the page, which stays on screen until the next one arrives; the callback then
+	 * never runs here, and the next page picks it up.
+	 */
+	const whenModalsClose = ( callback: () => void ) => {
+		let quietChecks = 0;
+		const stop = () => {
+			clearInterval( interval );
+			window.removeEventListener( 'beforeunload', stop );
+		};
+		window.addEventListener( 'beforeunload', stop );
+		const interval = setInterval( () => {
+			const isOpen = ras.overlays.get().length > 0 || !! document.querySelector( '.newspack-ui__modal-container[data-state="open"]' );
+			quietChecks = isOpen ? 0 : quietChecks + 1;
+			if ( quietChecks > 1 ) {
+				stop();
+				callback();
+			}
+		}, 150 );
+	};
+
+	/**
+	 * Tell a reader who just signed in that the story is saved. The next page can still tell
+	 * them again for a moment, in case this one is about to reload.
+	 */
+	const announceAfterSignIn = () => {
+		showMessage( labels.saved, () => undo( false ) );
+		setTimeout( forgetIntent, 2000 );
+	};
+
+	/**
+	 * Save or remove the story, showing the result at once and taking it back on failure.
+	 */
+	const setSaved = async ( saved: boolean, savedAt = 0 ): Promise< { savedAt: number } | null > => {
+		if ( isBusy ) {
+			return null;
+		}
+		const previous = isSaved;
+		isBusy = true;
+		hasActed = true;
+		show( saved );
+		try {
+			const state = await ( saved ? saveStory( postId, savedAt ) : removeStory( postId ) );
+			if ( isToggleQueued ) {
+				setTimeout( toggle );
+			}
+			return { savedAt: state.saved_at };
+		} catch ( error ) {
+			const reason = error instanceof SavedStoriesError ? error.reason : 'failed';
+			show( 'signed_out' === reason || 'account_changed' === reason ? false : previous );
+			throw error;
+		} finally {
+			isBusy = false;
+			isToggleQueued = false;
+		}
+	};
+
+	const handleFailure = ( error: unknown, saved: boolean ) => {
+		if ( error instanceof SavedStoriesError && 'signed_out' === error.reason ) {
+			try {
+				ras.setAuthenticated( false );
+			} catch {
+				// The library knows of no reader to sign out.
+			}
+			if ( saved ) {
+				signIn();
+				return;
+			}
+		}
+		showError( getErrorMessage( error, saved ? labels.save_failed : labels.remove_failed ) );
+	};
+
+	const undo = async ( saved: boolean, savedAt = 0 ) => {
+		forgetIntent();
+		lastUsed.focus();
+		try {
+			if ( await setSaved( saved, savedAt ) ) {
+				showMessage( saved ? labels.saved : labels.removed );
+			}
+		} catch ( error ) {
+			handleFailure( error, saved );
+		}
+	};
+
+	const toggle = async () => {
+		const saved = ! isSaved;
+		try {
+			const result = await setSaved( saved );
+			if ( ! result ) {
+				return;
+			}
+			if ( saved ) {
+				showMessage( labels.saved, () => undo( false ) );
+			} else {
+				showMessage( labels.removed, () => undo( true, result.savedAt ) );
+			}
+		} catch ( error ) {
+			handleFailure( error, saved );
+		}
+	};
+
+	/**
+	 * Save the story for a reader who has just signed in, and tell them once the page is theirs again.
+	 */
+	const saveAfterSignIn = async () => {
+		rememberIntent( postId );
+		try {
+			if ( ! ( await setSaved( true ) ) ) {
+				return;
+			}
+			rememberIntent( postId, true );
+			whenModalsClose( announceAfterSignIn );
+		} catch ( error ) {
+			forgetIntent();
+			whenModalsClose( () => showError( getErrorMessage( error, labels.save_failed ) ) );
+		}
+	};
+
+	const signIn = () => {
+		const hasModal = !! document.querySelector( '.newspack-reader-auth-modal .newspack-reader-auth' );
+		if ( isPageMode() || ! hasModal || ! ras.openAuthModal ) {
+			rememberIntent( postId );
+			goToSignInPage();
+			return;
+		}
+		const text = document.createElement( 'p' );
+		text.className = 'newspack-ui__color-text-gray';
+		text.dataset.action = 'signin';
+		text.textContent = labels.sign_in_text;
+		isAwaitingSignIn = true;
+		ras.openAuthModal( {
+			skipAuthenticatedCheck: true,
+			skipSuccess: true,
+			closeOnSuccess: true,
+			trigger: lastUsed,
+			labels: {
+				signin: { ...window.newspack_reader_activation_labels.signin, title: labels.sign_in_title },
+				register: window.newspack_reader_activation_labels.register,
+			},
+			content: text.outerHTML,
+			onDismiss: () => {
+				isAwaitingSignIn = false;
+			},
+		} );
+	};
+
+	show( !! data.is_saved );
+
+	buttons.forEach( button =>
+		onActivate( button, () => {
+			lastUsed = button;
+			if ( isBusy ) {
+				isToggleQueued = ! isToggleQueued;
+				return;
+			}
+			if ( isSignedIn() ) {
+				toggle();
+			} else {
+				signIn();
+			}
+		} )
+	);
+
+	ras.on( 'reader', () => {
+		const wasAuthenticated = isAuthenticated;
+		isAuthenticated = !! ras.getReader()?.authenticated;
+		if ( isAuthenticated && isAwaitingSignIn ) {
+			isAwaitingSignIn = false;
+			saveAfterSignIn();
+		} else if ( wasAuthenticated && ! isAuthenticated ) {
+			show( false );
+		}
+	} );
+
+	ras.on( 'session', ( { detail } ) => {
+		const savedStories = detail?.saved_stories;
+		// The list may predate a save made on this page.
+		if ( ! hasActed && Array.isArray( savedStories ) ) {
+			show( savedStories.map( Number ).includes( postId ) );
+		}
+	} );
+
+	// The browser can bring back a page as it was left, after the reader signed out or changed.
+	let cookieWhenLeft = '';
+	window.addEventListener( 'pagehide', () => {
+		cookieWhenLeft = getCookie( AUTH_COOKIE );
+	} );
+	window.addEventListener( 'pageshow', event => {
+		if ( event.persisted && getCookie( AUTH_COOKIE ) !== cookieWhenLeft ) {
+			show( false );
+		}
+	} );
+
+	const intent = getIntent( postId );
+	if ( intent && isSignedIn() ) {
+		if ( ! data.is_saved ) {
+			saveAfterSignIn();
+		} else {
+			whenModalsClose( announceAfterSignIn );
+		}
+	} else if ( intent ) {
+		forgetIntent();
+	} else if ( ! window.newspack_ras_config?.is_logged_in && getCookie( AUTH_COOKIE ) ) {
+		// The browser kept a copy of the page from before the reader signed in.
+		getStory( postId )
+			.then( state => ! hasActed && show( state.saved ) )
+			.catch( () => {} );
+	}
+}
+
+window.newspackRAS = window.newspackRAS || [];
+window.newspackRAS.push( ras => domReady( () => init( ras ) ) );

@@ -447,12 +447,12 @@ class My_Account_UI_V1 {
 		if ( isset( $items['dashboard'] ) && My_Account_Overview::is_enabled() ) {
 			return self::order_overview_menu( $items );
 		}
-		return self::position_donations_menu_item( $items );
+		return My_Account_Saved_Stories::position_menu_item( self::position_donations_menu_item( $items ) );
 	}
 
 	/**
-	 * The menu order with the Overview: the Overview first, then Newsletters, then what
-	 * the reader has (subscriptions with their group page, donations), then the records
+	 * The menu order with the Overview: the Overview first, then Newsletters and
+	 * Saved stories, then what the reader has (subscriptions with their group page, donations), then the records
 	 * and billing behind them, and Account settings last.
 	 *
 	 * @param array $items Menu items.
@@ -462,6 +462,7 @@ class My_Account_UI_V1 {
 		$order = [
 			'dashboard',
 			'newsletters',
+			My_Account_Saved_Stories::ENDPOINT,
 			'subscriptions',
 			'group',
 			My_Account_Donations::get_host_endpoint(),
@@ -1733,7 +1734,19 @@ class My_Account_UI_V1 {
 		if ( $page_title['matches_nav'] ) {
 			$classes[] = 'newspack-my-account__page-title--matches-nav';
 		}
-		printf( '<h1 class="%s">%s</h1>', esc_attr( implode( ' ', $classes ) ), wp_kses_post( $page_title['title'] ) );
+		$title = sprintf( '<h1 class="%s">%s</h1>', esc_attr( implode( ' ', $classes ) ), wp_kses_post( $page_title['title'] ) );
+
+		/**
+		 * Filters the markup shown beside a My Account page's title, such as a sort menu.
+		 *
+		 * @param string $actions  Escaped markup. Default empty.
+		 * @param string $endpoint The page's endpoint. Empty on the root URL.
+		 */
+		$actions = (string) \apply_filters( 'newspack_my_account_page_title_actions', '', (string) \WC()->query->get_current_endpoint() );
+		if ( '' !== $actions ) {
+			$title = '<div class="newspack-my-account__page-header">' . $title . $actions . '</div>';
+		}
+		echo $title; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above, and by the filter's callbacks.
 	}
 
 	/**

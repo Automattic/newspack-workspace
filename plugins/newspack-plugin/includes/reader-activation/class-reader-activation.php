@@ -456,6 +456,14 @@ final class Reader_Activation {
 			'my_account_avatar_upload'                     => false,
 			'my_account_alerts'                            => true,
 			'my_account_overview'                          => false,
+			'my_account_saved_stories_name'                => '',
+			'my_account_saved_stories_button_label'        => '',
+			'my_account_saved_stories_button_url'          => '',
+			'my_account_saved_stories_image_position'      => 'right',
+			'my_account_saved_stories_image_size'          => 'small',
+			'my_account_saved_stories_excerpt'             => false,
+			'my_account_saved_stories_author'              => false,
+			'my_account_saved_stories_author_avatar'       => false,
 			'sign_in_display'                              => Sign_In_Page::DISPLAY_MODAL,
 			'sign_in_logo'                                 => 0,
 			'sign_in_image'                                => 0,
@@ -572,6 +580,9 @@ final class Reader_Activation {
 			$value = self::get_setting( $key );
 		}
 		if ( 'sign_in_image_position' === $key && ! in_array( $value, Sign_In_Page::POSITIONS, true ) ) {
+			$value = self::get_setting( $key );
+		}
+		if ( isset( My_Account_Saved_Stories::SETTING_CHOICES[ $key ] ) && ! in_array( $value, My_Account_Saved_Stories::SETTING_CHOICES[ $key ], true ) ) {
 			$value = self::get_setting( $key );
 		}
 		if ( in_array( $key, [ 'sign_in_logo', 'sign_in_image' ], true ) ) {

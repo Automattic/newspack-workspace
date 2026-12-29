@@ -109,3 +109,7 @@ body:has(.newspack-reader-auth-modal[data-state="open"][data-verification-handov
 		opacity: 0;
 	}
 }
+
+.newspack-reader-auth .opener-content > :last-child {
+	margin-block-end: var(--newspack-ui-spacer-5);
+}

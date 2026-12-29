@@ -167,6 +167,76 @@ describe( 'Audience > My Account tab', () => {
 		expect( screen.getByRole( 'button', { name: 'Save' } ) ).toHaveAttribute( 'aria-disabled', 'true' );
 	} );
 
+	describe( 'Saved Stories Page', () => {
+		const KEY = 'my_account_saved_stories_';
+
+		it( 'shows only where the page can appear', async () => {
+			renderTab();
+			await waitFor( () => expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toBeInTheDocument() );
+			expect( screen.queryByRole( 'heading', { name: 'Saved Stories Page' } ) ).not.toBeInTheDocument();
+		} );
+
+		it( 'follows the Newsletters page and starts from the defaults', async () => {
+			setGlobals( { has_saved_stories_page: true } );
+			renderTab();
+			await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toBeInTheDocument() );
+			const headings = screen.getAllByRole( 'heading' ).map( heading => heading.textContent );
+			expect( headings[ headings.indexOf( 'Newsletters Page' ) + 1 ] ).toBe( 'Saved Stories Page' );
+			expect( screen.getByRole( 'radio', { name: 'Right' } ) ).toBeChecked();
+			expect( screen.getByRole( 'radio', { name: 'Small' } ) ).toBeChecked();
+			expect( screen.getByRole( 'checkbox', { name: 'Show Excerpt' } ) ).not.toBeChecked();
+			expect( screen.getByRole( 'checkbox', { name: 'Show Author' } ) ).not.toBeChecked();
+			expect( screen.getByLabelText( 'Page Name' ) ).toHaveValue( '' );
+			expect( screen.getByLabelText( 'Page Name' ) ).toHaveAttribute( 'placeholder', 'Saved stories' );
+			expect( screen.getByLabelText( 'Empty Page Button Label' ) ).toHaveAttribute( 'placeholder', 'Start reading' );
+			expect( screen.getByLabelText( 'Empty Page Button URL' ) ).toHaveAccessibleDescription( 'Leave empty to send readers to the homepage.' );
+		} );
+
+		it( 'saves only what changed', async () => {
+			setGlobals( { has_saved_stories_page: true } );
+			const { wizardApiFetch } = renderTab();
+			await waitFor( () => expect( screen.getByRole( 'radio', { name: 'Large' } ) ).toBeEnabled() );
+			fireEvent.click( screen.getByRole( 'radio', { name: 'Large' } ) );
+			fireEvent.click( screen.getByRole( 'checkbox', { name: 'Show Author' } ) );
+			fireEvent.change( screen.getByLabelText( 'Page Name' ), { target: { value: 'Bookmarks' } } );
+			fireEvent.change( screen.getByLabelText( 'Empty Page Button URL' ), { target: { value: '/latest/' } } );
+			await save();
+			expect( wizardApiFetch ).toHaveBeenCalledWith( {
+				path: AUDIENCE_MANAGEMENT,
+				method: 'POST',
+				quiet: true,
+				data: {
+					[ KEY + 'image_size' ]: 'large',
+					[ KEY + 'author' ]: true,
+					[ KEY + 'name' ]: 'Bookmarks',
+					[ KEY + 'button_url' ]: '/latest/',
+				},
+			} );
+		} );
+
+		it( 'disables the avatar choice while Show Author is off, and keeps it', async () => {
+			setGlobals( { has_saved_stories_page: true } );
+			renderTab( { config: { enabled: true, [ KEY + 'author' ]: true, [ KEY + 'author_avatar' ]: true } } );
+			await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Show Author' } ) ).toBeEnabled() );
+			fireEvent.click( screen.getByRole( 'checkbox', { name: 'Show Author' } ) );
+			expect( screen.getByRole( 'checkbox', { name: 'Show Author Avatar' } ) ).toBeDisabled();
+			expect( screen.getByRole( 'checkbox', { name: 'Show Author Avatar' } ) ).toHaveAccessibleDescription( 'Turn on Show Author first.' );
+			fireEvent.click( screen.getByRole( 'checkbox', { name: 'Show Author' } ) );
+			expect( screen.getByRole( 'checkbox', { name: 'Show Author Avatar' } ) ).toBeEnabled();
+			expect( screen.getByRole( 'checkbox', { name: 'Show Author Avatar' } ) ).toBeChecked();
+		} );
+
+		it( 'says how to turn avatars on when the site shows none', async () => {
+			setGlobals( { has_saved_stories_page: true, show_avatars: false } );
+			renderTab( { config: { enabled: true, [ KEY + 'author' ]: true, [ KEY + 'author_avatar' ]: true } } );
+			await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Show Author' } ) ).toBeEnabled() );
+			const checkbox = screen.getByRole( 'checkbox', { name: 'Show Author Avatar' } );
+			expect( checkbox ).toBeDisabled();
+			expect( checkbox ).not.toBeChecked();
+			expect( checkbox ).toHaveAccessibleDescription( 'Turn on Show Avatars in Settings > Discussion to use this.' );
+		} );
+	} );
+
 	it( 'shows profile photos where readers can use them', async () => {
 		setGlobals( { can_use_reader_avatars: true } );
 		renderTab();

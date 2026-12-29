@@ -15,6 +15,7 @@ import WizardsTab from '../../../../wizards-tab';
 import { formatList } from '../../../../utils';
 import NewslettersPageFields from '../../../../newsletters/views/settings/my-account-fields';
 import type { NewslettersSetting, NewslettersWizardData } from '../../../../newsletters/types';
+import SavedStoriesSettings, { type SavedStoriesValues } from './saved-stories-settings';
 import SignInSettings, { type SignInValues } from './sign-in-settings';
 
 const AUDIENCE_MANAGEMENT_PATH = '/newspack/v1/wizard/newspack-audience/audience-management';
@@ -23,12 +24,13 @@ const BILLING_PATH = '/newspack/v1/wizard/newspack-audience-donations/billing';
 const NEWSLETTERS_SETTINGS_PATH = '/newspack/v1/wizard/newspack-newsletters/settings';
 const NEWSLETTERS_GROUP = 'my_account';
 
-type ReaderActivationValues = SignInValues & {
-	my_account_avatar_upload: boolean;
-	my_account_links_menu: string;
-	my_account_alerts: boolean;
-	my_account_overview: boolean;
-};
+type ReaderActivationValues = SignInValues &
+	SavedStoriesValues & {
+		my_account_avatar_upload: boolean;
+		my_account_links_menu: string;
+		my_account_alerts: boolean;
+		my_account_overview: boolean;
+	};
 
 type MembershipsValues = {
 	show_on_subscription_tab: boolean;
@@ -43,9 +45,9 @@ type BillingValues = {
 
 type NewslettersValues = Record< string, string >;
 
-type SectionKey = 'sign_in' | 'navigation' | 'profile' | 'newsletters' | 'subscriptions' | 'donations' | 'invoices';
+type SectionKey = 'sign_in' | 'navigation' | 'profile' | 'newsletters' | 'saved_stories' | 'subscriptions' | 'donations' | 'invoices';
 
-const SECTION_ORDER: SectionKey[] = [ 'sign_in', 'navigation', 'profile', 'newsletters', 'subscriptions', 'donations', 'invoices' ];
+const SECTION_ORDER: SectionKey[] = [ 'sign_in', 'navigation', 'profile', 'newsletters', 'saved_stories', 'subscriptions', 'donations', 'invoices' ];
 
 const FIELD_SECTIONS: Record< string, SectionKey > = {
 	sign_in_display: 'sign_in',
@@ -56,6 +58,14 @@ const FIELD_SECTIONS: Record< string, SectionKey > = {
 	my_account_alerts: 'navigation',
 	my_account_overview: 'navigation',
 	my_account_avatar_upload: 'profile',
+	my_account_saved_stories_name: 'saved_stories',
+	my_account_saved_stories_button_label: 'saved_stories',
+	my_account_saved_stories_button_url: 'saved_stories',
+	my_account_saved_stories_image_position: 'saved_stories',
+	my_account_saved_stories_image_size: 'saved_stories',
+	my_account_saved_stories_excerpt: 'saved_stories',
+	my_account_saved_stories_author: 'saved_stories',
+	my_account_saved_stories_author_avatar: 'saved_stories',
 	cancel_message: 'donations',
 	giving_summary: 'donations',
 	statements: 'donations',
@@ -79,6 +89,14 @@ const toReaderActivationValues = ( config: Config ): ReaderActivationValues => (
 	sign_in_logo: Number( config.sign_in_logo ) || 0,
 	sign_in_image: Number( config.sign_in_image ) || 0,
 	sign_in_image_position: config.sign_in_image_position === 'left' ? 'left' : 'right',
+	my_account_saved_stories_name: config.my_account_saved_stories_name || '',
+	my_account_saved_stories_button_label: config.my_account_saved_stories_button_label || '',
+	my_account_saved_stories_button_url: config.my_account_saved_stories_button_url || '',
+	my_account_saved_stories_image_position: config.my_account_saved_stories_image_position === 'left' ? 'left' : 'right',
+	my_account_saved_stories_image_size: config.my_account_saved_stories_image_size === 'large' ? 'large' : 'small',
+	my_account_saved_stories_excerpt: Boolean( config.my_account_saved_stories_excerpt ),
+	my_account_saved_stories_author: Boolean( config.my_account_saved_stories_author ),
+	my_account_saved_stories_author_avatar: Boolean( config.my_account_saved_stories_author_avatar ),
 } );
 
 const toNewslettersValues = ( settings: NewslettersSetting[] ): NewslettersValues =>
@@ -111,6 +129,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	const canUseReaderAvatars = Boolean( newspackAudience.can_use_reader_avatars );
 	const showAvatars = Boolean( newspackAudience.show_avatars );
 	const linksMenus = newspackAudience.my_account_links_menus || [];
+	const hasSavedStories = Boolean( newspackAudience.has_saved_stories_page );
 	const hasMemberships = Boolean( newspackAudience.has_memberships );
 	const canUseBillingDocuments = Boolean( newspackAudience.can_use_billing_documents );
 	const hasNewsletters = Boolean( newspackAudience.emails?.dependencies?.newspackNewsletters );
@@ -396,6 +415,19 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 		} );
 	}
 
+	if ( hasSavedStories && ! configFailed ) {
+		sections.push( {
+			key: 'saved_stories',
+			content: (
+				<SavedStoriesSettings
+					values={ readerActivation }
+					onChange={ ( key, value ) => setReaderActivationDraft( draft => ( { ...draft, [ key ]: value } ) ) }
+					disabled={ isBusy }
+				/>
+			),
+		} );
+	}
+
 	if ( memberships ) {
 		sections.push( {
 			key: 'subscriptions',
@@ -506,6 +538,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 		navigation: __( 'Navigation', 'newspack-plugin' ),
 		profile: __( 'Profile', 'newspack-plugin' ),
 		newsletters: __( 'Newsletters Page', 'newspack-plugin' ),
+		saved_stories: __( 'Saved Stories Page', 'newspack-plugin' ),
 		subscriptions: __( 'Subscriptions', 'newspack-plugin' ),
 		donations: __( 'Donations', 'newspack-plugin' ),
 		invoices: __( 'Invoices and Statements', 'newspack-plugin' ),
@@ -521,7 +554,13 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 			)
 		);
 	const unloadedSections: SectionKey[] = configFailed
-		? [ 'sign_in', 'navigation', ...( canUseReaderAvatars ? ( [ 'profile' ] as SectionKey[] ) : [] ), ...loadFailures ]
+		? [
+				'sign_in',
+				'navigation',
+				...( canUseReaderAvatars ? ( [ 'profile' ] as SectionKey[] ) : [] ),
+				...( hasSavedStories ? ( [ 'saved_stories' ] as SectionKey[] ) : [] ),
+				...loadFailures,
+		  ]
 		: loadFailures;
 
 	const reason = saveFailure?.message?.trim();
