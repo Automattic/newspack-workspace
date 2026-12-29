@@ -16,6 +16,12 @@ class Emails {
 	const POST_TYPE              = 'newspack_rr_email'; // "Reader Revenue" emails, for legacy reasons.
 	const EMAIL_CONFIG_NAME_META = 'newspack_email_type'; // "type" for legacy reasons.
 
+	// Which renderer the saved emails were last brought in line with: 'new' or 'legacy'.
+	const RENDERER_OPTION = 'newspack_emails_renderer';
+
+	// An email's HTML from before the new renderer replaced it.
+	const LEGACY_HTML_META = '_newspack_email_legacy_html';
+
 	/**
 	 * Request-scoped cache for `get_email_configs()`. Null = uncached.
 	 *
@@ -43,6 +49,7 @@ class Emails {
 	public static function init() {
 		add_action( 'init', [ __CLASS__, 'register_cpt' ] );
 		add_action( 'admin_init', [ __CLASS__, 'maybe_shrink_default_heading' ] );
+		add_action( 'admin_init', [ __CLASS__, 'maybe_switch_renderer' ], 11 );
 		add_action( 'init', [ __CLASS__, 'register_meta' ] );
 		add_action( 'init', [ __CLASS__, 'register_sender_settings' ] );
 		add_action( 'rest_api_init', [ __CLASS__, 'register_api_endpoints' ] );
@@ -1308,10 +1315,7 @@ class Emails {
 			];
 			$post_id                        = wp_insert_post( $email_post_data );
 			Logger::log( sprintf( 'Creating email of type %s (id: %s).', $type, $post_id ) );
-			$email_html = self::render_with_new_renderer( $post_id );
-			if ( $email_html ) {
-				update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $email_html ) );
-			}
+			self::switch_to_new_renderer( (int) $post_id );
 			return self::serialize_email(
 				$type,
 				$post_id
@@ -1340,6 +1344,89 @@ class Emails {
 		$renderer = '\Newspack\Newsletters\Email_Renderers\Renderer_Controller';
 		// Before `wp_loaded`, the blocks and the renderer may not be registered yet.
 		return did_action( 'wp_loaded' ) && method_exists( $renderer, 'is_active_for' ) && $renderer::is_active_for( self::POST_TYPE );
+	}
+
+	/**
+	 * Bring saved emails in line after the new email renderer is turned on or off.
+	 *
+	 * The renderer can be set by an option, a constant or a filter, so there is no single
+	 * hook for the change. The renderer last used is stored and compared instead.
+	 */
+	public static function maybe_switch_renderer(): void {
+		if ( ! self::supports_emails() ) {
+			return;
+		}
+		$renderer = self::is_new_renderer_active() ? 'new' : 'legacy';
+		// Stored first, so parallel requests don't repeat the work and a failure can't recur on every page load.
+		if ( get_option( self::RENDERER_OPTION, 'legacy' ) === $renderer || ! update_option( self::RENDERER_OPTION, $renderer ) ) {
+			return;
+		}
+		foreach ( self::get_saved_emails() as $email ) {
+			if ( 'new' === $renderer ) {
+				self::switch_to_new_renderer( $email->ID );
+			} else {
+				self::restore_legacy_html( $email->ID );
+			}
+		}
+	}
+
+	/**
+	 * Render an email with the new renderer, and keep its legacy HTML in case the renderer
+	 * is turned off. That HTML can't be made again here: MJML is only compiled in the browser.
+	 *
+	 * @param int $post_id Email post ID.
+	 */
+	private static function switch_to_new_renderer( int $post_id ): void {
+		if ( ! self::is_new_renderer_active() ) {
+			return;
+		}
+		$html = self::render_with_new_renderer( $post_id );
+		if ( ! $html ) {
+			Logger::error( sprintf( 'Could not render email %s with the new renderer. It keeps its previous design.', $post_id ) );
+			return;
+		}
+		$legacy_html = self::get_unchanged_legacy_html( $post_id );
+		if ( ! $legacy_html ) {
+			$legacy_html = get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true );
+		}
+		update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $html ) );
+		update_post_meta(
+			$post_id,
+			self::LEGACY_HTML_META,
+			wp_slash(
+				[
+					'html'        => $legacy_html,
+					'replaced_by' => md5( get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true ) ),
+				]
+			)
+		);
+	}
+
+	/**
+	 * Put an email's legacy HTML back. An email that changed under the new renderer keeps
+	 * its current HTML, which can still be sent, until it is next saved.
+	 *
+	 * @param int $post_id Email post ID.
+	 */
+	private static function restore_legacy_html( int $post_id ): void {
+		$legacy_html = self::get_unchanged_legacy_html( $post_id );
+		if ( $legacy_html ) {
+			update_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $legacy_html ) );
+		}
+		delete_post_meta( $post_id, self::LEGACY_HTML_META );
+	}
+
+	/**
+	 * Get an email's legacy HTML, if the email is still as the new renderer first made it.
+	 *
+	 * @param int $post_id Email post ID.
+	 *
+	 * @return string The HTML, or an empty string if there is none or the email has changed.
+	 */
+	private static function get_unchanged_legacy_html( int $post_id ): string {
+		$legacy  = get_post_meta( $post_id, self::LEGACY_HTML_META, true );
+		$current = (string) get_post_meta( $post_id, \Newspack_Newsletters::EMAIL_HTML_META, true );
+		return is_array( $legacy ) && md5( $current ) === $legacy['replaced_by'] ? (string) $legacy['html'] : '';
 	}
 
 	/**
@@ -1631,6 +1718,8 @@ class Emails {
 					],
 					$email_html
 				);
+				// The text colors are plain words, so swapping white for black also hits this CSS property.
+				$email_html = str_replace( 'black-space', 'white-space', $email_html );
 				update_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, $email_html );
 
 				wp_update_post( [ 'ID' => $template->ID ] );
