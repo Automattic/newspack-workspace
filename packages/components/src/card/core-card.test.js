@@ -94,4 +94,12 @@ describe( 'CoreCard', () => {
 		const { container: coreBorderless } = render( <CoreCard header="Settings" isBorderless /> );
 		expect( coreBorderless.querySelector( '.newspack-card--core__no-border' ) ).not.toBeNull();
 	} );
+
+	it.each( [
+		[ 'without a menu', {} ],
+		[ 'with a menu', { actions: [ { label: 'Delete', action: () => {} } ] } ],
+	] )( 'disables the toggle of a disabled card %s', ( _, props ) => {
+		const { getByRole } = render( <CoreCard header="Settings" title="Settings" actionType="toggle" disabled { ...props } /> );
+		expect( getByRole( 'checkbox' ) ).toBeDisabled();
+	} );
 } );

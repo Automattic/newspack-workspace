@@ -230,14 +230,11 @@ class Content_Gate extends Contact_Metadata {
 	 *
 	 * Delegates name resolution to `Group_Subscription::get_group_names_for_user()` and
 	 * `Institution::get_matching_names_for_user()` so the GA4 helper and other callers
-	 * share the same logic (memoization, status filters, name decoding).
+	 * share the same logic (memoization, name decoding).
 	 *
-	 * Group names come from the shared, request-memoized helper, which counts only
-	 * subscriptions with an active status. A group subscription in the payment-retry
-	 * window therefore grants access without contributing a group name, so `$context`
-	 * has nothing to switch on here — it is accepted to keep the resolver signature
-	 * uniform. Aligning the group name with the grace toggle means threading context
-	 * through that shared, cross-feature helper (also used by GA4); tracked in NPPD-2133.
+	 * A group subscription in the payment-retry window contributes its name only when
+	 * the gate's `payment_recovery_grace` setting lets it grant access, so the names
+	 * match the access and source fields.
 	 *
 	 * @param string $slug    Rule slug.
 	 * @param mixed  $value   Rule value.
@@ -253,7 +250,9 @@ class Content_Gate extends Contact_Metadata {
 				// A populated non-array value fails the rule outright, so this
 				// resolver is never reached for one.
 				$product_filter = is_array( $value ) && ! empty( $value ) ? $value : null;
-				return Group_Subscription::get_group_names_for_user( $user_id, $product_filter );
+				// A missing setting means grace on, the same default the rule itself uses.
+				$payment_recovery_grace = (bool) ( $context['payment_recovery_grace'] ?? true );
+				return Group_Subscription::get_group_names_for_user( $user_id, $product_filter, $payment_recovery_grace );
 
 			case 'institution':
 				// Defensive: neither shape reaches here, because Institution::evaluate()

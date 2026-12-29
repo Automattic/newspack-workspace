@@ -106,21 +106,6 @@
 	margin-top: calc(-1 * var(--newspack-page-dataviews-offset, #{wp-vars.$grid-unit-20}));
 }
 
-.newspack-countdown-banner__fields {
-	border: 0;
-	margin: 0;
-	min-width: 0;
-	padding: 0;
-
-	&:disabled {
-		opacity: 0.5;
-	}
-}
-
-.newspack-countdown-banner__preview--disabled {
-	opacity: 0.5;
-}
-
 .newspack-content-gifting__prerequisites {
 	margin: 0 0 wp-vars.$grid-unit-40;
 }

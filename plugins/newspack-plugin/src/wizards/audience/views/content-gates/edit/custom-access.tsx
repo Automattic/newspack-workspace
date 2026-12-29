@@ -83,8 +83,9 @@ export default function CustomAccess( { customAccess, onChange, isNewsletter = f
 							metering={ customAccess.metering }
 							onChange={ ( metering: Metering ) => handleChange( { metering } ) }
 							siteCount={ siteMeter?.registered_count }
-							sitePeriod={ siteMeter?.period }
+							sitePeriod={ siteMeter?.registered_period }
 							signedOutSiteCount={ governsSignedOut ? siteMeter?.anonymous_count : undefined }
+							signedOutSitePeriod={ governsSignedOut ? siteMeter?.anonymous_period : undefined }
 						/>
 					</CardBody>
 					<CardDivider />

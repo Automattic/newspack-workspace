@@ -1,0 +1,51 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "newspack-blocks/content-loop-item",
+	"title": "Content Loop Item",
+	"category": "widgets",
+	"textdomain": "newspack-block-theme",
+	"parent": [
+		"newspack-blocks/content-loop"
+	],
+	"usesContext": [
+		"newspack-blocks/loopPostIds"
+	],
+	"styles": [
+		{
+			"name": "default",
+			"label": "Default",
+			"isDefault": true
+		},
+		{
+			"name": "borders",
+			"label": "Borders"
+		}
+	],
+	"supports": {
+		"layout": {
+			"default": {
+				"type": "flex",
+				"orientation": "vertical",
+				"justifyContent": "stretch"
+			},
+			"allowSwitching": true
+		},
+		"spacing": {
+			"blockGap": true
+		},
+		"color": {
+			"gradients": true,
+			"link": true
+		},
+		"__experimentalBorder": {
+			"color": true,
+			"radius": true,
+			"style": true,
+			"width": true
+		},
+		"html": false,
+		"reusable": false,
+		"inserter": false
+	}
+}

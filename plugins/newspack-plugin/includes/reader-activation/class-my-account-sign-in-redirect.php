@@ -247,6 +247,29 @@ final class My_Account_Sign_In_Redirect {
 	}
 
 	/**
+	 * Get where a signed-out reader signs in before returning to an account URL: the
+	 * homepage modal, or the account URL itself where readers sign in on the page.
+	 *
+	 * @param string $return_url The My Account URL to return to.
+	 * @param array  $query_args Query arguments to add, for the page the reader signs in on.
+	 * @return string
+	 */
+	public static function get_sign_in_url( string $return_url, array $query_args = [] ): string {
+		$url = '';
+		if ( self::signs_in_with_modal() && ! Sign_In_Page::is_active() && self::is_account_url( $return_url ) ) {
+			/** This filter is documented in get_redirect_url(). */
+			$url = (string) \apply_filters( 'newspack_my_account_sign_in_redirect_url', self::build_modal_url( $return_url, self::MODAL_HASH ), $return_url, false );
+			$url = '' === $url ? '' : (string) \wp_validate_redirect( $url, '' );
+		}
+		if ( '' === $url ) {
+			return \add_query_arg( $query_args, $return_url );
+		}
+		$fragment = (string) \wp_parse_url( $url, PHP_URL_FRAGMENT );
+		$url      = \add_query_arg( $query_args, strtok( $url, '#' ) );
+		return '' === $fragment ? $url : $url . '#' . $fragment;
+	}
+
+	/**
 	 * Get the homepage URL that opens the sign-in modal on a hash, with the
 	 * account URL to return to.
 	 *

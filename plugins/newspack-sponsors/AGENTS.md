@@ -134,6 +134,8 @@ This single filter covers CPT registration, taxonomy registration, editor asset 
 grep -rn 'apply_filters\|do_action' includes/
 ```
 
+`includes/class-byline.php` hooks newspack-plugin's **`newspack_byline_sponsors`** filter, so the Byline and Avatar blocks show a post's native sponsors.
+
 Key filter: **`newspack_sponsors_post_types`** - controls which post types can be sponsored, appear in the editor sidebar, and are queried by theme helpers. Default: `['post', 'page']`.
 
 ## Gotchas
@@ -145,4 +147,4 @@ Key filter: **`newspack_sponsors_post_types`** - controls which post types can b
 - `Settings` has no singleton and is admin-only. Do not call `Settings::get_settings()` in frontend code expecting an instance - it is a static method and works fine, but `Settings::init()` (hooks) is only called inside `is_admin()`.
 - The `newspack_sponsor_sponsorship_scope` and per-post display overrides meta fields have no `object_subtype`. They are intentionally registered globally to allow both sponsor posts and regular posts to hold these values.
 - JS uses `withSelect`/`withDispatch` HOC pattern, not `useSelect`/`useDispatch` hooks. Match the existing pattern for consistency.
-- There are no PHP unit tests in this repo (`phpunit.xml` is absent). No JS unit tests either (`npm run test` is a no-op).
+- PHP unit tests live in `tests/unit-tests/`; run them with `n test-php` from this directory. There are no JS unit tests (`npm run test` is a no-op).

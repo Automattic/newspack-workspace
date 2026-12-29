@@ -278,6 +278,55 @@ class Newspack_Test_Readers_CSV_Exporter extends WP_UnitTestCase {
 	}
 
 	/**
+	 * List params that narrow the readers in each way a filter can.
+	 *
+	 * @return array<string,array{0:array}>
+	 */
+	public function data_print_only_params(): array {
+		return [
+			'every reader'           => [ [] ],
+			'readers left out'       => [ [ 'plan_exclude' => [ 'Digital Monthly' ] ] ],
+			'readers picked, sorted' => [
+				[
+					'status'  => [ 'active' ],
+					'orderby' => 'name',
+					'order'   => 'asc',
+				],
+			],
+		];
+	}
+
+	/**
+	 * A "Print only" run steps through the listed readers who hold a print
+	 * subscription, and no others. Its rows are the holders' print rows of the
+	 * full export, in the same order.
+	 *
+	 * @dataProvider data_print_only_params
+	 *
+	 * @param array $list_params The Readers screen's params.
+	 */
+	public function test_print_only_steps_through_print_holders_only( array $list_params ) {
+		$users = $this->seed_export_fixtures()['users'];
+		$this->publish_fixture_products();
+		// Alice holds a digital plan too, so leaving out its readers leaves out her print row.
+		$this->seed_export_subscription( 211, $users['alice'], 'active', [ 12, 'Print Weekly' ] );
+		$this->mark_export_fixture_print( 12, 13 );
+
+		$holder_rows = array_values(
+			array_filter(
+				$this->export_readers( $list_params ),
+				fn( $row ) => 'Yes' === $row['print'] && 'group member' !== $row['access_through']
+			)
+		);
+		$this->assertNotEmpty( $holder_rows );
+
+		[ $exporter, $steps ] = $this->run_to_end( CSV_Exports::generate_export_filename( 'readers' ), $list_params, 1, 1, [ 'print_only' => true ] );
+
+		$this->assertSame( $holder_rows, $this->read_rows( $exporter ) );
+		$this->assertSame( count( $this->listed_readers( $holder_rows ) ), $steps, 'One reader per step, so one step per print holder.' );
+	}
+
+	/**
 	 * The Readers export has the per-member export's columns, in the same order.
 	 */
 	public function test_columns_match_per_member_export() {
@@ -455,6 +504,23 @@ class Newspack_Test_Readers_CSV_Exporter extends WP_UnitTestCase {
 		$this->assertSame( [ '' ], $this->subscription_ids( $rows, $users['leo'] ), 'A reader who never held a plan keeps a blank row.' );
 		$this->assertSame( [ '209' ], $this->subscription_ids( $rows, $users['mia'] ), 'A donor who never held a plan keeps the donation row.' );
 		$this->assertSame( [], $this->rows_for( $rows, $users['bob'] ), 'A holder of another plan is left out.' );
+	}
+
+	/**
+	 * The screen's Newsletters filter narrows the export to the same readers, in
+	 * every chunk of the run.
+	 */
+	public function test_newsletter_filter_follows_the_list() {
+		$users = $this->seed_export_fixtures()['users'];
+		foreach ( [ 'alice', 'bob', 'mia' ] as $reader ) {
+			\Newspack\Reader_Data::update_item( $users[ $reader ], 'newsletter_subscribed_lists', wp_json_encode( [ 'morning' ] ) );
+		}
+		\Newspack\Reader_Data::update_item( $users['leo'], 'newsletter_subscribed_lists', wp_json_encode( [ 'evening' ] ) );
+		$on_morning = [ 'newsletter' => [ 'morning' ] ];
+
+		$on_morning_list = [ $users['alice'], $users['bob'], $users['mia'] ];
+		$this->assertEqualsCanonicalizing( $on_morning_list, $this->screen_readers( $on_morning ) );
+		$this->assertEqualsCanonicalizing( $on_morning_list, $this->listed_readers( $this->export_readers( $on_morning, 2 ) ) );
 	}
 
 	/**

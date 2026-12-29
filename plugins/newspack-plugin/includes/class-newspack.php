@@ -101,6 +101,7 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/emails/class-reader-lifecycle-emails.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-plugin-manager.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-theme-manager.php';
+		include_once NEWSPACK_ABSPATH . 'includes/class-block-theme-guard.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-admin-plugins-screen.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-admin-list-table-layout.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-reader-activation.php';
@@ -122,6 +123,7 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-flash-notice.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-sign-in-redirect.php';
+		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-password-reset-redirect.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-sign-in-page.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-links.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-avatar.php';
@@ -200,7 +202,6 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/wizards/class-wizard-section.php';
 
 		include_once NEWSPACK_ABSPATH . 'includes/wizards/class-setup-wizard.php';
-		include_once NEWSPACK_ABSPATH . 'includes/wizards/class-components-demo.php';
 
 		include_once NEWSPACK_ABSPATH . 'includes/wizards/traits/trait-wizards-admin-header.php';
 		include_once NEWSPACK_ABSPATH . 'includes/wizards/traits/trait-content-gate-preferences.php';
@@ -220,7 +221,6 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/wizards/newspack/class-privacy-section.php';
 
 		include_once NEWSPACK_ABSPATH . 'includes/wizards/class-setup-wizard.php';
-		include_once NEWSPACK_ABSPATH . 'includes/wizards/class-components-demo.php';
 
 		// Listings Wizard.
 		include_once NEWSPACK_ABSPATH . 'includes/wizards/class-listings-wizard.php';
@@ -265,6 +265,7 @@ final class Newspack {
 			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-actor.php';
 			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-audit-log.php';
 			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-approvals.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-money-call.php';
 			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-ability.php';
 			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-registry.php';
 			include_once NEWSPACK_ABSPATH . 'includes/abilities/definitions/class-order-abilities.php';

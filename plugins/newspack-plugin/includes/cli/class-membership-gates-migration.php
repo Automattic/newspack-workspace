@@ -3874,10 +3874,6 @@ class Membership_Gates_Migration {
 			WP_CLI::line( '' );
 		}
 
-		if ( ! \Newspack\Content_Gate::is_newspack_feature_enabled() ) {
-			WP_CLI::warning( 'Content gates are disabled on this site (NEWSPACK_CONTENT_GATES). The exemptions will be recorded, but nothing reads them until the feature is enabled.' );
-		}
-
 		$flagged = self::get_force_public_posts();
 		if ( null === $flagged ) {
 			WP_CLI::error( 'Could not read the force-public flags. Aborting rather than reporting an empty set to an operator about to deactivate Memberships.' );

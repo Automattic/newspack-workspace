@@ -23,6 +23,8 @@ import { getBlockQueries, getContextualPreviewQuery, sanitizePostList, recursive
 const { name } = metadata;
 export const STORE_NAMESPACE = `newspack-blocks/${ name }`;
 
+export const QUERY_BLOCK_NAMES = [ `newspack-blocks/${ name }`, 'newspack-blocks/carousel', 'newspack-blocks/content-loop' ];
+
 const initialState = {
 	// Map of returned posts to block clientIds.
 	postsByBlock: {},

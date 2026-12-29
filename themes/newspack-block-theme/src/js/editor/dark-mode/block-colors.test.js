@@ -8,6 +8,7 @@ import {
 	getPresetSlug,
 	hasLightOnlyText,
 	hasLightOnlyTextGradient,
+	isDarkSurfacePin,
 	isPinned,
 	setDarkColor,
 	setLightBackground,
@@ -64,6 +65,14 @@ describe( 'updateDarkColors', () => {
 } );
 
 describe( 'isPinned', () => {
+	beforeEach( () => {
+		window.newspackBlockThemeDarkMode = { lightPalette: { 'base-2': '#f0f0f0' } };
+	} );
+
+	afterEach( () => {
+		delete window.newspackBlockThemeDarkMode;
+	} );
+
 	it.each( [
 		[ 'no colors', {}, false ],
 		[ 'a palette background already in the markup', { backgroundColor: 'base-2' }, false ],
@@ -72,6 +81,31 @@ describe( 'isPinned', () => {
 		[ 'a custom background', { style: { color: { background: '#fff8e1' } } }, true ],
 		[ 'a palette reference in the custom slot', { style: { color: { background: 'var:preset|color|base-2' } } }, false ],
 		[ 'a color from core default palette', { backgroundColor: 'pale-pink' }, true ],
+		[
+			'a palette color with a fallback',
+			{ style: { color: { background: 'var(--wp--preset--color--base-2, var(--other-theme-light, #f7f7f7))' } } },
+			false,
+		],
+		[
+			'a missing palette color that falls back to another',
+			{ style: { color: { background: 'var(--wp--preset--color--missing, var(--wp--preset--color--base-2, #f7f7f7))' } } },
+			false,
+		],
+		[
+			'a missing palette color with a see-through fallback',
+			{ style: { color: { background: 'var(--wp--preset--color--missing, transparent)' } } },
+			false,
+		],
+		[ 'the accent text color', { style: { color: { background: 'var(--wp--preset--color--accent-contrast, #ffffff)' } } }, false ],
+		[
+			'a core default color with a palette fallback',
+			{ style: { color: { background: 'var(--wp--preset--color--pale-pink, var(--wp--preset--color--base-2))' } } },
+			true,
+		],
+		[ 'a missing palette color with a solid fallback', { style: { color: { background: 'var(--wp--preset--color--missing, #f7f7f7)' } } }, true ],
+		[ 'a property with a see-through fallback', { style: { color: { background: 'var(--plugin-tint, transparent)' } } }, false ],
+		[ 'a property with a solid fallback', { style: { color: { background: 'var(--plugin-fill, #fff3c4)' } } }, true ],
+		[ 'a property without a fallback', { style: { color: { background: 'var(--plugin-fill)' } } }, true ],
 		[ 'a see-through background', { style: { color: { background: '#00000022' } } }, false ],
 		[ 'a see-through rgba background', { style: { color: { background: 'rgba(0, 0, 0, 0.1)' } } }, false ],
 		[ 'a mostly opaque rgba background', { style: { color: { background: 'rgb(0 0 0 / 80%)' } } }, true ],
@@ -88,6 +122,36 @@ describe( 'isPinned', () => {
 
 	it( 'always pins Cover', () => {
 		expect( isPinned( 'core/cover', {} ) ).toBe( true );
+	} );
+} );
+
+describe( 'isPinned on a footer', () => {
+	beforeEach( () => {
+		window.newspackBlockThemeDarkMode = { darkSlugs: [ 'contrast', 'accent' ], lightPalette: { contrast: '#1e1e1e' } };
+	} );
+
+	afterEach( () => {
+		delete window.newspackBlockThemeDarkMode;
+	} );
+
+	it.each( [
+		[ 'a dark palette color', { className: 'is-footer', backgroundColor: 'contrast' }, true ],
+		[
+			'a dark palette color with a fallback',
+			{ className: 'is-footer', style: { color: { background: 'var(--wp--preset--color--contrast, #111)' } } },
+			true,
+		],
+		[ 'a dark palette reference', { className: 'alignfull is-footer', style: { color: { background: 'var:preset|color|accent' } } }, true ],
+		[ 'a light palette color', { className: 'is-footer', backgroundColor: 'base-2' }, false ],
+		[ 'a class that only starts the same', { className: 'is-footer-note', backgroundColor: 'contrast' }, false ],
+		[ 'no footer class', { backgroundColor: 'contrast' }, false ],
+		[ 'a dark background picked', { className: 'is-footer', backgroundColor: 'contrast', newspackDark: { background: '#333' } }, false ],
+	] )( 'with %s', ( _name, attributes, expected ) => {
+		expect( isPinned( GROUP, attributes ) ).toBe( expected );
+	} );
+
+	it( 'offers no dark palette button, since the Dark background is the way out', () => {
+		expect( canUseDarkPalette( GROUP, { className: 'is-footer', backgroundColor: 'contrast' } ) ).toBe( false );
 	} );
 } );
 
@@ -241,6 +305,28 @@ describe( 'getDarkWrapperProps', () => {
 		expect( getDarkWrapperProps( 'core/cover', {}, false ).className ).toBe( 'newspack-keep-light' );
 	} );
 
+	describe( 'on a footer', () => {
+		beforeEach( () => {
+			window.newspackBlockThemeDarkMode = { darkSlugs: [ 'contrast' ] };
+		} );
+
+		afterEach( () => {
+			delete window.newspackBlockThemeDarkMode;
+		} );
+
+		it.each( [
+			[ 'a dark palette color', { className: 'is-footer', backgroundColor: 'contrast' }, 'newspack-keep-light newspack-dark-surface' ],
+			[ 'a custom color', { className: 'is-footer', style: { color: { background: '#123456' } } }, 'newspack-keep-light' ],
+			[
+				'a dark color and a gradient',
+				{ className: 'is-footer', backgroundColor: 'contrast', style: { background: { gradient: GRADIENT } } },
+				'newspack-keep-light',
+			],
+		] )( 'with %s', ( _name, attributes, className ) => {
+			expect( getDarkWrapperProps( GROUP, attributes, true ).className ).toBe( className );
+		} );
+	} );
+
 	it( 'writes each dark color as a class and a custom property', () => {
 		expect( getDarkWrapperProps( GROUP, { newspackDark: { text: 'var:preset|color|base', background: '#222' } }, true ) ).toEqual( {
 			className: 'has-newspack-dark-text has-newspack-dark-background',
@@ -249,5 +335,36 @@ describe( 'getDarkWrapperProps', () => {
 				'--newspack--dark--background': '#222',
 			},
 		} );
+	} );
+} );
+
+describe( 'isDarkSurfacePin', () => {
+	beforeEach( () => {
+		window.newspackBlockThemeDarkMode = { darkSlugs: [ 'contrast' ] };
+	} );
+
+	afterEach( () => {
+		delete window.newspackBlockThemeDarkMode;
+	} );
+
+	it.each( [
+		[ 'a footer on a dark palette color', { className: 'is-footer', backgroundColor: 'contrast' }, true ],
+		[
+			'a footer on a dark color under a gradient',
+			{ className: 'is-footer', backgroundColor: 'contrast', style: { background: { gradient: GRADIENT } } },
+			false,
+		],
+		[ 'a footer on a custom color', { className: 'is-footer', style: { color: { background: '#123456' } } }, false ],
+		[ 'a footer with a dark background', { className: 'is-footer', backgroundColor: 'contrast', newspackDark: { background: '#333' } }, false ],
+	] )( 'with %s', ( _name, attributes, expected ) => {
+		expect( isDarkSurfacePin( GROUP, attributes ) ).toBe( expected );
+	} );
+
+	it( 'reads the dark slugs it is given over the ones the page was loaded with', () => {
+		const footer = { className: 'is-footer', backgroundColor: 'accent' };
+		expect( isDarkSurfacePin( GROUP, footer ) ).toBe( false );
+		expect( isDarkSurfacePin( GROUP, footer, [ 'accent' ] ) ).toBe( true );
+		expect( isPinned( GROUP, footer, [ 'accent' ] ) ).toBe( true );
+		expect( getDarkWrapperProps( GROUP, footer, true, [ 'accent' ] ).className ).toBe( 'newspack-keep-light newspack-dark-surface' );
 	} );
 } );

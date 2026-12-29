@@ -104,6 +104,8 @@ class Newspack_Test_Premium_Newsletters_Integration_Data extends \WP_UnitTestCas
 		$this->reset_restriction_cache();
 		\Newspack_Newsletters_Contacts::reset_calls();
 		\Newspack_Newsletters_Subscription::reset_calls();
+		// A site past its first sign-up record: readers here joined after the seed.
+		update_option( Premium_Newsletters::SEED_OPTION, Premium_Newsletters::SEED_DONE );
 		foreach (
 			[
 				'restricted_lists' => [],

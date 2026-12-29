@@ -70,9 +70,7 @@ class Admin_Shell {
 			return $classes;
 		}
 		$classes .= ' newspack-newsletters-admin-screen';
-		if ( self::is_bundled_mode() ) {
-			$classes .= ' newspack-newsletters-admin-screen--bundled';
-		}
+		$classes .= self::is_bundled_mode() ? ' newspack-newsletters-admin-screen--bundled' : ' newspack-page-unbranded';
 		return $classes;
 	}
 

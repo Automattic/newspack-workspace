@@ -10,12 +10,13 @@ namespace Newspack;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * One free-view allowance shared by every content gate.
+ * One free-view allowance per audience, shared by every content gate.
  *
- * The counts and reset period live here rather than on each gate, so a reader
+ * The counts and reset periods live here rather than on each gate, so a reader
  * moving between gated sections draws on one pool and the countdown reports one
- * number. Gates keep their own enablement, so a hard wall and a metered gate
- * can coexist against the same pool.
+ * number. Signed-out and signed-in readers each have their own count and period.
+ * Gates keep their own enablement, so a hard wall and a metered gate can coexist
+ * against the same pool.
  *
  * A gate can still opt out per audience path by setting its metering `scope` to
  * `gate`, which keys that path's counter by the gate again.
@@ -45,6 +46,28 @@ class Site_Meter {
 	 * Scope value: the gate keeps its own allowance and counter.
 	 */
 	const SCOPE_GATE = 'gate';
+
+	/**
+	 * Audience: readers metered by the signed-out allowance.
+	 */
+	const AUDIENCE_ANONYMOUS = 'anonymous';
+
+	/**
+	 * Audience: readers metered by the signed-in allowance.
+	 */
+	const AUDIENCE_REGISTERED = 'registered';
+
+	/**
+	 * The audiences with an allowance and a countdown banner of their own. Each names
+	 * its settings here: `<audience>_count` and `<audience>_period`.
+	 */
+	const AUDIENCES = [ self::AUDIENCE_ANONYMOUS, self::AUDIENCE_REGISTERED ];
+
+	/**
+	 * Option holding one reset period for both audiences. Read-only: it stands in for
+	 * an audience's period on sites that have not saved one per audience.
+	 */
+	const SHARED_PERIOD_OPTION = self::OPTION_PREFIX . 'period';
 
 	/**
 	 * Counter key for the shared allowance.
@@ -98,27 +121,54 @@ class Site_Meter {
 	/**
 	 * Get all settings with their default values.
 	 *
-	 * @return array{anonymous_count: int, registered_count: int, period: string} Default site meter settings.
+	 * @return array{anonymous_count: int, registered_count: int, anonymous_period: string, registered_period: string} Default site meter settings.
 	 */
 	public static function get_default_settings(): array {
 		return [
-			'anonymous_count'  => 1,
-			'registered_count' => 1,
-			'period'           => 'month',
+			'anonymous_count'   => 1,
+			'registered_count'  => 1,
+			'anonymous_period'  => 'month',
+			'registered_period' => 'month',
 		];
 	}
 
 	/**
 	 * Get the site meter settings.
 	 *
-	 * @return array{anonymous_count: int, registered_count: int, period: string} Site meter settings.
+	 * @return array{anonymous_count: int, registered_count: int, anonymous_period: string, registered_period: string} Site meter settings.
 	 */
 	public static function get_settings(): array {
 		$settings = self::get_default_settings();
 		foreach ( $settings as $setting_key => $value ) {
-			$settings[ $setting_key ] = self::sanitize_setting( $setting_key, get_option( self::OPTION_PREFIX . $setting_key, $value ) );
+			$settings[ $setting_key ] = self::read_setting( $setting_key, $value );
 		}
 		return $settings;
+	}
+
+	/**
+	 * Read one setting from its option.
+	 *
+	 * @param string     $key           A key of get_default_settings().
+	 * @param int|string $default_value The setting's default.
+	 *
+	 * @return int|string The sanitized setting.
+	 */
+	private static function read_setting( string $key, int|string $default_value ): int|string {
+		if ( self::is_period_key( $key ) ) {
+			$default_value = get_option( self::SHARED_PERIOD_OPTION, $default_value );
+		}
+		return self::sanitize_setting( $key, get_option( self::OPTION_PREFIX . $key, $default_value ) );
+	}
+
+	/**
+	 * Whether a setting is a reset period rather than a count.
+	 *
+	 * @param string $key The setting key.
+	 *
+	 * @return bool
+	 */
+	private static function is_period_key( string $key ): bool {
+		return str_ends_with( $key, '_period' );
 	}
 
 	/**
@@ -137,7 +187,7 @@ class Site_Meter {
 		if ( ! isset( $defaults[ $key ] ) ) {
 			return self::unknown_setting_error( $key );
 		}
-		return self::sanitize_setting( $key, get_option( self::OPTION_PREFIX . $key, $defaults[ $key ] ) );
+		return self::read_setting( $key, $defaults[ $key ] );
 	}
 
 	/**
@@ -153,7 +203,7 @@ class Site_Meter {
 		if ( ! isset( $defaults[ $key ] ) ) {
 			return self::unknown_setting_error( $key );
 		}
-		if ( 'period' === $key ) {
+		if ( self::is_period_key( $key ) ) {
 			return in_array( $value, [ 'week', 'month' ], true ) ? $value : $defaults[ $key ];
 		}
 		// Floor at 0: a negative count would read back through absint() as a positive allowance.
@@ -183,7 +233,7 @@ class Site_Meter {
 	 *
 	 * @param array $settings New settings, keyed as in get_default_settings().
 	 *
-	 * @return array{anonymous_count: int, registered_count: int, period: string}|\WP_Error Updated settings, or an error if a write fails.
+	 * @return array{anonymous_count: int, registered_count: int, anonymous_period: string, registered_period: string}|\WP_Error Updated settings, or an error if a write fails.
 	 */
 	public static function update_settings( array $settings ): array|\WP_Error {
 		$current = self::get_settings();
@@ -227,7 +277,7 @@ class Site_Meter {
 	}
 
 	/**
-	 * Which site meter count governs a reader.
+	 * Which audience's allowance governs a reader.
 	 *
 	 * The shared counters are already split by reader state - signed-out views live
 	 * in localStorage, signed-in views in user meta - so the allowance is chosen the
@@ -237,10 +287,10 @@ class Site_Meter {
 	 *
 	 * @param bool $is_logged_in Whether to evaluate for a logged-in reader.
 	 *
-	 * @return string A key of get_default_settings().
+	 * @return string One of AUDIENCES.
 	 */
-	public static function count_key_for_reader( bool $is_logged_in ): string {
-		return $is_logged_in ? 'registered_count' : 'anonymous_count';
+	public static function audience_for_reader( bool $is_logged_in ): string {
+		return $is_logged_in ? self::AUDIENCE_REGISTERED : self::AUDIENCE_ANONYMOUS;
 	}
 
 	/**
@@ -262,9 +312,9 @@ class Site_Meter {
 	 * under them. Two cases:
 	 *
 	 * - Each audience of readers is served one distinct allowance: adopt it as the
-	 *   site meter. Signed-out and signed-in counts are adopted independently, so a
-	 *   site metering 3 free views before its registration wall and 5 before its
-	 *   paywall keeps both.
+	 *   site meter. Signed-out and signed-in allowances are adopted independently, so
+	 *   a site metering 3 free views a week before its registration wall and 5 a month
+	 *   before its paywall keeps both.
 	 * - Readers of one audience are served allowances that disagree: keep the site
 	 *   defaults and stamp the metering paths as `gate`, preserving each one's own
 	 *   counter. Publishers reconcile from the UI when they choose to.
@@ -328,38 +378,34 @@ class Site_Meter {
 			$enforcing[] = $gate_id;
 		}
 
-		$anonymous  = [];
-		$registered = [];
-		$periods    = [];
+		// The distinct values each setting was voted for.
+		$votes = array_fill_keys( array_keys( self::get_default_settings() ), [] );
 		foreach ( $enforcing as $gate_id ) {
-			$configs = self::get_reader_configs( $gate_id );
-			foreach ( $configs['anonymous'] as $config ) {
-				$anonymous[ $config['count'] ] = $config['count'];
-				$periods[ $config['period'] ]  = $config['period'];
-			}
-			foreach ( $configs['registered'] as $config ) {
-				$registered[ $config['count'] ] = $config['count'];
-				$periods[ $config['period'] ]   = $config['period'];
+			foreach ( self::get_reader_configs( $gate_id ) as $audience => $configs ) {
+				foreach ( $configs as $config ) {
+					$votes[ "{$audience}_count" ][ $config['count'] ]   = $config['count'];
+					$votes[ "{$audience}_period" ][ $config['period'] ] = $config['period'];
+				}
 			}
 		}
 
 		// A daily reset is still accepted on a gate but cannot be held here, and would be
 		// rewritten to monthly on the way in.
-		$periods_representable = empty( array_diff( array_keys( $periods ), [ 'week', 'month' ] ) );
+		$periods_representable = empty( array_diff( $votes['anonymous_period'] + $votes['registered_period'], [ 'week', 'month' ] ) );
 
-		$agrees = $periods_representable && count( $anonymous ) <= 1 && count( $registered ) <= 1 && count( $periods ) <= 1;
+		$agrees = $periods_representable && max( array_map( 'count', $votes ) ) <= 1;
 
 		$adopted_settings = self::get_default_settings();
 		if ( $agrees ) {
-			if ( ! empty( $anonymous ) ) {
-				$adopted_settings['anonymous_count'] = reset( $anonymous );
+			foreach ( array_filter( $votes ) as $setting_key => $values ) {
+				$adopted_settings[ $setting_key ] = reset( $values );
 			}
-			if ( ! empty( $registered ) ) {
-				$adopted_settings['registered_count'] = reset( $registered );
-			}
-			if ( ! empty( $periods ) ) {
-				$adopted_settings['period'] = reset( $periods );
-			}
+		}
+		// A period saved for both audiences is a publisher's save too, and outranks the vote.
+		$shared_period = get_option( self::SHARED_PERIOD_OPTION, null );
+		if ( null !== $shared_period ) {
+			$adopted_settings['anonymous_period']  = $shared_period;
+			$adopted_settings['registered_period'] = $shared_period;
 		}
 
 		// One writer, first write wins, per key. A value already stored is a
@@ -421,14 +467,14 @@ class Site_Meter {
 		$site  = self::get_settings();
 		$paths = self::get_gate_paths( $gate_id );
 
-		foreach ( self::get_path_audiences( $gate_id ) as $path_key => $count_keys ) {
+		foreach ( self::get_path_audiences( $gate_id ) as $path_key => $audiences ) {
 			$config = self::get_path_config( $paths[ $path_key ] );
 			if ( null === $config ) {
 				continue;
 			}
-			$differs = $config['period'] !== $site['period'];
-			foreach ( $count_keys as $count_key ) {
-				if ( $config['count'] !== $site[ $count_key ] ) {
+			$differs = false;
+			foreach ( $audiences as $audience ) {
+				if ( $config['count'] !== $site[ "{$audience}_count" ] || $config['period'] !== $site[ "{$audience}_period" ] ) {
 					$differs = true;
 				}
 			}
@@ -470,18 +516,14 @@ class Site_Meter {
 	 */
 	private static function get_reader_configs( int $gate_id ): array {
 		$paths   = self::get_gate_paths( $gate_id );
-		$configs = [
-			'anonymous'  => [],
-			'registered' => [],
-		];
+		$configs = array_fill_keys( self::AUDIENCES, [] );
 
-		foreach ( self::get_path_audiences( $gate_id ) as $path_key => $count_keys ) {
+		foreach ( self::get_path_audiences( $gate_id ) as $path_key => $audiences ) {
 			$config = self::get_path_config( $paths[ $path_key ] );
 			if ( null === $config ) {
 				continue;
 			}
-			foreach ( $count_keys as $count_key ) {
-				$audience               = 'anonymous_count' === $count_key ? 'anonymous' : 'registered';
+			foreach ( $audiences as $audience ) {
 				$configs[ $audience ][] = $config;
 			}
 		}
@@ -504,12 +546,12 @@ class Site_Meter {
 	}
 
 	/**
-	 * Which site meter counts each audience path governs.
+	 * Which audiences each access path governs.
 	 *
 	 * The single source of truth for the mapping the vote and the per-path pinning
-	 * both need. A path can govern both audiences, so this returns a list of count
-	 * keys rather than one: with no registration wall the paywall governs signed-out
-	 * readers as well as signed-in ones.
+	 * both need. A path can govern both audiences, so this returns a list rather than
+	 * one: with no registration wall the paywall governs signed-out readers as well as
+	 * signed-in ones.
 	 *
 	 * A wall requiring verification holds an unverified signed-in reader, but never
 	 * meters them: `Metering::is_logged_in_metering_allowed()` bails on that state
@@ -519,7 +561,7 @@ class Site_Meter {
 	 *
 	 * @param int $gate_id Gate ID.
 	 *
-	 * @return array{registration: string[], custom_access: string[]} Count keys per path.
+	 * @return array{registration: string[], custom_access: string[]} Members of AUDIENCES per path.
 	 */
 	private static function get_path_audiences( int $gate_id ): array {
 		$paths     = self::get_gate_paths( $gate_id );
@@ -529,13 +571,13 @@ class Site_Meter {
 		];
 
 		if ( $paths['registration']['active'] ) {
-			$audiences['registration'][] = 'anonymous_count';
+			$audiences['registration'][] = self::AUDIENCE_ANONYMOUS;
 		} elseif ( $paths['custom_access']['active'] ) {
-			$audiences['custom_access'][] = 'anonymous_count';
+			$audiences['custom_access'][] = self::AUDIENCE_ANONYMOUS;
 		}
 
 		if ( $paths['custom_access']['active'] ) {
-			$audiences['custom_access'][] = 'registered_count';
+			$audiences['custom_access'][] = self::AUDIENCE_REGISTERED;
 		}
 
 		return $audiences;

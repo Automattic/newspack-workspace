@@ -277,7 +277,7 @@ label:where(:has(> input:is([type="checkbox"], [type="radio"]):first-child)):whe
 	@include mixins.choice-layout;
 }
 
-button:not([class]),
+button:not([class], [role="tab"]),
 input[type="submit"]:not(.newspack-ui__button) {
 	background: var(--wp--preset--color--accent);
 	border: 0;

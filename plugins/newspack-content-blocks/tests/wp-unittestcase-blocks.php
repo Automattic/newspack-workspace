@@ -100,6 +100,11 @@ class CoAuthors_Plus_Mock { // phpcs:ignore
  */
 class WP_UnitTestCase_Blocks extends WP_UnitTestCase { // phpcs:ignore
 	/**
+	 * Saved markup of a Content Loop v2 Load more block, as the editor saves it.
+	 */
+	const LOAD_MORE_MARKUP = '<!-- wp:newspack-blocks/content-loop-load-more --><!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button {"tagName":"button"} --><div class="wp-block-button"><button type="button" class="wp-block-button__link wp-element-button">More stories</button></div><!-- /wp:button --></div><!-- /wp:buttons --><!-- /wp:newspack-blocks/content-loop-load-more -->';
+
+	/**
 	 * Get default query args, with defaults.
 	 *
 	 * @param array $args Query args.

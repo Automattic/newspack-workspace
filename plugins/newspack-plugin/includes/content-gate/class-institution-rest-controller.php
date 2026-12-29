@@ -25,7 +25,8 @@ class Institution_REST_Controller extends \WP_REST_Posts_Controller {
 	 * this gate refuses renders an empty institution picker with nothing failing.
 	 * Admits the institution posts without their stored rules, which stay behind
 	 * RULES_CAPABILITY below; every other field, excerpt included, is returned.
-	 * The panel requests only id and title.
+	 * The panel requests id, title and meta, and reads the empty meta object as
+	 * "withheld", never as "no rules".
 	 *
 	 * @var string
 	 */
@@ -162,8 +163,9 @@ class Institution_REST_Controller extends \WP_REST_Posts_Controller {
 	 * Every registered field is removed rather than an enumerated list. An
 	 * enumerated list is a denylist: a field registered later would be returned
 	 * by default, and nothing would fail. The consumers that read this route
-	 * without the rules capability use the id and title only, so removing the
-	 * whole object costs them nothing.
+	 * without the rules capability need the id and title only. They take a
+	 * missing field as withheld, so blank strings here would tell them the
+	 * institution has no rules.
 	 *
 	 * Cast to an object rather than left as an empty PHP array: WP_REST_Server
 	 * json_encode()s the response, and an empty PHP array serializes as a JSON

@@ -25,6 +25,7 @@ import {
 	getAccessRuleTokenFieldMessages,
 	getMissingOptionLabel,
 	isAccessRuleOptionInput,
+	MAX_OPTION_SUGGESTIONS,
 	resolveAccessRuleOptionTokens,
 	type AccessRuleOption,
 } from '../access-rule-options';
@@ -93,6 +94,7 @@ export default function OneTimePurchaseRuleControl( {
 				label={ productsLabel }
 				value={ getAccessRuleOptionTokens( options, currentValue.product_ids, getMissingOptionLabel( RULE_SLUG ) ) }
 				suggestions={ options.map( formatAccessRuleOptionLabel ) }
+				maxSuggestions={ MAX_OPTION_SUGGESTIONS }
 				onChange={ ( tokens: ( string | TokenItem )[] ) =>
 					onChange( {
 						...currentValue,

@@ -30,6 +30,11 @@ class Ability extends \WP_Ability {
 	const CONTROL_IDEMPOTENCY_KEY = 'idempotency_key';
 
 	/**
+	 * Core's error code when the execute callback throws.
+	 */
+	const ERROR_EXCEPTION = 'ability_callback_exception';
+
+	/**
 	 * Staff tier: read, account or money.
 	 *
 	 * @var string
@@ -64,6 +69,13 @@ class Ability extends \WP_Ability {
 	 * @var callable|null
 	 */
 	protected $changes = null;
+
+	/**
+	 * Money only: what a call did before the site crashed. See Registry::register().
+	 *
+	 * @var callable|null
+	 */
+	protected $recover = null;
 
 	/**
 	 * Seconds an approval for this ability stays valid, or null for the default.
@@ -207,6 +219,30 @@ class Ability extends \WP_Ability {
 			return $this->refuse( $clean, new WP_Error( 'newspack_abilities_idempotency_key_required', __( 'A money action needs an idempotency key.', 'newspack-plugin' ), [ 'status' => 400 ] ) );
 		}
 
+		// Held for as long as the call runs, and released by the database when
+		// the request dies. So whoever gets it knows the key's call is over.
+		$key_lock = $this->key_lock_name( $key );
+		if ( ! self::acquire_lock( $key_lock ) ) {
+			return $this->refuse( $clean, self::in_progress( null !== Audit_Log::find_by_key( $this->get_name(), $key ) ), $approval_id );
+		}
+		try {
+			$prior = Audit_Log::find_by_key( $this->get_name(), $key );
+			return $prior ? $this->replay( $clean, $prior, $input_hash ) : $this->execute_new_money_call( $key, $approval_id, $input_hash, $clean );
+		} finally {
+			self::release_lock( $key_lock );
+		}
+	}
+
+	/**
+	 * A money call whose key is new, run when no other is running on its reader.
+	 *
+	 * @param string $key         Idempotency key.
+	 * @param string $approval_id Approval the call presents.
+	 * @param string $input_hash  Hash of the input without control keys.
+	 * @param array  $clean       Input without control keys.
+	 * @return mixed|WP_Error
+	 */
+	private function execute_new_money_call( string $key, string $approval_id, string $input_hash, array $clean ) {
 		// Two approved calls on one reader, each checked against what was left
 		// before either ran, would both pass and both move money. One money call
 		// per reader at a time makes the second see what the first changed.
@@ -231,11 +267,6 @@ class Ability extends \WP_Ability {
 	 * @return mixed|WP_Error
 	 */
 	private function execute_money_locked( string $key, string $approval_id, string $input_hash, array $clean ) {
-		$prior = Audit_Log::find_by_key( $this->get_name(), $key );
-		if ( $prior ) {
-			return $this->replay( $clean, $prior, $input_hash );
-		}
-
 		if ( '' === $approval_id ) {
 			return $this->refuse( $clean, new WP_Error( 'newspack_abilities_approval_required', __( 'A money action needs an approval from a person. Ask a person with store access to approve this exact input, then call again with approval_id.', 'newspack-plugin' ), [ 'status' => 403 ] ) );
 		}
@@ -268,6 +299,7 @@ class Ability extends \WP_Ability {
 					'approval_id'     => $approval_id,
 					'idempotency_key' => $key,
 					'input_hash'      => $input_hash,
+					'changes'         => [],
 				]
 			)
 		);
@@ -287,7 +319,7 @@ class Ability extends \WP_Ability {
 			);
 			return $refusal;
 		}
-		return $this->run( $log_id, $clean );
+		return Money_Call::track( $log_id, fn() => $this->run( $log_id, $clean ) );
 	}
 
 	/**
@@ -299,10 +331,10 @@ class Ability extends \WP_Ability {
 	 */
 	private function run( int $log_id, array $clean ) {
 		$result = parent::do_execute( $clean );
-		$fields = self::outcome_fields( $result );
-		if ( ! is_wp_error( $result ) ) {
-			$fields['output']  = $result;
-			$fields['changes'] = is_callable( $this->changes ) ? call_user_func( $this->changes, $clean, $result ) : null;
+		$fields = $this->result_fields( $clean, $result );
+		if ( self::ERROR_EXCEPTION === ( $fields['error_code'] ?? '' ) ) {
+			// Keep what a money call noted, so that a repeat can say what it did.
+			unset( $fields['changes'] );
 		}
 		// A call that creates what it acts on, such as a grant, names it only in
 		// its result, or in its error when it kept or found one to review, so the
@@ -315,6 +347,51 @@ class Ability extends \WP_Ability {
 		}
 		Audit_Log::finish( $log_id, $fields );
 		return $result;
+	}
+
+	/**
+	 * The columns that finish a call's row.
+	 *
+	 * @param array $clean  Input without control keys.
+	 * @param mixed $result What the call returned.
+	 */
+	private function result_fields( array $clean, $result ): array {
+		$fields = self::outcome_fields( $result );
+		if ( ! is_wp_error( $result ) ) {
+			$fields['output']  = $result;
+			$fields['changes'] = is_callable( $this->changes ) ? call_user_func( $this->changes, $clean, $result ) : null;
+		}
+		return $fields;
+	}
+
+	/**
+	 * Settle the row of a call that crashed, from what it did. The caller holds
+	 * the key's lock.
+	 *
+	 * @param array $clean Input without control keys.
+	 * @param array $prior The row the call left.
+	 * @return array|WP_Error The settled row, or why it can't be settled.
+	 */
+	private function recover( array $clean, array $prior ) {
+		$progress = json_decode( (string) $prior['changes'], true );
+		if ( ! is_array( $progress ) || ! is_callable( $this->recover ) ) {
+			return Money_Call::crashed();
+		}
+		try {
+			$result = call_user_func( $this->recover, $clean, (int) $prior['id'], $progress ) ?? Money_Call::never_ran();
+		} catch ( \Throwable $e ) {
+			$result = Money_Call::crashed();
+		}
+		if ( is_wp_error( $result ) && Money_Call::crashed()->get_error_code() === $result->get_error_code() ) {
+			return $result;
+		}
+		// A call can outlive its lock, when its database connection drops while
+		// it waits for the gateway. It then either noted something new, which
+		// stops this write, or finds its row closed and can't start a refund or a
+		// cancellation.
+		$is_settled = Audit_Log::settle( $prior, array_merge( [ 'error_code' => null ], $this->result_fields( $clean, $result ) ) );
+		$row        = Audit_Log::find_by_key( $this->get_name(), (string) $prior['idempotency_key'] );
+		return $row && ( $is_settled || Audit_Log::OUTCOME_STARTED !== $row['outcome'] ) ? $row : self::in_progress( false );
 	}
 
 	/**
@@ -331,8 +408,11 @@ class Ability extends \WP_Ability {
 		if ( ! hash_equals( (string) $prior['input_hash'], $input_hash ) ) {
 			return $this->refuse( $clean, new WP_Error( 'newspack_abilities_idempotency_key_reused', __( 'This idempotency key was used for a different action. Use a new key.', 'newspack-plugin' ), [ 'status' => 409 ] ) );
 		}
-		if ( Audit_Log::OUTCOME_STARTED === $prior['outcome'] ) {
-			return $this->refuse( $clean, self::in_progress( true ) );
+		if ( Audit_Log::OUTCOME_STARTED === $prior['outcome'] || self::ERROR_EXCEPTION === $prior['error_code'] ) {
+			$prior = $this->recover( $clean, $prior );
+			if ( is_wp_error( $prior ) ) {
+				return $this->refuse( $clean, $prior );
+			}
 		}
 		Audit_Log::insert(
 			$this->row(
@@ -345,13 +425,29 @@ class Ability extends \WP_Ability {
 			)
 		);
 		if ( Audit_Log::OUTCOME_OK !== $prior['outcome'] ) {
-			return new WP_Error(
-				(string) $prior['error_code'],
-				__( 'This action already ran under this key and failed, possibly after money moved. Check the order notes before trying again with a new key and a new approval.', 'newspack-plugin' ),
-				[ 'status' => 409 ]
-			);
+			$never_ran = Money_Call::never_ran();
+			if ( $never_ran->get_error_code() === $prior['error_code'] ) {
+				return $never_ran;
+			}
+			// What the call did before it failed, such as the money it refunded.
+			$done = (array) json_decode( (string) $prior['changes'], true );
+			return new WP_Error( (string) $prior['error_code'], self::failure_message( $done ), array_merge( $done, [ 'status' => 409 ] ) );
 		}
 		return json_decode( (string) $prior['output'], true );
+	}
+
+	/**
+	 * What to tell staff about a call that failed.
+	 *
+	 * @param array $done What it did before it failed.
+	 */
+	private static function failure_message( array $done ): string {
+		if ( ! empty( $done['refunded'] ) && false === ( $done['cancelled'] ?? null ) ) {
+			return empty( $done['gatewayRefund'] )
+				? __( 'The refund was recorded, but the subscription was not canceled. Cancel it separately.', 'newspack-plugin' )
+				: __( 'The money was returned, but the subscription was not canceled. Cancel it separately.', 'newspack-plugin' );
+		}
+		return __( 'This action already ran under this key and failed, possibly after money moved. Check the order notes before trying again with a new key and a new approval.', 'newspack-plugin' );
 	}
 
 	/**
@@ -515,6 +611,17 @@ class Ability extends \WP_Ability {
 	}
 
 	/**
+	 * The lock a money call holds on its idempotency key. Lock names are shared
+	 * by every site on the database server, so it includes this site's table. The
+	 * table's collation ignores case in a key, so the lock does too.
+	 *
+	 * @param string $key Idempotency key.
+	 */
+	private function key_lock_name( string $key ): string {
+		return 'newspack_money_key_' . md5( DB_NAME . Audit_Log::get_table_name() . $this->get_name() . strtolower( $key ) );
+	}
+
+	/**
 	 * Take a database lock, waiting up to ten seconds.
 	 *
 	 * @param string $name Lock name.
@@ -522,7 +629,8 @@ class Ability extends \WP_Ability {
 	private static function acquire_lock( string $name ): bool {
 		global $wpdb;
 		/**
-		 * Seconds a money call waits for another on the same reader to finish.
+		 * Seconds a money call waits for another with the same key, and then for
+		 * another on the same reader, to finish.
 		 *
 		 * @param int $seconds Seconds.
 		 */

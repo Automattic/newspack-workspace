@@ -27,9 +27,25 @@ final class Block_Dark_Colors {
 	const ATTRIBUTE = 'newspackDark';
 
 	/**
+	 * The block support that asks for dark colors. It is 'button' on a block that has color support, skips color
+	 * serialization and renders an inner core button with the same color attributes.
+	 */
+	const SUPPORT = 'newspackDarkColors';
+
+	/**
 	 * Holds the light palette for everything inside.
 	 */
 	const PINNED_CLASS = 'newspack-keep-light';
+
+	/**
+	 * Marks the theme's footers. A block with this class on a dark palette color is a dark surface in both schemes.
+	 */
+	const FOOTER_CLASS = 'is-footer';
+
+	/**
+	 * Added next to the pinned class when a block is pinned because it is a dark surface.
+	 */
+	const DARK_SURFACE_CLASS = 'newspack-dark-surface';
 
 	/**
 	 * Palette slugs of the classic theme. The stylesheet maps their classes to palette colors.
@@ -37,6 +53,13 @@ final class Block_Dark_Colors {
 	const LEGACY_SLUGS = [ 'primary', 'primary-variation', 'secondary', 'secondary-variation', 'dark-gray', 'medium-gray', 'light-gray', 'white' ];
 
 	const COLOR_FUNCTIONS = 'rgba?|hsla?|hwb|lab|lch|oklab|oklch|color';
+
+	/**
+	 * Dark slugs of the palettes of this request, keyed by a hash of the palette.
+	 *
+	 * @var array[]
+	 */
+	private static $dark_slugs = [];
 
 	/**
 	 * Initializer.
@@ -48,7 +71,7 @@ final class Block_Dark_Colors {
 	}
 
 	/**
-	 * Add the attribute to a block type that takes dark colors.
+	 * Add the attribute to a block type that takes dark colors, unless the block defines it.
 	 *
 	 * @param array  $args The block type arguments.
 	 * @param string $name The block name.
@@ -57,8 +80,8 @@ final class Block_Dark_Colors {
 	public static function register_attribute( $args, $name ) {
 		$supports = $args['supports'] ?? [];
 		if ( is_array( $args ) && self::takes_dark_colors( $name, is_array( $supports ) ? $supports : [] ) ) {
-			$args['attributes']                    = $args['attributes'] ?? [];
-			$args['attributes'][ self::ATTRIBUTE ] = [ 'type' => 'object' ];
+			$args['attributes']                      = $args['attributes'] ?? [];
+			$args['attributes'][ self::ATTRIBUTE ] ??= [ 'type' => 'object' ];
 		}
 
 		return $args;
@@ -68,7 +91,8 @@ final class Block_Dark_Colors {
 	 * Whether a block type can have dark colors.
 	 *
 	 * A block that skips color serialization puts its colors on an inner
-	 * element only it knows, so it is left out. Button is known to the theme.
+	 * element only it knows, so it is left out. Button is known to the theme,
+	 * and so is a block that says it renders one.
 	 *
 	 * @param string $name     The block name.
 	 * @param array  $supports The block supports.
@@ -79,7 +103,7 @@ final class Block_Dark_Colors {
 		if ( 'core/cover' === $name || ( true !== $color && ! is_array( $color ) ) ) {
 			return false;
 		}
-		if ( 'core/button' === $name || true === $color ) {
+		if ( 'core/button' === $name || self::supports_button_colors( $supports ) || true === $color ) {
 			return true;
 		}
 		foreach ( [ $color, $supports['background'] ?? [] ] as $support ) {
@@ -93,22 +117,40 @@ final class Block_Dark_Colors {
 	}
 
 	/**
+	 * Whether block supports ask for dark colors as a button.
+	 *
+	 * @param mixed $supports The block supports.
+	 * @return bool
+	 */
+	private static function supports_button_colors( $supports ): bool {
+		return is_array( $supports ) && 'button' === ( $supports[ self::SUPPORT ] ?? null );
+	}
+
+	/**
 	 * Mark a block that keeps its light colors, or write its dark ones on the wrapper.
+	 *
+	 * A block that renders a core button is left alone. That button went through this filter
+	 * already, and marking the block around it as pinned would hide the button's dark colors.
 	 *
 	 * @param mixed $block_content The rendered markup.
 	 * @param mixed $block         The parsed block.
 	 * @return mixed The markup.
 	 */
 	public static function render_block( $block_content, $block ) {
-		if ( ! is_string( $block_content ) || '' === $block_content || empty( $block['blockName'] ) ) {
+		if ( ! is_string( $block_content ) || '' === $block_content || empty( $block['blockName'] ) || ! Dark_Mode::is_enabled() ) {
 			return $block_content;
 		}
 
-		$name   = $block['blockName'];
+		$name       = $block['blockName'];
+		$block_type = \WP_Block_Type_Registry::get_instance()->get_registered( $name );
+		if ( $block_type && self::supports_button_colors( $block_type->supports ) ) {
+			return $block_content;
+		}
+
 		$attrs  = is_array( $block['attrs'] ?? null ) ? $block['attrs'] : [];
 		$colors = self::get_dark_colors( $name, $attrs );
 		$pinned = self::is_pinned( $name, $attrs, $colors );
-		if ( ( ! $pinned && ! $colors ) || ! Dark_Mode::is_enabled() ) {
+		if ( ! $pinned && ! $colors ) {
 			return $block_content;
 		}
 
@@ -121,6 +163,9 @@ final class Block_Dark_Colors {
 				return $block_content;
 			}
 			$processor->add_class( self::PINNED_CLASS );
+			if ( self::is_dark_surface_pin( $name, $attrs, $colors ) ) {
+				$processor->add_class( self::DARK_SURFACE_CLASS );
+			}
 
 			return $processor->get_updated_html();
 		}
@@ -188,9 +233,70 @@ final class Block_Dark_Colors {
 
 		return match ( self::get_light_background( $attrs ) ) {
 			'custom'  => true,
-			'palette' => is_array( $dark ) && true === ( $dark['keepLight'] ?? false ),
+			'palette' => ( is_array( $dark ) && true === ( $dark['keepLight'] ?? false ) ) || self::is_dark_surface( $attrs ),
 			default   => false,
 		};
+	}
+
+	/**
+	 * Whether a block is pinned because it is a dark surface, and not for a color with no dark version.
+	 *
+	 * @param string   $name   The block name.
+	 * @param array    $attrs  The block attributes.
+	 * @param string[] $colors The block's dark colors.
+	 * @return bool
+	 */
+	private static function is_dark_surface_pin( string $name, array $attrs, array $colors ): bool {
+		return 'core/cover' !== $name
+			&& ! isset( $colors['background'] )
+			&& ! isset( $colors['gradient'] )
+			&& 'palette' === self::get_light_background( $attrs )
+			&& self::is_dark_surface( $attrs );
+	}
+
+	/**
+	 * Whether a block has the footer class and a background that is a dark color of the light palette.
+	 *
+	 * Such a footer is dark on the light page already, so it keeps that palette on the dark page instead of turning light.
+	 *
+	 * @param array $attrs The block attributes.
+	 * @return bool
+	 */
+	private static function is_dark_surface( array $attrs ): bool {
+		$class_name = is_string( $attrs['className'] ?? null ) ? $attrs['className'] : '';
+		if ( ! in_array( self::FOOTER_CLASS, preg_split( '/\s+/', $class_name ), true ) ) {
+			return false;
+		}
+
+		$slug = $attrs['backgroundColor'] ?? '';
+		if ( ! is_string( $slug ) || '' === $slug ) {
+			$value = $attrs['style']['color']['background'] ?? '';
+			$slug  = is_string( $value ) ? self::get_palette_slug( $value ) : '';
+		}
+
+		return '' !== $slug && in_array( $slug, self::get_dark_slugs( Dark_Mode::get_light_palette() ), true );
+	}
+
+	/**
+	 * The slugs of a palette's colors that take white text.
+	 *
+	 * @param string[] $palette Colors keyed by slug.
+	 * @return string[]
+	 */
+	public static function get_dark_slugs( array $palette ): array {
+		$key = md5( (string) \wp_json_encode( $palette ) );
+		if ( ! isset( self::$dark_slugs[ $key ] ) ) {
+			$dark = [];
+			foreach ( $palette as $slug => $color ) {
+				$hex = Contrast::resolve_color( $color, $palette );
+				if ( '' !== $hex && Status_Colors::is_dark( $hex ) ) {
+					$dark[] = (string) $slug;
+				}
+			}
+			self::$dark_slugs[ $key ] = $dark;
+		}
+
+		return self::$dark_slugs[ $key ];
 	}
 
 	/**
@@ -211,7 +317,7 @@ final class Block_Dark_Colors {
 		// Navigation has no color support and keeps its custom value in an attribute of its own.
 		$value = $style['color']['background'] ?? $attrs['customBackgroundColor'] ?? '';
 		if ( '' === $slug && is_string( $value ) ) {
-			$slug = self::get_preset_slug( $value, 'color' );
+			$slug = self::get_palette_slug( $value );
 		}
 		if ( is_string( $slug ) && '' !== $slug ) {
 			return self::get_slug_background( $slug );
@@ -232,19 +338,31 @@ final class Block_Dark_Colors {
 		}
 
 		// Core still prints its default palette, which has no dark version, for posts that use it.
-		$default = \wp_get_global_settings( [ 'color', 'palette' ] )['default'] ?? [];
+		return in_array( $slug, self::get_core_slugs(), true ) ? 'custom' : '';
+	}
 
-		return in_array( $slug, array_column( $default, 'slug' ), true ) ? 'custom' : '';
+	/**
+	 * The slugs of core's default palette.
+	 *
+	 * @return string[]
+	 */
+	private static function get_core_slugs(): array {
+		return array_column( \wp_get_global_settings( [ 'color', 'palette' ] )['default'] ?? [], 'slug' );
 	}
 
 	/**
 	 * Whether a color is so see-through that the page behind it decides how it looks.
+	 *
+	 * A custom property counts when it falls back to a see-through color, since its own value is unknown here.
 	 *
 	 * @param string $value The CSS color.
 	 * @return bool
 	 */
 	private static function is_see_through( string $value ): bool {
 		$value = strtolower( trim( $value ) );
+		if ( preg_match( '/^var\(\s*--[\w-]+\s*,(.+)\)$/', $value, $matches ) ) {
+			return self::is_see_through( $matches[1] );
+		}
 		if ( 'transparent' === $value ) {
 			return true;
 		}
@@ -309,6 +427,29 @@ final class Block_Dark_Colors {
 		$pattern = sprintf( '/^(?:var:preset\|%1$s\|([a-z0-9_-]+)|var\(\s*--wp--preset--%1$s--([a-z0-9_-]+)\s*\))$/i', $type );
 
 		return preg_match( $pattern, trim( $value ), $matches ) ? end( $matches ) : '';
+	}
+
+	/**
+	 * The slug of the palette color a value shows, with or without a fallback for other themes.
+	 *
+	 * When this site has no such color, the fallback is what shows, so that is read instead.
+	 *
+	 * @param string $value A value such as var:preset|color|base-2 or var(--wp--preset--color--base-2, #f0f0f0).
+	 * @return string The slug, or an empty string when the value is not a palette color.
+	 */
+	private static function get_palette_slug( string $value ): string {
+		$value = trim( $value );
+		if ( preg_match( '/^var\(\s*--wp--preset--color--([a-z0-9_-]+)\s*,(.+)\)$/i', $value, $matches ) ) {
+			// Contrast prints accent-contrast outside the palette.
+			if ( 'accent-contrast' === $matches[1] || isset( Dark_Mode::get_light_palette()[ $matches[1] ] ) ) {
+				return $matches[1];
+			}
+
+			// Core prints its default colors on every site, so their fallback never shows.
+			return in_array( $matches[1], self::get_core_slugs(), true ) ? '' : self::get_palette_slug( $matches[2] );
+		}
+
+		return self::get_preset_slug( $value, 'color' );
 	}
 
 	/**

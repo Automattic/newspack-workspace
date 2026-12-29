@@ -1,6 +1,10 @@
 window.newspack_content_blocks_data = { assets_path: '' };
 
-const { queryCriteriaFromAttributes, getContextualPreviewQuery, getContextualEditorSupport } = require( './utils' );
+jest.mock( '@wordpress/data', () => ( { register: jest.fn(), select: jest.fn() } ) );
+
+const { select: selectFromPage } = require( '@wordpress/data' );
+const { STORE_NAMESPACE } = require( './store' );
+const { queryCriteriaFromAttributes, getContextualPreviewQuery, getContextualEditorSupport, postsBlockSelector } = require( './utils' );
 
 describe( 'queryCriteriaFromAttributes', () => {
 	it( 'keeps the included post statuses in Static mode, so selected drafts can load', () => {
@@ -50,5 +54,41 @@ describe( 'getContextualEditorSupport', () => {
 
 	it( 'offers neither in posts and pages', () => {
 		expect( getContextualEditorSupport( 'post' ) ).toEqual( { isArchiveContext: false, isTemplateContext: false } );
+	} );
+} );
+
+describe( 'postsBlockSelector', () => {
+	const realPosts = [ { id: 1 }, { id: 2 } ];
+	const pageBlockEditor = { getBlocks: () => [ { clientId: 'template', name: 'core/group', innerBlocks: [] } ] };
+
+	// With the template shown, the edited post's blocks keep their own clientIds while the canvas renders clones.
+	const selectFor = blockEditor => namespace =>
+		( {
+			'core/block-editor': blockEditor,
+			'core/editor': {
+				getEditedPostAttribute: attribute =>
+					'blocks' === attribute ? [ { clientId: 'edited-loop', name: 'newspack-blocks/homepage-articles', innerBlocks: [] } ] : [],
+			},
+			[ STORE_NAMESPACE ]: { getPosts: () => realPosts, getError: () => undefined, isUIDisabled: () => false },
+		} )[ namespace ];
+
+	beforeEach( () => {
+		selectFromPage.mockImplementation( namespace => ( 'core/block-editor' === namespace ? pageBlockEditor : undefined ) );
+	} );
+
+	it( 'shows real posts for a block in the page editor, even when its clientId is not in the edited post', () => {
+		const props = postsBlockSelector( selectFor( pageBlockEditor ), { clientId: 'rendered-clone', attributes: { postsToShow: 2 } } );
+
+		expect( props.isEditorBlock ).toBe( true );
+		expect( props.latestPosts ).toBe( realPosts );
+	} );
+
+	it( 'shows sample posts in a block preview, which renders in a registry of its own', () => {
+		const previewBlockEditor = { getBlocks: () => [] };
+		const props = postsBlockSelector( selectFor( previewBlockEditor ), { clientId: 'preview-loop', attributes: { postsToShow: 3 } } );
+
+		expect( props.isEditorBlock ).toBe( false );
+		expect( props.latestPosts ).toHaveLength( 3 );
+		expect( props.latestPosts[ 0 ].title.rendered ).toBe( 'Post Title' );
 	} );
 } );

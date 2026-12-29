@@ -36,17 +36,22 @@ describe( 'Light and Dark Switch edit', () => {
 		window.newspack_blocks = { is_dark_mode_enabled: '1' };
 		const { container } = render( <Edit attributes={ { className: 'is-style-toggle' } } /> );
 		expect( screen.getByText( 'Dark mode' ) ).toBeInTheDocument();
-		expect( container.querySelector( '.newspack-color-scheme-switch__toggle--capsule .newspack-color-scheme-switch__knob' ) ).toBeInTheDocument();
+		const toggle = container.querySelector( '.newspack-ui__switch' );
+		expect( toggle ).toHaveClass( 'newspack-ui__switch--inherit-color' );
+		expect( toggle ).not.toHaveClass( 'newspack-ui__switch--icons' );
+		expect( screen.getByText( 'Dark mode' ) ).not.toHaveClass( 'screen-reader-text' );
 	} );
 
 	it( 'shows the sun and moon switch, labeled only for screen readers, in the Day and night style', () => {
 		window.newspack_blocks = { is_dark_mode_enabled: '1' };
 		const { container } = render( <Edit attributes={ { className: 'is-style-day-night' } } /> );
-		const toggle = container.querySelector( '.newspack-color-scheme-switch__toggle--day-night' );
+		const toggle = container.querySelector( '.newspack-ui__switch' );
+		expect( toggle ).toHaveClass( 'newspack-ui__switch--icons' );
 		expect( screen.getByText( 'Dark mode' ) ).toHaveClass( 'screen-reader-text' );
-		expect( toggle.querySelector( '.newspack-color-scheme-switch__label' ) ).not.toBeInTheDocument();
-		expect( toggle.style.getPropertyValue( '--newspack-color-scheme-switch-sun' ) ).toContain( 'data:image/svg+xml' );
-		expect( toggle.querySelectorAll( '.newspack-color-scheme-switch__mark svg' ) ).toHaveLength( 1 );
+		const SUN_RAY = encodeURIComponent( 'M3 12' );
+		expect( toggle.style.getPropertyValue( '--newspack-ui-switch-icon-off' ) ).toContain( SUN_RAY );
+		expect( toggle.style.getPropertyValue( '--newspack-ui-switch-icon-on' ) ).toContain( 'data:image/svg+xml' );
+		expect( toggle.style.getPropertyValue( '--newspack-ui-switch-icon-on' ) ).not.toContain( SUN_RAY );
 	} );
 
 	it( 'shows the Simple style for an unknown style', () => {

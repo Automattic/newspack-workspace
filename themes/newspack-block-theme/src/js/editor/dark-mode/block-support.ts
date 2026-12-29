@@ -32,15 +32,34 @@ type BackgroundSupport = {
 	__experimentalDefaultControls?: { gradient?: boolean };
 };
 
+type BlockSettings = {
+	supports?: { color?: unknown };
+	attributes?: Record< string, unknown >;
+	[ key: string ]: unknown;
+};
+
+/**
+ * Give a block with color support the attribute its dark colors are stored in,
+ * unless the block defines it.
+ */
+export const addDarkAttribute = ( settings: BlockSettings ): BlockSettings =>
+	settings.supports?.color ? { ...settings, attributes: { newspackDark: { type: 'object' }, ...settings.attributes } } : settings;
+
 const skipsColors = ( skip?: boolean | string[] ) =>
 	Array.isArray( skip ) ? skip.some( feature => [ 'text', 'background', 'gradient', 'gradients' ].includes( feature ) ) : !! skip;
 
 /**
  * What the Light and Dark rows can offer on a block, or null when the block
  * keeps core's color controls. Blocks that paint their colors somewhere other
- * than the wrapper keep them, except Button, which the dark styles cover.
+ * than the wrapper keep them, except Button and blocks that render one, which
+ * the dark styles cover.
  */
-export const readColorRowSupport = ( name: string, colorSupport: unknown, backgroundSupport: unknown ): ColorRowSupport | null => {
+export const readColorRowSupport = (
+	name: string,
+	colorSupport: unknown,
+	backgroundSupport: unknown,
+	darkColorsSupport?: unknown
+): ColorRowSupport | null => {
 	if ( ! colorSupport || name === 'core/cover' ) {
 		return null;
 	}
@@ -48,6 +67,7 @@ export const readColorRowSupport = ( name: string, colorSupport: unknown, backgr
 	const background: BackgroundSupport = backgroundSupport && typeof backgroundSupport === 'object' ? backgroundSupport : {};
 	if (
 		name !== 'core/button' &&
+		darkColorsSupport !== 'button' &&
 		( skipsColors( color.__experimentalSkipSerialization ) || skipsColors( background.__experimentalSkipSerialization ) )
 	) {
 		return null;
@@ -79,7 +99,15 @@ export const getColorRowSupport = ( name: string ): ColorRowSupport | null => {
 		if ( ! getBlockType( name ) ) {
 			return null;
 		}
-		cache.set( name, readColorRowSupport( name, getBlockSupport( name, 'color' ), getBlockSupport( name, 'background' ) ) );
+		cache.set(
+			name,
+			readColorRowSupport(
+				name,
+				getBlockSupport( name, 'color' ),
+				getBlockSupport( name, 'background' ),
+				getBlockSupport( name, 'newspackDarkColors' )
+			)
+		);
 	}
 	return cache.get( name ) ?? null;
 };

@@ -16,6 +16,12 @@ use Newspack\Newspack_UI_Icons;
  */
 class Newspack_UI {
 	/**
+	 * How long a snackbar that hides on its own stays up, in milliseconds. Matches
+	 * AUTOHIDE_DELAY in src/newspack-ui/js/notices.ts, for pages without JavaScript.
+	 */
+	const SNACKBAR_AUTOHIDE_DELAY = 8000;
+
+	/**
 	 * The WooCommerce notice template being buffered, if any.
 	 *
 	 * @var string|null
@@ -344,6 +350,7 @@ class Newspack_UI {
 			return;
 		}
 		?>
+		<noscript><style><?php echo self::get_noscript_notice_css(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static CSS. ?></style></noscript>
 		<div id="newspack-ui__notices" class="newspack-ui">
 			<div class="newspack-ui__snackbar">
 				<?php foreach ( self::$notices as $notice ) : ?>
@@ -372,6 +379,24 @@ class Newspack_UI {
 			</div>
 		</div>
 		<?php
+	}
+
+	/**
+	 * CSS that shows the notices open on load when JavaScript, which opens them, is off.
+	 * Notices that hide on their own fade out after the same delay; the others stay, and
+	 * their close button, which needs JavaScript, is hidden.
+	 *
+	 * @return string
+	 */
+	private static function get_noscript_notice_css(): string {
+		$item     = '#newspack-ui__notices .newspack-ui__snackbar__item[data-active-on-load="true"]';
+		$autohide = $item . '[data-autohide="true"]';
+		$delay    = self::SNACKBAR_AUTOHIDE_DELAY . 'ms';
+		return $item . '{height:auto;opacity:1;pointer-events:auto;transform:none;width:min(var(--newspack-ui-width-s),100%);}'
+			. $item . ' .newspack-ui__snackbar__close{display:none;}'
+			. '@keyframes newspack-ui-snackbar-noscript-out{to{opacity:0;visibility:hidden;pointer-events:none;}}'
+			. $autohide . '{animation:newspack-ui-snackbar-noscript-out var(--newspack-ui-duration-snackbar) var(--newspack-ui-ease-snackbar) ' . $delay . ' forwards;}'
+			. '@media (prefers-reduced-motion:reduce){' . $autohide . '{animation-duration:0s;}}';
 	}
 
 	/**
@@ -438,6 +463,95 @@ class Newspack_UI {
 	}
 
 	/**
+	 * Print a switch.
+	 *
+	 * @param array $args Switch arguments, as described in get_switch().
+	 */
+	public static function print_switch( array $args ): void {
+		echo self::get_switch( $args ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+	}
+
+	/**
+	 * Markup for a Newspack UI switch: a checkbox with the switch role and a drawn track.
+	 *
+	 * @param array $args {
+	 *     Switch arguments.
+	 *     @type string $label      Required. The switch's name.
+	 *     @type bool   $hide_label Optional. Keep the label for screen readers only.
+	 *     @type string $icon_off   Optional. Newspack UI icon shown when off. Needs icon_on.
+	 *     @type string $icon_on    Optional. Newspack UI icon shown when on. Needs icon_off.
+	 *     @type string $class      Optional. Extra classes. Add newspack-ui__switch--inherit-color to take the color of the surrounding text.
+	 *     @type string $id         Optional. The input's ID.
+	 *     @type string $name       Optional. The input's name.
+	 *     @type string $value      Optional. The input's value.
+	 *     @type bool   $checked    Optional. Whether the switch is on.
+	 *     @type bool   $disabled   Optional. Whether the switch is disabled.
+	 * }
+	 * @return string Switch HTML. Empty without a label.
+	 */
+	public static function get_switch( array $args ): string {
+		$label = (string) ( $args['label'] ?? '' );
+		if ( '' === trim( $label ) ) {
+			_doing_it_wrong( __METHOD__, 'A switch needs a label.', '6.64.0' );
+			return '';
+		}
+
+		$classes = [ 'newspack-ui__switch' ];
+		$style   = '';
+		if ( ! empty( $args['icon_off'] ) || ! empty( $args['icon_on'] ) ) {
+			$icon_off = self::get_icon_image( (string) ( $args['icon_off'] ?? '' ) );
+			$icon_on  = self::get_icon_image( (string) ( $args['icon_on'] ?? '' ) );
+			if ( $icon_off && $icon_on ) {
+				$classes[] = 'newspack-ui__switch--icons';
+				$style     = '--newspack-ui-switch-icon-off: ' . $icon_off . '; --newspack-ui-switch-icon-on: ' . $icon_on;
+			} else {
+				_doing_it_wrong( __METHOD__, 'A switch takes both icon_off and icon_on, or neither.', '6.64.0' );
+			}
+		}
+		if ( ! empty( $args['class'] ) ) {
+			$classes[] = $args['class'];
+		}
+
+		$attributes = '';
+		foreach ( [ 'id', 'name', 'value' ] as $attribute ) {
+			if ( isset( $args[ $attribute ] ) ) {
+				$attributes .= ' ' . $attribute . '="' . \esc_attr( $args[ $attribute ] ) . '"';
+			}
+		}
+		$attributes .= empty( $args['checked'] ) ? '' : ' checked';
+		$attributes .= empty( $args['disabled'] ) ? '' : ' disabled';
+
+		ob_start();
+		?>
+		<label class="<?php echo \esc_attr( implode( ' ', $classes ) ); ?>"<?php echo $style ? ' style="' . \esc_attr( $style ) . '"' : ''; ?>>
+			<span class="newspack-ui__switch__label<?php echo empty( $args['hide_label'] ) ? '' : ' screen-reader-text'; ?>"><?php echo \esc_html( $label ); ?></span>
+			<input type="checkbox" role="switch" class="newspack-ui__switch__input" autocomplete="off"<?php echo $attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>>
+			<span class="newspack-ui__switch__track" aria-hidden="true"><span class="newspack-ui__switch__fill"></span><span class="newspack-ui__switch__knob"></span><span class="newspack-ui__switch__mark"></span></span>
+		</label>
+		<?php
+		return ob_get_clean();
+	}
+
+	/**
+	 * An icon as a CSS image, which the switch uses as a mask.
+	 *
+	 * The stroke is heavier than the icon's own because the switch draws it at 16px. The root's fill="none" goes
+	 * because an icon whose paths set no fill would be invisible as a mask; print_svg() drops it too.
+	 *
+	 * @param string $icon Newspack UI icon name.
+	 * @return string CSS `url()` value. Empty when there is no such icon.
+	 */
+	private static function get_icon_image( string $icon ): string {
+		$svg = Newspack_UI_Icons::get_svg( $icon );
+		if ( null === $svg ) {
+			return '';
+		}
+		$svg = preg_replace( [ '/\s+/', '/^(<svg[^>]*) fill="none"/' ], [ ' ', '$1' ], $svg );
+		$svg = str_replace( 'stroke-width="1.5"', 'stroke-width="1.75"', $svg );
+		return 'url("data:image/svg+xml,' . rawurlencode( $svg ) . '")';
+	}
+
+	/**
 	 * Generate markup for a Newspack UI modal.
 	 *
 	 * @param array $args {
@@ -470,7 +584,7 @@ class Newspack_UI {
 	 *     }
 	 *     @type string $actions_layout Optional. A medium or larger modal or step prints its actions in a right-aligned
 	 *                                  row at their natural width, filling the width on small screens; 'column' stacks
-	 *                                  them at full width instead. A small or x-small modal or step always stacks them.
+	 *                                  them at full width instead. A small modal or step always stacks them.
 	 *     @type array $steps Optional. Steps shown one at a time in the same dialog, keyed by step name. Each step takes
 	 *                        its own title, content, content_is_safe, footer, form, actions and hide_header, which default to empty
 	 *                        rather than the modal's. Size, actions_layout, form_action and form_class fall back to the
@@ -703,6 +817,7 @@ class Newspack_UI {
 					<a class="newspack-ui__link" href="#links">Links</a>
 					<a class="newspack-ui__link" href="#form-elements">Inputs and select</a>
 					<a class="newspack-ui__link" href="#choices">Checkboxes, radios and choice cards</a>
+					<a class="newspack-ui__link" href="#switches">Switch</a>
 					<a class="newspack-ui__link" href="#badges">Badge and status</a>
 					<a class="newspack-ui__link" href="#meters">Meter</a>
 					<a class="newspack-ui__link" href="#notices">Notices and snackbar</a>
@@ -985,6 +1100,55 @@ class Newspack_UI {
 						</div>
 					</div>
 				</div>
+			</section>
+
+			<section id="switches" class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-5">
+				<h2>Switch</h2>
+				<p>For a setting that applies at once. It always has a label, and takes two icons or none. Add <code>newspack-ui__switch--inherit-color</code> to take the color of the surrounding text.</p>
+				<?php
+				$demo_switch_icons = [
+					'plain' => [],
+					'icons' => [
+						'icon_off' => 'shadow',
+						'icon_on'  => 'moon',
+					],
+				];
+				foreach ( $demo_switch_icons as $demo_switch ) :
+					?>
+					<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-6">
+						<?php
+						self::print_switch( array_merge( $demo_switch, [ 'label' => 'Off' ] ) );
+						self::print_switch(
+							array_merge(
+								$demo_switch,
+								[
+									'label'   => 'On',
+									'checked' => true,
+								]
+							)
+						);
+						self::print_switch(
+							array_merge(
+								$demo_switch,
+								[
+									'label'    => 'Disabled',
+									'disabled' => true,
+								]
+							)
+						);
+						self::print_switch(
+							array_merge(
+								$demo_switch,
+								[
+									'label'    => 'On, disabled',
+									'checked'  => true,
+									'disabled' => true,
+								]
+							)
+						);
+						?>
+					</div>
+				<?php endforeach; ?>
 			</section>
 
 			<section id="badges" class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-5">

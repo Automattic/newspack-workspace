@@ -853,6 +853,10 @@ class Newspack_Test_UI_Theme_Style extends WP_UnitTestCase {
 		$this->assertStringContainsString( '--newspack-ui-radius-badge:calc(' . $expected . ' * 0.5);', $css );
 		$this->assertStringContainsString( '--newspack-ui-radius-surface:min(calc(' . $expected . ' * 1.5), 24px);', $css );
 		$this->assertStringContainsString( '--newspack-ui-radius-sheet:min(calc(' . $expected . ' * 2), 24px);', $css );
+		$this->assertStringContainsString( '--newspack-ui-border-radius-m:min(' . $expected . ', 6px);', $css );
+		$this->assertStringContainsString( '--newspack-ui-border-radius-s:min(' . $expected . ', 4px);', $css );
+		$this->assertStringContainsString( '--newspack-ui-border-radius-xs:min(' . $expected . ', 3px);', $css );
+		$this->assertStringContainsString( '--newspack-ui-border-radius-2xs:min(' . $expected . ', 2px);', $css );
 	}
 
 	/**
@@ -880,6 +884,37 @@ class Newspack_Test_UI_Theme_Style extends WP_UnitTestCase {
 		remove_all_filters( 'wp_theme_json_data_user' );
 		$this->set_user_styles( [ 'elements' => [ 'button' => [ 'border' => [ 'radius' => 'var(--x)' ] ] ] ] );
 		$this->assertSame( '', Newspack_UI_Theme_Style::get_button_radius() );
+	}
+
+	/**
+	 * A theme radius preset picked for buttons in Global Styles gives newspack-ui its length.
+	 */
+	public function test_button_radius_from_theme_preset(): void {
+		add_filter(
+			'wp_theme_json_data_theme',
+			function ( $data ) {
+				return $data->update_with(
+					[
+						'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+						'settings' => [
+							'border' => [
+								'radiusSizes' => [
+									[
+										'name' => 'Large',
+										'slug' => 'large',
+										'size' => '0.5rem',
+									],
+								],
+							],
+						],
+					]
+				);
+			}
+		);
+		$this->set_user_styles( [ 'elements' => [ 'button' => [ 'border' => [ 'radius' => 'var:preset|border-radius|large' ] ] ] ] );
+
+		$this->assertSame( '0.5rem', Newspack_UI_Theme_Style::get_button_radius() );
+		remove_all_filters( 'wp_theme_json_data_theme' );
 	}
 
 	/**

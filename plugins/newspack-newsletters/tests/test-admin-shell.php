@@ -283,6 +283,25 @@ class Admin_Shell_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Only standalone screens opt out of the Newspack brand colors.
+	 */
+	public function test_body_class_drops_newspack_branding_in_standalone_mode_only() {
+		$_GET['page'] = 'newspack-newsletters-list';
+		set_current_screen( 'admin_page_newspack-newsletters-list' );
+
+		add_filter( 'newspack_newsletters_admin_bundled_mode', '__return_false' );
+		$standalone_classes = explode( ' ', Admin_Shell::add_body_class( '' ) );
+		remove_all_filters( 'newspack_newsletters_admin_bundled_mode' );
+		add_filter( 'newspack_newsletters_admin_bundled_mode', '__return_true' );
+		$bundled_classes = explode( ' ', Admin_Shell::add_body_class( '' ) );
+		unset( $_GET['page'] );
+
+		$this->assertContains( 'newspack-page-unbranded', $standalone_classes );
+		$this->assertNotContains( 'newspack-page-unbranded', $bundled_classes );
+		$this->assertContains( 'newspack-newsletters-admin-screen--bundled', $bundled_classes );
+	}
+
+	/**
 	 * Off-page calls pass through unchanged.
 	 */
 	public function test_highlight_parent_menu_passes_through_off_page() {

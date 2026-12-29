@@ -41,6 +41,21 @@ class Newspack_Test_Complimentary_Access_Reports extends WP_UnitTestCase {
 		$this->paid_ids = [ $this->subscription_post(), $this->subscription_post() ];
 		$this->comp_id = $this->subscription_post();
 		update_post_meta( $this->comp_id, Complimentary_Access::META_KEY, 'yes' );
+		$this->start_new_request();
+	}
+
+	/**
+	 * Forget what the class remembers for the length of a request.
+	 */
+	private function start_new_request() {
+		foreach ( [
+			'has_stamped_records' => null,
+			'stamped_counts'      => [],
+		] as $name => $initial_value ) {
+			$remembered_property = new ReflectionProperty( Complimentary_Access_Reports::class, $name );
+			$remembered_property->setAccessible( true );
+			$remembered_property->setValue( null, $initial_value );
+		}
 	}
 
 	/**
@@ -247,6 +262,52 @@ class Newspack_Test_Complimentary_Access_Reports extends WP_UnitTestCase {
 		} finally {
 			unset( $_GET[ Complimentary_Access_Reports::LIST_FILTER_PARAM ] );
 		}
+	}
+
+	/**
+	 * Without a stamped order or subscription the list is neither filtered nor counted again,
+	 * even where a product carries the flag, which shares the stamp's meta key and table. That
+	 * holds as soon as the last comp is deleted.
+	 */
+	public function test_list_is_unfiltered_by_default_without_comps() {
+		global $wpdb;
+		set_current_screen( 'edit-shop_subscription' );
+		update_post_meta( self::factory()->post->create( [ 'post_type' => 'product' ] ), Complimentary_Access::META_KEY, 'yes' );
+
+		$load_list = function () use ( $wpdb ) {
+			$this->start_new_request();
+			$query                   = new WP_Query();
+			$GLOBALS['wp_the_query'] = $query;
+			$query->set( 'post_type', 'shop_subscription' );
+			Complimentary_Access_Reports::filter_legacy_list_query( $query );
+			$queries_before_counting = $wpdb->num_queries;
+			$counts                  = Complimentary_Access_Reports::filter_legacy_list_counts( (object) [ 'wc-active' => 3 ], 'shop_subscription' );
+			return [
+				'is_filtered'   => in_array( Complimentary_Access::get_meta_query_clause( 'exclude' ), (array) $query->get( 'meta_query' ), true ),
+				'active'        => $counts->{'wc-active'},
+				'count_queries' => $wpdb->num_queries - $queries_before_counting,
+			];
+		};
+
+		$this->assertSame(
+			[
+				'is_filtered'   => true,
+				'active'        => 2,
+				'count_queries' => 1,
+			],
+			$load_list()
+		);
+
+		wp_delete_post( $this->comp_id, true );
+
+		$this->assertSame(
+			[
+				'is_filtered'   => false,
+				'active'        => 3,
+				'count_queries' => 0,
+			],
+			$load_list()
+		);
 	}
 
 	/**

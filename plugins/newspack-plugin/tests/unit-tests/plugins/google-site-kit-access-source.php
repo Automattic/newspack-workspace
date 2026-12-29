@@ -54,7 +54,11 @@ class Newspack_Test_GoogleSiteKit_Access_Source extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Start each test from an empty WooCommerce store.
+	 * Start each test from an empty WooCommerce store and empty request memos.
+	 *
+	 * The memos are keyed by post and user ID, and IDs repeat across test classes,
+	 * so an earlier class's page renders could otherwise answer for this class's
+	 * fixtures.
 	 */
 	public function set_up() {
 		parent::set_up();
@@ -62,6 +66,10 @@ class Newspack_Test_GoogleSiteKit_Access_Source extends WP_UnitTestCase {
 		$subscriptions_database = [];
 		$products_database      = [];
 		Newspack\Group_Subscription::reset_cache();
+		GoogleSiteKit::reset_access_source_memo();
+		foreach ( [ 'post_gate_id_map', 'post_gate_layout_id_map', 'post_gates_map' ] as $memo ) {
+			( new ReflectionProperty( Newspack\Content_Restriction_Control::class, $memo ) )->setValue( null, [] );
+		}
 	}
 
 	/**
@@ -97,6 +105,25 @@ class Newspack_Test_GoogleSiteKit_Access_Source extends WP_UnitTestCase {
 		$post_id = $this->factory->post->create();
 		$this->go_to( get_permalink( $post_id ) );
 		$this->assertSame( 'no_custom_access_gate', GoogleSiteKit::get_request_access_source() );
+	}
+
+	/**
+	 * With Audience Management off nothing is access-controlled, so neither
+	 * `access_source` nor `group` is sent. Their absence is the guard's doing rather
+	 * than an empty value: on a singular view the resolver's quietest answer,
+	 * `no_custom_access_gate`, is non-empty, and `group` falls back to `'none'`, so
+	 * both would have been sent.
+	 */
+	public function test_access_parameters_are_omitted_while_audience_management_is_off() {
+		add_filter( 'newspack_reader_activation_enabled', '__return_false' );
+		$post_id = $this->factory->post->create();
+		$this->go_to( get_permalink( $post_id ) );
+
+		$params = GoogleSiteKit::get_custom_event_parameters();
+
+		$this->assertArrayNotHasKey( 'access_source', $params );
+		$this->assertArrayNotHasKey( 'group', $params );
+		$this->assertArrayHasKey( 'is_reader', $params, 'The rest of the parameters are unaffected.' );
 	}
 
 	/**

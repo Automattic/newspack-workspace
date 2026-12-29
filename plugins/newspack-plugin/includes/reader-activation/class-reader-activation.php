@@ -1558,6 +1558,8 @@ final class Reader_Activation {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			$auth_callback_url = isset( $_GET['redirect'] ) ? \esc_url_raw( \wp_unslash( $_GET['redirect'] ) ) : '#';
 		}
+		// Up to here the callback can only come from the `redirect` parameter, which a password reset has to hold on to.
+		$lost_password_url = '#' === $auth_callback_url ? \wp_lostpassword_url() : Password_Reset_Redirect::get_lost_password_url( $auth_callback_url );
 		if ( '#' === $auth_callback_url ) {
 			if ( Renewal::is_subscriptions_page() ) {
 				// If we are on the subscriptions page, set the auth callback URL to the subscriptions page.
@@ -1676,7 +1678,7 @@ final class Reader_Activation {
 					<button type="button" class="newspack-ui__button newspack-ui__button--wide newspack-ui__button--outline" data-action="pwd" data-send-code><?php echo \esc_html( $labels['otp'] ); ?></button>
 				</div>
 				<div class="newspack-ui__auth-links newspack-ui__spacing-top--3" data-action="pwd">
-					<a class="newspack-ui__link" href="<?php echo \esc_url( \wp_lostpassword_url() ); ?>"><?php echo \esc_html( $labels['forgot_password'] ); ?></a>
+					<a class="newspack-ui__link" href="<?php echo \esc_url( $lost_password_url ); ?>"><?php echo \esc_html( $labels['forgot_password'] ); ?></a>
 					<button type="button" class="newspack-ui__link" data-back data-back-target="signin"><?php esc_html_e( 'Use a different email', 'newspack-plugin' ); ?></button>
 				</div>
 				<div data-action="signin">
@@ -1904,12 +1906,38 @@ final class Reader_Activation {
 	 * @return void
 	 */
 	private static function render_newsletters_signup_form( $email_address, $newsletters_lists, $default_list_size = 2 ) {
-		$loop_index = 0;
+		$loop_index  = 0;
+		$preselected = array_filter(
+			$newsletters_lists,
+			function ( $list ) {
+				return ! empty( $list['preselected'] ) && ! empty( $list['checked'] );
+			}
+		);
+		// "See all" must not hide a ticked premium list, nor a list the configured size would
+		// show without the pre-selected ones in front of it.
+		$default_list_size = (int) $default_list_size + count( array_filter( array_column( $newsletters_lists, 'preselected' ) ) );
+		foreach ( array_values( $newsletters_lists ) as $index => $list ) {
+			if ( ! empty( $list['premium'] ) && ! empty( $list['checked'] ) ) {
+				$default_list_size = max( $default_list_size, $index + 1 );
+			}
+		}
 		?>
 			<div class="newspack-ui newspack-newsletters-signup">
+				<div class="newspack-ui__spinner" role="status">
+					<span></span>
+					<p class="screen-reader-text"><?php \esc_html_e( 'Loading newsletters…', 'newspack-plugin' ); ?></p>
+				</div>
 				<form method="post" target="_top">
 					<input type="hidden" name="<?php echo \esc_attr( self::NEWSLETTERS_SIGNUP_FORM_ACTION ); ?>" value="1" />
 					<input type="hidden" name="email_address" value="<?php echo esc_attr( $email_address ); ?>" />
+					<?php
+					if ( $preselected ) {
+						\wp_nonce_field( self::NEWSLETTERS_SIGNUP_FORM_ACTION, 'preselected_nonce', false );
+					}
+					?>
+					<?php foreach ( $preselected as $list ) : ?>
+						<input type="hidden" name="preselected_lists[]" value="<?php echo \esc_attr( $list['id'] ); ?>" />
+					<?php endforeach; ?>
 
 					<?php $has_overflow = count( $newsletters_lists ) > (int) $default_list_size; ?>
 					<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2 overflow-hidden position-relative newsletter-list-container">
@@ -1935,6 +1963,9 @@ final class Reader_Activation {
 								?>
 							>
 							<strong><?php echo \esc_html( $list['title'] ); ?></strong>
+							<?php if ( ! empty( $list['premium'] ) ) : ?>
+								<span class="newspack-ui__badge newspack-ui__badge--secondary"><?php \esc_html_e( 'Subscriber-only', 'newspack-plugin' ); ?></span>
+							<?php endif; ?>
 							<?php if ( ! empty( $list['description'] ) ) : ?>
 								<span class="newspack-ui__helper-text"><?php echo \esc_html( $list['description'] ); ?></span>
 							<?php endif; ?>
@@ -2028,7 +2059,17 @@ final class Reader_Activation {
 			return new \WP_Error( 'invalid_email_address', __( 'Invalid email address.', 'newspack-plugin' ) );
 		}
 
-		$lists = filter_input( INPUT_POST, 'lists', FILTER_SANITIZE_FULL_SPECIAL_CHARS, FILTER_REQUIRE_ARRAY );
+		$lists       = filter_input( INPUT_POST, 'lists', FILTER_SANITIZE_FULL_SPECIAL_CHARS, FILTER_REQUIRE_ARRAY );
+		$preselected = filter_input( INPUT_POST, 'preselected_lists', FILTER_SANITIZE_FULL_SPECIAL_CHARS, FILTER_REQUIRE_ARRAY );
+		$nonce       = filter_input( INPUT_POST, 'preselected_nonce', FILTER_SANITIZE_FULL_SPECIAL_CHARS );
+		if ( ! empty( $preselected ) ) {
+			if ( \wp_verify_nonce( $nonce, self::NEWSLETTERS_SIGNUP_FORM_ACTION ) ) {
+				$ticked = array_filter( (array) $lists, 'is_string' );
+				Premium_Newsletters::record_declined_lists( array_diff( array_filter( $preselected, 'is_string' ), $ticked ), $email_address );
+			} else {
+				Logger::log( 'Newsletters left unticked in the sign-up modal were not recorded as declined: invalid nonce.' );
+			}
+		}
 		if ( empty( $lists ) ) {
 			return new \WP_Error( 'no_lists_selected', __( 'No lists selected.', 'newspack-plugin' ) );
 		}

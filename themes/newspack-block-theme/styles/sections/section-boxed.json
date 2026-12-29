@@ -1,0 +1,41 @@
+{
+	"$schema": "https://schemas.wp.org/wp/7.2/theme.json",
+	"version": 3,
+	"title": "Boxed",
+	"slug": "section-boxed",
+	"blockTypes": [
+		"core/group",
+		"core/columns",
+		"core/column"
+	],
+	"styles": {
+		"border": {
+			"color": "var(--wp--preset--color--base-3)",
+			"radius": "var(--wp--preset--border-radius--large)",
+			"style": "solid",
+			"width": "1px"
+		},
+		"color": {
+			"background": "var(--wp--preset--color--base)",
+			"text": "var(--wp--preset--color--contrast)"
+		},
+		"spacing": {
+			"padding": {
+				"bottom": "var:preset|spacing|50",
+				"left": "var:preset|spacing|50",
+				"right": "var:preset|spacing|50",
+				"top": "var:preset|spacing|50"
+			}
+		},
+		"@mobile": {
+			"spacing": {
+				"padding": {
+					"bottom": "var:preset|spacing|40",
+					"left": "var:preset|spacing|40",
+					"right": "var:preset|spacing|40",
+					"top": "var:preset|spacing|40"
+				}
+			}
+		}
+	}
+}

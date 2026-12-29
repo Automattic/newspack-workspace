@@ -105,11 +105,17 @@ class Newspack_Test_Magic_Link extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test simple secret generation.
+	 * A new secret is an HMAC-SHA256 of the email; a secret already stored keeps its value, so
+	 * login links that carry an older HMAC-MD5 secret still find their reader.
 	 */
 	public function test_generate_secret() {
-		$secret = Magic_Link::generate_secret( get_user_by( 'id', self::$user_id ) );
-		$this->assertEquals( $secret, wp_hash( 'reader@test.com' ) );
+		$new_reader = self::factory()->user->create_and_get( [ 'user_email' => 'new-reader@example.test' ] );
+		$this->assertSame( wp_hash( 'new-reader@example.test', 'auth', 'sha256' ), Magic_Link::generate_secret( $new_reader ) );
+
+		$existing_reader = self::factory()->user->create_and_get( [ 'user_email' => 'existing-reader@example.test' ] );
+		$legacy_secret   = wp_hash( 'existing-reader@example.test' );
+		update_user_meta( $existing_reader->ID, Magic_Link::USER_SECRET_META, $legacy_secret );
+		$this->assertSame( $legacy_secret, Magic_Link::generate_secret( $existing_reader ) );
 	}
 
 	/**

@@ -126,3 +126,20 @@ describe( 'Institutions list — address lists', () => {
 		expect( cell.textContent ).toBe( '192.0.2.0/24, 198.51.100.10-198.51.100.40' );
 	} );
 } );
+
+describe( 'Institutions list — no access rules', () => {
+	it( 'marks an institution with no access rules, and only that one', async () => {
+		mockApiFetch.mockResolvedValue( [] );
+		render( <Institutions /> );
+		await waitFor( () => expect( mockDataViewsProps.current ).not.toBeNull() );
+		const title = mockDataViewsProps.current.fields.find( ( { id } ) => id === 'title' );
+		const meta = { np_institution_email_domain: '', np_institution_ip_range: '', np_institution_reader_data: '' };
+		const renderTitle = rules => render( title.render( { item: { id: 1, title: { raw: 'City Library' }, meta: { ...meta, ...rules } } } ) );
+
+		renderTitle( { np_institution_email_domain: 'library.org' } );
+		expect( screen.queryByText( 'No access rules' ) ).not.toBeInTheDocument();
+
+		renderTitle( {} );
+		expect( screen.getByText( 'No access rules' ) ).toBeInTheDocument();
+	} );
+} );

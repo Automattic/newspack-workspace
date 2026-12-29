@@ -65,6 +65,7 @@ final class Subscription_Abilities {
 				'preflight'        => [ __CLASS__, 'refund_preflight' ],
 				'changes'          => [ __CLASS__, 'changes' ],
 				'execute_callback' => [ __CLASS__, 'execute_refund' ],
+				'recover'          => [ __CLASS__, 'recover_refund' ],
 			]
 		);
 
@@ -90,6 +91,7 @@ final class Subscription_Abilities {
 				'preflight'        => [ __CLASS__, 'cancel_preflight' ],
 				'changes'          => [ __CLASS__, 'changes' ],
 				'execute_callback' => [ __CLASS__, 'execute_cancel' ],
+				'recover'          => [ __CLASS__, 'recover_cancel' ],
 			]
 		);
 	}
@@ -191,6 +193,59 @@ final class Subscription_Abilities {
 			return $plan;
 		}
 		return Subscribers_Payments::refund_and_cancel( wcs_get_subscription( $plan['subscription_id'] ), false, true, null, Actor::label(), $input['reason'] ?? '' );
+	}
+
+	/**
+	 * What a refund did before the site crashed. The cancellation comes after
+	 * the refund, so without a refund there is none.
+	 *
+	 * @param array $input    Input.
+	 * @param int   $log_id   The call's audit row.
+	 * @param array $progress What the call noted.
+	 * @return array|WP_Error|null
+	 */
+	public static function recover_refund( array $input, int $log_id, array $progress ) {
+		$refund = Money_Call::find_refund( $log_id, $progress );
+		if ( ! $refund || is_wp_error( $refund ) ) {
+			return $refund;
+		}
+		$subscription = wcs_get_subscription( (int) $input['subscription_id'] );
+		$result       = [
+			'refunded'      => (float) $refund->get_amount(),
+			'gatewayRefund' => (bool) $progress['gateway_refund'],
+			'cancelled'     => $subscription && $subscription->has_status( 'cancelled' ),
+		];
+		if ( ! empty( $input['cancel'] ) && ! $result['cancelled'] ) {
+			// The same error as a cancellation that failed after the refund. The
+			// ability words it from what was done.
+			return new WP_Error( 'newspack_payments_cancel_failed', '', $result );
+		}
+		return $result;
+	}
+
+	/**
+	 * What a cancellation did before the site crashed: the subscription's
+	 * status says it, once the call noted that it started. A started one without
+	 * that status may have dropped the next payment date already.
+	 *
+	 * @param array $input    Input.
+	 * @param int   $log_id   The call's audit row.
+	 * @param array $progress What the call noted.
+	 * @return array|WP_Error|null
+	 */
+	public static function recover_cancel( array $input, int $log_id, array $progress ) {
+		if ( empty( $progress['cancelling'] ) ) {
+			return null;
+		}
+		$subscription = self::subscription( $input );
+		if ( is_wp_error( $subscription ) || ! $subscription->has_status( 'cancelled' ) ) {
+			return Money_Call::crashed();
+		}
+		return [
+			'refunded'      => null,
+			'gatewayRefund' => false,
+			'cancelled'     => true,
+		];
 	}
 
 	/**

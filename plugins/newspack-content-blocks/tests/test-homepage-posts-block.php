@@ -458,6 +458,40 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * Full post content is rendered in the listing context, which is what makes
+	 * newspack-plugin hide restricted blocks from every reader alike. The block's
+	 * markup is cached with no reader in the key.
+	 */
+	public function test_full_content_renders_in_the_listing_context() {
+		$post_id  = self::factory()->post->create( [ 'post_content' => 'Full text.' ] );
+		$contexts = [];
+		$record   = function ( $content ) use ( &$contexts ) {
+			$contexts[] = \Newspack\Content_Gate::is_listing_context();
+			return $content;
+		};
+
+		add_filter( 'the_content', $record );
+		$html = render_block(
+			[
+				'blockName'    => 'newspack-blocks/homepage-articles',
+				'attrs'        => [
+					'specificMode'    => true,
+					'specificPosts'   => [ $post_id ],
+					'showExcerpt'     => false,
+					'showFullContent' => true,
+				],
+				'innerBlocks'  => [],
+				'innerHTML'    => '',
+				'innerContent' => [],
+			]
+		);
+		remove_filter( 'the_content', $record );
+
+		self::assertStringContainsString( 'Full text.', $html );
+		self::assertSame( [ true ], $contexts );
+	}
+
+	/**
 	 * The filter_excerpt() method routes its content through Block_Visibility sanitization
 	 * before excerpt_remove_blocks(), verifying the integration point that strips gated
 	 * content from excerpts built by the homepage-posts block.
@@ -1343,6 +1377,196 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		);
 
 		self::assertSame( array_slice( $post_ids, 3, 3 ), $data['ids'] );
+	}
+
+	/**
+	 * Create published posts with distinct dates, oldest first.
+	 *
+	 * @param int $count Number of posts.
+	 * @return int[] Post IDs.
+	 */
+	private function create_dated_posts( $count ) {
+		$post_ids = [];
+		for ( $i = 0; $i < $count; $i++ ) {
+			$post_ids[] = self::factory()->post->create(
+				[
+					'post_status' => 'publish',
+					'post_date'   => gmdate( 'Y-m-d H:i:s', strtotime( '2026-01-01' ) + $i * HOUR_IN_SECONDS ),
+				]
+			);
+		}
+		return $post_ids;
+	}
+
+	/**
+	 * Dispatch a logged-out request to the public articles route.
+	 *
+	 * @param array $params Query params.
+	 * @return array Response data.
+	 */
+	private static function articles_route_data( $params ) {
+		wp_set_current_user( 0 );
+		$request = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_query_params( $params );
+		$response = rest_do_request( $request );
+		self::assertSame( 200, $response->get_status(), wp_json_encode( $response->get_data() ) );
+		return $response->get_data();
+	}
+
+	/**
+	 * A logged-out postsToShow=-1 request returns one post instead of every post.
+	 *
+	 * @group articles-posts-cap
+	 */
+	public function test_articles_endpoint_caps_unbounded_posts_to_show() {
+		$this->create_dated_posts( 105 );
+
+		$data = self::articles_route_data(
+			[
+				'postsToShow' => -1,
+				'page'        => 1,
+				'moreButton'  => 1,
+				'deduplicate' => 0,
+			]
+		);
+
+		self::assertCount( 1, $data['ids'], 'postsToShow=-1 returns one post.' );
+		self::assertNotEmpty( $data['next'], 'The remaining posts are left for a next page.' );
+		wp_parse_str( (string) wp_parse_url( $data['next'], PHP_URL_QUERY ), $next_params );
+		self::assertSame( '1', $next_params['postsToShow'], 'The next URL carries the clamped postsToShow, not -1.' );
+	}
+
+	/**
+	 * Out-of-range postsToShow values are clamped to the 1 to 100 range.
+	 *
+	 * @dataProvider out_of_range_posts_to_show
+	 *
+	 * @param int $posts_to_show Requested postsToShow.
+	 * @param int $expected      Posts returned.
+	 *
+	 * @group articles-posts-cap
+	 */
+	public function test_articles_endpoint_caps_posts_to_show( $posts_to_show, $expected ) {
+		$this->create_dated_posts( 105 );
+		wp_set_current_user( 0 );
+
+		$controller = new \Newspack_Content_Blocks\REST\Articles_Controller();
+		$request    = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_param( 'postsToShow', $posts_to_show );
+		$ids = $controller->get_items( $request )->get_data()['ids'];
+
+		self::assertCount( $expected, $ids, 'An out-of-range postsToShow is clamped.' );
+	}
+
+	/**
+	 * PostsToShow values outside the range, with the number of posts each returns.
+	 *
+	 * @return array[]
+	 */
+	public function out_of_range_posts_to_show() {
+		return [
+			'large'          => [ 1000, 100 ],
+			'large negative' => [ -500, 1 ],
+		];
+	}
+
+	/**
+	 * A postsToShow of 0 means one post, not the site's posts-per-page setting.
+	 *
+	 * @group articles-posts-cap
+	 */
+	public function test_articles_endpoint_treats_zero_posts_to_show_as_one() {
+		$this->create_dated_posts( 5 );
+
+		$data = self::articles_route_data( [ 'postsToShow' => 0 ] );
+
+		self::assertCount( 1, $data['ids'], 'postsToShow=0 returns one post.' );
+	}
+
+	/**
+	 * Specific-posts mode can't be used to get past the cap.
+	 *
+	 * @group articles-posts-cap
+	 */
+	public function test_articles_endpoint_caps_specific_posts() {
+		$post_ids = $this->create_dated_posts( 105 );
+		wp_set_current_user( 0 );
+
+		$controller = new \Newspack_Content_Blocks\REST\Articles_Controller();
+		$request    = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_param( 'specificMode', 1 );
+		$request->set_param( 'specificPosts', $post_ids );
+		$ids = $controller->get_items( $request )->get_data()['ids'];
+
+		self::assertCount( 100, $ids, 'Specific-posts mode returns at most 100 posts.' );
+	}
+
+	/**
+	 * The next-page URL carries the clamped postsToShow, not the requested one.
+	 *
+	 * @group articles-posts-cap
+	 */
+	public function test_articles_endpoint_next_url_carries_clamped_posts_to_show() {
+		$this->create_dated_posts( 3 );
+
+		$data = self::articles_route_data(
+			[
+				'postsToShow' => 0,
+				'moreButton'  => 1,
+				'deduplicate' => 0,
+			]
+		);
+
+		self::assertNotEmpty( $data['next'], 'One post of three leaves a next page.' );
+		wp_parse_str( (string) wp_parse_url( $data['next'], PHP_URL_QUERY ), $next_params );
+		self::assertSame( '1', $next_params['postsToShow'], 'The next URL carries the clamped postsToShow.' );
+	}
+
+	/**
+	 * A postsToShow within range is used as given.
+	 */
+	public function test_articles_endpoint_keeps_posts_to_show_in_range() {
+		$this->create_dated_posts( 8 );
+		wp_set_current_user( 0 );
+
+		$controller = new \Newspack_Content_Blocks\REST\Articles_Controller();
+		$request    = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_param( 'postsToShow', 5 );
+		$request->set_param( 'moreButton', 1 );
+		$data = $controller->get_items( $request )->get_data();
+
+		self::assertCount( 5, $data['ids'], 'postsToShow=5 returns five posts.' );
+		wp_parse_str( (string) wp_parse_url( $data['next'], PHP_URL_QUERY ), $next_params );
+		self::assertSame( '5', $next_params['postsToShow'], 'The next URL keeps postsToShow=5.' );
+	}
+
+	/**
+	 * A block saved above the cap shows a capped first page, and Load More carries on after it.
+	 *
+	 * @group articles-posts-cap
+	 */
+	public function test_first_page_and_load_more_do_not_overlap_above_cap() {
+		$newest_first = array_reverse( $this->create_dated_posts( 160 ) );
+		$controller   = new \Newspack_Content_Blocks\REST\Articles_Controller();
+		$attributes   = wp_parse_args(
+			[
+				'postsToShow' => 150,
+				'moreButton'  => true,
+				'deduplicate' => false,
+			],
+			wp_list_pluck( $controller->get_attribute_schema(), 'default' )
+		);
+		$html = \Newspack_Content_Blocks\Homepage_Articles\render( $attributes );
+
+		preg_match_all( '/data-post-id="(\d+)"/', $html, $matches );
+		$first_page = array_map( 'intval', $matches[1] );
+		self::assertSame( array_slice( $newest_first, 0, 100 ), $first_page, 'The first page shows the newest 100 posts.' );
+
+		self::assertSame( 1, preg_match( '/data-next="([^"]+)"/', $html, $next ), 'The block has a Load More URL.' );
+		wp_parse_str( (string) wp_parse_url( html_entity_decode( $next[1] ), PHP_URL_QUERY ), $next_params );
+		$data = self::articles_route_data( $next_params );
+
+		self::assertSame( array_slice( $newest_first, 100 ), array_map( 'intval', $data['ids'] ), 'Load More returns the next posts in order, repeating and skipping none.' );
 	}
 
 	/**

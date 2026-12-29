@@ -8,6 +8,7 @@ declare global {
 	interface NewspackReadersExportConfig {
 		ajaxUrl: string;
 		action: string;
+		stopAction: string;
 		nonce: string;
 		maxCustomDateFormatLength: number;
 		// Delimiter key (what the form posts) => translated label.
@@ -71,7 +72,6 @@ declare global {
 			// features are available, so every read guards with `?.`.
 			available_products?: PurchasableProductOption[];
 			content_gifting?: {
-				has_metering?: boolean;
 				can_use_gifting?: {
 					errors?: Record< string, string[] >;
 				};
@@ -167,6 +167,13 @@ declare global {
 			// controls inert until cutover. Same wp_localize_script() stringification
 			// as presave_checks_enabled above ('1'/''), so read it truthily.
 			feeds_governed_by_memberships?: boolean | string;
+			// Why the feed control has no effect, when an integration decides what feeds
+			// show. Empty when the publisher may choose.
+			feed_restriction_lock_reason?: string;
+			// '1' while WooCommerce Memberships is active, which shows the warning on
+			// every screen that edits gates. Only ever the wp_localize_script() string;
+			// nothing writes a boolean back.
+			memberships_active?: string;
 			institutional_access_default_text?: string;
 			comment_restriction_default_message?: string;
 			// Audience Management is a prerequisite for content gates. Only ever the
@@ -199,6 +206,8 @@ declare global {
 			// Whether the site has plans, and donations through WooCommerce, to show.
 			hasPlans?: boolean;
 			tracksDonations?: boolean;
+			// The site's newsletter lists, for the Newsletters filter. Empty without the Newsletters plugin.
+			newsletterLists?: Array< { id: string; title: string } >;
 			// Whether the current user may export readers. The settings below
 			// are sent only when they may.
 			canExport?: boolean;

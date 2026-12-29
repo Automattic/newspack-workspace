@@ -37,6 +37,7 @@ final class Blocks {
 		require_once NEWSPACK_ABSPATH . 'src/blocks/content-gate/countdown/class-content-gate-countdown-block.php';
 		require_once NEWSPACK_ABSPATH . 'src/blocks/content-gate/countdown-box/class-content-gate-countdown-box-block.php';
 		require_once NEWSPACK_ABSPATH . 'src/blocks/contribution-meter/index.php';
+		require_once NEWSPACK_ABSPATH . 'src/blocks/byline/class-byline-sponsors.php';
 		require_once NEWSPACK_ABSPATH . 'src/blocks/avatar/class-avatar-block.php';
 		require_once NEWSPACK_ABSPATH . 'src/blocks/byline/class-byline-block.php';
 		require_once NEWSPACK_ABSPATH . 'src/blocks/site-logo/class-site-logo-block.php';
@@ -184,6 +185,7 @@ final class Blocks {
 			// Translated here because this plugin's scripts load no JS translations.
 			/* translators: %s: Modified date. */
 			'post_date_updated_label'          => __( 'Updated %s', 'newspack-plugin' ),
+			'post_date_separator'              => _x( '·', 'separates the published and updated dates', 'newspack-plugin' ),
 		];
 		if ( $script_data['has_memberships'] ) {
 			$script_data['content_gate_data'] = [

@@ -54,14 +54,14 @@ class Institutional_Access_Prompt {
 	public static function append_prompt( $content, $gate_layout_id ): string {
 		$content = (string) $content;
 		// Another layout on the page is not the gate that denied this reader.
-		if ( (int) $gate_layout_id !== (int) Content_Gate::get_gate_layout_id() ) {
+		if ( ! Content_Gate::is_refusing_layout( (int) $gate_layout_id ) ) {
 			return $content;
 		}
-		$post_id = self::get_prompt_post_id();
-		if ( ! $post_id ) {
+		$page_url = self::get_prompt_page_url();
+		if ( ! $page_url ) {
 			return $content;
 		}
-		return self::insert_below_ctas( $content, self::render( $post_id ) );
+		return self::insert_below_ctas( $content, self::render( $page_url ) );
 	}
 
 	/**
@@ -191,35 +191,52 @@ class Institutional_Access_Prompt {
 	}
 
 	/**
-	 * The post whose gate should offer the IP check to the current reader, if any.
+	 * The URL of the gated page that should offer the IP check to the current reader.
 	 *
 	 * Only the gate that denied the reader is read. A lower-priority gate is never
 	 * consulted once a gate above it restricts, so an institution on it could not open
-	 * the post.
+	 * the page.
 	 *
-	 * @return int The post ID, or 0 when no prompt should render.
+	 * @return string The post's or archive's URL, or '' when no prompt should render.
 	 */
-	private static function get_prompt_post_id(): int {
+	private static function get_prompt_page_url(): string {
 		if ( ! Content_Gate::is_gating_active() || Memberships::is_active() ) {
-			return 0;
+			return '';
 		}
 		// A signed-in reader's request is uncached, so their IP was already matched
 		// on this request and the check could only fail for them. This also keeps the
 		// prompt out of gate previews, which need a signed-in editor.
 		if ( \is_user_logged_in() ) {
-			return 0;
+			return '';
+		}
+		$archive_gate = Content_Restriction_Control::get_archive_gate();
+		if ( $archive_gate ) {
+			return self::gate_admits_ip_institution( Content_Gate::get_gate( $archive_gate['gate_id'] ) ) ? self::get_archive_url() : '';
 		}
 		$gate_id = (int) Content_Gate::get_gate_post_id();
 		$post_id = (int) \get_queried_object_id();
 		if ( ! $gate_id || ! $post_id ) {
-			return 0;
+			return '';
 		}
 		foreach ( Content_Restriction_Control::get_post_gates( $post_id ) as $gate ) {
 			if ( (int) $gate['id'] === $gate_id ) {
-				return self::gate_admits_ip_institution( $gate ) ? $post_id : 0;
+				return self::gate_admits_ip_institution( $gate ) ? (string) \get_permalink( $post_id ) : '';
 			}
 		}
-		return 0;
+		return '';
+	}
+
+	/**
+	 * The first page of the archive being viewed.
+	 *
+	 * Later pages and filtered views link here too: one gate covers them all, so
+	 * passing the check opens every one.
+	 *
+	 * @return string The archive's URL, or '' if it has none.
+	 */
+	private static function get_archive_url(): string {
+		$post_types = (array) \get_query_var( 'post_type' );
+		return (string) \get_post_type_archive_link( (string) reset( $post_types ) );
 	}
 
 	/**
@@ -310,20 +327,20 @@ class Institutional_Access_Prompt {
 	}
 
 	/**
-	 * The check URL: the post's permalink with the query-param flow's trigger.
+	 * The check URL: the gated page's URL with the query-param flow's trigger.
 	 *
-	 * Built from the permalink rather than the request because the gate is page-cached:
+	 * Built from the page's own URL rather than the request because the gate is page-cached:
 	 * query args the cache ignores, such as click IDs, would otherwise be baked into the
 	 * link the first visitor warmed and served to everyone after them. Host-relative, so
 	 * a rewriting library proxy keeps the reader on the proxy and the check sees the
 	 * proxy's allowlisted IP (see NPPD-2039).
 	 *
-	 * @param int $post_id The gated post.
+	 * @param string $page_url The gated page's URL.
 	 *
 	 * @return string
 	 */
-	private static function get_check_url( int $post_id ): string {
-		return \add_query_arg( IP_Access_Rule::ENDPOINT, '1', \wp_make_link_relative( \get_permalink( $post_id ) ) );
+	private static function get_check_url( string $page_url ): string {
+		return \add_query_arg( IP_Access_Rule::ENDPOINT, '1', \wp_make_link_relative( $page_url ) );
 	}
 
 	/**
@@ -332,14 +349,14 @@ class Institutional_Access_Prompt {
 	 * Returned on one line: the gate content pipeline leaves `wpautop` in place for a
 	 * layout carrying no block markup.
 	 *
-	 * @param int $post_id The gated post.
+	 * @param string $page_url The gated page's URL.
 	 *
 	 * @return string
 	 */
-	private static function render( int $post_id ): string {
+	private static function render( string $page_url ): string {
 		return sprintf(
 			'<div class="newspack-ui newspack-content-gate__institutional-access"><p class="newspack-ui__font--xs newspack-ui__color--neutral-60"><a href="%1$s" rel="nofollow">%2$s</a></p></div>',
-			\esc_url( self::get_check_url( $post_id ) ),
+			\esc_url( self::get_check_url( $page_url ) ),
 			\esc_html( self::get_text() )
 		);
 	}

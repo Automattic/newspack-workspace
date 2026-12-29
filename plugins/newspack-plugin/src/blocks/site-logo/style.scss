@@ -1,8 +1,11 @@
 .wp-block-newspack-site-logo {
 	box-sizing: border-box;
-	line-height: 0;
 
-	a {
+	&:has(> img, > a > img) {
+		line-height: 0;
+	}
+
+	> a {
 		display: inline-block;
 		line-height: 0;
 	}
@@ -18,10 +21,10 @@
 		margin-right: auto;
 		text-align: center;
 	}
+}
 
-	.newspack-site-logo-placeholder {
-		line-height: 1.4;
-	}
+:where(.wp-block-newspack-site-logo > .wp-block-site-title) {
+	margin: 0;
 }
 
 @mixin show-dark( $light, $dark ) {

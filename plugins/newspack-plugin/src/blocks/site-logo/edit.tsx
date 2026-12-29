@@ -3,8 +3,8 @@
  */
 import { __ } from '@wordpress/i18n';
 import { getBlockType, switchToBlockType } from '@wordpress/blocks';
-import { BlockSettingsMenuControls, store as blockEditorStore, useBlockProps } from '@wordpress/block-editor';
-import { Button, MenuItem, Placeholder } from '@wordpress/components';
+import { BlockControls, BlockSettingsMenuControls, store as blockEditorStore, useBlockProps } from '@wordpress/block-editor';
+import { Button, MenuItem, Placeholder, ToolbarButton } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useEffect, useRef } from '@wordpress/element';
 import { siteLogo } from '@wordpress/icons';
@@ -17,6 +17,7 @@ import selectImage from '../../site-logos/select-image';
 import { DEFAULT_WIDTH } from './constants';
 import getFallback from './fallback';
 import Inspector from './inspector';
+import SiteTitle, { useSiteTitle } from './site-title';
 import useSiteLogos, { getEditorData } from './use-site-logos';
 import type { SiteLogoAttributes } from './types';
 
@@ -96,20 +97,27 @@ export default function Edit( { attributes, setAttributes, clientId, isSelected 
 
 	const imageStyle = { width, maxWidth: '100%', height: 'auto' };
 	const alt = image?.alt || editorData?.site_name || '';
+	// Emails print nothing without a logo, and neither does a site without a title, so there the block still asks for one.
+	const canShowTitle = ! image && ! editorData?.is_email;
+	const { title, fontFamily } = useSiteTitle( canShowTitle );
+	const showsTitle = canShowTitle && title.trim() !== '';
+	const blockProps = useBlockProps( showsTitle ? { style: { fontFamily } } : {} );
 
 	return (
 		<>
-			<div { ...useBlockProps() }>
-				{ image ? (
+			<div { ...blockProps }>
+				{ image && (
 					<>
 						<img src={ image.url } alt={ alt } className={ darkImage ? 'newspack-logo-light-preview' : undefined } style={ imageStyle } />
 						{ darkImage && <img src={ darkImage.url } alt={ alt } className="newspack-logo-dark-preview" style={ imageStyle } /> }
 					</>
-				) : (
+				) }
+				{ showsTitle && <SiteTitle title={ title } isLink={ attributes.isLink } /> }
+				{ ! image && ! showsTitle && (
 					<Placeholder icon={ siteLogo } label={ __( 'Site Logo', 'newspack-plugin' ) } className="newspack-site-logo-placeholder">
 						{ setLogo ? (
 							<Button __next40pxDefaultSize variant="primary" onClick={ () => selectImage( picked => setLogo( 'logo', picked ) ) }>
-								{ __( 'Add logo', 'newspack-plugin' ) }
+								{ __( 'Add Logo', 'newspack-plugin' ) }
 							</Button>
 						) : (
 							__( 'This site has no logo yet. An administrator can add one.', 'newspack-plugin' )
@@ -117,6 +125,13 @@ export default function Edit( { attributes, setAttributes, clientId, isSelected 
 					</Placeholder>
 				) }
 			</div>
+			{ showsTitle && setLogo && (
+				<BlockControls group="other">
+					<ToolbarButton onClick={ () => selectImage( picked => setLogo( 'logo', picked ) ) }>
+						{ __( 'Add Logo', 'newspack-plugin' ) }
+					</ToolbarButton>
+				</BlockControls>
+			) }
 			{ isSelected && (
 				<>
 					<Inspector
@@ -126,6 +141,7 @@ export default function Edit( { attributes, setAttributes, clientId, isSelected 
 						logos={ logos }
 						onChangeLogo={ setLogo }
 						canSwitch={ canSwitch }
+						showsTitle={ showsTitle }
 					/>
 					<UseCoreBlock clientId={ clientId } />
 				</>

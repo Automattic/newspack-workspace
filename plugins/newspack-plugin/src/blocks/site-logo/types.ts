@@ -25,5 +25,6 @@ export type SiteLogoEditorData = {
 	has_dark_mode: boolean;
 	home_url: string;
 	site_name: string;
+	heading_font: string;
 	logos: LogoImages;
 };

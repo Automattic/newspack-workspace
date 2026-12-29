@@ -12,6 +12,11 @@ namespace Newspack;
  */
 class Metering_Countdown {
 
+	/**
+	 * Option prefix. Each audience's settings are at `<prefix><audience>_<key>`. A bare
+	 * `<prefix><key>` holds one setting for both audiences, and stands in for an audience
+	 * that has not saved its own.
+	 */
 	const OPTION_PREFIX = 'np_countdown_banner_';
 
 	/**
@@ -54,21 +59,48 @@ class Metering_Countdown {
 	}
 
 	/**
-	 * Get all settings for the countdown banner.
+	 * Get all settings for one audience's countdown banner.
 	 *
-	 * @param string $key Optional key to get a specific setting. If not provided, all settings will be returned.
+	 * @param string      $audience One of Site_Meter::AUDIENCES.
+	 * @param string|null $key Optional key to get a specific setting. If not provided, all settings will be returned.
 	 *
 	 * @return array|mixed Countdown banner settings, or a specific setting if a key is provided.
 	 */
-	public static function get_settings( $key = null ) {
+	public static function get_settings( string $audience, ?string $key = null ): mixed {
 		$settings = self::get_default_settings();
 		if ( $key && isset( $settings[ $key ] ) ) {
-			return self::sanitize_setting( $key, get_option( self::OPTION_PREFIX . $key, $settings[ $key ] ) );
+			return self::read_setting( $audience, $key, $settings[ $key ] );
 		}
 		foreach ( $settings as $key => $value ) {
-			$settings[ $key ] = self::sanitize_setting( $key, get_option( self::OPTION_PREFIX . $key, $value ) );
+			$settings[ $key ] = self::read_setting( $audience, $key, $value );
 		}
 		return $settings;
+	}
+
+	/**
+	 * Get every audience's countdown banner settings.
+	 *
+	 * @return array{anonymous: array, registered: array} Settings keyed by audience.
+	 */
+	public static function get_settings_by_audience(): array {
+		return [
+			Site_Meter::AUDIENCE_ANONYMOUS  => self::get_settings( Site_Meter::AUDIENCE_ANONYMOUS ),
+			Site_Meter::AUDIENCE_REGISTERED => self::get_settings( Site_Meter::AUDIENCE_REGISTERED ),
+		];
+	}
+
+	/**
+	 * Read one audience's setting, falling back to the one saved for both audiences.
+	 *
+	 * @param string $audience      One of Site_Meter::AUDIENCES.
+	 * @param string $key           The setting key.
+	 * @param mixed  $default_value The setting's default.
+	 *
+	 * @return mixed The sanitized setting value.
+	 */
+	private static function read_setting( string $audience, string $key, mixed $default_value ): mixed {
+		$shared_value = get_option( self::OPTION_PREFIX . $key, $default_value );
+		return self::sanitize_setting( $key, get_option( self::OPTION_PREFIX . $audience . '_' . $key, $shared_value ) );
 	}
 
 	/**
@@ -110,14 +142,15 @@ class Metering_Countdown {
 	}
 
 	/**
-	 * Update settings for the countdown banner.
+	 * Update settings for one audience's countdown banner.
 	 *
-	 * @param array $settings New countdown settings.
+	 * @param string $audience One of Site_Meter::AUDIENCES.
+	 * @param array  $settings New countdown settings.
 	 *
 	 * @return array|\WP_Error Updated countdown settings or error if update fails.
 	 */
-	public static function update_settings( $settings ) {
-		$current_settings = self::get_settings();
+	public static function update_settings( string $audience, array $settings ): array|\WP_Error {
+		$current_settings = self::get_settings( $audience );
 		foreach ( $settings as $key => $value ) {
 			if ( ! isset( $current_settings[ $key ] ) ) {
 				continue;
@@ -129,7 +162,7 @@ class Metering_Countdown {
 			if ( $sanitized === $current_settings[ $key ] ) {
 				continue;
 			}
-			$updated = update_option( self::OPTION_PREFIX . $key, $sanitized );
+			$updated = update_option( self::OPTION_PREFIX . $audience . '_' . $key, $sanitized );
 			if ( ! $updated ) {
 				return new \WP_Error( 'newspack_countdown_banner_update_failed', __( 'Failed to update countdown banner settings.', 'newspack-plugin' ) );
 			}
@@ -147,8 +180,8 @@ class Metering_Countdown {
 		if ( is_bool( self::$is_enabled ) ) {
 			return self::$is_enabled;
 		}
-		// Only when singular and if enabled in the settings.
-		self::$is_enabled = ! is_admin() && is_singular() && self::get_settings( 'enabled' );
+		// Only when singular and if enabled in the settings for this reader's audience.
+		self::$is_enabled = ! is_admin() && is_singular() && self::get_settings( self::get_current_audience(), 'enabled' );
 		if ( false === self::$is_enabled ) {
 			return self::$is_enabled;
 		}
@@ -168,10 +201,19 @@ class Metering_Countdown {
 	}
 
 	/**
+	 * The audience whose banner the current reader gets.
+	 *
+	 * @return string One of Site_Meter::AUDIENCES.
+	 */
+	private static function get_current_audience(): string {
+		return Metering::get_current_audience( Content_Gate::get_gate_post_id() );
+	}
+
+	/**
 	 * Print the subscribe button.
 	 */
 	public static function print_subscribe_button() {
-		$settings     = self::get_settings();
+		$settings     = self::get_settings( self::get_current_audience() );
 		$button_label = $settings['button_label'];
 		$button_class = Content_Banner_Style::get_button_class( Content_Banner_Style::get_render_style( $settings['style'] ) );
 		$cta_type     = $settings['cta_type'];
@@ -202,7 +244,7 @@ class Metering_Countdown {
 
 		// If CTA type is 'product', try a modal checkout using the primary subscription tier product.
 		if ( $cta_type === 'product' ) {
-			$product_id = self::get_settings( 'cta_product_id' );
+			$product_id = $settings['cta_product_id'];
 			$product    = function_exists( 'wc_get_product' ) ? \wc_get_product( $product_id ) : null;
 			if ( ! $product ) {
 				return;
@@ -220,7 +262,8 @@ class Metering_Countdown {
 		if ( ! self::is_enabled() ) {
 			return;
 		}
-		$settings     = self::get_settings();
+		$audience     = self::get_current_audience();
+		$settings     = self::get_settings( $audience );
 		$style        = Content_Banner_Style::get_render_style( $settings['style'] );
 		$inline_style = Content_Banner_Style::get_inline_style( $style, $settings['bg_color'], $settings['button_color'], $settings['text_color'], $settings['button_text_color'], $settings['style'] );
 		$classes      = array_filter(
@@ -237,8 +280,6 @@ class Metering_Countdown {
 		if ( $views === 0 || Metering::is_frontend_metering() ) {
 			$classes[] = 'newspack-countdown-banner__cta--hidden';
 		}
-		$metering_settings = Metering::get_registered_settings( Content_Gate::get_gate_post_id() );
-		$registered_count  = $metering_settings['count'];
 		?>
 		<div class="newspack-ui">
 			<div class="banner newspack-countdown-banner__cta <?php echo esc_attr( implode( ' ', $classes ) ); ?>"<?php echo $inline_style ? ' style="' . esc_attr( $inline_style ) . '"' : ''; ?>>
@@ -256,6 +297,7 @@ class Metering_Countdown {
 									 * @param int $views The current number of metered views.
 									 * @param int $total_views The total number of allowed views per period.
 									 * @param string $metering_period The metering period.
+									 * @param string $audience Whose banner this is: 'anonymous' for the signed-out one, 'registered' for the signed-in one.
 									 * @return string The filtered countdown message HTML string.
 									 */
 									apply_filters(
@@ -269,7 +311,8 @@ class Metering_Countdown {
 										),
 										$views,
 										$total_views,
-										Metering::get_metering_period()
+										Metering::get_metering_period(),
+										$audience
 									)
 								);
 							?>
@@ -277,12 +320,9 @@ class Metering_Countdown {
 						</span>
 						<span class="newspack-countdown-banner__cta__content__message newspack-ui__font--xs">
 							<?php echo esc_html( $settings['cta_label'] ); ?>
-							<?php if ( ! \is_user_logged_in() ) : ?>
-								<?php if ( $registered_count > 0 ) : ?>
-									<a href="#register_modal"><?php echo esc_html( __( 'Create an account', 'newspack-plugin' ) ); ?></a>.
-								<?php else : ?>
-									<a href="#signin_modal"><?php echo esc_html( __( 'Sign in to an existing account', 'newspack-plugin' ) ); ?></a>.
-								<?php endif; ?>
+							<?php // A button that opens the sign-in modal makes the link a second way to the same form. ?>
+							<?php if ( ! \is_user_logged_in() && 'signin' !== $settings['cta_type'] ) : ?>
+								<a href="#signin_modal"><?php echo esc_html( __( 'Sign in or register', 'newspack-plugin' ) ); ?></a>.
 							<?php endif; ?>
 						</span>
 					</div>

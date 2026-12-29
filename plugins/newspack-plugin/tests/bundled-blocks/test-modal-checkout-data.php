@@ -330,6 +330,39 @@ if ( ! function_exists( 'wc_get_product' ) ) {
 		return new WC_Product( $product_id );
 	}
 }
+if ( ! class_exists( 'Newspack_Test_Checkout_AB_Tests_Stub' ) ) {
+	/**
+	 * Stand-in for the Campaigns A/B tests class, which this suite does not load.
+	 * A test aliases it to `Newspack_Popups_AB_Tests` in a separate process.
+	 */
+	class Newspack_Test_Checkout_AB_Tests_Stub {
+		/**
+		 * What `get_popup_ab_fields()` returns.
+		 *
+		 * @var array|null
+		 */
+		public static $fields = null;
+
+		/**
+		 * The arguments of the last call.
+		 *
+		 * @var array
+		 */
+		public static $last_args = [];
+
+		/**
+		 * The prompt's test fields, as Campaigns reports them.
+		 *
+		 * @param int  $popup_id Prompt ID.
+		 * @param bool $validate Whether to check the test is running.
+		 * @return array|null
+		 */
+		public static function get_popup_ab_fields( $popup_id, $validate = false ) {
+			self::$last_args = [ $popup_id, $validate ];
+			return self::$fields;
+		}
+	}
+}
 // phpcs:enable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedClassFound, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound, Generic.Files.OneObjectStructurePerFile.MultipleFound, Universal.Files.SeparateFunctionsFromOO.Mixed
 
 // phpcs:disable Generic.Files.OneObjectStructurePerFile.MultipleFound
@@ -738,6 +771,49 @@ class Newspack_Blocks_Modal_Checkout_Data_Test extends WP_UnitTestCase_Blocks {
 			[ 'name' => "Editor's Choice" ],
 			json_decode( html_entity_decode( $inner, ENT_QUOTES ), true )
 		);
+	}
+
+	/**
+	 * A checkout from a prompt in a running test carries the test, read from
+	 * Campaigns at checkout time with the running-test check on, so the
+	 * purchase counts toward that test. Isolated because an alias cannot be
+	 * undone.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_checkout_data_carries_the_prompts_ab_test() {
+		class_alias( Newspack_Test_Checkout_AB_Tests_Stub::class, 'Newspack_Popups_AB_Tests' );
+		Newspack_Test_Checkout_AB_Tests_Stub::$fields = [
+			'test_id' => 'spring',
+			'variant' => 'b',
+		];
+
+		$data = Checkout_Data::get_checkout_data( $this->cart_with_item( [ 'newspack_popup_id' => '41' ] ) );
+
+		$this->assertSame( 'spring', $data['ab_test_id'] );
+		$this->assertSame( 'b', $data['ab_variant'] );
+		$this->assertSame( [ 41, true ], Newspack_Test_Checkout_AB_Tests_Stub::$last_args );
+
+		// A prompt that isn't in a running test, such as one whose test has ended.
+		Newspack_Test_Checkout_AB_Tests_Stub::$fields = null;
+
+		$data = Checkout_Data::get_checkout_data( $this->cart_with_item( [ 'newspack_popup_id' => '41' ] ) );
+
+		$this->assertArrayNotHasKey( 'ab_test_id', $data );
+		$this->assertArrayNotHasKey( 'ab_variant', $data );
+	}
+
+	/**
+	 * Without Campaigns, a checkout from a prompt carries no test.
+	 */
+	public function test_checkout_data_without_campaigns_has_no_ab_test() {
+		$this->assertFalse( class_exists( 'Newspack_Popups_AB_Tests' ), 'Campaigns leaked in, so this was never tested.' );
+
+		$data = Checkout_Data::get_checkout_data( $this->cart_with_item( [ 'newspack_popup_id' => '41' ] ) );
+
+		$this->assertSame( '41', $data['newspack_popup_id'] );
+		$this->assertArrayNotHasKey( 'ab_test_id', $data );
 	}
 }
 // phpcs:enable Generic.Files.OneObjectStructurePerFile.MultipleFound

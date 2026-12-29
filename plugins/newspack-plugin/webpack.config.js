@@ -43,6 +43,7 @@ const bundledBlocksEntries = {
 	placeholder_blocks: resolveSource( 'src', 'setup', 'placeholder-blocks' ),
 	editor: [ resolveSource( 'src', 'setup', 'editor' ), ...BUNDLED_BLOCKS.map( block => resolveSource( 'src', 'blocks', block, 'editor' ) ) ],
 	block_styles: resolveSource( 'src', 'block-styles', 'view' ),
+	block_styles_classic: resolveSource( 'src', 'block-styles', 'classic' ),
 	modal: resolveSource( 'src', 'modal-checkout', 'modal' ),
 	modalCheckout: resolveSource( 'src', 'modal-checkout', 'index' ),
 	frequencyBased: resolveSource( 'src', 'blocks', 'donate', 'frequency-based', 'index' ),
@@ -99,6 +100,7 @@ const entry = {
 	'collections-admin': resolveSource( 'src', 'collections', 'admin', 'index' ),
 	'collections-frontend': resolveSource( 'src', 'collections', 'frontend', 'index' ),
 	'group-subscription-admin': resolveSource( 'src', 'group-subscription', 'admin' ),
+	'subscription-reader-creation': resolveSource( 'src', 'subscription-reader-creation', 'index' ),
 	'csv-export': resolveSource( 'src', 'csv-export', 'index' ),
 	...bundledBlocksEntries,
 };
@@ -130,17 +132,23 @@ if ( miniCssExtractPlugin && miniCssExtractPlugin.options ) {
 // Overwrite default optimisation.
 // Entries left out of `commons` carry their own copy of any shared module, so they run on pages that
 // don't load `commons.js`. The reCAPTCHA client must: until it starts, its forms can't send a token
-// and the server refuses every submission. The CSV export script must too: the wp-admin export screens
-// (users, subscriptions) don't load `commons.js`, so a shared module moved there would leave it inert.
+// and the server refuses every submission. The CSV export and subscription reader creation scripts must
+// too: their wp-admin screens (the user and subscription lists, the subscription editor) don't load
+// `commons.js`, so a shared module moved there would leave them inert.
 webpackConfig.optimization.splitChunks.cacheGroups.commons = {
 	name: 'commons',
 	// newspack-blocks' PHP doesn't enqueue commons, so keep its entries self-contained.
 	chunks: chunk =>
 		chunk.canBeInitial() &&
 		! Object.hasOwn( bundledBlocksEntries, chunk.name ) &&
-		! [ 'overlay-menu-block', 'overlay-search-block', 'color-scheme-switch-block', 'other-scripts/recaptcha', 'csv-export' ].includes(
-			chunk.name
-		),
+		! [
+			'overlay-menu-block',
+			'overlay-search-block',
+			'color-scheme-switch-block',
+			'other-scripts/recaptcha',
+			'csv-export',
+			'subscription-reader-creation',
+		].includes( chunk.name ),
 	minChunks: 2,
 };
 

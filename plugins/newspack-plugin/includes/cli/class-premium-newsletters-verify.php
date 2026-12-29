@@ -188,7 +188,7 @@ class Premium_Newsletters_Verify {
 	 * ## OPTIONS
 	 *
 	 * [--live]
-	 * : Remove readers from lists they are not entitled to. Without this flag the command reports and writes nothing. It never adds a reader to a list: an on-demand reconcile cannot tell a reader who never subscribed from one who deliberately unsubscribed, so additions are left to the auto-signup flow, where the renewal snapshot protects an opt-out.
+	 * : Remove readers from lists they are not entitled to. Without this flag the command reports and writes nothing. It never adds a reader to a list: an on-demand reconcile cannot tell a reader who never subscribed from one who deliberately unsubscribed, so additions are left to the auto-signup flow, which adds a reader to a list at most once.
 	 *
 	 * [--gate=<id>]
 	 * : Only verify this gate.
@@ -1292,7 +1292,7 @@ class Premium_Newsletters_Verify {
 			return 'WooCommerce Memberships is still active, so every restricted list reads as unrestricted and this comparison would be meaningless. Run this after deactivating it.';
 		}
 		if ( ! $gating_active ) {
-			return 'Content gating is inactive, so no gate enforces anything and there is no expected state to compare against. Enable the content gates feature (NEWSPACK_CONTENT_GATES) and Audience Management first.';
+			return 'Content gating is inactive, so no gate enforces anything and there is no expected state to compare against. Enable Audience Management first.';
 		}
 		if ( ! $subscriptions_available ) {
 			return 'WooCommerce Subscriptions is not active, so the command cannot enumerate who holds a gate\'s products and would silently check nobody. Activate it and run this again.';
@@ -1719,9 +1719,17 @@ class Premium_Newsletters_Verify {
 					// Auto-signup is decided per list and reader, not per site: a list's
 					// gates can differ, and only the ones that admit this reader count.
 					// Only an entitled, unsubscribed reader's status depends on it, so the
-					// lookup is skipped for everyone else.
-					$auto_signup = $can_auto_signup && ! $is_restricted && ! $is_subscribed && \Newspack\Premium_Newsletters::is_auto_signup_list( (int) $list_id, (int) $user_id );
+					// lookup is skipped for everyone else. A reader automatic sign-up has
+					// already added once is left to rejoin themselves.
+					$auto_signup = $can_auto_signup && ! $is_restricted && ! $is_subscribed
+						&& \Newspack\Premium_Newsletters::is_auto_signup_list( (int) $list_id, (int) $user_id )
+						&& ! \Newspack\Premium_Newsletters::is_auto_signup_spent( (int) $list_id, (int) $user_id );
 					$status      = self::classify_reader( $is_restricted, $is_subscribed, $auto_signup );
+					// A reader keeps a list their on-hold subscription grants until it ends,
+					// as the access check does.
+					if ( 'leak' === $status && \Newspack\Premium_Newsletters::is_kept_by_on_hold_subscription( (int) $list_id, (int) $user_id ) ) {
+						$status = 'ok';
+					}
 
 					if ( 'leak' === $status && $live ) {
 						$removed = $esp['remove']( $user->user_email, $public_id );
@@ -1977,10 +1985,10 @@ class Premium_Newsletters_Verify {
 			$narrate( sprintf( '%d subscription(s) were removed at the ESP and confirmed gone. They are listed above, were logged as they landed, and each one also went to the `newspack_esp_sync` log through add_and_remove_lists().', $summary['removed'] ) );
 		}
 		if ( 0 < $summary['not_asserted'] ) {
-			$narrate( 'An entitled reader missing from a list whose auto-signup is off is counted as "not asserted" rather than a gap: they opt in themselves.' );
+			$narrate( 'An entitled reader missing from a list whose auto-signup is off, or that automatic sign-up already added them to once, is counted as "not asserted" rather than a gap: they opt in themselves.' );
 		}
 		if ( 0 < $summary['gap'] ) {
-			$narrate( 'Gaps are reported but never written. An on-demand run cannot tell a reader who never subscribed from one who unsubscribed on purpose, so additions are left to the auto-signup flow, where the renewal snapshot protects an opt-out.' );
+			$narrate( 'Gaps are reported but never written. An on-demand run cannot tell a reader who never subscribed from one who unsubscribed on purpose, so additions are left to the auto-signup flow, which adds a reader to a list at most once.' );
 		}
 	}
 }

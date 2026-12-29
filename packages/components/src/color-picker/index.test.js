@@ -90,4 +90,67 @@ describe( 'ColorPicker', () => {
 			expect( getByRole( 'button' ) ).toHaveAttribute( 'aria-expanded', 'false' );
 		} );
 	} );
+
+	it( 'should close when the open swatch is pressed, and on a press elsewhere', () => {
+		const { getByRole } = render( <ColorPicker label="Background color" onChange={ () => {} } /> );
+		const expander = getByRole( 'button', { name: 'Background color' } );
+		const press = element => {
+			fireEvent.mouseDown( element );
+			fireEvent.click( element );
+		};
+		press( expander );
+		expect( expander ).toHaveAttribute( 'aria-expanded', 'true' );
+		press( expander );
+		expect( expander ).toHaveAttribute( 'aria-expanded', 'false' );
+		press( expander );
+		press( document.body );
+		expect( expander ).toHaveAttribute( 'aria-expanded', 'false' );
+	} );
+
+	describe( 'Escape', () => {
+		const renderInHost = () => {
+			const onHostKeyDown = jest.fn();
+			const utils = render(
+				// eslint-disable-next-line jsx-a11y/no-static-element-interactions
+				<div onKeyDown={ onHostKeyDown }>
+					<ColorPicker label="Background color" onChange={ () => {} } />
+				</div>
+			);
+			return { ...utils, onHostKeyDown, expander: utils.getByRole( 'button', { name: 'Background color' } ) };
+		};
+
+		it( 'should close the picker from inside it, focus the swatch, and keep the key from the host', () => {
+			const { container, expander, onHostKeyDown } = renderInHost();
+			fireEvent.click( expander );
+			const input = container.querySelector( '.newspack-color-picker__main input' );
+			input.focus();
+			const notPrevented = fireEvent.keyDown( input, { key: 'Escape' } );
+			expect( expander ).toHaveAttribute( 'aria-expanded', 'false' );
+			expect( expander ).toHaveFocus();
+			expect( notPrevented ).toBe( false );
+			expect( onHostKeyDown ).not.toHaveBeenCalled();
+		} );
+
+		it( 'should close the picker when pressed on the swatch', () => {
+			const { expander, onHostKeyDown } = renderInHost();
+			fireEvent.click( expander );
+			fireEvent.keyDown( expander, { key: 'Escape' } );
+			expect( expander ).toHaveAttribute( 'aria-expanded', 'false' );
+			expect( onHostKeyDown ).not.toHaveBeenCalled();
+		} );
+
+		it( 'should reach the host while the picker is closed', () => {
+			const { expander, onHostKeyDown } = renderInHost();
+			const notPrevented = fireEvent.keyDown( expander, { key: 'Escape' } );
+			expect( notPrevented ).toBe( true );
+			expect( onHostKeyDown ).toHaveBeenCalledTimes( 1 );
+		} );
+
+		it( 'should ignore an Escape that cancels an IME composition', () => {
+			const { expander } = renderInHost();
+			fireEvent.click( expander );
+			fireEvent.keyDown( expander, { key: 'Escape', isComposing: true } );
+			expect( expander ).toHaveAttribute( 'aria-expanded', 'true' );
+		} );
+	} );
 } );

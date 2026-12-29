@@ -9,6 +9,8 @@ namespace Newspack\Data_Events\Connectors;
 
 use Newspack\Access_Rules;
 use Newspack\Data_Events;
+use Newspack\Group_Subscription;
+use Newspack\Group_Subscription_Settings;
 use Newspack\Reader_Activation\Contact_Sync;
 use Newspack\Reader_Activation\Integrations\Contact_Pull;
 use Newspack\WooCommerce_Connection;
@@ -24,12 +26,23 @@ defined( 'ABSPATH' ) || exit;
  */
 class Contact_Sync_Connector {
 	/**
+	 * Background action that syncs the readers of the groups a product turned on or off.
+	 */
+	const GROUP_PRODUCT_SYNC_HOOK = 'newspack_group_product_readers_sync';
+
+	/**
+	 * Groups one run of that action looks at before leaving the rest to the next run.
+	 */
+	const GROUPS_PER_RUN = 50;
+
+	/**
 	 * Initialize hooks.
 	 */
 	public static function init_hooks() {
 		add_action( 'init', [ __CLASS__, 'register_handlers' ] );
 		// Store user data before deletion.
 		add_action( 'delete_user', [ __CLASS__, 'store_user_data_before_deletion' ], 5 );
+		add_action( self::GROUP_PRODUCT_SYNC_HOOK, [ __CLASS__, 'sync_group_product_readers' ], 10, 2 );
 	}
 
 	/**
@@ -55,9 +68,11 @@ class Contact_Sync_Connector {
 			Data_Events::register_handler( [ __CLASS__, 'network_new_reader' ], 'network_new_reader' );
 		}
 
-		// Changes to who holds a gift or a group seat that no data event reports.
+		// Changes to a gift or a group that no data event reports.
 		add_action( 'newspack_subscription_readers_changed', [ __CLASS__, 'subscription_readers_changed' ], 10, 3 );
 		add_action( 'newspack_group_subscription_memberships_changed', [ __CLASS__, 'group_memberships_changed' ] );
+		add_action( 'newspack_group_subscription_settings_updated', [ __CLASS__, 'group_settings_updated' ], 10, 2 );
+		add_action( 'newspack_group_subscription_product_toggled', [ __CLASS__, 'group_product_toggled' ] );
 	}
 
 	/**
@@ -282,6 +297,96 @@ class Contact_Sync_Connector {
 	}
 
 	/**
+	 * Sync the readers whose Content Access Group a group's settings change: the owner
+	 * when it is turned on or off, and everyone in it when it is renamed. A toggle's
+	 * members arrive through subscription_readers_changed().
+	 *
+	 * The owner is not announced there because Newspack Network reports every reader
+	 * named there as holding a seat, and an owner holds none.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 * @param string[]         $changed_keys The settings that changed.
+	 */
+	public static function group_settings_updated( $subscription, $changed_keys ) {
+		$is_toggle = in_array( 'enabled', (array) $changed_keys, true );
+		if ( ! $is_toggle && ! in_array( 'name', (array) $changed_keys, true ) ) {
+			return;
+		}
+		if ( ! Sync_Metadata::is_field_push_enabled( 'Content_Access_Group' ) || ! self::can_grant_access( $subscription ) ) {
+			return;
+		}
+		if ( ! $is_toggle && ! Group_Subscription_Settings::get_subscription_settings( $subscription )['enabled'] ) {
+			return;
+		}
+		$readers  = WooCommerce_Subscriptions::get_subscription_readers( $subscription );
+		$user_ids = [ $readers['purchaser'], $readers['recipient'] ];
+		if ( ! $is_toggle ) {
+			$user_ids = array_merge( $user_ids, $readers['members'] );
+		}
+		self::schedule_syncs( $user_ids, sprintf( 'RAS Group subscription %d settings changed', $subscription->get_id() ) );
+	}
+
+	/**
+	 * Queue a background look at the groups a product turned on or off. A product can
+	 * have many, so none of them is loaded in the request that saves it.
+	 *
+	 * @param int $product_id Product or variation ID.
+	 */
+	public static function group_product_toggled( $product_id ) {
+		if ( function_exists( 'as_enqueue_async_action' ) && self::is_content_access_pushed() ) {
+			\as_enqueue_async_action( self::GROUP_PRODUCT_SYNC_HOOK, [ (int) $product_id, 0 ], 'newspack' );
+		}
+	}
+
+	/**
+	 * Schedule a sync for the readers of the groups that follow a product's toggle, a
+	 * batch of groups per run.
+	 *
+	 * Only groups that have members are covered. Without members, a toggle changes one
+	 * field of the owner's (Content Access Group), and syncing every subscriber of the
+	 * product for it would cost more than waiting for their next sync.
+	 *
+	 * @param int $product_id Product or variation ID.
+	 * @param int $after_id   Subscription ID the previous run stopped at.
+	 */
+	public static function sync_group_product_readers( $product_id, $after_id = 0 ) {
+		if ( ! function_exists( 'wcs_get_subscription' ) || ! Contact_Sync::has_one_syncable_integration() || ! self::is_content_access_pushed() ) {
+			return;
+		}
+		$subscription_ids = Group_Subscription_Settings::get_subscription_ids_with_members( (int) $after_id, self::GROUPS_PER_RUN );
+		// Queued before the batch, so a batch that dies doesn't take the later ones with it.
+		if ( count( $subscription_ids ) === self::GROUPS_PER_RUN ) {
+			\as_enqueue_async_action( self::GROUP_PRODUCT_SYNC_HOOK, [ (int) $product_id, end( $subscription_ids ) ], 'newspack' );
+		}
+		foreach ( $subscription_ids as $subscription_id ) {
+			$subscription = \wcs_get_subscription( $subscription_id );
+			if ( ! $subscription || ! Group_Subscription_Settings::inherits_toggle_from( $subscription, (int) $product_id ) || ! self::can_grant_access( $subscription ) ) {
+				continue;
+			}
+			// Read from the group itself: get_subscription_readers() lists no members once it is off.
+			$user_ids = Group_Subscription::get_members( $subscription );
+			if ( Sync_Metadata::is_field_push_enabled( 'Content_Access_Group' ) ) {
+				$readers  = WooCommerce_Subscriptions::get_subscription_readers( $subscription );
+				$user_ids = array_merge( $user_ids, [ $readers['purchaser'], $readers['recipient'] ] );
+			}
+			self::schedule_syncs( $user_ids, sprintf( 'RAS Group subscriptions changed for product %d', $product_id ) );
+		}
+	}
+
+	/**
+	 * Whether a subscription's status can give its readers access. When it can't, their
+	 * Content Access fields don't mention it, whatever its group settings say.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 *
+	 * @return bool
+	 */
+	private static function can_grant_access( $subscription ): bool {
+		return $subscription->has_status( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES )
+			|| WooCommerce_Connection::is_subscription_in_payment_recovery( $subscription );
+	}
+
+	/**
 	 * Whether an integration sends any of the Content Access fields.
 	 *
 	 * @return bool
@@ -293,7 +398,8 @@ class Contact_Sync_Connector {
 	/**
 	 * Schedule a background ESP sync per reader on Contact_Sync's own hook, unless
 	 * an identical one is pending. A context naming only the subscription lets a
-	 * renewal's on-hold and active events share one.
+	 * renewal's on-hold and active events share one. A running sync doesn't count: it
+	 * may have read the reader's data before this change.
 	 *
 	 * @param int[]  $user_ids Readers to sync.
 	 * @param string $context  Why they need syncing.
@@ -302,7 +408,17 @@ class Contact_Sync_Connector {
 		foreach ( array_unique( array_filter( array_map( 'intval', $user_ids ) ) ) as $user_id ) {
 			$args = [ $user_id, $context ];
 			// Not AS's $unique flag, which ignores the arguments and would keep only the first reader.
-			if ( ! \as_has_scheduled_action( 'newspack_scheduled_esp_sync', $args, 'newspack' ) ) {
+			$pending = \as_get_scheduled_actions(
+				[
+					'hook'     => 'newspack_scheduled_esp_sync',
+					'args'     => $args,
+					'group'    => 'newspack',
+					'status'   => \ActionScheduler_Store::STATUS_PENDING,
+					'per_page' => 1,
+				],
+				'ids'
+			);
+			if ( empty( $pending ) ) {
 				\as_enqueue_async_action( 'newspack_scheduled_esp_sync', $args, 'newspack' );
 			}
 		}

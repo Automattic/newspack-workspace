@@ -394,6 +394,18 @@ class Newspack_Blocks {
 			);
 			wp_style_add_data( $handle, 'rtl', 'replace' );
 		}
+
+		$classic_path = NEWSPACK_BLOCKS__BLOCKS_DIRECTORY . 'block_styles_classic.css';
+		if ( ! wp_is_block_theme() && file_exists( NEWSPACK_BLOCKS__PLUGIN_DIR . $classic_path ) ) {
+			$classic_handle = 'newspack-blocks-block-styles-classic-stylesheet';
+			wp_enqueue_style(
+				$classic_handle,
+				plugins_url( $classic_path, NEWSPACK_BLOCKS__PLUGIN_FILE ),
+				[],
+				self::asset_version( 'block_styles_classic' )
+			);
+			wp_style_add_data( $classic_handle, 'rtl', 'replace' );
+		}
 	}
 
 	/**

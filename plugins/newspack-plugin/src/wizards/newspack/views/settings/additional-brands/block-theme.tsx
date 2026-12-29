@@ -734,7 +734,7 @@ export function BlockThemeParts( { brand, brands, updateMeta, wizardApiFetch }: 
 									</option>
 									<optgroup label={ __( 'Other template parts', 'newspack-plugin' ) }>
 										{ Object.values( parts )
-											.filter( part => part.area === slot.area && part.slug !== slot.main )
+											.filter( part => ( slot.areas ?? [ slot.area ] ).includes( part.area ) && part.slug !== slot.main )
 											.map( part => (
 												<option key={ part.slug } value={ part.slug }>
 													{ part.title }

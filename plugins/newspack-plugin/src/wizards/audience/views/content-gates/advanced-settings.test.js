@@ -49,13 +49,18 @@ jest.mock( '@wordpress/data', () => ( {
 // effects throw at import), and the payload under test does not depend on them.
 jest.mock( '@wordpress/components', () => {
 	const React = require( 'react' );
-	const ToggleGroupControl = ( { children, onChange } ) =>
+	const ToggleGroupControl = ( { children, onChange, help } ) =>
 		React.createElement(
 			'div',
 			null,
 			React.Children.map( children, option =>
-				React.createElement( 'button', { type: 'button', onClick: () => onChange( option.props.value ) }, option.props.label )
-			)
+				React.createElement(
+					'button',
+					{ type: 'button', disabled: option.props.disabled, onClick: () => onChange( option.props.value ) },
+					option.props.label
+				)
+			),
+			help
 		);
 	const TextControl = ( { label, value, onChange } ) =>
 		React.createElement( 'input', { 'aria-label': label, value, onChange: event => onChange( event.target.value ) } );
@@ -111,6 +116,22 @@ describe( 'Advanced Settings payloads', () => {
 
 		expect( postedSettings() ).toEqual( expect.objectContaining( { feed_restriction_mode: 'exclude' } ) );
 		expect( postedSettings() ).not.toHaveProperty( 'institutional_access_text' );
+	} );
+
+	it( 'disables the feed setting and says why while an integration decides what feeds show', () => {
+		const usualHelp = 'Feeds show only the teaser of restricted articles, as the site does.';
+		const { unmount } = render( <AdvancedSettings showModal closeModal={ () => {} } /> );
+		expect( screen.getByText( 'Remove' ) ).toBeEnabled();
+		expect( screen.getByText( usualHelp ) ).toBeInTheDocument();
+		unmount();
+
+		window.newspackAudienceContentGates.feed_restriction_lock_reason = 'An integration needs full articles in feeds.';
+		render( <AdvancedSettings showModal closeModal={ () => {} } /> );
+		delete window.newspackAudienceContentGates.feed_restriction_lock_reason;
+
+		[ 'Full article', 'Teaser only', 'Remove' ].forEach( label => expect( screen.getByText( label ) ).toBeDisabled() );
+		expect( screen.getByText( 'An integration needs full articles in feeds.' ) ).toBeInTheDocument();
+		expect( screen.queryByText( usualHelp ) ).not.toBeInTheDocument();
 	} );
 
 	it( 'saves only the institutional link text from Institutions', () => {

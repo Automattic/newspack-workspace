@@ -2,24 +2,6 @@
 @use "../../../shared/sass/variables";
 @use "../../../shared/sass/mixins";
 
-body:not(.is-block-theme) div.wp-block-columns {
-	gap: 32px;
-
-	&.is-style-borders {
-		gap: 64px;
-	}
-
-	@include mixins.media( tabletonly ) {
-		&.is-not-stacked-on-mobile {
-			gap: 20px;
-
-			&.is-style-borders {
-				gap: 40px;
-			}
-		}
-	}
-}
-
 .wp-block-columns {
 	@include mixins.media( tablet ) {
 		&.is-style-first-col-to-second > .wp-block-column:nth-child(2) {

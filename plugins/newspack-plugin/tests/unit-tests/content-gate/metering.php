@@ -569,6 +569,95 @@ class Test_Metering extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A callback can switch metering off for one post without switching it off for
+	 * another, because the filter names the post being checked.
+	 */
+	public function test_metering_short_circuit_filter_receives_the_checked_post() {
+		$gate_id       = $this->create_gate_with_settings();
+		$article_id    = $this->factory->post->create();
+		$other_post_id = $this->factory->post->create();
+		array_push( $this->post_ids, $article_id, $other_post_id );
+
+		wp_set_current_user( $this->register_reader() );
+		add_filter( 'newspack_content_gate_post_id', fn() => $gate_id );
+		add_filter(
+			'newspack_content_gate_metering_short_circuit',
+			fn( $short_circuit, $post_id ) => $post_id === $article_id ? true : $short_circuit,
+			10,
+			2
+		);
+
+		$this->assertFalse( Metering::is_logged_in_metering_allowed( $article_id ), 'Metering is off for the article.' );
+		$this->assertTrue( Metering::is_logged_in_metering_allowed( $other_post_id ), 'A check for another post is not affected.' );
+	}
+
+	/**
+	 * Every metering check names its post to the short-circuit filter. The front-end
+	 * check is about the page, so it names the article even when a loop has moved the
+	 * current post.
+	 */
+	public function test_every_metering_check_names_its_post_to_the_short_circuit_filter() {
+		$article_id = $this->factory->post->create();
+		$listed_id  = $this->factory->post->create();
+		array_push( $this->post_ids, $article_id, $listed_id );
+
+		$this->go_to( get_permalink( $article_id ) );
+		$GLOBALS['post'] = get_post( $listed_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Stands in for a secondary loop.
+
+		$checked_post_ids = [];
+		add_filter(
+			'newspack_content_gate_metering_short_circuit',
+			function ( $short_circuit, $post_id ) use ( &$checked_post_ids ) {
+				$checked_post_ids[] = $post_id;
+				return true;
+			},
+			10,
+			2
+		);
+
+		Metering::is_metering( $article_id );
+		Metering::is_metering();
+		Metering::is_logged_in_metering_allowed();
+		Metering::is_frontend_metering();
+
+		$this->assertSame( [ $article_id, $listed_id, $listed_id, $article_id ], $checked_post_ids );
+	}
+
+	/**
+	 * On an archive the queried object is a term, whose ID can match an unrelated post,
+	 * so the front-end check must not hand it to the filter.
+	 */
+	public function test_frontend_metering_does_not_ask_the_short_circuit_filter_on_archives() {
+		$category_id = $this->factory->category->create();
+		$this->post_ids[] = $this->factory->post->create( [ 'post_category' => [ $category_id ] ] );
+		$this->go_to( get_category_link( $category_id ) );
+		$this->assertTrue( is_category(), 'Precondition: the page is an archive.' );
+
+		$filter_calls = did_filter( 'newspack_content_gate_metering_short_circuit' );
+
+		$this->assertFalse( Metering::is_frontend_metering() );
+		$this->assertSame( $filter_calls, did_filter( 'newspack_content_gate_metering_short_circuit' ) );
+	}
+
+	/**
+	 * A secondary loop that leaves an open post as the current one doesn't change
+	 * whether the article itself is metered.
+	 */
+	public function test_frontend_metering_checks_the_article_when_a_loop_has_moved_the_current_post() {
+		$gate_id    = $this->create_gate_with_settings();
+		$article_id = $this->factory->post->create();
+		$open_id    = $this->factory->post->create();
+		array_push( $this->post_ids, $article_id, $open_id );
+
+		$this->go_to( get_permalink( $article_id ) );
+		$GLOBALS['post'] = get_post( $open_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Stands in for a secondary loop.
+		add_filter( 'newspack_content_gate_post_id', fn() => $gate_id );
+		add_filter( 'newspack_is_post_restricted', fn( $restricted, $post_id ) => $post_id === $article_id, 10, 2 );
+
+		$this->assertTrue( Metering::is_frontend_metering() );
+	}
+
+	/**
 	 * Test that anonymous users are not allowed logged-in metering.
 	 */
 	public function test_metering_blocked_for_anonymous_users() {
@@ -947,28 +1036,13 @@ class Test_Metering extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Content_Gate::is_metering_enabled() answers "may this site use metering-dependent
-	 * features" for the Audience wizards. It has to read the gate's metering through
-	 * Metering, since the gate array exposes metering under its registration and paid
-	 * access sections rather than at the top level.
-	 */
-	public function test_is_metering_enabled_finds_a_metered_gate() {
-		$gate_id = $this->create_gate_with_settings( [ 'metering_count' => 3 ] );
-
-		$this->assertTrue( Metering::is_gate_metered( $gate_id ), 'A gate granting 3 free views meters' );
-		$this->assertTrue( Content_Gate::is_metering_enabled(), 'A metered gate makes metering available to the wizard' );
-	}
-
-	/**
 	 * Metering switched on with 0 free views gates every reader on their first view, so
-	 * it is metering in name only - the countdown banner has nothing to count down. The
-	 * wizard must not offer those features on the strength of such a gate (NPPD-2056).
+	 * it is metering in name only - the countdown banner has nothing to count down (NPPD-2056).
 	 */
 	public function test_a_gate_granting_no_free_views_does_not_meter() {
 		$gate_id = $this->create_gate_with_settings( [ 'metering_count' => 0 ] );
 
-		$this->assertFalse( Metering::is_gate_metered( $gate_id ), 'Metering enabled with 0 free views does not meter' );
-		$this->assertFalse( Content_Gate::is_metering_enabled(), 'A gate granting no free views must not advertise metering to the wizard' );
+		$this->assertFalse( Metering::offers_metering( $gate_id, false ), 'Metering enabled with 0 free views does not meter' );
 	}
 
 	/**
@@ -1003,7 +1077,8 @@ class Test_Metering extends \WP_UnitTestCase {
 			]
 		);
 
-		$this->assertFalse( Metering::is_gate_metered( $gate_id ), 'Neither audience meters, so the gate does not meter' );
+		$this->assertFalse( Metering::offers_metering( $gate_id, false ), 'Signed-out readers are not metered' );
+		$this->assertFalse( Metering::offers_metering( $gate_id, true ), 'Signed-in readers are not metered' );
 	}
 
 	/**

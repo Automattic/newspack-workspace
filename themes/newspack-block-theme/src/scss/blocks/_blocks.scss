@@ -8,6 +8,7 @@
 @use "navigation.scss";
 @use "nextpage.scss";
 @use "paragraph.scss";
+@use "playlist.scss";
 @use "pagination.scss";
 @use "post-author.scss";
 @use "post-comments.scss";
@@ -22,6 +23,8 @@
 @use "social-links.scss";
 @use "search.scss";
 @use "table.scss";
+@use "dark-surfaces.scss";
+@use "tabs.scss";
 @use "co-authors-plus/blocks.scss";
 @use "jetpack/image-compare.scss";
 @use "jetpack/sharing-buttons.scss";
@@ -32,6 +35,7 @@
 @use "newspack/donate.scss";
 @use "newspack/newsletters-subscribe.scss";
 @use "newspack/post-carousel.scss";
+@use "newspack/site-logo.scss";
 @use "yoast/breadcrumbs.scss";
 @use "yoast/faq.scss";
 @use "yoast/how-to.scss";

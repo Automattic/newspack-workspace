@@ -24,8 +24,9 @@ import apiFetch from '@wordpress/api-fetch';
  * Internal dependencies.
  */
 import type { AccessRuleOption } from './access-rule-options';
+import { hasNoInstitutionRules } from './utils/institution-rules';
 
-type InstitutionItem = { id: number; title: { raw: string } };
+type InstitutionItem = { id: number; title: { raw: string }; meta?: Record< string, unknown > };
 
 /**
  * Slug of the institution access rule, whose options are the site's published
@@ -44,9 +45,13 @@ const ACCESS_RULE_OPTION_SOURCES: Record< string, () => Promise< AccessRuleOptio
 		// published, so `status` changes nothing today; it is named so the two lists stay in
 		// step if a `rest_np_institution_collection_params` filter moves that default.
 		const items = await apiFetch< InstitutionItem[] >( {
-			path: '/wp/v2/np_institution?context=edit&status=publish&orderby=title&order=asc&per_page=-1&_fields=id,title',
+			path: '/wp/v2/np_institution?context=edit&status=publish&orderby=title&order=asc&per_page=-1&_fields=id,title,meta',
 		} );
-		return items.map( item => ( { value: item.id, label: item.title.raw } ) );
+		return items.map( item => ( {
+			value: item.id,
+			label: item.title.raw,
+			...( hasNoInstitutionRules( item.meta ) ? { grants_nobody: true } : {} ),
+		} ) );
 	},
 };
 

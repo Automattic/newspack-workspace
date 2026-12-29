@@ -49,6 +49,10 @@ The block prints one image when dark mode is off, when the logo is kept, when no
 
 Core's Site Logo block switches to the reversed logo in the same way.
 
+## Without a logo
+
+On a block theme, a site with no logo gets its title in the logo's place, so the header is not left empty. The block prints the markup of core's Site Title block (`<p class="wp-block-site-title">`, linked home as the logo would be), so the theme's styles for the site title apply, and sets the font of the theme's top-level headings (`h1`, else all headings) on its wrapper. A font set on the Site Title block in Global Styles still wins. The text follows the theme's colors and line height, so it changes with dark mode, and the image settings (width, "In dark mode") are hidden while it shows. The editor shows the same, with the font of the style variation being edited, and an "Add Logo" button in the toolbar. Classic themes print the site title themselves. Emails print nothing, and so does a site without a title.
+
 ## Saved markup
 
 The block is rendered on the server. The saved markup holds a plain image with a link, which WordPress prints when the plugin is off. Its file is read back from the markup, so the block stays valid after the logo changes. The saved image is updated when a setting of the block changes. A block in a theme file can leave it out:

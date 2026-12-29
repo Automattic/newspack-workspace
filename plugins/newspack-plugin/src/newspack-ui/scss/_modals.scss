@@ -160,6 +160,7 @@
 		max-width: var(--newspack-ui-modal-outer-width);
 		overflow: auto;
 		overscroll-behavior: contain;
+		text-wrap: balance;
 
 		&__header,
 		&__footer {
@@ -247,7 +248,6 @@
 			margin-top: calc(var(--newspack-ui-spacer-5) * -1 + var(--newspack-ui-spacer-3));
 			padding-bottom: var(--newspack-ui-spacer-5);
 			padding-top: 0;
-			text-wrap: pretty;
 
 			a {
 				color: inherit;
@@ -263,7 +263,6 @@
 		&__header[hidden] + &__content {
 			padding-top: var(--newspack-ui-spacer-5);
 			text-align: center;
-			text-wrap: balance;
 		}
 
 		&--small {
@@ -292,6 +291,11 @@
 		h5,
 		h6 {
 			font-weight: var(--newspack-ui-heading-font-weight, var(--newspack-ui-font-weight-strong));
+			text-wrap: pretty;
+		}
+
+		textarea {
+			text-wrap-style: auto;
 		}
 
 		strong {

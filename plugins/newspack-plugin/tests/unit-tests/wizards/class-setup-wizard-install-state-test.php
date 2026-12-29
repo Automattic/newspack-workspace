@@ -116,12 +116,12 @@ class Setup_Wizard_Install_State_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Done links to Display Ads only when Newspack Ads is active, which it is not in the test suite.
+	 * Done links to Display Ads even when Newspack Ads is not active, as in the test suite.
 	 */
-	public function test_initial_check_leaves_out_ads_without_newspack_ads() {
+	public function test_initial_check_links_to_ads_without_newspack_ads() {
 		$next_steps = $this->request( 'GET', '/initial-check' )->get_data()['next_steps'];
 		$this->assertFalse( class_exists( 'Newspack_Ads\Core' ) );
-		$this->assertNull( $next_steps['ads'] );
+		$this->assertSame( admin_url( 'admin.php?page=newspack-ads-display-ads' ), $next_steps['ads'] );
 		$this->assertSame( admin_url( 'admin.php?page=newspack-audience' ), $next_steps['reader_revenue'] );
 	}
 

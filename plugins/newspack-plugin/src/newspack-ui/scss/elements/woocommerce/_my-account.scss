@@ -171,7 +171,7 @@
 	.woocommerce-page form .form-row label {
 		display: inline-flex;
 	}
-	label:has(input[type="checkbox"]):not(.newspack-ui__input-card),
+	label:has(input[type="checkbox"]):not(.newspack-ui__input-card):where(:not(.newspack-ui__switch)),
 	label:has(input[type="radio"]):not(.newspack-ui__input-card) {
 		display: inline-flex !important;
 		gap: 0;

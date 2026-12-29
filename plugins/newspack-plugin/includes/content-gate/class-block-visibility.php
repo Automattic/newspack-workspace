@@ -67,11 +67,11 @@ class Block_Visibility {
 
 		$post_id = get_the_ID();
 
-		// A listing teaser answers to the anonymous reader, never to whoever asked
-		// for it. Content_Gate caches the built teaser under a key with no reader
-		// dimension and serves it from every listing for an hour, so a render that
-		// varied by requester would republish the first warm reader's view to the
-		// public. Content_Gate::is_withheld_outside_article() decides the
+		// Listing markup answers to the anonymous reader, never to whoever asked for
+		// it. It is cached under a key with no reader dimension, teasers by
+		// Content_Gate and whole listings by newspack-content-blocks, so a render
+		// that varied by requester would republish the first warm reader's view to
+		// the public. Content_Gate::is_withheld_outside_article() decides the
 		// withholding against the same reader, and this keeps the render and the
 		// decision answering to one.
 		$is_listing = Content_Gate::is_listing_context();
@@ -94,7 +94,7 @@ class Block_Visibility {
 		// here would widen what is readable; the REST cases in
 		// Newspack_Test_Block_Visibility pin the behaviour.
 		//
-		// An editor warming a listing teaser gets no bypass either: the string they
+		// An editor warming a listing gets no bypass either: the string they
 		// produce is the one every anonymous visitor is then served.
 		if ( ! $is_listing && is_admin() && ( $post_id ? current_user_can( 'edit_post', $post_id ) : current_user_can( 'edit_posts' ) ) ) {
 			return $block_content;
@@ -111,7 +111,7 @@ class Block_Visibility {
 		// shows a block an anonymous reader would not see -- the withheld render is
 		// still cached normally, which is the common case and the one worth caching.
 		//
-		// A listing teaser is anonymous by construction, so it never varies and the
+		// Listing markup is anonymous by construction, so it never varies and the
 		// page around it stays cacheable.
 		if ( ! $is_listing && self::render_varies_from_anonymous( $block, $user_id, $post_id ) ) {
 			self::prevent_page_cache();
@@ -188,26 +188,17 @@ class Block_Visibility {
 		// `newspack_is_post_restricted`, so it needs the dependency stated explicitly.
 		// Without it, with Audience Management off, a members-only block stayed hidden
 		// while the article around it rendered in full — a hole in the page and no
-		// registration surface to fill it.
-		//
-		// Reader Activation alone, NOT Content_Gate::is_gating_active(): block
-		// visibility is flag-independent by design — this class registers
-		// unconditionally, its editor panel loads without `NEWSPACK_CONTENT_GATES`,
-		// and in `custom` mode a block needs no gate at all, just a registration rule.
-		// So the feature is live on sites that never enabled content gates, and ANDing
-		// in the constant would make blocks they deliberately hid render to everyone.
-		// What this rule actually depends on is a reader's ability to register, which
-		// is Reader Activation. So on a constant-off site with Reader Activation on,
-		// blocks keep hiding while page-level gating is off — that asymmetry is left
-		// in place knowingly, because block visibility predates the flag and is used
-		// without it.
+		// registration surface to fill it. Asking the same question page-level gating
+		// asks keeps the two in step when Audience Management is switched off. Unlike
+		// page-level gating, this does not stand down while WooCommerce Memberships is
+		// active, so a block set to follow a gate still applies it there.
 		//
 		// Lives in this shared predicate rather than in filter_render_block() so the
 		// excerpt path answers the same way: with Reader Activation off, an excerpt
 		// must not withhold a block the page around it renders in full.
 		// filter_render_block()'s authoring bypass still returns before reaching here,
 		// so a render for someone editing the post doesn't pay for the option read.
-		if ( ! Reader_Activation::is_enabled() ) {
+		if ( ! Content_Gate::is_gating_active() ) {
 			return false;
 		}
 
@@ -273,15 +264,13 @@ class Block_Visibility {
 	}
 
 	/**
-	 * Remove blocks that are withheld from a logged-out reader.
+	 * Remove blocks that are withheld from the public.
 	 *
-	 * Evaluated against the anonymous reader (user 0) rather than the current
-	 * one. That is deliberate: Newspack_Content_Blocks\Caching keys cached block
-	 * markup without a user dimension, so reader-varying output would be served
-	 * across readers. This does not guarantee an identical result for every anonymous
-	 * visitor, though: the "institution" access rule supports anonymous
-	 * evaluation and depends on request context (IP/cookie), so it can still
-	 * vary between two anonymous requests.
+	 * Runs in the listing context, so the result is the same for every reader:
+	 * the evaluation is for user 0, and a rule that grants access from the request,
+	 * such as the visitor's network, grants nothing here. Callers rely on that.
+	 * Newspack_Content_Blocks\Caching keeps the markup this ends up in under a key
+	 * with no reader in it.
 	 *
 	 * @param string $content Serialized block content.
 	 * @return string Content with withheld blocks removed.
@@ -298,12 +287,15 @@ class Block_Visibility {
 		// filter, then again inside the priority-11 closure whose result discards the
 		// first pass -- and each call is a full parse_blocks() plus recursive walk plus
 		// serialize_blocks(). The three call sites cannot coordinate, so memoize here
-		// instead. Keyed on the content because the decision is evaluated against the
-		// anonymous reader either way, and pure within a request — apart from the
-		// listing context, which answers that reader more strictly.
-		$key = md5( $content ) . self::evaluation_cache_suffix();
+		// instead. Keyed on the content alone because the result is the same for every
+		// reader.
+		$key = md5( $content );
 		if ( ! isset( self::$strip_cache[ $key ] ) ) {
-			self::$strip_cache[ $key ] = serialize_blocks( self::strip_hidden( parse_blocks( $content ) ) );
+			self::$strip_cache[ $key ] = Content_Gate::in_listing_context(
+				function () use ( $content ) {
+					return serialize_blocks( self::strip_hidden( parse_blocks( $content ) ) );
+				}
+			);
 		}
 		return self::$strip_cache[ $key ];
 	}
@@ -433,7 +425,7 @@ class Block_Visibility {
 		// re-save; keep the PHP registration primary. The same caveat applies to any
 		// block added through `newspack_content_gate_block_visibility_blocks` that is
 		// not registered in PHP.
-		if ( ! Reader_Activation::is_enabled() ) {
+		if ( ! Content_Gate::is_gating_active() ) {
 			return;
 		}
 
@@ -499,8 +491,7 @@ class Block_Visibility {
 	private static $rules_match_cache = [];
 
 	/**
-	 * Key suffix separating a listing teaser's evaluations, and its stripped
-	 * content, from the rest.
+	 * Key suffix separating a listing's evaluations from the rest.
 	 *
 	 * Both run as user 0 and would otherwise share an entry, but they do not
 	 * answer alike: a listing denies the anonymous bypass, so the same rules can
@@ -513,8 +504,7 @@ class Block_Visibility {
 	}
 
 	/**
-	 * Per-request cache of stripped content, keyed by md5 of the input and the
-	 * listing context.
+	 * Per-request cache of stripped content, keyed by md5 of the input.
 	 *
 	 * @var string[]
 	 */

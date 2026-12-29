@@ -22,6 +22,29 @@ find_project() {
     echo "$path"
 }
 
+# Local runs share one Docker VM with every other env, and Jest's default of one
+# worker per CPU can take most of its memory. Unless the caller chose a worker
+# count, the tests may use only five CPUs, and Jest starts one worker fewer than
+# that. CPU affinity rather than --maxWorkers, because it holds for any version of
+# newspack-scripts a repos/ checkout pins, and a test script that is not Jest
+# would choke on the option.
+MAX_CPUS=5
+LIMIT_CPUS=()
+limit_cpus() {
+    local arg cpus
+    for arg in "$@"; do
+        case "$arg" in
+            --maxWorkers*|--max-workers*|-w*|--runInBand|--run-in-band|-i) return ;;
+        esac
+    done
+    [ "$(nproc 2>/dev/null || echo 0)" -gt "$MAX_CPUS" ] || return
+    # Picked at random, so that concurrent runs don't all land on the same CPUs.
+    cpus=$(shuf -i "0-$(($(nproc) - 1))" -n "$MAX_CPUS" | paste -sd, -)
+    if taskset -c "$cpus" true 2>/dev/null; then
+        LIMIT_CPUS=(taskset -c "$cpus")
+    fi
+}
+
 # Run a standalone repos/ checkout's own JS test script. These live outside the
 # pnpm workspace, so `pnpm --filter` can't see them; install + run their declared
 # `test` script in-place with their own package manager. A missing package.json
@@ -29,6 +52,7 @@ find_project() {
 # with no test script).
 test_standalone_repo() {
     local dir="$1"
+    shift
     if [ ! -f "$dir/package.json" ]; then
         echo "No package.json in $dir; nothing to test" >&2
         return 0
@@ -56,12 +80,17 @@ test_standalone_repo() {
         pm="yarn"
     fi
     ( cd "$dir" && "$pm" install ) || return 1
-    ( cd "$dir" && "$pm" run test )
+    # npm takes options for itself unless they follow `--`. pnpm would pass that
+    # `--` on to the script.
+    if [ "$pm" = "npm" ] && [ $# -gt 0 ]; then
+        set -- -- "$@"
+    fi
+    ( cd "$dir" && "${LIMIT_CPUS[@]}" "$pm" run test "$@" )
 }
 
 if [ $# -eq 0 ]; then
 	echo "No arguments provided"
-	echo "Possible arguments: theme, block-theme, or any plugin slug"
+	echo "Possible arguments: theme, block-theme, or any plugin slug, then any Jest arguments"
 	exit 1
 fi
 
@@ -70,10 +99,12 @@ fi
 # PROJECT_DIR empty and the workspace branch below installs and tests every
 # package instead of reporting the typo.
 PROJECT_DIR=$(find_project "$1") || exit 1
+shift
+limit_cpus "$@"
 
 if [[ "$PROJECT_DIR" == "$REPOS_PATH"/* ]]; then
     # Standalone repo: outside the pnpm workspace -- run its own test toolchain.
-    test_standalone_repo "$PROJECT_DIR"
+    test_standalone_repo "$PROJECT_DIR" "$@"
 else
     # Derive the pnpm package name from package.json — it can differ from the
     # directory name (e.g. plugins/newspack-plugin is the package "newspack"),
@@ -84,9 +115,16 @@ else
     # unreachable root would otherwise leave the shell wherever it started and run
     # `pnpm --filter` against that directory instead of the workspace.
     cd "$MONOREPO_ROOT" || exit 1
+    # These print information instead of running tests, so there is nothing to
+    # summarize.
+    for arg in "$@"; do
+        case "$arg" in
+            --listTests|--showConfig|--help|-h|--version|-v) NEWSPACK_TEST_OUTPUT=full ;;
+        esac
+    done
     if [ "$NEWSPACK_TEST_OUTPUT" != "compact" ]; then
         pnpm install
-        pnpm --filter "$PKG" run test
+        "${LIMIT_CPUS[@]}" pnpm --filter "$PKG" run test "$@"
         exit $?
     fi
 
@@ -107,8 +145,8 @@ else
     pnpm install > "$LOG" 2>&1
     INSTALL_STATUS=$?
     echo "=== pnpm run test ===" >> "$LOG"
-    pnpm --filter "$PKG" run test >> "$LOG" 2>&1
+    "${LIMIT_CPUS[@]}" pnpm --filter "$PKG" run test "$@" >> "$LOG" 2>&1
     STATUS=$?
-    bash "$SCRIPT_DIR/test-js-summary.sh" "$LOG" "$PROJECT_DIR" "$PKG" "$STATUS" "$MONOREPO_ROOT" "$INSTALL_STATUS"
+    bash "$SCRIPT_DIR/test-js-summary.sh" "$LOG" "$PROJECT_DIR" "$PKG" "$STATUS" "$MONOREPO_ROOT" "$INSTALL_STATUS" || STATUS=1
     exit $STATUS
 fi

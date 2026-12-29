@@ -82,9 +82,35 @@ final class Overlay_Search_Block {
 	 * @return bool
 	 */
 	private static function is_jetpack_instant_search_active(): bool {
-		return class_exists( 'Jetpack' )
+		if (
+			class_exists( 'Jetpack' )
 			&& \Jetpack::is_module_active( 'search' )
-			&& (bool) \get_option( 'instant_search_enabled' );
+			&& (bool) \get_option( 'instant_search_enabled' )
+		) {
+			return true;
+		}
+
+		return self::is_standalone_jetpack_instant_search_active();
+	}
+
+	/**
+	 * Whether Instant Search is on without the main Jetpack plugin, as with the
+	 * standalone Jetpack Search plugin.
+	 *
+	 * The settings can stay on after a site disconnects from WordPress.com. The
+	 * action only fires once search has started, so without it Jetpack has no
+	 * overlay to open.
+	 *
+	 * @return bool
+	 */
+	private static function is_standalone_jetpack_instant_search_active(): bool {
+		if ( ! did_action( 'jetpack_search_loaded' ) || ! class_exists( 'Automattic\Jetpack\Search\Module_Control' ) ) {
+			return false;
+		}
+
+		$module_control = new \Automattic\Jetpack\Search\Module_Control();
+
+		return $module_control->is_active() && $module_control->is_instant_search_enabled();
 	}
 
 	/**

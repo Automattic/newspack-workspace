@@ -1,0 +1,33 @@
+@use "../mixins";
+@use "newspack-motion" as motion;
+
+.wp-block-tab-list {
+	border-bottom: 1px solid var(--wp--preset--color--base-3);
+
+	[role="tab"] {
+		margin-bottom: -1px;
+		transition: color motion.$duration-color motion.$ease-color;
+
+		@include motion.hover {
+			&:hover {
+				color: var(--wp--preset--color--contrast);
+			}
+		}
+
+		&[aria-selected="true"] {
+			color: var(--wp--preset--color--contrast);
+
+			&::before {
+				border-bottom-color: var(--wp--preset--color--accent);
+			}
+		}
+
+		&:focus-visible {
+			@include mixins.focus-line-inset(mixins.$focus-color);
+		}
+	}
+}
+
+.wp-block-tab-panel {
+	padding-top: var(--wp--preset--spacing--40);
+}

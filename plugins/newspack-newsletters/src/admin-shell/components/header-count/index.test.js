@@ -41,7 +41,7 @@ describe( 'HeaderCount', () => {
 		expect( getHeading().querySelector( '.newspack-newsletters-header-count' ) ).toBeNull();
 	} );
 
-	it( 'renders nothing when the admin header is absent (standalone mode)', () => {
+	it( 'renders nothing when neither the admin header nor the shell takes the count', () => {
 		document.body.innerHTML = '<div id="root"></div>';
 		expect( () => render( <HeaderCount count={ 112 } /> ) ).not.toThrow();
 		expect( document.querySelector( '.newspack-newsletters-header-count' ) ).toBeNull();

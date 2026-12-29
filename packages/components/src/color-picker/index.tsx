@@ -47,12 +47,28 @@ const ColorPicker = ( { label, help, color = '#ffffff', onChange, className, dis
 	const ref = useRef< HTMLDivElement | null >( null );
 	const id = useInstanceId( ColorPicker, 'newspack-color-picker' );
 	const labelId = `${ id }-label`;
-	hooks.useOnClickOutside( ref, () => setIsExpanded( false ) );
+	hooks.useOnClickOutside( ref, event => {
+		if ( ! ( event.target as Element ).closest( `#${ id }` ) ) {
+			setIsExpanded( false );
+		}
+	} );
 	useEffect( () => {
 		if ( disabled ) {
 			setIsExpanded( false );
 		}
 	}, [ disabled ] );
+	const onKeyDown = ( event: React.KeyboardEvent< HTMLDivElement > ) => {
+		if ( event.nativeEvent.isComposing || 229 === event.keyCode ) {
+			return;
+		}
+		if ( 'Escape' !== event.key || event.defaultPrevented || ! isExpanded ) {
+			return;
+		}
+		event.preventDefault();
+		event.stopPropagation();
+		event.currentTarget.querySelector< HTMLElement >( '.newspack-color-picker__expander' )?.focus();
+		setIsExpanded( false );
+	};
 	const expander = (
 		<InteractiveDiv
 			id={ id }
@@ -80,17 +96,20 @@ const ColorPicker = ( { label, help, color = '#ffffff', onChange, className, dis
 			__nextHasNoMarginBottom
 		>
 			<BaseControl.VisualLabel id={ labelId }>{ label }</BaseControl.VisualLabel>
-			{ action ? (
-				<Stack direction="row" gap="sm" align="center" className="newspack-color-picker__row">
-					{ expander }
-					{ action }
-				</Stack>
-			) : (
-				expander
-			) }
+			{ /* eslint-disable-next-line jsx-a11y/no-static-element-interactions */ }
+			<div onKeyDown={ onKeyDown }>
+				{ action ? (
+					<Stack direction="row" gap="sm" align="center" className="newspack-color-picker__row">
+						{ expander }
+						{ action }
+					</Stack>
+				) : (
+					expander
+				) }
 
-			<div className="newspack-color-picker__main" ref={ ref }>
-				{ isExpanded && ! disabled && <ColorPickerComponent color={ color } onChange={ onChange } enableAlpha={ false } /> }
+				<div className="newspack-color-picker__main" ref={ ref }>
+					{ isExpanded && ! disabled && <ColorPickerComponent color={ color } onChange={ onChange } enableAlpha={ false } /> }
+				</div>
 			</div>
 		</BaseControl>
 	);

@@ -55,20 +55,31 @@ export const getMeteringCount = ( metering?: Metering, siteCount?: number ) => {
 };
 
 /**
- * Whether a gate actually meters, i.e. it grants at least one free view.
+ * The access path that meters an audience on a gate.
+ *
+ * Signed-out readers fall through to the paywall when there is no registration wall.
+ *
+ * @param gate     The gate.
+ * @param audience The audience.
+ */
+const getAudiencePath = ( gate: Gate, audience: MeterAudience ): Registration | CustomAccess | undefined =>
+	audience === 'anonymous' && gate.registration?.active ? gate.registration : gate.custom_access;
+
+/**
+ * Whether a gate meters an audience, i.e. it grants them at least one free view.
  *
  * Metering switched on with 0 free views gates every reader on their first view, so
- * nothing downstream of metering (the countdown banner, content gifting) has anything
- * to count. This mirrors `Newspack\Metering::is_gate_metered()` on the PHP side, which
- * is what those surfaces are gated on at render time - a section only meters while it
+ * the countdown banner has nothing to count. This mirrors
+ * `Newspack\Metering::offers_metering()` on the PHP side: a section only meters while it
  * is active, has metering on, and allows a positive number of views.
+ *
+ * @param gate      The gate.
+ * @param audience  The audience.
+ * @param siteMeter The site meter, once the wizard has loaded it.
  */
-export const isGateMetered = ( gate: Gate, siteMeter?: SiteMeterConfig ) => {
-	const meters = ( section?: Registration | CustomAccess, siteCount?: number ) =>
-		Boolean( section?.active && section?.metering?.enabled && getMeteringCount( section.metering, siteCount ) > 0 );
-	// Signed-out readers fall through to the paywall when there is no registration wall.
-	const signedOutPath = gate.registration?.active ? gate.registration : gate.custom_access;
-	return meters( signedOutPath, siteMeter?.anonymous_count ) || meters( gate.custom_access, siteMeter?.registered_count );
+export const isGateMetered = ( gate: Gate, audience: MeterAudience, siteMeter?: SiteMeterConfig ) => {
+	const path = getAudiencePath( gate, audience );
+	return Boolean( path?.active && path.metering?.enabled && getMeteringCount( path.metering, siteMeter?.[ `${ audience }_count` ] ) > 0 );
 };
 
 /**
@@ -83,62 +94,38 @@ export const switchesMeteringOn = ( gate: Gate ) =>
 	[ gate.registration, gate.custom_access ].some( section => Boolean( section?.active && section.metering?.enabled ) );
 
 /**
- * Whether any of a gate's audience paths keeps its own allowance.
+ * Whether a gate keeps its own allowance for an audience.
  *
- * Scope is stored per audience path, and adoption stamps only the paths that disagree
- * with the shared allowance, so a gate can hold one of each. This answers "any path
- * opted out", which is the question for warning that a gate is not wholly governed by
- * the Metering page. It is not the complement of `hasSharedMeteredPath()`: a mixed gate
- * satisfies both.
- *
- * @param gate The gate.
+ * @param gate     The gate.
+ * @param audience The audience.
  */
-export const hasOwnMeter = ( gate: Gate ) => {
-	const optsOut = ( section?: Registration | CustomAccess ) =>
-		Boolean( section?.active && section?.metering?.enabled && section.metering.scope === 'gate' );
-	return optsOut( gate.registration ) || optsOut( gate.custom_access );
+export const hasOwnMeter = ( gate: Gate, audience: MeterAudience ) => {
+	const path = getAudiencePath( gate, audience );
+	return Boolean( path?.active && path.metering?.enabled && path.metering.scope === 'gate' );
 };
 
 /**
- * Whether any of a gate's audience paths still draws on the shared allowance.
+ * Whether a gate draws on an audience's shared allowance, whatever that allowance is.
  *
- * The question the Metering page needs before warning that changing the allowance
- * leaves gate wording behind: a gate with one path pinned and one path sharing still
- * quotes the shared number somewhere.
+ * Deliberately blind to the count: the Metering page needs this to warn that an
+ * allowance of 0 gates readers immediately, and at 0 `isGateMetered()` is false.
  *
- * @param gate      The gate.
- * @param siteMeter The site meter, once the wizard has loaded it.
+ * @param gate     The gate.
+ * @param audience The audience.
  */
-export const hasSharedMeteredPath = ( gate: Gate, siteMeter?: SiteMeterConfig ) => {
-	const shares = ( section: Registration | CustomAccess | undefined, siteCount?: number ) =>
-		Boolean(
-			section?.active && section?.metering?.enabled && section.metering.scope !== 'gate' && getMeteringCount( section.metering, siteCount ) > 0
-		);
-	const signedOutPath = gate.registration?.active ? gate.registration : gate.custom_access;
-	return shares( signedOutPath, siteMeter?.anonymous_count ) || shares( gate.custom_access, siteMeter?.registered_count );
-};
-
-/**
- * Whether a gate draws on the shared allowance at all, whatever that allowance is.
- *
- * Deliberately blind to the count, which is what separates it from
- * `hasSharedMeteredPath()`: the Metering page needs this to warn that an allowance of
- * 0 gates readers immediately, and at 0 the count test that helper applies is false.
- *
- * @param gate The gate.
- */
-export const sharesTheSiteMeter = ( gate: Gate ) => {
-	const shares = ( section?: Registration | CustomAccess ) =>
-		Boolean( section?.active && section?.metering?.enabled && section.metering.scope !== 'gate' );
-	return shares( gate.registration ) || shares( gate.custom_access );
+export const sharesTheSiteMeter = ( gate: Gate, audience: MeterAudience ) => {
+	const path = getAudiencePath( gate, audience );
+	return Boolean( path?.active && path.metering?.enabled && path.metering.scope !== 'gate' );
 };
 
 // The two verdicts a rule's stored value can carry are shared with the block
 // editor's visibility panel, which renders the same rules from the same registry.
 export {
 	getAccessRuleValueNotice,
+	getFreeTextAccessRuleHelp,
 	getUntrustedAccessRuleNotice,
 	isAccessRulePickerInert,
+	isDenyingEmptyAccessRuleValue,
 	isMalformedAccessRuleValue,
 	isUnconfiguredAccessRuleValue,
 	isUnconstrainedAccessRuleValue,
@@ -176,6 +163,23 @@ const getRuleValues = ( rule: GateContentRule ): string[] => {
 	return ( Array.isArray( value ) ? value : [ value ] ).map( String );
 };
 
+/**
+ * A taxonomy rule with the child terms of the terms it names added to its values, which is how
+ * the server reads it: a rule on a parent term matches, or excludes, posts filed under its
+ * children. The child terms come from the server with the gate. Other rules are returned as they are.
+ *
+ * @param rule The content rule.
+ * @param gate The gate the rule belongs to.
+ */
+const withChildTerms = ( rule: GateContentRule, gate: Gate ): GateContentRule => {
+	const childTerms = gate.priority_hints?.term_descendants?.[ rule.slug ];
+	if ( ! childTerms ) {
+		return rule;
+	}
+	const values = getRuleValues( rule );
+	return { ...rule, value: [ ...new Set( [ ...values, ...values.flatMap( value => ( childTerms[ value ] ?? [] ).map( String ) ) ] ) ] };
+};
+
 type ContentScope = {
 	// Ways into the gate by rule. A post meeting every rule in any one clause is covered.
 	clauses: GateContentRule[][];
@@ -190,7 +194,7 @@ type ContentScope = {
  * @param gate The gate.
  */
 const getContentScope = ( gate: Gate ): ContentScope => {
-	const rules = ( gate.content_rules ?? [] ).filter( rule => getRuleValues( rule ).length > 0 );
+	const rules = ( gate.content_rules ?? [] ).filter( rule => getRuleValues( rule ).length > 0 ).map( rule => withChildTerms( rule, gate ) );
 	const otherRules = rules.filter( rule => rule.slug !== 'specific_posts' );
 	const inclusions = otherRules.filter( rule => ! rule.exclusion );
 	let clauses: GateContentRule[][] = [ inclusions ];
@@ -274,11 +278,11 @@ const isCarvedOut = ( combined: Map< string, string[] >, exclusions: GateContent
  * Whether two gates cover some of the same content, judged from the values their rules store.
  *
  * Where both gates set a rule, they must share a value. Where only one does, its content counts as
- * falling inside the other's: a category gate above an all-posts gate covers posts in both. The
- * page doesn't load the posts or terms themselves, so two things go unseen. A post filed under two
- * different categories falls under gates on each, and a parent term covers its child terms. A post
- * listed by ID counts as shared with any content the other gate covers, since its type and terms
- * aren't known here.
+ * falling inside the other's: a category gate above an all-posts gate covers posts in both. A
+ * parent term's values include its child terms, see withChildTerms(). The page doesn't load the
+ * posts themselves, so one thing goes unseen: a post filed under two different terms falls under
+ * gates on each. A post listed by ID counts as shared with any content the other gate covers,
+ * since its type and terms aren't known here.
  *
  * @param a One gate's content scope.
  * @param b The other gate's content scope.
@@ -299,37 +303,119 @@ const sharesContent = ( a: ContentScope, b: ContentScope ) => {
 	);
 };
 
-/**
- * Short label for the badge that carries a priority warning.
- */
-export const getPriorityWarningLabel = () => __( 'Overrides paid access', 'newspack-plugin' );
+type PaidRule = {
+	isSubscription: boolean;
+	// The product IDs the rule names. A subscription rule that names none passes every subscriber.
+	products: string[];
+};
 
 /**
- * Warnings for gates ranked where they let readers skip a paid gate below them.
+ * Read an access rule that asks for a product: a subscription or a one-time purchase.
  *
- * The first gate matching a post decides access alone (NPPD-2289). A gate that asks for no paid
- * access, ranked above a paid gate on content the two share, lets readers through there without
- * paying. That is how a free section inside a paid one is built, and also how a paywall gets opened
- * by mistake, so the shape is named rather than blocked.
+ * @param rule The access rule.
+ * @return The rule's products, or null for a rule that asks for something else or that no product can meet.
+ */
+const getPaidRule = ( rule: GateAccessRule ): PaidRule | null => {
+	const toIds = ( ids: unknown ) => ( Array.isArray( ids ) ? ids.map( String ) : [] );
+	if ( rule.slug === 'subscription' ) {
+		// A value that is neither a list nor empty passes no reader.
+		const isUnreadable = ! Array.isArray( rule.value ) && rule.value !== null && rule.value !== undefined && rule.value !== '';
+		return isUnreadable ? null : { isSubscription: true, products: toIds( rule.value ) };
+	}
+	if ( rule.slug === 'one_time_purchase' ) {
+		const products = toIds( ( rule.value as OneTimePurchaseRuleValue | undefined )?.product_ids );
+		// A purchase rule naming no product passes no reader.
+		return products.length ? { isSubscription: false, products } : null;
+	}
+	return null;
+};
+
+/**
+ * Whether the higher gate takes none of the subscriptions or purchases the lower gate takes, so a
+ * reader who has only those is refused.
+ *
+ * Gates sharing any product stay quiet: a higher gate taking some of a lower gate's products is
+ * how tiers are built. A rule naming a product also takes its variations, and one naming a
+ * variation takes that variation alone, as WooCommerce matches them. Products are compared across
+ * all of a gate's rules, and a subscription rule and a purchase rule naming the same product count
+ * as sharing it. Rules on anything else, and rules that must be met together, are not read.
+ *
+ * @param higher The gate that decides first.
+ * @param lower  The gate ranked below it.
+ */
+const refusesEveryProductOf = ( higher: Gate, lower: Gate ) => {
+	const parents = { ...higher.priority_hints?.product_parents, ...lower.priority_hints?.product_parents };
+	const isSameOrParent = ( a: string, b: string ) => a === b || String( parents[ a ] ?? '' ) === b || String( parents[ b ] ?? '' ) === a;
+	const canMeet = ( held: PaidRule, asked: PaidRule ) => {
+		if ( ! asked.products.length || ! held.products.length ) {
+			// Only a subscription rule can name no product, and then any subscription meets it.
+			return asked.isSubscription && held.isSubscription;
+		}
+		return asked.products.some( product => held.products.some( heldProduct => isSameOrParent( product, heldProduct ) ) );
+	};
+	const getPaidRules = ( gate: Gate ) =>
+		( gate.custom_access?.access_rules ?? [] )
+			.flat()
+			.map( getPaidRule )
+			.filter( ( rule ): rule is PaidRule => rule !== null );
+	const held = getPaidRules( lower );
+	const asked = getPaidRules( higher );
+	return held.length > 0 && ! held.some( heldRule => asked.some( askedRule => canMeet( heldRule, askedRule ) ) );
+};
+
+export type PriorityWarning = {
+	// Short text for the badge.
+	label: string;
+	// The full sentence, shown on hover or focus.
+	tooltip: string;
+};
+
+/**
+ * Warnings for gates ranked where they decide access against what a gate below them asks.
+ *
+ * The first gate matching a post decides access alone (NPPD-2289), which goes wrong in two shapes.
+ * A gate that asks for no paid access, ranked above a paid gate on content the two share, lets
+ * readers through there without paying. A paid gate ranked above a paid gate that names none of
+ * the same products refuses every reader holding only the lower gate's products. Both are also how
+ * a free section and a higher tier are built on purpose, so each shape is named rather than blocked.
  *
  * @param gates The gates, in any order. Ranked like the server ranks them: priority, then age.
  *              Only published gates take part, since the server skips the rest.
- * @return Warning text keyed by the ID of the higher-ranked gate.
+ * @return Warnings keyed by the ID of the higher-ranked gate.
  */
-export const getPriorityWarnings = ( gates: Gate[] ): Record< number, string > => {
+export const getPriorityWarnings = ( gates: Gate[] ): Record< number, PriorityWarning > => {
 	const ranked = gates.filter( gate => gate.status === 'publish' ).sort( ( a, b ) => a.priority - b.priority || a.id - b.id );
 	const scopes = ranked.map( getContentScope );
-	const warnings: Record< number, string > = {};
+	const warnings: Record< number, PriorityWarning > = {};
 	ranked.forEach( ( gate, index ) => {
-		const takesPart = gate.registration?.active || gate.custom_access?.active;
-		if ( ! takesPart || requiresPaidAccess( gate ) ) {
+		if ( ! gate.registration?.active && ! gate.custom_access?.active ) {
 			return;
 		}
-		const opensPaidContent = ranked.some(
+		const paidGatesBelow = ranked.filter(
 			( lower, lowerIndex ) => lowerIndex > index && requiresPaidAccess( lower ) && sharesContent( scopes[ index ], scopes[ lowerIndex ] )
 		);
-		if ( opensPaidContent ) {
-			warnings[ gate.id ] = __( 'This grants registered readers access to content also restricted by paid access rules.', 'newspack-plugin' );
+		if ( ! requiresPaidAccess( gate ) ) {
+			if ( paidGatesBelow.length ) {
+				warnings[ gate.id ] = {
+					label: __( 'Overrides paid access', 'newspack-plugin' ),
+					tooltip: __( 'This grants registered readers access to content also restricted by paid access rules.', 'newspack-plugin' ),
+				};
+			}
+			return;
+		}
+		const lockedOut = paidGatesBelow.find( lower => refusesEveryProductOf( gate, lower ) );
+		if ( lockedOut ) {
+			warnings[ gate.id ] = {
+				label: __( 'Overrides another gate', 'newspack-plugin' ),
+				tooltip: sprintf(
+					// translators: %s is the title of a lower-priority gate.
+					__(
+						'This gate decides access first on content it shares with “%s”, and accepts none of that gate’s subscriptions or purchases. Readers who have only those are refused access.',
+						'newspack-plugin'
+					),
+					decodeEntities( lockedOut.title ) || `#${ lockedOut.id }`
+				),
+			};
 		}
 	} );
 	return warnings;
@@ -344,15 +430,18 @@ export const getMeteringDescription = ( siteMeter?: SiteMeterConfig ) => {
 	if ( ! siteMeter ) {
 		return __( 'Set how many articles readers can view for free before a gate applies.', 'newspack-plugin' );
 	}
+	const getPeriodLabel = ( period: SiteMeterConfig[ 'anonymous_period' ] ) =>
+		period === 'week' ? __( 'week', 'newspack-plugin' ) : __( 'month', 'newspack-plugin' );
 	return sprintf(
-		// translators: 1: free views for signed-out readers, 2: free views for signed-in readers, 3: how often the allowance resets, e.g. "monthly".
+		// translators: 1: free views for signed-out readers, 2: how often they reset, "week" or "month", 3: free views for signed-in readers, 4: how often they reset, "week" or "month".
 		__(
-			'Free views reset %3$s: %1$d for signed-out readers, %2$d for signed-in. Every gate shares this allowance unless it keeps its own.',
+			'Free views: %1$d per %2$s for signed-out readers, %3$d per %4$s for signed-in. Every gate shares these unless it keeps its own.',
 			'newspack-plugin'
 		),
 		siteMeter.anonymous_count,
+		getPeriodLabel( siteMeter.anonymous_period ),
 		siteMeter.registered_count,
-		siteMeter.period === 'week' ? __( 'weekly', 'newspack-plugin' ) : __( 'monthly', 'newspack-plugin' )
+		getPeriodLabel( siteMeter.registered_period )
 	);
 };
 
