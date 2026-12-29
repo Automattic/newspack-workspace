@@ -5,6 +5,8 @@
  * @package Newspack\Tests
  */
 
+use Newspack\My_Account_Saved_Stories;
+use Newspack\Reader_Activation;
 use Newspack\Reader_Data;
 use Newspack\Saved_Stories;
 use Newspack\Saved_Stories_Sharing;
@@ -441,6 +443,33 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 			$this->assertSame( 'Saved', $tags->get_attribute( 'data-saved' ) );
 			$this->assertStringContainsString( '>Save</span>', $markup );
 			$this->assertSame( 2, substr_count( $markup, '<svg' ) );
+		}
+	}
+
+	/**
+	 * Both themes' buttons print the publisher's words, before and after saving, escaped.
+	 */
+	public function test_button_prints_the_publishers_words() {
+		$story = $this->create_story();
+		Reader_Activation::update_setting( My_Account_Saved_Stories::SETTING_SAVE_LABEL, 'Read "later" & on' );
+		Reader_Activation::update_setting( My_Account_Saved_Stories::SETTING_SAVED_LABEL, 'On my list' );
+		Saved_Stories_Sharing::register_service( [] );
+		register_block_type( 'jetpack/sharing-button', [] );
+		$this->go_to( get_permalink( $story ) );
+		$GLOBALS['post'] = get_post( $story ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$source          = new Newspack_Jetpack_Save_Story( Saved_Stories_Sharing::SERVICE, [] );
+		$printed         = [
+			Saved_Stories_Sharing::render_block_button( '', [ 'attrs' => [ 'service' => Saved_Stories_Sharing::SERVICE ] ] ),
+			$source->get_display( get_post( $story ) ),
+		];
+		foreach ( $printed as $markup ) {
+			$tags = new WP_HTML_Tag_Processor( $markup );
+			$tags->next_tag( 'a' );
+			$this->assertSame( 'Read "later" & on', $tags->get_attribute( 'aria-label' ) );
+			$tags->next_tag( [ 'class_name' => 'newspack-save-story__label' ] );
+			$this->assertSame( 'Read "later" & on', $tags->get_attribute( 'data-save' ) );
+			$this->assertSame( 'On my list', $tags->get_attribute( 'data-saved' ) );
+			$this->assertStringContainsString( '>Read &quot;later&quot; &amp; on</span>', $markup );
 		}
 	}
 

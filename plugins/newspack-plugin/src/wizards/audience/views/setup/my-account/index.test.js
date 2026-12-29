@@ -167,13 +167,13 @@ describe( 'Audience > My Account tab', () => {
 		expect( screen.getByRole( 'button', { name: 'Save' } ) ).toHaveAttribute( 'aria-disabled', 'true' );
 	} );
 
-	describe( 'Saved Stories Page', () => {
+	describe( 'Saved Stories', () => {
 		const KEY = 'my_account_saved_stories_';
 
 		it( 'shows only where the page can appear', async () => {
 			renderTab();
 			await waitFor( () => expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toBeInTheDocument() );
-			expect( screen.queryByRole( 'heading', { name: 'Saved Stories Page' } ) ).not.toBeInTheDocument();
+			expect( screen.queryByRole( 'heading', { name: 'Saved Stories' } ) ).not.toBeInTheDocument();
 		} );
 
 		it( 'follows the Newsletters page and starts from the defaults', async () => {
@@ -181,13 +181,15 @@ describe( 'Audience > My Account tab', () => {
 			renderTab();
 			await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toBeInTheDocument() );
 			const headings = screen.getAllByRole( 'heading' ).map( heading => heading.textContent );
-			expect( headings[ headings.indexOf( 'Newsletters Page' ) + 1 ] ).toBe( 'Saved Stories Page' );
+			expect( headings[ headings.indexOf( 'Newsletters Page' ) + 1 ] ).toBe( 'Saved Stories' );
 			expect( screen.getByRole( 'radio', { name: 'Right' } ) ).toBeChecked();
 			expect( screen.getByRole( 'radio', { name: 'Small' } ) ).toBeChecked();
 			expect( screen.getByRole( 'checkbox', { name: 'Show Excerpt' } ) ).not.toBeChecked();
 			expect( screen.getByRole( 'checkbox', { name: 'Show Author' } ) ).not.toBeChecked();
 			expect( screen.getByLabelText( 'Page Name' ) ).toHaveValue( '' );
 			expect( screen.getByLabelText( 'Page Name' ) ).toHaveAttribute( 'placeholder', 'Saved stories' );
+			expect( screen.getByLabelText( 'Button Label' ) ).toHaveAttribute( 'placeholder', 'Save' );
+			expect( screen.getByLabelText( 'Button Label After Saving' ) ).toHaveAttribute( 'placeholder', 'Saved' );
 			expect( screen.getByLabelText( 'Empty Page Button Label' ) ).toHaveAttribute( 'placeholder', 'Start reading' );
 			expect( screen.getByLabelText( 'Empty Page Button URL' ) ).toHaveAccessibleDescription( 'Leave empty to send readers to the homepage.' );
 		} );
@@ -199,6 +201,8 @@ describe( 'Audience > My Account tab', () => {
 			fireEvent.click( screen.getByRole( 'radio', { name: 'Large' } ) );
 			fireEvent.click( screen.getByRole( 'checkbox', { name: 'Show Author' } ) );
 			fireEvent.change( screen.getByLabelText( 'Page Name' ), { target: { value: 'Bookmarks' } } );
+			fireEvent.change( screen.getByLabelText( 'Button Label' ), { target: { value: 'Bookmark' } } );
+			fireEvent.change( screen.getByLabelText( 'Button Label After Saving' ), { target: { value: 'Bookmarked' } } );
 			fireEvent.change( screen.getByLabelText( 'Empty Page Button URL' ), { target: { value: '/latest/' } } );
 			await save();
 			expect( wizardApiFetch ).toHaveBeenCalledWith( {
@@ -209,6 +213,8 @@ describe( 'Audience > My Account tab', () => {
 					[ KEY + 'image_size' ]: 'large',
 					[ KEY + 'author' ]: true,
 					[ KEY + 'name' ]: 'Bookmarks',
+					[ KEY + 'save_label' ]: 'Bookmark',
+					[ KEY + 'saved_label' ]: 'Bookmarked',
 					[ KEY + 'button_url' ]: '/latest/',
 				},
 			} );

@@ -49,7 +49,7 @@ class Newspack_Jetpack_Save_Story extends Sharing_Source {
 	 * @return string
 	 */
 	public function get_name() {
-		return Saved_Stories_Sharing::get_service_name();
+		return Saved_Stories_Sharing::get_settings_name();
 	}
 
 	/**

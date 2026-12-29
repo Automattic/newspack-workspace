@@ -130,7 +130,19 @@ final class Saved_Stories_Sharing {
 	}
 
 	/**
-	 * What the button says before and after saving.
+	 * The service's name on Jetpack's settings screen, which marks services only by name. It
+	 * ends with a word joiner, a character that takes no space, so the script that adds the
+	 * icon can't take another service or button with the same words for this one.
+	 *
+	 * @return string
+	 */
+	public static function get_settings_name(): string {
+		return self::get_service_name() . "\u{2060}";
+	}
+
+	/**
+	 * What the button says before and after saving: the publisher's words, or else the
+	 * defaults. Escape them on output.
 	 *
 	 * The names assistive technology reads start with the visible words, so readers
 	 * who speak to their device can use what they see.
@@ -138,11 +150,12 @@ final class Saved_Stories_Sharing {
 	 * @return array{save: string, saved: string, save_name: string, saved_name: string}
 	 */
 	public static function get_button_labels(): array {
+		$custom = My_Account_Saved_Stories::get_button_text();
 		return [
-			'save'       => _x( 'Save', 'save a story to read later', 'newspack-plugin' ),
-			'saved'      => _x( 'Saved', 'the story is saved', 'newspack-plugin' ),
-			'save_name'  => __( 'Save this story', 'newspack-plugin' ),
-			'saved_name' => __( 'Saved story', 'newspack-plugin' ),
+			'save'       => '' !== $custom['save'] ? $custom['save'] : _x( 'Save', 'save a story to read later', 'newspack-plugin' ),
+			'saved'      => '' !== $custom['saved'] ? $custom['saved'] : _x( 'Saved', 'the story is saved', 'newspack-plugin' ),
+			'save_name'  => '' !== $custom['save'] ? $custom['save'] : __( 'Save this story', 'newspack-plugin' ),
+			'saved_name' => '' !== $custom['saved'] ? $custom['saved'] : __( 'Saved story', 'newspack-plugin' ),
 		];
 	}
 
@@ -282,10 +295,12 @@ final class Saved_Stories_Sharing {
 	 * @return array<string, string>
 	 */
 	public static function get_messages(): array {
+		$page_name = html_entity_decode( My_Account_Saved_Stories::get_title(), ENT_QUOTES, 'UTF-8' );
 		return [
-			'saved'           => __( 'Saved to My Account.', 'newspack-plugin' ),
 			/* translators: %s: the name of the page listing saved stories, such as "Saved stories" or "Bookmarks". */
-			'removed'         => sprintf( __( 'Removed from %s.', 'newspack-plugin' ), html_entity_decode( My_Account_Saved_Stories::get_title(), ENT_QUOTES, 'UTF-8' ) ),
+			'saved'           => sprintf( __( 'Added to %s.', 'newspack-plugin' ), $page_name ),
+			/* translators: %s: the name of the page listing saved stories, such as "Saved stories" or "Bookmarks". */
+			'removed'         => sprintf( __( 'Removed from %s.', 'newspack-plugin' ), $page_name ),
 			'undo'            => __( 'Undo', 'newspack-plugin' ),
 			'save_failed'     => __( 'Couldn\'t save this story. Try again.', 'newspack-plugin' ),
 			'remove_failed'   => __( 'Couldn\'t remove this story. Try again.', 'newspack-plugin' ),
@@ -358,13 +373,13 @@ final class Saved_Stories_Sharing {
 	 * Print the icon for the settings script to copy into the button.
 	 *
 	 * From Jetpack 16.3 the screen gives services it doesn't know a generic share
-	 * icon and marks them only by name, so the template carries the name.
+	 * icon, so the template carries the name to look for.
 	 */
 	public static function print_icon_template(): void {
 		printf(
 			'<template id="%1$s" data-service-name="%2$s">%3$s</template>',
 			\esc_attr( self::ICON_TEMPLATE_ID ),
-			\esc_attr( self::get_service_name() ),
+			\esc_attr( self::get_settings_name() ),
 			Newspack_UI_Icons::get_svg( 'bookmark' ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static icon markup.
 		);
 	}

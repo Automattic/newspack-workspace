@@ -22,6 +22,8 @@ $current  = (string) ( $args['order'] ?? Saved_Stories::ORDER_NEWEST );
 $shown    = count( $stories );
 $display  = My_Account_Saved_Stories::get_display();
 $button   = My_Account_Saved_Stories::get_empty_button();
+/* translators: %s: what the button that saves a story says, such as "Save" or "Bookmark". */
+$how_to   = sprintf( __( 'Select %s on a story to keep it here for later.', 'newspack-plugin' ), Saved_Stories_Sharing::get_button_labels()['save'] );
 $classes  = [
 	'newspack-my-account__saved-stories',
 	'newspack-my-account__saved-stories--image-' . $display['image_side'],
@@ -55,7 +57,7 @@ $more_url = add_query_arg(
 			<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-center newspack-ui__stack--gap-1">
 				<h2 class="newspack-ui__font--m"><?php esc_html_e( 'Nothing saved', 'newspack-plugin' ); ?></h2>
 				<?php if ( Saved_Stories_Sharing::is_button_enabled() ) : ?>
-					<p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--3"><?php esc_html_e( 'Select Save on a story to keep it here for later.', 'newspack-plugin' ); ?></p>
+					<p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--3"><?php echo esc_html( $how_to ); ?></p>
 				<?php endif; ?>
 				<a class="newspack-ui__button newspack-ui__button--primary" href="<?php echo esc_url( $button['url'] ); ?>"><?php echo esc_html( $button['label'] ); ?></a>
 			</div>

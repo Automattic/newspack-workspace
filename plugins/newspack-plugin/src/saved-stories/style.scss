@@ -49,6 +49,10 @@ li.service.share-newspack-save-story .options-left svg {
 	color: var(--wp--preset--color--accent-contrast, var(--wp--preset--color--base, var(--newspack-ui-color-body-bg)));
 }
 
+.wp-block-jetpack-sharing-buttons:has(.share-newspack-save-story) {
+	flex-wrap: wrap;
+}
+
 .wp-block-jetpack-sharing-buttons .jetpack-sharing-button__button.share-newspack-save-story {
 	--np--sharing-icon--scale: 1.125;
 }

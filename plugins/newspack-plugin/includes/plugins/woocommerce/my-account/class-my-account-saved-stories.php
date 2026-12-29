@@ -39,6 +39,8 @@ final class My_Account_Saved_Stories {
 	 * them turns either on or off.
 	 */
 	const SETTING_NAME           = 'my_account_saved_stories_name';
+	const SETTING_SAVE_LABEL     = 'my_account_saved_stories_save_label';
+	const SETTING_SAVED_LABEL    = 'my_account_saved_stories_saved_label';
 	const SETTING_BUTTON_LABEL   = 'my_account_saved_stories_button_label';
 	const SETTING_BUTTON_URL     = 'my_account_saved_stories_button_url';
 	const SETTING_IMAGE_POSITION = 'my_account_saved_stories_image_position';
@@ -60,6 +62,12 @@ final class My_Account_Saved_Stories {
 	 * one line on a phone. The settings screen has the same limit.
 	 */
 	const MAX_TEXT_LENGTH = 40;
+
+	/**
+	 * The most characters the button that saves a story can have, before and after saving. It
+	 * sits in a row with Jetpack's other sharing buttons. The settings screen has the same limit.
+	 */
+	const MAX_BUTTON_LENGTH = 20;
 
 	/**
 	 * Query parameters for the list's order, and how many stories it shows. The
@@ -87,6 +95,9 @@ final class My_Account_Saved_Stories {
 		}
 		foreach ( [ self::SETTING_NAME, self::SETTING_BUTTON_LABEL ] as $setting ) {
 			\add_filter( 'sanitize_option_' . Reader_Activation::OPTIONS_PREFIX . $setting, [ __CLASS__, 'sanitize_text' ] );
+		}
+		foreach ( [ self::SETTING_SAVE_LABEL, self::SETTING_SAVED_LABEL ] as $setting ) {
+			\add_filter( 'sanitize_option_' . Reader_Activation::OPTIONS_PREFIX . $setting, [ __CLASS__, 'sanitize_button_text' ] );
 		}
 		\add_filter( 'sanitize_option_' . Reader_Activation::OPTIONS_PREFIX . self::SETTING_BUTTON_URL, [ __CLASS__, 'sanitize_url' ] );
 	}
@@ -218,11 +229,36 @@ final class My_Account_Saved_Stories {
 	/**
 	 * Store a name or label as short plain text.
 	 *
+	 * @param mixed $value      Submitted value.
+	 * @param int   $max_length The most characters to keep.
+	 * @return string
+	 */
+	public static function sanitize_text( $value, int $max_length = self::MAX_TEXT_LENGTH ): string {
+		return is_string( $value ) ? trim( mb_substr( \sanitize_text_field( $value ), 0, $max_length ) ) : '';
+	}
+
+	/**
+	 * Store what the button that saves a story says.
+	 *
 	 * @param mixed $value Submitted value.
 	 * @return string
 	 */
-	public static function sanitize_text( $value ): string {
-		return is_string( $value ) ? trim( mb_substr( \sanitize_text_field( $value ), 0, self::MAX_TEXT_LENGTH ) ) : '';
+	public static function sanitize_button_text( $value ): string {
+		return self::sanitize_text( $value, self::MAX_BUTTON_LENGTH );
+	}
+
+	/**
+	 * The publisher's own words for the button that saves a story, as plain text. Escape them
+	 * on output.
+	 *
+	 * @return array{save: string, saved: string} Before and after saving. Empty for the default.
+	 */
+	public static function get_button_text(): array {
+		$get = fn( $setting ) => html_entity_decode( self::sanitize_button_text( Reader_Activation::get_setting( $setting ) ), ENT_QUOTES, 'UTF-8' );
+		return [
+			'save'  => $get( self::SETTING_SAVE_LABEL ),
+			'saved' => $get( self::SETTING_SAVED_LABEL ),
+		];
 	}
 
 	/**
@@ -491,7 +527,8 @@ final class My_Account_Saved_Stories {
 			/* translators: %s: title of the story the reader saved last. */
 			$line = sprintf( __( 'Last saved: %s', 'newspack-plugin' ), $latest['title'] );
 		} else {
-			$line = __( 'Select Save on a story to read it later.', 'newspack-plugin' );
+			/* translators: %s: what the button that saves a story says, such as "Save" or "Bookmark". */
+			$line = sprintf( __( 'Select %s on a story to read it later.', 'newspack-plugin' ), Saved_Stories_Sharing::get_button_labels()['save'] );
 		}
 		return [
 			'key'     => 'saved-stories',

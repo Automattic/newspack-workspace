@@ -209,11 +209,13 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 		$this->enable_button();
 		$this->assertSame( 'Saved stories', $this->menu()['saved-stories'] );
 		$this->assertSame( 'Removed from Saved stories.', Saved_Stories_Sharing::get_messages()['removed'] );
+		$this->assertSame( 'Added to Saved stories.', Saved_Stories_Sharing::get_messages()['saved'] );
 
 		$this->set_display( [ My_Account_Saved_Stories::SETTING_NAME => 'Read later' ] );
 		$this->assertSame( 'Read later', $this->menu()['saved-stories'] );
 		$this->assertSame( 'Read later', My_Account_Saved_Stories::get_title() );
 		$this->assertSame( 'Removed from Read later.', Saved_Stories_Sharing::get_messages()['removed'] );
+		$this->assertSame( 'Added to Read later.', Saved_Stories_Sharing::get_messages()['saved'] );
 
 		$this->set_display( [ My_Account_Saved_Stories::SETTING_NAME => '   ' ] );
 		$this->assertSame( 'Saved stories', My_Account_Saved_Stories::get_title() );
@@ -231,6 +233,61 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 
 		$this->set_display( [ My_Account_Saved_Stories::SETTING_NAME => str_repeat( 'é', 60 ) ] );
 		$this->assertSame( str_repeat( 'é', 40 ), My_Account_Saved_Stories::get_title() );
+	}
+
+	/**
+	 * The publisher's words replace the button's, each on its own, and assistive technology
+	 * hears a name that starts with what the button says.
+	 */
+	public function test_button_takes_the_publishers_words() {
+		$defaults = [
+			'save'       => 'Save',
+			'saved'      => 'Saved',
+			'save_name'  => 'Save this story',
+			'saved_name' => 'Saved story',
+		];
+		$this->assertSame( $defaults, Saved_Stories_Sharing::get_button_labels() );
+
+		$this->set_display( [ My_Account_Saved_Stories::SETTING_SAVE_LABEL => 'Bookmark' ] );
+		$only_save = [
+			'save'      => 'Bookmark',
+			'save_name' => 'Bookmark',
+		];
+		$this->assertSame( array_merge( $defaults, $only_save ), Saved_Stories_Sharing::get_button_labels() );
+
+		$this->set_display(
+			[
+				My_Account_Saved_Stories::SETTING_SAVE_LABEL  => '  ',
+				My_Account_Saved_Stories::SETTING_SAVED_LABEL => 'Bookmarked',
+			]
+		);
+		$only_saved = [
+			'saved'      => 'Bookmarked',
+			'saved_name' => 'Bookmarked',
+		];
+		$this->assertSame( array_merge( $defaults, $only_saved ), Saved_Stories_Sharing::get_button_labels() );
+	}
+
+	/**
+	 * The sentences that say how to save a story, Jetpack's settings and the editor use the
+	 * button's own words, escaped where they are printed.
+	 */
+	public function test_everything_that_names_the_button_follows_its_words() {
+		$this->enable_button();
+		$this->set_display( [ My_Account_Saved_Stories::SETTING_SAVE_LABEL => 'Keep "Q&A" <b>now</b>' ] );
+		$words = 'Keep "Q&A" now';
+		$this->assertStringContainsString( 'Select Keep &quot;Q&amp;A&quot; now on a story to keep it here for later.', $this->render() );
+		$this->assertSame( [ 'Select Keep &quot;Q&amp;A&quot; now on a story to read it later.' ], My_Account_Saved_Stories::get_overview_card( $this->reader_id, 'Saved stories' )['lines'] );
+		$this->assertSame( $words, Saved_Stories_Sharing::get_editor_data()['label'] );
+		$this->assertSame( $words . "\u{2060}", Saved_Stories_Sharing::get_settings_name() );
+		ob_start();
+		Saved_Stories_Sharing::print_icon_template();
+		$template = new WP_HTML_Tag_Processor( ob_get_clean() );
+		$template->next_tag( 'template' );
+		$this->assertSame( Saved_Stories_Sharing::get_settings_name(), $template->get_attribute( 'data-service-name' ) );
+
+		$this->set_display( [ My_Account_Saved_Stories::SETTING_SAVE_LABEL => str_repeat( 'é', 30 ) ] );
+		$this->assertSame( str_repeat( 'é', 20 ), Saved_Stories_Sharing::get_button_labels()['save'] );
 	}
 
 	/**

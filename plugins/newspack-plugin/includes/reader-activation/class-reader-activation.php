@@ -457,6 +457,8 @@ final class Reader_Activation {
 			'my_account_alerts'                            => true,
 			'my_account_overview'                          => false,
 			'my_account_saved_stories_name'                => '',
+			'my_account_saved_stories_save_label'          => '',
+			'my_account_saved_stories_saved_label'         => '',
 			'my_account_saved_stories_button_label'        => '',
 			'my_account_saved_stories_button_url'          => '',
 			'my_account_saved_stories_image_position'      => 'right',

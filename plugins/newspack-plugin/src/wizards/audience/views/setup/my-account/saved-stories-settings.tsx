@@ -2,7 +2,7 @@
 /**
  * WordPress dependencies
  */
-import { __ } from '@wordpress/i18n';
+import { __, _x } from '@wordpress/i18n';
 import {
 	CheckboxControl,
 	__experimentalToggleGroupControl as ToggleGroupControl, // eslint-disable-line @wordpress/no-unsafe-wp-apis
@@ -19,8 +19,13 @@ import { SplitSection, TextControl } from '../../../../../../packages/components
 /** The server cuts the name and label to this length too (My_Account_Saved_Stories::MAX_TEXT_LENGTH). */
 const MAX_TEXT_LENGTH = 40;
 
+/** The same for what the button that saves a story says (My_Account_Saved_Stories::MAX_BUTTON_LENGTH). */
+const MAX_BUTTON_LENGTH = 20;
+
 export type SavedStoriesValues = {
 	my_account_saved_stories_name: string;
+	my_account_saved_stories_save_label: string;
+	my_account_saved_stories_saved_label: string;
 	my_account_saved_stories_button_label: string;
 	my_account_saved_stories_button_url: string;
 	my_account_saved_stories_image_position: 'left' | 'right';
@@ -48,9 +53,9 @@ export default function SavedStoriesSettings( { values, onChange, disabled }: Sa
 	return (
 		<SplitSection.Root>
 			<SplitSection.Header
-				title={ __( 'Saved Stories Page', 'newspack-plugin' ) }
+				title={ __( 'Saved Stories', 'newspack-plugin' ) }
 				description={ __(
-					'Name the page and choose what it shows for each saved story. To add or remove the Save button itself, use Jetpack’s sharing buttons.',
+					'Name the page and the button readers save stories with, and choose what the page shows. To add or remove the button, use Jetpack’s sharing buttons.',
 					'newspack-plugin'
 				) }
 			/>
@@ -65,6 +70,29 @@ export default function SavedStoriesSettings( { values, onChange, disabled }: Sa
 					maxLength={ MAX_TEXT_LENGTH }
 					value={ values.my_account_saved_stories_name }
 					onChange={ ( value: string ) => onChange( 'my_account_saved_stories_name', value ) }
+					disabled={ disabled }
+				/>
+				<TextControl
+					__next40pxDefaultSize
+					__nextHasNoMarginBottom
+					withMargin={ false }
+					label={ __( 'Button Label', 'newspack-plugin' ) }
+					placeholder={ _x( 'Save', 'save a story to read later', 'newspack-plugin' ) }
+					maxLength={ MAX_BUTTON_LENGTH }
+					value={ values.my_account_saved_stories_save_label }
+					onChange={ ( value: string ) => onChange( 'my_account_saved_stories_save_label', value ) }
+					disabled={ disabled }
+				/>
+				<TextControl
+					__next40pxDefaultSize
+					__nextHasNoMarginBottom
+					withMargin={ false }
+					label={ __( 'Button Label After Saving', 'newspack-plugin' ) }
+					help={ __( 'Selecting the button again removes the story.', 'newspack-plugin' ) }
+					placeholder={ _x( 'Saved', 'the story is saved', 'newspack-plugin' ) }
+					maxLength={ MAX_BUTTON_LENGTH }
+					value={ values.my_account_saved_stories_saved_label }
+					onChange={ ( value: string ) => onChange( 'my_account_saved_stories_saved_label', value ) }
 					disabled={ disabled }
 				/>
 				<ToggleGroupControl

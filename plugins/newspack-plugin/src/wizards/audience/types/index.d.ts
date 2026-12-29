@@ -82,6 +82,8 @@ type Config = {
 	my_account_alerts?: boolean;
 	my_account_overview?: boolean;
 	my_account_saved_stories_name?: string;
+	my_account_saved_stories_save_label?: string;
+	my_account_saved_stories_saved_label?: string;
 	my_account_saved_stories_button_label?: string;
 	my_account_saved_stories_button_url?: string;
 	my_account_saved_stories_image_position?: 'left' | 'right';
