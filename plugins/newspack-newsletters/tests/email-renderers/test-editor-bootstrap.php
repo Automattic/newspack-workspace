@@ -6,6 +6,7 @@
  */
 
 use Newspack\Newsletters\Email_Renderers\Editor_Bootstrap;
+use Newspack\Newsletters\Email_Renderers\Renderer_Controller;
 
 /**
  * Editor Bootstrap Test.
@@ -67,39 +68,199 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The gate's markup leaves two things to the stylesheet: the registration
-	 * honeypot, which reads as a second email field, and the response and
-	 * success boxes, which announce an account nobody created. The canvas
-	 * enqueues no stylesheet, so those rules travel with the gate.
+	 * Staging a gated newsletter attaches the assets, keeps the gate light, and stops
+	 * core's group callback from editing the gate.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
-	public function test_critical_styles_travel_with_the_gate() {
-		$gate   = '<div class="newspack-content-gate__gate newspack-content-gate__inline-gate">'
-			. '<div class="newspack-registration"></div></div>';
-		$styled = Editor_Bootstrap::add_gate_critical_styles( $gate );
+	public function test_staging_a_gated_newsletter_attaches_the_gates_assets() {
+		require_once __DIR__ . '/../mocks/class-content-gate.php';
 
-		$this->assertStringStartsWith( '<style>', $styled );
-		$this->assertStringContainsString( '.newspack-registration--hidden{display:none}', $styled );
-		$this->assertStringContainsString( '.nphp', $styled );
-		$this->assertStringContainsString( $gate, $styled );
+		$this->assertNotFalse( has_filter( 'render_block_core/group', 'wp_restore_group_inner_container' ), 'Pre-condition: core hooks its callback.' );
+
+		$newsletter_id = self::factory()->post->create(
+			[
+				'post_type'   => \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+				'post_status' => 'publish',
+			]
+		);
+		$_GET['post']  = (string) $newsletter_id;
+
+		add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+		try {
+			Editor_Bootstrap::stage_content_gate( '/vendor/Templates/' . Editor_Bootstrap::CANVAS_TEMPLATE );
+		} finally {
+			remove_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+			unset( $_GET['post'] );
+		}
+
+		$this->assertSame(
+			11,
+			has_filter( 'woocommerce_email_editor_preview_post_template_html', [ Editor_Bootstrap::class, 'add_gate_assets' ] ),
+			'the assets go in after the package renders the page at 10'
+		);
+		$this->assertFalse( \Newspack\Content_Gate::$rendered_dark, 'dark mode is off before the gate renders' );
+		$this->assertFalse( has_filter( 'render_block_core/group', 'wp_restore_group_inner_container' ), "core's callback breaks tiered paywalls" );
 	}
 
 	/**
-	 * An unrestricted post stages no gate, and a bare style block on the page
-	 * would be the only thing this filter had added.
+	 * Styles go at the end of the head with the corrections last, so they can override.
+	 * Dialogs and scripts go at the end of the body.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
-	public function test_critical_styles_skip_an_empty_gate() {
-		$this->assertSame( '', Editor_Bootstrap::add_gate_critical_styles( '' ) );
-		$this->assertSame( '   ', Editor_Bootstrap::add_gate_critical_styles( '   ' ) );
+	public function test_the_gates_assets_land_in_the_head_and_body() {
+		require_once __DIR__ . '/../mocks/class-content-gate.php';
+
+		$spliced = Editor_Bootstrap::add_gate_assets( '<html><head></head><body>Newsletter</body></html>' );
+
+		$this->assertStringContainsString( '<!--gate-head--><style id="newspack-newsletters-canvas-gate-corrections">', $spliced );
+		$this->assertStringContainsString( '</style></head>', $spliced );
+		$this->assertStringContainsString( '<!--gate-body--></body>', $spliced );
 	}
 
 	/**
-	 * The same filter runs over the restricted article's teaser, which can be
-	 * cached past this render. A teaser carries no gate wrapper, so it goes
-	 * through untouched.
+	 * The corrections style every kind of button a gate uses.
+	 *
+	 * The checkout button only has the `wp-block-button__link` class, so the rules have
+	 * to target that one.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
-	public function test_critical_styles_leave_the_teaser_alone() {
-		$teaser = '<p class="wp-block-paragraph">The council approved the plan on Tuesday.</p>';
+	public function test_the_corrections_style_the_gates_buttons() {
+		require_once __DIR__ . '/../mocks/class-content-gate.php';
 
-		$this->assertSame( $teaser, Editor_Bootstrap::add_gate_critical_styles( $teaser ) );
+		// A style set on the Button block, which wins over the button element's.
+		add_filter(
+			'wp_theme_json_data_theme',
+			function ( $theme_json ) {
+				return $theme_json->update_with(
+					[
+						'version' => 3,
+						'styles'  => [ 'blocks' => [ 'core/button' => [ 'border' => [ 'radius' => '13px' ] ] ] ],
+					]
+				);
+			}
+		);
+		wp_clean_theme_json_cache();
+
+		$spliced     = Editor_Bootstrap::add_gate_assets( '<html><head></head><body>Newsletter</body></html>' );
+		$start       = strpos( $spliced, '<style id="newspack-newsletters-canvas-gate-corrections">' );
+		$corrections = substr( $spliced, $start, strpos( $spliced, '</style>', $start ) - $start );
+
+		$this->assertStringContainsString( '.newspack-content-gate__gate .wp-block-button{', $corrections, "the wrapper's email styles are cleared" );
+		$this->assertMatchesRegularExpression(
+			'/:not\(\.is-style-outline\) \.wp-block-button__link:not\(\.has-text-color\.has-background\)\{background-color:/',
+			$corrections,
+			"a button with no color of its own takes the site's"
+		);
+		$this->assertMatchesRegularExpression(
+			'/:not\(\.is-style-outline\) \.wp-block-button__link:not\(\.has-text-color\)\{color:[^}]+!important/',
+			$corrections,
+			"its text color beats the renderer's inline one"
+		);
+		$this->assertMatchesRegularExpression(
+			'/\.newspack-content-gate__gate\{.*\.has-[a-z0-9-]+-background-color\{[^}]*!important/s',
+			$corrections,
+			'a button that picked a palette color keeps it'
+		);
+		$this->assertMatchesRegularExpression(
+			'/\.is-style-outline \.wp-block-button__link\{border:1px solid;background-color:transparent/',
+			$corrections,
+			'an outline button is not filled in'
+		);
+		$this->assertStringContainsString( 'border-radius:13px', $corrections, "the Button block's own shape is used" );
+		$this->assertStringContainsString( '.is-layout-flex){display:flex;', $corrections, 'tiered paywalls need flex to lay out' );
+	}
+
+	/**
+	 * Text in a gate is spaced despite the margins the renderer inlines on it.
+	 *
+	 * The rule finds those margins by their exact text, so this renders some: a package
+	 * update that writes them differently would leave the text touching.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_the_corrections_space_the_gates_text() {
+		require_once __DIR__ . '/../mocks/class-content-gate.php';
+
+		$newsletter = self::factory()->post->create_and_get(
+			[
+				'post_type'    => \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+				'post_content' => '<!-- wp:html --><h3>Heading</h3><ul><li>Item</li></ul><p>One</p><p>Two</p><pre>Code</pre><!-- /wp:html -->',
+			]
+		);
+		$rendered   = Renderer_Controller::render_wc( $newsletter );
+		$spliced    = Editor_Bootstrap::add_gate_assets( '<html><head></head><body></body></html>' );
+
+		foreach ( [ 'h3', 'ul' ] as $tag ) {
+			$this->assertMatchesRegularExpression( "/<$tag style=\"[^\"]*margin-top: 0;/", $rendered );
+		}
+		$this->assertMatchesRegularExpression( '/<p style="[^"]*margin-top: 12px[^"]*">Two/', $rendered );
+		$this->assertMatchesRegularExpression( '/<p style="(?![^"]*margin-top)[^"]*margin: 0;[^"]*">One/', $rendered );
+		$this->assertMatchesRegularExpression( '/<pre style="(?![^"]*margin-top)[^"]*margin: 0;[^"]*">Code/', $rendered );
+
+		$this->assertStringContainsString(
+			">*+:is(:is(p,pre):not([style*=margin-top]),p[style*='margin-top: 12px'],:is(h1,h2,h3,h4,h5,h6,ul,ol)[style*='margin-top: 0;']):not([style*=margin-block])"
+				. '{margin-block-start:var(--wp--preset--spacing--50,24px) !important}',
+			$spliced
+		);
+		$this->assertStringContainsString( ".is-layout-flex>p[style*='margin-top: 12px']{margin-top:0 !important}", $spliced, 'the flex gap is enough' );
+	}
+
+	/**
+	 * Without newspack-plugin, the document comes back unchanged.
+	 */
+	public function test_gate_assets_are_a_no_op_without_the_gate() {
+		$document = '<html><head><!-- Forced Styles --></head><body>Newsletter</body></html>';
+
+		$this->assertSame( $document, Editor_Bootstrap::add_gate_assets( $document ) );
+	}
+
+	/**
+	 * The package's filter starts out with the post, not HTML, so anything that isn't a
+	 * string passes through.
+	 */
+	public function test_gate_assets_hand_back_what_is_not_a_document() {
+		$post = self::factory()->post->create_and_get();
+
+		$this->assertSame( $post, Editor_Bootstrap::add_gate_assets( $post ) );
+	}
+
+	/**
+	 * Markup lands before the document's own closing tag, unchanged.
+	 *
+	 * @dataProvider splice_cases
+	 *
+	 * @param string $document The document.
+	 * @param string $needle   The closing tag.
+	 * @param bool   $first    Whether to take the first occurrence.
+	 * @param string $expected The document with `[X]` where the markup should land.
+	 */
+	public function test_splice_before( $document, $needle, $first, $expected ) {
+		// A regex replacement would drop the dollar amounts and backslashes.
+		$markup = '<script>var c = {"cta":"Subscribe for $5/month","also":"$0 \\1 ${2}"};</script>';
+
+		$this->assertSame(
+			str_replace( '[X]', $markup, $expected ),
+			Editor_Bootstrap::splice_before( $document, $needle, $markup, $first )
+		);
+	}
+
+	/**
+	 * Documents to splice into. Newsletter copy can hold a literal closing tag.
+	 *
+	 * @return array[]
+	 */
+	public function splice_cases() {
+		return [
+			'first head tag, not the one in the copy' => [ '<head></head><body></head></body>', '</head>', true, '<head>[X]</head><body></head></body>' ],
+			'last body tag, not the one in the copy'  => [ '<body>Copy</body> more</body>', '</body>', false, '<body>Copy</body> more[X]</body>' ],
+			'no closing tag'                          => [ '<div>Gate</div>', '</body>', false, '<div>Gate</div>[X]' ],
+		];
 	}
 }
