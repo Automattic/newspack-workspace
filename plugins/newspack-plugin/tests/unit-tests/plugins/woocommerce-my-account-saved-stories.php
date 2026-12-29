@@ -402,23 +402,31 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 		);
 		$guides  = $create( 'guides' );
 		$account = $create( 'my-account' );
-		$create( 'saved', $guides );
+		$child   = $create( 'saved', $guides );
+		$create( 'winter', $child );
 		$create( 'tips', $guides );
 		$create( 'saved', $account );
 		update_option( 'woocommerce_myaccount_page_id', $account );
-		$request = function ( string $page ) {
+		$request = function ( string $page, string $value = '' ) {
 			$wp                = new WP();
-			$wp->request       = "$page/saved";
-			$wp->matched_query = 'pagename=' . rawurlencode( $page ) . '&saved=';
+			$wp->request       = trim( "fr/$page/saved/$value", '/' );
+			$wp->matched_query = 'pagename=' . rawurlencode( $page ) . '&saved=' . rawurlencode( $value );
 			$wp->query_vars    = [
 				'pagename'      => $page,
-				'saved'         => '',
-				'saved-stories' => '',
+				'saved'         => $value,
+				'saved-stories' => $value,
 			];
 			My_Account_Saved_Stories::ignore_stray_query_var( $wp );
 			return $wp->query_vars;
 		};
-		$this->assertSame( [ 'pagename' => 'guides/saved' ], $request( 'guides' ) );
+		$this->assertSame( [ 'pagename' => 'guides/saved' ], $request( 'guides' ), 'The language in the URL is not part of the path.' );
+		$this->assertSame( [ 'pagename' => 'guides/saved/winter' ], $request( 'guides', 'winter' ) );
+		$second_part = [
+			'pagename' => 'guides/saved',
+			'page'     => '2',
+		];
+		$this->assertSame( $second_part, $request( 'guides', '2' ) );
+		$this->assertSame( 'guides', $request( 'guides', 'missing' )['pagename'] );
 		$this->assertSame( 'guides/tips', $request( 'guides/tips' )['pagename'], 'There is no page at guides/tips/saved.' );
 		$this->assertSame( 'my-account', $request( 'my-account' )['pagename'] );
 		$this->assertArrayHasKey( 'saved-stories', $request( 'my-account' ) );

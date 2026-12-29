@@ -175,7 +175,7 @@ final class My_Account_Saved_Stories {
 	public static function ignore_stray_query_var( $wp ): void {
 		\wp_parse_str( (string) $wp->matched_query, $matched );
 		$is_own_url = \get_option( 'permalink_structure' ) ? isset( $matched[ self::SLUG ] ) : '' === ( $wp->query_vars[ self::SLUG ] ?? null );
-		if ( ! $is_own_url || self::open_page_with_same_slug( $wp, (string) ( $matched['pagename'] ?? '' ) ) ) {
+		if ( ! $is_own_url || self::open_page_with_same_slug( $wp, (string) ( $matched['pagename'] ?? '' ), (string) ( $matched[ self::SLUG ] ?? '' ) ) ) {
 			unset( $wp->query_vars[ self::SLUG ], $wp->query_vars[ self::ENDPOINT ] );
 		}
 	}
@@ -183,16 +183,32 @@ final class My_Account_Saved_Stories {
 	/**
 	 * Open the site's own page at the requested URL, if there is one outside My Account.
 	 *
+	 * The path comes from the matched query, since the requested one can start with a language.
+	 * What follows the slug is a page under it or, for a number, a part of a page split into several.
+	 *
 	 * @param \WP    $wp     The request.
 	 * @param string $parent Path of the page the endpoint was matched on.
+	 * @param string $value  What follows the slug in the URL.
 	 * @return bool Whether there is such a page.
 	 */
-	private static function open_page_with_same_slug( $wp, string $parent ): bool {
+	private static function open_page_with_same_slug( $wp, string $parent, string $value ): bool {
 		$parent_page = '' !== $parent ? \get_page_by_path( $parent ) : null;
-		if ( ! $parent_page || \wc_get_page_id( 'myaccount' ) === $parent_page->ID || ! \get_page_by_path( $wp->request ) ) {
+		if ( ! $parent_page || \wc_get_page_id( 'myaccount' ) === $parent_page->ID ) {
 			return false;
 		}
-		$wp->query_vars['pagename'] = $wp->request;
+		$path  = $parent . '/' . self::SLUG;
+		$value = trim( $value, '/' );
+		if ( '' !== $value && \get_page_by_path( $path . '/' . $value ) ) {
+			$wp->query_vars['pagename'] = $path . '/' . $value;
+			return true;
+		}
+		if ( ( '' !== $value && ! ctype_digit( $value ) ) || ! \get_page_by_path( $path ) ) {
+			return false;
+		}
+		$wp->query_vars['pagename'] = $path;
+		if ( '' !== $value ) {
+			$wp->query_vars['page'] = $value;
+		}
 		return true;
 	}
 
