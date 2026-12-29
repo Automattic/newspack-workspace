@@ -28,6 +28,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Agent_Access_Content_Policy {
 
+	/**
+	 * Post types that are always published and that their own scopes control.
+	 */
+	const STRUCTURAL_POST_TYPES = array( 'wp_block', 'wp_template', 'wp_template_part', 'wp_navigation', 'wp_global_styles', 'wp_font_family', 'wp_font_face', 'nav_menu_item' );
+
+
 	const META_PREFIX    = '_agent_access_cp_';
 	const DEFAULT_POLICY = 'standard';
 
@@ -119,13 +125,10 @@ class Agent_Access_Content_Policy {
 				return self::live_post_error();
 			}
 
-			// Moving a scheduled post's date can publish it at once, with no status in the request.
-			if ( 'future' === $current_status && ( property_exists( $prepared_post, 'post_date' ) || property_exists( $prepared_post, 'post_date_gmt' ) ) ) {
-				return new WP_Error(
-					'agent_schedule_locked',
-					__( 'This agent cannot change the date of a scheduled post.', 'botcreds-agent-access' ),
-					array( 'status' => 403 )
-				);
+			// A scheduled post publishes at its date with nobody reviewing it again,
+			// so changing its content or date would publish the change unreviewed.
+			if ( 'future' === $current_status && ! self::is_autosave( $request ) ) {
+				return self::scheduled_post_error();
 			}
 
 			// Allow only unpublished statuses. WordPress turns "future" into "publish"
@@ -165,18 +168,49 @@ class Agent_Access_Content_Policy {
 			return $response;
 		}
 
+		$post  = get_post( (int) $request['id'] );
+		$error = $post ? self::locked_post_error( $post ) : null;
+		return $error ? $error : $response;
+	}
+
+	/**
+	 * The error to return when the current gated credential may not change a post.
+	 *
+	 * Live and scheduled posts are locked under the Standard and Strict policies.
+	 * Endpoints that change a post outside the core posts controller, such as
+	 * author assignment, call this too.
+	 *
+	 * @param WP_Post $post The post about to change.
+	 * @return WP_Error|null Null when the change is allowed.
+	 */
+	public static function locked_post_error( $post ) {
 		$uuid = Agent_Access_Activity_Log::get_authenticated_botcreds_uuid();
 		if ( ! $uuid ) {
-			return $response;
+			return null;
 		}
 
 		$policy = self::get_policy( self::get( get_current_user_id(), $uuid ) );
 		if ( ! $policy || 'allow' === $policy['publish_gating'] ) {
-			return $response;
+			return null;
 		}
 
-		$post = get_post( (int) $request['id'] );
-		return $post && self::is_live( $post ) ? self::live_post_error() : $response;
+		if ( self::is_live( $post ) ) {
+			return self::live_post_error();
+		}
+		return 'future' === $post->post_status ? self::scheduled_post_error() : null;
+	}
+
+	/**
+	 * Build the error for a blocked change to a scheduled post.
+	 *
+	 * @return WP_Error
+	 */
+	private static function scheduled_post_error() {
+		return new WP_Error(
+			'agent_schedule_locked',
+			__( 'This agent cannot change or delete a scheduled post. Ask a person to make the change.', 'botcreds-agent-access' ),
+			array( 'status' => 403 )
+		);
 	}
 
 	/**
@@ -195,7 +229,8 @@ class Agent_Access_Content_Policy {
 	/**
 	 * Whether readers can see this post now.
 	 *
-	 * Limited to post types with their own public pages. Patterns, templates and
+	 * Covers post types with their own pages and REST-enabled types that readers
+	 * see elsewhere, such as Newspack Campaigns prompts. Patterns, templates and
 	 * menus are always "published" and are controlled by their own scopes.
 	 *
 	 * @param WP_Post $post The post.
@@ -203,7 +238,14 @@ class Agent_Access_Content_Policy {
 	 */
 	private static function is_live( $post ) {
 		$status = get_post_status_object( $post->post_status );
-		return $status && $status->public && is_post_type_viewable( $post->post_type );
+		if ( ! $status || ! $status->public ) {
+			return false;
+		}
+		if ( is_post_type_viewable( $post->post_type ) ) {
+			return true;
+		}
+		$type = get_post_type_object( $post->post_type );
+		return $type && $type->show_in_rest && ! in_array( $post->post_type, self::STRUCTURAL_POST_TYPES, true );
 	}
 
 	/**

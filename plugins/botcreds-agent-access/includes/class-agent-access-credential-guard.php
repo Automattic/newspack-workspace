@@ -110,9 +110,10 @@ class Agent_Access_Credential_Guard {
 			}
 		}
 
-		$plugin = strtolower( preg_replace( '/\.php$/', '', plugin_basename( AGENT_ACCESS_PLUGIN_DIR . 'botcreds-agent-access.php' ) ) );
-		if ( untrailingslashit( $route ) === '/wp/v2/plugins/' . $plugin ) {
-			return self::error( __( 'Agent credentials cannot deactivate or delete Agent Access.', 'botcreds-agent-access' ) );
+		// Installing or activating any plugin would let it remove these limits, so
+		// managed credentials cannot change plugins at all.
+		if ( preg_match( '#^/wp/v2/plugins(?:/|$)#', $route ) ) {
+			return self::error( __( 'Agent credentials cannot install, activate, deactivate or delete plugins.', 'botcreds-agent-access' ) );
 		}
 
 		return $result;

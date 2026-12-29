@@ -23,7 +23,7 @@ Saving an empty selection now stores read-only instead of unrestricted access. L
 
 `tests/custom-scopes-wordpress.php` is a hosted WP-CLI regression runner. Run it on a dedicated QA site with the candidate active; it registers in-process synthetic routes and creates/deletes a disposable user. It covers scope boundaries, discovery, strict validation, persistence, legacy migration and nonce-protected admin updates including denied self-escalation. Do not run on a production site.
 
-`tests/custom-scopes-browser.cjs` uses actual PHP-rendered controls in a local fixture with production `assets/js/admin.js`. It checks browser modes, disabled fieldsets, serialized save payloads and narrow layouts. Its AJAX response is mocked; it is not authenticated wp-admin end-to-end coverage. Configure `AA_PLAYWRIGHT_MODULE` if playwright-core is not locally resolvable. It connects to an existing local CDP browser on port 18800 and creates a disposable context.
+`tests/custom-scopes-browser.cjs` uses actual PHP-rendered controls in a local fixture with the production admin script (`dist/admin.js`, built from `src/admin/index.ts`). It checks browser modes, disabled fieldsets, serialized save payloads and narrow layouts. Its AJAX response is mocked; it is not authenticated wp-admin end-to-end coverage. Configure `AA_PLAYWRIGHT_MODULE` if playwright-core is not locally resolvable. It connects to an existing local CDP browser on port 18800 and creates a disposable context.
 
 The release QA report separately records real HTTPS application-password tests against temporary side-effect-free routes. Those prove authentication and scope enforcement, not actual Workflows or WooCommerce business operations.
 

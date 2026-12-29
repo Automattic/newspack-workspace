@@ -130,7 +130,7 @@ class Agent_Access_Connection {
 					'Configured grants are not a guarantee that an operation is permitted. Native account permissions, content ownership, dependencies, scope precedence, approval and content policies also apply.',
 					'Read-only overrides write grants. SEO-only writes must use the dedicated Yoast route. Author assignment requires already-editable content within scope and Co-Authors Plus author IDs, not WordPress user IDs.',
 					'List users applies only to native users GET/HEAD requests; use context=view and X-WP-Total for counts. It grants no user management.',
-					'Under the strict and standard content policies, new content cannot be published, already published content cannot be edited or deleted, and scheduled dates cannot be changed.',
+					'Under the strict and standard content policies, new content cannot be published, already published content cannot be edited or deleted, and scheduled posts cannot be changed.',
 					'Rate limits are configured ceilings, not remaining quota. Standard authentication bookkeeping and legacy scope migration may occur on reads.',
 				),
 				'help_url'               => 'https://wordpress.org/plugins/botcreds-agent-access/#faq',

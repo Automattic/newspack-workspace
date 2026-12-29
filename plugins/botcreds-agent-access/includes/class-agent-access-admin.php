@@ -288,11 +288,17 @@ class Agent_Access_Admin {
 			AGENT_ACCESS_VERSION
 		);
 
+		$asset_file = AGENT_ACCESS_PLUGIN_DIR . 'dist/admin.asset.php';
+		if ( ! file_exists( $asset_file ) ) {
+			return;
+		}
+		$asset = include $asset_file;
+
 		wp_enqueue_script(
 			'agent-access-admin',
-			AGENT_ACCESS_PLUGIN_URL . 'assets/js/admin.js',
-			array(),
-			AGENT_ACCESS_VERSION,
+			AGENT_ACCESS_PLUGIN_URL . 'dist/admin.js',
+			$asset['dependencies'],
+			$asset['version'],
 			true
 		);
 
@@ -1552,14 +1558,14 @@ class Agent_Access_Admin {
 							</td>
 							<td>
 								<?php $tooltip = $this->get_role_tooltip( $entry['role_slug'] ); ?>
-								<span class="agent-access-badge agent-access-badge--<?php echo esc_attr( $entry['role_slug'] ); ?><?php echo $tooltip ? ' agent-access-badge--has-tooltip' : ''; ?>"
-									<?php
-									if ( $tooltip ) :
-										?>
-										title="<?php echo esc_attr( $tooltip ); ?>"<?php endif; ?>
-								>
+								<span class="agent-access-badge agent-access-badge--<?php echo esc_attr( $entry['role_slug'] ); ?>">
 									<?php echo esc_html( $entry['role_name'] ); ?>
 								</span>
+								<?php
+								if ( $tooltip ) {
+									$this->render_help_tooltip( $entry['role_name'], $tooltip );
+								}
+								?>
 							</td>
 							<td><?php echo esc_html( $entry['scope_label'] ); ?></td>
 							<td><?php echo esc_html( $entry['rl_label'] ); ?></td>

@@ -109,6 +109,14 @@ class Agent_Access_Authors {
 		if ( ! current_user_can( 'edit_post', $id ) ) {
 			return self::error( 'agent_authors_post_forbidden', __( 'You must already be allowed to edit this post.', 'botcreds-agent-access' ) );
 		}
+		// Changing the byline changes what readers see, so the content policy's
+		// lock on live and scheduled posts applies here too.
+		if ( 'POST' === $request->get_method() && class_exists( 'Agent_Access_Content_Policy' ) ) {
+			$locked = Agent_Access_Content_Policy::locked_post_error( $post );
+			if ( $locked ) {
+				return $locked;
+			}
+		}
 		return true;
 	}
 

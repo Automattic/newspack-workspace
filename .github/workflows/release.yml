@@ -430,7 +430,7 @@ jobs:
         # would run against it. It is a no-op there today only because the tree
         # is clean, so finalize-package-versions.cjs commits nothing and the
         # push that follows has nothing to send. Skipping it leaves
-        # released-sha empty, which reaches nobody: all three wp.org deploy
+        # released-sha empty, which reaches nobody: all four wp.org deploy
         # jobs that read it are gated on release_needed themselves.
         id: sync
         if: ${{ github.ref_name == 'release' && steps.plan.outputs.release_needed == 'true' }}

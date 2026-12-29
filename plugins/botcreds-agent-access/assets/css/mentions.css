@@ -2,7 +2,7 @@
  * Agent Access @mention styles.
  */
 .agent-access-mention {
-	color: #E74C3C;
+	color: inherit;
 	font-weight: 600;
 	text-decoration: none;
 }
@@ -12,6 +12,6 @@
 }
 
 .agent-access-mention--unknown {
-	color: #999;
+	color: inherit;
 	font-weight: 400;
 }

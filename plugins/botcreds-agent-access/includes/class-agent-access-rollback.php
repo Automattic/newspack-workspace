@@ -3,8 +3,9 @@
  * Rollback — capture before-state of agent writes and provide one-click restore.
  *
  * How it works:
- *   1. rest_pre_dispatch (priority 8) intercepts agent PUT/PATCH/DELETE on
- *      /wp/v2/posts/* and /wp/v2/media/*.
+ *   1. rest_request_before_callbacks (priority 20, after the content policy)
+ *      intercepts agent updates and deletes handled by any posts controller:
+ *      posts, pages, custom post types and media.
  *   2. Before the request executes, the current post/attachment state is
  *      snapshotted into wp_agent_access_snapshots.
  *   3. The Revisions tab in the Agent Access Tools page lists recent snapshots
@@ -36,7 +37,7 @@ class Agent_Access_Rollback {
 	 * Register hooks.
 	 */
 	public static function init() {
-		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'capture' ), 8, 3 );
+		add_filter( 'rest_request_before_callbacks', array( __CLASS__, 'capture' ), 20, 3 );
 		add_action( 'wp_ajax_agent_access_restore', array( __CLASS__, 'handle_restore_ajax' ) );
 	}
 
@@ -47,22 +48,24 @@ class Agent_Access_Rollback {
 	/**
 	 * Snapshot a post/attachment before an agent modifies or deletes it.
 	 *
-	 * Only fires on PUT / PATCH / DELETE targeting /wp/v2/posts/{id}
-	 * or /wp/v2/media/{id}.  POST (create) has no before-state to capture.
+	 * Fires for the update and delete handlers of every posts controller, so it
+	 * covers POST, PUT and PATCH updates on any post type and any route spelling.
+	 * Creating a post has no before-state to capture.
 	 *
-	 * @param mixed           $result The current dispatch result.
-	 * @param WP_REST_Server  $server The REST server.
+	 * @param mixed           $result  The response so far; an error means the request is refused.
+	 * @param array           $handler The matched route handler.
 	 * @param WP_REST_Request $request The REST request.
 	 * @return mixed  Always returns $result unchanged.
 	 */
-	public static function capture( $result, $server, $request ) {
-		if ( null !== $result ) {
-			return $result; // Upstream short-circuited.
+	public static function capture( $result, $handler, $request ) {
+		if ( is_wp_error( $result ) ) {
+			return $result;
 		}
 
-		$method = strtoupper( $request->get_method() );
-		if ( ! in_array( $method, array( 'PUT', 'PATCH', 'DELETE' ), true ) ) {
-			return $result; // POST (create) has no before-state.
+		$callback = $handler['callback'] ?? null;
+		if ( ! is_array( $callback ) || ! isset( $callback[0], $callback[1] ) ||
+			! $callback[0] instanceof WP_REST_Posts_Controller || ! in_array( $callback[1], array( 'update_item', 'delete_item' ), true ) ) {
+			return $result;
 		}
 
 		// Only govern Agent Access credentials.
@@ -79,15 +82,7 @@ class Agent_Access_Rollback {
 			return $result;
 		}
 
-		// Match /wp/v2/posts/{id} or /wp/v2/media/{id}.
-		$route = $request->get_route();
-		if ( ! preg_match( '#^/wp/v2/(posts|media)/(\d+)$#', $route, $m ) ) {
-			return $result;
-		}
-
-		$kind    = $m[1]; // Either 'posts' or 'media'.
-		$post_id = (int) $m[2];
-
+		$post_id = (int) $request['id'];
 		if ( $post_id < 1 ) {
 			return $result;
 		}
@@ -97,6 +92,7 @@ class Agent_Access_Rollback {
 			return $result;
 		}
 
+		$kind = 'attachment' === $post->post_type ? 'media' : 'posts';
 		self::save_snapshot( $post, $uuid, $kind );
 		self::prune_old_snapshots(); // Opportunistic cleanup.
 
