@@ -30,6 +30,11 @@ use WP_CLI;
 class Group_Seat_Changed extends Abstract_Backfiller {
 
 	/**
+	 * Gifted subscriptions listed per query.
+	 */
+	const GIFTS_PER_PAGE = 500;
+
+	/**
 	 * Gets the output line about the processed item being processed in verbose mode.
 	 *
 	 * @param \Newspack_Network\Incoming_Events\Group_Seat_Changed $event The event.
@@ -111,22 +116,30 @@ class Group_Seat_Changed extends Abstract_Backfiller {
 		global $wpdb;
 		$held = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT meta_value FROM {$wpdb->usermeta} WHERE meta_key = %s", Group_Seats::MEMBER_META_KEY ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		if ( class_exists( 'WCS_Gifting' ) ) {
-			// Not wc_get_orders(), which ignores meta_query without HPOS.
-			$gifts = wcs_get_orders_with_meta_query(
-				[
-					'type'       => 'shop_subscription',
-					'status'     => [ 'any' ],
-					'limit'      => -1,
-					'return'     => 'ids',
-					'meta_query' => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-						[
-							'key'     => '_recipient_user',
-							'compare' => 'EXISTS',
+			$offset = 0;
+			do {
+				// Not wc_get_orders(), which ignores meta_query without HPOS.
+				$gifts   = wcs_get_orders_with_meta_query(
+					[
+						'type'       => 'shop_subscription',
+						'status'     => [ 'any' ],
+						'limit'      => self::GIFTS_PER_PAGE,
+						'offset'     => $offset,
+						'orderby'    => 'ID',
+						'order'      => 'ASC',
+						'return'     => 'ids',
+						'meta_query' => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+							[
+								'key'     => '_recipient_user',
+								'compare' => 'EXISTS',
+							],
 						],
-					],
-				]
-			);
-			$held  = array_merge( $held, $gifts );
+					]
+				);
+				$held    = array_merge( $held, $gifts );
+				$offset += self::GIFTS_PER_PAGE;
+				$is_full = count( $gifts ) === self::GIFTS_PER_PAGE;
+			} while ( $is_full );
 		}
 		return array_values( array_unique( array_map( 'intval', $held ) ) );
 	}

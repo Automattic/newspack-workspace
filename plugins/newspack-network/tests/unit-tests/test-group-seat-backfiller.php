@@ -103,4 +103,29 @@ class TestGroupSeatBackfiller extends WP_UnitTestCase {
 		$this->assertSame( 'active', $events[0]->get_status_after() );
 		$this->assertSame( 1700000000, $events[0]->get_timestamp() );
 	}
+
+	/**
+	 * Gifted subscriptions are listed a page at a time, and each is sent once, one that
+	 * is also a group with a member included.
+	 */
+	public function test_gifts_are_listed_in_pages() {
+		$recipient = self::factory()->user->create();
+		$gift_ids  = range( 1001, 1001 + Group_Seat_Changed::GIFTS_PER_PAGE );
+		add_user_meta( $recipient, Group_Seats::MEMBER_META_KEY, 1001 );
+		foreach ( $gift_ids as $gift_id ) {
+			$subscription = $this->getMockBuilder( stdClass::class )->addMethods( [ 'get_id', 'get_status', 'get_items', 'get_date_created' ] )->getMock();
+			$subscription->method( 'get_id' )->willReturn( $gift_id );
+			$subscription->method( 'get_status' )->willReturn( 'active' );
+			$subscription->method( 'get_items' )->willReturn( [] );
+			$subscription->method( 'get_date_created' )->willReturn( new DateTime( '@1700000000' ) );
+			$GLOBALS['newspack_network_test_group']['subscriptions'][ $gift_id ] = $subscription;
+			$GLOBALS['newspack_network_test_group']['recipients'][ $gift_id ]    = $recipient;
+		}
+		$GLOBALS['newspack_network_test_group']['order_query_ids'] = $gift_ids;
+
+		$events = $this->events();
+
+		$this->assertSame( $gift_ids, array_map( fn( $event ) => $event->get_id(), $events ) );
+		$this->assertSame( [ 0, Group_Seat_Changed::GIFTS_PER_PAGE ], array_column( $GLOBALS['newspack_network_test_group']['order_queries'], 'offset' ) );
+	}
 }

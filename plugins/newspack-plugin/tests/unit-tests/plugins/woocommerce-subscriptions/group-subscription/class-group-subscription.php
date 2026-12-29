@@ -534,6 +534,24 @@ class Test_Group_Subscription extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A rename is announced once, and saving the same name again is not.
+	 */
+	public function test_rename_announces_the_name() {
+		$sub       = $this->create_group_subscription( $this->create_reader_user() );
+		$announced = [];
+		$listener  = function ( $subscription, $changed_keys ) use ( &$announced ) {
+			$announced[] = [ $subscription->get_id(), $changed_keys ];
+		};
+		add_action( 'newspack_group_subscription_settings_updated', $listener, 10, 2 );
+
+		Group_Subscription_Settings::update_subscription_name( $sub, 'Newsroom' );
+		Group_Subscription_Settings::update_subscription_name( $sub, 'Newsroom' );
+
+		remove_action( 'newspack_group_subscription_settings_updated', $listener, 10 );
+		$this->assertSame( [ [ $sub->get_id(), [ 'name' ] ] ], $announced );
+	}
+
+	/**
 	 * The limit is projected from the IDs that would genuinely become members, not from the raw
 	 * batch: an ID the add would skip anyway (an existing member, a non-reader) takes no seat, so
 	 * counting it would reject an add that in fact fits.

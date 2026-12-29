@@ -1297,7 +1297,8 @@ class Group_Subscription {
 	 * membership user meta calls this, so integrations listen here instead of
 	 * watching the meta. A change of owner announces both people, with empty ID
 	 * lists for whoever's membership meta did not change, because becoming or
-	 * ceasing to be the owner changes their standing in the group all the same.
+	 * ceasing to be the owner changes their standing in the group all the same. So does
+	 * a group deleted with its owner's account: its members keep their membership meta.
 	 *
 	 * @param int   $user_id     The reader.
 	 * @param int[] $added_ids   Subscription IDs of groups that gained their membership record.
@@ -1305,7 +1306,9 @@ class Group_Subscription {
 	 */
 	public static function announce_memberships_changed( int $user_id, array $added_ids, array $removed_ids ): void {
 		/**
-		 * Fires after a reader joins or leaves group subscriptions.
+		 * Fires after a reader joins or leaves group subscriptions, or their standing in
+		 * one changes with no membership record added or removed (both lists empty): the
+		 * group got a new owner, or was deleted with its owner's account.
 		 *
 		 * @param int   $user_id     The reader.
 		 * @param int[] $added_ids   Subscription IDs of groups that gained their membership record.

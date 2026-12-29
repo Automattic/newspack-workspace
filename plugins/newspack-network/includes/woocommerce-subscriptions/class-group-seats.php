@@ -62,9 +62,17 @@ class Group_Seats {
 	private static $emails = [];
 
 	/**
+	 * The site that handles this request, which every seat is reported as.
+	 *
+	 * @var int
+	 */
+	private static $site_id = 0;
+
+	/**
 	 * Initializer.
 	 */
 	public static function init() {
+		self::$site_id = get_current_blog_id();
 		add_action( 'init', [ __CLASS__, 'register_listener' ] );
 		add_action( 'added_user_meta', [ __CLASS__, 'queue_from_meta' ], 10, 4 );
 		add_action( 'delete_user_meta', [ __CLASS__, 'queue_from_meta_ids' ], 10, 3 );
@@ -184,6 +192,11 @@ class Group_Seats {
 		$user_id         = absint( $user_id );
 		$subscription_id = absint( $subscription_id );
 		if ( ! $user_id || ! $subscription_id ) {
+			return;
+		}
+		// Seats are reported as the site that handled the request. For another site of a
+		// multisite, that would describe whichever subscription has the same ID here.
+		if ( get_current_blog_id() !== self::$site_id ) {
 			return;
 		}
 		self::$queue[ $user_id ][ $subscription_id ] = true;
