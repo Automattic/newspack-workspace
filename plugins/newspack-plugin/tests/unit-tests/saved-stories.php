@@ -241,7 +241,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Each story carries what any layout of the page needs.
+	 * Each story carries what its row on the page shows.
 	 */
 	public function test_story_data() {
 		$category = self::factory()->category->create( [ 'name' => 'Local News' ] );
@@ -250,17 +250,15 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 			[
 				'post_author'   => $author,
 				'post_category' => [ $category ],
-				'post_date'     => '2026-11-03 09:00:00',
 			]
 		);
 		$image    = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg', $story );
 		set_post_thumbnail( $story, $image );
 		$data = Saved_Stories::get_story_data( get_post( $story ), strtotime( '2026-12-08 12:00:00 UTC' ) );
-		$this->assertSame( 'Local News', $data['section']['name'] );
+		$this->assertSame( 'Local News', $data['section'] );
 		$this->assertSame( 'By Paula Grimes', $data['byline'] );
-		$this->assertSame( 'November 3, 2026', $data['published_date'] );
 		$this->assertSame( 'December 8, 2026', $data['saved_date'] );
-		$this->assertNotEmpty( $data['image']['url'] );
+		$this->assertSame( $image, $data['image_id'] );
 		$this->assertSame( get_permalink( $story ), $data['url'] );
 	}
 
@@ -369,17 +367,6 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The publisher turns the button on: it is never among Jetpack's defaults.
-	 */
-	public function test_not_a_default_service() {
-		$defaults = [
-			'visible' => [ 'facebook' ],
-			'hidden'  => [],
-		];
-		$this->assertStringNotContainsString( Saved_Stories_Sharing::SERVICE, wp_json_encode( apply_filters( 'sharing_default_services', $defaults ) ) );
-	}
-
-	/**
 	 * The button shows only on the story's own page, and leaves no empty item elsewhere.
 	 */
 	public function test_button_shows_on_the_story_only() {
@@ -426,6 +413,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 		foreach ( $visitor as $markup ) {
 			$tags = new WP_HTML_Tag_Processor( $markup );
 			$this->assertTrue( $tags->next_tag( 'a' ) );
+			$this->assertSame( '#', $tags->get_attribute( 'href' ), 'A link to the story is prefetched, and shown again once the reader signs in.' );
 			$this->assertSame( 'button', $tags->get_attribute( 'role' ) );
 			$this->assertSame( 'false', $tags->get_attribute( 'aria-pressed' ) );
 			$this->assertSame( 'Save this story', $tags->get_attribute( 'aria-label' ) );

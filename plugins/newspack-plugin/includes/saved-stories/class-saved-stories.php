@@ -47,14 +47,14 @@ final class Saved_Stories {
 	const ORDER_TITLE  = 'title';
 
 	/**
-	 * Words in an excerpt made from a story's text. The page shows two lines of it.
+	 * Words in an excerpt made from a story's text. The page shows its first lines.
 	 */
 	const EXCERPT_WORDS = 40;
 
 	/**
 	 * Size of an author's avatar, in pixels.
 	 */
-	const AVATAR_SIZE = 24;
+	const AVATAR_SIZE = 20;
 
 	/**
 	 * Personal data exporter and eraser ID.
@@ -273,25 +273,21 @@ final class Saved_Stories {
 	 *
 	 * @param \WP_Post $post     The story.
 	 * @param int      $saved_at When it was saved.
-	 * @return array{id: int, title: string, url: string, section: array|null, byline: string, avatars: string[], excerpt: string, published_at: int, published_date: string, saved_at: int, saved_date: string, image: array|null}
+	 * @return array{id: int, title: string, url: string, section: string, byline: string, avatars: string[], excerpt: string, saved_at: int, saved_date: string, image_id: int}
 	 */
 	public static function get_story_data( \WP_Post $post, int $saved_at ): array {
-		$title        = self::to_text( \get_the_title( $post ) );
-		$published_at = (int) \get_post_timestamp( $post );
-		$date_format  = (string) \get_option( 'date_format' );
+		$title = self::to_text( \get_the_title( $post ) );
 		return [
-			'id'             => (int) $post->ID,
-			'title'          => '' !== $title ? $title : __( '(no title)', 'newspack-plugin' ),
-			'url'            => (string) \get_permalink( $post ),
-			'section'        => self::get_section( $post ),
-			'byline'         => self::to_text( Byline_Block::get_byline( [], (int) $post->ID )['html'] ),
-			'avatars'        => self::get_avatars( (int) $post->ID ),
-			'excerpt'        => self::get_excerpt( $post ),
-			'published_at'   => $published_at,
-			'published_date' => (string) \wp_date( $date_format, $published_at ),
-			'saved_at'       => $saved_at,
-			'saved_date'     => (string) \wp_date( $date_format, $saved_at ),
-			'image'          => self::get_image( $post ),
+			'id'         => (int) $post->ID,
+			'title'      => '' !== $title ? $title : __( '(no title)', 'newspack-plugin' ),
+			'url'        => (string) \get_permalink( $post ),
+			'section'    => self::get_section( $post ),
+			'byline'     => self::to_text( Byline_Block::get_byline( [], (int) $post->ID )['html'] ),
+			'avatars'    => self::get_avatars( (int) $post->ID ),
+			'excerpt'    => self::get_excerpt( $post ),
+			'saved_at'   => $saved_at,
+			'saved_date' => (string) \wp_date( (string) \get_option( 'date_format' ), $saved_at ),
+			'image_id'   => (int) \get_post_thumbnail_id( $post ),
 		];
 	}
 
@@ -476,24 +472,18 @@ final class Saved_Stories {
 	}
 
 	/**
-	 * The story's section: its primary category, or else its first.
+	 * The name of the story's section: its primary category, or else its first.
 	 *
 	 * @param \WP_Post $post The story.
-	 * @return array{name: string, url: string}|null
+	 * @return string
 	 */
-	private static function get_section( \WP_Post $post ): ?array {
+	private static function get_section( \WP_Post $post ): string {
 		$category = Primary_Category::get( (int) $post->ID );
 		if ( ! $category ) {
 			$categories = \get_the_category( $post->ID );
 			$category   = $categories ? $categories[0] : null;
 		}
-		if ( ! $category instanceof \WP_Term ) {
-			return null;
-		}
-		return [
-			'name' => self::to_text( $category->name ),
-			'url'  => (string) \get_category_link( $category ),
-		];
+		return $category instanceof \WP_Term ? self::to_text( $category->name ) : '';
 	}
 
 	/**
@@ -537,25 +527,6 @@ final class Saved_Stories {
 		}
 		$content = \excerpt_remove_blocks( \strip_shortcodes( Block_Visibility::strip_blocks_hidden_from_public( $post->post_content ) ) );
 		return self::to_text( \wp_trim_words( $content, self::EXCERPT_WORDS, '…' ) );
-	}
-
-	/**
-	 * The story's featured image.
-	 *
-	 * @param \WP_Post $post The story.
-	 * @return array{id: int, url: string, alt: string}|null
-	 */
-	private static function get_image( \WP_Post $post ): ?array {
-		$image_id = (int) \get_post_thumbnail_id( $post );
-		$url      = $image_id ? \wp_get_attachment_image_url( $image_id, 'medium' ) : false;
-		if ( ! $url ) {
-			return null;
-		}
-		return [
-			'id'  => $image_id,
-			'url' => $url,
-			'alt' => (string) \get_post_meta( $image_id, '_wp_attachment_image_alt', true ),
-		];
 	}
 
 	/**

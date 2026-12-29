@@ -20,10 +20,10 @@ if ( empty( $story['id'] ) ) {
 	return;
 }
 $image = '';
-if ( ! empty( $story['image']['id'] ) ) {
+if ( $story['image_id'] ) {
 	$is_large = 'large' === $display['image_size'];
 	$image    = wp_get_attachment_image(
-		$story['image']['id'],
+		$story['image_id'],
 		$is_large ? 'medium_large' : 'medium',
 		false,
 		[
@@ -33,14 +33,13 @@ if ( ! empty( $story['image']['id'] ) ) {
 		]
 	);
 }
-$section = (string) ( $story['section']['name'] ?? '' );
 /* translators: %s: date the reader saved the story. */
 $saved = sprintf( __( 'Saved %s', 'newspack-plugin' ), $story['saved_date'] );
 ?>
 <li class="newspack-my-account__saved-story" data-story-id="<?php echo esc_attr( (string) $story['id'] ); ?>" data-saved-at="<?php echo esc_attr( (string) $story['saved_at'] ); ?>">
 	<div class="newspack-my-account__saved-story__text">
-		<?php if ( '' !== $section ) : ?>
-			<span class="newspack-ui__badge newspack-ui__badge--outline newspack-my-account__saved-story__section"><?php echo esc_html( $section ); ?></span>
+		<?php if ( '' !== $story['section'] ) : ?>
+			<span class="newspack-ui__badge newspack-ui__badge--outline newspack-my-account__saved-story__section"><?php echo esc_html( $story['section'] ); ?></span>
 		<?php endif; ?>
 		<h2 class="newspack-ui__font--m newspack-ui__font--bold newspack-my-account__saved-story__title"><a href="<?php echo esc_url( $story['url'] ); ?>" data-story-link><?php echo esc_html( $story['title'] ); ?></a></h2>
 		<?php if ( $display['excerpt'] && $story['excerpt'] ) : ?>
