@@ -9,6 +9,7 @@ import { registerPlugin } from '@wordpress/plugins';
 /**
  * Internal dependencies
  */
+import { addDarkAttribute } from './block-support';
 import { addCanvasClasses } from './canvas-blocks';
 import { useCanvasScheme } from './canvas-scheme';
 import { addColorRows } from './color-rows';
@@ -25,17 +26,9 @@ import './style.scss';
  */
 const EMAIL_POST_TYPES = [ 'newspack_nl_cpt', 'newspack_nl_ads_cpt', 'newspack_nl_layo_cpt', 'newspack_rr_email', 'woo_email' ];
 
-type BlockSettings = {
-	supports?: { color?: unknown };
-	attributes?: Record< string, unknown >;
-	[ key: string ]: unknown;
-};
-
 // Registered with dark mode off too. A block drops attributes it does not know
 // when it is saved, which would lose the dark colors.
-addFilter( 'blocks.registerBlockType', 'newspack-block-theme/dark-mode-attribute', ( settings: BlockSettings ) =>
-	settings.supports?.color ? { ...settings, attributes: { ...settings.attributes, newspackDark: { type: 'object' } } } : settings
-);
+addFilter( 'blocks.registerBlockType', 'newspack-block-theme/dark-mode-attribute', addDarkAttribute );
 
 const DarkMode = () => {
 	const isEmailEditor = useSelect( select => {
