@@ -79,12 +79,13 @@ $gift_paid     = $gift && $order->is_paid();
 $gift_delivery = $gift && class_exists( '\Newspack\Gift_Subscriptions' ) && defined( '\Newspack\Gift_Subscriptions::META_DELIVERY' ) ? (string) $gift->get_meta( \Newspack\Gift_Subscriptions::META_DELIVERY ) : '';
 $gift_send_at  = 'scheduled' === $gift_delivery ? (int) $gift->get_meta( \Newspack\Gift_Subscriptions::META_SEND_AT ) : 0;
 $gift_link     = $gift_paid && 'self' === $gift_delivery && method_exists( '\Newspack\Gift_Subscriptions', 'get_gift_link' ) ? \Newspack\Gift_Subscriptions::get_gift_link( $gift ) : '';
+$gift_unsent   = $gift_paid && method_exists( '\Newspack\Gift_Subscriptions', 'is_email_failing' ) && \Newspack\Gift_Subscriptions::is_email_failing( $gift );
 if ( $gift_paid && $gift_send_at ) {
 	$gift_title = __( 'Gift scheduled', 'newspack-plugin' );
 } elseif ( $gift_paid && 'self' === $gift_delivery ) {
 	$gift_title = __( 'Gift ready', 'newspack-plugin' );
 } else {
-	$gift_title = $gift_paid ? __( 'Gift sent', 'newspack-plugin' ) : __( 'Gift ordered', 'newspack-plugin' );
+	$gift_title = $gift_paid && ! $gift_unsent ? __( 'Gift sent', 'newspack-plugin' ) : __( 'Gift ordered', 'newspack-plugin' );
 }
 ?>
 <div class="woocommerce-order">
@@ -112,6 +113,14 @@ if ( $gift_paid && $gift_send_at ) {
 							/* translators: %s: recipient first name, or email address. */
 							__( 'Copy the gift link and give it to %s. It’s also on your gift in My Account.', 'newspack-plugin' ),
 							$gift_recipient ? $gift_recipient : \Newspack\Gift_Subscriptions::get_gift_email( $gift )
+						)
+					);
+				} elseif ( $gift_unsent ) {
+					echo esc_html(
+						sprintf(
+							/* translators: %s: recipient email address. */
+							__( 'We couldn’t email %s yet. We’ll try again soon.', 'newspack-plugin' ),
+							\Newspack\Gift_Subscriptions::get_gift_email( $gift )
 						)
 					);
 				} else {

@@ -169,11 +169,11 @@ elseif ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) && Gift_Su
 	<?php
 	My_Account_UI_V1::render_callout(
 		'',
-		sprintf(
+		Gift_Subscriptions::is_email_failing( $subscription )
+			/* translators: %s: email address the gift is for. */
+			? sprintf( __( 'We couldn’t email %s yet. Check the address, then send it again.', 'newspack-plugin' ), Gift_Subscriptions::get_gift_email( $subscription ) )
 			/* translators: %s: first name of the person the gift is for. */
-			__( '%s hasn’t opened the gift yet. If they can’t find the email, send it again.', 'newspack-plugin' ),
-			Gift_Subscriptions::get_recipient_first_name( $subscription )
-		),
+			: sprintf( __( '%s hasn’t opened the gift yet. If they can’t find the email, send it again.', 'newspack-plugin' ), Gift_Subscriptions::get_recipient_first_name( $subscription ) ),
 		(string) ob_get_clean()
 	);
 endif;

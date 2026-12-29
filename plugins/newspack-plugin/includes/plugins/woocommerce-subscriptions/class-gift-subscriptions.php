@@ -3412,7 +3412,41 @@ final class Gift_Subscriptions {
 			}
 			return true;
 		}
-		return self::send_received_email( $subscription );
+		if ( self::send_received_email( $subscription ) ) {
+			return true;
+		}
+		self::schedule_send_retry( $subscription, 1 );
+		return false;
+	}
+
+	/**
+	 * Try a gift email that failed again an hour later, a few times. After the last one, a
+	 * note on the gift tells the publisher.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param int              $attempt      Retry to schedule, from 1.
+	 */
+	private static function schedule_send_retry( \WC_Subscription $subscription, int $attempt ): void {
+		if ( $attempt > self::SEND_RETRY_LIMIT ) {
+			/* translators: %s: email address. */
+			$subscription->add_order_note( sprintf( __( 'The gift email couldn’t be sent to %s. Its giver can send it again or change the address.', 'newspack-plugin' ), self::get_recipient_email( $subscription ) ) );
+			return;
+		}
+		$args = [ (int) $subscription->get_id(), $attempt ];
+		if ( function_exists( 'as_schedule_single_action' ) && ! \as_next_scheduled_action( self::SEND_ACTION, $args, self::ACTION_GROUP ) ) {
+			\as_schedule_single_action( time() + self::SEND_RETRY_DELAY, self::SEND_ACTION, $args, self::ACTION_GROUP );
+		}
+	}
+
+	/**
+	 * Whether a gift its giver chose to email now is still waiting for that email to go out,
+	 * because sending it failed.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return bool
+	 */
+	public static function is_email_failing( \WC_Subscription $subscription ): bool {
+		return self::is_waiting( $subscription ) && self::DELIVERY_EMAIL === self::get_delivery( $subscription ) && ! $subscription->get_meta( self::META_EMAIL_SENT );
 	}
 
 	/**
@@ -3459,8 +3493,8 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Send a scheduled gift's email on its date. A send that fails is tried again an hour
-	 * later, a few times.
+	 * Send a scheduled gift's email on its date, or any gift email that failed before. A send
+	 * that fails is tried again (see schedule_send_retry()).
 	 *
 	 * @param int $subscription_id Gift ID.
 	 * @param int $attempt         Retries made so far.
@@ -3468,15 +3502,13 @@ final class Gift_Subscriptions {
 	 */
 	public static function send_scheduled_gift( $subscription_id, $attempt = 0 ): bool {
 		$subscription = function_exists( 'wcs_get_subscription' ) ? \wcs_get_subscription( (int) $subscription_id ) : null;
-		if ( ! self::is_waiting( $subscription ) || self::is_delivered( $subscription ) ) {
+		if ( ! self::is_waiting( $subscription ) || ( self::is_delivered( $subscription ) && ! self::is_email_failing( $subscription ) ) ) {
 			return false;
 		}
 		if ( self::send_received_email( $subscription ) ) {
 			return true;
 		}
-		if ( (int) $attempt < self::SEND_RETRY_LIMIT && function_exists( 'as_schedule_single_action' ) ) {
-			\as_schedule_single_action( time() + self::SEND_RETRY_DELAY, self::SEND_ACTION, [ (int) $subscription->get_id(), (int) $attempt + 1 ], self::ACTION_GROUP );
-		}
+		self::schedule_send_retry( $subscription, (int) $attempt + 1 );
 		return false;
 	}
 

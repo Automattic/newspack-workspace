@@ -7326,4 +7326,26 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertSame( '12 Harbour Road', $request->get_param( 'shipping_address' )['address_1'] );
 	}
+
+	/**
+	 * A gift email sent at once that fails is tried again, and the giver is told until it
+	 * goes out. After the last try, a note tells the publisher.
+	 */
+	public function test_failed_gift_email_is_retried_and_owned_up_to() {
+		$gift = $this->create_undelivered_gift( Gift_Subscriptions::DELIVERY_EMAIL );
+		add_filter( 'pre_wp_mail', '__return_false' );
+
+		Gift_Subscriptions::send_paid_gift_emails( $gift->get_parent_id() );
+		$this->assertTrue( Gift_Subscriptions::is_email_failing( $gift ) );
+		$this->assertEqualsWithDelta( time() + HOUR_IN_SECONDS, $this->next_action( Gift_Subscriptions::SEND_ACTION, [ $gift->get_id(), 1 ] ), 5 );
+
+		Gift_Subscriptions::send_scheduled_gift( $gift->get_id(), Gift_Subscriptions::SEND_RETRY_LIMIT );
+		$this->assertContains( 'The gift email couldn’t be sent to sam.okafor@yourgroovydomain.com. Its giver can send it again or change the address.', $gift->data['order_notes'] );
+		remove_filter( 'pre_wp_mail', '__return_false' );
+
+		$this->assertTrue( Gift_Subscriptions::send_scheduled_gift( $gift->get_id(), 1 ) );
+		$this->assertSame( [ 'sam.okafor@yourgroovydomain.com' ], $this->get_last_email_recipients() );
+		$this->assertFalse( Gift_Subscriptions::is_email_failing( $gift ) );
+		$this->assertFalse( Gift_Subscriptions::send_scheduled_gift( $gift->get_id(), 2 ), 'It goes out once.' );
+	}
 }
