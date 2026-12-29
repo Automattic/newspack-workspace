@@ -230,9 +230,14 @@ cat > "$WORK/js-echo.log" <<'LOG'
 No JS unit tests in this repository.
 LOG
 js_summary "$WORK/js-echo.log" 0
-exit_is "js: an echo-only test script exits 0: test-js passes no filter, so it means no suite, not a typo" 0 $?
+exit_is "js: an echo-only test script exits 0: it means no suite, since Jest itself fails when a filter matches nothing" 0 $?
 expect "js: an echo-only test script is NO TESTS RAN" '^result:  NO TESTS RAN \(exit 0\)' "$WORK/out"
 reject "js: and is never PASS" 'PASS' "$WORK/out"
+
+sed -E 's/^Tests:.*/Tests:       15 skipped, 15 total/' "$WORK/js-pass.log" > "$WORK/js-skipped.log"
+js_summary "$WORK/js-skipped.log" 0
+exit_is "js: a -t filter that matches no test exits 1" 1 $?
+expect "js: and is NO TESTS RAN" '^result:  NO TESTS RAN - 15 skipped, 15 total' "$WORK/out"
 
 { echo ' ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY  Aborted removal of modules directory due to no TTY'; cat "$WORK/js-pass.log"; } > "$WORK/js-install.log"
 js_summary "$WORK/js-install.log" 0 1
@@ -275,6 +280,11 @@ expect "test-js.sh: and says NO TESTS RAN" '^result:  NO TESTS RAN' "$WORK/out"
 STUB_NO_JEST=1 PATH="$WORK/stub:$PATH" PLUGINS_PATH="$M/plugins" THEMES_PATH="$M/themes" REPOS_PATH="$M/repos" \
 	MONOREPO_ROOT="$M" NEWSPACK_TEST_OUTPUT=full bash "$BIN/test-js.sh" newspack-scoped > "$WORK/out" 2>&1
 exit_is "test-js.sh: full output keeps pnpm's exit 0" 0 $?
+
+sed -i.bak 's/3 passed, 3 total/3 skipped, 3 total/' "$WORK/stub/pnpm"
+PATH="$WORK/stub:$PATH" PLUGINS_PATH="$M/plugins" THEMES_PATH="$M/themes" REPOS_PATH="$M/repos" \
+	MONOREPO_ROOT="$M" NEWSPACK_TEST_OUTPUT=compact bash "$BIN/test-js.sh" newspack-scoped -t typo > "$WORK/out" 2>&1
+exit_is "test-js.sh: a filter that skips every test cannot pass a chained command" 1 $?
 
 # --- test-php.sh, end to end with phpunit stubbed -------------------------------
 # PHPUnit's listing modes write no JUnit log, so compact mode must pass them

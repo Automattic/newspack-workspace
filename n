@@ -534,15 +534,23 @@ case $1 in
     test-js)
         if named=$(project_name_arg "${2:-}"); then
             target_folder=$named
-        elif [[ -n "${2:-}" && "$2" != "." && "$2" != ".." ]]; then
+            set -- "$1" "${@:3}"
+        elif [[ "${2:-}" == "." || "${2:-}" == ".." ]]; then
+            # The current project, not a pattern for Jest.
+            set -- "$1" "${@:3}"
+        elif [[ -z "$target_folder" && -n "${2:-}" && "$2" != -* ]]; then
+            # Outside a project the first argument can only be a name, so an
+            # unknown one goes through for test-js.sh to report. Inside one it
+            # is a pattern for Jest.
             target_folder=$2
+            set -- "$1" "${@:3}"
         fi
         require_target_folder
         prepare_test_run test-js
-        # Run the script directly (no `sh -c`) and quote the folder: it can now
-        # come from the command line, where an unquoted value would word-split
-        # or be read as shell syntax by the container.
-        docker exec $DOCKER_IT $USER_COMMAND -e NEWSPACK_TEST_OUTPUT="$test_output" -e NEWSPACK_TEST_CODE="$test_code" -e NEWSPACK_HOST_ROOT="$test_host_root" $TARGET_CONTAINER /var/scripts/test-js.sh "$target_folder"
+        # Run the script directly (no `sh -c`) and quote the arguments: they come
+        # from the command line, where an unquoted value would word-split or be
+        # read as shell syntax by the container.
+        docker exec $DOCKER_IT $USER_COMMAND -e NEWSPACK_TEST_OUTPUT="$test_output" -e NEWSPACK_TEST_CODE="$test_code" -e NEWSPACK_HOST_ROOT="$test_host_root" $TARGET_CONTAINER /var/scripts/test-js.sh "$target_folder" "${@:2}"
         ;;
     composer)
         if named=$(project_name_arg "${2:-}"); then
@@ -641,7 +649,7 @@ case $1 in
         echo "  ci-build [folder]            Build for CI environment with specific optimizations."
         echo "  watch [folder]               Watch & rebuild the given/current repo; no arg watches every unit from the root."
         echo "  test-php [project] [args]    Run PHP tests for the current (or named) repo with optional arguments."
-        echo "  test-js [project]            Run JavaScript tests for the current (or named) repo."
+        echo "  test-js [project] [args]     Run JavaScript tests for the current (or named) repo with optional Jest arguments."
         echo "  composer [project] [args]    Run a composer command for the current (or named) repo."
         echo "  npm [project] [args]         Run an npm command for the current (or named) repo."
         echo ""

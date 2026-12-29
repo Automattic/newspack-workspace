@@ -7,10 +7,9 @@
 # <project-dir> is accepted for symmetry with the PHP summary but not printed:
 # the directory pnpm reports running in is the one that matters.
 #
-# Reads Jest's own summary lines rather than a JSON report, because
-# `newspack-scripts test` appends its subcommand after any arguments, so no
-# reporter flag can be passed through. Like the PHP summary, it always names
-# what ran, and treats a run with no test summary as its own verdict: a package
+# Reads Jest's own summary lines rather than a JSON report, because a package's
+# `test` script need not be Jest, and would not know the option for one. Like the
+# PHP summary, it always names what ran, and treats a run with no test summary as its own verdict: a package
 # whose `test` script is an `echo` exits 0 having tested nothing.
 
 LOG="$1"
@@ -48,6 +47,16 @@ print_code() {
         echo "  ${INSTALL_ERR:-see the full log}"
     fi
 }
+
+# Jest exits 0 when a -t filter matches nothing: every test is skipped. That is
+# no pass, so this exits 1 for test-js.sh to fail the run with.
+if [ -n "$TESTS_LINE" ] && [ "$STATUS" = "0" ] && ! grep -qE 'passed|failed' <<< "$TESTS_LINE"; then
+    echo "project: $PKG"
+    print_code
+    echo "result:  NO TESTS RAN - $(tr -s ' ' <<< "${TESTS_LINE#Tests:}" | sed 's/^ //'); check the filter"
+    echo "full log: $LOG_SHOWN"
+    exit 1
+fi
 
 if [ -n "$TESTS_LINE" ] && [ "$STATUS" = "0" ] && ! grep -q 'failed' <<< "$TESTS_LINE"; then
     echo "result:  PASS - $(tr -s ' ' <<< "${TESTS_LINE#Tests:}" | sed 's/^ //')"
