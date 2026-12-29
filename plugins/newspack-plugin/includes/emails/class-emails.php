@@ -48,7 +48,6 @@ class Emails {
 		add_action( 'rest_api_init', [ __CLASS__, 'register_api_endpoints' ] );
 		add_action( 'enqueue_block_editor_assets', [ __CLASS__, 'enqueue_block_editor_assets' ] );
 		add_filter( 'newspack_newsletters_email_editor_cpts', [ __CLASS__, 'register_email_cpt_with_email_editor' ] );
-		add_filter( 'newspack_newsletters_woo_renderer_post_types', [ __CLASS__, 'register_email_cpt_with_email_editor' ] );
 		add_filter( 'newspack_newsletters_allowed_editor_actions', [ __CLASS__, 'register_scripts_enqueue_with_email_editor' ] );
 		add_action( 'update_option_theme_mods_' . ( wp_get_theme()->parent() ? get_stylesheet() : get_template() ), [ __CLASS__, 'maybe_update_email_templates' ], 10, 2 );
 		foreach ( [ 'add', 'update', 'delete' ] as $change ) {
@@ -58,10 +57,9 @@ class Emails {
 	}
 
 	/**
-	 * Add the custom post type to a list of email post types: those edited as emails,
-	 * and those rendered by the new email renderer when it is on.
+	 * Register the custom post type as edited-as-email.
 	 *
-	 * @param array $email_editor_cpts Post types.
+	 * @param array $email_editor_cpts Post type which should be edited as emails.
 	 * @codeCoverageIgnore
 	 */
 	public static function register_email_cpt_with_email_editor( $email_editor_cpts ) {

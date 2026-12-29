@@ -1046,6 +1046,14 @@ final class Newspack_Newsletters {
 	 * @param WP_REST_Request $request API request object.
 	 */
 	public static function api_get_mjml( $request ) {
+		// An editor opened before the new renderer was turned on still asks for MJML.
+		if ( \Newspack\Newsletters\Email_Renderers\Feature_Flag::is_enabled() ) {
+			return new \WP_Error(
+				'newspack_newsletters_mjml_disabled',
+				__( 'This site now uses a new email renderer. Reload the page to continue.', 'newspack-newsletters' ),
+				[ 'status' => 409 ]
+			);
+		}
 		$post = get_post( $request['post_id'] );
 		if ( ! empty( $request['title'] ) ) {
 			$post->post_title = $request['title'];

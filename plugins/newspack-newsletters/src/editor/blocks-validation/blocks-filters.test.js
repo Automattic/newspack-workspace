@@ -30,17 +30,17 @@ describe( 'getWarnings', () => {
 	} );
 
 	it.each( [ ...MJML_ONLY, ...EITHER_RENDERER ] )( 'warns about %s %j under MJML', ( name, attributes, warning ) => {
-		global.newspack_email_editor_data = { is_woo_rendered_content: '' };
+		global.newspack_email_editor_data = { use_woo_renderer: '' };
 		expect( warningsFor( name, attributes ) ).toEqual( [ warning ] );
 	} );
 
 	it.each( MJML_ONLY )( 'allows %s %j under the new renderer', ( name, attributes ) => {
-		global.newspack_email_editor_data = { is_woo_rendered_content: '1' };
+		global.newspack_email_editor_data = { use_woo_renderer: '1' };
 		expect( warningsFor( name, attributes ) ).toEqual( [] );
 	} );
 
 	it.each( EITHER_RENDERER )( 'still warns about %s %j under the new renderer', ( name, attributes, warning ) => {
-		global.newspack_email_editor_data = { is_woo_rendered_content: '1' };
+		global.newspack_email_editor_data = { use_woo_renderer: '1' };
 		expect( warningsFor( name, attributes ) ).toEqual( [ warning ] );
 	} );
 } );

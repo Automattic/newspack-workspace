@@ -28,7 +28,7 @@ if ( ! class_exists( __NAMESPACE__ . '\Renderer_Controller' ) ) {
 		 */
 		public static function is_active_for( string $post_type ): bool {
 			return null !== self::$html
-				&& in_array( $post_type, apply_filters( 'newspack_newsletters_woo_renderer_post_types', [] ), true );
+				&& in_array( $post_type, apply_filters( 'newspack_newsletters_email_editor_cpts', [] ), true );
 		}
 
 		/**

@@ -28,14 +28,14 @@ Where an override deviates from WP on purpose, the reason belongs in its class d
 
 ## Architecture & data flow
 
-The flag and the post type select the engine. The **editor refresh** renders through it and saves the result into the `newspack_email_html` meta — that saved HTML is what gets sent.
+The flag selects the engine for everything edited as an email: newsletters, layouts, ads and transactional emails. With it on, MJML is never used. The **editor refresh** renders through it and saves the result into the `newspack_email_html` meta — that saved HTML is what gets sent.
 
 ```
-             is_active_for( post type ): flag + type
+                  Feature_Flag::is_enabled()
                             │
       editor refresh (src/editor/mjml) branches on it
               ┌─────────────┴─────────────┐
-            active                    not active
+              on                          off
               │                            │
    post-html → render_wc        post-mjml → client MJML compile
               │                            │
@@ -45,7 +45,8 @@ The flag and the post type select the engine. The **editor refresh** renders thr
 ```
 
 - **`active_engine()`** reads the flag alone and returns `'wc'` or `'mjml'`.
-- **`is_active_for()`** also checks the post type. The editor refresh (`refreshEmailHtml`) branches on it for the open post: WC → the `post-html` REST endpoint → `Renderer_Controller::render_wc()`; MJML → the `post-mjml` endpoint + a client-side compile. The resulting HTML is saved to the `newspack_email_html` meta.
+- The editor refresh (`refreshEmailHtml`) branches on the flag, passed to the editor as `use_woo_renderer`: on → the `post-html` REST endpoint → `Renderer_Controller::render_wc()`; off → the `post-mjml` endpoint + a client-side compile. The resulting HTML is saved to the `newspack_email_html` meta. With the flag on, `post-mjml` returns a 409 that asks the user to reload, for an editor opened before the flag was turned on.
+- An ad's saved HTML is never sent. Click tracking checks it to confirm that a clicked link belongs to the ad. A newsletter renders the ad again from its blocks (`blocks/class-ad.php`).
 - **`render_wc()`** is the WC render entry, called by the `post-html` round-trip. It renders the **saved** post (the WC engine re-fetches by ID, so unsaved content is ignored).
 - **At send**, the ESP provider **reads** the saved `newspack_email_html` (`Newspack_Newsletters_Renderer::retrieve_email_html`) — it doesn't re-render. `send_newsletter()` additionally **stamps** the producing engine on the post (it does not write the HTML). A sent newsletter never re-renders, so the stamp survives a later flag flip.
 - The boundary is narrow: everything downstream (ESPs, tracking, layouts) just reads `newspack_email_html` and doesn't care which engine produced it.
@@ -67,8 +68,8 @@ add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' ); // force
 Engine resolution, the WC render entry, and the producing-engine stamp.
 
 - **`active_engine(): string`** — `'wc'` or `'mjml'` from the flag.
-- **`get_post_types(): string[]`** — the post types the WC engine renders: newsletters, plus any added through the `newspack_newsletters_woo_renderer_post_types` filter. newspack-plugin adds its transactional emails there. Layouts and ads are not on the list, so they stay on MJML with the flag on.
-- **`is_active_for( string $post_type ): bool`** — the flag is on and the post type is on that list. The editor gets this answer for the open post as `use_woo_renderer`.
+- **`get_post_types(): string[]`** — the post types the WC engine renders: newsletters, layouts, ads, and any added through the `newspack_newsletters_email_editor_cpts` filter, such as newspack-plugin's transactional emails.
+- **`is_active_for( string $post_type ): bool`** — the flag is on and the post type is on that list. newspack-plugin uses it before it renders a transactional email.
 - **`render_wc( ?WP_Post ): string`** — renders via the package; returns `''` (never fatals) on bad input / missing package / thrown error.
 - **`render_wc()` post-processing.** After the package returns, the finished document is normalized, in this order: merge tags and transactional email placeholders in link addresses put back as written, so they can be replaced at send (before link tracking, which then skips them), link tracking and UTMs, the underline removed from links that wrap an image, the masthead logo plate (`Logo_Plate::apply()`), px and fractional `width`/`height` attributes rewritten to bare integers, then the custom CSS and the open pixel. The order matters for anyone asking whether later-injected markup passes through the dimension normalizer. It does not, which is safe, because the open pixel is emitted with bare integers already.
 - **`integer_dimension_attributes( string ): string`** — public, pure dimension pass. Rewrites px and fractional `width`/`height` attributes on sized elements (not SVG) to floored bare integers, because Outlook's Word engine discards `width="660px"` (NPPD-1975) and auto columns arrive as decimals. Runs over the document and again inside each `[if mso]` conditional. Delete once the package writes bare integers and the `composer.json` pin is past that release.

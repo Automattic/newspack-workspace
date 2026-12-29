@@ -41,8 +41,6 @@ interface RefreshEmailHtmlResult {
  */
 export const refreshEmailHtml = async ( postId: number, postTitle: string, postContent: string ): Promise< RefreshEmailHtmlResult > => {
 	const editorData: Record< string, unknown > = typeof newspack_email_editor_data !== 'undefined' ? newspack_email_editor_data : {};
-	// The server decides this for the post being edited. It is false for layouts and
-	// ads even when the Woo renderer is on, because the endpoint would return a 404.
 	if ( editorData.use_woo_renderer ) {
 		return apiFetch< { html?: string } >( {
 			path: addQueryArgs( '/newspack-newsletters/v1/post-html', { post_id: postId } ),
