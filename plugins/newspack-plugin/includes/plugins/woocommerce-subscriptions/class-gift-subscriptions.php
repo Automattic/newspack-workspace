@@ -78,6 +78,7 @@ final class Gift_Subscriptions {
 	const OFFER_DAYS            = 14;
 	const EXTENSION_ERASER      = 'woocommerce-gifted-subscriptions-data';
 	const CUSTOMER_ERASER       = 'woocommerce-subscriptions-data';
+	const EXTENSION_EXPORTERS   = [ 'woocommerce-gifted-subscriptions-data', 'woocommerce-gifted-order-data' ];
 	const META_TERMS            = '_newspack_gift_terms';
 	const PRODUCT_PRICE         = '_newspack_gift_price';
 	const PRODUCT_LENGTH        = '_newspack_gift_length';
@@ -286,6 +287,7 @@ final class Gift_Subscriptions {
 		\add_action( 'woocommerce_order_refunded', [ __CLASS__, 'clear_refund_needed' ] );
 		\add_action( 'wp_login', [ __CLASS__, 'note_other_sign_in' ], 10, 2 );
 		\add_action( 'woocommerce_privacy_before_remove_subscription_personal_data', [ __CLASS__, 'remove_personal_data' ] );
+		\add_filter( 'wp_privacy_personal_data_exporters', [ __CLASS__, 'register_exporter' ], 100 );
 		\add_filter( 'wp_privacy_personal_data_erasers', [ __CLASS__, 'register_recipient_eraser' ] );
 		\add_filter( 'wp_privacy_personal_data_erasers', [ __CLASS__, 'wrap_extension_gift_eraser' ], 100 );
 		\add_filter( 'wp_privacy_personal_data_erasers', [ __CLASS__, 'wrap_customer_eraser' ], 100 );
@@ -4437,7 +4439,132 @@ final class Gift_Subscriptions {
 		foreach ( [ self::META_RECIPIENT_FIRST, self::META_RECIPIENT_LAST, self::META_RECIPIENT_NAME, self::META_RECIPIENT_EMAIL, self::META_NOTE, self::META_SHIPPING, '_recipient_user_email_address' ] as $key ) {
 			$subscription->delete_meta_data( $key );
 		}
+		self::set_shipping( $subscription, [] );
 		$subscription->save();
+	}
+
+	/**
+	 * Add the exporter for what gifts hold beyond what WooCommerce Subscriptions exports, and
+	 * keep the gifting extension's exporters from telling someone about a gift that hasn't
+	 * reached them.
+	 *
+	 * @param array $exporters Personal data exporters.
+	 * @return array
+	 */
+	public static function register_exporter( $exporters ) {
+		if ( ! is_array( $exporters ) ) {
+			return $exporters;
+		}
+		foreach ( self::EXTENSION_EXPORTERS as $key ) {
+			$callback = $exporters[ $key ]['callback'] ?? null;
+			if ( is_callable( $callback ) ) {
+				$exporters[ $key ]['callback'] = function ( $email_address, $page = 1 ) use ( $callback ) {
+					return self::leave_out_undelivered_gifts( call_user_func( $callback, $email_address, $page ) );
+				};
+			}
+		}
+		$exporters['newspack-gift-subscriptions'] = [
+			'exporter_friendly_name' => __( 'Gift subscriptions', 'newspack-plugin' ),
+			'callback'               => [ __CLASS__, 'export_gift_data' ],
+		];
+		return $exporters;
+	}
+
+	/**
+	 * Whether a gift has reached its recipient for sure: its email went out, its link was
+	 * followed or it was started, and its giver didn't cancel it before that.
+	 *
+	 * @param \WC_Subscription|mixed $subscription Gift.
+	 * @return bool
+	 */
+	private static function has_reached_recipient( $subscription ): bool {
+		return self::is_gift( $subscription ) && ! self::is_canceled_by_giver( $subscription )
+			&& ( $subscription->get_meta( self::META_DELIVERED ) || $subscription->get_meta( self::META_EMAIL_SENT ) || $subscription->get_meta( self::META_OPENED ) );
+	}
+
+	/**
+	 * Take the gifts that haven't reached their recipient, and their orders, out of what the
+	 * gifting extension exports about the recipient.
+	 *
+	 * @param array $response Exporter response.
+	 * @return array
+	 */
+	private static function leave_out_undelivered_gifts( $response ) {
+		if ( ! is_array( $response ) || empty( $response['data'] ) ) {
+			return $response;
+		}
+		$response['data'] = array_values(
+			array_filter(
+				$response['data'],
+				function ( $item ) {
+					$parts = explode( '-', (string) ( $item['item_id'] ?? '' ) );
+					$id    = absint( end( $parts ) );
+					$gift  = 'order' === $parts[0] ? self::get_order_gift( $id ) : \wcs_get_subscription( $id );
+					return ! self::is_gift( $gift ) || self::has_reached_recipient( $gift );
+				}
+			)
+		);
+		return $response;
+	}
+
+	/**
+	 * Export the details a gift keeps: for its recipient, what its giver entered about them,
+	 * once the gift has reached them; for its giver, who they gave it to and their note.
+	 * Group gifts handed to their recipient have an exporter of their own for the giver.
+	 *
+	 * @param string $email_address Email address of the person to export.
+	 * @param int    $page          Page of results, unused: every gift is exported at once.
+	 * @return array Exporter response.
+	 */
+	public static function export_gift_data( $email_address, $page = 1 ): array {
+		$user     = \get_user_by( 'email', (string) $email_address );
+		$received = array_filter( self::get_gifts_received_by_email( (string) $email_address ), [ __CLASS__, 'has_reached_recipient' ] );
+		$given    = array_filter(
+			$user ? self::get_given_gifts( (int) $user->ID ) : [],
+			fn( $gift ) => ! Gift_Group_Subscriptions::is_handed_over( $gift )
+		);
+		return [
+			'data' => array_merge(
+				array_map( fn( $gift ) => self::get_export_item( $gift, 'received', __( 'Gift subscriptions received', 'newspack-plugin' ) ), array_values( $received ) ),
+				array_map( fn( $gift ) => self::get_export_item( $gift, 'given', __( 'Gift subscriptions given', 'newspack-plugin' ) ), array_values( $given ) )
+			),
+			'done' => true,
+		];
+	}
+
+	/**
+	 * A gift's entry in a personal data export.
+	 *
+	 * @param \WC_Subscription $gift  Gift.
+	 * @param string           $side  `received` or `given`.
+	 * @param string           $label Heading of the gifts on that side.
+	 * @return array
+	 */
+	private static function get_export_item( \WC_Subscription $gift, string $side, string $label ): array {
+		$shipping = (array) $gift->get_meta( self::META_SHIPPING );
+		$fields   = [
+			[ __( 'Subscription Number', 'newspack-plugin' ), (string) $gift->get_order_number() ],
+			[ __( 'Gift', 'newspack-plugin' ), self::get_title( $gift ) ],
+			[ __( 'Recipient name', 'newspack-plugin' ), trim( self::get_entered_first_name( $gift ) . ' ' . self::get_entered_last_name( $gift ) ) ],
+			[ __( 'Recipient email', 'newspack-plugin' ), self::get_gift_email( $gift ) ],
+			[ __( 'Gift note', 'newspack-plugin' ), (string) $gift->get_meta( self::META_NOTE ) ],
+			[ __( 'Delivery address', 'newspack-plugin' ), implode( ', ', array_filter( array_map( 'strval', $shipping ) ) ) ],
+		];
+		$data     = [];
+		foreach ( $fields as [ $name, $value ] ) {
+			if ( '' !== $value ) {
+				$data[] = [
+					'name'  => $name,
+					'value' => $value,
+				];
+			}
+		}
+		return [
+			'group_id'    => 'newspack_gift_subscriptions_' . $side,
+			'group_label' => $label,
+			'item_id'     => 'subscription-' . $gift->get_id(),
+			'data'        => $data,
+		];
 	}
 
 	/**
@@ -4700,6 +4827,8 @@ final class Gift_Subscriptions {
 		$subscription->set_billing_email( '' );
 		$subscription->set_customer_ip_address( '' );
 		$subscription->set_customer_user_agent( '' );
+		// WooCommerce's own mark of an erased record. Newspack Network checks it before it tells other sites who had a subscription.
+		$subscription->update_meta_data( '_anonymized', 'yes' );
 		$subscription->set_customer_id( 0 );
 		$subscription->delete_meta_data( self::META_NOTE );
 		$subscription->delete_meta_data( self::META_SHIPPING );

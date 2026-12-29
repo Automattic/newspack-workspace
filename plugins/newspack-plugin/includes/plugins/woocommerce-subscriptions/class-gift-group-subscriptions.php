@@ -40,6 +40,7 @@ final class Gift_Group_Subscriptions {
 		\add_filter( 'newspack_group_subscription_name_from_billing', [ __CLASS__, 'skip_name_from_billing' ], 10, 2 );
 		\add_filter( 'user_has_cap', [ __CLASS__, 'let_giver_view_gift' ], 20, 3 );
 		\add_filter( 'wp_privacy_personal_data_exporters', [ __CLASS__, 'register_giver_exporter' ] );
+		\add_filter( 'woocommerce_privacy_export_subscription_personal_data_props', [ __CLASS__, 'keep_price_out_of_export' ], 10, 2 );
 		\add_filter( 'woocommerce_order_actions', [ __CLASS__, 'add_order_action' ], 10, 2 );
 		\add_action( 'woocommerce_order_action_' . self::ORDER_ACTION, [ __CLASS__, 'hand_over_from_admin' ] );
 		\add_action( 'woocommerce_process_shop_order_meta', [ __CLASS__, 'keep_recipient_on_admin_save' ], 49 );
@@ -191,6 +192,20 @@ final class Gift_Group_Subscriptions {
 			'callback'               => [ __CLASS__, 'export_giver_data' ],
 		];
 		return $exporters;
+	}
+
+	/**
+	 * Leave what the giver paid out of the export of the reader who owns a handed-over gift.
+	 *
+	 * @param array                  $props        Labels of the properties to export, by property.
+	 * @param \WC_Subscription|mixed $subscription Subscription being exported.
+	 * @return array
+	 */
+	public static function keep_price_out_of_export( $props, $subscription = null ) {
+		if ( is_array( $props ) && Gift_Subscriptions::is_gift( $subscription ) && self::is_handed_over( $subscription ) ) {
+			unset( $props['total'] );
+		}
+		return $props;
 	}
 
 	/**

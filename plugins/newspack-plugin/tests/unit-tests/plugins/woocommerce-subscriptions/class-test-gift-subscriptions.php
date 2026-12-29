@@ -7465,4 +7465,65 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( '', Gift_Subscriptions::get_new_recipient_error( $waiting, 'sam.okafor@yourgroovydomain.com', $this->giver_id ) );
 		$this->assertNotSame( '', Gift_Subscriptions::cancel_gift( $waiting, $this->giver_id ) );
 	}
+
+	/**
+	 * Erasing a giver marks the gift as erased before it changes hands, which is what keeps
+	 * their address from going out to the network's other sites.
+	 */
+	public function test_erased_giver_is_marked_for_the_network() {
+		$gift = $this->create_waiting_gift();
+
+		Gift_Subscriptions::erase_giver_data( $gift );
+
+		$this->assertSame( 'yes', $gift->get_meta( '_anonymized' ) );
+	}
+
+	/**
+	 * Erasing a recipient clears the gift's own delivery address too.
+	 */
+	public function test_recipient_erasure_clears_the_gift_delivery_address() {
+		$gift = $this->create_waiting_gift();
+		$gift->set_shipping_address_1( '12 Harbour Road' );
+
+		Gift_Subscriptions::remove_personal_data( $gift );
+
+		$this->assertSame( '', $gift->get_address( 'shipping' )['address_1'] );
+	}
+
+	/**
+	 * A recipient's export lists what the giver entered, only for gifts that reached them,
+	 * whichever exporter lists them. The giver's lists every gift they gave.
+	 */
+	public function test_export_leaves_out_gifts_that_have_not_reached_the_recipient() {
+		$emailed = $this->create_waiting_gift();
+		$emailed->update_meta_data( Gift_Subscriptions::META_EMAIL_SENT, time() );
+		$emailed->update_meta_data( Gift_Subscriptions::META_NOTE, 'Enjoy!' );
+		$secret   = $this->create_undelivered_gift( Gift_Subscriptions::DELIVERY_SELF );
+		$register = function ( $exporters ) use ( $emailed, $secret ) {
+			$exporters['woocommerce-gifted-subscriptions-data'] = [
+				'callback' => fn() => [
+					'data' => [ [ 'item_id' => 'subscription-' . $emailed->get_id() ], [ 'item_id' => 'subscription-' . $secret->get_id() ] ],
+					'done' => true,
+				],
+			];
+			$exporters['woocommerce-gifted-order-data']         = [
+				'callback' => fn() => [
+					'data' => [ [ 'item_id' => 'order-' . $secret->get_parent_id() ] ],
+					'done' => true,
+				],
+			];
+			return $exporters;
+		};
+		add_filter( 'wp_privacy_personal_data_exporters', $register );
+		$exporters = apply_filters( 'wp_privacy_personal_data_exporters', [] );
+		remove_filter( 'wp_privacy_personal_data_exporters', $register );
+		$exported = fn( $key, $email ) => call_user_func( $exporters[ $key ]['callback'], $email, 1 )['data'];
+
+		$received = $exported( 'newspack-gift-subscriptions', 'sam.okafor@yourgroovydomain.com' );
+		$this->assertSame( [ 'subscription-' . $emailed->get_id() ], array_column( $received, 'item_id' ) );
+		$this->assertContains( 'Enjoy!', array_column( $received[0]['data'], 'value' ) );
+		$this->assertSame( [ 'subscription-' . $emailed->get_id() ], array_column( $exported( 'woocommerce-gifted-subscriptions-data', 'sam.okafor@yourgroovydomain.com' ), 'item_id' ) );
+		$this->assertSame( [], $exported( 'woocommerce-gifted-order-data', 'sam.okafor@yourgroovydomain.com' ) );
+		$this->assertCount( 2, $exported( 'newspack-gift-subscriptions', 'maya.chen@yourgroovydomain.com' ) );
+	}
 }

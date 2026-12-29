@@ -600,6 +600,22 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The export of the reader who owns a handed-over gift leaves out what its giver paid.
+	 */
+	public function test_owner_export_leaves_out_the_price_of_a_handed_over_gift() {
+		$gift  = $this->create_waiting_gift();
+		$props = [
+			'order_number' => 'Subscription Number',
+			'total'        => 'Recurring Total',
+		];
+		$this->assertArrayHasKey( 'total', apply_filters( 'woocommerce_privacy_export_subscription_personal_data_props', $props, $gift ) );
+
+		Gift_Subscriptions::activate( $gift );
+
+		$this->assertSame( [ 'order_number' ], array_keys( apply_filters( 'woocommerce_privacy_export_subscription_personal_data_props', $props, $gift ) ) );
+	}
+
+	/**
 	 * The giver's invoice for a handed-over group gift leads back to the gift.
 	 */
 	public function test_giver_invoice_leads_back_to_a_handed_over_gift() {
