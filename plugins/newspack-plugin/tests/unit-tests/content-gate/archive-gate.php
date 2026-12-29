@@ -336,7 +336,7 @@ class Test_Archive_Gate extends \WP_UnitTestCase {
 			$this->assertStringContainsString( 'newspack-content-gate__archive-gate', $html, $style );
 			$this->assertStringContainsString( 'newspack-content-gate__inline-gate', $html, $style );
 			$this->assertStringContainsString( self::LAYOUT_TEXT, $html, $style );
-			$this->assertStringNotContainsString( 'linear-gradient', $html, $style );
+			$this->assertStringNotContainsString( 'newspack-content-gate--with-fade', $html, $style );
 			$this->assertStringNotContainsString( 'newspack-content-gate__overlay-gate', $html, $style );
 		}
 	}

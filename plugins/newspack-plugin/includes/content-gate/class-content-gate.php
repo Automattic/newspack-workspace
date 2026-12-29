@@ -624,9 +624,9 @@ class Content_Gate {
 		/**
 		 * Filters whether a restricted post's inline gate uses its layout's fade.
 		 *
-		 * The fade covers the teaser above the gate. A page that prints the gate
-		 * without the teaser can turn it off, or it covers whatever sits above
-		 * the gate instead.
+		 * The fade applies to the element right above the gate. A page that prints
+		 * the gate without the teaser can turn it off, or it fades whatever sits
+		 * there instead.
 		 *
 		 * @param bool     $with_fade Whether to apply the fade. Default true.
 		 * @param \WP_Post $post      The restricted post.

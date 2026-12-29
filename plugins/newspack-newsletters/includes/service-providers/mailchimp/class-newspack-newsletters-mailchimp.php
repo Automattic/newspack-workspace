@@ -37,6 +37,14 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 	public static $support_local_lists = true;
 
 	/**
+	 * Prefix of the transient that remembers, per audience, the merge fields Mailchimp
+	 * refused to create. Deleting an audience's transient makes the next sync try them again.
+	 *
+	 * @var string
+	 */
+	const REFUSED_MERGE_FIELDS_TRANSIENT_PREFIX = 'newspack_mailchimp_refused_merge_fields_';
+
+	/**
 	 * Cache of contact added on execution. Control to avoid adding the same
 	 * contact multiple times due to optimistic nature of RAS.
 	 *
@@ -1852,6 +1860,9 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 	 * Given a contact metadata array, build the `merge_fields` array to be sent to Mailchimp
 	 * by sarching for existing merge fields and creating new ones as needed.
 	 *
+	 * A field Mailchimp refuses to create is not requested again for a day, or until the
+	 * audience's merge fields or their limit change. It is still reported in `$not_created` every time.
+	 *
 	 * @param string   $audience_id Audience ID.
 	 * @param array    $contact     The contact.
 	 * @param string[] $not_created Receives the metadata keys whose merge fields could not be created.
@@ -1953,6 +1964,13 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 			}
 		}
 
+		// A refusal holds only for this set of merge fields and this limit: deleting a field or upgrading the plan makes room.
+		$refused_transient = self::REFUSED_MERGE_FIELDS_TRANSIENT_PREFIX . $audience_id;
+		$capacity          = [ array_column( $existing_fields, 'merge_id' ), $response['merge_field_limit'] ?? null ];
+		$remembered        = get_transient( $refused_transient );
+		$refused_until     = is_array( $remembered ) && $capacity === $remembered['capacity'] ? $remembered['refused_until'] : [];
+		$has_new_refusal   = false;
+
 		// Create remaining fields.
 		$remaining_fields = array_keys( $data );
 		foreach ( $remaining_fields as $field_name ) {
@@ -1960,6 +1978,12 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 				'name' => $field_name,
 				'type' => $this->get_merge_field_type( $data[ $field_name ] ),
 			];
+			// The type follows the contact's value, and Mailchimp can refuse one type and accept another.
+			$refusal_key = $field_data['type'] . ':' . $field_name;
+			if ( ( $refused_until[ $refusal_key ] ?? 0 ) > time() ) {
+				$not_created[] = $field_name;
+				continue;
+			}
 			$created_field = $mc->post( "lists/$audience_id/merge-fields", $field_data );
 			if ( empty( $created_field['merge_id'] ) ) {
 				$not_created[] = $field_name;
@@ -1969,6 +1993,12 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 					$field_name,
 					$created_field['detail'] ?? 'Unknown error'
 				);
+				// Only a rejected request is remembered. No response, a timeout, a rate limit or a server error can succeed on the next sync.
+				$status = (int) ( $created_field['status'] ?? 0 );
+				if ( $status >= 400 && $status < 500 && ! in_array( $status, [ 408, 429 ], true ) ) {
+					$refused_until[ $refusal_key ] = time() + DAY_IN_SECONDS;
+					$has_new_refusal               = true;
+				}
 			} else {
 				$message = sprintf(
 					// Translators: %1$s is the merge field key, %2$s is the merge field tag.
@@ -1996,6 +2026,17 @@ final class Newspack_Newsletters_Mailchimp extends \Newspack_Newsletters_Service
 			if ( ! empty( $created_field['merge_id'] ) ) {
 				$merge_fields[ $created_field['tag'] ] = $data[ $field_name ];
 			}
+		}
+
+		if ( $has_new_refusal ) {
+			set_transient(
+				$refused_transient,
+				[
+					'capacity'      => $capacity,
+					'refused_until' => $refused_until,
+				],
+				DAY_IN_SECONDS
+			);
 		}
 
 		return $merge_fields;
