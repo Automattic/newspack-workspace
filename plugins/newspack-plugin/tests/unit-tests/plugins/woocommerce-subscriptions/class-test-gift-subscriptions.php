@@ -14,6 +14,7 @@ use Newspack\My_Account_Invoices;
 use Newspack\My_Account_Subscriptions;
 use Newspack\Reader_Activation;
 use Newspack\Reader_Activation\Sync\Contact_Metadata\Subscription as Subscription_Metadata;
+use Newspack\Sign_In_Page;
 use Newspack\Subscriptions_Tiers;
 use Newspack\WooCommerce_Connection;
 
@@ -1227,6 +1228,25 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( self::KEY, $url );
 		$this->assertSame( 0, get_current_user_id() );
 		$this->assertSame( self::hash_key(), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+	}
+
+	/**
+	 * With sign-in on its own page, the link leads there instead, and then to the gift.
+	 */
+	public function test_open_link_sends_an_existing_account_to_the_sign_in_page() {
+		Reader_Activation::update_setting( 'enabled', true );
+		Reader_Activation::update_setting( 'sign_in_display', 'page' );
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift );
+
+		$url = Gift_Subscriptions::open_gift( $gift->get_id(), self::KEY );
+		Reader_Activation::update_setting( 'sign_in_display', 'modal' );
+
+		$this->assertSame( Sign_In_Page::get_url( $this->get_start_url( $gift ) ), $url );
+		$this->assertStringNotContainsString( 'signin_modal', $url );
+		$this->assertStringNotContainsString( self::KEY, $url );
+		$this->assertSame( 0, get_current_user_id() );
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
 	}
 
@@ -7315,6 +7335,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 * @testWith [1, 0]
 	 *           [12, 0]
 	 *           [12, 12]
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 *
 	 * @param int $plan_length Billing periods the plan runs for.
 	 * @param int $gift_length Months the gift lasts, or 0 for the plan's billing period.
@@ -7348,6 +7370,12 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertSame( 0, (int) $item['data']->get_meta( '_subscription_length' ) );
 		$this->assertSame( $gift_length ? $gift_length : 1, (int) $item['data']->get_meta( '_subscription_period_interval' ) );
+
+		$item['product_id']                             = 9730;
+		$item[ Gift_Subscriptions::CART_ITEM_CHECKBOX ] = 1;
+		$this->stub_cart( [ 'item' => $item ] );
+		$this->assertTrue( Gift_Subscriptions::set_cart_gift( false ) );
+		$this->assertSame( $plan_length, (int) WC()->cart->cart_contents['item']['data']->get_meta( '_subscription_length' ), 'Bought for themselves, the plan has its length again.' );
 	}
 
 	/**
