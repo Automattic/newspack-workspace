@@ -47,8 +47,14 @@ describe( 'Save button in the editor', () => {
 		expect( names( 'inserter' ) ).toEqual( [] );
 	} );
 
-	it( 'is offered in the Site Editor', () => {
+	it( 'is offered in the Site Editor, except on content that is not a template', () => {
+		dispatch( 'core/editor' ).open( null );
 		load( '1' );
+		expect( names( 'inserter' ) ).toEqual( [ 'Guardar' ] );
+		dispatch( 'core/editor' ).open( 'page' );
+		expect( names( 'inserter' ) ).toEqual( [] );
+		expect( names() ).toEqual( [ 'Guardar' ] );
+		dispatch( 'core/editor' ).open( 'wp_template_part' );
 		expect( names( 'inserter' ) ).toEqual( [ 'Guardar' ] );
 	} );
 } );

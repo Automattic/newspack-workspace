@@ -80,7 +80,8 @@ domReady( () => {
 	let canInsert: boolean | undefined;
 	const update = () => {
 		const editor = select( 'core/editor' ) as { getCurrentPostType?: () => string | null } | undefined;
-		const isOffered = !! isSiteEditor || TEMPLATE_POST_TYPES.includes( editor?.getCurrentPostType?.() || '' );
+		const postType = editor?.getCurrentPostType?.();
+		const isOffered = postType ? TEMPLATE_POST_TYPES.includes( postType ) : !! isSiteEditor;
 		if ( isOffered !== canInsert ) {
 			canInsert = isOffered;
 			registerSaveButton( isOffered );
