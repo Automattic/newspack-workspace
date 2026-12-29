@@ -176,7 +176,8 @@ final class Saved_Stories_Sharing {
 	/**
 	 * Render the button in Jetpack's Sharing Buttons block.
 	 *
-	 * Jetpack renders nothing for services it doesn't know, so this supplies markup matching its own buttons.
+	 * Jetpack renders nothing for services it doesn't know, so this supplies markup matching its own buttons,
+	 * while Jetpack's block is there to hold it.
 	 *
 	 * @param string         $block_content The block's rendered content.
 	 * @param array          $parsed_block  The parsed block.
@@ -186,6 +187,9 @@ final class Saved_Stories_Sharing {
 	public static function render_block_button( $block_content, $parsed_block = [], ?\WP_Block $block = null ): string {
 		if ( self::SERVICE !== ( $parsed_block['attrs']['service'] ?? '' ) ) {
 			return (string) $block_content;
+		}
+		if ( ! \WP_Block_Type_Registry::get_instance()->is_registered( 'jetpack/sharing-button' ) ) {
+			return '';
 		}
 		$context = $block ? $block->context : [];
 		$post    = \get_post( $context['postId'] ?? \get_the_ID() );

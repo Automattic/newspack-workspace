@@ -417,6 +417,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 		$story = $this->create_story();
 		Saved_Stories::save( $this->reader_id, $story );
 		Saved_Stories_Sharing::register_service( [] );
+		register_block_type( 'jetpack/sharing-button', [] );
 		$render = function () use ( $story ) {
 			$this->go_to( get_permalink( $story ) );
 			$block  = Saved_Stories_Sharing::render_block_button( '', [ 'attrs' => [ 'service' => Saved_Stories_Sharing::SERVICE ] ], null );
@@ -441,6 +442,18 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 			$this->assertStringContainsString( '>Save</span>', $markup );
 			$this->assertSame( 2, substr_count( $markup, '<svg' ) );
 		}
+	}
+
+	/**
+	 * A block left in a template prints nothing while Jetpack's block is off.
+	 */
+	public function test_block_button_needs_jetpacks_block() {
+		$this->go_to( get_permalink( $this->create_story() ) );
+		$GLOBALS['post'] = get_queried_object(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$render          = fn() => Saved_Stories_Sharing::render_block_button( '', [ 'attrs' => [ 'service' => Saved_Stories_Sharing::SERVICE ] ] );
+		$this->assertSame( '', $render() );
+		register_block_type( 'jetpack/sharing-button', [] );
+		$this->assertNotSame( '', $render() );
 	}
 
 	/**
