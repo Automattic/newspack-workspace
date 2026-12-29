@@ -27,6 +27,11 @@ final class Block_Dark_Colors {
 	const ATTRIBUTE = 'newspackDark';
 
 	/**
+	 * The block support that asks for dark colors. A block sets it to 'button' when it renders a core button with its own color attributes.
+	 */
+	const SUPPORT = 'newspackDarkColors';
+
+	/**
 	 * Holds the light palette for everything inside.
 	 */
 	const PINNED_CLASS = 'newspack-keep-light';
@@ -65,7 +70,7 @@ final class Block_Dark_Colors {
 	}
 
 	/**
-	 * Add the attribute to a block type that takes dark colors.
+	 * Add the attribute to a block type that takes dark colors, unless the block defines it.
 	 *
 	 * @param array  $args The block type arguments.
 	 * @param string $name The block name.
@@ -74,8 +79,8 @@ final class Block_Dark_Colors {
 	public static function register_attribute( $args, $name ) {
 		$supports = $args['supports'] ?? [];
 		if ( is_array( $args ) && self::takes_dark_colors( $name, is_array( $supports ) ? $supports : [] ) ) {
-			$args['attributes']                    = $args['attributes'] ?? [];
-			$args['attributes'][ self::ATTRIBUTE ] = [ 'type' => 'object' ];
+			$args['attributes']                      = $args['attributes'] ?? [];
+			$args['attributes'][ self::ATTRIBUTE ] ??= [ 'type' => 'object' ];
 		}
 
 		return $args;
@@ -85,7 +90,8 @@ final class Block_Dark_Colors {
 	 * Whether a block type can have dark colors.
 	 *
 	 * A block that skips color serialization puts its colors on an inner
-	 * element only it knows, so it is left out. Button is known to the theme.
+	 * element only it knows, so it is left out. Button is known to the theme,
+	 * and so is a block that says it renders one.
 	 *
 	 * @param string $name     The block name.
 	 * @param array  $supports The block supports.
@@ -96,7 +102,7 @@ final class Block_Dark_Colors {
 		if ( 'core/cover' === $name || ( true !== $color && ! is_array( $color ) ) ) {
 			return false;
 		}
-		if ( 'core/button' === $name || true === $color ) {
+		if ( 'core/button' === $name || self::supports_button_colors( $supports ) || true === $color ) {
 			return true;
 		}
 		foreach ( [ $color, $supports['background'] ?? [] ] as $support ) {
@@ -110,7 +116,20 @@ final class Block_Dark_Colors {
 	}
 
 	/**
+	 * Whether block supports ask for dark colors as a button.
+	 *
+	 * @param mixed $supports The block supports.
+	 * @return bool
+	 */
+	private static function supports_button_colors( $supports ): bool {
+		return is_array( $supports ) && 'button' === ( $supports[ self::SUPPORT ] ?? null );
+	}
+
+	/**
 	 * Mark a block that keeps its light colors, or write its dark ones on the wrapper.
+	 *
+	 * A block that renders a core button is left alone. That button went through this filter
+	 * already, and marking the block around it as pinned would hide the button's dark colors.
 	 *
 	 * @param mixed $block_content The rendered markup.
 	 * @param mixed $block         The parsed block.
@@ -121,7 +140,12 @@ final class Block_Dark_Colors {
 			return $block_content;
 		}
 
-		$name   = $block['blockName'];
+		$name       = $block['blockName'];
+		$block_type = \WP_Block_Type_Registry::get_instance()->get_registered( $name );
+		if ( $block_type && self::supports_button_colors( $block_type->supports ) ) {
+			return $block_content;
+		}
+
 		$attrs  = is_array( $block['attrs'] ?? null ) ? $block['attrs'] : [];
 		$colors = self::get_dark_colors( $name, $attrs );
 		$pinned = self::is_pinned( $name, $attrs, $colors );
