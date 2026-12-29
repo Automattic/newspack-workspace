@@ -411,11 +411,12 @@ class Editor_Bootstrap {
 		// stands the injection down explicitly.
 		\add_filter( 'newspack_can_render_overlay_gate', '__return_false' );
 
+		// The canvas has no dark version. Set this before the gate renders, which is when
+		// its logo picks one.
+		\add_filter( 'newspack_dark_mode_enabled', '__return_false' );
+
 		if ( \Newspack\Content_Gate::restrict_rendered_post( $newsletter ) ) {
 			\add_filter( 'woocommerce_email_editor_preview_post_template_html', [ __CLASS__, 'add_gate_assets' ], 11 );
-
-			// The canvas has no dark version, so keep the gate light too.
-			\add_filter( 'newspack_dark_mode_enabled', '__return_false' );
 
 			// The remaining groups are the email's, which render as tables. Core's callback
 			// would edit a group inside the gate instead and break a tiered paywall's columns.

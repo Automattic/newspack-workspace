@@ -2301,7 +2301,8 @@ class Content_Gate {
 	/**
 	 * The sign-in and checkout dialogs, which a page normally prints on `wp_footer`.
 	 *
-	 * Without them, the gate's form and checkout button do nothing for the reader.
+	 * Without them, an existing reader can't sign in from the gate, and the checkout
+	 * button only reloads the page.
 	 *
 	 * @return string
 	 */

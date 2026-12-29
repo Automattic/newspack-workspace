@@ -28,12 +28,20 @@ if ( ! class_exists( '\Newspack\Content_Gate' ) ) {
 		}
 
 		/**
+		 * Whether dark mode was on when the gate rendered.
+		 *
+		 * @var bool|null
+		 */
+		public static $rendered_dark = null;
+
+		/**
 		 * Whether the post is gated. Always yes.
 		 *
 		 * @param mixed $post The post being rendered.
 		 * @return bool
 		 */
 		public static function restrict_rendered_post( $post ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found
+			self::$rendered_dark = apply_filters( 'newspack_dark_mode_enabled', true );
 			return true;
 		}
 	}

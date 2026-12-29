@@ -99,7 +99,7 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 			has_filter( 'woocommerce_email_editor_preview_post_template_html', [ Editor_Bootstrap::class, 'add_gate_assets' ] ),
 			'the assets go in after the package renders the page at 10'
 		);
-		$this->assertFalse( apply_filters( 'newspack_dark_mode_enabled', true ), 'the canvas has no dark version' );
+		$this->assertFalse( \Newspack\Content_Gate::$rendered_dark, 'dark mode is off before the gate renders' );
 		$this->assertFalse( has_filter( 'render_block_core/group', 'wp_restore_group_inner_container' ), "core's callback breaks tiered paywalls" );
 	}
 
