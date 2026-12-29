@@ -242,13 +242,14 @@ final class Saved_Stories {
 	 * Part of a reader's list, with what a page needs to show each story. Stories
 	 * that are no longer published are left out, but stay saved.
 	 *
-	 * @param int    $user_id User ID.
-	 * @param string $order   ORDER_NEWEST, ORDER_OLDEST or ORDER_TITLE.
-	 * @param int    $offset  Stories to skip.
-	 * @param int    $number  Stories to return.
+	 * @param int      $user_id User ID.
+	 * @param string   $order   ORDER_NEWEST, ORDER_OLDEST or ORDER_TITLE.
+	 * @param int      $offset  Stories to skip.
+	 * @param int      $number  Stories to return.
+	 * @param string[] $parts   What to include beyond the basics, as in get_story_data().
 	 * @return array{stories: array[], total: int} The stories, and how many the list holds in all.
 	 */
-	public static function get_stories( int $user_id, string $order = self::ORDER_NEWEST, int $offset = 0, int $number = self::PER_PAGE ): array {
+	public static function get_stories( int $user_id, string $order = self::ORDER_NEWEST, int $offset = 0, int $number = self::PER_PAGE, array $parts = [] ): array {
 		$by_title  = self::ORDER_TITLE === $order;
 		$saved     = self::get_saved( $user_id, $order );
 		$published = $saved ? array_flip( self::get_published_ids( array_keys( $saved ), $by_title ) ) : [];
@@ -260,7 +261,7 @@ final class Saved_Stories {
 		}
 		$stories = [];
 		foreach ( $slice as $post_id => $saved_at ) {
-			$stories[] = self::get_story_data( \get_post( $post_id ), $saved_at );
+			$stories[] = self::get_story_data( \get_post( $post_id ), $saved_at, $parts );
 		}
 		return [
 			'stories' => $stories,
@@ -271,20 +272,23 @@ final class Saved_Stories {
 	/**
 	 * What a page or the API needs to show a saved story. Text is plain, not HTML.
 	 *
+	 * The byline, avatars and excerpt take work to build, so they are empty unless asked for.
+	 *
 	 * @param \WP_Post $post     The story.
 	 * @param int      $saved_at When it was saved.
+	 * @param string[] $parts    Any of 'byline', 'avatars' and 'excerpt'.
 	 * @return array{id: int, title: string, url: string, section: string, byline: string, avatars: string[], excerpt: string, saved_at: int, saved_date: string, image_id: int}
 	 */
-	public static function get_story_data( \WP_Post $post, int $saved_at ): array {
+	public static function get_story_data( \WP_Post $post, int $saved_at, array $parts = [] ): array {
 		$title = self::to_text( \get_the_title( $post ) );
 		return [
 			'id'         => (int) $post->ID,
 			'title'      => '' !== $title ? $title : __( '(no title)', 'newspack-plugin' ),
 			'url'        => (string) \get_permalink( $post ),
 			'section'    => self::get_section( $post ),
-			'byline'     => self::to_text( Byline_Block::get_byline( [], (int) $post->ID )['html'] ),
-			'avatars'    => self::get_avatars( (int) $post->ID ),
-			'excerpt'    => self::get_excerpt( $post ),
+			'byline'     => in_array( 'byline', $parts, true ) ? self::to_text( Byline_Block::get_byline( [], (int) $post->ID )['html'] ) : '',
+			'avatars'    => in_array( 'avatars', $parts, true ) ? self::get_avatars( (int) $post->ID ) : [],
+			'excerpt'    => in_array( 'excerpt', $parts, true ) ? self::get_excerpt( $post ) : '',
 			'saved_at'   => $saved_at,
 			'saved_date' => (string) \wp_date( (string) \get_option( 'date_format' ), $saved_at ),
 			'image_id'   => (int) \get_post_thumbnail_id( $post ),

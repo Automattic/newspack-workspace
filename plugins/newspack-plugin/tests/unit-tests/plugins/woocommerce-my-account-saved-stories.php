@@ -431,7 +431,7 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 				'post_excerpt' => 'A dock for kayakers.',
 			]
 		);
-		$row   = fn() => My_Account_Saved_Stories::get_row_html( Saved_Stories::get_story_data( get_post( $story ), 1000 ) );
+		$row   = fn() => My_Account_Saved_Stories::get_row_html( Saved_Stories::get_story_data( get_post( $story ), 1000, My_Account_Saved_Stories::get_story_parts() ) );
 		$html  = $row();
 		$this->assertStringNotContainsString( 'Maren Holloway', $html );
 		$this->assertStringNotContainsString( 'A dock for kayakers.', $html );
@@ -454,6 +454,45 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The page builds a story's byline, avatars and excerpt only to show them, and the
+	 * Overview never does.
+	 */
+	public function test_only_what_shows_is_built() {
+		wp_update_post(
+			[
+				'ID'           => $this->save_stories( 1 )[0],
+				'post_excerpt' => '',
+			]
+		);
+		$built = [];
+		$spy   = function ( $value ) use ( &$built ) {
+			$built[] = current_filter();
+			return $value;
+		};
+		add_filter( Byline_Sponsors::FILTER, $spy );
+		add_filter( 'newspack_post_has_restrictions', $spy );
+		$built_by = function ( callable $show ) use ( &$built ) {
+			$built = [];
+			$show();
+			return array_values( array_unique( $built ) );
+		};
+		$page     = fn() => $this->render();
+
+		$by_default = $built_by( $page );
+		$this->set_display( [ My_Account_Saved_Stories::SETTING_EXCERPT => true ] );
+		$with_excerpt = $built_by( $page );
+		$this->set_display( [ My_Account_Saved_Stories::SETTING_AUTHOR => true ] );
+		$with_both   = $built_by( $page );
+		$by_overview = $built_by( fn() => My_Account_Saved_Stories::get_overview_card( $this->reader_id, 'Saved stories' ) );
+		remove_filter( Byline_Sponsors::FILTER, $spy );
+		remove_filter( 'newspack_post_has_restrictions', $spy );
+		$this->assertSame( [], $by_default );
+		$this->assertSame( [ 'newspack_post_has_restrictions' ], $with_excerpt );
+		$this->assertEqualsCanonicalizing( [ Byline_Sponsors::FILTER, 'newspack_post_has_restrictions' ], $with_both );
+		$this->assertSame( [], $by_overview );
+	}
+
+	/**
 	 * A custom byline decides whom the row credits: its wording, and an avatar for each
 	 * author it names.
 	 */
@@ -463,7 +502,7 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 		$story = self::factory()->post->create( [ 'post_author' => $this->create_author( 'Not Credited' ) ] );
 		update_post_meta( $story, Bylines::META_KEY_ACTIVE, true );
 		update_post_meta( $story, Bylines::META_KEY_BYLINE, "Reported by $tags[0], $tags[1] and $tags[2]" );
-		$data = Saved_Stories::get_story_data( get_post( $story ), 1000 );
+		$data = Saved_Stories::get_story_data( get_post( $story ), 1000, [ 'byline', 'avatars', 'excerpt' ] );
 		$this->assertSame( 'Reported by Maren Holloway, Theo Vance and Priya Natarajan', $data['byline'] );
 		$this->assertCount( 3, $data['avatars'] );
 	}
@@ -492,7 +531,7 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 			return $args;
 		};
 		add_filter( 'pre_get_avatar_data', $record, 99, 2 );
-		$data = Saved_Stories::get_story_data( get_post( self::factory()->post->create() ), 1000 );
+		$data = Saved_Stories::get_story_data( get_post( self::factory()->post->create() ), 1000, [ 'byline', 'avatars', 'excerpt' ] );
 		remove_filter( 'pre_get_avatar_data', $record, 99 );
 		unset( $GLOBALS['_test_cap_coauthors'] );
 		$this->assertSame( 'By Maren Holloway, Theo Vance and Guest Writer', $data['byline'] );
@@ -518,9 +557,9 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 			];
 		};
 		add_filter( Byline_Sponsors::FILTER, $sponsor );
-		$replaced     = Saved_Stories::get_story_data( get_post( $story ), 1000 );
+		$replaced     = Saved_Stories::get_story_data( get_post( $story ), 1000, [ 'byline', 'avatars', 'excerpt' ] );
 		$show_authors = true;
-		$beside       = Saved_Stories::get_story_data( get_post( $story ), 1000 );
+		$beside       = Saved_Stories::get_story_data( get_post( $story ), 1000, [ 'byline', 'avatars', 'excerpt' ] );
 		remove_filter( Byline_Sponsors::FILTER, $sponsor );
 		$this->assertSame( [ 'Sponsored by Riverbend Hardware', [] ], [ $replaced['byline'], $replaced['avatars'] ] );
 		$this->assertSame( 'By Not Credited · Sponsored by Riverbend Hardware', $beside['byline'] );

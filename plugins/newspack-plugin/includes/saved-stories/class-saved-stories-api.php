@@ -119,7 +119,7 @@ final class Saved_Stories_API {
 	 * @return \WP_REST_Response
 	 */
 	public static function get_stories( \WP_REST_Request $request ): \WP_REST_Response {
-		$result = Saved_Stories::get_stories( \get_current_user_id(), $request['order'], (int) $request['offset'], (int) $request['per_page'] );
+		$result = Saved_Stories::get_stories( \get_current_user_id(), $request['order'], (int) $request['offset'], (int) $request['per_page'], My_Account_Saved_Stories::get_story_parts() );
 		foreach ( $result['stories'] as $index => $story ) {
 			$result['stories'][ $index ]['html'] = My_Account_Saved_Stories::get_row_html( $story );
 		}

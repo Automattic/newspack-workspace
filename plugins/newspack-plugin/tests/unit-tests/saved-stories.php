@@ -254,7 +254,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 		);
 		$image    = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg', $story );
 		set_post_thumbnail( $story, $image );
-		$data = Saved_Stories::get_story_data( get_post( $story ), strtotime( '2026-12-08 12:00:00 UTC' ) );
+		$data = Saved_Stories::get_story_data( get_post( $story ), strtotime( '2026-12-08 12:00:00 UTC' ), [ 'byline' ] );
 		$this->assertSame( 'Local News', $data['section'] );
 		$this->assertSame( 'By Paula Grimes', $data['byline'] );
 		$this->assertSame( 'December 8, 2026', $data['saved_date'] );
@@ -280,7 +280,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 				'post_excerpt' => '',
 			]
 		);
-		$excerpt = fn( $id ) => Saved_Stories::get_story_data( get_post( $id ), 1 )['excerpt'];
+		$excerpt = fn( $id ) => Saved_Stories::get_story_data( get_post( $id ), 1, [ 'excerpt' ] )['excerpt'];
 		$this->assertSame( 'Secret figures from the audit.', $excerpt( $open ) );
 		$this->assertSame( '', $excerpt( $locked ) );
 		$this->assertSame( 'Open part.', $excerpt( $partial ) );

@@ -241,6 +241,24 @@ final class My_Account_Saved_Stories {
 	}
 
 	/**
+	 * The parts of a story the page shows beyond the basics.
+	 *
+	 * @return string[] Any of 'byline', 'avatars' and 'excerpt'.
+	 */
+	public static function get_story_parts(): array {
+		$display = self::get_display();
+		return array_keys(
+			array_filter(
+				[
+					'byline'  => $display['author'],
+					'avatars' => $display['avatar'],
+					'excerpt' => $display['excerpt'],
+				]
+			)
+		);
+	}
+
+	/**
 	 * Add the menu item. The v1 menu filter then places it.
 	 *
 	 * @param array $items Menu items.
@@ -365,7 +383,7 @@ final class My_Account_Saved_Stories {
 		$show = min( Saved_Stories::MAX_STORIES, max( Saved_Stories::PER_PAGE, $show ) );
 		$key  = implode( ':', [ \get_current_user_id(), $order, $show ] );
 		if ( ! isset( self::$lists[ $key ] ) ) {
-			self::$lists[ $key ] = Saved_Stories::get_stories( \get_current_user_id(), $order, 0, $show );
+			self::$lists[ $key ] = Saved_Stories::get_stories( \get_current_user_id(), $order, 0, $show, self::get_story_parts() );
 		}
 		return self::$lists[ $key ] + [
 			'order' => $order,
