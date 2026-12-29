@@ -543,8 +543,8 @@ class Editor_Bootstrap {
 				. "$outline:not(.has-text-color){color:$fill !important}";
 		}
 
-		// The renderer inlines its own margins on text, so it touches the block above: 0, or
-		// its block gap between paragraphs. Any other `margin-top` is the publisher's, and
+		// The renderer inlines its own top margins on text: its block gap between paragraphs,
+		// 0 elsewhere. These replace them. Any other `margin-top` is the publisher's and
 		// `margin-block` is their group's spacing, so both stay.
 		$gap        = Theme_Json_Builder::BLOCK_GAP;
 		$paragraph  = "p[style*='margin-top: $gap']";

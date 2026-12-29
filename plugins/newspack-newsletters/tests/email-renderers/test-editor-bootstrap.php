@@ -191,7 +191,7 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 		$newsletter = self::factory()->post->create_and_get(
 			[
 				'post_type'    => \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
-				'post_content' => '<!-- wp:html --><h3>Heading</h3><ul><li>Item</li></ul><p>One</p><p>Two</p><!-- /wp:html -->',
+				'post_content' => '<!-- wp:html --><h3>Heading</h3><ul><li>Item</li></ul><p>One</p><p>Two</p><pre>Code</pre><!-- /wp:html -->',
 			]
 		);
 		$rendered   = Renderer_Controller::render_wc( $newsletter );
@@ -201,8 +201,14 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 			$this->assertMatchesRegularExpression( "/<$tag style=\"[^\"]*margin-top: 0;/", $rendered );
 		}
 		$this->assertMatchesRegularExpression( '/<p style="[^"]*margin-top: 12px[^"]*">Two/', $rendered );
+		$this->assertMatchesRegularExpression( '/<p style="(?![^"]*margin-top)[^"]*margin: 0;[^"]*">One/', $rendered );
+		$this->assertMatchesRegularExpression( '/<pre style="(?![^"]*margin-top)[^"]*margin: 0;[^"]*">Code/', $rendered );
 
-		$this->assertStringContainsString( "p[style*='margin-top: 12px'],:is(h1,h2,h3,h4,h5,h6,ul,ol)[style*='margin-top: 0;']):not([style*=margin-block]){margin-block-start:", $spliced );
+		$this->assertStringContainsString(
+			">*+:is(:is(p,pre):not([style*=margin-top]),p[style*='margin-top: 12px'],:is(h1,h2,h3,h4,h5,h6,ul,ol)[style*='margin-top: 0;']):not([style*=margin-block])"
+				. '{margin-block-start:var(--wp--preset--spacing--50,24px) !important}',
+			$spliced
+		);
 		$this->assertStringContainsString( ".is-layout-flex>p[style*='margin-top: 12px']{margin-top:0 !important}", $spliced, 'the flex gap is enough' );
 	}
 
