@@ -679,7 +679,7 @@ class Editor_Bootstrap {
 		$space = 'var(--wp--preset--spacing--50,24px)';
 		$css  .= "body :where($gate .is-layout-flex){display:flex;flex-wrap:wrap;align-items:center;gap:$space}"
 			. "body :where($gate .is-layout-flex>*){margin:0}"
-			. "body :where($gate :is(.is-layout-constrained,.is-layout-flow)>*+*){margin-block-start:$space}"
+			. "body :where($gate>*+*,$gate :is(.is-layout-constrained,.is-layout-flow)>*+*){margin-block-start:$space}"
 			// Matches the divider that block_styles.css draws 32px outside each column.
 			. "$gate .wp-block-columns.is-style-borders{gap:64px}"
 			. "$gate .align-items--baseline{align-items:baseline}"
