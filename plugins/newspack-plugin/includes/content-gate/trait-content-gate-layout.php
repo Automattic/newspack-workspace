@@ -479,7 +479,7 @@ trait Content_Gate_Layout {
 		?>
 		<div class="newspack-content-gate__gate newspack-content-gate__overlay-gate" style="display:none;" data-position="<?php echo \esc_attr( $position ); ?>" data-size="<?php echo \esc_attr( $size ); ?>">
 			<div class="newspack-content-gate__overlay-gate__container">
-				<div class="newspack-content-gate__overlay-gate__content">
+				<div class="newspack-content-gate__overlay-gate__content<?php echo self::is_block_theme() ? ' is-layout-constrained' : ''; ?>">
 					<?php echo $content; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 				</div>
 			</div>
