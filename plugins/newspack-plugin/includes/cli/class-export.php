@@ -9,6 +9,7 @@ namespace Newspack\CLI;
 
 use WP_CLI;
 use Newspack\CSV_Exports;
+use Newspack\Print_Products;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -44,6 +45,9 @@ class Export {
 	 * [--per-member]
 	 * : Write one row per reader: the owner of each subscription (the recipient, for a gift), then each member of a group subscription. Adds reader and group columns ahead of the subscription columns. Rows follow --status: pass --status=active,pending-cancel to list only readers who have access now.
 	 *
+	 * [--print-only]
+	 * : Export only subscriptions to products marked "Includes print delivery". With --per-member, each subscription gives one row, for its owner (the recipient, for a gift), and group members get none.
+	 *
 	 * [--include-complimentary]
 	 * : Include complimentary subscriptions, which grant access an admin gave for free. They are left out by default.
 	 *
@@ -72,6 +76,7 @@ class Export {
 	 *
 	 *     wp newspack export-subscriptions --status=active --product=123 --output=/tmp/active-print.csv
 	 *     wp newspack export-subscriptions --status=active --per-member --output=/tmp/readers.csv
+	 *     wp newspack export-subscriptions --status=active,pending-cancel --print-only --output=/tmp/print.csv
 	 *
 	 * @param array $args       Positional args.
 	 * @param array $assoc_args Associative args.
@@ -180,6 +185,7 @@ class Export {
 		if ( 'subscriptions' === $type ) {
 			$raw['statuses']   = self::split_list( $assoc_args['status'] ?? '' );
 			$raw['per_member']            = \WP_CLI\Utils\get_flag_value( $assoc_args, 'per-member', false );
+			$raw['print_only']            = \WP_CLI\Utils\get_flag_value( $assoc_args, 'print-only', false );
 			$raw['include_complimentary'] = \WP_CLI\Utils\get_flag_value( $assoc_args, 'include-complimentary', false );
 		}
 
@@ -277,6 +283,27 @@ class Export {
 	}
 
 	/**
+	 * Warn that a print-only export will be empty while no product is marked
+	 * print, naming the products to review, as the export dialogs do.
+	 */
+	private static function warn_if_no_print_products(): void {
+		if ( ! empty( Print_Products::get_print_product_ids() ) ) {
+			return;
+		}
+		$message  = 'No subscription product is marked "Includes print delivery" yet, so --print-only exports an empty file.';
+		$unmarked = Print_Products::get_unmarked_shipping_products();
+		if ( ! empty( $unmarked['items'] ) ) {
+			$more     = $unmarked['total'] - count( $unmarked['items'] );
+			$message .= sprintf(
+				' These subscription products ship but aren\'t marked: %s%s.',
+				implode( ', ', array_column( $unmarked['items'], 'name' ) ),
+				$more > 0 ? sprintf( ' and %d more', $more ) : ''
+			);
+		}
+		WP_CLI::warning( $message );
+	}
+
+	/**
 	 * Split a comma-separated flag value into a list.
 	 *
 	 * @param mixed $value Flag value.
@@ -304,11 +331,15 @@ class Export {
 			? $assoc_args['output']
 			: \trailingslashit( getcwd() ) . $filename;
 
+		$config = self::build_export_config( $type, $assoc_args );
+		if ( ! empty( $config['print_only'] ) ) {
+			self::warn_if_no_print_products();
+		}
+
 		// A fresh exporter per page, exactly like the admin AJAX flow: the WC
 		// batch exporter's exported-row counter accumulates per instance, so
 		// reusing one instance across pages inflates get_total_exported() and
 		// ends the export early.
-		$config        = self::build_export_config( $type, $assoc_args );
 		$make_exporter = function ( $page ) use ( $type, $params, $config, $filename, $assoc_args ) {
 			$exporter = CSV_Exports::get_exporter( $type );
 			if ( ! $exporter ) {
