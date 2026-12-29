@@ -7549,4 +7549,17 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->create_recent_gifts( Gift_Subscriptions::GIVER_DAILY_LIMIT, 8, 0, 'pending' );
 		$this->assertSame( '', Gift_Subscriptions::get_giver_limit_error( '', false ) );
 	}
+
+	/**
+	 * The note on a new gift says how long that gift lasts.
+	 */
+	public function test_order_note_names_the_gift_length() {
+		Gift_Subscriptions::update_setting( true );
+		$gift                           = $this->create_checkout_subscription( true );
+		$gift->data['billing_interval'] = 6;
+
+		Gift_Subscriptions::mark_gift( $gift );
+
+		$this->assertContains( 'Gift of 6 months, paid once. The recipient chooses when it starts, and it doesn’t renew.', $gift->data['order_notes'] );
+	}
 }

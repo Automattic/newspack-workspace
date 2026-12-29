@@ -3099,7 +3099,8 @@ final class Gift_Subscriptions {
 		self::flush_cache();
 		self::count_guest_ip_gift( $subscription );
 		self::schedule_unpaid_check( $subscription );
-		$subscription->add_order_note( __( 'One billing period, paid once. The recipient chooses when it starts, and it doesn’t renew.', 'newspack-plugin' ) );
+		/* translators: %s: how long the gift lasts, such as "6 months". */
+		$subscription->add_order_note( sprintf( __( 'Gift of %s, paid once. The recipient chooses when it starts, and it doesn’t renew.', 'newspack-plugin' ), self::get_subscription_length_label( $subscription ) ) );
 	}
 
 	/**
