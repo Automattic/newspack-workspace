@@ -118,9 +118,9 @@ test("Register on the site", {
   );
   await page.getByLabel("Enter your password").fill(password);
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("strong")).toContainText(
-    "Success! You’re signed in."
-  );
+  await expect(
+    page.getByRole("heading", { name: "Success! You’re signed in." })
+  ).toBeVisible();
   await page.getByRole("link", { name: "Continue" }).click();
   await goToMyAccount(page);
 
