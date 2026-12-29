@@ -307,9 +307,18 @@ function render_block( $attrs, $content ) {
 				<div class="newspack-registration__form-content">
 				<?php
 				/**
-				 * Action to add custom fields before the form fields of the registration block.
+				 * Action to add custom fields to a registration form.
 				 *
-				 * @param array $attrs Block attributes.
+				 * Fires before the form fields of the registration block, and in the sign-in form,
+				 * which shows the fields in a registration step when a reader can fill one in.
+				 * A page can hold several of these forms, so the output can print more than once.
+				 * The sign-in form fires it again when it handles a registration, to find the
+				 * required fields: print the same fields on that request.
+				 *
+				 * The registration block passes the posted values to `newspack_reader_registration_form_processed`.
+				 * The sign-in form does not fire that action: read them from the request on `newspack_registered_reader`.
+				 *
+				 * @param array $attrs Block attributes. Empty in the sign-in form.
 				 */
 				do_action( 'newspack_registration_before_form_fields', $attrs );
 				?>

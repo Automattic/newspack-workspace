@@ -73,6 +73,11 @@ final class Reader_Activation {
 	];
 
 	/**
+	 * Field an auth form sends when it has a step for the site's custom registration fields.
+	 */
+	const AUTH_FORM_REGISTRATION_STEP = 'registration_step';
+
+	/**
 	 * Registration methods that don't require account verification.
 	 */
 	const SSO_REGISTRATION_METHODS = [ 'google' ];
@@ -1537,13 +1542,59 @@ final class Reader_Activation {
 	}
 
 	/**
+	 * Get the custom registration fields for the auth form.
+	 *
+	 * Site code prints them on the registration block's action. The auth form
+	 * gives them a step of their own, and only when a reader can see at least one
+	 * control: output with nothing to fill in, such as hidden inputs, is left out.
+	 *
+	 * @return array{html: string, required: string[]} Markup of the fields, empty when
+	 *               there is no control to show, and the names of the required controls,
+	 *               as PHP receives them.
+	 */
+	private static function get_auth_form_registration_fields(): array {
+		ob_start();
+		/** This action is documented in src/blocks/reader-registration/index.php */
+		do_action( 'newspack_registration_before_form_fields', [] );
+		$html = (string) ob_get_clean();
+
+		$has_visible_control = false;
+		$required            = [];
+		$processor           = new \WP_HTML_Tag_Processor( $html );
+		while ( $processor->next_tag() ) {
+			$tag  = $processor->get_tag();
+			$type = $processor->get_attribute( 'type' );
+			$type = is_string( $type ) ? strtolower( $type ) : 'text';
+			if ( ! in_array( $tag, [ 'INPUT', 'SELECT', 'TEXTAREA' ], true ) ) {
+				continue;
+			}
+			if ( 'INPUT' === $tag && in_array( $type, [ 'hidden', 'submit', 'button', 'reset', 'image' ], true ) ) {
+				continue;
+			}
+			$has_visible_control = true;
+			$name                = $processor->get_attribute( 'name' );
+			if ( null !== $processor->get_attribute( 'required' ) && is_string( $name ) && '' !== $name ) {
+				// The name PHP gives the posted value: square brackets end it, and a dot or a space becomes an underscore.
+				$required[] = str_replace( [ '.', ' ' ], '_', strstr( $name, '[', true ) ?: $name ); // phpcs:ignore Universal.Operators.DisallowShortTernary.Found
+			}
+		}
+
+		return [
+			'html'     => $has_visible_control ? $html : '',
+			'required' => $has_visible_control ? array_values( array_unique( $required ) ) : [],
+		];
+	}
+
+	/**
 	 * Renders reader authentication form.
 	 *
 	 * @param boolean $in_modal Whether the form is rendiner in a modal; defaults to true.
+	 *
+	 * @return bool Whether the form has a registration step for custom fields.
 	 */
-	public static function render_auth_form( $in_modal = true ) {
+	public static function render_auth_form( $in_modal = true ): bool {
 		if ( ! self::should_render_auth_modal() ) {
-			return;
+			return false;
 		}
 
 		$referer           = \wp_parse_url( \wp_get_referer() );
@@ -1597,6 +1648,10 @@ final class Reader_Activation {
 		$pwd_echo_id = $id_prefix . '-pwd-echo';
 		$otp_id      = $id_prefix . '-otp-input';
 		$success_id  = $id_prefix . '-success-title';
+		$register_lead_id      = $id_prefix . '-register-lead';
+		$registration_fields   = self::get_auth_form_registration_fields()['html'];
+		$has_registration_step = '' !== $registration_fields;
+		$submit_button_steps   = $has_registration_step ? 'signin pwd otp register' : 'signin pwd otp';
 		$no_js       = ! $in_modal && ! \is_user_logged_in() && Sign_In_Page::is_page_request();
 		$notice      = $no_js ? Sign_In_Page::get_notice() : '';
 		?>
@@ -1661,6 +1716,25 @@ final class Reader_Activation {
 						<?php Newspack_UI::print_password_toggle(); ?>
 					</div>
 				</div>
+				<?php if ( $has_registration_step ) : ?>
+					<?php // Tells the server that this form can show the step. A page served from a cache may not have it. ?>
+					<input type="hidden" name="<?php echo \esc_attr( self::AUTH_FORM_REGISTRATION_STEP ); ?>" value="1" />
+					<p id="<?php echo \esc_attr( $register_lead_id ); ?>" class="newspack-ui__auth-lead newspack-ui__color-text-gray newspack-ui__spacing-bottom--4" data-action="register">
+						<?php
+						echo wp_kses_post(
+							sprintf(
+								// Translators: %s is the email address.
+								__( "We'll create a new account for %s.", 'newspack-plugin' ),
+								'<strong class="email-address"></strong>'
+							)
+						);
+						?>
+					</p>
+					<?php // Disabled outside the step: a disabled fieldset is left out of validation and of the request, so the fields cannot block the sign-in steps. ?>
+					<fieldset class="newspack-ui__auth-registration-fields" data-action="register" aria-labelledby="<?php echo \esc_attr( $register_lead_id ); ?>" disabled>
+						<?php echo $registration_fields; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Printed by site code, as in the registration block. ?>
+					</fieldset>
+				<?php endif; ?>
 				<div class="response-container">
 					<?php if ( '' !== $notice ) : ?>
 						<?php $notice_is_error = Sign_In_Page::NOTICES[ $notice ]; ?>
@@ -1673,14 +1747,19 @@ final class Reader_Activation {
 						</div>
 					<?php endif; ?>
 				</div>
-				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-ui__spacing-top--5" data-action="signin pwd otp">
-					<button type="submit" class="newspack-ui__button newspack-ui__button--wide newspack-ui__button--primary" data-action="signin pwd otp"><?php echo \esc_html( $labels['continue'] ); ?></button>
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-ui__spacing-top--5" data-action="<?php echo \esc_attr( $submit_button_steps ); ?>">
+					<button type="submit" class="newspack-ui__button newspack-ui__button--wide newspack-ui__button--primary" data-action="<?php echo \esc_attr( $submit_button_steps ); ?>"><?php echo \esc_html( $labels['continue'] ); ?></button>
 					<button type="button" class="newspack-ui__button newspack-ui__button--wide newspack-ui__button--outline" data-action="pwd" data-send-code><?php echo \esc_html( $labels['otp'] ); ?></button>
 				</div>
 				<div class="newspack-ui__auth-links newspack-ui__spacing-top--3" data-action="pwd">
 					<a class="newspack-ui__link" href="<?php echo \esc_url( $lost_password_url ); ?>"><?php echo \esc_html( $labels['forgot_password'] ); ?></a>
 					<button type="button" class="newspack-ui__link" data-back data-back-target="signin"><?php esc_html_e( 'Use a different email', 'newspack-plugin' ); ?></button>
 				</div>
+				<?php if ( $has_registration_step ) : ?>
+					<div class="newspack-ui__auth-links newspack-ui__spacing-top--3" data-action="register">
+						<button type="button" class="newspack-ui__link" data-back data-back-target="signin"><?php esc_html_e( 'Use a different email', 'newspack-plugin' ); ?></button>
+					</div>
+				<?php endif; ?>
 				<div data-action="signin">
 					<?php self::render_third_party_auth( true ); ?>
 				</div>
@@ -1693,6 +1772,7 @@ final class Reader_Activation {
 			<a href="#" class="set-password newspack-ui__button newspack-ui__button--wide newspack-ui__button--secondary" data-action="success"><?php echo \esc_html( $labels['set_password'] ); ?></a>
 		</div>
 		<?php
+		return $has_registration_step;
 	}
 
 	/**
@@ -1738,10 +1818,10 @@ final class Reader_Activation {
 					</button>
 				</div>
 				<div class="newspack-ui__modal__content">
-					<?php self::render_auth_form(); ?>
+					<?php $has_registration_step = self::render_auth_form(); ?>
 				</div>
 				<?php if ( ! empty( $terms ) ) : ?>
-					<footer class="newspack-ui__modal__footer" data-action="signin">
+					<footer class="newspack-ui__modal__footer" data-action="<?php echo $has_registration_step ? 'signin register' : 'signin'; ?>">
 						<p>
 							<?php echo wp_kses_post( trim( $terms ) ); ?>
 						</p>
@@ -2419,12 +2499,42 @@ final class Reader_Activation {
 
 		$user = \get_user_by( 'email', $email );
 
+		$registration_fields = null;
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Only read as a flag.
+		if ( ! $user && ! $is_no_js_submit && in_array( $action, [ 'signin', 'register' ], true ) && ! empty( $_POST[ self::AUTH_FORM_REGISTRATION_STEP ] ) ) {
+			$registration_fields = self::get_auth_form_registration_fields();
+		}
+		$has_registration_step = $registration_fields && '' !== $registration_fields['html'];
 		// The auth form has a single entry point: a 'signin' submission with an unknown email
 		// is treated as a registration so the reader doesn't have to pick between two flows.
 		// This conversion must happen BEFORE the captcha check below so the captcha runs server-side
 		// for the unified form's new-email path (the frontend already solves the captcha for it).
 		if ( 'signin' === $action && ! $user ) {
+			// A form with a step for the site's custom registration fields sends a new reader
+			// there first. The captcha check waits for the request that step sends.
+			if ( $has_registration_step ) {
+				// The script fills the email input from this cookie, so it has to name the email the step shows.
+				self::set_auth_intention_cookie( $email );
+				return self::send_auth_form_response(
+					[
+						'email'         => $email,
+						'authenticated' => 0,
+						'action'        => 'register',
+					]
+				);
+			}
 			$action = 'register';
+		} elseif ( 'register' === $action && $has_registration_step ) {
+			// The browser enforces the required fields, except that it accepts a value of only
+			// spaces. A field the request leaves out passes: the browser holds back a disabled
+			// control, and a page from a cache can lack a field the site added later. This
+			// runs before the captcha check, so a refused reader can correct the form and retry.
+			foreach ( $registration_fields['required'] as $field_name ) {
+				$value = $_POST[ $field_name ] ?? null; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput -- Only checked for being filled in.
+				if ( is_string( $value ) && '' === trim( $value ) ) {
+					return self::send_auth_form_response( new \WP_Error( 'missing_registration_fields', __( 'Please fill in all required fields.', 'newspack-plugin' ) ) );
+				}
+			}
 		}
 		// The password and code steps need the auth form script, so the browser's own submit emails a link.
 		if ( 'signin' === $action && $is_no_js_submit ) {
