@@ -3131,6 +3131,7 @@ final class Gift_Subscriptions {
 	 * @param int $order_id Order ID.
 	 */
 	public static function prepare_paid_gifts( $order_id ): void {
+		self::flag_late_payment( (int) $order_id );
 		foreach ( self::get_unopened_order_gifts( (int) $order_id ) as $subscription ) {
 			if ( function_exists( 'as_unschedule_all_actions' ) ) {
 				\as_unschedule_all_actions( self::UNPAID_ACTION, [ (int) $subscription->get_id() ], self::ACTION_GROUP );
@@ -3148,6 +3149,35 @@ final class Gift_Subscriptions {
 					$subscription->save();
 				}
 			}
+		}
+	}
+
+	/**
+	 * Ask the publisher to refund a payment that arrives after its gift was canceled for not
+	 * being paid, since it buys nothing. The recipient's address goes from the gift, or the
+	 * gifting extension would make them an account and email them about it.
+	 *
+	 * @param int $order_id Order ID.
+	 */
+	private static function flag_late_payment( int $order_id ): void {
+		$order = function_exists( 'wcs_get_subscriptions_for_order' ) ? \wc_get_order( $order_id ) : null;
+		if ( ! $order ) {
+			return;
+		}
+		foreach ( \wcs_get_subscriptions_for_order( $order_id, [ 'order_type' => 'parent' ] ) as $subscription ) {
+			if ( ! self::is_gift( $subscription ) || $subscription->get_meta( self::META_PAID ) || $subscription->get_meta( self::META_OPENED ) || ! $subscription->has_status( [ 'cancelled', 'pending-cancel', 'expired' ] ) ) {
+				continue;
+			}
+			$subscription->delete_meta_data( '_recipient_user_email_address' );
+			$subscription->save();
+			if ( $order->get_meta( self::ORDER_META_REFUND ) || 0 >= self::get_refundable_amount( $subscription ) ) {
+				return;
+			}
+			$order->update_meta_data( self::ORDER_META_REFUND, 1 );
+			$order->save();
+			/* translators: %s: amount to refund. */
+			$order->add_order_note( sprintf( __( 'This payment arrived after the gift was canceled, so nothing was sent. Refund %s by hand.', 'newspack-plugin' ), self::format_refund_amount( $subscription ) ) );
+			return;
 		}
 	}
 

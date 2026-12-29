@@ -7348,4 +7348,24 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertFalse( Gift_Subscriptions::is_email_failing( $gift ) );
 		$this->assertFalse( Gift_Subscriptions::send_scheduled_gift( $gift->get_id(), 2 ), 'It goes out once.' );
 	}
+
+	/**
+	 * A payment that arrives after the gift was canceled for not being paid is flagged for a
+	 * refund, once, since nothing is sent for it.
+	 */
+	public function test_payment_after_the_gift_was_canceled_is_flagged_for_a_refund() {
+		$gift = $this->create_recent_gifts( 1, 8, 8 * DAY_IN_SECONDS, 'pending' )[0];
+		$gift->delete_meta_data( Gift_Subscriptions::META_PAID );
+		Gift_Subscriptions::cancel_unpaid_gift( $gift->get_id() );
+		$order                 = $gift->get_parent();
+		$order->data['status'] = 'processing';
+
+		Gift_Subscriptions::prepare_paid_gifts( $order->get_id() );
+		Gift_Subscriptions::prepare_paid_gifts( $order->get_id() );
+
+		$this->assertSame( 1, (int) $order->get_meta( Gift_Subscriptions::ORDER_META_REFUND ) );
+		$this->assertCount( 1, preg_grep( '/arrived after the gift was canceled/', $order->data['order_notes'] ) );
+		$this->assertSame( '', (string) $gift->get_meta( '_recipient_user_email_address' ), 'The gifting extension emails whoever this names.' );
+		$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_PAID ) );
+	}
 }
