@@ -840,6 +840,36 @@ class ContentLoopV2CacheInvalidationTest extends WP_UnitTestCase_Blocks { // php
 	}
 
 	/**
+	 * A Load more response for a loop with a block restricted by Access Control
+	 * in its item layout isn't kept, here or by browsers and proxies, since who
+	 * is asking decides what it shows.
+	 */
+	public function test_load_more_with_restricted_block_is_not_cached() {
+		wp_using_ext_object_cache( true );
+		$params     = $this->load_more_setup();
+		$restricted = '<!-- wp:group {"newspackAccessControlMode":"custom","newspackAccessControlRules":{"registration":{"active":true}}} --><div class="wp-block-group"><!-- wp:post-title /--></div><!-- /wp:group -->';
+		wp_update_post(
+			[
+				'ID'           => $params['post_id'],
+				'post_content' => wp_slash( str_replace( '<!-- wp:post-title /-->', $restricted, get_post( $params['post_id'] )->post_content ) ),
+			]
+		);
+
+		$built  = 0;
+		$filter = function ( $args ) use ( &$built ) {
+			++$built;
+			return $args;
+		};
+		add_filter( 'newspack_blocks_build_articles_query', $filter );
+		self::load_more( $params );
+		$response = self::load_more( $params );
+		remove_filter( 'newspack_blocks_build_articles_query', $filter );
+
+		$this->assertSame( 2, $built );
+		$this->assertSame( 'private, no-store', $response->get_headers()['Cache-Control'] ?? null );
+	}
+
+	/**
 	 * A generation replaced while a Load more response is built leaves the
 	 * entry it stores stale.
 	 */

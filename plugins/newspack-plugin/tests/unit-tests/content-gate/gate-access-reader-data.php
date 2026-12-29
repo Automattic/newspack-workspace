@@ -292,6 +292,56 @@ class Newspack_Test_Gate_Access_Reader_Data extends WP_UnitTestCase {
 	}
 
 	/**
+	 * With no paid gate the item answers nothing, so neither a page view nor a
+	 * login writes it or its stamp. Publishing a paid gate brings it back on the
+	 * reader's next view.
+	 */
+	public function test_nothing_is_written_until_a_paid_gate_is_published() {
+		wp_update_post(
+			[
+				'ID'          => $this->gate_id,
+				'post_status' => 'draft',
+			]
+		);
+		$owner_id = $this->create_reader();
+		$this->create_subscription( $owner_id );
+
+		$this->view_page_as( $owner_id );
+		Gate_Access_Reader_Data::handle_user_event( time(), [ 'user_id' => $owner_id ] );
+		$this->assertFalse( $this->stored_gates( $owner_id ) );
+		$this->assertSame( 0, $this->stamp_time( $owner_id ) );
+
+		wp_publish_post( $this->gate_id );
+		$this->view_page_as( $owner_id );
+		$this->assertSame( [ $this->gate_id ], $this->stored_gates( $owner_id ) );
+	}
+
+	/**
+	 * Unpublishing the last paid gate still empties a list that names it, so the
+	 * reader stops matching "can access" segments. The empty list is then left
+	 * alone rather than stamped again every day.
+	 */
+	public function test_unpublishing_the_last_paid_gate_empties_the_list_once() {
+		$owner_id = $this->create_reader();
+		$this->create_subscription( $owner_id );
+		$this->view_page_as( $owner_id );
+		$this->assertSame( [ $this->gate_id ], $this->stored_gates( $owner_id ) );
+
+		wp_update_post(
+			[
+				'ID'          => $this->gate_id,
+				'post_status' => 'draft',
+			]
+		);
+		$this->view_page_as( $owner_id );
+		$this->assertSame( [], $this->stored_gates( $owner_id ) );
+
+		delete_user_meta( $owner_id, Gate_Access_Reader_Data::STAMP_META_KEY );
+		$this->view_page_as( $owner_id );
+		$this->assertSame( 0, $this->stamp_time( $owner_id ) );
+	}
+
+	/**
 	 * A right list stored without the server's mark, as every list written before
 	 * the mark existed is, is rewritten once so reader-data rules can read it.
 	 */

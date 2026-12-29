@@ -2739,6 +2739,7 @@ class Subscribers_Wizard extends Wizard {
 				[
 					'ajaxUrl'                   => admin_url( 'admin-ajax.php' ),
 					'action'                    => CSV_Exports::AJAX_ACTION,
+					'stopAction'                => CSV_Exports::STOP_AJAX_ACTION,
 					'nonce'                     => wp_create_nonce( CSV_Exports::AJAX_NONCE_ACTION ),
 					'maxCustomDateFormatLength' => CSV_Exports::MAX_CUSTOM_DATE_FORMAT_LENGTH,
 				],

@@ -136,6 +136,23 @@ class Newspack_Test_Institution extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An institution with no access rules matches no reader, so its option says so, but
+	 * only to a user who may see institution rules.
+	 */
+	public function test_get_options_flags_institutions_without_rules() {
+		$ruleless_id = Institution::create( 'Ruleless University' );
+		$library_id  = Institution::create( 'City Library', '', [ 'email_domain' => 'library.org' ] );
+		array_push( $this->post_ids, $ruleless_id, $library_id );
+		$get_flagged_ids = fn() => array_column( array_filter( Institution::get_options(), fn( $option ) => ! empty( $option['grants_nobody'] ) ), 'value' );
+
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$this->assertSame( [ $ruleless_id ], $get_flagged_ids() );
+
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+		$this->assertSame( [], $get_flagged_ids() );
+	}
+
+	/**
 	 * The has_institutions() helper reflects existence without depending on the
 	 * cache being a countable array, which count() at the call site would have.
 	 */

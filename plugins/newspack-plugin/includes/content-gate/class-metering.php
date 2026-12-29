@@ -757,10 +757,17 @@ class Metering {
 	 * @return bool
 	 */
 	public static function is_frontend_metering() {
+		// Checked before the filter, which takes a post ID: on an archive the queried
+		// object is a term or a user.
+		if ( ! \is_singular() ) {
+			return false;
+		}
+		$article_id = get_queried_object_id();
+
 		/**
 		 * This filter documented in the `is_metering` method.
 		 */
-		$short_circuit = apply_filters( 'newspack_content_gate_metering_short_circuit', null );
+		$short_circuit = apply_filters( 'newspack_content_gate_metering_short_circuit', null, $article_id );
 		if ( null !== $short_circuit ) {
 			return false;
 		}
@@ -770,8 +777,8 @@ class Metering {
 			return false;
 		}
 
-		// Bail if not in a singular restricted post with available gate.
-		if ( ! \is_singular() || ! Content_Gate::has_gate() || ! Content_Gate::is_post_restricted() ) {
+		// Bail if the post is not restricted or has no available gate.
+		if ( ! Content_Gate::has_gate() || ! Content_Gate::is_post_restricted( $article_id ) ) {
 			return false;
 		}
 
@@ -795,16 +802,16 @@ class Metering {
 	 * @return bool
 	 */
 	public static function is_logged_in_metering_allowed( $post_id = null ) {
+		if ( ! $post_id ) {
+			$post_id = get_the_ID();
+		}
+
 		/**
 		 * This filter documented in the `is_metering` method.
 		 */
-		$short_circuit = apply_filters( 'newspack_content_gate_metering_short_circuit', null );
+		$short_circuit = apply_filters( 'newspack_content_gate_metering_short_circuit', null, (int) $post_id );
 		if ( null !== $short_circuit ) {
 			return false;
-		}
-
-		if ( ! $post_id ) {
-			$post_id = get_the_ID();
 		}
 
 		// Metering back-end strategy is only for logged-in users.
@@ -912,10 +919,14 @@ class Metering {
 		 * skipped.
 		 *
 		 * @param mixed $short_circuit Short-circuit value. Default is null.
+		 * @param int   $post_id       Post metering is being checked for, which may not be the
+		 *                             article being viewed. 0 when there is no current post.
+		 *                             The frontend strategy covers the whole page, so its check
+		 *                             always names the article.
 		 *
 		 * @return mixed Short-circuit value.
 		 */
-		$short_circuit = apply_filters( 'newspack_content_gate_metering_short_circuit', null );
+		$short_circuit = apply_filters( 'newspack_content_gate_metering_short_circuit', null, (int) ( $post_id ? $post_id : get_the_ID() ) );
 		if ( null !== $short_circuit ) {
 			return false;
 		}

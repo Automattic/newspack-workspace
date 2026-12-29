@@ -1,6 +1,7 @@
 <?php
 /**
- * Tests for `wp newspack migrate-teams` on teams with no access to carry over (NPPD-2340, NPPD-2412, NPPD-2417).
+ * Tests for `wp newspack migrate-teams` on teams with no access to carry over (NPPD-2340, NPPD-2412, NPPD-2417) and on paid
+ * teams whose subscription is on hold (NPPD-2326).
  *
  * A team with nothing to reuse gets a new $0 group subscription only while someone
  * in it still has access through the team. Recreating a group for a team that
@@ -11,7 +12,9 @@
  * @group teams-migration
  */
 
+use Newspack\Access_Rules;
 use Newspack\CLI\Teams_Migration;
+use Newspack\Content_Gate;
 use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Settings;
 
@@ -26,6 +29,16 @@ class Test_Migrate_Teams_Ended_Teams extends WP_UnitTestCase {
 	 * Migration product ID used by every test.
 	 */
 	const PRODUCT_ID = 7300;
+
+	/**
+	 * Product with group subscriptions enabled, as a publisher sells team plans.
+	 */
+	const GROUP_PRODUCT_ID = 7301;
+
+	/**
+	 * Address of a pending team invitee.
+	 */
+	const INVITEE_EMAIL = 'invitee@example.test';
 
 	/**
 	 * Linked subscription ID of a team whose subscription was deleted.
@@ -118,10 +131,11 @@ class Test_Migrate_Teams_Ended_Teams extends WP_UnitTestCase {
 	 * @param string|null $subscription_status Status of the team's linked subscription, 'deleted' for one that no longer exists, or null for a team never linked to one.
 	 * @param string|null $membership_status   WCM post status of the member's team membership, or null for a member who has not accepted yet (no membership).
 	 * @param string      $end_date            The team's own end date (GMT), empty for none.
+	 * @param int|null    $owner_id            The team's owner, or null for a new one.
 	 * @return array{team_id: int, member_id: int, subscription_id: int, membership_id: int}
 	 */
-	private function create_team( ?string $subscription_status, ?string $membership_status, string $end_date = '' ): array {
-		$owner_id  = $this->create_reader();
+	private function create_team( ?string $subscription_status, ?string $membership_status, string $end_date = '', ?int $owner_id = null ): array {
+		$owner_id  = $owner_id ?? $this->create_reader();
 		$member_id = $this->create_reader();
 		$team_id   = wp_insert_post(
 			[
@@ -175,6 +189,24 @@ class Test_Migrate_Teams_Ended_Teams extends WP_UnitTestCase {
 			'subscription_id' => $subscription_id,
 			'membership_id'   => $membership_id,
 		];
+	}
+
+	/**
+	 * Create a pending WooCommerce Teams invitation.
+	 *
+	 * @param int $team_id Team post ID.
+	 */
+	private function create_pending_invitation( int $team_id ): void {
+		$invitation_id = wp_insert_post(
+			[
+				'post_type'   => 'wc_team_invitation',
+				'post_status' => 'wcmti-pending',
+				'post_title'  => self::INVITEE_EMAIL,
+				'post_parent' => $team_id,
+			]
+		);
+		$this->assertNotWPError( $invitation_id, 'Fixture invitation creation should succeed.' );
+		$this->post_ids[] = $invitation_id;
 	}
 
 	/**
@@ -293,7 +325,7 @@ class Test_Migrate_Teams_Ended_Teams extends WP_UnitTestCase {
 	private function put_on_group_product( array $team, string $team_name, ?float $total = null ) {
 		$group_product = wc_create_mock_product(
 			[
-				'id'   => 7301,
+				'id'   => self::GROUP_PRODUCT_ID,
 				'name' => 'Business plan',
 				'type' => 'subscription',
 				'meta' => [ Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled' => 'yes' ],
@@ -317,18 +349,15 @@ class Test_Migrate_Teams_Ended_Teams extends WP_UnitTestCase {
 	/**
 	 * A skipped team's linked subscription on a group product still lists in
 	 * the members export, so a live run gives it the team's name; without one
-	 * the export shows an empty Group Name. That holds for a team with nobody
-	 * holding access and for one whose paid subscription is in payment
-	 * recovery. A dry run writes nothing, a name the subscription already has
-	 * is kept, and a subscription that is not a group gets no name.
+	 * the export shows an empty Group Name. A dry run writes nothing, a name the
+	 * subscription already has is kept, and a subscription that is not a group
+	 * gets no name.
 	 */
 	public function test_skipped_team_names_its_linked_group_subscription() {
-		$ended_team      = $this->create_team( 'cancelled', 'wcm-expired' );
-		$recovering_team = $this->create_team( 'on-hold', 'wcm-paused' );
-		$named_team      = $this->create_team( 'expired', 'wcm-expired' );
-		$non_group_team  = $this->create_team( 'cancelled', 'wcm-expired' );
+		$ended_team     = $this->create_team( 'cancelled', 'wcm-expired' );
+		$named_team     = $this->create_team( 'expired', 'wcm-expired' );
+		$non_group_team = $this->create_team( 'cancelled', 'wcm-expired' );
 		$this->put_on_group_product( $ended_team, 'Metro Desk' );
-		$this->put_on_group_product( $recovering_team, 'Harbour Desk', 10.0 );
 		$this->put_on_group_product( $named_team, 'Night Desk' )
 			->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', 'Name set by the publisher' );
 		wcs_get_subscription( $named_team['subscription_id'] )->save();
@@ -340,9 +369,125 @@ class Test_Migrate_Teams_Ended_Teams extends WP_UnitTestCase {
 		$this->migrate( [ 'live' => true ] );
 		$this->assertSame( 'SKIPPED', $this->summary_sub_for( $ended_team['team_id'] ), 'The team should still be skipped.' );
 		$this->assertSame( 'Metro Desk', $group_name_of( $ended_team ), 'A team nobody has access through should name its subscription.' );
-		$this->assertSame( 'Harbour Desk', $group_name_of( $recovering_team ), 'A team in payment recovery should name its subscription.' );
 		$this->assertSame( 'Name set by the publisher', $group_name_of( $named_team ), 'A name the subscription already has should be kept.' );
 		$this->assertSame( '', $group_name_of( $non_group_team ), 'A subscription that is not a group should get no name.' );
+	}
+
+	/**
+	 * A team whose paid subscription is on hold gets its group on that same
+	 * subscription, never a free one beside it. The group grants nothing while the
+	 * payment is outstanding, and its members gain access when the subscription is
+	 * active again. A second run in between changes nothing and reports no error.
+	 */
+	public function test_on_hold_paid_team_is_migrated_in_place() {
+		$team         = $this->create_team( 'on-hold', 'wcm-paused' );
+		$subscription = $this->put_on_group_product( $team, 'Harbour Desk', 10.0 );
+		$this->create_pending_invitation( $team['team_id'] );
+		$member_gets_access = function () use ( $team ) {
+			Group_Subscription::reset_cache();
+			return Access_Rules::has_active_subscription( $team['member_id'], [ self::GROUP_PRODUCT_ID ] );
+		};
+
+		$this->migrate();
+		$this->assertEmpty( Group_Subscription::get_members( $subscription ), 'A dry run should add nobody.' );
+
+		foreach ( [ 'first run', 're-run while still on hold' ] as $run ) {
+			$created = $this->migrate( [ 'live' => true ] );
+
+			$this->assertEmpty( $created, "No second subscription should be created ($run)." );
+			$this->assertSame( $team['subscription_id'], $this->summary_sub_for( $team['team_id'] ), "The team should use its own subscription ($run)." );
+			$this->assertNotEmpty( preg_grep( '/^Done\. .* 0 had error/', WP_CLI::$successes ), "The team should not count as an error ($run)." );
+			$this->assertNotEmpty( preg_grep( '/is on hold/', WP_CLI::$output ), "The run should note that access waits for the payment ($run)." );
+			$this->assertNotEmpty( preg_grep( '/1 listed, 0 whose existing links resolve/', WP_CLI::$successes ), "The invitee's link should not count as working yet ($run)." );
+			$this->assertSame( [ $team['member_id'] ], Group_Subscription::get_members( $subscription ), "The member should be in the group once ($run)." );
+		}
+		$this->assertSame( 'on-hold', $subscription->get_status(), 'The migration should not reactivate the subscription.' );
+		$this->assertSame( 10.0, $subscription->get_total(), 'The subscription should keep its price.' );
+		$this->assertTrue( $subscription->has_product( self::GROUP_PRODUCT_ID ), 'The subscription should keep its product.' );
+
+		$this->assertFalse( $member_gets_access(), 'The member should be refused while the subscription is on hold with no retry due.' );
+		$subscription->update_status( 'active' );
+		$this->assertTrue( $member_gets_access(), 'The member should get access once the subscription is active again.' );
+	}
+
+	/**
+	 * A team that already has a migrated group keeps it when the subscription it
+	 * was linked to is on hold, so its members are not split across two groups.
+	 */
+	public function test_on_hold_team_keeps_the_group_it_was_migrated_to() {
+		$team     = $this->create_team( 'cancelled', 'wcm-active' );
+		$migrated = $this->migrate( [ 'live' => true ] );
+		$linked   = $this->put_on_group_product( $team, 'Harbour Desk', 10.0 );
+		$linked->update_status( 'on-hold' );
+
+		$this->assertEmpty( $this->migrate( [ 'live' => true ] ), 'The re-run should create nothing.' );
+
+		$this->assertSame( key( $migrated ), $this->summary_sub_for( $team['team_id'] ), 'The team should keep its migrated group.' );
+		$this->assertEmpty( Group_Subscription::get_members( $linked ), 'The on-hold subscription should gain no members.' );
+	}
+
+	/**
+	 * A paid on-hold team whose product no gate accepts is not migrated, but its
+	 * subscription still lists in the members export, so it gets the team's name.
+	 */
+	public function test_on_hold_team_no_gate_accepts_is_only_named() {
+		$team         = $this->create_team( 'on-hold', 'wcm-paused' );
+		$subscription = $this->put_on_group_product( $team, 'Harbour Desk', 10.0 );
+		$gate_id      = Content_Gate::create_gate( [ 'title' => 'Paywall' ] );
+		$this->assertNotWPError( $gate_id, 'Fixture gate creation should succeed.' );
+		$this->post_ids[] = $gate_id;
+		Content_Gate::update_custom_access_settings(
+			$gate_id,
+			[
+				'active'       => true,
+				'access_rules' => [
+					[
+						[
+							'slug'  => 'subscription',
+							'value' => [ self::PRODUCT_ID ],
+						],
+					],
+				],
+			]
+		);
+
+		$this->migrate( [ 'live' => true ] );
+
+		$this->assertSame( 'ERROR', $this->summary_sub_for( $team['team_id'] ), 'The team should be reported as an error.' );
+		$this->assertEmpty( Group_Subscription::get_members( $subscription ), 'Nobody should join a group no gate accepts.' );
+		$this->assertSame( 'Harbour Desk', $subscription->get_meta( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name' ), 'The subscription should carry the team\'s name.' );
+	}
+
+	/**
+	 * An owner with two teams, one on hold and one active, keeps them apart: the
+	 * on-hold team is not merged into its sibling's group, which would give its
+	 * members access through a payment that is not theirs. An unmarked group with
+	 * no team behind it can be the on-hold team's earlier migration, so that one is
+	 * used even when the sibling's group comes first.
+	 */
+	public function test_on_hold_team_stays_out_of_its_sibling_teams_group() {
+		$on_hold_team = $this->create_team( 'on-hold', 'wcm-paused' );
+		$sibling_team = $this->create_team( 'active', 'wcm-active', '', (int) get_post_field( 'post_author', $on_hold_team['team_id'] ) );
+		$this->put_on_group_product( $on_hold_team, 'Harbour Desk', 10.0 );
+		$sibling_subscription = $this->put_on_group_product( $sibling_team, 'Metro Desk', 10.0 );
+		$sibling_subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		$sibling_subscription->save();
+
+		$this->migrate();
+		$this->assertSame( $on_hold_team['subscription_id'], $this->summary_sub_for( $on_hold_team['team_id'] ), 'The on-hold team should use its own subscription.' );
+
+		$unmarked_group = wcs_create_subscription(
+			[
+				'customer_id' => $sibling_subscription->get_user_id(),
+				'status'      => 'active',
+			]
+		);
+		$unmarked_group->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		$unmarked_group->save();
+
+		$this->migrate( [ 'live' => true ] );
+		$this->assertSame( $unmarked_group->get_id(), $this->summary_sub_for( $on_hold_team['team_id'] ), 'The on-hold team should use the group no team is linked to.' );
+		$this->assertSame( [ $sibling_team['member_id'] ], Group_Subscription::get_members( $sibling_subscription ), 'The sibling group should hold only its own member.' );
 	}
 
 	/**
@@ -389,16 +534,7 @@ class Test_Migrate_Teams_Ended_Teams extends WP_UnitTestCase {
 		$empty_team   = $this->create_team( null, null );
 		$invited_team = $this->create_team( null, null );
 		$expired_team = $this->create_team( null, 'wcm-expired' );
-		$invitation   = wp_insert_post(
-			[
-				'post_type'   => 'wc_team_invitation',
-				'post_status' => 'wcmti-pending',
-				'post_title'  => 'invitee@example.test',
-				'post_parent' => $invited_team['team_id'],
-			]
-		);
-		$this->assertNotWPError( $invitation, 'Fixture invitation creation should succeed.' );
-		$this->post_ids[] = $invitation;
+		$this->create_pending_invitation( $invited_team['team_id'] );
 
 		$this->migrate( [ 'only-unlinked' => true ] );
 
@@ -416,7 +552,7 @@ class Test_Migrate_Teams_Ended_Teams extends WP_UnitTestCase {
 			[
 				'team_id' => $invited_team['team_id'],
 				'sub'     => '—',
-				'invitee' => 'invitee@example.test',
+				'invitee' => self::INVITEE_EMAIL,
 			],
 			$invitation_table['items'],
 			'The invitee should be listed with no group to resolve to.'

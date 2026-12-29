@@ -40,7 +40,7 @@ export function openAuthModal( config: NewspackAuthModalConfig = {} ) {
 	const reader = ( window.newspackReaderActivation as NewspackReaderActivation ).getReader();
 	const modalTrigger = config.trigger;
 
-	if ( ! config.skipAuthenticatedCheck && reader?.authenticated ) {
+	if ( ! config.skipAuthenticatedCheck && ( reader?.authenticated || window.newspack_ras_config?.is_logged_in ) ) {
 		if ( config.onSuccess && typeof config.onSuccess === 'function' ) {
 			config.onSuccess();
 		}

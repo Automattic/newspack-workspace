@@ -149,10 +149,10 @@ class Test_Loopless_Gate_Render extends \WP_UnitTestCase {
 	private function render_without_loop( $post_id ) {
 		$post = get_post( $post_id );
 
-		// The gate's content filters resolve the staged entry from get_the_ID(), so
-		// the renderer has to set the post up as the global first. The canvas does
-		// exactly this before it applies the filter, which is what makes the
-		// `?post=<id>` route work with another post queried.
+		// The gate's content filters resolve the staged entry from the post set up
+		// when the pass starts, so the renderer sets it as the global first. The
+		// canvas does exactly this before it applies the filter, which is what makes
+		// the `?post=<id>` route work with another post queried.
 		$backup          = $GLOBALS['post'] ?? null;
 		$GLOBALS['post'] = $post;
 		$rendered        = apply_filters( 'the_content', $post->post_content );

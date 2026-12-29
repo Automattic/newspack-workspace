@@ -658,6 +658,121 @@ class Newspack_Test_Content_Gate_Metadata extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A group in the payment-retry window is named only where it grants access: on
+	 * gates with payment-recovery grace on. Covers both ways of holding a group,
+	 * as a member and as the owner.
+	 *
+	 * The reader also holds an active group, so the gate grants access either way
+	 * and only the names can differ.
+	 */
+	public function test_group_labels_respect_gate_payment_recovery_grace() {
+		$product_id  = $this->create_mock_product( 521, 'Group Plan' );
+		$in_recovery = [
+			'status' => 'on-hold',
+			'times'  => [ 'payment_retry' => time() + HOUR_IN_SECONDS ],
+		];
+		$this->create_group_subscription_with_member( self::$owner_id, self::$user_id, [ $product_id ], 'Active Group' );
+		$this->create_group_subscription_with_member( self::$owner_id, self::$user_id, [ $product_id ], 'Recovering Member Group', $in_recovery );
+		$this->create_group_subscription_with_member( self::$user_id, self::$owner_id, [ $product_id ], 'Recovering Owned Group', $in_recovery );
+		$this->create_group_subscription_with_member( self::$owner_id, self::$user_id, [ $product_id ], 'On Hold Group', [ 'status' => 'on-hold' ] );
+
+		$rules   = [
+			[
+				[
+					'slug'  => 'subscription',
+					'value' => [ $product_id ],
+				],
+			],
+		];
+		$gate_id = $this->create_gate_with_rules( 'Grace Off Gate', $rules, [ 'payment_recovery_grace' => false ] );
+
+		$this->assertEquals( 'Active Group', $this->get_metadata_for_user( self::$user_id )['Content_Access_Group'], 'Grace off: in-recovery groups are not named.' );
+
+		// Group_Subscription's request cache stays warm on purpose: the two settings must not share an entry.
+		update_post_meta(
+			$gate_id,
+			'custom_access',
+			[
+				'active'       => true,
+				'access_rules' => $rules,
+			]
+		);
+		Content_Gate_Metadata::reset_cache();
+
+		$this->assertEquals(
+			'Active Group, Recovering Member Group, Recovering Owned Group',
+			$this->get_metadata_for_user( self::$user_id )['Content_Access_Group'],
+			'Grace on (the default): in-recovery groups are named; an on-hold group with no retry scheduled is not.'
+		);
+
+		$this->assertCount( 1, Group_Subscription::get_group_ids_for_user( self::$user_id ), 'The IDs reported to GA4 stay limited to active groups.' );
+	}
+
+	/**
+	 * WooCommerce Subscriptions puts a subscription on hold first and schedules the
+	 * payment retry second, so nothing read in between may outlive the date change.
+	 *
+	 * The owner also holds a personal plan, so their source label is looked up, and
+	 * could be cached, before the retry is scheduled.
+	 */
+	public function test_group_labels_and_sources_follow_payment_retry_date_changes() {
+		$group_product_id    = $this->create_mock_product( 522, 'Group Plan' );
+		$personal_product_id = $this->create_mock_product( 523, 'Personal Plan' );
+		$subscription        = $this->create_group_subscription_with_member( self::$owner_id, self::$user_id, [ $group_product_id ], 'Retry Group', [ 'status' => 'on-hold' ] );
+		$this->create_subscription( self::$owner_id, [ $personal_product_id ] );
+		$this->create_gate_with_rules(
+			'Retry Gate',
+			[
+				[
+					[
+						'slug'  => 'subscription',
+						'value' => [ $group_product_id, $personal_product_id ],
+					],
+				],
+			]
+		);
+		$on_hold_member = [
+			'Content_Access'        => 'No',
+			'Content_Access_Source' => '',
+			'Content_Access_Group'  => '',
+		];
+		$on_hold_owner  = [
+			'Content_Access'        => 'Yes',
+			'Content_Access_Source' => 'Personal Plan',
+			'Content_Access_Group'  => '',
+		];
+
+		$this->assertSame( $on_hold_member, $this->get_metadata_for_user( self::$user_id ), 'Member, no retry scheduled.' );
+		$this->assertSame( $on_hold_owner, $this->get_metadata_for_user( self::$owner_id ), 'Owner, no retry scheduled.' );
+
+		$subscription->data['times']['payment_retry'] = time() + HOUR_IN_SECONDS;
+		do_action( 'woocommerce_subscription_date_updated', $subscription, 'payment_retry', '' );
+		$this->assertSame(
+			[
+				'Content_Access'        => 'Yes',
+				'Content_Access_Source' => 'group',
+				'Content_Access_Group'  => 'Retry Group',
+			],
+			$this->get_metadata_for_user( self::$user_id ),
+			'Member, retry scheduled.'
+		);
+		$this->assertSame(
+			[
+				'Content_Access'        => 'Yes',
+				'Content_Access_Source' => 'Group Plan, Personal Plan',
+				'Content_Access_Group'  => 'Retry Group',
+			],
+			$this->get_metadata_for_user( self::$owner_id ),
+			'Owner, retry scheduled.'
+		);
+
+		unset( $subscription->data['times']['payment_retry'] );
+		do_action( 'woocommerce_subscription_date_deleted', $subscription, 'payment_retry' );
+		$this->assertSame( $on_hold_member, $this->get_metadata_for_user( self::$user_id ), 'Member, retry cancelled.' );
+		$this->assertSame( $on_hold_owner, $this->get_metadata_for_user( self::$owner_id ), 'Owner, retry cancelled.' );
+	}
+
+	/**
 	 * Test that an owned regular (non-group) subscription does NOT produce a group label.
 	 */
 	public function test_group_label_empty_for_owned_subscription() {

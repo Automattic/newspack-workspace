@@ -1,13 +1,14 @@
 /**
- * The inline Placement select while a prompt is in an A/B test: placements a
- * test can't use are left out, except the current one, which stays visible but
- * can't be chosen again.
+ * The Settings panel. While a prompt is in an A/B test, the inline Placement
+ * select leaves out placements a test can't use, except the current one, which
+ * stays visible but can't be chosen again. "Show on gated content" is offered
+ * only for placements that a content gate doesn't replace.
  */
 
 /**
  * External dependencies
  */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 /**
  * Internal dependencies
@@ -20,7 +21,15 @@ jest.mock( 'newspack-components', () => ( { getContrastColor: () => '#000000' } 
 jest.mock( '@wordpress/components', () => ( {
 	RadioControl: () => null,
 	RangeControl: () => null,
-	ToggleControl: () => null,
+	ToggleControl: ( { label, checked, disabled, onChange } ) => (
+		<input
+			type="checkbox"
+			aria-label={ label }
+			checked={ checked }
+			disabled={ disabled }
+			onChange={ event => onChange( event.target.checked ) }
+		/>
+	),
 	CheckboxControl: () => null,
 	SelectControl: ( { label, options = [], help } ) => (
 		<div>
@@ -69,4 +78,20 @@ it( 'keeps an ineligible current placement listed but disabled', () => {
 it( 'offers every placement to a prompt that is not in a test', () => {
 	render( <Sidebar placement="inline" newspack_popups_ab_test_id="" onMetaFieldChange={ jest.fn() } /> );
 	expect( options().map( ( [ value ] ) => value ) ).toEqual( [ 'inline', 'archives', 'above_header', 'manual', 'custom1' ] );
+} );
+
+it( 'lets a prompt opt in to showing on gated content', () => {
+	const onMetaFieldChange = jest.fn();
+	render( <Sidebar placement="above_header" onMetaFieldChange={ onMetaFieldChange } /> );
+	const toggle = screen.getByLabelText( 'Show on gated content' );
+	expect( toggle.checked ).toBe( false );
+	fireEvent.click( toggle );
+	expect( onMetaFieldChange ).toHaveBeenCalledWith( { show_on_gated_views: true } );
+} );
+
+it.each( [ 'inline', 'archives' ] )( 'turns the gated content option off for the %s placement, which a gate replaces', placement => {
+	render( <Sidebar placement={ placement } show_on_gated_views onMetaFieldChange={ jest.fn() } /> );
+	const toggle = screen.getByLabelText( 'Show on gated content' );
+	expect( toggle.disabled ).toBe( true );
+	expect( toggle.checked ).toBe( false );
 } );

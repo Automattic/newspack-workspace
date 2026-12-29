@@ -23,7 +23,7 @@
 /**
  * WordPress dependencies.
  */
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { decodeEntities } from '@wordpress/html-entities';
 import type { ComponentProps } from 'react';
 import type { FormTokenField } from '@wordpress/components';
@@ -35,8 +35,10 @@ import type { FormTokenField } from '@wordpress/components';
  * sells under (published or private); its label already carries the status marker.
  * `selectable: false` marks an entry that only names a stored value — a scheduled or
  * trashed product — and is never offered as a suggestion.
+ * `grants_nobody` marks an option that can match no reader: an institution with no access
+ * rules. It stays selectable, and its token says so.
  */
-export type AccessRuleOption = { value: string | number; label: string; ineligible?: boolean; selectable?: boolean };
+export type AccessRuleOption = { value: string | number; label: string; ineligible?: boolean; selectable?: boolean; grants_nobody?: boolean };
 
 export type TokenItem = Exclude< NonNullable< ComponentProps< typeof FormTokenField >[ 'value' ] >[ number ], string >;
 
@@ -70,9 +72,9 @@ const BARE_ID_PATTERN = /^\d+$/;
  * Rules whose option list is the complete set of values that can ever match, so an ID the
  * list does not describe is not a value at all and is refused rather than stored.
  *
- * The other rules are why a bare ID is admitted in the first place: an "Active
- * subscription" rule matches a variation ID and a one-time purchase the `_variation_id`
- * on an order item, neither of which the list holds. Gates and institutions work the
+ * The other rules are why a bare ID is admitted in the first place: a product rule matches
+ * the product and variation IDs a subscription or an order recorded, and those outlive the
+ * product's place in the list, as when it stops being a subscription. Gates and institutions work the
  * other way — each list is the published posts, and each server-side test resolves from
  * that same set — so an ID outside the list matches nobody. For a gate that is not a
  * harmless no-op: a block whose gates all fail `Block_Visibility::has_active_gates()` is
@@ -87,7 +89,7 @@ const EXHAUSTIVE_OPTION_RULES = [ 'gate', 'institution' ];
  * The wording says "not listed", not "deleted" or "unavailable", because the two are not
  * the same and only one of them is safe to remove. An option list holds what a picker can
  * currently offer, while evaluation resolves more than that — a one-time purchase rule
- * matches the `_variation_id` on an order item, and its picker lists parent products only.
+ * matches past orders for a product that has since been trashed, which its picker omits.
  * Such an ID grants access every day while never appearing in the list, so a publisher
  * must not read it as dead configuration: removing it widens the gate, and removing a
  * rule's last value widens it further, since an empty value list applies no filter at all.
@@ -132,14 +134,61 @@ export function findAccessRuleOption( options: AccessRuleOption[], value: unknow
 }
 
 /**
- * Build the token label for an option: `<name> (#<id>)`.
+ * Build the token label for an option: `<name> (#<id>)`, with a marker after the name of
+ * an option that can match no reader.
  *
  * @param option The rule option.
  *
  * @return The token label.
  */
 export function formatAccessRuleOptionLabel( option: AccessRuleOption ): string {
-	return `${ decodeEntities( option.label ) } (#${ option.value })`;
+	const name = decodeEntities( option.label );
+	const markedName = option.grants_nobody
+		? sprintf(
+				// translators: %s: name of an institution that has no access rules. A separate notice quotes “grants access to nobody”; keep them in step.
+				__( '%s [grants access to nobody]', 'newspack-plugin' ),
+				name
+		  )
+		: name;
+	return `${ markedName } (#${ option.value })`;
+}
+
+/**
+ * Whether a rule's value names options and none of them can match a reader. Only a rule
+ * whose list holds every value that can match is judged, since an ID missing from another
+ * rule's list may still grant access.
+ *
+ * @param slug    The rule slug.
+ * @param options The available rule options.
+ * @param value   The selected option values.
+ */
+export function hasOnlyOptionsGrantingNobody( slug: string, options: AccessRuleOption[], value: unknown ): boolean {
+	return (
+		EXHAUSTIVE_OPTION_RULES.includes( slug ) &&
+		Array.isArray( value ) &&
+		value.length > 0 &&
+		value.every( stored => {
+			const option = findAccessRuleOption( options, stored );
+			return ! option || option.grants_nobody;
+		} )
+	);
+}
+
+/**
+ * The caution to show under a picker while a selected option can match no reader, or
+ * undefined where none does. Institutions are the only options marked that way.
+ *
+ * @param options The available rule options.
+ * @param value   The selected option values.
+ */
+export function getOptionsGrantingNobodyNotice( options: AccessRuleOption[], value: unknown ): string | undefined {
+	return Array.isArray( value ) && value.some( stored => findAccessRuleOption( options, stored )?.grants_nobody )
+		? // translators: “grants access to nobody” quotes the marker in “%s [grants access to nobody]”; keep them in step.
+		  __(
+				'Institutions marked “grants access to nobody” have no access rules, so they match no reader. Add an email domain, IP range, or reader data rule to each one.',
+				'newspack-plugin'
+		  )
+		: undefined;
 }
 
 /**
@@ -207,10 +256,10 @@ export function getAccessRuleOptionTokens( options: AccessRuleOption[], value: u
  * A token matches its option by the ID it carries, so options sharing a name stay
  * distinct. For a rule whose option list is not the whole story, a token typed or pasted
  * as a bare ID resolves whether or not an option describes it: evaluation resolves more
- * than the list holds — an "Active subscription" rule matches a variation ID, a one-time
- * purchase the `_variation_id` on an order item — so a publisher who removes such a token
- * can type it back in. For the rules in `EXHAUSTIVE_OPTION_RULES` there is nothing to
- * type back in, and an ID from those lists' outside is dropped.
+ * than the list holds — a one-time purchase rule matches past orders for a trashed
+ * product — so a publisher who removes such a token can type it back in. For the rules in
+ * `EXHAUSTIVE_OPTION_RULES` there is nothing to type back in, and an ID from those lists'
+ * outside is dropped.
  *
  * @param tokens        The tokens from the field.
  * @param options       The available rule options.
@@ -339,8 +388,9 @@ export function getAccessRuleOptionsFetchFailedNotice(): string {
 
 /**
  * Whether a rule holds values that no option describes, or that name a product with an
- * ineligible status. Both still count when access is evaluated, and both read as dead
- * configuration, so both get the same caution.
+ * ineligible status. For a product rule both still count when access is evaluated, while
+ * reading as dead configuration. A rule in `EXHAUSTIVE_OPTION_RULES` differs: a value its
+ * list lacks matches nobody. Either way the caution says which.
  *
  * @param options The available rule options.
  * @param value   The selected option values.
@@ -373,7 +423,7 @@ const UNLISTED_VALUES_NOTICES: Record< string, () => string > = {
 		),
 	institution: () =>
 		__(
-			'Entries marked “not listed” are not in this list — an institution that was deleted or unpublished. They are still checked when access is evaluated, so removing one widens who this gate lets in.',
+			'Entries marked “not listed” are not in this list. An institution that was deleted or unpublished grants access to nobody.',
 			'newspack-plugin'
 		),
 };
@@ -390,7 +440,8 @@ const DEFAULT_UNLISTED_VALUES_NOTICE = () =>
 
 /**
  * The caution shown alongside a picker holding values no option describes, or products
- * marked with an ineligible status, so the reading that the token invites — stale entry, safe to delete — does not go unchallenged.
+ * marked with an ineligible status. For a product rule it challenges the reading the token
+ * invites — stale entry, safe to delete. For an institution it says the entry matches nobody.
  *
  * @param slug The rule slug.
  *

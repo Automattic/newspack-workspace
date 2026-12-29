@@ -189,39 +189,33 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A month counted back from the day after the end of February lands past January 31,
-	 * so the gate stops granting a month bought on January 31 at the start of March 1.
+	 * A month pass shows the calendar date it ends on, and one whose end date doesn't
+	 * exist runs through the last day of that month.
 	 */
-	public function test_a_month_from_the_last_day_of_january_ends_when_march_begins() {
+	public function test_a_month_pass_ends_on_the_calendar_date() {
 		$year = (int) gmdate( 'Y' ) + 1;
 		$this->buy( self::CALENDAR_PASS, $year . '-01-31 12:00:00' );
+		$this->buy( self::CALENDAR_PASS, $year . '-03-01 12:00:00' );
 
-		$entries = My_Account_One_Time_Access::get_entries( $this->reader_id );
-
-		$this->assertSame( gmmktime( 0, 0, 0, 3, 1, $year ), $entries[0]['ends'] );
+		$this->assertSame(
+			[ gmmktime( 0, 0, 0, 3, 1, $year ), gmmktime( 12, 0, 0, 4, 1, $year ) ],
+			array_column( My_Account_One_Time_Access::get_entries( $this->reader_id ), 'ends' )
+		);
 	}
 
 	/**
-	 * A month bought on March 1 ends when the gate's cutoff first reaches it: in a year
-	 * without February 29, a month back from March 29 overflows to March 1, three days
-	 * before April 1.
+	 * A pass that runs through the last day of February shows that day, not March 1,
+	 * when its access is already gone.
 	 */
-	public function test_a_month_ends_when_the_gate_first_denies_it() {
+	public function test_card_shows_the_last_day_of_access() {
 		$year = (int) gmdate( 'Y' ) + 1;
-		while ( checkdate( 2, 29, $year ) ) {
-			++$year;
-		}
-		$purchased = $this->buy( self::CALENDAR_PASS, $year . '-03-01 12:00:00' )->get_date_created()->getTimestamp();
+		$this->buy( self::CALENDAR_PASS, $year . '-01-31 12:00:00' );
 
-		$entries = My_Account_One_Time_Access::get_entries( $this->reader_id );
-		$rule    = [
-			'duration_value' => 1,
-			'duration_unit'  => 'months',
-		];
+		ob_start();
+		wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] );
 
-		$this->assertSame( gmmktime( 12, 0, 0, 3, 29, $year ), $entries[0]['ends'] );
-		$this->assertGreaterThanOrEqual( $purchased, Newspack\Access_Rules::get_one_time_purchase_cutoff( $rule, $entries[0]['ends'] ) );
-		$this->assertLessThan( $purchased, Newspack\Access_Rules::get_one_time_purchase_cutoff( $rule, $entries[0]['ends'] - 1 ) );
+		$last_day = My_Account_Donations::format_timestamp( gmmktime( 0, 0, 0, 3, 1, $year ) - DAY_IN_SECONDS );
+		$this->assertStringContainsString( 'Ends: ' . $last_day, ob_get_clean() );
 	}
 
 	/**

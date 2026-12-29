@@ -36,7 +36,7 @@ jest.mock( '../../../../content-gate/access-rule-options', () => ( {
 	getAccessRuleOptionsFetchFailedNotice: () => 'Could not load the options.',
 } ) );
 
-const { useAccessRuleOptions } = require( './use-access-rule-options' );
+const { useAccessRuleOptionLists, useAccessRuleOptions } = require( './use-access-rule-options' );
 
 function Reader() {
 	useAccessRuleOptions();
@@ -78,5 +78,23 @@ describe( 'useAccessRuleOptions', () => {
 		render( <Reader /> );
 
 		await waitFor( () => expect( mockAddNotice ).toHaveBeenCalledTimes( 2 ) );
+	} );
+} );
+
+describe( 'useAccessRuleOptionLists', () => {
+	it( 'names values from the page-load list at once, but offers a list as current only when it arrives', async () => {
+		const snapshot = [ { value: 1, label: 'City Library' } ];
+		const current = [ ...snapshot, { value: 2, label: 'Added since' } ];
+		window.newspackAudienceContentGates = { available_access_rules: { institution: { options: snapshot } } };
+		mockRequest = Promise.resolve( current );
+		const renders = [];
+		const ListReader = () => {
+			renders.push( useAccessRuleOptionLists() );
+			return null;
+		};
+		render( <ListReader /> );
+
+		expect( renders[ 0 ] ).toEqual( { options: { institution: snapshot }, fetchedOptions: {} } );
+		await waitFor( () => expect( renders.at( -1 ) ).toEqual( { options: { institution: current }, fetchedOptions: { institution: current } } ) );
 	} );
 } );

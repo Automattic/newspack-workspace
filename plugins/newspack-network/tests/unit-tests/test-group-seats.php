@@ -307,4 +307,21 @@ class TestGroupSeats extends WP_UnitTestCase {
 			'cleared to zero'            => [ '0' ],
 		];
 	}
+
+	/**
+	 * Reports go out as the site that handles the request, so a change made while
+	 * switched to another site of a multisite is not reported as this one's.
+	 */
+	public function test_a_seat_on_another_site_is_not_reported() {
+		$user_id = self::factory()->user->create();
+		$site_id = $GLOBALS['blog_id'];
+
+		$GLOBALS['blog_id'] = $site_id + 1; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		Group_Seats::queue( $user_id, 10 );
+		$GLOBALS['blog_id'] = $site_id; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		Group_Seats::queue( $user_id, 11 );
+		Group_Seats::dispatch_queued();
+
+		$this->assertSame( [ [ $user_id, 11 ] ], $this->reported );
+	}
 }

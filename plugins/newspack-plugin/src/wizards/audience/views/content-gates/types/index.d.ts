@@ -40,6 +40,7 @@ type AccessRule = {
 	options?: { value: string; label: string }[];
 	has_options: boolean;
 	empty_grants_access?: boolean;
+	empty_denies_access?: boolean;
 	requires_value?: boolean;
 	// Reader-data keys the server writes itself; present only on the `reader_data` rule.
 	trusted_keys?: string[];

@@ -37,6 +37,11 @@ final class CSV_Exports {
 	const REFRESH_AJAX_ACTION = 'newspack_csv_export_refresh_meta_keys';
 
 	/**
+	 * AJAX action deleting the files of an export stopped partway through.
+	 */
+	const STOP_AJAX_ACTION = 'newspack_csv_export_stop';
+
+	/**
 	 * Nonce action for the AJAX steps.
 	 */
 	const AJAX_NONCE_ACTION = 'newspack-csv-export';
@@ -118,6 +123,7 @@ final class CSV_Exports {
 		\add_action( 'admin_enqueue_scripts', [ __CLASS__, 'admin_enqueue_scripts' ] );
 		\add_action( 'wp_ajax_' . self::AJAX_ACTION, [ __CLASS__, 'ajax_export' ] );
 		\add_action( 'wp_ajax_' . self::REFRESH_AJAX_ACTION, [ __CLASS__, 'ajax_refresh_meta_keys' ] );
+		\add_action( 'wp_ajax_' . self::STOP_AJAX_ACTION, [ __CLASS__, 'ajax_stop_export' ] );
 		\add_action( 'admin_init', [ __CLASS__, 'download_export_file' ] );
 
 		// The cleanup sweep is armed lazily by the first export (see
@@ -1031,6 +1037,7 @@ final class CSV_Exports {
 				[
 					'step'       => 'done',
 					'percentage' => 100,
+					'filename'   => $filename,
 					'notice'     => $ended_short
 						? __( 'Rows were removed or changed while the export was running, so this file may be incomplete. Run the export again for a fresh snapshot.', 'newspack-plugin' )
 						: '',
@@ -1053,6 +1060,46 @@ final class CSV_Exports {
 				'filename'   => $filename,
 			]
 		);
+	}
+
+	/**
+	 * AJAX handler: delete what a stopped export wrote.
+	 *
+	 * The browser calls this once the step in flight has answered or failed,
+	 * because a step still running would write its files again after the delete.
+	 * A step that outlives a failed request can still do that, and the daily
+	 * sweep removes those files.
+	 */
+	public static function ajax_stop_export() {
+		\check_ajax_referer( self::AJAX_NONCE_ACTION, 'security' );
+
+		$type = isset( $_POST['export'] ) ? \sanitize_key( \wp_unslash( $_POST['export'] ) ) : '';
+		if ( ! self::current_user_can_export( $type ) ) {
+			\wp_send_json_error(
+				[ 'message' => __( 'You do not have permission to export this data.', 'newspack-plugin' ) ],
+				403
+			);
+		}
+
+		$exporter = self::get_exporter( $type );
+		if ( ! $exporter ) {
+			\wp_send_json_error(
+				[ 'message' => __( 'CSV export requires WooCommerce with its export framework available.', 'newspack-plugin' ) ]
+			);
+		}
+
+		// sanitize_file_name() keeps the path inside the exports directory, and
+		// the prefix check binds the file to the capability-checked type.
+		$filename = isset( $_POST['filename'] ) && is_string( $_POST['filename'] )
+			? \sanitize_file_name( \wp_unslash( $_POST['filename'] ) )
+			: '';
+		if ( ! self::validate_export_filename( $filename, $type ) ) {
+			\wp_send_json_error( [ 'message' => __( 'Invalid export file.', 'newspack-plugin' ) ], 400 );
+		}
+
+		$exporter->set_filename( $filename );
+		$exporter->discard_run();
+		\wp_send_json_success();
 	}
 
 	/**

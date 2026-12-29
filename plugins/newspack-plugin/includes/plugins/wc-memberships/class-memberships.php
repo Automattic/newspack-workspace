@@ -456,6 +456,35 @@ class Memberships {
 	}
 
 	/**
+	 * Whether a restricted post opens to anyone who registers an account.
+	 *
+	 * That takes a plan granted on sign-up whose rule gives access at once. How many of
+	 * the post's plans must be like that follows the "Require memberships in all plans"
+	 * setting.
+	 *
+	 * @param int $post_id Post ID.
+	 *
+	 * @return bool False as well when no plan restricts the post, since nothing then
+	 *              says that registering would open it.
+	 */
+	public static function is_open_on_signup( $post_id ) {
+		if ( ! self::is_active() ) {
+			return false;
+		}
+		$rules        = (array) \wc_memberships()->get_rules_instance()->get_post_content_restriction_rules( $post_id );
+		$signup_rules = array_filter(
+			$rules,
+			function ( $rule ) {
+				$plan = $rule->get_membership_plan();
+				return $plan && 'signup' === $plan->get_access_method() && $rule->grants_immediate_access();
+			}
+		);
+		return self::get_require_all_plans_setting()
+			? ! empty( $rules ) && count( $signup_rules ) === count( $rules )
+			: ! empty( $signup_rules );
+	}
+
+	/**
 	 * Whether the post has restrictions.
 	 *
 	 * @param bool $has_restrictions Whether the post has restrictions.

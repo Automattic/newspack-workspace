@@ -12,6 +12,7 @@ use Newspack\Reader_Activation\Integration;
 use Newspack\Reader_Activation\Integrations;
 use Newspack\Reader_Activation\Integrations\Push_Log;
 use Newspack\Data_Events;
+use Newspack\Group_Subscription;
 use Newspack\Logger;
 use Newspack\Reader_Activation\Sync\Metadata;
 
@@ -1824,6 +1825,10 @@ class Contact_Sync extends Sync {
 	 * @param string $context The context of the sync.
 	 */
 	public static function scheduled_sync( $user_id, $context ) {
+		// One queue runner can sync a reader twice, and these outlive the first sync.
+		Group_Subscription::reset_cache();
+		Sync\Contact_Metadata\Content_Gate::reset_cache();
+
 		$contact = Sync\Metadata::get_contact_with_metadata( $user_id );
 		if ( empty( $contact['email'] ) ) {
 			return;

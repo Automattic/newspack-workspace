@@ -46,6 +46,20 @@ describe( 'getAccessRuleOptionSource', () => {
 		expect( apiFetch ).toHaveBeenCalledWith( { path: expect.stringContaining( 'status=publish' ) } );
 	} );
 
+	it( 'marks an institution with no access rules, which no reader can match', async () => {
+		const meta = { np_institution_email_domain: '', np_institution_ip_range: '', np_institution_reader_data: '' };
+		apiFetch.mockResolvedValue( [
+			{ id: 12, title: { raw: 'City Library' }, meta: { ...meta, np_institution_email_domain: 'library.org' } },
+			{ id: 34, title: { raw: 'State University' }, meta },
+		] );
+
+		await expect( fetchInstitutions() ).resolves.toEqual( [
+			{ value: 12, label: 'City Library' },
+			{ value: 34, label: 'State University', grants_nobody: true },
+		] );
+		expect( apiFetch ).toHaveBeenCalledWith( { path: expect.stringContaining( '_fields=id,title,meta' ) } );
+	} );
+
 	// api-fetch walks the collection a page at a time, and the block editor remounts its
 	// picker on every block selection, so a fetch per reader would be a walk per reader.
 	it( 'walks the collection once however many readers ask for it', async () => {

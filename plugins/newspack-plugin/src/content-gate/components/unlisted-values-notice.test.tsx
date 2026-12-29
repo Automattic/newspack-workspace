@@ -65,9 +65,8 @@ describe( 'the caution for values no option describes', () => {
 	} );
 
 	it( 'reaches the one-time purchase picker', () => {
-		// A one-time purchase matches the `_variation_id` on an order item, so this rule
-		// is the likeliest to hold an ID the option list cannot describe — and it was the
-		// one picker that showed such a token with nothing to explain it.
+		// A one-time purchase matches past orders for a trashed product, which the option
+		// list cannot describe, so the token needs the caution here too.
 		renderOneTimePurchase( [ 188250, 999999 ] );
 
 		expect( screen.getByRole( 'note' ) ).toBeInTheDocument();

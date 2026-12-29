@@ -45,6 +45,7 @@ class ModelTest extends WP_UnitTestCase {
 				'overlay_size'                   => 'medium',
 				'no_overlay_background'          => false,
 				'manual_only'                    => false,
+				'show_on_gated_views'            => false,
 				'placement'                      => 'inline',
 				'trigger_type'                   => 'scroll',
 				'trigger_delay'                  => '3',
