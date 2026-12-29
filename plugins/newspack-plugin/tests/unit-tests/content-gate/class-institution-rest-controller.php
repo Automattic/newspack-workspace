@@ -161,7 +161,7 @@ class Newspack_Test_Institution_REST_Controller extends WP_UnitTestCase {
 				'order'    => 'asc',
 				'per_page' => 100,
 				'page'     => 1,
-				'_fields'  => 'id,title',
+				'_fields'  => 'id,title,meta',
 			]
 		);
 		return rest_filter_response_fields( rest_do_request( $request ), rest_get_server(), $request );
@@ -576,7 +576,10 @@ class Newspack_Test_Institution_REST_Controller extends WP_UnitTestCase {
 			if ( user_can( $user_id, Block_Visibility::CONFIGURE_CAPABILITY ) ) {
 				$this->assertSame( 200, $response->get_status(), "The $role role is shown the panel and must read institution names." );
 				$this->assertCount( 1, $data, "The $role role gets the one institution." );
-				$this->assertSame( [ 'id', 'title' ], array_keys( $data[0] ), "The $role role gets the fields the panel asks for." );
+				$this->assertSame( [ 'id', 'title', 'meta' ], array_keys( $data[0] ), "The $role role gets the fields the panel asks for." );
+				if ( ! user_can( $user_id, Institution_REST_Controller::RULES_CAPABILITY ) ) {
+					$this->assert_meta_withheld( $data[0]['meta'] );
+				}
 				$this->assertSame( $this->institution_id, $data[0]['id'] );
 				$this->assertSame( 'Test University', $data[0]['title']['raw'] );
 			} else {

@@ -143,6 +143,11 @@ class Access_Rules {
 	 *                                        access to every reader. Defaults to false. Decides
 	 *                                        which way the editor and the save error describe an
 	 *                                        empty value, never whether it is allowed.
+	 *     @type bool     $empty_denies_access
+	 *                                        Optional. Whether an empty value matches no reader on
+	 *                                        a rule that can still be saved that way. Defaults to
+	 *                                        false. The editors and the gates list warn about it;
+	 *                                        nothing is refused.
 	 *     @type bool     $requires_value     Optional. Whether an empty value leaves the rule
 	 *                                        unconfigured rather than expressing a usable
 	 *                                        condition. Defaults to false. A rule that declares
@@ -205,6 +210,7 @@ class Access_Rules {
 				// `subscription` naming no product is neither — it still requires
 				// *an* active subscription.
 				'empty_grants_access' => false,
+				'empty_denies_access' => false,
 				'requires_value'      => false,
 			]
 		);

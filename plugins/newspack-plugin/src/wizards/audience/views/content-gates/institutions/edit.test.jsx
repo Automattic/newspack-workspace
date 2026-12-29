@@ -144,6 +144,27 @@ describe( 'InstitutionEdit — IP range warnings', () => {
 	} );
 } );
 
+describe( 'InstitutionEdit — no access rules', () => {
+	const save = async () => {
+		await waitFor( () => expect( getSaveAction() ).toBeDefined() );
+		await act( async () => {
+			await getSaveAction().action();
+		} );
+	};
+
+	it( 'saves an institution with no access rules, and warns that it grants access to nobody', async () => {
+		await renderStoredInstitution( '10.0.0.1' );
+		// Switching the only rule off clears its value.
+		fireEvent.click( screen.getByRole( 'checkbox', { name: 'IP Range' } ) );
+		await save();
+
+		expect( apiFetch ).toHaveBeenLastCalledWith( expect.objectContaining( { method: 'POST' } ) );
+		expect( select( WIZARD_STORE_NAMESPACE ).getNotices() ).toEqual( [
+			expect.objectContaining( { type: 'warning', message: expect.stringMatching( /no access rules, so it grants access to nobody/ ) } ),
+		] );
+	} );
+} );
+
 describe( 'InstitutionEdit, reader data keys', () => {
 	const renderWithReaderData = async readerData => {
 		window.newspackAudienceContentGates = {
