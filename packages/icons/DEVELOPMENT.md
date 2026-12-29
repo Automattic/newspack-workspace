@@ -44,7 +44,7 @@ All icons in this package are designed on a **24×24 grid/viewbox**. This ensure
 
 ## Available Icons
 
-This package includes 44 custom icons:
+This package includes 45 custom icons:
 
 - `accessibility` - Accessibility icon
 - `activity` - Activity icon
@@ -74,6 +74,7 @@ This package includes 44 custom icons:
 - `iframe` - Iframe icon
 - `liveStreaming` - Live streaming icon
 - `logout` - Logout icon
+- `marquee` - Marquee (scrolling text) icon
 - `mergeTags` - Merge tags icon
 - `moon` - Moon (dark mode) icon, pairs with `shadow` (the sun) from `@wordpress/icons`
 - `newspack` - Newspack logo icon
