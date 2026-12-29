@@ -288,6 +288,25 @@ abstract class CSV_Batch_Exporter extends \WC_CSV_Batch_Exporter {
 	}
 
 	/**
+	 * The header row for the file: the headers-row temp file the run wrote.
+	 *
+	 * WooCommerce's version builds the header row from this exporter's columns
+	 * first, and throws it away when the file exists. At download time that
+	 * build is wasted work, and for the subscription exports it looks the
+	 * print products up again and pins them for a run that has ended (see
+	 * Subscription_Rows_Exporter::get_run_print_product_ids()). So the columns
+	 * are built only when the file is missing.
+	 *
+	 * @return string
+	 */
+	public function get_headers_row_file() {
+		$path = $this->get_headers_row_file_path();
+		// Direct file ops are fine here: the path is under uploads.
+		$header_row = file_exists( $path ) ? file_get_contents( $path ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+		return false !== $header_row ? $header_row : parent::get_headers_row_file();
+	}
+
+	/**
 	 * Write the headers-row temp file if it is not there already.
 	 *
 	 * WooCommerce writes it only on the page that reports 100% complete, which
@@ -338,19 +357,15 @@ abstract class CSV_Batch_Exporter extends \WC_CSV_Batch_Exporter {
 		// with the data below it.
 		echo $this->get_headers_row_file(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 
-		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fclose, WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_unlink, WordPress.WP.AlternativeFunctions.file_system_operations_fpassthru
+		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fclose, WordPress.WP.AlternativeFunctions.file_system_operations_fpassthru
 		$data_file = $this->get_file_path();
 		$data      = file_exists( $data_file ) ? fopen( $data_file, 'r' ) : false;
 		if ( $data ) {
 			fpassthru( $data );
 			fclose( $data );
 		}
-		foreach ( [ $this->get_file_path(), $this->get_headers_row_file_path() ] as $temp_file ) {
-			if ( file_exists( $temp_file ) ) {
-				unlink( $temp_file );
-			}
-		}
 		// phpcs:enable
+		$this->delete_temp_files();
 		die();
 	}
 
@@ -373,7 +388,7 @@ abstract class CSV_Batch_Exporter extends \WC_CSV_Batch_Exporter {
 			return false;
 		}
 		// The destination is admin-chosen (WP-CLI --output); direct file ops are intended here.
-		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fwrite, WordPress.WP.AlternativeFunctions.file_system_operations_fclose, WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_unlink, WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_fwrite
+		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fwrite, WordPress.WP.AlternativeFunctions.file_system_operations_fclose, WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_fwrite
 		$destination = fopen( $path, 'w' );
 		if ( ! $destination ) {
 			return false;
@@ -396,13 +411,29 @@ abstract class CSV_Batch_Exporter extends \WC_CSV_Batch_Exporter {
 		fclose( $destination );
 
 		if ( $saved ) {
-			foreach ( [ $this->get_file_path(), $this->get_headers_row_file_path() ] as $temp_file ) {
-				if ( file_exists( $temp_file ) ) {
-					unlink( $temp_file );
-				}
-			}
+			$this->delete_temp_files();
 		}
 		// phpcs:enable
 		return $saved;
+	}
+
+	/**
+	 * Abandon the run: delete everything it wrote, finished or not.
+	 */
+	public function discard_run(): void {
+		$this->clear_pinned_total();
+		$this->delete_temp_files();
+	}
+
+	/**
+	 * Delete the run's data file and headers-row temp file.
+	 */
+	private function delete_temp_files(): void {
+		foreach ( [ $this->get_file_path(), $this->get_headers_row_file_path() ] as $temp_file ) {
+			if ( file_exists( $temp_file ) ) {
+				// Direct file ops are fine here: the path is under uploads.
+				unlink( $temp_file ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_unlink
+			}
+		}
 	}
 }

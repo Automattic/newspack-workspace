@@ -20,8 +20,7 @@ export const registerPriceBlock = () => {
 	// types each field as a generic `BlockAttribute` schema (not the real
 	// runtime value shape) - wrap `PriceEditor` so the boundary-facing
 	// component matches the default `Attributes` generic, narrowing back to
-	// `PriceAttributes` only where `PriceEditor` needs it. Matches the pattern
-	// used for `IframeEdit` in newspack-blocks' `blocks/iframe/index.tsx`.
+	// `PriceAttributes` only where `PriceEditor` needs it.
 	const edit: ComponentType< BlockEditProps< Record< string, unknown > > > = ( { attributes: editAttributes, isSelected, setAttributes } ) => (
 		<PriceEditor attributes={ editAttributes as PriceAttributes } isSelected={ isSelected } setAttributes={ setAttributes } />
 	);

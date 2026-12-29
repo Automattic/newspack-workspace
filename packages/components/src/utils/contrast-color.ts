@@ -35,7 +35,7 @@ const apcaContrast = ( backgroundY: number, textY: number ): number => {
  * Pick black or white text for a background: whichever reads better by APCA (ties to black).
  *
  * Keep in sync with: Newspack_Blocks::get_color_for_contrast() and getColorForContrast() in donate/utils.ts
- * (newspack-blocks), newspack_get_color_contrast() (newspack-theme), \Newspack\newspack_get_color_contrast()
+ * (newspack-plugin), newspack_get_color_contrast() (newspack-theme), \Newspack\newspack_get_color_contrast()
  * (newspack-plugin), Newspack_Popups_Model::contrast_text_color() (newspack-popups)
  * and Newspack_Listings\Curated_List_Block\contrast_text_color() (newspack-listings). The block theme's
  * Newspack_Block_Theme\Contrast::get_text_color() makes the same pick (it leaves the property unset for unparseable input).

@@ -16,7 +16,7 @@ class AiCopyAssistantSettingsTest extends WP_UnitTestCase {
 
 	/**
 	 * Native-CTA checks need the donate block registered — use_donate_block()
-	 * falls back to a button when it isn't. Newspack Blocks is not loaded in
+	 * falls back to a button when it isn't. newspack-plugin is not loaded in
 	 * this test env, so register a stub.
 	 */
 	public function set_up() {

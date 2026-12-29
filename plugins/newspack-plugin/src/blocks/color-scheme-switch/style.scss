@@ -1,0 +1,87 @@
+.newspack-color-scheme-switch {
+	line-height: 0;
+
+	@media ( scripting: none ) {
+		display: none;
+	}
+
+	@media print {
+		display: none;
+	}
+
+	&__button {
+		appearance: none;
+		background: transparent;
+		border: 0;
+		border-radius: var(--newspack-ui-radius-button, 8px);
+		box-shadow: none;
+		box-sizing: border-box;
+		color: inherit;
+		cursor: pointer;
+		display: inline-grid;
+		font: inherit;
+		letter-spacing: normal;
+		margin: 0;
+		min-height: var(--newspack-ui-target-size, 32px);
+		min-width: var(--newspack-ui-target-size, 32px);
+		padding: 0;
+		place-items: center;
+		text-transform: none;
+
+		&:focus {
+			outline: none;
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--newspack-ui-color-focus, currentcolor);
+			outline-offset: 2px;
+		}
+
+		@media ( hover: hover ) and ( pointer: fine ) {
+			&:hover {
+				background: color-mix(in oklab, currentcolor 10%, transparent);
+			}
+		}
+
+		svg {
+			display: block;
+		}
+	}
+
+	&__to-light {
+		display: none;
+	}
+
+	&__to-dark {
+		display: contents;
+	}
+
+	& &__toggle {
+		font-size: var(--newspack-ui-font-size-small);
+		line-height: var(--newspack-ui-line-height-small);
+	}
+}
+
+@mixin dark-on-screen {
+	.newspack-color-scheme-switch__to-light {
+		display: contents;
+	}
+
+	.newspack-color-scheme-switch__to-dark {
+		display: none;
+	}
+
+	.newspack-color-scheme-switch .newspack-ui__switch__track {
+		--newspack-ui-switch-on: 1;
+	}
+}
+
+@media ( prefers-color-scheme: dark ) {
+	:root:not([data-newspack-scheme="light"]) :where(body:not(.wp-admin, .block-editor-iframe__body)) {
+		@include dark-on-screen;
+	}
+}
+
+[data-newspack-scheme="dark"] {
+	@include dark-on-screen;
+}

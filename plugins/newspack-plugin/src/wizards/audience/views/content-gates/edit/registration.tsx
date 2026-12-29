@@ -59,7 +59,7 @@ export default function Registration( { registration, onChange, isNewsletter = f
 							metering={ registration.metering }
 							onChange={ ( metering: Metering ) => handleChange( { metering } ) }
 							siteCount={ siteMeter?.anonymous_count }
-							sitePeriod={ siteMeter?.period }
+							sitePeriod={ siteMeter?.anonymous_period }
 						/>
 					</CardBody>
 					<CardDivider />

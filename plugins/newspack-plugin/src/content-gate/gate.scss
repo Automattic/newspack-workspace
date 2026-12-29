@@ -163,14 +163,17 @@
 	&__inline-gate {
 		max-width: 100%;
 	}
-	&__inline-fade {
-		position: absolute;
-		bottom: 0;
-		left: 0;
-		height: 10em;
-		width: 100%;
-		background: linear-gradient(180deg, color-mix(in oklab, var(--newspack-ui-color-surface, #fff) 0%, transparent) 14%, var(--newspack-ui-color-surface, #fff) 76%);
-		z-index: 1;
+	// Fade the end of the teaser. A mask rather than a painted gradient, so the page's own
+	// background shows through, whatever sets it. Both stops are capped by the height of the
+	// block: a one-line paragraph fades within its line instead of disappearing.
+	:has(+ &--with-fade) {
+		mask-image: linear-gradient(to top, transparent min(24%, 2.4em), #000 min(100%, 8.6em));
+	}
+	// A mask hides whatever overflows its element, so the element has to grow to contain an
+	// image floated inside it, or the image is cut off where the text ends. The wrapper of an
+	// aligned Image block has no height of its own. Flex and grid blocks contain floats already.
+	:is(p, div):not(.is-layout-flex, .is-layout-grid, .wp-block-cover, .wp-block-media-text):has(+ &--with-fade):has(.alignleft, .alignright) {
+		display: flow-root;
 	}
 }
 

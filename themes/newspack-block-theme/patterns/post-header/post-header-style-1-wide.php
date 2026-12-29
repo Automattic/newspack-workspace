@@ -21,7 +21,7 @@
 	</div>
 	<!-- /wp:group -->
 
-	<!-- wp:newspack-block-theme/article-subtitle {} /-->
+	<!-- wp:newspack-block-theme/article-subtitle {"fontSize":"large"} /-->
 
 	<!-- wp:group {"align":"wide","layout":{"type":"default"}} -->
 	<div class="wp-block-group alignwide">

@@ -13,7 +13,7 @@ import { getAdminUrl } from '../../admin-globals';
 import LoadingState from '../../components/loading-state';
 import HeaderCount from '../../components/header-count';
 import ItemsPerPage from '../../components/items-per-page';
-import { EMPTY_STATE_CLASS, getEmptyStateHeading } from '../../constants';
+import { EMPTY_STATE_CLASS } from '../../constants';
 import { useHeaderActions } from '../../header-actions-context';
 import usePersistedView from '../../hooks/use-persisted-view';
 import isStrictlyEmpty from '../../utils/is-strictly-empty';
@@ -150,7 +150,6 @@ export default function AdsListScreen(): ReactElement {
 	const actions = useMemo( () => getActions( { refresh, openQuickEdit } ), [ refresh, openQuickEdit ] );
 
 	const isStrictEmpty = isStrictlyEmpty( { hasLoadedOnce, isLoading, paginationInfo, trashCount, view } );
-	const HeadingTag = getEmptyStateHeading() === 1 ? 'h1' : 'h2';
 
 	useHeaderActions(
 		useMemo(
@@ -177,7 +176,7 @@ export default function AdsListScreen(): ReactElement {
 			<Stack direction="column" align="center">
 				<EmptyState.Root className={ EMPTY_STATE_CLASS }>
 					<EmptyState.Icon icon={ emailAd } />
-					<EmptyState.Title render={ <HeadingTag /> }>{ __( 'No newsletter ads yet', 'newspack-newsletters' ) }</EmptyState.Title>
+					<EmptyState.Title>{ __( 'No newsletter ads yet', 'newspack-newsletters' ) }</EmptyState.Title>
 					<EmptyState.Description>
 						{ __(
 							'Run sponsored or house ads in newsletters. Each ad runs on the dates you set, in the placements or categories you pick.',

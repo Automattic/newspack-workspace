@@ -473,21 +473,19 @@ class My_Account_Subscriptions {
 	}
 
 	/**
-	 * Print a notice under a subscription's header, on its card, above a My Account page's
-	 * title, or at the top of the My Account drawer, with its buttons. Only the notice under
-	 * a header announces itself, and the drawer hides its icon where the drawer is narrow.
+	 * Print a notice under a subscription's header, on its card, or above a My Account
+	 * page's title, with its buttons. Only the notice under a header announces itself.
 	 *
 	 * @param string $type      Notice type: success, warning, error, or info for a neutral notice.
 	 * @param string $message   Message, unescaped.
 	 * @param array  $buttons   Buttons, each with `url`, `label`, `action` (a class the modal checkout picks up, or an empty string), and optional `primary`, `attributes` and `context`, screen reader text naming what the button acts on.
-	 * @param string $placement Where the notice sits: `page`, `card`, `content` (above a page's title) or `navigation` (the drawer).
+	 * @param string $placement Where the notice sits: `page`, `card`, or `content` (above a page's title).
 	 */
 	public static function print_notice( string $type, string $message, array $buttons = [], string $placement = 'page' ): void {
 		$placement_classes = [
-			'page'       => 'newspack-my-account__subscription-notice',
-			'card'       => 'newspack-my-account__subscription-card__notice',
-			'content'    => 'newspack-my-account__alert',
-			'navigation' => 'newspack-my-account__alert',
+			'page'    => 'newspack-my-account__subscription-notice',
+			'card'    => 'newspack-my-account__subscription-card__notice',
+			'content' => 'newspack-my-account__alert',
 		];
 		$classes           = [ 'newspack-ui__notice', $placement_classes[ $placement ] ?? $placement_classes['page'] ];
 		if ( 'info' !== $type ) {

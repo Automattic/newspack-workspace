@@ -21,7 +21,17 @@ import { useErrorNoticeFocus } from '../../../../hooks/use-error-notice-focus';
 import { WIZARD_STORE_NAMESPACE } from '../../../../../../packages/components/src/wizard/store';
 
 import './style.scss';
-import { BlockThemeColors, BlockThemeMenus, BlockThemeParts, isBlockTheme } from './block-theme';
+import {
+	BlockThemeColors,
+	BlockThemeDarkMode,
+	BlockThemeLogos,
+	BlockThemeMenus,
+	BlockThemeParts,
+	hasLogoSet,
+	isBlockTheme,
+	useBrandPalettes,
+} from './block-theme';
+import { LOGO_KEYS } from './constants';
 
 const { useParams } = Router;
 
@@ -35,7 +45,7 @@ export default function Brand( {
 	brands = [],
 	upsertBrand,
 	wizardApiFetch,
-	fetchLogoAttachment,
+	fetchLogos,
 	errorMessage,
 	isFetching = false,
 }: {
@@ -43,7 +53,7 @@ export default function Brand( {
 	editBrand?: number;
 	upsertBrand: ( brandId: number, brand: Brand ) => void;
 	wizardApiFetch: WizardApiFetch;
-	fetchLogoAttachment: ( brandId: number, logoId: number ) => void;
+	fetchLogos: ( brandId: number, logos: Partial< Record< BrandLogoKey, number > > ) => void;
 	errorMessage?: string | null;
 	isFetching?: boolean;
 } ) {
@@ -79,14 +89,27 @@ export default function Brand( {
 	const [ publicPages, setPublicPages ] = useState< PublicPage[] >( [] );
 	const [ showOnFrontSelect, setShowOnFrontSelect ] = useState< string >( 'no' );
 
-	useEffect( () => {
-		if ( selectedBrand && typeof selectedBrand.meta._logo === 'number' ) {
-			// Only fetch the logo if _logo is a number (ID) and not an `Attachment` object.
-			fetchLogoAttachment( Number( brandId ), selectedBrand.meta._logo );
-		}
-	}, [ selectedBrand?.meta._logo ] );
+	// Only the logos that are still a number (ID), not an `Attachment` object.
+	const unfetchedLogos = LOGO_KEYS.map( key => selectedBrand?.meta[ key ] ).map( logo => ( typeof logo === 'number' ? logo : 0 ) );
 
 	useEffect( () => {
+		if ( unfetchedLogos.some( Boolean ) ) {
+			fetchLogos( Number( brandId ), Object.fromEntries( LOGO_KEYS.map( ( key, index ) => [ key, unfetchedLogos[ index ] ] ) ) );
+		}
+	}, unfetchedLogos );
+
+	const loadedBrand = useRef< Brand >();
+	useEffect( () => {
+		const previous = loadedBrand.current;
+		loadedBrand.current = selectedBrand;
+		if ( selectedBrand && previous?.id === selectedBrand.id ) {
+			// Its logos arrived. The rest of the form can have edits by now, and so can a logo.
+			const arrived = LOGO_KEYS.filter(
+				key => selectedBrand.meta[ key ] !== previous.meta[ key ] && brand.meta[ key ] === previous.meta[ key ]
+			).map( key => [ key, selectedBrand.meta[ key ] ] );
+			updateBrand( { meta: Object.fromEntries( arrived ) } );
+			return;
+		}
 		if ( selectedBrand ) {
 			updateBrand( selectedBrand );
 			setShowOnFrontSelect( selectedBrand.meta._show_page_on_front ? 'yes' : 'no' );
@@ -109,6 +132,7 @@ export default function Brand( {
 	}, [] );
 
 	const brandThemeColors = brand.meta._theme_colors;
+	const palettes = useBrandPalettes( brand, registeredThemeColors || [] );
 
 	const isBrandValid =
 		brand.name?.length > 0 && ( showOnFrontSelect === 'no' || ( showOnFrontSelect === 'yes' && brand.meta._show_page_on_front > 0 ) );
@@ -168,6 +192,11 @@ export default function Brand( {
 	}
 
 	function updateMeta( meta: Partial< Brand[ 'meta' ] > ) {
+		// The state merges objects, which would bring back a removed color or menu. It replaces arrays, so empty the objects first.
+		const emptied = Object.entries( meta )
+			.filter( ( [ , value ] ) => value && typeof value === 'object' && ! Array.isArray( value ) )
+			.map( ( [ key ] ) => [ key, [] ] );
+		updateBrand( { meta: Object.fromEntries( emptied ) } );
 		updateBrand( { meta: { ...brand.meta, ...meta } } );
 	}
 
@@ -204,6 +233,16 @@ export default function Brand( {
 		return brand.meta._menus.find( menu => menu.location === location )?.menu || 0;
 	}
 
+	let colorsDescription: string = __( 'Change any of the theme’s colors for this brand.', 'newspack-plugin' );
+	if ( palettes.hasDarkMode ) {
+		colorsDescription = __(
+			'Choose a palette for this brand, then adjust any of its colors. Each dark color starts from its light one.',
+			'newspack-plugin'
+		);
+	} else if ( isBlockTheme ) {
+		colorsDescription = __( 'Choose a palette for this brand, then adjust any of its colors.', 'newspack-plugin' );
+	}
+
 	function isFetchingLogo() {
 		return typeof brand.meta._logo === 'number' && brand.meta._logo > 0;
 	}
@@ -218,7 +257,10 @@ export default function Brand( {
 				</div>
 			) }
 			<SplitSection.Root>
-				<SplitSection.Header title={ __( 'Brand', 'newspack-plugin' ) } description={ __( 'Set your brand identity', 'newspack-plugin' ) } />
+				<SplitSection.Header
+					title={ __( 'Brand', 'newspack-plugin' ) }
+					description={ hasLogoSet ? __( 'The brand’s name.', 'newspack-plugin' ) : __( 'Set your brand identity', 'newspack-plugin' ) }
+				/>
 				<SplitSection.Content>
 					<TextControl
 						label={ __( 'Name', 'newspack-plugin' ) }
@@ -230,37 +272,46 @@ export default function Brand( {
 						__next40pxDefaultSize
 						__nextHasNoMarginBottom
 					/>
-					<ImageUpload
-						className="newspack-brand__header__logo"
-						buttonLabel={ isFetchingLogo() ? __( 'Fetching logo…', 'newspack-plugin' ) : undefined }
-						label={ __( 'Logo', 'newspack-plugin' ) }
-						image={ isFetchingLogo() ? undefined : brand.meta._logo }
-						withMargin={ false }
-						onChange={ attachment =>
-							updateBrand( {
-								meta: { ...brand.meta, _logo: attachment },
-							} )
-						}
-					/>
+					{ ! hasLogoSet && (
+						<ImageUpload
+							className="newspack-brand__header__logo"
+							buttonLabel={ isFetchingLogo() ? __( 'Fetching logo…', 'newspack-plugin' ) : undefined }
+							label={ __( 'Logo', 'newspack-plugin' ) }
+							image={ isFetchingLogo() ? undefined : brand.meta._logo }
+							withMargin={ false }
+							onChange={ attachment =>
+								updateBrand( {
+									meta: { ...brand.meta, _logo: attachment },
+								} )
+							}
+						/>
+					) }
 				</SplitSection.Content>
 			</SplitSection.Root>
+
+			{ palettes.isSiteDarkModeOn && (
+				<Fragment>
+					<Divider alignment="full-width" variant="tertiary" />
+					<BlockThemeDarkMode brand={ brand } palettes={ palettes } updateMeta={ updateMeta } />
+				</Fragment>
+			) }
+
+			{ hasLogoSet && (
+				<Fragment>
+					<Divider alignment="full-width" variant="tertiary" />
+					<BlockThemeLogos brand={ brand } palettes={ palettes } updateMeta={ updateMeta } />
+				</Fragment>
+			) }
 
 			{ /* Theme Colors Section */ }
 			{ registeredThemeColors && (
 				<Fragment>
 					<Divider alignment="full-width" variant="tertiary" />
 					<SplitSection.Root>
-						<SplitSection.Header
-							title={ __( 'Colors', 'newspack-plugin' ) }
-							description={
-								isBlockTheme
-									? __( 'Choose a palette for this brand, then adjust any of its colors.', 'newspack-plugin' )
-									: __( 'Change any of the theme’s colors for this brand.', 'newspack-plugin' )
-							}
-						/>
+						<SplitSection.Header title={ __( 'Colors', 'newspack-plugin' ) } description={ colorsDescription } />
 						<SplitSection.Content>
 							{ isBlockTheme ? (
-								<BlockThemeColors brand={ brand } themeColors={ registeredThemeColors } updateMeta={ updateMeta } />
+								<BlockThemeColors brand={ brand } palettes={ palettes } updateMeta={ updateMeta } />
 							) : (
 								<>
 									{ registeredThemeColors.map( color => (

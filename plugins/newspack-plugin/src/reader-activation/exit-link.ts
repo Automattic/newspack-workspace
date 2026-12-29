@@ -8,6 +8,8 @@ export const STORY_STORAGE_KEY = 'newspack_my_account_story';
 
 const EXIT_LINK_SELECTOR = '.newspack-my-account__home-link[data-story-label]';
 
+const EXIT_LINK_LABEL_SELECTOR = '.newspack-my-account__home-link-label';
+
 function getSessionStorage(): Storage | null {
 	try {
 		return window.sessionStorage;
@@ -52,20 +54,24 @@ export default function setupExitLink( role: unknown, storyUrl?: unknown ): void
 		if ( ! storage ) {
 			return;
 		}
-		const links = Array.from( document.querySelectorAll< HTMLAnchorElement >( EXIT_LINK_SELECTOR ) ).map( link => ( {
-			link,
-			href: link.href,
-			label: link.textContent || '',
-		} ) );
+		const links = Array.from( document.querySelectorAll< HTMLAnchorElement >( EXIT_LINK_SELECTOR ) ).map( link => {
+			const labelElement = link.querySelector< HTMLElement >( EXIT_LINK_LABEL_SELECTOR ) || link;
+			return {
+				link,
+				labelElement,
+				href: link.href,
+				label: labelElement.textContent || '',
+			};
+		} );
 
 		const refresh = () => {
 			try {
 				rememberPage( role, storyUrl, storage );
 				const story = storage.getItem( STORY_STORAGE_KEY );
 				const hasStory = !! story && isSameOrigin( story, window.location.origin );
-				links.forEach( ( { link, href, label } ) => {
+				links.forEach( ( { link, labelElement, href, label } ) => {
 					link.href = hasStory ? ( story as string ) : href;
-					link.textContent = hasStory ? ( link.dataset.storyLabel as string ) : label;
+					labelElement.textContent = hasStory ? ( link.dataset.storyLabel as string ) : label;
 				} );
 			} catch {
 				// Storage that refuses writes (a full quota, or blocked by the browser) leaves the homepage link in place.

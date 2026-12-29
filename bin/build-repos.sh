@@ -38,8 +38,8 @@ find_project() {
 # Translate a container path under /newspack-{plugins,themes}/<name> to the
 # pnpm filter selector for a workspace package: the package's actual `name`
 # read from its package.json. We can't derive this from the folder, because a
-# package's name often differs from its directory (plugins/newspack-plugin is
-# named "newspack", plugins/newspack-blocks is "@automattic/newspack-blocks").
+# package's name can differ from its directory (plugins/newspack-plugin is
+# named "newspack").
 # A bare `--filter <dirname>` matches no projects there, so pnpm silently builds
 # nothing and exits 0. Falls back to the basename if no name is found.
 package_filter_for_dir() {

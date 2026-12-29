@@ -14,6 +14,11 @@ abstract class Newspack_Blocks_Donate_Renderer_Base {
 	const FREQUENCY_PARAM   = 'donation_frequency';
 	const TIER_PARAM_PREFIX = 'donation_value_';
 
+	/**
+	 * Marks an outline button whose own color is too faint on the dark page.
+	 */
+	const DARK_OUTLINE_CLASS = 'wpbnbd__button--dark-outline';
+
 	private static $configurations_cache = []; // phpcs:ignore Squiz.Commenting.VariableComment.Missing
 
 	/**
@@ -221,9 +226,31 @@ abstract class Newspack_Blocks_Donate_Renderer_Base {
 	 */
 	private static function get_button_class( array $attributes, bool $is_reverse_style ): string {
 		if ( ! Newspack_Blocks::donate_button_uses_site_style( $attributes ) ) {
+			if ( $is_reverse_style && Newspack_Blocks::donate_outline_fades_in_dark( $attributes['buttonColor'] ) ) {
+				self::add_dark_outline_style();
+				return self::DARK_OUTLINE_CLASS;
+			}
 			return '';
 		}
 		return $is_reverse_style ? 'wp-element-button wpbnbd__tiers__outline' : 'wp-element-button';
+	}
+
+	/**
+	 * Print, once, the dark rule that gives a faint outline button the page's text color.
+	 */
+	private static function add_dark_outline_style(): void {
+		static $added = false;
+		if ( $added ) {
+			return;
+		}
+		$added = true;
+		\wp_add_inline_style(
+			'newspack-blocks-donate',
+			\Newspack\Dark_Mode::scope_css(
+				'border-color: var(--newspack-ui-color-text) !important; color: var(--newspack-ui-color-text) !important;',
+				' .' . self::DARK_OUTLINE_CLASS . ':not(.newspack-keep-light *)'
+			)
+		);
 	}
 
 	/**

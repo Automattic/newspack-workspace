@@ -1,0 +1,62 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "newspack/overlay-menu-trigger",
+	"title": "Overlay Button",
+	"category": "widgets",
+	"textdomain": "newspack-block-theme",
+	"parent": [
+		"newspack/overlay-menu"
+	],
+	"usesContext": [
+		"newspack-overlay-menu/instanceId"
+	],
+	"attributes": {
+		"triggerText": {
+			"type": "string",
+			"default": "Menu"
+		},
+		"lock": {
+			"type": "object",
+			"default": {
+				"move": true,
+				"remove": true
+			}
+		}
+	},
+	"supports": {
+		"html": false,
+		"lock": false,
+		"color": {
+			"background": true,
+			"text": true
+		},
+		"typography": {
+			"fontSize": true,
+			"lineHeight": true,
+			"__experimentalFontFamily": true,
+			"__experimentalFontWeight": true,
+			"__experimentalFontStyle": true,
+			"__experimentalTextTransform": true,
+			"__experimentalTextDecoration": true,
+			"__experimentalLetterSpacing": true,
+			"__experimentalDefaultControls": {
+				"fontSize": true
+			}
+		},
+		"spacing": {
+			"padding": true,
+			"__experimentalDefaultControls": {
+				"padding": false
+			}
+		},
+		"__experimentalBorder": {
+			"radius": true,
+			"__experimentalDefaultControls": {
+				"radius": false
+			}
+		},
+		"inserter": false,
+		"reusable": false
+	}
+}

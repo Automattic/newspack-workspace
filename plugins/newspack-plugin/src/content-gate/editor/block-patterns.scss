@@ -62,7 +62,7 @@
 					border: 0;
 					position: relative;
 					&:not(:last-child)::after {
-						@media only screen and ( min-width: 782px ) {
+						@container wpbnbd-tiers ( width > 600px ) {
 							content: "";
 							position: absolute;
 							border-right: 1px solid #ccc;

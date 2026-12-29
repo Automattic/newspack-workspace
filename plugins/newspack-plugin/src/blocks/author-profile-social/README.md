@@ -4,7 +4,7 @@ A Gutenberg block that displays the author's social media links and contact info
 
 ## Overview
 
-The Author Social Links block (`newspack/author-profile-social`) renders social media icons for the current author. It is designed exclusively as an inner block of the [Author Profile block](https://github.com/Automattic/newspack-blocks/tree/trunk/src/blocks/author-profile) and appears only in the nested layout mode of the block, available when using a block theme.
+The Author Social Links block (`newspack/author-profile-social`) renders social media icons for the current author. It is designed exclusively as an inner block of the [Author Profile block](../author-profile/) and appears only in the nested layout mode of the block, available when using a block theme.
 
 Each social link is a separate [Author Social Link](../author-social-link/) child block, allowing publishers to reorder or remove individual links.
 
@@ -35,7 +35,7 @@ The block displays icons for any social service present in the author's profile 
 
 ## Icon size
 
-The icon size is configurable via a dropdown in the inspector panel. Available options are defined in `getIconSizeOptions()` in [utils.js](./utils.js). Values are stored as-is but rounded to the nearest even number for display (e.g., 23 renders as 24px). The size is exposed as a `--icon-size` CSS custom property on the wrapper.
+The icon size is configurable via a dropdown in the inspector panel. Available options are defined in `getIconSizeOptions()` in [utils.ts](./utils.ts). Values are stored as-is but rounded to the nearest even number for display (e.g., 23 renders as 24px). The size is exposed as a `--icon-size` CSS custom property on the wrapper.
 
 ## Rendering
 
@@ -50,14 +50,14 @@ Both modes output a `<ul class="author-profile-social__list">` wrapper.
 
 ### Editor (React)
 
-The [edit.jsx](./edit.jsx) component uses `InnerBlocks` with `allowedBlocks` restricted to `newspack/author-social-link`. Author data is consumed from the shared `AuthorContext` (via `window.NewspackAuthorContext`).
+The [edit.tsx](./edit.tsx) component uses `InnerBlocks` with `allowedBlocks` restricted to `newspack/author-social-link`. Author data is consumed from the shared `AuthorContext` (via `window.NewspackAuthorContext`).
 
 ## Availability
 
-This block is only registered for the inserter in block themes. It requires the Author Profile block as an ancestor ([`newspack-blocks/author-profile`](https://github.com/Automattic/newspack-blocks/tree/trunk/src/blocks/author-profile)).
+This block is only registered for the inserter in block themes. It requires the Author Profile block as an ancestor ([`newspack-blocks/author-profile`](../author-profile/)).
 
 ## Related
 
 - [Author Social Link Block](../author-social-link/) - Child block for individual social icons.
-- [Author Profile Block](https://github.com/Automattic/newspack-blocks/tree/trunk/src/blocks/author-profile) - Parent block that provides author context.
+- [Author Profile Block](../author-profile/) - Parent block that provides author context.
 - [Social_Icons class](../../../includes/class-social-icons.php) - Backend SVG icon provider.

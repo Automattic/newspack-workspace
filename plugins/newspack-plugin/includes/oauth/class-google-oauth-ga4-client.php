@@ -148,8 +148,8 @@ final class Google_OAuth_GA4_Client {
 	 * @return array Decoded response.
 	 * @throws \RuntimeException On HTTP or API error.
 	 */
-	public function run_report( $property_id, array $request ) {
-		return $this->request( 'POST', self::DATA_BASE_URL . "/properties/$property_id:runReport", $request );
+	public function run_report( string $property_id, array $request ): array {
+		return $this->request( 'POST', self::DATA_BASE_URL . '/properties/' . rawurlencode( $property_id ) . ':runReport', $request );
 	}
 
 	/**

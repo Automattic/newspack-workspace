@@ -70,6 +70,13 @@ class Complimentary_Access_Reports {
 	private static array $stamped_counts = [];
 
 	/**
+	 * Whether any subscription or order is stamped, or null before the first lookup of the request.
+	 *
+	 * @var bool|null
+	 */
+	private static ?bool $has_stamped_records = null;
+
+	/**
 	 * This connection's `GROUP_CONCAT()` limit before the reports raised it, or 0 when unraised.
 	 *
 	 * @var int
@@ -512,16 +519,42 @@ class Complimentary_Access_Reports {
 	/**
 	 * The "Complimentary" filter applied to the current list.
 	 *
-	 * Lists leave comps out unless the filter asks for them, wherever the filter is shown.
+	 * Lists leave comps out unless the filter asks for them, wherever the filter is shown. A
+	 * store with no comps has nothing to leave out, so its lists stay unfiltered.
 	 *
 	 * @return string `only`, `exclude`, or '' for no filter.
 	 */
 	private static function get_list_filter_value(): string {
 		$requested = self::get_requested_list_filter();
 		if ( '' === $requested ) {
-			return Content_Gate::is_newspack_feature_enabled() ? 'exclude' : '';
+			return Content_Gate::is_newspack_feature_enabled() && self::has_stamped_records() ? 'exclude' : '';
 		}
 		return 'all' === $requested ? '' : $requested;
+	}
+
+	/**
+	 * Whether the store has any stamped subscription or order.
+	 *
+	 * Asked afresh on each request rather than stored: the lookup stops at the first match in
+	 * the meta key index, and a stored answer would have to follow every way a stamp can be
+	 * added or deleted. On a store using posts, products keep their flag under the same meta
+	 * key, so the type is checked too.
+	 *
+	 * @return bool
+	 */
+	private static function has_stamped_records(): bool {
+		if ( null === self::$has_stamped_records ) {
+			global $wpdb;
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery
+			if ( self::is_hpos() ) {
+				$found = $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM {$wpdb->prefix}wc_orders_meta WHERE meta_key = %s LIMIT 1", Complimentary_Access::META_KEY ) );
+			} else {
+				$found = $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM {$wpdb->postmeta} AS meta INNER JOIN {$wpdb->posts} AS records ON records.ID = meta.post_id WHERE meta.meta_key = %s AND records.post_type IN ( 'shop_order', 'shop_subscription' ) LIMIT 1", Complimentary_Access::META_KEY ) );
+			}
+			// phpcs:enable WordPress.DB.DirectDatabaseQuery
+			self::$has_stamped_records = null !== $found;
+		}
+		return self::$has_stamped_records;
 	}
 
 	/**

@@ -12,6 +12,7 @@ See `../../AGENTS.md` for shared workspace conventions (Docker, `n` script, codi
 - **Three namespace styles coexist.** `Newspack\Newsletters` (backslash, newer: `Send_Lists`, `Subscription_Lists`), `Newspack_Newsletters` (underscore namespace: `Ads`, tracking classes), and no namespace with underscore prefix (legacy: `Newspack_Newsletters`, `Newspack_Newsletters_Contacts`). Use `Newspack\Newsletters` for new classes.
 - **Inconsistent initialization patterns.** Some classes self-init at EOF (e.g., `Ads::init_hooks()` at bottom of `class-ads.php`), others are explicitly called in the main plugin file (e.g., `Subscription_Lists::init()`). Check both locations before adding initialization to avoid double-init.
 - **`Subscription_List` uses a Mailchimp-specific trait.** The core class (`includes/class-subscription-list.php`) imports `Newspack_Newsletters_Mailchimp_Subscription_List_Trait`. Changing this trait affects all subscription lists, not just Mailchimp.
+- **WordPress.org listing.** The banner, icon and screenshots live in `.wordpress-org/`, and their captions in `readme.txt`. A stable release mirrors that folder to WordPress.org, so it has to hold every image the listing shows.
 - **All integration checks must be defensive.** Use `class_exists()`/`function_exists()` guards for newspack-plugin dependencies. The plugin must work standalone.
 
 ## Dominant pattern for new PHP classes

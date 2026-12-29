@@ -473,6 +473,38 @@ const TestCard = ( { test, data, onRenamed, onEnded, isTarget = false, enqueue =
 			</Notice>
 		);
 	}
+	// Only one overlay shows per page, so a reader another overlay goes to never
+	// sees the test. The list route reports these for splitting tests only.
+	const competitors = isEnded ? [] : test.competitors || [];
+	if ( competitors.length > 0 ) {
+		notices.push(
+			<Notice key="competitors" status="info" isDismissible={ false } spokenMessage="">
+				{ _n(
+					'Another overlay can show instead of this test. Readers who see it aren’t counted in this test’s results:',
+					'Other overlays can show instead of this test. Readers who see one of them aren’t counted in this test’s results:',
+					competitors.length,
+					'newspack-plugin'
+				) }
+				<ul className="newspack-ab-tests__competitors">
+					{ competitors.map( competitor => {
+						const title = decodeEntities( competitor.title ).trim() || __( '(no title)', 'newspack-plugin' );
+						return (
+							<li key={ competitor.id }>
+								{ competitor.edit_link ? <a href={ competitor.edit_link }>{ title }</a> : title }{ ' ' }
+								{ competitor.segments.length > 0
+									? sprintf(
+											// Translators: %s is a segment name, or a list of them, such as "Members and Donors".
+											__( '(readers in %s)', 'newspack-plugin' ),
+											formatList( competitor.segments.map( segment => decodeEntities( segment ) ) )
+									  )
+									: __( '(all readers)', 'newspack-plugin' ) }
+							</li>
+						);
+					} ) }
+				</ul>
+			</Notice>
+		);
+	}
 	if ( status === 'incomplete' ) {
 		notices.push(
 			<Notice key="incomplete" status="warning" isDismissible={ false } spokenMessage="">

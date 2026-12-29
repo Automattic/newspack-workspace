@@ -1208,8 +1208,10 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 	/**
 	 * The index is read by the same rules as the list row's network subscriptions, so
 	 * a plan label can never read one way in the Subscription column and another in
-	 * the filter: a padded site name is trimmed and a subscription with no plan falls
+	 * the filter: a padded site name is trimmed and a subscription with a blank plan falls
 	 * back to its ID, in both. Whatever the row would drop, the index drops too.
+	 *
+	 * /plans leaves that ID label out of its options: it names one subscription, not a plan.
 	 */
 	public function test_network_index_follows_the_same_record_rules_as_the_list_row() {
 		$this->login_admin();
@@ -1221,6 +1223,7 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 			'site_url'  => 'https://node-b.example.test',
 			'site_name' => '  Node Daily  ',
 			'status'    => 'active',
+			'plan'      => '  ',
 			'edit_url'  => 'https://node-b.example.test/wp-admin/post.php?action=edit',
 		];
 		// The same record answers both filters, the way newspack-network does.
@@ -1255,7 +1258,9 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 		$row_plan = $this->dispatch( [ 'search' => $this->scope_token . ' Labelled' ] )->get_data()['items'][0]['subscriptions'][0]['plan'];
 		$this->assertSame( 'Subscription #42 (Node Daily)', $row_plan );
 
-		$this->assertSame( [ $row_plan ], $this->dispatch_plans()->get_data()['items'], 'The only option is the valid row\'s, under the label the row shows; nothing from a malformed row leaks in.' );
+		$plans = $this->dispatch_plans()->get_data();
+		$this->assertSame( [], $plans['items'], 'A subscription known only by its ID is not offered as a plan, and nothing from a malformed row leaks in.' );
+		$this->assertSame( [ 'Node Daily' ], $plans['sites'], 'Its site is still a Managed on option.' );
 		$this->assertSame( [ $reader_id ], $this->filtered_ids( [ 'plan' => [ $row_plan ] ] ), 'The label on the row filters back to the reader.' );
 		$this->assertSame( [ $reader_id ], $this->filtered_ids( [ 'status' => [ 'active' ] ] ), 'A malformed row puts nobody in a status filter.' );
 	}
@@ -2428,6 +2433,132 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 			],
 			$newsletters_by_id[ $reader ],
 			'The repeated list ID collapses; two same-titled lists and a list titled "0" all survive.'
+		);
+	}
+
+	/**
+	 * Create a reader with the given stored newsletter signups.
+	 *
+	 * @param string     $name     Human name.
+	 * @param array|null $list_ids The stored list IDs, or null to store nothing.
+	 *
+	 * @return int The new user ID.
+	 */
+	private function create_newsletter_reader( string $name, ?array $list_ids ): int {
+		$user_id = $this->create_reader( $name );
+		if ( null !== $list_ids ) {
+			\Newspack\Reader_Data::update_item( $user_id, 'newsletter_subscribed_lists', wp_json_encode( $list_ids ) );
+		}
+		return $user_id;
+	}
+
+	/**
+	 * The Newsletters filter lists the readers signed up to any selected list, and
+	 * "No newsletters" lists those with no stored signups. Chosen together, the two
+	 * widen like any other pair of options.
+	 */
+	public function test_newsletter_filter_matches_any_selected_list_or_no_list() {
+		$this->login_admin();
+		$daily  = $this->create_newsletter_list( 'Daily Brief' );
+		$weekly = $this->create_newsletter_list( 'Weekend Read' );
+
+		$on_daily      = $this->create_newsletter_reader( 'OnDaily', [ $daily ] );
+		$on_weekly     = $this->create_newsletter_reader( 'OnWeekly', [ $weekly ] );
+		$on_both       = $this->create_newsletter_reader( 'OnBoth', [ $weekly, $daily ] );
+		$unsubscribed  = $this->create_newsletter_reader( 'Unsubscribed', [] );
+		$never_stored  = $this->create_newsletter_reader( 'NeverStored', null );
+		$no_newsletter = Subscribers_Wizard::NO_NEWSLETTERS;
+
+		$this->assertSame( [ $on_daily, $on_both ], $this->filtered_ids( [ 'newsletter' => [ $daily ] ] ) );
+		$this->assertSame( [ $on_daily, $on_weekly, $on_both ], $this->filtered_ids( [ 'newsletter' => [ $daily, $weekly ] ] ) );
+		$this->assertSame( [ $unsubscribed, $never_stored ], $this->filtered_ids( [ 'newsletter' => [ $no_newsletter ] ] ) );
+		$this->assertSame( [ $on_weekly, $on_both, $unsubscribed, $never_stored ], $this->filtered_ids( [ 'newsletter' => [ $no_newsletter, $weekly ] ] ) );
+	}
+
+	/**
+	 * A list ID matches whole, however it was stored. An email service's numeric
+	 * ID must not match a longer ID that starts with it, and a writer that stored
+	 * the ID as a number, or left the list as a JSON object, still matches. That
+	 * object's keys are not list IDs.
+	 */
+	public function test_newsletter_filter_matches_a_whole_list_id() {
+		$this->login_admin();
+		$on_12_string = $this->create_newsletter_reader( 'OnTwelveString', [ '12', 'abc' ] );
+		$on_12_number = $this->create_newsletter_reader( 'OnTwelveNumber', [ 7, 12 ] );
+		$on_12_keyed  = $this->create_newsletter_reader(
+			'OnTwelveKeyed',
+			[
+				1 => '12',
+				2 => 'abc',
+			]
+		);
+		$this->create_newsletter_reader( 'OnLongerIds', [ '123', 312, 'x12' ] );
+
+		$this->assertSame( [ $on_12_string, $on_12_number, $on_12_keyed ], $this->filtered_ids( [ 'newsletter' => [ '12' ] ] ) );
+		$this->assertSame( [], $this->filtered_ids( [ 'newsletter' => [ '2' ] ] ) );
+
+		// An ID is matched as text, in the form the meta is saved in.
+		$on_tag = $this->create_newsletter_reader( 'OnTag', [ 'tag-12-a.b/c' ] );
+		$this->create_newsletter_reader( 'OnNearMissTag', [ 'tag-12-aXb/c' ] );
+		$this->assertSame( [ $on_tag ], $this->filtered_ids( [ 'newsletter' => [ 'tag-12-a.b/c' ] ] ) );
+	}
+
+	/**
+	 * The Newsletters filter narrows with the others: a reader must match it and
+	 * the Plan status filter.
+	 */
+	public function test_newsletter_filter_narrows_with_the_status_filter() {
+		$this->login_admin();
+		$daily = $this->create_newsletter_list( 'Daily Brief' );
+
+		$active_on_daily = $this->create_newsletter_reader( 'ActiveOnDaily', [ $daily ] );
+		$active_on_none  = $this->create_newsletter_reader( 'ActiveOnNone', [] );
+		$this->create_newsletter_reader( 'FreeOnDaily', [ $daily ] );
+		$this->create_individual_subscription( $active_on_daily );
+		$this->create_individual_subscription( $active_on_none );
+
+		$this->assertSame(
+			[ $active_on_daily ],
+			$this->filtered_ids(
+				[
+					'status'     => [ 'active' ],
+					'newsletter' => [ $daily ],
+				]
+			)
+		);
+		$this->assertSame(
+			[ $active_on_none ],
+			$this->filtered_ids(
+				[
+					'status'     => [ 'active' ],
+					'newsletter' => [ Subscribers_Wizard::NO_NEWSLETTERS ],
+				]
+			)
+		);
+	}
+
+	/**
+	 * The screen's filter options are the site's subscription lists by title.
+	 */
+	public function test_script_data_lists_the_newsletter_filter_options() {
+		$this->login_admin();
+		$daily  = $this->create_newsletter_list( 'Daily Brief' );
+		$weekly = $this->create_newsletter_list( 'Weekend Read' );
+
+		$options = ( new Subscribers_Wizard() )->get_script_data()['newsletterLists'];
+
+		$this->assertEqualsCanonicalizing(
+			[
+				[
+					'id'    => $daily,
+					'title' => 'Daily Brief',
+				],
+				[
+					'id'    => $weekly,
+					'title' => 'Weekend Read',
+				],
+			],
+			$options
 		);
 	}
 

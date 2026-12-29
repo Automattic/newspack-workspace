@@ -100,7 +100,7 @@ class Group_Subscription_Settings {
 		\add_action( 'woocommerce_process_product_meta', [ __CLASS__, 'maybe_clear_cache_on_product_save' ] );
 
 		// A product's group toggle turns inheriting groups on or off with no event naming them.
-		\add_action( 'added_post_meta', [ __CLASS__, 'maybe_record_product_change' ], 10, 3 );
+		\add_action( 'added_post_meta', [ __CLASS__, 'maybe_record_product_change' ], 10, 4 );
 		\add_action( 'updated_post_meta', [ __CLASS__, 'maybe_record_product_change' ], 10, 3 );
 		\add_action( 'deleted_post_meta', [ __CLASS__, 'maybe_record_product_change' ], 10, 3 );
 
@@ -736,9 +736,8 @@ class Group_Subscription_Settings {
 		}
 		$subscription->update_meta_data( $meta_key, $name );
 		$subscription->save();
-		// A rename can be the group's first settings save. Fixing the slug now keeps a
-		// second rename, before anything reads the slug, from moving it.
-		Group_Subscription::get_slug( $subscription );
+		/** This action is documented in update_subscription_settings(). */
+		do_action( 'newspack_group_subscription_settings_updated', $subscription, [ 'name' ] );
 	}
 
 	/**
@@ -1483,14 +1482,66 @@ class Group_Subscription_Settings {
 	 * @param int|int[] $meta_ids Meta ID(s).
 	 * @param int       $post_id  Post ID.
 	 * @param string    $meta_key Meta key.
+	 * @param mixed     $added    The value, when the meta is being added.
 	 */
-	public static function maybe_record_product_change( $meta_ids, $post_id, $meta_key ) {
+	public static function maybe_record_product_change( $meta_ids, $post_id, $meta_key, $added = null ) {
 		// The key first: these hooks fire for every post meta write on the site.
 		if ( self::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled' !== $meta_key || ! in_array( \get_post_type( $post_id ), [ 'product', 'product_variation' ], true ) ) {
 			return;
 		}
 		// Autoloaded: reader data reads it on every logged-in page view.
 		\update_option( self::PRODUCTS_CHANGED_AT_OPTION, time(), true );
+
+		// A product's first save stores "no", which is what having no toggle already meant.
+		if ( null !== $added && ! \wc_string_to_bool( $added ) ) {
+			return;
+		}
+
+		/**
+		 * Fires when a product's group subscription toggle is added, changed or removed.
+		 * Every subscription to the product without a toggle of its own turns on or off
+		 * with it, and no other hook names them.
+		 *
+		 * @param int $product_id Product or variation ID.
+		 */
+		do_action( 'newspack_group_subscription_product_toggled', (int) $post_id );
+	}
+
+	/**
+	 * Whether a subscription is a group only while a given product says so: it is a
+	 * subscription to that product and has no toggle of its own.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @param int              $product_id   Product or variation ID.
+	 *
+	 * @return bool
+	 */
+	public static function inherits_toggle_from( \WC_Subscription $subscription, int $product_id ): bool {
+		return '' === (string) $subscription->get_meta( self::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', true )
+			&& (int) WooCommerce_Subscriptions::get_subscription_product_id( $subscription ) === $product_id;
+	}
+
+	/**
+	 * Subscriptions that have members, whether or not they are groups now, in ID order.
+	 * Read from the members' own records, so the cost follows the number of groups in
+	 * use rather than the number of subscriptions.
+	 *
+	 * @param int $after_id Return IDs above this one.
+	 * @param int $limit    Most IDs to return.
+	 *
+	 * @return int[]
+	 */
+	public static function get_subscription_ids_with_members( int $after_id, int $limit ): array {
+		global $wpdb;
+		$ids = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare(
+				"SELECT DISTINCT CAST( meta_value AS UNSIGNED ) AS subscription_id FROM {$wpdb->usermeta} WHERE meta_key = %s AND CAST( meta_value AS UNSIGNED ) > %d ORDER BY subscription_id LIMIT %d",
+				Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY,
+				$after_id,
+				$limit
+			)
+		);
+		return array_map( 'intval', $ids );
 	}
 
 	/**

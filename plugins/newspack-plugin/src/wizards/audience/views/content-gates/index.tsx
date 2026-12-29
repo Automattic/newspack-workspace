@@ -23,6 +23,7 @@ import MeteringSettings from './edit/metering-settings';
 import ContentGifting from './edit/content-gifting';
 import Institutions from './institutions';
 import InstitutionEdit from './institutions/edit';
+import { withMembershipsNotice } from './memberships-notice';
 import { AUDIENCE_CONTENT_GATES_WIZARD_SLUG, BASE_HEADER_TEXT } from './consts';
 
 const ROOT = [ { label: __( 'Audience Management', 'newspack-plugin' ) } ];
@@ -36,15 +37,17 @@ const ACCESS_CONTROL_INSTITUTIONS = [ ...ACCESS_CONTROL, { label: __( 'Instituti
 const GATES_ROUTE = '/content-gates';
 const getConfig = () => window.newspackAudienceContentGates;
 
-const GuardedContentGates = requireAudienceManagement( ContentGates, {
+// The Memberships warning sits inside the Audience Management guard: with Audience
+// Management off, the prerequisite state is the one thing these screens should say.
+const GuardedContentGates = requireAudienceManagement( withMembershipsNotice( ContentGates ), {
 	description: __( 'Access Control needs accounts, sign-in, and account emails. Audience Management provides them.', 'newspack-plugin' ),
 	getConfig,
 } );
-const GuardedEdit = redirectWithoutAudienceManagement( Edit, GATES_ROUTE, getConfig );
-const GuardedMeteringSettings = redirectWithoutAudienceManagement( MeteringSettings, GATES_ROUTE, getConfig );
-const GuardedContentGifting = redirectWithoutAudienceManagement( ContentGifting, GATES_ROUTE, getConfig );
-const GuardedInstitutions = redirectWithoutAudienceManagement( Institutions, GATES_ROUTE, getConfig );
-const GuardedInstitutionEdit = redirectWithoutAudienceManagement( InstitutionEdit, GATES_ROUTE, getConfig );
+const GuardedEdit = redirectWithoutAudienceManagement( withMembershipsNotice( Edit ), GATES_ROUTE, getConfig );
+const GuardedMeteringSettings = redirectWithoutAudienceManagement( withMembershipsNotice( MeteringSettings ), GATES_ROUTE, getConfig );
+const GuardedContentGifting = redirectWithoutAudienceManagement( withMembershipsNotice( ContentGifting ), GATES_ROUTE, getConfig );
+const GuardedInstitutions = redirectWithoutAudienceManagement( withMembershipsNotice( Institutions ), GATES_ROUTE, getConfig );
+const GuardedInstitutionEdit = redirectWithoutAudienceManagement( withMembershipsNotice( InstitutionEdit ), GATES_ROUTE, getConfig );
 
 const AudienceContentGates = ( props: object, ref: React.ForwardedRef< HTMLDivElement > ) => {
 	// Without Audience Management these tabs only redirect back to Content Gates, so they are not offered.

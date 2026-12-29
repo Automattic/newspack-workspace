@@ -151,8 +151,9 @@ final class Core {
 	 *
 	 * A trimmed copy of `Newspack::asset_version()` in newspack-plugin, without
 	 * its cache reset or logging. This plugin must work without newspack-plugin,
-	 * so it can't call that one. newspack-ads, newspack-blocks, newspack-listings
-	 * and newspack-newsletters each carry this copy; a change to the name check
+	 * so it can't call that one. newspack-ads, newspack-content-blocks,
+	 * newspack-listings, newspack-newsletters and newspack-plugin's
+	 * Newspack_Blocks class each carry this copy; a change to the name check
 	 * belongs in all of them and in the original.
 	 *
 	 * @param string $name Asset path relative to `dist/`, without the extension.

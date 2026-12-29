@@ -67,6 +67,9 @@ describe( 'newspack-ui dropdowns', () => {
 			};
 			Object.defineProperty( content, 'style', { value: inline } );
 			content.getBoundingClientRect = () => {
+				if ( 'block' !== content.style.display && ! content.closest( '.active' ) ) {
+					return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
+				}
 				const flipped = 'auto' === content.style.top;
 				const bottom = fits || flipped ? window.innerHeight - 10 : window.innerHeight + 50;
 				return { top: bottom - 100, bottom, left: 10, right: 110, width: 100, height: 100 };

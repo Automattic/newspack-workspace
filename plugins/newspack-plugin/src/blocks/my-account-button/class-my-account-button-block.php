@@ -10,6 +10,7 @@ namespace Newspack\Blocks\My_Account_Button;
 use Newspack\Reader_Activation;
 use Newspack\Newspack_UI_Icons;
 use Newspack\Newspack;
+use Newspack\Sign_In_Page;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -107,7 +108,7 @@ final class My_Account_Button_Block {
 			$href = $account_url;
 			$should_modal_trigger = '';
 		} else {
-			$href = '#';
+			$href = Sign_In_Page::is_active() && '' !== $account_url ? Sign_In_Page::get_link_url() : '#';
 			$should_modal_trigger = 'data-newspack-reader-account-link';
 		}
 

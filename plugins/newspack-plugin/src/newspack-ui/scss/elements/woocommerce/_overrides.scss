@@ -21,7 +21,7 @@
 	}
 
 	.newspack-ui__input-card {
-		label {
+		label:where(:not(.newspack-ui__switch)) {
 			display: block;
 		}
 	}
@@ -309,6 +309,10 @@
 			max-width: 100%;
 		}
 	}
+}
+
+iframe[src*="js.stripe.com"] {
+	color-scheme: light;
 }
 
 /** See #3292. */

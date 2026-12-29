@@ -1,0 +1,31 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "newspack/color-scheme-switch",
+	"title": "Light and Dark Switch",
+	"category": "newspack",
+	"description": "Lets readers choose the light or dark version of your site.",
+	"keywords": [
+		"dark mode",
+		"appearance",
+		"color",
+		"toggle"
+	],
+	"textdomain": "newspack-plugin",
+	"supports": {
+		"anchor": true,
+		"align": false,
+		"html": false,
+		"spacing": {
+			"margin": true
+		}
+	},
+	"styles": [
+		{ "name": "default", "label": "Simple", "isDefault": true },
+		{ "name": "toggle", "label": "Toggle" },
+		{ "name": "day-night", "label": "Day and night" }
+	],
+	"example": {},
+	"style": "file:../../../dist/color-scheme-switch-block.css",
+	"viewScript": "file:../../../dist/color-scheme-switch-block.js"
+}

@@ -1,4 +1,9 @@
 /**
+ * External dependencies
+ */
+import clsx from 'clsx';
+
+/**
  * WordPress dependencies
  */
 import { useBlockProps } from '@wordpress/block-editor';
@@ -12,6 +17,7 @@ import { getSharedAuthorContext } from '../../shared/author-context';
 import { useUserAvatar, usePostAuthors, useDefaultAvatar } from './hooks';
 import { useCustomByline, extractAuthorIdsFromByline } from '../../shared/hooks/use-custom-byline';
 import { getOverlapMaskStyle } from './utils';
+import { useBylineSponsors, sponsorsReplaceAuthors } from '../../shared/hooks/use-byline-sponsors';
 import AvatarWrapper from './avatar-wrapper';
 import AvatarInspectorControls from './inspector';
 import type { AvatarData } from './hooks';
@@ -66,6 +72,7 @@ const Edit = ( { attributes, context, setAttributes }: AvatarEditProps ) => {
 	const avatar = useUserAvatar( { userId: attributes?.userId, postId, postType } );
 	const allAuthors = usePostAuthors( { postId, postType } );
 	const { bylineActive, bylineContent } = useCustomByline( postId, postType );
+	const sponsors = useBylineSponsors( postId, postType );
 
 	// Memoize author ID extraction to avoid running regex on every render.
 	const authorIds: number[] = useMemo( () => extractAuthorIdsFromByline( bylineContent ), [ bylineContent ] );
@@ -126,6 +133,32 @@ const Edit = ( { attributes, context, setAttributes }: AvatarEditProps ) => {
 			<>
 				<AvatarInspectorControls attributes={ attributes } setAttributes={ setAttributes } />
 				<div { ...blockProps }>{ renderAvatar( parentAvatar, 'nested-author' ) }</div>
+			</>
+		);
+	}
+
+	if ( sponsorsReplaceAuthors( sponsors ) ) {
+		const sponsorsWithLogos = ( sponsors?.sponsors ?? [] ).filter( sponsor => sponsor.logo );
+		return (
+			<>
+				<AvatarInspectorControls attributes={ attributes } setAttributes={ setAttributes } />
+				<div { ...blockProps } className={ clsx( blockProps.className, sponsorsWithLogos.length && 'has-sponsor-logos' ) }>
+					{ sponsorsWithLogos.length ? (
+						sponsorsWithLogos.map( ( sponsor, index ) => (
+							<AvatarWrapper
+								key={ `sponsor-${ index }` }
+								avatar={ { src: sponsor.logo?.src, alt: sponsor.name } }
+								size={ attributes.size }
+								attributes={ attributes }
+								overlapMaskStyle={ overlapMaskStyle }
+								sponsorUrl={ sponsor.url }
+								isSponsor
+							/>
+						) )
+					) : (
+						<AvatarWrapper size={ attributes.size } attributes={ attributes } placeholder />
+					) }
+				</div>
 			</>
 		);
 	}

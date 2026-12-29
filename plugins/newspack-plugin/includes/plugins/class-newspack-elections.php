@@ -56,12 +56,14 @@ class Newspack_Elections {
 			}
 			\register_block_pattern(
 				'newspack-elections/' . $slug,
-				[
-					'categories'  => [ 'newspack-plugin' ],
-					'title'       => $title,
-					'description' => _x( 'Help format and provide context to AP and DDHQ elections embeds.', 'Block pattern description', 'newspack-plugin' ),
-					'content'     => $content,
-				]
+				Starter_Content::with_content_loop_v2(
+					[
+						'categories'  => [ 'newspack-plugin' ],
+						'title'       => $title,
+						'description' => _x( 'Help format and provide context to AP and DDHQ elections embeds.', 'Block pattern description', 'newspack-plugin' ),
+						'content'     => $content,
+					]
+				)
 			);
 		}
 	}

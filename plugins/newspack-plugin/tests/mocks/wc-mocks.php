@@ -277,23 +277,7 @@ class WC_Gateway_Stripe {
 	}
 }
 
-class WC_Stripe {
-	protected static $instance = null;
-	public $connect = null;
-	public static function get_instance() {
-		if ( is_null( self::$instance ) ) {
-			self::$instance = new self();
-			self::$instance->connect = self::$instance;
-		}
-		return self::$instance;
-	}
-	public function is_connected( $mode = 'live' ) {
-		return false;
-	}
-	public function is_connected_via_oauth( $mode = 'live' ) {
-		return false;
-	}
-}
+require_once __DIR__ . '/wc-stripe-mock.php';
 
 class WC_Stripe_Feature_Flags {
 	public static function is_upe_checkout_enabled() {
@@ -872,6 +856,21 @@ class WC_Product {
 		return $this->meta[ $key ] ?? '';
 	}
 	/**
+	 * Whether the meta key has a stored value, as WC_Data::meta_exists() answers.
+	 * A stored empty string still exists, which is what tells "unset" from "no".
+	 *
+	 * @param string $key Meta key.
+	 */
+	public function meta_exists( $key ) {
+		return array_key_exists( $key, $this->meta );
+	}
+	/**
+	 * Whether the product is virtual (nothing ships). Set with the `virtual` data key.
+	 */
+	public function is_virtual() {
+		return (bool) ( $this->data['virtual'] ?? false );
+	}
+	/**
 	 * Stage a meta value in memory, as WC_Data::update_meta_data() does before a
 	 * save(). Kept minimal — no meta-id bookkeeping — because callers read the
 	 * value straight back with get_meta().
@@ -1444,7 +1443,19 @@ class WC_Order_Refund {
 		return $this->get_date_created();
 	}
 	public function get_meta( $field_name ) {
-		return '';
+		return $this->data['meta'][ $field_name ] ?? '';
+	}
+	public function update_meta_data( $field_name, $value ) {
+		$this->data['meta'][ $field_name ] = $value;
+	}
+	public function get_amount() {
+		return $this->data['amount'] ?? 0;
+	}
+	public function get_currency() {
+		return $this->data['currency'] ?? 'USD';
+	}
+	public function get_refunded_payment() {
+		return ! empty( $this->data['refunded_payment'] );
 	}
 }
 
@@ -1574,7 +1585,7 @@ class WC_Subscription {
 		if ( ! is_array( $statuses ) ) {
 			$statuses = [ $statuses ];
 		}
-		return in_array( $this->data['status'], $statuses, true );
+		return apply_filters( 'woocommerce_order_has_status', in_array( $this->data['status'], $statuses, true ), $this, $statuses );
 	}
 	public function get_date_created() {
 		return new WC_DateTime( $this->data['date_created'] ?? 'now' );
@@ -1668,6 +1679,7 @@ class WC_Subscription {
 	 * @throws Exception When the staged `can_update_to` forbids the transition.
 	 */
 	public function update_status( $status, $note = '' ) {
+		do_action( 'woocommerce_subscription_pre_update_status', $this->data['status'], $status, $this );
 		if ( ! $this->can_be_updated_to( $status ) ) {
 			throw new Exception( sprintf( 'Unable to change subscription status to "%s".', esc_html( $status ) ) );
 		}
@@ -1688,6 +1700,16 @@ class WC_Subscription {
 	}
 	public function get_billing_email() {
 		return $this->data['billing_email'] ?? '';
+	}
+	public function set_billing_email( $email ) {
+		$this->data['billing_email'] = (string) $email;
+	}
+	/**
+	 * Like the real WC_Subscription, so wc_get_orders() can tell a subscription
+	 * apart from an order when a test stages one in the order store.
+	 */
+	public function get_type() {
+		return 'shop_subscription';
 	}
 	public function get_currency() {
 		return $this->data['currency'] ?? '';
@@ -2799,6 +2821,9 @@ function wcs_price_string( $args = [] ) {
 		? sprintf( '%s / %s', $amount, $period )
 		: sprintf( '%s every %d %ss', $amount, $interval, $period );
 }
+function wc_get_price_decimals() {
+	return 2;
+}
 function wcs_get_canonical_product_id( $item ) {
 	if ( is_object( $item ) && method_exists( $item, 'get_product_id' ) ) {
 		// Real WCS: the variation ID is the canonical ID when present.
@@ -2867,6 +2892,28 @@ if ( ! function_exists( 'wc_time_format' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wc_format_datetime' ) ) {
+	/**
+	 * Mirror of WC's wc_format_datetime(): a date in the given format, or in
+	 * the site's date format by default. An empty string when there is no
+	 * date to format.
+	 *
+	 * @param WC_DateTime|null $date   Date to format.
+	 * @param string           $format Optional. Date format; defaults to the site's.
+	 *
+	 * @return string
+	 */
+	function wc_format_datetime( $date, $format = '' ) {
+		if ( ! $format ) {
+			$format = wc_date_format();
+		}
+		if ( ! is_a( $date, 'WC_DateTime' ) ) {
+			return '';
+		}
+		return $date->date_i18n( $format );
+	}
+}
+
 /**
  * Real WC: order statuses considered "paid" (payment received).
  */
@@ -2900,6 +2947,14 @@ function wc_get_orders( $args ) {
 			$orders,
 			function( $order ) use ( $types ) {
 				return in_array( method_exists( $order, 'get_type' ) ? $order->get_type() : 'shop_order', $types, true );
+			}
+		);
+	}
+	if ( isset( $args['parent'] ) ) {
+		$orders = array_filter(
+			$orders,
+			function( $order ) use ( $args ) {
+				return method_exists( $order, 'get_parent_id' ) && (int) $order->get_parent_id() === (int) $args['parent'];
 			}
 		);
 	}
@@ -3137,6 +3192,10 @@ if ( ! class_exists( 'WC_Order_Factory' ) ) {
 }
 function wc_get_order( $order_id ) {
 	global $orders_database, $subscriptions_database;
+	// Real WC: an order object passes through as itself.
+	if ( is_object( $order_id ) ) {
+		return $order_id;
+	}
 	foreach ( $orders_database as $order ) {
 		if ( $order->get_id() === $order_id ) {
 			return $order;
@@ -3600,8 +3659,12 @@ function wcs_get_orders_with_meta_query( $args ) {
 	// Default: page the mock subscriptions database honoring limit/offset,
 	// mirroring wc_get_orders' paginate => true return shape. Meta query clauses
 	// comparing with `=` (the default) are honored; other compares are ignored.
+	// `post__in` is honored too, [ 0 ] (WCS's "no results" sentinel) included.
 	$ids = [];
 	foreach ( $subscriptions_database as $id => $subscription ) {
+		if ( isset( $args['post__in'] ) && ! in_array( (int) $id, array_map( 'intval', (array) $args['post__in'] ), true ) ) {
+			continue;
+		}
 		foreach ( $args['meta_query'] ?? [] as $clause ) {
 			if ( is_array( $clause ) && isset( $clause['key'], $clause['value'] ) && '=' === ( $clause['compare'] ?? '=' )
 				&& (string) $subscription->get_meta( $clause['key'], true ) !== (string) $clause['value'] ) {

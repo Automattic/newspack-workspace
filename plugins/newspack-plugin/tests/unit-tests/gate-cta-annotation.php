@@ -27,7 +27,7 @@ class Newspack_Test_Gate_CTA_Annotation extends WP_UnitTestCase {
 	 * They must never both fire for one conversion. Today they can't, because the
 	 * in-gate checkout button renders as `<button type="submit">` while the CTA click
 	 * listener binds only to `<a data-newspack-cta>`. That is a property of
-	 * newspack-blocks' markup, not a guarantee — if the checkout button ever becomes an
+	 * the block's markup, not a guarantee — if the checkout button ever becomes an
 	 * anchor, a single in-gate checkout would both stamp the form AND persist a replay
 	 * record, and the two paths would silently double-attribute.
 	 *
@@ -36,11 +36,8 @@ class Newspack_Test_Gate_CTA_Annotation extends WP_UnitTestCase {
 	 * listener, not to delete the assertion.
 	 */
 	public function test_in_gate_checkout_button_is_not_an_anchor() {
-		$view = dirname( NEWSPACK_PLUGIN_FILE ) . '/../newspack-blocks/src/blocks/checkout-button/view.php';
-		if ( ! file_exists( $view ) ) {
-			$this->markTestSkipped( 'newspack-blocks sibling checkout is not available.' );
-		}
-		// Reading a local sibling file in a test; not remote, nothing to cache.
+		$view = NEWSPACK_ABSPATH . 'src/blocks/checkout-button/view.php';
+		// Reading a local file in a test; not remote, nothing to cache.
 		$source = file_get_contents( $view ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
 
 		$this->assertStringContainsString(

@@ -1,3 +1,10 @@
+## newspack-listings [3.8.2](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.8.1...newspack-listings@3.8.2) (2026-12-16)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.2
+
 ## newspack-listings [3.8.1](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.8.0...newspack-listings@3.8.1) (2026-12-15)
 
 

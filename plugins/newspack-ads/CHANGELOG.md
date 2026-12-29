@@ -1,3 +1,10 @@
+## newspack-ads [3.16.1](https://github.com/Automattic/newspack-workspace/compare/newspack-ads@3.16.0...newspack-ads@3.16.1) (2026-12-16)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.2
+
 # newspack-ads [3.16.0](https://github.com/Automattic/newspack-workspace/compare/newspack-ads@3.15.9...newspack-ads@3.16.0) (2026-12-07)
 
 

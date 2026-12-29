@@ -190,6 +190,19 @@ declare module 'newspack-components' {
 	}
 
 	function DataViews< Item >( props: DataViewsProps< Item > ): import( 'react' ).JSX.Element;
+
+	/**
+	 * Mirrors the subset of `packages/components/src/page`'s `PageProps` this unit uses.
+	 */
+	interface PageProps {
+		breadcrumbItems?: { label?: import( 'react' ).ReactNode; url?: string; count?: number; countLabel?: string }[];
+		actions?: import( 'react' ).ReactNode;
+		showIcon?: boolean;
+		className?: string;
+		children?: import( 'react' ).ReactNode;
+	}
+
+	function Page( props: PageProps ): import( 'react' ).JSX.Element;
 }
 
 /**

@@ -7,6 +7,7 @@
 
 namespace Newspack\Wizards\Newspack;
 
+use Newspack\Dark_Mode;
 use Newspack\OAuth;
 use Newspack\Wizard;
 use Newspack\Everlit_Configuration_Manager;
@@ -94,8 +95,8 @@ class Newspack_Settings extends Wizard {
 				'label' => __( 'Theme and Brand', 'newspack-plugin' ),
 			],
 		];
-		// These are Newspack Theme mods; other themes, the block theme included, ignore them.
-		if ( 'newspack-theme' !== get_template() ) {
+		// The tab holds Newspack Theme mods, and the dark mode and logos of the block theme. Other themes ignore them.
+		if ( 'newspack-theme' !== get_template() && ! Dark_Mode::is_supported() ) {
 			unset( $newspack_settings['theme-and-brand'] );
 		}
 		if ( Complianz::is_complianz_active() ) {

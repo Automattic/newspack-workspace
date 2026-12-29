@@ -48,6 +48,8 @@ jest.mock( '../../../../packages/components/src', () => ( {
 	Router: { useHistory: () => ( { push: jest.fn() } ), useLocation: () => ( { pathname: '/' } ) },
 } ) );
 
+jest.mock( '../flows/ExportReadersFlow', () => () => require( 'react' ).createElement( 'div', null, 'Export readers' ) );
+
 jest.mock( '../data/use-avatars', () => ( { SHOW_AVATARS: false, useAvatars: () => ( { avatars: {}, loading: false } ) } ) );
 
 let headerCalls = [];
@@ -488,6 +490,74 @@ describe( 'the newsletters column', () => {
 } );
 
 /**
+ * The Newsletters filter offers the site's lists and "No newsletters". The lists
+ * come with the page, so a site without the Newsletters plugin has none and gets
+ * no filter.
+ */
+describe( 'the newsletters filter', () => {
+	beforeEach( () => {
+		headerCalls = [];
+		mockDataViewsProps = null;
+		apiFetch.mockReset();
+		apiFetch.mockResolvedValue( { items: [ subscriber( 1 ) ], total: 1, pages: 1 } );
+	} );
+
+	afterEach( () => {
+		delete window.newspackSubscribers;
+	} );
+
+	/** Mount the list on a site with the given newsletter lists, and return the Newsletters field. */
+	const mountWithLists = async newsletterLists => {
+		window.newspackSubscribers = { newsletterLists };
+		await act( async () => {
+			render( <SubscriberList /> );
+		} );
+		return mockDataViewsProps.fields.find( field => 'newsletters' === field.id );
+	};
+
+	it( 'offers the lists of the site by title, then "No newsletters"', async () => {
+		const field = await mountWithLists( [ { id: 'newspack-42', title: 'Daily Brief' } ] );
+
+		expect( field.elements.map( ( { value, label } ) => [ value, label ] ) ).toEqual( [
+			[ 'newspack-42', 'Daily Brief' ],
+			[ 'newspack-no-newsletters', 'No newsletters' ],
+		] );
+		expect( field.getValue( { item: { newsletters: [ { id: 'newspack-42', title: 'Daily Brief' } ] } } ) ).toEqual( [ 'newspack-42' ] );
+	} );
+
+	it( 'offers nothing on a site with no lists, so DataViews shows no filter', async () => {
+		const field = await mountWithLists( [] );
+
+		expect( field.elements ).toEqual( [] );
+	} );
+
+	it( 'shows the Newsletters column when the filter is turned on, and lets it be hidden again', async () => {
+		await mountWithLists( [ { id: 'newspack-42', title: 'Daily Brief' } ] );
+		const filtered = {
+			...mockDataViewsProps.view,
+			filters: [ { field: 'newsletters', operator: 'isAny', value: [ 'newspack-42' ] } ],
+		};
+		expect( filtered.fields ).not.toContain( 'newsletters' );
+		expect( screen.queryByText( /sign-ups this site has stored/ ) ).not.toBeInTheDocument();
+
+		await act( async () => {
+			mockDataViewsProps.onChangeView( filtered );
+		} );
+		expect( mockDataViewsProps.view.fields ).toContain( 'newsletters' );
+		// The filter reads stored sign-ups, and says so while it is on.
+		expect( screen.getByText( /sign-ups this site has stored/ ) ).toBeInTheDocument();
+
+		await act( async () => {
+			mockDataViewsProps.onChangeView( {
+				...mockDataViewsProps.view,
+				fields: mockDataViewsProps.view.fields.filter( field => field !== 'newsletters' ),
+			} );
+		} );
+		expect( mockDataViewsProps.view.fields ).not.toContain( 'newsletters' );
+	} );
+} );
+
+/**
  * Subscriptions other network sites manage sit in the list beside the local ones.
  * The site that manages each one is named after the plan rather than inside its
  * link, and the Managed on filter narrows the list by it.
@@ -897,5 +967,58 @@ describe( 'the Support, Subscription and Donation columns', () => {
 		} );
 
 		expect( field( 'plans' ).elements.map( ( { value } ) => value ) ).toEqual( values );
+	} );
+} );
+
+describe( 'the Export header action', () => {
+	beforeEach( () => {
+		headerCalls = [];
+		apiFetch.mockReset();
+		apiFetch.mockResolvedValue( page( 2 ) );
+	} );
+	afterEach( () => {
+		delete window.newspackSubscribers;
+	} );
+
+	it( 'offers Export only when canExport', async () => {
+		window.newspackSubscribers = { canExport: true };
+		await act( async () => {
+			render( <SubscriberList /> );
+		} );
+		expect( lastHeaderCall().actions.map( a => a.label ) ).toEqual( [ 'Export' ] );
+
+		headerCalls = [];
+		delete window.newspackSubscribers;
+		await act( async () => {
+			render( <SubscriberList /> );
+		} );
+		expect( lastHeaderCall().actions ).toBeUndefined();
+	} );
+
+	it( 'disables Export while loading', async () => {
+		window.newspackSubscribers = { canExport: true };
+		apiFetch.mockReturnValue( new Promise( () => {} ) );
+		render( <SubscriberList /> );
+		expect( lastHeaderCall().actions[ 0 ].disabled ).toBe( true );
+	} );
+
+	it( 'disables Export when the read fails', async () => {
+		window.newspackSubscribers = { canExport: true };
+		apiFetch.mockRejectedValue( new Error( 'nope' ) );
+		await act( async () => {
+			render( <SubscriberList /> );
+		} );
+		expect( lastHeaderCall().actions[ 0 ].disabled ).toBe( true );
+	} );
+
+	it( 'opens the export modal from the action', async () => {
+		window.newspackSubscribers = { canExport: true };
+		await act( async () => {
+			render( <SubscriberList /> );
+		} );
+		expect( lastHeaderCall().actions[ 0 ].disabled ).toBe( false );
+		expect( screen.queryByText( 'Export readers' ) ).toBeNull();
+		act( () => lastHeaderCall().actions[ 0 ].action() );
+		expect( screen.getByText( 'Export readers' ) ).toBeInTheDocument();
 	} );
 } );

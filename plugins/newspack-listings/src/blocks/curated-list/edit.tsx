@@ -50,8 +50,7 @@ import { getCuratedListClasses, useDidMount } from '../../editor/utils';
 /**
  * `Button`'s types have dropped the legacy `isLarge` prop in this package
  * version (only `isSmall` remains) - re-type at this boundary to preserve the
- * existing call below without altering runtime behavior, matching the
- * `Toolbar` re-typing pattern in newspack-blocks' `blocks/iframe/edit.tsx`.
+ * existing call below without altering runtime behavior.
  */
 const LegacyButton = Button as import('react').FC< import('react').ComponentProps< typeof Button > & { isLarge?: boolean } >;
 
@@ -775,7 +774,7 @@ const CuratedListEditorComponent = ( {
 
 // The wordpress/data HOCs type mapSelect/mapDispatch params loosely (registry
 // select/dispatch, Record ownProps); accept what they pass and narrow once,
-// matching the pattern used in newspack-blocks' homepage-articles/utils.ts.
+// matching the pattern used in newspack-content-blocks' homepage-articles/utils.ts.
 type Select = ( namespace: string ) => {
 	// core/block-editor
 	getBlocksByClientId: ( clientId: string ) => Block[];
@@ -817,8 +816,7 @@ const mapDispatchToProps = ( dispatch: DataRegistry[ 'dispatch' ] ) => {
 // signature; behaviorally identical either way. `compose` itself is untyped
 // (returns `(...args: unknown[]) => unknown`), and `withSelect`/`withDispatch`
 // type their injected props loosely - re-type the composed result at this
-// boundary to the shape `registerBlockType` actually needs, matching the
-// pattern used in newspack-blocks' carousel/edit.tsx.
+// boundary to the shape `registerBlockType` actually needs.
 export const CuratedListEditor = compose(
 	withSelect( mapStateToProps ),
 	withDispatch( mapDispatchToProps )

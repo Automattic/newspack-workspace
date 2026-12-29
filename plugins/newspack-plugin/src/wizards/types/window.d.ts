@@ -1,4 +1,38 @@
 declare global {
+	/**
+	 * What the Readers screen's export modal needs, localized as
+	 * window.newspackSubscribers.export. The two option maps and printProducts
+	 * come from CSV_Exports::get_modal_options(), the same source as the PHP
+	 * export modal.
+	 */
+	interface NewspackReadersExportConfig {
+		ajaxUrl: string;
+		action: string;
+		stopAction: string;
+		nonce: string;
+		maxCustomDateFormatLength: number;
+		// Delimiter key (what the form posts) => translated label.
+		delimiters: Record< string, string >;
+		// PHP date format => "sample (format)" label.
+		dateFormats: Record< string, string >;
+		// Whether any product is print, and the shipping products nobody marked,
+		// for the notice the modal shows while none is.
+		printProducts: NewspackPrintProducts;
+	}
+
+	/**
+	 * CSV_Exports::get_modal_options()'s printProducts. `unmarked` comes from
+	 * Print_Products::get_unmarked_shipping_products(): up to ten products, and
+	 * how many there are in all. It's empty once any product is print.
+	 */
+	interface NewspackPrintProducts {
+		hasAny: boolean;
+		unmarked: {
+			items: Array< { id: number; name: string; editUrl: string } >;
+			total: number;
+		};
+	}
+
 	interface Window {
 		newspackWizardsAdminHeader: {
 			tabs: Array<{
@@ -23,7 +57,6 @@ declare global {
 				| import( '../../../packages/components/src/sortable-newsletter-list-control' ).NewsletterList[]
 				| { errors: Record< string, string > };
 			my_account_links_menus?: Array< { value: string; label: string } >;
-			is_block_theme?: boolean;
 			// Settings > Discussion "Show Avatars", which Reader Profile Photos needs.
 			show_avatars?: boolean;
 			// Reader Profile Photos is offered on block themes only.
@@ -39,7 +72,6 @@ declare global {
 			// features are available, so every read guards with `?.`.
 			available_products?: PurchasableProductOption[];
 			content_gifting?: {
-				has_metering?: boolean;
 				can_use_gifting?: {
 					errors?: Record< string, string[] >;
 				};
@@ -135,6 +167,13 @@ declare global {
 			// controls inert until cutover. Same wp_localize_script() stringification
 			// as presave_checks_enabled above ('1'/''), so read it truthily.
 			feeds_governed_by_memberships?: boolean | string;
+			// Why the feed control has no effect, when an integration decides what feeds
+			// show. Empty when the publisher may choose.
+			feed_restriction_lock_reason?: string;
+			// '1' while WooCommerce Memberships is active, which shows the warning on
+			// every screen that edits gates. Only ever the wp_localize_script() string;
+			// nothing writes a boolean back.
+			memberships_active?: string;
 			institutional_access_default_text?: string;
 			comment_restriction_default_message?: string;
 			// Audience Management is a prerequisite for content gates. Only ever the
@@ -167,6 +206,12 @@ declare global {
 			// Whether the site has plans, and donations through WooCommerce, to show.
 			hasPlans?: boolean;
 			tracksDonations?: boolean;
+			// The site's newsletter lists, for the Newsletters filter. Empty without the Newsletters plugin.
+			newsletterLists?: Array< { id: string; title: string } >;
+			// Whether the current user may export readers. The settings below
+			// are sent only when they may.
+			canExport?: boolean;
+			export?: NewspackReadersExportConfig;
 		};
 		newspack_aux_data?: {
 			has_completed_setup?: boolean | string;

@@ -248,6 +248,7 @@ final class Newspack_Popups_Model {
 					update_post_meta( $id, $key, $value );
 					break;
 				case 'manual_only':
+				case 'show_on_gated_views':
 					update_post_meta( $id, $key, wp_validate_boolean( $value ) );
 					break;
 				case 'post_types':
@@ -345,6 +346,7 @@ final class Newspack_Popups_Model {
 			'archive_insertion_is_repeating' => FILTER_VALIDATE_BOOLEAN,
 			'utm_suppression'                => FILTER_SANITIZE_FULL_SPECIAL_CHARS,
 			'additional_classes'             => FILTER_SANITIZE_FULL_SPECIAL_CHARS,
+			'show_on_gated_views'            => FILTER_VALIDATE_BOOLEAN,
 		];
 
 		$options = [];
@@ -519,6 +521,7 @@ final class Newspack_Popups_Model {
 			'overlay_size'                   => get_post_meta( $id, 'overlay_size', true ),
 			'no_overlay_background'          => get_post_meta( $id, 'no_overlay_background', true ),
 			'manual_only'                    => get_post_meta( $id, 'manual_only', true ),
+			'show_on_gated_views'            => get_post_meta( $id, 'show_on_gated_views', true ),
 			'placement'                      => get_post_meta( $id, 'placement', true ),
 			'trigger_type'                   => get_post_meta( $id, 'trigger_type', true ),
 			'trigger_delay'                  => get_post_meta( $id, 'trigger_delay', true ),
@@ -547,7 +550,7 @@ final class Newspack_Popups_Model {
 			ARRAY_FILTER_USE_BOTH
 		);
 
-		return wp_parse_args(
+		$popup_options = wp_parse_args(
 			$filtered_options,
 			[
 				'background_color'               => '#FFFFFF',
@@ -566,6 +569,7 @@ final class Newspack_Popups_Model {
 				'overlay_size'                   => 'medium',
 				'no_overlay_background'          => false,
 				'manual_only'                    => false,
+				'show_on_gated_views'            => false,
 				'placement'                      => 'inline',
 				'trigger_type'                   => 'time',
 				'trigger_delay'                  => 0,
@@ -581,6 +585,14 @@ final class Newspack_Popups_Model {
 				'excluded_tags'                  => [],
 			]
 		);
+
+		// A gate replaces the content these placements belong to. The editor shows the
+		// option as off for them, but keeps the saved value in case the placement changes back.
+		if ( in_array( $popup_options['placement'], [ 'inline', 'archives' ], true ) ) {
+			$popup_options['show_on_gated_views'] = false;
+		}
+
+		return $popup_options;
 	}
 
 	/**
@@ -1258,6 +1270,7 @@ final class Newspack_Popups_Model {
 		$classes[]            = $is_newsletter_prompt ? 'newspack-newsletter-prompt-inline' : null;
 		$classes[]            = self::is_block_theme() ? 'is-layout-constrained' : null;
 		$classes[]            = self::is_block_theme() ? 'newspack-popup--block-theme' : null;
+		$classes[]            = self::keep_light_class( $popup );
 		$classes              = array_merge( $classes, explode( ' ', $popup['options']['additional_classes'] ) );
 		$assigned_segments    = Newspack_Segments_Model::get_popup_segments_ids_string( $popup['id'] );
 		$frequency_config     = self::get_frequency_config( $popup );
@@ -1274,6 +1287,9 @@ final class Newspack_Popups_Model {
 				data-frequency="<?php echo esc_attr( $frequency_config ); ?>"
 				<?php if ( ! empty( $utm_suppression ) ) : ?>
 					data-suppression="<?php echo esc_attr( $utm_suppression ); ?>"
+				<?php endif; ?>
+				<?php if ( ! empty( $popup['options']['show_on_gated_views'] ) ) : ?>
+					data-show-on-gated-views
 				<?php endif; ?>
 				<?php if ( ! empty( $popup['ab_test_id'] ) ) : ?>
 					data-ab-test-id="<?php echo esc_attr( $popup['ab_test_id'] ); ?>"
@@ -1423,6 +1439,7 @@ final class Newspack_Popups_Model {
 		$classes                        = array_merge( $classes, explode( ' ', $popup['options']['additional_classes'] ) );
 		$wrapper_classes                = [ 'newspack-popup-wrapper' ];
 		$wrapper_classes[]              = 'publish' !== $popup['status'] ? 'newspack-inactive-popup-status' : null;
+		$wrapper_classes[]              = self::keep_light_class( $popup );
 		$is_scroll_triggered            = 'scroll' === $popup['options']['trigger_type'];
 		$assigned_segments              = Newspack_Segments_Model::get_popup_segments_ids_string( $popup['id'] );
 		$frequency_config               = self::get_frequency_config( $popup );
@@ -1449,6 +1466,9 @@ final class Newspack_Popups_Model {
 			data-frequency="<?php echo esc_attr( $frequency_config ); ?>"
 			<?php if ( ! empty( $utm_suppression ) ) : ?>
 				data-suppression="<?php echo esc_attr( $utm_suppression ); ?>"
+			<?php endif; ?>
+			<?php if ( ! empty( $popup['options']['show_on_gated_views'] ) ) : ?>
+				data-show-on-gated-views
 			<?php endif; ?>
 			<?php if ( ! empty( $popup['ab_test_id'] ) ) : ?>
 				data-ab-test-id="<?php echo esc_attr( $popup['ab_test_id'] ); ?>"
@@ -1794,7 +1814,7 @@ final class Newspack_Popups_Model {
 	 * Whichever of black or white reads better by APCA (ties to black).
 	 *
 	 * Keep in sync with: \Newspack\newspack_get_color_contrast() (newspack-plugin),
-	 * Newspack_Blocks::get_color_for_contrast() and getColorForContrast() in donate/utils.ts (newspack-blocks),
+	 * Newspack_Blocks::get_color_for_contrast() and getColorForContrast() in donate/utils.ts (newspack-plugin),
 	 * newspack_get_color_contrast() (newspack-theme), getContrastColor() in contrast-color.js (packages/components),
 	 * and Newspack_Listings\Curated_List_Block\contrast_text_color() (newspack-listings).
 	 * The block theme's Newspack_Block_Theme\Contrast::get_text_color() makes the same pick (it leaves the property unset for unparseable input).
@@ -1876,6 +1896,22 @@ final class Newspack_Popups_Model {
 		return self::site_background_available()
 			&& self::is_overlay( $popup )
 			&& [ 255, 255, 255 ] === self::parse_hex_channels( $popup['options']['background_color'] ?? '' );
+	}
+
+	/**
+	 * The class that keeps a prompt's own background, and the light colors on it, on a dark page.
+	 *
+	 * The block theme gives the same class to blocks whose custom background has no dark version.
+	 *
+	 * @param array $popup A Pop-up object.
+	 * @return string The class, or an empty string when the prompt follows the page.
+	 */
+	public static function keep_light_class( array $popup ): string {
+		if ( self::uses_site_background( $popup ) || ! class_exists( '\Newspack\Dark_Mode' ) || ! \Newspack\Dark_Mode::is_enabled() ) {
+			return '';
+		}
+
+		return 'newspack-keep-light';
 	}
 
 	/**

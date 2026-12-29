@@ -26,6 +26,7 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			}
 		}
 		$this->registered_post_types = [];
+		$this->remove_added_uploads();
 		self::reset_dedup_globals();
 		wp_reset_postdata();
 		parent::tear_down();
@@ -272,7 +273,7 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
 	/**
 	 * The linked guest author lookup used by the author filter works without
-	 * newspack-blocks' authors controller.
+	 * the Author Profile block's authors controller in newspack-plugin.
 	 */
 	public function test_linked_guest_author_lookup() {
 		$method = new ReflectionMethod( \Newspack_Content_Blocks\Blocks::class, 'get_linked_guest_author' );
@@ -454,6 +455,40 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
 		self::assertStringContainsString( '<span class="newspack-tag-label tag-label flag">Opinion</span>', $html );
 		self::assertStringNotContainsString( '<a ', $html, 'A label without a link must not render an anchor.' );
+	}
+
+	/**
+	 * Full post content is rendered in the listing context, which is what makes
+	 * newspack-plugin hide restricted blocks from every reader alike. The block's
+	 * markup is cached with no reader in the key.
+	 */
+	public function test_full_content_renders_in_the_listing_context() {
+		$post_id  = self::factory()->post->create( [ 'post_content' => 'Full text.' ] );
+		$contexts = [];
+		$record   = function ( $content ) use ( &$contexts ) {
+			$contexts[] = \Newspack\Content_Gate::is_listing_context();
+			return $content;
+		};
+
+		add_filter( 'the_content', $record );
+		$html = render_block(
+			[
+				'blockName'    => 'newspack-blocks/homepage-articles',
+				'attrs'        => [
+					'specificMode'    => true,
+					'specificPosts'   => [ $post_id ],
+					'showExcerpt'     => false,
+					'showFullContent' => true,
+				],
+				'innerBlocks'  => [],
+				'innerHTML'    => '',
+				'innerContent' => [],
+			]
+		);
+		remove_filter( 'the_content', $record );
+
+		self::assertStringContainsString( 'Full text.', $html );
+		self::assertSame( [ true ], $contexts );
 	}
 
 	/**
@@ -730,11 +765,11 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * Blocks that link a post's sponsor logo and byline, each from its own template.
+	 * The Content Loop and Carousel, which each render a post from their own template.
 	 *
 	 * @return array[] Block name.
 	 */
-	public function blocks_with_sponsor_links() {
+	public function blocks_with_own_templates() {
 		return [
 			'Content Loop' => [ 'newspack-blocks/homepage-articles' ],
 			'Carousel'     => [ 'newspack-blocks/carousel' ],
@@ -745,7 +780,7 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	 * A post's sponsor logo and byline links are marked as paid links, so
 	 * search engines do not read them as editorial endorsements.
 	 *
-	 * @dataProvider blocks_with_sponsor_links
+	 * @dataProvider blocks_with_own_templates
 	 *
 	 * @param string $block_name Block that shows the post.
 	 */
@@ -792,6 +827,44 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			self::assertContains( 'sponsored', $rel_tokens, 'Each sponsor link is marked as a paid link.' );
 			self::assertContains( 'nofollow', $rel_tokens, 'Each sponsor link asks search engines not to follow it.' );
 		}
+	}
+
+	/**
+	 * Both blocks show the caption set on the post itself instead of the Media Library caption.
+	 *
+	 * @dataProvider blocks_with_own_templates
+	 *
+	 * @param string $block_name Block that shows the post.
+	 */
+	public function test_block_shows_post_featured_image_caption( $block_name ) {
+		$post_id  = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		$image_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg', $post_id );
+		wp_update_post(
+			[
+				'ID'           => $image_id,
+				'post_excerpt' => 'Library caption',
+			]
+		);
+		set_post_thumbnail( $post_id, $image_id );
+		update_post_meta( $post_id, 'newspack_post_featured_image_caption_enabled', true );
+		update_post_meta( $post_id, 'newspack_post_featured_image_caption', 'Caption for this story' );
+
+		$block_html = render_block(
+			[
+				'blockName'    => $block_name,
+				'attrs'        => [
+					'specificMode'  => true,
+					'specificPosts' => [ $post_id ],
+					'showCaption'   => true,
+				],
+				'innerBlocks'  => [],
+				'innerHTML'    => '',
+				'innerContent' => [],
+			]
+		);
+
+		self::assertStringContainsString( 'Caption for this story', $block_html );
+		self::assertStringNotContainsString( 'Library caption', $block_html );
 	}
 
 	/**
@@ -1049,6 +1122,451 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			'allow duplicate content off' => [ true ],
 			'allow duplicate content on'  => [ false ],
 		];
+	}
+
+	/**
+	 * Create published posts in a new category, one hour apart.
+	 *
+	 * @param int $count Number of posts.
+	 * @return array{0: int, 1: int[]} Category ID and post IDs, newest first.
+	 */
+	private function create_dated_posts_in_new_category( $count ) {
+		$category_id = self::factory()->category->create();
+		$post_ids    = [];
+		for ( $i = 0; $i < $count; $i++ ) {
+			$post_ids[] = self::factory()->post->create(
+				[
+					'post_status'   => 'publish',
+					'post_category' => [ $category_id ],
+					'post_date'     => gmdate( 'Y-m-d H:i:s', strtotime( '2026-01-01' ) + $i * HOUR_IN_SECONDS ),
+				]
+			);
+		}
+		return [ $category_id, array_reverse( $post_ids ) ];
+	}
+
+	/**
+	 * Request the next Load More page the way the block's script does: the next URL's
+	 * params, the IDs other blocks show, and how many posts this block shows.
+	 *
+	 * @param array $params         Params of the next URL.
+	 * @param int[] $other_ids      IDs of posts shown outside the block.
+	 * @param int[] $block_post_ids IDs of the posts the block shows, in order.
+	 * @return array Response data.
+	 */
+	private static function request_next_page( $params, $other_ids, $block_post_ids ) {
+		$request = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_query_params(
+			array_merge(
+				$params,
+				[
+					'exclude_ids'   => implode( ',', $other_ids ),
+					'shown_count'   => count( $block_post_ids ),
+					'last_shown_id' => (int) end( $block_post_ids ),
+				]
+			)
+		);
+		$response = rest_do_request( $request );
+		self::assertSame( 200, $response->get_status(), wp_json_encode( $response->get_data() ) );
+		return $response->get_data();
+	}
+
+	/**
+	 * Load More continues from how many posts the block shows, so the IDs it sends are
+	 * only those other blocks show, and stay the same however many pages load.
+	 */
+	public function test_load_more_continues_without_resending_the_blocks_own_posts() {
+		[ $category_id, $post_ids ] = $this->create_dated_posts_in_new_category( 11 );
+		wp_set_current_user( 0 );
+
+		// A block above shows the newest post, so this block starts at the second.
+		$other_ids  = [ $post_ids[0] ];
+		$shown      = array_slice( $post_ids, 1, 3 );
+		$next_keys  = [];
+		$params     = [
+			'postsToShow' => 3,
+			'moreButton'  => 1,
+			'categories'  => [ $category_id ],
+			'page'        => 2,
+		];
+		for ( $i = 0; $i < 10; $i++ ) {
+			$data  = self::request_next_page( $params, $other_ids, $shown );
+			$shown = array_merge( $shown, $data['ids'] );
+			if ( empty( $data['next'] ) ) {
+				break;
+			}
+			wp_parse_str( (string) wp_parse_url( $data['next'], PHP_URL_QUERY ), $params );
+			$next_keys = array_merge( $next_keys, array_keys( $params ) );
+		}
+
+		self::assertSame( array_slice( $post_ids, 1 ), $shown, 'Each page continues after the last, and the post shown above never repeats.' );
+		self::assertNotContains( 'shown_count', $next_keys, 'The next URL leaves the count to the script.' );
+	}
+
+	/**
+	 * A count or offset too large to be a real page is a bad request.
+	 */
+	public function test_articles_endpoint_rejects_out_of_range_counts() {
+		[ $category_id ] = $this->create_dated_posts_in_new_category( 3 );
+		wp_set_current_user( 0 );
+
+		$base = [
+			'contextualMode'  => 1,
+			'postsToShow'     => 2,
+			'moreButton'      => 1,
+			'contextualQuery' => [
+				'taxonomy' => 'category',
+				'terms'    => [ $category_id ],
+			],
+		];
+		$cases = [
+			'shown_count'      => [ 'contextualOffset' => 2, 'shown_count' => '99999999999999999999', 'last_shown_id' => 1 ],
+			'contextualOffset' => [ 'contextualOffset' => '99999999999999999999' ],
+			'last_shown_id'    => [ 'shown_count' => 2, 'last_shown_id' => '99999999999999999999' ],
+		];
+		foreach ( $cases as $name => $params ) {
+			$request = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+			$request->set_query_params( array_merge( $base, $params ) );
+			self::assertSame( 400, rest_do_request( $request )->get_status(), "An out-of-range $name is a bad request." );
+		}
+
+		$request = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_query_params( array_merge( $base, [ 'contextualOffset' => 50000 ] ) );
+		self::assertSame( 200, rest_do_request( $request )->get_status(), 'A deep archive page keeps its Load more.' );
+	}
+
+	/**
+	 * Sticky posts lead a sticky-first block, and Load More continues past them from the
+	 * block's shown posts without repeating or skipping any.
+	 */
+	public function test_load_more_pages_past_sticky_posts() {
+		[ $category_id, $post_ids ] = $this->create_dated_posts_in_new_category( 10 );
+		wp_set_current_user( 0 );
+		$sticky_ids = [ $post_ids[6], $post_ids[8] ];
+		foreach ( $sticky_ids as $sticky_id ) {
+			stick_post( $sticky_id );
+		}
+		$expected = array_merge( [ $post_ids[6], $post_ids[8] ], array_values( array_diff( $post_ids, $sticky_ids ) ) );
+		// Leaves the second page to start inside the sticky run, then continue past it.
+		$params = [
+			'postsToShow' => 1,
+			'moreButton'  => 1,
+			'stickyFirst' => 1,
+			'categories'  => [ $category_id ],
+			'page'        => 2,
+		];
+		$shown  = array_slice( $expected, 0, 1 );
+		for ( $i = 0; $i < 12; $i++ ) {
+			$data  = self::request_next_page( $params, [], $shown );
+			$shown = array_merge( $shown, $data['ids'] );
+			if ( 2 === $i ) {
+				self::factory()->post->create(
+					[
+						'post_status'   => 'publish',
+						'post_category' => [ $category_id ],
+						'post_date'     => '2026-06-01 00:00:00',
+					]
+				);
+			}
+			if ( empty( $data['next'] ) ) {
+				break;
+			}
+			wp_parse_str( (string) wp_parse_url( $data['next'], PHP_URL_QUERY ), $params );
+		}
+		foreach ( $sticky_ids as $sticky_id ) {
+			unstick_post( $sticky_id );
+		}
+
+		self::assertSame( $expected, $shown, 'Load More pages through the sticky posts and past them, each post once, even when a post is published meanwhile.' );
+	}
+
+	/**
+	 * With "Allow duplicate content" on, a shown count is ignored and Load More pages by page number.
+	 */
+	public function test_load_more_ignores_the_shown_count_when_duplicates_are_allowed() {
+		[ $category_id, $post_ids ] = $this->create_dated_posts_in_new_category( 9 );
+		wp_set_current_user( 0 );
+
+		$request = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_query_params(
+			[
+				'postsToShow'   => 3,
+				'moreButton'    => 1,
+				'categories'    => [ $category_id ],
+				'deduplicate'   => 0,
+				'page'          => 2,
+				'shown_count'   => 1,
+				'last_shown_id' => $post_ids[0],
+			]
+		);
+		$data = rest_do_request( $request )->get_data();
+
+		self::assertSame( array_slice( $post_ids, 3, 3 ), $data['ids'], 'Page 2 is the second page of three, whatever count the request sends.' );
+	}
+
+	/**
+	 * Two deduplicating blocks over the same posts can take turns loading more, and
+	 * together show every post once.
+	 */
+	public function test_load_more_across_overlapping_blocks_shows_every_post_once() {
+		[ $category_id, $post_ids ] = $this->create_dated_posts_in_new_category( 14 );
+		wp_set_current_user( 0 );
+
+		$current_post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		// Block A shows the first posts, then B the next, as the page render would.
+		$shown  = [
+			'a' => array_slice( $post_ids, 0, 2 ),
+			'b' => array_slice( $post_ids, 2, 2 ),
+		];
+		$params = [];
+		foreach ( [ 'a', 'b' ] as $key ) {
+			$params[ $key ] = [
+				'postsToShow' => 2,
+				'moreButton'  => 1,
+				'categories'  => [ $category_id ],
+				'page'        => 2,
+			];
+		}
+		$turns = [ 'a', 'b', 'a', 'b', 'a', 'b', 'a', 'b' ];
+		foreach ( $turns as $key ) {
+			if ( empty( $params[ $key ] ) ) {
+				continue;
+			}
+			$other = 'a' === $key ? 'b' : 'a';
+			$data  = self::request_next_page(
+				$params[ $key ],
+				array_merge( $shown[ $other ], [ $current_post_id ] ),
+				$shown[ $key ]
+			);
+			$shown[ $key ] = array_merge( $shown[ $key ], $data['ids'] );
+			if ( empty( $data['next'] ) ) {
+				$params[ $key ] = null;
+			} else {
+				wp_parse_str( (string) wp_parse_url( $data['next'], PHP_URL_QUERY ), $params[ $key ] );
+			}
+		}
+
+		$all = array_merge( $shown['a'], $shown['b'] );
+		self::assertSame( count( $all ), count( array_unique( $all ) ), 'No post appears twice across the blocks.' );
+		self::assertEqualsCanonicalizing( $post_ids, $all, 'Every post appears in one of the blocks.' );
+	}
+
+	/**
+	 * A post published while a reader pages through doesn't make Load More repeat a post.
+	 */
+	public function test_load_more_does_not_repeat_a_post_after_a_new_one_is_published() {
+		[ $category_id, $post_ids ] = $this->create_dated_posts_in_new_category( 9 );
+		wp_set_current_user( 0 );
+
+		self::factory()->post->create(
+			[
+				'post_status'   => 'publish',
+				'post_category' => [ $category_id ],
+				'post_date'     => '2026-06-01 00:00:00',
+			]
+		);
+		$data = self::request_next_page(
+			[
+				'postsToShow' => 3,
+				'moreButton'  => 1,
+				'categories'  => [ $category_id ],
+				'page'        => 2,
+			],
+			[],
+			array_slice( $post_ids, 0, 3 )
+		);
+
+		self::assertSame( array_slice( $post_ids, 3, 3 ), $data['ids'] );
+	}
+
+	/**
+	 * Create published posts with distinct dates, oldest first.
+	 *
+	 * @param int $count Number of posts.
+	 * @return int[] Post IDs.
+	 */
+	private function create_dated_posts( $count ) {
+		$post_ids = [];
+		for ( $i = 0; $i < $count; $i++ ) {
+			$post_ids[] = self::factory()->post->create(
+				[
+					'post_status' => 'publish',
+					'post_date'   => gmdate( 'Y-m-d H:i:s', strtotime( '2026-01-01' ) + $i * HOUR_IN_SECONDS ),
+				]
+			);
+		}
+		return $post_ids;
+	}
+
+	/**
+	 * Dispatch a logged-out request to the public articles route.
+	 *
+	 * @param array $params Query params.
+	 * @return array Response data.
+	 */
+	private static function articles_route_data( $params ) {
+		wp_set_current_user( 0 );
+		$request = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_query_params( $params );
+		$response = rest_do_request( $request );
+		self::assertSame( 200, $response->get_status(), wp_json_encode( $response->get_data() ) );
+		return $response->get_data();
+	}
+
+	/**
+	 * A logged-out postsToShow=-1 request returns one post instead of every post.
+	 *
+	 * @group articles-posts-cap
+	 */
+	public function test_articles_endpoint_caps_unbounded_posts_to_show() {
+		$this->create_dated_posts( 105 );
+
+		$data = self::articles_route_data(
+			[
+				'postsToShow' => -1,
+				'page'        => 1,
+				'moreButton'  => 1,
+				'deduplicate' => 0,
+			]
+		);
+
+		self::assertCount( 1, $data['ids'], 'postsToShow=-1 returns one post.' );
+		self::assertNotEmpty( $data['next'], 'The remaining posts are left for a next page.' );
+		wp_parse_str( (string) wp_parse_url( $data['next'], PHP_URL_QUERY ), $next_params );
+		self::assertSame( '1', $next_params['postsToShow'], 'The next URL carries the clamped postsToShow, not -1.' );
+	}
+
+	/**
+	 * Out-of-range postsToShow values are clamped to the 1 to 100 range.
+	 *
+	 * @dataProvider out_of_range_posts_to_show
+	 *
+	 * @param int $posts_to_show Requested postsToShow.
+	 * @param int $expected      Posts returned.
+	 *
+	 * @group articles-posts-cap
+	 */
+	public function test_articles_endpoint_caps_posts_to_show( $posts_to_show, $expected ) {
+		$this->create_dated_posts( 105 );
+		wp_set_current_user( 0 );
+
+		$controller = new \Newspack_Content_Blocks\REST\Articles_Controller();
+		$request    = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_param( 'postsToShow', $posts_to_show );
+		$ids = $controller->get_items( $request )->get_data()['ids'];
+
+		self::assertCount( $expected, $ids, 'An out-of-range postsToShow is clamped.' );
+	}
+
+	/**
+	 * PostsToShow values outside the range, with the number of posts each returns.
+	 *
+	 * @return array[]
+	 */
+	public function out_of_range_posts_to_show() {
+		return [
+			'large'          => [ 1000, 100 ],
+			'large negative' => [ -500, 1 ],
+		];
+	}
+
+	/**
+	 * A postsToShow of 0 means one post, not the site's posts-per-page setting.
+	 *
+	 * @group articles-posts-cap
+	 */
+	public function test_articles_endpoint_treats_zero_posts_to_show_as_one() {
+		$this->create_dated_posts( 5 );
+
+		$data = self::articles_route_data( [ 'postsToShow' => 0 ] );
+
+		self::assertCount( 1, $data['ids'], 'postsToShow=0 returns one post.' );
+	}
+
+	/**
+	 * Specific-posts mode can't be used to get past the cap.
+	 *
+	 * @group articles-posts-cap
+	 */
+	public function test_articles_endpoint_caps_specific_posts() {
+		$post_ids = $this->create_dated_posts( 105 );
+		wp_set_current_user( 0 );
+
+		$controller = new \Newspack_Content_Blocks\REST\Articles_Controller();
+		$request    = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_param( 'specificMode', 1 );
+		$request->set_param( 'specificPosts', $post_ids );
+		$ids = $controller->get_items( $request )->get_data()['ids'];
+
+		self::assertCount( 100, $ids, 'Specific-posts mode returns at most 100 posts.' );
+	}
+
+	/**
+	 * The next-page URL carries the clamped postsToShow, not the requested one.
+	 *
+	 * @group articles-posts-cap
+	 */
+	public function test_articles_endpoint_next_url_carries_clamped_posts_to_show() {
+		$this->create_dated_posts( 3 );
+
+		$data = self::articles_route_data(
+			[
+				'postsToShow' => 0,
+				'moreButton'  => 1,
+				'deduplicate' => 0,
+			]
+		);
+
+		self::assertNotEmpty( $data['next'], 'One post of three leaves a next page.' );
+		wp_parse_str( (string) wp_parse_url( $data['next'], PHP_URL_QUERY ), $next_params );
+		self::assertSame( '1', $next_params['postsToShow'], 'The next URL carries the clamped postsToShow.' );
+	}
+
+	/**
+	 * A postsToShow within range is used as given.
+	 */
+	public function test_articles_endpoint_keeps_posts_to_show_in_range() {
+		$this->create_dated_posts( 8 );
+		wp_set_current_user( 0 );
+
+		$controller = new \Newspack_Content_Blocks\REST\Articles_Controller();
+		$request    = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_param( 'postsToShow', 5 );
+		$request->set_param( 'moreButton', 1 );
+		$data = $controller->get_items( $request )->get_data();
+
+		self::assertCount( 5, $data['ids'], 'postsToShow=5 returns five posts.' );
+		wp_parse_str( (string) wp_parse_url( $data['next'], PHP_URL_QUERY ), $next_params );
+		self::assertSame( '5', $next_params['postsToShow'], 'The next URL keeps postsToShow=5.' );
+	}
+
+	/**
+	 * A block saved above the cap shows a capped first page, and Load More carries on after it.
+	 *
+	 * @group articles-posts-cap
+	 */
+	public function test_first_page_and_load_more_do_not_overlap_above_cap() {
+		$newest_first = array_reverse( $this->create_dated_posts( 160 ) );
+		$controller   = new \Newspack_Content_Blocks\REST\Articles_Controller();
+		$attributes   = wp_parse_args(
+			[
+				'postsToShow' => 150,
+				'moreButton'  => true,
+				'deduplicate' => false,
+			],
+			wp_list_pluck( $controller->get_attribute_schema(), 'default' )
+		);
+		$html = \Newspack_Content_Blocks\Homepage_Articles\render( $attributes );
+
+		preg_match_all( '/data-post-id="(\d+)"/', $html, $matches );
+		$first_page = array_map( 'intval', $matches[1] );
+		self::assertSame( array_slice( $newest_first, 0, 100 ), $first_page, 'The first page shows the newest 100 posts.' );
+
+		self::assertSame( 1, preg_match( '/data-next="([^"]+)"/', $html, $next ), 'The block has a Load More URL.' );
+		wp_parse_str( (string) wp_parse_url( html_entity_decode( $next[1] ), PHP_URL_QUERY ), $next_params );
+		$data = self::articles_route_data( $next_params );
+
+		self::assertSame( array_slice( $newest_first, 100 ), array_map( 'intval', $data['ids'] ), 'Load More returns the next posts in order, repeating and skipping none.' );
 	}
 
 	/**

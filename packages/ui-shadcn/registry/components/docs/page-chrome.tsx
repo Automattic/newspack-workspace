@@ -98,7 +98,7 @@ function TOC() {
 		<div
 			id="nd-toc"
 			className={ cn(
-				'sticky top-(--fd-docs-row-3) [grid-area:toc] h-[calc(var(--fd-docs-height)-var(--fd-docs-row-3))] flex flex-col w-(--fd-toc-width) pt-12 pe-4 pb-2 xl:layout:[--fd-toc-width:268px] max-xl:hidden',
+				'sticky top-(--fd-docs-row-3) [grid-area:toc] h-[calc(var(--fd-docs-height)-var(--fd-docs-row-3))] flex flex-col w-(--fd-toc-width) pt-14 pe-4 pb-2 xl:layout:[--fd-toc-width:268px] max-xl:hidden',
 				'transition-[opacity,visibility] duration-300',
 				aiChat?.open && aiChat.panel && 'invisible opacity-0'
 			) }

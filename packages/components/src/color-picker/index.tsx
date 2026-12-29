@@ -47,7 +47,11 @@ const ColorPicker = ( { label, help, color = '#ffffff', onChange, className, dis
 	const ref = useRef< HTMLDivElement | null >( null );
 	const id = useInstanceId( ColorPicker, 'newspack-color-picker' );
 	const labelId = `${ id }-label`;
-	hooks.useOnClickOutside( ref, () => setIsExpanded( false ) );
+	hooks.useOnClickOutside( ref, event => {
+		if ( ! ( event.target as Element ).closest( `#${ id }` ) ) {
+			setIsExpanded( false );
+		}
+	} );
 	useEffect( () => {
 		if ( disabled ) {
 			setIsExpanded( false );

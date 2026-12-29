@@ -20,9 +20,6 @@
 			"includes/schemas"
 		]
 	},
-	"require": {
-		"drewm/mailchimp-api": "^2.5"
-	},
 	"config": {
 		"platform": {
 			"php": "8.3"

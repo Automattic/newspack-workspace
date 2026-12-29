@@ -254,7 +254,7 @@ class Starter_Content_WordPress extends Starter_Content_Provider {
 
 		</div><!-- /wp:columns -->
 		<?php
-		$content = ob_get_clean();
+		$content = self::with_content_loop_v2( ob_get_clean() );
 
 		$post_data = [
 			'post_title'   => __( 'Homepage', 'newspack-plugin' ),

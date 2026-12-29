@@ -40,6 +40,7 @@ type AccessRule = {
 	options?: { value: string; label: string }[];
 	has_options: boolean;
 	empty_grants_access?: boolean;
+	empty_denies_access?: boolean;
 	requires_value?: boolean;
 	// Reader-data keys the server writes itself; present only on the `reader_data` rule.
 	trusted_keys?: string[];
@@ -73,10 +74,14 @@ type Metering = {
 	scope?: MeteringScope;
 };
 
+/** Whose allowance and banner a setting belongs to: signed-out or signed-in readers. */
+type MeterAudience = 'anonymous' | 'registered';
+
 type SiteMeterConfig = {
 	anonymous_count: number;
 	registered_count: number;
-	period: 'week' | 'month';
+	anonymous_period: 'week' | 'month';
+	registered_period: 'week' | 'month';
 };
 
 type GateAccessRuleProps = {
@@ -156,6 +161,15 @@ type Gate = {
 	// Premium newsletter gates only. Absence means 'default' and false.
 	auto_signup?: AutoSignupMode;
 	hide_lists?: boolean;
+	// Read-only facts the server adds for the priority warnings. Never saved.
+	priority_hints?: GatePriorityHints;
+};
+
+type GatePriorityHints = {
+	// Child term IDs by taxonomy, then by the ID of a term the gate's content rules name.
+	term_descendants?: Record< string, Record< string, number[] > >;
+	// Parent product ID by the ID of a product variation the gate's access rules name.
+	product_parents?: Record< string, number >;
 };
 
 type Registration = {
@@ -238,7 +252,7 @@ type AdvancedSettingsConfig = {
 type GateSettings = {
 	site_meter?: SiteMeterConfig;
 	content_gifting?: ContentGiftingConfig;
-	countdown_banner?: MeteringCountdownConfig;
+	countdown_banner?: Record< MeterAudience, MeteringCountdownConfig >;
 	advanced_settings?: AdvancedSettingsConfig;
 	has_institutions?: boolean;
 	// Capability flags the gates endpoint returns alongside the stored settings.

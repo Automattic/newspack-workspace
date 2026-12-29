@@ -1132,12 +1132,41 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A failed renewal's own page and the first page of the Subscriptions list show the
-	 * payment inline, so the queued notice stays away there and, with alerts off,
-	 * shows everywhere else.
+	 * With Show Alerts off, no My Account page queues the payment notice, for a
+	 * subscription or a donation, so none can follow a redirect to the Overview.
+	 * The cards and the subscription's own page keep their inline notice.
+	 */
+	public function test_no_queued_notice_on_my_account_with_alerts_off() {
+		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
+		$customer_id  = $this->make_current_customer();
+		$product      = wc_create_mock_product(
+			[
+				'id'   => 4242,
+				'name' => 'Newsroom Pro',
+			]
+		);
+		$subscription = $this->make_failed_renewal_subscription( $customer_id, $product->get_id() );
+		$this->make_failed_renewal_subscription( $customer_id, $this->make_donation_product() );
+		$this->make_needs_payment_subscription( $customer_id, 'pending', $product->get_id() );
+
+		$pages = [
+			[ 'edit-account', '' ],
+			[ 'orders', '' ],
+			[ 'subscriptions', '' ],
+			[ 'subscriptions', '2' ],
+			[ 'donations', '' ],
+			[ 'view-subscription', (string) $subscription->get_id() ],
+		];
+		foreach ( $pages as [ $endpoint, $value ] ) {
+			$this->assertSame( [], $this->queued_notices_at( $endpoint, $value ), $endpoint . ' ' . $value );
+		}
+	}
+
+	/**
+	 * With alerts on, a failed renewal's own page and the first page of the Subscriptions
+	 * list show the payment inline, so no notice is queued there either.
 	 */
 	public function test_failed_subscription_notice_stays_off_the_pages_that_show_it_inline() {
-		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
 		$customer_id  = $this->make_current_customer();
 		$product      = wc_create_mock_product(
 			[
@@ -1150,49 +1179,6 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 		$this->assertSame( [], $this->queued_notices_at( 'view-subscription', (string) $subscription->get_id() ) );
 		$this->assertSame( [], $this->queued_notices_at( 'subscriptions', '' ) );
 		$this->assertSame( [], $this->queued_notices_at( 'subscriptions', '1' ) );
-		$this->assertCount( 1, $this->queued_notices_at( 'subscriptions', '2' ) );
-		$this->assertCount( 1, $this->queued_notices_at( 'edit-account', '' ) );
-		$this->assertCount( 1, $this->queued_notices_at( 'orders', '' ) );
-	}
-
-	/**
-	 * A failed donation's notice stays off the Donations page, which shows it on the
-	 * donation's card, and off the Subscriptions page that sends a donor there.
-	 */
-	public function test_failed_donation_notice_stays_off_the_pages_that_show_it_inline() {
-		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
-		$customer_id = $this->make_current_customer();
-		$this->make_failed_renewal_subscription( $customer_id, $this->make_donation_product() );
-
-		$this->assertSame( [], $this->queued_notices_at( 'donations', '' ) );
-		$this->assertSame( [], $this->queued_notices_at( 'subscriptions', '' ) );
-		$this->assertCount( 1, $this->queued_notices_at( 'edit-account', '' ) );
-	}
-
-	/**
-	 * A donor who also has a subscription stays on the Subscriptions page, which has no
-	 * card for the donation, so the notice shows there.
-	 */
-	public function test_failed_donation_notice_shows_on_a_subscriptions_page_without_it() {
-		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
-		$customer_id = $this->make_current_customer();
-		$product     = wc_create_mock_product(
-			[
-				'id'   => 4242,
-				'name' => 'Newsroom Pro',
-			]
-		);
-		wcs_create_subscription(
-			[
-				'customer_id' => $customer_id,
-				'status'      => 'active',
-				'items'       => [ $this->make_line_item( $product->get_id() ) ],
-			]
-		);
-		$this->make_failed_renewal_subscription( $customer_id, $this->make_donation_product() );
-
-		$this->assertCount( 1, $this->queued_notices_at( 'subscriptions', '' ) );
-		$this->assertSame( [], $this->queued_notices_at( 'donations', '' ) );
 	}
 
 	/**
@@ -1214,6 +1200,6 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 		}
 
 		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
-		$this->assertCount( 1, $this->queued_notices_at( 'edit-account', '' ), 'Without the page alert, the queued notice asks.' );
+		$this->assertSame( [], $this->queued_notices_at( 'edit-account', '' ), 'Show Alerts off silences the queued notice too.' );
 	}
 }

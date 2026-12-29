@@ -401,9 +401,9 @@ class WooCommerce_Gateway_Stripe {
 	 * products on Newspack sites.
 	 */
 	public static function maybe_disable_adaptive_pricing_without_country_field(): void {
-		// Relevance check, not a code dependency: without newspack-blocks there is
-		// no modal checkout, the standard checkout renders the country field, and
-		// Adaptive Pricing works, so disabling it would be over-reach.
+		// Relevance check, not a code dependency: without the modal checkout, the
+		// standard checkout renders the country field and Adaptive Pricing works,
+		// so disabling it would be over-reach.
 		if ( ! \class_exists( '\Newspack_Blocks\Modal_Checkout' ) ) {
 			return;
 		}

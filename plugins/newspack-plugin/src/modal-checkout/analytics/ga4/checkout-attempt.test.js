@@ -11,7 +11,7 @@ import { registerExpressCheckoutAttempt } from './checkout-attempt';
 const STRIPE_ORDER_FILTER = 'wcstripe.express-checkout.cart-place-order-extension-data';
 
 // The data carrier the modal checkout document prints for a cart: a $10 simple
-// product bought from a Checkout Button block.
+// product bought from a Checkout Button block in a prompt that is in an A/B test.
 const CHECKOUT_DATA = {
 	action_type: 'checkout_button',
 	currency: 'USD',
@@ -23,6 +23,9 @@ const CHECKOUT_DATA = {
 	price_summary: 'Example Product: $10.00',
 	summary_template: 'Example Product: {{PRICE}}',
 	recurrence: 'once',
+	newspack_popup_id: '41',
+	ab_test_id: 'spring',
+	ab_variant: 'b',
 };
 
 function renderProductDetails() {
@@ -68,6 +71,9 @@ describe( 'registerExpressCheckoutAttempt()', () => {
 			price_summary: 'Example Product: $10.00',
 			recurrence: 'once',
 			referrer: '/support-us/',
+			newspack_popup_id: '41',
+			ab_test_id: 'spring',
+			ab_variant: 'b',
 		} );
 	} );
 

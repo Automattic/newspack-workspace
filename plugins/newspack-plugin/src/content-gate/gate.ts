@@ -134,7 +134,10 @@ function initReloadHandler() {
 					document.body.classList.add( 'newspack-content-gate__gate-passed' );
 				} else {
 					reload = false;
-					handleDismissed();
+					// Closing a campaign prompt shown over the gate says nothing about the gate.
+					if ( ! ev.detail.removed.startsWith( 'prompt_' ) ) {
+						handleDismissed();
+					}
 				}
 			}
 

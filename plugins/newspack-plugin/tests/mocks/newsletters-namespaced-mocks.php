@@ -34,6 +34,27 @@ if ( ! class_exists( 'Newspack\Newsletters\Subscription_List' ) ) {
 			return $post ? (string) $post->post_title : '';
 		}
 
+		public function is_local() {
+			return false;
+		}
+
+		/**
+		 * The ESP list the list belongs to. For a Mailchimp group or tag, whose remote
+		 * ID is `group-<id>-<audience>`, that is its audience.
+		 */
+		public function mailchimp_get_audience_id() {
+			$remote_id = (string) get_post_meta( $this->id, self::REMOTE_ID_META, true );
+			return preg_match( '/^(?:group|tag)-[^-]+-([^-]+)$/', $remote_id, $matches ) ? $matches[1] : $remote_id;
+		}
+
+		/**
+		 * The Mailchimp group or tag ID, or false for any other list.
+		 */
+		public function mailchimp_get_sublist_id() {
+			$remote_id = (string) get_post_meta( $this->id, self::REMOTE_ID_META, true );
+			return preg_match( '/^(?:group|tag)-([^-]+)-[^-]+$/', $remote_id, $matches ) ? $matches[1] : false;
+		}
+
 		/**
 		 * Look up a list by its public ID. Like the real class, a public ID of the
 		 * prefix plus a post ID resolves for ANY existing post, whatever its type;

@@ -185,13 +185,11 @@ class Woocommerce_Memberships_List_Gates_Test extends WP_UnitTestCase {
 		];
 		$actual   = Newspack_Newsletters_Blocks::get_list_gates();
 
-		// Both sides keyed the same way before the comparison, because the map's own
-		// order carries no meaning and is not stable. It follows Subscription_Lists::
-		// get_all(), which orders by menu_order, then date descending, then ID. These
-		// lists are created one after another in a single test, so their dates tie
-		// while creation stays inside one second and the ID decides the order; when
-		// creation crosses a second, date descending puts the newer list first and a
-		// strict comparison of the whole map fails on nothing but the key order.
+		// Sorted on both sides, because the order the keys arrive in carries no meaning: the
+		// map is read by key. `Subscription_Lists::get_all()` orders by date descending and
+		// breaks ties on ascending ID, so the order these three lists come back in turns on
+		// whether they were created inside one second, which is a property of the machine
+		// running the suite.
 		ksort( $expected );
 		ksort( $actual );
 

@@ -18,7 +18,7 @@ use Newspack_Network\Site_Role;
 class Network {
 	/**
 	 * Whether the plugin's redirect guard refused a hop. Set by the guard;
-	 * safe_peer_remote_get() resets it and reads it after its request. WP_Http reports the
+	 * safe_peer_remote_request() resets it and reads it after its request. WP_Http reports the
 	 * guard's exception as an `http_request_failed` WP_Error that keeps only its message,
 	 * so the flag is what ties the error to the guard.
 	 *
@@ -141,18 +141,46 @@ class Network {
 	 * @return array|\WP_Error The response, or WP_Error if the address or a redirect is refused.
 	 */
 	public static function safe_peer_remote_get( $url, array $args = [] ): array|\WP_Error {
+		return self::safe_peer_remote_request( 'wp_safe_remote_get', $url, $args );
+	}
+
+	/**
+	 * POST to a URL on a peer site, under the same address rules as safe_peer_remote_get().
+	 *
+	 * Redirects are not followed: the target would get a request that can change data, and
+	 * a redirected POST can be repeated or turned into a GET.
+	 *
+	 * @param mixed $url  URL to request.
+	 * @param array $args wp_safe_remote_post() arguments.
+	 *
+	 * @return array|\WP_Error The response, or WP_Error if the address is refused.
+	 */
+	public static function safe_peer_remote_post( $url, array $args = [] ): array|\WP_Error {
+		return self::safe_peer_remote_request( 'wp_safe_remote_post', $url, array_merge( $args, [ 'redirection' => 0 ] ) );
+	}
+
+	/**
+	 * Request a URL on a peer site, refusing private and reserved addresses.
+	 *
+	 * @param callable $request wp_safe_remote_get() or wp_safe_remote_post().
+	 * @param mixed    $url     URL to request.
+	 * @param array    $args    The request's arguments.
+	 *
+	 * @return array|\WP_Error
+	 */
+	private static function safe_peer_remote_request( callable $request, $url, array $args ): array|\WP_Error {
 		if ( ! self::is_safe_sideload_url( $url ) ) {
 			self::log_peer_refusal( $url, 'Refused a request to a peer: the URL is not http(s) on an allowed port, resolves to a private or reserved address, or its lookup failed.' );
 			return new \WP_Error( 'newspack_network_unsafe_peer_url', __( 'Refused a request to a URL that is not a public http(s) address on an allowed port.', 'newspack-network' ) );
 		}
 
-		// Saved and restored so a safe_peer_remote_get() nested inside this one cannot
+		// Saved and restored so a peer request nested inside this one cannot
 		// change what this one reports.
 		$outer_refused          = self::$redirect_refused;
 		self::$redirect_refused = false;
 		$added_guard            = self::add_redirect_guard();
 		try {
-			$response = wp_safe_remote_get( $url, $args );
+			$response = $request( $url, $args );
 			$refused  = self::$redirect_refused;
 		} finally {
 			self::$redirect_refused = $outer_refused;

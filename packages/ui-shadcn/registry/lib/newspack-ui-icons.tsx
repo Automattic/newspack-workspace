@@ -76,7 +76,7 @@ export function CloseIcon(props: React.ComponentProps<"svg">) {
   )
 }
 
-export function AppearanceIcon({ style, ...props }: React.ComponentProps<"svg">) {
+export function MoonIcon({ style, ...props }: React.ComponentProps<"svg">) {
   return (
     <Icon
       stroke="currentColor"
@@ -84,12 +84,23 @@ export function AppearanceIcon({ style, ...props }: React.ComponentProps<"svg">)
       style={{ fill: "none", ...style }}
       {...props}
     >
-      <path d="M12 4.75C16.0041 4.75 19.25 7.99594 19.25 12C19.25 16.0041 16.0041 19.25 12 19.25C7.99594 19.25 4.75 16.0041 4.75 12C4.75 7.99594 7.99594 4.75 12 4.75Z" />
       <path
-        fill="currentColor"
-        stroke="none"
-        d="M12 4.75C7.99594 4.75 4.75 7.99594 4.75 12C4.75 16.0041 7.99594 19.25 12 19.25V15.75C9.92893 15.75 8.25 14.0711 8.25 12C8.25 9.92893 9.92893 8.25 12 8.25V4.75ZM12 8.25C14.0711 8.25 15.75 9.92893 15.75 12C15.75 14.0711 14.0711 15.75 12 15.75V8.25Z"
+        d="M12 5.75A6.25 6.25 0 1 0 18.25 12A4.4194 4.4194 0 0 1 12 5.75Z"
+        strokeLinejoin="round"
       />
+    </Icon>
+  )
+}
+
+export function SunIcon({ style, ...props }: React.ComponentProps<"svg">) {
+  return (
+    <Icon
+      stroke="currentColor"
+      strokeWidth="1.5"
+      style={{ fill: "none", ...style }}
+      {...props}
+    >
+      <path d="M3 12H6M18 12H21M5.63957 5.63751L7.76089 7.75883M16.2462 16.2441L18.3675 18.3654M12.005 3.005V6.005M12.005 18.005V21.005M18.3675 5.64459L16.2462 7.76591M7.76088 16.2512L5.63956 18.3725M15.25 12C15.25 13.7949 13.7949 15.25 12 15.25C10.2051 15.25 8.75 13.7949 8.75 12C8.75 10.2051 10.2051 8.75 12 8.75C13.7949 8.75 15.25 10.2051 15.25 12Z" />
     </Icon>
   )
 }

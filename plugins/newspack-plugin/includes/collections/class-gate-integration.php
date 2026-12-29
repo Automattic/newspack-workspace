@@ -39,8 +39,8 @@ class Gate_Integration {
 	/**
 	 * Turn off the gate's fade on a Collection.
 	 *
-	 * The fade covers the teaser above the gate, and a Collection's page prints
-	 * the gate with no teaser above it, so the fade would cover the intro instead.
+	 * The fade applies to the element right above the gate, and a Collection's page
+	 * prints the gate with no teaser above it, so the intro would fade instead.
 	 * The gate is built once for every place it appears, so REST responses and
 	 * theme templates that print the Collection's content drop the fade too.
 	 *

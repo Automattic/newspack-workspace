@@ -84,7 +84,10 @@ function DrawerSeparator( { item }: { item: PageTree.Separator } ) {
 	const depth = useFolderDepth();
 	return (
 		<SidebarSeparator
-			className="inline-flex items-center gap-2 mb-1.5 px-2 mt-6 first:mt-0 empty:mb-0 [&_svg]:size-4 [&_svg]:shrink-0"
+			className={ cn(
+				'inline-flex items-center gap-2 mb-1.5 px-2 mt-6 empty:mb-0 [&_svg]:size-4 [&_svg]:shrink-0',
+				depth === 0 ? 'first:mt-2' : 'first:mt-0'
+			) }
 			style={ drawerOffset( depth ) }
 		>
 			{ item.icon }

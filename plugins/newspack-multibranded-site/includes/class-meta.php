@@ -42,6 +42,9 @@ abstract class Meta {
 			'type'          => $type,
 			'auth_callback' => [ get_called_class(), 'auth_callback' ],
 		];
+		if ( method_exists( get_called_class(), 'sanitize' ) ) {
+			$params['sanitize_callback'] = [ get_called_class(), 'sanitize' ];
+		}
 
 		if ( 'post' === static::$type ) {
 			$post_types = static::get_post_types();

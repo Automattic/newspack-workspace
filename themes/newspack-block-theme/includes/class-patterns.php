@@ -88,7 +88,7 @@ final class Patterns {
 			return;
 		}
 
-		echo file_get_contents( $file ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped, WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+		echo Archive_Loop::set_posts_per_page( (string) file_get_contents( $file ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped, WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
 	}
 
 	/**
@@ -126,6 +126,14 @@ final class Patterns {
 			array(
 				'label'       => __( 'Newspack Theme - Post Meta', 'newspack-block-theme' ),
 				'description' => __( 'Patterns bundled with the Newspack Block Theme, specifically built for the post meta.', 'newspack-block-theme' ),
+			)
+		);
+
+		register_block_pattern_category(
+			'newspack-block-theme-sections',
+			array(
+				'label'       => __( 'Newspack Theme - Sections', 'newspack-block-theme' ),
+				'description' => __( 'Sections for building a front page or landing page, such as a lead story banner, an opinion strip or a newsletter sign-up.', 'newspack-block-theme' ),
 			)
 		);
 	}

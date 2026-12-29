@@ -148,6 +148,28 @@ describe( 'Metering scope', () => {
 		expect( getFreeViewsInput() ).toBeInTheDocument();
 	} );
 
+	it( 'starts a gate governing both audiences with the lower count and the shorter period', () => {
+		const onChange = jest.fn();
+		render(
+			<Metering
+				metering={ { enabled: true, count: 5, period: 'month' } }
+				siteCount={ 3 }
+				sitePeriod="month"
+				signedOutSiteCount={ 4 }
+				signedOutSitePeriod="week"
+				onChange={ onChange }
+			/>
+		);
+
+		expect(
+			screen.getByText( /4 free views a week site-wide, against 3 free views a month for signed-in readers/, { ignore: IGNORE_SPOKEN } )
+		).toBeInTheDocument();
+
+		fireEvent.click( screen.getByRole( 'radio', { name: 'This gate only' } ) );
+
+		expect( onChange ).toHaveBeenLastCalledWith( expect.objectContaining( { scope: 'gate', count: 3, period: 'week' } ) );
+	} );
+
 	it( "warns against a site allowance of 0 without blaming the gate's own count", () => {
 		render( <MeteringHarness initialMetering={ { enabled: true, count: 5, period: 'month' } } siteCount={ 0 } sitePeriod="month" /> );
 

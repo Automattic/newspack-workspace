@@ -23,10 +23,26 @@ interface MeteringProps {
 	sitePeriod?: Metering[ 'period' ];
 	/**
 	 * The signed-out allowance, set only when this path governs signed-out readers as
-	 * well as signed-in ones. A gate stores one count per path, so opting such a path
-	 * out collapses two shared allowances into one.
+	 * well as signed-in ones. A gate stores one count and one period per path, so opting
+	 * such a path out collapses two shared allowances into one.
 	 */
 	signedOutSiteCount?: number;
+	signedOutSitePeriod?: Metering[ 'period' ];
+}
+
+/**
+ * Name an allowance, e.g. "3 free views a week".
+ *
+ * @param count  Free views the allowance grants.
+ * @param period How often it resets.
+ */
+function getAllowanceLabel( count: number, period?: Metering[ 'period' ] ) {
+	if ( period === 'week' ) {
+		// translators: %d is a number of free views.
+		return sprintf( _n( '%d free view a week', '%d free views a week', count, 'newspack-plugin' ), count );
+	}
+	// translators: %d is a number of free views.
+	return sprintf( _n( '%d free view a month', '%d free views a month', count, 'newspack-plugin' ), count );
 }
 
 /**
@@ -56,7 +72,15 @@ function getSiteMeterSummary( count: number, period: Metering[ 'period' ] ) {
 	);
 }
 
-export default function Metering( { description, metering, onChange, siteCount, sitePeriod, signedOutSiteCount }: MeteringProps ) {
+export default function Metering( {
+	description,
+	metering,
+	onChange,
+	siteCount,
+	sitePeriod,
+	signedOutSiteCount,
+	signedOutSitePeriod,
+}: MeteringProps ) {
 	const count = typeof metering.count === 'number' ? metering.count : parseInt( String( metering.count ), 10 );
 	// Gates saved before the site meter existed carry no scope, and share by default.
 	const scope: MeteringScope = metering.scope === 'gate' ? 'gate' : 'site';
@@ -64,7 +88,10 @@ export default function Metering( { description, metering, onChange, siteCount, 
 	const effectiveCount = isSiteScoped ? siteCount : count;
 	const isCountZero = typeof effectiveCount === 'number' && ! isNaN( effectiveCount ) && effectiveCount === 0;
 	// One path, two audiences, two allowances: whichever the gate keeps, the other changes.
-	const servesTwoAllowances = typeof signedOutSiteCount === 'number' && typeof siteCount === 'number' && signedOutSiteCount !== siteCount;
+	const servesTwoAllowances =
+		typeof signedOutSiteCount === 'number' &&
+		typeof siteCount === 'number' &&
+		( signedOutSiteCount !== siteCount || signedOutSitePeriod !== sitePeriod );
 
 	return (
 		<>
@@ -92,13 +119,13 @@ export default function Metering( { description, metering, onChange, siteCount, 
 					{ isSiteScoped && servesTwoAllowances && (
 						<Notice status="info" isDismissible={ false }>
 							{ sprintf(
-								// translators: %1$d is the signed-out allowance, %2$d the signed-in allowance.
+								// translators: %1$s is the signed-out allowance and %2$s the signed-in one, e.g. "3 free views a week".
 								__(
-									'With no registration wall, this meters signed-out readers too: %1$d free views site-wide, against %2$d for signed-in readers. A gate keeps one allowance, so opting out gives both the lower number.',
+									'With no registration wall, this meters signed-out readers too: %1$s site-wide, against %2$s for signed-in readers. A gate keeps one allowance, so opting out gives both the lower number and the shorter period.',
 									'newspack-plugin'
 								),
-								signedOutSiteCount,
-								siteCount
+								getAllowanceLabel( signedOutSiteCount, signedOutSitePeriod ),
+								getAllowanceLabel( siteCount, sitePeriod )
 							) }
 						</Notice>
 					) }
@@ -117,14 +144,15 @@ export default function Metering( { description, metering, onChange, siteCount, 
 							// Carry the shared allowance across, so opting out means "stop sharing this"
 							// rather than silently dropping to whatever count the gate last stored.
 							if ( 'gate' === nextScope && isSiteScoped ) {
-								// The lower of the two: one count cannot preserve both, and the larger
-								// would widen the signed-out allowance rather than narrow a signed-in one.
+								// The lower count and the shorter period: the gate keeps one of each for both
+								// audiences, and these are what the notice above says it starts with.
 								const carried = servesTwoAllowances ? Math.min( siteCount as number, signedOutSiteCount as number ) : siteCount;
+								const carriedPeriod = servesTwoAllowances && signedOutSitePeriod === 'week' ? signedOutSitePeriod : sitePeriod;
 								onChange( {
 									...metering,
 									scope: nextScope,
 									count: typeof carried === 'number' ? carried : metering.count,
-									period: sitePeriod ?? metering.period,
+									period: carriedPeriod ?? metering.period,
 								} );
 								return;
 							}

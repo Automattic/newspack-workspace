@@ -84,7 +84,7 @@ call_user_func(
 				<?php endif; ?>
 
 				<?php if ( $attributes['showCaption'] || $attributes['showCredit'] ) : ?>
-					<?php echo wp_kses_post( \Newspack_Content_Blocks\Blocks::get_image_caption( get_post_thumbnail_id(), $attributes['showCaption'], $attributes['showCredit'] ) ); ?>
+					<?php echo wp_kses_post( \Newspack_Content_Blocks\Blocks::get_image_caption( get_post_thumbnail_id(), $attributes['showCaption'], $attributes['showCredit'], get_the_ID() ) ); ?>
 				<?php endif; ?>
 			</figure><!-- .featured-image -->
 		<?php endif; ?>
@@ -158,7 +158,7 @@ call_user_func(
 				the_excerpt();
 			endif;
 			if ( $attributes['showFullContent'] && ! $attributes['showExcerpt'] ) :
-				the_content();
+				\Newspack_Content_Blocks\Blocks::the_listing_content();
 			endif;
 			/**
 			 * Fires after the main content (excerpt or full content) for each article in the homepage articles block.

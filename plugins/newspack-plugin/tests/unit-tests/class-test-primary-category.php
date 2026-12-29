@@ -262,4 +262,46 @@ class Test_Primary_Category extends WP_UnitTestCase {
 		$result = Primary_Category::filter_post_terms_block( $malformed, $parsed, $block_instance );
 		$this->assertEquals( $malformed, $result, 'Filter should return original content when HTML is malformed.' );
 	}
+
+	/**
+	 * Test the breadcrumb trail leads through the primary category.
+	 *
+	 * @covers \Newspack\Primary_Category::filter_breadcrumbs_settings
+	 */
+	public function test_breadcrumbs_use_primary_category() {
+		$post_id = self::factory()->post->create();
+		$first   = self::factory()->category->create_and_get( [ 'name' => 'Arts' ] );
+		$primary = self::factory()->category->create_and_get( [ 'name' => 'Sports' ] );
+		wp_set_post_categories( $post_id, [ $first->term_id, $primary->term_id ] );
+		update_post_meta( $post_id, '_yoast_wpseo_primary_category', $primary->term_id );
+
+		$settings = apply_filters( 'block_core_breadcrumbs_post_type_settings', [], 'post', $post_id );
+		$this->assertSame(
+			[
+				'taxonomy' => 'category',
+				'term'     => $primary->slug,
+			],
+			$settings
+		);
+	}
+
+	/**
+	 * Test the breadcrumb settings stay as they are without a primary category or with a chosen taxonomy.
+	 *
+	 * @covers \Newspack\Primary_Category::filter_breadcrumbs_settings
+	 */
+	public function test_breadcrumbs_settings_pass_through() {
+		$post_id  = self::factory()->post->create();
+		$category = self::factory()->category->create_and_get( [ 'name' => 'News' ] );
+		wp_set_post_categories( $post_id, [ $category->term_id ] );
+
+		$this->assertSame( [], Primary_Category::filter_breadcrumbs_settings( [], 'post', $post_id ) );
+
+		update_post_meta( $post_id, '_yoast_wpseo_primary_category', $category->term_id );
+		$this->assertSame( [ 'taxonomy' => 'post_tag' ], Primary_Category::filter_breadcrumbs_settings( [ 'taxonomy' => 'post_tag' ], 'post', $post_id ) );
+		$this->assertSame( [], Primary_Category::filter_breadcrumbs_settings( [], 'page', $post_id ) );
+
+		update_option( Primary_Category::OPTION_NAME, 0 );
+		$this->assertSame( [], Primary_Category::filter_breadcrumbs_settings( [], 'post', $post_id ) );
+	}
 }

@@ -157,6 +157,28 @@ class batcache
         return $is_json_only;
     }
 
+    function has_http_auth()
+    {
+        // Servers expose the Authorization header under different names.
+        foreach ( array( 'HTTP_AUTHORIZATION', 'REDIRECT_HTTP_AUTHORIZATION', 'PHP_AUTH_USER', 'PHP_AUTH_DIGEST' ) as $key ) {
+            if (isset($_SERVER[ $key ]) && '' !== $_SERVER[ $key ] ) {
+                return true;
+            }
+        }
+
+        // Under mod_php, Apache keeps a non-Basic Authorization header (e.g. an
+        // OAuth bearer token) out of $_SERVER, so read the raw request headers.
+        if (function_exists('apache_request_headers') ) {
+            foreach ( apache_request_headers() as $name => $value ) {
+                if ('authorization' === strtolower($name) && '' !== $value ) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     function is_cacheable_origin( $origin )
     {
         $parsed_origin = parse_url($origin);
@@ -517,8 +539,18 @@ if (! empty($GLOBALS['HTTP_RAW_POST_DATA']) || ! empty($_POST)
     return;
 }
 
+// Never batcache a request with a body.
+if (! empty($_SERVER['CONTENT_LENGTH']) && (int) $_SERVER['CONTENT_LENGTH'] > 0 ) {
+    return;
+}
+
 // Never batcache a request with X-WP-Nonce header.
 if (! empty($_SERVER['HTTP_X_WP_NONCE']) || ! empty($_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE']) ) {
+    return;
+}
+
+// Never batcache a request with HTTP credentials.
+if ($batcache->has_http_auth() ) {
     return;
 }
 

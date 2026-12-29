@@ -53,14 +53,44 @@ final class Outline_Button_Guard {
 	 * @return string|null The publisher's Outline text color from Styles, the theme's text color when the accent is too faint on the base, or null to keep the accent.
 	 */
 	public static function get_color(): ?string {
-		$user = \WP_Theme_JSON_Resolver::get_user_data()->get_raw_data();
-		$text = $user['styles']['blocks']['core/button']['variations']['outline']['color']['text'] ?? '';
-		$text = is_string( $text ) ? self::to_css_value( $text ) : null;
+		$text = self::get_user_color();
 		if ( null !== $text ) {
 			return $text;
 		}
 
 		return self::is_tripped() ? 'var(--wp--preset--color--contrast)' : null;
+	}
+
+	/**
+	 * The Outline declaration for a palette.
+	 *
+	 * A color the publisher set in Styles is kept while it reads on the palette's base.
+	 *
+	 * @param string[] $palette Colors keyed by slug.
+	 * @return string The declaration.
+	 */
+	public static function get_declarations( array $palette ): string {
+		$user  = self::get_user_color();
+		$value = $user ?? 'var(--wp--preset--color--accent)';
+		$color = Contrast::resolve_color( $value, $palette );
+		$base  = Contrast::resolve_color( $palette['base'] ?? '' );
+		if ( '' !== $color && '' !== $base && Status_Colors::lc( $color, $base ) < self::MIN_LC ) {
+			$value = 'var(--wp--preset--color--contrast)';
+		}
+
+		return sprintf( ' --wp--custom--button--outline: %s;', $value );
+	}
+
+	/**
+	 * The text color the publisher set for the Outline style in Styles.
+	 *
+	 * @return string|null The CSS value, or null when there is none.
+	 */
+	private static function get_user_color(): ?string {
+		$user = \WP_Theme_JSON_Resolver::get_user_data()->get_raw_data();
+		$text = $user['styles']['blocks']['core/button']['variations']['outline']['color']['text'] ?? '';
+
+		return is_string( $text ) ? self::to_css_value( $text ) : null;
 	}
 
 	/**

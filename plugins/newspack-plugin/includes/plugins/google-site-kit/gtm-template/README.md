@@ -39,8 +39,8 @@ stop here until it ships.
 | `post_id` | singular views | numeric |
 | `author` | singular views | name(s) |
 | `categories` | singular / category archive | comma-separated |
-| `group` | when Content Gate is enabled | anon group IDs / `none` |
-| `access_source` | every page, when Content Gate is enabled | product name / `subscription` / `one_time_purchase` / `group` / `institution` / `domain` / `reader_data` / `metering_eligible` / `gated` / `no_custom_access_gate` |
+| `group` | when Audience Management is on | anon group IDs / `none` |
+| `access_source` | every page, when Audience Management is on | product name / `subscription` / `one_time_purchase` / `group` / `institution` / `domain` / `reader_data` / `metering_eligible` / `gated` / `no_custom_access_gate` |
 
 No reader identifier is sent to GA4 at all – there is no email hash or user ID, neither on
 Site Kit's gtag config nor in the dataLayer.
@@ -73,8 +73,9 @@ not the GA4 dashboard — GA4 has no import surface for this.
 
 The whole fix below happens in **Tag Manager** — the same container you imported into the
 first time. Nothing needs to change in the GA4 dashboard: the dimension registration from
-your original setup still applies, and on Access Control sites Newspack registers
-`access_source` there automatically.
+your original setup still applies, and on sites with Audience Management on,
+Newspack registers `access_source` there automatically. With Audience Management off,
+`access_source` isn't sent at all, so there's nothing to fix.
 
 Merge → *Rename conflicting* never overwrites, so the incoming
 `Newspack - GA4 Reader Params (config settings)` variable arrives renamed (GTM appends a
@@ -131,7 +132,7 @@ This is the one step that happens in the **GA4 dashboard**
 event params it's told to keep. In GA4 → **Admin → Custom definitions → Create custom
 dimension**, add an **event-scoped** dimension for each param you want to report on
 (Dimension name of your choice; **Event parameter** = the exact key, e.g. `logged_in`).
-Several may already exist – don't duplicate. On sites with Access Control enabled,
+Several may already exist – don't duplicate. On sites with Audience Management on,
 Newspack registers `access_source` automatically, so check before adding it by hand.
 
 ## Step 4 – Verify and publish

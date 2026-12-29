@@ -82,7 +82,6 @@ jest.mock( './utils', () => ( {
 	getGateStatus: () => 'Active',
 	getGateStatusBadgeIntent: () => 'stable',
 	getPriorityWarnings: jest.requireActual( './utils' ).getPriorityWarnings,
-	getPriorityWarningLabel: jest.requireActual( './utils' ).getPriorityWarningLabel,
 } ) );
 
 describe( 'Content Gates Priority modal', () => {

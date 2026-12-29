@@ -2,13 +2,13 @@
 /**
  * Plugin Name:     Newspack Newsletters
  * Plugin URI:      https://newspack.com
- * Description:     Newsletter authoring using the Gutenberg editor.
+ * Description:     Write and send email newsletters from WordPress, with ActiveCampaign, Constant Contact, or Mailchimp.
  * Author:          Automattic
  * Author URI:      https://newspack.com/
  * License: GPL2
  * Text Domain:     newspack-newsletters
  * Domain Path:     /languages
- * Version:         3.46.2
+ * Version:         3.46.4
  * Requires PHP:    8.1
  *
  * @package         Newspack_Newsletters
@@ -63,6 +63,7 @@ require_once NEWSPACK_NEWSLETTERS_PLUGIN_FILE . '/includes/email-renderers/class
 require_once NEWSPACK_NEWSLETTERS_PLUGIN_FILE . '/includes/email-renderers/class-nested-blocks.php';
 require_once NEWSPACK_NEWSLETTERS_PLUGIN_FILE . '/includes/email-renderers/class-block-normalizer.php';
 require_once NEWSPACK_NEWSLETTERS_PLUGIN_FILE . '/includes/email-renderers/class-image-sizing.php';
+require_once NEWSPACK_NEWSLETTERS_PLUGIN_FILE . '/includes/email-renderers/class-image-renditions.php';
 require_once NEWSPACK_NEWSLETTERS_PLUGIN_FILE . '/includes/email-renderers/class-renderer-controller.php';
 require_once NEWSPACK_NEWSLETTERS_PLUGIN_FILE . '/includes/email-renderers/class-editor-bootstrap.php';
 require_once NEWSPACK_NEWSLETTERS_PLUGIN_FILE . '/includes/service-providers/interface-newspack-newsletters-esp-service.php';

@@ -690,6 +690,30 @@ class Test_Content_Gates extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * The stylesheet fades the element right before a gate that carries the fade
+	 * class, so the class follows the layout's fade setting and needs a teaser.
+	 */
+	public function test_inline_gate_carries_the_fade_class_only_when_it_has_a_teaser_to_fade() {
+		$gate_id          = Content_Gate::create_gate( [ 'title' => 'Fade Gate' ] );
+		$this->gate_ids[] = $gate_id;
+		$layout_id        = Content_Gate::get_gate( $gate_id )['registration']['gate_layout_id'];
+		$fade_class       = 'newspack-content-gate--with-fade';
+		update_post_meta( $layout_id, 'style', 'inline' );
+		update_post_meta( $layout_id, 'visible_paragraphs', 2 );
+
+		update_post_meta( $layout_id, 'inline_fade', true );
+		$this->assertStringContainsString( $fade_class, Content_Gate::get_inline_gate_content_for_post( $layout_id ) );
+		$this->assertStringNotContainsString( $fade_class, Content_Gate::get_inline_gate_content_for_post( $layout_id, false ), 'The caller turned the fade off.' );
+
+		update_post_meta( $layout_id, 'visible_paragraphs', 0 );
+		$this->assertStringNotContainsString( $fade_class, Content_Gate::get_inline_gate_content_for_post( $layout_id ), 'No teaser is shown.' );
+
+		update_post_meta( $layout_id, 'visible_paragraphs', 2 );
+		update_post_meta( $layout_id, 'inline_fade', false );
+		$this->assertStringNotContainsString( $fade_class, Content_Gate::get_inline_gate_content_for_post( $layout_id ), 'The layout has the fade turned off.' );
+	}
+
+	/**
 	 * Test that get_restricted_post_excerpt_for_gate respects layout settings.
 	 */
 	public function test_restricted_excerpt_with_existing_layout() {

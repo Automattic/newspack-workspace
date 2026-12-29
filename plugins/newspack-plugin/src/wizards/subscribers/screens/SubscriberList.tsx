@@ -19,7 +19,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { useDispatch } from '@wordpress/data';
-import { __experimentalHStack as HStack, __experimentalVStack as VStack } from '@wordpress/components'; // eslint-disable-line @wordpress/no-unsafe-wp-apis
+import { Notice, __experimentalHStack as HStack, __experimentalVStack as VStack } from '@wordpress/components'; // eslint-disable-line @wordpress/no-unsafe-wp-apis
 import { Badge, Stack } from '@wordpress/ui';
 
 /**
@@ -30,6 +30,7 @@ import { formatCount } from '../../../../packages/components/src/breadcrumbs/for
 import './style.scss';
 import LoadFailureNotice from '../components/LoadFailureNotice';
 import RefreshOverlay, { useAnnounceRefresh } from '../components/RefreshOverlay';
+import ExportReadersFlow from '../flows/ExportReadersFlow';
 import { useRetryFocus } from '../use-retry-focus';
 import { fmtRelative, fmtDate } from '../format';
 import { SHOW_AVATARS, useAvatars } from '../data/use-avatars';
@@ -53,6 +54,21 @@ const hasColumn = ( id: string ): boolean => window.newspackSubscribers?.[ COLUM
 
 // The `plans` filter value for readers who never had a plan. Matches Subscribers_Wizard::NEVER_SUBSCRIBED.
 const NEVER_SUBSCRIBED = 'newspack-never-subscribed';
+
+// The `newsletters` filter value for readers with no stored newsletter signups. Matches Subscribers_Wizard::NO_NEWSLETTERS.
+const NO_NEWSLETTERS = 'newspack-no-newsletters';
+
+// The name the Newsletters column and filter give a list: its title, or a label
+// around the ID when the site holds no definition for it.
+const newsletterName = ( id: string | number, title?: string | null ): string =>
+	// Nullish, not falsy: unresolved is the null the endpoint sends, not every
+	// title JavaScript reads as empty.
+	title ??
+	/* translators: %s: the email service provider's identifier for a list the site has no local record of. */
+	sprintf( __( 'Unknown list (%s)', 'newspack-plugin' ), String( id ) );
+
+// Whether a view filters by newsletter.
+const filtersByNewsletter = ( view: View ): boolean => Boolean( view.filters?.find( f => 'newsletters' === f.field )?.value?.length );
 
 const DONATION_LABELS: Record< string, string > = {
 	'one-time': __( 'One-time', 'newspack-plugin' ),
@@ -271,13 +287,15 @@ export default function SubscriberList() {
 	const location = useLocation();
 
 	const { setHeaderData } = useDispatch( WIZARD_STORE_NAMESPACE );
+	const [ showExport, setShowExport ] = useState( false );
+	const canExport = Boolean( window.newspackSubscribers?.canExport );
 
 	// The data hook's documented contract; typed here at the boundary until the hook is typed.
 	const { plans, sites, failed: plansFailed } = usePlans() as { plans: string[]; sites: string[]; failed: boolean };
 
 	// The server owns filter/sort/paginate; this page's rows come back already
-	// narrowed. Group-role, tag and newsletter filters arrive in later slices (the
-	// endpoint honors status and plan here); sorting is name / member-since.
+	// narrowed. Group-role and tag filters arrive in later slices; sorting is
+	// name / member-since.
 	// The data hook's documented contract; typed here at the boundary until the hook is typed.
 	const {
 		items,
@@ -333,6 +351,36 @@ export default function SubscriberList() {
 		}
 		return [ { value: THIS_SITE, label: THIS_SITE_LABEL }, ...names.map( name => ( { value: name, label: name } ) ) ];
 	}, [ sites, selectedSites ] );
+
+	// The site's newsletter lists, then "No newsletters". Without the Newsletters
+	// plugin there are no lists and so no filter. Lists the view already filters
+	// by stay options, for the same reason as the plans above.
+	const selectedNewsletters = view.filters?.find( f => 'newsletters' === f.field )?.value;
+	const newsletterElements = useMemo( () => {
+		const lists = window.newspackSubscribers?.newsletterLists || [];
+		const titles = new Map< string, string | null >( lists.map( ( { id, title } ) => [ String( id ), title ] ) );
+		( ( selectedNewsletters || [] ) as string[] ).forEach( id => {
+			if ( ! titles.has( id ) && NO_NEWSLETTERS !== id ) {
+				titles.set( id, null );
+			}
+		} );
+		if ( titles.size === 0 && ! selectedNewsletters?.length ) {
+			return [];
+		}
+		return [
+			...[ ...titles ].map( ( [ id, title ] ) => ( { value: id, label: newsletterName( id, title ) } ) ),
+			{ value: NO_NEWSLETTERS, label: __( 'No newsletters', 'newspack-plugin' ) },
+		];
+	}, [ selectedNewsletters ] );
+
+	// Turning the Newsletters filter on shows its column, so each row shows why it
+	// matched. Only at that moment: the column can be hidden again afterwards.
+	const changeView = ( next: View ) =>
+		setView( current =>
+			filtersByNewsletter( next ) && ! filtersByNewsletter( current ) && ! next.fields?.includes( 'newsletters' )
+				? { ...next, fields: [ ...( next.fields || [] ), 'newsletters' ] }
+				: next
+		);
 
 	// Resolve avatar URLs for the current page, keyed by subscriber id. The table
 	// renders immediately with the avatar placeholder and each avatar fills in as
@@ -609,35 +657,27 @@ export default function SubscriberList() {
 				// as `{ id, title }`, with a null title for a list the site holds no
 				// definition for — routinely the ESP's own IDs, which are never
 				// mirrored locally. The unresolved wording is composed here rather
-				// than server-side so the ID stays machine-readable for a future
-				// filter, and so this string sits in the same bundle as the column
-				// heading above it. Showing the bare ID is not an option: `abc123def`
+				// than server-side so the ID stays machine-readable for the filter,
+				// and so this string sits in the same bundle as the column heading
+				// above it. Showing the bare ID is not an option: `abc123def`
 				// in a publisher-facing column reads as a newsletter name.
-				// Hidden by default; display-only until there is a server-side filter.
+				// Hidden by default, and shown when its filter is turned on (see
+				// changeView). Filtered server-side: the `newsletter` param matches
+				// readers by list ID.
+				elements: newsletterElements,
+				filterBy: { operators: [ 'isAny' ] as Operator[] },
+				getValue: ( { item } ) => ( item.newsletters || [] ).map( list => String( list.id ) ),
 				enableSorting: false,
 				render: ( { item } ) => {
 					const newsletters = item.newsletters || [];
 					if ( newsletters.length === 0 ) {
 						return <span>—</span>;
 					}
-					return (
-						<div>
-							{ newsletters
-								.map(
-									list =>
-										// Nullish, not falsy: unresolved is the null the endpoint
-										// sends, not every title JavaScript reads as empty.
-										list.title ??
-										/* translators: %s: the email service provider's identifier for a list the site has no local record of. */
-										sprintf( __( 'Unknown list (%s)', 'newspack-plugin' ), String( list.id ) )
-								)
-								.join( ', ' ) }
-						</div>
-					);
+					return <div>{ newsletters.map( list => newsletterName( list.id, list.title ) ).join( ', ' ) }</div>;
 				},
 			},
 		],
-		[ avatars, planElements, managedOnElements ]
+		[ avatars, planElements, managedOnElements, newsletterElements ]
 	);
 	const shownFields = useMemo( () => fields.filter( ( { id } ) => hasColumn( id ) ), [ fields ] );
 
@@ -677,6 +717,17 @@ export default function SubscriberList() {
 			// Header data is merged, so the explicit `undefined` is what clears a
 			// previous `false`; a retry never changes the route, so nothing else would.
 			fullWidth: error ? false : undefined,
+			// Same reason: an explicit `undefined` clears the action when it no longer applies.
+			actions: canExport
+				? [
+						{
+							type: 'secondary',
+							label: __( 'Export', 'newspack-plugin' ),
+							action: () => setShowExport( true ),
+							disabled: subscribersLoading || Boolean( error ),
+						},
+				  ]
+				: undefined,
 			sectionName: [
 				{
 					label: __( 'Readers', 'newspack-plugin' ),
@@ -689,7 +740,7 @@ export default function SubscriberList() {
 				},
 			],
 		} );
-	}, [ setHeaderData, total, subscribersLoading, error ] );
+	}, [ setHeaderData, total, subscribersLoading, error, canExport ] );
 
 	const { retryRef, retry } = useRetryFocus( { settled: ! subscribersLoading, failed: Boolean( error ), reload } );
 
@@ -764,6 +815,17 @@ export default function SubscriberList() {
 					) }
 				/>
 			) }
+			{ /* The filter reads what the site has stored, which can trail the email
+			     service provider, so its rows are not that provider's audience. A
+			     standing note, so it is not announced on each visit. */ }
+			{ filtersByNewsletter( view ) && (
+				<Notice className="newspack-subscribers__list-note" status="info" isDismissible={ false } spokenMessage="">
+					{ __(
+						'The Newsletters filter uses the sign-ups this site has stored for each reader. A change made at the email service provider shows here after the reader next logs in.',
+						'newspack-plugin'
+					) }
+				</Notice>
+			) }
 			<DataViews
 				fitColumns={ FIT_COLUMNS }
 				countLabel={ ( count, formatted ) =>
@@ -776,7 +838,7 @@ export default function SubscriberList() {
 				data={ items }
 				fields={ shownFields }
 				view={ view }
-				onChangeView={ setView }
+				onChangeView={ changeView }
 				isLoading={ subscribersLoading && ! isRefreshing }
 				paginationInfo={ { totalItems: total, totalPages: pages } }
 				defaultLayouts={ { table: {} } }
@@ -786,6 +848,7 @@ export default function SubscriberList() {
 				inlineFilters
 			/>
 			{ isRefreshing && <RefreshOverlay /> }
+			{ showExport && <ExportReadersFlow view={ view } total={ total } onClose={ () => setShowExport( false ) } /> }
 		</div>
 	);
 }

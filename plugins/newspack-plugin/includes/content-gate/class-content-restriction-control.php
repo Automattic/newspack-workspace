@@ -574,7 +574,7 @@ class Content_Restriction_Control {
 				// both walls. A rule left with no value names no condition, so it cannot be
 				// what lets a visitor past the registration wall.
 				//
-				// Inside a listing teaser this bypass yields nothing:
+				// Inside a listing this bypass yields nothing:
 				// evaluate_anonymous_rules() declines there, because its one rule
 				// answers from the current request and a listing is built once for
 				// everyone. {@see Content_Gate::is_withheld_outside_article()}.
@@ -762,7 +762,7 @@ class Content_Restriction_Control {
 	/**
 	 * Key the resolved gate and layout are memoised under.
 	 *
-	 * A listing teaser and an article page both ask as user 0 and do not get the
+	 * A listing and an article page both ask as user 0 and do not get the
 	 * same answer: a listing declines the anonymous bypass, so a gate that lets an
 	 * on-campus visitor through on the article page still restricts in a listing.
 	 * The narrower verdict therefore needs a narrower key, or the first surface to
@@ -787,23 +787,27 @@ class Content_Restriction_Control {
 	 * something about the reader changed?" — therefore has to start from an
 	 * unresolved state, and must not leave the hypothetical's answer behind as the
 	 * request's real gate: `Content_Gate::get_gate_post_id()` and
-	 * `get_gate_layout_id()` read those maps to decide what renders.
+	 * `get_gate_layout_id()` read those maps to decide what renders. The same goes
+	 * for the gate `get_archive_gate()` remembers for an archive page.
 	 *
 	 * @param callable $callback Callback to run.
 	 *
 	 * @return mixed The callback's return value.
 	 */
 	public static function with_gate_resolution_isolated( $callback ) {
-		$gate_ids   = self::$post_gate_id_map;
-		$layout_ids = self::$post_gate_layout_id_map;
+		$gate_ids      = self::$post_gate_id_map;
+		$layout_ids    = self::$post_gate_layout_id_map;
+		$archive_gates = self::$archive_gate_map;
 
 		self::$post_gate_id_map        = [];
 		self::$post_gate_layout_id_map = [];
+		self::$archive_gate_map        = [];
 		try {
 			return $callback();
 		} finally {
 			self::$post_gate_id_map        = $gate_ids;
 			self::$post_gate_layout_id_map = $layout_ids;
+			self::$archive_gate_map        = $archive_gates;
 		}
 	}
 

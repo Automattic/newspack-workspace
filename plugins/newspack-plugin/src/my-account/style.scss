@@ -40,7 +40,7 @@
 	}
 
 	.woocommerce-info {
-		background: white;
+		background: var(--wp--preset--color--base, white);
 		border-color: var(--newspack-primary-color);
 	}
 
@@ -62,7 +62,7 @@
 			font-weight: normal;
 
 			thead {
-				background-color: #eee;
+				background-color: var(--wp--preset--color--base-2, #eee);
 			}
 
 			th {
@@ -71,7 +71,7 @@
 			}
 
 			tr {
-				border-bottom: 1px solid #515151;
+				border-bottom: 1px solid var(--wp--preset--color--contrast-2, #515151);
 			}
 
 			td {

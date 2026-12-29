@@ -3,7 +3,7 @@
 import { addFilter } from '@wordpress/hooks';
 import {
 	RadioControl,
-	TextControl,
+	TextareaControl,
 	ToggleControl,
 	// eslint-disable-next-line @wordpress/no-unsafe-wp-apis
 	__experimentalVStack as VStack,
@@ -220,7 +220,7 @@ const CaptionControl = compose(
 			/>
 			{ isEnabled && (
 				<Fragment>
-					<TextControl
+					<TextareaControl
 						label={ __( 'Featured Image Caption', 'newspack-theme' ) }
 						value={ value }
 						placeholder={ getPlaceholder( defaultCaption ) }

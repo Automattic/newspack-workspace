@@ -4,6 +4,10 @@
 @use "../frequency-based/style" as frequency-based;
 @use "../tiers-based/style" as tiers-based;
 
+.wpbnbd--tiers-based .wpbnbd__tiers__options {
+	scrollbar-width: auto;
+}
+
 .wp-block-newspack-blocks-donate {
 	&__tier--frequency {
 		position: relative;

@@ -135,23 +135,24 @@ class Content_Gate {
 	private static array $withheld_instances = [];
 
 	/**
-	 * Whether a listing teaser, or the excerpt cut from it, is being built right now.
+	 * Whether markup that is the same for every reader is being built right now:
+	 * a listing teaser, an excerpt, or a listed post's full content.
 	 *
-	 * The teaser is cached with no reader dimension and served to everyone for an
-	 * hour, so every question asked while it is being built has to answer to the
-	 * anonymous reader. Four places read this flag to do that:
+	 * That markup is cached with no reader dimension and served to everyone, so
+	 * every question asked while it is being built has to answer to the anonymous
+	 * reader. Five places read this flag to do that:
 	 *
 	 * - {@see Block_Visibility::filter_render_block()} evaluates a block's
 	 *   visibility as user 0 and skips the admin bypass.
-	 * - {@see Block_Visibility::evaluation_cache_suffix()} keeps those evaluations,
-	 *   and the stripped-content memo, out of the entries the article page cached
-	 *   under the same user 0.
+	 * - {@see Block_Visibility::evaluation_cache_suffix()} keeps those evaluations
+	 *   out of the entries the article page cached under the same user 0.
 	 * - {@see Access_Rules::evaluate_anonymous_rules()} declines the anonymous
 	 *   bypass, which the `institution` rule grants on an IP match.
 	 * - {@see Content_Restriction_Control::get_gate_memo_key()} keeps the resolved
 	 *   gate and layout out of the article page's memo slot, for the same reason.
+	 * - {@see self::restrict_post()} leaves the article being read undecided.
 	 *
-	 * A caller that clears the flag mid-build gets all four back at once: the
+	 * A caller that clears the flag mid-build gets all five back at once: the
 	 * memo lands under the article page's key, and the institution bypass comes
 	 * back on inside a string every visitor is then served — an on-campus
 	 * visitor's view of the post published to the public.
@@ -201,6 +202,17 @@ class Content_Gate {
 	private static array $pending_gates = [];
 
 	/**
+	 * The post each in-flight 'the_content' pass is rendering, keyed by that pass's
+	 * nesting depth.
+	 *
+	 * Recorded as the pass starts, because a callback may run a loop of its own and
+	 * leave another post set up. The body in hand still belongs to this one.
+	 *
+	 * @var array<int, \WP_Post|null>
+	 */
+	private static array $content_posts = [];
+
+	/**
 	 * Priority at which a restricted post's content is swapped for its teaser.
 	 *
 	 * Woo Memberships restricted content at 999. Matching it keeps integrations
@@ -232,6 +244,11 @@ class Content_Gate {
 	 * teaser built for the anonymous reader, and no gate.
 	 */
 	private const STAGED_BY_LISTING = 'listing';
+
+	/**
+	 * The globals WP_Query::setup_postdata() fills, and the post itself.
+	 */
+	private const POST_GLOBALS = [ 'post', 'id', 'authordata', 'currentday', 'currentmonth', 'page', 'pages', 'multipage', 'more', 'numpages' ];
 
 	/**
 	 * Whether the overlay gate markup has been output in this execution.
@@ -277,11 +294,12 @@ class Content_Gate {
 		add_action( 'added_post_meta', [ __CLASS__, 'flush_gates_cache' ] );
 		add_action( 'updated_post_meta', [ __CLASS__, 'flush_gates_cache' ] );
 		add_action( 'deleted_post_meta', [ __CLASS__, 'flush_gates_cache' ] );
-		add_filter( 'newspack_popups_assess_has_disabled_popups', [ __CLASS__, 'disable_popups' ] );
+		add_filter( 'newspack_popups_assess_has_disabled_popups', [ __CLASS__, 'disable_popups' ], 10, 2 );
 		add_filter( 'newspack_reader_activity_article_view', [ __CLASS__, 'suppress_article_view_activity' ], 100 );
 
 		add_action( 'the_post', [ __CLASS__, 'restrict_post' ], 10, 2 );
 		add_action( 'rest_api_init', [ __CLASS__, 'register_rest_filters' ] );
+		add_filter( 'the_content', [ __CLASS__, 'record_content_post' ], PHP_INT_MIN );
 		add_filter( 'the_content', [ __CLASS__, 'replace_restricted_content' ], self::RESTRICTION_PRIORITY );
 		add_filter( 'the_content', [ __CLASS__, 'handle_restricted_content' ], PHP_INT_MAX );
 		add_filter( 'comments_open', [ __CLASS__, 'filter_comments_open' ], 10, 2 );
@@ -332,79 +350,45 @@ class Content_Gate {
 	}
 
 	/**
-	 * Whether the first-party Newspack feature is enabled.
+	 * Whether Access Control is available. Always true: it runs on every site,
+	 * and while WooCommerce Memberships is active, Memberships restricts content
+	 * on the front end.
 	 *
-	 * Memoized per request — the underlying constant is immutable for the
-	 * lifetime of a request, and call sites (admin menu, REST registration,
-	 * wizard data, gated callbacks across Group_Subscription_*) consult this
-	 * many times per page. The cache keeps that footprint flat if the check
-	 * grows beyond a constant lookup in the future (license, remote call,
-	 * etc.).
-	 *
-	 * Tests under PHPUnit boot the plugin once and `define()` the constant
-	 * later in per-suite `setUp()` calls. To keep those defines effective,
-	 * skip the cache when `IS_TEST_ENV` is on.
+	 * Kept for callers outside this plugin (newspack-manager's Pugpig module).
+	 * The checks against it inside this plugin change nothing; NPPD-2804
+	 * removes them.
 	 *
 	 * @return bool
 	 */
 	public static function is_newspack_feature_enabled() {
-		/**
-		 * Enables the content gating feature which allows restricting
-		 * content access based on membership, donations, or other criteria.
-		 *
-		 * @constant NEWSPACK_CONTENT_GATES
-		 * @type     bool
-		 * @default  Content gates disabled
-		 * @status   draft
-		 *
-		 * @example define( 'NEWSPACK_CONTENT_GATES', true );
-		 */
-		if ( defined( 'IS_TEST_ENV' ) && IS_TEST_ENV ) {
-			return defined( 'NEWSPACK_CONTENT_GATES' ) && NEWSPACK_CONTENT_GATES;
-		}
-		static $enabled = null;
-		if ( null === $enabled ) {
-			$enabled = defined( 'NEWSPACK_CONTENT_GATES' ) && NEWSPACK_CONTENT_GATES;
-		}
-		return $enabled;
+		return true;
 	}
 
 	/**
 	 * Whether gating actually enforces anything for readers right now.
 	 *
 	 * The predicate reader-facing enforcement asks, so that "gating is off" means
-	 * the same thing across the surfaces that share both conditions. Surfaces that
-	 * answer the question for themselves drift, which is what this exists to stop.
+	 * the same thing on every surface. Surfaces that answer the question for
+	 * themselves drift, which is what this exists to stop.
 	 *
-	 * ONE DELIBERATE EXCEPTION: {@see Block_Visibility::filter_render_block()} uses
-	 * `Reader_Activation::is_enabled()` alone, not this. Block visibility predates
-	 * the feature constant and is independent of it — the class registers
-	 * unconditionally, its editor panel loads without the constant, and in `custom`
-	 * mode a block needs no gate at all. ANDing the constant in there would unhide
-	 * blocks on sites that never enabled content gates. Don't "fix" it to call this
-	 * method; the asymmetry is the point.
-	 *
-	 * Two conditions, either of which stands gating down:
-	 *
-	 * - The feature constant. Access Control is only on where someone put it.
-	 * - Audience Management (NPPD-1846). Everything a gate hands the reader off
-	 *   to — registration, magic-link sign-in, account emails, session
-	 *   hydration, My Account — is gated on it, so a gate enforced without it
-	 *   locks readers out with no way in. Gates stay configured and go inert
-	 *   instead, which is what lets Audience Management be switched off without
-	 *   stranding a live restriction nobody can reach the screens to lift.
+	 * Gating stands down when Audience Management (NPPD-1846) is off. Everything
+	 * a gate hands the reader off to — registration, magic-link sign-in, account
+	 * emails, session hydration, My Account — is gated on it, so a gate enforced
+	 * without it locks readers out with no way in. Gates stay configured and go
+	 * inert instead, which is what lets Audience Management be switched off
+	 * without stranding a live restriction nobody can reach the screens to lift.
 	 *
 	 * Deliberately NOT the predicate for admin surfaces. The Access Control
-	 * screens stay registered on {@see self::is_newspack_feature_enabled()}
-	 * alone, so the dependency is explained rather than hidden: a publisher
-	 * whose gates are inert can still open the screen and read why. When the
-	 * feature constant retires, the two converge on the reader side and the
-	 * admin side keeps its own predicate.
+	 * screens stay registered while gates are inert, so the dependency is
+	 * explained rather than hidden: a publisher whose gates are inert can still
+	 * open the screen and read why.
 	 *
 	 * @return bool
 	 */
 	public static function is_gating_active(): bool {
-		return self::is_newspack_feature_enabled() && Reader_Activation::is_enabled();
+		// Cast: the value comes from a filter, and a callback that returns nothing
+		// would otherwise make this throw on every page render.
+		return (bool) Reader_Activation::is_enabled();
 	}
 
 	/**
@@ -665,9 +649,9 @@ class Content_Gate {
 		/**
 		 * Filters whether a restricted post's inline gate uses its layout's fade.
 		 *
-		 * The fade covers the teaser above the gate. A page that prints the gate
-		 * without the teaser can turn it off, or it covers whatever sits above
-		 * the gate instead.
+		 * The fade applies to the element right above the gate. A page that prints
+		 * the gate without the teaser can turn it off, or it fades whatever sits
+		 * there instead.
 		 *
 		 * @param bool     $with_fade Whether to apply the fade. Default true.
 		 * @param \WP_Post $post      The restricted post.
@@ -678,13 +662,53 @@ class Content_Gate {
 		// outside a singular main-query view, and outside that view get_post( false )
 		// falls back to the global $post rather than "no post" — which, from a REST
 		// callback, is the very restricted post being served, defeating the gate.
-		$gate      = self::get_inline_gate_html( $post->ID, $with_fade, $force_inline );
-		$teaser    = self::get_restricted_post_excerpt( $post );
+		return self::keep_current_post(
+			static function () use ( $post, $with_fade, $force_inline ) {
+				$gate   = self::get_inline_gate_html( $post->ID, $with_fade, $force_inline );
+				$teaser = self::get_restricted_post_excerpt( $post );
 
-		return [
-			'teaser' => $teaser,
-			'gate'   => $gate,
-		];
+				return [
+					'teaser' => $teaser,
+					'gate'   => $gate,
+				];
+			}
+		);
+	}
+
+	/**
+	 * Run a callback and leave the post that was set up as it was.
+	 *
+	 * Building a teaser renders a post's body, and code in that body can set up
+	 * another post and leave it there. The builds run while a loop sets a post up,
+	 * and the 'the_content' pass that follows is answered for the post it finds, so
+	 * a build that moved it would leave the gated body in place.
+	 *
+	 * The globals are assigned directly: setup_postdata() fires 'the_post', which
+	 * is where the builds start.
+	 *
+	 * @param callable $build Callback that may render a post's body.
+	 * @return mixed The callback's return value.
+	 */
+	private static function keep_current_post( callable $build ): mixed {
+		$previous = [];
+		foreach ( self::POST_GLOBALS as $name ) {
+			if ( isset( $GLOBALS[ $name ] ) ) {
+				$previous[ $name ] = $GLOBALS[ $name ];
+			}
+		}
+		try {
+			return $build();
+		} finally {
+			// phpcs:disable WordPress.WP.GlobalVariablesOverride.Prohibited -- Restoring what the callback displaced.
+			foreach ( self::POST_GLOBALS as $name ) {
+				if ( isset( $previous[ $name ] ) ) {
+					$GLOBALS[ $name ] = $previous[ $name ];
+				} else {
+					unset( $GLOBALS[ $name ] );
+				}
+			}
+			// phpcs:enable WordPress.WP.GlobalVariablesOverride.Prohibited
+		}
 	}
 
 	/**
@@ -1006,6 +1030,14 @@ class Content_Gate {
 			return;
 		}
 
+		// The article is decided for the reader in front of it, never while markup
+		// for the public is being built. A listing inside a listed post gets here: it
+		// ends with wp_reset_postdata(), which sets the article up again mid-build.
+		// The main loop sets the article up outside that context and decides it then.
+		if ( self::is_listing_context() ) {
+			return;
+		}
+
 		// Guards the gate render below, not the withholding above. Held inside
 		// this branch so that a listing rendered before the article cannot claim
 		// the lock and leave the article itself ungated.
@@ -1094,9 +1126,9 @@ class Content_Gate {
 	 * whole.
 	 *
 	 * The caller also has to set the post up as the global before it applies
-	 * 'the_content', because the gate's filters resolve the staged entry from
-	 * get_the_ID(). The canvas does, which is what makes the `?post=<id>` route
-	 * work while the queried object is another post.
+	 * 'the_content', because the gate's filters resolve the staged entry from the
+	 * post set up when that pass starts. The canvas does, which is what makes the
+	 * `?post=<id>` route work while the queried object is another post.
 	 *
 	 * Does not assign $post->post_content, which restrict_post() does for the other
 	 * readers of the global post object. A loopless renderer reads post_content as
@@ -1247,8 +1279,8 @@ class Content_Gate {
 		// every loop is handed its own WP_Post instance, bar the inheriting query
 		// the guard above returns for, so leaving the later
 		// instances to a staged entry would leave them carrying the full body. A
-		// block that builds its own excerpt from post_content, as newspack-blocks'
-		// Homepage Posts does, then publishes it.
+		// block that builds its own excerpt from post_content, as
+		// newspack-content-blocks' Content Loop does, then publishes it.
 		//
 		// Staged here rather than in get_teaser_outside_article(): this map is what
 		// replace_restricted_content() substitutes from, so writing it is a claim
@@ -1417,12 +1449,10 @@ class Content_Gate {
 	}
 
 	/**
-	 * Whether the render in progress is a listing teaser.
+	 * Whether markup that is the same for every reader is being built.
 	 *
-	 * Block visibility, its evaluation cache, the anonymous access rules and the
-	 * gate memo key all answer to the anonymous reader while this is true. See
-	 * {@see self::$is_listing_context} for the four callers and for what a caller
-	 * clearing it mid-build gives away.
+	 * See {@see self::$is_listing_context} for what reads this and for what a
+	 * caller clearing it mid-build gives away.
 	 *
 	 * @return bool
 	 */
@@ -1431,20 +1461,24 @@ class Content_Gate {
 	}
 
 	/**
-	 * Run a build with the listing reader in scope.
+	 * Run a build with the listing reader in scope. Use it for any markup that is
+	 * stored or served without the reader in its key. newspack-content-blocks calls
+	 * it too.
 	 *
 	 * Restores the previous value rather than clearing it: the block pipeline
 	 * nests, and a block inside a teaser that lists another withheld post builds
 	 * that post's teaser from inside this one.
 	 *
-	 * @param callable $build Callback producing the teaser, or the excerpt cut from it.
+	 * The post set up before the build is set up again after it.
+	 *
+	 * @param callable $build Callback producing the markup.
 	 * @return mixed The callback's return value.
 	 */
 	public static function in_listing_context( callable $build ): mixed {
 		$was_listing_context      = self::$is_listing_context;
 		self::$is_listing_context = true;
 		try {
-			return $build();
+			return self::keep_current_post( $build );
 		} finally {
 			self::$is_listing_context = $was_listing_context;
 		}
@@ -1494,7 +1528,8 @@ class Content_Gate {
 	/**
 	 * The staged pieces a 'the_content' pass over a restricted post is answered
 	 * from — the teaser to substitute, and the gate that pass owes — or null when
-	 * nothing is staged for the post or the request is a feed.
+	 * nothing is staged for the post, the request is a feed, or the pass is the
+	 * article's own and the gate let this reader through.
 	 *
 	 * One post can be both the article being read and a card in a listing on that
 	 * same page, and the two are not answered alike. The article's entry holds a
@@ -1514,10 +1549,10 @@ class Content_Gate {
 	 * `in_the_loop()`, which reports on the main query and is true throughout a
 	 * listing rendered from inside the main loop's template.
 	 *
-	 * @param int $post_id Post being rendered.
+	 * @param \WP_Post|null $post Post being rendered.
 	 * @return array{teaser: string, gate: string}|null
 	 */
-	private static function get_staged_restriction_for_render( $post_id ) {
+	private static function get_staged_restriction_for_render( ?\WP_Post $post ) {
 		// Feeds answer to Content_Gate_Advanced_Settings, as in restrict_post().
 		// Asked again here because staging can happen inside a feed request with
 		// the feed flag off: newspack-manager's Pugpig homepage feed renders the
@@ -1527,23 +1562,31 @@ class Content_Gate {
 			return null;
 		}
 
-		if ( ! isset( self::$restricted_content[ $post_id ] ) ) {
+		if ( ! $post || ! isset( self::$restricted_content[ $post->ID ] ) ) {
 			return null;
 		}
 
-		$staged = self::$restricted_content[ $post_id ];
+		$staged = self::$restricted_content[ $post->ID ];
 
-		// Only an article entry has to be resolved against the instance. A listing
-		// entry already holds the anonymous teaser and an empty gate, which is what
-		// a card is answered with either way.
+		// Resolved against the instance, which is what tells a card for the article
+		// from the article itself.
 		if ( self::STAGED_BY_ARTICLE === $staged['source'] ) {
-			$card_teaser = self::get_withheld_instance_teaser( $post_id );
+			$card_teaser = self::get_withheld_instance_teaser( $post );
 			if ( null !== $card_teaser ) {
 				return [
 					'teaser' => $card_teaser,
 					'gate'   => '',
 				];
 			}
+		} elseif (
+			! self::is_listing_context()
+			&& false === self::get_article_restriction( $post->ID )
+			&& null === self::get_withheld_instance_teaser( $post )
+		) {
+			// A loop inside the article's body listed the article and left its entry
+			// behind. This pass is the article's own, and the gate let this reader
+			// through.
+			return null;
 		}
 
 		return [
@@ -1553,39 +1596,52 @@ class Content_Gate {
 	}
 
 	/**
-	 * The listing teaser staged for the post object set up right now, or null when
-	 * that object is not one a loop withheld.
+	 * The listing teaser staged for the given post object, or null when it is not
+	 * one a loop withheld.
 	 *
 	 * The entry names its post as well as its instance, because an object id is
 	 * reused once the instance holding it is freed. The instance the article render
 	 * answers to is allocated before any listing on the page runs and outlives them
 	 * all, so a freed listing instance's id cannot come back as the article's.
 	 *
-	 * Reading the render's identity off the global is what a stale global costs. A
-	 * loop inside the body that lists the article and skips wp_reset_postdata()
-	 * leaves the global on that card's instance, so the article's own pass is
-	 * answered as a card and the page loses its gate. Pinning the article's
-	 * instance does not help: the stale global is a genuine card instance, and no
-	 * state separates that pass from the card's. First-party code resets — core's
-	 * post template and newspack-blocks' articles-loop.php both do, and
-	 * newspack-listings never touches the global — so this needs a third-party or
-	 * legacy loop.
-	 *
-	 * @param int $post_id Post being rendered.
+	 * @param \WP_Post $post Post being rendered.
 	 * @return string|null
 	 */
-	private static function get_withheld_instance_teaser( $post_id ) {
-		$post = $GLOBALS['post'] ?? null;
-		if ( ! $post instanceof \WP_Post ) {
-			return null;
-		}
-
+	private static function get_withheld_instance_teaser( \WP_Post $post ) {
 		$withheld = self::$withheld_instances[ spl_object_id( $post ) ] ?? null;
-		if ( null === $withheld || $withheld['post_id'] !== (int) $post_id ) {
+		if ( null === $withheld || $withheld['post_id'] !== $post->ID ) {
 			return null;
 		}
 
 		return $withheld['teaser'];
+	}
+
+	/**
+	 * Record the post a 'the_content' pass is rendering, before any callback can
+	 * set up another one.
+	 *
+	 * @param string $content Content.
+	 * @return string The content, unchanged.
+	 */
+	public static function record_content_post( $content ) {
+		$post = get_post();
+		self::$content_posts[ self::get_content_filter_depth() ] = $post instanceof \WP_Post ? $post : null;
+		return $content;
+	}
+
+	/**
+	 * The post recorded for a 'the_content' pass, or the one set up now when the
+	 * pass recorded nothing.
+	 *
+	 * @param int $depth Nesting depth of the pass.
+	 * @return \WP_Post|null
+	 */
+	private static function get_content_post( int $depth ): ?\WP_Post {
+		if ( array_key_exists( $depth, self::$content_posts ) ) {
+			return self::$content_posts[ $depth ];
+		}
+		$post = get_post();
+		return $post instanceof \WP_Post ? $post : null;
 	}
 
 	/**
@@ -1612,8 +1668,8 @@ class Content_Gate {
 	 * @return string
 	 */
 	public static function replace_restricted_content( $content ) {
-		$post_id = get_the_ID();
-		$depth   = self::get_content_filter_depth();
+		$depth = self::get_content_filter_depth();
+		$post  = self::get_content_post( $depth );
 
 		// Claim this pass's slot before anything else, so an entry a previous pass
 		// at this depth left behind – a callback between the two filters throwing,
@@ -1621,13 +1677,13 @@ class Content_Gate {
 		// this pass.
 		unset( self::$pending_gates[ $depth ] );
 
-		$staged = self::get_staged_restriction_for_render( $post_id );
+		$staged = self::get_staged_restriction_for_render( $post );
 		if ( null === $staged ) {
 			return $content;
 		}
 
 		self::$pending_gates[ $depth ] = [
-			'post_id' => $post_id,
+			'post_id' => $post->ID,
 			'gate'    => $staged['gate'],
 		];
 		return $staged['teaser'];
@@ -1643,23 +1699,23 @@ class Content_Gate {
 	 * @return string
 	 */
 	public static function handle_restricted_content( $content ) {
-		$post_id = get_the_ID();
-		$depth   = self::get_content_filter_depth();
+		$depth = self::get_content_filter_depth();
+		$post  = self::get_content_post( $depth );
 
 		$pending = self::$pending_gates[ $depth ] ?? null;
-		unset( self::$pending_gates[ $depth ] );
+		unset( self::$pending_gates[ $depth ], self::$content_posts[ $depth ] );
 
 		// Close only a substitution this same pass opened, which the nesting depth
 		// is what establishes. A later filter may run 'the_content' again – related
 		// posts, summaries – and that inner pass gets a depth of its own, so it can
 		// neither consume this pass's pending gate nor be handed it.
 		//
-		// The post is taken from the entry rather than from get_the_ID(), which a
-		// callback may have moved off the post whose teaser is in hand; and the
-		// entry is trusted only while the substitution is still registered, since
-		// short of that filter being removed and re-added mid-chain no pass can
-		// have substituted, and the body in hand is the unrestricted post. See
-		// self::$pending_gates for what that proxy does and does not establish.
+		// The post is taken from the entry, which names the one whose teaser is in
+		// hand; and the entry is trusted only while the substitution is still
+		// registered, since short of that filter being removed and re-added mid-chain
+		// no pass can have substituted, and the body in hand is the unrestricted
+		// post. See self::$pending_gates for what that proxy does and does not
+		// establish.
 		if (
 			null !== $pending
 			&& isset( self::$restricted_content[ $pending['post_id'] ] )
@@ -1668,7 +1724,7 @@ class Content_Gate {
 			return $content . $pending['gate'];
 		}
 
-		$staged = self::get_staged_restriction_for_render( $post_id );
+		$staged = self::get_staged_restriction_for_render( $post );
 		if ( null === $staged ) {
 			return $content;
 		}
@@ -1683,11 +1739,10 @@ class Content_Gate {
 		// only thing withholding the body once the substitution filter is gone,
 		// because core builds the page data from the row before `the_post` fires
 		// and hands this chain the full post whatever a loop did to its WP_Post.
-		// The cost is a reader entitled to the queried post, on a page whose
-		// listing block skipped wp_reset_postdata() so that nothing cleared the
-		// entry: their own body pass is answered with the anonymous teaser. Serving
-		// the body in hand instead would publish the gated post to everyone on the
-		// far more common path.
+		// The cost is a reader entitled to a post that a listing staged and that the
+		// page then renders without restrict_post() deciding it: their body pass is
+		// answered with the anonymous teaser. Serving the body in hand instead would
+		// publish the gated post to everyone on the far more common path.
 		return $staged['teaser'] . $staged['gate'];
 	}
 
@@ -2033,15 +2088,11 @@ class Content_Gate {
 	 * Enqueue block editor assets.
 	 */
 	public static function enqueue_block_editor_assets() {
-		// Share the same feature gate as Content_Restriction_Control::register_meta():
-		// with the flag off the exempt key is absent from the REST schema, so the panel
-		// must not render a toggle that could not persist. In practice get_gates() is
-		// already empty when the flag is off, but gating both on the flag keeps them aligned.
-		// Gating rather than the flag alone: with Audience Management off no gate
-		// applies to any reader, so this panel would name gates that are doing nothing
-		// and offer an exemption toggle that suppresses nothing. Mirrors the block
-		// visibility panel. The exempt post meta stays registered either way, so a
-		// post's exemption survives the toggle exactly as block attributes do.
+		// With Audience Management off no gate applies to any reader, so this panel
+		// would name gates that are doing nothing and offer an exemption toggle that
+		// suppresses nothing. Mirrors the block visibility panel. The exempt post meta
+		// stays registered either way, so a post's exemption survives the toggle
+		// exactly as block attributes do.
 		if ( ! self::is_gating_active() ) {
 			return;
 		}
@@ -2620,27 +2671,6 @@ class Content_Gate {
 	public static function has_gate() {
 		$post_id = self::get_gate_post_id();
 		return $post_id && 'publish' === get_post_status( $post_id );
-	}
-
-	/**
-	 * Whether any gate of the given type meters, i.e. grants at least one free view.
-	 *
-	 * Read the gate settings through Metering rather than the gate array: metering lives
-	 * under the `registration`/`custom_access` sections on the gate CPT and in flat post
-	 * meta on the legacy memberships gate, and Metering is what resolves the two.
-	 *
-	 * @param string $post_type Post type.
-	 *
-	 * @return bool
-	 */
-	public static function is_metering_enabled( $post_type = self::GATE_CPT ) {
-		$gates = self::get_gates( $post_type );
-		foreach ( $gates as $gate ) {
-			if ( Metering::is_gate_metered( $gate['id'] ) ) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 	/**
@@ -3459,13 +3489,18 @@ class Content_Gate {
 	}
 
 	/**
-	 * Disable popups (Campaigns) on a restricted post or a gated archive.
+	 * Disable popups (Campaigns) on a restricted post or a gated archive, except
+	 * the ones set to show on gated views.
 	 *
-	 * @param bool $disabled Whether popups are disabled.
+	 * @param bool       $disabled Whether popups are disabled.
+	 * @param array|null $popup    The prompt being assessed, or null for the page as a whole.
 	 *
 	 * @return bool
 	 */
-	public static function disable_popups( $disabled ) {
+	public static function disable_popups( $disabled, $popup = null ) {
+		if ( ! empty( $popup['options']['show_on_gated_views'] ) ) {
+			return $disabled;
+		}
 		if ( Content_Restriction_Control::get_archive_gate() ) {
 			return true;
 		}
@@ -4013,8 +4048,8 @@ class Content_Gate {
 	/**
 	 * Get the markup of a button that opens the modal checkout for a product.
 	 *
-	 * Enqueues what the modal checkout needs. Returns an empty string when
-	 * newspack-blocks or WooCommerce is unavailable.
+	 * Enqueues what the modal checkout needs. Returns an empty string when the
+	 * modal checkout or WooCommerce is unavailable.
 	 *
 	 * @param \WC_Product|null $product Product to check out.
 	 * @param string           $label   Button label, as plain text.
@@ -4033,10 +4068,10 @@ class Content_Gate {
 	}
 
 	/**
-	 * Render the form newspack-blocks' checkout button script turns into a modal checkout.
+	 * Render the form that the modal checkout script (`src/modal-checkout/modal.js`) opens in a modal.
 	 *
 	 * @param int    $product_id    Product ID.
-	 * @param array  $checkout_data Checkout data from newspack-blocks.
+	 * @param array  $checkout_data Checkout data from `Checkout_Data::get_checkout_data()`.
 	 * @param string $label         Button label, as plain text.
 	 * @param string $classes       Button classes.
 	 * @param string $icon          Optional icon markup to place after the label's last word.
