@@ -160,8 +160,14 @@ function init( ras: NewspackReaderActivation ): void {
 
 	/**
 	 * Save the story for a reader who has just signed in, and tell them once the page is theirs again.
+	 * A page that reloads meanwhile cuts the request short, which is no failure: the next page saves.
 	 */
 	const saveAfterSignIn = async () => {
+		let isLeaving = false;
+		const leave = () => {
+			isLeaving = true;
+		};
+		window.addEventListener( 'beforeunload', leave );
 		rememberIntent( postId );
 		try {
 			if ( ! ( await setSaved( true ) ) ) {
@@ -170,8 +176,13 @@ function init( ras: NewspackReaderActivation ): void {
 			rememberIntent( postId, true );
 			whenModalsClose( announceAfterSignIn );
 		} catch ( error ) {
+			if ( isLeaving ) {
+				return;
+			}
 			forgetIntent();
 			whenModalsClose( () => showError( getErrorMessage( error, labels.save_failed ) ) );
+		} finally {
+			window.removeEventListener( 'beforeunload', leave );
 		}
 	};
 

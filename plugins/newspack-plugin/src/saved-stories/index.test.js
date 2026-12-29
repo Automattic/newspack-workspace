@@ -297,6 +297,19 @@ describe( 'Save button', () => {
 			expect( snackbars() ).toEqual( [ 'Saved to My Account. Undo' ] );
 		} );
 
+		it( 'leaves the save to the next page when the reload cuts it short', async () => {
+			load( { signedIn: false } );
+			button().click();
+			global.fetch.mockImplementation( () => {
+				window.dispatchEvent( new Event( 'beforeunload' ) );
+				return Promise.reject( new TypeError( 'Failed to fetch' ) );
+			} );
+			await signIn();
+			await flush( 1000 );
+			expect( snackbars() ).toEqual( [] );
+			expect( JSON.parse( window.sessionStorage.getItem( INTENT_KEY ) ).done ).toBe( false );
+		} );
+
 		it( 'takes the save back when it fails', async () => {
 			load( { signedIn: false } );
 			button().click();

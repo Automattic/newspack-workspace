@@ -78,7 +78,7 @@ class Newspack_Jetpack_Save_Story extends Sharing_Source {
 
 		$labels = Saved_Stories_Sharing::get_button_labels();
 		$link   = $this->get_link(
-			get_permalink( $post ),
+			Saved_Stories_Sharing::BUTTON_HREF,
 			$labels['save'],
 			$labels['save_name'],
 			'',

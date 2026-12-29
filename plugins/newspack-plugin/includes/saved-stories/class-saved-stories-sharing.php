@@ -41,6 +41,13 @@ final class Saved_Stories_Sharing {
 	const TEMPLATES_OPTION = 'newspack_saved_stories_in_templates';
 
 	/**
+	 * Where the button links to. The browser prefetches a link to the story when it is
+	 * pressed, as the visitor still signed out, and would show that copy again when signing
+	 * in reloads the page.
+	 */
+	const BUTTON_HREF = '#';
+
+	/**
 	 * Post types a block theme's templates are built from.
 	 */
 	const TEMPLATE_POST_TYPES = [ 'wp_template', 'wp_template_part', 'wp_block' ];
@@ -206,7 +213,7 @@ final class Saved_Stories_Sharing {
 		$labels = self::get_button_labels();
 		return sprintf(
 			'<li class="jetpack-sharing-button__list-item"><a href="%1$s" class="%2$s" style="%3$s" data-service="%4$s"%5$s>%6$s<span class="jetpack-sharing-button__service-label newspack-save-story__label" data-save="%8$s" data-saved="%9$s">%7$s</span></a></li>',
-			\esc_url( \get_permalink( $post ) ),
+			\esc_attr( self::BUTTON_HREF ),
 			\esc_attr( sprintf( 'jetpack-sharing-button__button style-%1$s share-%2$s', $style_type, self::SERVICE ) ),
 			\esc_attr( $styles ),
 			\esc_attr( self::SERVICE ),
