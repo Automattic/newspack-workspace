@@ -130,21 +130,16 @@ describe( 'SplitSection', () => {
 
 		afterEach( () => jest.restoreAllMocks() );
 
-		it( 'sticks when the header fits in the window', () => {
-			setHeight( 100 );
-			renderSection();
-			expect( screen.getByTestId( 'header' ) ).not.toHaveClass( TALL );
-		} );
-
-		it( 'scrolls with the page when the header is taller than the window', () => {
-			setHeight( window.innerHeight + 1 );
-			renderSection();
+		it( 'scrolls with the page when the header does not fit below its offset', () => {
+			setHeight( window.innerHeight - 10 );
+			renderSection( { style: { top: '50px' } } );
 			expect( screen.getByTestId( 'header' ) ).toHaveClass( TALL );
 		} );
 
 		it( 'checks again when the window is resized', () => {
 			setHeight( 100 );
 			renderSection();
+			expect( screen.getByTestId( 'header' ) ).not.toHaveClass( TALL );
 			setHeight( window.innerHeight + 1 );
 			fireEvent( window, new Event( 'resize' ) );
 			expect( screen.getByTestId( 'header' ) ).toHaveClass( TALL );
