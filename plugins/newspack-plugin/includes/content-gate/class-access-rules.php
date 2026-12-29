@@ -1187,17 +1187,16 @@ class Access_Rules {
 	/**
 	 * The point in time a one-time purchase rule's orders must postdate.
 	 *
-	 * One cutoff shared by every order, rather than a per-order expiry of
-	 * purchase + N. Month arithmetic follows strtotime()'s rollover semantics,
-	 * and rolling backwards from now is the conservative direction: "-1 month"
-	 * from Mar 1 lands on Feb 1, so a Jan 31 purchase stops granting once the
-	 * calendar month is up, whereas "+1 month" from Jan 31 rolls forward through
-	 * Feb 31 to Mar 3 and would grant three extra days. The two readings agree
-	 * except on month-end anchors, where this one is both deny-biased and closer
-	 * to what "N months from purchase" means on a calendar.
+	 * One cutoff shared by every order, so a single order query answers the rule.
+	 * Months are counted on the calendar in the site timezone. When the earlier month
+	 * has no such date, the cutoff is the end of that month, so a pass whose end date
+	 * doesn't exist lasts through the last day of the month.
+	 *
+	 * The cutoff must never step back as time passes, or access that ended would resume.
 	 *
 	 * Shared by the rule, its listing, and the premium newsletter lapse sweep so
-	 * they cannot drift.
+	 * they cannot drift. get_one_time_purchase_end() is its inverse, and
+	 * newspack-network's Content_Gate\Access carries a copy; change them together.
 	 *
 	 * @internal Public for Premium_Newsletters; not an API for other plugins.
 	 *
@@ -1210,10 +1209,74 @@ class Access_Rules {
 		if ( 'forever' === $value['duration_unit'] ) {
 			return null;
 		}
-		if ( in_array( $value['duration_unit'], [ 'days', 'months' ], true ) && $value['duration_value'] > 0 ) {
-			return strtotime( sprintf( '-%d %s', $value['duration_value'], $value['duration_unit'] ), $now ?? time() );
+		if ( ! in_array( $value['duration_unit'], [ 'days', 'months' ], true ) || $value['duration_value'] <= 0 ) {
+			return false;
 		}
-		return false;
+		$now = $now ?? time();
+		if ( 'days' === $value['duration_unit'] ) {
+			return $now - $value['duration_value'] * DAY_IN_SECONDS;
+		}
+		// Held inside the target day, because the cutoff itself is already denied.
+		[ $cutoff, $next_day ] = self::shift_by_months( $now, -$value['duration_value'] );
+		return min( $cutoff, $next_day - 1 );
+	}
+
+	/**
+	 * When a one-time purchase's access ends under a rule: the first moment
+	 * get_one_time_purchase_cutoff() reaches the purchase.
+	 *
+	 * For months that is the same local date and time N months later, or the end of that
+	 * month when it has no such date.
+	 *
+	 * @internal Public for My_Account_One_Time_Access; not an API for other plugins.
+	 *
+	 * @param array $value     Sanitized rule value.
+	 * @param int   $purchased When the order was created, as a Unix timestamp.
+	 * @return int|null|false Unix timestamp; null for lifetime access; false for a
+	 *                        misconfigured duration, which grants nothing.
+	 */
+	public static function get_one_time_purchase_end( $value, $purchased ) {
+		if ( 'forever' === $value['duration_unit'] ) {
+			return null;
+		}
+		if ( ! in_array( $value['duration_unit'], [ 'days', 'months' ], true ) || $value['duration_value'] <= 0 ) {
+			return false;
+		}
+		if ( 'days' === $value['duration_unit'] ) {
+			return $purchased + $value['duration_value'] * DAY_IN_SECONDS;
+		}
+		return self::shift_by_months( $purchased, $value['duration_value'] )[0];
+	}
+
+	/**
+	 * Move a timestamp by whole months on the site's calendar.
+	 *
+	 * Dates are worked out in UTC and each local midnight is built from its date, so a
+	 * clock change at midnight can't push a day boundary into the next day. The time of
+	 * day is the seconds elapsed since midnight: on a day when the clocks change it can
+	 * read up to an hour off, but later moments never land before earlier ones.
+	 *
+	 * @param int $timestamp Unix timestamp.
+	 * @param int $months    Months to move by; negative to move back.
+	 * @return int[] The moved timestamp, and the start of the day after the target day.
+	 *               When the target month has no such date, its last day is the target
+	 *               and both are the start of the day after it.
+	 */
+	private static function shift_by_months( $timestamp, $months ) {
+		$timezone     = wp_timezone();
+		$get_midnight = fn( $date ) => ( new \DateTimeImmutable( $date->format( 'Y-m-d' ) . ' 00:00:00', $timezone ) )->getTimestamp();
+		$local        = ( new \DateTimeImmutable( '@' . $timestamp ) )->setTimezone( $timezone );
+		// A thousand years at most, so the year stays in the range a date string can hold.
+		$months       = max( -12000, min( 12000, $months ) );
+		$target_month = ( new \DateTimeImmutable( $local->format( 'Y-m-01' ), new \DateTimeZone( 'UTC' ) ) )->modify( $months . ' months' );
+		$day          = (int) $local->format( 'j' );
+		$last_day     = (int) $target_month->format( 't' );
+		$target_day   = $target_month->modify( '+' . ( min( $day, $last_day ) - 1 ) . ' days' );
+		$next_day     = $get_midnight( $target_day->modify( '+1 day' ) );
+		if ( $day > $last_day ) {
+			return [ $next_day, $next_day ];
+		}
+		return [ min( $next_day, $get_midnight( $target_day ) + $timestamp - $get_midnight( $local ) ), $next_day ];
 	}
 
 	/**

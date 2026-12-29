@@ -392,8 +392,10 @@ class Premium_Newsletters {
 		foreach ( self::get_finite_one_time_purchase_rules() as $duration => $value ) {
 			$cutoff   = (int) Access_Rules::get_one_time_purchase_cutoff( $value, $now );
 			$position = isset( $positions[ $duration ] ) ? (int) $positions[ $duration ] : $cutoff;
-			// Month arithmetic can step the cutoff back near a month's end. Nothing
-			// lapses then, and the position waits for the cutoff to pass it again.
+			// A position ahead of the cutoff, for example after the site timezone changes,
+			// comes back to it: orders between the two grant access again until the
+			// cutoff reaches them, and their readers are owed a check then.
+			$position = min( $position, $cutoff );
 			if ( $cutoff > $position ) {
 				// The rule grants only to orders created after the cutoff, so an order
 				// created at the last position had lapsed already and one created a
