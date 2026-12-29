@@ -65,6 +65,23 @@ describe( 'Saved stories page', () => {
 		);
 	} );
 
+	it( 'keeps a message with its own Undo for each removal', async () => {
+		load( [
+			[ 3, 3000 ],
+			[ 2, 2000 ],
+			[ 1, 1000 ],
+		] );
+		remove( 3 ).click();
+		await flush();
+		const undoFirst = undo();
+		remove( 2 ).click();
+		await flush();
+		expect( document.querySelectorAll( '.newspack-ui__snackbar__item.active' ) ).toHaveLength( 2 );
+		undoFirst.click();
+		await flush();
+		expect( ids() ).toEqual( [ '3', '1' ] );
+	} );
+
 	it( 'puts the story back when it cannot be removed', async () => {
 		load( [
 			[ 2, 2000 ],

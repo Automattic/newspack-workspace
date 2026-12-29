@@ -24,7 +24,7 @@ import {
 	rememberIntent,
 	tryIntent,
 } from './intent';
-import { onActivate, showError, showMessage } from './snackbar';
+import { onActivate, showError, showMessage, type Dismiss } from './snackbar';
 
 import './style.scss';
 
@@ -51,6 +51,26 @@ function init( ras: NewspackReaderActivation ): void {
 	let isAwaitingSignIn = false;
 	let isAuthenticated = !! ras.getReader()?.authenticated;
 	let lastUsed = buttons[ 0 ];
+	let dismissLast: Dismiss | null = null;
+
+	/**
+	 * Clear the last message about the story. Once the reader saves or removes it again, the
+	 * message is out of date, and its Undo would do the wrong thing.
+	 */
+	const clearMessage = () => {
+		dismissLast?.( lastUsed );
+		dismissLast = null;
+	};
+
+	const tell = ( message: string, onUndo?: () => void ) => {
+		clearMessage();
+		dismissLast = showMessage( message, onUndo );
+	};
+
+	const tellError = ( message: string ) => {
+		clearMessage();
+		dismissLast = showError( message );
+	};
 
 	const show = ( saved: boolean ) => {
 		isSaved = saved;
@@ -94,7 +114,7 @@ function init( ras: NewspackReaderActivation ): void {
 	 * Tell the reader the story is saved. Undo is only for a save that added it, since it would
 	 * otherwise delete an earlier save and its date.
 	 */
-	const announceSave = ( created: boolean ) => showMessage( labels.saved, created ? () => undo( false ) : undefined );
+	const announceSave = ( created: boolean ) => tell( labels.saved, created ? () => undo( false ) : undefined );
 
 	/**
 	 * Tell a reader who just signed in that the story is saved. The next page can still tell
@@ -113,6 +133,7 @@ function init( ras: NewspackReaderActivation ): void {
 			return null;
 		}
 		const previous = isSaved;
+		clearMessage();
 		isBusy = true;
 		hasActed = true;
 		show( saved );
@@ -144,7 +165,7 @@ function init( ras: NewspackReaderActivation ): void {
 				return;
 			}
 		}
-		showError( getErrorMessage( error, saved ? labels.save_failed : labels.remove_failed ) );
+		tellError( getErrorMessage( error, saved ? labels.save_failed : labels.remove_failed ) );
 	};
 
 	const undo = async ( saved: boolean, savedAt = 0 ) => {
@@ -152,7 +173,7 @@ function init( ras: NewspackReaderActivation ): void {
 		lastUsed.focus();
 		try {
 			if ( await setSaved( saved, savedAt ) ) {
-				showMessage( saved ? labels.saved : labels.removed );
+				tell( saved ? labels.saved : labels.removed );
 			}
 		} catch ( error ) {
 			handleFailure( error, saved );
@@ -170,7 +191,7 @@ function init( ras: NewspackReaderActivation ): void {
 			if ( saved ) {
 				announceSave( !! result.created );
 			} else {
-				showMessage( labels.removed, () => undo( true, result.saved_at ) );
+				tell( labels.removed, () => undo( true, result.saved_at ) );
 			}
 		} catch ( error ) {
 			handleFailure( error, saved );
@@ -201,7 +222,7 @@ function init( ras: NewspackReaderActivation ): void {
 				return;
 			}
 			forgetIntent( postId );
-			whenModalsClose( () => showError( getErrorMessage( error, labels.save_failed ) ) );
+			whenModalsClose( () => tellError( getErrorMessage( error, labels.save_failed ) ) );
 		} finally {
 			window.removeEventListener( 'beforeunload', leave );
 		}

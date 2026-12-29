@@ -124,6 +124,25 @@ describe( 'Save button', () => {
 		expect( snackbars() ).toEqual( [ 'Added to Saved stories.' ] );
 	} );
 
+	it( 'replaces the last message, whose Undo stops working', async () => {
+		load();
+		button().click();
+		await flush();
+		const oldUndo = undo();
+		oldUndo.focus();
+		button().click();
+		expect( snackbars() ).toEqual( [] );
+		expect( document.activeElement ).toBe( button() );
+		await flush( 100 );
+		expect( snackbars() ).toEqual( [ LABELS.removed + ' Undo' ] );
+		expect( document.getElementById( 'newspack-ui__sr-live-polite' ).textContent ).toContain( LABELS.removed );
+
+		oldUndo.click();
+		await flush();
+		expect( requests() ).toHaveLength( 2 );
+		expect( pressed() ).toBe( 'false' );
+	} );
+
 	it( 'puts a removed story back with its first saved date', async () => {
 		load( { isSaved: '1' } );
 		button().click();
