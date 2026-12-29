@@ -543,11 +543,17 @@ class Editor_Bootstrap {
 				. "$outline:not(.has-text-color){color:$fill !important}";
 		}
 
+		// The renderer inlines its own margins on text: 0, or its block gap between paragraphs.
+		// A `margin-block`, or any other `margin-top`, is the publisher's, and stays.
+		$gap        = Theme_Json_Builder::BLOCK_GAP;
+		$text_block = ":is(p:not([style*=margin-top]),p[style*='margin-top: $gap'],:is(h1,h2,h3,h4,h5,h6)[style*='margin-top: 0;']):not([style*=margin-block])";
+
 		// `:where()` lets a block's own gap or margin win.
 		$space = 'var(--wp--preset--spacing--50,24px)';
 		$css  .= "body :where($gate .is-layout-flex){display:flex;flex-wrap:wrap;align-items:center;gap:$space}"
 			. "body :where($gate .is-layout-flex>*){margin:0}"
 			. "body :where($gate>*+*,$gate :is(.is-layout-constrained,.is-layout-flow)>*+*){margin-block-start:$space}"
+			. ":is($gate,$gate .is-layout-constrained,$gate .is-layout-flow)>*+$text_block{margin-block-start:$space !important}"
 			// Leaves room for the divider block_styles.css draws between columns.
 			. "$gate .wp-block-columns.is-style-borders{gap:64px}"
 			. "$gate .align-items--baseline{align-items:baseline}"

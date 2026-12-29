@@ -173,6 +173,7 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 		);
 		$this->assertStringContainsString( 'border-radius:13px', $corrections, "the Button block's own shape is used" );
 		$this->assertStringContainsString( '.is-layout-flex){display:flex;', $corrections, 'tiered paywalls need flex to lay out' );
+		$this->assertMatchesRegularExpression( '/:is\(p:not\([^{]+:not\(\[style\*=margin-block\]\)\{margin-block-start:[^}]+!important/', $corrections, "text is spaced despite the renderer's inline margins, unless its group sets its own" );
 	}
 
 	/**
