@@ -282,6 +282,18 @@ class Newspack_Test_Emails_New_Renderer extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The theme's palette has no text colors, so the renderer gets them from the newsletters
+	 * palette. Without them, text can be unreadable on the new brand color.
+	 */
+	public function test_brand_color_change_updates_the_text_color() {
+		\Newspack_Newsletters::update_color_palette( [ 'primary-text' => 'black' ] );
+		Renderer_Controller::$html = '<p>new</p>';
+		Emails::maybe_update_email_templates( [ 'primary_color_hex' => '#ffffff' ], [ 'primary_color_hex' => '#000066' ] );
+		$palette = json_decode( get_option( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_PALETTE_META ), true );
+		$this->assertSame( 'white', $palette['primary-text'] );
+	}
+
+	/**
 	 * The stored newsletters palette can be older than the theme's, so a logo change must
 	 * not copy it over the theme's current colors.
 	 */
