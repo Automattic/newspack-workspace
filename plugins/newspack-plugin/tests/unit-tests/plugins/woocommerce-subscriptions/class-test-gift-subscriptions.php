@@ -7442,4 +7442,27 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertNull( Gift_Subscriptions::get_offer_coupon( $plan ) );
 		remove_filter( 'woocommerce_product_is_on_sale', '__return_true' );
 	}
+
+	/**
+	 * Deleting the recipient's account ends a gift they started. One still waiting stops being
+	 * sent, and its giver can send it again, to the same address too, or cancel it.
+	 */
+	public function test_deleted_recipient_ends_a_started_gift_and_frees_a_waiting_one() {
+		$started = $this->create_opened_gift( time() + 20 * DAY_IN_SECONDS );
+		$waiting = $this->create_undelivered_gift( Gift_Subscriptions::DELIVERY_SCHEDULED, time() + DAY_IN_SECONDS );
+		Gift_Subscriptions::send_paid_gift_emails( $waiting->get_parent_id() );
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+		wp_delete_user( $this->recipient_id );
+
+		$this->assertTrue( $started->has_status( 'cancelled' ) );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $waiting ) );
+		$this->assertFalse( $this->next_action( Gift_Subscriptions::SEND_ACTION, [ $waiting->get_id() ] ) );
+
+		// WooCommerce Subscriptions then takes the recipient off the gift.
+		$waiting->delete_meta_data( '_recipient_user_email_address' );
+		$waiting->update_meta_data( Gift_Subscriptions::META_RECIPIENT_EMAIL, 'sam.okafor@yourgroovydomain.com' );
+		$this->assertTrue( Gift_Subscriptions::has_lost_recipient( $waiting ) );
+		$this->assertSame( '', Gift_Subscriptions::get_new_recipient_error( $waiting, 'sam.okafor@yourgroovydomain.com', $this->giver_id ) );
+		$this->assertNotSame( '', Gift_Subscriptions::cancel_gift( $waiting, $this->giver_id ) );
+	}
 }

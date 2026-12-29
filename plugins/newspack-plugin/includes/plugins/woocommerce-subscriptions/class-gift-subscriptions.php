@@ -431,6 +431,7 @@ final class Gift_Subscriptions {
 	 */
 	public static function hold_gifts_of_deleted_buyer( $user_id ): void {
 		self::$deleting_buyer = (int) $user_id;
+		self::end_gifts_of_deleted_recipient( (int) $user_id );
 		if ( function_exists( 'wcs_get_users_subscriptions' ) ) {
 			foreach ( \wcs_get_users_subscriptions( (int) $user_id ) as $subscription ) {
 				if ( self::is_giver( $subscription, (int) $user_id ) ) {
@@ -441,6 +442,40 @@ final class Gift_Subscriptions {
 			}
 		}
 		\add_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'leave_out_bought_gifts' ], 10, 2 );
+	}
+
+	/**
+	 * End the gifts a recipient started when their account is deleted, since nobody is left to
+	 * use them. One still waiting stops being delivered, and its giver can send it to someone
+	 * else or cancel it (see has_lost_recipient()).
+	 *
+	 * @param int $user_id The user being deleted.
+	 */
+	private static function end_gifts_of_deleted_recipient( int $user_id ): void {
+		self::flush_cache();
+		foreach ( self::get_received_gifts( $user_id ) as $gift ) {
+			if ( ! $gift->get_meta( self::META_OPENED ) ) {
+				self::unschedule_delivery( $gift );
+				continue;
+			}
+			if ( $gift->has_status( [ 'active', 'on-hold', 'pending-cancel' ] ) ) {
+				try {
+					$gift->update_status( 'cancelled', __( 'Gift ended: its recipient’s account was deleted.', 'newspack-plugin' ) );
+				} catch ( \Exception $e ) {
+					Logger::error( 'Gift subscription could not be ended: ' . $e->getMessage() );
+				}
+			}
+		}
+	}
+
+	/**
+	 * Whether a waiting gift has nobody to go to, because its recipient's account was deleted.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return bool
+	 */
+	public static function has_lost_recipient( \WC_Subscription $subscription ): bool {
+		return self::is_waiting( $subscription ) && '' === self::get_recipient_email( $subscription );
 	}
 
 	/**
@@ -5211,7 +5246,8 @@ final class Gift_Subscriptions {
 			return __( 'Enter a valid email address.', 'newspack-plugin' );
 		}
 		$giver = \get_userdata( $user_id );
-		foreach ( [ self::get_gift_email( $subscription ), self::get_recipient_email( $subscription ), $giver ? $giver->user_email : '' ] as $taken ) {
+		$current = self::has_lost_recipient( $subscription ) ? [] : [ self::get_gift_email( $subscription ), self::get_recipient_email( $subscription ) ];
+		foreach ( [ ...$current, $giver ? $giver->user_email : '' ] as $taken ) {
 			if ( '' !== (string) $taken && 0 === strcasecmp( $email, (string) $taken ) ) {
 				return __( 'Enter a different email address.', 'newspack-plugin' );
 			}

@@ -151,6 +151,13 @@ if ( $is_giver && 'unpaid' === $state && ! ( $parent && $parent->needs_payment()
 		sprintf( __( 'We’ll email %s a link to their gift once your payment goes through.', 'newspack-plugin' ), Gift_Subscriptions::get_gift_email( $subscription ) ),
 		''
 	);
+elseif ( $is_giver && Gift_Subscriptions::has_lost_recipient( $subscription ) ) :
+	My_Account_UI_V1::render_callout(
+		'',
+		/* translators: %s: email address the gift was for. */
+		sprintf( __( 'We can’t deliver this gift to %s anymore. Change the email address to send it again.', 'newspack-plugin' ), Gift_Subscriptions::get_gift_email( $subscription ) ),
+		''
+	);
 elseif ( $is_giver && '' !== Gift_Subscriptions::get_gift_link( $subscription ) ) :
 	My_Account_Gift_Subscriptions::render_gift_link_callout( $subscription );
 elseif ( $is_giver && Gift_Subscriptions::get_send_at( $subscription ) ) :
