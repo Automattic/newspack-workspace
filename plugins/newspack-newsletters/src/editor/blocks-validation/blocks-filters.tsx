@@ -1,5 +1,3 @@
-/* global newspack_email_editor_data */
-
 /**
  * External dependencies
  */
@@ -46,8 +44,8 @@ const handleSideAlignment = ( warnings: string[], props: BlockValidationProps ) 
 
 const isCenterAligned = ( block: EditorBlock ) => block.attributes.verticalAlignment === 'center';
 
-// The new renderer nests layouts and aligns each column on its own; MJML can do neither.
-const isRenderedByMjml = () => typeof newspack_email_editor_data === 'undefined' || ! newspack_email_editor_data?.is_woo_rendered_content;
+// The new renderer supports nested columns and groups, and aligns each column on its own. MJML can do neither.
+const isRenderedByMjml = () => ! window.newspack_email_editor_data?.is_woo_rendered_content;
 
 export const getWarnings = ( props: BlockValidationProps ) => {
 	let warnings: string[] = [];

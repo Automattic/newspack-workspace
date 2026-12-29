@@ -43,16 +43,20 @@ class Test_Feature_Flag extends WP_UnitTestCase {
 	 * emails stay on MJML when the flag is on.
 	 */
 	public function test_editor_content_rendered_by_woo() {
-		$newsletter_types = [ 'newspack_nl_cpt', 'newspack_nl_layo_cpt', 'newspack_nl_ads_cpt' ];
-		foreach ( $newsletter_types as $post_type ) {
-			$this->assertFalse( Newspack_Newsletters_Editor::is_woo_rendered_content( $post_type ), "$post_type, flag off" );
-		}
+		$expected = [
+			'newspack_nl_cpt'      => true,
+			'newspack_nl_layo_cpt' => true,
+			'newspack_nl_ads_cpt'  => true,
+			'newspack_rr_email'    => false,
+		];
+		foreach ( $expected as $post_type => $with_flag_on ) {
+			$GLOBALS['post'] = self::factory()->post->create_and_get( [ 'post_type' => $post_type ] ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+			$this->assertFalse( Newspack_Newsletters_Editor::get_email_editor_data()['is_woo_rendered_content'], "$post_type, flag off" );
 
-		add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
-		foreach ( $newsletter_types as $post_type ) {
-			$this->assertTrue( Newspack_Newsletters_Editor::is_woo_rendered_content( $post_type ), "$post_type, flag on" );
+			add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+			$this->assertSame( $with_flag_on, Newspack_Newsletters_Editor::get_email_editor_data()['is_woo_rendered_content'], "$post_type, flag on" );
+			remove_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
 		}
-		$this->assertFalse( Newspack_Newsletters_Editor::is_woo_rendered_content( 'newspack_rr_email' ) );
 	}
 
 	/**
