@@ -2,7 +2,8 @@
  * A save a visitor asked for before signing in, kept until they are signed in.
  *
  * Signing in can reload the page, pass through the sign-in page, or carry on in the new tab
- * that the emailed link opens, so the save is kept in storage the site's tabs share.
+ * that the emailed link opens, so the save is kept in storage the site's tabs share. After a
+ * page load it only goes to a reader signed in with the address given for it.
  */
 
 const STORAGE_KEY = 'newspack_save_story_intent';
@@ -16,6 +17,8 @@ const MAX_AGE = 30 * 60 * 1000;
 interface Intent {
 	/** The address given to sign in with, once known. */
 	email: string;
+	/** The story's address, which the sign-in page is told to return to. */
+	url: string;
 	time: number;
 	/** When the save was first sent, if it was. */
 	triedAt?: number;
@@ -65,7 +68,18 @@ function markTab( postId?: number ): void {
 			window.sessionStorage.removeItem( STORAGE_KEY );
 		}
 	} catch {
-		// The address still tells whose save it is.
+		// Only saves that pass through the sign-in page need the mark.
+	}
+}
+
+/**
+ * The story this tab is signing in for, or 0.
+ */
+function getTabStory(): number {
+	try {
+		return Number( window.sessionStorage.getItem( STORAGE_KEY ) );
+	} catch {
+		return 0;
 	}
 }
 
@@ -74,12 +88,22 @@ function markTab( postId?: number ): void {
  *
  * @param postId The story's ID.
  */
-export function isFromThisTab( postId: number ): boolean {
-	try {
-		return window.sessionStorage.getItem( STORAGE_KEY ) === String( postId );
-	} catch {
-		return false;
-	}
+export const isFromThisTab = ( postId: number ): boolean => getTabStory() === postId;
+
+/**
+ * Whether two URLs lead to the same page.
+ *
+ * @param first  A URL.
+ * @param second Another one.
+ */
+function isSamePage( first: string, second: string ): boolean {
+	const [ a, b ] = [ first, second ].map( url => {
+		const link = document.createElement( 'a' );
+		link.href = url;
+		link.hash = '';
+		return link.href;
+	} );
+	return a === b;
 }
 
 /**
@@ -89,7 +113,7 @@ export function isFromThisTab( postId: number ): boolean {
  * @param email  The address the visitor is known by, if any.
  */
 export function rememberIntent( postId: number, email = '' ): void {
-	writeIntents( { ...readIntents(), [ postId ]: { email, time: Date.now() } } );
+	writeIntents( { ...readIntents(), [ postId ]: { email, url: window.location.href, time: Date.now() } } );
 	markTab( postId );
 }
 
@@ -133,7 +157,9 @@ export function forgetIntent( postId: number ): void {
 	const intents = readIntents();
 	delete intents[ postId ];
 	writeIntents( intents );
-	markTab();
+	if ( isFromThisTab( postId ) ) {
+		markTab();
+	}
 }
 
 /**
@@ -156,15 +182,48 @@ export function getIntent( postId: number ): Intent | null {
 }
 
 /**
- * Whether a save was asked for by the reader who is signed in now: it was in this tab, or
- * they signed in with the address given for it.
+ * Claim a story's save for the reader who is signed in now, which takes the address given for
+ * it. A save that turns out to be someone else's, or was left behind in this tab, is dropped.
  *
  * @param postId The story's ID.
  * @param email  The signed-in reader's address.
+ * @return Whether the save is theirs.
  */
-export function isIntentOf( postId: number, email: string ): boolean {
+export function claimIntent( postId: number, email: string ): boolean {
 	const intent = getIntent( postId );
-	return !! intent && ( isFromThisTab( postId ) || ( !! email && intent.email.toLowerCase() === email.toLowerCase() ) );
+	if ( ! intent ) {
+		return false;
+	}
+	const isTheirs = !! email && intent.email.toLowerCase() === email.toLowerCase();
+	if ( ! isTheirs && ( intent.email || isFromThisTab( postId ) ) ) {
+		forgetIntent( postId );
+	}
+	return isTheirs;
+}
+
+/**
+ * On the sign-in page, note the address given for the save this tab came from. A visit to the
+ * page for anything else means that save was left behind.
+ *
+ * @param ras The reader activation library.
+ */
+export function followSignInPage( ras: Pick< NewspackReaderActivation, 'on' | 'getReader' > ): void {
+	const postId = getTabStory();
+	if ( ! postId ) {
+		return;
+	}
+	const returnUrl = new URLSearchParams( window.location.search ).get( 'redirect' );
+	const intent = getIntent( postId );
+	if ( ! intent || ! returnUrl || ! isSamePage( returnUrl, intent.url ) ) {
+		forgetIntent( postId );
+		return;
+	}
+	ras.on( 'reader', () => {
+		const email = ras.getReader()?.email;
+		if ( email ) {
+			identifyIntent( postId, email );
+		}
+	} );
 }
 
 /**

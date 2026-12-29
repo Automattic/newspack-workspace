@@ -14,12 +14,12 @@ import { getCookie } from '../reader-activation/utils';
 import { goToSignInPage, isPageMode } from '../reader-activation-auth/sign-in-page';
 import { getErrorMessage, getStory, removeStory, SavedStoriesError, saveStory, type SavedState } from './api';
 import {
+	claimIntent,
 	forgetAllIntents,
 	forgetIntent,
 	getIntent,
 	identifyIntent,
 	isFromThisTab,
-	isIntentOf,
 	onIntentTaken,
 	rememberIntent,
 	tryIntent,
@@ -208,7 +208,9 @@ function init( ras: NewspackReaderActivation ): void {
 			isLeaving = true;
 		};
 		window.addEventListener( 'beforeunload', leave );
-		if ( ! getIntent( postId ) ) {
+		if ( getIntent( postId ) ) {
+			identifyIntent( postId, getEmail() );
+		} else {
 			rememberIntent( postId, getEmail() );
 		}
 		try {
@@ -333,7 +335,7 @@ function init( ras: NewspackReaderActivation ): void {
 		if ( isFromThisTab( postId ) ) {
 			forgetIntent( postId );
 		}
-	} else if ( isIntentOf( postId, getEmail() ) ) {
+	} else if ( claimIntent( postId, getEmail() ) ) {
 		saveAfterSignIn();
 	} else if ( ! window.newspack_ras_config?.is_logged_in && getCookie( AUTH_COOKIE ) ) {
 		// The browser kept a copy of the page from before the reader signed in.

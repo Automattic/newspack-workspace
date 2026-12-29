@@ -259,6 +259,7 @@ describe( 'Save button', () => {
 	describe( 'signed out', () => {
 		const signIn = async () => {
 			global.fetch.mockImplementationOnce( () => reply( { nonce: 'fresh', user_id: 7 } ) );
+			reader = { email: 'reader@example.test' };
 			emitReader( true );
 			await flush();
 		};
@@ -368,6 +369,18 @@ describe( 'Save button', () => {
 			await flush( 1000 );
 			expect( global.fetch ).not.toHaveBeenCalled();
 			expect( pressed() ).toBe( 'false' );
+		} );
+
+		it.each( [
+			[ 'for another address', 'other@example.test' ],
+			[ 'before any address was given', '' ],
+		] )( 'drops a save left behind in this tab %s', async ( _, email ) => {
+			askedForInAnotherTab( email );
+			window.sessionStorage.setItem( INTENT_KEY, String( POST_ID ) );
+			load();
+			await flush( 1000 );
+			expect( global.fetch ).not.toHaveBeenCalled();
+			expect( storedIntent() ).toBeUndefined();
 		} );
 
 		it( 'never makes a save asked for on another story', async () => {

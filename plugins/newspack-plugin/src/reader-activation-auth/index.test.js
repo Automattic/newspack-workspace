@@ -9,6 +9,7 @@ const mockOpenAuthModal = jest.fn();
 const mockOpenAccountVerification = jest.fn();
 const mockGoToSignInPage = jest.fn();
 const mockStartPageVerification = jest.fn();
+const mockFollowSignInPage = jest.fn();
 
 jest.mock( './auth-modal', () => ( {
 	SIGN_IN_MODAL_HASHES: [ 'signin_modal', 'register_modal' ],
@@ -19,6 +20,7 @@ jest.mock( './auth-modal', () => ( {
 jest.mock( './account-verification', () => ( { openAccountVerification: mockOpenAccountVerification } ) );
 jest.mock( './verification-modal', () => ( { openVerificationModal: jest.fn() } ) );
 jest.mock( './auth-form', () => ( {} ) );
+jest.mock( '../saved-stories/intent', () => ( { followSignInPage: mockFollowSignInPage } ) );
 jest.mock( './sign-in-page', () => ( {
 	...jest.requireActual( './sign-in-page' ),
 	goToSignInPage: mockGoToSignInPage,
@@ -142,6 +144,14 @@ describe( 'reader-auth in Page mode', () => {
 		expect( mockGoToSignInPage ).toHaveBeenCalledWith( 'http://localhost/' );
 		expect( window.location.hash ).toBe( '' );
 		expect( mockOpenAuthModal ).not.toHaveBeenCalled();
+	} );
+
+	it( 'follows a story being saved on the sign-in page, and leaves other pages alone', () => {
+		mockFollowSignInPage.mockClear();
+		boot( false );
+		expect( mockFollowSignInPage ).not.toHaveBeenCalled();
+		boot( false, { sign_in_display: 'page', sign_in_page: '1' } );
+		expect( mockFollowSignInPage ).toHaveBeenCalledTimes( 1 );
 	} );
 
 	it( '#signin_modal on the sign-in page focuses the inline email field instead of navigating', () => {
