@@ -224,6 +224,7 @@ class Newspack_Test_Subscriptions_Gifting extends WP_UnitTestCase {
 			'kept on the edit screen'    => [ 'edit', false ],
 			'recipient deleted'          => [ 'recipient', true ],
 			'buyer deleted'              => [ 'buyer', true ],
+			'deleted from the network'   => [ 'network', true ],
 		];
 	}
 
@@ -234,7 +235,7 @@ class Newspack_Test_Subscriptions_Gifting extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_silent_recipient_clears
 	 *
-	 * @param string $how     The edit screen, or which reader is deleted.
+	 * @param string $how     The edit screen, which reader is deleted, or a network-level deletion.
 	 * @param bool   $removed Whether WCS removes the recipient.
 	 */
 	public function test_silent_recipient_clear_announces_previous_recipient_and_buyer( $how, $removed ) {
@@ -252,6 +253,10 @@ class Newspack_Test_Subscriptions_Gifting extends WP_UnitTestCase {
 		if ( 'edit' === $how ) {
 			add_action( 'woocommerce_process_shop_order_meta', $wcs_clear, 50 );
 			do_action( 'woocommerce_process_shop_order_meta', $gift->get_id(), $gift );
+		} elseif ( 'network' === $how ) {
+			// wpmu_delete_user() itself exists only on multisite.
+			add_action( 'wpmu_delete_user', $wcs_clear, 10 );
+			do_action( 'wpmu_delete_user', $recipient_id, get_userdata( $recipient_id ) );
 		} else {
 			require_once ABSPATH . 'wp-admin/includes/user.php';
 			// The ESP snapshot reads the gift as an order, which the subscription mock can't stand in for.

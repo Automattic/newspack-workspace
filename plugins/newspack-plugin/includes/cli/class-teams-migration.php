@@ -9,10 +9,12 @@
  * WP_CLI::add_command() registration is gated behind WP_CLI, so nothing here should
  * assume a CLI-only execution context.
  *
- * Member and manager writes go through update_members()/add_manager(), which fire
- * only the group cache-reset hook — no data events, ESP sync, or emails. WooCommerce
- * transactional emails are suppressed during runs that create subscriptions. Note
- * that activating created subscriptions still fires the standard
+ * Member and manager writes go through update_members()/add_manager(), which send
+ * no emails. On a Newspack Network site each member added is reported to the other
+ * sites as a seat. While an integration sends a Content Access field, each
+ * member added also gets a background ESP sync, so a large migration queues about one
+ * per member. WooCommerce transactional emails are suppressed during runs that create
+ * subscriptions. Activating created subscriptions fires the standard
  * `woocommerce_subscription_status_*` actions, which downstream ESP/network sync may
  * listen to; on a large migration prefer a low-traffic window.
  *

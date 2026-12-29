@@ -32,6 +32,7 @@ if ( ! function_exists( 'wcs_get_orders_with_meta_query' ) ) {
 	 */
 	function wcs_get_orders_with_meta_query( $args ) {
 		$GLOBALS['newspack_network_test_group']['order_queries'][] = $args;
-		return $GLOBALS['newspack_network_test_group']['order_query_ids'] ?? [];
+		$ids = $GLOBALS['newspack_network_test_group']['order_query_ids'] ?? [];
+		return array_slice( $ids, $args['offset'] ?? 0, $args['limit'] );
 	}
 }
