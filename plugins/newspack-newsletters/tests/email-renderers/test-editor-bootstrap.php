@@ -6,6 +6,7 @@
  */
 
 use Newspack\Newsletters\Email_Renderers\Editor_Bootstrap;
+use Newspack\Newsletters\Email_Renderers\Renderer_Controller;
 
 /**
  * Editor Bootstrap Test.
@@ -173,7 +174,36 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 		);
 		$this->assertStringContainsString( 'border-radius:13px', $corrections, "the Button block's own shape is used" );
 		$this->assertStringContainsString( '.is-layout-flex){display:flex;', $corrections, 'tiered paywalls need flex to lay out' );
-		$this->assertMatchesRegularExpression( '/:is\(p:not\([^{]+:not\(\[style\*=margin-block\]\)\{margin-block-start:[^}]+!important/', $corrections, "text is spaced despite the renderer's inline margins, unless its group sets its own" );
+	}
+
+	/**
+	 * Text in a gate is spaced despite the margins the renderer inlines on it.
+	 *
+	 * The rule finds those margins by their exact text, so this renders some: a package
+	 * update that writes them differently would leave the text touching.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_the_corrections_space_the_gates_text() {
+		require_once __DIR__ . '/../mocks/class-content-gate.php';
+
+		$newsletter = self::factory()->post->create_and_get(
+			[
+				'post_type'    => \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+				'post_content' => '<!-- wp:html --><h3>Heading</h3><ul><li>Item</li></ul><p>One</p><p>Two</p><!-- /wp:html -->',
+			]
+		);
+		$rendered   = Renderer_Controller::render_wc( $newsletter );
+		$spliced    = Editor_Bootstrap::add_gate_assets( '<html><head></head><body></body></html>' );
+
+		foreach ( [ 'h3', 'ul' ] as $tag ) {
+			$this->assertMatchesRegularExpression( "/<$tag style=\"[^\"]*margin-top: 0;/", $rendered );
+		}
+		$this->assertMatchesRegularExpression( '/<p style="[^"]*margin-top: 12px[^"]*">Two/', $rendered );
+
+		$this->assertStringContainsString( "p[style*='margin-top: 12px'],:is(h1,h2,h3,h4,h5,h6,ul,ol)[style*='margin-top: 0;']):not([style*=margin-block]){margin-block-start:", $spliced );
+		$this->assertStringContainsString( ".is-layout-flex>p[style*='margin-top: 12px']{margin-top:0 !important}", $spliced, 'the flex gap is enough' );
 	}
 
 	/**
