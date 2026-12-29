@@ -11,7 +11,7 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Prompts a denied reader to verify their email when that is all that stands
- * between them and the article.
+ * between them and the article or archive page.
  *
  * The email-domain access rule grants access only to a reader who has verified
  * their address, so a reader on a whitelisted domain who registered without
@@ -26,7 +26,8 @@ defined( 'ABSPATH' ) || exit;
 class Email_Verification_Prompt {
 
 	/**
-	 * Per-request memo of prompt contexts, keyed by post ID, gate ID and reader ID.
+	 * Per-request memo of prompt contexts, keyed by post ID (`archive` on an
+	 * archive page), gate ID and reader ID.
 	 * `false` records a reader already found ineligible there, so the rule walk and the
 	 * hypothetical evaluation run at most once per combination per request.
 	 *
@@ -63,9 +64,8 @@ class Email_Verification_Prompt {
 		if ( Content_Gate\Gate_Preview::is_preview_request() ) {
 			return $content;
 		}
-		// Another layout on the page (a preview, a second gate rendered by a third
-		// party) is not the gate that denied this reader.
-		if ( (int) $gate_layout_id !== (int) Content_Gate::get_gate_layout_id() ) {
+		// Another layout on the page is not the gate that denied this reader.
+		if ( ! Content_Gate::is_refusing_layout( (int) $gate_layout_id ) ) {
 			return $content;
 		}
 		$prompt_context = self::get_prompt_context();
@@ -92,10 +92,12 @@ class Email_Verification_Prompt {
 	 *
 	 *     @type string[] $institutions Names of the institutions the reader's verified
 	 *                                  address would grant access through, on the gate
-	 *                                  that decides access to the post. Empty when the
+	 *                                  that decides access to the page. Empty when the
 	 *                                  route in is that gate's own email-domain rule
 	 *                                  rather than an institution.
 	 *     @type string   $email        The reader's email address.
+	 *     @type bool     $is_archive   Whether the reader is on an archive page rather
+	 *                                  than an article.
 	 * }
 	 */
 	public static function get_prompt_context() {
@@ -115,15 +117,17 @@ class Email_Verification_Prompt {
 		if ( ! Reader_Activation::is_user_reader( $user ) || Reader_Activation::is_reader_verified( $user ) ) {
 			return false;
 		}
-		$gate_id = (int) Content_Gate::get_gate_post_id();
+		$archive_gate = Content_Restriction_Control::get_archive_gate();
+		$gate_id      = (int) ( $archive_gate['gate_id'] ?? Content_Gate::get_gate_post_id() );
 		if ( ! $gate_id ) {
 			return false;
 		}
-		$post_id = (int) \get_queried_object_id();
-		if ( ! $post_id ) {
+		// Null stands for the archive being viewed, which has no post.
+		$post_id = $archive_gate ? null : (int) \get_queried_object_id();
+		if ( 0 === $post_id ) {
 			return false;
 		}
-		$cache_key = $post_id . '_' . $gate_id . '_' . $user->ID;
+		$cache_key = ( $post_id ?? 'archive' ) . '_' . $gate_id . '_' . $user->ID;
 		if ( isset( self::$context_cache[ $cache_key ] ) ) {
 			return self::$context_cache[ $cache_key ];
 		}
@@ -131,12 +135,12 @@ class Email_Verification_Prompt {
 		// `newspack_is_post_restricted` chain, and a callback on it that reaches back
 		// here would find no memo and recurse.
 		self::$context_cache[ $cache_key ] = false;
-		self::$context_cache[ $cache_key ] = self::build_prompt_context( $user, $post_id );
+		self::$context_cache[ $cache_key ] = self::build_prompt_context( $user, $post_id, $archive_gate );
 		return self::$context_cache[ $cache_key ];
 	}
 
 	/**
-	 * Build the prompt context for a reader and post, uncached.
+	 * Build the prompt context for a reader and the post or archive they were denied, uncached.
 	 *
 	 * Only the gate that decides access is read (NPPD-2289). A domain rule on a gate
 	 * ranked below it is not consulted while that gate decides, so it can neither prompt
@@ -145,20 +149,25 @@ class Email_Verification_Prompt {
 	 * shows. The reader's route in is the registration wall, whose default layout already
 	 * offers them a way to verify.
 	 *
-	 * @param \WP_User $user    The reader.
-	 * @param int      $post_id The post they were denied.
+	 * @param \WP_User   $user         The reader.
+	 * @param int|null   $post_id      The post they were denied, or null for the archive being viewed.
+	 * @param array|null $archive_gate On an archive page, the gate that denied them, from
+	 *                                 {@see Content_Restriction_Control::get_archive_gate()}.
 	 *
 	 * @return array|false
 	 */
-	private static function build_prompt_context( \WP_User $user, int $post_id ) {
+	private static function build_prompt_context( \WP_User $user, ?int $post_id, ?array $archive_gate ) {
+		// On an archive, the gate that refused the reader is already known. On a post,
 		// get_post_gates() keeps priority order, so the first gate is the one that decides.
 		// One exception: a first gate with no layout that still refuses the reader after they
 		// verify is passed over, and the gate below it decides. The first gate's groups have
 		// failed then, so no prompt shows even where the lower gate would let the reader in.
 		// That miss is accepted: a gate is only saved without a layout when creating the
 		// layout failed.
-		$post_gates    = Content_Restriction_Control::get_post_gates( $post_id );
-		$custom_access = $post_gates[0]['custom_access'] ?? [];
+		$gate          = $archive_gate
+			? Content_Gate::get_gate( $archive_gate['gate_id'] )
+			: ( Content_Restriction_Control::get_post_gates( $post_id )[0] ?? [] );
+		$custom_access = $gate['custom_access'] ?? [];
 		if ( empty( $custom_access['active'] ) || empty( $custom_access['access_rules'] ) ) {
 			return false;
 		}
@@ -184,6 +193,7 @@ class Email_Verification_Prompt {
 		return [
 			'institutions' => $institutions,
 			'email'        => $user->user_email,
+			'is_archive'   => null === $post_id,
 		];
 	}
 
@@ -267,17 +277,17 @@ class Email_Verification_Prompt {
 	 * Must run inside {@see Access_Rules::with_assumed_verification()}. A group is a
 	 * route in only if it passes as a whole, so a group that ANDs the matched rule with
 	 * one the reader still fails contributes no names — and if no group passes, or the
-	 * post stays restricted regardless, verifying opens nothing and there is no prompt.
+	 * page stays restricted regardless, verifying opens nothing and there is no prompt.
 	 *
 	 * @param \WP_User $user            The reader.
-	 * @param int      $post_id         The post they were denied.
+	 * @param int|null $post_id         The post they were denied, or null for the archive being viewed.
 	 * @param array    $matching_groups Groups from {@see self::get_domain_matching_groups()},
 	 *                                  read off the gate that decides access.
 	 *
 	 * @return string[]|null Institution names (possibly empty, for a bare email-domain
-	 *                       rule), or null when verifying would not unlock the article.
+	 *                       rule), or null when verifying would not unlock the page.
 	 */
-	private static function get_unlocking_institution_names( \WP_User $user, int $post_id, array $matching_groups ): ?array {
+	private static function get_unlocking_institution_names( \WP_User $user, ?int $post_id, array $matching_groups ): ?array {
 		$names   = [];
 		$unlocks = false;
 
@@ -290,7 +300,7 @@ class Email_Verification_Prompt {
 			$names   = array_merge( $names, $group['institutions'] );
 		}
 
-		if ( ! $unlocks || self::is_post_restricted_hypothetically( $post_id ) ) {
+		if ( ! $unlocks || self::is_restricted_hypothetically( $post_id ) ) {
 			return null;
 		}
 
@@ -300,28 +310,30 @@ class Email_Verification_Prompt {
 	}
 
 	/**
-	 * Whether the post would still be restricted with the assumption in place.
+	 * Whether the post or archive would still be restricted with the assumption in place.
 	 *
-	 * Re-runs the whole restriction decision, filter chain included, rather than taking a
-	 * passing group as proof: the prompt promises that this article opens, and other
-	 * callbacks on `newspack_is_post_restricted` can still keep it restricted. Isolated
+	 * Re-runs the whole restriction decision rather than taking a passing group as proof:
+	 * the prompt promises that this page opens, and on a post other callbacks on
+	 * `newspack_is_post_restricted` can still keep it restricted. Isolated
 	 * from the request's own gate resolution so the hypothetical neither reads it nor
 	 * replaces it.
 	 *
-	 * @param int $post_id The post to re-evaluate.
+	 * @param int|null $post_id The post to re-evaluate, or null for the archive being viewed.
 	 *
 	 * @return bool
 	 */
-	private static function is_post_restricted_hypothetically( int $post_id ): bool {
-		// No post is an unanswerable hypothetical, and the prompt's promise is that this
-		// article opens. Answer "still restricted" so the promise is never made on a
+	private static function is_restricted_hypothetically( ?int $post_id ): bool {
+		// An unresolved post ID is an unanswerable hypothetical, and the prompt's promise is
+		// that this page opens. Answer "still restricted" so the promise is never made on a
 		// check that did not run.
-		if ( ! $post_id ) {
+		if ( 0 === $post_id ) {
 			return true;
 		}
 		return (bool) Content_Restriction_Control::with_gate_resolution_isolated(
 			function () use ( $post_id ) {
-				return Content_Gate::is_post_restricted( $post_id );
+				return null === $post_id
+					? null !== Content_Restriction_Control::get_archive_gate()
+					: Content_Gate::is_post_restricted( $post_id );
 			}
 		);
 	}
@@ -356,7 +368,7 @@ class Email_Verification_Prompt {
 				<span class="newspack-ui__icon newspack-ui__icon--neutral">
 					<?php Newspack_UI_Icons::print_svg( 'login' ); ?>
 				</span>
-				<h2><?php echo \esc_html( self::get_headline( $prompt_context['institutions'] ) ); ?></h2>
+				<h2><?php echo \esc_html( self::get_headline( $prompt_context['institutions'], $prompt_context['is_archive'] ) ); ?></h2>
 				<p>
 					<?php
 					echo \wp_kses_post(
@@ -388,16 +400,22 @@ class Email_Verification_Prompt {
 	 * they are joined with "or" rather than `wp_sprintf( '%l' )`'s "and".
 	 *
 	 * @param string[] $institutions Institution names.
+	 * @param bool     $is_archive   Whether the reader is on an archive page.
 	 *
 	 * @return string
 	 */
-	private static function get_headline( array $institutions ): string {
+	private static function get_headline( array $institutions, bool $is_archive ): string {
 		if ( empty( $institutions ) ) {
-			return __( 'Your email address gives you access to this article. Verify it to keep reading.', 'newspack-plugin' );
+			return $is_archive
+				? __( 'Your email address gives you access to this page. Verify it to continue.', 'newspack-plugin' )
+				: __( 'Your email address gives you access to this article. Verify it to keep reading.', 'newspack-plugin' );
 		}
 		return sprintf(
-			// translators: %s is the name of one institution, or a list of institution names.
-			__( 'Your %s email address gives you access to this article. Verify it to keep reading.', 'newspack-plugin' ),
+			$is_archive
+				// translators: %s is the name of one institution, or a list of institution names.
+				? __( 'Your %s email address gives you access to this page. Verify it to continue.', 'newspack-plugin' )
+				// translators: %s is the name of one institution, or a list of institution names.
+				: __( 'Your %s email address gives you access to this article. Verify it to keep reading.', 'newspack-plugin' ),
 			self::join_alternatives( $institutions )
 		);
 	}

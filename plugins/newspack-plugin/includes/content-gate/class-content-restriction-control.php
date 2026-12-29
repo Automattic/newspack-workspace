@@ -787,23 +787,27 @@ class Content_Restriction_Control {
 	 * something about the reader changed?" — therefore has to start from an
 	 * unresolved state, and must not leave the hypothetical's answer behind as the
 	 * request's real gate: `Content_Gate::get_gate_post_id()` and
-	 * `get_gate_layout_id()` read those maps to decide what renders.
+	 * `get_gate_layout_id()` read those maps to decide what renders. The same goes
+	 * for the gate `get_archive_gate()` remembers for an archive page.
 	 *
 	 * @param callable $callback Callback to run.
 	 *
 	 * @return mixed The callback's return value.
 	 */
 	public static function with_gate_resolution_isolated( $callback ) {
-		$gate_ids   = self::$post_gate_id_map;
-		$layout_ids = self::$post_gate_layout_id_map;
+		$gate_ids      = self::$post_gate_id_map;
+		$layout_ids    = self::$post_gate_layout_id_map;
+		$archive_gates = self::$archive_gate_map;
 
 		self::$post_gate_id_map        = [];
 		self::$post_gate_layout_id_map = [];
+		self::$archive_gate_map        = [];
 		try {
 			return $callback();
 		} finally {
 			self::$post_gate_id_map        = $gate_ids;
 			self::$post_gate_layout_id_map = $layout_ids;
+			self::$archive_gate_map        = $archive_gates;
 		}
 	}
 
