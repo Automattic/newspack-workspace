@@ -113,7 +113,7 @@ window.newspackRAS.push( readerActivation => {
 		}
 
 		if ( newspack_ras_config.sign_in_page ) {
-			followSignInPage( readerActivation );
+			followSignInPage( readerActivation, !! newspack_ras_config.sign_in_lost_password );
 		}
 
 		/**

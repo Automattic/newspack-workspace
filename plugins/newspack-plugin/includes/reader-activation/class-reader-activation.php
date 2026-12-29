@@ -184,6 +184,7 @@ final class Reader_Activation {
 			'check_email_url'            => \rest_url( NEWSPACK_API_NAMESPACE . '/reader-activation/check-email' ),
 			'sign_in_display'            => Sign_In_Page::is_active() ? Sign_In_Page::DISPLAY_PAGE : Sign_In_Page::DISPLAY_MODAL,
 			'sign_in_page'               => Sign_In_Page::is_page_request() ? '1' : '',
+			'sign_in_lost_password'      => Sign_In_Page::is_lost_password_request() ? '1' : '',
 		];
 
 		$script_data = array_merge( $script_data, Reader_Registration::get_script_data() );

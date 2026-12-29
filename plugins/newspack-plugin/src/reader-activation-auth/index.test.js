@@ -151,7 +151,9 @@ describe( 'reader-auth in Page mode', () => {
 		boot( false );
 		expect( mockFollowSignInPage ).not.toHaveBeenCalled();
 		boot( false, { sign_in_display: 'page', sign_in_page: '1' } );
-		expect( mockFollowSignInPage ).toHaveBeenCalledTimes( 1 );
+		expect( mockFollowSignInPage ).toHaveBeenLastCalledWith( expect.anything(), false );
+		boot( false, { sign_in_display: 'page', sign_in_page: '1', sign_in_lost_password: '1' } );
+		expect( mockFollowSignInPage ).toHaveBeenLastCalledWith( expect.anything(), true );
 	} );
 
 	it( '#signin_modal on the sign-in page focuses the inline email field instead of navigating', () => {

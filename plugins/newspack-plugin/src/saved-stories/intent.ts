@@ -202,26 +202,43 @@ export function claimIntent( postId: number, email: string ): boolean {
 }
 
 /**
- * On the sign-in page, note the address given for the save this tab came from. A visit to the
- * page for anything else means that save was left behind.
+ * On the sign-in page, note the address given for the save this tab came from.
  *
- * @param ras The reader activation library.
+ * Only what the reader does on this page counts: the library also reports sign-ins from other
+ * tabs, which may be someone else's. A visit to the page for anything else means the save was
+ * left behind, except on the lost password form, which drops the return address on the way.
+ *
+ * @param ras            The reader activation library.
+ * @param isLostPassword Whether the page shows the lost password form.
  */
-export function followSignInPage( ras: Pick< NewspackReaderActivation, 'on' | 'getReader' > ): void {
+export function followSignInPage( ras: Pick< NewspackReaderActivation, 'on' >, isLostPassword = false ): void {
 	const postId = getTabStory();
 	if ( ! postId ) {
 		return;
 	}
 	const returnUrl = new URLSearchParams( window.location.search ).get( 'redirect' );
+	if ( ! returnUrl && isLostPassword ) {
+		return;
+	}
 	const intent = getIntent( postId );
 	if ( ! intent || ! returnUrl || ! isSamePage( returnUrl, intent.url ) ) {
 		forgetIntent( postId );
 		return;
 	}
-	ras.on( 'reader', () => {
-		const email = ras.getReader()?.email;
-		if ( email ) {
-			identifyIntent( postId, email );
+	const identify = ( email: unknown ) => {
+		if ( 'string' === typeof email && email.includes( '@' ) ) {
+			identifyIntent( postId, email.trim() );
+		}
+	};
+	document.addEventListener( 'submit', ( { target } ) => {
+		const form = target as HTMLFormElement;
+		if ( form.matches( '.newspack-reader-auth form, form.lost_reset_password' ) ) {
+			identify( form.querySelector< HTMLInputElement >( '[name="npe"], [name="user_login"]' )?.value );
+		}
+	} );
+	ras.on( 'activity', ( { detail } ) => {
+		if ( detail.data?.sso ) {
+			identify( detail.data.email );
 		}
 	} );
 }
