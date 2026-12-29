@@ -308,7 +308,7 @@ final class Saved_Stories_Sharing {
 			'signed_out'      => __( 'You\'re signed out. Sign in and try again.', 'newspack-plugin' ),
 			'account_changed' => __( 'You\'re signed in to a different account now. Reload the page and try again.', 'newspack-plugin' ),
 			'sign_in_title'   => __( 'Sign in or register to save this story', 'newspack-plugin' ),
-			'sign_in_text'    => __( 'You\'ll find it in My Account on any device you sign in on.', 'newspack-plugin' ),
+			'sign_in_text'    => __( 'Read it later from your account, on any device.', 'newspack-plugin' ),
 		];
 	}
 

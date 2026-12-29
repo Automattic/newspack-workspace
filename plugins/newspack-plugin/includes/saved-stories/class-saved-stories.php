@@ -199,7 +199,7 @@ final class Saved_Stories {
 				'newspack_saved_stories_limit',
 				sprintf(
 					/* translators: %s: the most stories a reader can save. */
-					__( 'You\'ve saved %s stories, which is the limit. Remove one in My Account to save another.', 'newspack-plugin' ),
+					__( 'You\'ve saved %s stories, which is the limit. Remove one from your account to save another.', 'newspack-plugin' ),
 					\number_format_i18n( self::MAX_STORIES )
 				),
 				[ 'status' => 409 ]
