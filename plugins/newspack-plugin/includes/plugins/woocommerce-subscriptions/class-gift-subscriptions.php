@@ -3201,6 +3201,35 @@ final class Gift_Subscriptions {
 	}
 
 	/**
+	 * A reader's most recent order that is paid for, holds a gift that ships and still waits
+	 * for the publisher to complete it.
+	 *
+	 * @param int $user_id Reader.
+	 * @return \WC_Order|null
+	 */
+	public static function get_latest_unshipped_order( int $user_id ): ?\WC_Order {
+		if ( ! $user_id || ! function_exists( 'wc_get_orders' ) || false === \get_option( self::ENABLE_OPTION ) ) {
+			return null;
+		}
+		$orders = \wc_get_orders(
+			[
+				'customer_id' => $user_id,
+				'type'        => 'shop_order',
+				'status'      => [ 'wc-processing' ],
+				'limit'       => 20,
+				'order'       => 'DESC',
+				'orderby'     => 'date',
+			]
+		);
+		foreach ( $orders as $order ) {
+			if ( self::is_shipped_gift_order( $order ) ) {
+				return $order;
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * Keep a paid gift that ships in processing, even when its plan auto-completes orders, so
 	 * completing the order means it was shipped (see can_cancel()).
 	 *

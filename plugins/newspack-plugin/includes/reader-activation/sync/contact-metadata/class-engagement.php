@@ -7,6 +7,7 @@
 
 namespace Newspack\Reader_Activation\Sync\Contact_Metadata;
 
+use Newspack\Gift_Subscriptions;
 use Newspack\Reader_Data;
 use Newspack\Reader_Activation\Sync\Contact_Metadata;
 
@@ -202,7 +203,8 @@ class Engagement extends Contact_Metadata {
 	}
 
 	/**
-	 * Get the most recent completed order for the current user.
+	 * Get the most recent completed order for the current user, or a more recent one for a
+	 * gift that ships, which stays in processing until it's sent.
 	 *
 	 * @return \WC_Order|null
 	 */
@@ -230,6 +232,11 @@ class Engagement extends Contact_Metadata {
 
 		if ( ! empty( $orders ) ) {
 			$this->latest_order_cache = $orders[0];
+		}
+
+		$gift_order = Gift_Subscriptions::get_latest_unshipped_order( (int) $this->user->ID );
+		if ( $gift_order && ( ! $this->latest_order_cache || $gift_order->get_date_created() > $this->latest_order_cache->get_date_created() ) ) {
+			$this->latest_order_cache = $gift_order;
 		}
 
 		return $this->latest_order_cache;

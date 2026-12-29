@@ -13,10 +13,12 @@ use Newspack\My_Account_Gift_Subscriptions;
 use Newspack\My_Account_Invoices;
 use Newspack\My_Account_Subscriptions;
 use Newspack\Reader_Activation;
+use Newspack\Reader_Activation\Sync\Contact_Metadata\Engagement;
 use Newspack\Reader_Activation\Sync\Contact_Metadata\Subscription as Subscription_Metadata;
 use Newspack\Sign_In_Page;
 use Newspack\Subscriptions_Tiers;
 use Newspack\WooCommerce_Connection;
+use Newspack\WooCommerce_My_Account;
 
 require_once NEWSPACK_ABSPATH . 'tests/mocks/wc-mocks.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/wcs-gifting-mock.php';
@@ -7721,6 +7723,74 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$gift->get_parent()->update_status( 'completed' );
 
 		$this->assertFalse( $this->next_action( Gift_Subscriptions::SEND_ACTION, [ $gift->get_id(), 1 ] ) );
+	}
+
+	/**
+	 * A giver's last payment is the gift that waits to ship, unless they completed an order
+	 * since. An ordinary order still counts once it's completed.
+	 */
+	public function test_last_payment_counts_a_gift_that_waits_to_ship() {
+		Gift_Subscriptions::update_setting( true );
+		$create_order = fn( string $status, int $age, string $source ) => wc_create_order(
+			[
+				'status'       => $status,
+				'customer_id'  => $this->giver_id,
+				'total'        => 8,
+				'date_created' => gmdate( 'Y-m-d H:i:s', time() - $age ),
+				'meta'         => [ 'utm' => [ 'source' => $source ] ],
+			]
+		);
+		$last_source  = fn() => ( new Engagement( $this->giver_id ) )->get_metadata()['Last_Payment_UTM_Source'];
+		$create_order( 'completed', 3 * DAY_IN_SECONDS, 'older' );
+		$create_order( 'processing', 0, 'ordinary' );
+		$this->assertSame( 'older', $last_source() );
+
+		$this->create_gift_to_ship(
+			[
+				'date_created' => gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ),
+				'meta'         => [ 'utm' => [ 'source' => 'gift' ] ],
+			]
+		);
+		$this->assertSame( 'gift', $last_source() );
+
+		$create_order( 'completed', HOUR_IN_SECONDS, 'newer' );
+		$this->assertSame( 'newer', $last_source() );
+	}
+
+	/**
+	 * A giver whose gift waits to ship keeps Orders and Payment methods in My Account, even
+	 * when a group gift has already gone to its recipient, and gets their name from billing.
+	 */
+	public function test_giver_of_a_gift_that_waits_to_ship_is_a_customer() {
+		Gift_Subscriptions::update_setting( true );
+		Reader_Activation::set_reader_verified( $this->giver_id );
+		wp_set_current_user( $this->giver_id );
+		wp_update_user(
+			[
+				'ID'           => $this->giver_id,
+				'display_name' => 'maya.chen',
+			]
+		);
+		$menu  = fn() => array_keys(
+			WooCommerce_My_Account::my_account_menu_items(
+				[
+					'orders'          => 'Orders',
+					'payment-methods' => 'Payment information',
+				]
+			)
+		);
+		$gift  = $this->create_gift_to_ship();
+		$order = $gift->get_parent();
+		$order->set_billing_first_name( 'Maya' );
+		$order->set_billing_last_name( 'Chen' );
+		$gift->set_customer_id( $this->recipient_id );
+		$this->assertSame( [ 'orders', 'payment-methods' ], $menu() );
+
+		WooCommerce_Connection::maybe_update_giver_display_name( $order->get_id(), $order );
+		$this->assertSame( 'Maya Chen', get_userdata( $this->giver_id )->display_name );
+
+		$order->data['needs_shipping_address'] = false;
+		$this->assertSame( [], $menu() );
 	}
 
 	/**
