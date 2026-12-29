@@ -5352,6 +5352,21 @@ final class Gift_Subscriptions {
 	}
 
 	/**
+	 * Whether the giver can still cancel a gift: while it waits, and until the publisher
+	 * completes an order that ships, since something may be on its way by then.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return bool
+	 */
+	public static function can_cancel( \WC_Subscription $subscription ): bool {
+		if ( ! self::is_waiting( $subscription ) ) {
+			return false;
+		}
+		$order = $subscription->get_parent();
+		return ! ( $order->has_status( 'completed' ) && $order->needs_shipping_address() );
+	}
+
+	/**
 	 * Cancel an unopened gift for its giver, and refund its payment: through the payment
 	 * gateway when it can refund, otherwise by flagging the order for the publisher to
 	 * refund by hand. Its links stop working, and the account the gift made for its
@@ -5362,7 +5377,7 @@ final class Gift_Subscriptions {
 	 * @return string `refunded`, `refund-needed` or `free` once canceled, or an empty string.
 	 */
 	public static function cancel_gift( \WC_Subscription $subscription, int $user_id ): string {
-		if ( ! self::is_giver( $subscription, $user_id ) || ! self::is_waiting( $subscription ) ) {
+		if ( ! self::is_giver( $subscription, $user_id ) || ! self::can_cancel( $subscription ) ) {
 			return '';
 		}
 		$recipient_id = WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription );

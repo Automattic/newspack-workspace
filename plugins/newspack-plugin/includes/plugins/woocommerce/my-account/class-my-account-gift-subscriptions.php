@@ -292,7 +292,9 @@ final class My_Account_Gift_Subscriptions {
 			<div class="newspack-ui__dropdown__content">
 				<ul>
 					<li><button type="button" class="newspack-ui__button newspack-ui__button--ghost" aria-haspopup="dialog" data-newspack-my-account-modal="change-gift-email-<?php echo esc_attr( $id ); ?>"><?php esc_html_e( 'Change email address', 'newspack-plugin' ); ?></button></li>
+					<?php if ( Gift_Subscriptions::can_cancel( $subscription ) ) : ?>
 					<li><button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--destructive" aria-haspopup="dialog" data-newspack-my-account-modal="cancel-gift-<?php echo esc_attr( $id ); ?>"><?php esc_html_e( 'Cancel gift', 'newspack-plugin' ); ?></button></li>
+					<?php endif; ?>
 				</ul>
 			</div>
 		</div>
@@ -351,6 +353,9 @@ final class My_Account_Gift_Subscriptions {
 			]
 		);
 
+		if ( ! Gift_Subscriptions::can_cancel( $subscription ) ) {
+			return;
+		}
 		$is_paid = Gift_Subscriptions::get_refundable_amount( $subscription ) > 0;
 		if ( $is_paid ) {
 			/* translators: 1: first name of the person the gift is for, 2: amount refunded. */

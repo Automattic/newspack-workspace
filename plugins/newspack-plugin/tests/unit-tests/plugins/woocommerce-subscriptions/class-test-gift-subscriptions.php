@@ -7402,4 +7402,23 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( 0, get_current_user_id() );
 		$this->assertNotSame( '', Gift_Subscriptions::get_gift_link( $handed_over ) );
 	}
+
+	/**
+	 * Once the order of a gift that ships is completed, its giver can't cancel it. A gift that
+	 * doesn't ship can be canceled until it starts.
+	 */
+	public function test_giver_cannot_cancel_a_gift_that_was_shipped() {
+		$shipped = $this->create_waiting_gift();
+		$shipped->get_parent()->data['needs_shipping_address'] = true;
+		$this->assertTrue( Gift_Subscriptions::can_cancel( $shipped ), 'Not completed yet.' );
+
+		$shipped->get_parent()->data['status'] = 'completed';
+		$this->assertSame( '', Gift_Subscriptions::cancel_gift( $shipped, $this->giver_id ) );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $shipped ) );
+		$this->assertStringNotContainsString( 'Cancel gift', $this->capture( fn() => My_Account_Gift_Subscriptions::render_giver_menu( $shipped ) ) );
+
+		$digital = $this->create_waiting_gift();
+		$digital->get_parent()->data['status'] = 'completed';
+		$this->assertTrue( Gift_Subscriptions::can_cancel( $digital ) );
+	}
 }
