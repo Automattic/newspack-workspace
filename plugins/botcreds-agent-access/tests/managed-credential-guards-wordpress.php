@@ -65,6 +65,21 @@ try {
 	$self = strtolower( preg_replace( '/\.php$/', '', plugin_basename( AGENT_ACCESS_PLUGIN_DIR . 'botcreds-agent-access.php' ) ) );
 	aa_guard_check( 'agent_credential_protected' === aa_guard_code( aa_guard_request( 'POST', "/wp/v2/plugins/$self", array( 'status' => 'inactive' ) ) ), 'cannot deactivate Agent Access' );
 	aa_guard_check( 200 === aa_guard_request( 'GET', "/wp/v2/users/$uid" )->get_status(), 'reads are not guarded' );
+	// Plugin capabilities are gone for the credential, so other plugin endpoints refuse too.
+	$user = wp_get_current_user();
+	$user->add_cap( 'install_plugins' );
+	aa_guard_check( ! current_user_can( 'install_plugins' ), 'credential holds no plugin capability' );
+	unset( $GLOBALS['wp_rest_application_password_uuid'] );
+	aa_guard_check( current_user_can( 'install_plugins' ), 'the same user keeps it outside the credential' );
+	$GLOBALS['wp_rest_application_password_uuid'] = $uuid;
+	$user->remove_cap( 'install_plugins' );
+
+	// A full-scope credential cannot use the SEO endpoint to change live posts.
+	if ( Agent_Access_Yoast_SEO::available() ) {
+		aa_guard_check( 'agent_live_post_locked' === aa_guard_code( aa_guard_request( 'POST', "/agent-access/v1/yoast-seo/$live", array( 'title' => 'changed' ) ) ), 'SEO fields of live post locked' );
+	} else {
+		echo "skip SEO endpoint: Yoast SEO is not active\n";
+	}
 
 	// Author assignment follows the same lock, when Co-Authors Plus is there to test it.
 	if ( Agent_Access_Authors::available() ) {

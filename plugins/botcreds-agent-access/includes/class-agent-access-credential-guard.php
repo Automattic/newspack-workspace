@@ -26,11 +26,40 @@ class Agent_Access_Credential_Guard {
 	const PROTECTED_USER_FIELDS = array( 'password', 'email', 'roles' );
 
 	/**
+	 * Capabilities a managed credential never holds. Any plugin it could install
+	 * or activate could remove these limits, whichever endpoint it went through.
+	 */
+	const PLUGIN_CAPS = array( 'install_plugins', 'activate_plugins', 'deactivate_plugins', 'delete_plugins', 'update_plugins', 'upload_plugins', 'edit_plugins', 'resume_plugins' );
+
+	/**
 	 * Register hooks.
 	 */
 	public static function init() {
 		add_action( 'wp_authenticate_application_password_errors', array( __CLASS__, 'reject_xmlrpc' ), 10, 3 );
 		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'enforce' ), 4, 3 );
+		add_filter( 'user_has_cap', array( __CLASS__, 'deny_plugin_caps' ), 10, 4 );
+	}
+
+	/**
+	 * Remove plugin capabilities while a managed credential authenticates the request.
+	 *
+	 * @param array   $allcaps The user's capabilities.
+	 * @param array   $caps    The primitive capabilities being checked.
+	 * @param array   $args    The original capability check.
+	 * @param WP_User $user    The user being checked.
+	 * @return array
+	 */
+	public static function deny_plugin_caps( $allcaps, $caps, $args, $user ) {
+		if ( ! array_intersect( (array) $caps, self::PLUGIN_CAPS ) || (int) $user->ID !== get_current_user_id() ) {
+			return $allcaps;
+		}
+		if ( ! Agent_Access_Activity_Log::get_authenticated_botcreds_uuid() ) {
+			return $allcaps;
+		}
+		foreach ( self::PLUGIN_CAPS as $cap ) {
+			$allcaps[ $cap ] = false;
+		}
+		return $allcaps;
 	}
 
 	/**

@@ -94,6 +94,14 @@ class Agent_Access_Yoast_SEO {
 		if ( ! $seo_grant && ! current_user_can( 'edit_post', $id ) ) {
 			return new WP_Error( 'rest_forbidden', __( 'You cannot edit SEO for this content item.', 'botcreds-agent-access' ), array( 'status' => rest_authorization_required_code() ) );
 		}
+		// The SEO-only grant exists to edit search metadata on published content.
+		// Any other credential follows the content policy's lock on live and scheduled posts.
+		if ( ! $seo_grant && 'GET' !== $request->get_method() && class_exists( 'Agent_Access_Content_Policy' ) ) {
+			$locked = Agent_Access_Content_Policy::locked_post_error( $post );
+			if ( $locked ) {
+				return $locked;
+			}
+		}
 		return true;
 	}
 
