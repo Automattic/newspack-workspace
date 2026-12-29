@@ -7773,6 +7773,25 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A gift the publisher starts before its order is paid still gets its recipient once the
+	 * payment arrives, such as a bank transfer.
+	 */
+	public function test_gift_started_before_payment_gets_its_recipient_when_paid() {
+		$gift = $this->create_gift_to_ship( [ 'status' => 'on-hold' ] );
+		unset( WCS_Gifting::$recipients[ $gift->get_id() ] );
+		$gift->delete_meta_data( '_recipient_user' );
+		$gift->delete_meta_data( Gift_Subscriptions::META_PAID );
+		$gift->update_meta_data( '_recipient_user_email_address', 'nora.lind@yourgroovydomain.com' );
+		Gift_Subscriptions::start_unopened_gift( $gift );
+
+		$gift->get_parent()->update_status( 'processing' );
+
+		$account_id = email_exists( 'nora.lind@yourgroovydomain.com' );
+		$this->assertNotFalse( $account_id );
+		$this->assertSame( $account_id, (int) WCS_Gifting::get_recipient_user( $gift ) );
+	}
+
+	/**
 	 * A completed order sends nothing for a gift whose recipient's account is gone.
 	 */
 	public function test_completed_order_does_not_email_a_lost_recipient() {

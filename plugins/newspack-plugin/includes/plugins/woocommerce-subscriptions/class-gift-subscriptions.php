@@ -3364,8 +3364,7 @@ final class Gift_Subscriptions {
 			if ( ! self::is_gift( $subscription ) || ! $subscription->get_meta( '_recipient_user_email_address' ) ) {
 				continue;
 			}
-			if ( $subscription->get_meta( self::META_OPENED )
-				|| $subscription->has_status( [ 'cancelled', 'pending-cancel', 'expired' ] )
+			if ( $subscription->has_status( [ 'cancelled', 'pending-cancel', 'expired' ] )
 				|| \get_userdata( WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) ) ) {
 				self::settle_recipient( $subscription );
 			}
