@@ -1,0 +1,16 @@
+@use "~@wordpress/base-styles/mixins" as wp-mixins;
+@use "~@wordpress/base-styles/variables" as wp-vars;
+
+.newspack-split-section__header {
+	@include wp-mixins.break-medium {
+		align-self: start;
+		top: calc(
+			var(--wp-admin--admin-bar--height, 0px) + var(--newspack-split-section-page-header-height, 0px) +
+			var(--newspack-page-content-gap, #{wp-vars.$grid-unit-60})
+		);
+
+		&.newspack-split-section__header--is-sticky {
+			position: sticky;
+		}
+	}
+}
