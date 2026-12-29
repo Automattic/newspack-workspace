@@ -113,9 +113,19 @@ describe( 'AccessRuleControl option picker', () => {
 		expect( onChange ).toHaveBeenCalledWith( [ 300000 ] );
 	} );
 
+	it( 'suggests every one-time product on focus once variations take the list past 100', () => {
+		// `FormTokenField` stops at 100 by default, which reads as the rest not existing.
+		const options = Array.from( { length: 101 }, ( _, index ) => ( { value: index + 1, label: `Pass ${ index + 1 }` } ) );
+		renderControl( { slug: 'one_time_purchase', name: 'One-time purchase', options, value: undefined, onChange: jest.fn() } );
+
+		act( () => screen.getAllByRole( 'combobox' )[ 0 ].focus() );
+
+		expect( screen.getByRole( 'option', { name: 'Pass 101 (#101)' } ) ).toBeInTheDocument();
+	} );
+
 	it( 'shows a stored product no option describes, cautions about it, and keeps it through an unrelated edit', () => {
-		// An option list holds parent products only, so a variation ID is not in it and
-		// is still granting access. The token must not read as safe to delete.
+		// An option list cannot describe every product a rule still matches, such as one
+		// that is no longer a subscription. The token must not read as safe to delete.
 		const onChange = jest.fn();
 		renderControl( {
 			options: DUPLICATE_NAME_PRODUCTS,

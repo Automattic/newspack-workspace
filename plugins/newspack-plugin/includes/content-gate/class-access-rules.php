@@ -754,12 +754,12 @@ class Access_Rules {
 	 * status.
 	 *
 	 * @param \WC_Product[] $products           The subscription products.
-	 * @param string[]      $variation_statuses Variation statuses to read. See `get_subscription_variation_posts()`.
+	 * @param string[]      $variation_statuses Variation statuses to read. See `get_variation_posts()`.
 	 *
 	 * @return array Array of [ 'label' => string, 'value' => int, 'ineligible'? => true ].
 	 */
 	private static function build_subscription_product_options( $products, $variation_statuses = [ 'publish', 'private' ] ) {
-		$variations_by_parent = self::get_subscription_variation_posts( $products, $variation_statuses );
+		$variations_by_parent = self::get_variation_posts( $products, $variation_statuses );
 		$options              = [];
 		foreach ( $products as $product ) {
 			$status     = $product->get_status();
@@ -806,7 +806,8 @@ class Access_Rules {
 	}
 
 	/**
-	 * Fetch the variation posts of the given variable subscriptions, keyed by parent ID.
+	 * Fetch the variation posts of the given variable products and variable subscriptions,
+	 * keyed by parent ID.
 	 *
 	 * The post row carries everything a label needs — WooCommerce stores a variation's
 	 * generated title in `post_title` and its attribute summary in `post_excerpt` — so this
@@ -817,20 +818,20 @@ class Access_Rules {
 	 *
 	 * Publish and private is the whole set WooCommerce itself reads a variable product's
 	 * children as, so it is every variation that can exist for a publisher to have sold.
-	 * Private earns its place: a reader can hold an active subscription to a tier the
-	 * publisher has since hidden, and the rule still has to be able to name it. The one
-	 * exception is a trashed parent, whose variations WooCommerce trashes with it; the
-	 * label-only entries pass `trash` to name those.
+	 * Private earns its place: a reader can hold a subscription to, or have bought, a
+	 * variation the publisher has since hidden, and the rule still has to be able to name
+	 * it. The one exception is a trashed parent, whose variations WooCommerce trashes with
+	 * it; the label-only entries pass `trash` to name those.
 	 *
-	 * @param \WC_Product[] $products The subscription products to collect variations for.
+	 * @param \WC_Product[] $products The products to collect variations for.
 	 * @param string[]      $statuses Variation post statuses to read.
 	 *
 	 * @return array<int, \WP_Post[]> Variation posts keyed by parent product ID.
 	 */
-	private static function get_subscription_variation_posts( $products, $statuses = [ 'publish', 'private' ] ) {
+	private static function get_variation_posts( $products, $statuses = [ 'publish', 'private' ] ) {
 		$parent_ids = [];
 		foreach ( $products as $product ) {
-			if ( $product->is_type( 'variable-subscription' ) ) {
+			if ( $product->is_type( [ 'variable', 'variable-subscription' ] ) ) {
 				$parent_ids[] = $product->get_id();
 			}
 		}
@@ -842,7 +843,7 @@ class Access_Rules {
 				'post_type'              => 'product_variation',
 				'post_parent__in'        => $parent_ids,
 				'post_status'            => $statuses,
-				'posts_per_page'         => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- Variations of the subscription products already fetched; config-scale.
+				'posts_per_page'         => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- Variations of the products already fetched, bounded by the catalog.
 				'orderby'                => [
 					'menu_order' => 'ASC',
 					'ID'         => 'ASC',
@@ -860,7 +861,7 @@ class Access_Rules {
 	}
 
 	/**
-	 * Build the option label for a subscription variation.
+	 * Build the option label for a variation.
 	 *
 	 * WooCommerce generates a variation's title as "Parent - Attribute" and names it that
 	 * way throughout its own admin, so that title is the label wherever it is usable. It is
@@ -884,7 +885,7 @@ class Access_Rules {
 	 * joining a name to its attributes carries no such role, so it is translatable —
 	 * WooCommerce makes its own equivalent filterable for the same reason.
 	 *
-	 * @param string   $parent_name The variable subscription parent's name.
+	 * @param string   $parent_name The parent product's name.
 	 * @param \WP_Post $variation   The variation post.
 	 *
 	 * @return string The option label.
@@ -896,7 +897,7 @@ class Access_Rules {
 			return $title;
 		}
 		return sprintf(
-			/* translators: 1: variable subscription name, e.g. "Membership". 2: the variation's attribute summary, e.g. "Term: Annual". */
+			/* translators: 1: variable product name, e.g. "Membership". 2: the variation's attribute summary, e.g. "Term: Annual". */
 			__( '%1$s - %2$s', 'newspack-plugin' ),
 			$parent_name,
 			$variation->post_excerpt
@@ -1018,32 +1019,50 @@ class Access_Rules {
 	/**
 	 * Get non-subscription (one-time) products eligible for the one-time purchase rule.
 	 *
+	 * Variations of a variable product are listed after their parent, because the rule
+	 * matches an order item's variation ID as well as its product ID: selecting the parent
+	 * admits buyers of any variation, selecting a variation admits its buyers only. This
+	 * describes this site's orders.
+	 *
+	 * Grouped products are left out: an order records the child products bought, never the
+	 * group, so a rule naming one would match nobody. The children are listed themselves.
+	 *
 	 * @return array Product options as label/value pairs.
 	 */
 	public static function get_one_time_purchase_products_options() {
 		// TODO (NPPD-2132): unlike the subscription and institution options (also
-		// full dumps, but inherently small), a shop's simple/variable catalog can be
-		// large, and this list is serialized into every block-editor payload. Move to
-		// a bounded/REST-searchable product picker; the memo only helps within a
-		// single request.
+		// full dumps, but inherently small), a shop's catalog can be large, more so
+		// with every variation listed, and this list is serialized into every
+		// block-editor payload. Move to a bounded/REST-searchable product picker;
+		// the memo only helps within a single request.
 		if ( null !== self::$one_time_purchase_products_options ) {
 			return self::$one_time_purchase_products_options;
 		}
 		if ( ! function_exists( 'wc_get_products' ) ) {
 			return [];
 		}
-		$products = \wc_get_products(
+		$products             = \wc_get_products(
 			[
 				'type'  => [ 'simple', 'variable' ],
 				'limit' => -1,
 			]
 		);
-		$options  = [];
+		$variations_by_parent = self::get_variation_posts( $products );
+		$options              = [];
 		foreach ( $products as $product ) {
 			$options[] = [
 				'label' => $product->get_name(),
 				'value' => $product->get_id(),
 			];
+			foreach ( $variations_by_parent[ $product->get_id() ] ?? [] as $variation ) {
+				$options[] = [
+					'label' => WooCommerce_Products::get_product_label_with_status(
+						self::get_variation_option_label( $product->get_name(), $variation ),
+						$variation->post_status
+					),
+					'value' => $variation->ID,
+				];
+			}
 		}
 		self::$one_time_purchase_products_options = $options;
 		return $options;
