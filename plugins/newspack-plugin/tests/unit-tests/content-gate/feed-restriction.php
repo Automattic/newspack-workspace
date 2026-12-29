@@ -506,6 +506,14 @@ class Test_Feed_Restriction extends \WP_UnitTestCase {
 			$feed_ids,
 			'With Memberships active, Access Control must not drop the restricted post from the feed.'
 		);
+
+		$lock = fn() => 'Feeds always include full articles.';
+		add_filter( 'newspack_content_gate_feed_restriction_locked', $lock );
+		$this->assertSame(
+			'',
+			Content_Gate_Advanced_Settings::get_feed_restriction_lock_reason(),
+			'With Memberships active, the feed setting must stay editable for cutover.'
+		);
 	}
 
 	/**

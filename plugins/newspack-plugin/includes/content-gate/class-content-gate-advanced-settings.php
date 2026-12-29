@@ -385,6 +385,40 @@ class Content_Gate_Advanced_Settings {
 	}
 
 	/**
+	 * Why the site-wide feed restriction setting has no effect, if an integration
+	 * decides what feeds show.
+	 *
+	 * @return string The integration's reason, or an empty string when the setting applies.
+	 */
+	public static function get_feed_restriction_lock_reason(): string {
+		// Memberships governs feeds while it is active, and the screen says so. The
+		// setting stays editable there, because it takes effect after cutover.
+		if ( Memberships::is_active() ) {
+			return '';
+		}
+
+		/**
+		 * Filters whether an integration owns the site-wide feed restriction setting.
+		 *
+		 * An integration that lifts or replaces feed restriction for the whole
+		 * site should say so here, or the Access Control advanced settings offer
+		 * a choice that does nothing. The control is then shown disabled with the
+		 * reason below it.
+		 *
+		 * Declaring it changes only that screen. To change what feeds serve, use
+		 * `newspack_content_gate_feed_restriction_mode`. An override that covers
+		 * the feeds of the RSS module too should also declare itself on
+		 * `newspack_rss_feed_restriction_locked`, which the editor of a single
+		 * feed reads instead of this filter.
+		 *
+		 * @param false|string $locked False when the publisher may choose, or a
+		 *                             sentence naming what controls feeds and why.
+		 */
+		$locked = apply_filters( 'newspack_content_gate_feed_restriction_locked', false );
+		return is_string( $locked ) ? $locked : '';
+	}
+
+	/**
 	 * Resolve the effective feed restriction mode for the current request.
 	 *
 	 * Collapses the master `restrict_feeds` toggle and the stored mode into a
