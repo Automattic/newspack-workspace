@@ -1,54 +1,162 @@
+/**
+ * A save a visitor asked for before signing in, kept until they are signed in.
+ *
+ * Signing in can reload the page, pass through the sign-in page, or carry on in the new tab
+ * that the emailed link opens, so the save is kept in storage the site's tabs share.
+ */
+
 const STORAGE_KEY = 'newspack_save_story_intent';
 
 /**
- * How long a reader has to sign in on the sign-in page and come back, in milliseconds.
+ * How long a visitor has to sign in, in milliseconds. The emailed link works for as long.
  */
 const MAX_AGE = 30 * 60 * 1000;
 
-/** A save carried across a page load. */
+/** A save waiting for its reader to sign in. */
 interface Intent {
-	postId: number;
-	/** Whether the story is already saved, and only the reader hasn't been told. */
-	done: boolean;
+	/** The address given to sign in with, once known. */
+	email: string;
 	time: number;
 }
 
+type Intents = Record< string, Intent >;
+
 /**
- * Remember a save across the page load that signing in can cause. It stays in this tab.
- *
- * @param postId The story's ID.
- * @param done   Whether the story is already saved.
+ * Read the stored saves, keyed by story ID.
  */
-export function rememberIntent( postId: number, done = false ): void {
+function readIntents(): Intents {
 	try {
-		window.sessionStorage.setItem( STORAGE_KEY, JSON.stringify( { postId, done, time: Date.now() } ) );
+		return JSON.parse( window.localStorage.getItem( STORAGE_KEY ) || '{}' ) || {};
 	} catch {
-		// Without storage the save still goes through; only the message after a reload is lost.
+		return {};
 	}
 }
 
 /**
- * Forget the remembered save.
+ * Store the saves that haven't expired.
+ *
+ * @param intents The saves, keyed by story ID.
  */
-export function forgetIntent(): void {
+function writeIntents( intents: Intents ): void {
+	const current = Object.entries( intents ).filter( ( [ , { time } ] ) => Date.now() - time < MAX_AGE );
 	try {
-		window.sessionStorage.removeItem( STORAGE_KEY );
+		if ( current.length ) {
+			window.localStorage.setItem( STORAGE_KEY, JSON.stringify( Object.fromEntries( current ) ) );
+		} else {
+			window.localStorage.removeItem( STORAGE_KEY );
+		}
 	} catch {
-		// Nothing was stored.
+		// Without storage a save still goes through when signing in keeps the page open.
 	}
+}
+
+/**
+ * Remember, or forget, the story this tab is signing in for.
+ *
+ * @param postId The story's ID, or nothing to forget it.
+ */
+function markTab( postId?: number ): void {
+	try {
+		if ( postId ) {
+			window.sessionStorage.setItem( STORAGE_KEY, String( postId ) );
+		} else {
+			window.sessionStorage.removeItem( STORAGE_KEY );
+		}
+	} catch {
+		// The address still tells whose save it is.
+	}
+}
+
+/**
+ * Whether this tab is the one the save was asked for in.
+ *
+ * @param postId The story's ID.
+ */
+export function isFromThisTab( postId: number ): boolean {
+	try {
+		return window.sessionStorage.getItem( STORAGE_KEY ) === String( postId );
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Remember a save until its reader signs in.
+ *
+ * @param postId The story's ID.
+ * @param email  The address the visitor is known by, if any.
+ */
+export function rememberIntent( postId: number, email = '' ): void {
+	writeIntents( { ...readIntents(), [ postId ]: { email, time: Date.now() } } );
+	markTab( postId );
+}
+
+/**
+ * Note the address the visitor gave to sign in with. A save that is gone stays gone.
+ *
+ * @param postId The story's ID.
+ * @param email  The address.
+ */
+export function identifyIntent( postId: number, email: string ): void {
+	const intents = readIntents();
+	if ( intents[ postId ] ) {
+		writeIntents( { ...intents, [ postId ]: { ...intents[ postId ], email, time: Date.now() } } );
+	}
+}
+
+/**
+ * Forget a story's save.
+ *
+ * @param postId The story's ID.
+ */
+export function forgetIntent( postId: number ): void {
+	const intents = readIntents();
+	delete intents[ postId ];
+	writeIntents( intents );
+	markTab();
+}
+
+/**
+ * Forget every save.
+ */
+export function forgetAllIntents(): void {
+	writeIntents( {} );
+	markTab();
 }
 
 /**
  * Get the save remembered for a story.
  *
  * @param postId The story's ID.
- * @return The intent, or null when there is none for this story or it is too old.
+ * @return The save, or null when there is none for this story or it has expired.
  */
 export function getIntent( postId: number ): Intent | null {
-	try {
-		const intent: Intent | null = JSON.parse( window.sessionStorage.getItem( STORAGE_KEY ) || 'null' );
-		return intent && intent.postId === postId && Date.now() - intent.time < MAX_AGE ? intent : null;
-	} catch {
-		return null;
-	}
+	const intent = readIntents()[ postId ];
+	return intent && Date.now() - intent.time < MAX_AGE ? intent : null;
+}
+
+/**
+ * Whether a save was asked for by the reader who is signed in now: it was in this tab, or
+ * they signed in with the address given for it.
+ *
+ * @param postId The story's ID.
+ * @param email  The signed-in reader's address.
+ */
+export function isIntentOf( postId: number, email: string ): boolean {
+	const intent = getIntent( postId );
+	return !! intent && ( isFromThisTab( postId ) || ( !! email && intent.email.toLowerCase() === email.toLowerCase() ) );
+}
+
+/**
+ * Run a callback when another tab finishes or drops a story's save.
+ *
+ * @param postId   The story's ID.
+ * @param callback The callback.
+ */
+export function onIntentTaken( postId: number, callback: () => void ): void {
+	window.addEventListener( 'storage', event => {
+		if ( ( null === event.key || STORAGE_KEY === event.key ) && ! readIntents()[ postId ] ) {
+			callback();
+		}
+	} );
 }

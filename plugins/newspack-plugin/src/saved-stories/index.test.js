@@ -32,6 +32,9 @@ const snackbars = () =>
 	[ ...document.querySelectorAll( '.newspack-ui__snackbar__item.active .newspack-ui__snackbar__content' ) ].map( el => el.textContent );
 const undo = () => document.querySelector( '.newspack-ui__snackbar__item.active a[role="button"]' );
 const requests = () => global.fetch.mock.calls.map( ( [ url, { method = 'GET' } ] ) => `${ method } ${ url }` );
+const storedIntent = () => JSON.parse( window.localStorage.getItem( INTENT_KEY ) || '{}' )[ POST_ID ];
+const askedForInAnotherTab = ( email, time = Date.now() ) =>
+	window.localStorage.setItem( INTENT_KEY, JSON.stringify( { [ POST_ID ]: { email, time } } ) );
 const emitReader = authenticated => {
 	reader = { ...reader, authenticated };
 	listeners.reader.forEach( callback => callback( { detail: reader } ) );
@@ -73,6 +76,7 @@ describe( 'Save button', () => {
 	beforeEach( () => {
 		jest.useFakeTimers();
 		window.sessionStorage.clear();
+		window.localStorage.clear();
 		document.cookie = 'np_auth_reader=; max-age=0; path=/';
 		goToSignInPage.mockClear();
 		isPageMode.mockReturnValue( false );
@@ -227,7 +231,9 @@ describe( 'Save button', () => {
 			expect( config.content ).toContain( LABELS.sign_in_text );
 			expect( pressed() ).toBe( 'false' );
 
+			expect( storedIntent() ).toBeDefined();
 			config.onDismiss();
+			expect( storedIntent() ).toBeUndefined();
 			emitReader( true );
 			await flush( 1000 );
 			expect( global.fetch ).not.toHaveBeenCalled();
@@ -247,7 +253,7 @@ describe( 'Save button', () => {
 			await flush( 1000 );
 			expect( snackbars() ).toEqual( [ 'Saved to My Account. Undo' ] );
 			await flush( 2000 );
-			expect( window.sessionStorage.getItem( INTENT_KEY ) ).toBeNull();
+			expect( storedIntent() ).toBeUndefined();
 		} );
 
 		it( 'tells them on the next page when signing in reloads this one', async () => {
@@ -257,13 +263,11 @@ describe( 'Save button', () => {
 			await signIn();
 			jest.clearAllTimers();
 
-			global.fetch.mockClear();
 			load( { isSaved: '1' } );
 			await flush( 1000 );
 			expect( snackbars() ).toEqual( [ 'Saved to My Account. Undo' ] );
-			expect( global.fetch ).not.toHaveBeenCalled();
 			await flush( 2000 );
-			expect( window.sessionStorage.getItem( INTENT_KEY ) ).toBeNull();
+			expect( storedIntent() ).toBeUndefined();
 		} );
 
 		it( 'leaves the message to the next page while this one is reloading', async () => {
@@ -275,7 +279,7 @@ describe( 'Save button', () => {
 			window.dispatchEvent( new Event( 'beforeunload' ) );
 			await flush( 1000 );
 			expect( snackbars() ).toEqual( [] );
-			expect( JSON.parse( window.sessionStorage.getItem( INTENT_KEY ) ).done ).toBe( true );
+			expect( storedIntent() ).toBeDefined();
 		} );
 
 		it( 'asks the server about a page kept from before the reader signed in', async () => {
@@ -288,13 +292,61 @@ describe( 'Save button', () => {
 			expect( pressed() ).toBe( 'true' );
 		} );
 
-		it( 'finishes a save the reload cut short', async () => {
-			window.sessionStorage.setItem( INTENT_KEY, JSON.stringify( { postId: POST_ID, done: false, time: Date.now() } ) );
+		it( 'saves in the tab the emailed link opens, for the address it was sent to', async () => {
+			load( { signedIn: false } );
+			button().click();
+			reader = { email: 'Reader@example.test' };
+			emitReader( false );
+			window.sessionStorage.clear();
+
 			load();
 			await flush( 1000 );
-			expect( requests()[ 0 ] ).toContain( 'POST' );
-			expect( pressed() ).toBe( 'true' );
+			expect( requests() ).toEqual( [ `POST https://example.test/wp-json/newspack/v1/saved-stories/${ POST_ID }` ] );
 			expect( snackbars() ).toEqual( [ 'Saved to My Account. Undo' ] );
+			await flush( 2000 );
+			expect( storedIntent() ).toBeUndefined();
+		} );
+
+		it.each( [
+			[ 'another reader asked for', 'other@example.test', 0 ],
+			[ 'nobody gave an address for', '', 0 ],
+			[ 'expired', 'reader@example.test', 31 * 60 * 1000 ],
+		] )( 'never makes a save %s in another tab', async ( _, email, age ) => {
+			askedForInAnotherTab( email, Date.now() - age );
+			load();
+			await flush( 1000 );
+			expect( global.fetch ).not.toHaveBeenCalled();
+			expect( pressed() ).toBe( 'false' );
+		} );
+
+		it( 'never makes a save asked for on another story', async () => {
+			window.localStorage.setItem( INTENT_KEY, JSON.stringify( { 99: { email: 'reader@example.test', time: Date.now() } } ) );
+			load();
+			await flush( 1000 );
+			expect( global.fetch ).not.toHaveBeenCalled();
+		} );
+
+		it( 'does not save again when another tab finished the save', async () => {
+			load( { signedIn: false } );
+			button().click();
+			window.localStorage.removeItem( INTENT_KEY );
+			window.dispatchEvent( new StorageEvent( 'storage', { key: INTENT_KEY } ) );
+			emitReader( true );
+			await flush( 1000 );
+			expect( global.fetch ).not.toHaveBeenCalled();
+		} );
+
+		it( 'leaves alone a save another tab is signing in for', () => {
+			askedForInAnotherTab( 'reader@example.test' );
+			load( { signedIn: false } );
+			expect( storedIntent() ).toBeDefined();
+		} );
+
+		it( 'forgets every save when the reader signs out', () => {
+			load();
+			askedForInAnotherTab( 'reader@example.test' );
+			emitReader( false );
+			expect( storedIntent() ).toBeUndefined();
 		} );
 
 		it( 'leaves the save to the next page when the reload cuts it short', async () => {
@@ -307,7 +359,7 @@ describe( 'Save button', () => {
 			await signIn();
 			await flush( 1000 );
 			expect( snackbars() ).toEqual( [] );
-			expect( JSON.parse( window.sessionStorage.getItem( INTENT_KEY ) ).done ).toBe( false );
+			expect( storedIntent() ).toBeDefined();
 		} );
 
 		it( 'takes the save back when it fails', async () => {
@@ -318,7 +370,7 @@ describe( 'Save button', () => {
 			await flush( 1000 );
 			expect( pressed() ).toBe( 'false' );
 			expect( snackbars() ).toEqual( [ LABELS.save_failed ] );
-			expect( window.sessionStorage.getItem( INTENT_KEY ) ).toBeNull();
+			expect( storedIntent() ).toBeUndefined();
 		} );
 
 		it( 'remembers the story when signing in has its own page, and forgets it if they come back signed out', () => {
@@ -327,10 +379,14 @@ describe( 'Save button', () => {
 			button().click();
 			expect( goToSignInPage ).toHaveBeenCalled();
 			expect( ras.openAuthModal ).not.toHaveBeenCalled();
-			expect( JSON.parse( window.sessionStorage.getItem( INTENT_KEY ) ).postId ).toBe( POST_ID );
+			expect( storedIntent() ).toBeDefined();
 
+			window.dispatchEvent( Object.assign( new Event( 'pageshow' ), { persisted: true } ) );
+			expect( storedIntent() ).toBeUndefined();
+
+			button().click();
 			load( { signedIn: false } );
-			expect( window.sessionStorage.getItem( INTENT_KEY ) ).toBeNull();
+			expect( storedIntent() ).toBeUndefined();
 		} );
 
 		it( 'shows a story saved before, for a reader who signs in another way', () => {

@@ -13,7 +13,7 @@ import { domReady } from '../utils';
 import { getCookie } from '../reader-activation/utils';
 import { goToSignInPage, isPageMode } from '../reader-activation-auth/sign-in-page';
 import { getErrorMessage, getStory, removeStory, SavedStoriesError, saveStory } from './api';
-import { forgetIntent, getIntent, rememberIntent } from './intent';
+import { forgetAllIntents, forgetIntent, getIntent, identifyIntent, isFromThisTab, isIntentOf, onIntentTaken, rememberIntent } from './intent';
 import { onActivate, showError, showMessage } from './snackbar';
 
 import './style.scss';
@@ -54,6 +54,8 @@ function init( ras: NewspackReaderActivation ): void {
 		} );
 	};
 
+	const getEmail = () => getCookie( AUTH_COOKIE ) || ras.getReader()?.email || '';
+
 	const isSignedIn = () => !! window.newspack_ras_config?.is_logged_in || !! ras.getReader()?.authenticated || !! getCookie( AUTH_COOKIE );
 
 	/**
@@ -84,7 +86,7 @@ function init( ras: NewspackReaderActivation ): void {
 	 */
 	const announceAfterSignIn = () => {
 		showMessage( labels.saved, () => undo( false ) );
-		setTimeout( forgetIntent, 2000 );
+		setTimeout( () => forgetIntent( postId ), 2000 );
 	};
 
 	/**
@@ -130,7 +132,7 @@ function init( ras: NewspackReaderActivation ): void {
 	};
 
 	const undo = async ( saved: boolean, savedAt = 0 ) => {
-		forgetIntent();
+		forgetIntent( postId );
 		lastUsed.focus();
 		try {
 			if ( await setSaved( saved, savedAt ) ) {
@@ -142,6 +144,7 @@ function init( ras: NewspackReaderActivation ): void {
 	};
 
 	const toggle = async () => {
+		forgetIntent( postId );
 		const saved = ! isSaved;
 		try {
 			const result = await setSaved( saved );
@@ -168,18 +171,19 @@ function init( ras: NewspackReaderActivation ): void {
 			isLeaving = true;
 		};
 		window.addEventListener( 'beforeunload', leave );
-		rememberIntent( postId );
+		if ( ! getIntent( postId ) ) {
+			rememberIntent( postId, getEmail() );
+		}
 		try {
 			if ( ! ( await setSaved( true ) ) ) {
 				return;
 			}
-			rememberIntent( postId, true );
 			whenModalsClose( announceAfterSignIn );
 		} catch ( error ) {
 			if ( isLeaving ) {
 				return;
 			}
-			forgetIntent();
+			forgetIntent( postId );
 			whenModalsClose( () => showError( getErrorMessage( error, labels.save_failed ) ) );
 		} finally {
 			window.removeEventListener( 'beforeunload', leave );
@@ -188,8 +192,8 @@ function init( ras: NewspackReaderActivation ): void {
 
 	const signIn = () => {
 		const hasModal = !! document.querySelector( '.newspack-reader-auth-modal .newspack-reader-auth' );
+		rememberIntent( postId, getEmail() );
 		if ( isPageMode() || ! hasModal || ! ras.openAuthModal ) {
-			rememberIntent( postId );
 			goToSignInPage();
 			return;
 		}
@@ -210,8 +214,19 @@ function init( ras: NewspackReaderActivation ): void {
 			content: text.outerHTML,
 			onDismiss: () => {
 				isAwaitingSignIn = false;
+				forgetIntent( postId );
 			},
 		} );
+	};
+
+	/**
+	 * Show what the server says, for a page that may be older than the reader's session.
+	 */
+	const showFromServer = () => {
+		hasActed = false;
+		getStory( postId )
+			.then( state => ! hasActed && show( state.saved ) )
+			.catch( () => {} );
 	};
 
 	show( !! data.is_saved );
@@ -237,9 +252,17 @@ function init( ras: NewspackReaderActivation ): void {
 		if ( isAuthenticated && isAwaitingSignIn ) {
 			isAwaitingSignIn = false;
 			saveAfterSignIn();
+		} else if ( isAwaitingSignIn ) {
+			identifyIntent( postId, getEmail() );
 		} else if ( wasAuthenticated && ! isAuthenticated ) {
+			forgetAllIntents();
 			show( false );
 		}
+	} );
+
+	// The emailed link opens another tab, which saves the story there.
+	onIntentTaken( postId, () => {
+		isAwaitingSignIn = false;
 	} );
 
 	ras.on( 'session', ( { detail } ) => {
@@ -256,25 +279,24 @@ function init( ras: NewspackReaderActivation ): void {
 		cookieWhenLeft = getCookie( AUTH_COOKIE );
 	} );
 	window.addEventListener( 'pageshow', event => {
+		if ( event.persisted && ! isAwaitingSignIn && ! getCookie( AUTH_COOKIE ) && isFromThisTab( postId ) ) {
+			forgetIntent( postId );
+		}
 		if ( event.persisted && getCookie( AUTH_COOKIE ) !== cookieWhenLeft ) {
 			show( false );
 		}
 	} );
 
-	const intent = getIntent( postId );
-	if ( intent && isSignedIn() ) {
-		if ( ! data.is_saved ) {
-			saveAfterSignIn();
-		} else {
-			whenModalsClose( announceAfterSignIn );
+	if ( ! isSignedIn() ) {
+		// The reader came back to this tab without signing in.
+		if ( isFromThisTab( postId ) ) {
+			forgetIntent( postId );
 		}
-	} else if ( intent ) {
-		forgetIntent();
+	} else if ( isIntentOf( postId, getEmail() ) ) {
+		saveAfterSignIn();
 	} else if ( ! window.newspack_ras_config?.is_logged_in && getCookie( AUTH_COOKIE ) ) {
 		// The browser kept a copy of the page from before the reader signed in.
-		getStory( postId )
-			.then( state => ! hasActed && show( state.saved ) )
-			.catch( () => {} );
+		showFromServer();
 	}
 }
 
