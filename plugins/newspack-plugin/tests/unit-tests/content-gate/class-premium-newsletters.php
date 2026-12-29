@@ -179,6 +179,31 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Queue a check the way a concurrent request would: the database row changes,
+	 * but the copy this request has cached does not.
+	 *
+	 * @param int $user_id User ID to add to the queue.
+	 *
+	 * @return void
+	 */
+	private function queue_from_another_request( int $user_id ): void {
+		global $wpdb;
+		$queue   = maybe_unserialize( $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM $wpdb->options WHERE option_name = %s", Premium_Newsletters::QUEUE_OPTION ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$queue[] = [
+			'user_id' => $user_id,
+			'source'  => Premium_Newsletters::SOURCE_SUBSCRIPTION_CHANGED,
+		];
+		$wpdb->replace( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->options,
+			[
+				'option_name'  => Premium_Newsletters::QUEUE_OPTION,
+				'option_value' => maybe_serialize( $queue ),
+				'autoload'     => 'off',
+			]
+		);
+	}
+
+	/**
 	 * Create a newsletter gate with the given product IDs and list IDs.
 	 *
 	 * @param array $product_ids Product IDs for the subscription access rule.
@@ -788,15 +813,103 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that process_access_check_queue() clears the queue option before processing.
+	 * Test that process_access_check_queue() leaves the queue empty.
 	 */
-	public function test_process_queue_clears_option_before_running() {
+	public function test_process_queue_leaves_it_empty() {
 		$user_id = $this->factory->user->create();
 		$this->set_queue( [ $user_id ] );
 
 		Premium_Newsletters::process_access_check_queue();
 
 		$this->assertEmpty( get_option( Premium_Newsletters::QUEUE_OPTION ) );
+	}
+
+	/**
+	 * Create a reader with access to a premium list, and run a callback while they
+	 * are being checked: the check records the lists it added right after the ESP call.
+	 *
+	 * @param callable $callback Receives the reader's user ID.
+	 *
+	 * @return int The reader's user ID.
+	 */
+	private function create_reader_with_callback_during_check( callable $callback ): int {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$list_post_id     = $this->factory->post->create( [ 'post_type' => \Newspack\Newsletters\Subscription_Lists::CPT ] );
+		$this->post_ids[] = $list_post_id;
+		$this->create_newsletter_gate( [ 100 ], [ $list_post_id ] );
+		$reader_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		wcs_create_subscription(
+			[
+				'customer_id' => $reader_id,
+				'status'      => 'active',
+				'products'    => [ 100 ],
+			]
+		);
+		add_action(
+			'added_user_meta',
+			function ( $meta_id, $user_id, $meta_key ) use ( $callback ) {
+				if ( Premium_Newsletters::AUTO_ADDED_LISTS_META_KEY === $meta_key ) {
+					$callback( $user_id );
+				}
+			},
+			10,
+			3
+		);
+		return $reader_id;
+	}
+
+	/**
+	 * A check queued while the queue is being processed stays queued, whether this
+	 * request or another one queued it, and even for a reader already checked.
+	 */
+	public function test_checks_queued_during_processing_stay_queued() {
+		[ $waiting_reader, $early_buyer, $late_buyer ] = $this->factory->user->create_many( 3, [ 'role' => 'subscriber' ] );
+
+		$checked_reader = $this->create_reader_with_callback_during_check(
+			function ( $user_id ) use ( $early_buyer, $late_buyer ) {
+				$this->queue_from_another_request( $early_buyer );
+				Premium_Newsletters::maybe_enqueue_access_check( time(), [ 'user_id' => $user_id ], null );
+				$this->queue_from_another_request( $late_buyer );
+			}
+		);
+		$this->set_queue( [ $checked_reader, $waiting_reader ] );
+
+		// With no event scheduled, this goes through the queue exactly once.
+		wp_clear_scheduled_hook( Premium_Newsletters::SCHEDULED_HOOK );
+		Premium_Newsletters::register_access_check_event();
+
+		$this->assertSame( [ $early_buyer, $checked_reader, $late_buyer ], $this->get_queued_user_ids() );
+	}
+
+	/**
+	 * The scheduled run goes through the queue twice, but checks a reader only once:
+	 * a second check in the same request would repeat a refusal from the first.
+	 */
+	public function test_reader_requeued_during_scheduled_run_waits_for_next_run() {
+		$reader_id = $this->create_reader_with_callback_during_check(
+			function ( $user_id ) {
+				Premium_Newsletters::maybe_enqueue_access_check( time(), [ 'user_id' => $user_id ], null );
+			}
+		);
+		$this->set_queue( [ $reader_id ] );
+
+		Premium_Newsletters::process_access_check_queue();
+
+		$this->assertSame( [ $reader_id ], $this->get_queued_user_ids() );
+	}
+
+	/**
+	 * A request that saw no queue adds to the one another request has created since.
+	 */
+	public function test_enqueue_keeps_queue_created_by_another_request() {
+		[ $first_buyer, $second_buyer ] = $this->factory->user->create_many( 2 );
+		delete_option( Premium_Newsletters::QUEUE_OPTION );
+		get_option( Premium_Newsletters::QUEUE_OPTION );
+		$this->queue_from_another_request( $first_buyer );
+
+		Premium_Newsletters::maybe_enqueue_access_check( time(), [ 'user_id' => $second_buyer ], null );
+
+		$this->assertSame( [ $first_buyer, $second_buyer ], $this->get_queued_user_ids() );
 	}
 
 	/**
