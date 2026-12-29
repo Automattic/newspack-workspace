@@ -123,7 +123,7 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * The page shows while the button is on, and after that for readers who have stories.
 	 */
-	public function test_menu_visibility() {
+	public function test_menu_item_stays_for_readers_with_stories() {
 		$this->assertArrayNotHasKey( 'saved-stories', $this->menu() );
 		$this->enable_button();
 		$this->assertSame( 'Saved stories', $this->menu()['saved-stories'] );
@@ -137,7 +137,7 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * It comes directly after Newsletters, whether the Overview is on or off.
 	 */
-	public function test_menu_order() {
+	public function test_menu_item_follows_newsletters() {
 		$this->enable_button();
 		$this->assertSame( [ 'edit-account', 'newsletters', 'saved-stories' ], array_keys( $this->menu() ) );
 
@@ -152,7 +152,7 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * Donations and Subscriptions follow it.
 	 */
-	public function test_position_before_donations() {
+	public function test_menu_item_comes_before_donations() {
 		$items = [
 			'edit-account'  => 'Account settings',
 			'newsletters'   => 'Newsletters',
@@ -176,24 +176,39 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A reader who must verify their email sees none of the page, its sort menu included.
+	 * A reader who must verify their email sees none of the page, its title and sort menu included.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
 	public function test_unverified_reader_sees_no_page() {
+		eval( // phpcs:ignore Squiz.PHP.Eval.Discouraged -- test-only stand-in for WooCommerce's query object, isolated to a separate process.
+			'function WC() {
+				return (object) [
+					"query" => new class() {
+						public function get_current_endpoint() {
+							return "saved-stories";
+						}
+					},
+				];
+			}'
+		);
+		$GLOBALS['subscriptions_database'] = [];
 		$this->save_stories( 2 );
+		add_filter( 'newspack_test_wc_account_menu_items', fn( $menu ) => $menu + [ 'saved-stories' => 'Saved stories' ] );
+		My_Account_Saved_Stories::register_hooks();
 		$content = function () {
 			remove_all_actions( 'woocommerce_account_content' );
-			add_action(
-				'woocommerce_account_content',
-				function () {
-					echo $this->render(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-				}
-			);
+			add_action( 'woocommerce_account_content', [ My_Account_UI_V1::class, 'render_page_title' ], 1 );
+			add_action( 'woocommerce_account_content', fn() => do_action( 'woocommerce_account_' . My_Account_Saved_Stories::ENDPOINT . '_endpoint', '' ) );
 			WooCommerce_My_Account::restrict_account_content();
 			ob_start();
 			do_action( 'woocommerce_account_content' );
 			return ob_get_clean();
 		};
-		$this->assertStringContainsString( 'data-saved-stories-sort', $content() );
+		$html    = $content();
+		$this->assertStringContainsString( 'data-saved-stories-sort', $html );
+		$this->assertStringContainsString( 'data-story-id', $html );
 
 		update_user_meta( $this->reader_id, Reader_Activation::EMAIL_VERIFIED, false );
 		$html = $content();
@@ -203,9 +218,44 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A reader who doesn't have the page goes to My Account, and one who has it stays.
+	 */
+	public function test_reader_without_the_page_is_sent_to_my_account() {
+		global $wp;
+		$GLOBALS['newspack_test_is_account_page']             = true;
+		$wp->query_vars[ My_Account_Saved_Stories::ENDPOINT ] = '';
+
+		$location = null;
+		$capture  = function ( $url ) use ( &$location ) {
+			$location = $url;
+			throw new Exception( 'redirect_intercepted' );
+		};
+		$hosts    = fn( $allowed ) => array_merge( $allowed, [ 'example.com' ] );
+		$visit    = function () use ( &$location ) {
+			$location = null;
+			try {
+				My_Account_Saved_Stories::redirect_hidden_endpoint();
+			} catch ( Exception $e ) {
+				unset( $e );
+			}
+			return $location;
+		};
+		add_filter( 'wp_redirect', $capture, 1 );
+		add_filter( 'allowed_redirect_hosts', $hosts );
+		$without_the_page = $visit();
+		$this->save_stories( 1 );
+		$with_the_page = $visit();
+		remove_filter( 'wp_redirect', $capture, 1 );
+		remove_filter( 'allowed_redirect_hosts', $hosts );
+		unset( $GLOBALS['newspack_test_is_account_page'], $wp->query_vars[ My_Account_Saved_Stories::ENDPOINT ] );
+		$this->assertSame( wc_get_page_permalink( 'myaccount' ), $without_the_page );
+		$this->assertNull( $with_the_page );
+	}
+
+	/**
 	 * The publisher's name for the page replaces the default everywhere readers see it.
 	 */
-	public function test_page_name() {
+	public function test_publishers_page_name_replaces_the_default() {
 		$this->enable_button();
 		$this->assertSame( 'Saved stories', $this->menu()['saved-stories'] );
 		$this->assertSame( 'Removed from Saved stories.', Saved_Stories_Sharing::get_messages()['removed'] );
@@ -224,7 +274,7 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * The name is short plain text, escaped where it is printed.
 	 */
-	public function test_page_name_is_safe() {
+	public function test_page_name_is_plain_text() {
 		$this->set_display( [ My_Account_Saved_Stories::SETTING_NAME => 'Q&A <script>alert(1)</script><b>picks</b>' ] );
 		$name = My_Account_Saved_Stories::get_title();
 		$this->assertSame( 'Q&A picks', $name );
@@ -293,7 +343,7 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * The empty page's button takes the publisher's label and link, and never an unsafe one.
 	 */
-	public function test_empty_page_button() {
+	public function test_empty_page_button_never_links_to_an_unsafe_url() {
 		$this->set_display(
 			[
 				My_Account_Saved_Stories::SETTING_BUTTON_LABEL => 'News & views',
@@ -377,7 +427,7 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * The Overview has a card for the page when the menu does.
 	 */
-	public function test_overview_card() {
+	public function test_overview_card_follows_the_menu() {
 		$menu = [ 'edit-account' => 'Account settings' ];
 		add_filter(
 			'newspack_test_wc_account_menu_items',
@@ -399,7 +449,7 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * The page lists 20 stories, newest first, and links to more.
 	 */
-	public function test_page_lists_stories() {
+	public function test_page_lists_twenty_stories_and_links_to_more() {
 		$ids  = $this->save_stories( 22 );
 		$html = $this->render();
 		$this->assertSame( 20, substr_count( $html, 'data-story-id=' ) );
@@ -419,7 +469,7 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * One story needs no sort menu, and an empty list says how to fill it.
 	 */
-	public function test_page_with_little_to_show() {
+	public function test_sort_menu_hides_for_one_story() {
 		$this->enable_button();
 		$html = $this->render();
 		$this->assertStringContainsString( 'data-saved-stories-list hidden', $html );
@@ -457,7 +507,7 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * The settings have defaults, keep to the values they offer, and store checkboxes as flags.
 	 */
-	public function test_display_settings() {
+	public function test_settings_keep_to_the_values_they_offer() {
 		$defaults = [
 			'image_side' => 'end',
 			'image_size' => 'small',
@@ -601,7 +651,7 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 	 * A custom byline decides whom the row credits: its wording, and an avatar for each
 	 * author it names.
 	 */
-	public function test_custom_byline_with_several_authors() {
+	public function test_custom_byline_decides_who_is_credited() {
 		$names = [ 'Maren Holloway', 'Theo Vance', 'Priya Natarajan' ];
 		$tags  = array_map( fn( $name ) => sprintf( '[Author id=%d]%s[/Author]', $this->create_author( $name ), $name ), $names );
 		$story = self::factory()->post->create( [ 'post_author' => $this->create_author( 'Not Credited' ) ] );
@@ -615,7 +665,7 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * Every author from Co-Authors Plus is credited, guests included.
 	 */
-	public function test_several_coauthors() {
+	public function test_every_coauthor_is_credited() {
 		$guest                          = (object) [
 			'ID'            => 987654,
 			'type'          => 'guest-author',

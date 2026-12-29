@@ -107,7 +107,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * Saving is idempotent and keeps the first date, and removing forgets the story.
 	 */
-	public function test_save_and_remove() {
+	public function test_saving_twice_keeps_the_first_date() {
 		$story = $this->create_story();
 		$first = Saved_Stories::save( $this->reader_id, $story, 1000 );
 		$this->assertSame( 1000, $first );
@@ -124,7 +124,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	 * A save that starts before another finishes keeps both, and a story stored twice
 	 * by the same race shows once and is removed whole.
 	 */
-	public function test_racing_saves() {
+	public function test_racing_saves_keep_both_stories() {
 		[ $one, $two ] = [ $this->create_story(), $this->create_story() ];
 		$racing        = function ( $check, $user_id, $key ) use ( $two, &$racing ) {
 			if ( Saved_Stories::get_meta_key() === $key ) {
@@ -146,7 +146,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * A date in the future is stored as now.
 	 */
-	public function test_future_date_is_now() {
+	public function test_future_date_is_stored_as_now() {
 		$saved_at = Saved_Stories::save( $this->reader_id, $this->create_story(), time() + DAY_IN_SECONDS );
 		$this->assertLessThanOrEqual( time(), $saved_at );
 	}
@@ -155,7 +155,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	 * At the limit a save is refused and nothing is dropped, unless a saved story was
 	 * permanently deleted.
 	 */
-	public function test_limit() {
+	public function test_limit_refuses_a_save_without_dropping_stories() {
 		$kept = $this->create_story();
 		$gone = $this->create_story();
 		Saved_Stories::save( $this->reader_id, $kept, 1 );
@@ -197,7 +197,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * Only published, public stories can be saved.
 	 */
-	public function test_what_can_be_saved() {
+	public function test_only_published_public_stories_can_be_saved() {
 		register_post_type( 'np_hidden_type', [ 'public' => false ] );
 		$this->assertTrue( Saved_Stories::can_save_post( $this->create_story() ) );
 		foreach ( [ 'draft', 'private', 'pending', 'trash' ] as $status ) {
@@ -215,7 +215,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	 * The list sorts by when stories were saved, comes in parts, and leaves out
 	 * stories that are no longer published without forgetting them.
 	 */
-	public function test_list() {
+	public function test_unpublished_stories_leave_the_list_but_stay_saved() {
 		$ids = [];
 		foreach ( [ 100, 300, 200 ] as $index => $saved_at ) {
 			$ids[ $index ] = $this->create_story( [ 'post_title' => 'Story &amp; ' . $saved_at ] );
@@ -245,7 +245,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * Each story carries what its row on the page shows.
 	 */
-	public function test_story_data() {
+	public function test_story_data_is_ready_to_print() {
 		$category = self::factory()->category->create( [ 'name' => 'Local News' ] );
 		$author   = self::factory()->user->create( [ 'display_name' => 'Paula Grimes' ] );
 		$story    = $this->create_story(
@@ -267,7 +267,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * A story behind a gate never gives away its text: only an excerpt written by hand shows.
 	 */
-	public function test_gated_excerpt() {
+	public function test_gated_story_never_shows_its_text() {
 		$text    = [
 			'post_content' => '<!-- wp:paragraph --><p>Secret figures from the audit.</p><!-- /wp:paragraph -->',
 			'post_excerpt' => '',
@@ -299,7 +299,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * The API refuses visitors and sessions an admin switched into.
 	 */
-	public function test_api_permissions() {
+	public function test_api_refuses_visitors_and_switched_sessions() {
 		$story = $this->create_story();
 		foreach ( [ [ 'GET', '' ], [ 'GET', "/$story" ], [ 'POST', "/$story" ], [ 'DELETE', "/$story" ] ] as [ $method, $path ] ) {
 			$this->assertSame( 401, $this->request( $method, $path )->get_status(), $method );
@@ -316,7 +316,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * The API saves, lists and removes the signed-in reader's own stories.
 	 */
-	public function test_api_round_trip() {
+	public function test_api_only_changes_the_readers_own_list() {
 		$other = self::factory()->user->create();
 		$story = $this->create_story( [ 'post_title' => 'Ferry returns' ] );
 		wp_set_current_user( $this->reader_id );
@@ -360,7 +360,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * The API validates what it is sent.
 	 */
-	public function test_api_validation() {
+	public function test_api_refuses_invalid_input() {
 		wp_set_current_user( $this->reader_id );
 		$this->assertSame( 404, $this->request( 'POST', '/99999999' )->get_status() );
 		$this->assertSame( 404, $this->request( 'POST', '/' . $this->create_story( [ 'post_status' => 'draft' ] ) )->get_status() );
@@ -374,7 +374,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * The service is offered only with reader accounts and My Account v1.
 	 */
-	public function test_service_availability() {
+	public function test_service_needs_reader_accounts_and_my_account() {
 		$this->assertSame( 'Newspack_Jetpack_Save_Story', Saved_Stories_Sharing::register_service( [] )[ Saved_Stories_Sharing::SERVICE ] );
 
 		add_filter( 'newspack_my_account_version', fn() => '0.0.0' );
@@ -508,7 +508,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * Only a signed-in reader's page says whether they saved the story.
 	 */
-	public function test_script_data() {
+	public function test_only_a_signed_in_page_says_the_story_is_saved() {
 		$story = $this->create_story();
 		Saved_Stories::save( $this->reader_id, $story );
 		$this->assertSame( '', Saved_Stories_Sharing::get_script_data( get_post( $story ) )['is_saved'] );
@@ -519,7 +519,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * On a classic theme, Jetpack's sharing settings say whether the button is on.
 	 */
-	public function test_enabled_in_settings() {
+	public function test_jetpack_settings_turn_the_button_on() {
 		update_option(
 			'sharing-services',
 			[
@@ -537,7 +537,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * On a block theme, the templates say so, and the answer follows their changes.
 	 */
-	public function test_enabled_in_templates() {
+	public function test_templates_turn_the_button_on() {
 		switch_theme( 'twentytwentyfive' );
 		$this->assertTrue( wp_is_block_theme() );
 		register_block_type( 'jetpack/sharing-button', [] );
@@ -586,7 +586,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * Signing in on a page tells it what the reader saved.
 	 */
-	public function test_hydration() {
+	public function test_signing_in_tells_the_page_what_is_saved() {
 		$story = $this->create_story();
 		Saved_Stories::save( $this->reader_id, $story );
 		$response = apply_filters( 'newspack_session_hydration_response', [], $this->reader_id );
@@ -606,7 +606,7 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	/**
 	 * The export lists every saved story, without the title of one that is no longer public.
 	 */
-	public function test_exporter() {
+	public function test_export_hides_the_title_of_an_unpublished_story() {
 		$public = $this->create_story( [ 'post_title' => 'Public story' ] );
 		$draft  = $this->create_story( [ 'post_title' => 'Pulled story' ] );
 		Saved_Stories::save( $this->reader_id, $public );
@@ -627,9 +627,22 @@ class Newspack_Test_Saved_Stories extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Leaving a site of a network forgets that site's list alone.
+	 */
+	public function test_leaving_a_site_keeps_the_lists_of_others() {
+		global $wpdb;
+		$other_site_key = $wpdb->base_prefix . '99_' . Saved_Stories::META_KEY;
+		Saved_Stories::save( $this->reader_id, $this->create_story() );
+		add_user_meta( $this->reader_id, $other_site_key, '5:1000' );
+		do_action( 'remove_user_from_blog', $this->reader_id, get_current_blog_id(), 0 );
+		$this->assertSame( [], Saved_Stories::get_saved( $this->reader_id ) );
+		$this->assertSame( [ '5:1000' ], get_user_meta( $this->reader_id, $other_site_key, false ) );
+	}
+
+	/**
 	 * Erasing forgets the list, and so does deleting the account.
 	 */
-	public function test_eraser_and_account_deletion() {
+	public function test_erasing_or_deleting_the_account_forgets_the_list() {
 		$story = $this->create_story();
 		Saved_Stories::save( $this->reader_id, $story );
 		$erasers = apply_filters( 'wp_privacy_personal_data_erasers', [] );
