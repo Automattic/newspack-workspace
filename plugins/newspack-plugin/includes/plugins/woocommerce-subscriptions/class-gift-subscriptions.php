@@ -3620,7 +3620,10 @@ final class Gift_Subscriptions {
 		if ( self::DELIVERY_SELF !== self::get_delivery( $subscription ) ) {
 			self::schedule_reminders( $subscription, $now );
 		}
-		self::announce_registration( $subscription );
+		$recipient = \get_userdata( WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) );
+		if ( $recipient ) {
+			self::announce_registration( $recipient );
+		}
 	}
 
 	/**
@@ -3711,14 +3714,13 @@ final class Gift_Subscriptions {
 
 	/**
 	 * Announce the account a gift made for its recipient as a new reader, once the gift
-	 * reaches them. It goes out once, and never for an account they already had. It isn't
-	 * the giver's registration, so nobody is signed in by it.
+	 * reaches them or they sign in. It goes out once, and never for an account they already
+	 * had. It isn't the giver's registration, so nobody is signed in by it.
 	 *
-	 * @param \WC_Subscription $subscription Gift.
+	 * @param \WP_User $user Recipient.
 	 */
-	private static function announce_registration( \WC_Subscription $subscription ): void {
-		$user = \get_userdata( WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) );
-		if ( ! $user || ! \get_user_meta( $user->ID, self::USER_META_UNANNOUNCED, true ) ) {
+	private static function announce_registration( \WP_User $user ): void {
+		if ( ! \get_user_meta( $user->ID, self::USER_META_UNANNOUNCED, true ) ) {
 			return;
 		}
 		\delete_user_meta( $user->ID, self::USER_META_UNANNOUNCED );
@@ -4884,7 +4886,8 @@ final class Gift_Subscriptions {
 
 	/**
 	 * Note that an account a gift created signed in other than through the gift link,
-	 * so the link stops signing it in.
+	 * so the link stops signing it in. Its owner is a reader from then on, whether or not the
+	 * gift has reached them, so the account is announced if it wasn't yet.
 	 *
 	 * @param string        $user_login User login.
 	 * @param \WP_User|null $user       User.
@@ -4895,6 +4898,7 @@ final class Gift_Subscriptions {
 		}
 		if ( self::REGISTRATION_METHOD === \get_user_meta( $user->ID, Reader_Activation::REGISTRATION_METHOD, true ) ) {
 			\update_user_meta( $user->ID, self::USER_META_SIGNED_IN, time() );
+			self::announce_registration( $user );
 		}
 	}
 

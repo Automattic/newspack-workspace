@@ -7526,4 +7526,18 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( [], $exported( 'woocommerce-gifted-order-data', 'sam.okafor@yourgroovydomain.com' ) );
 		$this->assertCount( 2, $exported( 'newspack-gift-subscriptions', 'maya.chen@yourgroovydomain.com' ) );
 	}
+
+	/**
+	 * An account a gift made whose owner signs in before the gift reaches them is announced
+	 * as a new reader then, and not again when it does.
+	 */
+	public function test_new_recipient_who_signs_in_first_is_announced_once() {
+		$user_id = $this->create_unused_gift_account( 'zz.early@yourgroovydomain.com' );
+		$events  = did_action( 'newspack_registered_reader' );
+
+		Gift_Subscriptions::note_other_sign_in( 'zz.early', get_userdata( $user_id ) );
+		Gift_Subscriptions::note_other_sign_in( 'zz.early', get_userdata( $user_id ) );
+
+		$this->assertSame( $events + 1, did_action( 'newspack_registered_reader' ) );
+	}
 }
