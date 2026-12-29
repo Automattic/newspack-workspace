@@ -111,15 +111,16 @@ class Newspack_Test_CSV_Export_Handlers extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Run ajax_export() and return the decoded JSON response.
+	 * Run an AJAX handler and return the decoded JSON response.
 	 *
+	 * @param callable $handler The handler.
 	 * @return array|null
 	 */
-	private function run_ajax_export() {
+	private function run_ajax( callable $handler ) {
 		add_filter( 'wp_doing_ajax', '__return_true' );
 		ob_start();
 		try {
-			CSV_Exports::ajax_export();
+			$handler();
 		} catch ( WPDieException $e ) {
 			// wp_send_json_*() ends with wp_die(); the payload is already echoed.
 			unset( $e );
@@ -128,20 +129,30 @@ class Newspack_Test_CSV_Export_Handlers extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Run ajax_export() and return the decoded JSON response.
+	 *
+	 * @return array|null
+	 */
+	private function run_ajax_export() {
+		return $this->run_ajax( [ CSV_Exports::class, 'ajax_export' ] );
+	}
+
+	/**
+	 * Send the stop request as admin-ajax.php does, and return the decoded JSON response.
+	 *
+	 * @return array|null
+	 */
+	private function run_ajax_stop_export() {
+		return $this->run_ajax( fn() => do_action( 'wp_ajax_' . CSV_Exports::STOP_AJAX_ACTION ) );
+	}
+
+	/**
 	 * Run ajax_refresh_meta_keys() and return the decoded JSON response.
 	 *
 	 * @return array|null
 	 */
 	private function run_ajax_refresh_meta_keys() {
-		add_filter( 'wp_doing_ajax', '__return_true' );
-		ob_start();
-		try {
-			CSV_Exports::ajax_refresh_meta_keys();
-		} catch ( WPDieException $e ) {
-			// wp_send_json_*() ends with wp_die(); the payload is already echoed.
-			unset( $e );
-		}
-		return json_decode( ob_get_clean(), true );
+		return $this->run_ajax( [ CSV_Exports::class, 'ajax_refresh_meta_keys' ] );
 	}
 
 	/**
@@ -578,6 +589,66 @@ class Newspack_Test_CSV_Export_Handlers extends WP_UnitTestCase {
 
 		$this->seed_download_request( 'subscriptions', CSV_Exports::generate_export_filename( 'readers' ), $nonce );
 		$this->assert_dies_with( 403, 'Invalid download link', [ CSV_Exports::class, 'download_export_file' ] );
+	}
+
+	/**
+	 * Stopping a Readers export partway deletes the CSV and the reader-ID file
+	 * it wrote, and leaves a run someone else has in progress alone. A request
+	 * the export itself would refuse deletes nothing.
+	 *
+	 * Separate process because the Readers export's requirements can't be
+	 * undone (see stub_readers_export_requirements()).
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_stopping_a_readers_export_deletes_its_files() {
+		$this->stub_readers_export_requirements();
+		$this->login_as_export_capable_admin();
+		self::factory()->user->create_many( 2 );
+		add_filter( 'woocommerce_newspack_readers_export_batch_limit', fn() => 1 );
+
+		$start_run   = function () {
+			$this->seed_ajax_request( 1, '', 'readers' );
+			$step_one = $this->run_ajax_export();
+			$this->assertSame( 2, $step_one['data']['step'], 'The run is still in progress.' );
+			return $step_one['data']['filename'];
+		};
+		$files_of    = fn( $filename ) => array_map( 'basename', glob( \Newspack\CSV_Batch_Exporter::get_exports_dir() . '/' . $filename . '*' ) );
+		$stopped_run = $start_run();
+		$other_run   = $start_run();
+		$run_files   = [ $stopped_run, $stopped_run . '.ids' ];
+		$this->assertSame( $run_files, $files_of( $stopped_run ) );
+
+		$this->seed_ajax_request( 2, $stopped_run, 'subscriptions' );
+		$this->assertFalse( $this->run_ajax_stop_export()['success'], 'A file of another export type is refused.' );
+
+		$this->seed_ajax_request( 2, $stopped_run, 'readers' );
+		$_REQUEST['security'] = 'not-a-nonce';
+		$this->run_ajax_stop_export();
+		$this->assertSame( 403, $this->die_status, 'A bad nonce is refused.' );
+
+		wp_get_current_user()->add_cap( 'manage_woocommerce', false );
+		$this->seed_ajax_request( 2, $stopped_run, 'readers' );
+		$refused = $this->run_ajax_stop_export();
+		$this->assertStringContainsString( 'permission', $refused['data']['message'] );
+		$this->assertSame( $run_files, $files_of( $stopped_run ), 'Refused requests delete nothing.' );
+
+		wp_get_current_user()->add_cap( 'manage_woocommerce' );
+		$this->seed_ajax_request( 2, $stopped_run, 'readers' );
+		$this->assertTrue( $this->run_ajax_stop_export()['success'] );
+		$this->assertSame( [], $files_of( $stopped_run ) );
+		$this->assertCount( 2, $files_of( $other_run ) );
+
+		// A run that finishes in its first step, while it is being stopped, names its files too.
+		add_filter( 'woocommerce_newspack_readers_export_batch_limit', fn() => 100, 20 );
+		$this->seed_ajax_request( 1, '', 'readers' );
+		$finished = $this->run_ajax_export()['data'];
+		$this->assertSame( 'done', $finished['step'] );
+		$this->assertCount( 2, $files_of( $finished['filename'] ), 'The CSV and its headers row await the download.' );
+		$this->seed_ajax_request( 2, $finished['filename'], 'readers' );
+		$this->assertTrue( $this->run_ajax_stop_export()['success'] );
+		$this->assertSame( [], $files_of( $finished['filename'] ) );
 	}
 
 	/**

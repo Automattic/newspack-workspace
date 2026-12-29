@@ -35,6 +35,7 @@ describe( 'ExportReadersFlow', () => {
 			export: {
 				ajaxUrl: '/ajax',
 				action: 'export_action',
+				stopAction: 'stop_action',
 				nonce: 'abc',
 				maxCustomDateFormatLength: 20,
 				delimiters: { comma: 'Comma', tab: 'Tab' },
@@ -169,9 +170,42 @@ describe( 'ExportReadersFlow', () => {
 		expect( exportButton ).toHaveFocus();
 		exportClick();
 		expect( runExport ).toHaveBeenCalledTimes( 1 );
-		expect( screen.getByRole( 'button', { name: 'Cancel' } ) ).toBeDisabled();
+		expect( screen.queryByRole( 'button', { name: 'Cancel' } ) ).not.toBeInTheDocument();
 		act( () => onProgress( 40 ) );
 		expect( screen.getByText( 'Exporting… 40%' ) ).toBeInTheDocument();
+	} );
+
+	it( 'returns to its options when stopped, and can start again', async () => {
+		let endRun;
+		runExport.mockImplementation( () => new Promise( ( resolve, reject ) => ( endRun = reject ) ) );
+		const onClose = renderFlow();
+		fireEvent.change( screen.getByLabelText( 'Separate fields by' ), { target: { value: 'tab' } } );
+		exportClick();
+		const stopButton = screen.getByRole( 'button', { name: 'Stop' } );
+		const { signal, action } = runExport.mock.calls[ 0 ][ 0 ].stop;
+		expect( action ).toBe( 'stop_action' );
+		expect( signal.aborted ).toBe( false );
+
+		stopButton.focus();
+		fireEvent.click( stopButton );
+		expect( signal.aborted ).toBe( true );
+		// The step in flight still has to answer, so the dialog waits for it.
+		expect( screen.getByText( 'Stopping…' ) ).toBeInTheDocument();
+		expect( stopButton ).toHaveAttribute( 'aria-disabled', 'true' );
+
+		await act( async () => endRun( new DOMException( 'The export was stopped.', 'AbortError' ) ) );
+		expect( screen.getAllByText( 'Export stopped. Nothing was downloaded.' ).length ).toBeGreaterThan( 0 );
+		expect( screen.queryByText( 'The export was stopped.' ) ).not.toBeInTheDocument();
+		expect( window.location.href ).toBe( '' );
+		expect( onClose ).not.toHaveBeenCalled();
+		expect( screen.getByRole( 'button', { name: 'Cancel' } ) ).toHaveFocus();
+		expect( screen.getByLabelText( 'Separate fields by' ) ).toBeEnabled();
+		expect( screen.getByLabelText( 'Separate fields by' ) ).toHaveValue( 'tab' );
+
+		exportClick();
+		expect( runExport ).toHaveBeenCalledTimes( 2 );
+		expect( runExport.mock.calls[ 1 ][ 0 ].stop.signal.aborted ).toBe( false );
+		expect( screen.queryByText( 'Export stopped. Nothing was downloaded.' ) ).not.toBeInTheDocument();
 	} );
 
 	it( 'announces progress at the start and every quarter, not every step', async () => {
