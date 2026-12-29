@@ -7278,6 +7278,57 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A reader who has access some other way, through a membership or a rule of a content
+	 * gate, isn't told they have nothing, and plans are offered more quietly.
+	 *
+	 * @testWith ["membership"]
+	 *           ["gate"]
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 *
+	 * @param string $access Where their access comes from.
+	 */
+	public function test_reader_with_other_access_is_not_told_they_have_nothing( string $access ) {
+		$user_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		wp_set_current_user( $user_id );
+		if ( 'membership' === $access ) {
+			require_once NEWSPACK_ABSPATH . 'tests/mocks/wc-memberships-mocks.php';
+			$grant = function () use ( $user_id ) {
+				$GLOBALS['wc_memberships_active_memberships'][ $user_id ] = [ 5 ];
+			};
+		} else {
+			if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
+				define( 'NEWSPACK_CONTENT_GATES', true );
+			}
+			$gate_id = self::factory()->post->create( [ 'post_type' => \Newspack\Content_Gate::GATE_CPT ] );
+			update_post_meta(
+				$gate_id,
+				'custom_access',
+				[
+					'active'       => true,
+					'access_rules' => [
+						[
+							[
+								'slug'  => 'subscription',
+								'value' => [ self::MONTHLY ],
+							],
+						],
+					],
+				]
+			);
+			$grant = fn() => add_filter( 'newspack_access_rules_has_active_subscription', '__return_true' );
+		}
+		$this->assertStringContainsString( 'You don’t have a subscription yet.', $this->render_subscriptions_page() );
+
+		$grant();
+		$page = $this->render_subscriptions_page();
+
+		$this->assertStringNotContainsString( 'You don’t have a subscription yet.', $page );
+		$this->assertStringContainsString( 'You have access without a subscription.', $page );
+		$this->assertMatchesRegularExpression( '/newspack-ui__button--outline[^>]*data-newspack-my-account-modal="' . My_Account_Subscriptions::SUBSCRIBE_PICKER_ID . '"/', $page );
+	}
+
+	/**
 	 * A reader with a subscription of their own isn't offered plans to subscribe to.
 	 */
 	public function test_subscriber_is_not_offered_plans_to_subscribe() {

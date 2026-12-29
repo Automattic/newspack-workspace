@@ -183,7 +183,7 @@ final class My_Account_Overview {
 					'key'     => 'subscription',
 					'wide'    => true,
 					'title'   => \esc_html( $menu_label ),
-					'lines'   => $has_none ? [ \esc_html__( 'You don’t have a subscription yet.', 'newspack-plugin' ) ] : [],
+					'lines'   => $has_none ? [ \esc_html( My_Account_Subscriptions::get_no_subscription_text( My_Account_Subscriptions::has_other_access( $user_id ) ) ) ] : [],
 					'actions' => [
 						[
 							'url'   => \wc_get_account_endpoint_url( 'subscriptions' ),

@@ -98,6 +98,45 @@ class My_Account_Subscriptions {
 	}
 
 	/**
+	 * Whether a reader has access that no subscription on the page accounts for: an active
+	 * WooCommerce membership, or anything else a content gate lets them through for.
+	 *
+	 * @param int $user_id Reader.
+	 * @return bool
+	 */
+	public static function has_other_access( int $user_id ): bool {
+		if ( function_exists( 'wc_memberships_get_user_active_memberships' ) && ! empty( \wc_memberships_get_user_active_memberships( $user_id ) ) ) {
+			return true;
+		}
+		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
+			return false;
+		}
+		foreach ( Content_Gate::get_gates( Content_Gate::GATE_CPT, 'publish' ) as $gate ) {
+			$groups = \is_wp_error( $gate ) || empty( $gate['custom_access']['active'] ) ? [] : array_filter( Access_Rules::normalize_rules( $gate['custom_access']['access_rules'] ?? [] ) );
+			if ( ! $groups ) {
+				continue;
+			}
+			$context = [ 'payment_recovery_grace' => $gate['custom_access']['payment_recovery_grace'] ?? true ];
+			if ( Access_Rules::evaluate_rules( $groups, $user_id, $context ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * What a reader with no subscription is told about it.
+	 *
+	 * @param bool $has_access Whether they have access some other way.
+	 * @return string
+	 */
+	public static function get_no_subscription_text( bool $has_access ): string {
+		return $has_access
+			? __( 'You have access without a subscription.', 'newspack-plugin' )
+			: __( 'You don’t have a subscription yet.', 'newspack-plugin' );
+	}
+
+	/**
 	 * For a reader with no subscription: a way to subscribe, which opens a picker of the
 	 * site's plans.
 	 */
@@ -106,12 +145,13 @@ class My_Account_Subscriptions {
 			return;
 		}
 		\Newspack_Blocks\Modal_Checkout::enqueue_modal();
+		$has_access = self::has_other_access( \get_current_user_id() );
 		echo '<section class="newspack-my-account__subscriptions newspack-my-account__subscriptions--subscribe">';
 		echo '<h2>' . esc_html__( 'Subscribe', 'newspack-plugin' ) . '</h2>';
 		My_Account_UI_V1::render_callout(
 			'',
-			__( 'You don’t have a subscription yet.', 'newspack-plugin' ),
-			My_Account_UI_V1::get_modal_button( __( 'See plans', 'newspack-plugin' ), 'primary', self::SUBSCRIBE_PICKER_ID )
+			self::get_no_subscription_text( $has_access ),
+			My_Account_UI_V1::get_modal_button( __( 'See plans', 'newspack-plugin' ), $has_access ? 'outline' : 'primary', self::SUBSCRIBE_PICKER_ID )
 		);
 		echo '</section>';
 		\add_action( 'wp_footer', [ __CLASS__, 'render_subscribe_picker' ] );
