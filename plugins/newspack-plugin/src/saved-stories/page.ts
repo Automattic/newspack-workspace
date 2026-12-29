@@ -10,6 +10,7 @@
  */
 import { domReady, isButtonLoading, setButtonLoading } from '../utils';
 import { getErrorMessage, getStories, removeStory, saveStory } from './api';
+import { forgetIntent } from './intent';
 import { showError, showMessage } from './snackbar';
 
 /**
@@ -117,6 +118,8 @@ function init( root: HTMLElement ): void {
 		} else {
 			empty.focus();
 		}
+		// Without this, the story's page could still finish a save made while signing in.
+		forgetIntent( id );
 		const change = removeStory( id );
 		track( change );
 		try {

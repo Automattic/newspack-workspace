@@ -65,6 +65,15 @@ describe( 'Saved stories page', () => {
 		);
 	} );
 
+	it( 'forgets a save still pending for a removed story, and no other', () => {
+		const pending = { email: 'reader@example.test', time: Date.now() };
+		window.localStorage.setItem( 'newspack_save_story_intent', JSON.stringify( { 2: pending, 9: pending } ) );
+		load( [ [ 2, 2000 ] ] );
+		remove( 2 ).click();
+		expect( Object.keys( JSON.parse( window.localStorage.getItem( 'newspack_save_story_intent' ) ) ) ).toEqual( [ '9' ] );
+		window.localStorage.clear();
+	} );
+
 	it( 'keeps a message with its own Undo for each removal', async () => {
 		load( [
 			[ 3, 3000 ],
