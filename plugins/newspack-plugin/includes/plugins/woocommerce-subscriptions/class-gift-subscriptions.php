@@ -3333,21 +3333,23 @@ final class Gift_Subscriptions {
 	 * Put the delivery address the giver typed back on each gift once it's paid, and keep it
 	 * for the recipient's account. The gifting extension, just before, copies the recipient
 	 * account's own shipping address onto the subscription, which is empty for a new account
-	 * and may be another address for an existing one. A gift that doesn't ship has none to keep:
-	 * a wallet's order for it carries the giver's own billing address.
+	 * and may be another address for an existing one. This runs again when the order is
+	 * completed, so an address erased or dropped since stays off the gift. A gift that doesn't
+	 * ship has none to keep: a wallet's order for it carries the giver's own billing address.
 	 *
 	 * @param int $order_id Order ID.
 	 */
 	public static function restore_gift_shipping( $order_id ): void {
 		$order = \wc_get_order( $order_id );
-		if ( ! $order || ! $order->needs_shipping_address() ) {
+		if ( ! $order ) {
+			return;
+		}
+		if ( ! $order->needs_shipping_address() ) {
+			self::clear_order_gift_shipping( $order );
 			return;
 		}
 		$shipping = $order->get_address( 'shipping' );
-		if ( empty( $shipping['address_1'] ) ) {
-			return;
-		}
-		$typed = [];
+		$typed    = [];
 		foreach ( self::SHIPPING_FIELDS as $field ) {
 			$value = (string) ( $shipping[ $field ] ?? '' );
 			if ( '' !== $value ) {
@@ -3355,17 +3357,50 @@ final class Gift_Subscriptions {
 			}
 		}
 		foreach ( self::get_unopened_order_gifts( (int) $order_id ) as $subscription ) {
-			foreach ( self::SHIPPING_FIELDS as $field ) {
-				$setter = 'set_shipping_' . $field;
-				if ( is_callable( [ $subscription, $setter ] ) ) {
-					$subscription->$setter( (string) ( $shipping[ $field ] ?? '' ) );
-				}
+			if ( self::has_dropped_shipping( $subscription ) ) {
+				self::set_shipping( $subscription, [] );
+				$subscription->save();
+				continue;
 			}
+			if ( empty( $shipping['address_1'] ) ) {
+				continue;
+			}
+			self::set_shipping( $subscription, $shipping );
 			if ( ! $subscription->get_meta( self::META_BUYER_DELETED ) ) {
 				$subscription->update_meta_data( self::META_SHIPPING, $typed );
 			}
 			$subscription->save();
 		}
+	}
+
+	/**
+	 * Clear the shipping address of an order's gifts, opened or not.
+	 *
+	 * @param \WC_Order $order Order.
+	 */
+	private static function clear_order_gift_shipping( \WC_Order $order ): void {
+		if ( ! function_exists( 'wcs_get_subscriptions_for_order' ) ) {
+			return;
+		}
+		foreach ( \wcs_get_subscriptions_for_order( $order, [ 'order_type' => 'parent' ] ) as $subscription ) {
+			if ( self::is_gift( $subscription ) ) {
+				self::set_shipping( $subscription, [] );
+				$subscription->save();
+			}
+		}
+	}
+
+	/**
+	 * Whether a gift's shipping address was removed for good: its recipient's or its giver's
+	 * data was erased, or the giver changed who it's for.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return bool
+	 */
+	private static function has_dropped_shipping( \WC_Subscription $subscription ): bool {
+		return '' === self::get_gift_email( $subscription )
+			|| $subscription->get_meta( self::META_CHANGED )
+			|| ( $subscription->get_meta( self::META_BUYER_DELETED ) && '' === (string) $subscription->get_billing_email() );
 	}
 
 	/**
@@ -5500,6 +5535,7 @@ final class Gift_Subscriptions {
 		}
 		$subscription->update_meta_data( self::META_CHANGED, time() );
 		$subscription->update_meta_data( self::META_RESENDS, (int) $subscription->get_meta( self::META_RESENDS ) + 1 );
+		self::set_shipping( $subscription, [] );
 		$subscription->save();
 		\WCS_Gifting::set_recipient_user( $subscription, $new_id );
 		self::flush_cache();

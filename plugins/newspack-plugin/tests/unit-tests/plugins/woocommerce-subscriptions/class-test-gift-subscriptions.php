@@ -2811,6 +2811,62 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			$this->assertSame( '', (string) get_user_meta( $user_id, 'shipping_address_1', true ) );
 		}
 		$this->assertSame( [ 'address_1' => '12 Harbour Road' ], $gift->get_meta( Gift_Subscriptions::META_SHIPPING ), 'The corrected recipient can still get it.' );
+		$this->assertSame( '', implode( '', $gift->get_address( 'shipping' ) ), 'The gift itself no longer holds the previous recipient’s address.' );
+	}
+
+	/**
+	 * An address removed from a gift since it was paid stays off it when its order is
+	 * completed: the recipient's or the giver's data was erased, or the recipient changed.
+	 *
+	 * @testWith ["recipient"]
+	 *           ["giver"]
+	 *           ["change"]
+	 *
+	 * @param string $removed_by What removed it.
+	 */
+	public function test_completed_order_leaves_a_removed_address_off_the_gift( string $removed_by ) {
+		self::factory()->user->create( [ 'user_email' => 'zz.other@yourgroovydomain.com' ] );
+		$gift  = $this->create_waiting_gift();
+		$order = $gift->get_parent();
+		$gift->set_billing_email( 'maya.chen@yourgroovydomain.com' );
+		$order->data['needs_shipping_address'] = true;
+		$order->set_shipping_address_1( '12 Harbour Road' );
+		$order->set_shipping_city( 'Portland' );
+		Gift_Subscriptions::restore_gift_shipping( $order->get_id() );
+		$this->assertSame( '12 Harbour Road', $gift->get_shipping_address_1() );
+
+		if ( 'recipient' === $removed_by ) {
+			Gift_Subscriptions::remove_personal_data( $gift );
+		} elseif ( 'giver' === $removed_by ) {
+			Gift_Subscriptions::erase_giver_data( $gift );
+		} else {
+			$this->assertTrue( Gift_Subscriptions::change_recipient( $gift, 'zz.other@yourgroovydomain.com', $this->giver_id ) );
+		}
+		$kept = $gift->get_meta( Gift_Subscriptions::META_SHIPPING );
+		$gift->set_shipping_address_1( '3 Mill Lane' );
+		Gift_Subscriptions::restore_gift_shipping( $order->get_id() );
+
+		$this->assertSame( '', implode( '', $gift->get_address( 'shipping' ) ) );
+		$this->assertSame( $kept, $gift->get_meta( Gift_Subscriptions::META_SHIPPING ) );
+	}
+
+	/**
+	 * A gift that doesn't ship holds no shipping address, whether or not it was started
+	 * before its order was completed.
+	 */
+	public function test_gift_that_does_not_ship_holds_no_address() {
+		$waiting = $this->create_waiting_gift();
+		$opened  = $this->create_waiting_gift();
+		$opened->update_meta_data( Gift_Subscriptions::META_OPENED, time() );
+		$opened->data['status'] = 'active';
+		foreach ( [ $waiting, $opened ] as $gift ) {
+			$gift->set_shipping_address_1( '3 Mill Lane' );
+			$gift->set_shipping_city( 'Bangor' );
+
+			Gift_Subscriptions::restore_gift_shipping( $gift->get_parent_id() );
+
+			$this->assertSame( '', implode( '', $gift->get_address( 'shipping' ) ) );
+		}
 	}
 
 	/**
