@@ -239,7 +239,7 @@ const AdvancedSettings = ( { closeModal, showModal }: { closeModal: () => void; 
 							__nextHasNoMarginBottom
 							label={ __( 'Bypass restrictions for newsletter links', 'newspack-plugin' ) }
 							help={ __(
-								'Inbound traffic from newsletters sent via Newspack Newsletters in the past 30 days can bypass Access Control restrictions for one hour.',
+								'A link in a newsletter sent in the past 30 days opens the article it points to for one hour. Articles behind paid access open only from premium newsletters.',
 								'newspack-plugin'
 							) }
 							checked={ config?.newsletter_link_bypass_enabled }

@@ -1064,9 +1064,8 @@ class Test_Feed_Restriction extends \WP_UnitTestCase {
 		);
 
 		$grant_cookies = [
-			'newsletter bypass'  => Newsletters_Access::COOKIE_NAME,
-			'single-post bypass' => Newsletters_Access::SINGLE_POST_COOKIE_NAME,
-			'IP/institution'     => IP_Access_Rule::COOKIE_NAME,
+			'newsletter bypass' => Newsletters_Access::get_cookie_name( $this->post_id ),
+			'IP/institution'    => IP_Access_Rule::COOKIE_NAME,
 		];
 		foreach ( $grant_cookies as $grant => $cookie_name ) {
 			$_COOKIE[ $cookie_name ] = '1'; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
