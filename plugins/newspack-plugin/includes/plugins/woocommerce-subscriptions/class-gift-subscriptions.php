@@ -2669,7 +2669,7 @@ final class Gift_Subscriptions {
 					continue;
 				}
 				$order = $gift->get_parent();
-				if ( $order && ( $order->has_status( [ 'failed', 'cancelled' ] ) || $order->needs_payment() ) ) {
+				if ( $order && ! $gift->get_meta( self::META_CANCELLED ) && ( $order->has_status( [ 'failed', 'cancelled' ] ) || $order->needs_payment() ) ) {
 					continue;
 				}
 				++$count;
@@ -5772,6 +5772,7 @@ final class Gift_Subscriptions {
 		$price   = self::format_refund_amount( $subscription );
 		$outcome = self::refund_canceled_gift( $subscription );
 		self::maybe_remove_unused_recipient_account( $recipient_id, $created, $subscription );
+		self::settle_recipient( $subscription );
 		self::flush_cache();
 		$notices = [
 			/* translators: %s: amount refunded. */
@@ -5821,7 +5822,8 @@ final class Gift_Subscriptions {
 
 	/**
 	 * Refund what was paid for a canceled gift, or flag its order for a refund by hand when
-	 * the gateway can't refund it or the refund fails.
+	 * the gateway can't refund it or the refund fails. An order that ships and has nothing to
+	 * refund is canceled, so nobody sends it.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @return string `refunded`, `refund-needed` or `free`.
@@ -5830,6 +5832,9 @@ final class Gift_Subscriptions {
 		$order  = $subscription->get_parent();
 		$amount = self::get_refundable_amount( $subscription );
 		if ( ! $order || $amount <= 0 ) {
+			if ( self::is_shipped_gift_order( $order ) && $order->has_status( 'processing' ) ) {
+				$order->update_status( 'cancelled', __( 'Gift canceled by the giver.', 'newspack-plugin' ) );
+			}
 			return 'free';
 		}
 		if ( self::can_refund_automatically( $subscription ) ) {
@@ -5853,8 +5858,12 @@ final class Gift_Subscriptions {
 		}
 		$order->update_meta_data( self::ORDER_META_REFUND, 1 );
 		$order->save();
-		/* translators: %s: amount to refund. */
-		$order->add_order_note( sprintf( __( 'The giver canceled this gift. Refund %s by hand.', 'newspack-plugin' ), self::format_refund_amount( $subscription ) ) );
+		$note = self::is_shipped_gift_order( $order )
+			/* translators: %s: amount to refund. */
+			? __( 'The giver canceled this gift. Don’t ship it, and refund %s by hand.', 'newspack-plugin' )
+			/* translators: %s: amount to refund. */
+			: __( 'The giver canceled this gift. Refund %s by hand.', 'newspack-plugin' );
+		$order->add_order_note( sprintf( $note, self::format_refund_amount( $subscription ) ) );
 		return 'refund-needed';
 	}
 

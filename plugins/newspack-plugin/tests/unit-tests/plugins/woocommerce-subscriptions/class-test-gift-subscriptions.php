@@ -7664,6 +7664,52 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A gift canceled by its giver, or by the publisher, makes nobody an account when its
+	 * order is completed.
+	 */
+	public function test_completed_order_of_a_canceled_gift_makes_no_account() {
+		$by_giver     = $this->create_gift_to_ship();
+		$by_publisher = $this->create_gift_to_ship();
+		foreach ( [ $by_giver, $by_publisher ] as $i => $gift ) {
+			$email   = "zz.canceled$i@yourgroovydomain.com";
+			$user_id = $this->create_unused_gift_account( $email );
+			WCS_Gifting::set_recipient_user( $gift, $user_id );
+			$gift->update_meta_data( '_recipient_user_email_address', $email );
+			$gift->update_meta_data( Gift_Subscriptions::META_CREATED_ACCOUNT, $user_id );
+		}
+		$this->assertSame( 'refund-needed', Gift_Subscriptions::cancel_gift( $by_giver, $this->giver_id ) );
+		$this->assertSame( '', $by_giver->get_meta( '_recipient_user_email_address' ) );
+		$by_publisher->update_status( 'cancelled' );
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+		wp_delete_user( (int) email_exists( 'zz.canceled1@yourgroovydomain.com' ) );
+
+		foreach ( [ $by_giver, $by_publisher ] as $i => $gift ) {
+			$gift->get_parent()->update_status( 'completed' );
+			$this->assertFalse( email_exists( "zz.canceled$i@yourgroovydomain.com" ) );
+		}
+	}
+
+	/**
+	 * Nobody ships a canceled gift: the order of a free one is canceled with it, and one to
+	 * refund by hand says so. Canceling a free gift doesn't give its giver another for the day.
+	 */
+	public function test_order_of_a_canceled_gift_is_not_shipped() {
+		$free = $this->create_gift_to_ship( [ 'total' => 0 ] );
+		$this->assertSame( 'free', Gift_Subscriptions::cancel_gift( $free, $this->giver_id ) );
+		$this->assertTrue( $free->get_parent()->has_status( 'cancelled' ) );
+
+		$paid = $this->create_gift_to_ship();
+		$this->assertSame( 'refund-needed', Gift_Subscriptions::cancel_gift( $paid, $this->giver_id ) );
+		$this->assertStringContainsString( 'Don’t ship it, and refund', end( $paid->get_parent()->data['order_notes'] ) );
+
+		wp_set_current_user( $this->giver_id );
+		$one = fn() => 1;
+		add_filter( 'newspack_gift_subscriptions_free_daily_limit', $one );
+		$this->assertNotSame( '', Gift_Subscriptions::get_giver_limit_error( '', true ) );
+		remove_filter( 'newspack_gift_subscriptions_free_daily_limit', $one );
+	}
+
+	/**
 	 * A completed order sends nothing for a gift whose recipient's account is gone.
 	 */
 	public function test_completed_order_does_not_email_a_lost_recipient() {
