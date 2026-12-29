@@ -1,7 +1,12 @@
 /**
+ * WordPress dependencies
+ */
+import { registerBlockType, unregisterBlockType } from '@wordpress/blocks';
+
+/**
  * Internal dependencies
  */
-import { addDarkAttribute, readColorRowSupport } from './block-support';
+import { addDarkAttribute, getColorRowSupport, readColorRowSupport } from './block-support';
 
 describe( 'readColorRowSupport', () => {
 	it( 'is null without color support and for Cover', () => {
@@ -43,6 +48,28 @@ describe( 'readColorRowSupport', () => {
 		} );
 		expect( readColorRowSupport( 'core/heading', { gradients: true }, { gradient: true, backgroundClip: true } ).textGradient ).toBe( true );
 		expect( readColorRowSupport( 'core/audio', { text: false, background: false, link: true }, undefined ) ).toBeNull();
+	} );
+} );
+
+describe( 'getColorRowSupport', () => {
+	const register = ( name, supports ) =>
+		registerBlockType( name, {
+			apiVersion: 3,
+			title: 'Test button',
+			category: 'design',
+			supports: { color: { __experimentalSkipSerialization: true }, ...supports },
+			save: () => null,
+		} );
+
+	afterEach( () => {
+		[ 'newspack-test/button', 'newspack-test/plain' ].forEach( unregisterBlockType );
+	} );
+
+	it( 'reads the opt-in from the registered block', () => {
+		register( 'newspack-test/button', { newspackDarkColors: 'button' } );
+		register( 'newspack-test/plain' );
+		expect( getColorRowSupport( 'newspack-test/button' ) ).toMatchObject( { text: true, background: true } );
+		expect( getColorRowSupport( 'newspack-test/plain' ) ).toBeNull();
 	} );
 } );
 

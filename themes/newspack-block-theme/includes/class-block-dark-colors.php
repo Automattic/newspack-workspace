@@ -27,7 +27,8 @@ final class Block_Dark_Colors {
 	const ATTRIBUTE = 'newspackDark';
 
 	/**
-	 * The block support that asks for dark colors. A block sets it to 'button' when it renders a core button with its own color attributes.
+	 * The block support that asks for dark colors. It is 'button' on a block that has color support, skips color
+	 * serialization and renders an inner core button with the same color attributes.
 	 */
 	const SUPPORT = 'newspackDarkColors';
 
