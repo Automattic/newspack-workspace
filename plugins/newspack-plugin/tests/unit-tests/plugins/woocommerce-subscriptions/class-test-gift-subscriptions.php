@@ -7652,6 +7652,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			do_action( 'woocommerce_order_status_processing', $order->get_id(), $order );
 		}
 		$this->assertSame( [ $gift->get_id() ], $reported );
+		$this->assertSame( [ [ $gift->get_id(), 'form_submission_success' ] ], $from_gate );
 		foreach ( [ $gift, $ordinary ] as $order ) {
 			do_action( 'woocommerce_order_status_completed', $order->get_id(), $order );
 		}
