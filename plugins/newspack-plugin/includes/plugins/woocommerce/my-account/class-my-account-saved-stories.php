@@ -30,7 +30,13 @@ final class My_Account_Saved_Stories {
 	const HANDLE = 'newspack-saved-stories-page';
 
 	/**
-	 * Reader Activation settings for the page. None of them turns it on or off.
+	 * Name of the claim that lets one request at a time flush the rewrite rules.
+	 */
+	const REWRITE_FLUSH_LOCK = 'newspack_my_account_saved_stories_rewrite_flush';
+
+	/**
+	 * Reader Activation settings for the page and the button that saves a story. None of
+	 * them turns either on or off.
 	 */
 	const SETTING_NAME           = 'my_account_saved_stories_name';
 	const SETTING_BUTTON_LABEL   = 'my_account_saved_stories_button_label';
@@ -124,6 +130,9 @@ final class My_Account_Saved_Stories {
 			if ( str_contains( (string) $pattern, '/' . self::SLUG . '(' ) ) {
 				return;
 			}
+		}
+		if ( ! WooCommerce_My_Account::claim_rewrite_flush( self::REWRITE_FLUSH_LOCK ) ) {
+			return;
 		}
 		\flush_rewrite_rules( false ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules
 	}

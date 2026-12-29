@@ -1814,6 +1814,56 @@ class WooCommerce_My_Account {
 		$verify_secret = filter_input( INPUT_GET, self::VERIFY_EMAIL_CHANGE_PARAM, FILTER_SANITIZE_FULL_SPECIAL_CHARS );
 		return ! empty( $cancel_secret ) || ! empty( $verify_secret );
 	}
+
+	/**
+	 * Claim the right to flush the rewrite rules for the next ten minutes. The claim is
+	 * atomic, so requests racing to heal the same missing rules flush once. Where an
+	 * object cache persists, it is an add to that cache, which only one request wins.
+	 * Otherwise it is a row in the options table holding the claim's time, inserted only
+	 * when none exists; once that claim is ten minutes old, a later request takes it over
+	 * only by replacing that exact time.
+	 *
+	 * @param string $lock The claim's name, one for each page that adds rules.
+	 * @return bool Whether this request may flush.
+	 */
+	public static function claim_rewrite_flush( string $lock ): bool {
+		if ( \wp_using_ext_object_cache() ) {
+			return \wp_cache_add( $lock, 1, 'newspack', 10 * MINUTE_IN_SECONDS );
+		}
+		global $wpdb;
+		$now = time();
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- An atomic claim, which the options API can't make.
+		$inserted = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", $lock, (string) $now ) );
+		if ( 1 === $inserted ) {
+			self::forget_cached_flush_claim( $lock );
+			return true;
+		}
+		$claimed = (int) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $lock ) );
+		if ( $now - $claimed < 10 * MINUTE_IN_SECONDS ) {
+			return false;
+		}
+		$taken = 1 === $wpdb->update(
+			$wpdb->options,
+			[ 'option_value' => (string) $now ],
+			[
+				'option_name'  => $lock,
+				'option_value' => (string) $claimed,
+			]
+		);
+		// phpcs:enable
+		self::forget_cached_flush_claim( $lock );
+		return $taken;
+	}
+
+	/**
+	 * Drop any cached read of the flush claim's option, which the claim writes directly.
+	 *
+	 * @param string $lock The claim's name.
+	 */
+	private static function forget_cached_flush_claim( string $lock ): void {
+		\wp_cache_delete( $lock, 'options' );
+		\wp_cache_delete( 'notoptions', 'options' );
+	}
 }
 
 WooCommerce_My_Account::init();

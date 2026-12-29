@@ -603,15 +603,43 @@ class Newspack_Test_My_Account_Saved_Stories extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A site that has just updated gets the page's rewrite rule.
+	 * Store rewrite rules, and load a page.
+	 *
+	 * @param array $rules Rules.
+	 * @return int How many times loading it flushed the rules.
 	 */
-	public function test_rewrite_rule_is_added() {
+	private function count_flushes( array $rules ): int {
+		update_option( 'rewrite_rules', $rules );
+		$flushes = 0;
+		$count   = function ( $new_rules ) use ( &$flushes ) {
+			$flushes++;
+			return $new_rules;
+		};
+		add_filter( 'rewrite_rules_array', $count );
+		My_Account_Saved_Stories::maybe_flush_rewrite_rules();
+		remove_filter( 'rewrite_rules_array', $count );
+		return $flushes;
+	}
+
+	/**
+	 * A site that has just updated gets the page's rewrite rule from one request: neither a
+	 * request racing it nor a later page load flushes again.
+	 */
+	public function test_rewrite_rule_is_added_once() {
 		global $wp_rewrite;
 		$this->set_permalink_structure( '/%postname%/' );
 		add_rewrite_endpoint( My_Account_Saved_Stories::SLUG, EP_PAGES );
-		update_option( 'rewrite_rules', [ 'old/?$' => 'index.php?old=1' ] );
-		My_Account_Saved_Stories::maybe_flush_rewrite_rules();
-		$this->assertNotEmpty( preg_grep( '#/saved\(#', array_keys( (array) get_option( 'rewrite_rules' ) ) ) );
+		$old_rules = [ 'old/?$' => 'index.php?old=1' ];
+		$first     = $this->count_flushes( $old_rules );
+		$new_rules = (array) get_option( 'rewrite_rules' );
+		$racing    = $this->count_flushes( $old_rules );
+		update_option( 'newspack_my_account_saved_stories_rewrite_flush', time() - 11 * MINUTE_IN_SECONDS );
+		$later = $this->count_flushes( $new_rules );
+
 		$wp_rewrite->endpoints = array_values( array_filter( $wp_rewrite->endpoints, fn( $endpoint ) => My_Account_Saved_Stories::SLUG !== $endpoint[1] ) );
+		$this->assertSame( 1, $first );
+		$this->assertNotEmpty( preg_grep( '#/saved\(#', array_keys( $new_rules ) ) );
+		$this->assertSame( 0, $racing );
+		$this->assertSame( 0, $later );
 	}
 }
