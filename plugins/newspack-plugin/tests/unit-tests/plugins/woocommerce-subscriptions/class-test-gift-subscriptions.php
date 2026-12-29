@@ -7515,6 +7515,101 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A paid gift that ships waits in processing until the publisher completes its order, even
+	 * when its plan auto-completes orders. Every other order gets the status it always did.
+	 *
+	 * @testWith ["yes", "completed"]
+	 *           ["no", "processing"]
+	 *
+	 * @param string $auto_complete Whether the plan auto-completes orders.
+	 * @param string $usual_status  Status any other paid order of the plan gets.
+	 */
+	public function test_only_a_gift_that_ships_waits_to_be_completed_by_hand( string $auto_complete, string $usual_status ) {
+		$plan        = wc_create_mock_product(
+			[
+				'id'   => 9740,
+				'type' => 'subscription',
+				'meta' => [ '_newspack_autocomplete_orders' => $auto_complete ],
+			]
+		);
+		$paid_status = function ( bool $is_gift, bool $ships ) use ( $plan ) {
+			$item  = new WC_Order_Item_Product(
+				[
+					'product_id' => 9740,
+					'meta'       => $is_gift ? [ Gift_Subscriptions::META_GIFT => '1' ] : [],
+				]
+			);
+			$order = wc_create_order(
+				[
+					'status'                 => 'pending',
+					'customer_id'            => $this->giver_id,
+					'total'                  => 8,
+					'items'                  => [ $item ],
+					'needs_shipping_address' => $ships,
+				]
+			);
+			$status = \Newspack\WooCommerce_Products::require_order_processing( true, $plan ) ? 'processing' : 'completed';
+			return apply_filters( 'woocommerce_payment_complete_order_status', $status, $order->get_id(), $order );
+		};
+
+		$this->assertSame( 'processing', $paid_status( true, true ) );
+		$this->assertSame( $usual_status, $paid_status( true, false ), 'A gift that doesn’t ship.' );
+		$this->assertSame( $usual_status, $paid_status( false, true ), 'An ordinary order that ships.' );
+		$this->assertSame( $usual_status, $paid_status( false, false ), 'An ordinary order.' );
+	}
+
+	/**
+	 * The purchase of a gift that ships is reported once, when it's paid, and not again when
+	 * its order is completed. Any other order is reported when it's completed.
+	 */
+	public function test_purchase_of_a_gift_that_ships_is_reported_when_paid() {
+		$create_order = fn( bool $is_gift ) => wc_create_order(
+			[
+				'status'                 => 'processing',
+				'customer_id'            => $this->giver_id,
+				'total'                  => 8,
+				'needs_shipping_address' => true,
+				'items'                  => [
+					new WC_Order_Item_Product(
+						[
+							'product_id' => self::MONTHLY,
+							'meta'       => $is_gift ? [ Gift_Subscriptions::META_GIFT => '1' ] : [],
+						]
+					),
+				],
+			]
+		);
+		$reported     = [];
+		$record       = function ( $timestamp, $data ) use ( &$reported ) {
+			$reported[] = $data['platform_data']['order_id'];
+		};
+		add_action( 'newspack_data_event_dispatch_order_completed', $record, 10, 2 );
+
+		$gift     = $create_order( true );
+		$ordinary = $create_order( false );
+		foreach ( [ $gift, $ordinary ] as $order ) {
+			do_action( 'woocommerce_order_status_processing', $order->get_id(), $order );
+		}
+		$this->assertSame( [ $gift->get_id() ], $reported );
+		foreach ( [ $gift, $ordinary ] as $order ) {
+			do_action( 'woocommerce_order_status_completed', $order->get_id(), $order );
+		}
+		remove_action( 'newspack_data_event_dispatch_order_completed', $record, 10 );
+		$this->assertSame( [ $gift->get_id(), $ordinary->get_id() ], $reported );
+	}
+
+	/**
+	 * The auto-complete option says that gifts that ship wait, while gifts are on.
+	 */
+	public function test_auto_complete_option_mentions_gifts_that_ship() {
+		$describe = fn() => \Newspack\WooCommerce_Products::get_custom_options()['newspack_autocomplete_orders']['description'];
+		$sentence = 'If a gift ships, its order stays in Processing until you complete it.';
+		$this->assertStringNotContainsString( $sentence, $describe() );
+		Gift_Subscriptions::update_setting( true );
+		$this->assertStringContainsString( $sentence, $describe() );
+	}
+
+	/**
 	 * An offer that leaves out sale items isn't made for a plan on sale.
 	 */
 	public function test_offer_that_leaves_out_sale_items_is_not_made_for_a_plan_on_sale() {

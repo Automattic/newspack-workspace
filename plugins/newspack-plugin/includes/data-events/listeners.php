@@ -248,6 +248,23 @@ Data_Events::register_listener(
 	'woocommerce_order_status_completed',
 	'order_completed',
 	function( $order_id, $order ) {
+		if ( \Newspack\Gift_Subscriptions::is_shipped_gift_order( $order ) && \Newspack\Gift_Subscriptions::mark_purchase_reported( $order ) ) {
+			return;
+		}
+		return \Newspack\Data_Events\Utils::get_order_data( $order_id );
+	}
+);
+
+/**
+ * A gift that ships is only completed once it's sent, so its purchase is reported when it's paid.
+ */
+Data_Events::register_listener(
+	'woocommerce_order_status_processing',
+	'order_completed',
+	function( $order_id, $order ) {
+		if ( ! \Newspack\Gift_Subscriptions::is_shipped_gift_order( $order ) || \Newspack\Gift_Subscriptions::mark_purchase_reported( $order ) ) {
+			return;
+		}
 		return \Newspack\Data_Events\Utils::get_order_data( $order_id );
 	}
 );

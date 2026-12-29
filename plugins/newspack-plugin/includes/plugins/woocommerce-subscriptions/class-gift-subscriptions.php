@@ -122,6 +122,7 @@ final class Gift_Subscriptions {
 	const META_CANCELLED        = '_newspack_gift_cancelled';
 	const META_CHANGED          = '_newspack_gift_changed';
 	const ORDER_META_REFUND     = '_newspack_gift_refund_needed';
+	const ORDER_META_REPORTED   = '_newspack_gift_purchase_reported';
 	const REFUND_QUERY_ARG      = 'newspack_gift_refund_needed';
 	const FIELD_NEW_EMAIL       = 'newspack_gift_new_email';
 	const GIVER_ACTIONS         = [ 'resend', 'send-now', 'change-recipient', 'cancel' ];
@@ -238,6 +239,7 @@ final class Gift_Subscriptions {
 		\add_action( 'woocommerce_order_status_completed', [ __CLASS__, 'prepare_paid_gifts' ], 7 );
 		\add_action( 'woocommerce_order_status_processing', [ __CLASS__, 'restore_gift_shipping' ], 9 );
 		\add_action( 'woocommerce_order_status_completed', [ __CLASS__, 'restore_gift_shipping' ], 9 );
+		\add_filter( 'woocommerce_payment_complete_order_status', [ __CLASS__, 'keep_shipped_gift_in_processing' ], 100, 3 );
 		\add_filter( 'woocommerce_ship_to_different_address_checked', [ __CLASS__, 'ship_gift_to_recipient' ], 110 );
 		\add_action( 'woocommerce_checkout_process', [ __CLASS__, 'post_gift_shipping' ], 1 );
 		\add_filter( 'woocommerce_checkout_get_value', [ __CLASS__, 'blank_gift_shipping_field' ], 10, 2 );
@@ -1145,6 +1147,9 @@ final class Gift_Subscriptions {
 			'product_types' => [ 'subscription', 'variable-subscription' ],
 			'type'          => 'boolean',
 		];
+		if ( self::is_enabled() && isset( $options['newspack_autocomplete_orders'] ) ) {
+			$options['newspack_autocomplete_orders']['description'] .= ' ' . __( 'If a gift ships, its order stays in Processing until you complete it.', 'newspack-plugin' );
+		}
 		return $options;
 	}
 
@@ -3173,6 +3178,54 @@ final class Gift_Subscriptions {
 				return $order_completed;
 			}
 		}
+		return false;
+	}
+
+	/**
+	 * Whether an order holds a gift that ships. The gift is read from the line items, because
+	 * WooCommerce can ask while it loads the order, when loading its subscriptions would loop.
+	 *
+	 * @param \WC_Order|mixed $order Order.
+	 * @return bool
+	 */
+	public static function is_shipped_gift_order( $order ): bool {
+		if ( ! $order instanceof \WC_Order || 'shop_order' !== $order->get_type() ) {
+			return false;
+		}
+		foreach ( $order->get_items() as $item ) {
+			if ( $item instanceof \WC_Order_Item_Product && $item->get_meta( self::META_GIFT ) ) {
+				return $order->needs_shipping_address();
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Keep a paid gift that ships in processing, even when its plan auto-completes orders, so
+	 * completing the order means it was shipped (see can_cancel()).
+	 *
+	 * @param string          $status   Status the paid order gets.
+	 * @param int             $order_id Order ID.
+	 * @param \WC_Order|mixed $order    Order.
+	 * @return string
+	 */
+	public static function keep_shipped_gift_in_processing( $status, $order_id, $order = null ) {
+		return 'completed' === $status && self::is_shipped_gift_order( $order ) ? 'processing' : $status;
+	}
+
+	/**
+	 * Whether a gift order's purchase was already reported when it was paid for. Marks it as
+	 * reported when it wasn't.
+	 *
+	 * @param \WC_Order $order Order.
+	 * @return bool
+	 */
+	public static function mark_purchase_reported( \WC_Order $order ): bool {
+		if ( $order->get_meta( self::ORDER_META_REPORTED ) ) {
+			return true;
+		}
+		$order->update_meta_data( self::ORDER_META_REPORTED, time() );
+		$order->save_meta_data();
 		return false;
 	}
 
