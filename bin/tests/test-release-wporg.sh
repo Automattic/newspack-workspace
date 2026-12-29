@@ -155,6 +155,13 @@ reset; build 1.0.9; images; deploy 1.1.0
 check "refuses" "1 yes" "$status $(has "declares version '1.0.9'")"
 check "commits nothing" 1 "$(revision)"
 
+echo "# Readme pins an older stable tag"
+reset; build 1.1.0; printf 'Stable tag: 1.0.0\n' > "$PLUGIN/release/demo/readme.txt"; deploy 1.1.0
+check "refuses" "1 yes" "$status $(has "has 'Stable tag: 1.0.0'")"
+check "commits nothing" 1 "$(revision)"
+reset; build 1.1.0; printf 'Stable tag: trunk\n' > "$PLUGIN/release/demo/readme.txt"; deploy 1.1.0
+check "publishes when the readme says trunk" "0 2" "$status $(revision)"
+
 echo "# Images only"
 reset; images; deploy 1.0.0 WP_ORG_IMAGES_ONLY=true
 check "uploads without a build, for a published version" 0 "$status"
@@ -185,7 +192,7 @@ deploy 1.0.0 WP_ORG_IMAGES_ONLY=true WP_ORG_PASSWORD=
 check "a real run refuses without credentials" "1 1" "$status $(revision)"
 
 echo "# Plugin zips"
-for plugin in newspack-newsletters super-cool-ad-inserter republication-tracker-tool; do
+for plugin in newspack-newsletters super-cool-ad-inserter republication-tracker-tool botcreds-agent-access; do
   rm -rf "$WORK/zip"
   mkdir -p "$WORK/zip/in/.wordpress-org"
   echo x > "$WORK/zip/in/.wordpress-org/banner.png"
