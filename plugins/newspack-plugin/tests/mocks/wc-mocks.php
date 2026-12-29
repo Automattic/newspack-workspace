@@ -3225,7 +3225,8 @@ function wc_get_orders( $args ) {
 			}
 		);
 	}
-	foreach ( (array) ( $args['meta_query'] ?? [] ) as $clause ) {
+	// The posts store drops meta_query; wcs_get_orders_with_meta_query() is how a caller keeps it.
+	foreach ( (array) ( empty( $GLOBALS['wc_mock_keeps_meta_query'] ) && ! wcs_is_custom_order_tables_usage_enabled() ? [] : ( $args['meta_query'] ?? [] ) ) as $clause ) {
 		// Only `=` clauses on a key and value, compared as strings as SQL does.
 		if ( is_array( $clause ) && isset( $clause['key'] ) && '=' === ( $clause['compare'] ?? '=' ) ) {
 			$orders = array_filter(
@@ -3835,6 +3836,14 @@ function wcs_get_orders_with_meta_query( $args ) {
 	$wcs_mock_orders_with_meta_query_args = $args;
 	if ( isset( $wcs_mock_orders_with_meta_query_result ) ) {
 		return $wcs_mock_orders_with_meta_query_result;
+	}
+	if ( 'shop_order' === ( $args['type'] ?? '' ) ) {
+		$GLOBALS['wc_mock_keeps_meta_query'] = true;
+		try {
+			return wc_get_orders( $args );
+		} finally {
+			$GLOBALS['wc_mock_keeps_meta_query'] = false;
+		}
 	}
 	// Default: page the mock subscriptions database honoring limit/offset,
 	// mirroring wc_get_orders' paginate => true return shape. Meta query clauses

@@ -5309,15 +5309,17 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * How many orders of canceled gifts still need a refund by hand.
+	 * How many orders of canceled gifts still need a refund by hand. None on a site that never
+	 * turned gifts on. wc_get_orders() drops the meta query on a store that keeps orders as
+	 * posts, so it would count every order there.
 	 *
 	 * @return int
 	 */
 	public static function count_refund_needed_orders(): int {
-		if ( ! function_exists( 'wc_get_orders' ) ) {
+		if ( ! function_exists( 'wcs_get_orders_with_meta_query' ) || false === \get_option( self::ENABLE_OPTION ) ) {
 			return 0;
 		}
-		$result = \wc_get_orders(
+		$result = \wcs_get_orders_with_meta_query(
 			[
 				'limit'      => 1,
 				'paginate'   => true,

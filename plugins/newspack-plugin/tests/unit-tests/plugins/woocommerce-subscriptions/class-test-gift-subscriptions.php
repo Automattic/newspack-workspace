@@ -6330,8 +6330,11 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 */
 	public function test_canceled_gift_without_a_gateway_refund_is_flagged() {
 		global $wc_mock_refunds, $wc_mock_refund_result, $wc_mock_gateways_by_order;
+		wc_create_order( [ 'status' => 'completed' ] );
 		$wc_mock_refunds = [];
 		$by_hand         = $this->create_waiting_gift();
+		$this->assertSame( 0, Gift_Subscriptions::count_refund_needed_orders(), 'A site that never turned gifts on asks nothing.' );
+		Gift_Subscriptions::update_setting( true );
 
 		$this->assertSame( 'refund-needed', Gift_Subscriptions::cancel_gift( $by_hand, $this->giver_id ) );
 		$order = $by_hand->get_parent();
@@ -6477,6 +6480,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 * link to those orders, and the orders screen lists only them when asked.
 	 */
 	public function test_publisher_is_told_which_canceled_gifts_need_a_refund() {
+		Gift_Subscriptions::update_setting( true );
 		Gift_Subscriptions::cancel_gift( $this->create_waiting_gift(), $this->giver_id );
 		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
 		get_userdata( $admin )->add_cap( 'manage_woocommerce' );
