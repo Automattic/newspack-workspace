@@ -339,7 +339,7 @@ class Newspack_Newsletters_Settings {
 						'value' => Editor_Bootstrap::PUBLIC_TEMPLATE_MINIMAL,
 					],
 				],
-				'help'              => __( "Theme template shows newsletters on your site with its header, navigation and footer. Minimal shows only the email: metered paywalls won't limit reading, and analytics won't load. This doesn't change the emails you send.", 'newspack-newsletters' ),
+				'help'              => __( "Theme template shows newsletters on your site with its header, navigation and footer. Minimal shows only the email: metered paywalls won't limit reading, analytics won't load, and sign-in windows only load with a paywall. This doesn't change the emails you send.", 'newspack-newsletters' ),
 				'onboarding'        => false,
 			);
 		}

@@ -67,47 +67,17 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 	}
 
 	/**
-	 * With the gate present, the styles reach the head and the footer markup and
-	 * the scripts reach the body, in that order.
-	 *
-	 * The getters and `splice_before()` are each covered on their own, and this is
-	 * the step that joins them: the filter has to be attached, and
-	 * `add_gate_assets()` has to ask for all three and place each one. Without
-	 * this, dropping the `add_filter()` on the restricted path, or reducing
-	 * `add_gate_assets()` to `return $html`, left every test green while the gate
-	 * reached the reader with no scripts, which on a site with a captcha refuses
-	 * every submission.
-	 *
-	 * Order is the point of most of these assertions. In the head, the corrections
-	 * follow the gate's own stylesheets, because they override declarations those
-	 * sheets and the renderer's inlining have already made. In the body, the
-	 * scripts follow the footer markup they act on.
-	 *
-	 * A process of its own, because the rest of this suite pins the no-op path and
-	 * needs the gate absent.
+	 * Staging a gated newsletter attaches the assets, keeps the gate light, and stops
+	 * core's group callback from editing the gate.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_the_gates_assets_land_where_the_document_wants_them() {
+	public function test_staging_a_gated_newsletter_attaches_the_gates_assets() {
 		require_once __DIR__ . '/../mocks/class-content-gate.php';
 
-		$document = '<html><head><!-- Forced Styles --></head><body>Newsletter</body></html>';
+		$this->assertNotFalse( has_filter( 'render_block_core/group', 'wp_restore_group_inner_container' ), 'Pre-condition: core hooks its callback.' );
 
-		$spliced = Editor_Bootstrap::add_gate_assets( $document );
-
-		$this->assertStringContainsString( '<!--gate-styles-->', $spliced, 'the stylesheets belong in the head' );
-		$this->assertStringContainsString(
-			'<!--gate-styles--><style id="newspack-newsletters-canvas-gate-corrections">',
-			$spliced,
-			'the corrections follow the gate stylesheets, which is what lets them override'
-		);
-		$this->assertStringContainsString( '</style></head>', $spliced, 'and the head ends with them' );
-		$this->assertStringContainsString( '<!--gate-footer--><!--gate-scripts--></body>', $spliced, 'the scripts act on the markup the footer carries, so they follow it' );
-
-		// Placing the assets is only half of it: nothing calls `add_gate_assets()`
-		// unless staging attaches it to the canvas's own filter, on the restricted
-		// path, at a priority that sees the finished document.
 		$newsletter_id = self::factory()->post->create(
 			[
 				'post_type'   => \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
@@ -127,110 +97,86 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 		$this->assertSame(
 			11,
 			has_filter( 'woocommerce_email_editor_preview_post_template_html', [ Editor_Bootstrap::class, 'add_gate_assets' ] ),
-			'staging a restricted newsletter must attach the asset filter after the callback that renders the document'
+			'the assets go in after the package renders the page at 10'
 		);
+		$this->assertFalse( apply_filters( 'newspack_dark_mode_enabled', true ), 'the canvas has no dark version' );
+		$this->assertFalse( has_filter( 'render_block_core/group', 'wp_restore_group_inner_container' ), "core's callback breaks tiered paywalls" );
 	}
 
-
 	/**
-	 * The corrections paint both elements a gate layout uses as a button.
-	 *
-	 * Core's button element is `.wp-element-button, .wp-block-button__link`, and a
-	 * gate layout uses both halves: the stock `wp:button` puts `wp-element-button`
-	 * on its anchor, while `newspack-blocks/checkout-button` renders a `<button>`
-	 * carrying `wp-block-button__link` alone. Naming only the first shipped a
-	 * checkout button with no styling at all, because the wrapper rule takes away
-	 * the paint the renderer put on `.wp-block-button`. Review caught it on a site
-	 * whose paywall had a checkout button; the fixture it was built against had
-	 * none, so nothing here failed.
+	 * Styles go at the end of the head with the corrections last, so they can override.
+	 * Dialogs and scripts go at the end of the body.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_the_corrections_reach_the_checkout_buttons_element() {
+	public function test_the_gates_assets_land_in_the_head_and_body() {
 		require_once __DIR__ . '/../mocks/class-content-gate.php';
 
 		$spliced = Editor_Bootstrap::add_gate_assets( '<html><head></head><body>Newsletter</body></html>' );
 
-		$start = strpos( $spliced, '<style id="newspack-newsletters-canvas-gate-corrections">' );
-		$this->assertNotFalse( $start, 'the corrections are in the document' );
+		$this->assertStringContainsString( '<!--gate-head--><style id="newspack-newsletters-canvas-gate-corrections">', $spliced );
+		$this->assertStringContainsString( '</style></head>', $spliced );
+		$this->assertStringContainsString( '<!--gate-body--></body>', $spliced );
+	}
+
+	/**
+	 * The corrections style every kind of button a gate uses.
+	 *
+	 * The checkout button only has the `wp-block-button__link` class, so the rules have
+	 * to target that one.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_the_corrections_style_the_gates_buttons() {
+		require_once __DIR__ . '/../mocks/class-content-gate.php';
+
+		// A style set on the Button block, which wins over the button element's.
+		add_filter(
+			'wp_theme_json_data_theme',
+			function ( $theme_json ) {
+				return $theme_json->update_with(
+					[
+						'version' => 3,
+						'styles'  => [ 'blocks' => [ 'core/button' => [ 'border' => [ 'radius' => '13px' ] ] ] ],
+					]
+				);
+			}
+		);
+		wp_clean_theme_json_cache();
+
+		$spliced     = Editor_Bootstrap::add_gate_assets( '<html><head></head><body>Newsletter</body></html>' );
+		$start       = strpos( $spliced, '<style id="newspack-newsletters-canvas-gate-corrections">' );
 		$corrections = substr( $spliced, $start, strpos( $spliced, '</style>', $start ) - $start );
 
-		$this->assertStringContainsString(
-			'.wp-block-button__link',
-			$corrections,
-			"the checkout button's element is painted; it carries no wp-element-button class"
-		);
-
-		// The wrapper reset is what makes the line above load-bearing: it strips the
-		// renderer's paint off `.wp-block-button`, so anything the rules miss is left
-		// with the browser's default button chrome.
-		$this->assertStringContainsString(
-			'.newspack-content-gate__gate .wp-block-button{',
-			$corrections,
-			'the wrapper is still reset, which is why the buttons have to be painted'
-		);
-
-		// The checkout button picks no color of its own, so it reads the site's. The
-		// sign-in button beside it picks one, and keeps it through a preset class the
-		// canvas would otherwise be missing.
+		$this->assertStringContainsString( '.newspack-content-gate__gate .wp-block-button{', $corrections, "the wrapper's email styles are cleared" );
 		$this->assertMatchesRegularExpression(
 			'/:not\(\.is-style-outline\) \.wp-block-button__link:not\(\.has-text-color\.has-background\)\{background-color:/',
 			$corrections,
-			"the button rule carries a background, or the checkout button renders as the browser's own"
+			"a button with no color of its own takes the site's"
+		);
+		$this->assertMatchesRegularExpression(
+			'/:not\(\.is-style-outline\) \.wp-block-button__link:not\(\.has-text-color\)\{color:[^}]+!important/',
+			$corrections,
+			"its text color beats the renderer's inline one"
 		);
 		$this->assertMatchesRegularExpression(
 			'/\.newspack-content-gate__gate\{.*\.has-[a-z0-9-]+-background-color\{[^}]*!important/s',
 			$corrections,
-			'the preset color classes are present and important, so a layout keeps the color it picked'
-		);
-
-		// The renderer inlines `color:inherit` on the anchor, so only an important
-		// color gives a button that picked none the site's.
-		$this->assertMatchesRegularExpression(
-			'/:not\(\.is-style-outline\) \.wp-block-button__link:not\(\.has-text-color\)\{color:[^}]+!important/',
-			$corrections,
-			"a button with no text color of its own takes the site's"
+			'a button that picked a palette color keeps it'
 		);
 		$this->assertMatchesRegularExpression(
 			'/\.is-style-outline \.wp-block-button__link\{border:1px solid;background-color:transparent/',
 			$corrections,
-			'an outline button keeps its border and is not filled in'
+			'an outline button is not filled in'
 		);
-
-		// The tiered paywalls lay their columns, prices and buttons out with flex.
-		$this->assertStringContainsString(
-			'.is-layout-flex){display:flex;',
-			$corrections,
-			'a flex layout is laid out as one, without a theme to say so'
-		);
+		$this->assertStringContainsString( 'border-radius:13px', $corrections, "the Button block's own shape is used" );
+		$this->assertStringContainsString( '.is-layout-flex){display:flex;', $corrections, 'tiered paywalls need flex to lay out' );
 	}
 
 	/**
-	 * The email template's group renders as a table, and core's callback would open the
-	 * classic-theme inner container in a group nested inside it instead.
-	 */
-	public function test_inner_container_skips_a_group_rendered_as_a_table() {
-		$block = [ 'attrs' => [] ];
-		$table = "<table><tr><td>\n<div class=\"wp-block-group\"><p>Price</p></div>\n<ul></ul></div>\n</td></tr></table></div>";
-		$this->assertSame( $table, Editor_Bootstrap::restore_group_inner_container( $table, $block ) );
-
-		$group = '<div class="wp-block-group"><p>Price</p></div>';
-		$this->assertSame(
-			wp_restore_group_inner_container( $group, $block ),
-			Editor_Bootstrap::restore_group_inner_container( $group, $block ),
-			'a real group still goes through core'
-		);
-	}
-
-	/**
-	 * The gate's stylesheets and scripts come from newspack-plugin, which this
-	 * plugin works without and which this suite runs without. So on the request
-	 * shape that would otherwise carry them, the document comes back as it went
-	 * in.
-	 *
-	 * What the tags themselves hold is pinned on the other side of that
-	 * boundary, in newspack-plugin's Test_Gate_Asset_Tags.
+	 * Without newspack-plugin, the document comes back unchanged.
 	 */
 	public function test_gate_assets_are_a_no_op_without_the_gate() {
 		$document = '<html><head><!-- Forced Styles --></head><body>Newsletter</body></html>';
@@ -239,89 +185,45 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The package applies this filter with the post it is about to render, and
-	 * its own callback replaces that with the HTML. A callback that runs before
-	 * that one, or on a canvas the package left alone, is handed the post.
+	 * The package's filter starts out with the post, not HTML, so anything that isn't a
+	 * string passes through.
 	 */
 	public function test_gate_assets_hand_back_what_is_not_a_document() {
 		$post = self::factory()->post->create_and_get();
 
 		$this->assertSame( $post, Editor_Bootstrap::add_gate_assets( $post ) );
-		$this->assertSame( '', Editor_Bootstrap::add_gate_assets( '' ) );
 	}
 
 	/**
-	 * The document's own `</head>` is the first one, which is the opposite of the
-	 * answer for `</body>` below.
+	 * Markup lands before the document's own closing tag, unchanged.
 	 *
-	 * A newsletter can hold a Custom HTML block, and a literal closing tag in the
-	 * body copy falls after the real `</head>`. Taking the last would put the
-	 * stylesheets in the middle of the document, where the `<!-- Forced Styles -->`
-	 * marker the placement is reasoned about is nowhere near them.
+	 * @dataProvider splice_cases
+	 *
+	 * @param string $document The document.
+	 * @param string $needle   The closing tag.
+	 * @param bool   $first    Whether to take the first occurrence.
+	 * @param string $expected The document with `[X]` where the markup should land.
 	 */
-	public function test_splice_targets_the_first_head_tag() {
-		$document = '<html><head><title>N</title></head><body>Copy saying &lt;/head&gt; as text: </head></body></html>';
+	public function test_splice_before( $document, $needle, $first, $expected ) {
+		// A regex replacement would drop the dollar amounts and backslashes.
+		$markup = '<script>var c = {"cta":"Subscribe for $5/month","also":"$0 \\1 ${2}"};</script>';
 
-		$spliced = Editor_Bootstrap::splice_before( $document, '</head>', '<link rel="stylesheet">', true );
-
-		$this->assertSame( '<html><head><title>N</title><link rel="stylesheet"></head><body>Copy saying &lt;/head&gt; as text: </head></body></html>', $spliced );
+		$this->assertSame(
+			str_replace( '[X]', $markup, $expected ),
+			Editor_Bootstrap::splice_before( $document, $needle, $markup, $first )
+		);
 	}
 
 	/**
-	 * The markup goes in immediately before the closing tag.
+	 * Documents to splice into. Newsletter copy can hold a literal closing tag.
 	 *
-	 * Where the tags land is the whole of what this plugin contributes, and the
-	 * getters that produce them live in newspack-plugin, so the insertion is
-	 * tested on its own here.
+	 * @return array[]
 	 */
-	public function test_splice_puts_the_markup_before_the_closing_tag() {
-		$spliced = Editor_Bootstrap::splice_before( '<html><head><title>N</title></head><body>B</body></html>', '</head>', '<link rel="stylesheet">' );
-
-		$this->assertSame( '<html><head><title>N</title><link rel="stylesheet"></head><body>B</body></html>', $spliced );
-	}
-
-	/**
-	 * The markup arrives as it was written, dollars and backslashes included.
-	 *
-	 * The script tags carry JSON that the publisher's own strings reach, through
-	 * the labels the reader activation library and the registration block
-	 * localize. A regex replacement would read `$1` in those as a reference to a
-	 * capture group and drop it, so a price would reach the reader with the
-	 * figure missing.
-	 */
-	public function test_splice_keeps_the_markup_it_was_given() {
-		$script = '<script>var c = {"cta":"Subscribe for $5/month","also":"$0 \\1 ${2}","path":"C:\\\\x"};</script>';
-
-		$spliced = Editor_Bootstrap::splice_before( '<html><body>B</body></html>', '</body>', $script );
-
-		$this->assertStringContainsString( $script, $spliced );
-	}
-
-	/**
-	 * The last closing tag in the document.
-	 *
-	 * A newsletter can hold a Custom HTML block, and a literal closing body tag
-	 * in the body copy would otherwise take the scripts into the middle of the
-	 * document, where the elements they look for do not exist yet.
-	 */
-	public function test_splice_targets_the_last_closing_tag() {
-		$document = '<html><body>Copy saying &lt;/body&gt; as text: </body><!-- more --></body></html>';
-
-		$spliced = Editor_Bootstrap::splice_before( $document, '</body>', '<script></script>' );
-
-		$this->assertSame( '<html><body>Copy saying &lt;/body&gt; as text: </body><!-- more --><script></script></body></html>', $spliced );
-	}
-
-	/**
-	 * No closing tag at all: the markup still reaches the document.
-	 *
-	 * Dropping the scripts would leave the gate's form looking ready while its
-	 * submissions are refused for a captcha token that no script was there to
-	 * write, which is a failure nothing on the page or in the log would explain.
-	 */
-	public function test_splice_appends_when_the_closing_tag_is_missing() {
-		$spliced = Editor_Bootstrap::splice_before( '<div>Gate</div>', '</body>', '<script></script>' );
-
-		$this->assertSame( '<div>Gate</div><script></script>', $spliced );
+	public function splice_cases() {
+		return [
+			'first head tag, not the one in the copy' => [ '<head></head><body></head></body>', '</head>', true, '<head>[X]</head><body></head></body>' ],
+			'last body tag, not the one in the copy'  => [ '<body>Copy</body> more</body>', '</body>', false, '<body>Copy</body> more[X]</body>' ],
+			'no closing tag'                          => [ '<div>Gate</div>', '</body>', false, '<div>Gate</div>[X]' ],
+		];
 	}
 }

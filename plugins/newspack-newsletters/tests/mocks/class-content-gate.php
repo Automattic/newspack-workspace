@@ -2,9 +2,8 @@
 /**
  * Mock Content_Gate class, standing in for the one in newspack-plugin.
  *
- * Not loaded from the bootstrap. The rest of this suite runs with the gate
- * absent, which is what pins the no-op path, so a test that needs the gate
- * present requires this file in a process of its own.
+ * Only require this in a test that runs in its own process: the rest of the suite
+ * checks what happens when the gate is absent.
  *
  * @package Newspack_Newsletters
  */
@@ -13,46 +12,23 @@ namespace Newspack;
 
 if ( ! class_exists( '\Newspack\Content_Gate' ) ) {
 	/**
-	 * Stands in for the gate's three asset getters.
-	 *
-	 * Each returns a marker. What the real tags hold is pinned on the other side of
-	 * the boundary, in newspack-plugin's Test_Gate_Asset_Tags; what this stand-in is
-	 * here for is where each one lands in the document.
+	 * Returns markers in place of the gate's real assets.
 	 */
 	class Content_Gate {
 		/**
-		 * The gate's stylesheet tags.
+		 * The gate's assets.
 		 *
-		 * @return string
+		 * @return array
 		 */
-		public static function get_gate_style_tags() {
-			return '<!--gate-styles-->';
+		public static function get_gate_document_assets() {
+			return [
+				'head' => '<!--gate-head-->',
+				'body' => '<!--gate-body-->',
+			];
 		}
 
 		/**
-		 * The gate's script tags.
-		 *
-		 * @return string
-		 */
-		public static function get_gate_script_tags() {
-			return '<!--gate-scripts-->';
-		}
-
-		/**
-		 * The markup the gate's scripts act on.
-		 *
-		 * @return string
-		 */
-		public static function get_gate_footer_markup() {
-			return '<!--gate-footer-->';
-		}
-
-		/**
-		 * Whether the post is gated, and the hook the asset filter hangs off.
-		 *
-		 * Answers yes so the staging path reaches the point where it attaches
-		 * `add_gate_assets()`. The real one stages a teaser and the gate's markup;
-		 * nothing here needs that, only the answer.
+		 * Whether the post is gated. Always yes.
 		 *
 		 * @param mixed $post The post being rendered.
 		 * @return bool
